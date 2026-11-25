@@ -64,8 +64,11 @@ describe("openInProcessMcpSession", () => {
       watchWorkingTrees: false,
     });
     // bd d0z7b.8 — unaddressed read tools resolve from the shell cwd, as the env replay does.
+    // The CLI renders structuredContent itself, so it must not be answered as a text-only
+    // client would be — not even from a shell that carries ZCode's `ZCODE_APP_VERSION`.
     expect(createConfiguredServer).toHaveBeenCalledWith(expect.anything(), null, {
       autoUpdate: false,
+      clientHidesStructuredContent: false,
       ambientCwd: process.cwd(),
     });
   });

@@ -3,11 +3,12 @@
  * the answer data moves the next call; the same text as a trailing field does
  * not. Banners fire only at three decision points, never anywhere else.
  */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   answerBannerFor,
   BODY_SHOWN_BANNER,
+  clientHidesStructuredContent,
   emptyGraphBanner,
   MIXED_ANSWER_BANNER,
   pendingFilesBanner,
@@ -61,6 +62,16 @@ const noEdges = {
   empty: { reason: "noEdges", message: "Checkout::Flow#step_ready? is in the codegraph with no callers." },
   callers: [],
 };
+
+// The structured channel is the default under test whatever launched the runner: a ZCode
+// session stamps `ZCODE_APP_VERSION` on every child process, the test run included.
+beforeEach(() => {
+  vi.stubEnv("ZCODE_APP_VERSION", "");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 describe("banner texts", () => {
   it("stay one line, ≤ ~200 chars, and never name a concrete row", () => {
@@ -466,5 +477,138 @@ describe("registered tools carry the working-tree banner after the decision bann
     const answer = { results: [], workingTree: { tree: "/w", project: "p" } };
     const result = await register("find_symbol", textJson(answer))({ relativePath: "a.rb" }, {});
     expect(result.content).toHaveLength(1);
+  });
+});
+
+/**
+ * ZCode (zcode.cjs 0.18.0, verified 2026-11-25) shows the model a tool answer's text and
+ * drops `structuredContent` as soon as one text part exists — the reverse of Claude Code.
+ * A banner-only `content` therefore reached the model there and the answer did not.
+ * A server ZCode spawns carries `ZCODE_APP_VERSION` in its environment.
+ */
+describe("a client that hides structuredContent behind text (ZCode) also gets the answer as text", () => {
+  const register = (name: string, result: McpToolResult) => {
+    const server = { registerTool: vi.fn() };
+    createRegisterTool()(
+      server as never,
+      name,
+      { description: "d" } as never,
+      vi.fn().mockResolvedValue(result) as never,
+    );
+    return server.registerTool.mock.calls[0][2] as (args: unknown, extra: unknown) => Promise<McpToolResult>;
+  };
+
+  it("is recognised from the environment the client stamped on the server process", () => {
+    expect(clientHidesStructuredContent({ ZCODE_APP_VERSION: "4.0.0" })).toBe(true);
+    expect(clientHidesStructuredContent({ ZCODE_PROJECT_DIR: "/hook/process" })).toBe(false);
+    expect(clientHidesStructuredContent({})).toBe(false);
+  });
+
+  it("an empty marker is no marker", () => {
+    expect(clientHidesStructuredContent({ ZCODE_APP_VERSION: "" })).toBe(false);
+  });
+
+  it("find_symbol body: the banner line, then the whole answer as JSON text", async () => {
+    vi.stubEnv("ZCODE_APP_VERSION", "4.0.0");
+    const result = await register("find_symbol", structured(structuredClone(methodBody)))(
+      { symbol: "PayoutSettler#settle" },
+      {},
+    );
+
+    expect(result.content).toEqual([
+      { type: "text", text: BODY_SHOWN_BANNER },
+      { type: "text", text: JSON.stringify(methodBody) },
+    ]);
+    // structuredContent stays as is: the SDK checks it against the tool's output schema.
+    expect(JSON.parse(JSON.stringify(result.structuredContent))).toEqual({
+      banner: BODY_SHOWN_BANNER,
+      results: methodBody.results,
+    });
+  });
+
+  it("search rows: banner, the handler's own text, then the JSON answer", async () => {
+    vi.stubEnv("ZCODE_APP_VERSION", "4.0.0");
+    const original = {
+      structuredContent: structuredClone(searchRows),
+      content: [{ type: "text" as const, text: "dense down" }],
+    };
+    const result = await register("semantic_search", original)({ query: "q" }, {});
+
+    expect(result.content).toEqual([
+      { type: "text", text: SEARCH_ANCHOR_BANNER },
+      { type: "text", text: "dense down" },
+      { type: "text", text: JSON.stringify(searchRows) },
+    ]);
+    expect(JSON.parse(JSON.stringify(result.structuredContent))).toEqual({
+      banner: SEARCH_ANCHOR_BANNER,
+      ...searchRows,
+    });
+  });
+
+  it("no decision point: the JSON answer is the whole content, structuredContent untouched", async () => {
+    vi.stubEnv("ZCODE_APP_VERSION", "4.0.0");
+    const result = await register("find_symbol", structured(structuredClone(classOutline)))(
+      { symbol: "ExploreFacade" },
+      {},
+    );
+
+    expect(result.content).toEqual([{ type: "text", text: JSON.stringify(classOutline) }]);
+    expect(JSON.stringify(result.structuredContent)).toBe(JSON.stringify(classOutline));
+  });
+
+  it("a text answer is not repeated", async () => {
+    vi.stubEnv("ZCODE_APP_VERSION", "4.0.0");
+    const result = await register("get_callers", textJson(noEdges))({ symbolId: "Checkout::Flow#step_ready?" }, {});
+
+    expect(result.content.map((c) => c.text)).toEqual([
+      emptyGraphBanner("get_callers", "step_ready?"),
+      JSON.stringify(noEdges),
+    ]);
+    expect(result.structuredContent).toBeUndefined();
+  });
+
+  it("without the marker nothing changes: a banner-only content still fronts a structured answer", async () => {
+    const result = await register("find_symbol", structured(structuredClone(methodBody)))(
+      { symbol: "PayoutSettler#settle" },
+      {},
+    );
+
+    expect(result.content).toEqual([{ type: "text", text: BODY_SHOWN_BANNER }]);
+  });
+
+  // A server that knows its client states it: `tea-rags call` renders structuredContent itself, so its
+  // in-process session is answered the default way even when the shell carries the ZCode marker.
+  it("an explicit answer about the client overrides the environment", async () => {
+    vi.stubEnv("ZCODE_APP_VERSION", "4.0.0");
+    const readsStructured = { registerTool: vi.fn() };
+    createRegisterTool(undefined, undefined, false)(
+      readsStructured as never,
+      "find_symbol",
+      { description: "d" } as never,
+      vi.fn().mockResolvedValue(structured(structuredClone(methodBody))) as never,
+    );
+    const reads = readsStructured.registerTool.mock.calls[0][2] as (
+      args: unknown,
+      extra: unknown,
+    ) => Promise<McpToolResult>;
+
+    expect((await reads({ symbol: "PayoutSettler#settle" }, {})).content).toEqual([
+      { type: "text", text: BODY_SHOWN_BANNER },
+    ]);
+
+    vi.stubEnv("ZCODE_APP_VERSION", "");
+    const hidesIt = { registerTool: vi.fn() };
+    createRegisterTool(undefined, undefined, true)(
+      hidesIt as never,
+      "find_symbol",
+      { description: "d" } as never,
+      vi.fn().mockResolvedValue(structured(structuredClone(methodBody))) as never,
+    );
+    const hides = hidesIt.registerTool.mock.calls[0][2] as (args: unknown, extra: unknown) => Promise<McpToolResult>;
+
+    expect((await hides({ symbol: "PayoutSettler#settle" }, {})).content).toEqual([
+      { type: "text", text: BODY_SHOWN_BANNER },
+      { type: "text", text: JSON.stringify(methodBody) },
+    ]);
   });
 });

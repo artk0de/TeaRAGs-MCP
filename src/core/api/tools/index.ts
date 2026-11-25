@@ -31,6 +31,8 @@ export interface ToolDependencies {
   experimentalLocate?: boolean;
   /** Server cwd addressing for unaddressed read tools (bd d0z7b.8); absent (HTTP) = explicit addressing only. */
   ambientWorkingTree?: AmbientWorkingTree;
+  /** Whether the client hides a tool answer's `structuredContent` behind its text (ZCode); absent = read from the environment. */
+  clientHidesStructuredContent?: boolean;
 }
 
 /**
@@ -38,7 +40,7 @@ export interface ToolDependencies {
  * When healthProbes provided, all tools get health-aware error handling.
  */
 export function registerAllTools(server: McpServer, deps: ToolDependencies): void {
-  const register = createRegisterTool(deps.healthProbes, deps.ambientWorkingTree);
+  const register = createRegisterTool(deps.healthProbes, deps.ambientWorkingTree, deps.clientHidesStructuredContent);
   registerCollectionTools(server, { app: deps.app, register });
   registerDocumentTools(server, { app: deps.app, register });
   registerSearchTools(server, {

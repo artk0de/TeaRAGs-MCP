@@ -2544,6 +2544,13 @@ export interface ConfiguredServerOptions {
    * the process cwd is unrelated to a remote client) = explicit addressing only.
    */
   ambientCwd?: string;
+  /**
+   * Whether the client shows the model a tool answer's text and hides its
+   * `structuredContent` (ZCode does). Absent = read from the process environment —
+   * a server ZCode spawns carries `ZCODE_APP_VERSION`. An in-process session passes
+   * `false`: `tea-rags call` renders `structuredContent` itself.
+   */
+  clientHidesStructuredContent?: boolean;
 }
 
 export function createConfiguredServer(
@@ -2566,6 +2573,9 @@ export function createConfiguredServer(
     ...(options.ambientCwd === undefined
       ? {}
       : { ambientWorkingTree: { cwd: options.ambientCwd, resolveIndexEntry: ctx.resolveIndexEntry } }),
+    ...(options.clientHidesStructuredContent === undefined
+      ? {}
+      : { clientHidesStructuredContent: options.clientHidesStructuredContent }),
     // Auto-update trigger (hpg2): fires on search tools, spawns the detached
     // updater when the freshness verdict allows. Config lives in the registry.
     // The api-side resolvers are injected here (bd tea-rags-mcp-54xwd.3) —

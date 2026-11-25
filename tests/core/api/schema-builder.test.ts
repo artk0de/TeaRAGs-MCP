@@ -268,5 +268,52 @@ describe("SchemaBuilder", () => {
       // "recent" is not a semantic_search preset — should fail
       expect(() => schema.parse("recent")).toThrow();
     });
+
+    // ZCode hands a `string | object` union parameter to the server as a STRING, whatever the
+    // model wrote (zcode.cjs 0.18.0, live 2026-11-26): `{"custom":{…}}` arrived as
+    // '{"custom":{…}}'. The server decodes it; the schema also has to admit that string,
+    // because ZCode validates the arguments against the schema before the call leaves.
+    it("accepts the custom object JSON-encoded, the way a text-typed client delivers it", () => {
+      const builder = new SchemaBuilder(createMockReranker() as Reranker);
+      const schema = builder.buildRerankSchema("semantic_search");
+
+      expect(schema.parse('{"custom":{"recency":0.7,"similarity":0.3}}')).toEqual({
+        custom: { recency: 0.7, similarity: 0.3 },
+      });
+    });
+
+    it("a bare preset name is never parsed as JSON, and a JSON string of anything else is still rejected", () => {
+      const builder = new SchemaBuilder(createMockReranker() as Reranker);
+      const schema = builder.buildRerankSchema("semantic_search");
+
+      expect(schema.parse("relevance")).toBe("relevance");
+      expect(() => schema.parse('{"preset":"relevance"}')).toThrow();
+      expect(() => schema.parse("{not json")).toThrow();
+    });
+
+    // A client that validates arguments against the emitted schema before sending them (ZCode
+    // does) rejects a value no arm admits — the decoded object never gets the chance. So the
+    // emitted schema also carries the JSON-encoded object as a string arm.
+    it("emits a string arm that admits the JSON-encoded object, for clients that validate before sending", () => {
+      const builder = new SchemaBuilder(createMockReranker() as Reranker);
+      const json = z.toJSONSchema(builder.buildRerankSchema("semantic_search")) as {
+        anyOf: Record<string, unknown>[];
+      };
+
+      expect(json.anyOf[2]).toEqual({ type: "string", pattern: "^\\s*\\{" });
+    });
+
+    // Pin: the preset arm stays first and no top-level `type` appears — every client keeps
+    // sending presets as plain strings.
+    it("keeps emitting a preset-first union with no top-level type", () => {
+      const builder = new SchemaBuilder(createMockReranker() as Reranker);
+      const json = z.toJSONSchema(builder.buildRerankSchema("semantic_search")) as {
+        type?: string;
+        anyOf: { type?: string }[];
+      };
+
+      expect(json.type).toBeUndefined();
+      expect(json.anyOf.map((arm) => arm.type)).toEqual(["string", "object", "string"]);
+    });
   });
 });

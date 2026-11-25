@@ -69,6 +69,10 @@ export default defineConfig({
     reporters: isCI ? ["default", "hanging-process"] : ["default"],
     // Setup file mocks tree-sitter native modules to prevent crashes
     setupFiles: ["./tests/vitest.setup.ts"],
+    // A ZCode session stamps `ZCODE_APP_VERSION` on every child process, the test run
+    // included; the server reads it to answer ZCode in text (answer-banner.ts). Tests pin
+    // that channel themselves, so the marker is blank whatever launched the runner.
+    env: { ZCODE_APP_VERSION: "" },
     // Tripwire: fail the run if any test moved the real worktree's git HEAD
     // (real-git fixtures committing against a broken cwd). See the file header.
     globalSetup: ["./tests/worktree-head-guard.ts"],

@@ -36,6 +36,40 @@ const collectionIdentifierSchema = z.object({
   path: z.string().optional(),
 });
 
+/**
+ * The object arm of a union as a text-typed client delivers it — a JSON-encoded object; anything else passes through.
+ */
+function decodeJsonObject(value: unknown): unknown {
+  if (typeof value !== "string" || !JSON_OBJECT_TEXT.test(value)) return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+}
+
+/** A string that opens like a JSON object — what a text-typed client delivers an object value as. */
+const JSON_OBJECT_TEXT = /^\s*\{/;
+
+/**
+ * The same string as a schema arm. A client that validates a call's arguments against the
+ * emitted schema before sending it (ZCode does) refuses a value no arm admits, so the
+ * JSON-encoded object has to be an arm of its own. At runtime a well-formed one never gets
+ * here — {@link decodeJsonObject} already turned it into the object — so the refinement only
+ * rejects a malformed `{…`; refinements are not part of the emitted schema.
+ */
+const jsonObjectText = z
+  .string()
+  .regex(JSON_OBJECT_TEXT)
+  .refine((value) => {
+    try {
+      JSON.parse(value);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+
 export class SchemaBuilder implements SchemaBuilderPort {
   constructor(private readonly reranker: RerankerPort) {}
 
@@ -84,12 +118,20 @@ export class SchemaBuilder implements SchemaBuilderPort {
   }
 
   /**
-   * Build the full rerank union schema: preset enum | { custom: weights }.
+   * Build the full rerank union schema: preset name | `{ custom: weights }` | that object
+   * JSON-encoded.
+   *
+   * ZCode (zcode.cjs 0.18.0, live 2026-11-26) delivers a `string | object` parameter as a
+   * string whatever the model wrote, and validates the call against the emitted schema
+   * before it leaves: with the two arms alone a `{ custom }` weight set was refused on the
+   * client and a server-side decode never ran. The third arm lets the JSON-encoded object
+   * through validation; {@link decodeJsonObject} turns it into the object before the arms
+   * run. The preset arm stays first, so every client keeps sending presets as plain strings.
    */
   buildRerankSchema(tool: string): RerankSchema {
     const presetSchema = this.buildPresetSchema(tool);
     const weightsSchema = this.buildScoringWeightsSchema();
-    return z.union([presetSchema, z.object({ custom: weightsSchema })]);
+    return z.preprocess(decodeJsonObject, z.union([presetSchema, z.object({ custom: weightsSchema }), jsonObjectText]));
   }
 
   /**

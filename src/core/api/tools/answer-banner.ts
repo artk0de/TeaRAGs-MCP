@@ -22,6 +22,18 @@ import { readAnswer } from "./response-budget.js";
 
 const BANNER_PREFIX = "↳ ";
 
+/**
+ * Whether the client shows the model a tool answer's text and hides its `structuredContent`.
+ * Claude Code does the reverse — it hands the model `structuredContent` instead of
+ * `content` when both exist — which is why a banner rides both. ZCode drops
+ * `structuredContent` as soon as one text part exists (zcode.cjs 0.18.0, live
+ * 2026-11-25), so there a banner-only `content` reached the model and the answer did not.
+ * A server ZCode spawns carries `ZCODE_APP_VERSION` in its environment.
+ */
+export function clientHidesStructuredContent(env: NodeJS.ProcessEnv = process.env): boolean {
+  return Boolean(env.ZCODE_APP_VERSION);
+}
+
 export const SEARCH_ANCHOR_BANNER =
   `${BANNER_PREFIX}Choose the row answering the question. Read only missing bodies with find_symbol; ` +
   "reuse full bodies already held. Use graph only for missing flow/impact facts.";
@@ -83,24 +95,35 @@ export function answerBannerFor(tool: string, args: unknown, result: McpToolResu
  * Wraps a tool handler so its answer opens with the banner {@link answerBannerFor} picks,
  * then the {@link pendingFilesBanner} line: one content item each AND, on a structured
  * answer, the first `structuredContent` key (`banner`, the lines joined by a newline) —
- * Claude Code shows the model structuredContent instead of content.
+ * Claude Code shows the model structuredContent instead of content. For a client that
+ * hides structuredContent instead (`textOnly`), a structured answer also rides content
+ * as one JSON text item, after the banners.
  */
 export function withAnswerBanner<A, E>(
   tool: string,
   handler: (args: A, extra: E) => Promise<McpToolResult>,
+  textOnly = clientHidesStructuredContent(),
 ): (args: A, extra: E) => Promise<McpToolResult> {
   return async (args, extra) => {
     const result = await handler(args, extra);
     const banners = [answerBannerFor(tool, args, result), pendingFilesBannerFor(result)].filter(
       (line): line is string => line !== undefined,
     );
-    if (banners.length === 0) return result;
-    const banner = banners.join("\n");
-    const content = [...banners.map((text) => ({ type: "text" as const, text })), ...result.content];
+    const bannerLines = banners.map((text) => ({ type: "text" as const, text }));
     const structured = result.structuredContent;
-    return isRecord(structured)
-      ? { ...result, content, structuredContent: { banner, ...structured } }
-      : { ...result, content };
+    if (!isRecord(structured)) {
+      return banners.length === 0 ? result : { ...result, content: [...bannerLines, ...result.content] };
+    }
+    if (banners.length === 0 && !textOnly) return result;
+    return {
+      ...result,
+      content: [
+        ...bannerLines,
+        ...result.content,
+        ...(textOnly ? [{ type: "text" as const, text: JSON.stringify(structured) }] : []),
+      ],
+      ...(banners.length === 0 ? {} : { structuredContent: { banner: banners.join("\n"), ...structured } }),
+    };
   };
 }
 

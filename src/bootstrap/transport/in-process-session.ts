@@ -17,6 +17,9 @@ const RELEASE_TIMEOUT_MS = 5_000;
  * are the production ones. The differences follow from answering once: the
  * auto-update trigger stays off (`ConfiguredServerOptions.autoUpdate`), and no
  * working tree is watched (`McpServerRuntimeOptions.watchWorkingTrees`).
+ * `ConfiguredServerOptions.clientHidesStructuredContent` is `false`: the CLI
+ * renders `structuredContent` itself, so a shell that carries ZCode's
+ * `ZCODE_APP_VERSION` must not get the answer repeated as text.
  *
  * `close()` disconnects both transport ends and then releases the AppContext
  * (registry watcher, embedded-Qdrant ref, codegraph pools, git children),
@@ -26,6 +29,7 @@ export async function openInProcessMcpSession(): Promise<InProcessToolSession> {
   const { config, ctx, promptsConfig } = await prepareMcpServerRuntime({ watchWorkingTrees: false });
   const server = createConfiguredServer(ctx, promptsConfig, {
     autoUpdate: false,
+    clientHidesStructuredContent: false,
     experimentalLocate: config.experimentalLocateEnable,
     // The same cwd `prepareCallProjectEnv` replays the project env from (bd d0z7b.8).
     ambientCwd: process.cwd(),

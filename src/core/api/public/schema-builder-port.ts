@@ -13,8 +13,12 @@ import type { z } from "zod";
 /** Zod shape of the `{ custom: weights }` arm of a rerank param: an open `{<signal>: number}` map. */
 export type ScoringWeightsSchema = z.ZodRecord<z.ZodString, z.ZodNumber>;
 
-/** Zod union of a rerank param: preset name | `{ custom: weights }`. */
-export type RerankSchema = z.ZodUnion<[z.ZodTypeAny, z.ZodObject<{ custom: ScoringWeightsSchema }>]>;
+/**
+ * Zod schema of a rerank param — preset name | `{ custom: weights }`. Wide on purpose:
+ * the preset arm is a literal or an enum, and the schema decodes a JSON-encoded `{ custom }`
+ * before validating, so neither a union nor a single output type describes it.
+ */
+export type RerankSchema = z.ZodTypeAny;
 
 export interface SchemaBuilderPort {
   /** Open `{<signal>: number}` weight map; keys checked against `customWeightSignals`. */

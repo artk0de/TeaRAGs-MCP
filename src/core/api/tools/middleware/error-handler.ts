@@ -193,8 +193,15 @@ export type RegisterToolFn = ReturnType<typeof createRegisterTool>;
  * All tools registered with the returned function get health-aware error handling.
  * An `ambientWorkingTree` (stdio / in-process servers only) addresses read
  * tools called without `project` / `path` / `collection` by the server cwd.
+ * `clientHidesStructuredContent` states whether the client shows the model a tool
+ * answer's text and hides its `structuredContent`; absent = read from the process
+ * environment.
  */
-export function createRegisterTool(healthProbes?: HealthProbes, ambientWorkingTree?: AmbientWorkingTree) {
+export function createRegisterTool(
+  healthProbes?: HealthProbes,
+  ambientWorkingTree?: AmbientWorkingTree,
+  clientHidesStructuredContent?: boolean,
+) {
   return <
     OutputArgs extends ZodRawShapeCompat | AnySchema,
     InputArgs extends undefined | ZodRawShapeCompat | AnySchema = undefined,
@@ -206,7 +213,10 @@ export function createRegisterTool(healthProbes?: HealthProbes, ambientWorkingTr
   ): void => {
     const addressed = withAmbientWorkingTree(config, handler as McpHandler, ambientWorkingTree);
     const guarded = withResponseBudget(name, config, addressed);
-    const wrapped = errorHandlerMiddleware(withAnswerBanner(name, guarded.handler), healthProbes);
+    const wrapped = errorHandlerMiddleware(
+      withAnswerBanner(name, guarded.handler, clientHidesStructuredContent),
+      healthProbes,
+    );
     server.registerTool(name, guarded.sdkConfig, wrapped as unknown as ToolCallback<InputArgs>);
   };
 }

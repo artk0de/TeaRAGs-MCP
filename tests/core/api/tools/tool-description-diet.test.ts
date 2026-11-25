@@ -18,7 +18,10 @@ import { sanitizeRerank } from "../../../../src/core/api/tools/format.js";
 const MAX_INTERPRETING_TOOL_DESCRIPTION = 600;
 const MAX_ADDRESS_HINT = 60;
 const MAX_HYBRID_SEARCH_INPUT_SCHEMA_CHARS = 4000;
-const MAX_FIND_SYMBOL_INPUT_SCHEMA_CHARS = 2050;
+// 2050 → 2085 (2026-11-26): the rerank union gained its third arm, the JSON-encoded object
+// as a string (`{"type":"string","pattern":"^\\s*\\{"}`), without which ZCode refuses a
+// custom weight set on the client before the call leaves. A needed arm raises the cap.
+const MAX_FIND_SYMBOL_INPUT_SCHEMA_CHARS = 2085;
 const MAX_FIND_SYMBOL_DESCRIPTION_CHARS = 740;
 
 describe("tool description diet (real tools/list, codegraph ON)", () => {

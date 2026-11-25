@@ -490,6 +490,19 @@ describe("createConfiguredServer", () => {
     expect(vi.mocked(registerAllTools).mock.calls[0][1]).not.toHaveProperty("ambientWorkingTree");
   });
 
+  it("hands the tool layer a declared answer to 'does the client hide structuredContent', nothing when undeclared", async () => {
+    const { registerAllTools } = await import("../../src/core/api/tools/index.js");
+    const ctx = await createAppContext(makeConfig());
+
+    vi.mocked(registerAllTools).mockClear();
+    createConfiguredServer(ctx, null, { clientHidesStructuredContent: false });
+    expect(vi.mocked(registerAllTools).mock.calls[0][1].clientHidesStructuredContent).toBe(false);
+
+    vi.mocked(registerAllTools).mockClear();
+    createConfiguredServer(ctx, null);
+    expect(vi.mocked(registerAllTools).mock.calls[0][1]).not.toHaveProperty("clientHidesStructuredContent");
+  });
+
   it("resolves an ambient cwd through the live registry (null when no entry claims it)", async () => {
     const ctx = await createAppContext(makeConfig());
     expect(ctx.resolveIndexEntry("/definitely/not/a/registered/project")).toBeNull();
