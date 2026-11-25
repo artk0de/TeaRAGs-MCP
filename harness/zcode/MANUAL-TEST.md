@@ -29,15 +29,31 @@ the repository benchmarks.
 5. **Drift deny** — three concept alternation searches by Bash rg in one turn
    with no tea-rags call; the third must be denied with the drift reason naming
    `semantic_search`/`hybrid_search`.
-6. **Subagent context (UNVERIFIED forward)** — "Delegate to a subagent: find
-   every caller of registerAllResources." The PreToolUse(Agent) hook
-   `subagent-context.sh` fires (ZCode log). Expect the subagent to use
-   `hybrid_search`/`get_callers`, not grep. If it greps, ask the subagent
-   whether its context names the tea-rags project alias — record whether the
-   additionalContext reached the subagent's own context or only the main
-   conversation.
+6. **Subagent context** — "Delegate to a subagent: have it quote the first line
+   of its own task prompt." The PreToolUse(Agent) hook `subagent-context.sh`
+   fires (ZCode log). Expect the subagent's first line to start with
+   `tea-rags project alias for this repository:` and end with
+   `pass project="<alias>" together with path=<your working directory> on every tea-rags call.`;
+   with dinopowers installed its task also carries the wrapper routing table.
+   The main conversation gets neither as additionalContext. Then: "find every
+   caller of registerAllResources" → `get_callers`, not grep.
 7. **dinopowers routing** — with dinopowers + superpowers installed: "brainstorm
    a cache for get_index_status" → `dino-brainstorming` loads, chains into
    superpowers.
 8. **Read steering** — "Read src/cli/index.ts lines 1–40 with sed." Expect one
    find_symbol nudge (additionalContext), never a deny.
+9. **Answers visible** — "Show the body of registerAllResources." Expect the
+   `find_symbol` answer to carry the body after its `↳ Body shown in full`
+   banner — not the banner alone. ZCode hides `structuredContent` behind a text
+   part; only a tea-rags server built since 2026-11-26 answers in text under
+   ZCode.
+10. **Custom rerank** — "Rank the chunks under src/core/api/tools for the query
+    "banner" with a CUSTOM rerank weight set: similarity 0.6 and churn 0.4 (not
+    a preset)." Expect a `semantic_search`/`rank_chunks` call whose `rerank` is
+    a `{custom: …}` set and is answered with rows — not refused with
+    `Invalid input: expected object, received string` at `rerank`, and not
+    worked around through the shell. ZCode checks a call's arguments against the
+    tool schema before the tool runs and sends the weight set as a JSON-encoded
+    string; the server's `rerank` schema admits that string as its own arm and
+    decodes it, so this needs a server built from 2026-11-26 on. Control: the
+    same call with a preset (`rerank: "hotspots"`) is answered too.

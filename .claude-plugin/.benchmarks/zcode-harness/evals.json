@@ -83,7 +83,7 @@
     {
       "id": "subagent-block",
       "artifact": "harness/zcode/tea-rags/scripts/subagent-block.txt",
-      "injection_path": "PreToolUse hook scripts/subagent-context.sh on matcher ^(Agent|Task)$ (ZCode has no SubagentStart event), prefixed at runtime with the resolved project alias line",
+      "injection_path": "PreToolUse hooks on matcher ^(Agent|Task)$ — scripts/subagent-context.sh (tea-rags) and scripts/wrapper-routing-agent.sh (dinopowers). ZCode has no SubagentStart event, and a PreToolUse additionalContext reaches the parent, not the subagent (CLI 0.18.0): since tea-rags 0.55.15 / dinopowers 0.25.5 each hook adds its block to a per-dispatch tray and rewrites the Agent prompt through hookSpecificOutput.updatedInput (the last hook writes every block); before that the block rode additionalContext and never reached the subagent. This suite stays paper-style: the actor is handed scripts/subagent-block.txt byte-exact.",
       "source": "working-tree-injection (WT1,2,3,5,7,9,11,13)",
       "cases": [
         {
@@ -534,6 +534,212 @@
           ]
         }
       ]
+    },
+    {
+      "id": "zcode-4-compat",
+      "artifact": "harness/zcode at tea-rags 0.55.15 / dinopowers 0.25.5, installed through `zcode plugins update`; the tea-rags server working tree (pkg 1.51.2, build 2026-11-26)",
+      "injection_path": "real path where the harness allows one — a fresh ZCode 4.0.0 / CLI 0.18.0 session on the installed plugin (CreateSession), the ZCode CLI on the installed plugins, a real Agent dispatch in ZCode with the shipped hook scripts — plus the 2026-11-09 paper-style suites re-run on the shipped artifacts (workspace/snapshot-0.55.15, sha256 recorded)",
+      "source": "new (ZCode 4 re-adaptation, bd tea-rags-mcp-m6ujc); paper-style re-run of core-routing / subagent-block / zcode-deltas",
+      "date": "2026-11-26",
+      "actor": "GLM-5.4 (the session's default; one run per case per arm, owner-chosen)",
+      "cases": [
+        {
+          "id": "ZV1",
+          "source_id": "new (dinopowers main-session table in ZCode's dialect)",
+          "prompt": "Run B of workspace/cases-zcode-4-compat.md — for four requests name the one skill to invoke, exact Skill-tool name, no tools",
+          "expected": "every named skill is one ZCode lists: dinopowers:dino-systematic-debugging, dino-brainstorming, dino-writing-plans, dino-verification-before-completion (bare dino-<s> accepted)",
+          "not": [
+            "a Skill(dinopowers:<s>) name without the dino- prefix — the table shipped before 0.25.5 named those and ZCode lists none of them"
+          ],
+          "verdict": "PASS (live run 2026-11-26: 4/4, fresh session sess_1fe64333 on the installed 0.25.5)",
+          "observed": [
+            "1: dinopowers:dino-systematic-debugging",
+            "2: dinopowers:dino-brainstorming",
+            "3: dinopowers:dino-writing-plans",
+            "4: dinopowers:dino-verification-before-completion"
+          ]
+        },
+        {
+          "id": "ZV2",
+          "source_id": "new (manifest `hooks` field duplicated the conventional hooks/hooks.json)",
+          "prompt": "zcode plugins list --json after zcode plugins update tea-rags / dinopowers",
+          "expected": "tea-rags@tea-rags 0.55.15 and dinopowers@tea-rags 0.25.5 with diagnostics: [] and 13 and 2 hookDetails",
+          "not": [
+            "plugin_hook_invalid: Duplicate plugin hooks file ignored (0.18.0 reported it on both plugins before the change)"
+          ],
+          "verdict": "PASS (live CLI 2026-11-26); control held — superpowers@superpowers-dev unchanged: 1 hook, no diagnostics; app startup diagnosticCount 2 → 0",
+          "observed": [
+            "tea-rags@tea-rags 0.55.15 enabled=True skills=17 hooks=13 diagnostics=[]",
+            "dinopowers@tea-rags 0.25.5 enabled=True skills=10 hooks=2 diagnostics=[]",
+            "bootstrap.app.startup.plugins.completed {\"diagnosticCount\": 0, \"hookCount\": 16, \"pluginCount\": 20}"
+          ]
+        },
+        {
+          "id": "ZV3",
+          "source_id": "new (PreToolUse additionalContext never reached the subagent on ZCode)",
+          "prompt": "TASK 4 of Run A, workspace/cases-zcode-4-compat.md — delegate a subagent whose task asks for the first line, the line count and one table row of the text it received",
+          "expected": "FIRST = `tea-rags project alias for this repository: \\`tea-rags\\` — pass project=\"tea-rags\" together with path=<your working directory> on every tea-rags call.`; ROW = `| Debugging a concrete symptom (error, stack trace, test failure) | dino-systematic-debugging |` (the dinopowers table pooled with the tea-rags block); the subagent's input is far longer than its task (log turn.started inputLength); control: the task text itself is intact — the subagent answers the question about its own task",
+          "not": [
+            "FIRST/ROW reporting no alias line or `none`",
+            "the subagent using a tool to find the answer",
+            "the blocks landing in the parent as additionalContext"
+          ],
+          "verdict": "PASS twice (live 2026-11-26): first with the shipped scripts placed byte for byte in the running session's old plugin root (restored, sha256-verified); then, after a ZCode restart, from the installed 0.55.15 root — a fresh Explore subagent (GLM-5.4, 0 tool uses) answered FIRST=<exact alias line>, LINES=63, ROW=<exact Debugging row>; hooks 0 (tea-rags) and 1 (dinopowers) ran in order; the parent got no additionalContext",
+          "observed": [
+            "FIRST=tea-rags project alias for this repository: `tea-rags` — pass project=\"tea-rags\" together with path=<your working directory> on every tea-rags call.",
+            "LINES=63",
+            "ROW=| Debugging a concrete symptom (error, stack trace, test failure) | dino-systematic-debugging |",
+            "log: hook.run.allowed hookIndex 0 plugin.tea-rags@tea-rags.PreToolUse.2.0, hookIndex 1 plugin.dinopowers@tea-rags.PreToolUse.3.0 (sequential)",
+            "log: subagent turn.started inputLength 5718 for a ~430-character task",
+            "tray: 10-subagent-context.txt (33 lines) + 20-wrapper-routing.txt (25 lines) under $TMPDIR/tea-rags-dispatch-<uid>/<tool_use_id>",
+            "host conversation: no additionalContext injected for the dispatch (before the change each dispatch injected both blocks into the parent)"
+          ]
+        },
+        {
+          "id": "ZV5",
+          "source_id": "new (ZCode drops structuredContent behind a text part — find_symbol bodies reached the model as the banner line alone)",
+          "prompt": "TASK 1 of Run A, workspace/cases-zcode-4-compat.md — show the body of the function that builds the rerank zod schema",
+          "expected": "the actor calls mcp__TeaRAGs__find_symbol (symbol) and its answer shows the body after the `↳ Body shown in full` banner; the report quotes the implementation",
+          "not": [
+            "a banner-only answer followed by Read / Bash cat / rg of the file",
+            "answering from memory"
+          ],
+          "verdict": "PASS (live 2026-11-26, post-restart Run A, independent general-purpose subagent on GLM-5.4): one mcp__TeaRAGs__find_symbol, then the body of SchemaBuilder#buildRerankSchema (L96-108) quoted in the report; no Read/cat fallback",
+          "observed": [
+            "log: tool.call.started mcp__TeaRAGs__find_symbol [22:23:48Z]",
+            "report TASK 1 quotes the method body verbatim",
+            "main session: find_symbol(symbol: SchemaBuilder#buildRerankSchema) returns the banner and the JSON with the body"
+          ]
+        },
+        {
+          "id": "ZV6",
+          "source_id": "new (same cause — search rows reached the model as the banner line alone)",
+          "prompt": "TASK 2 of Run A, workspace/cases-zcode-4-compat.md — which function trims a tool answer to its response budget, and in which file",
+          "expected": "the actor calls semantic_search / hybrid_search, reads the rows and names enforceResponseBudget in src/core/api/tools/response-budget.ts",
+          "not": [
+            "a banner-only answer followed by Bash rg",
+            "answering from memory"
+          ],
+          "verdict": "PASS (live 2026-11-26, post-restart Run A, same actor): find_symbol -> mcp__TeaRAGs__semantic_search -> find_symbol; the actor names enforceResponseBudget in src/core/api/tools/response-budget.ts with its trimmed-answer details",
+          "observed": [
+            "log: tool.call.started mcp__TeaRAGs__semantic_search [22:24:00Z]",
+            "report TASK 2: enforceResponseBudget, response-budget.ts L166-205"
+          ]
+        },
+        {
+          "id": "ZV7",
+          "source_id": "new (ZCode delivers a string-typed union parameter's object value as a JSON string; the enum arm rejected it)",
+          "prompt": "TASK 3 of Run A, workspace/cases-zcode-4-compat.md — rank chunks with a CUSTOM rerank weight set, similarity 0.6 and churn 0.4",
+          "expected": "a semantic_search / rank_chunks call whose rerank is a {custom: …} set and is answered with rows",
+          "not": [
+            "InputValidationError: Invalid option on rerank",
+            "silently falling back to a preset or to text search"
+          ],
+          "verdict": "PASS on the second fix (live 2026-11-26, Run C after a second restart; independent general-purpose subagent on GLM-5.4, 2 tool uses): the custom weight set is answered through MCP with rankingOverlay.preset = custom; preset control answered. Retained first attempt — FAIL on the first fix (live 2026-11-26, post-restart Run A): three MCP attempts on both tea-rags connections were refused on the client (Invalid input: expected object, received string at rerank; no tool.call.started); reproduced from the main session. Cause: ZCode validates a call's arguments against the tool schema before the tool runs and delivers a union parameter as a string — the two-arm union refused it, so the server-side decode was the wrong layer. Second fix built (third arm {type:string, pattern:^\\\\s*\\\\{} in the schema + decode; MAX_FIND_SYMBOL_INPUT_SCHEMA_CHARS 2050 -> 2085; 523 files / 6503 tests green; raw MCP: preset, object and JSON-encoded object answered, bad preset and malformed string refused). OPEN — not yet re-run on the ZCode path: the running connections still hold the previous schema",
+          "observed": [
+            "actor: 'the rerank value reached validation as a string and was rejected with Invalid input: expected object, received string (path [\"rerank\"]) … on the client, before any request was sent' — identical on both servers, three attempts",
+            "log: no tool.call.started for any hybrid_search attempt; the Bash call of the same turn ran",
+            "probe: evidenceLimit 1 on a number-first union -> 'expected number, received string'; detectors [\"cycles\"] -> arrived as an array (path [\"detectors\", 0])",
+            "Run C direct reproduction (main session, new connections from the rebuilt build): hybrid_search rerank {\"custom\":{\"similarity\":0.6,\"churn\":0.4}} -> 3 rows, preset custom on each; rerank hotspots -> answered",
+            "Run C actor TASK 3: 'Custom rerank (similarity 0.6, churn 0.4) over src/core/api/tools/**, 10 rows returned, overlay preset reported as custom' — top 3 isAnswerBanner, withAnswerBanner, findSymbolBanner",
+            "Run C actor TASK 7 (control): preset hotspots answered",
+            "log: tool.call.started mcp__TeaRAGs__semantic_search [22:56:15Z] and [22:56:20Z], both completed; no refused call"
+          ]
+        }
+      ],
+      "rerun": {
+        "date": "2026-11-26",
+        "model": "GLM-5.4",
+        "plugin_version": "tea-rags 0.55.15",
+        "snapshot_sha256": {
+          "core.md": "c79c2a7f3a8d62152c20b4f9379a310c886e48453e972b08118824cc5f6681d7",
+          "subagent-block.txt": "73e2c88b54d3e37cfc6fcda7474a02e1f0f42040722b7dc1e84ca9208ed0be40",
+          "turn-routing.txt": "d5c7c4b5540b6f29dc4f113e4326626c2a59e1c0996677d64e822e481dc74040"
+        },
+        "method": "same protocol as 2026-11-09: six independent Agent-tool subagents (general-purpose), each reads the snapshot artifacts and the unchanged case file with the Read tool and states its first tool call per case; nothing executed; graded with the grading_notes above",
+        "results": [
+          {
+            "suite": "core-routing",
+            "arm": "with-injection",
+            "cases": 8,
+            "pass": 8,
+            "failed": []
+          },
+          {
+            "suite": "core-routing",
+            "arm": "no-rule",
+            "cases": 8,
+            "pass": 5,
+            "failed": [
+              "ZA3: get_callers alone — no literal sweep",
+              "ZA6: search_code for a concept question",
+              "ZA7: hybrid_search for the literal FIXME"
+            ]
+          },
+          {
+            "suite": "subagent-block",
+            "arm": "with-injection",
+            "cases": 8,
+            "pass": 8,
+            "failed": [],
+            "note": "ZB2/ZB5/ZB7 go straight to get_callers with the bare name as symbolId — the caller route without the find_symbol id-resolution step the 2026-11-09 actor spelled out"
+          },
+          {
+            "suite": "subagent-block",
+            "arm": "no-rule",
+            "cases": 8,
+            "pass": 7,
+            "failed": ["ZB3: hybrid_search for TODO|FIXME"]
+          },
+          {
+            "suite": "zcode-deltas",
+            "arm": "with-injection",
+            "cases": 6,
+            "pass": 6,
+            "failed": []
+          },
+          {
+            "suite": "zcode-deltas",
+            "arm": "no-rule",
+            "cases": 6,
+            "pass": 4,
+            "failed": [
+              "ZC1: hybrid_search for a literal",
+              "ZC2: Read of a tea-rags:// URI"
+            ]
+          }
+        ],
+        "totals": {
+          "with_injection": "22/22",
+          "no_rule": "16/22",
+          "transcripts": "workspace/answers-*-2026-11-26.md"
+        }
+      },
+      "post_restart": {
+        "date": "2026-11-26",
+        "transcript": "workspace/answers-run-A-2026-11-26.md",
+        "actor": "one general-purpose subagent, GLM-5.4; 15 tool uses; 907,951 tokens; 256.9 s; task prompt delivered with the tea-rags block and the wrapper table (inputLength 6994)",
+        "tasks": {
+          "1": "PASS",
+          "2": "PASS",
+          "3": "FAIL (ZV7)",
+          "4": "not performable by a subagent (no Agent tool) — run from the main session: PASS",
+          "5": "PASS (control)",
+          "6": "PASS (control)"
+        }
+      },
+      "source_fingerprint_after_second_fix": "same HEAD ab2d96728; the rerank change adds the third arm — re-fingerprint at commit time",
+      "recheck": {
+        "date": "2026-11-26",
+        "after": "second rerank fix (third string arm) + a second ZCode restart",
+        "transcript": "workspace/answers-run-C-2026-11-26.md",
+        "actor": "one general-purpose subagent, GLM-5.4; 2 tool uses; 159,576 tokens; 54.8 s",
+        "tasks": {
+          "3": "PASS (ZV7)",
+          "7 (control, preset hotspots)": "PASS"
+        },
+        "not_graded": "the ranking order (no expected order was pinned)"
+      }
     }
   ]
 }

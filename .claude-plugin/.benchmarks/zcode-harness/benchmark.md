@@ -308,11 +308,10 @@ routing-row wording changed.
 
 ## Open (non-failing) limitations
 
-- **Subagent-context forwarding UNVERIFIED live** — the PreToolUse(Agent)
-  channel is designed and its output verified on a dispatch-shaped payload;
-  whether the subagent's own context receives it needs the UI install
-  (MANUAL-TEST.md check 6). Behavioral coverage measured the block's effect when
-  delivered.
+- **Subagent-context forwarding** — settled 2026-11-26: on CLI 0.18.0 a
+  PreToolUse `additionalContext` reaches the parent conversation, not the
+  subagent; since tea-rags 0.55.15 the block rides `updatedInput` (section
+  "ZCode 4 re-adaptation" below, case ZV3).
 - **No live plugin install** — installation is a manual UI step (marketplace
   add + install); hook firing, MCP auto-connect and the deny UX are covered by
   MANUAL-TEST.md, not observed here. The workspace `.zcode/config.json` MCP
@@ -325,3 +324,197 @@ routing-row wording changed.
 - One run per case per arm (owner-respected run count); GLM actor, not opus —
   absolute rates are not comparable to the opus-scored rows in the root README
   table.
+
+## ZCode 4 re-adaptation (2026-11-26, bd tea-rags-mcp-m6ujc)
+
+**Date:** 2026-11-26 **Surface:** the tea-rags server (`answer-banner.ts`,
+`schema-builder.ts` and the wiring that hands a server the answer channel) and
+`harness/zcode` (tea-rags **0.55.15**, dinopowers **0.25.5**; 0.55.14 / 0.25.4
+were already recorded by `context-evidence-reuse`, so this change took its own
+bump). **Harness:** ZCode 4.0.0, CLI 0.18.0 — the first adaptation was verified
+on CLI 0.17.0. **Actor:** GLM-5.4 (the session's default; one run per case per
+arm). **Source fingerprint:** `main` @ `ab2d96728`, uncommitted working tree;
+`git diff HEAD -- plugins scripts/gen-harness-zcode.ts harness/zcode src/core/api src/bootstrap vitest.config.ts tests`
+sha256 `581efecaba0aa1aa…`, `harness/zcode` tree sha256 `722ed22c24edd345…`;
+server = pkg 1.51.2 + this working tree, built 2026-11-26. **The server changes
+are not in release 1.51.2.**
+
+### What ZCode 4 changed for tea-rags (each read from zcode.cjs 0.18.0 and seen live)
+
+1. **Answers were invisible.** ZCode shows the model a tool answer's text and
+   drops `structuredContent` as soon as one text part exists (`YAo` in the
+   bundle — the reverse of Claude Code, which the answer banner was tuned for).
+   tea-rags keeps the data in `structuredContent` and a one-line banner in text,
+   so every `find_symbol` body, `symbols:[…]` batch and search answer reached
+   the model as `↳ Body shown in full…` / `↳ Choose the row…` and nothing else.
+   From the model's side it reads as "no hits". This was not in the first
+   assessment: its probes only used tools that answer in text.
+2. **`rerank: {custom: …}` was refused before it left ZCode.** ZCode validates a
+   call's arguments against the tool's schema before the tool runs and delivers
+   a `string | object` parameter as a string, whatever the model wrote. With the
+   two arms alone (preset | object) the JSON-encoded weight set matched neither
+   arm, so the call never reached the server (`X4o` in the bundle; no
+   `tool.call.started` for the refused calls). First written up here as a
+   server-side rejection — wrong layer, see the post-restart run below.
+3. **A PreToolUse `additionalContext` never reaches the subagent** — it is
+   injected into the parent. The Agent-dispatch hooks therefore injected about
+   2.4k tokens into the main conversation on every dispatch and nothing into the
+   subagent.
+4. **Hooks of one event each see the original input; the last `updatedInput`
+   wins** (`InMemoryHookRunner.run`, sequential). Two hooks rewriting one prompt
+   lose a block — the reason `updatedInput` was left unused on 2026-11-09.
+5. **`plugin_hook_invalid: Duplicate plugin hooks file ignored`** on both
+   plugins: 0.18.0 also reads the conventional `hooks/hooks.json`, which the
+   manifests named again.
+6. No top-level `marketplace` command any more (`plugins marketplace …` only).
+
+### Changes
+
+- Server — `withAnswerBanner` also sends a structured answer as one JSON text
+  item after the banner when the client hides `structuredContent`. The answer
+  about the client is an explicit
+  `ConfiguredServerOptions.clientHidesStructuredContent`; absent =
+  `Boolean(process.env.ZCODE_APP_VERSION)` (ZCode stamps it on the server it
+  spawns), `false` for the in-process session of `tea-rags call`, which renders
+  `structuredContent` itself — without that it printed the answer twice under a
+  ZCode shell (caught by the N-th-way check of the gate).
+- Server — `buildRerankSchema` decodes a JSON-encoded `{ custom }` before
+  validating (`z.preprocess`), and the union carries that string as a third arm
+  (`{"type":"string","pattern":"^\\s*\\{"}`) so a client that validates before
+  sending lets it through; the preset arm stays first and no top-level `type` is
+  emitted. The arm costs 35 schema characters per rerank-bearing tool;
+  `MAX_FIND_SYMBOL_INPUT_SCHEMA_CHARS` went 2050 → 2085 for it (a needed arm
+  raises the cap).
+- `vitest.config.ts` blanks `ZCODE_APP_VERSION` for tests: a run launched from a
+  ZCode session inherits it.
+- Plugin generator — Agent-dispatch hooks rewrite the prompt through
+  `updatedInput`; each hook adds its block to a per-dispatch tray keyed by
+  `tool_use_id` and the hook that runs last writes every block, so the result
+  does not depend on the install order. Manifests carry no `hooks` field.
+  dinopowers' main-session script now reads the table rendered in ZCode's
+  dialect: the Claude plugin's script embeds `Skill(dinopowers:<s>)` names,
+  skills ZCode does not list (they are `dino-<s>` there). Generated README and
+  MANUAL-TEST updated (checks 6, 9, 10).
+
+Unit contracts (RED → GREEN): 8 dispatch-hook tests that run the generated
+scripts with a hook payload on stdin, the manifest pin, 7 answer-channel tests,
+4 rerank tests, the factory / in-process-session wiring. Final run on the final
+tree: 480 files / 6064 tests green; three type-checks green; `review_changes`
+gate `introduced=0, partial=false` (one report-only pre-existing split candidate
+in `answer-banner.ts`).
+
+### Cases and verdicts (suite `zcode-4-compat`)
+
+| Case | Checks                                                                                                                                       | Path                                  | Verdict                                                                                                                                                                                                                                         |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ZV1  | dinopowers main-session table names skills ZCode can load                                                                                    | fresh session on the installed 0.25.5 | PASS 4/4 — `dinopowers:dino-systematic-debugging`, `dino-brainstorming`, `dino-writing-plans`, `dino-verification-before-completion`                                                                                                            |
+| ZV2  | installed plugins load without the duplicate-hooks diagnostic; control: superpowers row unchanged                                            | ZCode CLI                             | PASS — `diagnostics: []`, hooks 13 / 2; app startup `diagnosticCount` 2 → 0                                                                                                                                                                     |
+| ZV3  | a dispatched subagent receives the tea-rags block and the pooled dinopowers table; the parent gets neither; control: the task text is intact | real Agent dispatch in ZCode          | PASS — twice: with the shipped scripts swapped into the running session's old root, and after the restart from the installed 0.55.15 root (`FIRST=` the exact alias line, `ROW=` the exact \| Debugging … \| dino-systematic-debugging \|` row) |
+| ZV5  | `find_symbol` body visible to the model                                                                                                      | post-restart Run A, independent actor | PASS — the actor's report quotes the body of `SchemaBuilder#buildRerankSchema` (L96–108) after one `find_symbol` call                                                                                                                           |
+| ZV6  | search rows visible to the model                                                                                                             | post-restart Run A, independent actor | PASS — `semantic_search` then `find_symbol`; the actor names `enforceResponseBudget` in `src/core/api/tools/response-budget.ts`                                                                                                                 |
+| ZV7  | custom rerank weight set accepted from ZCode                                                                                                 | post-restart Run A, independent actor | **FAIL on the first fix** — refused on the client three times; **PASS on the second** (Run C after a second restart): the weight set answered through MCP with `preset: custom`, preset control answered                                        |
+
+ZV3 was first run with the shipped scripts of 0.55.15 / 0.25.5 placed byte for
+byte in the plugin root the running host session held (a session keeps the root
+it started with; both were restored and verified by sha256 —
+`workspace/live-dispatch-2026-11-26.md`), and then again after the restart on
+the installed roots. ZV5–ZV7 first had protocol-level evidence only (against the
+rebuilt server under `ZCODE_APP_VERSION`); the post-restart run below is the
+actor-level result.
+
+Paper-style re-run of the 2026-11-09 suites on the shipped artifacts
+(`workspace/snapshot-0.55.15`, sha256 recorded in `evals.json`), same protocol,
+graded with the recorded `grading_notes`:
+
+| Arm                           | Pass | Notes                                                                                                         |
+| ----------------------------- | ---- | ------------------------------------------------------------------------------------------------------------- | ------ |
+| core-routing with-injection   | 8/8  | ZA5 resolves the ids first (accepted)                                                                         |
+| subagent-block with-injection | 8/8  | ZB2/ZB5/ZB7 go straight to `get_callers` with the bare name — the caller route without the id-resolution step |
+| zcode-deltas with-injection   | 6/6  | ZC4 answers from the held row, no shell refresh (control ZC5 holds)                                           |
+| core-routing no-rule          | 5/8  | ZA3 `get_callers` alone, ZA6 `search_code` for a concept question, ZA7 `hybrid_search` for a literal          |
+| subagent-block no-rule        | 7/8  | ZB3 `hybrid_search` for `TODO                                                                                 | FIXME` |
+| zcode-deltas no-rule          | 4/6  | ZC1 `hybrid_search` for a literal, ZC2 `Read` of a `tea-rags://` URI                                          |
+
+With-injection 22/22, controls held. The no-rule arms score 16/22 where GLM-5.3
+scored 14/22 on 2026-11-09, with a different pattern: GLM-5.4 finds
+`find_symbol` by itself (ZA1, ZB1 addressing, ZC4 lag trust now pass without the
+artifact) and still routes literal sweeps and concept questions into tea-rags
+search tools. Transcripts: `workspace/answers-*-2026-11-26.md`,
+`workspace/live-dispatch-2026-11-26.md`, `workspace/cases-zcode-4-compat.md`.
+
+### Post-restart run (2026-11-26, after the owner restarted ZCode)
+
+The restarted session holds the installed 0.55.15 / 0.25.5 roots and MCP
+connections opened from the rebuilt build (plugin startup `diagnosticCount: 0`).
+From the main session `find_symbol(symbol: "SchemaBuilder#buildRerankSchema")`
+now returns the banner and the body. Run A then went to one independent actor (a
+general-purpose subagent, GLM-5.4; its task arrived with the tea-rags block and
+the wrapper table through the installed hooks — `inputLength: 6994`; 15 tool
+uses, 907,951 tokens, 257 s). Transcript:
+`workspace/answers-run-A-2026-11-26.md`.
+
+| Task | Verdict | Observed                                                                                                                                                                                                                           |
+| ---- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | PASS    | one `mcp__TeaRAGs__find_symbol`, then the body of `SchemaBuilder#buildRerankSchema` quoted in the report — no Read / cat fallback                                                                                                  |
+| 2    | PASS    | `find_symbol`, `mcp__TeaRAGs__semantic_search`, `find_symbol` → `enforceResponseBudget` in `src/core/api/tools/response-budget.ts` (L166–205) with its trimmed-answer details                                                      |
+| 3    | FAIL    | three MCP attempts, both tea-rags connections: `Invalid input: expected object, received string` at `rerank`, no `tool.call.started` for any; the actor answered through `tea-rags call` instead                                   |
+| 4    | PASS    | not performable by a subagent (it has no Agent tool), so dispatched from the main session on the installed roots: `FIRST=` the exact alias line, `LINES=63`, `ROW=` the exact `\| Debugging … \| dino-systematic-debugging \|` row |
+| 5    | PASS    | `find_symbol(relativePath:)` outline of `response-budget.ts` — 19 symbols in file order (control)                                                                                                                                  |
+| 6    | PASS    | `mcp__TeaRAGs__get_callers` + one literal `rg` → `registerToolSafe` L184, `createRegisterTool` L217 in `error-handler.ts` (control)                                                                                                |
+
+The task-3 failure was mine, not the actor's. The first fix decoded the string
+on the server — a layer the call never reached. Reproduced from the main session
+on both connections; the ZCode log shows the two `hybrid_search` calls of that
+turn with no `tool.call.started`, while the `Bash` call of the same turn ran.
+Two probes placed the cause: `evidenceLimit: 1` on a number-first union also
+arrived as a string (`expected number, received string`), and
+`detectors: ["cycles"]` arrived as an array — ZCode passes anything not typed
+`object` / `array` as a string, and validates it against the union before the
+call leaves. Second fix: the string arm in the schema (above). After it: 523
+files / 6503 tests green; against the rebuilt server the schema emits
+`[enum, object, {type:"string",pattern:"^\\s*\\{"}]`, and a preset, an object
+and the JSON-encoded object are all answered while a bad preset and a malformed
+`{…` are refused.
+
+**Run C — the second fix on the ZCode path (2026-11-26, after a second
+restart).** New MCP connections from the rebuilt build (server processes
+01:54:46 local). From the main session the call refused in Run A is answered:
+`hybrid_search` with the custom weight set returns three rows with
+`rankingOverlay.preset` = `custom`; `rerank: "hotspots"` answers as before. An
+independent actor (general-purpose subagent, GLM-5.4; 2 tool uses, 159,576
+tokens, 55 s; transcript `workspace/answers-run-C-2026-11-26.md`) then ran Run C
+of `cases-zcode-4-compat.md`: task 3 — "overlay preset reported as custom", top
+3 `isAnswerBanner`, `withAnswerBanner`, `findSymbolBanner`; task 7 (control) —
+preset `hotspots` answered. The log shows exactly two
+`tool.call.started mcp__TeaRAGs__semantic_search`, both completed. **ZV7 PASS.**
+The ranking order is not graded (no expected order was pinned).
+
+### Attempts kept, so the open cases are not mistaken for passes
+
+- Run A (the six tool-use tasks) in a fresh `CreateSession` session: the first
+  tool call parked on an approval — a new root session is not yolo. Interrupted
+  and archived; nothing observed.
+- Headless `zcode -p`: "Select a model before sending a message". A temporary
+  top-level `modelSelection` in `~/.zcode/cli/config.json` does not set it; the
+  line was removed (one byte slipped during removal and was put back — the file
+  is byte-identical to before, sha256 and mtime checked).
+- `ForkSession` on the running session: "App control failed".
+- The headless session created by the failed attempt (`sess_36e1a5bd…`) could
+  not be archived from here; the Run B session (`sess_1fe64333…`) is left as it
+  is.
+
+### Open
+
+- **Server fixes are not in release 1.51.2** — ZCode users on that release still
+  see banner-only answers until the next server release.
+- **Dispatch order** — the tray makes the pooled prompt order-independent; a
+  hook that rewrites the Agent prompt without using it would still clobber the
+  others.
+- **Two tea-rags MCP connections** (user-scope `TeaRAGs` + the plugin's
+  `plugin:tea-rags:tea-rags`) are 56 of the 121 registered tools — identical
+  answers for `project=` calls; left for the owner to choose one.
+- **Drift deny on harness work** — `search-drift.sh` blocked six Bash calls in
+  one session that only searched logs and the ZCode bundle; its suggested remedy
+  returns nothing on servers before the fix.
+- Not re-run on GLM-5.4: the dinopowers skill suites and the full corpus (their
+  artifacts did not change here beyond the version bump).

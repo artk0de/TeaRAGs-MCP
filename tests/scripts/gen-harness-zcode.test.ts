@@ -1,8 +1,9 @@
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
 
 import {
@@ -134,13 +135,16 @@ describe("renderZcodeHarness", () => {
       expect(manifest.name, path).toMatch(/^[a-z0-9][a-z0-9._-]{0,127}$/);
       expect(manifest.version, path).toMatch(/^\d+\.\d+\.\d+/);
     }
-    const manifest = JSON.parse(rendered.get("tea-rags/.zcode-plugin/plugin.json") ?? "");
-
-    expect(manifest).toMatchObject({
+    // ZCode reads the conventional `hooks/hooks.json` by itself; a manifest naming the same
+    // file is reported as a duplicate (0.18.0: `plugin_hook_invalid`), so no `hooks` field.
+    for (const plugin of ["tea-rags", "dinopowers"]) {
+      expect(JSON.parse(rendered.get(`${plugin}/.zcode-plugin/plugin.json`) ?? ""), plugin).not.toHaveProperty("hooks");
+      expect(rendered.has(`${plugin}/hooks/hooks.json`), plugin).toBe(true);
+    }
+    expect(JSON.parse(rendered.get("tea-rags/.zcode-plugin/plugin.json") ?? "")).toMatchObject({
       name: "tea-rags",
       skills: "./skills/",
       mcpServers: "./.mcp.json",
-      hooks: "./hooks/hooks.json",
     });
   });
 
@@ -305,6 +309,156 @@ describe("renderZcodeHarness", () => {
 
       // Strict YAML and the generator's lenient reader must agree on the text.
       expect(parseFrontmatter(content).fields.description).toBe(fields.description as string);
+    }
+  });
+});
+
+/**
+ * ZCode has no SubagentStart event, and a PreToolUse `additionalContext` reaches the
+ * parent conversation, not the subagent (zcode.cjs 0.18.0, live 2026-11-25). The hooks of
+ * one event each see the original tool input and the last `updatedInput` wins, so every
+ * Agent-dispatch hook pools its block in a per-dispatch tray and the one that runs last
+ * writes the prompt with all of them. The scripts run here the way ZCode runs them:
+ * `bash <script>`, the hook payload on stdin, `CLAUDE_PLUGIN_ROOT` set.
+ */
+describe.skipIf(spawnSync("jq", ["--version"]).status !== 0)("ZCode Agent dispatch hooks", () => {
+  const ALIAS_LINE =
+    'tea-rags project alias for this repository: `demo` — pass project="demo" together with path=<your working directory> on every tea-rags call.';
+  const dispatch = {
+    cwd: "/repo/wt",
+    hook_event_name: "PreToolUse",
+    tool_name: "Agent",
+    tool_use_id: "call_1",
+    tool_input: { description: "probe", prompt: "Find every caller of settle.", subagent_type: "general-purpose" },
+  };
+  const TEA_RAGS_HOOK = "subagent-context.sh";
+  const WRAPPER_HOOK = "wrapper-routing-agent.sh";
+  let rendered: Map<string, string>;
+  let dir: string;
+  let trays = 0;
+
+  beforeAll(async () => {
+    rendered = await renderZcodeHarness(ROOT);
+    dir = mkdtempSync(join(tmpdir(), "zcode-dispatch-"));
+    for (const [path, content] of rendered) {
+      if (!/^(tea-rags|dinopowers)\/scripts\/[^/]+\.(sh|txt)$/.test(path)) continue;
+      mkdirSync(dirname(join(dir, path)), { recursive: true });
+      writeFileSync(join(dir, path), content);
+    }
+    // Stubs answer only the resolver call the tea-rags hook makes (tests/hooks/subagent-context.test.sh).
+    for (const [name, body] of [
+      ["resolver", '[ "$*" = "project exist --path /repo/wt --repository --print-name" ] || exit 1\necho "demo"\n'],
+      ["no-alias", "exit 1\n"],
+    ]) {
+      mkdirSync(join(dir, name));
+      writeFileSync(join(dir, name, "tea-rags"), `#!/bin/bash\n${body}`, { mode: 0o755 });
+    }
+  });
+
+  afterAll(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  /** Hook environment with its own tray root, so pooled fragments never leak between tests. */
+  const hookEnv = (resolver = "resolver") => {
+    const tmp = join(dir, `tmp-${++trays}`);
+    mkdirSync(tmp, { recursive: true });
+    return { PATH: `${join(dir, resolver)}:${process.env.PATH ?? ""}`, TMPDIR: tmp };
+  };
+
+  const runHook = (plugin: string, script: string, input: unknown, env: Record<string, string>) => {
+    try {
+      return {
+        status: 0,
+        stdout: execFileSync("bash", [join(dir, plugin, "scripts", script)], {
+          input: JSON.stringify(input),
+          env: { ...process.env, CLAUDE_PLUGIN_ROOT: join(dir, plugin), ...env },
+          encoding: "utf8",
+          stdio: ["pipe", "pipe", "ignore"],
+          timeout: 20_000,
+        }),
+      };
+    } catch (error) {
+      const failed = error as { status?: number; stdout?: string };
+      return { status: failed.status ?? 1, stdout: failed.stdout ?? "" };
+    }
+  };
+  const outputOf = (stdout: string) =>
+    (JSON.parse(stdout) as { hookSpecificOutput?: Record<string, unknown> }).hookSpecificOutput;
+  const promptOf = (stdout: string) => outputOf(stdout)?.updatedInput as { prompt?: string } | undefined;
+  const block = (path: string) => rendered.get(path)?.trimEnd() ?? "";
+
+  it("subagent-context.sh puts the alias line and the search block in front of the prompt through updatedInput", () => {
+    const output = outputOf(runHook("tea-rags", TEA_RAGS_HOOK, dispatch, hookEnv()).stdout);
+
+    expect(output?.hookEventName).toBe("PreToolUse");
+    expect(output).not.toHaveProperty("additionalContext");
+    expect(output?.updatedInput).toMatchObject({ description: "probe", subagent_type: "general-purpose" });
+    expect((output?.updatedInput as { prompt?: string } | undefined)?.prompt).toBe(
+      `${ALIAS_LINE}\n${block("tea-rags/scripts/subagent-block.txt")}\n\n${dispatch.tool_input.prompt}`,
+    );
+  });
+
+  it("a dispatch that carries no prompt is left alone", () => {
+    expect(
+      runHook("tea-rags", TEA_RAGS_HOOK, { ...dispatch, tool_input: { description: "no prompt" } }, hookEnv()),
+    ).toEqual({ status: 0, stdout: "" });
+  });
+
+  // Either plugin may be installed first; the hook order follows the install order.
+  it.each([
+    ["tea-rags", "dinopowers"],
+    ["dinopowers", "tea-rags"],
+  ])("both blocks reach the subagent whichever hook runs last (%s first)", (first, second) => {
+    const env = hookEnv();
+    const script = (plugin: string) => (plugin === "tea-rags" ? TEA_RAGS_HOOK : WRAPPER_HOOK);
+    runHook(first, script(first), dispatch, env);
+
+    const prompt = promptOf(runHook(second, script(second), dispatch, env).stdout)?.prompt;
+    expect(prompt).toBe(
+      `${ALIAS_LINE}\n${block("tea-rags/scripts/subagent-block.txt")}\n${block("dinopowers/scripts/wrapper-routing.txt")}\n\n${dispatch.tool_input.prompt}`,
+    );
+  });
+
+  it("the dinopowers hook alone adds only its wrapper table", () => {
+    const prompt = promptOf(runHook("dinopowers", WRAPPER_HOOK, dispatch, hookEnv()).stdout)?.prompt;
+
+    expect(prompt).toBe(`${block("dinopowers/scripts/wrapper-routing.txt")}\n\n${dispatch.tool_input.prompt}`);
+  });
+
+  it("without a tool_use_id nothing is pooled", () => {
+    const { tool_input, cwd, hook_event_name, tool_name } = dispatch;
+    const env = hookEnv();
+    runHook("tea-rags", TEA_RAGS_HOOK, dispatch, env);
+
+    const prompt = promptOf(
+      runHook("dinopowers", WRAPPER_HOOK, { cwd, hook_event_name, tool_name, tool_input }, env).stdout,
+    )?.prompt;
+    expect(prompt).toBe(`${block("dinopowers/scripts/wrapper-routing.txt")}\n\n${dispatch.tool_input.prompt}`);
+  });
+
+  it("a failing alias resolver still delivers the block and never fails the hook", () => {
+    const run = runHook("tea-rags", TEA_RAGS_HOOK, dispatch, hookEnv("no-alias"));
+
+    expect(run.status).toBe(0);
+    expect(promptOf(run.stdout)?.prompt).toBe(
+      `${block("tea-rags/scripts/subagent-block.txt")}\n\n${dispatch.tool_input.prompt}`,
+    );
+  });
+
+  it("main-session-routing.sh emits the dialect-rendered table: dino- names, every one a shipped skill", () => {
+    const run = runHook("dinopowers", "main-session-routing.sh", { hook_event_name: "SessionStart" }, hookEnv());
+    const output = outputOf(run.stdout) as { hookEventName?: string; additionalContext?: string } | undefined;
+
+    expect(run.status).toBe(0);
+    expect(output?.hookEventName).toBe("SessionStart");
+    expect(output?.additionalContext).toBe(block("dinopowers/scripts/main-session-routing.txt"));
+    expect(output?.additionalContext).toContain("| dino-brainstorming |");
+    expect(output?.additionalContext).not.toContain("Skill(dinopowers:");
+    const named = [...(output?.additionalContext ?? "").matchAll(/\| (dino-[a-z-]+) \|/g)].map((match) => match[1]);
+    expect(named.length).toBeGreaterThanOrEqual(10);
+    for (const name of named) {
+      expect(rendered.has(`dinopowers/skills/${name}/SKILL.md`), name).toBe(true);
     }
   });
 });
