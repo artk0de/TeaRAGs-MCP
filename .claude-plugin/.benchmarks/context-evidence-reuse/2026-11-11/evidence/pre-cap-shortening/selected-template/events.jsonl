@@ -1,0 +1,4 @@
+{"type":"thread.started","thread_id":"01a1cc1e-e85f-7b10-9e2e-3263b493f340"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"{\n  \"templates\": [\n    {\n      \"chunkId\": \"Adapter#perform\",\n      \"path\": \"app/adapter.rb\",\n      \"level\": \"L1\",\n      \"labels\": {\n        \"commitCount\": \"typical\",\n        \"ageDays\": \"old\",\n        \"bugFixRate\": \"healthy\"\n      }\n    }\n  ],\n  \"locality\": \"L1\",\n  \"diagnostics\": []\n}"}}
+{"type":"turn.completed","usage":{"input_tokens":22147,"cached_input_tokens":12288,"cache_write_input_tokens":0,"output_tokens":119,"reasoning_output_tokens":24}}

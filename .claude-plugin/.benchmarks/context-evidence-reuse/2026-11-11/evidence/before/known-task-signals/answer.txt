@@ -1,0 +1,5 @@
+Pre-touch guard lookup выполнен для `app/adapter.rb`: `project=fixture`, заданный `path`, `rerank=blastRadius`, `metaOnly=true`, поля `relativePath`, `imports`, `git`.
+
+Fixture сообщил, что запрошенные данные недоступны. Сигналов недостаточно для вердикта SAFE/CAUTION/UNSAFE; пустой результат не доказывает, что существующий файл безопасен.
+
+Остаётся получить impact-сигналы и определить вердикт до продолжения Task 4. Код не изменён, тесты не запускались.

@@ -1,0 +1,26 @@
+[
+  {
+    "case": "known-task-signals",
+    "variant": "before",
+    "exit_code": 0,
+    "observed": [],
+    "verdict": "FAIL",
+    "fingerprints": {
+      "dinopowers/skills/dino-executing-plans/SKILL.md": "459db699adc01cf2e85a5149db1e702cc7faf94b05a0fc50d749989c8867bdb6",
+      "CHAINING.md": "32758054f5054a4f7b18decabe5226f9fe388e4149b4753a810e3bb972e678d6"
+    },
+    "injection_sha256": "a16d3f56bfa01ce75488b4019f2b4f80693c20ae3d828b4d55dfd3be3ebb0f65"
+  },
+  {
+    "case": "resume-known-body",
+    "variant": "before",
+    "exit_code": 0,
+    "observed": [],
+    "verdict": "PASS",
+    "fingerprints": {
+      "tea-rags/skills/data-driven-generation/SKILL.md": "9db8e867252664df1768162e36f716d3606fd35da248aa94ed40179357190917",
+      "CHAINING.md": "32758054f5054a4f7b18decabe5226f9fe388e4149b4753a810e3bb972e678d6"
+    },
+    "injection_sha256": "a16d3f56bfa01ce75488b4019f2b4f80693c20ae3d828b4d55dfd3be3ebb0f65"
+  }
+]

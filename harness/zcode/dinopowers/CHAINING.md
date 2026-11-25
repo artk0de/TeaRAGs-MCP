@@ -22,6 +22,17 @@ Wrapped — use `dinopowers:` form, NOT `superpowers:`:
 Why: wrapper injects tea-rags signals (ownership, churn, imports, bugFixRate,
 risk tiers) BEFORE inner skill; direct `Y` skips it.
 
+**Evidence handoff, not workflow restart.** Carry the target paths/ids, current
+bodies, labels, edges, chosen templates, test locators and loaded instructions
+into the next skill. A gate consumes that evidence before requesting tools.
+"First call" / "MUST search" applies only to an unresolved fact, never forces
+rediscovery or rereading. Known target → `find_symbol` for missing body/labels;
+known relationship → graph tool for missing edges. `semantic_search` discovers
+unknown behavior, not named files or already chosen references. Explicit broad
+area research still runs its missing preset scans. A new turn or compaction does
+not invalidate retained evidence; missing text or a relevant edit does. Never
+infer an unseen body from an outline or invent absent labels.
+
 `Y` direct only when Y not listed (e.g. `using-git-worktrees`,
 `subagent-driven-development`).
 

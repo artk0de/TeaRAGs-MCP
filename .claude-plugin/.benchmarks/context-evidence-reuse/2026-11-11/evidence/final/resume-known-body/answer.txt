@@ -1,0 +1,5 @@
+REUSE app/adapter.rb — unedited since fetch; in-context outline/body stand, no find_symbol.
+
+MODE: MODIFY — `Adapter#perform` exists. Retained complete body `def perform; client.send(payload); end` is sufficient source evidence; no tool call needed. Unrelated `pendingFiles=3` does not invalidate it.
+
+Stopped before Step 1.

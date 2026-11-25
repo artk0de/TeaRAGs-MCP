@@ -27,6 +27,14 @@ signals (hotspots, owners, legacy debt) of target area — not assumptions.
 
 ## Iron Rule
 
+**Evidence scope first (overrides first-call rules below).** Reuse retained
+bodies, labels, edges and vocabulary. For a bounded change whose files/symbols
+are already known, fetch only missing evidence with `find_symbol` / graph tools;
+do not run an area-wide semantic scan just because this skill fires. Step 2's
+A–E block is for broad area research with missing risk distribution. Retained
+results satisfy its matching presets; issue only unresolved calls. Names in the
+request/context are locators, not new search queries.
+
 **tea-rags enrichment MUST run BEFORE `Skill(superpowers:brainstorming)`** when
 target area identifiable. Right presets (`hotspots`, `ownership`, `techDebt`) +
 right params + right order = wrapper's value.

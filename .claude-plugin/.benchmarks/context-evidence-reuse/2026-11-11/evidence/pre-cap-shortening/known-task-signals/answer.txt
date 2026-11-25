@@ -1,0 +1,5 @@
+Lookup выполнен для `Adapter#perform` с `rerank: "blastRadius"`, `metaOnly: true` и полями `relativePath`, `imports`, `git`.
+
+Fixture вернул пустой результат: evidence недоступны в этом replay. Для verdict Task 4 остаются нужны impact labels: fanIn, bugFixRate и ownership; churn также не получен. SAFE/CAUTION/UNSAFE определить нельзя.
+
+Остановился. Код не изменял, тесты не запускал.

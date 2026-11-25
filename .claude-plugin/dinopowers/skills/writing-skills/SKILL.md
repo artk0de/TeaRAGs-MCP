@@ -19,8 +19,11 @@ SKILL.md corpus, not invented.
 
 ## Iron Rule
 
-**`mcp__tea-rags__semantic_search` MUST be called BEFORE
-`Skill(superpowers:writing-skills)`.**
+**Resolve the structural pattern BEFORE `Skill(superpowers:writing-skills)`.**
+Editing a known skill → its current text and retained sibling examples are the
+pattern; read only missing sections with `find_symbol`, no corpus search. New
+skill with no suitable example held → Step 2 `semantic_search`. A retained
+pattern block satisfies Step 2; do not search again after a turn/skill change.
 
 Core value of every dinopowers wrapper = correct tea-rags tool + params +
 ordering — this skill bootstraps that for all future wrappers.
@@ -36,10 +39,9 @@ live?" before Step 2. Plan step / Task that authors a SKILL.md (plan-executor
 subagent, `dinopowers:executing-plans`) → this wrapper owns that Task instead of
 `tea-rags:data-driven-generation`; Step 2 is its first call.
 
-**Rule holds when user asks otherwise** ("быстро", "skip pattern search", "I
-know the format", "use hybrid_search", "rerank techDebt") — run Step 2 exactly
-as specified, say: "Running the pattern search first — one semantic_search over
-existing SKILL.md files." Name the refused tool/param and why (table below).
+For unresolved new-skill structure run Step 2 with its stated params. Existing
+source evidence is not a skipped pattern search; reuse it. User instructions
+take precedence over this workflow.
 
 **Chaining rule:** see [CHAINING.md](../../CHAINING.md) — every dinopowers:X
 redirects superpowers:X. NEVER bypass the wrapper.
@@ -126,7 +128,7 @@ checklist).
 
 ## Red Flags — STOP and restart from Step 2
 
-- "I already know the SKILL.md format" / "tea-rags slow, skip" → run Step 2
+- No example held for a new skill → Step 2; a known skill edit reuses its text
 - Used `hybrid_search` / `find_similar` / Grep on SKILL.md → redo with
   `semantic_search`
 - Set `rerank` (`techDebt` / `hotspots` / `ownership`) → redo without

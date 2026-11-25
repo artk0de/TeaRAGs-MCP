@@ -1,0 +1,32 @@
+{
+  "cli_version": "codex-cli 0.167.0",
+  "model": "native runtime default; resolved model unverified",
+  "model_override": null,
+  "effort": "native runtime default; unverified",
+  "runs_per_case": 1,
+  "source_head": "89952b05f6b94d1edb90ac1e5b1b6f6785590808",
+  "source_fingerprints": {
+    "plugins/dinopowers/.claude-plugin/plugin.json": "35dc77b39afab2a2c62e2f54b694291f4aa44b1f867e3ec0dca7d97e1f5f57a7",
+    "plugins/dinopowers/CHAINING.md": "3ce4b890c7c234d6cc0f0bcbb33798196f50472a79676cc35b6caad6c4fe75c9",
+    "plugins/dinopowers/skills/brainstorming/SKILL.md": "3f838ea77b9e5e6b7df12950a4729b728e3fda4420eb269320e6683a86d68eb7",
+    "plugins/dinopowers/skills/executing-plans/SKILL.md": "6b360e273dfe41e15145dd8902b1d695d48eb8b80409e8a22e159faf97ccb3b7",
+    "plugins/dinopowers/skills/receiving-code-review/SKILL.md": "cd657e6c182393ecc6056731a54faf927854fd31865f191016a9038859d906bc",
+    "plugins/dinopowers/skills/writing-skills/SKILL.md": "8590ea428469ee6df45e5fd386c499373631b47dbeefcc9fdfed7a5393584528",
+    "plugins/tea-rags/.claude-plugin/plugin.json": "0600f6e4d233d37f2aa3544dba074f36d98d5a586fa5520735a6cea34e0c4a0c",
+    "plugins/tea-rags/rules/core.md": "d1f5b14fef31c9404271a8a763c53124c4380589eaea7bfa82a690b518228a06",
+    "plugins/tea-rags/skills/data-driven-generation/SKILL.md": "9fbe3a7d11d960ea74177f1a84cac640105b441989aa07b4762e8913c2251b11",
+    "plugins/tea-rags/skills/extract-project-patterns/SKILL.md": "d891a9128cf293e2135ac7614cdb4ef3fdd6988677097bc15210c1029f33214f",
+    "plugins/tea-rags/skills/tests-as-context/SKILL.md": "0fe5861ef7331d6eedd06c0679fa35cf5a5eaee61800c372417843b78a7b912e"
+  },
+  "versions": {
+    "tea-rags": "0.55.14",
+    "dinopowers": "0.25.4"
+  },
+  "limitations": [
+    "hook-output replay, not plugin installation",
+    "read-only synthetic MCP, not TaxDome backend",
+    "single sample per case",
+    "exact model not exposed"
+  ],
+  "final_passed": 9
+}

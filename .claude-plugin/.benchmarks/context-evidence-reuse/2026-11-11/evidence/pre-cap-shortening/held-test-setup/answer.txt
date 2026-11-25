@@ -1,0 +1,8 @@
+Reuse the conventions from `spec/adapter_spec.rb`:
+
+- Create a persisted record with the sibling adapter’s record factory.
+- Provide an isolated client double.
+- Configure `client.send(payload)` to return an external identifier, following the existing response shape: `{ 'id' => 'external-1' }`.
+- Cover successful external-id persistence and vendor failure without persistence.
+
+The retained setup is sufficient; no fixture discovery or implementation is needed.

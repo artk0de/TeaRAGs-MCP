@@ -120,6 +120,8 @@ export function renderReadme(caps: Map<string, LanguageCapability>): string {
 <details>
 <summary>🌗 Supported languages & support levels</summary>
 
+<a name="language-support-matrix"></a>
+
 **Support:** 🌕 maximum · 🌔 full · 🌖 high · 🌓 medium · 🌗 moderate · 🌒 partial/low · 🌘 minimal · 🌑 none
 
 What tea-rags supports per language and at what level. \`AST chunking\` is how

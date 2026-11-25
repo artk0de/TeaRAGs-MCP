@@ -1,0 +1,3 @@
+О, Мудрейший Господин! The guard lookup for `Adapter#perform` returned no results: impact evidence is unavailable in this bounded replay.
+
+Task 4’s SAFE/CAUTION/UNSAFE verdict remains unresolved because blast-radius, bug-fix, churn, and ownership labels are missing. Stopped as requested; no edits or tests were performed.

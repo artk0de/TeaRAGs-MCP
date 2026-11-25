@@ -13,8 +13,8 @@ Grep tool (absent → Bash `grep`; zsh: quote globs `--include='*.rb'`, no `echo
 `| head` ≠ absence proof. Use anchor dir, else `<src dir>` (a dir under cwd,
 never cwd itself); no dir search or find/Glob.
 
-**Routing** (first match wins; a loaded skill's steps run first, override rows —
-a file path in them → row 1; tools `mcp__tea-rags__*`):
+**Routing** (reuse first, even inside skills; missing evidence → first matching
+row; tools `mcp__tea-rags__*`):
 
 - config/DSL/routes/migrations/specs, an unindexed file, a `find_symbol` stub →
   Read tool (path unknown → Grep tool first); all X
@@ -49,14 +49,14 @@ a file path in them → row 1; tools `mcp__tea-rags__*`):
   `depth: 2`; every call/all callers of X (grep named) → plan both lines:
   `get_callers` + the usages row. Then ONE batch: needed tree methods
 - known symbol / identifier definition/body/outline ("where is X defined?" —
-  grep never finds a definition) → `find_symbol(symbol:)`
-  `Class#inst`/`C.st`, never text search
+  grep never finds a definition) → `find_symbol(symbol:)` `Class#inst`/`C.st`,
+  never text search
 - where X is used/referenced, every occurrence, who constructs X, files
   containing X (exact name/constant/string you know; `a|b` only of seen ids),
   "grep for X" → Grep tool `"<X>" <src dir, e.g. app/ or src/>`
   (literal, `-l`; `a|b` = regex mode — plain `grep` needs `-E`; never quote the
-  pipe) → `find_symbol` outline → batch of only the needed methods,
-  never stop at the hit
+  pipe) → `find_symbol` outline → batch of only the needed methods, never stop
+  at the hit
 - symbol + intent ("the X that does Y"), files named X →
   `hybrid_search(metaOnly)`
 - code like a chunk in hand → `find_similar(positiveIds:)`
@@ -80,10 +80,10 @@ a file path in them → row 1; tools `mcp__tea-rags__*`):
 
 **Invariants.**
 
-- Reuse held code, outlines, edges and instructions (skills/guides) on
-  follow-ups. Refresh only affected edited/stale or missing material, including
-  after compaction. Each read closes a current evidence gap, not a future
-  question; a held body may need zero calls.
+- Reuse held code, labels, edges and skills/guides across turns. Name each
+  call's missing fact; no gap = no call. Known targets → `find_symbol` for
+  missing body/labels, not semantic rediscovery. Reopen only
+  missing/edited/stale text; compaction alone invalidates nothing.
 - Batch missing symbols/files → `find_symbol(symbols:)`, never dirs;
   config/spec/migrations → concurrent bounded per-file reads.
 - Fresh full bodies from ANY tea-rags tool (`semantic_search` included) are

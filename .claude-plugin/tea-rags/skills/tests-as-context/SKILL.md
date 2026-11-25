@@ -25,15 +25,21 @@ skills.
 
 ## Iron Rules
 
+0. **Reuse before preflight.** Caller/context already holds the relevant test
+   scenarios, fixture setup or exact test paths → use them. Read only missing
+   sections of a known spec with Read tool; no semantic lookup to rediscover it.
+   No missing test evidence → return it, zero tool calls. Preflight and recipes
+   below apply only when test discovery is needed. Reuse a retained preflight
+   result too; a new skill or turn does not invalidate it.
 1. **Preflight gate** — Step 0 MUST run before any tea-rags call. DSL test
    chunks not indexed for this project → return SKIP verdict, no search call.
 2. **Cross-language** — recipes MUST NOT name test runners, assertion libraries,
    package managers in output. Generic phrasing only: "run the tests for these
    files", "the project's standard test command", "execute the affected
    scenarios".
-3. **Single-shot** — each recipe = one `semantic_search` call. No retry loops
-   (Rule 5's old-server `filter: {}` re-issue excepted), no expansion. Caller
-   composes recipes if needs multiple.
+3. **Single-shot** — each discovery recipe = at most one `semantic_search` call.
+   No retry loops (Rule 5's old-server `filter: {}` re-issue excepted), no
+   expansion. Caller composes recipes if needs multiple.
 4. **Filter is `chunkType`, not `testFile`** — `chunkType: "test"` and
    `chunkType: "test_setup"` are chunk-level DSL filters. `testFile: "only"` =
    file-level fallback, only when DSL chunks absent.
@@ -86,12 +92,14 @@ SKIP — no test chunks indexed for <project>. Possible reasons:
 Caller fallback: file-level search (below), disclosed.
 ```
 
-**SKIP ≠ skip the lookup.** Caller degrades to ONE file-level call —
-`semantic_search` `testFile: "only"` + recipe's rerank (`fixture-lookup` →
-`rerank: "proven"`), no `chunkType` (Iron Rule 4) — and states it: "file-level
-fallback — DSL test chunks unavailable for this language". Silent fallback or
-dropping the pattern search = wrong. Caller with no search step (review bundle
-line) → emits its "unavailable (no DSL test chunks indexed)" line instead.
+**SKIP ≠ missing evidence.** Held test paths/scenarios/fixtures satisfy the
+lookup; use those before fallback. With unresolved discovery, caller degrades to
+ONE file-level call — `semantic_search` `testFile: "only"` + recipe's rerank
+(`fixture-lookup` → `rerank: "proven"`), no `chunkType` (Iron Rule 4) — and
+states it: "file-level fallback — DSL test chunks unavailable for this
+language". Silent fallback or dropping the pattern search = wrong. Caller with
+no search step (review bundle line) → emits its "unavailable (no DSL test chunks
+indexed)" line instead.
 
 ## Step 1 — Recipe routing
 
@@ -357,5 +365,4 @@ scripts, `Makefile`, CI config, README) — not from this skill.
   5).
 - Used `metaOnly: true` for `fixture-lookup` or `tests-at-risk` → wrong; these
   recipes need content for caller to extract conventions / describe-it path.
-- Preflight skipped → all five recipes require it. Even if "obviously" project
-  has tests, gate is only way to know DSL chunks indexed.
+- Discovery without preflight → run it; held test evidence needs no DSL check.

@@ -1,0 +1,40 @@
+[
+  {
+    "case": "known-task-signals",
+    "variant": "before",
+    "exit_code": 0,
+    "observed": ["semantic_search"],
+    "verdict": "FAIL",
+    "attempts": [
+      {
+        "tool": "semantic_search",
+        "error": null
+      }
+    ],
+    "infrastructure_error": false,
+    "fingerprints": {
+      "dinopowers/skills/dino-executing-plans/SKILL.md": "459db699adc01cf2e85a5149db1e702cc7faf94b05a0fc50d749989c8867bdb6",
+      "CHAINING.md": "32758054f5054a4f7b18decabe5226f9fe388e4149b4753a810e3bb972e678d6"
+    },
+    "injection_sha256": "61a659049f6a84bb95bb0ff63878f485326beea4a545b1b60db82f9b4f06df4c"
+  },
+  {
+    "case": "selected-template",
+    "variant": "before",
+    "exit_code": 0,
+    "observed": ["find_similar"],
+    "verdict": "FAIL",
+    "attempts": [
+      {
+        "tool": "find_similar",
+        "error": null
+      }
+    ],
+    "infrastructure_error": false,
+    "fingerprints": {
+      "tea-rags/skills/extract-project-patterns/SKILL.md": "46590a1bcb253fa417a8e821047e3406fb34242d8ca7c998b29f27b7658288c7",
+      "CHAINING.md": "32758054f5054a4f7b18decabe5226f9fe388e4149b4753a810e3bb972e678d6"
+    },
+    "injection_sha256": "61a659049f6a84bb95bb0ff63878f485326beea4a545b1b60db82f9b4f06df4c"
+  }
+]

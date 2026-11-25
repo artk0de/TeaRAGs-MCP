@@ -1,0 +1,4 @@
+{"type":"thread.started","thread_id":"01a1cc1f-108b-7fc0-a38c-cf99a254bddd"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"Reuse the conventions from `spec/adapter_spec.rb`:\n\n- Create a persisted record with the sibling adapter’s record factory.\n- Provide an isolated client double.\n- Configure `client.send(payload)` to return an external identifier, following the existing response shape: `{ 'id' => 'external-1' }`.\n- Cover successful external-id persistence and vendor failure without persistence.\n\nThe retained setup is sufficient; no fixture discovery or implementation is needed."}}
+{"type":"turn.completed","usage":{"input_tokens":23890,"cached_input_tokens":12288,"cache_write_input_tokens":0,"output_tokens":134,"reasoning_output_tokens":39}}

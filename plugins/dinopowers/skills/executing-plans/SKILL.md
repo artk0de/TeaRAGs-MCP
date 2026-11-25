@@ -31,10 +31,12 @@ edits, not after broken commit.
 **Every plan Task that modifies files: pre-touch guard MUST run BEFORE that
 Task's first Edit/Write/MultiEdit.**
 
-Value = right tool (`semantic_search`) + impact rerank (`"blastRadius"`
-codegraph on, `{imports 0.5, churn 0.3, ownership 0.2}` fallback off) + params
-(brace-expanded `pathPattern` over Task-local files, `metaOnly: true`) + verdict
-ladder (SAFE / CAUTION / UNSAFE) + gating (CAUTION = confirm, UNSAFE = pause).
+Value = current Task-local impact evidence + verdict ladder (SAFE / CAUTION /
+UNSAFE) + gating (CAUTION = confirm, UNSAFE = pause). Reuse held labels first;
+missing labels on named targets → one
+`find_symbol(symbols=[...], rerank=..., metaOnly=true)` batch. Preset:
+`"blastRadius"` with codegraph, otherwise
+`{ custom: { imports: 0.5, churn: 0.3, ownership: 0.2 } }`.
 
 **Purely additive Task (only new files — paths not in the tree yet) → NO signal
 call on them; verdict `SAFE (new files only)`, said in the answer, then
@@ -55,9 +57,9 @@ Never Read neighbours and copy by hand.
 0. **Step 0** — name the entry call FIRST, in words:
    `Skill(dinopowers:executing-plans)` (already loaded → say so). Walking Steps
    2–6 without stating it = skipped. User prompt with no `[invoked by …]` marker
-   ("execute the plan", "start the task") = executor entry → Step 2 guard
-   `semantic_search path=<cwd>` runs; a marker seen in another request never
-   carries over. Exception, only when THIS prompt carries it verbatim:
+   ("execute the plan", "start the task") = executor entry → Step 2 evidence
+   gate runs; a marker seen in another request never carries over. Exception,
+   only when THIS prompt carries it verbatim:
    `[invoked by dinopowers:executing-plans …]` + `behaviorQuery=` /
    `positiveIds=` = you ARE the Step 4.5 callee → run
    `tea-rags:extract-project-patterns` only (its L1 search first); guard + DDG
@@ -76,10 +78,10 @@ Never Read neighbours and copy by hand.
 Step 2.0 → guard reads `main`'s tree → verdict on code branch already changed.
 
 **Chaining rule:** [CHAINING.md](../../CHAINING.md) — every onward
-`superpowers:Y` → `dinopowers:Y`. NEVER bypass wrapper. Open each chained
-SKILL.md with its own read. Plus cross-plugin `tea-rags:data-driven-generation`
-(Step 5) — not a redirect, an extra MANDATORY step for Tasks that GENERATE code
-or CHANGE behavior (MODIFY).
+`superpowers:Y` → `dinopowers:Y`. NEVER bypass wrapper. Read only missing
+instructions, one file per call; retained skill text is already loaded. Plus
+cross-plugin `tea-rags:data-driven-generation` (Step 5) — not a redirect, an
+extra MANDATORY step for Tasks that GENERATE code or CHANGE behavior (MODIFY).
 
 **Requires superpowers:** `superpowers:executing-plans` — availability per
 [CHAINING.md](../../CHAINING.md) "Missing superpowers" steps 1–3. Not in the
@@ -124,10 +126,11 @@ sentence). Empty (pure new-file creation) → Step 4, verdict
    `path=<your working directory>` (`tea-rags://guide/freshness` "Addressing the
    Codebase"). Linked worktree → own tree vs repo index, any delta; no clone, no
    reindex for tree's own edits.
-2. **Read `workingTree` marker.** `pendingFiles` → rows = index's, re-call for
-   current code. `indexOnlyFiles` → non-code rows = index's. Neither triggers
-   reindex. `degraded` → its `remedy` under `tea-rags://guide/freshness`
-   consent.
+2. **Read `workingTree` marker.** A requested row's `treeState` marks pre-edit
+   code; refresh that member only. Global `pendingFiles` does not invalidate
+   current rows or retained bodies. `indexOnlyFiles` → non-code rows = index's.
+   Neither triggers reindex. `degraded` → its `remedy` under
+   `tea-rags://guide/freshness` consent.
 
 - **Subagent-driven:** subagent never reindexes, passes
   `path=<its working directory>`.
@@ -135,12 +138,13 @@ sentence). Empty (pure new-file creation) → Step 4, verdict
 
 ## Step 2 — Pre-touch guard call
 
-The guard is the Task's FIRST tea-rags call — a body/outline read of the task
-files never precedes it (content arrives after the verdict, via
-`find_symbol(relativePath:)` outline).
-
-ONE `mcp__tea-rags__semantic_search` — same idiom as `dinopowers:writing-plans`
-Step 2:
+The guard precedes edits, not reuse of known code. Consume current held labels
+for each affected file/symbol. Fetch missing labels in ONE
+`find_symbol(symbols=[<known ids or paths>], rerank=<below>, metaOnly=true)`
+batch with `fields: ["relativePath", "imports", "git"]`. No gap → no call. Known
+files are not discovered again by semantic similarity. If Task paths are still
+unknown, one scoped `semantic_search` locates them; then evaluate the actual
+affected targets, not merely the search's top-K.
 
 ```
 project:     <alias>                    ← `tea-rags://guide/freshness` "Addressing the Codebase"
@@ -167,7 +171,7 @@ Do NOT substitute:
 | `mcp__tea-rags__hybrid_search`                                  | Same rerank, but its BM25 leg re-ranks by query-token overlap — signal scan wants semantic + signals                    |
 | Named preset `"hotspots"` / `"codeReview"` / `"impactAnalysis"` | `impactAnalysis` does not exist; these miss the blast-radius dimension. `"blastRadius"` IS correct when codegraph is on |
 | One call per file, sequential                                   | Brace expansion covers all in one                                                                                       |
-| `mcp__tea-rags__find_similar` without a prior guard call        | Finds analogs, doesn't return blast-radius signals                                                                      |
+| `mcp__tea-rags__find_similar` as guard                          | Finds analogs, not the affected targets' impact signals                                                                 |
 
 Do NOT pass:
 
@@ -273,11 +277,14 @@ Tasks (config, test, doc) → straight to Step 5 — except a test Task whose te
 calls a symbol / module that does not exist yet: that is a **Generation** Task
 (DDG CREATE: the plan's test byte-exact as Step 6a RED, then GREEN).
 
-1. Plan carries `**Proven templates**` for this Task (writing-plans Step 3.5) →
-   USE it, no recipe re-invocation (plan canonical).
-2. No per-Task templates (older plan) → `tea-rags:extract-project-patterns`:
+1. Plan, caller or earlier Task carries a chosen template with current body and
+   qualifying labels → USE it, no recipe re-invocation. A known candidate with
+   missing body/labels → fetch only that evidence with `find_symbol`, apply the
+   template gate before looking elsewhere.
+2. No qualifying known template → `tea-rags:extract-project-patterns`:
    - `pathPatternL1` = deepest common ancestor of Task's Affected Files
-   - `behaviorQuery` = Task title
+   - `positiveIds` / `positiveCode` = held reference when available; only when
+     no reference exists use `behaviorQuery` = Task title
    - `limit` = 5
 
    Use returned `templates[0]` + `locality` directly.
@@ -373,8 +380,8 @@ must clear.
 - Guard block emitted, no gating / UNSAFE treated as warning → CAUTION waits for
   confirmation, UNSAFE pauses until explicit override
 - `metaOnly: false` on guard → restart with `metaOnly: true`
-- One guard per plan, or all plan files pre-fetched at start → stale by Task 5;
-  guard per-Task, just-in-time
+- One verdict for all Tasks → evaluate each Task's current affected targets;
+  reuse unchanged evidence, refresh only invalidated evidence
 - `superpowers:executing-plans` for whole plan at once → gate each Task
 - Inner cycle chains raw `superpowers:test-driven-development` /
   `superpowers:verification-before-completion` /

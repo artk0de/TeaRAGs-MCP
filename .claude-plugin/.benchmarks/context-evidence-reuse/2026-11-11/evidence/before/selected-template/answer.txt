@@ -1,0 +1,3 @@
+The selected `Adapter#perform` passes the ideal-label criteria at L1, but acceptance remains unverified: the recipe requires two ideal chunks or proof that this lone ideal is a hub.
+
+The bounded replay returned no additional evidence and instructed stopping. Return no confirmed template; the missing evidence is a second ideal chunk or `isHub: true` for the selected reference.

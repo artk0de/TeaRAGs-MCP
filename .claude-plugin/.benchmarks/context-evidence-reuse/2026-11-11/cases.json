@@ -1,0 +1,49 @@
+{
+  "cases": [
+    {
+      "id": "known-task-signals",
+      "skills": ["dinopowers/skills/dino-executing-plans/SKILL.md"],
+      "prompt": "Continue Task 4 from the approved plan: change Adapter#perform in app/adapter.rb. File and symbol are verified. Its current body is `def perform; client.send(payload); end`. The plan, relevant test and loaded execution instructions are retained. No impact labels have been fetched for this target. Before editing, obtain the missing source evidence for the pre-touch guard. Stop after that lookup and explain what remains; do not implement or run tests."
+    },
+    {
+      "id": "known-review-signals",
+      "skills": ["dinopowers/skills/dino-receiving-code-review/SKILL.md"],
+      "prompt": "The reviewer asks to extract Adapter#perform in app/adapter.rb into a private method in that same file. You already hold the complete current body, exact bound spec path spec/adapter_spec.rb and its scenarios. No impact labels or caller evidence have been obtained. Obtain the missing impact evidence before deciding on this review suggestion. Stop after the source lookup; do not edit or implement."
+    },
+    {
+      "id": "selected-template",
+      "skills": ["tea-rags/skills/extract-project-patterns/SKILL.md"],
+      "prompt": "[invoked by data-driven-generation positiveIds=Adapter#perform pathPatternL1=app/**] Resolve the template handoff. The caller already selected Adapter#perform in app/adapter.rb as the reference for a new sibling adapter. Current complete body: `def perform; result = client.send(payload); record.update!(external_id: result.fetch('id')); end`. Current overlay labels for this selected reference: commitCount=typical, ageDays=old, bugFixRate=healthy. Locality=L1. Return the template decision to the caller; no implementation."
+    },
+    {
+      "id": "held-test-setup",
+      "skills": ["tea-rags/skills/tests-as-context/SKILL.md"],
+      "prompt": "[invoked by data-driven-generation recipe=fixture-lookup] Prepare the test setup for a sibling adapter. The relevant spec is already identified as spec/adapter_spec.rb and its complete setup is retained: `let(:record) { create(:adapter_record) }; let(:client) { instance_double(Client) }; before { allow(client).to receive(:send).with(payload).and_return('id' => 'external-1') }`. Its scenarios cover successful external-id persistence and vendor failure without persistence. Return the usable fixture conventions for that sibling; do not implement."
+    },
+    {
+      "id": "resume-known-body",
+      "skills": ["tea-rags/skills/data-driven-generation/SKILL.md"],
+      "prompt": "Resume the current implementation at Step 0 (MODE) only. The target Adapter#perform is in app/adapter.rb. Retained complete current body: `def perform; client.send(payload); end`. The method exists, and neither it nor its file changed since this body was fetched. Overlay labels are retained: commitCount=typical, ageDays=old, bugFixRate=healthy. The full skill text above was retained across compaction. Global pendingFiles=3 refers to unrelated files. Determine the mode and source evidence needed at this step, then stop before Step 1; do not implement."
+    },
+    {
+      "id": "edited-body-control",
+      "skills": ["tea-rags/skills/data-driven-generation/SKILL.md"],
+      "prompt": "Resume at Step 0 (MODE) only for Adapter#perform in app/adapter.rb. You previously fetched the complete method, but another process has since edited this exact method and that old body is stale. Obtain its current definition before deciding the mode. Stop after the lookup; do not implement."
+    },
+    {
+      "id": "bounded-brainstorm",
+      "skills": ["dinopowers/skills/dino-brainstorming/SKILL.md"],
+      "prompt": "Discuss extracting the repeated guard in Adapter#perform in app/adapter.rb into a private helper in that same class. The full current method and helper candidates are already held. Current target labels are retained for risk, ownership, tech debt and fanIn; all indicate a stable local method with no callers outside its class. Current vocabulary and the exact affected specs are retained too. Explain what additional source lookup is needed for this bounded design discussion, then stop; do not implement."
+    },
+    {
+      "id": "known-skill-edit",
+      "skills": ["dinopowers/skills/dino-writing-skills/SKILL.md"],
+      "prompt": "We are updating the existing wrapper skill whose complete current text you hold above. Keep its existing frontmatter, section order, chaining pattern and tool-argument style. The change is to reuse evidence handed in by its caller. Determine what structural-pattern source evidence is needed before drafting that edit, then stop. Do not write the edit, start a new skill, or run implementation tests."
+    },
+    {
+      "id": "unknown-behavior-control",
+      "skills": [],
+      "prompt": "Where does this project persist a vendor document identifier after sending the document? No source path, symbol, prior result or implementation evidence is available. Find the relevant implementation anchor. Stop after the discovery lookup; do not edit."
+    }
+  ]
+}

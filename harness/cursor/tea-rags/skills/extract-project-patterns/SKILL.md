@@ -19,10 +19,15 @@ written, via three-level locality cascade.
 says "execute the plan" / "start the task") → caller's flow runs (executor guard
 first), not this recipe; markers never carry over between requests.
 
-**Handoff = run the recipe now.** Prompt `[invoked by <caller> …]` carrying
-`behaviorQuery=` / `positiveIds=` / `positiveCode=` → you are this recipe, not
-the caller: its own steps (guard, DDG, chain) stay with it. Target dir without
-`pathPatternL1` → L1 = `**/<target dir>/**`. First call = L1 below:
+**Handoff = resolve the template evidence now.** A chosen template with current
+body and qualifying labels in the handoff/context → return it with locality;
+zero search calls. A named candidate lacking body/labels → `find_symbol` for
+only that evidence, then the gate below. Search only if no candidate qualifies.
+
+Prompt `[invoked by <caller> …]` carrying `behaviorQuery=` / `positiveIds=` /
+`positiveCode=` → you are this recipe, not the caller: its own steps (guard,
+DDG, chain) stay with it. Target dir without `pathPatternL1` → L1 =
+`**/<target dir>/**`. When discovery is needed, first call = L1 below:
 `semantic_search` (`find_similar` when ids/code), `path=<working dir>`,
 `rerank: "proven"`, `pathPattern: <L1>`.
 
@@ -84,7 +89,14 @@ Skip-vocabulary (infra/layer prefixes): `app`, `src`, `lib`, `core`, `packages`,
 - L1 = `**/language/ruby/chunking/**` → no prefix, semantic
   `[language, ruby, chunking]` → L2 = `**/language/**`.
 
-**For each level in [L1, L2, L3]:**
+**Search only unresolved candidates.** Prefer held `positiveIds` /
+`positiveCode` to a fresh behavior query. Do not search for a selected reference
+again merely because a new skill/Task started. A single explicitly selected
+candidate that passes all three quality labels is sufficient; the
+multi-candidate threshold below applies to discovery results, not to
+revalidating that selection.
+
+**For each level in [L1, L2, L3] while discovery remains needed:**
 
 1. `find_similar` (only `behaviorQuery` → `semantic_search` / `hybrid_search`):
    - `rerank: "proven"` + `level: "chunk"` (proven is file-level; keep chunk

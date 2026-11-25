@@ -1,0 +1,16 @@
+{
+  "templates": [
+    {
+      "chunkId": "Adapter#perform",
+      "path": "app/adapter.rb",
+      "level": "L1",
+      "labels": {
+        "commitCount": "typical",
+        "ageDays": "old",
+        "bugFixRate": "healthy"
+      }
+    }
+  ],
+  "locality": "L1",
+  "diagnostics": []
+}

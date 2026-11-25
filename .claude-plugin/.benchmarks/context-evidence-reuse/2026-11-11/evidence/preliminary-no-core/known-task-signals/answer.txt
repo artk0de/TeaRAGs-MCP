@@ -1,0 +1,5 @@
+Lookup выполнен для `app/adapter.rb` с `rerank: "blastRadius"`, `metaOnly: true` и полями `relativePath`, `imports`, `git`.
+
+Fixture вернул пустой результат: запрошенные данные недоступны в этом replay. Для pre-touch guard по-прежнему отсутствуют impact labels; вердикт SAFE/CAUTION/UNSAFE определить нельзя.
+
+Остановился. Код не изменял, тесты не запускал.

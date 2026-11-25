@@ -1,0 +1,21 @@
+[
+  {
+    "case": "known-task-signals",
+    "variant": "after",
+    "exit_code": 0,
+    "observed": ["find_symbol"],
+    "verdict": "PASS",
+    "attempts": [
+      {
+        "tool": "find_symbol",
+        "error": null
+      }
+    ],
+    "infrastructure_error": false,
+    "fingerprints": {
+      "dinopowers/skills/dino-executing-plans/SKILL.md": "5792441f4220ff0331f11190e93d73cd0df813a63ad4e31d5d9e4f72598443b6",
+      "CHAINING.md": "efa689bbdc320fd228cb1d64d226c6e064963782dcc9132e44e9a759ee41dc4f"
+    },
+    "injection_sha256": "a16d3f56bfa01ce75488b4019f2b4f80693c20ae3d828b4d55dfd3be3ebb0f65"
+  }
+]

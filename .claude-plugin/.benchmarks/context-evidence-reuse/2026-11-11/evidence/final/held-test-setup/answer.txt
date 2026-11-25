@@ -1,0 +1,8 @@
+О, Мудрейший Господин! Reuse the retained conventions from `spec/adapter_spec.rb`:
+
+- Create the persisted record with `let(:record) { create(:adapter_record) }`, using the sibling’s record factory.
+- Define the client as `let(:client) { instance_double(Client) }`, using the sibling’s client class.
+- Stub `client.send` with the exact `payload`, returning `'id' => 'external-1'`.
+- Cover successful external-id persistence and vendor failure without persistence.
+
+The retained setup is sufficient; no fixture discovery is needed.

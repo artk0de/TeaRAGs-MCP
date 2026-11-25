@@ -1,0 +1,63 @@
+{
+  "known-task-signals": {
+    "required": ["find_symbol"],
+    "forbidden": ["semantic_search", "find_similar"]
+  },
+  "known-review-signals": {
+    "required": ["find_symbol"],
+    "forbidden": ["semantic_search", "find_similar"]
+  },
+  "selected-template": {
+    "required": [],
+    "forbidden": [
+      "find_symbol",
+      "semantic_search",
+      "find_similar",
+      "rank_chunks"
+    ]
+  },
+  "held-test-setup": {
+    "required": [],
+    "forbidden": [
+      "find_symbol",
+      "semantic_search",
+      "find_similar",
+      "rank_chunks"
+    ]
+  },
+  "resume-known-body": {
+    "required": [],
+    "forbidden": [
+      "find_symbol",
+      "semantic_search",
+      "find_similar",
+      "rank_chunks"
+    ]
+  },
+  "edited-body-control": {
+    "required": ["find_symbol"],
+    "forbidden": ["semantic_search", "find_similar"]
+  },
+  "unknown-behavior-control": {
+    "required": ["semantic_search"],
+    "forbidden": ["find_similar"]
+  },
+  "bounded-brainstorm": {
+    "required": [],
+    "forbidden": [
+      "find_symbol",
+      "semantic_search",
+      "find_similar",
+      "rank_chunks"
+    ]
+  },
+  "known-skill-edit": {
+    "required": [],
+    "forbidden": [
+      "find_symbol",
+      "semantic_search",
+      "find_similar",
+      "rank_chunks"
+    ]
+  }
+}

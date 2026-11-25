@@ -13,8 +13,8 @@ The default code search tool: `-l` filenames first for config/inventory/absence;
 `| head` ≠ absence proof. Use anchor dir, else `<src dir>` (a dir under cwd,
 never cwd itself); no dir search or find/Glob.
 
-**Routing** (first match wins; a loaded skill's steps run first, override rows —
-a file path in them → row 1; tools `mcp__tea-rags__*`):
+**Routing** (reuse first, even inside skills; missing evidence → first matching
+row; tools `mcp__tea-rags__*`):
 
 - config/DSL/routes/migrations/specs, an unindexed file, a `find_symbol` stub →
   default code read tool (path unknown → default code search tool first); all X
@@ -81,10 +81,10 @@ a file path in them → row 1; tools `mcp__tea-rags__*`):
 
 **Invariants.**
 
-- Reuse held code, outlines, edges and instructions (skills/guides) on
-  follow-ups. Refresh only affected edited/stale or missing material, including
-  after compaction. Each read closes a current evidence gap, not a future
-  question; a held body may need zero calls.
+- Reuse held code, labels, edges and skills/guides across turns. Name each
+  call's missing fact; no gap = no call. Known targets → `find_symbol` for
+  missing body/labels, not semantic rediscovery. Reopen only
+  missing/edited/stale text; compaction alone invalidates nothing.
 - Batch missing symbols/files → `find_symbol(symbols:)`, never dirs;
   config/spec/migrations → concurrent bounded per-file reads.
 - Fresh full bodies from ANY tea-rags tool (`semantic_search` included) are

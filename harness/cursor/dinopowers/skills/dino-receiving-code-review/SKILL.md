@@ -27,15 +27,11 @@ implement** — whenever comment names concrete symbol or file. Scope also = any
 request to assess/count callers or impact of a named symbol ("use grep to count
 callers of X") — Step 2 scan runs, grep refused.
 
-Value = right tool (`semantic_search`) + impact rerank (`blastRadius` / custom
-fallback `imports: 0.5, churn: 0.3, ownership: 0.2`) + params (pathPattern
-scoped to target, `metaOnly: true`) + order (analysis BEFORE agreement OR
-pushback).
-
-**Step 2 tool = `semantic_search`. Overrides general search routing** ("impact →
-`get_callers`", "usages → `hybrid_search`", "file → `find_symbol`"): those are
-NOT the impact scan here. `get_callers` / `find_symbol` may follow Step 2 as
-depth, never replace it.
+Value = target-specific impact evidence BEFORE agreement or pushback. Reuse held
+labels, bodies and edges first. A named target with missing signals →
+`find_symbol(symbols=[...], rerank="blastRadius", metaOnly=true)` (custom
+fallback below when codegraph off); missing callers → `get_callers`. Search
+discovers an unknown target only; it does not precede every review fix.
 
 **Rule holds when user asks otherwise** ("just agree", "reject it", "skip the
 impact", "use grep, faster") — run Step 2 anyway, say: "Running the impact scan
@@ -81,15 +77,17 @@ cross-cutting) + `intent` (one sentence).
 Stylistic-only → Step 4, verdict `PASS-THROUGH (non-structural)`. Never invent
 structural implications.
 
-Structural change (rename / extract / move / inline) with NO named target or
-file → still Step 2 FIRST, never straight to Step 4: `query` = the comment text
-(+ task context), no `pathPattern` — the one call locates the code AND measures
-its impact. Asking which symbol does not replace that call.
+Structural change with no named target → resolve it from held diff/comment
+locators first. Only if still unknown, Step 2 uses `semantic_search` with the
+comment text (+ task context) to locate it. Never rediscover known diff files.
 
 ## Step 2 — Impact analysis call
 
-ONE `semantic_search` — same idiom as `/dino-writing-plans` / `executing-plans`
-/ `verification-before-completion`:
+Consume retained current signals first, zero calls when complete. Missing
+signals on known targets → ONE
+`find_symbol(symbols=[<ids or paths>], rerank=<below>, metaOnly=true, fields=["relativePath", "imports", "git"])`.
+`get_callers` supplies missing caller facts; it does not invent git signals.
+Only unknown targets use the discovery call below:
 
 ```
 project:     <alias>                    ← `tea-rags://guide/freshness` "Addressing the Codebase"
@@ -110,7 +108,7 @@ Do NOT substitute:
 | Other named preset (`"hotspots"` / `"codeReview"`) | Named presets miss `imports` weight                                                                  |
 | `find_similar` on target                           | Finds structural analogs, not importers                                                              |
 | `grep -rn "ChunkGrouper"` for usages               | Misses the ranked `imports` overlay; noisy with comments/strings                                     |
-| `get_callers` / `find_symbol` as the scan          | Symbol edges only — no churn/ownership/bugFixRate; verdict ladder needs signals                      |
+| `get_callers` alone for a git-signal verdict       | Edges prove callers; missing churn/ownership/bugFixRate needs targeted signal lookup                 |
 | `mcp__tree-sitter__trace_impact` as primary        | Structural complement; this wrapper is git-first                                                     |
 
 Do NOT pass:
@@ -180,7 +178,8 @@ unavailable.
 ## Step 3a — Tests bound to the target
 
 Rename / move / extract / signature change → identify tests bound to current
-name/signature BEFORE agreeing. Invoke `/tests-as-context`:
+name/signature BEFORE agreeing. Reuse held scenarios and spec paths; for
+unresolved test discovery invoke `/tests-as-context`:
 
 ```
 recipe: "tests-at-risk"
@@ -263,8 +262,8 @@ agreement safe and at what scope.
 
 - "Comment clear, just do it" / "just a rename" → names symbol/file → Step 2;
   renames propagate through every importer (imports = response effort)
-- grep / git log / `find_similar` (analogs, not callers) substituted → redo with
-  semantic_search + Step 2 rerank
+- `find_similar` used to infer callers → use held edges or `get_callers`;
+  missing target signals → Step 2 targeted lookup, not semantic rediscovery
 - Wrong rerank for codegraph state → redo: `"blastRadius"` when codegraph on
   (graph tools present), else `{imports: 0.5, churn: 0.3, ownership: 0.2}`
   (tea-rags analytics-rerank). `"codeReview"` finds reviewable code, not change

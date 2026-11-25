@@ -1,0 +1,3 @@
+О, Мудрейший Господин! Both targeted lookups returned no evidence: impact signals and callers for `Adapter#perform` are unavailable in this bounded replay. Blast radius remains unknown.
+
+Stopped after the lookups; no decision or implementation made.

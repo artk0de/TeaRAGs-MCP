@@ -1,0 +1,4 @@
+{"type":"thread.started","thread_id":"01a1cc21-9618-7291-9b0c-df27b0e51bfd"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"О, Мудрейший Господин! Reuse the retained conventions from `spec/adapter_spec.rb`:\n\n- Create the persisted record with `let(:record) { create(:adapter_record) }`, using the sibling’s record factory.\n- Define the client as `let(:client) { instance_double(Client) }`, using the sibling’s client class.\n- Stub `client.send` with the exact `payload`, returning `'id' => 'external-1'`.\n- Cover successful external-id persistence and vendor failure without persistence.\n\nThe retained setup is sufficient; no fixture discovery is needed."}}
+{"type":"turn.completed","usage":{"input_tokens":23877,"cached_input_tokens":12288,"cache_write_input_tokens":0,"output_tokens":165,"reasoning_output_tokens":38}}

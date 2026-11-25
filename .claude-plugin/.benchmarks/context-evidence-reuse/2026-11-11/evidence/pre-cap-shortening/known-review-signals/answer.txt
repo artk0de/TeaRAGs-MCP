@@ -1,0 +1,3 @@
+Both source lookups returned “Requested evidence unavailable in this bounded replay.”
+
+Impact labels and callers for `Adapter#perform` remain unknown, so the review suggestion cannot yet be assessed. Stopped without edits or implementation.

@@ -21,10 +21,11 @@ description: >-
 Don't invent — find how it's solved HERE, repeat: strategy from overlay labels
 (not thresholds), helpers via reuse gate, style from live code.
 
-**References: open in the turn that answers the step** — real run, plan-only or
-a question about it alike; "I'll open it when Step N runs" = step not done. Step
-5 → `references/step-5-style.md`; Step 6 → `references/step-6-generate.md` +
-`/test-first`; Step 7 → `references/step-7-verify.md`; each finding family → its
+**References: load missing instructions when their step runs.** Retained text
+already satisfies this requirement across turns and compaction; do not reopen it
+just to invoke the skill again. Step 5 → `references/step-5-style.md`; Step 6 →
+`references/step-6-generate.md` + `/test-first`; Step 7 →
+`references/step-7-verify.md`; each finding family → its
 `<plugin root>/repair/<family>.md` (plugin root = folder holding `skills/`; map
 in step-7-verify.md).
 
@@ -48,11 +49,13 @@ fix named) → exempt, no PRE-GEN, no STRATEGY: Step 0 MODIFY, first line
 target area, then resume — never own `semantic_search` instead; approved design
 ≠ area context. Explore output here → use it.
 
-**Session-context reuse:** outlines, bodies, search hits fetched here = source
-of truth for their file until it is edited. Before any search or `find_symbol`,
-reuse what the conversation holds; re-fetch ONLY a file edited after fetch (by
-you or a tool). State both halves: "re-fetch <edited symbol>; reuse in-context
-<other files>".
+**Session-context reuse:** evidence from the caller or any earlier skill is
+valid here too: outlines, bodies, labels, chosen templates, test locators and
+loaded references. Before each call name the missing fact. No gap → no call.
+Missing labels on a known target → one `find_symbol(symbols=[...], rerank=...)`
+batch, not a semantic search or an area scan. Refresh only edited/stale members
+or missing text; a new Task, turn or compaction alone changes nothing. An
+outline is not a body; a body without labels does not prove a signal verdict.
 
 ## Reading Overlay Labels
 
@@ -173,8 +176,11 @@ before Step 2. Strategy named, file not loaded = Step 1 not done.
 
 ### Step 2: TEMPLATE — CREATE / EXTEND
 
-Chunk / outline / body already here → `positiveIds` / `positiveCode` as is, no
-re-search.
+Chosen template with a current body and qualifying labels already here (plan,
+caller or prior Task) → use it directly; no recipe or search. Known candidate
+with missing evidence → fetch only its missing body/labels with `find_symbol`
+and apply the gate. Reject it only on actual gate evidence. When an alternative
+is still needed, held chunk → `positiveIds` / `positiveCode`, not a new query.
 
 Delegate to `/extract-project-patterns`:
 
@@ -221,10 +227,10 @@ edge) → Step 7 gate judges placement, no pre-write simulation.
 ### Step 4: REUSE — all modes
 
 1. Enumerate general-purpose blocks in about-to-write code: retry, validation,
-   caching, parsing, error wrapping, logging, serialization… ≤5 searches,
-   `metaOnly: true`.
-2. Per block: `hybrid_search` / `find_symbol` for existing helper. Candidate
-   helpers named (hits, context) → bodies in ONE
+   caching, parsing, error wrapping, logging, serialization. Resolve them from
+   held helpers/template imports first; no unresolved block → zero searches.
+2. Search only unresolved behavior (≤5 searches, `metaOnly: true`, core
+   routing). Candidate helpers named (hits, context) → missing bodies in ONE
    `find_symbol(symbols=[<helper ids>])` (core Invariants), never one call each.
 3. **Gate — import helper IF** helper file in L1/L2 of target (locality per
    `extract-project-patterns`) **OR** its `fanIn` label `popular`/`hub`.
