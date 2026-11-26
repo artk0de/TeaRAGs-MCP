@@ -27,10 +27,10 @@ skills.
 
 0. **Reuse before preflight.** Caller/context already holds the relevant test
    scenarios, fixture setup or exact test paths → use them. Read only missing
-   sections of a known spec with Read tool; no semantic lookup to rediscover it.
-   No missing test evidence → return it, zero tool calls. Preflight and recipes
-   below apply only when test discovery is needed. Reuse a retained preflight
-   result too; a new skill or turn does not invalidate it.
+   sections of a known spec with Read tool; no semantic lookup
+   to rediscover it. No missing test evidence → return it, zero tool calls.
+   Preflight and recipes below apply only when test discovery is needed. Reuse a
+   retained preflight result too; a new skill or turn does not invalidate it.
 1. **Preflight gate** — Step 0 MUST run before any tea-rags call. DSL test
    chunks not indexed for this project → return SKIP verdict, no search call.
 2. **Cross-language** — recipes MUST NOT name test runners, assertion libraries,
