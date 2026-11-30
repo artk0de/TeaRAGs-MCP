@@ -33,6 +33,7 @@ export {
   lastConstantSegment,
   isRubyPath,
   lookupRubySymbolsByShortName,
+  isRubyWordLiteral,
   receiverIsIndexAccess,
   receiverChainTailIsExternal,
   receiverChainTailMember,

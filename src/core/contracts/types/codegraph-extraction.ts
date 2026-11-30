@@ -1483,10 +1483,20 @@ export interface ExtractionSink {
   finish: () => Promise<void>;
 }
 
-/** One call site whose callee is a single exact static edge, with each argument's type or `null` when untyped (bd tea-rags-mcp-2m83f.44). */
+/**
+ * One call site whose callee is pinned — one exact static edge, or every arm of
+ * a cone — with each argument's type or `null` when untyped (bd
+ * tea-rags-mcp-2m83f.44). A cone site is one observation per arm.
+ */
 export interface CallerArgObservation {
   /** The callee's symbolId — the parameter-typing coordinate. */
   readonly target: string;
+  /**
+   * How many arms the site's cone resolved to (bd tea-rags-mcp-m99j1.2.1); absent
+   * for a single-edge site. Each arm carries the site's arm count, so a reader
+   * counts call SITES instead of (site, arm) pairs.
+   */
+  readonly arms?: number;
   /** Per position, up to the first argument that breaks positional correspondence. */
   readonly positional: readonly (RubyTypeRef | null)[];
   /** Keyword argument name → type. */

@@ -140,4 +140,32 @@ describe("buildDispatchCascade", () => {
     expect(survivors(cascade, call("keys"), candidates).map((c) => c.symbolId)).toEqual(["Hash#keys"]);
     expect(survivors(cascade, call("load"), candidates)).toHaveLength(2);
   });
+
+  // Found by the codex validation of 2026-12-01: both narrowers compared the LAST
+  // scope segment, so `Project::Hash` passed for a reopen of `Hash`. A core class
+  // lives at the top level; a reopen is a class whose whole scope is that name.
+  describe("a reopen of a core class is TOP-LEVEL", () => {
+    const namespacedHash = { ...def("Project::Hash#keys"), scope: ["Project", "Hash"] };
+    const namespacedString = { ...def("Project::String#m"), scope: ["Project", "String"] };
+
+    it("under core-typed evidence a namespaced namesake of the core class is no reopen", () => {
+      const cascade = buildDispatchCascade({ isReceiverCoreTyped: () => true, coreClasses: new Set(["Hash"]) });
+      expect(
+        survivors(cascade, call("keys"), [{ ...def("Hash#keys"), scope: ["Hash"] }, namespacedHash]).map(
+          (c) => c.symbolId,
+        ),
+      ).toEqual(["Hash#keys"]);
+      expect(survivors(cascade, call("keys"), [namespacedHash])).toEqual([]);
+    });
+
+    it("for a literal receiver: only a top-level reopen of the literal's core type survives", () => {
+      const cascade = buildDispatchCascade({
+        classifyLiteralReceiver: (receiver) => (receiver === '"s"' ? "String" : null),
+      });
+      expect(survivors(cascade, call("m", '"s"'), [def("String#m"), namespacedString]).map((c) => c.symbolId)).toEqual([
+        "String#m",
+      ]);
+      expect(survivors(cascade, call("m", '"s"'), [namespacedString])).toEqual([]);
+    });
+  });
 });

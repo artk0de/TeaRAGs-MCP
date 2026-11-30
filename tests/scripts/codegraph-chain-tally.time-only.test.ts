@@ -836,4 +836,16 @@ describe("codegraph-chain-tally callerParams — unions and cone-edge callers (m
     expect(await edgesOf("app/kinds.rb", true)).toEqual([{ kind: "exact", target: "Widget#keys" }]);
     expect(await edgesOf("app/other.rb", true)).toEqual([{ kind: "exact", target: "Widget#keys" }]);
   }, 60_000);
+
+  // Found by the codex validation of 2026-12-01: the cone site above contributes
+  // one observation per arm, and the pass counted observations — 4 for 3 sites.
+  it("counts call SITES observed, not (site, arm) pairs", async () => {
+    const harness = await run(corpus, "ruby", null, Number.MAX_SAFE_INTEGER, true, true, {
+      timeOnly: true,
+      callerParams: true,
+    });
+    // Three sites pass an argument to a callee that takes one: the two polish
+    // callers, and item.report(Widget.new) — one site, two arms.
+    expect(harness.callerParamTyping?.observedSites).toBe(3);
+  }, 60_000);
 });

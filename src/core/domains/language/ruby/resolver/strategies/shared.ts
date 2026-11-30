@@ -57,18 +57,61 @@ export const DYNAMIC_RECEIVER_CONFIDENCE_DEFAULT = 0.5;
 export { isRubyPath, lookupRubySymbolsByShortName } from "./short-name-lookup.js";
 
 /**
+ * True when the text is a whole `%w` / `%W` / `%i` / `%I` word literal (bd
+ * tea-rags-mcp-pnut3). Ruby takes any printable ASCII character but a letter or
+ * a digit as the delimiter — the lexer rejects the rest as "unknown type of
+ * %string" — and four of them pair and nest: `()`, `[]`, `{}`, `<>`. Any other
+ * delimiter closes at its first unescaped occurrence. The closer must END the
+ * text: `%w(a b)foo` carries a literal but is not one. A backslash escapes the
+ * next character, as in `%w[a\]b]`.
+ *
+ * The one reader of the shape for the literal classifiers
+ * (`classifyRubyLiteralReceiver`, `rubyLiteralClass`) and for the index-access
+ * gate, so a `%i[a b]` receiver can never be both an Array and `opts[k]`.
+ */
+export function isRubyWordLiteral(text: string): boolean {
+  if (text.length < 4 || !text.startsWith("%") || !"wWiI".includes(text[1] ?? "")) return false;
+  const open = text[2];
+  if (open === undefined || /[A-Za-z0-9]|[^ -~]/.test(open)) return false;
+  const close = RUBY_PAIRED_DELIMITERS[open] ?? open;
+  let depth = 1;
+  for (let i = 3; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === "\\") {
+      i += 1;
+    } else if (ch === close) {
+      depth -= 1;
+      if (depth === 0) return i === text.length - 1;
+    } else if (ch === open && close !== open) {
+      depth += 1;
+    }
+  }
+  return false;
+}
+
+/** The percent-literal delimiters that open a nested level. */
+const RUBY_PAIRED_DELIMITERS: Readonly<Record<string, string>> = {
+  "(": ")",
+  "[": "]",
+  "{": "}",
+  "<": ">",
+};
+
+/**
  * True when a call receiver's OUTERMOST operation is an element reference
  * (`recv[k]`, `arr[i]`, `[1,2,3]`) — the trimmed text ends in `]` and contains a
  * `[`. An index on an untyped container yields an element whose type is
  * statically untrackable (Hash/Array element → core/external), so the dynamic
  * resolver must NOT fan out to same-named in-project methods. A chain off an
  * index (`a[0].b`) ends in `b`, not `]`, so it is correctly excluded (outermost
- * op is the chain — deferred to increment B). Text-shape, mirroring
- * `receiverLooksLikeArRelationChain` (bd tea-rags-mcp-mktkk increment A).
+ * op is the chain — deferred to increment B). A `%i[a b]` word literal ends in
+ * `]` too and is no element reference: its type is certain, an Array (bd
+ * tea-rags-mcp-jbib0). Text-shape, mirroring `receiverLooksLikeArRelationChain`
+ * (bd tea-rags-mcp-mktkk increment A).
  */
 export function receiverIsIndexAccess(receiver: string): boolean {
   const t = receiver.trimEnd();
-  return t.endsWith("]") && t.includes("[");
+  return t.endsWith("]") && t.includes("[") && !isRubyWordLiteral(t);
 }
 
 /**

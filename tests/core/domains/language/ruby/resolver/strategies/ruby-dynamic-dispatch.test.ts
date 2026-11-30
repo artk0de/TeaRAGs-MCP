@@ -674,6 +674,22 @@ describe("classifyRubyLiteralReceiver (d9o7o)", () => {
     expect(classifyRubyLiteralReceiver("user")).toBeNull();
     expect(classifyRubyLiteralReceiver(null)).toBeNull();
   });
+
+  // bd tea-rags-mcp-pnut3 — Ruby takes any printable ASCII character but a letter or
+  // a digit as the delimiter and nests four of them; the first reading knew `[]`,
+  // `()` and `{}` flat, and every other literal fell back to the name match.
+  it("a %w / %W / %i / %I literal is an Array whatever its delimiter, nested pairs included", () => {
+    expect(classifyRubyLiteralReceiver("%w[a b]")).toBe("Array");
+    expect(classifyRubyLiteralReceiver("%w!a b!")).toBe("Array");
+    expect(classifyRubyLiteralReceiver("%i^a b^")).toBe("Array");
+    expect(classifyRubyLiteralReceiver("%W<a|b>")).toBe("Array");
+    expect(classifyRubyLiteralReceiver("%I(a(b)c)")).toBe("Array");
+    expect(classifyRubyLiteralReceiver("%w[[a] [b]]")).toBe("Array");
+    expect(classifyRubyLiteralReceiver("%w[a\\]b]")).toBe("Array");
+    expect(classifyRubyLiteralReceiver("%w(a b")).toBeNull(); // unterminated
+    expect(classifyRubyLiteralReceiver("%w(a b)foo")).toBeNull(); // a literal, then more text
+    expect(classifyRubyLiteralReceiver("%r{^a}")).toBeNull(); // no word literal
+  });
 });
 
 describe("RubyDynamicDispatchResolver — Tier-2+3 cascade wiring (d9o7o)", () => {

@@ -212,15 +212,20 @@ function foldObservations(
   shapeOf: (symbolId: string) => CalleeParamShape | undefined,
 ): CallerParamFold {
   const bindings: { target: string; params: ReadonlyMap<string, CallerArgObservation["positional"][number]> }[] = [];
-  let observedSites = 0;
+  // A cone site is one observation per arm, each carrying the site's arm count (bd tea-rags-mcp-snfen):
+  // observations are tallied per arm count, so the site count stays an integer.
+  const observationsByArms = new Map<number, number>();
   for (const relPath of [...observations.keys()].sort()) {
     for (const site of observations.get(relPath) ?? []) {
-      observedSites += 1;
+      const arms = site.arms ?? 1;
+      observationsByArms.set(arms, (observationsByArms.get(arms) ?? 0) + 1);
       const shape = shapeOf(site.target);
       const params = shape === undefined ? null : bindCallArgsToParams(site, shape);
       if (params !== null && params.size > 0) bindings.push({ target: site.target, params });
     }
   }
+  let observedSites = 0;
+  for (const [arms, observationsOfArms] of observationsByArms) observedSites += observationsOfArms / arms;
   const evidence = foldCallerParamTypes(bindings);
   const agreed = agreedCallerParamTypes(evidence);
   for (const [target, params] of Object.entries(agreed)) {

@@ -179,6 +179,13 @@ export const capability: LanguageCapability = {
   // through cone edges feeds its arguments to every arm, and a union-bound
   // receiver is never read as its first arm (no file-only edge into that arm's
   // file for a member no arm defines). A walker-11 index keeps those edges.
+  // Same walker 12, bd tea-rags-mcp-pnut3 / jbib0 / nkar2 / snfen (found by the
+  // 2026-12-01 live validation) — a `%w` / `%i` literal is an Array whatever its
+  // delimiter, so it is no element reference (`%i[a b].first` reaches
+  // `Array#first`) and a call on it no project patch answers is `externalSkipped`;
+  // a class that merely spells a core class inside a namespace (`Project::Hash`)
+  // is no reopen of it and answers no core-typed receiver; the caller-parameter
+  // pass counts a cone site once.
   // chunking 3: bd tea-rags-mcp-k0602 — a `.rake` file is chunked as the Rake DSL: one
   // `function` chunk per task / multitask / file / rule, addressed by its namespace-qualified
   // Rake name (`billing:sync`), `desc` attached; a chunking-2 index holds a `.rake` file

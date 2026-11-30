@@ -205,5 +205,89 @@ describe("Ruby dynamic fan — core-typed receiver (m99j1.2.3)", () => {
       );
       expect(fanTargets(call("%w(a b)", "include?"), context)).toEqual(["Array#include?"]);
     });
+
+    // Found by the codex validation of 2026-12-01: Ruby takes any printable ASCII
+    // character but a letter or a digit as the delimiter and nests a paired one,
+    // and the first regex read only `[]`, `()` and `{}` without nesting — so
+    // `%w!a b!` fell back to the name match like an untyped receiver.
+    it("reads a word literal with ANY delimiter, nested pairs included", () => {
+      expect(classifyRubyLiteralReceiver("%w!a b!")).toBe("Array");
+      expect(classifyRubyLiteralReceiver("%w<a b>")).toBe("Array");
+      expect(classifyRubyLiteralReceiver("%w|a b|")).toBe("Array");
+      expect(classifyRubyLiteralReceiver("%i^a b^")).toBe("Array");
+      expect(classifyRubyLiteralReceiver("%w_a b_")).toBe("Array");
+      expect(classifyRubyLiteralReceiver("%w(a(b)c)")).toBe("Array");
+      expect(classifyRubyLiteralReceiver("%w[[a] [b]]")).toBe("Array");
+      expect(classifyRubyLiteralReceiver("%w[a\\]b]")).toBe("Array");
+      expect(classifyRubyLiteralReceiver("%w()")).toBe("Array");
+      // The closer has to END the receiver: this is a literal followed by more text.
+      expect(classifyRubyLiteralReceiver("%w(a b)foo")).toBeNull();
+      // An unpaired closer never closes: `%w[a b)` is no literal Ruby accepts.
+      expect(classifyRubyLiteralReceiver("%w[a b)")).toBeNull();
+      // A letter right after `%w` spells no delimiter.
+      expect(classifyRubyLiteralReceiver("%wday")).toBeNull();
+    });
+
+    it("every delimiter narrows alike: the unrelated namesake is dropped whatever the delimiter", () => {
+      const context = ctx(table([sym("Unrelated#custom_token", "app/lib/unrelated.rb")]));
+      expect(fanTargets(call("%w!a b!", "custom_token"), context)).toEqual([]);
+      expect(fanTargets(call("%w(a(b)c)", "custom_token"), context)).toEqual([]);
+      expect(fanTargets(call("%i^a b^", "custom_token"), context)).toEqual([]);
+    });
+
+    // The miss classifier reads the same literal (`rubyLiteralClass`): the declined call is
+    // `externalSkipped`, out of the recall denominator, unless a patch of Array answers.
+    it("the miss classifier reads the same literal: externalSkipped unless an Array patch answers", () => {
+      const symbolTable = table([sym("Unrelated#custom_token", "app/lib/unrelated.rb")]);
+      const callCtx = ctx(symbolTable);
+      const resolver = new RubyCallResolver();
+      expect(resolver.targetsExternalImport(call("%w!a b!", "custom_token"), callCtx)).toBe(true);
+      expect(classifyResolveMiss(call("%w!a b!", "custom_token"), callCtx, resolver, symbolTable)).toBe(
+        "externalSkipped",
+      );
+      // A core member on the literal is external too, not `coreAmbiguous`: the literal types the receiver.
+      expect(classifyResolveMiss(call("%i^a b^", "keys"), callCtx, resolver, symbolTable)).toBe("externalSkipped");
+      const patched = ctx(
+        table([
+          sym("Array#custom_token", "config/initializers/core_ext.rb"),
+          sym("Unrelated#custom_token", "app/lib/unrelated.rb"),
+        ]),
+      );
+      expect(new RubyCallResolver().targetsExternalImport(call("%w!a b!", "custom_token"), patched)).toBe(false);
+    });
+
+    // Same validation: `%i[a b]` ends in `]` and contains `[`, so the index-access
+    // gate took it for `opts[k]` and the project's own `Array#first` was never reached.
+    it("a square-bracket word literal is no element reference: %i[a b].first keeps Array#first", () => {
+      const context = ctx(
+        table([sym("Unrelated#first", "app/lib/unrelated.rb"), sym("Array#first", "config/initializers/core_ext.rb")]),
+      );
+      expect(fanTargets(call("%i[a b]", "first"), context)).toEqual(["Array#first"]);
+    });
+
+    // Same validation: both narrowers compared the LAST scope segment, so a project
+    // class that merely spells a core class inside a namespace passed for a reopen.
+    describe("a class that merely spells a core class inside a namespace is no reopen", () => {
+      const namespaced = (): CallContext =>
+        ctx(
+          table([
+            sym("Project::Hash#keys", "app/lib/project/hash.rb"),
+            sym("Project::Hash#merge", "app/lib/project/hash.rb"),
+          ]),
+        );
+
+      it("under core-member evidence: x.keys → Project::Hash#keys is declined", () => {
+        expect(fanTargets(call("x", "keys"), namespaced())).toEqual([]);
+      });
+
+      it("for a literal receiver too: {}.merge → Project::Hash#merge is declined", () => {
+        expect(fanTargets(call("{}", "merge"), namespaced())).toEqual([]);
+      });
+
+      it("while a top-level reopen of the core class is kept", () => {
+        const context = ctx(table([sym("Hash#keys", "config/initializers/core_ext.rb")]));
+        expect(fanTargets(call("x", "keys"), context)).toEqual(["Hash#keys"]);
+      });
+    });
   });
 });

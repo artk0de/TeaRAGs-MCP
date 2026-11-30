@@ -1017,11 +1017,13 @@ export class CallEdgeResolutionRunner {
         exprs?.keyword === undefined
           ? undefined
           : Object.fromEntries(Object.entries(exprs.keyword).map(([key, expr]) => [key, typed(expr)]));
+      // A cone site: one observation per arm, each carrying the site's arm count.
       const args = {
         positional: (exprs?.positional ?? []).map(typed),
         ...(keyword === undefined ? {} : { keyword }),
         ...(call.argCount === undefined ? {} : { argCount: call.argCount }),
         ...(call.hasKwargSplat === true ? { hasKwargSplat: true } : {}),
+        ...(targets.length > 1 ? { arms: targets.length } : {}),
       };
       for (const target of targets) out.push({ target, ...args });
     });

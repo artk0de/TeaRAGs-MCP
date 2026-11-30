@@ -190,7 +190,7 @@ export interface RunStats {
 export interface CallerParamTypingStats {
   /** Observation rounds run, the first included; 0 when the pass had nothing to observe. */
   rounds: number;
-  /** Exact-edge call sites observed in the last fold. */
+  /** Pinned call sites observed in the last fold — a cone site once, whatever its arms. */
   observedSites: number;
   /** (callee, parameter) pairs typed and seeded. */
   paramsTyped: number;

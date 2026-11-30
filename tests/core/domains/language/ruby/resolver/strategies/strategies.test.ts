@@ -1634,6 +1634,14 @@ describe("receiverIsIndexAccess (mktkk increment A)", () => {
     expect(receiverIsIndexAccess("User")).toBe(false); // constant
     expect(receiverIsIndexAccess("@client")).toBe(false); // ivar
   });
+
+  // bd tea-rags-mcp-jbib0 — `%i[a b]` ends in `]` and holds a `[`, but it is a whole
+  // word literal, an Array whose type is certain, not an element of an untyped container.
+  it("is false for a %w / %i word literal in square brackets", () => {
+    expect(receiverIsIndexAccess("%i[a b]")).toBe(false);
+    expect(receiverIsIndexAccess("%w[[a] [b]]")).toBe(false);
+    expect(receiverIsIndexAccess("%w(a b)[0]")).toBe(true); // an index ON a word literal
+  });
 });
 
 describe("RubySuperSymbolResolutionStrategy — module-method super (cai0/2oky5)", () => {

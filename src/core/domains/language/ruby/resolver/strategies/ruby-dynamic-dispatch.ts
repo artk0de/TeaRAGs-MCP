@@ -7,7 +7,12 @@ import {
   rubyDynamicFanoutSuppressed,
   RubyExactPassAnswerProbe,
 } from "./ruby-dynamic-fanout-gates.js";
-import { DYNAMIC_RECEIVER_CONFIDENCE_DEFAULT, lookupRubySymbolsByShortName, type ResolverConfig } from "./shared.js";
+import {
+  DYNAMIC_RECEIVER_CONFIDENCE_DEFAULT,
+  isRubyWordLiteral,
+  lookupRubySymbolsByShortName,
+  type ResolverConfig,
+} from "./shared.js";
 import { RUBY_FANOUT_POPULATION, rubyMemberLookupRole } from "./short-name-lookup.js";
 import { receiverChainTailIsFrameworkProvided } from "./type-propagation.js";
 
@@ -32,7 +37,7 @@ export function classifyRubyLiteralReceiver(receiver: string | null): string | n
   if (c === ":") return "Symbol";
   if (/^-?\d+$/.test(receiver)) return "Integer";
   if (/^-?\d+\.\d+$/.test(receiver)) return "Float";
-  if (/^%[wWiI](?:\[[^\]]*\]|\([^()]*\)|\{[^{}]*\})$/.test(receiver)) return "Array";
+  if (isRubyWordLiteral(receiver)) return "Array";
   return null;
 }
 

@@ -119,6 +119,16 @@ export class BlockNarrower implements DispatchCandidateNarrower {
   }
 }
 
+/**
+ * `candidate` is defined in a reopen of core class `coreClass`: its WHOLE scope
+ * is that one name. A project class that merely spells a core class inside a
+ * namespace (`Project::Hash#keys`) is a different class, and answering a
+ * `Hash` receiver with it is the same wrong-type edge the narrowers exist to
+ * drop (bd tea-rags-mcp-nkar2) — so the last scope segment alone is no proof.
+ */
+const reopensCoreClass = (candidate: SymbolDefinition, coreClass: string): boolean =>
+  candidate.scope.length === 1 && candidate.scope[0] === coreClass;
+
 /** A literal receiver (`"s".m`, `[].m`) has a statically-certain core type T.
  *  Keep only candidates that reopen T in-project (enclosing class === T); none
  *  ⇒ empty the fan-out (every match is a coincidental same-name method on an
@@ -130,7 +140,7 @@ export class LiteralReceiverNarrower implements DispatchCandidateNarrower {
   narrow(call: CallRef, candidates: SymbolDefinition[]): SymbolDefinition[] {
     const t = this.classify(call.receiver);
     if (t === null) return candidates;
-    return candidates.filter((c) => c.scope[c.scope.length - 1] === t);
+    return candidates.filter((c) => reopensCoreClass(c, t));
   }
 }
 
@@ -146,7 +156,7 @@ export class LiteralReceiverNarrower implements DispatchCandidateNarrower {
  *  counts a wrong target as resolved at full confidence. A def on a reopened
  *  core class (`String#blank?`) does answer on such a receiver, so it survives.
  *  Both the evidence and the class set are language data, injected; absent
- *  evidence ⇒ keep all.
+ *  evidence ⇒ keep all. A reopen is top-level, as in the literal narrower.
  */
 export class CoreTypedReceiverNarrower implements DispatchCandidateNarrower {
   constructor(
@@ -155,7 +165,7 @@ export class CoreTypedReceiverNarrower implements DispatchCandidateNarrower {
   ) {}
   narrow(call: CallRef, candidates: SymbolDefinition[], ctx: CallContext): SymbolDefinition[] {
     if (!this.evidenced(call, ctx)) return candidates;
-    return candidates.filter((c) => this.coreClasses.has(c.scope[c.scope.length - 1]));
+    return candidates.filter((c) => c.scope.length === 1 && this.coreClasses.has(c.scope[0]));
   }
 }
 

@@ -19,7 +19,12 @@
  */
 import type { CallContext, SymbolDefinitionKind } from "../../../../contracts/types/codegraph.js";
 import { ACTIVE_RECORD_QUERY_INTERFACE, RAILS_UNTYPED_RECEIVER_MEMBERS } from "../dsl/index.js";
-import { lastConstantSegment, lookupRubySymbolsByShortName, railsVocabularyActive } from "./strategies/index.js";
+import {
+  isRubyWordLiteral,
+  lastConstantSegment,
+  lookupRubySymbolsByShortName,
+  railsVocabularyActive,
+} from "./strategies/index.js";
 
 /** Classes a project reopens to patch the runtime every receiver shares. */
 const REOPENED_RUNTIME_OWNERS: ReadonlySet<string> = new Set([
@@ -156,13 +161,13 @@ export function railsMemberTargetsFramework(member: string, ctx: CallContext): b
   return railsReachableOverrides(member, ctx)?.length === 0;
 }
 
-/** The core class a literal receiver evaluates to: `7` → Integer, `"a"` → String, `%w[a]` → Array. */
+/** The core class a literal receiver evaluates to: `7` → Integer, `"a"` → String, `%w[a]` → Array whatever its delimiter. */
 export function rubyLiteralClass(receiver: string): string | undefined {
   if (/^-?\d[\d_]*$/.test(receiver)) return "Integer";
   if (/^-?\d[\d_]*\.\d[\d_]*(?:e-?\d+)?$/.test(receiver)) return "Float";
   if (/^"(?:[^"\\]|\\.)*"$/.test(receiver) || /^'(?:[^'\\]|\\.)*'$/.test(receiver)) return "String";
   if (/^:[A-Za-z_]\w*[?!=]?$/.test(receiver)) return "Symbol";
-  if (/^%[wWiI]\[[^\]]*\]$/.test(receiver)) return "Array";
+  if (isRubyWordLiteral(receiver)) return "Array";
   return undefined;
 }
 
