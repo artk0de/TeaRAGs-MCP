@@ -49,6 +49,8 @@ class TimedProvider implements ResidualModelProvider {
   lanes = Number.POSITIVE_INFINITY;
   /** A request that took longer than this, server queue included, fails as a timeout. */
   timeoutMs = Number.POSITIVE_INFINITY;
+  /** Awaited while a request is in flight, before it answers; a test holds requests open with it. */
+  hold: (group: ResidualQuestionGroup) => Promise<void> = async () => undefined;
 
   constructor(
     private readonly truth: (q: ResidualQuestion) => string | undefined,
@@ -71,6 +73,7 @@ class TimedProvider implements ResidualModelProvider {
       inFlightAtEntry: this.inFlight,
     });
     try {
+      await this.hold(group);
       // Processor sharing: the GPU's `lanes` are split over every request in flight.
       await sleep(this.timing(group) * Math.max(1, this.inFlight / this.lanes));
     } finally {
@@ -247,10 +250,58 @@ describe("ResidualResolutionPass — request caps and the shared work queue", ()
 
   it("keeps the pool saturated across a tournament round boundary while work is queued", async () => {
     const rows = [groupRow(1, 120), ...Array.from({ length: 24 }, (_, i) => siteRow(`s${i}`, `S#m${i}`))];
-    // A tournament block answers at once; a site question takes 15 ms.
-    const provider = new TimedProvider(truthOf(rows), (g) => (g.questions[0]?.subject === "class" ? 0 : 15));
+    const concurrency = 4;
+    const provider = new TimedProvider(truthOf(rows), fast);
+    // The pass's I/O is its verdict store: count the operations still pending on it.
+    let pendingStoreOps = 0;
+    const storeMethods = store as unknown as Record<string, unknown>;
+    for (const name of Object.getOwnPropertyNames(Object.getPrototypeOf(store))) {
+      const method = storeMethods[name];
+      if (name === "constructor" || typeof method !== "function") continue;
+      storeMethods[name] = (...args: unknown[]) => {
+        const out: unknown = (method as (...a: unknown[]) => unknown).apply(store, args);
+        if (!(out instanceof Promise)) return out;
+        pendingStoreOps++;
+        return out.finally(() => {
+          pendingStoreOps--;
+        });
+      };
+    }
+    // One macrotask turn drains every continuation of a settled store operation.
+    const settled = async (): Promise<void> => {
+      await new Promise<void>((resolve) => {
+        setImmediate(resolve);
+      });
+      if (pendingStoreOps > 0) await settled();
+    };
+    // Site requests are held in flight until every slot holds one and the pass has
+    // settled everything else — round 1 answered and stored, round 2 built. Then ONE
+    // held site answers and frees its slot while the others stay in flight; the next
+    // request to enter releases the rest. Round 2 is ready before that slot frees,
+    // however slow the machine is, so it enters beside the held sites — a barrier
+    // would instead send the next queued site and round 2 alone after the drain.
+    const held: (() => void)[] = [];
+    let opened = false;
+    let released = false;
+    provider.hold = async (group) => {
+      if (opened && !released) {
+        released = true;
+        for (const answer of held) answer();
+      }
+      if (released || group.questions[0]?.subject === "class") return;
+      const turn = new Promise<void>((resolve) => {
+        held.push(resolve);
+      });
+      if (held.length === concurrency) {
+        void settled().then(() => {
+          opened = true;
+          held[0]();
+        });
+      }
+      await turn;
+    };
 
-    const { report } = await run(rows, provider, { concurrency: 4, maxQuestionsPerRequest: 1 });
+    const { report } = await run(rows, provider, { concurrency, maxQuestionsPerRequest: 1 });
 
     const roundTwo = provider.requests.findIndex((r) => r.method === "M#g1" && r.criteria === 1);
     expect(roundTwo).toBeGreaterThan(0);

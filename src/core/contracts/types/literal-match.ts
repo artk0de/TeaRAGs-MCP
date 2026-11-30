@@ -7,10 +7,13 @@
  * So `contains:` takes up to {@link CONTAINS_MAX_LITERALS} fixed strings, OR'd,
  * and answers the members enclosing their hits in one call.
  *
- * The port answers file lines of the addressed working tree (dirty and
- * untracked files included, ignored files excluded) — what the agent's own grep
- * would see. Mapping a hit line to its enclosing chunk is the explore domain's
- * job, not the matcher's.
+ * The port answers file lines of the addressed working tree — tracked files by
+ * their on-disk (dirty) content, plus the untracked files the caller names in
+ * {@link LiteralMatchRequest.untrackedPaths}; ignored files never match. The
+ * matcher never walks the tree for untracked files: on a 51k-file tree that walk
+ * cost more than the grep itself, and the caller already holds the list in the
+ * working-tree view it builds per request. Mapping a hit line to its enclosing
+ * chunk is the explore domain's job, not the matcher's.
  */
 
 /** Most literals one `contains:` request may OR together. */
@@ -40,6 +43,12 @@ export interface LiteralMatchRequest {
   pathPattern?: string;
   /** Stop after this many hit lines and set `truncated`. */
   maxHits: number;
+  /**
+   * Untracked tree files (relative to root) the caller already knows; matched in
+   * addition to tracked files. Absent or empty → tracked files only; the matcher
+   * never walks the tree for untracked files.
+   */
+  untrackedPaths?: readonly string[];
 }
 
 export interface LiteralMatchOutcome {
