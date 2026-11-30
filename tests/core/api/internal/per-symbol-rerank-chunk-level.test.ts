@@ -12,6 +12,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 
+import { withScrolledPointReads } from "../../__helpers__/scrolled-point-reads.js";
 import { ExploreFacade } from "../../../../src/core/api/index.js";
 import type { RerankPreset } from "../../../../src/core/contracts/types/reranker.js";
 import { FileOutlineStrategy } from "../../../../src/core/domains/explore/strategies/file-outline.js";
@@ -47,14 +48,14 @@ describe.each(Object.entries(FILE_LEVEL_PRESETS))("%s is a file-level preset", (
 
   it("find_symbol (symbol lookup) reranks at chunk level", async () => {
     const reranker = makeReranker(preset);
-    const qdrant = {
+    const qdrant = withScrolledPointReads({
       scrollFiltered: async () => [
         {
           id: "m",
           payload: { symbolId: "Foo#bar", chunkType: "function", relativePath: "a.ts", startLine: 1, endLine: 5 },
         },
       ],
-    } as any;
+    }) as any;
     const strategy = new SymbolSearchStrategy(qdrant, reranker, [], [], { buildMergedFilter: () => undefined } as any, {
       symbol: "Foo#bar",
     });

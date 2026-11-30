@@ -13,21 +13,23 @@ overlay → numeric values carry labels:
 { "commitCount": { "value": 12, "label": "high" } }
 ```
 
-Label = percentile bucket the value falls in. Actual thresholds for your codebase:
-`tea-rags://project/<alias>/metrics?language=<lang>&section=labelMap`.
+Label = percentile bucket the value falls in. Actual thresholds for your
+codebase: `tea-rags://project/<alias>/metrics?language=<lang>&section=labelMap`.
 
 ## Scoped Thresholds
 
 Signal stats split into **source** (production) and **test** scopes — test
-churn/size differs; separate thresholds keep test noise out of production labels.
+churn/size differs; separate thresholds keep test noise out of production
+labels.
 
 Metrics resource (`section=labelMap`) exposes:
+
 ```
 signals[language][signal][scope].labelMap
 ```
 
-Example: `signals["ruby"]["git.file.commitCount"]["source"].labelMap`
-→ `{ low: 2, typical: 5, high: 10, extreme: 25 }`
+Example: `signals["ruby"]["git.file.commitCount"]["source"].labelMap` →
+`{ low: 2, typical: 5, high: 10, extreme: 25 }`
 
 Language with indexed test chunks → `"test"` scope with own thresholds. Reranker
 picks the right scope automatically.
@@ -42,6 +44,7 @@ picks the right scope automatically.
 4. Last label covers everything at or above its threshold
 
 Example: commitCount with thresholds p25=2, p50=5, p75=12, p95=30
+
 - value 1 → "low" (below p25)
 - value 8 → "typical" (between p50 and p75)
 - value 35 → "extreme" (above p95)

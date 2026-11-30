@@ -21,6 +21,10 @@
 import { z } from "zod";
 
 import {
+  CONTAINS_DEFAULT_LIMIT,
+  CONTAINS_MAX_LIMIT,
+  CONTAINS_MAX_LITERALS,
+  CONTAINS_MIN_LITERAL_LENGTH,
   FULL_TEXT_MAX_CHARS,
   FULL_TEXT_MAX_LINES,
   MAX_QUERY_VARIANTS,
@@ -448,6 +452,13 @@ export function createSearchSchemas(schemaBuilder: SchemaBuilderPort) {
       .describe(
         `File ≤${FULL_TEXT_MAX_LINES} lines or ≤${FULL_TEXT_MAX_CHARS} chars → full text, else outline; dir → listing. Excludes symbol.`,
       ),
+    contains: z
+      .union([z.string(), z.array(z.string()).min(1).max(CONTAINS_MAX_LITERALS)])
+      .optional()
+      .describe(
+        `1-${CONTAINS_MAX_LITERALS} fixed strings ≥${CONTAINS_MIN_LITERAL_LENGTH} chars, OR'd → members enclosing matching lines. Excludes symbol(s), relativePath.`,
+      ),
+    ignoreCase: coerceBoolean().optional().describe("contains: case-insensitive."),
     ...collectionPathFields(),
     language: z.string().optional().describe("Language."),
     pathPattern: z.string().optional().describe("Glob; ignored with relativePath."),
@@ -456,7 +467,9 @@ export function createSearchSchemas(schemaBuilder: SchemaBuilderPort) {
       .optional()
       .describe("Preset or {custom: {<signal>: weight}} (tea-rags://guide/signals) → rankingOverlay."),
     ...fieldsField(LOOKUP_FIELDS_OMITTED_HINT),
-    limit: coerceNumber().optional().describe("Default 50."),
+    limit: coerceNumber()
+      .optional()
+      .describe(`Default 50; contains ${CONTAINS_DEFAULT_LIMIT}, max ${CONTAINS_MAX_LIMIT}.`),
     offset: coerceNumber().optional().describe(OFFSET_HINT),
   };
 

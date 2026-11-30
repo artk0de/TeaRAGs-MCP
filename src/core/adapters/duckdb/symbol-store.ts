@@ -17,6 +17,7 @@ import type {
   RelPath,
   SymbolChunkIdJoinEntry,
   SymbolChunkLocation,
+  SymbolChunkLocationEntry,
   SymbolDefinition,
   SymbolId,
   SymbolVisibilityRow,
@@ -40,6 +41,14 @@ import { escapeLikeLiteral } from "./sql-binding.js";
  * would otherwise become a single 2 000-parameter statement.
  */
 const SYMBOL_LINE_RANGE_READ_CHUNK = 200;
+
+/** Probes per tier-2 scan of {@link DuckDbSymbolStore.findSymbolChunks} (9 parameters each). */
+const SYMBOL_CHUNK_PROBE_CHUNK = 200;
+
+/** The per-id tail predicate of the batched tier 2, against each probe row's own patterns. */
+const TAIL_MATCH = `( c.symbol_id LIKE p.tail_dot ESCAPE '\\'
+                     OR c.symbol_id LIKE p.tail_hash ESCAPE '\\'
+                     OR c.symbol_id LIKE p.tail_colons ESCAPE '\\' )`;
 
 /**
  * The method-edge columns naming its target, in {@link CG_SYMBOLS_KEY_COLUMNS}
@@ -290,9 +299,11 @@ export class DuckDbSymbolStore {
   }
 
   async findSymbolChunk(symbolId: SymbolId): Promise<SymbolChunkLocation | null> {
-    // Tier 1 — exact symbol_id match (the canonical fast path, indexed).
+    // Tier 1 — exact symbol_id match (the canonical fast path, indexed). One id
+    // can live in several files; the key is (rel_path, symbol_id), so rel_path
+    // is a total tie-break and every read picks the same file (bd tea-rags-mcp-7x8lx).
     const exact = await this.session.queryAll<{ rel_path: string; chunk_id: string | null }>(
-      "SELECT rel_path, chunk_id FROM cg_symbols WHERE symbol_id = ? AND chunk_id IS NOT NULL LIMIT 1",
+      "SELECT rel_path, chunk_id FROM cg_symbols WHERE symbol_id = ? AND chunk_id IS NOT NULL ORDER BY rel_path LIMIT 1",
       [symbolId],
     );
     if (exact.length > 0) return { relPath: exact[0].rel_path, chunkId: exact[0].chunk_id as string };
@@ -338,11 +349,94 @@ export class DuckDbSymbolStore {
       `SELECT rel_path, chunk_id FROM cg_symbols
          WHERE chunk_id IS NOT NULL
            AND ${candidateMatch}
-         ORDER BY symbol_id
+         ORDER BY symbol_id, rel_path
          LIMIT 1`,
       candidateParams,
     );
     if (bySegment.length === 0) return null;
     return { relPath: bySegment[0].rel_path, chunkId: bySegment[0].chunk_id as string };
   }
+
+  /**
+   * {@link findSymbolChunk} for many ids (bd tea-rags-mcp-4qdj0). The per-id
+   * tier 2 is three leading-`%` LIKE scans over every `cg_symbols` row — a
+   * find_symbol batch paid one per miss, serialised on the daemon. Here tier 1
+   * is one `IN` read and tier 2 ONE scan: each row's trailing name run (after
+   * its last `#`, `.` or `:`) hash-joins the probes' tails, and the per-id
+   * LIKE predicates — the owner prefix of bd tea-rags-mcp-ll0s8 included —
+   * run on that join with each probe's own patterns, ranked by symbol_id then
+   * rel_path as the per-id `ORDER BY symbol_id, rel_path LIMIT 1` ranks.
+   *
+   * The join key is a superset of the LIKE matches only for a tail without
+   * `:` (`lastNameSegment` never leaves `#` or `.`); such a tail, rare, takes
+   * the per-id read.
+   */
+  async findSymbolChunks(symbolIds: readonly SymbolId[]): Promise<SymbolChunkLocationEntry[]> {
+    const unique = [...new Set(symbolIds)];
+    const found = new Map<SymbolId, SymbolChunkLocation | null>();
+    for (let i = 0; i < unique.length; i += SYMBOL_LINE_RANGE_READ_CHUNK) {
+      const chunk = unique.slice(i, i + SYMBOL_LINE_RANGE_READ_CHUNK);
+      const exact = await this.session.queryAll<{ symbol_id: string; rel_path: string; chunk_id: string }>(
+        `SELECT symbol_id, rel_path, chunk_id FROM cg_symbols
+           WHERE chunk_id IS NOT NULL AND symbol_id IN (${chunk.map(() => "?").join(", ")})
+           ORDER BY symbol_id, rel_path`,
+        [...chunk],
+      );
+      for (const row of exact) {
+        if (!found.has(row.symbol_id)) found.set(row.symbol_id, { relPath: row.rel_path, chunkId: row.chunk_id });
+      }
+    }
+
+    const probes: SymbolId[] = [];
+    for (const symbolId of unique) {
+      if (found.has(symbolId)) continue;
+      const tail = lastNameSegment(symbolId);
+      if (tail.length === 0) found.set(symbolId, null);
+      else if (tail.includes(":")) found.set(symbolId, await this.findSymbolChunk(symbolId));
+      else probes.push(symbolId);
+    }
+    for (let i = 0; i < probes.length; i += SYMBOL_CHUNK_PROBE_CHUNK) {
+      const chunk = probes.slice(i, i + SYMBOL_CHUNK_PROBE_CHUNK);
+      const rows = await this.session.queryAll<{ probe_id: string; rel_path: string; chunk_id: string }>(
+        `WITH probe(probe_id, tail, owner, tail_dot, tail_hash, tail_colons, owner_colons, owner_dot, owner_hash) AS (
+           VALUES ${chunk.map(() => "(?, ?, ?, ?, ?, ?, ?, ?, ?)").join(", ")}
+         ),
+         candidate AS (
+           SELECT symbol_id, rel_path, chunk_id, regexp_extract(symbol_id, '[^#.:]*$') AS tail
+             FROM cg_symbols
+             WHERE chunk_id IS NOT NULL
+         ),
+         ranked AS (
+           SELECT p.probe_id, c.rel_path, c.chunk_id,
+                  row_number() OVER (PARTITION BY p.probe_id ORDER BY c.symbol_id, c.rel_path) AS rank
+             FROM candidate c
+             JOIN probe p ON c.tail = p.tail
+             WHERE ( p.owner = '' AND ( c.symbol_id = p.tail OR ${TAIL_MATCH} ) )
+                OR ( p.owner <> ''
+                     AND ( c.symbol_id LIKE p.owner_colons ESCAPE '\\'
+                           OR c.symbol_id LIKE p.owner_dot ESCAPE '\\'
+                           OR c.symbol_id LIKE p.owner_hash ESCAPE '\\' )
+                     AND ${TAIL_MATCH} )
+         )
+         SELECT probe_id, rel_path, chunk_id FROM ranked WHERE rank = 1`,
+        chunk.flatMap((symbolId) => tailProbeParams(symbolId)),
+      );
+      for (const row of rows) found.set(row.probe_id, { relPath: row.rel_path, chunkId: row.chunk_id });
+    }
+    return unique.map((symbolId) => ({ symbolId, location: found.get(symbolId) ?? null }));
+  }
+}
+
+/**
+ * One probe row of the batched tier 2: the tail, the owner, the three tail
+ * LIKE patterns and the three owner-prefix patterns `findSymbolChunk` binds
+ * for the same id (an unowned id binds no owner pattern — never matched).
+ */
+function tailProbeParams(symbolId: SymbolId): string[] {
+  const tail = lastNameSegment(symbolId);
+  const likeTail = escapeLikeLiteral(tail);
+  const owner = qualifiedOwnerOf(symbolId);
+  const likeOwner = escapeLikeLiteral(owner);
+  const ownerPatterns = owner.length === 0 ? ["", "", ""] : [`${likeOwner}::%`, `${likeOwner}.%`, `${likeOwner}#%`];
+  return [symbolId, tail, owner, `%.${likeTail}`, `%#${likeTail}`, `%::${likeTail}`, ...ownerPatterns];
 }

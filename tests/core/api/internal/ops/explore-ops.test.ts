@@ -171,6 +171,58 @@ describe("ExploreOps.findSymbol", () => {
     // exact symbol string the caller passed in.
     expect(chunkResolver.resolveSymbolChunk).toHaveBeenCalledWith(expect.any(String), "Foo#bar");
   });
+
+  // bd tea-rags-mcp-4qdj0 (WP-B): a symbols[] batch resolves every probe id's
+  // covering chunk in ONE batched resolver call, not one per missed address.
+  it("a symbols[] batch resolves every codegraph hop through ONE batched resolver call", async () => {
+    const chunkResolver = {
+      resolveSymbolChunk: vi.fn().mockResolvedValue(null),
+      resolveSymbolChunks: vi.fn(
+        async (_c: string, ids: readonly string[]) => new Map(ids.map((id) => [id, null] as const)),
+      ),
+    };
+    const ops = new ExploreOps({
+      qdrant: makeMockQdrant(),
+      embeddings: makeMockEmbeddings(),
+      reranker: makeMockReranker(),
+      registry: makeMockRegistry(),
+      collectionRegistry: makeMockCollectionRegistry(),
+      payloadSignals: [],
+      essentialKeys: [],
+      chunkResolver,
+    });
+
+    await ops.findSymbol({ symbols: ["Foo#bar", "Baz#qux", "Quux::Corge#grault"], collection: "code_test_col" });
+
+    expect(chunkResolver.resolveSymbolChunks).toHaveBeenCalledTimes(1);
+    expect(chunkResolver.resolveSymbolChunks.mock.calls[0][1]).toEqual(
+      expect.arrayContaining(["Foo#bar", "Baz#qux", "Quux::Corge#grault", "Foo", "bar", "Corge"]),
+    );
+    expect(chunkResolver.resolveSymbolChunk).not.toHaveBeenCalled();
+  });
+
+  it("a failed batched prefetch falls back to the per-id hop, the answer unchanged", async () => {
+    const chunkResolver = {
+      resolveSymbolChunk: vi.fn().mockResolvedValue(null),
+      resolveSymbolChunks: vi.fn().mockRejectedValue(new Error("daemon blip")),
+    };
+    const ops = new ExploreOps({
+      qdrant: makeMockQdrant(),
+      embeddings: makeMockEmbeddings(),
+      reranker: makeMockReranker(),
+      registry: makeMockRegistry(),
+      collectionRegistry: makeMockCollectionRegistry(),
+      payloadSignals: [],
+      essentialKeys: [],
+      chunkResolver,
+    });
+
+    const response = await ops.findSymbol({ symbols: ["Foo#bar", "Baz#qux"], collection: "code_test_col" });
+
+    expect(chunkResolver.resolveSymbolChunk).toHaveBeenCalledWith(expect.any(String), "Foo#bar");
+    expect(chunkResolver.resolveSymbolChunk).toHaveBeenCalledWith(expect.any(String), "Baz#qux");
+    expect(response.results).toEqual([]);
+  });
 });
 
 /**

@@ -19,6 +19,7 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { withScrolledPointReads } from "../../../__helpers__/scrolled-point-reads.js";
 import type { GraphDbClientPool } from "../../../../../src/core/adapters/duckdb/pool.js";
 import { ExploreFacade } from "../../../../../src/core/api/internal/facades/explore-facade.js";
 import { GraphFacade } from "../../../../../src/core/api/internal/facades/graph-facade.js";
@@ -78,7 +79,7 @@ const CLASS_CHUNK = {
 const OUTLINE = [CLASS_CHUNK, member("Svc#run", 5), member("Svc#helper", 10)];
 
 function makeQdrant(results: unknown[]) {
-  return {
+  return withScrolledPointReads({
     collectionExists: vi.fn().mockResolvedValue(true),
     search: vi.fn().mockResolvedValue(results),
     queryGroups: vi.fn().mockResolvedValue(results),
@@ -89,7 +90,7 @@ function makeQdrant(results: unknown[]) {
     getCollectionInfo: vi.fn().mockResolvedValue({ hybridEnabled: true, pointsCount: 0 }),
     getPoint: vi.fn().mockResolvedValue(null),
     ensurePayloadIndex: vi.fn().mockResolvedValue(undefined),
-  } as any;
+  }) as any;
 }
 
 function makeReranker() {

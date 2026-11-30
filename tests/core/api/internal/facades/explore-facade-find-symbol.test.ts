@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { withScrolledPointReads } from "../../../__helpers__/scrolled-point-reads.js";
 import { ExploreFacade } from "../../../../../src/core/api/internal/facades/explore-facade.js";
 
 vi.mock("../../../../../src/core/domains/explore/rank-module.js", () => ({
@@ -33,10 +34,10 @@ describe("ExploreFacade.findSymbol", () => {
     ]);
 
     facade = new ExploreFacade({
-      qdrant: {
+      qdrant: withScrolledPointReads({
         scrollFiltered: mockScrollFiltered,
         collectionExists: mockCollectionExists,
-      } as any,
+      }) as any,
       embeddings: { embed: vi.fn().mockResolvedValue({ embedding: [] }) } as any,
       reranker: {
         rerank: vi.fn((r: any[]) => r),
@@ -77,13 +78,13 @@ describe("ExploreFacade.findSymbol", () => {
       collection: "test_collection",
     });
 
-    expect(mockScrollFiltered).toHaveBeenCalledWith(
+    expect(mockScrollFiltered.mock.calls.map((call) => call.slice(0, 3))).toContainEqual([
       "test_collection",
       expect.objectContaining({
         must: expect.arrayContaining([{ key: "symbolId", match: { text: "Reranker" } }]),
       }),
       expect.any(Number),
-    );
+    ]);
   });
 
   it("includes language filter when provided", async () => {
@@ -93,7 +94,7 @@ describe("ExploreFacade.findSymbol", () => {
       language: "typescript",
     });
 
-    expect(mockScrollFiltered).toHaveBeenCalledWith(
+    expect(mockScrollFiltered.mock.calls.map((call) => call.slice(0, 3))).toContainEqual([
       "test_collection",
       expect.objectContaining({
         must: expect.arrayContaining([
@@ -102,15 +103,15 @@ describe("ExploreFacade.findSymbol", () => {
         ]),
       }),
       expect.any(Number),
-    );
+    ]);
   });
 
   it("applies negation pathPattern as must_not filter", async () => {
     const deps = {
-      qdrant: {
+      qdrant: withScrolledPointReads({
         scrollFiltered: mockScrollFiltered,
         collectionExists: mockCollectionExists,
-      } as any,
+      }) as any,
       embeddings: { embed: vi.fn().mockResolvedValue({ embedding: [] }) } as any,
       reranker: {
         rerank: vi.fn((r: any[]) => r),
@@ -138,22 +139,22 @@ describe("ExploreFacade.findSymbol", () => {
       pathPattern: "!**/ingest/**",
     });
 
-    expect(mockScrollFiltered).toHaveBeenCalledWith(
+    expect(mockScrollFiltered.mock.calls.map((call) => call.slice(0, 3))).toContainEqual([
       "test_collection",
       expect.objectContaining({
         must_not: [{ key: "relativePath", match: { text: "ingest/" } }],
       }),
       expect.any(Number),
-    );
+    ]);
   });
 
   it("applies pathPattern filter to both symbol and member scrolls", async () => {
     const pathMust = [{ key: "relativePath", match: { text: "tests/" } }];
     const deps = {
-      qdrant: {
+      qdrant: withScrolledPointReads({
         scrollFiltered: mockScrollFiltered,
         collectionExists: mockCollectionExists,
-      } as any,
+      }) as any,
       embeddings: { embed: vi.fn().mockResolvedValue({ embedding: [] }) } as any,
       reranker: {
         rerank: vi.fn((r: any[]) => r),

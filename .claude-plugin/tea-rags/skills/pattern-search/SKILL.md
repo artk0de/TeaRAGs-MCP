@@ -13,13 +13,12 @@ codebase. SEED → EXPAND → DEDUPLICATE → GROUP.
 
 1. **Execute YOURSELF** — no subagents.
 2. **CRITICAL: `tea-rags://guide/tool-choice` is ONLY tool selection method.**
-   Built-in Search, Glob, Grep tool, `find` PROHIBITED for
-   code discovery. Catch yourself reaching for grep/search — STOP, use
-   `tea-rags://guide/tool-choice` tree. ONLY acceptable fallback: text search,
-   only after TeaRAGs tools returned no results, and only for literal text
-   (markers, phrases, regex). Identifiers (class/method/constant) never: empty
-   `find_symbol` → partial name, then `hybrid_search`
-   (`tea-rags://guide/tool-choice`).
+   Built-in Search, Glob, Grep tool, `find` PROHIBITED for code discovery. Catch
+   yourself reaching for grep/search — STOP, use `tea-rags://guide/tool-choice`
+   tree. ONLY acceptable fallback: text search, only after TeaRAGs tools
+   returned no results, and only for literal text (markers, phrases, regex).
+   Identifiers (class/method/constant) never: empty `find_symbol` → partial
+   name, then `hybrid_search` (`tea-rags://guide/tool-choice`).
 3. **Follow `tea-rags://guide/tool-choice` tree** for SEED tool selection.
 4. **Always SEED then EXPAND** — never skip `find_similar` expansion.
 5. **Deduplicate by content overlap** — same directory + >80% overlap → keep
@@ -29,12 +28,13 @@ codebase. SEED → EXPAND → DEDUPLICATE → GROUP.
 6. **Group output by module/directory** — not flat list.
 
 **Lag ≠ unusable:** `changedFiles` / `pendingFiles` / drift on an answer =
-distance index↔tree, never licence for Bash `cat` / `sed` / `head` or Read tool over code. Row without `treeState` = current; `treeState`
-row → `find_symbol` re-call. Own checkout with `changedFiles` > 0 → incremental
-`index_codebase` now (drift `Run:` with `--force*` → `AskUserQuestion`, never
-awaited; print `--force not run; reads continue`; then keep working); subagent /
-linked worktree → never reindex. Protocol: `tea-rags://guide/freshness` "Lag
-never licenses leaving tea-rags".
+distance index↔tree, never licence for Bash `cat` / `sed` / `head` or Read tool
+over code. Row without `treeState` = current; `treeState` row → `find_symbol`
+re-call. Own checkout with `changedFiles` > 0 → incremental `index_codebase` now
+(drift `Run:` with `--force*` → `AskUserQuestion`, never awaited; print
+`--force not run; reads continue`; then keep working); subagent / linked
+worktree → never reindex. Protocol: `tea-rags://guide/freshness` "Lag never
+licenses leaving tea-rags".
 
 ## Intent Classification
 

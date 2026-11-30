@@ -732,6 +732,47 @@ describe("CodegraphDaemonServer.handle", () => {
     await pool.closeAll();
   });
 
+  it("findSymbolChunks read op answers every id in one round trip, absent ids as null (bd tea-rags-mcp-4qdj0)", async () => {
+    const { server, pool } = makeServer();
+    const c = fixturePhysicalCollectionName("code_find_chunks_v1");
+    await server.handle({
+      id: 1,
+      op: "upsertFile",
+      params: {
+        collection: c,
+        node: { relPath: "x.ts", language: "typescript" },
+        edges: { fileEdges: [], methodEdges: [] },
+      },
+    });
+    await server.handle({
+      id: 2,
+      op: "upsertSymbols",
+      params: {
+        collection: c,
+        relPath: "x.ts",
+        definitions: [{ symbolId: "X#run", fqName: "X.run", shortName: "run", relPath: "x.ts", scope: [] }],
+      },
+    });
+    await server.handle({
+      id: 3,
+      op: "updateSymbolChunkIds",
+      params: { collection: c, relPath: "x.ts", chunkIds: [["X#run", "chunk_42"]] },
+    });
+    const res = await server.handle({
+      id: 4,
+      op: "findSymbolChunks",
+      params: { collection: c, symbolIds: ["X#run", "run", "Y#gone"] },
+    });
+    expect(res.ok).toBe(true);
+    expect((res as { result: unknown }).result).toEqual([
+      { symbolId: "X#run", location: { relPath: "x.ts", chunkId: "chunk_42" } },
+      { symbolId: "run", location: { relPath: "x.ts", chunkId: "chunk_42" } },
+      { symbolId: "Y#gone", location: null },
+    ]);
+    expect(DAEMON_OP_COMMANDS.findSymbolChunks.access).toBe("read");
+    await pool.closeAll();
+  });
+
   it("finalizeReindex deletes the old version DB file, new version readable", async () => {
     const { server, pool } = makeServer();
     await server.handle({

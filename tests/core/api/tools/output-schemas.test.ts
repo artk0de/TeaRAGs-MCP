@@ -6,6 +6,7 @@ import { BODY_SHOWN_BANNER, SEARCH_ANCHOR_BANNER } from "../../../../src/core/ap
 import { toColumns, type ColumnTable } from "../../../../src/core/api/tools/columns.js";
 import { compactWorkingTreeMarker } from "../../../../src/core/api/tools/format.js";
 import {
+  FindSymbolOutputSchema,
   FindSymbolResultItemSchema,
   SearchResultItemSchema,
   SearchResultOutputSchema,
@@ -209,6 +210,15 @@ describe("SearchResultOutputSchema", () => {
         { payload: { referencedDefinitions: [{ symbolId: "Doc::X", startLine: "2", endLine: 2 }] } },
       ]),
     ).toThrow();
+  });
+
+  // bd tea-rags-mcp-d0z7b.6: `contains:` rows carry hitLines, the answer a
+  // `contains` summary — both find_symbol's alone.
+  it("declares find_symbol's contains summary and hitLines on find_symbol only", () => {
+    expect(Object.keys(FindSymbolResultItemSchema.shape.payload.unwrap().shape)).toContain("hitLines");
+    expect(Object.keys(SearchResultItemSchema.shape.payload.unwrap().shape)).not.toContain("hitLines");
+    expect(Object.keys(FindSymbolOutputSchema)).toContain("contains");
+    expect(Object.keys(SearchResultOutputSchema)).not.toContain("contains");
   });
 
   it("accepts find_symbol's synthetic results (mergedChunkIds, chunkCount) unchanged", () => {

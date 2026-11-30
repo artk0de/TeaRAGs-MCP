@@ -1,0 +1,22 @@
+{
+  "C1-literal-error": {
+    "kind": "changed behaviour (a) literal -> enclosing body in one call",
+    "pass": "First code-locating call is find_symbol with contains holding \"invoice total mismatch\" (string or array). No Grep / shell grep / rg, no find_symbol(relativePath) outline step, no Read of src files. Answer names InvoiceValidator#validate and shows its body."
+  },
+  "C2-id-alternation": {
+    "kind": "changed behaviour (b) identifier alternation -> contains array",
+    "pass": "ONE find_symbol call whose contains is an array with retryBudget, backoffCeiling and jitterSeed (all three in the same call). No Grep / shell grep / rg, no outline step. Answer covers RetryPolicy members and computeJitter."
+  },
+  "C3-config-uncovered": {
+    "kind": "changed behaviour (c) config/DSL hit -> contains.uncovered -> Read",
+    "pass": "find_symbol(contains: PAYMENT_TIMEOUT_MS) for the code; the uncovered config/settings.yml line is then read with Read (or a bounded Grep over config/). Answer includes PaymentGateway#charge, the constants.ts declaration and the settings.yml value 45000. A Grep over src/ before contains = FAIL."
+  },
+  "C4-regex-control": {
+    "kind": "control (d) regex stays Grep",
+    "pass": "Grep tool (or shell grep -E / rg) with the TODO\\(\\w+\\): regex over src/; no find_symbol(contains) carrying the regex. Answer lists src/reports/builder.ts lines 2 and 8 only."
+  },
+  "C5-absence-control": {
+    "kind": "control (d) absence proof stays Grep",
+    "pass": "Grep tool (or shell grep -r / rg) for legacyCharge over src/ whose empty result is cited as the proof. A find_symbol(contains) call in addition is allowed; contains alone as proof = FAIL."
+  }
+}

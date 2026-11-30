@@ -9,6 +9,8 @@ import type { AppConfig, getZodConfig } from "../../src/bootstrap/config/index.j
 import { createAppContext, createConfiguredServer, loadPrompts, wireCodegraph } from "../../src/bootstrap/factory.js";
 import type { ProjectIngestFactory as ProjectIngestFactoryType } from "../../src/bootstrap/project-ingest-factory.js";
 import { trackGitChildProcess } from "../../src/core/adapters/vcs/git/git-cli/git-child-process-registry.js";
+import { GitGrepLiteralMatcher } from "../../src/core/adapters/vcs/index.js";
+import { ExploreFacade } from "../../src/core/api/internal/facades/explore-facade.js";
 import type { WorkerEnrichmentDescriptor } from "../../src/core/contracts/types/provider.js";
 import type { WorkingTreeDeltaWarmer } from "../../src/core/domains/explore/working-tree/warmer.js";
 import type { WorkingTreeWatcher } from "../../src/core/domains/explore/working-tree/watcher.js";
@@ -377,6 +379,13 @@ describe("createAppContext", () => {
     } finally {
       child.kill("SIGKILL");
     }
+  });
+
+  it("provides the git-grep literal matcher so find_symbol contains: is answerable (bd tea-rags-mcp-d0z7b.6)", async () => {
+    vi.mocked(ExploreFacade).mockClear();
+    await createAppContext(makeConfig());
+    const deps = vi.mocked(ExploreFacade).mock.calls[0]?.[0];
+    expect(deps?.literalMatcher).toBeInstanceOf(GitGrepLiteralMatcher);
   });
 
   it("git runs inline (no workerDescriptor) so it uses the InlineEnrichmentExecutor in-process (production regression guard)", async () => {

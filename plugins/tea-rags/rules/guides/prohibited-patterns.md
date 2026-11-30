@@ -40,8 +40,8 @@ instead → guide `tool-choice`.
   mode or line cap, or the repo root when an anchor's dir is known; files first
   in the anchor's dir (else the source root), then find_symbol on the hits;
   never hybrid_search / semantic_search to find a dir for it
-- **Default code read tool after a default code search tool hit** — the hit is
-  an address: find_symbol outline → batch of only the needed methods
+- **Default code read tool after a default code search tool hit** — hit =
+  address → outline → ONE batch; literal → `find_symbol(contains:)`
 - **semantic_search / hybrid_search for "find all usages"** — exact-name
   occurrences → the default code search tool (literal); the index ranks, it does
   not enumerate every occurrence

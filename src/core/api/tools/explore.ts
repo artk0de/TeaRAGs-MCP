@@ -13,6 +13,7 @@ import type {
 import {
   BATCH_FULL_TEXT_CHAR_BUDGET,
   CONTAINER_HEADER_CHAR_BUDGET,
+  CONTAINS_MAX_LITERALS,
   FULL_TEXT_MAX_CHARS,
   FULL_TEXT_MAX_LINES,
   type App,
@@ -145,6 +146,7 @@ function formatStructuredResult(
       ...(response.empty && { empty: response.empty }),
       ...(response.missing && { missing: response.missing }),
       ...(response.batchNotice && { batchNotice: response.batchNotice }),
+      ...(response.contains && { contains: response.contains }),
       ...(response.directory && { directory: response.directory }),
       ...(response.table && { table: response.table }),
     },
@@ -227,6 +229,7 @@ const SEARCH_TOOLS: readonly SearchToolDef[] = [
       `(consts, DSL; ≤${CONTAINER_HEADER_CHAR_BUDGET} chars inlined); doc:<hash>, table:<name>, migration:<id> resolve too. ` +
       `relativePath: file ≤${FULL_TEXT_MAX_LINES} lines or ≤${FULL_TEXT_MAX_CHARS} chars → full text, else outline; doc → TOC; dir → listing. ` +
       `symbols: 1-20 ids / paths in one call (full text until ${BATCH_FULL_TEXT_CHAR_BUDGET} chars, then outline). ` +
+      `contains: 1-${CONTAINS_MAX_LITERALS} literals → enclosing members + hitLines (grep+read in one call). ` +
       "Outline lines are addresses: drill via find_symbol(symbol: '<id>'), never Read the file. " +
       "Member line e.g. 'Class#helper (private) L40-58'; a pasted suffix is tolerated. " +
       "Lines N–M / a grep -n hit → the ids whose ranges cover them, one find_symbol(symbols:[…]); never Read offset/limit. " +

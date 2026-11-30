@@ -12,6 +12,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 
+import { withScrolledPointReads } from "../../../__helpers__/scrolled-point-reads.js";
 import type { EmbeddingProvider } from "../../../../../src/core/adapters/embeddings/base.js";
 import type { CollectionInfo, QdrantManager } from "../../../../../src/core/adapters/qdrant/client.js";
 import type { DerivedSignalDescriptor, RerankableResult } from "../../../../../src/core/contracts/types/reranker.js";
@@ -445,7 +446,7 @@ describe("SymbolSearchStrategy — exact pathPattern", () => {
       id,
       payload: { relativePath, symbolId, chunkType: "function", content: "", startLine: 1, endLine: 2 },
     });
-    const qdrant = {
+    const qdrant = withScrolledPointReads({
       scrollFiltered: vi
         .fn()
         .mockResolvedValueOnce([
@@ -453,7 +454,7 @@ describe("SymbolSearchStrategy — exact pathPattern", () => {
           chunk("c1", COORDINATOR, "Coordinator#run"),
         ])
         .mockResolvedValueOnce([]),
-    } as unknown as QdrantManager;
+    }) as unknown as QdrantManager;
     const registry = { buildMergedFilter: vi.fn().mockReturnValue(undefined) };
     const strategy = new SymbolSearchStrategy(qdrant, identityReranker, [], [], registry as never, {
       symbol: "run",

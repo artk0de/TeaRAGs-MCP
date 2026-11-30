@@ -67,6 +67,9 @@ export {
   FULL_TEXT_MAX_LINES,
 } from "../../contracts/types/symbol-batch.js";
 export { MAX_QUERY_VARIANTS, QUERY_VARIANT_SEPARATOR } from "../../contracts/types/query-variants.js";
+// find_symbol `contains:` bounds the tool prose states (bd tea-rags-mcp-d0z7b.6).
+export { CONTAINS_MAX_LITERALS, CONTAINS_MIN_LITERAL_LENGTH } from "../../contracts/types/literal-match.js";
+export { CONTAINS_DEFAULT_LIMIT, CONTAINS_MAX_LIMIT } from "../../contracts/types/contains-match.js";
 
 // ── Codegraph payload vocabulary ─────────────────────────────────────
 // The provider key the codegraph tool surface gates its registration on.
@@ -181,6 +184,8 @@ export {
   UnknownRestructureEdgeError,
   UnknownRestructureFileError,
   UnknownRerankSignalError,
+  ContainsLiteralTooShortError,
+  ContainsUnavailableError,
 } from "./errors.js";
 export type { InputErrorCode, DocumentMetadataViolation } from "./errors.js";
 

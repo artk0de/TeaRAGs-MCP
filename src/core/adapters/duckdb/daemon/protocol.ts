@@ -215,6 +215,10 @@ export const DAEMON_OPS = [
   "readResidualCalibration",
   "getPageRank",
   "findSymbolChunk",
+  // Covering chunks of a find_symbol batch probe ids in one read (bd
+  // tea-rags-mcp-4qdj0). REQUIRED like getSymbolVisibilities: a daemon from an
+  // older build is restarted at handshake, not asked blindly.
+  "findSymbolChunks",
   // Declared visibility of a batch of symbols for the graph tools and the
   // find_symbol outline (bd tea-rags-mcp-sqqkz). REQUIRED like getFileImporters:
   // a daemon from an older build is restarted at handshake, not asked blindly.
@@ -415,6 +419,7 @@ export interface DaemonOpParamsMap {
   readResidualCalibration: { language: string };
   getPageRank: { symbolId: SymbolId; relPath?: RelPath };
   findSymbolChunk: { symbolId: SymbolId };
+  findSymbolChunks: { symbolIds: SymbolId[] };
   getSymbolVisibilities: { symbolIds: SymbolId[] };
   lookupSymbolIdsByShortName: { shortName: string; limit: number };
   getContainerMemberSymbolIds: { containerSymbolId: SymbolId; limit: number };

@@ -31,7 +31,7 @@ import { DaemonLock } from "../core/adapters/qdrant/embedded/daemon-lock.js";
 import { resolveQdrantUrl } from "../core/adapters/qdrant/embedded/daemon.js";
 import type { EmbeddingModelGuardPort } from "../core/adapters/qdrant/ports.js";
 import { createRustcDriverPresenceProbe } from "../core/adapters/rustc-driver/presence-probe.js";
-import { reapGitChildProcesses, VcsAdapterFactory } from "../core/adapters/vcs/index.js";
+import { GitGrepLiteralMatcher, reapGitChildProcesses, VcsAdapterFactory } from "../core/adapters/vcs/index.js";
 import {
   buildFileChunkPoints,
   buildPipelineConfig,
@@ -2328,6 +2328,8 @@ function createExploreSection(deps: {
     enrichmentHealthFrameForPath: async (path) => (await projectIngestFactory.forPath(path)).enrichmentProviderKeys,
     workingTreeOverlay,
     historyAnchor,
+    // find_symbol `contains:` — absent matcher refuses it (bd tea-rags-mcp-d0z7b.6).
+    literalMatcher: new GitGrepLiteralMatcher(),
   });
   // NamingLexiconOps (bd tea-rags-mcp-4p3sb.12) reads cg_identifiers through the
   // same pool as TracePathOps, under the same codegraphContext guard, and runs
@@ -2677,6 +2679,10 @@ export function createSymbolChunkResolver(graphFacade?: GraphFacade): SymbolChun
       readTreeGraph
         ? graphFacade.resolveSymbolChunk({ collection: collectionName }, symbolId, readTreeGraph)
         : graphFacade.resolveSymbolChunk({ collection: collectionName }, symbolId),
+    resolveSymbolChunks: async (collectionName, symbolIds, readTreeGraph) =>
+      readTreeGraph
+        ? graphFacade.resolveSymbolChunks({ collection: collectionName }, symbolIds, readTreeGraph)
+        : graphFacade.resolveSymbolChunks({ collection: collectionName }, symbolIds),
     readTreeSymbolLineRanges: async (collectionName, relPaths, readTreeGraph) =>
       graphFacade.readTreeSymbolLineRanges({ collection: collectionName }, relPaths, readTreeGraph),
   };

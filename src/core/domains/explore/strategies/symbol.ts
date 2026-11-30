@@ -118,6 +118,17 @@ const SCROLL_LIMIT = 200;
  */
 const QUALIFIED_SCROLL_LIMIT = 2000;
 
+/**
+ * The payload keys the symbol scrolls' post-filters read (bd
+ * tea-rags-mcp-4qdj0): the exact-id, last-segment and suffix filters
+ * (`symbolId`, `parentSymbolId`, `parentType` for test examples), the exact
+ * pathPattern matcher and the working-tree substitution (`relativePath`), the
+ * language condition (`language`). The superset scrolls fetch only these — a
+ * namespace token's superset ran to ~1,600 full rows per scroll — and the
+ * survivors are hydrated whole in one point read.
+ */
+const SYMBOL_SCROLL_FILTER_KEYS = ["symbolId", "parentSymbolId", "relativePath", "language", "chunkType", "parentType"];
+
 /** Suffix-match candidates an ambiguous answer names (EmptyAnswerExplanation: at most five). */
 const MAX_SUFFIX_SUGGESTIONS = 5;
 
@@ -168,9 +179,11 @@ export class SymbolSearchStrategy extends BaseExploreStrategy {
 
     const scrollLimit = isFullyQualified(this.input.symbol) ? QUALIFIED_SCROLL_LIMIT : SCROLL_LIMIT;
     const [symbolChunks, memberChunks] = await Promise.all([
-      this.qdrant.scrollFiltered(ctx.collectionName, primaryFilter, scrollLimit),
-      this.qdrant.scrollFiltered(ctx.collectionName, parentFilter, scrollLimit),
+      this.qdrant.scrollFiltered(ctx.collectionName, primaryFilter, scrollLimit, undefined, SYMBOL_SCROLL_FILTER_KEYS),
+      this.qdrant.scrollFiltered(ctx.collectionName, parentFilter, scrollLimit, undefined, SYMBOL_SCROLL_FILTER_KEYS),
     ]);
+    // The rows the scrolls answered lean; a working-tree row substituted below is whole already.
+    const leanRows = new Set<ScrollChunk>([...symbolChunks, ...memberChunks]);
 
     const seen = new Set(symbolChunks.map((c) => c.id));
     // Exact pathPattern (bd tea-rags-mcp-xf01b): the scroll filters carry only the
@@ -198,7 +211,8 @@ export class SymbolSearchStrategy extends BaseExploreStrategy {
       ? this.resolveQualified(allChunks)
       : { symbol: this.input.symbol, exact: filterByLastSegment(allChunks, this.input.symbol) };
     if (!qualified) return [];
-    const { symbol, exact } = qualified;
+    const { symbol } = qualified;
+    const exact = await this.hydrateLeanRows(qualified.exact, leanRows, ctx.collectionName);
     // A tiny test example shares a chunk with its tiny siblings, and a test
     // scope's setup a chunk with its neighbours' setup; either is named only in
     // that chunk's `memberSymbolIds` (bd tea-rags-mcp-5xpq4) — asked only when
@@ -559,6 +573,28 @@ export class SymbolSearchStrategy extends BaseExploreStrategy {
       suggestions: suffixed.slice(0, MAX_SUFFIX_SUGGESTIONS),
     };
     return undefined;
+  }
+
+  /**
+   * `rows` with each one the lean scrolls answered replaced by its whole point
+   * (bd tea-rags-mcp-4qdj0), read in ONE multi-id retrieve; order kept. A point
+   * deleted between the scroll and this read is absent — the same race a
+   * full-payload scroll racing a delete has. Working-tree rows pass untouched.
+   */
+  private async hydrateLeanRows(
+    rows: readonly ScrollChunk[],
+    leanRows: ReadonlySet<ScrollChunk>,
+    collectionName: string,
+  ): Promise<ScrollChunk[]> {
+    const ids = [...new Set(rows.filter((row) => leanRows.has(row)).map((row) => row.id))];
+    if (ids.length === 0) return [...rows];
+    const points = await this.qdrant.getPoints(collectionName, ids);
+    const payloadById = new Map(points.map((point) => [String(point.id), point.payload]));
+    return rows.flatMap((row) => {
+      if (!leanRows.has(row)) return [row];
+      const payload = payloadById.get(String(row.id));
+      return payload ? [{ id: row.id, payload }] : [];
+    });
   }
 
   /**

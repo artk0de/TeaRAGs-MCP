@@ -1,0 +1,98 @@
+{
+  "cwd": "/tmp/fs-contains-eval/C1-literal-error-r2-20261130-221215/workspace",
+  "alias": "acme",
+  "files": {
+    "src/billing/invoice.ts": "export class InvoiceValidator {\n  constructor(private readonly tolerance: number) {}\n\n  validate(invoice: Invoice): void {\n    const sum = this.sum(invoice.lines);\n    if (Math.abs(sum - invoice.total) > this.tolerance) {\n      throw new Error(\"invoice total mismatch\");\n    }\n  }\n\n  sum(lines: InvoiceLine[]): number {\n    return lines.reduce((acc, l) => acc + l.amount, 0);\n  }\n}\n",
+    "src/billing/retry.ts": "export class RetryPolicy {\n  private retryBudget: number;\n\n  constructor(budget: number, private readonly backoffCeiling: number) {\n    this.retryBudget = budget;\n  }\n\n  nextDelay(attempt: number, jitterSeed: number): number {\n    const base = Math.min(2 ** attempt * 100, this.backoffCeiling);\n    return base + computeJitter(jitterSeed);\n  }\n\n  consume(): boolean {\n    if (this.retryBudget <= 0) return false;\n    this.retryBudget -= 1;\n    return true;\n  }\n}\n\nexport function computeJitter(jitterSeed: number): number {\n  return (jitterSeed * 7919) % 97;\n}\n",
+    "src/payments/gateway.ts": "import { PAYMENT_TIMEOUT_MS } from \"../config/constants\";\n\nexport class PaymentGateway {\n  async charge(amount: number): Promise<Receipt> {\n    const ctrl = new AbortController();\n    const timer = setTimeout(() => ctrl.abort(), PAYMENT_TIMEOUT_MS);\n    try {\n      return await this.client.post(\"/charge\", { amount }, { signal: ctrl.signal });\n    } finally {\n      clearTimeout(timer);\n    }\n  }\n}\n",
+    "src/config/constants.ts": "export const PAYMENT_TIMEOUT_MS = Number(process.env.PAYMENT_TIMEOUT_MS ?? 30000);\nexport const MAX_LINES = 500;\n",
+    "src/reports/builder.ts": "export class ReportBuilder {\n  // TODO(alice): paginate large reports\n  build(rows: Row[]): Report {\n    // TODO: drop once v2 ships\n    return { rows };\n  }\n\n  // TODO(bob): cache the header\n  header(): string {\n    return \"report\";\n  }\n}\n",
+    "config/settings.yml": "payments:\n  provider: stripe\n  env:\n    PAYMENT_TIMEOUT_MS: 45000\n    RETRIES: 3\n"
+  },
+  "chunks": [
+    {
+      "path": "src/billing/invoice.ts",
+      "id": "InvoiceValidator",
+      "start": 1,
+      "end": 14
+    },
+    {
+      "path": "src/billing/invoice.ts",
+      "id": "InvoiceValidator#validate",
+      "start": 4,
+      "end": 9
+    },
+    {
+      "path": "src/billing/invoice.ts",
+      "id": "InvoiceValidator#sum",
+      "start": 11,
+      "end": 13
+    },
+    {
+      "path": "src/billing/retry.ts",
+      "id": "RetryPolicy",
+      "start": 1,
+      "end": 18
+    },
+    {
+      "path": "src/billing/retry.ts",
+      "id": "RetryPolicy#constructor",
+      "start": 4,
+      "end": 6
+    },
+    {
+      "path": "src/billing/retry.ts",
+      "id": "RetryPolicy#nextDelay",
+      "start": 8,
+      "end": 11
+    },
+    {
+      "path": "src/billing/retry.ts",
+      "id": "RetryPolicy#consume",
+      "start": 13,
+      "end": 17
+    },
+    {
+      "path": "src/billing/retry.ts",
+      "id": "computeJitter",
+      "start": 20,
+      "end": 22
+    },
+    {
+      "path": "src/payments/gateway.ts",
+      "id": "PaymentGateway",
+      "start": 3,
+      "end": 13
+    },
+    {
+      "path": "src/payments/gateway.ts",
+      "id": "PaymentGateway#charge",
+      "start": 4,
+      "end": 12
+    },
+    {
+      "path": "src/config/constants.ts",
+      "id": "PAYMENT_TIMEOUT_MS",
+      "start": 1,
+      "end": 1
+    },
+    {
+      "path": "src/reports/builder.ts",
+      "id": "ReportBuilder",
+      "start": 1,
+      "end": 12
+    },
+    {
+      "path": "src/reports/builder.ts",
+      "id": "ReportBuilder#build",
+      "start": 2,
+      "end": 6
+    },
+    {
+      "path": "src/reports/builder.ts",
+      "id": "ReportBuilder#header",
+      "start": 8,
+      "end": 11
+    }
+  ]
+}

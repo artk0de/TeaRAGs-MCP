@@ -8,10 +8,11 @@ pick → guide `skill-choice`; banned moves, fallbacks → guide
 
 Meaning search, reads, graph, analytics → tea-rags (semantic_search,
 hybrid_search for symbol + intent, find_symbol, find_similar, get_callers /
-get_callees / trace_path, rerank presets). Exact text → your Grep tool (not a tea-rags tool): occurrences of an identifier / constant / string
-("where is X used", "every call of X", "files containing X", a name the user
-calls a "pattern", an `a|b` of exact identifiers already seen in an answer),
-regex syntax, TODO/FIXME/HACK/NOTE markers, phrases, error strings, import path
+get_callees / trace_path, rerank presets). Exact text → your Grep tool (not a
+tea-rags tool): occurrences of an identifier / constant / string ("where is X
+used", "every call of X", "files containing X", a name the user calls a
+"pattern", an `a|b` of exact identifiers already seen in an answer), regex
+syntax, TODO/FIXME/HACK/NOTE markers, phrases, error strings, import path
 strings; also the fallback when tea-rags is unavailable. An identifier's
 DEFINITION / body / outline = SYMBOL lookup → find_symbol; only its OCCURRENCES
 go to Grep tool.
@@ -43,9 +44,10 @@ Already have search results for this area?
 │   │     → find_symbol (returns merged definition, no Read needed)
 │   ├─ Need code beyond chunk boundaries
 │   │     → partial Read (offset=startLine, limit=endLine-startLine)
-│   ├─ Need all usages of known symbol
-│   │     → Grep tool "<name>" <dir> (literal, files-with-matches)
-│   │       → find_symbol outline → batch of only the needed methods
+│   ├─ Need the code around usages of known name(s) / literal(s)
+│   │     → find_symbol(contains: ["<a>","<b>"], pathPattern) — enclosing
+│   │       members + hitLines in one call; contains.uncovered → default code read
+│   │       tool. Only files / lines, regex, absence → Grep tool
 │   ├─ Need file structure (methods, classes, outline) / doc TOC
 │   │     → find_symbol(relativePath: result.relativePath | "docs/file.md")
 │   ├─ Hold outline / TOC, need one member / section / test
@@ -73,13 +75,17 @@ Has query?
    │     .md path → heading TOC; src path → file outline (small file → full
    │     text); directory → files + top-level symbols + subdirs. NOT Read, NOT ls.
    │
-   ├─ Exact identifier — need all USAGES / matches? ("where is X used")
-   │   → Grep tool "<X>" <dir> (literal, `-l`; <dir> =
-   │     the anchor's dir when known, else the source root — never a
-   │     search to find it; never unbounded), then find_symbol outline → batch
-   │     of only the needed methods (a hit in config, DSL, a migration or a
-   │     spec → Read tool); every caller → get_callers AND
-   │     that search (call sites the graph misses). Symbol + intent → hybrid_search
+   ├─ Exact literal(s) / identifier(s) `a|b|c` — need the code that USES them?
+   │   ("where is X used", an error string, "grep for X")
+   │   → find_symbol(contains: ["<a>","<b>"], pathPattern: "<src dir>/**")
+   │     — the enclosing members + hitLines, ONE call, no outline step;
+   │     contains.uncovered lines (config, DSL, migration, spec, unindexed) →
+   │     Read tool; contains.truncated → narrow pathPattern.
+   │     Grep tool instead (literal, `-l`, anchor dir else the
+   │     source root, never unbounded) when: regex syntax, proving absence,
+   │     counts, config/DSL/migrations, or only file names / lines are wanted.
+   │     Every caller → get_callers AND contains (call sites the graph
+   │     misses). Symbol + intent → hybrid_search
    │
    ├─ Have code/chunk as example? → find_similar (code or chunk ID)
    │

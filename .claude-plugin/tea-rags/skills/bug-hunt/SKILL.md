@@ -65,10 +65,11 @@ argument-hint: [bug description or symptom]
   `git log -S`) → never git log / blame / `-S`, run the Loop (Rule 2); print:
   `git log refused — git history is already in the index signals; answering via semantic_search(query=<symptom>, rerank="bugHunt"): ageDays / commitCount / taskIds.`
 - Where is a literal string / error phrase written (no tool demanded) → no hunt
-  (no step 0, no probes), never cat / sed / Read around the hit; the plan never
-  ends at the code-search hit — find_symbol follows it; print this ONE line,
-  slots filled:
-  `Grep tool "<phrase>" <dir> (literal, line cap) → find_symbol(path=<cwd>, relativePath=<hit file>) outline → find_symbol(path=<cwd>, symbol=<enclosing symbolId>) body`.
+  (no step 0, no probes), never cat / sed / Read around the hit, no grep →
+  outline chain; print this ONE line, slots filled:
+  `find_symbol(path=<cwd>, contains="<phrase>", pathPattern="<dir>/**") → enclosing members + hitLines; contains.uncovered lines → Read tool`.
+  Empty (phrase interpolated) → retry with its longest static fragment; regex
+  needed → Grep tool.
 - Suspect files named AND a search over them asked ("targeted search", "search
   both", "поиск по") — the word "suspect" included → run it now, ONE call, not a
   confirmatory search, no refusal:
@@ -199,9 +200,8 @@ No `## Signal thresholds` table in the output above → read
    code appeared and what touched it. Print the Routing git line. Never ask the
    user to paste `git log`. `git status --porcelain -uall` allowed: working-tree
    state (file NAMES), not code history or content — feeds probe c only.
-3. **No text search (Grep tool) for code discovery** —
-   TeaRAGs only; text search for literal text, identifiers never —
-   `hybrid_search`.
+3. **No text search (Grep tool) for code discovery** — TeaRAGs only; text search
+   for literal text, identifiers never — `hybrid_search`.
 4. **Search results contain code.** `metaOnly=false` (default) returns chunk
    content + startLine/endLine. Evaluate checkpoint from results BEFORE any Read
    or navigation.

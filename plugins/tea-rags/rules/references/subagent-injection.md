@@ -39,14 +39,14 @@ tea-rags MCP tools for meaning, symbols, graph; exact text, config, completeness
 | file/dir: outline / doc TOC | `find_symbol(relativePath:)` |
 | known symbol: body / class outline | `find_symbol(symbol:)` — `Class#inst`, `Class.static`; unsure → partial name |
 | behaviour or synonyms (even `a\|b`), no name | `semantic_search` only |
-| every occurrence of an exact name/constant/string | default code search tool (literal, `-l`) → `find_symbol` |
+| code around literals/ids (`a\|b`, errors) | `find_symbol(contains:["a","b"])`; its `uncovered` → default code read tool |
 | symbol + intent | `hybrid_search` |
 | a name's fit | `get_naming_lexicon(names:[{name,kind}])`, verdict = answer |
 | code like a chunk in hand | `find_similar(positiveIds:)` |
 | how X works / who calls X | `get_callees`/`get_callers(symbolId:<id>, depth: 2)` |
 | chain A→B ("how does X reach Y") | `find_symbol` both ids → `trace_path` |
 | diff review | `review_changes` (naming verdicts = answer) |
-| literal text: TODO, phrase, regex, import string | default code search tool (literal) |
+| regex, TODO, import string; only files/lines/counts of X | default code search tool (literal, `-l`) |
 
 Identifier definition/body = `find_symbol`; occurrences (`a|b` only of seen ids) → that row; every caller → `get_callers` + it. Exists? → `find_symbol(metaOnly:true)`; empty → `empty.reason` → `hybrid_search`. Several ids or files at once → ONE `find_symbol(symbols:[...])`, never a dir.
 

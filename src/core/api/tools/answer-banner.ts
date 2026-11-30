@@ -49,6 +49,13 @@ export const MIXED_ANSWER_BANNER =
   `${BANNER_PREFIX}Body rows are complete; class headers may be inlined beside method ids. Outline ids → ` +
   "ONE find_symbol(symbols:[needed ids]).";
 
+/**
+ * A find_symbol `contains:` answer whose full-text budget cut some bodies to
+ * their first line (bd tea-rags-mcp-d0z7b.6): the uncut rows are complete, the
+ * cut ones are named in `batchNotice`.
+ */
+export const CONTAINS_CUT_BANNER = `${BANNER_PREFIX}Uncut bodies are complete; batchNotice ids → ONE find_symbol(symbols:[needed ids]).`;
+
 /** "default code search tool" is plugin vocabulary: the Codex/Cursor transforms map it to the host's tool. */
 export function emptyGraphBanner(tool: GraphBannerTool, shortName: string): string {
   const edgeNoun = tool === "get_callers" ? "callers" : "callees";
@@ -136,6 +143,7 @@ function findSymbolBanner(request: Record<string, unknown>, answer: Record<strin
   if (request.relativePath !== undefined || request.metaOnly === true) return undefined;
   const rows = resultRows(answer);
   if (!rows.some(isFullRow)) return undefined;
+  if (request.contains !== undefined && answer.batchNotice !== undefined) return CONTAINS_CUT_BANNER;
   return rows.some(isOutlineRow) ? MIXED_ANSWER_BANNER : BODY_SHOWN_BANNER;
 }
 

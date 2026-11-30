@@ -31,8 +31,10 @@ import type {
   SymbolChunkResolver,
   SymbolVisibilityResolver,
 } from "../../../contracts/types/codegraph.js";
+import { CONTAINS_DEFAULT_LIMIT } from "../../../contracts/types/contains-match.js";
 import type { EmptyAnswerExplanation } from "../../../contracts/types/empty-answer.js";
 import type { FilterPresetDef, FilterSpec } from "../../../contracts/types/filter-preset.js";
+import type { LiteralMatcher } from "../../../contracts/types/literal-match.js";
 import type { FilterLevel } from "../../../contracts/types/provider.js";
 import type { RegistryLookup } from "../../../contracts/types/registry.js";
 import type { SignalLevel } from "../../../contracts/types/reranker.js";
@@ -47,6 +49,7 @@ import {
   batchedResolvers,
   computeSearchConfidence,
   containerIdsOf,
+  ContainsDrill,
   createExploreStrategy,
   EmptyFilterPresetError,
   FileOutlineStrategy,
@@ -60,6 +63,7 @@ import {
   SimilarSearchStrategy,
   splitQueryVariants,
   SymbolBatchDrill,
+  symbolChunkProbeIdsOf,
   SymbolMissExplainer,
   SymbolSearchStrategy,
   UnknownFilterPresetError,
@@ -97,6 +101,7 @@ import {
   type SemanticSearchRequest,
   type WorkingTreeIndexTarget,
 } from "../../public/dto/index.js";
+import { ContainsUnavailableError, InvalidParameterError } from "../../public/index.js";
 import type { CollectionEmbeddingBinding, CollectionEmbeddingsResolver } from "../collection-embeddings.js";
 import { resolveIndexedWorkingTree, resolveWorkingTree } from "../collection-resolver.js";
 import type { IndexHistoryAnchorResolver } from "../infra/index-history-anchor.js";
@@ -157,6 +162,11 @@ export interface ExploreOpsDeps {
    * reads the wall clock.
    */
   historyAnchor?: Pick<IndexHistoryAnchorResolver, "anchorSecOf">;
+  /**
+   * Finds the tree lines holding a literal (bd tea-rags-mcp-d0z7b.6). Absent →
+   * find_symbol `contains:` is refused with `ContainsUnavailableError`.
+   */
+  literalMatcher?: LiteralMatcher;
 }
 
 /**
@@ -171,6 +181,8 @@ interface ResolvedExploreTarget {
   /** INDEX root for the drift check; undefined → check by collection name */
   path?: string;
   workingTreeView?: Promise<WorkingTreeView>;
+  /** The addressed working tree's root — what find_symbol `contains:` matches in. */
+  treeRoot?: string;
   /**
    * The request's ONE history clock, unix seconds — resolved here, once, and
    * threaded to the typed age filters, the filter-preset compiler and every
@@ -273,6 +285,7 @@ export class ExploreOps {
   private readonly enrichmentHealthFrameForPath?: (path: string) => readonly string[] | Promise<readonly string[]>;
   private readonly workingTreeOverlay?: Pick<WorkingTreeOverlay, "view">;
   private readonly historyAnchor?: Pick<IndexHistoryAnchorResolver, "anchorSecOf">;
+  private readonly literalMatcher?: LiteralMatcher;
 
   constructor(deps: ExploreOpsDeps) {
     this.qdrant = deps.qdrant;
@@ -291,6 +304,7 @@ export class ExploreOps {
     this.enrichmentHealthFrameForPath = deps.enrichmentHealthFrameForPath;
     this.workingTreeOverlay = deps.workingTreeOverlay;
     this.historyAnchor = deps.historyAnchor;
+    this.literalMatcher = deps.literalMatcher;
     this.vectorStrategy = createExploreStrategy(
       "vector",
       deps.qdrant,
@@ -445,13 +459,18 @@ export class ExploreOps {
       ...(pastedRequest.symbol !== undefined ? { symbol: outlineAddressOf(pastedRequest.symbol) } : {}),
       ...(pastedRequest.symbols ? { symbols: pastedRequest.symbols.map((symbol) => outlineAddressOf(symbol)) } : {}),
     };
+    if (request.contains !== undefined && !this.literalMatcher) throw new ContainsUnavailableError();
     // Lookup by symbol: no query vector, so the guard checks the model name only.
-    const { collectionName, workingTreeView, historyAnchorSec } = await this.resolveAndGuard(
+    const { collectionName, workingTreeView, historyAnchorSec, treeRoot } = await this.resolveAndGuard(
       request.collection,
       request.path,
       request.project,
       { nameOnly: true },
     );
+    if (request.contains !== undefined && this.literalMatcher) {
+      const ctx = withHistoryClock(buildFindSymbolContext(request, collectionName), historyAnchorSec);
+      return this.findContainingMembers(request, request.contains, this.literalMatcher, ctx, treeRoot, workingTreeView);
+    }
     if (request.symbol !== undefined && isMigrationCorpusAddress(request.symbol)) {
       return this.findMigrationSymbol(request, request.symbol, migrationCollectionName(collectionName));
     }
@@ -509,6 +528,69 @@ export class ExploreOps {
     } catch {
       return undefined;
     }
+  }
+
+  /**
+   * find_symbol `contains:` (bd tea-rags-mcp-d0z7b.6): the members of the
+   * addressed tree enclosing a line that holds any literal, code before
+   * documentation and each in path / line order, projected like a `symbols` batch row (lean payload unless `fields`)
+   * with the row's own `hitLines` riding first. One working-tree view, so one
+   * marker carries the chunk floor the tree's rows claimed.
+   */
+  private async findContainingMembers(
+    request: FindSymbolRequest,
+    contains: string | string[],
+    matcher: LiteralMatcher,
+    ctx: ExploreContext,
+    treeRoot: string | undefined,
+    pendingView: Promise<WorkingTreeView | undefined> | undefined,
+  ): Promise<ExploreResponse> {
+    const workingTreeView = await pendingView;
+    const root = workingTreeView?.marker.tree ?? treeRoot;
+    if (root === undefined) {
+      throw new InvalidParameterError("contains", "no working tree resolved to match in — pass path or project");
+    }
+    const answer = await new ContainsDrill(this.qdrant, matcher).execute(
+      {
+        root,
+        literals: typeof contains === "string" ? [contains] : contains,
+        ignoreCase: request.ignoreCase ?? false,
+        ...(request.pathPattern !== undefined ? { pathPattern: request.pathPattern } : {}),
+        ...(request.language !== undefined ? { language: request.language } : {}),
+      },
+      {
+        ...ctx,
+        limit: request.limit ?? CONTAINS_DEFAULT_LIMIT,
+        ...(workingTreeView ? { workingTreeView } : {}),
+      },
+    );
+    const projection = projectSearchResultPayloads(
+      answer.rows.map((result) => ({
+        id: result.id ?? "",
+        score: result.score,
+        payload: result.payload ? stripInternalFields(result.payload) : result.payload,
+        ...(result.treeState ? { treeState: result.treeState } : {}),
+      })),
+      request.fields ?? BATCH_LEAN_FIELDS,
+      undefined,
+      request.fields !== undefined,
+    );
+    const leanMetaOnly = request.metaOnly === true && !request.fields;
+    const results = projection.results.map((row, i) => {
+      const { content: _body, ...bodyless } = row.payload ?? {};
+      return {
+        ...row,
+        payload: { hitLines: answer.rows[i].payload?.hitLines, ...(leanMetaOnly ? bodyless : row.payload) },
+      };
+    });
+    const workingTree = workingTreeView ? finalizeWorkingTreeMarker(workingTreeView) : undefined;
+    return {
+      results,
+      contains: answer.contains,
+      ...(projection.fieldsWarning ? { fieldsWarning: projection.fieldsWarning } : {}),
+      ...(answer.budgetNotice ? { batchNotice: answer.budgetNotice } : {}),
+      ...(workingTree ? { workingTree } : {}),
+    };
   }
 
   /**
@@ -603,7 +685,10 @@ export class ExploreOps {
     const readTreeGraph = workingTreeView ? recordingTreeGraphReader(workingTreeView) : undefined;
     leaseWorkingTreeGraphReads(readTreeGraph);
     try {
-      const resolvers = batchedResolvers(this.containerAncestorResolver, this.visibilityResolver);
+      const resolvers = batchedResolvers(this.containerAncestorResolver, this.visibilityResolver, this.chunkResolver);
+      // WP-B: every probe id's covering chunk in ONE codegraph read, taken by
+      // the batch's first hop (none when every address hits Qdrant).
+      resolvers.chunks?.armPrefetch(ctx.collectionName, symbolChunkProbeIdsOf(symbols), readTreeGraph);
       await resolvers.prefetch(ctx.collectionName, containerIdsOf(symbols), readTreeGraph);
       const drill = new SymbolBatchDrill(
         (symbol) => this.buildSymbolSearchStrategy(request, symbol, resolvers),
@@ -1092,7 +1177,7 @@ export class ExploreOps {
       this.essentialKeys,
       this.registry,
       { symbol, language: request.language, pathPattern: request.pathPattern },
-      this.chunkResolver,
+      resolvers?.chunks ?? this.chunkResolver,
       resolvers?.visibility ?? this.visibilityResolver,
       resolvers?.ancestors ?? this.containerAncestorResolver,
     );
@@ -1180,6 +1265,7 @@ export class ExploreOps {
     return {
       collectionName,
       path: addressedByLocation ? root : undefined,
+      treeRoot: workingTree.root,
       workingTreeView: scope
         ? this.workingTreeOverlay?.view(workingTree, project, scope.workingTree)
         : this.workingTreeOverlay?.view(workingTree, project),

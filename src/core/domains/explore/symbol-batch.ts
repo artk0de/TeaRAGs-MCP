@@ -20,7 +20,7 @@ import {
   type SymbolBatchMiss,
 } from "../../contracts/types/symbol-batch.js";
 import { Semaphore } from "../../primitives/concurrency/index.js";
-import { lastNameSegment } from "../../primitives/ids/index.js";
+import { lastNameSegment, qualifiedOwnerOf } from "../../primitives/ids/index.js";
 import { spendContainerHeaderAllowance } from "./chunk-grouping/index.js";
 import { containerMemberMessage, findContainerMembers, rankByNamespaceProximity } from "./member-miss.js";
 import { spendReferencedDefinitionsAllowance } from "./referenced-definitions.js";
@@ -138,6 +138,87 @@ export interface SymbolBatchAnswer {
   batchNotice?: string;
 }
 
+/** The part of a {@link SymbolSearchStrategy} a batch reads: its rows, then what it recorded beside them. */
+export type SymbolProbe = Pick<SymbolSearchStrategy, "execute" | "emptyAnswer" | "codegraphWarning">;
+
+interface SymbolProbeAnswer {
+  results: ExploreResult[];
+  emptyAnswer?: EmptyAnswerExplanation;
+  codegraphWarning?: string;
+}
+
+/**
+ * One find_symbol batch's symbol searches, each run once (bd
+ * tea-rags-mcp-4qdj0). A batch asks the same search many times — a repeated
+ * address, a miss's container probes (`findContainerMembers`) and its bare-tail
+ * namesakes — and every one is a full strategy run. Keyed by the symbol and the
+ * read's shape (metaOnly, limit, offset, working-tree view); every other part of
+ * the context is the batch's own and constant. Lives for one batch only, so
+ * nothing outlives the request that read it. Every caller gets its own copy of
+ * the rows: the cached answer is never edited downstream.
+ */
+export class SymbolProbeCache {
+  private readonly answers = new Map<string, Promise<SymbolProbeAnswer>>();
+  private readonly viewIds = new WeakMap<object, number>();
+  private viewCount = 0;
+
+  constructor(private readonly strategyFor: (symbol: string) => SymbolSearchStrategy) {}
+
+  /** A strategy stand-in for `symbol`: `execute` answers from the cache, the notices of the answer it read. */
+  probeFor(symbol: string): SymbolProbe {
+    let answered: SymbolProbeAnswer | undefined;
+    return {
+      execute: async (ctx: ExploreContext) => {
+        answered = await this.answerOf(symbol, ctx);
+        return structuredClone(answered.results);
+      },
+      get emptyAnswer() {
+        return answered?.emptyAnswer;
+      },
+      get codegraphWarning() {
+        return answered?.codegraphWarning;
+      },
+    };
+  }
+
+  private async answerOf(symbol: string, ctx: ExploreContext): Promise<SymbolProbeAnswer> {
+    const key = this.keyOf(symbol, ctx);
+    const cached = this.answers.get(key);
+    if (cached) return cached;
+    const answer = this.search(symbol, ctx);
+    this.answers.set(key, answer);
+    // A failed search is not an answer: the next caller searches again, as it did uncached.
+    answer.catch(() => this.answers.delete(key));
+    return answer;
+  }
+
+  private async search(symbol: string, ctx: ExploreContext): Promise<SymbolProbeAnswer> {
+    const strategy = this.strategyFor(symbol);
+    const results = await strategy.execute(ctx);
+    return { results, emptyAnswer: strategy.emptyAnswer, codegraphWarning: strategy.codegraphWarning };
+  }
+
+  private keyOf(symbol: string, ctx: ExploreContext): string {
+    return JSON.stringify([
+      symbol,
+      ctx.metaOnly ?? false,
+      ctx.limit,
+      ctx.offset ?? 0,
+      this.viewIdOf(ctx.workingTreeView),
+    ]);
+  }
+
+  private viewIdOf(view: object | undefined): number {
+    if (!view) return 0;
+    let id = this.viewIds.get(view);
+    if (id === undefined) {
+      id = ++this.viewCount;
+      this.viewIds.set(view, id);
+    }
+    return id;
+  }
+}
+
 export class SymbolBatchDrill {
   /**
    * `outlineFor` answers a path entry (q1g6s.4) under the `relativePath:`
@@ -152,11 +233,12 @@ export class SymbolBatchDrill {
 
   async execute(addresses: readonly string[], ctx: ExploreContext): Promise<SymbolBatchAnswer> {
     const slots = new Semaphore(ADDRESS_CONCURRENCY);
+    const probes = new SymbolProbeCache(this.strategyFor);
     const resolved = await Promise.all(
       addresses.map(async (address) => {
         const release = await slots.acquire();
         try {
-          return await this.resolve(address, ctx);
+          return await this.resolve(address, ctx, probes);
         } finally {
           release();
         }
@@ -174,7 +256,7 @@ export class SymbolBatchDrill {
     };
   }
 
-  private async resolve(address: string, ctx: ExploreContext): Promise<AddressAnswer> {
+  private async resolve(address: string, ctx: ExploreContext, probes: SymbolProbeCache): Promise<AddressAnswer> {
     if (this.outlineFor && isFilePathAddress(address)) {
       const outline = this.outlineFor(address);
       const results = await outline.execute(ctx);
@@ -196,13 +278,13 @@ export class SymbolBatchDrill {
         return { rows: [], miss: unknownPathMiss(address, empty) };
       }
     }
-    return this.resolveSymbol(address, ctx);
+    return this.resolveSymbol(address, ctx, probes);
   }
 
-  private async resolveSymbol(address: string, ctx: ExploreContext): Promise<AddressAnswer> {
-    const first = await this.run(address, ctx);
+  private async resolveSymbol(address: string, ctx: ExploreContext, probes: SymbolProbeCache): Promise<AddressAnswer> {
+    const first = await this.run(address, ctx, probes);
     const swapped = first.results.length === 0 ? swapSeparator(address) : undefined;
-    const answer = swapped === undefined ? first : await this.run(swapped, ctx);
+    const answer = swapped === undefined ? first : await this.run(swapped, ctx, probes);
     const warning = first.warning ?? answer.warning;
     const { results } = answer;
     if (results.length > MAX_MATCHES_PER_ADDRESS) {
@@ -216,7 +298,7 @@ export class SymbolBatchDrill {
         warning,
       };
     }
-    if (results.length === 0) return { rows: [], miss: await this.missOf(address, ctx), warning };
+    if (results.length === 0) return { rows: [], miss: await this.missOf(address, ctx, probes), warning };
     return {
       rows: results.map((result) => {
         const resolvedAs = resolvedAsOf(address, result);
@@ -226,8 +308,12 @@ export class SymbolBatchDrill {
     };
   }
 
-  private async run(symbol: string, ctx: ExploreContext): Promise<{ results: ExploreResult[]; warning?: string }> {
-    const strategy = this.strategyFor(symbol);
+  private async run(
+    symbol: string,
+    ctx: ExploreContext,
+    probes: SymbolProbeCache,
+  ): Promise<{ results: ExploreResult[]; warning?: string }> {
+    const strategy = probes.probeFor(symbol);
     const results = await strategy.execute(ctx);
     return { results, warning: strategy.codegraphWarning };
   }
@@ -237,20 +323,20 @@ export class SymbolBatchDrill {
    * asked without the overlay — never to answer, only to say whether the
    * address lived in a file the tree deleted.
    */
-  private async missOf(address: string, ctx: ExploreContext): Promise<SymbolBatchMiss> {
+  private async missOf(address: string, ctx: ExploreContext, probes: SymbolProbeCache): Promise<SymbolBatchMiss> {
     const deleted = ctx.workingTreeView?.deletedPaths;
     if (deleted && deleted.size > 0) {
       const { workingTreeView: _view, ...indexCtx } = ctx;
-      const indexed = await this.strategyFor(address).execute({ ...indexCtx, metaOnly: true });
+      const indexed = await probes.probeFor(address).execute({ ...indexCtx, metaOnly: true });
       if (indexed.some((row) => deleted.has(relativePathOf(row.payload)))) {
         return { request: address, message: "deleted in the working tree", treeState: "deleted" };
       }
     }
-    const container = await findContainerMembers(address, this.strategyFor, ctx);
+    const container = await findContainerMembers(address, (symbol) => probes.probeFor(symbol), ctx);
     if (container) {
       return { request: address, message: containerMemberMessage(container), suggestions: container.memberIds };
     }
-    const suggestions = await this.sameTailIds(address, ctx);
+    const suggestions = await this.sameTailIds(address, ctx, probes);
     return {
       request: address,
       message: `unknown symbol — ${UNKNOWN_SYMBOL_HINT}`,
@@ -263,10 +349,10 @@ export class SymbolBatchDrill {
    * answer (q1g6s.15) — those ids are offered instead, for the caller to pick,
    * closest namespace first (m9wrp).
    */
-  private async sameTailIds(address: string, ctx: ExploreContext): Promise<string[]> {
+  private async sameTailIds(address: string, ctx: ExploreContext, probes: SymbolProbeCache): Promise<string[]> {
     const tail = lastNameSegment(address);
     if (tail === address || tail.length === 0) return [];
-    const rows = await this.strategyFor(tail).execute({ ...ctx, metaOnly: true });
+    const rows = await probes.probeFor(tail).execute({ ...ctx, metaOnly: true });
     const namesakes = rows.flatMap((row) => {
       const symbolId = row.payload?.symbolId;
       return typeof symbolId === "string" ? [{ symbolId, relativePath: relativePathOf(row.payload) }] : [];
@@ -437,4 +523,29 @@ function resolvedAsOf(address: string, result: ExploreResult): string | undefine
   if (typeof symbolId !== "string" || symbolId === address) return undefined;
   const separatorBlind = (id: string): string => id.replace(/[#.]/g, "#");
   return separatorBlind(symbolId) === separatorBlind(address) ? symbolId : undefined;
+}
+
+/**
+ * Every id the codegraph hop of a batch address can be asked for — the probe
+ * set of {@link SymbolBatchDrill}: the address, its separator-swapped retry
+ * (`resolveSymbol`), its last name segment (`sameTailIds`), its qualified
+ * owner and the owner's last segment (`findContainerMembers`). The batch
+ * prefetches their covering chunks in one read (bd tea-rags-mcp-4qdj0, WP-B);
+ * over-naming costs a key in that read, under-naming one per-id hop.
+ */
+export function symbolChunkProbeIdsOf(addresses: readonly string[]): string[] {
+  const ids = new Set<string>();
+  for (const address of addresses) {
+    ids.add(address);
+    const swapped = swapSeparator(address);
+    if (swapped !== undefined) ids.add(swapped);
+    const tail = lastNameSegment(address);
+    if (tail.length > 0) ids.add(tail);
+    const owner = qualifiedOwnerOf(address);
+    if (owner.length === 0) continue;
+    ids.add(owner);
+    const ownerTail = lastNameSegment(owner);
+    if (ownerTail.length > 0) ids.add(ownerTail);
+  }
+  return [...ids];
 }

@@ -12,6 +12,7 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { withScrolledPointReads } from "../../__helpers__/scrolled-point-reads.js";
 import { DuckDbGraphClient } from "../../../../src/core/adapters/duckdb/client.js";
 import type { RelPath } from "../../../../src/core/contracts/types/codegraph.js";
 import type { ScrollChunk } from "../../../../src/core/domains/explore/chunk-grouping/types.js";
@@ -25,7 +26,7 @@ import { codeRow, fakeWorkingTreeView } from "./__fixtures__/working-tree-view.j
 
 describe("SymbolBatchDrill", () => {
   const mockScrollFiltered = vi.fn();
-  const qdrant = { scrollFiltered: mockScrollFiltered, getPoint: vi.fn() } as any;
+  const qdrant = withScrolledPointReads({ scrollFiltered: mockScrollFiltered, getPoint: vi.fn() }) as any;
   const reranker = { rerank: vi.fn((r: any[]) => r) } as any;
   const registry = { buildMergedFilter: vi.fn().mockReturnValue(undefined) } as any;
 
