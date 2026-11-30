@@ -2,6 +2,7 @@
  * API-layer error classes — input validation errors thrown by facades.
  */
 
+import { CONTAINS_MIN_LITERAL_LENGTH } from "../../contracts/types/literal-match.js";
 import { TeaRagsError } from "../../primitives/errors/index.js";
 
 /**
@@ -28,7 +29,9 @@ export type InputErrorCode =
   | "INPUT_UNKNOWN_RESTRUCTURE_COMPONENT"
   | "INPUT_UNKNOWN_RESTRUCTURE_FILE"
   | "INPUT_UNKNOWN_RESTRUCTURE_EDGE"
-  | "INPUT_UNKNOWN_RERANK_SIGNAL";
+  | "INPUT_UNKNOWN_RERANK_SIGNAL"
+  | "INPUT_CONTAINS_LITERAL_TOO_SHORT"
+  | "INPUT_CONTAINS_UNAVAILABLE";
 
 /**
  * Abstract base for all input validation errors (httpStatus 400).
@@ -372,6 +375,36 @@ export class UnknownRerankSignalError extends InputValidationError {
       code: "INPUT_UNKNOWN_RERANK_SIGNAL",
       message: `rerank.custom names unknown signal(s): ${unknown.join(", ")}.`,
       hint: `Valid rerank.custom keys: ${validSignals.join(", ")}. Catalog: tea-rags://guide/signals.`,
+    });
+  }
+}
+
+/**
+ * Thrown by find_symbol `contains:` (bd tea-rags-mcp-d0z7b.6) when a literal is
+ * shorter than {@link CONTAINS_MIN_LITERAL_LENGTH}: a one- or two-char fixed
+ * string matches half the tree and drowns the answer in members.
+ */
+export class ContainsLiteralTooShortError extends InputValidationError {
+  constructor(literal: string) {
+    super({
+      code: "INPUT_CONTAINS_LITERAL_TOO_SHORT",
+      message: `contains literal "${literal}" is shorter than ${CONTAINS_MIN_LITERAL_LENGTH} chars.`,
+      hint: `Pass identifiers or phrases of ${CONTAINS_MIN_LITERAL_LENGTH}+ chars; drop the short one or lengthen it to the full name.`,
+    });
+  }
+}
+
+/**
+ * Thrown by find_symbol `contains:` (bd tea-rags-mcp-d0z7b.6) when this server
+ * was composed without a literal matcher, so no tree line can be matched.
+ */
+export class ContainsUnavailableError extends InputValidationError {
+  constructor() {
+    super({
+      code: "INPUT_CONTAINS_UNAVAILABLE",
+      message: "find_symbol contains: is unavailable — this server has no literal matcher wired.",
+      hint: "Search the literal with the default code search tool, then find_symbol the enclosing symbols.",
+      httpStatus: 501,
     });
   }
 }

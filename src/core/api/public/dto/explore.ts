@@ -2,6 +2,7 @@
  * Explore domain DTOs — search request/response types.
  */
 
+import type { ContainsMatchSummary } from "../../../contracts/types/contains-match.js";
 import type { DirectoryOutline } from "../../../contracts/types/directory-outline.js";
 import type { EmptyAnswerExplanation } from "../../../contracts/types/empty-answer.js";
 import type { RailsTableState } from "../../../contracts/types/rails-table-state.js";
@@ -194,6 +195,15 @@ export interface FindSymbolRequest extends CollectionRef {
    * Mutually exclusive with symbol and symbols.
    */
   relativePath?: string;
+  /**
+   * 1..5 fixed strings (never regex, each ≥ 3 chars), OR'd: the members of the
+   * addressed tree enclosing a line that contains any of them (bd
+   * tea-rags-mcp-d0z7b.6). Mutually exclusive with symbol, symbols and
+   * relativePath; `limit` defaults to 10, at most 20.
+   */
+  contains?: string | string[];
+  /** `contains` only: match case-insensitively. */
+  ignoreCase?: boolean;
   language?: string;
   pathPattern?: string;
   metaOnly?: boolean;
@@ -310,6 +320,13 @@ export interface ExploreResponse {
    * outside batch mode.
    */
   missing?: SymbolBatchMiss[];
+  /**
+   * find_symbol `contains:` only (bd tea-rags-mcp-d0z7b.6): matched lines and
+   * members counted before paging, whether the match stopped at its hit cap,
+   * and the matched lines no indexed chunk encloses. Each row's
+   * `payload.hitLines` names its own matched lines.
+   */
+  contains?: ContainsMatchSummary;
   /**
    * find_symbol `symbols` batch only, and only when a path entry answered
    * as an outline or refused — a file outlined over 150 lines and 9000 chars, one outlined

@@ -21,8 +21,11 @@ const MAX_HYBRID_SEARCH_INPUT_SCHEMA_CHARS = 4000;
 // 2050 → 2085 (2026-11-26): the rerank union gained its third arm, the JSON-encoded object
 // as a string (`{"type":"string","pattern":"^\\s*\\{"}`), without which ZCode refuses a
 // custom weight set on the client before the call leaves. A needed arm raises the cap.
-const MAX_FIND_SYMBOL_INPUT_SCHEMA_CHARS = 2085;
-const MAX_FIND_SYMBOL_DESCRIPTION_CHARS = 740;
+// 2085 → 2410, 740 → 811 (2026-11-30, bd tea-rags-mcp-d0z7b.6): find_symbol gained `contains`
+// (string | 1-5 strings) + `ignoreCase` and one description line naming the mode — the
+// grep -> read chain the GruntWorx threads pay 8–15 times per thread. A needed param raises the cap.
+const MAX_FIND_SYMBOL_INPUT_SCHEMA_CHARS = 2410;
+const MAX_FIND_SYMBOL_DESCRIPTION_CHARS = 811;
 
 describe("tool description diet (real tools/list, codegraph ON)", () => {
   let tools: Tool[];

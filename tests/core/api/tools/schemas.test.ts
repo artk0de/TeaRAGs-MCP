@@ -461,3 +461,26 @@ describe("FindSymbolSchema — symbols batch (N1)", () => {
     expect(hint).toMatch(/file paths/);
   });
 });
+
+describe("FindSymbolSchema — contains (d0z7b.6)", () => {
+  const schemas = () => createSearchSchemas(mockSchemaBuilder).FindSymbolSchema;
+  const parse = (input: unknown) => z.object(schemas()).safeParse(input);
+
+  it("takes one literal or 1..5, plus ignoreCase", () => {
+    expect(parse({ contains: "needle" }).success).toBe(true);
+    expect(parse({ contains: ["a1c", "b2c", "c3c", "d4c", "e5c"], ignoreCase: "true" }).success).toBe(true);
+    expect(parse({ contains: [] }).success).toBe(false);
+    expect(parse({ contains: ["a1c", "b2c", "c3c", "d4c", "e5c", "f6c"] }).success).toBe(false);
+  });
+
+  it("states fixed strings, the minimum length and the exclusion in the hint", () => {
+    const hint = schemas().contains.description ?? "";
+
+    expect(hint).toMatch(/fixed strings ≥3 chars/);
+    expect(hint).toMatch(/Excludes/);
+  });
+
+  it("states the contains page default and cap on limit", () => {
+    expect(schemas().limit.description).toMatch(/contains 10, max 20/);
+  });
+});

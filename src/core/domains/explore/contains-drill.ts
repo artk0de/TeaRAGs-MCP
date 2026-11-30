@@ -17,7 +17,12 @@ import { relativePathExactFilter } from "../../adapters/qdrant/filters/relative-
 import { exactMatchOnTextIndexed } from "../../adapters/qdrant/filters/text-indexed-exact.js";
 import type { QdrantPointReader } from "../../adapters/qdrant/ports.js";
 import type { ContainsMatchSummary } from "../../contracts/types/contains-match.js";
-import { CONTAINS_MAX_HITS, type LiteralHit, type LiteralMatcher } from "../../contracts/types/literal-match.js";
+import {
+  CONTAINS_MAX_HITS,
+  type LiteralHit,
+  type LiteralMatcher,
+  type LiteralMatchRequest,
+} from "../../contracts/types/literal-match.js";
 import type { ExploreResult } from "../../contracts/types/search-result.js";
 import { BATCH_FULL_TEXT_CHAR_BUDGET } from "../../contracts/types/symbol-batch.js";
 import type { ScrollChunk } from "./chunk-grouping/types.js";
@@ -48,6 +53,13 @@ export interface ContainsDrillAnswer {
   budgetNotice?: string;
 }
 
+/**
+ * The port request plus `untrackedPaths` — the field the orchestrator is adding
+ * to `LiteralMatchRequest` on the WP1 branch (bd tea-rags-mcp-d0z7b.6). Drop
+ * this intersection for `LiteralMatchRequest` once that port change lands.
+ */
+type ContainsMatchRequest = LiteralMatchRequest & { untrackedPaths?: readonly string[] };
+
 type ContainsQdrant = Pick<QdrantPointReader, "scrollFiltered"> &
   Partial<Pick<QdrantPointReader, "servesRelativePathExact">>;
 
@@ -59,16 +71,20 @@ export class ContainsDrill {
   ) {}
 
   async execute(input: ContainsDrillInput, ctx: ExploreContext): Promise<ContainsDrillAnswer> {
-    const outcome = await this.matcher.match({
+    const untrackedPaths = await this.untrackedPathsOf(ctx);
+    const request: ContainsMatchRequest = {
       root: input.root,
       literals: input.literals,
       ignoreCase: input.ignoreCase,
       ...(input.pathPattern !== undefined ? { pathPattern: input.pathPattern } : {}),
       maxHits: CONTAINS_MAX_HITS,
-    });
-    const files = [...new Set(outcome.hits.map((hit) => hit.relativePath))];
+      ...(untrackedPaths.length > 0 ? { untrackedPaths } : {}),
+    };
+    const outcome = await this.matcher.match(request);
+    const matched = distinctHits(outcome.hits);
+    const files = [...new Set(matched.map((hit) => hit.relativePath))];
     const chunksByFile = files.length > 0 ? await this.chunksOf(files, ctx) : new Map<string, ScrollChunk[]>();
-    const hits = input.language ? inLanguage(outcome.hits, chunksByFile, input.language) : outcome.hits;
+    const hits = input.language ? inLanguage(matched, chunksByFile, input.language) : matched;
     const { members, uncovered } = groupHitsByChunk(hits, chunksByFile);
 
     const offset = ctx.offset ?? 0;
@@ -79,6 +95,25 @@ export class ContainsDrill {
       contains: { totalHits: hits.length, totalMembers: members.length, truncated: outcome.truncated, uncovered },
       ...(overBudget.length > 0 ? { budgetNotice: budgetNoticeOf(overBudget) } : {}),
     };
+  }
+
+  /**
+   * The files the matcher must read beyond the tracked ones: the tree's changed
+   * files the index holds no point of. The view does not tell an untracked file
+   * from a modified one (`WorkingTreeDelta#changed` folds both), so "changed and
+   * unknown to the index" stands in for "untracked" — a new file staged but not
+   * committed lands here too, and the matcher's tracked read finds it again;
+   * `groupHitsByChunk` dedupes the line. One locator-only scroll, none on a
+   * clean tree.
+   */
+  private async untrackedPathsOf(ctx: ExploreContext): Promise<string[]> {
+    const view = ctx.workingTreeView;
+    if (!view) return [];
+    const changed = [...view.touchedPaths].filter((path) => !view.deletedPaths.has(path));
+    if (changed.length === 0) return [];
+    const indexed = await this.scrollPaths(changed, ctx, ["relativePath"]);
+    const known = new Set(indexed.map((row) => row.payload.relativePath));
+    return changed.filter((path) => !known.has(path)).sort();
   }
 
   /** The chunks of every hit file: the tree's rows for files it re-read, the index's for the rest. */
@@ -102,17 +137,26 @@ export class ContainsDrill {
 
   private async indexRowsOf(files: readonly string[], ctx: ExploreContext): Promise<ScrollChunk[]> {
     if (files.length === 0) return [];
-    const keyword = (await this.qdrant.servesRelativePathExact?.(ctx.collectionName).catch(() => false)) ?? false;
-    const filter = keyword
-      ? relativePathExactFilter(files)
-      : { should: files.map((file) => ({ must: exactMatchOnTextIndexed("relativePath", file) })) };
-    const scrolled = await this.qdrant.scrollFiltered(ctx.collectionName, filter, CONTAINS_SCROLL_LIMIT);
+    const scrolled = await this.scrollPaths(files, ctx);
     const view = ctx.workingTreeView;
     if (!view) return scrolled;
     return scrolled.map((row) => {
       const treeState = workingTreeStateOf(view, row.payload.relativePath as string | undefined);
       return treeState ? { ...row, treeState } : row;
     });
+  }
+
+  /** The index points of `files` in one scroll: `relativePathExact` MatchAny where served, text+value pairs otherwise. */
+  private async scrollPaths(
+    files: readonly string[],
+    ctx: ExploreContext,
+    payloadInclude?: string[],
+  ): Promise<ScrollChunk[]> {
+    const keyword = (await this.qdrant.servesRelativePathExact?.(ctx.collectionName).catch(() => false)) ?? false;
+    const filter = keyword
+      ? relativePathExactFilter(files)
+      : { should: files.map((file) => ({ must: exactMatchOnTextIndexed("relativePath", file) })) };
+    return this.qdrant.scrollFiltered(ctx.collectionName, filter, CONTAINS_SCROLL_LIMIT, undefined, payloadInclude);
   }
 }
 
@@ -122,6 +166,17 @@ async function treeRowsOf(view: WorkingTreeView, files: ReadonlySet<string>): Pr
   const signalled = view.signalDeltaRows ? await view.signalDeltaRows(rows) : rows;
   claimWorkingTreeFloors(view, ["chunks"], signalled.length);
   return signalled;
+}
+
+/** One hit per (file, line): an untracked path the tracked read also saw is reported twice. */
+function distinctHits(hits: readonly LiteralHit[]): LiteralHit[] {
+  const seen = new Set<string>();
+  return hits.filter((hit) => {
+    const key = `${hit.relativePath}\n${hit.line}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 /** Hits of files whose chunks are `language`, plus hits of files no chunk describes. */

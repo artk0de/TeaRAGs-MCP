@@ -9,6 +9,7 @@ import {
   answerBannerFor,
   BODY_SHOWN_BANNER,
   clientHidesStructuredContent,
+  CONTAINS_CUT_BANNER,
   emptyGraphBanner,
   MIXED_ANSWER_BANNER,
   pendingFilesBanner,
@@ -209,6 +210,35 @@ describe("answerBannerFor — find_symbol bodies", () => {
     expect(answerBannerFor("find_symbol", { symbols: ["formatMcpResponse", "x"] }, structured(batch))).toBe(
       BODY_SHOWN_BANNER,
     );
+  });
+
+  // bd tea-rags-mcp-d0z7b.6: a contains answer whose budget cut bodies to their
+  // first line is not "shown in full" — the cut rows are named in batchNotice.
+  it("contains answer with bodies cut by the budget → cut banner, not body banner", () => {
+    const answer = {
+      results: {
+        columns: ["payload.hitLines", "payload.symbolId", "payload.content"],
+        rows: [
+          [[3], "alpha", "function alpha() {\n  return needle;\n}"],
+          [[14], "beta", "function beta() {"],
+        ],
+      },
+      batchNotice: "contains: past the 24000-char budget, cut to their first line: beta",
+    };
+    expect(answerBannerFor("find_symbol", { contains: "needle" }, structured(answer))).toBe(CONTAINS_CUT_BANNER);
+  });
+
+  it("contains answer with every body whole → body banner", () => {
+    const answer = {
+      results: {
+        columns: ["payload.hitLines", "payload.symbolId", "payload.content"],
+        rows: [
+          [[3], "alpha", "function alpha() {\n  return needle;\n}"],
+          [[14], "beta", "function beta() {\n  return needle;\n}"],
+        ],
+      },
+    };
+    expect(answerBannerFor("find_symbol", { contains: "needle" }, structured(answer))).toBe(BODY_SHOWN_BANNER);
   });
 
   // A batch mixing bodies with outlines is not "shown in full": the banner said

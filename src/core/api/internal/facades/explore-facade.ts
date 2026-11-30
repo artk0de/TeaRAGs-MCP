@@ -17,6 +17,12 @@ import type {
   SymbolChunkResolver,
   SymbolVisibilityResolver,
 } from "../../../contracts/types/codegraph.js";
+import { CONTAINS_MAX_LIMIT } from "../../../contracts/types/contains-match.js";
+import {
+  CONTAINS_MAX_LITERALS,
+  CONTAINS_MIN_LITERAL_LENGTH,
+  type LiteralMatcher,
+} from "../../../contracts/types/literal-match.js";
 import type { RegistryLookup } from "../../../contracts/types/registry.js";
 import type { PayloadSignalDescriptor, SignalFloors } from "../../../contracts/types/trajectory.js";
 import {
@@ -39,7 +45,7 @@ import type {
   SemanticSearchRequest,
   WorkingTreeIndexTarget,
 } from "../../public/dto/index.js";
-import { InvalidParameterError } from "../../public/errors.js";
+import { ContainsLiteralTooShortError, InvalidParameterError } from "../../public/errors.js";
 import type { CollectionEmbeddingsResolver } from "../collection-embeddings.js";
 import type { IndexHistoryAnchorResolver } from "../infra/index-history-anchor.js";
 import { ExploreOps } from "../ops/explore-ops.js";
@@ -74,6 +80,8 @@ export interface ExploreFacadeDeps {
   workingTreeOverlay?: Pick<WorkingTreeOverlay, "view">;
   /** The query clock of an index (bd tea-rags-mcp-zwu7m), threaded through to ExploreOps. */
   historyAnchor?: Pick<IndexHistoryAnchorResolver, "anchorSecOf">;
+  /** find_symbol `contains:` matcher (bd tea-rags-mcp-d0z7b.6); absent → contains: is refused. */
+  literalMatcher?: LiteralMatcher;
 }
 
 export class ExploreFacade {
@@ -98,6 +106,7 @@ export class ExploreFacade {
       enrichmentHealthFrameForPath: deps.enrichmentHealthFrameForPath,
       workingTreeOverlay: deps.workingTreeOverlay,
       historyAnchor: deps.historyAnchor,
+      literalMatcher: deps.literalMatcher,
     });
   }
 
@@ -154,7 +163,30 @@ export class ExploreFacade {
 /** Addresses one find_symbol batch may carry. */
 const MAX_BATCH_SYMBOLS = 20;
 
+/** find_symbol `contains:` (bd tea-rags-mcp-d0z7b.6): 1..5 literals of 3+ chars, alone, at most 20 members a page. */
+function validateContainsRequest(request: FindSymbolRequest, contains: string | string[]): void {
+  if (request.symbol !== undefined || request.symbols !== undefined || request.relativePath !== undefined) {
+    throw new InvalidParameterError("contains", "contains is mutually exclusive with symbol, symbols and relativePath");
+  }
+  if (request.rerank !== undefined) {
+    throw new InvalidParameterError("rerank", "contains answers members in path / line order; it does not rerank");
+  }
+  const literals = typeof contains === "string" ? [contains] : contains;
+  if (literals.length === 0 || literals.length > CONTAINS_MAX_LITERALS) {
+    throw new InvalidParameterError("contains", `takes 1..${CONTAINS_MAX_LITERALS} literals, got ${literals.length}`);
+  }
+  const short = literals.find((literal) => literal.length < CONTAINS_MIN_LITERAL_LENGTH);
+  if (short !== undefined) throw new ContainsLiteralTooShortError(short);
+  if (request.limit !== undefined && (request.limit < 1 || request.limit > CONTAINS_MAX_LIMIT)) {
+    throw new InvalidParameterError("limit", `contains takes limit 1..${CONTAINS_MAX_LIMIT}, got ${request.limit}`);
+  }
+}
+
 function validateFindSymbolRequest(request: FindSymbolRequest): void {
+  if (request.contains !== undefined) {
+    validateContainsRequest(request, request.contains);
+    return;
+  }
   if (request.symbols !== undefined) {
     if (request.symbol || request.relativePath) {
       throw new InvalidParameterError("symbols", "symbols is mutually exclusive with symbol and relativePath");

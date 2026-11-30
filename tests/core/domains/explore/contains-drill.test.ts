@@ -124,9 +124,42 @@ describe("ContainsDrill", () => {
     const answer = await new ContainsDrill(qdrant, matcher).execute(input, ctx({ workingTreeView: view }));
 
     expect(answer.rows.map((r) => r.id)).toEqual(["a-tree", "b1"]);
-    const named = JSON.stringify(qdrant.scrollFiltered.mock.calls[0][1]);
+    const named = JSON.stringify(qdrant.scrollFiltered.mock.calls.at(-1)?.[1]);
     expect(named).not.toContain(A);
     expect(view.marker.floors).toContain("chunks");
+  });
+
+  // Orchestrator contract (WP1/WP2): the matcher reads TRACKED files only unless
+  // told which untracked files exist — walking the tree for them costs ~3× on a
+  // 51k-file repo. The view does not tell untracked from modified, so the drill
+  // names the changed files the index holds no chunk of.
+  it("passes changed files the index lacks as untrackedPaths, and their hits reach the answer", async () => {
+    const NEW = "src/new.ts";
+    const treeRow = codeRow("new-tree", { relativePath: NEW, symbolId: "fresh", startLine: 1, endLine: 9 });
+    const view = fakeWorkingTreeView({ changed: [A, NEW], deleted: ["src/gone.ts"], rows: [treeRow] });
+    const { matcher, match } = matcherAnswering([{ relativePath: NEW, line: 4 }]);
+
+    const answer = await new ContainsDrill(qdrantHolding(INDEX), matcher).execute(
+      input,
+      ctx({ workingTreeView: view }),
+    );
+
+    expect(match.mock.calls[0][0]).toHaveProperty("untrackedPaths", [NEW]);
+    expect(answer.rows.map((r) => r.id)).toEqual(["new-tree"]);
+  });
+
+  it("omits untrackedPaths when the tree changed nothing the index lacks", async () => {
+    const { matcher, match } = matcherAnswering([]);
+    const view = fakeWorkingTreeView({ changed: [A], rows: [] });
+
+    await new ContainsDrill(qdrantHolding(INDEX), matcher).execute(input, ctx({ workingTreeView: view }));
+    await new ContainsDrill(qdrantHolding(INDEX), matcher).execute(
+      input,
+      ctx({ workingTreeView: fakeWorkingTreeView({}) }),
+    );
+
+    expect(match.mock.calls[0][0]).not.toHaveProperty("untrackedPaths");
+    expect(match.mock.calls[1][0]).not.toHaveProperty("untrackedPaths");
   });
 
   it("drops index rows of a file the tree deleted", async () => {
@@ -167,6 +200,17 @@ describe("ContainsDrill", () => {
     expect(answer.rows.map((r) => r.id)).toEqual(["a1"]);
     expect(answer.contains.uncovered).toEqual([{ relativePath: "config/app.yml", lines: [2, 9] }]);
     expect(answer.contains.totalHits).toBe(3);
+  });
+
+  it("counts a line the matcher reported twice once (tracked read + untrackedPaths)", async () => {
+    const { matcher } = matcherAnswering([
+      { relativePath: A, line: 3 },
+      { relativePath: A, line: 3 },
+    ]);
+
+    const answer = await new ContainsDrill(qdrantHolding(INDEX), matcher).execute(input, ctx());
+
+    expect(answer.contains.totalHits).toBe(1);
   });
 
   it("carries the matcher's truncation", async () => {

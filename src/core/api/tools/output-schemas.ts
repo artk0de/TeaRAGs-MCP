@@ -72,6 +72,7 @@ const FindSymbolPayloadSchema = SearchResultPayloadSchema.extend({
     .array(ReferencedDefinitionSchema)
     .optional()
     .describe("Method row: lines defining class constants its body names; no text = over cap, read by symbolId"),
+  hitLines: z.array(z.number()).optional().describe("contains: this member's lines holding a literal"),
 });
 
 /** A find_symbol result item. */
@@ -200,7 +201,10 @@ export const SearchResultOutputSchema = {
     .describe(
       "find_symbol symbols only: addresses nothing answered; ambiguous → qualify with Class# or pathPattern; unknown path → suggestions = nearest paths.",
     ),
-  batchNotice: z.string().optional().describe("find_symbol symbols: a path outlined, not read, or a dir refused."),
+  batchNotice: z
+    .string()
+    .optional()
+    .describe("find_symbol symbols: a path outlined, not read, or a dir refused; contains: bodies cut to first line."),
   directory: z
     .object({
       kind: z.literal("directory"),
@@ -269,4 +273,15 @@ export const FindSymbolOutputSchema = {
   results: z
     .union([ColumnTableSchema, z.array(FindSymbolResultItemSchema)])
     .describe("Two or more results: the table. Zero or one: a plain list of result records."),
+  contains: z
+    .object({
+      totalHits: z.number(),
+      totalMembers: z.number(),
+      truncated: z.boolean(),
+      uncovered: z.array(z.object({ relativePath: z.string(), lines: z.array(z.number()) })),
+    })
+    .optional()
+    .describe(
+      "contains: counts before paging; truncated = hit cap reached, narrow pathPattern; uncovered = lines outside chunks (config/DSL) → default code read tool.",
+    ),
 };
