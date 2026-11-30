@@ -20,7 +20,7 @@ import {
   type SymbolBatchMiss,
 } from "../../contracts/types/symbol-batch.js";
 import { Semaphore } from "../../primitives/concurrency/index.js";
-import { lastNameSegment } from "../../primitives/ids/index.js";
+import { lastNameSegment, qualifiedOwnerOf } from "../../primitives/ids/index.js";
 import { spendContainerHeaderAllowance } from "./chunk-grouping/index.js";
 import { containerMemberMessage, findContainerMembers, rankByNamespaceProximity } from "./member-miss.js";
 import { spendReferencedDefinitionsAllowance } from "./referenced-definitions.js";
@@ -523,4 +523,29 @@ function resolvedAsOf(address: string, result: ExploreResult): string | undefine
   if (typeof symbolId !== "string" || symbolId === address) return undefined;
   const separatorBlind = (id: string): string => id.replace(/[#.]/g, "#");
   return separatorBlind(symbolId) === separatorBlind(address) ? symbolId : undefined;
+}
+
+/**
+ * Every id the codegraph hop of a batch address can be asked for — the probe
+ * set of {@link SymbolBatchDrill}: the address, its separator-swapped retry
+ * (`resolveSymbol`), its last name segment (`sameTailIds`), its qualified
+ * owner and the owner's last segment (`findContainerMembers`). The batch
+ * prefetches their covering chunks in one read (bd tea-rags-mcp-4qdj0, WP-B);
+ * over-naming costs a key in that read, under-naming one per-id hop.
+ */
+export function symbolChunkProbeIdsOf(addresses: readonly string[]): string[] {
+  const ids = new Set<string>();
+  for (const address of addresses) {
+    ids.add(address);
+    const swapped = swapSeparator(address);
+    if (swapped !== undefined) ids.add(swapped);
+    const tail = lastNameSegment(address);
+    if (tail.length > 0) ids.add(tail);
+    const owner = qualifiedOwnerOf(address);
+    if (owner.length === 0) continue;
+    ids.add(owner);
+    const ownerTail = lastNameSegment(owner);
+    if (ownerTail.length > 0) ids.add(ownerTail);
+  }
+  return [...ids];
 }

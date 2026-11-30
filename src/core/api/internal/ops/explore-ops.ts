@@ -63,6 +63,7 @@ import {
   SimilarSearchStrategy,
   splitQueryVariants,
   SymbolBatchDrill,
+  symbolChunkProbeIdsOf,
   SymbolMissExplainer,
   SymbolSearchStrategy,
   UnknownFilterPresetError,
@@ -684,7 +685,10 @@ export class ExploreOps {
     const readTreeGraph = workingTreeView ? recordingTreeGraphReader(workingTreeView) : undefined;
     leaseWorkingTreeGraphReads(readTreeGraph);
     try {
-      const resolvers = batchedResolvers(this.containerAncestorResolver, this.visibilityResolver);
+      const resolvers = batchedResolvers(this.containerAncestorResolver, this.visibilityResolver, this.chunkResolver);
+      // WP-B: every probe id's covering chunk in ONE codegraph read, taken by
+      // the batch's first hop (none when every address hits Qdrant).
+      resolvers.chunks?.armPrefetch(ctx.collectionName, symbolChunkProbeIdsOf(symbols), readTreeGraph);
       await resolvers.prefetch(ctx.collectionName, containerIdsOf(symbols), readTreeGraph);
       const drill = new SymbolBatchDrill(
         (symbol) => this.buildSymbolSearchStrategy(request, symbol, resolvers),
@@ -1173,7 +1177,7 @@ export class ExploreOps {
       this.essentialKeys,
       this.registry,
       { symbol, language: request.language, pathPattern: request.pathPattern },
-      this.chunkResolver,
+      resolvers?.chunks ?? this.chunkResolver,
       resolvers?.visibility ?? this.visibilityResolver,
       resolvers?.ancestors ?? this.containerAncestorResolver,
     );

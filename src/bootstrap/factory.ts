@@ -2679,6 +2679,10 @@ export function createSymbolChunkResolver(graphFacade?: GraphFacade): SymbolChun
       readTreeGraph
         ? graphFacade.resolveSymbolChunk({ collection: collectionName }, symbolId, readTreeGraph)
         : graphFacade.resolveSymbolChunk({ collection: collectionName }, symbolId),
+    resolveSymbolChunks: async (collectionName, symbolIds, readTreeGraph) =>
+      readTreeGraph
+        ? graphFacade.resolveSymbolChunks({ collection: collectionName }, symbolIds, readTreeGraph)
+        : graphFacade.resolveSymbolChunks({ collection: collectionName }, symbolIds),
     readTreeSymbolLineRanges: async (collectionName, relPaths, readTreeGraph) =>
       graphFacade.readTreeSymbolLineRanges({ collection: collectionName }, relPaths, readTreeGraph),
   };

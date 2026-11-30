@@ -679,6 +679,26 @@ export class GraphFacade {
   }
 
   /**
+   * {@link resolveSymbolChunk} for many ids in ONE graph read (bd
+   * tea-rags-mcp-4qdj0) — a find_symbol batch's probe-id prefetch. Same handle,
+   * same tree-graph routing; no graph answers every id `null`, as the per-id
+   * call does.
+   */
+  async resolveSymbolChunks(
+    addr: GraphAddressing,
+    symbolIds: readonly SymbolId[],
+    readTreeGraph?: WorkingTreeGraphReader,
+  ): Promise<Map<SymbolId, SymbolChunkLocation | null>> {
+    const entries = await this.withReadHandle(
+      addr,
+      async (handle) => handle.graphDb.findSymbolChunks(symbolIds),
+      symbolIds.map((symbolId) => ({ symbolId, location: null })),
+      readTreeGraph,
+    );
+    return new Map(entries.map((entry) => [entry.symbolId, entry.location]));
+  }
+
+  /**
    * The tree graph's symbol line ranges of `relPaths`, for find_symbol to place
    * a collapsed symbol of a changed file on the tree's rows (live D1). Read
    * from the TREE graph only: `null` when it is not built — the index graph's

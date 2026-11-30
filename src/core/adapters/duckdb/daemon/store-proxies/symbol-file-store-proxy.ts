@@ -12,6 +12,7 @@ import type {
   RelPath,
   SymbolChunkIdJoinEntry,
   SymbolChunkLocation,
+  SymbolChunkLocationEntry,
   SymbolDefinition,
   SymbolId,
   SymbolVisibilityRow,
@@ -63,6 +64,10 @@ export class DaemonSymbolFileStoreProxy implements CodegraphSymbolFileStore {
 
   async findSymbolChunk(symbolId: SymbolId): Promise<SymbolChunkLocation | null> {
     return (await this.ops.call("findSymbolChunk", { symbolId })) as SymbolChunkLocation | null;
+  }
+
+  async findSymbolChunks(symbolIds: readonly SymbolId[]): Promise<SymbolChunkLocationEntry[]> {
+    return (await this.ops.call("findSymbolChunks", { symbolIds: [...symbolIds] })) as SymbolChunkLocationEntry[];
   }
 
   async getSymbolVisibilities(symbolIds: readonly SymbolId[]): Promise<SymbolVisibilityRow[]> {

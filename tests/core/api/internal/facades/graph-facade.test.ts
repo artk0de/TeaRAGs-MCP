@@ -473,3 +473,44 @@ describe("GraphFacade#resolveSymbolChunk", () => {
     expect(await facade.resolveSymbolChunk({ collection: "col" }, "Foo#bar")).toBeNull();
   });
 });
+
+describe("GraphFacade#resolveSymbolChunks (bd tea-rags-mcp-4qdj0)", () => {
+  it("resolves every id in ONE read and keys the answer by id", async () => {
+    const graphDb = {
+      findSymbolChunks: vi.fn().mockResolvedValue([
+        { symbolId: "Foo#bar", location: { relPath: "a.rb", chunkId: "chunk_x" } },
+        { symbolId: "Nope", location: null },
+      ]),
+      close: vi.fn().mockResolvedValue(undefined),
+    };
+    const pool = { acquireReader: vi.fn().mockResolvedValue({ graphDb }) };
+    const facade = new GraphFacade({
+      pool: pool as never,
+      collectionRegistry: {} as never,
+      resolveActiveCollection: async (c: string) => c,
+    });
+
+    const res = await facade.resolveSymbolChunks({ collection: "col" }, ["Foo#bar", "Nope"]);
+    expect(res).toEqual(
+      new Map([
+        ["Foo#bar", { relPath: "a.rb", chunkId: "chunk_x" }],
+        ["Nope", null],
+      ]),
+    );
+    expect(graphDb.findSymbolChunks).toHaveBeenCalledTimes(1);
+    expect(graphDb.findSymbolChunks).toHaveBeenCalledWith(["Foo#bar", "Nope"]);
+  });
+
+  it("answers every id null when codegraph is absent", async () => {
+    const pool = {
+      acquireReader: vi.fn().mockRejectedValue(new Error("no daemon")),
+      hasDatabase: vi.fn().mockReturnValue(false),
+    };
+    const facade = new GraphFacade({
+      pool: pool as never,
+      collectionRegistry: {} as never,
+      resolveActiveCollection: async (c: string) => c,
+    });
+    expect(await facade.resolveSymbolChunks({ collection: "col" }, ["Foo#bar"])).toEqual(new Map([["Foo#bar", null]]));
+  });
+});

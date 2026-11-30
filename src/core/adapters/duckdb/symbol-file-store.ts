@@ -20,6 +20,7 @@ import type {
   RelPath,
   SymbolChunkIdJoinEntry,
   SymbolChunkLocation,
+  SymbolChunkLocationEntry,
   SymbolDefinition,
   SymbolId,
   SymbolVisibilityRow,
@@ -131,6 +132,10 @@ export class DuckDbSymbolFileStore implements CodegraphSymbolFileStore {
 
   async findSymbolChunk(symbolId: SymbolId): Promise<SymbolChunkLocation | null> {
     return this.symbols.findSymbolChunk(symbolId);
+  }
+
+  async findSymbolChunks(symbolIds: readonly SymbolId[]): Promise<SymbolChunkLocationEntry[]> {
+    return this.symbols.findSymbolChunks(symbolIds);
   }
 
   async getSymbolVisibilities(symbolIds: readonly SymbolId[]): Promise<SymbolVisibilityRow[]> {

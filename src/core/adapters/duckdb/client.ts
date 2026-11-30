@@ -109,6 +109,7 @@ import type {
   StoredFieldAccessRow,
   SymbolChunkIdJoinEntry,
   SymbolChunkLocation,
+  SymbolChunkLocationEntry,
   SymbolDefinition,
   SymbolId,
   SymbolVisibilityRow,
@@ -349,6 +350,10 @@ export class DuckDbGraphClient implements GraphDbClient {
 
   async findSymbolChunk(symbolId: SymbolId): Promise<SymbolChunkLocation | null> {
     return this.symbolFiles.findSymbolChunk(symbolId);
+  }
+
+  async findSymbolChunks(symbolIds: readonly SymbolId[]): Promise<SymbolChunkLocationEntry[]> {
+    return this.symbolFiles.findSymbolChunks(symbolIds);
   }
 
   async getSymbolVisibilities(symbolIds: readonly SymbolId[]): Promise<SymbolVisibilityRow[]> {
