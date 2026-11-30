@@ -14,7 +14,7 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   WorkingTreeChangeClock,
@@ -165,12 +165,30 @@ describe("WorkingTreeChangeClock", () => {
   });
 
   it("should write a fresh cookie while the stream is not live yet, and vouch once one echoes", async () => {
-    current = harness({ remarkMs: 5 }, { droppedMarks: 2 });
+    // The remark cadence races the barrier timeout, so both run on virtual time:
+    // the third cookie is written 2 remarks in, the timeout is 10 remarks away,
+    // and no scheduler delay between the steps can reorder them. Echoes still
+    // arrive on a real macrotask, as the harness delivers them.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const remarkMs = 5;
+      current = harness({ remarkMs }, { droppedMarks: 2 });
 
-    const generation = await current.clock.settledGeneration(ROOT);
+      const readState = { settled: false };
+      const read = current.clock.settledGeneration(ROOT).finally(() => {
+        readState.settled = true;
+      });
+      while (!readState.settled) {
+        await vi.advanceTimersByTimeAsync(remarkMs);
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      const generation = await read;
 
-    expect(generation).toBeTypeOf("number");
-    expect(current.marks.length).toBeGreaterThanOrEqual(3);
+      expect(generation).toBeTypeOf("number");
+      expect(current.marks.length).toBeGreaterThanOrEqual(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("should not vouch when the platform is unsupported, and watch nothing", async () => {
