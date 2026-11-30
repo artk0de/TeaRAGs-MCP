@@ -146,6 +146,7 @@ function formatStructuredResult(
       ...(response.empty && { empty: response.empty }),
       ...(response.missing && { missing: response.missing }),
       ...(response.batchNotice && { batchNotice: response.batchNotice }),
+      ...(response.contains && { contains: response.contains }),
       ...(response.directory && { directory: response.directory }),
       ...(response.table && { table: response.table }),
     },

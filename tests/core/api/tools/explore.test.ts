@@ -6,6 +6,7 @@ import type { ExploreResponse } from "../../../../src/core/api/public/dto/explor
 import { projectSearchResultPayloads } from "../../../../src/core/api/public/dto/payload-projection.js";
 import { registerSearchTools } from "../../../../src/core/api/tools/explore.js";
 import type { McpToolResult } from "../../../../src/core/api/tools/format.js";
+import { FindSymbolOutputSchema } from "../../../../src/core/api/tools/output-schemas.js";
 import {
   enforceResponseBudget,
   type ResponseRowsPolicy,
@@ -202,6 +203,25 @@ describe("registerSearchTools", () => {
     };
 
     expect(result.structuredContent.table).toEqual(table);
+  });
+
+  // bd tea-rags-mcp-d0z7b.6: the answer-level contains summary must reach the answer.
+  it("passes find_symbol's contains summary through to structuredContent and the output schema", async () => {
+    const contains = {
+      totalHits: 5,
+      totalMembers: 2,
+      truncated: true,
+      uncovered: [{ relativePath: "src/a.ts", lines: [21, 22] }],
+    };
+    const { captured } = makeHarness({ findSymbol: vi.fn().mockResolvedValue({ results: [], contains }) });
+    const tool = captured.find((t) => t.name === "find_symbol");
+
+    const result = (await tool!.handler({ path: "/x", contains: ["needle"] }, {})) as {
+      structuredContent: Record<string, unknown>;
+    };
+
+    expect(result.structuredContent.contains).toEqual(contains);
+    expect(z.object(FindSymbolOutputSchema).safeParse(result.structuredContent).success).toBe(true);
   });
 
   it("omits confidence from structuredContent when the operation does not report it", async () => {
