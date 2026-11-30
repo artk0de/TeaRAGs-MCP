@@ -26,3 +26,20 @@ export class GitCliTimeoutError extends InfraError {
     });
   }
 }
+
+/**
+ * `git grep` for `find_symbol(contains:)` failed for a reason other than "no
+ * match" (exit 1): a missing root, a corrupt repository, a rejected pathspec.
+ * Git's own stderr travels in `cause`.
+ */
+export class GitGrepFailedError extends InfraError {
+  constructor(root: string, cause?: Error) {
+    super({
+      code: "INFRA_GIT_GREP_FAILED",
+      message: `Literal search (git grep) failed in "${root}"`,
+      hint: "Check that the path exists and is a readable directory; git's stderr is in the cause",
+      httpStatus: 500,
+      cause,
+    });
+  }
+}
