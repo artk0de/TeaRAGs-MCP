@@ -53,13 +53,6 @@ export interface ContainsDrillAnswer {
   budgetNotice?: string;
 }
 
-/**
- * The port request plus `untrackedPaths` — the field the orchestrator is adding
- * to `LiteralMatchRequest` on the WP1 branch (bd tea-rags-mcp-d0z7b.6). Drop
- * this intersection for `LiteralMatchRequest` once that port change lands.
- */
-type ContainsMatchRequest = LiteralMatchRequest & { untrackedPaths?: readonly string[] };
-
 type ContainsQdrant = Pick<QdrantPointReader, "scrollFiltered"> &
   Partial<Pick<QdrantPointReader, "servesRelativePathExact">>;
 
@@ -72,7 +65,7 @@ export class ContainsDrill {
 
   async execute(input: ContainsDrillInput, ctx: ExploreContext): Promise<ContainsDrillAnswer> {
     const untrackedPaths = await this.untrackedPathsOf(ctx);
-    const request: ContainsMatchRequest = {
+    const request: LiteralMatchRequest = {
       root: input.root,
       literals: input.literals,
       ignoreCase: input.ignoreCase,
