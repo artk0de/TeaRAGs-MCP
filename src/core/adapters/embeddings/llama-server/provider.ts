@@ -56,6 +56,7 @@ import { EmbeddingEndpointPool, parseEmbeddingEndpointList } from "../endpoint-p
 import { EmbeddingEndpointSlotLimiter } from "../endpoint-slot-limiter.js";
 import { describeConnectFailure, isConnectClassFailure, isTimeoutAbort } from "../utils/connect-failure.js";
 import { getModelDimensions, resolveStartingDimensions } from "../utils/model-dimensions.js";
+import { portAcceptsConnection } from "../utils/port-accepts-connection.js";
 import {
   LlamaServerContextOverflowError,
   LlamaServerModelMismatchError,
@@ -85,9 +86,21 @@ const HEALTH_PROBE_TIMEOUT_MS = 3_000;
 const FAILOVER_CONSECUTIVE_FAILURES_DEFAULT = 3;
 const UNAVAILABLE_RETRY_DEFAULT_BASE_DELAY_MS = 2_000;
 const UNAVAILABLE_RETRY_MAX_DELAY_MS = 30_000;
-/** Same request budget as the Ollama provider: 30s base + 200ms per text. */
+/**
+ * Floor of the request budget — the Ollama provider's 30s base + 200ms per
+ * text. A request on a slow endpoint gets more: see `requestDeadlineMs`.
+ */
 const REQUEST_BASE_TIMEOUT_MS = 30_000;
 const REQUEST_PER_TEXT_TIMEOUT_MS = 200;
+/**
+ * Per-request embedding speed assumed for an endpoint nothing has been measured
+ * on yet: a CPU-only llama-server sharing its threads over 4 slots (GitHub #11
+ * measured ~1.2k chars/s per request). A GPU endpoint is measured fast on its
+ * first success and drops to the floor.
+ */
+const UNMEASURED_REQUEST_CHARS_PER_SECOND = 1_000;
+/** Headroom of the deadline over the time the endpoint's measured speed predicts. */
+const REQUEST_DEADLINE_HEADROOM = 3;
 /** Width assumed before anyone could be asked (jina-v2-base-code, the default model). */
 const DEFAULT_DIMENSIONS = 768;
 
@@ -126,6 +139,13 @@ export interface LlamaServerEmbeddingsDeps {
    * course. Absent → no revive.
    */
   reviveEndpoints?: (endpoints: string[]) => Promise<boolean>;
+  /**
+   * Does the endpoint's port accept a TCP connection? Asked when `/health` or
+   * `/props` timed out, to tell a busy server (port accepts, the server is too
+   * loaded to answer in time) from a gone one (GitHub #11). Default: a TCP
+   * connect bounded by the health-probe timeout.
+   */
+  portAcceptsConnection?: (url: string) => Promise<boolean>;
 }
 
 interface LlamaServerEmbeddingsResponse {
@@ -266,6 +286,15 @@ export class LlamaServerEmbeddings implements EmbeddingProvider {
   private probeTimer?: ReturnType<typeof setInterval>;
   /** `/props` per endpoint; dropped when the endpoint fails (it may come back with another `-np`). */
   private readonly propsCache = new Map<string, Promise<LlamaServerProps | undefined>>();
+  /** Last `/props` each endpoint answered; stands in while a busy endpoint lets `/props` time out. */
+  private readonly lastKnownProps = new Map<string, LlamaServerProps>();
+  /**
+   * Speed a timed-out request proved an endpoint did NOT reach, per endpoint
+   * (chars sent / time waited). Caps the speed the next deadline assumes, so a
+   * retry gets a longer budget instead of the same one; cleared by a success.
+   */
+  private readonly timedOutCharsPerSecond = new Map<string, number>();
+  private readonly portAcceptsConnection: (url: string) => Promise<boolean>;
   /** Endpoints found serving another model, by URL → the GGUF they loaded. Never cleared. */
   private readonly servedModelMismatches = new Map<string, string>();
   /** Endpoints whose `/props` `model_path` has been judged already. */
@@ -308,6 +337,8 @@ export class LlamaServerEmbeddings implements EmbeddingProvider {
     this.fetchFn = deps.fetch ?? (async (input, init) => fetch(input, init));
     this.now = deps.now ?? Date.now;
     this.requestTimeoutSignal = deps.requestTimeoutSignal ?? ((ms) => AbortSignal.timeout(ms));
+    this.portAcceptsConnection =
+      deps.portAcceptsConnection ?? (async (url) => portAcceptsConnection(url, HEALTH_PROBE_TIMEOUT_MS));
     this.sleep = deps.sleep ?? (async (ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.startInterval = deps.setInterval ?? ((fn, ms) => setInterval(fn, ms));
     this.stopInterval =
@@ -588,6 +619,8 @@ export class LlamaServerEmbeddings implements EmbeddingProvider {
         batch.reduce((sum, t) => sum + t.length, 0),
         this.now() - started,
       );
+      // The success fed its (slow) speed into the pool's EWMA, which now carries the deadline.
+      this.timedOutCharsPerSecond.delete(url);
       if (this.downVerdictUrls.has(url)) this.withdrawDownVerdict(url);
       indices.forEach((index, k) => {
         vectors[index] = embeddings[k];
@@ -612,6 +645,36 @@ export class LlamaServerEmbeddings implements EmbeddingProvider {
     }
   }
 
+  /**
+   * Budget of one `POST /v1/embeddings` on `url`: the per-text floor, or the
+   * time the endpoint's speed predicts for `batch`'s characters ×
+   * {@link REQUEST_DEADLINE_HEADROOM}, whichever is longer. The speed is the
+   * pool's measured EWMA, capped by what a timed-out request proved the
+   * endpoint could not reach, and {@link UNMEASURED_REQUEST_CHARS_PER_SECOND}
+   * before anything was measured. Cost scales with text size, not count: on a
+   * CPU-only server 32 chunks of 4k chars never fit the per-text floor, and a
+   * retry under the same deadline timed out again (GitHub #11).
+   */
+  private requestDeadlineMs(url: string, batch: readonly string[]): number {
+    const floorMs = REQUEST_BASE_TIMEOUT_MS + batch.length * REQUEST_PER_TEXT_TIMEOUT_MS;
+    const measured = this.pool.snapshot().find((e) => e.url === url)?.charsPerSecond;
+    const charsPerSecond = Math.min(
+      measured ?? UNMEASURED_REQUEST_CHARS_PER_SECOND,
+      this.timedOutCharsPerSecond.get(url) ?? Number.POSITIVE_INFINITY,
+    );
+    const chars = batch.reduce((sum, text) => sum + text.length, 0);
+    const predictedMs = (chars * 1000) / charsPerSecond;
+    return Math.max(floorMs, Math.ceil(REQUEST_BASE_TIMEOUT_MS + predictedMs * REQUEST_DEADLINE_HEADROOM));
+  }
+
+  /** A request on `url` ran out its deadline after `elapsedMs`: the endpoint is slower than `batch`'s chars over that time. */
+  private noteRequestTimeout(url: string, batch: readonly string[], elapsedMs: number): void {
+    if (elapsedMs <= 0) return;
+    const chars = batch.reduce((sum, text) => sum + text.length, 0);
+    const ceiling = (chars * 1000) / elapsedMs;
+    this.timedOutCharsPerSecond.set(url, Math.min(ceiling, this.timedOutCharsPerSecond.get(url) ?? ceiling));
+  }
+
   /** One `POST /v1/embeddings`; classifies every failure into the three classes. */
   private async postEmbeddings(url: string, batch: string[]): Promise<number[][]> {
     // Retired as it was judged, possibly after this request's split was made.
@@ -627,9 +690,10 @@ export class LlamaServerEmbeddings implements EmbeddingProvider {
         headers: { "Content-Type": "application/json", ...this.authHeaders() },
         body: JSON.stringify({ input: batch, model: this.model }),
         // Armed here, under the caller's slot lease: the deadline counts server time only.
-        signal: this.requestTimeoutSignal(REQUEST_BASE_TIMEOUT_MS + batch.length * REQUEST_PER_TEXT_TIMEOUT_MS),
+        signal: this.requestTimeoutSignal(this.requestDeadlineMs(url, batch)),
       });
     } catch (error) {
+      if (isTimeoutAbort(error)) this.noteRequestTimeout(url, batch, elapsedMs());
       const code = errorCode(error);
       if (code === "ECONNREFUSED") throw new EndpointRequestFailure(url, "refused", error, elapsedMs());
       if (code !== undefined && SOCKET_RESET_CODES.has(code) && batch.length > 1) {
@@ -863,6 +927,15 @@ export class LlamaServerEmbeddings implements EmbeddingProvider {
         signal: AbortSignal.timeout(HEALTH_PROBE_TIMEOUT_MS),
       });
     } catch (error) {
+      if (isTimeoutAbort(error) && (await this.portAcceptsConnection(url))) {
+        // Busy, not down: the server is too loaded to answer within the probe
+        // timeout, and declaring it down would stall every call (GitHub #11).
+        this.log(
+          `[llama-server] ${url} did not answer /health in time but accepts connections — busy, kept in service`,
+        );
+        this.withdrawDownVerdict(url);
+        return true;
+      }
       if (isConnectClassFailure(error) || isTimeoutAbort(error)) this.recordDownVerdict(url, error);
       throw new LlamaServerProbeError(url, `${url} is unreachable: ${describeConnectFailure(error)}`, error);
     }
@@ -905,7 +978,10 @@ export class LlamaServerEmbeddings implements EmbeddingProvider {
         try {
           return await this.fetchFn(input, init);
         } catch (error) {
-          if (isConnectClassFailure(error) || isTimeoutAbort(error)) this.recordDownVerdict(url, error);
+          // A timeout on a port that accepts connections is a busy server, not a dead one (GitHub #11).
+          const dead =
+            isConnectClassFailure(error) || (isTimeoutAbort(error) && !(await this.portAcceptsConnection(url)));
+          if (dead) this.recordDownVerdict(url, error);
           throw error;
         }
       };
@@ -913,6 +989,16 @@ export class LlamaServerEmbeddings implements EmbeddingProvider {
       this.propsCache.set(url, pending);
     }
     const props = await pending;
+    if (props === undefined) {
+      const lastKnown = this.lastKnownProps.get(url);
+      if (lastKnown !== undefined) {
+        // No answer this time (busy) — keep the slots it last reported, and ask again next round.
+        if (this.propsCache.get(url) === pending) this.propsCache.delete(url);
+        return lastKnown;
+      }
+    } else {
+      this.lastKnownProps.set(url, props);
+    }
     this.checkServedModel(url, props);
     return props;
   }

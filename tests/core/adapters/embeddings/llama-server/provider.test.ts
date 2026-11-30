@@ -1475,4 +1475,234 @@ describe("LlamaServerEmbeddings", () => {
       expect(events).toHaveLength(2);
     });
   });
+
+  describe("busy endpoint is slow, not down (GitHub #11)", () => {
+    const timeoutAbort = (): DOMException =>
+      new DOMException("The operation was aborted due to timeout", "TimeoutError");
+    /** Texts of `chars` characters each; the leading digits keep `vectorFor` meaningful. */
+    const largeTexts = (n: number, chars: number): string[] =>
+      Array.from({ length: n }, (_, i) => `t${i}`.padEnd(chars, "x"));
+    const OLD_DEADLINE = (texts: number): number => 30_000 + texts * 200;
+
+    it("gives a large request on an endpoint of unknown speed more than the per-text deadline", async () => {
+      const cluster = fakeCluster({ [PEER_A]: healthy() });
+      const deadlines: number[] = [];
+      const fetchFn: typeof fetch = async (input, init) => {
+        if (requestUrl(input).endsWith("/v1/embeddings")) {
+          // The deadline is armed right before its request: pair them by position.
+          sizes.push((JSON.parse(init?.body as string) as { input: string[] }).input.length);
+        }
+        return cluster.fetch(input, init);
+      };
+      const sizes: number[] = [];
+      const provider = new LlamaServerEmbeddings(
+        MODEL,
+        undefined,
+        { unavailableRetryMaxWaitMs: 0 },
+        PEER_A,
+        undefined,
+        undefined,
+        {
+          fetch: fetchFn,
+          ...fakeTime().deps,
+          log: () => {},
+          requestTimeoutSignal: (ms) => {
+            deadlines.push(ms);
+            return AbortSignal.timeout(ms);
+          },
+        },
+      );
+
+      // Chunks of ~4k chars — the CPU-host requests of the issue that never fit their per-text deadline.
+      await provider.embedBatch(largeTexts(32, 4_000));
+
+      expect(deadlines.length).toBeGreaterThan(0);
+      deadlines.forEach((deadline, i) => {
+        expect(deadline).toBeGreaterThan(OLD_DEADLINE(sizes[i]));
+      });
+    });
+
+    it("retries a timed-out request with a longer deadline instead of the same one", async () => {
+      const time = fakeTime();
+      const cluster = fakeCluster({ [PEER_A]: healthy() });
+      const deadlines: number[] = [];
+      let timedOut = false;
+      const fetchFn: typeof fetch = async (input, init) => {
+        if (requestUrl(input).endsWith("/v1/embeddings") && !timedOut) {
+          timedOut = true;
+          time.advance(deadlines[deadlines.length - 1]);
+          throw timeoutAbort();
+        }
+        return cluster.fetch(input, init);
+      };
+      const provider = new LlamaServerEmbeddings(
+        MODEL,
+        undefined,
+        { failoverConsecutiveFailures: 3, unavailableRetryMaxWaitMs: 3_600_000 },
+        PEER_A,
+        undefined,
+        undefined,
+        {
+          fetch: fetchFn,
+          ...time.deps,
+          log: () => {},
+          requestTimeoutSignal: (ms) => {
+            deadlines.push(ms);
+            return AbortSignal.timeout(ms);
+          },
+        },
+      );
+
+      await provider.embedBatch(largeTexts(4, 4_000));
+
+      // The timed-out micro-batch returns to the front of the queue: deadlines[1] is its retry.
+      expect(deadlines[1]).toBeGreaterThan(deadlines[0]);
+    });
+
+    it("keeps the per-text deadline on an endpoint measured fast", async () => {
+      const time = fakeTime();
+      const cluster = fakeCluster({ [PEER_A]: healthy() });
+      const deadlines: number[] = [];
+      const sizes: number[] = [];
+      const fetchFn: typeof fetch = async (input, init) => {
+        // 1ms per request: a GPU-class endpoint embedding megabytes per second.
+        if (requestUrl(input).endsWith("/v1/embeddings")) {
+          sizes.push((JSON.parse(init?.body as string) as { input: string[] }).input.length);
+          time.advance(1);
+        }
+        return cluster.fetch(input, init);
+      };
+      const provider = new LlamaServerEmbeddings(
+        MODEL,
+        undefined,
+        { unavailableRetryMaxWaitMs: 0 },
+        PEER_A,
+        undefined,
+        undefined,
+        {
+          fetch: fetchFn,
+          ...time.deps,
+          log: () => {},
+          requestTimeoutSignal: (ms) => {
+            deadlines.push(ms);
+            return AbortSignal.timeout(ms);
+          },
+        },
+      );
+
+      await provider.embedBatch(largeTexts(32, 4_000));
+      const measuredFrom = deadlines.length;
+      await provider.embedBatch(largeTexts(32, 4_000));
+
+      expect(deadlines.length).toBeGreaterThan(measuredFrom);
+      for (let i = measuredFrom; i < deadlines.length; i++) expect(deadlines[i]).toBe(OLD_DEADLINE(sizes[i]));
+    });
+
+    it("a /health timeout on a port that accepts connections keeps the endpoint healthy and leaves no verdict", async () => {
+      const time = fakeTime();
+      const dir = mkdtempSync(join(tmpdir(), "llama-verdicts-"));
+      try {
+        const verdicts = () =>
+          new EmbeddingEndpointDownVerdictStore(join(dir, "embedding-endpoint-health.json"), { now: time.deps.now });
+        const fetchFn = async (): Promise<Response> => {
+          throw timeoutAbort();
+        };
+        const provider = new LlamaServerEmbeddings(
+          MODEL,
+          undefined,
+          { failoverConsecutiveFailures: 3 },
+          PEER_A,
+          undefined,
+          undefined,
+          {
+            fetch: fetchFn as unknown as typeof globalThis.fetch,
+            ...time.deps,
+            log: () => {},
+            endpointDownVerdicts: verdicts(),
+            portAcceptsConnection: async () => true,
+          },
+        );
+
+        expect(await provider.checkHealth()).toBe(true);
+        expect(verdicts().liveVerdicts()).toEqual([]);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
+    it("a /health timeout on a port that accepts no connection is still a down endpoint", async () => {
+      const time = fakeTime();
+      const fetchFn = async (): Promise<Response> => {
+        throw timeoutAbort();
+      };
+      const provider = new LlamaServerEmbeddings(
+        MODEL,
+        undefined,
+        { failoverConsecutiveFailures: 3 },
+        PEER_A,
+        undefined,
+        undefined,
+        {
+          fetch: fetchFn as unknown as typeof globalThis.fetch,
+          ...time.deps,
+          log: () => {},
+          portAcceptsConnection: async () => false,
+        },
+      );
+
+      expect(await provider.checkHealth()).toBe(false);
+      expect(provider.getPrimaryUnavailableReason()).toContain("timed out");
+    });
+
+    it("a /props timeout on a busy endpoint keeps its last known slot count and leaves no verdict", async () => {
+      const time = fakeTime();
+      const dir = mkdtempSync(join(tmpdir(), "llama-verdicts-"));
+      try {
+        const verdicts = () =>
+          new EmbeddingEndpointDownVerdictStore(join(dir, "embedding-endpoint-health.json"), { now: time.deps.now });
+        const cluster = fakeCluster({ [PEER_A]: healthy({ total_slots: 2 }) });
+        let failed = false;
+        let inFlight = 0;
+        let peakAfterFailure = 0;
+        const fetchFn: typeof fetch = async (input, init) => {
+          const target = requestUrl(input);
+          if (target.endsWith("/props") && failed) throw timeoutAbort();
+          if (target.endsWith("/v1/embeddings")) {
+            if (!failed) {
+              failed = true;
+              return new Response("busy", { status: 503 });
+            }
+            inFlight += 1;
+            peakAfterFailure = Math.max(peakAfterFailure, inFlight);
+            await new Promise((resolve) => setTimeout(resolve, 5));
+            inFlight -= 1;
+          }
+          return cluster.fetch(input, init);
+        };
+        const provider = new LlamaServerEmbeddings(
+          MODEL,
+          undefined,
+          { failoverConsecutiveFailures: 3, unavailableRetryMaxWaitMs: 60_000 },
+          PEER_A,
+          undefined,
+          undefined,
+          {
+            fetch: fetchFn,
+            ...time.deps,
+            log: () => {},
+            endpointDownVerdicts: verdicts(),
+            portAcceptsConnection: async () => true,
+          },
+        );
+
+        const results = await provider.embedBatch(texts(8));
+
+        expect(results.map((r) => r.embedding[0])).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+        expect(peakAfterFailure).toBe(2);
+        expect(verdicts().liveVerdicts()).toEqual([]);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  });
 });
