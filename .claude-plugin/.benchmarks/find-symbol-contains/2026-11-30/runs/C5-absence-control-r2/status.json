@@ -1,0 +1,8 @@
+{
+  "case": "C5-absence-control",
+  "run": "r2",
+  "rc": 0,
+  "wall_seconds": 11.8,
+  "plugin": "/Users/artk0re/Dev/Tools/tea-rags-mcp/.claude/worktrees/agent-a59099f49dc027417/.claude-plugin/tea-rags",
+  "cwd": "/tmp/fs-contains-eval/C5-absence-control-r2-20261130-221215/workspace"
+}

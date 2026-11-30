@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Fixture-only stdio MCP for the find_symbol(contains:) routing evals.
+
+Tool names, descriptions and input schemas are the REAL ones dumped from this
+worktree's build (tools.json); the server instructions are the real compiled
+core (instructions.txt). Answers are computed from the case's fixture files and
+chunk table, never from grading data (the fixture holds no expectations).
+"""
+import argparse
+import fnmatch
+import json
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--fixture", required=True)
+    ap.add_argument("--audit", required=True)
+    opts = ap.parse_args()
+    fx = json.loads(Path(opts.fixture).read_text())
+    files, chunks = fx["files"], fx["chunks"]
+    cwd, alias = fx["cwd"], fx["alias"]
+    tools = json.loads((HERE / "tools.json").read_text())
+    instructions = (HERE / "instructions.txt").read_text()
+
+    def tree():
+        return {"tree": cwd, "project": alias}
+
+    def body(c):
+        lines = files[c["path"]].splitlines()
+        return "\n".join(lines[c["start"] - 1:c["end"]])
+
+    def row(c, **extra):
+        return dict(relativePath=c["path"], symbolId=c["id"], startLine=c["start"], endLine=c["end"],
+                    content=body(c), **extra)
+
+    def covering(path, n):
+        best = None
+        for c in chunks:
+            if c["path"] == path and c["start"] <= n <= c["end"]:
+                if best is None or (c["end"] - c["start"]) < (best["end"] - best["start"]):
+                    best = c
+        return best
+
+    def contains(args):
+        lits = args["contains"]
+        lits = [lits] if isinstance(lits, str) else list(lits)
+        ic = bool(args.get("ignoreCase"))
+        pat = args.get("pathPattern")
+        indexed = {c["path"] for c in chunks}
+        members, uncovered, total = {}, {}, 0
+        for path, text in files.items():
+            if pat and not fnmatch.fnmatch(path, pat):
+                continue
+            for n, line in enumerate(text.splitlines(), 1):
+                hay = line.lower() if ic else line
+                if not any((l.lower() if ic else l) in hay for l in lits):
+                    continue
+                total += 1
+                c = covering(path, n) if path in indexed else None
+                if c is None:
+                    uncovered.setdefault(path, []).append(n)
+                else:
+                    members.setdefault(c["id"], (c, []))[1].append(n)
+        rows = [row(c, hitLines=hits) for c, hits in members.values()][: int(args.get("limit") or 10)]
+        return {"results": rows,
+                "contains": {"totalHits": total, "totalMembers": len(members), "truncated": False,
+                             "uncovered": [{"relativePath": p, "lines": ls} for p, ls in uncovered.items()]},
+                "workingTree": tree()}
+
+    def find_symbol(args):
+        if "contains" in args:
+            return contains(args)
+        ids = args.get("symbols") or ([args["symbol"]] if args.get("symbol") else [])
+        if ids:
+            out = []
+            for i in ids:
+                hit = [c for c in chunks if c["id"] == i or c["id"].endswith(i) or c["path"] == i]
+                out += [row(c) for c in hit]
+            return {"results": out, "workingTree": tree()}
+        rel = args.get("relativePath")
+        if rel in files:
+            return {"results": [{"relativePath": rel, "kind": "file", "startLine": 1,
+                                 "endLine": len(files[rel].splitlines()), "content": files[rel]}],
+                    "workingTree": tree()}
+        if rel:
+            sub = sorted(p for p in files if p.startswith(rel.rstrip("/") + "/"))
+            return {"results": [{"relativePath": rel, "kind": "directory", "files": sub}], "workingTree": tree()}
+        return {"results": [], "empty": {"reason": "noMatch"}, "workingTree": tree()}
+
+    def search(args):
+        q = str(args.get("query", "")).lower().replace("|||", " ")
+        words = [w for w in q.replace("|", " ").split() if len(w) > 2]
+        scored = []
+        for c in chunks:
+            b = body(c).lower()
+            s = sum(b.count(w) for w in words)
+            if s:
+                scored.append((s, c))
+        scored.sort(key=lambda t: -t[0])
+        meta = args.get("metaOnly")
+        res = [dict(relativePath=c["path"], symbolId=c["id"], startLine=c["start"], endLine=c["end"],
+                    **({} if meta else {"content": body(c)})) for _, c in scored[: int(args.get("limit") or 5)]]
+        return {"results": res, "workingTree": tree()}
+
+    handlers = {"find_symbol": find_symbol, "semantic_search": search, "hybrid_search": search,
+                "find_similar": search,
+                "get_callers": lambda a: {"results": [], "workingTree": tree()},
+                "get_callees": lambda a: {"results": [], "workingTree": tree()}}
+
+    for line in sys.stdin:
+        req = json.loads(line)
+        if "id" not in req:
+            continue
+        m = req.get("method")
+        if m == "initialize":
+            result = {"protocolVersion": "2024-11-05", "capabilities": {"tools": {}},
+                      "serverInfo": {"name": "tea-rags", "version": "fixture"}, "instructions": instructions}
+        elif m == "tools/list":
+            result = {"tools": tools}
+        elif m == "tools/call":
+            name, args = req["params"]["name"], req["params"].get("arguments") or {}
+            out = handlers.get(name, lambda a: {"error": "unsupported in fixture"})(args)
+            with open(opts.audit, "a") as fh:
+                fh.write(json.dumps({"t": time.time(), "tool": name, "args": args}) + "\n")
+            result = {"content": [{"type": "text", "text": json.dumps(out)}]}
+        else:
+            result = {}
+        print(json.dumps({"jsonrpc": "2.0", "id": req["id"], "result": result}), flush=True)
+
+
+if __name__ == "__main__":
+    main()
