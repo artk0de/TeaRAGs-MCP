@@ -18,7 +18,16 @@ import { runMigrations } from "../../../../src/core/domains/maintenance/migratio
 //       null-target persistence since rtp6v, in-batch dedupe, cross-file dedupe),
 //   (b) the batching mechanism itself (prepared-statement count),
 //   (c) chunk-boundary completeness (batch > one statement),
-//   (d) a generous perf smoke as a ~100 rows/sec regression canary.
+//   (d) the batching invariant at scale: 10k edges cost at most one statement
+//       per edge-insert chunk on top of the file's fixed per-file statements.
+// Throughput (rows/sec) is environment-dependent and lives in
+// benchmarks/ndr8u-batched-edge-writes-throughput.mjs, not in this suite
+// (bd tea-rags-mcp-ndr8u).
+
+// Mirrors the non-exported `EDGE_INSERT_CHUNK_ROWS` in
+// src/core/adapters/duckdb/graph-session.ts — rows per multi-row INSERT.
+const EDGE_INSERT_CHUNK_ROWS = 200;
+
 describe("DuckDbGraphClient — batched edge writes in upsertFile (f2jsb)", () => {
   let dir: string;
   let db: DuckDbGraphClient;
@@ -239,7 +248,16 @@ describe("DuckDbGraphClient — batched edge writes in upsertFile (f2jsb)", () =
     destroySpy.mockRestore();
   });
 
-  it("inserts 10_000 method edges through upsertFile in bounded time (perf smoke)", async () => {
+  it("writes 10_000 method edges in ceil(N / chunk) insert statements on top of the per-file fixed cost", async () => {
+    // The fixed per-file cost (one scope read per reconciled table + the file
+    // row) is measured, not hard-coded: a fresh file with no edges pays exactly
+    // it. The per-row path would add one statement per edge (>= 10_000); the
+    // batched path adds ceil(N / EDGE_INSERT_CHUNK_ROWS).
+    const destroySpy = vi.spyOn(DuckDBPreparedStatement.prototype, "destroySync");
+    await db.upsertFile({ relPath: "app/empty.rb", language: "ruby" }, { fileEdges: [], methodEdges: [] });
+    const fixedPerFileStatements = destroySpy.mock.calls.length;
+    destroySpy.mockClear();
+
     const N = 10_000;
     const methodEdges = Array.from({ length: N }, (_, i) => ({
       sourceSymbolId: `S#m${i}`,
@@ -247,19 +265,14 @@ describe("DuckDbGraphClient — batched edge writes in upsertFile (f2jsb)", () =
       targetRelPath: "app/t.rb",
       callExpression: `t${i}()`,
     }));
-    const t0 = performance.now();
     await db.upsertFile({ relPath: "app/s.rb", language: "ruby" }, { fileEdges: [], methodEdges });
-    const elapsedMs = performance.now() - t0;
+    const statements = destroySpy.mock.calls.length;
+    destroySpy.mockRestore();
 
-    const rows = await db.queryAll<{ n: number | bigint }>("SELECT COUNT(*) AS n FROM cg_symbols_edges_method");
+    const rows = await db.queryAll<{ n: number | bigint }>(
+      "SELECT COUNT(*) AS n FROM cg_symbols_edges_method WHERE source_rel_path = 'app/s.rb'",
+    );
     expect(Number(rows[0].n)).toBe(N);
-    // Generous bound to avoid CI flakes: the point is catching a return to
-    // ~100 rows/sec (10k edges would take ~100s), not micro-benchmarking.
-    // Batched path lands this well under a second locally; the old per-row
-    // path took ~7s.
-    expect(
-      elapsedMs,
-      `10k method edges took ${Math.round(elapsedMs)}ms (~${Math.round(N / (elapsedMs / 1000))} rows/sec)`,
-    ).toBeLessThan(15_000);
+    expect(statements).toBeLessThanOrEqual(fixedPerFileStatements + Math.ceil(N / EDGE_INSERT_CHUNK_ROWS));
   }, 30_000);
 });
