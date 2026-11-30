@@ -84,10 +84,26 @@ describe("foldCallerParamTypes (2m83f.44)", () => {
     expect(evidence["W#p"].record).toMatchObject({ typedCallers: 2, untypedCallers: 0 });
   });
 
-  it("disagreeing callers type nothing but keep every type as evidence", () => {
+  // bd tea-rags-mcp-m99j1.2.1 — typed callers that disagree used to type
+  // nothing. With no untyped caller among them the parameter is their union and
+  // dispatches as a cone; one untyped caller may pass a class outside the set,
+  // so beside one there is no union to type (no partial unions), and only a
+  // class or an instance is an arm.
+  it("disagreeing typed callers type the parameter as their union; beside an untyped caller, or with a non-class type, nothing", () => {
     const evidence = foldCallerParamTypes([site("W#p", invoice), site("W#p", client)]);
-    expect(agreedCallerParamTypes(evidence)).toEqual({});
-    expect(evidence["W#p"].record.types).toEqual([invoice, client]);
+    expect(agreedCallerParamTypes(evidence)).toEqual({
+      "W#p": { record: { form: "union", members: [invoice, client] } },
+    });
+    expect(evidence["W#p"].record).toMatchObject({ types: [invoice, client], typedCallers: 2, untypedCallers: 0 });
+
+    const partial = foldCallerParamTypes([site("W#p", invoice), site("W#p", client), site("W#p", null)]);
+    expect(agreedCallerParamTypes(partial)).toEqual({});
+    expect(partial["W#p"].record).toMatchObject({ typedCallers: 2, untypedCallers: 1 });
+
+    const batch: TypeRef = { form: "container", element: invoice };
+    const mixed = foldCallerParamTypes([site("W#p", invoice), site("W#p", batch)]);
+    expect(agreedCallerParamTypes(mixed)).toEqual({});
+    expect(mixed["W#p"].record.types).toEqual([invoice, batch]);
   });
 
   it("untyped callers do not veto while they do not outnumber the typed ones", () => {

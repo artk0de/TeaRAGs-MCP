@@ -10,6 +10,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { KnownTargetCallArgs, LocalBinding } from "../../../../../../src/core/contracts/types/codegraph.js";
+import type { TypeRef } from "../../../../../../src/core/contracts/types/language.js";
 import {
   deriveClassFieldTypesFromParams,
   foldKnownTargetParamTypes,
@@ -164,6 +165,17 @@ describe("seedParamLocalBindings (bvalc)", () => {
   it("marks a class-valued parameter so a call on it resolves statically", () => {
     const out = seedParamLocalBindings(undefined, { klass: { form: "class", name: "Firm" } }, 3);
     expect(out).toEqual({ klass: [{ line: 3, type: "Firm", valueKind: "class" }] });
+  });
+
+  // bd tea-rags-mcp-m99j1.2.1 — a parameter its callers type as a union rides
+  // the binding the way the walker spells a YARD `[A, B]` one: `type` names the
+  // first arm, `typeRef` carries the union the dispatch components read.
+  it("seeds a union-valued parameter as the walker spells a YARD union, and still seeds no container", () => {
+    const union: TypeRef = { form: "union", members: [FIRM, USER] };
+    expect(seedParamLocalBindings(undefined, { record: union }, 10)).toEqual({
+      record: [{ line: 10, type: "Firm", typeRef: union }],
+    });
+    expect(seedParamLocalBindings(undefined, { batch: { form: "container", element: FIRM } }, 10)).toBeUndefined();
   });
 });
 

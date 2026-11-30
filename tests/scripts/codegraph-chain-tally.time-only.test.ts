@@ -505,6 +505,71 @@ describe("codegraph-chain-tally onSite observer (m99j1.2.3)", () => {
 });
 
 /**
+ * bd tea-rags-mcp-m99j1.2.1 — production types a parameter from its callers
+ * before pass-2 resolves a single edge (`runCallerParamPass`, bd
+ * tea-rags-mcp-2m83f.44). The harness resolved without it, so every number it
+ * reported sat below what an index holds. `callerParams: true` runs the pass the
+ * way production does: the scored files as a spill, observed through the
+ * runner's own `observeCallerArgs`.
+ */
+describe("codegraph-chain-tally callerParams (m99j1.2.1)", () => {
+  let corpus: string;
+
+  function write(relPath: string, content: string): void {
+    const absolute = join(corpus, relPath);
+    mkdirSync(dirname(absolute), { recursive: true });
+    writeFileSync(absolute, content, "utf8");
+  }
+
+  beforeAll(() => {
+    corpus = mkdtempSync(join(tmpdir(), "chain-tally-caller-params-"));
+    write(
+      "app/maker.rb",
+      [
+        "class Maker",
+        "  # `item` is typed by nothing here: only its one caller passes a Widget.",
+        "  def polish(item)",
+        "    item.spin",
+        "  end",
+        "",
+        "  def go",
+        "    polish(Widget.new)",
+        "  end",
+        "end",
+        "",
+      ].join("\n"),
+    );
+    write("app/widget.rb", ["class Widget", "  def spin", "    1", "  end", "end", ""].join("\n"));
+    write("app/other.rb", ["class Other", "  def spin", "    2", "  end", "end", ""].join("\n"));
+  });
+
+  afterAll(() => {
+    rmSync(corpus, { recursive: true, force: true });
+  });
+
+  const spinEdges = async (callerParams: boolean): Promise<{ kind: string; target: string | null }[]> => {
+    const harness = await run(corpus, "ruby", null, Number.MAX_SAFE_INTEGER, true, true, {
+      timeOnly: true,
+      callerParams,
+    });
+    const row = harness.rows.find((candidate) => candidate.callText === "item.spin");
+    // An exact edge carries no `edgeKind`; the dump renders it as `exact`.
+    return (row?.runnerEdges ?? []).map((edge) => ({ kind: edge.edgeKind ?? "exact", target: edge.targetSymbolId }));
+  };
+
+  it("without the pass the untyped parameter fans `item.spin` out to both namesakes", async () => {
+    expect(await spinEdges(false)).toEqual([
+      { kind: "dynamic", target: "Other#spin" },
+      { kind: "dynamic", target: "Widget#spin" },
+    ]);
+  }, 60_000);
+
+  it("with the pass the caller's argument types the parameter: one exact edge to Widget#spin", async () => {
+    expect(await spinEdges(true)).toEqual([{ kind: "exact", target: "Widget#spin" }]);
+  }, 60_000);
+});
+
+/**
  * bd tea-rags-mcp-c6xuu — the three counting paths pkfi7 left the harness
  * short of. Production resolves a dispatch-table site (`CallRef.dispatch`,
  * which the Python dict-table walker emits, bd pbwd) through `resolveDispatch`
@@ -644,4 +709,131 @@ describe("describeRustSignatures", () => {
     );
     expect(line).toBe("RUST-SIGNATURES table undefined · std absent · deps 0 · missing 1");
   });
+});
+
+/**
+ * bd tea-rags-mcp-m99j1.2.1 — two ways a parameter stays untyped although its
+ * callers say what it holds. Typed callers that disagree now type it as their
+ * union (unless any caller is untyped), and a call site resolved through CONE
+ * edges feeds its arguments to every arm, as an exact site does to its callee.
+ */
+describe("codegraph-chain-tally callerParams — unions and cone-edge callers (m99j1.2.1)", () => {
+  let corpus: string;
+
+  function write(relPath: string, content: string): void {
+    const absolute = join(corpus, relPath);
+    mkdirSync(dirname(absolute), { recursive: true });
+    writeFileSync(absolute, content, "utf8");
+  }
+
+  beforeAll(() => {
+    corpus = mkdtempSync(join(tmpdir(), "chain-tally-caller-unions-"));
+    // `keys` is a Ruby core member: on an untyped receiver the name match
+    // declines it, so only a typed receiver reaches these defs.
+    write(
+      "app/kinds.rb",
+      [
+        "class Widget",
+        "  def keys",
+        "    1",
+        "  end",
+        "",
+        "  def report(item)",
+        "    item.keys",
+        "  end",
+        "end",
+        "",
+      ].join("\n"),
+    );
+    write(
+      "app/other.rb",
+      [
+        "class Other",
+        "  def keys",
+        "    2",
+        "  end",
+        "",
+        "  def report(item)",
+        "    item.keys",
+        "  end",
+        "end",
+        "",
+      ].join("\n"),
+    );
+    write(
+      "app/polish.rb",
+      [
+        "class Polish",
+        "  # `item` is typed by nothing here: one caller passes a Widget, one an Other.",
+        "  def polish(item)",
+        "    item.keys",
+        "  end",
+        "end",
+        "",
+      ].join("\n"),
+    );
+    write(
+      "app/callers.rb",
+      [
+        "class A",
+        "  def go",
+        "    Polish.new.polish(Widget.new)",
+        "  end",
+        "end",
+        "",
+        "class B",
+        "  def go",
+        "    Polish.new.polish(Other.new)",
+        "  end",
+        "end",
+        "",
+      ].join("\n"),
+    );
+    write(
+      "app/use.rb",
+      [
+        "class Use",
+        "  # @param item [Widget, Other]",
+        "  def run(item)",
+        "    item.report(Widget.new)",
+        "  end",
+        "end",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  afterAll(() => {
+    rmSync(corpus, { recursive: true, force: true });
+  });
+
+  /** The edges of the one `item.keys` site written in `relPath`. */
+  const edgesOf = async (
+    relPath: string,
+    callerParams: boolean,
+  ): Promise<{ kind: string; target: string | null }[]> => {
+    const harness = await run(corpus, "ruby", null, Number.MAX_SAFE_INTEGER, true, true, {
+      timeOnly: true,
+      callerParams,
+    });
+    const row = harness.rows.find((candidate) => candidate.relPath === relPath && candidate.callText === "item.keys");
+    return (row?.runnerEdges ?? []).map((edge) => ({ kind: edge.edgeKind ?? "exact", target: edge.targetSymbolId }));
+  };
+
+  it("callers passing different classes type the parameter as their union, which dispatches as a cone", async () => {
+    expect(await edgesOf("app/polish.rb", false)).toEqual([]);
+    expect(await edgesOf("app/polish.rb", true)).toEqual([
+      { kind: "cone", target: "Widget#keys" },
+      { kind: "cone", target: "Other#keys" },
+    ]);
+  }, 60_000);
+
+  it("a call resolved through cone edges feeds its arguments to every arm", async () => {
+    // `item.report(Widget.new)` reaches Widget#report and Other#report as cone
+    // edges; each arm's `item` is then the Widget every caller passes.
+    expect(await edgesOf("app/kinds.rb", false)).toEqual([]);
+    expect(await edgesOf("app/other.rb", false)).toEqual([]);
+    expect(await edgesOf("app/kinds.rb", true)).toEqual([{ kind: "exact", target: "Widget#keys" }]);
+    expect(await edgesOf("app/other.rb", true)).toEqual([{ kind: "exact", target: "Widget#keys" }]);
+  }, 60_000);
 });

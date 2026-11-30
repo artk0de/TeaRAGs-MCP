@@ -141,15 +141,24 @@ describe("CodegraphEnrichmentProvider — parameter receivers typed from callers
     expect(targetsOf(edges, "Builder#build", "klass.make")).toEqual(["MakerA.make"]);
   });
 
-  it("a literal argument is typed evidence: it disagrees with a project type (2m83f.49)", async () => {
+  // bd tea-rags-mcp-m99j1.2.1 — typed callers that disagree type the UNION of
+  // their classes (no caller here is untyped), so the call reaches every arm
+  // that answers. Both pins used to assert the untyped reading (`.not`); each
+  // now names the arms reached, which is also what tells a union from the first
+  // caller's class read alone. The next hop (`record.firm.name`) is not asserted:
+  // a chain through a union receiver is untyped today, as it is for a YARD one.
+  it("a literal argument is typed evidence: its class is an arm of the union (2m83f.49)", async () => {
     worker("Literal", "record");
+    // A project def on the literal's class: the union reaches two arms where
+    // Invoice read alone would reach one.
+    write("integer.rb", ["class Integer", "  def firm", "    Office.new", "  end", "end"]);
     write("delta_job.rb", ["class DeltaJob", "  def run", "    Literal.new.perform(Invoice.new)", "  end", "end"]);
     write("eps_job.rb", ["class EpsJob", "  def run", "    Literal.new.perform(42)", "  end", "end"]);
     const edges = await run();
-    expect(targetsOf(edges, "Literal#perform", "record.firm")).not.toEqual(["Invoice#firm"]);
+    expect(targetsOf(edges, "Literal#perform", "record.firm")).toEqual(["Integer#firm", "Invoice#firm"]);
   });
 
-  it("callers that disagree type nothing: the call keeps its untyped reading", async () => {
+  it("callers that disagree type the union: the call reaches every arm that answers", async () => {
     worker("Mixed", "record");
     write("gamma_job.rb", [
       "class GammaJob",
@@ -162,9 +171,7 @@ describe("CodegraphEnrichmentProvider — parameter receivers typed from callers
       "end",
     ]);
     const edges = await run();
-    expect(targetsOf(edges, "Mixed#perform", "record.firm")).not.toEqual(["Invoice#firm"]);
-    expect(targetsOf(edges, "Mixed#perform", "record.firm")).not.toEqual(["Client#firm"]);
-    expect(targetsOf(edges, "Mixed#perform", "record.firm.name")).not.toEqual(["Firm#name"]);
+    expect(targetsOf(edges, "Mixed#perform", "record.firm")).toEqual(["Client#firm", "Invoice#firm"]);
   });
 
   it("binds a keyword argument to the keyword parameter of the same name", async () => {

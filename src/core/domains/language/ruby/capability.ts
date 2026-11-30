@@ -174,6 +174,11 @@ export const capability: LanguageCapability = {
   // `%w[...]` / `%i(...)` literal; only a def on a reopened core class answers
   // (`String#blank?`). A declined call is `coreAmbiguous` or `externalSkipped`; a
   // walker-11 index keeps the wrong-type `dynamic` edges until a recompute.
+  // Same walker 12, bd tea-rags-mcp-m99j1.2.1 — callers that pass different
+  // classes type a parameter as their UNION (none untyped), a call resolved
+  // through cone edges feeds its arguments to every arm, and a union-bound
+  // receiver is never read as its first arm (no file-only edge into that arm's
+  // file for a member no arm defines). A walker-11 index keeps those edges.
   // chunking 3: bd tea-rags-mcp-k0602 — a `.rake` file is chunked as the Rake DSL: one
   // `function` chunk per task / multitask / file / rule, addressed by its namespace-qualified
   // Rake name (`billing:sync`), `desc` attached; a chunking-2 index holds a `.rake` file

@@ -63,14 +63,21 @@
  *   env -u NODE_OPTIONS npx tsx scripts/codegraph-chain-tally.ts \
  *     --corpus <abs path> --lang ruby --quiet --time-only [--ts-checker=off]
  *
+ * `--caller-params` types parameters from callers before the sites are scored,
+ * the pass production runs before pass-2 (bd tea-rags-mcp-2m83f.44); without it
+ * the harness reports what an index built before that pass held. The pass's own
+ * counters print as a `CALLER PARAM TYPES` block.
+ *
  * `env -u NODE_OPTIONS` is not decoration: this machine carries a fish universal
  * `--max_old_space_size=8192`, and a process-wide heap ceiling silently
  * overrides the per-worker one, so three languages measured under it get three
  * different effective ceilings.
  */
 
-import { readFileSync, writeFileSync } from "node:fs";
-import { extname, resolve as resolvePath, sep } from "node:path";
+import { createWriteStream, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { extname, join, resolve as resolvePath, sep } from "node:path";
+import { finished } from "node:stream/promises";
 
 import {
   collectDependencyManifestSources,
@@ -94,6 +101,7 @@ import {
   type CallContext,
   type CallRef,
   type FileExtraction,
+  type GlobalSymbolTable,
   type GraphEdges,
   type SymbolResolutionTarget,
 } from "../src/core/contracts/types/codegraph.js";
@@ -127,6 +135,8 @@ import {
   collectSchemaColumnSources,
   collectStructuralConformanceDerivers,
 } from "../src/core/domains/trajectory/codegraph/exclusion/index.js";
+import { runCallerParamPass } from "../src/core/domains/trajectory/codegraph/symbols/caller-param-pass.js";
+import type { CallerParamTypes } from "../src/core/domains/trajectory/codegraph/symbols/caller-param-types.js";
 import { absorbPass1FileState } from "../src/core/domains/trajectory/codegraph/symbols/extraction-sink.js";
 import { CODEGRAPH_LANGUAGES } from "../src/core/domains/trajectory/codegraph/symbols/provider.js";
 import { RECEIVER_KINDS, type ReceiverKind } from "../src/core/domains/trajectory/codegraph/symbols/receiver-kind.js";
@@ -138,6 +148,7 @@ import {
 import {
   CodegraphRunState,
   emptyReceiverKindTally,
+  type CallerParamTypingStats,
   type ReceiverKindTally,
 } from "../src/core/domains/trajectory/codegraph/symbols/run-state.js";
 import { InMemoryGlobalSymbolTable } from "../src/core/domains/trajectory/codegraph/symbols/symbol-table.js";
@@ -561,6 +572,10 @@ export interface RunResult {
   timeOnly: boolean;
   /** Wall/heap accounting, present only under `--timing` (which `--time-only` implies). */
   timing?: ChainTallyTiming;
+  /** Under `--caller-params`: the pass's own counters. */
+  callerParamTyping?: CallerParamTypingStats;
+  /** Under `--caller-params`: what every caller said about each parameter (`--caller-params-out`). */
+  callerParamEvidence?: CallerParamTypes;
   /**
    * `--kind-stats`: the per-receiver-kind counters `cg_run_stats` persists,
    * recomputed OFFLINE (bd tea-rags-mcp-1v12o.3). Every counter comes from the
@@ -650,6 +665,13 @@ export interface ChainTallyRunOptions {
    * `ctx` it was reached on, and a per-site evidence probe reads that context.
    */
   onSite?: (site: TallySite) => void;
+  /**
+   * Type parameters from callers before the sites are scored, as production
+   * does before pass-2 (bd tea-rags-mcp-2m83f.44, harness parity bd
+   * tea-rags-mcp-m99j1.2.1). Off by default: without it the harness resolves
+   * what an index built before the pass held.
+   */
+  callerParams?: boolean;
   /**
    * Hand the Rust resolver the rustc call-site driver source (bd s3i8m T8) and
    * await `warmResolvePass()` before `prepareResolvePass()`, timing the warm
@@ -825,6 +847,36 @@ export function describeRustSignatures(sources: RustExternalSignatureSources, ro
   return `RUST-SIGNATURES table ${identity} · std ${found.std?.cacheKey ?? "absent"} · ${deps}`;
 }
 
+/**
+ * Type parameters from callers the way production does before pass-2 (bd
+ * tea-rags-mcp-2m83f.44): the scored files as an NDJSON spill, observed through
+ * the runner's own `observeCallerArgs`, folded by `runCallerParamPass`. The
+ * harness walks the whole corpus, so no file is unwalked: nothing is persisted
+ * and nothing is appended to the spill.
+ */
+async function typeParamsFromCallers(
+  scored: readonly FileExtraction[],
+  runner: CallEdgeResolutionRunner,
+  runState: CodegraphRunState,
+  symbolTable: GlobalSymbolTable,
+): Promise<void> {
+  const spillPath = join(tmpdir(), `codegraph-chain-tally-spill-${process.pid}.ndjson`);
+  try {
+    const spill = createWriteStream(spillPath, { encoding: "utf8" });
+    for (const extraction of scored) spill.write(`${JSON.stringify(extraction)}\n`);
+    spill.end();
+    await finished(spill);
+    await runCallerParamPass(
+      spillPath,
+      { observeCallerArgs: (extraction, table) => runner.observeCallerArgs(extraction, table) },
+      runState,
+      symbolTable,
+    );
+  } finally {
+    rmSync(spillPath, { force: true });
+  }
+}
+
 export async function run(
   root: string,
   lang: string,
@@ -964,6 +1016,11 @@ export async function run(
     };
   }
   runner.prepareResolvePass();
+  let callerParamTyping: CallerParamTypingStats | undefined;
+  if (opts.callerParams === true) {
+    await typeParamsFromCallers(scored, runner, runState, symbolTable);
+    ({ callerParamTyping } = runState.stats);
+  }
 
   for (const extraction of scored) {
     // Every call site with the context the production runner resolves it
@@ -1093,6 +1150,9 @@ export async function run(
     edgeDump: edgeDump ?? undefined,
     residualRows: residualRows ?? undefined,
     timeOnly,
+    ...(callerParamTyping === undefined
+      ? {}
+      : { callerParamTyping, callerParamEvidence: runState.callerParamEvidence }),
     ...(rustcDriverWarm === undefined ? {} : { rustcDriverWarm }),
     ...(lang === "rust" ? { rustSignatures: describeRustSignatures(signatureSources, root) } : {}),
     timing:
@@ -1140,6 +1200,8 @@ export function parseArgs(argv: readonly string[]) {
     quiet: argv.includes("--quiet"),
     dispatch: !argv.includes("--no-dispatch"),
     timeOnly: argv.includes("--time-only"),
+    callerParams: argv.includes("--caller-params"),
+    callerParamsOut: read("--caller-params-out") ?? null,
     rustcDriver: argv.includes("--rustc-driver"),
     rustcDriverTimeoutSec: readPositiveNumber("--rustc-driver-timeout-sec", read("--rustc-driver-timeout-sec")),
     rustcDriverMaxRssMb: readPositiveNumber("--rustc-driver-max-rss-mb", read("--rustc-driver-max-rss-mb")),
@@ -1170,6 +1232,7 @@ async function main(): Promise<void> {
     edgeDump: opts.dumpEdges !== null,
     residualRows: opts.residualRows !== null,
     rustcDriver: opts.rustcDriver,
+    callerParams: opts.callerParams,
     rustcDriverTimeoutSec: opts.rustcDriverTimeoutSec,
     rustcDriverMaxRssMb: opts.rustcDriverMaxRssMb,
     rustcDriverCargoArgs: opts.rustcDriverCargoArgs,
@@ -1244,6 +1307,19 @@ async function main(): Promise<void> {
   const kindStatsBlock =
     result.kindStats === undefined ? [] : formatKindStatsBlock(result.kindStats, result.kindSamples);
   out.push(...kindStatsBlock);
+  const typed = result.callerParamTyping;
+  if (typed !== undefined) {
+    out.push(
+      "",
+      "CALLER PARAM TYPES (the pass production runs before pass-2)",
+      `  rounds ${typed.rounds} · observed sites ${typed.observedSites} · params typed ${typed.paramsTyped}` +
+        ` · disagreed ${typed.paramsDisagreed} · outnumbered ${typed.paramsOutnumbered}` +
+        ` · untyped callers ${typed.untypedCallers}`,
+    );
+    if (opts.callerParamsOut !== null && result.callerParamEvidence !== undefined) {
+      writeFileSync(opts.callerParamsOut, `${JSON.stringify(result.callerParamEvidence, null, 2)}\n`);
+    }
+  }
   if (opts.dumpEdges !== null && result.edgeDump !== undefined) {
     // The block's leading blank line is report spacing, not data.
     writeFileSync(opts.dumpEdges, formatTallyEdgeDump(result.edgeDump, kindStatsBlock.slice(1).join("\n")));

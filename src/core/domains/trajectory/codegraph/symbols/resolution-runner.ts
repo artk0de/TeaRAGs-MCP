@@ -18,6 +18,7 @@ import { reexportBindingsField, unionReexportBindings } from "../../../../contra
 import {
   chunkCallerScope,
   type CallContext,
+  type DispatchEdge,
   type FileExtraction,
   type GlobalSymbolTable,
   type GraphEdges,
@@ -314,6 +315,33 @@ function unionExportNamesInto(into: GraphEdges["fileEdges"][number], other: Grap
 function definesParams(def: SymbolDefinition): boolean {
   const { arity, kwargs } = def;
   return (arity !== undefined && (arity.maxPositional > 0 || arity.hasSplat)) || kwargs !== undefined;
+}
+
+/**
+ * The callees a RESOLVED site pins, and so is caller evidence for; `null` when
+ * it pins none (bd tea-rags-mcp-m99j1.2.1).
+ *
+ * One edge is evidence only when exact and at full confidence. Several are
+ * evidence only when every one is a `cone` arm: the receiver's static type has
+ * subtypes overriding the member, so each arm is a callee the call reaches at
+ * runtime and its parameters do receive this site's arguments. A discounted
+ * `dynamic` fan is a hypothesis set over same-named defs — feeding it would type
+ * a parameter from a callee the call may never reach — and a capped `poly-base`
+ * edge names a base the call may not reach either. A file-only edge names no
+ * definition.
+ */
+function callerEvidenceTargets(edges: readonly DispatchEdge[]): string[] | null {
+  const targets: string[] = [];
+  for (const edge of edges) {
+    if (edge.targetSymbolId === null) return null;
+    targets.push(edge.targetSymbolId);
+  }
+  if (targets.length === 1) {
+    const [edge] = edges;
+    const exact = (edge.edgeKind ?? "exact") === "exact" && (edge.confidence === undefined || edge.confidence >= 1);
+    return exact ? targets : null;
+  }
+  return edges.every((edge) => edge.edgeKind === "cone") ? targets : null;
 }
 
 /** The barrier's parameter types over the caller-derived ones: the barrier wins a shared name. */
@@ -949,11 +977,16 @@ export class CallEdgeResolutionRunner {
   }
 
   /**
-   * The call sites of one file whose callee is a SINGLE EXACT edge, each with
-   * its arguments typed by the language (bd tea-rags-mcp-2m83f.44) — what the
+   * The call sites of one file whose callee the resolver PINNED, each with its
+   * arguments typed by the language (bd tea-rags-mcp-2m83f.44) — what the
    * caller-parameter pass folds. Decided by the same {@link judgeCallSite} as
    * {@link resolve}, against the same seeded bindings, moving no counter. A
    * call whose member no definition takes a parameter for is never judged.
+   *
+   * Pinned is {@link callerEvidenceTargets}: one exact edge, or every arm of a
+   * cone (bd tea-rags-mcp-m99j1.2.1) — a cone site used to be skipped whole, so
+   * a parameter every caller reached through a subtype override was never
+   * typed. The arms agree on the argument by construction: one site, one value.
    */
   observeCallerArgs(extraction: FileExtraction, symbolTable: GlobalSymbolTable): CallerArgObservation[] {
     const resolver = this.resolverFor(extraction.language);
@@ -974,10 +1007,9 @@ export class CallEdgeResolutionRunner {
       const { call } = site;
       if (call.dispatch !== undefined || !memberTakesParams(call.member)) return;
       const verdict = this.judgeCallSite(site, resolver, symbolTable, calleeKinds);
-      if (verdict.outcome !== "resolved" || verdict.edges.length !== 1) return;
-      const [edge] = verdict.edges;
-      if (edge.targetSymbolId === null || (edge.edgeKind ?? "exact") !== "exact") return;
-      if (edge.confidence !== undefined && edge.confidence < 1) return;
+      if (verdict.outcome !== "resolved") return;
+      const targets = callerEvidenceTargets(verdict.edges);
+      if (targets === null) return;
       const typed = (expr: string | null | undefined): CallerArgObservation["positional"][number] =>
         expr === null || expr === undefined ? null : (typeOf(expr, call, site.ctx) ?? null);
       const exprs = call.argExprs;
@@ -985,13 +1017,13 @@ export class CallEdgeResolutionRunner {
         exprs?.keyword === undefined
           ? undefined
           : Object.fromEntries(Object.entries(exprs.keyword).map(([key, expr]) => [key, typed(expr)]));
-      out.push({
-        target: edge.targetSymbolId,
+      const args = {
         positional: (exprs?.positional ?? []).map(typed),
         ...(keyword === undefined ? {} : { keyword }),
         ...(call.argCount === undefined ? {} : { argCount: call.argCount }),
         ...(call.hasKwargSplat === true ? { hasKwargSplat: true } : {}),
-      });
+      };
+      for (const target of targets) out.push({ target, ...args });
     });
     return out;
   }

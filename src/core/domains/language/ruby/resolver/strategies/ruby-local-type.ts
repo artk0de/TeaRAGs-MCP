@@ -11,11 +11,20 @@ import type { ResolverConfig } from "./shared.js";
  * lookup resolves the instance method (`User#save`) via the hash-form filter,
  * excluding any same-named class method from ambiguating the pick (bd
  * Increment B / var=CONST).
+ *
+ * A UNION binding — the way the walker spells a YARD `[A, B]` parameter, and a
+ * parameter typed from disagreeing callers (bd tea-rags-mcp-m99j1.2.1) — is no
+ * local type. Its bare `type` string names the FIRST arm only, and read that way
+ * a member no arm defines resolved on that class alone, as a file-only edge into
+ * its file. The union dispatch component answers such a receiver arm by arm;
+ * this strategy steps aside. A container binding keeps its element-type reading.
  */
 const RUBY_LOCAL_TYPE_TYPING: ReceiverTypingPorts = {
   typeOfReceiver: (call, ctx) => {
     const binding = resolveLocalBinding(ctx.localBindings, call.receiver, call.startLine, call.startColumn);
     if (!binding) return null;
+    // A union is the union dispatch component's to answer, arm by arm.
+    if (binding.typeRef?.form === "union") return null;
     return { form: binding.valueKind === "class" ? "class" : "instance", name: binding.type };
   },
 };

@@ -271,6 +271,11 @@ export function deriveClassFieldTypesFromParams(
  * map is returned by identity: YARD and the walker's own AST inference win, and
  * a chunk with nothing to add allocates nothing. A chunk with no start line
  * gets nothing — a `LocalBinding` without a position cannot be looked up.
+ *
+ * A class or an instance rides as the bare `type` string. A UNION rides the way
+ * the walker spells a YARD `[A, B]` parameter (bd tea-rags-mcp-m99j1.2.1): `type`
+ * names its first class arm and `typeRef` carries the union the dispatch
+ * components read. A container is no parameter binding.
  */
 export function seedParamLocalBindings(
   localBindings: Record<string, LocalBinding[]> | undefined,
@@ -281,7 +286,17 @@ export function seedParamLocalBindings(
   let seeded: Record<string, LocalBinding[]> | undefined;
   for (const [name, type] of Object.entries(paramTypes)) {
     if (localBindings?.[name] !== undefined) continue; // declared/inferred wins
-    if (type.form !== "instance" && type.form !== "class") continue; // union/container: not a param binding
+    if (type.form === "union") {
+      const arm = type.members.find(
+        (member): member is Extract<RubyTypeRef, { form: "class" | "instance" }> =>
+          member.form === "class" || member.form === "instance",
+      );
+      if (arm === undefined) continue;
+      seeded ??= { ...localBindings };
+      seeded[name] = [{ line: defLine, type: arm.name, typeRef: type }];
+      continue;
+    }
+    if (type.form !== "instance" && type.form !== "class") continue; // container / tuple / nil: not a param binding
     const binding: LocalBinding = { line: defLine, type: type.name };
     if (type.form === "class") binding.valueKind = "class";
     seeded ??= { ...localBindings };

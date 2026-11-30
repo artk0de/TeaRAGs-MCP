@@ -73,7 +73,7 @@ export function bindCallArgsToParams(
 
 /** Everything the callers said about one parameter. */
 export interface CallerParamEvidence {
-  /** The single type every typed caller agrees on, when the agreement rule admits it. */
+  /** The type the callers agree on when the agreement rule admits it: one type, or the union of several. */
   readonly agreed?: RubyTypeRef;
   /** Distinct types the typed callers passed, in first-seen order. */
   readonly types: readonly RubyTypeRef[];
@@ -92,16 +92,36 @@ interface ParamTally {
 export type CallerParamTypes = Readonly<Record<string, Readonly<Record<string, CallerParamEvidence>>>>;
 
 /**
+ * The type a parameter takes from its callers, or `undefined` for none.
+ *
+ * Every type has to be a class or an instance. One type is admitted while the
+ * untyped callers do not outnumber the typed ones; several are admitted as their
+ * UNION only when NO caller is untyped (bd tea-rags-mcp-m99j1.2.1) — an untyped
+ * caller may pass a class outside the set, so beside one there is no union to
+ * type, never a partial one. The union dispatches as a cone over its arms.
+ */
+function agreedTypeOf(tally: ParamTally): RubyTypeRef | undefined {
+  const [first] = tally.types;
+  if (first === undefined || tally.types.some((type) => type.form !== "instance" && type.form !== "class")) {
+    return undefined;
+  }
+  if (tally.types.length > 1) return tally.untyped === 0 ? { form: "union", members: [...tally.types] } : undefined;
+  return tally.untyped <= tally.typed ? first : undefined;
+}
+
+/**
  * Fold the bindings of every caller into evidence per parameter, and decide
  * which parameters are typed.
  *
  * A parameter is typed only when (a) at least one caller is typed, (b) every
- * typed caller passes the SAME type, of instance or class form, and (c) the
- * untyped callers do not outnumber the typed ones. A disagreement types nothing
- * — no common-ancestor join here; the evidence keeps every type so a consumer
- * that can intersect member sets (the receiver constraint set) reads them. (c)
- * is the precision guard: one typed caller among many untyped ones is a sample,
- * not a contract, and an untyped caller may pass anything.
+ * type the typed callers pass is of instance or class form, and (c) the callers
+ * agree: on ONE type, with the untyped callers not outnumbering the typed ones,
+ * or — with no untyped caller at all — on a UNION of several (bd
+ * tea-rags-mcp-m99j1.2.1). Anything else types nothing — no common-ancestor join
+ * here; the evidence keeps every type so a consumer that can intersect member
+ * sets (the receiver constraint set) reads them. The untyped-caller bounds are
+ * the precision guard: one typed caller among many untyped ones is a sample, not
+ * a contract, and an untyped caller may pass anything.
  */
 export function foldCallerParamTypes(
   bindings: Iterable<{ readonly target: string; readonly params: ReadonlyMap<string, RubyTypeRef | null> }>,
@@ -124,14 +144,13 @@ export function foldCallerParamTypes(
   const out: Record<string, Record<string, CallerParamEvidence>> = createIdentifierRecord();
   for (const [target, byParam] of acc) {
     const params: Record<string, CallerParamEvidence> = createIdentifierRecord();
-    for (const [name, { types, typed, untyped }] of byParam) {
-      const sole = types.length === 1 ? types[0] : undefined;
-      const admitted = sole !== undefined && (sole.form === "instance" || sole.form === "class") && untyped <= typed;
+    for (const [name, tally] of byParam) {
+      const agreed = agreedTypeOf(tally);
       params[name] = {
-        ...(admitted ? { agreed: sole } : {}),
-        types,
-        typedCallers: typed,
-        untypedCallers: untyped,
+        ...(agreed !== undefined ? { agreed } : {}),
+        types: tally.types,
+        typedCallers: tally.typed,
+        untypedCallers: tally.untyped,
       };
     }
     out[target] = params;

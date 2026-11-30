@@ -245,8 +245,10 @@ function applyFold(runState: CodegraphRunState, { evidence, agreed, observedSite
   for (const params of Object.values(evidence)) {
     for (const entry of Object.values(params)) {
       stats.untypedCallers += entry.untypedCallers;
+      // A union is a typed parameter, not a disagreement left open.
+      if (entry.agreed !== undefined) continue;
       if (entry.types.length > 1) stats.paramsDisagreed += 1;
-      else if (entry.types.length === 1 && entry.agreed === undefined && entry.untypedCallers > entry.typedCallers) {
+      else if (entry.types.length === 1 && entry.untypedCallers > entry.typedCallers) {
         stats.paramsOutnumbered += 1;
       }
     }
