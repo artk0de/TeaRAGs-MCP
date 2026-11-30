@@ -18,7 +18,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 await writeAgentContextModule(DEFAULT_PATHS);
 console.log("✓ src/mcp/resources/generated/agent-context.ts");
-console.log(`✓ ${CLAUDE_PACKAGES_DIR}/<plugin>: ${writeClaudePackages(root)} files`);
+console.log(`✓ ${CLAUDE_PACKAGES_DIR}/<plugin>: ${await writeClaudePackages(root)} files`);
 console.log(`✓ ${CODEX_HARNESS_DIR}: ${await writeCodexHarness(root)} files`);
 console.log(`✓ ${CURSOR_HARNESS_DIR}: ${await writeCursorHarness(root)} files`);
 console.log(`✓ ${ZCODE_HARNESS_DIR}: ${await writeZcodeHarness(root)} files`);
