@@ -342,6 +342,14 @@ export class QdrantManager
     return this.points.getPointOrThrow(collectionName, id);
   }
 
+  /** Points by id with their full payload, in request order, absent ids left out — see `QdrantPointStore#getPoints`. */
+  async getPoints(
+    collectionName: string,
+    ids: readonly (string | number)[],
+  ): Promise<{ id: string | number; payload: Record<string, unknown> }[]> {
+    return this.points.getPoints(collectionName, ids);
+  }
+
   /** Points by id with the named payload keys and their dense vector — see `QdrantPointStore#retrieveDenseVectors`. */
   async retrieveDenseVectors(
     collectionName: string,

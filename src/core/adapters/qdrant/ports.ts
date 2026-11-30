@@ -124,6 +124,11 @@ export interface QdrantPointReader {
     collectionName: string,
     id: string | number,
   ) => Promise<{ id: string | number; payload?: Record<string, unknown> } | null>;
+  /** Points by id with their full payload, in request order; an id Qdrant does not hold is absent, a failed read throws. */
+  getPoints: (
+    collectionName: string,
+    ids: readonly (string | number)[],
+  ) => Promise<{ id: string | number; payload: Record<string, unknown> }[]>;
   retrieveDenseVectors: (
     collectionName: string,
     ids: readonly (string | number)[],

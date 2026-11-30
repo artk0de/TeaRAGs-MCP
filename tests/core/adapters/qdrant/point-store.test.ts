@@ -202,3 +202,46 @@ describe("QdrantPointStore#retrieveDenseVectors", () => {
     await expect(store.retrieveDenseVectors("col", [1], ["content"])).rejects.toBeInstanceOf(InfraError);
   });
 });
+
+/**
+ * `getPoints` (bd tea-rags-mcp-4qdj0): find_symbol scrolls a lean payload over
+ * the symbol filters' superset and hydrates only the rows that survive the
+ * post-filters — one multi-id retrieve with the full payload, no vectors.
+ */
+describe("QdrantPointStore#getPoints", () => {
+  it("reads the points by id in one retrieve, full payload and no vector", async () => {
+    const { store, client } = storeOver(async () => [{ id: 7, payload: { content: "x" } }]);
+
+    await store.getPoints("col", [7, 8]);
+
+    expect(client.retrieve).toHaveBeenCalledTimes(1);
+    expect(client.retrieve).toHaveBeenCalledWith("col", { ids: [7, 8], with_payload: true, with_vector: false });
+  });
+
+  it("answers in request order and leaves out an id Qdrant does not hold", async () => {
+    const { store } = storeOver(async () => [
+      { id: 3, payload: { content: "c" } },
+      { id: 1, payload: { content: "a" } },
+      { id: 4 },
+    ]);
+
+    await expect(store.getPoints("col", [1, 2, 3, 4])).resolves.toEqual([
+      { id: 1, payload: { content: "a" } },
+      { id: 3, payload: { content: "c" } },
+      { id: 4, payload: {} },
+    ]);
+  });
+
+  it("asks nothing for no ids", async () => {
+    const { store, client } = storeOver(async () => []);
+
+    await expect(store.getPoints("col", [])).resolves.toEqual([]);
+    expect(client.retrieve).not.toHaveBeenCalled();
+  });
+
+  it("surfaces a failed read as an InfraError", async () => {
+    const { store } = storeOver(async () => Promise.reject(httpError(500, "boom")));
+
+    await expect(store.getPoints("col", [1])).rejects.toBeInstanceOf(InfraError);
+  });
+});
