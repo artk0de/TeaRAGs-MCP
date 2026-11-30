@@ -100,7 +100,7 @@ import {
   type SemanticSearchRequest,
   type WorkingTreeIndexTarget,
 } from "../../public/dto/index.js";
-import { ContainsUnavailableError, InvalidParameterError } from "../../public/errors.js";
+import { ContainsUnavailableError, InvalidParameterError } from "../../public/index.js";
 import type { CollectionEmbeddingBinding, CollectionEmbeddingsResolver } from "../collection-embeddings.js";
 import { resolveIndexedWorkingTree, resolveWorkingTree } from "../collection-resolver.js";
 import type { IndexHistoryAnchorResolver } from "../infra/index-history-anchor.js";

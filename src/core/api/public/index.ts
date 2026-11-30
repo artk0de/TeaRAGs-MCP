@@ -184,6 +184,8 @@ export {
   UnknownRestructureEdgeError,
   UnknownRestructureFileError,
   UnknownRerankSignalError,
+  ContainsLiteralTooShortError,
+  ContainsUnavailableError,
 } from "./errors.js";
 export type { InputErrorCode, DocumentMetadataViolation } from "./errors.js";
 
