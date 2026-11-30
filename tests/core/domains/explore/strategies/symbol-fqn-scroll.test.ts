@@ -12,6 +12,7 @@
 
 import { describe, expect, it } from "vitest";
 
+import { withScrolledPointReads } from "../../../__helpers__/scrolled-point-reads.js";
 import { matchesTextIndexed } from "../../../../../src/core/adapters/qdrant/filters/symbolid-text-token.js";
 import { SymbolSearchStrategy } from "../../../../../src/core/domains/explore/strategies/symbol.js";
 
@@ -29,10 +30,10 @@ function holds(payload: Record<string, unknown>, condition: Record<string, unkno
 
 /** A scroll over `corpus` that honours `must` and stops at `limit`, decoys first. */
 function fakeQdrant(corpus: readonly Row[]) {
-  return {
+  return withScrolledPointReads({
     scrollFiltered: async (_collection: string, filter: { must?: Record<string, unknown>[] }, limit: number) =>
       corpus.filter((row) => (filter.must ?? []).every((condition) => holds(row.payload, condition))).slice(0, limit),
-  } as any;
+  }) as any;
 }
 
 const reranker = {

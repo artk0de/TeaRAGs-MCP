@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { withScrolledPointReads } from "../../../__helpers__/scrolled-point-reads.js";
 import { SymbolSearchStrategy } from "../../../../../src/core/domains/explore/strategies/symbol.js";
 
 function makeStrategy(opts: {
@@ -7,10 +8,10 @@ function makeStrategy(opts: {
   resolver?: { resolveSymbolChunk: ReturnType<typeof vi.fn> };
   getPoint?: ReturnType<typeof vi.fn>;
 }) {
-  const qdrant = {
+  const qdrant = withScrolledPointReads({
     scrollFiltered: vi.fn().mockResolvedValue(opts.scroll),
     getPoint: opts.getPoint ?? vi.fn(),
-  };
+  });
   const reranker = {} as never;
   const registry = { buildMergedFilter: vi.fn().mockReturnValue(undefined) };
   return new SymbolSearchStrategy(

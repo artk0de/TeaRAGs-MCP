@@ -8,13 +8,14 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { withScrolledPointReads } from "../../../__helpers__/scrolled-point-reads.js";
 import { SymbolSearchStrategy } from "../../../../../src/core/domains/explore/strategies/symbol.js";
 
 describe("SymbolSearchStrategy", () => {
   const mockScrollFiltered = vi.fn();
   const mockRerank = vi.fn((r: any[]) => r);
 
-  const qdrant = { scrollFiltered: mockScrollFiltered } as any;
+  const qdrant = withScrolledPointReads({ scrollFiltered: mockScrollFiltered }) as any;
   const reranker = {
     rerank: mockRerank,
     hasCollectionStats: false,
@@ -41,20 +42,18 @@ describe("SymbolSearchStrategy", () => {
     await strategy.execute({ collectionName: "c", limit: 50 });
 
     expect(mockScrollFiltered).toHaveBeenCalledTimes(2);
-    expect(mockScrollFiltered).toHaveBeenNthCalledWith(
-      1,
+    expect(mockScrollFiltered.mock.calls[0].slice(0, 3)).toEqual([
       "c",
       expect.objectContaining({ must: expect.arrayContaining([{ key: "symbolId", match: { text: "Reranker" } }]) }),
       200,
-    );
-    expect(mockScrollFiltered).toHaveBeenNthCalledWith(
-      2,
+    ]);
+    expect(mockScrollFiltered.mock.calls[1].slice(0, 3)).toEqual([
       "c",
       expect.objectContaining({
         must: expect.arrayContaining([{ key: "parentSymbolId", match: { text: "Reranker" } }]),
       }),
       200,
-    );
+    ]);
   });
 
   it("includes language condition in both scroll filters when provided", async () => {
@@ -338,14 +337,13 @@ describe("SymbolSearchStrategy", () => {
       await strategy.execute({ collectionName: "c", limit: 50 });
 
       // Filter must use the *last segment* of the FQN, not the full query.
-      expect(mockScrollFiltered).toHaveBeenNthCalledWith(
-        1,
+      expect(mockScrollFiltered.mock.calls[0].slice(0, 3)).toEqual([
         "c",
         expect.objectContaining({
           must: expect.arrayContaining([{ key: "symbolId", match: { text: "score" } }]),
         }),
         2000,
-      );
+      ]);
     });
 
     it("matches by last segment only when query contains '.' separator (static method)", async () => {
@@ -356,14 +354,13 @@ describe("SymbolSearchStrategy", () => {
 
       await strategy.execute({ collectionName: "c", limit: 50 });
 
-      expect(mockScrollFiltered).toHaveBeenNthCalledWith(
-        1,
+      expect(mockScrollFiltered.mock.calls[0].slice(0, 3)).toEqual([
         "c",
         expect.objectContaining({
           must: expect.arrayContaining([{ key: "symbolId", match: { text: "bar" } }]),
         }),
         2000,
-      );
+      ]);
     });
 
     it("matches by last segment only when query contains '::' Ruby namespace separator", async () => {
@@ -374,14 +371,13 @@ describe("SymbolSearchStrategy", () => {
 
       await strategy.execute({ collectionName: "c", limit: 50 });
 
-      expect(mockScrollFiltered).toHaveBeenNthCalledWith(
-        1,
+      expect(mockScrollFiltered.mock.calls[0].slice(0, 3)).toEqual([
         "c",
         expect.objectContaining({
           must: expect.arrayContaining([{ key: "symbolId", match: { text: "incoming" } }]),
         }),
         2000,
-      );
+      ]);
     });
 
     it("strips '=' suffix from the text token for setter symbolIds", async () => {
@@ -395,14 +391,13 @@ describe("SymbolSearchStrategy", () => {
 
       await strategy.execute({ collectionName: "c", limit: 50 });
 
-      expect(mockScrollFiltered).toHaveBeenNthCalledWith(
-        1,
+      expect(mockScrollFiltered.mock.calls[0].slice(0, 3)).toEqual([
         "c",
         expect.objectContaining({
           must: expect.arrayContaining([{ key: "symbolId", match: { text: "updated" } }]),
         }),
         2000,
-      );
+      ]);
     });
 
     it("strips '?' suffix from the text token for predicate methods", async () => {
@@ -413,14 +408,13 @@ describe("SymbolSearchStrategy", () => {
 
       await strategy.execute({ collectionName: "c", limit: 50 });
 
-      expect(mockScrollFiltered).toHaveBeenNthCalledWith(
-        1,
+      expect(mockScrollFiltered.mock.calls[0].slice(0, 3)).toEqual([
         "c",
         expect.objectContaining({
           must: expect.arrayContaining([{ key: "symbolId", match: { text: "valid" } }]),
         }),
         2000,
-      );
+      ]);
     });
 
     it("strips '!' suffix from the text token for bang methods", async () => {
@@ -431,14 +425,13 @@ describe("SymbolSearchStrategy", () => {
 
       await strategy.execute({ collectionName: "c", limit: 50 });
 
-      expect(mockScrollFiltered).toHaveBeenNthCalledWith(
-        1,
+      expect(mockScrollFiltered.mock.calls[0].slice(0, 3)).toEqual([
         "c",
         expect.objectContaining({
           must: expect.arrayContaining([{ key: "symbolId", match: { text: "save" } }]),
         }),
         2000,
-      );
+      ]);
     });
 
     it("keeps short bare names unchanged when no separator is present", async () => {
@@ -450,14 +443,13 @@ describe("SymbolSearchStrategy", () => {
       await strategy.execute({ collectionName: "c", limit: 50 });
 
       // Bare name → unchanged. No separator → no last-segment extraction.
-      expect(mockScrollFiltered).toHaveBeenNthCalledWith(
-        1,
+      expect(mockScrollFiltered.mock.calls[0].slice(0, 3)).toEqual([
         "c",
         expect.objectContaining({
           must: expect.arrayContaining([{ key: "symbolId", match: { text: "createNote" } }]),
         }),
         200,
-      );
+      ]);
     });
 
     it("post-filters scroll results to keep only chunks whose symbolId exactly matches the FQN query", async () => {

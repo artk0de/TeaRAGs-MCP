@@ -7,6 +7,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 
+import { withScrolledPointReads } from "../../../__helpers__/scrolled-point-reads.js";
 import type { QdrantManager } from "../../../../../src/core/adapters/qdrant/client.js";
 import type { Reranker } from "../../../../../src/core/domains/explore/reranker.js";
 import { ScrollRankStrategy } from "../../../../../src/core/domains/explore/strategies/scroll-rank.js";
@@ -115,7 +116,7 @@ describe("test setup hydration in explore strategies", () => {
       if (isSetupFetch(filter)) return [setupPoint];
       return JSON.stringify(filter).includes('"symbolId"') ? [{ id: "ex-1", payload: examplePayload }] : [];
     });
-    const qdrant = { scrollFiltered } as unknown as QdrantManager;
+    const qdrant = withScrolledPointReads({ scrollFiltered }) as unknown as QdrantManager;
     const registry = { buildMergedFilter: vi.fn() } as never;
 
     const [result] = await new SymbolSearchStrategy(qdrant, reranker, [], [], registry, { symbol: EXAMPLE }).execute({
@@ -143,7 +144,7 @@ describe("test setup hydration in explore strategies", () => {
     const scrollFiltered = vi.fn(async (_c: string, filter: Record<string, unknown>) =>
       JSON.stringify(filter).includes('"memberSymbolIds"') ? [group] : [],
     );
-    const qdrant = { scrollFiltered } as unknown as QdrantManager;
+    const qdrant = withScrolledPointReads({ scrollFiltered }) as unknown as QdrantManager;
     const registry = { buildMergedFilter: vi.fn() } as never;
 
     const results = await new SymbolSearchStrategy(qdrant, reranker, [], [], registry, { symbol: memberId }).execute({
@@ -196,7 +197,7 @@ describe("test setup hydration in explore strategies", () => {
         if (isSetupFetch(filter)) return [setupPoint];
         return JSON.stringify(filter).includes('"memberSymbolIds"') ? [pack] : [];
       });
-      const qdrant = { scrollFiltered } as unknown as QdrantManager;
+      const qdrant = withScrolledPointReads({ scrollFiltered }) as unknown as QdrantManager;
       const registry = { buildMergedFilter: vi.fn() } as never;
 
       const results = await new SymbolSearchStrategy(qdrant, reranker, [], [], registry, { symbol: SECOND }).execute({
@@ -230,7 +231,7 @@ describe("test setup hydration in explore strategies", () => {
         if (isSetupFetch(filter)) return [];
         return text.includes('"symbolId"') && !text.includes('"memberSymbolIds"') ? [pack] : [];
       });
-      const qdrant = { scrollFiltered } as unknown as QdrantManager;
+      const qdrant = withScrolledPointReads({ scrollFiltered }) as unknown as QdrantManager;
       const registry = { buildMergedFilter: vi.fn() } as never;
 
       const results = await new SymbolSearchStrategy(qdrant, reranker, [], [], registry, { symbol: FIRST }).execute({
@@ -251,7 +252,7 @@ describe("test setup hydration in explore strategies", () => {
       const scrollFiltered = vi.fn(async (_c: string, filter: Record<string, unknown>) =>
         JSON.stringify(filter).includes('"parentSymbolId"') ? [pack] : [],
       );
-      const qdrant = { scrollFiltered } as unknown as QdrantManager;
+      const qdrant = withScrolledPointReads({ scrollFiltered }) as unknown as QdrantManager;
       const registry = { buildMergedFilter: vi.fn() } as never;
 
       const results = await new SymbolSearchStrategy(qdrant, reranker, [], [], registry, { symbol: ROOT }).execute({
@@ -323,7 +324,7 @@ describe("test setup hydration in explore strategies", () => {
       if (isSetupFetch(filter)) return [];
       return text.includes('"parentSymbolId"') ? [adminExample] : [];
     });
-    const qdrant = { scrollFiltered } as unknown as QdrantManager;
+    const qdrant = withScrolledPointReads({ scrollFiltered }) as unknown as QdrantManager;
     const registry = { buildMergedFilter: vi.fn() } as never;
 
     const results = await new SymbolSearchStrategy(qdrant, reranker, [], [], registry, { symbol: ADMIN }).execute({

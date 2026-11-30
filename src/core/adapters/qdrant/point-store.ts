@@ -181,6 +181,30 @@ export class QdrantPointStore {
     });
   }
 
+  /**
+   * Points by id with their FULL payload and no vector (bd tea-rags-mcp-4qdj0):
+   * a reader that scrolled a lean payload over a filter superset hydrates the
+   * few rows it kept in one retrieve. Answered in request order; an id Qdrant
+   * does not hold is absent. Every failed read throws an `InfraError`.
+   */
+  async getPoints(
+    collectionName: string,
+    ids: readonly (string | number)[],
+  ): Promise<{ id: string | number; payload: Record<string, unknown> }[]> {
+    if (ids.length === 0) return [];
+    const normalized = ids.map((id) => this.normalizeId(id));
+    const points = await this.connection
+      .call(async () =>
+        this.connection.client.retrieve(collectionName, { ids: normalized, with_payload: true, with_vector: false }),
+      )
+      .catch((error: unknown) => failPointRead("getPoints", collectionName, error));
+    const byId = new Map(points.map((point) => [String(point.id), point]));
+    return normalized.flatMap((id) => {
+      const point = byId.get(String(id));
+      return point ? [{ id: point.id, payload: point.payload ?? {} }] : [];
+    });
+  }
+
   async addPoints(
     collectionName: string,
     points: {

@@ -12,6 +12,7 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { withScrolledPointReads } from "../../../__helpers__/scrolled-point-reads.js";
 import { ExploreFacade } from "../../../../../src/core/api/internal/facades/explore-facade.js";
 import { TreeSitterChunker } from "../../../../../src/core/domains/ingest/pipeline/chunker/tree-sitter.js";
 import { DefaultSymbolIdComposer, LanguageFactory } from "../../../../../src/core/domains/language/index.js";
@@ -63,7 +64,7 @@ function splitIntoParts(rows: Row[], symbolId: string): Row[] {
 }
 
 function qdrantHolding(rows: Row[], { corpus = true, code = [] as Row[] } = {}) {
-  return {
+  return withScrolledPointReads({
     collectionExists: vi.fn(async (name: string) => corpus || !name.endsWith("_migrations")),
     // `match.text` (the text-indexed half of `exactMatchOnTextIndexed`) is modelled as a substring test.
     scrollFiltered: vi.fn(
@@ -77,7 +78,7 @@ function qdrantHolding(rows: Row[], { corpus = true, code = [] as Row[] } = {}) 
     getCollectionInfo: vi.fn().mockResolvedValue({ hybridEnabled: true, pointsCount: 0 }),
     getPoint: vi.fn().mockResolvedValue({ id: 1, payload: { indexingComplete: true } }),
     ensurePayloadIndex: vi.fn().mockResolvedValue(undefined),
-  } as any;
+  }) as any;
 }
 
 describe("ExploreFacade.findSymbol migration addresses", () => {

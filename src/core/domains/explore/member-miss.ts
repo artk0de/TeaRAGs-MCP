@@ -45,7 +45,8 @@ export interface NamesakeCandidate {
   relativePath?: string;
 }
 
-type SymbolStrategyFactory = (symbol: string) => SymbolSearchStrategy;
+/** A symbol search per probe — a strategy, or a batch's cached stand-in for one (bd tea-rags-mcp-4qdj0). */
+type SymbolStrategyFactory = (symbol: string) => Pick<SymbolSearchStrategy, "execute">;
 
 /**
  * The container the address names, when it resolves while the member does not.
