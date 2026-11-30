@@ -409,6 +409,30 @@ describe("DaemonGraphDbClient", () => {
     expect((req?.params as { symbolId: string }).symbolId).toBe("A#run");
   });
 
+  it("findSymbolChunks proxies a whole id list in ONE daemon request (bd tea-rags-mcp-4qdj0)", async () => {
+    dir = mkdtempSync(join(tmpdir(), "cgc-"));
+    const socketPath = join(dir, "d.sock");
+    const seen: DaemonRequest[] = [];
+    const answer = [
+      { symbolId: "A#run", location: { relPath: "a.ts", chunkId: "chunk_abc" } },
+      { symbolId: "B#gone", location: null },
+    ];
+    await echoServer(socketPath, (r) => {
+      seen.push(r);
+      return r.op === "findSymbolChunks" ? answer : null;
+    });
+
+    const client = new DaemonGraphDbClient(socketPath, fixturePhysicalCollectionName("code_x_v1"));
+    await client.init();
+    const result = await client.findSymbolChunks(["A#run", "B#gone"]);
+    await client.close();
+
+    expect(result).toEqual(answer);
+    const requests = seen.filter((r) => r.op === "findSymbolChunks");
+    expect(requests).toHaveLength(1);
+    expect((requests[0].params as { symbolIds: string[] }).symbolIds).toEqual(["A#run", "B#gone"]);
+  });
+
   it("streamAdjacency STILL throws UnsupportedDaemonReadError (daemon-internal, never proxied)", async () => {
     dir = mkdtempSync(join(tmpdir(), "cgc-"));
     const socketPath = join(dir, "d.sock");

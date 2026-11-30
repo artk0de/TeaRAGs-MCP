@@ -794,6 +794,16 @@ export interface SymbolChunkLocation {
 }
 
 /**
+ * One id of a batched covering-chunk read (`GraphDbClient.findSymbolChunks`,
+ * bd tea-rags-mcp-4qdj0): the id as asked and its location, `null` where the
+ * per-id read answers null. A plain array on the daemon wire — no Map.
+ */
+export interface SymbolChunkLocationEntry {
+  symbolId: SymbolId;
+  location: SymbolChunkLocation | null;
+}
+
+/**
  * A symbol's walker range (1-based, inclusive) — the input of the chunk-owner
  * rule every producer of `codegraph.symbols.chunk.*` settles through (bd
  * tea-rags-mcp-9i2ow, 39xca.2). Persisted as `cg_symbols.start_line` /
@@ -832,6 +842,17 @@ export interface SymbolChunkResolver {
     symbolId: SymbolId,
     readTreeGraph?: WorkingTreeGraphReader,
   ) => Promise<SymbolChunkLocation | null>;
+  /**
+   * {@link resolveSymbolChunk} for many ids in one codegraph read (bd
+   * tea-rags-mcp-4qdj0) — a find_symbol batch prefetches its probe ids with
+   * it. Every asked id is a key; each value is what the per-id call answers.
+   * Optional: absent, a batch resolves per id.
+   */
+  resolveSymbolChunks?: (
+    collectionName: string,
+    symbolIds: readonly SymbolId[],
+    readTreeGraph?: WorkingTreeGraphReader,
+  ) => Promise<ReadonlyMap<SymbolId, SymbolChunkLocation | null>>;
   /**
    * The symbol line ranges the WORKING TREE's graph holds for `relPaths` (live
    * D1, bd tea-rags-mcp-xi2r9) — where the tree defines its symbols. A tree
@@ -1231,6 +1252,13 @@ export interface CodegraphSymbolFileStore {
    * find_symbol codegraph fallback (0rskm) and promotable to primary (q383b).
    */
   findSymbolChunk: (symbolId: SymbolId) => Promise<SymbolChunkLocation | null>;
+
+  /**
+   * {@link findSymbolChunk} for many ids in one read (bd tea-rags-mcp-4qdj0):
+   * one entry per distinct id, in first-asked order, each answered exactly as
+   * the per-id read answers it.
+   */
+  findSymbolChunks: (symbolIds: readonly SymbolId[]) => Promise<SymbolChunkLocationEntry[]>;
 
   /**
    * Declared visibility of every `cg_symbols` definition whose symbolId is in

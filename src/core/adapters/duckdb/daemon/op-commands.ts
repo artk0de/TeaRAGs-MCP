@@ -301,6 +301,7 @@ const DAEMON_OP_COMMAND_DEFINITIONS: DaemonOpCommandDefinitions = {
   getCallers: read(async (graphDb, p) => graphDb.getCallers(p.symbolId)),
   getAmbiguousCallersByMember: read(async (graphDb, p) => graphDb.getAmbiguousCallersByMember(p.member, p.limit)),
   findSymbolChunk: read(async (graphDb, p) => graphDb.findSymbolChunk(p.symbolId)),
+  findSymbolChunks: read(async (graphDb, p) => graphDb.findSymbolChunks(p.symbolIds)),
   getSymbolVisibilities: read(async (graphDb, p) => graphDb.getSymbolVisibilities(p.symbolIds)),
   lookupSymbolIdsByShortName: read(async (graphDb, p) => graphDb.lookupSymbolIdsByShortName(p.shortName, p.limit)),
   getContainerMemberSymbolIds: read(async (graphDb, p) =>
