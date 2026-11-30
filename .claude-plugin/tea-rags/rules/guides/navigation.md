@@ -248,7 +248,7 @@ non-graph substitute — never read an absent/empty graph tool as positive fact
   absence proof, counts, config/DSL/migrations, or file names / lines only —
   bounded (`-l` or a line cap, anchor dir else the source root, never
   hybrid_search / semantic_search to find a dir). Codegraph on → `get_callers`
-  (exact, graph) AND `contains`. Concept words, synonyms or
-  spellings (`<a>|<b>|<c>`) are not a name: `semantic_search`
-  (`hybrid_search(metaOnly)` when real ids are among them) → anchor →
-  `get_callees` / `get_callers` → ONE batch of only the needed methods.
+  (exact, graph) AND `contains`. Concept words, synonyms or spellings
+  (`<a>|<b>|<c>`) are not a name: `semantic_search` (`hybrid_search(metaOnly)`
+  when real ids are among them) → anchor → `get_callees` / `get_callers` → ONE
+  batch of only the needed methods.

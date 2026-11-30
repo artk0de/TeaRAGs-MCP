@@ -41,9 +41,9 @@ row; tools `mcp__tea-rags__*`):
   `find_symbol(contains: ["a","b"], pathPattern)` (fixed strings ≥3 chars, no
   regex): members + `hitLines`, every hit counted (`totalHits`);
   `contains.uncovered` lines → Read tool on those files, no
-  re-search. Grep tool instead for regex syntax, TODO/FIXME sweeps,
-  absence proof, config/DSL/migrations, counts, file names/lines only. DSL
-  `ns:task` = symbol. Command output, failing tests, counts →
+  re-search. Grep tool instead for regex syntax, TODO/FIXME
+  sweeps, absence proof, config/DSL/migrations, counts, file names/lines only.
+  DSL `ns:task` = symbol. Command output, failing tests, counts →
   `<cmd> 2>&1 | grep -E 'FAIL|✗'` (`| wc -l`), no skill
 - how X works/what happens when → `get_callees` (body unseen → `find_symbol`
   first); who calls X/impact/where Y is handled → `get_callers` — `symbolId:`,
