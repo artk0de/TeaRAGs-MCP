@@ -29,6 +29,9 @@ const FIXTURE: Record<string, Record<string, string | null>> = {
   },
   "app/controllers/api/guest/x_controller.rb": { "Api::Guest::XController#show": "chunk_guest_show" },
   "lib/weird.rb": { "Weird:::odd": "chunk_weird_odd", "Pct%Owner#run": "chunk_pct_run" },
+  // One symbol id in two files (bd tea-rags-mcp-7x8lx), the later path inserted first.
+  "lib/z_dup.rb": { "Dup#run": "chunk_dup_z" },
+  "lib/a_dup.rb": { "Dup#run": "chunk_dup_a" },
 };
 
 const PROBES = [
@@ -59,6 +62,9 @@ const PROBES = [
   "Weird:::odd",
   ":odd",
   "Foo#",
+  // one symbol id held by two files: exact tier and tail tier
+  "Dup#run",
+  "run",
   // absent
   "nonexistent_member",
   "Nope#x",
@@ -123,6 +129,20 @@ describe("DuckDbGraphClient — findSymbolChunks parity with findSymbolChunk", (
     expect(byId.get("Pct%Owner.run")).toBe("chunk_pct_run");
     expect(byId.get("PctXOwner.run")).toBeNull();
     expect(byId.get("nonexistent_member")).toBeNull();
+  });
+
+  it("picks the first file by rel_path when one symbol id has several chunk rows", async () => {
+    const perId = await client.findSymbolChunk("Dup#run");
+    const byTail = await client.findSymbolChunk("run");
+    const batched = new Map(
+      (await client.findSymbolChunks(["Dup#run", "run"])).map((entry) => [entry.symbolId, entry.location]),
+    );
+
+    const first = { relPath: "lib/a_dup.rb", chunkId: "chunk_dup_a" };
+    expect(perId).toEqual(first);
+    expect(byTail).toEqual(first);
+    expect(batched.get("Dup#run")).toEqual(first);
+    expect(batched.get("run")).toEqual(first);
   });
 
   it("answers an empty id list without a read", async () => {

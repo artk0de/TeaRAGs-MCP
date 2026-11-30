@@ -299,9 +299,11 @@ export class DuckDbSymbolStore {
   }
 
   async findSymbolChunk(symbolId: SymbolId): Promise<SymbolChunkLocation | null> {
-    // Tier 1 — exact symbol_id match (the canonical fast path, indexed).
+    // Tier 1 — exact symbol_id match (the canonical fast path, indexed). One id
+    // can live in several files; the key is (rel_path, symbol_id), so rel_path
+    // is a total tie-break and every read picks the same file (bd tea-rags-mcp-7x8lx).
     const exact = await this.session.queryAll<{ rel_path: string; chunk_id: string | null }>(
-      "SELECT rel_path, chunk_id FROM cg_symbols WHERE symbol_id = ? AND chunk_id IS NOT NULL LIMIT 1",
+      "SELECT rel_path, chunk_id FROM cg_symbols WHERE symbol_id = ? AND chunk_id IS NOT NULL ORDER BY rel_path LIMIT 1",
       [symbolId],
     );
     if (exact.length > 0) return { relPath: exact[0].rel_path, chunkId: exact[0].chunk_id as string };
@@ -347,7 +349,7 @@ export class DuckDbSymbolStore {
       `SELECT rel_path, chunk_id FROM cg_symbols
          WHERE chunk_id IS NOT NULL
            AND ${candidateMatch}
-         ORDER BY symbol_id
+         ORDER BY symbol_id, rel_path
          LIMIT 1`,
       candidateParams,
     );
@@ -362,8 +364,8 @@ export class DuckDbSymbolStore {
    * is one `IN` read and tier 2 ONE scan: each row's trailing name run (after
    * its last `#`, `.` or `:`) hash-joins the probes' tails, and the per-id
    * LIKE predicates — the owner prefix of bd tea-rags-mcp-ll0s8 included —
-   * run on that join with each probe's own patterns, ranked by symbol_id as
-   * the per-id `ORDER BY symbol_id LIMIT 1` ranks.
+   * run on that join with each probe's own patterns, ranked by symbol_id then
+   * rel_path as the per-id `ORDER BY symbol_id, rel_path LIMIT 1` ranks.
    *
    * The join key is a superset of the LIKE matches only for a tail without
    * `:` (`lastNameSegment` never leaves `#` or `.`); such a tail, rare, takes
@@ -376,7 +378,8 @@ export class DuckDbSymbolStore {
       const chunk = unique.slice(i, i + SYMBOL_LINE_RANGE_READ_CHUNK);
       const exact = await this.session.queryAll<{ symbol_id: string; rel_path: string; chunk_id: string }>(
         `SELECT symbol_id, rel_path, chunk_id FROM cg_symbols
-           WHERE chunk_id IS NOT NULL AND symbol_id IN (${chunk.map(() => "?").join(", ")})`,
+           WHERE chunk_id IS NOT NULL AND symbol_id IN (${chunk.map(() => "?").join(", ")})
+           ORDER BY symbol_id, rel_path`,
         [...chunk],
       );
       for (const row of exact) {
@@ -405,7 +408,7 @@ export class DuckDbSymbolStore {
          ),
          ranked AS (
            SELECT p.probe_id, c.rel_path, c.chunk_id,
-                  row_number() OVER (PARTITION BY p.probe_id ORDER BY c.symbol_id) AS rank
+                  row_number() OVER (PARTITION BY p.probe_id ORDER BY c.symbol_id, c.rel_path) AS rank
              FROM candidate c
              JOIN probe p ON c.tail = p.tail
              WHERE ( p.owner = '' AND ( c.symbol_id = p.tail OR ${TAIL_MATCH} ) )
