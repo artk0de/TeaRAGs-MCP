@@ -28,6 +28,14 @@ Even experienced developers know only parts of a large system. AI agents face
 the same problem: finding similar code is easier than knowing whether it is a
 good example or what a change might affect.
 
+**📈 Small project? It won't stay small.** Once agents write the code, it piles
+up fast. In telemetry from 10,000+ developers, those on teams with high AI
+adoption merged 98% more pull requests, and the average pull request grew 154%
+larger
+([Faros AI, 2025](https://243608892.fs1.hubspotusercontent-na2.net/hubfs/243608892/AI_Engineering_Impact_Report_July_2025_Faros_AI.pdf)).
+If you think your repository is too small to need a code index, you are probably
+wrong — see [the FAQ](#-faq).
+
 **🔬 TeaRAGs is a microscope for your codebase.** It gives coding agents
 semantic search, a code graph, Git history, and architecture and naming signals
 over MCP — helping them find relevant code, investigate risks, and prepare
@@ -1110,6 +1118,21 @@ production monolith of 3.3M lines of Ruby and TypeScript, tests included: ~34k
 files, 175k chunks, 2.0 GB of vectors and ~460 MB of call graph (see
 [System requirements](#-system-requirements)). After the first run, reindexing
 is incremental — only changed files are re-embedded.
+
+**My project is small — do I still need an index?** Most likely yes, and sooner
+than you expect. Coding agents multiply how much code a team produces. In Faros
+AI's telemetry from 1,255 teams and 10,000+ developers, developers on teams with
+high AI adoption merged 98% more pull requests, the average pull request grew
+154% larger, and review time rose 91%
+([The AI Productivity Paradox, July 2025](https://243608892.fs1.hubspotusercontent-na2.net/hubfs/243608892/AI_Engineering_Impact_Report_July_2025_Faros_AI.pdf)).
+A 2026 Harvard working paper covering more than 650 firms finds the same
+direction: coding agents raise commits and pull requests per engineer, and code
+review becomes the bottleneck
+([Chen & Stratton, _Artificial Intelligence in the Firm_](https://fion.ac/jellyfish.pdf)).
+So a repository that fits in your head today will not fit there for long, and an
+agent that sees only the files it opened tends to write a second copy of code
+that already exists. A small repository indexes quickly, and every later run is
+incremental.
 
 **Which languages are supported?** Twelve languages get AST chunking and a call
 graph of varying depth: TypeScript, JavaScript, Ruby, Python, Swift, Go, Java,
