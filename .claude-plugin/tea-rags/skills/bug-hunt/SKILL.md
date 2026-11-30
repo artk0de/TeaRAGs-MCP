@@ -200,9 +200,8 @@ No `## Signal thresholds` table in the output above → read
    code appeared and what touched it. Print the Routing git line. Never ask the
    user to paste `git log`. `git status --porcelain -uall` allowed: working-tree
    state (file NAMES), not code history or content — feeds probe c only.
-3. **No text search (Grep tool) for code discovery** —
-   TeaRAGs only; text search for literal text, identifiers never —
-   `hybrid_search`.
+3. **No text search (Grep tool) for code discovery** — TeaRAGs only; text search
+   for literal text, identifiers never — `hybrid_search`.
 4. **Search results contain code.** `metaOnly=false` (default) returns chunk
    content + startLine/endLine. Evaluate checkpoint from results BEFORE any Read
    or navigation.

@@ -12,12 +12,14 @@ import {
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 
+import { format, resolveConfig } from "prettier";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
   CLAUDE_CODE_TOOLS,
   CLAUDE_PACKAGES_DIR,
   claudePluginNames,
+  formatClaudePackage,
   renderClaudePackage,
   writeClaudePackages,
 } from "../../scripts/gen-harness-claude.js";
@@ -187,20 +189,20 @@ describe("writeClaudePackages", () => {
     rmSync(fixtureRoot, { recursive: true, force: true });
   });
 
-  it("replaces stale package files and leaves the marketplace manifest alone", () => {
+  it("replaces stale package files and leaves the marketplace manifest alone", async () => {
     const stale = join(fixtureRoot, CLAUDE_PACKAGES_DIR, "tea-rags", "stale.md");
     cpSync(join(ROOT, PLUGINS_DIR, "tea-rags"), join(fixtureRoot, CLAUDE_PACKAGES_DIR, "tea-rags"), {
       recursive: true,
     });
     writeFileSync(stale, "stale\n");
 
-    writeClaudePackages(fixtureRoot);
+    await writeClaudePackages(fixtureRoot);
 
     expect(existsSync(stale)).toBe(false);
     expect(existsSync(join(fixtureRoot, CLAUDE_PACKAGES_DIR, "marketplace.json"))).toBe(true);
     for (const name of claudePluginNames(fixtureRoot)) {
       const dir = join(fixtureRoot, CLAUDE_PACKAGES_DIR, name);
-      const rendered = renderClaudePackage(fixtureRoot, name);
+      const rendered = await formatClaudePackage(fixtureRoot, name);
       expect(
         walk(dir)
           .map((file) => relative(dir, file))
@@ -215,16 +217,16 @@ describe("writeClaudePackages", () => {
     }
   });
 
-  it("is idempotent", () => {
+  it("is idempotent", async () => {
     const snapshot = () =>
       walk(join(fixtureRoot, CLAUDE_PACKAGES_DIR)).map((file) => [
         relative(fixtureRoot, file),
         readFileSync(file).toString("base64"),
         statSync(file).mode & 0o111,
       ]);
-    writeClaudePackages(fixtureRoot);
+    await writeClaudePackages(fixtureRoot);
     const first = snapshot();
-    writeClaudePackages(fixtureRoot);
+    await writeClaudePackages(fixtureRoot);
     expect(snapshot()).toEqual(first);
   });
 });
@@ -248,5 +250,45 @@ describe("root marketplace manifests", () => {
       expect(path, plugin.name).toMatch(/^\.\//);
       expect(existsSync(join(ROOT, path, pluginManifest)), `${plugin.name} → ${path}`).toBe(true);
     }
+  });
+});
+
+describe("writeClaudePackages — Prettier-stable output (bd tea-rags-mcp-15x2k)", () => {
+  let fixtureRoot: string;
+  let target: string;
+
+  beforeAll(() => {
+    fixtureRoot = mkdtempSync(join(tmpdir(), "harness-claude-format-"));
+    target = join(fixtureRoot, CLAUDE_PACKAGES_DIR, "p/rules/core.md");
+    const plugin = join(fixtureRoot, PLUGINS_DIR, "p");
+    mkdirSync(join(plugin, ".claude-plugin"), { recursive: true });
+    mkdirSync(join(plugin, "rules"), { recursive: true });
+    writeFileSync(join(plugin, ".claude-plugin/plugin.json"), '{"name":"p"}\n');
+    writeFileSync(join(fixtureRoot, ".prettierrc"), readFileSync(join(ROOT, ".prettierrc")));
+    // Wrapped for the long role name; naming the Grep tool shortens it, so the wrap goes stale.
+    writeFileSync(
+      join(plugin, "rules/core.md"),
+      "Exact text for the default code search tool, never for the semantic\nsearch tools of this plugin, ever.\n",
+    );
+  });
+
+  afterAll(() => {
+    rmSync(fixtureRoot, { recursive: true, force: true });
+  });
+
+  it("leaves generated Markdown exactly as Prettier would, so a regen over a clean tree is a no-op", async () => {
+    await writeClaudePackages(fixtureRoot);
+    const written = readFileSync(target, "utf8");
+    const config = await resolveConfig(target);
+
+    expect(written).toBe(await format(written, { ...config, filepath: target }));
+  });
+
+  it("is idempotent: a second write yields identical bytes", async () => {
+    await writeClaudePackages(fixtureRoot);
+    const first = readFileSync(target, "utf8");
+    await writeClaudePackages(fixtureRoot);
+
+    expect(readFileSync(target, "utf8")).toBe(first);
   });
 });

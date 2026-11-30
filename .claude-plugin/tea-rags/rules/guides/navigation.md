@@ -217,14 +217,14 @@ convention, only `__x` marked): hint, not guarantee. **Missing field = unknown**
 non-graph substitute — never read an absent/empty graph tool as positive fact
 (no "it's a DAG", no "path structurally impossible", no "architectural centre"):
 
-| Graph intent        | Non-codegraph fallback                                                                                               |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Graph intent        | Non-codegraph fallback                                                                                |
+| ------------------- | ----------------------------------------------------------------------------------------------------- |
 | who calls / X calls | Grep tool `"<name>" <dir>` (literal, files-with-matches) + `find_symbol` — name-match, NOT edge truth |
-| call path A→B       | `semantic_search` / `hybrid_search` + manual reading; say plainly "no static path tool"                              |
-| cycles              | none — cycle detection NEEDS codegraph; say so, do NOT claim "no cycles / it's a DAG"                                |
-| layout / SDP        | none — architecture report NEEDS codegraph; say so, do NOT claim "no violations"                                     |
-| architectural hubs  | git imports/churn rerank or relevance; say fan-in centrality is unavailable                                          |
-| entry points        | relevance + `chunkSize` heuristic; flag results as content-inferred, not graph-confirmed                             |
+| call path A→B       | `semantic_search` / `hybrid_search` + manual reading; say plainly "no static path tool"               |
+| cycles              | none — cycle detection NEEDS codegraph; say so, do NOT claim "no cycles / it's a DAG"                 |
+| layout / SDP        | none — architecture report NEEDS codegraph; say so, do NOT claim "no violations"                      |
+| architectural hubs  | git imports/churn rerank or relevance; say fan-in centrality is unavailable                           |
+| entry points        | relevance + `chunkSize` heuristic; flag results as content-inferred, not graph-confirmed              |
 
 ### Optimal routes (navigate, don't re-search)
 
@@ -241,14 +241,15 @@ non-graph substitute — never read an absent/empty graph tool as positive fact
 - Who-uses-X (an exact name you know, an `a|b` of exact ids already seen, or a
   literal error string) → ONE
   `find_symbol(contains: ["<a>","<b>"], pathPattern: "<anchor dir>/**")`: the
-  enclosing members with `hitLines`, no outline step, never Read tool or `cat` / `sed -n` / `head` on them. `contains.uncovered` (matched
-  lines in no chunk: config, DSL, migration, spec, unindexed) → Read tool on those lines; `contains.truncated` → narrow `pathPattern`. Already
-  ran Grep tool → its hits are addresses: ids covering the
-  hit lines → ONE `find_symbol(symbols:[…])`. That tool stays for regex syntax,
-  absence proof, counts, config/DSL/migrations, or file names / lines only —
-  bounded (`-l` or a line cap, anchor dir else the source root, never
-  hybrid_search / semantic_search to find a dir). Codegraph on → `get_callers`
-  (exact, graph) AND `contains`. Concept words, synonyms or spellings
-  (`<a>|<b>|<c>`) are not a name: `semantic_search` (`hybrid_search(metaOnly)`
-  when real ids are among them) → anchor → `get_callees` / `get_callers` → ONE
-  batch of only the needed methods.
+  enclosing members with `hitLines`, no outline step, never Read tool or `cat` /
+  `sed -n` / `head` on them. `contains.uncovered` (matched lines in no chunk:
+  config, DSL, migration, spec, unindexed) → Read tool on those lines;
+  `contains.truncated` → narrow `pathPattern`. Already ran Grep tool → its hits
+  are addresses: ids covering the hit lines → ONE `find_symbol(symbols:[…])`.
+  That tool stays for regex syntax, absence proof, counts,
+  config/DSL/migrations, or file names / lines only — bounded (`-l` or a line
+  cap, anchor dir else the source root, never hybrid_search / semantic_search to
+  find a dir). Codegraph on → `get_callers` (exact, graph) AND `contains`.
+  Concept words, synonyms or spellings (`<a>|<b>|<c>`) are not a name:
+  `semantic_search` (`hybrid_search(metaOnly)` when real ids are among them) →
+  anchor → `get_callees` / `get_callers` → ONE batch of only the needed methods.

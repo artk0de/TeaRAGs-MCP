@@ -23,6 +23,8 @@ import {
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { format, resolveConfig } from "prettier";
+
 import { PLUGINS_DIR, walk } from "./harness/package.js";
 import { nameCodeTools, stripFrontmatterKey, type CodeToolNames } from "./harness/transform.js";
 
@@ -83,13 +85,37 @@ export function renderClaudePackage(root: string, name: string): Map<string, Pac
   return files;
 }
 
+/**
+ * {@link renderClaudePackage} with every Markdown file Prettier-formatted under the config that applies at
+ * its committed place (`.claude-plugin/<name>/<path>`). Naming the code tools changes line lengths, so the
+ * raw render is not what lint-staged leaves; the generator owns the final shape so a regen over a clean tree
+ * is a no-op.
+ */
+export async function formatClaudePackage(root: string, name: string): Promise<Map<string, PackageFile>> {
+  const out = new Map<string, PackageFile>();
+  for (const [path, file] of renderClaudePackage(root, name)) {
+    if (file.link !== undefined || !path.endsWith(".md")) {
+      out.set(path, file);
+      continue;
+    }
+    const filepath = join(root, CLAUDE_PACKAGES_DIR, name, path);
+    const config = await resolveConfig(filepath);
+    out.set(path, {
+      ...file,
+      content: Buffer.from(await format(file.content.toString("utf8"), { ...config, filepath })),
+    });
+  }
+  return out;
+}
+
 /** Replace every `.claude-plugin/<name>/` with a fresh copy of its source; returns the file count. */
-export function writeClaudePackages(root: string): number {
+export async function writeClaudePackages(root: string): Promise<number> {
   let count = 0;
   for (const name of claudePluginNames(root)) {
     const dir = join(root, CLAUDE_PACKAGES_DIR, name);
+    const rendered = await formatClaudePackage(root, name);
     rmSync(dir, { recursive: true, force: true });
-    for (const [path, file] of renderClaudePackage(root, name)) {
+    for (const [path, file] of rendered) {
       const target = join(dir, path);
       mkdirSync(dirname(target), { recursive: true });
       if (file.link !== undefined) {
@@ -106,6 +132,6 @@ export function writeClaudePackages(root: string): number {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-  const count = writeClaudePackages(root);
+  const count = await writeClaudePackages(root);
   console.log(`✓ ${CLAUDE_PACKAGES_DIR}/<plugin>: ${count} files regenerated from ${PLUGINS_DIR}/.`);
 }

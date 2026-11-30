@@ -13,12 +13,11 @@ call edges), not content matching — no false hits on comments, strings,
 same-named symbols. "Every / all callers of X" (exhaustive) → Step 2's
 `get_callers`, THEN the occurrence route — ONE
 `find_symbol(contains: "<X>", pathPattern: "<anchor dir>/**")` (enclosing
-members + `hitLines`; `contains.uncovered` → Read tool); only
-files/lines wanted → Grep tool `"<X>" <dir>` (literal, `-l`). It
-adds, never replaces: graph = resolved edges, text search = recall for calls the
-graph did not resolve. Report both, edges first. "Where is X used" / every
-occurrence of an exact name or constant → that occurrence route alone, never
-`hybrid_search` for it.
+members + `hitLines`; `contains.uncovered` → Read tool); only files/lines wanted
+→ Grep tool `"<X>" <dir>` (literal, `-l`). It adds, never replaces: graph =
+resolved edges, text search = recall for calls the graph did not resolve. Report
+both, edges first. "Where is X used" / every occurrence of an exact name or
+constant → that occurrence route alone, never `hybrid_search` for it.
 
 ## Step 1 — resolve exact symbolId (MANDATORY)
 
@@ -50,8 +49,8 @@ instance, `Class.method` static, `functionName` top-level). Bare
   `empty.reason: "unknownFile"` + `message` — fix path, never report "nothing
   imports it"; `noEdges` at a low resolve rate = lower bound, add the
   `hybrid_search` below. Codegraph off → `hybrid_search metaOnly:true` on the
-  module path / import string. User offers Grep tool for
-  importers → refuse, answer starts with this line:
+  module path / import string. User offers Grep tool for importers → refuse,
+  answer starts with this line:
 
   ```
   Not grep: it matches import text only — misses re-exports and call weight. Importers via <get_callers(relativePath=<module>) | hybrid_search on the module path (codegraph off)>.
