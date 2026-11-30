@@ -85,7 +85,7 @@ const DEFAULT_DB_MEMORY_LIMIT = "2GB";
  * no in-JS dedupe layer is needed, and OR IGNORE stays load-bearing for
  * cross-file PK collisions (see `insertOrIgnoreBatched`).
  */
-const EDGE_INSERT_CHUNK_ROWS = 200;
+export const EDGE_INSERT_CHUNK_ROWS = 200;
 
 /** Result column `applyScopedRowDiff` reads its `retainedWhere` verdict from. */
 const RETAINED_ROW_COLUMN = "__scoped_diff_retained";

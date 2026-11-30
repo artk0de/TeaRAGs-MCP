@@ -6,6 +6,7 @@ import { DuckDBPreparedStatement } from "@duckdb/node-api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DuckDbGraphClient } from "../../../../src/core/adapters/duckdb/client.js";
+import { EDGE_INSERT_CHUNK_ROWS } from "../../../../src/core/adapters/duckdb/graph-session.js";
 import { DATABASE_MIGRATIONS } from "../../../../src/core/domains/maintenance/migration/database/migrations/index.js";
 import { runMigrations } from "../../../../src/core/domains/maintenance/migration/database/runner.js";
 
@@ -23,10 +24,6 @@ import { runMigrations } from "../../../../src/core/domains/maintenance/migratio
 // Throughput (rows/sec) is environment-dependent and lives in
 // benchmarks/ndr8u-batched-edge-writes-throughput.mjs, not in this suite
 // (bd tea-rags-mcp-ndr8u).
-
-// Mirrors the non-exported `EDGE_INSERT_CHUNK_ROWS` in
-// src/core/adapters/duckdb/graph-session.ts — rows per multi-row INSERT.
-const EDGE_INSERT_CHUNK_ROWS = 200;
 
 describe("DuckDbGraphClient — batched edge writes in upsertFile (f2jsb)", () => {
   let dir: string;
