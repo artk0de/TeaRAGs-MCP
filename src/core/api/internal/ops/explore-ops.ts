@@ -532,8 +532,8 @@ export class ExploreOps {
 
   /**
    * find_symbol `contains:` (bd tea-rags-mcp-d0z7b.6): the members of the
-   * addressed tree enclosing a line that holds any literal, in path / line
-   * order, projected like a `symbols` batch row (lean payload unless `fields`)
+   * addressed tree enclosing a line that holds any literal, code before
+   * documentation and each in path / line order, projected like a `symbols` batch row (lean payload unless `fields`)
    * with the row's own `hitLines` riding first. One working-tree view, so one
    * marker carries the chunk floor the tree's rows claimed.
    */

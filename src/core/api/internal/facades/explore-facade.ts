@@ -169,7 +169,10 @@ function validateContainsRequest(request: FindSymbolRequest, contains: string | 
     throw new InvalidParameterError("contains", "contains is mutually exclusive with symbol, symbols and relativePath");
   }
   if (request.rerank !== undefined) {
-    throw new InvalidParameterError("rerank", "contains answers members in path / line order; it does not rerank");
+    throw new InvalidParameterError(
+      "rerank",
+      "contains answers code members before documentation, each in path / line order; it does not rerank",
+    );
   }
   const literals = typeof contains === "string" ? [contains] : contains;
   if (literals.length === 0 || literals.length > CONTAINS_MAX_LITERALS) {

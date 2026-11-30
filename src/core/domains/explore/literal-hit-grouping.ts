@@ -23,7 +23,7 @@ export interface ChunkHits {
 }
 
 export interface LiteralHitGrouping {
-  /** Ordered by relativePath, then startLine. */
+  /** Code before documentation (`isDocumentation`); within each, by relativePath, then startLine. */
   members: ChunkHits[];
   /** Ordered by relativePath. */
   uncovered: UncoveredHits[];
@@ -76,6 +76,7 @@ export function groupHitsByChunk(
 
   members.sort(
     (a, b) =>
+      Number(isDocumentation(a.chunk)) - Number(isDocumentation(b.chunk)) ||
       compareText(pathOf(a.chunk), pathOf(b.chunk)) ||
       (a.chunk.payload.startLine as number) - (b.chunk.payload.startLine as number),
   );
@@ -139,6 +140,11 @@ function headerOfEnclosingContainer(spans: readonly ContainerSpan[], line: numbe
     if (!best || isNarrower(span, best)) best = span;
   }
   return best?.header;
+}
+
+/** The payload flag the `documentation` search filter reads. */
+function isDocumentation(row: ScrollChunk): boolean {
+  return row.payload.isDocumentation === true;
 }
 
 function pathOf(row: ScrollChunk): string {

@@ -109,6 +109,34 @@ describe("groupHitsByChunk", () => {
     expect(ids(members)).toEqual(["other", "earlier", "later"]);
   });
 
+  it("orders code members before documentation members, each group by relativePath then startLine", () => {
+    const plan: ScrollChunk = {
+      id: "plan",
+      payload: { relativePath: "docs/plan.md", startLine: 1, endLine: 10, isDocumentation: true },
+    };
+    const guide: ScrollChunk = {
+      id: "guide",
+      payload: { relativePath: "docs/guide.md", startLine: 1, endLine: 10, isDocumentation: true },
+    };
+    const code = chunk("code", 1, 10, { symbolId: "code" });
+    const chunksByFile = new Map([
+      ["docs/plan.md", [plan]],
+      ["docs/guide.md", [guide]],
+      [FILE, [code]],
+    ]);
+
+    const { members } = groupHitsByChunk(
+      [
+        { relativePath: "docs/plan.md", line: 2 },
+        { relativePath: "docs/guide.md", line: 2 },
+        { relativePath: FILE, line: 2 },
+      ],
+      chunksByFile,
+    );
+
+    expect(ids(members)).toEqual(["code", "guide", "plan"]);
+  });
+
   it("ignores chunks without a line range", () => {
     const rangeless: ScrollChunk = { id: "doc", payload: { relativePath: FILE } };
 
