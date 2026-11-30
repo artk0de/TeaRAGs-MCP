@@ -1492,7 +1492,7 @@ function grepHitNote(ledger, tool, input, response, cwd, outlineLookup) {
   const named = [...new Set(ids)].filter((id) => !ledger.symbol(id)).slice(0, MAX_NAMED_IDS);
   if (!named.length) return null;
   ledger.recordGrepNote(file.path);
-  return `tea-rags: hits in ${file.relativePath} → find_symbol(symbols:${JSON.stringify(named)}) returns those bodies whole; no Read slice`;
+  return `tea-rags: hits in ${file.relativePath} → find_symbol(symbols:${JSON.stringify(named)}) returns those bodies whole; no Read slice; next literal lookup in indexed code → find_symbol(contains:[…]): enclosing members in one call, no grep`;
 }
 
 function recordPost(ledger, tool, input, response, cwd, lineCount) {

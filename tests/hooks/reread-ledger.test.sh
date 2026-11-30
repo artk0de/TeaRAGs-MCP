@@ -561,6 +561,8 @@ post p1g Grep '{"pattern":"svc_line_4","path":".","output_mode":"content","-n":t
   "$(grep_out "$(printf 'svc.rb:40:svc_line_40 = 40\nsvc.rb:70:svc_line_70 = 70')")"
 post_context 'tea-rags: hits in svc.rb → find_symbol(symbols:["Svc#beta","Svc#gamma"]) returns those bodies whole; no Read slice'
 note $? "PostToolUse Grep content hits in one file → the enclosing ids as one literal find_symbol(symbols:[…]), hookEventName PostToolUse"
+post_context 'next literal lookup in indexed code → find_symbol(contains:[…]): enclosing members in one call, no grep'
+note $? "… and points the next literal lookup at find_symbol(contains:) (tea-rags-mcp-d0z7b.6)"
 post p2 Bash "$(bash_in "grep -n svc_line_15 svc.rb")" "$(shell_out '15:svc_line_15 = 15')"
 post_context 'find_symbol(symbols:["Svc#alpha"])' 'no Read slice'; note $? "PostToolUse Bash grep -n on one file → the enclosing id"
 [ "$(context | grep -oF 'Svc#alpha' | wc -l | tr -d ' ')" = 1 ]; note $? "… the id is named once, inside the call"

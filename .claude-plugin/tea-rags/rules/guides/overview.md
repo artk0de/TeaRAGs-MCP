@@ -117,9 +117,11 @@ Default false; rank_chunks default true (analytics — false to include code).
 
 ### find_symbol
 - symbol: Class#method (instance), Class.method (static), fn (top-level), Class → class + members.
-  symbol XOR symbols XOR relativePath. symbols: 1–20 addresses in one call, rows keyed by request, misses in missing[].
+  symbol XOR symbols XOR relativePath XOR contains. symbols: 1–20 addresses in one call, rows keyed by request, misses in missing[].
   relativePath: file → outline (small code file → full text, kind "file"), directory → files + top-level symbols + subdirs.
-  pathPattern applies to symbol mode only.
+  contains: 1–5 fixed strings (≥3 chars, not regex), OR'd, ignoreCase optional → members of the addressed tree enclosing
+  a matching line, each with hitLines. contains.uncovered = matched lines in no chunk (config/DSL/unindexed → Read tool); contains.truncated = 2000-hit cap reached → narrow pathPattern. No rerank; limit 10 default, max 20.
+  pathPattern applies to symbol and contains modes only.
 
 ### Codegraph tools
 - get_callers includeAmbiguous: ambiguous dispatch sites whose member matches target — call MAY reach
