@@ -1131,8 +1131,21 @@ review becomes the bottleneck
 ([Chen & Stratton, _Artificial Intelligence in the Firm_](https://fion.ac/jellyfish.pdf)).
 So a repository that fits in your head today will not fit there for long, and an
 agent that sees only the files it opened tends to write a second copy of code
-that already exists. A small repository indexes quickly, and every later run is
-incremental.
+that already exists.
+
+Search is not even the main reason. Most of TeaRAGs' value is architecture
+diagnostics: layer and dependency violations, leaking facades, silent coupling,
+and names that drift from the project's vocabulary
+([What It Answers](#-what-it-answers)). These defects pile up quietly as agents
+write more of the code, and they are cheapest to fix while the project is still
+small. The detectors derive their cut-offs from the repository itself, so the
+same report works on a small library and on a monolith. Keeping the structure
+clean also saves context: an agent reads the chunks it needs instead of whole
+files, and after structural refactoring guided by these reports, our own agents
+processed 45% less context per feature at 60% lower weighted token cost
+([Refactoring TeaRAGs with TeaRAGs](#-refactoring-tearags-with-tearags)).
+
+A small repository indexes quickly, and every later run is incremental.
 
 **Which languages are supported?** Twelve languages get AST chunking and a call
 graph of varying depth: TypeScript, JavaScript, Ruby, Python, Swift, Go, Java,
