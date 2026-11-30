@@ -21,7 +21,7 @@ export { RubySchemaColumnSymbolResolutionStrategy } from "./ruby-schema-column.j
 export { RubyConeDispatchResolver } from "./ruby-cone-dispatch.js";
 export { RubyConeTypeLocator } from "./ruby-cone-type-locator.js";
 export { RubyUnionDispatchResolver } from "./ruby-union-dispatch.js";
-export { RubyDynamicDispatchResolver } from "./ruby-dynamic-dispatch.js";
+export { classifyRubyLiteralReceiver, RubyDynamicDispatchResolver } from "./ruby-dynamic-dispatch.js";
 export { RubyTableDispatchResolver } from "./ruby-table-dispatch.js";
 export { returnTypeOf } from "./ruby-member-return-types.js";
 export { isModuleOnlyConstant } from "./ruby-active-record-return-types.js";
@@ -35,7 +35,9 @@ export {
   lookupRubySymbolsByShortName,
   receiverIsIndexAccess,
   receiverChainTailIsExternal,
+  receiverChainTailMember,
   resolveSelfDispatchHookTarget,
+  resolveViaSuperclassChain,
   rubyConstantDeclarers,
   resolveTypeInstanceMethod,
   resolveTypeStaticMethod,
@@ -46,5 +48,5 @@ export {
   type ResolverConfig,
 } from "./shared.js";
 export { rubyMemberLookupRole } from "./short-name-lookup.js";
-export { ivarTypeName, typeOfReceiver } from "./type-propagation.js";
+export { ivarTypeName, receiverChainTailIsFrameworkProvided, typeOfReceiver } from "./type-propagation.js";
 export { resolveZeitwerkConstant, constantToFilePath, snakeCase } from "./zeitwerk.js";

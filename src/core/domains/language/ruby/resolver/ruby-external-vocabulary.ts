@@ -14,6 +14,7 @@ import {
   ivarTypeName,
   lookupRubySymbolsByShortName,
   receiverChainTailIsExternal,
+  receiverChainTailIsFrameworkProvided,
   receiverIsIndexAccess,
   resolveConstant,
   RUBY_RUNTIME_HOOKS,
@@ -77,6 +78,21 @@ export class RubyExternalVocabulary implements ExternalVocabulary {
     // callsExternalSkipped instead of becoming a recall hole.
     if (receiverIsIndexAccess(receiver)) return true;
     if (receiverChainTailIsExternal(receiver)) return true; // provably-external chain tail (B-suppress)
+    // A chain whose tail the framework supplies on a root no evidence types (bd
+    // tea-rags-mcp-m99j1.2.3), paired with the dynamic fan's core-typed narrowing
+    // the same way: once no core-class patch answers, the call is externalSkipped,
+    // not a recall hole. Two carve-outs keep the earlier verdicts theirs: a core
+    // member goes to `coreAmbiguous`, the more specific bucket for an untyped
+    // receiver (bd tea-rags-mcp-83cl7), and a typed receiver to the later arms.
+    if (
+      atLine !== undefined &&
+      member !== undefined &&
+      !this.isCoreAmbiguousMember(member) &&
+      !this.isReceiverTyped(receiver, ctx, atLine) &&
+      receiverChainTailIsFrameworkProvided(receiver, ctx, atLine)
+    ) {
+      return true;
+    }
     if (receiver === SUPER_RECEIVER_SENTINEL) return superTargetsExternal(ctx, member);
     const literalClass = rubyLiteralClass(receiver);
     if (literalClass !== undefined) return member !== undefined && literalMemberIsExternal(literalClass, member, ctx);

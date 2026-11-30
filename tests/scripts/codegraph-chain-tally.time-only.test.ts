@@ -13,6 +13,7 @@ import {
   run,
   scoredExtensionsFor,
   type ChainTallyTiming,
+  type TallySite,
 } from "../../scripts/codegraph-chain-tally.js";
 import {
   buildCorpusExclusionFilter,
@@ -441,6 +442,66 @@ describe("codegraph-chain-tally polyglot parity with the production runner (pkfi
     },
     60_000,
   );
+});
+
+/**
+ * bd tea-rags-mcp-m99j1.2.3 — `onSite` hands a per-site probe the context
+ * production resolved each call against. The rows keep the answer but never the
+ * `ctx`, so an evidence probe had no way to read the symbol table a verdict was
+ * reached on. One observation per scored site, carrying that site's own verdict.
+ */
+describe("codegraph-chain-tally onSite observer (m99j1.2.3)", () => {
+  let corpus: string;
+
+  function write(relPath: string, content: string): void {
+    const absolute = join(corpus, relPath);
+    mkdirSync(dirname(absolute), { recursive: true });
+    writeFileSync(absolute, content, "utf8");
+  }
+
+  beforeAll(() => {
+    corpus = mkdtempSync(join(tmpdir(), "chain-tally-onsite-"));
+    write(
+      "app/repo.rb",
+      [
+        "class Widget",
+        "  def spin",
+        "    1",
+        "  end",
+        "end",
+        "",
+        "class Repo",
+        "  def run",
+        "    w = Widget.new",
+        "    w.spin",
+        "    spin",
+        "  end",
+        "end",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  afterAll(() => {
+    rmSync(corpus, { recursive: true, force: true });
+  });
+
+  it("observes every scored site once, with the call's place, its context and the verdict production reached", async () => {
+    const observed: TallySite[] = [];
+    const harness = await run(corpus, "ruby", null, Number.MAX_SAFE_INTEGER, true, true, {
+      timeOnly: true,
+      onSite: (site) => {
+        observed.push(site);
+      },
+    });
+    expect(harness.rows.length).toBeGreaterThan(0);
+    expect(observed.map((site) => `${site.relPath}:${site.call.startLine} ${site.call.callText}`)).toEqual(
+      harness.rows.map((row) => `${row.relPath}:${row.startLine} ${row.callText}`),
+    );
+    const spin = observed.find((site) => site.call.callText === "w.spin");
+    expect(spin?.ctx.symbolTable.lookupByShortName("spin").map((def) => def.symbolId)).toContain("Widget#spin");
+    expect(spin?.verdict.edges.map((edge) => edge.targetSymbolId)).toEqual(["Widget#spin"]);
+  }, 60_000);
 });
 
 /**

@@ -596,6 +596,14 @@ export interface ResidualCallSiteRow {
   missBucket: "missWithInProjectDef";
 }
 
+/** One scored site with the production call context it was resolved against, handed to the `onSite` observer. */
+export interface TallySite {
+  relPath: string;
+  call: CallRef;
+  ctx: CallContext;
+  verdict: CallSiteVerdict;
+}
+
 /**
  * What production would WRITE for the scored files (bd tea-rags-mcp-vfmfg): the
  * file and method edges `CallEdgeResolutionRunner#resolve` returns, and how many
@@ -636,6 +644,12 @@ export interface ChainTallyRunOptions {
   edgeDump?: boolean;
   /** Collect every `missWithInProjectDef` site for `--residual-rows` (bd tea-rags-mcp-s3i8m.1). */
   residualRows?: boolean;
+  /**
+   * Observe every scored site together with the context production resolved it
+   * against (bd tea-rags-mcp-m99j1.2.3): the rows keep the answer, never the
+   * `ctx` it was reached on, and a per-site evidence probe reads that context.
+   */
+  onSite?: (site: TallySite) => void;
   /**
    * Hand the Rust resolver the rustc call-site driver source (bd s3i8m T8) and
    * await `warmResolvePass()` before `prepareResolvePass()`, timing the warm
@@ -1001,6 +1015,7 @@ export async function run(
       edgeDump?.push(
         ...edgeDumpRowsOf({ relPath: extraction.relPath, call, verdict, answer: baseline, dispatchTable }),
       );
+      opts.onSite?.({ relPath: extraction.relPath, call, ctx, verdict });
       if (residualRows !== null && verdict.missBucket === "missWithInProjectDef") {
         residualRows.push({
           relPath: extraction.relPath,

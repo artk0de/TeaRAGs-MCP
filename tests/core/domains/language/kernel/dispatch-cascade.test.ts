@@ -101,4 +101,43 @@ describe("buildDispatchCascade", () => {
     expect(survivors(cascade, call("m"), [priv])).toHaveLength(1);
     expect(survivors(buildDispatchCascade(), call("m"), [priv])).toHaveLength(0);
   });
+
+  // bd tea-rags-mcp-m99j1.2.3 — a receiver the language evidences to be a value
+  // of a CORE class (the callee is Ruby's own `keys`, the receiver a framework
+  // value) keeps only the candidates that reopen a core class. The language
+  // supplies the evidence and the class set; the kernel owns the filter.
+  it("core-typed receiver ports add CoreTypedReceiverNarrower after duck, before literal", () => {
+    const cascade = buildDispatchCascade({
+      duckVocabulary: new Set(["each"]),
+      isReceiverCoreTyped: () => false,
+      coreClasses: new Set(["Hash"]),
+      classifyLiteralReceiver: () => null,
+    });
+    expect(cascade.map((n) => n.constructor.name)).toEqual([
+      "DuckVocabularyNarrower",
+      "CoreTypedReceiverNarrower",
+      "LiteralReceiverNarrower",
+      "ArityNarrower",
+      "KwargNarrower",
+      "VisibilityNarrower",
+      "BlockNarrower",
+    ]);
+    // One port without the other adds nothing: evidence with no class set, or a
+    // class set with no evidence, filters no candidate.
+    expect(buildDispatchCascade({ isReceiverCoreTyped: () => true })).toHaveLength(4);
+    expect(buildDispatchCascade({ coreClasses: new Set(["Hash"]) })).toHaveLength(4);
+  });
+
+  it("under core-typed evidence keeps only the candidates reopening a core class; without it every candidate stands", () => {
+    const cascade = buildDispatchCascade({
+      isReceiverCoreTyped: (c) => c.member === "keys",
+      coreClasses: new Set(["Hash"]),
+    });
+    const candidates = [
+      { ...def("Hash#keys"), scope: ["Hash"] },
+      { ...def("Settings#keys"), scope: ["Settings"] },
+    ];
+    expect(survivors(cascade, call("keys"), candidates).map((c) => c.symbolId)).toEqual(["Hash#keys"]);
+    expect(survivors(cascade, call("load"), candidates)).toHaveLength(2);
+  });
 });

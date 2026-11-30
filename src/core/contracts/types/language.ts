@@ -138,16 +138,31 @@ export interface VisibilityAccessPolicy {
  * accepts (bd tea-rags-mcp-w205u). The cascade owns the ORDER — the neutral part
  * — and a language contributes only the facts no engine can know: which members
  * are pure duck/runtime vocabulary, how a literal receiver's source text maps to
- * a core type, and what its declared `visibility` lets a call site reach. A
- * language that supplies none gets the signature half of the cascade, which is
- * inert rather than wrong when its walker records no `visibility` /
- * `acceptsBlock`.
+ * a core type, what evidence marks a receiver as a value of a core class, and
+ * what its declared `visibility` lets a call site reach. A language that
+ * supplies none gets the signature half of the cascade, which is inert rather
+ * than wrong when its walker records no `visibility` / `acceptsBlock`.
  */
 export interface DispatchCascadeOptions {
   /** Members that are never short-name resolvable to an in-project target. */
   readonly duckVocabulary?: ReadonlySet<string>;
   /** Literal receiver source text → its core type name, or `null`. */
   readonly classifyLiteralReceiver?: (receiver: string | null) => string | null;
+  /**
+   * Evidence that the call's receiver is a value of a CORE class — one the
+   * project does not declare but may reopen (bd tea-rags-mcp-m99j1.2.3). A
+   * literal names the class; this answers the cases that name only its kind:
+   * the callee is the language's own member (`x.keys`), or the receiver chain
+   * ends in a member the framework supplies. Both ports are needed for
+   * `CoreTypedReceiverNarrower` to join the cascade.
+   */
+  readonly isReceiverCoreTyped?: (call: CallRef, ctx: CallContext) => boolean;
+  /**
+   * The core classes a project may reopen. Under {@link isReceiverCoreTyped}
+   * a candidate survives only when its enclosing class is one of them — a
+   * same-named def on an ordinary project class is a namesake.
+   */
+  readonly coreClasses?: ReadonlySet<string>;
   /**
    * The language's access rule for a candidate's declared `visibility`. Absent
    * ⇒ `VisibilityNarrower`'s default, the EXPLICIT-RECEIVER rule (a `private`

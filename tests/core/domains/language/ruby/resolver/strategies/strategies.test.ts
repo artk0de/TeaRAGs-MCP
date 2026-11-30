@@ -9,6 +9,9 @@ import {
   type SymbolDefinition,
 } from "../../../../../../../src/core/contracts/types/codegraph.js";
 import {
+  receiverChainTailIsExternal,
+  receiverIsIndexAccess,
+  resolveViaSuperclassChain,
   RubyArRelationGuardSymbolResolutionStrategy,
   RubyBareCallSymbolResolutionStrategy,
   RubyConstantSymbolResolutionStrategy,
@@ -21,11 +24,6 @@ import {
   RubySuperSymbolResolutionStrategy,
   type ResolverConfig,
 } from "../../../../../../../src/core/domains/language/ruby/resolver/strategies/index.js";
-import {
-  receiverChainTailIsExternal,
-  receiverIsIndexAccess,
-  resolveViaSuperclassChain,
-} from "../../../../../../../src/core/domains/language/ruby/resolver/strategies/shared.js";
 import {
   SUPER_RECEIVER_SENTINEL,
   ZEITWERK_PREFIX,
@@ -1768,9 +1766,14 @@ describe("RubyDynamicDispatchResolver — chain-tail suppression (increment B / 
   });
 
   it("still fans out for a non-external chain receiver (regression guard: event.user)", () => {
-    // `event.user` → `.user` is NOT in EXTERNAL_CHAIN_TAILS → fan-out proceeds
+    // `event.user` → `.user` is NOT in EXTERNAL_CHAIN_TAILS → fan-out proceeds.
+    // It is the association reader the walker synthesises (`Event#user`), so it
+    // is no framework-provided hop either (bd tea-rags-mcp-m99j1.2.3).
     const call: CallRef = { callText: "event.user.save", receiver: "event.user", member: "save", startLine: 1 };
-    const symbolTable = tableWith(["app/models/user.rb", [sym("User#save", "save", "app/models/user.rb", ["User"])]]);
+    const symbolTable = tableWith(
+      ["app/models/event.rb", [sym("Event#user", "user", "app/models/event.rb", ["Event"])]],
+      ["app/models/user.rb", [sym("User#save", "save", "app/models/user.rb", ["User"])]],
+    );
     const result = edgesOf(resolver.resolveDispatch(call, ctx({ symbolTable })));
     expect(result.length).toBeGreaterThan(0);
   });

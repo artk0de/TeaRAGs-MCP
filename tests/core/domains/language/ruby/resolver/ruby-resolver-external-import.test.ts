@@ -232,8 +232,21 @@ describe("RubyCallResolver.targetsExternalImport", () => {
   });
 
   it("does NOT classify an in-project chain receiver as external on chain-tail grounds (event.user)", () => {
+    // `.user` is an association reader — a definition the walker synthesises as
+    // `Event#user`, so it is neither in EXTERNAL_CHAIN_TAILS nor a member the
+    // framework has to provide (bd tea-rags-mcp-m99j1.2.3).
+    const table = new InMemoryGlobalSymbolTable();
+    table.upsertFile("app/models/event.rb", [
+      {
+        symbolId: "Event#user",
+        fqName: "Event#user",
+        shortName: "user",
+        relPath: "app/models/event.rb",
+        scope: ["Event"],
+      },
+    ]);
     const call: CallRef = { callText: "event.user.save", receiver: "event.user", member: "save", startLine: 1 };
-    const ctx = makeCtx("app/models/event.rb", [], new InMemoryGlobalSymbolTable());
+    const ctx = makeCtx("app/models/event.rb", [], table);
     // `.user` is NOT in EXTERNAL_CHAIN_TAILS → NOT external by this rule.
     expect(resolver.targetsExternalImport(call, ctx)).toBe(false);
   });

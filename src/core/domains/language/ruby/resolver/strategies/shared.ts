@@ -19,6 +19,7 @@ import {
   type SymbolDefinition,
   type SymbolResolutionTarget,
 } from "../../../../../contracts/types/codegraph.js";
+import { splitReceiverHops, stripCallArgs } from "../../../kernel/index.js";
 import { ZEITWERK_PREFIX } from "../../zeitwerk-import-marker.js";
 import {
   linearizeAncestors,
@@ -91,6 +92,18 @@ const EXTERNAL_CHAIN_TAILS = [".headers", ".backtrace", ".constantize", ".decons
 export function receiverChainTailIsExternal(receiver: string): boolean {
   const t = receiver.trimEnd();
   return EXTERNAL_CHAIN_TAILS.some((tail) => t.endsWith(tail));
+}
+
+/**
+ * The chain receiver's LAST hop when it names a member — `account.errors` →
+ * `errors`, `a.b(x).c` → `c`. Null for a bare identifier (`widget`,
+ * `@account`): no member to read.
+ */
+export function receiverChainTailMember(receiver: string): string | null {
+  const hops = splitReceiverHops(receiver);
+  if (hops.length < 2) return null;
+  const last = stripCallArgs(hops[hops.length - 1] ?? "").trim();
+  return /^[a-z_]\w*[?!]?$/.test(last) ? last : null;
 }
 
 /** Last `::`-segment of a (possibly qualified) Ruby constant — `A::B::C` → `C`. */

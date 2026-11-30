@@ -62,7 +62,7 @@ import {
   stripCallArgs,
   type ReceiverTypePorts,
 } from "../../../kernel/index.js";
-import { catalogueFor } from "../../dsl/index.js";
+import { catalogueFor, RUBY_CORE_MEMBERS } from "../../dsl/index.js";
 import {
   activeRecordQueryReturn,
   activeRecordRelationModel,
@@ -71,9 +71,11 @@ import {
 } from "./ruby-active-record-return-types.js";
 import { boundCallReturnTypeVia, isProjectDeclaredConstant } from "./ruby-bound-call-return-types.js";
 import { rubyConsensusMemberType } from "./ruby-consensus-member-type.js";
+import { RUBY_DUCK_VOCAB } from "./ruby-duck-vocabulary.js";
 import { returnTypeOf } from "./ruby-member-return-types.js";
 import { declaredReturnType } from "./ruby-return-facts.js";
 import { conventionReceiverType, nullaryReceiverType } from "./ruby-unbound-receiver-types.js";
+import { lookupRubySymbolsByShortName, receiverChainTailMember } from "./shared.js";
 
 export { isOwnAssignmentRightHandSide } from "./ruby-bound-call-return-types.js";
 export { CHAIN_MAX_HOPS_DEFAULT } from "../../../kernel/index.js";
@@ -177,6 +179,58 @@ export function typeOfConventionRootedReceiver(
   atColumn?: number,
 ): RubyTypeRef | undefined {
   return propagateReceiverType(receiver, atLine, ctx, RUBY_CONVENTION_ROOTED_RECEIVER_TYPE_PORTS, atColumn);
+}
+
+/** Members every object or container answers (`dup`, `tap`, `fetch`, `name`): the value is the receiver's own. */
+const CORE_ANSWERED_MEMBERS: ReadonlySet<string> = new Set([...RUBY_CORE_MEMBERS, ...RUBY_DUCK_VOCAB]);
+
+/**
+ * True when the chain receiver ends in a member NO Ruby file of the project
+ * defines and no core class answers (bd tea-rags-mcp-m99j1.2.3): the framework
+ * or a gem provides it (`account.errors`, `params.require(:x)`), so the class of
+ * the value it returns is theirs to decide — positive evidence of an EXTERNAL
+ * type, where a bare identifier carries none.
+ *
+ * Three exclusions keep it evidence rather than a guess:
+ *
+ *  - A member the walker synthesises is a definition — `attr_accessor :a`,
+ *    `has_many :posts` and the other macros record the methods they declare — so
+ *    a project-typed reader never reads as framework-provided.
+ *  - A member every object answers ({@link CORE_ANSWERED_MEMBERS}) is left
+ *    alone: its value is the receiver's own, which nothing here types.
+ *  - A chain ROOTED in a type the project declares — a project constant, a
+ *    typed local or `@ivar` — is left alone too: an undefined hop after it is a
+ *    member the project's own class gained from a macro or a gem extension, and
+ *    the class of its value is not the framework's to decide (bd
+ *    tea-rags-mcp-2a5oo: a real miss stays a miss).
+ *
+ * Without a call position the root cannot be typed, so nothing is claimed.
+ */
+export function receiverChainTailIsFrameworkProvided(
+  receiver: string,
+  ctx: CallContext,
+  atLine?: number,
+  atColumn?: number,
+): boolean {
+  if (atLine === undefined) return false;
+  const tail = receiverChainTailMember(receiver);
+  if (
+    tail === null ||
+    CORE_ANSWERED_MEMBERS.has(tail) ||
+    lookupRubySymbolsByShortName(ctx, tail, { role: "callee" }).length > 0
+  ) {
+    return false;
+  }
+  const root = stripCallArgs(splitReceiverHops(receiver)[0] ?? "")
+    .trim()
+    .replace(/&$/, "");
+  if (root === "self" || isProjectDeclaredConstant(root, ctx)) return false;
+  const rootType = typeOfReceiver(root, atLine, ctx, atColumn);
+  return !(
+    rootType !== undefined &&
+    (rootType.form === "class" || rootType.form === "instance") &&
+    isProjectDeclaredConstant(rootType.name, ctx)
+  );
 }
 
 /**

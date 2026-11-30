@@ -546,6 +546,9 @@ describe("seeded support versions", () => {
       // all-column site moves to noInProjectDef (`schemaAttribute`).
       // ruby 11: bd tea-rags-mcp-q1g6s.10 — `method(:x)` edges to `#x`, framework verbs on self
       // skip unrelated namesakes, `perform_async_<x>` wrappers dispatch to the worker's run.
+      // ruby 12: bd tea-rags-mcp-m99j1.2.3 — the name-matched fan-out declines a core-member
+      // call and a framework-provided chain hop on an untyped receiver, so an index built by
+      // walker 11 keeps those wrong-type `dynamic` edges.
       // typescript 17 / javascript 6 / rust 12: bd tea-rags-mcp-52wk3 — the walker
       // prunes inline test subtrees (Vitest in-source, Rust test-only items), so
       // an index built by the previous walker holds their symbols and edges.
@@ -553,7 +556,7 @@ describe("seeded support versions", () => {
         ["typescript", 17],
         ["javascript", 6],
         ["python", 12],
-        ["ruby", 11],
+        ["ruby", 12],
         ["java", 4],
         // rust 11: bd tea-rags-mcp-s3i8m.2 (macro symbolKind) + 2g2og.24 slice 1
         // (tuple and nested-arg struct fields recorded) + s3i8m.3 (primitive /

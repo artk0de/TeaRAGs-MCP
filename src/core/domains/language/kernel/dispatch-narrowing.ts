@@ -134,6 +134,31 @@ export class LiteralReceiverNarrower implements DispatchCandidateNarrower {
   }
 }
 
+/**
+ * A receiver with the language's evidence of being a value of a CORE class —
+ *  one the project does not declare but may reopen (bd tea-rags-mcp-m99j1.2.3)
+ *  — keeps only the candidates that reopen a core class. The literal narrower
+ *  above already covers the receiver whose class a literal names; this is the
+ *  case that names only the KIND: the callee is the language's own member
+ *  (`x.keys` is the Hash method whatever `x` holds) or the receiver chain ends
+ *  in a member the framework supplies (`record.errors.add`). A same-named def on
+ *  an ordinary project class is then a namesake, and a name-matched edge to it
+ *  counts a wrong target as resolved at full confidence. A def on a reopened
+ *  core class (`String#blank?`) does answer on such a receiver, so it survives.
+ *  Both the evidence and the class set are language data, injected; absent
+ *  evidence ⇒ keep all.
+ */
+export class CoreTypedReceiverNarrower implements DispatchCandidateNarrower {
+  constructor(
+    private readonly evidenced: (call: CallRef, ctx: CallContext) => boolean,
+    private readonly coreClasses: ReadonlySet<string>,
+  ) {}
+  narrow(call: CallRef, candidates: SymbolDefinition[], ctx: CallContext): SymbolDefinition[] {
+    if (!this.evidenced(call, ctx)) return candidates;
+    return candidates.filter((c) => this.coreClasses.has(c.scope[c.scope.length - 1]));
+  }
+}
+
 /** Members in the language duck/runtime vocabulary are never short-name
  *  resolvable to a meaningful in-project target → empty the whole fan-out. */
 export class DuckVocabularyNarrower implements DispatchCandidateNarrower {

@@ -167,6 +167,13 @@ export const capability: LanguageCapability = {
   // a class method's bare self reads are no self-dispatch hooks; a framework verb on self
   // no longer lands on an unrelated project namesake; `perform_async_<x>` wrappers dispatch
   // to the worker's entrypoint. A walker-10 index keeps the old edges until a recompute.
+  // walker 12: bd tea-rags-mcp-m99j1.2.3 — the name-matched fan-out declines a call
+  // whose receiver is evidenced to be a value of a core class: a Ruby core member on
+  // an untyped receiver (`x.keys` → a project namesake), a chain whose last hop the
+  // framework supplies on a root no evidence types (`record.errors.add`), and a
+  // `%w[...]` / `%i(...)` literal; only a def on a reopened core class answers
+  // (`String#blank?`). A declined call is `coreAmbiguous` or `externalSkipped`; a
+  // walker-11 index keeps the wrong-type `dynamic` edges until a recompute.
   // chunking 3: bd tea-rags-mcp-k0602 — a `.rake` file is chunked as the Rake DSL: one
   // `function` chunk per task / multitask / file / rule, addressed by its namespace-qualified
   // Rake name (`billing:sync`), `desc` attached; a chunking-2 index holds a `.rake` file
@@ -194,7 +201,7 @@ export const capability: LanguageCapability = {
   // RSpec scope reader never collected it and the line sat in no chunk. RSpec now
   // opts into collectRowsAboveBody (Rake's k0602 behavior); a chunking-3 index
   // still drops those lines (`--force --languages ruby` repopulates).
-  versions: { chunking: 4, walker: 11, codegraphSchema: 2 },
+  versions: { chunking: 4, walker: 12, codegraphSchema: 2 },
   // Ruby Style Guide: classes and modules CamelCase, methods and variables
   // snake_case, constants SCREAMING_SNAKE — though a constant naming a class or
   // module value is CamelCase, so pascal is accepted there too.

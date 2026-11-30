@@ -1,4 +1,6 @@
+import type { CallContext, CallRef } from "../../../../../contracts/types/codegraph.js";
 import { DynamicDispatchResolver, EXPLICIT_RECEIVER_VISIBILITY_ACCESS } from "../../../kernel/index.js";
+import { RUBY_CORE_MEMBERS } from "../../dsl/index.js";
 import { RUBY_DUCK_VOCAB } from "./ruby-duck-vocabulary.js";
 import {
   RUBY_ASSIGNED_LOCAL_GATE_DEFAULT,
@@ -7,6 +9,7 @@ import {
 } from "./ruby-dynamic-fanout-gates.js";
 import { DYNAMIC_RECEIVER_CONFIDENCE_DEFAULT, lookupRubySymbolsByShortName, type ResolverConfig } from "./shared.js";
 import { RUBY_FANOUT_POPULATION, rubyMemberLookupRole } from "./short-name-lookup.js";
+import { receiverChainTailIsFrameworkProvided } from "./type-propagation.js";
 
 /**
  * Map a literal-receiver source text to its Ruby core type (bd d9o7o), or
@@ -14,6 +17,11 @@ import { RUBY_FANOUT_POPULATION, rubyMemberLookupRole } from "./short-name-looku
  * `LiteralReceiverNarrower`: a literal receiver's type is statically certain,
  * so a same-name in-project method on an UNRELATED class is wrong-type noise.
  * `true`/`false`/`nil` are skipped (no useful in-project reopen target).
+ *
+ * `%w` / `%W` / `%i` / `%I` with any delimiter are an Array like `[]` (bd
+ * tea-rags-mcp-m99j1.2.3): the external classifier already typed them, so
+ * `%w(a b).include?` was `externalSkipped` with no namesake and bound to the
+ * first in-project `#include?` the moment one existed.
  */
 export function classifyRubyLiteralReceiver(receiver: string | null): string | null {
   if (receiver === null || receiver.length === 0) return null;
@@ -24,7 +32,39 @@ export function classifyRubyLiteralReceiver(receiver: string | null): string | n
   if (c === ":") return "Symbol";
   if (/^-?\d+$/.test(receiver)) return "Integer";
   if (/^-?\d+\.\d+$/.test(receiver)) return "Float";
+  if (/^%[wWiI](?:\[[^\]]*\]|\([^()]*\)|\{[^{}]*\})$/.test(receiver)) return "Array";
   return null;
+}
+
+/**
+ * The core classes {@link classifyRubyLiteralReceiver} names — the external
+ * types a project can answer on only by reopening the class in a file of its
+ * own (`String#blank?` under fast_blank).
+ */
+const RUBY_CORE_LITERAL_CLASSES: ReadonlySet<string> = new Set([
+  "String",
+  "Array",
+  "Hash",
+  "Symbol",
+  "Integer",
+  "Float",
+]);
+
+/**
+ * Evidence that an untyped receiver is a value of a CORE class (bd
+ * tea-rags-mcp-m99j1.2.3). Either the callee is a Ruby core member: on a
+ * receiver no fact types it is the core method, and a same-named project def a
+ * namesake (`x.keys` → `Settings#keys`). Or the receiver chain ends in a member
+ * the framework supplies ({@link receiverChainTailIsFrameworkProvided}), so the
+ * value it returns is theirs to type (`record.errors.add` → `Report#add`). On
+ * mastodon 88 of 200 sampled single-survivor edges were wrong; the core-member
+ * evidence alone named 38 of them against 1 correct edge.
+ */
+function receiverIsCoreTyped(call: CallRef, ctx: CallContext): boolean {
+  return (
+    RUBY_CORE_MEMBERS.has(call.member) ||
+    receiverChainTailIsFrameworkProvided(call.receiver ?? "", ctx, call.startLine, call.startColumn)
+  );
 }
 
 /**
@@ -79,6 +119,8 @@ export class RubyDynamicDispatchResolver extends DynamicDispatchResolver {
         lookupRubySymbolsByShortName(ctx, call.member, { role: rubyMemberLookupRole(call) }),
       cascade: {
         duckVocabulary: RUBY_DUCK_VOCAB,
+        isReceiverCoreTyped: receiverIsCoreTyped,
+        coreClasses: RUBY_CORE_LITERAL_CLASSES,
         classifyLiteralReceiver: classifyRubyLiteralReceiver,
         // Ruby `private` forbids any explicit receiver but `self`, and this cascade
         // only sees non-`self` explicit receivers (`self` and bare calls belong to

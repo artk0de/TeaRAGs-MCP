@@ -172,6 +172,16 @@ describe("CodegraphEnrichmentProvider — coreAmbiguous denominator (83cl7)", ()
       chunks: [{ symbolId: "Interactor#call", scope: ["Interactor"], calls: [], startLine: 2, endLine: 4 }],
       fileScope: ["Interactor"],
     });
+    // `row.handler` is a reader the project declares (`Row#handler`). A hop the
+    // framework supplies on a root no evidence types is `externalSkipped` (bd
+    // tea-rags-mcp-m99j1.2.3) — not this pin's subject, which is the member.
+    await sink.write({
+      relPath: "app/models/row.rb",
+      language: "ruby",
+      imports: [],
+      chunks: [{ symbolId: "Row#handler", scope: ["Row"], calls: [], startLine: 2, endLine: 4 }],
+      fileScope: ["Row"],
+    });
     await sink.write({
       relPath: "app/services/exporter.rb",
       language: "ruby",

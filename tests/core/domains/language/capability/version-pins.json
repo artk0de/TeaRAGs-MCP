@@ -6,7 +6,7 @@
     },
     "walker": {
       "version": 8,
-      "digest": "sha256:d2ab2e6399e07db9fa1d48a0af1106109da8fc715c6ecb0e4e4f2adf1787dd93"
+      "digest": "sha256:d0987207ecb68718cdeff5e5513f4b5a0ad255733b1b27485984ea0c703fca24"
     }
   },
   "bash": {
@@ -82,11 +82,11 @@
   "ruby": {
     "chunking": {
       "version": 4,
-      "digest": "sha256:125068cb4016e6ee71e4e4fc9a63e3ca7a51a9afcb05056258a7846027870244"
+      "digest": "sha256:1c75f5b042d5fc072efff397dc6f3bf8bb383b6dbea4a3ab77b943970f921a17"
     },
     "walker": {
-      "version": 11,
-      "digest": "sha256:138429aa58d5962470db7ac29dcd5d19f9620ba886f3d8446769b5b98dc1a7bd"
+      "version": 12,
+      "digest": "sha256:07f700df2358af3532f1ddd25de68f4a076a5372ff9c90b4333f6a603ccfc90b"
     }
   },
   "rust": {

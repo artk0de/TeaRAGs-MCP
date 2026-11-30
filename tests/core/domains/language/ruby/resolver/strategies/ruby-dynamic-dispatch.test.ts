@@ -11,13 +11,13 @@ import {
   type SymbolDefinition,
 } from "../../../../../../../src/core/contracts/types/codegraph.js";
 import {
+  classifyRubyLiteralReceiver,
   DYNAMIC_RECEIVER_CONFIDENCE_DEFAULT,
   RubyDynamicDispatchResolver,
   RubyIvarFieldSymbolResolutionStrategy,
   RubyLocalTypeSymbolResolutionStrategy,
   type ResolverConfig,
 } from "../../../../../../../src/core/domains/language/ruby/resolver/strategies/index.js";
-import { classifyRubyLiteralReceiver } from "../../../../../../../src/core/domains/language/ruby/resolver/strategies/ruby-dynamic-dispatch.js";
 import { SUPER_RECEIVER_SENTINEL } from "../../../../../../../src/core/domains/language/ruby/walker/walker.js";
 import { InMemoryGlobalSymbolTable } from "../../../../../../../src/core/domains/trajectory/codegraph/symbols/symbol-table.js";
 
@@ -294,15 +294,18 @@ describe("RubyDynamicDispatchResolver (wbj3 — dynamic receivers)", () => {
   });
 
   it("still fans out a bare-identifier untyped receiver (increment B, NOT suppressed here)", () => {
-    // Same two-`fetch`-defs table; a bare-identifier receiver `obj` is the
-    // generic untyped fan-out the index guard must NOT touch.
+    // Same two-`lookup`-defs table; a bare-identifier receiver `obj` is the
+    // generic untyped fan-out the index guard must NOT touch. The member sits
+    // outside the core vocabulary: a CORE member on an untyped receiver is
+    // declined by the core-typed narrowing (bd tea-rags-mcp-m99j1.2.3), which
+    // is not this guard's subject.
     const symbolTable = tableWith(
-      ["app/a.rb", [sym("A#fetch", "fetch", "app/a.rb", ["A"])]],
-      ["app/b.rb", [sym("B#fetch", "fetch", "app/b.rb", ["B"])]],
+      ["app/a.rb", [sym("A#lookup", "lookup", "app/a.rb", ["A"])]],
+      ["app/b.rb", [sym("B#lookup", "lookup", "app/b.rb", ["B"])]],
     );
     const edges = edgesOf(
       resolver.resolveDispatch(
-        { callText: "obj.fetch", receiver: "obj", member: "fetch", startLine: 1 },
+        { callText: "obj.lookup", receiver: "obj", member: "lookup", startLine: 1 },
         ctx({ symbolTable }),
       ),
     );
@@ -358,10 +361,13 @@ describe("RubyDynamicDispatchResolver (wbj3 — dynamic receivers)", () => {
   describe("typeable chain receiver guard (epydb — defer to chainType, suppress dynamic fan-out)", () => {
     // Seed with an in-project def for the same member name so without the guard
     // a dynamic fan-out WOULD be produced. This makes the green/red flip observable.
-    const accountSymbolTable = tableWith([
-      "app/models/account.rb",
-      [sym("Account#balance", "balance", "app/models/account.rb", ["Account"])],
-    ]);
+    // The chain's tail hop is a definition the project carries — the association
+    // reader `User#account` — so it is no framework-provided evidence either (bd
+    // tea-rags-mcp-m99j1.2.3); the guard under test is the head's typedness.
+    const accountSymbolTable = tableWith(
+      ["app/models/account.rb", [sym("Account#balance", "balance", "app/models/account.rb", ["Account"])]],
+      ["app/models/user.rb", [sym("User#account", "account", "app/models/user.rb", ["User"])]],
+    );
 
     it("returns [] when chain receiver is typeable (defers to chainType, suppresses dynamic fan-out)", () => {
       // user.account: head `user` is bound to User in localBindings; hop `account`
