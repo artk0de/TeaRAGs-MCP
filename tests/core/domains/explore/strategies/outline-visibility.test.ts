@@ -11,6 +11,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
+import { withScrolledPointReads } from "../../../__helpers__/scrolled-point-reads.js";
 import type { SymbolVisibilityRow } from "../../../../../src/core/contracts/types/codegraph.js";
 import { FileOutlineStrategy } from "../../../../../src/core/domains/explore/strategies/file-outline.js";
 import { SymbolSearchStrategy } from "../../../../../src/core/domains/explore/strategies/symbol.js";
@@ -62,14 +63,14 @@ function resolver(rows: SymbolVisibilityRow[] | Error) {
 }
 
 function symbolStrategy(symbol: string, scroll: unknown[], visibility?: ReturnType<typeof resolver>) {
-  const qdrant = {
+  const qdrant = withScrolledPointReads({
     scrollFiltered: vi
       .fn()
       .mockImplementation(async (_c: string, filter: { must?: { key: string }[] }) =>
         JSON.stringify(filter).includes("parentSymbolId") ? scroll.filter((c) => c !== CLASS_CHUNK) : scroll,
       ),
     getPoint: vi.fn(),
-  };
+  });
   const registry = { buildMergedFilter: vi.fn().mockReturnValue(undefined) };
   return new SymbolSearchStrategy(
     qdrant as never,

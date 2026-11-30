@@ -19,6 +19,7 @@ import { join } from "node:path";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { withScrolledPointReads } from "../../../__helpers__/scrolled-point-reads.js";
 import { codeTokenize, generateSparseVector } from "../../../../../src/core/adapters/qdrant/sparse.js";
 import type { ScrollChunk } from "../../../../../src/core/domains/explore/chunk-grouping/types.js";
 import { FileOutlineStrategy } from "../../../../../src/core/domains/explore/strategies/file-outline.js";
@@ -56,7 +57,7 @@ describe("swift tier 1 — find_symbol over real fixture chunks", () => {
   const mockScrollFiltered = vi.fn();
   const mockRerank = vi.fn((r: unknown[]) => r);
 
-  const qdrant = { scrollFiltered: mockScrollFiltered } as any;
+  const qdrant = withScrolledPointReads({ scrollFiltered: mockScrollFiltered }) as any;
   const reranker = {
     rerank: mockRerank,
     hasCollectionStats: false,

@@ -16,6 +16,7 @@ import { createSymbolChunkResolver } from "../../src/bootstrap/factory.js";
 import { CodegraphDaemonStaleBuildError } from "../../src/core/adapters/duckdb/errors.js";
 import { ExploreFacade } from "../../src/core/api/internal/facades/explore-facade.js";
 import { GraphFacade } from "../../src/core/api/internal/facades/graph-facade.js";
+import { withScrolledPointReads } from "../core/__helpers__/scrolled-point-reads.js";
 
 function makeFacade(opts: { scroll: unknown[]; acquireReader: ReturnType<typeof vi.fn> }) {
   const pool = { acquireReader: opts.acquireReader, hasDatabase: vi.fn().mockReturnValue(true) };
@@ -26,11 +27,11 @@ function makeFacade(opts: { scroll: unknown[]; acquireReader: ReturnType<typeof 
   });
   const getPoint = vi.fn();
   const facade = new ExploreFacade({
-    qdrant: {
+    qdrant: withScrolledPointReads({
       scrollFiltered: vi.fn().mockResolvedValue(opts.scroll),
       collectionExists: vi.fn().mockResolvedValue(true),
       getPoint,
-    } as never,
+    }) as never,
     embeddings: { embed: vi.fn().mockResolvedValue({ embedding: [] }) } as never,
     reranker: {
       rerank: vi.fn((r: unknown[]) => r),

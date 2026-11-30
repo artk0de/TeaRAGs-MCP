@@ -11,6 +11,7 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { withScrolledPointReads } from "../../../__helpers__/scrolled-point-reads.js";
 import { ExploreFacade } from "../../../../../src/core/api/internal/facades/explore-facade.js";
 import type { PayloadSignalDescriptor } from "../../../../../src/core/contracts/types/trajectory.js";
 import type { WorkingTreeMarker } from "../../../../../src/core/contracts/types/working-tree.js";
@@ -58,7 +59,7 @@ const LOCATOR_SIGNALS = ["relativePath", "language", "symbolId", "startLine", "e
 );
 
 function makeQdrant(results: unknown[]) {
-  return {
+  return withScrolledPointReads({
     collectionExists: vi.fn().mockResolvedValue(true),
     search: vi.fn().mockResolvedValue(results),
     queryGroups: vi.fn().mockResolvedValue(results),
@@ -68,7 +69,7 @@ function makeQdrant(results: unknown[]) {
     getCollectionInfo: vi.fn().mockResolvedValue({ hybridEnabled: true, pointsCount: 0 }),
     getPoint: vi.fn().mockResolvedValue(null),
     ensurePayloadIndex: vi.fn().mockResolvedValue(undefined),
-  } as any;
+  }) as any;
 }
 
 function makeReranker() {

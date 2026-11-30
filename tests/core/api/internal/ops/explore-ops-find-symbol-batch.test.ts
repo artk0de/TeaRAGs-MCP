@@ -11,6 +11,7 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { withScrolledPointReads } from "../../../__helpers__/scrolled-point-reads.js";
 import { ExploreFacade } from "../../../../../src/core/api/internal/facades/explore-facade.js";
 import { InvalidParameterError } from "../../../../../src/core/api/public/errors.js";
 import { BATCH_FULL_TEXT_CHAR_BUDGET } from "../../../../../src/core/contracts/types/symbol-batch.js";
@@ -40,13 +41,13 @@ function qdrantHolding(rows: ScrollChunk[]) {
       }),
     ),
   );
-  return {
+  return withScrolledPointReads({
     collectionExists: vi.fn().mockResolvedValue(true),
     scrollFiltered,
     getCollectionInfo: vi.fn().mockResolvedValue({ hybridEnabled: true, pointsCount: 0 }),
     getPoint: vi.fn().mockResolvedValue(null),
     ensurePayloadIndex: vi.fn().mockResolvedValue(undefined),
-  } as any;
+  }) as any;
 }
 
 const reranker = {

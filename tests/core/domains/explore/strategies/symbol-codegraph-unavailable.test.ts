@@ -11,6 +11,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 
+import { withScrolledPointReads } from "../../../__helpers__/scrolled-point-reads.js";
 import {
   CodegraphDaemonBuildSkewError,
   CodegraphDaemonExitTimeoutError,
@@ -32,10 +33,10 @@ function makeStrategy(opts: {
   getPoint?: () => Promise<unknown>;
 }) {
   const getPoint = vi.fn(opts.getPoint ?? (async () => null));
-  const qdrant = {
+  const qdrant = withScrolledPointReads({
     scrollFiltered: vi.fn().mockResolvedValue(opts.scroll ?? []),
     getPoint,
-  };
+  });
   const resolver = { resolveSymbolChunk: vi.fn(opts.resolve) };
   const registry = { buildMergedFilter: vi.fn().mockReturnValue(undefined) };
   const strategy = new SymbolSearchStrategy(
