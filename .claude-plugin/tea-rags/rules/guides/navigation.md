@@ -238,17 +238,17 @@ non-graph substitute — never read an absent/empty graph tool as positive fact
 - Class API → `find_symbol(symbol: "ClassName")` = header code + outline (method
   ids, no method bodies); bodies → ONE `find_symbol(symbols: [<member ids>])`
   for all members needed.
-- Who-uses-X (an exact name you know, or an `a|b` of exact ids already seen) →
-  Grep tool `"<X>" <dir>` (literal, `-l`), bounded:
-  files-with-matches first, or a line cap; `<dir>` = the anchor's dir when
-  known, else the source root — never hybrid_search / semantic_search to find a
-  dir for it, never an unbounded occurrence search. Its hits →
-  `find_symbol(relativePath: <hit file>)` outline → batch of only the needed
-  methods (each hit's enclosing method, or the members the question is about;
-  never every member of the outline) — never Read tool, never
-  `cat` / `sed -n` / `head`, alone or inside a shell `a; b` compound (a hit in
-  config, DSL, a migration or a spec → Read tool). Codegraph on
-  → `get_callers` (exact, graph) AND that search. Concept words, synonyms or
+- Who-uses-X (an exact name you know, an `a|b` of exact ids already seen, or a
+  literal error string) → ONE
+  `find_symbol(contains: ["<a>","<b>"], pathPattern: "<anchor dir>/**")`: the
+  enclosing members with `hitLines`, no outline step, never Read tool or `cat` / `sed -n` / `head` on them. `contains.uncovered` (matched
+  lines in no chunk: config, DSL, migration, spec, unindexed) → Read tool on those lines; `contains.truncated` → narrow `pathPattern`. Already
+  ran Grep tool → its hits are addresses: ids covering the
+  hit lines → ONE `find_symbol(symbols:[…])`. That tool stays for regex syntax,
+  absence proof, counts, config/DSL/migrations, or file names / lines only —
+  bounded (`-l` or a line cap, anchor dir else the source root, never
+  hybrid_search / semantic_search to find a dir). Codegraph on → `get_callers`
+  (exact, graph) AND `contains`. Concept words, synonyms or
   spellings (`<a>|<b>|<c>`) are not a name: `semantic_search`
   (`hybrid_search(metaOnly)` when real ids are among them) → anchor →
   `get_callees` / `get_callers` → ONE batch of only the needed methods.

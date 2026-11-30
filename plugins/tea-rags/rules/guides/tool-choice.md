@@ -44,9 +44,10 @@ Already have search results for this area?
 │   │     → find_symbol (returns merged definition, no Read needed)
 │   ├─ Need code beyond chunk boundaries
 │   │     → partial Read (offset=startLine, limit=endLine-startLine)
-│   ├─ Need all usages of known symbol
-│   │     → default code search tool "<name>" <dir> (literal, files-with-matches)
-│   │       → find_symbol outline → batch of only the needed methods
+│   ├─ Need the code around usages of known name(s) / literal(s)
+│   │     → find_symbol(contains: ["<a>","<b>"], pathPattern) — enclosing
+│   │       members + hitLines in one call; contains.uncovered → default code read
+│   │       tool. Only files / lines, regex, absence → default code search tool
 │   ├─ Need file structure (methods, classes, outline) / doc TOC
 │   │     → find_symbol(relativePath: result.relativePath | "docs/file.md")
 │   ├─ Hold outline / TOC, need one member / section / test
@@ -74,13 +75,17 @@ Has query?
    │     .md path → heading TOC; src path → file outline (small file → full
    │     text); directory → files + top-level symbols + subdirs. NOT Read, NOT ls.
    │
-   ├─ Exact identifier — need all USAGES / matches? ("where is X used")
-   │   → default code search tool "<X>" <dir> (literal, `-l`; <dir> =
-   │     the anchor's dir when known, else the source root — never a
-   │     search to find it; never unbounded), then find_symbol outline → batch
-   │     of only the needed methods (a hit in config, DSL, a migration or a
-   │     spec → the default code read tool); every caller → get_callers AND
-   │     that search (call sites the graph misses). Symbol + intent → hybrid_search
+   ├─ Exact literal(s) / identifier(s) `a|b|c` — need the code that USES them?
+   │   ("where is X used", an error string, "grep for X")
+   │   → find_symbol(contains: ["<a>","<b>"], pathPattern: "<src dir>/**")
+   │     — the enclosing members + hitLines, ONE call, no outline step;
+   │     contains.uncovered lines (config, DSL, migration, spec, unindexed) →
+   │     the default code read tool; contains.truncated → narrow pathPattern.
+   │     Default code search tool instead (literal, `-l`, anchor dir else the
+   │     source root, never unbounded) when: regex syntax, proving absence,
+   │     counts, config/DSL/migrations, or only file names / lines are wanted.
+   │     Every caller → get_callers AND contains (call sites the graph
+   │     misses). Symbol + intent → hybrid_search
    │
    ├─ Have code/chunk as example? → find_similar (code or chunk ID)
    │

@@ -36,14 +36,15 @@ row; tools `mcp__tea-rags__*`):
   (≤5 phrasings fused; real ids → `hybrid_search(metaOnly:true, limit:5)`).
   Choose anchors before bodies; expand only as needed, never text search for
   meaning
-- non-identifier text — regex syntax, TODO/FIXME, phrase, string to find (debug,
-  or a search tool demanded on an error → bug-hunt), even "every …" → Grep tool, not tea-rags; phrase/error string → plan these three lines,
-  never stop at the hit:
-  `Grep tool "<phrase>" <dir> (literal, line cap)` →
-  `find_symbol(relativePath: <hit file>)` outline →
-  `find_symbol(symbol: <enclosing symbolId>)` body. DSL `ns:task` = symbol; code
-  name, even a "pattern"/"glob" → usages row. Command output, failing tests,
-  counts → `<cmd> 2>&1 | grep -E 'FAIL|✗'` (`| wc -l`), no skill
+- exact literal(s) — phrase, error string, or ids `a|b|c` — whose ENCLOSING code
+  you want (debug, or a search tool demanded on an error → bug-hunt) → ONE
+  `find_symbol(contains: ["a","b"], pathPattern)` (fixed strings ≥3 chars, no
+  regex): members + `hitLines`, every hit counted (`totalHits`);
+  `contains.uncovered` lines → Read tool on those files, no
+  re-search. Grep tool instead for regex syntax, TODO/FIXME sweeps,
+  absence proof, config/DSL/migrations, counts, file names/lines only. DSL
+  `ns:task` = symbol. Command output, failing tests, counts →
+  `<cmd> 2>&1 | grep -E 'FAIL|✗'` (`| wc -l`), no skill
 - how X works/what happens when → `get_callees` (body unseen → `find_symbol`
   first); who calls X/impact/where Y is handled → `get_callers` — `symbolId:`,
   `depth: 2`; every call/all callers of X (grep named) → plan both lines:
@@ -51,12 +52,11 @@ row; tools `mcp__tea-rags__*`):
 - known symbol / identifier definition/body/outline ("where is X defined?" —
   grep never finds a definition) → `find_symbol(symbol:)` `Class#inst`/`C.st`,
   never text search
-- where X is used/referenced, every occurrence, who constructs X, files
-  containing X (exact name/constant/string you know; `a|b` only of seen ids),
-  "grep for X" → Grep tool `"<X>" <src dir, e.g. app/ or src/>`
-  (literal, `-l`; `a|b` = regex mode — plain `grep` needs `-E`; never quote the
-  pipe) → `find_symbol` outline → batch of only the needed methods, never stop
-  at the hit
+- where X is used/referenced, every occurrence, who constructs X (exact
+  name/constant/string you know; `a|b` only of seen ids), "grep for X" → the
+  literal row: `find_symbol(contains: X)`; only file names/lines, no code →
+  Grep tool `"<X>" <src dir, e.g. app/ or src/>` (literal, `-l`;
+  `a|b` = `-E`, never quote the pipe)
 - symbol + intent ("the X that does Y"), files named X →
   `hybrid_search(metaOnly)`
 - code like a chunk in hand → `find_similar(positiveIds:)`
