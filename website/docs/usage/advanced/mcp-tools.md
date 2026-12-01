@@ -81,12 +81,41 @@ already have one example of.
 supported: `Reranker` returns the class outline. `symbolId` convention:
 `Class#method` (instance), `Class.method` (static).
 
-Two modes:
+Three modes:
 
 - `symbol: "BugHuntPreset"` → merged full body for functions and methods; for a
   class or module, an outline of member symbolIds with no bodies (test chunks
   are excluded); for `doc:<hash>`, the full section content
 - `relativePath: "src/core/reranker.ts"` → file-level outline (symbols or doc TOC)
+- `contains: ["retryBudget", "backoffCeiling"]` → the members enclosing every
+  line that holds any of the literals — grep and read in one call (see below)
+
+**Literal lookup — `contains:`.** Up to 5 fixed strings (each at least 3
+characters, never regex), OR'd; `ignoreCase` and `pathPattern` narrow the
+match. The working tree is searched as it is on disk: tracked files with their
+uncommitted edits, plus new files the index does not hold yet; ignored and
+binary files never match. Each returned member carries `payload.hitLines`, the
+matched lines it encloses. The answer also carries a `contains` summary:
+
+| Field          | Meaning                                                                   |
+| -------------- | ------------------------------------------------------------------------- |
+| `totalHits`    | matched lines, counted before paging                                      |
+| `totalMembers` | members enclosing a hit, counted before `limit` / `offset`                |
+| `truncated`    | the 2000-hit cap was reached — narrow `pathPattern`                       |
+| `uncovered`    | matched lines no chunk encloses (config, DSL, unindexed files), per file  |
+
+Each `uncovered` entry holds `lines` and `lineTexts` — `lineTexts[i]` is the
+text of `lines[i]`, cut at 200 characters, at most 40 lines per answer. A
+config hit is answered from `lineTexts`; read the file only for lines past
+them or for surrounding context. `limit` defaults to 10 members, at most 20.
+
+```json
+{
+  "path": "/project",
+  "contains": ["PAYMENT_TIMEOUT_MS"],
+  "pathPattern": "src/**"
+}
+```
 
 Every line of an outline or TOC is an address: pass it back as
 `symbol: "Reranker#rerank"` or `symbol: "doc:<hash>"` to read that one member or
