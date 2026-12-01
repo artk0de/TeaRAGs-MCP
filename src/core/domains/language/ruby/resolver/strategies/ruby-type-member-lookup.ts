@@ -167,8 +167,37 @@ export function pinnedOrFrameworkMiss(
   // overrides live in the type's own file (bd tea-rags-mcp-6dbms). A member only the
   // subtypes declare is the subtypes' — the type's file does not hold it (`actor.class
   // .db_name`, `db_name` on each concrete actor class and not on the `Actor` concern).
-  if (subtypeDeclares(type, member, ctx)) return frameworkAnswersMember(member, ctx) ? target : null;
+  if (subtypeDeclares(type, member, ctx)) {
+    return frameworkAnswersMember(member, ctx) || subtypeSharesFile(type, target, member, ctx) ? target : null;
+  }
   return frameworkAnswersMember(member, ctx) ? null : target;
+}
+
+/**
+ * True when an in-project subtype declaring `member` lives in the type's OWN
+ * file: the type's file then does hold the callee, whoever the runtime class
+ * is (bd tea-rags-mcp-nbwox — `MarketplaceError` and its `RequestError` /
+ * `UnavailableError` with their `reason` all in gateway.rb). The `Actor`
+ * concern's `db_name`, on each concrete actor class in its own model file,
+ * shares nothing (bd tea-rags-mcp-m99j1.2.1).
+ */
+function subtypeSharesFile(
+  type: NominalTypeRef,
+  target: SymbolResolutionTarget | null,
+  member: string,
+  ctx: CallContext,
+): boolean {
+  if (target === null) return false;
+  const below = new Set(projectSubtypesOf(rubyConstantDeclarers(type.name, ctx)?.fq ?? type.name, ctx));
+  if (below.size === 0) return false;
+  const separator = type.form === "class" ? "." : "#";
+  return lookupRubySymbolsByShortName(ctx, member, { role: "callee" }).some(
+    (def) =>
+      def.relPath === target.targetRelPath &&
+      enclosingTypeOf(def.symbolId) !== null &&
+      below.has(enclosingTypeOf(def.symbolId) ?? "") &&
+      def.symbolId.endsWith(`${separator}${member}`),
+  );
 }
 
 export function createRubyTypeMemberLookup(mode: AmbiguousResolveMode): TypeMemberLookup {

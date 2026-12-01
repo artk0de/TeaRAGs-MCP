@@ -1,4 +1,4 @@
-import type { CallContext, CallRef } from "../../../../../contracts/types/codegraph.js";
+import type { CallContext, CallRef, SymbolDefinition } from "../../../../../contracts/types/codegraph.js";
 import { DynamicDispatchResolver, EXPLICIT_RECEIVER_VISIBILITY_ACCESS } from "../../../kernel/index.js";
 import { RUBY_CORE_MEMBERS } from "../../dsl/index.js";
 import { RUBY_DUCK_VOCAB } from "./ruby-duck-vocabulary.js";
@@ -8,13 +8,21 @@ import {
   RubyExactPassAnswerProbe,
 } from "./ruby-dynamic-fanout-gates.js";
 import {
+  collectAncestorChain,
   DYNAMIC_RECEIVER_CONFIDENCE_DEFAULT,
+  enclosingTypeOf,
   isRubyWordLiteral,
+  lastConstantSegment,
   lookupRubySymbolsByShortName,
   type ResolverConfig,
 } from "./shared.js";
 import { RUBY_FANOUT_POPULATION, rubyMemberLookupRole } from "./short-name-lookup.js";
-import { receiverChainTailIsFrameworkProvided, typedChainLeavesProject } from "./type-propagation.js";
+import {
+  boundCallReturnType,
+  receiverChainTailIsFrameworkProvided,
+  typedChainLeavesProject,
+  typeOfReceiver,
+} from "./type-propagation.js";
 
 /**
  * Map a literal-receiver source text to its Ruby core type (bd d9o7o), or
@@ -65,6 +73,33 @@ const RUBY_CORE_LITERAL_CLASSES: ReadonlySet<string> = new Set([
  * mastodon 88 of 200 sampled single-survivor edges were wrong; the core-member
  * evidence alone named 38 of them against 1 correct edge.
  */
+/**
+ * The name-matched candidates of `call`, scoped when its receiver is a RELATION
+ * (bd tea-rags-mcp-e399r). Rails delegates a relation's members to its model's
+ * CLASS, so an in-project instance method is never their callee: `tasks.pending`
+ * is `Workflow::Task.pending`, not the fourteen other `pending`s the project
+ * spells, instance ones included. Of the class methods, the model's own and its
+ * ancestors' are the callees (a scope declared on a concern the model includes
+ * counts); when that leaves nothing the walker's model is off — a `has_many
+ * … through:` is typed by the association's name (`followers` → `Follower`), not
+ * by the class it ranges over (`Account`) — and every class method of the name
+ * stands. A receiver that is no relation keeps every candidate.
+ */
+function lookupThroughRelation(call: CallRef, ctx: CallContext): SymbolDefinition[] {
+  const found = lookupRubySymbolsByShortName(ctx, call.member, { role: rubyMemberLookupRole(call) });
+  const typed =
+    typeOfReceiver(call.receiver ?? "", call.startLine, ctx, call.startColumn) ??
+    boundCallReturnType(call.receiver ?? "", ctx, call);
+  if (typed?.form !== "container" || typed.element.form !== "instance") return found;
+  const classMethods = found.filter((def) => def.symbolId.endsWith(`.${call.member}`));
+  const model = typed.element.name;
+  const owners = new Set(
+    [model, ...collectAncestorChain(model, ctx)].flatMap((owner) => [owner, lastConstantSegment(owner)]),
+  );
+  const own = classMethods.filter((def) => owners.has(enclosingTypeOf(def.symbolId) ?? ""));
+  return own.length > 0 ? own : classMethods;
+}
+
 function receiverIsCoreTyped(call: CallRef, ctx: CallContext): boolean {
   const receiver = call.receiver ?? "";
   return (
@@ -123,9 +158,9 @@ export class RubyDynamicDispatchResolver extends DynamicDispatchResolver {
     const assignedLocalGate = cfg.assignedLocalGate ?? RUBY_ASSIGNED_LOCAL_GATE_DEFAULT;
     super({
       suppressed: (call, ctx) => rubyDynamicFanoutSuppressed(call, ctx, cfg.mode, exactPass, assignedLocalGate),
-      // Truly dynamic receiver: short-name lookup, ruby-files only.
-      lookupByShortName: (call, ctx) =>
-        lookupRubySymbolsByShortName(ctx, call.member, { role: rubyMemberLookupRole(call) }),
+      // Truly dynamic receiver: short-name lookup, ruby-files only — and through a
+      // RELATION, the model's own class members (bd tea-rags-mcp-e399r).
+      lookupByShortName: lookupThroughRelation,
       cascade: {
         duckVocabulary: RUBY_DUCK_VOCAB,
         isReceiverCoreTyped: receiverIsCoreTyped,

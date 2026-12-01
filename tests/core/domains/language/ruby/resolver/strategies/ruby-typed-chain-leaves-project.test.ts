@@ -357,6 +357,8 @@ describe("Ruby dynamic fan — a typed chain whose hop leaves the project (6vpb3
         structuredReturnTypes: {
           "Client#recurring_invoices": { form: "container", element: instance("RecurringInvoice") },
         },
+        // The model includes the concern that declares the scope.
+        classAncestors: { RecurringInvoice: ["SoftDeletable"] },
       };
       expect(fanTargets(call("recurring_invoices.without_deleted", "exists?"), context)).toEqual([]);
       expect(fanTargets(call("recurring_invoices", "without_deleted"), context)).toEqual([
@@ -371,6 +373,75 @@ describe("Ruby dynamic fan — a typed chain whose hop leaves the project (6vpb3
       expect(relationAnswersMember("pluck", {} as CallContext)).toBe(true);
       expect(relationAnswersMember("client_access_right", {} as CallContext)).toBe(false);
       expect(relationAnswersMember("with_unprocessed_bills", {} as CallContext)).toBe(false);
+    });
+
+    // bd tea-rags-mcp-e399r — `tasks.pending` on a has_many relation fanned to fifteen `pending`s,
+    // fourteen on unrelated classes. Rails delegates a relation's members to the model's CLASS:
+    // only the model's own class methods and its ancestors' are candidates.
+    it("through a relation only the model's class methods — and its ancestors' — are candidates", () => {
+      const symbolTable = table([
+        sym("StageClient", "app/models/workflow/pipeline/stage_client.rb"),
+        sym("StageClient#tasks", "app/models/workflow/pipeline/stage_client.rb"),
+        sym("Workflow::Task", "app/models/workflow/task.rb"),
+        sym("Workflow::Task.pending", "app/models/workflow/task.rb"),
+        sym("Client.pending", "app/models/client.rb"),
+        sym("Counters#pending", "app/contracts/tasks/get_stats.rb"),
+        sym("Legacy#replace", "app/models/crm/firm/contact_duplicates_storage/legacy.rb"),
+        sym("SoftDeletable", "lib/concerns/soft_deletable.rb"),
+        sym("SoftDeletable.without_deleted", "lib/concerns/soft_deletable.rb"),
+        sym("Contact", "app/models/contact.rb"),
+      ]);
+      const context: CallContext = {
+        callerFile: "app/models/workflow/pipeline/stage_client.rb",
+        callerScope: ["StageClient"],
+        imports: [],
+        symbolTable,
+        structuredReturnTypes: {
+          "StageClient#tasks": { form: "container", element: instance("Workflow::Task") },
+          "StageClient#contacts": { form: "container", element: instance("Contact") },
+        },
+        classAncestors: { Contact: ["SoftDeletable"] },
+      };
+      // The exact chain's relation pass answers first; the fan is its fallback, scoped alike.
+      const targets = (receiver: string, member: string): (string | null)[] => {
+        const exact = new RubyCallResolver().resolve(call(receiver, member), context);
+        return exact === null ? fanTargets(call(receiver, member), context) : [exact.targetSymbolId];
+      };
+      expect(targets("tasks", "pending")).toEqual(["Workflow::Task.pending"]);
+      // A scope the model includes from a concern is the model's; one on an unrelated class is not.
+      expect(targets("contacts", "without_deleted")).toEqual(["SoftDeletable.without_deleted"]);
+      // A member no class method of the model answers reaches nothing — CollectionProxy#replace is the framework's.
+      expect(targets("tasks", "replace")).toEqual([]);
+      // A collection check on a relation is the framework's, not a namesake's.
+      expect(targets("contacts", "present?")).toEqual([]);
+      // The association's constructors are the collection proxy's own.
+      expect(targets("tasks", "build")).toEqual([]);
+    });
+
+    // A `has_many … through:` is typed by the association's NAME (`followers` → a `Follower`
+    // that does not exist), not by the class it ranges over: scoping by that model leaves
+    // nothing, and every class method of the name stands — `Account.local` among them, the
+    // formatters' instance `local`s not.
+    it("when the model scoping leaves nothing, the class methods of the name all stand", () => {
+      const symbolTable = table([
+        sym("Account", "app/models/account.rb"),
+        sym("Account#followers", "app/models/account.rb"),
+        sym("Account.local", "app/models/account.rb"),
+        sym("Status.local", "app/models/status.rb"),
+        sym("HtmlAwareFormatter#local", "app/lib/html_aware_formatter.rb"),
+      ]);
+      const context: CallContext = {
+        callerFile: "app/models/concerns/account/interactions.rb",
+        callerScope: [],
+        imports: [],
+        symbolTable,
+        localBindings: { account: [{ line: 1, type: "Account" }] },
+        // The walker's fact for the association, keyed by the name it gave it.
+        structuredReturnTypes: {
+          "Account#followers": { form: "container", element: instance("Follower") },
+        },
+      };
+      expect(fanTargets(call("account.followers", "local"), context)).toEqual(["Account.local", "Status.local"]);
     });
 
     // bd tea-rags-mcp-j9thb on the monolith — the root is typed by the BARE name that the

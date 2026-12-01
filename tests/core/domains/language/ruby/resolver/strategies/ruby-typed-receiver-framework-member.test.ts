@@ -177,6 +177,27 @@ describe("Ruby typed receiver — a member the framework answers (m99j1.2.1)", (
       });
     });
 
+    // bd tea-rags-mcp-nbwox — `e.reason` on a rescued `MarketplaceError` whose subclasses declare
+    // `reason` in the SAME file as the error: the type's file does hold the callee.
+    it("a member only the subtypes declare keeps its file-only edge when they share the type's file", () => {
+      const resolver = new RubyCallResolver();
+      const context = ctx(
+        table([
+          sym("Supporting::Marketplace::MarketplaceError", "app/lib/supporting/marketplace/gateway.rb"),
+          sym("Supporting::Marketplace::RequestError", "app/lib/supporting/marketplace/gateway.rb"),
+          sym("Supporting::Marketplace::RequestError#reason", "app/lib/supporting/marketplace/gateway.rb"),
+          FIRM,
+        ]),
+      );
+      context.callerScope = ["Supporting", "Marketplace", "Product", "Show"];
+      context.localBindings = { e: [{ line: 1, type: "MarketplaceError" }] };
+      context.classAncestors = { "Supporting::Marketplace::RequestError": ["MarketplaceError"] };
+      expect(resolver.resolve(call("e", "reason"), context)).toEqual({
+        targetRelPath: "app/lib/supporting/marketplace/gateway.rb",
+        targetSymbolId: null,
+      });
+    });
+
     // bd tea-rags-mcp-m99j1.2.1 — `actor.class.db_name` on a receiver typed the `Actor` concern:
     // `db_name` lives on each concrete actor class, so the concern's file is not the callee's.
     it("a member only the SUBTYPES declare is no file-only edge into the type's file", () => {

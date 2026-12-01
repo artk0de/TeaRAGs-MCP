@@ -76,6 +76,7 @@ import { rubyConsensusMemberType } from "./ruby-consensus-member-type.js";
 import { RUBY_DUCK_VOCAB } from "./ruby-duck-vocabulary.js";
 import { declaredReturnTypeOf, returnTypeOf } from "./ruby-member-return-types.js";
 import { declaredReturnType } from "./ruby-return-facts.js";
+import { frameworkAnswersMember } from "./ruby-type-member-lookup.js";
 import { conventionReceiverType, nullaryReceiverType } from "./ruby-unbound-receiver-types.js";
 import {
   lookupRubySymbolsByShortName,
@@ -339,7 +340,15 @@ export function typedChainLeavesProject(
     // No declaration anywhere below either: an unknown provider, no evidence.
     if (declaredValues.length === 0) return false;
     const staying = declaredValues.flatMap((value) => rubyProjectArms(value, ctx));
-    if (staying.length === 0) return true;
+    if (staying.length === 0) {
+      // A relation the walker typed by a class the project does not hold is
+      // UNKNOWN, not leaving: `has_many … through:` gives the association's name
+      // (`followers` → a `Follower` that exists nowhere) while the class it
+      // ranges over is `Account` (bd tea-rags-mcp-e399r — `followers.local` lost
+      // `Account.local`).
+      if (declaredValues.every((value) => value.form === "container")) return false;
+      return true;
+    }
     arms = staying;
   }
   return false;
@@ -377,10 +386,19 @@ const RELATION_OWN_MEMBERS: ReadonlySet<string> = new Set([
   "find_or_create_by",
   "find_or_create_by!",
   "find_or_initialize_by",
+  // The association's constructors, defined on the collection proxy itself.
+  "build",
+  "new",
+  "create",
+  "create!",
 ]);
 
 export function relationAnswersMember(member: string, ctx: CallContext): boolean {
-  return railsVocabularyActive(ctx) && RELATION_OWN_MEMBERS.has(member);
+  if (!railsVocabularyActive(ctx)) return false;
+  // A relation is also a collection and an Object: `present?`, `blank?`, `any?`
+  // on it are the framework's as well, never a model's class method (bd
+  // tea-rags-mcp-e399r: `package_services.present?` reached `DuplicatesMap`).
+  return RELATION_OWN_MEMBERS.has(member) || frameworkAnswersMember(member, ctx);
 }
 
 /**
