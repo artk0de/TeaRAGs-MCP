@@ -420,6 +420,14 @@ export function buildSelfDispatchProbe(
         // A stub DECLARES the member without implementing it — the hook stays
         // abstract in this type (bd tea-rags-mcp-bcdfe).
         if (def.isAbstractStub === true) return false;
+        // So does an accessor a macro declares (`belongs_to :account` →
+        // `account_id`, `attr_reader :x` → `x`): it carries no signature of its
+        // own — no arity, no visibility — because Rails implements it. A concern
+        // reading the includer's column is no template dispatching a hook the
+        // includer defines (bd tea-rags-mcp-k7l81: the redirect turned
+        // `@status.build_snapshot` into `Status#account_id` the moment the
+        // receiver came to be typed).
+        if (def.arity === undefined && def.visibility === undefined) return false;
         const tail = def.scope[def.scope.length - 1];
         return tail === type || tail === bare;
       });

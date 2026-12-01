@@ -53,6 +53,78 @@ async function sitesObserved(persisted: PersistedCallerArgObservation[]): Promis
   return runState.stats.callerParamTyping.observedSites;
 }
 
+/**
+ * bd tea-rags-mcp-k7l81 — `@ivar = <param>` copies whose parameter only the
+ * callers typed. The barrier joins the links against its positional fold; the
+ * pass joins them against the callers' agreed types, under whatever the walker
+ * typed or the barrier derived.
+ */
+describe("runCallerParamPass — field types derived from the callers' parameters (k7l81)", () => {
+  const account: RubyTypeRef = { form: "instance", name: "Account" };
+  const initObserved = (relPath: string): PersistedCallerArgObservation => ({
+    sourceRelPath: relPath,
+    language: "ruby",
+    observation: { target: "Service#initialize", positional: [], keyword: { account } },
+  });
+
+  /** The run's symbols: the constructor's keyword parameter is what an observation is read against. */
+  function symbols(): InMemoryGlobalSymbolTable {
+    const table = new InMemoryGlobalSymbolTable();
+    table.upsertFile("app/service.rb", [
+      {
+        symbolId: "Service#initialize",
+        fqName: "Service#initialize",
+        shortName: "initialize",
+        relPath: "app/service.rb",
+        scope: ["Service"],
+        arity: { minRequired: 0, maxPositional: 0, hasSplat: false },
+        kwargs: { required: ["account"], optional: [], hasSplat: false },
+      },
+    ]);
+    return table;
+  }
+
+  function stateWithLink(): CodegraphRunState {
+    const runState = new CodegraphRunState();
+    runState.classFieldParamLinks["Service"] = { "@account": { method: "initialize", param: "account" } };
+    return runState;
+  }
+
+  it("a caller's keyword argument types the parameter, and the parameter the ivar copied from it", async () => {
+    const runState = stateWithLink();
+    await runCallerParamPass(spillOfOneQuietFile(), { observeCallerArgs: () => [] }, runState, symbols(), {
+      persisted: [initObserved("app/caller.rb")],
+    });
+    expect(runState.callerParamTypes["Service#initialize"]?.account).toEqual(account);
+    expect(runState.derivedClassFieldTypes["Service"]?.["@account"]).toBe("Account");
+  });
+
+  it("a field the walker typed itself is left to the walker", async () => {
+    const runState = stateWithLink();
+    runState.typedClassFields.add("Service|@account");
+    await runCallerParamPass(spillOfOneQuietFile(), { observeCallerArgs: () => [] }, runState, symbols(), {
+      persisted: [initObserved("app/caller.rb")],
+    });
+    expect(runState.derivedClassFieldTypes["Service"]).toBeUndefined();
+  });
+
+  it("callers that disagree on the parameter leave the ivar untyped", async () => {
+    const runState = stateWithLink();
+    const other: RubyTypeRef = { form: "instance", name: "Firm" };
+    await runCallerParamPass(spillOfOneQuietFile(), { observeCallerArgs: () => [] }, runState, symbols(), {
+      persisted: [
+        initObserved("app/caller.rb"),
+        {
+          sourceRelPath: "app/other.rb",
+          language: "ruby",
+          observation: { target: "Service#initialize", positional: [], keyword: { account: other } },
+        },
+      ],
+    });
+    expect(runState.derivedClassFieldTypes["Service"]).toBeUndefined();
+  });
+});
+
 describe("runCallerParamPass — call sites observed (bd tea-rags-mcp-snfen)", () => {
   it("counts a cone site once, whatever its arms", async () => {
     expect(

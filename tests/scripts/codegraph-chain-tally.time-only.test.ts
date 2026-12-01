@@ -570,6 +570,74 @@ describe("codegraph-chain-tally callerParams (m99j1.2.1)", () => {
 });
 
 /**
+ * bd tea-rags-mcp-k7l81 — a constructor's KEYWORD argument typed nothing: `.new` is
+ * a member the run defines nowhere, so the observer skipped the site before its
+ * resolved target (`Const#initialize`) could be read; and the `@ivar = <param>`
+ * copy was joined only against the barrier's positional fold. With the pass the
+ * caller's argument types `initialize`'s parameter, the parameter types the ivar,
+ * the ivar types the relation, and `build` on the relation is the framework's.
+ */
+describe("codegraph-chain-tally callerParams through a constructor (k7l81)", () => {
+  let corpus: string;
+
+  function write(relPath: string, content: string): void {
+    const absolute = join(corpus, relPath);
+    mkdirSync(dirname(absolute), { recursive: true });
+    writeFileSync(absolute, content, "utf8");
+  }
+
+  beforeAll(() => {
+    corpus = mkdtempSync(join(tmpdir(), "chain-tally-constructor-params-"));
+    write(
+      "app/account.rb",
+      ["class Account < ApplicationRecord", '  has_many :aliases, class_name: "Alias"', "end", ""].join("\n"),
+    );
+    write("app/alias.rb", ["class Alias < ApplicationRecord", "end", ""].join("\n"));
+    write("app/exporter.rb", ["class Exporter", "  def build", "  end", "end", ""].join("\n"));
+    write(
+      "app/service.rb",
+      [
+        "class Service",
+        "  def initialize(account:)",
+        "    @account = account",
+        "  end",
+        "",
+        "  def call",
+        "    @account.aliases.build",
+        "  end",
+        "end",
+        "",
+      ].join("\n"),
+    );
+    write(
+      "app/caller.rb",
+      ["class Starter", "  def go", "    Service.new(account: Account.new).call", "  end", "end", ""].join("\n"),
+    );
+  });
+
+  afterAll(() => {
+    rmSync(corpus, { recursive: true, force: true });
+  });
+
+  const buildEdges = async (callerParams: boolean): Promise<(string | null)[]> => {
+    const harness = await run(corpus, "ruby", null, Number.MAX_SAFE_INTEGER, true, true, {
+      timeOnly: true,
+      callerParams,
+    });
+    const row = harness.rows.find((candidate) => candidate.callText === "@account.aliases.build");
+    return (row?.runnerEdges ?? []).map((edge) => edge.targetSymbolId);
+  };
+
+  it("without the pass the untyped ivar fans `build` out to the namesake", async () => {
+    expect(await buildEdges(false)).toEqual(["Exporter#build"]);
+  }, 60_000);
+
+  it("with the pass the constructor argument types the ivar: `build` on the relation reaches nothing", async () => {
+    expect(await buildEdges(true)).toEqual([]);
+  }, 60_000);
+});
+
+/**
  * bd tea-rags-mcp-c6xuu — the three counting paths pkfi7 left the harness
  * short of. Production resolves a dispatch-table site (`CallRef.dispatch`,
  * which the Python dict-table walker emits, bd pbwd) through `resolveDispatch`

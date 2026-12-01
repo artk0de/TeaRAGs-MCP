@@ -30,12 +30,16 @@ import {
 } from "../../../../../../src/core/domains/trajectory/codegraph/symbols/self-dispatch-discovery.js";
 import { InMemoryGlobalSymbolTable } from "../../../../../../src/core/domains/trajectory/codegraph/symbols/symbol-table.js";
 
+// A `def` the walker records: with its signature — the shape that tells a real
+// definition from an accessor a macro declares (no arity, no visibility).
 const sym = (symbolId: string, shortName: string, relPath: string, scope: string[]): SymbolDefinition => ({
   symbolId,
   fqName: symbolId,
   shortName,
   relPath,
   scope,
+  arity: { minRequired: 0, maxPositional: 0, hasSplat: false },
+  visibility: "public",
 });
 
 /** Minimal in-memory HierarchyView: canned descendants per fq, kind-filtered. */
@@ -225,6 +229,8 @@ describe("buildSelfDispatchProbe — abstract stubs are not concrete definitions
     shortName,
     relPath,
     scope,
+    arity: { minRequired: 0, maxPositional: 0, hasSplat: false },
+    visibility: "public",
     ...(isAbstractStub === true ? { isAbstractStub: true } : {}),
   });
 
@@ -583,5 +589,53 @@ describe("end-to-end: extract → probe → discover → fold (KindOfService sha
     const probe = buildSelfDispatchProbe(t, hierarchy);
     const templates = discoverSelfDispatchTemplates(methods, probe);
     expect(foldSelfDispatchTemplates(templates)).toEqual({ "KindOfService.call": "perform" });
+  });
+});
+
+// bd tea-rags-mcp-k7l81 — an accessor a MACRO declares is no hook an includer
+// defines. `Status` "defines" `account_id` only because `belongs_to :account`
+// synthesises the reader; a concern method reading `self.account_id` is no
+// template, and the entry redirect turned `@status.build_snapshot` into
+// `Status#account_id` the moment the receiver came to be typed.
+describe("buildSelfDispatchProbe — a macro-declared accessor is not a concrete definition (k7l81)", () => {
+  const table = (): InMemoryGlobalSymbolTable => {
+    const t = new InMemoryGlobalSymbolTable();
+    // `belongs_to :account` on Status: the synthesized `account_id` reader carries no signature.
+    t.upsertFile("app/models/status.rb", [
+      {
+        symbolId: "Status#account_id",
+        fqName: "Status#account_id",
+        shortName: "account_id",
+        relPath: "app/models/status.rb",
+        scope: ["Status"],
+      },
+    ]);
+    t.upsertFile("app/models/concerns/status/snapshot_concern.rb", [
+      sym(
+        "Status::SnapshotConcern#build_snapshot",
+        "build_snapshot",
+        "app/models/concerns/status/snapshot_concern.rb",
+        ["Status", "SnapshotConcern"],
+      ),
+    ]);
+    return t;
+  };
+  const hierarchy = fakeHierarchy({ "Status::SnapshotConcern": [{ fq: "Status", kind: "include" }] });
+
+  it("definesConcretely is FALSE for an accessor without a signature", () => {
+    expect(buildSelfDispatchProbe(table(), hierarchy).definesConcretely("Status", "account_id")).toBe(false);
+  });
+
+  it("a concern method that reads the includer's column is no template", () => {
+    const methods: SelfDispatchMethod[] = [
+      {
+        symbolId: "Status::SnapshotConcern#build_snapshot",
+        enclosingType: "Status::SnapshotConcern",
+        selfHookCandidates: ["account_id"],
+      },
+    ];
+    expect(
+      foldSelfDispatchTemplates(discoverSelfDispatchTemplates(methods, buildSelfDispatchProbe(table(), hierarchy))),
+    ).toEqual({});
   });
 });

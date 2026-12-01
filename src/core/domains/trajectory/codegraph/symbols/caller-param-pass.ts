@@ -23,6 +23,7 @@ import type {
 } from "../../../../contracts/types/codegraph.js";
 import type { RubyTypeRef } from "../../../../contracts/types/language.js";
 import { isDebug } from "../../../../primitives/diagnostics/index.js";
+import { deriveClassFieldTypesFromParams } from "./call-arg-param-types.js";
 import {
   agreedCallerParamTypes,
   bindCallArgsToParams,
@@ -237,10 +238,34 @@ function foldObservations(
   return { evidence, agreed, observedSites };
 }
 
+/**
+ * `@ivar = <param>` copies whose parameter only the callers typed (bd
+ * tea-rags-mcp-k7l81): `UpdateOrDestroyAlias.new(fp_account: account)` types
+ * `initialize`'s `fp_account`, and `@fp_account` holds what it holds. The same
+ * join the barrier runs against `paramTypes`, against the callers' agreed types
+ * — a field the walker typed or the barrier derived is taken, and the barrier's
+ * share is re-laid under the callers' each round, so a type the callers revise
+ * replaces the one they agreed on before.
+ */
+function deriveFieldsFromCallers(runState: CodegraphRunState): void {
+  const barrier = runState.barrierDerivedFields();
+  if (Object.keys(runState.classFieldParamLinks).length === 0) {
+    runState.derivedClassFieldTypes = barrier;
+    return;
+  }
+  const taken = new Set(runState.typedClassFields);
+  for (const [fqClass, fields] of Object.entries(barrier)) {
+    for (const ivar of Object.keys(fields)) taken.add(`${fqClass}|${ivar}`);
+  }
+  const fromCallers = deriveClassFieldTypesFromParams(runState.classFieldParamLinks, runState.callerParamTypes, taken);
+  runState.derivedClassFieldTypes = Object.keys(fromCallers).length === 0 ? barrier : { ...fromCallers, ...barrier };
+}
+
 /** Leave a fold on `runState`: parameter types, evidence and counters. */
 function applyFold(runState: CodegraphRunState, { evidence, agreed, observedSites }: CallerParamFold): void {
   runState.callerParamEvidence = evidence;
   runState.callerParamTypes = agreed;
+  deriveFieldsFromCallers(runState);
   const stats = runState.stats.callerParamTyping;
   stats.observedSites = observedSites;
   stats.paramsTyped = 0;

@@ -998,14 +998,21 @@ export class CallEdgeResolutionRunner {
     const memberTakesParams = (member: string): boolean => {
       let known = takesParams.get(member);
       if (known === undefined) {
-        known = symbolTable.lookupByShortName(member).some(definesParams);
+        const defs = symbolTable.lookupByShortName(member);
+        // A member the run defines NOWHERE is a synthetic callee — Ruby's `new`
+        // lands on `#initialize` — whose parameters only its resolved targets
+        // can name (bd tea-rags-mcp-k7l81: a constructor's keyword arguments
+        // typed nothing, and `@ivar = param` stayed untyped).
+        known = defs.length === 0 || defs.some(definesParams);
         takesParams.set(member, known);
       }
       return known;
     };
     this.forEachCallSite(extraction, symbolTable, resolver, this.buildResolverInputs(extraction), (site) => {
       const { call } = site;
-      if (call.dispatch !== undefined || !memberTakesParams(call.member)) return;
+      // A call with no argument carries no evidence, synthetic callee or not.
+      const noArguments = (call.argCount ?? 0) === 0 && call.argExprs === undefined;
+      if (call.dispatch !== undefined || noArguments || !memberTakesParams(call.member)) return;
       const verdict = this.judgeCallSite(site, resolver, symbolTable, calleeKinds);
       if (verdict.outcome !== "resolved") return;
       const targets = callerEvidenceTargets(verdict.edges);
