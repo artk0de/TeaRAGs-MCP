@@ -677,4 +677,50 @@ describe("Ruby dynamic fan — a typed chain whose hop leaves the project (6vpb3
       ]);
     });
   });
+
+  // The trace of the monolith sites (scripts/codegraph-site-trace.ts, 2026-12-01) showed what the
+  // rows could not: the walker records a COMPACT declaration (`class TaxPreparation::Documents
+  // ::Duplicate`) as ONE scope segment, so a nesting walk that takes a segment for a level tried
+  // `TaxPreparation::Documents::Duplicate::Document` alone, and a bare `Document` fell back to its
+  // top-level namesake.
+  describe("what the trace corrected", () => {
+    const attachmentTable = (): InMemoryGlobalSymbolTable =>
+      table([
+        sym("Document", "app/models/document.rb"),
+        sym("TaxPreparation::Document", "app/models/tax_preparation/document.rb"),
+        sym("TaxPreparation::Document#original_file", "app/models/tax_preparation/document.rb"),
+        sym("Args#blob_id", "app/lib/args.rb"),
+      ]);
+    const duplicate = (symbolTable: InMemoryGlobalSymbolTable): CallContext => ({
+      callerFile: "app/services/tax_preparation/documents/duplicate.rb",
+      // The walker's spelling of `class TaxPreparation::Documents::Duplicate`.
+      callerScope: ["TaxPreparation::Documents::Duplicate"],
+      imports: [],
+      symbolTable,
+      localBindings: { document: [{ line: 1, type: "Document", typeRef: instance("Document") }] },
+      structuredReturnTypes: { "TaxPreparation::Document#original_file": ATTACHMENT },
+    });
+
+    // bd tea-rags-mcp-j9thb — `document.original_file.blob_id` reached three namesakes in R7–R11.
+    it("a compact declaration's scope is split into its names before the nesting walk", () => {
+      const symbolTable = attachmentTable();
+      const context = duplicate(symbolTable);
+      expect(fanTargets(call("document.original_file", "blob_id"), context)).toEqual([]);
+      expect(
+        classifyResolveMiss(call("document.original_file", "blob_id"), context, new RubyCallResolver(), symbolTable),
+      ).toBe("externalSkipped");
+    });
+
+    // Of two classes a bare spelling may denote inside one namespace, the nesting's first hit is
+    // the service namesake; the one that DECLARES the member is the model.
+    it("every name the project gives a bare class is asked: the one that declares the member answers", () => {
+      const symbolTable = attachmentTable();
+      symbolTable.upsertFile("app/services/tax_preparation/documents/document.rb", [
+        sym("TaxPreparation::Documents::Document", "app/services/tax_preparation/documents/document.rb"),
+        sym("TaxPreparation::Documents::Document#pages", "app/services/tax_preparation/documents/document.rb"),
+      ]);
+      const context = duplicate(symbolTable);
+      expect(fanTargets(call("document.original_file", "blob_id"), context)).toEqual([]);
+    });
+  });
 });

@@ -220,7 +220,11 @@ export const capability: LanguageCapability = {
   // only through a hop BEFORE the called member: a reader declared on a project
   // type is reachable whatever it answers (bd tea-rags-mcp-bafe8). A declared
   // value's BARE class is read from the scope that declares it (`Payload` on
-  // `OutboxEvent#payload`), as the fact-qualified bindings already do.
+  // `OutboxEvent#payload`), as the fact-qualified bindings already do. The
+  // caller's nesting is one level per NAME — a compact declaration (`class A::B
+  // ::C`) is one scope segment — and every name the project gives a bare class
+  // is asked, the one that declares the member answering (bd tea-rags-mcp-j9thb,
+  // ag8ww, k7l81).
   // chunking 3: bd tea-rags-mcp-k0602 — a `.rake` file is chunked as the Rake DSL: one
   // `function` chunk per task / multitask / file / rule, addressed by its namespace-qualified
   // Rake name (`billing:sync`), `desc` attached; a chunking-2 index holds a `.rake` file

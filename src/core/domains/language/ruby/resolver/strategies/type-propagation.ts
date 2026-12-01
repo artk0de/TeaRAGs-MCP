@@ -274,27 +274,41 @@ interface ProjectArm {
 }
 
 /**
- * The project's own name for the owner of `type`: the constant's full name
- * where the project declares it, the spelling as typed otherwise. A rescue
- * clause or a parameter spells a class bare (`MarketplaceError`) while the
- * facts and the ancestry record spell it qualified
- * (`Supporting::Marketplace::MarketplaceError`); asking for the bare name finds
- * neither (bd tea-rags-mcp-6dbms, tea-rags-mcp-j9thb).
+ * The project's own names for the owner of `type`: a BARE name's candidates in the
+ * caller's nesting, widest enclosing scope inward, then the constant's full name
+ * where the project declares it; the spelling as typed when none of these is
+ * declared. A rescue clause, a parameter or an association spells a class bare
+ * (`MarketplaceError`, `Bill`) while the facts and the ancestry record spell it
+ * qualified (`Supporting::Marketplace::MarketplaceError`, `GettingPaid::Bill`);
+ * asking for the bare name finds neither (bd tea-rags-mcp-6dbms,
+ * tea-rags-mcp-j9thb).
+ *
+ * The nesting is one level per NAME. The walker records a compact declaration
+ * (`class TaxPreparation::Documents::Duplicate`) as a single scope segment and a
+ * nested one as several; a walk that takes a segment for a level tries only
+ * `<class>::<name>` under a compact declaration and names nothing (bd
+ * tea-rags-mcp-ag8ww, k7l81, j9thb — the trace of the monolith sites showed
+ * `['TaxPreparation::Documents::Duplicate']` and a bare `Document` resolved to
+ * the top-level namesake).
  */
-export function canonicalOwner(type: NominalTypeRef, ctx: CallContext): string {
+export function canonicalOwners(type: NominalTypeRef, ctx: CallContext): string[] {
   const { name } = type;
-  // A BARE name resolves lexically first, as Ruby does: `Module.nesting` from the
-  // widest enclosing scope inward, and only then the top level. The walker spells a
-  // rescue clause's or a parameter's class the way the source does (`Document` inside
-  // `TaxPreparation::Documents` is `TaxPreparation::Document`, not the top-level
-  // `Document` the direct lookup would find first — bd tea-rags-mcp-j9thb).
-  if (!name.includes("::") && ctx.callerScope.length > 0) {
-    for (let i = ctx.callerScope.length; i > 0; i--) {
-      const nested = `${ctx.callerScope.slice(0, i).join("::")}::${name}`;
-      if (ctx.symbolTable.lookup(nested).length > 0) return nested;
+  const owners: string[] = [];
+  if (!name.includes("::")) {
+    const nesting = ctx.callerScope.flatMap((segment) => segment.split("::"));
+    for (let i = nesting.length; i > 0; i--) {
+      const nested = `${nesting.slice(0, i).join("::")}::${name}`;
+      if (!owners.includes(nested) && ctx.symbolTable.lookup(nested).length > 0) owners.push(nested);
     }
   }
-  return rubyConstantDeclarers(name, ctx)?.fq ?? name;
+  const declared = rubyConstantDeclarers(name, ctx)?.fq;
+  if (declared !== undefined && !owners.includes(declared)) owners.push(declared);
+  return owners.length > 0 ? owners : [name];
+}
+
+/** The first of {@link canonicalOwners}: the project's own name for the owner of `type`. */
+export function canonicalOwner(type: NominalTypeRef, ctx: CallContext): string {
+  return canonicalOwners(type, ctx)[0] ?? type.name;
 }
 
 export function typedChainLeavesProject(
@@ -318,12 +332,15 @@ export function typedChainLeavesProject(
     }
     // Each declared value with the type that declares it: a fact spells a nested class bare
     // (`@return [Payload]` on `OutboxEvent#payload`), and Ruby reads that from the DECLARING
-    // scope, not the caller's (bd tea-rags-mcp-bafe8).
+    // scope, not the caller's (bd tea-rags-mcp-bafe8). Every name the project gives the arm's
+    // class is asked: of two classes a bare spelling may denote, the one that DECLARES the
+    // member is the one the chain is on.
     const declaredValues: { value: RubyTypeRef; owner: string }[] = [];
     for (const { arm } of arms) {
-      const owner = canonicalOwner(arm, ctx);
-      const value = declaredReturnTypeOf({ form: arm.form, name: owner }, member, ctx);
-      if (value !== null) declaredValues.push({ value, owner });
+      for (const owner of canonicalOwners(arm, ctx)) {
+        const value = declaredReturnTypeOf({ form: arm.form, name: owner }, member, ctx);
+        if (value !== null) declaredValues.push({ value, owner });
+      }
     }
     // Nothing declares the member on the current types' own chains.
     if (declaredValues.length === 0) {
@@ -341,9 +358,11 @@ export function typedChainLeavesProject(
       // A SUBTYPE's declaration still says what it yields (bd tea-rags-mcp-j9thb — the root
       // typed as the base class, the attachment declared on a subclass).
       for (const { arm } of arms) {
-        for (const subtype of projectSubtypesOf(canonicalOwner(arm, ctx), ctx)) {
-          const value = declaredReturnTypeOf({ form: arm.form, name: subtype }, member, ctx);
-          if (value !== null) declaredValues.push({ value, owner: subtype });
+        for (const owner of canonicalOwners(arm, ctx)) {
+          for (const subtype of projectSubtypesOf(owner, ctx)) {
+            const value = declaredReturnTypeOf({ form: arm.form, name: subtype }, member, ctx);
+            if (value !== null) declaredValues.push({ value, owner: subtype });
+          }
         }
       }
     }
