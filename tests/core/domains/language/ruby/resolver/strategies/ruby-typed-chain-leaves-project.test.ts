@@ -32,6 +32,7 @@ import {
   relationAnswersMember,
   RubyDynamicDispatchResolver,
 } from "../../../../../../../src/core/domains/language/ruby/resolver/strategies/index.js";
+import { typedChainLeavesProject } from "../../../../../../../src/core/domains/language/ruby/resolver/strategies/type-propagation.js";
 import { classifyResolveMiss } from "../../../../../../../src/core/domains/trajectory/codegraph/symbols/resolution-runner.js";
 import { InMemoryGlobalSymbolTable } from "../../../../../../../src/core/domains/trajectory/codegraph/symbols/symbol-table.js";
 
@@ -570,6 +571,72 @@ describe("Ruby dynamic fan — a typed chain whose hop leaves the project (6vpb3
         },
       };
       expect(fanTargets(call("context", "blank?"), context)).toEqual([]);
+    });
+
+    // The fifth re-measure (R9) — `tasks.pending` still had nine class methods: the ancestry
+    // record does not say the model is Active Record's, and the caller's nesting names no
+    // `Task`. The bare spelling still cannot be another model's scope: it matches by last
+    // segment, and a container of a project class delegates for a member no framework answers.
+    it("a bare model the nesting does not name matches its definitions by last segment", () => {
+      const symbolTable = table([
+        sym("StageClient", "app/models/workflow/pipeline/stage_client.rb"),
+        sym("Workflow::Task", "app/models/workflow/task.rb"),
+        sym("Workflow::Task.pending", "app/models/workflow/task.rb"),
+        sym("Invoice.pending", "app/models/getting_paid/invoice.rb"),
+        sym("Document.pending", "app/models/tax_preparation/document.rb"),
+      ]);
+      const context: CallContext = {
+        callerFile: "app/models/workflow/pipeline/stage_client.rb",
+        callerScope: ["StageClient"],
+        imports: [],
+        symbolTable,
+        structuredReturnTypes: { "StageClient#tasks": { form: "container", element: instance("Task") } },
+      };
+      expect(fanTargets(call("tasks", "pending"), context)).toEqual(["Workflow::Task.pending"]);
+    });
+
+    // bd tea-rags-mcp-bafe8 — `event.payload.event_name`: `event_name` is declared on
+    // `Payload` and answers a String. The last link's own declaration is the callee; what it
+    // answers says nothing about whether IT is reachable — only a hop BEFORE it can take the
+    // chain out of the project (`document.original_file.blob` above still leaves).
+    it("the called member, declared on a project type, is reachable whatever it answers", () => {
+      const payload = "Tech::EventDispatcher::OutboxEvent::Payload";
+      const symbolTable = table([
+        sym("Tech::EventDispatcher::OutboxEvent", "app/models/tech/event_dispatcher/outbox_event.rb"),
+        sym("Tech::EventDispatcher::OutboxEvent#payload", "app/models/tech/event_dispatcher/outbox_event.rb"),
+        sym(`${payload}`, "app/models/tech/event_dispatcher/outbox_event/payload.rb"),
+        sym(`${payload}#event_name`, "app/models/tech/event_dispatcher/outbox_event/payload.rb"),
+        sym(
+          "TaxPreparation::Activity::EventSender#event_name",
+          "app/services/tax_preparation/activity/event_sender.rb",
+        ),
+      ]);
+      const context: CallContext = {
+        callerFile: "app/lib/tech/event_dispatcher/stream.rb",
+        callerScope: ["Tech", "EventDispatcher", "Stream"],
+        imports: [],
+        symbolTable,
+        // The parameter is typed by its callers, by the bare name.
+        localBindings: { event: [{ line: 1, type: "OutboxEvent", typeRef: instance("OutboxEvent") }] },
+        structuredReturnTypes: {
+          "Tech::EventDispatcher::OutboxEvent#payload": instance(payload),
+          [`${payload}#event_name`]: instance("String"),
+        },
+      };
+      // Here the exact chain types the whole way and answers the reader itself.
+      const targets = (receiver: string, member: string): (string | null)[] => {
+        const exact = new RubyCallResolver().resolve(call(receiver, member), context);
+        return exact === null ? fanTargets(call(receiver, member), context) : [exact.targetSymbolId];
+      };
+      // The exact chain cannot read the bare root; the name match stands, the reader among its namesakes.
+      expect(targets("event.payload", "event_name")).toEqual([
+        `${payload}#event_name`,
+        "TaxPreparation::Activity::EventSender#event_name",
+      ]);
+      // The rule itself, as the fan's gate reads it: the chain does not leave the project.
+      expect(typedChainLeavesProject("event.payload.event_name", context, 3)).toBe(false);
+      // A hop BEFORE the last one still takes the chain out.
+      expect(typedChainLeavesProject("event.payload.event_name.to_s", context, 3)).toBe(true);
     });
 
     // bd tea-rags-mcp-ag8ww — `payment.bills.by_recurring_invoices.exists?` reached four seed

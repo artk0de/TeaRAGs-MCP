@@ -215,8 +215,10 @@ export const capability: LanguageCapability = {
   // as a relation by the query vocabulary — and otherwise the class methods of
   // the name; `present?` on a relation is the framework's (bd tea-rags-mcp-e399r,
   // nbwox). A bare association class (`Task`) is read by the project's spelling
-  // of it (`Workflow::Task`) before an arm of the chain is dropped (bd
-  // tea-rags-mcp-oahaw, ag8ww).
+  // of it (`Workflow::Task`), else by its last segment, before an arm of the
+  // chain is dropped (bd tea-rags-mcp-oahaw, ag8ww). A chain leaves the project
+  // only through a hop BEFORE the called member: a reader declared on a project
+  // type is reachable whatever it answers (bd tea-rags-mcp-bafe8).
   // chunking 3: bd tea-rags-mcp-k0602 — a `.rake` file is chunked as the Rake DSL: one
   // `function` chunk per task / multitask / file / rule, addressed by its namespace-qualified
   // Rake name (`billing:sync`), `desc` attached; a chunking-2 index holds a `.rake` file

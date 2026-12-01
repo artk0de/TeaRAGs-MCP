@@ -8,6 +8,7 @@ import {
   rubyDynamicFanoutSuppressed,
   RubyExactPassAnswerProbe,
 } from "./ruby-dynamic-fanout-gates.js";
+import { frameworkAnswersMember } from "./ruby-type-member-lookup.js";
 import {
   collectAncestorChain,
   DYNAMIC_RECEIVER_CONFIDENCE_DEFAULT,
@@ -90,13 +91,14 @@ const RUBY_CORE_LITERAL_CLASSES: ReadonlySet<string> = new Set([
  * on the monolith). The association spells the model bare (`Task`) while the
  * ancestry record and the definitions carry the project's spelling
  * (`Workflow::Task`), so the bare name is read lexically first, as
- * {@link canonicalOwner} does. When nothing of the model's is among them, the
- * class methods of the name stand — the walker's model may be off: a
- * `has_many … through:` is typed by the association's name (`followers` →
- * `Follower`), not by the class it ranges over (`Account`). Any other container
- * — a plain array of strings, of records — delegates nothing of the element's:
- * only the class methods of the name stand there, as before. A receiver that is
- * no container keeps every candidate.
+ * {@link canonicalOwner} does. The record does not always say a model is
+ * Active Record's: a container of a project class delegates for a member no
+ * framework answers all the same, while a framework member on a container the
+ * record does not know as a relation is the container's own. When nothing of the
+ * model's is among them, the class methods of the name stand — the walker's
+ * model may be off: a `has_many … through:` is typed by the association's name
+ * (`followers` → `Follower`), not by the class it ranges over (`Account`). A
+ * receiver that is no container keeps every candidate.
  */
 function lookupThroughRelation(call: CallRef, ctx: CallContext): SymbolDefinition[] {
   const found = lookupRubySymbolsByShortName(ctx, call.member, { role: rubyMemberLookupRole(call) });
@@ -105,17 +107,24 @@ function lookupThroughRelation(call: CallRef, ctx: CallContext): SymbolDefinitio
     boundCallReturnType(call.receiver ?? "", ctx, call);
   if (typed?.form !== "container" || typed.element.form !== "instance") return found;
   const classMethods = found.filter((def) => def.symbolId.endsWith(`.${call.member}`));
-  // The association spells its class bare (`Task`); the project's spelling of it
-  // (`Workflow::Task`) is what the ancestry record and the definitions carry.
   const { element } = typed;
-  const spelled =
-    activeRecordRelationModel(typed, ctx) ??
-    activeRecordRelationModel({ form: "container", element: { ...element, name: canonicalOwner(element, ctx) } }, ctx);
-  if (spelled === undefined) return classMethods;
+  const lexical = canonicalOwner(element, ctx);
+  const relation = activeRecordRelationModel(typed, ctx);
+  const model =
+    relation ?? activeRecordRelationModel({ form: "container", element: { ...element, name: lexical } }, ctx);
+  // The ancestry record does not always say a model is Active Record's: a container of
+  // a project class delegates for a member no framework answers all the same, while a
+  // framework member on a container the record does not know as a relation is the
+  // container's own (`context.blank?` on a column of strings is not the `String` reopen's).
+  if (model === undefined && frameworkAnswersMember(call.member, ctx)) return classMethods;
+  const spelled = model ?? lexical;
+  // An association spells its class bare (`Task`); when the nesting names no `Task`, the
+  // bare spelling cannot tell `Workflow::Task` from another and matches by last segment.
+  const bare = !spelled.includes("::");
   const ancestors = new Set(collectAncestorChain(spelled, ctx).flatMap((owner) => [owner, lastConstantSegment(owner)]));
   const own = found.filter((def) => {
     const owner = enclosingTypeOf(def.symbolId) ?? "";
-    return owner === spelled || ancestors.has(owner);
+    return (bare ? lastConstantSegment(owner) === spelled : owner === spelled) || ancestors.has(owner);
   });
   return own.length > 0 ? own : classMethods;
 }

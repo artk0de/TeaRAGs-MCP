@@ -305,7 +305,8 @@ export function typedChainLeavesProject(
     .replace(/&$/, "");
   if (root === "self") return false;
   let arms = rubyProjectArms(typeOfReceiver(root, atLine, ctx, atColumn), ctx);
-  for (const link of hops.slice(1)) {
+  const links = hops.slice(1);
+  for (const [index, link] of links.entries()) {
     const member = stripCallArgs(link).trim();
     if (member === "" || CORE_ANSWERED_MEMBERS.has(member) || arms.length === 0) {
       return false;
@@ -347,6 +348,11 @@ export function typedChainLeavesProject(
       // ranges over is `Account` (bd tea-rags-mcp-e399r — `followers.local` lost
       // `Account.local`).
       if (declaredValues.every((value) => value.form === "container")) return false;
+      // The CALLED member is declared on a project type: it is reachable whatever
+      // it answers — `event.payload.event_name` is `Payload#event_name` though the
+      // attribute answers a String (bd tea-rags-mcp-bafe8). Only a hop BEFORE the
+      // last one can take the chain out of the project.
+      if (index === links.length - 1) return false;
       return true;
     }
     arms = staying;
