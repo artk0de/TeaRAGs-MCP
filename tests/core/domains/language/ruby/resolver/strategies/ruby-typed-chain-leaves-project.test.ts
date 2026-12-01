@@ -804,6 +804,16 @@ describe("Ruby dynamic fan — a typed chain whose hop leaves the project (6vpb3
         "GettingPaid::Bill.outstanding",
       ]);
       expect(fanTargets(call("invoices_of(firm)", "exists?"), context)).toEqual([]);
+      // A scope off that relation keeps it a relation: `exists?` on the scope is the framework's.
+      expect(fanTargets(call("invoices_of(firm).outstanding", "exists?"), context)).toEqual([]);
+      expect(
+        classifyResolveMiss(
+          call("invoices_of(firm).outstanding", "exists?"),
+          context,
+          new RubyCallResolver(),
+          symbolTable,
+        ),
+      ).toBe("externalSkipped");
     });
 
     // bd tea-rags-mcp-qbc8x — `current(id).client_access_right`: a self-call WITH an argument

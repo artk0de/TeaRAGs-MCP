@@ -28,8 +28,10 @@ import { activeRecordRelationModel } from "../src/core/domains/language/ruby/res
 import {
   isProjectDeclaredConstant,
   qualifyFactTypeName,
+  receiverWriteOf,
 } from "../src/core/domains/language/ruby/resolver/strategies/ruby-bound-call-return-types.js";
 import { declaredReturnTypeOf } from "../src/core/domains/language/ruby/resolver/strategies/ruby-member-return-types.js";
+import { selfMemberReturnType } from "../src/core/domains/language/ruby/resolver/strategies/ruby-return-facts.js";
 import {
   lookupRubySymbolsByShortName,
   rubyMemberLookupRole,
@@ -89,6 +91,28 @@ function projectArms(type: RubyTypeRef | undefined, ctx: CallContext): Arm[] {
     arms.push(kept);
   }
   return arms;
+}
+
+/** What `boundCallReturnType` read for a local: the write, its receiver's type, the flat fact. */
+function boundCallWriteOf(receiver: string, ctx: CallContext, atLine: number, atColumn?: number): unknown {
+  const spelling = ctx.localCallBindings?.[receiver];
+  if (spelling === undefined) return { spelling: undefined };
+  const write = receiverWriteOf(receiver, spelling, ctx, { startLine: atLine, startColumn: atColumn });
+  const positioned = (ctx.callResultBindings?.[receiver] ?? []).map((entry) => ({
+    line: entry.line,
+    callee: entry.callee,
+  }));
+  return {
+    spelling,
+    write: write && {
+      line: write.line,
+      receiver: write.receiver,
+      receiverType: describe(typeOfReceiver(write.receiver, write.line, ctx)),
+    },
+    positioned,
+    flatFact: ctx.functionReturnTypes?.[spelling] ?? null,
+    selfMember: describe(selfMemberReturnType(spelling, ctx)),
+  };
 }
 
 /** The hop-by-hop walk of `typedChainLeavesProject`, recorded. */
@@ -166,6 +190,10 @@ function traceOf(site: TallySite): unknown {
       call.receiver === null
         ? null
         : describe(boundCallReturnType(call.receiver, ctx, { startLine: atLine, startColumn: atColumn })),
+    // A local bound to a call: the positioned write the binding reads — its receiver, that
+    // receiver's type at the write, and the flat fact that answers when the receiver is untyped
+    // (bd tea-rags-mcp-2h59t: a flat fact of another owner's `mapping` typed the local).
+    boundCallWrite: boundCallWriteOf(call.receiver ?? "", ctx, atLine, atColumn),
     relationModel: receiverType === undefined ? null : activeRecordRelationModel(receiverType, ctx),
     tailFrameworkProvided:
       call.receiver === null ? null : receiverChainTailIsFrameworkProvided(call.receiver, ctx, atLine, atColumn),

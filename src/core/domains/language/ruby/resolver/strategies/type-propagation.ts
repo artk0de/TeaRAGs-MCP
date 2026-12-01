@@ -529,7 +529,13 @@ function rubyProjectArms(type: RubyTypeRef | undefined, ctx: CallContext): Proje
   const declared = (arm: NominalTypeRef): boolean =>
     isProjectDeclaredConstant(arm.name, ctx) || isProjectDeclaredConstant(canonicalOwner(arm, ctx), ctx);
   for (const arm of type.form === "union" ? type.members : [type]) {
-    if (isNominal(arm) && declared(arm)) keep(arm, false);
+    // A relation the annotation names without its model stays as a relation of an
+    // unknown model: its scopes keep the relation, its query members are the
+    // framework's (bd tea-rags-mcp-51j76 — `invoices_of(firm).outstanding.exists?`
+    // reached four seed classes once the scope came back).
+    if (isNominal(arm) && isRubyRelationClass(arm.name)) {
+      keep({ form: "class", name: arm.name }, true);
+    } else if (isNominal(arm) && declared(arm)) keep(arm, false);
     else if (arm.form === "container" && isNominal(arm.element) && declared(arm.element)) {
       keep({ form: "class", name: arm.element.name }, true);
     }
