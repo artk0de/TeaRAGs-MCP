@@ -210,9 +210,13 @@ export const capability: LanguageCapability = {
   // `Model.column_names`) are framework members, a receiver typed `Object`
   // reaches nothing by file-only, nor does a member only the subtypes declare
   // unless they share the type's file, and callers agreeing on `Object` type
-  // nothing. Through a relation, the name match keeps class methods only — the
-  // model's and its ancestors' where the walker's model holds — and `present?`
-  // on a relation is the framework's (bd tea-rags-mcp-e399r, nbwox).
+  // nothing. Through a relation the name match keeps what the model and its
+  // ancestors declare — a scope, and a reader too, since `X.from(arg)` is typed
+  // as a relation by the query vocabulary — and otherwise the class methods of
+  // the name; `present?` on a relation is the framework's (bd tea-rags-mcp-e399r,
+  // nbwox). A bare association class (`Task`) is read by the project's spelling
+  // of it (`Workflow::Task`) before an arm of the chain is dropped (bd
+  // tea-rags-mcp-oahaw, ag8ww).
   // chunking 3: bd tea-rags-mcp-k0602 — a `.rake` file is chunked as the Rake DSL: one
   // `function` chunk per task / multitask / file / rule, addressed by its namespace-qualified
   // Rake name (`billing:sync`), `desc` attached; a chunking-2 index holds a `.rake` file

@@ -1,6 +1,7 @@
 import type { CallContext, CallRef, SymbolDefinition } from "../../../../../contracts/types/codegraph.js";
 import { DynamicDispatchResolver, EXPLICIT_RECEIVER_VISIBILITY_ACCESS } from "../../../kernel/index.js";
 import { RUBY_CORE_MEMBERS } from "../../dsl/index.js";
+import { activeRecordRelationModel } from "./ruby-active-record-return-types.js";
 import { RUBY_DUCK_VOCAB } from "./ruby-duck-vocabulary.js";
 import {
   RUBY_ASSIGNED_LOCAL_GATE_DEFAULT,
@@ -19,6 +20,7 @@ import {
 import { RUBY_FANOUT_POPULATION, rubyMemberLookupRole } from "./short-name-lookup.js";
 import {
   boundCallReturnType,
+  canonicalOwner,
   receiverChainTailIsFrameworkProvided,
   typedChainLeavesProject,
   typeOfReceiver,
@@ -74,16 +76,27 @@ const RUBY_CORE_LITERAL_CLASSES: ReadonlySet<string> = new Set([
  * evidence alone named 38 of them against 1 correct edge.
  */
 /**
- * The name-matched candidates of `call`, scoped when its receiver is a RELATION
- * (bd tea-rags-mcp-e399r). Rails delegates a relation's members to its model's
- * CLASS, so an in-project instance method is never their callee: `tasks.pending`
- * is `Workflow::Task.pending`, not the fourteen other `pending`s the project
- * spells, instance ones included. Of the class methods, the model's own and its
- * ancestors' are the callees (a scope declared on a concern the model includes
- * counts); when that leaves nothing the walker's model is off — a `has_many
- * … through:` is typed by the association's name (`followers` → `Follower`), not
- * by the class it ranges over (`Account`) — and every class method of the name
- * stands. A receiver that is no relation keeps every candidate.
+ * The name-matched candidates of `call`, scoped when its receiver is a CONTAINER
+ * of a project class (bd tea-rags-mcp-e399r). An Active Record relation
+ * delegates its members to its model's CLASS, so an in-project instance method
+ * is never their callee: `tasks.pending` is `Workflow::Task.pending`, not the
+ * fourteen other `pending`s the project spells, instance ones included. What
+ * the model and its ancestors DECLARE are the callees first — a scope on a
+ * concern the model includes, and a reader the model declares too: the walker
+ * types `X.from(arg)` as a relation by the query vocabulary even where the
+ * project declares its own `from` returning an instance, and
+ * `GettingPaid::Firm.from(firm).payment_setting` is `GettingPaid::Firm#payment_setting`
+ * (bd tea-rags-mcp-oahaw — reading only class methods dropped 1 230 such sites
+ * on the monolith). The association spells the model bare (`Task`) while the
+ * ancestry record and the definitions carry the project's spelling
+ * (`Workflow::Task`), so the bare name is read lexically first, as
+ * {@link canonicalOwner} does. When nothing of the model's is among them, the
+ * class methods of the name stand — the walker's model may be off: a
+ * `has_many … through:` is typed by the association's name (`followers` →
+ * `Follower`), not by the class it ranges over (`Account`). Any other container
+ * — a plain array of strings, of records — delegates nothing of the element's:
+ * only the class methods of the name stand there, as before. A receiver that is
+ * no container keeps every candidate.
  */
 function lookupThroughRelation(call: CallRef, ctx: CallContext): SymbolDefinition[] {
   const found = lookupRubySymbolsByShortName(ctx, call.member, { role: rubyMemberLookupRole(call) });
@@ -92,11 +105,18 @@ function lookupThroughRelation(call: CallRef, ctx: CallContext): SymbolDefinitio
     boundCallReturnType(call.receiver ?? "", ctx, call);
   if (typed?.form !== "container" || typed.element.form !== "instance") return found;
   const classMethods = found.filter((def) => def.symbolId.endsWith(`.${call.member}`));
-  const model = typed.element.name;
-  const owners = new Set(
-    [model, ...collectAncestorChain(model, ctx)].flatMap((owner) => [owner, lastConstantSegment(owner)]),
-  );
-  const own = classMethods.filter((def) => owners.has(enclosingTypeOf(def.symbolId) ?? ""));
+  // The association spells its class bare (`Task`); the project's spelling of it
+  // (`Workflow::Task`) is what the ancestry record and the definitions carry.
+  const { element } = typed;
+  const spelled =
+    activeRecordRelationModel(typed, ctx) ??
+    activeRecordRelationModel({ form: "container", element: { ...element, name: canonicalOwner(element, ctx) } }, ctx);
+  if (spelled === undefined) return classMethods;
+  const ancestors = new Set(collectAncestorChain(spelled, ctx).flatMap((owner) => [owner, lastConstantSegment(owner)]));
+  const own = found.filter((def) => {
+    const owner = enclosingTypeOf(def.symbolId) ?? "";
+    return owner === spelled || ancestors.has(owner);
+  });
   return own.length > 0 ? own : classMethods;
 }
 

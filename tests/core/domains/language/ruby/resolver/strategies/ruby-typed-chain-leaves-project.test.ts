@@ -400,7 +400,8 @@ describe("Ruby dynamic fan — a typed chain whose hop leaves the project (6vpb3
           "StageClient#tasks": { form: "container", element: instance("Workflow::Task") },
           "StageClient#contacts": { form: "container", element: instance("Contact") },
         },
-        classAncestors: { Contact: ["SoftDeletable"] },
+        // Both are Active Record models: a relation delegates to them.
+        classAncestors: { "Workflow::Task": ["ApplicationRecord"], Contact: ["SoftDeletable", "ApplicationRecord"] },
       };
       // The exact chain's relation pass answers first; the fan is its fallback, scoped alike.
       const targets = (receiver: string, member: string): (string | null)[] => {
@@ -485,6 +486,127 @@ describe("Ruby dynamic fan — a typed chain whose hop leaves the project (6vpb3
       expect(classifyResolveMiss(call("bills", "present?"), context, new RubyCallResolver(), symbolTable)).toBe(
         "externalSkipped",
       );
+    });
+  });
+
+  // The fourth re-measure (R8, 2026-12-01, 7c4190767) — the class-methods-only reading of a
+  // relation-typed receiver removed 1 230 sites of one shape: the walker types `X.from(arg)` as
+  // a relation by the query vocabulary, while the project declares its own `from` returning an
+  // instance, and every reader of the model was dropped with the unrelated namesakes.
+  describe("what the fourth re-measure corrected", () => {
+    /** The exact chain's relation pass answers first; the fan is its fallback, scoped alike. */
+    const targets = (receiver: string, member: string, context: CallContext): (string | null)[] => {
+      const exact = new RubyCallResolver().resolve(call(receiver, member), context);
+      return exact === null ? fanTargets(call(receiver, member), context) : [exact.targetSymbolId];
+    };
+
+    // bd tea-rags-mcp-oahaw — `GettingPaid::Firm.from(current_firm).payment_setting` lost its only
+    // reachable edge; `.bills` got a scope of `QuickbooksEntity` instead of the reader.
+    it("a reader the model declares is the callee through a relation-typed receiver", () => {
+      const symbolTable = table([
+        sym("GettingPaid::Firm", "app/models/getting_paid/firm.rb"),
+        sym("GettingPaid::Firm#payment_setting", "app/models/getting_paid/firm.rb"),
+        sym("GettingPaid::Firm#bills", "app/models/getting_paid/firm.rb"),
+        sym("Crm::Firm#payment_setting", "app/models/crm/firm.rb"),
+        sym("GettingPaid::QuickbooksEntity.bills", "app/models/getting_paid/quickbooks_entity.rb"),
+        sym("GettingPaid::QuickbooksEntity#bills", "app/models/getting_paid/quickbooks_entity.rb"),
+      ]);
+      const context: CallContext = {
+        callerFile: "app/controllers/getting_paid/api/v1/current_firms/payment_settings_controller.rb",
+        callerScope: ["GettingPaid", "Api", "V1", "CurrentFirms", "PaymentSettingsController"],
+        imports: [],
+        symbolTable,
+        // The walker's typing of `X.from(arg)`: the query vocabulary's relation.
+        structuredReturnTypes: {
+          "GettingPaid::Firm.from": { form: "container", element: instance("GettingPaid::Firm") },
+        },
+        classAncestors: { "GettingPaid::Firm": ["Firm"], Firm: ["ApplicationRecord"] },
+      };
+      expect(targets("GettingPaid::Firm.from(current_firm)", "payment_setting", context)).toEqual([
+        "GettingPaid::Firm#payment_setting",
+      ]);
+      expect(targets("GettingPaid::Firm.from(current_firm)", "bills", context)).toEqual(["GettingPaid::Firm#bills"]);
+    });
+
+    // bd tea-rags-mcp-oahaw, the second half — the association spells the model bare (`Task`),
+    // the ancestry record and its definitions say `Workflow::Task`: the bare name is read
+    // lexically first, and the eight other `pending`s of other models are not the model's.
+    it("a model the association spells bare is read by the project's spelling of it", () => {
+      const symbolTable = table([
+        sym("Workflow::Pipeline::StageClient", "app/models/workflow/pipeline/stage_client.rb"),
+        sym("Workflow::Task", "app/models/workflow/task.rb"),
+        sym("Workflow::Task.pending", "app/models/workflow/task.rb"),
+        sym("Invoice.pending", "app/models/getting_paid/invoice.rb"),
+        sym("Document.pending", "app/models/tax_preparation/document.rb"),
+      ]);
+      const context: CallContext = {
+        callerFile: "app/models/workflow/pipeline/stage_client.rb",
+        callerScope: ["Workflow", "Pipeline", "StageClient"],
+        imports: [],
+        symbolTable,
+        structuredReturnTypes: {
+          "Workflow::Pipeline::StageClient#tasks": { form: "container", element: instance("Task") },
+        },
+        classAncestors: { "Workflow::Task": ["ApplicationRecord"] },
+      };
+      expect(targets("tasks", "pending", context)).toEqual(["Workflow::Task.pending"]);
+    });
+
+    // A container that is no relation — a column of strings — delegates nothing of the
+    // element's: `blank?` on it is not the `String` reopen's.
+    it("a container of strings is no relation: blank? reaches no reopen of String", () => {
+      const symbolTable = table([
+        sym("CustomFilter", "app/models/custom_filter.rb"),
+        sym("String", "config/initializers/fast_blank.rb"),
+        sym("String#blank?", "config/initializers/fast_blank.rb"),
+      ]);
+      const context: CallContext = {
+        callerFile: "app/models/custom_filter.rb",
+        callerScope: ["CustomFilter"],
+        imports: [],
+        symbolTable,
+        localBindings: {
+          context: [{ line: 1, type: "Array", typeRef: { form: "container", element: instance("String") } }],
+        },
+      };
+      expect(fanTargets(call("context", "blank?"), context)).toEqual([]);
+    });
+
+    // bd tea-rags-mcp-ag8ww — `payment.bills.by_recurring_invoices.exists?` reached four seed
+    // classes: the association's class is spelled bare, the arm was dropped as "not in the
+    // project" before the nesting could name it, and the chain read as untyped.
+    it("a bare association class resolves lexically before the arm is dropped: exists? fans to no seed", () => {
+      const symbolTable = table([
+        sym("GettingPaid::Payment", "app/models/getting_paid/payment.rb"),
+        sym("GettingPaid::Payment#bills", "app/models/getting_paid/payment.rb"),
+        sym("GettingPaid::Bill", "app/models/getting_paid/bill.rb"),
+        sym("GettingPaid::Bill.by_recurring_invoices", "app/models/getting_paid/bill.rb"),
+        sym("Seed::Admin.exists?", "db/seeds/admin.rb"),
+        sym("Seed::DemoFirm.exists?", "db/seeds/demo_firm.rb"),
+      ]);
+      const context: CallContext = {
+        callerFile: "app/services/getting_paid/payments/stripe_payment_create.rb",
+        callerScope: ["GettingPaid", "Payments", "StripePaymentCreate"],
+        imports: [],
+        symbolTable,
+        localBindings: { payment: [{ line: 1, type: "Payment", typeRef: instance("Payment") }] },
+        // The walker spells the association's class bare.
+        structuredReturnTypes: {
+          "GettingPaid::Payment#bills": { form: "container", element: instance("Bill") },
+          "GettingPaid::Bill.by_recurring_invoices": { form: "container", element: instance("Bill") },
+        },
+      };
+      expect(fanTargets(call("payment.bills.by_recurring_invoices", "exists?"), context)).toEqual([]);
+      // The scope itself keeps its name match.
+      expect(fanTargets(call("payment.bills", "by_recurring_invoices"), context)).toEqual([
+        "GettingPaid::Bill.by_recurring_invoices",
+      ]);
+      // Outside the namespace the bare name names nothing the project declares: the limitation stands.
+      const elsewhere: CallContext = { ...context, callerScope: [] };
+      expect(fanTargets(call("payment.bills.by_recurring_invoices", "exists?"), elsewhere)).toEqual([
+        "Seed::Admin.exists?",
+        "Seed::DemoFirm.exists?",
+      ]);
     });
   });
 });

@@ -276,7 +276,7 @@ interface ProjectArm {
  * (`Supporting::Marketplace::MarketplaceError`); asking for the bare name finds
  * neither (bd tea-rags-mcp-6dbms, tea-rags-mcp-j9thb).
  */
-function canonicalOwner(type: NominalTypeRef, ctx: CallContext): string {
+export function canonicalOwner(type: NominalTypeRef, ctx: CallContext): string {
   const { name } = type;
   // A BARE name resolves lexically first, as Ruby does: `Module.nesting` from the
   // widest enclosing scope inward, and only then the top level. The walker spells a
@@ -407,7 +407,12 @@ export function relationAnswersMember(member: string, ctx: CallContext): boolean
  * CLASS, marked as reached through a relation: a relation answers its model's
  * scopes and query methods, so a member on it is no evidence of leaving by
  * itself (bd tea-rags-mcp-51t5g: `payment.bills.by_recurring_invoices`). Any
- * other container, and nil, is nothing in-project to call on.
+ * other container, and nil, is nothing in-project to call on. A BARE name the
+ * project holds only under a namespace is read lexically first, as
+ * {@link canonicalOwner} does: the walker spells an association's class bare
+ * (`Bill`) while the fact is keyed by the full name
+ * (`GettingPaid::Bill.by_recurring_invoices`), and dropping the arm there read
+ * the chain as untyped (bd tea-rags-mcp-ag8ww).
  */
 function rubyProjectArms(type: RubyTypeRef | undefined, ctx: CallContext): ProjectArm[] {
   if (type === undefined) return [];
@@ -418,9 +423,11 @@ function rubyProjectArms(type: RubyTypeRef | undefined, ctx: CallContext): Proje
     names.add(arm.name);
     projectArms.push({ arm, viaRelation });
   };
+  const declared = (arm: NominalTypeRef): boolean =>
+    isProjectDeclaredConstant(arm.name, ctx) || isProjectDeclaredConstant(canonicalOwner(arm, ctx), ctx);
   for (const arm of type.form === "union" ? type.members : [type]) {
-    if (isNominal(arm) && isProjectDeclaredConstant(arm.name, ctx)) keep(arm, false);
-    else if (arm.form === "container" && isNominal(arm.element) && isProjectDeclaredConstant(arm.element.name, ctx)) {
+    if (isNominal(arm) && declared(arm)) keep(arm, false);
+    else if (arm.form === "container" && isNominal(arm.element) && declared(arm.element)) {
       keep({ form: "class", name: arm.element.name }, true);
     }
   }
