@@ -325,7 +325,11 @@ function ownerScopedConstantCandidates(name: string, owner: string, ctx: CallCon
  * Nominal refs only: a container / union / nil ref names no single constant to
  * look up and passes through untouched.
  */
-function qualifyFactTypeName(ref: RubyTypeRef | undefined, owner: string, ctx: CallContext): RubyTypeRef | undefined {
+export function qualifyFactTypeName(
+  ref: RubyTypeRef | undefined,
+  owner: string,
+  ctx: CallContext,
+): RubyTypeRef | undefined {
   if (ref === undefined || (ref.form !== "class" && ref.form !== "instance")) return ref;
   if (isProjectDeclaredConstant(ref.name, ctx)) return ref;
   const candidates = ownerScopedConstantCandidates(ref.name, owner, ctx);

@@ -71,7 +71,12 @@ import {
   createRubyTypeRefOverReceiver,
   isModuleOnlyConstant,
 } from "./ruby-active-record-return-types.js";
-import { boundCallReturnTypeVia, isProjectDeclaredConstant, receiverWriteOf } from "./ruby-bound-call-return-types.js";
+import {
+  boundCallReturnTypeVia,
+  isProjectDeclaredConstant,
+  qualifyFactTypeName,
+  receiverWriteOf,
+} from "./ruby-bound-call-return-types.js";
 import { rubyConsensusMemberType } from "./ruby-consensus-member-type.js";
 import { RUBY_DUCK_VOCAB } from "./ruby-duck-vocabulary.js";
 import { declaredReturnTypeOf, returnTypeOf } from "./ruby-member-return-types.js";
@@ -311,10 +316,14 @@ export function typedChainLeavesProject(
     if (member === "" || CORE_ANSWERED_MEMBERS.has(member) || arms.length === 0) {
       return false;
     }
-    const declaredValues: RubyTypeRef[] = [];
+    // Each declared value with the type that declares it: a fact spells a nested class bare
+    // (`@return [Payload]` on `OutboxEvent#payload`), and Ruby reads that from the DECLARING
+    // scope, not the caller's (bd tea-rags-mcp-bafe8).
+    const declaredValues: { value: RubyTypeRef; owner: string }[] = [];
     for (const { arm } of arms) {
-      const value = declaredReturnTypeOf({ form: arm.form, name: canonicalOwner(arm, ctx) }, member, ctx);
-      if (value !== null) declaredValues.push(value);
+      const owner = canonicalOwner(arm, ctx);
+      const value = declaredReturnTypeOf({ form: arm.form, name: owner }, member, ctx);
+      if (value !== null) declaredValues.push({ value, owner });
     }
     // Nothing declares the member on the current types' own chains.
     if (declaredValues.length === 0) {
@@ -334,20 +343,22 @@ export function typedChainLeavesProject(
       for (const { arm } of arms) {
         for (const subtype of projectSubtypesOf(canonicalOwner(arm, ctx), ctx)) {
           const value = declaredReturnTypeOf({ form: arm.form, name: subtype }, member, ctx);
-          if (value !== null) declaredValues.push(value);
+          if (value !== null) declaredValues.push({ value, owner: subtype });
         }
       }
     }
     // No declaration anywhere below either: an unknown provider, no evidence.
     if (declaredValues.length === 0) return false;
-    const staying = declaredValues.flatMap((value) => rubyProjectArms(value, ctx));
+    const staying = declaredValues.flatMap(({ value, owner }) =>
+      rubyProjectArms(qualifyFactTypeName(value, owner, ctx), ctx),
+    );
     if (staying.length === 0) {
       // A relation the walker typed by a class the project does not hold is
       // UNKNOWN, not leaving: `has_many … through:` gives the association's name
       // (`followers` → a `Follower` that exists nowhere) while the class it
       // ranges over is `Account` (bd tea-rags-mcp-e399r — `followers.local` lost
       // `Account.local`).
-      if (declaredValues.every((value) => value.form === "container")) return false;
+      if (declaredValues.every(({ value }) => value.form === "container")) return false;
       // The CALLED member is declared on a project type: it is reachable whatever
       // it answers — `event.payload.event_name` is `Payload#event_name` though the
       // attribute answers a String (bd tea-rags-mcp-bafe8). Only a hop BEFORE the

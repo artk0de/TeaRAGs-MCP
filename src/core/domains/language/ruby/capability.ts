@@ -218,7 +218,9 @@ export const capability: LanguageCapability = {
   // of it (`Workflow::Task`), else by its last segment, before an arm of the
   // chain is dropped (bd tea-rags-mcp-oahaw, ag8ww). A chain leaves the project
   // only through a hop BEFORE the called member: a reader declared on a project
-  // type is reachable whatever it answers (bd tea-rags-mcp-bafe8).
+  // type is reachable whatever it answers (bd tea-rags-mcp-bafe8). A declared
+  // value's BARE class is read from the scope that declares it (`Payload` on
+  // `OutboxEvent#payload`), as the fact-qualified bindings already do.
   // chunking 3: bd tea-rags-mcp-k0602 — a `.rake` file is chunked as the Rake DSL: one
   // `function` chunk per task / multitask / file / rule, addressed by its namespace-qualified
   // Rake name (`billing:sync`), `desc` attached; a chunking-2 index holds a `.rake` file

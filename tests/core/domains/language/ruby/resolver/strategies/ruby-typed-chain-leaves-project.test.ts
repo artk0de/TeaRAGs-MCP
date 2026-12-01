@@ -619,7 +619,8 @@ describe("Ruby dynamic fan — a typed chain whose hop leaves the project (6vpb3
         // The parameter is typed by its callers, by the bare name.
         localBindings: { event: [{ line: 1, type: "OutboxEvent", typeRef: instance("OutboxEvent") }] },
         structuredReturnTypes: {
-          "Tech::EventDispatcher::OutboxEvent#payload": instance(payload),
+          // The fact spells the nested class bare, as the annotation does.
+          "Tech::EventDispatcher::OutboxEvent#payload": instance("Payload"),
           [`${payload}#event_name`]: instance("String"),
         },
       };
