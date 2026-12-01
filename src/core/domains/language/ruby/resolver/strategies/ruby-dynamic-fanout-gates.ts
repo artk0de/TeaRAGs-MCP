@@ -34,8 +34,9 @@ import { ivarFieldOwnsReceiver, resolveIvarFieldTarget } from "./ruby-ivar-field
 import { RubyRelationChainSymbolResolutionStrategy } from "./ruby-relation-chain.js";
 import { resolveBoundCallTarget } from "./ruby-return-type-binding.js";
 import { resolveSelfClassTarget, selfClassReceiverType } from "./ruby-self-class.js";
+import { frameworkAnswersMember } from "./ruby-type-member-lookup.js";
 import { receiverChainTailIsExternal, receiverIsIndexAccess, resolveConstant, type ResolverConfig } from "./shared.js";
-import { boundCallReturnType, typeOfReceiver } from "./type-propagation.js";
+import { boundCallValueType, typeOfReceiver } from "./type-propagation.js";
 
 /**
  * Default of the assigned-local gate when `CODEGRAPH_RB_ASSIGNED_LOCAL_GATE` is
@@ -277,14 +278,18 @@ function exactChainTypesReceiver(
   ctx: CallContext,
   mode: AmbiguousResolveMode,
 ): boolean {
-  // A local the walker saw ASSIGNED from a call (`user = signer.user`) is typed through that
-  // call's return, a channel `typeOfReceiver` does not read for the bare name. It used to keep
-  // the fan off through the bound-call pass's file-only ANSWER; now that the pass refuses that
-  // answer for a member the framework answers (bd tea-rags-mcp-m99j1.2.1), the typing itself
-  // must — `user.present?` is the exact chain's to drop, not every `#present?`'s to fan to
-  // (bd tea-rags-mcp-94b5a).
-  const t = typeOfReceiver(receiver, call.startLine, ctx, call.startColumn) ?? boundCallReturnType(receiver, ctx, call);
+  const t = typeOfReceiver(receiver, call.startLine, ctx, call.startColumn);
   if (t && (t.form === "class" || t.form === "instance")) return true;
+  // A local the walker saw ASSIGNED from a call (`user = signer.user`) is typed through that
+  // call's return — a channel `typeOfReceiver` does not read for the bare name. For a member the
+  // framework answers the bound-call pass refuses its file-only answer (bd tea-rags-mcp-m99j1.2.1),
+  // and that answer used to keep the fan off the call: the typing must now (bd
+  // tea-rags-mcp-94b5a). For any OTHER member the j9xpf contract stands — a binding the exact
+  // path cannot answer still fans out — and that fan is often the right edge: `signature_request
+  // .declined_for?` on a local assigned from an association (bd tea-rags-mcp-qgmm6).
+  if (frameworkAnswersMember(call.member, ctx) && boundCallValueType(receiver, ctx, call) !== undefined) {
+    return true;
+  }
   return !ivarFieldOwnsReceiver(call, ctx) && resolveConventionReceiverTarget(call, ctx, mode) !== null;
 }
 

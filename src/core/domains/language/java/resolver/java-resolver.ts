@@ -41,6 +41,7 @@ import {
 import type { SymbolResolutionStrategy } from "../../../../contracts/types/language.js";
 import { resolveImportFileEdges, resolveViaChain } from "../../kernel/index.js";
 import { JavaImportFileMapper } from "./java-import-file-mapper.js";
+import { javaDeclaredReceiverType } from "./java-receiver-type-ports.js";
 import {
   JavaEnclosingBareCallSymbolResolutionStrategy,
   JavaFieldTypeSymbolResolutionStrategy,
@@ -89,15 +90,27 @@ export class JavaCallResolver implements CallResolver {
 
   /**
    * An UNRESOLVED call whose receiver is bound by an import the project holds
-   * no file for — the call `importReceiver` drops as leaving the project.
+   * no file for — the call `importReceiver` drops as leaving the project — or
+   * whose receiver a DECLARATION types to a class the project does not declare
+   * (bd tea-rags-mcp-h7xrd): `reference.get()` on an `AtomicReference<T>`
+   * field is the JDK's, whatever in-project `get` the short-name lookup finds.
+   * Without this the site was a plain miss, the residual closure constrained
+   * the receiver by it, and `get` ∩ `set` narrowed `reference` to the one
+   * project class answering both.
    */
   targetsExternalImport(call: CallRef, ctx: CallContext): boolean {
     const { receiver } = call;
     if (receiver === null) return false;
     const match = ctx.imports.find((imp) => javaImportMatchesReceiver(imp.importText, receiver));
-    return (
+    if (
       match !== undefined &&
       this.importFileMapper.mapImportToFile(match.importText, ctx.callerFile, ctx).kind === "external"
-    );
+    ) {
+      return true;
+    }
+    const declared = javaDeclaredReceiverType({ ...call, receiver }, ctx);
+    if (declared === undefined) return false;
+    const typeName = declared.replace(/<.*$/, "").replace(/\[\]$/, "").trim();
+    return typeName !== "" && ctx.symbolTable.lookup(typeName).length === 0;
   }
 }

@@ -14,7 +14,7 @@ import {
 } from "../dsl/index.js";
 import { SUPER_RECEIVER_SENTINEL } from "../super-receiver-sentinel.js";
 import {
-  boundCallReturnType,
+  boundCallValueType,
   collectAncestorChain,
   frameworkAnswersMember,
   frameworkMemberMisses,
@@ -112,7 +112,7 @@ export class RubyExternalVocabulary implements ExternalVocabulary {
       atLine !== undefined &&
       member !== undefined &&
       !this.isCoreAmbiguousMember(member) &&
-      typedChainLeavesProject(receiver, ctx, atLine)
+      typedChainLeavesProject(`${receiver}.${member}`, ctx, atLine)
     ) {
       return true;
     }
@@ -152,6 +152,9 @@ export class RubyExternalVocabulary implements ExternalVocabulary {
   isReceiverDefinitionExternal(call: CallRef, ctx: CallContext): boolean {
     const { receiver, member } = call;
     if (receiver === null || !frameworkAnswersMember(member, ctx)) return false;
+    // A container's own members are the framework's — an Array's, an ActiveRecord relation's
+    // (`bills.present?`, `relations.count`); a project class's members are its element's.
+    if (factTypeOf(receiver, ctx, call.startLine)?.form === "container") return true;
     const types = this.nominalTypesOf(receiver, ctx, call.startLine);
     if (types.length === 0) return false;
     return types.every((type) => frameworkMemberMisses(type, member, ctx, this.mode));
@@ -216,7 +219,7 @@ export class RubyExternalVocabulary implements ExternalVocabulary {
  * reads the same two, so the classifier and the chain agree on which receivers are typed.
  */
 function factTypeOf(receiver: string, ctx: CallContext, atLine: number): TypeRef | undefined {
-  return typeOfReceiver(receiver, atLine, ctx) ?? boundCallReturnType(receiver, ctx);
+  return typeOfReceiver(receiver, atLine, ctx) ?? boundCallValueType(receiver, ctx, { startLine: atLine });
 }
 
 /**

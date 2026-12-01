@@ -166,15 +166,18 @@ export function projectSubtypesOf(name: string, ctx: CallContext): readonly stri
   if (index === undefined) {
     index = new Map();
     for (const klass of Object.keys(ancestry)) {
+      // The ancestor is the raw source text — bare inside the namespace it was
+      // written in — so the index keys every chain by its LAST segment.
       for (const ancestor of collectAncestorChain(klass, ctx)) {
-        const below = index.get(ancestor);
-        if (below === undefined) index.set(ancestor, [klass]);
+        const key = lastConstantSegment(ancestor);
+        const below = index.get(key);
+        if (below === undefined) index.set(key, [klass]);
         else below.push(klass);
       }
     }
     SUBTYPES_BY_ANCESTRY.set(ancestry, index);
   }
-  return index.get(name) ?? [];
+  return index.get(lastConstantSegment(name)) ?? [];
 }
 
 /** Last `::`-segment of a (possibly qualified) Ruby constant — `A::B::C` → `C`. */

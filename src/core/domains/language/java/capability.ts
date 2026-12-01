@@ -55,7 +55,15 @@ export const capability: LanguageCapability = {
   // constructors, fields and static initializers — an Exception subclass, a
   // record, an enum of constants — leaves the type-abstractness census.
   // Recompute: `--force-enrichments codegraph --languages java`.
-  versions: { chunking: 1, walker: 4, codegraphSchema: 2 },
+  // walker 5: bd tea-rags-mcp-h7xrd. An unresolved call on a receiver a
+  // DECLARATION types to a class outside the project — `reference.get()` on an
+  // `AtomicReference<T>` field, `line.length()` on a `String` — is
+  // `externalSkipped`, not a miss: the residual closure then no longer
+  // constrains that receiver, where `get` ∩ `set` had narrowed `reference` to
+  // the one project class answering both (`FluentBitSet`, an exact edge at
+  // confidence 1). On commons-lang 17 such edges leave.
+  // Recompute: `--force-enrichments codegraph --languages java`.
+  versions: { chunking: 1, walker: 5, codegraphSchema: 2 },
   // Google Java Style / Oracle conventions: classes and interfaces
   // UpperCamelCase, methods / parameters / locals / non-constant fields
   // lowerCamelCase, `static final` constants CONSTANT_CASE. A package name is

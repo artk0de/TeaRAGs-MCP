@@ -277,4 +277,83 @@ describe("Ruby dynamic fan — a typed chain whose hop leaves the project (6vpb3
       ).toBe("externalSkipped");
     });
   });
+
+  // The second monolith re-measure (R5, 2026-12-01) found what the corrections above overshot.
+  describe("what the second re-measure corrected", () => {
+    // bd tea-rags-mcp-8s85u — `current_user.clients.without_deleted.exists?(id: …)`: a relation's
+    // member its model's class does not declare is the query interface's, not a seed class's namesake.
+    it("a relation's undeclared member leaves the project; a scope the model declares keeps the chain", () => {
+      const symbolTable = table([
+        sym("User", "app/models/user.rb"),
+        sym("Client", "app/models/client.rb"),
+        sym("User#clients", "app/models/user.rb"),
+        sym("Client.without_deleted", "app/models/client.rb"),
+        sym("Seed::Admin#exists?", "db/seeds/admin.rb"),
+      ]);
+      const context: CallContext = {
+        callerFile: "app/controllers/tax_preparation/web/spa/documents_controller.rb",
+        callerScope: [],
+        imports: [],
+        symbolTable,
+        localBindings: { current_user: [{ line: 1, type: "User" }] },
+        structuredReturnTypes: {
+          "User#clients": { form: "container", element: instance("Client") },
+          "Client.without_deleted": { form: "container", element: instance("Client") },
+        },
+      };
+      expect(fanTargets(call("current_user.clients.without_deleted", "exists?"), context)).toEqual([]);
+      expect(fanTargets(call("current_user.clients", "without_deleted"), context)).toEqual(["Client.without_deleted"]);
+    });
+
+    // bd tea-rags-mcp-qgmm6 — `signature_request = document.signature_request; signature_request
+    // .declined_for?(signer)`: no framework member, so the fan stays (j9xpf), and it is the right edge.
+    it("a local assigned from an association keeps its name match for a member no framework answers", () => {
+      const symbolTable = table([
+        sym("Document", "app/models/document.rb"),
+        sym("Document#signature_request", "app/models/document.rb"),
+        sym(
+          "TaxPreparation::Document::SignatureRequest#declined_for?",
+          "app/models/tax_preparation/document/signature_request.rb",
+        ),
+      ]);
+      const context: CallContext = {
+        callerFile: "app/helpers/tax_preparation/signers_helper.rb",
+        callerScope: [],
+        imports: [],
+        symbolTable,
+        localBindings: { document: [{ line: 1, type: "Document" }] },
+        localCallBindings: { signature_request: "signature_request" },
+        callResultBindings: { signature_request: [{ line: 1, callee: "document.signature_request" }] },
+        structuredReturnTypes: { "Document#signature_request": instance("TaxPreparation::Document::SignatureRequest") },
+      };
+      expect(fanTargets(call("signature_request", "declined_for?"), context)).toEqual([
+        "TaxPreparation::Document::SignatureRequest#declined_for?",
+      ]);
+    });
+
+    // bd tea-rags-mcp-94b5a, the remaining shape — `bills = payment.bills; bills.present?`: the
+    // relation's own member is the framework's, whatever namesakes spell `present?`.
+    it("a relation-typed local's framework member fans to no namesake and is external", () => {
+      const symbolTable = table([
+        sym("Payment", "app/models/payment.rb"),
+        sym("Bill", "app/models/bill.rb"),
+        sym("Payment#bills", "app/models/payment.rb"),
+        sym("DuplicatesMap#present?", "app/lib/duplicates_map.rb"),
+      ]);
+      const context: CallContext = {
+        callerFile: "app/services/getting_paid/payments/unlink.rb",
+        callerScope: [],
+        imports: [],
+        symbolTable,
+        localBindings: { payment: [{ line: 1, type: "Payment" }] },
+        localCallBindings: { bills: "bills" },
+        callResultBindings: { bills: [{ line: 1, callee: "payment.bills" }] },
+        structuredReturnTypes: { "Payment#bills": { form: "container", element: instance("Bill") } },
+      };
+      expect(fanTargets(call("bills", "present?"), context)).toEqual([]);
+      expect(classifyResolveMiss(call("bills", "present?"), context, new RubyCallResolver(), symbolTable)).toBe(
+        "externalSkipped",
+      );
+    });
+  });
 });

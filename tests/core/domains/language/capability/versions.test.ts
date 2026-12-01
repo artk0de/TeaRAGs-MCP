@@ -557,7 +557,10 @@ describe("seeded support versions", () => {
         ["javascript", 6],
         ["python", 12],
         ["ruby", 12],
-        ["java", 4],
+        // java 5: bd tea-rags-mcp-h7xrd — a receiver a declaration types to a
+        // class outside the project makes the unresolved call external, so the
+        // residual closure stops narrowing it to a project namesake.
+        ["java", 5],
         // rust 11: bd tea-rags-mcp-s3i8m.2 (macro symbolKind) + 2g2og.24 slice 1
         // (tuple and nested-arg struct fields recorded) + s3i8m.3 (primitive /
         // str / slice annotations bind) + sjego (workspace crate names, imported

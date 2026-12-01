@@ -26,6 +26,7 @@ import {
   projectSubtypesOf,
   resolveTypeInstanceMethod,
   resolveTypeStaticMethod,
+  rubyConstantDeclarers,
 } from "./shared.js";
 
 /**
@@ -94,7 +95,8 @@ const memberWalk = (
  * project one level down the hierarchy; the type's own chain cannot say so.
  */
 function subtypeDeclares(type: NominalTypeRef, member: string, ctx: CallContext): boolean {
-  const subtypes = projectSubtypesOf(type.name, ctx);
+  // The ancestry record spells classes qualified; the receiver's type may be typed bare.
+  const subtypes = projectSubtypesOf(rubyConstantDeclarers(type.name, ctx)?.fq ?? type.name, ctx);
   if (subtypes.length === 0) return false;
   const below = new Set(subtypes);
   const separator = type.form === "class" ? "." : "#";

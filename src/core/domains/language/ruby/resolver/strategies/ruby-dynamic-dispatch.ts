@@ -71,7 +71,8 @@ function receiverIsCoreTyped(call: CallRef, ctx: CallContext): boolean {
     RUBY_CORE_MEMBERS.has(call.member) ||
     receiverChainTailIsFrameworkProvided(receiver, ctx, call.startLine, call.startColumn) ||
     // A chain rooted in a typed value whose hop leaves the project (bd tea-rags-mcp-6vpb3).
-    typedChainLeavesProject(receiver, ctx, call.startLine, call.startColumn)
+    // The called member is the chain's last link.
+    typedChainLeavesProject(`${receiver}.${call.member}`, ctx, call.startLine, call.startColumn)
   );
 }
 

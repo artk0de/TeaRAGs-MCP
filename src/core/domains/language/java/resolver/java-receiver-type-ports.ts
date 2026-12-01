@@ -52,6 +52,25 @@ export function javaFieldReceiverType(
   return propagateReceiverType(call.receiver, call.startLine, ctx, JAVA_FIELD_RECEIVER_TYPE_PORTS, call.startColumn);
 }
 
+/**
+ * The type a DECLARATION gives a bare receiver (bd tea-rags-mcp-h7xrd): its
+ * parameter or local binding, or — a Java field read without `this.`, as
+ * `reference.get()` reads `AtomicReference<T> reference` — the enclosing class's
+ * field of that name. A local of the same name shadows the field, so the
+ * binding is asked first. `undefined` when nothing declares the name.
+ */
+export function javaDeclaredReceiverType(
+  call: { receiver: string; startLine: number; startColumn?: number },
+  ctx: CallContext,
+): string | undefined {
+  const local = javaLocalReceiverType(call, ctx);
+  if (local !== undefined && (local.form === "class" || local.form === "instance")) return local.name;
+  const { receiver } = call;
+  if (!/^[A-Za-z_]\w*$/.test(receiver) || ctx.callerScope.length === 0) return undefined;
+  const enclosing = ctx.callerScope[ctx.callerScope.length - 1];
+  return identifierEntry(identifierEntry(ctx.classFieldTypes, enclosing), receiver);
+}
+
 function nominalType(name: string, form: "class" | "instance"): TypeRef {
   return { form, name };
 }

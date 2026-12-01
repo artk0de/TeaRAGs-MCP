@@ -52,6 +52,7 @@ export {
 export { rubyMemberLookupRole } from "./short-name-lookup.js";
 export {
   boundCallReturnType,
+  boundCallValueType,
   ivarTypeName,
   receiverChainTailIsFrameworkProvided,
   typedChainLeavesProject,

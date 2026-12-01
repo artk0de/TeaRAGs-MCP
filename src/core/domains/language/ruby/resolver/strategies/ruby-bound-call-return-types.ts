@@ -111,7 +111,7 @@ interface RubyReceiverCallWrite {
  * A chain rooted at `self` or a literal is never positioned, so a self-dispatch
  * never reaches the receiver path.
  */
-function receiverWriteOf(
+export function receiverWriteOf(
   receiver: string,
   spelling: string,
   ctx: CallContext,

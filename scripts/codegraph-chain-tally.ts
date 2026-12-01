@@ -344,6 +344,8 @@ export interface CallSiteRow {
   callText: string;
   receiver: string | null;
   member: string;
+  /** The kind production filed the site under — the row of the kind stats it moves. */
+  receiverKind: ReceiverKind;
   baseline: SymbolResolutionTarget | null;
   variant: SymbolResolutionTarget | null;
   /**
@@ -387,6 +389,70 @@ export interface CallSiteRow {
 }
 
 type MethodEdge = GraphEdges["methodEdges"][number];
+
+const methodEdgeKey = (edge: MethodEdge): string =>
+  `${edge.callExpression}\u0000${edge.targetRelPath}\u0000${edge.targetSymbolId}`;
+
+/**
+ * Production's answer for one file as `CallEdgeResolutionRunner#resolve` persists
+ * it (`--persisted`), over the file's scored rows. The method edges every
+ * per-site verdict already holds are subtracted BY COUNT — two sites of one
+ * call text and target are two edges on both sides — and what remains is the
+ * residual closure's: narrowed after the whole file was judged, so no verdict
+ * carries it. Each is booked the way `settleNarrowedResidual` books it: one
+ * resolved site of the unresolved row's kind, a replaced ambiguous fan-out
+ * taken back (bd tea-rags-mcp-k6shc — the harness used to count these edges in
+ * a total and show none of them).
+ */
+function tallyPersisted(
+  edges: GraphEdges,
+  fileRows: readonly CallSiteRow[],
+  persisted: PersistedEdgeTally,
+  corpusFiles: ReadonlySet<string>,
+  kindStats: Record<ReceiverKind, ReceiverKindTally> | null,
+  edgeDump: TallyEdgeDumpRow[] | null,
+): void {
+  persisted.fileEdges += edges.fileEdges.length;
+  persisted.fileEdgesPhantom += edges.fileEdges.filter((e) => !corpusFiles.has(e.targetRelPath)).length;
+  persisted.methodEdges += edges.methodEdges.length;
+  persisted.methodEdgesPhantom += edges.methodEdges.filter((e) => !corpusFiles.has(e.targetRelPath)).length;
+  const judged = new Map<string, number>();
+  for (const row of fileRows) {
+    for (const edge of row.runnerEdges) judged.set(methodEdgeKey(edge), (judged.get(methodEdgeKey(edge)) ?? 0) + 1);
+  }
+  const taken = new Set<CallSiteRow>();
+  for (const edge of edges.methodEdges) {
+    const key = methodEdgeKey(edge);
+    const held = judged.get(key) ?? 0;
+    if (held > 0) {
+      if (held > 1) judged.set(key, held - 1);
+      else judged.delete(key);
+      continue;
+    }
+    // The site is the file's unresolved row with this call text, each row claimed once.
+    const site = fileRows.find(
+      (row) => !taken.has(row) && row.callText === edge.callExpression && row.runnerEdges.length === 0,
+    );
+    if (site !== undefined) taken.add(site);
+    persisted.closureEdges += 1;
+    if (site !== undefined && kindStats !== null) {
+      const tally = kindStats[site.receiverKind];
+      if (site.dispatchOutcome === "ambiguous") tally.ambiguousFanout -= 1;
+      tally.resolved += 1;
+      tally.narrowed += 1;
+    }
+    edgeDump?.push({
+      relPath: site?.relPath ?? "",
+      line: site?.startLine ?? 0,
+      callText: edge.callExpression,
+      ...(site?.startColumn === undefined ? {} : { startColumn: site.startColumn }),
+      receiverKind: site?.receiverKind ?? "-",
+      targetRelPath: edge.targetRelPath,
+      targetSymbolId: edge.targetSymbolId,
+      edgeKind: "closure",
+    });
+  }
+}
 
 /** {@link CallSiteRow.runnerAnswer} off the runner's verdict. */
 function runnerAnswerOf(verdict: CallSiteVerdict): SymbolResolutionTarget | null {
@@ -630,6 +696,13 @@ export interface PersistedEdgeTally {
   fileEdgesPhantom: number;
   methodEdges: number;
   methodEdgesPhantom: number;
+  /**
+   * Method edges `resolve` pushes that NO per-site verdict holds: the residual
+   * closure's narrowed edges (`ResidualSiteCollector#narrow`), which production
+   * settles inside `resolve` after every site of the file was judged (bd
+   * tea-rags-mcp-k6shc). Under `--dump-edges` each is a row of kind `closure`.
+   */
+  closureEdges: number;
 }
 
 /**
@@ -653,7 +726,11 @@ export interface ChainTallyRunOptions {
   timing?: boolean;
   /** Recompute the per-receiver-kind run stats offline (bd tea-rags-mcp-1v12o.3). */
   kindStats?: boolean;
-  /** Also resolve every scored file through the runner and tally its persisted edges. */
+  /**
+   * Also resolve every scored file through the runner and tally its persisted
+   * edges — the residual closure's narrowed edges among them, which no
+   * per-site verdict holds (bd tea-rags-mcp-k6shc).
+   */
   persisted?: boolean;
   /** Collect the per-site rows `--dump-edges` writes (the substrate identity gates). */
   edgeDump?: boolean;
@@ -1022,7 +1099,13 @@ export async function run(
     ({ callerParamTyping } = runState.stats);
   }
 
+  // `--persisted` accumulates here, one file at a time, so the file's own rows are at hand.
+  let persisted: PersistedEdgeTally | undefined;
+  if (opts.persisted === true) {
+    persisted = { fileEdges: 0, fileEdgesPhantom: 0, methodEdges: 0, methodEdgesPhantom: 0, closureEdges: 0 };
+  }
   for (const extraction of scored) {
+    const fileRowsStart = rows.length;
     // Every call site with the context the production runner resolves it
     // against AND the verdict it reaches there — both built BY the runner, so
     // no channel can be threaded, and no site routed or counted, differently.
@@ -1057,6 +1140,7 @@ export async function run(
         startColumn: call.startColumn,
         receiver: call.receiver,
         member: call.member,
+        receiverKind: verdict.receiverKind,
         baseline,
         variant: variantChain && !dispatchTable ? resolveViaChain(variantChain, call, ctx) : baseline,
         baselineTargetInProject: baseline !== null && corpusFiles.has(baseline.targetRelPath),
@@ -1086,21 +1170,19 @@ export async function run(
         });
       }
     }
+    if (persisted !== undefined) {
+      tallyPersisted(
+        runner.resolve(extraction, symbolTable),
+        rows.slice(fileRowsStart),
+        persisted,
+        corpusFiles,
+        kindStats,
+        edgeDump,
+      );
+    }
   }
   // The driver warm is reported on its own line, not folded into pass 2.
   const pass2Ms = performance.now() - pass2Start - warmMs;
-
-  let persisted: PersistedEdgeTally | undefined;
-  if (opts.persisted === true) {
-    persisted = { fileEdges: 0, fileEdgesPhantom: 0, methodEdges: 0, methodEdgesPhantom: 0 };
-    for (const extraction of scored) {
-      const edges = runner.resolve(extraction, symbolTable);
-      persisted.fileEdges += edges.fileEdges.length;
-      persisted.fileEdgesPhantom += edges.fileEdges.filter((e) => !corpusFiles.has(e.targetRelPath)).length;
-      persisted.methodEdges += edges.methodEdges.length;
-      persisted.methodEdgesPhantom += edges.methodEdges.filter((e) => !corpusFiles.has(e.targetRelPath)).length;
-    }
-  }
 
   // AFTER pass 2, so this second read pollutes neither number. Counted over the
   // SCORED files only: the normalization is "this language's seconds per this
@@ -1302,6 +1384,7 @@ async function main(): Promise<void> {
       "PERSISTED EDGES (CallEdgeResolutionRunner#resolve over the scored files)",
       `  file edges ${p.fileEdges} (naming no corpus file ${p.fileEdgesPhantom})` +
         ` · method edges ${p.methodEdges} (naming no corpus file ${p.methodEdgesPhantom})`,
+      `  of which ${p.closureEdges} are the residual closure's narrowed edges — settled inside resolve(), held by no per-site verdict (dump rows of kind closure)`,
     );
   }
   const kindStatsBlock =

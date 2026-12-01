@@ -199,7 +199,12 @@ export const capability: LanguageCapability = {
   // tea-rags-mcp-94b5a); the file-only edge stays when an in-project subtype
   // declares the member (bd tea-rags-mcp-6dbms); a relation of a project class
   // keeps the chain in the project (bd tea-rags-mcp-51t5g); a hop declared only
-  // on a subtype still says what it yields (bd tea-rags-mcp-j9thb).
+  // on a subtype still says what it yields (bd tea-rags-mcp-j9thb). A second
+  // re-measure narrowed it: only a FRAMEWORK member keeps the fan off a local
+  // assigned from a call — any other keeps its name match, often the right edge
+  // (bd tea-rags-mcp-qgmm6); a relation's member its model does not declare is
+  // the query interface's (bd tea-rags-mcp-8s85u); names are matched by the
+  // project's own spelling of the class, bare or qualified.
   // chunking 3: bd tea-rags-mcp-k0602 — a `.rake` file is chunked as the Rake DSL: one
   // `function` chunk per task / multitask / file / rule, addressed by its namespace-qualified
   // Rake name (`billing:sync`), `desc` attached; a chunking-2 index holds a `.rake` file

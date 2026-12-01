@@ -114,20 +114,26 @@ describe("Ruby typed receiver — a member the framework answers (m99j1.2.1)", (
     // bd tea-rags-mcp-6dbms — `e.message` with `e` a rescued MarketplaceError whose IN-PROJECT
     // subclasses override `message`: the file-only edge into the type's file was the right answer,
     // the overrides live there. A framework member is a miss only when no subtype declares it.
+    // Spelled the way the walker spells it: the rescue clause types `e` by the BARE name, the
+    // symbols and the ancestry record carry the qualified one, and an ancestor is raw source text.
     it("keeps the file-only edge when an in-project subtype of the type declares the member", () => {
       const gateway = "app/lib/supporting/marketplace/gateway.rb";
       const context = ctx(
         table([
-          sym("MarketplaceError", gateway),
-          sym("RequestError", gateway),
-          sym("RequestError#message", gateway),
-          sym("UnavailableError", gateway),
-          sym("UnavailableError#message", gateway),
+          sym("Supporting::Marketplace::MarketplaceError", gateway),
+          sym("Supporting::Marketplace::RequestError", gateway),
+          sym("Supporting::Marketplace::RequestError#message", gateway),
+          sym("Supporting::Marketplace::UnavailableError", gateway),
+          sym("Supporting::Marketplace::UnavailableError#message", gateway),
           FIRM,
         ]),
       );
+      context.callerScope = ["Supporting", "Marketplace", "Product", "Index"];
       context.localBindings = { e: [{ line: 1, type: "MarketplaceError" }] };
-      context.classAncestors = { RequestError: ["MarketplaceError"], UnavailableError: ["MarketplaceError"] };
+      context.classAncestors = {
+        "Supporting::Marketplace::RequestError": ["MarketplaceError"],
+        "Supporting::Marketplace::UnavailableError": ["MarketplaceError"],
+      };
       const resolver = new RubyCallResolver();
       expect(resolver.resolve(call("e", "message"), context)).toEqual({ targetRelPath: gateway, targetSymbolId: null });
       expect(resolver.targetsExternalImport(call("e", "message"), context)).toBe(false);

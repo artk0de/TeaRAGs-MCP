@@ -70,13 +70,20 @@ import {
   createRubyTypeRefOverReceiver,
   isModuleOnlyConstant,
 } from "./ruby-active-record-return-types.js";
-import { boundCallReturnTypeVia, isProjectDeclaredConstant } from "./ruby-bound-call-return-types.js";
+import { boundCallReturnTypeVia, isProjectDeclaredConstant, receiverWriteOf } from "./ruby-bound-call-return-types.js";
 import { rubyConsensusMemberType } from "./ruby-consensus-member-type.js";
 import { RUBY_DUCK_VOCAB } from "./ruby-duck-vocabulary.js";
 import { declaredReturnTypeOf, returnTypeOf } from "./ruby-member-return-types.js";
 import { declaredReturnType } from "./ruby-return-facts.js";
 import { conventionReceiverType, nullaryReceiverType } from "./ruby-unbound-receiver-types.js";
-import { lookupRubySymbolsByShortName, projectSubtypesOf, receiverChainTailMember } from "./shared.js";
+import {
+  enclosingTypeOf,
+  lastConstantSegment,
+  lookupRubySymbolsByShortName,
+  projectSubtypesOf,
+  receiverChainTailMember,
+  rubyConstantDeclarers,
+} from "./shared.js";
 
 export { isOwnAssignmentRightHandSide } from "./ruby-bound-call-return-types.js";
 export { CHAIN_MAX_HOPS_DEFAULT } from "../../../kernel/index.js";
@@ -255,6 +262,23 @@ export function receiverChainTailIsFrameworkProvided(
  * 2a5oo miss stays a miss); a member every object answers is skipped for the
  * same reason as above.
  */
+/** One type the chain can stay on, and whether it was reached through a relation. */
+interface ProjectArm {
+  arm: NominalTypeRef;
+  viaRelation: boolean;
+}
+
+/**
+ * The project's own name for the owner of `type`: the constant's full name
+ * where the project declares it, the spelling as typed otherwise. A rescue
+ * clause or a parameter spells a class bare (`MarketplaceError`) while the
+ * facts and the ancestry record spell it qualified
+ * (`Supporting::Marketplace::MarketplaceError`); asking for the bare name finds
+ * neither (bd tea-rags-mcp-6dbms, tea-rags-mcp-j9thb).
+ */
+const canonicalOwner = (type: NominalTypeRef, ctx: CallContext): string =>
+  rubyConstantDeclarers(type.name, ctx)?.fq ?? type.name;
+
 export function typedChainLeavesProject(
   receiver: string,
   ctx: CallContext,
@@ -274,21 +298,28 @@ export function typedChainLeavesProject(
       return false;
     }
     const declaredValues: RubyTypeRef[] = [];
-    for (const arm of arms) {
-      const value = declaredReturnTypeOf(arm, member, ctx);
+    for (const { arm } of arms) {
+      const value = declaredReturnTypeOf({ form: arm.form, name: canonicalOwner(arm, ctx) }, member, ctx);
       if (value !== null) declaredValues.push(value);
     }
-    // Nothing declares the member on the current types' own chains: a SUBTYPE's declaration still
-    // says what it yields (bd tea-rags-mcp-j9thb — the root typed as the base class, the attachment
-    // declared on a subclass). No declaration anywhere below either: an unknown provider, no evidence.
+    // Nothing declares the member on the current types' own chains.
     if (declaredValues.length === 0) {
-      for (const arm of arms) {
-        for (const subtype of projectSubtypesOf(arm.name, ctx)) {
+      // A RELATION's member its model's class does not declare is the query interface's
+      // (`exists?`, `count` on `clients.without_deleted`): the chain leaves (bd
+      // tea-rags-mcp-8s85u). A scope the model declares keeps it (bd tea-rags-mcp-51t5g).
+      if (arms.every(({ viaRelation }) => viaRelation)) {
+        return !arms.some(({ arm }) => classDeclaresMember(arm, member, ctx));
+      }
+      // A SUBTYPE's declaration still says what it yields (bd tea-rags-mcp-j9thb — the root
+      // typed as the base class, the attachment declared on a subclass).
+      for (const { arm } of arms) {
+        for (const subtype of projectSubtypesOf(canonicalOwner(arm, ctx), ctx)) {
           const value = declaredReturnTypeOf({ form: arm.form, name: subtype }, member, ctx);
           if (value !== null) declaredValues.push(value);
         }
       }
     }
+    // No declaration anywhere below either: an unknown provider, no evidence.
     if (declaredValues.length === 0) return false;
     const staying = declaredValues.flatMap((value) => rubyProjectArms(value, ctx));
     if (staying.length === 0) return true;
@@ -299,27 +330,35 @@ export function typedChainLeavesProject(
 
 const isNominal = (ref: RubyTypeRef): ref is NominalTypeRef => ref.form === "class" || ref.form === "instance";
 
+/** Whether the project declares `member` as a CLASS member of `owner` — a scope, a query method. */
+function classDeclaresMember(owner: NominalTypeRef, member: string, ctx: CallContext): boolean {
+  const owners = new Set([owner.name, lastConstantSegment(owner.name)]);
+  return lookupRubySymbolsByShortName(ctx, member, { role: "callee" }).some(
+    (def) => def.symbolId.endsWith(`.${member}`) && owners.has(enclosingTypeOf(def.symbolId) ?? ""),
+  );
+}
+
 /**
  * The types of `type` the project declares and a call can stay on — one, or
  * such arms of a union. A container of a project class stays as that class's
- * CLASS: a relation answers its model's scopes and query methods, so a member
- * on it is no evidence of leaving (bd tea-rags-mcp-51t5g:
- * `payment.bills.by_recurring_invoices`). Any other container, and nil, is
- * nothing in-project to call on.
+ * CLASS, marked as reached through a relation: a relation answers its model's
+ * scopes and query methods, so a member on it is no evidence of leaving by
+ * itself (bd tea-rags-mcp-51t5g: `payment.bills.by_recurring_invoices`). Any
+ * other container, and nil, is nothing in-project to call on.
  */
-function rubyProjectArms(type: RubyTypeRef | undefined, ctx: CallContext): NominalTypeRef[] {
+function rubyProjectArms(type: RubyTypeRef | undefined, ctx: CallContext): ProjectArm[] {
   if (type === undefined) return [];
-  const projectArms: NominalTypeRef[] = [];
+  const projectArms: ProjectArm[] = [];
   const names = new Set<string>();
-  const keep = (arm: NominalTypeRef): void => {
+  const keep = (arm: NominalTypeRef, viaRelation: boolean): void => {
     if (names.has(arm.name)) return;
     names.add(arm.name);
-    projectArms.push(arm);
+    projectArms.push({ arm, viaRelation });
   };
   for (const arm of type.form === "union" ? type.members : [type]) {
-    if (isNominal(arm) && isProjectDeclaredConstant(arm.name, ctx)) keep(arm);
+    if (isNominal(arm) && isProjectDeclaredConstant(arm.name, ctx)) keep(arm, false);
     else if (arm.form === "container" && isNominal(arm.element) && isProjectDeclaredConstant(arm.element.name, ctx)) {
-      keep({ form: "class", name: arm.element.name });
+      keep({ form: "class", name: arm.element.name }, true);
     }
   }
   return projectArms;
@@ -337,6 +376,26 @@ export function boundCallReturnType(
   site?: Pick<CallRef, "startLine" | "startColumn">,
 ): RubyTypeRef | undefined {
   return boundCallReturnTypeVia(receiver, ctx, typeOfReceiver, site);
+}
+
+/**
+ * Whatever a fact types a local the walker saw ASSIGNED from a call to: the
+ * bound-call pass's answer, or else the type of the expression it was assigned
+ * from (`bills = payment.bills` → the relation `payment.bills` types to). The
+ * pass reads a relation answer as no single target on purpose — a relation
+ * cannot be pinned — so {@link boundCallReturnType} says nothing for it; the
+ * fan's typedness gate and the miss classifier still need the fact (bd
+ * tea-rags-mcp-94b5a: `bills.present?` fanned to every `#present?`).
+ */
+export function boundCallValueType(
+  receiver: string,
+  ctx: CallContext,
+  site: Pick<CallRef, "startLine" | "startColumn">,
+): RubyTypeRef | undefined {
+  const pinned = boundCallReturnType(receiver, ctx, site);
+  if (pinned !== undefined) return pinned;
+  const write = receiverWriteOf(receiver, identifierEntry(ctx.localCallBindings, receiver) ?? "", ctx, site);
+  return write === undefined ? undefined : typeOfReceiver(write.receiver, write.line, ctx);
 }
 
 /** Ruby's `singleHopType` port: a receiver with no dot in it. */

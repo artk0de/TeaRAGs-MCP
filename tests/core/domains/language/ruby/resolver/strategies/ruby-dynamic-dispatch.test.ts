@@ -795,11 +795,13 @@ describe("RubyDynamicDispatchResolver — defers to the returnTypeBinding pass (
     ).toEqual(["CacheEntry#successful?", "ServiceResult#successful?"]);
   });
 
-  // bd tea-rags-mcp-94b5a — the binding TYPES the receiver, to a gem class here; a same-named
-  // in-project def (`CacheEntry#successful?`) is then a namesake on an unrelated class, not
-  // the callee. The fan used to fire here for recall; on bench-mastodon those fans were
-  // `video.thumbnail -> InstancePresenter#thumbnail`, `poll.voters_count -> NoteSerializer#…`.
-  it("no longer fans out when the return type is a gem/stdlib class: the receiver is typed", () => {
+  // bd tea-rags-mcp-94b5a / qgmm6 — a local assigned from a call is typed through that call's
+  // return, and for a member the FRAMEWORK answers that typing keeps the fan off (the bound-call
+  // pass now refuses its file-only answer, which used to keep it off). For any other member this
+  // contract stands: `successful?` is no framework member, so the gem-typed binding still fans,
+  // and on the monolith that fan was often the right edge (`signature_request.declined_for?` on a
+  // local assigned from an association, which the exact chain cannot resolve by the bare name).
+  it("STILL fans out when the return type is a gem/stdlib class with no in-project def", () => {
     const outcome = resolver.resolveDispatch(
       call,
       ctx({
@@ -808,7 +810,7 @@ describe("RubyDynamicDispatchResolver — defers to the returnTypeBinding pass (
         structuredReturnTypes: { "Billing::Create#call": { form: "instance", name: "Dry::Monads::Result" } },
       }),
     );
-    expect(edgesOf(outcome)).toEqual([]);
+    expect(edgesOf(outcome)).toHaveLength(2);
   });
 });
 
