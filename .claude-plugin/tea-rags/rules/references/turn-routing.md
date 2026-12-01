@@ -18,7 +18,7 @@ tea-rags routing (this turn):
 - source code via find_symbol; config/migrations/specs, stubs → Read tool
 - behaviour/concept words → semantic_search
 - how it works / impact → get_callees / get_callers
-- exact text, all X in a dir, absence → Grep tool
+- literals/ids, their code → ONE find_symbol(contains:[…]); regex, absence, counts → Grep tool
 - ids or files needed at once: ONE find_symbol(symbols:[…])
 ```
 
@@ -26,12 +26,14 @@ tea-rags routing (this turn):
 
 Claude Code (`turn-routing.sh --harness claude`, which reads this file directly)
 injects this block instead of the one above; Codex and Cursor keep theirs. It
-names the same five routes in ≤ 160 characters. Its gate is the next 39-question
-Claude A/B: if the late-thread tea-rags share drops, revert to the block above.
+names the same six routes in ≤ 185 characters (160 until 2026-12-01, when the
+literal route `find_symbol(contains:)` joined, bd tea-rags-mcp-srm6o). Its gate
+is the next 39-question Claude A/B: if the late-thread tea-rags share drops,
+revert to the block above.
 
 ```
 tea-rags each turn:
-- code: find_symbol, many → ONE symbols:[…]
+- code: find_symbol, many → ONE symbols:[…], literals → contains:[…]
 - concepts: semantic_search; flow: get_callees/get_callers
-- text, config, absence: Grep/Read
+- regex, config, absence: Grep/Read
 ```
