@@ -253,6 +253,8 @@ export const capability: LanguageCapability = {
   // with a MODULE reads its includers' agreed declaration (bd tea-rags-mcp-82c5q).
   // A bare-name namesake must stand in the caller's own namespace (bd
   // tea-rags-mcp-01my6).
+  // A class that includes `Singleton` answers `instance` with an instance of
+  // itself, as `new` does (bd tea-rags-mcp-7haew).
   // chunking 3: bd tea-rags-mcp-k0602 — a `.rake` file is chunked as the Rake DSL: one
   // `function` chunk per task / multitask / file / rule, addressed by its namespace-qualified
   // Rake name (`billing:sync`), `desc` attached; a chunking-2 index holds a `.rake` file

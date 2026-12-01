@@ -334,6 +334,60 @@ describe("typeOfReceiver — Const.new-chain head seed (rvw34 gap b)", () => {
   });
 });
 
+// ── Const.instance on a class that includes Singleton ────────────────────────
+//
+// The stdlib's `Singleton` makes a class answer `instance` with its one instance, as it
+// answers `new` with a fresh one. Unread, `ActivityPub::TagManager.instance` typed
+// nothing and `uri_for` on it fanned out to `OStatus::TagManager#uri_for` beside the right
+// one — three of the 120 `dynamic` edges the probe of the live mastodon graph labelled.
+
+describe("typeOfReceiver — Const.instance on a class that includes Singleton", () => {
+  const singleton = { "ActivityPub::TagManager": ["Singleton", "JsonLdHelper", "RoutingHelper"] };
+
+  it("seeds Const.instance as an instance of Const", () => {
+    expect(typeOfReceiver("ActivityPub::TagManager.instance", 19, emptyCtx({ classAncestors: singleton }))).toEqual({
+      form: "instance",
+      name: "ActivityPub::TagManager",
+    });
+  });
+
+  it("strips an argument list and threads a member after the seed", () => {
+    const ctx = emptyCtx({
+      classAncestors: singleton,
+      structuredReturnTypes: { "ActivityPub::TagManager#url_for": { form: "instance", name: "String" } },
+    });
+    expect(typeOfReceiver("ActivityPub::TagManager.instance.url_for(target)", 3, ctx)).toEqual({
+      form: "instance",
+      name: "String",
+    });
+  });
+
+  it("reads the module through a superclass", () => {
+    const ctx = emptyCtx({
+      classAncestors: { "OStatus::TagManager": ["BaseTagManager"], BaseTagManager: ["Singleton"] },
+    });
+    expect(typeOfReceiver("OStatus::TagManager.instance", 1, ctx)).toEqual({
+      form: "instance",
+      name: "OStatus::TagManager",
+    });
+  });
+
+  it("leaves Const.instance untyped where the class does not include it", () => {
+    expect(
+      typeOfReceiver("Config.instance", 1, emptyCtx({ classAncestors: { Config: ["Callable"] } })),
+    ).toBeUndefined();
+    expect(typeOfReceiver("Config.instance", 1, emptyCtx())).toBeUndefined();
+  });
+
+  it("a declared return of the class's own `instance` still wins", () => {
+    const ctx = emptyCtx({
+      classAncestors: { Registry: ["Singleton"] },
+      structuredReturnTypes: { "Registry.instance": { form: "instance", name: "Client" } },
+    });
+    expect(typeOfReceiver("Registry.instance", 1, ctx)).toEqual({ form: "instance", name: "Client" });
+  });
+});
+
 // ── Const-rooted CUSTOM-scope chains (bd tea-rags-mcp-6zpds) ─────────────────
 //
 // `scope :without_deleted` is NOT in the generic AR query vocabulary, so the

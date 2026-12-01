@@ -84,6 +84,7 @@ import { declaredReturnType } from "./ruby-return-facts.js";
 import { frameworkAnswersMember } from "./ruby-type-member-lookup.js";
 import { conventionReceiverType, nullaryReceiverType, selfCallReceiverType } from "./ruby-unbound-receiver-types.js";
 import {
+  collectAncestorChain,
   lookupRubySymbolsByShortName,
   projectSubtypesOf,
   receiverChainTailMember,
@@ -704,7 +705,9 @@ function callResultLocalType(receiver: string, atLine: number, ctx: CallContext)
  *     live only here; the generic vocabulary cannot know them.
  *  2. VOCABULARY (rvw34 gap b) — a framework/Ruby instance-returning verb
  *     (`new`/`find`/`create!`…) makes the chain an instance of the constant:
- *     `PostStatusService.new` is definitionally a PostStatusService.
+ *     `PostStatusService.new` is definitionally a PostStatusService. So does the
+ *     stdlib's `Singleton` on a class that includes it: `TagManager.instance` is
+ *     the one TagManager there is.
  *  3. RELATION (bd tea-rags-mcp-2m83f.32.3) — an ActiveRecord query method on an
  *     AR model (`Message.select(1)`, `Firm.where(…)`) is a relation of it.
  *
@@ -726,6 +729,14 @@ function rubySeedHead(
     return { type: createRubyTypeRefOverReceiver(declared, constant, ctx), consumedMembers: 1 };
   }
   if (catalogueFor(ctx.declaredDependencies).instanceReturning.has(firstMember)) {
+    return { type: { form: "instance", name: constant }, consumedMembers: 1 };
+  }
+  // A class that includes `Singleton` answers `instance` with its one instance, as it
+  // answers `new` with a fresh one. Untyped, `ActivityPub::TagManager.instance.uri_for(x)`
+  // reached every `#uri_for` — `OStatus::TagManager#uri_for` among them (the probe of the
+  // live mastodon graph). A class without the module is not typed: an `instance` of its
+  // own is its own to declare, and a declared fact above already won.
+  if (firstMember === "instance" && collectAncestorChain(constant, ctx).includes("Singleton")) {
     return { type: { form: "instance", name: constant }, consumedMembers: 1 };
   }
   const relation = activeRecordQueryReturn(constant, firstMember, ctx);
