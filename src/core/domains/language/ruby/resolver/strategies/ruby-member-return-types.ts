@@ -21,8 +21,8 @@
 
 import { identifierEntry } from "../../../../../contracts/identifier-record.js";
 import type { CallContext } from "../../../../../contracts/types/codegraph.js";
-import type { RubyTypeRef } from "../../../../../contracts/types/language.js";
-import { MemberReturnTypeResolver } from "../../../kernel/index.js";
+import type { RubyTypeRef, TypeRef } from "../../../../../contracts/types/language.js";
+import { MemberReturnTypeResolver, type NominalTypeRef } from "../../../kernel/index.js";
 import { rubyNonNilArms, rubyTypeRefEquals } from "../../type-ref.js";
 import { CONTAINER_ELEMENT_RETURNING_METHODS } from "../../walker/shared/index.js";
 import {
@@ -63,12 +63,7 @@ export { CONTAINER_BLOCK_ITERATION_METHODS, CONTAINER_ELEMENT_RETURNING_METHODS 
  */
 const RUBY_MEMBER_RETURN_TYPES = new MemberReturnTypeResolver({
   ...RUBY_DECLARED_RETURN_FACT_PORTS,
-  declaredReturnType: (owner, member, ctx) => {
-    const direct = RUBY_DECLARED_RETURN_FACT_PORTS.declaredReturnType(owner, member, ctx);
-    if (direct !== null || owner.form !== "instance") return direct;
-    const assocName = ctx.associationTypes?.[owner.name]?.[member];
-    return assocName === undefined ? null : { form: "instance", name: assocName };
-  },
+  declaredReturnType: rubyOwnerReturnType,
   flatReturnType: (member, ctx) => {
     const flatName = identifierEntry(ctx.functionReturnTypes, member);
     return flatName !== undefined && flatReturnFactMayOverrideKnownReceiver(member, ctx)
@@ -76,6 +71,33 @@ const RUBY_MEMBER_RETURN_TYPES = new MemberReturnTypeResolver({
       : null;
   },
 });
+
+/** The owner read: the class's own fact, then — for an INSTANCE receiver — the Rails association DSL. */
+function rubyOwnerReturnType(owner: NominalTypeRef, member: string, ctx: CallContext): TypeRef | null {
+  const direct = RUBY_DECLARED_RETURN_FACT_PORTS.declaredReturnType(owner, member, ctx);
+  if (direct !== null || owner.form !== "instance") return direct;
+  const assocName = ctx.associationTypes?.[owner.name]?.[member];
+  return assocName === undefined ? null : { form: "instance", name: assocName };
+}
+
+/**
+ * Channels 1–3 alone — what the project DECLARES for `member` on a receiver of
+ * type `recv`: its own fact, the association DSL, an ancestor's fact. No flat
+ * by-name fallback and no ActiveRecord vocabulary, so a `null` here means "no
+ * declaration of this member on this type's chain", which {@link returnTypeOf}
+ * cannot say. The reader of a chain that must know whether a hop is DECLARED
+ * (bd tea-rags-mcp-6vpb3) asks this; every other reader asks {@link returnTypeOf}.
+ */
+const RUBY_DECLARED_ONLY_MEMBER_RETURN_TYPES = new MemberReturnTypeResolver({
+  ...RUBY_DECLARED_RETURN_FACT_PORTS,
+  declaredReturnType: rubyOwnerReturnType,
+});
+
+export function declaredReturnTypeOf(recv: RubyTypeRef, member: string, ctx: CallContext): RubyTypeRef | null {
+  if (recv.form !== "class" && recv.form !== "instance") return null;
+  const declared = RUBY_DECLARED_ONLY_MEMBER_RETURN_TYPES.returnTypeOf(recv, member, ctx);
+  return declared === null ? null : createRubyTypeRefOverReceiver(declared, recv.name, ctx);
+}
 
 /**
  * The ONE authority for "what type does calling `member` on a receiver of type

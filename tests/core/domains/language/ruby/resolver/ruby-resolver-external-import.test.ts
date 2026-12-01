@@ -177,7 +177,7 @@ describe("RubyCallResolver.targetsExternalImport", () => {
     table.upsertFile("app/models/user.rb", [
       { symbolId: "User", fqName: "User", shortName: "User", relPath: "app/models/user.rb", scope: [] },
     ]);
-    const call: CallRef = { callText: "@user.save", receiver: "@user", member: "save", startLine: 3 };
+    const call: CallRef = { callText: "@user.recalculate", receiver: "@user", member: "recalculate", startLine: 3 };
     const ctx: CallContext = {
       callerFile: "app/services/fetcher.rb",
       callerScope: ["Fetcher"],
@@ -186,6 +186,9 @@ describe("RubyCallResolver.targetsExternalImport", () => {
       classFieldTypes: { Fetcher: { "@user": "User" } },
     };
     expect(resolver.targetsExternalImport(call, ctx)).toBe(false);
+    // …unless the member is one the framework answers and the recorded type declares none
+    // (bd tea-rags-mcp-m99j1.2.1): `@user.save` is ActiveRecord's.
+    expect(resolver.targetsExternalImport({ ...call, callText: "@user.save", member: "save" }, ctx)).toBe(true);
   });
 
   // cai0 imass — an @ivar with NO recorded type is genuinely attempted-unresolved

@@ -297,9 +297,10 @@ describe("RubyCallResolver — Step 0 resolveByLocalType (walker-inferred receiv
   // chain guard now drops it. The behavioural test that PINS the new fix
   // lives in the "AR Relation chain guard" describe block below.
 
-  it("returns file-only edge when method is inherited from a base class outside the project", () => {
-    // Common Ruby pattern: `user = User.new; user.save` where `save` is
-    // defined on ApplicationRecord (not indexed) but User is.
+  // bd tea-rags-mcp-m99j1.2.1 — the common pattern `user = User.new; user.save` where `save` is
+  // ActiveRecord's: the member is the framework's wherever it is called, so the bound class's file
+  // is no answer. The file-only edge survives for a member no framework vocabulary names.
+  it("DROPS a framework member inherited from a base class outside the project; keeps file-only for any other", () => {
     const resolver = new RubyCallResolver();
     const table = new InMemoryGlobalSymbolTable();
     table.upsertFile("app/models/user.rb", [
@@ -319,7 +320,14 @@ describe("RubyCallResolver — Step 0 resolveByLocalType (walker-inferred receiv
       symbolTable: table,
       localBindings: { u: [{ line: 1, type: "User" }] },
     };
-    const target = resolver.resolve({ callText: "u.save", receiver: "u", member: "save", startLine: 5 }, ctx);
+    expect(resolver.resolve({ callText: "u.save", receiver: "u", member: "save", startLine: 5 }, ctx)).toBeNull();
+    expect(
+      resolver.targetsExternalImport({ callText: "u.save", receiver: "u", member: "save", startLine: 5 }, ctx),
+    ).toBe(true);
+    const target = resolver.resolve(
+      { callText: "u.recalculate", receiver: "u", member: "recalculate", startLine: 5 },
+      ctx,
+    );
     // File-level edge preserved (user.rb), method-level dropped.
     expect(target?.targetRelPath).toBe("app/models/user.rb");
     expect(target?.targetSymbolId).toBeNull();
@@ -886,7 +894,7 @@ describe("RubyCallResolver — Step 0 with classAncestors (inheritance walk)", (
     expect(target?.targetSymbolId).toBe("Bar#m");
   });
 
-  it("falls back to file-only edge when method missing on bound class AND all ancestors", () => {
+  it("falls back to file-only edge when a non-framework method is missing on bound class AND all ancestors", () => {
     const resolver = new RubyCallResolver();
     const table = new InMemoryGlobalSymbolTable();
     table.upsertFile("user.rb", [
@@ -911,7 +919,12 @@ describe("RubyCallResolver — Step 0 with classAncestors (inheritance walk)", (
       localBindings: { u: [{ line: 1, type: "User" }] },
       classAncestors: { User: ["ApplicationRecord"] },
     };
-    const target = resolver.resolve({ callText: "u.save", receiver: "u", member: "save", startLine: 1 }, ctx);
+    // `save` is the framework's own — no edge names it (bd tea-rags-mcp-m99j1.2.1).
+    expect(resolver.resolve({ callText: "u.save", receiver: "u", member: "save", startLine: 1 }, ctx)).toBeNull();
+    const target = resolver.resolve(
+      { callText: "u.recalculate", receiver: "u", member: "recalculate", startLine: 1 },
+      ctx,
+    );
     // Method-level dropped, file-level edge preserved (the bound class's file).
     expect(target?.targetRelPath).toBe("user.rb");
     expect(target?.targetSymbolId).toBeNull();

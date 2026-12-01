@@ -1,6 +1,11 @@
-import type { CallContext } from "../../../../contracts/types/codegraph.js";
-import type { ExternalVocabulary } from "../../../../contracts/types/language.js";
-import { splitReceiverHops } from "../../kernel/index.js";
+import {
+  DEFAULT_AMBIGUOUS_RESOLVE_MODE,
+  type AmbiguousResolveMode,
+  type CallContext,
+  type CallRef,
+} from "../../../../contracts/types/codegraph.js";
+import type { ExternalVocabulary, TypeRef } from "../../../../contracts/types/language.js";
+import { splitReceiverHops, type NominalTypeRef } from "../../kernel/index.js";
 import {
   catalogueFor,
   isCoreAmbiguousMember,
@@ -10,6 +15,7 @@ import {
 import { SUPER_RECEIVER_SENTINEL } from "../super-receiver-sentinel.js";
 import {
   collectAncestorChain,
+  frameworkAnswersMember,
   isModuleOnlyConstant,
   ivarTypeName,
   lookupRubySymbolsByShortName,
@@ -17,8 +23,11 @@ import {
   receiverChainTailIsFrameworkProvided,
   receiverIsIndexAccess,
   resolveConstant,
+  resolveTypeInstanceMethod,
+  resolveTypeStaticMethod,
   RUBY_RUNTIME_HOOKS,
   symbolIdIsClassMethod,
+  typedChainLeavesProject,
   typeOfReceiver,
 } from "./strategies/index.js";
 import {
@@ -40,6 +49,8 @@ import {
  * resolves first via the chain and never reaches this hook (tea-rags-mcp-5os8y).
  */
 export class RubyExternalVocabulary implements ExternalVocabulary {
+  constructor(private readonly mode: AmbiguousResolveMode = DEFAULT_AMBIGUOUS_RESOLVE_MODE) {}
+
   isBareCallExternal(member: string, ctx?: CallContext): boolean {
     // Gem-gated: a framework/gem bare-call name counts as external only when the
     // gem is declared for THIS project (`catalogueFor(ctx.declaredDependencies)`).
@@ -93,6 +104,18 @@ export class RubyExternalVocabulary implements ExternalVocabulary {
     ) {
       return true;
     }
+    // A chain rooted in a typed value whose hop leaves the project — an attachment
+    // accessor, a hop every arm declares nil (bd tea-rags-mcp-6vpb3). Positive
+    // evidence from the hop's DECLARATION, so it holds where the arm above stops:
+    // at a typed root, whatever the chain itself types to.
+    if (
+      atLine !== undefined &&
+      member !== undefined &&
+      !this.isCoreAmbiguousMember(member) &&
+      typedChainLeavesProject(receiver, ctx, atLine)
+    ) {
+      return true;
+    }
     if (receiver === SUPER_RECEIVER_SENTINEL) return superTargetsExternal(ctx, member);
     const literalClass = rubyLiteralClass(receiver);
     if (literalClass !== undefined) return member !== undefined && literalMemberIsExternal(literalClass, member, ctx);
@@ -109,6 +132,60 @@ export class RubyExternalVocabulary implements ExternalVocabulary {
    *  `coreAmbiguousMembers` facet), the same registry `isExternalBareCall` folds. */
   isCoreAmbiguousMember(member: string): boolean {
     return isCoreAmbiguousMember(member);
+  }
+
+  /**
+   * bd tea-rags-mcp-m99j1.2.1 — a TYPED receiver calling a member the framework
+   * answers (`frameworkAnswersMember`) that its type pins nowhere in-project:
+   * the callee is defined outside the project, so the call leaves it. The
+   * typed-receiver walks refuse their file-only answer for exactly these calls
+   * (`pinnedOrFrameworkMiss`); this reads the same fact from the miss side. On
+   * the monolith `firm.id`, `actor.class`, `job.nil?` and `error.message` were
+   * file-only edges into the type's file 39 times to 4 right.
+   *
+   * `self` is its enclosing class, an `@ivar` its recorded type, anything else
+   * what `typeOfReceiver` threads it to; a union qualifies when every arm is
+   * nominal and none pins the member. Asked only for an UNRESOLVED call, after
+   * the text arms — a call the chain answered never gets here.
+   */
+  isReceiverDefinitionExternal(call: CallRef, ctx: CallContext): boolean {
+    const { receiver, member } = call;
+    if (receiver === null || !frameworkAnswersMember(member, ctx)) return false;
+    const types = this.nominalTypesOf(receiver, ctx, call.startLine);
+    if (types.length === 0) return false;
+    return types.every((type) => {
+      const target =
+        type.form === "class"
+          ? resolveTypeStaticMethod(type.name, member, ctx, this.mode)
+          : resolveTypeInstanceMethod(type.name, member, ctx, this.mode);
+      // No walk answer at all, or the file-only one.
+      return !target?.targetSymbolId;
+    });
+  }
+
+  /**
+   * The nominal types a fact gives `receiver` — one, or every arm of a union. A
+   * constant receiver is the external arm's own (`resolveConstant`), and `super`
+   * names no type of its own (its ancestor may be unknown, so the super arm
+   * decides) — both answer nothing here.
+   */
+  private nominalTypesOf(receiver: string, ctx: CallContext, atLine: number): readonly NominalTypeRef[] {
+    const nominal = (type: TypeRef | undefined): readonly NominalTypeRef[] => {
+      if (type === undefined) return [];
+      if (type.form === "class" || type.form === "instance") return [type];
+      if (type.form !== "union") return [];
+      const arms = type.members.filter((arm): arm is NominalTypeRef => arm.form === "class" || arm.form === "instance");
+      return arms.length === type.members.length ? arms : [];
+    };
+    if (receiver === "self") {
+      return ctx.callerScope.length === 0 ? [] : [{ form: "instance", name: ctx.callerScope.join("::") }];
+    }
+    if (receiver === SUPER_RECEIVER_SENTINEL || CONSTANT_RECEIVER.test(receiver)) return [];
+    if (IVAR_RECEIVER.test(receiver)) {
+      const typeName = ivarTypeName(receiver, ctx);
+      return typeName === undefined ? [] : [{ form: "instance", name: typeName }];
+    }
+    return nominal(typeOfReceiver(receiver, atLine, ctx));
   }
 
   /**

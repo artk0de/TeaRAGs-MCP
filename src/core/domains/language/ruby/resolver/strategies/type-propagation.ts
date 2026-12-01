@@ -72,7 +72,7 @@ import {
 import { boundCallReturnTypeVia, isProjectDeclaredConstant } from "./ruby-bound-call-return-types.js";
 import { rubyConsensusMemberType } from "./ruby-consensus-member-type.js";
 import { RUBY_DUCK_VOCAB } from "./ruby-duck-vocabulary.js";
-import { returnTypeOf } from "./ruby-member-return-types.js";
+import { declaredReturnTypeOf, returnTypeOf } from "./ruby-member-return-types.js";
 import { declaredReturnType } from "./ruby-return-facts.js";
 import { conventionReceiverType, nullaryReceiverType } from "./ruby-unbound-receiver-types.js";
 import { lookupRubySymbolsByShortName, receiverChainTailMember } from "./shared.js";
@@ -231,6 +231,71 @@ export function receiverChainTailIsFrameworkProvided(
     (rootType.form === "class" || rootType.form === "instance") &&
     isProjectDeclaredConstant(rootType.name, ctx)
   );
+}
+
+/**
+ * Positive evidence that a chain ROOTED in a project-typed value leaves the
+ * project (bd tea-rags-mcp-6vpb3 / mmre6): some hop of the chain is a member the
+ * project DECLARES on the type(s) the root is known to hold, and every declared
+ * value of that hop is outside the project — an external class, a container, nil.
+ * `document.original_file.blob` with `document` a `TaxPreparation::Document`:
+ * `has_one_attached :original_file` declares `#original_file`, and its value is
+ * Active Storage's, so no in-project `#blob` is reachable — yet a name-matched
+ * fan bound the call to every `#blob` the project spells, because the chain
+ * typed to nothing (a union-typed root, a namesake of the hop elsewhere) and
+ * the tail had project definitions. A typed root is where
+ * {@link receiverChainTailIsFrameworkProvided} stops on purpose (bd
+ * tea-rags-mcp-2a5oo); this continues from the declarations it left unread.
+ *
+ * The walk narrows as it goes: a hop with an in-project declared value keeps
+ * that value's type for the next link and drops the arms that left. No
+ * evidence without a declaration — a hop nothing declares on the current type's
+ * chain has an unknown provider, and an unknown provider is no evidence (the
+ * 2a5oo miss stays a miss); a member every object answers is skipped for the
+ * same reason as above.
+ */
+export function typedChainLeavesProject(
+  receiver: string,
+  ctx: CallContext,
+  atLine: number,
+  atColumn?: number,
+): boolean {
+  const hops = splitReceiverHops(receiver);
+  if (hops.length < 2) return false;
+  const root = stripCallArgs(hops[0] ?? "")
+    .trim()
+    .replace(/&$/, "");
+  if (root === "self") return false;
+  let arms = rubyProjectArms(typeOfReceiver(root, atLine, ctx, atColumn), ctx);
+  for (const link of hops.slice(1)) {
+    const member = stripCallArgs(link).trim();
+    if (member === "" || CORE_ANSWERED_MEMBERS.has(member) || arms.length === 0) {
+      return false;
+    }
+    const declaredValues: RubyTypeRef[] = [];
+    for (const arm of arms) {
+      const value = declaredReturnTypeOf(arm, member, ctx);
+      if (value !== null) declaredValues.push(value);
+    }
+    // Nothing declares the member on any current type: an unknown provider, no evidence.
+    if (declaredValues.length === 0) return false;
+    const staying = declaredValues.flatMap((value) => rubyProjectArms(value, ctx));
+    if (staying.length === 0) return true;
+    arms = staying;
+  }
+  return false;
+}
+
+/** The class- and instance-valued types of `type` that the project declares — one, or such arms of a union. */
+function rubyProjectArms(type: RubyTypeRef | undefined, ctx: CallContext): RubyTypeRef[] {
+  if (type === undefined) return [];
+  const projectArms: RubyTypeRef[] = [];
+  for (const arm of type.form === "union" ? type.members : [type]) {
+    if ((arm.form === "class" || arm.form === "instance") && isProjectDeclaredConstant(arm.name, ctx)) {
+      projectArms.push(arm);
+    }
+  }
+  return projectArms;
 }
 
 /**

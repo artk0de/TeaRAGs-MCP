@@ -6,6 +6,7 @@ import type {
   SymbolResolutionTarget,
 } from "../../../../../contracts/types/codegraph.js";
 import type { SymbolResolutionOutcome, SymbolResolutionStrategy } from "../../../../../contracts/types/language.js";
+import { pinnedOrFrameworkMiss } from "./ruby-type-member-lookup.js";
 import { resolveTypeInstanceMethod, resolveTypeMethod, type ResolverConfig } from "./shared.js";
 import { conventionReceiverType, ivarTypeName } from "./type-propagation.js";
 
@@ -66,7 +67,10 @@ export function resolveIvarFieldTarget(
   const { receiver } = call;
   if (!receiver || !IVAR_RECEIVER.test(receiver) || ctx.callerScope.length === 0) return null;
   const typeName = ivarTypeName(receiver, ctx);
-  const factTarget = typeName === undefined ? null : resolveTypeMethod(typeName, call.member, ctx, mode);
+  const factTarget =
+    typeName === undefined
+      ? null
+      : pinnedOrFrameworkMiss(resolveTypeMethod(typeName, call.member, ctx, mode), call.member, ctx);
   return factTarget ?? resolveIvarConventionTarget(receiver, call.member, ctx, mode);
 }
 

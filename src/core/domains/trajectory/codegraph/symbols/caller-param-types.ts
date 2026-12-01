@@ -122,6 +122,13 @@ function agreedTypeOf(tally: ParamTally): RubyTypeRef | undefined {
  * sets (the receiver constraint set) reads them. The untyped-caller bounds are
  * the precision guard: one typed caller among many untyped ones is a sample, not
  * a contract, and an untyped caller may pass anything.
+ *
+ * An argument a caller holds as a UNION — a forwarded parameter this same rule
+ * typed — is evidence for each of its arms: the callee receives either, and the
+ * forwarding caller counts once (bd tea-rags-mcp-1rxqg: read as one opaque type
+ * it typed nothing, and `form.client_id` lost its real `IndexForm` target). An
+ * arm that is neither a class nor an instance stays an arm, so such a union
+ * still types nothing under (b).
  */
 export function foldCallerParamTypes(
   bindings: Iterable<{ readonly target: string; readonly params: ReadonlyMap<string, RubyTypeRef | null> }>,
@@ -138,7 +145,10 @@ export function foldCallerParamTypes(
         continue;
       }
       entry.typed += 1;
-      if (!entry.types.some((seen) => typeRefEquals(seen, type))) entry.types.push(type);
+      // A forwarded union is evidence for each of its arms, from this one caller.
+      for (const arm of type.form === "union" ? type.members : [type]) {
+        if (!entry.types.some((seen) => typeRefEquals(seen, arm))) entry.types.push(arm);
+      }
     }
   }
   const out: Record<string, Record<string, CallerParamEvidence>> = createIdentifierRecord();

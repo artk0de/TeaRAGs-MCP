@@ -14,7 +14,7 @@ import {
   type ResolverConfig,
 } from "./shared.js";
 import { RUBY_FANOUT_POPULATION, rubyMemberLookupRole } from "./short-name-lookup.js";
-import { receiverChainTailIsFrameworkProvided } from "./type-propagation.js";
+import { receiverChainTailIsFrameworkProvided, typedChainLeavesProject } from "./type-propagation.js";
 
 /**
  * Map a literal-receiver source text to its Ruby core type (bd d9o7o), or
@@ -66,9 +66,12 @@ const RUBY_CORE_LITERAL_CLASSES: ReadonlySet<string> = new Set([
  * evidence alone named 38 of them against 1 correct edge.
  */
 function receiverIsCoreTyped(call: CallRef, ctx: CallContext): boolean {
+  const receiver = call.receiver ?? "";
   return (
     RUBY_CORE_MEMBERS.has(call.member) ||
-    receiverChainTailIsFrameworkProvided(call.receiver ?? "", ctx, call.startLine, call.startColumn)
+    receiverChainTailIsFrameworkProvided(receiver, ctx, call.startLine, call.startColumn) ||
+    // A chain rooted in a typed value whose hop leaves the project (bd tea-rags-mcp-6vpb3).
+    typedChainLeavesProject(receiver, ctx, call.startLine, call.startColumn)
   );
 }
 

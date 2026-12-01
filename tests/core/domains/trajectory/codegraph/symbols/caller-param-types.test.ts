@@ -117,12 +117,35 @@ describe("foldCallerParamTypes (2m83f.44)", () => {
     expect(evidence["W#p"].record).toMatchObject({ typedCallers: 1, untypedCallers: 2 });
   });
 
-  it("a union-typed argument never types a parameter", () => {
+  // bd tea-rags-mcp-1rxqg — a caller forwards a parameter it holds as a union: `filtered_tax_returns(form)`
+  // passes on its own `IndexForm | BatchActionForm`. The argument says the callee receives EITHER arm, so
+  // it is evidence for each of them and that caller counts once. A union with an arm that is neither a
+  // class nor an instance still types nothing, like any non-class type.
+  it("a union-typed argument is evidence for each of its arms, from one caller; an open union types nothing", () => {
     const union: TypeRef = { form: "union", members: [invoice, client] };
     const evidence = foldCallerParamTypes([
       { target: "W#p", params: new Map<string, TypeRef | null>([["record", union]]) },
     ]);
-    expect(agreedCallerParamTypes(evidence)).toEqual({});
+    expect(agreedCallerParamTypes(evidence)).toEqual({
+      "W#p": { record: { form: "union", members: [invoice, client] } },
+    });
+    expect(evidence["W#p"].record).toMatchObject({ types: [invoice, client], typedCallers: 1, untypedCallers: 0 });
+
+    // The forwarded union beside a direct caller: every arm, the forwarder once.
+    const forwarded = foldCallerParamTypes([
+      { target: "W#p", params: new Map<string, TypeRef | null>([["record", union]]) },
+      site("W#p", invoice),
+    ]);
+    expect(agreedCallerParamTypes(forwarded)).toEqual({
+      "W#p": { record: { form: "union", members: [invoice, client] } },
+    });
+    expect(forwarded["W#p"].record).toMatchObject({ types: [invoice, client], typedCallers: 2, untypedCallers: 0 });
+
+    const open: TypeRef = { form: "union", members: [invoice, { form: "container", element: client }] };
+    const mixed = foldCallerParamTypes([
+      { target: "W#p", params: new Map<string, TypeRef | null>([["record", open]]) },
+    ]);
+    expect(agreedCallerParamTypes(mixed)).toEqual({});
   });
 });
 

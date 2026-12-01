@@ -142,10 +142,16 @@ describe("Rails framework member on an untyped receiver (2m83f.24)", () => {
     expect(resolver.targetsExternalImport(call("form", "save!"), callCtx)).toBe(false);
   });
 
-  it("does not claim self or a project constant receiver", () => {
+  it("does not claim a project constant receiver; `self` only when its own class declares nothing under the member", () => {
     const callCtx = ctx(poroTable());
-    expect(resolver.targetsExternalImport(call("self", "save!"), callCtx)).toBe(false);
+    // A constant receiver is the constant arm's own question.
     expect(resolver.targetsExternalImport(call("Reports::Form", "save!"), callCtx)).toBe(false);
+    // `self` is its enclosing class (bd tea-rags-mcp-m99j1.2.1): a member that class declares is
+    // the project's own — and one it does not declare, with the framework answering it, leaves.
+    expect(
+      resolver.targetsExternalImport(call("self", "save!"), ctx(poroTable(), { callerScope: ["Reports", "Form"] })),
+    ).toBe(false);
+    expect(resolver.targetsExternalImport(call("self", "save!"), callCtx)).toBe(true);
   });
 
   it("does not claim a member outside the Rails vocabulary", () => {

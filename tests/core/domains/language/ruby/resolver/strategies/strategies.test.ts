@@ -163,11 +163,22 @@ describe("RubyLocalTypeSymbolResolutionStrategy", () => {
 
   it("resolves to a file-only edge when the bound type's file is known but the method is not", () => {
     const symbolTable = tableWith(["app/models/user.rb", [sym("User", "User", "app/models/user.rb", [])]]);
-    const outcome = strat.attempt(call, ctx({ symbolTable, localBindings: { user: [{ line: 1, type: "User" }] } }));
+    const outcome = strat.attempt(
+      { ...call, callText: "user.recalculate", member: "recalculate" },
+      ctx({ symbolTable, localBindings: { user: [{ line: 1, type: "User" }] } }),
+    );
     expect(outcome).toEqual({
       kind: "resolved",
       target: { targetRelPath: "app/models/user.rb", targetSymbolId: null },
     });
+  });
+
+  // bd tea-rags-mcp-m99j1.2.1 — `save` is ActiveRecord's: a bound type that declares none is no
+  // answer, and the file-only fallback is refused for it (typed miss → DROP).
+  it("DROPS a framework member the bound type does not declare, instead of a file-only edge", () => {
+    const symbolTable = tableWith(["app/models/user.rb", [sym("User", "User", "app/models/user.rb", [])]]);
+    const outcome = strat.attempt(call, ctx({ symbolTable, localBindings: { user: [{ line: 1, type: "User" }] } }));
+    expect(outcome).toEqual({ kind: "drop" });
   });
 
   // B-const — class-valued (var=CONST) bindings (Increment B / var=CONST)
@@ -211,9 +222,14 @@ describe("RubyLocalTypeSymbolResolutionStrategy", () => {
     });
   });
 
-  it("resolves class-valued binding to file-only edge when static method is absent", () => {
+  it("resolves class-valued binding to file-only edge when a non-framework static method is absent", () => {
     const symbolTable = tableWith(["app/models/user.rb", [sym("User", "User", "app/models/user.rb", [])]]);
-    const klassCall: CallRef = { callText: "klass.find", receiver: "klass", member: "find", startLine: 2 };
+    const klassCall: CallRef = {
+      callText: "klass.recalculate",
+      receiver: "klass",
+      member: "recalculate",
+      startLine: 2,
+    };
     const outcome = strat.attempt(
       klassCall,
       ctx({ symbolTable, localBindings: { klass: [{ line: 1, type: "User", valueKind: "class" }] } }),
@@ -222,6 +238,18 @@ describe("RubyLocalTypeSymbolResolutionStrategy", () => {
       kind: "resolved",
       target: { targetRelPath: "app/models/user.rb", targetSymbolId: null },
     });
+  });
+
+  // bd tea-rags-mcp-m99j1.2.1 — `find` is an ActiveRecord class method: absent on the bound
+  // class it is the framework's, not a file-only edge into the class's file.
+  it("DROPS a class-valued binding's ActiveRecord `find` when the class declares none", () => {
+    const symbolTable = tableWith(["app/models/user.rb", [sym("User", "User", "app/models/user.rb", [])]]);
+    const klassCall: CallRef = { callText: "klass.find", receiver: "klass", member: "find", startLine: 2 };
+    const outcome = strat.attempt(
+      klassCall,
+      ctx({ symbolTable, localBindings: { klass: [{ line: 1, type: "User", valueKind: "class" }] } }),
+    );
+    expect(outcome).toEqual({ kind: "drop" });
   });
 
   // RC-2 (tea-rags-mcp-nts2b): ancestor walk must proceed even when the class's

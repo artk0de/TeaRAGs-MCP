@@ -49,5 +49,15 @@ export {
   type ResolverConfig,
 } from "./shared.js";
 export { rubyMemberLookupRole } from "./short-name-lookup.js";
-export { ivarTypeName, receiverChainTailIsFrameworkProvided, typeOfReceiver } from "./type-propagation.js";
+export {
+  ivarTypeName,
+  receiverChainTailIsFrameworkProvided,
+  typedChainLeavesProject,
+  typeOfReceiver,
+} from "./type-propagation.js";
+export {
+  createRubyTypeMemberLookup,
+  frameworkAnswersMember,
+  pinnedOrFrameworkMiss,
+} from "./ruby-type-member-lookup.js";
 export { resolveZeitwerkConstant, constantToFilePath, snakeCase } from "./zeitwerk.js";

@@ -186,6 +186,14 @@ export const capability: LanguageCapability = {
   // a class that merely spells a core class inside a namespace (`Project::Hash`)
   // is no reopen of it and answers no core-typed receiver; the caller-parameter
   // pass counts a cone site once.
+  // Same walker 12, bd tea-rags-mcp-m99j1.2.1 (the monolith labelling of
+  // 2026-12-01) — a member the framework answers (`save!`, `id`, `nil?`,
+  // `class`, `message`) that the typed receiver's chain does not declare is no
+  // file-only edge into the type's file: the call is `externalSkipped`. A chain
+  // rooted in a typed value whose hop is DECLARED to leave the project (a
+  // `has_one_attached` accessor, bd tea-rags-mcp-6vpb3) fans to no namesake. A
+  // forwarded union argument is evidence for each of its arms, so the callee's
+  // parameter types (bd tea-rags-mcp-1rxqg).
   // chunking 3: bd tea-rags-mcp-k0602 — a `.rake` file is chunked as the Rake DSL: one
   // `function` chunk per task / multitask / file / rule, addressed by its namespace-qualified
   // Rake name (`billing:sync`), `desc` attached; a chunking-2 index holds a `.rake` file

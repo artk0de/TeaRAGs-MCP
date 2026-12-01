@@ -101,9 +101,10 @@ export class RubyCallResolver implements CallResolver {
   private readonly dynamic: RubyDynamicDispatchResolver;
   private readonly dispatchComponents: readonly DispatchResolverComponent[];
   private readonly externalClassifier: ExternalCallClassifier;
-  private readonly externalVocabulary = new RubyExternalVocabulary();
+  private readonly externalVocabulary: RubyExternalVocabulary;
 
   constructor(private readonly mode: AmbiguousResolveMode = DEFAULT_AMBIGUOUS_RESOLVE_MODE) {
+    this.externalVocabulary = new RubyExternalVocabulary(mode);
     const cfg = readResolverConfig(process.env, "CODEGRAPH_RB", mode);
     this.strategies = [
       new RubySuperSymbolResolutionStrategy(cfg),
