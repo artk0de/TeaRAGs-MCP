@@ -63,13 +63,17 @@ def main():
                 total += 1
                 c = covering(path, n) if path in indexed else None
                 if c is None:
-                    uncovered.setdefault(path, []).append(n)
+                    text_of = line.rstrip()
+                    text_of = text_of[:200] + "…" if len(text_of) > 200 else text_of
+                    uncovered.setdefault(path, []).append((n, text_of))
                 else:
                     members.setdefault(c["id"], (c, []))[1].append(n)
         rows = [row(c, hitLines=hits) for c, hits in members.values()][: int(args.get("limit") or 10)]
+        # Mirrors the server since 84flz: lineTexts[i] = text of lines[i] (quota 40 never reached here).
         return {"results": rows,
                 "contains": {"totalHits": total, "totalMembers": len(members), "truncated": False,
-                             "uncovered": [{"relativePath": p, "lines": ls} for p, ls in uncovered.items()]},
+                             "uncovered": [{"relativePath": p, "lines": [n for n, _ in ls],
+                                            "lineTexts": [t for _, t in ls]} for p, ls in uncovered.items()]},
                 "workingTree": tree()}
 
     def find_symbol(args):

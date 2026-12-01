@@ -1,0 +1,8 @@
+{
+  "case": "C3-config-uncovered",
+  "run": "84flz-a",
+  "rc": 0,
+  "wall_seconds": 22.1,
+  "plugin": "/Users/artk0re/Dev/Tools/tea-rags-mcp/.claude/worktrees/contains-uncovered-text/.claude-plugin/tea-rags",
+  "cwd": "/tmp/fs-contains-eval/C3-config-uncovered-84flz-a-20261201-212620/workspace"
+}

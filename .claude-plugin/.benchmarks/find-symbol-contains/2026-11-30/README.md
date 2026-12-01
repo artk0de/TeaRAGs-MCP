@@ -183,3 +183,32 @@ Limitation: `claude -p --output-format stream-json` surfaces SessionStart hook
 events only, so the Claude transcripts do not show the UserPromptSubmit block
 itself. Its content is pinned by `tests/hooks/turn-routing.test.sh` (the Claude
 package hook injects exactly the compact block), not by the transcript.
+
+## `contains.uncovered.lineTexts` (bd tea-rags-mcp-84flz), 2026-12-01
+
+Change: each uncovered entry quotes its lines (`lineTexts`, an index-aligned
+prefix of `lines`, ≤ 40 per answer, ≤ 200 chars each); guidance sends only lines
+past `lineTexts` to the read tool. Plugin tea-rags 0.55.18.
+`repro/fixture_mcp.py` mirrors the server field; `tools.json` and
+`instructions.txt` re-dumped from the 84flz worktree build (same 6-tool subset).
+
+Claude opus, C3 only. Baseline arm = main's stand and plugin 0.55.17 extracted
+with `git archive` (runs `base-a`, `base-b`) plus the `srm6o` run above.
+
+| Arm           | Run    | Turns | Calls after `contains`                                          | Cost  |
+| ------------- | ------ | ----- | --------------------------------------------------------------- | ----- |
+| main 0.55.17  | srm6o  | 4     | Read settings.yml, Read gateway.ts (limit 3)                    | 0.160 |
+| main 0.55.17  | base-a | 6     | Grep content, Read settings.yml, `grep -rn`, Grep settings\.yml | 0.188 |
+| main 0.55.17  | base-b | 4     | Read settings.yml, Read gateway.ts (limit 3)                    | 0.160 |
+| 84flz 0.55.18 | a      | 4     | Read settings.yml, Grep -l config/                              | 0.272 |
+| 84flz 0.55.18 | b      | 5     | Read settings.yml, Grep content, Grep settings\.yml             | 0.177 |
+
+- The import-line Read of gateway.ts is gone in 2/2 (main: 2/3): its text now
+  arrives in `lineTexts`.
+- The settings.yml Read stays in every run of both arms: the prompt asks for
+  "the surrounding code", and one quoted line is not surrounding code. The
+  projected C3 3 → 2 turns does not hold for this prompt.
+- A re-search after `contains` happens in both arms (main 1/3, 84flz 2/2); n is
+  too small to call it a regression, and base-a shows the same pattern without
+  the change. Not fixed here.
+- Cost a: higher cache creation (29k vs 15k), not more output.

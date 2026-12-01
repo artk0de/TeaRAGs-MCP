@@ -2848,7 +2848,7 @@
           "additionalProperties": false
         },
         "contains": {
-          "description": "contains: counts before paging; truncated = hit cap reached, narrow pathPattern; uncovered = lines outside chunks (config/DSL) \u2192 default code read tool.",
+          "description": "contains: counts before paging; truncated = hit cap reached, narrow pathPattern; uncovered = lines outside chunks (config/DSL), lineTexts[i] = text of lines[i]; lines past lineTexts \u2192 default code read tool.",
           "type": "object",
           "properties": {
             "totalHits": {
@@ -2872,6 +2872,12 @@
                     "type": "array",
                     "items": {
                       "type": "number"
+                    }
+                  },
+                  "lineTexts": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
                     }
                   }
                 },

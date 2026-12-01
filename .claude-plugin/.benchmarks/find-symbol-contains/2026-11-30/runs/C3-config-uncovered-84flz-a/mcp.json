@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "tea-rags": {
+      "command": "/opt/homebrew/bin/python3",
+      "args": [
+        "/Users/artk0re/Dev/Tools/tea-rags-mcp/.claude/worktrees/contains-uncovered-text/.claude-plugin/.benchmarks/find-symbol-contains/2026-11-30/repro/fixture_mcp.py",
+        "--fixture",
+        "/Users/artk0re/Dev/Tools/tea-rags-mcp/.claude/worktrees/contains-uncovered-text/.claude-plugin/.benchmarks/find-symbol-contains/2026-11-30/runs/C3-config-uncovered-84flz-a/fixture.json",
+        "--audit",
+        "/Users/artk0re/Dev/Tools/tea-rags-mcp/.claude/worktrees/contains-uncovered-text/.claude-plugin/.benchmarks/find-symbol-contains/2026-11-30/runs/C3-config-uncovered-84flz-a/fixture-tool-audit.jsonl"
+      ]
+    }
+  }
+}
