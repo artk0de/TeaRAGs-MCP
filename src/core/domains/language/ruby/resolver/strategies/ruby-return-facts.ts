@@ -29,6 +29,7 @@ import type { CallContext } from "../../../../../contracts/types/codegraph.js";
 import type { RubyTypeRef } from "../../../../../contracts/types/language.js";
 import { MemberReturnTypeResolver, type MemberReturnTypePorts } from "../../../kernel/index.js";
 import { callerAncestrySide, linearizeAncestors } from "./ancestor-linearization.js";
+import { qualifyFactTypeName } from "./ruby-fact-type-qualification.js";
 import { lookupRubySymbolsByShortName } from "./short-name-lookup.js";
 
 /**
@@ -62,9 +63,11 @@ export function declaredReturnTypeOn(
 ): RubyTypeRef | undefined {
   if (classReceiver) {
     const classForm = ctx.structuredReturnTypes?.[`${className}.${member}`];
-    if (classForm !== undefined) return classForm;
+    if (classForm !== undefined) return qualifyFactTypeName(classForm, className, ctx);
   }
-  return ctx.structuredReturnTypes?.[`${className}#${member}`];
+  // The fact was written on `className`: a class name it spells relative to that
+  // scope is read from there (bd tea-rags-mcp-kd3te).
+  return qualifyFactTypeName(ctx.structuredReturnTypes?.[`${className}#${member}`], className, ctx);
 }
 
 /**

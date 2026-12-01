@@ -340,6 +340,17 @@ function includerAgreement(
   return agreed.size === 1 ? answered : null;
 }
 
+/**
+ * The class a YARD annotation gives a relation without its model —
+ * `# @return [ActiveRecord::Relation]`. Such a receiver names no project class:
+ * its scopes are the models' class methods, which the exact chain cannot walk
+ * from the class alone (bd tea-rags-mcp-51j76: typing `invoices_of(firm)` by
+ * that annotation dropped `Billing::Invoice.outstanding` with nothing in return).
+ */
+export function isRubyRelationClass(name: string): boolean {
+  return name === "ActiveRecord::Relation" || name.endsWith("::Relation");
+}
+
 /** The first of {@link canonicalOwners}: the project's own name for the owner of `type`. */
 export function canonicalOwner(type: NominalTypeRef, ctx: CallContext): string {
   return canonicalOwners(type, ctx)[0] ?? type.name;

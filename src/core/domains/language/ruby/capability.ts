@@ -238,7 +238,13 @@ export const capability: LanguageCapability = {
   // (bd tea-rags-mcp-mmre6). A whole `[...]` / `{...}` literal is a literal of
   // a certain class, not an element reference (bd tea-rags-mcp-wc2ga). The
   // residual closure narrows only a receiver the resolver cannot type
-  // (`receiverTyped`, bd tea-rags-mcp-k6shc).
+  // (`receiverTyped`, bd tea-rags-mcp-k6shc). A receiver typed by a BARE class name
+  // keeps only the namesakes on classes of that name (bd tea-rags-mcp-furdj); a
+  // service entry that self-instantiates hands its keyword arguments to
+  // `initialize` by name (bd tea-rags-mcp-k7l81). A fact's RELATIVE class name
+  // (`Question::Condition` inside `…::Question`) reads from the declaring scope
+  // (bd tea-rags-mcp-kd3te); a relation the annotation names without its model
+  // is the fan's relation, not a typed receiver (bd tea-rags-mcp-51j76).
   // chunking 3: bd tea-rags-mcp-k0602 — a `.rake` file is chunked as the Rake DSL: one
   // `function` chunk per task / multitask / file / rule, addressed by its namespace-qualified
   // Rake name (`billing:sync`), `desc` attached; a chunking-2 index holds a `.rake` file

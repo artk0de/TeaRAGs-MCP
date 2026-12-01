@@ -40,6 +40,7 @@ import {
   ResidualSiteCollector,
 } from "../residual/residual-site-builder.js";
 import { mergeDerivedClassFieldTypes, paramTypesOfChunk, seedParamLocalBindings } from "./call-arg-param-types.js";
+import { calleeShapeOf } from "./caller-param-pass.js";
 import type { CallerArgObservation } from "./caller-param-types.js";
 import { descendantNamesOf, HierarchyDependencyRecorder } from "./hierarchy-dependencies.js";
 import { runtimeImportExtraction, typeOnlyImportExtraction } from "./import-channels.js";
@@ -1034,7 +1035,44 @@ export class CallEdgeResolutionRunner {
         ...(targets.length > 1 ? { arms: targets.length } : {}),
       };
       for (const target of targets) out.push({ target, ...args });
+      for (const init of this.keywordForwardingInitializers(targets, symbolTable)) {
+        const keyword = Object.fromEntries(
+          Object.entries(args.keyword ?? {}).filter(([name]) => init.keywords.includes(name)),
+        );
+        if (Object.keys(keyword).length > 0) out.push({ target: init.symbolId, positional: [], keyword });
+      }
     });
+    return out;
+  }
+
+  /**
+   * The constructors a service entry hands this site's KEYWORD arguments to by
+   * name (bd tea-rags-mcp-k7l81). An entry that self-instantiates — `self.call(*args,
+   **kwargs)` → `new(*args, **kwargs).call` — is reached at its own call sites as
+   * `Type.call(…)`, or as the hook its template redirects to (`Type#perform`); either
+   * way `Type#initialize` receives the site's keywords under their own names. A
+   * positional argument is not followed: the entry may reorder or add those. Only the
+   * keywords `initialize` declares come back, each with the entry's own symbol.
+   */
+  private keywordForwardingInitializers(
+    targets: readonly string[],
+    symbolTable: GlobalSymbolTable,
+  ): { symbolId: string; keywords: readonly string[] }[] {
+    if (this.runState.selfInstantiatingClassMethods.length === 0) return [];
+    const out: { symbolId: string; keywords: readonly string[] }[] = [];
+    for (const target of targets) {
+      for (const entry of this.runState.selfInstantiatingClassMethods) {
+        const cut = entry.lastIndexOf(".");
+        if (cut <= 0) continue;
+        const type = entry.slice(0, cut);
+        const reachedDirectly = target === entry;
+        const reachedAsHook = this.runState.selfDispatchTemplates?.[entry] === target;
+        if (!reachedDirectly && !reachedAsHook) continue;
+        const symbolId = `${type}#initialize`;
+        const keywords = calleeShapeOf(this.runState, symbolTable, symbolId)?.keywords ?? [];
+        if (keywords.length > 0) out.push({ symbolId, keywords });
+      }
+    }
     return out;
   }
 

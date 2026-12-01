@@ -622,8 +622,45 @@ describe("buildSelfDispatchProbe — a macro-declared accessor is not a concrete
   };
   const hierarchy = fakeHierarchy({ "Status::SnapshotConcern": [{ fq: "Status", kind: "include" }] });
 
-  it("definesConcretely is FALSE for an accessor without a signature", () => {
-    expect(buildSelfDispatchProbe(table(), hierarchy).definesConcretely("Status", "account_id")).toBe(false);
+  it("an accessor without a signature is no DEF: definesByDef declines it, definesConcretely counts it", () => {
+    const probe = buildSelfDispatchProbe(table(), hierarchy);
+    expect(probe.definesByDef?.("Status", "account_id")).toBe(false);
+    // A definition the enclosing type itself holds makes the hook concrete there —
+    // `Base#failure?` reading `success` is no template because `attribute :success` is Base's
+    // own reader (bd tea-rags-mcp-mhwwa, the first cut of this rule read it as an abstract hook).
+    expect(probe.definesConcretely("Status", "account_id")).toBe(true);
+  });
+
+  it("a method reading the enclosing type's own accessor is no template", () => {
+    const t = new InMemoryGlobalSymbolTable();
+    t.upsertFile("lib/api/contracts/results/base.rb", [
+      sym("Api::Contracts::Results::Base#failure?", "failure?", "lib/api/contracts/results/base.rb", [
+        "Api",
+        "Contracts",
+        "Results",
+        "Base",
+      ]),
+      {
+        symbolId: "Api::Contracts::Results::Base#success",
+        fqName: "Api::Contracts::Results::Base#success",
+        shortName: "success",
+        relPath: "lib/api/contracts/results/base.rb",
+        scope: ["Api", "Contracts", "Results", "Base"],
+      },
+    ]);
+    const methods: SelfDispatchMethod[] = [
+      {
+        symbolId: "Api::Contracts::Results::Base#failure?",
+        enclosingType: "Api::Contracts::Results::Base",
+        selfHookCandidates: ["success"],
+      },
+    ];
+    const probe = buildSelfDispatchProbe(
+      t,
+      fakeHierarchy({ "Api::Contracts::Results::Base": [{ fq: "Created", kind: "super" }] }),
+    );
+    expect(probe.definesConcretely("Api::Contracts::Results::Base", "success")).toBe(true);
+    expect(foldSelfDispatchTemplates(discoverSelfDispatchTemplates(methods, probe))).toEqual({});
   });
 
   it("a concern method that reads the includer's column is no template", () => {

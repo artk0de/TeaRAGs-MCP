@@ -50,7 +50,7 @@ function definitionOf(symbolTable: GlobalSymbolTable, symbolId: string): SymbolD
 }
 
 /** The callee's parameter shape: positional names from the run's param index, capacity and keywords from its definition. */
-function calleeShapeOf(
+export function calleeShapeOf(
   runState: CodegraphRunState,
   symbolTable: GlobalSymbolTable,
   symbolId: string,

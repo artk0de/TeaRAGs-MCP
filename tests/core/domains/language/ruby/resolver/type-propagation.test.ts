@@ -831,14 +831,25 @@ describe("boundCallReturnType — owner-scoped qualification of an unqualified f
     expect(boundCallReturnType("response", ctx)).toEqual({ form: "instance", name: "Faraday::Response" });
   });
 
-  it("leaves an already-`::`-qualified fiction alone", () => {
+  // Re-pinned (bd tea-rags-mcp-kd3te): a RELATIVE qualified name used to be left as written —
+  // a fiction naming nothing — because only unqualified names were read from the scope.
+  // `Api::Payment` inside `GettingPaid::RefundHelper` is `GettingPaid::Api::Payment`, as Ruby
+  // resolves it, when exactly one nesting prefix declares it.
+  it("reads a relative `::`-qualified name from the declaring scope when one prefix declares it", () => {
     const ctx = emptyCtx({
       callerScope: ["GettingPaid", "RefundHelper"],
       localCallBindings: { payment: "load_payment" },
       structuredReturnTypes: { "GettingPaid::RefundHelper#load_payment": { form: "instance", name: "Api::Payment" } },
       symbolTable: tableWithClasses("GettingPaid::Api::Payment"),
     });
-    expect(boundCallReturnType("payment", ctx)).toEqual({ form: "instance", name: "Api::Payment" });
+    expect(boundCallReturnType("payment", ctx)).toEqual({ form: "instance", name: "GettingPaid::Api::Payment" });
+    // No prefix declares it: the fiction is left as written.
+    const nowhere = emptyCtx({
+      callerScope: ["GettingPaid", "RefundHelper"],
+      localCallBindings: { payment: "load_payment" },
+      structuredReturnTypes: { "GettingPaid::RefundHelper#load_payment": { form: "instance", name: "Api::Payment" } },
+    });
+    expect(boundCallReturnType("payment", nowhere)).toEqual({ form: "instance", name: "Api::Payment" });
   });
 
   it("accepts a class the run knows only through its ANCESTOR map", () => {
@@ -1160,5 +1171,80 @@ describe("typeOfReceiver — AR relation chain head", () => {
 
   it("a query method on a class that is no AR model stays untyped", () => {
     expect(typeOfReceiver("Report.select(1)", 3, modelCtx())).toBeUndefined();
+  });
+});
+
+/**
+ * bd tea-rags-mcp-kd3te — a fact's class spelled RELATIVE to the scope it was written
+ * in (`attribute :display_conditions, Question::Condition.to_type` inside
+ * `TaxPreparation::OrganizerTemplate::Question`). Left relative, the chain's constant
+ * lookup fell to the Zeitwerk convention and found `Section::Condition`.
+ */
+describe("returnTypeOf — a relative class name reads from the declaring scope (kd3te)", () => {
+  const condition = "TaxPreparation::OrganizerTemplate::Question::Condition";
+  const ctx = emptyCtx({
+    callerScope: ["TaxPreparation::OrganizerTemplates::VersionsHelper"],
+    callerSymbolId: "TaxPreparation::OrganizerTemplates::VersionsHelper#answers_for",
+    structuredReturnTypes: {
+      "TaxPreparation::OrganizerTemplate::Question#display_conditions": {
+        form: "instance",
+        name: "Question::Condition",
+      },
+    },
+  });
+  ctx.symbolTable.upsertFile("app/models/tax_preparation/organizer_template/question/condition.rb", [
+    {
+      symbolId: condition,
+      fqName: condition,
+      shortName: "Condition",
+      relPath: "app/models/tax_preparation/organizer_template/question/condition.rb",
+      scope: ["TaxPreparation", "OrganizerTemplate", "Question", "Condition"],
+    },
+    {
+      symbolId: `${condition}#answers`,
+      fqName: `${condition}#answers`,
+      shortName: "answers",
+      relPath: "app/models/tax_preparation/organizer_template/question/condition.rb",
+      scope: ["TaxPreparation", "OrganizerTemplate", "Question", "Condition"],
+    },
+  ]);
+  const section = "TaxPreparation::OrganizerTemplate::Section::Condition";
+  ctx.symbolTable.upsertFile("app/models/tax_preparation/organizer_template/section/condition.rb", [
+    {
+      symbolId: section,
+      fqName: section,
+      shortName: "Condition",
+      relPath: "app/models/tax_preparation/organizer_template/section/condition.rb",
+      scope: ["TaxPreparation", "OrganizerTemplate", "Section", "Condition"],
+    },
+    {
+      symbolId: `${section}#answers`,
+      fqName: `${section}#answers`,
+      shortName: "answers",
+      relPath: "app/models/tax_preparation/organizer_template/section/condition.rb",
+      scope: ["TaxPreparation", "OrganizerTemplate", "Section", "Condition"],
+    },
+  ]);
+
+  it("qualifies `Question::Condition` written on `…::Question` by the declaring scope", () => {
+    expect(
+      returnTypeOf(
+        { form: "instance", name: "TaxPreparation::OrganizerTemplate::Question" },
+        "display_conditions",
+        ctx,
+      ),
+    ).toEqual({
+      form: "instance",
+      name: condition,
+    });
+  });
+
+  it("the next hop then resolves on that class, not on the Zeitwerk namesake", () => {
+    expect(typeOfReceiver("display_conditions.answers", 44, ctx)).toBeUndefined();
+    const local: CallContext = {
+      ...ctx,
+      localBindings: { display_conditions: [{ line: 43, type: condition }] },
+    };
+    expect(typeOfReceiver("display_conditions", 44, local)).toEqual({ form: "instance", name: condition });
   });
 });

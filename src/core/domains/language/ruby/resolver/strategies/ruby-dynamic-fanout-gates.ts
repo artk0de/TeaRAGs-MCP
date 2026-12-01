@@ -36,7 +36,7 @@ import { resolveBoundCallTarget } from "./ruby-return-type-binding.js";
 import { resolveSelfClassTarget, selfClassReceiverType } from "./ruby-self-class.js";
 import { frameworkAnswersMember } from "./ruby-type-member-lookup.js";
 import { receiverChainTailIsExternal, receiverIsIndexAccess, resolveConstant, type ResolverConfig } from "./shared.js";
-import { boundCallValueType, typeOfReceiver } from "./type-propagation.js";
+import { boundCallValueType, isRubyRelationClass, typeOfReceiver } from "./type-propagation.js";
 
 /**
  * Default of the assigned-local gate when `CODEGRAPH_RB_ASSIGNED_LOCAL_GATE` is
@@ -279,7 +279,10 @@ function exactChainTypesReceiver(
   mode: AmbiguousResolveMode,
 ): boolean {
   const t = typeOfReceiver(receiver, call.startLine, ctx, call.startColumn);
-  if (t && (t.form === "class" || t.form === "instance")) return true;
+  // A relation the annotation names without its model is no type the exact chain can
+  // walk: its scopes are the models' class methods, and the fan's relation scoping reads
+  // them (bd tea-rags-mcp-51j76).
+  if (t && (t.form === "class" || t.form === "instance") && !isRubyRelationClass(t.name)) return true;
   // A local the walker saw ASSIGNED from a call (`user = signer.user`) is typed through that
   // call's return — a channel `typeOfReceiver` does not read for the bare name. For a member the
   // framework answers the bound-call pass refuses its file-only answer (bd tea-rags-mcp-m99j1.2.1),

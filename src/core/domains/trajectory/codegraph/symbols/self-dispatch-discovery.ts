@@ -61,6 +61,13 @@ export interface SelfDispatchProbe {
    */
   definesConcretely: (type: string, member: string) => boolean;
   /**
+   * Does `type` define `member` by a `def` of its own — a macro-declared accessor
+   * (`belongs_to`, `attribute`, `attr_reader`) does not count (bd
+   * tea-rags-mcp-k7l81). The "concrete in a related type" half of the predicate
+   * reads this one.
+   */
+  definesByDef?: (type: string, member: string) => boolean;
+  /**
    * Concrete types related to `type` through ANY Ruby wiring channel — subclass
    * (`<`), includer (`include`), prepender (`prepend`), extender (`extend`).
    * Their union is the candidate concrete-definer set for the hook.
@@ -93,7 +100,7 @@ export function discoverSelfDispatchTemplates(
       // else it is a genuine miss (gem/core/typo), not a template hook.
       const definedByRelated = probe
         .relatedConcreteTypes(method.enclosingType)
-        .some((related) => probe.definesConcretely(related, hook));
+        .some((related) => probe.definesByDef?.(related, hook) ?? probe.definesConcretely(related, hook));
       if (definedByRelated) {
         templates.push({ templateSymbolId: method.symbolId, enclosingType: method.enclosingType, hook });
       }
@@ -420,13 +427,23 @@ export function buildSelfDispatchProbe(
         // A stub DECLARES the member without implementing it — the hook stays
         // abstract in this type (bd tea-rags-mcp-bcdfe).
         if (def.isAbstractStub === true) return false;
-        // So does an accessor a macro declares (`belongs_to :account` →
-        // `account_id`, `attr_reader :x` → `x`): it carries no signature of its
-        // own — no arity, no visibility — because Rails implements it. A concern
-        // reading the includer's column is no template dispatching a hook the
-        // includer defines (bd tea-rags-mcp-k7l81: the redirect turned
-        // `@status.build_snapshot` into `Status#account_id` the moment the
-        // receiver came to be typed).
+        const tail = def.scope[def.scope.length - 1];
+        return tail === type || tail === bare;
+      });
+    },
+    /**
+     * `definesConcretely` for a `def` alone: an accessor a macro declares
+     * (`belongs_to :account` → `account_id`, `attribute :success`) has no
+     * signature — no arity, no visibility — and does not count here. It is the
+     * predicate the "a related type defines the hook" half reads (bd
+     * tea-rags-mcp-k7l81): a concern reading the includer's column is no
+     * template dispatching a hook the includer defines, while the includer's own
+     * accessor still makes the hook concrete where the concern lacks it.
+     */
+    definesByDef(type, member) {
+      const bare = type.split("::").pop();
+      return symbolTable.lookupByShortName(member).some((def) => {
+        if (def.isAbstractStub === true) return false;
         if (def.arity === undefined && def.visibility === undefined) return false;
         const tail = def.scope[def.scope.length - 1];
         return tail === type || tail === bare;

@@ -744,6 +744,68 @@ describe("Ruby dynamic fan — a typed chain whose hop leaves the project (6vpb3
       expect(exact?.targetSymbolId).toBe(`${signatureRequest}#placeholders`);
     });
 
+    // bd tea-rags-mcp-furdj, the monolith's shape: `signature_request` is defined in several
+    // classes, so the flat fact's owner is not unique — but its bare class name is. Of nineteen
+    // `placeholders`, only the one on a class NAMED `SignatureRequest` can be the member.
+    it("a receiver typed by a bare class name keeps the namesakes on classes of that name", () => {
+      const signatureRequest = "TaxPreparation::Document::SignatureRequest";
+      const symbolTable = table([
+        sym("TaxPreparation::Document#signature_request", "app/models/tax_preparation/document.rb"),
+        sym("TaxPreparation::DocumentChecklist#signature_request", "app/models/tax_preparation/document_checklist.rb"),
+        sym(signatureRequest, "app/models/tax_preparation/document/signature_request.rb"),
+        sym(`${signatureRequest}#placeholders`, "app/models/tax_preparation/document/signature_request.rb"),
+        sym("Client#placeholders", "app/models/client.rb"),
+        sym(
+          "TaxPreparation::Document::SignatureTemplate#placeholders",
+          "app/models/tax_preparation/document/signature_template.rb",
+        ),
+        sym(
+          "Api::V1::SignatureRequestSerializer#placeholders",
+          "app/serializers/api/v1/signature_request_serializer.rb",
+        ),
+      ]);
+      const context: CallContext = {
+        callerFile: "app/services/tax_preparation/documents/prepare_for_signature.rb",
+        callerScope: ["TaxPreparation::Documents::PrepareForSignature"],
+        imports: [],
+        symbolTable,
+        localCallBindings: { signature_request: "signature_request" },
+        callResultBindings: { signature_request: [{ line: 1, callee: "signature_request" }] },
+        functionReturnTypes: { signature_request: "SignatureRequest" },
+      };
+      expect(new RubyCallResolver().resolve(call("signature_request", "placeholders"), context)).toBeNull();
+      expect(fanTargets(call("signature_request", "placeholders"), context)).toEqual([
+        `${signatureRequest}#placeholders`,
+      ]);
+    });
+
+    // bd tea-rags-mcp-51j76 — `invoices_of(firm).outstanding`: the self-call's YARD says
+    // `ActiveRecord::Relation`, a relation without its model. Read as a typed receiver it
+    // dropped every edge; its scopes are the class methods of the name.
+    it("a relation named without its model keeps the scopes of the name and owns its query members", () => {
+      const symbolTable = table([
+        sym("Billing::Invoice", "app/models/billing/invoice.rb"),
+        sym("Billing::Invoice.outstanding", "app/models/billing/invoice.rb"),
+        sym("GettingPaid::Bill.outstanding", "app/models/getting_paid/bill.rb"),
+        sym("Outstanding#outstanding", "app/lib/outstanding.rb"),
+        sym("Seed::Admin.exists?", "db/seeds/admin.rb"),
+      ]);
+      const context: CallContext = {
+        callerFile: "app/queries/billing/invoices/firm_payment_state_query.rb",
+        callerScope: ["Billing::Invoices::FirmPaymentStateQuery"],
+        imports: [],
+        symbolTable,
+        structuredReturnTypes: {
+          "Billing::Invoices::FirmPaymentStateQuery#invoices_of": instance("ActiveRecord::Relation"),
+        },
+      };
+      expect(fanTargets(call("invoices_of(firm)", "outstanding"), context)).toEqual([
+        "Billing::Invoice.outstanding",
+        "GettingPaid::Bill.outstanding",
+      ]);
+      expect(fanTargets(call("invoices_of(firm)", "exists?"), context)).toEqual([]);
+    });
+
     // bd tea-rags-mcp-qbc8x — `current(id).client_access_right`: a self-call WITH an argument
     // typed nothing, the enum reader went through the name match, and four namesakes came
     // along. The fact does not depend on the argument: the reader resolves exactly.

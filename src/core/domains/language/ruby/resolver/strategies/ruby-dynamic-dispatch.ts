@@ -1,7 +1,10 @@
 import type { CallContext, CallRef, SymbolDefinition } from "../../../../../contracts/types/codegraph.js";
+import type { RubyTypeRef } from "../../../../../contracts/types/language.js";
 import { DynamicDispatchResolver, EXPLICIT_RECEIVER_VISIBILITY_ACCESS } from "../../../kernel/index.js";
 import { RUBY_CORE_MEMBERS } from "../../dsl/index.js";
+import { railsVocabularyActive } from "./rails-vocabulary-gate.js";
 import { activeRecordRelationModel } from "./ruby-active-record-return-types.js";
+import { isProjectDeclaredConstant } from "./ruby-bound-call-return-types.js";
 import { RUBY_DUCK_VOCAB } from "./ruby-duck-vocabulary.js";
 import {
   RUBY_ASSIGNED_LOCAL_GATE_DEFAULT,
@@ -22,7 +25,9 @@ import { RUBY_FANOUT_POPULATION, rubyMemberLookupRole } from "./short-name-looku
 import {
   boundCallReturnType,
   canonicalOwner,
+  isRubyRelationClass,
   receiverChainTailIsFrameworkProvided,
+  relationAnswersMember,
   typedChainLeavesProject,
   typeOfReceiver,
 } from "./type-propagation.js";
@@ -105,6 +110,17 @@ function lookupThroughRelation(call: CallRef, ctx: CallContext): SymbolDefinitio
   const typed =
     typeOfReceiver(call.receiver ?? "", call.startLine, ctx, call.startColumn) ??
     boundCallReturnType(call.receiver ?? "", ctx, call);
+  // A relation named without its model (`# @return [ActiveRecord::Relation]`): its scopes are
+  // the class methods of the name, its own members the framework's (bd tea-rags-mcp-51j76).
+  if (typed !== undefined && (typed.form === "instance" || typed.form === "class") && isRubyRelationClass(typed.name)) {
+    return railsVocabularyActive(ctx) && relationAnswersMember(call.member, ctx)
+      ? []
+      : found.filter((def) => def.symbolId.endsWith(`.${call.member}`));
+  }
+  if (typed !== undefined) {
+    const named = lookupWithinReceiverClassName(found, typed, ctx);
+    if (named !== null) return named;
+  }
   if (typed?.form !== "container" || typed.element.form !== "instance") return found;
   const classMethods = found.filter((def) => def.symbolId.endsWith(`.${call.member}`));
   const { element } = typed;
@@ -127,6 +143,26 @@ function lookupThroughRelation(call: CallRef, ctx: CallContext): SymbolDefinitio
     return (bare ? lastConstantSegment(owner) === spelled : owner === spelled) || ancestors.has(owner);
   });
   return own.length > 0 ? own : classMethods;
+}
+
+/**
+ * The candidates of a receiver the facts type by a BARE class name the project
+ * declares only under a namespace (bd tea-rags-mcp-furdj): a flat return fact says
+ * `signature_request` is a `SignatureRequest`, and of nineteen `placeholders` only
+ * the one on a class named `SignatureRequest` can be its member — a namesake on
+ * `Client`, on a serializer, is not. A name the project declares as written is
+ * the relation's or the exact chain's business; `null` when no candidate sits on
+ * a class of that name.
+ */
+function lookupWithinReceiverClassName(
+  found: SymbolDefinition[],
+  typed: RubyTypeRef,
+  ctx: CallContext,
+): SymbolDefinition[] | null {
+  if ((typed.form !== "instance" && typed.form !== "class") || isProjectDeclaredConstant(typed.name, ctx)) return null;
+  const segment = lastConstantSegment(typed.name);
+  const own = found.filter((def) => (enclosingTypeOf(def.symbolId) ?? "").split("::").includes(segment));
+  return own.length > 0 ? own : null;
 }
 
 function receiverIsCoreTyped(call: CallRef, ctx: CallContext): boolean {
