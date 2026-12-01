@@ -117,17 +117,47 @@ describe("synthesizeSchemaColumnDefs (bd tea-rags-mcp-8l5fo)", () => {
     expect(definitions[0]).toMatchObject({ symbolId: "Admin::Firm#name", scope: ["Admin::Firm"] });
   });
 
-  it("stays silent when two models share the inflected name (ambiguous, never a guess)", () => {
+  // bd tea-rags-mcp-sbewi — mastodon's `mentions` table was unmapped: `Mention` and the
+  // maintenance command's `Mastodon::CLI::Maintenance::Mention < ApplicationRecord` share the
+  // local name, so no `Mention#silent` reader existed and `mention.silent` reached the scope
+  // `Mention.silent`. Rails reads the inflected name from the top level.
+  it("gives the table to the top-level model over a nested namesake, in either model order", () => {
+    const nested = model("Mastodon::CLI::Maintenance::Mention", "lib/mastodon/cli/maintenance.rb", [
+      "Mastodon::CLI::Maintenance",
+      "Mention",
+    ]);
+    const topLevel = model("Mention", "app/models/mention.rb", ["Mention"]);
+    const table = { table: "mentions", accessors: ["silent"] };
+    const forward = synthesizeSchemaColumnDefs([table], [nested, topLevel], modelNameForTable);
+    const reverse = synthesizeSchemaColumnDefs([table], [topLevel, nested], modelNameForTable);
+    for (const run of [forward, reverse]) {
+      expect(run.definitions.map((d) => d.symbolId)).toEqual(["Mention#silent"]);
+      expect(run.stats.mappedInflection).toBe(1);
+      expect(run.stats.ambiguous).toBe(0);
+    }
+  });
+
+  it("stays silent when two nested models share the inflected name and none is top-level", () => {
     const { definitions, stats } = synthesizeSchemaColumnDefs(
       [{ table: "firms", accessors: ["name"] }],
       [
-        model("Firm", "app/models/firm.rb", ["Firm"]),
         model("Admin::Firm", "app/models/admin/firm.rb", ["Admin", "Firm"]),
+        model("Billing::Firm", "app/models/billing/firm.rb", ["Billing", "Firm"]),
       ],
       modelNameForTable,
     );
     expect(definitions).toEqual([]);
     expect(stats.ambiguous).toBe(1);
+  });
+
+  it("still maps a lone nested model by its local name", () => {
+    const { definitions, stats } = synthesizeSchemaColumnDefs(
+      [{ table: "firms", accessors: ["name"] }],
+      [model("Admin::Firm", "app/models/admin/firm.rb", ["Admin", "Firm"])],
+      modelNameForTable,
+    );
+    expect(definitions.map((d) => d.symbolId)).toEqual(["Admin::Firm#name"]);
+    expect(stats.mappedInflection).toBe(1);
   });
 
   // bd tea-rags-mcp-39xca.9: `schemaTables` now hydrates, so the model order the
@@ -236,16 +266,28 @@ describe("synthesizeSchemaColumnDefs column value types (bd tea-rags-mcp-2a5oo)"
     expect(returnTypes).toEqual({});
   });
 
-  it("types nothing for an ambiguous table (two models share the inflected name)", () => {
+  it("types nothing for an ambiguous table (two nested models share the inflected name)", () => {
     const { returnTypes } = synthesizeSchemaColumnDefs(
       [typedFirms],
       [
-        model("Firm", "app/models/firm.rb", ["Firm"]),
         model("Admin::Firm", "app/models/admin/firm.rb", ["Admin", "Firm"]),
+        model("Billing::Firm", "app/models/billing/firm.rb", ["Billing", "Firm"]),
       ],
       modelNameForTable,
     );
     expect(returnTypes).toEqual({});
+  });
+
+  it("types a table the top-level model owns over a nested namesake (sbewi)", () => {
+    const { returnTypes } = synthesizeSchemaColumnDefs(
+      [typedFirms],
+      [
+        model("Admin::Firm", "app/models/admin/firm.rb", ["Admin", "Firm"]),
+        model("Firm", "app/models/firm.rb", ["Firm"]),
+      ],
+      modelNameForTable,
+    );
+    expect(returnTypes).toEqual({ "Firm#name": { form: "instance", name: "String" } });
   });
 
   it("types nothing for a table whose columns carry no value types", () => {

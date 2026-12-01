@@ -160,7 +160,12 @@ export function collectSchemaColumnModels(input: SchemaColumnModelInput): Schema
  *      namespaces are ambiguous, and ambiguous means silence.
  *
  * Matching is on the model's own local name (the scope tail), so `Admin::Firm`
- * and `Firm` both answer to `Firm` and therefore collide — deliberately.
+ * and `Firm` both answer to `Firm` and therefore collide — deliberately. One
+ * collision is decided rather than silenced (bd tea-rags-mcp-sbewi): Rails reads
+ * the inflected name from the top level (`"Mention".constantize` is `::Mention`,
+ * never `Mastodon::CLI::Maintenance::Mention`), so where a TOP-LEVEL model of
+ * that name exists it owns the table and a nested namesake does not silence it.
+ * With no top-level model the namesakes stay ambiguous, as before.
  */
 export function synthesizeSchemaColumnDefs(
   tables: readonly SchemaTableColumns[],
@@ -221,7 +226,13 @@ export function synthesizeSchemaColumnDefs(
 
   for (const table of tables) {
     if (claimedTables.has(table.table)) continue;
-    const candidates = byLocalName.get(modelNameForTable(table.table)) ?? [];
+    const wanted = modelNameForTable(table.table);
+    const namesakes = byLocalName.get(wanted) ?? [];
+    // The inflected name is read from the top level: a top-level model of that name owns the
+    // table over a nested namesake (bd tea-rags-mcp-sbewi — `Mention` silenced by
+    // `Mastodon::CLI::Maintenance::Mention`, and `mention.silent` reached the scope).
+    const topLevel = namesakes.filter((model) => model.fqName === wanted);
+    const candidates = topLevel.length > 0 ? topLevel : namesakes;
     const only = candidates[0];
     if (candidates.length === 1 && only !== undefined) {
       owners.set(table.table, only);

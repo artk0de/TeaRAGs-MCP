@@ -791,6 +791,100 @@ describe("codegraph-chain-tally callerParams through a shared splat service entr
 });
 
 /**
+ * bd tea-rags-mcp-sbewi — a column and a scope of one name on one model. Mastodon's `mentions`
+ * table was unmapped: `Mention` and the maintenance command's nested
+ * `Mastodon::CLI::Maintenance::Mention < ApplicationRecord` share the local name, so the
+ * inflection stayed silent, no `Mention#silent` reader existed, and `mention.silent` reached the
+ * only definition the name had — the scope `Mention.silent`, at confidence 1. Rails reads the
+ * inflected name from the top level; the top-level model owns the table.
+ */
+describe("codegraph-chain-tally schema columns under a nested namesake model (sbewi)", () => {
+  let corpus: string;
+
+  function write(relPath: string, content: string): void {
+    const absolute = join(corpus, relPath);
+    mkdirSync(dirname(absolute), { recursive: true });
+    writeFileSync(absolute, content, "utf8");
+  }
+
+  beforeAll(() => {
+    corpus = mkdtempSync(join(tmpdir(), "chain-tally-nested-namesake-"));
+    write(
+      "db/schema.rb",
+      [
+        "ActiveRecord::Schema.define(version: 1) do",
+        '  create_table "mentions", force: :cascade do |t|',
+        '    t.bigint "account_id", null: false',
+        '    t.boolean "silent", default: false, null: false',
+        "  end",
+        '  create_table "statuses", force: :cascade do |t|',
+        "  end",
+        "end",
+        "",
+      ].join("\n"),
+    );
+    write(
+      "app/models/mention.rb",
+      [
+        "class Mention < ApplicationRecord",
+        "  belongs_to :account",
+        "  scope :active, -> { where(silent: false) }",
+        "  scope :silent, -> { where(silent: true) }",
+        "end",
+        "",
+      ].join("\n"),
+    );
+    write("app/models/status.rb", ["class Status < ApplicationRecord", "  has_many :mentions", "end", ""].join("\n"));
+    // The maintenance command's bare model of the same local name.
+    write(
+      "lib/cli/maintenance.rb",
+      [
+        "module Cli",
+        "  module Maintenance",
+        "    class Mention < ApplicationRecord",
+        "    end",
+        "  end",
+        "end",
+        "",
+      ].join("\n"),
+    );
+    write(
+      "app/services/post.rb",
+      [
+        "class Post",
+        "  def safeguard(status)",
+        "    status.mentions.to_a.any? { |mention| !mention.silent }",
+        "    Mention.silent",
+        "  end",
+        "end",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  afterAll(() => {
+    rmSync(corpus, { recursive: true, force: true });
+  });
+
+  const edgesOf = async (callText: string): Promise<{ kind: string; target: string | null }[]> => {
+    const harness = await run(corpus, "ruby", null, Number.MAX_SAFE_INTEGER, true, true, {
+      timeOnly: true,
+      callerParams: true,
+    });
+    const row = harness.rows.find((candidate) => candidate.callText === callText);
+    return (row?.runnerEdges ?? []).map((edge) => ({ kind: edge.edgeKind ?? "exact", target: edge.targetSymbolId }));
+  };
+
+  it("an instance read of the column is the schema reader, not the scope of the same name", async () => {
+    expect(await edgesOf("mention.silent")).toEqual([{ kind: "exact", target: "Mention#silent" }]);
+  }, 60_000);
+
+  it("the scope stays the callee where the class itself is the receiver", async () => {
+    expect(await edgesOf("Mention.silent")).toEqual([{ kind: "exact", target: "Mention.silent" }]);
+  }, 60_000);
+});
+
+/**
  * bd tea-rags-mcp-82c5q — the monolith's R14 measurement (7512e068a) lost `firm.clients` →
  * `Firm#clients` (four sites) and `firm.site_enabled?` once the pass typed the service's
  * parameter: `firm = @actor.firm` reads its type off the written receiver `@actor`, now typed
