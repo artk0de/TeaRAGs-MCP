@@ -236,3 +236,62 @@ describe("rubyAssociationTypeSource — ActiveStorage attachments", () => {
     });
   });
 });
+
+/**
+ * bd tea-rags-mcp-bafe8 — `attribute :name, <cast>`: the reader answers what the
+ * cast type yields, and the declaration overrides the schema column it shares a
+ * name with. The monolith's `attribute :payload, OutboxEvent::Payload.to_type`
+ * read as `Hash` — the JSONB column's type — and `event.payload.event_name`
+ * lost its reader.
+ */
+describe("rubyAssociationTypeSource — attribute cast (attribute-cast)", () => {
+  it("a caster the model builds from one of its classes → that class's instances", () => {
+    const facts = returnFacts(
+      [
+        "module Tech::EventDispatcher",
+        "  class OutboxEvent < ApplicationRecord",
+        "    attribute :payload, OutboxEvent::Payload.to_type",
+        "  end",
+        "end",
+      ].join("\n"),
+    );
+    const payload = facts.find((f) => f.methodName === "payload");
+    expect(payload?.symbolScope).toEqual(["Tech", "EventDispatcher", "OutboxEvent"]);
+    expect(payload?.type).toEqual({ form: "instance", name: "OutboxEvent::Payload" });
+  });
+
+  it("`Klass.new` claims nothing: a gem type's constructor reads the same, and its values are not that class", () => {
+    const facts = returnFacts(["class Invoice", "  attribute :amount, Money.new", "end"].join("\n"));
+    expect(facts.filter((f) => f.methodName === "amount")).toEqual([]);
+  });
+
+  it("a column symbol → the column's value class", () => {
+    const facts = returnFacts(["class Firm", "  attribute :token, :string", "end"].join("\n"));
+    expect(facts.find((f) => f.methodName === "token")?.type).toEqual({ form: "instance", name: "String" });
+  });
+
+  it("a bare constant or a gem type's constructor claims nothing", () => {
+    const facts = returnFacts(
+      ["class Firm", "  attribute :token, TokenType", "  attribute :other, ActiveModel::Type::String.new", "end"].join(
+        "\n",
+      ),
+    );
+    expect(facts.filter((f) => f.methodName === "token" || f.methodName === "other")).toEqual([]);
+  });
+
+  it("a YARD @return of the same reader wins over the cast", () => {
+    const code = [
+      "class Firm",
+      "  # @return [Encrypted]",
+      "  def token; end",
+      "  attribute :token, :jsonb",
+      "end",
+    ].join("\n");
+    const facts = [
+      ...rubyYardTypeSource.extract(makeInput(code)),
+      ...rubyAssociationTypeSource.extract(makeInput(code)),
+    ];
+    const map = RubyTypeFactStore.fromFacts(facts).structuredReturnTypesMap();
+    expect(map["Firm#token"]).toEqual({ form: "instance", name: "Encrypted" });
+  });
+});

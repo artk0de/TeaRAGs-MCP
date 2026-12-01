@@ -95,13 +95,21 @@ export type RubyDslEmits =
  *   - `"attachment-one"` / `"attachment-many"` — `has_one_attached` /
  *     `has_many_attached`: the ActiveStorage proxy (`ActiveStorage::Attached::One`
  *     / `::Many`), an external class, so `doc.file.attach` lands outside the project.
+ *   - `"attribute-cast"` — `attribute :name, <cast>`: the reader answers what the
+ *     cast type yields. A column symbol (`:string`, `:jsonb`) is the column's
+ *     value class; `Klass.to_type`, a caster a project class builds, yields that
+ *     class's instances — the declaration overrides the
+ *     schema column it shares a name with (bd tea-rags-mcp-bafe8: a JSONB column
+ *     read as `Hash` while the model casts it to a `Payload`). Any other cast
+ *     expression silences.
  */
 export type RubyMacroReturnShape =
   | "association-singular"
   | "association-collection"
   | "scope-relation"
   | "attachment-one"
-  | "attachment-many";
+  | "attachment-many"
+  | "attribute-cast";
 
 export interface RubyDslEntry {
   /** Intrinsic category. Drives the chunker's class-body group (`CATEGORY_TO_GROUP`). */

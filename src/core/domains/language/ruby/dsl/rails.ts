@@ -182,7 +182,12 @@ const RAILS_ENTRIES: Record<string, RubyDslEntry> = {
   // accessor-family — reader/writer per field. `attribute` is first-symbol-only
   // (the engine takes only the first symbol; the 2nd positional arg is the cast
   // type, not another attribute name). The attachments take each symbol independently.
-  attribute: { category: "accessor", declares: (b) => attrPair(b), operands: "first-symbol" },
+  attribute: {
+    category: "accessor",
+    declares: (b) => attrPair(b),
+    operands: "first-symbol",
+    returnShape: "attribute-cast",
+  },
   has_one_attached: { category: "accessor", declares: (b) => attrPair(b), returnShape: "attachment-one" },
   has_many_attached: { category: "accessor", declares: (b) => attrPair(b), returnShape: "attachment-many" },
 

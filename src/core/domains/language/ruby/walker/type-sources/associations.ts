@@ -29,7 +29,7 @@
  */
 import type { AstNode } from "../../../../../contracts/types/ast.js";
 import type { RubyTypeRef } from "../../../../../contracts/types/language.js";
-import { RUBY_DSL, singularizeAssociation } from "../../dsl/index.js";
+import { ACTIVE_RECORD_COLUMN_VALUE_TYPES, RUBY_DSL, singularizeAssociation } from "../../dsl/index.js";
 import { readScopeResolution, type RubyExtractInput } from "../shared/index.js";
 import type { RubyInlineTypeSource, RubyTypeFact } from "./types.js";
 
@@ -111,7 +111,43 @@ const ATTACHMENT_PROXY_CLASSES: Readonly<Record<string, string>> = {
   "attachment-many": "ActiveStorage::Attached::Many",
 };
 
+/**
+ * What `attribute :name, <cast>` reads as (bd tea-rags-mcp-bafe8): the cast type
+ * is the macro's first positional argument after the name. A column symbol is
+ * the column's value class; a caster a project class builds with `to_type` —
+ * `OutboxEvent::Payload.to_type` — yields that class's instances. A bare
+ * constant, `Klass.new`, a gem type's constructor, anything else: nothing is
+ * claimed, and the schema column's type stands.
+ */
+function attributeCastType(args: AstNode): RubyTypeRef | undefined {
+  let afterName = false;
+  for (const arg of args.namedChildren) {
+    if (arg.type === "pair") continue;
+    if (!afterName) {
+      if (arg.type === "simple_symbol") afterName = true;
+      continue;
+    }
+    if (arg.type === "simple_symbol") return ACTIVE_RECORD_COLUMN_VALUE_TYPES[arg.text.replace(/^:/, "")];
+    if (arg.type !== "call" && arg.type !== "method_call") return undefined;
+    const receiver = arg.childForFieldName("receiver");
+    const method = arg.childForFieldName("method");
+    if (method === null || method === undefined || !CAST_BUILDER_METHODS.has(method.text)) return undefined;
+    const caster = receiver === null || receiver === undefined ? null : literalClassName(receiver);
+    return caster === null ? undefined : { form: "instance", name: caster.replace(/^::/, "") };
+  }
+  return undefined;
+}
+
+/**
+ * The one caster idiom read here: a class answering `to_type` returns an Active
+ * Model type that casts the column to ITS OWN instances (`Payload.to_type`).
+ * `Klass.new` is deliberately not: `Money.new` would read the same as
+ * `ActiveModel::Type::String.new`, whose values are Strings, not that class.
+ */
+const CAST_BUILDER_METHODS: ReadonlySet<string> = new Set(["to_type"]);
+
 function returnTypeForShape(args: AstNode, shape: string, scope: readonly string[]): RubyTypeRef | undefined {
+  if (shape === "attribute-cast") return attributeCastType(args);
   const proxy = ATTACHMENT_PROXY_CLASSES[shape];
   if (proxy !== undefined) return { form: "instance", name: proxy };
   if (shape === "scope-relation") {
