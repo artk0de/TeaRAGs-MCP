@@ -642,6 +642,86 @@ describe("boundCallReturnType — the bare branch is deliberately NOT gated (h4h
   });
 });
 
+// ── A written receiver typed with a MODULE (bd tea-rags-mcp-82c5q) ───────────────────────
+//
+// Once the caller pass typed the parameter, `@actor` was an `Actor` — the concern — whose own
+// chain declares no `firm`; the typed receiver decided "nothing" and `firm = @actor.firm` lost
+// `Firm#clients`. A module's members live on its includers; where they agree, that is the type.
+
+describe("boundCallReturnType — a written receiver typed with a MODULE reads its includers", () => {
+  const firm = { form: "instance", name: "Firm" } as const;
+  const table = new InMemoryGlobalSymbolTable();
+  table.upsertFile("lib/concerns/actor.rb", [
+    {
+      symbolId: "Actor",
+      fqName: "Actor",
+      shortName: "Actor",
+      relPath: "lib/concerns/actor.rb",
+      scope: [],
+      symbolKind: "module",
+    },
+  ]);
+  // `firm` is multiply defined, so the flat map's `firm` may not answer for a known receiver.
+  table.upsertFile("app/models/user.rb", [
+    { symbolId: "User#firm", fqName: "User#firm", shortName: "firm", relPath: "app/models/user.rb", scope: ["User"] },
+    {
+      symbolId: "Employee#firm",
+      fqName: "Employee#firm",
+      shortName: "firm",
+      relPath: "app/models/user.rb",
+      scope: ["Employee"],
+    },
+  ]);
+  const ctxWith = (facts: Record<string, { form: "instance"; name: string }>, flat?: string): CallContext =>
+    emptyCtx({
+      callerScope: ["Crm::Clients::GetAvailable"],
+      localCallBindings: { firm: "firm" },
+      callResultBindings: { firm: [{ line: 28, callee: "@actor.firm" }] },
+      ivarTypes: { "Crm::Clients::GetAvailable": { "@actor": "Actor" } },
+      symbolTable: table,
+      includedBy: { Actor: Object.keys(facts).map((key) => key.split("#")[0] ?? "") },
+      structuredReturnTypes: facts,
+      functionReturnTypes: flat === undefined ? {} : { firm: flat },
+    });
+
+  it("every includer declaring the member agrees — that type", () => {
+    expect(boundCallReturnType("firm", ctxWith({ "User#firm": firm, "Employee#firm": firm }))).toEqual(firm);
+  });
+
+  it("an includer that declares nothing is no disagreement", () => {
+    expect(
+      boundCallReturnType(
+        "firm",
+        emptyCtx({
+          callerScope: ["Crm::Clients::GetAvailable"],
+          localCallBindings: { firm: "firm" },
+          callResultBindings: { firm: [{ line: 28, callee: "@actor.firm" }] },
+          ivarTypes: { "Crm::Clients::GetAvailable": { "@actor": "Actor" } },
+          symbolTable: table,
+          includedBy: { Actor: ["User", "Owner"] },
+          structuredReturnTypes: { "User#firm": firm },
+        }),
+      ),
+    ).toEqual(firm);
+  });
+
+  it("includers that disagree type nothing, and the flat map does not step in", () => {
+    const facts = {
+      "User#firm": firm,
+      "Employee#firm": { form: "instance" as const, name: "Employee" },
+    };
+    expect(boundCallReturnType("firm", ctxWith(facts, "Firm"))).toBeUndefined();
+  });
+
+  it("the flat map stays out even where the includers agree", () => {
+    const facts = { "User#firm": firm, "Employee#firm": { form: "instance" as const, name: "Employee" } };
+    expect(boundCallReturnType("firm", ctxWith(facts, "Firm"))).toBeUndefined();
+    expect(boundCallReturnType("firm", ctxWith({ "Employee#firm": facts["Employee#firm"] }, "Firm"))).toEqual(
+      facts["Employee#firm"],
+    );
+  });
+});
+
 // ── Owner-qualified facts narrow the bare branch (bd tea-rags-mcp-rwv3o) ─────
 //
 // A BARE binding (`row = data(…)`) has no receiver, but it is not context-free:

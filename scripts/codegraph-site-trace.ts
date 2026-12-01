@@ -21,7 +21,7 @@
  *   npx tsx scripts/codegraph-site-trace.ts --corpus <root> \
  *     --site app/lib/tech/event_dispatcher/stream.rb:87 --site app/models/x.rb:12
  */
-import type { CallContext } from "../src/core/contracts/types/codegraph.js";
+import { DEFAULT_AMBIGUOUS_RESOLVE_MODE, type CallContext } from "../src/core/contracts/types/codegraph.js";
 import type { RubyTypeRef } from "../src/core/contracts/types/language.js";
 import { splitReceiverHops, stripCallArgs, type NominalTypeRef } from "../src/core/domains/language/kernel/index.js";
 import { activeRecordRelationModel } from "../src/core/domains/language/ruby/resolver/strategies/ruby-active-record-return-types.js";
@@ -30,6 +30,7 @@ import {
   qualifyFactTypeName,
   receiverWriteOf,
 } from "../src/core/domains/language/ruby/resolver/strategies/ruby-bound-call-return-types.js";
+import { resolveConventionReceiverTarget } from "../src/core/domains/language/ruby/resolver/strategies/ruby-convention-receiver.js";
 import { declaredReturnTypeOf } from "../src/core/domains/language/ruby/resolver/strategies/ruby-member-return-types.js";
 import { selfMemberReturnType } from "../src/core/domains/language/ruby/resolver/strategies/ruby-return-facts.js";
 import {
@@ -207,6 +208,20 @@ function traceOf(site: TallySite): unknown {
       ),
     walk: walk(hops, ctx, atLine, atColumn),
     namesakes: lookupRubySymbolsByShortName(ctx, call.member, { role: rubyMemberLookupRole(call) })
+      .slice(0, 12)
+      .map((def) => def.symbolId),
+    // The convention pass's one target for this receiver (its three gates, the default mode),
+    // and the schema column readers of the member — definitions the typed path joins only
+    // behind the opt-in lookup (bd tea-rags-mcp-sbewi: `mention.silent` reached the scope).
+    convention:
+      call.receiver === null
+        ? null
+        : (resolveConventionReceiverTarget(call, ctx, DEFAULT_AMBIGUOUS_RESOLVE_MODE)?.targetSymbolId ?? null),
+    schemaColumns: lookupRubySymbolsByShortName(ctx, call.member, {
+      role: rubyMemberLookupRole(call),
+      includeSchemaColumns: true,
+    })
+      .filter((def) => def.isSchemaColumn === true)
       .slice(0, 12)
       .map((def) => def.symbolId),
     verdict: {

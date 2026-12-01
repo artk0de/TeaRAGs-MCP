@@ -82,3 +82,66 @@ describe("createRubyTypeMemberLookup", () => {
     expect(lookup.findMember(union, "foo", ctx())).toBeNull();
   });
 });
+
+/**
+ * A receiver a FACT types by a BARE name — a parameter typed by its callers spells the class
+ * as the association did (`Organizer` for `TaxPreparation::Organizer`). The monolith's R14
+ * measurement lost right edges to it: the naming convention had resolved `organizer.answers`
+ * from the caller's namespace, the caller-typed receiver could not, and the walk answered nothing
+ * where the convention had pinned `TaxPreparation::Organizer#answers`.
+ */
+describe("createRubyTypeMemberLookup — a BARE name read from the caller's nearest namespace", () => {
+  const lookup = createRubyTypeMemberLookup("strict");
+  const organizerFile = "app/models/tax_preparation/organizer.rb";
+
+  const ctxIn = (scope: readonly string[]): CallContext => {
+    const table = new InMemoryGlobalSymbolTable();
+    table.upsertFile(organizerFile, [
+      {
+        symbolId: "TaxPreparation::Organizer",
+        fqName: "TaxPreparation::Organizer",
+        shortName: "Organizer",
+        relPath: organizerFile,
+        scope: ["TaxPreparation", "Organizer"],
+        symbolKind: "class",
+      },
+      {
+        symbolId: "TaxPreparation::Organizer#answers",
+        fqName: "TaxPreparation::Organizer#answers",
+        shortName: "answers",
+        relPath: organizerFile,
+        scope: ["TaxPreparation", "Organizer"],
+      },
+    ]);
+    return { callerFile: "app/caller.rb", callerScope: [...scope], imports: [], symbolTable: table };
+  };
+
+  it("reads `Organizer` under a COMPACT `TaxPreparation::Organizers::ToggleAnswerReview` as the namespace's class", () => {
+    // One scope segment names three levels; the constant lookup's prefixes take it for one.
+    const ctx = ctxIn(["TaxPreparation::Organizers::ToggleAnswerReview"]);
+    expect(lookup.findMember({ form: "instance", name: "Organizer" }, "answers", ctx)).toEqual({
+      targetRelPath: organizerFile,
+      targetSymbolId: "TaxPreparation::Organizer#answers",
+    });
+  });
+
+  it("reads it under the nested spelling of the same scope", () => {
+    const ctx = ctxIn(["TaxPreparation", "Organizers", "ToggleAnswerReview"]);
+    expect(lookup.findMember({ form: "instance", name: "Organizer" }, "answers", ctx)?.targetSymbolId).toBe(
+      "TaxPreparation::Organizer#answers",
+    );
+  });
+
+  it("does not answer a name no namespace of the caller declares", () => {
+    const ctx = ctxIn(["Crm::Clients::GetAvailable"]);
+    expect(lookup.findMember({ form: "instance", name: "Organizer" }, "answers", ctx)).toBeNull();
+  });
+
+  it("still pins nothing for a member the class does not declare — its file-only answer names the right file", () => {
+    const ctx = ctxIn(["TaxPreparation::Organizers::ToggleAnswerReview"]);
+    expect(lookup.findMember({ form: "instance", name: "Organizer" }, "missing", ctx)).toEqual({
+      targetRelPath: organizerFile,
+      targetSymbolId: null,
+    });
+  });
+});

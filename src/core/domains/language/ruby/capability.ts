@@ -246,7 +246,11 @@ export const capability: LanguageCapability = {
   // (bd tea-rags-mcp-kd3te); a relation the annotation names without its model
   // is the fan's relation, not a typed receiver (bd tea-rags-mcp-51j76). An
   // `attribute` cast is read under its owner only, never in the flat bare-name
-  // map (bd tea-rags-mcp-kd3te, 2h59t).
+  // map (bd tea-rags-mcp-kd3te, 2h59t). A receiver a FACT types by a bare class
+  // name — a parameter typed by its callers, spelled as the association was —
+  // is read from the caller's nearest namespace, one level per name, as the
+  // naming convention reads it (bd tea-rags-mcp-ikvmh); a written receiver typed
+  // with a MODULE reads its includers' agreed declaration (bd tea-rags-mcp-82c5q).
   // chunking 3: bd tea-rags-mcp-k0602 — a `.rake` file is chunked as the Rake DSL: one
   // `function` chunk per task / multitask / file / rule, addressed by its namespace-qualified
   // Rake name (`billing:sync`), `desc` attached; a chunking-2 index holds a `.rake` file

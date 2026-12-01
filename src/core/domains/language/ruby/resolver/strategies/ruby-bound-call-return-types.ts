@@ -23,8 +23,9 @@ import {
 } from "../../../../../contracts/types/codegraph.js";
 import type { RubyTypeRef } from "../../../../../contracts/types/language.js";
 import { rubyReceiverForm } from "../../type-ref.js";
+import { isModuleOnlyConstant } from "./ruby-active-record-return-types.js";
 import { qualifyFactTypeName } from "./ruby-fact-type-qualification.js";
-import { returnTypeOf } from "./ruby-member-return-types.js";
+import { includerAgreement, returnTypeOf } from "./ruby-member-return-types.js";
 import { selfMemberReturnType } from "./ruby-return-facts.js";
 import { lookupRubySymbolsByShortName } from "./short-name-lookup.js";
 
@@ -173,15 +174,25 @@ export function receiverWriteOf(
  * unqualified answer is qualified from.
  */
 function receiverCallReturnType(
-  receiverType: RubyTypeRef & { name: string },
+  receiverType: NominalRubyTypeRef,
   member: string,
   ctx: CallContext,
 ): RubyTypeRef | undefined {
-  return qualifyFactTypeName(rubyReceiverForm(returnTypeOf(receiverType, member, ctx)), receiverType.name, ctx);
+  const declared = returnTypeOf(receiverType, member, ctx);
+  if (declared !== undefined) return qualifyFactTypeName(rubyReceiverForm(declared), receiverType.name, ctx);
+  // A MODULE names no class of its own: a parameter typed with a concern (`@actor` an `Actor`)
+  // holds an includer's instance, and the includers' declarations are where its members live
+  // (`User#firm`, `Employee#firm`). Where every includer that declares the member agrees, that
+  // is the answer; the flat map stays out of it either way (bd tea-rags-mcp-82c5q — with the
+  // pass typing the parameter, `firm = @actor.firm` lost `Firm#clients`).
+  if (!isModuleOnlyConstant(receiverType.name, ctx)) return undefined;
+  return includerAgreement(receiverType.name, receiverType.form, member, ctx) ?? undefined;
 }
 
 /** A class or instance ref — the one shape that names a single constant. */
-function isNominalRubyTypeRef(ref: RubyTypeRef): ref is RubyTypeRef & { name: string } {
+type NominalRubyTypeRef = RubyTypeRef & { name: string; form: "instance" | "class" };
+
+function isNominalRubyTypeRef(ref: RubyTypeRef): ref is NominalRubyTypeRef {
   return ref.form === "class" || ref.form === "instance";
 }
 

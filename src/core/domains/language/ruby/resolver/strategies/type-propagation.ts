@@ -79,7 +79,7 @@ import {
 } from "./ruby-bound-call-return-types.js";
 import { rubyConsensusMemberType } from "./ruby-consensus-member-type.js";
 import { RUBY_DUCK_VOCAB } from "./ruby-duck-vocabulary.js";
-import { declaredReturnTypeOf, returnTypeOf } from "./ruby-member-return-types.js";
+import { declaredReturnTypeOf, includerAgreement, returnTypeOf } from "./ruby-member-return-types.js";
 import { declaredReturnType } from "./ruby-return-facts.js";
 import { frameworkAnswersMember } from "./ruby-type-member-lookup.js";
 import { conventionReceiverType, nullaryReceiverType, selfCallReceiverType } from "./ruby-unbound-receiver-types.js";
@@ -317,27 +317,6 @@ function schemaColumnReader(owners: readonly string[], member: string, ctx: Call
     .lookupByShortName(member, { includeSchemaColumns: true })
     .filter((def) => ids.has(def.symbolId));
   return defs.length > 0 && defs.every((def) => def.isSchemaColumn === true);
-}
-
-/**
- * What a MODULE's includers declare for `member`, when every includer that
- * declares it declares the same type; `null` otherwise.
- */
-function includerAgreement(
-  owner: string,
-  form: NominalTypeRef["form"],
-  member: string,
-  ctx: CallContext,
-): RubyTypeRef | null {
-  const agreed = new Set<string>();
-  let answered: RubyTypeRef | null = null;
-  for (const includer of ctx.includedBy?.[owner] ?? []) {
-    const value = declaredReturnTypeOf({ form, name: includer }, member, ctx);
-    if (value === null) continue;
-    agreed.add(JSON.stringify(value));
-    answered = value;
-  }
-  return agreed.size === 1 ? answered : null;
 }
 
 /**

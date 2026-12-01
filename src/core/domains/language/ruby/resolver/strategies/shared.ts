@@ -17,9 +17,15 @@ import {
   type AmbiguousResolveMode,
   type CallContext,
   type SymbolDefinition,
+  type SymbolDefinitionKind,
   type SymbolResolutionTarget,
 } from "../../../../../contracts/types/codegraph.js";
-import { splitReceiverHops, stripCallArgs } from "../../../kernel/index.js";
+import {
+  nearestScopedTypeName,
+  splitReceiverHops,
+  stripCallArgs,
+  type LexicalScopeTypePorts,
+} from "../../../kernel/index.js";
 import { ZEITWERK_PREFIX } from "../../zeitwerk-import-marker.js";
 import {
   linearizeAncestors,
@@ -1056,6 +1062,37 @@ function targetIsAbstractStub(target: SymbolResolutionTarget, hook: string, ctx:
   );
 }
 
+/** Class and module definitions — what `symbolTable.lookup(qualified, { kinds })` keeps. */
+const CLASS_KIND: ReadonlySet<SymbolDefinitionKind> = new Set(["class"]);
+
+/**
+ * Ruby's lexical scope for a BARE type name, as the naming convention reads it (bd
+ * tea-rags-mcp-2m83f.32.1): every namespace prefix of the caller's scope, innermost first,
+ * then the top level. A compact `class A::B::C` is ONE scope segment that names three levels,
+ * and is walked as if nested — the name names an object's class, not a constant reference, so
+ * the nearest namespace is the evidence, not Ruby's stricter compact-form nesting. Only a
+ * declared CLASS answers: a namespace module of the same name is never the class of an instance.
+ */
+const RUBY_LEXICAL_SCOPE_PORTS: LexicalScopeTypePorts<CallContext> = Object.freeze({
+  scopeChain: (ctx: CallContext) => {
+    const segments = ctx.callerScope.flatMap((scope) => scope.split("::"));
+    const chain: string[] = [];
+    for (let i = segments.length; i > 0; i--) chain.push(segments.slice(0, i).join("::"));
+    chain.push("");
+    return chain;
+  },
+  typesDeclaredIn: (name: string, scope: string, ctx: CallContext) => {
+    const qualified = scope.length === 0 ? name : `${scope}::${name}`;
+    const declared = ctx.symbolTable.lookup(qualified, { kinds: CLASS_KIND }).some((def) => isRubyPath(def.relPath));
+    return declared ? [qualified] : [];
+  },
+});
+
+/** The class a BARE type name reaches from the caller's scope — {@link RUBY_LEXICAL_SCOPE_PORTS}, or `undefined` on a miss or a tie. */
+export function rubyNearestScopedTypeName(name: string, ctx: CallContext): string | undefined {
+  return nearestScopedTypeName(name, ctx, RUBY_LEXICAL_SCOPE_PORTS);
+}
+
 function resolveTypeMethodInternal(
   typeName: string,
   member: string,
@@ -1068,6 +1105,17 @@ function resolveTypeMethodInternal(
   if (visited.has(typeName)) return null;
   visited.add(typeName);
   const targetFile = resolveConstant(typeName, ctx);
+  // A BARE name the constant lookup cannot place — `TaxReturn` for `TaxPreparation::TaxReturn`,
+  // the spelling a parameter's callers give it — read from the caller's nearest namespace, one
+  // level per NAME: under a compact `class A::B::C` the lookup's prefixes take the one segment
+  // for a level and name nothing, while the naming convention found the class from here (bd
+  // tea-rags-mcp-l14-regression). The name as written stays when nothing nearer declares it.
+  if (targetFile === null && !typeName.includes("::")) {
+    const nearest = rubyNearestScopedTypeName(typeName, ctx);
+    if (nearest !== undefined && nearest !== typeName) {
+      return resolveTypeMethodInternal(nearest, member, ctx, mode, visited, symbolIdFilter, side);
+    }
+  }
 
   // When the class's own file cannot be resolved (e.g. reopened across N>1
   // files so resolveConstant returns null) but classAncestors is present,

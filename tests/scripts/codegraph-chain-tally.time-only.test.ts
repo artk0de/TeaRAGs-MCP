@@ -791,6 +791,225 @@ describe("codegraph-chain-tally callerParams through a shared splat service entr
 });
 
 /**
+ * bd tea-rags-mcp-82c5q — the monolith's R14 measurement (7512e068a) lost `firm.clients` →
+ * `Firm#clients` (four sites) and `firm.site_enabled?` once the pass typed the service's
+ * parameter: `firm = @actor.firm` reads its type off the written receiver `@actor`, now typed
+ * with the callers' `Actor` — a CONCERN whose own chain declares no `firm`. A typed receiver
+ * whose class declares nothing decides "no type" (bd tea-rags-mcp-0qaht.56), and the local lost
+ * the type the flat map had given it. A module's members live on its includers: where every
+ * includer that declares the member agrees, that is its type. The local is named `office` so
+ * no naming convention types it, and `firm` is defined twice, so the flat map stays out.
+ */
+describe("codegraph-chain-tally callerParams — a written receiver typed with a concern (82c5q)", () => {
+  let corpus: string;
+
+  function write(relPath: string, content: string): void {
+    const absolute = join(corpus, relPath);
+    mkdirSync(dirname(absolute), { recursive: true });
+    writeFileSync(absolute, content, "utf8");
+  }
+
+  beforeAll(() => {
+    corpus = mkdtempSync(join(tmpdir(), "chain-tally-concern-receiver-"));
+    write(
+      "db/schema.rb",
+      [
+        "ActiveRecord::Schema.define(version: 1) do",
+        '  create_table "firms" do |t|',
+        '    t.boolean "site_enabled"',
+        "  end",
+        '  create_table "clients" do |t|',
+        '    t.integer "firm_id"',
+        "  end",
+        "end",
+        "",
+      ].join("\n"),
+    );
+    write("app/models/firm.rb", ["class Firm < ApplicationRecord", "  has_many :clients", "end", ""].join("\n"));
+    write("app/models/client.rb", ["class Client < ApplicationRecord", "  belongs_to :firm", "end", ""].join("\n"));
+    write("lib/concerns/actor.rb", ["module Actor", "  def actor_identity", "  end", "end", ""].join("\n"));
+    // Two definitions of a `firm` reader: the flat map's `firm` may not answer for a known receiver.
+    write(
+      "app/models/office.rb",
+      ["class Office < ApplicationRecord", "  def firm", "    Firm.first", "  end", "end", ""].join("\n"),
+    );
+    write(
+      "app/models/branch.rb",
+      ["class Branch < ApplicationRecord", "  def firm", "    nil", "  end", "end", ""].join("\n"),
+    );
+    write(
+      "app/models/user.rb",
+      ["class User < ApplicationRecord", "  include Actor", "  belongs_to :firm", "end", ""].join("\n"),
+    );
+    write(
+      "app/models/employee.rb",
+      ["class Employee < ApplicationRecord", "  include Actor", "  belongs_to :firm", "end", ""].join("\n"),
+    );
+    write(
+      "app/services/get_available.rb",
+      [
+        "module Crm",
+        "  module Clients",
+        "    class GetAvailable",
+        "      def initialize(actor)",
+        "        @actor = actor",
+        "      end",
+        "",
+        "      def perform",
+        "        office = @actor.firm",
+        "        office.clients",
+        "        office.site_enabled?",
+        "      end",
+        "    end",
+        "  end",
+        "end",
+        "",
+      ].join("\n"),
+    );
+    write(
+      "app/controllers/x_controller.rb",
+      [
+        "class XController < ActionController::Base",
+        "  # @return [Actor]",
+        "  def current_actor",
+        "    nil",
+        "  end",
+        "",
+        "  def go",
+        "    Crm::Clients::GetAvailable.new(current_actor).perform",
+        "  end",
+        "end",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  afterAll(() => {
+    rmSync(corpus, { recursive: true, force: true });
+  });
+
+  const edgesOf = async (callText: string): Promise<{ kind: string; target: string | null }[]> => {
+    const harness = await run(corpus, "ruby", null, Number.MAX_SAFE_INTEGER, true, true, {
+      timeOnly: true,
+      callerParams: true,
+    });
+    const row = harness.rows.find((candidate) => candidate.callText === callText);
+    return (row?.runnerEdges ?? []).map((edge) => ({ kind: edge.edgeKind ?? "exact", target: edge.targetSymbolId }));
+  };
+
+  it("a local read off a concern-typed receiver takes the includers' agreed type", async () => {
+    expect(await edgesOf("office.clients")).toEqual([{ kind: "exact", target: "Firm#clients" }]);
+  }, 60_000);
+
+  it("and reaches the schema reader through it", async () => {
+    expect(await edgesOf("office.site_enabled?")).toEqual([{ kind: "exact", target: "Firm#site_enabled?" }]);
+  }, 60_000);
+});
+
+/**
+ * bd tea-rags-mcp-ikvmh — the same measurement lost `tax_return.preparation_state` →
+ * `TaxPreparation::TaxReturn#preparation_state` once the caller pass typed the parameter: the
+ * pass spells the class as the callers' association did (`TaxReturn`, bare), the helper is a
+ * COMPACT `class TaxPreparation::Reminders::…` — one scope segment naming three levels — and
+ * the typed walk's constant lookup takes that segment for one level and finds no class. The
+ * naming convention, reading the nearest namespace one level per NAME, had answered before the
+ * pass typed the receiver; the typed walk reads it the same way now.
+ */
+describe("codegraph-chain-tally callerParams — a caller-typed bare name under a compact scope (ikvmh)", () => {
+  let corpus: string;
+
+  function write(relPath: string, content: string): void {
+    const absolute = join(corpus, relPath);
+    mkdirSync(dirname(absolute), { recursive: true });
+    writeFileSync(absolute, content, "utf8");
+  }
+
+  beforeAll(() => {
+    corpus = mkdtempSync(join(tmpdir(), "chain-tally-bare-name-"));
+    write(
+      "db/schema.rb",
+      [
+        "ActiveRecord::Schema.define(version: 1) do",
+        '  create_table "tax_returns" do |t|',
+        '    t.string "preparation_state"',
+        "  end",
+        '  create_table "organizers" do |t|',
+        '    t.integer "tax_return_id"',
+        "  end",
+        "end",
+        "",
+      ].join("\n"),
+    );
+    // A `tax_return.rb` elsewhere keeps the Zeitwerk fallback from placing the bare name.
+    write("app/lib/tax_return.rb", ["module Reporting", "  class TaxReturn", "  end", "end", ""].join("\n"));
+    write(
+      "app/models/tax_preparation/tax_return.rb",
+      [
+        "module TaxPreparation",
+        "  class TaxReturn < ApplicationRecord",
+        "    attribute :preparation_state, String.to_type",
+        "  end",
+        "end",
+        "",
+      ].join("\n"),
+    );
+    write(
+      "app/models/tax_preparation/organizer.rb",
+      [
+        "module TaxPreparation",
+        "  class Organizer < ApplicationRecord",
+        "    belongs_to :tax_return",
+        "  end",
+        "end",
+        "",
+      ].join("\n"),
+    );
+    write(
+      "app/helpers/reminder_helper.rb",
+      [
+        "class TaxPreparation::Reminders::DocumentSummaryReminderHelper",
+        "  def self.show(tax_return:)",
+        "    tax_return.preparation_state",
+        "  end",
+        "end",
+        "",
+      ].join("\n"),
+    );
+    write(
+      "app/controllers/x_controller.rb",
+      [
+        "class XController < ActionController::Base",
+        "  def go",
+        "    organizer = TaxPreparation::Organizer.first",
+        "    TaxPreparation::Reminders::DocumentSummaryReminderHelper.show(tax_return: organizer.tax_return)",
+        "  end",
+        "end",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  afterAll(() => {
+    rmSync(corpus, { recursive: true, force: true });
+  });
+
+  const edgesOf = async (callText: string): Promise<{ kind: string; target: string | null }[]> => {
+    const harness = await run(corpus, "ruby", null, Number.MAX_SAFE_INTEGER, true, true, {
+      timeOnly: true,
+      callerParams: true,
+    });
+    const row = harness.rows.find((candidate) => candidate.callText === callText);
+    return (row?.runnerEdges ?? []).map((edge) => ({ kind: edge.edgeKind ?? "exact", target: edge.targetSymbolId }));
+  };
+
+  it("the parameter's bare class is read from the caller's nearest namespace", async () => {
+    expect(await edgesOf("tax_return.preparation_state")).toEqual([
+      { kind: "exact", target: "TaxPreparation::TaxReturn#preparation_state" },
+    ]);
+  }, 60_000);
+});
+
+/**
  * bd tea-rags-mcp-c6xuu — the three counting paths pkfi7 left the harness
  * short of. Production resolves a dispatch-table site (`CallRef.dispatch`,
  * which the Python dict-table walker emits, bd pbwd) through `resolveDispatch`

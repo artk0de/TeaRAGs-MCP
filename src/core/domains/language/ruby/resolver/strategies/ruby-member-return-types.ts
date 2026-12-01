@@ -100,6 +100,27 @@ export function declaredReturnTypeOf(recv: RubyTypeRef, member: string, ctx: Cal
 }
 
 /**
+ * What a MODULE's includers declare for `member`, when every includer that
+ * declares it declares the same type; `null` otherwise.
+ */
+export function includerAgreement(
+  owner: string,
+  form: NominalTypeRef["form"],
+  member: string,
+  ctx: CallContext,
+): RubyTypeRef | null {
+  const agreed = new Set<string>();
+  let answered: RubyTypeRef | null = null;
+  for (const includer of ctx.includedBy?.[owner] ?? []) {
+    const value = declaredReturnTypeOf({ form, name: includer }, member, ctx);
+    if (value === null) continue;
+    agreed.add(JSON.stringify(value));
+    answered = value;
+  }
+  return agreed.size === 1 ? answered : null;
+}
+
+/**
  * The ONE authority for "what type does calling `member` on a receiver of type
  * `recv` yield" (bd tea-rags-mcp-j9xpf — same single-authority discipline as
  * `ivarTypeName`). Every reader — the chain engine's hop walk and the
