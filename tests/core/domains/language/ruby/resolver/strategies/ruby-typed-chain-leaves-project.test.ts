@@ -713,6 +713,37 @@ describe("Ruby dynamic fan — a typed chain whose hop leaves the project (6vpb3
 
     // Of two classes a bare spelling may denote inside one namespace, the nesting's first hit is
     // the service namesake; the one that DECLARES the member is the model.
+    // bd tea-rags-mcp-furdj — `signature_request = @document.signature_request; signature_request
+    // .placeholders`: the bound-call fact is the FLAT map's bare `SignatureRequest`, annotated on
+    // the one definition of the member — `TaxPreparation::Document#signature_request` — and
+    // names nothing at the top level, so the local stayed untyped and nineteen namesakes stood.
+    it("a flat return fact's bare class is read from the class that defines the member", () => {
+      const signatureRequest = "TaxPreparation::Document::SignatureRequest";
+      const symbolTable = table([
+        sym("TaxPreparation::Document", "app/models/tax_preparation/document.rb"),
+        sym("TaxPreparation::Document#signature_request", "app/models/tax_preparation/document.rb"),
+        sym(signatureRequest, "app/models/tax_preparation/document/signature_request.rb"),
+        sym(`${signatureRequest}#placeholders`, "app/models/tax_preparation/document/signature_request.rb"),
+        sym("Client#placeholders", "app/models/client.rb"),
+        sym(
+          "TaxPreparation::Document::SignatureTemplate#placeholders",
+          "app/models/tax_preparation/document/signature_template.rb",
+        ),
+      ]);
+      const context: CallContext = {
+        callerFile: "app/services/tax_preparation/documents/prepare_for_signature.rb",
+        callerScope: ["TaxPreparation::Documents::PrepareForSignature"],
+        imports: [],
+        symbolTable,
+        // The walker keeps the bare spelling of the assignment's call, and the flat fact.
+        localCallBindings: { signature_request: "signature_request" },
+        callResultBindings: { signature_request: [{ line: 1, callee: "signature_request" }] },
+        functionReturnTypes: { signature_request: "SignatureRequest" },
+      };
+      const exact = new RubyCallResolver().resolve(call("signature_request", "placeholders"), context);
+      expect(exact?.targetSymbolId).toBe(`${signatureRequest}#placeholders`);
+    });
+
     // bd tea-rags-mcp-qbc8x — `current(id).client_access_right`: a self-call WITH an argument
     // typed nothing, the enum reader went through the name match, and four namesakes came
     // along. The fact does not depend on the argument: the reader resolves exactly.

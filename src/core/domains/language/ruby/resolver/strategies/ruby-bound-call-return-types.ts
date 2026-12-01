@@ -25,6 +25,7 @@ import type { RubyTypeRef } from "../../../../../contracts/types/language.js";
 import { rubyReceiverForm } from "../../type-ref.js";
 import { returnTypeOf } from "./ruby-member-return-types.js";
 import { selfMemberReturnType } from "./ruby-return-facts.js";
+import { lookupRubySymbolsByShortName } from "./short-name-lookup.js";
 
 /**
  * The type a receiver BOUND TO A METHOD CALL carries — `result = Svc.call(…)`
@@ -87,7 +88,27 @@ export function boundCallReturnTypeVia(
     if (owned === undefined || isNominalRubyTypeRef(owned)) return owned;
   }
   const derived = rubyReceiverForm(boundCallTypeRef(binding, ctx));
-  return qualifyFactTypeName(derived, boundCallFactOwner(binding, ctx), ctx);
+  const qualified = qualifyFactTypeName(derived, boundCallFactOwner(binding, ctx), ctx);
+  // The flat map's fact was annotated on SOME definition of the member; where the
+  // project defines it once, that definition's class is the scope its bare class
+  // name is read from (bd tea-rags-mcp-furdj).
+  return qualified === derived ? qualifyFactTypeName(derived, flatFactOwner(binding, ctx) ?? "", ctx) : qualified;
+}
+
+/**
+ * The one type that defines `member` in the project, when the project defines it
+ * once — the scope a FLAT return fact's unqualified class name is read from. The
+ * flat `functionReturnTypes` map carries no owner; with two definitions the
+ * annotation could describe either, and nothing is claimed.
+ */
+function flatFactOwner(member: string, ctx: CallContext): string | undefined {
+  const owners = new Set<string>();
+  for (const def of lookupRubySymbolsByShortName(ctx, member, { role: "callee" })) {
+    const cut = Math.max(def.symbolId.lastIndexOf("#"), def.symbolId.lastIndexOf("."));
+    const owner = cut > 0 ? def.symbolId.slice(0, cut) : "";
+    if (owner.length > 0) owners.add(owner);
+  }
+  return owners.size === 1 ? [...owners][0] : undefined;
 }
 
 /** The receiver-chain fold a bound call's written receiver is typed by. */

@@ -226,6 +226,10 @@ export const capability: LanguageCapability = {
   // is asked, the one that declares the member answering (bd tea-rags-mcp-j9thb,
   // ag8ww, k7l81). A self-call WITH arguments (`current(id)`) types its receiver
   // by the caller's return fact as the nullary call does (bd tea-rags-mcp-qbc8x).
+  // A FLAT return fact's bare class is read from the one type that defines
+  // the member (bd tea-rags-mcp-furdj); a constructor's keyword argument types
+  // `initialize`, and `@ivar = <param>` copies take the callers' types (bd
+  // tea-rags-mcp-k7l81).
   // chunking 3: bd tea-rags-mcp-k0602 — a `.rake` file is chunked as the Rake DSL: one
   // `function` chunk per task / multitask / file / rule, addressed by its namespace-qualified
   // Rake name (`billing:sync`), `desc` attached; a chunking-2 index holds a `.rake` file
