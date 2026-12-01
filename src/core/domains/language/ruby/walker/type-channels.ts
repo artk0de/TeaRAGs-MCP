@@ -45,7 +45,13 @@ export function attachRubyTypeChannels(
   //   1. Body inference: last-expression constructor (`def build; Widget.new; end`).
   //   2. YARD `@return [T]` via the store's return facts (brg9).
   const bodyReturnTypes = trackTypes ? collectRubyBodyReturnTypes(root, catalogue) : {};
-  const returnTypes = { ...bodyReturnTypes, ...store.returnTypeByMethod() };
+  // `attribute` casts are read under their owner only (`structuredReturnTypes`): two
+  // owners casting the same reader name to different classes would otherwise put
+  // the last one into every bare reading of that name (bd tea-rags-mcp-kd3te).
+  const returnTypes = {
+    ...bodyReturnTypes,
+    ...store.returnTypeByMethod(new Set(["attribute-cast"])),
+  };
   if (Object.keys(returnTypes).length > 0) out.functionReturnTypes = returnTypes;
   // RTA instantiation SITES (bd tea-rags-mcp-pffv, 0qaht.65): the consts this
   // file instantiates (`Klass.new` / factory / finder) with the nesting each

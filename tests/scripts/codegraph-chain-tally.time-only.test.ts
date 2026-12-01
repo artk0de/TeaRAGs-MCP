@@ -705,6 +705,92 @@ describe("codegraph-chain-tally callerParams through a self-instantiating entry 
 });
 
 /**
+ * bd tea-rags-mcp-k7l81, the monolith's own shape — a SHARED entry (`KindOfService.call(*args,
+ * **kwargs)` → `new(*args, **kwargs).call`) reached on the service's constant, the constructor
+ * taking POSITIONAL parameters. The site resolves to the hook (`Type#perform`); the entry's
+ * instance template (`KindOfService#call`) names the entry, the constant receiver the class,
+ * and a pure splat entry forwards positionals in order.
+ */
+describe("codegraph-chain-tally callerParams through a shared splat service entry (k7l81)", () => {
+  let corpus: string;
+
+  function write(relPath: string, content: string): void {
+    const absolute = join(corpus, relPath);
+    mkdirSync(dirname(absolute), { recursive: true });
+    writeFileSync(absolute, content, "utf8");
+  }
+
+  beforeAll(() => {
+    corpus = mkdtempSync(join(tmpdir(), "chain-tally-shared-entry-"));
+    write(
+      "lib/kind_of_service.rb",
+      [
+        "module KindOfService",
+        "  def self.call(*args, **kwargs)",
+        "    new(*args, **kwargs).call",
+        "  end",
+        "",
+        "  def call",
+        "    perform",
+        "  end",
+        "",
+        "  def perform",
+        "    raise NotImplementedError",
+        "  end",
+        "end",
+        "",
+      ].join("\n"),
+    );
+    write("app/account.rb", ["class Account < ApplicationRecord", "  has_many :aliases", "end", ""].join("\n"));
+    write("app/alias.rb", ["class Alias < ApplicationRecord", "end", ""].join("\n"));
+    write("app/exporter.rb", ["class Exporter", "  def build", "  end", "end", ""].join("\n"));
+    write(
+      "app/service.rb",
+      [
+        "class Service",
+        "  include KindOfService",
+        "",
+        "  def initialize(user, account)",
+        "    @user = user",
+        "    @account = account",
+        "  end",
+        "",
+        "  def perform",
+        "    @account.aliases.build",
+        "  end",
+        "end",
+        "",
+      ].join("\n"),
+    );
+    write(
+      "app/caller.rb",
+      ["class Starter", "  def go", "    Service.call(current_user, Account.new)", "  end", "end", ""].join("\n"),
+    );
+  });
+
+  afterAll(() => {
+    rmSync(corpus, { recursive: true, force: true });
+  });
+
+  const buildEdges = async (callerParams: boolean): Promise<(string | null)[]> => {
+    const harness = await run(corpus, "ruby", null, Number.MAX_SAFE_INTEGER, true, true, {
+      timeOnly: true,
+      callerParams,
+    });
+    const row = harness.rows.find((candidate) => candidate.callText === "@account.aliases.build");
+    return (row?.runnerEdges ?? []).map((edge) => edge.targetSymbolId);
+  };
+
+  it("without the pass the untyped ivar fans `build` out to the namesake", async () => {
+    expect(await buildEdges(false)).toEqual(["Exporter#build"]);
+  }, 60_000);
+
+  it("with the pass the entry's positional arguments type the ivar: `build` on the relation reaches nothing", async () => {
+    expect(await buildEdges(true)).toEqual([]);
+  }, 60_000);
+});
+
+/**
  * bd tea-rags-mcp-c6xuu — the three counting paths pkfi7 left the harness
  * short of. Production resolves a dispatch-table site (`CallRef.dispatch`,
  * which the Python dict-table walker emits, bd pbwd) through `resolveDispatch`

@@ -152,10 +152,17 @@ export class TypeFactStore {
     return out;
   }
 
-  returnTypeByMethod(): Record<string, string> {
+  /**
+   * The flat bare-name map — the LAST return fact of a method name wins. A source
+   * whose facts are read only under their owner (`excludeSources`) stays out of
+   * it: two owners casting the same reader name to different classes would
+   * otherwise put a coin flip into every bare reading of that name.
+   */
+  returnTypeByMethod(excludeSources?: ReadonlySet<string>): Record<string, string> {
     const out: Record<string, string> = createIdentifierRecord();
     for (const f of this.resolvedFacts) {
       if (f.kind !== "return" || !f.methodName) continue;
+      if (f.source !== undefined && excludeSources?.has(f.source)) continue;
       const type = refToName(f.type);
       if (type !== undefined) out[f.methodName] = type;
     }

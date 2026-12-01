@@ -74,17 +74,34 @@ describe("TypeFactStore — the injected order governs EVERY ranked read", () =>
 });
 
 describe("RubyTypeFactStore shim", () => {
-  it("states the seven Ruby ranks and applies them when no order is passed", () => {
+  it("states the eight Ruby ranks and applies them when no order is passed", () => {
     expect(RUBY_TYPE_SOURCE_ORDER).toEqual([
       "sorbet",
       "rbs",
       "yard",
       "associations",
+      "attribute-cast",
       "draper",
       "body-last-expr",
       "ast",
     ]);
     const store = RubyTypeFactStore.fromFacts([returnFact("ast", "A"), returnFact("yard", "Y")]);
     expect(store.structuredReturnTypesMap()["A#m"]).toEqual({ form: "instance", name: "Y" });
+  });
+
+  // bd tea-rags-mcp-kd3te — the flat bare-name map is last-writer-wins; a source read only
+  // under its owner stays out of it when the language asks.
+  it("returnTypeByMethod leaves an excluded source out of the flat map and keeps it under its owner", () => {
+    const store = RubyTypeFactStore.fromFacts([
+      { ...returnFact("attribute-cast", "Question::Condition"), methodName: "display_conditions", symbolScope: ["Q"] },
+      { ...returnFact("attribute-cast", "Section::Condition"), methodName: "display_conditions", symbolScope: ["S"] },
+      returnFact("yard", "Y"),
+    ]);
+    expect(store.returnTypeByMethod()).toEqual({ display_conditions: "Section::Condition", m: "Y" });
+    expect(store.returnTypeByMethod(new Set(["attribute-cast"]))).toEqual({ m: "Y" });
+    expect(store.structuredReturnType(["Q"], "display_conditions")).toEqual({
+      form: "instance",
+      name: "Question::Condition",
+    });
   });
 });

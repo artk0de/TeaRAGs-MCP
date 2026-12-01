@@ -181,7 +181,13 @@ function emitMacroReturnFact(
   if (accessor === null) return;
   const type = returnTypeForShape(args, shape, scope);
   if (type === undefined) return;
-  out.push({ kind: "return", source: "associations", symbolScope: [...scope], methodName: accessor, type });
+  out.push({
+    kind: "return",
+    source: shape === "attribute-cast" ? "attribute-cast" : "associations",
+    symbolScope: [...scope],
+    methodName: accessor,
+    type,
+  });
 }
 
 /**

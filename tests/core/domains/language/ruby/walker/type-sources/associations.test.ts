@@ -265,6 +265,33 @@ describe("rubyAssociationTypeSource — attribute cast (attribute-cast)", () => 
     expect(facts.filter((f) => f.methodName === "amount")).toEqual([]);
   });
 
+  // bd tea-rags-mcp-kd3te — two owners casting the same reader name to different classes: the
+  // flat bare-name map is last-writer-wins, so the cast is read under its owner only.
+  it("the cast is read under its owner only: tagged `attribute-cast`, kept out of the flat map", () => {
+    const code = [
+      "module TaxPreparation::OrganizerTemplate",
+      "  class Question",
+      "    attribute :display_conditions, Question::Condition.to_type",
+      "  end",
+      "  class Section",
+      "    attribute :display_conditions, Section::Condition.to_type",
+      "  end",
+      "end",
+    ].join("\n");
+    const facts = rubyAssociationTypeSource.extract(makeInput(code));
+    expect(facts.map((f) => [f.source, f.symbolScope.join("::"), f.methodName])).toEqual([
+      ["attribute-cast", "TaxPreparation::OrganizerTemplate::Question", "display_conditions"],
+      ["attribute-cast", "TaxPreparation::OrganizerTemplate::Section", "display_conditions"],
+    ]);
+    const store = RubyTypeFactStore.fromFacts(facts);
+    expect(store.returnTypeByMethod()).toEqual({ display_conditions: "Section::Condition" });
+    expect(store.returnTypeByMethod(new Set(["attribute-cast"]))).toEqual({});
+    expect(Object.keys(store.structuredReturnTypesMap())).toEqual([
+      "TaxPreparation::OrganizerTemplate::Question#display_conditions",
+      "TaxPreparation::OrganizerTemplate::Section#display_conditions",
+    ]);
+  });
+
   it("a column symbol → the column's value class", () => {
     const facts = returnFacts(["class Firm", "  attribute :token, :string", "end"].join("\n"));
     expect(facts.find((f) => f.methodName === "token")?.type).toEqual({ form: "instance", name: "String" });

@@ -19,6 +19,7 @@ export const RUBY_TYPE_SOURCE_ORDER: readonly string[] = [
   "rbs",
   "yard",
   "associations",
+  "attribute-cast",
   "draper",
   "body-last-expr",
   "ast",

@@ -244,7 +244,9 @@ export const capability: LanguageCapability = {
   // `initialize` by name (bd tea-rags-mcp-k7l81). A fact's RELATIVE class name
   // (`Question::Condition` inside `…::Question`) reads from the declaring scope
   // (bd tea-rags-mcp-kd3te); a relation the annotation names without its model
-  // is the fan's relation, not a typed receiver (bd tea-rags-mcp-51j76).
+  // is the fan's relation, not a typed receiver (bd tea-rags-mcp-51j76). An
+  // `attribute` cast is read under its owner only, never in the flat bare-name
+  // map (bd tea-rags-mcp-kd3te, 2h59t).
   // chunking 3: bd tea-rags-mcp-k0602 — a `.rake` file is chunked as the Rake DSL: one
   // `function` chunk per task / multitask / file / rule, addressed by its namespace-qualified
   // Rake name (`billing:sync`), `desc` attached; a chunking-2 index holds a `.rake` file

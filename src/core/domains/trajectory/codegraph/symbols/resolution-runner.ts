@@ -1035,42 +1035,72 @@ export class CallEdgeResolutionRunner {
         ...(targets.length > 1 ? { arms: targets.length } : {}),
       };
       for (const target of targets) out.push({ target, ...args });
-      for (const init of this.keywordForwardingInitializers(targets, symbolTable)) {
+      for (const init of this.constructorForwarding(targets, symbolTable, call)) {
         const keyword = Object.fromEntries(
           Object.entries(args.keyword ?? {}).filter(([name]) => init.keywords.includes(name)),
         );
-        if (Object.keys(keyword).length > 0) out.push({ target: init.symbolId, positional: [], keyword });
+        const positional = init.positional ? (args.positional ?? []) : [];
+        if (positional.length > 0 || Object.keys(keyword).length > 0) {
+          // The argument count rides along: the fold binds positionals only under it.
+          out.push({
+            target: init.symbolId,
+            positional,
+            keyword,
+            ...(call.argCount === undefined ? {} : { argCount: call.argCount }),
+            ...(call.hasKwargSplat === true ? { hasKwargSplat: true } : {}),
+          });
+        }
       }
     });
     return out;
   }
 
+  /** A receiver spelled as a constant (`Ns::Type`): the class a service entry was called on. */
+  private static readonly CONSTANT_RECEIVER = /^[A-Z]\w*(?:::[A-Z]\w*)*$/;
+
   /**
-   * The constructors a service entry hands this site's KEYWORD arguments to by
-   * name (bd tea-rags-mcp-k7l81). An entry that self-instantiates — `self.call(*args,
-   **kwargs)` → `new(*args, **kwargs).call` — is reached at its own call sites as
-   * `Type.call(…)`, or as the hook its template redirects to (`Type#perform`); either
-   * way `Type#initialize` receives the site's keywords under their own names. A
-   * positional argument is not followed: the entry may reorder or add those. Only the
-   * keywords `initialize` declares come back, each with the entry's own symbol.
+   * The constructors a service entry hands this site's arguments to (bd
+   * tea-rags-mcp-k7l81). An entry that self-instantiates is reached at its call
+   * sites as itself (`Type.call(…)`) or as the hook its template redirects to
+   * (`Type#perform`); either way `Type#initialize` receives what the entry
+   * forwards to `new`. The site's KEYWORD arguments arrive under their own names
+   * whenever `initialize` declares them. The POSITIONAL ones arrive in order only
+   * through a PURE forwarding entry — one that declares no positional parameter
+   * of its own and takes a splat (`KindOfService.call(*args, **kwargs)` →
+   * `new(*args, **kwargs).call`); an entry with parameters of its own may
+   * reorder or add them, and its positionals are not followed.
    */
-  private keywordForwardingInitializers(
+  private constructorForwarding(
     targets: readonly string[],
     symbolTable: GlobalSymbolTable,
-  ): { symbolId: string; keywords: readonly string[] }[] {
+    call: CallRef,
+  ): { symbolId: string; positional: boolean; keywords: readonly string[] }[] {
     if (this.runState.selfInstantiatingClassMethods.length === 0) return [];
-    const out: { symbolId: string; keywords: readonly string[] }[] = [];
+    const templates = this.runState.selfDispatchTemplates ?? {};
+    const out: { symbolId: string; positional: boolean; keywords: readonly string[] }[] = [];
     for (const target of targets) {
       for (const entry of this.runState.selfInstantiatingClassMethods) {
         const cut = entry.lastIndexOf(".");
         if (cut <= 0) continue;
-        const type = entry.slice(0, cut);
+        const entryMember = entry.slice(cut + 1);
+        const entryOwner = entry.slice(0, cut);
         const reachedDirectly = target === entry;
-        const reachedAsHook = this.runState.selfDispatchTemplates?.[entry] === target;
+        // A shared entry reaches its own instance template (`KindOfService#call`),
+        // whose hook is the target; the class the site named is its constant receiver.
+        // The map holds the hook's NAME; the target is its concrete definition.
+        const hookCut = Math.max(target.lastIndexOf("#"), target.lastIndexOf("."));
+        const targetMember = hookCut > 0 ? target.slice(hookCut + 1) : "";
+        const reachedAsHook =
+          templates[`${entryOwner}#${entryMember}`] !== undefined &&
+          templates[`${entryOwner}#${entryMember}`] === targetMember &&
+          CallEdgeResolutionRunner.CONSTANT_RECEIVER.test(call.receiver ?? "");
         if (!reachedDirectly && !reachedAsHook) continue;
+        const type = reachedDirectly ? entryOwner : (call.receiver ?? "").replace(/^::/, "");
+        const entryDef = symbolTable.lookup(entry).find((def) => def.symbolId === entry);
+        const pureForwarding = entryDef?.arity?.hasSplat === true && entryDef.arity.maxPositional === 0;
         const symbolId = `${type}#initialize`;
         const keywords = calleeShapeOf(this.runState, symbolTable, symbolId)?.keywords ?? [];
-        if (keywords.length > 0) out.push({ symbolId, keywords });
+        if (keywords.length > 0 || pureForwarding) out.push({ symbolId, positional: pureForwarding, keywords });
       }
     }
     return out;
