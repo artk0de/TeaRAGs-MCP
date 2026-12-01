@@ -34,6 +34,7 @@ export {
   isRubyPath,
   lookupRubySymbolsByShortName,
   isRubyWordLiteral,
+  projectSubtypesOf,
   receiverIsIndexAccess,
   receiverChainTailIsExternal,
   receiverChainTailMember,
@@ -50,6 +51,7 @@ export {
 } from "./shared.js";
 export { rubyMemberLookupRole } from "./short-name-lookup.js";
 export {
+  boundCallReturnType,
   ivarTypeName,
   receiverChainTailIsFrameworkProvided,
   typedChainLeavesProject,
@@ -58,6 +60,7 @@ export {
 export {
   createRubyTypeMemberLookup,
   frameworkAnswersMember,
+  frameworkMemberMisses,
   pinnedOrFrameworkMiss,
 } from "./ruby-type-member-lookup.js";
 export { resolveZeitwerkConstant, constantToFilePath, snakeCase } from "./zeitwerk.js";

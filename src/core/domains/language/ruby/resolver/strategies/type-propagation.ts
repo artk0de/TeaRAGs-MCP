@@ -60,6 +60,7 @@ import {
   propagateReceiverType,
   splitReceiverHops,
   stripCallArgs,
+  type NominalTypeRef,
   type ReceiverTypePorts,
 } from "../../../kernel/index.js";
 import { catalogueFor, RUBY_CORE_MEMBERS } from "../../dsl/index.js";
@@ -75,7 +76,7 @@ import { RUBY_DUCK_VOCAB } from "./ruby-duck-vocabulary.js";
 import { declaredReturnTypeOf, returnTypeOf } from "./ruby-member-return-types.js";
 import { declaredReturnType } from "./ruby-return-facts.js";
 import { conventionReceiverType, nullaryReceiverType } from "./ruby-unbound-receiver-types.js";
-import { lookupRubySymbolsByShortName, receiverChainTailMember } from "./shared.js";
+import { lookupRubySymbolsByShortName, projectSubtypesOf, receiverChainTailMember } from "./shared.js";
 
 export { isOwnAssignmentRightHandSide } from "./ruby-bound-call-return-types.js";
 export { CHAIN_MAX_HOPS_DEFAULT } from "../../../kernel/index.js";
@@ -277,7 +278,17 @@ export function typedChainLeavesProject(
       const value = declaredReturnTypeOf(arm, member, ctx);
       if (value !== null) declaredValues.push(value);
     }
-    // Nothing declares the member on any current type: an unknown provider, no evidence.
+    // Nothing declares the member on the current types' own chains: a SUBTYPE's declaration still
+    // says what it yields (bd tea-rags-mcp-j9thb — the root typed as the base class, the attachment
+    // declared on a subclass). No declaration anywhere below either: an unknown provider, no evidence.
+    if (declaredValues.length === 0) {
+      for (const arm of arms) {
+        for (const subtype of projectSubtypesOf(arm.name, ctx)) {
+          const value = declaredReturnTypeOf({ form: arm.form, name: subtype }, member, ctx);
+          if (value !== null) declaredValues.push(value);
+        }
+      }
+    }
     if (declaredValues.length === 0) return false;
     const staying = declaredValues.flatMap((value) => rubyProjectArms(value, ctx));
     if (staying.length === 0) return true;
@@ -286,13 +297,29 @@ export function typedChainLeavesProject(
   return false;
 }
 
-/** The class- and instance-valued types of `type` that the project declares — one, or such arms of a union. */
-function rubyProjectArms(type: RubyTypeRef | undefined, ctx: CallContext): RubyTypeRef[] {
+const isNominal = (ref: RubyTypeRef): ref is NominalTypeRef => ref.form === "class" || ref.form === "instance";
+
+/**
+ * The types of `type` the project declares and a call can stay on — one, or
+ * such arms of a union. A container of a project class stays as that class's
+ * CLASS: a relation answers its model's scopes and query methods, so a member
+ * on it is no evidence of leaving (bd tea-rags-mcp-51t5g:
+ * `payment.bills.by_recurring_invoices`). Any other container, and nil, is
+ * nothing in-project to call on.
+ */
+function rubyProjectArms(type: RubyTypeRef | undefined, ctx: CallContext): NominalTypeRef[] {
   if (type === undefined) return [];
-  const projectArms: RubyTypeRef[] = [];
+  const projectArms: NominalTypeRef[] = [];
+  const names = new Set<string>();
+  const keep = (arm: NominalTypeRef): void => {
+    if (names.has(arm.name)) return;
+    names.add(arm.name);
+    projectArms.push(arm);
+  };
   for (const arm of type.form === "union" ? type.members : [type]) {
-    if ((arm.form === "class" || arm.form === "instance") && isProjectDeclaredConstant(arm.name, ctx)) {
-      projectArms.push(arm);
+    if (isNominal(arm) && isProjectDeclaredConstant(arm.name, ctx)) keep(arm);
+    else if (arm.form === "container" && isNominal(arm.element) && isProjectDeclaredConstant(arm.element.name, ctx)) {
+      keep({ form: "class", name: arm.element.name });
     }
   }
   return projectArms;

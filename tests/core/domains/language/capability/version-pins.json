@@ -86,7 +86,7 @@
     },
     "walker": {
       "version": 12,
-      "digest": "sha256:1213f1cff86543d6ebe75463e7fbfd51368e8ae1d8798ad89a49ca13d89e0b87"
+      "digest": "sha256:141c04e9136b3c38b11983e14ba94be0eec9ca91d323d47da22723fa8203998c"
     }
   },
   "rust": {

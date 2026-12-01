@@ -149,6 +149,34 @@ export function receiverChainTailMember(receiver: string): string | null {
   return /^[a-z_]\w*[?!]?$/.test(last) ? last : null;
 }
 
+/**
+ * The project classes BELOW `name`: every class whose ancestor chain reaches
+ * it (bd tea-rags-mcp-6dbms). Asked where a type's own chain is silent and the
+ * answer may live one level down — an override a rescued error's subclasses
+ * declare, an attachment declared on a subtype of the class a caller typed.
+ * Names are the ancestry record's own spelling (the raw source text), and the
+ * index is built once per ancestry record.
+ */
+const SUBTYPES_BY_ANCESTRY = new WeakMap<Readonly<Record<string, readonly string[]>>, Map<string, string[]>>();
+
+export function projectSubtypesOf(name: string, ctx: CallContext): readonly string[] {
+  const ancestry = ctx.classAncestors;
+  if (ancestry === undefined) return [];
+  let index = SUBTYPES_BY_ANCESTRY.get(ancestry);
+  if (index === undefined) {
+    index = new Map();
+    for (const klass of Object.keys(ancestry)) {
+      for (const ancestor of collectAncestorChain(klass, ctx)) {
+        const below = index.get(ancestor);
+        if (below === undefined) index.set(ancestor, [klass]);
+        else below.push(klass);
+      }
+    }
+    SUBTYPES_BY_ANCESTRY.set(ancestry, index);
+  }
+  return index.get(name) ?? [];
+}
+
 /** Last `::`-segment of a (possibly qualified) Ruby constant — `A::B::C` → `C`. */
 /**
  * A real `def` SHADOWS the schema-synthesized accessor of the same name — Ruby

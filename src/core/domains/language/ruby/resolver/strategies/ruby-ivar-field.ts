@@ -70,7 +70,12 @@ export function resolveIvarFieldTarget(
   const factTarget =
     typeName === undefined
       ? null
-      : pinnedOrFrameworkMiss(resolveTypeMethod(typeName, call.member, ctx, mode), call.member, ctx);
+      : pinnedOrFrameworkMiss(
+          { form: "instance", name: typeName },
+          resolveTypeMethod(typeName, call.member, ctx, mode),
+          call.member,
+          ctx,
+        );
   return factTarget ?? resolveIvarConventionTarget(receiver, call.member, ctx, mode);
 }
 

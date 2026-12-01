@@ -14,8 +14,10 @@ import {
 } from "../dsl/index.js";
 import { SUPER_RECEIVER_SENTINEL } from "../super-receiver-sentinel.js";
 import {
+  boundCallReturnType,
   collectAncestorChain,
   frameworkAnswersMember,
+  frameworkMemberMisses,
   isModuleOnlyConstant,
   ivarTypeName,
   lookupRubySymbolsByShortName,
@@ -23,8 +25,6 @@ import {
   receiverChainTailIsFrameworkProvided,
   receiverIsIndexAccess,
   resolveConstant,
-  resolveTypeInstanceMethod,
-  resolveTypeStaticMethod,
   RUBY_RUNTIME_HOOKS,
   symbolIdIsClassMethod,
   typedChainLeavesProject,
@@ -136,31 +136,25 @@ export class RubyExternalVocabulary implements ExternalVocabulary {
 
   /**
    * bd tea-rags-mcp-m99j1.2.1 — a TYPED receiver calling a member the framework
-   * answers (`frameworkAnswersMember`) that its type pins nowhere in-project:
-   * the callee is defined outside the project, so the call leaves it. The
-   * typed-receiver walks refuse their file-only answer for exactly these calls
-   * (`pinnedOrFrameworkMiss`); this reads the same fact from the miss side. On
-   * the monolith `firm.id`, `actor.class`, `job.nil?` and `error.message` were
-   * file-only edges into the type's file 39 times to 4 right.
+   * answers that its type pins nowhere in-project and no subtype declares
+   * (`frameworkMemberMisses`, the walks' own question): the callee is defined
+   * outside the project, so the call leaves it. The typed-receiver walks refuse
+   * their file-only answer for exactly these calls; this reads the same fact
+   * from the miss side. On the monolith `firm.id`, `actor.class`, `job.nil?`
+   * and `error.message` were file-only edges into the type's file 39 times to
+   * 4 right.
    *
    * `self` is its enclosing class, an `@ivar` its recorded type, anything else
    * what `typeOfReceiver` threads it to; a union qualifies when every arm is
-   * nominal and none pins the member. Asked only for an UNRESOLVED call, after
-   * the text arms — a call the chain answered never gets here.
+   * nominal and misses. Asked only for an UNRESOLVED call, after the text arms
+   * — a call the chain answered never gets here.
    */
   isReceiverDefinitionExternal(call: CallRef, ctx: CallContext): boolean {
     const { receiver, member } = call;
     if (receiver === null || !frameworkAnswersMember(member, ctx)) return false;
     const types = this.nominalTypesOf(receiver, ctx, call.startLine);
     if (types.length === 0) return false;
-    return types.every((type) => {
-      const target =
-        type.form === "class"
-          ? resolveTypeStaticMethod(type.name, member, ctx, this.mode)
-          : resolveTypeInstanceMethod(type.name, member, ctx, this.mode);
-      // No walk answer at all, or the file-only one.
-      return !target?.targetSymbolId;
-    });
+    return types.every((type) => frameworkMemberMisses(type, member, ctx, this.mode));
   }
 
   /**
@@ -185,7 +179,7 @@ export class RubyExternalVocabulary implements ExternalVocabulary {
       const typeName = ivarTypeName(receiver, ctx);
       return typeName === undefined ? [] : [{ form: "instance", name: typeName }];
     }
-    return nominal(typeOfReceiver(receiver, atLine, ctx));
+    return nominal(factTypeOf(receiver, ctx, atLine));
   }
 
   /**
@@ -211,8 +205,18 @@ export class RubyExternalVocabulary implements ExternalVocabulary {
     if (CONSTANT_RECEIVER.test(receiver) || rubyLiteralClass(receiver) !== undefined) return true;
     if (IVAR_RECEIVER.test(receiver)) return ivarTypeName(receiver, ctx) !== undefined;
     if (atLine === undefined) return true;
-    return typeOfReceiver(receiver, atLine, ctx) !== undefined;
+    return factTypeOf(receiver, ctx, atLine) !== undefined;
   }
+}
+
+/**
+ * The type a FACT gives a bare receiver: what `typeOfReceiver` threads it to, or — a
+ * channel that read misses for the bare name — the return of the call the walker saw
+ * assigned to it (`user = signer.user`, bd tea-rags-mcp-94b5a). The fan's typedness gate
+ * reads the same two, so the classifier and the chain agree on which receivers are typed.
+ */
+function factTypeOf(receiver: string, ctx: CallContext, atLine: number): TypeRef | undefined {
+  return typeOfReceiver(receiver, atLine, ctx) ?? boundCallReturnType(receiver, ctx);
 }
 
 /**
@@ -326,7 +330,7 @@ function superTargetsExternal(ctx: CallContext, member?: string): boolean {
  * type does not affect classification of the container's own methods.
  */
 function localBindingTypedReceiverIsExternal(receiver: string, atLine: number, ctx: CallContext): boolean {
-  const typeRef = typeOfReceiver(receiver, atLine, ctx);
+  const typeRef = factTypeOf(receiver, ctx, atLine);
   if (typeRef === undefined) return false;
 
   if (typeRef.form === "class" || typeRef.form === "instance") {

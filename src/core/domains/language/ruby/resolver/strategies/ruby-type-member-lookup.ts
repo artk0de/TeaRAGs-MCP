@@ -16,11 +16,17 @@ import type {
   CallContext,
   SymbolResolutionTarget,
 } from "../../../../../contracts/types/codegraph.js";
-import { createTypeMemberLookup, type TypeMemberLookup } from "../../../kernel/index.js";
+import { createTypeMemberLookup, type NominalTypeRef, type TypeMemberLookup } from "../../../kernel/index.js";
 import { isExternalQualifiedMember, RAILS_UNTYPED_RECEIVER_MEMBERS, RUBY_CORE_MEMBERS } from "../../dsl/index.js";
 import { railsVocabularyActive } from "./rails-vocabulary-gate.js";
 import { RUBY_DUCK_VOCAB } from "./ruby-duck-vocabulary.js";
-import { resolveTypeInstanceMethod, resolveTypeStaticMethod } from "./shared.js";
+import {
+  enclosingTypeOf,
+  lookupRubySymbolsByShortName,
+  projectSubtypesOf,
+  resolveTypeInstanceMethod,
+  resolveTypeStaticMethod,
+} from "./shared.js";
 
 /**
  * Members every Ruby object answers (`Object` / `Kernel` / `Exception`), left
@@ -71,34 +77,76 @@ export function frameworkAnswersMember(member: string, ctx: CallContext): boolea
   );
 }
 
+const memberWalk = (
+  type: NominalTypeRef,
+  member: string,
+  ctx: CallContext,
+  mode: AmbiguousResolveMode,
+): SymbolResolutionTarget | null =>
+  type.form === "class"
+    ? resolveTypeStaticMethod(type.name, member, ctx, mode)
+    : resolveTypeInstanceMethod(type.name, member, ctx, mode);
+
+/**
+ * True when a project class BELOW `type` declares `member` in the form the
+ * receiver takes (bd tea-rags-mcp-6dbms). A rescued `MarketplaceError` whose
+ * `RequestError` and `UnavailableError` override `message` is reached in the
+ * project one level down the hierarchy; the type's own chain cannot say so.
+ */
+function subtypeDeclares(type: NominalTypeRef, member: string, ctx: CallContext): boolean {
+  const subtypes = projectSubtypesOf(type.name, ctx);
+  if (subtypes.length === 0) return false;
+  const below = new Set(subtypes);
+  const separator = type.form === "class" ? "." : "#";
+  return lookupRubySymbolsByShortName(ctx, member, { role: "callee" }).some((def) => {
+    const owner = enclosingTypeOf(def.symbolId);
+    return owner !== null && below.has(owner) && def.symbolId.endsWith(`${separator}${member}`);
+  });
+}
+
+/**
+ * Whether a member the framework answers is a MISS on a receiver of `type`: the
+ * type's chain pins nothing under the member (the walk's answer is file-only or
+ * none), and no project subtype declares it. The one authority for that
+ * question — the typed-receiver walks ({@link pinnedOrFrameworkMiss}) and the
+ * miss classifier (`isReceiverDefinitionExternal`) both ask it, so a call the
+ * walk drops is the call the classifier reads as external, and no other.
+ */
+export function frameworkMemberMisses(
+  type: NominalTypeRef,
+  member: string,
+  ctx: CallContext,
+  mode: AmbiguousResolveMode,
+): boolean {
+  if (!frameworkAnswersMember(member, ctx)) return false;
+  if (memberWalk(type, member, ctx, mode)?.targetSymbolId) return false;
+  return !subtypeDeclares(type, member, ctx);
+}
+
 /**
  * The typed-receiver walk's answer, with its file-only fallback refused for a
  * member the framework answers (bd tea-rags-mcp-m99j1.2.1). The fallback says
  * "this type, a member no in-project ancestor declares" — right for a member a
  * gem mixin or a declaration in the file supplies, wrong for `save!`, `id`,
- * `nil?`: those the framework answers wherever they are called. On the monolith
- * 39 of 43 file-only edges on caller-typed parameters were labelled wrong, the
- * 4 right ones members no vocabulary names. A refused answer is `null`, the
- * typed miss the strategy already owns; the miss classifier reads it as
- * external (`RubyExternalVocabulary#isReceiverDefinitionExternal`).
+ * `nil?`: those the framework answers wherever they are called, unless a
+ * subtype declares them ({@link subtypeDeclares}). On the monolith 39 of 43
+ * file-only edges on caller-typed parameters were labelled wrong, the 4 right
+ * ones members no vocabulary names. A refused answer is `null`, the typed miss
+ * the strategy already owns; the miss classifier reads it as external.
  */
 export function pinnedOrFrameworkMiss(
+  type: NominalTypeRef,
   target: SymbolResolutionTarget | null,
   member: string,
   ctx: CallContext,
 ): SymbolResolutionTarget | null {
-  if (target !== null && target.targetSymbolId === null && frameworkAnswersMember(member, ctx)) return null;
-  return target;
+  if (target?.targetSymbolId) return target;
+  if (!frameworkAnswersMember(member, ctx) || subtypeDeclares(type, member, ctx)) return target;
+  return null;
 }
 
 export function createRubyTypeMemberLookup(mode: AmbiguousResolveMode): TypeMemberLookup {
   return createTypeMemberLookup((type, member, ctx) =>
-    pinnedOrFrameworkMiss(
-      type.form === "class"
-        ? resolveTypeStaticMethod(type.name, member, ctx, mode)
-        : resolveTypeInstanceMethod(type.name, member, ctx, mode),
-      member,
-      ctx,
-    ),
+    pinnedOrFrameworkMiss(type, memberWalk(type, member, ctx, mode), member, ctx),
   );
 }

@@ -192,4 +192,89 @@ describe("Ruby dynamic fan — a typed chain whose hop leaves the project (6vpb3
       });
     });
   });
+
+  // The monolith re-measure of ac9b28f6d (2026-12-01) found four shapes the first cut got
+  // wrong; each is pinned here the way the production runner meets it.
+  describe("what the re-measure corrected", () => {
+    // bd tea-rags-mcp-94b5a — `user = signer.user`, then `user.present?`. The bound-call pass types
+    // `user` to User and, for a member the framework answers, now refuses its file-only answer. It
+    // used to be that answer that kept the fan off the call; the refusal must keep it off too: a
+    // receiver a fact types is the exact chain's, whatever the chain then decides about the member.
+    it("a receiver typed through a bound call is the exact chain's: user.present? fans to no namesake", () => {
+      const symbolTable = table([
+        sym("Signer", "app/models/signer.rb"),
+        sym("User", "app/models/user.rb"),
+        sym("DuplicatesMap#present?", "app/lib/duplicates_map.rb"),
+        sym("OptionalValue#present?", "app/lib/optional_value.rb"),
+      ]);
+      const context: CallContext = {
+        callerFile: "app/helpers/signers_helper.rb",
+        callerScope: [],
+        imports: [],
+        symbolTable,
+        localBindings: { signer: [{ line: 1, type: "Signer" }] },
+        localCallBindings: { user: "user" },
+        callResultBindings: { user: [{ line: 1, callee: "signer.user" }] },
+        structuredReturnTypes: { "Signer#user": instance("User") },
+      };
+      expect(fanTargets(call("user", "present?"), context)).toEqual([]);
+      expect(classifyResolveMiss(call("user", "present?"), context, new RubyCallResolver(), symbolTable)).toBe(
+        "externalSkipped",
+      );
+    });
+
+    // bd tea-rags-mcp-51t5g — `payment.bills.by_recurring_invoices`: a has_many relation is a
+    // container, and its members are the model's CLASS members. The chain stays in the project.
+    it("a hop declared as an ActiveRecord relation keeps the chain in the project: the scope is the name match it was", () => {
+      const symbolTable = table([
+        sym("ApplicationRecord", "app/models/application_record.rb"),
+        sym("Payment", "app/models/payment.rb"),
+        sym("Bill", "app/models/bill.rb"),
+        sym("Payment#bills", "app/models/payment.rb"),
+        sym("Bill.by_recurring_invoices", "app/models/bill.rb"),
+      ]);
+      const context: CallContext = {
+        callerFile: "app/services/stripe_payment_create.rb",
+        callerScope: [],
+        imports: [],
+        symbolTable,
+        localBindings: { payment: [{ line: 1, type: "Payment" }] },
+        structuredReturnTypes: { "Payment#bills": { form: "container", element: instance("Bill") } },
+        classAncestors: { Bill: ["ApplicationRecord"], ApplicationRecord: ["ActiveRecord::Base"] },
+      };
+      // An ActiveRecord relation: the return-type binding pass sends the member to the model's class.
+      expect(new RubyCallResolver().resolve(call("payment.bills", "by_recurring_invoices"), context)).toEqual({
+        targetRelPath: "app/models/bill.rb",
+        targetSymbolId: "Bill.by_recurring_invoices",
+      });
+      // A container of a project class with no model ancestry recorded: the name match it was.
+      const plain: CallContext = { ...context, classAncestors: undefined };
+      expect(fanTargets(call("payment.bills", "by_recurring_invoices"), plain)).toEqual(["Bill.by_recurring_invoices"]);
+    });
+
+    // bd tea-rags-mcp-j9thb — the root is typed as the BASE class, the attachment is declared on a
+    // subtype. Wherever the call works, the hop is that declaration, and its value leaves.
+    it("a hop undeclared on the root's chain but declared, leaving, on a subtype: no namesake", () => {
+      const symbolTable = table([
+        sym("Document", "app/models/document.rb"),
+        sym("TaxPreparation::Document", "app/models/tax_preparation/document.rb"),
+        sym("TaxPreparation::Document#original_file", "app/models/tax_preparation/document.rb"),
+        sym("Args#blob_id", "app/lib/args.rb"),
+        sym("BlobStatus#blob_id", "app/lib/tech/blob_status.rb"),
+      ]);
+      const context: CallContext = {
+        callerFile: "app/services/tax_preparation/documents/duplicate.rb",
+        callerScope: [],
+        imports: [],
+        symbolTable,
+        localBindings: { document: [{ line: 1, type: "Document" }] },
+        classAncestors: { "TaxPreparation::Document": ["Document"] },
+        structuredReturnTypes: { "TaxPreparation::Document#original_file": ATTACHMENT },
+      };
+      expect(fanTargets(call("document.original_file", "blob_id"), context)).toEqual([]);
+      expect(
+        classifyResolveMiss(call("document.original_file", "blob_id"), context, new RubyCallResolver(), symbolTable),
+      ).toBe("externalSkipped");
+    });
+  });
 });
