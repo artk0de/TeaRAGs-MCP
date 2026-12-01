@@ -306,6 +306,40 @@ export function canonicalOwners(type: NominalTypeRef, ctx: CallContext): string[
   return owners.length > 0 ? owners : [name];
 }
 
+/**
+ * True when every definition of `owner#member` the run holds is a column reader
+ * the schema synthesises (`SymbolDefinition.isSchemaColumn`) and there is one.
+ */
+function schemaColumnReader(owners: readonly string[], member: string, ctx: CallContext): boolean {
+  const ids = new Set(owners.map((owner) => `${owner}#${member}`));
+  // Schema columns live beside the run's definitions and answer only this opt-in.
+  const defs = ctx.symbolTable
+    .lookupByShortName(member, { includeSchemaColumns: true })
+    .filter((def) => ids.has(def.symbolId));
+  return defs.length > 0 && defs.every((def) => def.isSchemaColumn === true);
+}
+
+/**
+ * What a MODULE's includers declare for `member`, when every includer that
+ * declares it declares the same type; `null` otherwise.
+ */
+function includerAgreement(
+  owner: string,
+  form: NominalTypeRef["form"],
+  member: string,
+  ctx: CallContext,
+): RubyTypeRef | null {
+  const agreed = new Set<string>();
+  let answered: RubyTypeRef | null = null;
+  for (const includer of ctx.includedBy?.[owner] ?? []) {
+    const value = declaredReturnTypeOf({ form, name: includer }, member, ctx);
+    if (value === null) continue;
+    agreed.add(JSON.stringify(value));
+    answered = value;
+  }
+  return agreed.size === 1 ? answered : null;
+}
+
 /** The first of {@link canonicalOwners}: the project's own name for the owner of `type`. */
 export function canonicalOwner(type: NominalTypeRef, ctx: CallContext): string {
   return canonicalOwners(type, ctx)[0] ?? type.name;
@@ -329,6 +363,21 @@ export function typedChainLeavesProject(
     const member = stripCallArgs(link).trim();
     if (member === "" || CORE_ANSWERED_MEMBERS.has(member) || arms.length === 0) {
       return false;
+    }
+    // A column reader the SCHEMA synthesises is ActiveRecord's own: through it no
+    // project method is reachable, whether it is the called member or a hop before
+    // it (bd tea-rags-mcp-uf3bo — `@actor.user.ga_client_id` reached a form's
+    // namesake; `User#ga_client_id` is a column the schema declares, the project
+    // never does). A real definition of the same reader on the same owner says the
+    // model overrode the column, and the member stays the project's.
+    if (
+      schemaColumnReader(
+        arms.flatMap(({ arm }) => canonicalOwners(arm, ctx)),
+        member,
+        ctx,
+      )
+    ) {
+      return true;
     }
     // Each declared value with the type that declares it: a fact spells a nested class bare
     // (`@return [Payload]` on `OutboxEvent#payload`), and Ruby reads that from the DECLARING
@@ -363,6 +412,13 @@ export function typedChainLeavesProject(
             const value = declaredReturnTypeOf({ form: arm.form, name: subtype }, member, ctx);
             if (value !== null) declaredValues.push({ value, owner: subtype });
           }
+          // A MODULE's includers declare what the module only documents: a concern
+          // annotated with `@return [User]` for a `user` its includers declare as
+          // associations (bd tea-rags-mcp-uf3bo). The includers that declare the
+          // member must agree.
+          if (!isModuleOnlyConstant(owner, ctx)) continue;
+          const agreed = includerAgreement(owner, arm.form, member, ctx);
+          if (agreed !== null) declaredValues.push({ value: agreed, owner });
         }
       }
     }

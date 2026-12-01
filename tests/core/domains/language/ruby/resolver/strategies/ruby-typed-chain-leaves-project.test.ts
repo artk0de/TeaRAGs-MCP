@@ -771,6 +771,54 @@ describe("Ruby dynamic fan — a typed chain whose hop leaves the project (6vpb3
       expect(exact?.targetSymbolId).toBe("TaxPreparation::DocDir#client_access_right");
     });
 
+    // bd tea-rags-mcp-uf3bo — `@actor.user.ga_client_id` reached `SessionsForm#ga_client_id`.
+    // `Actor` is a concern whose includers declare `user`; `User#ga_client_id` is a column
+    // the SCHEMA declares and the project never does — ActiveRecord's reader, through which
+    // no project method is reachable.
+    it("a module's includers declare the member it documents, and a schema column reader reaches nothing", () => {
+      const symbolTable = table([
+        { ...sym("Actor", "lib/concerns/actor.rb"), symbolKind: "module" as const },
+        sym("Client", "app/models/client.rb"),
+        sym("User", "app/models/user.rb"),
+        sym("Tech::Users::SessionsForm#ga_client_id", "app/forms/tech/users/sessions_form.rb"),
+      ]);
+      // The schema's column accessors sit beside the run's definitions.
+      symbolTable.setSchemaColumns([
+        {
+          symbolId: "User#ga_client_id",
+          fqName: "User#ga_client_id",
+          shortName: "ga_client_id",
+          relPath: "app/models/user.rb",
+          scope: ["User"],
+          isSchemaColumn: true,
+        },
+      ]);
+      const context: CallContext = {
+        callerFile: "app/services/workflow/pipelines/automations/create_task/run.rb",
+        callerScope: ["Workflow::Pipelines::Automations::CreateTask::Run"],
+        imports: [],
+        symbolTable,
+        // The walker reads `@actor` as the concern.
+        classFieldTypes: { "Workflow::Pipelines::Automations::CreateTask::Run": { "@actor": "Actor" } },
+        includedBy: { Actor: ["Client"] },
+        structuredReturnTypes: { "Client#user": instance("User") },
+      };
+      expect(fanTargets(call("@actor.user", "ga_client_id"), context)).toEqual([]);
+      expect(
+        classifyResolveMiss(call("@actor.user", "ga_client_id"), context, new RubyCallResolver(), symbolTable),
+      ).toBe("externalSkipped");
+      // The rule itself: the includers' agreement carries the chain to User, and the column
+      // reader takes it out of the project.
+      expect(typedChainLeavesProject("@actor.user.ga_client_id", context, 3)).toBe(true);
+      // A model that overrides the column keeps the member its own: the chain stays.
+      symbolTable.upsertFile("app/models/user.rb", [
+        sym("User", "app/models/user.rb"),
+        sym("User#ga_client_id", "app/models/user.rb"),
+      ]);
+      context.structuredReturnTypes = { ...context.structuredReturnTypes, "User#ga_client_id": instance("String") };
+      expect(typedChainLeavesProject("@actor.user.ga_client_id", context, 3)).toBe(false);
+    });
+
     it("every name the project gives a bare class is asked: the one that declares the member answers", () => {
       const symbolTable = attachmentTable();
       symbolTable.upsertFile("app/services/tax_preparation/documents/document.rb", [

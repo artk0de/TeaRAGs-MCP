@@ -232,6 +232,9 @@ export const capability: LanguageCapability = {
   // tea-rags-mcp-k7l81). `attribute :name, <cast>` types its reader by the cast —
   // a column symbol's value class, a project class's `to_type` caster its
   // instances — over the schema column of the same name (bd tea-rags-mcp-bafe8).
+  // A column reader the SCHEMA synthesises takes the chain out of the project;
+  // a module's includers declare the member the module only documents (bd
+  // tea-rags-mcp-uf3bo).
   // chunking 3: bd tea-rags-mcp-k0602 — a `.rake` file is chunked as the Rake DSL: one
   // `function` chunk per task / multitask / file / rule, addressed by its namespace-qualified
   // Rake name (`billing:sync`), `desc` attached; a chunking-2 index holds a `.rake` file
