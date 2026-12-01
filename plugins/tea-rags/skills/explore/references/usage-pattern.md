@@ -13,7 +13,7 @@ call edges), not content matching — no false hits on comments, strings,
 same-named symbols. "Every / all callers of X" (exhaustive) → Step 2's
 `get_callers`, THEN the occurrence route — ONE
 `find_symbol(contains: "<X>", pathPattern: "<anchor dir>/**")` (enclosing
-members + `hitLines`; `contains.uncovered` → default code read tool); only
+members + `hitLines`; `contains.uncovered` quotes lines in `lineTexts`); only
 files/lines wanted → default code search tool `"<X>" <dir>` (literal, `-l`). It
 adds, never replaces: graph = resolved edges, text search = recall for calls the
 graph did not resolve. Report both, edges first. "Where is X used" / every

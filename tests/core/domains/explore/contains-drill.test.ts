@@ -73,6 +73,7 @@ describe("ContainsDrill", () => {
       ignoreCase: true,
       pathPattern: "src/**",
       maxHits: CONTAINS_MAX_HITS,
+      withLineText: true,
     });
     expect(qdrant.scrollFiltered).not.toHaveBeenCalled();
   });
@@ -200,6 +201,20 @@ describe("ContainsDrill", () => {
     expect(answer.rows.map((r) => r.id)).toEqual(["a1"]);
     expect(answer.contains.uncovered).toEqual([{ relativePath: "config/app.yml", lines: [2, 9] }]);
     expect(answer.contains.totalHits).toBe(3);
+  });
+
+  // bd tea-rags-mcp-84flz: a config hit closes without a read — the answer quotes the line.
+  it("quotes the matched text of uncovered lines", async () => {
+    const { matcher } = matcherAnswering([
+      { relativePath: "config/app.yml", line: 2, text: "  needle: true" },
+      { relativePath: A, line: 3, text: "needle()" },
+    ]);
+
+    const answer = await new ContainsDrill(qdrantHolding(INDEX), matcher).execute(input, ctx());
+
+    expect(answer.contains.uncovered).toEqual([
+      { relativePath: "config/app.yml", lines: [2], lineTexts: ["  needle: true"] },
+    ]);
   });
 
   it("counts a line the matcher reported twice once (tracked read + untrackedPaths)", async () => {

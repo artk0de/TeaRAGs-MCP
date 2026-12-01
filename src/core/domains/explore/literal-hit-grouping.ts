@@ -11,7 +11,7 @@
  * uncovered: config, DSL, files the indexer skips.
  */
 
-import type { UncoveredHits } from "../../contracts/types/contains-match.js";
+import { CONTAINS_UNCOVERED_TEXT_MAX_LINES, type UncoveredHits } from "../../contracts/types/contains-match.js";
 import type { LiteralHit } from "../../contracts/types/literal-match.js";
 import type { ScrollChunk } from "./chunk-grouping/types.js";
 
@@ -47,10 +47,12 @@ export function groupHitsByChunk(
   chunksByFile: ReadonlyMap<string, readonly ScrollChunk[]>,
 ): LiteralHitGrouping {
   const linesByFile = new Map<string, Set<number>>();
-  for (const { relativePath, line } of hits) {
+  const textByFileLine = new Map<string, string>();
+  for (const { relativePath, line, text } of hits) {
     const lines = linesByFile.get(relativePath) ?? new Set<number>();
     lines.add(line);
     linesByFile.set(relativePath, lines);
+    if (text !== undefined) textByFileLine.set(fileLineKey(relativePath, line), text);
   }
 
   const members: ChunkHits[] = [];
@@ -81,7 +83,33 @@ export function groupHitsByChunk(
       (a.chunk.payload.startLine as number) - (b.chunk.payload.startLine as number),
   );
   uncovered.sort((a, b) => compareText(a.relativePath, b.relativePath));
-  return { members, uncovered };
+  return { members, uncovered: quoteUncoveredLines(uncovered, textByFileLine) };
+}
+
+/**
+ * Attaches each uncovered line's text, in answer order, until
+ * {@link CONTAINS_UNCOVERED_TEXT_MAX_LINES} lines are quoted; `lineTexts` stops at the
+ * first line without text so it stays an index-aligned prefix of `lines`.
+ */
+function quoteUncoveredLines(
+  uncovered: readonly UncoveredHits[],
+  textByFileLine: ReadonlyMap<string, string>,
+): UncoveredHits[] {
+  let quota = CONTAINS_UNCOVERED_TEXT_MAX_LINES;
+  return uncovered.map((entry) => {
+    const lineTexts: string[] = [];
+    for (const line of entry.lines) {
+      const text = textByFileLine.get(fileLineKey(entry.relativePath, line));
+      if (quota === 0 || text === undefined) break;
+      lineTexts.push(text);
+      quota -= 1;
+    }
+    return lineTexts.length > 0 ? { ...entry, lineTexts } : entry;
+  });
+}
+
+function fileLineKey(relativePath: string, line: number): string {
+  return `${relativePath}\u0000${String(line)}`;
 }
 
 function rangedChunks(chunks: readonly ScrollChunk[]): RangedChunk[] {

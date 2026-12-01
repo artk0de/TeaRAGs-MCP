@@ -50,11 +50,12 @@
 import { spawn } from "node:child_process";
 import { stat } from "node:fs/promises";
 
-import type {
-  LiteralHit,
-  LiteralMatcher,
-  LiteralMatchOutcome,
-  LiteralMatchRequest,
+import {
+  CONTAINS_LINE_TEXT_MAX_CHARS,
+  type LiteralHit,
+  type LiteralMatcher,
+  type LiteralMatchOutcome,
+  type LiteralMatchRequest,
 } from "../../../../contracts/types/literal-match.js";
 import {
   compilePathPatternMatcher,
@@ -95,6 +96,12 @@ const PICOMATCH_EXTRA_META = /[()!+@|\\]/;
 
 type GitGrepRunResult = { kind: "answered"; outcome: LiteralMatchOutcome } | { kind: "not-a-work-tree" };
 
+/** What every spawn of one request shares: the path filter and whether hits carry their line text. */
+interface GitGrepRun {
+  pathMatcher: PathPatternMatcher | undefined;
+  withLineText: boolean;
+}
+
 export class GitGrepLiteralMatcher implements LiteralMatcher {
   private readonly resolveExecutable: () => string;
   private readonly stallTimeoutMs: number;
@@ -117,21 +124,25 @@ export class GitGrepLiteralMatcher implements LiteralMatcher {
     const scope = literalDirectoryScope(request.pathPattern);
     const literalArgs = [...(request.ignoreCase ? ["-i"] : []), ...literals.flatMap((literal) => ["-e", literal])];
     const scopeArgs = ["--", ...(scope ? [`:(literal)${scope}`] : [])];
-    const common = ["grep", "-n", "-z", "-o", "-F", "-I", "--no-color", "--no-full-name"];
+    // `-o` prints only the match, one record per occurrence; the line text needs the whole line.
+    const withLineText = request.withLineText === true;
+    const onlyMatching = withLineText ? [] : ["-o"];
+    const common = ["grep", "-n", "-z", ...onlyMatching, "-F", "-I", "--no-color", "--no-full-name"];
+    const grep: GitGrepRun = { pathMatcher, withLineText };
 
-    const tracked = await this.runGitGrep(root, [...common, ...literalArgs, ...scopeArgs], pathMatcher, maxHits);
+    const tracked = await this.runGitGrep(root, [...common, ...literalArgs, ...scopeArgs], grep, maxHits);
     if (tracked.kind === "answered") {
       const listed = (request.untrackedPaths ?? []).filter(
         (relativePath) => relativePath.length > 0 && (!pathMatcher || pathMatcher(relativePath)),
       );
       if (listed.length === 0 || tracked.outcome.truncated) return tracked.outcome;
-      return this.matchListedUntracked(root, [...common, "--no-index", ...literalArgs], listed, pathMatcher, {
+      return this.matchListedUntracked(root, [...common, "--no-index", ...literalArgs], listed, grep, {
         tracked: tracked.outcome.hits,
         maxHits,
       });
     }
     const plainArgs = [...common, "--no-index", "--exclude-standard", ...literalArgs, ...scopeArgs];
-    const plain = await this.runGitGrep(root, plainArgs, pathMatcher, maxHits);
+    const plain = await this.runGitGrep(root, plainArgs, grep, maxHits);
     if (plain.kind === "answered") return plain.outcome;
     throw new GitGrepFailedError(root);
   }
@@ -141,13 +152,13 @@ export class GitGrepLiteralMatcher implements LiteralMatcher {
     root: string,
     args: string[],
     listed: readonly string[],
-    pathMatcher: PathPatternMatcher | undefined,
+    grep: GitGrepRun,
     budget: { tracked: readonly LiteralHit[]; maxHits: number },
   ): Promise<LiteralMatchOutcome> {
     const hits = [...budget.tracked];
     const seen = new Set(hits.map(literalHitKey));
     for (const batch of batchLiteralPathspecs(listed, this.maxPathspecBytesPerSpawn)) {
-      const run = await this.runGitGrep(root, [...args, "--", ...batch], pathMatcher, budget.maxHits - hits.length);
+      const run = await this.runGitGrep(root, [...args, "--", ...batch], grep, budget.maxHits - hits.length);
       if (run.kind !== "answered") throw new GitGrepFailedError(root);
       for (const hit of run.outcome.hits) {
         if (seen.has(literalHitKey(hit))) continue;
@@ -162,7 +173,7 @@ export class GitGrepLiteralMatcher implements LiteralMatcher {
   private async runGitGrep(
     root: string,
     args: string[],
-    pathMatcher: PathPatternMatcher | undefined,
+    { pathMatcher, withLineText }: GitGrepRun,
     maxHits: number,
   ): Promise<GitGrepRunResult> {
     const executable = this.resolveExecutable();
@@ -206,7 +217,7 @@ export class GitGrepLiteralMatcher implements LiteralMatcher {
         if (truncated) return;
         armStallTimer();
         pending = pending.length === 0 ? chunk : Buffer.concat([pending, chunk]);
-        pending = consumeGitGrepRecords(pending, accept);
+        pending = consumeGitGrepRecords(pending, accept, withLineText);
         if (truncated) {
           clearTimeout(stallTimer);
           child.kill("SIGKILL");
@@ -256,7 +267,7 @@ export class GitGrepLiteralMatcher implements LiteralMatcher {
  * head of `chunk`, handing each to `onHit`; returns the incomplete tail. The
  * path is read up to its NUL, so a newline inside it cannot split a record.
  */
-function consumeGitGrepRecords(chunk: Buffer, onHit: (hit: LiteralHit) => void): Buffer {
+function consumeGitGrepRecords(chunk: Buffer, onHit: (hit: LiteralHit) => void, withLineText: boolean): Buffer {
   let offset = 0;
   for (;;) {
     const pathEnd = chunk.indexOf(0, offset);
@@ -268,10 +279,24 @@ function consumeGitGrepRecords(chunk: Buffer, onHit: (hit: LiteralHit) => void):
     onHit({
       relativePath: chunk.toString("utf8", offset, pathEnd),
       line: Number(chunk.toString("latin1", pathEnd + 1, lineEnd)),
+      ...(withLineText && { text: lineTextOf(chunk, lineEnd + 1, recordEnd) }),
     });
     offset = recordEnd + 1;
   }
   return offset === 0 ? chunk : chunk.subarray(offset);
+}
+
+const LINE_TEXT_MAX_BYTES = CONTAINS_LINE_TEXT_MAX_CHARS * 4;
+
+/**
+ * Decodes at most the bytes {@link CONTAINS_LINE_TEXT_MAX_CHARS} characters can take (4 per
+ * UTF-16 unit is the UTF-8 ceiling), so a megabyte minified line is never decoded whole —
+ * nor retained by the cut string.
+ */
+function lineTextOf(chunk: Buffer, start: number, recordEnd: number): string {
+  const end = Math.min(recordEnd, start + LINE_TEXT_MAX_BYTES);
+  const text = chunk.toString("utf8", start, end).trimEnd();
+  return text.length > CONTAINS_LINE_TEXT_MAX_CHARS ? `${text.slice(0, CONTAINS_LINE_TEXT_MAX_CHARS)}…` : text;
 }
 
 /**

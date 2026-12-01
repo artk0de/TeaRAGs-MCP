@@ -20,7 +20,10 @@ import {
   GitGrepFailedError,
 } from "../../../../../../src/core/adapters/vcs/git/git-cli/errors.js";
 import { GitGrepLiteralMatcher } from "../../../../../../src/core/adapters/vcs/git/git-cli/git-grep-literal-matcher.js";
-import type { LiteralMatchRequest } from "../../../../../../src/core/contracts/types/literal-match.js";
+import {
+  CONTAINS_LINE_TEXT_MAX_CHARS,
+  type LiteralMatchRequest,
+} from "../../../../../../src/core/contracts/types/literal-match.js";
 
 function git(root: string, ...args: string[]): string {
   return execFileSync("git", args, {
@@ -179,6 +182,31 @@ describe("GitGrepLiteralMatcher", { timeout: 30_000 }, () => {
       { relativePath: "src/tracked.ts", line: 1 },
       { relativePath: "src/tracked.ts", line: 3 },
     ]);
+  });
+
+  // bd tea-rags-mcp-84flz: the drill quotes uncovered config lines, so the matcher answers their text on request.
+  it("answers each hit's line text when asked: trailing whitespace trimmed, a long line cut, one hit per line", async () => {
+    const long = `${"x".repeat(CONTAINS_LINE_TEXT_MAX_CHARS)}needle_one`;
+    write(root, "src/texts.ts", `  key: needle_one  \r\n${long}\nneedle_one(needle_one);\n`);
+    try {
+      const outcome = await matcher.match(
+        request({ pathPattern: "src/texts.ts", untrackedPaths: ["src/texts.ts"], withLineText: true }),
+      );
+
+      expect(outcome.hits).toEqual([
+        { relativePath: "src/texts.ts", line: 1, text: "  key: needle_one" },
+        { relativePath: "src/texts.ts", line: 2, text: `${long.slice(0, CONTAINS_LINE_TEXT_MAX_CHARS)}…` },
+        { relativePath: "src/texts.ts", line: 3, text: "needle_one(needle_one);" },
+      ]);
+    } finally {
+      rmSync(join(root, "src/texts.ts"));
+    }
+  });
+
+  it("answers tracked hits with their text too", async () => {
+    const outcome = await matcher.match(request({ pathPattern: "src/dirty.ts", withLineText: true }));
+
+    expect(outcome.hits).toEqual([{ relativePath: "src/dirty.ts", line: 2, text: "const dirty = needle_one;" }]);
   });
 
   it("ORs several literals", async () => {

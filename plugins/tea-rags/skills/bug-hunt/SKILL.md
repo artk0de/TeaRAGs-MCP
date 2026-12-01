@@ -74,7 +74,7 @@ argument-hint: [bug description or symptom]
 - Where is a literal string / error phrase written (no tool demanded) → no hunt
   (no step 0, no probes), never cat / sed / Read around the hit, no grep →
   outline chain; print this ONE line, slots filled:
-  `find_symbol(path=<cwd>, contains="<phrase>", pathPattern="<dir>/**") → enclosing members + hitLines; contains.uncovered lines → default code read tool`.
+  `find_symbol(path=<cwd>, contains="<phrase>", pathPattern="<dir>/**") → enclosing members + hitLines; contains.uncovered → lineTexts quote the lines, read only lines past them`.
   Empty (phrase interpolated) → retry with its longest static fragment; regex
   needed → default code search tool.
 - Suspect files named AND a search over them asked ("targeted search", "search

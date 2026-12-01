@@ -278,10 +278,16 @@ export const FindSymbolOutputSchema = {
       totalHits: z.number(),
       totalMembers: z.number(),
       truncated: z.boolean(),
-      uncovered: z.array(z.object({ relativePath: z.string(), lines: z.array(z.number()) })),
+      uncovered: z.array(
+        z.object({
+          relativePath: z.string(),
+          lines: z.array(z.number()),
+          lineTexts: z.array(z.string()).optional(),
+        }),
+      ),
     })
     .optional()
     .describe(
-      "contains: counts before paging; truncated = hit cap reached, narrow pathPattern; uncovered = lines outside chunks (config/DSL) → default code read tool.",
+      "contains: counts before paging; truncated = hit cap reached, narrow pathPattern; uncovered = lines outside chunks (config/DSL), lineTexts[i] = text of lines[i]; lines past lineTexts → default code read tool.",
     ),
 };

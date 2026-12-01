@@ -46,8 +46,9 @@ Already have search results for this area?
 │   │     → partial Read (offset=startLine, limit=endLine-startLine)
 │   ├─ Need the code around usages of known name(s) / literal(s)
 │   │     → find_symbol(contains: ["<a>","<b>"], pathPattern) — enclosing
-│   │       members + hitLines in one call; contains.uncovered → default code read
-│   │       tool. Only files / lines, regex, absence → Grep tool
+│   │       members + hitLines in one call; contains.uncovered quotes lines (lineTexts),
+│   │       read only lines past them.
+│   │       Only files / lines, regex, absence → Grep tool
 │   ├─ Need file structure (methods, classes, outline) / doc TOC
 │   │     → find_symbol(relativePath: result.relativePath | "docs/file.md")
 │   ├─ Hold outline / TOC, need one member / section / test
@@ -79,8 +80,9 @@ Has query?
    │   ("where is X used", an error string, "grep for X")
    │   → find_symbol(contains: ["<a>","<b>"], pathPattern: "<src dir>/**")
    │     — the enclosing members + hitLines, ONE call, no outline step;
-   │     contains.uncovered lines (config, DSL, migration, spec, unindexed) →
-   │     Read tool; contains.truncated → narrow pathPattern.
+   │     contains.uncovered (config, DSL, migration, spec, unindexed) quotes its
+   │     lines in lineTexts — read only lines past them; contains.truncated →
+   │     narrow pathPattern.
    │     Grep tool instead (literal, `-l`, anchor dir else the
    │     source root, never unbounded) when: regex syntax, proving absence,
    │     counts, config/DSL/migrations, or only file names / lines are wanted.

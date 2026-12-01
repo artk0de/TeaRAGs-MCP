@@ -47,11 +47,12 @@ row; tools `mcp__tea-rags__*`):
   you want (debug, or a search tool demanded on an error → bug-hunt) → ONE
   `find_symbol(contains: ["a","b"], pathPattern)` (fixed strings ≥3 chars, no
   regex): members + `hitLines`, every hit counted (`totalHits`);
-  `contains.uncovered` lines → shell sed -n '<start>,<end>p' <one file> on those
-  files, no re-search. Shell rg -l --hidden --glob '!.git' instead for regex
-  syntax, TODO/FIXME sweeps, absence proof, config/DSL/migrations, counts, file
-  names/lines only. DSL `ns:task` = symbol. Command output, failing tests,
-  counts → `<cmd> 2>&1 | grep -E 'FAIL|✗'` (`| wc -l`), no skill
+  `contains.uncovered.lineTexts` quote its lines; shell sed -n '<start>,<end>p'
+  <one file> only past them, no re-search. Shell rg -l --hidden --glob '!.git'
+  instead for regex syntax, TODO/FIXME sweeps, absence proof,
+  config/DSL/migrations, counts, file names/lines only. DSL `ns:task` = symbol.
+  Command output, failing tests, counts → `<cmd> 2>&1 | grep -E 'FAIL|✗'`
+  (`| wc -l`), no skill
 - how X works/what happens when → `get_callees` (body unseen → `find_symbol`
   first); who calls X/impact/where Y is handled → `get_callers` — `symbolId:`,
   `depth: 2`; every call/all callers of X (grep named) → plan both lines:

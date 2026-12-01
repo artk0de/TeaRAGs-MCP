@@ -7,6 +7,7 @@
 
 import { describe, expect, it } from "vitest";
 
+import { CONTAINS_UNCOVERED_TEXT_MAX_LINES } from "../../../../src/core/contracts/types/contains-match.js";
 import type { ScrollChunk } from "../../../../src/core/domains/explore/chunk-grouping/types.js";
 import { groupHitsByChunk } from "../../../../src/core/domains/explore/literal-hit-grouping.js";
 
@@ -85,6 +86,36 @@ describe("groupHitsByChunk", () => {
     expect(uncovered).toEqual([
       { relativePath: "config/app.yml", lines: [4] },
       { relativePath: FILE, lines: [2, 30] },
+    ]);
+  });
+
+  // bd tea-rags-mcp-84flz: config/DSL hits close without a read; a lockfile hit must not flood the answer.
+  it("quotes uncovered line texts aligned with lines, up to the per-answer quota across files", () => {
+    const first = Array.from({ length: CONTAINS_UNCOVERED_TEXT_MAX_LINES - 1 }, (_, i) => ({
+      relativePath: "a/config.yml",
+      line: i + 1,
+      text: `key_${String(i + 1)}: needle`,
+    }));
+    const second = [1, 2, 3].map((line) => ({ relativePath: "b/lock.json", line, text: `"needle_${String(line)}"` }));
+
+    const { uncovered } = groupHitsByChunk([...second, ...first], new Map());
+
+    expect(uncovered[0]).toEqual({
+      relativePath: "a/config.yml",
+      lines: first.map((hit) => hit.line),
+      lineTexts: first.map((hit) => hit.text),
+    });
+    expect(uncovered[1]).toEqual({ relativePath: "b/lock.json", lines: [1, 2, 3], lineTexts: ['"needle_1"'] });
+  });
+
+  it("quotes a repeated hit line once", () => {
+    const hits = [
+      { relativePath: "a.yml", line: 4, text: "x: needle" },
+      { relativePath: "a.yml", line: 4, text: "x: needle" },
+    ];
+
+    expect(groupHitsByChunk(hits, new Map()).uncovered).toEqual([
+      { relativePath: "a.yml", lines: [4], lineTexts: ["x: needle"] },
     ]);
   });
 

@@ -14,7 +14,7 @@ tea-rags MCP tools for meaning, symbols, graph; exact text, config, completeness
 | file/dir: outline / doc TOC | `find_symbol(relativePath:)` |
 | known symbol: body / class outline | `find_symbol(symbol:)` — `Class#inst`, `Class.static`; unsure → partial name |
 | behaviour or synonyms (even `a\|b`), no name | `semantic_search` only |
-| code around literals/ids (`a\|b`, errors) | `find_symbol(contains:["a","b"])`; its `uncovered` → shell sed -n '<start>,<end>p' <one file> |
+| code around literals/ids (`a\|b`, errors) | `find_symbol(contains:["a","b"])`; `uncovered.lineTexts` = matched lines |
 | symbol + intent | `hybrid_search` |
 | a name's fit | `get_naming_lexicon(names:[{name,kind}])`, verdict = answer |
 | code like a chunk in hand | `find_similar(positiveIds:)` |

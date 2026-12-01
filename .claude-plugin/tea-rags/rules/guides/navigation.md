@@ -243,13 +243,14 @@ non-graph substitute — never read an absent/empty graph tool as positive fact
   `find_symbol(contains: ["<a>","<b>"], pathPattern: "<anchor dir>/**")`: the
   enclosing members with `hitLines`, no outline step, never Read tool or `cat` /
   `sed -n` / `head` on them. `contains.uncovered` (matched lines in no chunk:
-  config, DSL, migration, spec, unindexed) → Read tool on those lines;
-  `contains.truncated` → narrow `pathPattern`. Already ran Grep tool → its hits
-  are addresses: ids covering the hit lines → ONE `find_symbol(symbols:[…])`.
-  That tool stays for regex syntax, absence proof, counts,
-  config/DSL/migrations, or file names / lines only — bounded (`-l` or a line
-  cap, anchor dir else the source root, never hybrid_search / semantic_search to
-  find a dir). Codegraph on → `get_callers` (exact, graph) AND `contains`.
-  Concept words, synonyms or spellings (`<a>|<b>|<c>`) are not a name:
-  `semantic_search` (`hybrid_search(metaOnly)` when real ids are among them) →
-  anchor → `get_callees` / `get_callers` → ONE batch of only the needed methods.
+  config, DSL, migration, spec, unindexed) quotes them in `lineTexts`; Read tool
+  only for lines past `lineTexts`; `contains.truncated` → narrow `pathPattern`.
+  Already ran Grep tool → its hits are addresses: ids covering the hit lines →
+  ONE `find_symbol(symbols:[…])`. That tool stays for regex syntax, absence
+  proof, counts, config/DSL/migrations, or file names / lines only — bounded
+  (`-l` or a line cap, anchor dir else the source root, never hybrid_search /
+  semantic_search to find a dir). Codegraph on → `get_callers` (exact, graph)
+  AND `contains`. Concept words, synonyms or spellings (`<a>|<b>|<c>`) are not a
+  name: `semantic_search` (`hybrid_search(metaOnly)` when real ids are among
+  them) → anchor → `get_callees` / `get_callers` → ONE batch of only the needed
+  methods.

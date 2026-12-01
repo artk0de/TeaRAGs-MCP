@@ -71,6 +71,8 @@ export class ContainsDrill {
       ignoreCase: input.ignoreCase,
       ...(input.pathPattern !== undefined ? { pathPattern: input.pathPattern } : {}),
       maxHits: CONTAINS_MAX_HITS,
+      // Uncovered config/DSL lines are quoted in the answer, so the agent needs no read for them.
+      withLineText: true,
       ...(untrackedPaths.length > 0 ? { untrackedPaths } : {}),
     };
     const outcome = await this.matcher.match(request);

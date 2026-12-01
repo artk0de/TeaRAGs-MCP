@@ -10,11 +10,22 @@ export const CONTAINS_DEFAULT_LIMIT = 10;
 /** Most members one `contains:` page answers — bodies past ~20 outrun the full-text budget anyway. */
 export const CONTAINS_MAX_LIMIT = 20;
 
+/**
+ * Most uncovered lines one answer quotes in `lineTexts`, across all files — the
+ * lines past it stay in `lines` for a read; a lockfile hit must not flood the answer.
+ */
+export const CONTAINS_UNCOVERED_TEXT_MAX_LINES = 40;
+
 /** Matched lines of one file no indexed chunk encloses (config, DSL, unindexed files). */
 export interface UncoveredHits {
   relativePath: string;
   /** 1-based, ascending, distinct. */
   lines: number[];
+  /**
+   * Text of `lines[i]` at index i — a prefix of `lines`, shorter once the answer's
+   * {@link CONTAINS_UNCOVERED_TEXT_MAX_LINES} quota is spent. Absent when no line text was read.
+   */
+  lineTexts?: string[];
 }
 
 export interface ContainsMatchSummary {

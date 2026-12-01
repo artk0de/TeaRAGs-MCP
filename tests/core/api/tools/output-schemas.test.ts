@@ -12,6 +12,7 @@ import {
   SearchResultOutputSchema,
 } from "../../../../src/core/api/tools/output-schemas.js";
 import { CodeChunkGrouper } from "../../../../src/core/domains/explore/chunk-grouping/code.js";
+import { groupHitsByChunk } from "../../../../src/core/domains/explore/literal-hit-grouping.js";
 import { collectReferencedDefinitions } from "../../../../src/core/domains/explore/referenced-definitions.js";
 import { resolvePresets } from "../../../../src/core/domains/explore/rerank/presets/index.js";
 import { Reranker } from "../../../../src/core/domains/explore/reranker.js";
@@ -219,6 +220,21 @@ describe("SearchResultOutputSchema", () => {
     expect(Object.keys(SearchResultItemSchema.shape.payload.unwrap().shape)).not.toContain("hitLines");
     expect(Object.keys(FindSymbolOutputSchema)).toContain("contains");
     expect(Object.keys(SearchResultOutputSchema)).not.toContain("contains");
+  });
+
+  // bd tea-rags-mcp-84flz: uncovered entries quote their lines; the schema must accept the real grouping.
+  it("accepts a real contains summary whose uncovered lines carry lineTexts", () => {
+    const { uncovered } = groupHitsByChunk(
+      [
+        { relativePath: "config/app.yml", line: 3, text: "needle: true" },
+        { relativePath: "config/app.yml", line: 9 },
+      ],
+      new Map(),
+    );
+    const contains = { totalHits: 2, totalMembers: 0, truncated: false, uncovered };
+
+    expect(uncovered[0].lineTexts).toEqual(["needle: true"]);
+    expect(FindSymbolOutputSchema.contains.parse(contains)).toEqual(contains);
   });
 
   it("accepts find_symbol's synthetic results (mergedChunkIds, chunkCount) unchanged", () => {

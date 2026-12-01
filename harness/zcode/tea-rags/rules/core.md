@@ -40,8 +40,8 @@ row; tools `mcp__tea-rags__*` / `mcp__TeaRAGs__*`):
   you want (debug, or a search tool demanded on an error → bug-hunt) → ONE
   `find_symbol(contains: ["a","b"], pathPattern)` (fixed strings ≥3 chars, no
   regex): members + `hitLines`, every hit counted (`totalHits`);
-  `contains.uncovered` lines → Read tool on those files, no re-search. Bash rg
-  instead for regex syntax, TODO/FIXME sweeps, absence proof,
+  `contains.uncovered.lineTexts` quote its lines; Read tool only past them, no
+  re-search. Bash rg instead for regex syntax, TODO/FIXME sweeps, absence proof,
   config/DSL/migrations, counts, file names/lines only. DSL `ns:task` = symbol.
   Command output, failing tests, counts → `<cmd> 2>&1 | grep -E 'FAIL|✗'`
   (`| wc -l`), no skill

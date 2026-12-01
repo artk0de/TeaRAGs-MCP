@@ -25,12 +25,23 @@ export const CONTAINS_MIN_LITERAL_LENGTH = 3;
 /** Hit lines read before the match stops and reports `truncated`. */
 export const CONTAINS_MAX_HITS = 2_000;
 
+/**
+ * Longest line text a hit carries; a longer line is cut here and ends with `…`.
+ * Minified and generated lines run to megabytes, the agent needs the key and its value.
+ */
+export const CONTAINS_LINE_TEXT_MAX_CHARS = 200;
+
 /** One matched line: a line of a tree file containing at least one literal. */
 export interface LiteralHit {
   /** Path relative to {@link LiteralMatchRequest.root}, forward slashes. */
   relativePath: string;
   /** 1-based line number. */
   line: number;
+  /**
+   * The line's text, trailing whitespace trimmed, cut at {@link CONTAINS_LINE_TEXT_MAX_CHARS}.
+   * Present only when the request set {@link LiteralMatchRequest.withLineText}.
+   */
+  text?: string;
 }
 
 export interface LiteralMatchRequest {
@@ -49,6 +60,8 @@ export interface LiteralMatchRequest {
    * never walks the tree for untracked files.
    */
   untrackedPaths?: readonly string[];
+  /** Answer each hit's line {@link LiteralHit.text}; absent → line numbers only. */
+  withLineText?: boolean;
 }
 
 export interface LiteralMatchOutcome {

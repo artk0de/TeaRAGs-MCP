@@ -172,10 +172,10 @@ Default false; rank_chunks default true (analytics — false to include code).
   directory → files + top-level symbols + subdirs. contains: 1–5 fixed strings
   (≥3 chars, not regex), OR'd, ignoreCase optional → members of the addressed
   tree enclosing a matching line, each with hitLines. contains.uncovered =
-  matched lines in no chunk (config/DSL/unindexed → Read tool);
-  contains.truncated = 2000-hit cap reached → narrow pathPattern. No rerank;
-  limit 10 default, max 20. pathPattern applies to symbol and contains modes
-  only.
+  matched lines in no chunk (config/DSL/unindexed), lineTexts[i] = text of
+  lines[i]; Read tool only for lines past lineTexts; contains.truncated =
+  2000-hit cap reached → narrow pathPattern. No rerank; limit 10 default,
+  max 20. pathPattern applies to symbol and contains modes only.
 
 ### Codegraph tools
 
