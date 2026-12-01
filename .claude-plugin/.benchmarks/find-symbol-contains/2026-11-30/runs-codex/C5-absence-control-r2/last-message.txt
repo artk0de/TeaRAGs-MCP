@@ -1,0 +1,7 @@
+Confirmed: no `legacyCharge` references remain under `src/`.
+
+```sh
+rg -l --hidden --no-ignore --glob '!.git' -F 'legacyCharge' src/
+```
+
+No output; exit code `1` means no matches. This includes hidden and ignored files.

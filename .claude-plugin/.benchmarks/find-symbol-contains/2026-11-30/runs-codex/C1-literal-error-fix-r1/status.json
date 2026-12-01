@@ -1,0 +1,13 @@
+{
+  "case": "C1-literal-error",
+  "run": "fix-r1",
+  "rc": 0,
+  "wall_seconds": 61.8,
+  "model": "gpt-6.1-sol",
+  "effort": "medium",
+  "cwd": "/tmp/aef4-cx/work/C1-literal-error-fix-r1-20261201-202323/workspace",
+  "codex_home": "/tmp/aef4-cx/work/C1-literal-error-fix-r1-20261201-202323/codex-home",
+  "rollouts": [
+    "rollout-2026-12-01T15-23-29-01a2318f-4b81-7502-bce7-650b2238352f.jsonl"
+  ]
+}

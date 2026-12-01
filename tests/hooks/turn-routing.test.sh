@@ -34,7 +34,7 @@ BYTES=$(printf '%s' "$BLOCK" | wc -c | tr -d ' ')
 [ "$BYTES" -le 400 ]; note $? "block ≤ 400 bytes (is $BYTES)"
 LINES=$(printf '%s\n' "$BLOCK" | wc -l | tr -d ' ')
 [ "$LINES" -ge 3 ] && [ "$LINES" -le 6 ]; note $? "block is a heading + 3–5 lines (is $LINES lines)"
-for word in find_symbol semantic_search get_callees get_callers "symbols:"; do
+for word in find_symbol semantic_search get_callees get_callers "symbols:" "contains:"; do
   printf '%s' "$BLOCK" | grep -qF -- "$word"; note $? "block names $word"
 done
 # Claude Code gets its own compact block (bd tea-rags-mcp-d0z7b.1); Codex and Cursor keep the one above.
@@ -42,11 +42,18 @@ COMPACT=$(awk '/^## The compact block \(Claude\)/ { s = 1; next } s && /^```/ { 
 [ -n "$COMPACT" ]; note $? "compact Claude block exists in rules/references/turn-routing.md"
 # Characters, locale-free: UTF-8 continuation bytes (0x80–0xBF) dropped before counting.
 CCHARS=$(printf '%s' "$COMPACT" | LC_ALL=C tr -d '\200-\277' | wc -c | tr -d ' ')
-[ "$CCHARS" -le 160 ]; note $? "compact block ≤ 160 characters (is $CCHARS)"
+# 2026-12-01 cap 160 → 185 (bd tea-rags-mcp-srm6o): the literal route find_symbol(contains:) joined as a
+# sixth route, 156 → 183 chars measured; cap = measured rounded up to the next 5.
+[ "$CCHARS" -le 185 ]; note $? "compact block ≤ 185 characters (is $CCHARS)"
 CLINES=$(printf '%s\n' "$COMPACT" | wc -l | tr -d ' ')
 [ "$CLINES" = 4 ]; note $? "compact block is a heading + 3 lines (is $CLINES lines)"
-for word in find_symbol semantic_search get_callees get_callers "symbols:" Grep/Read; do
+for word in find_symbol semantic_search get_callees get_callers "symbols:" "contains:" Grep/Read; do
   printf '%s' "$COMPACT" | grep -qF -- "$word"; note $? "compact block names $word"
+done
+# bd tea-rags-mcp-srm6o: literal text goes to find_symbol(contains:) (core.md literal row), never to the search tool.
+for B in "$BLOCK" "$COMPACT"; do
+  ! printf '%s' "$B" | grep -qiE '(^|- )(exact )?text[ ,]'
+  note $? "routing block does not send exact text to the search tool"
 done
 for HOOK in "$(hook_of claude)" "$ROOT/.claude-plugin/tea-rags/scripts/turn-routing.sh"; do
   run claude '{"hook_event_name":"UserPromptSubmit","session_id":"s1"}' "$HOOK"

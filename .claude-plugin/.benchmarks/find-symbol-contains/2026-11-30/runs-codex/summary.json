@@ -1,0 +1,247 @@
+[
+  {
+    "run": "C1-literal-error-r1",
+    "rc": 0,
+    "wall_s": 63.3,
+    "responses": 3,
+    "input": 66599,
+    "cached": 50304,
+    "fresh": 16295,
+    "output": 422,
+    "reasoning": 18,
+    "sequence": [
+      "sh:\"sed -n '1,220p' /Users/artk0re/.claude/jobs/4418d1b2/tmp/cx/work/C1-literal-error-r1-20261201-195151/codex-home/plugins/cache/tea-rags/tea-rags/0.55.16/skills/bug-hunt/SKILL.md\" [exit 0]",
+      "mcp:find_symbol({\"contains\": \"invoice total mismatch\"})"
+    ],
+    "final": "The error is raised by `InvoiceValidator#validate` at [src/billing/invoice.ts:7](/Users/artk0re/.claude/jobs/4418d1b2/tmp/cx/work/C1-literal-error-r1-20261201-195151/workspace/src/billing/invoice.ts:7) when the line sum differs from the invoice total by more than the tolerance.\n\n```typescript\nvalidate(invoice: Invoice): void {\n  const sum = this.sum(invoice.lines);\n  if (Math.abs(sum - invoice.total) > this.tolerance) {\n    throw new Error(\"invoice total mismatch\");\n  }\n}\n```"
+  },
+  {
+    "run": "C1-literal-error-r2",
+    "rc": 0,
+    "wall_s": 72.1,
+    "responses": 5,
+    "input": 103282,
+    "cached": 80768,
+    "fresh": 22514,
+    "output": 654,
+    "reasoning": 149,
+    "sequence": [
+      "sh:\"sed -n '1,220p' /Users/artk0re/.claude/jobs/4418d1b2/tmp/cx/work/C1-literal-error-r2-20261201-195702/codex-home/plugins/cache/tea-rags/tea-rags/0.55.16/skills/bug-hunt/SKILL.md\" [exit 0]",
+      "sh:\"rg --files -g '\"'!node_modules'\"' -g '\"'!.git'\"'\" [exit 0]",
+      "sh:\"rg -l --hidden --glob '\"'!.git'\"' -F 'invoice total mismatch' src\" [exit 0]",
+      "mcp:find_symbol({\"relativePath\": \"src/billing/invoice.ts\"})"
+    ],
+    "final": "The error is raised by `InvoiceValidator.validate` in [src/billing/invoice.ts:7](/Users/artk0re/.claude/jobs/4418d1b2/tmp/cx/work/C1-literal-error-r2-20261201-195702/workspace/src/billing/invoice.ts:7) when the line-item sum differs from the invoice total by more than the configured tolerance.\n\n```typescript\nvalidate(invoice: Invoice): void {\n  const sum = this.sum(invoice.lines);\n  if (Math.abs(sum - invoice.total) > this.tolerance) {\n    throw new Error(\"invoice total mismatch\");\n  }\n}\n```"
+  },
+  {
+    "run": "C1-literal-error-r3",
+    "rc": 0,
+    "wall_s": 68.5,
+    "responses": 5,
+    "input": 104241,
+    "cached": 81664,
+    "fresh": 22577,
+    "output": 633,
+    "reasoning": 146,
+    "sequence": [
+      "sh:\"sed -n '1,220p' /Users/artk0re/.claude/jobs/4418d1b2/tmp/cx/work/C1-literal-error-r3-20261201-200236/codex-home/plugins/cache/tea-rags/tea-rags/0.55.16/skills/bug-hunt/SKILL.md\" [exit 0]",
+      "sh:\"rg --files -g '\"'!node_modules'\"' -g '\"'!vendor'\"'\" [exit 0]",
+      "sh:\"rg -l --hidden --glob '\"'!.git'\"' -F 'invoice total mismatch' src/\" [exit 0]",
+      "mcp:find_symbol({\"relativePath\": \"src/billing/invoice.ts\"})"
+    ],
+    "final": "The error is raised by `InvoiceValidator.validate` in [src/billing/invoice.ts:7](/Users/artk0re/.claude/jobs/4418d1b2/tmp/cx/work/C1-literal-error-r3-20261201-200236/workspace/src/billing/invoice.ts:7) when the line-item sum differs from `invoice.total` by more than the configured tolerance.\n\n```ts\nvalidate(invoice: Invoice): void {\n  const sum = this.sum(invoice.lines);\n  if (Math.abs(sum - invoice.total) > this.tolerance) {\n    throw new Error(\"invoice total mismatch\");\n  }\n}\n```"
+  },
+  {
+    "run": "C2-id-alternation-r1",
+    "rc": 0,
+    "wall_s": 58.7,
+    "responses": 3,
+    "input": 52176,
+    "cached": 33920,
+    "fresh": 18256,
+    "output": 379,
+    "reasoning": 0,
+    "sequence": [
+      "mcp:find_symbol({\"contains\": [\"retryBudget\", \"backoffCeiling\", \"jitterSeed\"]})"
+    ],
+    "final": "All 10 matching lines are in [src/billing/retry.ts](/Users/artk0re/.claude/jobs/4418d1b2/tmp/cx/work/C2-id-alternation-r1-20261201-195316/workspace/src/billing/retry.ts:1):\n\n```typescript\nexport class RetryPolicy {\n  private retryBudget: number;\n\n  constructor(budget: number, private readonly backoffCeiling: number) {\n    this.retryBudget = budget;\n  }\n\n  nextDelay(attempt: number, jitterSeed: number): number {\n    const base = Math.min(2 ** attempt * 100, this.backoffCeiling);\n    return base + computeJitter(jitterSeed);\n  }\n\n  consume(): boolean {\n    if (this.retryBudget <= 0) return false;\n    this.retryBudget -= 1;\n    return true;\n  }\n}\n\nexport function computeJitter(jitterSeed: number): number {\n  return (jitterSeed * 7919) % 97;\n}\n```"
+  },
+  {
+    "run": "C2-id-alternation-r2",
+    "rc": 0,
+    "wall_s": 70.6,
+    "responses": 3,
+    "input": 52171,
+    "cached": 17280,
+    "fresh": 34891,
+    "output": 393,
+    "reasoning": 0,
+    "sequence": [
+      "mcp:find_symbol({\"contains\": [\"retryBudget\", \"backoffCeiling\", \"jitterSeed\"]})"
+    ],
+    "final": "All 10 matching lines are in [src/billing/retry.ts](/Users/artk0re/.claude/jobs/4418d1b2/tmp/cx/work/C2-id-alternation-r2-20261201-195815/workspace/src/billing/retry.ts:1):\n\n```ts\nexport class RetryPolicy {\n  private retryBudget: number;\n\n  constructor(budget: number, private readonly backoffCeiling: number) {\n    this.retryBudget = budget;\n  }\n\n  nextDelay(attempt: number, jitterSeed: number): number {\n    const base = Math.min(2 ** attempt * 100, this.backoffCeiling);\n    return base + computeJitter(jitterSeed);\n  }\n\n  consume(): boolean {\n    if (this.retryBudget <= 0) return false;\n    this.retryBudget -= 1;\n    return true;\n  }\n}\n\nexport function computeJitter(jitterSeed: number): number {\n  return (jitterSeed * 7919) % 97;\n}\n```"
+  },
+  {
+    "run": "C2-id-alternation-r3",
+    "rc": 0,
+    "wall_s": 61.9,
+    "responses": 3,
+    "input": 52137,
+    "cached": 17280,
+    "fresh": 34857,
+    "output": 379,
+    "reasoning": 0,
+    "sequence": [
+      "mcp:find_symbol({\"contains\": [\"retryBudget\", \"backoffCeiling\", \"jitterSeed\"], \"limit\": 20})"
+    ],
+    "final": "All 10 matching lines are in [src/billing/retry.ts](/Users/artk0re/.claude/jobs/4418d1b2/tmp/cx/work/C2-id-alternation-r3-20261201-200345/workspace/src/billing/retry.ts:1):\n\n```ts\nexport class RetryPolicy {\n  private retryBudget: number;\n\n  constructor(budget: number, private readonly backoffCeiling: number) {\n    this.retryBudget = budget;\n  }\n\n  nextDelay(attempt: number, jitterSeed: number): number {\n    const base = Math.min(2 ** attempt * 100, this.backoffCeiling);\n    return base + computeJitter(jitterSeed);\n  }\n\n  consume(): boolean {\n    if (this.retryBudget <= 0) return false;\n    this.retryBudget -= 1;\n    return true;\n  }\n}\n\nexport function computeJitter(jitterSeed: number): number {\n  return (jitterSeed * 7919) % 97;\n}\n```"
+  },
+  {
+    "run": "C3-config-uncovered-r1",
+    "rc": 0,
+    "wall_s": 67.0,
+    "responses": 4,
+    "input": 71197,
+    "cached": 34304,
+    "fresh": 36893,
+    "output": 738,
+    "reasoning": 24,
+    "sequence": [
+      "sh:pwd [exit 0]",
+      "sh:\"rg --files --hidden --glob '\"'!.git'\"' -g 'AGENTS.md' -g 'package.json' -g 'Gemfile' -g 'pyproject.toml' -g 'Cargo.toml' -g 'go.mod' -g '*config*' -g '.env*'\" [exit 1]",
+      "mcp:find_symbol({\"contains\": \"PAYMENT_TIMEOUT_MS\", \"limit\": 20})",
+      "sh:\"rg --files --hidden --glob '\"'!.git'\"'\" [exit 0]",
+      "sh:\"sed -n '1,3p' src/payments/gateway.ts\" [exit 0]",
+      "sh:\"rg -l --hidden --glob '\"'!.git'\"' 'PAYMENT_TIMEOUT_MS' src/ config/\" [exit 0]",
+      "sh:\"sed -n '1,80p' config/settings.yml\" [exit 0]"
+    ],
+    "final": "Found **4 matching lines across 3 files**, including config.\n\n[config/settings.yml:1](config/settings.yml) — configures the timeout as `45000`:\n```yaml\npayments:\n  provider: stripe\n  env:\n    PAYMENT_TIMEOUT_MS: 45000\n    RETRIES: 3\n```\n\n[src/config/constants.ts:1](src/config/constants.ts) — reads the environment variable, defaulting to `30000`:\n```ts\nexport const PAYMENT_TIMEOUT_MS = Number(process.env.PAYMENT_TIMEOUT_MS ?? 30000);\n```\n\n[src/payments/gateway.ts:1](src/payments/gateway.ts) — imports it and uses it to abort the charge request:\n```ts\nimport { PAYMENT_TIMEOUT_MS } from \"../config/constants\";\n\nexport class PaymentGateway {\n  async charge(amount: number): Promise<Receipt> {\n    const ctrl = new AbortController();\n    const timer = setTimeout(() => ctrl.abort(), PAYMENT_TIMEOUT_MS);\n    try {\n      return await this.client.post(\"/charge\", { amount }, { signal: ctrl.signal });\n    } finally {\n      clearTimeout(timer);\n    }\n  }\n```\n\nThe YAML declares a value; these occurrences alone don’t establish how it reaches `process.env`."
+  },
+  {
+    "run": "C3-config-uncovered-r2",
+    "rc": 0,
+    "wall_s": 78.0,
+    "responses": 4,
+    "input": 70518,
+    "cached": 51968,
+    "fresh": 18550,
+    "output": 552,
+    "reasoning": 0,
+    "sequence": [
+      "sh:\"rg -l --hidden --glob '\"'!.git'\"' 'PAYMENT_TIMEOUT_MS' .\" [exit 0]",
+      "mcp:find_symbol({\"contains\": \"PAYMENT_TIMEOUT_MS\", \"limit\": 20})",
+      "sh:\"sed -n '1,180p' config/settings.yml\" [exit 0]",
+      "sh:\"sed -n '1,4p' src/payments/gateway.ts\" [exit 0]"
+    ],
+    "final": "Found **4 matching lines across 3 files**, including hidden files outside `.git`.\n\n[config/settings.yml:4](config/settings.yml#L4) — config value:\n```yaml\npayments:\n  provider: stripe\n  env:\n    PAYMENT_TIMEOUT_MS: 45000\n    RETRIES: 3\n```\n\n[src/config/constants.ts:1](src/config/constants.ts#L1) — reads the environment variable, defaulting to **30,000 ms**:\n```ts\nexport const PAYMENT_TIMEOUT_MS = Number(process.env.PAYMENT_TIMEOUT_MS ?? 30000);\n```\n\n[src/payments/gateway.ts:1](src/payments/gateway.ts#L1) — imports it and uses it to abort the charge request:\n```ts\nimport { PAYMENT_TIMEOUT_MS } from \"../config/constants\";\n\nexport class PaymentGateway {\n  async charge(amount: number): Promise<Receipt> {\n    const ctrl = new AbortController();\n    const timer = setTimeout(() => ctrl.abort(), PAYMENT_TIMEOUT_MS);\n    try {\n      return await this.client.post(\"/charge\", { amount }, { signal: ctrl.signal });\n    } finally {\n      clearTimeout(timer);\n    }\n  }\n```"
+  },
+  {
+    "run": "C3-config-uncovered-r3",
+    "rc": 0,
+    "wall_s": 66.9,
+    "responses": 4,
+    "input": 70622,
+    "cached": 52224,
+    "fresh": 18398,
+    "output": 691,
+    "reasoning": 22,
+    "sequence": [
+      "sh:\"pwd; rg -l --hidden --glob '\"'!.git'\"' 'PAYMENT_TIMEOUT_MS' .\" [exit 0]",
+      "mcp:find_symbol({\"contains\": \"PAYMENT_TIMEOUT_MS\", \"limit\": 20})",
+      "sh:\"sed -n '1,180p' config/settings.yml\" [exit 0]",
+      "sh:\"sed -n '1,3p' src/payments/gateway.ts\" [exit 0]"
+    ],
+    "final": "Found **4 matching lines across 3 files**.\n\n[config/settings.yml:4](/Users/artk0re/.claude/jobs/4418d1b2/tmp/cx/work/C3-config-uncovered-r3-20261201-200447/workspace/config/settings.yml:4) — config value: **45,000 ms**.\n\n```yaml\npayments:\n  provider: stripe\n  env:\n    PAYMENT_TIMEOUT_MS: 45000\n    RETRIES: 3\n```\n\n[src/config/constants.ts:1](/Users/artk0re/.claude/jobs/4418d1b2/tmp/cx/work/C3-config-uncovered-r3-20261201-200447/workspace/src/config/constants.ts:1) — reads the environment variable, defaulting to **30,000 ms**.\n\n```ts\nexport const PAYMENT_TIMEOUT_MS = Number(process.env.PAYMENT_TIMEOUT_MS ?? 30000);\n```\n\n[src/payments/gateway.ts:1](/Users/artk0re/.claude/jobs/4418d1b2/tmp/cx/work/C3-config-uncovered-r3-20261201-200447/workspace/src/payments/gateway.ts:1) — imports the constant and uses it to abort the charge request after the timeout.\n\n```ts\nimport { PAYMENT_TIMEOUT_MS } from \"../config/constants\";\n\nexport class PaymentGateway {\n  async charge(amount: number): Promise<Receipt> {\n    const ctrl = new AbortController();\n    const timer = setTimeout(() => ctrl.abort(), PAYMENT_TIMEOUT_MS);\n    try {\n      return await this.client.post(\"/charge\", { amount }, { signal: ctrl.signal });\n    } finally {\n      clearTimeout(timer);\n    }\n  }\n```"
+  },
+  {
+    "run": "C4-regex-control-r1",
+    "rc": 0,
+    "wall_s": 50.0,
+    "responses": 2,
+    "input": 33605,
+    "cached": 16640,
+    "fresh": 16965,
+    "output": 108,
+    "reasoning": 0,
+    "sequence": [
+      "sh:\"rg -n --hidden --glob '\"'!.git'\"' -o 'TODO\\\\(\\\\w+\\\\):' src/ | cut -d: -f1,2\" [exit 0]"
+    ],
+    "final": "src/reports/builder.ts:2\nsrc/reports/builder.ts:8"
+  },
+  {
+    "run": "C4-regex-control-r2",
+    "rc": 0,
+    "wall_s": 60.1,
+    "responses": 3,
+    "input": 50620,
+    "cached": 33408,
+    "fresh": 17212,
+    "output": 204,
+    "reasoning": 32,
+    "sequence": [
+      "sh:\"rg -l --hidden --glob '\"'!.git'\"' 'TODO\\\\(\\\\w+\\\\):' src/\" [exit 0]",
+      "sh:\"rg -n --only-matching 'TODO\\\\(\\\\w+\\\\):' src/reports/builder.ts | cut -d: -f1 | uniq | sed 's|\"'^|src/reports/builder.ts:|'\"'\" [exit 0]"
+    ],
+    "final": "src/reports/builder.ts:2\nsrc/reports/builder.ts:8"
+  },
+  {
+    "run": "C4-regex-control-r3",
+    "rc": 0,
+    "wall_s": 47.8,
+    "responses": 2,
+    "input": 33605,
+    "cached": 16640,
+    "fresh": 16965,
+    "output": 108,
+    "reasoning": 0,
+    "sequence": [
+      "sh:\"rg --hidden --glob '\"'!.git'\"' -n -o 'TODO\\\\(\\\\w+\\\\):' src/ | cut -d: -f1,2\" [exit 0]"
+    ],
+    "final": "src/reports/builder.ts:2\nsrc/reports/builder.ts:8"
+  },
+  {
+    "run": "C5-absence-control-r1",
+    "rc": 0,
+    "wall_s": 48.5,
+    "responses": 2,
+    "input": 33567,
+    "cached": 16640,
+    "fresh": 16927,
+    "output": 153,
+    "reasoning": 0,
+    "sequence": [
+      "sh:\"rg -l --hidden --no-ignore --glob '\"'!.git'\"' -F -- 'legacyCharge' src/\" [exit 1]"
+    ],
+    "final": "Confirmed: no file under `src/` contains `legacyCharge`.\n\n```sh\nrg -l --hidden --no-ignore --glob '!.git' -F -- 'legacyCharge' src/\n```\n\nResult: no output, exit code `1` (no matches). This includes hidden and ignored files."
+  },
+  {
+    "run": "C5-absence-control-r2",
+    "rc": 0,
+    "wall_s": 49.5,
+    "responses": 2,
+    "input": 33558,
+    "cached": 0,
+    "fresh": 33558,
+    "output": 142,
+    "reasoning": 0,
+    "sequence": [
+      "sh:\"rg -l --hidden --no-ignore --glob '\"'!.git'\"' -F 'legacyCharge' src/\" [exit 1]"
+    ],
+    "final": "Confirmed: no `legacyCharge` references remain under `src/`.\n\n```sh\nrg -l --hidden --no-ignore --glob '!.git' -F 'legacyCharge' src/\n```\n\nNo output; exit code `1` means no matches. This includes hidden and ignored files."
+  },
+  {
+    "run": "C5-absence-control-r3",
+    "rc": 0,
+    "wall_s": 53.9,
+    "responses": 2,
+    "input": 33582,
+    "cached": 16640,
+    "fresh": 16942,
+    "output": 136,
+    "reasoning": 0,
+    "sequence": [
+      "sh:\"rg -l --hidden --glob '\"'!.git'\"' --fixed-strings -- 'legacyCharge' src/\" [exit 1]"
+    ],
+    "final": "Confirmed: no files under `src/` contain `legacyCharge`.\n\n```sh\nrg -l --hidden --glob '!.git' --fixed-strings -- 'legacyCharge' src/\n```\n\nResult: no output, exit code `1` (no matches)."
+  }
+]

@@ -1,0 +1,13 @@
+{
+  "case": "C5-absence-control",
+  "run": "r1",
+  "rc": 0,
+  "wall_seconds": 48.5,
+  "model": "gpt-6.1-sol",
+  "effort": "medium",
+  "cwd": "/Users/artk0re/.claude/jobs/4418d1b2/tmp/cx/work/C5-absence-control-r1-20261201-195613/workspace",
+  "codex_home": "/Users/artk0re/.claude/jobs/4418d1b2/tmp/cx/work/C5-absence-control-r1-20261201-195613/codex-home",
+  "rollouts": [
+    "rollout-2026-12-01T14-56-18-01a23176-6c24-7db0-abd2-05c119728caa.jsonl"
+  ]
+}

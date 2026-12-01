@@ -1,0 +1,33 @@
+Found **4 matching lines across 3 files**, including config.
+
+[config/settings.yml:1](config/settings.yml) — configures the timeout as `45000`:
+```yaml
+payments:
+  provider: stripe
+  env:
+    PAYMENT_TIMEOUT_MS: 45000
+    RETRIES: 3
+```
+
+[src/config/constants.ts:1](src/config/constants.ts) — reads the environment variable, defaulting to `30000`:
+```ts
+export const PAYMENT_TIMEOUT_MS = Number(process.env.PAYMENT_TIMEOUT_MS ?? 30000);
+```
+
+[src/payments/gateway.ts:1](src/payments/gateway.ts) — imports it and uses it to abort the charge request:
+```ts
+import { PAYMENT_TIMEOUT_MS } from "../config/constants";
+
+export class PaymentGateway {
+  async charge(amount: number): Promise<Receipt> {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), PAYMENT_TIMEOUT_MS);
+    try {
+      return await this.client.post("/charge", { amount }, { signal: ctrl.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+```
+
+The YAML declares a value; these occurrences alone don’t establish how it reaches `process.env`.

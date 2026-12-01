@@ -1,0 +1,31 @@
+{
+  "cmd": [
+    "/Users/artk0re/.npm-global/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex",
+    "exec",
+    "--json",
+    "--strict-config",
+    "--dangerously-bypass-hook-trust",
+    "--skip-git-repo-check",
+    "-C",
+    "/Users/artk0re/.claude/jobs/4418d1b2/tmp/cx/work/C4-regex-control-r2-20261201-200045/workspace",
+    "-m",
+    "gpt-6.1-sol",
+    "-c",
+    "model_reasoning_effort=\"medium\"",
+    "-o",
+    "/Users/artk0re/.claude/jobs/4418d1b2/tmp/cx/main/.claude-plugin/.benchmarks/find-symbol-contains/2026-11-30/runs-codex/C4-regex-control-r2/last-message.txt",
+    "List every TODO comment under src/ that matches the regex TODO\\(\\w+\\): \u2014 file and line only, no code."
+  ],
+  "env": {
+    "HOME": "/Users/artk0re/.claude/jobs/4418d1b2/tmp/cx/work/C4-regex-control-r2-20261201-200045/os-home",
+    "CODEX_HOME": "/Users/artk0re/.claude/jobs/4418d1b2/tmp/cx/work/C4-regex-control-r2-20261201-200045/codex-home",
+    "TEA_RAGS_HOOK_STATE_DIR": "/Users/artk0re/.claude/jobs/4418d1b2/tmp/cx/work/C4-regex-control-r2-20261201-200045/hook-state",
+    "TEA_RAGS_AUTO_UPDATE": "0",
+    "LANG": "en_US.UTF-8",
+    "TMPDIR": "/Users/artk0re/.claude/jobs/4418d1b2/tmp/cx/work/C4-regex-control-r2-20261201-200045/tmp",
+    "PATH": "/Users/artk0re/.claude/jobs/4418d1b2/tmp/cx/work/C4-regex-control-r2-20261201-200045/bin:/Users/artk0re/.asdf/installs/nodejs/24.15.0/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+    "HTTP_PROXY": "http://127.0.0.1:7890",
+    "HTTPS_PROXY": "http://127.0.0.1:7890",
+    "NO_PROXY": "localhost,127.0.0.1,::1"
+  }
+}

@@ -1,0 +1,10 @@
+The error is raised by `InvoiceValidator#validate` at [src/billing/invoice.ts:7](/Users/artk0re/.claude/jobs/4418d1b2/tmp/cx/work/C1-literal-error-r1-20261201-195151/workspace/src/billing/invoice.ts:7) when the line sum differs from the invoice total by more than the tolerance.
+
+```typescript
+validate(invoice: Invoice): void {
+  const sum = this.sum(invoice.lines);
+  if (Math.abs(sum - invoice.total) > this.tolerance) {
+    throw new Error("invoice total mismatch");
+  }
+}
+```

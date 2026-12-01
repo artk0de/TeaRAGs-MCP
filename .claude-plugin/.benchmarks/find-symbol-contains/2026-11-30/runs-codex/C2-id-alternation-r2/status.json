@@ -1,0 +1,13 @@
+{
+  "case": "C2-id-alternation",
+  "run": "r2",
+  "rc": 0,
+  "wall_seconds": 70.6,
+  "model": "gpt-6.1-sol",
+  "effort": "medium",
+  "cwd": "/Users/artk0re/.claude/jobs/4418d1b2/tmp/cx/work/C2-id-alternation-r2-20261201-195815/workspace",
+  "codex_home": "/Users/artk0re/.claude/jobs/4418d1b2/tmp/cx/work/C2-id-alternation-r2-20261201-195815/codex-home",
+  "rollouts": [
+    "rollout-2026-12-01T14-58-22-01a23178-4c18-7e02-b75b-6f0e5d981cab.jsonl"
+  ]
+}

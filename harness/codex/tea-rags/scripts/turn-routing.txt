@@ -2,7 +2,7 @@ tea-rags routing (this turn):
 - source code via find_symbol; config/migrations/specs, stubs → shell sed -n '<start>,<end>p' <one file>
 - reuse retained bodies/locators/edges first; discover only missing behaviour/concept evidence → semantic_search
 - missing flow/impact fact → get_callees / get_callers; explicit code already proves its selections
-- exact text, all X in a dir, absence → shell rg -l --hidden --glob '!.git'
+- literals/ids, their code → ONE find_symbol(contains:[…]); regex, absence, counts → shell rg -l --hidden --glob '!.git'
 - ids or files needed at once: ONE find_symbol(symbols:[…])
 - unknownPath: exactly one suggested file with the requested basename → read that relativePath directly; ambiguous suggestions → inventory their common directory first. This Codex exception replaces the unconditional directory fallback.
 - A route's fully qualified controller requires its enclosing namespaces, not just the inner route block. If those declarations are not held, batch a bounded file header with the requested excerpt; fetch any still-missing enclosing scope before qualifying the name.

@@ -1,0 +1,13 @@
+{
+  "case": "C1-literal-error",
+  "run": "r3",
+  "rc": 0,
+  "wall_seconds": 68.5,
+  "model": "gpt-6.1-sol",
+  "effort": "medium",
+  "cwd": "/Users/artk0re/.claude/jobs/4418d1b2/tmp/cx/work/C1-literal-error-r3-20261201-200236/workspace",
+  "codex_home": "/Users/artk0re/.claude/jobs/4418d1b2/tmp/cx/work/C1-literal-error-r3-20261201-200236/codex-home",
+  "rollouts": [
+    "rollout-2026-12-01T15-02-41-01a2317c-42b7-7082-8aad-8b4ae6011c6b.jsonl"
+  ]
+}
