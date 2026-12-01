@@ -1413,6 +1413,33 @@ describe("QdrantManager", () => {
     });
   });
 
+  // A lean superset scroll hydrates the rows it kept through one retrieve
+  // (bd tea-rags-mcp-4qdj0): full payload, request order, absent ids dropped.
+  describe("getPoints", () => {
+    it("answers full payloads in request order and leaves absent ids out", async () => {
+      mockClient.retrieve.mockResolvedValue([
+        { id: 3, payload: null },
+        { id: 1, payload: { text: "one" } },
+      ]);
+
+      const points = await manager.getPoints("test-collection", [1, 2, 3]);
+
+      expect(points).toEqual([
+        { id: 1, payload: { text: "one" } },
+        { id: 3, payload: {} },
+      ]);
+      expect(mockClient.retrieve).toHaveBeenCalledWith(
+        "test-collection",
+        expect.objectContaining({ with_payload: true, with_vector: false }),
+      );
+    });
+
+    it("answers an empty id list without reaching Qdrant", async () => {
+      await expect(manager.getPoints("test-collection", [])).resolves.toEqual([]);
+      expect(mockClient.retrieve).not.toHaveBeenCalled();
+    });
+  });
+
   // The working tree's dense floor reads base points WITH their dense vector
   // through the manager (bd tea-rags-mcp-xi2r9); the manager must reach Qdrant
   // with the narrowed payload and hand back the dense vector of a hybrid point.
