@@ -1,0 +1,8 @@
+{
+  "case": "C2-id-alternation",
+  "run": "srm6o",
+  "rc": 0,
+  "wall_seconds": 12.7,
+  "plugin": "/Users/artk0re/Dev/Tools/tea-rags-mcp/.claude/worktrees/agent-aef4efc815589acd6/.claude-plugin/tea-rags",
+  "cwd": "/tmp/fs-contains-eval/C2-id-alternation-srm6o-20261201-202338/workspace"
+}

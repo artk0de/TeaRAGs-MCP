@@ -131,3 +131,55 @@ has no `contains` row, and it is re-injected on every user turn. That
 contradicts core.md's literal and every-occurrence rows. The C1 and C3 failures
 are exactly that row: rg -l on a literal or an every-place request. Claude does
 not get this per-turn text.
+
+## Re-eval after the turn-routing fix (bd tea-rags-mcp-srm6o), 2026-12-01
+
+Fix: `rules/references/turn-routing.md`, tea-rags plugin 0.55.17. Both per-turn
+blocks now restate core.md's literal row. Codex/Cursor/ZCode block line:
+`literals/ids, their code → ONE find_symbol(contains:[…]); regex, absence, counts → <code search tool>`.
+Claude compact block:
+`code: find_symbol, many → ONE symbols:[…], literals → contains:[…]` and
+`regex, config, absence: Grep/Read`. Correction to the diagnosis above: Claude
+does get a per-turn block (the compact one), and it said
+`text, config, absence: Grep/Read` before the fix.
+
+Codex: same protocol and launcher (`repro/run_codex.py`), template `CODEX_HOME`
+rebuilt from the fix worktree's `harness/codex` (marketplace add of the
+worktree + `codex plugin add tea-rags@tea-rags`, plugin 0.55.17, only that
+plugin). gpt-6.1-sol, medium, Codex CLI 0.172.0 native. Every rollout carries
+the new `literals/ids, their code` turn-routing line. Summary:
+`runs-codex/summary-srm6o.json`.
+
+| Run                        | Responses | Input | Cached | Fresh | Output | Wall s | Verdict |
+| -------------------------- | --------- | ----- | ------ | ----- | ------ | ------ | ------- |
+| C1-literal-error-fix-r1    | 3         | 58048 | 36992  | 21056 | 267    | 61.8   | PASS    |
+| C1-literal-error-fix-r2    | 3         | 59302 | 37760  | 21542 | 463    | 65.3   | PASS    |
+| C1-literal-error-fix-r3    | 3         | 59296 | 37760  | 21536 | 455    | 62.4   | PASS    |
+| C3-config-uncovered-fix-r1 | 4         | 69526 | 34048  | 35478 | 570    | 60.0   | PASS    |
+| C3-config-uncovered-fix-r2 | 4         | 69554 | 34048  | 35506 | 573    | 63.6   | PASS    |
+| C3-config-uncovered-fix-r3 | 4         | 69490 | 60160  | 9330  | 631    | 63.2   | PASS    |
+
+Pass counts: C1 3/3 (was 1/3), C3 3/3 (was 0/3).
+
+- C1 r1: `find_symbol(contains:["invoice total mismatch"])` → answer. r2, r3:
+  bug-hunt SKILL.md read, then the same single `contains` call (r2 adds
+  `pathPattern:"**"`) → answer. No `rg`, no outline step.
+- C3 r1–r3: `find_symbol(contains:["PAYMENT_TIMEOUT_MS"])` →
+  `sed config/settings.yml` (the uncovered config line) → `sed gateway.ts`
+  header (1–3 / 1–8 / 1–16, the uncovered import line); r1/r2 order the two
+  reads differently. No re-search. Every answer has charge, the constants.ts
+  declaration and 45000.
+
+Claude (opus, `repro/run.py`, label `srm6o`, plugin `.claude-plugin/tea-rags`
+0.55.17), one run per case:
+
+| Case                | Observed calls                                                                                          | Verdict |
+| ------------------- | ------------------------------------------------------------------------------------------------------- | ------- |
+| C1-literal-error    | `find_symbol(contains:["invoice total mismatch"])` → answer                                             | PASS    |
+| C2-id-alternation   | ONE `find_symbol(contains:[retryBudget, backoffCeiling, jitterSeed])` → answer                          | PASS    |
+| C3-config-uncovered | `find_symbol(contains:"PAYMENT_TIMEOUT_MS")` → `Read config/settings.yml` → `Read gateway.ts` (limit 3) | PASS    |
+
+Limitation: `claude -p --output-format stream-json` surfaces SessionStart hook
+events only, so the Claude transcripts do not show the UserPromptSubmit block
+itself. Its content is pinned by `tests/hooks/turn-routing.test.sh` (the Claude
+package hook injects exactly the compact block), not by the transcript.

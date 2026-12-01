@@ -1,0 +1,1 @@
+{"t": 1796127892.070614, "tool": "find_symbol", "args": {"project": "acme", "path": "/tmp/aef4-cx/work/C3-config-uncovered-fix-r2-20261201-202429/workspace", "contains": ["PAYMENT_TIMEOUT_MS"], "limit": 20}}

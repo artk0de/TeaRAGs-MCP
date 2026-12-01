@@ -1,0 +1,13 @@
+{
+  "case": "C3-config-uncovered",
+  "run": "fix-r2",
+  "rc": 0,
+  "wall_seconds": 63.6,
+  "model": "gpt-6.1-sol",
+  "effort": "medium",
+  "cwd": "/tmp/aef4-cx/work/C3-config-uncovered-fix-r2-20261201-202429/workspace",
+  "codex_home": "/tmp/aef4-cx/work/C3-config-uncovered-fix-r2-20261201-202429/codex-home",
+  "rollouts": [
+    "rollout-2026-12-01T15-24-34-01a23190-4b31-7162-b957-fba26a833097.jsonl"
+  ]
+}

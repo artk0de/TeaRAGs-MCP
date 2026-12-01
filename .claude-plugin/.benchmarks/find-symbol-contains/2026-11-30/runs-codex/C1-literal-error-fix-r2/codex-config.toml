@@ -1,0 +1,78 @@
+
+model = "gpt-6.1-sol"
+model_reasoning_effort = "medium"
+approval_policy = "never"
+default_permissions = "benchmark"
+allow_login_shell = false
+web_search = "disabled"
+project_doc_max_bytes = 0
+
+[features]
+sleep_tool = false
+apps = false
+browser_use = false
+browser_use_external = false
+in_app_browser = false
+computer_use = false
+image_generation = false
+view_image = false
+multi_agent = false
+memories = false
+shell_snapshot = false
+skip_host_skill_discovery = true
+remote_plugin = false
+plugin_sharing = false
+plugin_discovery_prefetch = false
+skill_search = false
+skill_mcp_dependency_install = false
+plugins = true
+hooks = true
+
+[projects."/tmp/aef4-cx/work/C1-literal-error-fix-r2-20261201-202323/workspace"]
+trust_level = "trusted"
+
+[shell_environment_policy]
+inherit = "none"
+set = { PATH = "/tmp/aef4-cx/work/C1-literal-error-fix-r2-20261201-202323/bin:/Users/artk0re/.npm-global/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/codex-path:/usr/bin:/bin:/usr/sbin:/sbin", HOME = "/nonexistent", TMPDIR = "/nonexistent", LANG = "en_US.UTF-8" }
+
+[permissions.benchmark.filesystem]
+":root" = "deny"
+":minimal" = "read"
+":slash_tmp" = "deny"
+":tmpdir" = "deny"
+"/Users/artk0re/.npm-global/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/codex-path/rg" = "read"
+"/tmp/aef4-cx/work/C1-literal-error-fix-r2-20261201-202323/bin" = "read"
+"/tmp/aef4-cx/work/C1-literal-error-fix-r2-20261201-202323/codex-home/plugins/cache/tea-rags" = "read"
+
+[permissions.benchmark.filesystem."/tmp/aef4-cx/work/C1-literal-error-fix-r2-20261201-202323/workspace"]
+"." = "read"
+
+[permissions.benchmark.network]
+enabled = false
+
+[[skills.config]]
+path = "/tmp/aef4-cx/work/C1-literal-error-fix-r2-20261201-202323/codex-home/skills/.system/imagegen/SKILL.md"
+enabled = false
+
+[[skills.config]]
+path = "/tmp/aef4-cx/work/C1-literal-error-fix-r2-20261201-202323/codex-home/skills/.system/openai-docs/SKILL.md"
+enabled = false
+
+[[skills.config]]
+path = "/tmp/aef4-cx/work/C1-literal-error-fix-r2-20261201-202323/codex-home/skills/.system/review-agent/SKILL.md"
+enabled = false
+
+[[skills.config]]
+path = "/tmp/aef4-cx/work/C1-literal-error-fix-r2-20261201-202323/codex-home/skills/.system/skill-creator/SKILL.md"
+enabled = false
+
+[[skills.config]]
+path = "/tmp/aef4-cx/work/C1-literal-error-fix-r2-20261201-202323/codex-home/skills/.system/skill-installer/SKILL.md"
+enabled = false
+
+[marketplaces.tea-rags]
+source_type = "local"
+source = "/Users/artk0re/Dev/Tools/tea-rags-mcp/.claude/worktrees/agent-aef4efc815589acd6"
+
+[plugins."tea-rags@tea-rags"]
+enabled = true

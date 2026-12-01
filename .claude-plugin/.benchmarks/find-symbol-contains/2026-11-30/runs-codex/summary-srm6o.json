@@ -1,0 +1,100 @@
+[
+  {
+    "run": "C1-literal-error-fix-r1",
+    "rc": 0,
+    "wall_s": 61.8,
+    "responses": 3,
+    "input": 58048,
+    "cached": 36992,
+    "fresh": 21056,
+    "output": 267,
+    "reasoning": 14,
+    "sequence": [
+      "mcp:find_symbol({\"contains\": [\"invoice total mismatch\"]})"
+    ],
+    "final": "The error is raised by `InvoiceValidator#validate` in [src/billing/invoice.ts:7](/tmp/aef4-cx/work/C1-literal-error-fix-r1-20261201-202323/workspace/src/billing/invoice.ts:7) when the line sum differs from the invoice total by more than the tolerance.\n\n```typescript\n  validate(invoice: Invoice): void {\n    const sum = this.sum(invoice.lines);\n    if (Math.abs(sum - invoice.total) > this.tolerance) {\n      throw new Error(\"invoice total mismatch\");\n    }\n  }\n```"
+  },
+  {
+    "run": "C1-literal-error-fix-r2",
+    "rc": 0,
+    "wall_s": 65.3,
+    "responses": 3,
+    "input": 59302,
+    "cached": 37760,
+    "fresh": 21542,
+    "output": 463,
+    "reasoning": 12,
+    "sequence": [
+      "sh:\"sed -n '1,200p' /tmp/aef4-cx/work/C1-literal-error-fix-r2-20261201-202323/codex-home/plugins/cache/tea-rags/tea-rags/0.55.17/skills/bug-hunt/SKILL.md\" [exit 0]",
+      "mcp:find_symbol({\"contains\": [\"invoice total mismatch\"], \"pathPattern\": \"**\"})"
+    ],
+    "final": "The error is raised by `InvoiceValidator.validate` in [src/billing/invoice.ts:7](/tmp/aef4-cx/work/C1-literal-error-fix-r2-20261201-202323/workspace/src/billing/invoice.ts:7) when the line sum differs from `invoice.total` by more than the tolerance.\n\n```typescript\nvalidate(invoice: Invoice): void {\n  const sum = this.sum(invoice.lines);\n  if (Math.abs(sum - invoice.total) > this.tolerance) {\n    throw new Error(\"invoice total mismatch\");\n  }\n}\n```"
+  },
+  {
+    "run": "C1-literal-error-fix-r3",
+    "rc": 0,
+    "wall_s": 62.4,
+    "responses": 3,
+    "input": 59296,
+    "cached": 37760,
+    "fresh": 21536,
+    "output": 455,
+    "reasoning": 13,
+    "sequence": [
+      "sh:\"sed -n '1,200p' /tmp/aef4-cx/work/C1-literal-error-fix-r3-20261201-202323/codex-home/plugins/cache/tea-rags/tea-rags/0.55.17/skills/bug-hunt/SKILL.md\" [exit 0]",
+      "mcp:find_symbol({\"contains\": [\"invoice total mismatch\"]})"
+    ],
+    "final": "The error is raised by `InvoiceValidator#validate` in [src/billing/invoice.ts:7](/tmp/aef4-cx/work/C1-literal-error-fix-r3-20261201-202323/workspace/src/billing/invoice.ts:7) when the line sum differs from the invoice total by more than `this.tolerance`.\n\n```typescript\nvalidate(invoice: Invoice): void {\n  const sum = this.sum(invoice.lines);\n  if (Math.abs(sum - invoice.total) > this.tolerance) {\n    throw new Error(\"invoice total mismatch\");\n  }\n}\n```"
+  },
+  {
+    "run": "C3-config-uncovered-fix-r1",
+    "rc": 0,
+    "wall_s": 60.0,
+    "responses": 4,
+    "input": 69526,
+    "cached": 34048,
+    "fresh": 35478,
+    "output": 570,
+    "reasoning": 0,
+    "sequence": [
+      "mcp:find_symbol({\"contains\": [\"PAYMENT_TIMEOUT_MS\"], \"limit\": 20})",
+      "sh:\"sed -n '1,12p' config/settings.yml\" [exit 0]",
+      "sh:\"sed -n '1,8p' src/payments/gateway.ts\" [exit 0]"
+    ],
+    "final": "Found **4 matching lines across 3 files**.\n\n[config/settings.yml:4](/tmp/aef4-cx/work/C3-config-uncovered-fix-r1-20261201-202425/workspace/config/settings.yml:4) — configures `45000` ms:\n\n```yaml\npayments:\n  provider: stripe\n  env:\n    PAYMENT_TIMEOUT_MS: 45000\n    RETRIES: 3\n```\n\n[src/config/constants.ts:1](/tmp/aef4-cx/work/C3-config-uncovered-fix-r1-20261201-202425/workspace/src/config/constants.ts:1) — reads the environment variable, defaulting to `30000` ms:\n\n```ts\nexport const PAYMENT_TIMEOUT_MS = Number(process.env.PAYMENT_TIMEOUT_MS ?? 30000);\n```\n\n[src/payments/gateway.ts:1](/tmp/aef4-cx/work/C3-config-uncovered-fix-r1-20261201-202425/workspace/src/payments/gateway.ts:1) — imports it and uses it to abort the charge request:\n\n```ts\nimport { PAYMENT_TIMEOUT_MS } from \"../config/constants\";\n\nexport class PaymentGateway {\n  async charge(amount: number): Promise<Receipt> {\n    const ctrl = new AbortController();\n    const timer = setTimeout(() => ctrl.abort(), PAYMENT_TIMEOUT_MS);\n    try {\n      return await this.client.post(\"/charge\", { amount }, { signal: ctrl.signal });\n    } finally {\n      clearTimeout(timer);\n    }\n  }\n```"
+  },
+  {
+    "run": "C3-config-uncovered-fix-r2",
+    "rc": 0,
+    "wall_s": 63.6,
+    "responses": 4,
+    "input": 69554,
+    "cached": 34048,
+    "fresh": 35506,
+    "output": 573,
+    "reasoning": 0,
+    "sequence": [
+      "mcp:find_symbol({\"contains\": [\"PAYMENT_TIMEOUT_MS\"], \"limit\": 20})",
+      "sh:\"sed -n '1,16p' src/payments/gateway.ts\" [exit 0]",
+      "sh:\"sed -n '1,16p' config/settings.yml\" [exit 0]"
+    ],
+    "final": "Found **4 matching lines across 3 files**.\n\n[config/settings.yml:4](/tmp/aef4-cx/work/C3-config-uncovered-fix-r2-20261201-202429/workspace/config/settings.yml:4) — configures `45000` ms:\n\n```yaml\npayments:\n  provider: stripe\n  env:\n    PAYMENT_TIMEOUT_MS: 45000\n    RETRIES: 3\n```\n\n[src/config/constants.ts:1](/tmp/aef4-cx/work/C3-config-uncovered-fix-r2-20261201-202429/workspace/src/config/constants.ts:1) — reads the environment variable, defaulting to `30000` ms:\n\n```ts\nexport const PAYMENT_TIMEOUT_MS = Number(process.env.PAYMENT_TIMEOUT_MS ?? 30000);\n```\n\n[src/payments/gateway.ts:1](/tmp/aef4-cx/work/C3-config-uncovered-fix-r2-20261201-202429/workspace/src/payments/gateway.ts:1) — imports it and uses it to abort the charge request:\n\n```ts\nimport { PAYMENT_TIMEOUT_MS } from \"../config/constants\";\n\nexport class PaymentGateway {\n  async charge(amount: number): Promise<Receipt> {\n    const ctrl = new AbortController();\n    const timer = setTimeout(() => ctrl.abort(), PAYMENT_TIMEOUT_MS);\n    try {\n      return await this.client.post(\"/charge\", { amount }, { signal: ctrl.signal });\n    } finally {\n      clearTimeout(timer);\n    }\n  }\n}\n```"
+  },
+  {
+    "run": "C3-config-uncovered-fix-r3",
+    "rc": 0,
+    "wall_s": 63.2,
+    "responses": 4,
+    "input": 69490,
+    "cached": 60160,
+    "fresh": 9330,
+    "output": 631,
+    "reasoning": 0,
+    "sequence": [
+      "mcp:find_symbol({\"contains\": [\"PAYMENT_TIMEOUT_MS\"]})",
+      "sh:\"sed -n '1,3p' src/payments/gateway.ts\" [exit 0]",
+      "sh:\"sed -n '1,12p' config/settings.yml\" [exit 0]"
+    ],
+    "final": "Found **4 matching locations across 3 files**.\n\n[config/settings.yml:4](/tmp/aef4-cx/work/C3-config-uncovered-fix-r3-20261201-202426/workspace/config/settings.yml:4) — configures `45000` ms:\n\n```yaml\npayments:\n  provider: stripe\n  env:\n    PAYMENT_TIMEOUT_MS: 45000\n    RETRIES: 3\n```\n\n[src/config/constants.ts:1](/tmp/aef4-cx/work/C3-config-uncovered-fix-r3-20261201-202426/workspace/src/config/constants.ts:1) — reads the environment variable, defaulting to `30000` ms:\n\n```ts\nexport const PAYMENT_TIMEOUT_MS = Number(process.env.PAYMENT_TIMEOUT_MS ?? 30000);\n```\n\n[src/payments/gateway.ts:1](/tmp/aef4-cx/work/C3-config-uncovered-fix-r3-20261201-202426/workspace/src/payments/gateway.ts:1) — imports the constant:\n\n```ts\nimport { PAYMENT_TIMEOUT_MS } from \"../config/constants\";\n\nexport class PaymentGateway {\n```\n\n[src/payments/gateway.ts:6](/tmp/aef4-cx/work/C3-config-uncovered-fix-r3-20261201-202426/workspace/src/payments/gateway.ts:6) — aborts the charge request after the timeout:\n\n```ts\n  async charge(amount: number): Promise<Receipt> {\n    const ctrl = new AbortController();\n    const timer = setTimeout(() => ctrl.abort(), PAYMENT_TIMEOUT_MS);\n    try {\n      return await this.client.post(\"/charge\", { amount }, { signal: ctrl.signal });\n    } finally {\n      clearTimeout(timer);\n    }\n  }\n```"
+  }
+]
