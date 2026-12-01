@@ -887,6 +887,13 @@ export interface LanguageSymbolResolver {
    */
   residualReturnType?: (owner: string, member: string, ctx: CallContext) => string | undefined;
   /**
+   * Optional: the receiver of this residual call carries a static type the
+   * resolver knows (bd tea-rags-mcp-k6shc). The residual closure narrows only a
+   * receiver it cannot type: a typed receiver whose member the type does not
+   * declare is never another class's member, and constrains nothing.
+   */
+  receiverTyped?: (call: CallRef, ctx: CallContext) => boolean;
+  /**
    * Optional: a chunk's local bindings as this language reads them — a binding
    * it cannot read at all is hidden from every call-site reader, as if never
    * emitted (bd tea-rags-mcp-m99j1.1.30 regression). Asked once per chunk by

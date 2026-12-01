@@ -129,9 +129,9 @@ describe("Ruby dynamic fan — a typed chain whose hop leaves the project (6vpb3
     });
   });
 
-  // The fact has to be DECLARED (`# @return [nil]`): the walker records no return fact for a
-  // body that merely evaluates to `nil`, so `def firm; nil; end` alone leaves the hop undeclared
-  // and that shape of bd tea-rags-mcp-mmre6 keeps its name match.
+  // The fact is DECLARED — a YARD `@return [nil]`, or (since 141b3ce0e) a body whose every
+  // exit answers `nil`, which the walker now records; a `nil` reached through an early return of
+  // something else records nothing and keeps the hop's name match.
   describe("a hop every arm declares nil: nothing answers the next member", () => {
     const nilHop = (): CallContext => {
       const symbolTable = table([
@@ -817,6 +817,32 @@ describe("Ruby dynamic fan — a typed chain whose hop leaves the project (6vpb3
       ]);
       context.structuredReturnTypes = { ...context.structuredReturnTypes, "User#ga_client_id": instance("String") };
       expect(typedChainLeavesProject("@actor.user.ga_client_id", context, 3)).toBe(false);
+    });
+
+    // bd tea-rags-mcp-k6shc — the residual closure narrows only a receiver this port declines:
+    // a typed receiver's member is never another class's.
+    it("receiverTyped: the chain fold's answer for the whole receiver, nothing else", () => {
+      const symbolTable = table([
+        sym("User", "app/models/user.rb"),
+        sym("User#account", "app/models/user.rb"),
+        sym("Account", "app/models/account.rb"),
+      ]);
+      const context: CallContext = {
+        callerFile: "app/services/report_service.rb",
+        callerScope: ["ReportService"],
+        imports: [],
+        symbolTable,
+        localBindings: { user: [{ line: 1, type: "User" }] },
+        structuredReturnTypes: { "User#account": instance("Account") },
+      };
+      const resolver = new RubyCallResolver();
+      expect(resolver.receiverTyped(call("user", "something"), context)).toBe(true);
+      expect(resolver.receiverTyped(call("user.account", "something"), context)).toBe(true);
+      expect(resolver.receiverTyped(call("user.account.unknown", "something"), context)).toBe(false);
+      expect(resolver.receiverTyped(call("nobody", "something"), context)).toBe(false);
+      expect(
+        resolver.receiverTyped({ callText: "something", receiver: null, member: "something", startLine: 3 }, context),
+      ).toBe(false);
     });
 
     it("every name the project gives a bare class is asked: the one that declares the member answers", () => {

@@ -885,6 +885,7 @@ export class CallEdgeResolutionRunner {
         () => resolver.residualExclusion?.(site.call, site.classifierCtx) ?? null,
         () => resolver.residualOverrideMenu?.(site.call, site.classifierCtx) ?? null,
         (owner, member) => resolver.residualReturnType?.(owner, member, site.classifierCtx),
+        () => resolver.receiverTyped?.(site.call, site.classifierCtx) ?? false,
       );
       this.activeResidual?.sampleStatic(site.chunk, site.call, verdict);
       methodEdges.push(...verdict.edges);

@@ -267,7 +267,9 @@ export class ResidualSiteCollector {
   ) {
     this.extension = extname(sourceRelPath);
     this.closure =
-      narrowing === undefined ? undefined : new ReceiverClassClosure(symbolTable, this.extension, narrowing.hierarchy);
+      narrowing === undefined
+        ? undefined
+        : new ReceiverClassClosure(symbolTable, this.extension, narrowing.hierarchy, language === "ruby");
   }
 
   /**
@@ -288,6 +290,7 @@ export class ResidualSiteCollector {
     exclude?: () => ResidualExclusionRule | null,
     overrideMenu?: () => readonly string[] | null,
     returnTypeOf?: ResidualReturnTypeOf,
+    receiverTyped?: () => boolean,
   ): void {
     let overridesRead = false;
     let overridesValue: readonly string[] | null = null;
@@ -296,7 +299,14 @@ export class ResidualSiteCollector {
       overridesRead = true;
       return overridesValue;
     };
-    const groupKey = this.closure === undefined ? undefined : this.constrain(method, call, verdict, overridesOf);
+    // A receiver the resolver types is never narrowed (bd tea-rags-mcp-k6shc): its
+    // type says what it answers, and a member it does not declare is no other
+    // class's member. It joins no constraint set either — a typed receiver's call
+    // says nothing about an untyped one.
+    const groupKey =
+      this.closure === undefined || receiverTyped?.() === true
+        ? undefined
+        : this.constrain(method, call, verdict, overridesOf);
     const kind = residualKindOf(verdict);
     if (kind === null) return;
     const fullMenu = this.menuFor(call.member, sideOf(call.receiver));
@@ -385,6 +395,16 @@ export class ResidualSiteCollector {
     return key;
   }
 
+  /** True when every narrowed class is the caller's enclosing class or nested in it. */
+  private narrowsToEnclosing(classes: ReadonlySet<string>, site: PendingResidualSite): boolean {
+    if (classes.size === 0) return false;
+    const id = site.method.symbolId;
+    const cut = Math.max(id.lastIndexOf("#"), id.lastIndexOf("."));
+    const enclosing = cut > 0 ? id.slice(0, cut) : id;
+    if (enclosing.length === 0) return false;
+    return [...classes].every((owner) => owner === enclosing || owner.startsWith(`${enclosing}::`));
+  }
+
   private settle(): void {
     if (this.settled || this.closure === undefined) return;
     this.settled = true;
@@ -408,6 +428,19 @@ export class ResidualSiteCollector {
       const answers = closure.answerers(member, side);
       if (answers.size === 0) continue;
       classes = new Set([...classes].filter((owner) => answers.has(owner)));
+    }
+    // A receiver that is not `self` narrowing to the class the call sits in — or a
+    // class nested in it — is that class's own members answering by proximity, not
+    // the receiver's class (bd tea-rags-mcp-k6shc): inside `Notification`,
+    // `activity&.account_id` settled on `Notification#account_id`; a `delegate …
+    // to: :media_attachment` settled on the delegating class's own synthesized
+    // readers. The narrowed class must come from outside the caller's.
+    if (
+      side === "instance" &&
+      !SELF_RECEIVERS.has(site.call.receiver ?? "") &&
+      this.narrowsToEnclosing(classes, site)
+    ) {
+      classes = new Set(own.keys());
     }
     const instances = side === "instance" ? this.moduleInstances(site.call.receiver, closure) : undefined;
     if (instances !== undefined) {

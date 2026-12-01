@@ -259,6 +259,13 @@ export interface CallResolver {
    */
   residualReturnType?: (owner: string, member: string, ctx: CallContext) => string | undefined;
   /**
+   * Optional: the receiver of this residual call carries a static type the
+   * resolver knows (bd tea-rags-mcp-k6shc). The residual closure narrows only a
+   * receiver it cannot type: a typed receiver whose member the type does not
+   * declare is never another class's member, and constrains nothing.
+   */
+  receiverTyped?: (call: CallRef, ctx: CallContext) => boolean;
+  /**
    * Optional: a chunk's local bindings as this resolver reads them (bd
    * tea-rags-mcp-m99j1.1.30 regression). A binding the resolver cannot read at
    * all — a fact standing on nothing it can place — is ABSENCE of evidence, and

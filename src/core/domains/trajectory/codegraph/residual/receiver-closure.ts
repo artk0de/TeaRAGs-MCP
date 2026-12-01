@@ -55,6 +55,12 @@ export class ReceiverClassClosure {
     private readonly symbolTable: Pick<GlobalSymbolTable, "lookupByShortName">,
     private readonly extension: string,
     private readonly hierarchy?: HierarchyView,
+    /**
+     * The language spells instance methods `Type#member` and singleton methods
+     * `Type.member` (Ruby), so an instance never answers a singleton. Languages
+     * that spell both with a dot keep both on either side.
+     */
+    private readonly hashInstanceMethods = false,
   ) {}
 
   /**
@@ -76,6 +82,10 @@ export class ReceiverClassClosure {
       if (extname(def.relPath) !== this.extension) continue;
       const separator = memberSeparator(def.symbolId, member);
       if (separator === null) continue;
+      // An instance never answers a singleton method (bd tea-rags-mcp-k6shc): the
+      // instance side dropped `DomainBlock.reject_media?` for `domain_block`, an
+      // instance, and the closure settled the call on the class method.
+      if (side === "instance" && separator === "." && this.hashInstanceMethods) continue;
       const owner = def.symbolId.slice(0, def.symbolId.length - member.length - 1);
       const extendedOnly = side === "class" && separator === "#";
       if (!extendedOnly) offer(owner, 0, def);

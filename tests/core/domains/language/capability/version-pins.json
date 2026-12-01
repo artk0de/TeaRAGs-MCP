@@ -6,7 +6,7 @@
     },
     "walker": {
       "version": 8,
-      "digest": "sha256:c43969a4c6378c2358738a498f55ee6ae20c39615a6409b4d62560258a7fc858"
+      "digest": "sha256:de7adbdc4b53d956d17240df8aa1487f5b400d85e13a7368a6e23a523d95744f"
     }
   },
   "bash": {
@@ -86,7 +86,7 @@
     },
     "walker": {
       "version": 12,
-      "digest": "sha256:d47d8d17e30b9b4668d133d43b59034d4ba5b9d14ff67919b5331a58211423a8"
+      "digest": "sha256:a7902cf510a03cd974679c119f0261db2a415e2dc78d271c0e62e1fd9808a2f3"
     }
   },
   "rust": {

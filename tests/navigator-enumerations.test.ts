@@ -46,6 +46,7 @@ const PINNED_CAPABILITY_LANGUAGES: Readonly<Record<string, readonly string[]>> =
   hasInProjectDefinition: ["javascript", "python", "ruby", "rust", "swift", "typescript"],
   planResolveVisits: ["typescript"],
   prepareResolvePass: ["go", "rust", "typescript"],
+  receiverTyped: ["ruby"],
   residualExclusion: ["ruby"],
   residualOverrideMenu: ["ruby"],
   residualReturnType: ["ruby"],

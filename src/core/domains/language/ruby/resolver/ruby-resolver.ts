@@ -88,6 +88,7 @@ import {
   RubySuperSymbolResolutionStrategy,
   RubyTableDispatchResolver,
   RubyUnionDispatchResolver,
+  typeOfReceiver,
 } from "./strategies/index.js";
 import { redirectSelfDispatchTemplate } from "./template-redirect.js";
 
@@ -208,6 +209,16 @@ export class RubyCallResolver implements CallResolver {
   }
 
   /** The class `owner#member` returns on an `owner` instance, through the static return channel (bd 2m83f.51). */
+  /**
+   * The receiver carries a static type (bd tea-rags-mcp-k6shc): the chain fold
+   * types the whole expression, from a binding, an ivar, a constant or a
+   * declared hop. The residual closure narrows only what this declines.
+   */
+  receiverTyped(call: CallRef, ctx: CallContext): boolean {
+    const { receiver } = call;
+    return receiver !== null && typeOfReceiver(receiver, call.startLine, ctx, call.startColumn) !== undefined;
+  }
+
   residualReturnType(owner: string, member: string, ctx: CallContext): string | undefined {
     const returned = returnTypeOf({ form: "instance", name: owner }, member, ctx);
     return returned?.form === "instance" ? returned.name : undefined;

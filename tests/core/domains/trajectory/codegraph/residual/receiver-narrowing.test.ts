@@ -97,6 +97,87 @@ describe("ResidualSiteCollector — receiver narrowing", () => {
     expect(collector.narrowEmptyKinds()).toEqual([]);
   });
 
+  // bd tea-rags-mcp-k6shc — a receiver the resolver types is never narrowed, and constrains
+  // nothing: on commons-lang a `String` field's `length()` was narrowed to `StrBuilder`
+  // because `StrBuilder` answered every member the field's group called.
+  it("a typed receiver is not narrowed and joins no constraint set", () => {
+    const typed = collectorOf(BASE_DEFS);
+    typed.observe(METHOD, call("r", "firm_id", 12), DYNAMIC_MISS, undefined, undefined, undefined, () => true);
+    typed.observe(METHOD, call("r", "number", 13), DYNAMIC_MISS, undefined, undefined, undefined, () => true);
+    expect(typed.narrowed()).toEqual([]);
+    expect(typed.rows().map((row) => `${row.receiverText}.${row.member}`)).toEqual(["r.firm_id", "r.number"]);
+
+    // Only one of the two typed: the untyped one keeps its menu — the typed call said nothing.
+    const half = collectorOf(BASE_DEFS);
+    half.observe(METHOD, call("r", "firm_id", 12), DYNAMIC_MISS, undefined, undefined, undefined, () => true);
+    half.observe(METHOD, call("r", "number", 13), DYNAMIC_MISS);
+    expect(half.narrowed()).toEqual([]);
+    expect(half.rows().map((row) => [`${row.receiverText}.${row.member}`, row.candidates])).toEqual([
+      ["r.firm_id", ["Payment#firm_id"]],
+      ["r.number", ["Estimate#number", "Invoice#number"]],
+    ]);
+  });
+
+  // bd tea-rags-mcp-k6shc — an instance never answers a singleton method: the closure settled
+  // `domain_block.reject_media?` on the class method `DomainBlock.reject_media?`.
+  it("a singleton method answers nothing on the instance side", () => {
+    const collector = collectorOf([
+      def("DomainBlock.reject_media?", "app/models/domain_block.rb"),
+      def("DomainBlock#silence?", "app/models/domain_block.rb"),
+      def("Account#silence?", "app/models/account.rb"),
+    ]);
+    collector.observe(METHOD, call("domain_block", "silence?", 12), DYNAMIC_MISS);
+    collector.observe(METHOD, call("domain_block", "reject_media?", 14), DYNAMIC_MISS);
+    // Before: the singleton `reject_media?` counted as DomainBlock's answer and narrowed
+    // `silence?` to `DomainBlock#silence?`.
+    expect(collector.narrowed()).toEqual([]);
+    expect(collector.rows().map((row) => [row.member, row.candidates])).toEqual([
+      ["silence?", ["DomainBlock#silence?", "Account#silence?"]],
+      ["reject_media?", ["DomainBlock.reject_media?"]],
+    ]);
+  });
+
+  // bd tea-rags-mcp-k6shc — a receiver that is not `self` narrowing to the class the call sits
+  // in is that class's members answering by proximity: inside `Notification`,
+  // `activity&.account_id` settled on `Notification#account_id`.
+  it("does not narrow a foreign receiver onto the caller's own class", () => {
+    const defs = [
+      def("Notification#account_id", "app/models/notification.rb"),
+      def("Notification#status", "app/models/notification.rb"),
+      def("Status#status", "app/models/status.rb"),
+      def("Mention#status", "app/models/mention.rb"),
+    ];
+    const inside = new ResidualSiteCollector(
+      "app/models/notification.rb",
+      tableOf(defs),
+      DEFAULT_RESIDUAL_MENU_LIMIT,
+      "ruby",
+      { hierarchy: undefined },
+    );
+    inside.observe(
+      { symbolId: "Notification#group", startLine: 10, endLine: 30 },
+      call("activity", "status", 12),
+      DYNAMIC_MISS,
+    );
+    inside.observe(
+      { symbolId: "Notification#group", startLine: 10, endLine: 30 },
+      call("activity", "account_id", 13),
+      DYNAMIC_MISS,
+    );
+    expect(inside.narrowed()).toEqual([]);
+    const rows = inside.rows();
+    expect(rows.map((row) => row.member).sort()).toEqual(["account_id", "status"]);
+    expect(rows.find((row) => row.member === "status")?.candidates).toContain("Notification#status");
+    expect(rows.find((row) => row.member === "account_id")?.candidates).toContain("Notification#account_id");
+
+    // The same receiver from outside Notification still narrows to it.
+    const outside = collectorOf(defs);
+    outside.observe(METHOD, call("activity", "status", 12), DYNAMIC_MISS);
+    outside.observe(METHOD, call("activity", "account_id", 13), DYNAMIC_MISS);
+    // `status` alone three classes answer; `account_id` names Notification, and narrows it.
+    expect(outside.narrowed().map((n) => n.edge.targetSymbolId)).toEqual(["Notification#status"]);
+  });
+
   it("settles an ambiguous site narrowed to one target as an edge carrying the aggregate it replaces", () => {
     const collector = collectorOf(BASE_DEFS);
     const fanout = { sourceSymbolId: "Billing#run", callExpression: "r.number", member: "number", candidateCount: 17 };
