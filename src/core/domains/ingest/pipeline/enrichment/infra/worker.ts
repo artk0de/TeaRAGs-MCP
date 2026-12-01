@@ -26,6 +26,8 @@
  *   3. `release` envelope → `await provider.onRelease?.()` (swallow errors)
  *      then delete the cache entry. Idempotent: uncached entry returns
  *      `released: false` without error.
+ *   4. `shutdown` envelope → release every cached entry the same way, then
+ *      close the port, so the thread exits on its own (bd tea-rags-mcp-uxiz0).
  *
  * Protocol (`../executor/worker-protocol.ts`, type-only):
  *   Receives: EnrichmentWorkerRequest (call | release | shutdown)
@@ -148,8 +150,16 @@ async function getProvider(
  */
 async function releaseEntry(request: EnrichmentReleaseRequest): Promise<EnrichmentWorkerResponse> {
   const key = enrichmentProviderCacheKey(request.providerModulePath, request.collectionName, request.affinityPartition);
+  return { released: await releaseCachedProvider(key) };
+}
+
+/**
+ * Evict `key` and run its provider's `onRelease`; false when nothing was cached.
+ * The entry is deleted BEFORE the await, so a throw still bounds memory.
+ */
+async function releaseCachedProvider(key: string): Promise<boolean> {
   const pending = providerCache.get(key);
-  if (!pending) return { released: false };
+  if (!pending) return false;
   providerCache.delete(key);
   try {
     const provider = await pending;
@@ -160,11 +170,25 @@ async function releaseEntry(request: EnrichmentReleaseRequest): Promise<Enrichme
     // multi-client by design so a stale handle is harmless.
     process.stderr.write(`[enrichment-worker] onRelease failed for ${key}: ${(err as Error).message}\n`);
   }
-  return { released: true };
+  return true;
+}
+
+/**
+ * Release every provider still cached — the graceful shutdown's first step. A
+ * provider can hold ref'd handles (codegraph's daemon sockets) that only its
+ * `onRelease` frees; left open, they keep this thread's event loop alive after
+ * the port closes, and the pool's terminate fallback kills the thread instead
+ * of letting it exit (bd tea-rags-mcp-uxiz0).
+ */
+async function releaseAllCachedProviders(): Promise<void> {
+  await Promise.all([...providerCache.keys()].map(async (key) => releaseCachedProvider(key)));
 }
 
 async function handle(request: EnrichmentWorkerRequest): Promise<EnrichmentWorkerResponse | "exit"> {
-  if (request.type === "shutdown") return "exit";
+  if (request.type === "shutdown") {
+    await releaseAllCachedProviders();
+    return "exit";
+  }
   if (request.type === "release") return releaseEntry(request);
   // request.type === "call"
   // The main thread's declared test files for this root, before any classify().

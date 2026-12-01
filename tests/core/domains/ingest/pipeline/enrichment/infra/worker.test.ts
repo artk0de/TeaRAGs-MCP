@@ -364,4 +364,45 @@ export async function createSemaphoreProvider(config) {
     expect(response.released).toBe(false);
     await shutdownWorker(worker);
   });
+
+  // bd tea-rags-mcp-uxiz0 — a cached provider can hold ref'd handles (the
+  // codegraph pool's daemon sockets) that only its `onRelease` frees. Closing the
+  // port alone leaves the thread's loop alive, so the pool's 2 s terminate
+  // fallback killed it. The graceful exit releases every cached provider first:
+  // the thread then exits by itself, with code 0 — `terminate()` exits with 1.
+  it("releases every cached provider on shutdown, so a provider holding a ref'd handle lets the thread exit", async () => {
+    const holdingPath = join(tmp, "handle-holding-provider.mjs");
+    writeFileSync(
+      holdingPath,
+      FIXTURE_PROVIDER_SRC.replace(
+        "const calls = {",
+        "const heldHandle = setInterval(() => {}, 60_000);\n  const calls = {",
+      ).replace("calls.onRelease++;", "calls.onRelease++;\n      clearInterval(heldHandle);"),
+    );
+    const worker = new Worker(WORKER_PATH);
+    const response = await postAndCollect(worker, {
+      type: "call",
+      providerModulePath: holdingPath,
+      providerFactoryExport: "createFakeProvider",
+      serializableConfig: {},
+      collectionName: "code_xxx",
+      method: "runFileBatch",
+      root: "/repo",
+      paths: ["a.ts"],
+    });
+    expect(response.error).toBeUndefined();
+
+    let terminatedByFallback = false;
+    worker.postMessage({ type: "shutdown" });
+    const exitCode = await new Promise<number>((res) => {
+      worker.once("exit", res);
+      setTimeout(() => {
+        terminatedByFallback = true;
+        void worker.terminate();
+      }, 10_000).unref();
+    });
+
+    expect(terminatedByFallback).toBe(false);
+    expect(exitCode).toBe(0);
+  });
 });
