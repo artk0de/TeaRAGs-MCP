@@ -20,6 +20,7 @@
 import type { CallContext, SymbolDefinitionKind } from "../../../../contracts/types/codegraph.js";
 import { ACTIVE_RECORD_QUERY_INTERFACE, RAILS_UNTYPED_RECEIVER_MEMBERS } from "../dsl/index.js";
 import {
+  isRubyBracketLiteral,
   isRubyWordLiteral,
   lastConstantSegment,
   lookupRubySymbolsByShortName,
@@ -161,8 +162,14 @@ export function railsMemberTargetsFramework(member: string, ctx: CallContext): b
   return railsReachableOverrides(member, ctx)?.length === 0;
 }
 
-/** The core class a literal receiver evaluates to: `7` → Integer, `"a"` → String, `%w[a]` → Array whatever its delimiter. */
+/**
+ * The core class a literal receiver evaluates to: `7` → Integer, `"a"` → String,
+ * `%w[a]` → Array whatever its delimiter, a whole `[1, 2]` → Array and `{ a: 1 }`
+ * → Hash (bd tea-rags-mcp-wc2ga — the miss classifier reads the same literal the
+ * fan's narrower does, so a declined call is `externalSkipped`, never a new miss).
+ */
 export function rubyLiteralClass(receiver: string): string | undefined {
+  if (isRubyBracketLiteral(receiver)) return receiver.trimStart().startsWith("{") ? "Hash" : "Array";
   if (/^-?\d[\d_]*$/.test(receiver)) return "Integer";
   if (/^-?\d[\d_]*\.\d[\d_]*(?:e-?\d+)?$/.test(receiver)) return "Float";
   if (/^"(?:[^"\\]|\\.)*"$/.test(receiver) || /^'(?:[^'\\]|\\.)*'$/.test(receiver)) return "String";
@@ -178,6 +185,7 @@ const LITERAL_CORE_ANCESTRY: Readonly<Record<string, readonly string[]>> = {
   String: ["String", "Comparable"],
   Symbol: ["Symbol", "Comparable"],
   Array: ["Array", "Enumerable"],
+  Hash: ["Hash", "Enumerable"],
 };
 
 /**

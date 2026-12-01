@@ -98,6 +98,34 @@ const RUBY_PAIRED_DELIMITERS: Readonly<Record<string, string>> = {
 };
 
 /**
+ * True when the text is a whole `[...]` array or `{...}` hash literal (bd
+ * tea-rags-mcp-wc2ga): the opening bracket's match ENDS the text, the same
+ * bracket kind nesting inside and a backslash escaping the next character.
+ * `[1, 2][0]` is an index ON a literal — the match leaves a tail — and stays an
+ * element reference; `%w(a b)` stays a word literal. The one reader of the shape
+ * for the index-access gate and `rubyLiteralClass`, beside {@link isRubyWordLiteral}.
+ */
+export function isRubyBracketLiteral(text: string): boolean {
+  const trimmed = text.trim();
+  const open = trimmed[0];
+  if (open !== "[" && open !== "{") return false;
+  const close = open === "[" ? "]" : "}";
+  let depth = 0;
+  for (let i = 0; i < trimmed.length; i++) {
+    const ch = trimmed[i];
+    if (ch === "\\") {
+      i += 1;
+    } else if (ch === open) {
+      depth += 1;
+    } else if (ch === close) {
+      depth -= 1;
+      if (depth === 0) return i === trimmed.length - 1;
+    }
+  }
+  return false;
+}
+
+/**
  * True when a call receiver's OUTERMOST operation is an element reference
  * (`recv[k]`, `arr[i]`, `[1,2,3]`) — the trimmed text ends in `]` and contains a
  * `[`. An index on an untyped container yields an element whose type is
@@ -111,7 +139,7 @@ const RUBY_PAIRED_DELIMITERS: Readonly<Record<string, string>> = {
  */
 export function receiverIsIndexAccess(receiver: string): boolean {
   const t = receiver.trimEnd();
-  return t.endsWith("]") && t.includes("[") && !isRubyWordLiteral(t);
+  return t.endsWith("]") && t.includes("[") && !isRubyWordLiteral(t) && !isRubyBracketLiteral(t);
 }
 
 /**

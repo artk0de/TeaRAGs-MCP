@@ -1652,7 +1652,15 @@ describe("receiverIsIndexAccess (mktkk increment A)", () => {
     expect(receiverIsIndexAccess("payload[key]")).toBe(true);
     expect(receiverIsIndexAccess("arr[i]")).toBe(true);
     expect(receiverIsIndexAccess("context.registers[:agent]")).toBe(true); // outermost is [:agent]
-    expect(receiverIsIndexAccess("[1, 2, 3]")).toBe(true); // array literal receiver
+    expect(receiverIsIndexAccess("[1, 2, 3][0]")).toBe(true); // an index ON an array literal
+  });
+
+  // bd tea-rags-mcp-wc2ga — a whole `[...]` / `{...}` literal is a literal of a certain
+  // class, not an element of an untyped container; the pin above used to read it as one.
+  it("is false for a whole array or hash literal", () => {
+    expect(receiverIsIndexAccess("[1, 2, 3]")).toBe(false);
+    expect(receiverIsIndexAccess("{ a: 1 }")).toBe(false);
+    expect(receiverIsIndexAccess("[[1], [2]]")).toBe(false);
   });
 
   it("is false for chain / bare / constant receivers (deferred to increment B)", () => {

@@ -235,7 +235,8 @@ export const capability: LanguageCapability = {
   // A column reader the SCHEMA synthesises takes the chain out of the project;
   // a module's includers declare the member the module only documents (bd
   // tea-rags-mcp-uf3bo). A method whose every exit answers `nil` declares it
-  // (bd tea-rags-mcp-mmre6).
+  // (bd tea-rags-mcp-mmre6). A whole `[...]` / `{...}` literal is a literal of
+  // a certain class, not an element reference (bd tea-rags-mcp-wc2ga).
   // chunking 3: bd tea-rags-mcp-k0602 — a `.rake` file is chunked as the Rake DSL: one
   // `function` chunk per task / multitask / file / rule, addressed by its namespace-qualified
   // Rake name (`billing:sync`), `desc` attached; a chunking-2 index holds a `.rake` file

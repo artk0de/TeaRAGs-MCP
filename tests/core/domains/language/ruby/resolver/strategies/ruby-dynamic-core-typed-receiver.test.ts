@@ -32,8 +32,10 @@ import {
 import { RubyCallResolver } from "../../../../../../../src/core/domains/language/ruby/resolver/ruby-resolver.js";
 import {
   classifyRubyLiteralReceiver,
+  receiverIsIndexAccess,
   RubyDynamicDispatchResolver,
 } from "../../../../../../../src/core/domains/language/ruby/resolver/strategies/index.js";
+import { rubyLiteralClass } from "../../../../../../../src/core/domains/language/ruby/resolver/unreachable-namesakes.js";
 import { residualKindOf } from "../../../../../../../src/core/domains/trajectory/codegraph/residual/residual-site-builder.js";
 import { classifyResolveMiss } from "../../../../../../../src/core/domains/trajectory/codegraph/symbols/resolution-runner.js";
 import { InMemoryGlobalSymbolTable } from "../../../../../../../src/core/domains/trajectory/codegraph/symbols/symbol-table.js";
@@ -289,5 +291,60 @@ describe("Ruby dynamic fan — core-typed receiver (m99j1.2.3)", () => {
         expect(fanTargets(call("x", "keys"), context)).toEqual(["Hash#keys"]);
       });
     });
+  });
+});
+
+/**
+ * bd tea-rags-mcp-wc2ga — a whole `[...]` / `{...}` literal is a literal, not an
+ * element reference. The index-access gate took `[1, 2]` for `opts[k]`, so the
+ * project's own `Array#first` was never reached; and the miss classifier did not
+ * read the shape, so a declined call was a new miss instead of `externalSkipped`.
+ */
+describe("Ruby dynamic fan — whole bracket literals (wc2ga)", () => {
+  it("the shape is a whole literal and nothing else", () => {
+    expect(classifyRubyLiteralReceiver("[1, 2]")).toBe("Array");
+    expect(classifyRubyLiteralReceiver("{ a: 1 }")).toBe("Hash");
+    expect(classifyRubyLiteralReceiver("[{ a: 1 }, [2, 3]]")).toBe("Array");
+    expect(classifyRubyLiteralReceiver("[")).toBe("Array");
+    // An index on a literal: the closer leaves a tail.
+    expect(receiverIsIndexAccess("[1, 2][0]")).toBe(true);
+    expect(receiverIsIndexAccess("{ a: 1 }[:a]")).toBe(true);
+    expect(receiverIsIndexAccess("opts[k]")).toBe(true);
+    // A whole literal is no element reference.
+    expect(receiverIsIndexAccess("[1, 2]")).toBe(false);
+    expect(receiverIsIndexAccess("{ a: 1 }")).toBe(false);
+    expect(receiverIsIndexAccess("[[1], [2]]")).toBe(false);
+  });
+
+  it("a whole array literal keeps the project's Array reopen and drops the namesake beside it", () => {
+    const context = ctx(
+      table([sym("FastIpMap#first", "app/lib/fast_ip_map.rb"), sym("Array#first", "config/initializers/core_ext.rb")]),
+    );
+    expect(fanTargets(call("[1, 2]", "first"), context)).toEqual(["Array#first"]);
+  });
+
+  it("a hash literal keeps the project's Hash reopen", () => {
+    const context = ctx(table([sym("Hash#deep_stringify_keys", "config/initializers/core_ext.rb")]));
+    expect(fanTargets(call("{ a: 1 }", "deep_stringify_keys"), context)).toEqual(["Hash#deep_stringify_keys"]);
+  });
+
+  it("a member no reopen of the literal's class answers reaches nothing", () => {
+    const context = ctx(table([sym("Unrelated#custom_token", "app/lib/unrelated.rb")]));
+    expect(fanTargets(call("[1, 2]", "custom_token"), context)).toEqual([]);
+    expect(fanTargets(call("{ a: 1 }", "custom_token"), context)).toEqual([]);
+  });
+
+  it("the miss classifier reads the same literal: externalSkipped, and external while a reopen answers", () => {
+    const symbolTable = table([
+      sym("Unrelated#custom_token", "app/lib/unrelated.rb"),
+      sym("Hash#custom_token", "config/initializers/core_ext.rb"),
+    ]);
+    const callCtx = ctx(symbolTable);
+    const resolver = new RubyCallResolver();
+    expect(rubyLiteralClass("[1, 2]")).toBe("Array");
+    expect(rubyLiteralClass("{ a: 1 }")).toBe("Hash");
+    expect(classifyResolveMiss(call("[1, 2]", "custom_token"), callCtx, resolver, symbolTable)).toBe("externalSkipped");
+    expect(classifyResolveMiss(call("[1, 2]", "keys"), callCtx, resolver, symbolTable)).toBe("externalSkipped");
+    expect(resolver.targetsExternalImport(call("{ a: 1 }", "custom_token"), callCtx)).toBe(false);
   });
 });
