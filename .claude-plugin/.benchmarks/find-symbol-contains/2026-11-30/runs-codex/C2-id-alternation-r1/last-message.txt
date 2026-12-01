@@ -1,0 +1,26 @@
+All 10 matching lines are in [src/billing/retry.ts](/Users/artk0re/.claude/jobs/4418d1b2/tmp/cx/work/C2-id-alternation-r1-20261201-195316/workspace/src/billing/retry.ts:1):
+
+```typescript
+export class RetryPolicy {
+  private retryBudget: number;
+
+  constructor(budget: number, private readonly backoffCeiling: number) {
+    this.retryBudget = budget;
+  }
+
+  nextDelay(attempt: number, jitterSeed: number): number {
+    const base = Math.min(2 ** attempt * 100, this.backoffCeiling);
+    return base + computeJitter(jitterSeed);
+  }
+
+  consume(): boolean {
+    if (this.retryBudget <= 0) return false;
+    this.retryBudget -= 1;
+    return true;
+  }
+}
+
+export function computeJitter(jitterSeed: number): number {
+  return (jitterSeed * 7919) % 97;
+}
+```

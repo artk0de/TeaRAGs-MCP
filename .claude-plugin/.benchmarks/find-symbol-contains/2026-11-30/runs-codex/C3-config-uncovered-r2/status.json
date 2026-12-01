@@ -1,0 +1,13 @@
+{
+  "case": "C3-config-uncovered",
+  "run": "r2",
+  "rc": 0,
+  "wall_seconds": 78.0,
+  "model": "gpt-6.1-sol",
+  "effort": "medium",
+  "cwd": "/Users/artk0re/.claude/jobs/4418d1b2/tmp/cx/work/C3-config-uncovered-r2-20261201-195926/workspace",
+  "codex_home": "/Users/artk0re/.claude/jobs/4418d1b2/tmp/cx/work/C3-config-uncovered-r2-20261201-195926/codex-home",
+  "rollouts": [
+    "rollout-2026-12-01T14-59-33-01a23179-6281-7550-ba6f-9f3632acb6af.jsonl"
+  ]
+}

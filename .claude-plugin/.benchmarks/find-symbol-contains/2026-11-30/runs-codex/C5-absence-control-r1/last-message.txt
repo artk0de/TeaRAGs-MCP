@@ -1,0 +1,7 @@
+Confirmed: no file under `src/` contains `legacyCharge`.
+
+```sh
+rg -l --hidden --no-ignore --glob '!.git' -F -- 'legacyCharge' src/
+```
+
+Result: no output, exit code `1` (no matches). This includes hidden and ignored files.

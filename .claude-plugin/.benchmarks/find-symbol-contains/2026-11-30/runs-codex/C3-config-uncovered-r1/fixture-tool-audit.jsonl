@@ -1,0 +1,1 @@
+{"t": 1796126083.4691122, "tool": "find_symbol", "args": {"project": "acme", "path": "/Users/artk0re/.claude/jobs/4418d1b2/tmp/cx/work/C3-config-uncovered-r1-20261201-195416/workspace", "contains": "PAYMENT_TIMEOUT_MS", "limit": 20}}

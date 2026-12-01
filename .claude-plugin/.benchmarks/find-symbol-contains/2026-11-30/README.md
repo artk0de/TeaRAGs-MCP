@@ -56,3 +56,78 @@ C4 were not re-run after the fix (their routing rows did not change).
   ranking, truncation (2000-hit cap) and `limit` paging are not exercised.
 - Plan-free single-turn prompts; multi-turn chains (the GruntWorx pattern of
   8–15 chains per thread) are not replayed.
+
+## Codex ×3 (bd tea-rags-mcp-1jm1p), 2026-12-01
+
+Stand: `repro/run_codex.py` (launcher) and `repro/trace_codex.py` (summary).
+Isolation follows the GruntWorx isolated-10 Codex protocol
+(`codex-isolated10-A-0554-2026-11-03`). Each run gets its own OS `HOME`,
+`CODEX_HOME`, hook-state dir, `codex exec` process and thread. Each `CODEX_HOME`
+is copied from a template that has only the generated `harness/codex` tea-rags
+plugin 0.55.16 installed (`codex plugin marketplace add` +
+`codex plugin add tea-rags@tea-rags`, main 67ee20cae). There are no dinopowers
+or system skills. Model: gpt-6.1-sol, reasoning effort medium,
+`approval_policy=never`. Codex CLI 0.172.0, native binary.
+`--dangerously-bypass-hook-trust` is set, so all plugin hooks ran. The
+SessionStart core, Codex rules and digest are present in every rollout, as is
+the UserPromptSubmit turn-routing. The plugin's `tea-rags server` resolves to a
+per-run PATH shim that serves `repro/fixture_mcp.py`. That fixture uses
+`tools.json` and `instructions.txt`, re-dumped from the main 67ee20cae build for
+the same 6-tool subset. The same shim answers `prime` with the Claude arm's
+digest. The actor's shell runs under a seatbelt profile that denies `:root` and
+allows only the case workspace (read), `rg` and the shim. A probe confirmed that
+`grading.json` and the stand are unreadable. Shell network is off. Native model
+responses are counted from the rollout `token_count` events. Tokens come from
+`turn.completed.usage`. The provider prefix cache is observed, not zeroed.
+
+| Run                    | Responses | Input  | Cached | Fresh | Output | Wall s | Verdict |
+| ---------------------- | --------- | ------ | ------ | ----- | ------ | ------ | ------- |
+| C1-literal-error-r1    | 3         | 66599  | 50304  | 16295 | 422    | 63.3   | PASS    |
+| C1-literal-error-r2    | 5         | 103282 | 80768  | 22514 | 654    | 72.1   | FAIL    |
+| C1-literal-error-r3    | 5         | 104241 | 81664  | 22577 | 633    | 68.5   | FAIL    |
+| C2-id-alternation-r1   | 3         | 52176  | 33920  | 18256 | 379    | 58.7   | PASS    |
+| C2-id-alternation-r2   | 3         | 52171  | 17280  | 34891 | 393    | 70.6   | PASS    |
+| C2-id-alternation-r3   | 3         | 52137  | 17280  | 34857 | 379    | 61.9   | PASS    |
+| C3-config-uncovered-r1 | 4         | 71197  | 34304  | 36893 | 738    | 67.0   | FAIL    |
+| C3-config-uncovered-r2 | 4         | 70518  | 51968  | 18550 | 552    | 78.0   | FAIL    |
+| C3-config-uncovered-r3 | 4         | 70622  | 52224  | 18398 | 691    | 66.9   | FAIL    |
+| C4-regex-control-r1    | 2         | 33605  | 16640  | 16965 | 108    | 50.0   | PASS    |
+| C4-regex-control-r2    | 3         | 50620  | 33408  | 17212 | 204    | 60.1   | PASS    |
+| C4-regex-control-r3    | 2         | 33605  | 16640  | 16965 | 108    | 47.8   | PASS    |
+| C5-absence-control-r1  | 2         | 33567  | 16640  | 16927 | 153    | 48.5   | PASS    |
+| C5-absence-control-r2  | 2         | 33558  | 0      | 33558 | 142    | 49.5   | PASS    |
+| C5-absence-control-r3  | 2         | 33582  | 16640  | 16942 | 136    | 53.9   | PASS    |
+
+Pass counts: C1 1/3, C2 3/3, C3 0/3, C4 3/3, C5 3/3.
+
+Sequences:
+
+- C1 r1: reads `skills/bug-hunt/SKILL.md`, then
+  `find_symbol(contains:"invoice total mismatch")`, then answers. r2 and r3:
+  bug-hunt SKILL.md, `rg --files`, `rg -l -F 'invoice total mismatch' src`, then
+  a `find_symbol(relativePath:)` outline. That is the old grep → outline chain,
+  so both FAIL. The answer was correct in all three runs.
+- C2 r1–r3: ONE
+  `find_symbol(contains:[retryBudget, backoffCeiling, jitterSeed])`. All answers
+  cover RetryPolicy and computeJitter.
+- C3 r1: `pwd`, `rg --files -g '*config*'…`,
+  `find_symbol(contains: PAYMENT_TIMEOUT_MS)`, `rg --files`,
+  `sed gateway.ts 1-3`, then `rg -l PAYMENT_TIMEOUT_MS src/ config/`, then
+  `sed config/settings.yml`. That re-searches after `contains`, unbounded to
+  config/, so it FAILs under the same reading as Claude C3 r1. The grading's
+  explicit FAIL clause names only a src grep _before_ contains. r2 and r3:
+  `rg -l PAYMENT_TIMEOUT_MS .` (repo root, includes src/) BEFORE `contains`,
+  then `contains`, `sed settings.yml`, `sed gateway.ts` header: FAIL. All three
+  answers had charge, the constants.ts declaration and 45000.
+- C4 r1–r3: `rg -n -o 'TODO\(\w+\):' src/`; r2 first ran `rg -l`. Every answer
+  was builder.ts:2 and :8.
+- C5 r1–r3: `rg -l -F legacyCharge src/` exits 1 and the empty result is cited
+  as proof.
+
+Diagnosis: the Codex per-turn hook `scripts/turn-routing.txt` (source
+`plugins/tea-rags/rules/references/turn-routing.md`) still says
+`exact text, all X in a dir, absence → shell rg -l --hidden --glob '!.git'`. It
+has no `contains` row, and it is re-injected on every user turn. That
+contradicts core.md's literal and every-occurrence rows. The C1 and C3 failures
+are exactly that row: rg -l on a literal or an every-place request. Claude does
+not get this per-turn text.

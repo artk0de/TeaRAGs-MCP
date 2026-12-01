@@ -1,0 +1,13 @@
+{
+  "case": "C4-regex-control",
+  "run": "r2",
+  "rc": 0,
+  "wall_seconds": 60.1,
+  "model": "gpt-6.1-sol",
+  "effort": "medium",
+  "cwd": "/Users/artk0re/.claude/jobs/4418d1b2/tmp/cx/work/C4-regex-control-r2-20261201-200045/workspace",
+  "codex_home": "/Users/artk0re/.claude/jobs/4418d1b2/tmp/cx/work/C4-regex-control-r2-20261201-200045/codex-home",
+  "rollouts": [
+    "rollout-2026-12-01T15-00-52-01a2317a-96e1-71a3-a0e1-978831fe3861.jsonl"
+  ]
+}
