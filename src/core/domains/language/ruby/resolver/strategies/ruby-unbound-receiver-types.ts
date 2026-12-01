@@ -76,6 +76,25 @@ export function nullaryReceiverType(receiver: string, ctx: CallContext): RubyTyp
   );
 }
 
+/** A lowercase method call WITH arguments, the whole receiver: `current(id)`. */
+const SELF_CALL_RECEIVER = /^([a-z_]\w*[?!]?)\s*\([^]*\)$/;
+
+/**
+ * The type of a receiver that is a method call WITH arguments on self (bd
+ * tea-rags-mcp-qbc8x) — `current(id)` in `current(id).client_access_right`. A
+ * parenthesised lowercase name is a method call beyond doubt, never a variable,
+ * and arguments cannot change a declared return type, so the caller's own class
+ * answers through its return fact exactly as for a nullary call. Only the
+ * declared fact and the naming convention answer: the self-copy tier is nullary
+ * by definition.
+ */
+export function selfCallReceiverType(receiver: string, ctx: CallContext): RubyTypeRef | undefined {
+  const match = SELF_CALL_RECEIVER.exec(receiver.trim());
+  const member = match?.[1];
+  if (member === undefined || RECEIVER_KEYWORDS.has(member)) return undefined;
+  return selfMemberReturnType(member, ctx) ?? scopedReceiverType(member, ctx);
+}
+
 const CLASS_KIND: ReadonlySet<SymbolDefinitionKind> = new Set(["class"]);
 
 /**

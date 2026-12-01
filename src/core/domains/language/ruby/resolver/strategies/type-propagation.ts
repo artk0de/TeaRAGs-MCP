@@ -82,7 +82,7 @@ import { RUBY_DUCK_VOCAB } from "./ruby-duck-vocabulary.js";
 import { declaredReturnTypeOf, returnTypeOf } from "./ruby-member-return-types.js";
 import { declaredReturnType } from "./ruby-return-facts.js";
 import { frameworkAnswersMember } from "./ruby-type-member-lookup.js";
-import { conventionReceiverType, nullaryReceiverType } from "./ruby-unbound-receiver-types.js";
+import { conventionReceiverType, nullaryReceiverType, selfCallReceiverType } from "./ruby-unbound-receiver-types.js";
 import {
   lookupRubySymbolsByShortName,
   projectSubtypesOf,
@@ -570,7 +570,14 @@ function rubySingleHopType(
   // Ruby has no implicit declaration, so `current_client.foo` can only be a
   // ZERO-ARG method call on self or an ancestor. Its return fact types the
   // receiver exactly as a local binding would.
-  if (!binding) return callResultLocalType(receiver, atLine, ctx) ?? nullaryReceiverType(receiver, ctx);
+  if (!binding) {
+    return (
+      callResultLocalType(receiver, atLine, ctx) ??
+      nullaryReceiverType(receiver, ctx) ??
+      // A call WITH arguments on self: `current(id)` (bd tea-rags-mcp-qbc8x).
+      selfCallReceiverType(receiver, ctx)
+    );
+  }
 
   // Prefer the richer typeRef (union / container) when present (INFRA-A);
   // fall back to reconstructing from type + valueKind for plain bindings.

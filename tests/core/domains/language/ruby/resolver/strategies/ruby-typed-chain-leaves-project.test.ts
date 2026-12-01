@@ -713,6 +713,33 @@ describe("Ruby dynamic fan — a typed chain whose hop leaves the project (6vpb3
 
     // Of two classes a bare spelling may denote inside one namespace, the nesting's first hit is
     // the service namesake; the one that DECLARES the member is the model.
+    // bd tea-rags-mcp-qbc8x — `current(id).client_access_right`: a self-call WITH an argument
+    // typed nothing, the enum reader went through the name match, and four namesakes came
+    // along. The fact does not depend on the argument: the reader resolves exactly.
+    it("a self-call with arguments types the receiver as the nullary call does: the reader is exact", () => {
+      const symbolTable = table([
+        sym("TaxPreparation::Directories::SafeUpdate", "app/services/tax_preparation/directories/safe_update.rb"),
+        sym("TaxPreparation::DocDir", "app/models/tax_preparation/doc_dir.rb"),
+        sym("TaxPreparation::DocDir#client_access_right", "app/models/tax_preparation/doc_dir.rb"),
+        sym("TaxPreparation::Document#client_access_right", "app/models/tax_preparation/document.rb"),
+        sym(
+          "TaxPreparation::Base::DocumentSerializer#client_access_right",
+          "app/serializers/tax_preparation/base/document_serializer.rb",
+        ),
+      ]);
+      const context: CallContext = {
+        callerFile: "app/services/tax_preparation/directories/safe_update.rb",
+        callerScope: ["TaxPreparation::Directories", "SafeUpdate"],
+        imports: [],
+        symbolTable,
+        structuredReturnTypes: {
+          "TaxPreparation::Directories::SafeUpdate#current": instance("TaxPreparation::DocDir"),
+        },
+      };
+      const exact = new RubyCallResolver().resolve(call("current(id)", "client_access_right"), context);
+      expect(exact?.targetSymbolId).toBe("TaxPreparation::DocDir#client_access_right");
+    });
+
     it("every name the project gives a bare class is asked: the one that declares the member answers", () => {
       const symbolTable = attachmentTable();
       symbolTable.upsertFile("app/services/tax_preparation/documents/document.rb", [

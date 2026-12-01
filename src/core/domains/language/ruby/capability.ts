@@ -224,7 +224,8 @@ export const capability: LanguageCapability = {
   // caller's nesting is one level per NAME — a compact declaration (`class A::B
   // ::C`) is one scope segment — and every name the project gives a bare class
   // is asked, the one that declares the member answering (bd tea-rags-mcp-j9thb,
-  // ag8ww, k7l81).
+  // ag8ww, k7l81). A self-call WITH arguments (`current(id)`) types its receiver
+  // by the caller's return fact as the nullary call does (bd tea-rags-mcp-qbc8x).
   // chunking 3: bd tea-rags-mcp-k0602 — a `.rake` file is chunked as the Rake DSL: one
   // `function` chunk per task / multitask / file / rule, addressed by its namespace-qualified
   // Rake name (`billing:sync`), `desc` attached; a chunking-2 index holds a `.rake` file

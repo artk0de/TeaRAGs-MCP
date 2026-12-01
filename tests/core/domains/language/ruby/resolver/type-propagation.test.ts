@@ -70,6 +70,24 @@ describe("typeOfReceiver — local var instance binding", () => {
 // receiver exactly as a local binding would.
 
 describe("typeOfReceiver — nullary self-call receiver (pr7fu)", () => {
+  // bd tea-rags-mcp-qbc8x — `current(id).client_access_right`: the receiver is the same
+  // self-call WITH an argument; the argument cannot change the declared return type.
+  it("types a self-call WITH arguments from the same fact (qbc8x)", () => {
+    const ctx = emptyCtx({
+      callerScope: ["TaxPreparation::Directories", "SafeUpdate"],
+      structuredReturnTypes: {
+        "TaxPreparation::Directories::SafeUpdate#current": { form: "instance", name: "DocDir" },
+      },
+    });
+    expect(typeOfReceiver("current(id)", 75, ctx)).toEqual({ form: "instance", name: "DocDir" });
+    expect(typeOfReceiver("current(id)", 75, ctx)).toEqual(typeOfReceiver("current", 75, ctx));
+  });
+
+  it("leaves a self-call with arguments untyped where no fact and no namesake class answer (qbc8x)", () => {
+    const ctx = emptyCtx({ callerScope: ["TaxPreparation::Directories", "SafeUpdate"] });
+    expect(typeOfReceiver("fetch_somewhere(id)", 75, ctx)).toBeUndefined();
+  });
+
   it("types an unbound receiver from the fact on the caller's own class", () => {
     const ctx = emptyCtx({
       callerScope: ["Firm", "Panel"],
