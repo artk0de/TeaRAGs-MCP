@@ -334,6 +334,8 @@ export async function createCodegraphProviderRuntime(
   const provider = new CodegraphEnrichmentProvider(
     {
       pool,
+      // Built above for this provider alone — its release closes it (bd uxiz0).
+      ownsPool: true,
       composer,
       collectSymbols,
       // `ambiguousResolveMode` is NOT a provider dep — each native language

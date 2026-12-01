@@ -36,7 +36,6 @@ import type {
 } from "../../../../contracts/types/codegraph.js";
 import type { PhysicalCollectionName } from "../../../../contracts/types/collection-identity.js";
 import type { FileClassification } from "../../../../contracts/types/file-classification.js";
-import type { RecoveryFileProgress } from "../../../../contracts/types/provider.js";
 import type {
   CollectSymbolsFn,
   LanguageFactoryDescriptor,
@@ -57,6 +56,7 @@ import type {
   FileSignalOverlay,
   FilterDescriptor,
   ProviderRunMetrics,
+  RecoveryFileProgress,
   WorkerEnrichmentDescriptor,
 } from "../../../../contracts/types/provider.js";
 import type { DerivedSignalDescriptor, RerankPreset } from "../../../../contracts/types/reranker.js";
@@ -136,6 +136,15 @@ export function stripVersionSuffix(collectionName: string): string {
 export interface CodegraphProviderDeps {
   /** Pool mode — per-collection DuckDB files routed via collectionName. */
   pool?: GraphDbClientPoolPort;
+  /**
+   * `pool` was built for this provider alone (the in-thread runtime of
+   * `createCodegraphProviderRuntime`), so `onRelease` closes it. Absent for a
+   * pool the composition root shares — closing that one would cut every other
+   * reader. An open pool keeps its daemon sockets ref'd, which keeps the
+   * enrichment worker thread alive past its graceful shutdown (bd
+   * tea-rags-mcp-uxiz0).
+   */
+  ownsPool?: boolean;
   /** Direct mode — pre-opened graph client. Mutually exclusive with `pool`. */
   graphDb?: GraphDbClient;
   /** Direct mode — pre-built symbol table. Mutually exclusive with `pool`. */
@@ -1343,8 +1352,9 @@ export class CodegraphEnrichmentProvider implements EnrichmentProvider {
    * when `WorkerPoolEnrichmentExecutor#releaseRun` releases the latest run begun
    * on the collection (bd tea-rags-mcp-39xca.3), then evicts the cache entry, so
    * dropping every per-run map and the line-range index is safe. A throw is
-   * swallowed by the worker (bounded memory wins over perfect cleanup); the daemon
-   * connection is multi-client, so a stale handle is harmless.
+   * swallowed by the worker (bounded memory wins over perfect cleanup). An owned
+   * pool (`CodegraphProviderDeps.ownsPool`) is closed last: its daemon sockets
+   * would otherwise keep the worker thread's event loop alive.
    */
   onRelease = async (): Promise<void> => {
     this.chunkSymbolByLine.clear();
@@ -1355,6 +1365,7 @@ export class CodegraphEnrichmentProvider implements EnrichmentProvider {
     this.xpassWritten.clear();
     this.runState.clearAll();
     this.resetNodeFlushState();
+    if (this.deps.ownsPool) await this.deps.pool?.closeAll();
   };
 
   /** Parse + walk one file from disk, recording its pass-1 time (`CodegraphFileExtractor#extract`). */

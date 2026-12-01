@@ -5,12 +5,14 @@ import { join } from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { fixturePhysicalCollectionName } from "../../../__helpers__/collection-identity.js";
+import type { GraphDbClientPoolPort } from "../../../../../src/core/contracts/types/codegraph-pool.js";
 import type {
   EnrichmentProvider,
   WorkerEnrichmentDescriptor,
 } from "../../../../../src/core/contracts/types/provider.js";
 import {
   createCodegraphEnrichmentProvider,
+  createCodegraphProviderRuntime,
   type CodegraphWorkerConfig,
 } from "../../../../../src/core/domains/trajectory/codegraph/factory.js";
 
@@ -64,6 +66,31 @@ describe("createCodegraphEnrichmentProvider", () => {
     expect(provider.onRelease).toBeDefined();
     // No descriptor passed ⇒ provider runs inline-only.
     expect(provider.workerDescriptor).toBeUndefined();
+  });
+
+  // bd tea-rags-mcp-uxiz0 — the runtime builds a pool for this provider alone, so
+  // releasing the provider must close it. A pool left open keeps its daemon
+  // sockets ref'd: the enrichment worker thread then cannot exit on the graceful
+  // shutdown message and is killed by the pool's terminate fallback.
+  it("closes the pool it built for the provider when the provider is released", async () => {
+    let closeAllCalls = 0;
+    const ownedPool = {
+      closeAll: async () => {
+        closeAllCalls++;
+      },
+    } as unknown as GraphDbClientPoolPort;
+    const config: CodegraphWorkerConfig = {
+      languageModulePath: LANGUAGE_MODULE_PATH,
+      migrationsModulePath: MIGRATIONS_MODULE_PATH,
+      rootDir: "/tmp/tea-rags-test-root",
+      collectionName: "code_test",
+      customExcludePatterns: [],
+    };
+    const { provider } = await createCodegraphProviderRuntime(config, undefined, { buildPool: () => ownedPool });
+
+    await provider.onRelease();
+
+    expect(closeAllCalls).toBe(1);
   });
 
   it("attaches workerDescriptor when composition root supplies one", async () => {
