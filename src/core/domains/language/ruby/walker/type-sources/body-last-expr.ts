@@ -267,6 +267,64 @@ function collectServiceReturnFacts(root: AstNode, catalogue: RubyDslCatalogue): 
   return facts;
 }
 
+/**
+ * The return fact for a method whose body's LAST expression is the literal
+ * `nil` and nothing in the body can return anything else (bd
+ * tea-rags-mcp-mmre6). `def firm; nil; end` — both of a union's arms — leaves
+ * `item.firm.brand_token` with nothing to call, yet the name match bound it to
+ * every `brand_token` the project spells, because a body that merely evaluates
+ * to `nil` recorded no fact and the hop read as undeclared.
+ *
+ * Sound only while EVERY exit answers nil: a `return` of anything else (a
+ * block's included), and a `rescue` / `else` / `ensure` clause, is an exit the
+ * tail does not speak for.
+ */
+function collectNilBodyReturnFacts(root: AstNode): RubyTypeFact[] {
+  const facts: RubyTypeFact[] = [];
+  // Every exit must answer nil: a bare `return`, `return nil`, a `return nil if
+  // …` modifier — any other `return` value, and any `rescue` / `else` / `ensure`
+  // clause, is an exit the tail does not speak for.
+  const everyExitIsNil = (node: AstNode): boolean => {
+    for (const child of node.children) {
+      if (child.type === "rescue" || child.type === "else" || child.type === "ensure") return false;
+      if (child.type === "return") {
+        const values = child.namedChildren.flatMap((n) => (n.type === "argument_list" ? n.namedChildren : [n]));
+        if (values.some((n) => n.type !== "nil")) return false;
+      }
+      if (!everyExitIsNil(child)) return false;
+    }
+    return true;
+  };
+  const walkScope = (node: AstNode, scope: readonly string[]): void => {
+    if (node.type === "class" || node.type === "module") {
+      const nameNode = node.childForFieldName("name");
+      if (nameNode) {
+        const localName = nameNode.type === "scope_resolution" ? readScopeResolution(nameNode) : nameNode.text;
+        const body = node.childForFieldName("body");
+        const nextScope = [...scope, ...localName.split("::")];
+        for (const child of (body ?? node).children) walkScope(child, nextScope);
+        return;
+      }
+    }
+    if (node.type === "method" || node.type === "singleton_method") {
+      const nameNode = node.childForFieldName("name");
+      const tail = rubyBodyTailExpression(node);
+      if (nameNode && tail?.type === "nil" && everyExitIsNil(node)) {
+        facts.push({
+          kind: "return",
+          source: "body-last-expr",
+          symbolScope: [...scope],
+          methodName: nameNode.text,
+          type: { form: "nil" },
+        });
+      }
+    }
+    for (const child of node.children) walkScope(child, scope);
+  };
+  walkScope(root, []);
+  return facts;
+}
+
 export const rubyBodyLastExprTypeSource: RubyInlineTypeSource = {
   name: "body-last-expr",
   extract(input: RubyExtractInput): RubyTypeFact[] {
@@ -274,6 +332,6 @@ export const rubyBodyLastExprTypeSource: RubyInlineTypeSource = {
     if (!root) return [];
     // Gem-gated `instanceReturning` facet (mirrors ast-inference); undefined → FULL.
     const catalogue = catalogueFor(input.declaredDependencies);
-    return collectServiceReturnFacts(root, catalogue);
+    return [...collectServiceReturnFacts(root, catalogue), ...collectNilBodyReturnFacts(root)];
   },
 };

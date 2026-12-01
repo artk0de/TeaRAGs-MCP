@@ -399,3 +399,39 @@ describe("rubyBodyLastExprTypeSource — type-guard coercion ternary", () => {
     expect(factFor(code, "call")).toBeUndefined();
   });
 });
+
+/**
+ * bd tea-rags-mcp-mmre6 — a method whose every exit answers `nil` declares it.
+ * `item.firm.brand_token` with `item` a union of two classes whose `firm` is
+ * `def firm; nil; end` reached an unrelated `brand_token`: the hop recorded no
+ * fact, read as undeclared, and the name match answered.
+ */
+describe("rubyBodyLastExprTypeSource — a method whose every exit answers nil (mmre6)", () => {
+  const nilFact = (body: string[]) =>
+    factFor(["class Firm", ...body.map((line) => `  ${line}`), "end"].join("\n"), "firm");
+
+  it("`def firm; nil; end` → nil", () => {
+    expect(nilFact(["def firm", "  nil", "end"])?.type).toEqual({ form: "nil" });
+  });
+
+  it("a `return nil` modifier and a trailing `nil` still answer nil only", () => {
+    expect(nilFact(["def firm", "  return nil if closed?", "  nil", "end"])?.type).toEqual({ form: "nil" });
+  });
+
+  it("a `return` of anything else is an exit the tail does not speak for", () => {
+    expect(nilFact(["def firm", "  return owner if closed?", "  nil", "end"])).toBeUndefined();
+  });
+
+  it("a `rescue` clause is a second exit", () => {
+    expect(nilFact(["def firm", "  nil", "rescue", "  :error", "end"])).toBeUndefined();
+  });
+
+  it("a method defined in a namespace keys its fact under the namespace", () => {
+    const fact = factFor(
+      ["module Billing", "  class Invoice", "    def paid?", "      nil", "    end", "  end", "end"].join("\n"),
+      "paid?",
+    );
+    expect(fact?.symbolScope).toEqual(["Billing", "Invoice"]);
+    expect(fact?.type).toEqual({ form: "nil" });
+  });
+});
