@@ -140,6 +140,62 @@ describe("Ruby typed receiver — a member the framework answers (m99j1.2.1)", (
     });
   });
 
+  // The third monolith re-measure (R6, 2026-12-01) named the file-only edges the first rule
+  // left: members Rails generates for every attribute and every model, a receiver typed
+  // `Object`, and a member only the subtypes declare.
+  describe("what the third re-measure named", () => {
+    it("a dirty-tracking accessor and a class-level schema reader are framework members", () => {
+      const resolver = new RubyCallResolver();
+      const context = ctx(table([FIRM, ...NAMESAKES_ELSEWHERE]));
+      expect(resolver.resolve(call("firm", "body_previously_was"), context)).toBeNull();
+      expect(resolver.resolve(call("firm", "irs_enabled_changed?"), context)).toBeNull();
+      expect(resolver.targetsExternalImport(call("firm", "body_previously_was"), context)).toBe(true);
+      const cls: CallContext = {
+        ...context,
+        localBindings: { cls: [{ line: 1, type: "Firm", valueKind: "class" }] },
+      };
+      expect(resolver.resolve(call("cls", "column_names"), cls)).toBeNull();
+      expect(resolver.resolve(call("cls", "table_name"), cls)).toBeNull();
+    });
+
+    it("a receiver typed Object reaches nothing by file-only: every object's class is more specific", () => {
+      const resolver = new RubyCallResolver();
+      const context = ctx(table([sym("Object", "config/initializers/modularization.rb"), ...NAMESAKES_ELSEWHERE]));
+      context.localBindings = { result: [{ line: 1, type: "Object" }] };
+      expect(resolver.resolve(call("result", "all_types"), context)).toBeNull();
+      // A def the project's own reopen of Object pins is still reached.
+      const pinned = ctx(
+        table([
+          sym("Object", "config/initializers/modularization.rb"),
+          sym("Object#to_param", "config/initializers/modularization.rb"),
+        ]),
+      );
+      pinned.localBindings = { result: [{ line: 1, type: "Object" }] };
+      expect(resolver.resolve(call("result", "to_param"), pinned)).toEqual({
+        targetRelPath: "config/initializers/modularization.rb",
+        targetSymbolId: "Object#to_param",
+      });
+    });
+
+    // bd tea-rags-mcp-m99j1.2.1 — `actor.class.db_name` on a receiver typed the `Actor` concern:
+    // `db_name` lives on each concrete actor class, so the concern's file is not the callee's.
+    it("a member only the SUBTYPES declare is no file-only edge into the type's file", () => {
+      const resolver = new RubyCallResolver();
+      const context = ctx(
+        table([
+          sym("Actor", "lib/concerns/actor.rb"),
+          sym("Employee", "app/models/employee.rb"),
+          sym("Employee.db_name", "app/models/employee.rb"),
+          FIRM,
+        ]),
+      );
+      context.callerScope = ["Supporting", "ActivityFeed"];
+      context.localBindings = { cls: [{ line: 1, type: "Actor", valueKind: "class" }] };
+      context.classAncestors = { Employee: ["Actor"] };
+      expect(resolver.resolve(call("cls", "db_name"), context)).toBeNull();
+    });
+  });
+
   describe("the miss classifier", () => {
     it("reads such a call as externalSkipped, even though a namesake lives elsewhere in the project", () => {
       const symbolTable = table([FIRM, ...NAMESAKES_ELSEWHERE]);

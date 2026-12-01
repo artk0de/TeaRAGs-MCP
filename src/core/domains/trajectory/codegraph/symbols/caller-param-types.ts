@@ -81,6 +81,11 @@ export interface CallerParamEvidence {
   readonly untypedCallers: number;
 }
 
+/** A ref that names only `Object` / `BasicObject`: every value is one, so it types nothing. */
+function isObjectOnly(ref: RubyTypeRef): boolean {
+  return (ref.form === "instance" || ref.form === "class") && (ref.name === "Object" || ref.name === "BasicObject");
+}
+
 /** One parameter's running tally inside {@link foldCallerParamTypes}. */
 interface ParamTally {
   types: RubyTypeRef[];
@@ -144,9 +149,18 @@ export function foldCallerParamTypes(
         entry.untyped += 1;
         continue;
       }
+      // `Object` and `BasicObject` say nothing — every argument is one — so an arm spelled
+      // that way is dropped, and a caller left with no arm is an untyped caller (bd
+      // tea-rags-mcp-m99j1.2.1: a parameter agreed on `Object` typed its receiver, and
+      // `result.all_types` reached a file-only edge into the project's reopen of Object).
+      const arms = (type.form === "union" ? type.members : [type]).filter((arm) => !isObjectOnly(arm));
+      if (arms.length === 0) {
+        entry.untyped += 1;
+        continue;
+      }
       entry.typed += 1;
       // A forwarded union is evidence for each of its arms, from this one caller.
-      for (const arm of type.form === "union" ? type.members : [type]) {
+      for (const arm of arms) {
         if (!entry.types.some((seen) => typeRefEquals(seen, arm))) entry.types.push(arm);
       }
     }

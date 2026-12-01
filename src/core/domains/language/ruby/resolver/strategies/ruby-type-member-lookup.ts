@@ -74,9 +74,20 @@ export function frameworkAnswersMember(member: string, ctx: CallContext): boolea
     RUBY_DUCK_VOCAB.has(member) ||
     RUBY_OBJECT_UNIVERSALS.has(member) ||
     isExternalQualifiedMember(member) ||
+    RAILS_GENERATED_MEMBER.test(member) ||
     (railsVocabularyActive(ctx) && RAILS_UNTYPED_RECEIVER_MEMBERS.has(member))
   );
 }
+
+/**
+ * Members Rails generates for every model or every attribute, which no project
+ * line declares: the dirty-tracking accessors (`body_previously_was`,
+ * `irs_enabled_changed?`, `will_save_change_to_x?`), the class-level schema
+ * readers (`Model.column_names`, `Model.arel_table`, `Model.table_name`) and the
+ * dynamic finders. A project def of the same name pins first and never asks here.
+ */
+const RAILS_GENERATED_MEMBER =
+  /_(?:previously_)?was$|_(?:previously_)?changed\?$|^will_save_change_to_.*\?$|^saved_change_to_.*\?$|^attribute_will_change!$|^(?:changed|changed_attributes|changes|previous_changes|saved_changes|column_names|column_types|columns|columns_hash|content_columns|table_name|table_name_prefix|primary_key|quoted_table_name|quoted_primary_key|arel_table|sequence_name|inheritance_column|human_attribute_name|find_by_sql|find_or_create_by!|find_or_create_by|find_or_initialize_by|first_or_create!|first_or_create|first_or_initialize|update_all|delete_all|destroy_all)$/;
 
 const memberWalk = (
   type: NominalTypeRef,
@@ -125,6 +136,12 @@ export function frameworkMemberMisses(
   return !subtypeDeclares(type, member, ctx);
 }
 
+/** True when the walk's file-only answer is no edge for THIS receiver: the type is `Object`, or only its subtypes declare a member no framework answers. */
+export function fileOnlyIsMiss(type: NominalTypeRef, member: string, ctx: CallContext): boolean {
+  if (type.name === "Object" || type.name === "BasicObject") return true;
+  return !frameworkAnswersMember(member, ctx) && subtypeDeclares(type, member, ctx);
+}
+
 /**
  * The typed-receiver walk's answer, with its file-only fallback refused for a
  * member the framework answers (bd tea-rags-mcp-m99j1.2.1). The fallback says
@@ -143,8 +160,15 @@ export function pinnedOrFrameworkMiss(
   ctx: CallContext,
 ): SymbolResolutionTarget | null {
   if (target?.targetSymbolId) return target;
-  if (!frameworkAnswersMember(member, ctx) || subtypeDeclares(type, member, ctx)) return target;
-  return null;
+  // Every object's class is more specific than `Object`: a member the project's own
+  // reopen of it does not pin is not reached through a receiver typed `Object`.
+  if (type.name === "Object" || type.name === "BasicObject") return null;
+  // A framework member an in-project subtype declares keeps its file-only edge: the
+  // overrides live in the type's own file (bd tea-rags-mcp-6dbms). A member only the
+  // subtypes declare is the subtypes' — the type's file does not hold it (`actor.class
+  // .db_name`, `db_name` on each concrete actor class and not on the `Actor` concern).
+  if (subtypeDeclares(type, member, ctx)) return frameworkAnswersMember(member, ctx) ? target : null;
+  return frameworkAnswersMember(member, ctx) ? null : target;
 }
 
 export function createRubyTypeMemberLookup(mode: AmbiguousResolveMode): TypeMemberLookup {

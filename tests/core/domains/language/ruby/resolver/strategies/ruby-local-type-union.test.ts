@@ -73,8 +73,10 @@ describe("RubyLocalTypeSymbolResolutionStrategy — a union binding (m99j1.2.1)"
     expect(outcome).toEqual(CONTINUE);
   });
 
+  // `recalculate`, a member no framework answers: `arel_table` is ActiveRecord's own, and a
+  // file-only edge for it is refused (bd tea-rags-mcp-m99j1.2.1).
   it("still resolves a plain binding, to a file-only edge when the class declares no such member", () => {
-    const outcome = new RubyLocalTypeSymbolResolutionStrategy(cfg).attempt(call("arel_table"), firstArmOnly);
+    const outcome = new RubyLocalTypeSymbolResolutionStrategy(cfg).attempt(call("recalculate"), firstArmOnly);
     expect(outcome).toMatchObject({
       kind: "resolved",
       target: { targetRelPath: "app/invoice.rb", targetSymbolId: null },

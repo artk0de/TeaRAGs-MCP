@@ -28,7 +28,10 @@ import {
 } from "../../../../../../../src/core/contracts/types/codegraph.js";
 import type { RubyTypeRef } from "../../../../../../../src/core/contracts/types/language.js";
 import { RubyCallResolver } from "../../../../../../../src/core/domains/language/ruby/resolver/ruby-resolver.js";
-import { RubyDynamicDispatchResolver } from "../../../../../../../src/core/domains/language/ruby/resolver/strategies/index.js";
+import {
+  relationAnswersMember,
+  RubyDynamicDispatchResolver,
+} from "../../../../../../../src/core/domains/language/ruby/resolver/strategies/index.js";
 import { classifyResolveMiss } from "../../../../../../../src/core/domains/trajectory/codegraph/symbols/resolution-runner.js";
 import { InMemoryGlobalSymbolTable } from "../../../../../../../src/core/domains/trajectory/codegraph/symbols/symbol-table.js";
 
@@ -333,6 +336,63 @@ describe("Ruby dynamic fan — a typed chain whose hop leaves the project (6vpb3
 
     // bd tea-rags-mcp-94b5a, the remaining shape — `bills = payment.bills; bills.present?`: the
     // relation's own member is the framework's, whatever namesakes spell `present?`.
+    // bd tea-rags-mcp-s4oiz — "a relation's member the model does not declare" was read as leaving,
+    // and that lost every scope declared on a concern or a parent: `recurring_invoices.overdue
+    // .with_unprocessed_bills`, `contacts.without_deleted`. Only the query interface's own
+    // members are evidence now.
+    it("a scope the model gains from a concern keeps its name match on a relation", () => {
+      const symbolTable = table([
+        sym("Client", "app/models/client.rb"),
+        sym("RecurringInvoice", "app/models/getting_paid/recurring_invoice.rb"),
+        sym("SoftDeletable", "app/models/concerns/soft_deletable.rb"),
+        sym("SoftDeletable.without_deleted", "app/models/concerns/soft_deletable.rb"),
+        sym("Client#recurring_invoices", "app/models/client.rb"),
+        sym("Seed::Admin#exists?", "db/seeds/admin.rb"),
+      ]);
+      const context: CallContext = {
+        callerFile: "app/models/client.rb",
+        callerScope: ["Client"],
+        imports: [],
+        symbolTable,
+        structuredReturnTypes: {
+          "Client#recurring_invoices": { form: "container", element: instance("RecurringInvoice") },
+        },
+      };
+      expect(fanTargets(call("recurring_invoices.without_deleted", "exists?"), context)).toEqual([]);
+      expect(fanTargets(call("recurring_invoices", "without_deleted"), context)).toEqual([
+        "SoftDeletable.without_deleted",
+      ]);
+    });
+
+    // bd tea-rags-mcp-qbc8x — an enum reader, a scope, an attribute: none is the query
+    // interface's, so none of them is evidence that a relation-typed receiver left.
+    it("only the relation's own members are evidence: exists? is, an enum reader or a scope is not", () => {
+      expect(relationAnswersMember("exists?", {} as CallContext)).toBe(true);
+      expect(relationAnswersMember("pluck", {} as CallContext)).toBe(true);
+      expect(relationAnswersMember("client_access_right", {} as CallContext)).toBe(false);
+      expect(relationAnswersMember("with_unprocessed_bills", {} as CallContext)).toBe(false);
+    });
+
+    // bd tea-rags-mcp-j9thb on the monolith — the root is typed by the BARE name that the
+    // namespace resolves to the subclass, while a top-level class of the same name exists.
+    it("a bare root name resolves lexically first: the namespaced attachment is found", () => {
+      const symbolTable = table([
+        sym("Document", "app/models/document.rb"),
+        sym("TaxPreparation::Document", "app/models/tax_preparation/document.rb"),
+        sym("TaxPreparation::Document#original_file", "app/models/tax_preparation/document.rb"),
+        sym("Args#blob_id", "app/lib/args.rb"),
+      ]);
+      const context: CallContext = {
+        callerFile: "app/services/tax_preparation/documents/duplicate.rb",
+        callerScope: ["TaxPreparation", "Documents", "Duplicate"],
+        imports: [],
+        symbolTable,
+        localBindings: { document: [{ line: 1, type: "Document" }] },
+        structuredReturnTypes: { "TaxPreparation::Document#original_file": ATTACHMENT },
+      };
+      expect(fanTargets(call("document.original_file", "blob_id"), context)).toEqual([]);
+    });
+
     it("a relation-typed local's framework member fans to no namesake and is external", () => {
       const symbolTable = table([
         sym("Payment", "app/models/payment.rb"),

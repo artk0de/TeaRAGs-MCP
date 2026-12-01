@@ -202,9 +202,14 @@ export const capability: LanguageCapability = {
   // on a subtype still says what it yields (bd tea-rags-mcp-j9thb). A second
   // re-measure narrowed it: only a FRAMEWORK member keeps the fan off a local
   // assigned from a call — any other keeps its name match, often the right edge
-  // (bd tea-rags-mcp-qgmm6); a relation's member its model does not declare is
-  // the query interface's (bd tea-rags-mcp-8s85u); names are matched by the
-  // project's own spelling of the class, bare or qualified.
+  // (bd tea-rags-mcp-qgmm6); through a relation only the query interface's own
+  // members (`exists?`, `pluck`) leave, a scope keeps the name match (bd
+  // tea-rags-mcp-8s85u, s4oiz); names are matched by the project's own spelling
+  // of the class, a bare one resolved lexically first (bd tea-rags-mcp-6dbms,
+  // j9thb); the accessors Rails generates (`body_previously_was`,
+  // `Model.column_names`) are framework members, a receiver typed `Object`
+  // reaches nothing by file-only, nor does a member only the subtypes declare,
+  // and callers agreeing on `Object` type nothing.
   // chunking 3: bd tea-rags-mcp-k0602 — a `.rake` file is chunked as the Rake DSL: one
   // `function` chunk per task / multitask / file / rule, addressed by its namespace-qualified
   // Rake name (`billing:sync`), `desc` attached; a chunking-2 index holds a `.rake` file

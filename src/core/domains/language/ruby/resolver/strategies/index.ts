@@ -55,6 +55,7 @@ export {
   boundCallValueType,
   ivarTypeName,
   receiverChainTailIsFrameworkProvided,
+  relationAnswersMember,
   typedChainLeavesProject,
   typeOfReceiver,
 } from "./type-propagation.js";

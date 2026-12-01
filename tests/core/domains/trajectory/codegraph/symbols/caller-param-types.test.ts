@@ -111,6 +111,18 @@ describe("foldCallerParamTypes (2m83f.44)", () => {
     expect(agreedCallerParamTypes(evidence)).toEqual({ "W#p": { record: invoice } });
   });
 
+  // bd tea-rags-mcp-m99j1.2.1 (monolith, 2026-12-01) — callers agreeing on `Object` agree on
+  // nothing: every argument is one. Typed, such a parameter sent `result.all_types` into a
+  // file-only edge on the project's reopen of Object.
+  it("callers that agree on Object type nothing", () => {
+    const object: TypeRef = { form: "instance", name: "Object" };
+    expect(agreedCallerParamTypes(foldCallerParamTypes([site("W#p", object), site("W#p", object)]))).toEqual({});
+    // Beside a caller with a type, an `Object` caller is simply an untyped one.
+    expect(agreedCallerParamTypes(foldCallerParamTypes([site("W#p", object), site("W#p", invoice)]))).toEqual({
+      "W#p": { record: invoice },
+    });
+  });
+
   it("one typed caller among more untyped ones types nothing, and reports them", () => {
     const evidence = foldCallerParamTypes([site("W#p", invoice), site("W#p", null), site("W#p", null)]);
     expect(agreedCallerParamTypes(evidence)).toEqual({});

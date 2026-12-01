@@ -63,7 +63,8 @@ import {
   type NominalTypeRef,
   type ReceiverTypePorts,
 } from "../../../kernel/index.js";
-import { catalogueFor, RUBY_CORE_MEMBERS } from "../../dsl/index.js";
+import { catalogueFor, RAILS_RESIDUAL_FRAMEWORK_MEMBERS, RUBY_CORE_MEMBERS } from "../../dsl/index.js";
+import { railsVocabularyActive } from "./rails-vocabulary-gate.js";
 import {
   activeRecordQueryReturn,
   activeRecordRelationModel,
@@ -77,8 +78,6 @@ import { declaredReturnTypeOf, returnTypeOf } from "./ruby-member-return-types.j
 import { declaredReturnType } from "./ruby-return-facts.js";
 import { conventionReceiverType, nullaryReceiverType } from "./ruby-unbound-receiver-types.js";
 import {
-  enclosingTypeOf,
-  lastConstantSegment,
   lookupRubySymbolsByShortName,
   projectSubtypesOf,
   receiverChainTailMember,
@@ -276,8 +275,21 @@ interface ProjectArm {
  * (`Supporting::Marketplace::MarketplaceError`); asking for the bare name finds
  * neither (bd tea-rags-mcp-6dbms, tea-rags-mcp-j9thb).
  */
-const canonicalOwner = (type: NominalTypeRef, ctx: CallContext): string =>
-  rubyConstantDeclarers(type.name, ctx)?.fq ?? type.name;
+function canonicalOwner(type: NominalTypeRef, ctx: CallContext): string {
+  const { name } = type;
+  // A BARE name resolves lexically first, as Ruby does: `Module.nesting` from the
+  // widest enclosing scope inward, and only then the top level. The walker spells a
+  // rescue clause's or a parameter's class the way the source does (`Document` inside
+  // `TaxPreparation::Documents` is `TaxPreparation::Document`, not the top-level
+  // `Document` the direct lookup would find first — bd tea-rags-mcp-j9thb).
+  if (!name.includes("::") && ctx.callerScope.length > 0) {
+    for (let i = ctx.callerScope.length; i > 0; i--) {
+      const nested = `${ctx.callerScope.slice(0, i).join("::")}::${name}`;
+      if (ctx.symbolTable.lookup(nested).length > 0) return nested;
+    }
+  }
+  return rubyConstantDeclarers(name, ctx)?.fq ?? name;
+}
 
 export function typedChainLeavesProject(
   receiver: string,
@@ -304,11 +316,16 @@ export function typedChainLeavesProject(
     }
     // Nothing declares the member on the current types' own chains.
     if (declaredValues.length === 0) {
-      // A RELATION's member its model's class does not declare is the query interface's
-      // (`exists?`, `count` on `clients.without_deleted`): the chain leaves (bd
-      // tea-rags-mcp-8s85u). A scope the model declares keeps it (bd tea-rags-mcp-51t5g).
+      // Through a RELATION the member is the query interface's own when its name says
+      // so (`exists?`, `pluck`: bd tea-rags-mcp-8s85u) and the chain leaves. Any other
+      // member is a scope or a class method of the model, declared wherever it is — on
+      // the model, on a concern it includes, on a parent (bd tea-rags-mcp-s4oiz: "not
+      // declared on the model" lost `recurring_invoices.overdue.with_unprocessed_bills`)
+      // — and the name match finds it; a scope answers the relation again, so the walk
+      // goes on with the same arms and only the query interface can end it.
       if (arms.every(({ viaRelation }) => viaRelation)) {
-        return !arms.some(({ arm }) => classDeclaresMember(arm, member, ctx));
+        if (relationAnswersMember(member, ctx)) return true;
+        continue;
       }
       // A SUBTYPE's declaration still says what it yields (bd tea-rags-mcp-j9thb — the root
       // typed as the base class, the attachment declared on a subclass).
@@ -330,12 +347,40 @@ export function typedChainLeavesProject(
 
 const isNominal = (ref: RubyTypeRef): ref is NominalTypeRef => ref.form === "class" || ref.form === "instance";
 
-/** Whether the project declares `member` as a CLASS member of `owner` — a scope, a query method. */
-function classDeclaresMember(owner: NominalTypeRef, member: string, ctx: CallContext): boolean {
-  const owners = new Set([owner.name, lastConstantSegment(owner.name)]);
-  return lookupRubySymbolsByShortName(ctx, member, { role: "callee" }).some(
-    (def) => def.symbolId.endsWith(`.${member}`) && owners.has(enclosingTypeOf(def.symbolId) ?? ""),
-  );
+/**
+ * The ActiveRecord query interface as the relation's OWN members — what
+ * `ActiveRecord::Relation` defines, so what no model's scope can be. The
+ * residual taxonomy's list (`RAILS_RESIDUAL_FRAMEWORK_MEMBERS.relationMembers`)
+ * plus the aggregations it leaves to the core vocabulary; a member every object
+ * or container answers never reaches here (the walk skips it first).
+ */
+const RELATION_OWN_MEMBERS: ReadonlySet<string> = new Set([
+  ...RAILS_RESIDUAL_FRAMEWORK_MEMBERS.relationMembers,
+  "exists?",
+  "none?",
+  "one?",
+  "many?",
+  "calculate",
+  "average",
+  "minimum",
+  "maximum",
+  "sum",
+  "update",
+  "update!",
+  "destroy",
+  "find",
+  "find_by",
+  "find_by!",
+  "first_or_create",
+  "first_or_create!",
+  "first_or_initialize",
+  "find_or_create_by",
+  "find_or_create_by!",
+  "find_or_initialize_by",
+]);
+
+export function relationAnswersMember(member: string, ctx: CallContext): boolean {
+  return railsVocabularyActive(ctx) && RELATION_OWN_MEMBERS.has(member);
 }
 
 /**
