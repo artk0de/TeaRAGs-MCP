@@ -251,6 +251,8 @@ export const capability: LanguageCapability = {
   // is read from the caller's nearest namespace, one level per name, as the
   // naming convention reads it (bd tea-rags-mcp-ikvmh); a written receiver typed
   // with a MODULE reads its includers' agreed declaration (bd tea-rags-mcp-82c5q).
+  // A bare-name namesake must stand in the caller's own namespace (bd
+  // tea-rags-mcp-01my6).
   // chunking 3: bd tea-rags-mcp-k0602 — a `.rake` file is chunked as the Rake DSL: one
   // `function` chunk per task / multitask / file / rule, addressed by its namespace-qualified
   // Rake name (`billing:sync`), `desc` attached; a chunking-2 index holds a `.rake` file

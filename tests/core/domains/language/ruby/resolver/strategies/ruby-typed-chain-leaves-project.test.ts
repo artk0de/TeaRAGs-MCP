@@ -779,6 +779,37 @@ describe("Ruby dynamic fan — a typed chain whose hop leaves the project (6vpb3
       ]);
     });
 
+    // bd tea-rags-mcp-01my6 — `result.failure?` in a notification delivery: the bound-call fact's
+    // bare `Result` narrowed four targets to the one class NAMED `Result` in the project,
+    // `Tech::Clammit::Api::Transport::Result`, at confidence 1, and dropped the right one —
+    // `failure?` inherited from `Api::Contracts::Results::Base`. A class under a namespace the
+    // caller never names is no namesake of the caller's: the narrowing stands down.
+    it("a bare name narrows only to namesakes the caller's own namespace reaches", () => {
+      const clammit = "Tech::Clammit::Api::Transport::Result";
+      const base = "Api::Contracts::Results::Base";
+      const eventable = "Crm::ActivityFeed::Eventable";
+      const symbolTable = table([
+        sym(clammit, "app/lib/tech/clammit/api/transport/result.rb"),
+        sym(`${clammit}#failure?`, "app/lib/tech/clammit/api/transport/result.rb"),
+        sym(base, "app/lib/api/contracts/results/base.rb"),
+        sym(`${base}#failure?`, "app/lib/api/contracts/results/base.rb"),
+        sym(`${eventable}#failure?`, "app/lib/crm/activity_feed/eventable.rb"),
+      ]);
+      const context: CallContext = {
+        callerFile: "app/lib/communication/notifications/inbox/firm_owner_delivery.rb",
+        callerScope: ["Communication::Notifications::Inbox::FirmOwnerDelivery"],
+        imports: [],
+        symbolTable,
+        localCallBindings: { result: "send_inbox" },
+        callResultBindings: { result: [{ line: 1, callee: "send_inbox" }] },
+        functionReturnTypes: { send_inbox: "Result" },
+      };
+      expect(new RubyCallResolver().resolve(call("result", "failure?"), context)).toBeNull();
+      expect(fanTargets(call("result", "failure?"), context).sort()).toEqual(
+        [`${clammit}#failure?`, `${eventable}#failure?`, `${base}#failure?`].sort(),
+      );
+    });
+
     // bd tea-rags-mcp-51j76 — `invoices_of(firm).outstanding`: the self-call's YARD says
     // `ActiveRecord::Relation`, a relation without its model. Read as a typed receiver it
     // dropped every edge; its scopes are the class methods of the name.

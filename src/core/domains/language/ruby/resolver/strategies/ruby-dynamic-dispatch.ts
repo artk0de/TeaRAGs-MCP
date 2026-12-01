@@ -153,6 +153,14 @@ function lookupThroughRelation(call: CallRef, ctx: CallContext): SymbolDefinitio
  * `Client`, on a serializer, is not. A name the project declares as written is
  * the relation's or the exact chain's business; `null` when no candidate sits on
  * a class of that name.
+ *
+ * The namesake must also stand in the caller's own namespace (bd
+ * tea-rags-mcp-01my6): a bare `Result` from a notification service's return fact
+ * narrowed `result.failure?` from four targets — the right one inherited from
+ * `Api::Contracts::Results::Base` among them — to the only `Result` of that name
+ * in the project, `Tech::Clammit::Api::Transport::Result`, at confidence 1. A
+ * class under a namespace the caller never names is no namesake of the caller's:
+ * the narrowing stands down and the fan keeps every candidate.
  */
 function lookupWithinReceiverClassName(
   found: SymbolDefinition[],
@@ -161,8 +169,13 @@ function lookupWithinReceiverClassName(
 ): SymbolDefinition[] | null {
   if ((typed.form !== "instance" && typed.form !== "class") || isProjectDeclaredConstant(typed.name, ctx)) return null;
   const segment = lastConstantSegment(typed.name);
-  const own = found.filter((def) => (enclosingTypeOf(def.symbolId) ?? "").split("::").includes(segment));
-  return own.length > 0 ? own : null;
+  const ownerSegments = (def: SymbolDefinition): string[] => (enclosingTypeOf(def.symbolId) ?? "").split("::");
+  const own = found.filter((def) => ownerSegments(def).includes(segment));
+  if (own.length === 0) return null;
+  const callerNamespace = new Set(ctx.callerScope.flatMap((scope) => scope.split("::")));
+  return own.some((def) => ownerSegments(def).some((owner) => owner !== segment && callerNamespace.has(owner)))
+    ? own
+    : null;
 }
 
 function receiverIsCoreTyped(call: CallRef, ctx: CallContext): boolean {
