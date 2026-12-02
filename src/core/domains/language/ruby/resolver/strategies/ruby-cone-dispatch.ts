@@ -28,6 +28,13 @@ export class RubyConeDispatchResolver implements DispatchResolverComponent {
   }
 
   resolveDispatch(call: CallRef, ctx: CallContext): DispatchFanoutOutcome {
-    return this.engine.resolveDispatch(call, ctx);
+    const inferred = call.receiver ? ctx.inferredParamBindings?.[call.receiver] : undefined;
+    const declarations = inferred === undefined ? [] : ctx.symbolTable.lookup(inferred.type);
+    const declaredClass =
+      declarations.some((definition) => definition.symbolKind === "class") &&
+      !declarations.some((definition) => definition.symbolKind === "module");
+    // A nominal class keeps the established hierarchy bound. A module inferred
+    // from common caller votes does not prove that every includer reaches here.
+    return this.engine.resolveDispatch(call, declaredClass ? { ...ctx, inferredParamBindings: undefined } : ctx);
   }
 }

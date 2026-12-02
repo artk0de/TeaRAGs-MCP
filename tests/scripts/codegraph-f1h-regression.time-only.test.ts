@@ -16,6 +16,44 @@ async function measure(source: string) {
   }
 }
 
+describe("F1h inferred declaration kind controls (58rsl)", () => {
+  it("keeps the historical subtype cone for an inferred declared class bound", async () => {
+    const result = await measure(`class Subscription; end
+class FirmSubscription < Subscription
+  def firm; nil; end
+end
+class EmployeeSubscription < Subscription
+  def firm; nil; end
+end
+class SharedSubscription < Subscription
+  def firm; nil; end
+end
+class Gateway
+  # @return [Subscription]
+  def subscription; nil; end
+  def pay(subscription)
+    subscription.firm
+  end
+  def entry
+    pay(subscription)
+  end
+end
+`);
+    const row = result.rows.find((row) => row.callText === "subscription.firm")!;
+    expect(row.runnerEdges.map((edge) => [edge.targetSymbolId, edge.edgeKind, edge.confidence]).sort()).toEqual([
+      ["EmployeeSubscription#firm", "cone", 1 / 3],
+      ["FirmSubscription#firm", "cone", 1 / 3],
+      ["SharedSubscription#firm", "cone", 1 / 3],
+    ]);
+  });
+
+  it("a nested class namesake does not turn a root module agreement into a class bound", async () => {
+    const result = await measure(`${broadSource}\nmodule Other\n  class Actor; end\nend\n`);
+    const row = result.rows.find((row) => row.callText === "actor.full_name")!;
+    expect(row.runnerEdges).toEqual([]);
+  });
+});
+
 const broadSource = `module Actor
   def type; self.class.name; end
 end

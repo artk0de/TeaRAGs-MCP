@@ -292,8 +292,9 @@ export const capability: LanguageCapability = {
   // walker 21: bare association votes resolve by their declaring namespace before agreement (bd nlgnr).
   // walker 22: declaration scope belongs only to winning explicit association literals (bd nlgnr).
   // walker 23: bd tea-rags-mcp-m99j1.2.2 — for targets and modifier-condition writes invalidate receiver guards.
+  // walker 25: bd tea-rags-mcp-58rsl — inferred declared classes retain nominal subtype cones.
   // walker 24: bd tea-rags-mcp-58rsl — retain inferred-bound ambiguity while preserving direct members and unions.
-  versions: { chunking: 4, walker: 24, codegraphSchema: 2 },
+  versions: { chunking: 4, walker: 25, codegraphSchema: 2 },
   // Ruby Style Guide: classes and modules CamelCase, methods and variables
   // snake_case, constants SCREAMING_SNAKE — though a constant naming a class or
   // module value is CamelCase, so pascal is accepted there too.
