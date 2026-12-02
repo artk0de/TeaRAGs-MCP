@@ -151,7 +151,8 @@ export const sharedVersions: LanguageSupportVersions = {
   // self-dispatch hooks.
   // walker 9: every union arm reaching one symbol is exact; partial agreement stays cone (bd zb9l2).
   // 10: absolute type references retain lookup provenance until declaration materialization (rseza).
-  walker: 10,
+  // 11: union agreement identifies a declaration by its file and symbol (zb9l2).
+  walker: 11,
   codegraphSchema: 2,
 };
 

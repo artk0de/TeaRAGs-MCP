@@ -1,8 +1,8 @@
 /**
  * K2 union-receiver cone fan-out (bd tea-rags-mcp-m99j1.1.10). A call `x.m`
  * whose receiver is typed as a union `[A, B]` fans out to every arm that
- * defines `m`, as discounted `cone` edges (confidence = 1/N over the targets
- * found, not over the arms).
+ * defines `m`, as discounted `cone` edges (confidence = the share of nominal arms
+ * reaching that declaration).
  *
  * The language owns three ports: the receiver typing (`ReceiverTypingPorts`),
  * the member walk (`TypeMemberLookup`, which answers the nominal `class` /
@@ -13,7 +13,7 @@
  *   - Arms in declaration order; an arm the lookup misses is skipped, and so is
  *     a target outside the population or a file-only target (`targetSymbolId`
  *     null) — a union edge is method-level or nothing.
- *   - One edge per distinct `targetSymbolId`.
+ *   - One edge per distinct declaration (file and `targetSymbolId`).
  *   - `|targets| > coneMax` → `[]`. A union has no single base type, so there
  *     is no `poly-base` collapse; the dynamic resolver downstream handles it.
  */
@@ -50,9 +50,10 @@ export class UnionDispatchResolver implements DispatchResolverComponent {
       if (!target) continue;
       if (!this.ports.ownsPath(target.targetRelPath)) continue;
       if (target.targetSymbolId === null) continue;
-      const known = targets.get(target.targetSymbolId);
+      const key = JSON.stringify([target.targetRelPath, target.targetSymbolId]);
+      const known = targets.get(key);
       if (known !== undefined) known.arms++;
-      else targets.set(target.targetSymbolId, { ...target, targetSymbolId: target.targetSymbolId, arms: 1 });
+      else targets.set(key, { ...target, targetSymbolId: target.targetSymbolId, arms: 1 });
     }
 
     const n = targets.size;

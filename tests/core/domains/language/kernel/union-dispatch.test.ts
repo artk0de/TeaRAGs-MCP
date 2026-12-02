@@ -162,3 +162,29 @@ describe("union agreement truthfulness (zb9l2)", () => {
     expect(edgesOf(resolver, call("x", member))).toEqual([cone(target.targetRelPath, target.targetSymbolId, 0.5)]);
   });
 });
+
+describe("union target identity includes its declaration file (zb9l2)", () => {
+  it("Python namesakes in separate modules remain separate half-share cones", () => {
+    const r = new UnionDispatchResolver(
+      portsTyping(union(instance("A"), instance("B")), (path) => path.endsWith(".py")),
+      lookupOver({
+        "instance:A#run": { targetRelPath: "one/base.py", targetSymbolId: "Base#run" },
+        "instance:B#run": { targetRelPath: "two/base.py", targetSymbolId: "Base#run" },
+      }),
+      8,
+    );
+    expect(edgesOf(r, call("value"))).toEqual([
+      cone("one/base.py", "Base#run", 0.5),
+      cone("two/base.py", "Base#run", 0.5),
+    ]);
+  });
+  it("two Python arms reaching the same file and symbol still agree exactly", () => {
+    const target = { targetRelPath: "one/base.py", targetSymbolId: "Base#run" };
+    const r = new UnionDispatchResolver(
+      portsTyping(union(instance("A"), instance("B")), (path) => path.endsWith(".py")),
+      lookupOver({ "instance:A#run": target, "instance:B#run": target }),
+      8,
+    );
+    expect(edgesOf(r, call("value"))).toEqual([{ ...cone("one/base.py", "Base#run", 1), edgeKind: "exact" }]);
+  });
+});
