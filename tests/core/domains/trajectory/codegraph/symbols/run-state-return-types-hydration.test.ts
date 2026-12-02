@@ -93,3 +93,33 @@ describe("CodegraphRunState.returnTypes settles a same-name collision independen
     expect(inc.returnTypesFor("ruby").account_only).toBe("Account");
   });
 });
+
+describe("cast-only owner-keyed return channel (m99j1.2.7)", () => {
+  const declared: FileExtraction = {
+    ...rubyFile("app/models/entry.rb", {}),
+    attributeCastReturnTypes: { "Work::Entry#record_field": { form: "instance", name: "Schema::Field" } },
+  };
+  const reader = rubyFile("app/lib/check.rb", {});
+
+  it("survives persisted-row serialization and hydration from an unwalked declaring file", async () => {
+    const full = await fullRun([declared, reader]);
+    const inc = await incrementalRun([reader], [declared]);
+    expect(full.attributeCastReturnTypes).toEqual(declared.attributeCastReturnTypes);
+    expect(inc.attributeCastReturnTypes).toEqual(declared.attributeCastReturnTypes);
+  });
+
+  it("does not resurrect a removed cast from the re-walked file's persisted row", async () => {
+    const edited = rubyFile(declared.relPath, {});
+    const inc = await incrementalRun([edited, reader], [declared]);
+    expect(inc.attributeCastReturnTypes).toEqual({});
+  });
+
+  it.each(["clearForNextRun", "clearAll"] as const)(
+    "%s prevents a prior project's cast from leaking",
+    async (reset) => {
+      const state = await fullRun([declared]);
+      state[reset]();
+      expect(state.attributeCastReturnTypes).toEqual({});
+    },
+  );
+});

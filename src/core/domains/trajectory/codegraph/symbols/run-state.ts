@@ -425,6 +425,7 @@ export type RunGlobalMapName =
   | "classExtends"
   | "returnTypes"
   | "ivarTypes"
+  | "attributeCastReturnTypes"
   | "structuredReturnTypes";
 
 const RUN_GLOBAL_MAP_NAMES: readonly RunGlobalMapName[] = [
@@ -433,6 +434,7 @@ const RUN_GLOBAL_MAP_NAMES: readonly RunGlobalMapName[] = [
   "classExtends",
   "returnTypes",
   "ivarTypes",
+  "attributeCastReturnTypes",
   "structuredReturnTypes",
 ];
 
@@ -751,6 +753,8 @@ export class CodegraphRunState {
    * once. Lifecycle as `instantiatedTypes`.
    */
   extendedHookMixins: Record<string, readonly RubyExtendedHookMixin[]> = createIdentifierRecord();
+  /** Ruby-only cast declarations retain their owner and source across the run. */
+  attributeCastReturnTypes: Record<string, RubyTypeRef> = createIdentifierRecord();
 
   /**
    * Per-run aggregation of `FileExtraction.ivarTypes` (`fqClassName → "@ivar" →
@@ -1121,6 +1125,7 @@ export class CodegraphRunState {
     classExtends: false,
     returnTypes: false,
     ivarTypes: false,
+    attributeCastReturnTypes: false,
     structuredReturnTypes: false,
   };
 
@@ -1218,6 +1223,12 @@ export class CodegraphRunState {
         "structuredReturnTypes",
         "keep",
       );
+    },
+    attributeCastReturnTypes: (slice) => {
+      for (const [key, value] of Object.entries(slice.attributeCastReturnTypes ?? {})) {
+        if (this.attributeCastReturnTypes[key] === undefined) this.attributeCastReturnTypes[key] = value;
+        this.markContributed("attributeCastReturnTypes");
+      }
     },
     // NOT batch-wins: keyed by a bare function name, so a hydrated slice is a
     // different, live declaration of the name rather than a stale copy of a
@@ -2045,6 +2056,7 @@ export class CodegraphRunState {
       this.returnTypesByFamily = new LanguageFamilyRecord();
       this.clearInstantiations();
       this.extendedHookMixins = createIdentifierRecord();
+      this.attributeCastReturnTypes = createIdentifierRecord();
       this.ivarTypes = createIdentifierRecord();
       this.classFieldTypesByClassKey = createIdentifierRecord();
       this.classFieldCallResults = createIdentifierRecord();
@@ -2251,6 +2263,7 @@ export class CodegraphRunState {
     this.returnTypesByFamily = new LanguageFamilyRecord();
     this.clearInstantiations();
     this.extendedHookMixins = createIdentifierRecord();
+    this.attributeCastReturnTypes = createIdentifierRecord();
     this.ivarTypes = createIdentifierRecord();
     this.classFieldTypesByClassKey = createIdentifierRecord();
     this.classFieldCallResults = createIdentifierRecord();
@@ -2304,6 +2317,7 @@ export class CodegraphRunState {
     this.returnTypesByFamily = new LanguageFamilyRecord();
     this.clearInstantiations();
     this.extendedHookMixins = createIdentifierRecord();
+    this.attributeCastReturnTypes = createIdentifierRecord();
     this.ivarTypes = createIdentifierRecord();
     this.classFieldTypesByClassKey = createIdentifierRecord();
     this.classFieldCallResults = createIdentifierRecord();
@@ -2421,6 +2435,10 @@ export class CodegraphRunState {
     // resolver's symbol-table existence gate suppresses a wrong type that
     // survives it.
     this.mergeReturnTypes(language, extraction.functionReturnTypes, extraction.relPath);
+    for (const [key, value] of Object.entries(extraction.attributeCastReturnTypes ?? {})) {
+      this.attributeCastReturnTypes[key] = value;
+      this.markContributed("attributeCastReturnTypes");
+    }
     // The Ruby type-source PRECISE maps, run-global and keyed by class, so the
     // precise `@ivar.method()` / structured-return paths see types regardless of
     // the declaring file. Last-write-wins, mirroring functionReturnTypes.

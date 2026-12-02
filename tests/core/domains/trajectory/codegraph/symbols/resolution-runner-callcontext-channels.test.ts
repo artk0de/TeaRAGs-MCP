@@ -44,6 +44,7 @@ const CHANNEL_DESTINATION = {
   instantiatedTypes: "instantiatedTypes",
   ivarTypes: "ivarTypes",
   structuredReturnTypes: "structuredReturnTypes",
+  attributeCastReturnTypes: "attributeCastReturnTypes",
   classFieldTypes: "classFieldTypes",
   classFieldTypesByClassKey: "classFieldTypesByClassKey",
   classFieldCallResults: "classFieldCallResults",
@@ -79,6 +80,7 @@ function seededRunState(): CodegraphRunState {
       instantiatedTypes: ["Svc"],
       ivarTypes: { Svc: { "@client": "Client" } },
       structuredReturnTypes: { "Svc#build": { form: "instance", name: "Client" } },
+      attributeCastReturnTypes: { "Svc#field": { form: "instance", name: "FieldValue" } },
       classFieldTypesByClassKey: { [CLASS_KEY]: { client: "Client" } },
       classFieldCallResults: { [CLASS_KEY]: { repo: "from_session" } },
       moduleReexports: [{ exportedName: "svc", sourceModule: ".", sourceName: "_svc" }],
@@ -141,7 +143,7 @@ describe("CallEdgeResolutionRunner run-global channel threading", () => {
   const channels = Object.entries(CHANNEL_DESTINATION) as [keyof ResolverInputs, keyof CallContext][];
 
   it("enumerates every ResolverInputs channel, so a new one cannot be skipped", () => {
-    expect(channels).toHaveLength(16);
+    expect(channels).toHaveLength(17);
   });
 
   it.each(channels)("threads %s into the call-site CallContext as %s", (_input, destination) => {
@@ -168,6 +170,8 @@ describe("CallEdgeResolutionRunner run-global channel threading", () => {
     expect(callSite.rustMacroUseCratesByFile?.["src/pkg/svc.py"]).toEqual([{ crateName: "tikv_util", line: 2 }]);
     expect(callSite.rustUseImportsByFile?.["src/pkg/svc.py"]).toEqual(["use std::fmt;"]);
     expect(callSite.functionReturnTypes).toEqual({ get_client: "Client" });
+    expect(callSite.attributeCastReturnTypes).toEqual({ "Svc#field": { form: "instance", name: "FieldValue" } });
+    expect(fileEdge.attributeCastReturnTypes).toBe(callSite.attributeCastReturnTypes);
     expect(fileEdge.classFieldTypesByClassKey?.[CLASS_KEY]).toEqual({ client: "Client" });
     expect(fileEdge.instantiatedTypes?.has("Svc")).toBe(true);
   });

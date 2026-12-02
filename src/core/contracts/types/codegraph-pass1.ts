@@ -182,6 +182,8 @@ export interface CodegraphPass1FileAggregates {
    * with ivar annotations before concluding anything about it.
    */
   structuredReturnTypes?: Record<string, RubyTypeRef>;
+  /** Ruby casts retain their provenance across incremental hydration. */
+  attributeCastReturnTypes?: Record<string, RubyTypeRef>;
   functionReturnTypes?: Record<string, string>;
   /**
    * The two PYTHON run-global channels, added by bd tea-rags-mcp-4yvms.

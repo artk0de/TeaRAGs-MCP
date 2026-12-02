@@ -517,3 +517,17 @@ describe("mergeExtraction — the rulebook is exhaustive by construction", () =>
     ).not.toThrow();
   });
 });
+
+it("merges cast-only return facts from a facet without replacing the base declaration (m99j1.2.7)", () => {
+  const base = baseExtraction({ attributeCastReturnTypes: { "A#field": { form: "instance", name: "Original" } } });
+  const merged = mergeExtraction(base, {
+    attributeCastReturnTypes: {
+      "A#field": { form: "instance", name: "Replacement" },
+      "B#field": { form: "instance", name: "Additional" },
+    },
+  });
+  expect(merged.attributeCastReturnTypes).toEqual({
+    "A#field": { form: "instance", name: "Original" },
+    "B#field": { form: "instance", name: "Additional" },
+  });
+});

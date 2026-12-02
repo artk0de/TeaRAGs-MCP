@@ -110,6 +110,9 @@ export function attachRubyTypeChannels(
       if (!(key in structuredReturnTypes)) structuredReturnTypes[key] = ref;
     }
     if (Object.keys(structuredReturnTypes).length > 0) out.structuredReturnTypes = structuredReturnTypes;
+    if (Object.keys(typeEnv.attributeCastReturnTypes).length > 0) {
+      out.attributeCastReturnTypes = typeEnv.attributeCastReturnTypes;
+    }
     const ivarTypes = store.ivarTypesMap();
     if (Object.keys(ivarTypes).length > 0) out.ivarTypes = ivarTypes;
   }

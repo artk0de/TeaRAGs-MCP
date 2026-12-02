@@ -315,9 +315,35 @@ function boundCallTypeRef(binding: string, ctx: CallContext): RubyTypeRef | unde
     const owned = selfMemberReturnType(binding, ctx);
     if (owned !== undefined) return owned;
     const flat = identifierEntry(ctx.functionReturnTypes, binding);
-    return flat ? { form: "instance", name: flat } : undefined;
+    return flat ? { form: "instance", name: flat } : scopedCastReturnType(binding, ctx);
   }
   return returnTypeOf({ form: "class", name: binding.slice(0, separator) }, binding.slice(separator + 1), ctx);
+}
+
+/**
+ * An untyped written receiver can read a cast declaration in the caller's nearest
+ * namespace when its declaring owners agree. Only the cast channel participates:
+ * agreeing body/attr_reader facts say nothing about this unknown receiver (m99j1.2.7).
+ * A disagreement at the nearest namespace stops the read rather than widening it.
+ */
+function scopedCastReturnType(member: string, ctx: CallContext): RubyTypeRef | undefined {
+  const facts = Object.entries(ctx.attributeCastReturnTypes ?? {}).filter(([key]) => key.endsWith(`#${member}`));
+  const nesting = ctx.callerScope.flatMap((scope) => scope.split("::"));
+  for (let { length } = nesting; length > 0; length--) {
+    const namespace = nesting.slice(0, length).join("::");
+    const agreed = new Set<string>();
+    let answered: RubyTypeRef | undefined;
+    for (const [key, value] of facts) {
+      const owner = key.slice(0, -member.length - 1);
+      if (owner !== namespace && !owner.startsWith(`${namespace}::`)) continue;
+      const qualified = qualifyFactTypeName(value, owner, ctx);
+      if (qualified === undefined) continue;
+      agreed.add(JSON.stringify(qualified));
+      answered = qualified;
+    }
+    if (agreed.size > 0) return agreed.size === 1 ? answered : undefined;
+  }
+  return undefined;
 }
 
 export { isProjectDeclaredConstant, qualifyFactTypeName } from "./ruby-fact-type-qualification.js";

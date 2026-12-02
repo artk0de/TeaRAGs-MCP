@@ -35,6 +35,8 @@ export interface RubyFileTypeEnv {
   readonly enabled: boolean;
   /** Declared type facts from `INLINE_TYPE_SOURCES`, indexed for chunk/method reads. */
   readonly store: RubyTypeFactStore;
+  /** Cast declarations alone, before body and reader inference joins the rich map. */
+  readonly attributeCastReturnTypes: ReturnType<RubyTypeFactStore["structuredReturnTypesMap"]>;
   /** Per-class Rails association map: `class → accessor → modelType`. */
   readonly associationTypes: Record<string, Record<string, string>>;
   /** Per-class `@ivar` field types: `class → "@ivar" → typeName`. */
@@ -63,5 +65,8 @@ export function buildRubyFileTypeEnv(input: RubyExtractInput, catalogue: RubyDsl
   const ivarFieldTypes = trackTypes
     ? collectRubyIvarFieldTypes(input.tree.rootNode, associationTypes, input.code, catalogue)
     : {};
-  return { enabled: trackTypes, store, associationTypes, ivarFieldTypes };
+  const attributeCastReturnTypes = RubyTypeFactStore.fromFacts(
+    facts.filter((fact) => fact.source === "attribute-cast"),
+  ).structuredReturnTypesMap();
+  return { enabled: trackTypes, store, associationTypes, ivarFieldTypes, attributeCastReturnTypes };
 }

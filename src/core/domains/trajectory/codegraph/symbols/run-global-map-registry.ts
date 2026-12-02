@@ -123,6 +123,7 @@ export const RUN_GLOBAL_MAP_PERSISTENCE = {
   rustMacroUseCratesByFile: { policy: "hydrate", sliceField: "rustMacroUseCrates" },
   // Rust per-file use imports (bd s3i8m letCall S4a). Appended last.
   rustUseImportsByFile: { policy: "hydrate", sliceField: "rustUseImports" },
+  attributeCastReturnTypes: { policy: "hydrate", sliceField: "attributeCastReturnTypes" },
 
   extractedFilesByLanguage: {
     policy: "batchOnly",

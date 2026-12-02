@@ -740,6 +740,8 @@ export interface CallContext {
    * were found for this file.
    */
   structuredReturnTypes?: Record<string, RubyTypeRef>;
+  /** Owner-keyed Ruby `attribute` casts; excludes body inference and attr_reader facts. */
+  attributeCastReturnTypes?: Record<string, RubyTypeRef>;
   /**
    * Run-global instantiation set merged from every file's
    * `FileExtraction.instantiatedTypes` (bd tea-rags-mcp-pffv). Built by the

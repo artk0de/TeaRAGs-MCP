@@ -320,6 +320,8 @@ export interface FileExtraction {
    * without structured return annotations.
    */
   structuredReturnTypes?: Record<string, RubyTypeRef>;
+  /** Ruby `attribute` declaration returns only, keyed by their declaring owner. */
+  attributeCastReturnTypes?: Record<string, RubyTypeRef>;
   /**
    * Optional program-wide instantiation set for RTA cone pruning (bd
    * tea-rags-mcp-pffv): the fully-qualified constants this file instantiates
