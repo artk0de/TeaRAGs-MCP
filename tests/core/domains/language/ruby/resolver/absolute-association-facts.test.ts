@@ -169,3 +169,76 @@ describe("rooted association replacements do not retain an older ready fact (rse
     });
   });
 });
+
+describe("bare association declarations retain their owner before materialization (nlgnr)", () => {
+  const source = (type: RubyTypeRef = { form: "instance", name: "Hub" }): FileExtraction => ({
+    ...declaration(type),
+    associationTypes: { "Nested::Reader": { hub: "Hub" } },
+  });
+  it("projects source provenance into a copy, preserving the walker's type objects", async () => {
+    const extraction = source();
+    const slice = buildPass1Aggregates(extraction, [])!;
+    expect(extraction.structuredReturnTypes?.["Nested::Reader#hub"]).toEqual({ form: "instance", name: "Hub" });
+    expect(slice.structuredReturnTypes?.["Nested::Reader#hub"]).toEqual({
+      form: "instance",
+      name: "Hub",
+      associationScope: "Nested::Reader",
+    });
+    const state = new CodegraphRunState();
+    state.absorb(extraction, []);
+    await state.seal(async () => tableWith(true));
+    expect(state.structuredReturnTypesFor("ruby")["Nested::Reader#hub"]).toEqual({
+      form: "instance",
+      name: "Nested::Hub",
+    });
+    expect(new RubyCallResolver().resolve(read, context(state, tableWith(true)))).toEqual({
+      targetRelPath: "app/models/nested/hub.rb",
+      targetSymbolId: "Nested::Hub#ping",
+    });
+  });
+  it("hydrates the association scope and recomputes its declaration on reseal", async () => {
+    const [relPath, language, json] = toCgPass1Row(buildPass1Aggregates(source(), [])!) as [string, string, string];
+    const persisted = fromCgPass1Row({ rel_path: relPath, language, aggregates_json: json });
+    const state = new CodegraphRunState();
+    state.absorb({ relPath: "app/caller.rb", language: "ruby", fileScope: [], imports: [], chunks: [] }, []);
+    await state.seal(
+      async () => tableWith(true),
+      async () => [persisted],
+    );
+    expect(state.structuredReturnTypesFor("ruby")["Nested::Reader#hub"]).toEqual({
+      form: "instance",
+      name: "Nested::Hub",
+    });
+    const onlyRoot = tableWith(true);
+    onlyRoot.upsertFile("app/models/nested/hub.rb", []);
+    await state.seal(async () => onlyRoot);
+    expect(state.structuredReturnTypesFor("ruby")["Nested::Reader#hub"]).toEqual({ form: "instance", name: "Hub" });
+  });
+  it("does not replace a differing higher-priority return type with association provenance", async () => {
+    const state = new CodegraphRunState();
+    state.absorb(source({ form: "instance", name: "Other" }), []);
+    await state.seal(async () => tableWith(true));
+    expect(state.structuredReturnTypesFor("ruby")["Nested::Reader#hub"]).toEqual({ form: "instance", name: "Other" });
+  });
+  it("a bare collection carries its canonical declaration inside the container", async () => {
+    const state = new CodegraphRunState();
+    state.absorb(source({ form: "container", element: { form: "instance", name: "Hub" } }), []);
+    await state.seal(async () => tableWith(true));
+    expect(state.structuredReturnTypesFor("ruby")["Nested::Reader#hub"]).toEqual({
+      form: "container",
+      element: { form: "instance", name: "Nested::Hub" },
+    });
+  });
+  it("an unresolved bare association retains its pre-existing bare fact", async () => {
+    const state = new CodegraphRunState();
+    state.absorb(
+      {
+        ...declaration({ form: "instance", name: "Missing" }),
+        associationTypes: { "Nested::Reader": { hub: "Missing" } },
+      },
+      [],
+    );
+    await state.seal(async () => tableWith(false));
+    expect(state.structuredReturnTypesFor("ruby")["Nested::Reader#hub"]).toEqual({ form: "instance", name: "Missing" });
+  });
+});

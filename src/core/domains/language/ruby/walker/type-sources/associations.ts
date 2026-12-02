@@ -1,4 +1,4 @@
-import { hasAbsoluteTypeReference } from "../../../../../contracts/absolute-type-ref.js";
+import { hasPendingTypeReference } from "../../../../../contracts/absolute-type-ref.js";
 /**
  * ActiveRecord association / scope RETURN-type source (G1a).
  *
@@ -273,7 +273,7 @@ function readerMap(facts: readonly RubyTypeFact[], pick: (type: RubyTypeRef) => 
   const out = new Map<string, string>();
   const conflicting = new Set<string>();
   for (const fact of facts) {
-    if (fact.kind !== "return" || hasAbsoluteTypeReference(fact.type)) continue;
+    if (fact.kind !== "return" || hasPendingTypeReference(fact.type)) continue;
     const name = pick(fact.type);
     if (name === null) continue;
     const key = `${fact.symbolScope.join("::")}#${fact.methodName}`;

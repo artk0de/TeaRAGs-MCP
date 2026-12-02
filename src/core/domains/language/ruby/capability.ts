@@ -289,7 +289,8 @@ export const capability: LanguageCapability = {
   // walker 18: rooted association literals publish canonical pending references (bd m99j1.2.8).
   // walker 19: dominating receiver guards narrow existing union arms per call (bd m99j1.2.2, 55cz9).
   // walker 20: a rooted overwrite retires the previous ready association fact (bd rseza).
-  versions: { chunking: 4, walker: 20, codegraphSchema: 2 },
+  // walker 21: bare association votes resolve by their declaring namespace before agreement (bd nlgnr).
+  versions: { chunking: 4, walker: 21, codegraphSchema: 2 },
   // Ruby Style Guide: classes and modules CamelCase, methods and variables
   // snake_case, constants SCREAMING_SNAKE — though a constant naming a class or
   // module value is CamelCase, so pascal is accepted there too.

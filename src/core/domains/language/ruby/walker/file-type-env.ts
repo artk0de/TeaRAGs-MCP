@@ -1,4 +1,4 @@
-import { hasAbsoluteTypeReference } from "../../../../contracts/absolute-type-ref.js";
+import { hasPendingTypeReference } from "../../../../contracts/absolute-type-ref.js";
 /**
  * The file-scoped type knowledge every later Ruby extraction step reads.
  *
@@ -58,10 +58,10 @@ export function buildRubyFileTypeEnv(input: RubyExtractInput, catalogue: RubyDsl
   const facts = trackTypes ? INLINE_TYPE_SOURCES.flatMap((s) => s.extract(input)) : [];
   const declaredStore = RubyTypeFactStore.fromFacts(facts, RUBY_TYPE_SOURCE_ORDER);
   const pendingAssociationReturnTypes = Object.fromEntries(
-    Object.entries(declaredStore.structuredReturnTypesMap()).filter(([, ref]) => hasAbsoluteTypeReference(ref)),
+    Object.entries(declaredStore.structuredReturnTypesMap()).filter(([, ref]) => hasPendingTypeReference(ref)),
   );
   const usableFacts = facts.filter((fact) => {
-    if (hasAbsoluteTypeReference(fact.type)) return false;
+    if (hasPendingTypeReference(fact.type)) return false;
     const key = `${fact.symbolScope.join("::")}${fact.classForm === true ? "." : "#"}${fact.methodName}`;
     return fact.kind !== "return" || !(key in pendingAssociationReturnTypes);
   });

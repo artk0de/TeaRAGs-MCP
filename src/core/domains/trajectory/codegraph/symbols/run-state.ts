@@ -18,8 +18,9 @@ import { join } from "node:path";
 import { readDeclaredDependenciesByLanguage } from "../../../../adapters/filesystem/dependency-manifests.js";
 import {
   absoluteConstantDeclarations,
-  hasAbsoluteTypeReference,
-  materializeAbsoluteTypeReference,
+  hasPendingTypeReference,
+  materializeDeclarationTypeReference,
+  withAssociationDeclarationScopes,
 } from "../../../../contracts/absolute-type-ref.js";
 import { createIdentifierRecord, identifierEntry } from "../../../../contracts/identifier-record.js";
 import { formatResolveRate } from "../../../../contracts/resolve-rate.js";
@@ -1171,8 +1172,8 @@ export class CodegraphRunState {
    * previous content — except `returnTypes`, whose bare-name key two LIVE files
    * can share, so it is settled by declaring file instead (bd 39xca.15).
    */
-  private readonly pendingAbsoluteReturns = new Map<string, RubyTypeRef>();
-  private readonly materializedAbsoluteReturns = new Map<string, RubyTypeRef>();
+  private readonly pendingDeclarationReturns = new Map<string, RubyTypeRef>();
+  private readonly materializedDeclarationReturns = new Map<string, RubyTypeRef>();
 
   /** Split source references from usable types; persistence keeps the original extraction. */
   private mergeStructuredReturnTypes(
@@ -1187,35 +1188,35 @@ export class CodegraphRunState {
     const ready: Record<string, RubyTypeRef> = createIdentifierRecord();
     const partition = this.structuredReturnTypesByFamily.forLanguage(language);
     for (const [key, ref] of Object.entries(source)) {
-      if (policy === "keep" && (key in partition || this.pendingAbsoluteReturns.has(key))) continue;
-      if (hasAbsoluteTypeReference(ref)) {
+      if (policy === "keep" && (key in partition || this.pendingDeclarationReturns.has(key))) continue;
+      if (hasPendingTypeReference(ref)) {
         delete partition[key];
-        this.pendingAbsoluteReturns.set(key, ref);
+        this.pendingDeclarationReturns.set(key, ref);
         this.markContributed("structuredReturnTypes");
       } else {
-        this.pendingAbsoluteReturns.delete(key);
+        this.pendingDeclarationReturns.delete(key);
         ready[key] = ref;
       }
     }
     this.mergeIntoFamily(this.structuredReturnTypesByFamily, language, ready, "structuredReturnTypes", policy);
   }
 
-  private async materializeAbsoluteReturns(resolveSymbolTable: () => Promise<GlobalSymbolTable>): Promise<void> {
+  private async materializeDeclarationReturns(resolveSymbolTable: () => Promise<GlobalSymbolTable>): Promise<void> {
     const partition = this.structuredReturnTypesByFamily.forLanguage("ruby");
-    for (const [key, ref] of this.materializedAbsoluteReturns) {
+    for (const [key, ref] of this.materializedDeclarationReturns) {
       if (partition[key] === ref) delete partition[key];
     }
-    this.materializedAbsoluteReturns.clear();
-    if (this.pendingAbsoluteReturns.size === 0) return;
+    this.materializedDeclarationReturns.clear();
+    if (this.pendingDeclarationReturns.size === 0) return;
     const symbolTable = await resolveSymbolTable();
     const declared = (name: string): boolean =>
       absoluteConstantDeclarations(name, symbolTable, (path) => /\.(?:rb|rake|gemspec)$/.test(path)).length > 0;
-    for (const [key, raw] of this.pendingAbsoluteReturns) {
+    for (const [key, raw] of this.pendingDeclarationReturns) {
       if (key in partition) continue;
-      const ref = materializeAbsoluteTypeReference(raw, declared);
+      const ref = materializeDeclarationTypeReference(raw, declared);
       if (ref === undefined) continue;
       partition[key] = ref;
-      this.materializedAbsoluteReturns.set(key, ref);
+      this.materializedDeclarationReturns.set(key, ref);
       this.markContributed("structuredReturnTypes");
     }
   }
@@ -1853,7 +1854,7 @@ export class CodegraphRunState {
     // Instantiation sites (bd tea-rags-mcp-0qaht.65): only here are the walked
     // and hydrated sites AND the declared set (symbol table + ancestry) whole.
     await this.resolveInstantiationSites(resolveSymbolTable);
-    await this.materializeAbsoluteReturns(resolveSymbolTable);
+    await this.materializeDeclarationReturns(resolveSymbolTable);
     // Structural conformance (bd tea-rags-mcp-39xca.14): derived from the
     // hydrated contracts and the nominal rows, so it runs after hydration and
     // before the views are built — the cone reads it through `getDescendants`.
@@ -2131,8 +2132,8 @@ export class CodegraphRunState {
       this.structuralContracts = createIdentifierRecord();
       this.structuralRowsByFamily = new Map();
       this.structuredReturnTypesByFamily = new LanguageFamilyRecord();
-      this.pendingAbsoluteReturns.clear();
-      this.materializedAbsoluteReturns.clear();
+      this.pendingDeclarationReturns.clear();
+      this.materializedDeclarationReturns.clear();
       this.dispatchTables = createIdentifierRecord();
       this.callbackParams = createIdentifierRecord();
       this.inheritanceRowsByFamily = new Map();
@@ -2340,8 +2341,8 @@ export class CodegraphRunState {
     this.structuralContracts = createIdentifierRecord();
     this.structuralRowsByFamily = new Map();
     this.structuredReturnTypesByFamily = new LanguageFamilyRecord();
-    this.pendingAbsoluteReturns.clear();
-    this.materializedAbsoluteReturns.clear();
+    this.pendingDeclarationReturns.clear();
+    this.materializedDeclarationReturns.clear();
     this.dispatchTables = createIdentifierRecord();
     this.callbackParams = createIdentifierRecord();
     this.inheritanceRowsByFamily = new Map();
@@ -2396,8 +2397,8 @@ export class CodegraphRunState {
     this.structuralContracts = createIdentifierRecord();
     this.structuralRowsByFamily = new Map();
     this.structuredReturnTypesByFamily = new LanguageFamilyRecord();
-    this.pendingAbsoluteReturns.clear();
-    this.materializedAbsoluteReturns.clear();
+    this.pendingDeclarationReturns.clear();
+    this.materializedDeclarationReturns.clear();
     this.dispatchTables = createIdentifierRecord();
     this.callbackParams = createIdentifierRecord();
     this.inheritanceRowsByFamily = new Map();
@@ -2517,7 +2518,7 @@ export class CodegraphRunState {
     }
     // `Cls#m` is spelled alike by Ruby, Python and Swift — per family (bd
     // tea-rags-mcp-qea83).
-    this.mergeStructuredReturnTypes(language, extraction.structuredReturnTypes, "overwrite");
+    this.mergeStructuredReturnTypes(language, withAssociationDeclarationScopes(extraction), "overwrite");
     // The class-key-addressed field channel, run-global (bd tea-rags-mcp-f0xaa).
     // The key already names the declaring file, so a union across files cannot
     // conflate two same-named classes and no language gate is needed — a walker

@@ -1618,7 +1618,14 @@ export interface LanguageFactoryDescriptor {
  * consumer that dispatches on a ref treats it as an undecided form.
  */
 export type TypeRef =
-  | { form: "class" | "instance"; name: string; args?: readonly TypeRef[]; upperBound?: true; rootAnchored?: true }
+  | {
+      form: "class" | "instance";
+      name: string;
+      args?: readonly TypeRef[];
+      upperBound?: true;
+      rootAnchored?: true;
+      associationScope?: string;
+    }
   | { form: "union"; members: TypeRef[] }
   | { form: "container"; element: TypeRef }
   | { form: "tuple"; elements: readonly TypeRef[] }

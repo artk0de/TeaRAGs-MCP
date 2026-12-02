@@ -1759,7 +1759,7 @@ end
   belongs_to :hub, class_name: '::Hub'
   belongs_to :missing, class_name: '::Missing'
   has_many :missing_many, class_name: '::Missing'
-  belongs_to :relative_firm, class_name: 'Nested::Firm'
+  belongs_to :relative_firm, class_name: 'Firm'
   def check
     hub.ping
     missing.ping
@@ -1808,6 +1808,7 @@ end
     MixedReader.call(Producer.first.firm)
     MixedReader.call(Nested::Reader.first.relative_firm)
     MixedReader.call(unknown)
+    Nested::Reader.first.relative_firm.license_type
     item = Crm::ContactImport.new
     item.firm.license_type
     producer = Producer.new
@@ -1910,6 +1911,10 @@ end
       ]),
     );
     expect(evidence?.agreed).toBeUndefined();
+    expect(returns["Nested::Reader#relative_firm"]).toEqual({ form: "instance", name: "Nested::Firm" });
+    expect(edgesAt("app/seeds.rb", "Nested::Reader.first.relative_firm.license_type")).toEqual([
+      ["Nested::Firm#license_type", "exact", 1],
+    ]);
   });
   it("C4: every observed run-state type channel publishes names without a leading root marker", () => {
     const rooted: string[] = [];

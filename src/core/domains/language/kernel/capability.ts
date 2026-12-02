@@ -152,7 +152,8 @@ export const sharedVersions: LanguageSupportVersions = {
   // walker 9: every union arm reaching one symbol is exact; partial agreement stays cone (bd zb9l2).
   // 10: absolute type references retain lookup provenance until declaration materialization (rseza).
   // 11: union agreement identifies a declaration by its file and symbol (zb9l2).
-  walker: 11,
+  // 12: association reference scope persists beside its canonical spelling until materialization (nlgnr).
+  walker: 12,
   codegraphSchema: 2,
 };
 

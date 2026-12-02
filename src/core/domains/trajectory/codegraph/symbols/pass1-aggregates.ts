@@ -1,3 +1,4 @@
+import { withAssociationDeclarationScopes } from "../../../../contracts/absolute-type-ref.js";
 /**
  * The per-file PASS-1 AGGREGATE slice — built in pass-2 from the spilled
  * extraction, persisted per file, and absorbed back by a LATER run that does not
@@ -57,7 +58,7 @@ type DerivedSliceField = "selfDispatchMethods" | "methodParamNames" | "typedClas
  * channel is a new source field here without an edit.
  */
 type Pass1AggregateSource = Omit<Pass1AggregateSlice, DerivedSliceField> &
-  Pick<FileExtraction, "chunks" | "classFieldTypes">;
+  Pick<FileExtraction, "chunks" | "classFieldTypes" | "associationTypes">;
 
 /**
  * The parameter family's slice fields (bd tea-rags-mcp-39xca.15), exactly the
@@ -100,7 +101,12 @@ export function buildPass1Aggregates(
 ): Pass1AggregateSlice | undefined {
   // One view over every slice field, so the loop needs no per-field branch: the
   // self-dispatch list simply joins the extraction's own fields.
-  const source: Pass1AggregateSlice = { ...extraction, ...paramFamilySliceOf(extraction), selfDispatchMethods };
+  const source: Pass1AggregateSlice = {
+    ...extraction,
+    ...paramFamilySliceOf(extraction),
+    structuredReturnTypes: withAssociationDeclarationScopes(extraction),
+    selfDispatchMethods,
+  };
   const slice: Pass1AggregateSlice = { relPath: extraction.relPath, language: extraction.language };
   // Registry order IS the persisted key order — see RUN_GLOBAL_MAP_PERSISTENCE.
   for (const field of PASS1_AGGREGATE_SLICE_FIELDS) {
