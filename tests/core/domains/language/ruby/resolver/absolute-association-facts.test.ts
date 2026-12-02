@@ -146,3 +146,26 @@ describe("absolute association facts materialize only at the barrier (rseza)", (
     expect(state.structuredReturnTypesFor("ruby")["Nested::Reader#hub"]).toEqual(bare);
   });
 });
+
+describe("rooted association replacements do not retain an older ready fact (rseza)", () => {
+  it.each([true, false])("replaces a bare fact before the barrier, root declared=%s", async (exists) => {
+    const state = new CodegraphRunState();
+    state.absorb(declaration({ form: "instance", name: "Nested::Hub" }), []);
+    state.absorb(declaration(), []);
+    await state.seal(async () => tableWith(exists));
+    expect(state.structuredReturnTypesFor("ruby")["Nested::Reader#hub"]).toEqual(
+      exists ? { form: "instance", name: "Hub" } : undefined,
+    );
+  });
+  it("an explicit ready overwrite remains authoritative after a rooted fact was materialized", async () => {
+    const state = new CodegraphRunState();
+    state.absorb(declaration(), []);
+    await state.seal(async () => tableWith(true));
+    state.absorb(declaration({ form: "instance", name: "Nested::Hub" }), []);
+    await state.seal(async () => tableWith(true));
+    expect(state.structuredReturnTypesFor("ruby")["Nested::Reader#hub"]).toEqual({
+      form: "instance",
+      name: "Nested::Hub",
+    });
+  });
+});

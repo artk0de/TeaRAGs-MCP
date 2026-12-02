@@ -1189,6 +1189,7 @@ export class CodegraphRunState {
     for (const [key, ref] of Object.entries(source)) {
       if (policy === "keep" && (key in partition || this.pendingAbsoluteReturns.has(key))) continue;
       if (hasAbsoluteTypeReference(ref)) {
+        delete partition[key];
         this.pendingAbsoluteReturns.set(key, ref);
         this.markContributed("structuredReturnTypes");
       } else {
