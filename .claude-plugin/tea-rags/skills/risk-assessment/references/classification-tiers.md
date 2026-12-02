@@ -1,6 +1,8 @@
 # Classification Tiers
 
-The full 14-tier risk classification table used in Phase 4 ENRICH.
+Signal-pair hypotheses used in Phase 4 ENRICH; not calibrated severity tiers.
+Require comparable observation level, population, window and support. A missing
+label is not healthy. Confirm causal language in source/behavior evidence.
 
 | Classification          | Signature (required pair/triple)                                                                                               |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
@@ -14,14 +16,15 @@ The full 14-tier risk classification table used in Phase 4 ENRICH.
 | **Feature-in-progress** | churn high+ AND ageDays new AND bugFixRate=healthy AND imports low                                                             |
 | **Boilerplate churn**   | churn high+ AND blockPenalty high+ AND bugFixRate=healthy                                                                      |
 | **Emerging coupling**   | ageDays new AND churn high+ AND imports rising                                                                                 |
-| **Untested hotspot**    | No test file AND tier Critical/High                                                                                            |
+| **Untested hotspot**    | Relevant test absence verified by scoped inventory AND supported hotspot evidence; coverage remains unmeasured                 |
 | **Oversized**           | methodLines high+ (labelMap) AND in decomposition top-10                                                                       |
 | **Fragile**             | volatility erratic+ AND burst high+                                                                                            |
 | **Race condition**      | Agent judgment from code content                                                                                               |
 
 Multiple classifications per candidate allowed (e.g., god module + oversized).
 Healthy owner, feature-in-progress, and boilerplate churn are **NOT risks** —
-report them as "benign" and exclude from risk count.
+qualify defect-history as benign at the observed level; retain independent
+ownership/impact evidence.
 
 **Single strong signal?** If only one overlay signal is strong (everything else
 typical/missing) → insufficient evidence. Report candidate but do not classify.

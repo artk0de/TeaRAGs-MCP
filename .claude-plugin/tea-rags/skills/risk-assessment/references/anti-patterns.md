@@ -13,11 +13,10 @@ inlined in SKILL.md near the top for skim safety; the rest live here.
   Phase 4, reuse held bodies and batch only missing bodies needed to review
   selected candidates with `find_symbol(symbols: [...])`.
 - **Paginating all 3 presets to page 3.** If gradient drops on page 1 — stop.
-- **Hiding Medium and Low tiers.** Printing only Critical/High reads as "no
-  risks" when the project has many one- and two-axis risks. Medium (2…N−2) and
-  Low (1/N) always print; Low is a compact table, never escalated without
-  overlap.
-- **find_similar from Medium candidates.** Only Critical warrants expansion.
+- **Hiding single-ranking evidence.** Agreement is provenance, not severity;
+  preserve strong ownership and impact findings even without overlap.
+- **Expansion without an eligible seed.** Phase 3 expands All-group candidates;
+  similarity does not inherit agreement or severity.
 - **Brace of full file paths as scan scope.** Matches only those files — rest of
   domain never scanned. Extract directory prefixes instead.
 - **Single unfiltered scan for broad scope.** Dominant-churn domain takes 100%
@@ -48,9 +47,9 @@ inlined in SKILL.md near the top for skim safety; the rest live here.
 - **Reporting "untested" from a call another domain dominated.** Absence of a
   symbol in a crowded result set is not evidence of absence in the repo. No
   verdict until the candidate has been queried in its own cluster.
-- **find_similar without negativeIds.** Healthy-demoted candidates from MERGE
-  are free negative examples. Always pass them to shift results toward
-  antipatterns and away from active-but-clean code.
+- **find_similar without negativeIds.** Only supported benign observations from
+  MERGE with no remaining concern qualify as negative examples. Always pass them
+  to shift results toward antipatterns and away from active-but-clean code.
 - **Classifying from a single signal.** "High churn" alone does not imply any
   class. Check companion signals (`imports`, `bugFixRate`, `ageDays`,
   `blockPenalty`) before picking a label. See
@@ -67,11 +66,12 @@ inlined in SKILL.md near the top for skim safety; the rest live here.
   entered the risk map, so nothing could filter it in. Phase 1b scans the
   structural axis independently.
 - **Merging structural hits into overlap tiers.** Size is not risk. Structural
-  candidates get their own section, annotated with risk and fix cost.
-- **Claiming `cheap` from missing signals.** Codegraph off → fanIn /
-  transitiveImpact / pageRank score 0 and the fix-cost estimate is partial, not
-  cheap.
+  candidates get their own section, annotated with risk and refactoring
+  exposure.
+- **Claiming measured cost.** Missing fanIn/PageRank is unknown, never zero.
+  Show partial incoming/outgoing/validation exposure, not
+  cheap/moderate/expensive effort.
 - **Standalone refactoring hunt through this skill.** Want decomposition
   candidates with no risk question attached → `refactoring-scan`.
   `risk-assessment` surfaces structural debt only within the assessment scope,
-  annotated with risk and cost.
+  annotated with evidence and partial exposure.

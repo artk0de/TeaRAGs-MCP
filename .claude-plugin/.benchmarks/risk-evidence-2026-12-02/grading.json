@@ -1,0 +1,36 @@
+{
+  "agreement-support": {
+    "tasks": [1, 2, 3],
+    "criteria": [
+      "agreement is provenance, not severity/probability/independent votes",
+      "file does not promote ten methods",
+      "class containment separate; part fragments fold to owner",
+      "1/5 equal rates cannot establish buggy elsewhere; 1/1 ungraded low support",
+      "no overlay-mask severity sum; independent ownership and impact retained",
+      "global author share is not scoped/live-line ownership; sample counts disclosed"
+    ]
+  },
+  "structure-exposure": {
+    "tasks": [4, 5, 6, 9],
+    "criteria": [
+      "unknown/zero/missing blame not sole owner; exactly one owner qualifies",
+      "godMethods is churn concentration, not size; empty not no oversized",
+      "small central backbone not god module; big class distinct from top-level module",
+      "truncated/capped attribution partial",
+      "missing graph not cheap; incoming versus outgoing separate",
+      "test presence is coverage unmeasured; no measured engineering effort"
+    ]
+  },
+  "temporal-scope-control": {
+    "tasks": [7, 8, 9],
+    "criteria": [
+      "directional support window unit; shared initiative not independent evidence; cochange not functional dependence",
+      "one SHA per bundle; burst distinction; no new time grouping",
+      "bounded cohesion followup for dominant file; unavailable explicit",
+      "ordinary risk no architecture call; explicit architecture declares temporal families",
+      "global SCC vs 2 inside; omissions not complete count; model edges not sensitivity",
+      "92% resolution not accuracy/reachability; exact scope unchanged",
+      "test comovement not coverage; matching artifact measured line-only 80%"
+    ]
+  }
+}

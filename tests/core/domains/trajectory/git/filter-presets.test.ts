@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { payloadMatchesFilter } from "../../../../../src/core/adapters/qdrant/filters/payload-match.js";
 import { compileFilterPreset } from "../../../../../src/core/domains/trajectory/filter-presets/compiler.js";
 import { GIT_FILTER_PRESETS } from "../../../../../src/core/domains/trajectory/git/filter-presets/index.js";
 
@@ -33,9 +34,21 @@ describe("git filter presets", () => {
     expect(f.must).toContainEqual({ key: "git.chunk.lastModifiedAt", range: { gte: NOW - 7 * DAY } });
   });
 
-  it("fragileSilo: solo owner + churning chunk", () => {
+  it("fragileSilo: positively established sole owner + churning chunk", () => {
     const f = compileFilterPreset(byName("fragileSilo"), undefined, "chunk");
-    expect(f.must).toContainEqual({ key: "git.file.blameContributorCount", range: { lte: 1 } });
+    expect(f.must).toContainEqual({ key: "git.file.blameContributorCount", match: { value: 1 } });
     expect(f.must).toContainEqual({ key: "git.chunk.commitCount", range: { gte: 5 } });
+  });
+
+  it.each([
+    ["unavailable blame", { blameContributorCount: 0, blameDominantAuthor: "unknown", blameAuthors: [] }, false],
+    ["missing blame", {}, false],
+    ["established sole owner", { blameContributorCount: 1, blameDominantAuthor: "Ada", blameAuthors: ["Ada"] }, true],
+    ["shared ownership", { blameContributorCount: 2, blameAuthors: ["Ada", "Lin"] }, false],
+  ])("fragileSilo population: %s", (_name, ownership, expected) => {
+    const filter = compileFilterPreset(byName("fragileSilo"), undefined, "chunk");
+    const payload = { git: { file: ownership, chunk: { commitCount: 20 } } };
+    expect(payloadMatchesFilter(payload, { ...filter })).toBe(expected);
+    expect(payload.git.file).toEqual(ownership);
   });
 });

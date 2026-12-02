@@ -192,10 +192,16 @@ survive).
 
 ### Chunk × file combinations
 
+Compare raw rates, support, window and language/source population first. File
+and chunk labels use different distributions: equal fractions with different
+labels cannot localize a defect. Missing labels mean ungraded/unknown, not
+healthy. The following patterns are investigation hypotheses; causal statements
+require source or behavioral evidence.
+
 | Chunk signal                      | File signal                         | Method-level pattern                                                                                                           |
 | --------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `chunk.bugFixRate` ↑              | `file.bugFixRate` typical           | **Local bug nest** — one method is the offender, rest of file is healthy                                                       |
-| `chunk.bugFixRate` typical        | `file.bugFixRate` ↑                 | **Buggy elsewhere** — this specific method is NOT the cause, look at siblings                                                  |
+| `chunk.bugFixRate` ↑              | `file.bugFixRate` typical           | **Local history concentration** — investigate this method; sibling health is unverified                                        |
+| `chunk.bugFixRate` typical        | `file.bugFixRate` ↑                 | **Cross-level history** — compare support and inspect siblings; this method is not exonerated                                  |
 | `chunk.ageDays` ↑                 | `file.ageDays` ↑                    | **Fossil method** — untouched inside an old file (proven or dead)                                                              |
 | `chunk.ageDays` ↓                 | `file.ageDays` ↑                    | **New method in legacy** — active extension of old file                                                                        |
 | `chunk.ageDays` ↑                 | `file.ageDays` ↓                    | **Leftover method** — rest of file got rewritten, this chunk survived                                                          |
