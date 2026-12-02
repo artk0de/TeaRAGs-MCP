@@ -2,7 +2,8 @@ import type { FilterPresetDef } from "../../../../contracts/types/filter-preset.
 
 export const godMethodsFilterPreset: FilterPresetDef = {
   name: "godMethods",
-  description: "High-churn chunks in frequently-committed files — oversized functions accumulating complexity.",
+  description:
+    "Chunks concentrating file commits (churnRatio >= 0.8) in frequently-committed files; not a size or complexity filter.",
   requires: ["git"],
   conditions: [
     { signal: "git.chunk.churnRatio", op: "gte", value: 0.8 },
