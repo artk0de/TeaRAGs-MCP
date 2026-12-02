@@ -171,3 +171,67 @@ describe("changedCallerParamTargets (2m83f.44)", () => {
     ).toEqual(["A#p", "B#p", "C#p"]);
   });
 });
+
+describe("redundant caller votes only with incomplete evidence (58rsl)", () => {
+  const base: TypeRef = { form: "instance", name: "Base" };
+  const child: TypeRef = { form: "instance", name: "Child" };
+  const site = (type: TypeRef | null) => ({
+    target: "Reader#perform",
+    params: new Map<string, TypeRef | null>([["record", type]]),
+  });
+  const covers = (_target: string, type: TypeRef, member: TypeRef) => type === base && member === child;
+
+  it("drops a covered vote only for agreement beside an untyped caller, keeping raw evidence", () => {
+    const evidence = foldCallerParamTypes([site(base), site(child), site(null)], covers);
+    expect(evidence["Reader#perform"]?.record).toEqual({
+      types: [base, child],
+      typedCallers: 2,
+      untypedCallers: 1,
+      agreed: base,
+    });
+  });
+  it("all callers typed keeps ALL votes, covered or not", () => {
+    expect(foldCallerParamTypes([site(base), site(child)], covers)["Reader#perform"]?.record.agreed).toEqual({
+      form: "union",
+      members: [base, child],
+    });
+  });
+  it("without coverage, including Python, the incomplete union remains unagreed", () => {
+    expect(
+      foldCallerParamTypes([site(base), site(child), site(null)])["Reader#perform"]?.record.agreed,
+    ).toBeUndefined();
+  });
+  it("covered votes do not bypass the existing untyped-caller bound", () => {
+    expect(
+      foldCallerParamTypes([site(base), site(child), site(null), site(null), site(null)], covers)["Reader#perform"]
+        ?.record.agreed,
+    ).toBeUndefined();
+  });
+});
+
+describe("declaration identity at the vote boundary (nlgnr)", () => {
+  const site = (name: string | null) => ({
+    target: "Reader#initialize",
+    params: new Map<string, TypeRef | null>([["record", name === null ? null : { form: "instance", name }]]),
+  });
+  it.each([
+    ["Firm", 4],
+    ["User", 5],
+  ] as const)("canonical %s declarations count callers without splitting their one vote", (name, count) => {
+    const evidence = foldCallerParamTypes([...Array.from({ length: count }, () => site(name)), site(null)]);
+    expect(evidence["Reader#initialize"].record).toEqual({
+      types: [{ form: "instance", name }],
+      agreed: { form: "instance", name },
+      typedCallers: count,
+      untypedCallers: 1,
+    });
+  });
+  it("C3: a root declaration and a nested namesake remain two distinct votes", () => {
+    const evidence = foldCallerParamTypes([site("Firm"), site("Nested::Firm"), site(null)]);
+    expect(evidence["Reader#initialize"].record.types).toEqual([
+      { form: "instance", name: "Firm" },
+      { form: "instance", name: "Nested::Firm" },
+    ]);
+    expect(evidence["Reader#initialize"].record.agreed).toBeUndefined();
+  });
+});

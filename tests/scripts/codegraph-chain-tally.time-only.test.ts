@@ -1561,3 +1561,139 @@ end
     ).toEqual([{ target: "Actor#type", kind: "exact", confidence: 1 }]);
   });
 });
+
+/** Incomplete caller evidence can agree after removing covered votes (58rsl). */
+describe("codegraph-chain-tally — redundant votes beside an untyped caller (58rsl)", () => {
+  let corpus: string;
+  let harness: Awaited<ReturnType<typeof run>>;
+  const fields: Record<string, unknown> = {};
+  beforeAll(async () => {
+    corpus = mkdtempSync(join(tmpdir(), "chain-tally-redundant-votes-"));
+    const write = (relPath: string, source: string) => {
+      const target = join(corpus, relPath);
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(target, source);
+    };
+    write(
+      "lib/service_entry.rb",
+      `module ServiceEntry
+  def self.call(*args, **kwargs)
+    new(*args, **kwargs).call
+  end
+  def call
+    perform
+  end
+  def perform
+    raise NotImplementedError
+  end
+end
+`,
+    );
+    write("lib/actor.rb", "module Actor\n  def client?\n    false\n  end\nend\n");
+    write("app/models/owner.rb", "class Owner\n  include Actor\nend\n");
+    write("app/models/employee.rb", "class Employee\n  include Actor\nend\n");
+    write("app/models/outsider.rb", "class Outsider\n  def client?\n    false\n  end\nend\n");
+    write("app/models/base.rb", "class Base\n  def client?\n    false\n  end\nend\n");
+    write("app/models/child.rb", "class Child < Base\nend\n");
+    write("app/models/extend_only.rb", "class ExtendOnly\n  extend Actor\nend\n");
+    for (const owner of ["Reader", "UnrelatedReader", "SubclassReader", "ExtendReader"]) {
+      write(
+        `app/${owner.toLowerCase()}.rb`,
+        `class ${owner}
+  include ServiceEntry
+  def initialize(actor)
+    @actor = actor
+  end
+  def perform
+    @actor.client?
+  end
+end
+`,
+      );
+    }
+    write(
+      "app/starter.rb",
+      `class Starter
+  # @return [Actor]
+  def current_actor
+    nil
+  end
+  # @return [Base]
+  def base_actor
+    nil
+  end
+  def go
+    Reader.call(current_actor)
+    Reader.call(Owner.new)
+    Reader.call(Employee.new)
+    Reader.call(unknown_value)
+    UnrelatedReader.call(current_actor)
+    UnrelatedReader.call(Outsider.new)
+    UnrelatedReader.call(unknown_value)
+    SubclassReader.call(base_actor)
+    SubclassReader.call(Child.new)
+    SubclassReader.call(unknown_value)
+    ExtendReader.call(current_actor)
+    ExtendReader.call(ExtendOnly.new)
+    ExtendReader.call(unknown_value)
+  end
+end
+`,
+    );
+    harness = await run(corpus, "ruby", null, Number.MAX_SAFE_INTEGER, true, true, {
+      timeOnly: true,
+      callerParams: true,
+      onSite: ({ call, ctx }) => {
+        if (call.callText !== "@actor.client?") return;
+        const owner = ctx.callerScope.join("::");
+        fields[owner] = ctx.classFieldTypes?.[owner]?.["@actor"];
+      },
+    });
+  }, 60_000);
+  afterAll(() => {
+    rmSync(corpus, { recursive: true, force: true });
+  });
+
+  it("keeps raw Actor/Owner/Employee votes but agrees Actor and types the field beside one untyped caller", () => {
+    expect(harness.callerParamEvidence?.["Reader#initialize"]?.actor).toEqual({
+      types: [
+        { form: "instance", name: "Actor" },
+        { form: "instance", name: "Owner" },
+        { form: "instance", name: "Employee" },
+      ],
+      typedCallers: 3,
+      untypedCallers: 1,
+      agreed: { form: "instance", name: "Actor" },
+    });
+    expect(fields.Reader).toBe("Actor");
+  });
+  it("resolves the predicate exactly to Actor rather than a namesake fan", () => {
+    const row = harness.rows.find((r) => r.relPath === "app/reader.rb" && r.callText === "@actor.client?");
+    expect(
+      row?.runnerEdges.map((edge) => [edge.targetSymbolId, edge.edgeKind ?? "exact", edge.confidence ?? 1]),
+    ).toEqual([["Actor#client?", "exact", 1]]);
+  });
+  it("a superclass vote covers the subclass vote with an untyped caller", () => {
+    expect(harness.callerParamEvidence?.["SubclassReader#initialize"]?.actor?.agreed).toEqual({
+      form: "instance",
+      name: "Base",
+    });
+    expect(fields.SubclassReader).toBe("Base");
+  });
+  it("two unrelated votes with an untyped caller stay unagreed", () => {
+    expect(harness.callerParamEvidence?.["UnrelatedReader#initialize"]?.actor).toMatchObject({
+      typedCallers: 2,
+      untypedCallers: 1,
+    });
+    expect(harness.callerParamEvidence?.["UnrelatedReader#initialize"]?.actor?.agreed).toBeUndefined();
+    expect(fields.UnrelatedReader).toBeUndefined();
+  });
+  it("a module does not cover a class that only extends it", () => {
+    expect(harness.callerParamEvidence?.["ExtendReader#initialize"]?.actor).toMatchObject({
+      typedCallers: 2,
+      untypedCallers: 1,
+    });
+    expect(harness.callerParamEvidence?.["ExtendReader#initialize"]?.actor?.agreed).toBeUndefined();
+    expect(fields.ExtendReader).toBeUndefined();
+  });
+});

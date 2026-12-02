@@ -284,7 +284,8 @@ export const capability: LanguageCapability = {
   // still drops those lines (`--force --languages ruby` repopulates).
   // walker 14: owner-keyed attribute casts type bare readers without rich inferred facts (bd m99j1.2.7).
   // walker 15: caller-derived Ruby fields carry every nominal union arm to shared dispatch (bd 58rsl).
-  versions: { chunking: 4, walker: 15, codegraphSchema: 2 },
+  // walker 16: incomplete caller evidence agrees after removing nominally covered votes (bd 58rsl).
+  versions: { chunking: 4, walker: 16, codegraphSchema: 2 },
   // Ruby Style Guide: classes and modules CamelCase, methods and variables
   // snake_case, constants SCREAMING_SNAKE — though a constant naming a class or
   // module value is CamelCase, so pascal is accepted there too.

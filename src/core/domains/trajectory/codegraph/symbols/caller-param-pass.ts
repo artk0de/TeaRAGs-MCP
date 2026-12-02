@@ -103,12 +103,45 @@ export async function runCallerParamPass(
 ): Promise<ReadonlyMap<RelPath, readonly CallerArgObservation[]>> {
   let spansOf = await spansByFile(spillPath);
   const shapes = new Map<string, CalleeParamShape | undefined>();
+  const hierarchy = runState.hierarchyViewFor("ruby");
+  const ancestorNames = new Map<string, ReadonlySet<string>>();
+  const covers = (
+    target: string,
+    type: CallerArgObservation["positional"][number],
+    member: CallerArgObservation["positional"][number],
+  ): boolean => {
+    // Ruby alone supplies nominal coverage; Python keeps the original agreement.
+    const def = definitionOf(symbolTable, target);
+    if (hierarchy === undefined || !/\.(?:rb|rake)$/.test(def?.relPath ?? "")) return false;
+    if ((member?.form !== "instance" && member?.form !== "class") || type?.form !== member.form) return false;
+    if (
+      !symbolTable
+        .lookup(member.name)
+        .some((candidate) => candidate.fqName === member.name && candidate.symbolKind === "class")
+    ) {
+      return false;
+    }
+    const key = `${member.form}|${member.name}`;
+    let names = ancestorNames.get(key);
+    if (names === undefined) {
+      names = new Set(
+        hierarchy
+          .getAncestors(member.name, {
+            kinds: member.form === "instance" ? ["super", "include"] : ["super"],
+            transitive: true,
+          })
+          .map((edge) => edge.ancestorFqName),
+      );
+      ancestorNames.set(key, names);
+    }
+    return names.has(type.name);
+  };
   const shapeOf = (symbolId: string): CalleeParamShape | undefined => {
     if (!shapes.has(symbolId)) shapes.set(symbolId, calleeShapeOf(runState, symbolTable, symbolId));
     return shapes.get(symbolId);
   };
   const persisted = groupBySourceFile(scope.persisted ?? []);
-  const persistedAgreed = foldObservations(runState, persisted, shapeOf).agreed;
+  const persistedAgreed = foldObservations(runState, persisted, shapeOf, covers).agreed;
   // Unwalked files keep their persisted observations; a spilled file's are replaced by fresh ones.
   const observations = new Map<string, readonly CallerArgObservation[]>(
     [...persisted].filter(([relPath]) => !spansOf.has(relPath)),
@@ -134,7 +167,7 @@ export async function runCallerParamPass(
       await observe(pending);
       stats.rounds = round;
       const before = runState.callerParamTypes;
-      applyFold(runState, foldObservations(runState, observations, shapeOf));
+      applyFold(runState, foldObservations(runState, observations, shapeOf, covers));
       const reobserved = filesDeclaring(
         changedCallerParamTargets(before, runState.callerParamTypes),
         symbolTable,
@@ -160,7 +193,7 @@ export async function runCallerParamPass(
     const unobserved = [...spansOf.keys()].filter((relPath) => !fresh.has(relPath)).sort();
     if (unobserved.length > 0) {
       await observe(unobserved);
-      applyFold(runState, foldObservations(runState, observations, shapeOf));
+      applyFold(runState, foldObservations(runState, observations, shapeOf, covers));
     }
   } finally {
     await reader.close();
@@ -211,6 +244,7 @@ function foldObservations(
   runState: CodegraphRunState,
   observations: ReadonlyMap<string, readonly CallerArgObservation[]>,
   shapeOf: (symbolId: string) => CalleeParamShape | undefined,
+  covers?: (target: string, type: RubyTypeRef, member: RubyTypeRef) => boolean,
 ): CallerParamFold {
   const bindings: { target: string; params: ReadonlyMap<string, CallerArgObservation["positional"][number]> }[] = [];
   // A cone site is one observation per arm, each carrying the site's arm count (bd tea-rags-mcp-snfen):
@@ -227,7 +261,7 @@ function foldObservations(
   }
   let observedSites = 0;
   for (const [arms, observationsOfArms] of observationsByArms) observedSites += observationsOfArms / arms;
-  const evidence = foldCallerParamTypes(bindings);
+  const evidence = foldCallerParamTypes(bindings, covers);
   const agreed = agreedCallerParamTypes(evidence);
   for (const [target, params] of Object.entries(agreed)) {
     for (const name of Object.keys(params)) {

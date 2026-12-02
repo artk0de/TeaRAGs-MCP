@@ -104,14 +104,31 @@ export type CallerParamTypes = Readonly<Record<string, Readonly<Record<string, C
  * UNION only when NO caller is untyped (bd tea-rags-mcp-m99j1.2.1) — an untyped
  * caller may pass a class outside the set, so beside one there is no union to
  * type, never a partial one. The union dispatches as a cone over its arms.
+ * Ruby may remove votes covered by another observed vote when callers remain
+ * untyped; one remaining vote follows the same untyped-caller bound (58rsl).
  */
-function agreedTypeOf(tally: ParamTally): RubyTypeRef | undefined {
+function agreedTypeOf(
+  tally: ParamTally,
+  covers?: (type: RubyTypeRef, member: RubyTypeRef) => boolean,
+): RubyTypeRef | undefined {
   const [first] = tally.types;
   if (first === undefined || tally.types.some((type) => type.form !== "instance" && type.form !== "class")) {
     return undefined;
   }
-  if (tally.types.length > 1) return tally.untyped === 0 ? { form: "union", members: [...tally.types] } : undefined;
-  return tally.untyped <= tally.typed ? first : undefined;
+  // Complete evidence retains every arm, including a covered subclass/includer.
+  if (tally.types.length > 1 && tally.untyped === 0) return { form: "union", members: [...tally.types] };
+  // Incomplete evidence follows the existing single-vote rule after dropping
+  // redundant votes. Keep raw types/counts; a cycle keeps its first equivalent arm.
+  const members =
+    covers === undefined
+      ? tally.types
+      : tally.types.filter(
+          (member, index) =>
+            !tally.types.some(
+              (type, other) => other !== index && covers(type, member) && (!covers(member, type) || other < index),
+            ),
+        );
+  return members.length === 1 && tally.untyped <= tally.typed ? members[0] : undefined;
 }
 
 /**
@@ -127,6 +144,8 @@ function agreedTypeOf(tally: ParamTally): RubyTypeRef | undefined {
  * sets (the receiver constraint set) reads them. The untyped-caller bounds are
  * the precision guard: one typed caller among many untyped ones is a sample, not
  * a contract, and an untyped caller may pass anything.
+ * Optional nominal coverage removes only redundant observed votes beside an
+ * untyped caller, never synthesizes an ancestor and never reduces a complete union.
  *
  * An argument a caller holds as a UNION — a forwarded parameter this same rule
  * typed — is evidence for each of its arms: the callee receives either, and the
@@ -137,6 +156,7 @@ function agreedTypeOf(tally: ParamTally): RubyTypeRef | undefined {
  */
 export function foldCallerParamTypes(
   bindings: Iterable<{ readonly target: string; readonly params: ReadonlyMap<string, RubyTypeRef | null> }>,
+  covers?: (target: string, type: RubyTypeRef, member: RubyTypeRef) => boolean,
 ): CallerParamTypes {
   const acc = new Map<string, Map<string, ParamTally>>();
   for (const { target, params } of bindings) {
@@ -169,7 +189,10 @@ export function foldCallerParamTypes(
   for (const [target, byParam] of acc) {
     const params: Record<string, CallerParamEvidence> = createIdentifierRecord();
     for (const [name, tally] of byParam) {
-      const agreed = agreedTypeOf(tally);
+      const agreed = agreedTypeOf(
+        tally,
+        covers === undefined ? undefined : (type, member) => covers(target, type, member),
+      );
       params[name] = {
         ...(agreed !== undefined ? { agreed } : {}),
         types: tally.types,
