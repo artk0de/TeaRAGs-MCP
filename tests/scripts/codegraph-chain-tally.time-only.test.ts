@@ -2220,3 +2220,97 @@ end
     }
   });
 });
+
+describe("guard invalidation follows Ruby execution order (55cz9)", () => {
+  it.each([
+    ["for target after loop", "for @actor in people; end\n    @actor.assignments", false],
+    ["modifier condition before body", "@actor.assignments if (@actor = next_actor)", false],
+    ["another receiver for target", "for @other in people; end\n    @actor.assignments", true],
+  ])("%s invalidates an earlier is_a? guard", async (_name, body, narrowed) => {
+    const corpus = mkdtempSync(join(tmpdir(), "f1h-guard-write-"));
+    try {
+      writeFileSync(
+        join(corpus, "fixture.rb"),
+        `class Owner; def assignments; []; end; end
+class Employee; def assignments; []; end; end
+class Reader
+  def initialize(actor); @actor = actor; end
+  def run
+    return unless @actor.is_a?(Employee)
+    ${body}
+  end
+end
+class Seeds
+  def run
+    Reader.new(Owner.new)
+    Reader.new(Employee.new)
+  end
+end
+`,
+      );
+      const result = await run(corpus, "ruby", null, Number.MAX_SAFE_INTEGER, true, true, {
+        timeOnly: true,
+        callerParams: true,
+      });
+      const edges = result.rows
+        .filter((row) => row.callText === "@actor.assignments")
+        .flatMap((row) =>
+          row.runnerEdges.map((edge) => [edge.targetSymbolId, edge.edgeKind ?? "exact", edge.confidence ?? 1]),
+        );
+      if (narrowed) expect(edges).toEqual([["Employee#assignments", "exact", 1]]);
+      else {
+        expect(edges).toEqual(
+          expect.arrayContaining([
+            ["Owner#assignments", "cone", 0.5],
+            ["Employee#assignments", "cone", 0.5],
+          ]),
+        );
+        expect(edges).toHaveLength(2);
+      }
+    } finally {
+      rmSync(corpus, { recursive: true, force: true });
+    }
+  });
+});
+
+it("a modifier body guard does not narrow its earlier condition (55cz9)", async () => {
+  const corpus = mkdtempSync(join(tmpdir(), "f1h-guard-condition-"));
+  try {
+    writeFileSync(
+      join(corpus, "fixture.rb"),
+      `class Owner; def assignments; []; end; end
+class Employee; def assignments; []; end; end
+class Reader
+  def initialize(actor); @actor = actor; end
+  def run
+    return unless @actor.is_a?(Employee) if @actor.assignments
+  end
+end
+class Seeds
+  def run
+    Reader.new(Owner.new)
+    Reader.new(Employee.new)
+  end
+end
+`,
+    );
+    const result = await run(corpus, "ruby", null, Number.MAX_SAFE_INTEGER, true, true, {
+      timeOnly: true,
+      callerParams: true,
+    });
+    const edges = result.rows
+      .filter((row) => row.callText === "@actor.assignments")
+      .flatMap((row) =>
+        row.runnerEdges.map((edge) => [edge.targetSymbolId, edge.edgeKind ?? "exact", edge.confidence ?? 1]),
+      );
+    expect(edges).toEqual(
+      expect.arrayContaining([
+        ["Owner#assignments", "cone", 0.5],
+        ["Employee#assignments", "cone", 0.5],
+      ]),
+    );
+    expect(edges).toHaveLength(2);
+  } finally {
+    rmSync(corpus, { recursive: true, force: true });
+  }
+});

@@ -32,8 +32,8 @@ function predicateGuard(condition: AstNode | null, receiver: string): ReceiverGu
 }
 
 function writesReceiver(node: AstNode, receiver: string): boolean {
-  if (node.type === "assignment" || node.type === "operator_assignment") {
-    const left = node.childForFieldName("left");
+  if (node.type === "assignment" || node.type === "operator_assignment" || node.type === "for") {
+    const left = node.type === "for" ? node.childForFieldName("pattern") : node.childForFieldName("left");
     const contains = (value: AstNode): boolean => value.text === receiver || value.namedChildren.some(contains);
     if (left !== null && contains(left)) return true;
   }
@@ -64,6 +64,18 @@ export function rubyReceiverGuard(node: AstNode, receiver: string | null): Recei
       ].includes(parent.type)
     ) {
       return undefined;
+    }
+    // Modifier conditions execute before their textual body.
+    if (parent.type === "if_modifier" || parent.type === "unless_modifier") {
+      const condition = parent.childForFieldName("condition");
+      if (sameNode(condition, child)) {
+        // The textual body has not executed when its condition is evaluated.
+        child = parent;
+        continue;
+      }
+      if (sameNode(parent.childForFieldName("body"), child) && condition !== null && writesReceiver(condition, base)) {
+        return undefined;
+      }
     }
     const siblings = parent.namedChildren;
     const at = siblings.findIndex((sibling) => sameNode(sibling, child));

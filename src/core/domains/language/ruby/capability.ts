@@ -291,7 +291,8 @@ export const capability: LanguageCapability = {
   // walker 20: a rooted overwrite retires the previous ready association fact (bd rseza).
   // walker 21: bare association votes resolve by their declaring namespace before agreement (bd nlgnr).
   // walker 22: declaration scope belongs only to winning explicit association literals (bd nlgnr).
-  versions: { chunking: 4, walker: 22, codegraphSchema: 2 },
+  // walker 23: bd tea-rags-mcp-m99j1.2.2 — for targets and modifier-condition writes invalidate receiver guards.
+  versions: { chunking: 4, walker: 23, codegraphSchema: 2 },
   // Ruby Style Guide: classes and modules CamelCase, methods and variables
   // snake_case, constants SCREAMING_SNAKE — though a constant naming a class or
   // module value is CamelCase, so pascal is accepted there too.
