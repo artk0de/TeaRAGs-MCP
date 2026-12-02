@@ -544,6 +544,14 @@ function isNullarySelfCall(rhs: AstNode, methodLocals: Map<number, ReadonlySet<s
 /** The argument-free links of a call chain rooted at a name, or `null`. */
 function calleeLinks(node: AstNode): string[] | null {
   switch (node.type) {
+    case "self": {
+      // A method's self has a declaring scope; top-level self remains unbound.
+      for (let { parent } = node; parent !== null; { parent } = parent) {
+        if (parent.type === "method" || parent.type === "singleton_method") return ["self"];
+        if (parent.type === "class" || parent.type === "module") break;
+      }
+      return null;
+    }
     case "identifier":
     case "instance_variable":
     case "constant":

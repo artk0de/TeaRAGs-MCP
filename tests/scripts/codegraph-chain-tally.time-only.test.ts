@@ -2404,3 +2404,129 @@ end
     }
   });
 });
+
+// F2 / bd tea-rags-mcp-7xxqd: the class memoized reader's constructor is external.
+describe("codegraph-chain-tally external class reader assignment (7xxqd)", () => {
+  let corpus: string;
+  beforeAll(() => {
+    corpus = mkdtempSync(join(tmpdir(), "chain-tally-external-reader-"));
+    writeFileSync(
+      join(corpus, "reader.rb"),
+      `
+module Region
+  class Adapter
+    class << self
+      def reader
+        @reader ||= load_reader
+      end
+      def reset_reader!
+        @reader = nil
+      end
+      private
+      def load_reader
+        return nil unless configured?
+        Vendor::Database.new(path)
+      rescue StandardError
+        nil
+      end
+    end
+    def lookup(address)
+      reader = self.class.reader
+      return nil unless reader
+      reader.get(address)
+    end
+  end
+end
+class Extractor
+  def get(address); address; end
+end
+class Gateway
+  def self.get(address); address; end
+end
+class UnknownConsumer
+  def lookup(reader, address)
+    reader.get(address)
+  end
+end
+`,
+    );
+  });
+  afterAll(() => {
+    rmSync(corpus, { recursive: true, force: true });
+  });
+
+  it("self.class.reader through a resettable memoized constructor has no in-project get edge", async () => {
+    const harness = await run(corpus, "ruby", null, Number.MAX_SAFE_INTEGER, true, true, {
+      timeOnly: true,
+      callerParams: true,
+    });
+    const rows = harness.rows.filter((row) => row.callText === "reader.get(address)");
+    expect(rows).toHaveLength(2);
+    expect(rows[0].runnerEdges).toEqual([]);
+    expect(
+      rows[1].runnerEdges?.map((edge) => ({
+        kind: edge.edgeKind,
+        target: edge.targetSymbolId,
+        confidence: edge.confidence,
+      })),
+    ).toEqual([
+      { kind: "dynamic", target: "Extractor#get", confidence: 0.25 },
+      { kind: "dynamic", target: "Gateway.get", confidence: 0.25 },
+    ]);
+  }, 60_000);
+});
+
+describe("codegraph-chain-tally singleton reader boundaries (7xxqd)", () => {
+  it.each([
+    ["project constructor", "", true],
+    ["non-nil reassignment", "def replace; @reader = arbitrary; end", false],
+    ["duplicate sibling", "def load_reader; arbitrary; end", false],
+  ] as const)(
+    "keeps %s reachable",
+    async (_name, extra, declared) => {
+      const corpus = mkdtempSync(join(tmpdir(), "chain-tally-reader-boundary-"));
+      try {
+        writeFileSync(
+          join(corpus, "fixture.rb"),
+          `
+class Adapter
+  class << self
+    def reader; @reader ||= load_reader; end
+    def load_reader; Vendor::Database.new; end
+    ${extra}
+  end
+  def lookup(address)
+    reader = self.class.reader
+    reader.get(address)
+  end
+end
+${declared ? "class Vendor::Database; def get(address); address; end; end" : "class Extractor; def get(address); address; end; end"}
+class Gateway; def self.get(address); address; end; end
+`,
+        );
+        const harness = await run(corpus, "ruby", null, Number.MAX_SAFE_INTEGER, true, true, {
+          timeOnly: true,
+          callerParams: true,
+        });
+        const row = harness.rows.find((candidate) => candidate.callText === "reader.get(address)");
+        expect(row).toBeDefined();
+        const edges = row!.runnerEdges.map((edge) => ({
+          kind: edge.edgeKind ?? "exact",
+          target: edge.targetSymbolId,
+          confidence: edge.confidence ?? 1,
+        }));
+        expect(edges).toEqual(
+          declared
+            ? [{ kind: "exact", target: "Vendor::Database#get", confidence: 1 }]
+            : [
+                { kind: "dynamic", target: "Extractor#get", confidence: 0.25 },
+                { kind: "dynamic", target: "Gateway.get", confidence: 0.25 },
+              ],
+        );
+      } finally {
+        rmSync(corpus, { recursive: true, force: true });
+      }
+    },
+    60_000,
+  );
+});

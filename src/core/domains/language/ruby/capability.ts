@@ -299,7 +299,8 @@ export const capability: LanguageCapability = {
   // walker 28: bd tea-rags-mcp-58rsl — cone arms respect method form, qualified ownership and mixin side; a union miss never expands its first arm.
   // walker 29: bd tea-rags-mcp-58rsl — normalize nullable receiver unions before blocking first-arm CHA fallback.
   // walker 30: bd tea-rags-mcp-58rsl — observed-union misses decline CHA and namesake fans without masking external classification.
-  versions: { chunking: 4, walker: 30, codegraphSchema: 2 },
+  // walker 31: bd tea-rags-mcp-7xxqd — self.class reader bindings retain singleton sibling constructor types, including external classes.
+  versions: { chunking: 4, walker: 31, codegraphSchema: 2 },
   // Ruby Style Guide: classes and modules CamelCase, methods and variables
   // snake_case, constants SCREAMING_SNAKE — though a constant naming a class or
   // module value is CamelCase, so pascal is accepted there too.

@@ -304,13 +304,15 @@ function inSingletonContext(method: AstNode): boolean {
  * precisely what the memoization guard needs to see. Locals are method-scoped,
  * so for them a nested def is a different scope too.
  */
-function countAssignmentsTo(root: AstNode, name: string, crossMethods: boolean): number {
+function countAssignmentsTo(root: AstNode, name: string, crossMethods: boolean, ignoreNilResets = false): number {
   let seen = 0;
   const scan = (n: AstNode): void => {
     if (n.type === "class" || n.type === "module") return;
     if (!crossMethods && (n.type === "method" || n.type === "singleton_method")) return;
     if (n.type === "assignment" || n.type === "operator_assignment") {
-      if (n.childForFieldName("left")?.text === name) seen += 1;
+      if (n.childForFieldName("left")?.text === name) {
+        if (!(ignoreNilResets && n.type === "assignment" && n.childForFieldName("right")?.type === "nil")) seen += 1;
+      }
     }
     for (const child of n.children) scan(child);
   };
@@ -358,9 +360,28 @@ function memoizedTailInstanceType(
   const rhs = tail.childForFieldName("right");
   if (!lhs || !rhs) return null;
   if (lhs.type !== "identifier" && lhs.type !== "instance_variable") return null;
-  const type = memberExpressionType(rhs, site, catalogue);
+  const siblingType = singletonSiblingConstructorType(rhs, site, catalogue);
+  const type = memberExpressionType(rhs, site, catalogue) ?? siblingType;
   if (type === null) return null;
   if (plain) return type;
   const ivar = lhs.type === "instance_variable";
-  return countAssignmentsTo(ivar ? classBody : method, lhs.text, ivar) === 1 ? type : null;
+  return countAssignmentsTo(ivar ? classBody : method, lhs.text, ivar, siblingType !== null) === 1 ? type : null;
+}
+
+/** A singleton memoizer's nullary sibling constructor; nil resets cannot change its non-nil type. */
+function singletonSiblingConstructorType(
+  node: AstNode,
+  site: RubyMemberReturnSite,
+  catalogue: RubyDslCatalogue,
+): string | null {
+  const body = site.method.parent;
+  if (body?.parent?.type !== "singleton_class" || body.parent.childForFieldName("value")?.text !== "self") return null;
+  const name = node.type === "identifier" ? node.text : undefined;
+  if (name === undefined) return null;
+  const siblings = body.namedChildren.filter(
+    (def) => def.type === "method" && def.childForFieldName("name")?.text === name,
+  );
+  if (siblings.length !== 1) return null;
+  const tail = rubyBodyTailExpression(siblings[0]);
+  return tail === null ? null : constInstanceType(tail, catalogue);
 }

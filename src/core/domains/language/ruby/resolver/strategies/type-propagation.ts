@@ -688,11 +688,23 @@ function callResultLocalType(receiver: string, atLine: number, ctx: CallContext)
     if (visibleFrom < atLine && (nearest === undefined || binding.line > nearest.line)) nearest = binding;
   }
   if (nearest === undefined) return undefined;
-  const folded = typeOfReceiver(nearest.callee, nearest.line, ctx);
+  const selfClassMember = nearest.callee.startsWith("self.class.")
+    ? nearest.callee.slice("self.class.".length).split(".")[0]
+    : undefined;
+  const enclosingClass = ctx.callerScope.join("::");
+  const anchored =
+    selfClassMember !== undefined &&
+    ctx.callerSymbolId?.includes("#") &&
+    declaredReturnType(enclosingClass, selfClassMember, ctx) !== undefined;
+  const callee = anchored ? `${enclosingClass}.${nearest.callee.slice("self.class.".length)}` : nearest.callee;
+  const folded = typeOfReceiver(callee, nearest.line, ctx);
   if (activeRecordRelationModel(folded, ctx) !== undefined) return folded;
   if (folded === undefined || (folded.form !== "class" && folded.form !== "instance")) return undefined;
   if (folded.form === "instance" && isModuleOnlyConstant(folded.name, ctx)) return undefined;
-  return isProjectDeclaredConstant(folded.name, ctx) ? folded : undefined;
+  // A self.class call is anchored to the declaring class, unlike a bare
+  // association's inferred spelling. Preserve its qualified external answer;
+  // the dynamic gate must not replace that object with project namesakes.
+  return isProjectDeclaredConstant(folded.name, ctx) || (anchored && folded.name.includes("::")) ? folded : undefined;
 }
 
 /**
