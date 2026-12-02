@@ -1320,6 +1320,8 @@ export interface ChunkExtraction {
 }
 
 export interface CallRef {
+  /** A model-reference constant anchored at the root; never a method call. */
+  absoluteConstant?: true;
   /** Source text of the call expression, e.g. `"Foo.bar()"` or `"User.find"`. */
   callText: string;
   /** Receiver part for member calls, `"Foo"` in `"Foo.bar()"`. `null` for

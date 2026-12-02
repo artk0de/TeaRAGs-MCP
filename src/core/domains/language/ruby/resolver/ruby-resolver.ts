@@ -1,3 +1,4 @@
+import { absoluteConstantDeclarations } from "../../../../contracts/absolute-type-ref.js";
 /**
  * Ruby implementation of the `CallResolver` contract.
  *
@@ -151,6 +152,13 @@ export class RubyCallResolver implements CallResolver {
   }
 
   resolve(call: CallRef, ctx: CallContext): SymbolResolutionTarget | null {
+    if (call.absoluteConstant) {
+      const declarations = absoluteConstantDeclarations(call.member, ctx.symbolTable, (path) =>
+        /\.(?:rb|rake|gemspec)$/.test(path),
+      );
+      const files = [...new Set(declarations.map((def) => def.relPath))];
+      return files.length === 1 ? { targetRelPath: files[0], targetSymbolId: null } : null;
+    }
     const target = resolveViaChain(this.strategies, call, ctx);
     if (target === null) return null;
     // DEFECT 2 G4: central post-resolution refinement — a resolved self-dispatch
@@ -190,6 +198,12 @@ export class RubyCallResolver implements CallResolver {
    * fallback charged it as `missWithInProjectDef` anyway.
    */
   hasInProjectDefinition(call: CallRef, ctx: CallContext): boolean {
+    if (call.absoluteConstant) {
+      return (
+        absoluteConstantDeclarations(call.member, ctx.symbolTable, (path) => /\.(?:rb|rake|gemspec)$/.test(path))
+          .length > 0
+      );
+    }
     return lookupRubySymbolsByShortName(ctx, call.member, { role: rubyMemberLookupRole(call) }).length > 0;
   }
 
@@ -261,6 +275,7 @@ export class RubyCallResolver implements CallResolver {
    * invariant "external never fabricates an out-of-project edge" holds.
    */
   resolveDispatch(call: CallRef, ctx: CallContext): DispatchFanoutOutcome {
+    if (call.absoluteConstant) return { kind: "edges", edges: [] };
     return resolveDispatchViaComponents(this.dispatchComponents, call, ctx);
   }
 

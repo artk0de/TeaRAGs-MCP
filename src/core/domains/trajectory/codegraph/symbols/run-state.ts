@@ -16,6 +16,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { readDeclaredDependenciesByLanguage } from "../../../../adapters/filesystem/dependency-manifests.js";
+import {
+  absoluteConstantDeclarations,
+  hasAbsoluteTypeReference,
+  materializeAbsoluteTypeReference,
+} from "../../../../contracts/absolute-type-ref.js";
 import { createIdentifierRecord, identifierEntry } from "../../../../contracts/identifier-record.js";
 import { formatResolveRate } from "../../../../contracts/resolve-rate.js";
 import {
@@ -1166,6 +1171,54 @@ export class CodegraphRunState {
    * previous content — except `returnTypes`, whose bare-name key two LIVE files
    * can share, so it is settled by declaring file instead (bd 39xca.15).
    */
+  private readonly pendingAbsoluteReturns = new Map<string, RubyTypeRef>();
+  private readonly materializedAbsoluteReturns = new Map<string, RubyTypeRef>();
+
+  /** Split source references from usable types; persistence keeps the original extraction. */
+  private mergeStructuredReturnTypes(
+    language: string,
+    source: Readonly<Record<string, RubyTypeRef>> | undefined,
+    policy: "overwrite" | "keep",
+  ): void {
+    if (language !== "ruby" || source === undefined) {
+      this.mergeIntoFamily(this.structuredReturnTypesByFamily, language, source, "structuredReturnTypes", policy);
+      return;
+    }
+    const ready: Record<string, RubyTypeRef> = createIdentifierRecord();
+    const partition = this.structuredReturnTypesByFamily.forLanguage(language);
+    for (const [key, ref] of Object.entries(source)) {
+      if (policy === "keep" && (key in partition || this.pendingAbsoluteReturns.has(key))) continue;
+      if (hasAbsoluteTypeReference(ref)) {
+        this.pendingAbsoluteReturns.set(key, ref);
+        this.markContributed("structuredReturnTypes");
+      } else {
+        this.pendingAbsoluteReturns.delete(key);
+        ready[key] = ref;
+      }
+    }
+    this.mergeIntoFamily(this.structuredReturnTypesByFamily, language, ready, "structuredReturnTypes", policy);
+  }
+
+  private async materializeAbsoluteReturns(resolveSymbolTable: () => Promise<GlobalSymbolTable>): Promise<void> {
+    const partition = this.structuredReturnTypesByFamily.forLanguage("ruby");
+    for (const [key, ref] of this.materializedAbsoluteReturns) {
+      if (partition[key] === ref) delete partition[key];
+    }
+    this.materializedAbsoluteReturns.clear();
+    if (this.pendingAbsoluteReturns.size === 0) return;
+    const symbolTable = await resolveSymbolTable();
+    const declared = (name: string): boolean =>
+      absoluteConstantDeclarations(name, symbolTable, (path) => /\.(?:rb|rake|gemspec)$/.test(path)).length > 0;
+    for (const [key, raw] of this.pendingAbsoluteReturns) {
+      if (key in partition) continue;
+      const ref = materializeAbsoluteTypeReference(raw, declared);
+      if (ref === undefined) continue;
+      partition[key] = ref;
+      this.materializedAbsoluteReturns.set(key, ref);
+      this.markContributed("structuredReturnTypes");
+    }
+  }
+
   private readonly pass1Hydrators: {
     readonly [M in HydratedRunGlobalMapField]: (slice: Pass1AggregateSlice) => void;
   } = {
@@ -1223,13 +1276,7 @@ export class CodegraphRunState {
     // behaviour being repaired. Both hydrate into the slice's language family
     // (bd tea-rags-mcp-qea83), so batch-wins is judged within a family.
     structuredReturnTypes: (slice) => {
-      this.mergeIntoFamily(
-        this.structuredReturnTypesByFamily,
-        slice.language,
-        slice.structuredReturnTypes,
-        "structuredReturnTypes",
-        "keep",
-      );
+      this.mergeStructuredReturnTypes(slice.language, slice.structuredReturnTypes, "keep");
     },
     attributeCastReturnTypes: (slice) => {
       for (const [key, value] of Object.entries(slice.attributeCastReturnTypes ?? {})) {
@@ -1805,6 +1852,7 @@ export class CodegraphRunState {
     // Instantiation sites (bd tea-rags-mcp-0qaht.65): only here are the walked
     // and hydrated sites AND the declared set (symbol table + ancestry) whole.
     await this.resolveInstantiationSites(resolveSymbolTable);
+    await this.materializeAbsoluteReturns(resolveSymbolTable);
     // Structural conformance (bd tea-rags-mcp-39xca.14): derived from the
     // hydrated contracts and the nominal rows, so it runs after hydration and
     // before the views are built — the cone reads it through `getDescendants`.
@@ -2082,6 +2130,8 @@ export class CodegraphRunState {
       this.structuralContracts = createIdentifierRecord();
       this.structuralRowsByFamily = new Map();
       this.structuredReturnTypesByFamily = new LanguageFamilyRecord();
+      this.pendingAbsoluteReturns.clear();
+      this.materializedAbsoluteReturns.clear();
       this.dispatchTables = createIdentifierRecord();
       this.callbackParams = createIdentifierRecord();
       this.inheritanceRowsByFamily = new Map();
@@ -2289,6 +2339,8 @@ export class CodegraphRunState {
     this.structuralContracts = createIdentifierRecord();
     this.structuralRowsByFamily = new Map();
     this.structuredReturnTypesByFamily = new LanguageFamilyRecord();
+    this.pendingAbsoluteReturns.clear();
+    this.materializedAbsoluteReturns.clear();
     this.dispatchTables = createIdentifierRecord();
     this.callbackParams = createIdentifierRecord();
     this.inheritanceRowsByFamily = new Map();
@@ -2343,6 +2395,8 @@ export class CodegraphRunState {
     this.structuralContracts = createIdentifierRecord();
     this.structuralRowsByFamily = new Map();
     this.structuredReturnTypesByFamily = new LanguageFamilyRecord();
+    this.pendingAbsoluteReturns.clear();
+    this.materializedAbsoluteReturns.clear();
     this.dispatchTables = createIdentifierRecord();
     this.callbackParams = createIdentifierRecord();
     this.inheritanceRowsByFamily = new Map();
@@ -2462,13 +2516,7 @@ export class CodegraphRunState {
     }
     // `Cls#m` is spelled alike by Ruby, Python and Swift — per family (bd
     // tea-rags-mcp-qea83).
-    this.mergeIntoFamily(
-      this.structuredReturnTypesByFamily,
-      language,
-      extraction.structuredReturnTypes,
-      "structuredReturnTypes",
-      "overwrite",
-    );
+    this.mergeStructuredReturnTypes(language, extraction.structuredReturnTypes, "overwrite");
     // The class-key-addressed field channel, run-global (bd tea-rags-mcp-f0xaa).
     // The key already names the declaring file, so a union across files cannot
     // conflate two same-named classes and no language gate is needed — a walker

@@ -150,7 +150,8 @@ export const sharedVersions: LanguageSupportVersions = {
   // longer lifts a lone hit to 1), and a class method's bare self reads are no
   // self-dispatch hooks.
   // walker 9: every union arm reaching one symbol is exact; partial agreement stays cone (bd zb9l2).
-  walker: 9,
+  // 10: absolute type references retain lookup provenance until declaration materialization (rseza).
+  walker: 10,
   codegraphSchema: 2,
 };
 
