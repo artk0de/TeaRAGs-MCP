@@ -119,6 +119,36 @@ describe("deriveClassFieldTypesFromParams (bvalc)", () => {
   const links = { Service: { "@firm": { method: "initialize", param: "firm" } } };
   const paramTypes = { "Service#initialize": { firm: FIRM } };
 
+  it("carries nominal instance unions beside the single-name map (58rsl)", () => {
+    const unions: Record<string, Record<string, TypeRef>> = {};
+    const union: TypeRef = { form: "union", members: [FIRM, USER] };
+    expect(
+      deriveClassFieldTypesFromParams(links, { "Service#initialize": { firm: union } }, new Set(), unions),
+    ).toEqual({});
+    expect(unions).toEqual({ Service: { "@firm": union } });
+  });
+
+  it("does not project mixed, singleton or declared unions (58rsl)", () => {
+    for (const members of [[FIRM], [FIRM, { form: "nil" }], [FIRM, { form: "class", name: "User" }]] as TypeRef[][]) {
+      const unions = {};
+      deriveClassFieldTypesFromParams(
+        links,
+        { "Service#initialize": { firm: { form: "union", members } } },
+        new Set(),
+        unions,
+      );
+      expect(unions).toEqual({});
+    }
+    const unions = {};
+    deriveClassFieldTypesFromParams(
+      links,
+      { "Service#initialize": { firm: { form: "union", members: [FIRM, USER] } } },
+      new Set(["Service|@firm"]),
+      unions,
+    );
+    expect(unions).toEqual({});
+  });
+
   it("completes an ivar from the parameter it copies", () => {
     expect(deriveClassFieldTypesFromParams(links, paramTypes, new Set())).toEqual({ Service: { "@firm": "Firm" } });
   });

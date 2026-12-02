@@ -168,6 +168,10 @@ export const RUN_GLOBAL_MAP_PERSISTENCE = {
   },
   paramTypes: { policy: "batchOnly", reason: "derived at seal from the hydrated param family" },
   derivedClassFieldTypes: { policy: "batchOnly", reason: "derived at seal from the hydrated param family" },
+  derivedClassFieldUnionTypes: {
+    policy: "batchOnly",
+    reason: "Ruby field unions recomputed from the hydrated param family and caller evidence",
+  },
   callerParamTypes: {
     policy: "batchOnly",
     reason:

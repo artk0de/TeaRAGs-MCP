@@ -1383,3 +1383,181 @@ describe("codegraph-chain-tally callerParams — unions and cone-edge callers (m
     expect(harness.callerParamTyping?.observedSites).toBe(3);
   }, 60_000);
 });
+
+/** A shared service entry avoids a direct .new barrier fact masking the caller fold (58rsl). */
+describe("codegraph-chain-tally — union constructor evidence and fields (58rsl)", () => {
+  let corpus: string;
+  let harness: Awaited<ReturnType<typeof run>>;
+  let field: unknown;
+  let singleField: unknown;
+  beforeAll(async () => {
+    corpus = mkdtempSync(join(tmpdir(), "chain-tally-union-field-"));
+    const write = (relPath: string, source: string) => {
+      const target = join(corpus, relPath);
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(target, source);
+    };
+    write(
+      "lib/service_entry.rb",
+      `module ServiceEntry
+  def self.call(*args, **kwargs)
+    new(*args, **kwargs).call
+  end
+  def call
+    perform
+  end
+  def perform
+    raise NotImplementedError
+  end
+end
+`,
+    );
+    write(
+      "lib/actor.rb",
+      `module Actor
+  def type
+    self.class.name
+  end
+end
+`,
+    );
+    write("app/models/owner.rb", "class Owner < ApplicationRecord\n  include Actor\nend\n");
+    write("app/models/other.rb", "class Other\n  def type\n    nil\n  end\nend\n");
+    write("app/models/link.rb", "class Link < ApplicationRecord\n  belongs_to :owner, class_name: '::Owner'\nend\n");
+    write(
+      "app/reader.rb",
+      `class Reader
+  include ServiceEntry
+  def initialize(actor)
+    @actor = actor
+  end
+  def perform
+    @actor.type
+  end
+end
+`,
+    );
+    write(
+      "app/starter.rb",
+      `class Starter
+  # @return [Actor]
+  def current_actor
+    nil
+  end
+  def go
+    Reader.call(current_actor)
+    Reader.call(Owner.new)
+  end
+end
+`,
+    );
+    write("lib/system.rb", "class System\n  include Actor\n  def id\n    nil\n  end\nend\n");
+    write(
+      "app/id_reader.rb",
+      `class IdReader
+  include ServiceEntry
+  def initialize(actor)
+    @actor = actor
+  end
+  def perform
+    @actor.id
+  end
+end
+`,
+    );
+    write(
+      "app/id_starter.rb",
+      `class IdStarter
+  # @return [Actor]
+  def current_actor
+    nil
+  end
+  # @return [System]
+  def system_actor
+    nil
+  end
+  def go
+    IdReader.call(current_actor)
+    IdReader.call(system_actor)
+  end
+end
+`,
+    );
+    harness = await run(corpus, "ruby", null, Number.MAX_SAFE_INTEGER, true, true, {
+      timeOnly: true,
+      callerParams: true,
+      onSite: ({ relPath, call, ctx }) => {
+        if (relPath === "app/reader.rb" && call.callText === "@actor.type") {
+          singleField = ctx.classFieldTypes?.Reader?.["@actor"];
+          field = ctx.classFieldUnionTypes?.Reader?.["@actor"];
+        }
+      },
+    });
+  }, 60_000);
+  afterAll(() => {
+    rmSync(corpus, { recursive: true, force: true });
+  });
+
+  it("retains raw Actor and Owner votes and their agreed union", () => {
+    expect(harness.callerParamEvidence?.["Reader#initialize"]?.actor).toEqual({
+      types: [
+        { form: "instance", name: "Actor" },
+        { form: "instance", name: "Owner" },
+      ],
+      agreed: {
+        form: "union",
+        members: [
+          { form: "instance", name: "Actor" },
+          { form: "instance", name: "Owner" },
+        ],
+      },
+      typedCallers: 2,
+      untypedCallers: 0,
+    });
+  });
+  it("carries every agreed arm into the ivar without a string encoding", () => {
+    expect(singleField).toBeUndefined();
+    expect(field).toEqual({
+      form: "union",
+      members: [
+        { form: "instance", name: "Actor" },
+        { form: "instance", name: "Owner" },
+      ],
+    });
+  });
+  it("retains the System-only member through a union without ancestry reduction", () => {
+    expect(harness.callerParamEvidence?.["IdReader#initialize"]?.actor).toMatchObject({
+      types: [
+        { form: "instance", name: "Actor" },
+        { form: "instance", name: "System" },
+      ],
+      agreed: {
+        form: "union",
+        members: [
+          { form: "instance", name: "Actor" },
+          { form: "instance", name: "System" },
+        ],
+      },
+      typedCallers: 2,
+      untypedCallers: 0,
+    });
+    const row = harness.rows.find((r) => r.relPath === "app/id_reader.rb" && r.callText === "@actor.id");
+    expect(
+      row?.runnerEdges.map((edge) => ({
+        target: edge.targetSymbolId,
+        kind: edge.edgeKind,
+        confidence: edge.confidence,
+      })),
+    ).toEqual([{ target: "System#id", kind: "cone", confidence: 0.5 }]);
+  });
+  it("retains the module's declared member", () => {
+    const row = harness.rows.find((r) => r.callText === "@actor.type");
+    expect(
+      row?.runnerEdges.map((edge) => ({
+        target: edge.targetSymbolId,
+        kind: edge.edgeKind,
+        confidence: edge.confidence,
+      })),
+    ).toEqual([{ target: "Actor#type", kind: "cone", confidence: 1 }]);
+  });
+});

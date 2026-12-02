@@ -283,7 +283,8 @@ export const capability: LanguageCapability = {
   // opts into collectRowsAboveBody (Rake's k0602 behavior); a chunking-3 index
   // still drops those lines (`--force --languages ruby` repopulates).
   // walker 14: owner-keyed attribute casts type bare readers without rich inferred facts (bd m99j1.2.7).
-  versions: { chunking: 4, walker: 14, codegraphSchema: 2 },
+  // walker 15: caller-derived Ruby fields carry every nominal union arm to shared dispatch (bd 58rsl).
+  versions: { chunking: 4, walker: 15, codegraphSchema: 2 },
   // Ruby Style Guide: classes and modules CamelCase, methods and variables
   // snake_case, constants SCREAMING_SNAKE — though a constant naming a class or
   // module value is CamelCase, so pascal is accepted there too.

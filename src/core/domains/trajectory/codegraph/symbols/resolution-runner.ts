@@ -87,6 +87,7 @@ export interface ResolverInputs {
   structuredReturnTypes: CallContext["structuredReturnTypes"];
   attributeCastReturnTypes: CallContext["attributeCastReturnTypes"];
   classFieldTypes: CallContext["classFieldTypes"];
+  classFieldUnionTypes: CallContext["classFieldUnionTypes"];
   classFieldTypesByClassKey: CallContext["classFieldTypesByClassKey"];
   classFieldCallResults: CallContext["classFieldCallResults"];
   moduleReexports: CallContext["moduleReexports"];
@@ -119,6 +120,7 @@ export interface ResolverInputs {
 export function resolverInputChannels(inputs: ResolverInputs): Partial<CallContext> {
   return {
     classFieldTypes: inputs.classFieldTypes,
+    classFieldUnionTypes: inputs.classFieldUnionTypes,
     classAncestors: inputs.ancestors,
     classPrependedAncestors: inputs.prependedAncestors,
     includedBy: inputs.includedBy,
@@ -699,6 +701,7 @@ export class CallEdgeResolutionRunner {
       // Identity-returns when nothing was derived, so a non-Ruby run — or a
       // Ruby run where no parameter could be typed — is byte-identical.
       classFieldTypes: mergeDerivedClassFieldTypes(extraction.classFieldTypes, state.derivedClassFieldTypes),
+      classFieldUnionTypes: language === "ruby" ? state.derivedClassFieldUnionTypes : undefined,
       // Run-global, unconditionally: the key names the declaring file, so unlike
       // the short-name channel beside it there is nothing to fall back to per
       // file (bd tea-rags-mcp-f0xaa). A run whose walkers never wrote it hands

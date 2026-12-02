@@ -8,7 +8,7 @@ import type {
 import type { SymbolResolutionOutcome, SymbolResolutionStrategy } from "../../../../../contracts/types/language.js";
 import { pinnedOrFrameworkMiss } from "./ruby-type-member-lookup.js";
 import { resolveTypeInstanceMethod, resolveTypeMethod, type ResolverConfig } from "./shared.js";
-import { conventionReceiverType, ivarTypeName } from "./type-propagation.js";
+import { conventionReceiverType, ivarTypeName, resolveIvarType } from "./type-propagation.js";
 
 /** A single instance-variable receiver (`@client`); a chained `@a.b` is out of scope. */
 const IVAR_RECEIVER = /^@\w+$/;
@@ -66,6 +66,8 @@ export function resolveIvarFieldTarget(
 ): SymbolResolutionTarget | null {
   const { receiver } = call;
   if (!receiver || !IVAR_RECEIVER.test(receiver) || ctx.callerScope.length === 0) return null;
+  // Union receivers are read by RubyUnionDispatchResolver before this single-target path.
+  if (resolveIvarType(receiver, ctx)?.form === "union") return null;
   const typeName = ivarTypeName(receiver, ctx);
   const factTarget =
     typeName === undefined
@@ -120,7 +122,7 @@ function resolveIvarConventionTarget(
   ctx: CallContext,
   mode: AmbiguousResolveMode,
 ): SymbolResolutionTarget | null {
-  if (ivarTypeName(receiver, ctx) !== undefined) return null;
+  if (resolveIvarType(receiver, ctx) !== undefined) return null;
   const type = conventionReceiverType(receiver, ctx);
   // The convention only ever yields the `instance` form; the narrowing keeps
   // that a compile-time fact rather than a comment.

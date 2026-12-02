@@ -17,6 +17,27 @@ const emptyCtx = (over: Partial<CallContext> = {}): CallContext => ({
   ...over,
 });
 
+it("keeps declared and inferred single ivar types ahead of caller unions (58rsl)", () => {
+  const context = emptyCtx({
+    callerScope: ["Reader"],
+    classFieldUnionTypes: {
+      Reader: {
+        "@item": {
+          form: "union",
+          members: [
+            { form: "instance", name: "A" },
+            { form: "instance", name: "B" },
+          ],
+        },
+      },
+    },
+    classFieldTypes: { Reader: { "@item": "Inferred" } },
+  });
+  expect(typeOfReceiver("@item", 5, context)).toEqual({ form: "instance", name: "Inferred" });
+  context.ivarTypes = { Reader: { "@item": "Declared" } };
+  expect(typeOfReceiver("@item", 5, context)).toEqual({ form: "instance", name: "Declared" });
+});
+
 // ── Local-binding resolution ────────────────────────────────────────────────
 
 describe("typeOfReceiver — local var instance binding", () => {

@@ -769,7 +769,9 @@ export function ivarTypeName(ivar: string, ctx: CallContext): string | undefined
 }
 
 /** {@link ivarTypeName} lifted to the engine's structured ref (always instance form). */
-function resolveIvarType(ivar: string, ctx: CallContext): RubyTypeRef | undefined {
+export function resolveIvarType(ivar: string, ctx: CallContext): RubyTypeRef | undefined {
   const name = ivarTypeName(ivar, ctx);
-  return name === undefined ? undefined : { form: "instance", name };
+  return name === undefined
+    ? identifierEntry(identifierEntry(ctx.classFieldUnionTypes, ctx.callerScope.join("::")), ivar)
+    : { form: "instance", name };
 }

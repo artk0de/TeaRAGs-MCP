@@ -55,6 +55,7 @@ export {
   boundCallReturnType,
   boundCallValueType,
   ivarTypeName,
+  resolveIvarType,
   receiverChainTailIsFrameworkProvided,
   relationAnswersMember,
   typedChainLeavesProject,

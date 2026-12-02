@@ -248,14 +248,23 @@ export function deriveClassFieldTypesFromParams(
   links: Readonly<Record<string, Readonly<Record<string, ClassFieldParamLink>>>>,
   paramTypes: KnownTargetParamTypes,
   declaredFields: ReadonlySet<string>,
+  unions?: Record<string, Record<string, RubyTypeRef>>,
 ): Record<string, Record<string, string>> {
   const out: Record<string, Record<string, string>> = createIdentifierRecord();
   for (const [fqClass, fields] of Object.entries(links)) {
     for (const [ivar, link] of Object.entries(fields)) {
       if (declaredFields.has(`${fqClass}|${ivar}`)) continue;
       const type = paramTypes[`${fqClass}#${link.method}`]?.[link.param];
-      if (type?.form !== "instance") continue;
-      (out[fqClass] ??= createIdentifierRecord())[ivar] = type.name;
+      if (type?.form === "instance") {
+        (out[fqClass] ??= createIdentifierRecord())[ivar] = type.name;
+      } else if (
+        unions !== undefined &&
+        type?.form === "union" &&
+        type.members.every((member) => member.form === "instance") &&
+        new Set(type.members.map((member) => (member.form === "instance" ? member.name : ""))).size >= 2
+      ) {
+        (unions[fqClass] ??= createIdentifierRecord())[ivar] = type;
+      }
     }
   }
   return out;
@@ -324,13 +333,13 @@ export function paramTypesOfChunk(
  * file's map by IDENTITY so a run that derived nothing is allocation-free and
  * byte-identical to one without the mechanism.
  */
-export function mergeDerivedClassFieldTypes(
-  own: Record<string, Record<string, string>> | undefined,
-  derived: Readonly<Record<string, Record<string, string>>>,
-): Record<string, Record<string, string>> | undefined {
+export function mergeDerivedClassFieldTypes<T>(
+  own: Readonly<Record<string, Readonly<Record<string, T>>>> | undefined,
+  derived: Readonly<Record<string, Readonly<Record<string, T>>>>,
+): Record<string, Record<string, T>> | undefined {
   const classes = Object.keys(derived);
   if (classes.length === 0) return own;
-  const merged: Record<string, Record<string, string>> = { ...own };
+  const merged: Record<string, Record<string, T>> = { ...own };
   for (const fqClass of classes) {
     merged[fqClass] = { ...derived[fqClass], ...own?.[fqClass] };
   }

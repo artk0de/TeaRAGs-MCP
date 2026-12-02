@@ -84,6 +84,7 @@ const EXPECTED_POLICY = {
   rustUseImportsByFile: "hydrate",
   paramTypes: "batchOnly",
   derivedClassFieldTypes: "batchOnly",
+  derivedClassFieldUnionTypes: "batchOnly",
   callerParamTypes: "batchOnly",
   callerParamEvidence: "batchOnly",
 } as const satisfies Record<RunGlobalMapField, "hydrate" | "batchOnly">;

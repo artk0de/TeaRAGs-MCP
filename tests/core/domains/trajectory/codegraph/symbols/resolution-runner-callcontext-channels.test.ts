@@ -138,9 +138,57 @@ function capturedContexts(): { fileEdge: CallContext; callSite: CallContext } {
   return { fileEdge, callSite };
 }
 
+function capturedUnionContexts(language = "python"): { fileEdge: CallContext; callSite: CallContext } {
+  const seen: CallContext[] = [];
+  const languageFactory = {
+    supported: () => [language],
+    create: () => ({
+      resolver: {
+        resolve: (_call: unknown, ctx: CallContext) => {
+          seen.push(ctx);
+          return null;
+        },
+      },
+    }),
+  } as unknown as LanguageFactoryDescriptor;
+
+  const state = seededRunState();
+  state.derivedClassFieldUnionTypes = {
+    Svc: {
+      "@item": {
+        form: "union",
+        members: [
+          { form: "instance", name: "A" },
+          { form: "instance", name: "B" },
+        ],
+      },
+    },
+  };
+  new CallEdgeResolutionRunner(languageFactory, state).resolve({ ...EXTRACTION, language }, {
+    lookup: () => [],
+    lookupByShortName: () => [],
+  } as unknown as GlobalSymbolTable);
+
+  // The file-edge context has no caller symbol — it addresses the FILE, not a
+  // chunk. That is the only structural difference that separates the two.
+  const fileEdge = seen.find((ctx) => ctx.callerSymbolId === undefined);
+  const callSite = seen.find((ctx) => ctx.callerSymbolId === "Caller#run");
+  if (!fileEdge || !callSite) throw new Error(`expected both contexts, saw ${seen.length}`);
+  return { fileEdge, callSite };
+}
+
 describe("CallEdgeResolutionRunner run-global channel threading", () => {
   const { fileEdge, callSite } = capturedContexts();
   const channels = Object.entries(CHANNEL_DESTINATION) as [keyof ResolverInputs, keyof CallContext][];
+
+  it("threads caller-derived field unions only into Ruby contexts (58rsl)", () => {
+    const python = capturedUnionContexts();
+    expect(python.callSite.classFieldUnionTypes).toBeUndefined();
+    expect(python.fileEdge.classFieldUnionTypes).toBeUndefined();
+    const ruby = capturedUnionContexts("ruby");
+    expect(ruby.callSite.classFieldUnionTypes?.Svc?.["@item"]).toMatchObject({ form: "union" });
+    expect(ruby.fileEdge.classFieldUnionTypes).toBe(ruby.callSite.classFieldUnionTypes);
+  });
 
   it("enumerates every ResolverInputs channel, so a new one cannot be skipped", () => {
     expect(channels).toHaveLength(17);

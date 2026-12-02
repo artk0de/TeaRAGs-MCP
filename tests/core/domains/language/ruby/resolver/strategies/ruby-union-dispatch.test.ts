@@ -8,8 +8,11 @@ import {
   type DispatchFanoutOutcome,
   type SymbolDefinition,
 } from "../../../../../../../src/core/contracts/types/codegraph.js";
+import type { RubyTypeRef } from "../../../../../../../src/core/contracts/types/language.js";
 import {
+  ivarTypeName,
   RubyUnionDispatchResolver,
+  typeOfReceiver,
   type ResolverConfig,
 } from "../../../../../../../src/core/domains/language/ruby/resolver/strategies/index.js";
 import { InMemoryGlobalSymbolTable } from "../../../../../../../src/core/domains/trajectory/codegraph/symbols/symbol-table.js";
@@ -63,6 +66,34 @@ const call: CallRef = { callText: "x.process", receiver: "x", member: "process",
 
 describe("RubyUnionDispatchResolver (Task 1.7 — union receiver cone fan-out)", () => {
   const resolver = new RubyUnionDispatchResolver(cfg);
+
+  it("reads every caller-derived ivar arm through the shared union dispatcher (58rsl)", () => {
+    const union: RubyTypeRef = {
+      form: "union",
+      members: [
+        { form: "instance", name: "A" },
+        { form: "instance", name: "B" },
+      ],
+    };
+    const context = ctx({
+      symbolTable: tableWith(aFile, bFile),
+      callerScope: ["Reader"],
+      classFieldUnionTypes: { Reader: { "@item": union } },
+    });
+    expect(ivarTypeName("@item", context)).toBeUndefined();
+    expect(typeOfReceiver("@item", 5, context)).toEqual(union);
+    expect(
+      sortEdges(
+        edgesOf(resolver.resolveDispatch({ ...call, receiver: "@item", callText: "@item.process" }, context)),
+      ).map((edge) => [edge.targetSymbolId, edge.edgeKind, edge.confidence]),
+    ).toEqual([
+      ["A#process", "cone", 0.5],
+      ["B#process", "cone", 0.5],
+    ]);
+    context.ivarTypes = { Reader: { "@item": "A" } };
+    expect(typeOfReceiver("@item", 5, context)).toEqual({ form: "instance", name: "A" });
+    expect(edgesOf(resolver.resolveDispatch({ ...call, receiver: "@item" }, context))).toEqual([]);
+  });
 
   it("returns [] when receiver is null (bare call — not union)", () => {
     const symbolTable = tableWith(aFile, bFile);

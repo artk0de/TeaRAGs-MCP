@@ -19,12 +19,12 @@ import {
   frameworkAnswersMember,
   frameworkMemberMisses,
   isModuleOnlyConstant,
-  ivarTypeName,
   lookupRubySymbolsByShortName,
   receiverChainTailIsExternal,
   receiverChainTailIsFrameworkProvided,
   receiverIsIndexAccess,
   resolveConstant,
+  resolveIvarType,
   RUBY_RUNTIME_HOOKS,
   symbolIdIsClassMethod,
   typedChainLeavesProject,
@@ -179,8 +179,7 @@ export class RubyExternalVocabulary implements ExternalVocabulary {
     }
     if (receiver === SUPER_RECEIVER_SENTINEL || CONSTANT_RECEIVER.test(receiver)) return [];
     if (IVAR_RECEIVER.test(receiver)) {
-      const typeName = ivarTypeName(receiver, ctx);
-      return typeName === undefined ? [] : [{ form: "instance", name: typeName }];
+      return nominal(resolveIvarType(receiver, ctx));
     }
     return nominal(factTypeOf(receiver, ctx, atLine));
   }
@@ -195,7 +194,7 @@ export class RubyExternalVocabulary implements ExternalVocabulary {
    * - a CONSTANT (`Report.each`) — self-identifying. If it names no project file
    *   the external arm already claimed the call; if it does, the miss is real.
    * - `@ivar` / local var / chain — delegated to {@link typeOfReceiver} and
-   *   {@link ivarTypeName}, the SAME authorities the resolution strategies use,
+   *   {@link resolveIvarType}, the SAME authorities the resolution strategies use,
    *   so the classifier and the chain can never disagree about which receivers
    *   are typed. (An index-access or provably-external chain receiver never
    *   arrives here — {@link isQualifiedReceiverExternal} claims it one branch
@@ -206,7 +205,7 @@ export class RubyExternalVocabulary implements ExternalVocabulary {
   isReceiverTyped(receiver: string, ctx: CallContext, atLine?: number): boolean {
     if (receiver === SUPER_RECEIVER_SENTINEL || receiver === "self") return true;
     if (CONSTANT_RECEIVER.test(receiver) || rubyLiteralClass(receiver) !== undefined) return true;
-    if (IVAR_RECEIVER.test(receiver)) return ivarTypeName(receiver, ctx) !== undefined;
+    if (IVAR_RECEIVER.test(receiver)) return resolveIvarType(receiver, ctx) !== undefined;
     if (atLine === undefined) return true;
     return factTypeOf(receiver, ctx, atLine) !== undefined;
   }
@@ -268,13 +267,15 @@ const IVAR_RECEIVER = /^@\w+$/;
  * (genuinely attempted-unresolved; we don't know it's a gem, so we never
  * over-shrink the denominator).
  *
- * The type comes from {@link ivarTypeName} — the same authority the ivar strategy
+ * The type comes from {@link resolveIvarType} — the same authority the ivar strategy
  * uses (bd tea-rags-mcp-wr7ku), so the classifier and the strategy can never
  * disagree about which ivars are typed.
  */
 function ivarTargetsExternal(receiver: string, ctx: CallContext): boolean {
-  const typeName = ivarTypeName(receiver, ctx);
-  return typeName !== undefined && resolveConstant(typeName, ctx) === null;
+  const type = resolveIvarType(receiver, ctx);
+  if (type === undefined) return false;
+  const arms = type.form === "union" ? type.members : [type];
+  return arms.length > 0 && arms.every((arm) => arm.form === "instance" && resolveConstant(arm.name, ctx) === null);
 }
 
 /**

@@ -13,7 +13,7 @@
  * its persisted observations stand in for it (bd tea-rags-mcp-2m83f.49).
  */
 
-import { identifierEntry } from "../../../../contracts/identifier-record.js";
+import { createIdentifierRecord, identifierEntry } from "../../../../contracts/identifier-record.js";
 import type {
   FileExtraction,
   GlobalSymbolTable,
@@ -23,7 +23,7 @@ import type {
 } from "../../../../contracts/types/codegraph.js";
 import type { RubyTypeRef } from "../../../../contracts/types/language.js";
 import { isDebug } from "../../../../primitives/diagnostics/index.js";
-import { deriveClassFieldTypesFromParams } from "./call-arg-param-types.js";
+import { deriveClassFieldTypesFromParams, mergeDerivedClassFieldTypes } from "./call-arg-param-types.js";
 import {
   agreedCallerParamTypes,
   bindCallArgsToParams,
@@ -249,16 +249,28 @@ function foldObservations(
  */
 function deriveFieldsFromCallers(runState: CodegraphRunState): void {
   const barrier = runState.barrierDerivedFields();
+  const barrierUnions = runState.barrierDerivedFieldUnions();
   if (Object.keys(runState.classFieldParamLinks).length === 0) {
     runState.derivedClassFieldTypes = barrier;
+    runState.derivedClassFieldUnionTypes = barrierUnions;
     return;
   }
   const taken = new Set(runState.typedClassFields);
   for (const [fqClass, fields] of Object.entries(barrier)) {
     for (const ivar of Object.keys(fields)) taken.add(`${fqClass}|${ivar}`);
   }
-  const fromCallers = deriveClassFieldTypesFromParams(runState.classFieldParamLinks, runState.callerParamTypes, taken);
-  runState.derivedClassFieldTypes = Object.keys(fromCallers).length === 0 ? barrier : { ...fromCallers, ...barrier };
+  for (const [fqClass, fields] of Object.entries(barrierUnions)) {
+    for (const ivar of Object.keys(fields)) taken.add(`${fqClass}|${ivar}`);
+  }
+  const unions: Record<string, Record<string, RubyTypeRef>> = createIdentifierRecord();
+  const fromCallers = deriveClassFieldTypesFromParams(
+    runState.classFieldParamLinks,
+    runState.callerParamTypes,
+    taken,
+    unions,
+  );
+  runState.derivedClassFieldTypes = mergeDerivedClassFieldTypes(barrier, fromCallers) ?? barrier;
+  runState.derivedClassFieldUnionTypes = mergeDerivedClassFieldTypes(barrierUnions, unions) ?? barrierUnions;
 }
 
 /** Leave a fold on `runState`: parameter types, evidence and counters. */

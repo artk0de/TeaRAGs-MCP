@@ -406,6 +406,8 @@ export interface CallContext {
    * in the global symbol table.
    */
   classFieldTypes?: Record<string, Record<string, string>>;
+  /** Ruby caller-derived field unions, recomputed each pass; never persisted or string-encoded. */
+  classFieldUnionTypes?: Record<string, Record<string, RubyTypeRef>>;
   /**
    * `FileExtraction.classFieldTypesByClassKey` unioned RUN-GLOBAL: the same
    * field types keyed `<relPath>::<dotted class FQ>` (bd tea-rags-mcp-f0xaa).

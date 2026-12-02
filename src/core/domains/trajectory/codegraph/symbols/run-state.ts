@@ -1054,6 +1054,9 @@ export class CodegraphRunState {
    * barrier runs — an empty overlay leaves the channel byte-identical.
    */
   derivedClassFieldTypes: Record<string, Record<string, string>> = createIdentifierRecord();
+  /** Ruby-only, caller-derived nominal unions beside the single-name field map (bd 58rsl). */
+  derivedClassFieldUnionTypes: Record<string, Record<string, RubyTypeRef>> = createIdentifierRecord();
+  private barrierDerivedClassFieldUnionTypes: Record<string, Record<string, RubyTypeRef>> = createIdentifierRecord();
 
   /**
    * The barrier's own share of {@link derivedClassFieldTypes} — `classFieldParamLinks`
@@ -1083,6 +1086,10 @@ export class CodegraphRunState {
   /** The barrier's share of the derived field types — see {@link deriveFieldsFromCallers} in the caller-parameter pass. */
   barrierDerivedFields(): Readonly<Record<string, Readonly<Record<string, string>>>> {
     return this.barrierDerivedClassFieldTypes;
+  }
+
+  barrierDerivedFieldUnions(): Readonly<Record<string, Readonly<Record<string, RubyTypeRef>>>> {
+    return this.barrierDerivedClassFieldUnionTypes;
   }
 
   /** The callers' evidence for one parameter of `symbolId`, or `undefined` when no exact-edge caller bound it. */
@@ -1866,6 +1873,8 @@ export class CodegraphRunState {
     // A candidate no indexed def answers is re-addressed first (bd
     // tea-rags-mcp-m99j1.1.42) — a re-exported class, an inherited constructor —
     // by its language's locator, over maps this barrier has just completed.
+    this.barrierDerivedClassFieldUnionTypes = createIdentifierRecord();
+    this.derivedClassFieldUnionTypes = this.barrierDerivedClassFieldUnionTypes;
     if (this.knownTargetCallArgs.size > 0) {
       const locators = await this.buildKnownTargetCalleeLocators(resolveSymbolTable);
       const redirected = redirectKnownTargetCallArgs(this.knownTargetCallArgs.values(), this.paramNames, (record) => {
@@ -1878,6 +1887,7 @@ export class CodegraphRunState {
         inheritConstructorFieldLinks(this.classFieldParamLinks, inherited),
         this.paramTypes,
         inheritTypedFields(this.typedClassFields, inherited),
+        this.barrierDerivedClassFieldUnionTypes,
       );
       this.derivedClassFieldTypes = this.barrierDerivedClassFieldTypes;
       this.overlayDerivedClassKeyedFieldTypes(inherited);
@@ -2012,6 +2022,8 @@ export class CodegraphRunState {
     this.paramTypes = createIdentifierRecord();
     this.derivedClassFieldTypes = createIdentifierRecord();
     this.barrierDerivedClassFieldTypes = createIdentifierRecord();
+    this.derivedClassFieldUnionTypes = createIdentifierRecord();
+    this.barrierDerivedClassFieldUnionTypes = createIdentifierRecord();
     this.callerParamTypes = createIdentifierRecord();
     this.callerParamEvidence = createIdentifierRecord();
   }

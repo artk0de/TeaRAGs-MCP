@@ -90,6 +90,20 @@ describe("runCallerParamPass — field types derived from the callers' parameter
     return runState;
   }
 
+  it("rebuilds barrier unions when the same state is sealed with new evidence (58rsl)", async () => {
+    const runState = stateWithLink();
+    const union: RubyTypeRef = { form: "union", members: [account, { form: "instance", name: "Other" }] };
+    runState.paramNames["Service#initialize"] = ["account"];
+    runState.knownTargetCallArgs.set("site", { targets: ["Service#initialize"], argTypes: [union] });
+    await runState.seal(async () => symbols());
+    expect(runState.barrierDerivedFieldUnions()).toEqual({ Service: { "@account": union } });
+    runState.knownTargetCallArgs.set("site", { targets: ["Service#initialize"], argTypes: [account] });
+    await runState.seal(async () => symbols());
+    expect(runState.barrierDerivedFieldUnions()).toEqual({});
+    expect(runState.derivedClassFieldUnionTypes).toEqual({});
+    expect(runState.derivedClassFieldTypes).toEqual({ Service: { "@account": "Account" } });
+  });
+
   it("a caller's keyword argument types the parameter, and the parameter the ivar copied from it", async () => {
     const runState = stateWithLink();
     await runCallerParamPass(spillOfOneQuietFile(), { observeCallerArgs: () => [] }, runState, symbols(), {
@@ -122,6 +136,62 @@ describe("runCallerParamPass — field types derived from the callers' parameter
       ],
     });
     expect(runState.derivedClassFieldTypes["Service"]).toBeUndefined();
+  });
+
+  it("merges barrier and caller fields in one class, recomputes unions, and resets every seam (58rsl)", async () => {
+    for (const reset of ["clearForNextRun", "clearAll", "drainMetrics"] as const) {
+      const runState = stateWithLink();
+      runState.classFieldParamLinks.Service["@barrier"] = { method: "initialize", param: "barrier" };
+      runState.paramNames["Service#initialize"] = ["barrier", "account"];
+      runState.knownTargetCallArgs.set("site", { targets: ["Service#initialize"], argTypes: [account] });
+      await runState.seal(async () => symbols());
+      const other: RubyTypeRef = { form: "instance", name: "Other" };
+      const persisted = [
+        initObserved("app/one.rb"),
+        {
+          sourceRelPath: "app/two.rb",
+          language: "ruby",
+          observation: { target: "Service#initialize", positional: [], keyword: { account: other } },
+        },
+      ];
+      await runCallerParamPass(spillOfOneQuietFile(), { observeCallerArgs: () => [] }, runState, symbols(), {
+        persisted,
+      });
+      expect(runState.derivedClassFieldTypes.Service).toEqual({ "@barrier": "Account" });
+      expect(runState.derivedClassFieldUnionTypes.Service?.["@account"]).toEqual({
+        form: "union",
+        members: [account, other],
+      });
+      await runCallerParamPass(spillOfOneQuietFile(), { observeCallerArgs: () => [] }, runState, symbols(), {
+        persisted: [initObserved("app/one.rb")],
+      });
+      expect(runState.derivedClassFieldTypes.Service).toEqual({ "@barrier": "Account", "@account": "Account" });
+      expect(runState.derivedClassFieldUnionTypes).toEqual({});
+      await runCallerParamPass(spillOfOneQuietFile(), { observeCallerArgs: () => [] }, runState, symbols(), {
+        persisted,
+      });
+      expect(runState.derivedClassFieldUnionTypes.Service?.["@account"]).toBeDefined();
+      runState[reset]();
+      expect(runState.derivedClassFieldUnionTypes).toEqual({});
+      expect(runState.barrierDerivedFieldUnions()).toEqual({});
+      expect(runState.derivedClassFieldTypes).toEqual({});
+    }
+  });
+
+  it("keeps barrier unions when the caller fold contributes none, then resets them (58rsl)", async () => {
+    for (const reset of ["clearForNextRun", "clearAll", "drainMetrics"] as const) {
+      const runState = stateWithLink();
+      const union: RubyTypeRef = { form: "union", members: [account, { form: "instance", name: "Other" }] };
+      runState.paramNames["Service#initialize"] = ["account"];
+      runState.knownTargetCallArgs.set("site", { targets: ["Service#initialize"], argTypes: [union] });
+      await runState.seal(async () => symbols());
+      expect(runState.barrierDerivedFieldUnions()).toEqual({ Service: { "@account": union } });
+      await runCallerParamPass(spillOfOneQuietFile(), { observeCallerArgs: () => [] }, runState, symbols());
+      expect(runState.derivedClassFieldUnionTypes).toEqual({ Service: { "@account": union } });
+      runState[reset]();
+      expect(runState.derivedClassFieldUnionTypes).toEqual({});
+      expect(runState.barrierDerivedFieldUnions()).toEqual({});
+    }
   });
 });
 
