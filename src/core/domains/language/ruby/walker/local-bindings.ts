@@ -443,6 +443,29 @@ export function collectRubyLocalCallBindingsForChunk(
  * a parenthesised expression — is omitted, as is a right-hand side
  * `constInstanceType` types directly (`localBindings` owns `Foo.new`).
  */
+function ordinaryBodyEndLine(body: AstNode): number {
+  let endLine = body.endPosition.row + 1;
+  walk(body, (node) => {
+    if (
+      [
+        "rescue",
+        "ensure",
+        "for",
+        "while",
+        "until",
+        "while_modifier",
+        "until_modifier",
+        "block",
+        "do_block",
+        "lambda",
+      ].includes(node.type)
+    ) {
+      endLine = Math.min(endLine, node.startPosition.row);
+    }
+  });
+  return endLine;
+}
+
 export function collectRubyCallResultBindingsForChunk(
   root: AstNode,
   startLine: number,
@@ -470,7 +493,23 @@ export function collectRubyCallResultBindingsForChunk(
     if (constInstanceType(rhs, catalogue) !== null) return; // directly typed → localBindings owns it
     const links = calleeLinks(rhs);
     if (links === null) return;
-    (out[lhs.text] ??= []).push({ line, endLine: node.endPosition.row + 1, callee: links.join(".") });
+    const body = node.parent;
+    const unconditional =
+      body?.type === "body_statement" &&
+      (body.parent?.type === "method" || body.parent?.type === "singleton_method") &&
+      !body.namedChildren.some(
+        (sibling) =>
+          sibling !== node &&
+          sibling.type !== "comment" &&
+          sibling.startPosition.row <= node.endPosition.row &&
+          sibling.endPosition.row >= node.startPosition.row,
+      );
+    (out[lhs.text] ??= []).push({
+      line,
+      endLine: node.endPosition.row + 1,
+      callee: links.join("."),
+      ...(unconditional ? { unconditionalUntilLine: ordinaryBodyEndLine(body) } : {}),
+    });
   });
   return out;
 }

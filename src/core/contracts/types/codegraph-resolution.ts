@@ -531,6 +531,8 @@ export interface CallContext {
    * the body that established it.
    */
   callResultBindings?: Record<string, CallResultBinding[]>;
+  /** All per-chunk writes, including untyped writes that invalidate a call result. */
+  localAssignmentLines?: Record<string, number[]>;
   /**
    * Per-chunk names the caller's function binds as locals, typed or not,
    * propagated from `ChunkExtraction.assignedLocals` (bd

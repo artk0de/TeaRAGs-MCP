@@ -294,7 +294,8 @@ export const capability: LanguageCapability = {
   // walker 23: bd tea-rags-mcp-m99j1.2.2 — for targets and modifier-condition writes invalidate receiver guards.
   // walker 25: bd tea-rags-mcp-58rsl — inferred declared classes retain nominal subtype cones.
   // walker 24: bd tea-rags-mcp-58rsl — retain inferred-bound ambiguity while preserving direct members and unions.
-  versions: { chunking: 4, walker: 25, codegraphSchema: 2 },
+  // walker 26 (bd tea-rags-mcp-m99j1.2.8): direct-body call results retain an owner-qualified convention edge; persist the unconditional assignment marker.
+  versions: { chunking: 4, walker: 26, codegraphSchema: 2 },
   // Ruby Style Guide: classes and modules CamelCase, methods and variables
   // snake_case, constants SCREAMING_SNAKE — though a constant naming a class or
   // module value is CamelCase, so pascal is accepted there too.

@@ -362,6 +362,8 @@ export interface CallResultBinding {
   readonly line: number;
   /** The callee as written, arguments stripped: `Repo.from_session`, `self.factory.build`, `make`. */
   readonly callee: string;
+  /** Ruby: a direct method-body assignment, outside conditional/block scopes. */
+  readonly unconditionalUntilLine?: number;
   /**
    * 1-based last line of the assigning statement — {@link LocalBinding.endLine}'s
    * meaning. Go's walker sets it (bd tea-rags-mcp-e6xx) when the right-hand

@@ -1,3 +1,4 @@
+import { identifierEntry } from "../../../../../contracts/identifier-record.js";
 import { CONTINUE, resolved } from "../../../../../contracts/resolution.js";
 import type {
   AmbiguousResolveMode,
@@ -6,9 +7,21 @@ import type {
   SymbolResolutionTarget,
 } from "../../../../../contracts/types/codegraph.js";
 import type { SymbolResolutionOutcome, SymbolResolutionStrategy } from "../../../../../contracts/types/language.js";
+import { declaredReturnTypeOf } from "./ruby-member-return-types.js";
 import { pinnedOrFrameworkMiss } from "./ruby-type-member-lookup.js";
-import { resolveTypeMethod, resolveTypeStaticMethod, type ResolverConfig } from "./shared.js";
-import { boundCallReturnType, callResultRelationModel, isOwnAssignmentRightHandSide } from "./type-propagation.js";
+import { conventionReceiverType } from "./ruby-unbound-receiver-types.js";
+import {
+  resolveTypeInstanceMethod,
+  resolveTypeMethod,
+  resolveTypeStaticMethod,
+  type ResolverConfig,
+} from "./shared.js";
+import {
+  boundCallReturnType,
+  callResultRelationModel,
+  isOwnAssignmentRightHandSide,
+  typeOfReceiver,
+} from "./type-propagation.js";
 
 /**
  * The single precise target the `returnTypeBinding` pass emits for `call`, or
@@ -20,6 +33,39 @@ import { boundCallReturnType, callResultRelationModel, isOwnAssignmentRightHandS
  * return type is a gem / stdlib class yields `null` here, so the dynamic fan-out
  * keeps firing for it and recall is unchanged wherever the exact path is silent.
  */
+/** A convention can pin an edge, but never becomes an inferred value type. */
+function conventionCallResultTarget(
+  call: CallRef,
+  ctx: CallContext,
+  mode: AmbiguousResolveMode,
+): SymbolResolutionTarget | null {
+  const local = call.receiver;
+  if (!local || identifierEntry(ctx.localBindings, local)?.some((binding) => binding.line <= call.startLine)) {
+    return null;
+  }
+  const writes = identifierEntry(ctx.localAssignmentLines, local);
+  if (!writes) return null;
+  const lastWrite = Math.max(...writes.filter((line) => line <= call.startLine));
+  const binding = identifierEntry(ctx.callResultBindings, local)?.find((entry) => entry.line === lastWrite);
+  if (
+    binding?.unconditionalUntilLine === undefined ||
+    call.startLine > binding.unconditionalUntilLine ||
+    (binding.endLine ?? binding.line) >= call.startLine
+  ) {
+    return null;
+  }
+  const match = /^(@?[a-z_]\w*)\.([a-z_]\w*[!?]?)$/.exec(binding.callee);
+  if (!match) return null;
+  const receiver = match[1];
+  if (typeOfReceiver(receiver, binding.line, ctx) !== undefined) return null;
+  const owner = conventionReceiverType(receiver, ctx);
+  if (!owner) return null;
+  const result = declaredReturnTypeOf(owner, match[2], ctx);
+  if (result?.form !== "instance") return null;
+  const target = resolveTypeInstanceMethod(result.name, call.member, ctx, mode);
+  return target?.targetSymbolId ? target : null;
+}
+
 export function resolveBoundCallTarget(
   call: CallRef,
   ctx: CallContext,
@@ -35,6 +81,8 @@ export function resolveBoundCallTarget(
     const onModel = resolveTypeStaticMethod(relationModel, call.member, ctx, mode);
     if (onModel?.targetSymbolId) return onModel;
   }
+  const conventionTarget = conventionCallResultTarget(call, ctx, mode);
+  if (conventionTarget) return conventionTarget;
   const returnType = boundCallReturnType(call.receiver, ctx, call);
   // Container / union results are not threaded here — a member call on a relation
   // is the cone resolver's business, not a single-target binding.

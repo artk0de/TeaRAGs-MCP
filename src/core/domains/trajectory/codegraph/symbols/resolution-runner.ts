@@ -1346,6 +1346,7 @@ export class CallEdgeResolutionRunner {
       // bd tea-rags-mcp-z68v9 — per-chunk, never merged run-global: a local's
       // binding is meaningless outside the body that established it.
       callResultBindings: chunk.callResultBindings,
+      localAssignmentLines: chunk.localAssignmentLines,
       // bd tea-rags-mcp-m99j1.1.57 — per-chunk for the same reason.
       assignedLocals: chunk.assignedLocals,
       // bd tea-rags-mcp-0qaht.66 — per-chunk, read beside `localBindings`.
