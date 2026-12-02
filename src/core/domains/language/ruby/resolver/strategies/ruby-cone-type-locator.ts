@@ -5,14 +5,21 @@ import {
   type SymbolResolutionTarget,
 } from "../../../../../contracts/types/codegraph.js";
 import type { ConeTypeLocator } from "../../../../../contracts/types/language.js";
-import { lastConstantSegment, lookupRubySymbolsByShortName, resolveConstant, type ResolverConfig } from "./shared.js";
+import {
+  enclosingTypeOf,
+  lastConstantSegment,
+  lookupRubySymbolsByShortName,
+  resolveConstant,
+  rubyConstantDeclarers,
+  type ResolverConfig,
+} from "./shared.js";
 
 /**
  * Ruby specifics for the generic `ConeDispatchResolver` (bd tea-rags-mcp-f10y).
  * Supplies the two language-specific cone primitives:
  *
  *   - `resolveTypeFile` — Zeitwerk / constant resolution (`resolveConstant`).
- *   - `findDirectMethod` — scope-tail / `::`-segment match against the symbol
+ *   - `findDirectMethod` — qualified declaring-owner match against the symbol
  *     table (a method-level override pin on the type's own file).
  *
  * The CHA algorithm itself (descendants ∩ override, K-threshold, cone /
@@ -43,12 +50,11 @@ export class RubyConeTypeLocator implements ConeTypeLocator {
   findDirectMethod(typeName: string, member: string, ctx: CallContext): SymbolResolutionTarget | null {
     const file = resolveConstant(typeName, ctx);
     if (!file) return null;
-    const bareType = lastConstantSegment(typeName);
+    const owner = rubyConstantDeclarers(typeName, ctx)?.fq ?? typeName;
     const candidates = lookupRubySymbolsByShortName(ctx, member, { role: "callee" }).filter((def) => {
       if (def.relPath !== file) return false;
       if (this.memberForm && !this.memberForm(def.symbolId, member)) return false;
-      const tail = def.scope[def.scope.length - 1];
-      return tail === typeName || tail === bareType;
+      return enclosingTypeOf(def.symbolId) === owner;
     });
     const target = pickSingleCandidate(candidates, this.cfg.mode);
     return target ? { targetRelPath: target.relPath, targetSymbolId: target.symbolId } : null;

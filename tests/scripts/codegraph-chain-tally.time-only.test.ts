@@ -2355,15 +2355,15 @@ class Feed
 end
 `;
   it.each([
+    ["an inferred union miss does not invent descendant arms", "def union_miss", []],
     [
-      "an inferred union miss retains the existing fallback",
-      "def union_miss",
+      "an inferred module bound retains all possible includer declarations",
+      "def inferred",
       [
         ["First#label", "cone", 0.5],
         ["Second#label", "cone", 0.5],
       ],
     ],
-    ["an inferred broad bound stays ambiguous rather than promoting unrelated descendants", "def inferred", []],
     ["a unique instance wrapper survives the inferred bound", "def unique", [["Unique#wrapper", "cone", 1]]],
     ["a common declared member remains exact", "def common", [["Family#predicate", "exact", 1]]],
     [

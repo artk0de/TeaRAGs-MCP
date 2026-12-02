@@ -24,7 +24,12 @@
  *    `cg_ambiguous_fanout` aggregate, so recall is not falsely penalised.
  */
 
-import type { AmbiguousResolveMode, CallContext, CallRef } from "../../../../../contracts/types/codegraph.js";
+import {
+  resolveLocalBinding,
+  type AmbiguousResolveMode,
+  type CallContext,
+  type CallRef,
+} from "../../../../../contracts/types/codegraph.js";
 import { receiverIsAssignedLocal, type ExactChainAnswerProbe } from "../../../kernel/index.js";
 import { isExternalQualifiedMember } from "../../dsl/index.js";
 import { SUPER_RECEIVER_SENTINEL } from "../../super-receiver-sentinel.js";
@@ -279,6 +284,15 @@ function exactChainTypesReceiver(
   mode: AmbiguousResolveMode,
 ): boolean {
   const t = typeOfReceiver(receiver, call.startLine, ctx, call.startColumn);
+  // An explicit local union has already tried its own arms. It is typed
+  // evidence even on a miss: no global namesake fan may invent another arm.
+  // Decline dispatch normally so external/core classification can still run.
+  if (
+    t?.form === "union" &&
+    resolveLocalBinding(ctx.localBindings, receiver, call.startLine, call.startColumn)?.typeRef?.form === "union"
+  ) {
+    return true;
+  }
   // A relation the annotation names without its model is no type the exact chain can
   // walk: its scopes are the models' class methods, and the fan's relation scoping reads
   // them (bd tea-rags-mcp-51j76).

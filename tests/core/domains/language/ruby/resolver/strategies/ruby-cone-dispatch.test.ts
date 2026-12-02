@@ -18,6 +18,73 @@ import { InMemoryGlobalSymbolTable } from "../../../../../../../src/core/domains
 
 const cfg: ResolverConfig = { mode: DEFAULT_AMBIGUOUS_RESOLVE_MODE };
 
+describe("inferred module bounds retain CHA, RTA and cap semantics (58rsl)", () => {
+  it.each([
+    [
+      "all includer declarations, excluding unrelated namesakes",
+      8,
+      [],
+      [
+        ["First#label", "cone", 0.5],
+        ["Second#label", "cone", 0.5],
+      ],
+    ],
+    ["RTA prunes to the instantiated includer", 8, ["First"], [["First#label", "cone", 1]]],
+    ["the existing cap collapses to the module declaration", 1, [], [[null, "poly-base", 1]]],
+  ] as const)("%s", (_name, coneMax, instantiated, expected) => {
+    const symbolTable = tableWith(
+      ["family.rb", [{ ...sym("Family", "Family", "family.rb", []), symbolKind: "module" }]],
+      ...["First", "Second", "Outsider", "Nested::First"].map((owner): [string, SymbolDefinition[]] => [
+        `${owner}.rb`,
+        [
+          { ...sym(owner, owner.split("::").at(-1)!, `${owner}.rb`, []), symbolKind: "class" },
+          { ...sym(`${owner}#label`, "label", `${owner}.rb`, owner.split("::")), symbolKind: "method" },
+        ],
+      ]),
+    );
+    const binding = { line: 1, type: "Family" };
+    const outcome = new RubyConeDispatchResolver({ ...cfg, coneMax }).resolveDispatch(
+      { callText: "actor.label", receiver: "actor", member: "label", startLine: 2 },
+      ctx({
+        symbolTable,
+        localBindings: { actor: [binding] },
+        inferredParamBindings: { actor: binding },
+        hierarchy: {
+          getAncestors: (name) =>
+            name === "First" || name === "Second"
+              ? [
+                  {
+                    sourceFqName: name,
+                    ancestorFqName: "Family",
+                    ancestorSymbolId: "Family",
+                    kind: "include" as const,
+                    depth: 1,
+                  },
+                ]
+              : [],
+          getDescendants: (name) =>
+            name === "Family"
+              ? ["First", "Second"].map((sourceFqName) => ({
+                  sourceFqName,
+                  ancestorFqName: "Family",
+                  ancestorSymbolId: "Family",
+                  kind: "include" as const,
+                  depth: 1,
+                }))
+              : [],
+        },
+        instantiatedTypes: new Set(instantiated),
+      }),
+    );
+    expect(
+      edgesOf(outcome)
+        .map((edge) => [edge.targetSymbolId, edge.edgeKind, edge.confidence])
+        .sort(),
+    ).toEqual(expected);
+    if (coneMax === 1) expect(edgesOf(outcome).map((edge) => edge.targetRelPath)).toEqual(["family.rb"]);
+  });
+});
+
 const sym = (symbolId: string, shortName: string, relPath: string, scope: string[]): SymbolDefinition => ({
   symbolId,
   fqName: symbolId,

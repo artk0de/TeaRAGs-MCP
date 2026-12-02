@@ -295,7 +295,11 @@ export const capability: LanguageCapability = {
   // walker 25: bd tea-rags-mcp-58rsl — inferred declared classes retain nominal subtype cones.
   // walker 24: bd tea-rags-mcp-58rsl — retain inferred-bound ambiguity while preserving direct members and unions.
   // walker 26 (bd tea-rags-mcp-m99j1.2.8): direct-body call results retain an owner-qualified convention edge; persist the unconditional assignment marker.
-  versions: { chunking: 4, walker: 26, codegraphSchema: 2 },
+  // walker 27: bd tea-rags-mcp-58rsl — inferred module bounds retain includer cones with the existing RTA pruning and cap.
+  // walker 28: bd tea-rags-mcp-58rsl — cone arms respect method form, qualified ownership and mixin side; a union miss never expands its first arm.
+  // walker 29: bd tea-rags-mcp-58rsl — normalize nullable receiver unions before blocking first-arm CHA fallback.
+  // walker 30: bd tea-rags-mcp-58rsl — observed-union misses decline CHA and namesake fans without masking external classification.
+  versions: { chunking: 4, walker: 30, codegraphSchema: 2 },
   // Ruby Style Guide: classes and modules CamelCase, methods and variables
   // snake_case, constants SCREAMING_SNAKE — though a constant naming a class or
   // module value is CamelCase, so pascal is accepted there too.
