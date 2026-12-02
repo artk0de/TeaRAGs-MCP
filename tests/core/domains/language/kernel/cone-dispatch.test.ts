@@ -700,3 +700,38 @@ describe("ConeDispatchResolver — structural descendant gate (bd iw702)", () =>
     expect(edges.map((e) => e.targetSymbolId)).toEqual(["Declared#get", "Fits#get", "Misfit#get"]);
   });
 });
+
+describe("inferred parameter provenance (58rsl)", () => {
+  it.each(["before RTA pruning", "before cap collapse"])("counts distinct implementations %s", (phase) => {
+    const binding = { line: 1, type: "Agent" };
+    const context = ctx({
+      localBindings: { agent: [binding] },
+      hierarchy: hierarchyWith({ Agent: ["WebsiteAgent", "TwitterAgent"] }),
+      instantiatedTypes: phase === "before RTA pruning" ? new Set(["WebsiteAgent"]) : undefined,
+    });
+    Object.assign(context, { inferredParamBindings: { agent: binding } });
+    const resolver = new ConeDispatchResolver(
+      locatorWith(
+        { "WebsiteAgent#check": websiteTarget, "TwitterAgent#check": twitterTarget },
+        { Agent: "app/models/agent.rb" },
+      ),
+      phase === "before cap collapse" ? 1 : 8,
+      { inferredParameterDispatch: "unique" },
+    );
+    expect(resolver.resolveDispatch(call, context)).toEqual({ kind: "ambiguous", member: "check", candidateCount: 2 });
+  });
+  it("a later walker binding shadows the inferred parameter provenance", () => {
+    const inferred = { line: 0, type: "Agent" };
+    const context = ctx({
+      localBindings: { agent: [inferred, { line: 1, type: "Agent" }] },
+      hierarchy: hierarchyWith({ Agent: ["WebsiteAgent", "TwitterAgent"] }),
+    });
+    Object.assign(context, { inferredParamBindings: { agent: inferred } });
+    const resolver = new ConeDispatchResolver(
+      locatorWith({ "WebsiteAgent#check": websiteTarget, "TwitterAgent#check": twitterTarget }),
+      8,
+      { inferredParameterDispatch: "unique" },
+    );
+    expect(edgesOf(resolver.resolveDispatch(call, context))).toHaveLength(2);
+  });
+});

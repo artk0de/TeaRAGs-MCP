@@ -22,7 +22,9 @@ export class RubyConeDispatchResolver implements DispatchResolverComponent {
 
   /** `memberForm`: see {@link RubyConeTypeLocator} — a class-valued receiver cones over `Type.m` only. */
   constructor(cfg: ResolverConfig, memberForm?: (symbolId: string, member: string) => boolean) {
-    this.engine = new ConeDispatchResolver(new RubyConeTypeLocator(cfg, memberForm), cfg.coneMax ?? CONE_MAX_DEFAULT);
+    this.engine = new ConeDispatchResolver(new RubyConeTypeLocator(cfg, memberForm), cfg.coneMax ?? CONE_MAX_DEFAULT, {
+      inferredParameterDispatch: "unique",
+    });
   }
 
   resolveDispatch(call: CallRef, ctx: CallContext): DispatchFanoutOutcome {

@@ -59,12 +59,12 @@ export class ConeDispatchResolver implements DispatchResolverComponent {
   constructor(
     private readonly locator: ConeTypeLocator,
     private readonly coneMax: number,
+    private readonly options: { inferredParameterDispatch?: "unique" } = {},
   ) {}
 
   resolveDispatch(call: CallRef, ctx: CallContext): DispatchFanoutOutcome {
-    // The cone is bounded by design (`coneMax` → poly-base collapse), so it
-    // never yields an over-cap `ambiguous` verdict — always an edges outcome.
-    return { kind: "edges", edges: this.resolveGatedDispatchEdges(call, ctx) };
+    const result = this.resolveGatedDispatchEdges(call, ctx);
+    return Array.isArray(result) ? { kind: "edges", edges: result } : result;
   }
 
   /**
@@ -75,13 +75,21 @@ export class ConeDispatchResolver implements DispatchResolverComponent {
    * cannot judge for lack of evidence, not on proof, so enumerating whatever
    * survives under the cap would trade the base edge for unproven targets.
    */
-  private resolveGatedDispatchEdges(call: CallRef, ctx: CallContext): DispatchEdge[] {
+  private resolveGatedDispatchEdges(
+    call: CallRef,
+    ctx: CallContext,
+  ): DispatchEdge[] | Extract<DispatchFanoutOutcome, { kind: "ambiguous" }> {
     const ungated = this.resolveDispatchEdges(call, ctx, false);
+    if (!Array.isArray(ungated)) return ungated;
     if (!this.locator.admitsStructuralDescendant || !ungated.some((edge) => edge.edgeKind === "cone")) return ungated;
     return this.resolveDispatchEdges(call, ctx, true);
   }
 
-  private resolveDispatchEdges(call: CallRef, ctx: CallContext, gateStructural: boolean): DispatchEdge[] {
+  private resolveDispatchEdges(
+    call: CallRef,
+    ctx: CallContext,
+    gateStructural: boolean,
+  ): DispatchEdge[] | Extract<DispatchFanoutOutcome, { kind: "ambiguous" }> {
     if (!call.receiver) return [];
     const binding = resolveLocalBinding(ctx.localBindings, call.receiver, call.startLine, call.startColumn);
     const baseType = binding?.type;
@@ -125,6 +133,18 @@ export class ConeDispatchResolver implements DispatchResolverComponent {
       receiverDeclaration && !subtypeOverrides.has(receiverDeclaration.definer)
         ? new Map([[receiverDeclaration.definer, receiverDeclaration.target], ...subtypeOverrides])
         : subtypeOverrides;
+
+    // An inferred parameter bound supplies common-member evidence, not proof
+    // that every project subtype reaches this call. Preserve uncertainty before
+    // RTA or the cap can turn multiple implementations into a singleton answer.
+    if (this.options.inferredParameterDispatch === "unique" && ctx.inferredParamBindings?.[call.receiver] === binding) {
+      const implementations = new Set(
+        [...coneByDefiner.values()].map((target) => JSON.stringify([target.targetRelPath, target.targetSymbolId])),
+      );
+      if (implementations.size > 1 || [...coneByDefiner.values()].some((target) => target.targetSymbolId === null)) {
+        return { kind: "ambiguous", member: call.member, candidateCount: implementations.size };
+      }
+    }
 
     // RTA prune (bd tea-rags-mcp-pffv): keep a cone member only when it is the
     // nearest definer of `m` for some INSTANTIATED type `U <: T`. Gated on the

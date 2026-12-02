@@ -2314,3 +2314,93 @@ end
     rmSync(corpus, { recursive: true, force: true });
   }
 });
+
+describe("inferred parameter bounds do not invent subtype votes (58rsl)", () => {
+  const source = `module Family
+  def predicate; true; end
+end
+class First
+  include Family
+  def label; :first; end
+end
+class Second
+  include Family
+  def label; :second; end
+end
+class Unique
+  include Family
+  def wrapper; []; end
+end
+class Empty; end
+class Feed
+  # @return [Family]
+  def broad; nil; end
+  def seeds
+    inferred(broad)
+    unique(broad)
+    common(broad)
+    declared(broad)
+    union(First.new)
+    union(Second.new)
+    union_miss(broad)
+    union_miss(Empty.new)
+  end
+  def inferred(actor); actor.label; end
+  def unique(actor); actor.wrapper; end
+  def common(actor); actor.predicate; end
+  # @param actor [Family]
+  def declared(actor); actor.label; end
+  def union(actor); actor.label; end
+  def union_miss(actor); actor.label; end
+end
+`;
+  it.each([
+    [
+      "an inferred union miss retains the existing fallback",
+      "def union_miss",
+      [
+        ["First#label", "cone", 0.5],
+        ["Second#label", "cone", 0.5],
+      ],
+    ],
+    ["an inferred broad bound stays ambiguous rather than promoting unrelated descendants", "def inferred", []],
+    ["a unique instance wrapper survives the inferred bound", "def unique", [["Unique#wrapper", "cone", 1]]],
+    ["a common declared member remains exact", "def common", [["Family#predicate", "exact", 1]]],
+    [
+      "an explicit YARD bound retains its polymorphic cone",
+      "def declared",
+      [
+        ["First#label", "cone", 0.5],
+        ["Second#label", "cone", 0.5],
+      ],
+    ],
+    [
+      "an observed union retains both explicit arms",
+      "def union",
+      [
+        ["First#label", "cone", 0.5],
+        ["Second#label", "cone", 0.5],
+      ],
+    ],
+  ])("%s", async (_name, marker, expected) => {
+    const corpus = mkdtempSync(join(tmpdir(), "f1h-inferred-bound-"));
+    try {
+      writeFileSync(join(corpus, "fixture.rb"), source);
+      const result = await run(corpus, "ruby", null, Number.MAX_SAFE_INTEGER, true, true, {
+        timeOnly: true,
+        callerParams: true,
+      });
+      const line = source.split("\n").findIndex((text) => text.includes(marker)) + 1;
+      const rows = result.rows.filter((row) => row.startLine === line && row.callText.startsWith("actor."));
+      expect(rows).toHaveLength(1);
+      expect(
+        rows.flatMap((row) =>
+          row.runnerEdges.map((edge) => [edge.targetSymbolId, edge.edgeKind ?? "exact", edge.confidence ?? 1]),
+        ),
+      ).toEqual(expected);
+      if ((expected as unknown[]).length === 0) expect(rows[0].runnerAnswer).toBeNull();
+    } finally {
+      rmSync(corpus, { recursive: true, force: true });
+    }
+  });
+});

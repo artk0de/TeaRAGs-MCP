@@ -1200,6 +1200,15 @@ export class CallEdgeResolutionRunner {
         paramTypesOfChunk(this.runState.callerParamTypes, chunk),
       );
       const localBindings = seedParamLocalBindings(visible, paramTypes, chunk.startLine);
+      const inferredParamBindings = Object.fromEntries(
+        Object.entries(localBindings ?? {}).flatMap(([name, bindings]) =>
+          visible?.[name] === undefined &&
+          (paramTypes?.[name]?.form === "instance" || paramTypes?.[name]?.form === "class") &&
+          bindings.length === 1
+            ? [[name, bindings[0]]]
+            : [],
+        ),
+      );
       // The classifiers read the map seeded the same way from what the language
       // keeps for classification, so where it hides nothing they read the very
       // map resolution reads (bd tea-rags-mcp-m99j1.1.65).
@@ -1210,6 +1219,7 @@ export class CallEdgeResolutionRunner {
           : seedParamLocalBindings(classifierVisible, paramTypes, chunk.startLine);
       for (const call of chunk.calls) {
         const ctx = this.buildCallContext(extraction, chunk, symbolTable, inputs, localBindings);
+        if (Object.keys(inferredParamBindings).length > 0) ctx.inferredParamBindings = inferredParamBindings;
         visit({
           chunk,
           call,

@@ -506,6 +506,8 @@ export interface CallContext {
    * {@link resolveLocalBindingType} at the call's `startLine`.
    */
   localBindings?: Record<string, LocalBinding[]>;
+  /** Parameter bindings introduced by inference for this call context; never persisted. */
+  inferredParamBindings?: Readonly<Record<string, LocalBinding>>;
   /**
    * Per-chunk `varName → calledFunctionName` map propagated from
    * `ChunkExtraction.localCallBindings`. Resolvers combine this with

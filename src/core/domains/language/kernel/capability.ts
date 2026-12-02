@@ -70,6 +70,7 @@ export { SHARED_LANGUAGE } from "../../../contracts/types/language.js";
  * again. The chunk set moves in every language and no narrower drift scope is
  * declared, so every index needs `tea-rags index-codebase --force`.
  */
+// walker 14: bd tea-rags-mcp-58rsl — inferred parameter bounds do not authorize ambiguous subtype families.
 export const sharedVersions: LanguageSupportVersions = {
   // chunking 3, bd tea-rags-mcp-nu05a: a heading-less markdown document and an
   // oversized preamble are split under maxChunkSize instead of emitted whole.
@@ -154,7 +155,7 @@ export const sharedVersions: LanguageSupportVersions = {
   // 11: union agreement identifies a declaration by its file and symbol (zb9l2).
   // 12: association reference scope persists beside its canonical spelling until materialization (nlgnr).
   // 13: extraction merges retain explicit association declaration provenance (nlgnr).
-  walker: 13,
+  walker: 14,
   codegraphSchema: 2,
 };
 

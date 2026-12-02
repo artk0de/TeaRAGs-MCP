@@ -105,7 +105,7 @@ describe("resolveLanguageCodeVersions", () => {
     // arm share; a class method's bare self reads are no self-dispatch hooks.
     // chunking 6: bd tea-rags-mcp-6xdwe — a non-blank file never yields zero
     // chunks; a below-floor remainder rides in its nearest chunk.
-    expect(resolved.get(SHARED_LANGUAGE)).toEqual({ chunking: 6, walker: 13, codegraphSchema: 2 });
+    expect(resolved.get(SHARED_LANGUAGE)).toEqual({ chunking: 6, walker: 14, codegraphSchema: 2 });
     // `*` parses nothing of its own, so there is no grammar package to read —
     // and borrowing one language's would make the axis a lie for every other.
     expect(resolved.get(SHARED_LANGUAGE)?.grammar).toBeUndefined();
@@ -115,7 +115,7 @@ describe("resolveLanguageCodeVersions", () => {
     const stamp = resolveLanguageCodeVersions(factory.capabilities(), () => undefined).get(SHARED_LANGUAGE);
     if (stamp) stamp.walker = 99;
 
-    expect(resolveLanguageCodeVersions(factory.capabilities(), () => undefined).get(SHARED_LANGUAGE)?.walker).toBe(13);
+    expect(resolveLanguageCodeVersions(factory.capabilities(), () => undefined).get(SHARED_LANGUAGE)?.walker).toBe(14);
   });
 });
 
@@ -556,7 +556,7 @@ describe("seeded support versions", () => {
         ["typescript", 17],
         ["javascript", 6],
         ["python", 12],
-        ["ruby", 23],
+        ["ruby", 24],
         // java 5: bd tea-rags-mcp-h7xrd — a receiver a declaration types to a
         // class outside the project makes the unresolved call external, so the
         // residual closure stops narrowing it to a project namesake.
