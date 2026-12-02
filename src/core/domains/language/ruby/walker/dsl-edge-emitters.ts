@@ -17,7 +17,7 @@
 import type { AstNode } from "../../../../contracts/types/ast.js";
 import type { CallRef } from "../../../../contracts/types/codegraph.js";
 import { RUBY_DSL, type RubyDslEmits } from "../dsl/index.js";
-import { associationModelConstant, camelizeModelName } from "./association-types.js";
+import { associationModelReference, camelizeModelName } from "./association-types.js";
 import { readScopeResolution } from "./shared/index.js";
 
 /**
@@ -85,7 +85,7 @@ function callbackNameFromArg(arg: AstNode): string | null {
  * class-body macro call, selected by the macro entry's declarative `emits`
  * descriptor (dsl/types.ts). Replaces the four former per-category `if`
  * branches in {@link collectRubyCalls} — each arm is lifted VERBATIM from the
- * branch it supersedes (reusing the same `extract*` / `associationModelConstant`
+ * branch it supersedes (reusing the same `extract*` / `associationModelReference`
  * helpers), so the pushed `{receiver, member}` shapes, the per-shape skip
  * guards, and the push order are byte-identical. `node` is the `call` /
  * `method_call` AST node; `out` accumulates the file's CallRefs.
@@ -177,9 +177,15 @@ export function emitDslEdges(node: AstNode, emits: RubyDslEmits, startLine: numb
     }
     // `has_many :posts` associations — model constant → {receiver:C, member:C} (duzy).
     case "model-constant-ref": {
-      const model = associationModelConstant(node);
+      const model = associationModelReference(node);
       if (model !== null) {
-        out.push({ callText: node.text, receiver: model, member: model, startLine });
+        out.push({
+          callText: node.text,
+          receiver: model.name,
+          member: model.name,
+          startLine,
+          ...(model.rootAnchored ? { absoluteConstant: true as const } : {}),
+        });
       }
     }
   }

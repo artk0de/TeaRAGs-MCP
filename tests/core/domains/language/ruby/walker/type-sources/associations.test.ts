@@ -322,3 +322,52 @@ describe("rubyAssociationTypeSource — attribute cast (attribute-cast)", () => 
     expect(map["Firm#token"]).toEqual({ form: "instance", name: "Encrypted" });
   });
 });
+
+describe("rooted literals stay pending until declaration lookup (F1h)", () => {
+  it("A1: compact declaring owner retains a canonical rooted return reference", () => {
+    const facts = returnFacts("class Crm::Import\n  belongs_to :firm, class_name: '::Firm'\nend\n");
+    expect(facts).toContainEqual({
+      kind: "return",
+      source: "associations",
+      symbolScope: ["Crm", "Import"],
+      methodName: "firm",
+      type: { form: "instance", name: "Firm", rootAnchored: true },
+    });
+  });
+  it.each(["has_many", "has_and_belongs_to_many"])("A2: %s retains a rooted collection reference", (macro) => {
+    expect(returnFacts(`class Reader\n  ${macro} :hubs, class_name: '::Hub'\nend\n`)[0]?.type).toEqual({
+      form: "container",
+      element: { form: "instance", name: "Hub", rootAnchored: true },
+    });
+  });
+  it("A2: rooted has_one keeps its singular model shape", () => {
+    expect(returnFacts("class Reader\n  has_one :hub, class_name: '::Hub'\nend\n")[0]?.type).toEqual({
+      form: "instance",
+      name: "Hub",
+      rootAnchored: true,
+    });
+  });
+  it("A3: interpolation is not a literal, even when its first string fragment is a constant", () => {
+    expect(returnFacts('class Reader\n  belongs_to :hub, class_name: "::Hub#{suffix}"\nend\n')).toEqual([]);
+  });
+  it("rooted facts never enter the walker's early flat, ivar or local type channels", () => {
+    const out = extractFromRubyFile(
+      makeInput(`class Reader
+  belongs_to :hub, class_name: '::Hub'
+  def initialize
+    @target = hub
+  end
+  def run
+    value = hub
+    value.ping
+  end
+end
+`),
+    );
+    expect(out.structuredReturnTypes?.["Reader#hub"]).toEqual({ form: "instance", name: "Hub", rootAnchored: true });
+    expect(out.functionReturnTypes?.hub).toBeUndefined();
+    expect(out.classFieldTypes?.Reader?.["@target"]).toBeUndefined();
+    expect(out.associationTypes?.Reader?.hub).toBeUndefined();
+    expect(out.chunks.flatMap((chunk) => chunk.localBindings?.value ?? [])).toEqual([]);
+  });
+});

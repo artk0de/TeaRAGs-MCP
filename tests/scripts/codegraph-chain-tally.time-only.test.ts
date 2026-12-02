@@ -1697,3 +1697,326 @@ end
     expect(fields.ExtendReader).toBeUndefined();
   });
 });
+
+describe("rooted association literals and canonical caller declarations (F1h)", () => {
+  let corpus: string;
+  let harness: Awaited<ReturnType<typeof run>>;
+  let returns: Record<string, unknown> = {};
+  const typeSnapshots: unknown[] = [];
+  const edgesAt = (file: string, text: string) =>
+    harness.rows
+      .filter((row) => row.relPath === file && row.callText === text)
+      .flatMap((row) =>
+        row.runnerEdges.map((edge) => [edge.targetSymbolId, edge.edgeKind ?? "exact", edge.confidence ?? 1]),
+      );
+  beforeAll(async () => {
+    corpus = mkdtempSync(join(tmpdir(), "f1h-rooted-associations-"));
+    const write = (path: string, code: string) => {
+      const full = join(corpus, path);
+      mkdirSync(dirname(full), { recursive: true });
+      writeFileSync(full, code);
+    };
+    write(
+      "lib/service_entry.rb",
+      `module ServiceEntry
+  def self.call(*args, **kwargs)
+    new(*args, **kwargs).call
+  end
+  def call
+    perform
+  end
+end
+`,
+    );
+    write("app/models/firm.rb", "class Firm\n  def license_type; :full; end\nend\n");
+    write("app/models/user.rb", "class User\n  def active?; true; end\nend\n");
+    write("app/models/other.rb", "class Other\n  def license_type; :other; end\n  def present?; false; end\nend\n");
+    write("app/models/another.rb", "class Another\n  def present?; false; end\nend\n");
+    write(
+      "app/models/producer.rb",
+      `class Producer < ApplicationRecord
+  belongs_to :firm, class_name: '::Firm'
+  belongs_to :user, class_name: '::User'
+  belongs_to :bare_firm, class_name: 'Firm'
+  has_many :firms, class_name: '::Firm'
+  has_and_belongs_to_many :users, class_name: '::User'
+  has_one :profile, class_name: '::Firm'
+end
+`,
+    );
+    write(
+      "app/models/crm/import.rb",
+      "class Crm::Import < ApplicationRecord\n  belongs_to :firm, class_name: '::Firm'\nend\n",
+    );
+    write("app/models/crm/contact_import.rb", "class Crm::ContactImport < Crm::Import\nend\n");
+    write("app/models/hub.rb", "class Hub\n  def ping; :root; end\nend\n");
+    write("app/models/nested/hub.rb", "class Nested::Hub\n  def ping; :nested; end\nend\n");
+    write("app/models/nested/firm.rb", "class Nested::Firm\n  def license_type; :nested; end\nend\n");
+    write("app/models/nested/missing.rb", "class Nested::Missing\n  def ping; :missing; end\nend\n");
+    write(
+      "app/models/nested/reader.rb",
+      `class Nested::Reader < ApplicationRecord
+  belongs_to :hub, class_name: '::Hub'
+  belongs_to :missing, class_name: '::Missing'
+  has_many :missing_many, class_name: '::Missing'
+  belongs_to :relative_firm, class_name: 'Nested::Firm'
+  def check
+    hub.ping
+    missing.ping
+  end
+end
+`,
+    );
+    write(
+      "app/models/broken.rb",
+      'class Broken < ApplicationRecord\n  belongs_to :hub, class_name: "::Hub#{suffix}"\nend\n',
+    );
+    for (const [owner, param, call] of [
+      ["Reader", "firm", "@firm.license_type"],
+      ["UserReader", "user", "@user.active?\n    @user.present?"],
+      ["MixedReader", "firm", "@firm.license_type"],
+    ]) {
+      write(
+        `app/${owner.toLowerCase()}.rb`,
+        `class ${owner}
+  include ServiceEntry
+  def initialize(${param})
+    @${param} = ${param}
+  end
+  def perform
+    ${call}
+  end
+end
+`,
+      );
+    }
+    write(
+      "app/seeds.rb",
+      `class Seeds
+  def perform
+    Reader.call(Firm.new)
+    Reader.call(Firm.new)
+    Reader.call(Firm.new)
+    Reader.call(Producer.first.firm)
+    Reader.call(unknown)
+    UserReader.call(User.new)
+    UserReader.call(User.new)
+    UserReader.call(User.new)
+    UserReader.call(User.new)
+    UserReader.call(Producer.first.user)
+    UserReader.call(unknown)
+    MixedReader.call(Producer.first.firm)
+    MixedReader.call(Nested::Reader.first.relative_firm)
+    MixedReader.call(unknown)
+    item = Crm::ContactImport.new
+    item.firm.license_type
+    producer = Producer.new
+    producer.bare_firm.license_type
+  end
+end
+`,
+    );
+    harness = await run(corpus, "ruby", null, Number.MAX_SAFE_INTEGER, true, true, {
+      timeOnly: true,
+      callerParams: true,
+      onSite: ({ ctx }) => {
+        returns = ctx.structuredReturnTypes ?? {};
+        typeSnapshots.push({
+          returns: ctx.structuredReturnTypes,
+          flat: ctx.functionReturnTypes,
+          fields: ctx.classFieldTypes,
+          unions: ctx.classFieldUnionTypes,
+          ivars: ctx.ivarTypes,
+          associations: ctx.associationTypes,
+          bindings: ctx.localBindings,
+        });
+      },
+    });
+  }, 60_000);
+  afterAll(() => {
+    rmSync(corpus, { recursive: true, force: true });
+  });
+
+  it("A1: a compact owner publishes its rooted association and a subclass inherits its final edge", () => {
+    expect(returns["Crm::Import#firm"]).toEqual({ form: "instance", name: "Firm" });
+    expect(edgesAt("app/seeds.rb", "item.firm.license_type")).toEqual([["Firm#license_type", "exact", 1]]);
+  });
+  it("A2: rooted collection macros preserve their element type and has_one stays singular", () => {
+    expect(returns["Producer#firms"]).toEqual({ form: "container", element: { form: "instance", name: "Firm" } });
+    expect(returns["Producer#users"]).toEqual({ form: "container", element: { form: "instance", name: "User" } });
+    expect(returns["Producer#profile"]).toEqual({ form: "instance", name: "Firm" });
+  });
+  it("A3: an interpolated rooted class_name supplies no type or model reference", () => {
+    expect(returns["Broken#hub"]).toBeUndefined();
+    expect(
+      harness.rows
+        .filter((row) => row.relPath === "app/models/broken.rb" && row.callText.includes("class_name"))
+        .flatMap((row) => row.runnerEdges),
+    ).toEqual([]);
+  });
+  it("A4: a rooted macro emits its model-constant-ref edge", () => {
+    expect(
+      harness.rows
+        .filter(
+          (row) =>
+            row.relPath === "app/models/producer.rb" && row.callText === "belongs_to :firm, class_name: '::Firm'",
+        )
+        .flatMap((row) =>
+          row.runnerEdges.map((edge) => [edge.targetRelPath, edge.edgeKind ?? "exact", edge.confidence ?? 1]),
+        ),
+    ).toContainEqual(["app/models/firm.rb", "exact", 1]);
+  });
+  it("A5: the bare class_name control retains its final exact edge", () => {
+    expect(returns["Producer#bare_firm"]).toEqual({ form: "instance", name: "Firm" });
+    expect(edgesAt("app/seeds.rb", "producer.bare_firm.license_type")).toEqual([["Firm#license_type", "exact", 1]]);
+  });
+  it("B1/B3: absent root declarations publish neither singular nor collection facts or model edges", () => {
+    expect(returns["Nested::Reader#missing"]).toBeUndefined();
+    expect(returns["Nested::Reader#missing_many"]).toBeUndefined();
+    expect(
+      harness.rows
+        .filter((row) => row.relPath === "app/models/nested/reader.rb" && row.callText.includes("'::Missing'"))
+        .flatMap((row) => row.runnerEdges),
+    ).toEqual([]);
+  });
+  it("B2: the rooted association inside Nested reaches the root Hub, despite its nested namesake", () => {
+    expect(edgesAt("app/models/nested/reader.rb", "hub.ping")).toEqual([["Hub#ping", "exact", 1]]);
+  });
+  it("C1: Firm and rooted Firm produce one vote with four typed callers and one untyped caller", () => {
+    expect(harness.callerParamEvidence?.["Reader#initialize"]?.firm).toEqual({
+      types: [{ form: "instance", name: "Firm" }],
+      agreed: { form: "instance", name: "Firm" },
+      typedCallers: 4,
+      untypedCallers: 1,
+    });
+    expect(edgesAt("app/reader.rb", "@firm.license_type")).toEqual([["Firm#license_type", "exact", 1]]);
+  });
+  it("C2: User and rooted User agree with five typed callers and leave no wrong present candidate", () => {
+    expect(harness.callerParamEvidence?.["UserReader#initialize"]?.user).toEqual({
+      types: [{ form: "instance", name: "User" }],
+      agreed: { form: "instance", name: "User" },
+      typedCallers: 5,
+      untypedCallers: 1,
+    });
+    expect(edgesAt("app/userreader.rb", "@user.active?")).toEqual([["User#active?", "exact", 1]]);
+    expect(edgesAt("app/userreader.rb", "@user.present?")).toEqual([]);
+  });
+  it("C3: rooted Firm and a relative reference to Nested::Firm remain different declarations", () => {
+    const evidence = harness.callerParamEvidence?.["MixedReader#initialize"]?.firm;
+    expect(evidence?.types).toEqual(
+      expect.arrayContaining([
+        { form: "instance", name: "Firm" },
+        { form: "instance", name: "Nested::Firm" },
+      ]),
+    );
+    expect(evidence?.agreed).toBeUndefined();
+  });
+  it("C4: every observed run-state type channel publishes names without a leading root marker", () => {
+    const rooted: string[] = [];
+    const visit = (value: unknown): void => {
+      if (typeof value === "string" && value.startsWith("::")) rooted.push(value);
+      else if (Array.isArray(value)) value.forEach(visit);
+      else if (value !== null && typeof value === "object") Object.values(value).forEach(visit);
+    };
+    typeSnapshots.forEach(visit);
+    visit(harness.callerParamEvidence);
+    expect(rooted).toEqual([]);
+  });
+});
+
+describe("rooted association literal final receiver flows (M12 M27 M47)", () => {
+  let corpus: string;
+  let rows: Awaited<ReturnType<typeof run>>["rows"];
+  beforeAll(async () => {
+    corpus = mkdtempSync(join(tmpdir(), "f1h-rooted-real-sites-"));
+    const write = (path: string, code: string) => {
+      const full = join(corpus, path);
+      mkdirSync(dirname(full), { recursive: true });
+      writeFileSync(full, code);
+    };
+    write(
+      "lib/service_entry.rb",
+      `module ServiceEntry
+  def self.call(*args, **kwargs); new(*args, **kwargs).call; end
+  def call; perform; end
+end
+`,
+    );
+    write("app/models/firm.rb", "class Firm\n  def site_enabled?; true; end\n  def clients; []; end\nend\n");
+    write("app/models/other.rb", "class Other\n  def site_enabled?; false; end\n  def clients; []; end\nend\n");
+    write(
+      "app/models/nested/firm.rb",
+      "class Nested::Firm\n  def site_enabled?; false; end\n  def clients; []; end\nend\n",
+    );
+    for (const [path, owner] of [
+      ["growth_billing/custom_domain", "GrowthBilling::CustomDomain"],
+      ["crm/import", "Crm::Import"],
+      ["workflow/pipeline", "Workflow::Pipeline"],
+    ]) {
+      write(
+        `app/models/${path}.rb`,
+        `class ${owner} < ApplicationRecord\n  belongs_to :firm, class_name: '::Firm'\nend\n`,
+      );
+    }
+    write("app/models/crm/contact_import.rb", "class Crm::ContactImport < Crm::Import\nend\n");
+    write(
+      "app/helper.rb",
+      `module CustomDomainsHelper
+  def redirection_works?(custom_domain)
+    organization = custom_domain.firm
+    organization.site_enabled?
+  end
+end
+`,
+    );
+    for (const [owner, param] of [
+      ["ContactImportProcess", "import"],
+      ["StageClientsBatch", "pipeline"],
+    ]) {
+      write(
+        `app/${param}_service.rb`,
+        `class ${owner}
+  include ServiceEntry
+  def initialize(${param}); @${param} = ${param}; end
+  def perform
+    organization = @${param}.firm
+    organization.clients
+  end
+end
+`,
+      );
+    }
+    write(
+      "app/entry.rb",
+      `class Entry
+  include CustomDomainsHelper
+  def run
+    redirection_works?(GrowthBilling::CustomDomain.new)
+    ContactImportProcess.call(Crm::ContactImport.new)
+    StageClientsBatch.call(Workflow::Pipeline.new)
+  end
+end
+`,
+    );
+    ({ rows } = await run(corpus, "ruby", null, Number.MAX_SAFE_INTEGER, true, true, {
+      timeOnly: true,
+      callerParams: true,
+    }));
+  }, 60_000);
+  afterAll(() => {
+    rmSync(corpus, { recursive: true, force: true });
+  });
+  it.each([
+    ["M12", "app/helper.rb", "organization.site_enabled?", "Firm#site_enabled?"],
+    ["M27", "app/import_service.rb", "organization.clients", "Firm#clients"],
+    ["M47", "app/pipeline_service.rb", "organization.clients", "Firm#clients"],
+  ])("%s: a local assigned from the rooted association keeps the final exact edge", (_id, file, call, target) => {
+    expect(
+      rows
+        .filter((row) => row.relPath === file && row.callText === call)
+        .flatMap((row) =>
+          row.runnerEdges.map((edge) => [edge.targetSymbolId, edge.edgeKind ?? "exact", edge.confidence ?? 1]),
+        ),
+    ).toEqual([[target, "exact", 1]]);
+  });
+});

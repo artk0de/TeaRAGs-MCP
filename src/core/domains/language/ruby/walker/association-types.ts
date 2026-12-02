@@ -13,7 +13,7 @@
 import { createIdentifierRecord } from "../../../../contracts/identifier-record.js";
 import type { AstNode } from "../../../../contracts/types/ast.js";
 import { RUBY_DSL, singularizeAssociation } from "../dsl/index.js";
-import { readScopeResolution } from "./shared/index.js";
+import { readAssociationClassName, readScopeResolution, type AssociationModelReference } from "./shared/index.js";
 import { YARD_CONST } from "./type-sources/yard.js";
 
 /**
@@ -67,6 +67,21 @@ export function associationAccessorName(callNode: AstNode): string | null {
  * `null` when neither a usable `class_name:` string nor a leading symbol
  * argument is present — no model edge can be synthesised syntactically.
  */
+/** The model edge carries the same pending root reference as the type source. */
+export function associationModelReference(callNode: AstNode): AssociationModelReference | null {
+  const args =
+    callNode.childForFieldName("arguments") ?? callNode.children.find((child) => child.type === "argument_list");
+  for (const arg of args?.namedChildren ?? []) {
+    if (arg.type !== "pair" || arg.childForFieldName("key")?.text !== "class_name") continue;
+    const value = arg.childForFieldName("value");
+    if (value?.type === "string" || value?.type === "string_literal") {
+      return readAssociationClassName(value, YARD_CONST);
+    }
+  }
+  const name = associationModelConstant(callNode);
+  return name === null ? null : { name };
+}
+
 export function associationModelConstant(callNode: AstNode): string | null {
   const args = callNode.childForFieldName("arguments") ?? callNode.children.find((c) => c.type === "argument_list");
   if (!args) return null;
@@ -78,9 +93,9 @@ export function associationModelConstant(callNode: AstNode): string | null {
     const value = arg.childForFieldName("value");
     if (!value) continue;
     if (value.type === "string" || value.type === "string_literal") {
-      const inner = value.namedChildren.find((c) => c.type === "string_content");
-      const literal = inner ? inner.text : value.text.replace(/^["']|["']$/g, "");
-      return YARD_CONST.test(literal) ? literal : null;
+      const ref = readAssociationClassName(value, YARD_CONST);
+      // A per-file map cannot validate a root declared in another file.
+      return ref === null || ref.rootAnchored ? null : ref.name;
     }
     if (value.type === "constant") return value.text;
     if (value.type === "scope_resolution") return readScopeResolution(value);

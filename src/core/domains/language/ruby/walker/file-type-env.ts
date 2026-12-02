@@ -1,3 +1,4 @@
+import { hasAbsoluteTypeReference } from "../../../../contracts/absolute-type-ref.js";
 /**
  * The file-scoped type knowledge every later Ruby extraction step reads.
  *
@@ -31,6 +32,8 @@ import { RUBY_TYPE_SOURCE_ORDER, RubyTypeFactStore } from "./type-fact-store.js"
 import { INLINE_TYPE_SOURCES } from "./type-sources/index.js";
 
 export interface RubyFileTypeEnv {
+  /** Source references awaiting the run's declaration table; excluded from early inference. */
+  readonly pendingAssociationReturnTypes?: ReturnType<RubyTypeFactStore["structuredReturnTypesMap"]>;
   /** `localTypeTrackingEnabled()` for this run — the gate on every channel below. */
   readonly enabled: boolean;
   /** Declared type facts from `INLINE_TYPE_SOURCES`, indexed for chunk/method reads. */
@@ -53,7 +56,16 @@ export function buildRubyFileTypeEnv(input: RubyExtractInput, catalogue: RubyDsl
   // build the store once per file. When tracking is off, an empty store is used
   // so localBindingsForChunk / returnTypeByMethod return empty maps cheaply.
   const facts = trackTypes ? INLINE_TYPE_SOURCES.flatMap((s) => s.extract(input)) : [];
-  const store = RubyTypeFactStore.fromFacts(facts, RUBY_TYPE_SOURCE_ORDER);
+  const declaredStore = RubyTypeFactStore.fromFacts(facts, RUBY_TYPE_SOURCE_ORDER);
+  const pendingAssociationReturnTypes = Object.fromEntries(
+    Object.entries(declaredStore.structuredReturnTypesMap()).filter(([, ref]) => hasAbsoluteTypeReference(ref)),
+  );
+  const usableFacts = facts.filter((fact) => {
+    if (hasAbsoluteTypeReference(fact.type)) return false;
+    const key = `${fact.symbolScope.join("::")}${fact.classForm === true ? "." : "#"}${fact.methodName}`;
+    return fact.kind !== "return" || !(key in pendingAssociationReturnTypes);
+  });
+  const store = RubyTypeFactStore.fromFacts(usableFacts, RUBY_TYPE_SOURCE_ORDER);
   // Per-class Rails association map (B1): `class → accessor → modelType`. Drives
   // compound-receiver chain typing (`event.user.agents`) in the binding pass and
   // is surfaced on the FileExtraction so resolvers can read it run-global.
@@ -68,5 +80,12 @@ export function buildRubyFileTypeEnv(input: RubyExtractInput, catalogue: RubyDsl
   const attributeCastReturnTypes = RubyTypeFactStore.fromFacts(
     facts.filter((fact) => fact.source === "attribute-cast"),
   ).structuredReturnTypesMap();
-  return { enabled: trackTypes, store, associationTypes, ivarFieldTypes, attributeCastReturnTypes };
+  return {
+    enabled: trackTypes,
+    store,
+    associationTypes,
+    ivarFieldTypes,
+    attributeCastReturnTypes,
+    pendingAssociationReturnTypes,
+  };
 }

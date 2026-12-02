@@ -1,3 +1,4 @@
+import { hasAbsoluteTypeReference } from "../../../../../contracts/absolute-type-ref.js";
 /**
  * ActiveRecord association / scope RETURN-type source (G1a).
  *
@@ -30,7 +31,12 @@
 import type { AstNode } from "../../../../../contracts/types/ast.js";
 import type { RubyTypeRef } from "../../../../../contracts/types/language.js";
 import { ACTIVE_RECORD_COLUMN_VALUE_TYPES, RUBY_DSL, singularizeAssociation } from "../../dsl/index.js";
-import { readScopeResolution, type RubyExtractInput } from "../shared/index.js";
+import {
+  readAssociationClassName,
+  readScopeResolution,
+  type AssociationModelReference,
+  type RubyExtractInput,
+} from "../shared/index.js";
 import type { RubyInlineTypeSource, RubyTypeFact } from "./types.js";
 
 /** A constant name (`Foo`, `Acme::User`) — the accepted `class_name:` literal shape. */
@@ -77,16 +83,16 @@ function literalClassName(value: AstNode | null): string | null {
  * `class_name:` wins; otherwise the first symbol is camelized — singularized
  * first only for a collection shape (`has_many` / `habtm`), as Rails does.
  */
-function deriveAssociationModel(args: AstNode, shape: string): string | null {
-  let classNameModel: string | null | undefined; // undefined ⇒ no class_name: pair seen
-  let sourceTypeModel: string | null | undefined; // undefined ⇒ no source_type: pair seen
+function deriveAssociationModel(args: AstNode, shape: string): AssociationModelReference | null {
+  let classNameModel: AssociationModelReference | null | undefined; // undefined ⇒ no class_name: pair seen
+  let sourceTypeModel: AssociationModelReference | null | undefined; // undefined ⇒ no source_type: pair seen
   for (const arg of args.namedChildren) {
     if (arg.type !== "pair") continue;
     const key = arg.childForFieldName("key");
     const value = arg.childForFieldName("value");
     if (key?.text === "polymorphic" && value?.type === "true") return null; // no single static target
-    if (key?.text === "class_name") classNameModel = literalClassName(value);
-    if (key?.text === "source_type") sourceTypeModel = literalClassName(value);
+    if (key?.text === "class_name") classNameModel = readAssociationClassName(value, RUBY_CONST);
+    if (key?.text === "source_type") sourceTypeModel = readAssociationClassName(value, RUBY_CONST);
   }
   if (classNameModel !== undefined) return classNameModel; // present: literal wins, non-literal silences
   // A `through:` over a polymorphic source names its class in `source_type:`, not the reader.
@@ -96,7 +102,7 @@ function deriveAssociationModel(args: AstNode, shape: string): string | null {
   // Rails: a collection's class is `name.singularize.camelize`, a singular
   // association's `name.camelize` — `belongs_to :status` is `Status`, not `Statu`.
   const model = camelizeModel(shape === "association-collection" ? singularizeAssociation(sym) : sym);
-  return model.length > 0 ? model : null;
+  return model.length > 0 ? { name: model } : null;
 }
 
 /**
@@ -157,7 +163,7 @@ function returnTypeForShape(args: AstNode, shape: string, scope: readonly string
   }
   const model = deriveAssociationModel(args, shape);
   if (model === null) return undefined;
-  const modelRef: RubyTypeRef = { form: "instance", name: model };
+  const modelRef: RubyTypeRef = { form: "instance", ...model };
   return shape === "association-collection" ? { form: "container", element: modelRef } : modelRef;
 }
 
@@ -267,7 +273,7 @@ function readerMap(facts: readonly RubyTypeFact[], pick: (type: RubyTypeRef) => 
   const out = new Map<string, string>();
   const conflicting = new Set<string>();
   for (const fact of facts) {
-    if (fact.kind !== "return") continue;
+    if (fact.kind !== "return" || hasAbsoluteTypeReference(fact.type)) continue;
     const name = pick(fact.type);
     if (name === null) continue;
     const key = `${fact.symbolScope.join("::")}#${fact.methodName}`;

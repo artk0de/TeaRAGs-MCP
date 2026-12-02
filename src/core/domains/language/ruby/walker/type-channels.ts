@@ -109,6 +109,8 @@ export function attachRubyTypeChannels(
     for (const [key, ref] of Object.entries(collectRubyIvarReaderReturnTypes(root, ivarFieldTypes))) {
       if (!(key in structuredReturnTypes)) structuredReturnTypes[key] = ref;
     }
+    // Persist pending references without allowing the file's early inference to consume them.
+    Object.assign(structuredReturnTypes, typeEnv.pendingAssociationReturnTypes);
     if (Object.keys(structuredReturnTypes).length > 0) out.structuredReturnTypes = structuredReturnTypes;
     if (Object.keys(typeEnv.attributeCastReturnTypes).length > 0) {
       out.attributeCastReturnTypes = typeEnv.attributeCastReturnTypes;

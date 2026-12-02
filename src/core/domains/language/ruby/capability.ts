@@ -286,7 +286,8 @@ export const capability: LanguageCapability = {
   // walker 15: caller-derived Ruby fields carry every nominal union arm to shared dispatch (bd 58rsl).
   // walker 16: incomplete caller evidence agrees after removing nominally covered votes (bd 58rsl).
   // walker 17: pending rooted returns materialize only against exact declarations (bd rseza).
-  versions: { chunking: 4, walker: 17, codegraphSchema: 2 },
+  // walker 18: rooted association literals publish canonical pending references (bd m99j1.2.8).
+  versions: { chunking: 4, walker: 18, codegraphSchema: 2 },
   // Ruby Style Guide: classes and modules CamelCase, methods and variables
   // snake_case, constants SCREAMING_SNAKE — though a constant naming a class or
   // module value is CamelCase, so pascal is accepted there too.
