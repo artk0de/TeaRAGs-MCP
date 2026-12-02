@@ -2020,3 +2020,153 @@ end
     ).toEqual([[target, "exact", 1]]);
   });
 });
+
+describe("receiver guards narrow only a contained union arm (55cz9)", () => {
+  let corpus: string;
+  let rows: Awaited<ReturnType<typeof run>>["rows"];
+  const edges = (owner: string, ordinal = 0) =>
+    rows
+      .filter((row) => row.relPath === `app/${owner}.rb` && row.callText === "@actor.assignments")
+      .at(ordinal)
+      ?.runnerEdges.map((edge) => [edge.targetSymbolId, edge.edgeKind ?? "exact", edge.confidence ?? 1]);
+  beforeAll(async () => {
+    corpus = mkdtempSync(join(tmpdir(), "f1h-receiver-guards-"));
+    const write = (path: string, code: string) => {
+      const full = join(corpus, path);
+      mkdirSync(dirname(full), { recursive: true });
+      writeFileSync(full, code);
+    };
+    write(
+      "lib/service_entry.rb",
+      `module ServiceEntry
+  def self.call(*args, **kwargs); new(*args, **kwargs).call; end
+  def call; perform; end
+end
+`,
+    );
+    for (const owner of ["Owner", "Employee", "Outsider"]) {
+      write(`app/models/${owner.toLowerCase()}.rb`, `class ${owner}\n  def assignments; []; end\nend\n`);
+    }
+    write("app/models/supervisor.rb", "class Supervisor < Owner\n  def assignments; []; end\nend\n");
+    write("app/models/nested/employee.rb", "module Nested; class Employee; def assignments; []; end; end; end\n");
+    const bodies: Record<string, string> = {
+      "Nested::CompactReader": "return [] unless @actor.is_a?(Employee)\n    @actor.assignments",
+      Guarded: "return [] unless @actor.is_a?(Employee)\n    @actor.assignments",
+      SuperclassReader: "return [] unless @actor.is_a?(Owner)\n    @actor.assignments",
+      LoopReader:
+        "return [] unless @actor.is_a?(Employee)\n    while pending?\n      @actor.assignments\n      @actor = next_actor\n    end",
+      ForReader: "return [] unless @actor.is_a?(Employee)\n    for @actor in people\n      @actor.assignments\n    end",
+      Uncontained: "return [] unless @actor.is_a?(Outsider)\n    @actor.assignments",
+      OtherReceiver: "return [] unless @other.is_a?(Employee)\n    @actor.assignments",
+      Positive: "if @actor.is_a?(Employee)\n      @actor.assignments\n    end\n    @actor.assignments",
+      ElseReader: "if @actor.is_a?(Employee)\n      nil\n    else\n      @actor.assignments\n    end",
+      Reassigned: "return [] unless @actor.is_a?(Employee)\n    @actor = Owner.new\n    @actor.assignments",
+    };
+    for (const [owner, body] of Object.entries(bodies)) {
+      write(
+        `app/${owner.toLowerCase()}.rb`,
+        `class ${owner}
+  include ServiceEntry
+  def initialize(actor)
+    @actor = actor
+  end
+  def perform
+    ${body}
+  end
+end
+`,
+      );
+    }
+    write(
+      "app/local_reader.rb",
+      `class LocalReader
+  def perform(actor)
+    return unless actor.is_a?(Employee)
+    actor.assignments
+  end
+end
+`,
+    );
+    write(
+      "app/seeds.rb",
+      `class Seeds\n  def perform\n${Object.keys(bodies)
+        .flatMap((owner) => [`    ${owner}.call(Owner.new)`, `    ${owner}.call(Employee.new)`])
+        .join(
+          "\n",
+        )}\n    SuperclassReader.call(Supervisor.new)\n    LocalReader.new.perform(Owner.new)\n    LocalReader.new.perform(Employee.new)\n  end\nend\n`,
+    );
+    ({ rows } = await run(corpus, "ruby", null, Number.MAX_SAFE_INTEGER, true, true, {
+      timeOnly: true,
+      callerParams: true,
+    }));
+  }, 60_000);
+  afterAll(() => {
+    rmSync(corpus, { recursive: true, force: true });
+  });
+  it("a superclass guard keeps a contained subclass override", () => {
+    expect(edges("superclassreader")).toEqual(
+      expect.arrayContaining([
+        ["Owner#assignments", "cone", 0.5],
+        ["Supervisor#assignments", "cone", 0.5],
+      ]),
+    );
+    expect(edges("superclassreader")).toHaveLength(2);
+  });
+  it.each(["loopreader", "forreader"])("a guard outside %s does not survive repeated receiver writes", (owner) => {
+    expect(edges(owner)).toEqual(
+      expect.arrayContaining([
+        ["Owner#assignments", "cone", 0.5],
+        ["Employee#assignments", "cone", 0.5],
+      ]),
+    );
+    expect(edges(owner)).toHaveLength(2);
+  });
+  it("a compact owner does not open its containing namespace for a guard", () => {
+    expect(edges("nested::compactreader")).toEqual([["Employee#assignments", "exact", 1]]);
+  });
+  it("G1: return unless is_a? leaves Employee#assignments alone, never Owner#assignments", () => {
+    expect(edges("guarded")).toEqual([["Employee#assignments", "exact", 1]]);
+  });
+  it("G1 block form: the positive if body sees Employee alone", () => {
+    expect(edges("positive")).toEqual([["Employee#assignments", "exact", 1]]);
+  });
+  it("G2: a guard naming a type outside the union does not narrow", () => {
+    expect(edges("uncontained")).toEqual(
+      expect.arrayContaining([
+        ["Owner#assignments", "cone", 0.5],
+        ["Employee#assignments", "cone", 0.5],
+      ]),
+    );
+    expect(edges("uncontained")).toHaveLength(2);
+  });
+  it("G3: a guard on another receiver does not narrow actor", () => {
+    expect(edges("otherreceiver")).toEqual(
+      expect.arrayContaining([
+        ["Owner#assignments", "cone", 0.5],
+        ["Employee#assignments", "cone", 0.5],
+      ]),
+    );
+    expect(edges("otherreceiver")).toHaveLength(2);
+  });
+  it("the positive guard does not escape its block or enter its else branch", () => {
+    for (const found of [edges("positive", 1), edges("elsereader")]) {
+      expect(found).toEqual(
+        expect.arrayContaining([
+          ["Owner#assignments", "cone", 0.5],
+          ["Employee#assignments", "cone", 0.5],
+        ]),
+      );
+      expect(found).toHaveLength(2);
+    }
+  });
+  it("a reassignment invalidates an earlier receiver guard", () => {
+    expect(edges("reassigned")).toEqual([["Owner#assignments", "exact", 1]]);
+  });
+  it("a local parameter union obeys the same early-return guard", () => {
+    expect(
+      rows
+        .find((row) => row.relPath === "app/local_reader.rb" && row.callText === "actor.assignments")
+        ?.runnerEdges.map((edge) => [edge.targetSymbolId, edge.edgeKind ?? "exact", edge.confidence ?? 1]),
+    ).toEqual([["Employee#assignments", "exact", 1]]);
+  });
+});

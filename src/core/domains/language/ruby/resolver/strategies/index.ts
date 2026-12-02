@@ -68,3 +68,4 @@ export {
   pinnedOrFrameworkMiss,
 } from "./ruby-type-member-lookup.js";
 export { resolveZeitwerkConstant, constantToFilePath, snakeCase } from "./zeitwerk.js";
+export { linearizeAncestors } from "./ancestor-linearization.js";

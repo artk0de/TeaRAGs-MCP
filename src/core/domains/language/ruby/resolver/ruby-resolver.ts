@@ -60,6 +60,7 @@ import {
 } from "../../kernel/index.js";
 import { ZEITWERK_PREFIX } from "../zeitwerk-import-marker.js";
 import { typeOfRubyCallArgument } from "./call-argument-type.js";
+import { withRubyReceiverGuard } from "./receiver-guard.js";
 import { rubyResidualExclusion } from "./residual-exclusion.js";
 import { RubyExternalVocabulary } from "./ruby-external-vocabulary.js";
 import {
@@ -159,13 +160,14 @@ export class RubyCallResolver implements CallResolver {
       const files = [...new Set(declarations.map((def) => def.relPath))];
       return files.length === 1 ? { targetRelPath: files[0], targetSymbolId: null } : null;
     }
-    const target = resolveViaChain(this.strategies, call, ctx);
+    const guardedCtx = withRubyReceiverGuard(call, ctx);
+    const target = resolveViaChain(this.strategies, call, guardedCtx);
     if (target === null) return null;
     // DEFECT 2 G4: central post-resolution refinement — a resolved self-dispatch
     // template node reached via a typed-instance receiver narrows to the entry's
     // concrete `Type#hook`. Strictly additive; any miss keeps `target` (see
     // template-redirect.ts). Constant-entry (v1/v2) narrowing is unaffected.
-    return redirectSelfDispatchTemplate(target, call, ctx, this.mode);
+    return redirectSelfDispatchTemplate(target, call, guardedCtx, this.mode);
   }
 
   /**
@@ -176,7 +178,7 @@ export class RubyCallResolver implements CallResolver {
    * `RubyExternalVocabulary`.
    */
   targetsExternalImport(call: CallRef, ctx: CallContext): boolean {
-    return this.externalClassifier.targetsExternal(call, ctx);
+    return this.externalClassifier.targetsExternal(call, withRubyReceiverGuard(call, ctx));
   }
 
   /**
@@ -213,7 +215,7 @@ export class RubyCallResolver implements CallResolver {
    * that text would have at the call — never the naming convention.
    */
   typeOfCallArgument(expr: string, call: CallRef, ctx: CallContext): TypeRef | undefined {
-    return typeOfRubyCallArgument(expr, call, ctx);
+    return typeOfRubyCallArgument(expr, call, withRubyReceiverGuard(call, ctx));
   }
 
   /** A residual Rails framework member on an untyped receiver: only the overrides it reaches (bd 2m83f.48). */
@@ -230,7 +232,10 @@ export class RubyCallResolver implements CallResolver {
    */
   receiverTyped(call: CallRef, ctx: CallContext): boolean {
     const { receiver } = call;
-    return receiver !== null && typeOfReceiver(receiver, call.startLine, ctx, call.startColumn) !== undefined;
+    return (
+      receiver !== null &&
+      typeOfReceiver(receiver, call.startLine, withRubyReceiverGuard(call, ctx), call.startColumn) !== undefined
+    );
   }
 
   residualReturnType(owner: string, member: string, ctx: CallContext): string | undefined {
@@ -240,7 +245,7 @@ export class RubyCallResolver implements CallResolver {
 
   /** Residual sites whose callee is a Rails-generated method (bd tea-rags-mcp-2m83f.34). */
   residualExclusion(call: CallRef, ctx: CallContext): ResidualExclusionRule | null {
-    return rubyResidualExclusion(call, ctx);
+    return rubyResidualExclusion(call, withRubyReceiverGuard(call, ctx));
   }
 
   /**
@@ -276,7 +281,7 @@ export class RubyCallResolver implements CallResolver {
    */
   resolveDispatch(call: CallRef, ctx: CallContext): DispatchFanoutOutcome {
     if (call.absoluteConstant) return { kind: "edges", edges: [] };
-    return resolveDispatchViaComponents(this.dispatchComponents, call, ctx);
+    return resolveDispatchViaComponents(this.dispatchComponents, call, withRubyReceiverGuard(call, ctx));
   }
 
   /**
