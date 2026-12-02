@@ -61,6 +61,54 @@ const edgesOf = (outcome: DispatchFanoutOutcome): DispatchEdge[] => {
   return outcome.edges;
 };
 
+describe("yeaf0: declared namesake families preserve receiver side and uncertainty", () => {
+  it.each(["instance", "class"] as const)("retains both possible %s families without unrelated members", (form) => {
+    const file = "app/families.rb";
+    const defs = ["First::Packet", "Second::Packet", "Shared::Base"].map((name) => ({
+      ...sym(name, name.split("::").at(-1)!, file, []),
+      symbolKind: "class" as const,
+    }));
+    const members = [
+      "Shared::Base#dispatch",
+      "Shared::Base.dispatch",
+      "Second::Packet#dispatch",
+      "Second::Packet.dispatch",
+      "Noise#dispatch",
+      "Noise.dispatch",
+    ];
+    const symbolTable = tableWith([
+      file,
+      [...defs, ...members.map((name) => sym(name, "dispatch", file, [name.split(/[.#]/)[0]]))],
+    ]);
+    const context = ctx({
+      symbolTable,
+      callerScope: ["Unrelated::Consumer"],
+      localCallBindings: { packet: "Factory.produce" },
+      structuredReturnTypes: { "Factory.produce": { form, name: "Packet" } },
+      classAncestors: { "First::Packet": ["Shared::Base"] },
+      classExtends: { "First::Packet": "Shared::Base" },
+    });
+    const result = edgesOf(
+      new RubyDynamicDispatchResolver(cfg).resolveDispatch(
+        { callText: "packet.dispatch", receiver: "packet", member: "dispatch", startLine: 3 },
+        context,
+      ),
+    );
+    const separator = form === "instance" ? "#" : ".";
+    expect(
+      result
+        .map((edge) => ({ kind: edge.edgeKind, target: edge.targetSymbolId, confidence: edge.confidence }))
+        .sort((a, b) => a.target!.localeCompare(b.target!)),
+    ).toEqual(
+      [`Second::Packet${separator}dispatch`, `Shared::Base${separator}dispatch`].map((target) => ({
+        kind: "dynamic",
+        target,
+        confidence: 0.25,
+      })),
+    );
+  });
+});
+
 describe("RubyDynamicDispatchResolver (wbj3 — dynamic receivers)", () => {
   const resolver = new RubyDynamicDispatchResolver(cfg);
 

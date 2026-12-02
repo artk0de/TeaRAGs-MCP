@@ -2530,3 +2530,140 @@ class Gateway; def self.get(address); address; end; end
     60_000,
   );
 });
+
+describe("declared bare receiver families retain inherited instance readers (yeaf0)", () => {
+  it.each([
+    [
+      "planned payment reminder",
+      "reminder = planned_payment.reminder",
+      "reminder.finished?",
+      "Readers::ReminderBase#finished?",
+    ],
+    [
+      "subscription contract data",
+      "subscription = Interface.firm_subscription.data",
+      "subscription&.purchased_licenses_count",
+      "Readers::DataBase#purchased_licenses_count",
+    ],
+    [
+      "token access reader",
+      "token = Interface.create_token_session",
+      "token.access_token",
+      "Readers::TokenBase#access_token",
+    ],
+    [
+      "token refresh reader",
+      "token = Interface.create_token_session",
+      "token.refresh_token",
+      "Readers::TokenBase#refresh_token",
+    ],
+    [
+      "manual action workflow",
+      "async_workflow = manual_automatching_action.async_operation",
+      "async_workflow.in_progress?",
+      "Readers::AsyncOperation#in_progress?",
+    ],
+    [
+      "suggest action workflow",
+      "async_workflow = document_checklist.suggest_items_ai_action.async_operation",
+      "async_workflow.in_progress?",
+      "Readers::AsyncOperation#in_progress?",
+    ],
+  ])(
+    "%s excludes unrelated and class-side namesakes",
+    async (_name, assignment, expression, target) => {
+      const corpus = mkdtempSync(join(tmpdir(), "chain-tally-declared-family-"));
+      try {
+        writeFileSync(
+          join(corpus, "fixture.rb"),
+          `
+module Interface
+  # @return [Result]
+  def self.firm_subscription; opaque; end
+  # @return [Result]
+  def self.create_token_session; opaque; end
+end
+class FlatReaders
+  # @return [Reminder]
+  def reminder; opaque; end
+  # @return [Data]
+  def data; opaque; end
+  # @return [AsyncOperation]
+  def async_operation; opaque; end
+end
+module Readers
+  class ReminderBase
+    def finished?; true; end
+  end
+  class Reminder < ReminderBase; end
+  class DataBase
+    def purchased_licenses_count; 1; end
+  end
+  class TokenBase
+    def access_token; "a"; end
+    def refresh_token; "r"; end
+  end
+  class Result < TokenBase
+    class Data < DataBase; end
+    class Nested
+      def access_token; "wrong nested owner"; end
+    end
+    def self.access_token; "class only"; end
+    def self.refresh_token; "class only"; end
+  end
+  class AsyncOperation
+    def in_progress?; true; end
+    def self.in_progress?; false; end
+  end
+end
+class Noise
+  def finished?; false; end
+  def purchased_licenses_count; 2; end
+  def access_token; "wrong"; end
+  def refresh_token; "wrong"; end
+  def in_progress?; false; end
+end
+class Consumer
+  def run(planned_payment, manual_automatching_action, document_checklist, unknown)
+    ${assignment}
+    ${expression}
+    unknown.access_token
+  end
+end
+`,
+        );
+        const harness = await run(corpus, "ruby", null, Number.MAX_SAFE_INTEGER, true, true, {
+          timeOnly: true,
+          callerParams: true,
+        });
+        const row = harness.rows.find((candidate) => candidate.callText === expression);
+        expect(row).toBeDefined();
+        expect(
+          row!.runnerEdges.map((edge) => ({
+            kind: edge.edgeKind ?? "exact",
+            target: edge.targetSymbolId,
+            confidence: edge.confidence ?? 1,
+          })),
+        ).toEqual([{ kind: "dynamic", target, confidence: 1 }]);
+        const untyped = harness.rows.find((candidate) => candidate.callText === "unknown.access_token");
+        expect(
+          untyped!.runnerEdges
+            .map((edge) => ({ kind: edge.edgeKind, target: edge.targetSymbolId, confidence: edge.confidence }))
+            .sort((a, b) => a.target!.localeCompare(b.target!)),
+        ).toEqual(
+          [
+            "Noise#access_token",
+            "Readers::Result.access_token",
+            "Readers::Result::Nested#access_token",
+            "Readers::TokenBase#access_token",
+          ]
+            .sort((a, b) => a.localeCompare(b))
+            .map((target) => ({ kind: "dynamic", target, confidence: 0.125 })),
+        );
+      } finally {
+        rmSync(corpus, { recursive: true, force: true });
+      }
+    },
+    60_000,
+  );
+});

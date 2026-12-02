@@ -1,6 +1,10 @@
 import type { CallContext, CallRef, SymbolDefinition } from "../../../../../contracts/types/codegraph.js";
 import type { RubyTypeRef } from "../../../../../contracts/types/language.js";
-import { DynamicDispatchResolver, EXPLICIT_RECEIVER_VISIBILITY_ACCESS } from "../../../kernel/index.js";
+import {
+  dispatchFanoutPolicyFor,
+  DynamicDispatchResolver,
+  EXPLICIT_RECEIVER_VISIBILITY_ACCESS,
+} from "../../../kernel/index.js";
 import { RUBY_CORE_MEMBERS } from "../../dsl/index.js";
 import { railsVocabularyActive } from "./rails-vocabulary-gate.js";
 import { activeRecordRelationModel } from "./ruby-active-record-return-types.js";
@@ -14,6 +18,7 @@ import {
 import { frameworkAnswersMember } from "./ruby-type-member-lookup.js";
 import {
   collectAncestorChain,
+  collectResolvedAncestorChain,
   DYNAMIC_RECEIVER_CONFIDENCE_DEFAULT,
   enclosingTypeOf,
   isRubyWordLiteral,
@@ -169,6 +174,32 @@ function lookupWithinReceiverClassName(
 ): SymbolDefinition[] | null {
   if ((typed.form !== "instance" && typed.form !== "class") || isProjectDeclaredConstant(typed.name, ctx)) return null;
   const segment = lastConstantSegment(typed.name);
+  // A bare return spelling is ambiguous across declarations, not across every
+  // method owner. Keep the union of the declared families, including inherited
+  // readers whose owner's name does not contain the return spelling.
+  if (!typed.name.includes("::")) {
+    const declarations = lookupRubySymbolsByShortName(ctx, segment).filter((def) => def.symbolKind === "class");
+    // An uncertain bare spelling may narrow an existing fan, but cannot unlock
+    // a fan the population policy already rejected as too ambiguous.
+    if (
+      declarations.length > 0 &&
+      found.length <=
+        dispatchFanoutPolicyFor(ctx.symbolTable, { runScope: ctx.runScope, population: RUBY_FANOUT_POPULATION }).cap
+    ) {
+      const side = typed.form === "instance" ? "instance" : "unscoped";
+      const owners = new Set(
+        declarations.flatMap((def) => [
+          def.symbolId,
+          ...collectResolvedAncestorChain(def.symbolId, ctx, new Set(), side),
+        ]),
+      );
+      const separator = typed.form === "instance" ? "#" : ".";
+      const reachable = found.filter((def) => owners.has(enclosingTypeOf(def.symbolId) ?? ""));
+      // Flat facts can come from an unrelated definition of the producer. If
+      // no family answers the member, that conflicting fact cannot erase a fan.
+      return reachable.length === 0 ? null : reachable.filter((def) => def.symbolId.includes(separator));
+    }
+  }
   const ownerSegments = (def: SymbolDefinition): string[] => (enclosingTypeOf(def.symbolId) ?? "").split("::");
   const own = found.filter((def) => ownerSegments(def).includes(segment));
   if (own.length === 0) return null;
