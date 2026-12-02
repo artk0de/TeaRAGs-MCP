@@ -110,7 +110,7 @@ describe("UnionDispatchResolver (K2)", () => {
 
   it("emits one edge per distinct target symbol", () => {
     const r = new UnionDispatchResolver(portsTyping(union(instance("A"), instance("A"))), lookupOver(targets), 8);
-    expect(edgesOf(r, call("x"))).toEqual([cone("app/a.rb", "A#run", 1)]);
+    expect(edgesOf(r, call("x"))).toEqual([{ ...cone("app/a.rb", "A#run", 1), edgeKind: "exact" }]);
   });
 
   it("returns empty when the resolved targets exceed coneMax, and fans out at exactly coneMax", () => {
@@ -124,5 +124,41 @@ describe("UnionDispatchResolver (K2)", () => {
     expect(edgesOf(new UnionDispatchResolver(portsTyping(instance("A")), lookup, 8), call("x"))).toEqual([]);
     expect(edgesOf(new UnionDispatchResolver(portsTyping(null), lookup, 8), call("x"))).toEqual([]);
     expect(edgesOf(new UnionDispatchResolver(portsTyping(union(instance("A"))), lookup, 8), call(null))).toEqual([]);
+  });
+});
+
+describe("union agreement truthfulness (zb9l2)", () => {
+  it("F1 every nominal arm reaches the same one symbol: exact at one", () => {
+    const target = { targetRelPath: "app/actor.rb", targetSymbolId: "Actor#type" };
+    const resolver = new UnionDispatchResolver(
+      portsTyping(union(instance("Actor"), instance("Owner"))),
+      lookupOver({ "instance:Actor#type": target, "instance:Owner#type": target }),
+      8,
+    );
+    expect(edgesOf(resolver, call("actor", "type"))).toEqual([
+      { ...cone("app/actor.rb", "Actor#type", 1), edgeKind: "exact" },
+    ]);
+  });
+
+  it("F2 different target symbols remain cones with arm-share confidence", () => {
+    const resolver = new UnionDispatchResolver(
+      portsTyping(union(instance("A"), instance("B"))),
+      lookupOver(targets),
+      8,
+    );
+    expect(edgesOf(resolver, call("x"))).toEqual([cone("app/a.rb", "A#run", 0.5), cone("app/b.rb", "B#run", 0.5)]);
+  });
+
+  it.each([
+    ["Account", "String", "local?"],
+    ["System", "Actor", "id"],
+  ])("F3 only %s of %s answers %s: cone at one half", (present, absent, member) => {
+    const target = { targetRelPath: "app/model.rb", targetSymbolId: `${present}#${member}` };
+    const resolver = new UnionDispatchResolver(
+      portsTyping(union(instance(present), instance(absent))),
+      lookupOver({ [`instance:${present}#${member}`]: target }),
+      8,
+    );
+    expect(edgesOf(resolver, call("x", member))).toEqual([cone(target.targetRelPath, target.targetSymbolId, 0.5)]);
   });
 });

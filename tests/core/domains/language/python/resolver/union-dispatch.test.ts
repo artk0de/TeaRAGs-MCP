@@ -178,7 +178,37 @@ describe("PythonCallResolver.resolveDispatch — inferred subtype-arm union (m99
 
   it("collapses an inherited member onto the base's one edge", () => {
     expect(dispatchTargets(call("self.cursor()", "close"), ctx)).toEqual([
-      { target: "CursorWrapper#close", kind: "cone", confidence: 1 },
+      { target: "CursorWrapper#close", kind: "exact", confidence: 1 },
+    ]);
+  });
+});
+
+describe("Python union agreement truthfulness (zb9l2 F4)", () => {
+  const file = "app/actors.py";
+  const table = tableWith({ [file]: ["Base", "Base#shared", "Base#run", "Child", "Child#run", "Missing"] });
+  const context = (members: string[]): CallContext => ({
+    callerFile: file,
+    callerScope: [],
+    imports: [],
+    symbolTable: table,
+    classAncestors: { [`${file}::Child`]: ["Base"], [`${file}::Base`]: [], [`${file}::Missing`]: [] },
+    localBindings: { subject: [{ line: 1, type: members[0], typeRef: union(...members.map(instance)) }] },
+  });
+
+  it("F4 full inherited agreement is exact at one", () => {
+    expect(dispatchTargets(call("subject", "shared"), context(["Base", "Child"]))).toEqual([
+      { target: "Base#shared", kind: "exact", confidence: 1 },
+    ]);
+  });
+  it("F4 different symbols stay cones at one half", () => {
+    expect(dispatchTargets(call("subject", "run"), context(["Base", "Child"]))).toEqual([
+      { target: "Base#run", kind: "cone", confidence: 0.5 },
+      { target: "Child#run", kind: "cone", confidence: 0.5 },
+    ]);
+  });
+  it("F4 a missing arm keeps cone uncertainty at one half", () => {
+    expect(dispatchTargets(call("subject", "shared"), context(["Base", "Missing"]))).toEqual([
+      { target: "Base#shared", kind: "cone", confidence: 0.5 },
     ]);
   });
 });

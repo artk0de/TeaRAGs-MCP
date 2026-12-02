@@ -66,7 +66,7 @@ export class UnionDispatchResolver implements DispatchResolverComponent {
       sourceSymbolId: null,
       targetRelPath: target.targetRelPath,
       targetSymbolId: target.targetSymbolId,
-      edgeKind: "cone",
+      edgeKind: target.arms === arms.length ? "exact" : "cone",
       confidence: target.arms / arms.length,
     }));
   }

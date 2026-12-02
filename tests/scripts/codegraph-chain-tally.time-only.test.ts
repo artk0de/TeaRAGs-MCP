@@ -1558,6 +1558,6 @@ end
         kind: edge.edgeKind,
         confidence: edge.confidence,
       })),
-    ).toEqual([{ target: "Actor#type", kind: "cone", confidence: 1 }]);
+    ).toEqual([{ target: "Actor#type", kind: "exact", confidence: 1 }]);
   });
 });

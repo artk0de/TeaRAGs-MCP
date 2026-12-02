@@ -5,8 +5,8 @@
       "digest": "sha256:bc14b53f8c5fdad6429ab9d28f5e651fb7e3d618819d1887c640d59cc30778ab"
     },
     "walker": {
-      "version": 8,
-      "digest": "sha256:b8252e7e4cc1e6a49c05e5c152b1ac7f6ac64cd534876f7b8831b8cdb04cb2ba"
+      "version": 9,
+      "digest": "sha256:942fe0c71bf167bbd04eb8f8f10e138e18044fdc435247d58fbddf66949be5f2"
     }
   },
   "bash": {
