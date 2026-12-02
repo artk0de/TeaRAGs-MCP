@@ -40,6 +40,9 @@ export function attachRubyTypeChannels(
   catalogue: RubyDslCatalogue,
 ): void {
   const { enabled: trackTypes, store, associationTypes, ivarFieldTypes } = typeEnv;
+  if (typeEnv.associationDeclarationScopes !== undefined) {
+    out.associationDeclarationScopes = typeEnv.associationDeclarationScopes;
+  }
   // `functionReturnTypes` — same channel the Go walker fills. Two sources merged
   // (last-write wins → YARD explicit annotation beats body inference):
   //   1. Body inference: last-expression constructor (`def build; Widget.new; end`).

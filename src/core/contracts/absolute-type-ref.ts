@@ -78,7 +78,10 @@ export function materializeDeclarationTypeReference(
 
 /** Preserve association lookup origin without changing the walker's public type objects. */
 export function withAssociationDeclarationScopes(
-  extraction: Pick<FileExtraction, "language" | "structuredReturnTypes" | "associationTypes">,
+  extraction: Pick<
+    FileExtraction,
+    "language" | "structuredReturnTypes" | "associationTypes" | "associationDeclarationScopes"
+  >,
 ): Record<string, TypeRef> | undefined {
   const source = extraction.structuredReturnTypes;
   if (extraction.language !== "ruby" || source === undefined || extraction.associationTypes === undefined) {
@@ -96,10 +99,10 @@ export function withAssociationDeclarationScopes(
     return ref;
   };
   for (const [owner, readers] of Object.entries(extraction.associationTypes)) {
-    if (!owner.includes("::")) continue;
     for (const [reader, model] of Object.entries(readers)) {
       if (model.includes("::")) continue;
       const key = `${owner}#${reader}`;
+      if (extraction.associationDeclarationScopes?.[key] !== owner) continue;
       const ref = source[key];
       if (ref === undefined) continue;
       const scoped = annotate(ref, model, owner);

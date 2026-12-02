@@ -32,6 +32,7 @@ import { RUBY_TYPE_SOURCE_ORDER, RubyTypeFactStore } from "./type-fact-store.js"
 import { INLINE_TYPE_SOURCES } from "./type-sources/index.js";
 
 export interface RubyFileTypeEnv {
+  readonly associationDeclarationScopes?: Record<string, string>;
   /** Source references awaiting the run's declaration table; excluded from early inference. */
   readonly pendingAssociationReturnTypes?: ReturnType<RubyTypeFactStore["structuredReturnTypesMap"]>;
   /** `localTypeTrackingEnabled()` for this run — the gate on every channel below. */
@@ -69,7 +70,17 @@ export function buildRubyFileTypeEnv(input: RubyExtractInput, catalogue: RubyDsl
   // Per-class Rails association map (B1): `class → accessor → modelType`. Drives
   // compound-receiver chain typing (`event.user.agents`) in the binding pass and
   // is surfaced on the FileExtraction so resolvers can read it run-global.
-  const associationTypes = trackTypes ? collectRubyAssociationTypes(input.tree.rootNode) : {};
+  const literalScopes: Record<string, string> = {};
+  const associationTypes = trackTypes ? collectRubyAssociationTypes(input.tree.rootNode, literalScopes) : {};
+  const winning = declaredStore.structuredReturnTypesMap();
+  const associationDeclarationScopes: Record<string, string> = {};
+  for (const fact of facts) {
+    if (fact.kind !== "return" || fact.source !== "associations") continue;
+    const key = `${fact.symbolScope.join("::")}#${fact.methodName}`;
+    if (literalScopes[key] !== undefined && winning[key] === fact.type) {
+      associationDeclarationScopes[key] = literalScopes[key];
+    }
+  }
   // `@ivar` field types (cai0 imass) — built HERE, ahead of the chunk pass, because
   // the known-target arg-hint pass reads them to type an `@ivar` ARGUMENT
   // (bd tea-rags-mcp-bvalc). Pure, so the position of the call is immaterial;
@@ -87,5 +98,6 @@ export function buildRubyFileTypeEnv(input: RubyExtractInput, catalogue: RubyDsl
     ivarFieldTypes,
     attributeCastReturnTypes,
     pendingAssociationReturnTypes,
+    ...(Object.keys(associationDeclarationScopes).length > 0 ? { associationDeclarationScopes } : {}),
   };
 }

@@ -68,16 +68,19 @@ export function associationAccessorName(callNode: AstNode): string | null {
  * argument is present — no model edge can be synthesised syntactically.
  */
 /** The model edge carries the same pending root reference as the type source. */
-export function associationModelReference(callNode: AstNode): AssociationModelReference | null {
+function associationClassNameValue(callNode: AstNode): AstNode | null {
   const args =
     callNode.childForFieldName("arguments") ?? callNode.children.find((child) => child.type === "argument_list");
-  for (const arg of args?.namedChildren ?? []) {
-    if (arg.type !== "pair" || arg.childForFieldName("key")?.text !== "class_name") continue;
-    const value = arg.childForFieldName("value");
-    if (value?.type === "string" || value?.type === "string_literal") {
-      return readAssociationClassName(value, YARD_CONST);
-    }
-  }
+  return (
+    args?.namedChildren
+      .find((arg) => arg.type === "pair" && arg.childForFieldName("key")?.text === "class_name")
+      ?.childForFieldName("value") ?? null
+  );
+}
+
+export function associationModelReference(callNode: AstNode): AssociationModelReference | null {
+  const value = associationClassNameValue(callNode);
+  if (value?.type === "string" || value?.type === "string_literal") return readAssociationClassName(value, YARD_CONST);
   const name = associationModelConstant(callNode);
   return name === null ? null : { name };
 }
@@ -148,7 +151,10 @@ const ASSOCIATION_SCOPE_STOPS: ReadonlySet<string> = new Set(["class", "module",
  * where the scope ends and why. Within-class conflict is last-write-wins
  * (source-order DFS).
  */
-export function collectRubyAssociationTypes(root: AstNode): Record<string, Record<string, string>> {
+export function collectRubyAssociationTypes(
+  root: AstNode,
+  literalScopes?: Record<string, string>,
+): Record<string, Record<string, string>> {
   const out: Record<string, Record<string, string>> = createIdentifierRecord();
   const walkScope = (node: AstNode, scope: string[]): void => {
     if (node.type === "class" || node.type === "module") {
@@ -175,7 +181,21 @@ export function collectRubyAssociationTypes(root: AstNode): Record<string, Recor
           if (method && isClassBodyForm && RUBY_ASSOCIATION_MACROS.has(method.text)) {
             const accessor = associationAccessorName(n);
             const model = associationModelConstant(n);
-            if (accessor !== null && model !== null) assocs[accessor] = model; // last-write-wins
+            if (accessor !== null && model !== null) {
+              assocs[accessor] = model; // last-write-wins
+              if (literalScopes !== undefined) {
+                const key = `${fq}#${accessor}`;
+                delete literalScopes[key];
+                const value = associationClassNameValue(n);
+                if (
+                  !model.includes("::") &&
+                  (value?.type === "string" || value?.type === "string_literal") &&
+                  value.namedChildren.every((child) => child.type === "string_content")
+                ) {
+                  literalScopes[key] = fq;
+                }
+              }
+            }
           }
         }
         for (const child of n.children) collectAssocs(child);

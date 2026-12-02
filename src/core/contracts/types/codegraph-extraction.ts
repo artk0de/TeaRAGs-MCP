@@ -122,6 +122,8 @@ export interface FileExtraction {
    * Plain Record (NOT Map) so the value round-trips through the NDJSON spill.
    */
   associationTypes?: Record<string, Record<string, string>>;
+  /** Winning explicit Ruby class_name literals: reader coordinate -> declaring owner; projected into persisted return references. */
+  associationDeclarationScopes?: Record<string, string>;
   /**
    * Optional per-class superclass + mixin map: `className → ancestor[]`.
    * Walkers populate this when the source declares an explicit inheritance

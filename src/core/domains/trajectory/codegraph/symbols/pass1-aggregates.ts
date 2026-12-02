@@ -58,7 +58,7 @@ type DerivedSliceField = "selfDispatchMethods" | "methodParamNames" | "typedClas
  * channel is a new source field here without an edit.
  */
 type Pass1AggregateSource = Omit<Pass1AggregateSlice, DerivedSliceField> &
-  Pick<FileExtraction, "chunks" | "classFieldTypes" | "associationTypes">;
+  Pick<FileExtraction, "chunks" | "classFieldTypes" | "associationTypes" | "associationDeclarationScopes">;
 
 /**
  * The parameter family's slice fields (bd tea-rags-mcp-39xca.15), exactly the

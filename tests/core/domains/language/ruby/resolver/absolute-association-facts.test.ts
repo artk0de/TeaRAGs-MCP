@@ -173,6 +173,7 @@ describe("rooted association replacements do not retain an older ready fact (rse
 describe("bare association declarations retain their owner before materialization (nlgnr)", () => {
   const source = (type: RubyTypeRef = { form: "instance", name: "Hub" }): FileExtraction => ({
     ...declaration(type),
+    associationDeclarationScopes: { "Nested::Reader#hub": "Nested::Reader" },
     associationTypes: { "Nested::Reader": { hub: "Hub" } },
   });
   it("projects source provenance into a copy, preserving the walker's type objects", async () => {
@@ -241,4 +242,30 @@ describe("bare association declarations retain their owner before materializatio
     await state.seal(async () => tableWith(false));
     expect(state.structuredReturnTypesFor("ruby")["Nested::Reader#hub"]).toEqual({ form: "instance", name: "Missing" });
   });
+});
+
+it("a bare association can name a constant nested directly in a top-level owner (nlgnr)", async () => {
+  const state = new CodegraphRunState();
+  const table = tableWith(true);
+  table.upsertFile("app/reader_hub.rb", [
+    {
+      symbolId: "Reader::Hub",
+      fqName: "Reader::Hub",
+      shortName: "Hub",
+      relPath: "app/reader_hub.rb",
+      scope: ["Reader"],
+      symbolKind: "class",
+    },
+  ]);
+  state.absorb(
+    {
+      ...declaration(),
+      structuredReturnTypes: { "Reader#hub": { form: "instance", name: "Hub" } },
+      associationTypes: { Reader: { hub: "Hub" } },
+      associationDeclarationScopes: { "Reader#hub": "Reader" },
+    },
+    [],
+  );
+  await state.seal(async () => table);
+  expect(state.structuredReturnTypesFor("ruby")["Reader#hub"]).toEqual({ form: "instance", name: "Reader::Hub" });
 });

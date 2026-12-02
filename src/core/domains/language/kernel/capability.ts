@@ -153,7 +153,8 @@ export const sharedVersions: LanguageSupportVersions = {
   // 10: absolute type references retain lookup provenance until declaration materialization (rseza).
   // 11: union agreement identifies a declaration by its file and symbol (zb9l2).
   // 12: association reference scope persists beside its canonical spelling until materialization (nlgnr).
-  walker: 12,
+  // 13: extraction merges retain explicit association declaration provenance (nlgnr).
+  walker: 13,
   codegraphSchema: 2,
 };
 

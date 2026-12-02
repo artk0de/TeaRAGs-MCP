@@ -2175,3 +2175,48 @@ end
     ).toEqual([["Employee#assignments", "exact", 1]]);
   });
 });
+
+describe("explicit association scope does not rewrite inferred model stubs (nlgnr)", () => {
+  it("keeps the exact user chain beside a namespaced maintenance stub", async () => {
+    const corpus = mkdtempSync(join(tmpdir(), "f1h-maintenance-stub-"));
+    try {
+      writeFileSync(
+        join(corpus, "fixture.rb"),
+        `class User
+  def setting_default_privacy; :public; end
+end
+class Other
+  def setting_default_privacy; :other; end
+end
+class Account < ApplicationRecord
+  has_one :user
+end
+module Maintenance
+  class User < ApplicationRecord; end
+  class Account < ApplicationRecord
+    has_one :user
+  end
+end
+class CredentialsController
+  def update
+    @account.user.setting_default_privacy
+  end
+end
+`,
+      );
+      const result = await run(corpus, "ruby", null, Number.MAX_SAFE_INTEGER, true, true, {
+        timeOnly: true,
+        callerParams: true,
+      });
+      expect(
+        result.rows
+          .filter((row) => row.callText === "@account.user.setting_default_privacy")
+          .flatMap((row) =>
+            row.runnerEdges.map((edge) => [edge.targetSymbolId, edge.edgeKind ?? "exact", edge.confidence ?? 1]),
+          ),
+      ).toEqual([["User#setting_default_privacy", "exact", 1]]);
+    } finally {
+      rmSync(corpus, { recursive: true, force: true });
+    }
+  });
+});

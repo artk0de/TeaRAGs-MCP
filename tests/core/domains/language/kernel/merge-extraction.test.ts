@@ -531,3 +531,14 @@ it("merges cast-only return facts from a facet without replacing the base declar
     "B#field": { form: "instance", name: "Additional" },
   });
 });
+
+it("preserves association declaration scopes across extraction passes with base priority (nlgnr)", () => {
+  const merged = mergeExtraction(baseExtraction({ associationDeclarationScopes: { "Reader#hub": "Reader" } }), {
+    associationDeclarationScopes: { "Reader#hub": "Wrong", "Nested::Reader#hub": "Nested::Reader" },
+  });
+  expect(merged.associationDeclarationScopes).toEqual({
+    "Reader#hub": "Reader",
+    "Nested::Reader#hub": "Nested::Reader",
+  });
+  expect(mergeExtraction(baseExtraction(), {}).associationDeclarationScopes).toBeUndefined();
+});

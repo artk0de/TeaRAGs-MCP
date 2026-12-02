@@ -371,3 +371,28 @@ end
     expect(out.chunks.flatMap((chunk) => chunk.localBindings?.value ?? [])).toEqual([]);
   });
 });
+
+describe("association declaration scope provenance (nlgnr)", () => {
+  it.each([
+    ["winning explicit literal", "belongs_to :firm, class_name: 'Firm'", true],
+    ["inferred association", "belongs_to :firm", false],
+    [
+      "same-name higher-priority YARD",
+      "belongs_to :firm, class_name: 'Firm'\n  # @return [Firm]\n  def firm; nil; end",
+      false,
+    ],
+  ])("records only %s", (_name, body, expected) => {
+    const extraction = extractFromRubyFile(makeInput(`class Nested::Reader < ApplicationRecord\n  ${body}\nend\n`));
+    expect(extraction.associationDeclarationScopes).toEqual(
+      expected ? { "Nested::Reader#firm": "Nested::Reader" } : undefined,
+    );
+    expect(extraction.structuredReturnTypes?.["Nested::Reader#firm"]).toEqual({ form: "instance", name: "Firm" });
+  });
+});
+
+it("an explicit literal retains a top-level owner's own constant namespace (nlgnr)", () => {
+  const extraction = extractFromRubyFile(
+    makeInput("class Reader < ApplicationRecord\n  belongs_to :hub, class_name: 'Hub'\nend\n"),
+  );
+  expect(extraction.associationDeclarationScopes).toEqual({ "Reader#hub": "Reader" });
+});
