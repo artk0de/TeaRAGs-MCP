@@ -82,11 +82,11 @@
   "ruby": {
     "chunking": {
       "version": 4,
-      "digest": "sha256:39b3f34ed420a0973ea2d78497ae52d56ba1b2e00d4084d2a89ed5c00eda8a20"
+      "digest": "sha256:1d584a05e469cf93702a1e1ff49506098e61f1b5fcaa75adcad19a03a4c1b5d8"
     },
     "walker": {
-      "version": 38,
-      "digest": "sha256:eae9b33e771d4124ae82ce7cd218f6a94f8f538330af7115f437d4835fecd3ac"
+      "version": 39,
+      "digest": "sha256:db17f61bbb818d1ba8239ea2cbcf2f0ba6f6de5dbd76df8e35635af4a2cc9135"
     }
   },
   "rust": {

@@ -45,6 +45,8 @@ export const RAILS_RUNTIME_BUILTINS: ReadonlySet<string> = new Set<string>([
   "helper_method",
   "layout",
   "rescue_from",
+  // ActiveRecord association introspection
+  "association",
   // ActiveSupport / i18n runtime
   "t",
   "l",
