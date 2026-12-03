@@ -304,7 +304,8 @@ export const capability: LanguageCapability = {
   // walker 33: bd tea-rags-mcp-x092p — normalized query-result guards retain framework ownership without changing inferred receiver types.
   // walker 34: single-host concern delegation is recorded before hook discovery (bd spei3).
   // walker 35 (bd tea-rags-mcp-1r591): positioned ||= write agreement types caller arguments and their ivars.
-  versions: { chunking: 4, walker: 35, codegraphSchema: 2 },
+  // walker 36 (bd tea-rags-mcp-1uqa8): bare calls in synthetic method children retain the class owner.
+  versions: { chunking: 4, walker: 36, codegraphSchema: 2 },
   // Ruby Style Guide: classes and modules CamelCase, methods and variables
   // snake_case, constants SCREAMING_SNAKE — though a constant naming a class or
   // module value is CamelCase, so pascal is accepted there too.

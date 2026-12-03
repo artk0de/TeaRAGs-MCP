@@ -56,7 +56,12 @@ export class RubyBareCallSymbolResolutionStrategy implements SymbolResolutionStr
       ctx.callerSymbolId !== undefined && !ctx.callerSymbolId.includes("#") && !ctx.callerSymbolId.includes(".")
         ? ctx.callerSymbolId
         : null;
-    const enclosing = classBodyEnclosing ?? (ctx.callerScope.length > 0 ? ctx.callerScope.join("::") : null);
+    // Synthetic DSL chunks inside a method append `#child` to the enclosing
+    // callable's id. The method name is a scope segment there, but it is not a
+    // Ruby namespace. The first callable separator still ends the type owner.
+    const nestedCallableOwner = ctx.callerSymbolId?.replace(/#part\d+$/, "").match(/^([^.#]+)[.#][^#]+#/)?.[1];
+    const enclosing =
+      classBodyEnclosing ?? nestedCallableOwner ?? (ctx.callerScope.length > 0 ? ctx.callerScope.join("::") : null);
     if (fallback.length > 1 && enclosing !== null) {
       // Per-hop FQ canonicalization (bd lawlq.3.4): `classAncestors` VALUES are
       // raw source text, so a mixin chain whose hops are namespaced would
