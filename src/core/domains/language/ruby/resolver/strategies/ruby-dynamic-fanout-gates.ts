@@ -37,7 +37,7 @@ import { receiverLooksLikeArRelationChain } from "./ruby-ar-relation-guard.js";
 import { resolveConventionReceiverTarget } from "./ruby-convention-receiver.js";
 import { ivarFieldOwnsReceiver, resolveIvarFieldTarget } from "./ruby-ivar-field.js";
 import { RubyRelationChainSymbolResolutionStrategy } from "./ruby-relation-chain.js";
-import { resolveBoundCallTarget } from "./ruby-return-type-binding.js";
+import { boundCallSuppressesFanout } from "./ruby-return-type-binding.js";
 import { resolveSelfClassTarget, selfClassReceiverType } from "./ruby-self-class.js";
 import { frameworkAnswersMember } from "./ruby-type-member-lookup.js";
 import { receiverChainTailIsExternal, receiverIsIndexAccess, resolveConstant, type ResolverConfig } from "./shared.js";
@@ -182,7 +182,7 @@ export class RubyExactPassAnswerProbe implements ExactChainAnswerProbe {
   }
 
   answers(call: CallRef, ctx: CallContext): boolean {
-    if (resolveBoundCallTarget(call, ctx, this.mode) !== null) return true;
+    if (boundCallSuppressesFanout(call, ctx, this.mode)) return true;
     if (resolveIvarFieldTarget(call, ctx, this.mode) !== null) return true;
     const selfClass = selfClassReceiverType(call, ctx);
     if (selfClass !== null && resolveSelfClassTarget(selfClass, call.member, ctx, this.mode) !== null) return true;

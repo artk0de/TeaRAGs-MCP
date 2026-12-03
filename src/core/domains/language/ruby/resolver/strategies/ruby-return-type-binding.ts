@@ -7,6 +7,7 @@ import type {
   SymbolResolutionTarget,
 } from "../../../../../contracts/types/codegraph.js";
 import type { SymbolResolutionOutcome, SymbolResolutionStrategy } from "../../../../../contracts/types/language.js";
+import { receiverWriteOf } from "./ruby-bound-call-return-types.js";
 import { declaredReturnTypeOf } from "./ruby-member-return-types.js";
 import { pinnedOrFrameworkMiss } from "./ruby-type-member-lookup.js";
 import { conventionReceiverType } from "./ruby-unbound-receiver-types.js";
@@ -68,11 +69,13 @@ function conventionCallResultTarget(
   return target?.targetSymbolId ? target : null;
 }
 
-export function resolveBoundCallTarget(
+const UNOWNED_CHAIN_FILE_ANSWER = Symbol("unowned chain file answer");
+
+function inspectBoundCall(
   call: CallRef,
   ctx: CallContext,
   mode: AmbiguousResolveMode,
-): SymbolResolutionTarget | null {
+): SymbolResolutionTarget | typeof UNOWNED_CHAIN_FILE_ANSWER | null {
   if (!call.receiver) return null;
   // A local holding an AR relation (bd tea-rags-mcp-89k7k.35.29): Rails sends
   // the member to the model's class, so a scope / class method declared there is
@@ -85,7 +88,16 @@ export function resolveBoundCallTarget(
   }
   const conventionTarget = conventionCallResultTarget(call, ctx, mode);
   if (conventionTarget) return conventionTarget;
-  const returnType = boundCallReturnType(call.receiver, ctx, call);
+  const spelling = identifierEntry(ctx.localCallBindings, call.receiver);
+  const write = spelling === undefined ? undefined : receiverWriteOf(call.receiver, spelling, ctx, call);
+  // A collection's build returns its element, not an arbitrary factory's
+  // result. Other chained calls keep their established resolution paths.
+  const chainedBuild =
+    spelling === "build" && write !== undefined && write.line < call.startLine && write.receiver.includes(".");
+  const positionedType = chainedBuild
+    ? typeOfReceiver(call.receiver, call.startLine, ctx, call.startColumn)
+    : undefined;
+  const returnType = positionedType ?? boundCallReturnType(call.receiver, ctx, call);
   // Container / union results are not threaded here — a member call on a relation
   // is the cone resolver's business, not a single-target binding.
   if (returnType?.form !== "class" && returnType?.form !== "instance") return null;
@@ -100,7 +112,25 @@ export function resolveBoundCallTarget(
   // only when that type declares `m`. A file-only answer means it does not —
   // the edge would be fabricated, so the pass stays silent.
   if (target?.targetSymbolId === null && isOwnAssignmentRightHandSide(call, ctx)) return null;
+  // A flat fact on the last link of an untyped chain can justify neither a
+  // file answer nor a new fan of unrelated methods.
+  if (target?.targetSymbolId === null && chainedBuild && positionedType === undefined) {
+    return UNOWNED_CHAIN_FILE_ANSWER;
+  }
   return target;
+}
+
+export function resolveBoundCallTarget(
+  call: CallRef,
+  ctx: CallContext,
+  mode: AmbiguousResolveMode,
+): SymbolResolutionTarget | null {
+  const answer = inspectBoundCall(call, ctx, mode);
+  return answer === UNOWNED_CHAIN_FILE_ANSWER ? null : answer;
+}
+
+export function boundCallSuppressesFanout(call: CallRef, ctx: CallContext, mode: AmbiguousResolveMode): boolean {
+  return inspectBoundCall(call, ctx, mode) !== null;
 }
 
 /**
