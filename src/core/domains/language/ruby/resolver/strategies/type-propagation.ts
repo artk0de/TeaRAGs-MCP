@@ -78,6 +78,7 @@ import {
   qualifyFactTypeName,
   receiverWriteOf,
 } from "./ruby-bound-call-return-types.js";
+import { coalescedCallResultType } from "./ruby-coalesced-call-result.js";
 import { rubyConsensusMemberType } from "./ruby-consensus-member-type.js";
 import { RUBY_DUCK_VOCAB } from "./ruby-duck-vocabulary.js";
 import { declaredReturnTypeOf, includerAgreement, returnTypeOf } from "./ruby-member-return-types.js";
@@ -618,6 +619,10 @@ function rubySingleHopType(
   // dotted receivers and ivars are already guarded above, and index-access
   // (`arr[0]`) is handled above. The explicit chain guard above is the only
   // structural guard needed.
+  const coalesced = callResultBindingsEnabled()
+    ? coalescedCallResultType(receiver, atLine, ctx, typeOfReceiver)
+    : undefined;
+  if (coalesced !== undefined) return coalesced.type;
   const binding = resolveLocalBinding(ctx.localBindings, receiver, atLine, atColumn);
   // ── Nullary self-call receiver (bd tea-rags-mcp-pr7fu) ───────────────────
   // An unbound lowercase identifier in receiver position is not a variable —
@@ -716,7 +721,9 @@ export function callResultRelationOwnsMember(call: CallRef, ctx: CallContext): b
   const writes = identifierEntry(ctx.localAssignmentLines, local);
   if (!writes) return false;
   const lastWrite = Math.max(...writes.filter((line) => line <= call.startLine));
-  const binding = identifierEntry(ctx.callResultBindings, local)?.find((entry) => entry.line === lastWrite);
+  const binding = identifierEntry(ctx.callResultBindings, local)?.find(
+    (entry) => !entry.coalesces && entry.line === lastWrite,
+  );
   if (binding?.unconditionalUntilLine === undefined || (binding.endLine ?? binding.line) >= call.startLine) {
     return false;
   }

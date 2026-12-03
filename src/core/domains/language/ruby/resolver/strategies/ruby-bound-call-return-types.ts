@@ -143,7 +143,7 @@ export function receiverWriteOf(
   const entries = identifierEntry(ctx.callResultBindings, receiver);
   if (entries === undefined) return undefined;
   let kept: CallResultBinding | undefined;
-  for (const entry of entries) if (kept === undefined || entry.line >= kept.line) kept = entry;
+  for (const entry of entries) if (!entry.coalesces && (kept === undefined || entry.line >= kept.line)) kept = entry;
   if (kept === undefined || localCallBindingSpelling(kept.callee) !== spelling) return undefined;
   if (
     site?.startColumn !== undefined &&
@@ -173,7 +173,7 @@ export function receiverWriteOf(
  * The fact was written in the receiver's class, so the receiver is the scope an
  * unqualified answer is qualified from.
  */
-function receiverCallReturnType(
+export function receiverCallReturnType(
   receiverType: NominalRubyTypeRef,
   member: string,
   ctx: CallContext,
@@ -267,7 +267,7 @@ export function isOwnAssignmentRightHandSide(
 /** The positioned write the chunk-wide entry keeps: the latest, the last one on a tie. */
 function keptCallResultBinding(entries: readonly CallResultBinding[]): CallResultBinding | undefined {
   let kept: CallResultBinding | undefined;
-  for (const entry of entries) if (kept === undefined || entry.line >= kept.line) kept = entry;
+  for (const entry of entries) if (!entry.coalesces && (kept === undefined || entry.line >= kept.line)) kept = entry;
   return kept;
 }
 
@@ -278,7 +278,7 @@ function latestCallResultBindingAbove(
 ): CallResultBinding | undefined {
   let above: CallResultBinding | undefined;
   for (const entry of entries) {
-    if (entry.line >= line) continue;
+    if (entry.coalesces || entry.line >= line) continue;
     if (above === undefined || entry.line >= above.line) above = entry;
   }
   return above;

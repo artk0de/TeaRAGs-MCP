@@ -46,7 +46,9 @@ function conventionCallResultTarget(
   const writes = identifierEntry(ctx.localAssignmentLines, local);
   if (!writes) return null;
   const lastWrite = Math.max(...writes.filter((line) => line <= call.startLine));
-  const binding = identifierEntry(ctx.callResultBindings, local)?.find((entry) => entry.line === lastWrite);
+  const binding = identifierEntry(ctx.callResultBindings, local)?.find(
+    (entry) => !entry.coalesces && entry.line === lastWrite,
+  );
   if (
     binding?.unconditionalUntilLine === undefined ||
     call.startLine > binding.unconditionalUntilLine ||

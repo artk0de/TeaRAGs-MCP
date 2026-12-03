@@ -358,6 +358,8 @@ function outranksOnSameLine(binding: LocalBinding, best: LocalBinding): boolean 
  * second channel rather than a widening of the first.
  */
 export interface CallResultBinding {
+  /** Ruby ||= keeps the previous value or the RHS; neither write alone is decisive. */
+  readonly coalesces?: true;
   /** 1-based line of the assignment. */
   readonly line: number;
   /** The callee as written, arguments stripped: `Repo.from_session`, `self.factory.build`, `make`. */

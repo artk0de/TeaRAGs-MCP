@@ -516,24 +516,28 @@ export function collectRubyCallResultBindingsForChunk(
   const out: Record<string, CallResultBinding[]> = createIdentifierRecord();
   const methodLocals = new Map<number, ReadonlySet<string>>();
   walk(root, (node) => {
-    if (node.type !== "assignment") return;
+    const coalesces = node.type === "operator_assignment" && node.childForFieldName("operator")?.text === "||=";
+    if (node.type !== "assignment" && !coalesces) return;
     const line = node.startPosition.row + 1;
     if (line < startLine || line > endLine) return;
     const lhs = node.childForFieldName("left");
     const rhs = node.childForFieldName("right");
     if (lhs?.type !== "identifier" || !rhs) return;
+    // Extend only an existing positioned call-result local. Constructor-only
+    // locals keep their native binding channel; this is evidence for a join.
+    if (coalesces && out[lhs.text] === undefined) return;
     // A paren-less `copy = dup` / `result = collection_items` parses as an
     // identifier, not a call (bd m99j1.1.91, 89k7k.35.29).
-    if (rhs.type === "identifier") {
+    if (!coalesces && rhs.type === "identifier") {
       if (RUBY_SELF_COPY_METHODS.has(rhs.text) || isNullarySelfCall(rhs, methodLocals)) {
         (out[lhs.text] ??= []).push({ line, endLine: node.endPosition.row + 1, callee: rhs.text });
       }
       return;
     }
-    if (rhs.type !== "call" && rhs.type !== "method_call") return;
-    if (constInstanceType(rhs, catalogue) !== null) return; // directly typed → localBindings owns it
+    if (!coalesces && rhs.type !== "call" && rhs.type !== "method_call") return;
+    if (!coalesces && constInstanceType(rhs, catalogue) !== null) return; // directly typed → localBindings owns it
     const links = calleeLinks(rhs);
-    if (links === null) return;
+    if (links === null && !coalesces) return;
     const body = node.parent;
     const unconditional =
       body?.type === "body_statement" &&
@@ -546,14 +550,21 @@ export function collectRubyCallResultBindingsForChunk(
           sibling.endPosition.row >= node.startPosition.row,
       );
     const ordinaryEnd = unconditional ? ordinaryBodyEndLine(body) : undefined;
+    // The join reader proves only straight-line method-body writes. An entry
+    // from a block would mask the established ordinary binding without proof.
+    if (coalesces && ordinaryEnd === undefined) return;
     const queryScopeEnd =
-      unconditional && links.length >= 3 && links.slice(-2).every((member) => catalogue.relationReturning.has(member))
+      unconditional &&
+      links !== null &&
+      links.length >= 3 &&
+      links.slice(-2).every((member) => catalogue.relationReturning.has(member))
         ? immutableQueryScopeEnd(body, lhs.text)
         : undefined;
     (out[lhs.text] ??= []).push({
       line,
       endLine: node.endPosition.row + 1,
-      callee: links.join("."),
+      callee: links?.join(".") ?? rhs.text,
+      ...(coalesces ? { coalesces: true as const } : {}),
       ...(ordinaryEnd !== undefined ? { unconditionalUntilLine: ordinaryEnd } : {}),
       ...(queryScopeEnd !== undefined && ordinaryEnd !== undefined && queryScopeEnd > ordinaryEnd
         ? { scopeEndLine: queryScopeEnd }
