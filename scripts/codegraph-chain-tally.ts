@@ -243,34 +243,10 @@ export interface ChainTallyTiming {
   pass2Ms: number;
   /** `pass1Ms + pass2Ms`. NOT the process wall — `tsx` startup is excluded. */
   totalMs: number;
-  /** Max `process.memoryUsage().rss` seen by a 250 ms in-process sampler, MB. */
+  /** Node's process RSS high-water mark through the end of the tally, in MiB. */
   peakRssMb: number;
   /** Lines in the SCORED files, counted after pass 2 so it cannot pollute either. */
   loc: number;
-}
-
-/**
- * Peak `rss` over the run, sampled rather than read at the end: V8 releases
- * pages back before a run finishes, so a single end-of-run reading under-reports
- * the peak by the whole symbol table on a large corpus. 250 ms is the interval
- * `scripts/spikes/rss-tree-sampler.sh` uses at the live level, so the two
- * levels' numbers mean the same thing and carry the same blind spot — a spike
- * shorter than a quarter second. `unref` so the timer cannot hold the process
- * open.
- */
-export function startRssSampler(): { stop: () => number } {
-  let peak = process.memoryUsage().rss;
-  const timer = setInterval(() => {
-    const { rss } = process.memoryUsage();
-    if (rss > peak) peak = rss;
-  }, 250);
-  timer.unref();
-  return {
-    stop: (): number => {
-      clearInterval(timer);
-      return Math.round(Math.max(peak, process.memoryUsage().rss) / 1024 / 1024);
-    },
-  };
 }
 
 /**
@@ -292,7 +268,7 @@ export function formatTimingBlock(
     "",
     "TIMING (harness-internal; excludes tsx startup)",
     `  pass1 ${(timing.pass1Ms / 1000).toFixed(2)}s · pass2 ${(timing.pass2Ms / 1000).toFixed(2)}s` +
-      ` · total ${secs.toFixed(2)}s · peak RSS ${timing.peakRssMb} MB`,
+      ` · total ${secs.toFixed(2)}s · peak RSS ${timing.peakRssMb} MB (Node process high-water through the tally)`,
     `  ${run.files} scored files · ${run.sites} sites · ${timing.loc} LOC`,
     `  normalized: ${per(secs, run.sites / 1000, 3)} s/1k sites · ${per(run.sites, secs, 0)} sites/s` +
       ` · ${per(secs, timing.loc / 10000, 3)} s/10k LOC · ${per(timing.peakRssMb, run.files / 1000, 0)} MB/1k files`,
@@ -722,7 +698,7 @@ export interface ChainTallyRunOptions {
    * typescript — be walked and timed at all.
    */
   timeOnly?: boolean;
-  /** Sample RSS, time both passes, count LOC. Implied by `timeOnly`. */
+  /** Read peak RSS, time both passes, count LOC. Implied by `timeOnly`. */
   timing?: boolean;
   /** Recompute the per-receiver-kind run stats offline (bd tea-rags-mcp-1v12o.3). */
   kindStats?: boolean;
@@ -1021,7 +997,6 @@ export async function run(
     );
   }
   const scoredExts = buildable === undefined ? scoredExtensionsFor(lang) : buildable.extensions;
-  const sampler = timing ? startRssSampler() : null;
   const pass1Start = performance.now();
 
   const symbolTable = new InMemoryGlobalSymbolTable();
@@ -1237,8 +1212,16 @@ export async function run(
       : { callerParamTyping, callerParamEvidence: runState.callerParamEvidence }),
     ...(rustcDriverWarm === undefined ? {} : { rustcDriverWarm }),
     ...(lang === "rust" ? { rustSignatures: describeRustSignatures(signatureSources, root) } : {}),
-    timing:
-      sampler === null ? undefined : { pass1Ms, pass2Ms, totalMs: pass1Ms + pass2Ms, peakRssMb: sampler.stop(), loc },
+    timing: timing
+      ? {
+          pass1Ms,
+          pass2Ms,
+          totalMs: pass1Ms + pass2Ms,
+          // Node reports maxRSS in KiB, even where the OS reports bytes.
+          peakRssMb: Math.round(process.resourceUsage().maxRSS / 1024),
+          loc,
+        }
+      : undefined,
   };
 }
 
