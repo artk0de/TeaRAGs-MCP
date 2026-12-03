@@ -1151,7 +1151,10 @@ function resolveTypeMethodInternal(
   const ancestors = rubyDirectAncestors(typeName, ctx, side);
   if (ancestors) {
     for (const ancestor of ancestorsInMroOrder(typeName, ancestors, ctx, side)) {
-      const inherited = resolveTypeMethodInternal(ancestor, member, ctx, mode, visited, symbolIdFilter, side);
+      // A raw ancestor name was written in the receiver type's declaration,
+      // so qualify it there before looking up methods from a remote caller.
+      const owner = canonicalizeAncestorFq(ancestor, typeName, ctx) ?? ancestor;
+      const inherited = resolveTypeMethodInternal(owner, member, ctx, mode, visited, symbolIdFilter, side);
       if (inherited && inherited.targetSymbolId !== null) return inherited;
     }
   }

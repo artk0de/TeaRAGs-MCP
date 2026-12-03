@@ -306,7 +306,8 @@ export const capability: LanguageCapability = {
   // walker 35 (bd tea-rags-mcp-1r591): positioned ||= write agreement types caller arguments and their ivars.
   // walker 36 (bd tea-rags-mcp-1uqa8): bare calls in synthetic method children retain the class owner.
   // walker 37 (bd tea-rags-mcp-m99j1.2): scope lambdas record implicit scope sends at query-chain heads.
-  versions: { chunking: 4, walker: 37, codegraphSchema: 2 },
+  // walker 38 (bd tea-rags-mcp-m99j1): nominal member lookup qualifies ancestors at their declaration.
+  versions: { chunking: 4, walker: 38, codegraphSchema: 2 },
   // Ruby Style Guide: classes and modules CamelCase, methods and variables
   // snake_case, constants SCREAMING_SNAKE — though a constant naming a class or
   // module value is CamelCase, so pascal is accepted there too.
