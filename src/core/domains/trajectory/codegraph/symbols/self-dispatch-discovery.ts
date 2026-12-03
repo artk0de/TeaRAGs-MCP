@@ -53,6 +53,8 @@ export type SelfDispatchMethod = SelfDispatchMethodDecl;
 
 /** Structural lookups the discovery folds over — supplied by the provider. */
 export interface SelfDispatchProbe {
+  /** A sole related owner wired only through include, not an inheritance hook. */
+  singleIncludeHost?: (type: string) => boolean;
   /**
    * Does `type` **concretely** define `member` — a real body, NOT an abstract
    * stub? A `raise NotImplementedError` / empty / bare-`super` stub counts as
@@ -94,6 +96,16 @@ export function discoverSelfDispatchTemplates(
   const templates: SelfDispatchTemplate[] = [];
   for (const method of methods) {
     for (const hook of method.selfHookCandidates) {
+      // One include host may merely supply a member read by the concern. Only
+      // an explicit delegation is an entry in this case; unknown legacy facts,
+      // inheritance hooks and shared service templates retain their semantics.
+      if (
+        method.delegatedSelfMember !== undefined &&
+        method.delegatedSelfMember !== hook &&
+        probe.singleIncludeHost?.(method.enclosingType)
+      ) {
+        continue;
+      }
       // Abstract-in-A: the enclosing type must NOT concretely define the hook.
       if (probe.definesConcretely(method.enclosingType, hook)) continue;
       // Concrete-in-subtypes: at least one related concrete type must define it —
@@ -174,6 +186,7 @@ export function extractSelfDispatchMethods(chunks: readonly ChunkExtraction[]): 
         symbolId: chunk.symbolId,
         enclosingType: chunk.scope.join("::"),
         selfHookCandidates: [...hooks],
+        ...(chunk.delegatedSelfMember !== undefined ? { delegatedSelfMember: chunk.delegatedSelfMember } : {}),
         ...(superDelegates ? { superDelegates: true as const } : {}),
         ...(argTemplate !== undefined ? { argTemplate } : {}),
       });
@@ -420,7 +433,19 @@ export function buildSelfDispatchProbe(
   // per-type result is stable → memoizing is behavior-preserving (same set, and
   // the fold only `.some()`s over it, order-independent).
   const relatedCache = new Map<string, readonly string[]>();
+  const singleHostCache = new Map<string, boolean>();
   return {
+    singleIncludeHost(type) {
+      const cached = singleHostCache.get(type);
+      if (cached !== undefined) return cached;
+      const edges = hierarchy?.getDescendants(type, { kinds: SELF_DISPATCH_CHANNELS, transitive: true }) ?? [];
+      const single =
+        edges.length > 0 &&
+        edges.every((edge) => edge.kind === "include") &&
+        new Set(edges.map((edge) => edge.sourceFqName)).size === 1;
+      singleHostCache.set(type, single);
+      return single;
+    },
     definesConcretely(type, member) {
       const bare = type.split("::").pop();
       return symbolTable.lookupByShortName(member).some((def) => {

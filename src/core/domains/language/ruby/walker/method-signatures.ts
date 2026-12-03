@@ -267,6 +267,7 @@ export function collectRubyMethodSignatures(root: AstNode): Map<
     kwargs?: KwargSignature;
     acceptsBlock: boolean;
     isAbstractStub: boolean;
+    delegatedSelfMember: string | null;
   }
 > {
   type VisMode = "public" | "private" | "protected";
@@ -279,6 +280,7 @@ export function collectRubyMethodSignatures(root: AstNode): Map<
       kwargs?: KwargSignature;
       acceptsBlock: boolean;
       isAbstractStub: boolean;
+      delegatedSelfMember: string | null;
     }
   >();
 
@@ -291,6 +293,7 @@ export function collectRubyMethodSignatures(root: AstNode): Map<
       kwargs: computeRubyKwargs(defNode),
       acceptsBlock: computeRubyAcceptsBlock(defNode),
       isAbstractStub: computeRubyIsAbstractStub(defNode),
+      delegatedSelfMember: rubyDelegatedMember(defNode),
     });
   };
 
@@ -592,4 +595,21 @@ export function computeSendNameTemplate(callNode: AstNode): SendNameTemplate | u
     }
   }
   return identifier === undefined ? undefined : { prefix, suffix, identifier };
+}
+
+/** The outer member of a single expression, never an operand or condition (spei3). */
+function rubyDelegatedMember(method: AstNode): string | null {
+  let expression = method.childForFieldName("body");
+  while (
+    expression &&
+    ["body_statement", "parenthesized_statements", "return", "argument_list"].includes(expression.type)
+  ) {
+    const children = expression.namedChildren.filter((child) => child.type !== "comment");
+    if (children.length !== 1) return null;
+    expression = children[0];
+  }
+  if (expression?.type === "identifier") return expression.text;
+  if (expression?.type !== "call" && expression?.type !== "method_call") return null;
+  if (expression.childForFieldName("block")) return null;
+  return expression.childForFieldName("method")?.text ?? null;
 }

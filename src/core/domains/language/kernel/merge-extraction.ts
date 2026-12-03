@@ -137,6 +137,7 @@ const CHUNK_EXTRACTION_MERGE_RULEBOOK: ExtractionMergeRulebook<ChunkExtraction> 
   kwargs: (base, pass) => base ?? pass,
   acceptsBlock: (base, pass) => base ?? pass,
   isAbstractStub: (base, pass) => base ?? pass,
+  delegatedSelfMember: (base, pass) => (base !== undefined ? base : pass),
   symbolKind: (base, pass) => base ?? pass,
 };
 

@@ -86,6 +86,8 @@ import type { RubyTypeRef } from "./language.js";
  * DECLARED, before any structural verdict is folded over it.
  */
 export interface SelfDispatchMethodDecl {
+  /** Ruby body delegation fact, retained across incremental pass-1 hydration. */
+  readonly delegatedSelfMember?: string | null;
   /** symbolId of the method, e.g. `KindOfService#call` or `BaseProcessor.process_result`. */
   readonly symbolId: SymbolId;
   /** the enclosing type FQ, e.g. `KindOfService`. */

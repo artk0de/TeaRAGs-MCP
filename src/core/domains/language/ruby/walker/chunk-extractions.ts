@@ -70,6 +70,11 @@ export function buildRubyChunkExtractions(
   // site can be typed against the bindings of the chunk that OWNS its line
   // (bd tea-rags-mcp-bvalc). Filled during the chunk loop, read after it.
   const chunkSites: (KnownTargetCallSite & { startLine: number; endLine: number })[] = [];
+  // Only modules can supply Ruby include methods; class bodies need no
+  // single-host evidence and keep their extraction unchanged.
+  const moduleScopes = new Set(
+    input.chunks.filter((_, index) => symbolKinds[index] === "module").map((chunk) => chunk.symbolId),
+  );
   const byChunk: ChunkExtraction[] = input.chunks.map((c, chunkIndex) => {
     const base: ChunkExtraction = {
       symbolId: c.symbolId,
@@ -83,6 +88,7 @@ export function buildRubyChunkExtractions(
     const sig = c.startLine !== undefined ? methodSigs.get(c.startLine) : undefined;
     if (sig !== undefined) {
       base.arity = sig.arity;
+      if (moduleScopes.has(c.scope.join("::"))) base.delegatedSelfMember = sig.delegatedSelfMember;
       // Positional names map a call site's argument INDEX to a parameter NAME at
       // the pass-1→pass-2 barrier (bd tea-rags-mcp-bvalc). Omitted when the
       // leading required run is empty — nothing to map.

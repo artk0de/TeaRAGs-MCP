@@ -542,3 +542,20 @@ it("preserves association declaration scopes across extraction passes with base 
   });
   expect(mergeExtraction(baseExtraction(), {}).associationDeclarationScopes).toBeUndefined();
 });
+
+describe("spei3: delegation evidence survives extraction composition", () => {
+  it.each([null, "perform"])("preserves the base fact %s against a conflicting pass", (delegatedSelfMember) => {
+    const base = baseExtraction({ chunks: [chunk("Entry#call", { delegatedSelfMember })] });
+    expect(
+      mergeExtraction(base, { chunks: [chunk("Entry#call", { delegatedSelfMember: "other" })] }).chunks[0]
+        .delegatedSelfMember,
+    ).toBe(delegatedSelfMember);
+  });
+});
+
+it.each([null, "perform"])("spei3: a pass fills absent delegation evidence with %s", (delegatedSelfMember) => {
+  const base = baseExtraction({ chunks: [chunk("Entry#call")] });
+  expect(
+    mergeExtraction(base, { chunks: [chunk("Entry#call", { delegatedSelfMember })] }).chunks[0].delegatedSelfMember,
+  ).toBe(delegatedSelfMember);
+});

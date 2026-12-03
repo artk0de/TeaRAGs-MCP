@@ -1137,6 +1137,8 @@ export interface ImportRef {
 }
 
 export interface ChunkExtraction {
+  /** Single-expression delegated member; null = a computed body, absent = unknown. */
+  delegatedSelfMember?: string | null;
   symbolId: SymbolId;
   /** Lexical scope chain enclosing this chunk, e.g. `["Acme", "Auth", "User"]`. */
   scope: string[];

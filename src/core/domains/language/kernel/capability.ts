@@ -155,7 +155,8 @@ export const sharedVersions: LanguageSupportVersions = {
   // 11: union agreement identifies a declaration by its file and symbol (zb9l2).
   // 12: association reference scope persists beside its canonical spelling until materialization (nlgnr).
   // 13: extraction merges retain explicit association declaration provenance (nlgnr).
-  walker: 14,
+  // walker 15: lone include hosts redirect only explicit delegated members (bd spei3).
+  walker: 15,
   codegraphSchema: 2,
 };
 
