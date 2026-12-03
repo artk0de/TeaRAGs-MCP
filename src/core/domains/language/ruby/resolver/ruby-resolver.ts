@@ -153,6 +153,7 @@ export class RubyCallResolver implements CallResolver {
   }
 
   resolve(call: CallRef, ctx: CallContext): SymbolResolutionTarget | null {
+    if (this.blockPassSourceIsExternal(call, ctx)) return null;
     if (call.absoluteConstant) {
       const declarations = absoluteConstantDeclarations(call.member, ctx.symbolTable, (path) =>
         /\.(?:rb|rake|gemspec)$/.test(path),
@@ -178,7 +179,15 @@ export class RubyCallResolver implements CallResolver {
    * `RubyExternalVocabulary`.
    */
   targetsExternalImport(call: CallRef, ctx: CallContext): boolean {
-    return this.externalClassifier.targetsExternal(call, withRubyReceiverGuard(call, ctx));
+    return (
+      this.blockPassSourceIsExternal(call, ctx) ||
+      this.externalClassifier.targetsExternal(call, withRubyReceiverGuard(call, ctx))
+    );
+  }
+
+  private blockPassSourceIsExternal(call: CallRef, ctx: CallContext): boolean {
+    const source = call.blockPassSourceConstant;
+    return source !== undefined && this.externalVocabulary.isQualifiedReceiverExternal(source, ctx);
   }
 
   /**

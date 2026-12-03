@@ -33,7 +33,7 @@ import {
 import { isInsideRubyAssignmentCondition } from "./modifier-conditions.js";
 import { rubyReceiverGuard } from "./receiver-guards.js";
 import { emitRegistryConstantRefs, exprToRubyDispatchRef } from "./registry-dispatch.js";
-import { readScopeResolution } from "./shared/index.js";
+import { readScopeResolution, typeConstantName } from "./shared/index.js";
 
 /**
  * Methods that are dynamic-dispatch wrappers — when the first argument
@@ -292,11 +292,23 @@ function emitMethodCallRef(
 function emitBlockPassEdge(node: AstNode, out: CallRef[]): void {
   const blockMember = extractBlockPassMethod(node);
   if (blockMember !== null) {
+    const collection = node.childForFieldName("receiver");
+    // A direct constant can hold project values. Only a producer call gives
+    // us a constant receiver whose external ownership we can check.
+    let producerRoot =
+      collection?.type === "call" || collection?.type === "method_call"
+        ? collection.childForFieldName("receiver")
+        : null;
+    while (producerRoot?.type === "call" || producerRoot?.type === "method_call") {
+      producerRoot = producerRoot.childForFieldName("receiver");
+    }
+    const sourceConstant = producerRoot === null ? null : typeConstantName(producerRoot);
     out.push({
       callText: `${BLOCK_PASS_CALL_PREFIX}${blockMember}`,
       receiver: null,
       member: blockMember,
       startLine: node.startPosition.row + 1,
+      ...(sourceConstant === null ? {} : { blockPassSourceConstant: sourceConstant }),
     });
   }
 }

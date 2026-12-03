@@ -309,7 +309,8 @@ export const capability: LanguageCapability = {
   // walker 38 (bd tea-rags-mcp-m99j1): nominal member lookup qualifies ancestors at their declaration.
   // walker 39 (bd tea-rags-mcp-jn5os): bare association introspection does not resolve to a foreign helper.
   // walker 40 (bd tea-rags-mcp-kvh7e): positioned chained call results reject unowned file targets.
-  versions: { chunking: 4, walker: 40, codegraphSchema: 2 },
+  // walker 41 (bd tea-rags-mcp-jg1w3): symbol-to-proc calls preserve external enumeration provenance.
+  versions: { chunking: 4, walker: 41, codegraphSchema: 2 },
   // Ruby Style Guide: classes and modules CamelCase, methods and variables
   // snake_case, constants SCREAMING_SNAKE — though a constant naming a class or
   // module value is CamelCase, so pascal is accepted there too.

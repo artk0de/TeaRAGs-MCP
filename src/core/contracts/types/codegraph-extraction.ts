@@ -1437,6 +1437,8 @@ export interface CallRef {
   hasKwargSplat?: boolean;
   /** Call passes a block (`{ … }` / `do … end`) (bd d9o7o). */
   passesBlock?: boolean;
+  /** Constant root of the Ruby call producing the collection for a symbol-to-proc call. */
+  blockPassSourceConstant?: string;
   /**
    * Per-POSITION argument atoms (bd tea-rags-mcp-emazx): a name-shaped Symbol /
    * String literal, or a bare identifier; `null` for anything else. Truncated at
