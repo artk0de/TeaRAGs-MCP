@@ -29,6 +29,7 @@ import {
 import { RUBY_FANOUT_POPULATION, rubyMemberLookupRole } from "./short-name-lookup.js";
 import {
   boundCallReturnType,
+  callResultRelationOwnsMember,
   canonicalOwner,
   isRubyRelationClass,
   receiverChainTailIsFrameworkProvided,
@@ -111,6 +112,7 @@ const RUBY_CORE_LITERAL_CLASSES: ReadonlySet<string> = new Set([
  * receiver that is no container keeps every candidate.
  */
 function lookupThroughRelation(call: CallRef, ctx: CallContext): SymbolDefinition[] {
+  if (callResultRelationOwnsMember(call, ctx)) return [];
   const found = lookupRubySymbolsByShortName(ctx, call.member, { role: rubyMemberLookupRole(call) });
   const typed =
     typeOfReceiver(call.receiver ?? "", call.startLine, ctx, call.startColumn) ??

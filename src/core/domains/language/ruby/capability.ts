@@ -301,7 +301,8 @@ export const capability: LanguageCapability = {
   // walker 30: bd tea-rags-mcp-58rsl — observed-union misses decline CHA and namesake fans without masking external classification.
   // walker 31: bd tea-rags-mcp-7xxqd — self.class reader bindings retain singleton sibling constructor types, including external classes.
   // walker 32: bd tea-rags-mcp-yeaf0 — bare receiver fans retain declared ancestor families and respect the receiver side.
-  versions: { chunking: 4, walker: 32, codegraphSchema: 2 },
+  // walker 33: bd tea-rags-mcp-x092p — normalized query-result guards retain framework ownership without changing inferred receiver types.
+  versions: { chunking: 4, walker: 33, codegraphSchema: 2 },
   // Ruby Style Guide: classes and modules CamelCase, methods and variables
   // snake_case, constants SCREAMING_SNAKE — though a constant naming a class or
   // module value is CamelCase, so pascal is accepted there too.

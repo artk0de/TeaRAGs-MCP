@@ -71,6 +71,7 @@ import {
   createRubyTypeRefOverReceiver,
   isModuleOnlyConstant,
 } from "./ruby-active-record-return-types.js";
+import { isRubyArRelationBuilder } from "./ruby-ar-relation-guard.js";
 import {
   boundCallReturnTypeVia,
   isProjectDeclaredConstant,
@@ -705,6 +706,55 @@ function callResultLocalType(receiver: string, atLine: number, ctx: CallContext)
   // association's inferred spelling. Preserve its qualified external answer;
   // the dynamic gate must not replace that object with project namesakes.
   return isProjectDeclaredConstant(folded.name, ctx) || (anchored && folded.name.includes("::")) ? folded : undefined;
+}
+
+/** Framework ownership from a normalized binding; never a caller-parameter type fact. */
+export function callResultRelationOwnsMember(call: CallRef, ctx: CallContext): boolean {
+  const local = call.receiver;
+  if (!local || !railsVocabularyActive(ctx) || !relationAnswersMember(call.member, ctx)) return false;
+  if (typeOfReceiver(local, call.startLine, ctx, call.startColumn) !== undefined) return false;
+  const writes = identifierEntry(ctx.localAssignmentLines, local);
+  if (!writes) return false;
+  const lastWrite = Math.max(...writes.filter((line) => line <= call.startLine));
+  const binding = identifierEntry(ctx.callResultBindings, local)?.find((entry) => entry.line === lastWrite);
+  if (binding?.unconditionalUntilLine === undefined || (binding.endLine ?? binding.line) >= call.startLine) {
+    return false;
+  }
+  if (call.startLine > (binding.scopeEndLine ?? binding.unconditionalUntilLine)) return false;
+  if (typeOfReceiver(binding.callee, binding.line, ctx) !== undefined) return false;
+  const segments = binding.callee.split(".");
+  const catalogue = catalogueFor(ctx.declaredDependencies);
+  const builderIndex = segments.findLastIndex(
+    (member, index) => index > 0 && isRubyArRelationBuilder(member) && catalogue.relationReturning.has(member),
+  );
+  // Recover a composed relation suffix, not a lone Enumerable/Hash namesake.
+  if (
+    builderIndex < 0 ||
+    builderIndex === segments.length - 1 ||
+    !segments.slice(builderIndex).every((member) => catalogue.relationReturning.has(member))
+  ) {
+    return false;
+  }
+  const member = segments[builderIndex];
+  const declarations = lookupRubySymbolsByShortName(ctx, member, { role: "callee" });
+  if (
+    declarations.some((definition) => {
+      if (!definition.symbolId.endsWith(`.${member}`)) return true;
+      const owner = definition.symbolId.slice(0, -member.length - 1);
+      return (
+        activeRecordRelationModel({ form: "container", element: { form: "instance", name: owner } }, ctx) === undefined
+      );
+    })
+  ) {
+    return false;
+  }
+  const receiver = segments.slice(0, builderIndex).join(".");
+  const type = typeOfReceiver(receiver, binding.line, ctx);
+  return (
+    type === undefined ||
+    activeRecordRelationModel(type, ctx) !== undefined ||
+    ((type.form === "instance" || type.form === "class") && isRubyRelationClass(type.name))
+  );
 }
 
 /**

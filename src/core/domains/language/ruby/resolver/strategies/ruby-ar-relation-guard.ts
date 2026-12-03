@@ -58,3 +58,8 @@ export function receiverLooksLikeArRelationChain(receiver: string): boolean {
   }
   return false;
 }
+
+/** The same builder vocabulary for call-result bindings whose arguments were normalized away. */
+export function isRubyArRelationBuilder(member: string): boolean {
+  return AR_RELATION_BUILDERS.includes(`.${member}(`);
+}

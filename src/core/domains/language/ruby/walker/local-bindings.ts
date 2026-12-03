@@ -466,6 +466,47 @@ function ordinaryBodyEndLine(body: AstNode): number {
   return endLine;
 }
 
+/** A query local captured by parameterless blocks stays visible only when never rebound. */
+function immutableQueryScopeEnd(body: AstNode, local: string): number | undefined {
+  let assignments = 0;
+  let unsafe = false;
+  walk(body, (node) => {
+    if (node.type === "assignment" || node.type === "operator_assignment") {
+      const left = node.childForFieldName("left");
+      if (left) {
+        walk(left, (target) => {
+          if (target.type === "identifier" && target.text === local) assignments++;
+        });
+      }
+    }
+    if (
+      [
+        "rescue",
+        "ensure",
+        "for",
+        "while",
+        "until",
+        "while_modifier",
+        "until_modifier",
+        "lambda",
+        "method",
+        "singleton_method",
+        "class",
+        "module",
+      ].includes(node.type)
+    ) {
+      unsafe = true;
+    }
+    if (
+      (node.type === "block" || node.type === "do_block") &&
+      (node.childForFieldName("parameters")?.namedChildren.length ?? 0) > 0
+    ) {
+      unsafe = true;
+    }
+  });
+  return !unsafe && assignments === 1 ? body.endPosition.row + 1 : undefined;
+}
+
 export function collectRubyCallResultBindingsForChunk(
   root: AstNode,
   startLine: number,
@@ -504,11 +545,19 @@ export function collectRubyCallResultBindingsForChunk(
           sibling.startPosition.row <= node.endPosition.row &&
           sibling.endPosition.row >= node.startPosition.row,
       );
+    const ordinaryEnd = unconditional ? ordinaryBodyEndLine(body) : undefined;
+    const queryScopeEnd =
+      unconditional && links.length >= 3 && links.slice(-2).every((member) => catalogue.relationReturning.has(member))
+        ? immutableQueryScopeEnd(body, lhs.text)
+        : undefined;
     (out[lhs.text] ??= []).push({
       line,
       endLine: node.endPosition.row + 1,
       callee: links.join("."),
-      ...(unconditional ? { unconditionalUntilLine: ordinaryBodyEndLine(body) } : {}),
+      ...(ordinaryEnd !== undefined ? { unconditionalUntilLine: ordinaryEnd } : {}),
+      ...(queryScopeEnd !== undefined && ordinaryEnd !== undefined && queryScopeEnd > ordinaryEnd
+        ? { scopeEndLine: queryScopeEnd }
+        : {}),
     });
   });
   return out;
