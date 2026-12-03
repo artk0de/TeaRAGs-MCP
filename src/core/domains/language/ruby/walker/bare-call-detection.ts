@@ -93,7 +93,11 @@ export function isBareIdentifierCallSite(id: AstNode): boolean {
 export function collectMethodLocalBindings(methodNode: AstNode): Set<string> {
   const out = new Set<string>();
   const walkBindings = (node: AstNode): void => {
-    if (node.type === "method_parameters" || node.type === "block_parameters") {
+    if (
+      node.type === "method_parameters" ||
+      node.type === "block_parameters" ||
+      (node.type === "lambda_parameters" && isSameAstNode(node.parent, methodNode))
+    ) {
       for (const child of node.namedChildren) collectParamName(child, out);
     }
     if (node.type === "assignment") {

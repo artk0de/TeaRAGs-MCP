@@ -15,7 +15,7 @@
  * inline blocks were written in.
  */
 
-import type { AstNode } from "../../../../contracts/types/ast.js";
+import { isSameAstNode, type AstNode } from "../../../../contracts/types/ast.js";
 import type { CallRef } from "../../../../contracts/types/codegraph.js";
 import { BLOCK_PASS_CALL_PREFIX } from "../block-pass-marker.js";
 import { FULL_RUBY_CATALOGUE, type RubyDslCatalogue } from "../dsl/index.js";
@@ -301,6 +301,63 @@ function emitBlockPassEdge(node: AstNode, out: CallRef[]): void {
   }
 }
 
+interface ScopeLambda {
+  readonly owner: string;
+  readonly scopes: ReadonlySet<string>;
+  readonly locals: ReadonlySet<string>;
+}
+
+function declaredScopeName(node: AstNode): string | null {
+  if (
+    node.type !== "call" ||
+    node.childForFieldName("receiver") !== null ||
+    node.childForFieldName("method")?.text !== "scope"
+  ) {
+    return null;
+  }
+  return extractLiteralSymbolOrString(node);
+}
+
+function scopeLambdaOf(node: AstNode): ScopeLambda | null {
+  const args = node.parent;
+  const macro = args?.parent;
+  if (!macro || declaredScopeName(macro) === null || !isSameAstNode(node, args?.namedChild(1))) return null;
+  const body = macro.parent;
+  const klass = body?.parent;
+  if (body?.type !== "body_statement" || klass?.type !== "class") return null;
+
+  const owner: string[] = [];
+  for (let enclosing: AstNode | null = klass; enclosing !== null; enclosing = enclosing.parent) {
+    if (enclosing.type !== "class" && enclosing.type !== "module") continue;
+    const name = enclosing.childForFieldName("name");
+    if (name === null) return null;
+    owner.unshift(name.type === "scope_resolution" ? readScopeResolution(name) : name.text);
+    if (name.text.startsWith("::")) break;
+  }
+  const scopes = new Set(body.namedChildren.map(declaredScopeName).filter((name) => name !== null));
+  return { owner: owner.join("::"), scopes, locals: collectMethodLocalBindings(node) };
+}
+
+function emitScopeLambdaCall(node: AstNode, scope: ScopeLambda | null, out: CallRef[]): void {
+  if (scope === null || node.type !== "identifier" || !scope.scopes.has(node.text) || scope.locals.has(node.text)) {
+    return;
+  }
+  // A bare scope at the head of a query chain is itself a method send,
+  // even though the grammar gives its identifier the receiver position.
+  const { parent } = node;
+  const isChainHead =
+    (parent?.type === "call" || parent?.type === "method_call") &&
+    isSameAstNode(parent.childForFieldName("receiver"), node);
+  if (!isChainHead) return;
+  out.push({
+    callText: node.text,
+    receiver: scope.owner,
+    member: node.text,
+    startLine: node.startPosition.row + 1,
+    argCount: 0,
+  });
+}
+
 export function collectRubyCalls(
   root: AstNode,
   dispatchTableNames: ReadonlySet<string>,
@@ -316,9 +373,15 @@ export function collectRubyCalls(
   // method's scope (parameters, assignment LHS, block vars, rescue-vars,
   // for-loop vars) so bare-identifier emission can skip local-var reads
   // (bd tea-rags-mcp-hbie).
-  const visit = (node: AstNode, enclosingMethod: string | null, localBindings: Set<string>): void => {
+  const visit = (
+    node: AstNode,
+    enclosingMethod: string | null,
+    localBindings: Set<string>,
+    scope: ScopeLambda | null,
+  ): void => {
     let nextEnclosing = enclosingMethod;
     let nextBindings = localBindings;
+    let nextScope = node.type === "lambda" && catalogue.entries.scope !== undefined ? scopeLambdaOf(node) : scope;
     if (node.type === "method" || node.type === "singleton_method") {
       // tree-sitter-ruby exposes the method's bare name via the `name`
       // field for both `def foo` and `def self.foo`. Singleton methods
@@ -330,6 +393,7 @@ export function collectRubyCalls(
       // Fresh local-binding scope per method definition. Parameters of
       // the def itself populate it; nested defs get their own fresh set.
       nextBindings = collectMethodLocalBindings(node);
+      nextScope = null;
     }
 
     // Synthetic non-call edges this node may carry, independent of the
@@ -342,6 +406,7 @@ export function collectRubyCalls(
     emitBareIdentifierCall(node, enclosingMethod, localBindings, out);
     emitBareMacroDslEdge(node, localBindings, catalogue, out);
     emitBareSuperEdge(node, enclosingMethod, out);
+    emitScopeLambdaCall(node, scope, out);
 
     if (node.type === "call" || node.type === "method_call") {
       const receiver = node.childForFieldName("receiver");
@@ -362,7 +427,7 @@ export function collectRubyCalls(
         });
         // Continue recursion: args/block children may contain real calls
         // (e.g. `super(Float::INFINITY) { |x| do_thing(x) }`).
-        for (const child of node.children) visit(child, nextEnclosing, nextBindings);
+        for (const child of node.children) visit(child, nextEnclosing, nextBindings, nextScope);
         return;
       }
 
@@ -370,7 +435,7 @@ export function collectRubyCalls(
         // Defensive: a `call` node with no `method` field that isn't the
         // super-wrapped shape. Recurse so nested calls in args still
         // emit; no own CallRef to push.
-        for (const child of node.children) visit(child, nextEnclosing, nextBindings);
+        for (const child of node.children) visit(child, nextEnclosing, nextBindings, nextScope);
         return;
       }
 
@@ -384,7 +449,7 @@ export function collectRubyCalls(
       // literal `send` edge is dropped (no double fan-out for one logical call).
       const sendKind = emitDynamicSendUnwrap(node, receiver, receiverText, method, startLine, out);
       if (sendKind === "unwrapped") {
-        for (const child of node.children) visit(child, nextEnclosing, nextBindings);
+        for (const child of node.children) visit(child, nextEnclosing, nextBindings, nextScope);
         return;
       }
       const dynamicSend = sendKind === "dynamic";
@@ -411,10 +476,10 @@ export function collectRubyCalls(
       emitBlockPassEdge(node, out);
     }
 
-    for (const child of node.children) visit(child, nextEnclosing, nextBindings);
+    for (const child of node.children) visit(child, nextEnclosing, nextBindings, nextScope);
   };
 
-  visit(root, null, new Set<string>());
+  visit(root, null, new Set<string>(), null);
   return out;
 }
 

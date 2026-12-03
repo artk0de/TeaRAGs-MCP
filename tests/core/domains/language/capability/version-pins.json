@@ -85,8 +85,8 @@
       "digest": "sha256:39b3f34ed420a0973ea2d78497ae52d56ba1b2e00d4084d2a89ed5c00eda8a20"
     },
     "walker": {
-      "version": 36,
-      "digest": "sha256:a4c48b73b09f0f8b685f565160c0e8ef90fa927d51e1879266b492fcf382bced"
+      "version": 37,
+      "digest": "sha256:f0e93fc60f162c5b142feae4461ec057fbdfe711c216ddf2c6982632455f7090"
     }
   },
   "rust": {
