@@ -25,6 +25,11 @@ import type { DispatchFanoutPopulation } from "../../../../../contracts/types/la
 import { symbolLookupOptionsFor, type CallRoleSymbolLookupOptions } from "../../../kernel/index.js";
 import { capability } from "../../capability.js";
 
+/** The walker spells assignment target calls with a terminal setter `=`. */
+export function isAttributeWriter(call: CallRef): boolean {
+  return call.argCount === 1 && /^[_\p{ID_Start}]\p{ID_Continue}*=$/u.test(call.member) && call.callText.endsWith("=");
+}
+
 /** Ruby's kind roles — a bare `Money(x)` calls a method, never `class Money`. */
 const RUBY_SYMBOL_KIND_ROLES = capability.codegraph.symbolKindRoles;
 

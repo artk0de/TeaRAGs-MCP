@@ -249,12 +249,28 @@ function emitMethodCallRef(
   catalogue: RubyDslCatalogue = FULL_RUBY_CATALOGUE,
 ): void {
   const startLine = node.startPosition.row + 1;
-  const callRef: CallRef = { callText: node.text, receiver: receiverText, member: method.text, startLine };
+  const { parent } = node;
+  const isWriter =
+    receiverText !== null &&
+    (parent?.type === "assignment" || parent?.type === "operator_assignment") &&
+    isSameAstNode(parent.childForFieldName("left"), node);
+  const callRef: CallRef = {
+    callText: node.text,
+    receiver: receiverText,
+    member: method.text,
+    startLine,
+  };
   const guard = rubyReceiverGuard(node, receiverText);
   if (guard !== undefined) callRef.receiverTypeGuard = guard;
   // A call a modifier evaluates before the assignment it guards is placed by
   // column against that binding's condition span (bd tea-rags-mcp-0qaht.55).
   if (receiverText !== null && isInsideRubyAssignmentCondition(node)) callRef.startColumn = node.startPosition.column;
+  if (isWriter) {
+    // The assignment supplies one value; the target call node has no arguments.
+    out.push({ ...callRef, callText: `${node.text}=`, member: `${method.text}=`, argCount: 1 });
+    // Operator assignment also evaluates the getter as an ordinary call.
+    if (parent.type === "assignment") return;
+  }
   if (dynamicSend) callRef.dynamicSend = true;
   const dispatch = exprToRubyDispatchRef(node, dispatchTableNames, catalogue);
   if (dispatch?.field) callRef.dispatch = dispatch;

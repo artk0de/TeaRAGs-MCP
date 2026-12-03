@@ -12,9 +12,11 @@ import {
   lookupRubySymbolsByShortName,
   resolveConstant,
   resolveRubyInitializer,
+  resolveTypeStaticMethod,
+  rubyNearestScopedTypeName,
   type ResolverConfig,
 } from "./shared.js";
-import { rubyMemberLookupRole } from "./short-name-lookup.js";
+import { isAttributeWriter, rubyMemberLookupRole } from "./short-name-lookup.js";
 
 /**
  * Zeitwerk-style: receiver is a (possibly nested) constant chain. The walker's
@@ -43,6 +45,13 @@ export class RubyConstantSymbolResolutionStrategy implements SymbolResolutionStr
 
   attempt(call: CallRef, ctx: CallContext): SymbolResolutionOutcome {
     if (!call.receiver || !looksLikeConstant(call.receiver)) return CONTINUE;
+    if (isAttributeWriter(call)) {
+      // A file may declare the receiver, its wrapper and several unrelated setters.
+      const owner = rubyNearestScopedTypeName(call.receiver, ctx) ?? call.receiver;
+      const target = resolveTypeStaticMethod(owner, call.member, ctx, this.cfg.mode);
+      if (!target) return CONTINUE;
+      return target.targetSymbolId === null ? deferred(target) : resolved(target);
+    }
     const targetFile = resolveConstant(call.receiver, ctx);
     if (!targetFile) return CONTINUE;
     // Class.method call → prefer the `.`-form (class/static method)

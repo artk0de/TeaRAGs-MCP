@@ -310,7 +310,9 @@ export const capability: LanguageCapability = {
   // walker 39 (bd tea-rags-mcp-jn5os): bare association introspection does not resolve to a foreign helper.
   // walker 40 (bd tea-rags-mcp-kvh7e): positioned chained call results reject unowned file targets.
   // walker 41 (bd tea-rags-mcp-jg1w3): symbol-to-proc calls preserve external enumeration provenance.
-  versions: { chunking: 4, walker: 41, codegraphSchema: 2 },
+  // walker 42 (bd tea-rags-mcp-8wvpq): attribute assignments dispatch to setters on the receiver or its ancestors.
+  // walker 43 (bd tea-rags-mcp-8wvpq): compound attribute assignments also record the ordinary getter call.
+  versions: { chunking: 4, walker: 43, codegraphSchema: 2 },
   // Ruby Style Guide: classes and modules CamelCase, methods and variables
   // snake_case, constants SCREAMING_SNAKE — though a constant naming a class or
   // module value is CamelCase, so pascal is accepted there too.

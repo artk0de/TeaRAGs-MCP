@@ -89,7 +89,7 @@ describe("1r591: unsupported coalescing scopes preserve established ordinary bin
       item ||= parent.items.build
       item.owner = parent
     end`,
-      { "item.owner": "Item#owner" },
+      { "item.owner=": "Item#owner=" },
     );
   });
   it("inbound message: a transaction fallback retains an outer lookup's chained field", async () => {

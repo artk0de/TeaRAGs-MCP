@@ -438,7 +438,7 @@ class Seeds
 end
 `);
     for (const member of ["invoices", "recurrences", "services"]) {
-      const row = result.rows.find((row) => row.callText === `@package.${member}_attributes`)!;
+      const row = result.rows.find((row) => row.callText === `@package.${member}_attributes=`)!;
       expect(row).toBeDefined();
       expect(
         row.runnerEdges.map((edge) => [

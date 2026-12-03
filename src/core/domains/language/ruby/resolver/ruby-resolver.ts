@@ -64,6 +64,7 @@ import { withRubyReceiverGuard } from "./receiver-guard.js";
 import { rubyResidualExclusion } from "./residual-exclusion.js";
 import { RubyExternalVocabulary } from "./ruby-external-vocabulary.js";
 import {
+  isAttributeWriter,
   lookupRubySymbolsByShortName,
   resolveConstant,
   returnTypeOf,
@@ -93,6 +94,17 @@ import {
   typeOfReceiver,
 } from "./strategies/index.js";
 import { redirectSelfDispatchTemplate } from "./template-redirect.js";
+
+/** Rails synthesizes nested-attribute writers at the macro site. An explicit
+ * Ruby method has a formal signature and carries its own dispatch identity. */
+function isGeneratedNestedAttributeWriter(target: SymbolResolutionTarget, ctx: CallContext): boolean {
+  if (!target.targetSymbolId?.endsWith("_attributes=")) return false;
+  const defs = ctx.symbolTable.lookup(target.targetSymbolId);
+  return (
+    defs.length > 0 &&
+    defs.every((def) => def.symbolKind === "method" && def.arity === undefined && def.startLine !== undefined)
+  );
+}
 
 export class RubyCallResolver implements CallResolver {
   readonly language = "ruby";
@@ -164,6 +176,21 @@ export class RubyCallResolver implements CallResolver {
     const guardedCtx = withRubyReceiverGuard(call, ctx);
     const target = resolveViaChain(this.strategies, call, guardedCtx);
     if (target === null) return null;
+    const writer = isAttributeWriter(call);
+    // A DSL inside a method installs the accessor on its runtime host. The
+    // extraction address Owner.method#attr= is not a dispatchable class member.
+    if (writer && target.targetSymbolId && /[.#][^.#]+[.#]/u.test(target.targetSymbolId)) return null;
+    if (writer && (target.targetSymbolId === null || isGeneratedNestedAttributeWriter(target, guardedCtx))) {
+      // Some macros supply readers and writers without symbol definitions. Keep
+      // an established coarse owner when both spellings yield that same file.
+      const reader = resolveViaChain(
+        this.strategies,
+        { ...call, callText: call.callText.slice(0, -1), member: call.member.slice(0, -1), argCount: 0 },
+        guardedCtx,
+      );
+      if (reader?.targetSymbolId === null && reader.targetRelPath === target.targetRelPath) return reader;
+      if (target.targetSymbolId === null) return null;
+    }
     // DEFECT 2 G4: central post-resolution refinement — a resolved self-dispatch
     // template node reached via a typed-instance receiver narrows to the entry's
     // concrete `Type#hook`. Strictly additive; any miss keeps `target` (see
@@ -290,7 +317,10 @@ export class RubyCallResolver implements CallResolver {
    */
   resolveDispatch(call: CallRef, ctx: CallContext): DispatchFanoutOutcome {
     if (call.absoluteConstant) return { kind: "edges", edges: [] };
-    return resolveDispatchViaComponents(this.dispatchComponents, call, withRubyReceiverGuard(call, ctx));
+    // Assignment syntax identifies the setter name but gives no evidence of an
+    // untyped receiver's class. Only the ownership-based passes can answer it.
+    const components = isAttributeWriter(call) ? this.dispatchComponents.slice(0, -1) : this.dispatchComponents;
+    return resolveDispatchViaComponents(components, call, withRubyReceiverGuard(call, ctx));
   }
 
   /**
