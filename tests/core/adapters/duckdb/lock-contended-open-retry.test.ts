@@ -94,3 +94,71 @@ describe("LockContendedOpenRetry", () => {
     expect(Date.now() - started).toBeLessThan(5_000);
   });
 });
+
+describe("hw27k: an expired retry window retains a verified holder", () => {
+  it("does not ask an already observed live holder to release after the deadline", async () => {
+    let now = 0;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+    try {
+      const settle = vi
+        .fn()
+        .mockResolvedValueOnce({ kind: "held", holder, reason: "clientConnected" })
+        .mockResolvedValue({ kind: "released", holder });
+      const arbiter = {
+        settle,
+        describe: vi.fn(async () => holder),
+        isStillHeldBy: vi.fn(() => true),
+      } as unknown as ForeignBuildDaemonLockArbiter;
+      const retry = new LockContendedOpenRetry({
+        openRetry: { maxMs: 10, intervalMs: 1 },
+        foreignBuildLockArbiter: arbiter,
+        pathFor: () => "/db",
+      });
+      let attempts = 0;
+      await expect(
+        retry.open(name, async () => {
+          if (++attempts === 2) now = 100;
+          throw lockHeld();
+        }),
+      ).rejects.toBeInstanceOf(CodegraphDatabaseHeldByForeignDaemonError);
+      expect(settle).toHaveBeenCalledTimes(1);
+      expect(arbiter.isStillHeldBy).toHaveBeenCalled();
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("settles a changed holder afresh even after the deadline", async () => {
+    let now = 0;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+    try {
+      const replacement = { ...holder, pid: 4243 };
+      const settle = vi
+        .fn()
+        .mockResolvedValueOnce({ kind: "held", holder, reason: "clientConnected" })
+        .mockResolvedValue({ kind: "held", holder: replacement, reason: "clientConnected" });
+      const arbiter = {
+        settle,
+        describe: vi.fn(async (value) => value),
+        isStillHeldBy: vi.fn(() => false),
+      } as unknown as ForeignBuildDaemonLockArbiter;
+      const retry = new LockContendedOpenRetry({
+        openRetry: { maxMs: 10, intervalMs: 1 },
+        foreignBuildLockArbiter: arbiter,
+        pathFor: () => "/db",
+      });
+      let attempts = 0;
+      const result = await retry
+        .open(name, async () => {
+          if (++attempts === 2) now = 100;
+          throw lockHeld();
+        })
+        .catch((error: unknown) => error);
+      expect(result).toBeInstanceOf(CodegraphDatabaseHeldByForeignDaemonError);
+      expect((result as CodegraphDatabaseHeldByForeignDaemonError).holderPid).toBe(4243);
+      expect(settle).toHaveBeenCalledTimes(2);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+});

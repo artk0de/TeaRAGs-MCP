@@ -58,6 +58,7 @@ export class LockContendedOpenRetry {
     // instead of merely waited for (bd tea-rags-mcp-hw27k).
     const retry = this.options.openRetry;
     const deadline = retry ? Date.now() + retry.maxMs : 0;
+    let observedHolder: Extract<ForeignBuildLockSettlement, { kind: "held" }> | undefined;
     for (;;) {
       try {
         const entry = await openOnce();
@@ -83,7 +84,16 @@ export class LockContendedOpenRetry {
         if (verdict && (verdict.reason === "unreachable" || verdict.reason === "exitTimeout")) {
           throw new CodegraphDatabaseHeldByForeignDaemonError(err.dbPath, verdict.holder, err);
         }
+        // A scheduling delay may spend the window after a holder was observed.
+        // Revalidate its identity, then report it without a late release request.
+        // A changed holder still takes the normal fresh arbitration path.
+        if (windowSpent && observedHolder && arbiter?.isStillHeldBy(err, observedHolder.holder)) {
+          const holder = await arbiter.describe(observedHolder.holder, physicalCollectionName);
+          this.foreignHeldCollections.set(physicalCollectionName, { ...observedHolder, holder });
+          throw new CodegraphDatabaseHeldByForeignDaemonError(err.dbPath, holder, err);
+        }
         const settlement = await arbiter?.settle(err, physicalCollectionName);
+        observedHolder = settlement?.kind === "held" ? settlement : undefined;
         // Retried at once, within the window only: a foreign session respawning
         // its daemon and re-taking the file each time must not spin this loop.
         // A holder that released the collection on request (bd
