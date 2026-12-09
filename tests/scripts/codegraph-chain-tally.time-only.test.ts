@@ -2716,4 +2716,33 @@ end
       { line: lineOf(source, "# constrained"), callText: "object.local?", target: "Photo#local?" },
     ]);
   }, 60_000);
+
+  it("does not narrow a receiver its method type-tests against a class", async () => {
+    const source = `class Gate
+  def show
+    case resource
+    when Photo
+      resource.file
+    when Note
+      resource.local?
+    end
+  end
+
+  def check
+    note = object.is_a?(Note)
+    object.file
+    object.local?
+    note
+  end
+
+  def control
+    object.file
+    object.local?
+  end
+end
+`;
+    expect(await closureRows(source)).toEqual([
+      { line: lineOf(source, "def control") + 2, callText: "object.local?", target: "Photo#local?" },
+    ]);
+  }, 60_000);
 });

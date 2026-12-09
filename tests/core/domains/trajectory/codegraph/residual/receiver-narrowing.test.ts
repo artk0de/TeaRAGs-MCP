@@ -118,6 +118,20 @@ describe("ResidualSiteCollector — receiver narrowing", () => {
     ]);
   });
 
+  // bd tea-rags-mcp-m99j1.3 — a receiver its method tests against a class is
+  // polymorphic there: `case @resource when Account … when Status` settled
+  // `@resource.account` on the one class answering a member of another arm.
+  it("does not narrow a receiver its method type-tests against a class", () => {
+    const collector = collectorOf(BASE_DEFS);
+    collector.observe(METHOD, { ...call("r", "firm_id", 12), receiverTypeTested: true }, DYNAMIC_MISS);
+    collector.observe(METHOD, { ...call("r", "number", 13), receiverTypeTested: true }, DYNAMIC_MISS);
+    expect(collector.narrowed()).toEqual([]);
+    expect(collector.rows().map((row) => [`${row.receiverText}.${row.member}`, row.candidates])).toEqual([
+      ["r.firm_id", ["Payment#firm_id"]],
+      ["r.number", ["Estimate#number", "Invoice#number"]],
+    ]);
+  });
+
   // bd tea-rags-mcp-k6shc — an instance never answers a singleton method: the closure settled
   // `domain_block.reject_media?` on the class method `DomainBlock.reject_media?`.
   it("a singleton method answers nothing on the instance side", () => {

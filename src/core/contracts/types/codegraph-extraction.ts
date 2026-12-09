@@ -1328,6 +1328,8 @@ export interface CallRef {
   absoluteConstant?: true;
   /** A position-scoped is_a? guard on the same Ruby receiver expression. */
   receiverTypeGuard?: { receiver: string; name: string; rootAnchored?: true };
+  /** The enclosing method tests the receiver's root against a class (`is_a?`, `case … when Const`): it is polymorphic there. */
+  receiverTypeTested?: true;
   /** Source text of the call expression, e.g. `"Foo.bar()"` or `"User.find"`. */
   callText: string;
   /** Receiver part for member calls, `"Foo"` in `"Foo.bar()"`. `null` for
