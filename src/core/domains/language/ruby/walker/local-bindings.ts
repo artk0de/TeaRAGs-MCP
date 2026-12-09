@@ -565,6 +565,7 @@ export function collectRubyCallResultBindingsForChunk(
       endLine: node.endPosition.row + 1,
       callee: links?.join(".") ?? rhs.text,
       ...(coalesces ? { coalesces: true as const } : {}),
+      ...(receiverChainTakesBlock(rhs) ? { takesBlock: true as const } : {}),
       ...(ordinaryEnd !== undefined ? { unconditionalUntilLine: ordinaryEnd } : {}),
       ...(queryScopeEnd !== undefined && ordinaryEnd !== undefined && queryScopeEnd > ordinaryEnd
         ? { scopeEndLine: queryScopeEnd }
@@ -599,6 +600,15 @@ function isNullarySelfCall(rhs: AstNode, methodLocals: Map<number, ReadonlySet<s
     methodLocals.set(scope.startIndex, locals);
   }
   return !locals.has(rhs.text);
+}
+
+/** Does a call on `node`'s receiver chain carry a block (`{ }` / `do … end`)? */
+function receiverChainTakesBlock(node: AstNode): boolean {
+  for (let link: AstNode | null = node; link?.type === "call" || link?.type === "method_call"; ) {
+    if (link.childForFieldName("block") !== null) return true;
+    link = link.childForFieldName("receiver");
+  }
+  return false;
 }
 
 /** The argument-free links of a call chain rooted at a name, or `null`. */

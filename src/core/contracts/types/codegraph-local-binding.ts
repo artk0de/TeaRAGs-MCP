@@ -367,6 +367,11 @@ export interface CallResultBinding {
   /** Ruby: a direct method-body assignment, outside conditional/block scopes. */
   readonly unconditionalUntilLine?: number;
   /**
+   * Ruby: a call on the right-hand side's receiver chain takes a block, so the
+   * value may be the block's (`Timeout.timeout { load }`). ABSENT otherwise.
+   */
+  readonly takesBlock?: true;
+  /**
    * 1-based last line of the assigning statement — {@link LocalBinding.endLine}'s
    * meaning. Go's walker sets it (bd tea-rags-mcp-e6xx) when the right-hand
    * side names the declared identifier: a Go local is in scope only after its

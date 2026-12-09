@@ -13,6 +13,7 @@ import {
   RUBY_CLASS_OBJECT_MEMBERS,
 } from "../dsl/index.js";
 import { SUPER_RECEIVER_SENTINEL } from "../super-receiver-sentinel.js";
+import { localHoldsExternalReturn } from "./external-return-local.js";
 import {
   boundCallValueType,
   collectAncestorChain,
@@ -64,6 +65,17 @@ export class RubyExternalVocabulary implements ExternalVocabulary {
 
   isQualifiedReceiverExternal(receiver: string, ctx: CallContext, atLine?: number, member?: string): boolean {
     if (this.receiverTargetsExternal(receiver, ctx, atLine, member)) return true;
+    // bd tea-rags-mcp-m99j1.2.6 — an untyped local holding a library call's
+    // result; a core member stays with `coreAmbiguous`.
+    if (
+      atLine !== undefined &&
+      member !== undefined &&
+      !this.isCoreAmbiguousMember(member) &&
+      !this.isReceiverTyped(receiver, ctx, atLine) &&
+      localHoldsExternalReturn(receiver, member, atLine, ctx)
+    ) {
+      return true;
+    }
     // bd tea-rags-mcp-2m83f.24 — LAST, for what the receiver arms declined: a
     // Rails framework member on a receiver no static evidence types.
     return (

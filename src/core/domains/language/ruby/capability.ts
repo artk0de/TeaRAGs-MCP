@@ -312,7 +312,8 @@ export const capability: LanguageCapability = {
   // walker 41 (bd tea-rags-mcp-jg1w3): symbol-to-proc calls preserve external enumeration provenance.
   // walker 42 (bd tea-rags-mcp-8wvpq): attribute assignments dispatch to setters on the receiver or its ancestors.
   // walker 43 (bd tea-rags-mcp-8wvpq): compound attribute assignments also record the ordinary getter call.
-  versions: { chunking: 4, walker: 43, codegraphSchema: 2 },
+  // walker 44 (bd tea-rags-mcp-m99j1.2.6): call-result bindings mark a block-taking right-hand side.
+  versions: { chunking: 4, walker: 44, codegraphSchema: 2 },
   // Ruby Style Guide: classes and modules CamelCase, methods and variables
   // snake_case, constants SCREAMING_SNAKE — though a constant naming a class or
   // module value is CamelCase, so pascal is accepted there too.
