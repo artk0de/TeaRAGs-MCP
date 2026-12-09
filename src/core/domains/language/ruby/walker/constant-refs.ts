@@ -17,6 +17,7 @@
 import { isSameAstNode, type AstNode } from "../../../../contracts/types/ast.js";
 import type { ImportRef } from "../../../../contracts/types/codegraph.js";
 import { ZEITWERK_PREFIX } from "../zeitwerk-import-marker.js";
+import { constSetClassOf } from "./const-set-classes.js";
 import { readScopeResolution, walk } from "./shared/index.js";
 
 /**
@@ -159,6 +160,8 @@ export function collectRubyDefinedConstants(root: AstNode): string[] {
         return;
       }
     }
+    const built = constSetClassOf(node);
+    if (built !== null) out.push(built.fq);
     for (const child of node.children) walkScope(child, scope);
   };
   walkScope(root, []);

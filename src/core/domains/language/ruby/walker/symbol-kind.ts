@@ -26,6 +26,7 @@ import type { AstNode } from "../../../../contracts/types/ast.js";
 import type { SymbolDefinitionKind } from "../../../../contracts/types/codegraph-symbols.js";
 import type { NamedSymbol } from "../../../../contracts/types/codegraph.js";
 import type { RubyDslCatalogue } from "../dsl/index.js";
+import { constSetClassOf } from "./const-set-classes.js";
 import { rbNameOf } from "./name-of.js";
 
 export interface RubySymbolKindContext {
@@ -95,6 +96,7 @@ function kindDeclaredAs(
     if (constant === undefined || !composesTo(symbolId, constant, undefined)) return undefined;
     return symbolKindOf(node.type, { declaresMethod: false, assignsConstant: true });
   }
+  if (constSetClassOf(node)?.fq === symbolId) return "class";
   const named = rbNameOf(node, catalogue);
   if (named === null) return undefined;
   const emissions = Array.isArray(named) ? named : [named];
