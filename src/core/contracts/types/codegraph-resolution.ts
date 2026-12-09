@@ -748,6 +748,8 @@ export interface CallContext {
   structuredReturnTypes?: Record<string, RubyTypeRef>;
   /** Owner-keyed Ruby `attribute` casts; excludes body inference and attr_reader facts. */
   attributeCastReturnTypes?: Record<string, RubyTypeRef>;
+  /** Owner-keyed Ruby relation single-record reader chains, typed at the read (bd tea-rags-mcp-m99j1.2.4). */
+  relationReaderChains?: Record<string, readonly string[]>;
   /**
    * Run-global instantiation set merged from every file's
    * `FileExtraction.instantiatedTypes` (bd tea-rags-mcp-pffv). Built by the

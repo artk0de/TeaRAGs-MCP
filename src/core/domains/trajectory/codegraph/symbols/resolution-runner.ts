@@ -86,6 +86,7 @@ export interface ResolverInputs {
   ivarTypes: Record<string, Record<string, string>> | undefined;
   structuredReturnTypes: CallContext["structuredReturnTypes"];
   attributeCastReturnTypes: CallContext["attributeCastReturnTypes"];
+  relationReaderChains: CallContext["relationReaderChains"];
   classFieldTypes: CallContext["classFieldTypes"];
   classFieldUnionTypes: CallContext["classFieldUnionTypes"];
   classFieldTypesByClassKey: CallContext["classFieldTypesByClassKey"];
@@ -135,6 +136,7 @@ export function resolverInputChannels(inputs: ResolverInputs): Partial<CallConte
     ivarTypes: inputs.ivarTypes,
     structuredReturnTypes: inputs.structuredReturnTypes,
     attributeCastReturnTypes: inputs.attributeCastReturnTypes,
+    relationReaderChains: inputs.relationReaderChains,
     // bd tea-rags-mcp-f0xaa / w205u E4.6c — the two class-key field channels,
     // by TYPE and by assigning CALL. Absent ⇒ `pythonInheritedMemberType` stops
     // exactly where it did before either channel existed.
@@ -696,6 +698,9 @@ export class CallEdgeResolutionRunner {
       attributeCastReturnTypes: state.hasRunGlobalEntries("attributeCastReturnTypes")
         ? state.attributeCastReturnTypes
         : extraction.attributeCastReturnTypes,
+      relationReaderChains: state.hasRunGlobalEntries("relationReaderChains")
+        ? state.relationReaderChains
+        : extraction.relationReaderChains,
       // `@ivar = <param>` fields completed at the barrier ride the file's OWN
       // classFieldTypes channel, overlaid UNDERNEATH it (bd tea-rags-mcp-bvalc).
       // Identity-returns when nothing was derived, so a non-Ruby run — or a

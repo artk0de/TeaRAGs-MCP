@@ -432,6 +432,7 @@ export type RunGlobalMapName =
   | "returnTypes"
   | "ivarTypes"
   | "attributeCastReturnTypes"
+  | "relationReaderChains"
   | "structuredReturnTypes";
 
 const RUN_GLOBAL_MAP_NAMES: readonly RunGlobalMapName[] = [
@@ -441,6 +442,7 @@ const RUN_GLOBAL_MAP_NAMES: readonly RunGlobalMapName[] = [
   "returnTypes",
   "ivarTypes",
   "attributeCastReturnTypes",
+  "relationReaderChains",
   "structuredReturnTypes",
 ];
 
@@ -761,6 +763,8 @@ export class CodegraphRunState {
   extendedHookMixins: Record<string, readonly RubyExtendedHookMixin[]> = createIdentifierRecord();
   /** Ruby-only cast declarations retain their owner and source across the run. */
   attributeCastReturnTypes: Record<string, RubyTypeRef> = createIdentifierRecord();
+  /** Ruby relation single-record reader chains, owner-keyed across the run (bd tea-rags-mcp-m99j1.2.4). */
+  relationReaderChains: Record<string, readonly string[]> = createIdentifierRecord();
 
   /**
    * Per-run aggregation of `FileExtraction.ivarTypes` (`fqClassName → "@ivar" →
@@ -1139,6 +1143,7 @@ export class CodegraphRunState {
     returnTypes: false,
     ivarTypes: false,
     attributeCastReturnTypes: false,
+    relationReaderChains: false,
     structuredReturnTypes: false,
   };
 
@@ -1284,6 +1289,12 @@ export class CodegraphRunState {
       for (const [key, value] of Object.entries(slice.attributeCastReturnTypes ?? {})) {
         if (this.attributeCastReturnTypes[key] === undefined) this.attributeCastReturnTypes[key] = value;
         this.markContributed("attributeCastReturnTypes");
+      }
+    },
+    relationReaderChains: (slice) => {
+      for (const [key, value] of Object.entries(slice.relationReaderChains ?? {})) {
+        if (this.relationReaderChains[key] === undefined) this.relationReaderChains[key] = value;
+        this.markContributed("relationReaderChains");
       }
     },
     // NOT batch-wins: keyed by a bare function name, so a hydrated slice is a
@@ -2119,6 +2130,7 @@ export class CodegraphRunState {
       this.clearInstantiations();
       this.extendedHookMixins = createIdentifierRecord();
       this.attributeCastReturnTypes = createIdentifierRecord();
+      this.relationReaderChains = createIdentifierRecord();
       this.ivarTypes = createIdentifierRecord();
       this.classFieldTypesByClassKey = createIdentifierRecord();
       this.classFieldCallResults = createIdentifierRecord();
@@ -2328,6 +2340,7 @@ export class CodegraphRunState {
     this.clearInstantiations();
     this.extendedHookMixins = createIdentifierRecord();
     this.attributeCastReturnTypes = createIdentifierRecord();
+    this.relationReaderChains = createIdentifierRecord();
     this.ivarTypes = createIdentifierRecord();
     this.classFieldTypesByClassKey = createIdentifierRecord();
     this.classFieldCallResults = createIdentifierRecord();
@@ -2384,6 +2397,7 @@ export class CodegraphRunState {
     this.clearInstantiations();
     this.extendedHookMixins = createIdentifierRecord();
     this.attributeCastReturnTypes = createIdentifierRecord();
+    this.relationReaderChains = createIdentifierRecord();
     this.ivarTypes = createIdentifierRecord();
     this.classFieldTypesByClassKey = createIdentifierRecord();
     this.classFieldCallResults = createIdentifierRecord();
@@ -2506,6 +2520,10 @@ export class CodegraphRunState {
     for (const [key, value] of Object.entries(extraction.attributeCastReturnTypes ?? {})) {
       this.attributeCastReturnTypes[key] = value;
       this.markContributed("attributeCastReturnTypes");
+    }
+    for (const [key, value] of Object.entries(extraction.relationReaderChains ?? {})) {
+      this.relationReaderChains[key] = value;
+      this.markContributed("relationReaderChains");
     }
     // The Ruby type-source PRECISE maps, run-global and keyed by class, so the
     // precise `@ivar.method()` / structured-return paths see types regardless of

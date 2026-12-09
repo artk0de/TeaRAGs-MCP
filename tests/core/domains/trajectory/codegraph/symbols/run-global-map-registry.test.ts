@@ -50,6 +50,7 @@ const EXPECTED_POLICY = {
   selfDispatchMethods: "hydrate",
   structuredReturnTypes: "hydrate",
   attributeCastReturnTypes: "hydrate",
+  relationReaderChains: "hydrate",
   returnTypes: "hydrate",
   classFieldTypesByClassKey: "hydrate",
   moduleReexports: "hydrate",
@@ -139,6 +140,8 @@ const PERSISTED_KEY_ORDER = [
   "rustUseImports",
   // Ruby casts retain source provenance separately from rich returns (m99j1.2.7).
   "attributeCastReturnTypes",
+  // Ruby relation single-record reader chains, typed at the read (m99j1.2.4).
+  "relationReaderChains",
 ];
 
 const RELPATH = "app/models/account.rb";
@@ -158,6 +161,7 @@ function everyChannelExtraction(): FileExtraction {
     inheritanceEdges: [{ source: "Account", ancestor: "ApplicationRecord", kind: "super", ordinal: 0 }],
     structuredReturnTypes: { "Account#firm": { form: "instance", name: "Firm" } },
     attributeCastReturnTypes: { "Account#payload": { form: "instance", name: "Payload" } },
+    relationReaderChains: { "Account#latest_invoice": ["invoices", "recent", "first"] },
     functionReturnTypes: { build_account: "Account" },
     classFieldTypesByClassKey: { [`${RELPATH}::Account`]: { firm: "Firm" } },
     moduleReexports: [{ exportedName: "Account", sourceModule: ".", sourceName: "Account" }],
