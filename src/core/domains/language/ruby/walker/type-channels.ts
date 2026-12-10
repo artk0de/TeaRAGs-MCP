@@ -23,6 +23,7 @@ import type { RubyFileTypeEnv } from "./file-type-env.js";
 import {
   collectRubyBodyReturnTypes,
   collectRubyIvarReaderReturnTypes,
+  collectRubyRelationReaderChains,
   collectRubyScopedBodyReturnTypes,
 } from "./local-bindings.js";
 import {
@@ -118,6 +119,12 @@ export function attachRubyTypeChannels(
     if (Object.keys(typeEnv.attributeCastReturnTypes).length > 0) {
       out.attributeCastReturnTypes = typeEnv.attributeCastReturnTypes;
     }
+    // Relation single-record readers (bd tea-rags-mcp-m99j1.2.4): the resolver
+    // types the chain; a def this file already typed keeps its own fact.
+    const relationReaderChains = Object.fromEntries(
+      Object.entries(collectRubyRelationReaderChains(root)).filter(([key]) => !(key in structuredReturnTypes)),
+    );
+    if (Object.keys(relationReaderChains).length > 0) out.relationReaderChains = relationReaderChains;
     const ivarTypes = store.ivarTypesMap();
     if (Object.keys(ivarTypes).length > 0) out.ivarTypes = ivarTypes;
   }

@@ -9,7 +9,7 @@ import type { RubyTypeRef } from "../../../../contracts/types/language.js";
 import { FULL_RUBY_CATALOGUE, type RubyDslCatalogue } from "../dsl/index.js";
 import { RUBY_SELF_COPY_METHODS } from "../self-copy-methods.js";
 import { collectMethodLocalBindings } from "./bare-call-detection.js";
-import { inferRubyMemberReturnType, type RubyMemberReturnOwner } from "./body-return.js";
+import { inferRubyMemberReturnType, relationReaderChain, type RubyMemberReturnOwner } from "./body-return.js";
 import { extractOperands } from "./macro-expansion.js";
 import { forEachClassScope, readScopeResolution, walk } from "./shared/index.js";
 import {
@@ -299,6 +299,25 @@ export function collectRubyScopedBodyReturnTypes(
       if (type !== null) out[`${fq}#${nameNode.text}`] = { form: "instance", name: type };
     }
   }
+  return out;
+}
+
+/**
+ * `"<fqClass>#<method>"` → the member chain its tail reads one record through
+ * (bd tea-rags-mcp-m99j1.2.4), for every instance def of a class whose tail is
+ * a {@link relationReaderChain}. Half a fact: the resolver types the chain from
+ * the owner and answers only when every hop keeps one model's relation.
+ */
+export function collectRubyRelationReaderChains(root: AstNode): Record<string, readonly string[]> {
+  const out: Record<string, readonly string[]> = createIdentifierRecord();
+  forEachClassScope(root, (classNode, fq) => {
+    if (classNode.type !== "class") return;
+    for (const def of ownMethods(classNode.childForFieldName("body") ?? classNode)) {
+      const name = def.childForFieldName("name")?.text;
+      const chain = name === undefined ? null : relationReaderChain(def);
+      if (chain !== null) out[`${fq}#${name}`] = chain;
+    }
+  });
   return out;
 }
 

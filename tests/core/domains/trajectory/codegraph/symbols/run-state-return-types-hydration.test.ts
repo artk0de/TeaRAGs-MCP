@@ -123,3 +123,33 @@ describe("cast-only owner-keyed return channel (m99j1.2.7)", () => {
     },
   );
 });
+
+describe("relation single-record reader chain channel (m99j1.2.4)", () => {
+  const declared: FileExtraction = {
+    ...rubyFile("app/models/member.rb", {}),
+    relationReaderChains: { "Member#pinned_post": ["posts", "pinned", "first"] },
+  };
+  const reader = rubyFile("app/services/resolve.rb", {});
+
+  it("survives persisted-row serialization and hydration from an unwalked declaring file", async () => {
+    const full = await fullRun([declared, reader]);
+    const inc = await incrementalRun([reader], [declared]);
+    expect(full.relationReaderChains).toEqual(declared.relationReaderChains);
+    expect(inc.relationReaderChains).toEqual(declared.relationReaderChains);
+  });
+
+  it("does not resurrect a removed chain from the re-walked file's persisted row", async () => {
+    const edited = rubyFile(declared.relPath, {});
+    const inc = await incrementalRun([edited, reader], [declared]);
+    expect(inc.relationReaderChains).toEqual({});
+  });
+
+  it.each(["clearForNextRun", "clearAll"] as const)(
+    "%s prevents a prior project's chain from leaking",
+    async (reset) => {
+      const state = await fullRun([declared]);
+      state[reset]();
+      expect(state.relationReaderChains).toEqual({});
+    },
+  );
+});

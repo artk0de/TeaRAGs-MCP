@@ -64,6 +64,7 @@ export { CONTAINER_BLOCK_ITERATION_METHODS, CONTAINER_ELEMENT_RETURNING_METHODS 
 const RUBY_MEMBER_RETURN_TYPES = new MemberReturnTypeResolver({
   ...RUBY_DECLARED_RETURN_FACT_PORTS,
   declaredReturnType: rubyOwnerReturnType,
+  ancestorReturnType: rubyAncestorReturnType,
   flatReturnType: (member, ctx) => {
     const flatName = identifierEntry(ctx.functionReturnTypes, member);
     return flatName !== undefined && flatReturnFactMayOverrideKnownReceiver(member, ctx)
@@ -77,7 +78,54 @@ function rubyOwnerReturnType(owner: NominalTypeRef, member: string, ctx: CallCon
   const direct = RUBY_DECLARED_RETURN_FACT_PORTS.declaredReturnType(owner, member, ctx);
   if (direct !== null || owner.form !== "instance") return direct;
   const assocName = ctx.associationTypes?.[owner.name]?.[member];
-  return assocName === undefined ? null : { form: "instance", name: assocName };
+  return assocName === undefined
+    ? relationReaderReturnType(owner.name, member, ctx)
+    : { form: "instance", name: assocName };
+}
+
+/** An ancestor's fact, then — on an INSTANCE receiver — the ancestor's relation single-record reader. */
+function rubyAncestorReturnType(
+  ancestor: string,
+  owner: NominalTypeRef,
+  member: string,
+  ctx: CallContext,
+): TypeRef | null {
+  const declared = RUBY_DECLARED_RETURN_FACT_PORTS.ancestorReturnType(ancestor, owner, member, ctx);
+  if (declared !== null || owner.form !== "instance") return declared;
+  return relationReaderReturnType(ancestor, member, ctx);
+}
+
+/** Reader chains being typed right now — a wrapper reaching itself through its own hops answers nothing. */
+const RELATION_READERS_IN_FLIGHT = new Set<string>();
+
+/**
+ * The record a relation single-record reader answers (bd tea-rags-mcp-m99j1.2.4):
+ * `def pinned_post; posts.pinned.first; end` on an `owner` instance. The walker
+ * recorded the chain's spelling; here every hop is typed from the owner through
+ * {@link returnTypeOf}, each hop after the first must be called on one model's
+ * relation, and the last must answer exactly that model's instance — a
+ * `has_one`, an untyped reader or a hop leaving the relation answers nothing.
+ */
+function relationReaderReturnType(owner: string, member: string, ctx: CallContext): TypeRef | null {
+  const key = `${owner}#${member}`;
+  const chain = ctx.relationReaderChains?.[key];
+  if (chain === undefined || RELATION_READERS_IN_FLIGHT.has(key)) return null;
+  RELATION_READERS_IN_FLIGHT.add(key);
+  try {
+    let current: RubyTypeRef | undefined = { form: "instance", name: owner };
+    let model: string | undefined;
+    for (const [index, hop] of chain.entries()) {
+      if (index > 0) {
+        model = activeRecordRelationModel(current, ctx);
+        if (model === undefined) return null;
+      }
+      current = returnTypeOf(current, hop, ctx);
+      if (current === undefined) return null;
+    }
+    return current.form === "instance" && current.name === model ? current : null;
+  } finally {
+    RELATION_READERS_IN_FLIGHT.delete(key);
+  }
 }
 
 /**
@@ -91,6 +139,7 @@ function rubyOwnerReturnType(owner: NominalTypeRef, member: string, ctx: CallCon
 const RUBY_DECLARED_ONLY_MEMBER_RETURN_TYPES = new MemberReturnTypeResolver({
   ...RUBY_DECLARED_RETURN_FACT_PORTS,
   declaredReturnType: rubyOwnerReturnType,
+  ancestorReturnType: rubyAncestorReturnType,
 });
 
 export function declaredReturnTypeOf(recv: RubyTypeRef, member: string, ctx: CallContext): RubyTypeRef | null {

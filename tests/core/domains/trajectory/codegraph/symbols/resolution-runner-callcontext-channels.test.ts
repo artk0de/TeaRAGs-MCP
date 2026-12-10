@@ -45,6 +45,7 @@ const CHANNEL_DESTINATION = {
   ivarTypes: "ivarTypes",
   structuredReturnTypes: "structuredReturnTypes",
   attributeCastReturnTypes: "attributeCastReturnTypes",
+  relationReaderChains: "relationReaderChains",
   classFieldTypes: "classFieldTypes",
   classFieldTypesByClassKey: "classFieldTypesByClassKey",
   classFieldCallResults: "classFieldCallResults",
@@ -81,6 +82,7 @@ function seededRunState(): CodegraphRunState {
       ivarTypes: { Svc: { "@client": "Client" } },
       structuredReturnTypes: { "Svc#build": { form: "instance", name: "Client" } },
       attributeCastReturnTypes: { "Svc#field": { form: "instance", name: "FieldValue" } },
+      relationReaderChains: { "Svc#first_order": ["orders", "active", "first"] },
       classFieldTypesByClassKey: { [CLASS_KEY]: { client: "Client" } },
       classFieldCallResults: { [CLASS_KEY]: { repo: "from_session" } },
       moduleReexports: [{ exportedName: "svc", sourceModule: ".", sourceName: "_svc" }],
@@ -191,7 +193,7 @@ describe("CallEdgeResolutionRunner run-global channel threading", () => {
   });
 
   it("enumerates every ResolverInputs channel, so a new one cannot be skipped", () => {
-    expect(channels).toHaveLength(17);
+    expect(channels).toHaveLength(18);
   });
 
   it.each(channels)("threads %s into the call-site CallContext as %s", (_input, destination) => {
@@ -220,6 +222,8 @@ describe("CallEdgeResolutionRunner run-global channel threading", () => {
     expect(callSite.functionReturnTypes).toEqual({ get_client: "Client" });
     expect(callSite.attributeCastReturnTypes).toEqual({ "Svc#field": { form: "instance", name: "FieldValue" } });
     expect(fileEdge.attributeCastReturnTypes).toBe(callSite.attributeCastReturnTypes);
+    expect(callSite.relationReaderChains).toEqual({ "Svc#first_order": ["orders", "active", "first"] });
+    expect(fileEdge.relationReaderChains).toBe(callSite.relationReaderChains);
     expect(fileEdge.classFieldTypesByClassKey?.[CLASS_KEY]).toEqual({ client: "Client" });
     expect(fileEdge.instantiatedTypes?.has("Svc")).toBe(true);
   });

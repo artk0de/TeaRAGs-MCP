@@ -325,6 +325,13 @@ export interface FileExtraction {
   /** Ruby `attribute` declaration returns only, keyed by their declaring owner. */
   attributeCastReturnTypes?: Record<string, RubyTypeRef>;
   /**
+   * Ruby instance defs whose tail reads one record off a receiverless reader
+   * through relation hops, keyed `"<fqClass>#<method>"` → the member chain
+   * (`["posts", "visible", "first"]`). The resolver types the chain; absent
+   * when the file declares none (bd tea-rags-mcp-m99j1.2.4).
+   */
+  relationReaderChains?: Record<string, readonly string[]>;
+  /**
    * Optional program-wide instantiation set for RTA cone pruning (bd
    * tea-rags-mcp-pffv): the fully-qualified constants this file instantiates
    * via `Klass.new` or a factory/finder in `RUBY_INSTANCE_RETURNING`

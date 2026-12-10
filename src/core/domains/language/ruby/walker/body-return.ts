@@ -196,6 +196,34 @@ function answersOneElement(name: string, args: AstNode | null): boolean {
   return operands.length === 1 && operands[0].type !== "array" && operands[0].type !== "splat_argument";
 }
 
+/**
+ * The members an INSTANCE def's tail calls in order when that tail reads one
+ * record off a receiverless reader through relation hops (bd
+ * tea-rags-mcp-m99j1.2.4): `posts.visible_scope.recent.first` →
+ * `["posts", "visible_scope", "recent", "first"]`. The walker cannot type the hops — a scope lives
+ * on the element class, usually in another file — so it records the spelling
+ * and the resolver proves each hop keeps the relation. A hop carrying a block,
+ * a counted reader (`first(2)`) or a reader bound locally yields `null`.
+ */
+export function relationReaderChain(method: AstNode): string[] | null {
+  if (method.type !== "method" || inSingletonContext(method)) return null;
+  const tail = rubyBodyTailExpression(method);
+  if (tail?.type !== "call" || tail.childForFieldName("block") !== null) return null;
+  const reader = tail.childForFieldName("method")?.text;
+  if (reader === undefined || !answersOneElement(reader, tail.childForFieldName("arguments"))) return null;
+  const hops: string[] = [];
+  let receiver = tail.childForFieldName("receiver");
+  while (receiver?.type === "call" && receiver.childForFieldName("receiver")?.type !== "self") {
+    if (receiver.childForFieldName("block") !== null) return null;
+    const name = receiver.childForFieldName("method")?.text;
+    if (name === undefined) return null;
+    hops.unshift(name);
+    receiver = receiver.childForFieldName("receiver");
+  }
+  const root = collectionReaderName(receiver, method);
+  return root === null ? null : [root, ...hops, reader];
+}
+
 /** The reader a receiver names: a bare identifier not bound in `method`, or `self.<reader>`. */
 function collectionReaderName(receiver: AstNode | null, method: AstNode): string | null {
   if (receiver === null) return null;
