@@ -303,8 +303,10 @@ export class ResidualSiteCollector {
     // type says what it answers, and a member it does not declare is no other
     // class's member. It joins no constraint set either — a typed receiver's call
     // says nothing about an untyped one.
+    // A receiver its method tests against a class is polymorphic there: the members
+    // it is called with come from different arms, not from one class.
     const groupKey =
-      this.closure === undefined || receiverTyped?.() === true
+      this.closure === undefined || call.receiverTypeTested === true || receiverTyped?.() === true
         ? undefined
         : this.constrain(method, call, verdict, overridesOf);
     const kind = residualKindOf(verdict);

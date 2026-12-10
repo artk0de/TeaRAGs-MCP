@@ -320,6 +320,8 @@ export interface CallSiteRow {
   callText: string;
   receiver: string | null;
   member: string;
+  /** The symbolId of the method the call sits in, as production's edges name their source. */
+  callerSymbolId?: string;
   /** The kind production filed the site under — the row of the kind stats it moves. */
   receiverKind: ReceiverKind;
   baseline: SymbolResolutionTarget | null;
@@ -405,10 +407,12 @@ function tallyPersisted(
       else judged.delete(key);
       continue;
     }
-    // The site is the file's unresolved row with this call text, each row claimed once.
-    const site = fileRows.find(
-      (row) => !taken.has(row) && row.callText === edge.callExpression && row.runnerEdges.length === 0,
-    );
+    // The site is the file's unresolved row with this call text in the edge's
+    // source method, each row claimed once — a first match across the file put
+    // the edge on another method's site of the same text.
+    const open = (row: CallSiteRow): boolean =>
+      !taken.has(row) && row.callText === edge.callExpression && row.runnerEdges.length === 0;
+    const site = fileRows.find((row) => open(row) && row.callerSymbolId === edge.sourceSymbolId) ?? fileRows.find(open);
     if (site !== undefined) taken.add(site);
     persisted.closureEdges += 1;
     if (site !== undefined && kindStats !== null) {
@@ -1115,6 +1119,7 @@ export async function run(
         startColumn: call.startColumn,
         receiver: call.receiver,
         member: call.member,
+        callerSymbolId: ctx.callerSymbolId,
         receiverKind: verdict.receiverKind,
         baseline,
         variant: variantChain && !dispatchTable ? resolveViaChain(variantChain, call, ctx) : baseline,

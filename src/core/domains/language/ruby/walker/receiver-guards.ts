@@ -94,3 +94,43 @@ export function rubyReceiverGuard(node: AstNode, receiver: string | null): Recei
   }
   return undefined;
 }
+
+const TYPE_TEST_MEMBERS = new Set(["is_a?", "kind_of?", "instance_of?"]);
+
+function isClassConstant(node: AstNode | null | undefined): boolean {
+  return node?.type === "constant" || node?.type === "scope_resolution";
+}
+
+function testsAgainstClass(node: AstNode, base: string): boolean {
+  if (node.type === "call" && TYPE_TEST_MEMBERS.has(node.childForFieldName("method")?.text ?? "")) {
+    const args = node.childForFieldName("arguments")?.namedChildren ?? [];
+    if (node.childForFieldName("receiver")?.text === base && args.length === 1 && isClassConstant(args[0])) {
+      return true;
+    }
+  }
+  if (node.type === "case" && node.childForFieldName("value")?.text === base) {
+    const arms = node.namedChildren.filter((child) => child.type === "when");
+    const patterns = arms.flatMap((arm) => arm.namedChildren.filter((child) => child.type === "pattern"));
+    if (patterns.some((pattern) => isClassConstant(pattern.namedChildren[0]))) return true;
+  }
+  return node.namedChildren.some((child) => testsAgainstClass(child, base));
+}
+
+/**
+ * The method enclosing the call tests the receiver's root against a class —
+ * `root.is_a?(Const)`, `kind_of?`, `instance_of?`, or `case root when Const` —
+ * anywhere in its body: the receiver is polymorphic there.
+ */
+export function rubyReceiverTypeTested(node: AstNode, receiver: string | null): boolean {
+  if (receiver === null) return false;
+  const base = /^(@?[a-z_]\w*)/.exec(receiver)?.[1];
+  if (base === undefined) return false;
+  for (let { parent } = node; parent !== null; { parent } = parent) {
+    if (parent.type === "class" || parent.type === "module") return false;
+    if (parent.type !== "method" && parent.type !== "singleton_method") continue;
+    const { text } = parent;
+    if (![...TYPE_TEST_MEMBERS, "case"].some((marker) => text.includes(marker))) return false;
+    return testsAgainstClass(parent, base);
+  }
+  return false;
+}

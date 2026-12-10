@@ -2667,3 +2667,82 @@ end
     60_000,
   );
 });
+
+describe("persisted closure edges (k6shc follow-up)", () => {
+  // `local?` needs more definers than the dynamic fan-out cap (floor 16, p99 of
+  // defs per name — the filler keeps p99 at 1), so the site reaches the closure.
+  const MODELS = [
+    "class Photo\n  def local?; true; end\n  def file; 1; end\nend",
+    "class Note\n  def local?; false; end\n  def body; 2; end\nend",
+    ...Array.from({ length: 20 }, (_, i) => `class Extra${i}\n  def local?; nil; end\nend`),
+    `class Filler\n${Array.from({ length: 200 }, (_, i) => `  def filler_${i}; end`).join("\n")}\nend`,
+  ].join("\n");
+
+  async function closureRows(source: string) {
+    const corpus = mkdtempSync(join(tmpdir(), "chain-tally-closure-"));
+    try {
+      writeFileSync(join(corpus, "models.rb"), MODELS);
+      writeFileSync(join(corpus, "viewer.rb"), source);
+      const harness = await run(corpus, "ruby", null, Number.MAX_SAFE_INTEGER, true, true, {
+        timeOnly: true,
+        persisted: true,
+        edgeDump: true,
+      });
+      return (harness.edgeDump ?? [])
+        .filter((row) => row.edgeKind === "closure")
+        .map((row) => ({ line: row.line, callText: row.callText, target: row.targetSymbolId }));
+    } finally {
+      rmSync(corpus, { recursive: true, force: true });
+    }
+  }
+
+  function lineOf(source: string, marker: string): number {
+    return source.split("\n").findIndex((text) => text.includes(marker)) + 1;
+  }
+
+  it("dumps a closure edge at its own site when an earlier method holds the same call text", async () => {
+    const source = `class Viewer
+  def plain
+    object.local? # plain
+  end
+
+  def constrained
+    object.file
+    object.local? # constrained
+  end
+end
+`;
+    expect(await closureRows(source)).toEqual([
+      { line: lineOf(source, "# constrained"), callText: "object.local?", target: "Photo#local?" },
+    ]);
+  }, 60_000);
+
+  it("does not narrow a receiver its method type-tests against a class", async () => {
+    const source = `class Gate
+  def show
+    case resource
+    when Photo
+      resource.file
+    when Note
+      resource.local?
+    end
+  end
+
+  def check
+    note = object.is_a?(Note)
+    object.file
+    object.local?
+    note
+  end
+
+  def control
+    object.file
+    object.local?
+  end
+end
+`;
+    expect(await closureRows(source)).toEqual([
+      { line: lineOf(source, "def control") + 2, callText: "object.local?", target: "Photo#local?" },
+    ]);
+  }, 60_000);
+});

@@ -556,7 +556,7 @@ describe("seeded support versions", () => {
         ["typescript", 17],
         ["javascript", 6],
         ["python", 12],
-        ["ruby", 43],
+        ["ruby", 44],
         // java 5: bd tea-rags-mcp-h7xrd — a receiver a declaration types to a
         // class outside the project makes the unresolved call external, so the
         // residual closure stops narrowing it to a project namesake.

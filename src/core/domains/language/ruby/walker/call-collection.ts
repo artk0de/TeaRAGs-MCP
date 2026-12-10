@@ -31,7 +31,7 @@ import {
   computeSendNameTemplate,
 } from "./method-signatures.js";
 import { isInsideRubyAssignmentCondition } from "./modifier-conditions.js";
-import { rubyReceiverGuard } from "./receiver-guards.js";
+import { rubyReceiverGuard, rubyReceiverTypeTested } from "./receiver-guards.js";
 import { emitRegistryConstantRefs, exprToRubyDispatchRef } from "./registry-dispatch.js";
 import { readScopeResolution, typeConstantName } from "./shared/index.js";
 
@@ -262,6 +262,7 @@ function emitMethodCallRef(
   };
   const guard = rubyReceiverGuard(node, receiverText);
   if (guard !== undefined) callRef.receiverTypeGuard = guard;
+  if (rubyReceiverTypeTested(node, receiverText)) callRef.receiverTypeTested = true;
   // A call a modifier evaluates before the assignment it guards is placed by
   // column against that binding's condition span (bd tea-rags-mcp-0qaht.55).
   if (receiverText !== null && isInsideRubyAssignmentCondition(node)) callRef.startColumn = node.startPosition.column;
