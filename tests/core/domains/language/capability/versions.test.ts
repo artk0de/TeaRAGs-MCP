@@ -558,10 +558,10 @@ describe("seeded support versions", () => {
         ["typescript", 17],
         ["javascript", 6],
         ["python", 12],
-        // ruby 44-48: bd tea-rags-mcp-m99j1.3 (type-tested receivers), m99j1.2.6
+        // ruby 44-47: bd tea-rags-mcp-m99j1.3 (type-tested receivers), m99j1.2.6
         // (block-taking call results), m99j1.2.5 (const_set classes), m99j1.2.4
-        // (relation single-record reader chains), m99j1.2.2 (literal predicate guards).
-        ["ruby", 44],
+        // (relation single-record reader chains).
+        ["ruby", 47],
         // java 5: bd tea-rags-mcp-h7xrd — a receiver a declaration types to a
         // class outside the project makes the unresolved call external, so the
         // residual closure stops narrowing it to a project namesake.
