@@ -314,7 +314,9 @@ export const capability: LanguageCapability = {
   // walker 43 (bd tea-rags-mcp-8wvpq): compound attribute assignments also record the ordinary getter call.
   // walker 44 (bd tea-rags-mcp-m99j1.3): calls carry whether their method type-tests the receiver root.
   // walker 45 (bd tea-rags-mcp-m99j1.2.6): call-result bindings mark a block-taking right-hand side.
-  versions: { chunking: 4, walker: 45, codegraphSchema: 2 },
+  versions: { chunking: 4, walker: 46, codegraphSchema: 2 },
+  // walker 46 (bd tea-rags-mcp-m99j1.2.5): classes built by Class.new and registered with const_set are declared.
+  versions: { chunking: 4, walker: 46, codegraphSchema: 2 },
   // Ruby Style Guide: classes and modules CamelCase, methods and variables
   // snake_case, constants SCREAMING_SNAKE — though a constant naming a class or
   // module value is CamelCase, so pascal is accepted there too.

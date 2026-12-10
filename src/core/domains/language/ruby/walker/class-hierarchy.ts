@@ -45,6 +45,7 @@ import type {
   TypeMemberCensus,
 } from "../../../../contracts/types/codegraph.js";
 import { FULL_RUBY_CATALOGUE, type RubyDslCatalogue } from "../dsl/index.js";
+import { constSetClassOf } from "./const-set-classes.js";
 import { canonicalizeHookMixin, extendedHookMixinsOfBody } from "./extended-hook-mixins.js";
 import { attachedBlockOf, lexicalScopeFqName, readScopeResolution, valueClassMemberNames } from "./shared/index.js";
 import { CONSTANT_ASSIGNMENT_NODE_TYPES, symbolKindOf } from "./symbol-kind.js";
@@ -150,6 +151,8 @@ export function collectRubyInheritanceEdges(root: AstNode): InheritanceEdgeDecl[
       for (const child of recurseChildren) walkScope(child, [...scope, ...localName.split("::")]);
       return;
     }
+    const built = constSetClassOf(node);
+    if (built !== null) edges.push({ source: built.fq, ancestor: built.superclass, kind: "super", ordinal: 0 });
     for (const child of node.children) walkScope(child, scope);
   };
   walkScope(root, []);
@@ -389,6 +392,19 @@ export function collectRubyClassAncestors(
       const recurseChildren = body ? body.children : node.children;
       for (const child of recurseChildren) walkScope(child, [...scope, ...localName.split("::")], true, null);
       return;
+    }
+    const built = constSetClassOf(node);
+    if (built !== null) {
+      out.set(built.fq, [built.superclass]);
+      superclassOut.set(built.fq, built.superclass);
+      declaredOut.add(built.fq);
+      typeDeclarations.push({
+        typeId: built.fq,
+        symbolKind: "class",
+        line: node.startPosition.row + 1,
+        reopens: false,
+        conforms: [built.superclass],
+      });
     }
     strays.observe(node, scope.join("::"), hook);
     if (constantScope && CONSTANT_ASSIGNMENT_NODE_TYPES.has(node.type)) {

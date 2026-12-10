@@ -68,14 +68,19 @@ export function collectSymbols(
       return;
     }
     const named = result;
-    const childScope = named ? [...scope, named.name] : scope;
+    // A declaration naming its own lexical scope (`declaredScope`) sits there,
+    // not where the node does; its body nests under its last name segment.
+    const ownScope = named?.declaredScope ? [...named.declaredScope] : scope;
+    const childScope = named
+      ? [...ownScope, named.declaredScope ? (named.name.split(separator).pop() ?? named.name) : named.name]
+      : scope;
     const childComposed = named ? joinSymbol(composer, composed, named, separator) : composed;
     if (named) {
       out.push({
         symbolId: childComposed,
         startLine: node.startPosition.row + 1,
         endLine: node.endPosition.row + 1,
-        scope,
+        scope: ownScope,
         // A type's own body runs INSIDE the type, while `scope` stays the
         // declaration's (bd tea-rags-mcp-3ievc). Only on opt-in, so a language
         // whose nameOf never sets the flag gets byte-identical ranges.

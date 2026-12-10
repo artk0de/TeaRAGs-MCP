@@ -22,6 +22,7 @@ import type { AstNode } from "../../../../contracts/types/ast.js";
 import type { NamedSymbol } from "../../../../contracts/types/codegraph.js";
 import { classifyMethod, rubyInsideSingletonClass } from "../../../../primitives/ids/index.js";
 import { FULL_RUBY_CATALOGUE, type RubyDslCatalogue } from "../dsl/index.js";
+import { constSetClassOf } from "./const-set-classes.js";
 import { expandAliasKeyword, expandClassBodyMacros, type DeclaredMethod } from "./macro-expansion.js";
 
 function methodKindFromClassify(node: AstNode): "instance" | "static" | undefined {
@@ -115,6 +116,14 @@ export function rbNameOf(
     if (!nameNode) return null;
     const localName = nameNode.type === "scope_resolution" ? scopeResolutionText(nameNode) : nameNode.text;
     return { name: localName, descendsInto: true };
+  }
+  // A class built by `Class.new(Base)` and registered with `const_set`: the node
+  // carrying its body names it, absolute, so the body's `def`s compose under it.
+  if (node.type === "call") {
+    const built = constSetClassOf(node);
+    if (built !== null) {
+      return { name: built.fq, descendsInto: true, absolute: true, declaredScope: built.fq.split("::").slice(0, -1) };
+    }
   }
   // Ruby DSL macros — `attr_accessor :a, :b`, `has_many :products`, etc.
   // Expansion (precedence, arg shapes, AR associations) lives in the shared

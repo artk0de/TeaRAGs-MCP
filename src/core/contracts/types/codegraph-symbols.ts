@@ -147,6 +147,15 @@ export interface NamedSymbol {
    */
   absolute?: boolean;
   /**
+   * The lexical scope the declaration lives in, when that is not the scope of
+   * the node declaring it. `collectSymbols` stamps the range with it and nests
+   * the body under it plus the name's last segment. Ruby's
+   * `const_set(:Widget, Class.new(Base) { … })` inside `Registry.build`
+   * declares `Registry::Widget` in `Registry`, not in the method
+   * (bd tea-rags-mcp-m99j1.2.5). Unset → the node's scope, byte-identical.
+   */
+  declaredScope?: readonly string[];
+  /**
    * When `true`, the declaration is a TYPE whose own body executes with the
    * type as its enclosing scope, so `collectSymbols` stamps the range with a
    * `bodyScope` — its scope extended by its own name — and the resolution

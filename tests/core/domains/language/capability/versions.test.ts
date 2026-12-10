@@ -552,6 +552,8 @@ describe("seeded support versions", () => {
       // typescript 17 / javascript 6 / rust 12: bd tea-rags-mcp-52wk3 — the walker
       // prunes inline test subtrees (Vitest in-source, Rust test-only items), so
       // an index built by the previous walker holds their symbols and edges.
+      // ruby 44: bd tea-rags-mcp-m99j1.2.5 — classes built by Class.new and registered
+      // with const_set are declared, so an index built by walker 43 lacks them.
       const WALKER_BUMPED = new Map([
         ["typescript", 17],
         ["javascript", 6],
