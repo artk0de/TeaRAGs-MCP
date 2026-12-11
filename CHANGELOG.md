@@ -1,292 +1,53 @@
 ## [1.53.0](https://github.com/artk0de/TeaRAGs-MCP/compare/v1.52.1...v1.53.0) (2026-12-11)
 
-### Plugin
+### 🔎 Search & ranking
 
-- **plugin:** behavioral evals for find_symbol(contains:) routing
-  (tea-rags-mcp-d0z7b.6)
-  ([5c88183](https://github.com/artk0de/TeaRAGs-MCP/commit/5c8818319b17e395ac44826ee1ea2f363b6586d3))
-- **plugin:** per-turn routing re-inject sends literal lookups to
-  find_symbol(contains:) (srm6o)
-  ([63a8001](https://github.com/artk0de/TeaRAGs-MCP/commit/63a8001e101e5fcd7b7ad9fafd9e6f8b9319c0f1))
-- **plugin:** re-eval after turn-routing fix, Codex C1/C3 3/3, Claude C1-3 pass
-  (tea-rags-mcp-1jm1p)
-  ([005b487](https://github.com/artk0de/TeaRAGs-MCP/commit/005b487c9e40f23f4bc2a808f21c0319d3d1772b))
-- **plugin:** record Claude C3 eval for contains.uncovered lineTexts (84flz)
-  ([9d5dace](https://github.com/artk0de/TeaRAGs-MCP/commit/9d5dacebf2db8d772a15c000ec99a7e8c401ff6d))
-- **plugin:** record Codex x3 find_symbol(contains:) evals, C1 1/3 and C3 0/3
-  (tea-rags-mcp-1jm1p)
-  ([440644a](https://github.com/artk0de/TeaRAGs-MCP/commit/440644a8d7eb8535f42152f4ea970f19aa12084c))
-- **plugin:** route literal lookups to find_symbol(contains:)
-  (tea-rags-mcp-d0z7b.6)
-  ([053ef7e](https://github.com/artk0de/TeaRAGs-MCP/commit/053ef7ee25a9125e3573ed550e38438a00e3119b))
-- **plugin:** sync dinopowers debugging line and website docs with contains:
-  lineTexts (84flz)
-  ([85c6458](https://github.com/artk0de/TeaRAGs-MCP/commit/85c6458aa6285518aad6101c2a49ab8410bf8784))
+- `find_symbol` takes `contains:` — one to five exact strings — and answers with
+  the code members that enclose each hit: the member body, its `hitLines`, and a
+  total hit count, so finding an error message or constant and reading the code
+  around it is one call instead of a grep followed by reads. Code hits come
+  before documentation, and hits outside indexed code (config, DSL files) are
+  quoted line by line in `contains.uncovered`
+- `find_symbol` batches of many `symbols` answer faster: the whole batch is read
+  in one pass instead of one lookup per symbol
 
-### Features
+### 🧩 Agent plugin
 
-- **adapters:** batched covering-chunk read findSymbolChunks + daemon op
-  (tea-rags-mcp-4qdj0)
-  ([90a03ea](https://github.com/artk0de/TeaRAGs-MCP/commit/90a03eae766e0320382ff31637fcb0eae7c2a1c7)),
-  closes
-  [DuckDbSymbolStore#findSymbolChunks](https://github.com/artk0de/DuckDbSymbolStore/issues/findSymbolChunks)
-  [GraphFacade#resolveSymbolChunks](https://github.com/artk0de/GraphFacade/issues/resolveSymbolChunks)
-- **bootstrap:** wire GitGrepLiteralMatcher for find_symbol contains:
-  (tea-rags-mcp-d0z7b.6)
-  ([c343e29](https://github.com/artk0de/TeaRAGs-MCP/commit/c343e29a217aa2d63e2a3dc247ef2947ab28a9db))
-- **contracts:** LiteralMatcher port for find_symbol contains:
-  (tea-rags-mcp-d0z7b.6)
-  ([47444b3](https://github.com/artk0de/TeaRAGs-MCP/commit/47444b31b8254ff98cfe27a70e503877e9235df9))
-- **explore:** ContainsDrill maps literal hits to enclosing members
-  (tea-rags-mcp-d0z7b.6)
-  ([04e18d7](https://github.com/artk0de/TeaRAGs-MCP/commit/04e18d73283ad2328b9a9e84945900335bbe1b5f)),
-  closes [#partN](https://github.com/artk0de/TeaRAGs-MCP/issues/partN)
-- **git:** git-grep LiteralMatcher adapter for find_symbol contains:
-  (tea-rags-mcp-d0z7b.6)
-  ([953214f](https://github.com/artk0de/TeaRAGs-MCP/commit/953214f5c645d67e56b7a3029b1b802fc1c9d205))
-- **mcp:** find_symbol contains: answers the members enclosing literal hits
-  (tea-rags-mcp-d0z7b.6)
-  ([54038d0](https://github.com/artk0de/TeaRAGs-MCP/commit/54038d0ed2bd3e086654d8eb1c1811264d0cc20b))
-- **qdrant:** getPoints — one multi-id read with full payload
-  (tea-rags-mcp-4qdj0)
-  ([3ec7cda](https://github.com/artk0de/TeaRAGs-MCP/commit/3ec7cda9122577df218fc2b9104dde2edae06a4b)),
-  closes
-  [QdrantPointStore#getPoints](https://github.com/artk0de/QdrantPointStore/issues/getPoints)
-  [QdrantManager#getPoints](https://github.com/artk0de/QdrantManager/issues/getPoints)
+- Agents send exact-text lookups — an error string, a constant, every use of a
+  name — to `find_symbol(contains:)` instead of shell grep, and the per-turn
+  routing reminder no longer contradicts that; behavioral evals for Claude and
+  Codex pin the routing
+- Skills and chained handoffs reuse the code and signals already in the
+  conversation before searching again, so an agent no longer repeats the same
+  semantic search or re-reads a file it already holds
+- `risk-assessment` keeps its report inside the scope you asked about and backs
+  each finding with evidence from that scope
+- ZCode: subagents receive the tea-rags routing guidance on dispatch; it used to
+  land in the main conversation instead
 
-### Improvements
+### 🩹 Fixes
 
-- **explore:** find_symbol contains: answers code before documentation
-  (tea-rags-mcp-d0z7b.6)
-  ([add7abb](https://github.com/artk0de/TeaRAGs-MCP/commit/add7abb1d532462b51f04efcf2fdc8c73360ed53))
-- **explore:** quote matched line text in find_symbol contains.uncovered (84flz)
-  ([905b22a](https://github.com/artk0de/TeaRAGs-MCP/commit/905b22af061e39b3dfa84a414a5c8f2b41ab5f51))
-
-### Bug Fixes
-
-- **adapters:** deterministic covering-chunk pick for duplicated symbol ids
-  (tea-rags-mcp-7x8lx)
-  ([c75e34e](https://github.com/artk0de/TeaRAGs-MCP/commit/c75e34e340b74e6b485fca1c9cde206e26895a33))
-- **api:** route contains: errors through the public barrel
-  (tea-rags-mcp-d0z7b.6)
-  ([875e8c2](https://github.com/artk0de/TeaRAGs-MCP/commit/875e8c2b0fa32a629cd7d0122eff02018636476f))
-- **codegraph:** a constructor's keyword argument types the ivar copied from it
-  (tea-rags-mcp-k7l81)
-  ([6188942](https://github.com/artk0de/TeaRAGs-MCP/commit/618894205062a1267230c313a9e8165773e875e4))
-- **codegraph:** a nested namesake no longer silences a top-level model's table
-  (tea-rags-mcp-sbewi)
-  ([ac72425](https://github.com/artk0de/TeaRAGs-MCP/commit/ac72425d28bf1078a50fcf253d2b79afa3121825))
-- **codegraph:** do not narrow receivers their method type-tests
-  (tea-rags-mcp-m99j1.3)
-  ([50cbaa9](https://github.com/artk0de/TeaRAGs-MCP/commit/50cbaa9082bdfe3357457c6f9551539b1c6d27e2)),
-  closes
-  [AccountAlias#account](https://github.com/artk0de/AccountAlias/issues/account)
-  [Notification#type](https://github.com/artk0de/Notification/issues/type)
-- **codegraph:** preserve the verified holder at retry expiry
-  (tea-rags-mcp-hw27k)
-  ([d59364e](https://github.com/artk0de/TeaRAGs-MCP/commit/d59364ec6884f0a779310f10bbc5589bdcc29c7f))
-- **codegraph:** the residual closure narrows only what the resolver cannot type
-  (tea-rags-mcp-k6shc)
-  ([8e68b2f](https://github.com/artk0de/TeaRAGs-MCP/commit/8e68b2f203368c53d8c87bd2fba1aa90feade4ba))
-- **embedding:** keep a busy llama-server in service instead of declaring it
-  unreachable (GitHub [#11](https://github.com/artk0de/TeaRAGs-MCP/issues/11))
-  ([2dc05e6](https://github.com/artk0de/TeaRAGs-MCP/commit/2dc05e6ccab0ee5e2082889b5312929cb6f283a9))
-- **filters:** ground risk reports in scoped evidence (tea-rags-mcp-s969b)
-  ([40768e8](https://github.com/artk0de/TeaRAGs-MCP/commit/40768e85f7e7f3beef3678061b9b0d79ecd6c4d7))
-- **ingest:** exempt templates and property names from the secret gate
-  (tea-rags-mcp-1s7w6)
-  ([a5823d1](https://github.com/artk0de/TeaRAGs-MCP/commit/a5823d101b039e436af6aaf20c886f820315a25e))
-- **language:** a bare class name keeps the namesakes on classes of that name
-  (tea-rags-mcp-furdj)
-  ([a5e1760](https://github.com/artk0de/TeaRAGs-MCP/commit/a5e17603cabd99b499efd63ba26b8e17d13759b9))
-- **language:** a bare-name namesake must stand in the caller's namespace
-  (tea-rags-mcp-01my6)
-  ([1628a02](https://github.com/artk0de/TeaRAGs-MCP/commit/1628a02dd3b31e7fb7b036a644db3cda17d2e1f2))
-- **language:** a caller-typed bare class name reads from its namespace
-  (tea-rags-mcp-ikvmh, 82c5q)
-  ([7dd77e7](https://github.com/artk0de/TeaRAGs-MCP/commit/7dd77e7160f72df4a9bba5e2a8e9dcf601582462))
-- **language:** a declared callee is reachable whatever it answers
-  (tea-rags-mcp-bafe8)
-  ([96c5831](https://github.com/artk0de/TeaRAGs-MCP/commit/96c5831fb54424072ea70f8f9f118a62738ce135))
-- **language:** a declared value's bare class is read from the declaring type
-  (tea-rags-mcp-bafe8)
-  ([67ee20c](https://github.com/artk0de/TeaRAGs-MCP/commit/67ee20caef6096c1dbeaf9b1b685b3be36745fc5))
-- **language:** a fact-typed receiver is the exact chain's, bound calls included
-  (tea-rags-mcp-94b5a)
-  ([b047a4d](https://github.com/artk0de/TeaRAGs-MCP/commit/b047a4d7a43aae3644669899c3ba3333a315220d))
-- **language:** a flat return fact's bare class reads from the member's definer
-  (tea-rags-mcp-furdj)
-  ([930650e](https://github.com/artk0de/TeaRAGs-MCP/commit/930650e40a95dc379281dc350d4ec56d2507d0ea))
-- **language:** a method whose every exit answers nil declares it
-  (tea-rags-mcp-mmre6)
-  ([141b3ce](https://github.com/artk0de/TeaRAGs-MCP/commit/141b3ce0ef2965bb7f65dfa5ca8f68dd686f0517))
-- **language:** a schema column reader takes the chain out of the project
-  (tea-rags-mcp-uf3bo)
-  ([13e5150](https://github.com/artk0de/TeaRAGs-MCP/commit/13e5150905751e7d33b7a9899058f72f8568ef18))
-- **language:** a scope off a model-less relation keeps the relation
-  (tea-rags-mcp-51j76)
-  ([0acb398](https://github.com/artk0de/TeaRAGs-MCP/commit/0acb3981038c060d27eb0251547be2f36b69073b))
-- **language:** a self-call with arguments types its receiver by the return fact
-  (tea-rags-mcp-qbc8x)
-  ([f4eff4e](https://github.com/artk0de/TeaRAGs-MCP/commit/f4eff4e92a64df995f20126f7908f0f89bf62b4e))
-- **language:** a Singleton class's .instance is an instance of the class
-  (tea-rags-mcp-7haew)
-  ([7359199](https://github.com/artk0de/TeaRAGs-MCP/commit/7359199cb826f0eb8b41997675e450586327e8b2))
-- **language:** a whole bracket literal is a literal, not an element reference
-  (tea-rags-mcp-wc2ga)
-  ([92fb343](https://github.com/artk0de/TeaRAGs-MCP/commit/92fb34331d1fb8671fb031e445523b478df12837))
-- **language:** accept rooted association literals canonically
-  (tea-rags-mcp-m99j1.2.8)
-  ([78edb9c](https://github.com/artk0de/TeaRAGs-MCP/commit/78edb9c17886543c9ebb732cc033996a04864cd2))
-- **language:** agree covered caller votes by declaration (tea-rags-mcp-58rsl)
-  ([c6906ba](https://github.com/artk0de/TeaRAGs-MCP/commit/c6906ba4f470c7e8db1bbdf4aa8a7003dc9649ec))
-- **language:** an attribute cast is read under its owner only
-  (tea-rags-mcp-kd3te)
-  ([7512e06](https://github.com/artk0de/TeaRAGs-MCP/commit/7512e068ab58f8f38c683d1c34d296ab9ba4df4d))
-- **language:** attribute types its reader by the cast, over the schema column
-  (tea-rags-mcp-bafe8)
-  ([a3ad26d](https://github.com/artk0de/TeaRAGs-MCP/commit/a3ad26de578e6c53df2542c4464813642d54b559))
-- **language:** carry caller unions into Ruby fields (tea-rags-mcp-58rsl)
-  ([1752987](https://github.com/artk0de/TeaRAGs-MCP/commit/175298750ce65d12a6541a898c169036dd558d29))
-- **language:** classify bare ActiveRecord association introspection
-  (tea-rags-mcp-jn5os)
-  ([01b43ab](https://github.com/artk0de/TeaRAGs-MCP/commit/01b43abb38ed89082f4289179110b61842b71660))
-- **language:** declare Ruby classes registered with const_set
-  (tea-rags-mcp-m99j1.2.5)
-  ([544c1a1](https://github.com/artk0de/TeaRAGs-MCP/commit/544c1a17d6b423866685c2dc5aa206310acdad61))
-- **language:** decline Ruby name-matched edges on core-typed receivers
-  (tea-rags-mcp-m99j1.2.3)
-  ([f3414f4](https://github.com/artk0de/TeaRAGs-MCP/commit/f3414f4b9ccdfa57775ebde7b96d69a09ef0a133))
-- **language:** distinguish union targets across files (tea-rags-mcp-zb9l2)
-  ([7d74057](https://github.com/artk0de/TeaRAGs-MCP/commit/7d74057f1105e2316ae783f503e88a05bbaf1921))
-- **language:** guard framework readers on query result locals
-  (tea-rags-mcp-x092p)
-  ([999d639](https://github.com/artk0de/TeaRAGs-MCP/commit/999d639079062c3b0cb746b6c9eecd3091fd024c))
-- **language:** identify Ruby block-pass sources from external constants
-  (tea-rags-mcp-jg1w3)
-  ([220f071](https://github.com/artk0de/TeaRAGs-MCP/commit/220f071e5b9603d557cf7e597b408263f407daee))
-- **language:** invalidate guards in execution order (tea-rags-mcp-m99j1.2.2)
-  ([e296f3e](https://github.com/artk0de/TeaRAGs-MCP/commit/e296f3e35d4296dbe46ce9d11f04d7a49e67d99c))
-- **language:** join coalescing caller argument writes (tea-rags-mcp-1r591)
-  ([c351a74](https://github.com/artk0de/TeaRAGs-MCP/commit/c351a74b68cfe7566b4aea7e30b7920ec7cf83cb))
-- **language:** keep inferred parameter cones within observed evidence
-  (tea-rags-mcp-58rsl)
-  ([eedb33e](https://github.com/artk0de/TeaRAGs-MCP/commit/eedb33e6a0382b412e964158c90b00515f971b21))
-- **language:** list the closure's edges in the harness; Java's declared
-  receivers leave
-  ([1442d74](https://github.com/artk0de/TeaRAGs-MCP/commit/1442d74c4517d4329e5b4bfc75e76cbd265f19a7))
-- **language:** mark fully agreeing union dispatch exact (tea-rags-mcp-zb9l2)
-  ([c104ed2](https://github.com/artk0de/TeaRAGs-MCP/commit/c104ed2f5d36f0d5ea97a8d50b65b498228b2892))
-- **language:** materialize absolute type references at the barrier
-  (tea-rags-mcp-rseza)
-  ([8002979](https://github.com/artk0de/TeaRAGs-MCP/commit/8002979ec6510810dfe4d8b8c8804ec9f8fcce4d))
-- **language:** narrow guarded Ruby receivers per call (tea-rags-mcp-m99j1.2.2)
-  ([fbc2ec1](https://github.com/artk0de/TeaRAGs-MCP/commit/fbc2ec1c5d250fb876e434412c6f05cf8b8a6373))
-- **language:** no file-only edge for a framework member
-  (tea-rags-mcp-m99j1.2.1)
-  ([ac9b28f](https://github.com/artk0de/TeaRAGs-MCP/commit/ac9b28f6dac6516b90686063dd198ae6405fb4ff))
-- **language:** only the query interface leaves through a relation
-  (tea-rags-mcp-s4oiz)
-  ([ead942e](https://github.com/artk0de/TeaRAGs-MCP/commit/ead942eafbdea1c0c4082fa950fadf135a542115))
-- **language:** preserve association declaration scope in votes
-  (tea-rags-mcp-nlgnr)
-  ([41c658a](https://github.com/artk0de/TeaRAGs-MCP/commit/41c658ac49b399f65663e0a3dd803a18e1234a34))
-- **language:** preserve inferred nominal class cones (tea-rags-mcp-58rsl)
-  ([141487e](https://github.com/artk0de/TeaRAGs-MCP/commit/141487e51051ca8aba7c4fd9f6279c311d440441))
-- **language:** preserve single-host concern entries (tea-rags-mcp-spei3)
-  ([62c1643](https://github.com/artk0de/TeaRAGs-MCP/commit/62c164390c7591f838d771e7bb2cbcc5f8e32680))
-- **language:** qualify Ruby ancestor names at their declaration
-  (tea-rags-mcp-m99j1)
-  ([8e3d119](https://github.com/artk0de/TeaRAGs-MCP/commit/8e3d11907b5aeddc9ba84141b1b100ec61d50f8e))
-- **language:** read owner-keyed casts for bare readers (tea-rags-mcp-m99j1.2.7)
-  ([318f6c1](https://github.com/artk0de/TeaRAGs-MCP/commit/318f6c1438f959330c8120ac5da59cc73be4c932)),
-  closes [Scope#merge](https://github.com/artk0de/Scope/issues/merge)
-  [RecordField#kind](https://github.com/artk0de/RecordField/issues/kind)
-- **language:** read Ruby word literals whole, keep core reopens top-level
-  (tea-rags-mcp-pnut3)
-  ([0fa52dc](https://github.com/artk0de/TeaRAGs-MCP/commit/0fa52dc8b4fcd06a81454dcd812be9e9801f9f2a))
-- **language:** record bare scope receivers inside Ruby lambdas
-  (tea-rags-mcp-m99j1.2)
-  ([bddb176](https://github.com/artk0de/TeaRAGs-MCP/commit/bddb1760c3fdf14a9ab8d4573ff71810d217527e))
-- **language:** reject unowned Ruby association build file fallbacks
-  (tea-rags-mcp-kvh7e)
-  ([2e612bb](https://github.com/artk0de/TeaRAGs-MCP/commit/2e612bb5d68bd49f1409988b2ea404fb7d140ac3))
-- **language:** report the tally process RSS high-water mark
-  (tea-rags-mcp-daqyz)
-  ([922a400](https://github.com/artk0de/TeaRAGs-MCP/commit/922a400f4d01a201e7940e45ac01cec45b7a9f7e))
-- **language:** resolve Ruby attribute writes and compound reads
-  (tea-rags-mcp-8wvpq)
-  ([f236d07](https://github.com/artk0de/TeaRAGs-MCP/commit/f236d0792e2b7d1c6a785fad24fa40791d4c4155))
-- **language:** restore inferred module includer cones (tea-rags-mcp-58rsl)
-  ([6401a34](https://github.com/artk0de/TeaRAGs-MCP/commit/6401a3402e0a2d6a01ad6133fb44fbd42f04fef4))
-- **language:** retain class ownership inside Ruby method chunks
-  (tea-rags-mcp-1uqa8)
-  ([e556efb](https://github.com/artk0de/TeaRAGs-MCP/commit/e556efbcda55e71a96ebbbe7004d2c0256de45e6))
-- **language:** retain external singleton reader types (tea-rags-mcp-7xxqd)
-  ([b149bd7](https://github.com/artk0de/TeaRAGs-MCP/commit/b149bd701dc2f27121bc12542cdfa6a2248405cc))
-- **language:** retain the owner of association locals (tea-rags-mcp-m99j1.2.8)
-  ([14fb9b3](https://github.com/artk0de/TeaRAGs-MCP/commit/14fb9b3eb15d59bff706ee60ea1895853b013cec))
-- **language:** retire ready facts on rooted overwrite (tea-rags-mcp-rseza)
-  ([3337636](https://github.com/artk0de/TeaRAGs-MCP/commit/333763651140d774b14cb3a59d678b3b33ed159c))
-- **language:** Ruby locals holding a library call result are external
-  (tea-rags-mcp-m99j1.2.6)
-  ([192ae87](https://github.com/artk0de/TeaRAGs-MCP/commit/192ae872b85f0eac6538ba9ebed892578550106f))
-- **language:** scope bare receiver fans to declared ancestors
-  (tea-rags-mcp-yeaf0)
-  ([a5910d7](https://github.com/artk0de/TeaRAGs-MCP/commit/a5910d7449c72688e8f4129b6033b25ea367b3c8))
-- **language:** scope only explicit association declarations
-  (tea-rags-mcp-nlgnr)
-  ([e0103d9](https://github.com/artk0de/TeaRAGs-MCP/commit/e0103d9efbec4bbedad8f1519e988ed3f95d0d33))
-- **language:** the caller's nesting is one level per name (tea-rags-mcp-j9thb)
-  ([9ff3265](https://github.com/artk0de/TeaRAGs-MCP/commit/9ff32654d368f8c98b5b2891ebc6e94bf055f5f9))
-- **language:** through a relation the name match keeps class methods only
-  (tea-rags-mcp-e399r)
-  ([7c41907](https://github.com/artk0de/TeaRAGs-MCP/commit/7c41907670da2b708710c8e21221843e3f7b0090))
-- **language:** through a relation what the model declares is the callee
-  (tea-rags-mcp-oahaw)
-  ([e56dffb](https://github.com/artk0de/TeaRAGs-MCP/commit/e56dffbfa4125bc1714bbd742ef2469ab720a626))
-- **language:** type a caller-disagreed parameter as a union
-  (tea-rags-mcp-m99j1.2.1)
-  ([f8006d5](https://github.com/artk0de/TeaRAGs-MCP/commit/f8006d572ecbbf31917009aefdaec9c7acbb4869))
-- **language:** type Ruby single-record readers over association relations
-  (tea-rags-mcp-m99j1.2.4)
-  ([15f9b0c](https://github.com/artk0de/TeaRAGs-MCP/commit/15f9b0caf59578186afb291bfd0b6d4c14f478fd))
-- **mcp:** answer ZCode in text and accept its JSON-encoded rerank weight set
-  (tea-rags-mcp-m6ujc)
-  ([4741bfb](https://github.com/artk0de/TeaRAGs-MCP/commit/4741bfbd1d48cf28049917a17e52e4a2eae9f9c0))
-- **mcp:** find_symbol contains: answers carry the contains summary
-  (tea-rags-mcp-d0z7b.6)
-  ([f7a2c40](https://github.com/artk0de/TeaRAGs-MCP/commit/f7a2c40870c20726138ad0d9e2eda2718cf141a3))
-- **pipeline:** worker shutdown releases providers and their codegraph pool
-  (tea-rags-mcp-uxiz0)
-  ([928f055](https://github.com/artk0de/TeaRAGs-MCP/commit/928f055c402a96ea5da3032b08d4a08ca935db0b)),
-  closes
-  [CodegraphEnrichmentProvider#onRelease](https://github.com/artk0de/CodegraphEnrichmentProvider/issues/onRelease)
-  [WorkerDispatchPool#shutdown](https://github.com/artk0de/WorkerDispatchPool/issues/shutdown)
-- **routing:** reuse held evidence before searching in skills and chain handoffs
-  ([8f05854](https://github.com/artk0de/TeaRAGs-MCP/commit/8f05854859b861f613be6f622ddf9225620f0f80))
-- **scripts:** dump closure edges at the narrowed site's line
-  (tea-rags-mcp-m99j1.3)
-  ([335c533](https://github.com/artk0de/TeaRAGs-MCP/commit/335c533a5432202c56cd891d5bfd7319beaeda02))
-- **scripts:** plugin regen formats its markdown, a clean-tree regen is a no-op
-  (tea-rags-mcp-15x2k)
-  ([836ba24](https://github.com/artk0de/TeaRAGs-MCP/commit/836ba249b2d35663bdb9543faeaaafb6170125f0))
-- **zcode:** dispatch hooks rewrite the Agent prompt, drop the hooks field
-  (tea-rags-mcp-m6ujc)
-  ([29aaa3a](https://github.com/artk0de/TeaRAGs-MCP/commit/29aaa3a6005084341383ea2e9fd989dc0766bf7e))
-
-### Performance Improvements
-
-- **explore:** batch-scoped symbol probe cache + lean superset scrolls
-  (tea-rags-mcp-4qdj0)
-  ([4df4c60](https://github.com/artk0de/TeaRAGs-MCP/commit/4df4c602de5b0349c2f505c451b90e713f3517e5)),
-  closes
-  [SymbolBatchDrill#execute](https://github.com/artk0de/SymbolBatchDrill/issues/execute)
-- **explore:** one codegraph read for a find_symbol batch's chunk hops
-  (tea-rags-mcp-4qdj0)
-  ([536af3a](https://github.com/artk0de/TeaRAGs-MCP/commit/536af3a12a7d053de3e55dec23ad3206d3061c5c)),
-  closes
-  [ExploreOps#findCodeSymbolBatch](https://github.com/artk0de/ExploreOps/issues/findCodeSymbolBatch)
+- A busy CPU-only `llama-server` is no longer declared unreachable mid-run:
+  request deadlines grow with the batch size and the server's measured speed,
+  and a server that accepts connections but answers slowly stays in service, so
+  long indexing runs finish instead of aborting (GitHub #11)
+- **_Ruby_** **call-graph** navigation (`get_callers`, `get_callees`,
+  `trace_path`) resolves many more calls to the right method — through
+  **_ActiveRecord_** associations, relations and scopes, attribute casts, schema
+  column readers, classes registered with `const_set`, Singleton `.instance`,
+  lambdas and block arguments, and class names read from the caller's namespace
+  — and stops linking calls to unrelated same-named classes or to library
+  methods
+- Files that hold a template placeholder (`"${DB_PASSWORD}"`,
+  `"{{ vault_password }}"`) or a constant naming a password property are indexed
+  again; the secret check had kept them out of the index whole
+- ZCode shows the model full tool answers — symbol bodies, batches, search
+  results — instead of the banner line alone, and accepts its JSON-encoded
+  custom `rerank` weights
+- `find_symbol` returns the same chunk on every call for a symbol defined in
+  several files
+- Indexing runs with **codegraph** end promptly: **enrichment** workers release
+  their resources and exit instead of waiting to be force-terminated
 
 ## [1.52.1](https://github.com/artk0de/TeaRAGs-MCP/compare/v1.52.0...v1.52.1) (2026-11-25)
 
