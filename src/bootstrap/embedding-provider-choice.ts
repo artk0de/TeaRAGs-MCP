@@ -30,13 +30,22 @@ export interface EmbeddingProviderChoiceDeps {
 const DEFAULT_PROBE_TIMEOUT_MS = 1_000;
 const OLLAMA_DEFAULT_URL = "http://localhost:11434";
 
+/**
+ * Does the auto-detect still have a choice to make? False for an explicit
+ * provider other than llama-server and for llama-server with a base URL —
+ * those configs are binding and never probed.
+ */
+export function embeddingProviderChoiceIsOpen(config: Pick<EmbeddingConfig, "provider" | "baseUrl">): boolean {
+  if (config.provider === undefined) return true;
+  return config.provider === "llama-server" && !config.baseUrl;
+}
+
 /** Decide provider + managed flag; config with an explicit provider is returned as-is (no probe). */
 export async function resolveEmbeddingProviderChoice(
   config: EmbeddingConfig,
   deps: EmbeddingProviderChoiceDeps,
 ): Promise<EmbeddingConfig> {
-  if (config.provider !== undefined && config.provider !== "llama-server") return { ...config };
-  if (config.provider === "llama-server" && config.baseUrl) return { ...config };
+  if (!embeddingProviderChoiceIsOpen(config)) return { ...config };
 
   const timeoutMs = deps.probeTimeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS;
   const model = config.model ?? DEFAULT_OLLAMA_EMBEDDING_MODEL;

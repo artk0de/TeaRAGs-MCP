@@ -28,6 +28,7 @@ import type {
 import type { CollectionEntry } from "../core/api/public/index.js";
 import type { EmbeddingConfig } from "../core/contracts/types/config.js";
 import { isDebug } from "../core/primitives/diagnostics/index.js";
+import { embeddingProviderChoiceIsOpen } from "./embedding-provider-choice.js";
 
 /** A binding as constructed: usable at once, ready to embed once `ready` settles. */
 export interface PreparedCollectionEmbeddingBinding {
@@ -51,6 +52,13 @@ export interface RegistryCollectionEmbeddingsResolverDeps {
    * env must land on the same identity.
    */
   ambient: { config: EmbeddingConfig; binding: CollectionEmbeddingBinding };
+  /**
+   * Provider auto-detect for a config that leaves the provider open
+   * (`embeddingProviderChoiceIsOpen`). The decision feeds the provider only —
+   * it is never written back to the registry, so a zero-config project keeps
+   * auto-detecting. Absent → an open config is built as parsed.
+   */
+  chooseEmbeddingProvider?: (config: EmbeddingConfig) => Promise<EmbeddingConfig>;
 }
 
 interface CachedCollectionEmbeddingBinding {
@@ -60,6 +68,13 @@ interface CachedCollectionEmbeddingBinding {
 
 export class RegistryCollectionEmbeddingsResolver implements CollectionEmbeddingsResolver {
   private readonly byIdentity = new Map<string, CachedCollectionEmbeddingBinding>();
+  /**
+   * The auto-detect of each open config, keyed by the identity of the config
+   * AS PARSED — the key its binding is cached under — so one config probes
+   * once per process however many queries and ingest slices ask for it.
+   */
+  private readonly providerChoiceByIdentity = new Map<string, Promise<EmbeddingConfig>>();
+  private readonly settledProviderChoiceByIdentity = new Map<string, EmbeddingConfig>();
 
   constructor(private readonly deps: RegistryCollectionEmbeddingsResolverDeps) {
     this.byIdentity.set(embeddingIdentityOf(deps.ambient.config), {
@@ -75,7 +90,7 @@ export class RegistryCollectionEmbeddingsResolver implements CollectionEmbedding
     const config = this.configForCollection(collectionName);
     if (!config) return this.deps.ambient.binding;
     const identity = embeddingIdentityOf(config);
-    const cached = this.cachedOrBuilt(identity, config);
+    const cached = this.cachedOrBuilt(identity, await this.chosenConfig(identity, config));
     // A name-only caller reads the guard's model name, which the provider knew
     // at construction; preparation keeps running for the next caller that embeds.
     if (request?.embeds === false) return cached.binding;
@@ -94,9 +109,64 @@ export class RegistryCollectionEmbeddingsResolver implements CollectionEmbedding
    * from a project's resolved env. Synchronous: the slice is built on the
    * request path, and the provider prepares itself in the background exactly
    * as the process provider's lazy parts do.
+   *
+   * Never probes: a config whose provider is still open must have been chosen
+   * first (`forEmbeddingConfigWithProviderChoice`, or a `forCollection` of the
+   * same config) — building it as parsed would pin the pre-auto-detect default
+   * under the identity every later query reads.
    */
   forEmbeddingConfig(config: EmbeddingConfig): CollectionEmbeddingBinding {
-    return this.cachedOrBuilt(embeddingIdentityOf(config), config).binding;
+    const identity = embeddingIdentityOf(config);
+    const cached = this.byIdentity.get(identity);
+    if (cached) return cached.binding;
+    const chosen = this.settledProviderChoiceByIdentity.get(identity);
+    if (chosen) return this.cachedOrBuilt(identity, chosen).binding;
+    if (this.deps.chooseEmbeddingProvider && embeddingProviderChoiceIsOpen(config)) {
+      throw new Error(
+        "forEmbeddingConfig: the embedding provider of this config is not chosen yet — " +
+          "use forEmbeddingConfigWithProviderChoice",
+      );
+    }
+    return this.cachedOrBuilt(identity, config).binding;
+  }
+
+  /**
+   * `forEmbeddingConfig` for a config that may leave the provider open: the
+   * auto-detect runs first (once per config per process), then the binding is
+   * cached under the config's own identity. An explicit provider and a config
+   * equal to the ambient one never probe.
+   */
+  async forEmbeddingConfigWithProviderChoice(config: EmbeddingConfig): Promise<CollectionEmbeddingBinding> {
+    const identity = embeddingIdentityOf(config);
+    return this.cachedOrBuilt(identity, await this.chosenConfig(identity, config)).binding;
+  }
+
+  /**
+   * The config a binding of `identity` is built from: as parsed when a binding
+   * already exists, no auto-detect is wired, or the provider is explicit;
+   * otherwise the (single-flight, cached) auto-detect's decision. A failed
+   * auto-detect is not remembered.
+   */
+  private async chosenConfig(identity: string, config: EmbeddingConfig): Promise<EmbeddingConfig> {
+    const choose = this.deps.chooseEmbeddingProvider;
+    if (this.byIdentity.has(identity) || !choose || !embeddingProviderChoiceIsOpen(config)) return config;
+    const settled = this.settledProviderChoiceByIdentity.get(identity);
+    if (settled) return settled;
+    let inFlightChoice = this.providerChoiceByIdentity.get(identity);
+    if (!inFlightChoice) {
+      inFlightChoice = choose(config).then(
+        (chosen) => {
+          this.settledProviderChoiceByIdentity.set(identity, chosen);
+          return chosen;
+        },
+        (error: unknown) => {
+          this.providerChoiceByIdentity.delete(identity);
+          throw error;
+        },
+      );
+      this.providerChoiceByIdentity.set(identity, inFlightChoice);
+    }
+    return inFlightChoice;
   }
 
   private cachedOrBuilt(identity: string, config: EmbeddingConfig): CachedCollectionEmbeddingBinding {
