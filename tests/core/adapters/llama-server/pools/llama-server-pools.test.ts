@@ -241,3 +241,105 @@ describe("LlamaServerPools", () => {
     expect(await readLlamaServerPoolRecords(dataDir)).toEqual([second]);
   });
 });
+
+describe("buildPoolLaunchArgs idleSeconds", () => {
+  const BASE = { ggufPath: "/m.gguf", window: 2048, slots: 2, gpuLayers: 999, flashAttention: true };
+
+  it("appends --sleep-idle-seconds at the end when idleSeconds is positive", () => {
+    const args = buildPoolLaunchArgs({ ...BASE, idleSeconds: 300 });
+
+    expect(args).toEqual([...buildPoolLaunchArgs(BASE), "--sleep-idle-seconds", "300"]);
+  });
+
+  it("adds no flag when idleSeconds is -1", () => {
+    const args = buildPoolLaunchArgs({ ...BASE, idleSeconds: -1 });
+
+    expect(args).toEqual(buildPoolLaunchArgs(BASE));
+    expect(args).not.toContain("--sleep-idle-seconds");
+  });
+
+  it("adds no flag when idleSeconds is absent", () => {
+    expect(buildPoolLaunchArgs(BASE)).not.toContain("--sleep-idle-seconds");
+  });
+});
+
+describe("LlamaServerPools#start from a provisioned GGUF", () => {
+  let dataDir: string;
+
+  beforeEach(() => {
+    dataDir = mkdtempSync(join(tmpdir(), "llama-pools-gguf-"));
+  });
+
+  afterEach(() => {
+    rmSync(dataDir, { recursive: true, force: true });
+  });
+
+  const OUTSIDE_CATALOG = "acme/foo-embed";
+  const PROVISIONED = "/provisioned/foo-embed-q8_0.gguf";
+
+  it("starts a model outside the catalog from gguf.path with -c = slots × gguf.window", async () => {
+    const fleet = fakeFleet();
+    const pools = new LlamaServerPools(fleet.deps(dataDir));
+
+    const record = await pools.start({
+      model: OUTSIDE_CATALOG,
+      instances: 1,
+      slots: 3,
+      gpuLayers: 999,
+      flashAttention: true,
+      gguf: { path: PROVISIONED, window: 4096 },
+    });
+
+    expect(record.ggufPath).toBe(PROVISIONED);
+    const { args } = fleet.spawned[0];
+    expect(args.slice(args.indexOf("-m"), args.indexOf("-m") + 2)).toEqual(["-m", PROVISIONED]);
+    expect(args.slice(args.indexOf("-c"), args.indexOf("-c") + 2)).toEqual(["-c", "12288"]);
+    expect(await readLlamaServerPoolRecords(dataDir)).toEqual([record]);
+  });
+
+  it("records --sleep-idle-seconds in the pool args so restart keeps it", async () => {
+    const fleet = fakeFleet();
+    const pools = new LlamaServerPools(fleet.deps(dataDir));
+    const record = await pools.start({
+      model: OUTSIDE_CATALOG,
+      instances: 1,
+      slots: 2,
+      gpuLayers: 999,
+      flashAttention: true,
+      gguf: { path: PROVISIONED, window: 2048 },
+      idleSeconds: 300,
+    });
+    expect(record.args.slice(-2)).toEqual(["--sleep-idle-seconds", "300"]);
+    fleet.live.clear();
+
+    const restarted = await pools.restart(record);
+
+    expect(restarted.args).toEqual(record.args);
+    expect(fleet.spawned[1].args).toEqual([...record.args, "--port", String(record.instances[0].port)]);
+  });
+
+  it("a catalog start without gguf still resolves the fetched GGUF and adds no idle flag", async () => {
+    mkdirSync(join(dataDir, "models"), { recursive: true });
+    const catalogGguf = join(dataDir, "models", CODERANK_FILE);
+    writeFileSync(catalogGguf, "gguf");
+    const fleet = fakeFleet();
+    const pools = new LlamaServerPools(fleet.deps(dataDir));
+
+    const record = await pools.start({ model: CODERANK, instances: 1, slots: 4, gpuLayers: 999, flashAttention: true });
+
+    expect(record.ggufPath).toBe(catalogGguf);
+    expect(record.args).toEqual(
+      buildPoolLaunchArgs({ ggufPath: catalogGguf, window: 2048, slots: 4, gpuLayers: 999, flashAttention: true }),
+    );
+  });
+
+  it("still refuses a model outside the catalog when no gguf is given", async () => {
+    const fleet = fakeFleet();
+    const pools = new LlamaServerPools(fleet.deps(dataDir));
+
+    await expect(
+      pools.start({ model: OUTSIDE_CATALOG, instances: 1, slots: 2, gpuLayers: 999, flashAttention: true }),
+    ).rejects.toThrow(/acme\/foo-embed/);
+    expect(fleet.spawned).toEqual([]);
+  });
+});
