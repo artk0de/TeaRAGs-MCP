@@ -73,6 +73,9 @@ export interface LlamaServerPoolStatus {
   instances: { port: number; pid: number; alive: boolean }[];
 }
 
+/** Per-instance launch settings a pool starts with unless told otherwise — CLI `start` / `bench` and the dispatcher. */
+export const LLAMA_SERVER_POOL_LAUNCH_DEFAULTS = { slots: 4, gpuLayers: 999, flashAttention: true } as const;
+
 /**
  * Launch args shared by every instance of a pool (each adds `--port`): `-c = slots × window`, `-b = -ub = window`;
  * a positive `idleSeconds` appends `--sleep-idle-seconds`, absent or -1 appends nothing.

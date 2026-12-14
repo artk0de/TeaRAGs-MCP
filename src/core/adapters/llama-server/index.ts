@@ -18,6 +18,7 @@ export {
   LlamaServerPoolBenchError,
   LlamaServerPoolLockTimeoutError,
   LlamaServerPoolProvisionError,
+  LlamaServerPoolProvisioningError,
   LlamaServerPoolRegistryCorruptedError,
   LlamaServerPoolStartError,
   type LlamaServerPoolProvisionFailure,
@@ -39,7 +40,16 @@ export {
   type LlamaServerPoolThroughputSample,
 } from "./pools/pool-bench.js";
 export {
+  LlamaServerPoolDispatcher,
+  type LlamaServerPoolDispatcherDeps,
+  type LlamaServerPoolEnsureOutcome,
+  type LlamaServerPoolEnsurePhase,
+  type LlamaServerPoolEnsureProgress,
+  type LlamaServerPoolEnsureResult,
+} from "./pools/pool-dispatcher.js";
+export {
   buildPoolLaunchArgs,
+  LLAMA_SERVER_POOL_LAUNCH_DEFAULTS,
   LlamaServerPools,
   type LlamaServerPoolStartOptions,
   type LlamaServerPoolStatus,
@@ -51,7 +61,11 @@ export {
   writeLlamaServerPoolRecords,
   type LlamaServerPoolRecord,
 } from "./pools/pool-registry.js";
-export { productionLlamaServerPoolProvisionerDeps, productionLlamaServerPoolsDeps } from "./pools/production-deps.js";
+export {
+  productionLlamaServerPoolDispatcher,
+  productionLlamaServerPoolProvisionerDeps,
+  productionLlamaServerPoolsDeps,
+} from "./pools/production-deps.js";
 export {
   LlamaServerPoolProvisioner,
   type LlamaServerPoolProvisionerDeps,
