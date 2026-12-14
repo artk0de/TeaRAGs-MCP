@@ -16,12 +16,16 @@ export class OllamaModelReferenceEmptyError extends InfraError {
 
 /** The Ollama registry answered the manifest request with a non-2xx status. */
 export class OllamaRegistryManifestMissingError extends InfraError {
+  /** HTTP status the manifest request answered: 4xx = no such model, 5xx = registry unavailable. */
+  readonly status: number;
+
   constructor(reference: string, status: number) {
     super({
       code: "INFRA_OLLAMA_REGISTRY_MANIFEST_MISSING",
       message: `Ollama registry has no manifest for ${reference} (status ${status})`,
       hint: "Check the model reference spelling and tag against the Ollama library; retry if the registry is unavailable",
     });
+    this.status = status;
   }
 }
 

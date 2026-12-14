@@ -7,13 +7,17 @@ import { InfraError } from "../errors.js";
 
 /** The asset could not be fetched: the request was rejected, or the server answered without a body. */
 export class NativeAssetDownloadError extends InfraError {
-  constructor(url: string, detail: string, cause?: Error) {
+  /** HTTP status of a non-2xx answer; undefined when the request itself failed. */
+  readonly status: number | undefined;
+
+  constructor(url: string, detail: string, cause?: Error, status?: number) {
     super({
       code: "INFRA_NATIVE_ASSET_DOWNLOAD_FAILED",
       message: `Downloading ${url} failed (${detail})`,
       hint: "Retry; check the network connection and, behind a proxy, that HTTPS_PROXY is set",
       cause,
     });
+    this.status = status;
   }
 }
 

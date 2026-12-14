@@ -61,7 +61,7 @@ export async function downloadVerifiedFile(
     throw new NativeAssetDownloadError(src.url, "request failed", error as Error);
   }
   if (!response.ok || !response.body) {
-    throw new NativeAssetDownloadError(src.url, `status ${response.status}`);
+    throw new NativeAssetDownloadError(src.url, `status ${response.status}`, undefined, response.status);
   }
 
   const partialPath = `${finalPath}.partial`;

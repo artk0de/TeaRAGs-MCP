@@ -17,8 +17,10 @@ export {
 export {
   LlamaServerPoolBenchError,
   LlamaServerPoolLockTimeoutError,
+  LlamaServerPoolProvisionError,
   LlamaServerPoolRegistryCorruptedError,
   LlamaServerPoolStartError,
+  type LlamaServerPoolProvisionFailure,
 } from "./pools/errors.js";
 export {
   readCachedPoolInstances,
@@ -36,7 +38,6 @@ export {
   type LlamaServerPoolBenchEmbed,
   type LlamaServerPoolThroughputSample,
 } from "./pools/pool-bench.js";
-export { readGgufContextLength, readGgufContextLengthFromFile } from "./pools/gguf-context-length.js";
 export {
   buildPoolLaunchArgs,
   LlamaServerPools,
@@ -50,7 +51,15 @@ export {
   writeLlamaServerPoolRecords,
   type LlamaServerPoolRecord,
 } from "./pools/pool-registry.js";
-export { productionLlamaServerPoolsDeps } from "./pools/production-deps.js";
+export { productionLlamaServerPoolProvisionerDeps, productionLlamaServerPoolsDeps } from "./pools/production-deps.js";
+export {
+  LlamaServerPoolProvisioner,
+  type LlamaServerPoolProvisionerDeps,
+  type LlamaServerPoolProvisionEvent,
+  type LlamaServerPoolProvisionPhase,
+  type LlamaServerPoolProvisionWarning,
+  type LlamaServerProvisionedModel,
+} from "./pools/pool-provisioner.js";
 export {
   isLoopbackPortFree,
   LLAMA_SERVER_POOL_PORT_MAX,
