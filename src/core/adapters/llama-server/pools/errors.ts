@@ -44,3 +44,29 @@ export class LlamaServerPoolLockTimeoutError extends InfraError {
     });
   }
 }
+
+/** Why a model could not be made runnable: the class decides whether a retry could help and which remedy the hint names. */
+export type LlamaServerPoolProvisionFailure =
+  | "network"
+  | "checksum"
+  | "no-asset"
+  | "unknown-model"
+  | "disk-full"
+  | "no-context-length";
+
+/** The llama-server binary or a model's GGUF could not be provisioned; nothing half-downloaded is kept. */
+export class LlamaServerPoolProvisionError extends InfraError {
+  readonly model: string;
+  readonly failure: LlamaServerPoolProvisionFailure;
+
+  constructor(model: string, failure: LlamaServerPoolProvisionFailure, cause: Error, hint: string) {
+    super({
+      code: "INFRA_LLAMA_SERVER_POOL_PROVISION_FAILED",
+      message: `llama-server provisioning for ${model} failed (${failure}): ${cause.message}`,
+      hint,
+      cause,
+    });
+    this.model = model;
+    this.failure = failure;
+  }
+}

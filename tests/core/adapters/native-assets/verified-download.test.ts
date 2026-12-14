@@ -116,6 +116,26 @@ describe("downloadVerifiedFile", () => {
       expect((error as NativeAssetDownloadError).hint).toContain("HTTPS_PROXY");
     });
 
+    it("an HTTP failure carries the answered status; a rejected fetch carries none", async () => {
+      const httpError = await downloadVerifiedFile(
+        { url: `${baseUrl}/nope.bin`, sha256: PAYLOAD_SHA, fileName: "nope.bin" },
+        dir,
+        deps,
+      ).catch((e: unknown) => e);
+      const rejected = await downloadVerifiedFile(
+        { url: `${baseUrl}/asset.bin`, sha256: PAYLOAD_SHA, fileName: "a.bin" },
+        dir,
+        {
+          fetch: async () => {
+            throw new TypeError("fetch failed");
+          },
+        },
+      ).catch((e: unknown) => e);
+
+      expect((httpError as NativeAssetDownloadError).status).toBe(404);
+      expect((rejected as NativeAssetDownloadError).status).toBeUndefined();
+    });
+
     it("a rejected fetch is a NativeAssetDownloadError carrying the raw error as cause", async () => {
       const raw = new TypeError("fetch failed");
       const url = `${baseUrl}/asset.bin`;
