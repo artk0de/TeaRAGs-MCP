@@ -33,3 +33,14 @@ export class LlamaServerPoolRegistryCorruptedError extends InfraError {
     });
   }
 }
+
+/** Another process held the per-model pool lock for longer than we were willing to wait. */
+export class LlamaServerPoolLockTimeoutError extends InfraError {
+  constructor(model: string, holderPid: number, timeoutMs: number) {
+    super({
+      code: "INFRA_LLAMA_SERVER_POOL_LOCK_TIMEOUT",
+      message: `llama-server pool lock for ${model} is held by pid ${holderPid}; gave up after ${timeoutMs} ms`,
+      hint: `Another tea-rags process is starting this pool; retry once it finishes. If pid ${holderPid} is not tea-rags, delete its lock under <data dir>/llama-server/locks`,
+    });
+  }
+}
