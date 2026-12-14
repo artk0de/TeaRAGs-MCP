@@ -1480,6 +1480,10 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
       config: infra.embeddingConfig,
       binding: { embeddings: infra.embeddings, modelGuard: infra.modelGuard },
     },
+    // The same auto-detect the process provider got, for a registry env that
+    // leaves the provider open (bd tea-rags-mcp-lfs8e.8). Never written back.
+    chooseEmbeddingProvider: async (embedding) =>
+      resolveEmbeddingProviderChoice(embedding, { fetch: async (input, init) => fetch(input, init) }),
   });
   // The working tree's delta read path (bd tea-rags-mcp-xi2r9): stores, chunk
   // layer, warm queue, watcher, tree-graph cache and the one overlay every read
@@ -2235,7 +2239,7 @@ async function createIngestSection(deps: {
       // The project's own embedding identity too (bd tea-rags-mcp-b91f5): a
       // project whose stamp names another model than this server's indexes
       // with that model, guarded against it, instead of being refused.
-      const embedding = collectionEmbeddings.forEmbeddingConfig(projectZodConfig.embedding);
+      const embedding = await collectionEmbeddings.forEmbeddingConfigWithProviderChoice(projectZodConfig.embedding);
       return await createIngestFacade(projectZodConfig, buildAppConfig(projectZodConfig), {
         ...ingestSlice,
         ...embedding,
