@@ -14,6 +14,7 @@ import { downloadVerifiedGguf, resolveOllamaRegistryGguf } from "../../embedding
 import { portAcceptsConnection } from "../../embeddings/utils/port-accepts-connection.js";
 import { isPidAlive } from "../../process-tree/pid-liveness.js";
 import { resolveLlamaServerBinary } from "../binary.js";
+import { listManagedLlamaServerInstalls } from "../install/build-currency.js";
 import { detectLlamaServerBackend } from "../install/gpu-backend.js";
 import { downloadLlamaServer } from "../install/install.js";
 import { LLAMA_CPP_BUILD } from "../install/llama-cpp-assets.js";
@@ -89,6 +90,19 @@ export function productionLlamaServerPoolsDeps(o: {
   };
 }
 
+const VERSION_READ_TIMEOUT_MS = 5000;
+
+/** `<binary> --version` output (llama.cpp prints it to stderr); null when the binary cannot be run. */
+async function readLlamaServerVersion(binary: string): Promise<string | null> {
+  try {
+    // promisify at call time, as for `run` below: a module-level read breaks partial node:child_process mocks.
+    const { stdout, stderr } = await promisify(execFile)(binary, ["--version"], { timeout: VERSION_READ_TIMEOUT_MS });
+    return `${stdout}\n${stderr}`;
+  } catch {
+    return null;
+  }
+}
+
 async function sleepMs(ms: number): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(resolve, ms);
@@ -106,7 +120,15 @@ export function productionLlamaServerPoolProvisionerDeps(o: {
     dataDir: o.dataDir,
     platform: process.platform,
     arch: process.arch,
-    resolveBinary: productionLlamaServerPoolsDeps(o).resolveBinary,
+    // Only the user-owned LLAMA_SERVER_PATH is taken as-is; the managed install is kept on the pinned build.
+    resolveBinary: () => {
+      const explicit = o.env.LLAMA_SERVER_PATH;
+      return explicit !== undefined && explicit !== "" ? explicit : null;
+    },
+    listManagedInstalls: () =>
+      listManagedLlamaServerInstalls(o.dataDir, { exists: existsSync, listDir: (p) => readdirSync(p) }),
+    pathBinary: () => o.which("llama-server"),
+    readVersion: readLlamaServerVersion,
     installBinary: async (opts) =>
       downloadLlamaServer(opts, {
         ...network,
@@ -154,6 +176,7 @@ export function productionLlamaServerPoolDispatcher(o: {
     onEvent: (e) => dispatcher?.onProvisionEvent(e),
     onWarning: (w) =>
       o.log?.(`llama-server provisioning ${w.model}: attempt ${w.attempt}/${w.maxAttempts} failed (${w.cause})`),
+    log: o.log,
   });
   dispatcher = new LlamaServerPoolDispatcher({
     dataDir: o.dataDir,
@@ -182,6 +205,7 @@ export function productionLlamaServerPoolDispatcher(o: {
     idleSeconds: o.idleSeconds,
     launch,
     build: LLAMA_CPP_BUILD,
+    currentBinary: () => provisioner.currentBinary(),
     log: o.log,
   });
   return dispatcher;

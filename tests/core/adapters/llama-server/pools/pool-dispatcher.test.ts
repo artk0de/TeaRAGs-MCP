@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LlamaServerPoolProvisioningError } from "../../../../../src/core/adapters/llama-server/pools/errors.js";
+import { buildPoolLaunchArgs } from "../../../../../src/core/adapters/llama-server/pools/llama-server-pools.js";
 import {
   readCachedPoolInstances,
   writeCachedPoolInstances,
@@ -332,6 +333,196 @@ describe("LlamaServerPoolDispatcher#ensurePool", () => {
 
     gate.resolve(provisionedFor(MODEL));
     await first;
+  });
+
+  describe("binary currency", () => {
+    const OLD_BINARY = () => join(dataDir, "llama.cpp", "b11146-metal", "llama-server");
+    const NEW_BINARY = () => join(dataDir, "llama.cpp", "b12032-metal", "llama-server");
+    const WINDOW = 8192;
+
+    function currentArgs(model: string, idleSeconds = 300): string[] {
+      return buildPoolLaunchArgs({ ggufPath: `/models/${model}.gguf`, window: WINDOW, ...LAUNCH, idleSeconds });
+    }
+
+    function launchedRecord(model: string, binary: string, args: string[]): LlamaServerPoolRecord {
+      return { ...recordFor(model), binary, args };
+    }
+
+    function installBuild(name: string): string {
+      const dir = join(dataDir, "llama.cpp", name);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "llama-server"), "");
+      return dir;
+    }
+
+    /** A restart fake that applies the launch override the way LlamaServerPools#restart does. */
+    function restartApplying(): LlamaServerPoolDispatcherDeps["pools"]["restart"] {
+      return vi.fn(
+        async (
+          record: LlamaServerPoolRecord,
+          launch?: Pick<LlamaServerPoolRecord, "binary" | "args" | "ggufPath">,
+        ) => ({ ...record, ...launch, startedAt: "restarted" }),
+      );
+    }
+
+    it("restarts a live pool whose binary is older than the current one on the same ports, outcome upgraded", async () => {
+      const record = launchedRecord(MODEL, OLD_BINARY(), currentArgs(MODEL));
+      const lines: string[] = [];
+      const d = deps({
+        readRecords: vi.fn(async () => [record]),
+        portAcceptsConnection: vi.fn(async () => true),
+        currentBinary: () => NEW_BINARY(),
+        pools: { ...deps().pools, restart: restartApplying() },
+        log: (line) => lines.push(line),
+      });
+
+      const result = await new LlamaServerPoolDispatcher(d).ensurePool(MODEL);
+
+      expect(d.pools.restart).toHaveBeenCalledWith(record, {
+        binary: NEW_BINARY(),
+        args: currentArgs(MODEL),
+        ggufPath: record.ggufPath,
+      });
+      expect(result.outcome).toBe("upgraded");
+      expect(result.record.binary).toBe(NEW_BINARY());
+      expect(result.endpoints).toEqual(["http://127.0.0.1:41001", "http://127.0.0.1:41002"]);
+      expect(lines).toContain(
+        `[llama-server] pool ${MODEL} is stale (binary ${OLD_BINARY()} → ${NEW_BINARY()}); restarting`,
+      );
+      expect(d.provisioner.provision).not.toHaveBeenCalled();
+    });
+
+    it("restarts a pool whose launch args differ from the current ones, binary unchanged, outcome upgraded", async () => {
+      const record = launchedRecord(MODEL, NEW_BINARY(), currentArgs(MODEL, 60));
+      const d = deps({
+        readRecords: vi.fn(async () => [record]),
+        portAcceptsConnection: vi.fn(async () => true),
+        currentBinary: () => NEW_BINARY(),
+        pools: { ...deps().pools, restart: restartApplying() },
+      });
+
+      const result = await new LlamaServerPoolDispatcher(d).ensurePool(MODEL);
+
+      expect(d.pools.restart).toHaveBeenCalledWith(record, {
+        binary: NEW_BINARY(),
+        args: currentArgs(MODEL),
+        ggufPath: record.ggufPath,
+      });
+      expect(result.outcome).toBe("upgraded");
+    });
+
+    it("reuses a live pool already on the current binary and args", async () => {
+      const record = launchedRecord(MODEL, NEW_BINARY(), currentArgs(MODEL));
+      const d = deps({
+        readRecords: vi.fn(async () => [record]),
+        portAcceptsConnection: vi.fn(async () => true),
+        currentBinary: () => NEW_BINARY(),
+      });
+
+      const result = await new LlamaServerPoolDispatcher(d).ensurePool(MODEL);
+
+      expect(result.outcome).toBe("reused");
+      expect(d.pools.restart).not.toHaveBeenCalled();
+    });
+
+    it("reuses a live pool while the current build still has to be installed — installing is cold-start work", async () => {
+      const record = launchedRecord(MODEL, OLD_BINARY(), currentArgs(MODEL));
+      const d = deps({
+        readRecords: vi.fn(async () => [record]),
+        portAcceptsConnection: vi.fn(async () => true),
+        currentBinary: () => null,
+      });
+
+      const result = await new LlamaServerPoolDispatcher(d).ensurePool(MODEL);
+
+      expect(result.outcome).toBe("reused");
+      expect(d.provisioner.provision).not.toHaveBeenCalled();
+    });
+
+    it("a dead pool with an install due provisions the pinned build, restarts upgraded and prunes unreferenced builds", async () => {
+      installBuild("b100-metal");
+      installBuild("b11146-metal");
+      const otherDir = installBuild("b11000-metal");
+      installBuild("b12032-metal");
+      const record = launchedRecord(MODEL, OLD_BINARY(), currentArgs(MODEL));
+      const other = launchedRecord(OTHER_MODEL, join(otherDir, "llama-server"), currentArgs(OTHER_MODEL));
+      let records = [record, other];
+      const restart = vi.fn(
+        async (r: LlamaServerPoolRecord, launch?: Pick<LlamaServerPoolRecord, "binary" | "args" | "ggufPath">) => {
+          const restarted = { ...r, ...launch, startedAt: "restarted" };
+          records = [restarted, other];
+          return restarted;
+        },
+      );
+      const d = deps({
+        readRecords: vi.fn(async () => records),
+        currentBinary: () => null,
+        provisioner: {
+          provision: vi.fn(async (model: string) => ({
+            ...provisionedFor(model),
+            binary: NEW_BINARY(),
+            installed: true,
+          })),
+        },
+        pools: { ...deps().pools, restart },
+      });
+
+      const result = await new LlamaServerPoolDispatcher(d).ensurePool(MODEL);
+
+      expect(restart).toHaveBeenCalledWith(record, {
+        binary: NEW_BINARY(),
+        args: currentArgs(MODEL),
+        ggufPath: `/models/${MODEL}.gguf`,
+      });
+      expect(result.outcome).toBe("upgraded");
+      expect(readdirSync(join(dataDir, "llama.cpp")).sort()).toEqual(["b11000-metal", "b12032-metal"]);
+    });
+
+    it("a dead pool whose upgrade provision fails is restarted as recorded", async () => {
+      const record = launchedRecord(MODEL, OLD_BINARY(), currentArgs(MODEL));
+      const d = deps({
+        readRecords: vi.fn(async () => [record]),
+        currentBinary: () => null,
+        provisioner: {
+          provision: vi.fn(async () => {
+            throw new Error("offline");
+          }),
+        },
+      });
+
+      const result = await new LlamaServerPoolDispatcher(d).ensurePool(MODEL);
+
+      expect(d.pools.restart).toHaveBeenCalledWith(record);
+      expect(result.outcome).toBe("restarted");
+    });
+
+    it("a fresh pinned install on start prunes builds no pool record references", async () => {
+      installBuild("b100-metal");
+      installBuild("b12032-metal");
+      const d = deps({
+        provisioner: {
+          provision: vi.fn(async (model: string) => ({
+            ...provisionedFor(model),
+            binary: NEW_BINARY(),
+            installed: true,
+          })),
+        },
+      });
+
+      const result = await new LlamaServerPoolDispatcher(d).ensurePool(MODEL);
+
+      expect(result.outcome).toBe("started");
+      expect(readdirSync(join(dataDir, "llama.cpp"))).toEqual(["b12032-metal"]);
+    });
+
+    it("a start without a fresh install prunes nothing", async () => {
+      installBuild("b100-metal");
+      installBuild("b12032-metal");
+
+      await new LlamaServerPoolDispatcher(deps()).ensurePool(MODEL);
+
+      expect(readdirSync(join(dataDir, "llama.cpp")).sort()).toEqual(["b100-metal", "b12032-metal"]);
+    });
   });
 });
 

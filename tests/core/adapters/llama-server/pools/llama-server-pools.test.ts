@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   buildPoolLaunchArgs,
   LlamaServerPools,
+  poolLaunchWindowOf,
   type LlamaServerPoolsDeps,
 } from "../../../../../src/core/adapters/llama-server/pools/llama-server-pools.js";
 import { readLlamaServerPoolRecords } from "../../../../../src/core/adapters/llama-server/pools/pool-registry.js";
@@ -341,5 +342,75 @@ describe("LlamaServerPools#start from a provisioned GGUF", () => {
       pools.start({ model: OUTSIDE_CATALOG, instances: 1, slots: 2, gpuLayers: 999, flashAttention: true }),
     ).rejects.toThrow(/acme\/foo-embed/);
     expect(fleet.spawned).toEqual([]);
+  });
+
+  it("restart with a launch override runs the new binary and args on the recorded ports and records them", async () => {
+    const fleet = fakeFleet();
+    const pools = new LlamaServerPools(fleet.deps(dataDir));
+    const record = await pools.start({
+      model: OUTSIDE_CATALOG,
+      instances: 1,
+      slots: 2,
+      gpuLayers: 999,
+      flashAttention: true,
+      gguf: { path: PROVISIONED, window: 2048 },
+    });
+    fleet.live.clear();
+    const launch = {
+      binary: "/data/llama.cpp/b12032-metal/llama-server",
+      args: buildPoolLaunchArgs({
+        ggufPath: PROVISIONED,
+        window: 2048,
+        slots: 2,
+        gpuLayers: 999,
+        flashAttention: true,
+        idleSeconds: 60,
+      }),
+      ggufPath: PROVISIONED,
+    };
+
+    const restarted = await pools.restart(record, launch);
+
+    expect(fleet.spawned[1].binary).toBe(launch.binary);
+    expect(fleet.spawned[1].args).toEqual([...launch.args, "--port", String(record.instances[0].port)]);
+    expect(restarted).toMatchObject({ ...launch, model: OUTSIDE_CATALOG });
+    expect(restarted.instances.map((i) => i.port)).toEqual(record.instances.map((i) => i.port));
+    expect(await readLlamaServerPoolRecords(dataDir)).toEqual([restarted]);
+    expect(fleet.killed).toEqual([]);
+  });
+
+  it("restart with a launch override stops the instances still holding the recorded ports first", async () => {
+    const fleet = fakeFleet();
+    const pools = new LlamaServerPools(fleet.deps(dataDir));
+    const record = await pools.start({
+      model: OUTSIDE_CATALOG,
+      instances: 2,
+      slots: 2,
+      gpuLayers: 999,
+      flashAttention: true,
+      gguf: { path: PROVISIONED, window: 2048 },
+    });
+    const launch = { binary: "/data/llama.cpp/b12032-metal/llama-server", args: record.args, ggufPath: PROVISIONED };
+
+    const restarted = await pools.restart(record, launch);
+
+    expect(fleet.killed.sort()).toEqual(record.instances.map((i) => i.pid).sort());
+    expect(restarted.instances.map((i) => i.port)).toEqual(record.instances.map((i) => i.port));
+    expect(fleet.spawned.slice(2).map((s) => s.binary)).toEqual([launch.binary, launch.binary]);
+  });
+});
+
+describe("poolLaunchWindowOf", () => {
+  it("reads the window back from args buildPoolLaunchArgs produced", () => {
+    expect(
+      poolLaunchWindowOf(
+        buildPoolLaunchArgs({ ggufPath: "/m.gguf", window: 4096, slots: 3, gpuLayers: 999, flashAttention: true }),
+      ),
+    ).toBe(4096);
+  });
+
+  it("is undefined for args without a batch size", () => {
+    expect(poolLaunchWindowOf(["-m", "/m.gguf"])).toBeUndefined();
+    expect(poolLaunchWindowOf(["-m", "/m.gguf", "-b", "nope"])).toBeUndefined();
   });
 });
