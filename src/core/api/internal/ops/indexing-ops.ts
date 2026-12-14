@@ -22,6 +22,7 @@ import { selectProviderKeys } from "../../../contracts/provider-selector.js";
 import type { RustcDriverPresenceProbe, RustcDriverStatusRecord } from "../../../contracts/rustc-driver-status.js";
 import type { PhysicalCollectionName } from "../../../contracts/types/collection-identity.js";
 import type { LanguageCodeVersions } from "../../../contracts/types/language.js";
+import type { LlamaServerPoolHealthReader } from "../../../contracts/types/llama-server-pool-health.js";
 import type { ChunkSetBumpScopes, RechunkFileSelector } from "../../../contracts/types/rechunk.js";
 import type { CollectionRegistryPort } from "../../../contracts/types/registry.js";
 import type { StatsAccumulatorDescriptor } from "../../../contracts/types/stats-accumulator.js";
@@ -173,6 +174,12 @@ export interface IndexingOpsDeps {
    * Omitted → the field is never reported.
    */
   embeddingProducerStarvation?: Pick<CollectionRegistryPort, "readEmbeddingProducerStarvation">;
+  /**
+   * Managed llama-server pool state of the provider's model, for
+   * `infraHealth.embedding.llamaServerPool` (bd tea-rags-mcp-lfs8e.8).
+   * Omitted → the field is never reported.
+   */
+  llamaServerPoolHealth?: LlamaServerPoolHealthReader;
   /** Per-language code versions of this build, from the composition root. */
   languageCodeVersions?: ReadonlyMap<string, LanguageCodeVersions>;
   /**
@@ -314,6 +321,7 @@ export class IndexingOps {
   private readonly codegraphHeal?: CodegraphPayloadHealRunner;
   private readonly embeddingThroughputOptima?: Pick<CollectionRegistryPort, "readEmbeddingThroughputOptimum">;
   private readonly embeddingProducerStarvation?: Pick<CollectionRegistryPort, "readEmbeddingProducerStarvation">;
+  private readonly llamaServerPoolHealth?: LlamaServerPoolHealthReader;
   private readonly languageCodeVersions?: ReadonlyMap<string, LanguageCodeVersions>;
   private readonly trajectoryVersionStamper?: TrajectoryVersionStamper;
   private readonly trajectoryAlgorithmVersions: ReadonlyMap<string, number>;
@@ -393,6 +401,7 @@ export class IndexingOps {
     this.codegraphHeal = deps.codegraphHeal;
     this.embeddingThroughputOptima = deps.embeddingThroughputOptima;
     this.embeddingProducerStarvation = deps.embeddingProducerStarvation;
+    this.llamaServerPoolHealth = deps.llamaServerPoolHealth;
     this.languageCodeVersions = deps.languageCodeVersions;
     this.trajectoryVersionStamper = deps.trajectoryVersionStamper;
     this.trajectoryAlgorithmVersions = deps.trajectoryAlgorithmVersions ?? new Map();
@@ -958,6 +967,8 @@ export class IndexingOps {
     // Whether this project's last run starved its embed stage — read from the
     // entry that run recorded (bd tea-rags-mcp-y1ynz).
     const producerStarvation = this.embeddingProducerStarvation?.readEmbeddingProducerStarvation?.(aliasCollectionName);
+    // A managed pool still provisioning, retrying or failed (bd tea-rags-mcp-lfs8e.8).
+    const llamaServerPool = this.llamaServerPoolHealth?.readLlamaServerPoolHealth(this.embeddings.getModel());
     const infraHealth: IndexStatus["infraHealth"] = {
       qdrant: {
         available: true,
@@ -976,6 +987,7 @@ export class IndexingOps {
         ...(fallbackUnavailableReason !== undefined ? { fallbackUnavailableReason } : {}),
         ...(throughputTune !== undefined ? { throughputTune } : {}),
         ...(producerStarvation !== undefined ? { producerStarvation } : {}),
+        ...(llamaServerPool !== undefined ? { llamaServerPool } : {}),
       },
     };
 

@@ -6,6 +6,7 @@ import type {
 } from "../../../core/api/public/index.js";
 import {
   formatIndexHolesLine,
+  formatLlamaServerPoolHealthLine,
   formatRustcDriverLine,
   isOptimizerFailure,
   renderOptimizerRecoveryCommand,
@@ -135,7 +136,8 @@ function isInfraHealthy(infra: InfraHealth): boolean {
     qdrant.status === "green" &&
     !isOptimizerFailure(qdrant.optimizerStatus) &&
     (embedding.primaryAvailable ?? embedding.available) &&
-    embedding.fallbackAvailable !== false
+    embedding.fallbackAvailable !== false &&
+    embedding.llamaServerPool === undefined
   );
 }
 
@@ -297,6 +299,7 @@ function formatInfraSection(infra: InfraHealth, recoveryTarget: OptimizerRecover
     // Providers without a url (e.g. onnx): keep the legacy headline form.
     lines.push(`embedding: ${badge(e.available)} · ${e.provider}`);
   }
+  if (e.llamaServerPool) lines.push(formatLlamaServerPoolHealthLine(e.llamaServerPool));
   return lines;
 }
 

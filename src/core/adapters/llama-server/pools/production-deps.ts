@@ -31,7 +31,11 @@ import {
   defaultPoolBenchMaxInstances,
 } from "./pool-bench.js";
 import { LlamaServerPoolDispatcher } from "./pool-dispatcher.js";
-import { LlamaServerPoolProvisioner, type LlamaServerPoolProvisionerDeps } from "./pool-provisioner.js";
+import {
+  LlamaServerPoolProvisioner,
+  type LlamaServerPoolProvisionerDeps,
+  type LlamaServerPoolProvisionWarning,
+} from "./pool-provisioner.js";
 import { readLlamaServerPoolRecords } from "./pool-registry.js";
 import { isLoopbackPortFree } from "./ports.js";
 
@@ -166,6 +170,8 @@ export function productionLlamaServerPoolDispatcher(o: {
   /** LLAMA_SERVER_IDLE_SECONDS. */
   idleSeconds: number;
   log?: (line: string) => void;
+  /** The provisioner's retry warnings, beside the `log` line (infraHealth `degraded`). */
+  onWarning?: (w: LlamaServerPoolProvisionWarning) => void;
 }): LlamaServerPoolDispatcher {
   const pools = new LlamaServerPools(productionLlamaServerPoolsDeps(o));
   const launch = LLAMA_SERVER_POOL_LAUNCH_DEFAULTS;
@@ -174,8 +180,10 @@ export function productionLlamaServerPoolDispatcher(o: {
   const provisioner = new LlamaServerPoolProvisioner({
     ...productionLlamaServerPoolProvisionerDeps(o),
     onEvent: (e) => dispatcher?.onProvisionEvent(e),
-    onWarning: (w) =>
-      o.log?.(`llama-server provisioning ${w.model}: attempt ${w.attempt}/${w.maxAttempts} failed (${w.cause})`),
+    onWarning: (w) => {
+      o.log?.(`llama-server provisioning ${w.model}: attempt ${w.attempt}/${w.maxAttempts} failed (${w.cause})`);
+      o.onWarning?.(w);
+    },
     log: o.log,
   });
   dispatcher = new LlamaServerPoolDispatcher({
