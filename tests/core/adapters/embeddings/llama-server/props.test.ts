@@ -72,3 +72,18 @@ describe("fetchLlamaServerProps", () => {
     expect(await fetchLlamaServerProps(URL_A, { fetch: fetchFn })).toBeUndefined();
   });
 });
+
+describe("parseLlamaServerProps — sleep state (bd tea-rags-mcp-lfs8e.9)", () => {
+  // Measured on llama.cpp 0.5.0 (homebrew, 2026-12-14) with --sleep-idle-seconds 3:
+  // `/props` answers `is_sleeping: false` awake and `true` asleep, and the probe
+  // does not wake the server (no "exiting sleeping state" in its log).
+  it("reads is_sleeping as sleeping", () => {
+    expect(parseLlamaServerProps({ is_sleeping: true }).sleeping).toBe(true);
+    expect(parseLlamaServerProps({ is_sleeping: false }).sleeping).toBe(false);
+  });
+
+  it("leaves sleeping unset when the build reports no boolean flag", () => {
+    expect(parseLlamaServerProps({ total_slots: 4 })).toEqual({ totalSlots: 4 });
+    expect(parseLlamaServerProps({ is_sleeping: "yes" }).sleeping).toBeUndefined();
+  });
+});

@@ -41,8 +41,10 @@ import {
 } from "./llama-server-install.js";
 import {
   parseLlamaServerInstancesFlag,
+  productionLlamaServerEnsureCommandDeps,
   productionLlamaServerPoolsCommandDeps,
   runLlamaServerBench,
+  runLlamaServerEnsure,
   runLlamaServerStart,
   runLlamaServerStatus,
   runLlamaServerStop,
@@ -238,11 +240,11 @@ function productionCommandDeps(): LlamaServerCommandDeps {
   };
 }
 
-/** `tea-rags llama-server <fetch-model|choose-model|command|install|start|stop|status>` — helpers for the llama-server provider. */
+/** `tea-rags llama-server <fetch-model|choose-model|command|install|start|ensure|stop|status>` — helpers for the llama-server provider. */
 export const llamaServerCommand: CommandModule = {
   command: "llama-server",
   describe:
-    "Helpers for the llama-server embedding provider (fetch-model, choose-model, command, install, start, stop, status)",
+    "Helpers for the llama-server embedding provider (fetch-model, choose-model, command, install, start, ensure, stop, status)",
   builder: (yargs: Argv) =>
     yargs
       .command(
@@ -463,8 +465,30 @@ export const llamaServerCommand: CommandModule = {
         },
       )
       .command(
+        "ensure",
+        "Bring a model's managed pool to running (reuse, restart or provision + start); prints { model, outcome, endpoints, instances }",
+        (y) =>
+          y
+            .option("model", {
+              type: "string",
+              describe: "Catalog Hugging Face id or Ollama reference (default: EMBEDDING_MODEL, else the jina default)",
+            })
+            .option("all", {
+              type: "boolean",
+              default: false,
+              describe: "Every model a registered project embeds with through a managed pool, one after another",
+            }),
+        async (argv) => {
+          const exitCode = await runLlamaServerEnsure(
+            { model: argv.model, all: argv.all },
+            productionLlamaServerEnsureCommandDeps(),
+          );
+          if (exitCode !== 0) process.exitCode = exitCode;
+        },
+      )
+      .command(
         "status",
-        "Print the managed llama-server pools and whether each instance is alive, as JSON",
+        "Print the managed llama-server pools, each instance alive and running | sleeping | down, as JSON",
         (y) => y,
         async () => {
           await runLlamaServerStatus(productionLlamaServerPoolsCommandDeps());

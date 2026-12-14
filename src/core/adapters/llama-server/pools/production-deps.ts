@@ -30,7 +30,11 @@ import {
   defaultPoolBenchMaxInstances,
 } from "./pool-bench.js";
 import { LlamaServerPoolDispatcher } from "./pool-dispatcher.js";
-import { LlamaServerPoolProvisioner, type LlamaServerPoolProvisionerDeps } from "./pool-provisioner.js";
+import {
+  LlamaServerPoolProvisioner,
+  type LlamaServerPoolProvisionerDeps,
+  type LlamaServerPoolProvisionEvent,
+} from "./pool-provisioner.js";
 import { readLlamaServerPoolRecords } from "./pool-registry.js";
 import { isLoopbackPortFree } from "./ports.js";
 
@@ -144,6 +148,8 @@ export function productionLlamaServerPoolDispatcher(o: {
   /** LLAMA_SERVER_IDLE_SECONDS. */
   idleSeconds: number;
   log?: (line: string) => void;
+  /** A second sink for the provisioner's phases, beside the dispatcher's own (`tea-rags llama-server ensure` progress). */
+  onProvisionEvent?: (e: LlamaServerPoolProvisionEvent) => void;
 }): LlamaServerPoolDispatcher {
   const pools = new LlamaServerPools(productionLlamaServerPoolsDeps(o));
   const launch = LLAMA_SERVER_POOL_LAUNCH_DEFAULTS;
@@ -151,7 +157,10 @@ export function productionLlamaServerPoolDispatcher(o: {
   let dispatcher: LlamaServerPoolDispatcher | undefined = undefined;
   const provisioner = new LlamaServerPoolProvisioner({
     ...productionLlamaServerPoolProvisionerDeps(o),
-    onEvent: (e) => dispatcher?.onProvisionEvent(e),
+    onEvent: (e) => {
+      dispatcher?.onProvisionEvent(e);
+      o.onProvisionEvent?.(e);
+    },
     onWarning: (w) =>
       o.log?.(`llama-server provisioning ${w.model}: attempt ${w.attempt}/${w.maxAttempts} failed (${w.cause})`),
   });
