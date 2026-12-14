@@ -2,8 +2,8 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { resolveLlamaServerBinary } from "../../../../src/core/adapters/llama-server/binary.js";
-import { LLAMA_CPP_BUILD } from "../../../../src/core/adapters/llama-server/install/llama-cpp-assets.js";
+import { resolveLlamaServerBinary } from "../../../../../src/core/adapters/llama-server/install/binary.js";
+import { LLAMA_CPP_BUILD } from "../../../../../src/core/adapters/llama-server/install/llama-cpp-assets.js";
 
 const DATA_DIR = "/data";
 const MANAGED_ROOT = join(DATA_DIR, "llama.cpp");

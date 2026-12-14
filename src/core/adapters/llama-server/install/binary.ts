@@ -8,7 +8,7 @@
 
 import { join } from "node:path";
 
-import { LLAMA_CPP_BUILD } from "./install/llama-cpp-assets.js";
+import { LLAMA_CPP_BUILD } from "./llama-cpp-assets.js";
 
 const LLAMA_SERVER_FILE_NAMES = ["llama-server", "llama-server.exe"] as const;
 

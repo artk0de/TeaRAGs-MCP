@@ -13,7 +13,7 @@ import { downloadEmbeddingModelGguf } from "../../embeddings/model-catalog.js";
 import { downloadVerifiedGguf, resolveOllamaRegistryGguf } from "../../embeddings/ollama-registry/gguf-source.js";
 import { portAcceptsConnection } from "../../embeddings/utils/port-accepts-connection.js";
 import { isPidAlive } from "../../process-tree/pid-liveness.js";
-import { resolveLlamaServerBinary } from "../binary.js";
+import { resolveLlamaServerBinary } from "../install/binary.js";
 import { listManagedLlamaServerInstalls } from "../install/build-currency.js";
 import { detectLlamaServerBackend } from "../install/gpu-backend.js";
 import { downloadLlamaServer } from "../install/install.js";

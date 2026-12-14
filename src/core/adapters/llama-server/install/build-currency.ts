@@ -12,7 +12,7 @@
 import { readdir, rm } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 
-import { findLlamaServerInInstall, llamaCppInstallRoot, type LlamaServerFsProbe } from "../binary.js";
+import { findLlamaServerInInstall, llamaCppInstallRoot, type LlamaServerFsProbe } from "./binary.js";
 
 /** Which managed install a pool should run: `use` is a `<build>-<backend>` dir name. */
 export interface LlamaServerManagedBuildChoice {

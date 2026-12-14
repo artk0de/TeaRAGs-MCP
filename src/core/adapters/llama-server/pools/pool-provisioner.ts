@@ -17,7 +17,7 @@ import { EMBEDDING_MODEL_CATALOG, type EmbeddingModelCatalogEntry } from "../../
 import { OllamaRegistryManifestMissingError } from "../../embeddings/ollama-registry/errors.js";
 import type { OllamaRegistryGgufSource } from "../../embeddings/ollama-registry/gguf-source.js";
 import { NativeAssetDownloadError, NativeAssetIntegrityError } from "../../native-assets/index.js";
-import { llamaCppInstallRoot } from "../binary.js";
+import { llamaCppInstallRoot } from "../install/binary.js";
 import {
   chooseManagedLlamaServerBuild,
   parseLlamaCppBuild,

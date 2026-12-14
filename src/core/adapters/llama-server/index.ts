@@ -3,7 +3,7 @@
 
 /** The llama-server binary: install from the pinned llama.cpp release, and resolve where it lives. */
 
-export { llamaCppInstallRoot, resolveLlamaServerBinary } from "./binary.js";
+export { llamaCppInstallRoot, resolveLlamaServerBinary } from "./install/binary.js";
 export {
   chooseManagedLlamaServerBuild,
   listManagedLlamaServerInstalls,

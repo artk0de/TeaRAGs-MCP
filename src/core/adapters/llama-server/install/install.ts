@@ -13,7 +13,7 @@ import { rm } from "node:fs/promises";
 import { join } from "node:path";
 
 import { downloadVerifiedFile, publishArchive, type NativeAssetDeps } from "../../native-assets/index.js";
-import { findLlamaServerInInstall, llamaCppInstallRoot, type LlamaServerFsProbe } from "../binary.js";
+import { findLlamaServerInInstall, llamaCppInstallRoot, type LlamaServerFsProbe } from "./binary.js";
 import { LlamaServerBinaryMissingError } from "./errors.js";
 import type { LlamaServerBackend } from "./gpu-backend.js";
 import { LLAMA_CPP_BUILD, llamaCppAssetsFor, type LlamaCppReleaseAsset } from "./llama-cpp-assets.js";
