@@ -9,6 +9,7 @@ import {
   LlamaServerEmbeddings,
   type LlamaServerEmbeddingsDeps,
 } from "../../../../../src/core/adapters/embeddings/llama-server/provider.js";
+import { LlamaServerPoolProvisioningError } from "../../../../../src/core/adapters/llama-server/index.js";
 import {
   LlamaServerPools,
   type LlamaServerPoolsDeps,
@@ -344,5 +345,239 @@ describe("managed pool revive", () => {
     expect(await reviveManagedLlamaServerPool([PEER_A, PEER_B], { pools, dataDir })).toBe(false);
     expect(fleet.killed).toEqual([]);
     expect(await readLlamaServerPoolRecords(dataDir)).toEqual([record]);
+  });
+});
+
+describe("LlamaServerEmbeddings — managed mode (resolveEndpoints)", () => {
+  const MANAGED_A = "http://127.0.0.1:31001";
+  const MANAGED_B = "http://127.0.0.1:31002";
+
+  /** `fakeEndpoints` that also records every URL the provider fetched. */
+  function recordingEndpoints(urls: string[]) {
+    const endpoints = fakeEndpoints(urls);
+    const fetched: string[] = [];
+    const fetch = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+      fetched.push(input instanceof Request ? input.url : String(input));
+      return endpoints.fetch(input, init);
+    };
+    return { ...endpoints, fetch, fetched };
+  }
+
+  function makeManagedProvider(
+    fetch: NonNullable<LlamaServerEmbeddingsDeps["fetch"]>,
+    deps: Pick<LlamaServerEmbeddingsDeps, "resolveEndpoints" | "provisioningState" | "log" | "sleep">,
+    options: { baseUrls?: string; waitMs?: number; clock?: { now: number } } = {},
+  ): LlamaServerEmbeddings {
+    const clock = options.clock ?? { now: 1_000_000 };
+    return new LlamaServerEmbeddings(
+      MODEL,
+      undefined,
+      { failoverConsecutiveFailures: 3, unavailableRetryMaxWaitMs: options.waitMs ?? 0 },
+      options.baseUrls ?? "",
+      undefined,
+      undefined,
+      {
+        fetch,
+        now: () => clock.now,
+        sleep:
+          deps.sleep ??
+          (async (ms) => {
+            clock.now += ms;
+          }),
+        setInterval: () => ({ unref() {} }) as unknown as ReturnType<typeof setInterval>,
+        clearInterval: () => {},
+        log: deps.log ?? (() => {}),
+        resolveEndpoints: deps.resolveEndpoints,
+        provisioningState: deps.provisioningState,
+      },
+    );
+  }
+
+  it("embeds against the endpoints resolveEndpoints returned, ignoring baseUrls", async () => {
+    const endpoints = recordingEndpoints([MANAGED_A, MANAGED_B]);
+    endpoints.bringUp();
+    const provider = makeManagedProvider(
+      endpoints.fetch,
+      { resolveEndpoints: async () => [MANAGED_A, MANAGED_B] },
+      { baseUrls: PEER_A },
+    );
+
+    const results = await provider.embedBatch(["t0", "t1", "t2"]);
+
+    expect(results.every((r) => r.embedding.length === 2)).toBe(true);
+    const embedOrigins = endpoints.fetched.filter((u) => u.endsWith("/v1/embeddings")).map((u) => new URL(u).origin);
+    expect(embedOrigins.length).toBeGreaterThan(0);
+    expect(embedOrigins.every((origin) => origin === MANAGED_A || origin === MANAGED_B)).toBe(true);
+    expect(endpoints.fetched.some((u) => u.startsWith(PEER_A))).toBe(false);
+  });
+
+  it("five concurrent batches share one resolveEndpoints call", async () => {
+    const endpoints = fakeEndpoints([MANAGED_A]);
+    endpoints.bringUp();
+    let calls = 0;
+    const provider = makeManagedProvider(endpoints.fetch, {
+      resolveEndpoints: async () => {
+        calls += 1;
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        return [MANAGED_A];
+      },
+    });
+
+    const batches = await Promise.all([0, 1, 2, 3, 4].map(async (i) => provider.embedBatch([`t${i}`])));
+
+    expect(batches.every((b) => b.length === 1)).toBe(true);
+    expect(calls).toBe(1);
+  });
+
+  it("resolveModelInfo awaits the managed endpoints before reading /props", async () => {
+    const endpoints = recordingEndpoints([MANAGED_A]);
+    endpoints.bringUp();
+    let calls = 0;
+    const provider = makeManagedProvider(endpoints.fetch, {
+      resolveEndpoints: async () => {
+        calls += 1;
+        return [MANAGED_A];
+      },
+    });
+
+    await provider.resolveModelInfo();
+
+    expect(calls).toBe(1);
+    expect(endpoints.fetched.some((u) => u.startsWith(`${MANAGED_A}/props`))).toBe(true);
+    expect(endpoints.fetched.some((u) => u.startsWith("http://localhost:8080"))).toBe(false);
+  });
+
+  it("all peers down → resolves the endpoints again, then embeds on the new ones", async () => {
+    const first = fakeEndpoints([MANAGED_A]);
+    const second = fakeEndpoints([MANAGED_B]);
+    first.bringUp();
+    second.bringUp();
+    let active = first;
+    let calls = 0;
+    const provider = makeManagedProvider(async (input, init) => active.fetch(input, init), {
+      resolveEndpoints: async () => {
+        calls += 1;
+        if (calls === 1) return [MANAGED_A];
+        active = second;
+        return [MANAGED_B];
+      },
+    });
+    await provider.embedBatch(["t0"]);
+    first.takeDown();
+
+    const results = await provider.embedBatch(["t1", "t2"]);
+
+    expect(results).toHaveLength(2);
+    expect(calls).toBe(2);
+    expect(provider.getBaseUrl()).toBe(MANAGED_B);
+  });
+
+  it("a failed re-resolve is never retried: no third resolveEndpoints call", async () => {
+    const endpoints = fakeEndpoints([MANAGED_A]);
+    endpoints.bringUp();
+    const clock = { now: 1_000_000 };
+    let calls = 0;
+    const provider = makeManagedProvider(
+      endpoints.fetch,
+      {
+        resolveEndpoints: async () => {
+          calls += 1;
+          if (calls > 1) throw new Error("ensure failed");
+          return [MANAGED_A];
+        },
+      },
+      { clock },
+    );
+    await provider.embedBatch(["t0"]);
+    endpoints.takeDown();
+
+    const firstOutage = await errorOf(provider.embedBatch(["t1"]));
+    clock.now += LLAMA_SERVER_REVIVE_REARM_MS * 10;
+    const secondOutage = await errorOf(provider.embedBatch(["t2"]));
+
+    expect(firstOutage.name).toBe("LlamaServerUnavailableError");
+    expect(secondOutage.name).toBe("LlamaServerUnavailableError");
+    expect(calls).toBe(2);
+  });
+
+  it("provisioning in flight + a budget shorter than the cold start → LlamaServerPoolProvisioningError", async () => {
+    const endpoints = fakeEndpoints([MANAGED_A]);
+    endpoints.bringUp();
+    const provider = makeManagedProvider(
+      endpoints.fetch,
+      {
+        resolveEndpoints: async () => new Promise<string[]>(() => {}),
+        provisioningState: () => ({ phase: "downloading", percent: 42 }),
+      },
+      { waitMs: 5_000 },
+    );
+
+    const error = await errorOf(provider.embedBatch(["t0"]));
+
+    expect(error).toBeInstanceOf(LlamaServerPoolProvisioningError);
+    const provisioning = error as LlamaServerPoolProvisioningError;
+    expect([provisioning.model, provisioning.phase, provisioning.percent]).toEqual([MODEL, "downloading", 42]);
+  });
+
+  it("a budget that covers the cold start waits for the pool instead of failing fast", async () => {
+    const endpoints = fakeEndpoints([MANAGED_A]);
+    endpoints.bringUp();
+    const clock = { now: 1_000_000 };
+    let release: ((urls: string[]) => void) | undefined;
+    let provisioning = true;
+    const provider = makeManagedProvider(
+      endpoints.fetch,
+      {
+        resolveEndpoints: async () =>
+          new Promise<string[]>((resolve) => {
+            release = resolve;
+          }),
+        provisioningState: () => (provisioning ? { phase: "starting" } : undefined),
+        sleep: async (ms) => {
+          clock.now += ms;
+          provisioning = false;
+          release?.([MANAGED_A]);
+        },
+      },
+      { waitMs: 60_000, clock },
+    );
+
+    const results = await provider.embedBatch(["t0"]);
+
+    expect(results).toHaveLength(1);
+  });
+
+  it("logs the managed mode line once", async () => {
+    const endpoints = fakeEndpoints([MANAGED_A, MANAGED_B]);
+    endpoints.bringUp();
+    const lines: string[] = [];
+    const provider = makeManagedProvider(endpoints.fetch, {
+      resolveEndpoints: async () => [MANAGED_A, MANAGED_B],
+      log: (line) => lines.push(line),
+    });
+
+    await provider.embedBatch(["t0"]);
+    await provider.embedBatch(["t1"]);
+
+    expect(lines.filter((l) => l.startsWith("[llama-server] mode: managed"))).toEqual([
+      `[llama-server] mode: managed ${MODEL} ×2`,
+    ]);
+  });
+
+  it("external mode (no resolveEndpoints) ignores provisioningState and keeps its configured peers", async () => {
+    const endpoints = fakeEndpoints([PEER_A, PEER_B]);
+    endpoints.bringUp();
+    const lines: string[] = [];
+    const provider = makeManagedProvider(
+      endpoints.fetch,
+      { provisioningState: () => ({ phase: "downloading" }), log: (line) => lines.push(line) },
+      { baseUrls: `${PEER_A},${PEER_B}` },
+    );
+
+    const results = await provider.embedBatch(["t0"]);
+
+    expect(results).toHaveLength(1);
+    expect(provider.getPrimaryBaseUrl()).toBe(`${PEER_A},${PEER_B}`);
+    expect(lines.some((l) => l.includes("mode: managed"))).toBe(false);
   });
 });

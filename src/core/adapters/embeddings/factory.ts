@@ -9,12 +9,20 @@ import type { EmbeddingConfig } from "../../contracts/types/config.js";
 import { ConfigValueInvalidError, ConfigValueMissingError } from "../../primitives/errors/index.js";
 import { boundedUnixSocketPath } from "../filesystem/unix-socket-path.js";
 import { LlamaServerPools } from "../llama-server/pools/llama-server-pools.js";
+import type { LlamaServerPoolDispatcher } from "../llama-server/pools/pool-dispatcher.js";
 import { reviveManagedLlamaServerPool } from "../llama-server/pools/pool-revive.js";
-import { productionLlamaServerPoolsDeps } from "../llama-server/pools/production-deps.js";
+import {
+  productionLlamaServerPoolDispatcher,
+  productionLlamaServerPoolsDeps,
+} from "../llama-server/pools/production-deps.js";
 import type { EmbeddingProvider } from "./base.js";
 import { CohereEmbeddings } from "./cohere.js";
 import { EmbeddingEndpointDownVerdictStore } from "./endpoint-down-verdicts.js";
-import { LLAMA_SERVER_DEFAULT_URL, LlamaServerEmbeddings } from "./llama-server/provider.js";
+import {
+  LLAMA_SERVER_DEFAULT_URL,
+  LlamaServerEmbeddings,
+  type LlamaServerEmbeddingsDeps,
+} from "./llama-server/provider.js";
 import { DEFAULT_OLLAMA_EMBEDDING_MODEL, OllamaEmbeddings } from "./ollama.js";
 import { DEFAULT_ONNX_MODEL, OnnxEmbeddings } from "./onnx.js";
 import { OpenAIEmbeddings } from "./openai.js";
@@ -30,6 +38,11 @@ export interface EmbeddingPaths {
   endpointDownVerdicts?: string;
   /** tea-rags data dir holding the managed llama-server pools (`llama-server/pools.json`); absent → no pool is restarted. */
   dataDir?: string;
+  /**
+   * Managed llama-server pools (`llamaServerManaged`). Absent → the factory
+   * builds a production dispatcher over `dataDir` on the first resolve.
+   */
+  llamaServerDispatcher?: Pick<LlamaServerPoolDispatcher, "ensurePool" | "inFlight">;
 }
 
 /* v8 ignore start -- fallback for backward compat when DI paths not provided */
@@ -76,6 +89,45 @@ function managedPoolReviver(
       log: (line) => {
         console.error(line);
       },
+    });
+}
+
+/**
+ * Managed-mode deps of the llama-server provider: endpoints come from the
+ * pool dispatcher for `model`. Without an injected dispatcher one is built
+ * over the data dir on the first resolve; no data dir → a config error now.
+ */
+function managedPoolEndpoints(
+  model: string,
+  config: EmbeddingConfig,
+  paths: EmbeddingPaths | undefined,
+): Pick<LlamaServerEmbeddingsDeps, "resolveEndpoints" | "provisioningState"> {
+  const injected = paths?.llamaServerDispatcher;
+  const buildDispatcher = injected === undefined ? productionDispatcherBuilder(config, paths) : () => injected;
+  let dispatcher = injected;
+  return {
+    resolveEndpoints: async () => {
+      dispatcher ??= buildDispatcher();
+      return (await dispatcher.ensurePool(model)).endpoints;
+    },
+    provisioningState: () => dispatcher?.inFlight(model),
+  };
+}
+
+/** Lazy production dispatcher over the data dir; no data dir → a config error at construction. */
+function productionDispatcherBuilder(
+  config: EmbeddingConfig,
+  paths: EmbeddingPaths | undefined,
+): () => Pick<LlamaServerPoolDispatcher, "ensurePool" | "inFlight"> {
+  const { dataDir } = paths ?? fallbackPaths();
+  if (dataDir === undefined) throw new ConfigValueMissingError("dataDir", "TEA_RAGS_DATA_DIR");
+  return () =>
+    productionLlamaServerPoolDispatcher({
+      dataDir,
+      env: process.env,
+      which: () => null,
+      instances: config.llamaServerInstances ?? "auto",
+      idleSeconds: config.llamaServerIdleSeconds ?? 300,
     });
 }
 
@@ -142,6 +194,21 @@ export class EmbeddingProviderFactory {
         );
 
       case "llama-server":
+        if (config.llamaServerManaged === true) {
+          const managedModel = model || DEFAULT_OLLAMA_EMBEDDING_MODEL;
+          return new LlamaServerEmbeddings(
+            managedModel,
+            dimensions,
+            rateLimitConfig,
+            "",
+            config.fallbackBaseUrl,
+            config.apiKey,
+            {
+              endpointDownVerdicts: endpointDownVerdictStore(paths),
+              ...managedPoolEndpoints(managedModel, config, paths),
+            },
+          );
+        }
         return new LlamaServerEmbeddings(
           model || DEFAULT_OLLAMA_EMBEDDING_MODEL,
           dimensions,

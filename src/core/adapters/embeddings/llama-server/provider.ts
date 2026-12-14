@@ -60,6 +60,7 @@ import { portAcceptsConnection } from "../utils/port-accepts-connection.js";
 import {
   LlamaServerContextOverflowError,
   LlamaServerModelMismatchError,
+  LlamaServerPoolProvisioningError,
   LlamaServerProbeError,
   LlamaServerResponseError,
   LlamaServerUnavailableError,
@@ -146,6 +147,19 @@ export interface LlamaServerEmbeddingsDeps {
    * connect bounded by the health-probe timeout.
    */
   portAcceptsConnection?: (url: string) => Promise<boolean>;
+  /**
+   * Managed mode: the peer endpoints come from the pool dispatcher and
+   * `baseUrls` is ignored. Awaited once (single-flight) before the first
+   * embed / `resolveModelInfo`, and again — under the `reviveEndpoints` rearm
+   * rules — when every peer is down. `reviveEndpoints` is not consulted.
+   */
+  resolveEndpoints?: () => Promise<string[]>;
+  /**
+   * Managed mode: phase of the pool ensure in flight; undefined while there is
+   * nothing to report. A call whose recovery budget runs out while it is
+   * defined fails with `LlamaServerPoolProvisioningError` instead of waiting.
+   */
+  provisioningState?: () => { phase: string; percent?: number } | undefined;
 }
 
 interface LlamaServerEmbeddingsResponse {
@@ -314,6 +328,12 @@ export class LlamaServerEmbeddings implements EmbeddingProvider {
    * {@link LLAMA_SERVER_REVIVE_REARM_MS}, a failed one for good.
    */
   private reviveBlockedUntil = Number.NEGATIVE_INFINITY;
+  private readonly resolveEndpoints?: () => Promise<string[]>;
+  private readonly provisioningState?: () => { phase: string; percent?: number } | undefined;
+  /** Managed mode: the first endpoint resolve, shared by every call that arrives before it settles. */
+  private managedEndpointsInFlight?: Promise<void>;
+  /** Managed mode: the peers came from `resolveEndpoints` at least once. */
+  private managedEndpointsReady = false;
 
   /** Connection-recovery wait visibility for the CLI (same contract as the Ollama provider's). */
   onRecoveryWait?: (event: LlamaServerRecoveryWaitEvent) => void;
@@ -362,7 +382,15 @@ export class LlamaServerEmbeddings implements EmbeddingProvider {
       now: this.now,
     });
     this.downVerdicts = deps.endpointDownVerdicts;
-    this.reviveEndpoints = deps.reviveEndpoints;
+    const { resolveEndpoints } = deps;
+    this.resolveEndpoints = resolveEndpoints;
+    this.provisioningState = deps.provisioningState;
+    // Managed mode revives by resolving again, through the same single-flight
+    // and rearm rules as an external pool's `reviveEndpoints`.
+    this.reviveEndpoints =
+      resolveEndpoints === undefined
+        ? deps.reviveEndpoints
+        : async () => this.adoptManagedEndpoints(await resolveEndpoints());
     this.adoptDownVerdicts();
   }
 
@@ -377,12 +405,16 @@ export class LlamaServerEmbeddings implements EmbeddingProvider {
 
   async embedBatch(texts: string[], options?: EmbeddingCallOptions): Promise<EmbeddingResult[]> {
     if (texts.length === 0) return [];
+    const recoveryBudgetMs = effectiveRecoveryWaitMs(this.unavailableRetryMaxWaitMs, options);
+    if (this.resolveEndpoints !== undefined && !this.managedEndpointsReady) {
+      await this.awaitManagedEndpoints(this.resolveEndpoints, recoveryBudgetMs);
+    }
     const vectors = new Array<number[] | undefined>(texts.length);
     await this.embedAcrossEndpoints(
       texts,
       texts.map((_, i) => i),
       vectors,
-      effectiveRecoveryWaitMs(this.unavailableRetryMaxWaitMs, options),
+      recoveryBudgetMs,
     );
     return vectors.map((embedding) => {
       const vector = embedding ?? [];
@@ -467,10 +499,65 @@ export class LlamaServerEmbeddings implements EmbeddingProvider {
   async resolveModelInfo(): Promise<{ model: string; contextLength: number; dimensions: number } | undefined> {
     if (this.cachedModelInfo) return this.cachedModelInfo;
     if (this.modelInfoInFlight) return this.modelInfoInFlight;
+    if (this.resolveEndpoints !== undefined && !this.managedEndpointsReady) {
+      await this.awaitManagedEndpoints(this.resolveEndpoints, this.unavailableRetryMaxWaitMs);
+      if (this.cachedModelInfo) return this.cachedModelInfo;
+      if (this.modelInfoInFlight) return this.modelInfoInFlight;
+    }
     this.modelInfoInFlight = this.fetchModelInfo().finally(() => {
       this.modelInfoInFlight = undefined;
     });
     return this.modelInfoInFlight;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Managed mode
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Wait for the first endpoint resolve (shared by every caller). While the
+   * dispatcher reports a provisioning phase, wait at most the call's budget —
+   * polled at the recovery base delay, so a cold start never leaves a long
+   * timer behind — then fail with `LlamaServerPoolProvisioningError`. With no
+   * phase to report, plain wait. A failed resolve propagates and the next call
+   * resolves again.
+   */
+  private async awaitManagedEndpoints(resolve: () => Promise<string[]>, budgetMs: number): Promise<void> {
+    const pending = (this.managedEndpointsInFlight ??= this.resolveManagedEndpoints(resolve));
+    const settled = pending.then(
+      () => true,
+      () => true,
+    );
+    const start = this.now();
+    for (;;) {
+      const state = this.provisioningState?.();
+      if (state === undefined) break;
+      const remainingMs = start + budgetMs - this.now();
+      if (remainingMs <= 0) throw new LlamaServerPoolProvisioningError(this.model, state.phase, state.percent);
+      const tick = this.sleep(Math.min(this.unavailableRetryBaseDelayMs, remainingMs)).then(() => false);
+      if (await Promise.race([settled, tick])) break;
+    }
+    await pending;
+  }
+
+  private async resolveManagedEndpoints(resolve: () => Promise<string[]>): Promise<void> {
+    try {
+      const urls = await resolve();
+      if (!this.adoptManagedEndpoints(urls)) return;
+      this.managedEndpointsReady = true;
+      this.log(`[llama-server] mode: managed ${this.model} ×${urls.length}`);
+    } finally {
+      this.managedEndpointsInFlight = undefined;
+    }
+  }
+
+  /** Re-peer the pool onto the resolved managed endpoints; false (pool untouched) when there are none. */
+  private adoptManagedEndpoints(urls: readonly string[]): boolean {
+    if (urls.length === 0) return false;
+    this.pool.replacePeers(urls);
+    this.adoptDownVerdicts();
+    this.syncProbeTimer();
+    return true;
   }
 
   // ---------------------------------------------------------------------------
