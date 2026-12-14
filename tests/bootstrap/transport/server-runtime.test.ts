@@ -38,6 +38,7 @@ describe("prepareMcpServerRuntime", () => {
     expect(createAppContext).toHaveBeenCalledWith(expect.anything(), {
       ambientEnvRole: "server",
       watchWorkingTrees: true,
+      eagerManagedPoolStart: true,
     });
   });
 
@@ -47,6 +48,17 @@ describe("prepareMcpServerRuntime", () => {
     expect(createAppContext).toHaveBeenCalledWith(expect.anything(), {
       ambientEnvRole: "server",
       watchWorkingTrees: false,
+      eagerManagedPoolStart: true,
+    });
+  });
+
+  it("lets a one-shot entry point skip the eager managed llama-server pool start", async () => {
+    await prepareMcpServerRuntime({ watchWorkingTrees: false, eagerManagedPoolStart: false });
+
+    expect(createAppContext).toHaveBeenCalledWith(expect.anything(), {
+      ambientEnvRole: "server",
+      watchWorkingTrees: false,
+      eagerManagedPoolStart: false,
     });
   });
 });

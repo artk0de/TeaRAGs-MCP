@@ -152,7 +152,7 @@ describe("createAppContext wires the managed llama-server pool (bd tea-rags-mcp-
   });
 
   it("auto-detects once, starts the managed pool in the background, and is ready before it settles", async () => {
-    const ctx = await createAppContext(makeConfig());
+    const ctx = await createAppContext(makeConfig(), { eagerManagedPoolStart: true });
 
     const urls = vi.mocked(fetch).mock.calls.map((c) => (typeof c[0] === "string" ? c[0] : (c[0] as URL).href));
     expect(urls.filter((u) => u.endsWith("/props"))).toHaveLength(1);
@@ -161,6 +161,20 @@ describe("createAppContext wires the managed llama-server pool (bd tea-rags-mcp-
     // dispatcher single-flights them into one cold start.
     expect(pool.ensurePool).toHaveBeenCalled();
     expect(new Set(pool.ensurePool.mock.calls.map((c) => (c as unknown[])[0])).size).toBe(1);
+    expect(ctx.app).toBeDefined();
+    await ctx.cleanup?.();
+  });
+
+  it("a one-shot context (default) auto-detects the managed pool but never starts it at startup", async () => {
+    const ctx = await createAppContext(makeConfig());
+
+    const urls = vi.mocked(fetch).mock.calls.map((c) => (typeof c[0] === "string" ? c[0] : (c[0] as URL).href));
+    expect(urls.filter((u) => u.endsWith("/props"))).toHaveLength(1);
+    expect(urls.filter((u) => u.endsWith("/api/tags"))).toHaveLength(1);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    // Neither the eager ensure nor the startup model-info probe: `tea-rags call`
+    // with an empty env must not download, bench and launch a pool.
+    expect(pool.ensurePool).not.toHaveBeenCalled();
     expect(ctx.app).toBeDefined();
     await ctx.cleanup?.();
   });

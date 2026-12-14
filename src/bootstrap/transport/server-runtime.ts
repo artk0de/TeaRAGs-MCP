@@ -29,6 +29,12 @@ export interface McpServerRuntimeOptions {
    * long-lived server. The one-shot `tea-rags call` turns it off.
    */
   watchWorkingTrees?: boolean;
+  /**
+   * Start a managed llama-server pool at startup
+   * (`AppContextOptions.eagerManagedPoolStart`). Default `true` — a long-lived
+   * server. The one-shot `tea-rags call` turns it off.
+   */
+  eagerManagedPoolStart?: boolean;
 }
 
 /**
@@ -49,6 +55,7 @@ export async function prepareMcpServerRuntime(options: McpServerRuntimeOptions =
   const ctx = await createAppContext(config, {
     ambientEnvRole: "server",
     watchWorkingTrees: options.watchWorkingTrees ?? true,
+    eagerManagedPoolStart: options.eagerManagedPoolStart ?? true,
   });
   const promptsConfig = loadPrompts(config);
 

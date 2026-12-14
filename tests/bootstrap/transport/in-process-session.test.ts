@@ -62,6 +62,7 @@ describe("openInProcessMcpSession", () => {
     expect(createAppContext).toHaveBeenCalledWith(expect.anything(), {
       ambientEnvRole: "server",
       watchWorkingTrees: false,
+      eagerManagedPoolStart: false,
     });
     // bd d0z7b.8 — unaddressed read tools resolve from the shell cwd, as the env replay does.
     // The CLI renders structuredContent itself, so it must not be answered as a text-only

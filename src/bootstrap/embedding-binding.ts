@@ -26,6 +26,14 @@ export interface EmbeddingBindingDeps {
   paths: EmbeddingPaths;
   /** Notified while a provider waits out an outage (CLI progress, over IPC). */
   onRecoveryWait?: (event: OllamaRecoveryWaitEvent) => void;
+  /**
+   * Leave a managed llama-server pool unstarted until the provider's first
+   * embed: no background ensure, no startup model-info probe (which resolves
+   * the pool's endpoints too). A one-shot process sets it — it may never embed,
+   * and a cold start downloads and launches servers. Default `false`: the
+   * long-lived MCP server starts the pool at once.
+   */
+  deferManagedPoolStart?: boolean;
 }
 
 /**
@@ -84,8 +92,10 @@ export function buildEmbeddingBinding(
   // The provider's model is the configured one, so a switched model starts its
   // own pool; a failure is reported here and recorded by the dispatcher's
   // owner for infraHealth — never thrown, never a fallback to another model.
+  // A deferred pool is provisioned by the provider's own first embed instead.
+  const deferredManagedPool = config.llamaServerManaged === true && deps.deferManagedPoolStart === true;
   const managedPools = deps.paths.llamaServerDispatcher;
-  if (config.llamaServerManaged === true && managedPools) {
+  if (config.llamaServerManaged === true && managedPools && !deferredManagedPool) {
     const model = embeddings.getModel();
     managedPools.ensurePool(model).catch((error: unknown) => {
       const reason = error instanceof Error ? error.message : String(error);
@@ -93,14 +103,25 @@ export function buildEmbeddingBinding(
     });
   }
 
-  return { binding: { embeddings, modelGuard }, ready: prepareEmbeddings(embeddings, config.dimensions) };
+  return {
+    binding: { embeddings, modelGuard },
+    ready: prepareEmbeddings(embeddings, config.dimensions, !deferredManagedPool),
+  };
 }
 
-async function prepareEmbeddings(embeddings: EmbeddingProvider, configuredDimensions?: number): Promise<void> {
+async function prepareEmbeddings(
+  embeddings: EmbeddingProvider,
+  configuredDimensions: number | undefined,
+  probeModelInfo: boolean,
+): Promise<void> {
   // Eagerly init ONNX to get calibrated batch size before pipeline config
   if ("initialize" in embeddings && typeof embeddings.initialize === "function") {
     await (embeddings as { initialize: () => Promise<void> }).initialize();
   }
+  // A managed provider answers model info by resolving its pool's endpoints,
+  // i.e. by starting the pool. Deferred, it answers on the first request that
+  // needs it, which caches the answer the same way.
+  if (!probeModelInfo) return;
   // Ask the model what it actually is before anything consumes getDimensions().
   // The constructor could only read a static table; the model's own config is
   // the authority. A provider that picks its endpoint lazily is asked once it

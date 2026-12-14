@@ -283,6 +283,7 @@ async function resolveInfrastructure(
   zodConfig: ReturnType<typeof getZodConfig>,
   onTurboMigration?: TurboMigrationListener,
   onEmbeddingRecoveryWait?: (event: OllamaRecoveryWaitEvent) => void,
+  eagerManagedPoolStart = false,
 ): Promise<InfraContext> {
   const resolution = await resolveQdrantUrl(config.qdrantUrl, config.paths.appData, zodConfig.qdrantTune.lowMemory);
   if (resolution.mode === "external") {
@@ -324,6 +325,7 @@ async function resolveInfrastructure(
       // One process-wide pool dispatcher behind every provider (bd tea-rags-mcp-lfs8e.8).
       paths: embeddingPathsOf(config, embedding, processLlamaServerPoolRuntime()),
       onRecoveryWait: onEmbeddingRecoveryWait,
+      deferManagedPoolStart: !eagerManagedPoolStart,
     });
   // Provider auto-detect, once per process. The decision feeds the provider
   // only: `zodConfig.embedding` stays as configured, because the registry env
@@ -1440,6 +1442,13 @@ export interface AppContextOptions {
    * fs handles it never benefits from. Default `false`.
    */
   watchWorkingTrees?: boolean;
+  /**
+   * Start a managed llama-server pool at once, in the background (bd
+   * tea-rags-mcp-lfs8e.8). Only the long-lived MCP server declares it; a
+   * one-shot process leaves the pool to the provider's first embed, so a
+   * command that never embeds never downloads or launches one. Default `false`.
+   */
+  eagerManagedPoolStart?: boolean;
 }
 
 export async function createAppContext(config: AppConfig, options?: AppContextOptions): Promise<AppContext> {
@@ -1455,6 +1464,7 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
     zodConfig,
     options?.onTurboMigration,
     options?.onEmbeddingRecoveryWait,
+    options?.eagerManagedPoolStart,
   );
   // Registry must exist before wireCodegraph because GraphFacade resolves
   // the `{ collection, project, path }` triad through it. startWatching()

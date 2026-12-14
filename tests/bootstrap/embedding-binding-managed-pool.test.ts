@@ -132,3 +132,38 @@ describe("buildEmbeddingBinding — managed llama-server pool", () => {
     expect(qdrant.setPayload).not.toHaveBeenCalled();
   });
 });
+
+describe("buildEmbeddingBinding — deferred managed pool start (one-shot process)", () => {
+  it("neither ensures the pool nor probes model info at startup; the first embed provisions it", async () => {
+    const ensurePool = vi.fn(async () => Promise.reject(new Error("offline in this test")));
+    const dispatcher = { ensurePool, inFlight: vi.fn(() => undefined) };
+
+    const {
+      binding: { embeddings },
+      ready,
+    } = buildEmbeddingBinding(managed("model-b"), {
+      qdrant: mockQdrant(),
+      paths: { ...basePaths, llamaServerDispatcher: dispatcher },
+      deferManagedPoolStart: true,
+    });
+
+    await expect(ready).resolves.toBeUndefined();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    // A one-shot command that never embeds must never start a pool.
+    expect(ensurePool).not.toHaveBeenCalled();
+
+    // Lazy provisioning stays: the first real embed asks the dispatcher.
+    await embeddings.embed("hello").catch(() => undefined);
+    expect(ensurePool).toHaveBeenCalledWith("model-b");
+  });
+
+  it("a non-managed provider is untouched by the defer decision (negative)", async () => {
+    const dispatcher = { ensurePool: vi.fn(), inFlight: vi.fn() };
+    const { ready } = buildEmbeddingBinding(
+      { provider: "openai", model: "text-embedding-3-small", openaiApiKey: "k", tune: {} } as EmbeddingConfig,
+      { qdrant: mockQdrant(), paths: { ...basePaths, llamaServerDispatcher: dispatcher }, deferManagedPoolStart: true },
+    );
+    await ready.catch(() => undefined);
+    expect(dispatcher.ensurePool).not.toHaveBeenCalled();
+  });
+});
