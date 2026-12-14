@@ -61,6 +61,10 @@ export interface LlamaServerPoolStartOptions {
   flashAttention: boolean;
   /** Bind these ports instead of picking random ones — restarting a recorded pool keeps its endpoints. */
   ports?: number[];
+  /** Provisioned weights; when set, start skips the catalog lookup and serves `path` with `-c = slots × window`. */
+  gguf?: { path: string; window: number };
+  /** `--sleep-idle-seconds`: unload the weights after this many idle seconds; absent or -1 keeps them loaded. */
+  idleSeconds?: number;
 }
 
 export interface LlamaServerPoolStatus {
@@ -69,14 +73,19 @@ export interface LlamaServerPoolStatus {
   instances: { port: number; pid: number; alive: boolean }[];
 }
 
-/** Launch args shared by every instance of a pool (each adds `--port`): `-c = slots × window`, `-b = -ub = window`. */
+/**
+ * Launch args shared by every instance of a pool (each adds `--port`): `-c = slots × window`, `-b = -ub = window`;
+ * a positive `idleSeconds` appends `--sleep-idle-seconds`, absent or -1 appends nothing.
+ */
 export function buildPoolLaunchArgs(o: {
   ggufPath: string;
   window: number;
   slots: number;
   gpuLayers: number;
   flashAttention: boolean;
+  idleSeconds?: number;
 }): string[] {
+  const idle = o.idleSeconds !== undefined && o.idleSeconds > 0 ? ["--sleep-idle-seconds", String(o.idleSeconds)] : [];
   return [
     "-m",
     o.ggufPath,
@@ -95,6 +104,7 @@ export function buildPoolLaunchArgs(o: {
     String(o.window),
     "-ub",
     String(o.window),
+    ...idle,
   ];
 }
 
@@ -123,8 +133,7 @@ export class LlamaServerPools {
     if (o.ports !== undefined && o.ports.length !== o.instances) {
       throw new ConfigValueInvalidError("llama-server pool ports", o.ports.join(","), `${o.instances} ports`);
     }
-    const entry = this.catalogEntry(o.model);
-    const ggufPath = this.ggufPathOf(entry);
+    const weights = o.gguf ?? this.fetchedWeightsOf(o.model);
     const binary = this.deps.resolveBinary();
     if (binary === null) {
       throw new LlamaServerPoolStartError(
@@ -135,11 +144,12 @@ export class LlamaServerPools {
     await this.stop(o.model);
 
     const args = buildPoolLaunchArgs({
-      ggufPath,
-      window: entry.window,
+      ggufPath: weights.path,
+      window: weights.window,
       slots: o.slots,
       gpuLayers: o.gpuLayers,
       flashAttention: o.flashAttention,
+      idleSeconds: o.idleSeconds,
     });
     const ports =
       o.ports ?? (await pickFreePorts(o.instances, { isFree: this.deps.isPortFree, random: this.deps.random }));
@@ -147,7 +157,7 @@ export class LlamaServerPools {
 
     const record: LlamaServerPoolRecord = {
       model: o.model,
-      ggufPath,
+      ggufPath: weights.path,
       binary,
       instances,
       args,
@@ -204,6 +214,12 @@ export class LlamaServerPools {
   /** The EMBEDDING_BASE_URL endpoints of a pool. */
   endpointsFor(record: LlamaServerPoolRecord): string[] {
     return record.instances.map((instance) => `http://${LOOPBACK_HOST}:${instance.port}`);
+  }
+
+  /** A catalog model's fetched GGUF and its window — what a start without provisioned `gguf` serves. */
+  private fetchedWeightsOf(model: string): { path: string; window: number } {
+    const entry = this.catalogEntry(model);
+    return { path: this.ggufPathOf(entry), window: entry.window };
   }
 
   private catalogEntry(model: string): EmbeddingModelCatalogEntry {
