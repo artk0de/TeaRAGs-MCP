@@ -30,7 +30,8 @@ async function main(): Promise<void> {
   await createCli().parseAsync();
 }
 
-main().catch((error: unknown) => {
-  console.error("Fatal error:", error);
+main().catch(async (error: unknown) => {
+  const { reportCliError } = await import("./cli-error-output.js");
+  reportCliError(error);
   process.exit(1);
 });

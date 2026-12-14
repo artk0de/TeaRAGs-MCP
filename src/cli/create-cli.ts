@@ -1,6 +1,7 @@
 import yargs from "yargs";
 import { hideBin } from "yargs/helpers";
 
+import { installCliFailHandler } from "./cli-error-output.js";
 import { autoUpdateCommand } from "./commands/auto-update.js";
 import { callCommand } from "./commands/call.js";
 import { doctorCommand } from "./commands/doctor.js";
@@ -25,7 +26,7 @@ import { maybeCompleteProjectName } from "./completion.js";
  */
 export function createCli(argv?: string[]): ReturnType<typeof yargs> {
   const argvSource = argv ?? hideBin(process.argv);
-  return yargs(argvSource)
+  return installCliFailHandler(yargs(argvSource))
     .scriptName("tea-rags")
     .command(serverCommand)
     .command(callCommand)
