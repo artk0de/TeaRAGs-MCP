@@ -103,7 +103,8 @@ function slotsOf(args: readonly string[]): number {
   return index === -1 ? 1 : Number(args[index + 1]);
 }
 
-function logFileSlug(model: string): string {
+/** A model id as a file-name stem: every run outside `[A-Za-z0-9._-]` becomes `_`. */
+export function logFileSlug(model: string): string {
   return model.replace(/[^A-Za-z0-9._-]+/g, "_");
 }
 

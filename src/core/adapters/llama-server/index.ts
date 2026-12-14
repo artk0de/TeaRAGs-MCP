@@ -16,9 +16,16 @@ export {
 } from "./install/llama-cpp-assets.js";
 export {
   LlamaServerPoolBenchError,
+  LlamaServerPoolLockTimeoutError,
   LlamaServerPoolRegistryCorruptedError,
   LlamaServerPoolStartError,
 } from "./pools/errors.js";
+export {
+  readCachedPoolInstances,
+  writeCachedPoolInstances,
+  type LlamaServerPoolBenchCacheKey,
+} from "./pools/pool-bench-cache.js";
+export { withLlamaServerPoolLock, type LlamaServerPoolLockDeps } from "./pools/pool-lock.js";
 export {
   BENCH_CORPUS_SIZE,
   benchPoolThroughput,
