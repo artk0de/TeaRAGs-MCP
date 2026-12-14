@@ -160,6 +160,88 @@ Put the printed URL into `EMBEDDING_FALLBACK_URL`, not `EMBEDDING_BASE_URL`.
 verified against the registry digest before it is moved into place, and a file
 already present with the right digest is not downloaded again.
 
+## Zero-config provider choice
+
+When `EMBEDDING_PROVIDER` is unset and `EMBEDDING_BASE_URL` is empty, TeaRAGs
+picks the backend at startup, in this order:
+
+1. A llama-server at `http://localhost:8080` that serves `EMBEDDING_MODEL` is
+   used as an external server.
+2. Otherwise, if the local Ollama lists the model, Ollama is used.
+3. Otherwise a [managed llama-server pool](#managed-pools-zero-config) is
+   started.
+
+An explicitly set provider stays binding and is never probed. The auto-detected
+choice is not written to the project registry, so the next start detects again.
+
+:::warning Breaking change
+`EMBEDDING_PROVIDER=llama-server` without `EMBEDDING_BASE_URL` now uses
+`http://localhost:8080` only when that server serves `EMBEDDING_MODEL`.
+Otherwise TeaRAGs starts a managed pool. To keep a llama-server that runs a
+different model, set `EMBEDDING_BASE_URL` explicitly.
+:::
+
+## Managed pools (zero-config)
+
+In managed mode you name a model and nothing else. TeaRAGs installs the
+binary and the model, starts the pool and keeps it running.
+
+- **Binary.** The pinned llama.cpp build is installed automatically and kept
+  current the way the embedded Qdrant binary is. A newer build of the same
+  backend that is already installed is kept, with a warning. A live pool that
+  runs on a stale binary is restarted on the same ports. Builds nothing refers
+  to any more are pruned. A binary set through `LLAMA_SERVER_PATH` is yours and
+  is used as-is.
+- **Model.** The GGUF is downloaded on first use. `EMBEDDING_MODEL` is either a
+  catalog id or an Ollama registry reference.
+- **Instances.** `LLAMA_SERVER_INSTANCES` sets the instances per model. The
+  default `auto` benchmarks once and caches the result per model, backend and
+  llama.cpp build.
+- **Idle sleep.** After `LLAMA_SERVER_IDLE_SECONDS` without requests (default
+  `300`, `-1` disables) an instance unloads its weights through llama.cpp
+  `--sleep-idle-seconds`. It keeps its port, and the next request wakes it in
+  about 160 ms.
+- **MCP startup.** The MCP server ensures the managed pool in the background.
+
+**Changing the model.** A changed `EMBEDDING_MODEL` loads the new model. If its
+download fails, TeaRAGs reports the failure and does not fall back to the old
+model. The model-mismatch error on an index built with another model is
+unchanged: the index has to be rebuilt first.
+
+**Provisioning failures.** Network, checksum, no-asset, unknown-model, disk-full
+and no-context-length errors appear under `infraHealth.embedding.llamaServerPool`
+in `get_index_status` and in the `--json` output of `tea-rags index-codebase`,
+and in `tea-rags prime`, each with a hint.
+
+### Model and autostart commands
+
+```bash
+tea-rags llama-server ensure [--model <ref>]
+tea-rags llama-server ensure --all
+tea-rags llama-server models list
+tea-rags llama-server models pull <ref>
+tea-rags llama-server models rm <ref>
+tea-rags llama-server models usage
+tea-rags llama-server autostart enable
+```
+
+**`ensure`** brings a model's pool to running: it reuses a live pool, restarts a
+down one, or provisions and starts it. `--model` defaults to `EMBEDDING_MODEL`.
+`--all` ensures, one after another, every model a registered project embeds
+with through a managed pool.
+
+**`models list`** prints every downloaded GGUF with its reference, origin and
+pool state. **`models pull <ref>`** downloads the binary and the GGUF without
+starting a pool. **`models rm <ref>`** deletes a GGUF and is refused while a
+pool serves it or a registered project uses it. **`models usage`** prints, per
+model and pool, the registered projects that use it.
+
+**`status`** reports each instance as `running`, `sleeping` or `down`.
+
+**`autostart enable|disable|status`** installs, removes or inspects a login
+agent that runs `ensure --all` at login: launchd on macOS, `systemd --user` on
+Linux, Task Scheduler on Windows.
+
 ## Managed local pools
 
 On the machine that runs TeaRAGs, the CLI installs llama-server, downloads a
@@ -232,8 +314,11 @@ the usual [unavailable-retry wait](#configuration) applies.
 
 | Variable                                        | Description                                                                                                                                                                    | Default                                            |
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
-| `EMBEDDING_PROVIDER`                            | `llama-server`                                                                                                                                                                 | `ollama`                                           |
-| `EMBEDDING_BASE_URL`                            | Comma-separated **peer** endpoints, one llama-server per GPU, all serving the same model                                                                                       | `http://localhost:8080`                            |
+| `EMBEDDING_PROVIDER`                            | `llama-server`, or unset for [auto-detect](#zero-config-provider-choice)                                                                                                       | unset (auto-detect)                                |
+| `EMBEDDING_BASE_URL`                            | Comma-separated **peer** endpoints, one llama-server per GPU, all serving the same model                                                                                       | Empty: `http://localhost:8080` if it serves the model, else a managed pool |
+| `LLAMA_SERVER_INSTANCES`                        | Managed pool size per model: `auto` (benchmark once, cached) or an integer of at least 2                                                                                       | `auto`                                             |
+| `LLAMA_SERVER_IDLE_SECONDS`                     | Idle seconds before a managed instance sleeps and frees its weights; `-1` disables                                                                                             | `300`                                              |
+| `LLAMA_SERVER_PATH`                             | Path to your own llama-server binary, used as-is (no install, no update)                                                                                                       | —                                                  |
 | `EMBEDDING_FALLBACK_URL`                        | Comma-separated **fallback** endpoints, used only while every peer has failed. A local llama-server, or another remote host                                                    | —                                                  |
 | `EMBEDDING_API_KEY`                             | Sent as `Authorization: Bearer <key>` to every endpoint. Must match llama-server `--api-key`. Never written to the project registry                                              | —                                                  |
 | `EMBEDDING_MODEL`                               | The model the servers are expected to serve. Used for the dimension lookup and the served-model check; llama-server embeds with whatever GGUF it loaded                        | `unclemusclez/jina-embeddings-v2-base-code:latest` |

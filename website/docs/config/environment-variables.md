@@ -45,7 +45,7 @@ overrides the registry for every setting — together with the `--force` or
 
 | Variable                 | Description                                              | Default                        |
 | ------------------------ | -------------------------------------------------------- | ------------------------------ |
-| `EMBEDDING_PROVIDER`     | Provider: `onnx`, `ollama`, `llama-server`, `openai`, `cohere`, `voyage` | `ollama`       |
+| `EMBEDDING_PROVIDER`     | Provider: `onnx`, `ollama`, `llama-server`, `openai`, `cohere`, `voyage`. Unset: [auto-detect](/config/providers/llama-server#zero-config-provider-choice) | unset |
 | `EMBEDDING_MODEL`        | Model name                                               | `jina-embeddings-v2-base-code` |
 | `EMBEDDING_BASE_URL`     | Custom API URL. llama-server accepts a comma-separated list: every URL is a peer that shares the load (one llama-server per GPU) | Provider-specific (llama-server: `http://localhost:8080`) |
 | `EMBEDDING_FALLBACK_URL` | Fallback endpoint(s) used while the primary is unreachable. Ollama: a fallback Ollama. llama-server: comma-separated llama-server URLs, typically a local one serving the same GGUF — never Ollama | -        |
@@ -53,6 +53,9 @@ overrides the registry for every setting — together with the `--force` or
 | `OPENAI_API_KEY`         | OpenAI API key                                           | -                              |
 | `COHERE_API_KEY`         | Cohere API key                                           | -                              |
 | `VOYAGE_API_KEY`         | Voyage AI API key                                        | -                              |
+| `LLAMA_SERVER_INSTANCES` | llama-server managed pool size per model: `auto` or an integer of at least 2 | `auto` |
+| `LLAMA_SERVER_IDLE_SECONDS` | llama-server managed pool: idle seconds before an instance sleeps; `-1` disables | `300` |
+| `LLAMA_SERVER_PATH`      | llama-server: your own binary, used as-is | - |
 | `EMBEDDING_API_KEY`      | llama-server only: sent as `Authorization: Bearer <key>` to every peer and fallback; must match llama-server `--api-key`. Never written to the project registry | -  |
 | `EMBEDDING_AUTO_PULL`    | Ollama only: pull the configured model over `/api/pull` at startup when the server reports it missing. `false` restores the manual `ollama pull` | `true` |
 | `OLLAMA_LEGACY_API`      | Use legacy single-request Ollama API                     | `false`                        |
