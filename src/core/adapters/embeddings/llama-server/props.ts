@@ -16,6 +16,13 @@ export interface LlamaServerProps {
   totalSlots?: number;
   /** Path of the GGUF the server loaded. */
   modelPath?: string;
+  /**
+   * `is_sleeping`: the server unloaded its weights after `--sleep-idle-seconds`.
+   * Measured on llama.cpp 0.5.0 (homebrew, 2026-12-14): `false` awake, `true`
+   * asleep, and reading `/props` does not wake the server. Unset on a build
+   * without the flag.
+   */
+  sleeping?: boolean;
 }
 
 const PROPS_TIMEOUT_MS = 3_000;
@@ -41,6 +48,7 @@ export function parseLlamaServerProps(body: unknown): LlamaServerProps {
   else if (totalContext !== undefined) props.nCtx = Math.floor(totalContext / (totalSlots ?? 1));
   if (totalSlots !== undefined) props.totalSlots = totalSlots;
   if (typeof raw.model_path === "string" && raw.model_path.length > 0) props.modelPath = raw.model_path;
+  if (typeof raw.is_sleeping === "boolean") props.sleeping = raw.is_sleeping;
   return props;
 }
 

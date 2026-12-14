@@ -85,6 +85,18 @@ describe("llama-server pool subcommands wired through yargs", () => {
     expect(poolsMock.start).not.toHaveBeenCalled();
   });
 
+  it("ensure --all over a registry with no managed project prints nothing and exits zero (bd tea-rags-mcp-lfs8e.9)", async () => {
+    // TEA_RAGS_DATA_DIR is the setup file's empty temp dir: no registered project.
+    const before = process.exitCode;
+    await run("llama-server", "ensure", "--all");
+    expect(written.join("")).toBe("");
+    expect(process.exitCode).toBe(before);
+  });
+
+  it("ensure rejects --model together with --all (bd tea-rags-mcp-lfs8e.9)", async () => {
+    await expect(run("llama-server", "ensure", "--all", "--model", "nomic-ai/CodeRankEmbed")).rejects.toThrow(/--all/);
+  });
+
   it("bench rejects --max-instances below 2", async () => {
     await expect(
       run("llama-server", "bench", "--model", "nomic-ai/CodeRankEmbed", "--max-instances", "1"),

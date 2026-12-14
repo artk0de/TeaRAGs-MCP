@@ -161,7 +161,12 @@ export {
   type LlamaServerPoolRecord,
   type LlamaServerPoolsDeps,
   type LlamaServerPoolStatus,
+  productionLlamaServerPoolDispatcher,
+  type LlamaServerPoolDispatcher,
+  type LlamaServerPoolProvisionEvent,
 } from "../adapters/llama-server/index.js";
+// `tea-rags llama-server status` reads each instance's sleep state from `/props`.
+export { fetchLlamaServerProps } from "../adapters/embeddings/llama-server/props.js";
 
 // ── Composition-root domain surface (bd tea-rags-mcp-k7kmu C5, h4a H2a) ──
 // `domain-boundaries.md`: bootstrap reaches domain modules only through this
