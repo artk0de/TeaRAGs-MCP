@@ -11,13 +11,27 @@ import { promisify } from "node:util";
 import { readGgufContextLength } from "../../embeddings/llama-server/gguf-metadata.js";
 import { downloadEmbeddingModelGguf } from "../../embeddings/model-catalog.js";
 import { downloadVerifiedGguf, resolveOllamaRegistryGguf } from "../../embeddings/ollama-registry/gguf-source.js";
+import { portAcceptsConnection } from "../../embeddings/utils/port-accepts-connection.js";
 import { isPidAlive } from "../../process-tree/pid-liveness.js";
 import { resolveLlamaServerBinary } from "../binary.js";
 import { detectLlamaServerBackend } from "../install/gpu-backend.js";
 import { downloadLlamaServer } from "../install/install.js";
+import { LLAMA_CPP_BUILD } from "../install/llama-cpp-assets.js";
 import { LlamaServerPoolStartError } from "./errors.js";
-import type { LlamaServerPoolsDeps } from "./llama-server-pools.js";
-import type { LlamaServerPoolProvisionerDeps } from "./pool-provisioner.js";
+import {
+  LLAMA_SERVER_POOL_LAUNCH_DEFAULTS,
+  LlamaServerPools,
+  type LlamaServerPoolsDeps,
+} from "./llama-server-pools.js";
+import {
+  benchPoolThroughput,
+  chooseInstanceCount,
+  createLlamaServerPoolBenchEmbed,
+  defaultPoolBenchMaxInstances,
+} from "./pool-bench.js";
+import { LlamaServerPoolDispatcher } from "./pool-dispatcher.js";
+import { LlamaServerPoolProvisioner, type LlamaServerPoolProvisionerDeps } from "./pool-provisioner.js";
+import { readLlamaServerPoolRecords } from "./pool-registry.js";
 import { isLoopbackPortFree } from "./ports.js";
 
 /** Start `binary` in its own process group, detached from this process, appending its output to `logPath`. */
@@ -110,4 +124,65 @@ export function productionLlamaServerPoolProvisionerDeps(o: {
     readContextLength: readGgufContextLength,
     sleep: sleepMs,
   };
+}
+
+/** A pool endpoint that does not accept a TCP connection within this window counts as down. */
+const POOL_PORT_PROBE_TIMEOUT_MS = 1000;
+
+/**
+ * The dispatcher over the real pools, provisioner, bench and lock. The
+ * provisioner reports its phases to the dispatcher's `onProvisionEvent`, so
+ * `inFlight` sees them without the provisioner knowing who listens.
+ */
+export function productionLlamaServerPoolDispatcher(o: {
+  dataDir: string;
+  env: Record<string, string | undefined>;
+  /** Absolute path of `cmd` on PATH, null when absent. */
+  which: (cmd: string) => string | null;
+  /** LLAMA_SERVER_INSTANCES. */
+  instances: number | "auto";
+  /** LLAMA_SERVER_IDLE_SECONDS. */
+  idleSeconds: number;
+  log?: (line: string) => void;
+}): LlamaServerPoolDispatcher {
+  const pools = new LlamaServerPools(productionLlamaServerPoolsDeps(o));
+  const launch = LLAMA_SERVER_POOL_LAUNCH_DEFAULTS;
+  const fetchUrl = async (input: string, init: RequestInit): Promise<Response> => fetch(input, init);
+  let dispatcher: LlamaServerPoolDispatcher | undefined = undefined;
+  const provisioner = new LlamaServerPoolProvisioner({
+    ...productionLlamaServerPoolProvisionerDeps(o),
+    onEvent: (e) => dispatcher?.onProvisionEvent(e),
+    onWarning: (w) =>
+      o.log?.(`llama-server provisioning ${w.model}: attempt ${w.attempt}/${w.maxAttempts} failed (${w.cause})`),
+  });
+  dispatcher = new LlamaServerPoolDispatcher({
+    dataDir: o.dataDir,
+    pools,
+    provisioner,
+    readRecords: readLlamaServerPoolRecords,
+    portAcceptsConnection: async (url) => portAcceptsConnection(url, POOL_PORT_PROBE_TIMEOUT_MS),
+    bench: async ({ model, gguf }) =>
+      chooseInstanceCount(
+        await benchPoolThroughput(
+          { model, maxInstances: defaultPoolBenchMaxInstances(process), ...launch },
+          {
+            // Every bench pool serves the provisioned weights, not a catalog lookup.
+            pools: {
+              start: async (opts) => pools.start({ ...opts, gguf }),
+              stop: async (m) => pools.stop(m),
+              endpointsFor: (record) => pools.endpointsFor(record),
+            },
+            embed: createLlamaServerPoolBenchEmbed({ fetch: fetchUrl, slots: launch.slots }),
+            now: Date.now,
+          },
+        ),
+      ),
+    lock: { pid: process.pid, isAlive: isPidAlive, now: Date.now, sleep: sleepMs },
+    instances: o.instances,
+    idleSeconds: o.idleSeconds,
+    launch,
+    build: LLAMA_CPP_BUILD,
+    log: o.log,
+  });
+  return dispatcher;
 }

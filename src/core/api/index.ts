@@ -146,6 +146,7 @@ export {
   defaultPoolBenchMaxInstances,
   detectLlamaServerBackend,
   downloadLlamaServer,
+  LLAMA_SERVER_POOL_LAUNCH_DEFAULTS,
   LlamaServerPools,
   type LlamaServerPoolThroughputSample,
   productionLlamaServerPoolsDeps,

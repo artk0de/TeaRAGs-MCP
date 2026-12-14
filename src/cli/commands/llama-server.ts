@@ -15,6 +15,7 @@ import { join } from "node:path";
 
 import type { Argv, CommandModule } from "yargs";
 
+import { LLAMA_SERVER_POOL_LAUNCH_DEFAULTS } from "../../core/api/index.js";
 import {
   DEFAULT_OLLAMA_EMBEDDING_MODEL,
   downloadEmbeddingModelGguf,
@@ -382,9 +383,21 @@ export const llamaServerCommand: CommandModule = {
               type: "number",
               describe: "Highest count --instances auto benches (default: 4 on Apple Silicon, else 3)",
             })
-            .option("slots", { type: "number", default: 4, describe: "Parallel slots per instance (-np)" })
-            .option("gpu-layers", { type: "number", default: 999, describe: "Layers offloaded to the GPU (-ngl)" })
-            .option("flash-attention", { type: "boolean", default: true, describe: "Flash attention (-fa on|off)" }),
+            .option("slots", {
+              type: "number",
+              default: LLAMA_SERVER_POOL_LAUNCH_DEFAULTS.slots,
+              describe: "Parallel slots per instance (-np)",
+            })
+            .option("gpu-layers", {
+              type: "number",
+              default: LLAMA_SERVER_POOL_LAUNCH_DEFAULTS.gpuLayers,
+              describe: "Layers offloaded to the GPU (-ngl)",
+            })
+            .option("flash-attention", {
+              type: "boolean",
+              default: LLAMA_SERVER_POOL_LAUNCH_DEFAULTS.flashAttention,
+              describe: "Flash attention (-fa on|off)",
+            }),
         async (argv) => {
           await runLlamaServerStart(
             {
@@ -413,9 +426,21 @@ export const llamaServerCommand: CommandModule = {
               type: "number",
               describe: "Highest instance count to bench (default: 4 on Apple Silicon, else 3)",
             })
-            .option("slots", { type: "number", default: 4, describe: "Parallel slots per instance (-np)" })
-            .option("gpu-layers", { type: "number", default: 999, describe: "Layers offloaded to the GPU (-ngl)" })
-            .option("flash-attention", { type: "boolean", default: true, describe: "Flash attention (-fa on|off)" }),
+            .option("slots", {
+              type: "number",
+              default: LLAMA_SERVER_POOL_LAUNCH_DEFAULTS.slots,
+              describe: "Parallel slots per instance (-np)",
+            })
+            .option("gpu-layers", {
+              type: "number",
+              default: LLAMA_SERVER_POOL_LAUNCH_DEFAULTS.gpuLayers,
+              describe: "Layers offloaded to the GPU (-ngl)",
+            })
+            .option("flash-attention", {
+              type: "boolean",
+              default: LLAMA_SERVER_POOL_LAUNCH_DEFAULTS.flashAttention,
+              describe: "Flash attention (-fa on|off)",
+            }),
         async (argv) => {
           await runLlamaServerBench(
             {
