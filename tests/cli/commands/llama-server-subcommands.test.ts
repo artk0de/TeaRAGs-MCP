@@ -119,3 +119,40 @@ describe("production deps factories", () => {
     expect(deps.pools).toBe(poolsMock);
   });
 });
+
+describe("llama-server models subcommands wired through yargs", () => {
+  it("models list prints the downloaded GGUFs as one JSON document", async () => {
+    await run("llama-server", "models", "list");
+    expect(JSON.parse(written.join(""))).toEqual({ models: expect.any(Array) });
+  });
+
+  it("models usage prints models and externalOnly projects", async () => {
+    await run("llama-server", "models", "usage");
+    expect(JSON.parse(written.join(""))).toEqual({ models: expect.any(Array), externalOnly: expect.any(Array) });
+  });
+
+  it("models pull forwards the positional reference to the provisioner", async () => {
+    const { LlamaServerPoolProvisioner } = await import("../../../src/core/api/index.js");
+    const provision = vi.spyOn(LlamaServerPoolProvisioner.prototype, "provision").mockResolvedValue({
+      model: "nomic-embed-text",
+      binary: "/bin/llama-server",
+      backend: "cpu",
+      gguf: { path: "/data/models/gguf/x.gguf", window: 2048 },
+    });
+    await run("llama-server", "models", "pull", "nomic-embed-text");
+    expect(provision).toHaveBeenCalledWith("nomic-embed-text");
+    expect(JSON.parse(written.join(""))).toEqual({
+      reference: "nomic-embed-text",
+      path: "/data/models/gguf/x.gguf",
+      window: 2048,
+    });
+  });
+
+  it("models rm of a reference with no downloaded GGUF rejects", async () => {
+    await expect(run("llama-server", "models", "rm", "absent-model")).rejects.toThrow(/absent-model/);
+  });
+
+  it("models without a subcommand is refused", async () => {
+    await expect(run("llama-server", "models")).rejects.toThrow();
+  });
+});

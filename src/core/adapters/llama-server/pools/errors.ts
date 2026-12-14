@@ -89,3 +89,31 @@ export class LlamaServerPoolProvisioningError extends InfraError {
     this.percent = percent;
   }
 }
+
+/** A downloaded GGUF is still in use — a recorded pool serves it or a registered project resolves to its model. */
+export class LlamaServerModelInUseError extends InfraError {
+  readonly reference: string;
+  readonly pools: readonly string[];
+  readonly projects: readonly string[];
+
+  constructor(reference: string, users: { pools: readonly string[]; projects: readonly string[] }) {
+    const holders = [
+      ...(users.pools.length > 0 ? [`pool ${users.pools.join(", ")}`] : []),
+      ...(users.projects.length > 0 ? [`project ${users.projects.join(", ")}`] : []),
+    ];
+    const remedies = [
+      ...users.pools.map((model) => `tea-rags llama-server stop --model ${model}`),
+      ...(users.projects.length > 0
+        ? [`switch ${users.projects.join(", ")} to another EMBEDDING_MODEL (tea-rags projects set-env)`]
+        : []),
+    ];
+    super({
+      code: "INFRA_LLAMA_SERVER_MODEL_IN_USE",
+      message: `llama-server model ${reference} is in use by ${holders.join(" and ")}; its GGUF was not removed`,
+      hint: `${remedies.join(", then ")}, then retry tea-rags llama-server models rm ${reference}`,
+    });
+    this.reference = reference;
+    this.pools = users.pools;
+    this.projects = users.projects;
+  }
+}
