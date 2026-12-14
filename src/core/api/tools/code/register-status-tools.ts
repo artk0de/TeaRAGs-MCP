@@ -6,6 +6,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 import {
   formatIndexHolesLine,
+  formatLlamaServerPoolHealthLine,
   formatRustcDriverLine,
   isOptimizerFailure,
   renderOptimizerRecoveryCommand,
@@ -201,10 +202,11 @@ export function formatInfraHealth(
         }]`
       : "";
   const remedy = optimizerFailed ? `  ${renderOptimizerRecoveryCommand(target)}\n` : "";
+  const pool = h.embedding.llamaServerPool ? `\n  ${formatLlamaServerPoolHealthLine(h.embedding.llamaServerPool)}` : "";
   return (
     `Infrastructure:\n` +
     `  Qdrant: ${qdrantStatus}${versionSuffix} (${h.qdrant.url})${collectionHealth}\n` +
-    `${remedy}  Embedding (${h.embedding.provider}): ${formatEmbeddingEndpoints(h.embedding)}`
+    `${remedy}  Embedding (${h.embedding.provider}): ${formatEmbeddingEndpoints(h.embedding)}${pool}`
   );
 }
 

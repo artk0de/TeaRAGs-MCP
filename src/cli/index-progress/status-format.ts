@@ -253,6 +253,10 @@ export function formatIndexStatusJson(status: IndexStatus, extra: FormatIndexSta
         ...(status.infraHealth.embedding.producerStarvation !== undefined
           ? { producerStarvation: status.infraHealth.embedding.producerStarvation }
           : {}),
+        // A managed llama-server pool provisioning, retrying or failed (bd tea-rags-mcp-lfs8e.8).
+        ...(status.infraHealth.embedding.llamaServerPool !== undefined
+          ? { llamaServerPool: status.infraHealth.embedding.llamaServerPool }
+          : {}),
       },
     };
   }

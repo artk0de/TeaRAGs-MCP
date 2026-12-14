@@ -20,6 +20,7 @@ import { selectProviderKeys } from "../../../contracts/provider-selector.js";
 import type { RustcDriverPresenceProbe } from "../../../contracts/rustc-driver-status.js";
 import type { EnrichmentExecutor, IndexRunDaemonGuard } from "../../../contracts/types/enrichment-executor.js";
 import type { DeclaredTestFileFinder, LanguageCodeVersions } from "../../../contracts/types/language.js";
+import type { LlamaServerPoolHealthReader } from "../../../contracts/types/llama-server-pool-health.js";
 import type { EnrichmentProvider } from "../../../contracts/types/provider.js";
 import type { ChunkSetBumpScopes } from "../../../contracts/types/rechunk.js";
 import type { StatsAccumulatorDescriptor } from "../../../contracts/types/stats-accumulator.js";
@@ -82,6 +83,8 @@ export interface IngestFacadeDeps {
   snapshotDir?: string;
   modelGuard?: EmbeddingModelGuardPort;
   collectionRegistry?: CollectionRegistry;
+  /** Managed llama-server pool state for `infraHealth.embedding.llamaServerPool`; absent → never reported. */
+  llamaServerPoolHealth?: LlamaServerPoolHealthReader;
   /** Whether a rustc driver is on disk now (bd tea-rags-mcp-hjbow.9). Absent → status reports the persisted driver status. */
   rustcDriverPresence?: RustcDriverPresenceProbe;
   teaRagsVersion?: string;
@@ -236,6 +239,7 @@ export class IngestFacade {
       codegraphEnabledStamper: deps.collectionRegistry,
       embeddingThroughputOptima: deps.collectionRegistry,
       embeddingProducerStarvation: deps.collectionRegistry,
+      ...(deps.llamaServerPoolHealth ? { llamaServerPoolHealth: deps.llamaServerPoolHealth } : {}),
       languageCodeVersions: deps.languageCodeVersions,
       ...(deps.languageChunkSetBumpScopes ? { languageChunkSetBumpScopes: deps.languageChunkSetBumpScopes } : {}),
       // The algorithm revision of each provider this slice enriches with

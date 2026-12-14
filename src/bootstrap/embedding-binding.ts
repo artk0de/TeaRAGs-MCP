@@ -79,6 +79,20 @@ export function buildEmbeddingBinding(
   );
   modelGuardSlot.current = modelGuard;
 
+  // A managed pool is ensured at once, in the background: a cold start
+  // (download + bench) takes minutes, and nothing at startup may wait on it.
+  // The provider's model is the configured one, so a switched model starts its
+  // own pool; a failure is reported here and recorded by the dispatcher's
+  // owner for infraHealth — never thrown, never a fallback to another model.
+  const managedPools = deps.paths.llamaServerDispatcher;
+  if (config.llamaServerManaged === true && managedPools) {
+    const model = embeddings.getModel();
+    managedPools.ensurePool(model).catch((error: unknown) => {
+      const reason = error instanceof Error ? error.message : String(error);
+      process.stderr.write(`[llama-server] managed pool for ${model} did not start: ${reason}\n`);
+    });
+  }
+
   return { binding: { embeddings, modelGuard }, ready: prepareEmbeddings(embeddings, config.dimensions) };
 }
 

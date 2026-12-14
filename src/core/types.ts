@@ -14,6 +14,7 @@ import type { RustcDriverStatus } from "./contracts/rustc-driver-status.js";
 import type { ResidualPassReport } from "./contracts/types/codegraph-residual.js";
 import type { EnrichmentHealthMap } from "./contracts/types/enrichment.js";
 import type { IngestIgnoreContribution } from "./contracts/types/ingest-config.js";
+import type { LlamaServerPoolHealth } from "./contracts/types/llama-server-pool-health.js";
 import type { ProviderRunMetrics } from "./contracts/types/provider.js";
 import type { RechunkTestFileScope } from "./contracts/types/rechunk.js";
 import type { EmbeddingProducerStarvation, EmbeddingThroughputOptimum } from "./contracts/types/registry.js";
@@ -728,6 +729,11 @@ export interface IndexStatus {
        * recorded one.
        */
       producerStarvation?: EmbeddingProducerStarvation;
+      /**
+       * A managed llama-server pool still provisioning, retrying or failed for
+       * the provider's model (bd tea-rags-mcp-lfs8e.8). Omitted when healthy.
+       */
+      llamaServerPool?: LlamaServerPoolHealth;
     };
   };
 }

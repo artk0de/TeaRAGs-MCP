@@ -172,6 +172,8 @@ import {
 } from "./config/index.js";
 import { buildEffectiveIndexEnvSnapshot, disabledTrajectoryFamiliesResolver } from "./effective-index-env-snapshot.js";
 import { buildEmbeddingBinding } from "./embedding-binding.js";
+import { resolveEmbeddingProviderChoice } from "./embedding-provider-choice.js";
+import { embeddingPathsOf, processLlamaServerPoolRuntime } from "./llama-server-pool-runtime.js";
 import { ProjectIngestFactory } from "./project-ingest-factory.js";
 import {
   RegistryCollectionEmbeddingsResolver,
@@ -319,19 +321,20 @@ async function resolveInfrastructure(
   const buildBinding = (embedding: EmbeddingConfig): PreparedCollectionEmbeddingBinding =>
     buildEmbeddingBinding(embedding, {
       qdrant,
-      paths: {
-        models: config.paths.models,
-        daemonSocket: config.paths.daemonSocket,
-        daemonPid: config.paths.daemonPid,
-        endpointDownVerdicts: config.paths.embeddingEndpointHealth,
-        dataDir: config.paths.appData,
-      },
+      // One process-wide pool dispatcher behind every provider (bd tea-rags-mcp-lfs8e.8).
+      paths: embeddingPathsOf(config, embedding, processLlamaServerPoolRuntime()),
       onRecoveryWait: onEmbeddingRecoveryWait,
     });
+  // Provider auto-detect, once per process. The decision feeds the provider
+  // only: `zodConfig.embedding` stays as configured, because the registry env
+  // snapshot is built from it and an auto-detected provider must never be pinned.
+  const chosenEmbedding = await resolveEmbeddingProviderChoice(zodConfig.embedding, {
+    fetch: async (input, init) => fetch(input, init),
+  });
   const {
     binding: { embeddings, modelGuard },
     ready,
-  } = buildBinding(zodConfig.embedding);
+  } = buildBinding(chosenEmbedding);
   await ready;
 
   // If user didn't explicitly set batch size, use GPU-calibrated recommendation
@@ -1409,6 +1412,8 @@ async function createIngestFacade(
     footprintFactory: shared.footprintFactory,
     healthCheckRetryAttempts: zodConfig.embedding.tune.healthCheckRetryAttempts,
     healthCheckRetryDelayMs: zodConfig.embedding.tune.healthCheckRetryDelayMs,
+    // Managed pool provisioning state for infraHealth (bd tea-rags-mcp-lfs8e.8).
+    llamaServerPoolHealth: processLlamaServerPoolRuntime(),
   });
 }
 

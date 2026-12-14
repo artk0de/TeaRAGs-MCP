@@ -7,6 +7,7 @@
 import type { RustcDriverStatus } from "../../../contracts/rustc-driver-status.js";
 import type { ResidualPassReport } from "../../../contracts/types/codegraph-residual.js";
 import type { EnrichmentHealthMap } from "../../../contracts/types/enrichment.js";
+import type { LlamaServerPoolHealth } from "../../../contracts/types/llama-server-pool-health.js";
 import {
   isRestrictingRechunkSelector,
   type RechunkFileSelector,
@@ -398,6 +399,11 @@ export interface IndexStatus {
        * throughput is not the server's ceiling. Omitted when no run recorded one.
        */
       producerStarvation?: EmbeddingProducerStarvation;
+      /**
+       * A managed llama-server pool still provisioning, retrying or failed for
+       * the provider's model (bd tea-rags-mcp-lfs8e.8). Omitted when healthy.
+       */
+      llamaServerPool?: LlamaServerPoolHealth;
     };
   };
 }

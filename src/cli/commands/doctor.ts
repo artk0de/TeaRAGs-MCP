@@ -87,7 +87,7 @@ async function safe<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
  * embeddings via the same bootstrap path the server uses.
  */
 export async function runDoctor(args: DoctorArgs, deps?: DoctorDeps): Promise<void> {
-  const { qdrant, embeddings } = deps ?? (await defaultDeps());
+  const { qdrant, embeddings } = deps ?? (await doctorDefaultDeps());
   const registry = new CollectionRegistry(resolveDataDir(), {
     envCodeDefaults: () => resolveRegistryEnvCodeDefaults(resolveDomainEnvCodeDefaults()),
     codegraphDataProbe: collectionHoldsCodegraphData,
@@ -423,21 +423,23 @@ export async function runWorkerSweepDoctor(
  * but skips embedded-daemon spawn (doctor is read-only — connection refused is
  * a legitimate [FAIL] report).
  */
-async function defaultDeps(): Promise<DoctorDeps> {
+export async function doctorDefaultDeps(): Promise<DoctorDeps> {
   const { parseAppConfig, getZodConfig } = await import("../../bootstrap/config/index.js");
   const { resolveQdrantUrl } = await import("../../core/api/public/index.js");
   const { EmbeddingProviderFactory } = await import("../../core/adapters/embeddings/factory.js");
+  const { resolveEmbeddingProviderChoice } = await import("../../bootstrap/embedding-provider-choice.js");
+  const { embeddingPathsOf } = await import("../../bootstrap/llama-server-pool-runtime.js");
 
   const config = parseAppConfig();
   const zodConfig = getZodConfig();
   const resolution = await resolveQdrantUrl(config.qdrantUrl, config.paths.appData);
   const qdrant = new QdrantManager(resolution.url, config.qdrantApiKey);
-  const embeddings = EmbeddingProviderFactory.create(zodConfig.embedding, {
-    models: config.paths.models,
-    daemonSocket: config.paths.daemonSocket,
-    daemonPid: config.paths.daemonPid,
-    endpointDownVerdicts: config.paths.embeddingEndpointHealth,
+  // The provider the server would pick (auto-detect included), built with the
+  // data dir and the process pool dispatcher a managed pool needs.
+  const embedding = await resolveEmbeddingProviderChoice(zodConfig.embedding, {
+    fetch: async (input, init) => fetch(input, init),
   });
+  const embeddings = EmbeddingProviderFactory.create(embedding, embeddingPathsOf(config, embedding));
   return { qdrant, embeddings };
 }
 
