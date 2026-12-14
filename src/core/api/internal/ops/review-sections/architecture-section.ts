@@ -383,7 +383,7 @@ export async function readDiffBaseEdges(
   extraction: ReviewEdgeExtractionDeps,
   context: ReviewEdgeReadContext,
   rename?: DiffBaseRenameReading,
-): Promise<DiffDetectorBaseEdgeReader | undefined> {
+): Promise<DiffBaseEdgeRead | undefined> {
   const toplevel = findGitToplevel(scope.workTree);
   if (toplevel === undefined || scope.files.length === 0) return undefined;
   // A merge-base at HEAD is its own ancestor — answered from the repository's
@@ -392,6 +392,7 @@ export async function readDiffBaseEdges(
   if (!atHead && !(await isAncestor(toplevel, scope.mergeBase, "HEAD"))) return undefined;
   const prefix = gitPathPrefix(toplevel, scope.workTree);
   const targetsBySource = new Map<string, Set<string>>();
+  const edgesBySource = new Map<string, ReviewFileEdgeRead["edges"]>();
   const reexportSurfaceBySource = new Map<string, ReadonlySet<string>>();
   const baseTexts = new Map<string, { basePath: string; text: string }>();
   const blobs = createCatFileBatch(toplevel);
@@ -407,6 +408,7 @@ export async function readDiffBaseEdges(
       const read = resolveReviewFileEdges(extraction, scope.workTree, walked, context);
       if (read.skip !== undefined) continue;
       targetsBySource.set(relPath, new Set(read.edges.map((edge) => edge.targetRelPath)));
+      edgesBySource.set(relPath, read.edges);
       baseTexts.set(relPath, { basePath, text });
     }
     if (rename !== undefined) {
@@ -416,9 +418,53 @@ export async function readDiffBaseEdges(
     await blobs.close();
   }
   return {
-    targetsAtBase: (relPath) => targetsBySource.get(relPath),
-    reexportSurfaceAtBase: (relPath) => reexportSurfaceBySource.get(relPath),
+    reader: {
+      targetsAtBase: (relPath) => targetsBySource.get(relPath),
+      reexportSurfaceAtBase: (relPath) => reexportSurfaceBySource.get(relPath),
+    },
+    overlay: mergeBaseEdgeOverlay({ targetsBySource, edgesBySource, baseTexts, renamedFrom: scope.renamedFrom }),
   };
+}
+
+/** The diff base's side of the change: the detectors' target reader, and the same reads as an edge overlay. */
+interface DiffBaseEdgeRead {
+  reader: DiffDetectorBaseEdgeReader;
+  /** The scope files' merge-base edges, keyed in the index's (base) path space. */
+  overlay: ReviewEdgeOverlay;
+}
+
+/**
+ * The merge-base's file edges of the scope files the base read walked, as an
+ * overlay over the INDEXED graph (bd tea-rags-mcp-8ieb8): source and targets
+ * in base path space — the space the index keys its rows by — so a file the
+ * diff renamed is read under its old name, and a target the diff renamed
+ * under the target's old name. A file the base read did not walk is not in
+ * it: its indexed edges stand.
+ */
+function mergeBaseEdgeOverlay(baseRead: {
+  targetsBySource: ReadonlyMap<string, ReadonlySet<string>>;
+  edgesBySource: ReadonlyMap<string, ReviewFileEdgeRead["edges"]>;
+  baseTexts: ReadonlyMap<string, { basePath: string }>;
+  renamedFrom: ReadonlyMap<string, string> | undefined;
+}): ReviewEdgeOverlay {
+  const { targetsBySource, edgesBySource, baseTexts, renamedFrom } = baseRead;
+  const reads: ReviewFileEdgeRead[] = [];
+  for (const [relPath, targets] of targetsBySource) {
+    const sourceRelPath = baseTexts.get(relPath)?.basePath ?? relPath;
+    const read = edgesBySource.get(relPath) ?? [];
+    const readTargets = new Set(read.map((edge) => edge.targetRelPath));
+    // The base read's own edges, plus the renamed targets `holdRenamedTargets` held.
+    const edges = [
+      ...read,
+      ...[...targets].filter((target) => !readTargets.has(target)).map((targetRelPath) => ({ targetRelPath })),
+    ].map((edge) => ({
+      ...edge,
+      sourceRelPath,
+      targetRelPath: renamedFrom?.get(edge.targetRelPath) ?? edge.targetRelPath,
+    }));
+    reads.push({ relPath: sourceRelPath, edges });
+  }
+  return new ReviewEdgeOverlay(reads);
 }
 
 /**
@@ -551,9 +597,13 @@ export async function readReviewChangeEdges(
           tableWithBaseDefinitions: (baseExtractions) => tableOver(indexedSymbols.rows, baseExtractions),
         }
       : undefined;
-  const baseEdges = await readDiffBaseEdges(scope, deps, context, rename);
+  const base = await readDiffBaseEdges(scope, deps, context, rename);
   const deleted = deletedReviewPaths(scope.workTree, scope.touchedFiles);
-  return { overlay: new ReviewEdgeOverlay(reads, { deleted }), baseEdges };
+  return {
+    overlay: new ReviewEdgeOverlay(reads, { deleted }),
+    baseEdges: base?.reader,
+    ...(base !== undefined ? { baseOverlay: base.overlay } : {}),
+  };
 }
 
 /** A co-change graph with no build — what an absent or unreadable snapshot judges as. */
@@ -585,7 +635,7 @@ const EMPTY_COCHANGE: TemporalCochangeGraph = { meta: null, edges: [] };
  */
 export async function measureChangeViolationDelta(
   facts: ArchitectureGraphFacts,
-  overlay: ReviewEdgeOverlay,
+  edges: { overlay: ReviewEdgeOverlay; baseOverlay?: ReviewEdgeOverlay },
   lookups: Pick<ReviewSectionContext, "scope" | "readFileMaintenanceSignals">,
   querySignificance?: CochangeSignificance,
 ): Promise<{ delta: ArchitectureViolationDelta; tiers: ArchitectureViolationTierLookup }> {
@@ -605,14 +655,20 @@ export async function measureChangeViolationDelta(
       : {}),
   };
   const { renamedFrom } = lookups.scope;
-  const overlaidFacts = applyEdgeOverlay(facts, overlay, { renamedFrom });
+  // The base side is the MERGE-BASE graph (bd tea-rags-mcp-8ieb8): the changed
+  // files' edges at the merge-base over the index, when one was read — an
+  // index built at another commit would otherwise lend the diff every edge the
+  // commits between the two added or dropped. Untouched files keep the index's
+  // edges on both sides, so they never enter the delta.
+  const baseFacts = edges.baseOverlay === undefined ? facts : applyEdgeOverlay(facts, edges.baseOverlay);
+  const overlaidFacts = applyEdgeOverlay(facts, edges.overlay, { renamedFrom });
   const [base, overlaid] = await Promise.all([
-    ops.judge(facts, request, history),
+    ops.judge(baseFacts, request, history),
     ops.judge(overlaidFacts, request, history),
   ]);
   const edgeChangedFiles = new Set<string>();
   for (const relPath of filesWithChangedDependencyEdges(
-    facts.production.graph.edges,
+    baseFacts.production.graph.edges,
     overlaidFacts.production.graph.edges,
   )) {
     edgeChangedFiles.add(renamedFrom?.get(relPath) ?? relPath);
@@ -726,8 +782,10 @@ export const architectureSectionProvider: ReviewSectionProvider = {
       querySignificance,
     );
 
-    const { overlay, baseEdges } = await (context.readReviewChangeEdges?.() ??
+    const { overlay, baseEdges, baseOverlay } = await (context.readReviewChangeEdges?.() ??
       readReviewChangeEdges(scope, reviewEdgeExtraction));
+    // The index stands for the merge-base only when it was built there.
+    const indexAtMergeBase = context.indexLag === undefined || context.indexLag.indexedCommit === scope.mergeBase;
     const run = new DiffDetectorRun({
       graph,
       ...(baseEdges !== undefined ? { baseEdges } : {}),
@@ -770,7 +828,7 @@ export const architectureSectionProvider: ReviewSectionProvider = {
     // `persisting` into `touchedActive`.
     const { delta, tiers } = await measureChangeViolationDelta(
       graphFacts,
-      overlay,
+      { overlay, ...(!indexAtMergeBase && baseOverlay !== undefined ? { baseOverlay } : {}) },
       { ...context, readFileMaintenanceSignals },
       querySignificance,
     );
