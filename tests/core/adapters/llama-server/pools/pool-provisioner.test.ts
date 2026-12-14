@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { EmbeddingModelCatalogEntry } from "../../../../../src/core/adapters/embeddings/model-catalog.js";
 import { OllamaRegistryManifestMissingError } from "../../../../../src/core/adapters/embeddings/ollama-registry/errors.js";
 import type { OllamaRegistryGgufSource } from "../../../../../src/core/adapters/embeddings/ollama-registry/gguf-source.js";
+import { LLAMA_CPP_BUILD } from "../../../../../src/core/adapters/llama-server/install/llama-cpp-assets.js";
 import { LlamaServerPoolProvisionError } from "../../../../../src/core/adapters/llama-server/pools/errors.js";
 import {
   LlamaServerPoolProvisioner,
@@ -326,5 +327,153 @@ describe("LlamaServerPoolProvisioner#provision — events", () => {
     await new LlamaServerPoolProvisioner(deps({ onEvent: (e) => events.push(e) })).provision(DEFAULT_REFERENCE);
 
     expect(events.map((e) => e.phase)).toEqual(["downloading", "ready"]);
+  });
+});
+
+describe("LlamaServerPoolProvisioner#provision — managed build currency", () => {
+  const PINNED_DIR = `${LLAMA_CPP_BUILD}-metal`;
+  const PINNED_BINARY = `/data/tea-rags/llama.cpp/${PINNED_DIR}/llama-server`;
+  const OLDER_DIR = "b1-metal";
+  const NEWER_DIR = `b${Number(LLAMA_CPP_BUILD.slice(1)) + 1000}-metal`;
+  const NEWER_BINARY = `/data/tea-rags/llama.cpp/${NEWER_DIR}/llama-server`;
+  const PATH_BINARY = "/usr/local/bin/llama-server";
+
+  function managed(
+    installs: string[],
+    overrides: Partial<LlamaServerPoolProvisionerDeps> = {},
+  ): LlamaServerPoolProvisionerDeps {
+    return deps({
+      resolveBinary: () => null,
+      listManagedInstalls: () =>
+        installs.map((dir) => ({ dir, binary: `/data/tea-rags/llama.cpp/${dir}/llama-server` })),
+      pathBinary: () => PATH_BINARY,
+      installBinary: vi.fn(async () => PINNED_BINARY),
+      log: vi.fn(),
+      ...overrides,
+    });
+  }
+
+  it("uses the pinned install when present and never installs", async () => {
+    const events: LlamaServerPoolProvisionEvent[] = [];
+    const d = managed([OLDER_DIR, PINNED_DIR], { onEvent: (e) => events.push(e) });
+
+    const result = await new LlamaServerPoolProvisioner(d).provision(CATALOG_ID);
+
+    expect(result.binary).toBe(PINNED_BINARY);
+    expect(result.installed).toBeUndefined();
+    expect(d.installBinary).not.toHaveBeenCalled();
+    expect(events.map((e) => e.phase)).not.toContain("installing");
+  });
+
+  it("installs the pinned build when only an older managed build and a PATH binary exist", async () => {
+    const d = managed([OLDER_DIR]);
+
+    const result = await new LlamaServerPoolProvisioner(d).provision(CATALOG_ID);
+
+    expect(d.installBinary).toHaveBeenCalledTimes(1);
+    expect(result.binary).toBe(PINNED_BINARY);
+    expect(result.installed).toBe(true);
+  });
+
+  it("keeps an installed build newer than the pin, with one warning and no install", async () => {
+    const d = managed([PINNED_DIR.replace("metal", "cpu"), NEWER_DIR]);
+    const provisioner = new LlamaServerPoolProvisioner(d);
+
+    const result = await provisioner.provision(CATALOG_ID);
+    await provisioner.provision(CATALOG_ID);
+
+    expect(result.binary).toBe(NEWER_BINARY);
+    expect(d.installBinary).not.toHaveBeenCalled();
+    expect(d.log).toHaveBeenCalledTimes(1);
+    expect(d.log).toHaveBeenCalledWith(expect.stringContaining(`newer than the pinned ${LLAMA_CPP_BUILD}`));
+  });
+
+  it("falls back to the PATH binary, with a warning, only when no release binary exists for the platform", async () => {
+    const { ConfigValueInvalidError } = await import("../../../../../src/core/primitives/errors/index.js");
+    const d = managed([], {
+      installBinary: vi.fn(async () => {
+        throw new ConfigValueInvalidError("llama-server backend", "freebsd-x64 cpu", "darwin-arm64 metal");
+      }),
+    });
+
+    const result = await new LlamaServerPoolProvisioner(d).provision(CATALOG_ID);
+
+    expect(result.binary).toBe(PATH_BINARY);
+    expect(result.installed).toBeUndefined();
+    expect(d.log).toHaveBeenCalledWith(expect.stringContaining(PATH_BINARY));
+  });
+
+  it("falls back to the PATH binary when the network install fails after every retry", async () => {
+    const d = managed([], {
+      installBinary: vi.fn(async () => {
+        throw errnoError("ECONNRESET");
+      }),
+    });
+
+    const result = await new LlamaServerPoolProvisioner(d).provision(CATALOG_ID);
+
+    expect(d.installBinary).toHaveBeenCalledTimes(3);
+    expect(result.binary).toBe(PATH_BINARY);
+  });
+
+  it("does not fall back to PATH on a checksum failure", async () => {
+    const d = managed([], {
+      installBinary: vi.fn(async () => {
+        throw new NativeAssetIntegrityError({ fileName: "f", url: "u", expected: "a", actual: "b" });
+      }),
+    });
+
+    const error = await provisionError(d, CATALOG_ID);
+
+    expect(error.failure).toBe("checksum");
+  });
+
+  it("uses LLAMA_SERVER_PATH as-is and warns once when its --version build differs from the pin", async () => {
+    const readVersion = vi.fn(async () => "version: 0.5.0 (build 11146, commit 7fe450e19)");
+    const d = managed([PINNED_DIR], { resolveBinary: () => "/opt/llama-server", readVersion });
+    const provisioner = new LlamaServerPoolProvisioner(d);
+
+    const result = await provisioner.provision(CATALOG_ID);
+    await provisioner.provision(CATALOG_ID);
+
+    expect(result.binary).toBe("/opt/llama-server");
+    expect(d.installBinary).not.toHaveBeenCalled();
+    expect(readVersion).toHaveBeenCalledWith("/opt/llama-server");
+    expect(d.log).toHaveBeenCalledTimes(1);
+    expect(d.log).toHaveBeenCalledWith(expect.stringContaining("build 11146"));
+  });
+
+  it("does not warn when LLAMA_SERVER_PATH reports the pinned build", async () => {
+    const pinned = Number(LLAMA_CPP_BUILD.slice(1));
+    const d = managed([], {
+      resolveBinary: () => "/opt/llama-server",
+      readVersion: vi.fn(async () => `version: 0.5.0 (build ${pinned}, commit 7fe450e19)`),
+    });
+
+    await new LlamaServerPoolProvisioner(d).provision(CATALOG_ID);
+
+    expect(d.log).not.toHaveBeenCalled();
+  });
+});
+
+describe("LlamaServerPoolProvisioner#currentBinary", () => {
+  it("is LLAMA_SERVER_PATH when set, else the chosen managed build, else null while an install is due", () => {
+    const installs = (dirs: string[]) => () =>
+      dirs.map((dir) => ({ dir, binary: `/data/tea-rags/llama.cpp/${dir}/llama-server` }));
+    const pinnedDir = `${LLAMA_CPP_BUILD}-metal`;
+
+    expect(new LlamaServerPoolProvisioner(deps({ resolveBinary: () => "/opt/llama-server" })).currentBinary()).toBe(
+      "/opt/llama-server",
+    );
+    expect(
+      new LlamaServerPoolProvisioner(
+        deps({ resolveBinary: () => null, listManagedInstalls: installs(["b1-metal", pinnedDir]) }),
+      ).currentBinary(),
+    ).toBe(`/data/tea-rags/llama.cpp/${pinnedDir}/llama-server`);
+    expect(
+      new LlamaServerPoolProvisioner(
+        deps({ resolveBinary: () => null, listManagedInstalls: installs(["b1-metal"]) }),
+      ).currentBinary(),
+    ).toBeNull();
   });
 });

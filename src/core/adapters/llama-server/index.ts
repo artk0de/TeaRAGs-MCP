@@ -4,6 +4,14 @@
 /** The llama-server binary: install from the pinned llama.cpp release, and resolve where it lives. */
 
 export { llamaCppInstallRoot, resolveLlamaServerBinary } from "./binary.js";
+export {
+  chooseManagedLlamaServerBuild,
+  listManagedLlamaServerInstalls,
+  parseLlamaCppBuild,
+  pruneUnreferencedLlamaCppBuilds,
+  type LlamaServerManagedBuildChoice,
+  type LlamaServerManagedInstall,
+} from "./install/build-currency.js";
 export { detectLlamaServerBackend } from "./install/gpu-backend.js";
 export { LlamaServerBinaryMissingError } from "./install/errors.js";
 export { downloadLlamaServer, type LlamaServerInstallOptions } from "./install/install.js";
@@ -51,6 +59,7 @@ export {
   buildPoolLaunchArgs,
   LLAMA_SERVER_POOL_LAUNCH_DEFAULTS,
   LlamaServerPools,
+  poolLaunchWindowOf,
   type LlamaServerPoolStartOptions,
   type LlamaServerPoolStatus,
   type LlamaServerPoolsDeps,

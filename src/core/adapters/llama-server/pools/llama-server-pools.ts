@@ -28,6 +28,9 @@ const LOOPBACK_HOST = "127.0.0.1";
 const DEFAULT_HEALTH_TIMEOUT_MS = 120_000;
 const HEALTH_POLL_INTERVAL_MS = 250;
 const PROBE_REQUEST_TIMEOUT_MS = 2_000;
+/** How long an upgrade restart waits for a stopped instance to release its port. */
+const PORT_RELEASE_TIMEOUT_MS = 10_000;
+const PORT_RELEASE_POLL_MS = 100;
 
 export interface LlamaServerPoolsDeps {
   /** tea-rags data dir: GGUFs under `models/`, the registry and logs under `llama-server/`. */
@@ -111,6 +114,13 @@ export function buildPoolLaunchArgs(o: {
   ];
 }
 
+/** The window {@link buildPoolLaunchArgs} was given (its `-b` value); undefined for args it did not produce. */
+export function poolLaunchWindowOf(args: readonly string[]): number | undefined {
+  const at = args.indexOf("-b");
+  const window = at === -1 ? Number.NaN : Number(args[at + 1]);
+  return Number.isInteger(window) && window > 0 ? window : undefined;
+}
+
 function slotsOf(args: readonly string[]): number {
   const index = args.indexOf("-np");
   return index === -1 ? 1 : Number(args[index + 1]);
@@ -175,17 +185,24 @@ export class LlamaServerPools {
    * ports — once none of its instances answers (after a reboot). The recorded
    * pids are never signalled: with nothing listening on the ports they may
    * belong to unrelated processes. A port still held makes its instance fail,
-   * which stops what this call spawned and throws.
+   * which stops what this call spawned and throws. `launch` replaces the
+   * recorded binary, args and GGUF — an upgrade on the same ports, so the
+   * recorded instances whose port is still held are stopped first.
    */
-  async restart(record: LlamaServerPoolRecord): Promise<LlamaServerPoolRecord> {
+  async restart(
+    record: LlamaServerPoolRecord,
+    launch?: Pick<LlamaServerPoolRecord, "binary" | "args" | "ggufPath">,
+  ): Promise<LlamaServerPoolRecord> {
+    if (launch !== undefined) await this.releaseHeldPorts(record.instances);
+    const next = launch === undefined ? record : { ...record, ...launch };
     const instances = await this.launchInstances(
-      record.model,
-      record.binary,
-      record.args,
+      next.model,
+      next.binary,
+      next.args,
       record.instances.map((instance) => instance.port),
     );
     const restarted: LlamaServerPoolRecord = {
-      ...record,
+      ...next,
       instances,
       startedAt: new Date(this.deps.now()).toISOString(),
     };
@@ -277,6 +294,25 @@ export class LlamaServerPools {
   private async recordPool(record: LlamaServerPoolRecord): Promise<void> {
     const others = (await readLlamaServerPoolRecords(this.deps.dataDir)).filter((r) => r.model !== record.model);
     await writeLlamaServerPoolRecords(this.deps.dataDir, [...others, record]);
+  }
+
+  /**
+   * Stop the recorded instances whose port is still held — a port nobody holds
+   * means its pid may be reused by an unrelated process — and wait until those
+   * ports are free, at most {@link PORT_RELEASE_TIMEOUT_MS}.
+   */
+  private async releaseHeldPorts(instances: LlamaServerPoolRecord["instances"]): Promise<void> {
+    const held: LlamaServerPoolRecord["instances"] = [];
+    for (const instance of instances) {
+      if (!(await this.deps.isPortFree(instance.port))) held.push(instance);
+    }
+    this.killInstances(held);
+    const deadline = this.deps.now() + PORT_RELEASE_TIMEOUT_MS;
+    for (const { port } of held) {
+      while (!(await this.deps.isPortFree(port)) && this.deps.now() < deadline) {
+        await this.deps.sleep(PORT_RELEASE_POLL_MS);
+      }
+    }
   }
 
   private killInstances(instances: readonly { pid: number }[]): void {

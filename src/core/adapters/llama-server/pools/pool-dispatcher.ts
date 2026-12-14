@@ -9,7 +9,8 @@
  * one promise.
  */
 
-import type { LlamaServerPools } from "./llama-server-pools.js";
+import { pruneUnreferencedLlamaCppBuilds } from "../install/build-currency.js";
+import { buildPoolLaunchArgs, poolLaunchWindowOf, type LlamaServerPools } from "./llama-server-pools.js";
 import { readCachedPoolInstances, writeCachedPoolInstances } from "./pool-bench-cache.js";
 import { withLlamaServerPoolLock, type LlamaServerPoolLockDeps } from "./pool-lock.js";
 import type {
@@ -42,10 +43,20 @@ export interface LlamaServerPoolDispatcherDeps {
   launch: { slots: number; gpuLayers: number; flashAttention: boolean };
   /** llama.cpp release tag — part of the bench cache key. */
   build: string;
+  /**
+   * The llama-server a pool should run now, without installing; null while the
+   * pinned build still has to be installed. Absent = a recorded pool is never
+   * judged stale.
+   */
+  currentBinary?: () => string | null;
   log?: (line: string) => void;
 }
 
-export type LlamaServerPoolEnsureOutcome = "reused" | "restarted" | "started";
+/** `upgraded` = a recorded pool restarted on its ports with the current binary and launch args. */
+export type LlamaServerPoolEnsureOutcome = "reused" | "restarted" | "started" | "upgraded";
+
+/** What a stale pool is restarted with. */
+type LlamaServerPoolLaunch = Pick<LlamaServerPoolRecord, "binary" | "args" | "ggufPath">;
 
 /** Where an ensure in flight is: probing, the provisioner's phase, benching, or starting the pool. */
 export type LlamaServerPoolEnsurePhase = "checking" | LlamaServerPoolProvisionPhase | "benchmarking" | "starting";
@@ -98,7 +109,7 @@ export class LlamaServerPoolDispatcher {
   private async ensureUnshared(model: string): Promise<LlamaServerPoolEnsureResult> {
     const { dataDir, lock } = this.deps;
     const serving = await this.servingRecord(model);
-    if (serving !== undefined) return this.settled(serving, "reused");
+    if (serving !== undefined && this.staleLaunchOf(serving) === undefined) return this.settled(serving, "reused");
     return withLlamaServerPoolLock(
       dataDir,
       model,
@@ -108,7 +119,11 @@ export class LlamaServerPoolDispatcher {
         // Re-read under the lock: whoever held it may have started the pool meanwhile.
         const record = await this.recordOf(model);
         if (record !== undefined) {
+          const stale = this.staleLaunchOf(record);
+          if (stale !== undefined) return this.upgrade(record, stale);
           if (await this.anyEndpointAccepts(record)) return this.settled(record, "reused");
+          const due = await this.dueLaunchOf(record);
+          if (due !== undefined) return this.upgrade(record, due);
           this.setPhase(model, "starting");
           return this.settled(await this.deps.pools.restart(record), "restarted");
         }
@@ -122,9 +137,96 @@ export class LlamaServerPoolDispatcher {
           idleSeconds: this.deps.idleSeconds,
           ...this.deps.launch,
         });
+        if (provisioned.installed === true) await this.pruneBuilds([provisioned.binary, started.binary]);
         return this.settled(started, "started");
       },
     );
+  }
+
+  /**
+   * The launch a recorded pool should run instead when the current binary is on
+   * disk and differs from the recorded one, or the launch args differ from what
+   * {@link buildPoolLaunchArgs} builds now; undefined when it is current or
+   * cannot be judged without an install.
+   */
+  private staleLaunchOf(record: LlamaServerPoolRecord): LlamaServerPoolLaunch | undefined {
+    const current = this.deps.currentBinary?.() ?? null;
+    if (current === null) return undefined;
+    const window = poolLaunchWindowOf(record.args);
+    const args =
+      window === undefined
+        ? record.args
+        : buildPoolLaunchArgs({
+            ggufPath: record.ggufPath,
+            window,
+            ...this.deps.launch,
+            idleSeconds: this.deps.idleSeconds,
+          });
+    return this.launchIfChanged(record, { binary: current, args, ggufPath: record.ggufPath });
+  }
+
+  /**
+   * A pool none of whose instances answers, while the pinned build still has to
+   * be installed: provision (which installs it) and launch from that. A failed
+   * provision leaves the recorded launch in place — the pool restarts as it was.
+   */
+  private async dueLaunchOf(record: LlamaServerPoolRecord): Promise<LlamaServerPoolLaunch | undefined> {
+    if (this.deps.currentBinary?.() !== null) return undefined;
+    let provisioned: LlamaServerProvisionedModel;
+    try {
+      provisioned = await this.deps.provisioner.provision(record.model);
+    } catch (error) {
+      this.deps.log?.(
+        `[llama-server] pool ${record.model}: upgrade skipped (${(error as Error).message}); restarting as recorded`,
+      );
+      return undefined;
+    }
+    const args = buildPoolLaunchArgs({
+      ggufPath: provisioned.gguf.path,
+      window: provisioned.gguf.window,
+      ...this.deps.launch,
+      idleSeconds: this.deps.idleSeconds,
+    });
+    return this.launchIfChanged(record, { binary: provisioned.binary, args, ggufPath: provisioned.gguf.path });
+  }
+
+  private launchIfChanged(
+    record: LlamaServerPoolRecord,
+    launch: LlamaServerPoolLaunch,
+  ): LlamaServerPoolLaunch | undefined {
+    const same =
+      launch.binary === record.binary &&
+      launch.ggufPath === record.ggufPath &&
+      launch.args.length === record.args.length &&
+      launch.args.every((arg, i) => arg === record.args[i]);
+    return same ? undefined : launch;
+  }
+
+  /** Restart a stale pool on its ports with `launch`, then drop the llama.cpp builds no pool runs any more. */
+  private async upgrade(
+    record: LlamaServerPoolRecord,
+    launch: LlamaServerPoolLaunch,
+  ): Promise<LlamaServerPoolEnsureResult> {
+    this.deps.log?.(
+      `[llama-server] pool ${record.model} is stale (binary ${record.binary} → ${launch.binary}); restarting`,
+    );
+    this.setPhase(record.model, "starting");
+    const upgraded = await this.deps.pools.restart(record, launch);
+    await this.pruneBuilds([upgraded.binary]);
+    return this.settled(upgraded, "upgraded");
+  }
+
+  /** Remove the managed builds that neither a pool record nor `inUse` references; a failure is logged, never thrown. */
+  private async pruneBuilds(inUse: string[]): Promise<void> {
+    try {
+      const records = await this.deps.readRecords(this.deps.dataDir);
+      const referenced = [...records.map((record) => record.binary), ...inUse];
+      for (const dir of await pruneUnreferencedLlamaCppBuilds(this.deps.dataDir, referenced)) {
+        this.deps.log?.(`[llama-server] removed unused build ${dir}`);
+      }
+    } catch (error) {
+      this.deps.log?.(`[llama-server] pruning unused builds failed: ${(error as Error).message}`);
+    }
   }
 
   /** The configured count, else the bench cache for this model × backend × build, else a fresh bench (cached). */

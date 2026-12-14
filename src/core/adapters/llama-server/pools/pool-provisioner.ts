@@ -18,8 +18,13 @@ import { OllamaRegistryManifestMissingError } from "../../embeddings/ollama-regi
 import type { OllamaRegistryGgufSource } from "../../embeddings/ollama-registry/gguf-source.js";
 import { NativeAssetDownloadError, NativeAssetIntegrityError } from "../../native-assets/index.js";
 import { llamaCppInstallRoot } from "../binary.js";
+import {
+  chooseManagedLlamaServerBuild,
+  parseLlamaCppBuild,
+  type LlamaServerManagedInstall,
+} from "../install/build-currency.js";
 import type { LlamaServerInstallOptions } from "../install/install.js";
-import type { LlamaServerBackend } from "../install/llama-cpp-assets.js";
+import { LLAMA_CPP_BUILD, type LlamaServerBackend } from "../install/llama-cpp-assets.js";
 import { LlamaServerPoolProvisionError, type LlamaServerPoolProvisionFailure } from "./errors.js";
 
 export type LlamaServerPoolProvisionPhase = "installing" | "downloading" | "ready";
@@ -42,9 +47,20 @@ export interface LlamaServerPoolProvisionerDeps {
   dataDir: string;
   platform: NodeJS.Platform;
   arch: string;
-  /** An already present llama-server (LLAMA_SERVER_PATH, install root, PATH); null when none. */
+  /**
+   * A user-owned llama-server used as-is (LLAMA_SERVER_PATH); null hands the
+   * choice to the managed install under `<dataDir>/llama.cpp/`.
+   */
   resolveBinary: () => string | null;
   installBinary: (o: LlamaServerInstallOptions) => Promise<string>;
+  /** The managed installs on disk; absent = none, so the pinned build is installed. */
+  listManagedInstalls?: () => LlamaServerManagedInstall[];
+  /** llama-server on PATH; used only when the pinned build cannot be installed (no asset, network down). */
+  pathBinary?: () => string | null;
+  /** `<binary> --version` output, null when it cannot be read; checks a user-owned binary against the pin. */
+  readVersion?: (binary: string) => Promise<string | null>;
+  /** Build-currency notices: a kept newer build, a user-owned build off the pin, a PATH fallback. */
+  log?: (line: string) => void;
   detectBackend: () => LlamaServerBackend;
   downloadCatalogGguf: (entry: EmbeddingModelCatalogEntry, dir: string) => Promise<string>;
   resolveOllamaGguf: (ref: string) => Promise<OllamaRegistryGgufSource>;
@@ -62,6 +78,8 @@ export interface LlamaServerProvisionedModel {
   binary: string;
   backend: LlamaServerBackend;
   gguf: { path: string; window: number };
+  /** True when this provision installed the pinned build; older installs may then be pruned. */
+  installed?: boolean;
 }
 
 const MAX_ATTEMPTS = 3;
@@ -116,28 +134,99 @@ function classifyProvisionFailure(
 
 export class LlamaServerPoolProvisioner {
   private readonly catalog: readonly EmbeddingModelCatalogEntry[];
+  /** Notices already logged by this provisioner — each currency notice is logged once. */
+  private readonly logged = new Set<string>();
 
   constructor(private readonly deps: LlamaServerPoolProvisionerDeps) {
     this.catalog = deps.catalog ?? EMBEDDING_MODEL_CATALOG;
   }
 
   async provision(model: string): Promise<LlamaServerProvisionedModel> {
-    const { binary, backend } = await this.provisionBinary(model);
+    const { binary, backend, installed } = await this.provisionBinary(model);
     const gguf = await this.provisionGguf(model);
     this.deps.onEvent?.({ phase: "ready", model });
-    return { model, binary, backend, gguf };
+    return installed ? { model, binary, backend, gguf, installed } : { model, binary, backend, gguf };
   }
 
-  private async provisionBinary(model: string): Promise<{ binary: string; backend: LlamaServerBackend }> {
+  /** The llama-server a pool should run now, without installing anything; null while the pinned build is due. */
+  currentBinary(): string | null {
+    const explicit = this.deps.resolveBinary();
+    if (explicit !== null) return explicit;
+    const managed = this.managedChoice(this.deps.detectBackend());
+    return managed.install ? null : managed.binary;
+  }
+
+  /** The pinned install, else an installed newer build, else the pin marked for install. */
+  private managedChoice(
+    backend: LlamaServerBackend,
+  ): { install: true } | { install: false; binary: string; newerThanPin: boolean; dir: string } {
+    const installs = this.deps.listManagedInstalls?.() ?? [];
+    const choice = chooseManagedLlamaServerBuild(
+      installs.map((install) => install.dir),
+      `${LLAMA_CPP_BUILD}-${backend}`,
+    );
+    const binary = installs.find((install) => install.dir === choice.use)?.binary;
+    if (choice.install || binary === undefined) return { install: true };
+    return { install: false, binary, newerThanPin: choice.newerThanPin, dir: choice.use };
+  }
+
+  private async provisionBinary(
+    model: string,
+  ): Promise<{ binary: string; backend: LlamaServerBackend; installed: boolean }> {
     const backend = this.deps.detectBackend();
-    const present = this.deps.resolveBinary();
-    if (present !== null) return { binary: present, backend };
+    const explicit = this.deps.resolveBinary();
+    if (explicit !== null) {
+      await this.noticeExplicitBuildOffPin(explicit);
+      return { binary: explicit, backend, installed: false };
+    }
+    const managed = this.managedChoice(backend);
+    if (!managed.install) {
+      if (managed.newerThanPin) {
+        this.logOnce(
+          `[llama-server] keeping ${managed.dir}, newer than the pinned ${LLAMA_CPP_BUILD}; never downgraded`,
+        );
+      }
+      return { binary: managed.binary, backend, installed: false };
+    }
     this.deps.onEvent?.({ phase: "installing", model });
     const { dataDir, platform, arch } = this.deps;
-    const binary = await this.withRetries(model, { step: "binary", dir: llamaCppInstallRoot(dataDir) }, async () =>
-      this.deps.installBinary({ dataDir, platform, arch, backend }),
+    try {
+      const binary = await this.withRetries(model, { step: "binary", dir: llamaCppInstallRoot(dataDir) }, async () =>
+        this.deps.installBinary({ dataDir, platform, arch, backend }),
+      );
+      return { binary, backend, installed: true };
+    } catch (error) {
+      const fallback = this.pathFallbackFor(error);
+      if (fallback === undefined) throw error;
+      this.logOnce(
+        `[llama-server] cannot install the pinned ${LLAMA_CPP_BUILD} (${(error as Error).message}); using ${fallback} from PATH`,
+      );
+      return { binary: fallback, backend, installed: false };
+    }
+  }
+
+  /** PATH's llama-server when the pinned build cannot be installed at all: no release asset, or the network is down. */
+  private pathFallbackFor(error: unknown): string | undefined {
+    if (!(error instanceof LlamaServerPoolProvisionError)) return undefined;
+    if (error.failure !== "no-asset" && error.failure !== "network") return undefined;
+    return this.deps.pathBinary?.() ?? undefined;
+  }
+
+  /** One notice when a user-owned binary reports a build other than the pin. */
+  private async noticeExplicitBuildOffPin(binary: string): Promise<void> {
+    if (this.deps.readVersion === undefined) return;
+    const output = await this.deps.readVersion(binary);
+    const build = output === null ? null : parseLlamaCppBuild(output);
+    if (build === null || build === parseLlamaCppBuild(LLAMA_CPP_BUILD)) return;
+    this.logOnce(
+      `[llama-server] LLAMA_SERVER_PATH ${binary} is build ${build}, not the pinned ${LLAMA_CPP_BUILD}; using it as-is`,
     );
-    return { binary, backend };
+  }
+
+  private logOnce(line: string): void {
+    if (this.logged.has(line)) return;
+    this.logged.add(line);
+    this.deps.log?.(line);
   }
 
   /**
