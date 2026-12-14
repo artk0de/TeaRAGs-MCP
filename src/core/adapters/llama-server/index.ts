@@ -15,6 +15,8 @@ export {
   type LlamaServerBackend,
 } from "./install/llama-cpp-assets.js";
 export {
+  LlamaServerAutostartCommandError,
+  LlamaServerAutostartUnsupportedPlatformError,
   LlamaServerPoolBenchError,
   LlamaServerPoolLockTimeoutError,
   LlamaServerPoolProvisionError,

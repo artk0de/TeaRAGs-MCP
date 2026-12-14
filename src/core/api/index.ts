@@ -146,6 +146,8 @@ export {
   defaultPoolBenchMaxInstances,
   detectLlamaServerBackend,
   downloadLlamaServer,
+  LlamaServerAutostartCommandError,
+  LlamaServerAutostartUnsupportedPlatformError,
   LlamaServerPools,
   type LlamaServerPoolThroughputSample,
   productionLlamaServerPoolsDeps,

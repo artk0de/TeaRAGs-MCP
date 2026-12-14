@@ -70,3 +70,25 @@ export class LlamaServerPoolProvisionError extends InfraError {
     this.failure = failure;
   }
 }
+
+/** `tea-rags llama-server autostart` has no login-agent mechanism for this platform. */
+export class LlamaServerAutostartUnsupportedPlatformError extends InfraError {
+  constructor(platform: string) {
+    super({
+      code: "INFRA_LLAMA_SERVER_AUTOSTART_UNSUPPORTED_PLATFORM",
+      message: `llama-server autostart is not supported on ${platform}`,
+      hint: "Supported: macOS (launchd), Linux (systemd --user), Windows (Task Scheduler). Run `tea-rags llama-server ensure --all` from your own login script instead",
+    });
+  }
+}
+
+/** A launchctl / systemctl / schtasks step of installing or removing the login agent exited non-zero. */
+export class LlamaServerAutostartCommandError extends InfraError {
+  constructor(command: string, exitCode: number, hint: string) {
+    super({
+      code: "INFRA_LLAMA_SERVER_AUTOSTART_COMMAND_FAILED",
+      message: `llama-server autostart: \`${command}\` exited with code ${exitCode}`,
+      hint,
+    });
+  }
+}

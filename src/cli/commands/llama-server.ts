@@ -27,6 +27,7 @@ import {
   type EmbeddingModelCatalogEntry,
   type OllamaRegistryGgufSource,
 } from "../../core/api/public/index.js";
+import { productionLlamaServerAutostartDeps, runLlamaServerAutostart } from "./llama-server-autostart.js";
 import {
   formatLlamaServerCommandSheet,
   renderLlamaServerCommands,
@@ -445,6 +446,41 @@ export const llamaServerCommand: CommandModule = {
         (y) => y,
         async () => {
           await runLlamaServerStatus(productionLlamaServerPoolsCommandDeps());
+        },
+      )
+      .command(
+        "autostart",
+        "Install, remove or inspect the login agent that runs `llama-server ensure --all` at login",
+        (y) =>
+          y
+            .command(
+              "enable",
+              "Install the login agent (launchd / systemd --user / Task Scheduler) and load it",
+              (z) => z,
+              async () => {
+                await runLlamaServerAutostart("enable", productionLlamaServerAutostartDeps());
+              },
+            )
+            .command(
+              "disable",
+              "Unload the login agent and remove it",
+              (z) => z,
+              async () => {
+                await runLlamaServerAutostart("disable", productionLlamaServerAutostartDeps());
+              },
+            )
+            .command(
+              "status",
+              "Print the login agent's artefact, whether it is loaded and whether its node/CLI paths still exist, as JSON",
+              (z) => z,
+              async () => {
+                await runLlamaServerAutostart("status", productionLlamaServerAutostartDeps());
+              },
+            )
+            .demandCommand(1)
+            .strict(),
+        () => {
+          // never reached — yargs delegates to subcommands
         },
       )
       .demandCommand(1)
