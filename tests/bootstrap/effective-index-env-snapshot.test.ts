@@ -79,7 +79,7 @@ describe("buildEffectiveIndexEnvSnapshot", () => {
     const effective = buildEffectiveIndexEnvSnapshot({}, COLLECTION, {});
 
     expect(effective.GIT_ADAPTER).toBe("git");
-    expect(effective.EMBEDDING_PROVIDER).toBe("ollama");
+    expect(effective.EMBEDDING_PROVIDER).toBeUndefined();
     expect(effective.CODEGRAPH_AMBIGUOUS_RESOLVE_MODE).toBe("strict");
   });
 

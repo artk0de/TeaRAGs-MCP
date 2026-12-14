@@ -1,3 +1,4 @@
+import { effectiveEmbeddingProvider } from "../../core/contracts/embedding-provider.js";
 import { ConfigValueInvalidError, ConfigValueMissingError } from "../../core/primitives/errors/index.js";
 import {
   codegraphSchema,
@@ -55,8 +56,9 @@ function validateSchema<T>(
 }
 
 function validateApiKey(embedding: EmbeddingConfig): void {
+  const provider = effectiveEmbeddingProvider(embedding);
   // EMBEDDING_API_KEY is optional for llama-server: a loopback server needs none.
-  if (embedding.provider === "ollama" || embedding.provider === "onnx" || embedding.provider === "llama-server") return;
+  if (provider === "ollama" || provider === "onnx" || provider === "llama-server") return;
 
   const keyMap: Record<string, keyof EmbeddingConfig> = {
     openai: "openaiApiKey",
@@ -68,9 +70,9 @@ function validateApiKey(embedding: EmbeddingConfig): void {
     cohere: "COHERE_API_KEY",
     voyage: "VOYAGE_API_KEY",
   };
-  const keyField = keyMap[embedding.provider];
+  const keyField = keyMap[provider];
   if (keyField && !embedding[keyField]) {
-    throw new ConfigValueMissingError(keyField, envMap[embedding.provider]);
+    throw new ConfigValueMissingError(keyField, envMap[provider]);
   }
 }
 
@@ -140,6 +142,8 @@ function buildEnvInputs(env: EnvReader) {
     cohereApiKey: env("COHERE_API_KEY"),
     voyageApiKey: env("VOYAGE_API_KEY"),
     apiKey: env("EMBEDDING_API_KEY"),
+    llamaServerInstances: env("LLAMA_SERVER_INSTANCES"),
+    llamaServerIdleSeconds: env("LLAMA_SERVER_IDLE_SECONDS"),
     tune: embeddingTune,
   };
 
@@ -322,7 +326,7 @@ export function parseAppConfigZod(source: EnvSource = process.env): {
   validateApiKey(embedding);
 
   if (!inputs.userSetBatchSize) {
-    embedding.tune.batchSize = PROVIDER_BATCH_DEFAULTS[embedding.provider] ?? 1024;
+    embedding.tune.batchSize = PROVIDER_BATCH_DEFAULTS[effectiveEmbeddingProvider(embedding)] ?? 1024;
   }
 
   return {
