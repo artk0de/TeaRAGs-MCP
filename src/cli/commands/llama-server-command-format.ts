@@ -104,7 +104,7 @@ function batchCommandLine(argv: string[]): string {
 }
 
 /** systemd expands `%h` (the user's home), never `~`; `%` itself must be doubled. */
-function systemdExec(argv: string[]): string {
+export function systemdExec(argv: string[]): string {
   return argv
     .map((raw) => {
       const escaped = raw.replace(/%/g, "%%");
@@ -114,7 +114,7 @@ function systemdExec(argv: string[]): string {
     .join(" ");
 }
 
-function xmlEscape(value: string): string {
+export function xmlEscape(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 

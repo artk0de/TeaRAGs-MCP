@@ -147,6 +147,8 @@ export {
   detectLlamaServerBackend,
   downloadLlamaServer,
   LLAMA_SERVER_POOL_LAUNCH_DEFAULTS,
+  LlamaServerAutostartCommandError,
+  LlamaServerAutostartUnsupportedPlatformError,
   LlamaServerPools,
   type LlamaServerPoolThroughputSample,
   productionLlamaServerPoolsDeps,

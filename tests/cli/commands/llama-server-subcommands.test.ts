@@ -119,3 +119,27 @@ describe("production deps factories", () => {
     expect(deps.pools).toBe(poolsMock);
   });
 });
+
+const autostartMock = vi.hoisted(() => ({
+  runLlamaServerAutostart: vi.fn(async () => undefined),
+  productionLlamaServerAutostartDeps: vi.fn(() => ({ fake: "autostart-deps" })),
+}));
+
+vi.mock("../../../src/cli/commands/llama-server-autostart.js", () => autostartMock);
+
+describe("llama-server autostart subcommands wired through yargs", () => {
+  it.each(["enable", "disable", "status"])("autostart %s runs that action over the production deps", async (action) => {
+    await run("llama-server", "autostart", action);
+    expect(autostartMock.runLlamaServerAutostart).toHaveBeenCalledWith(action, { fake: "autostart-deps" });
+  });
+
+  it("autostart without an action is rejected and runs nothing", async () => {
+    await expect(run("llama-server", "autostart")).rejects.toThrow();
+    expect(autostartMock.runLlamaServerAutostart).not.toHaveBeenCalled();
+  });
+
+  it("autostart rejects an unknown action", async () => {
+    await expect(run("llama-server", "autostart", "restart")).rejects.toThrow();
+    expect(autostartMock.runLlamaServerAutostart).not.toHaveBeenCalled();
+  });
+});
