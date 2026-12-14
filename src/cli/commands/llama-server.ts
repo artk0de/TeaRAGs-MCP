@@ -41,6 +41,13 @@ import {
   runLlamaServerInstall,
 } from "./llama-server-install.js";
 import {
+  productionLlamaServerModelsCommandDeps,
+  runLlamaServerModelsList,
+  runLlamaServerModelsPull,
+  runLlamaServerModelsRm,
+  runLlamaServerModelsUsage,
+} from "./llama-server-models.js";
+import {
   parseLlamaServerInstancesFlag,
   productionLlamaServerPoolsCommandDeps,
   runLlamaServerBench,
@@ -239,11 +246,11 @@ function productionCommandDeps(): LlamaServerCommandDeps {
   };
 }
 
-/** `tea-rags llama-server <fetch-model|choose-model|command|install|start|stop|status>` — helpers for the llama-server provider. */
+/** `tea-rags llama-server <fetch-model|choose-model|command|install|start|stop|status|models>` — helpers for the llama-server provider. */
 export const llamaServerCommand: CommandModule = {
   command: "llama-server",
   describe:
-    "Helpers for the llama-server embedding provider (fetch-model, choose-model, command, install, start, stop, status)",
+    "Helpers for the llama-server embedding provider (fetch-model, choose-model, command, install, start, stop, status, models)",
   builder: (yargs: Argv) =>
     yargs
       .command(
@@ -498,6 +505,59 @@ export const llamaServerCommand: CommandModule = {
               (z) => z,
               async () => {
                 await runLlamaServerAutostart("status", productionLlamaServerAutostartDeps());
+              },
+            )
+            .demandCommand(1)
+            .strict(),
+        () => {
+          // never reached — yargs delegates to subcommands
+        },
+      )
+      .command(
+        "models",
+        "Manage the downloaded llama-server GGUFs (list, pull, rm) and show which projects use each (usage)",
+        (models: Argv) =>
+          models
+            .command(
+              "list",
+              "Print every downloaded GGUF with its reference, origin and pool state, as JSON",
+              (y) => y,
+              async () => {
+                await runLlamaServerModelsList(productionLlamaServerModelsCommandDeps());
+              },
+            )
+            .command(
+              "pull <reference>",
+              "Download the llama-server binary and a model's GGUF without starting a pool",
+              (y) =>
+                y.positional("reference", {
+                  type: "string",
+                  demandOption: true,
+                  describe: "Catalog Hugging Face id or Ollama registry reference",
+                }),
+              async (argv) => {
+                await runLlamaServerModelsPull({ reference: argv.reference }, productionLlamaServerModelsCommandDeps());
+              },
+            )
+            .command(
+              "rm <reference>",
+              "Delete a model's GGUF; refused while a pool serves it or a registered project uses it",
+              (y) =>
+                y.positional("reference", {
+                  type: "string",
+                  demandOption: true,
+                  describe: "Reference as models list prints it",
+                }),
+              async (argv) => {
+                await runLlamaServerModelsRm({ reference: argv.reference }, productionLlamaServerModelsCommandDeps());
+              },
+            )
+            .command(
+              "usage",
+              "Print, per llama-server model and pool, the registered projects that use it, as JSON",
+              (y) => y,
+              async () => {
+                await runLlamaServerModelsUsage(productionLlamaServerModelsCommandDeps());
               },
             )
             .demandCommand(1)

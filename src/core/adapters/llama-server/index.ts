@@ -25,6 +25,7 @@ export {
 export {
   LlamaServerAutostartCommandError,
   LlamaServerAutostartUnsupportedPlatformError,
+  LlamaServerModelInUseError,
   LlamaServerPoolBenchError,
   LlamaServerPoolLockTimeoutError,
   LlamaServerPoolProvisionError,
