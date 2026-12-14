@@ -9,6 +9,7 @@
  * model.
  */
 
+import { InfraError } from "../../errors.js";
 import { EmbeddingError, EmbeddingProviderUnavailableError, type ProviderRecoveryWaitReporting } from "../errors.js";
 
 /** Every configured endpoint, peers and fallbacks, stayed unreachable. */
@@ -119,5 +120,28 @@ export class LlamaServerProbeError extends EmbeddingError {
       httpStatus: 503,
       cause: cause instanceof Error ? cause : undefined,
     });
+  }
+}
+
+/**
+ * A managed provider was called while this process is still preparing the
+ * model's llama-server pool and the call's wait budget ran out; the phase tells
+ * the caller how far along it is. Re-exported by `llama-server/pools/errors.ts`.
+ */
+export class LlamaServerPoolProvisioningError extends InfraError {
+  readonly model: string;
+  readonly phase: string;
+  readonly percent?: number;
+
+  constructor(model: string, phase: string, percent?: number) {
+    const progress = percent === undefined ? phase : `${phase} ${percent}%`;
+    super({
+      code: "INFRA_LLAMA_SERVER_POOL_PROVISIONING",
+      message: `llama-server pool for ${model} is not ready yet (${progress})`,
+      hint: `the pool for ${model} is still being prepared (${phase}); retry shortly or run tea-rags llama-server ensure`,
+    });
+    this.model = model;
+    this.phase = phase;
+    this.percent = percent;
   }
 }

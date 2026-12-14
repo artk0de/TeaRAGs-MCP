@@ -71,25 +71,6 @@ export class LlamaServerPoolProvisionError extends InfraError {
   }
 }
 
-/** A request arrived while this process is still preparing the model's pool; the phase tells the caller how far along it is. */
-export class LlamaServerPoolProvisioningError extends InfraError {
-  readonly model: string;
-  readonly phase: string;
-  readonly percent?: number;
-
-  constructor(model: string, phase: string, percent?: number) {
-    const progress = percent === undefined ? phase : `${phase} ${percent}%`;
-    super({
-      code: "INFRA_LLAMA_SERVER_POOL_PROVISIONING",
-      message: `llama-server pool for ${model} is not ready yet (${progress})`,
-      hint: `the pool for ${model} is still being prepared (${phase}); retry shortly or run tea-rags llama-server ensure`,
-    });
-    this.model = model;
-    this.phase = phase;
-    this.percent = percent;
-  }
-}
-
 /** `tea-rags llama-server autostart` has no login-agent mechanism for this platform. */
 export class LlamaServerAutostartUnsupportedPlatformError extends InfraError {
   constructor(platform: string) {
@@ -139,3 +120,6 @@ export class LlamaServerModelInUseError extends InfraError {
     this.projects = users.projects;
   }
 }
+// Declared beside the provider that throws it (a managed provider called
+// before its pool is up), so the embeddings adapter needs no edge into pools.
+export { LlamaServerPoolProvisioningError } from "../../embeddings/llama-server/errors.js";

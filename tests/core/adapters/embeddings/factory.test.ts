@@ -346,6 +346,133 @@ describe("EmbeddingProviderFactory", () => {
       });
     });
 
+    describe("llama-server provider — managed mode", () => {
+      const MANAGED_A = "http://127.0.0.1:31001";
+      const MANAGED_B = "http://127.0.0.1:31002";
+      const paths = { models: "/m", daemonSocket: "/s", daemonPid: "/p" };
+
+      /** globalThis.fetch answering /health and /v1/embeddings on `live` origins, refusing the rest. */
+      function spyLlamaFetch(live: Set<string>) {
+        const fetched: string[] = [];
+        const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+          const url = new URL(input instanceof Request ? input.url : String(input));
+          fetched.push(url.href);
+          if (!live.has(url.origin)) {
+            throw Object.assign(new TypeError("fetch failed"), {
+              cause: Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }),
+            });
+          }
+          if (url.pathname === "/health") return Response.json({ status: "ok" });
+          if (url.pathname === "/v1/embeddings") {
+            const body = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as { input: string[] };
+            return Response.json({
+              object: "list",
+              data: body.input.map((_, index) => ({ object: "embedding", index, embedding: [index, 0.5] })),
+            });
+          }
+          return new Response("Not Found", { status: 404 });
+        });
+        return { spy, fetched };
+      }
+
+      function fakeDispatcher(answers: string[][]) {
+        const models: string[] = [];
+        return {
+          models,
+          ensurePool: vi.fn(async (model: string) => {
+            models.push(model);
+            const endpoints = answers[models.length - 1] ?? [];
+            return {
+              endpoints,
+              outcome: "reused" as const,
+              record: { model, ggufPath: "/g", binary: "/b", instances: [], args: [], startedAt: "" },
+            };
+          }),
+          inFlight: vi.fn(() => undefined),
+        };
+      }
+
+      it("llamaServerManaged builds a provider whose endpoints come from the dispatcher, not EMBEDDING_BASE_URL", async () => {
+        const { spy, fetched } = spyLlamaFetch(new Set([MANAGED_A]));
+        try {
+          const dispatcher = fakeDispatcher([[MANAGED_A]]);
+          const provider = EmbeddingProviderFactory.create(
+            makeConfig({ provider: "llama-server", llamaServerManaged: true, baseUrl: "http://gpu:9999" }),
+            { ...paths, llamaServerDispatcher: dispatcher },
+          );
+
+          const result = await provider.embed("t0");
+
+          expect(provider).toBeInstanceOf(LlamaServerEmbeddings);
+          expect(result.embedding).toHaveLength(2);
+          expect(dispatcher.models).toEqual(["unclemusclez/jina-embeddings-v2-base-code:latest"]);
+          expect(fetched.some((u) => u.startsWith(`${MANAGED_A}/v1/embeddings`))).toBe(true);
+          expect(fetched.some((u) => u.startsWith("http://gpu:9999"))).toBe(false);
+        } finally {
+          spy.mockRestore();
+        }
+      });
+
+      it("a managed outage re-ensures through the dispatcher (no pool-registry revive)", async () => {
+        const live = new Set([MANAGED_A]);
+        const { spy } = spyLlamaFetch(live);
+        try {
+          const dispatcher = fakeDispatcher([[MANAGED_A], [MANAGED_B]]);
+          const provider = EmbeddingProviderFactory.create(
+            makeConfig({
+              provider: "llama-server",
+              llamaServerManaged: true,
+              tune: { ...makeConfig().tune, unavailableRetryMaxWaitMs: 0 },
+            }),
+            { ...paths, llamaServerDispatcher: dispatcher },
+          );
+          await provider.embed("t0");
+          live.delete(MANAGED_A);
+          live.add(MANAGED_B);
+
+          await provider.embed("t1");
+
+          expect(dispatcher.ensurePool).toHaveBeenCalledTimes(2);
+          expect(provider.getBaseUrl?.()).toBe(MANAGED_B);
+        } finally {
+          spy.mockRestore();
+        }
+      });
+
+      it("without the flag the dispatcher is never consulted (external mode as today)", async () => {
+        const { spy, fetched } = spyLlamaFetch(new Set(["http://gpu:8081"]));
+        try {
+          const dispatcher = fakeDispatcher([[MANAGED_A]]);
+          const provider = EmbeddingProviderFactory.create(
+            makeConfig({ provider: "llama-server", baseUrl: "http://gpu:8081" }),
+            { ...paths, llamaServerDispatcher: dispatcher },
+          );
+
+          await provider.embed("t0");
+
+          expect(dispatcher.ensurePool).not.toHaveBeenCalled();
+          expect(provider.getPrimaryBaseUrl?.()).toBe("http://gpu:8081");
+          expect(fetched.some((u) => u.startsWith("http://gpu:8081/v1/embeddings"))).toBe(true);
+        } finally {
+          spy.mockRestore();
+        }
+      });
+
+      it("managed mode without a dispatcher and without a data dir is a typed config error", () => {
+        const error = (() => {
+          try {
+            EmbeddingProviderFactory.create(makeConfig({ provider: "llama-server", llamaServerManaged: true }), paths);
+          } catch (e) {
+            return e as ConfigValueMissingError;
+          }
+          return undefined;
+        })();
+
+        expect(error).toBeInstanceOf(ConfigValueMissingError);
+        expect(error?.message).toContain("dataDir");
+      });
+    });
+
     describe("ONNX provider", () => {
       it("should not require API key", () => {
         const provider = EmbeddingProviderFactory.create(makeConfig({ provider: "onnx" }));

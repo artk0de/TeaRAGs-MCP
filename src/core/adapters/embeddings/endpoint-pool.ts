@@ -85,7 +85,7 @@ export function parseEmbeddingEndpointList(value: string | undefined): string[] 
 
 export class EmbeddingEndpointPool {
   private readonly endpoints: TrackedEmbeddingEndpoint[];
-  private readonly peers: readonly string[];
+  private peers: readonly string[];
   private readonly fallbacks: readonly string[];
   private readonly failoverConsecutiveFailures: number;
   private readonly probeIntervalMs: number;
@@ -137,6 +137,17 @@ export class EmbeddingEndpointPool {
   retire(url: string): void {
     const endpoint = this.find(url);
     if (endpoint) endpoint.retired = true;
+  }
+
+  /**
+   * Swap the peer tier for `urls` (a managed pool that was started or
+   * restarted on other ports). The new peers start healthy with no history;
+   * the fallback tier keeps its state.
+   */
+  replacePeers(urls: readonly string[]): void {
+    this.peers = [...urls];
+    const fallbacks = this.endpoints.filter((e) => e.tier === "fallback");
+    this.endpoints.splice(0, this.endpoints.length, ...this.peers.map((url) => newEndpoint(url, "peer")), ...fallbacks);
   }
 
   /** First healthy active endpoint, else the first configured peer. */
