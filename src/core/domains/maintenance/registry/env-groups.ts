@@ -42,7 +42,7 @@ export { REGISTRY_ENV_GROUPS };
 
 /**
  * Does this registry env key describe the operator's BACKENDS — the embedding
- * service and its vector space (`EMBEDDING_*`, `OLLAMA_*`) or the Qdrant
+ * service and its vector space (`EMBEDDING_*`, `OLLAMA_*`, `LLAMA_SERVER_*`) or the Qdrant
  * instance (`QDRANT_*`) — rather than how one project is indexed?
  *
  * That is the whole of what a new project may borrow from an unrelated entry
@@ -53,7 +53,7 @@ export { REGISTRY_ENV_GROUPS };
  * else.
  */
 export function isBackendRegistryEnvKey(canonical: string): boolean {
-  return /^(EMBEDDING|OLLAMA|QDRANT)_/.test(canonical);
+  return /^(EMBEDDING|OLLAMA|LLAMA_SERVER|QDRANT)_/.test(canonical);
 }
 
 /**

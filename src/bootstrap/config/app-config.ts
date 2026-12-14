@@ -2,6 +2,7 @@
  * AppConfig — resolves Zod config slices into the typed AppConfig structure.
  */
 
+import { effectiveEmbeddingProvider } from "../../core/contracts/embedding-provider.js";
 import { ConfigNotInitializedError } from "../../core/primitives/errors/index.js";
 import type { IngestCodeConfig, TrajectoryIngestConfig } from "../../core/types.js";
 import { DEFAULT_CODE_EXTENSIONS, DEFAULT_IGNORE_PATTERNS } from "./defaults.js";
@@ -86,7 +87,7 @@ export function buildAppConfig(zodConfig: ReturnType<typeof parseAppConfigZod>):
     debug: zodConfig.core.debug,
     qdrantUrl: zodConfig.core.qdrantUrl,
     qdrantApiKey: zodConfig.core.qdrantApiKey,
-    embeddingProvider: zodConfig.embedding.provider,
+    embeddingProvider: effectiveEmbeddingProvider(zodConfig.embedding),
     transportMode: zodConfig.core.transportMode,
     httpPort: zodConfig.core.httpPort,
     requestTimeoutMs: zodConfig.core.requestTimeoutMs,

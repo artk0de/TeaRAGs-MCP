@@ -111,8 +111,12 @@ answer forever.
 - **Ollama registry reference**
   (`unclemusclez/jina-embeddings-v2-base-code:latest`, the current default
   model) → `resolveOllamaRegistryGguf` + `downloadVerifiedGguf`. No catalog
-  `window`: the pool starts without a `-c` override and the record keeps
-  `n_ctx_train` read from `/props`.
+  `window`: it is read from the GGUF header (`<arch>.context_length`, the
+  existing `readGgufContextLength` in
+  `adapters/embeddings/llama-server/gguf-metadata.ts`), because `-c`, `-b` and
+  `-ub` are sized from it. A GGUF without that key fails with
+  `no-context-length` (amended 2026-12-14; the first draft started without `-c`
+  and read `n_ctx_train` from `/props`, which leaves `-b`/`-ub` unsized).
 
 The second form is what keeps the fallback in §2 index-compatible: the default
 model's Ollama layer is f16 and the catalog jina entry is Q8_0, so resolving the
@@ -159,6 +163,27 @@ them. URLs never move, so a sleeping pool needs no ensure round trip.
 If (2) holds, the provider's background health timer in managed mode switches to
 `portAcceptsConnection` (TCP only) — otherwise the probes keep the pool awake
 and the unload never happens.
+
+**Measured 2026-12-14** (homebrew llama-server build 11146, macOS arm64,
+`jina-embeddings-v2-base-code` f16 GGUF, `-ngl 99`, `--sleep-idle-seconds 6`;
+script `/tmp/llama-sleep-spike/run.sh`, not committed):
+
+| Phase                                   | RSS    | Latency                     |
+| --------------------------------------- | ------ | --------------------------- |
+| loaded, first embed                     | 405 MB | 102 ms                      |
+| warm embed                              | —      | 21 ms                       |
+| 9 s idle, no probes (slept at 6 s)      | 100 MB | —                           |
+| after `/health` + `/props` while asleep | 100 MB | —                           |
+| wake on `/v1/embeddings`                | 410 MB | 178 ms                      |
+| 12 s of `/health` every 2 s after wake  | 101 MB | (slept 6 s after the embed) |
+
+Answers: (1) sleep frees the weights (~305 MB of 405 MB); (2) `/health` and
+`/props` neither wake the server nor reset its idle clock — the server log shows
+one `exiting sleeping state` per embed request and none per probe; (3) a wake
+costs ~160 ms over a warm request, far inside `requestDeadlineMs`. Decision:
+**`healthWakes: false`** — the managed provider keeps its `/health` probes; no
+TCP-only probe mode. Whether `/props` carries a sleep flag was not visible
+(output truncated); `status` reads `sleeping: null` when the key is absent.
 
 ## 6. Provider integration
 
@@ -210,7 +235,7 @@ managed mode adds no path around it.
 | registry/HF says the model does not exist          | error   | hint lists catalog ids                                                                                |
 | retries exhausted                                  | error   | hint with the manual command (`tea-rags llama-server fetch-model <ref>` / `install`)                  |
 | new model failed, previous model's GGUF is on disk | error   | **never fall back to the previous model** — its vectors would be written into an index of the new one |
-| disk full                                          | error   | partial file deleted; hint names the models directory and its size                                    |
+| disk full                                          | error   | partial file deleted; hint names the target directory                                                 |
 
 Where they show up:
 

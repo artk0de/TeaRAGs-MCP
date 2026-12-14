@@ -36,7 +36,6 @@ export {
   type LlamaServerPoolBenchEmbed,
   type LlamaServerPoolThroughputSample,
 } from "./pools/pool-bench.js";
-export { readGgufContextLength, readGgufContextLengthFromFile } from "./pools/gguf-context-length.js";
 export {
   buildPoolLaunchArgs,
   LlamaServerPools,

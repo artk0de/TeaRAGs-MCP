@@ -624,6 +624,64 @@ path + exists, loaded (macOS `launchctl print gui/<uid>/<label>` code 0; Linux
 - [ ] **Step 5:** commit
       `feat(cli): llama-server autostart agent for the pool dispatcher (<bead>)`.
 
+### Task 12: llama-server binary currency (bd tea-rags-mcp-lfs8e.13)
+
+Owner follow-up, 2026-12-14: keep the managed binary current the way
+`adapters/qdrant/embedded/` keeps Qdrant current (`isBinaryUpToDate`,
+`assertNoDowngrade`, `evictStaleDaemon`, `warnIfStaleBinary`). Runs after Tasks
+2 and 4, before Task 10.
+
+**Files:**
+
+- Modify: `src/core/adapters/llama-server/pools/pool-provisioner.ts`,
+  `pools/pool-dispatcher.ts`, `src/core/adapters/llama-server/binary.ts`
+- Create: `src/core/adapters/llama-server/install/build-currency.ts`
+- Test: new `tests/core/adapters/llama-server/install/build-currency.test.ts`,
+  added blocks in the provisioner and dispatcher tests
+
+**Rules:**
+
+1. Managed binary = the pinned `LLAMA_CPP_BUILD` install
+   (`<dataDir>/llama.cpp/<build>-<backend>`). The provisioner installs it when
+   absent, even when an older managed build or a PATH llama-server exists. An
+   explicit `LLAMA_SERVER_PATH` stays user-owned: used as-is, one warning when
+   its `--version` build differs from the pin.
+2. `ensurePool`: a record whose `binary` or `args` differ from the current
+   pinned binary and `buildPoolLaunchArgs` output is stale → restart it on the
+   same ports with the current binary and args (outcome `"upgraded"`), logged as
+   `[llama-server] pool <model> is stale (binary <old> → <new>); restarting`.
+3. An installed managed build newer than the pin is kept and used, with a
+   warning; never downgrade.
+4. After an upgrade, delete `<build>-<backend>` dirs that no pool record
+   references.
+
+**Interfaces — Produces:**
+
+```ts
+export function parseLlamaCppBuild(dirOrVersion: string): number | null; // "b12032-metal" | "version: 0.5.0 (build 11146, …)" → 12032 | 11146
+export function chooseManagedLlamaServerBuild(
+  installed: string[],
+  pinned: string,
+): { use: string; install: boolean; newerThanPin: boolean };
+export async function pruneUnreferencedLlamaCppBuilds(
+  dataDir: string,
+  referencedBinaries: string[],
+): Promise<string[]>; // removed dirs
+// LlamaServerPoolEnsureOutcome gains "upgraded"
+```
+
+- [ ] **Step 1 (RED):** build parsing (dir name, `--version` output, garbage →
+      null); choice: pinned present → use it, no install; only older → install
+      pinned; newer than pin → use newer, `newerThanPin` (negative: no install);
+      PATH binary ignored for managed mode unless no network install is possible
+      (negative); `LLAMA_SERVER_PATH` used as-is with one warning on build
+      mismatch; dispatcher: stale binary → restart on same ports, outcome
+      `upgraded`; stale args only → same; current record → `reused` (negative);
+      prune keeps referenced dirs (negative) and removes the rest.
+- [ ] **Step 2:** FAIL. **Step 3:** implement. **Step 4:** PASS + tsc + eslint.
+- [ ] **Step 5:** commit
+      `feat(embedding): keep the managed llama-server build current (lfs8e.13)`.
+
 ### Task 10: Documentation
 
 **Files:** `website/docs/` pages that document the llama-server provider and env

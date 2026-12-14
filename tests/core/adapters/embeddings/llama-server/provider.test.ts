@@ -1078,6 +1078,9 @@ describe("LlamaServerEmbeddings", () => {
           {
             fetch: fetch as unknown as typeof globalThis.fetch,
             ...fakeTime().deps,
+            // Hermetic: the default probe TCP-connects to FALLBACK (127.0.0.1:8080),
+            // so any local process on 8080 turned this "gone" endpoint into "busy".
+            portAcceptsConnection: async () => false,
           },
         );
 

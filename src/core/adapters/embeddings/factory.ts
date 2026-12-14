@@ -4,6 +4,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+import { effectiveEmbeddingProvider } from "../../contracts/embedding-provider.js";
 import type { EmbeddingConfig } from "../../contracts/types/config.js";
 import { ConfigValueInvalidError, ConfigValueMissingError } from "../../primitives/errors/index.js";
 import { boundedUnixSocketPath } from "../filesystem/unix-socket-path.js";
@@ -14,12 +15,12 @@ import type { EmbeddingProvider } from "./base.js";
 import { CohereEmbeddings } from "./cohere.js";
 import { EmbeddingEndpointDownVerdictStore } from "./endpoint-down-verdicts.js";
 import { LLAMA_SERVER_DEFAULT_URL, LlamaServerEmbeddings } from "./llama-server/provider.js";
-import { OllamaEmbeddings } from "./ollama.js";
+import { DEFAULT_OLLAMA_EMBEDDING_MODEL, OllamaEmbeddings } from "./ollama.js";
 import { DEFAULT_ONNX_MODEL, OnnxEmbeddings } from "./onnx.js";
 import { OpenAIEmbeddings } from "./openai.js";
 import { VoyageEmbeddings } from "./voyage.js";
 
-export type EmbeddingProviderType = "openai" | "cohere" | "voyage" | "ollama" | "onnx" | "llama-server";
+export type { EmbeddingProviderType } from "../../contracts/types/config.js";
 
 export interface EmbeddingPaths {
   models: string;
@@ -80,7 +81,8 @@ function managedPoolReviver(
 
 export class EmbeddingProviderFactory {
   static create(config: EmbeddingConfig, paths?: EmbeddingPaths): EmbeddingProvider {
-    const { provider, model, dimensions, baseUrl, tune } = config;
+    const { model, dimensions, baseUrl, tune } = config;
+    const provider = effectiveEmbeddingProvider(config);
 
     const rateLimitConfig = {
       maxRequestsPerMinute: tune.maxRequestsPerMinute,
@@ -130,7 +132,7 @@ export class EmbeddingProviderFactory {
         rejectOllamaEndpointList("EMBEDDING_BASE_URL", baseUrl);
         rejectOllamaEndpointList("EMBEDDING_FALLBACK_URL", config.fallbackBaseUrl);
         return new OllamaEmbeddings(
-          model || "unclemusclez/jina-embeddings-v2-base-code:latest",
+          model || DEFAULT_OLLAMA_EMBEDDING_MODEL,
           dimensions,
           rateLimitConfig,
           baseUrl || "http://localhost:11434",
@@ -141,7 +143,7 @@ export class EmbeddingProviderFactory {
 
       case "llama-server":
         return new LlamaServerEmbeddings(
-          model || "unclemusclez/jina-embeddings-v2-base-code:latest",
+          model || DEFAULT_OLLAMA_EMBEDDING_MODEL,
           dimensions,
           rateLimitConfig,
           baseUrl || LLAMA_SERVER_DEFAULT_URL,

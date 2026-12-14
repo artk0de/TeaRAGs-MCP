@@ -59,7 +59,6 @@ describe("buildRegistryEnvSnapshot", () => {
     const snapshot = buildRegistryEnvSnapshot(bareConfig(), resolveDomainEnvCodeDefaults());
     expect(snapshot).toMatchObject({
       GIT_ADAPTER: "git",
-      EMBEDDING_PROVIDER: "ollama",
       EMBEDDING_DEVICE: "auto",
       OLLAMA_LEGACY_API: "false",
       OLLAMA_NUM_GPU: "999",
@@ -209,6 +208,7 @@ describe("buildRegistryEnvSnapshot", () => {
       userSetDeleteConcurrency: true,
     };
     cfg.embedding = embeddingSchema.parse({
+      provider: "ollama",
       dimensions: "768",
       tune: { minBatchSize: "8", maxRequestsPerMinute: "600" },
     });
@@ -258,6 +258,28 @@ describe("buildRegistryEnvSnapshot", () => {
  * lets the embed concurrency climb to an implicit ceiling, explicit is a hard
  * cap — so a registry round trip must never turn one into the other.
  */
+describe("buildRegistryEnvSnapshot — provider auto-detect and llama-server pool env", () => {
+  it("omits EMBEDDING_PROVIDER when the provider is unset, so the registry never pins an auto-detect", () => {
+    const snapshot = buildRegistryEnvSnapshot(bareConfig(), resolveDomainEnvCodeDefaults());
+    expect(snapshot).not.toHaveProperty("EMBEDDING_PROVIDER");
+  });
+
+  it("records an explicitly configured provider", () => {
+    const cfg = bareConfig();
+    cfg.embedding = embeddingSchema.parse({ provider: "llama-server", tune: {} });
+    const snapshot = buildRegistryEnvSnapshot(cfg, resolveDomainEnvCodeDefaults());
+    expect(snapshot.EMBEDDING_PROVIDER).toBe("llama-server");
+  });
+
+  it("emits LLAMA_SERVER_INSTANCES and LLAMA_SERVER_IDLE_SECONDS when set", () => {
+    const cfg = bareConfig();
+    cfg.embedding = embeddingSchema.parse({ llamaServerInstances: "4", llamaServerIdleSeconds: "-1", tune: {} });
+    const snapshot = buildRegistryEnvSnapshot(cfg, resolveDomainEnvCodeDefaults());
+    expect(snapshot.LLAMA_SERVER_INSTANCES).toBe("4");
+    expect(snapshot.LLAMA_SERVER_IDLE_SECONDS).toBe("-1");
+  });
+});
+
 describe("INGEST_PIPELINE_CONCURRENCY through the registry", () => {
   const bareEnv = (): Record<string, string> => ({ HOME: "/tmp/tea-rags-env-snapshot-test" });
 

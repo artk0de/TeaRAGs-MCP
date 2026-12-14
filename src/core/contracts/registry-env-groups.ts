@@ -41,6 +41,9 @@ const REGISTRY_ENV_GROUP_TABLE = [
   { canonical: "OLLAMA_NUM_GPU", aliases: [], consequence: "runtime" },
   // Whether a missing model is fetched before embedding — never which vectors.
   { canonical: "EMBEDDING_AUTO_PULL", aliases: [], consequence: "runtime" },
+  // Managed llama-server pool size and idle sleep — how vectors are served, never which.
+  { canonical: "LLAMA_SERVER_INSTANCES", aliases: [], consequence: "runtime" },
+  { canonical: "LLAMA_SERVER_IDLE_SECONDS", aliases: [], consequence: "runtime" },
   // trajectoryGit (parse.ts `trajectoryGit` section). The windows and the
   // session model change the COMPUTED signals; the timeouts, pool sizes and
   // concurrency only change how long computing them takes.

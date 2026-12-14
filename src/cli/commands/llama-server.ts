@@ -16,6 +16,7 @@ import { join } from "node:path";
 import type { Argv, CommandModule } from "yargs";
 
 import {
+  DEFAULT_OLLAMA_EMBEDDING_MODEL,
   downloadEmbeddingModelGguf,
   downloadVerifiedGguf,
   EMBEDDING_MODEL_CATALOG,
@@ -45,9 +46,6 @@ import {
   runLlamaServerStatus,
   runLlamaServerStop,
 } from "./llama-server-pools.js";
-
-/** The model tea-rags embeds with when EMBEDDING_MODEL is unset. */
-const DEFAULT_GGUF_MODEL_REFERENCE = "unclemusclez/jina-embeddings-v2-base-code:latest";
 
 export interface LlamaServerFetchModelArgs {
   /** Ollama registry reference; defaults to EMBEDDING_MODEL, then jina. */
@@ -83,7 +81,7 @@ export async function runLlamaServerFetchModel(
   args: LlamaServerFetchModelArgs,
   deps: LlamaServerFetchModelDeps,
 ): Promise<void> {
-  const reference = args.model ?? deps.env.EMBEDDING_MODEL ?? DEFAULT_GGUF_MODEL_REFERENCE;
+  const reference = args.model ?? deps.env.EMBEDDING_MODEL ?? DEFAULT_OLLAMA_EMBEDDING_MODEL;
   const catalogEntry = (deps.catalog ?? EMBEDDING_MODEL_CATALOG).find((entry) => entry.id === reference);
   if (catalogEntry !== undefined) {
     const { gguf } = catalogEntry;
@@ -207,7 +205,7 @@ function localGgufCandidate(
 export async function runLlamaServerCommand(args: LlamaServerCommandArgs, deps: LlamaServerCommandDeps): Promise<void> {
   const localOs = llamaServerOsOf(deps.platform);
   const os = args.os ?? localOs;
-  const model = args.model ?? deps.env.EMBEDDING_MODEL ?? DEFAULT_GGUF_MODEL_REFERENCE;
+  const model = args.model ?? deps.env.EMBEDDING_MODEL ?? DEFAULT_OLLAMA_EMBEDDING_MODEL;
   const gguf = isGgufPath(model) ? undefined : await resolveOllamaRegistryGguf(model, { fetch: deps.fetch });
   const modelContextLength = await deps.readGgufContextLength(localGgufCandidate(model, gguf, deps));
   const sheet = renderLlamaServerCommands({

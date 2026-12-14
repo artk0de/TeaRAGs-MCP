@@ -31,8 +31,17 @@ export interface EmbeddingTuneConfig {
   static: boolean;
 }
 
+/** The embedding backends tea-rags can talk to. */
+export type EmbeddingProviderType = "openai" | "cohere" | "voyage" | "ollama" | "onnx" | "llama-server";
+
 export interface EmbeddingConfig {
-  provider: "ollama" | "openai" | "cohere" | "voyage" | "onnx" | "llama-server";
+  /**
+   * EMBEDDING_PROVIDER. Undefined when the operator left it unset: the
+   * provider auto-detect (`resolveEmbeddingProviderChoice`) decides, and
+   * readers that need a concrete backend before that use
+   * `effectiveEmbeddingProvider`.
+   */
+  provider?: EmbeddingProviderType;
   model?: string;
   dimensions?: number;
   device: string;
@@ -49,6 +58,15 @@ export interface EmbeddingConfig {
   voyageApiKey?: string;
   /** EMBEDDING_API_KEY: sent as `Authorization: Bearer <key>` to every endpoint. llama-server-only (`--api-key`). */
   apiKey?: string;
+  /**
+   * Set by the provider auto-detect, never by env: tea-rags starts and owns
+   * the llama-server pool instead of talking to an operator-run server.
+   */
+  llamaServerManaged?: boolean;
+  /** LLAMA_SERVER_INSTANCES: managed pool size — `auto` or an integer ≥ 2. */
+  llamaServerInstances?: number | "auto";
+  /** LLAMA_SERVER_IDLE_SECONDS: idle seconds before a managed instance sleeps; -1 disables. */
+  llamaServerIdleSeconds?: number;
   tune: EmbeddingTuneConfig;
 }
 

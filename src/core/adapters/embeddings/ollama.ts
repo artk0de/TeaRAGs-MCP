@@ -188,6 +188,9 @@ interface NativeBatchBound {
   recoveryBudgetMs: number;
 }
 
+/** The model tea-rags embeds with when EMBEDDING_MODEL is unset (Ollama reference; llama-server fetches its GGUF). */
+export const DEFAULT_OLLAMA_EMBEDDING_MODEL = "unclemusclez/jina-embeddings-v2-base-code:latest";
+
 export class OllamaEmbeddings implements EmbeddingProvider {
   /** The model embed calls carry — the quantized tag once provisioning switched to it. */
   private model: string;
@@ -252,7 +255,7 @@ export class OllamaEmbeddings implements EmbeddingProvider {
   onRecoveryWait?: (event: OllamaRecoveryWaitEvent) => void;
 
   constructor(
-    model = "unclemusclez/jina-embeddings-v2-base-code:latest",
+    model = DEFAULT_OLLAMA_EMBEDDING_MODEL,
     dimensions?: number,
     rateLimitConfig?: RateLimitConfig,
     baseUrl = "http://localhost:11434",

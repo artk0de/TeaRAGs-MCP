@@ -45,7 +45,7 @@ export function parseLlamaServerProps(body: unknown): LlamaServerProps {
 }
 
 export interface FetchLlamaServerPropsOptions {
-  fetch: typeof fetch;
+  fetch: (input: string, init?: RequestInit) => Promise<Response>;
   headers?: Record<string, string>;
   timeoutMs?: number;
 }
