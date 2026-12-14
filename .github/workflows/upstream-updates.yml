@@ -1,0 +1,81 @@
+name: Upstream updates
+
+# Weekly report of new upstream releases of the external dependencies tea-rags
+# pins (bd tea-rags-mcp-kle2m). Keeps ONE open issue titled "Upstream updates":
+# created or refreshed while any pin is behind, closed once every pin is current.
+# A run where some lookups failed but nothing is known to be behind only
+# refreshes an already-open issue — it never closes or opens one on missing data.
+
+on:
+  schedule:
+    - cron: "17 6 * * 1" # Mondays 06:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: upstream-updates
+  cancel-in-progress: false
+
+jobs:
+  report:
+    name: Check pinned upstream versions
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version-file: .tool-versions
+          cache: "npm"
+
+      # Only tsx is needed to run the script; skip the native grammar / postinstall builds.
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Check upstream versions
+        id: check
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm run -s check:upstream > upstream-report.md
+
+      - name: Show report
+        run: cat upstream-report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upsert the "Upstream updates" issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          HAS_UPDATES: ${{ steps.check.outputs.has_updates }}
+          HAS_FAILURES: ${{ steps.check.outputs.has_failures }}
+        run: |
+          set -euo pipefail
+          title="Upstream updates"
+          gh label create upstream --color 0e8a16 \
+            --description "New upstream release of a pinned external dependency" --force
+
+          number="$(gh issue list --state open --label upstream --limit 100 --json number,title \
+            --jq "map(select(.title == \"$title\")) | first | .number // empty")"
+
+          if [ "$HAS_UPDATES" = "true" ]; then
+            if [ -n "$number" ]; then
+              gh issue edit "$number" --body-file upstream-report.md
+            else
+              gh issue create --title "$title" --label upstream --body-file upstream-report.md
+            fi
+          elif [ "$HAS_FAILURES" = "true" ]; then
+            if [ -n "$number" ]; then
+              gh issue edit "$number" --body-file upstream-report.md
+            fi
+          elif [ -n "$number" ]; then
+            {
+              echo "Every pinned upstream dependency is current as of $(date -u +%Y-%m-%d)."
+              echo
+              cat upstream-report.md
+            } > close-comment.md
+            gh issue close "$number" --comment "$(cat close-comment.md)"
+          fi
