@@ -24,6 +24,7 @@ export type {
 } from "./types/filter-preset.js";
 export * from "./signal-utils.js";
 export * from "./provider-selector.js";
+export * from "./embedding-provider.js";
 export * from "./codegraph-payload.js";
 export { createIdentifierRecord, identifierEntry } from "./identifier-record.js";
 export type { RegistryEnvCanonicalKey } from "./registry-env-groups.js";

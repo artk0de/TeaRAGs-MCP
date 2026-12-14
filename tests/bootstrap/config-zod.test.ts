@@ -255,7 +255,7 @@ describe("parseAppConfigZod", () => {
       const { parseAppConfigZod } = await freshImport();
       const { embedding } = parseAppConfigZod();
 
-      expect(embedding.provider).toBe("ollama");
+      expect(embedding.provider).toBeUndefined();
       expect(embedding.model).toBeUndefined();
       expect(embedding.dimensions).toBeUndefined();
       expect(embedding.baseUrl).toBeUndefined();
@@ -354,7 +354,7 @@ describe("parseAppConfigZod", () => {
       const { parseAppConfigZod } = await freshImport();
       const { embedding } = parseAppConfigZod();
 
-      expect(embedding.provider).toBe("ollama");
+      expect(embedding.provider).toBeUndefined();
       expect(embedding.tune.batchSize).toBe(1024);
     });
 
@@ -699,7 +699,7 @@ describe("parseAppConfigZod", () => {
       const { parseAppConfigZod } = await freshImport();
       const { embedding } = parseAppConfigZod();
 
-      expect(embedding.provider).toBe("ollama");
+      expect(embedding.provider).toBeUndefined();
       expect(embedding.baseUrl).toBe("http://box:11434");
     });
 
@@ -719,6 +719,63 @@ describe("parseAppConfigZod", () => {
       expect(embedding.baseUrl).toBe("https://api.openai.com");
       expect(embedding.openaiApiKey).toBe("sk-test");
     });
+  });
+});
+
+describe("parseAppConfigZod — llama-server pool env", () => {
+  let originalEnv: NodeJS.ProcessEnv;
+  beforeEach(() => {
+    originalEnv = { ...process.env };
+    for (const key of ["EMBEDDING_PROVIDER", "LLAMA_SERVER_INSTANCES", "LLAMA_SERVER_IDLE_SECONDS"]) {
+      delete process.env[key];
+    }
+  });
+  afterEach(() => {
+    process.env = originalEnv;
+  });
+
+  it("leaves the provider undefined when EMBEDDING_PROVIDER is unset (auto-detect decides)", async () => {
+    const { parseAppConfigZod } = await freshImport();
+    expect(parseAppConfigZod().embedding.provider).toBeUndefined();
+  });
+
+  it("defaults LLAMA_SERVER_INSTANCES to auto and LLAMA_SERVER_IDLE_SECONDS to 300", async () => {
+    const { parseAppConfigZod } = await freshImport();
+    const { embedding } = parseAppConfigZod();
+    expect(embedding.llamaServerInstances).toBe("auto");
+    expect(embedding.llamaServerIdleSeconds).toBe(300);
+  });
+
+  it("accepts LLAMA_SERVER_INSTANCES=auto and an integer of at least 2", async () => {
+    process.env.LLAMA_SERVER_INSTANCES = "auto";
+    let { parseAppConfigZod } = await freshImport();
+    expect(parseAppConfigZod().embedding.llamaServerInstances).toBe("auto");
+
+    process.env.LLAMA_SERVER_INSTANCES = "3";
+    ({ parseAppConfigZod } = await freshImport());
+    expect(parseAppConfigZod().embedding.llamaServerInstances).toBe(3);
+  });
+
+  it.each(["0", "1", "-2", "two", "2.5"])("rejects LLAMA_SERVER_INSTANCES=%s", async (value) => {
+    process.env.LLAMA_SERVER_INSTANCES = value;
+    const { parseAppConfigZod } = await freshImport();
+    expect(() => parseAppConfigZod()).toThrow(/Invalid value.*for configuration field "embedding"/i);
+  });
+
+  it("accepts LLAMA_SERVER_IDLE_SECONDS=-1 (idle sleep disabled) and a positive integer", async () => {
+    process.env.LLAMA_SERVER_IDLE_SECONDS = "-1";
+    let { parseAppConfigZod } = await freshImport();
+    expect(parseAppConfigZod().embedding.llamaServerIdleSeconds).toBe(-1);
+
+    process.env.LLAMA_SERVER_IDLE_SECONDS = "60";
+    ({ parseAppConfigZod } = await freshImport());
+    expect(parseAppConfigZod().embedding.llamaServerIdleSeconds).toBe(60);
+  });
+
+  it.each(["-2", "abc", "1.5"])("rejects LLAMA_SERVER_IDLE_SECONDS=%s", async (value) => {
+    process.env.LLAMA_SERVER_IDLE_SECONDS = value;
+    const { parseAppConfigZod } = await freshImport();
+    expect(() => parseAppConfigZod()).toThrow(/Invalid value.*for configuration field "embedding"/i);
   });
 });
 

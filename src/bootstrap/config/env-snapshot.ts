@@ -81,6 +81,8 @@ export function buildRegistryEnvSnapshot(
 
   put("GIT_ADAPTER", vcs.adapter);
 
+  // Only an explicit provider: an auto-detected one is never pinned, or a
+  // zero-config project would replay it and never auto-detect again.
   put("EMBEDDING_PROVIDER", embedding.provider);
   put("EMBEDDING_DIMENSIONS", embedding.dimensions);
   put("EMBEDDING_DEVICE", embedding.device);
@@ -88,6 +90,8 @@ export function buildRegistryEnvSnapshot(
   put("OLLAMA_NUM_GPU", embedding.ollamaNumGpu);
   put("OLLAMA_QUANTIZATION", embedding.ollamaQuantization);
   put("EMBEDDING_AUTO_PULL", embedding.autoPull);
+  put("LLAMA_SERVER_INSTANCES", embedding.llamaServerInstances);
+  put("LLAMA_SERVER_IDLE_SECONDS", embedding.llamaServerIdleSeconds);
 
   put("TRAJECTORY_GIT_ENABLED", trajectoryGit.enabled);
   put("TRAJECTORY_GIT_LOG_MAX_AGE_MONTHS", trajectoryGit.logMaxAgeMonths);

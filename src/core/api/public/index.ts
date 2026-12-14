@@ -277,6 +277,7 @@ export {
   type OllamaRegistryGgufSource,
 } from "../../adapters/embeddings/ollama-registry/gguf-source.js";
 export { readGgufContextLength } from "../../adapters/embeddings/llama-server/gguf-metadata.js";
+export { DEFAULT_OLLAMA_EMBEDDING_MODEL } from "../../adapters/embeddings/ollama.js";
 // Pinned Hugging Face GGUFs and the language → model table — `fetch-model`, `choose-model`.
 export {
   catalogEntryFor,

@@ -92,7 +92,8 @@ export const embeddingTuneSchema = z.object({
 });
 
 export const embeddingSchema = z.object({
-  provider: z.enum(["ollama", "openai", "cohere", "voyage", "onnx", "llama-server"]).default("ollama"),
+  /** EMBEDDING_PROVIDER — unset leaves the choice to the provider auto-detect. */
+  provider: z.enum(["ollama", "openai", "cohere", "voyage", "onnx", "llama-server"]).optional(),
   model: z.string().optional(),
   dimensions: optionalPositiveInt,
   device: z.string().optional().default("auto"),
@@ -126,6 +127,22 @@ export const embeddingSchema = z.object({
    * server bound to the LAN should set one. A secret: never persisted.
    */
   apiKey: z.string().optional(),
+  /** LLAMA_SERVER_INSTANCES: managed llama-server pool size — `auto` or an integer ≥ 2. Default `auto`. */
+  llamaServerInstances: z
+    .string()
+    .optional()
+    .default("auto")
+    .refine((raw) => raw === "auto" || (/^\d+$/.test(raw) && Number(raw) >= 2), {
+      message: 'expected "auto" or an integer of at least 2',
+    })
+    .transform((raw): number | "auto" => (raw === "auto" ? "auto" : Number(raw))),
+  /** LLAMA_SERVER_IDLE_SECONDS: idle seconds before a managed instance sleeps; -1 disables. Default 300. */
+  llamaServerIdleSeconds: z
+    .string()
+    .optional()
+    .default("300")
+    .refine((raw) => /^(-1|\d+)$/.test(raw), { message: "expected a non-negative integer or -1" })
+    .transform(Number),
   tune: embeddingTuneSchema,
 });
 

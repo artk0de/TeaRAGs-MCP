@@ -21,6 +21,7 @@ import { describe, expect, it } from "vitest";
 import {
   ADAPTIVE_DEFAULT_ENV_KEYS,
   DEDICATED_FIELD_ENV_KEYS,
+  isBackendRegistryEnvKey,
   REGISTRY_ENV_ALLOWLIST,
   REGISTRY_ENV_GROUPS,
 } from "../../../../../src/core/domains/maintenance/registry/env-groups.js";
@@ -232,5 +233,27 @@ describe("RegistryEnvGroup.consequence", () => {
       "enrichment:git TRAJECTORY_GIT_LOG_MAX_AGE_MONTHS",
       "enrichment:git TRAJECTORY_GIT_SQUASH_AWARE_SESSIONS",
     ]);
+  });
+});
+
+describe("llama-server pool env groups", () => {
+  it("declares LLAMA_SERVER_INSTANCES and LLAMA_SERVER_IDLE_SECONDS as runtime groups", () => {
+    const byCanonical = new Map(REGISTRY_ENV_GROUPS.map((g) => [g.canonical, g]));
+    expect(byCanonical.get("LLAMA_SERVER_INSTANCES")).toEqual({
+      canonical: "LLAMA_SERVER_INSTANCES",
+      aliases: [],
+      consequence: "runtime",
+    });
+    expect(byCanonical.get("LLAMA_SERVER_IDLE_SECONDS")).toEqual({
+      canonical: "LLAMA_SERVER_IDLE_SECONDS",
+      aliases: [],
+      consequence: "runtime",
+    });
+  });
+
+  it("counts the llama-server pool keys as backend settings a new project may borrow", () => {
+    expect(isBackendRegistryEnvKey("LLAMA_SERVER_IDLE_SECONDS")).toBe(true);
+    expect(isBackendRegistryEnvKey("LLAMA_SERVER_INSTANCES")).toBe(true);
+    expect(isBackendRegistryEnvKey("TRAJECTORY_GIT_ENABLED")).toBe(false);
   });
 });
