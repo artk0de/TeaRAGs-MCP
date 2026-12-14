@@ -5,6 +5,7 @@
  * `findings` keeps what the change introduced; what persists or was resolved
  * is listed compactly in `change`.
  */
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -315,5 +316,77 @@ describe("architecture and norms over one shared production graph (bd tea-rags-m
 
     expect((own[0] as ArchitectureSectionPayload).findings).not.toEqual([]);
     expect(frozen).toEqual(own);
+  });
+});
+
+describe("architecture section change block over a lagging index (bd tea-rags-mcp-8ieb8)", () => {
+  const git = (...args: string[]): string =>
+    execFileSync("git", ["-c", "user.email=t@example.com", "-c", "user.name=t", ...args], {
+      cwd: workTree,
+      encoding: "utf8",
+    }).trim();
+
+  /** Commits the tree as the merge-base and returns its sha. */
+  function commitMergeBase(): string {
+    git("init", "-q");
+    git("add", "-A");
+    git("commit", "-q", "-m", "merge-base");
+    return git("rev-parse", "HEAD");
+  }
+
+  it("does not count as introduced an edge the merge-base already held and the lagging index lacks", async () => {
+    writeUiTree();
+    writeFile("src/core/k.ts", 'import { V } from "../ui/v";\nexport const K = V;\n');
+    const mergeBase = commitMergeBase();
+    // The working diff edits k.ts without touching its import.
+    writeFile("src/core/k.ts", 'import { V } from "../ui/v";\nexport const K = V;\nexport const K2 = 2;\n');
+    const indexLag = { indexedCommit: "older", treeCommit: mergeBase };
+
+    // The index predates the commit that added core/k.ts → ui/v.ts.
+    const payload = await run(
+      await runContext(stableUnstableGraph(), scopeOf(["src/core/k.ts"], { mergeBase }), { indexLag }),
+    );
+
+    expect(payload.change?.introducedCount).toBe(0);
+    expect(payload.change?.nonLocal).toEqual([]);
+    expect(payload.change?.resolved).toEqual([]);
+    expect(payload.findings.filter((f) => f.detector === "stableDependencies" && f.preExisting !== true)).toEqual([]);
+    expect(payload.change).toMatchObject({ indexLag, maybeAlreadyCommitted: true });
+  });
+
+  it("still counts as introduced an edge the diff adds over the merge-base", async () => {
+    writeUiTree();
+    writeFile("src/core/k.ts", "export const K = 1;\n");
+    const mergeBase = commitMergeBase();
+    writeFile("src/core/k.ts", 'import { V } from "../ui/v";\nexport const K = V;\n');
+    const indexLag = { indexedCommit: "older", treeCommit: mergeBase };
+
+    const payload = await run(
+      await runContext(stableUnstableGraph(), scopeOf(["src/core/k.ts"], { mergeBase }), { indexLag }),
+    );
+
+    expect(payload.change?.introducedCount).toBeGreaterThanOrEqual(1);
+    expect(payload.findings.filter((f) => f.detector === "stableDependencies")).not.toEqual([]);
+    expect(payload.change?.persisting.filter((p) => p.family === "stableDependencies")).toEqual([]);
+  });
+
+  it("reads an edge the merge-base dropped and the lagging index still holds as unchanged, not resolved", async () => {
+    writeUiTree();
+    writeFile("src/core/k.ts", "export const K = 1;\n");
+    const mergeBase = commitMergeBase();
+    writeFile("src/core/k.ts", "export const K = 1;\nexport const K2 = 2;\n");
+    const indexLag = { indexedCommit: "older", treeCommit: mergeBase };
+
+    // The index still holds core/k.ts → ui/v.ts, which a commit before the merge-base removed.
+    const payload = await run(
+      await runContext(
+        stableUnstableGraph([edge("src/core/k.ts", "src/ui/v.ts")]),
+        scopeOf(["src/core/k.ts"], { mergeBase }),
+        { indexLag },
+      ),
+    );
+
+    expect(payload.change?.resolved).toEqual([]);
+    expect(payload.change?.introducedCount).toBe(0);
   });
 });

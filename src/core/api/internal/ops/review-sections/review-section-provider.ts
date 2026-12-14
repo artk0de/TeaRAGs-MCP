@@ -159,6 +159,13 @@ export type ReviewTreeChunkReader = (
 export interface ReviewChangeEdges {
   overlay: ReviewEdgeOverlay;
   baseEdges: DiffDetectorBaseEdgeReader | undefined;
+  /**
+   * The same files' merge-base edges as an overlay over the index, in the
+   * index's path space (bd tea-rags-mcp-8ieb8) — the change's base side when
+   * the index was built at another commit than the merge-base. Absent when the
+   * diff base could not be read.
+   */
+  baseOverlay?: ReviewEdgeOverlay;
 }
 
 /** What a section needs to ANSWER, once it has decided it can build. */
