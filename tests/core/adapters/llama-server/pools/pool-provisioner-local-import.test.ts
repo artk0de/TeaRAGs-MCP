@@ -60,7 +60,7 @@ describe("LlamaServerPoolProvisioner — local GGUF imports", () => {
 
     const provisioned = await new LlamaServerPoolProvisioner(d).provision(UNPUBLISHED_ID);
 
-    expect(provisioned.gguf).toEqual({ path: LOCAL_PATH, window: 1024, dimensions: 384 });
+    expect(provisioned.gguf).toEqual({ path: LOCAL_PATH, window: 2048, dimensions: 384 });
     expect(findLocalImport).toHaveBeenCalledWith(UNPUBLISHED_ID);
     expect(d.downloadCatalogGguf).not.toHaveBeenCalled();
     expect(d.resolveOllamaGguf).not.toHaveBeenCalled();
@@ -86,6 +86,22 @@ describe("LlamaServerPoolProvisioner — local GGUF imports", () => {
     expect(provisioned.gguf).toEqual({ path: LOCAL_PATH, window: 512 });
     expect(d.resolveOllamaGguf).not.toHaveBeenCalled();
     expect(d.downloadOllamaGguf).not.toHaveBeenCalled();
+  });
+
+  it("a local import of a catalog id keeps the catalog window, not the GGUF header's", async () => {
+    const d = deps({ findLocalImport: async () => ({ path: LOCAL_PATH, window: 8192 }) });
+
+    const provisioned = await new LlamaServerPoolProvisioner(d).provision(UNPUBLISHED_ID);
+
+    expect(provisioned.gguf.window).toBe(2048);
+  });
+
+  it("negative: a local import of a non-catalog reference serves its GGUF header window", async () => {
+    const d = deps({ findLocalImport: async () => ({ path: LOCAL_PATH, window: 8192 }) });
+
+    const provisioned = await new LlamaServerPoolProvisioner(d).provision("custom-embedder");
+
+    expect(provisioned.gguf.window).toBe(8192);
   });
 
   it("negative: with no import the catalog download runs unchanged and carries no dimensions", async () => {

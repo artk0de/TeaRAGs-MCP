@@ -244,11 +244,13 @@ export class LlamaServerPoolProvisioner {
    */
   private async provisionGguf(model: string): Promise<LlamaServerProvisionedModel["gguf"]> {
     const entry = this.catalog.find((candidate) => candidate.id === model);
-    // A hand-imported GGUF wins and never downloads; a catalog id's width rides along for the post-start check.
+    // A hand-imported GGUF wins and never downloads. For a catalog id the catalog window (what its
+    // indexes were built against) beats the header's, and its width rides along for the post-start check.
     const localImport = await this.deps.findLocalImport?.(model);
     if (localImport !== undefined) {
-      const { path, window } = localImport;
-      return entry === undefined ? { path, window } : { path, window, dimensions: entry.dimensions };
+      const { path } = localImport;
+      if (entry === undefined) return { path, window: localImport.window };
+      return { path, window: entry.window, dimensions: entry.dimensions };
     }
     if (entry !== undefined) {
       this.deps.onEvent?.({ phase: "downloading", model });
