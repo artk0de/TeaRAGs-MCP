@@ -203,7 +203,10 @@ binary and the model, starts the pool and keeps it running.
   `300`, `-1` disables) an instance unloads its weights through llama.cpp
   `--sleep-idle-seconds`. It keeps its port, and the next request wakes it in
   about 160 ms.
-- **MCP startup.** The MCP server ensures the managed pool in the background.
+- **MCP startup.** The MCP server starts, in the background, only the managed
+  pools that registered projects resolve to (the `llama-server ensure --all`
+  set). A zero-config default model is provisioned on its first embed, not at
+  startup. One-shot CLI commands never start pools eagerly.
 
 **Changing the model.** A changed `EMBEDDING_MODEL` loads the new model. If its
 download fails, TeaRAGs reports the failure and does not fall back to the old
