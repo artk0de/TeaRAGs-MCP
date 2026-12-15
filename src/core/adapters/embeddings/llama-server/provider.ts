@@ -79,6 +79,16 @@ export const LLAMA_SERVER_DEFAULT_URL = "http://localhost:8080";
 export const LLAMA_SERVER_REVIVE_REARM_MS = 10 * 60_000;
 
 /**
+ * Managed pool-ensure phases that finish in seconds (reusing or launching a
+ * pool whose binary and model are already on disk). A call waits one out under
+ * the provider's configured wait even when its own budget is shorter — failing
+ * a read-path search on a pool that is merely being checked is the defect
+ * (bd tea-rags-mcp-lfs8e.15). Every other phase (install, download, benchmark)
+ * takes minutes and keeps failing fast on the caller's budget.
+ */
+const LLAMA_SERVER_SHORT_POOL_ENSURE_PHASES: ReadonlySet<string> = new Set(["checking", "starting", "ready"]);
+
+/**
  * Failback probe cadence. Same value as the Ollama provider's primary probe
  * (`PRIMARY_PROBE_INTERVAL_MS` in ollama.ts, kept private there).
  */
@@ -157,7 +167,9 @@ export interface LlamaServerEmbeddingsDeps {
   /**
    * Managed mode: phase of the pool ensure in flight; undefined while there is
    * nothing to report. A call whose recovery budget runs out while it is
-   * defined fails with `LlamaServerPoolProvisioningError` instead of waiting.
+   * defined fails with `LlamaServerPoolProvisioningError` instead of waiting —
+   * except in a short phase (checking / starting / ready), which is waited out
+   * under the configured `unavailableRetryMaxWaitMs`.
    */
   provisioningState?: () => { phase: string; percent?: number } | undefined;
 }
@@ -516,11 +528,16 @@ export class LlamaServerEmbeddings implements EmbeddingProvider {
 
   /**
    * Wait for the first endpoint resolve (shared by every caller). While the
-   * dispatcher reports a provisioning phase, wait at most the call's budget —
+   * dispatcher reports a provisioning phase, wait at most the phase's budget —
    * polled at the recovery base delay, so a cold start never leaves a long
-   * timer behind — then fail with `LlamaServerPoolProvisioningError`. With no
-   * phase to report, plain wait. A failed resolve propagates and the next call
-   * resolves again.
+   * timer behind — then fail with `LlamaServerPoolProvisioningError`. A short
+   * phase (`LLAMA_SERVER_SHORT_POOL_ENSURE_PHASES`) gets the larger of the
+   * call's budget and the configured `unavailableRetryMaxWaitMs`, so a
+   * read-path call with a zero budget still waits out a pool being checked or
+   * started; a long phase gets the call's budget alone. The phase is re-read
+   * every poll, so a wait that begins short and turns long fails as soon as
+   * the call's budget is spent. With no phase to report, plain wait. A failed
+   * resolve propagates and the next call resolves again.
    */
   private async awaitManagedEndpoints(resolve: () => Promise<string[]>, budgetMs: number): Promise<void> {
     const pending = (this.managedEndpointsInFlight ??= this.resolveManagedEndpoints(resolve));
@@ -532,7 +549,10 @@ export class LlamaServerEmbeddings implements EmbeddingProvider {
     for (;;) {
       const state = this.provisioningState?.();
       if (state === undefined) break;
-      const remainingMs = start + budgetMs - this.now();
+      const phaseBudgetMs = LLAMA_SERVER_SHORT_POOL_ENSURE_PHASES.has(state.phase)
+        ? Math.max(budgetMs, this.unavailableRetryMaxWaitMs)
+        : budgetMs;
+      const remainingMs = start + phaseBudgetMs - this.now();
       if (remainingMs <= 0) throw new LlamaServerPoolProvisioningError(this.model, state.phase, state.percent);
       const tick = this.sleep(Math.min(this.unavailableRetryBaseDelayMs, remainingMs)).then(() => false);
       if (await Promise.race([settled, tick])) break;
