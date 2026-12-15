@@ -108,10 +108,10 @@ read as its canonical key. Rejected with an error naming the key and the file:
 
 ### `.contextignore`
 
-`FileScanner#loadIgnorePatterns` and `CodegraphFileExtractor#discover` each read
-the ignore files today, with separate lists. Both move onto one
-`ProjectIgnoreFiles` reader, so the chunker and codegraph always see the same
-file set. Order, lowest precedence first:
+`FileScanner#loadIgnorePatterns` is the one reader of ignore files;
+`CodegraphFileExtractor#discover` receives its matcher as `scannerIgnoreFilter`
+(`FileSignalOptions.ignoreFilter`), so adding the new layer to the scanner keeps
+the chunker and codegraph on the same file set. Order, lowest precedence first:
 
 1. builtin patterns and language contributions (unchanged);
 2. git global excludes and `$GIT_DIR/info/exclude` (unchanged);
@@ -146,7 +146,9 @@ concurrency, timeouts, tuning) describe the process, not the index:
 
 - live runs use the registry value, over project config and env;
 - a declared value that differs prints a drift warning and the run continues on
-  the indexed model:
+  the indexed model. Declared means project config, or the shell env of a CLI
+  index run; an MCP server's spawn env is the server's default for every
+  project, so it is held back silently, as b91f5 does today:
   `declared model X (config.yml), index built with Y — Run: tea-rags index-codebase --project <alias> --force`;
 - endpoints declared for a model the index does not use are dropped with it, as
   `outerEnvForRegistryStamp`'s `identityDiffers` branch does today for the
@@ -340,15 +342,46 @@ alias; collections are chosen per call through `collection`. MCP tools
 shows groups. A group with an unknown member is an error at registration, and an
 alias unregistered later is reported in `degraded` at search time.
 
-## 9. Delivery
+## 9. Collections skill and setup wizard
 
-| Part | Content                                                                                                                                       | Bead               |
-| ---- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
-| 1    | Config dir loader, `.contextignore` relocation + one ignore reader, live / rebuild precedence, identity rule + drift warning, `tea-rags init` | new, child of fl2q |
-| 2    | `collections.yml`, routing, child entries, per-collection index, footprint / worktree cascade, orphan report                                  | fl2q               |
-| 3    | `collection` lists / `*`, federated RRF + dedup + `degraded`, groups                                                                          | a9b3               |
+Plugin sources live in `plugins/<name>/` (`plugin-sources.md`); the packages
+under `.claude-plugin/` are generated.
 
-Parts are sequential: 2 needs 1's loader and precedence; 3 needs 2's children.
+- **Deterministic core — CLI.**
+  `tea-rags collections suggest|add|remove|list --json`. `suggest` proposes
+  collections from the scanned file set (after ignore): a markdown documentation
+  set, agent instruction files (`**/CLAUDE.md`, `**/AGENTS.md`), and a backend /
+  frontend split when top-level directories hold disjoint language majorities.
+  Each proposal carries `include` globs, the file count, and a model from
+  `llama-server choose-model --shares` over that collection's language shares.
+  `add` / `remove` edit `collections.yml` preserving comments; `remove` also
+  offers the orphan cleanup (§4).
+- **Skill `tea-rags:collections`** (`plugins/tea-rags/skills/collections/`):
+  carve out collections on request — runs `suggest`, presents the proposals,
+  applies the chosen ones with `add`, then indexes the new collections. Never
+  writes `collections.yml` by hand.
+- **Setup wizard** (`plugins/tea-rags-setup/skills/install/`): Step 4's plan
+  block gains a `Collections:` line with `suggest`'s proposals (or
+  `none proposed`); the one confirmation gains an `Accept collections` choice;
+  Step 5 applies them with `add` before the index command. Step 2's
+  `scripts/contextignore.mjs` writes `.tea-rags/.contextignore.local` instead of
+  the root file (part 1).
+- **Behavioral evals** (`AGENTS.md` gate) in `.claude-plugin/.benchmarks/`: the
+  skill on a project with docs + agent files; the wizard proposing collections;
+  control — the wizard on a project with no candidates prints `none proposed`
+  and asks nothing extra.
+
+## 10. Delivery
+
+| Part | Content                                                                                                                                                  | Bead               |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ | ------ | ------------------------------------------------------------------ | ----- |
+| 1    | Config dir loader, `.tea-rags/.contextignore` layer (scanner + wizard script), live / rebuild precedence, identity rule + drift warning, `tea-rags init` | new, child of fl2q |
+| 2    | `collections.yml`, routing, child entries, per-collection index, footprint / worktree cascade, orphan report                                             | fl2q               |
+| 2b   | `tea-rags collections suggest                                                                                                                            | add                | remove | list`, skill `tea-rags:collections`, setup wizard step, evals (§9) | ghdvs |
+| 3    | `collection` lists / `*`, federated RRF + dedup + `degraded`, groups                                                                                     | a9b3               |
+
+Parts are sequential: 2 needs 1's loader and precedence; 2b needs 2's
+collections; 3 needs 2's children.
 
 ## BREAKING
 
