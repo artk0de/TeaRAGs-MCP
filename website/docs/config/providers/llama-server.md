@@ -193,7 +193,9 @@ binary and the model, starts the pool and keeps it running.
   to any more are pruned. A binary set through `LLAMA_SERVER_PATH` is yours and
   is used as-is.
 - **Model.** The GGUF is downloaded on first use. `EMBEDDING_MODEL` is either a
-  catalog id or an Ollama registry reference.
+  catalog id or an Ollama registry reference. A model
+  that is neither can be converted to GGUF and registered locally; see
+  [Building and importing your own embedding GGUF](./llama-server-gguf.md).
 - **Instances.** `LLAMA_SERVER_INSTANCES` sets the instances per model. The
   default `auto` benchmarks once and caches the result per model, backend and
   llama.cpp build.
