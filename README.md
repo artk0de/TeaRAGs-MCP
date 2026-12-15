@@ -51,11 +51,15 @@ automatically on first use. For cloud embeddings or an alternative local
 provider, see the
 [installation guide](https://artk0de.github.io/TeaRAGs-MCP/quickstart/installation).
 
-Then ask your agent:
+**Try this first.** Paste the prompt into your connected agent and replace the
+bracketed text with a task from your project.
 
-- _"How does auth work in this project?"_
-- _"Find stable examples of retry logic I can reuse."_
-- _"What might be affected if I change the payment module?"_
+```text
+I need to [describe a small change]. Use TeaRAGs to find up to two
+implementations I could reuse. For each, show the file and symbol,
+who calls it, and what its change and fix history suggests.
+Recommend where to start and explain what you would verify before editing.
+```
 
 ## 🔬 A closer look
 
@@ -131,9 +135,10 @@ harness, not just the search engine.
 
 ### 📊 Refactoring TeaRAGs with TeaRAGs
 
-In TeaRAGs' own development, we measured Claude Code agents before and after a
-program of structural refactoring. This compares development before and after
-structural improvements, rather than search with and without TeaRAGs:
+We used TeaRAGs' architecture and risk detectors to identify structural problems
+in TeaRAGs itself. Coding agents carried out the resulting refactoring. We then
+compared their work on separate feature tasks before and after the refactoring
+to see whether the improved structure made later work cheaper.
 
 | Metric per feature   | Before refactoring |  After | Change |
 | -------------------- | -----------------: | -----: | -----: |
@@ -145,10 +150,25 @@ structural improvements, rather than search with and without TeaRAGs:
 ¹ `input + 2 × cache_write + 0.1 × cache_read + 5 × output`. This is an
 aggregate cost metric, not a separate measurement of output tokens.
 
-These are observations from real development tasks using the same model, not a
-controlled A/B experiment. The working process did not change substantially. The
-`review_changes` check was added after refactoring, so the reductions already
-include its additional overhead.
+<details>
+<summary>📋 How we measured it</summary>
+
+- **Refactoring.** Architecture and risk findings guided the selection of
+  changes. Coding agents carried out the refactoring in October 2026.
+- **Comparison.** We matched merged feature work to Claude Code agent
+  transcripts and kept runs on the same model. The baseline covered September 14
+  through October 4. The follow-up covered October 13–15. We excluded the
+  refactoring tasks themselves from both groups.
+- **Separate tasks.** The two periods contained different feature tasks,
+  independent of the refactoring work. We compared how agents performed on
+  normal development before and after the structural changes. This was an
+  observational comparison across task groups.
+- **What we counted.** We measured elapsed time, agent steps, and token usage
+  from the transcripts. The weighted token cost uses the formula above. The
+  post-refactoring runs include the overhead of the added `review_changes`
+  check.
+
+</details>
 
 **💡 You do not need to keep the whole system in your head. You need to see what
 matters for the change in front of you.**
@@ -312,10 +332,90 @@ architectural rule or an intentional exception can take precedence.
 **The microscope changes what the agent checks, copies, names, and asks a human
 to verify — with evidence attached to each decision.**
 
+<details>
+<summary>🛠️ Real change · a review finding renamed a public DTO</summary>
+
+While working on the `find_cycles` result, TeaRAGs introduced a public DTO named
+`CycleMemberLocation`. The contracts layer already had a type with that name.
+The naming section of `review_changes` flagged a **COLLISION**.
+
+The follow-up renamed the public DTO to `CycleResultMemberLocation`, tying the
+name to the result that owns it. It also updated the field's type and the public
+export. The `memberLocations` field and its response shape stayed the same.
+
+```diff
+-  memberLocations?: CycleMemberLocation[];
++  memberLocations?: CycleResultMemberLocation[];
+
+-export interface CycleMemberLocation extends GraphRowTreeStateField {
++export interface CycleResultMemberLocation extends GraphRowTreeStateField {
+```
+
+[Commit with the review finding and resulting diff](https://github.com/artk0de/TeaRAGs-MCP/commit/9bb551c0a63f36f3b367bddf96cde5a44f64494e).
+
+</details>
+
 ## ❓ What It Answers
 
 <details>
-<summary>Explore questions, evidence, and agent workflows</summary>
+<summary>🏛️ Architecture report · boundaries and hidden coupling in TeaRAGs</summary>
+
+**You:** “Audit the architecture of this repository. Which module boundary would
+you investigate first?”
+
+**Agent** (`architecture-diagnostics`, condensed from the indexed TeaRAGs
+snapshot):
+
+> I'd start with the **Explore facade**. Four of six external importers already
+> use `explore/index.ts`. The API's `declared-visibility-lookup.ts` imports
+> `DeclaredVisibilityIndex` directly from inside the module. The detector marks
+> this bypass **active** because the two files also change together.
+>
+> Before moving anything, I'd check which operations the API needs from
+> `DeclaredVisibilityIndex`. That will help decide whether to expose an existing
+> operation through the facade or make the type part of its contract.
+>
+> Two more findings point to different follow-ups:
+>
+> - **Dependency direction.** Rust vocabulary (instability **0.14**) depends on
+>   resolver strategies (**0.43**) through two file edges. I'd start with
+>   `vocabulary/external-call.ts` and check whether the resolver helpers it uses
+>   belong behind a smaller shared contract.
+> - **Silent coupling.** The tree-sitter chunker and `test-scope-chunks.ts`
+>   changed together **six times** against **0.201 expected** under the report's
+>   model, with no structural edge. I'd inspect those changes for a shared
+>   test-scope contract.
+
+</details>
+
+<details>
+<summary>🎯 Risk assessment · where to spend review time in TeaRAGs</summary>
+
+**You:** “Where would you spend extra review and verification time in TeaRAGs?”
+
+**Agent** (`risk-assessment`, selected findings from the ranking passes and
+source inspection):
+
+> I'd start with **DuckDB read acquisition**. `GraphDbClientPool#acquireRead`
+> has **25 commits** and a **52% bug-fix share**, rated concerning. Its file has
+> **16 incoming dependencies**. The method returns an uncached read-only handle
+> that callers must close. I'd check close behavior and the handling of
+> `DuckDbOpenFailedError` when the driver refuses to attach.
+>
+> **Daemon dispatch** also deserves a focused review. It appears in both the
+> hotspot and technical debt rankings, with **24 commits** and a **13% bug-fix
+> share**, rated healthy. The method handles daemon commands, collection reads,
+> and admitted writes. I'd target verification at the affected branch and check
+> that unknown wire operations still fail predictably.
+>
+> Separately, **`buildRegistryEnvSnapshot`** has **82 outgoing calls** in the
+> structural pass. If the next change touches it, I'd map the relevant
+> configuration paths before choosing where to split it.
+
+</details>
+
+<details>
+<summary>🧭 Explore questions, evidence, and agent workflows</summary>
 
 Ask in plain language. **The plugin routes tasks to relevant skills, tools and
 rerank presets** — it ships a decision table that maps intent to the right call,
@@ -400,12 +500,11 @@ class, not a window of N lines. Search by meaning crosses the vocabulary gap
 between the question and the code; BM25 still pins an exact identifier when the
 question names one.
 
-<details>
-<summary>More questions it answers — understand, reuse, change safely, find problems, review</summary>
+### More questions it answers
 
 The right column shows what runs under the hood.
 
-### 🗺️ Understand
+#### 🗺️ Understand
 
 | Ask your agent                                                           | What runs                                                                    |
 | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
@@ -414,7 +513,7 @@ The right column shows what runs under the hood.
 | _"Which modules is this whole app built around?"_                        | `architecturalHub` · `hotMethod` · `hubs` filter                             |
 | _"What was done under ticket #4521?"_                                    | `taskId` filter                                                              |
 
-### ♻️ Reuse and generate
+#### ♻️ Reuse and generate
 
 | Ask your agent                                                          | What runs                                                                            |
 | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
@@ -422,7 +521,7 @@ The right column shows what runs under the hood.
 | _"We have four payment-gateway retries. Which one should I copy?"_      | `proven` — long-lived, stable, low-bug, multi-author · `battleTested` filter         |
 | _"Is there already a helper that rounds money amounts?"_                | `/tea-rags:pattern-search` · `find_similar`                                          |
 
-### 🎯 Change safely
+#### 🎯 Change safely
 
 | Ask your agent                                                                                      | What runs                                                                                                                               |
 | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
@@ -431,7 +530,7 @@ The right column shows what runs under the hood.
 | _"Which code here should never change without a second reviewer?"_                                  | `criticalPath` · `criticalMethod` · `panicZone`, `unstableCore`, `hubs` filters                                                         |
 | _"Which tests cover the behaviour I'm about to change?"_                                            | `/tea-rags:tests-as-context`                                                                                                            |
 
-### 🐛 Find problems
+#### 🐛 Find problems
 
 | Ask your agent                                                                     | What runs                                                                                                                  |
 | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
@@ -441,7 +540,7 @@ The right column shows what runs under the hood.
 | _"Which files in this domain changed most this month?"_                            | `rank_chunks` with `hotspots` and a `modifiedAfter` filter                                                                 |
 | _"What here is dead or abandoned?"_                                                | `deadCandidates` · `abandonedHotspots` filters                                                                             |
 
-### 👥 Review, ownership and audit
+#### 👥 Review, ownership and audit
 
 | Ask your agent                                                | What runs                                                                   |
 | ------------------------------------------------------------- | --------------------------------------------------------------------------- |
@@ -451,9 +550,13 @@ The right column shows what runs under the hood.
 
 </details>
 
-</details>
-
 ## ✨ Features
+
+- 🌐 **Language support** — AST-aware indexing for TypeScript, JavaScript,
+  Python, Ruby, Go, Java, Rust, Swift, Bash, PHP, Kotlin, and Objective-C, plus
+  structure-aware indexing for Markdown and YAML.
+  [Open the language support matrix](#language-support-matrix) for per-language
+  AST, test, and call-graph coverage.
 
 - 📈 **Git- and codegraph-aware ranking** — 23 rerank presets blend churn,
   bug-fix rate, ownership and age with fan-in, PageRank and transitive impact
@@ -461,7 +564,8 @@ The right column shows what runs under the hood.
   filter presets
 - 🕸️ **Call graph** — callers, callees, cycles and A→B paths (`get_callers`,
   `get_callees`, `find_cycles`, `trace_path`) with resolution depth varying by
-  language and driver availability — see [Language Support](#language-support)
+  language and driver availability — see
+  [Language Support](#language-support-matrix)
 - 🏛️ **Architecture report** — Stable Dependencies at component level, imports
   that leak past an adopted facade, files that change together with no edge
   between them, and distance from the main sequence (`get_architecture_report`)
@@ -514,15 +618,20 @@ Pull the code-embedding model:
 ollama pull unclemusclez/jina-embeddings-v2-base-code:latest
 ```
 
-The repository is a plugin marketplace for Claude Code, Codex, Cursor and ZCode.
-Each harness gets `tea-rags` (MCP server, skills, session hooks) and
-`dinopowers` (wrappers over [superpowers](https://github.com/obra/superpowers) —
-install superpowers first).
+**Recommended: use the setup wizard to configure your environment.** The
+`tea-rags-setup` plugin is available for Claude Code, Codex, Cursor, and ZCode.
+It detects your hardware and helps configure the indexing pipeline for your
+environment.
+
+The repository is a plugin marketplace for these four harnesses. Each harness
+gets `tea-rags` (MCP server, skills, session hooks) and `dinopowers` (wrappers
+over [superpowers](https://github.com/obra/superpowers) — install superpowers
+first).
 
 <details>
-<summary><b>Claude Code</b> — plugins plus a setup wizard</summary>
+<summary><b>Claude Code</b></summary>
 
-The wizard detects your hardware and tunes the pipeline:
+Install the setup plugin and run its wizard:
 
 ```text
 /plugin marketplace add artk0de/TeaRAGs-MCP
@@ -541,9 +650,12 @@ The wizard detects your hardware and tunes the pipeline:
 npm install -g tea-rags
 codex plugin marketplace add artk0de/TeaRAGs-MCP --sparse .agents --sparse harness/codex
 # or from a local clone: codex plugin marketplace add <path to the clone>
-codex plugin add tea-rags@tea-rags
-codex plugin add dinopowers@tea-rags      # needs superpowers installed
+codex plugin add tea-rags-setup@tea-rags
 ```
+
+Run `$install` from the setup plugin in a Codex session. To install the main
+plugins manually, use `codex plugin add tea-rags@tea-rags` and
+`codex plugin add dinopowers@tea-rags` (requires Superpowers).
 
 Plugin hooks stay untrusted until reviewed: open `/hooks` once and trust the
 tea-rags and dinopowers hooks (SessionStart digest, SubagentStart block). For a
@@ -558,14 +670,15 @@ plugin-less setup, append `harness/codex/AGENTS.tea-rags.md` to your
 ```bash
 npm install -g tea-rags
 mkdir -p ~/.cursor/plugins/local
-cp -R <path to the clone>/harness/cursor/tea-rags ~/.cursor/plugins/local/tea-rags
-cp -R <path to the clone>/harness/cursor/dinopowers ~/.cursor/plugins/local/dinopowers
+cp -R <path to the clone>/harness/cursor/tea-rags-setup ~/.cursor/plugins/local/tea-rags-setup
 ```
 
 Copy, do not symlink. Then **Reload Window**; enterprise workspaces need "Allow
 Local Plugin Imports". The root `.cursor-plugin/marketplace.json` serves the
 same packages to Cursor builds that add a git repository as a marketplace (not
-yet verified). Details: [`harness/cursor/README.md`](harness/cursor/README.md).
+yet verified). Run `/install` from the setup plugin after reloading. For manual
+installation, copy the `tea-rags` and `dinopowers` plugin directories in the
+same way. Details: [`harness/cursor/README.md`](harness/cursor/README.md).
 
 </details>
 
@@ -591,7 +704,47 @@ Details: [`harness/zcode/README.md`](harness/zcode/README.md).
 </details>
 
 <details>
+<summary><b>Qwen Code</b></summary>
+
+```bash
+npm install -g tea-rags
+qwen extensions link "$(npm root -g)/tea-rags/harness/qwen/tea-rags"
+qwen extensions link "$(npm root -g)/tea-rags/harness/qwen/tea-rags-setup"
+qwen extensions link "$(npm root -g)/tea-rags/harness/qwen/dinopowers"   # optional
+```
+
+Each `harness/qwen/<name>/` folder is one Qwen Code extension
+(`qwen-extension.json` with the `tea-rags server` MCP config; hooks load from
+`hooks/hooks.json`). The link prompt shows the consent surface (MCP server,
+skills, hooks) — review before accepting; `qwen extensions list` confirms. Then
+run the `tea-rags-setup:install` skill in a Qwen Code session. Skills are
+invoked by qualified name (`skill: "tea-rags:<skill>"`). Details:
+[`harness/qwen/README.md`](harness/qwen/README.md).
+
+</details>
+
+<details>
 <summary><b>Any other MCP client</b> (Roo Code, Continue, …)</summary>
+
+Paste this prompt into your agent with the project open:
+
+```text
+Set up TeaRAGs for the current project and MCP client.
+
+Fetch the TeaRAGs-MCP repository from
+https://github.com/artk0de/TeaRAGs-MCP and read
+plugins/tea-rags-setup/skills/install/SKILL.md. Follow that skill using
+the helper scripts from the same checkout. Show me the installation
+plan and wait for my confirmation before applying it.
+
+For the client integration step, use this client's documented MCP
+configuration to register the stdio command `tea-rags server`. Adapt
+the plugin installation and verification steps to this client's
+capabilities. Complete project registration and indexing, then verify
+the index and tell me how to connect or reload the MCP server here.
+```
+
+For manual MCP configuration:
 
 ```bash
 npm install -g tea-rags
@@ -630,27 +783,23 @@ in the
 
 ### 🆚 Compared to other tools
 
-TeaRAGs is not a coding agent. It is the context layer an agent queries, so the
-closest comparisons are the tools that hand a codebase to an LLM. Every
-competitor cell links to that product's own documentation, checked on
-2026-09-23; "—" means the capability is not in those docs.
+This compares the documented codebase workflows of
+[Aider CLI](https://aider.chat/docs/faq.html),
+[Repomix](https://repomix.com/guide/mcp-server), and
+[Sourcegraph MCP](https://sourcegraph.com/docs/api/mcp), checked on 2026-11-11.
+A dash means no equivalent was documented for the interface shown.
 
-|                                                                                                                      | Ranks by git history                                                                                | Semantic search                                         | Call graph                                                                                                               | Serves context over MCP                                                                 | Runs locally                                                                               | Rerank presets |
-| -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | -------------- |
-| **TeaRAGs**                                                                                                          | ✅ churn, bug-fix rate, ownership and age, per file and per chunk                                   | ✅ dense + hybrid (BM25)                                | ✅ callers, callees, cycles, A→B paths                                                                                   | ✅ 28 tools                                                                             | ✅ embedded Qdrant and DuckDB, local embeddings                                            | ✅ 23          |
-| [Aider](https://github.com/Aider-AI/aider)                                                                           | —                                                                                                   | —                                                       | ⚠️ [internal only](https://aider.chat/docs/repomap.html): a file dependency graph ranks the repo map it sends to the LLM | ❌ [not built in — open feature request](https://github.com/Aider-AI/aider/issues/4506) | ✅ [terminal CLI, works with local models](https://github.com/Aider-AI/aider)              | —              |
-| [Repomix](https://github.com/yamadashy/repomix)                                                                      | ⚠️ [orders files by git change count](https://github.com/yamadashy/repomix) inside the packed file  | —                                                       | —                                                                                                                        | ✅ [`repomix --mcp`](https://github.com/yamadashy/repomix)                              | ✅ CLI                                                                                     | —              |
-| [Sourcegraph](https://sourcegraph.com/docs/api/mcp) (incl. [Cody Enterprise](https://sourcegraph.com/docs/cody/faq)) | ⚠️ [commit and diff search](https://sourcegraph.com/docs/api/mcp); no ranking by history documented | ✅ [`nls_search`](https://sourcegraph.com/docs/api/mcp) | ✅ [`go_to_definition`, `find_references`](https://sourcegraph.com/docs/api/mcp)                                         | ✅ [MCP server on Enterprise plans](https://sourcegraph.com/docs/api/mcp)               | ⚠️ [your Sourcegraph instance](https://sourcegraph.com/docs/api/mcp), self-hosted or cloud | —              |
+| Capability                 | **TeaRAGs**                                                                                                                          | Aider CLI                                                                    | Repomix                                                                      | Sourcegraph MCP                     |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ----------------------------------- |
+| **Code discovery**         | Semantic and hybrid search                                                                                                           | Repository map                                                               | Pattern search over packed code                                              | Keyword and natural-language search |
+| **Structural navigation**  | Callers, callees, cycles, and call paths                                                                                             | [Dependency-ranked repo map](https://aider.chat/docs/repomap.html)           | —                                                                            | Definitions and references          |
+| **Git history**            | Rerank code by churn, bug-fix share, ownership, and age                                                                              | Git diffs can be added to chat                                               | [Sort packed files by change count](https://repomix.com/guide/configuration) | Commit and diff search              |
+| **Architecture detectors** | `get_architecture_report` flags dependency direction, facade bypasses, and hidden coupling                                           | —                                                                            | —                                                                            | —                                   |
+| **Change review gate**     | `review_changes` checks a working tree or branch diff for new architecture findings, naming mismatches, and likely missed co-changes | [Runs lint and tests on edits](https://aider.chat/docs/usage/lint-test.html) | —                                                                            | Diff search and revision comparison |
+| **MCP access**             | Local server                                                                                                                         | [Native server requested](https://github.com/Aider-AI/aider/issues/4506)     | Local server                                                                 | Enterprise endpoint                 |
 
-Two names that usually come up here changed shape. Cody Free and Cody Pro shut
-down on 2025-07-23 ([Sourcegraph](https://sourcegraph.com/docs/cody/faq)); Cody
-Enterprise continues and uses Sourcegraph Search as its context source, which is
-why it shares the Sourcegraph row. GitHub ended the Copilot Workspace technical
-preview on 2025-05-30
-([GitHub Next](https://githubnext.com/projects/copilot-workspace/)).
-
-A wider table against other MCP code-search servers (claude-context, serena,
-grepai, …) lives in the
+See [What It Answers](#-what-it-answers) for an architecture report on TeaRAGs
+itself. For more MCP code-search tools, see the
 [comparison guide](https://artk0de.github.io/TeaRAGs-MCP/introduction/comparison).
 
 ## ⚙️ How It Works
@@ -828,8 +977,8 @@ decides how much of the tooling on top of the MCP server you get.
 | Client                                          | MCP tools                                                | Routing guide (`tea-rags://guide/*`)      | Skills (`/tea-rags:*`) and `dinopowers` | Setup wizard                 |
 | ----------------------------------------------- | -------------------------------------------------------- | ----------------------------------------- | --------------------------------------- | ---------------------------- |
 | **Claude Code**                                 | ✅ stdio                                                 | ✅ plus the plugin's routing rules        | ✅ plugins                              | ✅ `/tea-rags-setup:install` |
-| **Codex CLI**                                   | ✅ stdio                                                 | ✅ plus the plugin's core skill and hooks | ✅ plugins (`$name` skills)             | — manual install             |
-| **Cursor**                                      | ✅ stdio                                                 | ✅ plus the plugin's sessionStart digest  | ✅ plugins (`/name` skills)             | — manual install             |
+| **Codex CLI**                                   | ✅ stdio                                                 | ✅ plus the plugin's core skill and hooks | ✅ plugins (`$name` skills)             | ✅ `$install`                |
+| **Cursor**                                      | ✅ stdio                                                 | ✅ plus the plugin's sessionStart digest  | ✅ plugins (`/name` skills)             | ✅ `/install`                |
 | **ZCode**                                       | ✅ stdio                                                 | ✅ plus the plugin's SessionStart hooks   | ✅ plugins (`tea-rags:name` skills)     | ✅ `tea-rags-setup:install`  |
 | **Other stdio clients** (Roo Code, Continue, …) | ✅ `tea-rags server`                                     | ✅ where the client reads MCP resources   | —                                       | — manual install             |
 | **HTTP clients**                                | ✅ `tea-rags server --http` (Streamable HTTP, port 3000) | ✅ where the client reads MCP resources   | —                                       | — manual install             |
@@ -928,7 +1077,7 @@ is incremental — only changed files are re-embedded.
 graph of varying depth: TypeScript, JavaScript, Ruby, Python, Swift, Go, Java,
 Rust, Bash, Objective-C, PHP, and Kotlin. Markdown is chunked by heading and
 YAML by key path; SQL and JSON fall back to plain character chunks. Per-language
-depth is in [Language Support](#language-support).
+depth is in [Language Support](#language-support-matrix).
 
 **How accurate are the git signals?** They are read from your real history; the
 one heuristic is bug-fix detection. A commit counts as a bug fix when its

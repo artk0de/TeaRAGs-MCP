@@ -6,6 +6,8 @@
 #   claude — UserPromptSubmit → hookSpecificOutput.additionalContext
 #   codex  — UserPromptSubmit → hookSpecificOutput.additionalContext
 #            (generated scripts/turn-routing.txt, Codex dialect)
+#   qwen   — UserPromptSubmit → hookSpecificOutput.additionalContext
+#            (generated scripts/turn-routing.txt, Qwen Code dialect)
 #   cursor — beforeSubmitPrompt has no context channel, so it arms the turn
 #            ({"continue":true}); the turn's first postToolUse delivers the lines
 #            as additional_context (generated scripts/turn-routing.txt).
@@ -21,6 +23,7 @@ hook_of() {
     claude) echo "$ROOT/plugins/tea-rags/scripts/turn-routing.sh" ;;
     codex) echo "$ROOT/harness/codex/tea-rags/scripts/turn-routing.sh" ;;
     cursor) echo "$ROOT/harness/cursor/tea-rags/scripts/turn-routing.sh" ;;
+    qwen) echo "$ROOT/harness/qwen/tea-rags/scripts/turn-routing.sh" ;;
   esac
 }
 run() { # <harness> <json> [hook path]
@@ -76,6 +79,13 @@ done
 TXT="$ROOT/harness/codex/tea-rags/scripts/turn-routing.txt"
 [ -s "$TXT" ] && ! grep -q 'default code search tool' "$TXT" && grep -qF "shell rg -l --hidden --glob '!.git'" "$TXT"
 note $? "codex: turn-routing.txt is generated in the Codex dialect (shell rg -l)"
+# Qwen Code: the same channel, its own dialect (grep_search tool / read_file tool roles).
+QTXT="$ROOT/harness/qwen/tea-rags/scripts/turn-routing.txt"
+[ -s "$QTXT" ] && ! grep -q 'default code \(search\|read\) tool' "$QTXT" && grep -qF "grep_search tool" "$QTXT" && grep -qF "read_file tool" "$QTXT"
+note $? "qwen: turn-routing.txt is generated in the Qwen Code dialect (grep_search/read_file tools)"
+run qwen '{"hook_event_name":"UserPromptSubmit","session_id":"s1"}'
+[ "$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.additionalContext // empty')" = "$(cat "$QTXT")" ]
+note $? "qwen: injects its generated turn-routing.txt unchanged"
 # bd tea-rags-mcp-onli7: the Claude Code package names its own search tool, not the role.
 run claude '{"hook_event_name":"UserPromptSubmit","session_id":"s1"}' "$ROOT/.claude-plugin/tea-rags/scripts/turn-routing.sh"
 CTX=$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.additionalContext // empty' 2>/dev/null)
@@ -110,8 +120,12 @@ UJ="$ROOT/harness/cursor/tea-rags/hooks/hooks.json"
 jq -e '.hooks.beforeSubmitPrompt[] | select(.command | test("turn-routing.sh\"? --harness cursor"))' "$UJ" >/dev/null \
   && jq -e '.hooks.postToolUse[] | select(.command | test("turn-routing.sh\"? --harness cursor"))' "$UJ" >/dev/null
 note $? "cursor: beforeSubmitPrompt + postToolUse wire turn-routing"
-cmp -s "$(hook_of claude)" "$(hook_of codex)" && cmp -s "$(hook_of claude)" "$(hook_of cursor)"
-note $? "one script: Codex and Cursor ship the plugin's turn-routing.sh byte-identical"
+QJ="$ROOT/harness/qwen/tea-rags/hooks/hooks.json"
+jq -e '.hooks.UserPromptSubmit[].hooks[] | select(.command | test("turn-routing.sh\"? --harness qwen"))' "$QJ" >/dev/null
+note $? "qwen: UserPromptSubmit wires turn-routing"
+cmp -s "$(hook_of claude)" "$(hook_of codex)" && cmp -s "$(hook_of claude)" "$(hook_of cursor)" \
+  && cmp -s "$(hook_of claude)" "$(hook_of qwen)"
+note $? "one script: Codex, Cursor and Qwen Code ship the plugin's turn-routing.sh byte-identical"
 
 rm -rf "$STATE"
 echo "passed=$PASS failed=$FAIL"

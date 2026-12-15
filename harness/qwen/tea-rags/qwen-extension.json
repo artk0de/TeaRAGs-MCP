@@ -1,0 +1,12 @@
+{
+  "name": "tea-rags",
+  "displayName": "TeaRAGs",
+  "version": "0.55.20",
+  "description": "Data-driven code generation strategies powered by TeaRAGs git signals",
+  "mcpServers": {
+    "tea-rags": {
+      "command": "tea-rags",
+      "args": ["server"]
+    }
+  }
+}

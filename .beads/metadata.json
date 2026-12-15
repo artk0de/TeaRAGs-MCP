@@ -2,6 +2,7 @@
   "database": "dolt",
   "backend": "dolt",
   "dolt_mode": "server",
+  "dolt_server_port": 55869,
   "dolt_database": "tea_rags_mcp",
   "project_id": "5256ca62-d320-4ec8-a31d-31482aea3394"
 }
