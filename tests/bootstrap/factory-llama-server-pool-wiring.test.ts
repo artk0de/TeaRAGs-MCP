@@ -151,16 +151,16 @@ describe("createAppContext wires the managed llama-server pool (bd tea-rags-mcp-
     vi.unstubAllGlobals();
   });
 
-  it("auto-detects once, starts the managed pool in the background, and is ready before it settles", async () => {
+  it("auto-detects once and, even in the MCP server, never starts the ambient managed pool at startup", async () => {
     const ctx = await createAppContext(makeConfig(), { eagerManagedPoolStart: true });
 
     const urls = vi.mocked(fetch).mock.calls.map((c) => (typeof c[0] === "string" ? c[0] : (c[0] as URL).href));
     expect(urls.filter((u) => u.endsWith("/props"))).toHaveLength(1);
     expect(urls.filter((u) => u.endsWith("/api/tags"))).toHaveLength(1);
-    // The eager ensure plus the provider's own model-info resolve; the real
-    // dispatcher single-flights them into one cold start.
-    expect(pool.ensurePool).toHaveBeenCalled();
-    expect(new Set(pool.ensurePool.mock.calls.map((c) => (c as unknown[])[0])).size).toBe(1);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    // Owner decision 2026-12-15: the ambient model provisions on its first embed;
+    // the server starts only registered projects' pools (none registered here).
+    expect(pool.ensurePool).not.toHaveBeenCalled();
     expect(ctx.app).toBeDefined();
     await ctx.cleanup?.();
   });

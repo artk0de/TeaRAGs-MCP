@@ -9,19 +9,16 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { parseAppConfigZod } from "../../bootstrap/config/index.js";
-import { resolveEmbeddingProviderChoice } from "../../bootstrap/embedding-provider-choice.js";
+import { listRegisteredLlamaServerManagedModels } from "../../bootstrap/llama-server-managed-models.js";
 import {
   benchPoolThroughput,
   chooseInstanceCount,
-  CollectionRegistry,
   createLlamaServerPoolBenchEmbed,
   defaultPoolBenchMaxInstances,
   fetchLlamaServerProps,
   LlamaServerPools,
   productionLlamaServerPoolDispatcher,
   productionLlamaServerPoolsDeps,
-  resolveRegistryEnv,
-  type CollectionEntry,
   type LlamaServerPoolDispatcher,
   type LlamaServerPoolProvisionEvent,
   type LlamaServerPoolThroughputSample,
@@ -241,36 +238,11 @@ export function createLlamaServerProvisionProgressPrinter(
   };
 }
 
-export interface LlamaServerManagedModelsDeps {
-  entries: () => CollectionEntry[];
-  /** The entry's registry env replayed over nothing — the project's own stamp. */
-  resolveEnv: (entry: CollectionEntry) => Record<string, string>;
-  /** Provider auto-detect for a provider-unset project's model (8080 `/props`, then Ollama). */
-  choose: (model: string) => Promise<{ llamaServerManaged?: boolean }>;
-}
-
-/**
- * Distinct models of the registered projects whose embeddings come from a
- * managed pool: an explicit `llama-server` without `EMBEDDING_BASE_URL`, or no
- * provider at all when the auto-detect (asked once per distinct model) says
- * managed. Ollama, remote APIs and an external llama-server are skipped.
- */
-export async function listLlamaServerManagedModels(deps: LlamaServerManagedModelsDeps): Promise<string[]> {
-  const managed = new Set<string>();
-  const autoDetect = new Set<string>();
-  for (const entry of deps.entries()) {
-    const env = deps.resolveEnv(entry);
-    const model = env.EMBEDDING_MODEL ?? DEFAULT_OLLAMA_EMBEDDING_MODEL;
-    const provider = env.EMBEDDING_PROVIDER;
-    if (provider === undefined) autoDetect.add(model);
-    else if (provider === "llama-server" && !env.EMBEDDING_BASE_URL) managed.add(model);
-  }
-  for (const model of autoDetect) {
-    if (managed.has(model)) continue;
-    if ((await deps.choose(model)).llamaServerManaged === true) managed.add(model);
-  }
-  return [...managed];
-}
+// The managed-model set is shared with the MCP server's startup (bd tea-rags-mcp-lfs8e.8).
+export {
+  listLlamaServerManagedModels,
+  type LlamaServerManagedModelsDeps,
+} from "../../bootstrap/llama-server-managed-models.js";
 
 /** The real dispatcher (LLAMA_SERVER_INSTANCES / LLAMA_SERVER_IDLE_SECONDS from the env) and the registry, read-only. */
 export function productionLlamaServerEnsureCommandDeps(): LlamaServerEnsureCommandDeps {
@@ -279,7 +251,6 @@ export function productionLlamaServerEnsureCommandDeps(): LlamaServerEnsureComma
     process.stderr.write(`${line}\n`);
   };
   const { embedding } = parseAppConfigZod(process.env);
-  const codeDefaults = parseAppConfigZod({ HOME: process.env.HOME, PATH: process.env.PATH }).embedding;
   return {
     dispatcher: productionLlamaServerPoolDispatcher({
       dataDir,
@@ -289,16 +260,7 @@ export function productionLlamaServerEnsureCommandDeps(): LlamaServerEnsureComma
       idleSeconds: embedding.llamaServerIdleSeconds ?? DEFAULT_LLAMA_SERVER_IDLE_SECONDS,
       onProvisionEvent: createLlamaServerProvisionProgressPrinter(err),
     }),
-    managedModels: async () =>
-      listLlamaServerManagedModels({
-        entries: () => new CollectionRegistry(dataDir).list(),
-        resolveEnv: (entry) => resolveRegistryEnv(entry, {}),
-        choose: async (model) =>
-          resolveEmbeddingProviderChoice(
-            { ...codeDefaults, provider: undefined, baseUrl: undefined, model },
-            { fetch: async (input, init) => fetch(input, init) },
-          ),
-      }),
+    managedModels: async () => listRegisteredLlamaServerManagedModels(dataDir),
     env: process.env,
     out: (line) => process.stdout.write(`${line}\n`),
     err,

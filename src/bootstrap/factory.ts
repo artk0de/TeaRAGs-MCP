@@ -173,6 +173,10 @@ import {
 import { buildEffectiveIndexEnvSnapshot, disabledTrajectoryFamiliesResolver } from "./effective-index-env-snapshot.js";
 import { buildEmbeddingBinding } from "./embedding-binding.js";
 import { resolveEmbeddingProviderChoice } from "./embedding-provider-choice.js";
+import {
+  listRegisteredLlamaServerManagedModels,
+  startRegisteredLlamaServerPools,
+} from "./llama-server-managed-models.js";
 import { embeddingPathsOf, processLlamaServerPoolRuntime } from "./llama-server-pool-runtime.js";
 import { ProjectIngestFactory } from "./project-ingest-factory.js";
 import {
@@ -319,13 +323,16 @@ async function resolveInfrastructure(
   });
 
   const embeddingConfig = structuredClone(zodConfig.embedding);
-  const buildBinding = (embedding: EmbeddingConfig): PreparedCollectionEmbeddingBinding =>
+  const buildBinding = (
+    embedding: EmbeddingConfig,
+    deferManagedPoolStart = !eagerManagedPoolStart,
+  ): PreparedCollectionEmbeddingBinding =>
     buildEmbeddingBinding(embedding, {
       qdrant,
       // One process-wide pool dispatcher behind every provider (bd tea-rags-mcp-lfs8e.8).
       paths: embeddingPathsOf(config, embedding, processLlamaServerPoolRuntime()),
       onRecoveryWait: onEmbeddingRecoveryWait,
-      deferManagedPoolStart: !eagerManagedPoolStart,
+      deferManagedPoolStart,
     });
   // Provider auto-detect, once per process. The decision feeds the provider
   // only: `zodConfig.embedding` stays as configured, because the registry env
@@ -333,11 +340,21 @@ async function resolveInfrastructure(
   const chosenEmbedding = await resolveEmbeddingProviderChoice(zodConfig.embedding, {
     fetch: async (input, init) => fetch(input, init),
   });
+  // The ambient model is never started eagerly, not even by the MCP server: it
+  // provisions on its first embed. The server starts only the managed pools
+  // registered projects resolve to (owner decision 2026-12-15, lfs8e.8).
   const {
     binding: { embeddings, modelGuard },
     ready,
-  } = buildBinding(chosenEmbedding);
+  } = buildBinding(chosenEmbedding, true);
   await ready;
+  const managedPools = embeddingPathsOf(config, chosenEmbedding, processLlamaServerPoolRuntime()).llamaServerDispatcher;
+  if (eagerManagedPoolStart && managedPools) {
+    void startRegisteredLlamaServerPools({
+      managedModels: async () => listRegisteredLlamaServerManagedModels(config.paths.appData),
+      dispatcher: managedPools,
+    });
+  }
 
   // If user didn't explicitly set batch size, use GPU-calibrated recommendation
   if (
@@ -1443,10 +1460,12 @@ export interface AppContextOptions {
    */
   watchWorkingTrees?: boolean;
   /**
-   * Start a managed llama-server pool at once, in the background (bd
-   * tea-rags-mcp-lfs8e.8). Only the long-lived MCP server declares it; a
-   * one-shot process leaves the pool to the provider's first embed, so a
-   * command that never embeds never downloads or launches one. Default `false`.
+   * Start, in the background, the managed llama-server pools the registered
+   * projects resolve to (bd tea-rags-mcp-lfs8e.8) — never the ambient model's,
+   * which provisions on its first embed. Only the long-lived MCP server
+   * declares it; a one-shot process leaves every pool to the provider's first
+   * embed, so a command that never embeds never downloads or launches one.
+   * Default `false`.
    */
   eagerManagedPoolStart?: boolean;
 }

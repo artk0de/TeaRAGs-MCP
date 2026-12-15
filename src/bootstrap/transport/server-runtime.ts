@@ -30,7 +30,7 @@ export interface McpServerRuntimeOptions {
    */
   watchWorkingTrees?: boolean;
   /**
-   * Start a managed llama-server pool at startup
+   * Start the registered projects' managed llama-server pools at startup
    * (`AppContextOptions.eagerManagedPoolStart`). Default `true` — a long-lived
    * server. The one-shot `tea-rags call` turns it off.
    */

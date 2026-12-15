@@ -581,3 +581,60 @@ describe("LlamaServerEmbeddings — managed mode (resolveEndpoints)", () => {
     expect(lines.some((l) => l.includes("mode: managed"))).toBe(false);
   });
 });
+
+describe("LlamaServerEmbeddings — revive log says what happened (bd tea-rags-mcp-lfs8e.8)", () => {
+  function loggingProvider(
+    endpoints: ReturnType<typeof fakeEndpoints>,
+    reviveEndpoints: LlamaServerEmbeddingsDeps["reviveEndpoints"],
+    lines: string[],
+  ): LlamaServerEmbeddings {
+    const clock = { now: 1_000_000 };
+    return new LlamaServerEmbeddings(
+      MODEL,
+      undefined,
+      { failoverConsecutiveFailures: 3, unavailableRetryMaxWaitMs: 0 },
+      `${PEER_A},${PEER_B}`,
+      undefined,
+      undefined,
+      {
+        fetch: endpoints.fetch,
+        now: () => clock.now,
+        sleep: async (ms) => {
+          clock.now += ms;
+        },
+        setInterval: () => ({ unref() {} }) as unknown as ReturnType<typeof setInterval>,
+        clearInterval: () => {},
+        log: (line) => lines.push(line),
+        reviveEndpoints,
+      },
+    );
+  }
+
+  it("external endpoints with no matching pool record: says nobody answers, never that a pool restarts (negative)", async () => {
+    const lines: string[] = [];
+    const provider = loggingProvider(fakeEndpoints([PEER_A, PEER_B]), async () => false, lines);
+
+    await errorOf(provider.embedBatch(["t0"]));
+
+    expect(lines).toContain(`[llama-server] no endpoint answers at ${PEER_A},${PEER_B}`);
+    expect(lines.some((line) => line.includes("restart"))).toBe(false);
+  });
+
+  it("a matching pool record that restarted: says the managed pool was restarted", async () => {
+    const lines: string[] = [];
+    const endpoints = fakeEndpoints([PEER_A, PEER_B]);
+    const provider = loggingProvider(
+      endpoints,
+      async () => {
+        endpoints.bringUp();
+        return true;
+      },
+      lines,
+    );
+
+    await provider.embedBatch(["t0"]);
+
+    expect(lines).toContain(`[llama-server] no endpoint answers at ${PEER_A},${PEER_B}`);
+    expect(lines).toContain(`[llama-server] restarted the managed pool at ${PEER_A},${PEER_B}`);
+  });
+});

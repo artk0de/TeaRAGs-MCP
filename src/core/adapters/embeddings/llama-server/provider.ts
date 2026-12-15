@@ -909,12 +909,15 @@ export class LlamaServerEmbeddings implements EmbeddingProvider {
         .snapshot()
         .filter((e) => e.tier === "peer")
         .map((e) => e.url);
-      this.log(`[llama-server] no endpoint answers at ${peers.join(",")}; restarting its managed pool`);
+      // Only a reviver that found the peers' pool record restarts anything; an
+      // external endpoint has none, so the restart is reported once it happened.
+      this.log(`[llama-server] no endpoint answers at ${peers.join(",")}`);
       const revive = this.reviveEndpoints;
       this.reviveInFlight = (async () => {
         let revived = false;
         try {
           revived = await revive(peers);
+          if (revived) this.log(`[llama-server] restarted the managed pool at ${peers.join(",")}`);
           return revived;
         } catch {
           return false;
