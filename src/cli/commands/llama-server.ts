@@ -42,6 +42,7 @@ import {
 } from "./llama-server-install.js";
 import {
   productionLlamaServerModelsCommandDeps,
+  runLlamaServerModelsAdd,
   runLlamaServerModelsList,
   runLlamaServerModelsPull,
   runLlamaServerModelsRm,
@@ -539,7 +540,7 @@ export const llamaServerCommand: CommandModule = {
       )
       .command(
         "models",
-        "Manage the downloaded llama-server GGUFs (list, pull, rm) and show which projects use each (usage)",
+        "Manage the llama-server GGUFs (list, pull, add, rm) and show which projects use each (usage)",
         (models: Argv) =>
           models
             .command(
@@ -561,6 +562,29 @@ export const llamaServerCommand: CommandModule = {
                 }),
               async (argv) => {
                 await runLlamaServerModelsPull({ reference: argv.reference }, productionLlamaServerModelsCommandDeps());
+              },
+            )
+            .command(
+              "add <reference> <file>",
+              "Import a local GGUF as the weights of a model reference (EMBEDDING_MODEL is unchanged); prints { reference, path, sha256, bytes, window }",
+              (y) =>
+                y
+                  .positional("reference", {
+                    type: "string",
+                    demandOption: true,
+                    describe: "The EMBEDDING_MODEL the file serves: a catalog id, an Ollama reference or a custom name",
+                  })
+                  .positional("file", { type: "string", demandOption: true, describe: "Path to the GGUF file" })
+                  .option("link", {
+                    type: "boolean",
+                    default: false,
+                    describe: "Hardlink the file into the models dir instead of copying it (copies across devices)",
+                  }),
+              async (argv) => {
+                await runLlamaServerModelsAdd(
+                  { reference: argv.reference, file: argv.file, link: argv.link },
+                  productionLlamaServerModelsCommandDeps(),
+                );
               },
             )
             .command(

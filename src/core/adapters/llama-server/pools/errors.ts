@@ -120,6 +120,47 @@ export class LlamaServerModelInUseError extends InfraError {
     this.projects = users.projects;
   }
 }
+/** A file handed to `tea-rags llama-server models add` is missing or is not a GGUF; nothing was imported. */
+export class LlamaServerLocalGgufInvalidError extends InfraError {
+  constructor(path: string, detail: string) {
+    super({
+      code: "INFRA_LLAMA_SERVER_LOCAL_GGUF_INVALID",
+      message: `${path} cannot be imported as a llama-server GGUF: ${detail}`,
+      hint: "Pass a GGUF file produced by llama.cpp (convert_hf_to_gguf.py, optionally llama-quantize)",
+    });
+  }
+}
+
+/** `models/local-imports.json` is unreadable; refusing it beats forgetting which GGUFs were imported. */
+export class LlamaServerLocalGgufManifestCorruptedError extends InfraError {
+  constructor(path: string, cause?: Error) {
+    super({
+      code: "INFRA_LLAMA_SERVER_LOCAL_GGUF_MANIFEST_CORRUPTED",
+      message: `llama-server local GGUF import manifest ${path} is not valid JSON`,
+      hint: `Delete ${path}, then re-run tea-rags llama-server models add for each imported model`,
+      cause,
+    });
+  }
+}
+
+/** A started pool serves embeddings of another width than its catalog model declares; the pool was stopped. */
+export class LlamaServerPoolDimensionsMismatchError extends InfraError {
+  readonly model: string;
+  readonly expected: number;
+  readonly served: number;
+
+  constructor(model: string, dims: { expected: number; served: number }, ggufPath: string) {
+    super({
+      code: "INFRA_LLAMA_SERVER_POOL_DIMENSIONS_MISMATCH",
+      message: `llama-server pool for ${model} serves ${dims.served}-dimensional embeddings from ${ggufPath}, but ${model} has ${dims.expected}; the pool was stopped`,
+      hint: `The GGUF is not ${model}: re-import the right file with tea-rags llama-server models add ${model} <file>, or remove it with tea-rags llama-server models rm ${model}`,
+    });
+    this.model = model;
+    this.expected = dims.expected;
+    this.served = dims.served;
+  }
+}
+
 // Declared beside the provider that throws it (a managed provider called
 // before its pool is up), so the embeddings adapter needs no edge into pools.
 export { LlamaServerPoolProvisioningError } from "../../embeddings/llama-server/errors.js";

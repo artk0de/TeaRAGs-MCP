@@ -15,7 +15,7 @@ import { ConfigValueInvalidError } from "../../../primitives/errors/index.js";
 import { EmbeddingModelNotPublishedError } from "../../embeddings/errors.js";
 import { servedModelMatches } from "../../embeddings/llama-server/provider.js";
 import { EMBEDDING_MODEL_CATALOG, type EmbeddingModelCatalogEntry } from "../../embeddings/model-catalog.js";
-import { LlamaServerPoolStartError } from "./errors.js";
+import { LlamaServerPoolDimensionsMismatchError, LlamaServerPoolStartError } from "./errors.js";
 import {
   llamaServerPoolsDir,
   readLlamaServerPoolRecords,
@@ -28,6 +28,9 @@ const LOOPBACK_HOST = "127.0.0.1";
 const DEFAULT_HEALTH_TIMEOUT_MS = 120_000;
 const HEALTH_POLL_INTERVAL_MS = 250;
 const PROBE_REQUEST_TIMEOUT_MS = 2_000;
+/** The first embedding also loads the weights onto the device, so it gets far longer than a status probe. */
+const EMBEDDING_PROBE_TIMEOUT_MS = 30_000;
+const DIMENSION_PROBE_TEXT = "dimension probe";
 /** How long an upgrade restart waits for a stopped instance to release its port. */
 const PORT_RELEASE_TIMEOUT_MS = 10_000;
 const PORT_RELEASE_POLL_MS = 100;
@@ -65,7 +68,11 @@ export interface LlamaServerPoolStartOptions {
   /** Bind these ports instead of picking random ones — restarting a recorded pool keeps its endpoints. */
   ports?: number[];
   /** Provisioned weights; when set, start skips the catalog lookup and serves `path` with `-c = slots × window`. */
-  gguf?: { path: string; window: number };
+  /**
+   * `dimensions`: the width the served embeddings must have; a mismatch stops
+   * the pool before it is recorded. Absent = not checked here.
+   */
+  gguf?: { path: string; window: number; dimensions?: number };
   /** `--sleep-idle-seconds`: unload the weights after this many idle seconds; absent or -1 keeps them loaded. */
   idleSeconds?: number;
 }
@@ -167,6 +174,9 @@ export class LlamaServerPools {
     const ports =
       o.ports ?? (await pickFreePorts(o.instances, { isFree: this.deps.isPortFree, random: this.deps.random }));
     const instances = await this.launchInstances(o.model, binary, args, ports);
+    if (o.gguf?.dimensions !== undefined) {
+      await this.verifyServedDimensions(o.model, { path: weights.path, dimensions: o.gguf.dimensions }, instances);
+    }
 
     const record: LlamaServerPoolRecord = {
       model: o.model,
@@ -360,6 +370,41 @@ export class LlamaServerPools {
       return response.ok;
     } catch {
       return false;
+    }
+  }
+
+  /**
+   * Embed one probe text on the first instance and compare the vector width
+   * with `weights.dimensions`; a mismatch stops every instance. A probe that
+   * cannot be read decides nothing — the embedding provider's model guard
+   * judges the vectors later.
+   */
+  private async verifyServedDimensions(
+    model: string,
+    weights: { path: string; dimensions: number },
+    instances: LlamaServerPoolRecord["instances"],
+  ): Promise<void> {
+    const served = await this.servedEmbeddingWidth(`http://${LOOPBACK_HOST}:${instances[0].port}`);
+    if (served === undefined || served === weights.dimensions) return;
+    this.killInstances(instances);
+    throw new LlamaServerPoolDimensionsMismatchError(model, { expected: weights.dimensions, served }, weights.path);
+  }
+
+  private async servedEmbeddingWidth(base: string): Promise<number | undefined> {
+    try {
+      const response = await this.deps.fetch(`${base}/v1/embeddings`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ input: [DIMENSION_PROBE_TEXT] }),
+        signal: AbortSignal.timeout(EMBEDDING_PROBE_TIMEOUT_MS),
+      });
+      if (!response.ok) return undefined;
+      const body = (await response.json()) as { data?: { embedding?: unknown }[] };
+      const embedding = body.data?.[0]?.embedding;
+      return Array.isArray(embedding) ? embedding.length : undefined;
+    } catch {
+      // Refused, timed out or not JSON: the width cannot be read from this probe.
+      return undefined;
     }
   }
 

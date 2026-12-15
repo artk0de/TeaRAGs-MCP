@@ -25,8 +25,11 @@ export {
 export {
   LlamaServerAutostartCommandError,
   LlamaServerAutostartUnsupportedPlatformError,
+  LlamaServerLocalGgufInvalidError,
+  LlamaServerLocalGgufManifestCorruptedError,
   LlamaServerModelInUseError,
   LlamaServerPoolBenchError,
+  LlamaServerPoolDimensionsMismatchError,
   LlamaServerPoolLockTimeoutError,
   LlamaServerPoolProvisionError,
   LlamaServerPoolProvisioningError,
@@ -67,6 +70,16 @@ export {
   type LlamaServerPoolStatus,
   type LlamaServerPoolsDeps,
 } from "./pools/llama-server-pools.js";
+export {
+  findLlamaServerLocalGgufImport,
+  importLlamaServerLocalGguf,
+  llamaServerLocalGgufImportsPath,
+  readLlamaServerLocalGgufImports,
+  removeLlamaServerLocalGgufImportEntry,
+  type LlamaServerLocalGgufImport,
+  type LlamaServerLocalGgufImportOptions,
+  type LlamaServerLocalGgufImportOutcome,
+} from "./pools/local-gguf-imports.js";
 export {
   llamaServerPoolsPath,
   readLlamaServerPoolRecords,

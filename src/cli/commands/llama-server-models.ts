@@ -1,7 +1,7 @@
 /**
- * `tea-rags llama-server models list|pull|rm|usage` — the GGUF weights under
+ * `tea-rags llama-server models list|pull|add|rm|usage` — the GGUF weights under
  * `<data dir>/models` (catalog downloads) and `<data dir>/models/gguf` (Ollama
- * registry downloads), which recorded pool serves each, and which registered
+ * registry downloads and local imports), which recorded pool serves each, and which registered
  * projects resolve to each. Every command prints ONE JSON document. Work runs
  * over injected deps so tests use object literals.
  */
@@ -12,14 +12,19 @@ import { basename, join, resolve } from "node:path";
 
 import {
   CollectionRegistry,
+  findLlamaServerLocalGgufImport,
+  importLlamaServerLocalGguf,
   LlamaServerModelInUseError,
   LlamaServerPoolProvisioner,
   LlamaServerPools,
   productionLlamaServerPoolProvisionerDeps,
   productionLlamaServerPoolsDeps,
+  readLlamaServerLocalGgufImports,
   readLlamaServerPoolRecords,
+  removeLlamaServerLocalGgufImportEntry,
   resolveRegistryEnv,
   type CollectionEntry,
+  type LlamaServerLocalGgufImport,
   type LlamaServerPoolRecord,
 } from "../../core/api/index.js";
 import {
@@ -46,9 +51,12 @@ export interface LlamaServerModelsCommandDeps {
   listProjects: () => CollectionEntry[];
   removeFile: (path: string) => Promise<void>;
   out: (line: string) => void;
+  /** Notes beside the one JSON document (a replaced import, a copy instead of a link); defaults to stderr. */
+  err?: (line: string) => void;
 }
 
-export type LlamaServerModelOrigin = "catalog" | "ollama" | "unknown";
+/** `local`: imported by hand with `models add`, recorded in `models/local-imports.json`. */
+export type LlamaServerModelOrigin = "catalog" | "ollama" | "local" | "unknown";
 
 export interface LlamaServerModelPoolState {
   state: "running" | "down" | "none";
@@ -122,7 +130,18 @@ interface LlamaServerModelFileWithKey extends LlamaServerModelFile {
 function describeModelFile(
   path: string,
   catalog: readonly EmbeddingModelCatalogEntry[],
+  localImports: readonly LlamaServerLocalGgufImport[],
 ): Omit<LlamaServerModelFileWithKey, "pool" | "path" | "bytes"> {
+  // Checked first: `<slug>@local-<sha12>.gguf` also has the shape of an Ollama download name.
+  const localImport = localImports.find((candidate) => resolve(candidate.path) === resolve(path));
+  if (localImport !== undefined) {
+    return {
+      reference: localImport.reference,
+      origin: "local",
+      sha256Prefix: localImport.sha256.slice(0, 12),
+      key: modelKeyOf(localImport.reference, catalog),
+    };
+  }
   const name = basename(path);
   const entry = catalog.find((candidate) => candidate.gguf?.file === name);
   if (entry?.gguf) {
@@ -168,10 +187,12 @@ async function listModelFiles(
   const modelsDir = join(deps.dataDir, "models");
   const paths = [...(await ggufFilesIn(modelsDir)), ...(await ggufFilesIn(join(modelsDir, "gguf")))];
   const states = await poolStatesByGguf(deps, records);
+  const localImports = await readLlamaServerLocalGgufImports(deps.dataDir);
   const files: LlamaServerModelFileWithKey[] = [];
   for (const path of paths) {
     const { size } = await stat(path);
-    files.push({ ...describeModelFile(path, catalog), path, bytes: size, pool: states.get(resolve(path)) ?? NO_POOL });
+    const pool = states.get(resolve(path)) ?? NO_POOL;
+    files.push({ ...describeModelFile(path, catalog, localImports), path, bytes: size, pool });
   }
   return files.sort((a, b) => a.reference.localeCompare(b.reference));
 }
@@ -230,6 +251,37 @@ export async function runLlamaServerModelsPull(
   deps.out(JSON.stringify({ reference: args.reference, path: gguf.path, window: gguf.window }, null, 2));
 }
 
+/**
+ * Import a local GGUF as the weights of `reference` — the EMBEDDING_MODEL
+ * identity is unchanged, so a live index keeps passing the model guard. A
+ * re-import replaces the earlier one, refused while a recorded pool serves it.
+ */
+export async function runLlamaServerModelsAdd(
+  args: { reference: string; file: string; link?: boolean },
+  deps: LlamaServerModelsCommandDeps,
+): Promise<void> {
+  const note = deps.err ?? ((line: string) => process.stderr.write(`${line}\n`));
+  const previous = await findLlamaServerLocalGgufImport(deps.dataDir, args.reference);
+  if (previous !== undefined) {
+    const pools = (await deps.readPoolRecords())
+      .filter((record) => resolve(record.ggufPath) === resolve(previous.path))
+      .map((record) => record.model);
+    if (pools.length > 0) throw new LlamaServerModelInUseError(args.reference, { pools, projects: [] });
+  }
+  const { imported, replaced } = await importLlamaServerLocalGguf({
+    dataDir: deps.dataDir,
+    reference: args.reference,
+    source: resolve(args.file),
+    link: args.link === true,
+    note,
+  });
+  if (replaced !== undefined) {
+    note(`[llama-server] ${args.reference}: replaced local import ${replaced.sha256} → ${imported.sha256}`);
+  }
+  const { reference, path, sha256, bytes, window } = imported;
+  deps.out(JSON.stringify({ reference, path, sha256, bytes, window }, null, 2));
+}
+
 /** Delete a model's GGUF — refused while a recorded pool serves it or a registered project resolves to it. */
 export async function runLlamaServerModelsRm(
   args: { reference: string },
@@ -256,7 +308,10 @@ export async function runLlamaServerModelsRm(
   if (pools.length > 0 || projects.length > 0) {
     throw new LlamaServerModelInUseError(args.reference, { pools, projects });
   }
-  for (const file of files) await deps.removeFile(file.path);
+  for (const file of files) {
+    await deps.removeFile(file.path);
+    if (file.origin === "local") await removeLlamaServerLocalGgufImportEntry(deps.dataDir, file.reference);
+  }
   deps.out(JSON.stringify({ reference: args.reference, removed: files.map((file) => file.path) }, null, 2));
 }
 
@@ -316,5 +371,6 @@ export function productionLlamaServerModelsCommandDeps(): LlamaServerModelsComma
     listProjects: () => registry.list(),
     removeFile: async (path) => rm(path),
     out: (line) => process.stdout.write(`${line}\n`),
+    err: (line) => process.stderr.write(`${line}\n`),
   };
 }

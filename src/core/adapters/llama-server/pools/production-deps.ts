@@ -24,6 +24,7 @@ import {
   LlamaServerPools,
   type LlamaServerPoolsDeps,
 } from "./llama-server-pools.js";
+import { findLlamaServerLocalGgufImport } from "./local-gguf-imports.js";
 import {
   benchPoolThroughput,
   chooseInstanceCount,
@@ -149,6 +150,7 @@ export function productionLlamaServerPoolProvisionerDeps(o: {
     resolveOllamaGguf: async (ref) => resolveOllamaRegistryGguf(ref, { fetch }),
     downloadOllamaGguf: async (src, dir) => downloadVerifiedGguf(src, dir, { fetch }),
     readContextLength: readGgufContextLength,
+    findLocalImport: async (reference) => findLlamaServerLocalGgufImport(o.dataDir, reference),
     sleep: sleepMs,
   };
 }

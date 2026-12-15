@@ -4,7 +4,8 @@
 /**
  * Make a model reference runnable by a managed llama-server pool: the binary
  * (reused when one resolves, else installed from the pinned llama.cpp release)
- * and the model's GGUF. A catalog id downloads its pinned Hugging Face GGUF
+ * and the model's GGUF. A local import (`models add`) serves first, with no
+ * download; otherwise a catalog id downloads its pinned Hugging Face GGUF
  * into `<dataDir>/models/`; any other reference is an Ollama registry
  * reference, downloaded into `<dataDir>/models/gguf/`. Transient network
  * failures are retried with backoff; every other failure is final and typed.
@@ -67,6 +68,12 @@ export interface LlamaServerPoolProvisionerDeps {
   downloadOllamaGguf: (src: OllamaRegistryGgufSource, dir: string) => Promise<string>;
   /** The GGUF's declared training context length; undefined when the metadata has none. */
   readContextLength: (path: string) => Promise<number | undefined>;
+  /**
+   * The GGUF a user imported by hand for `reference` (`tea-rags llama-server
+   * models add`) and its window; absent or undefined = no import, so the
+   * catalog and then the Ollama registry provide it.
+   */
+  findLocalImport?: (reference: string) => Promise<{ path: string; window: number } | undefined>;
   sleep: (ms: number) => Promise<void>;
   catalog?: readonly EmbeddingModelCatalogEntry[];
   onEvent?: (e: LlamaServerPoolProvisionEvent) => void;
@@ -77,7 +84,8 @@ export interface LlamaServerProvisionedModel {
   model: string;
   binary: string;
   backend: LlamaServerBackend;
-  gguf: { path: string; window: number };
+  /** `dimensions`: the catalog width a local import of a catalog id must serve; the pool start checks it. */
+  gguf: { path: string; window: number; dimensions?: number };
   /** True when this provision installed the pinned build; older installs may then be pruned. */
   installed?: boolean;
 }
@@ -236,6 +244,12 @@ export class LlamaServerPoolProvisioner {
    */
   private async provisionGguf(model: string): Promise<LlamaServerProvisionedModel["gguf"]> {
     const entry = this.catalog.find((candidate) => candidate.id === model);
+    // A hand-imported GGUF wins and never downloads; a catalog id's width rides along for the post-start check.
+    const localImport = await this.deps.findLocalImport?.(model);
+    if (localImport !== undefined) {
+      const { path, window } = localImport;
+      return entry === undefined ? { path, window } : { path, window, dimensions: entry.dimensions };
+    }
     if (entry !== undefined) {
       this.deps.onEvent?.({ phase: "downloading", model });
       const dir = join(this.deps.dataDir, "models");

@@ -126,6 +126,26 @@ async function scanContextLength(cursor: GgufCursor): Promise<number | undefined
   return architecture === undefined ? undefined : contextLengths.get(`${architecture}.context_length`);
 }
 
+/** Does the file at `path` open with the GGUF magic? False when it does not, or cannot be read. */
+export async function isGgufFile(path: string): Promise<boolean> {
+  let handle: FileHandle;
+  try {
+    handle = await open(path, "r");
+  } catch {
+    return false;
+  }
+  try {
+    const magic = Buffer.alloc(GGUF_MAGIC.length);
+    const { bytesRead } = await handle.read(magic, 0, magic.length, 0);
+    return bytesRead === magic.length && magic.toString("ascii") === GGUF_MAGIC;
+  } catch {
+    // A directory or another handle that cannot be read as bytes.
+    return false;
+  } finally {
+    await handle.close();
+  }
+}
+
 /** `<general.architecture>.context_length` of the GGUF at `path`; `undefined` when absent or unreadable. */
 export async function readGgufContextLength(path: string): Promise<number | undefined> {
   let handle: FileHandle;
