@@ -1,0 +1,269 @@
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  runCollectionsAdd,
+  runCollectionsList,
+  runCollectionsRemove,
+  runCollectionsSuggest,
+} from "../../../src/cli/commands/collections.js";
+import { CollectionRegistry } from "../../../src/core/domains/maintenance/registry/collection-registry.js";
+
+/**
+ * `tea-rags collections list|suggest|add|remove` (bd tea-rags-mcp-ghdvs.3):
+ * run functions against a temp project and a temp TEA_RAGS_DATA_DIR registry.
+ */
+describe("CLI 'collections'", () => {
+  let dataDir: string;
+  let repo: string;
+  let stdout: string[];
+  let stderr: string[];
+
+  beforeEach(() => {
+    dataDir = realpathSync(mkdtempSync(join(tmpdir(), "cli-collections-")));
+    repo = join(dataDir, "repo");
+    mkdirSync(repo);
+    process.env.TEA_RAGS_DATA_DIR = dataDir;
+    vi.stubEnv("NO_COLOR", "1");
+    vi.stubEnv("HOME", dataDir);
+    stdout = [];
+    stderr = [];
+    vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
+      stdout.push(String(chunk));
+      return true;
+    });
+    vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
+      stderr.push(String(chunk));
+      return true;
+    });
+    process.exitCode = undefined;
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    delete process.env.TEA_RAGS_DATA_DIR;
+    process.exitCode = undefined;
+    rmSync(dataDir, { recursive: true, force: true });
+  });
+
+  const base = {
+    embeddingModel: "m",
+    embeddingDimensions: 1,
+    qdrantUrl: "http://q",
+    indexedAt: "2026-12-17T00:00:00.000Z",
+    teaRagsVersion: "",
+    chunksCount: 9,
+  };
+
+  function seedParent(): void {
+    const reg = new CollectionRegistry(dataDir);
+    reg.record({ ...base, path: repo, collectionName: "code_p", filesCount: 3 });
+    reg.setName("code_p", "proj");
+  }
+
+  function seedChild(childName: string): void {
+    new CollectionRegistry(dataDir).record({
+      ...base,
+      path: repo,
+      collectionName: `code_p__${childName}`,
+      parent: "code_p",
+      childName,
+      scope: { include: [`${childName}/**`], exclude: [] },
+      description: `the ${childName}`,
+      collectionType: "docs",
+      chunksCount: 4,
+      filesCount: 2,
+    });
+  }
+
+  function declare(yaml: string): void {
+    mkdirSync(join(repo, ".tea-rags"), { recursive: true });
+    writeFileSync(join(repo, ".tea-rags", "collections.yml"), yaml);
+  }
+
+  const DOCS_YAML = "collections:\n  docs:\n    description: the docs\n    type: docs\n    include: [docs/**]\n";
+  const TWO_YAML = `${DOCS_YAML}  wiki:\n    description: the wiki\n    type: docs\n    include: [wiki/**]\n`;
+
+  function registered(): string[] {
+    return new CollectionRegistry(dataDir).list().map((e) => e.collectionName);
+  }
+
+  function collectionsYml(): string {
+    return readFileSync(join(repo, ".tea-rags", "collections.yml"), "utf-8");
+  }
+
+  function purgeQdrant(collections: string[]) {
+    const live = new Set(collections);
+    return {
+      live,
+      listCollections: vi.fn(async () => [...live]),
+      deleteCollection: vi.fn(async (name: string) => {
+        live.delete(name);
+      }),
+      countPoints: vi.fn(async () => 4),
+      aliases: {
+        listAliases: vi.fn(async () => []),
+        deleteAlias: vi.fn(async () => undefined),
+      },
+    };
+  }
+
+  const out = (): string => stdout.join("");
+  const err = (): string => stderr.join("");
+
+  describe("list", () => {
+    it("joins declarations with registered children: indexed, declared, orphan, plus the main row", () => {
+      seedParent();
+      seedChild("docs");
+      seedChild("legacy");
+      declare(TWO_YAML);
+
+      runCollectionsList({ project: "proj", json: true });
+
+      const parsed = JSON.parse(out()) as {
+        project: string;
+        collections: { name: string; state: string; chunks?: number; files?: number; include: string[] }[];
+      };
+      expect(parsed.project).toBe("proj");
+      const byName = new Map(parsed.collections.map((row) => [row.name, row]));
+      expect(byName.get("main")).toMatchObject({ state: "indexed", chunks: 9, files: 3 });
+      expect(byName.get("docs")).toMatchObject({
+        state: "indexed",
+        type: "docs",
+        description: "the docs",
+        include: ["docs/**"],
+        chunks: 4,
+        files: 2,
+        indexedAt: "2026-12-17T00:00:00.000Z",
+      });
+      expect(byName.get("wiki")).toMatchObject({ state: "declared", include: ["wiki/**"] });
+      expect(byName.get("wiki")?.chunks).toBeUndefined();
+      expect(byName.get("legacy")).toMatchObject({ state: "orphan", include: ["legacy/**"] });
+      expect(process.exitCode).toBeUndefined();
+    });
+
+    it("an unknown alias that is not a directory → exit 1", () => {
+      runCollectionsList({ project: "nope" });
+      expect(process.exitCode).toBe(1);
+      expect(err()).toContain("nope");
+    });
+  });
+
+  describe("add", () => {
+    it("writes the declaration to collections.yml and prints the next index command", () => {
+      seedParent();
+      runCollectionsAdd({
+        project: "proj",
+        name: "docs",
+        type: "docs",
+        description: "the docs",
+        include: ["docs/**"],
+        exclude: ["docs/old/**"],
+        env: ["EMBEDDING_MODEL=bge"],
+      });
+
+      const yml = collectionsYml();
+      expect(yml).toContain("docs:");
+      expect(yml).toContain("docs/old/**");
+      expect(yml).toContain("EMBEDDING_MODEL: bge");
+      expect(out()).toContain("tea-rags index-codebase --project proj --collection docs");
+      expect(process.exitCode).toBeUndefined();
+    });
+
+    it("a duplicate name → exit 1 naming the conflict, file unchanged", () => {
+      seedParent();
+      declare(DOCS_YAML);
+      runCollectionsAdd({ project: "proj", name: "docs", type: "docs", description: "again", include: ["x/**"] });
+      expect(process.exitCode).toBe(1);
+      expect(err()).toContain("docs: already declared");
+      expect(collectionsYml()).toBe(DOCS_YAML);
+    });
+  });
+
+  describe("remove", () => {
+    it("declared + registered → yml edited, child footprint purged, registry entry gone", async () => {
+      seedParent();
+      seedChild("docs");
+      declare(TWO_YAML);
+      const qdrant = purgeQdrant(["code_p_v1", "code_p__docs_v1"]);
+
+      await runCollectionsRemove({ project: "proj", name: "docs" }, qdrant as never);
+
+      expect(collectionsYml()).not.toContain("docs:\n    description: the docs");
+      expect(collectionsYml()).toContain("wiki:");
+      expect([...qdrant.live]).toEqual(["code_p_v1"]);
+      expect(registered()).toEqual(["code_p"]);
+      expect(out()).toContain("code_p__docs");
+      expect(process.exitCode).toBeUndefined();
+    });
+
+    it("--keep-data → only the yml edit; the index stays as an orphan", async () => {
+      seedParent();
+      seedChild("docs");
+      declare(TWO_YAML);
+      const qdrant = purgeQdrant(["code_p_v1", "code_p__docs_v1"]);
+
+      await runCollectionsRemove({ project: "proj", name: "docs", keepData: true }, qdrant as never);
+
+      expect(collectionsYml()).toContain("wiki:");
+      expect(collectionsYml()).not.toContain("the docs");
+      expect(qdrant.deleteCollection).not.toHaveBeenCalled();
+      expect(registered().sort()).toEqual(["code_p", "code_p__docs"]);
+      expect(out()).toContain("orphan");
+    });
+
+    it("an orphan (registered, not declared) → purged and unregistered, yml untouched", async () => {
+      seedParent();
+      seedChild("legacy");
+      declare(DOCS_YAML);
+      const qdrant = purgeQdrant(["code_p_v1", "code_p__legacy_v1"]);
+
+      await runCollectionsRemove({ project: "proj", name: "legacy" }, qdrant as never);
+
+      expect(collectionsYml()).toBe(DOCS_YAML);
+      expect([...qdrant.live]).toEqual(["code_p_v1"]);
+      expect(registered()).toEqual(["code_p"]);
+    });
+
+    it("neither declared nor registered → exit 1 listing the declared names", async () => {
+      seedParent();
+      declare(TWO_YAML);
+      const qdrant = purgeQdrant([]);
+
+      await runCollectionsRemove({ project: "proj", name: "ghost" }, qdrant as never);
+
+      expect(process.exitCode).toBe(1);
+      expect(err()).toContain("ghost");
+      expect(err()).toContain("docs, wiki");
+      expect(qdrant.deleteCollection).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("suggest", () => {
+    it("scans through the injected facade, relativizes paths and prints { suggestions } JSON", async () => {
+      mkdirSync(join(repo, "docs"));
+      const files: string[] = [];
+      for (let i = 0; i < 12; i += 1) {
+        const file = join(repo, "docs", `page-${i}.md`);
+        writeFileSync(file, "# title\n\nbody\n");
+        files.push(file);
+      }
+      const scanProject = vi.fn(async () => ({ files }));
+
+      await runCollectionsSuggest({ project: repo, json: true }, { scanProject });
+
+      expect(scanProject).toHaveBeenCalledWith(repo);
+      const parsed = JSON.parse(out()) as { suggestions: Record<string, unknown>[] };
+      const docs = parsed.suggestions.find((s) => s.name === "docs");
+      expect(docs).toMatchObject({ type: "docs", files: 12 });
+      expect(Object.keys(docs ?? {}).sort()).toEqual(
+        ["description", "exclude", "files", "include", "model", "name", "rule", "type"].sort(),
+      );
+      expect(process.exitCode).toBeUndefined();
+    });
+  });
+});

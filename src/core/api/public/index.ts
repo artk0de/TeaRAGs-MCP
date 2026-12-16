@@ -346,6 +346,12 @@ export { formatRustcDriverLine } from "../../contracts/rustc-driver-status.js";
 export { formatEmbeddingIdentityDriftLine } from "../../contracts/embedding-identity-drift.js";
 export type { EmbeddingIdentityDriftTarget } from "../../contracts/embedding-identity-drift.js";
 export type { EmbeddingIdentityDrift, ProjectConfigEnv } from "../../contracts/types/project-config.js";
+export {
+  COLLECTION_CONTENT_TYPES,
+  MAIN_COLLECTION_NAME,
+  type CollectionContentType,
+  type CollectionsConfig,
+} from "../../contracts/types/project-config.js";
 export type { RustcDriverStatus } from "../../contracts/rustc-driver-status.js";
 export { formatLlamaServerPoolHealthLine } from "../../contracts/types/llama-server-pool-health.js";
 export type { LlamaServerPoolHealth } from "../../contracts/types/llama-server-pool-health.js";

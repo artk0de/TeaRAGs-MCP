@@ -238,6 +238,11 @@ export interface AppContext {
   resolveCodegraphResidual: IngestFacade["resolveCodegraphResidual"];
   /** CLI-only residual calibration over the static site sample (`resolve-codegraph-residual --calibrate`). */
   calibrateCodegraphResidual: IngestFacade["calibrateCodegraphResidual"];
+  /**
+   * CLI-only: the project's admitted files under its main facade — the walk an
+   * index run of the project makes (`collections suggest`, bd tea-rags-mcp-ghdvs.3).
+   */
+  scanProject: (path: string) => ReturnType<IngestFacade["scanProject"]>;
   schemaBuilder: SchemaBuilder;
   healthProbes?: HealthProbes;
   /**
@@ -1716,6 +1721,7 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
     worktreeOps,
     resolveCodegraphResidual: async (path, model, options) => ingest.resolveCodegraphResidual(path, model, options),
     calibrateCodegraphResidual: async (path, model, options) => ingest.calibrateCodegraphResidual(path, model, options),
+    scanProject: async (path) => (await projectIngestFactory.forPath(path)).scanProject(path),
     schemaBuilder: composition.schemaBuilder,
     healthProbes: {
       checkQdrant: async () => infra.qdrant.checkHealth(),
