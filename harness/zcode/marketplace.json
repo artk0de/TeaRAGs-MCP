@@ -5,7 +5,7 @@
       "name": "tea-rags",
       "displayName": "TeaRAGs",
       "source": "./tea-rags",
-      "version": "0.55.20",
+      "version": "0.56.0",
       "description": "Data-driven code generation strategies powered by TeaRAGs git signals",
       "category": "developer-tools",
       "icon": "https://raw.githubusercontent.com/artk0de/TeaRAGs-MCP/main/assets/icons/tea-rags.png"
@@ -23,7 +23,7 @@
       "name": "tea-rags-setup",
       "displayName": "TeaRAGs Setup",
       "source": "./tea-rags-setup",
-      "version": "0.8.6",
+      "version": "0.9.0",
       "description": "One-step TeaRAGs install — llama-server embeddings, plugin and MCP server, project registration, first index — plus re-tuning",
       "category": "developer-tools",
       "icon": "https://raw.githubusercontent.com/artk0de/TeaRAGs-MCP/main/assets/icons/tea-rags-setup.png"

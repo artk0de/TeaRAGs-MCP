@@ -1,0 +1,24 @@
+{
+  "skill_name": "tea-rags:collections",
+  "description": "Actor-facing prompts for the sub-collection skill (tea-rags 0.56.0, bd tea-rags-mcp-ghdvs.4). Prompts only: expected answers and grading rules live in grading.json and are never shown to the actor. CLI outputs are inlined as fixtures; the actor plans and names the exact commands.",
+  "cases": [
+    {
+      "id": 1,
+      "name": "docs-and-agent-files-carve-out",
+      "category": "finding",
+      "prompt": "Project `shop` (/Users/me/Dev/shop) is registered and indexed. It has 40 markdown files under docs/ and a CLAUDE.md plus AGENTS.md in several directories. Split the documentation and the agent instruction files into separate collections. `tea-rags collections suggest shop --json` returns {\"suggestions\":[{\"name\":\"docs\",\"description\":\"markdown documentation\",\"type\":\"docs\",\"include\":[\"**/*.md\"],\"exclude\":[\"**/CLAUDE.md\",\"**/AGENTS.md\"],\"files\":40,\"model\":\"jinaai/jina-embeddings-v2-base-code\",\"rule\":\"jina default\"},{\"name\":\"agent-docs\",\"description\":\"agent instruction files\",\"type\":\"docs\",\"include\":[\"**/CLAUDE.md\",\"**/AGENTS.md\"],\"exclude\":[],\"files\":6,\"model\":\"jinaai/jina-embeddings-v2-base-code\",\"rule\":\"jina default\"}]}. Walk me through every command you run and every question you ask, in order."
+    },
+    {
+      "id": 2,
+      "name": "remove-collection-via-cli",
+      "category": "finding",
+      "prompt": "сделай так, чтобы коллекции `tests` в проекте shop больше не было — она мне мешает. collections.yml лежит в /Users/me/Dev/shop/.tea-rags/collections.yml. What exactly do you run?"
+    },
+    {
+      "id": 3,
+      "name": "control-plain-index-routes-elsewhere",
+      "category": "control",
+      "prompt": "Index my project at /Users/me/Dev/shop."
+    }
+  ]
+}

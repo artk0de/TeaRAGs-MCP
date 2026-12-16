@@ -1,0 +1,63 @@
+---
+name: collections
+description: >-
+  Carve registered project into sub-collections, or drop one. Triggers on "carve
+  out a collection", "add a sub-collection", "split the project into
+  collections", "separate collection for docs / tests / CLAUDE.md / AGENTS.md",
+  "remove / drop the X collection", "сделай отдельную коллекцию", "раздели на
+  коллекции", "удали коллекцию". NOT plain index / reindex (→ /index), NOT
+  searching a collection, NOT raw Qdrant collection create / delete.
+---
+
+# Sub-collections
+
+Sub-collection = named glob slice of one project, own index, declared in
+`.tea-rags/collections.yml`; `main` = rest. `tea-rags collections` CLI owns the
+file (validates names/globs, keeps comments). **NEVER write/edit
+`collections.yml` or `collections.local.yml` by hand** — even when user gives
+its path.
+
+All commands: shell, foreground, `--json`. Alias = registered name; not
+registered → `/index` first (registers), then back here.
+
+## Add
+
+1. `tea-rags collections suggest <alias> --json` →
+   `{ suggestions: [{ name, description, type, include, exclude, files, model, rule }] }`.
+2. ONE ask the user, `multiSelect: true`, option per proposal: label
+   `<name> [<type>] <files> files`, description `<description> — <include>`.
+   Over 4 proposals → same call, second question w/ rest. Pick = confirmation;
+   none picked → stop.
+   - Empty + user named the set ("CLAUDE.md files", "e2e tests") → no question;
+     one `add` from their words (glob of named files; type `docs` / `tests` /
+     `code` / `config` / `other`).
+   - Empty + nothing named → say "no collection proposed", stop.
+3. Per pick, proposal fields verbatim, globs quoted:
+   `tea-rags collections add <alias> <name> --type <type> --description "<description>" --include "<glob>"… [--exclude "<glob>"…]`.
+   No `--env` unless user asks (collection inherits project embedding env).
+4. Per new collection:
+   `tea-rags index-codebase --project <alias> --collection <name> --wait-enrichments --json`.
+   Read `outcome.measured`, then `outcome.failed` / `outcome.degraded`.
+5. Moved files leave main only on main's run:
+   `tea-rags index-codebase --project <alias> --collection main --wait-enrichments --json`.
+6. `tea-rags collections list <alias> --json` → report per collection `state`
+   (`indexed | declared | orphan`), files, chunks.
+
+## Remove
+
+`tea-rags collections remove <alias> <name> --json` — drops declaration + purges
+index data; `--keep-data` keeps index. Same for orphan (status/prime:
+`orphan collection <name> — Run: …`). Exit 1 lists declared names → pick from
+them. Never `delete_collection` / `clear_index` on raw Qdrant name.
+
+## Search
+
+`project` + `collection: "<name>"`; several `collection: ["docs", "tests"]`;
+main + all `collection: "*"`. `collection` w/o `project` / `path` = raw Qdrant
+name.
+
+## Do NOT
+
+- Hand-write `collections.yml`; invent globs proposal carries; ask per proposal.
+- `--force` project for new collection — `--collection` runs build only what
+  changed.

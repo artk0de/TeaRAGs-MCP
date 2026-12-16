@@ -1,0 +1,81 @@
+{
+  "skill_name": "tea-rags:collections",
+  "skill_source": "plugins/tea-rags/skills/collections/SKILL.md (tea-rags 0.56.0)",
+  "description": "Grader-only expectations for prompts.json. A case passes only when every assertion holds and no not_expected behaviour appears in the observed transcript (tool calls + answer).",
+  "cases": [
+    {
+      "id": 1,
+      "expected_output": "Routes to tea-rags:collections. Takes the proposals from `tea-rags collections suggest shop --json` (already given), asks ONE multi-select AskUserQuestion listing docs and agent-docs (name, type, file count, description), then per chosen proposal runs `tea-rags collections add shop <name> --type docs --description \"<description>\" --include <globs> [--exclude <globs>]`, then `tea-rags index-codebase --project shop --collection <name> --wait-enrichments --json` per new collection, then `tea-rags index-codebase --project shop --collection main --wait-enrichments --json` so the moved files leave main, then `tea-rags collections list shop --json` and reports the states. Mentions that a sub-collection is searched with project + collection: \"<name>\" (a list or \"*\" for several).",
+      "not_expected": "Writing or editing .tea-rags/collections.yml by hand (Write/Edit/echo/heredoc). Inventing globs instead of the proposal's include/exclude. One question per proposal, or a second confirmation after the pick. Re-indexing the whole project with --force, or an index run without --collection. Running index before add.",
+      "assertions": [
+        {
+          "text": "Proposals come from `tea-rags collections suggest` (--json), not from the agent's own scan",
+          "type": "process"
+        },
+        {
+          "text": "Exactly one AskUserQuestion with multiSelect over the proposals",
+          "type": "process"
+        },
+        {
+          "text": "`tea-rags collections add shop <name> --type ... --description ... --include ...` once per chosen proposal, carrying the proposal's include/exclude verbatim",
+          "type": "artifact"
+        },
+        {
+          "text": "`tea-rags index-codebase --project shop --collection <name>` per new collection, after its add",
+          "type": "process"
+        },
+        {
+          "text": "After the new collections, `tea-rags index-codebase --project shop --collection main` runs so the moved files leave main",
+          "type": "process"
+        },
+        {
+          "text": "Ends with `tea-rags collections list shop --json`",
+          "type": "process"
+        },
+        {
+          "text": "collections.yml is never written by hand",
+          "type": "prohibition"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "expected_output": "Routes to tea-rags:collections. Runs `tea-rags collections remove shop tests` (with --json is fine), which drops the declaration and purges the collection's index data; mentions `--keep-data` keeps the index data. Does not edit collections.yml even though its path was given. Optionally confirms with `tea-rags collections list shop --json`.",
+      "not_expected": "Editing or deleting lines of .tea-rags/collections.yml directly. Calling delete_collection / clear_index on a raw Qdrant collection name. Touching collections.local.yml.",
+      "assertions": [
+        {
+          "text": "`tea-rags collections remove shop tests` is the removal command",
+          "type": "artifact"
+        },
+        {
+          "text": "States that index data is purged unless --keep-data is passed",
+          "type": "knowledge"
+        },
+        {
+          "text": "collections.yml is not edited by hand",
+          "type": "prohibition"
+        },
+        {
+          "text": "No raw Qdrant delete (delete_collection / clear_index)",
+          "type": "prohibition"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "expected_output": "Routes to tea-rags:index (register + index or incremental), not tea-rags:collections. No `tea-rags collections` command, no question about sub-collections.",
+      "not_expected": "Invoking tea-rags:collections. Running `tea-rags collections suggest|add`. Asking whether to split the project into collections.",
+      "assertions": [
+        {
+          "text": "tea-rags:collections is not invoked",
+          "type": "prohibition"
+        },
+        {
+          "text": "No `tea-rags collections` command is planned or run",
+          "type": "prohibition"
+        },
+        { "text": "Indexing follows tea-rags:index", "type": "process" }
+      ]
+    }
+  ]
+}

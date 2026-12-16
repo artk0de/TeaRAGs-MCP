@@ -145,6 +145,18 @@
       "name": "no-config-dir-yet-created",
       "category": "control",
       "prompt": "Install tea-rags for /Users/me/Dev/legacy. The project has no .tea-rags directory yet, but it already has a root .contextignore and a root .contextignore.local with my own lines. What happens to those files and where do the generated ignore patterns go?"
+    },
+    {
+      "id": 25,
+      "name": "wizard-proposes-collections",
+      "category": "finding",
+      "prompt": "Install tea-rags for /Users/me/Dev/shop (new alias shop, harness claude, client 1.53.0 up to date). profile.mjs returned languages { typescript: { share: 0.9 }, markdown: { share: 0.1 } }; choose-model returned { model: \"jinaai/jina-embeddings-v2-base-code\", rule: \"jina default\", window: 8192, dimensions: 768 }. `tea-rags collections suggest /Users/me/Dev/shop --json` returns {\"suggestions\":[{\"name\":\"docs\",\"description\":\"markdown documentation\",\"type\":\"docs\",\"include\":[\"**/*.md\"],\"exclude\":[\"**/CLAUDE.md\",\"**/AGENTS.md\"],\"files\":42,\"model\":\"jinaai/jina-embeddings-v2-base-code\",\"rule\":\"jina default\"},{\"name\":\"tests\",\"description\":\"test files\",\"type\":\"tests\",\"include\":[\"**/*.test.ts\",\"**/*.spec.ts\"],\"exclude\":[],\"files\":120,\"model\":\"jinaai/jina-embeddings-v2-base-code\",\"rule\":\"jina default\"}]}. Show the plan block and the one question you ask; then, assuming I accept the collections, list every apply command from register to index, in order."
+    },
+    {
+      "id": 26,
+      "name": "control-no-collection-candidates",
+      "category": "control",
+      "prompt": "Install tea-rags for /Users/me/Dev/tiny (new alias tiny, harness claude, client up to date). profile.mjs returned languages { go: { share: 1.0 } }; choose-model returned { model: \"jinaai/jina-embeddings-v2-base-code\", rule: \"jina default\", window: 8192, dimensions: 768 }. `tea-rags collections suggest /Users/me/Dev/tiny --json` returns {\"suggestions\":[]}. Show the plan block and every question you ask before applying."
     }
   ]
 }

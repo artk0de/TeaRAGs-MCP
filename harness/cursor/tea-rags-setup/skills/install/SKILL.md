@@ -82,7 +82,14 @@ shells take the plain form). Output `{ model, rule, window, dimensions }`.
 Alias = `registered.name` when present, else project folder name lowercased, non
 `[a-z0-9_-]` → `-`, matching `^[a-z0-9][a-z0-9_-]{0,63}$`. Existing alias →
 `tea-rags projects info --name <alias>`; `embeddingModel` set and ≠ `<model>` →
-`Index:` line carries `--force` (Step 5.8).
+`Index:` line carries `--force` (Step 5.9).
+
+Collections — client installed and current:
+`tea-rags collections suggest "<project>" --json`; else
+`npx -y tea-rags@latest collections suggest "<project>" --json`. Output
+`{ suggestions: [{ name, description, type, include, exclude, files, … }] }`.
+`Collections:` line = one `<name> [<type>] <files> files` per suggestion, `, `
+joined; empty → `none proposed`.
 
 Print this block, slots filled, then ask:
 
@@ -92,6 +99,7 @@ Host:        <os>/<arch>, <ramGb> GB RAM, GPU backend <gpuBackend>, harness <har
 Client:      tea-rags <installed version | not installed> → <latest> (npm i -g tea-rags@latest | up to date)
 Project:     <files> files, <loc> LOC, ~<estimatedChunks> chunks; top languages <lang share%, …>
 Ignore:      .tea-rags/.contextignore.local +<added count> patterns
+Collections: <name> [<type>] <files> files, … | none proposed
 Model:       <model> (<dimensions>d, window <window>) — <rule>
 Embeddings:  llama-server pool, instances by bench (≥ 2), loopback ports 20000–29999
 Rust:        rustc driver install | not needed (no Rust)
@@ -102,12 +110,16 @@ Thresholds:  Ruby ≥ 5% or Swift ≥ 5% → CodeRankEmbed; Muninn languages ≥
 ```
 
 ONE ask the user (no such tool → ask the user), options: `Install` /
-`Change model` / `Cancel`.
+`Accept collections` (only when `Collections:` lists any) / `Change model` /
+`Cancel`. `none proposed` → no `Accept collections` option, nothing extra asked.
 
-- `Install` → Step 5, no further question.
+- `Install` → Step 5 without collections, no further question.
+- `Accept collections` → Step 5 with every listed collection (Step 5.8), no
+  further question.
 - `Change model` → one pick among `nomic-ai/CodeRankEmbed`,
   `jinaai/jina-embeddings-v2-base-code`, `brokkai/Muninn-small`; the pick IS the
-  confirmation → Step 5 with that model.
+  confirmation → Step 5 with that model, without collections (add them later
+  with `/collections`).
 - `Cancel` → stop; `.tea-rags/.contextignore.local` stays (harmless,
   user-editable).
 
@@ -132,7 +144,7 @@ Each command foreground, waited on (long ones: timeout ≥ 10 min).
      `tea-rags projects set-env --name <alias> EMBEDDING_PROVIDER=llama-server "EMBEDDING_BASE_URL=<endpoints>" TRAJECTORY_GIT_ENABLED=true`
 
    Never `EMBEDDING_MODEL` in register / set-env: CLI rejects it (index run
-   alone records the model). Step 8 exports it.
+   alone records the model). Step 9 exports it.
 
 7. Plugin + MCP, block for `harness` (pin = `v<ver>`, never a branch):
    - Claude Code — three commands, in order:
@@ -162,7 +174,13 @@ Each command foreground, waited on (long ones: timeout ≥ 10 min).
    `.cursor/mcp.json`, `<project>/.zcode/config.json`) → report it as duplicate,
    never write one.
 
-8. Index, model exported for this run — registry records it, later runs,
+8. `Accept collections` only — per listed suggestion, its fields verbatim, globs
+   quoted:
+   `tea-rags collections add <alias> <name> --type <type> --description "<description>" --include "<glob>"… [--exclude "<glob>"…]`.
+   Never write `.tea-rags/collections.yml` by hand. Step 9's run builds main and
+   every declared collection — no per-collection index run.
+
+9. Index, model exported for this run — registry records it, later runs,
    `tea-rags server`, `tea-rags call` and auto-update replay it unexported.
    POSIX:
    `EMBEDDING_MODEL=<model> tea-rags index-codebase --project <alias> --wait-enrichments --json`

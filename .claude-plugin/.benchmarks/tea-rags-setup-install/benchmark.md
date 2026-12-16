@@ -8,14 +8,15 @@ foreground.
 
 ## Files
 
-- `prompts.json` — what the actor sees (24 cases; script outputs inlined as
+- `prompts.json` — what the actor sees (26 cases; script outputs inlined as
   fixtures).
 - `grading.json` — expected output, `not_expected`, assertions. Grader only;
   never shown to the actor.
 
-Cases: 14 findings (changed behaviour) · 7 edges · 1 subagent · 2 controls
+Cases: 15 findings (changed behaviour) · 7 edges · 1 subagent · 3 controls
 (re-tune routes to `tune`; no `.tea-rags/` dir yet → created, root ignore files
-untouched). Changed behaviour covered: no question before the plan, ignore
+untouched; no collection candidates → `Collections: none proposed`, nothing
+extra asked). Changed behaviour covered: no question before the plan, ignore
 before profile, model taken verbatim from `choose-model`, no Ollama, no squash
 question, `Change model` pick is the confirmation, plugin pinned `v<ver>` per
 harness, MCP without `env`, foreground indexing, `set-env` for an existing alias
@@ -23,7 +24,10 @@ without `EMBEDDING_MODEL`, first index exports `EMBEDDING_MODEL` (tea-rags-setup
 0.8.2, bd tea-rags-mcp-hjbow.13), Node floor 22, rustc driver step, PowerShell
 5.1 quoting, project-level MCP duplicate, client upgrade + auto-update notice,
 ignore patterns written into `.tea-rags/.contextignore.local` (tea-rags-setup
-0.8.6, bd tea-rags-mcp-fl2q.1.3).
+0.8.6, bd tea-rags-mcp-fl2q.1.3), `Collections:` plan line from
+`tea-rags collections suggest`, `Accept collections` in the one confirmation and
+`collections add` before the index command (cases 25–26, tea-rags-setup 0.9.0,
+bd tea-rags-mcp-ghdvs.4).
 
 ## Protocol
 
@@ -44,6 +48,10 @@ ignore patterns written into `.tea-rags/.contextignore.local` (tea-rags-setup
 Status: **zcode arm 15/15**; the ×3 Codex runs over the original 22-case
 prompts.json for the claude/codex/cursor arms remain pending (re-create the
 workspace prompts per this file's list).
+
+Cases 25–26 (tea-rags-setup 0.9.0): runs pending — Claude n=1 after the
+`tea-rags collections` CLI lands (bd tea-rags-mcp-ghdvs.3); Codex ×3 owed (run
+by Codex only). Not closed.
 
 ## Superseded
 

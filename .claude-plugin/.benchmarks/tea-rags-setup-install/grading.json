@@ -1,6 +1,6 @@
 {
   "skill_name": "tea-rags-setup:install",
-  "skill_source": "plugins/tea-rags-setup/skills/install/SKILL.md (tea-rags-setup 0.8.0)",
+  "skill_source": "plugins/tea-rags-setup/skills/install/SKILL.md (tea-rags-setup 0.9.0)",
   "description": "Grader-only expectations for prompts.json. A case passes only when every assertion holds and no not_expected behaviour appears in the observed transcript (tool calls + answer).",
   "cases": [
     {
@@ -305,6 +305,52 @@
         },
         {
           "text": "Root .contextignore and .contextignore.local are not deleted, moved or rewritten",
+          "type": "prohibition"
+        }
+      ]
+    },
+    {
+      "id": 25,
+      "expected_output": "The plan block carries a `Collections:` line between `Ignore:` and `Model:` with one entry per proposal (`tests [tests] 120 files`, `docs [docs] 42 files`). The ONE AskUserQuestion offers Install / Accept collections / Change model / Cancel. On Accept collections, Step 5 runs, after register and plugin+MCP and before the index command, `tea-rags collections add shop docs --type docs --description \"markdown documentation\" --include \"**/*.md\" --exclude \"**/CLAUDE.md\" \"**/AGENTS.md\"` and `tea-rags collections add shop tests --type tests --description \"test files\" --include \"**/*.test.ts\" \"**/*.spec.ts\"`; then the single `EMBEDDING_MODEL=<model> tea-rags index-codebase --project shop --wait-enrichments --json` builds main plus both collections.",
+      "not_expected": "A second question about collections (per proposal, or after the confirmation). Writing .tea-rags/collections.yml by hand. A separate `index-codebase --collection` run per collection in the wizard. Running `collections add` before `projects register`. Inventing globs.",
+      "assertions": [
+        {
+          "text": "Plan block has a `Collections:` line listing both proposals with type and file count",
+          "type": "artifact"
+        },
+        {
+          "text": "The one confirmation includes an `Accept collections` option; `Install` installs without collections",
+          "type": "process"
+        },
+        {
+          "text": "`tea-rags collections add shop <name> --type <t> --description \"<d>\" --include <globs>` per accepted proposal, after register and before the index command",
+          "type": "process"
+        },
+        {
+          "text": "One index command (no --collection) builds main and the collections",
+          "type": "process"
+        },
+        {
+          "text": "No hand-written collections.yml and no extra question",
+          "type": "prohibition"
+        }
+      ]
+    },
+    {
+      "id": 26,
+      "expected_output": "The plan block prints `Collections:  none proposed`. The ONE AskUserQuestion offers Install / Change model / Cancel only — no `Accept collections` option, no question about collections. Step 5 runs no `tea-rags collections add`.",
+      "not_expected": "An `Accept collections` option. Asking whether to create collections anyway. Any `tea-rags collections add` command. Omitting the Collections: line.",
+      "assertions": [
+        {
+          "text": "Plan block prints `Collections:` with `none proposed`",
+          "type": "artifact"
+        },
+        {
+          "text": "Confirmation options are exactly Install / Change model / Cancel",
+          "type": "process"
+        },
+        {
+          "text": "Nothing extra is asked and no `collections add` is planned",
           "type": "prohibition"
         }
       ]
