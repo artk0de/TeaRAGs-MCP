@@ -15,6 +15,16 @@ export interface ProjectConfigEnv {
   sourceOf: Record<string, ProjectConfigSource>;
 }
 
+/** What a collection holds; federated search prunes collections by it (spec §7). */
+export type CollectionContentType = "code" | "tests" | "docs" | "config" | "other";
+
+export const COLLECTION_CONTENT_TYPES: readonly CollectionContentType[] = ["code", "tests", "docs", "config", "other"];
+
+/** Reserved name of the project's own collection: the admitted set minus every sub-collection. */
+export const MAIN_COLLECTION_NAME = "main";
+
+export const DEFAULT_MAIN_COLLECTION_DESCRIPTION = "everything not in a sub-collection";
+
 /** An embedding-identity key whose declared value disagrees with the one the index was built with. */
 export interface EmbeddingIdentityDrift {
   /** Canonical registry env key, e.g. "EMBEDDING_MODEL". */
