@@ -517,6 +517,8 @@ export interface Distributions {
   /** Top dominant authors by line-based attribution (blameDominantAuthor from `git blame HEAD`). */
   topBlameAuthors: { name: string; chunks: number }[];
   othersCount: number;
+  /** Top-level dirs by distinct file count (max 5; "." = root files). Optional: stats files predating it omit it. */
+  topDirs?: { dir: string; files: number }[];
   /** Time range of git enrichment data. Undefined when no git data present. */
   enrichmentTimeRange?: EnrichmentTimeRange;
 }
