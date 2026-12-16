@@ -16,11 +16,20 @@
  */
 
 import { resolveGitCommonDir } from "../../../adapters/vcs/index.js";
+import type { EmbeddingIdentityDrift, ProjectConfigEnv } from "../../../contracts/types/project-config.js";
 // RegistryLookup is defined in contracts (bd tea-rags-mcp-0qaht.36); this
 // module re-exports it unchanged for its existing consumers.
 import { EMBEDDED_MARKER, type CollectionEntry, type RegistryLookup } from "../../../contracts/types/registry.js";
 import { canonicalRegistryEnvKeys, isBackendRegistryEnvKey, isThroughputTunedEnvKey } from "./env-groups.js";
-import { outerEnvForRegistryStamp, replayRegistryEnv, type AmbientEnvRole } from "./env-replay.js";
+import {
+  ambientIdentityDrift,
+  applyProjectConfigEnv,
+  outerEnvForProjectStamp,
+  outerEnvForRegistryStamp,
+  replayRegistryEnv,
+  type AmbientEnvRole,
+  type ProjectEnvMode,
+} from "./env-replay.js";
 import { resolveRegistryQdrantBackend } from "./qdrant-backend-resolution.js";
 
 export type { RegistryLookup };
@@ -142,20 +151,43 @@ export function resolveRegistryEnv(
    */
   role: AmbientEnvRole = "invocation",
 ): Record<string, string> {
-  if (!entry) return {};
-  // ONE replay set, ONE rule (outer env > registry env > code default):
-  // the entry's stamp plus the Qdrant backend, then applied through the single
-  // alias-group-aware replay — an externally-set deprecated spelling
-  // (OLLAMA_URL, EMBEDDING_CONCURRENCY) beats the stored canonical key instead
-  // of being shadowed after the later `{...env, ...process.env}` merge.
-  const replaySet = registryStampOf(entry);
-  const backend = resolveRegistryQdrantBackend(entry);
-  if (backend.kind === "embedded") replaySet.QDRANT_URL = EMBEDDED_MARKER;
-  else if (backend.kind === "external") replaySet.QDRANT_URL = backend.url;
+  return resolveProjectEnv(entry, ambient, role === "server" ? "live" : "rebuild").overlay;
+}
 
+/**
+ * `resolveRegistryEnv` under a run mode, with the project's config laid on top
+ * (bd tea-rags-mcp-fl2q.1.2): the overlay a run applies over `ambient`, and
+ * every embedding identity a `live` run held at the stamp against a differing
+ * declaration — from env (`source: "env"`) or from project config.
+ *
+ * Without an entry there is no stamp: nothing is held, project config still
+ * applies.
+ *
+ * @throws RegistryQdrantBackendUnresolvedError — see {@link resolveRegistryEnv}.
+ */
+export function resolveProjectEnv(
+  entry: CollectionEntry | null,
+  ambient: NodeJS.ProcessEnv | Record<string, string>,
+  mode: ProjectEnvMode,
+  projectConfig?: ProjectConfigEnv,
+): { overlay: Record<string, string>; identityDrift: EmbeddingIdentityDrift[] } {
+  const replaySet: Record<string, string> = entry ? registryStampOf(entry) : {};
   const env: Record<string, string> = {};
-  replayRegistryEnv(replaySet, env, outerEnvForRegistryStamp(replaySet, ambient, role));
-  return env;
+  const identityDrift = mode === "live" ? ambientIdentityDrift(replaySet, ambient) : [];
+  if (entry) {
+    // ONE replay set, ONE rule (outer env > registry env > code default):
+    // the entry's stamp plus the Qdrant backend, then applied through the single
+    // alias-group-aware replay — an externally-set deprecated spelling
+    // (OLLAMA_URL, EMBEDDING_CONCURRENCY) beats the stored canonical key instead
+    // of being shadowed after the later `{...env, ...process.env}` merge.
+    const backend = resolveRegistryQdrantBackend(entry);
+    if (backend.kind === "embedded") replaySet.QDRANT_URL = EMBEDDED_MARKER;
+    else if (backend.kind === "external") replaySet.QDRANT_URL = backend.url;
+    replayRegistryEnv(replaySet, env, outerEnvForProjectStamp(replaySet, ambient, mode));
+  }
+  if (!projectConfig) return { overlay: env, identityDrift };
+  const applied = applyProjectConfigEnv({ overlay: env, projectConfig, stamp: replaySet, mode });
+  return { overlay: applied.overlay, identityDrift: [...identityDrift, ...applied.identityDrift] };
 }
 
 /**

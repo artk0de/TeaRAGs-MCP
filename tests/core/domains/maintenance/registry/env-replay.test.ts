@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  outerEnvForProjectStamp,
   outerEnvForRegistryStamp,
   replayRegistryEnv,
 } from "../../../../../src/core/domains/maintenance/registry/env-replay.js";
@@ -258,4 +259,31 @@ describe("outerEnvForRegistryStamp", () => {
       expect(outer).toBe(SERVER);
     });
   });
+});
+
+describe("outerEnvForRegistryStamp — shim over outerEnvForProjectStamp (fl2q.1.2)", () => {
+  const CASES: { name: string; stamp: Record<string, string> | undefined; ambient: Record<string, string> }[] = [
+    { name: "index-shaping group differs", stamp: { INGEST_CHUNK_SIZE: "4500" }, ambient: { CODE_CHUNK_SIZE: "2000" } },
+    { name: "group equal to the stamp", stamp: { INGEST_CHUNK_SIZE: "2000" }, ambient: { INGEST_CHUNK_SIZE: "2000" } },
+    {
+      name: "identity differs with a stamped endpoint",
+      stamp: { EMBEDDING_MODEL: "model-a", EMBEDDING_BASE_URL: "http://a:8080" },
+      ambient: { EMBEDDING_MODEL: "model-b", OLLAMA_URL: "http://b:11434", INGEST_PIPELINE_CONCURRENCY: "8" },
+    },
+    { name: "no stamp", stamp: undefined, ambient: { INGEST_CHUNK_SIZE: "2000" } },
+  ];
+
+  for (const { name, stamp, ambient } of CASES) {
+    it(`server deep-equals live: ${name}`, () => {
+      expect(outerEnvForRegistryStamp(stamp, ambient, "server")).toEqual(
+        outerEnvForProjectStamp(stamp, ambient, "live"),
+      );
+    });
+
+    it(`invocation deep-equals rebuild: ${name}`, () => {
+      expect(outerEnvForRegistryStamp(stamp, ambient, "invocation")).toEqual(
+        outerEnvForProjectStamp(stamp, ambient, "rebuild"),
+      );
+    });
+  }
 });

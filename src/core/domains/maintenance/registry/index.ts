@@ -40,14 +40,20 @@ export {
   parseRegistryEnvBoolean,
 } from "./env-edit.js";
 export type { RegistryEnvEdit } from "./env-edit.js";
-export { outerEnvForRegistryStamp, replayRegistryEnv } from "./env-replay.js";
-export type { AmbientEnvRole } from "./env-replay.js";
+export {
+  applyProjectConfigEnv,
+  outerEnvForProjectStamp,
+  outerEnvForRegistryStamp,
+  replayRegistryEnv,
+} from "./env-replay.js";
+export type { AmbientEnvRole, ApplyProjectConfigEnvInput, ProjectEnvMode } from "./env-replay.js";
 export {
   entriesSharingRepo,
   outerEnvForRegistryEntry,
   pickRegistryEntry,
   pickRegistryEnvSeed,
   replayableRegistryEnv,
+  resolveProjectEnv,
   resolveRegistryEnv,
 } from "./env-resolution.js";
 export type { RegistryLookup } from "./env-resolution.js";
