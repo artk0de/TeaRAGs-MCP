@@ -40,15 +40,22 @@ export interface CollectionIndexRunner {
     enrichmentProgress?: EnrichmentProgressCallback,
   ) => Promise<IndexStats>;
   whenEnrichmentComplete: () => Promise<void>;
+  /**
+   * The project's admitted files (absolute) under THIS facade's admission and
+   * the digest of its inputs. Asked of main's facade only: admission is the
+   * project's rule, and main's facade is built from the project's env.
+   */
+  scanProject: (
+    path: string,
+    options?: Pick<IndexOptions, "extensions" | "ignorePatterns">,
+  ) => Promise<{ files: string[]; admissionDigest: string }>;
 }
 
 export interface ProjectCollectionsIndexOpsDeps {
   registry: RegistryLookup & Pick<CollectionRegistry, "childrenOf" | "findChild">;
   /** Parsed and validated `collections.yml` ⊕ `.local` of a project root. */
   readCollections: (root: string) => CollectionsConfig;
-  /** The project's admitted files (absolute) and the digest of the admission inputs. */
-  scanProject: (root: string) => Promise<{ files: string[]; admissionDigest: string }>;
-  /** The facade of main's run — the project's own env chain. */
+  /** The facade of main's run — the project's own env chain; it also scans the project. */
   ingestForMain: (path: string, run?: { mode?: ProjectEnvMode }) => Promise<CollectionIndexRunner>;
   /** The facade of one sub-collection's run — its declaration env over the parent's. */
   ingestForCollection: (
@@ -85,14 +92,30 @@ export class ProjectCollectionsIndexOps {
     const root = validatePathSync(path);
     const config = this.deps.readCollections(root);
     const selected = selectCollections(config.collections, options?.collection);
-    const scan = await this.deps.scanProject(root);
     const runOptions: IndexOptions = { ...options };
     delete runOptions.collection;
+    // One walk, under the project's admission: main's facade is built from the
+    // project's env, and the run's own scanner overrides apply as they would
+    // to an unrouted run.
+    const mainRunner = await this.deps.ingestForMain(
+      path,
+      ...(runOptions.forceReindex ? [{ mode: "rebuild" as const }] : []),
+    );
+    const scan = await mainRunner.scanProject(root, scanOverridesOf(runOptions));
 
     const outcomes: CollectionIndexOutcome[] = [];
     let mainStats: IndexStats | undefined;
     if (selected.main) {
-      mainStats = await this.runMain(path, root, config, scan, runOptions, progressCallback, enrichmentProgress);
+      mainStats = await this.runMain(
+        mainRunner,
+        path,
+        root,
+        config,
+        scan,
+        runOptions,
+        progressCallback,
+        enrichmentProgress,
+      );
       outcomes.push(outcomeOf(MAIN_COLLECTION_NAME, this.mainAlias(root), mainStats));
     }
 
@@ -142,6 +165,7 @@ export class ProjectCollectionsIndexOps {
   }
 
   private async runMain(
+    runner: CollectionIndexRunner,
     path: string,
     root: string,
     config: CollectionsConfig,
@@ -151,7 +175,6 @@ export class ProjectCollectionsIndexOps {
     enrichmentProgress?: EnrichmentProgressCallback,
   ): Promise<IndexStats> {
     const route: CollectionRouteSpec = { kind: "remainder", childScopes: config.collections.map(scopeOf) };
-    const runner = await this.deps.ingestForMain(path, ...(options.forceReindex ? [{ mode: "rebuild" as const }] : []));
     this.runnersUsed.add(runner);
     const registryExtras: CollectionRunRegistryExtras = {
       description: config.main.description,
@@ -231,6 +254,14 @@ function selectCollections(
     throw new InvalidParameterError("collection", `unknown collection '${collection}' — declared: ${names}`);
   }
   return { main: false, children: [declaration] };
+}
+
+/** The run's scanner overrides — only the ones it sets. */
+function scanOverridesOf(options: IndexOptions): Pick<IndexOptions, "extensions" | "ignorePatterns"> {
+  return {
+    ...(options.extensions ? { extensions: options.extensions } : {}),
+    ...(options.ignorePatterns ? { ignorePatterns: options.ignorePatterns } : {}),
+  };
 }
 
 function scopeOf(declaration: CollectionDeclaration): CollectionScope {

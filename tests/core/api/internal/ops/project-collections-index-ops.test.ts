@@ -43,6 +43,7 @@ interface Harness {
   entries: Map<string, CollectionEntry>;
   runners: Map<string, CollectionIndexRunner>;
   scan: ReturnType<typeof vi.fn>;
+  childScan: ReturnType<typeof vi.fn>;
 }
 
 function harness(opts: {
@@ -52,6 +53,7 @@ function harness(opts: {
   failChild?: Record<string, Error>;
   failMain?: Error;
   enrichmentWait?: Record<string, () => Promise<void>>;
+  mainAdmits?: string[];
 }): Harness {
   const entries = new Map<string, CollectionEntry>();
   if (opts.mainRegistered !== false) entries.set(MAIN, entry({ collectionName: MAIN }));
@@ -75,12 +77,18 @@ function harness(opts: {
         return stats({ filesRouted: 2, chunksCreated: 5 });
       },
       whenEnrichmentComplete: opts.enrichmentWait?.[key] ?? (async () => {}),
+      scanProject: key === "main" ? scan : childScan,
     };
     runners.set(key, runner);
     return runner;
   };
 
-  const scan = vi.fn(async () => ({ files: [`${ROOT}/a.ts`, `${ROOT}/docs/b.md`], admissionDigest: "digest-1" }));
+  // Main's facade admits by ITS env's rules — the process config may lack an extension it adds.
+  const scan = vi.fn(async () => ({
+    files: opts.mainAdmits ?? [`${ROOT}/a.ts`, `${ROOT}/docs/b.md`],
+    admissionDigest: "digest-1",
+  }));
+  const childScan = vi.fn(async () => ({ files: [], admissionDigest: "child-digest" }));
   const config: CollectionsConfig = {
     collections: opts.declarations ?? [],
     main: { description: "everything else", type: "code" },
@@ -96,12 +104,11 @@ function harness(opts: {
         [...entries.values()].find((e) => e.parent === parent && e.childName === childName),
     },
     readCollections: () => config,
-    scanProject: scan,
     ingestForMain: async (_path, run) => runnerFor("main", run?.mode),
     ingestForCollection: async (child, run) =>
       runnerFor(child.entry?.childName ?? `new:${child.parent.collectionName}`, run?.mode),
   };
-  return { ops: new ProjectCollectionsIndexOps(deps), deps, calls, entries, runners, scan };
+  return { ops: new ProjectCollectionsIndexOps(deps), deps, calls, entries, runners, scan, childScan };
 }
 
 describe("ProjectCollectionsIndexOps", () => {
@@ -127,6 +134,26 @@ describe("ProjectCollectionsIndexOps", () => {
     for (const c of h.calls) {
       expect(c.options?.collectionRun?.preScannedFiles).toEqual([`${ROOT}/a.ts`, `${ROOT}/docs/b.md`]);
     }
+  });
+
+  it("admits by the main facade's own rules: a file only the project env admits reaches every collection", async () => {
+    const h = harness({
+      declarations: [declaration("docs", ["docs/**"])],
+      mainAdmits: [`${ROOT}/a.ts`, `${ROOT}/docs/spec.adoc`],
+    });
+    await h.ops.run(ROOT, { extensions: [".adoc"] });
+    expect(h.scan).toHaveBeenCalledWith(ROOT, { extensions: [".adoc"] });
+    expect(h.childScan).not.toHaveBeenCalled();
+    for (const c of h.calls) {
+      expect(c.options?.collectionRun?.preScannedFiles).toContain(`${ROOT}/docs/spec.adoc`);
+    }
+  });
+
+  it("scans through the main facade even when only a child runs", async () => {
+    const h = harness({ declarations: [declaration("docs", ["docs/**"])] });
+    await h.ops.run(ROOT, { collection: "docs" });
+    expect(h.scan).toHaveBeenCalledTimes(1);
+    expect(h.calls.map((c) => c.target)).toEqual([`${MAIN}__docs`]);
   });
 
   it("routes main as the remainder of every child scope and each child by its own scope", async () => {

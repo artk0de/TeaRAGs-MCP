@@ -805,6 +805,22 @@ export class IndexingOps {
   }
 
   /**
+   * The project's admitted files under this slice's admission — the scanner an
+   * index run builds, with the run's `extensions` / `ignorePatterns` overrides
+   * — and the digest of those inputs (bd tea-rags-mcp-fl2q.2.7).
+   */
+  async scanProject(
+    path: string,
+    options?: Pick<IndexOptions, "extensions" | "ignorePatterns">,
+  ): Promise<{ files: string[]; admissionDigest: string }> {
+    const absolutePath = await validatePath(path);
+    return this.indexing.scanProject(absolutePath, {
+      extensions: options?.extensions,
+      customIgnorePatterns: options?.ignorePatterns,
+    });
+  }
+
+  /**
    * Resolve once the current run's background enrichment has settled. Lets a
    * short-lived caller (the CLI worker) keep its process alive until every
    * provider finishes, even though `run` returned at embedding completion.

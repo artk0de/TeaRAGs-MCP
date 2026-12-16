@@ -270,6 +270,22 @@ export abstract class BaseIndexingPipeline {
   }
 
   /**
+   * The project's admitted files under THIS pipeline's admission — the same
+   * scanner an index run of it builds, overrides included — and the digest of
+   * those inputs (sub-collection project run, bd tea-rags-mcp-fl2q.2.7). One
+   * walk feeds every collection of the run as `collectionRun.preScannedFiles`.
+   */
+  async scanProject(
+    absolutePath: string,
+    overrides?: { extensions?: string[]; customIgnorePatterns?: string[] },
+  ): Promise<{ files: string[]; admissionDigest: string }> {
+    const scanner = this.createScanner(overrides);
+    await scanner.loadIgnorePatterns(absolutePath);
+    const files = await scanner.scanDirectory(absolutePath);
+    return { files, admissionDigest: scanner.admissionDigest() };
+  }
+
+  /**
    * The run's files. Ignore patterns always load — enrichment filters with
    * them. A routed run (bd tea-rags-mcp-fl2q.2) skips the walk when handed the
    * project's pre-scanned list, which still passes `FileScanner#accepts`

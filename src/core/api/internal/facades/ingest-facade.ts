@@ -309,6 +309,14 @@ export class IngestFacade {
     return this.indexingOps.calibrateResidual(path, model, options);
   }
 
+  /** The project's admitted files under this facade's admission, plus its digest (bd tea-rags-mcp-fl2q.2.7). */
+  async scanProject(
+    path: string,
+    options?: Pick<IndexOptions, "extensions" | "ignorePatterns">,
+  ): Promise<{ files: string[]; admissionDigest: string }> {
+    return this.indexingOps.scanProject(path, options);
+  }
+
   /** Resolve once the current run's background enrichment has settled (CLI worker). */
   async whenEnrichmentComplete(): Promise<void> {
     return this.indexingOps.whenEnrichmentComplete();

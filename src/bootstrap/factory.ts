@@ -1651,7 +1651,6 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
     projectCollectionsIndexOps: new ProjectCollectionsIndexOps({
       registry: collectionRegistry,
       readCollections: (root) => new ProjectConfigDir(root).readCollections(),
-      scanProject: createProjectScan(config.ingestCode),
       ingestForMain: async (path, runOptions) => projectIngestFactory.forPath(path, runOptions),
       ingestForCollection: async (child, runOptions) => projectIngestFactory.forCollection(child, runOptions),
     }),
@@ -2661,31 +2660,6 @@ function withLanguageIgnoreContributions(ingestCode: AppConfig["ingestCode"]): A
 export function createWorkingTreeFileFilter(
   ingestCode: AppConfig["ingestCode"],
 ): (root: string) => Promise<(relativePath: string) => boolean> {
-  const loadScanner = createAdmissionScannerLoader(ingestCode);
-  return async (root) => {
-    const scanner = await loadScanner(root);
-    return (relativePath) => scanner.accepts(relativePath);
-  };
-}
-
-/**
- * The project's admitted files for a sub-collection project run (bd
- * tea-rags-mcp-fl2q.2.7): ONE walk with the scanner an index run builds, plus
- * the digest of its admission inputs for the routing fingerprint.
- */
-export function createProjectScan(
-  ingestCode: AppConfig["ingestCode"],
-): (root: string) => Promise<{ files: string[]; admissionDigest: string }> {
-  const loadScanner = createAdmissionScannerLoader(ingestCode);
-  return async (root) => {
-    const scanner = await loadScanner(root);
-    const files = await scanner.scanDirectory(root);
-    return { files, admissionDigest: scanner.admissionDigest() };
-  };
-}
-
-/** The ingest `FileScanner` — extensions, built-in and project ignore files, configured patterns — loaded at `root`. */
-function createAdmissionScannerLoader(ingestCode: AppConfig["ingestCode"]): (root: string) => Promise<FileScanner> {
   const { ignoreContributions } = withLanguageIgnoreContributions(ingestCode);
   return async (root) => {
     const scanner = new FileScanner({
@@ -2695,7 +2669,7 @@ function createAdmissionScannerLoader(ingestCode: AppConfig["ingestCode"]): (roo
       ignoreContributions,
     });
     await scanner.loadIgnorePatterns(root);
-    return scanner;
+    return (relativePath) => scanner.accepts(relativePath);
   };
 }
 
