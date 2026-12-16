@@ -349,7 +349,21 @@ export interface RegistryFileV1 {
    * the per-entry records an older build keeps writing are then lifted back.
    */
   embeddingThroughputOptima?: Record<string, EmbeddingThroughputOptimum>;
+  /**
+   * Project groups: group name → member project aliases (bd
+   * tea-rags-mcp-a9b3, spec 2026-12-15 §8). A registry-level section like
+   * `embeddingThroughputOptima`, so the version stays 1; an older build drops
+   * it on its next write.
+   */
+  groups?: Record<string, string[]>;
   collections: Record<string, CollectionEntry>;
+}
+
+/** Read side of project groups (spec 2026-12-15 §8). */
+export interface ProjectGroupLookup {
+  /** Member aliases of a group, or null when the group does not exist. */
+  groupMembers: (name: string) => readonly string[] | null;
+  groupNames: () => string[];
 }
 
 /** Wire shape returned by list_projects MCP tool. */
