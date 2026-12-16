@@ -1380,6 +1380,7 @@ export class IndexingOps {
 
     const { path, collectionName: aliasCollectionName } = target;
     const absolutePath = await validatePath(path);
+    const targetChildName = target.collectionRun?.registryExtras?.childName;
     // What the seed will owe, recorded by the clone itself on the target's
     // marker before the target is addressable — a death at any later point
     // leaves a clone the next run resumes (`resumePendingWorktreeSeed`).
@@ -1390,6 +1391,7 @@ export class IndexingOps {
     const attempt = await this.worktreeSeed.seed({
       targetPath: absolutePath,
       targetCollection: aliasCollectionName,
+      ...(targetChildName !== undefined ? { targetChildName } : {}),
       build: this.seedBuildIdentity(this.allPayloadSignals),
       pending,
       claimSource: async (source) => this.claimSeedSource(source),

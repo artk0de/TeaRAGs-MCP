@@ -60,6 +60,8 @@ function makeDeps(over: Partial<Record<string, unknown>> = {}, opts: { failClone
         stampLanguageVersions: vi.fn(),
         remove: vi.fn(() => true),
         listWorktrees: vi.fn(() => []),
+        // No sub-collection children: the saga below is the single-collection one.
+        childrenOf: vi.fn(() => []),
         findWorktree: vi.fn(() => null),
       },
       qdrant: {

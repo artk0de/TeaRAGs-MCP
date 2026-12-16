@@ -200,11 +200,15 @@ export async function runUnregister(args: UnregisterArgs, qdrant?: PurgeQdrantCl
   };
   const requested = args.name ?? args.path ?? args.collection ?? "";
   let entry: CollectionEntry | null;
+  let children: CollectionEntry[] = [];
   let removed: boolean;
   let leftover: string | null = null;
   try {
     // Capture the entry before it is removed — the purge addresses its collection.
     entry = ops.findEntry(address);
+    // Same for its sub-collection children: `unregister` takes them with the
+    // parent, and once their entries are gone nothing names them.
+    if (entry) children = registry.childrenOf(entry.collectionName);
     ({ removed } = await ops.unregister(address));
     if (!entry && args.purge) leftover = ops.unclaimedCollectionFor(address);
   } catch (err) {
@@ -229,6 +233,9 @@ export async function runUnregister(args: UnregisterArgs, qdrant?: PurgeQdrantCl
   const label = unregisterLabel(entry);
   const { collectionName } = entry;
   if (args.purge) {
+    // Children first, each on its own: one child's failed purge must not leave
+    // its siblings or the parent behind.
+    for (const child of children) await purgeChildFootprint(child, registry, qdrant);
     await purgeFootprint(
       { name: label, collectionName, registry, ...(entry.path ? { path: entry.path } : {}) },
       qdrant,
@@ -239,6 +246,34 @@ export async function runUnregister(args: UnregisterArgs, qdrant?: PurgeQdrantCl
   process.stdout.write(
     `${c.ok(`Removed '${label}' from registry.`)} ${c.warn(`Note: Qdrant collection '${collectionName}' is still present. Run 'tea-rags projects unregister ${leftoverAddressFlag(ops, entry)} --purge' to remove it.`)}\n`,
   );
+  for (const child of children) {
+    process.stdout.write(
+      `${c.warn(`Note: sub-collection '${child.collectionName}' is still present. Run 'tea-rags projects unregister --collection ${child.collectionName} --purge' to remove it.`)}\n`,
+    );
+  }
+}
+
+/**
+ * Purge one sub-collection child of an unregistered parent. A purge that
+ * throws is reported the way a failed artifact is — a `failed:` line — and the
+ * sweep goes on to the next child and the parent.
+ */
+async function purgeChildFootprint(
+  entry: CollectionEntry,
+  registry: CollectionRegistry,
+  qdrant: PurgeQdrantClient | undefined,
+): Promise<void> {
+  try {
+    await purgeFootprint(
+      { name: entry.collectionName, collectionName: entry.collectionName, registry, path: entry.path },
+      qdrant,
+      "registered",
+    );
+  } catch (err) {
+    const c = createColorizer();
+    const reason = err instanceof Error ? err.message : String(err);
+    process.stdout.write(`  ${c.alert("failed:".padEnd(10))} ${entry.collectionName} — ${reason}\n`);
+  }
 }
 
 /**
@@ -550,7 +585,7 @@ export async function runPrune(args: PruneArgs, qdrant?: PurgeQdrantClient): Pro
       // Resolved lazily: a sweep with nothing to purge must not spin up Qdrant.
       client ??= await defaultQdrant();
       attempted += 1;
-      reason = await purgeOneFootprint(entry, registry, client);
+      reason = await purgeWithChildren(entry, registry, client);
       if (reason !== undefined) failed += 1;
     }
     // One entry at a time, so the decision — and its line — lands while the
@@ -592,8 +627,27 @@ export async function runPrune(args: PruneArgs, qdrant?: PurgeQdrantClient): Pro
  * whole sweep with entries already purged but still registered and nothing
  * printed. Either way the entry stays as the handle for a retry.
  */
-async function purgeOneFootprint(
+/**
+ * Purge a stale entry's sub-collection children, then the entry itself — the
+ * children leave the registry with their parent (`pruneStale`), so they are
+ * read now. Every footprint is attempted; the first failure is the reason the
+ * parent, and with it its children, stays registered for a retry.
+ */
+async function purgeWithChildren(
   entry: StaleProjectEntry,
+  registry: CollectionRegistry,
+  client: PurgeQdrantClient,
+): Promise<string | undefined> {
+  const reasons: (string | undefined)[] = [];
+  for (const child of registry.childrenOf(entry.collectionName)) {
+    reasons.push(await purgeOneFootprint(child, registry, client));
+  }
+  reasons.push(await purgeOneFootprint(entry, registry, client));
+  return reasons.find((reason) => reason !== undefined);
+}
+
+async function purgeOneFootprint(
+  entry: Pick<StaleProjectEntry, "collectionName" | "path">,
   registry: CollectionRegistry,
   client: PurgeQdrantClient,
 ): Promise<string | undefined> {

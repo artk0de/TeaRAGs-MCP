@@ -141,6 +141,20 @@ describe("IndexingOps — first index seeded from a sibling worktree", () => {
     });
   });
 
+  it("asks a sub-collection run's seed for the sibling's same-named child (fl2q.2.8)", async () => {
+    const { deps, seed } = harness(seedsSibling);
+    await new IndexingOps(deps).run(TARGET, {
+      collectionRun: {
+        targetCollection: "code_wt__tests" as never,
+        route: { kind: "child", scope: { include: ["tests/**"], exclude: [] } },
+        registryExtras: { parent: "code_wt", childName: "tests" },
+      },
+    });
+
+    expect(seed).toHaveBeenCalledTimes(1);
+    expect(seed.mock.calls[0][0]).toMatchObject({ targetCollection: "code_wt__tests", targetChildName: "tests" });
+  });
+
   it("hands the seed what the clone will owe, so the clone records it before it is visible (k8gac)", async () => {
     const { deps, seed } = harness(seedsSibling);
     await new IndexingOps(deps).run(TARGET);

@@ -16,6 +16,7 @@ import {
   applyOperatorEnvPinEdit,
   applyRegistryEnvEdit,
   canonicalRegistryEnvKeys,
+  isChildEntry,
   isIndexRecordedEnvKey,
   parseRegistryEnvBoolean,
   REGISTRY_ENV_ALLOWLIST,
@@ -491,19 +492,26 @@ export class ProjectRegistryOps {
    */
   listStale(): StaleProjectEntry[] {
     const exists = this.deps.pathExists ?? ((path: string): boolean => existsSync(resolve(path)));
-    return this.deps.registry
-      .list()
-      .filter((entry) => typeof entry.path === "string" && entry.path.length > 0 && !exists(entry.path))
-      .map((entry) => ({
-        collectionName: entry.collectionName,
-        name: entry.name,
-        path: entry.path,
-        chunksCount: entry.chunksCount,
-        indexedAt: entry.indexedAt,
-        prunable: entry.name === null,
-        ...(entry.worktreeOf !== undefined ? { worktreeOf: entry.worktreeOf } : {}),
-        ...(entry.worktreeName !== undefined ? { worktreeName: entry.worktreeName } : {}),
-      }));
+    return (
+      this.deps.registry
+        .list()
+        // A sub-collection child shares its parent's path, so it is stale exactly
+        // when its parent is — and it goes with the parent (`pruneStale`), never
+        // as a row of its own: a nameless child would otherwise read as prunable
+        // under a named, recoverable parent.
+        .filter((entry) => !isChildEntry(entry))
+        .filter((entry) => typeof entry.path === "string" && entry.path.length > 0 && !exists(entry.path))
+        .map((entry) => ({
+          collectionName: entry.collectionName,
+          name: entry.name,
+          path: entry.path,
+          chunksCount: entry.chunksCount,
+          indexedAt: entry.indexedAt,
+          prunable: entry.name === null,
+          ...(entry.worktreeOf !== undefined ? { worktreeOf: entry.worktreeOf } : {}),
+          ...(entry.worktreeName !== undefined ? { worktreeName: entry.worktreeName } : {}),
+        }))
+    );
   }
 
   /**
@@ -531,7 +539,7 @@ export class ProjectRegistryOps {
         kept.push(entry);
         continue;
       }
-      if (this.deps.registry.remove(entry.collectionName)) removed.push(entry);
+      if (this.removeWithChildren(entry.collectionName)) removed.push(entry);
       else kept.push(entry);
     }
     return { removed, kept };
@@ -546,7 +554,20 @@ export class ProjectRegistryOps {
   async unregister(input: ProjectRegistryAddress): Promise<{ removed: boolean }> {
     const entry = this.findEntry(input);
     if (!entry) return { removed: false };
-    return { removed: this.deps.registry.remove(entry.collectionName) };
+    return { removed: this.removeWithChildren(entry.collectionName) };
+  }
+
+  /**
+   * Remove an entry and, first, every sub-collection child it parents — the
+   * parent is the unit, and a child left behind would point at a parent that
+   * no longer exists. A child addressed on its own has no children, so this
+   * removes it alone.
+   */
+  private removeWithChildren(collectionName: string): boolean {
+    for (const child of this.deps.registry.childrenOf(collectionName)) {
+      this.deps.registry.remove(child.collectionName);
+    }
+    return this.deps.registry.remove(collectionName);
   }
 
   /**

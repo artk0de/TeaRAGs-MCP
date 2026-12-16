@@ -74,6 +74,11 @@ export interface WorktreeSeedRequest {
   targetPath: string;
   /** The logical collection the run writes for `targetPath`; it does not exist yet. */
   targetCollection: CollectionAlias;
+  /**
+   * The declared name when the target is a sub-collection child: it seeds from
+   * the sibling worktrees' child of that name, never from their parent.
+   */
+  targetChildName?: string;
   build: WorktreeSeedBuildIdentity;
   /**
    * What the seeded collection will owe until its stamp and git rebuild are
@@ -118,6 +123,7 @@ export class WorktreeSeedOps {
     const candidates = findWorktreeSeedCandidates(this.deps.registry, {
       path: request.targetPath,
       collectionName: request.targetCollection,
+      ...(request.targetChildName !== undefined ? { childName: request.targetChildName } : {}),
     });
     if (candidates.length === 0) return { status: "skipped", reason: "no-sibling", rejected: [] };
 
