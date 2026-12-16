@@ -122,18 +122,48 @@ describe("ProjectConfigDir#readCollections", () => {
   it("rejects invalid names and a main entry carrying globs", () => {
     const named = (name: string): string => DOCS.join("\n").replace("  docs:", `  ${JSON.stringify(name)}:`);
 
-    for (const name of ["Docs", "a_b", "a".repeat(33), "v2", "*", "main"]) {
+    for (const name of ["Docs", "a_b", "a".repeat(33), "v2", "*"]) {
       const error = captureError(() => configDir({ "collections.yml": named(name) }).readCollections());
       expect(error.message).toContain(name);
     }
 
-    const main = ["main:", "  description: M", "  type: code", "  include:", '    - "src/**"'].join("\n");
-    const error = captureError(() => configDir({ "collections.yml": main }).readCollections());
-    expect(error.message).toContain("main may carry description and type only");
+    for (const field of ['include:\n      - "src/**"', "exclude: []", "env: {}"]) {
+      const main = ["collections:", "  main:", "    description: M", `    ${field}`].join("\n");
+      const error = captureError(() => configDir({ "collections.yml": main }).readCollections());
+      expect(error.message).toContain("main may carry description and type only");
+    }
+  });
+
+  it("rejects a top-level key other than collections", () => {
+    const text = ["main:", "  description: M", ...DOCS].join("\n");
+
+    const error = captureError(() => configDir({ "collections.yml": text }).readCollections());
+
+    expect(error.message).toContain("main: unknown top-level key — collections.yml holds a collections map");
+  });
+
+  it("defaults the missing half of a main entry", () => {
+    const text = ["collections:", "  main:", "    description: Only text"].join("\n");
+
+    expect(configDir({ "collections.yml": text }).readCollections().main).toEqual({
+      description: "Only text",
+      type: "code",
+    });
+  });
+
+  it("rejects main in collections.local.yml", () => {
+    const local = ["collections:", "  main:", "    description: X"].join("\n");
+
+    const error = captureError(() => configDir({ "collections.local.yml": local }).readCollections());
+
+    expect(error.message).toContain("main");
+    expect(error.message).toContain("only env may be set in collections.local.yml");
   });
 
   it("reads main description and type without listing main as a collection", () => {
-    const text = ["main:", "  description: Source tree", "  type: docs", ...DOCS].join("\n");
+    const text = ["collections:", "  main:", "    description: Source tree", "    type: docs", ...DOCS.slice(1)].join(
+      "\n",
+    );
 
     const config = configDir({ "collections.yml": text }).readCollections();
 

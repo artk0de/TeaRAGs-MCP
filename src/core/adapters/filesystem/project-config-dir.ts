@@ -97,9 +97,19 @@ export class ProjectConfigDir {
     const merged = this.read("collections");
     const rawCollections = merged.collections ?? {};
     if (!isMap(rawCollections)) throw new ProjectConfigError(path, "collections must be a map of name → declaration");
+    const unknownKey = Object.keys(merged).find((key) => key !== "collections");
+    if (unknownKey !== undefined) {
+      throw new ProjectConfigError(
+        path,
+        `${unknownKey}: unknown top-level key — collections.yml holds a collections map`,
+      );
+    }
+    const declared = Object.entries(rawCollections);
     return {
-      collections: Object.entries(rawCollections).map(([name, raw]) => this.parseCollection(path, name, raw)),
-      main: this.parseMain(path, merged.main),
+      collections: declared
+        .filter(([name]) => name !== MAIN_COLLECTION_NAME)
+        .map(([name, raw]) => this.parseCollection(path, name, raw)),
+      main: this.parseMain(path, rawCollections[MAIN_COLLECTION_NAME]),
     };
   }
 
@@ -116,11 +126,8 @@ export class ProjectConfigDir {
   }
 
   private parseCollection(path: string, name: string, raw: unknown): CollectionDeclaration {
-    if (name === MAIN_COLLECTION_NAME || !COLLECTION_NAME.test(name) || /^v\d+$/.test(name)) {
-      throw new ProjectConfigError(
-        path,
-        `${name}: invalid collection name — 1–32 chars of [a-z0-9-], not "${MAIN_COLLECTION_NAME}", "*" or v<N>`,
-      );
+    if (!COLLECTION_NAME.test(name) || /^v\d+$/.test(name)) {
+      throw new ProjectConfigError(path, `${name}: invalid collection name — 1–32 chars of [a-z0-9-], not "*" or v<N>`);
     }
     if (!isMap(raw)) throw new ProjectConfigError(path, `${name}: must be a map`);
     return {
@@ -139,13 +146,13 @@ export class ProjectConfigDir {
     const entries = isMap(local.collections) ? Object.entries(local.collections) : [];
     for (const [name, raw] of entries) {
       if (!isMap(raw)) continue;
+      if (name === MAIN_COLLECTION_NAME) {
+        throw new ProjectConfigError(path, `${name}: only env may be set in collections.local.yml`);
+      }
       const field = Object.keys(raw).find((key) => key !== "env");
       if (field !== undefined) {
         throw new ProjectConfigError(path, `${name}.${field}: only env may be set in collections.local.yml`);
       }
-    }
-    if (local.main !== undefined) {
-      throw new ProjectConfigError(path, "main: only env may be set in collections.local.yml");
     }
   }
 
