@@ -31,8 +31,17 @@ export function compilePathPatternMatcher(pathPattern: string | undefined): Path
   const negated = pathPattern.startsWith("!");
   const body = (negated ? pathPattern.slice(1) : pathPattern).replace(/^\/+/, "");
   if (body.trim().length === 0) return undefined;
-  const isMatch = picomatch(unwrapSingleAlternativeBraces(body), { dot: true });
+  const isMatch = compileGlobMatcher(body);
   return negated ? (relativePath) => !isMatch(relativePath) : (relativePath) => isMatch(relativePath);
+}
+
+/**
+ * The one picomatch configuration of a single glob body (no `!` / leading `/`
+ * handling): `dot: true`, single-alternative braces unwrapped. Shared with the
+ * collection route matcher so scopes and `pathPattern` never disagree on a glob.
+ */
+export function compileGlobMatcher(glob: string): PathPatternMatcher {
+  return picomatch(unwrapSingleAlternativeBraces(glob), { dot: true });
 }
 
 /** Glob metacharacters that end a pathPattern's literal prefix. */
