@@ -9,11 +9,12 @@
 
 import { validatePathSync } from "../../../adapters/filesystem/path-canonicalization.js";
 import type { CollectionRouteSpec } from "../../../contracts/types/collection-route.js";
-import type { CollectionsConfig } from "../../../contracts/types/project-config.js";
+import { MAIN_COLLECTION_NAME, type CollectionsConfig } from "../../../contracts/types/project-config.js";
 import type { RegistryLookup } from "../../../contracts/types/registry.js";
 import type { CollectionRegistry } from "../../../domains/maintenance/registry/index.js";
 import { collectionRoutingFingerprint } from "../../../primitives/paths/index.js";
 import type { ProjectCollectionsStatus } from "../../public/dto/registry.js";
+import { UnknownSubCollectionError } from "../../public/errors.js";
 import { childRouteOf, mainRouteOf } from "./project-collections-index-ops.js";
 
 export interface ProjectCollectionsStatusOpsDeps {
@@ -26,8 +27,12 @@ export interface ProjectCollectionsStatusOpsDeps {
 export class ProjectCollectionsStatusOps {
   constructor(private readonly deps: ProjectCollectionsStatusOpsDeps) {}
 
-  /** Null when the project is unregistered, or has neither registered children nor declarations. */
-  async statusOf(path: string): Promise<ProjectCollectionsStatus | null> {
+  /**
+   * Null when the project is unregistered, or has neither registered children nor declarations.
+   * `collection` (a name or list; `main` = the parent row) scopes the report to those
+   * collections: their rows, and a routing flag judged over them only.
+   */
+  async statusOf(path: string, collection?: string | string[]): Promise<ProjectCollectionsStatus | null> {
     const root = validatePathSync(path);
     const parent = this.deps.registry.findByPath(root);
     if (!parent) return null;
@@ -35,6 +40,7 @@ export class ProjectCollectionsStatusOps {
     const registered = this.deps.registry.childrenOf(parent.collectionName);
     if (registered.length === 0 && config.collections.length === 0) return null;
 
+    const scope = scopeOf(collection, config, registered, root);
     const admissionDigest = await this.deps.admissionDigest(root);
     const stampOf = (route: CollectionRouteSpec): string =>
       collectionRoutingFingerprint({ own: route, admissionDigest });
@@ -45,6 +51,7 @@ export class ProjectCollectionsStatusOps {
     for (const child of registered) {
       const name = child.childName ?? child.collectionName;
       const declaration = declarations.get(name);
+      if (scope && !scope.has(name)) continue;
       if (!declaration) {
         orphans.push(name);
         continue;
@@ -56,7 +63,8 @@ export class ProjectCollectionsStatusOps {
         routingChanged: child.routingFingerprint !== stampOf(childRouteOf(declaration)),
       });
     }
-    const mainChanged = parent.routingFingerprint !== stampOf(mainRouteOf(config));
+    const mainChanged =
+      (!scope || scope.has(MAIN_COLLECTION_NAME)) && parent.routingFingerprint !== stampOf(mainRouteOf(config));
     return {
       alias: parent.name ?? parent.collectionName,
       children,
@@ -64,4 +72,26 @@ export class ProjectCollectionsStatusOps {
       routingChanged: mainChanged || children.some((child) => child.routingChanged),
     };
   }
+}
+
+/** The names a `collection` scope selects, validated against main, the declared and the registered; undefined = all. */
+function scopeOf(
+  collection: string | string[] | undefined,
+  config: CollectionsConfig,
+  registered: { childName?: string | null; collectionName: string }[],
+  project: string,
+): Set<string> | undefined {
+  if (collection === undefined) return undefined;
+  const wanted = Array.isArray(collection) ? collection : [collection];
+  const known = [
+    ...new Set([
+      MAIN_COLLECTION_NAME,
+      ...config.collections.map((d) => d.name),
+      ...registered.map((c) => c.childName ?? c.collectionName),
+    ]),
+  ];
+  for (const name of wanted) {
+    if (!known.includes(name)) throw new UnknownSubCollectionError(project, name, known);
+  }
+  return new Set(wanted);
 }

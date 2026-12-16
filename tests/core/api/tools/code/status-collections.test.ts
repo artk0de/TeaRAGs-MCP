@@ -112,6 +112,79 @@ function statusTool(status: Record<string, unknown>) {
 
 const indexed = { status: "indexed", isIndexed: true, collectionName: PARENT, chunksCount: 3 };
 
+describe("ProjectCollectionsStatusOps#statusOf — collection scope (a9b3.5)", () => {
+  const testsDecl = {
+    name: "tests",
+    description: "t",
+    type: "code" as const,
+    include: ["tests/**"],
+    exclude: [],
+    env: {},
+  };
+  const twoChildren: CollectionsConfig = { collections: [...config.collections, testsDecl], main: config.main };
+  const testsChild = entry({
+    collectionName: `${PARENT}__tests`,
+    name: null,
+    parent: PARENT,
+    childName: "tests",
+    filesCount: 3,
+    routingFingerprint: "stale",
+  });
+
+  it("a name scopes children to that one; routingChanged covers only the scoped rows", async () => {
+    const { ops } = statusOps([entry({ routingFingerprint: "stale-main" }), docsChild(), testsChild], twoChildren);
+    const report = await ops.statusOf(ROOT, "docs");
+    expect(report?.children.map((c) => c.name)).toEqual(["docs"]);
+    expect(report?.routingChanged).toBe(false);
+  });
+
+  it("a list scopes to those children", async () => {
+    const { ops } = statusOps([entry({}), docsChild(), testsChild], twoChildren);
+    const report = await ops.statusOf(ROOT, ["tests"]);
+    expect(report?.children.map((c) => c.name)).toEqual(["tests"]);
+    expect(report?.routingChanged).toBe(true);
+  });
+
+  it("main scopes to the parent row: no children, routing judged by main's stamp", async () => {
+    const { ops } = statusOps([entry({ routingFingerprint: "stale-main" }), docsChild()], config);
+    const report = await ops.statusOf(ROOT, "main");
+    expect(report).toMatchObject({ children: [], orphans: [], routingChanged: true });
+  });
+
+  it("an unknown name throws UnknownSubCollectionError listing main + declared names", async () => {
+    const { ops } = statusOps([entry({}), docsChild()], config);
+    await expect(ops.statusOf(ROOT, ["docs", "nope"])).rejects.toMatchObject({
+      code: "INPUT_UNKNOWN_SUB_COLLECTION",
+      message: expect.stringContaining("Declared: main, docs"),
+    });
+  });
+});
+
+describe("get_index_status — collection param (a9b3.5)", () => {
+  function capture(status: Record<string, unknown>) {
+    const captured = new Map<string, ToolHandler>();
+    const register = vi.fn((_s: unknown, name: string, _c: unknown, handler: ToolHandler) => {
+      captured.set(name, handler);
+    });
+    const getIndexStatus = vi.fn().mockResolvedValue(status);
+    const app = { getIndexStatus, checkIndexDrift: vi.fn().mockResolvedValue(null) } as unknown as App;
+    registerStatusTools({} as Parameters<typeof registerStatusTools>[0], { app, register: register as never });
+    return { handler: captured.get("get_index_status")!, getIndexStatus };
+  }
+
+  it("passes a name or list to app.getIndexStatus as the collection scope", async () => {
+    const { handler, getIndexStatus } = capture(indexed);
+    await handler({ path: ROOT, collection: ["docs", "main"] }, {});
+    expect(getIndexStatus).toHaveBeenCalledWith(ROOT, { collection: ["docs", "main"] });
+  });
+
+  it("calls getIndexStatus without a scope argument when collection is omitted (pin)", async () => {
+    const { handler, getIndexStatus } = capture(indexed);
+    await handler({ path: ROOT }, {});
+    expect(getIndexStatus).toHaveBeenCalledWith(ROOT);
+  });
+});
+
 describe("get_index_status — sub-collections block (fl2q.2.9)", () => {
   it("prints one line per child, the orphan lines and the routing-changed line", async () => {
     const subCollections: ProjectCollectionsStatus = {

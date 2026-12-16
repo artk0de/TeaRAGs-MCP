@@ -10,7 +10,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { indexCodebaseCommand } from "../../../src/cli/commands/index-codebase.js";
+import { buildIndexOptions, indexCodebaseCommand } from "../../../src/cli/commands/index-codebase.js";
 
 /** Drive the yargs builder and capture every option's declaration. */
 function declaredOptions(): Map<string, { describe?: string }> {
@@ -35,5 +35,23 @@ describe("index-codebase --languages help text", () => {
     expect(text).toMatch(/scoped force/i);
     expect(text).toMatch(/in place/i);
     expect(text).not.toMatch(/whole run/i);
+  });
+});
+
+describe("index-codebase --collection is repeatable (a9b3.5)", () => {
+  it("is declared as a string array so a repeated flag collects a list", () => {
+    expect(declaredOptions().get("collection")).toMatchObject({ type: "string", array: true });
+  });
+
+  it("passes a single --collection through as a name", () => {
+    expect(buildIndexOptions({ collection: ["docs"] }).collection).toBe("docs");
+  });
+
+  it("passes a repeated --collection as a list", () => {
+    expect(buildIndexOptions({ collection: ["docs", "main"] }).collection).toEqual(["docs", "main"]);
+  });
+
+  it("leaves collection out without the flag", () => {
+    expect(buildIndexOptions({})).not.toHaveProperty("collection");
   });
 });

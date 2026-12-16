@@ -28,7 +28,7 @@ import type {
   IndexStats,
   ProgressCallback,
 } from "../../public/dto/index.js";
-import { InvalidParameterError } from "../../public/errors.js";
+import { InvalidParameterError, UnknownSubCollectionError } from "../../public/errors.js";
 import { resolveCollection } from "../collection-resolver.js";
 
 /** The slice of an IngestFacade one collection's run needs. */
@@ -91,7 +91,7 @@ export class ProjectCollectionsIndexOps {
   ): Promise<IndexStats> {
     const root = validatePathSync(path);
     const config = this.deps.readCollections(root);
-    const selected = selectCollections(config.collections, options?.collection);
+    const selected = selectCollections(config.collections, options?.collection, root);
     const runOptions: IndexOptions = { ...options };
     delete runOptions.collection;
     // One walk, under the project's admission: main's facade is built from the
@@ -251,12 +251,24 @@ export class ProjectCollectionsIndexOps {
   }
 }
 
-/** Which collections a run indexes: all of them, or the one `collection` names. */
+/**
+ * Which collections a run indexes: all of them, one the `collection` name picks,
+ * or the list it holds (declaration order; main only when `main` is named).
+ */
 function selectCollections(
   declarations: CollectionDeclaration[],
-  collection: string | undefined,
+  collection: string | string[] | undefined,
+  project: string,
 ): { main: boolean; children: CollectionDeclaration[] } {
   if (collection === undefined) return { main: true, children: declarations };
+  if (Array.isArray(collection)) {
+    const known = new Set([MAIN_COLLECTION_NAME, ...declarations.map((d) => d.name)]);
+    for (const name of collection) {
+      if (!known.has(name)) throw new UnknownSubCollectionError(project, name, [...known]);
+    }
+    const wanted = new Set(collection);
+    return { main: wanted.has(MAIN_COLLECTION_NAME), children: declarations.filter((d) => wanted.has(d.name)) };
+  }
   if (collection === MAIN_COLLECTION_NAME) return { main: true, children: [] };
   const declaration = declarations.find((d) => d.name === collection);
   if (!declaration) {

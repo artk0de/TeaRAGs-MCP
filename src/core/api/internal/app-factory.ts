@@ -259,7 +259,7 @@ export function createApp(deps: AppDeps): App {
     indexCodebase: async (path, options, progress, enrichmentProgress) =>
       runIndexCodebase(deps, facades.ingest, ranFacades, path, options, progress, enrichmentProgress),
     whenEnrichmentComplete: async () => awaitEnrichmentOfRuns(deps, facades.ingest, ranFacades),
-    getIndexStatus: async (path) => readIndexStatus(path, deps, facades.ingest),
+    getIndexStatus: async (path, options) => readIndexStatus(path, deps, facades.ingest, options?.collection),
     clearIndex: async (path) => facades.ingest.clearIndex(path),
 
     // -- Collections — delegate to CollectionOps --
@@ -424,13 +424,18 @@ async function awaitEnrichmentOfRuns(
   ]);
 }
 
-async function readIndexStatus(path: string, deps: AppDeps, ingest: IngestFacade): Promise<IndexStatus> {
+async function readIndexStatus(
+  path: string,
+  deps: AppDeps,
+  ingest: IngestFacade,
+  collection?: string | string[],
+): Promise<IndexStatus> {
   const target = await deps.workingTreeIndexOf?.(path);
   const indexPath = target?.indexPath ?? path;
   const facadeForPath = await (deps.ingestForPath?.(indexPath) ?? ingest);
   const own = await facadeForPath.getIndexStatus(indexPath);
   const subCollections =
-    own.status === "indexed" ? await deps.projectCollectionsStatusOps?.statusOf(indexPath) : undefined;
+    own.status === "indexed" ? await deps.projectCollectionsStatusOps?.statusOf(indexPath, collection) : undefined;
   const status = subCollections ? { ...own, subCollections } : own;
   if (!target) return status;
   return { ...status, indexPath, ...(target.workingTree ? { workingTree: target.workingTree } : {}) };

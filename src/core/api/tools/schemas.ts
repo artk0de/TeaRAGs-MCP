@@ -155,9 +155,9 @@ export const IndexCodebaseSchema = {
     .optional()
     .describe("Scoped force: exact project-relative files to re-chunk. Needs forceReindex."),
   collection: z
-    .string()
+    .union([z.string(), z.array(z.string()).min(1)])
     .optional()
-    .describe("Sub-collection of the project from collections.yml; 'main' = the project's own. Omit → all."),
+    .describe("Sub-collection of the project from collections.yml ('main' = its own): a name or a list; omit → all."),
   extensions: z.array(z.string()).optional().describe("Custom file extensions to index (e.g., ['.proto', '.graphql'])"),
   ignorePatterns: z
     .array(z.string())
@@ -171,8 +171,12 @@ export const IndexCodebaseSchema = {
 };
 
 export const GetIndexStatusSchema = {
-  path: z.string().optional().describe(PROJECT_OR_PATH_HINT),
+  path: z.string().optional().describe(WORKING_TREE_PATH_HINT),
   project: projectField(),
+  collection: z
+    .union([z.string(), z.array(z.string()).min(1)])
+    .optional()
+    .describe("Scope the Collections block: a sub-collection name or a list ('main' = parent); omit → all."),
 };
 
 export const ClearIndexSchema = {

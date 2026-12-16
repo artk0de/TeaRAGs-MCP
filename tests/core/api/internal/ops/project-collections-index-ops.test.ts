@@ -119,6 +119,39 @@ function harness(opts: {
   return { ops: new ProjectCollectionsIndexOps(deps), deps, calls, entries, runners, scan, childScan };
 }
 
+describe("ProjectCollectionsIndexOps — collection lists (a9b3.5)", () => {
+  const decls = () => [declaration("docs", ["docs/**"]), declaration("tests", ["tests/**"])];
+
+  it("a list runs only the named collections, in declaration order, without main", async () => {
+    const h = harness({ declarations: decls() });
+    const result = await h.ops.run(ROOT, { collection: ["tests", "docs"] });
+    expect(h.calls.map((c) => c.target)).toEqual([`${MAIN}__docs`, `${MAIN}__tests`]);
+    expect(result.collections?.map((c) => c.collection)).toEqual(["docs", "tests"]);
+  });
+
+  it("a list naming main runs main first, then the named children", async () => {
+    const h = harness({ declarations: decls() });
+    await h.ops.run(ROOT, { collection: ["tests", "main"] });
+    expect(h.calls.map((c) => c.target)).toEqual([MAIN, `${MAIN}__tests`]);
+  });
+
+  it("a list still scans once through main's facade for admission", async () => {
+    const h = harness({ declarations: decls() });
+    await h.ops.run(ROOT, { collection: ["docs", "tests"] });
+    expect(h.scan).toHaveBeenCalledTimes(1);
+  });
+
+  it("an undeclared name in a list throws UnknownSubCollectionError listing main + declared names", async () => {
+    const h = harness({ declarations: decls() });
+    await expect(h.ops.run(ROOT, { collection: ["docs", "nope"] })).rejects.toMatchObject({
+      code: "INPUT_UNKNOWN_SUB_COLLECTION",
+      message: expect.stringContaining("Declared: main, docs, tests"),
+    });
+    expect(h.scan).not.toHaveBeenCalled();
+    expect(h.calls).toEqual([]);
+  });
+});
+
 describe("ProjectCollectionsIndexOps", () => {
   it("indexes main first, then every declared child in declaration order", async () => {
     const h = harness({ declarations: [declaration("docs", ["docs/**"]), declaration("tests", ["tests/**"])] });

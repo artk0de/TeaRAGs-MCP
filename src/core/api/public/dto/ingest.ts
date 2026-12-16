@@ -121,9 +121,9 @@ export interface IndexOptions {
    * One collection of a project that declares sub-collections (bd
    * tea-rags-mcp-fl2q.2.7): `"main"` or a declared name → only that one is
    * indexed. Absent → main and every declared sub-collection. An undeclared
-   * name is rejected.
+   * name is rejected. A list runs exactly those (main only when named).
    */
-  collection?: string;
+  collection?: string | string[];
 }
 
 /**
@@ -195,7 +195,7 @@ export function rechunkSelectorOf(options: IndexOptions | undefined): RechunkFil
  * {@link CollectionIdentifier} (collection > project > path) and carries
  * optional indexing knobs.
  */
-export interface IndexCodebaseInput extends CollectionIdentifier, IndexOptions {}
+export interface IndexCodebaseInput extends Omit<CollectionIdentifier, "collection">, IndexOptions {}
 
 // ---------------------------------------------------------------------------
 // Indexing results

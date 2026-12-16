@@ -103,7 +103,8 @@ export interface App {
    * server (long-lived) never needs it.
    */
   whenEnrichmentComplete: () => Promise<void>;
-  getIndexStatus: (path: string) => Promise<IndexStatus>;
+  /** `options.collection` scopes the sub-collection block to those collections (`main` = the parent row). */
+  getIndexStatus: (path: string, options?: { collection?: string | string[] }) => Promise<IndexStatus>;
   clearIndex: (path: string) => Promise<void>;
 
   // -- Collections (→ internal/ops/collection-ops.ts) --

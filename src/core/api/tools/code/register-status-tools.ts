@@ -35,12 +35,14 @@ export function registerStatusTools(server: McpServer, deps: { app: App; registe
       inputSchema: schemas.GetIndexStatusSchema,
       annotations: { readOnlyHint: true },
     },
-    async ({ path: pathArg, project }) => {
+    async ({ path: pathArg, project, collection }) => {
       const path = await resolvePathFromProject({ path: pathArg, project }, app);
       // Qdrant connectivity errors (unavailable / starting / recovering) are
       // thrown as typed errors by QdrantManager and handled by the MCP error
       // middleware — we don't mask them here by returning a text response.
-      const status = await app.getIndexStatus(path);
+      const status = await (collection === undefined
+        ? app.getIndexStatus(path)
+        : app.getIndexStatus(path, { collection }));
       // Addresses the recover command a failed optimizer prints: the alias the
       // caller named, else the path.
       const recoveryTarget: OptimizerRecoveryTarget = project ? { project } : { path };
