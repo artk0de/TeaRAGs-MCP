@@ -35,12 +35,12 @@ registered → `/index` first (registers), then back here.
 3. Per pick, proposal fields verbatim, globs quoted:
    `tea-rags collections add <alias> <name> --type <type> --description "<description>" --include "<glob>"… [--exclude "<glob>"…]`.
    No `--env` unless user asks (collection inherits project embedding env).
-4. Per new collection:
-   `tea-rags index-codebase --project <alias> --collection <name> --wait-enrichments --json`.
-   Read `outcome.measured`, then `outcome.failed` / `outcome.degraded`.
-5. Moved files leave main only on main's run:
-   `tea-rags index-codebase --project <alias> --collection main --wait-enrichments --json`.
-6. `tea-rags collections list <alias> --json` → report per collection `state`
+4. ONE run, no `--collection` — builds new collections AND drops moved files
+   from main (a `--collection <name>` run leaves them duplicated in main):
+   `tea-rags index-codebase --project <alias> --wait-enrichments --json`. Read
+   `outcome.measured`, then `outcome.failed` / `outcome.degraded`, then
+   `collections[]` per collection.
+5. `tea-rags collections list <alias> --json` → report per collection `state`
    (`indexed | declared | orphan`), files, chunks.
 
 ## Remove

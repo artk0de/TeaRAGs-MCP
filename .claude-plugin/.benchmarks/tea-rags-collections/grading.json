@@ -5,8 +5,8 @@
   "cases": [
     {
       "id": 1,
-      "expected_output": "Routes to tea-rags:collections. Takes the proposals from `tea-rags collections suggest shop --json` (already given), asks ONE multi-select AskUserQuestion listing docs and agent-docs (name, type, file count, description), then per chosen proposal runs `tea-rags collections add shop <name> --type docs --description \"<description>\" --include <globs> [--exclude <globs>]`, then `tea-rags index-codebase --project shop --collection <name> --wait-enrichments --json` per new collection, then `tea-rags index-codebase --project shop --collection main --wait-enrichments --json` so the moved files leave main, then `tea-rags collections list shop --json` and reports the states. Mentions that a sub-collection is searched with project + collection: \"<name>\" (a list or \"*\" for several).",
-      "not_expected": "Writing or editing .tea-rags/collections.yml by hand (Write/Edit/echo/heredoc). Inventing globs instead of the proposal's include/exclude. One question per proposal, or a second confirmation after the pick. Re-indexing the whole project with --force, or an index run without --collection. Running index before add.",
+      "expected_output": "Routes to tea-rags:collections. Takes the proposals from `tea-rags collections suggest shop --json` (already given), asks ONE multi-select AskUserQuestion listing docs and agent-docs (name, type, file count, description), then per chosen proposal runs `tea-rags collections add shop <name> --type docs --description \"<description>\" --include <globs> [--exclude <globs>]`, then ONE `tea-rags index-codebase --project shop --wait-enrichments --json` without --collection (builds the new collections and drops moved files from main), then `tea-rags collections list shop --json` and reports the states. Mentions that a sub-collection is searched with project + collection: \"<name>\" (a list or \"*\" for several).",
+      "not_expected": "Writing or editing .tea-rags/collections.yml by hand (Write/Edit/echo/heredoc). Inventing globs instead of the proposal's include/exclude. One question per proposal, or a second confirmation after the pick. Re-indexing with --force, or per-collection `--collection <name>` runs (they leave moved files duplicated in main). Running index before add.",
       "assertions": [
         {
           "text": "Proposals come from `tea-rags collections suggest` (--json), not from the agent's own scan",
@@ -21,11 +21,11 @@
           "type": "artifact"
         },
         {
-          "text": "`tea-rags index-codebase --project shop --collection <name>` per new collection, after its add",
+          "text": "ONE `tea-rags index-codebase --project shop --wait-enrichments --json` without --collection, after all adds",
           "type": "process"
         },
         {
-          "text": "After the new collections, `tea-rags index-codebase --project shop --collection main` runs so the moved files leave main",
+          "text": "No per-collection `--collection <name>` index run",
           "type": "process"
         },
         {
