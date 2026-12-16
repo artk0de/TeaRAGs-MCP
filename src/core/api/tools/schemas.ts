@@ -154,6 +154,10 @@ export const IndexCodebaseSchema = {
     .array(z.string())
     .optional()
     .describe("Scoped force: exact project-relative files to re-chunk. Needs forceReindex."),
+  collection: z
+    .string()
+    .optional()
+    .describe("Sub-collection of the project from collections.yml; 'main' = the project's own. Omit → all."),
   extensions: z.array(z.string()).optional().describe("Custom file extensions to index (e.g., ['.proto', '.graphql'])"),
   ignorePatterns: z
     .array(z.string())

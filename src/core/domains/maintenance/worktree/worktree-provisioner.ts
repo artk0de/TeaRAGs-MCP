@@ -3,6 +3,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { validatePathSync } from "../../../adapters/filesystem/path-canonicalization.js";
 import type { QdrantAliasAccess } from "../../../adapters/qdrant/ports.js";
 import type {
+  CollectionAlias,
   CollectionFootprintPort,
   ResolvedCollection,
   WorktreeCreateInput,
@@ -10,13 +11,14 @@ import type {
   WorktreeRemoveInput,
 } from "../../../contracts/index.js";
 import {
+  childCollectionName,
   collectionAliasOfRegistryEntry,
   resolveCollectionName,
   resolvePhysicalCollection,
   versionedPhysicalCollectionName,
 } from "../../../primitives/ids/index.js";
 import { WorktreeCollectionExistsError, WorktreeNotFoundError, WorktreeSourceNotFoundError } from "../errors.js";
-import type { CollectionRegistry } from "../registry/index.js";
+import type { CollectionEntry, CollectionRegistry } from "../registry/index.js";
 import {
   ensureGitWorktree as defaultEnsureGitWorktree,
   removeGitWorktree as defaultRemoveGitWorktree,
@@ -31,6 +33,13 @@ export interface WorktreeProvisionerDeps {
   ensureGitWorktree?: (repoRoot: string, name: string, targetPath: string, branch?: string) => boolean;
   /** Injectable for testing — defaults to the real git-worktree implementation. */
   removeGitWorktree?: (repoRoot: string, targetPath: string, force: boolean) => void;
+}
+
+/** One sub-collection child of a worktree's source, paired with its clone target. */
+interface ChildClone {
+  entry: CollectionEntry;
+  source: ResolvedCollection;
+  target: ResolvedCollection;
 }
 
 /**
@@ -104,15 +113,33 @@ export class WorktreeProvisioner {
       path: worktreePath,
     };
 
+    // The source's sub-collection children clone with it. Their targets are
+    // checked and their sources resolved BEFORE any side effect, like the
+    // parent's above.
+    const childClones = await this.planChildClones(sourceEntry, source, target, targetAliasCollectionName);
+
     // C1: track whether we actually created a new git worktree (vs attached).
     const gitCreated = input.createGit
       ? this.ensureGitWorktree(sourceEntry.path, input.name, worktreePath, input.branch)
       : false;
 
+    // All-or-nothing over the parent AND every child: every footprint clones
+    // before the first `registry.record`. Each clone saga rolls back its own
+    // artifacts when it throws; the clones that already finished are removed
+    // here, newest first, the parent last.
+    const cloned: ResolvedCollection[] = [];
     try {
       // C2 lives in the saga: each artifact joins the rollback BEFORE its clone.
       await footprint.clone(source, target);
+      cloned.push(target);
+      for (const child of childClones) {
+        await footprint.clone(child.source, child.target);
+        cloned.push(child.target);
+      }
     } catch (err) {
+      for (const done of cloned.reverse()) {
+        await footprint.remove(source, done).catch(() => undefined);
+      }
       // C1: roll back the git worktree if we created it.
       if (gitCreated) {
         try {
@@ -177,6 +204,7 @@ export class WorktreeProvisioner {
     if (sourceEntry.trajectoryVersions) {
       registry.stampTrajectoryVersions(targetAliasCollectionName, sourceEntry.trajectoryVersions);
     }
+    for (const childClone of childClones) this.recordChildClone(childClone, targetAliasCollectionName, worktreePath);
 
     return {
       collectionName: targetAliasCollectionName,
@@ -221,6 +249,21 @@ export class WorktreeProvisioner {
       path: entry.path,
     };
 
+    // Children first, footprint then entry, so the parent is never removed
+    // while a child still points at it. A child whose footprint is already gone
+    // falls back to `_v1` and its `remove` is a no-op.
+    for (const child of registry.childrenOf(entry.collectionName)) {
+      const childPhysicalCollectionName = await qdrant.aliases
+        .resolveActive(child.collectionName)
+        .catch(() => versionedPhysicalCollectionName(collectionAliasOfRegistryEntry(child), 1));
+      await footprint.remove(source, {
+        ...target,
+        logicalName: child.collectionName,
+        physicalName: childPhysicalCollectionName,
+      });
+      registry.remove(child.collectionName);
+    }
+
     await footprint.remove(source, target);
 
     registry.remove(entry.collectionName);
@@ -230,5 +273,81 @@ export class WorktreeProvisioner {
     }
 
     return { removed: true };
+  }
+
+  /**
+   * The clone pair of every sub-collection child of the source: source = the
+   * child's own resolved collection, target = the same-named child of the new
+   * parent on its first generation. Throws before any side effect when a
+   * target name is already taken.
+   */
+  private async planChildClones(
+    sourceEntry: CollectionEntry,
+    source: ResolvedCollection,
+    target: ResolvedCollection,
+    targetAliasCollectionName: CollectionAlias,
+  ): Promise<ChildClone[]> {
+    const { registry, qdrant } = this.deps;
+    const plans: ChildClone[] = [];
+    for (const child of registry.childrenOf(sourceEntry.collectionName)) {
+      const childName = child.childName as string;
+      const targetChildCollectionName = childCollectionName(targetAliasCollectionName, childName);
+      if (registry.get(targetChildCollectionName)) {
+        throw new WorktreeCollectionExistsError(targetChildCollectionName);
+      }
+      plans.push({
+        entry: child,
+        source: {
+          ...source,
+          logicalName: child.collectionName,
+          physicalName: await qdrant.aliases.resolveActive(child.collectionName),
+          embeddingModel: child.embeddingModel,
+          embeddingDimensions: child.embeddingDimensions,
+          qdrantUrl: child.qdrantUrl,
+          codegraphEnabled: child.codegraphEnabled ?? false,
+        },
+        target: {
+          ...target,
+          logicalName: targetChildCollectionName,
+          physicalName: versionedPhysicalCollectionName(targetChildCollectionName, 1),
+        },
+      });
+    }
+    return plans;
+  }
+
+  /**
+   * Register one cloned child under the new parent: same declaration, no name
+   * and no `worktreeOf` — the parent is the worktree unit, so `listWorktrees`
+   * keeps one row per worktree.
+   */
+  private recordChildClone(childClone: ChildClone, parentCollectionName: string, worktreePath: string): void {
+    const { registry } = this.deps;
+    const { entry } = childClone;
+    registry.record({
+      collectionName: childClone.target.logicalName,
+      path: worktreePath,
+      embeddingModel: entry.embeddingModel,
+      embeddingDimensions: entry.embeddingDimensions,
+      qdrantUrl: entry.qdrantUrl,
+      qdrantEmbedded: entry.qdrantEmbedded,
+      ...(entry.embeddingBaseUrl !== undefined ? { embeddingBaseUrl: entry.embeddingBaseUrl } : {}),
+      ...(entry.embeddingFallbackUrl !== undefined ? { embeddingFallbackUrl: entry.embeddingFallbackUrl } : {}),
+      codegraphEnabled: childClone.target.codegraphEnabled,
+      ...(entry.env !== undefined ? { env: entry.env } : {}),
+      indexedAt: entry.indexedAt,
+      teaRagsVersion: entry.teaRagsVersion,
+      chunksCount: entry.chunksCount,
+      parent: parentCollectionName,
+      childName: entry.childName,
+      scope: entry.scope,
+      description: entry.description,
+      collectionType: entry.collectionType,
+      ...(entry.routingFingerprint !== undefined ? { routingFingerprint: entry.routingFingerprint } : {}),
+    });
+    if (entry.languageVersions) registry.stampLanguageVersions(childClone.target.logicalName, entry.languageVersions);
+    if (entry.trajectoryVersions) {
+      registry.stampTrajectoryVersions(childClone.target.logicalName, entry.trajectoryVersions);
+    }
   }
 }

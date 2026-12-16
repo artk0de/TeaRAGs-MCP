@@ -5,6 +5,7 @@ import type {
   IndexStatus,
   LanguageCapability,
 } from "../../../core/api/public/index.js";
+import type { CollectionCatalogRow } from "../../../core/api/public/project-format.js";
 
 /**
  * What the project digest and metrics resources render — one project's index
@@ -25,6 +26,8 @@ export interface ProjectDigestData {
   memory?: CollectionMemoryMetrics | null;
   /** Static capability ceiling per language the metrics carry. */
   languageCapabilities?: ReadonlyMap<string, LanguageCapability>;
+  /** Catalog rows (registry only) when the project has sub-collections, `main` included, sorted; absent otherwise. */
+  collections?: CollectionCatalogRow[];
 }
 
 /** Narrowing of the metrics resource: one language, a subset of sections. */

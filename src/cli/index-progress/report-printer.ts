@@ -10,6 +10,7 @@
  */
 
 import type { EmbeddingIdentityDrift, IndexStatus } from "../../core/api/public/index.js";
+import { formatCollectionIndexOutcomeLine, formatOrphanCollectionLine } from "../../core/api/public/project-format.js";
 import type { Colorizer } from "../infra/color.js";
 import type { EnrichmentOutcome, WorkerMessage } from "./ipc-protocol.js";
 import { fmtDuration } from "./phase-tracker.js";
@@ -47,9 +48,27 @@ export class IndexRunReportPrinter {
         outcome: jsonRenderer.outcome,
       });
       const { envDrift } = this.opts;
-      out(JSON.stringify(envDrift ? { ...o, envDrift } : o, null, 2));
+      const projectRun = {
+        ...(status.collections ? { collections: status.collections } : {}),
+        ...(status.orphanCollections ? { orphanCollections: status.orphanCollections } : {}),
+      };
+      out(JSON.stringify({ ...o, ...projectRun, ...(envDrift ? { envDrift } : {}) }, null, 2));
     } else {
       out(formatIndexStatus(status, colors, { projectName: this.opts.projectName, path: this.opts.path }));
+      this.printCollectionLines(status);
+    }
+  }
+
+  /** A sub-collection project run (bd tea-rags-mcp-fl2q.2.7): one line per collection, then one per orphan. */
+  private printCollectionLines(status: IndexStatus): void {
+    const { out, colors } = this.opts;
+    for (const c of status.collections ?? []) {
+      const line = formatCollectionIndexOutcomeLine(c);
+      out(c.error ? colors.alert(line) : line);
+    }
+    const alias = this.opts.projectName ?? this.opts.path ?? "<alias>";
+    for (const name of status.orphanCollections ?? []) {
+      out(colors.warn(formatOrphanCollectionLine(name, alias)));
     }
   }
 

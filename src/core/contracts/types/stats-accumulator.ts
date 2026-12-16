@@ -53,6 +53,7 @@ export const STATS_ACCUMULATOR_KEYS = {
   CHUNK_TYPE_COUNTS: "chunkTypeCounts",
   DOCS_CODE_COUNTS: "docsCodeCounts",
   DISTINCT_PATHS: "distinctPaths",
+  TOP_DIRS: "topDirs",
   // Git — populated by domains/trajectory/git/stats/
   RECENT_AUTHOR_COUNTS: "recentAuthorCounts",
   BLAME_AUTHOR_COUNTS: "blameAuthorCounts",

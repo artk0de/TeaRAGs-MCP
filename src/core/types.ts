@@ -12,6 +12,7 @@
 
 import type { RustcDriverStatus } from "./contracts/rustc-driver-status.js";
 import type { ResidualPassReport } from "./contracts/types/codegraph-residual.js";
+import type { IndexCollectionRun } from "./contracts/types/collection-run.js";
 import type { EnrichmentHealthMap } from "./contracts/types/enrichment.js";
 import type { IngestIgnoreContribution } from "./contracts/types/ingest-config.js";
 import type { LlamaServerPoolHealth } from "./contracts/types/llama-server-pool-health.js";
@@ -123,10 +124,14 @@ export interface IndexOptions {
    * public DTO in `api/public/dto/ingest.ts`.
    */
   seedFromWorktree?: boolean;
+  /** One collection of a project run (bd tea-rags-mcp-fl2q.2). Mirrors the public DTO. */
+  collectionRun?: IndexCollectionRun;
 }
 
 export interface IndexStats {
   filesScanned: number;
+  /** Files of this collection after routing; present only on a routed run. Mirrors the public DTO. */
+  filesRouted?: number;
   filesIndexed: number;
   chunksCreated: number;
   durationMs: number;
@@ -173,6 +178,8 @@ export interface IndexStats {
 }
 
 export interface ChangeStats {
+  /** Files of this collection after routing; present only on a routed run. */
+  filesRouted?: number;
   filesAdded: number;
   filesModified: number;
   filesDeleted: number;

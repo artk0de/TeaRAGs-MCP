@@ -427,6 +427,7 @@ interface ExtractedValues {
   docsCount: number;
   codeCount: number;
   distinctPaths: Set<string>;
+  topDirs: { dir: string; files: number }[];
   authorCounts: Map<string, number>;
   blameAuthorCounts: Map<string, number>;
   /** File-level: min firstCreatedAt */
@@ -477,6 +478,8 @@ function extractSignalValues(
     | undefined) ?? { docsCount: 0, codeCount: 0 };
   const distinctPaths =
     (instances.get(STATS_ACCUMULATOR_KEYS.DISTINCT_PATHS)?.result() as Set<string>) ?? new Set<string>();
+  const topDirs =
+    (instances.get(STATS_ACCUMULATOR_KEYS.TOP_DIRS)?.result() as { dir: string; files: number }[] | undefined) ?? [];
   const authorCounts =
     (instances.get(STATS_ACCUMULATOR_KEYS.RECENT_AUTHOR_COUNTS)?.result() as Map<string, number>) ??
     new Map<string, number>();
@@ -499,6 +502,7 @@ function extractSignalValues(
     docsCount: docsCode.docsCount,
     codeCount: docsCode.codeCount,
     distinctPaths,
+    topDirs,
     authorCounts,
     blameAuthorCounts,
     fileOldest: fileRange.fileOldest,
@@ -769,6 +773,7 @@ function buildDistributions(
     topAuthors,
     topBlameAuthors,
     othersCount,
+    topDirs: extracted.topDirs,
     enrichmentTimeRange,
   };
 }

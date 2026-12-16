@@ -1,0 +1,325 @@
+import { describe, expect, it, vi } from "vitest";
+
+import {
+  ProjectCollectionsIndexOps,
+  type CollectionIndexRunner,
+  type ProjectCollectionsIndexOpsDeps,
+} from "../../../../../src/core/api/internal/ops/project-collections-index-ops.js";
+import type { IndexOptions, IndexStats } from "../../../../../src/core/api/public/dto/ingest.js";
+import { InvalidParameterError } from "../../../../../src/core/api/public/errors.js";
+import type {
+  CollectionDeclaration,
+  CollectionsConfig,
+} from "../../../../../src/core/contracts/types/project-config.js";
+import type { CollectionEntry } from "../../../../../src/core/contracts/types/registry.js";
+
+const ROOT = "/tmp/tea-rags-fake-project-fl2q27";
+const MAIN = "code_fake0001";
+
+function declaration(name: string, include: string[], exclude: string[] = []): CollectionDeclaration {
+  return { name, description: `${name} collection`, type: "docs", include, exclude, env: {} };
+}
+
+function entry(fields: Partial<CollectionEntry> & { collectionName: string }): CollectionEntry {
+  return { path: ROOT, ...fields } as CollectionEntry;
+}
+
+function stats(overrides: Partial<IndexStats> = {}): IndexStats {
+  return {
+    filesScanned: 3,
+    filesRouted: 3,
+    filesIndexed: 3,
+    chunksCreated: 7,
+    durationMs: 1,
+    status: "completed",
+    ...overrides,
+  };
+}
+
+interface Harness {
+  ops: ProjectCollectionsIndexOps;
+  deps: ProjectCollectionsIndexOpsDeps;
+  calls: { target: string; mode?: string; options?: IndexOptions }[];
+  entries: Map<string, CollectionEntry>;
+  runners: Map<string, CollectionIndexRunner>;
+  scan: ReturnType<typeof vi.fn>;
+  childScan: ReturnType<typeof vi.fn>;
+}
+
+function harness(opts: {
+  declarations?: CollectionDeclaration[];
+  registered?: CollectionEntry[];
+  mainRegistered?: boolean;
+  failChild?: Record<string, Error>;
+  failMain?: Error;
+  enrichmentWait?: Record<string, () => Promise<void>>;
+  mainAdmits?: string[];
+  /** Main's run: this run's created chunks vs the registry's recorded total. */
+  mainRun?: { chunksCreated: number; registryChunksCount: number };
+}): Harness {
+  const entries = new Map<string, CollectionEntry>();
+  if (opts.mainRegistered !== false) entries.set(MAIN, entry({ collectionName: MAIN }));
+  for (const e of opts.registered ?? []) entries.set(e.collectionName, e);
+  const calls: Harness["calls"] = [];
+  const runners = new Map<string, CollectionIndexRunner>();
+
+  const runnerFor = (key: string, mode?: string): CollectionIndexRunner => {
+    const runner: CollectionIndexRunner = {
+      indexCodebase: async (_path, options) => {
+        const target = options?.collectionRun?.targetCollection ?? "?";
+        calls.push({ target, mode, options });
+        if (target === MAIN) {
+          if (opts.failMain) throw opts.failMain;
+          entries.set(
+            MAIN,
+            entry({
+              collectionName: MAIN,
+              ...(opts.mainRun ? { chunksCount: opts.mainRun.registryChunksCount } : {}),
+            }),
+          );
+          return stats({ filesRouted: 10, chunksCreated: opts.mainRun?.chunksCreated ?? 40 });
+        }
+        const childName = target.slice(`${MAIN}__`.length);
+        const failure = opts.failChild?.[childName];
+        if (failure) throw failure;
+        return stats({ filesRouted: 2, chunksCreated: 5 });
+      },
+      whenEnrichmentComplete: opts.enrichmentWait?.[key] ?? (async () => {}),
+      scanProject: key === "main" ? scan : childScan,
+    };
+    runners.set(key, runner);
+    return runner;
+  };
+
+  // Main's facade admits by ITS env's rules — the process config may lack an extension it adds.
+  const scan = vi.fn(async () => ({
+    files: opts.mainAdmits ?? [`${ROOT}/a.ts`, `${ROOT}/docs/b.md`],
+    admissionDigest: "digest-1",
+  }));
+  const childScan = vi.fn(async () => ({ files: [], admissionDigest: "child-digest" }));
+  const config: CollectionsConfig = {
+    collections: opts.declarations ?? [],
+    main: { description: "everything else", type: "code" },
+  };
+  const deps: ProjectCollectionsIndexOpsDeps = {
+    registry: {
+      findByPath: (path) => [...entries.values()].find((e) => e.path === path && !e.parent) ?? null,
+      findByName: () => null,
+      list: () => [...entries.values()],
+      get: (name) => entries.get(name) ?? null,
+      childrenOf: (parent) => [...entries.values()].filter((e) => e.parent === parent),
+      findChild: (parent, childName) =>
+        [...entries.values()].find((e) => e.parent === parent && e.childName === childName),
+    },
+    readCollections: () => config,
+    ingestForMain: async (_path, run) => runnerFor("main", run?.mode),
+    ingestForCollection: async (child, run) =>
+      runnerFor(child.entry?.childName ?? `new:${child.parent.collectionName}`, run?.mode),
+  };
+  return { ops: new ProjectCollectionsIndexOps(deps), deps, calls, entries, runners, scan, childScan };
+}
+
+describe("ProjectCollectionsIndexOps", () => {
+  it("indexes main first, then every declared child in declaration order", async () => {
+    const h = harness({ declarations: [declaration("docs", ["docs/**"]), declaration("tests", ["tests/**"])] });
+    const result = await h.ops.run(ROOT);
+    expect(h.calls.map((c) => c.target)).toEqual([MAIN, `${MAIN}__docs`, `${MAIN}__tests`]);
+    expect(result.collections?.map((c) => c.collection)).toEqual(["main", "docs", "tests"]);
+    expect(result.collections?.[0]).toMatchObject({
+      collectionName: MAIN,
+      status: "completed",
+      filesRouted: 10,
+      chunksCount: 40,
+    });
+    expect(result.collections?.[1]).toMatchObject({ collectionName: `${MAIN}__docs`, filesRouted: 2, chunksCount: 5 });
+    expect(result.chunksCreated).toBe(40);
+  });
+
+  it("scans the project once for N collections and hands every run the same list", async () => {
+    const h = harness({ declarations: [declaration("docs", ["docs/**"]), declaration("tests", ["tests/**"])] });
+    await h.ops.run(ROOT);
+    expect(h.scan).toHaveBeenCalledTimes(1);
+    for (const c of h.calls) {
+      expect(c.options?.collectionRun?.preScannedFiles).toEqual([`${ROOT}/a.ts`, `${ROOT}/docs/b.md`]);
+    }
+  });
+
+  it("admits by the main facade's own rules: a file only the project env admits reaches every collection", async () => {
+    const h = harness({
+      declarations: [declaration("docs", ["docs/**"])],
+      mainAdmits: [`${ROOT}/a.ts`, `${ROOT}/docs/spec.adoc`],
+    });
+    await h.ops.run(ROOT, { extensions: [".adoc"] });
+    expect(h.scan).toHaveBeenCalledWith(ROOT, { extensions: [".adoc"] });
+    expect(h.childScan).not.toHaveBeenCalled();
+    for (const c of h.calls) {
+      expect(c.options?.collectionRun?.preScannedFiles).toContain(`${ROOT}/docs/spec.adoc`);
+    }
+  });
+
+  it("scans through the main facade even when only a child runs", async () => {
+    const h = harness({ declarations: [declaration("docs", ["docs/**"])] });
+    await h.ops.run(ROOT, { collection: "docs" });
+    expect(h.scan).toHaveBeenCalledTimes(1);
+    expect(h.calls.map((c) => c.target)).toEqual([`${MAIN}__docs`]);
+  });
+
+  it("routes main as the remainder of every child scope and each child by its own scope", async () => {
+    const h = harness({
+      declarations: [declaration("docs", ["docs/**"], ["docs/tmp/**"]), declaration("tests", ["tests/**"])],
+    });
+    await h.ops.run(ROOT);
+    expect(h.calls[0].options?.collectionRun?.route).toEqual({
+      kind: "remainder",
+      childScopes: [
+        { include: ["docs/**"], exclude: ["docs/tmp/**"] },
+        { include: ["tests/**"], exclude: [] },
+      ],
+    });
+    expect(h.calls[1].options?.collectionRun?.route).toEqual({
+      kind: "child",
+      scope: { include: ["docs/**"], exclude: ["docs/tmp/**"] },
+    });
+  });
+
+  it("rebuilds a child that is not registered and runs a registered one live", async () => {
+    const h = harness({
+      declarations: [declaration("docs", ["docs/**"]), declaration("tests", ["tests/**"])],
+      registered: [entry({ collectionName: `${MAIN}__tests`, parent: MAIN, childName: "tests" })],
+    });
+    await h.ops.run(ROOT);
+    expect(h.calls[1]).toMatchObject({ target: `${MAIN}__docs`, mode: "rebuild" });
+    expect(h.calls[2]).toMatchObject({ target: `${MAIN}__tests`, mode: "live" });
+  });
+
+  it("forceReindex rebuilds main and every child", async () => {
+    const h = harness({
+      declarations: [declaration("tests", ["tests/**"])],
+      registered: [entry({ collectionName: `${MAIN}__tests`, parent: MAIN, childName: "tests" })],
+    });
+    await h.ops.run(ROOT, { forceReindex: true });
+    expect(h.calls.map((c) => c.mode)).toEqual(["rebuild", "rebuild"]);
+  });
+
+  it("isolates a failing child: it is reported failed with its code and the run continues", async () => {
+    const h = harness({
+      declarations: [declaration("docs", ["docs/**"]), declaration("tests", ["tests/**"])],
+      failChild: { docs: new InvalidParameterError("docs", "is gone"), tests: new Error("boom") },
+    });
+    const result = await h.ops.run(ROOT);
+    expect(result.status).toBe("completed");
+    expect(result.collections?.[1]).toMatchObject({
+      collection: "docs",
+      status: "failed",
+      filesRouted: 0,
+      error: { code: "INPUT_INVALID_PARAMETER", message: 'Invalid parameter "docs": is gone' },
+    });
+    expect(result.collections?.[2]).toMatchObject({
+      collection: "tests",
+      status: "failed",
+      error: { code: "UNKNOWN_ERROR", message: "boom" },
+    });
+  });
+
+  it("propagates a main failure and runs no child", async () => {
+    const h = harness({ declarations: [declaration("docs", ["docs/**"])], failMain: new Error("main broke") });
+    await expect(h.ops.run(ROOT)).rejects.toThrow("main broke");
+    expect(h.calls.map((c) => c.target)).toEqual([MAIN]);
+  });
+
+  it("reports a registered child no longer declared as an orphan and does not index it", async () => {
+    const h = harness({
+      declarations: [declaration("docs", ["docs/**"])],
+      registered: [
+        entry({ collectionName: `${MAIN}__docs`, parent: MAIN, childName: "docs" }),
+        entry({ collectionName: `${MAIN}__legacy`, parent: MAIN, childName: "legacy" }),
+      ],
+    });
+    const result = await h.ops.run(ROOT);
+    expect(result.orphanCollections).toEqual(["legacy"]);
+    expect(h.calls.map((c) => c.target)).not.toContain(`${MAIN}__legacy`);
+  });
+
+  it("collection: a declared name runs that child only", async () => {
+    const h = harness({ declarations: [declaration("docs", ["docs/**"]), declaration("tests", ["tests/**"])] });
+    const result = await h.ops.run(ROOT, { collection: "docs" });
+    expect(h.calls.map((c) => c.target)).toEqual([`${MAIN}__docs`]);
+    expect(result.collections?.map((c) => c.collection)).toEqual(["docs"]);
+  });
+
+  it('collection: "main" runs main only', async () => {
+    const h = harness({ declarations: [declaration("docs", ["docs/**"])] });
+    await h.ops.run(ROOT, { collection: "main" });
+    expect(h.calls.map((c) => c.target)).toEqual([MAIN]);
+  });
+
+  it("collection: an unknown name is rejected listing every declared name", async () => {
+    const h = harness({ declarations: [declaration("docs", ["docs/**"]), declaration("tests", ["tests/**"])] });
+    await expect(h.ops.run(ROOT, { collection: "nope" })).rejects.toMatchObject({
+      code: "INPUT_INVALID_PARAMETER",
+      message: expect.stringContaining("unknown collection 'nope' — declared: main, docs, tests"),
+    });
+    expect(h.scan).not.toHaveBeenCalled();
+  });
+
+  it("stamps registry extras with a routing fingerprint that differs between main and a child", async () => {
+    const h = harness({ declarations: [declaration("docs", ["docs/**"])] });
+    await h.ops.run(ROOT);
+    const mainExtras = h.calls[0].options?.collectionRun?.registryExtras;
+    const childExtras = h.calls[1].options?.collectionRun?.registryExtras;
+    expect(mainExtras).toMatchObject({ description: "everything else", collectionType: "code" });
+    expect(mainExtras?.routingFingerprint).toMatch(/^[0-9a-f]{64}$/);
+    expect(childExtras).toEqual({
+      parent: MAIN,
+      childName: "docs",
+      scope: { include: ["docs/**"], exclude: [] },
+      description: "docs collection",
+      collectionType: "docs",
+      routingFingerprint: expect.stringMatching(/^[0-9a-f]{64}$/),
+    });
+    expect(childExtras?.routingFingerprint).not.toBe(mainExtras?.routingFingerprint);
+  });
+
+  it("whenEnrichmentComplete waits for the enrichment of every facade the run used, children included", async () => {
+    let releaseDocs!: () => void;
+    const docsSettled = new Promise<void>((resolve) => {
+      releaseDocs = resolve;
+    });
+    const h = harness({
+      declarations: [declaration("docs", ["docs/**"])],
+      registered: [entry({ collectionName: `${MAIN}__docs`, parent: MAIN, childName: "docs" })],
+      enrichmentWait: { docs: async () => docsSettled },
+    });
+    await h.ops.run(ROOT);
+    let settled = false;
+    const wait = h.ops.whenEnrichmentComplete().then(() => {
+      settled = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(settled).toBe(false);
+    releaseDocs();
+    await wait;
+    expect(settled).toBe(true);
+  });
+
+  it("reports a collection's total chunks from the registry, not the run's created count", async () => {
+    const h = harness({ mainRun: { chunksCreated: 0, registryChunksCount: 61880 } });
+    const result = await h.ops.run(ROOT);
+    expect(result.collections?.[0]).toMatchObject({ collection: "main", chunksCount: 61880 });
+  });
+
+  describe("appliesTo", () => {
+    it("is false for a project with no declarations and no registered children", () => {
+      expect(harness({}).ops.appliesTo(ROOT)).toBe(false);
+    });
+
+    it("is true when collections are declared", () => {
+      expect(harness({ declarations: [declaration("docs", ["docs/**"])] }).ops.appliesTo(ROOT)).toBe(true);
+    });
+
+    it("is true when only registered children remain (every declaration removed)", () => {
+      const h = harness({ registered: [entry({ collectionName: `${MAIN}__docs`, parent: MAIN, childName: "docs" })] });
+      expect(h.ops.appliesTo(ROOT)).toBe(true);
+    });
+  });
+});

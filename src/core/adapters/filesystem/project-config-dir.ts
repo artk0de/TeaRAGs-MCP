@@ -13,7 +13,16 @@ import { join } from "node:path";
 import { parse } from "yaml";
 
 import { REGISTRY_ENV_GROUPS } from "../../contracts/registry-env-groups.js";
-import type { ProjectConfigEnv, ProjectConfigSource } from "../../contracts/types/project-config.js";
+import {
+  COLLECTION_CONTENT_TYPES,
+  DEFAULT_MAIN_COLLECTION_DESCRIPTION,
+  MAIN_COLLECTION_NAME,
+  type CollectionContentType,
+  type CollectionDeclaration,
+  type CollectionsConfig,
+  type ProjectConfigEnv,
+  type ProjectConfigSource,
+} from "../../contracts/types/project-config.js";
 import { ProjectConfigError } from "./project-config-errors.js";
 
 export const PROJECT_CONFIG_DIR_NAME = ".tea-rags";
@@ -40,6 +49,8 @@ const isSecret = (key: string): boolean => key.endsWith("_API_KEY");
 
 const isEnvScalar = (value: unknown): value is string | number | boolean =>
   typeof value === "string" || typeof value === "number" || typeof value === "boolean";
+
+const COLLECTION_NAME = /^[a-z0-9-]{1,32}$/;
 
 const isMap = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
@@ -71,26 +82,101 @@ export class ProjectConfigDir {
       const source: ProjectConfigSource = local ? "config.local.yml" : "config.yml";
       const raw = this.parseFile(path).env;
       if (raw === undefined) continue;
-      if (!isMap(raw)) throw new ProjectConfigError(path, "env must be a map of canonical registry env keys");
-      for (const [key, value] of Object.entries(raw)) {
-        if (isSecret(key)) {
-          throw new ProjectConfigError(
-            path,
-            `${key}: secrets are never read from project config — keep them in the environment`,
-          );
-        }
-        const canonical = CANONICAL_BY_SPELLING.get(key);
-        if (!canonical) {
-          throw new ProjectConfigError(path, `${key}: unknown key — project config accepts registry env keys only`);
-        }
-        if (!isEnvScalar(value)) {
-          throw new ProjectConfigError(path, `${key}: value must be a string, number or boolean`);
-        }
-        out.env[canonical] = String(value);
+      for (const [canonical, value] of Object.entries(this.validateEnvMap(path, raw))) {
+        out.env[canonical] = value;
         out.sourceOf[canonical] = source;
       }
     }
     return out;
+  }
+
+  /** Sub-collection declarations of collections.yml ⊕ collections.local.yml, validated. Throws `ProjectConfigError`. */
+  readCollections(): CollectionsConfig {
+    const path = this.pathOf("collections");
+    this.assertLocalOnlyEnv(this.parseFile(this.pathOf("collections", true)));
+    const merged = this.read("collections");
+    const rawCollections = merged.collections ?? {};
+    if (!isMap(rawCollections)) throw new ProjectConfigError(path, "collections must be a map of name → declaration");
+    const unknownKey = Object.keys(merged).find((key) => key !== "collections");
+    if (unknownKey !== undefined) {
+      throw new ProjectConfigError(
+        path,
+        `${unknownKey}: unknown top-level key — collections.yml holds a collections map`,
+      );
+    }
+    const declared = Object.entries(rawCollections);
+    return {
+      collections: declared
+        .filter(([name]) => name !== MAIN_COLLECTION_NAME)
+        .map(([name, raw]) => this.parseCollection(path, name, raw)),
+      main: this.parseMain(path, rawCollections[MAIN_COLLECTION_NAME]),
+    };
+  }
+
+  private parseMain(path: string, raw: unknown): CollectionsConfig["main"] {
+    const main = { description: DEFAULT_MAIN_COLLECTION_DESCRIPTION, type: "code" as CollectionContentType };
+    if (raw === undefined) return main;
+    if (!isMap(raw)) throw new ProjectConfigError(path, "main must be a map");
+    if (Object.keys(raw).some((field) => field !== "description" && field !== "type")) {
+      throw new ProjectConfigError(path, "main may carry description and type only");
+    }
+    if (raw.description !== undefined) main.description = requireText(path, "main.description", raw.description);
+    if (raw.type !== undefined) main.type = requireType(path, "main.type", raw.type);
+    return main;
+  }
+
+  private parseCollection(path: string, name: string, raw: unknown): CollectionDeclaration {
+    if (!COLLECTION_NAME.test(name) || /^v\d+$/.test(name)) {
+      throw new ProjectConfigError(path, `${name}: invalid collection name — 1–32 chars of [a-z0-9-], not "*" or v<N>`);
+    }
+    if (!isMap(raw)) throw new ProjectConfigError(path, `${name}: must be a map`);
+    return {
+      name,
+      description: requireText(path, `${name}.description`, raw.description),
+      type: requireType(path, `${name}.type`, raw.type),
+      include: requireGlobs(path, `${name}.include`, raw.include, true),
+      exclude: raw.exclude === undefined ? [] : requireGlobs(path, `${name}.exclude`, raw.exclude, false),
+      env: raw.env === undefined ? {} : this.validateEnvMap(path, raw.env),
+    };
+  }
+
+  /** The local overlay may only override `env`; anything else would fork the committed declaration. */
+  private assertLocalOnlyEnv(local: Record<string, unknown>): void {
+    const path = this.pathOf("collections", true);
+    const entries = isMap(local.collections) ? Object.entries(local.collections) : [];
+    for (const [name, raw] of entries) {
+      if (!isMap(raw)) continue;
+      if (name === MAIN_COLLECTION_NAME) {
+        throw new ProjectConfigError(path, `${name}: only env may be set in collections.local.yml`);
+      }
+      const field = Object.keys(raw).find((key) => key !== "env");
+      if (field !== undefined) {
+        throw new ProjectConfigError(path, `${name}.${field}: only env may be set in collections.local.yml`);
+      }
+    }
+  }
+
+  /** Registry env keys only, canonical spelling; never a secret. */
+  private validateEnvMap(path: string, raw: unknown): Record<string, string> {
+    if (!isMap(raw)) throw new ProjectConfigError(path, "env must be a map of canonical registry env keys");
+    const env: Record<string, string> = {};
+    for (const [key, value] of Object.entries(raw)) {
+      if (isSecret(key)) {
+        throw new ProjectConfigError(
+          path,
+          `${key}: secrets are never read from project config — keep them in the environment`,
+        );
+      }
+      const canonical = CANONICAL_BY_SPELLING.get(key);
+      if (!canonical) {
+        throw new ProjectConfigError(path, `${key}: unknown key — project config accepts registry env keys only`);
+      }
+      if (!isEnvScalar(value)) {
+        throw new ProjectConfigError(path, `${key}: value must be a string, number or boolean`);
+      }
+      env[canonical] = String(value);
+    }
+    return env;
   }
 
   private parseFile(path: string): Record<string, unknown> {
@@ -106,6 +192,30 @@ export class ProjectConfigDir {
     if (!isMap(parsed)) throw new ProjectConfigError(path, "top level must be a map");
     return parsed;
   }
+}
+
+function requireText(path: string, field: string, value: unknown): string {
+  if (value === undefined) throw new ProjectConfigError(path, `${field}: required`);
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new ProjectConfigError(path, `${field}: must be a non-empty string`);
+  }
+  return value;
+}
+
+function requireType(path: string, field: string, value: unknown): CollectionContentType {
+  const type = COLLECTION_CONTENT_TYPES.find((candidate) => candidate === value);
+  if (type === undefined) {
+    throw new ProjectConfigError(path, `${field}: required, one of ${COLLECTION_CONTENT_TYPES.join(" | ")}`);
+  }
+  return type;
+}
+
+function requireGlobs(path: string, field: string, value: unknown, nonEmpty: boolean): string[] {
+  if (!Array.isArray(value) || !value.every((glob) => typeof glob === "string")) {
+    throw new ProjectConfigError(path, `${field}: must be a list of glob strings`);
+  }
+  if (nonEmpty && value.length === 0) throw new ProjectConfigError(path, `${field}: must not be empty`);
+  return value;
 }
 
 /** Nested maps merge key by key; anything else in `local` replaces. */

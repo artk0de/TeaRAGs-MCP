@@ -47,6 +47,8 @@ export type EmptyAnswerReason =
   | "noHistory"
   /** `list_projects` `project` names no registered alias; suggestions = nearest aliases. */
   | "unknownProject"
+  /** `list_projects` `collection` names no collection of the project; suggestions = its collection names. */
+  | "unknownCollection"
   /** Nothing matched and no narrower reason applies. */
   | "noMatch"
   /**

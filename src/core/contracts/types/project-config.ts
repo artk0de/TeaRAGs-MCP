@@ -15,11 +15,43 @@ export interface ProjectConfigEnv {
   sourceOf: Record<string, ProjectConfigSource>;
 }
 
+/** What a collection holds; federated search prunes collections by it (spec §7). */
+export type CollectionContentType = "code" | "tests" | "docs" | "config" | "other";
+
+export const COLLECTION_CONTENT_TYPES: readonly CollectionContentType[] = ["code", "tests", "docs", "config", "other"];
+
+/** Reserved name of the project's own collection: the admitted set minus every sub-collection. */
+export const MAIN_COLLECTION_NAME = "main";
+
+export const DEFAULT_MAIN_COLLECTION_DESCRIPTION = "everything not in a sub-collection";
+
+/** One validated sub-collection of `collections.yml`. */
+export interface CollectionDeclaration {
+  /** Validated, never "main". */
+  name: string;
+  description: string;
+  type: CollectionContentType;
+  /** Picomatch globs relative to the root; non-empty. */
+  include: string[];
+  /** `[]` when absent. */
+  exclude: string[];
+  /** Canonical registry keys; `collections.local.yml` wins per key. */
+  env: Record<string, string>;
+}
+
+export interface CollectionsConfig {
+  /** Declaration order. */
+  collections: CollectionDeclaration[];
+  /** The project's own collection: description and type only. */
+  main: { description: string; type: CollectionContentType };
+}
+
 /** An embedding-identity key whose declared value disagrees with the one the index was built with. */
 export interface EmbeddingIdentityDrift {
   /** Canonical registry env key, e.g. "EMBEDDING_MODEL". */
   key: string;
   declared: string;
   indexed: string;
-  source: ProjectConfigSource | "env";
+  /** `collections.yml`: a sub-collection's declaration env (`collections.local.yml` applied). */
+  source: ProjectConfigSource | "collections.yml" | "env";
 }

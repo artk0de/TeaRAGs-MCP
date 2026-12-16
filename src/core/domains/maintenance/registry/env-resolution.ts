@@ -20,10 +20,19 @@ import type { EmbeddingIdentityDrift, ProjectConfigEnv } from "../../../contract
 // RegistryLookup is defined in contracts (bd tea-rags-mcp-0qaht.36); this
 // module re-exports it unchanged for its existing consumers.
 import { EMBEDDED_MARKER, type CollectionEntry, type RegistryLookup } from "../../../contracts/types/registry.js";
-import { canonicalRegistryEnvKeys, isBackendRegistryEnvKey, isThroughputTunedEnvKey } from "./env-groups.js";
+import { isChildEntry } from "./child-entry.js";
+import {
+  canonicalRegistryEnvKeys,
+  isBackendRegistryEnvKey,
+  isThroughputTunedEnvKey,
+  registryEnvGroupMembers,
+} from "./env-groups.js";
 import {
   ambientIdentityDrift,
   applyProjectConfigEnv,
+  EMBEDDING_ENDPOINT_KEYS,
+  EMBEDDING_IDENTITY_KEYS,
+  firstSetValue,
   outerEnvForProjectStamp,
   replayRegistryEnv,
   type ProjectEnvMode,
@@ -92,7 +101,8 @@ function pickRegistryEntryWithProvenance(
     const byPath = registry.findByPath(target.path);
     if (byPath) return { entry: byPath, provenance: "own-path" };
   }
-  const all = registry.list();
+  // Children carry their parent's stamp; the parent is the entry a borrow reads.
+  const all = registry.list().filter((e) => !isChildEntry(e));
   if (all.length === 0) return null;
   const newest = (entries: CollectionEntry[]): CollectionEntry =>
     entries.reduce((latest, e) => (e.indexedAt > latest.indexedAt ? e : latest));
@@ -113,7 +123,9 @@ export function entriesSharingRepo(entries: CollectionEntry[], path: string): Co
   // Not a repo → `resolveGitCommonDir` echoes the path back; an echo would
   // match only itself, and that case is already handled by `findByPath`.
   if (identity === path) return [];
-  return entries.filter((e) => resolveGitCommonDir(e.path) === identity);
+  // A sub-collection child shares its parent's path and is no sibling of its
+  // own: the parent is the unit a borrow and a seed read.
+  return entries.filter((e) => !isChildEntry(e) && resolveGitCommonDir(e.path) === identity);
 }
 
 /**
@@ -233,4 +245,164 @@ export function replayableRegistryEnv(
   const isReplayable = (key: string): boolean =>
     !isThroughputTunedEnvKey(key) || canonicalRegistryEnvKeys(key).some((canonical) => pinned.has(canonical));
   return Object.fromEntries(Object.entries(stamp).filter(([key]) => isReplayable(key)));
+}
+
+export interface ChildCollectionEnvInput {
+  /** The child's own registry entry; undefined → its first index, which always rebuilds. */
+  child: CollectionEntry | undefined;
+  /** `CollectionDeclaration.env`, `collections.local.yml` applied — canonical keys only. */
+  declarationEnv: Record<string, string>;
+  parentProjectConfig: ProjectConfigEnv | undefined;
+  /** The parent's own entry: the child's stamp while it has none, enrichment flags included. */
+  parentStamp: CollectionEntry;
+  ambient: Record<string, string | undefined>;
+  mode: ProjectEnvMode;
+}
+
+export interface ChildCollectionEnvResolution {
+  /** Only the keys that differ from the ambient env — empty when the process env IS the run's env. */
+  overlay: Record<string, string>;
+  /** `overlay` merged over the ambient env by alias group: the env the child's run is built from. */
+  env: Record<string, string>;
+  identityDrift: EmbeddingIdentityDrift[];
+}
+
+/**
+ * The env an index run of a sub-collection resolves to (bd tea-rags-mcp-fl2q.2.5,
+ * spec §3 "Env chain of a sub-collection"): declaration env > the parent's
+ * `config.local.yml` > `config.yml` > the child's stamp — the parent's while the
+ * child has none — > code default, under `resolveProjectEnv`'s live / rebuild
+ * rule. The declaration rides as the outermost project-config layer, so a live
+ * child holds its stamped model against it and reports the drift.
+ *
+ * A first index rebuilds, so the env applies over the borrowed parent stamp —
+ * except for the embedding identity: a child declaring none embeds with the
+ * model its parent resolves to in this run, held or rebuilt, never with a model
+ * the parent's config or the env declares but the parent does not use.
+ *
+ * Identity rule: a child whose resolved `EMBEDDING_MODEL` differs from its
+ * parent's inherits none of the parent's endpoints (`EMBEDDING_ENDPOINT_KEYS`
+ * with their `OLLAMA_*` spellings) — from the parent stamp, the parent config,
+ * or an ambient env serving another model. An endpoint serves one model. Only
+ * the declaration and the child's own stamp may name one; with none, the
+ * managed llama-server provider pools the child's model on first embed.
+ *
+ * Throws whatever `resolveProjectEnv` throws.
+ */
+export function resolveChildCollectionEnv(input: ChildCollectionEnvInput): ChildCollectionEnvResolution {
+  const { child, declarationEnv, parentProjectConfig, parentStamp, ambient, mode } = input;
+  const parentEnv = overlayOnto(ambient, resolveProjectEnv(parentStamp, ambient, mode, parentProjectConfig).overlay);
+  const declaresIdentity = Object.keys(declarationEnv).some((key) => EMBEDDING_IDENTITY_KEYS.has(key));
+  const inherited =
+    child === undefined && !declaresIdentity
+      ? withParentIdentity(parentProjectConfig, parentEnv)
+      : (parentProjectConfig ?? { env: {}, sourceOf: {} });
+  const childMode: ProjectEnvMode = child ? mode : "rebuild";
+
+  // The ambient env this run lets in: an ambient endpoint serving a model other
+  // than the child's is dropped with the parent's below.
+  let outer = ambient;
+  let resolved = resolveProjectEnv(child ?? parentStamp, outer, childMode, layered(inherited, declarationEnv));
+  const childModel = embeddingModelOf(overlayOnto(outer, resolved.overlay));
+  if (childModel !== embeddingModelOf(parentEnv)) {
+    if (embeddingModelOf(ambient) !== childModel) outer = withoutEmbeddingEndpoints(ambient);
+    const stamp = child ?? stampWithoutEmbeddingEndpoints(parentStamp);
+    const config = { env: withoutEmbeddingEndpoints(inherited.env), sourceOf: inherited.sourceOf };
+    resolved = resolveProjectEnv(stamp, outer, childMode, layered(config, declarationEnv));
+  }
+
+  // Relative to `outer`: a dropped ambient endpoint only happens when the
+  // child's model differs from the ambient one, so the overlay is never empty then.
+  const overlay = withoutAmbientValues(resolved.overlay, outer);
+  const identityDrift = resolved.identityDrift.map((drift) =>
+    drift.source !== "env" && drift.key in declarationEnv ? { ...drift, source: "collections.yml" as const } : drift,
+  );
+  return { overlay, env: overlayOnto(outer, overlay), identityDrift };
+}
+
+/** `config` with its identity and endpoint groups replaced by the values the parent's run resolved. */
+function withParentIdentity(config: ProjectConfigEnv | undefined, parentEnv: Record<string, string>): ProjectConfigEnv {
+  const env = { ...config?.env };
+  for (const key of [...EMBEDDING_IDENTITY_KEYS, ...EMBEDDING_ENDPOINT_KEYS]) {
+    const members = registryEnvGroupMembers(key);
+    for (const member of members) delete env[member];
+    const value = firstSetValue(parentEnv, members);
+    if (value !== undefined) env[key] = value;
+  }
+  return { env, sourceOf: { ...config?.sourceOf } };
+}
+
+/** `declarationEnv` laid over `config` as its outermost layer. */
+function layered(config: ProjectConfigEnv, declarationEnv: Record<string, string>): ProjectConfigEnv {
+  const env = { ...config.env };
+  const sourceOf = { ...config.sourceOf };
+  for (const [key, value] of Object.entries(declarationEnv)) {
+    for (const member of registryEnvGroupMembers(key)) {
+      delete env[member];
+      delete sourceOf[member];
+    }
+    env[key] = value;
+  }
+  return { env, sourceOf };
+}
+
+const embeddingModelOf = (env: Readonly<Record<string, string | undefined>>): string | undefined =>
+  firstSetValue(env, registryEnvGroupMembers("EMBEDDING_MODEL"));
+
+const isEmbeddingEndpointKey = (key: string): boolean =>
+  registryEnvGroupMembers(key).some((member) => EMBEDDING_ENDPOINT_KEYS.has(member));
+
+function withoutEmbeddingEndpoints<T extends string | undefined>(env: Record<string, T>): Record<string, T> {
+  return Object.fromEntries(Object.entries(env).filter(([key]) => !isEmbeddingEndpointKey(key)));
+}
+
+function stampWithoutEmbeddingEndpoints(entry: CollectionEntry): CollectionEntry {
+  return {
+    ...entry,
+    embeddingBaseUrl: undefined,
+    embeddingFallbackUrl: undefined,
+    env: entry.env && withoutEmbeddingEndpoints(entry.env),
+    tuning: entry.tuning && withoutEmbeddingEndpoints(entry.tuning),
+  };
+}
+
+/**
+ * `overlay` without the keys the ambient env already sets to the same value
+ * under the same spelling and under no other spelling of its group. Merging
+ * such a key changes nothing the config parser reads, so keeping it would only
+ * build a second facade identical to the process one (the CLI worker, whose env
+ * the parent already resolved, project config included). A key whose group the
+ * ambient env also spells differently stays: merging it removes that spelling.
+ */
+export function withoutAmbientValues(
+  overlay: Record<string, string>,
+  ambient: Readonly<Record<string, string | undefined>>,
+): Record<string, string> {
+  const alreadyAmbient = (key: string, value: string): boolean =>
+    ambient[key] === value &&
+    registryEnvGroupMembers(key).every((member) => member === key || ambient[member] === undefined);
+  return Object.fromEntries(Object.entries(overlay).filter(([key, value]) => !alreadyAmbient(key, value)));
+}
+
+/**
+ * `overlay` merged over `ambient` by alias GROUP, not by key. A live
+ * overlay can carry a group the ambient env also sets under another spelling
+ * (a legacy `CODE_CHUNK_OVERLAP` stamp against a canonical
+ * `INGEST_CHUNK_OVERLAP`), and the config parser prefers the canonical one, so
+ * a key-level spread would let the ambient value win after all. For an
+ * rebuild overlay this is a no-op — replay never emits a group the ambient
+ * env sets.
+ */
+export function overlayOnto(
+  ambient: Readonly<Record<string, string | undefined>>,
+  overlay: Record<string, string>,
+): Record<string, string> {
+  const base: Record<string, string> = {};
+  for (const [key, value] of Object.entries(ambient)) {
+    if (value !== undefined) base[key] = value;
+  }
+  for (const key of Object.keys(overlay)) {
+    for (const member of registryEnvGroupMembers(key)) delete base[member];
+  }
+  return { ...base, ...overlay };
 }

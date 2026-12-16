@@ -131,8 +131,23 @@ function maxVersion(entries: CollectionEntry[]): string | null {
 
 function countByPath(entries: CollectionEntry[]): Map<string, number> {
   const counts = new Map<string, number>();
-  for (const e of entries) counts.set(e.path, (counts.get(e.path) ?? 0) + 1);
+  // A sub-collection child shares its parent's path by design — not a duplicate.
+  for (const e of entries) if (e.parent === undefined) counts.set(e.path, (counts.get(e.path) ?? 0) + 1);
   return counts;
+}
+
+/** Top-level entries in registry order, each followed by its sub-collection children by name; parentless children last. */
+function withChildrenUnderParents(entries: CollectionEntry[]): CollectionEntry[] {
+  const childName = (e: CollectionEntry): string => e.childName ?? e.collectionName;
+  const children = entries
+    .filter((e) => e.parent !== undefined)
+    .sort((a, b) => (childName(a) < childName(b) ? -1 : childName(a) > childName(b) ? 1 : 0));
+  const ordered: CollectionEntry[] = [];
+  for (const top of entries.filter((e) => e.parent === undefined)) {
+    ordered.push(top, ...children.filter((child) => child.parent === top.collectionName));
+  }
+  const placed = new Set(ordered);
+  return [...ordered, ...children.filter((child) => !placed.has(child))];
 }
 
 export interface FormatProjectsOptions {
@@ -146,6 +161,7 @@ export function formatProjectsTable(entries: CollectionEntry[], opts: FormatProj
   const { now, colorizer: c, home } = opts;
   const maxVer = maxVersion(entries);
   const pathCounts = countByPath(entries);
+  const rows = withChildrenUnderParents(entries);
 
   const header = c.bold(
     c.brand(
@@ -164,11 +180,13 @@ export function formatProjectsTable(entries: CollectionEntry[], opts: FormatProj
   let anyStale = false;
   let anyDup = false;
 
-  for (const e of entries) {
-    const rawName = e.name ?? "";
+  for (const e of rows) {
+    const isChild = e.parent !== undefined;
+    const rawName = isChild ? `  └ ${e.childName ?? e.collectionName}` : (e.name ?? "");
     const named = rawName !== "";
     const display = named ? rawName : "(no name)";
-    const nameLines = wrapName(display, NAME_WIDTH).map((l) => (named ? c.bold(c.brand(l)) : c.bold(c.warn(l))));
+    const styleName = (l: string): string => (isChild ? c.brand(l) : named ? c.bold(c.brand(l)) : c.bold(c.warn(l)));
+    const nameLines = (isChild ? [padRight(display, NAME_WIDTH)] : wrapName(display, NAME_WIDTH)).map(styleName);
 
     const chunksCell = padLeft(humanCount(e.chunksCount), CHUNKS_WIDTH);
 

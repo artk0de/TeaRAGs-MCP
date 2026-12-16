@@ -87,8 +87,12 @@ describe("MCP param × tool applicability", () => {
   // bd tea-rags-mcp-xi2r9: every read tool addressed by the { collection, project, path }
   // triad resolves `path` through resolveWorkingTree, so all of them state ONE hint.
   it("every triad-addressed tool states the working-tree path hint", () => {
-    const triadTools = on.tools.filter((tool) =>
-      ["collection", "project", "path"].every((p) => paramNames(tool).includes(p)),
+    // index_codebase is excluded: its `collection` is a sub-collection name from
+    // collections.yml (spec §6) and its `path` is the codebase path, not the
+    // working-tree overlay. Intentional invariant change, owner-approved 2026-12-17.
+    const triadTools = on.tools.filter(
+      (tool) =>
+        tool.name !== "index_codebase" && ["collection", "project", "path"].every((p) => paramNames(tool).includes(p)),
     );
     expect(triadTools.length).toBeGreaterThan(0);
     const drifted = triadTools

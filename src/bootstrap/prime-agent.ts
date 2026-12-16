@@ -4,6 +4,7 @@ import {
   resolveWorkingTree,
   type CollectionEntry,
 } from "../core/api/entry-points/prime/index.js";
+import { collectionCatalogRowsOf, type CollectionCatalogRow } from "../core/api/public/project-format.js";
 import { spawnDetachedUpdater } from "./auto-update/spawner.js";
 import { AutoUpdateTrigger, type AutoUpdateTriggerOutcome } from "./auto-update/trigger.js";
 import { closeAutoUpdateLog, openAutoUpdateLog } from "./auto-update/updater-log.js";
@@ -12,6 +13,8 @@ import { appDataDir } from "./config/paths.js";
 export interface PrimeAgentProject {
   entry: CollectionEntry;
   path: string;
+  /** Registry catalog rows when the project has sub-collections (fl2q.2.9). */
+  collections?: CollectionCatalogRow[];
 }
 
 export function resolvePrimeAgentProject(
@@ -22,7 +25,13 @@ export function resolvePrimeAgentProject(
   try {
     const tree = resolveWorkingTree(registry, input);
     const entry = registry.get(tree.baseIndex.collectionName);
-    return entry ? { entry, path: tree.root || entry.path } : null;
+    if (!entry) return null;
+    const children = registry.childrenOf(entry.collectionName);
+    return {
+      entry,
+      path: tree.root || entry.path,
+      ...(children.length > 0 ? { collections: collectionCatalogRowsOf(entry, children) } : {}),
+    };
   } catch {
     // No invented collection hash or alias on a failed/unknown binding.
     return null;

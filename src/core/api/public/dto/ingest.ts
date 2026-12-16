@@ -6,6 +6,7 @@
 
 import type { RustcDriverStatus } from "../../../contracts/rustc-driver-status.js";
 import type { ResidualPassReport } from "../../../contracts/types/codegraph-residual.js";
+import type { IndexCollectionRun } from "../../../contracts/types/collection-run.js";
 import type { EnrichmentHealthMap } from "../../../contracts/types/enrichment.js";
 import type { LlamaServerPoolHealth } from "../../../contracts/types/llama-server-pool-health.js";
 import type { EmbeddingIdentityDrift } from "../../../contracts/types/project-config.js";
@@ -27,6 +28,7 @@ import type {
   SkippedFilesSummary,
 } from "../../../types.js";
 import type { CollectionIdentifier } from "./common.js";
+import type { ProjectCollectionsStatus } from "./registry.js";
 import type { WorkingTreeMarker } from "./working-tree.js";
 
 // Re-export the enrichment progress contract on the public surface so cli/mcp
@@ -106,6 +108,37 @@ export interface IndexOptions {
    * true; `false` forces an ordinary first index. Ignored on every other run.
    */
   seedFromWorktree?: boolean;
+
+  /**
+   * Internal run field — in no MCP or CLI schema. Set by the project run
+   * orchestrator to index ONE collection of a project that declares
+   * sub-collections (bd tea-rags-mcp-fl2q.2). Absent → the run indexes the
+   * path's own collection, exactly as before.
+   */
+  collectionRun?: IndexCollectionRun;
+
+  /**
+   * One collection of a project that declares sub-collections (bd
+   * tea-rags-mcp-fl2q.2.7): `"main"` or a declared name → only that one is
+   * indexed. Absent → main and every declared sub-collection. An undeclared
+   * name is rejected.
+   */
+  collection?: string;
+}
+
+/**
+ * How one collection of a project run settled (bd tea-rags-mcp-fl2q.2.7). A
+ * failed sub-collection never fails the run: its typed error is recorded here.
+ */
+export interface CollectionIndexOutcome {
+  /** `"main"` or the declared sub-collection name. */
+  collection: string;
+  /** Logical alias of the collection. */
+  collectionName: string;
+  status: IndexStats["status"] | "failed";
+  filesRouted: number;
+  chunksCount?: number;
+  error?: { code: string; message: string };
 }
 
 /**
@@ -178,6 +211,8 @@ export interface IndexStats {
    */
   envDrift?: EmbeddingIdentityDrift[];
   filesScanned: number;
+  /** Files of this collection after routing; present only on a routed run (`IndexOptions.collectionRun`). */
+  filesRouted?: number;
   filesIndexed: number;
   chunksCreated: number;
   durationMs: number;
@@ -219,9 +254,15 @@ export interface IndexStats {
   runtimeSkippedFiles?: number;
   /** How the rustc call-site driver settled for this run (bd s3i8m T9); rendered as one line. */
   rustcDriver?: RustcDriverStatus;
+  /** Project run with sub-collections: one outcome per collection, main first, then declaration order. */
+  collections?: CollectionIndexOutcome[];
+  /** Registered sub-collections the project no longer declares — never indexed, never deleted. */
+  orphanCollections?: string[];
 }
 
 export interface ChangeStats {
+  /** Files of this collection after routing; present only on a routed run (`IndexOptions.collectionRun`). */
+  filesRouted?: number;
   filesAdded: number;
   filesModified: number;
   filesDeleted: number;
@@ -284,6 +325,8 @@ export interface IndexStatus {
   indexPath?: string;
   /** The working tree's marker beside `indexPath` (bd tea-rags-mcp-xi2r9). */
   workingTree?: WorkingTreeMarker;
+  /** Sub-collection state of an indexed project that has children or declarations (bd tea-rags-mcp-fl2q.2.9). */
+  subCollections?: ProjectCollectionsStatus;
   /** Current indexing status */
   status: IndexingStatus;
   collectionName?: string;
@@ -349,6 +392,10 @@ export interface IndexStatus {
    * `filesModified` includes the re-chunked files plus any genuinely changed.
    */
   scopedRechunk?: { filesRechunked: number; filesModified: number; chunksAdded: number; chunksDeleted: number };
+  /** Per-collection outcomes of a sub-collection project run, carried like `worktreeSeed` from `IndexStats.collections`. */
+  collections?: CollectionIndexOutcome[];
+  /** Carried like `collections`, from `IndexStats.orphanCollections`. */
+  orphanCollections?: string[];
   /**
    * Registered project alias for this collection, when one exists.
    * Intentionally unset in StatusModule to keep it registry-free (domain-boundary

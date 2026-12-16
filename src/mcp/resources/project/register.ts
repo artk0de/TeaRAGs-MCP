@@ -2,6 +2,7 @@ import { ResourceTemplate, type McpServer } from "@modelcontextprotocol/sdk/serv
 import { UriTemplate, type Variables } from "@modelcontextprotocol/sdk/shared/uriTemplate.js";
 
 import { TeaRagsError, type App } from "../../../core/api/public/index.js";
+import { collectionCatalogRowsOf } from "../../../core/api/public/project-format.js";
 import { formatAgentDigest, formatFullDigest } from "./digest.js";
 import { formatProjectMetrics } from "./metrics.js";
 import type { ProjectDigestData, ProjectMetricsQuery } from "./types.js";
@@ -18,6 +19,7 @@ export async function loadProjectDigestData(app: App, alias: string): Promise<Pr
   const entry = projects.find((project) => project.name === alias || project.collectionName === alias);
   if (!entry) return null;
   const { path } = entry;
+  const children = projects.filter((project) => project.parent === entry.collectionName);
 
   const statusRequest = app.getIndexStatus(path);
   // The memory report addresses the collection the status resolved, so it
@@ -42,6 +44,7 @@ export async function loadProjectDigestData(app: App, alias: string): Promise<Pr
     path,
     projectName: entry.name ?? null,
     registry: entry,
+    ...(children.length > 0 ? { collections: collectionCatalogRowsOf(entry, children) } : {}),
     status: status.value,
     metrics,
     languageCapabilities: app.resolveLanguageCapabilities(Object.keys(metrics?.distributions?.language ?? {})),

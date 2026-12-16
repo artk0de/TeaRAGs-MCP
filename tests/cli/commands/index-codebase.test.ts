@@ -177,6 +177,37 @@ describe("indexCodebaseCommand handler — supervisor branch", () => {
     exitSpy.mockRestore();
   });
 
+  it("carries --collection into the options the worker receives", async () => {
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation((() => {}) as never);
+
+    await (indexCodebaseCommand.handler as (a: unknown) => Promise<void>)({
+      path: "/repo/path",
+      __worker: false,
+      force: false,
+      collection: "docs",
+      "wait-enrichments": false,
+    });
+
+    const forkEnv = (vi.mocked(fork).mock.calls[0][2] as Record<string, unknown>).env as Record<string, string>;
+    expect(JSON.parse(forkEnv.TEA_RAGS_INDEX_WORKER).options.collection).toBe("docs");
+    exitSpy.mockRestore();
+  });
+
+  it("leaves collection out of the options without --collection", async () => {
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation((() => {}) as never);
+
+    await (indexCodebaseCommand.handler as (a: unknown) => Promise<void>)({
+      path: "/repo/path",
+      __worker: false,
+      force: false,
+      "wait-enrichments": false,
+    });
+
+    const forkEnv = (vi.mocked(fork).mock.calls[0][2] as Record<string, unknown>).env as Record<string, string>;
+    expect(JSON.parse(forkEnv.TEA_RAGS_INDEX_WORKER).options).not.toHaveProperty("collection");
+    exitSpy.mockRestore();
+  });
+
   it("passes waitEnrichments=true when --wait-enrichments is set", async () => {
     const exitSpy = vi.spyOn(process, "exit").mockImplementation((() => {}) as never);
 

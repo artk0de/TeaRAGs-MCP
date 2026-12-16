@@ -138,3 +138,51 @@ describe("IndexRunReportPrinter — --json mode", () => {
     ]);
   });
 });
+
+// bd tea-rags-mcp-fl2q.2.7: a sub-collection project run reports every collection.
+describe("IndexRunReportPrinter — sub-collection project run", () => {
+  const projectRun = {
+    ...status,
+    collections: [
+      {
+        collection: "main",
+        collectionName: "code_x",
+        status: "completed" as const,
+        filesRouted: 120,
+        chunksCount: 900,
+      },
+      {
+        collection: "docs",
+        collectionName: "code_x__docs",
+        status: "failed" as const,
+        filesRouted: 0,
+        error: { code: "UNKNOWN_ERROR", message: "boom" },
+      },
+    ],
+    orphanCollections: ["legacy"],
+  };
+
+  it("prints one line per collection and one per orphan after the status block", () => {
+    const { out, printer } = humanPrinter();
+    printer.printStatus(projectRun, 0);
+    expect(out.slice(1)).toEqual([
+      "main: completed · 120 files · 900 chunks",
+      "docs: failed · 0 files · 0 chunks — UNKNOWN_ERROR: boom",
+      "orphan collection legacy — Run: tea-rags collections remove proj legacy",
+    ]);
+  });
+
+  it("prints no collection lines for a single-collection run", () => {
+    const { out, printer } = humanPrinter();
+    printer.printStatus(status, 0);
+    expect(out).toHaveLength(1);
+  });
+
+  it("carries collections and orphanCollections as-is in --json", () => {
+    const { out, printer } = jsonPrinter(new JsonProgressRenderer());
+    printer.printStatus(projectRun, 0);
+    const parsed = JSON.parse(out[0]) as Record<string, unknown>;
+    expect(parsed.collections).toEqual(projectRun.collections);
+    expect(parsed.orphanCollections).toEqual(["legacy"]);
+  });
+});

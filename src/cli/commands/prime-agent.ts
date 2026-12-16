@@ -65,6 +65,7 @@ export async function runPrimeAgent(args: PrimeAgentArgs, deps: PrimeAgentDeps =
         path: found.path,
         projectName: found.entry.name ?? null,
         registry: found.entry,
+        ...(found.collections ? { collections: found.collections } : {}),
         status: null,
         metrics: null,
         drift: null,

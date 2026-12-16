@@ -9,6 +9,14 @@
 
 export { compilePathPatternMatcher, pathPatternLiteralPrefix, type PathPatternMatcher } from "./path-pattern.js";
 
+export {
+  collectionMembership,
+  collectionRoutingFingerprint,
+  compileCollectionRoute,
+  compileCollectionScope,
+  type CollectionRouteMatcher,
+} from "./collection-route.js";
+
 export { compiledModuleDir } from "./compiled-module-dir.js";
 
 export { detectScope, isTestPath, type ChunkScope, type ScopeDetectionConfig } from "./scope-detection.js";

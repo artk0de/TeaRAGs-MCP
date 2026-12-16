@@ -15,6 +15,7 @@ export type {
   RegistryGitState,
 } from "../../../contracts/types/registry.js";
 export { loadRegistryFile, saveRegistryFile } from "./registry-file.js";
+export { isChildEntry } from "./child-entry.js";
 export { CollectionRegistry } from "./collection-registry.js";
 export { collectionHoldsCodegraphData } from "./codegraph-default-migration.js";
 export type { CodegraphDataProbe } from "./codegraph-default-migration.js";
@@ -47,11 +48,14 @@ export {
   outerEnvForRegistryEntry,
   pickRegistryEntry,
   pickRegistryEnvSeed,
+  overlayOnto,
   replayableRegistryEnv,
   registryStampOf,
+  resolveChildCollectionEnv,
   resolveProjectEnv,
+  withoutAmbientValues,
 } from "./env-resolution.js";
-export type { RegistryLookup } from "./env-resolution.js";
+export type { ChildCollectionEnvInput, ChildCollectionEnvResolution, RegistryLookup } from "./env-resolution.js";
 export { RegistryQdrantBackendUnresolvedError } from "./errors.js";
 export type { RegistryQdrantBackendClaim } from "./errors.js";
 export { registryQdrantBackendFields, resolveRegistryQdrantBackend } from "./qdrant-backend-resolution.js";

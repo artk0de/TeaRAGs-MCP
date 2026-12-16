@@ -66,12 +66,24 @@ export interface WorktreeSeedSourceStamps {
  */
 export function findWorktreeSeedCandidates(
   registry: { list: () => CollectionEntry[] },
-  target: { path: string; collectionName: string },
+  target: { path: string; collectionName: string; childName?: string },
 ): CollectionEntry[] {
   // Not a repository → no siblings. `entriesSharingRepo` answers that too, but
   // only by echo; saying it here keeps the rule readable at the call.
   if (resolveGitCommonDir(target.path) === target.path) return [];
-  return entriesSharingRepo(registry.list(), target.path)
+  const entries = registry.list();
+  // A sub-collection seeds from the sibling worktrees' child of the same
+  // declared name (bd tea-rags-mcp-fl2q.2): their parents are the siblings, and
+  // `entriesSharingRepo` never returns a child.
+  const { childName } = target;
+  const sameRepo = entriesSharingRepo(entries, target.path);
+  const siblings =
+    childName === undefined
+      ? sameRepo
+      : sameRepo.flatMap((parent) =>
+          entries.filter((e) => e.parent === parent.collectionName && e.childName === childName),
+        );
+  return siblings
     .filter((e) => e.collectionName !== target.collectionName && e.path !== target.path)
     .sort((a, b) => (a.indexedAt < b.indexedAt ? 1 : a.indexedAt > b.indexedAt ? -1 : 0));
 }

@@ -81,6 +81,8 @@ import {
   ontologyLanguageProfiles,
   OntologyReportOps,
   pipelineLog,
+  ProjectCollectionsIndexOps,
+  ProjectCollectionsStatusOps,
   ProjectRegistryOps,
   QuarantineStore,
   readPayloadFileCommitCounts,
@@ -1345,6 +1347,21 @@ function activeEnrichmentProviders(
 }
 
 /**
+ * The slice a facade whose own env turns codegraph off is built from: the
+ * process's codegraph handles removed. Per-project and per-collection facades
+ * spread the process slice, so without this they would inherit the process's
+ * codegraph whatever their env says.
+ */
+function withoutCodegraph(shared: IngestSliceDeps): IngestSliceDeps {
+  const slice = { ...shared };
+  delete slice.codegraphDeps;
+  delete slice.codegraphPool;
+  delete slice.indexRunDaemonGuard;
+  delete slice.residualVerdictRootDir;
+  return slice;
+}
+
+/**
  * Build the ingest slice for ONE configuration.
  *
  * Called once per distinct env: at startup for the server's own config, and
@@ -1354,11 +1371,12 @@ function activeEnrichmentProviders(
  * sizing, the tuning, and the env snapshot recorded back into the registry —
  * while `shared` supplies the handles that must stay process-wide.
  */
-async function createIngestFacade(
+export async function createIngestFacade(
   zodConfig: ReturnType<typeof getZodConfig>,
   config: AppConfig,
-  shared: IngestSliceDeps,
+  processSlice: IngestSliceDeps,
 ): Promise<IngestFacade> {
+  const shared = zodConfig.codegraph.enabled ? processSlice : withoutCodegraph(processSlice);
   const facadeComposition = await wireComposition(zodConfig, shared.codegraphDeps);
   const enrichmentProviders = activeEnrichmentProviders(facadeComposition.registry, config.trajectoryIngest);
 
@@ -1645,7 +1663,19 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
     embeddings: infra.embeddings,
     ingest,
     ingestForPath: async (path, runOptions) => projectIngestFactory.forPath(path, runOptions),
+    ingestForCollection: async (child, runOptions) => projectIngestFactory.forCollection(child, runOptions),
     identityDriftForPath: (path, runOptions) => projectIngestFactory.identityDriftFor(path, runOptions),
+    projectCollectionsIndexOps: new ProjectCollectionsIndexOps({
+      registry: collectionRegistry,
+      readCollections: (root) => new ProjectConfigDir(root).readCollections(),
+      ingestForMain: async (path, runOptions) => projectIngestFactory.forPath(path, runOptions),
+      ingestForCollection: async (child, runOptions) => projectIngestFactory.forCollection(child, runOptions),
+    }),
+    projectCollectionsStatusOps: new ProjectCollectionsStatusOps({
+      registry: collectionRegistry,
+      readCollections: (root) => new ProjectConfigDir(root).readCollections(),
+      admissionDigest: async (root) => (await projectIngestFactory.forPath(root)).admissionDigest(root),
+    }),
     workingTreeIndexOf: async (path) => explore.workingTreeIndexOf(path),
     explore,
     reranker: composition.reranker,
@@ -2275,6 +2305,8 @@ async function createIngestSection(deps: {
     qdrant: infra.qdrant,
     embeddings: infra.embeddings,
     snapshotDir: config.paths.snapshots,
+    readDistributions: (collectionName) =>
+      new StatsCache(config.paths.snapshots).load(collectionName)?.distributions ?? null,
   });
   const worktreeProvisioner = new WorktreeProvisioner({
     registry: collectionRegistry,

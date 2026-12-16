@@ -3,20 +3,26 @@
 ## Invariants
 
 - **Only `name`, `autoUpdate`, `languageVersions`, `trajectoryVersions`,
-  `operatorPinnedEnvKeys` and the worktree provenance pair survive a pipeline
-  `record()` — everything else is overwritten.** `operatorPinnedEnvKeys` is kept
-  only when the caller omits it: the env edit (`ProjectRegistryOps#editEnv`)
-  passes the whole list, a pipeline run never does. `CollectionRegistry#record`
-  replaces the entry with whatever the caller passed and re-attaches exactly
-  those from the existing one. Every other CLI-managed field must be supplied by
-  the caller or it is erased. `languageVersions` is sticky for a sharper reason
-  than the others: it CLAIMS a language layer was rebuilt corpus-wide, so only
-  the run that rebuilt it may advance it (`#stampLanguageVersions`, called from
-  `IndexingOps` because that is the only layer that knows the run mode). Every
-  run calls `record()`, incremental ones included — carrying the stamp there
-  would have auto-update silently clearing the reindex hint it exists to raise.
-  `worktreeOf` / `worktreeName` are kept only when the caller omits `worktreeOf`
-  and the existing entry has it — the only writer is
+  `operatorPinnedEnvKeys`, the worktree provenance pair and a sub-collection
+  child's declaration (`STICKY_CHILD_FIELDS`: `parent`, `childName`, `scope`,
+  `description`, `collectionType` — kept when the caller omits them) survive a
+  pipeline `record()` — everything else is overwritten.** A child's
+  `routingFingerprint` / `filesCount` are run stamps and overwrite. A child
+  shares its parent's `path`, so every path-based lookup and same-repository
+  scan skips it through the one predicate `isChildEntry` (`child-entry.ts`).
+  `operatorPinnedEnvKeys` is kept only when the caller omits it: the env edit
+  (`ProjectRegistryOps#editEnv`) passes the whole list, a pipeline run never
+  does. `CollectionRegistry#record` replaces the entry with whatever the caller
+  passed and re-attaches exactly those from the existing one. Every other
+  CLI-managed field must be supplied by the caller or it is erased.
+  `languageVersions` is sticky for a sharper reason than the others: it CLAIMS a
+  language layer was rebuilt corpus-wide, so only the run that rebuilt it may
+  advance it (`#stampLanguageVersions`, called from `IndexingOps` because that
+  is the only layer that knows the run mode). Every run calls `record()`,
+  incremental ones included — carrying the stamp there would have auto-update
+  silently clearing the reindex hint it exists to raise. `worktreeOf` /
+  `worktreeName` are kept only when the caller omits `worktreeOf` and the
+  existing entry has it — the only writer is
   `CollectionRegistry#setWorktreeProvenance`, once at clone time, and
   `BaseIndexingPipeline#recordRegistryEntry` (`domains/ingest/pipeline/base.ts`)
   never passes them. Why: the prescribed lifecycle indexes a clone right after

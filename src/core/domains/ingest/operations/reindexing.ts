@@ -7,6 +7,7 @@
  */
 
 import type { PhysicalCollectionName } from "../../../contracts/types/collection-identity.js";
+import type { IndexCollectionRun } from "../../../contracts/types/collection-run.js";
 import type { RechunkFileSelector } from "../../../contracts/types/rechunk.js";
 import { isDebug } from "../../../primitives/diagnostics/index.js";
 import type { ChangeStats, ChunkLookupEntry, FileChanges, ProgressCallback } from "../../../types.js";
@@ -63,7 +64,10 @@ interface ReindexContext {
   targetCollection: PhysicalCollectionName;
   synchronizer: ParallelFileSynchronizer;
   scanner: FileScanner;
+  /** The run's files — after routing on a routed run. */
   currentFiles: string[];
+  /** The collection of a project run this run indexes (bd tea-rags-mcp-fl2q.2); absent on an unrouted run. */
+  collectionRun?: IndexCollectionRun;
   /**
    * The files this run classifies as test code by a cross-file declaration
    * (bd tea-rags-mcp-52wk3.10), already installed into classification; the
@@ -119,27 +123,35 @@ export class ReindexPipeline extends BaseIndexingPipeline {
        * `index_codebase` and the auto-updater never pass it.
        */
       recomputeDeferral?: RecomputeProviderDeferral;
+      /** One collection of a project run (bd tea-rags-mcp-fl2q.2): its target and route. */
+      collectionRun?: IndexCollectionRun;
     },
   ): Promise<ChangeStats> {
     const startTime = Date.now();
-    const { absolutePath, collectionName: aliasCollectionName } = await this.resolveContext(path);
+    const collectionRun = overrides?.collectionRun;
+    const { absolutePath, collectionName: aliasCollectionName } = await this.resolveContext(path, collectionRun);
     await this.sweepOrphanedVersions(aliasCollectionName);
     const stats = this.initChangeStats();
 
     try {
-      const ctx = await this.prepareReindexContext(absolutePath, aliasCollectionName);
+      const ctx = await this.prepareReindexContext(absolutePath, aliasCollectionName, collectionRun);
+      if (collectionRun) stats.filesRouted = ctx.currentFiles.length;
       const holesRepaired = await this.repairIndexHoles(ctx);
       if (holesRepaired > 0) stats.filesHolesRepaired = holesRepaired;
-      await rebuildMigrationCorpus({
-        root: absolutePath,
-        codeCollection: aliasCollectionName,
-        qdrant: this.qdrant,
-        embeddings: this.embeddings,
-        parse: this.deps.parseMigration,
-        chunkSize: this.config.chunkSize,
-        scanner: ctx.scanner,
-        synchronizer: this.deps.createSynchronizer(absolutePath, migrationCollectionName(aliasCollectionName)),
-      });
+      // The migration corpus is the project's: a sub-collection run leaves it
+      // to the main collection (bd tea-rags-mcp-fl2q.2).
+      if (collectionRun?.route.kind !== "child") {
+        await rebuildMigrationCorpus({
+          root: absolutePath,
+          codeCollection: aliasCollectionName,
+          qdrant: this.qdrant,
+          embeddings: this.embeddings,
+          parse: this.deps.parseMigration,
+          chunkSize: this.config.chunkSize,
+          scanner: ctx.scanner,
+          synchronizer: this.deps.createSynchronizer(absolutePath, migrationCollectionName(aliasCollectionName)),
+        });
+      }
       await this.invalidateDeclaredTestFileFlips(ctx);
       if (overrides?.rechunk) {
         stats.filesRechunked = await this.invalidateRechunkWorkSet(ctx, overrides.rechunk);
@@ -237,7 +249,11 @@ export class ReindexPipeline extends BaseIndexingPipeline {
 
   // ── Preparation ──────────────────────────────────────────
 
-  private async prepareReindexContext(absolutePath: string, collectionName: string): Promise<ReindexContext> {
+  private async prepareReindexContext(
+    absolutePath: string,
+    collectionName: string,
+    collectionRun?: IndexCollectionRun,
+  ): Promise<ReindexContext> {
     const exists = await this.qdrant.collectionExists(collectionName);
     if (!exists) {
       throw new NotIndexedError(absolutePath);
@@ -256,8 +272,9 @@ export class ReindexPipeline extends BaseIndexingPipeline {
     }
 
     const scanner = this.createScanner();
-    const currentFiles = await this.scanFiles(absolutePath, scanner);
-    const declaredTestFiles = await this.installRunDeclaredTestFiles(absolutePath, currentFiles);
+    const scanned = await this.scanFiles(absolutePath, scanner, collectionRun);
+    const currentFiles = scanned.files;
+    const declaredTestFiles = await this.installRunDeclaredTestFiles(absolutePath, scanned);
 
     const targetPhysicalCollectionName = resolvePhysicalCollection(
       collectionName,
@@ -271,6 +288,7 @@ export class ReindexPipeline extends BaseIndexingPipeline {
       synchronizer,
       scanner,
       currentFiles,
+      ...(collectionRun ? { collectionRun } : {}),
       declaredTestFiles,
     };
   }
@@ -767,6 +785,9 @@ export class ReindexPipeline extends BaseIndexingPipeline {
       targetCollection: ctx.targetCollection,
       collectionAlias: ctx.collectionName,
       absolutePath: ctx.absolutePath,
+      ...(ctx.collectionRun
+        ? { routedEntry: { registryExtras: ctx.collectionRun.registryExtras, filesCount: ctx.currentFiles.length } }
+        : {}),
       persist: async () => {
         if (snapshot) {
           await ctx.synchronizer.updateSnapshot(ctx.currentFiles, undefined, {

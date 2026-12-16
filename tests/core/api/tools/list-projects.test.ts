@@ -81,10 +81,10 @@ describe("registerProjectTools — list_projects", () => {
     expect(app.getProjectListing).toHaveBeenCalledWith({ project: "alpha" });
   });
 
-  it("declares an optional project input", () => {
+  it("declares optional project and collection inputs", () => {
     const { captured } = makeHarness();
     const tool = captured.find((t) => t.name === "list_projects")!;
-    expect(Object.keys(tool.config.inputSchema ?? {})).toEqual(["project"]);
+    expect(Object.keys(tool.config.inputSchema ?? {})).toEqual(["project", "collection"]);
   });
 
   it("returns empty projects list when registry is empty", async () => {

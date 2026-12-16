@@ -13,6 +13,7 @@ import {
   type App,
   type IndexStatus,
   type OptimizerRecoveryTarget,
+  type ProjectCollectionsStatus,
 } from "../../public/index.js";
 import { formatMcpResponse, formatMcpText, formatWorkingTreeMarker } from "../format.js";
 import type { RegisterToolFn } from "../middleware/error-handler.js";
@@ -69,7 +70,7 @@ export function registerStatusTools(server: McpServer, deps: { app: App; registe
         return formatMcpText(text);
       }
 
-      const { enrichment, infraHealth, skippedFiles, indexHoles, ...rest } = status;
+      const { enrichment, infraHealth, skippedFiles, indexHoles, subCollections, ...rest } = status;
       const response: Record<string, unknown> = { ...rest };
       if (enrichment) {
         response.enrichment = enrichment;
@@ -90,6 +91,8 @@ export function registerStatusTools(server: McpServer, deps: { app: App; registe
       if (skippedFiles && skippedFiles.count > 0) text += `\n\n${formatSkippedFilesLine(skippedFiles)}`;
       // Snapshot files without points (bd tea-rags-mcp-muj77): one line, no paths.
       if (indexHoles && indexHoles.count > 0) text += `\n\n${formatIndexHolesLine(indexHoles.count)}`;
+
+      if (subCollections) text += `\n\n${formatSubCollections(subCollections)}`;
 
       const details = formatCollectionDetails(infraHealth?.qdrant);
       if (details) text += `\n\n${details}`;
@@ -140,6 +143,28 @@ export function registerStatusTools(server: McpServer, deps: { app: App; registe
       return formatMcpResponse(metrics);
     },
   );
+}
+
+/**
+ * `## Collections`: one line per child (files, indexedAt, routing flag), one
+ * line per orphan, and the reindex line when any routing stamp is stale.
+ */
+function formatSubCollections(report: ProjectCollectionsStatus): string {
+  const lines = ["## Collections"];
+  for (const child of report.children) {
+    const parts = [child.name];
+    if (child.filesCount !== undefined) parts.push(`${child.filesCount} files`);
+    parts.push(`indexed ${child.indexedAt}`);
+    if (child.routingChanged) parts.push("routing changed");
+    lines.push(parts.join(" · "));
+  }
+  for (const orphan of report.orphans) {
+    lines.push(`orphan collection ${orphan} — Run: tea-rags collections remove ${report.alias} ${orphan}`);
+  }
+  if (report.routingChanged) {
+    lines.push(`routing changed since last index — Run: tea-rags index-codebase --project ${report.alias}`);
+  }
+  return lines.join("\n");
 }
 
 /** `skipped files: 7 (secretsGate 4, runtimeError 3)` — the whole-index skip count (deterministic + runtime), reasons by size. */

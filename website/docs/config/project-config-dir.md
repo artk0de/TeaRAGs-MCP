@@ -15,14 +15,13 @@ an index run does. For a path with no registry entry yet (first index,
 <project>/.tea-rags/
   config.yml              # committed: how this project is indexed
   config.local.yml        # gitignored: this machine's backends
-  collections.yml         # committed: reserved for sub-collection declarations
-  collections.local.yml   # gitignored: per-machine overrides
+  collections.yml         # committed: sub-collection declarations
+  collections.local.yml   # gitignored: per-machine env overrides of collections
   .contextignore          # committed
   .contextignore.local    # gitignored
 ```
 
-`collections.yml` is reserved. `tea-rags init` writes it as a commented example
-only; nothing reads declarations from it yet.
+`collections.yml` declares sub-collections; see [`collections.yml`](#collectionsyml-sub-collections) below.
 
 ## `config.yml` and `config.local.yml`
 
@@ -94,6 +93,173 @@ collection that already has an index:
 differs from the one the vectors came from, and no drift warning replaces its
 error or triggers a reindex on its own. `tea-rags index-codebase --json` reports
 every drift in an `envDrift` array (`[]` when there is none).
+
+## `collections.yml` (sub-collections)
+
+`collections.yml` splits one project into several indexes, each with its own
+embedding model, enrichments and snapshot. A project with no declarations keeps
+a single index and none of this applies.
+
+```yaml
+collections:
+  backend:
+    description: Rails backend — models, services, jobs
+    type: code
+    include:
+      - "app/**/*.rb"
+      - "lib/**/*.rb"
+  agent-docs:
+    description: Agent instruction files across the tree
+    type: docs
+    include:
+      - "**/CLAUDE.md"
+      - "**/AGENTS.md"
+    exclude:
+      - "node_modules/**"
+    env:
+      EMBEDDING_MODEL: jinaai/jina-embeddings-v2-base-en
+      CODEGRAPH_ENABLED: "false"
+  main:
+    description: Everything else in the repository
+    type: code
+```
+
+| Field         | Type                                              | Default | Meaning                                                                                    |
+| ------------- | ------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------ |
+| `description` | string                                            | none    | Required, non-empty. What the collection holds; agents pick collections by it              |
+| `type`        | `code` \| `tests` \| `docs` \| `config` \| `other` | none    | Required. The kind of content the collection holds                                         |
+| `include`     | list of glob                                      | none    | Required, non-empty. Picomatch globs relative to the project root                          |
+| `exclude`     | list of glob                                      | empty   | Removes files the `include` globs matched                                                  |
+| `env`         | map                                               | empty   | Canonical registry keys, validated like `config.yml` (no secrets, no unknown keys)        |
+
+The top level holds a single key, `collections`; any other key is rejected.
+
+**Names.** 1–32 characters of `[a-z0-9-]`. `*` is reserved, and so is any name
+of the form `v<N>` (`v2`), because the `_vN` suffix belongs to versioned
+collections. Each sub-collection is a separate Qdrant collection named
+`code_<parentHash>__<name>` (for example `code_8b243ffe__agent-docs`), aliased
+and versioned like any other.
+
+**The `main` entry.** `main` is the project's own collection, the one every
+project has. Declaring it is optional and may carry `description` and `type`
+only: no globs and no `env`. Without it, the description is `everything not in a
+sub-collection` and the type is `code`.
+
+### `collections.local.yml`
+
+A gitignored per-machine overlay. It may set `env` for a declared collection
+and nothing else, so a machine-specific endpoint (an external provider's
+`EMBEDDING_BASE_URL`) stays out of version control without forking the
+committed declaration. A `main` entry, or any other field, in
+`collections.local.yml` is rejected with
+`<name>.<field>: only env may be set in collections.local.yml`.
+
+```yaml
+collections:
+  agent-docs:
+    env:
+      EMBEDDING_BASE_URL: http://localhost:11434
+```
+
+### Routing
+
+1. **Admission is the project's rule.** A file is in the project only when the
+   project's scanner accepts it: a supported extension, not a migration path, not
+   excluded by any ignore layer (`.contextignore*` included), no pruned ancestor.
+   A file `.contextignore` excludes is in no collection, whatever an `include`
+   says. Collections partition the admitted set and never widen it: a `**/*.yml`
+   glob picks `.yml` files only when `.yml` is a supported extension.
+2. **Membership is multi.** A file belongs to every sub-collection whose
+   `include` matches and whose `exclude` does not. `docs/specs/a.md` can sit in
+   both an "all markdown" collection and a "specs only" one.
+3. **`main` is the remainder.** A file in no sub-collection goes to `main`: the
+   admitted set minus the union of every declared collection.
+
+Editing a glob moves files. A file that leaves collection A is deleted from A's
+snapshot and points; a file that enters B is chunked and embedded with B's model.
+
+### Env chain and embedding identity
+
+For a sub-collection, highest precedence first:
+
+1. `collections.local.yml[<name>].env`
+2. `collections.yml[<name>].env`
+3. the project's `config.local.yml`, then `config.yml`
+4. the collection's own registry stamp, under the live / rebuild rule from
+   [Precedence](#precedence-live-and-rebuild-runs)
+
+Identity rule. A collection that has no index yet and declares no embedding
+identity key (`EMBEDDING_MODEL` and its aliases) takes the parent's model and
+endpoints. A collection whose model differs from the parent's does not inherit
+the parent's embedding endpoints; an ambient endpoint that serves another model
+is dropped with them. With the managed llama-server provider, the first embed of
+a collection pulls up a pool for that collection's model, so each model gets its
+own pool. With an external provider, put the endpoint of a differing model in
+`collections.local.yml`.
+
+Git and codegraph enrichments follow the same chain. A documentation collection
+turns codegraph off with `CODEGRAPH_ENABLED: "false"` in its `env`.
+
+### Lifecycle
+
+| Event                                       | Behaviour                                                                                                                                   |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `index_codebase(project)`                   | one project scan, then `main` (remainder) first, then each declared collection in file order. The result lists one outcome per collection   |
+| `index_codebase(project, collection: "x")`  | that collection only (`main` is a valid name). A name not declared is rejected with the list of declared ones                               |
+| a collection added to `collections.yml`     | the next index run registers the child and indexes it in rebuild mode                                                                       |
+| a collection removed from `collections.yml` | the child becomes an orphan: reported as `orphan collection <name> — Run: tea-rags collections remove <alias> <name>`, never deleted        |
+| `--force` / `forceReindex`                  | rebuilds `main` and every selected collection                                                                                                |
+| `unregister_project`, purge                 | cascade to every child                                                                                                                      |
+| worktree create / remove                    | create clones every child with the parent; remove tears down every child first, then the parent. A failed clone rolls back all of them      |
+
+A sub-collection failing does not stop the run: its outcome is `failed` with the
+error code and message, and the remaining collections still index. A
+sub-collection cannot be indexed before `main` has been indexed once.
+
+Children are ordinary registry entries (`parent`, `scope`, own env stamp,
+embedding model, snapshot, stats, codegraph database). They carry no
+`autoUpdate` and no worktree provenance: the parent is the unit. A path inside
+the project resolves to the project, never to a child.
+
+### Incremental runs
+
+- One scan per run: the project tree is walked once, every admitted file is
+  routed, and each collection receives its own file list.
+- Each collection keeps its own Merkle snapshot, so an incremental run diffs only
+  that collection's files. Routing runs before the diff, so a glob edit shows up
+  as deletes in one collection and adds in another.
+- Git history caches are shared. They are keyed by the git common directory, so
+  `main`, every child and every worktree of the repository read one cached
+  history, topped up by delta.
+- Qdrant collection, stats file, codegraph database and quarantine are
+  per-collection. Codegraph indexes only that collection's files.
+- Each collection records a routing fingerprint of its own scope, the other
+  collections' globs and the admission rules. Status and prime report
+  `routing changed since last index` when it differs from the current inputs.
+
+### Collection catalog
+
+Agents learn what the project holds without a new tool.
+
+- `list_projects(project)` adds a collections block, one row per collection
+  including `main`: name, type, description, model, files, chunks and freshness.
+  Rows sort by file count, descriptions cut at 100 characters with `…`, and the
+  block stops at 1,500 characters with a tail
+  `+<K> more — list_projects(project, collection: "<name>")`.
+- `list_projects(project, collection: "<name>")` returns one collection's card:
+  the row fields plus `include` / `exclude`, language shares and the top-level
+  directories by file count, all read from index stats.
+- The `prime` digest prints at most 8 collection lines
+  (`<name> [<type>] — <description> · <files> files · <model>`) in 800
+  characters, with the same tail.
+- `get_index_status` lists each child with its own indexed-at time, orphan
+  lines and the routing-changed line.
+
+To index one collection, pass `collection` to the MCP tool or use the CLI flag:
+
+```bash
+tea-rags index-codebase --project <alias> --collection agent-docs
+```
 
 ## `tea-rags init`
 

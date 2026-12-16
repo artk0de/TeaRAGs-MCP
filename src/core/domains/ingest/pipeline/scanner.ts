@@ -5,6 +5,7 @@
  * FileScanner - Discovers code files in a directory while respecting ignore patterns
  */
 
+import { createHash } from "node:crypto";
 import { existsSync, promises as fs, type Dirent } from "node:fs";
 import { homedir } from "node:os";
 import { extname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -32,6 +33,8 @@ const SCAN_DEBUG_SLOW_READDIR_MS = 1_000;
 
 export class FileScanner {
   private ig: Ignore = ignore();
+  /** Every pattern source `loadIgnorePatterns` fed `ig`, in order — what `admissionDigest` hashes. */
+  private ignoreSources: string[] = [];
   private readonly supportedExts: Set<string>;
   /** Root the markers are probed under — set by `loadIgnorePatterns`. */
   private markerRoot: string | undefined;
@@ -79,14 +82,15 @@ export class FileScanner {
    */
   async loadIgnorePatterns(rootPath: string): Promise<void> {
     this.ig = ignore();
+    this.ignoreSources = [];
     // Baseline patterns always applied first — keep framework build dirs
     // (_nuxt/, .next/, target/), minified bundles (*.min.js), and language
     // caches (__pycache__/, .venv/) out of the index regardless of whether
     // the project ships a .contextignore covering them.
-    this.ig.add(BUILTIN_IGNORE_PATTERNS);
+    this.addIgnorePatterns(BUILTIN_IGNORE_PATTERNS);
     const contributions = this.config.ignoreContributions ?? [];
     for (const contribution of contributions) {
-      if (contribution.patterns && contribution.patterns.length > 0) this.ig.add([...contribution.patterns]);
+      if (contribution.patterns && contribution.patterns.length > 0) this.addIgnorePatterns([...contribution.patterns]);
     }
     this.markerRoot = resolve(rootPath);
     this.directoryMarkers = [
@@ -114,7 +118,7 @@ export class FileScanner {
       if (await this.fileExists(ignorePath)) {
         try {
           const content = await fs.readFile(ignorePath, "utf-8");
-          this.ig.add(content);
+          this.addIgnorePatterns(content);
         } catch (_error) {
           // Silently skip if file can't be read
         }
@@ -123,12 +127,12 @@ export class FileScanner {
 
     // Add default patterns from config
     if (this.config.ignorePatterns && this.config.ignorePatterns.length > 0) {
-      this.ig.add(this.config.ignorePatterns);
+      this.addIgnorePatterns(this.config.ignorePatterns);
     }
 
     // Add custom patterns
     if (this.config.customIgnorePatterns && this.config.customIgnorePatterns.length > 0) {
-      this.ig.add(this.config.customIgnorePatterns);
+      this.addIgnorePatterns(this.config.customIgnorePatterns);
     }
   }
 
@@ -208,6 +212,22 @@ export class FileScanner {
    */
   getSupportedExtensions(): string[] {
     return Array.from(this.supportedExts);
+  }
+
+  /**
+   * sha256 hex of the admission inputs: the sorted supported extensions plus
+   * every ignore pattern source in load order. Two scanners with equal digests
+   * admit the same files from the same tree — the routing fingerprint folds it
+   * in (bd tea-rags-mcp-fl2q.2). Call after `loadIgnorePatterns`.
+   */
+  admissionDigest(): string {
+    const inputs = { extensions: [...this.supportedExts].sort(), ignoreSources: this.ignoreSources };
+    return createHash("sha256").update(JSON.stringify(inputs)).digest("hex");
+  }
+
+  private addIgnorePatterns(patterns: string | readonly string[]): void {
+    this.ig.add(typeof patterns === "string" ? patterns : [...patterns]);
+    this.ignoreSources.push(typeof patterns === "string" ? patterns : patterns.join("\n"));
   }
 
   /**
@@ -326,7 +346,7 @@ export class FileScanner {
   private async addIgnoreFile(path: string): Promise<void> {
     if (!(await this.fileExists(path))) return;
     try {
-      this.ig.add(await fs.readFile(path, "utf-8"));
+      this.addIgnorePatterns(await fs.readFile(path, "utf-8"));
     } catch {
       // A missing or unreadable excludes file leaves the other sources in place.
     }

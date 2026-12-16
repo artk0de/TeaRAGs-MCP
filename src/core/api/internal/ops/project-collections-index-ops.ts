@@ -1,0 +1,316 @@
+/**
+ * One index run of a project that declares sub-collections (bd
+ * tea-rags-mcp-fl2q.2.7): scan the project once, index main as the remainder
+ * of every declared scope, then each declared sub-collection by its own scope.
+ * Each collection runs through its own IngestFacade (its env chain), so this
+ * class only resolves, routes and collects outcomes — the index work stays in
+ * the facades.
+ */
+
+import { validatePathSync } from "../../../adapters/filesystem/path-canonicalization.js";
+import type { CollectionAlias } from "../../../contracts/types/collection-identity.js";
+import type { CollectionRouteSpec, CollectionScope } from "../../../contracts/types/collection-route.js";
+import type { CollectionRunRegistryExtras } from "../../../contracts/types/collection-run.js";
+import {
+  MAIN_COLLECTION_NAME,
+  type CollectionDeclaration,
+  type CollectionsConfig,
+} from "../../../contracts/types/project-config.js";
+import type { CollectionEntry, RegistryLookup } from "../../../contracts/types/registry.js";
+import type { CollectionRegistry, ProjectEnvMode } from "../../../domains/maintenance/registry/index.js";
+import { TeaRagsError, UnknownError } from "../../../primitives/errors/index.js";
+import { childCollectionName, collectionAliasOfRegistryEntry } from "../../../primitives/ids/index.js";
+import { collectionRoutingFingerprint } from "../../../primitives/paths/index.js";
+import type {
+  CollectionIndexOutcome,
+  EnrichmentProgressCallback,
+  IndexOptions,
+  IndexStats,
+  ProgressCallback,
+} from "../../public/dto/index.js";
+import { InvalidParameterError } from "../../public/errors.js";
+import { resolveCollection } from "../collection-resolver.js";
+
+/** The slice of an IngestFacade one collection's run needs. */
+export interface CollectionIndexRunner {
+  indexCodebase: (
+    path: string,
+    options?: IndexOptions,
+    progressCallback?: ProgressCallback,
+    enrichmentProgress?: EnrichmentProgressCallback,
+  ) => Promise<IndexStats>;
+  whenEnrichmentComplete: () => Promise<void>;
+  /**
+   * The project's admitted files (absolute) under THIS facade's admission and
+   * the digest of its inputs. Asked of main's facade only: admission is the
+   * project's rule, and main's facade is built from the project's env.
+   */
+  scanProject: (
+    path: string,
+    options?: Pick<IndexOptions, "extensions" | "ignorePatterns">,
+  ) => Promise<{ files: string[]; admissionDigest: string }>;
+}
+
+export interface ProjectCollectionsIndexOpsDeps {
+  registry: RegistryLookup & Pick<CollectionRegistry, "childrenOf" | "findChild">;
+  /** Parsed and validated `collections.yml` ⊕ `.local` of a project root. */
+  readCollections: (root: string) => CollectionsConfig;
+  /** The facade of main's run — the project's own env chain; it also scans the project. */
+  ingestForMain: (path: string, run?: { mode?: ProjectEnvMode }) => Promise<CollectionIndexRunner>;
+  /** The facade of one sub-collection's run — its declaration env over the parent's. */
+  ingestForCollection: (
+    child: { entry?: CollectionEntry; parent: CollectionEntry; declarationEnv: Record<string, string> },
+    run?: { mode?: ProjectEnvMode },
+  ) => Promise<CollectionIndexRunner>;
+}
+
+interface ProjectRunScan {
+  files: string[];
+  admissionDigest: string;
+}
+
+export class ProjectCollectionsIndexOps {
+  /** Every facade a run of this process used — `whenEnrichmentComplete` waits on all of them. */
+  private readonly runnersUsed = new Set<CollectionIndexRunner>();
+
+  constructor(private readonly deps: ProjectCollectionsIndexOpsDeps) {}
+
+  /** True when `path` declares sub-collections or still has registered ones (orphans included). */
+  appliesTo(path: string): boolean {
+    const root = validatePathSync(path);
+    if (this.deps.readCollections(root).collections.length > 0) return true;
+    const own = this.deps.registry.findByPath(root);
+    return own !== null && this.deps.registry.childrenOf(own.collectionName).length > 0;
+  }
+
+  async run(
+    path: string,
+    options?: IndexOptions,
+    progressCallback?: ProgressCallback,
+    enrichmentProgress?: EnrichmentProgressCallback,
+  ): Promise<IndexStats> {
+    const root = validatePathSync(path);
+    const config = this.deps.readCollections(root);
+    const selected = selectCollections(config.collections, options?.collection);
+    const runOptions: IndexOptions = { ...options };
+    delete runOptions.collection;
+    // One walk, under the project's admission: main's facade is built from the
+    // project's env, and the run's own scanner overrides apply as they would
+    // to an unrouted run.
+    const mainRunner = await this.deps.ingestForMain(
+      path,
+      ...(runOptions.forceReindex ? [{ mode: "rebuild" as const }] : []),
+    );
+    const scan = await mainRunner.scanProject(root, scanOverridesOf(runOptions));
+
+    const outcomes: CollectionIndexOutcome[] = [];
+    let mainStats: IndexStats | undefined;
+    if (selected.main) {
+      mainStats = await this.runMain(
+        mainRunner,
+        path,
+        root,
+        config,
+        scan,
+        runOptions,
+        progressCallback,
+        enrichmentProgress,
+      );
+      outcomes.push(this.outcomeOf(MAIN_COLLECTION_NAME, this.mainAlias(root), mainStats));
+    }
+
+    const parent = this.deps.registry.findByPath(root);
+    const { children } = selected;
+    if (children.length > 0 && !parent) {
+      throw new InvalidParameterError(
+        "collection",
+        `main collection of ${root} is not indexed — index the project without collection first`,
+      );
+    }
+    let firstChildStats: IndexStats | undefined;
+    for (const declaration of children) {
+      const child = await this.runChild(
+        path,
+        parent as CollectionEntry,
+        declaration,
+        scan,
+        runOptions,
+        progressCallback,
+        enrichmentProgress,
+      );
+      outcomes.push(child.outcome);
+      firstChildStats ??= child.stats;
+    }
+
+    const declared = new Set(config.collections.map((d) => d.name));
+    const orphanCollections = parent
+      ? this.deps.registry
+          .childrenOf(parent.collectionName)
+          .map((child) => child.childName ?? "")
+          .filter((name) => name !== "" && !declared.has(name))
+      : [];
+
+    const base = mainStats ?? firstChildStats ?? failedChildStats(scan, outcomes[0]);
+    return { ...base, collections: outcomes, orphanCollections };
+  }
+
+  /** Settles once the enrichment of every collection facade this process ran has. */
+  async whenEnrichmentComplete(): Promise<void> {
+    await Promise.all([...this.runnersUsed].map(async (runner) => runner.whenEnrichmentComplete()));
+  }
+
+  /** Main's logical alias: the registry entry claiming `root`, else its path hash (the one owner decides). */
+  private mainAlias(root: string): CollectionAlias {
+    return collectionAliasOfRegistryEntry(resolveCollection(this.deps.registry, { path: root }));
+  }
+
+  /**
+   * The outcome's `chunksCount` is the collection's TOTAL after the run, read
+   * from its registry entry (the pipeline records a point count there). The
+   * run's own `chunksCreated` is "created this run" — 0 for an incremental run
+   * that touched nothing — so it is only the fallback when no entry exists.
+   */
+  private outcomeOf(collection: string, collectionName: string, stats: IndexStats): CollectionIndexOutcome {
+    return outcomeOf(collection, collectionName, stats, this.deps.registry.get(collectionName)?.chunksCount);
+  }
+
+  private async runMain(
+    runner: CollectionIndexRunner,
+    path: string,
+    root: string,
+    config: CollectionsConfig,
+    scan: ProjectRunScan,
+    options: IndexOptions,
+    progressCallback?: ProgressCallback,
+    enrichmentProgress?: EnrichmentProgressCallback,
+  ): Promise<IndexStats> {
+    const route = mainRouteOf(config);
+    this.runnersUsed.add(runner);
+    const registryExtras: CollectionRunRegistryExtras = {
+      description: config.main.description,
+      collectionType: config.main.type,
+      routingFingerprint: collectionRoutingFingerprint({ own: route, admissionDigest: scan.admissionDigest }),
+    };
+    return runner.indexCodebase(
+      path,
+      {
+        ...options,
+        collectionRun: { targetCollection: this.mainAlias(root), route, preScannedFiles: scan.files, registryExtras },
+      },
+      progressCallback,
+      enrichmentProgress,
+    );
+  }
+
+  private async runChild(
+    path: string,
+    parent: CollectionEntry,
+    declaration: CollectionDeclaration,
+    scan: ProjectRunScan,
+    options: IndexOptions,
+    progressCallback?: ProgressCallback,
+    enrichmentProgress?: EnrichmentProgressCallback,
+  ): Promise<{ outcome: CollectionIndexOutcome; stats?: IndexStats }> {
+    const targetCollection = childCollectionName(collectionAliasOfRegistryEntry(parent), declaration.name);
+    try {
+      const entry = this.deps.registry.findChild(parent.collectionName, declaration.name);
+      const mode: ProjectEnvMode = !entry || options.forceReindex ? "rebuild" : "live";
+      const runner = await this.deps.ingestForCollection(
+        { ...(entry ? { entry } : {}), parent, declarationEnv: declaration.env },
+        { mode },
+      );
+      this.runnersUsed.add(runner);
+      const route = childRouteOf(declaration);
+      const registryExtras: CollectionRunRegistryExtras = {
+        parent: parent.collectionName,
+        childName: declaration.name,
+        scope: scopeOf(declaration),
+        description: declaration.description,
+        collectionType: declaration.type,
+        routingFingerprint: collectionRoutingFingerprint({ own: route, admissionDigest: scan.admissionDigest }),
+      };
+      const stats = await runner.indexCodebase(
+        path,
+        { ...options, collectionRun: { targetCollection, route, preScannedFiles: scan.files, registryExtras } },
+        progressCallback,
+        enrichmentProgress,
+      );
+      return { outcome: this.outcomeOf(declaration.name, targetCollection, stats), stats };
+    } catch (error) {
+      const typed = error instanceof TeaRagsError ? error : new UnknownError(error);
+      return {
+        outcome: {
+          collection: declaration.name,
+          collectionName: targetCollection,
+          status: "failed",
+          filesRouted: 0,
+          error: { code: typed.code, message: typed.message },
+        },
+      };
+    }
+  }
+}
+
+/** Which collections a run indexes: all of them, or the one `collection` names. */
+function selectCollections(
+  declarations: CollectionDeclaration[],
+  collection: string | undefined,
+): { main: boolean; children: CollectionDeclaration[] } {
+  if (collection === undefined) return { main: true, children: declarations };
+  if (collection === MAIN_COLLECTION_NAME) return { main: true, children: [] };
+  const declaration = declarations.find((d) => d.name === collection);
+  if (!declaration) {
+    const names = [MAIN_COLLECTION_NAME, ...declarations.map((d) => d.name)].join(", ");
+    throw new InvalidParameterError("collection", `unknown collection '${collection}' — declared: ${names}`);
+  }
+  return { main: false, children: [declaration] };
+}
+
+/** The run's scanner overrides — only the ones it sets. */
+function scanOverridesOf(options: IndexOptions): Pick<IndexOptions, "extensions" | "ignorePatterns"> {
+  return {
+    ...(options.extensions ? { extensions: options.extensions } : {}),
+    ...(options.ignorePatterns ? { ignorePatterns: options.ignorePatterns } : {}),
+  };
+}
+
+/** Main's route: the admitted set minus every declared child scope. Status recomputes its fingerprint from it. */
+export function mainRouteOf(config: CollectionsConfig): CollectionRouteSpec {
+  return { kind: "remainder", childScopes: config.collections.map(scopeOf) };
+}
+
+/** A declared child's route: its own scope. */
+export function childRouteOf(declaration: CollectionDeclaration): CollectionRouteSpec {
+  return { kind: "child", scope: scopeOf(declaration) };
+}
+
+function scopeOf(declaration: CollectionDeclaration): CollectionScope {
+  return { include: declaration.include, exclude: declaration.exclude };
+}
+
+function outcomeOf(
+  collection: string,
+  collectionName: string,
+  stats: IndexStats,
+  totalChunks: number | undefined,
+): CollectionIndexOutcome {
+  return {
+    collection,
+    collectionName,
+    status: stats.status,
+    filesRouted: stats.filesRouted ?? stats.filesScanned,
+    chunksCount: totalChunks ?? stats.chunksCreated,
+  };
+}
+
+/** The run's stats when its one selected sub-collection failed: nothing was indexed. */
+function failedChildStats(scan: ProjectRunScan, outcome: CollectionIndexOutcome | undefined): IndexStats {
+  return {
+    filesScanned: scan.files.length,
+    filesIndexed: 0,
+    chunksCreated: 0,
+    durationMs: 0,
+    status: "failed",
+    ...(outcome?.error ? { errors: [outcome.error.message] } : {}),
+  };
+}

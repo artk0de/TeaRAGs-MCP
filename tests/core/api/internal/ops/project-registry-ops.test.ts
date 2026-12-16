@@ -227,6 +227,7 @@ describe("ProjectRegistryOps", () => {
         "indexedAt",
         "codegraphEnabled",
         "worktreeOf",
+        "parent",
       ]);
     });
 

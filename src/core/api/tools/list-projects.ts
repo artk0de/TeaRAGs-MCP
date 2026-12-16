@@ -22,14 +22,23 @@ export function registerProjectTools(server: McpServer, deps: { app: App; regist
     {
       title: "List Projects",
       description:
-        "Registered projects from registry.json. Default: compact rows — name, path, collectionName, chunksCount, indexedAt, codegraphEnabled, worktreeOf. With project: that one full record (embedding, Qdrant, env, language versions); unknown alias → empty.suggestions.",
+        "Registered projects from registry.json. Default: compact rows — name, path, collectionName, chunksCount, indexedAt, codegraphEnabled, worktreeOf. With project: that one full record (embedding, Qdrant, env, language versions) plus a collections catalog when it has sub-collections; unknown alias → empty.suggestions.",
       inputSchema: {
         project: z.string().optional().describe("Alias → full record of that project only. Omit → compact list."),
+        collection: z
+          .string()
+          .optional()
+          .describe(
+            'Sub-collection name (or "main") of project → its card: globs, language shares, top dirs. Requires project.',
+          ),
       },
       annotations: { readOnlyHint: true },
     },
-    async ({ project }) => {
-      const result = await app.getProjectListing(project === undefined ? {} : { project });
+    async ({ project, collection }) => {
+      const result = await app.getProjectListing({
+        ...(project !== undefined ? { project } : {}),
+        ...(collection !== undefined ? { collection } : {}),
+      });
       return formatMcpResponse(result);
     },
   );

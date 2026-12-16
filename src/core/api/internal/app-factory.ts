@@ -28,6 +28,7 @@ import type {
   QdrantPointWriter,
 } from "../../adapters/qdrant/ports.js";
 import type { EmbeddingIdentityDrift } from "../../contracts/types/project-config.js";
+import type { CollectionEntry } from "../../contracts/types/registry.js";
 import type { RerankerPort } from "../../domains/explore/reranker-port.js";
 import {
   formatConsumedIndexDriftReport,
@@ -68,6 +69,8 @@ import type { CollectionOps } from "./ops/collection-ops.js";
 import type { DocumentOps } from "./ops/document-ops.js";
 import type { NamingLexiconOps } from "./ops/naming-lexicon-ops.js";
 import type { OntologyReportOps } from "./ops/ontology-report-ops.js";
+import type { ProjectCollectionsIndexOps } from "./ops/project-collections-index-ops.js";
+import type { ProjectCollectionsStatusOps } from "./ops/project-collections-status-ops.js";
 import type { ProjectRegistryOps } from "./ops/project-registry-ops.js";
 import { reviewSectionIds as reviewSectionIdsValue } from "./ops/review-sections/index.js";
 import type { TracePathOps } from "./ops/trace-path-ops.js";
@@ -96,12 +99,35 @@ export interface AppDeps {
    */
   ingestForPath?: (path: string, options?: { mode?: ProjectEnvMode }) => IngestFacade | Promise<IngestFacade>;
   /**
+   * Resolves the IngestFacade an index run of a sub-collection must use —
+   * built from the child's env chain (declaration env > the parent's project
+   * config > the child's stamp, else the parent's), bd tea-rags-mcp-fl2q.2.5.
+   * `child.entry` omitted → the child's first index. Wired by bootstrap
+   * (`ProjectIngestFactory#forCollection`). Omitted → no sub-collection runs.
+   */
+  ingestForCollection?: (
+    child: { entry?: CollectionEntry; parent: CollectionEntry; declarationEnv: Record<string, string> },
+    options?: { mode?: ProjectEnvMode },
+  ) => Promise<IngestFacade>;
+  /**
    * Embedding-identity drift of an index run of `path` in `mode` — models the
    * ambient env or project config declares that the run keeps the index's own
    * against (bd tea-rags-mcp-fl2q.1.4). Wired by bootstrap
    * (`ProjectIngestFactory#identityDriftFor`). Omitted → no drift reported.
    */
   identityDriftForPath?: (path: string, options?: { mode?: ProjectEnvMode }) => EmbeddingIdentityDrift[];
+  /**
+   * Index orchestration of a project with sub-collections (bd
+   * tea-rags-mcp-fl2q.2.7): an index run of a path it `appliesTo` runs main and
+   * every declared child through it. Composed by bootstrap. Omitted → every run
+   * is single-collection.
+   */
+  projectCollectionsIndexOps?: Pick<ProjectCollectionsIndexOps, "appliesTo" | "run" | "whenEnrichmentComplete">;
+  /**
+   * Sub-collection state an indexed status carries (bd tea-rags-mcp-fl2q.2.9).
+   * Composed by bootstrap. Omitted → no status carries `subCollections`.
+   */
+  projectCollectionsStatusOps?: Pick<ProjectCollectionsStatusOps, "statusOf">;
   /**
    * The base index a working-tree path is read against (live D10, bd
    * tea-rags-mcp-xi2r9): `getIndexStatus` of a linked worktree answers with
@@ -212,6 +238,7 @@ function wireOps(deps: AppDeps): {
 export function createApp(deps: AppDeps): App {
   const facades = wireFacades(deps);
   const ops = wireOps(deps);
+  const ranFacades = new Set<IngestFacade>();
 
   return {
     // -- Search — delegate to ExploreFacade --
@@ -230,8 +257,8 @@ export function createApp(deps: AppDeps): App {
     // (bd tea-rags-mcp-uebug). Clear reads no composition and stays on the
     // process-wide facade.
     indexCodebase: async (path, options, progress, enrichmentProgress) =>
-      runIndexCodebase(deps, facades.ingest, path, options, progress, enrichmentProgress),
-    whenEnrichmentComplete: async () => facades.ingest.whenEnrichmentComplete(),
+      runIndexCodebase(deps, facades.ingest, ranFacades, path, options, progress, enrichmentProgress),
+    whenEnrichmentComplete: async () => awaitEnrichmentOfRuns(deps, facades.ingest, ranFacades),
     getIndexStatus: async (path) => readIndexStatus(path, deps, facades.ingest),
     clearIndex: async (path) => facades.ingest.clearIndex(path),
 
@@ -356,6 +383,7 @@ export function createApp(deps: AppDeps): App {
 async function runIndexCodebase(
   deps: AppDeps,
   ingest: IngestFacade,
+  ranFacades: Set<IngestFacade>,
   path: string,
   options?: Parameters<IngestFacade["indexCodebase"]>[1],
   progress?: Parameters<IngestFacade["indexCodebase"]>[2],
@@ -363,16 +391,45 @@ async function runIndexCodebase(
 ): Promise<IndexStats> {
   const rebuild: [{ mode: ProjectEnvMode }] | [] = options?.forceReindex ? [{ mode: "rebuild" }] : [];
   const envDrift = (deps.identityDriftForPath?.(path, ...rebuild) ?? []).filter((d) => d.source !== "env");
-  const facade = await (deps.ingestForPath?.(path, ...rebuild) ?? ingest);
-  const stats = await facade.indexCodebase(path, options, progress, enrichmentProgress);
+  // A project with sub-collections (declared, or still registered) runs main
+  // and every child through the orchestrator (bd tea-rags-mcp-fl2q.2.7).
+  const collectionsOps = deps.projectCollectionsIndexOps;
+  let stats: IndexStats;
+  if (collectionsOps?.appliesTo(path)) {
+    stats = await collectionsOps.run(path, options, progress, enrichmentProgress);
+  } else {
+    const facade = await (deps.ingestForPath?.(path, ...rebuild) ?? ingest);
+    ranFacades.add(facade);
+    stats = await facade.indexCodebase(path, options, progress, enrichmentProgress);
+  }
   return envDrift.length > 0 ? { ...stats, envDrift } : stats;
+}
+
+/**
+ * Enrichment of every facade an index run of this app used has settled: the
+ * process facade, each per-path facade, and each collection facade of a
+ * sub-collection project run.
+ */
+async function awaitEnrichmentOfRuns(
+  deps: AppDeps,
+  ingest: IngestFacade,
+  ranFacades: Set<IngestFacade>,
+): Promise<void> {
+  const facades = new Set<IngestFacade>([ingest, ...ranFacades]);
+  await Promise.all([
+    ...[...facades].map(async (facade) => facade.whenEnrichmentComplete()),
+    deps.projectCollectionsIndexOps?.whenEnrichmentComplete(),
+  ]);
 }
 
 async function readIndexStatus(path: string, deps: AppDeps, ingest: IngestFacade): Promise<IndexStatus> {
   const target = await deps.workingTreeIndexOf?.(path);
   const indexPath = target?.indexPath ?? path;
   const facadeForPath = await (deps.ingestForPath?.(indexPath) ?? ingest);
-  const status = await facadeForPath.getIndexStatus(indexPath);
+  const own = await facadeForPath.getIndexStatus(indexPath);
+  const subCollections =
+    own.status === "indexed" ? await deps.projectCollectionsStatusOps?.statusOf(indexPath) : undefined;
+  const status = subCollections ? { ...own, subCollections } : own;
   if (!target) return status;
   return { ...status, indexPath, ...(target.workingTree ? { workingTree: target.workingTree } : {}) };
 }

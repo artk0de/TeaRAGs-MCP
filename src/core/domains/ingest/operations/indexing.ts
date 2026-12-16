@@ -24,7 +24,12 @@ import {
 import { claimVersionedCollection } from "../infra/collection-build-lease.js";
 import { HeartbeatGuard } from "../infra/heartbeat-guard.js";
 import { OptimizerLifecycle } from "../infra/optimizer-lifecycle.js";
-import { BaseIndexingPipeline, type ProcessingContext } from "../pipeline/base.js";
+import {
+  BaseIndexingPipeline,
+  type ProcessingContext,
+  type RoutedRegistryEntryFields,
+  type ScannedRunFiles,
+} from "../pipeline/base.js";
 import {
   fullIndexRunSpec,
   type EnrichmentRunSpec,
@@ -36,17 +41,19 @@ import { pipelineLog } from "../pipeline/infra/debug-log/index.js";
 import { rebuildMigrationCorpus } from "../pipeline/migration-corpus.js";
 import { migrationCollectionName } from "../pipeline/migration-files.js";
 import type { FileScanner } from "../pipeline/scanner.js";
-import { QuarantineStore, SkippedFileStore, type ParallelFileSynchronizer } from "../sync/index.js";
-import { FileStoreGate } from "../sync/resume/file-store-gate.js";
 import {
   checkpointFromStoredPaths,
+  FileStoreGate,
   FirstIndexResumeStore,
   hasLiveFirstIndexGeneration,
   loadFirstIndexGenerations,
   planResumeFiles,
+  QuarantineStore,
   repoRelativePath,
   selectFirstIndexResume,
-} from "../sync/resume/first-index-resume.js";
+  SkippedFileStore,
+  type ParallelFileSynchronizer,
+} from "../sync/index.js";
 import { SnapshotCleaner } from "../sync/snapshot/snapshot-cleaner.js";
 import { computeNewVersion, findAliasTarget, resolvePhysicalCollection } from "./version-resolver.js";
 
@@ -91,6 +98,8 @@ interface IndexLegContext {
   /** Installed before ingest; persisted with the snapshot for the next run's flip check. */
   declaredTestFiles: readonly string[];
   modelInfo?: { model: string; contextLength: number; dimensions: number };
+  /** A routed run's registry fields (bd tea-rags-mcp-fl2q.2); absent on an unrouted run. */
+  routedEntry?: RoutedRegistryEntryFields;
 }
 
 export class IndexPipeline extends BaseIndexingPipeline {
@@ -103,7 +112,8 @@ export class IndexPipeline extends BaseIndexingPipeline {
     const startTime = Date.now();
     const stats = this.initIndexStats();
 
-    const { absolutePath, collectionName: aliasCollectionName } = await this.resolveContext(path);
+    const collectionRun = options?.collectionRun;
+    const { absolutePath, collectionName: aliasCollectionName } = await this.resolveContext(path, collectionRun);
     // Startup marker: the earliest per-event line a run emits. Everything
     // before PIPELINE_START (scan, qdrant setup, hashing) is a window where a
     // hang is otherwise invisible — the log simply goes quiet (2026-09-27: a
@@ -118,21 +128,33 @@ export class IndexPipeline extends BaseIndexingPipeline {
     let build: SetupResult | undefined;
 
     try {
-      const { files, scanner } = await this.scanAndReport(absolutePath, options, progressCallback);
-      await rebuildMigrationCorpus({
-        root: absolutePath,
-        codeCollection: aliasCollectionName,
-        qdrant: this.qdrant,
-        embeddings: this.embeddings,
-        parse: this.deps.parseMigration,
-        chunkSize: this.config.chunkSize,
-        scanner,
-        synchronizer: this.deps.createSynchronizer(absolutePath, migrationCollectionName(aliasCollectionName)),
-      });
+      const { scanned, scanner } = await this.scanAndReport(absolutePath, options, progressCallback);
+      const { files } = scanned;
+      // The migration corpus is the project's: a sub-collection run leaves it
+      // to the main collection (bd tea-rags-mcp-fl2q.2).
+      if (collectionRun?.route.kind !== "child") {
+        await rebuildMigrationCorpus({
+          root: absolutePath,
+          codeCollection: aliasCollectionName,
+          qdrant: this.qdrant,
+          embeddings: this.embeddings,
+          parse: this.deps.parseMigration,
+          chunkSize: this.config.chunkSize,
+          scanner,
+          synchronizer: this.deps.createSynchronizer(absolutePath, migrationCollectionName(aliasCollectionName)),
+        });
+      }
       stats.filesScanned = files.length;
+      if (collectionRun) stats.filesRouted = files.length;
       pipelineLog.step({ component: "IndexRun" }, "SCAN_COMPLETE", { files: files.length });
 
-      if (files.length === 0 && !(await this.qdrant.collectionExists(migrationCollectionName(aliasCollectionName)))) {
+      // A routed run builds its collection even when the route took nothing:
+      // the project run registers every declared collection (bd tea-rags-mcp-fl2q.2).
+      if (
+        files.length === 0 &&
+        !collectionRun &&
+        !(await this.qdrant.collectionExists(migrationCollectionName(aliasCollectionName)))
+      ) {
         stats.durationMs = Date.now() - startTime;
         return stats;
       }
@@ -157,7 +179,7 @@ export class IndexPipeline extends BaseIndexingPipeline {
       const quarantineStore = await this.openRunQuarantineStore(aliasCollectionName, options?.forceReindex === true);
       const skippedFileStore = await this.openRunSkippedFileStore(aliasCollectionName, options?.forceReindex === true);
       const { synchronizer, contentHashes } = await this.hashRunCorpus(absolutePath, aliasCollectionName, files);
-      const declaredTestFiles = await this.installRunDeclaredTestFiles(absolutePath, files);
+      const declaredTestFiles = await this.installRunDeclaredTestFiles(absolutePath, scanned);
 
       const ctx = this.initProcessing(
         setup.targetCollection,
@@ -185,6 +207,9 @@ export class IndexPipeline extends BaseIndexingPipeline {
           skippedFileStore,
           declaredTestFiles,
           modelInfo: overrides?.modelInfo,
+          ...(collectionRun
+            ? { routedEntry: { registryExtras: collectionRun.registryExtras, filesCount: files.length } }
+            : {}),
         },
         stats,
         startTime,
@@ -359,6 +384,7 @@ export class IndexPipeline extends BaseIndexingPipeline {
             collectionAlias: aliasCollectionName,
             absolutePath,
             modelInfo: leg.modelInfo,
+            ...(leg.routedEntry ? { routedEntry: leg.routedEntry } : {}),
             promote: async () => this.finalizeAlias(aliasCollectionName, setup),
             persist: async () => {
               const saved = await this.saveSnapshot(synchronizer, files, stats, skippedFileStore, {
@@ -388,7 +414,7 @@ export class IndexPipeline extends BaseIndexingPipeline {
     absolutePath: string,
     options?: IndexOptions,
     progressCallback?: ProgressCallback,
-  ): Promise<{ files: string[]; scanner: FileScanner }> {
+  ): Promise<{ scanned: ScannedRunFiles; scanner: FileScanner }> {
     progressCallback?.({
       phase: "scanning",
       current: 0,
@@ -401,8 +427,8 @@ export class IndexPipeline extends BaseIndexingPipeline {
       extensions: options?.extensions,
       customIgnorePatterns: options?.ignorePatterns,
     });
-    const files = await this.scanFiles(absolutePath, scanner);
-    return { files, scanner };
+    const scanned = await this.scanFiles(absolutePath, scanner, options?.collectionRun);
+    return { scanned, scanner };
   }
 
   // ── Collection setup ───────────────────────────────────

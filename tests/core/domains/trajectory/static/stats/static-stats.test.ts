@@ -88,14 +88,15 @@ describe("DistinctPathsAccumulator", () => {
 });
 
 describe("staticStatsAccumulators barrel", () => {
-  it("exports four descriptors with well-known keys", () => {
-    expect(staticStatsAccumulators).toHaveLength(4);
+  it("exports five descriptors with well-known keys", () => {
+    expect(staticStatsAccumulators).toHaveLength(5);
     const keys = staticStatsAccumulators.map((d) => d.key);
     expect(keys).toEqual([
       STATS_ACCUMULATOR_KEYS.LANGUAGE_COUNTS,
       STATS_ACCUMULATOR_KEYS.CHUNK_TYPE_COUNTS,
       STATS_ACCUMULATOR_KEYS.DOCS_CODE_COUNTS,
       STATS_ACCUMULATOR_KEYS.DISTINCT_PATHS,
+      STATS_ACCUMULATOR_KEYS.TOP_DIRS,
     ]);
   });
 

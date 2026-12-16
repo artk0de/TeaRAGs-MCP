@@ -86,6 +86,7 @@ function formatInitResult(root: string, result: ProjectConfigInitResult): string
   for (const path of result.written) lines.push(`  written ${path}`);
   for (const { from, to } of result.moved) lines.push(`  moved ${from} -> ${to}`);
   for (const { path, reason } of result.skipped) lines.push(`  ${c.dim(`skipped ${path} (${reason})`)}`);
+  if (result.declaredCollections.length > 0) lines.push(`  collections: ${result.declaredCollections.join(", ")}`);
   for (const line of result.gitignoreLines) lines.push(`  .gitignore += ${line}`);
   return `${lines.join("\n")}\n`;
 }
