@@ -69,6 +69,7 @@ import type { CollectionOps } from "./ops/collection-ops.js";
 import type { DocumentOps } from "./ops/document-ops.js";
 import type { NamingLexiconOps } from "./ops/naming-lexicon-ops.js";
 import type { OntologyReportOps } from "./ops/ontology-report-ops.js";
+import type { ProjectCollectionsIndexOps } from "./ops/project-collections-index-ops.js";
 import type { ProjectRegistryOps } from "./ops/project-registry-ops.js";
 import { reviewSectionIds as reviewSectionIdsValue } from "./ops/review-sections/index.js";
 import type { TracePathOps } from "./ops/trace-path-ops.js";
@@ -114,6 +115,13 @@ export interface AppDeps {
    * (`ProjectIngestFactory#identityDriftFor`). Omitted → no drift reported.
    */
   identityDriftForPath?: (path: string, options?: { mode?: ProjectEnvMode }) => EmbeddingIdentityDrift[];
+  /**
+   * Index orchestration of a project with sub-collections (bd
+   * tea-rags-mcp-fl2q.2.7): an index run of a path it `appliesTo` runs main and
+   * every declared child through it. Composed by bootstrap. Omitted → every run
+   * is single-collection.
+   */
+  projectCollectionsIndexOps?: Pick<ProjectCollectionsIndexOps, "appliesTo" | "run" | "whenEnrichmentComplete">;
   /**
    * The base index a working-tree path is read against (live D10, bd
    * tea-rags-mcp-xi2r9): `getIndexStatus` of a linked worktree answers with
@@ -224,6 +232,7 @@ function wireOps(deps: AppDeps): {
 export function createApp(deps: AppDeps): App {
   const facades = wireFacades(deps);
   const ops = wireOps(deps);
+  const ranFacades = new Set<IngestFacade>();
 
   return {
     // -- Search — delegate to ExploreFacade --
@@ -242,8 +251,8 @@ export function createApp(deps: AppDeps): App {
     // (bd tea-rags-mcp-uebug). Clear reads no composition and stays on the
     // process-wide facade.
     indexCodebase: async (path, options, progress, enrichmentProgress) =>
-      runIndexCodebase(deps, facades.ingest, path, options, progress, enrichmentProgress),
-    whenEnrichmentComplete: async () => facades.ingest.whenEnrichmentComplete(),
+      runIndexCodebase(deps, facades.ingest, ranFacades, path, options, progress, enrichmentProgress),
+    whenEnrichmentComplete: async () => awaitEnrichmentOfRuns(deps, facades.ingest, ranFacades),
     getIndexStatus: async (path) => readIndexStatus(path, deps, facades.ingest),
     clearIndex: async (path) => facades.ingest.clearIndex(path),
 
@@ -368,6 +377,7 @@ export function createApp(deps: AppDeps): App {
 async function runIndexCodebase(
   deps: AppDeps,
   ingest: IngestFacade,
+  ranFacades: Set<IngestFacade>,
   path: string,
   options?: Parameters<IngestFacade["indexCodebase"]>[1],
   progress?: Parameters<IngestFacade["indexCodebase"]>[2],
@@ -375,9 +385,35 @@ async function runIndexCodebase(
 ): Promise<IndexStats> {
   const rebuild: [{ mode: ProjectEnvMode }] | [] = options?.forceReindex ? [{ mode: "rebuild" }] : [];
   const envDrift = (deps.identityDriftForPath?.(path, ...rebuild) ?? []).filter((d) => d.source !== "env");
-  const facade = await (deps.ingestForPath?.(path, ...rebuild) ?? ingest);
-  const stats = await facade.indexCodebase(path, options, progress, enrichmentProgress);
+  // A project with sub-collections (declared, or still registered) runs main
+  // and every child through the orchestrator (bd tea-rags-mcp-fl2q.2.7).
+  const collectionsOps = deps.projectCollectionsIndexOps;
+  let stats: IndexStats;
+  if (collectionsOps?.appliesTo(path)) {
+    stats = await collectionsOps.run(path, options, progress, enrichmentProgress);
+  } else {
+    const facade = await (deps.ingestForPath?.(path, ...rebuild) ?? ingest);
+    ranFacades.add(facade);
+    stats = await facade.indexCodebase(path, options, progress, enrichmentProgress);
+  }
   return envDrift.length > 0 ? { ...stats, envDrift } : stats;
+}
+
+/**
+ * Enrichment of every facade an index run of this app used has settled: the
+ * process facade, each per-path facade, and each collection facade of a
+ * sub-collection project run.
+ */
+async function awaitEnrichmentOfRuns(
+  deps: AppDeps,
+  ingest: IngestFacade,
+  ranFacades: Set<IngestFacade>,
+): Promise<void> {
+  const facades = new Set<IngestFacade>([ingest, ...ranFacades]);
+  await Promise.all([
+    ...[...facades].map(async (facade) => facade.whenEnrichmentComplete()),
+    deps.projectCollectionsIndexOps?.whenEnrichmentComplete(),
+  ]);
 }
 
 async function readIndexStatus(path: string, deps: AppDeps, ingest: IngestFacade): Promise<IndexStatus> {

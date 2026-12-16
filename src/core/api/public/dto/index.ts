@@ -34,6 +34,7 @@ export { CALL_TREE_DEFAULT_LIMIT, CALL_TREE_MAX_DEPTH } from "./graph.js";
 
 export type {
   // Ingest
+  CollectionIndexOutcome,
   IndexOptions,
   IndexCodebaseInput,
   IndexStats,

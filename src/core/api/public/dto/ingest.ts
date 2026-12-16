@@ -115,6 +115,29 @@ export interface IndexOptions {
    * path's own collection, exactly as before.
    */
   collectionRun?: IndexCollectionRun;
+
+  /**
+   * One collection of a project that declares sub-collections (bd
+   * tea-rags-mcp-fl2q.2.7): `"main"` or a declared name → only that one is
+   * indexed. Absent → main and every declared sub-collection. An undeclared
+   * name is rejected.
+   */
+  collection?: string;
+}
+
+/**
+ * How one collection of a project run settled (bd tea-rags-mcp-fl2q.2.7). A
+ * failed sub-collection never fails the run: its typed error is recorded here.
+ */
+export interface CollectionIndexOutcome {
+  /** `"main"` or the declared sub-collection name. */
+  collection: string;
+  /** Logical alias of the collection. */
+  collectionName: string;
+  status: IndexStats["status"] | "failed";
+  filesRouted: number;
+  chunksCount?: number;
+  error?: { code: string; message: string };
 }
 
 /**
@@ -230,6 +253,10 @@ export interface IndexStats {
   runtimeSkippedFiles?: number;
   /** How the rustc call-site driver settled for this run (bd s3i8m T9); rendered as one line. */
   rustcDriver?: RustcDriverStatus;
+  /** Project run with sub-collections: one outcome per collection, main first, then declaration order. */
+  collections?: CollectionIndexOutcome[];
+  /** Registered sub-collections the project no longer declares — never indexed, never deleted. */
+  orphanCollections?: string[];
 }
 
 export interface ChangeStats {
@@ -362,6 +389,10 @@ export interface IndexStatus {
    * `filesModified` includes the re-chunked files plus any genuinely changed.
    */
   scopedRechunk?: { filesRechunked: number; filesModified: number; chunksAdded: number; chunksDeleted: number };
+  /** Per-collection outcomes of a sub-collection project run, carried like `worktreeSeed` from `IndexStats.collections`. */
+  collections?: CollectionIndexOutcome[];
+  /** Carried like `collections`, from `IndexStats.orphanCollections`. */
+  orphanCollections?: string[];
   /**
    * Registered project alias for this collection, when one exists.
    * Intentionally unset in StatusModule to keep it registry-free (domain-boundary

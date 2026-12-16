@@ -334,6 +334,78 @@ describe("createApp", () => {
       expect(stats).not.toHaveProperty("envDrift");
     });
 
+    // bd tea-rags-mcp-fl2q.2.7: a project with sub-collections runs through the orchestrator.
+    describe("project with sub-collections", () => {
+      const mockIndexStats = () => ({
+        filesScanned: 1,
+        filesIndexed: 1,
+        chunksCreated: 1,
+        durationMs: 1,
+        status: "completed" as const,
+      });
+
+      function collectionsOps(applies: boolean) {
+        return {
+          appliesTo: vi.fn().mockReturnValue(applies),
+          run: vi.fn().mockResolvedValue({ ...mockIndexStats(), collections: [] }),
+          whenEnrichmentComplete: vi.fn().mockResolvedValue(undefined),
+        };
+      }
+
+      it("keeps today's single-collection path when nothing is declared or registered", async () => {
+        const projectCollectionsIndexOps = collectionsOps(false);
+        const app = createApp({ ...deps, projectCollectionsIndexOps });
+
+        await app.indexCodebase("/foo", {});
+
+        expect(projectCollectionsIndexOps.run).not.toHaveBeenCalled();
+        expect(deps.ingest.indexCodebase).toHaveBeenCalledWith("/foo", {}, undefined, undefined);
+      });
+
+      it("delegates the run to the orchestrator and keeps the project-config drift", async () => {
+        const projectCollectionsIndexOps = collectionsOps(true);
+        const app = createApp({
+          ...deps,
+          projectCollectionsIndexOps,
+          identityDriftForPath: () => [{ key: "EMBEDDING_MODEL", declared: "b", indexed: "j", source: "config.yml" }],
+        } as unknown as AppDeps);
+        const progress = vi.fn();
+
+        const stats = await app.indexCodebase("/foo", { collection: "docs" }, progress);
+
+        expect(projectCollectionsIndexOps.run).toHaveBeenCalledWith(
+          "/foo",
+          { collection: "docs" },
+          progress,
+          undefined,
+        );
+        expect(deps.ingest.indexCodebase).not.toHaveBeenCalled();
+        expect(stats.collections).toEqual([]);
+        expect(stats.envDrift).toHaveLength(1);
+      });
+
+      it("whenEnrichmentComplete waits for the orchestrator's facades and the per-path facade", async () => {
+        const projectCollectionsIndexOps = collectionsOps(false);
+        const perPath = {
+          ...deps.ingest,
+          indexCodebase: vi.fn().mockResolvedValue(mockIndexStats()),
+          whenEnrichmentComplete: vi.fn().mockResolvedValue(undefined),
+        };
+        const app = createApp({
+          ...deps,
+          ingest: { ...deps.ingest, whenEnrichmentComplete: vi.fn().mockResolvedValue(undefined) },
+          projectCollectionsIndexOps,
+          ingestForPath: vi.fn().mockResolvedValue(perPath),
+        } as unknown as AppDeps);
+
+        await app.indexCodebase("/foo", {});
+        await app.whenEnrichmentComplete();
+
+        expect(projectCollectionsIndexOps.whenEnrichmentComplete).toHaveBeenCalled();
+        expect(perPath.whenEnrichmentComplete).toHaveBeenCalled();
+      });
+    });
+
     it("delegates getIndexStatus to IngestFacade", async () => {
       const app = createApp(deps);
       await app.getIndexStatus("/foo");

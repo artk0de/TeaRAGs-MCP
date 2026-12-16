@@ -47,9 +47,27 @@ export class IndexRunReportPrinter {
         outcome: jsonRenderer.outcome,
       });
       const { envDrift } = this.opts;
-      out(JSON.stringify(envDrift ? { ...o, envDrift } : o, null, 2));
+      const projectRun = {
+        ...(status.collections ? { collections: status.collections } : {}),
+        ...(status.orphanCollections ? { orphanCollections: status.orphanCollections } : {}),
+      };
+      out(JSON.stringify({ ...o, ...projectRun, ...(envDrift ? { envDrift } : {}) }, null, 2));
     } else {
       out(formatIndexStatus(status, colors, { projectName: this.opts.projectName, path: this.opts.path }));
+      this.printCollectionLines(status);
+    }
+  }
+
+  /** A sub-collection project run (bd tea-rags-mcp-fl2q.2.7): one line per collection, then one per orphan. */
+  private printCollectionLines(status: IndexStatus): void {
+    const { out, colors } = this.opts;
+    for (const c of status.collections ?? []) {
+      const line = `${c.collection}: ${c.status} · ${c.filesRouted} files · ${c.chunksCount ?? 0} chunks`;
+      out(c.error ? colors.alert(`${line} — ${c.error.code}: ${c.error.message}`) : line);
+    }
+    const alias = this.opts.projectName ?? this.opts.path ?? "<alias>";
+    for (const name of status.orphanCollections ?? []) {
+      out(colors.warn(`orphan collection ${name} — Run: tea-rags collections remove ${alias} ${name}`));
     }
   }
 

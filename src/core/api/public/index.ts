@@ -96,6 +96,7 @@ export type {
   SignalDescriptor,
   PresetDescriptors,
   // Ingest DTOs
+  CollectionIndexOutcome,
   IndexOptions,
   IndexStats,
   IndexStatus,

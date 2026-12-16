@@ -194,6 +194,11 @@ export async function runIndexWorker(
   // So is the rustc driver status (bd s3i8m T9): one field on IndexStats,
   // rendered by both the human block and the --json object.
   const rustcDriver = indexStats.rustcDriver ? { rustcDriver: indexStats.rustcDriver } : {};
+  // So are a sub-collection project run's per-collection outcomes and orphans (bd tea-rags-mcp-fl2q.2.7).
+  const projectRun = {
+    ...(indexStats.collections ? { collections: indexStats.collections } : {}),
+    ...(indexStats.orphanCollections ? { orphanCollections: indexStats.orphanCollections } : {}),
+  };
   // A scoped force's outcome is a fact of this run too (bd tea-rags-mcp-j4oww).
   const rechunked = indexStats.changeDetails;
   const scopedRechunk =
@@ -214,6 +219,7 @@ export async function runIndexWorker(
       enrichmentMetrics: indexStats.enrichmentMetrics,
       ...worktreeSeed,
       ...rustcDriver,
+      ...projectRun,
       ...scopedRechunk,
       ...(await resolveSkippedFilesWithSample(earlyStatus)),
       ...(earlyCodegraphSizeBytes !== undefined ? { codegraphSizeBytes: earlyCodegraphSizeBytes } : {}),
@@ -242,6 +248,7 @@ export async function runIndexWorker(
     enrichmentMetrics: indexStats.enrichmentMetrics,
     ...worktreeSeed,
     ...rustcDriver,
+    ...projectRun,
     ...scopedRechunk,
     ...(await resolveSkippedFilesWithSample(finalStatus)),
     ...(finalCodegraphSizeBytes !== undefined ? { codegraphSizeBytes: finalCodegraphSizeBytes } : {}),
