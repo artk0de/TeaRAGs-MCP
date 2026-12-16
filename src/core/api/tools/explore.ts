@@ -149,6 +149,8 @@ function formatStructuredResult(
       ...(response.contains && { contains: response.contains }),
       ...(response.directory && { directory: response.directory }),
       ...(response.table && { table: response.table }),
+      ...(response.skipped && { skipped: response.skipped }),
+      ...(response.degraded && { degraded: response.degraded }),
     },
     // A degraded ranking is said in text too: a reader of the text channel
     // would otherwise take a BM25-only answer for a hybrid one.

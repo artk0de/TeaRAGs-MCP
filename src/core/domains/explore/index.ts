@@ -14,7 +14,7 @@ export type { ExploreQueryVariant } from "./query-variants.js";
 export type { ScoringWeights, RerankableResult, RerankMode } from "./reranker.js";
 export type { RerankerPort, RerankOptions } from "./reranker-port.js";
 export type { DeclaredVisibilityIndex } from "./declared-visibility-index.js";
-export type { ExploreRequestScope } from "./request-scope.js";
+export { ExploreRequestScope } from "./request-scope.js";
 export { historyClockRerankOption } from "./history-clock.js";
 export { OrderByFieldResolver, RankModule, type RankOptions } from "./rank-module.js";
 export { toolCallAddressFromWorkingTree } from "./tool-call-address.js";

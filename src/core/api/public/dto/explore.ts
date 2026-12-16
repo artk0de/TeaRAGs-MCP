@@ -5,6 +5,7 @@
 import type { ContainsMatchSummary } from "../../../contracts/types/contains-match.js";
 import type { DirectoryOutline } from "../../../contracts/types/directory-outline.js";
 import type { EmptyAnswerExplanation } from "../../../contracts/types/empty-answer.js";
+import type { FederatedTargetDegradation, FederatedTargetSkip } from "../../../contracts/types/federated-search.js";
 import type { RailsTableState } from "../../../contracts/types/rails-table-state.js";
 import type { SignalLevel } from "../../../contracts/types/reranker.js";
 import type { SearchConfidence, SearchResult } from "../../../contracts/types/search-result.js";
@@ -335,6 +336,17 @@ export interface ExploreResponse {
    * never per entry.
    */
   batchNotice?: string;
+  /**
+   * Federated search only (bd tea-rags-mcp-a9b3, spec §7): the targets pruned
+   * by type before searching — reached through `*` or a group, and of a type
+   * the request's `testFile` / `documentation` / production filter excludes.
+   */
+  skipped?: FederatedTargetSkip[];
+  /**
+   * Federated search only: the targets that failed, each with its original
+   * error code and message; the merged `results` come from the others.
+   */
+  degraded?: FederatedTargetDegradation[];
   /**
    * find_symbol only, when `relativePath` names a directory of indexed files:
    * what the `results` rows (one per file: relativePath, language, top-level

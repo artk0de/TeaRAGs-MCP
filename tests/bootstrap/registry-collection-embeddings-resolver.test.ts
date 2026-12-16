@@ -360,3 +360,18 @@ describe("RegistryCollectionEmbeddingsResolver — read paths resolve the projec
     expect(builds).toHaveLength(0);
   });
 });
+
+describe("RegistryCollectionEmbeddingsResolver — identityKey (bd tea-rags-mcp-a9b3 F4)", () => {
+  it("a built binding names its embedding identity: one key per identity, distinct across identities", async () => {
+    const twin = { ...PIXBAR, collectionName: "code_pix_worktree", path: "/repo/pixbar-tiles-wt" };
+    const { resolver } = setup([TEA_RAGS, PIXBAR, twin]);
+
+    const pix = await resolver.forCollection("code_pix");
+    const sibling = await resolver.forCollection("code_pix_worktree");
+    const tea = await resolver.forCollection("code_tea");
+
+    expect(pix.identityKey).toEqual(expect.any(String));
+    expect(sibling.identityKey).toBe(pix.identityKey);
+    expect(tea.identityKey).not.toBe(pix.identityKey);
+  });
+});

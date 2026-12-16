@@ -173,7 +173,7 @@ export class RegistryCollectionEmbeddingsResolver implements CollectionEmbedding
     const cached = this.byIdentity.get(identity);
     if (cached) return cached;
     const prepared = this.deps.buildBinding(config);
-    const entry = { binding: prepared.binding, ready: prepared.ready };
+    const entry = { binding: { ...prepared.binding, identityKey: identity }, ready: prepared.ready };
     // A background failure (ingest path) must not surface as an unhandled
     // rejection; `forCollection` still observes it through `entry.ready`.
     prepared.ready.catch(() => undefined);

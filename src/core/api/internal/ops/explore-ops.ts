@@ -99,6 +99,7 @@ import {
   type PresetFilterNotice,
   type RankChunksRequest,
   type SemanticSearchRequest,
+  type TypedFilterParams,
   type WorkingTreeIndexTarget,
 } from "../../public/dto/index.js";
 import { ContainsUnavailableError, InvalidParameterError } from "../../public/index.js";
@@ -178,6 +179,8 @@ interface ResolvedExploreTarget {
   collectionName: string;
   /** The provider this collection's texts are embedded with — the one its guard just checked. */
   embeddings: EmbeddingProvider;
+  /** The binding's `identityKey`: collections sharing it share a query vector within one request scope. */
+  embeddingIdentity?: string;
   /** INDEX root for the drift check; undefined → check by collection name */
   path?: string;
   workingTreeView?: Promise<WorkingTreeView>;
@@ -358,12 +361,37 @@ export class ExploreOps {
     );
   }
 
-  async hybridSearch(request: HybridSearchRequest): Promise<ExploreResponse> {
+  async hybridSearch(request: HybridSearchRequest, scope?: ExploreRequestScope): Promise<ExploreResponse> {
     // No confidence: RRF fusion scores are a function of rank, not similarity.
     // Sparse floor (bd tea-rags-mcp-xi2r9.4): touched files answer from the
     // tree's chunks, scored on the BM25 leg. The dense leg is optional: with the
     // embedding provider down the BM25 leg answers alone.
-    return this.embedAndDispatch(request, this.hybridStrategy, { attachConfidence: false, denseLegOptional: true });
+    return this.embedAndDispatch(
+      request,
+      this.hybridStrategy,
+      { attachConfidence: false, denseLegOptional: true },
+      scope,
+    );
+  }
+
+  /**
+   * Whether a search request's effective filter is `production` — what
+   * federated type pruning reads (bd tea-rags-mcp-a9b3, spec §7 step 1a): an
+   * explicit `{presets}` naming it, or, with no `filter`, the rerank preset's
+   * default naming it and not dropped by the caller's typed scope (the same
+   * {@link presetDefaultExcludesCallerScope} rule `buildFilter` applies).
+   */
+  impliesProductionFilter(
+    request: Pick<SemanticSearchRequest, "filter" | "rerank" | "level"> & TypedFilterParams,
+  ): boolean {
+    const req = request as Record<string, unknown> & { filter?: FilterSpec };
+    if (req.filter !== undefined) return namesFilterPreset(req.filter, PRODUCTION_FILTER_PRESET);
+    const presetName = typeof request.rerank === "string" ? request.rerank : undefined;
+    const presetDefault = presetName ? this.reranker.getFullPreset(presetName, "semantic_search")?.filter : undefined;
+    if (presetDefault === undefined || !namesFilterPreset(presetDefault, PRODUCTION_FILTER_PRESET)) return false;
+    const level = resolveEffectiveLevel(request.level, presetName, this.reranker, "semantic_search");
+    const compiled = resolveFilterSpec(undefined, presetDefault, undefined, level ?? "chunk", this.registry);
+    return !presetDefaultExcludesCallerScope(compiled, this.registry.buildFilter(req, level), req);
   }
 
   async rankChunks(request: RankChunksRequest): Promise<ExploreResponse> {
@@ -1023,11 +1051,15 @@ export class ExploreOps {
     try {
       await modelGuard?.ensureMatch(target.collectionName, { failOnProviderOutage: true, ...READ_PATH_EMBED });
       if (variants.length === 1) {
-        const { embedding } = await target.embeddings.embed(query, READ_PATH_EMBED);
+        const { embedding } = await this.embedOncePerScope(target, scope, query, async () =>
+          target.embeddings.embed(query, READ_PATH_EMBED),
+        );
         return { target, query, embedding };
       }
       // Every variant in ONE provider call.
-      const embedded = await target.embeddings.embedBatch(variants, READ_PATH_EMBED);
+      const embedded = await this.embedOncePerScope(target, scope, query, async () =>
+        target.embeddings.embedBatch(variants, READ_PATH_EMBED),
+      );
       const queryVariants = variants.map((text, i) => ({ query: text, embedding: embedded[i]?.embedding }));
       return { target, query, embedding: queryVariants[0]?.embedding, queryVariants };
     } catch (error) {
@@ -1041,6 +1073,21 @@ export class ExploreOps {
         ...(queryVariants ? { queryVariants } : {}),
       };
     }
+  }
+
+  /**
+   * A query embed shared by the request's calls (bd tea-rags-mcp-a9b3): the
+   * scope holds it under the target's embedding identity, so a federated
+   * search embeds once per model. No scope → embeds, as every call did before.
+   */
+  private async embedOncePerScope<Embedding>(
+    target: ResolvedExploreTarget,
+    scope: ExploreRequestScope | undefined,
+    query: string,
+    embed: () => Promise<Embedding>,
+  ): Promise<Embedding> {
+    if (!scope) return embed();
+    return scope.queryEmbeddingOf(target.embeddingIdentity ?? target.embeddings, query, embed);
   }
 
   /**
@@ -1234,6 +1281,7 @@ export class ExploreOps {
       ...resolved,
       embeddings: binding.embeddings,
       modelGuard: binding.modelGuard,
+      ...(binding.identityKey !== undefined ? { embeddingIdentity: binding.identityKey } : {}),
       ...(historyAnchorSec !== undefined ? { historyAnchorSec } : {}),
     };
   }
@@ -1242,7 +1290,9 @@ export class ExploreOps {
   private async embeddingBindingOf(
     collectionName: string,
     embeds: boolean,
-  ): Promise<Pick<CollectionEmbeddingBinding, "embeddings"> & { modelGuard?: EmbeddingModelGuardPort }> {
+  ): Promise<
+    Pick<CollectionEmbeddingBinding, "embeddings" | "identityKey"> & { modelGuard?: EmbeddingModelGuardPort }
+  > {
     if (this.collectionEmbeddings) return this.collectionEmbeddings.forCollection(collectionName, { embeds });
     return { embeddings: this.embeddings, modelGuard: this.modelGuard };
   }
@@ -1326,6 +1376,15 @@ interface FilterPresetLookup {
 /** Narrow a FilterSpec to its `{presets}` variant (string `presets` field present). */
 function isPresetsSpec(spec: FilterSpec): spec is { presets: string } {
   return typeof (spec as { presets?: unknown }).presets === "string";
+}
+
+/** The filter preset that keeps production code only — the one federated type pruning reads. */
+const PRODUCTION_FILTER_PRESET = "production";
+
+/** Does a `{presets}` spec name `presetName` among its CSV names? A raw filter names none. */
+function namesFilterPreset(spec: FilterSpec, presetName: string): boolean {
+  if (!isPresetsSpec(spec)) return false;
+  return spec.presets.split(",").some((name) => name.trim() === presetName);
 }
 
 /** A test chunk type selected by a typed filter also selects `isTest: true`. */

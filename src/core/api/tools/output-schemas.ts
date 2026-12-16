@@ -60,6 +60,9 @@ export const SearchResultItemSchema = z.object({
     .enum(["modified", "deleted"])
     .optional()
     .describe("Index row of a file your working tree changed or deleted; content may be stale"),
+  project: z.string().optional().describe("Federated: project alias that answered"),
+  collection: z.string().optional().describe("Federated: collection that answered (main = project's own)"),
+  collections: z.array(z.string()).optional().describe("Federated: every collection holding this row"),
 });
 
 /**
@@ -256,6 +259,20 @@ export const SearchResultOutputSchema = {
       "find_symbol table:<name>: current state from change/up migrations in version order (down ignored). " +
         "origin/provenance = migration:<id>, drill via find_symbol. unfolded = ops not applied (raw SQL, unknown).",
     ),
+  skipped: z
+    .array(z.object({ project: z.string(), collection: z.string(), type: z.string(), reason: z.string() }))
+    .optional()
+    .describe("Federated: collections pruned by type before searching; name one in collection to search it."),
+  degraded: z
+    .array(
+      z.object({
+        project: z.string(),
+        collection: z.string(),
+        error: z.object({ code: z.string(), message: z.string() }),
+      }),
+    )
+    .optional()
+    .describe("Federated: collections that failed (original error); results come from the rest."),
   truncated: z
     .object({
       returned: z.number(),

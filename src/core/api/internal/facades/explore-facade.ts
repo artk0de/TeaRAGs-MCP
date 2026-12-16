@@ -18,13 +18,12 @@ import type {
   SymbolVisibilityResolver,
 } from "../../../contracts/types/codegraph.js";
 import { CONTAINS_MAX_LIMIT } from "../../../contracts/types/contains-match.js";
-import { ALL_COLLECTIONS_SELECTOR } from "../../../contracts/types/federated-search.js";
 import {
   CONTAINS_MAX_LITERALS,
   CONTAINS_MIN_LITERAL_LENGTH,
   type LiteralMatcher,
 } from "../../../contracts/types/literal-match.js";
-import type { RegistryLookup } from "../../../contracts/types/registry.js";
+import type { ProjectGroupLookup, RegistryLookup } from "../../../contracts/types/registry.js";
 import type { PayloadSignalDescriptor, SignalFloors } from "../../../contracts/types/trajectory.js";
 import {
   CollectionNotFoundError as DomainCollectionNotFoundError,
@@ -54,8 +53,13 @@ import {
   InvalidParameterError,
 } from "../../public/errors.js";
 import type { CollectionEmbeddingsResolver } from "../collection-embeddings.js";
+import { resolveSearchTargets, type SearchTargetInput, type SearchTargetResolution } from "../collection-resolver.js";
 import type { IndexHistoryAnchorResolver } from "../infra/index-history-anchor.js";
 import { ExploreOps } from "../ops/explore-ops.js";
+import { FederatedExploreOps } from "../ops/federated-explore-ops.js";
+
+/** A server wired without project groups: every `group` is unknown. */
+const NO_PROJECT_GROUPS: ProjectGroupLookup = { groupMembers: () => null, groupNames: () => [] };
 
 export interface ExploreFacadeDeps {
   qdrant: QdrantManager;
@@ -63,6 +67,8 @@ export interface ExploreFacadeDeps {
   reranker: RerankerPort;
   registry: TrajectoryRegistry;
   collectionRegistry: RegistryLookup;
+  /** Project groups a search may address (bd tea-rags-mcp-a9b3); absent → no group is known. */
+  projectGroups?: ProjectGroupLookup;
   statsCache?: StatsCache;
   payloadSignals?: PayloadSignalDescriptor[];
   essentialKeys?: string[];
@@ -93,8 +99,13 @@ export interface ExploreFacadeDeps {
 
 export class ExploreFacade {
   private readonly exploreOps: ExploreOps;
+  private readonly federatedExploreOps: FederatedExploreOps;
+  private readonly collectionRegistry: RegistryLookup;
+  private readonly projectGroups: ProjectGroupLookup;
 
   constructor(deps: ExploreFacadeDeps) {
+    this.collectionRegistry = deps.collectionRegistry;
+    this.projectGroups = deps.projectGroups ?? NO_PROJECT_GROUPS;
     this.exploreOps = new ExploreOps({
       qdrant: deps.qdrant,
       embeddings: deps.embeddings,
@@ -115,10 +126,13 @@ export class ExploreFacade {
       historyAnchor: deps.historyAnchor,
       literalMatcher: deps.literalMatcher,
     });
+    this.federatedExploreOps = new FederatedExploreOps(this.exploreOps);
   }
 
   async semanticSearch(request: WithCollectionSelector<SemanticSearchRequest>): Promise<ExploreResponse> {
-    return this.exploreOps.semanticSearch(singleCollectionRequest("semantic_search", request));
+    const resolution = this.searchTargetsOf(request);
+    if (resolution.kind === "federated") return this.federatedExploreOps.semanticSearch(request, resolution);
+    return this.exploreOps.semanticSearch(singleCollectionRequest(request));
   }
 
   /**
@@ -128,13 +142,19 @@ export class ExploreFacade {
    */
   withRequestScope(scope: ExploreRequestScope): Pick<ExploreFacade, "semanticSearch"> {
     return {
-      semanticSearch: async (request) =>
-        this.exploreOps.semanticSearch(singleCollectionRequest("semantic_search", request), scope),
+      semanticSearch: async (request) => {
+        if (this.searchTargetsOf(request).kind === "federated") {
+          throw new CollectionListNotSupportedError("semantic_search");
+        }
+        return this.exploreOps.semanticSearch(singleCollectionRequest(request), scope);
+      },
     };
   }
 
   async hybridSearch(request: WithCollectionSelector<HybridSearchRequest>): Promise<ExploreResponse> {
-    return this.exploreOps.hybridSearch(singleCollectionRequest("hybrid_search", request));
+    const resolution = this.searchTargetsOf(request);
+    if (resolution.kind === "federated") return this.federatedExploreOps.hybridSearch(request, resolution);
+    return this.exploreOps.hybridSearch(singleCollectionRequest(request));
   }
 
   async rankChunks(request: RankChunksRequest): Promise<ExploreResponse> {
@@ -151,9 +171,11 @@ export class ExploreFacade {
   }
 
   async findSymbol(request: WithCollectionSelector<FindSymbolRequest>): Promise<ExploreResponse> {
-    const single = singleCollectionRequest("find_symbol", request);
-    validateFindSymbolRequest(single);
-    return this.exploreOps.findSymbol(single);
+    // The validators read no addressing field: they hold for every target alike.
+    validateFindSymbolRequest(request as FindSymbolRequest);
+    const resolution = this.searchTargetsOf(request);
+    if (resolution.kind === "federated") return this.federatedExploreOps.findSymbol(request, resolution);
+    return this.exploreOps.findSymbol(singleCollectionRequest(request));
   }
 
   /** `collection`, when given, is the index read — the resolver's priority (collection > path). */
@@ -165,6 +187,11 @@ export class ExploreFacade {
   async workingTreeIndexOf(path: string): Promise<WorkingTreeIndexTarget | undefined> {
     return this.exploreOps.workingTreeIndexOf(path);
   }
+
+  /** What a search request addresses: one collection, or federated targets (spec §6). */
+  private searchTargetsOf(request: SearchTargetInput): SearchTargetResolution {
+    return resolveSearchTargets(this.collectionRegistry, this.projectGroups, request);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -172,21 +199,11 @@ export class ExploreFacade {
 // ---------------------------------------------------------------------------
 
 /**
- * The single-collection request a federated search tool runs today: a
- * collection list, `*` or a `group` is refused until federated execution
- * lands (bd tea-rags-mcp-a9b3 F4 replaces this guard with `resolveSearchTargets`).
+ * A request `resolveSearchTargets` resolved `single`: its `collection` is one
+ * name and `group` is absent, so it is the single-collection request as is —
+ * `resolveCollection` rewrites a child name downstream.
  */
-function singleCollectionRequest<Request extends CollectionRef>(
-  tool: string,
-  request: WithCollectionSelector<Request>,
-): Request {
-  const { collection, group } = request;
-  if (
-    group !== undefined ||
-    (collection !== undefined && (typeof collection !== "string" || collection === ALL_COLLECTIONS_SELECTOR))
-  ) {
-    throw new CollectionListNotSupportedError(tool);
-  }
+function singleCollectionRequest<Request extends CollectionRef>(request: WithCollectionSelector<Request>): Request {
   return request as unknown as Request;
 }
 

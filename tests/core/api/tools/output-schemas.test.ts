@@ -42,9 +42,13 @@ describe("SearchResultOutputSchema", () => {
   // items are SearchResult { id, score, payload?, rankingOverlay? } — chunk
   // fields live INSIDE payload.
   it("declares the item shape tools return: id, score, payload, rankingOverlay", () => {
+    // PIN-UPDATED a9b3 F4: a federated row carries its provenance (project, collection, collections).
     expect(Object.keys(SearchResultItemSchema.shape).sort()).toEqual([
+      "collection",
+      "collections",
       "id",
       "payload",
+      "project",
       "rankingOverlay",
       "score",
       "treeState",

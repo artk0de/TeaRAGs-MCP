@@ -24,6 +24,12 @@ import type { EmbeddingModelGuardPort } from "../../adapters/qdrant/ports.js";
 export interface CollectionEmbeddingBinding {
   readonly embeddings: EmbeddingProvider;
   readonly modelGuard: EmbeddingModelGuardPort;
+  /**
+   * The embedding identity the binding is cached under: two collections with
+   * one key embed a text to one vector, so a federated search embeds its query
+   * once per key (bd tea-rags-mcp-a9b3). Absent → the provider object is the identity.
+   */
+  readonly identityKey?: string;
 }
 
 /** What the caller of `CollectionEmbeddingsResolver#forCollection` is about to do. */

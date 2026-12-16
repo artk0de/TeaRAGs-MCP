@@ -44,4 +44,10 @@ export interface SearchResult {
    * tea-rags-mcp-xi2r9.3). Absent on rows the tree did not touch.
    */
   treeState?: WorkingTreeState;
+  /** Federated search only (bd tea-rags-mcp-a9b3): the project alias of the collection that answered the row. */
+  project?: string;
+  /** Federated search only: the declared collection name (`main` = the project's own) that answered the row. */
+  collection?: string;
+  /** Federated search only: every collection whose overlapping row collapsed into this one, first-seen order. */
+  collections?: string[];
 }

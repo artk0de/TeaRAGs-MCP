@@ -2379,6 +2379,8 @@ function createExploreSection(deps: {
     reranker: composition.reranker,
     registry: composition.registry,
     collectionRegistry,
+    // federated search over a project group (bd tea-rags-mcp-a9b3)
+    projectGroups: collectionRegistry,
     statsCache,
     payloadSignals: composition.allPayloadSignalDescriptors,
     essentialKeys: essentialTrajectoryFields,

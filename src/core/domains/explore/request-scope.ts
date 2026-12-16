@@ -31,4 +31,33 @@ export class ExploreRequestScope {
     }
     return exists;
   }
+
+  /**
+   * Query vectors by embedding identity, then query text (bd tea-rags-mcp-a9b3):
+   * a federated search over collections embedded by one model embeds its query
+   * once. A failed embed is forgotten, so the next call embeds again.
+   */
+  private readonly queryEmbeddings = new Map<unknown, Map<string, Promise<unknown>>>();
+
+  /** The embedding of `queryKey` under `identity`, computed once per request by `embed`. */
+  async queryEmbeddingOf<Embedding>(
+    identity: unknown,
+    queryKey: string,
+    embed: () => Promise<Embedding>,
+  ): Promise<Embedding> {
+    let byQuery = this.queryEmbeddings.get(identity);
+    if (byQuery === undefined) {
+      byQuery = new Map();
+      this.queryEmbeddings.set(identity, byQuery);
+    }
+    const cached = byQuery.get(queryKey) as Promise<Embedding> | undefined;
+    if (cached !== undefined) return cached;
+    const embedding = embed();
+    byQuery.set(queryKey, embedding);
+    const entries = byQuery;
+    embedding.catch(() => {
+      if (entries.get(queryKey) === embedding) entries.delete(queryKey);
+    });
+    return embedding;
+  }
 }
