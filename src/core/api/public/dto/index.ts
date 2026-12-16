@@ -2,7 +2,7 @@
  * DTO barrel — re-exports all domain DTOs.
  */
 
-export type { CollectionIdentifier } from "./common.js";
+export type { CollectionIdentifier, WithCollectionSelector } from "./common.js";
 
 export type {
   // Explore

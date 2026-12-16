@@ -191,16 +191,38 @@ export const GetIndexMetricsSchema = {
 // Search schemas (dynamic — generated from SchemaBuilder via DIP)
 // ---------------------------------------------------------------------------
 
+/** The rejection a single-collection tool answers a collection list with (bd tea-rags-mcp-a9b3). */
+export const SINGLE_COLLECTION_ONLY_MESSAGE =
+  "this tool reads one collection — a list or * is federated search (semantic_search, hybrid_search, find_symbol)";
+
 /**
- * Shared fields for collection/path/project resolution used by every
- * project-aware search tool. Mirrors the {@link CollectionIdentifier} DTO
+ * Collection/path/project fields of the single-collection search tools
+ * (search_code, rank_chunks, find_similar): a list is refused. Mirrors the {@link CollectionIdentifier} DTO
  * mixin (resolution priority: collection > project > path).
+ */
+function singleCollectionPathFields() {
+  return {
+    collection: z
+      .string({ error: SINGLE_COLLECTION_ONLY_MESSAGE })
+      .optional()
+      .describe("With project/path: sub-collection name (main = default); alone: raw collection."),
+    project: projectField(),
+    path: z.string().optional().describe(WORKING_TREE_PATH_HINT),
+  };
+}
+
+/**
+ * {@link singleCollectionPathFields} for the federated search tools: `collection`
+ * also takes a list or `*`, and `group` addresses a project group (spec §6).
  */
 function collectionPathFields() {
   return {
-    collection: z.string().optional().describe("Raw collection; prefer project + path."),
-    project: projectField(),
-    path: z.string().optional().describe(WORKING_TREE_PATH_HINT),
+    ...singleCollectionPathFields(),
+    collection: z
+      .union([z.string(), z.array(z.string()).min(1)])
+      .optional()
+      .describe("Sub-collection name, list or * (all) with project/path/group; alone: raw."),
+    group: z.string().optional().describe("Project group; excludes project, path."),
   };
 }
 
@@ -387,7 +409,7 @@ export function createSearchSchemas(schemaBuilder: SchemaBuilderPort) {
   const HybridSearchSchema = vectorSearchSchema(semanticSearchRerankSchema, filterSchema, appliedFilterParams);
 
   const SearchCodeSchema = {
-    ...collectionPathFields(),
+    ...singleCollectionPathFields(),
     query: z.string().describe("Natural language search query (e.g., 'authentication logic')"),
     // buildSearchCodeContext defaults to 5, not the 10 the analytic tools use.
     limit: coerceNumber().optional().describe("Maximum number of results (default: 5)"),
@@ -398,7 +420,7 @@ export function createSearchSchemas(schemaBuilder: SchemaBuilderPort) {
   };
 
   const RankChunksSchema = {
-    ...collectionPathFields(),
+    ...singleCollectionPathFields(),
     ...typedFilterFields(appliedFilterParams),
     rerank: rankChunksRerankSchema.describe(
       "REQUIRED preset or {custom: {<signal>: number}} (tea-rags://guide/signals); similarity ignored (no vector).",
@@ -413,7 +435,7 @@ export function createSearchSchemas(schemaBuilder: SchemaBuilderPort) {
   };
 
   const FindSimilarSchema = {
-    ...collectionPathFields(),
+    ...singleCollectionPathFields(),
     ...levelField(),
     positiveIds: z
       .array(z.string())

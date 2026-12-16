@@ -15,6 +15,8 @@ export type InputErrorCode =
   | "INPUT_INVALID_PARAMETER"
   | "INPUT_LANGUAGE_NOT_IN_INDEX"
   | "INPUT_PROJECT_NOT_REGISTERED"
+  | "INPUT_UNKNOWN_SUB_COLLECTION"
+  | "INPUT_COLLECTION_LIST_NOT_SUPPORTED"
   | "INPUT_PROJECT_NAME_NOT_UNIQUE"
   | "INPUT_PROJECT_PATH_ALREADY_REGISTERED"
   | "INPUT_PROJECT_NAME_INVALID"
@@ -129,6 +131,35 @@ export class ProjectNotRegisteredError extends InputValidationError {
       code: "INPUT_PROJECT_NOT_REGISTERED",
       message: `Project '${name}' is not registered. Available: ${list}`,
       hint: "Register the project via index_codebase, or pick a name from the available list.",
+    });
+  }
+}
+
+/**
+ * Thrown when `collection` next to a project names no collection the project
+ * declares (bd tea-rags-mcp-a9b3, spec §6). Lists `main` and the registered
+ * sub-collection names.
+ */
+export class UnknownSubCollectionError extends InputValidationError {
+  constructor(project: string, collection: string, declared: readonly string[]) {
+    super({
+      code: "INPUT_UNKNOWN_SUB_COLLECTION",
+      message: `Project '${project}' has no collection '${collection}'. Declared: ${declared.join(", ")}`,
+      hint: "Pick a declared name, or index the collection first (index_codebase with collection=<name>).",
+    });
+  }
+}
+
+/**
+ * Thrown when a call that reads ONE collection receives a list, `*` or a
+ * `group` (bd tea-rags-mcp-a9b3): those address several collections.
+ */
+export class CollectionListNotSupportedError extends InputValidationError {
+  constructor(reader: string) {
+    super({
+      code: "INPUT_COLLECTION_LIST_NOT_SUPPORTED",
+      message: `${reader} reads one collection: a collection list, '*' or a group is not accepted here`,
+      hint: "Pass one collection name (or none for the project's main collection).",
     });
   }
 }

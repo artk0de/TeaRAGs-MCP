@@ -13,22 +13,32 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 
 import { validatePathSync } from "../../adapters/filesystem/path-canonicalization.js";
 import { findGitToplevel, resolveGitCommonDir } from "../../adapters/vcs/index.js";
+import {
+  ALL_COLLECTIONS_SELECTOR,
+  type CollectionSelector,
+  type FederatedSearchTarget,
+  type FederatedTargetDegradation,
+} from "../../contracts/types/federated-search.js";
+import { MAIN_COLLECTION_NAME } from "../../contracts/types/project-config.js";
 import type {
   CollectionEntry,
   PathCollectionResolver,
+  ProjectGroupLookup,
   RegistryLookup,
   ResolveInput,
 } from "../../contracts/types/registry.js";
 import type { WorkingTree } from "../../contracts/types/working-tree.js";
 import { CollectionNotFoundError } from "../../domains/explore/errors/index.js";
-import { isChildEntry } from "../../domains/maintenance/registry/index.js";
+import { childEntriesOf, isChildEntry } from "../../domains/maintenance/registry/index.js";
 import { collectionAliasOfRegistryEntry, resolveCollectionName } from "../../primitives/ids/index.js";
 import {
+  CollectionListNotSupportedError,
   CollectionNotProvidedError,
   InvalidParameterError,
   ProjectNotRegisteredError,
   StaleProjectAliasError,
   SubmoduleNotIndexedError,
+  UnknownSubCollectionError,
 } from "../public/errors.js";
 
 /** Declared in `contracts/types/registry.ts`; re-exported for this file's callers. */
@@ -48,7 +58,15 @@ export function resolveCollection(
   input: ResolveInput,
 ): { collectionName: string; path?: string } {
   if (input.collection) {
-    return { collectionName: input.collection, path: input.path };
+    if (input.collection === ALL_COLLECTIONS_SELECTOR) throw new CollectionListNotSupportedError("This call");
+    const parent = addressedProjectEntry(registry, input);
+    // A project that declares no sub-collection keeps the pre-collections
+    // meaning: the name is a raw Qdrant collection (spec §6, additive).
+    if (!parent || (input.collection !== MAIN_COLLECTION_NAME && childrenOfParent(registry, parent).length === 0)) {
+      return { collectionName: input.collection, path: input.path };
+    }
+    const target = subCollectionEntry(registry, parent, input.collection);
+    return { collectionName: target.collectionName, path: input.path ?? parent.path };
   }
   if (input.project) {
     const entry = registry.findByName(input.project);
@@ -112,6 +130,187 @@ export function resolveCollection(
     };
   }
   throw new CollectionNotProvidedError();
+}
+
+/**
+ * The registered project entry `project` (by alias) or `path` (exact) names —
+ * the parent a sub-collection name is read against. Null when neither is given
+ * or nothing is registered there: the `collection` then keeps its raw
+ * Qdrant-name meaning (spec §6, "Part 3 is additive").
+ */
+function addressedProjectEntry(registry: RegistryLookup, input: ResolveInput): CollectionEntry | null {
+  if (input.project !== undefined) return registry?.findByName?.(input.project) ?? null;
+  if (input.path !== undefined) return registry?.findByPath?.(resolve(input.path)) ?? null;
+  return null;
+}
+
+/**
+ * A parent's registered sub-collections, derived from `list()` (the
+ * `RegistryLookup` port has no `childrenOf`), in the catalog's order.
+ */
+function childrenOfParent(registry: RegistryLookup, parent: CollectionEntry): CollectionEntry[] {
+  return childEntriesOf(registry?.list?.() ?? [], parent.collectionName);
+}
+
+/**
+ * The entry a collection `name` next to `parent` addresses: `main` → the
+ * parent; a declared child name → that child. A raw collection name the
+ * registry knows (the parent's, a child's, a worktree clone's) is accepted
+ * unchanged for compatibility; anything else is an unknown sub-collection.
+ */
+function subCollectionEntry(registry: RegistryLookup, parent: CollectionEntry, name: string): CollectionEntry {
+  if (name === MAIN_COLLECTION_NAME) return parent;
+  const children = childrenOfParent(registry, parent);
+  const declared = children.find((child) => child.childName === name);
+  if (declared) return declared;
+  if (name === parent.collectionName) return parent;
+  const known = children.find((child) => child.collectionName === name) ?? registry?.get?.(name);
+  if (known) return known;
+  throw new UnknownSubCollectionError(projectAliasOf(parent), name, [
+    MAIN_COLLECTION_NAME,
+    ...children.map((child) => child.childName ?? child.collectionName),
+  ]);
+}
+
+function projectAliasOf(entry: CollectionEntry): string {
+  return entry.name ?? entry.collectionName;
+}
+
+/** `resolveSearchTargets` input: the request's addressing fields. */
+export interface SearchTargetInput {
+  project?: string;
+  path?: string;
+  group?: string;
+  collection?: CollectionSelector;
+}
+
+/**
+ * What a search request addresses: one collection (handed unchanged to the
+ * single-collection pipeline, {@link resolveCollection} rewrites a child
+ * name), or a federated set of targets plus the group members that failed.
+ */
+export type SearchTargetResolution =
+  | { kind: "single"; input: ResolveInput }
+  | { kind: "federated"; targets: FederatedSearchTarget[]; degraded: FederatedTargetDegradation[] };
+
+/**
+ * Resolve a search request's targets (bd tea-rags-mcp-a9b3, spec §6). A list,
+ * `*` or a `group` is federated: `*` = main + every registered child and a
+ * group without `collection` = each member's main (both `explicit: false`, the
+ * type-prunable ones); named collections are `explicit: true`. A group member
+ * lacking a named collection is skipped; a member no longer registered is a
+ * `degraded` entry carrying the original error.
+ */
+export function resolveSearchTargets(
+  registry: RegistryLookup,
+  groups: ProjectGroupLookup,
+  input: SearchTargetInput,
+): SearchTargetResolution {
+  const { project, path, group, collection } = input;
+  if (group !== undefined) {
+    if (project !== undefined || path !== undefined) {
+      throw new InvalidParameterError("group", "group excludes project and path");
+    }
+    return groupSearchTargets(registry, groups, group, collection);
+  }
+  if (collection === undefined || isSingleCollectionName(collection)) {
+    return { kind: "single", input: { project, path, collection } };
+  }
+  if (project === undefined && path === undefined) {
+    throw new InvalidParameterError("collection", "a list or * needs project, path or group");
+  }
+  const parent = addressedProjectEntry(registry, { project, path });
+  if (!parent) {
+    if (project !== undefined) throw new ProjectNotRegisteredError(project, registeredAliases(registry));
+    throw new InvalidParameterError("path", `no registered project at '${path}' — a list or * needs one`);
+  }
+  return { kind: "federated", targets: projectSearchTargets(registry, parent, collection, true), degraded: [] };
+}
+
+function isSingleCollectionName(collection: CollectionSelector): collection is string {
+  return typeof collection === "string" && collection !== ALL_COLLECTIONS_SELECTOR;
+}
+
+function registeredAliases(registry: RegistryLookup): string[] {
+  return registry
+    .list()
+    .map((entry) => entry.name)
+    .filter((name): name is string => name !== null);
+}
+
+/**
+ * One project's targets for a selector. `undefined` → main only; `*` → main +
+ * every child; names → those names, which must be declared when
+ * `requireDeclared`; otherwise (a group member) an undeclared one is skipped (spec §6).
+ */
+function projectSearchTargets(
+  registry: RegistryLookup,
+  parent: CollectionEntry,
+  collection: CollectionSelector | undefined,
+  requireDeclared: boolean,
+): FederatedSearchTarget[] {
+  if (collection === undefined) return [searchTargetOf(parent, parent, false)];
+  if (collection === ALL_COLLECTIONS_SELECTOR) {
+    return [parent, ...childrenOfParent(registry, parent)].map((entry) => searchTargetOf(parent, entry, false));
+  }
+  const names = typeof collection === "string" ? [collection] : collection;
+  const targets: FederatedSearchTarget[] = [];
+  for (const name of names) {
+    if (requireDeclared) {
+      targets.push(searchTargetOf(parent, subCollectionEntry(registry, parent, name), true));
+      continue;
+    }
+    const declared =
+      name === MAIN_COLLECTION_NAME
+        ? parent
+        : childrenOfParent(registry, parent).find((child) => child.childName === name);
+    if (declared) targets.push(searchTargetOf(parent, declared, true));
+  }
+  return targets;
+}
+
+function groupSearchTargets(
+  registry: RegistryLookup,
+  groups: ProjectGroupLookup,
+  group: string,
+  collection: CollectionSelector | undefined,
+): SearchTargetResolution {
+  const members = groups.groupMembers(group);
+  if (members === null) {
+    const registered = [...groups.groupNames()].sort();
+    throw new InvalidParameterError(
+      "group",
+      `unknown group '${group}' — registered: ${registered.length > 0 ? registered.join(", ") : "(none)"}`,
+    );
+  }
+  const targets: FederatedSearchTarget[] = [];
+  const degraded: FederatedTargetDegradation[] = [];
+  for (const alias of members) {
+    const member = registry.findByName(alias);
+    if (!member) {
+      const error = new ProjectNotRegisteredError(alias, registeredAliases(registry));
+      degraded.push({
+        project: alias,
+        collection: MAIN_COLLECTION_NAME,
+        error: { code: error.code, message: error.message },
+      });
+      continue;
+    }
+    targets.push(...projectSearchTargets(registry, member, collection, false));
+  }
+  return { kind: "federated", targets, degraded };
+}
+
+function searchTargetOf(parent: CollectionEntry, entry: CollectionEntry, explicit: boolean): FederatedSearchTarget {
+  const child = entry !== parent && isChildEntry(entry);
+  return {
+    project: projectAliasOf(parent),
+    collection: entry === parent ? MAIN_COLLECTION_NAME : (entry.childName ?? entry.collectionName),
+    collectionName: entry.collectionName,
+    path: parent.path,
+    type: entry.collectionType ?? (child ? "other" : "code"),
+    explicit,
+  };
 }
 
 /**

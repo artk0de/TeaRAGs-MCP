@@ -85,6 +85,7 @@ export type {
 export type {
   // Explore DTOs
   CollectionRef,
+  WithCollectionSelector,
   TypedFilterParams,
   SemanticSearchRequest,
   HybridSearchRequest,
@@ -175,6 +176,8 @@ export {
   MissingArgumentError,
   InvalidParameterError,
   ProjectNotRegisteredError,
+  UnknownSubCollectionError,
+  CollectionListNotSupportedError,
   ProjectNameNotUniqueError,
   ProjectEnvKeyUnknownError,
   ProjectNameInvalidError,

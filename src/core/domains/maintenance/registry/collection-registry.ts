@@ -14,7 +14,7 @@ import {
   type RegistryAutoUpdateConfig,
   type RegistryFileV1,
 } from "../../../contracts/types/registry.js";
-import { isChildEntry } from "./child-entry.js";
+import { childEntriesOf, isChildEntry } from "./child-entry.js";
 import {
   formatRegistryCodegraphKeptOff,
   migrateRegistryCodegraphDefault,
@@ -383,13 +383,7 @@ export class CollectionRegistry implements ProjectGroupLookup {
 
   /** The sub-collection children of a parent (its logical collection name), sorted by `childName`. */
   childrenOf(parentCollectionName: string): CollectionEntry[] {
-    const children = [...this.ensureLoaded().values()].filter((entry) => entry.parent === parentCollectionName);
-    // Code-unit order, not locale order: the catalog must list the same way on every host.
-    return children.sort((a, b) => {
-      const left = a.childName ?? "";
-      const right = b.childName ?? "";
-      return left < right ? -1 : left > right ? 1 : 0;
-    });
+    return childEntriesOf(this.ensureLoaded().values(), parentCollectionName);
   }
 
   /** One sub-collection child of a parent, by its declared name. */

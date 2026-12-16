@@ -18,6 +18,7 @@ import type {
   SymbolVisibilityResolver,
 } from "../../../contracts/types/codegraph.js";
 import { CONTAINS_MAX_LIMIT } from "../../../contracts/types/contains-match.js";
+import { ALL_COLLECTIONS_SELECTOR } from "../../../contracts/types/federated-search.js";
 import {
   CONTAINS_MAX_LITERALS,
   CONTAINS_MIN_LITERAL_LENGTH,
@@ -34,6 +35,7 @@ import {
 } from "../../../domains/explore/index.js";
 import type { TrajectoryRegistry } from "../../../domains/trajectory/index.js";
 import type {
+  CollectionRef,
   ExploreCodeRequest,
   ExploreResponse,
   FindSimilarRequest,
@@ -43,9 +45,14 @@ import type {
   IndexMetricsReadOptions,
   RankChunksRequest,
   SemanticSearchRequest,
+  WithCollectionSelector,
   WorkingTreeIndexTarget,
 } from "../../public/dto/index.js";
-import { ContainsLiteralTooShortError, InvalidParameterError } from "../../public/errors.js";
+import {
+  CollectionListNotSupportedError,
+  ContainsLiteralTooShortError,
+  InvalidParameterError,
+} from "../../public/errors.js";
 import type { CollectionEmbeddingsResolver } from "../collection-embeddings.js";
 import type { IndexHistoryAnchorResolver } from "../infra/index-history-anchor.js";
 import { ExploreOps } from "../ops/explore-ops.js";
@@ -110,8 +117,8 @@ export class ExploreFacade {
     });
   }
 
-  async semanticSearch(request: SemanticSearchRequest): Promise<ExploreResponse> {
-    return this.exploreOps.semanticSearch(request);
+  async semanticSearch(request: WithCollectionSelector<SemanticSearchRequest>): Promise<ExploreResponse> {
+    return this.exploreOps.semanticSearch(singleCollectionRequest("semantic_search", request));
   }
 
   /**
@@ -120,11 +127,14 @@ export class ExploreFacade {
    * measures the working tree once. The scope lives as long as the caller keeps it.
    */
   withRequestScope(scope: ExploreRequestScope): Pick<ExploreFacade, "semanticSearch"> {
-    return { semanticSearch: async (request) => this.exploreOps.semanticSearch(request, scope) };
+    return {
+      semanticSearch: async (request) =>
+        this.exploreOps.semanticSearch(singleCollectionRequest("semantic_search", request), scope),
+    };
   }
 
-  async hybridSearch(request: HybridSearchRequest): Promise<ExploreResponse> {
-    return this.exploreOps.hybridSearch(request);
+  async hybridSearch(request: WithCollectionSelector<HybridSearchRequest>): Promise<ExploreResponse> {
+    return this.exploreOps.hybridSearch(singleCollectionRequest("hybrid_search", request));
   }
 
   async rankChunks(request: RankChunksRequest): Promise<ExploreResponse> {
@@ -140,9 +150,10 @@ export class ExploreFacade {
     return this.exploreOps.findSimilar(request);
   }
 
-  async findSymbol(request: FindSymbolRequest): Promise<ExploreResponse> {
-    validateFindSymbolRequest(request);
-    return this.exploreOps.findSymbol(request);
+  async findSymbol(request: WithCollectionSelector<FindSymbolRequest>): Promise<ExploreResponse> {
+    const single = singleCollectionRequest("find_symbol", request);
+    validateFindSymbolRequest(single);
+    return this.exploreOps.findSymbol(single);
   }
 
   /** `collection`, when given, is the index read — the resolver's priority (collection > path). */
@@ -159,6 +170,25 @@ export class ExploreFacade {
 // ---------------------------------------------------------------------------
 // Synchronous input validators — the only logic allowed in a facade file.
 // ---------------------------------------------------------------------------
+
+/**
+ * The single-collection request a federated search tool runs today: a
+ * collection list, `*` or a `group` is refused until federated execution
+ * lands (bd tea-rags-mcp-a9b3 F4 replaces this guard with `resolveSearchTargets`).
+ */
+function singleCollectionRequest<Request extends CollectionRef>(
+  tool: string,
+  request: WithCollectionSelector<Request>,
+): Request {
+  const { collection, group } = request;
+  if (
+    group !== undefined ||
+    (collection !== undefined && (typeof collection !== "string" || collection === ALL_COLLECTIONS_SELECTOR))
+  ) {
+    throw new CollectionListNotSupportedError(tool);
+  }
+  return request as unknown as Request;
+}
 
 /** Addresses one find_symbol batch may carry. */
 const MAX_BATCH_SYMBOLS = 20;
