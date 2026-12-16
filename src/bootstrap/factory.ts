@@ -1347,6 +1347,21 @@ function activeEnrichmentProviders(
 }
 
 /**
+ * The slice a facade whose own env turns codegraph off is built from: the
+ * process's codegraph handles removed. Per-project and per-collection facades
+ * spread the process slice, so without this they would inherit the process's
+ * codegraph whatever their env says.
+ */
+function withoutCodegraph(shared: IngestSliceDeps): IngestSliceDeps {
+  const slice = { ...shared };
+  delete slice.codegraphDeps;
+  delete slice.codegraphPool;
+  delete slice.indexRunDaemonGuard;
+  delete slice.residualVerdictRootDir;
+  return slice;
+}
+
+/**
  * Build the ingest slice for ONE configuration.
  *
  * Called once per distinct env: at startup for the server's own config, and
@@ -1356,11 +1371,12 @@ function activeEnrichmentProviders(
  * sizing, the tuning, and the env snapshot recorded back into the registry —
  * while `shared` supplies the handles that must stay process-wide.
  */
-async function createIngestFacade(
+export async function createIngestFacade(
   zodConfig: ReturnType<typeof getZodConfig>,
   config: AppConfig,
-  shared: IngestSliceDeps,
+  processSlice: IngestSliceDeps,
 ): Promise<IngestFacade> {
+  const shared = zodConfig.codegraph.enabled ? processSlice : withoutCodegraph(processSlice);
   const facadeComposition = await wireComposition(zodConfig, shared.codegraphDeps);
   const enrichmentProviders = activeEnrichmentProviders(facadeComposition.registry, config.trajectoryIngest);
 
