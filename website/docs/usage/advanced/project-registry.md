@@ -234,6 +234,110 @@ calls without an MCP reconnect. The directory-level watch survives the
 atomic `.tmp.<pid>` -> rename cycle that a file-level watch would miss.
 :::
 
+## Sub-collections, federated search and groups
+
+A project can hold sub-collections declared in `.tea-rags/collections.yml` (see
+[Project config](/config/project-config-dir)). The tools below address them.
+
+### Addressing sub-collections
+
+Pass `project` (or `path`) together with `collection: "<name>"`:
+
+| `collection` value       | Meaning                                                    |
+| ------------------------ | ---------------------------------------------------------- |
+| `"main"`                 | the project's parent collection                            |
+| `"agent-docs"`           | the declared child named `agent-docs`                      |
+| `["main", "agent-docs"]` | a list: those collections, searched together               |
+| `"*"`                    | the parent plus every registered child                     |
+
+```json
+{ "project": "shop-backend", "collection": ["main", "agent-docs"], "query": "retry policy" }
+```
+
+`group: "<name>"` searches a [group](#groups) instead. Without `collection` it
+targets each member's `main`; with names it targets those names in every member
+and skips members that lack one. `group` excludes `project` and `path`.
+
+An unknown name throws `UnknownSubCollectionError`, listing `main` and the
+registered child names. A list or `*` without `project`, `path` or `group`
+throws `InvalidParameterError`.
+
+`collection` alone, with no `project`, `path` or `group`, is still a raw Qdrant
+collection name, unchanged. Next to a project, a raw `collectionName` of the
+parent or of one of its children is accepted unchanged, so existing calls keep
+working.
+
+| Accepts a list, `*` or `group`                                                  | Accepts one collection only                                            |
+| ------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `semantic_search`, `hybrid_search`, `find_symbol`, `index_codebase`, `get_index_status` | graph tools (`get_callers`, `get_callees`, `trace_path`, ...), `rank_chunks`, `find_similar` |
+
+A list or `*` on a single-collection tool throws an `InvalidParameterError`
+naming the limitation. Those tools still take `project + collection: "<child>"`.
+On `index_codebase` a list indexes only those collections (`main` in the list
+runs the parent); on `get_index_status` a name or list scopes the
+`## Collections` block.
+
+### Federated search
+
+A request with several targets runs once per target and merges the lists.
+
+1. **Pruning by type.** Targets whose declared type cannot satisfy the request
+   are skipped. Rows apply in order and the first match wins:
+
+   | Request                                 | Targets kept            |
+   | --------------------------------------- | ----------------------- |
+   | `testFile: "only"`                      | `tests`, `code`         |
+   | `documentation: "only"`                 | `docs`, `other`         |
+   | production filter (`production` preset) | `code`, `config`        |
+   | none of the above                       | all                     |
+
+   A target named explicitly in a `collection` list is never pruned.
+   Implicit targets (`*`, `group`) can be.
+
+2. **Per-target pipeline.** Each kept target runs the normal search with its own
+   collection stats, so adaptive bounds, percentiles and rerank signals are
+   computed per collection. The query is embedded once per embedding identity,
+   not once per target. Targets run serially.
+
+3. **Reciprocal rank fusion.** Rows merge by `score = Σ 1 / (60 + rank)`, with
+   `rank` the 1-based position in each target's list. Raw scores are never
+   compared across collections. The reported `score` is the fused score.
+
+4. **Dedup.** Rows with the same `relativePath` and overlapping line ranges
+   collapse into one. The row kept is the best-ranked of the group, its fused
+   score is the sum of the collapsed contributions, and `collections: [...]`
+   names every source collection. Adjacent ranges (lines 1-10 and 11-20) do
+   not collapse.
+
+5. **Limit.** `limit` applies to the merged list, not per target.
+
+Each row carries `project`, `collection` and `collections`. The response adds
+two top-level fields:
+
+- `skipped`: targets pruned by type, each with its reason (`testFile=only`,
+  `documentation=only` or `production filter`);
+- `degraded`: targets that failed, each with the original error `code` and
+  `message` (for example an embedding-model mismatch or a missing collection).
+  The remaining targets still answer. If every target fails, the first error is
+  thrown.
+
+### Groups
+
+A group is a named list of registered project aliases, stored in the registry
+so a search can span several repositories.
+
+- `register_group(name, projects[])` creates or overwrites a group. The name
+  follows the project-alias rule. Every member must be a registered parent
+  project; an unknown member throws `ProjectNotRegisteredError` and nothing is
+  written. An empty list throws `InvalidParameterError`. A group may share a
+  name with a project alias.
+- `unregister_group(name)` removes it and reports whether it existed.
+- `list_projects` without `project` appends `groups` (and renders
+  `Groups: <name> → a, b`).
+
+A member alias that is no longer registered shows up in `degraded` with code
+`PROJECT_NOT_REGISTERED`; the other members still answer.
+
 ## CLI Commands
 
 The same operations are available from the shell, useful in scripts and CI.

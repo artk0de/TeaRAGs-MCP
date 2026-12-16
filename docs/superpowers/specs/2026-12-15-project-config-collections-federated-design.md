@@ -512,3 +512,20 @@ On the `tea-rags` self-index, managed llama-server:
    both, tagged; `get_index_status` is clean for both collections.
 4. Edit `config.yml`'s model: live search keeps working and prints the drift
    warning; no guard error.
+
+## Delivery deltas (part 2b/3)
+
+Where the delivery plan
+(`docs/superpowers/plans/2026-12-17-collections-cli-and-federated-search.md`)
+refines this spec:
+
+- `tea-rags collections suggest` thresholds are fixed constants: `docs` needs 10
+  Markdown files, `agent-docs` 2 `CLAUDE.md` / `AGENTS.md` files, `tests` 20
+  test files; the backend / frontend split takes top-level directories holding
+  at least 20% of the code lines whose majority languages differ (each majority
+  at least 60% of the directory's code lines).
+- `tea-rags collections remove` purges the child's index data and registry entry
+  by default; `--keep-data` keeps both. It also resolves orphans.
+- Child-name compatibility: next to a project, a raw `collectionName` of the
+  parent or of one of its children is accepted unchanged alongside the declared
+  child names.

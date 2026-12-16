@@ -261,6 +261,49 @@ To index one collection, pass `collection` to the MCP tool or use the CLI flag:
 tea-rags index-codebase --project <alias> --collection agent-docs
 ```
 
+### Managing collections from the CLI
+
+`tea-rags collections` edits `collections.yml` and reports the state of each
+collection. Every subcommand takes `--json`.
+
+```bash
+tea-rags collections list <alias>
+tea-rags collections suggest <alias|path>
+tea-rags collections add <alias> <name> --type docs --description "Docs" \
+  --include "**/*.md" --exclude "**/CLAUDE.md"
+tea-rags collections remove <alias> <name> [--keep-data]
+```
+
+- `list` joins the declarations in `collections.yml` with the registered child
+  entries. Each row shows name, type, description, include globs, files, chunks
+  and indexed-at time, plus a state: `indexed`, `declared` (in the file, not yet
+  indexed) or `orphan` (registered, no longer declared).
+- `suggest` scans the files the project admits and proposes collections that
+  are not declared yet. It proposes:
+  - `docs`: at least 10 Markdown files, agent files excluded;
+  - `agent-docs`: at least 2 `CLAUDE.md` / `AGENTS.md` files;
+  - `tests`: at least 20 test files, matched by the test conventions of every
+    language present;
+  - a backend / frontend split: one collection per top-level directory that
+    holds at least 20% of the code lines, when two or more such directories
+    have different majority languages (60% or more of their code lines each).
+
+  Each proposal carries a type, an include set, a suggested embedding model and
+  the reason for it. A proposal whose name or include set matches a declared
+  collection is dropped. `suggest` writes nothing.
+
+- `add` appends the declaration with its comments intact (`--type`,
+  `--description`, `--include`, repeatable `--exclude`, `--env K=V`), then
+  prints the follow-up command
+  `tea-rags index-codebase --project <alias> --collection <name>`. It does not
+  index. It never writes `collections.local.yml`.
+- `remove` deletes the declaration, then purges the collection's index data
+  (Qdrant collection, codegraph database, snapshot, stats) and removes the
+  registry entry. `--keep-data` keeps the index data and the registry entry. An
+  orphan (registered but no longer declared) is resolved the same way, which
+  clears the orphan line from `get_index_status`. A name that is neither
+  declared nor registered exits with code 1 and lists the declared names.
+
 ## `tea-rags init`
 
 ```bash
