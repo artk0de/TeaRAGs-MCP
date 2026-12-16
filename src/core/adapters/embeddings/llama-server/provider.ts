@@ -341,6 +341,8 @@ export class LlamaServerEmbeddings implements EmbeddingProvider {
    */
   private reviveBlockedUntil = Number.NEGATIVE_INFINITY;
   private readonly resolveEndpoints?: () => Promise<string[]>;
+  /** The operator-configured peer label; undefined in managed mode. */
+  private readonly configuredPeersLabel: string | undefined;
   private readonly provisioningState?: () => { phase: string; percent?: number } | undefined;
   /** Managed mode: the first endpoint resolve, shared by every call that arrives before it settles. */
   private managedEndpointsInFlight?: Promise<void>;
@@ -396,6 +398,8 @@ export class LlamaServerEmbeddings implements EmbeddingProvider {
     this.downVerdicts = deps.endpointDownVerdicts;
     const { resolveEndpoints } = deps;
     this.resolveEndpoints = resolveEndpoints;
+    // Captured before any managed `replacePeers` can overwrite the pool's peers.
+    this.configuredPeersLabel = resolveEndpoints === undefined ? this.pool.configuredPeersLabel() : undefined;
     this.provisioningState = deps.provisioningState;
     // Managed mode revives by resolving again, through the same single-flight
     // and rearm rules as an external pool's `reviveEndpoints`.
@@ -451,9 +455,13 @@ export class LlamaServerEmbeddings implements EmbeddingProvider {
     return this.pool.primaryUrl();
   }
 
-  /** The configured peer list, comma-joined. */
-  getPrimaryBaseUrl(): string {
-    return this.pool.configuredPeersLabel();
+  /**
+   * The configured peer list, comma-joined; undefined in managed mode. The
+   * managed pool's endpoints replace the pool's peers at run time, but they are
+   * ephemeral ports, never configuration (bd tea-rags-mcp-lfs8e.16).
+   */
+  getPrimaryBaseUrl(): string | undefined {
+    return this.configuredPeersLabel;
   }
 
   getFallbackBaseUrl(): string | undefined {

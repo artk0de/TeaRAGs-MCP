@@ -96,10 +96,12 @@ export interface EmbeddingProvider {
    * Configured PRIMARY base URL — what the operator wired up at startup.
    * Ignores runtime failover state. Used by display/persistence contexts
    * (prime CLI infraHealth, registry write, doctor) that want what was
-   * CONFIGURED, not "which URL we happen to be using right now". Falls
-   * back to `getBaseUrl()` when an implementation doesn't expose it.
+   * CONFIGURED, not "which URL we happen to be using right now". Undefined
+   * when nothing is configured — a managed pool's endpoints are never
+   * configuration (bd tea-rags-mcp-lfs8e.16). Persistence reads it through
+   * `configuredEmbeddingBaseUrl`.
    */
-  getPrimaryBaseUrl?: () => string;
+  getPrimaryBaseUrl?: () => string | undefined;
   /**
    * Configured fallback base URL (Ollama with EMBEDDING_FALLBACK_URL).
    * Returns undefined when none configured or N/A. Surfaced via
@@ -211,4 +213,17 @@ export interface ProviderConfig {
   rateLimitConfig?: RateLimitConfig;
   apiKey?: string;
   baseUrl?: string;
+}
+
+/**
+ * The embedding base URL a registry entry records: what was CONFIGURED. A
+ * provider exposing `getPrimaryBaseUrl` is authoritative — `undefined` there
+ * means nothing is configured (a managed llama-server pool), never "use the
+ * serving endpoint". `getBaseUrl` answers only for a provider without that
+ * accessor (bd tea-rags-mcp-lfs8e.16).
+ */
+export function configuredEmbeddingBaseUrl(
+  provider: Pick<EmbeddingProvider, "getBaseUrl" | "getPrimaryBaseUrl">,
+): string | undefined {
+  return provider.getPrimaryBaseUrl !== undefined ? provider.getPrimaryBaseUrl() : provider.getBaseUrl?.();
 }
