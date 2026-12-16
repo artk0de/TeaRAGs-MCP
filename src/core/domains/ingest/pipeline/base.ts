@@ -286,6 +286,17 @@ export abstract class BaseIndexingPipeline {
   }
 
   /**
+   * The digest `scanProject` would report, without the walk: only the ignore
+   * sources load (status recomputes the routing fingerprint, bd
+   * tea-rags-mcp-fl2q.2.9). A run without scanner overrides is what it matches.
+   */
+  async admissionDigest(absolutePath: string): Promise<string> {
+    const scanner = this.createScanner();
+    await scanner.loadIgnorePatterns(absolutePath);
+    return scanner.admissionDigest();
+  }
+
+  /**
    * The run's files. Ignore patterns always load — enrichment filters with
    * them. A routed run (bd tea-rags-mcp-fl2q.2) skips the walk when handed the
    * project's pre-scanned list, which still passes `FileScanner#accepts`

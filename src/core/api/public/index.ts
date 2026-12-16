@@ -116,8 +116,10 @@ export type {
   AddDocumentsRequest,
   DeleteDocumentsRequest,
   // Registry DTOs
+  CollectionCatalogCard,
   ListProjectsRequest,
   ListProjectsResponse,
+  ProjectCollectionsStatus,
   ProjectRegistryAddress,
   StaleProjectEntry,
   StaleProjectPruneReport,

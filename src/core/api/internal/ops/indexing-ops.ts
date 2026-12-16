@@ -820,6 +820,11 @@ export class IndexingOps {
     });
   }
 
+  /** The admission digest `scanProject` reports, without walking the tree (bd tea-rags-mcp-fl2q.2.9). */
+  async admissionDigest(path: string): Promise<string> {
+    return this.indexing.admissionDigest(await validatePath(path));
+  }
+
   /**
    * Resolve once the current run's background enrichment has settled. Lets a
    * short-lived caller (the CLI worker) keep its process alive until every

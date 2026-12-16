@@ -1,5 +1,10 @@
 /** Pure project renderers; importing them must not initialize backend adapters. */
-import type { CollectionContentType } from "../../contracts/types/project-config.js";
+import {
+  DEFAULT_MAIN_COLLECTION_DESCRIPTION,
+  MAIN_COLLECTION_NAME,
+  type CollectionContentType,
+} from "../../contracts/types/project-config.js";
+import type { CollectionEntry } from "../../contracts/types/registry.js";
 
 export { formatIndexHolesLine } from "../../contracts/index-holes.js";
 export { formatRustcDriverLine } from "../../contracts/rustc-driver-status.js";
@@ -42,10 +47,52 @@ export function truncateCollectionDescription(text: string, max = 100): string {
   return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
 }
 
-/** `<name> [<type>] — <desc…> · <files> files · <model>`; files omitted when unknown. */
+/**
+ * `<name> [<type>] — <desc…> · <files> files · <chunks> chunks · <model> · indexed <freshness>`;
+ * files, chunks and freshness are omitted when the row does not carry them.
+ */
 export function formatCollectionCatalogLine(row: CollectionCatalogRow, maxDescription = 100): string {
   const parts = [truncateCollectionDescription(row.description, maxDescription)];
   if (row.files !== undefined) parts.push(`${row.files} files`);
+  if (row.chunks !== undefined) parts.push(`${row.chunks} chunks`);
   parts.push(row.model);
+  if (row.freshness !== undefined) parts.push(`indexed ${row.freshness}`);
   return `${row.name} [${row.type}] — ${parts.join(" · ")}`;
+}
+
+/** Tail of a capped catalog: where the dropped rows are read. */
+export function formatCollectionCatalogMore(dropped: number): string {
+  return `+${dropped} more — list_projects(project, collection: "<name>")`;
+}
+
+/**
+ * Catalog rows of a project from its registry entries alone: `main` (the
+ * parent) plus every child, sorted by files desc, ties by name in code-unit
+ * order.
+ */
+export function collectionCatalogRowsOf(
+  parent: CollectionEntry,
+  children: readonly CollectionEntry[],
+): CollectionCatalogRow[] {
+  return [parent, ...children].map(collectionCatalogRowOf).sort(compareCatalogRows);
+}
+
+/** One registry entry as a catalog row: a child by its declared name, the parent as `main`. */
+export function collectionCatalogRowOf(entry: CollectionEntry): CollectionCatalogRow {
+  const isChild = entry.parent !== undefined;
+  return {
+    name: isChild ? (entry.childName ?? entry.collectionName) : MAIN_COLLECTION_NAME,
+    type: entry.collectionType ?? (isChild ? "other" : "code"),
+    description: entry.description ?? (isChild ? "" : DEFAULT_MAIN_COLLECTION_DESCRIPTION),
+    model: entry.embeddingModel,
+    ...(entry.filesCount !== undefined ? { files: entry.filesCount } : {}),
+    chunks: entry.chunksCount,
+    freshness: entry.indexedAt,
+  };
+}
+
+function compareCatalogRows(a: CollectionCatalogRow, b: CollectionCatalogRow): number {
+  const byFiles = (b.files ?? 0) - (a.files ?? 0);
+  if (byFiles !== 0) return byFiles;
+  return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
 }

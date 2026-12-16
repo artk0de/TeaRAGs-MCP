@@ -66,8 +66,10 @@ export type { WorkingTreeFloor, WorkingTreeIndexTarget, WorkingTreeMarker, Worki
 
 export type {
   // Registry
+  CollectionCatalogCard,
   ListProjectsRequest,
   ListProjectsResponse,
+  ProjectCollectionsStatus,
   ProjectRegistryAddress,
   StaleProjectEntry,
   StaleProjectPruneReport,

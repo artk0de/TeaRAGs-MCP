@@ -6,11 +6,13 @@ import { validatePath, validatePathSync } from "../../../adapters/filesystem/pat
 import type { QdrantManager } from "../../../adapters/qdrant/client.js";
 import type { QdrantPointReader } from "../../../adapters/qdrant/ports.js";
 import { chunkPointsFilter } from "../../../adapters/qdrant/service-points.js";
+import { MAIN_COLLECTION_NAME } from "../../../contracts/types/project-config.js";
 import {
   PROJECT_LISTING_COMPACT_FIELDS,
   PROJECT_NAME_RE,
   type ProjectListingRow,
 } from "../../../contracts/types/registry.js";
+import type { Distributions } from "../../../contracts/types/trajectory.js";
 import { isCollectionBuildInFlight } from "../../../domains/ingest/infra/index.js";
 import {
   applyOperatorEnvPinEdit,
@@ -29,6 +31,7 @@ import {
 import { ConfigError } from "../../../primitives/errors/index.js";
 import { resolveCollectionName } from "../../../primitives/ids/index.js";
 import type {
+  CollectionCatalogCard,
   ListProjectsRequest,
   ListProjectsResponse,
   ProjectRegistryAddress,
@@ -45,6 +48,13 @@ import {
   ProjectNotRegisteredError,
   ProjectPathAlreadyRegisteredError,
 } from "../../public/errors.js";
+import {
+  collectionCatalogRowOf,
+  collectionCatalogRowsOf,
+  formatCappedLines,
+  formatCollectionCatalogLine,
+  formatCollectionCatalogMore,
+} from "../../public/project-format.js";
 
 /** A registry entry reduced to the compact `list_projects` fields; absent fields stay absent. */
 function toListingRow(projectInfo: ProjectInfo): ProjectListingRow {
@@ -102,6 +112,23 @@ export interface ProjectRegistryOpsDeps {
    * (`assertRegistryEnvValueParses`). Left out, only key-level validation runs.
    */
   validateEnvValue?: (key: string, value: string) => void;
+  /** A collection's persisted stats distributions (StatsCache), null when none — the catalog card reads it. */
+  readDistributions?: (collectionName: string) => Distributions | null;
+}
+
+/** `list_projects` collections block budget (spec §4 "Collection catalog for agents"). */
+const COLLECTION_CATALOG_MAX_CHARS = 1500;
+/** Languages a collection card lists. */
+const COLLECTION_CARD_TOP_LANGUAGES = 5;
+
+/** Top languages by share of chunks, in whole percent, largest first (ties by name). */
+function languageShares(language: Record<string, number>): { language: string; percent: number }[] {
+  const total = Object.values(language).reduce((sum, n) => sum + n, 0);
+  if (total <= 0) return [];
+  return Object.entries(language)
+    .sort(([a, x], [b, y]) => y - x || (a < b ? -1 : a > b ? 1 : 0))
+    .slice(0, COLLECTION_CARD_TOP_LANGUAGES)
+    .map(([name, chunks]) => ({ language: name, percent: Math.round((chunks / total) * 100) }));
 }
 
 const REGISTRY_ENV_KEYS: ReadonlySet<string> = new Set(REGISTRY_ENV_ALLOWLIST);
@@ -458,10 +485,18 @@ export class ProjectRegistryOps {
   async listing(request: ListProjectsRequest): Promise<ListProjectsResponse> {
     const entries = this.deps.registry.list();
     if (request.project === undefined) {
+      if (request.collection !== undefined) {
+        throw new InvalidParameterError("collection", "names a collection of a project — pass project too");
+      }
       return { projects: entries.map(toListingRow) };
     }
     const entry = entries.find((e) => e.name === request.project);
-    if (entry) return { projects: [entry] };
+    if (entry) {
+      const children = this.deps.registry.childrenOf(entry.collectionName);
+      if (request.collection !== undefined) return this.collectionCard(entry, children, request.collection);
+      if (children.length === 0) return { projects: [entry] };
+      return { projects: [entry], collections: this.collectionCatalog(entry, children) };
+    }
     const aliases = entries.map((e) => e.name).filter((n): n is string => typeof n === "string" && n.length > 0);
     return {
       projects: [],
@@ -471,6 +506,45 @@ export class ProjectRegistryOps {
         suggestions: nearestAliases(request.project, aliases),
       },
     };
+  }
+
+  /** The collections block: one row per collection, `main` included, sorted by files, capped. */
+  private collectionCatalog(parent: CollectionEntry, children: CollectionEntry[]): string {
+    const lines = collectionCatalogRowsOf(parent, children).map((row) => formatCollectionCatalogLine(row));
+    return formatCappedLines(lines, { maxChars: COLLECTION_CATALOG_MAX_CHARS, more: formatCollectionCatalogMore });
+  }
+
+  /** One collection's card; an unknown name answers `unknownCollection` with the project's collection names. */
+  private collectionCard(parent: CollectionEntry, children: CollectionEntry[], name: string): ListProjectsResponse {
+    const target = name === MAIN_COLLECTION_NAME ? parent : children.find((child) => child.childName === name);
+    if (!target) {
+      const names = [MAIN_COLLECTION_NAME, ...children.map((child) => child.childName ?? child.collectionName)];
+      return {
+        projects: [],
+        empty: {
+          reason: "unknownCollection",
+          message: `Project "${parent.name ?? parent.collectionName}" has no collection "${name}". Retry with one of the suggestions.`,
+          suggestions: names.slice(0, MAX_ALIAS_SUGGESTIONS),
+        },
+      };
+    }
+    const row = collectionCatalogRowOf(target);
+    const distributions = this.deps.readDistributions?.(target.collectionName) ?? null;
+    const languages = distributions ? languageShares(distributions.language) : [];
+    const card: CollectionCatalogCard = {
+      name: row.name,
+      collectionName: target.collectionName,
+      type: row.type,
+      description: row.description,
+      model: row.model,
+      ...(row.files !== undefined ? { files: row.files } : {}),
+      chunks: target.chunksCount,
+      indexedAt: target.indexedAt,
+      ...(target.scope ? { include: target.scope.include, exclude: target.scope.exclude } : {}),
+      ...(languages.length > 0 ? { languages } : {}),
+      ...(distributions?.topDirs ? { topDirs: distributions.topDirs } : {}),
+    };
+    return { projects: [], collection: card };
   }
 
   /**

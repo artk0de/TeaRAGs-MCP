@@ -3,11 +3,39 @@
  */
 
 import type { EmptyAnswerExplanation } from "../../../contracts/types/empty-answer.js";
+import type { CollectionContentType } from "../../../contracts/types/project-config.js";
 import type { ProjectInfo, ProjectListingRow } from "../../../contracts/types/registry.js";
 
-/** `list_projects` request — `project` narrows the answer to that one alias. */
+/**
+ * `list_projects` request — `project` narrows the answer to that one alias;
+ * `collection` (with `project` only) to one sub-collection's card.
+ */
 export interface ListProjectsRequest {
   project?: string;
+  collection?: string;
+}
+
+/**
+ * One collection's full card (`list_projects(project, collection)`): what it
+ * holds, read from the registry and the collection's index stats — never a scan.
+ */
+export interface CollectionCatalogCard {
+  /** Declared name; `main` for the project's own collection. */
+  name: string;
+  collectionName: string;
+  type: CollectionContentType;
+  description: string;
+  model: string;
+  files?: number;
+  chunks: number;
+  indexedAt: string;
+  /** Routing globs; absent on `main` (it holds the remainder). */
+  include?: string[];
+  exclude?: string[];
+  /** Top languages by share of the collection's chunks, in whole percent. */
+  languages?: { language: string; percent: number }[];
+  /** Largest top-level directories by file count. */
+  topDirs?: { dir: string; files: number }[];
 }
 
 /**
@@ -17,7 +45,24 @@ export interface ListProjectsRequest {
  */
 export interface ListProjectsResponse {
   projects: (ProjectListingRow | ProjectInfo)[];
+  /** With `project` whose project has sub-collections: one capped text row per collection, `main` included. */
+  collections?: string;
+  /** With `project` + `collection`: that collection's card. */
+  collection?: CollectionCatalogCard;
   empty?: EmptyAnswerExplanation;
+}
+
+/**
+ * Sub-collection state of a project, for `get_index_status`: each registered
+ * child, the orphans (registered, no longer declared) and whether any routing
+ * stamp differs from the fingerprint of the current declarations.
+ */
+export interface ProjectCollectionsStatus {
+  /** The parent's alias — addresses the commands the report prints. */
+  alias: string;
+  children: { name: string; filesCount?: number; indexedAt: string; routingChanged: boolean }[];
+  orphans: string[];
+  routingChanged: boolean;
 }
 
 /**

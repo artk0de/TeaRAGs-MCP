@@ -317,6 +317,11 @@ export class IngestFacade {
     return this.indexingOps.scanProject(path, options);
   }
 
+  /** The admission digest `scanProject` reports, without the walk (bd tea-rags-mcp-fl2q.2.9). */
+  async admissionDigest(path: string): Promise<string> {
+    return this.indexingOps.admissionDigest(path);
+  }
+
   /** Resolve once the current run's background enrichment has settled (CLI worker). */
   async whenEnrichmentComplete(): Promise<void> {
     return this.indexingOps.whenEnrichmentComplete();

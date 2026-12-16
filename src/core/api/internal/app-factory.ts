@@ -70,6 +70,7 @@ import type { DocumentOps } from "./ops/document-ops.js";
 import type { NamingLexiconOps } from "./ops/naming-lexicon-ops.js";
 import type { OntologyReportOps } from "./ops/ontology-report-ops.js";
 import type { ProjectCollectionsIndexOps } from "./ops/project-collections-index-ops.js";
+import type { ProjectCollectionsStatusOps } from "./ops/project-collections-status-ops.js";
 import type { ProjectRegistryOps } from "./ops/project-registry-ops.js";
 import { reviewSectionIds as reviewSectionIdsValue } from "./ops/review-sections/index.js";
 import type { TracePathOps } from "./ops/trace-path-ops.js";
@@ -122,6 +123,11 @@ export interface AppDeps {
    * is single-collection.
    */
   projectCollectionsIndexOps?: Pick<ProjectCollectionsIndexOps, "appliesTo" | "run" | "whenEnrichmentComplete">;
+  /**
+   * Sub-collection state an indexed status carries (bd tea-rags-mcp-fl2q.2.9).
+   * Composed by bootstrap. Omitted → no status carries `subCollections`.
+   */
+  projectCollectionsStatusOps?: Pick<ProjectCollectionsStatusOps, "statusOf">;
   /**
    * The base index a working-tree path is read against (live D10, bd
    * tea-rags-mcp-xi2r9): `getIndexStatus` of a linked worktree answers with
@@ -420,7 +426,10 @@ async function readIndexStatus(path: string, deps: AppDeps, ingest: IngestFacade
   const target = await deps.workingTreeIndexOf?.(path);
   const indexPath = target?.indexPath ?? path;
   const facadeForPath = await (deps.ingestForPath?.(indexPath) ?? ingest);
-  const status = await facadeForPath.getIndexStatus(indexPath);
+  const own = await facadeForPath.getIndexStatus(indexPath);
+  const subCollections =
+    own.status === "indexed" ? await deps.projectCollectionsStatusOps?.statusOf(indexPath) : undefined;
+  const status = subCollections ? { ...own, subCollections } : own;
   if (!target) return status;
   return { ...status, indexPath, ...(target.workingTree ? { workingTree: target.workingTree } : {}) };
 }

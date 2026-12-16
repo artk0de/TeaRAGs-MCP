@@ -28,6 +28,7 @@ import type {
   SkippedFilesSummary,
 } from "../../../types.js";
 import type { CollectionIdentifier } from "./common.js";
+import type { ProjectCollectionsStatus } from "./registry.js";
 import type { WorkingTreeMarker } from "./working-tree.js";
 
 // Re-export the enrichment progress contract on the public surface so cli/mcp
@@ -324,6 +325,8 @@ export interface IndexStatus {
   indexPath?: string;
   /** The working tree's marker beside `indexPath` (bd tea-rags-mcp-xi2r9). */
   workingTree?: WorkingTreeMarker;
+  /** Sub-collection state of an indexed project that has children or declarations (bd tea-rags-mcp-fl2q.2.9). */
+  subCollections?: ProjectCollectionsStatus;
   /** Current indexing status */
   status: IndexingStatus;
   collectionName?: string;

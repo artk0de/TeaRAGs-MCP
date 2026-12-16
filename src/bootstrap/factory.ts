@@ -82,6 +82,7 @@ import {
   OntologyReportOps,
   pipelineLog,
   ProjectCollectionsIndexOps,
+  ProjectCollectionsStatusOps,
   ProjectRegistryOps,
   QuarantineStore,
   readPayloadFileCommitCounts,
@@ -1654,6 +1655,11 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
       ingestForMain: async (path, runOptions) => projectIngestFactory.forPath(path, runOptions),
       ingestForCollection: async (child, runOptions) => projectIngestFactory.forCollection(child, runOptions),
     }),
+    projectCollectionsStatusOps: new ProjectCollectionsStatusOps({
+      registry: collectionRegistry,
+      readCollections: (root) => new ProjectConfigDir(root).readCollections(),
+      admissionDigest: async (root) => (await projectIngestFactory.forPath(root)).admissionDigest(root),
+    }),
     workingTreeIndexOf: async (path) => explore.workingTreeIndexOf(path),
     explore,
     reranker: composition.reranker,
@@ -2283,6 +2289,8 @@ async function createIngestSection(deps: {
     qdrant: infra.qdrant,
     embeddings: infra.embeddings,
     snapshotDir: config.paths.snapshots,
+    readDistributions: (collectionName) =>
+      new StatsCache(config.paths.snapshots).load(collectionName)?.distributions ?? null,
   });
   const worktreeProvisioner = new WorktreeProvisioner({
     registry: collectionRegistry,

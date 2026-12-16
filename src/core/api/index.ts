@@ -92,6 +92,7 @@ export type { DocumentOps } from "./internal/ops/document-ops.js";
 export { NamingLexiconOps } from "./internal/ops/naming-lexicon-ops.js";
 export { OntologyReportOps, ontologyLanguageProfiles } from "./internal/ops/ontology-report-ops.js";
 export { ProjectCollectionsIndexOps } from "./internal/ops/project-collections-index-ops.js";
+export { ProjectCollectionsStatusOps } from "./internal/ops/project-collections-status-ops.js";
 export { ProjectRegistryOps } from "./internal/ops/project-registry-ops.js";
 export { ProjectConfigOps } from "./internal/ops/project-config-ops.js";
 export type { ProjectConfigInitDeps, ProjectConfigInitResult } from "./internal/ops/project-config-ops.js";

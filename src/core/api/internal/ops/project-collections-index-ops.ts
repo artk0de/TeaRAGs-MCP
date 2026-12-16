@@ -174,7 +174,7 @@ export class ProjectCollectionsIndexOps {
     progressCallback?: ProgressCallback,
     enrichmentProgress?: EnrichmentProgressCallback,
   ): Promise<IndexStats> {
-    const route: CollectionRouteSpec = { kind: "remainder", childScopes: config.collections.map(scopeOf) };
+    const route = mainRouteOf(config);
     this.runnersUsed.add(runner);
     const registryExtras: CollectionRunRegistryExtras = {
       description: config.main.description,
@@ -210,7 +210,7 @@ export class ProjectCollectionsIndexOps {
         { mode },
       );
       this.runnersUsed.add(runner);
-      const route: CollectionRouteSpec = { kind: "child", scope: scopeOf(declaration) };
+      const route = childRouteOf(declaration);
       const registryExtras: CollectionRunRegistryExtras = {
         parent: parent.collectionName,
         childName: declaration.name,
@@ -262,6 +262,16 @@ function scanOverridesOf(options: IndexOptions): Pick<IndexOptions, "extensions"
     ...(options.extensions ? { extensions: options.extensions } : {}),
     ...(options.ignorePatterns ? { ignorePatterns: options.ignorePatterns } : {}),
   };
+}
+
+/** Main's route: the admitted set minus every declared child scope. Status recomputes its fingerprint from it. */
+export function mainRouteOf(config: CollectionsConfig): CollectionRouteSpec {
+  return { kind: "remainder", childScopes: config.collections.map(scopeOf) };
+}
+
+/** A declared child's route: its own scope. */
+export function childRouteOf(declaration: CollectionDeclaration): CollectionRouteSpec {
+  return { kind: "child", scope: scopeOf(declaration) };
 }
 
 function scopeOf(declaration: CollectionDeclaration): CollectionScope {

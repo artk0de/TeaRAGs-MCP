@@ -5,6 +5,9 @@ import type {
   OptimizerRecoveryTarget,
 } from "../../../core/api/public/index.js";
 import {
+  formatCappedLines,
+  formatCollectionCatalogLine,
+  formatCollectionCatalogMore,
   formatIndexHolesLine,
   formatLlamaServerPoolHealthLine,
   formatRustcDriverLine,
@@ -18,6 +21,10 @@ type InfraHealth = NonNullable<IndexStatus["infraHealth"]>;
 type EnrichmentMap = NonNullable<IndexStatus["enrichment"]>;
 
 const STALE_THRESHOLD_MS = 24 * 60 * 60 * 1000;
+
+/** Prime's collection-line budget (spec §4 "Collection catalog for agents"). */
+const DIGEST_COLLECTION_MAX_LINES = 8;
+const DIGEST_COLLECTION_MAX_CHARS = 800;
 
 /**
  * The agent-facing digest (`tea-rags://project/<alias>/digest`, SessionStart
@@ -48,7 +55,20 @@ export function formatAgentDigest(
   } else {
     lines.push(...formatAgentFreshnessLines({ ...data, status: data.status }, alias, now));
   }
+  if (data.collections && data.collections.length > 0) lines.push(formatDigestCollectionLines(data.collections));
   return `${lines.join("\n")}\n`;
+}
+
+/** `<name> [<type>] — <description> · <files> files · <model>` per collection, capped with the more-tail. */
+function formatDigestCollectionLines(rows: NonNullable<ProjectDigestData["collections"]>): string {
+  const lines = rows.map(({ name, type, description, model, files }) =>
+    formatCollectionCatalogLine({ name, type, description, model, ...(files !== undefined ? { files } : {}) }),
+  );
+  return formatCappedLines(lines, {
+    maxLines: DIGEST_COLLECTION_MAX_LINES,
+    maxChars: DIGEST_COLLECTION_MAX_CHARS,
+    more: formatCollectionCatalogMore,
+  });
 }
 
 /** Freshness lines that carry an action; a fresh, drift-free index prints none. */
