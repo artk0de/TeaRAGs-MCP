@@ -53,6 +53,7 @@ export {
   pickRegistryEntry,
   pickRegistryEnvSeed,
   replayableRegistryEnv,
+  registryStampOf,
   resolveProjectEnv,
   resolveRegistryEnv,
 } from "./env-resolution.js";

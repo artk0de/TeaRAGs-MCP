@@ -217,7 +217,7 @@ export function outerEnvForRegistryEntry(
  * (`entry.env`; legacy entries stored it as `entry.tuning`). The Qdrant backend
  * is left to `resolveRegistryEnv`, which weighs it separately.
  */
-function registryStampOf(entry: CollectionEntry): Record<string, string> {
+export function registryStampOf(entry: CollectionEntry): Record<string, string> {
   const stamp: Record<string, string> = { ...replayableRegistryEnv(entry) };
   if (entry.embeddingModel) stamp.EMBEDDING_MODEL = entry.embeddingModel;
   if (entry.embeddingBaseUrl) stamp.EMBEDDING_BASE_URL = entry.embeddingBaseUrl;

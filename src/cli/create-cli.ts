@@ -6,6 +6,7 @@ import { autoUpdateCommand } from "./commands/auto-update.js";
 import { callCommand } from "./commands/call.js";
 import { doctorCommand } from "./commands/doctor.js";
 import { indexCodebaseCommand } from "./commands/index-codebase.js";
+import { initCommand } from "./commands/init.js";
 import { llamaServerCommand } from "./commands/llama-server.js";
 import { primeCommand } from "./commands/prime.js";
 import { projectCommand } from "./commands/project.js";
@@ -36,6 +37,7 @@ export function createCli(argv?: string[]): ReturnType<typeof yargs> {
     .command(updateCommand)
     .command(projectCommand)
     .command(projectsCommand)
+    .command(initCommand)
     .command(worktreeCommand)
     .command(doctorCommand)
     .command(qdrantCommand)
