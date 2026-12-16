@@ -54,6 +54,8 @@ function harness(opts: {
   failMain?: Error;
   enrichmentWait?: Record<string, () => Promise<void>>;
   mainAdmits?: string[];
+  /** Main's run: this run's created chunks vs the registry's recorded total. */
+  mainRun?: { chunksCreated: number; registryChunksCount: number };
 }): Harness {
   const entries = new Map<string, CollectionEntry>();
   if (opts.mainRegistered !== false) entries.set(MAIN, entry({ collectionName: MAIN }));
@@ -68,8 +70,14 @@ function harness(opts: {
         calls.push({ target, mode, options });
         if (target === MAIN) {
           if (opts.failMain) throw opts.failMain;
-          entries.set(MAIN, entry({ collectionName: MAIN }));
-          return stats({ filesRouted: 10, chunksCreated: 40 });
+          entries.set(
+            MAIN,
+            entry({
+              collectionName: MAIN,
+              ...(opts.mainRun ? { chunksCount: opts.mainRun.registryChunksCount } : {}),
+            }),
+          );
+          return stats({ filesRouted: 10, chunksCreated: opts.mainRun?.chunksCreated ?? 40 });
         }
         const childName = target.slice(`${MAIN}__`.length);
         const failure = opts.failChild?.[childName];
@@ -292,6 +300,12 @@ describe("ProjectCollectionsIndexOps", () => {
     releaseDocs();
     await wait;
     expect(settled).toBe(true);
+  });
+
+  it("reports a collection's total chunks from the registry, not the run's created count", async () => {
+    const h = harness({ mainRun: { chunksCreated: 0, registryChunksCount: 61880 } });
+    const result = await h.ops.run(ROOT);
+    expect(result.collections?.[0]).toMatchObject({ collection: "main", chunksCount: 61880 });
   });
 
   describe("appliesTo", () => {

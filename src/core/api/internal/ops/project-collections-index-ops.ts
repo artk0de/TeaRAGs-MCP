@@ -116,7 +116,7 @@ export class ProjectCollectionsIndexOps {
         progressCallback,
         enrichmentProgress,
       );
-      outcomes.push(outcomeOf(MAIN_COLLECTION_NAME, this.mainAlias(root), mainStats));
+      outcomes.push(this.outcomeOf(MAIN_COLLECTION_NAME, this.mainAlias(root), mainStats));
     }
 
     const parent = this.deps.registry.findByPath(root);
@@ -162,6 +162,16 @@ export class ProjectCollectionsIndexOps {
   /** Main's logical alias: the registry entry claiming `root`, else its path hash (the one owner decides). */
   private mainAlias(root: string): CollectionAlias {
     return collectionAliasOfRegistryEntry(resolveCollection(this.deps.registry, { path: root }));
+  }
+
+  /**
+   * The outcome's `chunksCount` is the collection's TOTAL after the run, read
+   * from its registry entry (the pipeline records a point count there). The
+   * run's own `chunksCreated` is "created this run" — 0 for an incremental run
+   * that touched nothing — so it is only the fallback when no entry exists.
+   */
+  private outcomeOf(collection: string, collectionName: string, stats: IndexStats): CollectionIndexOutcome {
+    return outcomeOf(collection, collectionName, stats, this.deps.registry.get(collectionName)?.chunksCount);
   }
 
   private async runMain(
@@ -225,7 +235,7 @@ export class ProjectCollectionsIndexOps {
         progressCallback,
         enrichmentProgress,
       );
-      return { outcome: outcomeOf(declaration.name, targetCollection, stats), stats };
+      return { outcome: this.outcomeOf(declaration.name, targetCollection, stats), stats };
     } catch (error) {
       const typed = error instanceof TeaRagsError ? error : new UnknownError(error);
       return {
@@ -278,13 +288,18 @@ function scopeOf(declaration: CollectionDeclaration): CollectionScope {
   return { include: declaration.include, exclude: declaration.exclude };
 }
 
-function outcomeOf(collection: string, collectionName: string, stats: IndexStats): CollectionIndexOutcome {
+function outcomeOf(
+  collection: string,
+  collectionName: string,
+  stats: IndexStats,
+  totalChunks: number | undefined,
+): CollectionIndexOutcome {
   return {
     collection,
     collectionName,
     status: stats.status,
     filesRouted: stats.filesRouted ?? stats.filesScanned,
-    chunksCount: stats.chunksCreated,
+    chunksCount: totalChunks ?? stats.chunksCreated,
   };
 }
 
