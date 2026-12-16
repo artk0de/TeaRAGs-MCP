@@ -17,7 +17,7 @@
  * `GITHUB_OUTPUT` is set, `has_updates` / `has_failures` are appended to it.
  */
 
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -27,7 +27,8 @@ export type UpstreamSource =
   | { kind: "npm"; packageName: string; distTags: readonly string[] }
   | { kind: "github-release"; repo: string }
   | { kind: "rustup-nightly" }
-  | { kind: "huggingface"; repo: string };
+  | { kind: "huggingface"; repo: string }
+  | { kind: "crates-io"; crateName: string };
 
 export interface UpstreamPin {
   dependency: string;
@@ -65,6 +66,8 @@ const QDRANT_VERSION_FILE = ".qdrant-required-version";
 const PACKAGE_JSON = "package.json";
 const LLAMA_CPP_MANIFEST = "src/core/adapters/llama-server/install/llama-cpp-manifest.generated.ts";
 const RUSTC_DRIVER_PIN = "src/core/adapters/rustc-driver/pin.ts";
+const RUSTC_DRIVER_CARGO_TOML = "native/tea-rags-rustc-driver/Cargo.toml";
+const RUSTC_PLUGIN_CRATE = "rustc_plugin";
 const MODEL_CATALOG = "src/core/adapters/embeddings/model-catalog.ts";
 
 const RUSTUP_NIGHTLY_MANIFEST = "https://static.rust-lang.org/dist/channel-rust-nightly.toml";
@@ -193,6 +196,54 @@ function collectGgufPins(repoRoot: string): UpstreamPin[] {
   return pins;
 }
 
+/** The exact `=<version>` pins of one crate in `[dependencies]` / `[build-dependencies]` of a Cargo manifest. */
+function exactCratePins(manifest: string, crateName: string): { section: string; version: string }[] {
+  const pins: { section: string; version: string }[] = [];
+  let section = "";
+  for (const line of manifest.split("\n")) {
+    const header = /^\s*\[([^\]]+)\]\s*$/.exec(line);
+    if (header?.[1] !== undefined) {
+      section = header[1].trim();
+      continue;
+    }
+    if (section !== "dependencies" && section !== "build-dependencies") continue;
+    const version = new RegExp(`^\\s*${crateName}\\s*=\\s*(?:"=([^"]+)"|\\{[^}]*version\\s*=\\s*"=([^"]+)")`).exec(
+      line,
+    );
+    const exact = version?.[1] ?? version?.[2];
+    if (exact !== undefined) pins.push({ section, version: exact });
+  }
+  return pins;
+}
+
+/**
+ * The `rustc_plugin` crate pin of the rustc driver. Its releases are tied to a
+ * nightly date, so it moves with `RUSTC_DRIVER_TOOLCHAIN_PIN`. A repo without
+ * the driver manifest (no native/ tree) has no such pin; a manifest that exists
+ * but lacks or desyncs the pin is a defect and throws.
+ */
+function collectCratePins(repoRoot: string): UpstreamPin[] {
+  if (!existsSync(join(repoRoot, RUSTC_DRIVER_CARGO_TOML))) return [];
+  const pins = exactCratePins(readPinSource(repoRoot, RUSTC_DRIVER_CARGO_TOML), RUSTC_PLUGIN_CRATE);
+  const versions = new Set(pins.map((pin) => pin.version));
+  if (pins.length === 0) {
+    throw new Error(`Pin source ${RUSTC_DRIVER_CARGO_TOML} has no exact \`${RUSTC_PLUGIN_CRATE} = "=<version>"\` pin`);
+  }
+  if (versions.size > 1) {
+    const detail = pins.map((pin) => `[${pin.section}] ${pin.version}`).join(" vs ");
+    throw new Error(`${RUSTC_DRIVER_CARGO_TOML}: ${RUSTC_PLUGIN_CRATE} pins differ (${detail})`);
+  }
+  return [
+    {
+      dependency: RUSTC_PLUGIN_CRATE,
+      pinned: pins[0]?.version ?? "",
+      pinSource: RUSTC_DRIVER_CARGO_TOML,
+      upstream: { kind: "crates-io", crateName: RUSTC_PLUGIN_CRATE },
+      breakingRisk: "must publish for the rustc driver toolchain nightly date; moves together with that pin",
+    },
+  ];
+}
+
 /** Every watched pin, each read from its single source under `repoRoot`. */
 export function collectPins(repoRoot: string): UpstreamPin[] {
   return [
@@ -221,6 +272,7 @@ export function collectPins(repoRoot: string): UpstreamPin[] {
       upstream: { kind: "rustup-nightly" },
       breakingRisk: "nightly compiler API used by the rustc driver (rustc_plugin must publish for the new date)",
     },
+    ...collectCratePins(repoRoot),
     ...collectNpmPins(repoRoot),
     ...collectGgufPins(repoRoot),
   ];
@@ -352,6 +404,21 @@ async function latestHuggingFaceRevision(repo: string, deps: UpstreamLookupDeps)
   return { version: model.sha, releasedAt: isoDay(model.lastModified) };
 }
 
+async function latestCratesIoVersion(crateName: string, deps: UpstreamLookupDeps): Promise<UpstreamRelease> {
+  const response = await getResponse(`https://crates.io/api/v1/crates/${crateName}`, deps, {
+    accept: "application/json",
+  });
+  const body = (await response.json()) as {
+    crate?: { max_version?: unknown };
+    versions?: { num?: unknown; created_at?: unknown }[];
+  };
+  // `max_version` is the highest SemVer including prereleases (`max_stable_version` is the stable-only one).
+  const version = body.crate?.max_version;
+  if (typeof version !== "string") throw new Error(`no max_version for crate ${crateName}`);
+  const entry = body.versions?.find((candidate) => candidate.num === version);
+  return { version, releasedAt: isoDay(entry?.created_at) };
+}
+
 /** The newest upstream release of one pin. Rejects on any HTTP or shape failure. */
 export async function lookupLatestRelease(pin: UpstreamPin, deps: UpstreamLookupDeps): Promise<UpstreamRelease> {
   switch (pin.upstream.kind) {
@@ -363,6 +430,8 @@ export async function lookupLatestRelease(pin: UpstreamPin, deps: UpstreamLookup
       return latestRustupNightly(deps);
     case "huggingface":
       return latestHuggingFaceRevision(pin.upstream.repo, deps);
+    case "crates-io":
+      return latestCratesIoVersion(pin.upstream.crateName, deps);
   }
 }
 

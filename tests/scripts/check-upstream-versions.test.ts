@@ -520,3 +520,149 @@ describe("external pin guard", () => {
     expect(pins.find((p) => p.dependency === "llama.cpp")?.pinned).toMatch(/^b\d+$/);
   });
 });
+
+// ---------------------------------------------------------------------------
+// crates.io — the `rustc_plugin` crate (bd kle2m)
+// ---------------------------------------------------------------------------
+
+const DRIVER_CARGO_TOML = "native/tea-rags-rustc-driver/Cargo.toml";
+const CRATES_IO_RUSTC_PLUGIN = "https://crates.io/api/v1/crates/rustc_plugin";
+
+function cargoManifest(dependencyVersion: string, buildDependencyVersion: string = dependencyVersion): string {
+  return [
+    "[package]",
+    'name = "tea-rags-rustc-driver"',
+    "",
+    "[dependencies]",
+    `rustc_plugin = "${dependencyVersion}"`,
+    'serde = { version = "1", features = ["derive"] }',
+    "",
+    "[build-dependencies]",
+    `rustc_plugin = "${buildDependencyVersion}"`,
+    "",
+  ].join("\n");
+}
+
+function cratesIoRustcPlugin(maxVersion: string, versions: { num: string; created_at: string }[]): unknown {
+  return { crate: { id: "rustc_plugin", max_version: maxVersion, newest_version: maxVersion }, versions };
+}
+
+const RUSTC_PLUGIN_PIN: UpstreamPin = {
+  dependency: "rustc_plugin",
+  pinned: "0.15.2-nightly-2026-05-01",
+  pinSource: DRIVER_CARGO_TOML,
+  upstream: { kind: "crates-io", crateName: "rustc_plugin" },
+  breakingRisk: "x",
+};
+
+describe("crates.io rustc_plugin pin", () => {
+  let root: string;
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), "upstream-crates-"));
+    writeFixtureRepo(root);
+  });
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it("collects the exact =version pin of rustc_plugin from the driver Cargo.toml", () => {
+    writeRepoFile(root, DRIVER_CARGO_TOML, cargoManifest("=0.15.2-nightly-2026-05-01"));
+    const pin = collectPins(root).find((p) => p.dependency === "rustc_plugin");
+    expect(pin).toMatchObject({
+      pinned: "0.15.2-nightly-2026-05-01",
+      pinSource: DRIVER_CARGO_TOML,
+      upstream: { kind: "crates-io", crateName: "rustc_plugin" },
+    });
+    expect(pin?.breakingRisk).toMatch(/rustc driver toolchain/);
+  });
+
+  it("throws when [dependencies] and [build-dependencies] pin different versions", () => {
+    writeRepoFile(root, DRIVER_CARGO_TOML, cargoManifest("=0.15.2-nightly-2026-05-01", "=0.15.1-nightly-2026-05-01"));
+    expect(() => collectPins(root)).toThrow(/rustc_plugin.*differ/i);
+  });
+
+  it("throws when the manifest exists but pins no rustc_plugin", () => {
+    writeRepoFile(root, DRIVER_CARGO_TOML, '[package]\nname = "x"\n\n[dependencies]\nserde = "1"\n');
+    expect(() => collectPins(root)).toThrow(/rustc_plugin/);
+  });
+
+  it("throws when rustc_plugin is declared without an exact = pin", () => {
+    writeRepoFile(root, DRIVER_CARGO_TOML, cargoManifest("0.15.2-nightly-2026-05-01"));
+    expect(() => collectPins(root)).toThrow(/rustc_plugin/);
+  });
+
+  it("reads the real driver Cargo.toml of this repo", () => {
+    const pin = collectPins(REPO_ROOT).find((p) => p.dependency === "rustc_plugin");
+    expect(pin?.upstream).toEqual({ kind: "crates-io", crateName: "rustc_plugin" });
+    expect(pin?.pinned).toMatch(/^\d+\.\d+\.\d+-nightly-\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it("looks the crate up on crates.io with a generic User-Agent and counts prereleases", async () => {
+    const { fetchImpl, requests } = fixtureFetch({
+      [CRATES_IO_RUSTC_PLUGIN]: {
+        json: cratesIoRustcPlugin("0.15.3-nightly-2026-06-10", [
+          { num: "0.15.3-nightly-2026-06-10", created_at: "2026-06-11T08:30:00.000000Z" },
+          { num: "0.15.2-nightly-2026-05-01", created_at: "2026-05-03T23:52:33.653917Z" },
+        ]),
+      },
+    });
+    await expect(lookupLatestRelease(RUSTC_PLUGIN_PIN, { fetchImpl })).resolves.toEqual({
+      version: "0.15.3-nightly-2026-06-10",
+      releasedAt: "2026-06-11",
+    });
+    expect(requests[0]?.url).toBe(CRATES_IO_RUSTC_PLUGIN);
+    expect(requests[0]?.headers["user-agent"]).toBe("tea-rags-upstream-watcher");
+  });
+
+  it("leaves releasedAt empty when versions[] has no entry for the newest version", async () => {
+    const { fetchImpl } = fixtureFetch({
+      [CRATES_IO_RUSTC_PLUGIN]: { json: cratesIoRustcPlugin("0.15.3-nightly-2026-06-10", []) },
+    });
+    await expect(lookupLatestRelease(RUSTC_PLUGIN_PIN, { fetchImpl })).resolves.toEqual({
+      version: "0.15.3-nightly-2026-06-10",
+      releasedAt: "",
+    });
+  });
+
+  it("rejects when the crates.io response carries no max_version", async () => {
+    const { fetchImpl } = fixtureFetch({ [CRATES_IO_RUSTC_PLUGIN]: { json: { crate: {}, versions: [] } } });
+    await expect(lookupLatestRelease(RUSTC_PLUGIN_PIN, { fetchImpl })).rejects.toThrow(/rustc_plugin/);
+  });
+
+  it.each([
+    ["0.15.2-nightly-2026-05-01", "0.15.3-nightly-2026-06-10", "patch"],
+    ["0.15.2-nightly-2026-05-01", "0.16.0-nightly-2026-07-01", "minor"],
+    ["0.15.2-nightly-2026-05-01", "0.15.2-nightly-2026-06-10", "patch"],
+    ["0.15.2-nightly-2026-05-01", "0.15.2-nightly-2026-05-01", "none"],
+    ["0.15.2-nightly-2026-05-01", "0.15.1-nightly-2026-05-01", "none"],
+  ])("classifies the crate step %s → %s = %s", (pinned, latest, expected) => {
+    expect(classifyUpdate(pinned, latest)).toBe(expected);
+  });
+});
+
+describe("external Cargo pin guard", () => {
+  /** Hand-written manifests only — vendored crates, fixtures and build output are not pin sites. */
+  function listPinManifests(dir: string): string[] {
+    return readdirSync(dir).flatMap((entry) => {
+      if (["vendor", "tests", "target", "node_modules"].includes(entry)) return [];
+      const path = join(dir, entry);
+      if (statSync(path).isDirectory()) return listPinManifests(path);
+      return entry === "Cargo.toml" ? [path] : [];
+    });
+  }
+
+  it("every =-pinned crate dependency in native/ Cargo.toml files has a crates.io watcher entry", () => {
+    const watched = new Set(
+      collectPins(REPO_ROOT).flatMap((p) => (p.upstream.kind === "crates-io" ? [p.upstream.crateName] : [])),
+    );
+    const pinned = new Set<string>();
+    for (const manifest of listPinManifests(join(REPO_ROOT, "native"))) {
+      const text = readFileSync(manifest, "utf8");
+      for (const match of text.matchAll(/^\s*([A-Za-z0-9_-]+)\s*=\s*(?:"=|\{[^}]*version\s*=\s*"=)/gm)) {
+        pinned.add(match[1] ?? "");
+      }
+    }
+    expect([...pinned].filter((crate) => !watched.has(crate))).toEqual([]);
+    expect(pinned.has("rustc_plugin")).toBe(true);
+  });
+});
