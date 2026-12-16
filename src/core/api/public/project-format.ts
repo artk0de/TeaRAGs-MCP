@@ -5,12 +5,28 @@ import {
   type CollectionContentType,
 } from "../../contracts/types/project-config.js";
 import type { CollectionEntry } from "../../contracts/types/registry.js";
+import type { CollectionIndexOutcome } from "./dto/ingest.js";
 
 export { formatIndexHolesLine } from "../../contracts/index-holes.js";
 export { formatRustcDriverLine } from "../../contracts/rustc-driver-status.js";
 export { formatLlamaServerPoolHealthLine } from "../../contracts/types/llama-server-pool-health.js";
 export { isOptimizerFailure, renderOptimizerRecoveryCommand } from "../../contracts/optimizer-recovery.js";
 export { formatResolveRate } from "../../contracts/resolve-rate.js";
+
+/**
+ * One sub-collection project run line (bd tea-rags-mcp-fl2q.2.7/.10): the CLI
+ * report and the `index_codebase` tool print it identically. A failed
+ * collection appends its error code and message.
+ */
+export function formatCollectionIndexOutcomeLine(c: CollectionIndexOutcome): string {
+  const line = `${c.collection}: ${c.status} · ${c.filesRouted} files · ${c.chunksCount ?? 0} chunks`;
+  return c.error ? `${line} — ${c.error.code}: ${c.error.message}` : line;
+}
+
+/** A registered sub-collection the project no longer declares: reported, never indexed or deleted. */
+export function formatOrphanCollectionLine(name: string, alias: string): string {
+  return `orphan collection ${name} — Run: tea-rags collections remove ${alias} ${name}`;
+}
 
 export interface CollectionCatalogRow {
   name: string;

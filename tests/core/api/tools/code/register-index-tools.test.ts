@@ -209,3 +209,58 @@ describe("index_codebase — project-config identity drift (bd tea-rags-mcp-fl2q
     expect(text).not.toContain("[config]");
   });
 });
+
+describe("index_codebase — sub-collections (bd tea-rags-mcp-fl2q.2.10)", () => {
+  const cleanRun: IndexStats = { ...seededRun, worktreeSeed: undefined };
+
+  it("accepts a collection name and forwards it to the run", async () => {
+    expect(z.object(IndexCodebaseSchema).parse({ collection: "docs" }).collection).toBe("docs");
+    const { handler, app } = harness(cleanRun);
+    await handler({ path: "/repo", collection: "docs" }, {});
+
+    expect(app.indexCodebase).toHaveBeenCalledWith(
+      "/repo",
+      expect.objectContaining({ collection: "docs" }),
+      expect.any(Function),
+    );
+  });
+
+  it("leaves collection out of the options when none was given", async () => {
+    const { handler, app } = harness(cleanRun);
+    await handler({ path: "/repo" }, {});
+
+    expect(vi.mocked(app.indexCodebase).mock.calls[0][1]).not.toHaveProperty("collection");
+  });
+
+  it("renders one line per collection outcome and one per orphan", async () => {
+    const { handler } = harness({
+      ...cleanRun,
+      collections: [
+        { collection: "main", collectionName: "code_a", status: "completed", filesRouted: 10, chunksCount: 40 },
+        {
+          collection: "docs",
+          collectionName: "docs_a",
+          status: "failed",
+          filesRouted: 3,
+          error: { code: "EMBED", message: "boom" },
+        },
+      ],
+      orphanCollections: ["old"],
+    });
+    const [{ text }] = (await handler({ project: "alpha", path: "/repo" }, {})).content;
+
+    expect(text.split("\n").filter((l) => /^(main|docs|orphan)/.test(l))).toEqual([
+      "main: completed · 10 files · 40 chunks",
+      "docs: failed · 3 files · 0 chunks — EMBED: boom",
+      "orphan collection old — Run: tea-rags collections remove alpha old",
+    ]);
+  });
+
+  it("prints no collection lines for a single-collection run", async () => {
+    const { handler } = harness(cleanRun);
+    const [{ text }] = (await handler({ path: "/repo" }, {})).content;
+
+    expect(text).not.toContain("orphan collection");
+    expect(text).not.toContain("files ·");
+  });
+});

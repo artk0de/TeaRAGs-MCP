@@ -41,6 +41,8 @@ export interface IndexCodebaseArgs {
   "file-extension"?: string;
   /** Scoped force: comma-separated project-relative files. */
   files?: string;
+  /** Index only this sub-collection of the project (`main` = the project's own); omitted → all. */
+  collection?: string;
   /** `--no-worktree-seed` sets this false: never seed a first index from a sibling working tree. */
   "worktree-seed"?: boolean;
   json?: boolean;
@@ -228,6 +230,7 @@ export function buildIndexOptions(argv: IndexCodebaseArgs): IndexOptions {
     ...(fileExtensions ? { fileExtensions } : {}),
     ...(files ? { files } : {}),
     ...(argv["worktree-seed"] === false ? { seedFromWorktree: false } : {}),
+    ...(argv.collection !== undefined ? { collection: argv.collection } : {}),
   };
 }
 
@@ -349,6 +352,13 @@ export const indexCodebaseCommand: CommandModule<object, IndexCodebaseArgs> = {
         type: "string",
         nargs: 1,
         describe: "Scoped --force: re-chunk exactly these project-relative files, comma-separated.",
+      })
+      .option("collection", {
+        type: "string",
+        nargs: 1,
+        describe:
+          "Index only this sub-collection of the project, as declared in collections.yml; " +
+          "'main' is the project's own collection. Omit to index main and every sub-collection.",
       })
       .option("worktree-seed", {
         type: "boolean",

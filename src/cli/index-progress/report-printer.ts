@@ -10,6 +10,7 @@
  */
 
 import type { EmbeddingIdentityDrift, IndexStatus } from "../../core/api/public/index.js";
+import { formatCollectionIndexOutcomeLine, formatOrphanCollectionLine } from "../../core/api/public/project-format.js";
 import type { Colorizer } from "../infra/color.js";
 import type { EnrichmentOutcome, WorkerMessage } from "./ipc-protocol.js";
 import { fmtDuration } from "./phase-tracker.js";
@@ -62,12 +63,12 @@ export class IndexRunReportPrinter {
   private printCollectionLines(status: IndexStatus): void {
     const { out, colors } = this.opts;
     for (const c of status.collections ?? []) {
-      const line = `${c.collection}: ${c.status} · ${c.filesRouted} files · ${c.chunksCount ?? 0} chunks`;
-      out(c.error ? colors.alert(`${line} — ${c.error.code}: ${c.error.message}`) : line);
+      const line = formatCollectionIndexOutcomeLine(c);
+      out(c.error ? colors.alert(line) : line);
     }
     const alias = this.opts.projectName ?? this.opts.path ?? "<alias>";
     for (const name of status.orphanCollections ?? []) {
-      out(colors.warn(`orphan collection ${name} — Run: tea-rags collections remove ${alias} ${name}`));
+      out(colors.warn(formatOrphanCollectionLine(name, alias)));
     }
   }
 

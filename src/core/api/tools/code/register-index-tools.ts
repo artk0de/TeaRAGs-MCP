@@ -11,6 +11,7 @@ import {
   type App,
   type IndexStats,
 } from "../../public/index.js";
+import { formatCollectionIndexOutcomeLine, formatOrphanCollectionLine } from "../../public/project-format.js";
 import { formatEnrichmentStatus } from "../formatters/enrichment.js";
 import type { RegisterToolFn } from "../middleware/error-handler.js";
 import * as schemas from "../schemas.js";
@@ -44,6 +45,7 @@ export function registerIndexTools(server: McpServer, deps: { app: App; register
       pathPattern,
       fileExtension,
       files,
+      collection,
     }) => {
       const path = await resolvePathFromProject({ path: pathArg, project }, app);
       // Scope filters of a scoped force (bd tea-rags-mcp-j4oww); only the ones
@@ -64,6 +66,7 @@ export function registerIndexTools(server: McpServer, deps: { app: App; register
           extensions,
           ignorePatterns,
           ...(seedFromWorktree === false ? { seedFromWorktree } : {}),
+          ...(collection !== undefined ? { collection } : {}),
           ...scope,
         },
         (progress) => {
@@ -137,6 +140,14 @@ export function registerIndexTools(server: McpServer, deps: { app: App; register
         const lines = stats.envDrift.map((d) => formatEmbeddingIdentityDriftLine(d, { project, path }));
         statusMessage += `\n\n${lines.join("\n")}`;
       }
+
+      // A sub-collection project run: one outcome line per collection, one per
+      // orphan — the CLI report prints the same lines (bd tea-rags-mcp-fl2q.2.10).
+      const collectionLines = [
+        ...(stats.collections ?? []).map(formatCollectionIndexOutcomeLine),
+        ...(stats.orphanCollections ?? []).map((name) => formatOrphanCollectionLine(name, project ?? path)),
+      ];
+      if (collectionLines.length > 0) statusMessage += `\n\n${collectionLines.join("\n")}`;
 
       return {
         content: [{ type: "text" as const, text: statusMessage }],
