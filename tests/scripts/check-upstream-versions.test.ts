@@ -344,6 +344,64 @@ describe("lookupLatestRelease", () => {
   });
 });
 
+const LLAMA_PIN: UpstreamPin = {
+  dependency: "llama.cpp",
+  pinned: "b12032",
+  pinSource: "src/core/adapters/llama-server/install/llama-cpp-manifest.generated.ts",
+  upstream: { kind: "github-release", repo: "ggml-org/llama.cpp", buildTags: true },
+  breakingRisk: "server flags",
+};
+const LLAMA_RELEASES_URL = `${GITHUB}ggml-org/llama.cpp/releases?per_page=50`;
+
+describe("lookupLatestRelease with build tags (llama.cpp)", () => {
+  it("picks the highest b<N> build among prereleases, ignoring the semver latest", async () => {
+    const { fetchImpl, requests } = fixtureFetch({
+      [LLAMA_RELEASES_URL]: {
+        json: [
+          { tag_name: "v1.2.0", prerelease: false, published_at: "2026-12-16T00:00:00Z" },
+          { tag_name: "b13370", prerelease: true, published_at: "2026-12-14T09:00:00Z" },
+          { tag_name: "b13372", prerelease: true, published_at: "2026-12-15T10:00:00Z" },
+        ],
+      },
+    });
+    const latest = await lookupLatestRelease(LLAMA_PIN, { fetchImpl, githubToken: "tok" });
+    expect(latest).toEqual({ version: "b13372", releasedAt: "2026-12-15" });
+    expect(classifyUpdate(LLAMA_PIN.pinned, latest.version)).toBe("build");
+    expect(requests[0]?.headers.authorization).toBe("Bearer tok");
+  });
+
+  it("compares build numbers numerically, not lexically", async () => {
+    const { fetchImpl } = fixtureFetch({
+      [LLAMA_RELEASES_URL]: {
+        json: [
+          { tag_name: "b9999", published_at: "2026-01-01T00:00:00Z" },
+          { tag_name: "b10000", published_at: "2026-02-01T00:00:00Z" },
+        ],
+      },
+    });
+    await expect(lookupLatestRelease(LLAMA_PIN, { fetchImpl })).resolves.toMatchObject({ version: "b10000" });
+  });
+
+  it("fails the lookup with a clear message when the page has no b<N> tag", async () => {
+    const { fetchImpl } = fixtureFetch({
+      [LLAMA_RELEASES_URL]: { json: [{ tag_name: "v1.2.0", published_at: "2026-12-16T00:00:00Z" }] },
+    });
+    await expect(lookupLatestRelease(LLAMA_PIN, { fetchImpl })).rejects.toThrow(/no b<N> build tag/);
+    const rows = await buildUpstreamReport([LLAMA_PIN], { fetchImpl });
+    expect(rows[0]?.latest).toMatch(/^lookup failed: .*no b<N> build tag/);
+  });
+
+  it("keeps /releases/latest for a pin without the build-tag selector", async () => {
+    const { fetchImpl, requests } = fixtureFetch({
+      [`${GITHUB}qdrant/qdrant/releases/latest`]: {
+        json: { tag_name: "v1.19.0", published_at: "2026-12-10T08:00:00Z" },
+      },
+    });
+    await lookupLatestRelease(QDRANT_PIN, { fetchImpl });
+    expect(requests.map((r) => r.url)).toEqual([`${GITHUB}qdrant/qdrant/releases/latest`]);
+  });
+});
+
 describe("buildUpstreamReport", () => {
   it("turns a failing lookup into a row instead of crashing", async () => {
     const { fetchImpl } = fixtureFetch({ [`${GITHUB}qdrant/qdrant/releases/latest`]: new Error("ECONNRESET") });
@@ -454,7 +512,9 @@ describe("main", () => {
 
   const routes: Record<string, FixtureResponse> = {
     [`${GITHUB}qdrant/qdrant/releases/latest`]: { json: { tag_name: "v1.18.2", published_at: "2026-11-01T00:00:00Z" } },
-    [`${GITHUB}ggml-org/llama.cpp/releases/latest`]: { json: { tag_name: "b2", published_at: "2026-12-12T00:00:00Z" } },
+    [`${GITHUB}ggml-org/llama.cpp/releases?per_page=50`]: {
+      json: [{ tag_name: "b2", prerelease: true, published_at: "2026-12-12T00:00:00Z" }],
+    },
     "https://static.rust-lang.org/dist/channel-rust-nightly.toml": new Error("offline"),
   };
 

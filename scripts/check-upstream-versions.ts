@@ -25,7 +25,7 @@ export type UpstreamUpdateClass = "none" | "patch" | "minor" | "major" | "build"
 
 export type UpstreamSource =
   | { kind: "npm"; packageName: string; distTags: readonly string[] }
-  | { kind: "github-release"; repo: string }
+  | { kind: "github-release"; repo: string; buildTags?: true }
   | { kind: "rustup-nightly" }
   | { kind: "huggingface"; repo: string }
   | { kind: "crates-io"; crateName: string };
@@ -258,7 +258,7 @@ export function collectPins(repoRoot: string): UpstreamPin[] {
       dependency: "llama.cpp",
       pinned: readStringConstant(readPinSource(repoRoot, LLAMA_CPP_MANIFEST), "LLAMA_CPP_BUILD", LLAMA_CPP_MANIFEST),
       pinSource: LLAMA_CPP_MANIFEST,
-      upstream: { kind: "github-release", repo: "ggml-org/llama.cpp" },
+      upstream: { kind: "github-release", repo: "ggml-org/llama.cpp", buildTags: true },
       breakingRisk: "llama-server flags + /props response shape; re-pin via scripts/gen-llama-cpp-manifest.ts",
     },
     {
@@ -362,13 +362,43 @@ function isoDay(timestamp: unknown): string {
   return typeof timestamp === "string" ? timestamp.slice(0, 10) : "";
 }
 
-async function latestGitHubRelease(repo: string, deps: UpstreamLookupDeps): Promise<UpstreamRelease> {
+function githubHeaders(deps: UpstreamLookupDeps): Record<string, string> {
   const headers: Record<string, string> = { accept: "application/vnd.github+json" };
   if (deps.githubToken) headers.authorization = `Bearer ${deps.githubToken}`;
-  const response = await getResponse(`https://api.github.com/repos/${repo}/releases/latest`, deps, headers);
+  return headers;
+}
+
+const GITHUB_BUILD_TAG = /^b(\d+)$/;
+
+async function latestGitHubRelease(repo: string, deps: UpstreamLookupDeps): Promise<UpstreamRelease> {
+  const response = await getResponse(`https://api.github.com/repos/${repo}/releases/latest`, deps, githubHeaders(deps));
   const release = (await response.json()) as { tag_name?: unknown; published_at?: unknown };
   if (typeof release.tag_name !== "string") throw new Error(`no tag_name in the latest ${repo} release`);
   return { version: release.tag_name.replace(/^v/, ""), releasedAt: isoDay(release.published_at) };
+}
+
+/**
+ * Projects such as llama.cpp publish `b<N>` builds as prereleases while `/releases/latest`
+ * points at an unrelated semver tag, so the newest build is read from the release list.
+ */
+async function latestGitHubBuildRelease(repo: string, deps: UpstreamLookupDeps): Promise<UpstreamRelease> {
+  const response = await getResponse(
+    `https://api.github.com/repos/${repo}/releases?per_page=50`,
+    deps,
+    githubHeaders(deps),
+  );
+  const releases = (await response.json()) as { tag_name?: unknown; published_at?: unknown }[];
+  let newest: { build: number; tag: string; publishedAt: unknown } | undefined;
+  for (const release of Array.isArray(releases) ? releases : []) {
+    const match = typeof release.tag_name === "string" ? GITHUB_BUILD_TAG.exec(release.tag_name) : null;
+    if (!match) continue;
+    const build = Number(match[1]);
+    if (newest === undefined || build > newest.build) {
+      newest = { build, tag: release.tag_name as string, publishedAt: release.published_at };
+    }
+  }
+  if (newest === undefined) throw new Error(`no b<N> build tag in the latest 50 ${repo} releases`);
+  return { version: newest.tag, releasedAt: isoDay(newest.publishedAt) };
 }
 
 async function latestNpmVersion(
@@ -423,7 +453,9 @@ async function latestCratesIoVersion(crateName: string, deps: UpstreamLookupDeps
 export async function lookupLatestRelease(pin: UpstreamPin, deps: UpstreamLookupDeps): Promise<UpstreamRelease> {
   switch (pin.upstream.kind) {
     case "github-release":
-      return latestGitHubRelease(pin.upstream.repo, deps);
+      return pin.upstream.buildTags
+        ? latestGitHubBuildRelease(pin.upstream.repo, deps)
+        : latestGitHubRelease(pin.upstream.repo, deps);
     case "npm":
       return latestNpmVersion(pin.upstream.packageName, pin.upstream.distTags, deps);
     case "rustup-nightly":
