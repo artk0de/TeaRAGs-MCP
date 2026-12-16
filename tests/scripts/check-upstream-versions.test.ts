@@ -11,6 +11,7 @@ import {
   collectPins,
   lookupLatestRelease,
   main,
+  parseUpstreamVersionMarker,
   renderUpstreamReport,
   type UpstreamPin,
   type UpstreamReportRow,
@@ -479,6 +480,42 @@ describe("renderUpstreamReport", () => {
     const text = renderUpstreamReport(ROWS);
     expect(text).toMatch(/1 update/);
     expect(text).toMatch(/1 lookup failed/);
+  });
+});
+
+describe("upstream version marker", () => {
+  const MORE_ROWS: UpstreamReportRow[] = [
+    ...ROWS,
+    {
+      dependency: "@qdrant/js-client-rest",
+      pinned: "1.15.0",
+      latest: "1.16.1",
+      releasedAt: "2026-12-01",
+      update: "minor",
+      breakingRisk: "client API",
+    },
+  ];
+
+  it("lists every available update as dep@latest, sorted by dependency, skipping current and failed rows", () => {
+    const lines = renderUpstreamReport(MORE_ROWS).split("\n");
+    expect(lines).toContain("<!-- upstream-versions: @qdrant/js-client-rest@1.16.1;Qdrant server@1.19.0 -->");
+  });
+
+  it("renders an empty marker when nothing is behind", () => {
+    const lines = renderUpstreamReport([ROWS[1]]).split("\n");
+    expect(lines).toContain("<!-- upstream-versions:  -->");
+  });
+
+  it("round-trips through parseUpstreamVersionMarker", () => {
+    expect(parseUpstreamVersionMarker(renderUpstreamReport(MORE_ROWS))).toEqual([
+      "@qdrant/js-client-rest@1.16.1",
+      "Qdrant server@1.19.0",
+    ]);
+    expect(parseUpstreamVersionMarker(renderUpstreamReport([ROWS[1]]))).toEqual([]);
+  });
+
+  it("returns undefined for a body without a marker (legacy issue)", () => {
+    expect(parseUpstreamVersionMarker("# Upstream updates\n\n| a | b |\n")).toBeUndefined();
   });
 });
 

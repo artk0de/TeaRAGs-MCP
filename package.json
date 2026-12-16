@@ -18,6 +18,7 @@
     "test:rustc-driver": "native/tea-rags-rustc-driver/cargo-pinned.sh test --offline",
     "vendor:rustc-driver": "tsx scripts/vendor-rustc-driver.ts",
     "check:upstream": "tsx scripts/check-upstream-versions.ts",
+    "upsert:upstream-issue": "tsx scripts/upsert-upstream-issue.ts",
     "type-check": "tsc --noEmit",
     "type-check:scripts": "tsc -p tsconfig.scripts.json",
     "type-check:tests": "tsc -p tsconfig.tests.json",
