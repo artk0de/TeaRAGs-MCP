@@ -221,6 +221,13 @@ export interface WorkingTreeOverlayDeps {
   /** The ingest admission rule for files under `root` (`FileScanner#accepts`). */
   createFileFilter: (root: string) => Promise<(relativePath: string) => boolean>;
   /**
+   * The sub-collection route of a collection (bd tea-rags-mcp-a9b3): a child's
+   * own scope, a parent the remainder of its children. A changed file the route
+   * declines belongs to another collection and is not this view's. Absent, or
+   * undefined for a collection → every admitted file is the view's.
+   */
+  collectionRoute?: (collectionName: string) => ((relativePath: string) => boolean) | undefined;
+  /**
    * Why ingest leaves a path under `root` out (`FileScanner#exclusionOf`);
    * undefined from the reader = admitted. Absent → views carry no
    * `unindexedTreePath`.
@@ -539,7 +546,10 @@ export class WorkingTreeOverlay {
       // The tree root may sit below its git toplevel (an index registered at a
       // subdirectory), where `.git` is not; HEAD is the toplevel's.
       marker.treeCommit = readRepoGitState(findGitToplevel(tree.root) ?? tree.root)?.commit || null;
-      const accepts = await this.deps.createFileFilter(tree.root);
+      const accepts = routedFileFilter(
+        await this.deps.createFileFilter(tree.root),
+        this.deps.collectionRoute?.(collectionName),
+      );
       const read = await this.deps.deltaReader.read(tree.root, indexedCommit, accepts);
       if (read.kind === "degraded") return degraded(read.reason, read.remedy);
       const dirtyAtIndex = dirtyAtIndexTime(entry?.git);
@@ -609,6 +619,14 @@ export class WorkingTreeOverlay {
 }
 
 /** What a measurement depends on: the tree, the index it is read against, and the alias its remedies name. */
+/** Ingest admission narrowed to the collection's route, when it has one. */
+function routedFileFilter(
+  admits: (relativePath: string) => boolean,
+  route: ((relativePath: string) => boolean) | undefined,
+): (relativePath: string) => boolean {
+  return route === undefined ? admits : (relativePath) => admits(relativePath) && route(relativePath);
+}
+
 function measurementKeyOf(tree: WorkingTree, alias: string | undefined): string {
   return [tree.root, tree.baseIndex.collectionName, tree.baseIndex.root ?? "", alias ?? ""].join("\0");
 }

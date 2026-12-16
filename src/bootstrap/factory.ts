@@ -185,6 +185,7 @@ import {
   RegistryCollectionEmbeddingsResolver,
   type PreparedCollectionEmbeddingBinding,
 } from "./registry-collection-embeddings-resolver.js";
+import { createWorkingTreeCollectionRoute } from "./working-tree-collection-route.js";
 
 /**
  * TurboQuant migration progress poll cap. Bounded so a long background optimizer
@@ -1918,6 +1919,8 @@ function createWorkingTreeSection(deps: WorkingTreeSectionDeps): WorkingTreeSect
     registry: collectionRegistry,
     deltaReader: createWorkingTreeDeltaReader(workingTreeChangeClock ? { changeClock: workingTreeChangeClock } : {}),
     createFileFilter: workingTreeFileFilter,
+    // A sub-collection's view holds only the changed files its route admits (bd a9b3).
+    collectionRoute: createWorkingTreeCollectionRoute(collectionRegistry),
     createPathExclusionReader: createWorkingTreePathExclusionReader(config.ingestCode),
     // Only AST-chunked changed files are re-read; the rest answer from the index.
     admitsToDelta: createWorkingTreeDeltaAdmission(),
