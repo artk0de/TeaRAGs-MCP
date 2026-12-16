@@ -120,6 +120,16 @@ export function resolveCollectionName(path: string): CollectionAlias {
 }
 
 /**
+ * The logical name of a project's sub-collection (bd tea-rags-mcp-fl2q.2): the
+ * parent's alias + `__` + the declared name. It versions like any collection
+ * (`…__<name>_v1`) and is never a generation of the parent — every generation
+ * rule matches `^<logical>(_v\d+)?$`, and a declared name holds no `_`.
+ */
+export function childCollectionName(aliasCollectionName: CollectionAlias, childName: string): CollectionAlias {
+  return `${aliasCollectionName}__${childName}` as CollectionAlias;
+}
+
+/**
  * The logical name a registered project was recorded under. Registry entries
  * are written from the path rule above or from a project's first index, never
  * from a versioned generation, so the name an entry carries is an alias.

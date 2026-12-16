@@ -5,7 +5,9 @@
  */
 
 import type { CollectionAlias } from "./collection-identity.js";
+import type { CollectionScope } from "./collection-route.js";
 import type { LanguageCodeVersions } from "./language.js";
+import type { CollectionContentType } from "./project-config.js";
 
 /** Persisted embedded-backend sentinel shared by registry replay and the daemon adapter. */
 export const EMBEDDED_MARKER = "embedded";
@@ -238,6 +240,25 @@ export interface CollectionEntry {
   worktreeOf?: string;
   /** Worktree name (the `<name>` in `<project>-worktree-<name>`). */
   worktreeName?: string;
+  // ── Sub-collection children (bd tea-rags-mcp-fl2q.2) ──
+  // A child shares its parent's `path`, so every path-based lookup skips an
+  // entry carrying `parent` (`isChildEntry`) — the parent is the unit a path
+  // addresses. All absent on a top-level project. `parent`, `childName`,
+  // `scope`, `description` and `collectionType` are STICKY across `record()`;
+  // `routingFingerprint` and `filesCount` are stamped by every run.
+  /** The parent's logical collection name (its alias). */
+  parent?: string;
+  /** The name declared in `collections.yml`. */
+  childName?: string;
+  /** The globs routing the project's admitted files into this child. */
+  scope?: CollectionScope;
+  /** What the child holds, as declared — the catalog shows it. */
+  description?: string;
+  collectionType?: CollectionContentType;
+  /** Stamp of the routing inputs the last run indexed with. */
+  routingFingerprint?: string;
+  /** Files the last run routed into this child — the catalog reads it without stats. */
+  filesCount?: number;
   /** Git state the index represents (see RegistryGitState). */
   git?: RegistryGitState;
   /** Auto-update policy (see RegistryAutoUpdateConfig). Sticky like `name`. */
@@ -348,6 +369,7 @@ export const PROJECT_LISTING_COMPACT_FIELDS = [
   "indexedAt",
   "codegraphEnabled",
   "worktreeOf",
+  "parent",
 ] as const satisfies readonly (keyof ProjectInfo)[];
 
 /** One default `list_projects` row. */

@@ -10,6 +10,7 @@ export { fileContentHash } from "./content-hash.js";
 
 export {
   collectionAliasEntryFromQdrant,
+  childCollectionName,
   collectionAliasOfRegistryEntry,
   findAliasTarget,
   physicalCollectionNameFromDaemonRequest,

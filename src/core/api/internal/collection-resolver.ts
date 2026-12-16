@@ -21,6 +21,7 @@ import type {
 } from "../../contracts/types/registry.js";
 import type { WorkingTree } from "../../contracts/types/working-tree.js";
 import { CollectionNotFoundError } from "../../domains/explore/errors/index.js";
+import { isChildEntry } from "../../domains/maintenance/registry/index.js";
 import { collectionAliasOfRegistryEntry, resolveCollectionName } from "../../primitives/ids/index.js";
 import {
   CollectionNotProvidedError,
@@ -294,7 +295,9 @@ interface SameRepositoryCandidate {
  * tree, entries inside the main checkout, any entry of the repository; the first
  * non-empty group decides. Inside it, the deepest counterpart containing
  * `requestPath` wins; none containing it leaves only a group of one unambiguous.
- * Entries with an empty `path` (recoverFromQdrant stubs) belong to no tree.
+ * Entries with an empty `path` (recoverFromQdrant stubs) belong to no tree, and
+ * sub-collection children (`isChildEntry`) share their parent's root — the
+ * parent answers for it, a child would only tie with it.
  */
 function selectSameRepositoryEntry(
   registry: RegistryLookup,
@@ -303,7 +306,7 @@ function selectSameRepositoryEntry(
 ): SameRepositoryCandidate | null {
   const commonDir = resolveGitCommonDir(treeToplevel);
   const candidates = (registry?.list?.() ?? [])
-    .filter((entry) => entry.path && commonDirOf(entry.path) === commonDir)
+    .filter((entry) => entry.path && !isChildEntry(entry) && commonDirOf(entry.path) === commonDir)
     .map((entry) => ({ entry, toplevel: toplevelOf(entry.path), root: counterpartRoot(treeToplevel, entry.path) }));
   if (candidates.length === 0) return null;
 
@@ -365,7 +368,7 @@ function rejectUnindexedSubmodule(registry: RegistryLookup, path: string, treeTo
   if (nested === undefined) return;
   const superCommonDir = resolveGitCommonDir(nested.superproject);
   const superIndexed = (registry?.list?.() ?? []).some(
-    (entry) => entry.path && commonDirOf(entry.path) === superCommonDir,
+    (entry) => entry.path && !isChildEntry(entry) && commonDirOf(entry.path) === superCommonDir,
   );
   if (superIndexed) throw new SubmoduleNotIndexedError(path, nested);
 }

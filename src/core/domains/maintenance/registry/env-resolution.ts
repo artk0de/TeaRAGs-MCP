@@ -20,6 +20,7 @@ import type { EmbeddingIdentityDrift, ProjectConfigEnv } from "../../../contract
 // RegistryLookup is defined in contracts (bd tea-rags-mcp-0qaht.36); this
 // module re-exports it unchanged for its existing consumers.
 import { EMBEDDED_MARKER, type CollectionEntry, type RegistryLookup } from "../../../contracts/types/registry.js";
+import { isChildEntry } from "./child-entry.js";
 import { canonicalRegistryEnvKeys, isBackendRegistryEnvKey, isThroughputTunedEnvKey } from "./env-groups.js";
 import {
   ambientIdentityDrift,
@@ -92,7 +93,8 @@ function pickRegistryEntryWithProvenance(
     const byPath = registry.findByPath(target.path);
     if (byPath) return { entry: byPath, provenance: "own-path" };
   }
-  const all = registry.list();
+  // Children carry their parent's stamp; the parent is the entry a borrow reads.
+  const all = registry.list().filter((e) => !isChildEntry(e));
   if (all.length === 0) return null;
   const newest = (entries: CollectionEntry[]): CollectionEntry =>
     entries.reduce((latest, e) => (e.indexedAt > latest.indexedAt ? e : latest));
@@ -113,7 +115,9 @@ export function entriesSharingRepo(entries: CollectionEntry[], path: string): Co
   // Not a repo → `resolveGitCommonDir` echoes the path back; an echo would
   // match only itself, and that case is already handled by `findByPath`.
   if (identity === path) return [];
-  return entries.filter((e) => resolveGitCommonDir(e.path) === identity);
+  // A sub-collection child shares its parent's path and is no sibling of its
+  // own: the parent is the unit a borrow and a seed read.
+  return entries.filter((e) => !isChildEntry(e) && resolveGitCommonDir(e.path) === identity);
 }
 
 /**

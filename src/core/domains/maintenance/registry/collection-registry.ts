@@ -13,6 +13,7 @@ import {
   type RegistryAutoUpdateConfig,
   type RegistryFileV1,
 } from "../../../contracts/types/registry.js";
+import { isChildEntry } from "./child-entry.js";
 import {
   formatRegistryCodegraphKeptOff,
   migrateRegistryCodegraphDefault,
@@ -52,6 +53,18 @@ function snapshotEntries(map: ReadonlyMap<string, CollectionEntry>): Map<string,
   const snapshot = new Map<string, CollectionEntry>();
   for (const [k, v] of map) snapshot.set(k, structuredClone(v));
   return snapshot;
+}
+
+/** The declared sub-collection fields `record()` keeps when the caller omits them (bd tea-rags-mcp-fl2q.2). */
+const STICKY_CHILD_FIELDS = ["parent", "childName", "scope", "description", "collectionType"] as const;
+
+function stickyChildFields(entry: RecordEntryInput, existing: CollectionEntry | undefined): Partial<CollectionEntry> {
+  if (existing === undefined) return {};
+  const kept: Partial<CollectionEntry> = {};
+  for (const field of STICKY_CHILD_FIELDS) {
+    if (entry[field] === undefined && existing[field] !== undefined) Object.assign(kept, { [field]: existing[field] });
+  }
+  return kept;
 }
 
 export interface CollectionRegistryOptions {
@@ -238,6 +251,11 @@ export class CollectionRegistry {
       ...(entry.worktreeOf === undefined && existing?.worktreeOf !== undefined
         ? { worktreeOf: existing.worktreeOf, worktreeName: existing.worktreeName }
         : {}),
+      // A sub-collection's declaration (bd tea-rags-mcp-fl2q.2) is written by
+      // the run that registers the child; a re-record that omits a declared
+      // field keeps it, one that passes it replaces it. `routingFingerprint`
+      // and `filesCount` are run stamps and are overwritten like `chunksCount`.
+      ...stickyChildFields(entry, existing),
     });
     // Re-registering a previously-removed collection clears its tombstone.
     this.tombstones.delete(entry.collectionName);
@@ -302,14 +320,36 @@ export class CollectionRegistry {
    *
    * Path comparison is exact string equality — callers are expected to pass
    * an already-resolved absolute path (matching what `record()` stored).
+   *
+   * Sub-collection children share their parent's `path` and are skipped
+   * (`isChildEntry`): a path addresses the parent, whatever the insertion order.
    */
   findByPath(path: string): CollectionEntry | null {
     if (!path) return null;
     const map = this.ensureLoaded();
     for (const entry of map.values()) {
-      if (entry.path === path) return entry;
+      if (entry.path === path && !isChildEntry(entry)) return entry;
     }
     return null;
+  }
+
+  /** The sub-collection children of a parent (its logical collection name), sorted by `childName`. */
+  childrenOf(parentCollectionName: string): CollectionEntry[] {
+    const children = [...this.ensureLoaded().values()].filter((entry) => entry.parent === parentCollectionName);
+    // Code-unit order, not locale order: the catalog must list the same way on every host.
+    return children.sort((a, b) => {
+      const left = a.childName ?? "";
+      const right = b.childName ?? "";
+      return left < right ? -1 : left > right ? 1 : 0;
+    });
+  }
+
+  /** One sub-collection child of a parent, by its declared name. */
+  findChild(parentCollectionName: string, childName: string): CollectionEntry | undefined {
+    for (const entry of this.ensureLoaded().values()) {
+      if (entry.parent === parentCollectionName && entry.childName === childName) return entry;
+    }
+    return undefined;
   }
 
   /**
