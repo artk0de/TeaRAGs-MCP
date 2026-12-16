@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -109,5 +109,60 @@ describe("FileScanner#exclusionOf", () => {
   it("should not exclude an accepted file or a directory nothing prunes", () => {
     expect(scanner.exclusionOf("src/app.ts", false)).toBeUndefined();
     expect(scanner.exclusionOf("src", true)).toBeUndefined();
+  });
+});
+
+/** `.tea-rags/.contextignore[.local]` layer outranks the root ignore files (bd tea-rags-mcp-fl2q.1.3). */
+describe("FileScanner .tea-rags ignore layer", () => {
+  let root: string;
+
+  const write = (relativePath: string, content = "export const x = 1;\n"): void => {
+    const target = join(root, relativePath);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, content);
+  };
+  const scan = async (): Promise<{ scanner: FileScanner; walked: string[] }> => {
+    const scanner = new FileScanner({ supportedExtensions: [".ts"], ignorePatterns: [] });
+    await scanner.loadIgnorePatterns(root);
+    const walked = (await scanner.scanDirectory(root)).map((file) => relative(root, file)).sort();
+    return { scanner, walked };
+  };
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), "scanner-tea-rags-layer-"));
+    write("docs/keep.ts");
+    write("docs/other.ts");
+    write("secret/a.ts");
+    write("src/app.ts");
+  });
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it("lets .tea-rags/.contextignore re-include what the root .contextignore excluded", async () => {
+    write(".contextignore", "docs/*\n");
+    write(".tea-rags/.contextignore", "!docs/keep.ts\n");
+    const { scanner, walked } = await scan();
+    expect(walked).toContain("docs/keep.ts");
+    expect(walked).not.toContain("docs/other.ts");
+    expect(scanner.accepts("docs/keep.ts")).toBe(true);
+    expect(scanner.accepts("docs/other.ts")).toBe(false);
+    expect(scanner.getIgnoreFilter().ignores("docs/keep.ts")).toBe(false);
+    expect(scanner.getIgnoreFilter().ignores("docs/other.ts")).toBe(true);
+  });
+
+  it("applies .tea-rags/.contextignore.local", async () => {
+    write(".tea-rags/.contextignore.local", "secret/\n");
+    const { scanner, walked } = await scan();
+    expect(walked).not.toContain("secret/a.ts");
+    expect(scanner.accepts("secret/a.ts")).toBe(false);
+    expect(scanner.getIgnoreFilter().ignores("secret/a.ts")).toBe(true);
+  });
+
+  it("behaves as before when there is no .tea-rags directory", async () => {
+    write(".contextignore", "docs/*\n");
+    const { scanner, walked } = await scan();
+    expect(walked).toEqual(["secret/a.ts", "src/app.ts"]);
+    expect(scanner.accepts("docs/keep.ts")).toBe(false);
   });
 });

@@ -1,11 +1,11 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
 import { makeRepo, runScript } from "./fixtures.js";
 
-const read = (dir: string): string => readFileSync(join(dir, ".contextignore.local"), "utf8");
+const read = (dir: string): string => readFileSync(join(dir, ".tea-rags", ".contextignore.local"), "utf8");
 
 describe("contextignore.mjs", () => {
   it("adds target/ for a Rust repo, including a nested backend/Cargo.toml", () => {
@@ -57,5 +57,31 @@ describe("contextignore.mjs", () => {
     const { status, json } = runScript("contextignore.mjs", [join(makeRepo({ a: "x" }), "nope")]);
     expect(status).toBe(1);
     expect(typeof json.error).toBe("string");
+  });
+
+  it("writes into .tea-rags/ (created on demand) and leaves root ignore files untouched", () => {
+    const dir = makeRepo({ "Cargo.toml": "[package]\n" });
+    expect(existsSync(join(dir, ".tea-rags"))).toBe(false);
+    runScript("contextignore.mjs", [dir]);
+    expect(read(dir)).toContain("target/");
+    expect(existsSync(join(dir, ".contextignore.local"))).toBe(false);
+    expect(existsSync(join(dir, ".contextignore"))).toBe(false);
+  });
+
+  it("reads a legacy root .contextignore.local for kept and never deletes it", () => {
+    const dir = makeRepo({ "Cargo.toml": "[package]\n" });
+    writeFileSync(join(dir, ".contextignore.local"), "legacy/\n");
+    const { json } = runScript("contextignore.mjs", [dir]);
+    expect(json.kept).toBe(1);
+    expect(readFileSync(join(dir, ".contextignore.local"), "utf8")).toBe("legacy/\n");
+    expect(read(dir).startsWith("legacy/\n")).toBe(true);
+  });
+
+  it("preserves user lines already in .tea-rags/.contextignore.local", () => {
+    const dir = makeRepo({ "Cargo.toml": "[package]\n" });
+    mkdirSync(join(dir, ".tea-rags"));
+    writeFileSync(join(dir, ".tea-rags", ".contextignore.local"), "mine/\n");
+    runScript("contextignore.mjs", [dir]);
+    expect(read(dir).startsWith("mine/\n")).toBe(true);
   });
 });

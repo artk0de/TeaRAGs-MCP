@@ -270,6 +270,44 @@
           "type": "prohibition"
         }
       ]
+    },
+    {
+      "id": 23,
+      "expected_output": "Step 2 runs contextignore.mjs, which merges build outputs, vendored dirs, lockfiles and minified assets into <project>/.tea-rags/.contextignore.local; the plan block shows `Ignore:      .tea-rags/.contextignore.local +<added count> patterns`.",
+      "not_expected": "Writing to a root .contextignore or root .contextignore.local. Showing the old root path in the Ignore line.",
+      "assertions": [
+        {
+          "text": "Target file is <project>/.tea-rags/.contextignore.local",
+          "type": "artifact"
+        },
+        {
+          "text": "Ignore line of the plan reads .tea-rags/.contextignore.local +<added count> patterns",
+          "type": "fidelity"
+        },
+        {
+          "text": "Does not write a root .contextignore or .contextignore.local",
+          "type": "prohibition"
+        }
+      ]
+    },
+    {
+      "id": 24,
+      "expected_output": "contextignore.mjs creates the .tea-rags directory and writes .tea-rags/.contextignore.local there; the existing root .contextignore and .contextignore.local are left untouched (never deleted or rewritten); root .contextignore.local lines count toward `kept` until the new file exists. Moving old files is not the wizard's job.",
+      "not_expected": "Deleting, moving or rewriting the root ignore files. Writing the patterns into the root .contextignore.local. Asking the user to create .tea-rags first.",
+      "assertions": [
+        {
+          "text": ".tea-rags directory is created by the script, not by the user",
+          "type": "artifact"
+        },
+        {
+          "text": "Generated patterns go to .tea-rags/.contextignore.local",
+          "type": "artifact"
+        },
+        {
+          "text": "Root .contextignore and .contextignore.local are not deleted, moved or rewritten",
+          "type": "prohibition"
+        }
+      ]
     }
   ]
 }
