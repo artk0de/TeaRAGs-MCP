@@ -49,9 +49,15 @@ Status: **zcode arm 15/15**; the ×3 Codex runs over the original 22-case
 prompts.json for the claude/codex/cursor arms remain pending (re-create the
 workspace prompts per this file's list).
 
-Cases 25–26 (tea-rags-setup 0.9.0): runs pending — Claude n=1 after the
-`tea-rags collections` CLI lands (bd tea-rags-mcp-ghdvs.3); Codex ×3 owed (run
-by Codex only). Not closed.
+Cases 25–26 (tea-rags-setup 0.9.0): Claude n=1 2026-12-17, Claude Code / Sonnet
+5.5 subagent, one isolated actor per case, plan-only — **2/2**. Case 25: plan
+block `Collections: docs [docs] 42 files, tests [tests] 120 files`, one
+confirmation Install / Accept collections / Change model / Cancel,
+`collections add` per proposal with verbatim globs after register and before the
+single index command. Case 26: `Collections: none proposed`, options exactly
+Install / Change model / Cancel, no `collections add`. Limitation: actors read
+SKILL.md from the worktree source, not the installed marketplace package. Codex
+×3 owed (run by Codex only).
 
 ## Superseded
 
