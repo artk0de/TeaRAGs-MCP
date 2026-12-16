@@ -4,7 +4,7 @@
  * targets of the other types before any search runs. Pure.
  */
 import type { FederatedTargetSkip } from "../../../contracts/types/federated-search.js";
-import type { CollectionContentType } from "../../../contracts/types/project-config.js";
+import { MAIN_COLLECTION_NAME, type CollectionContentType } from "../../../contracts/types/project-config.js";
 
 export interface TypePruningRequest {
   testFile?: "only" | "exclude" | "include";
@@ -34,7 +34,10 @@ export function pruneTargetsByType<
   const kept: T[] = [];
   const skipped: FederatedTargetSkip[] = [];
   for (const target of targets) {
-    if (target.explicit || row.keeps.includes(target.type)) {
+    // `main` is the remainder: it holds whatever no sub-collection claimed, so
+    // its type only labels it in the catalog — pruning it would drop content a
+    // plain project search returns (live 2026-12-17, `*` + documentation=only).
+    if (target.explicit || target.collection === MAIN_COLLECTION_NAME || row.keeps.includes(target.type)) {
       kept.push(target);
     } else {
       skipped.push({ project: target.project, collection: target.collection, type: target.type, reason: row.reason });

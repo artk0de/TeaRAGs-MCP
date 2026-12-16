@@ -291,8 +291,9 @@ A request with several targets runs once per target and merges the lists.
    | production filter (`production` preset) | `code`, `config`        |
    | none of the above                       | all                     |
 
-   A target named explicitly in a `collection` list is never pruned.
-   Implicit targets (`*`, `group`) can be.
+   A target named explicitly in a `collection` list is never pruned, and
+   neither is `main`: it is the remainder and can hold any content kind.
+   Other implicit targets (`*`, `group`) can be.
 
 2. **Per-target pipeline.** Each kept target runs the normal search with its own
    collection stats, so adaptive bounds, percentiles and rerank signals are

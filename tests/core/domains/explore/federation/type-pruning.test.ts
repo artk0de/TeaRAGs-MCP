@@ -54,6 +54,19 @@ describe("pruneTargetsByType", () => {
     expect(names(skipped)).toEqual(["d2"]);
   });
 
+  it("never prunes main — the remainder holds every content kind (live 2026-12-17: * + documentation=only dropped main's markdown)", () => {
+    const targets = [t("code", "main"), t("docs", "agent-docs"), t("tests", "tests")];
+    for (const request of [
+      { documentation: "only" as const, impliesProduction: false },
+      { testFile: "only" as const, impliesProduction: false },
+      { impliesProduction: true },
+    ]) {
+      const { kept, skipped } = pruneTargetsByType(targets, request);
+      expect(names(kept)).toContain("main");
+      expect(names(skipped)).not.toContain("main");
+    }
+  });
+
   it("keeps everything when no row matches", () => {
     const { kept, skipped } = pruneTargetsByType(ALL, {
       testFile: "include",

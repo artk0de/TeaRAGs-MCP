@@ -529,3 +529,7 @@ refines this spec:
 - Child-name compatibility: next to a project, a raw `collectionName` of the
   parent or of one of its children is accepted unchanged alongside the declared
   child names.
+- Type pruning never skips `main`: it is the remainder, so its `type` labels it
+  in the catalog but cannot promise what it holds (live validation 2026-12-17:
+  `*` + `documentation: "only"` otherwise dropped every Markdown file outside
+  the sub-collections).
