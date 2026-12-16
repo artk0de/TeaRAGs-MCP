@@ -113,6 +113,26 @@ describe("WorkingTreeOverlay — collection route", { timeout: 60_000 }, () => {
     expect([...view.touchedPaths]).toEqual(["src/keep.ts"]);
   });
 
+  /**
+   * Live validation 2026-12-17, second round: the delta reader caches its read
+   * per tree, so a federated search that viewed the parent first handed the
+   * parent's delta to the sub-collection after it.
+   */
+  it("keeps a sub-collection's view routed after the parent viewed the same tree", async () => {
+    const overlay = new WorkingTreeOverlay({
+      registry,
+      deltaReader: createWorkingTreeDeltaReader(),
+      createFileFilter: accepts,
+      collectionRoute: routes,
+    });
+
+    await overlay.view(workingTree(MAIN), "proj");
+    const view = await overlay.view(workingTree(CHILD), "proj");
+
+    expect([...view.touchedPaths]).toEqual(["CLAUDE.md"]);
+    expect(view.marker.changedFiles).toBe(1);
+  });
+
   it("serves every admitted changed file when no route is known", async () => {
     const overlay = new WorkingTreeOverlay({
       registry,

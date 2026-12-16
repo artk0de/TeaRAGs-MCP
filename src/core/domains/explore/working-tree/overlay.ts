@@ -546,15 +546,18 @@ export class WorkingTreeOverlay {
       // The tree root may sit below its git toplevel (an index registered at a
       // subdirectory), where `.git` is not; HEAD is the toplevel's.
       marker.treeCommit = readRepoGitState(findGitToplevel(tree.root) ?? tree.root)?.commit || null;
-      const accepts = routedFileFilter(
-        await this.deps.createFileFilter(tree.root),
-        this.deps.collectionRoute?.(collectionName),
-      );
-      const read = await this.deps.deltaReader.read(tree.root, indexedCommit, accepts);
+      // The reader caches one read per tree, shared by every collection indexed
+      // from it: it reads with the tree's filter, and the collection's route
+      // narrows the read afterwards — never inside it.
+      const admits = await this.deps.createFileFilter(tree.root);
+      const route = this.deps.collectionRoute?.(collectionName);
+      const accepts = routedFileFilter(admits, route);
+      const read = await this.deps.deltaReader.read(tree.root, indexedCommit, admits);
       if (read.kind === "degraded") return degraded(read.reason, read.remedy);
+      const delta = routedDelta(read.delta, route);
       const dirtyAtIndex = dirtyAtIndexTime(entry?.git);
       if (dirtyAtIndex.kind === "unknown") return degraded(dirtyAtIndex.reason, WORKING_TREE_REINDEX_REMEDY);
-      const { changed, deleted } = await foldDirtyAtIndexTime(tree.root, read.delta, dirtyAtIndex.paths, accepts);
+      const { changed, deleted } = await foldDirtyAtIndexTime(tree.root, delta, dirtyAtIndex.paths, accepts);
       // Delta admission: only `reread` is chunked, vectorized and graphed from
       // the tree; `indexOnly` keeps its base rows, marked "modified".
       const { admitsToDelta } = this.deps;
@@ -563,7 +566,7 @@ export class WorkingTreeOverlay {
       return {
         kind: "measured",
         marker: { ...marker, changedFiles: changed.length, deletedFiles: deleted.length },
-        delta: read.delta,
+        delta,
         deleted,
         reread,
         indexOnly,
@@ -618,7 +621,6 @@ export class WorkingTreeOverlay {
   }
 }
 
-/** What a measurement depends on: the tree, the index it is read against, and the alias its remedies name. */
 /** Ingest admission narrowed to the collection's route, when it has one. */
 function routedFileFilter(
   admits: (relativePath: string) => boolean,
@@ -627,6 +629,24 @@ function routedFileFilter(
   return route === undefined ? admits : (relativePath) => admits(relativePath) && route(relativePath);
 }
 
+/** The tree's delta narrowed to the paths the collection's route admits; the fingerprint stays the tree's. */
+function routedDelta(
+  delta: WorkingTreeDelta,
+  route: ((relativePath: string) => boolean) | undefined,
+): WorkingTreeDelta {
+  if (route === undefined) return delta;
+  const routed: WorkingTreeDelta = {
+    changed: delta.changed.filter(route),
+    deleted: delta.deleted.filter(route),
+    fingerprint: delta.fingerprint,
+  };
+  if (delta.renamedFrom) {
+    routed.renamedFrom = new Map([...delta.renamedFrom].filter(([target]) => route(target)));
+  }
+  return routed;
+}
+
+/** What a measurement depends on: the tree, the index it is read against, and the alias its remedies name. */
 function measurementKeyOf(tree: WorkingTree, alias: string | undefined): string {
   return [tree.root, tree.baseIndex.collectionName, tree.baseIndex.root ?? "", alias ?? ""].join("\0");
 }
