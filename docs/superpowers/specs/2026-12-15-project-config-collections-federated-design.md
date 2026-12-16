@@ -176,13 +176,19 @@ matrix as its test table (§8).
 ```yaml
 collections:
   backend:
+    description: Rails backend — models, services, jobs
+    type: code
     include:
       - "app/**/*.rb"
       - "lib/**/*.rb"
   frontend:
+    description: Vue client
+    type: code
     include:
       - "client/**/*.{ts,tsx,vue}"
   agent-docs:
+    description: Agent instruction files (CLAUDE.md, AGENTS.md) across the tree
+    type: docs
     include:
       - "**/CLAUDE.md"
       - "**/AGENTS.md"
@@ -195,6 +201,8 @@ collections:
 
 | Field     | Type         | Default | Meaning                                                  |
 | --------- | ------------ | ------- | -------------------------------------------------------- |
+| `description` | string   | —       | Required. One line saying what the collection holds; agents pick collections by it |
+| `type`    | `code` \| `tests` \| `docs` \| `config` \| `other` | — | Required. What kind of content the collection holds; search presets prune collections by it (§7) |
 | `include` | list of glob | —       | Required, non-empty. Picomatch, relative to the root     |
 | `exclude` | list of glob | empty   | Removes files the `include` globs matched                |
 | `env`     | map          | empty   | Canonical registry keys, same validation as `config.yml` |
@@ -205,11 +213,22 @@ collections.
 
 ### Routing
 
-1. Ignore (§1) removes a file from the project.
+1. **Admission — the project's default indexing rules, one set for every
+   collection.** A file is in the project only when `FileScanner#accepts` takes
+   it: a supported extension, not a migration path, not ignored by any ignore
+   layer (§1, `.contextignore*` included), no marker-pruned ancestor. A file
+   `.contextignore` excludes is in NO collection, whatever a collection's
+   `include` says. Collections never widen admission — a `**/*.yml` glob only
+   picks `.yml` files when `.yml` is a supported extension of the project. The
+   default rules are configured once, in `config.yml` (supported extensions,
+   chunking), not per collection.
 2. Membership = every sub-collection whose `include` matches and whose `exclude`
-   does not. A file may belong to several: an "all markdown" collection and a
-   "specs only" collection both hold `docs/specs/a.md`.
-3. Empty membership → the main collection `code_<hash>`.
+   does not, over the admitted set only. A file may belong to several: an "all
+   markdown" collection and a "specs only" collection both hold
+   `docs/specs/a.md`.
+3. Empty membership → the main collection `code_<hash>`. Main is therefore the
+   admitted set minus the union of all collections; collections partition the
+   default index, they never add to it.
 
 Changing a glob moves files: a file leaving collection A is deleted from A's
 snapshot and points, a file entering B is chunked and embedded with B's model.
@@ -267,6 +286,55 @@ child leaves a worktree whose federated search silently drops a collection.
 `get_index_status` lists each child with its own freshness, so a missing child
 is visible.
 
+### Incremental runs and caches
+
+- **One scan, then partition.** An index run of a project walks the tree once
+  (`FileScanner#accepts`), routes every admitted file (§3), and hands each
+  collection its own file list. Collections never re-walk the tree.
+- **Merkle snapshots are per collection** (keyed by collection name), so each
+  collection diffs only its own file set. Routing runs BEFORE the diff: a file
+  that moves from main into `docs` (a new or edited glob) is a delete in main's
+  diff and an add in `docs`'s — re-embedded once, with `docs`'s model.
+- **Git history caches are per repository, already.** `GitCommitDiscoveryStore`
+  and `FileChurnDiscoveryStore` key their snapshots by `sha256(repoRoot)`, and
+  every collection's entry has the parent's root as `path`. Main and all
+  children share one cached history, topped up by delta; no per-collection
+  rebuild, no N× `git log`.
+- **Routing fingerprint.** Each collection's registry entry stamps a hash of the
+  routing inputs that decide its file set: its own `include` / `exclude`, the
+  globs of every OTHER collection (they decide what main keeps), and the
+  project's admission rules (supported extensions, ignore files' content). A run
+  compares it with the stamp: a mismatch forces a full membership re-diff of
+  that collection even when no source file changed, so an uncommitted edit to
+  `collections.yml` or `.tea-rags/.contextignore` is picked up.
+- **Auto-update** treats the project as one unit: the watcher's freshness check
+  is the parent's (HEAD on `targetBranch`) OR any collection's routing
+  fingerprint mismatch, and one run updates main and every collection in turn.
+  Children carry no own `autoUpdate` config.
+- **Per-collection, not shared:** Qdrant collection, stats file, codegraph
+  DuckDB, quarantine — the six footprint artifacts. Codegraph runs per
+  collection over that collection's files only.
+
+### Collection catalog for agents
+
+Agents learn which collections exist and what they hold without a new tool:
+
+- **`list_projects(project:)`** gains a `collections` block, one row per
+  collection including `main`: `name`, `type`, `description`, `model`, `files`,
+  `chunks`, freshness. Rows are sorted by `files`, descriptions are cut at 100
+  characters with `…`, and the whole block is capped at 1,500 characters. When
+  rows do not fit, the block ends with
+  `+<K> more — list_projects(project, collection: "<name>")`.
+- **`list_projects(project:, collection: "<name>")`** returns one collection's
+  full card: everything above plus `include` / `exclude`, language shares, and
+  the five largest top-level directories by file count — the "what does it
+  contain" answer, computed from index stats, not a scan.
+- **prime digest** prints at most 8 collection lines (`<name> [<type>] — <description> · <files> files · <model>`),
+  capped at 800 characters, with the same `+<K> more` tail.
+- `main`'s description defaults to `everything not in a sub-collection`; a
+  `collections.yml` entry named `main` may carry `description` and `type` only
+  (no globs).
+
 ## 5. `tea-rags init`
 
 ```text
@@ -319,6 +387,24 @@ limitation.
 ## 7. Federated search
 
 1. Resolve targets: (project | group members) × collections.
+1a. **Prune by `type`** when targets came from `*` or a group (an explicitly
+   named collection is always searched). A chunk-kind preset keeps only the
+   collection types that can hold matching chunks:
+
+   | Search parameter                                  | Collection types kept    |
+   | ------------------------------------------------- | ------------------------ |
+   | `testFile: "only"`                                | `tests`, `code`          |
+   | `documentation: "only"`                           | `docs`, `other`          |
+   | `filter: { presets: "production" }` (and preset defaults that imply it) | `code`, `config` |
+   | none of the above                                 | all                      |
+
+   `code` stays in the `testFile: "only"` row because a code collection may
+   still hold tests; the per-chunk payload filters (`isTest`,
+   `isDocumentation`) keep applying inside every searched collection. Pruned
+   collections are reported, not hidden:
+   `skipped: [{ collection, type, reason }]`. A dedicated test collection
+   (`type: tests`) is what lets `production` searches skip tests without paying
+   for them.
 2. Per target, the full single-collection pipeline: strategy, rerank with THAT
    collection's stats (adaptive bounds, labels, confidence), overlay. The query
    is embedded once per distinct embedding identity.
@@ -350,9 +436,10 @@ under `.claude-plugin/` are generated.
 - **Deterministic core — CLI.**
   `tea-rags collections suggest|add|remove|list --json`. `suggest` proposes
   collections from the scanned file set (after ignore): a markdown documentation
-  set, agent instruction files (`**/CLAUDE.md`, `**/AGENTS.md`), and a backend /
+  set, agent instruction files (`**/CLAUDE.md`, `**/AGENTS.md`), a test
+  collection (`type: tests`, from the languages' test globs), and a backend /
   frontend split when top-level directories hold disjoint language majorities.
-  Each proposal carries `include` globs, the file count, and a model from
+  Each proposal carries `description`, `type`, `include` globs, the file count, and a model from
   `llama-server choose-model --shares` over that collection's language shares.
   `add` / `remove` edit `collections.yml` preserving comments; `remove` also
   offers the orphan cleanup (§4).
