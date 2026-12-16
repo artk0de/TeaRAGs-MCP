@@ -53,7 +53,6 @@ export async function prepareMcpServerRuntime(options: McpServerRuntimeOptions =
   const config = parseAppConfig();
   const { deprecations } = getZodConfig();
   const ctx = await createAppContext(config, {
-    ambientEnvRole: "server",
     watchWorkingTrees: options.watchWorkingTrees ?? true,
     eagerManagedPoolStart: options.eagerManagedPoolStart ?? true,
   });

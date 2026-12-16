@@ -22,7 +22,7 @@ import {
   readLlamaServerLocalGgufImports,
   readLlamaServerPoolRecords,
   removeLlamaServerLocalGgufImportEntry,
-  resolveRegistryEnv,
+  resolveProjectEnv,
   type CollectionEntry,
   type LlamaServerLocalGgufImport,
   type LlamaServerPoolRecord,
@@ -207,7 +207,7 @@ function llamaServerProjects(deps: LlamaServerModelsCommandDeps): LlamaServerMod
   const projects: LlamaServerModelProject[] = [];
   for (const entry of deps.listProjects()) {
     // An empty ambient env: only what the registry recorded decides, never this shell.
-    const env = resolveRegistryEnv(entry, {});
+    const env = resolveProjectEnv(entry, {}, "live").overlay;
     const declared = env.EMBEDDING_PROVIDER;
     if (declared !== undefined && declared !== "" && declared !== "llama-server") continue;
     const model = env.EMBEDDING_MODEL || deps.defaultModel;

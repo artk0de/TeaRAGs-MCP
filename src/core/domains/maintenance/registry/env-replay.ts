@@ -16,17 +16,16 @@
  * Snapshot keys outside every known group (written by a newer tea-rags)
  * degrade to same-key checks and replay verbatim.
  *
- * Shared by `index-codebase` (worker env seeding via resolveRegistryEnv, with
+ * Shared by `index-codebase` (worker env seeding via resolveProjectEnv, with
  * ambient process.env), `prime` (process.env before parseAppConfig), `tune`
  * (process.env before the benchmark script spawns), and the MCP server's
  * per-request `ProjectIngestFactory` (registry env over the fixed server env,
  * into a request-scoped map — never into process.env).
  *
  * "Outer env" is what the ambient env is ALLOWED to override, and that depends
- * on where it came from: a CLI invocation's env overrides everything, a
- * long-lived server's spawn env only the runtime groups of a project's own
- * stamp. `outerEnvForRegistryStamp` below draws that line; callers replay
- * against its result (tea-rags-mcp-o0qsw).
+ * on the run: a rebuild's env overrides everything, a live run's only the
+ * runtime groups of a project's own stamp. `outerEnvForProjectStamp` below
+ * draws that line; callers replay against its result (tea-rags-mcp-o0qsw).
  */
 
 import type { EmbeddingIdentityDrift, ProjectConfigEnv } from "../../../contracts/types/project-config.js";
@@ -54,43 +53,20 @@ export function replayRegistryEnv(
 }
 
 /**
- * Where the env of the process doing a replay came from, which decides how far
- * it outranks a registered project's stamp (tea-rags-mcp-o0qsw).
- *
- * - `invocation` — set for ONE run: a shell export in front of
- *   `tea-rags index-codebase`, `prime`, `tune`. It is a deliberate override and
- *   beats the stamp for every group — the general rule above.
- * - `server` — the env a long-lived MCP server was spawned with. It is
- *   configured once for EVERY project the server serves (often in the MCP config
- *   of whichever project the client session opened), so it is each project's
- *   DEFAULT, not its override. It keeps outranking the stamp for `runtime`
- *   groups only — those decide how a run executes, never what it writes.
- */
-export type AmbientEnvRole = "invocation" | "server";
-
-/**
  * What kind of run resolves a project's env (bd tea-rags-mcp-fl2q.1.2), which
  * decides whether the ambient env may re-shape the index.
  *
  * - `rebuild` — the first index of a collection, `--force` / `forceReindex`:
  *   nothing indexed yet to stay consistent with, so env applies.
- * - `live` — everything else (incremental runs, searches): the stamp holds.
+ * - `live` — everything else (incremental runs, searches, the drift axis): the
+ *   stamp holds against the ambient env for every index-shaping group, which
+ *   keeps outranking it for `runtime` groups only — those decide how a run
+ *   executes, never what it writes.
  *
- * `live` is the former `server` role, `rebuild` the former `invocation` role.
+ * The mode is a property of the RUN, never of where the process env came from:
+ * a server spawn env and a shell export are treated alike (bd tea-rags-mcp-fl2q.1.5).
  */
 export type ProjectEnvMode = "live" | "rebuild";
-
-/**
- * Kept until the last role-based caller moves to `ProjectEnvMode`
- * (bd tea-rags-mcp-fl2q.1.5): `server` → `live`, `invocation` → `rebuild`.
- */
-export function outerEnvForRegistryStamp(
-  stamp: Readonly<Record<string, string>> | undefined,
-  ambient: NodeJS.ProcessEnv | Record<string, string>,
-  role: AmbientEnvRole,
-): NodeJS.ProcessEnv | Record<string, string> {
-  return outerEnvForProjectStamp(stamp, ambient, role === "server" ? "live" : "rebuild");
-}
 
 /**
  * The part of `ambient` that `replayRegistryEnv` must treat as the OUTER env
@@ -171,7 +147,7 @@ function firstSetValue(
 }
 
 export interface ApplyProjectConfigEnvInput {
-  /** The registry overlay already resolved for this run (`resolveRegistryEnv`'s result). */
+  /** The registry overlay already resolved for this run (the stamp replayed under `mode`). */
   overlay: Record<string, string>;
   projectConfig: ProjectConfigEnv;
   /** The project's own stamp — what the index was built with. */

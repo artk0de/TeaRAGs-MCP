@@ -11,7 +11,7 @@ import {
   CollectionRegistry,
   pickRegistryEnvSeed,
   resolveDomainEnvCodeDefaults,
-  resolveRegistryEnv,
+  resolveProjectEnv,
   type ResidualCalibrationReport,
 } from "../../core/api/index.js";
 import { formatResidualThresholds } from "../index-progress/status-format.js";
@@ -141,7 +141,11 @@ function applyRegistryEnv(project: string | undefined, path: string): void {
     envCodeDefaults: () => resolveRegistryEnvCodeDefaults(resolveDomainEnvCodeDefaults()),
     codegraphDataProbe: collectionHoldsCodegraphData,
   });
-  const registryEnv = resolveRegistryEnv(pickRegistryEnvSeed(registry, { project, path }));
+  const registryEnv = resolveProjectEnv(
+    pickRegistryEnvSeed(registry, { project, path }),
+    process.env,
+    "rebuild",
+  ).overlay;
   for (const [key, value] of Object.entries(registryEnv)) {
     if (process.env[key] === undefined) process.env[key] = value;
   }

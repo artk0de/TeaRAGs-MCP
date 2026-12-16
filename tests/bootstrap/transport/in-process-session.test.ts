@@ -53,14 +53,13 @@ describe("openInProcessMcpSession", () => {
     vi.mocked(createConfiguredServer).mockImplementation(() => echoServer());
   });
 
-  it("prepares the runtime the way `server` does (server env role) and disables auto-update and tree watching", async () => {
+  it("prepares the runtime the way `server` does and disables auto-update and tree watching", async () => {
     const session = await openInProcessMcpSession();
     await session.close();
 
     expect(migrateHomeDir).toHaveBeenCalledOnce();
     // A one-shot call exits after one answer: a watcher would only hold fs handles until cleanup.
     expect(createAppContext).toHaveBeenCalledWith(expect.anything(), {
-      ambientEnvRole: "server",
       watchWorkingTrees: false,
       eagerManagedPoolStart: false,
     });

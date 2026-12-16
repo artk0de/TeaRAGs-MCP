@@ -61,10 +61,14 @@ describe("server command", () => {
     expect(createAppContext).toHaveBeenCalledOnce();
   });
 
-  it("declares a server process, so a registered project's stamp outranks the spawn env (tea-rags-mcp-o0qsw)", async () => {
+  // bd tea-rags-mcp-fl2q.1.5: a registered project's stamp outranks the spawn env
+  // because every read and incremental run resolves `live` — the env mode is a
+  // property of the run, so the server no longer declares an env role. The
+  // stamp-over-spawn-env behaviour itself is pinned in factory.test.ts.
+  it("declares no env role — the stamp outranks the spawn env through the run mode (tea-rags-mcp-o0qsw)", async () => {
     await runServer({ http: false });
 
-    expect(vi.mocked(createAppContext).mock.calls[0]?.[1]).toMatchObject({ ambientEnvRole: "server" });
+    expect(vi.mocked(createAppContext).mock.calls[0]?.[1]).not.toHaveProperty("ambientEnvRole");
   });
 
   it("watches the working trees it serves, keeping their delta warm between requests", async () => {

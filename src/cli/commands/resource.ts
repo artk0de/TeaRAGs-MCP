@@ -9,7 +9,7 @@ import type { CommandModule } from "yargs";
 
 import type { InProcessToolSession } from "../../bootstrap/transport/in-memory.js";
 import { openInProcessMcpSession } from "../../bootstrap/transport/in-process-session.js";
-import { resolveBaseIndexEntry, resolveRegistryEnv } from "../../core/api/index.js";
+import { resolveBaseIndexEntry, resolveProjectEnv } from "../../core/api/index.js";
 import { prepareCallProjectEnv } from "../call/project-env.js";
 import { flushed, routeConsoleToStderr } from "../call/stdio.js";
 import { createCollectionRegistry, resolveProjectAlias } from "./project.js";
@@ -107,7 +107,7 @@ async function openResourceSession(alias: string | null, input: RunResourceArgs)
   else if (input.path) params.path = input.path;
   await prepareCallProjectEnv(params, resolveBaseIndexEntry, {
     registry: createCollectionRegistry(),
-    resolveEnv: resolveRegistryEnv,
+    resolveEnv: (entry, env) => resolveProjectEnv(entry, env, "rebuild").overlay,
   });
   return openInProcessMcpSession();
 }

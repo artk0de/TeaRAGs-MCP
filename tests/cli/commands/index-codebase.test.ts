@@ -67,7 +67,6 @@ vi.mock("../../../src/core/api/index.js", async () => {
     // Registry env resolution moved into domains/maintenance/registry and now
     // reaches the CLI through this barrel (k7kmu C3 moved it off the contract
     // surface), so its stubs live here too.
-    resolveRegistryEnv: vi.fn().mockReturnValue({}),
     // bd tea-rags-mcp-fl2q.1.4: the CLI resolves the worker env through
     // `resolveIndexRunEnv` → `resolveProjectEnv`; real behaviour, spy-able.
     resolveProjectEnv: vi.fn(actual.resolveProjectEnv),

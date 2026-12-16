@@ -35,8 +35,6 @@ import {
   pickRegistryEnvSeed,
   registryEnvGroupMembers,
   resolveProjectEnv,
-  resolveRegistryEnv,
-  type AmbientEnvRole,
   type CollectionEntry,
   type IngestFacade,
   type ProjectEnvMode,
@@ -102,15 +100,6 @@ export interface ProjectIngestFactoryDeps {
   /** Env this process was started with. Read only — never mutated. */
   ambientEnv?: NodeJS.ProcessEnv;
   /**
-   * Where `ambientEnv` came from. `server` — a long-lived MCP server's spawn env,
-   * every project's default — lets a project's own stamped index shape outrank
-   * it (tea-rags-mcp-o0qsw). Defaults to `invocation`: the CLI worker's env was
-   * seeded from the registry and then deliberately overridden by its shell.
-   * Read by `envForEntry` only: an index run's mode replaced it
-   * (bd tea-rags-mcp-fl2q.1.4).
-   */
-  ambientEnvRole?: AmbientEnvRole;
-  /**
    * Parsed project config of a root (`.tea-rags/config.yml` ⊕ `.local`),
    * `{ env: {}, sourceOf: {} }` when absent; throws `ProjectConfigError` on a
    * broken one. Omitted → no project-config layer (bd tea-rags-mcp-fl2q.1.4).
@@ -171,11 +160,15 @@ export class ProjectIngestFactory {
    * The env an index run of `entry`'s project resolves to, for a caller that
    * already holds the project's OWN entry — the query side, which addresses a
    * collection rather than a path (bd tea-rags-mcp-b91f5). Same rule as
-   * `forPath`: the stamp under the ambient env's declared role.
+   * `forPath` on an own entry: the stamp under `mode` (default `live` — a read
+   * extends nothing), the project config of the entry's path on top. Throws
+   * whatever `projectConfigOf` throws; a read-path caller degrades on it.
    */
-  envForEntry(entry: CollectionEntry): Record<string, string> {
+  envForEntry(entry: CollectionEntry, options: IndexRunEnvOptions = {}): Record<string, string> {
     const ambient = this.deps.ambientEnv ?? process.env;
-    return overlayOnto(ambient, resolveRegistryEnv(entry, ambient, this.deps.ambientEnvRole ?? "invocation"));
+    const projectConfig = this.deps.projectConfigOf?.(entry.path);
+    const { overlay } = resolveProjectEnv(entry, ambient, options.mode ?? "live", projectConfig);
+    return overlayOnto(ambient, overlay);
   }
 
   /** The resolution of `path` over this process's env: see `resolveIndexRunEnv`. */
@@ -200,12 +193,12 @@ function withoutAmbientValues(overlay: Record<string, string>, ambient: NodeJS.P
 }
 
 /**
- * `overlay` merged over `ambient` by alias GROUP, not by key. A server-scoped
+ * `overlay` merged over `ambient` by alias GROUP, not by key. A live
  * overlay can carry a group the ambient env also sets under another spelling
  * (a legacy `CODE_CHUNK_OVERLAP` stamp against a canonical
  * `INGEST_CHUNK_OVERLAP`), and the config parser prefers the canonical one, so
  * a key-level spread would let the ambient value win after all. For an
- * invocation overlay this is a no-op — replay never emits a group the ambient
+ * rebuild overlay this is a no-op — replay never emits a group the ambient
  * env sets.
  */
 function overlayOnto(ambient: NodeJS.ProcessEnv, overlay: Record<string, string>): Record<string, string> {

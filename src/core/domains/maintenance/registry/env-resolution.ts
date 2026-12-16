@@ -25,9 +25,7 @@ import {
   ambientIdentityDrift,
   applyProjectConfigEnv,
   outerEnvForProjectStamp,
-  outerEnvForRegistryStamp,
   replayRegistryEnv,
-  type AmbientEnvRole,
   type ProjectEnvMode,
 } from "./env-replay.js";
 import { resolveRegistryQdrantBackend } from "./qdrant-backend-resolution.js";
@@ -119,7 +117,12 @@ export function entriesSharingRepo(entries: CollectionEntry[], path: string): Co
 }
 
 /**
- * Map a registry entry's stored config to worker env-var overrides.
+ * The overlay a run of `entry`'s project applies over `ambient` under a run
+ * mode, with the project's config laid on top (bd tea-rags-mcp-fl2q.1.2), and
+ * every embedding identity a `live` run held at the stamp against a differing
+ * declaration — from env (`source: "env"`) or from project config.
+ *
+ * The overlay maps the entry's stored config to env-var overrides.
  *
  * QDRANT_URL is seeded too: a brand-new `--name` index from a bare shell would
  * otherwise leave QDRANT_URL unset, so the worker probes localhost:6333 and then
@@ -138,32 +141,12 @@ export function entriesSharingRepo(entries: CollectionEntry[], path: string): Co
  * values (recovered registry stubs) resolve as `unaddressed` and seed nothing,
  * so they don't poison the env.
  *
+ * Without an entry there is no stamp: nothing is held, project config still
+ * applies. Pass `live` only for a project's OWN entry — a borrowed seed has no
+ * stamp of this project's index to stay consistent with.
+ *
  * @throws RegistryQdrantBackendUnresolvedError when the entry's own records of
  *   its backend contradict each other beyond rescue.
- */
-export function resolveRegistryEnv(
-  entry: CollectionEntry | null,
-  ambient: NodeJS.ProcessEnv | Record<string, string> = process.env,
-  /**
-   * Where `ambient` came from (`AmbientEnvRole`). Pass `server` only for a
-   * project's OWN entry in a long-lived server — a borrowed seed has no stamp
-   * of this project's index to stay consistent with.
-   */
-  role: AmbientEnvRole = "invocation",
-): Record<string, string> {
-  return resolveProjectEnv(entry, ambient, role === "server" ? "live" : "rebuild").overlay;
-}
-
-/**
- * `resolveRegistryEnv` under a run mode, with the project's config laid on top
- * (bd tea-rags-mcp-fl2q.1.2): the overlay a run applies over `ambient`, and
- * every embedding identity a `live` run held at the stamp against a differing
- * declaration — from env (`source: "env"`) or from project config.
- *
- * Without an entry there is no stamp: nothing is held, project config still
- * applies.
- *
- * @throws RegistryQdrantBackendUnresolvedError — see {@link resolveRegistryEnv}.
  */
 export function resolveProjectEnv(
   entry: CollectionEntry | null,
@@ -194,11 +177,9 @@ export function resolveProjectEnv(
  * The env a process DETACHED by a long-lived server must inherit to index
  * `entry`'s project the way the server itself would (tea-rags-mcp-o0qsw).
  *
- * The auto-update run a server spawns replays the registry as a CLI
- * invocation, so a raw inherited spawn env would override the project's
- * stamped index shape all over again. Handing it this env instead leaves the
- * replay nothing to lose. Returns `ambient` itself when nothing is dropped, so
- * the spawner can keep plain inheritance for that case.
+ * Handing the detached run this env, already narrowed under `mode`, leaves its
+ * own replay nothing to lose. Returns `ambient` itself when nothing is dropped,
+ * so the spawner can keep plain inheritance for that case.
  *
  * Never throws: the Qdrant backend, the one part of the replay set that can,
  * is a runtime group and plays no part here.
@@ -206,16 +187,16 @@ export function resolveProjectEnv(
 export function outerEnvForRegistryEntry(
   entry: CollectionEntry | null,
   ambient: NodeJS.ProcessEnv | Record<string, string>,
-  role: AmbientEnvRole,
+  mode: ProjectEnvMode,
 ): NodeJS.ProcessEnv | Record<string, string> {
-  return entry ? outerEnvForRegistryStamp(registryStampOf(entry), ambient, role) : ambient;
+  return entry ? outerEnvForProjectStamp(registryStampOf(entry), ambient, mode) : ambient;
 }
 
 /**
  * What the entry recorded about its last run: identity keys from their
  * dedicated CollectionEntry fields composed with the general env snapshot
  * (`entry.env`; legacy entries stored it as `entry.tuning`). The Qdrant backend
- * is left to `resolveRegistryEnv`, which weighs it separately.
+ * is left to `resolveProjectEnv`, which weighs it separately.
  */
 export function registryStampOf(entry: CollectionEntry): Record<string, string> {
   const stamp: Record<string, string> = { ...replayableRegistryEnv(entry) };
@@ -234,7 +215,7 @@ export function registryStampOf(entry: CollectionEntry): Record<string, string> 
  * operator did not pin (`operatorPinnedEnvKeys`, bd tea-rags-mcp-y1ynz).
  *
  * Every reader that replays a stamp into a run's env goes through here —
- * `resolveRegistryEnv`, and the `prime` / `tune` commands that replay into
+ * `resolveProjectEnv`, and the `prime` / `tune` commands that replay into
  * `process.env` — because the config parser cannot tell a replayed value from
  * one the operator exported: whatever lands in the env is an explicit setting,
  * and for these keys an explicit setting is the throughput tuner's hard

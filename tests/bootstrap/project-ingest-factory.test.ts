@@ -288,7 +288,6 @@ describe("ProjectIngestFactory in an MCP server process (tea-rags-mcp-o0qsw)", (
         return facade(`scoped-${seen.length}`) as never;
       },
       ambientEnv: serverEnv,
-      ambientEnvRole: "server",
     });
     return { factory, seen };
   }
@@ -436,7 +435,6 @@ describe("ProjectIngestFactory run modes (bd tea-rags-mcp-fl2q.1.4)", () => {
         return facade(`scoped-${seen.length}`) as never;
       },
       ambientEnv,
-      ambientEnvRole: "invocation",
       ...(projectConfigOf ? { projectConfigOf } : {}),
     });
     return { factory, seen };
@@ -630,6 +628,75 @@ describe("ProjectIngestFactory run modes (bd tea-rags-mcp-fl2q.1.4)", () => {
 
     expect(await factory.forPath("/repo/alpha")).toEqual(facade("process"));
     expect(seen).toHaveLength(0);
+  });
+
+  describe("envForEntry — the read path resolves live (bd tea-rags-mcp-fl2q.1.5)", () => {
+    const modelA = entry({ path: "/repo/alpha", embeddingModel: "model-a", env: { INGEST_CHUNK_SIZE: "4500" } });
+    const configOf = (env: Record<string, string>) => (): ProjectConfigEnv => ({
+      env,
+      sourceOf: Object.fromEntries(Object.keys(env).map((key) => [key, "config.yml" as const])),
+    });
+
+    it("holds the stamped index shape over the process env by default", () => {
+      const { factory } = modeFactoryFor([modelA], { INGEST_CHUNK_SIZE: "2000" });
+
+      expect(parseAppConfigZod(factory.envForEntry(modelA)).ingest.chunkSize).toBe(4500);
+    });
+
+    it("binds the stamped model over a process env model B and a project config model C", () => {
+      const { factory } = modeFactoryFor(
+        [modelA],
+        { EMBEDDING_MODEL: "model-b" },
+        configOf({ EMBEDDING_MODEL: "model-c", EMBEDDING_BASE_URL: "http://c:8080" }),
+      );
+
+      const env = factory.envForEntry(modelA, { mode: "live" });
+
+      expect(env.EMBEDDING_MODEL).toBe("model-a");
+      expect(env.EMBEDDING_BASE_URL).toBeUndefined();
+    });
+
+    it("applies the project config's endpoint when it names the stamped model", () => {
+      const { factory } = modeFactoryFor(
+        [modelA],
+        { EMBEDDING_BASE_URL: "http://process:8080" },
+        configOf({ EMBEDDING_MODEL: "model-a", EMBEDDING_BASE_URL: "http://config:8080" }),
+      );
+
+      expect(factory.envForEntry(modelA).EMBEDDING_BASE_URL).toBe("http://config:8080");
+    });
+
+    it("applies the project config's non-identity keys over the stamp", () => {
+      const { factory } = modeFactoryFor([modelA], {}, configOf({ INGEST_CHUNK_SIZE: "3000" }));
+
+      expect(parseAppConfigZod(factory.envForEntry(modelA)).ingest.chunkSize).toBe(3000);
+    });
+
+    it("reads the project config of the entry's own path", () => {
+      const roots: string[] = [];
+      const { factory } = modeFactoryFor([modelA], {}, (root) => {
+        roots.push(root);
+        return { env: {}, sourceOf: {} };
+      });
+
+      factory.envForEntry(modelA);
+
+      expect(roots).toEqual(["/repo/alpha"]);
+    });
+
+    it("lets a rebuild apply the process env, as an index run's rebuild does", () => {
+      const { factory } = modeFactoryFor([modelA], { INGEST_CHUNK_SIZE: "2000" });
+
+      expect(parseAppConfigZod(factory.envForEntry(modelA, { mode: "rebuild" })).ingest.chunkSize).toBe(2000);
+    });
+
+    it("rejects on a broken project config — the caller decides how to degrade", () => {
+      const { factory } = modeFactoryFor([modelA], {}, () => {
+        throw new ProjectConfigError("/repo/alpha/.tea-rags/config.yml", "invalid YAML");
+      });
+
+      expect(() => factory.envForEntry(modelA)).toThrow(ProjectConfigError);
+    });
   });
 });
 

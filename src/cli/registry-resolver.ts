@@ -49,7 +49,7 @@ function registryQdrantUrlArg(entry: CollectionEntry): string | undefined {
  * so callers can catch and present the failure in their own UX (CLI, JSON, MCP).
  *
  * The embedding endpoints are resolved from their DEDICATED CollectionEntry
- * fields, the same source `resolveRegistryEnv` composes into its replay set —
+ * fields, the same source `resolveProjectEnv` composes into its replay set —
  * they are identity keys and never appear in `entry.env`. A consumer that
  * replays only `entry.env` (`tune`) would otherwise fall through to the
  * localhost:11434 default and calibrate against the wrong backend.

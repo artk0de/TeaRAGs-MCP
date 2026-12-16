@@ -104,7 +104,6 @@ function ingestFactory(entries: CollectionEntry[]): ProjectIngestFactory {
     processIngest: {} as never,
     buildIngest: () => ({}) as never,
     ambientEnv: SERVER_ENV,
-    ambientEnvRole: "server",
   });
 }
 

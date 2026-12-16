@@ -149,7 +149,7 @@ export class ProjectRegistryOps {
   /**
    * Set and/or unset keys of a registered project's env (bd tea-rags-mcp-5uk75)
    * — configuration, not an indexing run. The next run replays it registry-first
-   * (`resolveRegistryEnv`), and its own `record()` stamps back the effective
+   * (`resolveProjectEnv`), and its own `record()` stamps back the effective
    * value, so an edit holds until the ambient env of a run overrides it.
    *
    * Keys are any spelling of `REGISTRY_ENV_ALLOWLIST`, stored canonically;

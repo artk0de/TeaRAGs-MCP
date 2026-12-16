@@ -96,7 +96,7 @@ export function buildMcpAutoUpdateTrigger(
         // the registry as a CLI invocation — so it gets the server env the way
         // the server itself treats it, with the project's stamped index shape
         // carved out (tea-rags-mcp-o0qsw). Nothing carved → plain inheritance.
-        const env = outerEnvForRegistryEntry(entry, process.env, "server");
+        const env = outerEnvForRegistryEntry(entry, process.env, "live");
         spawnDetachedUpdater({ project, logFd: log.fd, ...(env === process.env ? {} : { env }) });
         closeAutoUpdateLog(log);
       }),

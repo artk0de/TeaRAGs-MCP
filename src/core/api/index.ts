@@ -284,22 +284,15 @@ export {
   applyProjectConfigEnv,
   outerEnvForProjectStamp,
   outerEnvForRegistryEntry,
-  outerEnvForRegistryStamp,
   pickRegistryEntry,
   pickRegistryEnvSeed,
   replayableRegistryEnv,
   replayRegistryEnv,
   resolveProjectEnv,
-  resolveRegistryEnv,
   RegistryQdrantBackendUnresolvedError,
   resolveRegistryQdrantBackend,
 } from "../domains/maintenance/registry/index.js";
-export type {
-  AmbientEnvRole,
-  CollectionEntry,
-  ProjectEnvMode,
-  ProjectInfo,
-} from "../domains/maintenance/registry/index.js";
+export type { CollectionEntry, ProjectEnvMode, ProjectInfo } from "../domains/maintenance/registry/index.js";
 export type { RegistryLookup } from "../contracts/types/registry.js";
 
 // ── Index freshness — auto-update watcher decision surface (hpg2; moved off

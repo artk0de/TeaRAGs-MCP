@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   outerEnvForProjectStamp,
-  outerEnvForRegistryStamp,
   replayRegistryEnv,
 } from "../../../../../src/core/domains/maintenance/registry/env-replay.js";
 
@@ -130,7 +129,7 @@ describe("replayRegistryEnv", () => {
   });
 });
 
-describe("outerEnvForRegistryStamp", () => {
+describe("outerEnvForProjectStamp — live vs rebuild (re-pointed from the retired role shim, fl2q.1.5)", () => {
   // A long-lived MCP server's spawn env is configured once for every project it
   // serves — the tea-rags-mcp session sets CODE_CHUNK_SIZE=2000 for its OWN
   // index — so it must not re-shape a project whose stamp says otherwise
@@ -148,36 +147,36 @@ describe("outerEnvForRegistryStamp", () => {
   };
 
   it("hands an invocation env back whole — a CLI run's env overrides every group", () => {
-    expect(outerEnvForRegistryStamp(STAMP, SERVER_ENV, "invocation")).toEqual(SERVER_ENV);
+    expect(outerEnvForProjectStamp(STAMP, SERVER_ENV, "rebuild")).toEqual(SERVER_ENV);
   });
 
   it("drops every spelling of an index-shaping group a server env sets differently from the stamp", () => {
-    expect(outerEnvForRegistryStamp(STAMP, SERVER_ENV, "server")).toEqual({
+    expect(outerEnvForProjectStamp(STAMP, SERVER_ENV, "live")).toEqual({
       INGEST_TUNE_CHUNKER_POOL_SIZE: "8",
       DEBUG: "1",
     });
   });
 
   it("keeps a server's runtime groups — they decide how a run executes, never what it writes", () => {
-    expect(outerEnvForRegistryStamp(STAMP, SERVER_ENV, "server").INGEST_TUNE_CHUNKER_POOL_SIZE).toBe("8");
+    expect(outerEnvForProjectStamp(STAMP, SERVER_ENV, "live").INGEST_TUNE_CHUNKER_POOL_SIZE).toBe("8");
   });
 
   it("keeps an index-shaping value the server env shares with the stamp — the process facade stays reusable", () => {
-    expect(outerEnvForRegistryStamp({ INGEST_CHUNK_SIZE: "2000" }, SERVER_ENV, "server").CODE_CHUNK_SIZE).toBe("2000");
+    expect(outerEnvForProjectStamp({ INGEST_CHUNK_SIZE: "2000" }, SERVER_ENV, "live").CODE_CHUNK_SIZE).toBe("2000");
   });
 
   it("keeps an index-shaping group the stamp does not pin — there is nothing to stay consistent with", () => {
-    expect(outerEnvForRegistryStamp({}, SERVER_ENV, "server").CODE_CHUNK_SIZE).toBe("2000");
+    expect(outerEnvForProjectStamp({}, SERVER_ENV, "live").CODE_CHUNK_SIZE).toBe("2000");
   });
 
   it("reads a legacy deprecated spelling in the stamp as its whole group", () => {
-    const outer = outerEnvForRegistryStamp({ CODE_CHUNK_OVERLAP: "300" }, { INGEST_CHUNK_OVERLAP: "450" }, "server");
+    const outer = outerEnvForProjectStamp({ CODE_CHUNK_OVERLAP: "300" }, { INGEST_CHUNK_OVERLAP: "450" }, "live");
 
     expect(outer.INGEST_CHUNK_OVERLAP).toBeUndefined();
   });
 
   it("treats the two enable flags like any other enrichment group — the project's stamp owns what its index carries", () => {
-    const outer = outerEnvForRegistryStamp({ CODEGRAPH_ENABLED: "true" }, { CODEGRAPH_ENABLED: "false" }, "server");
+    const outer = outerEnvForProjectStamp({ CODEGRAPH_ENABLED: "true" }, { CODEGRAPH_ENABLED: "false" }, "live");
 
     expect(outer.CODEGRAPH_ENABLED).toBeUndefined();
   });
@@ -185,13 +184,13 @@ describe("outerEnvForRegistryStamp", () => {
   it("never writes to the env it was handed", () => {
     const ambient = { ...SERVER_ENV };
 
-    outerEnvForRegistryStamp(STAMP, ambient, "server");
+    outerEnvForProjectStamp(STAMP, ambient, "live");
 
     expect(ambient).toEqual(SERVER_ENV);
   });
 
   it("hands a server env back as the same object when it overrides nothing — a caller can tell nothing was dropped", () => {
-    expect(outerEnvForRegistryStamp({ INGEST_CHUNK_SIZE: "2000" }, SERVER_ENV, "server")).toBe(SERVER_ENV);
+    expect(outerEnvForProjectStamp({ INGEST_CHUNK_SIZE: "2000" }, SERVER_ENV, "live")).toBe(SERVER_ENV);
   });
 
   describe("embedding endpoints follow the embedding model (bd tea-rags-mcp-b91f5)", () => {
@@ -207,14 +206,14 @@ describe("outerEnvForRegistryStamp", () => {
     };
 
     it("drops the server's endpoints when the stamp pins another model and its own endpoints", () => {
-      const outer = outerEnvForRegistryStamp(
+      const outer = outerEnvForProjectStamp(
         {
           EMBEDDING_MODEL: "nomic-ai/CodeRankEmbed",
           EMBEDDING_BASE_URL: "http://192.168.1.71:8081",
           EMBEDDING_FALLBACK_URL: "http://192.168.1.71:8082",
         },
         SERVER,
-        "server",
+        "live",
       );
 
       expect(outer.EMBEDDING_MODEL).toBeUndefined();
@@ -224,66 +223,39 @@ describe("outerEnvForRegistryStamp", () => {
     });
 
     it("drops the server's endpoints when the stamp pins another provider kind", () => {
-      const outer = outerEnvForRegistryStamp(
+      const outer = outerEnvForProjectStamp(
         { EMBEDDING_PROVIDER: "ollama", EMBEDDING_BASE_URL: "http://localhost:11434" },
         SERVER,
-        "server",
+        "live",
       );
 
       expect(outer.EMBEDDING_BASE_URL).toBeUndefined();
     });
 
     it("keeps the server's endpoints when the stamped model is the one it serves — the endpoint is runtime", () => {
-      const outer = outerEnvForRegistryStamp(
+      const outer = outerEnvForProjectStamp(
         { EMBEDDING_MODEL: "brokkai/Muninn-small", EMBEDDING_BASE_URL: "http://old-host:8091" },
         SERVER,
-        "server",
+        "live",
       );
 
       expect(outer).toBe(SERVER);
     });
 
     it("keeps a server endpoint the stamp does not pin — there is nothing to replace it with", () => {
-      const outer = outerEnvForRegistryStamp({ EMBEDDING_MODEL: "nomic-ai/CodeRankEmbed" }, SERVER, "server");
+      const outer = outerEnvForProjectStamp({ EMBEDDING_MODEL: "nomic-ai/CodeRankEmbed" }, SERVER, "live");
 
       expect(outer.EMBEDDING_BASE_URL).toBe("http://192.168.1.71:8091");
     });
 
     it("leaves an invocation env whole — an explicit CLI env still switches a project's model", () => {
-      const outer = outerEnvForRegistryStamp(
+      const outer = outerEnvForProjectStamp(
         { EMBEDDING_MODEL: "nomic-ai/CodeRankEmbed", EMBEDDING_BASE_URL: "http://192.168.1.71:8081" },
         SERVER,
-        "invocation",
+        "rebuild",
       );
 
       expect(outer).toBe(SERVER);
     });
   });
-});
-
-describe("outerEnvForRegistryStamp — shim over outerEnvForProjectStamp (fl2q.1.2)", () => {
-  const CASES: { name: string; stamp: Record<string, string> | undefined; ambient: Record<string, string> }[] = [
-    { name: "index-shaping group differs", stamp: { INGEST_CHUNK_SIZE: "4500" }, ambient: { CODE_CHUNK_SIZE: "2000" } },
-    { name: "group equal to the stamp", stamp: { INGEST_CHUNK_SIZE: "2000" }, ambient: { INGEST_CHUNK_SIZE: "2000" } },
-    {
-      name: "identity differs with a stamped endpoint",
-      stamp: { EMBEDDING_MODEL: "model-a", EMBEDDING_BASE_URL: "http://a:8080" },
-      ambient: { EMBEDDING_MODEL: "model-b", OLLAMA_URL: "http://b:11434", INGEST_PIPELINE_CONCURRENCY: "8" },
-    },
-    { name: "no stamp", stamp: undefined, ambient: { INGEST_CHUNK_SIZE: "2000" } },
-  ];
-
-  for (const { name, stamp, ambient } of CASES) {
-    it(`server deep-equals live: ${name}`, () => {
-      expect(outerEnvForRegistryStamp(stamp, ambient, "server")).toEqual(
-        outerEnvForProjectStamp(stamp, ambient, "live"),
-      );
-    });
-
-    it(`invocation deep-equals rebuild: ${name}`, () => {
-      expect(outerEnvForRegistryStamp(stamp, ambient, "invocation")).toEqual(
-        outerEnvForProjectStamp(stamp, ambient, "rebuild"),
-      );
-    });
-  }
 });

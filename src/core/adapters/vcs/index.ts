@@ -25,7 +25,7 @@ export {
 export { createCatFileBatch, readBlobCommitTime } from "./git/git-cli/cat-file.js";
 export { isAncestor, readCommitTime, readMergeBase, resolveRepoRoot } from "./git/git-cli/client.js";
 export { GitGrepLiteralMatcher } from "./git/git-cli/git-grep-literal-matcher.js";
-export { reapGitChildProcesses } from "./git/git-cli/git-child-process-registry.js";
+export { reapGitChildProcesses, trackGitChildProcess } from "./git/git-cli/git-child-process-registry.js";
 export { listCommitsSince, readPathCommitsSince, type PathCommitsSince } from "./git/git-cli/history.js";
 export { parseNumstatChangedPath } from "./git/git-cli/parsers.js";
 export {

@@ -8,8 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppConfig, getZodConfig } from "../../src/bootstrap/config/index.js";
 import { createAppContext, createConfiguredServer, loadPrompts, wireCodegraph } from "../../src/bootstrap/factory.js";
 import type { ProjectIngestFactory as ProjectIngestFactoryType } from "../../src/bootstrap/project-ingest-factory.js";
-import { trackGitChildProcess } from "../../src/core/adapters/vcs/git/git-cli/git-child-process-registry.js";
-import { GitGrepLiteralMatcher } from "../../src/core/adapters/vcs/index.js";
+import { GitGrepLiteralMatcher, trackGitChildProcess } from "../../src/core/adapters/vcs/index.js";
 import { ExploreFacade } from "../../src/core/api/internal/facades/explore-facade.js";
 import type { WorkerEnrichmentDescriptor } from "../../src/core/contracts/types/provider.js";
 import type { WorkingTreeDeltaWarmer } from "../../src/core/domains/explore/working-tree/warmer.js";
@@ -112,11 +111,14 @@ vi.mock("../../src/core/domains/explore/working-tree/warmer.js", async (importOr
   };
 });
 
-// The two consumers of the ambient env role (tea-rags-mcp-o0qsw). The real
-// classes still run — only what composition hands each one is recorded, so a
-// test can prove both were wired from the ONE role createAppContext received.
+// The two read-side consumers of a project's stamp (tea-rags-mcp-o0qsw): the
+// ingest factory's `envForEntry` and the env drift axis. The real classes still
+// run — only what composition built is recorded, so a test can prove both
+// resolve `live` (bd tea-rags-mcp-fl2q.1.5).
 const capturedEnvRoleWiring = vi.hoisted(() => ({
-  ingestFactoryRole: undefined as string | undefined,
+  ingestFactory: undefined as
+    | { envForEntry: (entry: Parameters<ProjectIngestFactoryType["envForEntry"]>[0]) => Record<string, string> }
+    | undefined,
   effectiveSnapshotFor: undefined as
     | ((stored: Readonly<Record<string, string>>, collectionName: string) => Readonly<Record<string, string>>)
     | undefined,
@@ -130,7 +132,7 @@ vi.mock("../../src/bootstrap/project-ingest-factory.js", async (importOriginal) 
     ProjectIngestFactory: class extends OrigProjectIngestFactory {
       constructor(deps: ConstructorParameters<typeof OrigProjectIngestFactory>[0]) {
         super(deps);
-        capturedEnvRoleWiring.ingestFactoryRole = deps.ambientEnvRole;
+        capturedEnvRoleWiring.ingestFactory = this;
       }
     },
   };
@@ -422,7 +424,7 @@ describe("createAppContext", () => {
     });
 
     it("builds a working-tree watcher for a long-lived server and closes it on cleanup", async () => {
-      const ctx = await createAppContext(makeConfig(), { ambientEnvRole: "server", watchWorkingTrees: true });
+      const ctx = await createAppContext(makeConfig(), { watchWorkingTrees: true });
 
       expect(capturedWarm.watchers).toHaveLength(1);
       expect(capturedWarm.watchers[0].deps).toMatchObject({
@@ -435,41 +437,65 @@ describe("createAppContext", () => {
     });
 
     it("builds no watcher unless the entry point asks for one (tea-rags call, CLI commands)", async () => {
-      await createAppContext(makeConfig(), { ambientEnvRole: "server", watchWorkingTrees: false });
+      await createAppContext(makeConfig(), { watchWorkingTrees: false });
       await createAppContext(makeConfig());
 
       expect(capturedWarm.watchers).toHaveLength(0);
     });
   });
 
-  describe("the ambient env role (tea-rags-mcp-o0qsw)", () => {
-    // What the env drift axis resolves a stamped CODEGRAPH_AMBIGUOUS_RESOLVE_MODE
-    // to while this process's env sets it differently.
-    function effectiveModeUnderOuterOverride(): string | undefined {
+  describe("read paths resolve the stamp live (tea-rags-mcp-o0qsw, bd tea-rags-mcp-fl2q.1.5)", () => {
+    // What a read path resolves a stamped CODEGRAPH_AMBIGUOUS_RESOLVE_MODE to
+    // while this process's env sets it differently.
+    function underOuterOverride<T>(read: () => T): T {
       const had = Object.hasOwn(process.env, "CODEGRAPH_AMBIGUOUS_RESOLVE_MODE");
       const previous = process.env.CODEGRAPH_AMBIGUOUS_RESOLVE_MODE;
       try {
         process.env.CODEGRAPH_AMBIGUOUS_RESOLVE_MODE = "first";
-        return capturedEnvRoleWiring.effectiveSnapshotFor?.({ CODEGRAPH_AMBIGUOUS_RESOLVE_MODE: "strict" }, "code_x")
-          .CODEGRAPH_AMBIGUOUS_RESOLVE_MODE;
+        return read();
       } finally {
         if (had) process.env.CODEGRAPH_AMBIGUOUS_RESOLVE_MODE = previous;
         else delete process.env.CODEGRAPH_AMBIGUOUS_RESOLVE_MODE;
       }
     }
+    const effectiveMode = (): string | undefined =>
+      underOuterOverride(
+        () =>
+          capturedEnvRoleWiring.effectiveSnapshotFor?.({ CODEGRAPH_AMBIGUOUS_RESOLVE_MODE: "strict" }, "code_x")
+            .CODEGRAPH_AMBIGUOUS_RESOLVE_MODE,
+      );
+    const queryEnvMode = (): string | undefined =>
+      underOuterOverride(
+        () =>
+          capturedEnvRoleWiring.ingestFactory?.envForEntry({
+            collectionName: "code_x",
+            path: "/nonexistent-fl2q15-root",
+            name: null,
+            embeddingModel: "jina-v2",
+            embeddingDimensions: 768,
+            qdrantUrl: "http://127.0.0.1:6333",
+            indexedAt: "2026-12-01T00:00:00Z",
+            teaRagsVersion: "1.52.0",
+            chunksCount: 1,
+            env: { CODEGRAPH_AMBIGUOUS_RESOLVE_MODE: "strict" },
+          }).CODEGRAPH_AMBIGUOUS_RESOLVE_MODE,
+      );
 
-    it("wires a declared server role into the ingest factory AND the env drift axis alike", async () => {
-      await createAppContext(makeConfig(), { ambientEnvRole: "server" });
+    it("holds the stamp in the ingest factory's read path AND the env drift axis alike — the server's case", async () => {
+      await createAppContext(makeConfig(), { watchWorkingTrees: false });
 
-      expect(capturedEnvRoleWiring.ingestFactoryRole).toBe("server");
-      expect(effectiveModeUnderOuterOverride()).toBe("strict");
+      expect(queryEnvMode()).toBe("strict");
+      expect(effectiveMode()).toBe("strict");
     });
 
-    it("treats an undeclared process as an invocation — a CLI's own env keeps overriding the stamp", async () => {
+    // Owner-named pin change (bd tea-rags-mcp-fl2q.1.5): a one-shot process's
+    // env no longer overrides the stamp outside a rebuild — the mode belongs
+    // to the run, not to where the process env came from.
+    it("holds the stamp in a one-shot process too — a CLI's own env no longer overrides it outside a rebuild", async () => {
       await createAppContext(makeConfig());
 
-      expect(capturedEnvRoleWiring.ingestFactoryRole ?? "invocation").toBe("invocation");
-      expect(effectiveModeUnderOuterOverride()).toBe("first");
+      expect(queryEnvMode()).toBe("strict");
+      expect(effectiveMode()).toBe("strict");
     });
   });
 });
