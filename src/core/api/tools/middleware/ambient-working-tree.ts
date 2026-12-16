@@ -17,7 +17,7 @@
  *   HTTP, whose process cwd is unrelated to the remote client.
  */
 
-import { CollectionNotProvidedError, type CollectionEntry } from "../../public/index.js";
+import { ALL_COLLECTIONS_SELECTOR, CollectionNotProvidedError, type CollectionEntry } from "../../public/index.js";
 import type { McpToolResult } from "../format.js";
 
 export interface AmbientWorkingTree {
@@ -36,7 +36,18 @@ interface AddressedToolConfig {
   annotations?: { readOnlyHint?: boolean };
 }
 
-const ADDRESSING_KEYS = ["project", "path", "collection"] as const;
+/**
+ * Params that name a target on their own. `group` is one (it excludes `path`, so
+ * the cwd must not be added — bd tea-rags-mcp-a9b3); `collection` is one only as
+ * a raw Qdrant name — `*` and a list select sub-collections of a project, so the
+ * cwd still names that project.
+ */
+const ADDRESSING_KEYS = ["project", "path", "collection", "group"] as const;
+
+function addressesOnItsOwn(key: (typeof ADDRESSING_KEYS)[number], value: unknown): boolean {
+  if (typeof value !== "string" || value === "") return false;
+  return !(key === "collection" && value === ALL_COLLECTIONS_SELECTOR);
+}
 
 function inputKeys(schema: unknown): readonly string[] {
   if (schema === null || typeof schema !== "object") return [];
@@ -48,7 +59,7 @@ function inputKeys(schema: unknown): readonly string[] {
 function isAddressed(args: unknown): boolean {
   if (args === null || typeof args !== "object") return false;
   const record = args as Record<string, unknown>;
-  return ADDRESSING_KEYS.some((key) => typeof record[key] === "string" && record[key] !== "");
+  return ADDRESSING_KEYS.some((key) => addressesOnItsOwn(key, record[key]));
 }
 
 function claimedByRegistry(ambient: AmbientWorkingTree): boolean {

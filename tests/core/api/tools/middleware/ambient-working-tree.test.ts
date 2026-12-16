@@ -88,6 +88,28 @@ describe("createRegisterTool ambient working tree (d0z7b.8)", () => {
     },
   );
 
+  it("treats `group` as explicit addressing — a group search gets no cwd path (bd a9b3; `group` excludes `path`)", async () => {
+    const ambient = ambientResolving(ENTRY);
+    const { handler, call } = registerAndGetHandler(readTool, ambient);
+
+    await call({ group: "stack", query: "q" });
+
+    expect(ambient.resolveIndexEntry).not.toHaveBeenCalled();
+    expect(handler.mock.calls[0][0]).toEqual({ group: "stack", query: "q" });
+  });
+
+  it.each([{ collection: "*" }, { collection: ["main", "docs"] }])(
+    "gives a sub-collection selector %o without a project the cwd as its project (bd a9b3)",
+    async (selector) => {
+      const ambient = ambientResolving(ENTRY);
+      const { handler, call } = registerAndGetHandler(readTool, ambient);
+
+      await call({ query: "q", ...selector });
+
+      expect(handler.mock.calls[0][0]).toEqual({ query: "q", ...selector, path: CWD });
+    },
+  );
+
   it("never gives a mutating tool an implicit target", async () => {
     const ambient = ambientResolving(ENTRY);
     const { handler, call } = registerAndGetHandler({ description: "mutate", inputSchema: addressing }, ambient);
