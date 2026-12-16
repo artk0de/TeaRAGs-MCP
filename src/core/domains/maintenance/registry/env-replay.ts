@@ -132,13 +132,13 @@ export function outerEnvForProjectStamp(
 }
 
 /** The groups that say WHICH model embeds: provider kind and model name. */
-const EMBEDDING_IDENTITY_KEYS: ReadonlySet<string> = new Set(["EMBEDDING_PROVIDER", "EMBEDDING_MODEL"]);
+export const EMBEDDING_IDENTITY_KEYS: ReadonlySet<string> = new Set(["EMBEDDING_PROVIDER", "EMBEDDING_MODEL"]);
 
 /** Runtime groups bound to the embedding identity: where that model is served. */
-const EMBEDDING_ENDPOINT_KEYS: ReadonlySet<string> = new Set(["EMBEDDING_BASE_URL", "EMBEDDING_FALLBACK_URL"]);
+export const EMBEDDING_ENDPOINT_KEYS: ReadonlySet<string> = new Set(["EMBEDDING_BASE_URL", "EMBEDDING_FALLBACK_URL"]);
 
 /** The value a group resolves to in `env` — first set spelling, canonical first, as the config parser reads it. */
-function firstSetValue(
+export function firstSetValue(
   env: NodeJS.ProcessEnv | Readonly<Record<string, string>>,
   members: readonly string[],
 ): string | undefined {

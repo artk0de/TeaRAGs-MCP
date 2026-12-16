@@ -28,6 +28,7 @@ import type {
   QdrantPointWriter,
 } from "../../adapters/qdrant/ports.js";
 import type { EmbeddingIdentityDrift } from "../../contracts/types/project-config.js";
+import type { CollectionEntry } from "../../contracts/types/registry.js";
 import type { RerankerPort } from "../../domains/explore/reranker-port.js";
 import {
   formatConsumedIndexDriftReport,
@@ -95,6 +96,17 @@ export interface AppDeps {
    * cannot clobber each other (tea-rags-mcp-pmfm4).
    */
   ingestForPath?: (path: string, options?: { mode?: ProjectEnvMode }) => IngestFacade | Promise<IngestFacade>;
+  /**
+   * Resolves the IngestFacade an index run of a sub-collection must use —
+   * built from the child's env chain (declaration env > the parent's project
+   * config > the child's stamp, else the parent's), bd tea-rags-mcp-fl2q.2.5.
+   * `child.entry` omitted → the child's first index. Wired by bootstrap
+   * (`ProjectIngestFactory#forCollection`). Omitted → no sub-collection runs.
+   */
+  ingestForCollection?: (
+    child: { entry?: CollectionEntry; parent: CollectionEntry; declarationEnv: Record<string, string> },
+    options?: { mode?: ProjectEnvMode },
+  ) => Promise<IngestFacade>;
   /**
    * Embedding-identity drift of an index run of `path` in `mode` — models the
    * ambient env or project config declares that the run keeps the index's own

@@ -52,5 +52,6 @@ export interface EmbeddingIdentityDrift {
   key: string;
   declared: string;
   indexed: string;
-  source: ProjectConfigSource | "env";
+  /** `collections.yml`: a sub-collection's declaration env (`collections.local.yml` applied). */
+  source: ProjectConfigSource | "collections.yml" | "env";
 }

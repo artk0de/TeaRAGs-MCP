@@ -32,9 +32,11 @@ import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 
 import {
+  overlayOnto,
   pickRegistryEnvSeed,
-  registryEnvGroupMembers,
+  resolveChildCollectionEnv,
   resolveProjectEnv,
+  withoutAmbientValues,
   type CollectionEntry,
   type IngestFacade,
   type ProjectEnvMode,
@@ -124,16 +126,30 @@ export class ProjectIngestFactory {
   /** The IngestFacade an index run of `path` must use. A broken project config rejects. */
   async forPath(path: string, options?: IndexRunEnvOptions): Promise<IngestFacade> {
     const { overlay, env } = this.resolutionFor(path, options);
-    // The overlay holds only what differs from the ambient env, so an empty
-    // one means this project's resolved config IS the process config.
-    if (Object.keys(overlay).length === 0) return this.deps.processIngest;
+    return this.facadeFor(overlay, env);
+  }
 
-    const key = fingerprint(overlay);
-    const cached = this.byEnv.get(key);
-    if (cached) return cached;
-    const built = await this.deps.buildIngest(env);
-    this.byEnv.set(key, built);
-    return built;
+  /**
+   * The IngestFacade an index run of a sub-collection must use (bd
+   * tea-rags-mcp-fl2q.2.5): `child.entry` is the child's own registry entry
+   * (omitted → its first index, a rebuild), `child.parent` the parent's, whose
+   * project config is read from its path. Same env-keyed memo as `forPath`, so
+   * a child resolving to its parent's env shares the parent's facade. `mode`
+   * omitted → `live`. A broken parent project config rejects.
+   */
+  async forCollection(
+    child: { entry?: CollectionEntry; parent: CollectionEntry; declarationEnv: Record<string, string> },
+    runOptions: IndexRunEnvOptions = {},
+  ): Promise<IngestFacade> {
+    const { overlay, env } = resolveChildCollectionEnv({
+      child: child.entry,
+      declarationEnv: child.declarationEnv,
+      parentProjectConfig: this.deps.projectConfigOf?.(child.parent.path),
+      parentStamp: child.parent,
+      ambient: this.deps.ambientEnv ?? process.env,
+      mode: runOptions.mode ?? "live",
+    });
+    return this.facadeFor(overlay, env);
   }
 
   /**
@@ -175,38 +191,20 @@ export class ProjectIngestFactory {
   private resolutionFor(path: string, options?: IndexRunEnvOptions): IndexRunEnvResolution {
     return resolveIndexRunEnv(this.deps, { path }, this.deps.ambientEnv ?? process.env, options);
   }
-}
 
-/**
- * `overlay` without the keys the ambient env already sets to the same value
- * under the same spelling and under no other spelling of its group. Merging
- * such a key changes nothing the config parser reads, so keeping it would only
- * build a second facade identical to the process one (the CLI worker, whose env
- * the parent already resolved, project config included). A key whose group the
- * ambient env also spells differently stays: merging it removes that spelling.
- */
-function withoutAmbientValues(overlay: Record<string, string>, ambient: NodeJS.ProcessEnv): Record<string, string> {
-  const alreadyAmbient = (key: string, value: string): boolean =>
-    ambient[key] === value &&
-    registryEnvGroupMembers(key).every((member) => member === key || ambient[member] === undefined);
-  return Object.fromEntries(Object.entries(overlay).filter(([key, value]) => !alreadyAmbient(key, value)));
-}
+  /** The memoised facade of a resolved env; the process facade when `overlay` is empty. */
+  private async facadeFor(overlay: Record<string, string>, env: Record<string, string>): Promise<IngestFacade> {
+    // The overlay holds only what differs from the ambient env, so an empty
+    // one means this run's resolved config IS the process config.
+    if (Object.keys(overlay).length === 0) return this.deps.processIngest;
 
-/**
- * `overlay` merged over `ambient` by alias GROUP, not by key. A live
- * overlay can carry a group the ambient env also sets under another spelling
- * (a legacy `CODE_CHUNK_OVERLAP` stamp against a canonical
- * `INGEST_CHUNK_OVERLAP`), and the config parser prefers the canonical one, so
- * a key-level spread would let the ambient value win after all. For an
- * rebuild overlay this is a no-op — replay never emits a group the ambient
- * env sets.
- */
-function overlayOnto(ambient: NodeJS.ProcessEnv, overlay: Record<string, string>): Record<string, string> {
-  const base = toStringMap(ambient);
-  for (const key of Object.keys(overlay)) {
-    for (const member of registryEnvGroupMembers(key)) delete base[member];
+    const key = fingerprint(overlay);
+    const cached = this.byEnv.get(key);
+    if (cached) return cached;
+    const built = await this.deps.buildIngest(env);
+    this.byEnv.set(key, built);
+    return built;
   }
-  return { ...base, ...overlay };
 }
 
 /** Order-independent identity of an env overlay. */
@@ -230,13 +228,4 @@ function normalizePath(path: string): string {
   } catch {
     return absolute;
   }
-}
-
-/** Drop undefined-valued keys so the merged map is a plain string record. */
-function toStringMap(env: NodeJS.ProcessEnv): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const [key, value] of Object.entries(env)) {
-    if (value !== undefined) out[key] = value;
-  }
-  return out;
 }

@@ -48,11 +48,14 @@ export {
   outerEnvForRegistryEntry,
   pickRegistryEntry,
   pickRegistryEnvSeed,
+  overlayOnto,
   replayableRegistryEnv,
   registryStampOf,
+  resolveChildCollectionEnv,
   resolveProjectEnv,
+  withoutAmbientValues,
 } from "./env-resolution.js";
-export type { RegistryLookup } from "./env-resolution.js";
+export type { ChildCollectionEnvInput, ChildCollectionEnvResolution, RegistryLookup } from "./env-resolution.js";
 export { RegistryQdrantBackendUnresolvedError } from "./errors.js";
 export type { RegistryQdrantBackendClaim } from "./errors.js";
 export { registryQdrantBackendFields, resolveRegistryQdrantBackend } from "./qdrant-backend-resolution.js";

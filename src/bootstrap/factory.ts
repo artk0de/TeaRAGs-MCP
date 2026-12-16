@@ -1645,6 +1645,7 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
     embeddings: infra.embeddings,
     ingest,
     ingestForPath: async (path, runOptions) => projectIngestFactory.forPath(path, runOptions),
+    ingestForCollection: async (child, runOptions) => projectIngestFactory.forCollection(child, runOptions),
     identityDriftForPath: (path, runOptions) => projectIngestFactory.identityDriftFor(path, runOptions),
     workingTreeIndexOf: async (path) => explore.workingTreeIndexOf(path),
     explore,
