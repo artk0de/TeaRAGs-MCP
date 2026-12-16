@@ -286,6 +286,54 @@ describe("createApp", () => {
       expect(deps.ingest.indexCodebase).toHaveBeenCalledWith("/foo", opts, progress, undefined);
     });
 
+    // bd tea-rags-mcp-fl2q.1.4: the run's mode reaches the facade lookup.
+    it("resolves a forced index run's facade in rebuild mode", async () => {
+      const ingestForPath = vi.fn().mockResolvedValue(deps.ingest);
+      const app = createApp({ ...deps, ingestForPath });
+
+      await app.indexCodebase("/foo", { forceReindex: true });
+
+      expect(ingestForPath).toHaveBeenCalledWith("/foo", { mode: "rebuild" });
+    });
+
+    it.each([
+      ["an incremental run", {}],
+      ["a --force-enrichments run without --force", { forceEnrichments: ["git"] }],
+    ])("leaves %s on the default (live) mode", async (_label, opts) => {
+      const ingestForPath = vi.fn().mockResolvedValue(deps.ingest);
+      const app = createApp({ ...deps, ingestForPath });
+
+      await app.indexCodebase("/foo", opts);
+
+      expect(ingestForPath).toHaveBeenCalledWith("/foo");
+    });
+
+    it("attaches project-config identity drift to the run result and drops env drift", async () => {
+      const identityDriftForPath = vi.fn().mockReturnValue([
+        { key: "EMBEDDING_MODEL", declared: "server-model", indexed: "jina", source: "env" },
+        { key: "EMBEDDING_MODEL", declared: "model-b", indexed: "jina", source: "config.yml" },
+      ]);
+      const app = createApp({ ...deps, identityDriftForPath });
+
+      const stats = await app.indexCodebase("/foo", {});
+
+      expect(identityDriftForPath).toHaveBeenCalledWith("/foo");
+      expect(stats.envDrift).toEqual([
+        { key: "EMBEDDING_MODEL", declared: "model-b", indexed: "jina", source: "config.yml" },
+      ]);
+    });
+
+    it("leaves the run result untouched when there is no project-config drift", async () => {
+      const app = createApp({
+        ...deps,
+        identityDriftForPath: () => [{ key: "EMBEDDING_MODEL", declared: "s", indexed: "j", source: "env" }],
+      });
+
+      const stats = await app.indexCodebase("/foo", {});
+
+      expect(stats).not.toHaveProperty("envDrift");
+    });
+
     it("delegates getIndexStatus to IngestFacade", async () => {
       const app = createApp(deps);
       await app.getIndexStatus("/foo");

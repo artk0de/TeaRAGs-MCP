@@ -170,3 +170,42 @@ describe("index_codebase — runtime-skipped files warning (bd tea-rags-mcp-muj7
     expect(text).not.toContain("runtime error");
   });
 });
+
+describe("index_codebase — project-config identity drift (bd tea-rags-mcp-fl2q.1.4)", () => {
+  const cleanRun: IndexStats = { ...seededRun, worktreeSeed: undefined };
+  const drift = { key: "EMBEDDING_MODEL", declared: "model-b", indexed: "jina-v2", source: "config.yml" as const };
+
+  it("carries one [config] line per drift, naming the project's force command", async () => {
+    const { handler } = harness({ ...cleanRun, envDrift: [drift] });
+    const [{ text }] = (await handler({ project: "alpha", path: "/repo" }, {})).content;
+
+    expect(text.split("\n").filter((l) => l.startsWith("[config]"))).toEqual([
+      "[config] declared EMBEDDING_MODEL=model-b (config.yml), index built with jina-v2 — Run: tea-rags index-codebase --project alpha --force",
+    ]);
+  });
+
+  it("names the path when the run was addressed by path only", async () => {
+    const { handler } = harness({ ...cleanRun, envDrift: [drift] });
+    const [{ text }] = (await handler({ path: "/repo" }, {})).content;
+
+    expect(text).toContain("Run: tea-rags index-codebase --path /repo --force");
+  });
+
+  it("forwards forceReindex so a forced run resolves in rebuild mode", async () => {
+    const { handler, app } = harness(cleanRun);
+    await handler({ path: "/repo", forceReindex: true }, {});
+
+    expect(app.indexCodebase).toHaveBeenCalledWith(
+      "/repo",
+      expect.objectContaining({ forceReindex: true }),
+      expect.any(Function),
+    );
+  });
+
+  it("says nothing without drift", async () => {
+    const { handler } = harness(cleanRun);
+    const [{ text }] = (await handler({ path: "/repo" }, {})).content;
+
+    expect(text).not.toContain("[config]");
+  });
+});

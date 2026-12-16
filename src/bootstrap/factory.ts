@@ -24,6 +24,7 @@ import {
   collectTestDependencyManifestSources,
   readDeclaredTestDependencies,
 } from "../core/adapters/filesystem/dependency-manifests.js";
+import { ProjectConfigDir } from "../core/adapters/filesystem/project-config-dir.js";
 import { StatsCache } from "../core/adapters/filesystem/stats-cache.js";
 import { readTreeFileText } from "../core/adapters/filesystem/tree-file-text.js";
 import { QdrantManager } from "../core/adapters/qdrant/client.js";
@@ -1654,7 +1655,8 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
     qdrant: infra.qdrant,
     embeddings: infra.embeddings,
     ingest,
-    ingestForPath: async (path) => projectIngestFactory.forPath(path),
+    ingestForPath: async (path, runOptions) => projectIngestFactory.forPath(path, runOptions),
+    identityDriftForPath: (path, runOptions) => projectIngestFactory.identityDriftFor(path, runOptions),
     workingTreeIndexOf: async (path) => explore.workingTreeIndexOf(path),
     explore,
     reranker: composition.reranker,
@@ -2262,6 +2264,7 @@ async function createIngestSection(deps: {
   const projectIngestFactory = new ProjectIngestFactory({
     registry: collectionRegistry,
     ambientEnvRole,
+    projectConfigOf: (root) => new ProjectConfigDir(root).readEnv(),
     processIngest: ingest,
     buildIngest: async (env): Promise<IngestFacade> => {
       const projectZodConfig = parseAppConfigZod(env);

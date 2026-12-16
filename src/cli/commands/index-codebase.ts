@@ -6,16 +6,16 @@ import { join, resolve } from "node:path";
 import type { CommandModule } from "yargs";
 
 import { resolveRegistryEnvCodeDefaults } from "../../bootstrap/config/index.js";
+import { resolveIndexRunEnv, type IndexRunEnvResolution } from "../../bootstrap/project-ingest-factory.js";
 import {
   collectionHoldsCodegraphData,
   CollectionRegistry,
-  pickRegistryEnvSeed,
+  ProjectConfigDir,
   ProjectRegistryOps,
   RESIDUAL_MODELS,
   resolveDomainEnvCodeDefaults,
-  resolveRegistryEnv,
 } from "../../core/api/index.js";
-import { TeaRagsError, type IndexOptions } from "../../core/api/public/index.js";
+import { formatEmbeddingIdentityDriftLine, TeaRagsError, type IndexOptions } from "../../core/api/public/index.js";
 import { createRenderer } from "../index-progress/renderer.js";
 import { superviseIndexing } from "../index-progress/supervisor.js";
 import { createColorizer, type Colorizer } from "../infra/color.js";
@@ -138,19 +138,16 @@ export function indexWorkerExecArgv(
  * shebang that starts `tea-rags` passes no V8 flag, and `fork` would otherwise
  * copy that empty list — leaving the worker on Node's ~4 GB default.
  */
-function forkWorker(
-  path: string,
-  options: IndexOptions,
-  envOverrides: Record<string, string>,
-): ReturnType<typeof fork> {
+function forkWorker(path: string, options: IndexOptions, env: Record<string, string>): ReturnType<typeof fork> {
   const stderrTarget = openWorkerDebugLog();
   const child = fork(process.argv[1], ["index-codebase", "--__worker"], {
     detached: true,
     execArgv: indexWorkerExecArgv(),
     stdio: ["ignore", "ignore", stderrTarget, "ipc"],
-    // Registry-resolved config seeds the worker env; ambient process.env wins so
-    // explicit overrides still take precedence (gap-fill, not override).
-    env: { ...envOverrides, ...process.env, TEA_RAGS_INDEX_WORKER: JSON.stringify({ path, options }) },
+    // The parent resolved the worker's WHOLE env (`resolveIndexRunEnv`: the
+    // process env with the run's registry and project-config overlay merged by
+    // alias group), so a stamp that outranks the shell reaches the worker.
+    env: { ...env, TEA_RAGS_INDEX_WORKER: JSON.stringify({ path, options }) },
   });
   // The child inherited its own dup of the log fd at fork; close the parent's
   // copy so the detached worker is its sole owner (the file closes when it exits).
@@ -402,15 +399,23 @@ export const indexCodebaseCommand: CommandModule<object, IndexCodebaseArgs> = {
     // JSON mode forces NO_COLOR semantics so the output is clean for parsing.
     const colors = createColorizer(jsonMode ? { env: { NO_COLOR: "1" }, isTTY: false } : undefined);
 
-    // Seed the worker's embedding / codegraph config from the registry (the
-    // named project, this path's entry, or — for a new project — the most
-    // recently indexed one) so the operator need not re-export EMBEDDING_* envs.
-    // An entry whose backend cannot be resolved stops the run HERE: forking on
-    // an unresolved backend only defers the failure to the worker, where it
-    // resurfaces as a bare "Qdrant is not reachable at <dead port>".
-    let registryEnv: Record<string, string>;
+    // Resolve the worker's whole env from the registry (this path's entry, or —
+    // for a new project — the named or most recently indexed one) so the
+    // operator need not re-export EMBEDDING_* envs. A run that does not rebuild
+    // keeps the entry's stamp against the shell for index-shaping settings;
+    // `--force`, or a path with no entry of its own, lets the shell win, and the
+    // project's `.tea-rags/config.yml` outranks both (bd tea-rags-mcp-fl2q.1.4).
+    // An entry whose backend cannot be resolved, or a broken project config,
+    // stops the run HERE: forking on it only defers the failure to the worker,
+    // where it resurfaces as a bare "Qdrant is not reachable at <dead port>".
+    let resolution: IndexRunEnvResolution;
     try {
-      registryEnv = resolveRegistryEnv(pickRegistryEnvSeed(registry, { project: argv.project, path }));
+      resolution = resolveIndexRunEnv(
+        { registry, projectConfigOf: (root) => new ProjectConfigDir(root).readEnv() },
+        { path, project: argv.project },
+        process.env,
+        options.forceReindex ? { mode: "rebuild" } : {},
+      );
     } catch (err) {
       renderIndexSetupError(err, { json: jsonMode, colors });
       process.exit(1);
@@ -433,8 +438,21 @@ export const indexCodebaseCommand: CommandModule<object, IndexCodebaseArgs> = {
     // Resolve the registered project alias for the status block.
     const projectName = argv.name ?? argv.project ?? resolveProjectName(registry, path) ?? undefined;
 
+    // Every embedding model the run was told to use but keeps the index's own
+    // against — the shell's included, since here an export IS this project's
+    // declaration. `--json` carries the list in its result instead: the run
+    // emits that object and nothing else.
+    const envDrift = resolution.identityDrift;
+    if (!jsonMode) {
+      for (const drift of envDrift) {
+        process.stderr.write(
+          `${colors.warn(formatEmbeddingIdentityDriftLine(drift, { project: projectName, path }))}\n`,
+        );
+      }
+    }
+
     const renderer = createRenderer({ isTTY: Boolean(process.stderr.isTTY), colors, json: jsonMode });
-    const child = forkWorker(path, options, registryEnv);
+    const child = forkWorker(path, options, resolution.env);
 
     const code = await superviseIndexing(child, {
       renderer,
@@ -444,6 +462,7 @@ export const indexCodebaseCommand: CommandModule<object, IndexCodebaseArgs> = {
       now: () => Date.now(),
       projectName,
       path,
+      envDrift,
     });
 
     // Detached + own process group: exiting the foreground here leaves the worker

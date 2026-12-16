@@ -251,10 +251,12 @@ describe("applyRegistryEnvForUpdater", () => {
     expect(env.CODEGRAPH_ENABLED).toBe("true");
   });
 
-  it("lets an explicit ambient CODEGRAPH_ENABLED beat the registry entry", () => {
+  // Owner-named pin change (bd tea-rags-mcp-fl2q.1.4): an auto-update run is
+  // live, so the stamp outranks an ambient export for an index-shaping flag.
+  it("keeps the registry entry's CODEGRAPH_ENABLED over an explicit ambient one — the run is live", () => {
     const env: NodeJS.ProcessEnv = { CODEGRAPH_ENABLED: "false" };
     applyRegistryEnvForUpdater(identityEntry, env);
-    expect(env.CODEGRAPH_ENABLED).toBe("false");
+    expect(env.CODEGRAPH_ENABLED).toBe("true");
   });
 
   it("seeds the embedding identity and the resolved qdrant backend like index-codebase does", () => {
@@ -284,5 +286,31 @@ describe("applyRegistryEnvForUpdater", () => {
     const env: NodeJS.ProcessEnv = { PATH: "/usr/bin" };
     applyRegistryEnvForUpdater(null, env);
     expect(env).toEqual({ PATH: "/usr/bin" });
+  });
+
+  // bd tea-rags-mcp-fl2q.1.4: an auto-update run extends the index, so it is live.
+  it("keeps the stamped chunk size over the spawning shell's, canonical or deprecated spelling", () => {
+    for (const shell of [{ INGEST_CHUNK_SIZE: "2000" }, { CODE_CHUNK_SIZE: "2000" }]) {
+      const env: NodeJS.ProcessEnv = { ...shell };
+      applyRegistryEnvForUpdater({ ...identityEntry, env: { INGEST_CHUNK_SIZE: "4500" } }, env);
+      expect(env.INGEST_CHUNK_SIZE).toBe("4500");
+      expect(env.CODE_CHUNK_SIZE).toBeUndefined();
+    }
+  });
+
+  it("keeps the stamped model over the spawning shell's and drops the shell endpoint with it", () => {
+    const env: NodeJS.ProcessEnv = { EMBEDDING_MODEL: "server-model", EMBEDDING_BASE_URL: "http://server:11434" };
+    applyRegistryEnvForUpdater(identityEntry, env);
+    expect(env.EMBEDDING_MODEL).toBe("nomic-embed-text");
+    expect(env.EMBEDDING_BASE_URL).toBe("http://localhost:11434");
+  });
+
+  it("lets project config outrank the stamp", () => {
+    const env: NodeJS.ProcessEnv = { INGEST_CHUNK_SIZE: "2000" };
+    applyRegistryEnvForUpdater({ ...identityEntry, env: { INGEST_CHUNK_SIZE: "4500" } }, env, {
+      env: { INGEST_CHUNK_SIZE: "3000" },
+      sourceOf: { INGEST_CHUNK_SIZE: "config.yml" },
+    });
+    expect(env.INGEST_CHUNK_SIZE).toBe("3000");
   });
 });

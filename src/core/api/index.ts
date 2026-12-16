@@ -94,6 +94,9 @@ export { OntologyReportOps, ontologyLanguageProfiles } from "./internal/ops/onto
 export { ProjectRegistryOps } from "./internal/ops/project-registry-ops.js";
 export { ProjectConfigOps } from "./internal/ops/project-config-ops.js";
 export type { ProjectConfigInitDeps, ProjectConfigInitResult } from "./internal/ops/project-config-ops.js";
+// The project-config reader: cli index commands read a project's
+// `.tea-rags/config.yml` before they fork or run (bd tea-rags-mcp-fl2q.1.4).
+export { ProjectConfigDir } from "../adapters/filesystem/project-config-dir.js";
 export { OptimizerRecoveryOps } from "./internal/ops/optimizer-recovery-ops.js";
 export { TracePathOps } from "./internal/ops/trace-path-ops.js";
 export { WorktreeOps } from "./internal/ops/worktree-ops.js";

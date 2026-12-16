@@ -8,6 +8,7 @@ import type { RustcDriverStatus } from "../../../contracts/rustc-driver-status.j
 import type { ResidualPassReport } from "../../../contracts/types/codegraph-residual.js";
 import type { EnrichmentHealthMap } from "../../../contracts/types/enrichment.js";
 import type { LlamaServerPoolHealth } from "../../../contracts/types/llama-server-pool-health.js";
+import type { EmbeddingIdentityDrift } from "../../../contracts/types/project-config.js";
 import {
   isRestrictingRechunkSelector,
   type RechunkFileSelector,
@@ -168,6 +169,14 @@ export interface IndexCodebaseInput extends CollectionIdentifier, IndexOptions {
 // ---------------------------------------------------------------------------
 
 export interface IndexStats {
+  /**
+   * Embedding models project config declares that this run did not apply,
+   * because the index it extends was built with another (bd
+   * tea-rags-mcp-fl2q.1.4). Set by the App only when non-empty; an env
+   * declaration never lands here — a server's spawn env is its default, not
+   * this project's declaration.
+   */
+  envDrift?: EmbeddingIdentityDrift[];
   filesScanned: number;
   filesIndexed: number;
   chunksCreated: number;
