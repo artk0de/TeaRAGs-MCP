@@ -15,11 +15,11 @@ Single source: the generators copy the block below into each harness
 
 ```
 tea-rags routing (this turn):
-- source code via find_symbol; config/migrations/specs, stubs → Read tool
-- behaviour/concept words → semantic_search
-- how it works / impact → get_callees / get_callers
-- literals/ids, their code → ONE find_symbol(contains:[…]); regex, absence, counts → Grep tool
-- ids or files needed at once: ONE find_symbol(symbols:[…])
+- code via find_symbol; config/specs/stubs → Read tool
+- concepts → semantic_search
+- how X works / callers → get_callees / get_callers; A→B path → find_symbol ids → trace_path
+- literals/ids → ONE find_symbol(contains:[…]); regex, absence, counts → Grep tool
+- many ids/files at once: ONE find_symbol(symbols:[…])
 ```
 
 ## The compact block (Claude)

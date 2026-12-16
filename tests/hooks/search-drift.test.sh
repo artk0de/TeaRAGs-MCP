@@ -7,6 +7,9 @@
 #            (PreToolUse shell counts, PostToolUse tea-rags MCP resets)
 #   cursor — harness/cursor/tea-rags/scripts/search-drift.sh --harness cursor
 #            (preToolUse Shell|Read|Grep counts, afterMCPExecution tea-rags resets)
+#   qwen   — harness/qwen/tea-rags/scripts/search-drift.sh --harness qwen
+#            (PreToolUse read_file|grep_search|run_shell_command counts — Qwen
+#            Code tool names — PostToolUse tea-rags MCP resets)
 # Per-session counter: DENY once after 3 concept searches done by text search (an
 # alternation) with no tea-rags call between. Literal / -F searches and searches
 # scoped to config / DSL / migrations / specs are neutral (bd tea-rags-mcp-nxg76:
@@ -27,6 +30,7 @@ hook_of() {
     claude) echo "$ROOT/plugins/tea-rags/scripts/search-drift.sh" ;;
     codex) echo "$ROOT/harness/codex/tea-rags/scripts/search-drift.sh" ;;
     cursor) echo "$ROOT/harness/cursor/tea-rags/scripts/search-drift.sh" ;;
+    qwen) echo "$ROOT/harness/qwen/tea-rags/scripts/search-drift.sh" ;;
   esac
 }
 
@@ -57,7 +61,7 @@ run() {
 denied() { # $1=harness [$2=substring of the reason]
   local reason
   case "$1" in
-    claude)
+    claude | qwen)
       [ "$CODE" = 0 ] || return 1
       [ "$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecision // empty')" = deny ] || return 1
       reason=$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecisionReason') ;;
@@ -72,7 +76,7 @@ denied() { # $1=harness [$2=substring of the reason]
 }
 allowed() { # $1=harness
   case "$1" in
-    claude | codex) [ "$CODE" = 0 ] && [ -z "$OUT" ] ;;
+    claude | codex | qwen) [ "$CODE" = 0 ] && [ -z "$OUT" ] ;;
     cursor) [ "$CODE" = 0 ] && [ "$(printf '%s' "$OUT" | jq -r '.permission // empty' 2>/dev/null)" = allow ] ;;
   esac
 }
@@ -92,6 +96,10 @@ pre() { # <h> <sid> <tool-kind: grep|read|bash|edit> <arg>
     cursor:read) tool=Read; input=$(jq -cn --arg a "$arg" '{file_path:$a}') ;;
     cursor:bash) tool=Shell; input=$(jq -cn --arg a "$arg" '{command:$a}') ;;
     cursor:edit) tool=Write; input=$(jq -cn --arg a "$arg" '{file_path:$a}') ;;
+    qwen:grep) tool=grep_search; input=$(jq -cn --arg a "$arg" '{pattern:$a}') ;;
+    qwen:read) tool=read_file; input=$(jq -cn --arg a "$arg" '{file_path:$a}') ;;
+    qwen:bash) tool=run_shell_command; input=$(jq -cn --arg a "$arg" '{command:$a}') ;;
+    qwen:edit) tool=edit; input=$(jq -cn --arg a "$arg" '{file_path:$a}') ;;
   esac
   case "$h" in
     codex) [ "$kind" = grep ] && input=$(jq -cn --arg a "rg -n '$arg' src" '{command:$a}') ;;
@@ -118,7 +126,7 @@ prompt() { # <h> <sid>: a new user prompt
 }
 fresh() { rm -rf "$STATE"; mkdir -p "$STATE"; NOW=1000000; }
 
-for H in claude codex cursor; do
+for H in claude codex cursor qwen; do
   [ -f "$(hook_of "$H")" ] || { note 1 "$H: hook script exists at $(hook_of "$H")"; continue; }
 
   # A neutral body read cannot advance search drift. Avoid booting the CLI just
@@ -228,6 +236,18 @@ for H in claude codex cursor; do
       done
       allowed "$H"; note $? "$H: Grep tool alternation with path db/migrate is neutral" ;;
   esac
+  # Qwen Code's text search is the grep_search tool call (same `pattern` input key).
+  if [ "$H" = qwen ]; then
+    fresh
+    for _ in 1 2 3 4; do
+      run "$H" "$(jq -cn --arg s z1 '{hook_event_name:"PreToolUse",session_id:$s,cwd:"/repo",tool_name:"grep_search",tool_input:{pattern:"create_table|add_column",path:"/repo/db/migrate"}}')"
+    done
+    allowed "$H"; note $? "$H: grep_search tool alternation with path db/migrate is neutral"
+    fresh
+    run "$H" "$(pre "$H" q1 grep "$C")"; run "$H" "$(pre "$H" q1 grep "$C")"
+    run "$H" "$(pre "$H" q1 bash 'rg -n "retry|backoff" src')"; denied "$H" "semantic_search"
+    note $? "$H: grep_search and run_shell_command searches share one counter"
+  fi
   export FAKE_OUT='{"indexed":true,"relativePath":"db/migrate/001_create_orders.rb"}'
   for f in db/migrate/001_create_orders.rb config/initializers/money.rb spec/models/order_spec.rb config/routes.rb; do
     run "$H" "$(pre "$H" z2 read "/repo/$f")"
@@ -261,7 +281,7 @@ for H in claude codex cursor; do
 done
 
 # A new user prompt is a fresh routing decision: it resets the counters, keeps the deny cooldown.
-for H in claude codex cursor; do
+for H in claude codex cursor qwen; do
   [ -f "$(hook_of "$H")" ] || continue
   fresh
   run "$H" "$(pre "$H" t1 grep "$C")"; run "$H" "$(pre "$H" t1 grep "$C")"
@@ -294,7 +314,8 @@ PJ="$ROOT/plugins/tea-rags/.claude-plugin/plugin.json"
 jq -e '.hooks.PreToolUse[] | select(.matcher | test("Grep")) | .hooks[] | select(.command | test("search-drift.sh --harness claude"))' "$PJ" >/dev/null
 note $? "claude: PreToolUse wires search-drift"
 # bd tea-rags-mcp-nxg76: the indexed-read deny is gone from all three harnesses.
-! grep -qF 'deny-indexed-read' "$PJ" "$ROOT/harness/codex/tea-rags/hooks/hooks.json" "$ROOT/harness/cursor/tea-rags/hooks/hooks.json"
+! grep -qF 'deny-indexed-read' "$PJ" "$ROOT/harness/codex/tea-rags/hooks/hooks.json" "$ROOT/harness/cursor/tea-rags/hooks/hooks.json" \
+  "$ROOT/harness/qwen/tea-rags/hooks/hooks.json"
 note $? "no harness wires deny-indexed-read"
 [ ! -e "$ROOT/plugins/tea-rags/scripts/deny-indexed-read.sh" ] && [ ! -e "$ROOT/harness/codex/tea-rags/scripts/deny-indexed-read.sh" ] \
   && [ ! -e "$ROOT/harness/cursor/tea-rags/scripts/deny-indexed-read.sh" ] && [ ! -e "$ROOT/.claude-plugin/tea-rags/scripts/deny-indexed-read.sh" ]
@@ -317,8 +338,16 @@ jq -e '.hooks.UserPromptSubmit[].hooks[] | select(.command | test("search-drift.
 note $? "codex: UserPromptSubmit wires search-drift (turn reset)"
 jq -e '.hooks.beforeSubmitPrompt[] | select(.command | test("search-drift.sh\"? --harness cursor"))' "$UJ" >/dev/null
 note $? "cursor: beforeSubmitPrompt wires search-drift (turn reset)"
-cmp -s "$ROOT/plugins/tea-rags/scripts/search-drift.sh" "$(hook_of codex)" && cmp -s "$ROOT/plugins/tea-rags/scripts/search-drift.sh" "$(hook_of cursor)"
-note $? "one script: Codex and Cursor ship the plugin's search-drift.sh byte-identical"
+QJ="$ROOT/harness/qwen/tea-rags/hooks/hooks.json"
+jq -e '.hooks.PreToolUse[] | select(.matcher | test("grep_search")) | .hooks[] | select(.command | test("search-drift.sh\"? --harness qwen"))' "$QJ" >/dev/null
+note $? "qwen: PreToolUse(grep_search|run_shell_command) wires search-drift"
+jq -e '.hooks.PostToolUse[] | select(.matcher | test("mcp__")) | .hooks[] | select(.command | test("search-drift.sh\"? --harness qwen"))' "$QJ" >/dev/null
+note $? "qwen: PostToolUse(tea-rags MCP) wires search-drift"
+jq -e '.hooks.UserPromptSubmit[].hooks[] | select(.command | test("search-drift.sh\"? --harness qwen"))' "$QJ" >/dev/null
+note $? "qwen: UserPromptSubmit wires search-drift (turn reset)"
+cmp -s "$ROOT/plugins/tea-rags/scripts/search-drift.sh" "$(hook_of codex)" && cmp -s "$ROOT/plugins/tea-rags/scripts/search-drift.sh" "$(hook_of cursor)" \
+  && cmp -s "$ROOT/plugins/tea-rags/scripts/search-drift.sh" "$(hook_of qwen)"
+note $? "one script: Codex, Cursor and Qwen Code ship the plugin's search-drift.sh byte-identical"
 
 rm -rf "$FAKEBIN" "$NOCLI" "$STATE" "$STATE.err"
 echo "passed=$PASS failed=$FAIL"

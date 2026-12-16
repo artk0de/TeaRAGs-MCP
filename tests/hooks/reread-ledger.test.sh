@@ -387,7 +387,7 @@ silent; note $? "no session id fails open"
 pre s18 Read "$(read_in "$REPO/missing.ts")"
 silent; note $? "a missing file is never noted"
 
-# --- Codex and Cursor: the same script, shipped verbatim, `--harness codex|cursor`.
+# --- Codex, Cursor and Qwen Code: the same script, shipped verbatim, `--harness codex|cursor|qwen`.
 # Payload shapes and channels (docs/superpowers/specs/2026-10-23-harness-facts.md §A.4 / §B.3):
 #   codex-cli 0.162.1 — PreToolUse / PostToolUse stdin {hook_event_name, session_id, cwd, tool_name,
 #     tool_input (+tool_response)}; a shell call is tool_name exec_command|shell|Bash with
@@ -429,6 +429,8 @@ shell_ev() { # <harness> <event: pre|post> <sid> <command>
     codex:post) jq -cn --arg s "$3" --arg c "$4" --argjson r "${5:-$EMPTY}" --arg cwd "$REPO" '{hook_event_name:"PostToolUse",session_id:$s,cwd:$cwd,tool_name:"exec_command",tool_input:{command:["bash","-lc",$c]},tool_response:$r}' ;;
     cursor:pre) jq -cn --arg s "$3" --arg c "$4" --arg cwd "$REPO" '{hook_event_name:"preToolUse",conversation_id:$s,workspace_roots:[$cwd],tool_name:"Shell",tool_input:{command:$c,cwd:$cwd},tool_use_id:"t"}' ;;
     cursor:post) jq -cn --arg s "$3" --arg c "$4" --arg r "${5:-$EMPTY}" --arg cwd "$REPO" '{hook_event_name:"postToolUse",conversation_id:$s,workspace_roots:[$cwd],tool_name:"Shell",tool_input:{command:$c,cwd:$cwd},tool_output:$r,tool_use_id:"t"}' ;;
+    qwen:pre) jq -cn --arg s "$3" --arg c "$4" --arg cwd "$REPO" '{hook_event_name:"PreToolUse",session_id:$s,cwd:$cwd,tool_name:"run_shell_command",tool_input:{command:$c}}' ;;
+    qwen:post) jq -cn --arg s "$3" --arg c "$4" --argjson r "${5:-$EMPTY}" --arg cwd "$REPO" '{hook_event_name:"PostToolUse",session_id:$s,cwd:$cwd,tool_name:"run_shell_command",tool_input:{command:$c},tool_response:$r}' ;;
   esac
 }
 prompt_ev() { # <harness> <sid>
@@ -437,7 +439,7 @@ prompt_ev() { # <harness> <sid>
     *) jq -cn --arg s "$2" '{hook_event_name:"UserPromptSubmit",session_id:$s,prompt:"p"}' ;;
   esac
 }
-for H in codex cursor; do
+for H in codex cursor qwen; do
   [ -f "$(harness_hook "$H")" ] || { note 1 "$H: ledger ships at $(harness_hook "$H")"; continue; }
   cmp -s "$HOOK" "$(harness_hook "$H")"; note $? "$H: ships the plugin's reread-ledger.mjs byte-identical"
   export FAKE_OUT='{"indexed":true,"project":"p","collectionName":"c","relativePath":"big.ts"}'
@@ -492,6 +494,31 @@ hnoted cursor "lines 3–12 of a.ts" "find_symbol"; note $? "cursor: a tea-rags 
 hrun codex "$(jq -cn --arg cwd "$REPO" --argjson r "$FS_OBJ" '{hook_event_name:"PostToolUse",session_id:"h7",cwd:$cwd,tool_name:"mcp__tea_rags__find_symbol",tool_input:{symbol:"line3"},tool_response:$r}')"
 hrun codex "$(shell_ev codex pre h7 "sed -n 3,12p a.ts")"
 hnoted codex "lines 3–12 of a.ts" "find_symbol"; note $? "codex: a code-mode tea-rags body is recorded → raw sed of its lines noted"
+# Qwen Code (0.30.0): Claude-shaped stdin {hook_event_name, session_id, cwd, tool_name, tool_input,
+# tool_response}; built-ins snake_case — the ledger maps read_file→Read, run_shell_command/exec→Bash,
+# edit/write_file/notebook_edit→Edit/Write/NotebookEdit, grep_search→Grep, glob→Glob (QWEN_TOOL_ALIASES).
+export FAKE_OUT='{"indexed":true,"project":"p","collectionName":"c","relativePath":"big.ts"}'
+hrun qwen "$(jq -cn --arg f "$BIG" --arg cwd "$REPO" '{hook_event_name:"PreToolUse",session_id:"q1",cwd:$cwd,tool_name:"read_file",tool_input:{file_path:$f}}')"
+hnoted qwen "$NUDGE"; note $? "qwen: read_file of indexed source → Read-mapped find_symbol nudge, non-blocking"
+hrun qwen "$(shell_ev qwen post q1 "sed -n 1,30p a.ts" "$(shell_out "$(cat "$A")")")"
+hquiet qwen; note $? "qwen: the shell result is recorded silently"
+hrun qwen "$(prompt_ev qwen q1)"
+hrun qwen "$(shell_ev qwen pre q1 "cat a.ts")"
+hnoted qwen "lines 1–30 of a.ts" "answer from them"; note $? "qwen: a re-read a turn later → the re-read note (run_shell_command→Bash)"
+hrun qwen "$(jq -cn --arg f "$REPO/svc.rb" --arg cwd "$REPO" '{hook_event_name:"PreToolUse",session_id:"q2",cwd:$cwd,tool_name:"read_file",tool_input:{file_path:$f,offset:1,limit:5}}')"
+hquiet qwen; note $? "qwen: a read outside the index → silent (control)"
+# Qwen Code normalizes every tool response to {output: <string>} — the harnessEvent
+# unwrap feeds the Claude-shaped parsers: MCP delivery (find_symbol) and shell stdout.
+export FAKE_OUT='{"indexed":true,"project":"p","collectionName":"c","relativePath":"a.ts"}'
+hrun qwen "$(jq -cn --arg o "$(jq -cnr --argjson c "$FS_OBJ" '$c | tojson')" '{hook_event_name:"PostToolUse",session_id:"q8",cwd:"'$REPO'",tool_name:"mcp__tea-rags__find_symbol",tool_input:{symbol:"line3"},tool_response:{output:$o}}')"
+hquiet qwen; note $? "qwen: {output}-wrapped MCP delivery records silently"
+hrun qwen "$(jq -cn --arg f "$A" '{hook_event_name:"PreToolUse",session_id:"q8",cwd:"'$REPO'",tool_name:"read_file",tool_input:{file_path:$f,offset:3,limit:10}}')"
+hnoted qwen "lines 3–12 of a.ts" "find_symbol"; note $? "qwen: read_file of the find_symbol-delivered lines → the re-read note"
+hrun qwen "$(jq -cn --arg o "$(cat "$A")" '{hook_event_name:"PostToolUse",session_id:"q9",cwd:"'$REPO'",tool_name:"run_shell_command",tool_input:{command:"cat a.ts"},tool_response:{output:$o}}')"
+hquiet qwen; note $? "qwen: {output} shell stdout records silently"
+hrun qwen "$(prompt_ev qwen q9)"
+hrun qwen "$(shell_ev qwen pre q9 "cat a.ts")"
+hnoted qwen "lines 1–30 of a.ts"; note $? "qwen: a re-read a turn later → the coverage note (run_shell_command→Bash)"
 export FAKE_OUT='{"indexed":false}'
 
 # --- Outline ids (bd tea-rags-mcp-9f0yn.4/.5): a partial read of indexed source names the outline
@@ -669,6 +696,14 @@ jq -e '.hooks.PostToolUse[] | select(.matcher as $m | ("Grep" | test($m)) and ("
 note $? "claude: PostToolUse(Grep|Bash) wires the ledger"
 [ "$(jq '[.hooks.PreToolUse[], .hooks.PostToolUse[] | .hooks[] | select(.command | test("reread-ledger.mjs")) | .timeout] | unique' -c "$PJ")" = '[8]' ]
 note $? "claude: the ledger's Pre/PostToolUse timeout is 8 s"
+# Qwen Code: the ledger runs on the read/shell/MCP events with --harness qwen (the tool-name mapping).
+QJ="$ROOT/harness/qwen/tea-rags/hooks/hooks.json"
+jq -e '.hooks.PreToolUse[] | select(.matcher as $m | ("read_file" | test($m)) and ("run_shell_command" | test($m)) and ("mcp__tea-rags__find_symbol" | test($m))) | .hooks[] | select(.command | test("reread-ledger.mjs\"? --harness qwen"))' "$QJ" >/dev/null
+note $? "qwen: PreToolUse(read_file|run_shell_command|find_symbol) wires the ledger"
+jq -e '.hooks.PostToolUse[].hooks[] | select(.command | test("reread-ledger.mjs\"? --harness qwen"))' "$QJ" >/dev/null \
+  && jq -e '.hooks.UserPromptSubmit[].hooks[] | select(.command | test("reread-ledger.mjs\"? --harness qwen"))' "$QJ" >/dev/null \
+  && jq -e '.hooks.SessionStart[].hooks[] | select(.command | test("reread-ledger.mjs\"? --harness qwen"))' "$QJ" >/dev/null
+note $? "qwen: PostToolUse + UserPromptSubmit + SessionStart wire the ledger"
 
 echo "passed=$PASS failed=$FAIL"
 [ "$FAIL" = 0 ]

@@ -36,10 +36,15 @@
 //   SessionStart compact | clear → drop the session ledger (the lines left the
 //                context); startup → prune ledgers idle for 7 days.
 //
-// One script, three harnesses (`--harness claude|codex|cursor`, default claude;
-// Codex and Cursor ship this file byte-identical). `harnessEvent` maps each
-// payload onto the Claude shape above; `harnessAnswer` renders the note:
+// One script, four harnesses (`--harness claude|codex|cursor|qwen`, default
+// claude; Codex, Cursor and Qwen Code ship this file byte-identical).
+// `harnessEvent` maps each payload onto the Claude shape above; `harnessAnswer`
+// renders the note:
 //   claude — as above; hookSpecificOutput.additionalContext.
+//   qwen   — Claude-shaped payloads, Qwen tool names mapped first:
+//            read_file→Read, edit→Edit, write_file→Write, notebook_edit→
+//            NotebookEdit, run_shell_command/exec→Bash, grep_search→Grep,
+//            glob→Glob; hookSpecificOutput.additionalContext.
 //   codex  — PreToolUse / PostToolUse(shell: Bash|shell|exec_command, argv or
 //            string command, workdir; tea-rags MCP under either spelling),
 //            UserPromptSubmit, SessionStart; hookSpecificOutput.additionalContext
@@ -93,8 +98,19 @@ const DRIFT_JUST_DENIED_SEC = 5;
 // Codex code mode spells a nested MCP tool as a JS identifier: `mcp__tea_rags__<tool>`;
 // a manually added ZCode server may carry the display spelling `mcp__TeaRAGs__<tool>`.
 const TEA_RAGS_TOOL = /^mcp__.*[Tt][Ee][Aa][-_]?[Rr][Aa][Gg][Ss].*__(\w+)$/;
-const HARNESSES = new Set(["claude", "codex", "cursor"]);
+const HARNESSES = new Set(["claude", "codex", "cursor", "qwen"]);
 const SHELL_TOOLS = new Set(["Bash", "shell", "exec_command", "Shell"]);
+/** Qwen Code's ToolNames → the Claude-shaped names the ledger matches on. */
+const QWEN_TOOL_ALIASES = new Map([
+  ["read_file", "Read"],
+  ["edit", "Edit"],
+  ["write_file", "Write"],
+  ["notebook_edit", "NotebookEdit"],
+  ["run_shell_command", "Bash"],
+  ["exec", "Bash"],
+  ["grep_search", "Grep"],
+  ["glob", "Glob"],
+]);
 /** cursor-agent refuses a hook's `additional_context` past this (HookAdditionalContextTooLargeError). */
 const CURSOR_CONTEXT_MAX_CHARS = 10000;
 const EDIT_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
@@ -1029,11 +1045,22 @@ export function harnessEvent(input, harness) {
   if (event === "userpromptsubmit" || event === "beforesubmitprompt") {
     return { ...base, hook_event_name: "userpromptsubmit" };
   }
-  if (event === "sessionstart") return harness === "codex" ? base : null;
+  if (event === "sessionstart") return harness === "codex" || harness === "qwen" ? base : null;
   let tool = String(input.tool_name ?? "");
+  // Qwen Code names its built-ins snake_case (ToolNames); the ledger matches Claude names.
+  if (harness === "qwen") tool = QWEN_TOOL_ALIASES.get(tool) ?? tool;
   let toolInput = parsedJson(input.tool_input);
   toolInput = toolInput && typeof toolInput === "object" ? { ...toolInput } : {};
   let response = input.tool_response;
+  // Qwen Code normalizes tool responses to `{output: <string>}`; unwrap the
+  // string so the Claude-shaped parsers below (mcpText, shell stdout) see the
+  // payload itself. A read_file response carries no range, so raw reads never
+  // establish coverage here — the PreToolUse indexed-read nudge is unaffected;
+  // the find_symbol/MCP and shell deliveries record as on the other harnesses.
+  if (harness === "qwen" && response && typeof response === "object" && typeof response.output === "string") {
+    const unwrapped = parsedJson(response.output);
+    response = unwrapped === null ? response.output : unwrapped;
+  }
   let hookEvent = event;
   if (event === "aftermcpexecution") {
     // Cursor: bare tool_name + mcp_server_name; the result is a JSON string of the MCP CallToolResult.
@@ -1058,8 +1085,9 @@ export function harnessEvent(input, harness) {
     if (typeof dir === "string" && dir) base.cwd = base.cwd ? resolve(base.cwd, dir) : dir;
     tool = "Bash";
     toolInput = { command };
-    // Native Codex PostToolUse delivers shell stdout directly as a string.
-    if (harness === "codex" && hookEvent === "posttooluse" && typeof response === "string") {
+    // Native Codex PostToolUse delivers shell stdout directly as a string;
+    // Qwen Code's run_shell_command unwraps to one above.
+    if ((harness === "codex" || harness === "qwen") && hookEvent === "posttooluse" && typeof response === "string") {
       response = { stdout: response };
     }
   }

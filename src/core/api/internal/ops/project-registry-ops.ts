@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 
-import type { EmbeddingProvider } from "../../../adapters/embeddings/base.js";
+import { configuredEmbeddingBaseUrl, type EmbeddingProvider } from "../../../adapters/embeddings/base.js";
 import { validatePath, validatePathSync } from "../../../adapters/filesystem/path-canonicalization.js";
 import type { QdrantManager } from "../../../adapters/qdrant/client.js";
 import type { QdrantPointReader } from "../../../adapters/qdrant/ports.js";
@@ -349,14 +349,22 @@ export class ProjectRegistryOps {
     // For registry persistence use CONFIGURED primary (getPrimaryBaseUrl);
     // never the post-failover active URL. Fall back to getBaseUrl when an
     // implementation doesn't expose the primary accessor (older provider).
-    const liveEmbeddingBaseUrl = this.deps.embeddings?.getPrimaryBaseUrl?.() ?? this.deps.embeddings?.getBaseUrl?.();
-    const liveEmbeddingFallbackUrl = this.deps.embeddings?.getFallbackBaseUrl?.();
+    // A provider WITH the accessor is authoritative: undefined there means
+    // nothing is configured (a managed llama-server pool), so the existing
+    // entry's value — possibly a dead pool endpoint — is not carried over
+    // (bd tea-rags-mcp-lfs8e.16).
+    const { embeddings } = this.deps;
+    const liveEmbeddingBaseUrl = embeddings ? configuredEmbeddingBaseUrl(embeddings) : undefined;
+    const providerOwnsEmbeddingBaseUrl = embeddings?.getPrimaryBaseUrl !== undefined;
+    const liveEmbeddingFallbackUrl = embeddings?.getFallbackBaseUrl?.();
     const fallback = {
       chunksCount: existing?.chunksCount ?? 0,
       embeddingModel: existing?.embeddingModel ?? "",
       embeddingDimensions: existing?.embeddingDimensions ?? 0,
       qdrantUrl: existing?.qdrantUrl ?? "",
-      embeddingBaseUrl: liveEmbeddingBaseUrl ?? existing?.embeddingBaseUrl,
+      embeddingBaseUrl: providerOwnsEmbeddingBaseUrl
+        ? liveEmbeddingBaseUrl
+        : (liveEmbeddingBaseUrl ?? existing?.embeddingBaseUrl),
       embeddingFallbackUrl: liveEmbeddingFallbackUrl ?? existing?.embeddingFallbackUrl,
       indexedAt: existing?.indexedAt ?? "",
       teaRagsVersion: existing?.teaRagsVersion ?? "",

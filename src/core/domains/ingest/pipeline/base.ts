@@ -8,7 +8,7 @@
 
 import type { Ignore } from "ignore";
 
-import type { EmbeddingProvider } from "../../../adapters/embeddings/base.js";
+import { configuredEmbeddingBaseUrl, type EmbeddingProvider } from "../../../adapters/embeddings/base.js";
 import { hashCollectionForPath, validatePath } from "../../../adapters/filesystem/path-canonicalization.js";
 import type { QdrantManager } from "../../../adapters/qdrant/client.js";
 import { EMBEDDED_MARKER } from "../../../adapters/qdrant/embedded/daemon.js";
@@ -421,7 +421,9 @@ export abstract class BaseIndexingPipeline {
       // Persist CONFIGURED primary URL (getPrimaryBaseUrl), not the
       // currently-active URL (getBaseUrl) — registry should remember what
       // was wired up, not which endpoint we happened to be on at write time.
-      const embeddingBaseUrl = this.embeddings.getPrimaryBaseUrl?.() ?? this.embeddings.getBaseUrl?.();
+      // Nothing configured (a managed llama-server pool) → the key is absent,
+      // and record() replaces the entry, so a stale value is cleared too.
+      const embeddingBaseUrl = configuredEmbeddingBaseUrl(this.embeddings);
       const embeddingFallbackUrl = this.embeddings.getFallbackBaseUrl?.();
       // Env snapshot — the FULL effective env set of this run (canonical
       // keys, code defaults materialized), injected by the bootstrap

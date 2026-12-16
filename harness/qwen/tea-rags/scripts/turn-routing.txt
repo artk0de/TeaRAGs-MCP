@@ -1,0 +1,6 @@
+tea-rags routing (this turn):
+- code via find_symbol; config/specs/stubs → read_file tool
+- concepts → semantic_search
+- how X works / callers → get_callees / get_callers; A→B path → find_symbol ids → trace_path
+- literals/ids → ONE find_symbol(contains:[…]); regex, absence, counts → grep_search tool
+- many ids/files at once: ONE find_symbol(symbols:[…])

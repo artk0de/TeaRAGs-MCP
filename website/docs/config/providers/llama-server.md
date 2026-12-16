@@ -230,8 +230,9 @@ tea-rags llama-server models usage
 tea-rags llama-server autostart enable
 ```
 
-**`ensure`** brings a model's pool to running: it reuses a live pool, restarts a
-down one, or provisions and starts it. `--model` defaults to `EMBEDDING_MODEL`.
+**`ensure`** brings a model's pool to running: it reuses a live pool, restarts
+only the dead instances of a partially down one, restarts a down one, or
+provisions and starts it. `--model` defaults to `EMBEDDING_MODEL`.
 `--all` ensures, one after another, every model a registered project embeds
 with through a managed pool.
 
@@ -311,9 +312,15 @@ across several GPUs, see
 ### Automatic pool restart
 
 If every endpoint of a managed pool is down, the embedding provider restarts the
-pool once on its recorded ports and retries the request. It restarts again only
-10 minutes after a successful restart, and never after a failed one; after that
-the usual [unavailable-retry wait](#configuration) applies.
+pool once on its recorded ports and retries the request. If only some instances
+are down while the others still answer, the provider keeps embedding on the live
+ones and, in the background, restarts just the dead instances on their recorded
+ports; the live instances are left alone. A sleeping instance (idle unload)
+still accepts connections and counts as alive. Each kind of restart is attempted
+again at most once every 10 minutes, whether the last attempt succeeded or
+failed, so an instance that crashes on start is not restarted on every batch. A
+failed partial restart never holds back the full-pool restart. Past that, the
+usual [unavailable-retry wait](#configuration) applies.
 
 ## Configuration
 

@@ -988,12 +988,12 @@ export async function renderCodexHarness(root: string): Promise<Map<string, stri
   // canonical short batching reminder, rather than another copy of that contract.
   const codexRouting = `${toHarnessText(turnRouting, CODEX_DIALECT, skillNames)
     .replace(
-      "- behaviour/concept words → semantic_search",
+      "- concepts → semantic_search",
       "- reuse retained bodies/locators/edges first; discover only missing behaviour/concept evidence → semantic_search",
     )
     .replace(
-      "- how it works / impact → get_callees / get_callers",
-      "- missing flow/impact fact → get_callees / get_callers; explicit code already proves its selections",
+      "- how X works / callers → get_callees / get_callers; A→B path → find_symbol ids → trace_path",
+      "- missing flow/impact fact → get_callees / get_callers; A→B path → find_symbol ids → trace_path; explicit code already proves its selections",
     )}\n- unknownPath: exactly one suggested file with the requested basename → read that relativePath directly; ambiguous suggestions → inventory their common directory first. This Codex exception replaces the unconditional directory fallback.`;
   files.set(`${PLUGIN_NAME}/scripts/turn-routing.txt`, `${codexRouting}\n- ${CODEX_ROUTE_SCOPE}\n`);
   files.set(`${PLUGIN_NAME}/scripts/session-start.sh`, proseHookScript("core.txt"));

@@ -293,15 +293,17 @@ function wrapperMentions(md: string, dialect: HarnessDialect): string {
   const listed = dialect.listsQualifiedSkills ? /(?![A-Za-z0-9-]*`?\s+is\s+in\s+your\s+skills\s+list)/.source : "";
   const target = (plugin: string, name: string): string =>
     dialect.skillMention(plugin === "dinopowers" ? `${WRAPPER_PREFIX}${name}` : name);
-  return md
-    .replace(
-      /\bSkill\(\s*(?:skill:\s*)?"?(dinopowers|superpowers):([A-Za-z0-9-]+)"?[^)]*\)/g,
-      (_, plugin: string, name: string) => target(plugin, name),
-    )
-    .replace(
-      new RegExp(String.raw`(?<![\w/])\/?(dinopowers|superpowers):${listed}([A-Za-z0-9-]+)`, "g"),
-      (_, plugin: string, name: string) => target(plugin, name),
-    );
+  // ONE combined pass: a dialect whose mention reintroduces the `dinopowers:`
+  // prefix (`dinopowers:dino-<s>`) would otherwise be re-folded by the bare form
+  // — a second `dino-` prefix per mention (qwen's qualified wrapper dialect).
+  return md.replace(
+    new RegExp(
+      String.raw`\bSkill\(\s*(?:skill:\s*)?"?(dinopowers|superpowers):([A-Za-z0-9-]+)"?[^)]*\)|(?<![\w/])\/?(dinopowers|superpowers):${listed}([A-Za-z0-9-]+)`,
+      "g",
+    ),
+    (_: string, skillPlugin?: string, skillName?: string, barePlugin?: string, bareName?: string) =>
+      target(skillPlugin ?? barePlugin ?? "", skillName ?? bareName ?? ""),
+  );
 }
 
 export interface SkillOptions {

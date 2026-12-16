@@ -1,0 +1,129 @@
+{
+  "description": "TeaRAGs context, code navigation, search drift and read steering",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/session-rules.sh\"",
+            "timeout": 10,
+            "statusMessage": "TeaRAGs: load core rules"
+          },
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/session-digest.sh\"",
+            "timeout": 60,
+            "statusMessage": "TeaRAGs: load project digest"
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/reread-ledger.mjs\" --harness qwen",
+            "timeout": 10,
+            "statusMessage": "TeaRAGs: initialize read ledger"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/turn-routing.sh\" --harness qwen",
+            "timeout": 5,
+            "statusMessage": "TeaRAGs: route this request"
+          },
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/search-drift.sh\" --harness qwen",
+            "timeout": 5,
+            "statusMessage": "TeaRAGs: reset search tracking"
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/reread-ledger.mjs\" --harness qwen",
+            "timeout": 5,
+            "statusMessage": "TeaRAGs: advance read ledger"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "^(agent|task)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/subagent-context.sh\"",
+            "timeout": 10,
+            "statusMessage": "TeaRAGs: load subagent context"
+          }
+        ]
+      },
+      {
+        "matcher": "^(grep_search|exec|run_shell_command)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/search-drift.sh\" --harness qwen",
+            "timeout": 10,
+            "statusMessage": "TeaRAGs: check search scope"
+          }
+        ]
+      },
+      {
+        "matcher": "^(read_file|run_shell_command)$|^mcp__.*[Tt][Ee][Aa][-_]?[Rr][Aa][Gg][Ss].*__find_symbol$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/reread-ledger.mjs\" --harness qwen",
+            "timeout": 10,
+            "statusMessage": "TeaRAGs: check reused code"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^mcp__.*[Tt][Ee][Aa][-_]?[Rr][Aa][Gg][Ss].*__",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/search-drift.sh\" --harness qwen",
+            "timeout": 5,
+            "statusMessage": "TeaRAGs: record search results"
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/reread-ledger.mjs\" --harness qwen",
+            "timeout": 10,
+            "statusMessage": "TeaRAGs: remember delivered MCP code"
+          }
+        ]
+      },
+      {
+        "matcher": "^(run_shell_command|exec)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/cleanup-clone.sh\"",
+            "timeout": 120,
+            "statusMessage": "TeaRAGs: clean stale worktree clones"
+          }
+        ]
+      },
+      {
+        "matcher": "^(read_file|edit|write_file|notebook_edit|run_shell_command|exec|glob|grep_search)$|^mcp__.*[Tt][Ee][Aa][-_]?[Rr][Aa][Gg][Ss].*__",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/reread-ledger.mjs\" --harness qwen",
+            "timeout": 10,
+            "statusMessage": "TeaRAGs: remember delivered code"
+          }
+        ]
+      }
+    ]
+  }
+}
