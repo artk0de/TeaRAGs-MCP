@@ -101,20 +101,24 @@ describe("LlamaServerPoolDispatcher#ensurePool", () => {
     return existsSync(dir) ? readdirSync(dir) : [];
   }
 
-  it("reuses a recorded pool when one of its ports accepts a connection, without provisioning or starting", async () => {
+  it("restarts only the dead instance of a recorded pool whose other port accepts, without provisioning or starting", async () => {
     const record = recordFor(MODEL);
+    const healed = { ...record, instances: [{ ...record.instances[0], pid: 900 }, record.instances[1]] };
+    const restartInstances = vi.fn(async () => healed);
     const d = deps({
       readRecords: vi.fn(async () => [record]),
       portAcceptsConnection: vi.fn(async (url: string) => url.endsWith(":41002")),
     });
+    d.pools = { ...d.pools, restartInstances };
 
     const result = await new LlamaServerPoolDispatcher(d).ensurePool(MODEL);
 
     expect(result).toEqual({
-      record,
+      record: healed,
       endpoints: ["http://127.0.0.1:41001", "http://127.0.0.1:41002"],
-      outcome: "reused",
+      outcome: "restarted",
     });
+    expect(restartInstances).toHaveBeenCalledWith(record, [41001]);
     expect(d.provisioner.provision).not.toHaveBeenCalled();
     expect(d.pools.start).not.toHaveBeenCalled();
     expect(d.pools.restart).not.toHaveBeenCalled();

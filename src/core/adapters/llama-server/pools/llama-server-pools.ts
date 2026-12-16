@@ -220,6 +220,32 @@ export class LlamaServerPools {
     return restarted;
   }
 
+  /**
+   * Heal a partially dead pool: start again only the recorded instances on
+   * `ports` — same binary, launch args and ports — and keep every other
+   * instance running untouched. As in {@link restart}, the dead instances'
+   * recorded pids are never signalled. The record keeps its `startedAt` and
+   * gets the relaunched pids; a failed launch stops only what this call
+   * spawned, leaves the record as it was, and throws.
+   */
+  async restartInstances(record: LlamaServerPoolRecord, ports: readonly number[]): Promise<LlamaServerPoolRecord> {
+    const recordedPorts = new Set(record.instances.map((instance) => instance.port));
+    const unknown = ports.filter((port) => !recordedPorts.has(port));
+    if (unknown.length > 0) throw new Error(`ports ${unknown.join(",")} are not in the ${record.model} pool record`);
+    const relaunched = new Map(
+      (await this.launchInstances(record.model, record.binary, record.args, ports)).map((instance) => [
+        instance.port,
+        instance,
+      ]),
+    );
+    const restarted: LlamaServerPoolRecord = {
+      ...record,
+      instances: record.instances.map((instance) => relaunched.get(instance.port) ?? instance),
+    };
+    await this.recordPool(restarted);
+    return restarted;
+  }
+
   /** Stop one model's pool, or every pool when `model` is omitted, and drop the records. */
   async stop(model?: string): Promise<void> {
     const records = await readLlamaServerPoolRecords(this.deps.dataDir);

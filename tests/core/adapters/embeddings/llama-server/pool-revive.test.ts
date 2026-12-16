@@ -212,7 +212,7 @@ describe("LlamaServerEmbeddings — reviveEndpoints", () => {
     expect(calls).toBe(1);
   });
 
-  it("never re-arms after a failed revive", async () => {
+  it("re-arms after a failed revive only once the re-arm window has passed", async () => {
     const endpoints = fakeEndpoints([PEER_A, PEER_B]);
     const clock = { now: 1_000_000 };
     let calls = 0;
@@ -225,11 +225,16 @@ describe("LlamaServerEmbeddings — reviveEndpoints", () => {
       clock,
     );
     await errorOf(provider.embedBatch(["t0"]));
-    clock.now += LLAMA_SERVER_REVIVE_REARM_MS * 10;
+    clock.now += LLAMA_SERVER_REVIVE_REARM_MS - 1;
 
     await errorOf(provider.embedBatch(["t1"]));
 
     expect(calls).toBe(1);
+
+    clock.now += 1;
+    await errorOf(provider.embedBatch(["t2"]));
+
+    expect(calls).toBe(2);
   });
 });
 
@@ -472,7 +477,7 @@ describe("LlamaServerEmbeddings — managed mode (resolveEndpoints)", () => {
     expect(provider.getBaseUrl()).toBe(MANAGED_B);
   });
 
-  it("a failed re-resolve is never retried: no third resolveEndpoints call", async () => {
+  it("a failed re-resolve is retried only after the re-arm window: the third resolveEndpoints call waits for it", async () => {
     const endpoints = fakeEndpoints([MANAGED_A]);
     endpoints.bringUp();
     const clock = { now: 1_000_000 };
@@ -492,12 +497,18 @@ describe("LlamaServerEmbeddings — managed mode (resolveEndpoints)", () => {
     endpoints.takeDown();
 
     const firstOutage = await errorOf(provider.embedBatch(["t1"]));
-    clock.now += LLAMA_SERVER_REVIVE_REARM_MS * 10;
+    clock.now += LLAMA_SERVER_REVIVE_REARM_MS - 1;
     const secondOutage = await errorOf(provider.embedBatch(["t2"]));
 
     expect(firstOutage.name).toBe("LlamaServerUnavailableError");
     expect(secondOutage.name).toBe("LlamaServerUnavailableError");
     expect(calls).toBe(2);
+
+    clock.now += 1;
+    const thirdOutage = await errorOf(provider.embedBatch(["t3"]));
+
+    expect(thirdOutage.name).toBe("LlamaServerUnavailableError");
+    expect(calls).toBe(3);
   });
 
   it("provisioning in flight + a budget shorter than the cold start → LlamaServerPoolProvisioningError", async () => {

@@ -72,11 +72,16 @@ import { fetchLlamaServerProps, type LlamaServerProps } from "./props.js";
 export const LLAMA_SERVER_DEFAULT_URL = "http://localhost:8080";
 
 /**
- * How long after a SUCCESSFUL managed-pool revive the next outage may revive
- * again. A long-lived server outlives more than one pool crash; the window
- * keeps a pool that dies on start from being restarted on every batch.
+ * How long after a managed-pool revive — successful or failed — the next
+ * outage of the same kind (every peer down, or one peer down while others
+ * answer) may revive again. A long-lived server outlives more than one pool
+ * crash; the window keeps a pool or an instance that dies on start from being
+ * restarted on every batch.
  */
 export const LLAMA_SERVER_REVIVE_REARM_MS = 10 * 60_000;
+
+/** The outage a revive answers: every peer down, or one peer down while others answer (managed mode). */
+type LlamaServerReviveKind = "allPeersDown" | "peerDown";
 
 /**
  * Managed pool-ensure phases that finish in seconds (reusing or launching a
@@ -145,9 +150,10 @@ export interface LlamaServerEmbeddingsDeps {
   requestTimeoutSignal?: (ms: number) => AbortSignal;
   /**
    * Bring the configured peer endpoints back when none answers (a managed pool
-   * after a reboot, bd hjbow.6). Called at most once per provider: `true` → the
-   * call re-probes and retries; `false` or a throw → the outage takes its usual
-   * course. Absent → no revive.
+   * after a reboot, bd hjbow.6). Single-flight, and called again only
+   * {@link LLAMA_SERVER_REVIVE_REARM_MS} after the last attempt settled,
+   * success or failure: `true` → the call re-probes and retries; `false` or a
+   * throw → the outage takes its usual course. Absent → no revive.
    */
   reviveEndpoints?: (endpoints: string[]) => Promise<boolean>;
   /**
@@ -161,7 +167,9 @@ export interface LlamaServerEmbeddingsDeps {
    * Managed mode: the peer endpoints come from the pool dispatcher and
    * `baseUrls` is ignored. Awaited once (single-flight) before the first
    * embed / `resolveModelInfo`, and again — under the `reviveEndpoints` rearm
-   * rules — when every peer is down. `reviveEndpoints` is not consulted.
+   * rules, one gate per outage kind — when every peer is down, or when one peer
+   * is judged dead while another still answers (the dispatcher then restarts
+   * only the dead instances, bd yu6le). `reviveEndpoints` is not consulted.
    */
   resolveEndpoints?: () => Promise<string[]>;
   /**
@@ -335,11 +343,17 @@ export class LlamaServerEmbeddings implements EmbeddingProvider {
   private readonly reviveEndpoints?: (endpoints: string[]) => Promise<boolean>;
   /** The revive in flight; every call blocked on the outage shares it. Cleared once it settles. */
   private reviveInFlight?: Promise<boolean>;
+  /** Outage kinds that started or joined the revive in flight; each is re-armed when it settles. */
+  private readonly reviveInFlightKinds = new Set<LlamaServerReviveKind>();
   /**
-   * No revive starts before this instant: a successful one blocks for
-   * {@link LLAMA_SERVER_REVIVE_REARM_MS}, a failed one for good.
+   * Per outage kind, no revive starts before this instant: a settled one —
+   * success or failure — blocks its kind for {@link LLAMA_SERVER_REVIVE_REARM_MS}.
+   * Separate gates, so a failed partial heal never blocks the full-outage revive.
    */
-  private reviveBlockedUntil = Number.NEGATIVE_INFINITY;
+  private readonly reviveBlockedUntil: Record<LlamaServerReviveKind, number> = {
+    allPeersDown: Number.NEGATIVE_INFINITY,
+    peerDown: Number.NEGATIVE_INFINITY,
+  };
   private readonly resolveEndpoints?: () => Promise<string[]>;
   /** The operator-configured peer label; undefined in managed mode. */
   private readonly configuredPeersLabel: string | undefined;
@@ -923,41 +937,82 @@ export class LlamaServerEmbeddings implements EmbeddingProvider {
   }
 
   /**
-   * Single-flight revive of the configured peers. Calls blocked on the same
-   * outage share the attempt in flight; once it settles, a new outage may
-   * revive again only after {@link LLAMA_SERVER_REVIVE_REARM_MS} (success) or
-   * never (failure), so a pool that keeps dying is not restarted on every
-   * batch. `true` only after the revive succeeded and a direct re-probe ran.
+   * Single-flight revive of the configured peers when none answers. Calls
+   * blocked on the same outage share the attempt in flight; once it settles,
+   * a new full outage may revive again only after
+   * {@link LLAMA_SERVER_REVIVE_REARM_MS}, success or failure, so a pool that
+   * keeps dying is not restarted on every batch. `true` only after the revive
+   * succeeded and a direct re-probe ran.
    */
   private async revivePeers(): Promise<boolean> {
-    if (this.reviveEndpoints === undefined) return false;
-    if (this.reviveInFlight === undefined) {
-      if (this.now() < this.reviveBlockedUntil) return false;
-      const peers = this.pool
-        .snapshot()
-        .filter((e) => e.tier === "peer")
-        .map((e) => e.url);
-      // Only a reviver that found the peers' pool record restarts anything; an
-      // external endpoint has none, so the restart is reported once it happened.
-      this.log(`[llama-server] no endpoint answers at ${peers.join(",")}`);
-      const revive = this.reviveEndpoints;
-      this.reviveInFlight = (async () => {
-        let revived = false;
-        try {
-          revived = await revive(peers);
-          if (revived) this.log(`[llama-server] restarted the managed pool at ${peers.join(",")}`);
-          return revived;
-        } catch {
-          return false;
-        } finally {
-          this.reviveBlockedUntil = revived ? this.now() + LLAMA_SERVER_REVIVE_REARM_MS : Number.POSITIVE_INFINITY;
-          this.reviveInFlight = undefined;
-        }
-      })();
-    }
-    if (!(await this.reviveInFlight)) return false;
+    // Only a reviver that found the peers' pool record restarts anything; an
+    // external endpoint has none, so the restart is reported once it happened.
+    const revive = this.startRevive(
+      "allPeersDown",
+      `[llama-server] no endpoint answers at ${this.peerUrls().join(",")}`,
+    );
+    if (revive === undefined || !(await revive)) return false;
     await this.reprobeAll();
     return true;
+  }
+
+  /**
+   * Managed mode: `url`, one peer, was judged dead while another peer still
+   * answers — revive the pool (the dispatcher restarts only its dead
+   * instances) in the background, through the same single flight as a full
+   * outage and under its own re-arm gate. Once revived, every endpoint is
+   * re-probed so the healed one rejoins. External endpoints are never revived
+   * here: their reviver restarts a whole pool.
+   */
+  private reviveDeadPeer(url: string): void {
+    if (this.resolveEndpoints === undefined || !this.managedEndpointsReady) return;
+    const peers = this.pool.snapshot().filter((e) => e.tier === "peer");
+    if (!peers.some((e) => e.url === url) || !peers.some((e) => e.url !== url && e.healthy)) return;
+    const revive = this.startRevive("peerDown", `[llama-server] ${url} is down while other peers answer`);
+    void revive?.then(async (revived) => (revived ? this.reprobeAll() : undefined)).catch(() => undefined);
+  }
+
+  /**
+   * Start the revive, or join the one in flight; undefined when nothing is in
+   * flight and `kind` is still inside its re-arm window. The promise never
+   * rejects: a throwing reviver settles `false`. Every kind that started or
+   * joined it is re-armed for {@link LLAMA_SERVER_REVIVE_REARM_MS} when it
+   * settles.
+   */
+  private startRevive(kind: LlamaServerReviveKind, reason: string): Promise<boolean> | undefined {
+    if (this.reviveEndpoints === undefined) return undefined;
+    if (this.reviveInFlight !== undefined) {
+      this.reviveInFlightKinds.add(kind);
+      return this.reviveInFlight;
+    }
+    if (this.now() < this.reviveBlockedUntil[kind]) return undefined;
+    const peers = this.peerUrls();
+    this.log(reason);
+    const revive = this.reviveEndpoints;
+    this.reviveInFlightKinds.add(kind);
+    this.reviveInFlight = (async () => {
+      try {
+        const revived = await revive(peers);
+        if (revived) this.log(`[llama-server] restarted the managed pool at ${peers.join(",")}`);
+        return revived;
+      } catch {
+        return false;
+      } finally {
+        for (const settled of this.reviveInFlightKinds) {
+          this.reviveBlockedUntil[settled] = this.now() + LLAMA_SERVER_REVIVE_REARM_MS;
+        }
+        this.reviveInFlightKinds.clear();
+        this.reviveInFlight = undefined;
+      }
+    })();
+    return this.reviveInFlight;
+  }
+
+  private peerUrls(): string[] {
+    return this.pool
+      .snapshot()
+      .filter((e) => e.tier === "peer")
+      .map((e) => e.url);
   }
 
   private async reprobeAll(): Promise<void> {
@@ -982,8 +1037,14 @@ export class LlamaServerEmbeddings implements EmbeddingProvider {
     this.syncProbeTimer();
   }
 
-  /** Call only for a connect-class failure (or a `/props` / `/health` timeout) — never an HTTP or model error. */
+  /**
+   * Call only for a connect-class failure (or a `/props` / `/health` timeout) —
+   * never an HTTP or model error. Persists the down verdict when a store is
+   * wired and, in managed mode, starts a partial revive
+   * ({@link reviveDeadPeer}) whether or not one is.
+   */
   private recordDownVerdict(url: string, error: unknown): void {
+    this.reviveDeadPeer(url);
     if (!this.downVerdicts) return;
     this.downVerdicts.markDown(url, describeConnectFailure(error));
     this.downVerdictUrls.add(url);

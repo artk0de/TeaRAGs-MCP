@@ -3,8 +3,9 @@
 
 /**
  * Bring a model's managed llama-server pool to a running state: reuse a pool
- * that still answers, restart a recorded one that does not (after a reboot),
- * or provision, size and start a new one. Cross-process exclusion is the
+ * all of whose instances answer, restart only the dead instances of a pool
+ * some of whose instances still answer, restart a recorded one none of whose
+ * instances answers (after a reboot), or provision, size and start a new one. Cross-process exclusion is the
  * per-model pool lock; inside one process, concurrent ensures of a model share
  * one promise.
  */
@@ -26,10 +27,19 @@ const DEFAULT_LOCK_TIMEOUT_MS = 15 * 60 * 1000;
 
 export interface LlamaServerPoolDispatcherDeps {
   dataDir: string;
-  pools: Pick<LlamaServerPools, "start" | "restart" | "endpointsFor">;
+  /**
+   * `restartInstances` heals a partially dead pool; absent, such a pool is
+   * reused as it is (its live instances serve).
+   */
+  pools: Pick<LlamaServerPools, "start" | "restart" | "endpointsFor"> &
+    Partial<Pick<LlamaServerPools, "restartInstances">>;
   provisioner: Pick<LlamaServerPoolProvisioner, "provision">;
   readRecords: (dataDir: string) => Promise<LlamaServerPoolRecord[]>;
-  /** TCP connect only — an HTTP probe would keep a sleeping pool awake. */
+  /**
+   * TCP connect only — an HTTP probe would keep a sleeping pool awake. This is
+   * the dispatcher's one liveness notion: an instance whose port accepts is
+   * alive, a sleeping one included.
+   */
   portAcceptsConnection: (url: string) => Promise<boolean>;
   /** Bench the provisioned model and return the instance count to start. */
   bench: (o: { model: string; gguf: { path: string; window: number } }) => Promise<number>;
@@ -52,7 +62,11 @@ export interface LlamaServerPoolDispatcherDeps {
   log?: (line: string) => void;
 }
 
-/** `upgraded` = a recorded pool restarted on its ports with the current binary and launch args. */
+/**
+ * `restarted` = a recorded pool's dead instances (all of them, or only some)
+ * started again on their ports; `upgraded` = a recorded pool restarted on its
+ * ports with the current binary and launch args.
+ */
 export type LlamaServerPoolEnsureOutcome = "reused" | "restarted" | "started" | "upgraded";
 
 /** What a stale pool is restarted with. */
@@ -106,6 +120,12 @@ export class LlamaServerPoolDispatcher {
     return progress === undefined ? undefined : { ...progress };
   }
 
+  /**
+   * Reuse without the lock only a current pool all of whose instances accept;
+   * everything else is decided under the per-model lock: a stale pool is
+   * upgraded, a fully live one reused, a partially dead one healed
+   * ({@link healDeadInstances}), a fully dead one restarted, none provisioned.
+   */
   private async ensureUnshared(model: string): Promise<LlamaServerPoolEnsureResult> {
     const { dataDir, lock } = this.deps;
     const serving = await this.servingRecord(model);
@@ -121,7 +141,9 @@ export class LlamaServerPoolDispatcher {
         if (record !== undefined) {
           const stale = this.staleLaunchOf(record);
           if (stale !== undefined) return this.upgrade(record, stale);
-          if (await this.anyEndpointAccepts(record)) return this.settled(record, "reused");
+          const deadPorts = await this.deadPortsOf(record);
+          if (deadPorts.length === 0) return this.settled(record, "reused");
+          if (deadPorts.length < record.instances.length) return this.healDeadInstances(record, deadPorts);
           const due = await this.dueLaunchOf(record);
           if (due !== undefined) return this.upgrade(record, due);
           this.setPhase(model, "starting");
@@ -241,21 +263,48 @@ export class LlamaServerPoolDispatcher {
     return chosen;
   }
 
-  /** The recorded pool for `model` when one of its endpoints accepts a connection. */
+  /**
+   * Start again only `deadPorts` of a pool whose other instances still accept,
+   * leaving those untouched; outcome `restarted`. A failed heal is logged and
+   * the pool is reused as recorded — its live instances keep serving, and the
+   * next ensure tries the heal again.
+   */
+  private async healDeadInstances(
+    record: LlamaServerPoolRecord,
+    deadPorts: number[],
+  ): Promise<LlamaServerPoolEnsureResult> {
+    const { restartInstances } = this.deps.pools;
+    if (restartInstances === undefined) return this.settled(record, "reused");
+    this.deps.log?.(
+      `[llama-server] pool ${record.model}: instances on ports ${deadPorts.join(",")} are down; restarting them`,
+    );
+    this.setPhase(record.model, "starting");
+    try {
+      return this.settled(await restartInstances.call(this.deps.pools, record, deadPorts), "restarted");
+    } catch (error) {
+      this.deps.log?.(
+        `[llama-server] pool ${record.model}: restarting ports ${deadPorts.join(",")} failed (${(error as Error).message}); serving on the live instances`,
+      );
+      return this.settled(record, "reused");
+    }
+  }
+
+  /** The recorded pool for `model` when every one of its endpoints accepts a connection. */
   private async servingRecord(model: string): Promise<LlamaServerPoolRecord | undefined> {
     const record = await this.recordOf(model);
-    return record !== undefined && (await this.anyEndpointAccepts(record)) ? record : undefined;
+    return record !== undefined && (await this.deadPortsOf(record)).length === 0 ? record : undefined;
   }
 
   private async recordOf(model: string): Promise<LlamaServerPoolRecord | undefined> {
     return (await this.deps.readRecords(this.deps.dataDir)).find((record) => record.model === model);
   }
 
-  private async anyEndpointAccepts(record: LlamaServerPoolRecord): Promise<boolean> {
+  /** Ports of the recorded instances whose endpoint refuses a connection — the dead ones (a sleeping one accepts). */
+  private async deadPortsOf(record: LlamaServerPoolRecord): Promise<number[]> {
     const accepts = await Promise.all(
       this.deps.pools.endpointsFor(record).map(async (url) => this.deps.portAcceptsConnection(url)),
     );
-    return accepts.includes(true);
+    return record.instances.filter((_, i) => accepts[i] !== true).map((instance) => instance.port);
   }
 
   private setPhase(model: string, phase: LlamaServerPoolEnsurePhase): void {
