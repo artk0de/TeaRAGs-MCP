@@ -13,7 +13,7 @@
  * testable with a fake EventEmitter.
  */
 
-import type { IndexStatus } from "../../core/api/public/index.js";
+import type { EmbeddingIdentityDrift, IndexStatus } from "../../core/api/public/index.js";
 import type { Colorizer } from "../infra/color.js";
 import { isWorkerMessage } from "./ipc-protocol.js";
 import { OverallTimer, PhaseProgressTracker } from "./phase-tracker.js";
@@ -41,6 +41,8 @@ export interface SuperviseOptions {
   projectName?: string;
   /** Resolved absolute path being indexed, threaded into the JSON status block. */
   path?: string;
+  /** The run's embedding-identity drift, threaded into the JSON status block (bd tea-rags-mcp-fl2q.1.4). */
+  envDrift?: EmbeddingIdentityDrift[];
 }
 
 export async function superviseIndexing(child: WorkerHandle, opts: SuperviseOptions): Promise<number> {
@@ -56,6 +58,7 @@ export async function superviseIndexing(child: WorkerHandle, opts: SuperviseOpti
     jsonRenderer,
     projectName: opts.projectName,
     path: opts.path,
+    ...(opts.envDrift ? { envDrift: opts.envDrift } : {}),
   });
   const printStatus = (): void => {
     if (!latestStatus) return;

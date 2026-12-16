@@ -452,7 +452,7 @@ export class CollectionRegistry {
    * Record that this collection's enrichment layer includes the codegraph
    * trajectory (bd tea-rags-mcp-5m8g3).
    *
-   * `resolveRegistryEnv` replays the dedicated `codegraphEnabled` field into
+   * `resolveProjectEnv` replays the dedicated `codegraphEnabled` field into
    * `CODEGRAPH_ENABLED`, and an entry written before the field existed carries
    * no value — it composes without the codegraph tools at call time even
    * though its index holds a full graph. A full pipeline run stamps the field

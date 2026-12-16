@@ -23,7 +23,7 @@
       "name": "tea-rags-setup",
       "displayName": "TeaRAGs Setup",
       "source": "./tea-rags-setup",
-      "version": "0.8.5",
+      "version": "0.8.6",
       "description": "One-step TeaRAGs install — llama-server embeddings, plugin and MCP server, project registration, first index — plus re-tuning",
       "category": "developer-tools",
       "icon": "https://raw.githubusercontent.com/artk0de/TeaRAGs-MCP/main/assets/icons/tea-rags-setup.png"

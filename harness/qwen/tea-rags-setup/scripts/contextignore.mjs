@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// Writes/merges <projectDir>/.contextignore.local with build-output patterns for the detected stacks.
+// Writes/merges <projectDir>/.tea-rags/.contextignore.local with build-output patterns for the detected stacks.
 // Usage: node contextignore.mjs <projectDir>
 // Prints { added: string[], kept: number }. Existing lines are never removed or reordered.
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { basename, extname, join, resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, extname, join, resolve } from "node:path";
 
 const HEADER = "# tea-rags install";
 
@@ -80,8 +80,11 @@ function main() {
   if (!process.argv[2] || !existsSync(projectDir) || !statSync(projectDir).isDirectory()) {
     throw new Error(`projectDir not found: ${process.argv[2] ?? "(missing argument)"}`);
   }
-  const target = join(projectDir, ".contextignore.local");
-  const existing = existsSync(target) ? readFileSync(target, "utf8") : "";
+  const target = join(projectDir, ".tea-rags", ".contextignore.local");
+  const legacy = join(projectDir, ".contextignore.local");
+  // Until the new file exists, a root .contextignore.local seeds `kept`; the root file is never deleted.
+  const source = existsSync(target) ? target : legacy;
+  const existing = existsSync(source) ? readFileSync(source, "utf8") : "";
   const existingLines = existing.split("\n");
   if (existingLines[existingLines.length - 1] === "") existingLines.pop();
   const known = new Set(existingLines.map((line) => line.trim()));
@@ -94,6 +97,7 @@ function main() {
     if (next !== "" && !next.endsWith("\n")) next += "\n";
     if (!known.has(HEADER)) next += `${HEADER}\n`;
     next += `${added.join("\n")}\n`;
+    mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, next);
   }
   process.stdout.write(`${JSON.stringify({ added, kept: existingLines.length })}\n`);

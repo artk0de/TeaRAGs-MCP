@@ -18,7 +18,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildRunningIndexEnvSnapshot } from "../../src/bootstrap/config/env-snapshot.js";
 import { parseAppConfigZod } from "../../src/bootstrap/config/parse.js";
 import { buildEffectiveIndexEnvSnapshot } from "../../src/bootstrap/effective-index-env-snapshot.js";
+import { ProjectConfigError } from "../../src/core/adapters/filesystem/project-config-errors.js";
 import { resolveDomainEnvCodeDefaults } from "../../src/core/api/internal/domain-env-code-defaults.js";
+import type { ProjectConfigEnv } from "../../src/core/contracts/types/project-config.js";
 import { EnvDriftMonitor } from "../../src/core/domains/maintenance/drift/env-drift-monitor.js";
 import { renderIndexDriftRemedy } from "../../src/core/domains/maintenance/drift/remedy.js";
 import { isDebug, setDebug } from "../../src/core/primitives/diagnostics/debug-flag.js";
@@ -47,28 +49,32 @@ describe("buildEffectiveIndexEnvSnapshot", () => {
     for (const [key, value] of Object.entries(STAMP)) expect(effective[key], key).toBe(value);
   });
 
-  it("lets an outer value win over the stamp — that, and only that, is drift", () => {
+  // Owner-named pin change (bd tea-rags-mcp-fl2q.1.5): the axis resolves the
+  // next run in `live` mode, so an outer env no longer beats the stamp for an
+  // index-shaping group — the stamp holds, as the next incremental run does.
+  it("keeps the stamp over an outer value outside a rebuild — the next live run would too", () => {
     const effective = buildEffectiveIndexEnvSnapshot(STAMP, COLLECTION, {
       CODEGRAPH_AMBIGUOUS_RESOLVE_MODE: "first",
     });
 
-    expect(effective.CODEGRAPH_AMBIGUOUS_RESOLVE_MODE).toBe("first");
+    expect(effective.CODEGRAPH_AMBIGUOUS_RESOLVE_MODE).toBe("strict");
     expect(effective.TRAJECTORY_GIT_LOG_MAX_AGE_MONTHS).toBe("12");
   });
 
-  it("honours a deprecated outer spelling over the stamped canonical key", () => {
+  // Owner-named pin change (bd tea-rags-mcp-fl2q.1.5): a deprecated spelling is
+  // held at the stamp as its whole group, like the canonical one.
+  it("holds a deprecated outer spelling at the stamped canonical value as its whole group", () => {
     const effective = buildEffectiveIndexEnvSnapshot(STAMP, COLLECTION, { GIT_LOG_MAX_AGE_MONTHS: "3" });
 
-    expect(effective.TRAJECTORY_GIT_LOG_MAX_AGE_MONTHS).toBe("3");
+    expect(effective.TRAJECTORY_GIT_LOG_MAX_AGE_MONTHS).toBe("12");
   });
 
   it("keeps the stamp over a server env that shapes the index differently — its spawn env is every project's default (tea-rags-mcp-o0qsw)", () => {
-    const effective = buildEffectiveIndexEnvSnapshot(
-      STAMP,
-      COLLECTION,
-      { CODEGRAPH_AMBIGUOUS_RESOLVE_MODE: "first", GIT_LOG_MAX_AGE_MONTHS: "3", INGEST_TUNE_CHUNKER_POOL_SIZE: "2" },
-      "server",
-    );
+    const effective = buildEffectiveIndexEnvSnapshot(STAMP, COLLECTION, {
+      CODEGRAPH_AMBIGUOUS_RESOLVE_MODE: "first",
+      GIT_LOG_MAX_AGE_MONTHS: "3",
+      INGEST_TUNE_CHUNKER_POOL_SIZE: "2",
+    });
 
     expect(effective.CODEGRAPH_AMBIGUOUS_RESOLVE_MODE).toBe("strict");
     expect(effective.TRAJECTORY_GIT_LOG_MAX_AGE_MONTHS).toBe("12");
@@ -109,9 +115,11 @@ describe("buildEffectiveIndexEnvSnapshot", () => {
     try {
       process.env.CODEGRAPH_AMBIGUOUS_RESOLVE_MODE = "first";
 
-      // Default ambient: the outer value must beat the stamp, exactly as it
-      // does in the explicit-ambient case above.
-      expect(buildEffectiveIndexEnvSnapshot(STAMP, COLLECTION).CODEGRAPH_AMBIGUOUS_RESOLVE_MODE).toBe("first");
+      // Default ambient (owner-named pin change, bd tea-rags-mcp-fl2q.1.5): the
+      // stamp holds over it outside a rebuild, exactly as in the explicit-ambient
+      // case above; with nothing stamped, the process value is what is read.
+      expect(buildEffectiveIndexEnvSnapshot(STAMP, COLLECTION).CODEGRAPH_AMBIGUOUS_RESOLVE_MODE).toBe("strict");
+      expect(buildEffectiveIndexEnvSnapshot({}, COLLECTION).CODEGRAPH_AMBIGUOUS_RESOLVE_MODE).toBe("first");
     } finally {
       if (had) process.env.CODEGRAPH_AMBIGUOUS_RESOLVE_MODE = previous;
       else delete process.env.CODEGRAPH_AMBIGUOUS_RESOLVE_MODE;
@@ -190,12 +198,24 @@ describe("the two current sides wired into EnvDriftMonitor", () => {
     expect(monitorWithAmbient({ CODEGRAPH_ENABLED: "true" }).check(COLLECTION)).toEqual([]);
   });
 
+  // Owner-named pin change (bd tea-rags-mcp-fl2q.1.5): outside a rebuild the
+  // override that the next run applies comes from project config, not from the
+  // process env — which the stamp now holds (see the control below).
   it("reports the overridden key alone, and stays quiet about the runtime one", () => {
-    const findings = monitorWithAmbient({
-      CODEGRAPH_ENABLED: "true",
-      CODEGRAPH_AMBIGUOUS_RESOLVE_MODE: "first",
-      INGEST_TUNE_CHUNKER_POOL_SIZE: "2",
-    }).check(COLLECTION);
+    const findings = new EnvDriftMonitor(
+      registry,
+      (stored, collectionName) =>
+        buildEffectiveIndexEnvSnapshot(
+          stored,
+          collectionName,
+          { CODEGRAPH_ENABLED: "true", INGEST_TUNE_CHUNKER_POOL_SIZE: "2" },
+          () => ({
+            env: { CODEGRAPH_AMBIGUOUS_RESOLVE_MODE: "first", INGEST_TUNE_CHUNKER_POOL_SIZE: "2" },
+            sourceOf: { CODEGRAPH_AMBIGUOUS_RESOLVE_MODE: "config.yml", INGEST_TUNE_CHUNKER_POOL_SIZE: "config.yml" },
+          }),
+        ),
+      buildRunningIndexEnvSnapshot(parseAppConfigZod({ CODEGRAPH_ENABLED: "true" }), resolveDomainEnvCodeDefaults()),
+    ).check(COLLECTION);
 
     expect(findings).toEqual([
       {
@@ -237,7 +257,7 @@ describe("the two current sides wired into EnvDriftMonitor", () => {
     } as never;
     const monitor = new EnvDriftMonitor(
       taxdome,
-      (stored, collectionName) => buildEffectiveIndexEnvSnapshot(stored, collectionName, serverEnv, "server"),
+      (stored, collectionName) => buildEffectiveIndexEnvSnapshot(stored, collectionName, serverEnv),
       buildRunningIndexEnvSnapshot(parseAppConfigZod(serverEnv), resolveDomainEnvCodeDefaults()),
     );
 
@@ -299,5 +319,81 @@ describe("the two current sides wired into EnvDriftMonitor", () => {
         note: "explains any codegraph.* payload-key drift — restore the flag instead of rebuilding",
       },
     ]);
+  });
+});
+
+describe("embedding identity drift on the env axis (bd tea-rags-mcp-fl2q.1.5)", () => {
+  // A collection stamped with model A. Read paths resolve live: they report
+  // what a PROJECT CONFIG declares differently, never what the process env does.
+  const stamped = {
+    get: () => ({ env: STAMP, codegraphEnabled: true, embeddingModel: "model-a", path: "/repo/alpha" }),
+  } as never;
+  const configOf = (env: Record<string, string>) => (): ProjectConfigEnv => ({
+    env,
+    sourceOf: Object.fromEntries(Object.keys(env).map((key) => [key, "config.yml" as const])),
+  });
+  const monitorWith = (ambient: NodeJS.ProcessEnv, readProjectConfig?: () => ProjectConfigEnv | undefined) =>
+    new EnvDriftMonitor(
+      stamped,
+      (stored, collectionName) => buildEffectiveIndexEnvSnapshot(stored, collectionName, ambient, readProjectConfig),
+      buildRunningIndexEnvSnapshot(parseAppConfigZod(ambient), resolveDomainEnvCodeDefaults()),
+    );
+
+  it("reports a project-config model that differs from the stamp as one finding whose remedy is a rebuild", () => {
+    const findings = monitorWith({ CODEGRAPH_ENABLED: "true" }, configOf({ EMBEDDING_MODEL: "model-c" })).check(
+      COLLECTION,
+    );
+
+    expect(findings).toEqual([
+      { axis: "env", subject: "EMBEDDING_MODEL", indexed: "model-a", current: "model-c", remedy: { kind: "force" } },
+    ]);
+    expect(renderIndexDriftRemedy(findings[0].remedy, "alpha")).toBe(
+      "Run: tea-rags index-codebase --project alpha --force",
+    );
+  });
+
+  it("reports nothing when the project config names the stamped model (control)", () => {
+    expect(
+      monitorWith({ CODEGRAPH_ENABLED: "true" }, configOf({ EMBEDDING_MODEL: "model-a" })).check(COLLECTION),
+    ).toEqual([]);
+  });
+
+  it("reports nothing for a process env model that differs from the stamp with no project config — a spawn env is no declaration (b91f5)", () => {
+    expect(monitorWith({ CODEGRAPH_ENABLED: "true", EMBEDDING_MODEL: "model-b" }).check(COLLECTION)).toEqual([]);
+    expect(
+      monitorWith({ CODEGRAPH_ENABLED: "true", EMBEDDING_MODEL: "model-b" }, configOf({})).check(COLLECTION),
+    ).toEqual([]);
+  });
+
+  it("reports the config's model, not the process env's, when all three differ", () => {
+    const findings = monitorWith(
+      { CODEGRAPH_ENABLED: "true", EMBEDDING_MODEL: "model-b" },
+      configOf({ EMBEDDING_MODEL: "model-c" }),
+    ).check(COLLECTION);
+
+    expect(findings.map((f) => [f.subject, f.current])).toEqual([["EMBEDDING_MODEL", "model-c"]]);
+  });
+
+  it("treats a reader with no config to read (an unregistered root) as no project config", () => {
+    expect(
+      monitorWith({ CODEGRAPH_ENABLED: "true", EMBEDDING_MODEL: "model-b" }, () => undefined).check(COLLECTION),
+    ).toEqual([]);
+  });
+
+  it("makes no claim on a broken project config, and says which collection went quiet in debug", () => {
+    const debugWas = isDebug();
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let findings: unknown;
+    try {
+      setDebug(true);
+      findings = monitorWith({ CODEGRAPH_ENABLED: "true" }, () => {
+        throw new ProjectConfigError("/repo/alpha/.tea-rags/config.yml", "invalid YAML");
+      }).check(COLLECTION);
+    } finally {
+      setDebug(debugWas);
+    }
+
+    expect(findings).toEqual([]);
+    expect(stderr.mock.calls[0]?.[0]).toContain(COLLECTION);
   });
 });

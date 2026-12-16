@@ -59,7 +59,8 @@ flowchart LR
 | 6   | `.npmignore`           | gitignore | Skip npm publish exclusions                                             |
 | 7   | `.contextignore`       | gitignore | **TeaRAGs-specific** project exclusions                                 |
 | 8   | `.contextignore.local` | gitignore | Local overrides (add the file to `.gitignore`)                          |
-| 9   | `ignorePatterns` param | glob[]    | Per-call overrides passed to `index_codebase`                           |
+| 9   | `.tea-rags/.contextignore`, `.tea-rags/.contextignore.local` | gitignore | [Project config dir](/config/project-config-dir) layer; outranks the root files and can re-include with `!` |
+| 10  | `ignorePatterns` param | glob[]    | Per-call overrides passed to `index_codebase`                           |
 
 All of these use
 [gitignore syntax](https://git-scm.com/docs/gitignore#_pattern_format). A later

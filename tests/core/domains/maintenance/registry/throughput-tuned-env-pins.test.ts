@@ -25,7 +25,7 @@ import {
 } from "../../../../../src/core/domains/maintenance/registry/env-groups.js";
 import {
   replayableRegistryEnv,
-  resolveRegistryEnv,
+  resolveProjectEnv,
 } from "../../../../../src/core/domains/maintenance/registry/env-resolution.js";
 
 function entry(over: Partial<CollectionEntry> = {}): CollectionEntry {
@@ -95,18 +95,19 @@ describe("replayableRegistryEnv", () => {
   });
 });
 
-describe("resolveRegistryEnv — throughput-tuned keys", () => {
+describe("resolveProjectEnv — throughput-tuned keys", () => {
   it("does not replay an unpinned stamp, so the run sees no explicit ceiling", () => {
-    const env = resolveRegistryEnv(entry({ env: OLLAMA_ERA_STAMP }), {});
+    const env = resolveProjectEnv(entry({ env: OLLAMA_ERA_STAMP }), {}, "rebuild").overlay;
     for (const key of THROUGHPUT_TUNED_ENV_KEYS) expect(env).not.toHaveProperty(key);
     expect(env.INGEST_TUNE_FILE_CONCURRENCY).toBe("40");
   });
 
   it("replays a pinned value", () => {
-    const env = resolveRegistryEnv(
+    const env = resolveProjectEnv(
       entry({ env: OLLAMA_ERA_STAMP, operatorPinnedEnvKeys: ["EMBEDDING_TUNE_BATCH_SIZE"] }),
       {},
-    );
+      "rebuild",
+    ).overlay;
     expect(env.EMBEDDING_TUNE_BATCH_SIZE).toBe("256");
     expect(env).not.toHaveProperty("INGEST_PIPELINE_CONCURRENCY");
   });

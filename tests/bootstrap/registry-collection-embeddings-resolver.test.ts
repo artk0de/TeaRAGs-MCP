@@ -17,9 +17,11 @@ import { ProjectIngestFactory } from "../../src/bootstrap/project-ingest-factory
 import { RegistryCollectionEmbeddingsResolver } from "../../src/bootstrap/registry-collection-embeddings-resolver.js";
 import type { EmbeddingProvider } from "../../src/core/adapters/embeddings/base.js";
 import { EmbeddingModelMismatchError } from "../../src/core/adapters/embeddings/errors.js";
+import { ProjectConfigError } from "../../src/core/adapters/filesystem/project-config-errors.js";
 import { EmbeddingModelGuard } from "../../src/core/adapters/qdrant/embedding-model-guard.js";
 import type { CollectionEmbeddingBinding } from "../../src/core/api/internal/collection-embeddings.js";
 import type { EmbeddingConfig } from "../../src/core/contracts/types/config.js";
+import type { ProjectConfigEnv } from "../../src/core/contracts/types/project-config.js";
 import type { CollectionEntry } from "../../src/core/contracts/types/registry.js";
 
 const MUNINN = "brokkai/Muninn-small";
@@ -92,7 +94,11 @@ function markerQdrant(markers: Record<string, string>) {
   } as never;
 }
 
-function setup(entries: CollectionEntry[], markers: Record<string, string> = {}) {
+function setup(
+  entries: CollectionEntry[],
+  markers: Record<string, string> = {},
+  projectConfigOf?: (root: string) => ProjectConfigEnv,
+) {
   const qdrant = markerQdrant(markers);
   const ingest = new ProjectIngestFactory({
     registry: {
@@ -104,7 +110,7 @@ function setup(entries: CollectionEntry[], markers: Record<string, string> = {})
     processIngest: {} as never,
     buildIngest: () => ({}) as never,
     ambientEnv: SERVER_ENV,
-    ambientEnvRole: "server",
+    ...(projectConfigOf ? { projectConfigOf } : {}),
   });
   const builds: EmbeddingConfig[] = [];
   const bindingOf = (config: EmbeddingConfig): CollectionEmbeddingBinding => {
@@ -115,7 +121,7 @@ function setup(entries: CollectionEntry[], markers: Record<string, string> = {})
   const ambient = bindingOf(ambientConfig);
   const resolver = new RegistryCollectionEmbeddingsResolver({
     registry: { get: (name) => entries.find((e) => e.collectionName === name) ?? null },
-    envForEntry: (e) => ingest.envForEntry(e),
+    envForEntry: (e) => ingest.envForEntry(e, { mode: "live" }),
     parseEmbeddingConfig: (env) => parseAppConfigZod(env).embedding,
     buildBinding: (config) => {
       builds.push(config);
@@ -289,5 +295,68 @@ describe("RegistryCollectionEmbeddingsResolver", () => {
 
     expect(binding.embeddings.getModel()).toBe(CODERANK);
     await expect(binding.modelGuard.ensureMatch("code_pix", { nameOnly: true })).resolves.toBeUndefined();
+  });
+});
+
+describe("RegistryCollectionEmbeddingsResolver — read paths resolve the project env live (bd tea-rags-mcp-fl2q.1.5)", () => {
+  /** A project config declaring `env`, every key sourced from config.yml. */
+  const configOf = (env: Record<string, string>) => (): ProjectConfigEnv => ({
+    env,
+    sourceOf: Object.fromEntries(Object.keys(env).map((key) => [key, "config.yml" as const])),
+  });
+
+  it("binds the stamped model — never the process env's, never a project config that declares another", async () => {
+    // Stamp A (Muninn), process env B (jina-ambient), project config C (CodeRank).
+    const { resolver } = setup(
+      [TEA_RAGS],
+      {},
+      configOf({ EMBEDDING_MODEL: CODERANK, EMBEDDING_BASE_URL: "http://192.168.1.71:8081" }),
+    );
+
+    const built = builtFrom(await resolver.forCollection("code_tea"));
+
+    expect(built.model).toBe(MUNINN);
+    // The config's endpoint serves ITS model, so it goes with the held identity.
+    expect(built.baseUrl).toBe("http://192.168.1.71:8091");
+  });
+
+  it("applies a project-config endpoint when the config names the stamped model", async () => {
+    const { resolver } = setup(
+      [TEA_RAGS],
+      {},
+      configOf({ EMBEDDING_MODEL: MUNINN, EMBEDDING_BASE_URL: "http://192.168.1.99:8091" }),
+    );
+
+    const built = builtFrom(await resolver.forCollection("code_tea"));
+
+    expect(built.model).toBe(MUNINN);
+    expect(built.baseUrl).toBe("http://192.168.1.99:8091");
+  });
+
+  it("reads the project config of the entry's own path", async () => {
+    const roots: string[] = [];
+    const { resolver } = setup([TEA_RAGS], {}, (root) => {
+      roots.push(root);
+      return { env: {}, sourceOf: {} };
+    });
+
+    await resolver.forCollection("code_tea");
+
+    expect(roots).toEqual(["/repo/tea-rags"]);
+  });
+
+  it("degrades to the process default on a broken project config — a search never crashes on it", async () => {
+    const { resolver, ambient } = setup([TEA_RAGS], {}, () => {
+      throw new ProjectConfigError("/repo/tea-rags/.tea-rags/config.yml", "invalid YAML");
+    });
+
+    expect(await resolver.forCollection("code_tea")).toBe(ambient);
+  });
+
+  it("keeps the process default for an unregistered collection, project config or not", async () => {
+    const { resolver, ambient, builds } = setup([TEA_RAGS], {}, configOf({ EMBEDDING_MODEL: CODERANK }));
+
+    expect(await resolver.forCollection("code_unregistered")).toBe(ambient);
+    expect(builds).toHaveLength(0);
   });
 });

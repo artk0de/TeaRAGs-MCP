@@ -15,9 +15,12 @@ project that already has a recorded value: chunk size, AST or hybrid mode, git
 windows, codegraph resolution and the enable flags stay as recorded, while
 runtime tuning (pool sizes, batch sizes, timeouts, endpoints) follows the
 server. To change a recorded index-shaping value, export it in front of
-`tea-rags index-codebase --project <alias>` — a CLI invocation's environment
-overrides the registry for every setting — together with the `--force` or
-`--force-enrichments` the change needs.
+`tea-rags index-codebase --project <alias> --force`. Environment variables
+apply to index-shaping settings only in a rebuild run (first index of a
+collection, `--force`, `forceReindex`); every other run keeps the recorded
+value, whatever the shell or the server exports. A project's
+[`.tea-rags/config.yml`](/config/project-config-dir) outranks both. Runtime
+settings follow the environment in every mode.
 
 ## Server
 
@@ -90,8 +93,9 @@ Selecting `es-git` without the binding installed makes every git-dependent
 operation fail with an install hint — there is no silent fallback; set
 `GIT_ADAPTER=git` to switch back. The value is pinned per-project: it is
 always captured into the project registry at indexing time (even the default),
-and `tea-rags index-codebase` / `tea-rags tune` replay it automatically with
-`env > registry > default` precedence.
+and `tea-rags index-codebase` / `tea-rags tune` replay it automatically: the
+recorded value wins in a live run, the environment wins in a rebuild
+(`--force`), per the [mode rule](/config/project-config-dir).
 
 ## Trajectory: Git
 

@@ -9,7 +9,7 @@
  * a 16-slot llama-server cluster, at ~10% of its capacity.
  *
  * The chain under test is the real one an index run takes: registry entry →
- * `resolveRegistryEnv` → env merged under the invocation env → parse →
+ * `resolveProjectEnv` (rebuild) → env merged under the invocation env → parse →
  * pipeline config.
  */
 import { describe, expect, it } from "vitest";
@@ -18,7 +18,7 @@ import { parseAppConfigZod } from "../../src/bootstrap/config/parse.js";
 import type { CollectionEntry } from "../../src/core/contracts/types/registry.js";
 import { IMPLICIT_EMBEDDING_CONCURRENCY_CEILING } from "../../src/core/domains/ingest/pipeline/embedding-throughput-tuner.js";
 import { buildPipelineConfig } from "../../src/core/domains/ingest/pipeline/types.js";
-import { resolveRegistryEnv } from "../../src/core/domains/maintenance/registry/env-resolution.js";
+import { resolveProjectEnv } from "../../src/core/domains/maintenance/registry/env-resolution.js";
 
 function entry(over: Partial<CollectionEntry> = {}): CollectionEntry {
   return {
@@ -44,7 +44,7 @@ function entry(over: Partial<CollectionEntry> = {}): CollectionEntry {
 
 /** What an index run parses: the invocation env, with the registry filling only what it leaves unset. */
 function runConfig(registryEntry: CollectionEntry, invocation: Record<string, string> = {}) {
-  const zod = parseAppConfigZod({ ...resolveRegistryEnv(registryEntry, invocation), ...invocation });
+  const zod = parseAppConfigZod({ ...resolveProjectEnv(registryEntry, invocation, "rebuild").overlay, ...invocation });
   return {
     zod,
     pipeline: buildPipelineConfig(zod.ingest.tune.pipelineConcurrency, zod.embedding.tune, zod.qdrantTune, {

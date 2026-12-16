@@ -94,6 +94,22 @@ describe("IndexRunReportPrinter — --json mode", () => {
     ]);
   });
 
+  // bd tea-rags-mcp-fl2q.1.4: the index command always hands its drift list in.
+  it("carries the run's envDrift in the status object, [] when nothing drifted", () => {
+    const drift = { key: "EMBEDDING_MODEL", declared: "b", indexed: "a", source: "env" as const };
+    for (const envDrift of [[drift], []]) {
+      const out: string[] = [];
+      new IndexRunReportPrinter({
+        out: (s) => out.push(s),
+        colors: plain,
+        jsonRenderer: new JsonProgressRenderer(),
+        path: "/p",
+        envDrift,
+      }).printStatus(status, 0);
+      expect(JSON.parse(out[0]).envDrift).toEqual(envDrift);
+    }
+  });
+
   it("stays silent for ETA, outcome lines and total", () => {
     const { out, printer } = jsonPrinter(new JsonProgressRenderer());
     printer.printEta(5);

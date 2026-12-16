@@ -9,7 +9,7 @@
  * nothing else).
  */
 
-import type { IndexStatus } from "../../core/api/public/index.js";
+import type { EmbeddingIdentityDrift, IndexStatus } from "../../core/api/public/index.js";
 import type { Colorizer } from "../infra/color.js";
 import type { EnrichmentOutcome, WorkerMessage } from "./ipc-protocol.js";
 import { fmtDuration } from "./phase-tracker.js";
@@ -25,6 +25,12 @@ export interface IndexRunReportPrinterOptions {
   projectName?: string;
   /** Resolved absolute path being indexed, threaded into the JSON status block. */
   path?: string;
+  /**
+   * The run's embedding-identity drift. Given → the JSON status object carries
+   * it as `envDrift`, `[]` included; the index command always gives it
+   * (bd tea-rags-mcp-fl2q.1.4).
+   */
+  envDrift?: EmbeddingIdentityDrift[];
 }
 
 export class IndexRunReportPrinter {
@@ -40,7 +46,8 @@ export class IndexRunReportPrinter {
         overallMs,
         outcome: jsonRenderer.outcome,
       });
-      out(JSON.stringify(o, null, 2));
+      const { envDrift } = this.opts;
+      out(JSON.stringify(envDrift ? { ...o, envDrift } : o, null, 2));
     } else {
       out(formatIndexStatus(status, colors, { projectName: this.opts.projectName, path: this.opts.path }));
     }

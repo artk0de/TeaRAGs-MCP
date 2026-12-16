@@ -1,7 +1,7 @@
 /**
  * `tea-rags call` replays the TARGET project's registry env before the
  * in-process server is built (bd tea-rags-mcp-nxwsq) — the same seam
- * `index-codebase` and the auto-update runner use (`resolveRegistryEnv`).
+ * `index-codebase` and the auto-update runner use (`resolveProjectEnv`, rebuild mode).
  *
  * Without it `call` read only the shell: a project indexed with codegraph on
  * lost its graph tools (`Unknown tool`) unless CODEGRAPH_ENABLED=true was
@@ -15,12 +15,21 @@ import { join } from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { applyCallProjectEnv, resolveCallProjectEntry } from "../../../src/cli/call/project-env.js";
-import { CollectionRegistry, resolveBaseIndexEntry, resolveRegistryEnv } from "../../../src/core/api/index.js";
+import {
+  CollectionRegistry,
+  resolveBaseIndexEntry,
+  resolveProjectEnv,
+  type CollectionEntry,
+} from "../../../src/core/api/index.js";
 import {
   createGitWorkingTreeFixture,
   prebuildGitWorkingTreeFixture,
   type GitWorkingTreeFixture,
 } from "../../core/__helpers__/git-working-tree-fixture.js";
+
+/** The replay rule `call` is handed (bd tea-rags-mcp-fl2q.1.5): the stamp in rebuild mode. */
+const rebuildOverlay = (entry: CollectionEntry | null, env: NodeJS.ProcessEnv): Record<string, string> =>
+  resolveProjectEnv(entry, env, "rebuild").overlay;
 
 describe("resolveCallProjectEntry", () => {
   let dataDir: string;
@@ -162,7 +171,7 @@ describe("applyCallProjectEnv", () => {
   it("seeds the project's codegraph flag, endpoints and env snapshot into an unset shell", () => {
     const env: NodeJS.ProcessEnv = {};
 
-    applyCallProjectEnv(entry, env, resolveRegistryEnv);
+    applyCallProjectEnv(entry, env, rebuildOverlay);
 
     expect(env.CODEGRAPH_ENABLED).toBe("true");
     expect(env.EMBEDDING_BASE_URL).toBe("http://gpu:11434");
@@ -173,7 +182,7 @@ describe("applyCallProjectEnv", () => {
   it("keeps an explicit shell value over the registry's", () => {
     const env: NodeJS.ProcessEnv = { CODEGRAPH_ENABLED: "false" };
 
-    applyCallProjectEnv(entry, env, resolveRegistryEnv);
+    applyCallProjectEnv(entry, env, rebuildOverlay);
 
     expect(env.CODEGRAPH_ENABLED).toBe("false");
   });
@@ -181,7 +190,7 @@ describe("applyCallProjectEnv", () => {
   it("leaves the env untouched when no project was resolved", () => {
     const env: NodeJS.ProcessEnv = { FOO: "1" };
 
-    applyCallProjectEnv(null, env, resolveRegistryEnv);
+    applyCallProjectEnv(null, env, rebuildOverlay);
 
     expect(env).toEqual({ FOO: "1" });
   });

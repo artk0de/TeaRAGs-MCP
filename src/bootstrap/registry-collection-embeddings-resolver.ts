@@ -9,7 +9,7 @@
  * provider only, so a project indexed with another model was unsearchable —
  * the model guard rejected it. This resolver closes that gap with the SAME
  * resolution an index run uses: the entry's env replayed over the ambient env
- * under the process's ambient role (`ProjectIngestFactory#envForEntry`), parsed
+ * in `live` mode with project config on top (`ProjectIngestFactory#envForEntry`), parsed
  * by the same config parser, and the provider built by the same construction
  * path the process provider was (`buildEmbeddingBinding`).
  *

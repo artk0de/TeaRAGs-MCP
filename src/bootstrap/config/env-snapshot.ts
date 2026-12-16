@@ -12,7 +12,7 @@
  * Deliberate gaps (see env-groups.ts module doc for the full contract):
  * - DEDICATED_FIELD_ENV_KEYS (EMBEDDING_MODEL / *_BASE_URL / *_FALLBACK_URL /
  *   QDRANT_URL / CODEGRAPH_ENABLED) live in dedicated CollectionEntry fields;
- *   `resolveRegistryEnv` composes them back into the one replay set.
+ *   `resolveProjectEnv` composes them back into the one replay set.
  * - ADAPTIVE_DEFAULT_ENV_KEYS (GPU-calibrated batch size, per-language chunk
  *   sizing, embedded-mode delete tuning) are included only when the user
  *   explicitly set them — the config layer marks exactly those four via its

@@ -27,14 +27,16 @@ import type {
   QdrantCollectionLifecycle,
   QdrantPointWriter,
 } from "../../adapters/qdrant/ports.js";
+import type { EmbeddingIdentityDrift } from "../../contracts/types/project-config.js";
 import type { RerankerPort } from "../../domains/explore/reranker-port.js";
 import {
   formatConsumedIndexDriftReport,
   formatIndexDriftReport,
   type IndexDriftReporter,
 } from "../../domains/maintenance/drift/index.js";
+import type { ProjectEnvMode } from "../../domains/maintenance/registry/index.js";
 import type { App } from "../public/app.js";
-import type { IndexStatus, PresetDetail, WorkingTreeIndexTarget } from "../public/dto/index.js";
+import type { IndexStats, IndexStatus, PresetDetail, WorkingTreeIndexTarget } from "../public/dto/index.js";
 import {
   createPathCollectionResolver as createPathCollectionResolverImpl,
   resolveBaseIndexEntry as resolveBaseIndexEntryImpl,
@@ -92,7 +94,14 @@ export interface AppDeps {
    * facade rather than mutating env, so concurrent runs on different projects
    * cannot clobber each other (tea-rags-mcp-pmfm4).
    */
-  ingestForPath?: (path: string) => IngestFacade | Promise<IngestFacade>;
+  ingestForPath?: (path: string, options?: { mode?: ProjectEnvMode }) => IngestFacade | Promise<IngestFacade>;
+  /**
+   * Embedding-identity drift of an index run of `path` in `mode` — models the
+   * ambient env or project config declares that the run keeps the index's own
+   * against (bd tea-rags-mcp-fl2q.1.4). Wired by bootstrap
+   * (`ProjectIngestFactory#identityDriftFor`). Omitted → no drift reported.
+   */
+  identityDriftForPath?: (path: string, options?: { mode?: ProjectEnvMode }) => EmbeddingIdentityDrift[];
   /**
    * The base index a working-tree path is read against (live D10, bd
    * tea-rags-mcp-xi2r9): `getIndexStatus` of a linked worktree answers with
@@ -221,7 +230,7 @@ export function createApp(deps: AppDeps): App {
     // (bd tea-rags-mcp-uebug). Clear reads no composition and stays on the
     // process-wide facade.
     indexCodebase: async (path, options, progress, enrichmentProgress) =>
-      (await (deps.ingestForPath?.(path) ?? facades.ingest)).indexCodebase(path, options, progress, enrichmentProgress),
+      runIndexCodebase(deps, facades.ingest, path, options, progress, enrichmentProgress),
     whenEnrichmentComplete: async () => facades.ingest.whenEnrichmentComplete(),
     getIndexStatus: async (path) => readIndexStatus(path, deps, facades.ingest),
     clearIndex: async (path) => facades.ingest.clearIndex(path),
@@ -335,6 +344,30 @@ export function createApp(deps: AppDeps): App {
  * tree answers with its base index's status, `indexPath` and the tree's
  * marker; any other path is its own index, read through its project's facade.
  */
+/**
+ * An index run on the facade its project's env resolves to. A forced run
+ * rebuilds, so the env may re-shape the index; every other run — a
+ * `--force-enrichments` recompute included — leaves the mode to the facade
+ * lookup, which keeps the index's stamp (bd tea-rags-mcp-fl2q.1.4). Drift is
+ * read BEFORE the run, which re-stamps the entry, and only project config's
+ * survives: the env here is a server's spawn env, its default, not this
+ * project's declaration (bd tea-rags-mcp-b91f5).
+ */
+async function runIndexCodebase(
+  deps: AppDeps,
+  ingest: IngestFacade,
+  path: string,
+  options?: Parameters<IngestFacade["indexCodebase"]>[1],
+  progress?: Parameters<IngestFacade["indexCodebase"]>[2],
+  enrichmentProgress?: Parameters<IngestFacade["indexCodebase"]>[3],
+): Promise<IndexStats> {
+  const rebuild: [{ mode: ProjectEnvMode }] | [] = options?.forceReindex ? [{ mode: "rebuild" }] : [];
+  const envDrift = (deps.identityDriftForPath?.(path, ...rebuild) ?? []).filter((d) => d.source !== "env");
+  const facade = await (deps.ingestForPath?.(path, ...rebuild) ?? ingest);
+  const stats = await facade.indexCodebase(path, options, progress, enrichmentProgress);
+  return envDrift.length > 0 ? { ...stats, envDrift } : stats;
+}
+
 async function readIndexStatus(path: string, deps: AppDeps, ingest: IngestFacade): Promise<IndexStatus> {
   const target = await deps.workingTreeIndexOf?.(path);
   const indexPath = target?.indexPath ?? path;

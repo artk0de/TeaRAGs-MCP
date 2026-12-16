@@ -2,12 +2,12 @@
 name: install
 description: >-
   One-step TeaRAGs install for Claude Code, Cursor, Codex and ZCode: detects
-  host, writes .contextignore.local, profiles languages, picks embedding model,
-  shows ONE plan, confirms once, then installs tea-rags, llama-server pool,
-  model, plugin + MCP server, registers and indexes the project. Triggers on
-  "install tea-rags", "set up TeaRAGs", "configure tea-rags from scratch",
-  "поставь tea-rags", "установи tea-rags в проект". NOT for re-tuning an
-  existing install — use tune.
+  host, writes .tea-rags/.contextignore.local, profiles languages, picks
+  embedding model, shows ONE plan, confirms once, then installs tea-rags,
+  llama-server pool, model, plugin + MCP server, registers and indexes the
+  project. Triggers on "install tea-rags", "set up TeaRAGs", "configure tea-rags
+  from scratch", "поставь tea-rags", "установи tea-rags в проект". NOT for
+  re-tuning an existing install — use tune.
 ---
 
 # TeaRAGs install — one plan, one confirmation
@@ -60,8 +60,8 @@ Latest published client: `npm view tea-rags version`.
 
 `node "${PLUGIN_ROOT}/scripts/contextignore.mjs" "<project>"` →
 `{ added, kept }`. Merges build outputs, vendored dirs, lockfiles, minified
-assets into `<project>/.contextignore.local`; user lines never removed. Runs
-before the profile so shares exclude generated code.
+assets into `<project>/.tea-rags/.contextignore.local`; user lines never
+removed. Runs before the profile so shares exclude generated code.
 
 ## Step 3 — Profile
 
@@ -91,7 +91,7 @@ TeaRAGs install plan — <project>
 Host:        <os>/<arch>, <ramGb> GB RAM, GPU backend <gpuBackend>, harness <harness>
 Client:      tea-rags <installed version | not installed> → <latest> (npm i -g tea-rags@latest | up to date)
 Project:     <files> files, <loc> LOC, ~<estimatedChunks> chunks; top languages <lang share%, …>
-Ignore:      .contextignore.local +<added count> patterns
+Ignore:      .tea-rags/.contextignore.local +<added count> patterns
 Model:       <model> (<dimensions>d, window <window>) — <rule>
 Embeddings:  llama-server pool, instances by bench (≥ 2), loopback ports 20000–29999
 Rust:        rustc driver install | not needed (no Rust)
@@ -108,7 +108,8 @@ ONE ask the user (no such tool → ask the user), options: `Install` /
 - `Change model` → one pick among `nomic-ai/CodeRankEmbed`,
   `jinaai/jina-embeddings-v2-base-code`, `brokkai/Muninn-small`; the pick IS the
   confirmation → Step 5 with that model.
-- `Cancel` → stop; `.contextignore.local` stays (harmless, user-editable).
+- `Cancel` → stop; `.tea-rags/.contextignore.local` stays (harmless,
+  user-editable).
 
 ## Step 5 — Apply, in order, stop on first failure
 

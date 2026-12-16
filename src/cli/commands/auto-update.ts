@@ -20,12 +20,14 @@ import type { CommandModule } from "yargs";
 import { autoUpdateLogPath } from "../../bootstrap/auto-update/updater-log.js";
 import {
   IndexFreshnessCheck as FreshnessCheckImpl,
+  ProjectConfigDir,
+  registryEnvGroupMembers,
   CollectionRegistry as RegistryImpl,
-  resolveRegistryEnv,
+  resolveProjectEnv,
   type CollectionRegistry,
   type IndexFreshnessCheck,
 } from "../../core/api/index.js";
-import { detectDefaultBranch, type CollectionEntry } from "../../core/api/public/index.js";
+import { detectDefaultBranch, type CollectionEntry, type ProjectConfigEnv } from "../../core/api/public/index.js";
 import { runUpdater } from "../auto-update/run-updater.js";
 
 export type AutoUpdateCliAction = "enable" | "disable" | "status" | "run";
@@ -121,9 +123,9 @@ function resolveDataDir(): string {
 
 /**
  * Seed the updater's env from its registry entry through the SAME seam
- * `index-codebase` uses (`resolveRegistryEnv`) — identity fields plus the
- * general env snapshot, under the one rule `outer env > registry env > code
- * default` (the resolver takes `env` as ambient, so an explicit export wins).
+ * `index-codebase` uses (`resolveProjectEnv`) — identity fields plus the
+ * general env snapshot, in `live` mode: an explicit export wins for runtime
+ * tuning and for any group the stamp leaves unset, the stamp for the rest.
  *
  * A bare snapshot replay is not enough: the identity flags live in dedicated
  * `CollectionEntry` fields, not in `entry.env`. A `run` launched by anything
@@ -144,8 +146,22 @@ function resolveDataDir(): string {
  * module-private and cannot be reached through `AutoUpdateCliDeps`; the one
  * production caller is that closure.
  */
-export function applyRegistryEnvForUpdater(entry: CollectionEntry | null, env: NodeJS.ProcessEnv): void {
-  Object.assign(env, resolveRegistryEnv(entry, env));
+export function applyRegistryEnvForUpdater(
+  entry: CollectionEntry | null,
+  env: NodeJS.ProcessEnv,
+  projectConfig?: ProjectConfigEnv,
+): void {
+  // An auto-update run extends the index, so it is `live`: the stamp holds
+  // against the spawning shell for index-shaping groups, project config
+  // outranks both (bd tea-rags-mcp-fl2q.1.4). Its env drift is dropped — the
+  // spawning env is whatever started the watcher, not this project's
+  // declaration. Applied by alias GROUP: a live overlay can replace a group the
+  // shell sets under another spelling.
+  const { overlay } = resolveProjectEnv(entry, env, "live", projectConfig);
+  for (const key of Object.keys(overlay)) {
+    for (const member of registryEnvGroupMembers(key)) delete env[member];
+  }
+  Object.assign(env, overlay);
 }
 
 function defaultDeps(): AutoUpdateCliDeps {
@@ -161,7 +177,12 @@ function defaultDeps(): AutoUpdateCliDeps {
       // runs in whatever shell env spawned it — the entry's identity fields and
       // env snapshot must seed unset embedding/qdrant/codegraph knobs BEFORE the
       // config is parsed.
-      applyRegistryEnvForUpdater(registry.get(collectionName), process.env);
+      const entry = registry.get(collectionName);
+      applyRegistryEnvForUpdater(
+        entry,
+        process.env,
+        entry?.path ? new ProjectConfigDir(entry.path).readEnv() : undefined,
+      );
       const { parseAppConfig } = await import("../../bootstrap/config/index.js");
       const { createAppContext } = await import("../../bootstrap/factory.js");
       const { migrateHomeDir } = await import("../../bootstrap/migrate.js");

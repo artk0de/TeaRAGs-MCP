@@ -26,7 +26,7 @@ import {
   isAnswerBanner,
   resolveBaseIndexEntry,
   resolveDomainEnvCodeDefaults,
-  resolveRegistryEnv,
+  resolveProjectEnv,
 } from "../../core/api/index.js";
 import { CLI_OWNED_TOOLS, cliCommandForTool } from "../call/cli-owned-tools.js";
 import { prepareCallProjectEnv } from "../call/project-env.js";
@@ -351,7 +351,7 @@ export const callCommand: CommandModule<object, CallArgs> = {
                 envCodeDefaults: () => resolveRegistryEnvCodeDefaults(resolveDomainEnvCodeDefaults()),
                 codegraphDataProbe: collectionHoldsCodegraphData,
               }),
-              resolveEnv: resolveRegistryEnv,
+              resolveEnv: (entry, env) => resolveProjectEnv(entry, env, "rebuild").overlay,
             }),
         },
       );

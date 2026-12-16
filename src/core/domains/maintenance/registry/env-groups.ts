@@ -13,7 +13,7 @@
  * passed deprecated alias still overrides the stored canonical key. Which
  * ambient env counts as "outer" depends on its role — a long-lived server's
  * spawn env yields the non-runtime groups a project stamps
- * (`outerEnvForRegistryStamp` in `env-replay.ts`, tea-rags-mcp-o0qsw).
+ * (`outerEnvForProjectStamp` in `env-replay.ts`, tea-rags-mcp-o0qsw).
  *
  * The ONLY env kinds outside this mechanism:
  * - secrets (OPENAI/COHERE/VOYAGE/QDRANT API keys, EMBEDDING_API_KEY) — never persisted;
@@ -24,7 +24,7 @@
  * CollectionEntry fields rather than the `env` map — they carry richer
  * semantics than a verbatim string (QDRANT_URL resolves the embedded-daemon
  * sentinel, EMBEDDING_MODEL feeds the model guard) — but they REPLAY through
- * the same group-aware path: `resolveRegistryEnv` composes them with the
+ * the same group-aware path: `resolveProjectEnv` composes them with the
  * stored `env` map into one replay set, so the general precedence rule holds
  * uniformly (an external OLLAMA_URL beats the registry EMBEDDING_BASE_URL).
  */
@@ -115,7 +115,7 @@ export function canonicalRegistryEnvKeys(key: string): readonly string[] {
  * embeddingBaseUrl, embeddingFallbackUrl, qdrantUrl, codegraphEnabled) rather
  * than the generic `env` map — richer semantics than a verbatim string
  * (embedded-daemon sentinel resolution, model guard). The snapshot builder
- * skips them; `resolveRegistryEnv` composes them back into the ONE replay set.
+ * skips them; `resolveProjectEnv` composes them back into the ONE replay set.
  */
 export const DEDICATED_FIELD_ENV_KEYS: ReadonlySet<string> = new Set([
   "EMBEDDING_MODEL",

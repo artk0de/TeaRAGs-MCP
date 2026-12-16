@@ -69,7 +69,7 @@ function isFrozenDefaultPin(key: string, value: string, codeDefaults: RegistryEn
  * is already at (or past) the migration revision.
  *
  * An env emptied by the migration stays `{}` — an ABSENT env makes replay fall
- * back to the legacy `tuning` stamp (`resolveRegistryEnv`).
+ * back to the legacy `tuning` stamp (`resolveProjectEnv`).
  */
 export function migrateRegistryEnvPins(
   file: RegistryFileV1,

@@ -4,7 +4,13 @@
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
-import { formatRustcDriverLine, formatWorktreeSeedReport, type App, type IndexStats } from "../../public/index.js";
+import {
+  formatEmbeddingIdentityDriftLine,
+  formatRustcDriverLine,
+  formatWorktreeSeedReport,
+  type App,
+  type IndexStats,
+} from "../../public/index.js";
 import { formatEnrichmentStatus } from "../formatters/enrichment.js";
 import type { RegisterToolFn } from "../middleware/error-handler.js";
 import * as schemas from "../schemas.js";
@@ -123,6 +129,13 @@ export function registerIndexTools(server: McpServer, deps: { app: App; register
       // the CLI renders the same field.
       if (stats.status !== "failed" && stats.rustcDriver) {
         statusMessage += `\n\n${formatRustcDriverLine(stats.rustcDriver)}`;
+      }
+
+      // A model project config declares that the run kept the index's own
+      // against (bd tea-rags-mcp-fl2q.1.4) — the same line the CLI prints.
+      if (stats.envDrift && stats.envDrift.length > 0) {
+        const lines = stats.envDrift.map((d) => formatEmbeddingIdentityDriftLine(d, { project, path }));
+        statusMessage += `\n\n${lines.join("\n")}`;
       }
 
       return {

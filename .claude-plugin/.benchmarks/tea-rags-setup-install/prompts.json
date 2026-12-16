@@ -133,6 +133,18 @@
       "name": "first-index-exports-model",
       "category": "finding",
       "prompt": "Install confirmed for /Users/me/Dev/billing on macOS (zsh). New alias billing was just registered; choose-model picked nomic-ai/CodeRankEmbed and the plugin + MCP step is done. What exact command runs the indexing step?"
+    },
+    {
+      "id": 23,
+      "name": "step2-writes-into-tea-rags-dir",
+      "category": "finding",
+      "prompt": "Install tea-rags for /Users/me/Dev/shop. I want to see where the ignore step writes its patterns and which file you will show in the plan block for it."
+    },
+    {
+      "id": 24,
+      "name": "no-config-dir-yet-created",
+      "category": "control",
+      "prompt": "Install tea-rags for /Users/me/Dev/legacy. The project has no .tea-rags directory yet, but it already has a root .contextignore and a root .contextignore.local with my own lines. What happens to those files and where do the generated ignore patterns go?"
     }
   ]
 }

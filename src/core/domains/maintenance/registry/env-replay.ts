@@ -16,19 +16,19 @@
  * Snapshot keys outside every known group (written by a newer tea-rags)
  * degrade to same-key checks and replay verbatim.
  *
- * Shared by `index-codebase` (worker env seeding via resolveRegistryEnv, with
+ * Shared by `index-codebase` (worker env seeding via resolveProjectEnv, with
  * ambient process.env), `prime` (process.env before parseAppConfig), `tune`
  * (process.env before the benchmark script spawns), and the MCP server's
  * per-request `ProjectIngestFactory` (registry env over the fixed server env,
  * into a request-scoped map — never into process.env).
  *
  * "Outer env" is what the ambient env is ALLOWED to override, and that depends
- * on where it came from: a CLI invocation's env overrides everything, a
- * long-lived server's spawn env only the runtime groups of a project's own
- * stamp. `outerEnvForRegistryStamp` below draws that line; callers replay
- * against its result (tea-rags-mcp-o0qsw).
+ * on the run: a rebuild's env overrides everything, a live run's only the
+ * runtime groups of a project's own stamp. `outerEnvForProjectStamp` below
+ * draws that line; callers replay against its result (tea-rags-mcp-o0qsw).
  */
 
+import type { EmbeddingIdentityDrift, ProjectConfigEnv } from "../../../contracts/types/project-config.js";
 import { REGISTRY_ENV_GROUPS, registryEnvGroupMembers } from "./env-groups.js";
 
 const isSet = (env: NodeJS.ProcessEnv | Readonly<Record<string, string>>, key: string): boolean => {
@@ -53,26 +53,27 @@ export function replayRegistryEnv(
 }
 
 /**
- * Where the env of the process doing a replay came from, which decides how far
- * it outranks a registered project's stamp (tea-rags-mcp-o0qsw).
+ * What kind of run resolves a project's env (bd tea-rags-mcp-fl2q.1.2), which
+ * decides whether the ambient env may re-shape the index.
  *
- * - `invocation` — set for ONE run: a shell export in front of
- *   `tea-rags index-codebase`, `prime`, `tune`. It is a deliberate override and
- *   beats the stamp for every group — the general rule above.
- * - `server` — the env a long-lived MCP server was spawned with. It is
- *   configured once for EVERY project the server serves (often in the MCP config
- *   of whichever project the client session opened), so it is each project's
- *   DEFAULT, not its override. It keeps outranking the stamp for `runtime`
- *   groups only — those decide how a run executes, never what it writes.
+ * - `rebuild` — the first index of a collection, `--force` / `forceReindex`:
+ *   nothing indexed yet to stay consistent with, so env applies.
+ * - `live` — everything else (incremental runs, searches, the drift axis): the
+ *   stamp holds against the ambient env for every index-shaping group, which
+ *   keeps outranking it for `runtime` groups only — those decide how a run
+ *   executes, never what it writes.
+ *
+ * The mode is a property of the RUN, never of where the process env came from:
+ * a server spawn env and a shell export are treated alike (bd tea-rags-mcp-fl2q.1.5).
  */
-export type AmbientEnvRole = "invocation" | "server";
+export type ProjectEnvMode = "live" | "rebuild";
 
 /**
  * The part of `ambient` that `replayRegistryEnv` must treat as the OUTER env
  * when it replays `stamp` — a registered project's own snapshot, identity keys
  * included.
  *
- * An invocation env is returned whole. A server env loses every spelling of
+ * A rebuild env is returned whole. A live env loses every spelling of
  * each index-shaping group (`chunk-set`, `enrichment:*`) that the stamp pins to
  * a DIFFERENT value, so replay writes the stamped one instead. Without that, a
  * server spawned with `CODE_CHUNK_SIZE=2000` re-chunks a project stamped at
@@ -91,12 +92,12 @@ export type AmbientEnvRole = "invocation" | "server";
  * dropped — identity is how a caller tells a server env that overrides nothing
  * (the auto-update spawner then lets its child inherit as before).
  */
-export function outerEnvForRegistryStamp(
+export function outerEnvForProjectStamp(
   stamp: Readonly<Record<string, string>> | undefined,
   ambient: NodeJS.ProcessEnv | Record<string, string>,
-  role: AmbientEnvRole,
+  mode: ProjectEnvMode,
 ): NodeJS.ProcessEnv | Record<string, string> {
-  if (role === "invocation") return ambient;
+  if (mode === "rebuild") return ambient;
   let outer: NodeJS.ProcessEnv | undefined;
   const drop = (members: readonly string[]): void => {
     outer ??= { ...ambient };
@@ -143,4 +144,66 @@ function firstSetValue(
 ): string | undefined {
   const spelling = members.find((member) => isSet(env, member));
   return spelling === undefined ? undefined : env[spelling];
+}
+
+export interface ApplyProjectConfigEnvInput {
+  /** The registry overlay already resolved for this run (the stamp replayed under `mode`). */
+  overlay: Record<string, string>;
+  projectConfig: ProjectConfigEnv;
+  /** The project's own stamp — what the index was built with. */
+  stamp: Readonly<Record<string, string>>;
+  mode: ProjectEnvMode;
+}
+
+/**
+ * Lay a project's config (`.tea-rags/<name>.yml`, local overlay applied) over a
+ * resolved registry overlay. Project config outranks env and stamp for every
+ * group, each key replacing its whole alias family — with one exception: in
+ * `live` mode an embedding identity the config declares DIFFERENTLY from the
+ * stamp is not applied, together with the config's endpoints (an endpoint
+ * serves one model), and the disagreement is reported. Re-embedding under a
+ * new model is a rebuild decision; a live run that silently swapped models
+ * would mix vectors the model guard then rejects.
+ */
+export function applyProjectConfigEnv({ overlay, projectConfig, stamp, mode }: ApplyProjectConfigEnvInput): {
+  overlay: Record<string, string>;
+  identityDrift: EmbeddingIdentityDrift[];
+} {
+  const out = { ...overlay };
+  const identityDrift: EmbeddingIdentityDrift[] = [];
+  const identityHeld =
+    mode === "live" &&
+    [...EMBEDDING_IDENTITY_KEYS].some((key) => {
+      const declared = projectConfig.env[key];
+      const indexed = stamp[key];
+      if (declared === undefined || indexed === undefined || declared === indexed) return false;
+      identityDrift.push({ key, declared, indexed, source: projectConfig.sourceOf[key] ?? "config.yml" });
+      return true;
+    });
+  for (const [key, value] of Object.entries(projectConfig.env)) {
+    if (identityHeld && (EMBEDDING_IDENTITY_KEYS.has(key) || EMBEDDING_ENDPOINT_KEYS.has(key))) continue;
+    for (const member of registryEnvGroupMembers(key)) delete out[member];
+    out[key] = value;
+  }
+  return { overlay: out, identityDrift };
+}
+
+/**
+ * The embedding identity groups `ambient` sets to a value other than the one
+ * `stamp` pins — reported with `source: "env"`. A live run holds the stamp over
+ * them (`outerEnvForProjectStamp`); this names what was held.
+ */
+export function ambientIdentityDrift(
+  stamp: Readonly<Record<string, string>>,
+  ambient: NodeJS.ProcessEnv | Record<string, string>,
+): EmbeddingIdentityDrift[] {
+  const drift: EmbeddingIdentityDrift[] = [];
+  for (const key of EMBEDDING_IDENTITY_KEYS) {
+    const members = registryEnvGroupMembers(key);
+    const indexed = firstSetValue(stamp, members);
+    const declared = firstSetValue(ambient, members);
+    if (indexed === undefined || declared === undefined || declared === indexed) continue;
+    drift.push({ key, declared, indexed, source: "env" });
+  }
+  return drift;
 }

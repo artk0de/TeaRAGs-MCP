@@ -9,7 +9,7 @@
  * starts it eagerly; it provisions on its first embed.
  */
 
-import { CollectionRegistry, resolveRegistryEnv, type CollectionEntry } from "../core/api/index.js";
+import { CollectionRegistry, resolveProjectEnv, type CollectionEntry } from "../core/api/index.js";
 import { DEFAULT_OLLAMA_EMBEDDING_MODEL } from "../core/api/public/index.js";
 import { parseAppConfigZod } from "./config/index.js";
 import { resolveEmbeddingProviderChoice } from "./embedding-provider-choice.js";
@@ -55,7 +55,7 @@ export async function listRegisteredLlamaServerManagedModels(dataDir: string): P
   const codeDefaults = parseAppConfigZod({ HOME: process.env.HOME, PATH: process.env.PATH }).embedding;
   return listLlamaServerManagedModels({
     entries: () => new CollectionRegistry(dataDir).list(),
-    resolveEnv: (entry) => resolveRegistryEnv(entry, {}),
+    resolveEnv: (entry) => resolveProjectEnv(entry, {}, "live").overlay,
     choose: async (model) =>
       resolveEmbeddingProviderChoice(
         { ...codeDefaults, provider: undefined, baseUrl: undefined, model },

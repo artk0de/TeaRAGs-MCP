@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { ProjectRegistryOps } from "../../../../../src/core/api/internal/ops/project-registry-ops.js";
 import { CollectionRegistry } from "../../../../../src/core/domains/maintenance/registry/collection-registry.js";
-import { resolveRegistryEnv } from "../../../../../src/core/domains/maintenance/registry/env-resolution.js";
+import { resolveProjectEnv } from "../../../../../src/core/domains/maintenance/registry/env-resolution.js";
 
 describe("ProjectRegistryOps — operator pins of throughput-tuned keys", () => {
   let dir: string;
@@ -37,14 +37,14 @@ describe("ProjectRegistryOps — operator pins of throughput-tuned keys", () => 
   it("replays a set-env pinned INGEST_PIPELINE_CONCURRENCY into the next run", () => {
     ops.editEnv({ name: "alpha", set: { EMBEDDING_CONCURRENCY: "4" } });
     expect(onDisk()?.operatorPinnedEnvKeys).toEqual(["INGEST_PIPELINE_CONCURRENCY"]);
-    expect(resolveRegistryEnv(onDisk(), {}).INGEST_PIPELINE_CONCURRENCY).toBe("4");
+    expect(resolveProjectEnv(onDisk(), {}, "rebuild").overlay.INGEST_PIPELINE_CONCURRENCY).toBe("4");
   });
 
   it("stops replaying it once the operator unsets it", () => {
     ops.editEnv({ name: "alpha", set: { INGEST_PIPELINE_CONCURRENCY: "4" } });
     ops.editEnv({ name: "alpha", unset: ["INGEST_PIPELINE_CONCURRENCY"] });
     expect(onDisk()?.operatorPinnedEnvKeys).toEqual([]);
-    expect(resolveRegistryEnv(onDisk(), {})).not.toHaveProperty("INGEST_PIPELINE_CONCURRENCY");
+    expect(resolveProjectEnv(onDisk(), {}, "rebuild").overlay).not.toHaveProperty("INGEST_PIPELINE_CONCURRENCY");
   });
 
   it("register({ env }) pins what it sets, like set-env", async () => {
@@ -53,6 +53,6 @@ describe("ProjectRegistryOps — operator pins of throughput-tuned keys", () => 
     writeFileSync(join(other, ".keep"), "");
     await ops.register({ path: other, name: "beta", env: { EMBEDDING_TUNE_BATCH_TIMEOUT_MS: "500" } });
     const beta = new CollectionRegistry(dir).findByName("beta");
-    expect(resolveRegistryEnv(beta, {}).EMBEDDING_TUNE_BATCH_TIMEOUT_MS).toBe("500");
+    expect(resolveProjectEnv(beta, {}, "rebuild").overlay.EMBEDDING_TUNE_BATCH_TIMEOUT_MS).toBe("500");
   });
 });

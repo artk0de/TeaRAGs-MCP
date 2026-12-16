@@ -334,6 +334,9 @@ export type { OptimizerRecoveryOutcome, OptimizerRecoveryTarget } from "../../co
 // re-exports it for the domain's consumers.
 export { formatWorktreeSeedReport } from "../../contracts/worktree-seed-report.js";
 export { formatRustcDriverLine } from "../../contracts/rustc-driver-status.js";
+export { formatEmbeddingIdentityDriftLine } from "../../contracts/embedding-identity-drift.js";
+export type { EmbeddingIdentityDriftTarget } from "../../contracts/embedding-identity-drift.js";
+export type { EmbeddingIdentityDrift, ProjectConfigEnv } from "../../contracts/types/project-config.js";
 export type { RustcDriverStatus } from "../../contracts/rustc-driver-status.js";
 export { formatLlamaServerPoolHealthLine } from "../../contracts/types/llama-server-pool-health.js";
 export type { LlamaServerPoolHealth } from "../../contracts/types/llama-server-pool-health.js";

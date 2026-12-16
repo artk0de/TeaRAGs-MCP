@@ -24,6 +24,7 @@ import {
   collectTestDependencyManifestSources,
   readDeclaredTestDependencies,
 } from "../core/adapters/filesystem/dependency-manifests.js";
+import { ProjectConfigDir } from "../core/adapters/filesystem/project-config-dir.js";
 import { StatsCache } from "../core/adapters/filesystem/stats-cache.js";
 import { readTreeFileText } from "../core/adapters/filesystem/tree-file-text.js";
 import { QdrantManager } from "../core/adapters/qdrant/client.js";
@@ -119,7 +120,6 @@ import {
   WorkingTreeWatcher,
   WorktreeOps,
   WorktreeProvisioner,
-  type AmbientEnvRole,
   type App,
   type CodegraphDeps,
   type CodegraphWorkerConfig,
@@ -1446,13 +1446,6 @@ export interface AppContextOptions {
    */
   onEmbeddingRecoveryWait?: (event: OllamaRecoveryWaitEvent) => void;
   /**
-   * Where this process's env came from. The MCP server entry points declare
-   * `server`, so a registered project's stamped index shape outranks the spawn
-   * env in BOTH the index run and the env drift axis (tea-rags-mcp-o0qsw).
-   * Everything else is an `invocation` whose shell env overrides the stamp.
-   */
-  ambientEnvRole?: AmbientEnvRole;
-  /**
    * Watch every linked working tree a read addressed and re-warm its delta
    * after edits settle (WTO unbounded delta). Only the long-lived MCP server
    * declares it; a one-shot process (`tea-rags call`, CLI commands) would hold
@@ -1476,7 +1469,6 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
   // Process-owned classifier knobs (generated globs, minified threshold): the
   // classifier reads no env itself (bd tea-rags-mcp-82ztq).
   installFileClassificationSettings(zodConfig.fileClassification);
-  const ambientEnvRole = options?.ambientEnvRole ?? "invocation";
 
   const infra = await resolveInfrastructure(
     config,
@@ -1502,7 +1494,7 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
   // (built below, read at request time) — the same rule an index run uses.
   const collectionEmbeddings = new RegistryCollectionEmbeddingsResolver({
     registry: collectionRegistry,
-    envForEntry: (entry): Record<string, string> => projectIngestFactory.envForEntry(entry),
+    envForEntry: (entry): Record<string, string> => projectIngestFactory.envForEntry(entry, { mode: "live" }),
     parseEmbeddingConfig: (env) => parseAppConfigZod(env).embedding,
     buildBinding: infra.buildEmbeddingBinding,
     ambient: {
@@ -1602,7 +1594,6 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
   const driftReporter = createIndexDriftReporter({
     config,
     zodConfig,
-    ambientEnvRole,
     collectionRegistry,
     statsCache,
     composition,
@@ -1611,7 +1602,6 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
   const { ingest, projectIngestFactory, projectRegistryOps, worktreeOps } = await createIngestSection({
     config,
     zodConfig,
-    ambientEnvRole,
     infra,
     collectionRegistry,
     collectionEmbeddings,
@@ -1654,7 +1644,8 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
     qdrant: infra.qdrant,
     embeddings: infra.embeddings,
     ingest,
-    ingestForPath: async (path) => projectIngestFactory.forPath(path),
+    ingestForPath: async (path, runOptions) => projectIngestFactory.forPath(path, runOptions),
+    identityDriftForPath: (path, runOptions) => projectIngestFactory.identityDriftFor(path, runOptions),
     workingTreeIndexOf: async (path) => explore.workingTreeIndexOf(path),
     explore,
     reranker: composition.reranker,
@@ -2050,12 +2041,11 @@ function createCodegraphOpsSection(deps: {
 function createIndexDriftReporter(deps: {
   config: AppConfig;
   zodConfig: ReturnType<typeof getZodConfig>;
-  ambientEnvRole: AmbientEnvRole;
   collectionRegistry: CollectionRegistry;
   statsCache: StatsCache;
   composition: CompositionContext;
 }): IndexDriftReporter {
-  const { config, zodConfig, ambientEnvRole, collectionRegistry, statsCache, composition } = deps;
+  const { config, zodConfig, collectionRegistry, statsCache, composition } = deps;
   // Attribution first, key list derived from it — the two must describe the
   // same set, or the drift hint would recommend a recompute for a key that
   // recompute never populates. `navigation` is written by the chunker, so it
@@ -2070,7 +2060,7 @@ function createIndexDriftReporter(deps: {
     statsCache,
     payloadKeyOwners.map((o) => o.key),
     payloadKeyOwners,
-    disabledTrajectoryFamiliesResolver(collectionRegistry, process.env, ambientEnvRole),
+    disabledTrajectoryFamiliesResolver(collectionRegistry, process.env),
   );
   // A payload key can be present and still be measured wrong: this axis asks
   // whether the stats file's SAMPLE still answers the question the descriptors
@@ -2109,7 +2099,14 @@ function createIndexDriftReporter(deps: {
   // collection, so it is built once, here.
   const envDriftMonitor = new EnvDriftMonitor(
     collectionRegistry,
-    (stored, collectionName) => buildEffectiveIndexEnvSnapshot(stored, collectionName, process.env, ambientEnvRole),
+    // Live, like every read path (bd tea-rags-mcp-fl2q.1.5), with the project
+    // config of the collection's root: its declared embedding identity is the
+    // one env-axis claim a process env can never make.
+    (stored, collectionName) =>
+      buildEffectiveIndexEnvSnapshot(stored, collectionName, process.env, () => {
+        const root = collectionRegistry.get(collectionName)?.path;
+        return root === undefined ? undefined : new ProjectConfigDir(root).readEnv();
+      }),
     buildRunningIndexEnvSnapshot(zodConfig, resolveDomainEnvCodeDefaults()),
   );
   // One reporter over every axis, built HERE — ahead of the ingest slice —
@@ -2157,7 +2154,6 @@ interface IngestSection {
 async function createIngestSection(deps: {
   config: AppConfig;
   zodConfig: ReturnType<typeof getZodConfig>;
-  ambientEnvRole: AmbientEnvRole;
   infra: InfraContext;
   collectionRegistry: CollectionRegistry;
   collectionEmbeddings: RegistryCollectionEmbeddingsResolver;
@@ -2169,7 +2165,6 @@ async function createIngestSection(deps: {
   const {
     config,
     zodConfig,
-    ambientEnvRole,
     infra,
     collectionRegistry,
     collectionEmbeddings,
@@ -2261,7 +2256,7 @@ async function createIngestSection(deps: {
   // runs on different projects stay isolated (tea-rags-mcp-pmfm4).
   const projectIngestFactory = new ProjectIngestFactory({
     registry: collectionRegistry,
-    ambientEnvRole,
+    projectConfigOf: (root) => new ProjectConfigDir(root).readEnv(),
     processIngest: ingest,
     buildIngest: async (env): Promise<IngestFacade> => {
       const projectZodConfig = parseAppConfigZod(env);

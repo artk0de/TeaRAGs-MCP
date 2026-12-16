@@ -36,7 +36,6 @@ describe("prepareMcpServerRuntime", () => {
     await prepareMcpServerRuntime();
 
     expect(createAppContext).toHaveBeenCalledWith(expect.anything(), {
-      ambientEnvRole: "server",
       watchWorkingTrees: true,
       eagerManagedPoolStart: true,
     });
@@ -46,7 +45,6 @@ describe("prepareMcpServerRuntime", () => {
     await prepareMcpServerRuntime({ watchWorkingTrees: false });
 
     expect(createAppContext).toHaveBeenCalledWith(expect.anything(), {
-      ambientEnvRole: "server",
       watchWorkingTrees: false,
       eagerManagedPoolStart: true,
     });
@@ -56,7 +54,6 @@ describe("prepareMcpServerRuntime", () => {
     await prepareMcpServerRuntime({ watchWorkingTrees: false, eagerManagedPoolStart: false });
 
     expect(createAppContext).toHaveBeenCalledWith(expect.anything(), {
-      ambientEnvRole: "server",
       watchWorkingTrees: false,
       eagerManagedPoolStart: false,
     });

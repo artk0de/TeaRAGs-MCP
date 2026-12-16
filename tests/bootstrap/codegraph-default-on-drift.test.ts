@@ -91,11 +91,11 @@ describe("a legacy project indexed without codegraph, read by a default-on proce
       statsCache,
       OWNERS.map((o) => o.key),
       OWNERS,
-      disabledTrajectoryFamiliesResolver(registry, ambient, "server"),
+      disabledTrajectoryFamiliesResolver(registry, ambient),
     );
     const env = new EnvDriftMonitor(
       registry,
-      (stored, collectionName) => buildEffectiveIndexEnvSnapshot(stored, collectionName, ambient, "server"),
+      (stored, collectionName) => buildEffectiveIndexEnvSnapshot(stored, collectionName, ambient),
       buildRunningIndexEnvSnapshot(parseAppConfigZod(ambient), resolveDomainEnvCodeDefaults()),
     );
 
@@ -103,9 +103,12 @@ describe("a legacy project indexed without codegraph, read by a default-on proce
     expect(env.check("code_legacy").filter((f) => f.subject === "CODEGRAPH_ENABLED")).toEqual([]);
   });
 
-  it("an explicit CODEGRAPH_ENABLED=true in an invocation turns the codegraph keys back into a claim", () => {
+  // Owner-named pin change (bd tea-rags-mcp-fl2q.1.5): outside a rebuild the
+  // stamped `false` holds over an exported `true` — the next incremental run
+  // builds no graph either, so the codegraph keys stay unclaimed.
+  it("an explicit CODEGRAPH_ENABLED=true in the process env leaves the stamped off in place outside a rebuild", () => {
     const registry = openRegistry();
-    const resolver = disabledTrajectoryFamiliesResolver(registry, { CODEGRAPH_ENABLED: "true" }, "invocation");
-    expect(resolver("code_legacy")).toEqual([]);
+    const resolver = disabledTrajectoryFamiliesResolver(registry, { CODEGRAPH_ENABLED: "true" });
+    expect(resolver("code_legacy")).toEqual(["codegraph"]);
   });
 });

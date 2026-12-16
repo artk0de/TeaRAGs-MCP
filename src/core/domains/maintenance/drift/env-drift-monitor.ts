@@ -13,7 +13,7 @@
  * registry env differs from the server's. For the same reason "outer env"
  * inside an MCP server excludes the spawn env's index-shaping groups — that env
  * is every project's default, not this one's override — and the injected
- * resolver carries the process's `AmbientEnvRole` (tea-rags-mcp-o0qsw).
+ * resolver resolves in `live` mode (tea-rags-mcp-o0qsw, fl2q.1.5).
  *
  * Only keys present on BOTH sides can drift: a legacy entry without the key
  * and an unset optional carry no claim. `runtime` groups are skipped entirely
@@ -120,7 +120,7 @@ export class EnvDriftMonitor implements IndexDriftMonitor {
 }
 
 /**
- * The env the run recorded, composed exactly the way `resolveRegistryEnv`
+ * The env the run recorded, composed exactly the way `resolveProjectEnv`
  * composes its replay set: the general snapshot (`entry.env`; entries written
  * before 9vpnz stored it as `entry.tuning`) plus the identity keys that live
  * in DEDICATED CollectionEntry fields.

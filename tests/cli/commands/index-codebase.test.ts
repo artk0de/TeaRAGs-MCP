@@ -20,7 +20,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { indexCodebaseCommand } from "../../../src/cli/commands/index-codebase.js";
 import { superviseIndexing } from "../../../src/cli/index-progress/supervisor.js";
 import { main as workerMain } from "../../../src/cli/index-progress/worker.js";
-import { CollectionRegistry, resolveRegistryEnv } from "../../../src/core/api/index.js";
+import { CollectionRegistry, resolveProjectEnv } from "../../../src/core/api/index.js";
 
 // ---------------------------------------------------------------------------
 // Mocks (declared before imports so vi.mock hoisting works)
@@ -67,7 +67,9 @@ vi.mock("../../../src/core/api/index.js", async () => {
     // Registry env resolution moved into domains/maintenance/registry and now
     // reaches the CLI through this barrel (k7kmu C3 moved it off the contract
     // surface), so its stubs live here too.
-    resolveRegistryEnv: vi.fn().mockReturnValue({}),
+    // bd tea-rags-mcp-fl2q.1.4: the CLI resolves the worker env through
+    // `resolveIndexRunEnv` → `resolveProjectEnv`; real behaviour, spy-able.
+    resolveProjectEnv: vi.fn(actual.resolveProjectEnv),
     pickRegistryEntry: vi.fn().mockReturnValue(null),
     pickRegistryEnvSeed: vi.fn().mockReturnValue(null),
   };
@@ -200,7 +202,7 @@ describe("indexCodebaseCommand handler — supervisor branch", () => {
       teaRagsVersion: "1.33.0",
       qdrantUrl: "http://127.0.0.1:51269",
     });
-    vi.mocked(resolveRegistryEnv).mockImplementationOnce(() => {
+    vi.mocked(resolveProjectEnv).mockImplementationOnce(() => {
       throw failure;
     });
     // Stand in for the real exit's `never` return, so the assertion below

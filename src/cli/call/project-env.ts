@@ -9,8 +9,8 @@
  * `get_index_status` reported a false `CODEGRAPH_ENABLED: true -> false` drift.
  *
  * The replay is the one `index-codebase` and the auto-update runner use
- * (`resolveRegistryEnv`, invocation role: an explicit shell export wins, the
- * registry fills only unset groups). Unlike `index-codebase`, `call` never
+ * (`resolveProjectEnv`, rebuild mode: an explicit shell export wins, the
+ * registry fills only unset groups; the app then resolves each read live). Unlike `index-codebase`, `call` never
  * borrows ANOTHER project's env for an unregistered target — it queries an
  * existing index, so there is no "new project" to seed.
  */
@@ -86,7 +86,7 @@ export async function prepareCallProjectEnv(
   deps: {
     /** Fresh registry over the user's data dir — per call, constructed by the composition actor. */
     registry: RegistryLookup;
-    /** The registry env replay rule (`resolveRegistryEnv`), supplied by the actor. */
+    /** The registry env replay rule (`resolveProjectEnv` in rebuild mode), supplied by the actor. */
     resolveEnv: (entry: CollectionEntry | null, env: NodeJS.ProcessEnv) => Record<string, string>;
   },
 ): Promise<void> {

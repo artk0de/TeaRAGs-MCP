@@ -11,6 +11,7 @@ import { extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import ignore, { type Ignore } from "ignore";
 
+import { PROJECT_CONFIG_DIR_NAME } from "../../../adapters/filesystem/project-config-dir.js";
 import type { IgnoredDirectoryMarker } from "../../../contracts/types/ingest-config.js";
 import { isDebug } from "../../../primitives/diagnostics/index.js";
 import type { ScannerConfig } from "../../../types.js";
@@ -62,7 +63,9 @@ export class FileScanner {
    *      and `$GIT_DIR/info/exclude`. These are not the repo `.gitignore`; a
    *      worktree dir such as `external-worktrees/` is often only listed here.
    *   3. Project ignore files (.gitignore / .dockerignore / .npmignore /
-   *      .contextignore / .contextignore.local), in declared order.
+   *      .contextignore / .contextignore.local, then the project config dir's
+   *      .tea-rags/.contextignore / .tea-rags/.contextignore.local, which
+   *      outrank the root files), in declared order.
    *   4. config.ignorePatterns / config.customIgnorePatterns from bootstrap.
    *
    * Users can re-include any baseline pattern via explicit `!pattern`
@@ -96,7 +99,15 @@ export class FileScanner {
     for (const excludePath of [globalExcludes, infoExclude]) {
       if (excludePath) await this.addIgnoreFile(excludePath);
     }
-    const ignoreFiles = [".gitignore", ".dockerignore", ".npmignore", ".contextignore", ".contextignore.local"];
+    const ignoreFiles = [
+      ".gitignore",
+      ".dockerignore",
+      ".npmignore",
+      ".contextignore",
+      ".contextignore.local",
+      join(PROJECT_CONFIG_DIR_NAME, ".contextignore"),
+      join(PROJECT_CONFIG_DIR_NAME, ".contextignore.local"),
+    ];
 
     for (const ignoreFile of ignoreFiles) {
       const ignorePath = join(rootPath, ignoreFile);
