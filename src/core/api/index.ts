@@ -96,6 +96,16 @@ export { ProjectCollectionsStatusOps } from "./internal/ops/project-collections-
 export { ProjectRegistryOps } from "./internal/ops/project-registry-ops.js";
 export { ProjectConfigOps } from "./internal/ops/project-config-ops.js";
 export type { ProjectConfigInitDeps, ProjectConfigInitResult } from "./internal/ops/project-config-ops.js";
+export {
+  SUGGEST_MIN_AGENT_FILES,
+  SUGGEST_MIN_DOC_FILES,
+  SUGGEST_MIN_MAJORITY_SHARE,
+  SUGGEST_MIN_SPLIT_SHARE,
+  SUGGEST_MIN_TEST_FILES,
+  suggestCollections,
+  type CollectionSuggestion,
+  type SuggestInputFile,
+} from "./internal/ops/collection-suggest-ops.js";
 // The project-config reader: cli index commands read a project's
 // `.tea-rags/config.yml` before they fork or run (bd tea-rags-mcp-fl2q.1.4).
 export { ProjectConfigDir } from "../adapters/filesystem/project-config-dir.js";
