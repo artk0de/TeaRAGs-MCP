@@ -270,7 +270,11 @@ tea-rags projects unset-env --name shop-backend TRAJECTORY_GIT_LOG_MAX_AGE_MONTH
 ```
 
 Every index run of a project replays the env its registry entry stores, with
-the precedence `outer env > registry env > code default`. These two commands
+the run-mode precedence described in
+[Project config](/config/project-config-dir): a live run (incremental,
+auto-update, `--force-enrichments`) reads `config.yml > registry > code
+default`, a rebuild (first index, `--force`) reads
+`config.yml > env > registry > code default`. These two commands
 edit that stored env as configuration, without running an index. The change
 applies from the project's next index run. A key that shapes the indexed data
 (chunking, history windows, codegraph) reaches existing chunks only through the
@@ -293,9 +297,10 @@ matching reindex.
   writes them. To change either, re-index with the variable exported.
 - `unset-env` takes any spelling and removes every spelling of that key.
 
-An ambient variable set when an index run starts still beats the stored value,
-following the precedence rule above. Under the long-lived MCP server, only its
-runtime settings (endpoints, pool and batch sizes) take precedence this way.
+An ambient variable beats the stored value of an index-shaping key only in a
+rebuild run (`--force`, first index); a live run keeps the stored value. Runtime
+settings (endpoints, pool and batch sizes) follow the environment in every mode,
+including under the long-lived MCP server.
 
 An index run only pins env keys its own environment set **explicitly** — not
 the whole resolved snapshot with every code default filled in. A key the run

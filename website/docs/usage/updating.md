@@ -108,6 +108,25 @@ describing your use case; the design reserves space for an environment
 variable like `TEA_RAGS_DISABLE_UPDATE_CHECK=1` but it is not wired up
 until there is a concrete need.
 
+## Upgrade notes: breaking changes
+
+The [changelog](/changelog) is generated from commit messages at release time,
+so breaking changes that need user action are also recorded here.
+
+### Project config dir and run-mode precedence
+
+- An environment value, whether a shell export before
+  `tea-rags index-codebase` or the MCP server's spawn environment, no longer
+  overrides a project's registry stamp for index-shaping settings unless the run
+  rebuilds the index (`--force` / `forceReindex`, or the project's first
+  index). Runtime settings (concurrency, timeouts, endpoints) still follow the
+  environment.
+- Put per-project settings in `<project>/.tea-rags/config.yml`. `tea-rags init`
+  writes it from the registry stamp.
+- `.tea-rags/.contextignore` outranks the root `.contextignore`.
+
+See [Project config](/config/project-config-dir) for the full precedence table.
+
 ## Troubleshooting
 
 For failure modes — `tea-rags update` exit codes, missing `npm` in `PATH`,

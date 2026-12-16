@@ -54,12 +54,13 @@ the note `HEAD moved to feature since the last index run` and the same
 
 An Indexing env finding means the next index run started from the process that
 printed it would write something different. Where that process's environment
-came from matters. A shell export in front of `tea-rags prime` or
-`tea-rags index-codebase` is an override, so it is reported. The MCP server's
-environment is a default shared by every project it serves, so it never
+came from matters. A shell export in front of `tea-rags prime` or a rebuild
+(`tea-rags index-codebase --force`) states what the next rebuild should use, so
+it is reported. Outside a rebuild the recorded value stands, and the MCP
+server's environment, a default shared by every project it serves, never
 overrides a project's recorded index shape (see
-[Configuration Variables](/config/environment-variables)), and a server started
-with another project's chunk size reports nothing for this one.
+[Project config](/config/project-config-dir)), so a server started with another
+project's chunk size reports nothing for this one.
 
 ## Reading a report
 
@@ -198,8 +199,11 @@ they serve the wrong model. When the model is the same, the server's endpoints
 win, so moving a model to another host does not require a reindex.
 
 A model switch is a deliberate rebuild. Pass the new model in the environment of
-the CLI run that rebuilds the project — an explicit command-line environment wins
-over the registry — and the run records it:
+the CLI run that rebuilds the project (`--force`; a rebuild is the only run
+where the environment outranks the registry) and the run records it. A model
+declared in `.tea-rags/config.yml` outranks both, and a live run that sees a
+different declared model prints a drift warning and keeps the indexed one (see
+[Project config](/config/project-config-dir)):
 
 ```bash
 EMBEDDING_MODEL=nomic-ai/CodeRankEmbed EMBEDDING_BASE_URL=http://gpu-host:8081,8082 \
