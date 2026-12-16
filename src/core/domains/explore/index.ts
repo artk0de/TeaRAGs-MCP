@@ -21,6 +21,8 @@ export { toolCallAddressFromWorkingTree } from "./tool-call-address.js";
 export { recordingTreeGraphReader } from "./working-tree/tree-graph-marker.js";
 export { splitFragmentBase } from "./chunk-grouping/index.js";
 export { computeSearchConfidence } from "./confidence.js";
+export { FEDERATED_RRF_K, mergeFederatedLists, pruneTargetsByType } from "./federation/index.js";
+export type { FederatedRankedList, FederatedRow, TypePruningRequest } from "./federation/index.js";
 export type { SearchConfidence, SearchConfidenceInput } from "./confidence.js";
 export {
   computeFetchLimit,
