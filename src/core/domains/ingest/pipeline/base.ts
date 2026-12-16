@@ -6,6 +6,8 @@
  * Subclasses compose these building blocks in their own orchestration flow.
  */
 
+import { relative, sep } from "node:path";
+
 import type { Ignore } from "ignore";
 
 import { configuredEmbeddingBaseUrl, type EmbeddingProvider } from "../../../adapters/embeddings/base.js";
@@ -20,6 +22,7 @@ import {
   readWorkingTreeDirtyPaths,
 } from "../../../adapters/vcs/index.js";
 import type { CollectionAlias, PhysicalCollectionName } from "../../../contracts/types/collection-identity.js";
+import type { CollectionRunRegistryExtras, IndexCollectionRun } from "../../../contracts/types/collection-run.js";
 import type { EnrichmentRunHandle } from "../../../contracts/types/enrichment-executor.js";
 import {
   embeddingThroughputOptimumKey,
@@ -30,7 +33,7 @@ import {
   type RegistryGitState,
 } from "../../../contracts/types/registry.js";
 import { TeaRagsError } from "../../../primitives/errors/index.js";
-import { installDeclaredTestFiles } from "../../../primitives/paths/index.js";
+import { compileCollectionRoute, installDeclaredTestFiles } from "../../../primitives/paths/index.js";
 import type { ChunkLookupEntry, EnrichmentMetrics, IngestCodeConfig } from "../../../types.js";
 import { INDEXING_HEARTBEAT_INTERVAL_MS, type CodegraphDbLister, type CodegraphDbRemover } from "../infra/index.js";
 import { ChunkerPool, type ChunkerPoolPort } from "./chunker/infra/pool.js";
@@ -84,6 +87,23 @@ export interface IndexingRunSealSpec {
   embeddingThroughputOptima?: EmbeddingEndpointThroughputOptimum[];
   /** Whether the run's embed stage waited on the chunk producer (bd tea-rags-mcp-y1ynz). */
   embeddingProducerStarvation?: EmbeddingProducerStarvation;
+  /**
+   * A routed run's registry fields (bd tea-rags-mcp-fl2q.2): its extras and the
+   * file count it routed. Absent on an unrouted run, whose entry carries neither.
+   */
+  routedEntry?: RoutedRegistryEntryFields;
+}
+
+/** What a routed run adds to its registry entry. */
+export interface RoutedRegistryEntryFields {
+  registryExtras?: CollectionRunRegistryExtras;
+  filesCount: number;
+}
+
+/** A run's scan: the files it indexes, and the project's admitted set before routing. */
+export interface ScannedRunFiles {
+  files: string[];
+  admittedFiles: string[];
 }
 
 export interface PipelineTuning {
@@ -222,14 +242,19 @@ export abstract class BaseIndexingPipeline {
    * The run's two coordinates: where the files are, and which collection they
    * belong to. The second one is NOT derivable from the first — a project that
    * moved keeps the collection its registry entry recorded — so it comes from
-   * the injected rule, never from the path hash (bd tea-rags-mcp-dxa9w).
+   * the injected rule, never from the path hash (bd tea-rags-mcp-dxa9w). A
+   * routed run (`collectionRun`, bd tea-rags-mcp-fl2q.2) names its collection
+   * outright: several collections share one path.
    */
-  protected async resolveContext(path: string): Promise<{
+  protected async resolveContext(
+    path: string,
+    collectionRun?: IndexCollectionRun,
+  ): Promise<{
     absolutePath: string;
     collectionName: CollectionAlias;
   }> {
     const absolutePath = await validatePath(path);
-    const aliasCollectionName = await this.resolveCollectionForPath(absolutePath);
+    const aliasCollectionName = collectionRun?.targetCollection ?? (await this.resolveCollectionForPath(absolutePath));
     return { absolutePath, collectionName: aliasCollectionName };
   }
 
@@ -244,7 +269,19 @@ export abstract class BaseIndexingPipeline {
     });
   }
 
-  protected async scanFiles(absolutePath: string, scanner: FileScanner): Promise<string[]> {
+  /**
+   * The run's files. Ignore patterns always load — enrichment filters with
+   * them. A routed run (bd tea-rags-mcp-fl2q.2) skips the walk when handed the
+   * project's pre-scanned list, which still passes `FileScanner#accepts`
+   * (admission is never widened), then keeps what its route matches by
+   * repo-relative POSIX path. `admittedFiles` is the project's set before the
+   * route — the same array as `files` on an unrouted run.
+   */
+  protected async scanFiles(
+    absolutePath: string,
+    scanner: FileScanner,
+    collectionRun?: IndexCollectionRun,
+  ): Promise<ScannedRunFiles> {
     // "scan" stage = full project scan: ignore-pattern load + directory walk
     // (csyve). resetProfiler now runs once at the session start in IndexingOps,
     // not here — recording it here would wipe the pre-scan setup stages
@@ -252,9 +289,24 @@ export abstract class BaseIndexingPipeline {
     pipelineLog.stageStart("scan");
     pipelineLog.step({ component: "IndexRun" }, "SCAN_START", { path: absolutePath });
     await scanner.loadIgnorePatterns(absolutePath);
-    const files = await scanner.scanDirectory(absolutePath);
+    if (!collectionRun) {
+      const files = await scanner.scanDirectory(absolutePath);
+      pipelineLog.stageEnd("scan");
+      return { files, admittedFiles: files };
+    }
+    const relativePosixPath = (file: string): string => relative(absolutePath, file).split(sep).join("/");
+    const admittedFiles = collectionRun.preScannedFiles
+      ? collectionRun.preScannedFiles.filter((file) => scanner.accepts(relativePosixPath(file)))
+      : await scanner.scanDirectory(absolutePath);
+    const matcher = compileCollectionRoute(collectionRun.route);
+    const files = admittedFiles.filter((file) => matcher(relativePosixPath(file)));
+    pipelineLog.step({ component: "IndexRun" }, "SCAN_ROUTED", {
+      collection: collectionRun.targetCollection,
+      admitted: admittedFiles.length,
+      routed: files.length,
+    });
     pipelineLog.stageEnd("scan");
-    return files;
+    return { files, admittedFiles };
   }
 
   /**
@@ -265,18 +317,25 @@ export abstract class BaseIndexingPipeline {
    * same set. The install replaces only this root's entry, never another
    * project's. The worker-pool executor forwards the root's set to every call
    * it dispatches. No finder wired → nothing declared.
+   *
+   * Read over the project's ADMITTED files and installed whole — a declaring
+   * file may sit in another collection than the file it declares — and only
+   * the returned set, which the snapshot records, is restricted to the run's
+   * routed files (bd tea-rags-mcp-fl2q.2).
    */
-  protected async installRunDeclaredTestFiles(absolutePath: string, files: readonly string[]): Promise<string[]> {
+  protected async installRunDeclaredTestFiles(absolutePath: string, scanned: ScannedRunFiles): Promise<string[]> {
     const finder = this.deps.findDeclaredTestFiles;
-    const relativePaths = files.map((file) =>
-      file.startsWith(absolutePath) ? file.slice(absolutePath.length + 1) : file,
-    );
+    const toRelative = (file: string): string =>
+      file.startsWith(absolutePath) ? file.slice(absolutePath.length + 1) : file;
+    const relativePaths = scanned.admittedFiles.map(toRelative);
     const declared = finder ? [...(await finder(absolutePath, relativePaths))].sort() : [];
     installDeclaredTestFiles(absolutePath, declared);
     if (declared.length > 0) {
       pipelineLog.step({ component: "IndexRun" }, "DECLARED_TEST_FILES", { files: declared.length });
     }
-    return declared;
+    if (scanned.files === scanned.admittedFiles) return declared;
+    const routed = new Set(scanned.files.map(toRelative));
+    return declared.filter((file) => routed.has(file));
   }
 
   // ── Processing lifecycle ─────────────────────────────────
@@ -345,6 +404,7 @@ export abstract class BaseIndexingPipeline {
       spec.absolutePath,
       spec.embeddingThroughputOptima,
       spec.embeddingProducerStarvation,
+      spec.routedEntry,
     );
   }
 
@@ -400,6 +460,7 @@ export abstract class BaseIndexingPipeline {
     absolutePath: string,
     throughputOptima: readonly EmbeddingEndpointThroughputOptimum[] = [],
     producerStarvation?: EmbeddingProducerStarvation,
+    routedEntry?: RoutedRegistryEntryFields,
   ): Promise<void> {
     if (!this.registry) return;
     this.recordThroughputOptima(throughputOptima);
@@ -460,6 +521,9 @@ export abstract class BaseIndexingPipeline {
         ...(producerStarvation !== undefined && producerStarvation.formedBatches > 0
           ? { embeddingProducerStarvation: producerStarvation }
           : {}),
+        // A routed run (bd tea-rags-mcp-fl2q.2): the child's declared fields
+        // and the files it routed — the catalog reads the count without stats.
+        ...(routedEntry ? { ...routedEntry.registryExtras, filesCount: routedEntry.filesCount } : {}),
         indexedAt: new Date().toISOString(),
         teaRagsVersion: this.teaRagsVersion,
         chunksCount,

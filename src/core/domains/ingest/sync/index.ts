@@ -10,3 +10,13 @@ export * from "./snapshot/index.js";
 export * from "./deletion/index.js";
 export * from "./infra/index.js";
 export { countIndexHoles, readPointFileCount, selectIndexHolePaths } from "./index-holes.js";
+export { FileStoreGate } from "./resume/file-store-gate.js";
+export {
+  checkpointFromStoredPaths,
+  FirstIndexResumeStore,
+  hasLiveFirstIndexGeneration,
+  loadFirstIndexGenerations,
+  planResumeFiles,
+  repoRelativePath,
+  selectFirstIndexResume,
+} from "./resume/first-index-resume.js";

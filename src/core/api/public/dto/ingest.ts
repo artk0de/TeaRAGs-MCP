@@ -6,6 +6,7 @@
 
 import type { RustcDriverStatus } from "../../../contracts/rustc-driver-status.js";
 import type { ResidualPassReport } from "../../../contracts/types/codegraph-residual.js";
+import type { IndexCollectionRun } from "../../../contracts/types/collection-run.js";
 import type { EnrichmentHealthMap } from "../../../contracts/types/enrichment.js";
 import type { LlamaServerPoolHealth } from "../../../contracts/types/llama-server-pool-health.js";
 import type { EmbeddingIdentityDrift } from "../../../contracts/types/project-config.js";
@@ -106,6 +107,14 @@ export interface IndexOptions {
    * true; `false` forces an ordinary first index. Ignored on every other run.
    */
   seedFromWorktree?: boolean;
+
+  /**
+   * Internal run field — in no MCP or CLI schema. Set by the project run
+   * orchestrator to index ONE collection of a project that declares
+   * sub-collections (bd tea-rags-mcp-fl2q.2). Absent → the run indexes the
+   * path's own collection, exactly as before.
+   */
+  collectionRun?: IndexCollectionRun;
 }
 
 /**
@@ -178,6 +187,8 @@ export interface IndexStats {
    */
   envDrift?: EmbeddingIdentityDrift[];
   filesScanned: number;
+  /** Files of this collection after routing; present only on a routed run (`IndexOptions.collectionRun`). */
+  filesRouted?: number;
   filesIndexed: number;
   chunksCreated: number;
   durationMs: number;
@@ -222,6 +233,8 @@ export interface IndexStats {
 }
 
 export interface ChangeStats {
+  /** Files of this collection after routing; present only on a routed run (`IndexOptions.collectionRun`). */
+  filesRouted?: number;
   filesAdded: number;
   filesModified: number;
   filesDeleted: number;

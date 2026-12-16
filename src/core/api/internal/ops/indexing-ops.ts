@@ -20,7 +20,8 @@ import { sampleVectors, scrollAllPoints } from "../../../adapters/qdrant/scroll.
 import { INDEXING_METADATA_ID } from "../../../contracts/constants.js";
 import { selectProviderKeys } from "../../../contracts/provider-selector.js";
 import type { RustcDriverPresenceProbe, RustcDriverStatusRecord } from "../../../contracts/rustc-driver-status.js";
-import type { PhysicalCollectionName } from "../../../contracts/types/collection-identity.js";
+import type { CollectionAlias, PhysicalCollectionName } from "../../../contracts/types/collection-identity.js";
+import type { IndexCollectionRun } from "../../../contracts/types/collection-run.js";
 import type { LanguageCodeVersions } from "../../../contracts/types/language.js";
 import type { LlamaServerPoolHealthReader } from "../../../contracts/types/llama-server-pool-health.js";
 import type { ChunkSetBumpScopes, RechunkFileSelector } from "../../../contracts/types/rechunk.js";
@@ -295,6 +296,20 @@ export interface CodegraphEnabledStamper {
   stampCodegraphEnabled: (collectionName: string) => void;
 }
 
+/**
+ * The run's two coordinates, resolved ONCE by `IndexingOps#run` and threaded
+ * through every branch: where the files are, and which collection the run
+ * writes. A routed run (`IndexOptions.collectionRun`, bd tea-rags-mcp-fl2q.2)
+ * names its collection — several share one path — so no branch may re-resolve
+ * it from the path.
+ */
+interface IndexRunTarget {
+  path: string;
+  collectionName: CollectionAlias;
+  /** The route the pipelines scan with; absent on an unrouted run. */
+  collectionRun?: IndexCollectionRun;
+}
+
 export class IndexingOps {
   private readonly qdrant: QdrantManager;
   private readonly embeddings: EmbeddingProvider;
@@ -439,11 +454,12 @@ export class IndexingOps {
     this.assertProcessBuildCurrent();
     // Claimed before anything shared is touched: a refused call must not reset
     // the profiler or swap the progress sink out from under the running one.
-    const collectionName = await this.claimCollectionForIndexing(path, options);
+    const target = await this.resolveRunTarget(path, options);
+    const collectionName = await this.claimCollectionForIndexing(target, options);
     let heldUntilEnrichmentSettles = false;
     const startedAtMs = Date.now();
     try {
-      const ranStats = await this.runClaimed(path, options, progressCallback, enrichmentProgress);
+      const ranStats = await this.runClaimed(target, options, progressCallback, enrichmentProgress);
       const stats = await this.withRustcDriverStatus(ranStats, collectionName, startedAtMs);
       heldUntilEnrichmentSettles = true;
       const release = this.releaseCollectionWhenEnrichmentSettles(
@@ -480,8 +496,20 @@ export class IndexingOps {
     return { ...stats, rustcDriver: record.status };
   }
 
+  /**
+   * Resolve the run's target once: the collection `collectionRun` names, else
+   * the one the path resolves to — the same name every branch used to
+   * re-resolve on its own.
+   */
+  private async resolveRunTarget(path: string, options: IndexOptions | undefined): Promise<IndexRunTarget> {
+    const absolutePath = await validatePath(path);
+    const collectionRun = options?.collectionRun;
+    if (collectionRun) return { path, collectionName: collectionRun.targetCollection, collectionRun };
+    return { path, collectionName: await this.resolveCollectionForPath(absolutePath) };
+  }
+
   private async runClaimed(
-    path: string,
+    target: IndexRunTarget,
     options: IndexOptions | undefined,
     progressCallback: ProgressCallback | undefined,
     enrichmentProgress: EnrichmentProgressCallback | undefined,
@@ -493,21 +521,21 @@ export class IndexingOps {
     // wiped their measurements.
     pipelineLog.resetProfiler();
     this.enrichment.setEnrichmentProgress(enrichmentProgress);
-    await this.assertSelectedLanguagesPresent(path, options);
+    await this.assertSelectedLanguagesPresent(target, options);
     if (isEnrichmentRecompute(options)) {
-      return this.recomputeEnrichments(path, options.forceEnrichments, options.languages, progressCallback);
+      return this.recomputeEnrichments(target, options.forceEnrichments, options.languages, progressCallback);
     }
     const rechunk = rechunkSelectorOf(options);
-    if (rechunk) return this.scopedRechunk(path, rechunk, progressCallback);
+    if (rechunk) return this.scopedRechunk(target, rechunk, progressCallback);
     let worktreeSeed: WorktreeSeedReport | undefined;
     if (!options?.forceReindex) {
-      const incremental = await this.tryIncrementalIndex(path, progressCallback);
+      const incremental = await this.tryIncrementalIndex(target, progressCallback);
       if (incremental) {
-        await this.resumePendingWorktreeSeed(path);
+        await this.resumePendingWorktreeSeed(target);
         return incremental;
       }
       // No collection yet: a first index, which a sibling working tree may seed.
-      const seeded = await this.trySeedFromWorktree(path, options, progressCallback);
+      const seeded = await this.trySeedFromWorktree(target, options, progressCallback);
       if (seeded?.stats) return seeded.stats;
       worktreeSeed = seeded?.report;
     }
@@ -520,7 +548,7 @@ export class IndexingOps {
     // one, so only a file that is actually there is removed (bd tea-rags-mcp-39xca.1).
     // Non-fatal when codegraph is disabled.
     if (options?.forceReindex && this.codegraphPool) {
-      const aliasCollectionName = await this.resolveCollectionForPath(path);
+      const aliasCollectionName = target.collectionName;
       // Compared as text on purpose: the one database this looks for is the file
       // that carries the LOGICAL name, which the brands otherwise keep apart.
       const physicalCollectionName = this.codegraphPool
@@ -528,7 +556,7 @@ export class IndexingOps {
         .find((name: string) => name === aliasCollectionName);
       if (physicalCollectionName) await this.codegraphPool.removeCollection(physicalCollectionName);
     }
-    const stats = await this.fullIndex(path, options, progressCallback);
+    const stats = await this.fullIndex(target, options, progressCallback);
     return worktreeSeed ? { ...stats, worktreeSeed } : stats;
   }
 
@@ -567,10 +595,10 @@ export class IndexingOps {
    *
    * A refusal at 2 or 3 gives back everything already taken.
    */
-  private async claimCollectionForIndexing(path: string, options: IndexOptions | undefined): Promise<string> {
-    const aliasCollectionName = await this.resolveCollectionForPath(await validatePath(path));
+  private async claimCollectionForIndexing(target: IndexRunTarget, options: IndexOptions | undefined): Promise<string> {
+    const aliasCollectionName = target.collectionName;
     if (!(await this.tryClaimCollection(aliasCollectionName, describeIndexOperation(options)))) {
-      throw new IndexingAlreadyInProgressError(path);
+      throw new IndexingAlreadyInProgressError(target.path);
     }
     return aliasCollectionName;
   }
@@ -806,7 +834,10 @@ export class IndexingOps {
     }
     this.assertProcessBuildCurrent();
     const projectRoot = await validatePath(path);
-    const collectionName = await this.claimCollectionForIndexing(path, undefined);
+    const collectionName = await this.claimCollectionForIndexing(
+      await this.resolveRunTarget(path, undefined),
+      undefined,
+    );
     try {
       const physicalCollectionName = await this.physicalCollectionOf(collectionName);
       const report = await this.residualResolution.resolve({
@@ -838,7 +869,10 @@ export class IndexingOps {
     }
     this.assertProcessBuildCurrent();
     const projectRoot = await validatePath(path);
-    const collectionName = await this.claimCollectionForIndexing(path, undefined);
+    const collectionName = await this.claimCollectionForIndexing(
+      await this.resolveRunTarget(path, undefined),
+      undefined,
+    );
     try {
       return await this.residualResolution.calibrate({
         logicalName: collectionName,
@@ -1032,9 +1066,18 @@ export class IndexingOps {
 
   /** Recompute collection stats from Qdrant and save to cache. Public for enrichment callback. */
   async refreshStats(path: string): Promise<void> {
+    await this.refreshStatsOf(async () => this.resolveCollectionForPath(path));
+  }
+
+  /** `refreshStats` for a run: the run's target collection, never re-resolved from the path. */
+  private async refreshRunStats(target: IndexRunTarget): Promise<void> {
+    await this.refreshStatsOf(async () => target.collectionName);
+  }
+
+  private async refreshStatsOf(collectionOf: () => Promise<string>): Promise<void> {
     if (!this.statsCache || !this.allPayloadSignals) return;
     try {
-      await this.refreshStatsByCollection(await this.resolveCollectionForPath(path));
+      await this.refreshStatsByCollection(await collectionOf());
     } catch (error) {
       console.error("[StatsCache] Failed to refresh collection stats:", error);
     }
@@ -1148,13 +1191,16 @@ export class IndexingOps {
    * lacks still passes when the tree holds files of it. No index yet: the
    * downstream not-indexed error owns that case.
    */
-  private async assertSelectedLanguagesPresent(path: string, options: IndexOptions | undefined): Promise<void> {
+  private async assertSelectedLanguagesPresent(
+    target: IndexRunTarget,
+    options: IndexOptions | undefined,
+  ): Promise<void> {
     const languages = options?.languages;
     if (!languages || languages.length === 0) return;
     const recompute = isEnrichmentRecompute(options);
     if (!recompute && !rechunkSelectorOf(options)) return;
-    const absolutePath = await validatePath(path);
-    const collectionName = await this.resolveCollectionForPath(absolutePath);
+    const absolutePath = await validatePath(target.path);
+    const { collectionName } = target;
     if (!(await this.qdrant.collectionExists(collectionName))) return;
     await assertRequestedLanguagesPresent(
       languages,
@@ -1172,13 +1218,13 @@ export class IndexingOps {
   }
 
   private async scopedRechunk(
-    path: string,
+    target: IndexRunTarget,
     rechunk: RechunkFileSelector,
     progressCallback?: ProgressCallback,
   ): Promise<IndexStats> {
-    const stats = await this.tryIncrementalIndex(path, progressCallback, rechunk);
-    if (!stats) throw new NotIndexedError(path);
-    await this.resumePendingWorktreeSeed(path);
+    const stats = await this.tryIncrementalIndex(target, progressCallback, rechunk);
+    if (!stats) throw new NotIndexedError(target.path);
+    await this.resumePendingWorktreeSeed(target);
     return stats;
   }
 
@@ -1214,12 +1260,12 @@ export class IndexingOps {
    * (caller falls back to fullIndex).
    */
   private async tryIncrementalIndex(
-    path: string,
+    target: IndexRunTarget,
     progressCallback?: ProgressCallback,
     rechunk?: RechunkFileSelector,
   ): Promise<IndexStats | undefined> {
+    const { path, collectionName: aliasCollectionName, collectionRun } = target;
     const absolutePath = await validatePath(path);
-    const aliasCollectionName = await this.resolveCollectionForPath(absolutePath);
     const exists = await this.qdrant.collectionExists(aliasCollectionName);
     if (!exists) return undefined;
 
@@ -1264,13 +1310,14 @@ export class IndexingOps {
       ...overrides,
       ...(deferredChunkHandoff.size > 0 ? { deferredChunkHandoff } : {}),
       ...(rechunk ? { rechunk } : {}),
+      ...(collectionRun ? { collectionRun } : {}),
     });
 
     // Awaited, like the other two run paths: the refresh is what rewrites
     // `payloadFieldKeys`, and re-arming the reader before that write lands
     // leaves a window in which a search re-checks the OLD keys and is warned
     // about drift this run just repaired.
-    await this.refreshStats(path);
+    await this.refreshRunStats(target);
     // A scoped force rebuilt the chunk set of its selection, which may cover
     // pending chunk-set bumps in full (bd tea-rags-mcp-j4oww). A partial run left
     // files on their old chunks, so it claims nothing.
@@ -1317,7 +1364,7 @@ export class IndexingOps {
    *   inheriting a clone that no completed run ever stamped.
    */
   private async trySeedFromWorktree(
-    path: string,
+    target: IndexRunTarget,
     options: IndexOptions | undefined,
     progressCallback?: ProgressCallback,
   ): Promise<
@@ -1331,8 +1378,8 @@ export class IndexingOps {
       return { report: skippedWorktreeSeed("restricted-run") };
     }
 
+    const { path, collectionName: aliasCollectionName } = target;
     const absolutePath = await validatePath(path);
-    const aliasCollectionName = await this.resolveCollectionForPath(absolutePath);
     // What the seed will owe, recorded by the clone itself on the target's
     // marker before the target is addressable — a death at any later point
     // leaves a clone the next run resumes (`resumePendingWorktreeSeed`).
@@ -1351,7 +1398,7 @@ export class IndexingOps {
 
     let stats: IndexStats | undefined;
     try {
-      stats = await this.tryIncrementalIndex(path, progressCallback);
+      stats = await this.tryIncrementalIndex(target, progressCallback);
     } catch (error) {
       await this.dropFailedSeed(path, aliasCollectionName);
       throw error;
@@ -1387,9 +1434,9 @@ export class IndexingOps {
    * signals, and this run's incremental changed neither — so it owes the same
    * two things the seeding run owed, and does them the same way.
    */
-  private async resumePendingWorktreeSeed(path: string): Promise<void> {
+  private async resumePendingWorktreeSeed(target: IndexRunTarget): Promise<void> {
+    const { path, collectionName: aliasCollectionName } = target;
     const absolutePath = await validatePath(path);
-    const aliasCollectionName = await this.resolveCollectionForPath(absolutePath);
     const pending = await readWorktreeSeedPending(this.qdrant, aliasCollectionName);
     if (!pending) return;
     this.settleWorktreeSeed(path, absolutePath, aliasCollectionName, pending);
@@ -1523,7 +1570,7 @@ export class IndexingOps {
       // read address the generation by its literal name (bd tea-rags-mcp-snbzk).
       const physicalCollectionName = resolvePhysicalCollection(collectionName, await this.qdrant.aliases.listAliases());
       await this.enrichment.recomputeEnrichments(physicalCollectionName, absolutePath, ["git"]);
-      await this.refreshStats(path);
+      await this.refreshStatsOf(async () => collectionName);
       // Every point's git layer is now this build's, not the sibling's.
       this.stampTrajectoryVersions(collectionName, ["git"]);
       this.driftReporter?.reset(collectionName);
@@ -1553,13 +1600,13 @@ export class IndexingOps {
    *    selected — a partial recompute still moves the distributions.
    */
   private async recomputeEnrichments(
-    path: string,
+    target: IndexRunTarget,
     selectors: readonly string[],
     languages: readonly string[] | undefined,
     progressCallback?: ProgressCallback,
   ): Promise<IndexStats> {
+    const { path, collectionName: aliasCollectionName, collectionRun } = target;
     const absolutePath = await validatePath(path);
-    const aliasCollectionName = await this.resolveCollectionForPath(absolutePath);
     if (!(await this.qdrant.collectionExists(aliasCollectionName))) {
       throw new NotIndexedError(path);
     }
@@ -1642,6 +1689,7 @@ export class IndexingOps {
     const changeStats = await this.reindex.reindexChanges(path, progressCallback, {
       ...(await this.syncChunkingOverrides(aliasCollectionName)),
       recomputeDeferral: { selectors, languages: languages ?? [], handedOverRelPaths },
+      ...(collectionRun ? { collectionRun } : {}),
     });
     // A seed a dead process left pending (bd tea-rags-mcp-k8gac): its stamp is
     // paid now, ahead of the recompute's own — see `payPendingSeedStamp`.
@@ -1655,7 +1703,7 @@ export class IndexingOps {
       handedOverRelPaths,
     );
     const enrichmentDurationMs = Date.now() - startedAt;
-    await this.refreshStats(path);
+    await this.refreshRunStats(target);
     // The recompute rebuilt EDGES for every point of the selected languages and
     // nothing else — point ids never moved — so only the two edge axes may
     // advance. Claiming `grammar` / `chunking` here would silence a hint that
@@ -1695,27 +1743,27 @@ export class IndexingOps {
   }
 
   private async fullIndex(
-    path: string,
+    target: IndexRunTarget,
     options: IndexOptions | undefined,
     progressCallback?: ProgressCallback,
   ): Promise<IndexStats> {
     await this.checkEmbeddingHealth();
     const modelInfo = await this.resolveModelInfo();
     const effectiveChunkSize = this.resolveEffectiveChunkSize(modelInfo);
-    const result = await this.indexing.indexCodebase(path, options, progressCallback, {
+    const result = await this.indexing.indexCodebase(target.path, options, progressCallback, {
       chunkSize: effectiveChunkSize,
       modelInfo,
     });
-    await this.refreshStats(path);
+    await this.refreshRunStats(target);
     // A first index or a force rebuilds the chunk set AND the enrichment layer
     // from scratch, so every axis is genuinely current afterwards. This is the
     // only path that may advance `grammar` / `chunking`.
     //
-    // Resolved, not hashed, even though this run CREATES the collection: the
-    // pipeline resolves the same way, so for a path nothing has registered the
-    // two agree on the hash, and for a relocated project both land on the entry
-    // the run actually rewrote (bd tea-rags-mcp-dxa9w).
-    const aliasCollectionName = await this.resolveCollectionForPath(path);
+    // The run's target, resolved by `run` the way the pipeline resolves, not
+    // hashed — even though this run CREATES the collection: for a path nothing
+    // has registered the two agree on the hash, and for a relocated project both
+    // land on the entry the run actually rewrote (bd tea-rags-mcp-dxa9w).
+    const aliasCollectionName = target.collectionName;
     this.stampLanguageVersions(aliasCollectionName, options?.languages, "all");
     this.stampTrajectoryVersions(aliasCollectionName, ["all"]);
     this.driftReporter?.reset(aliasCollectionName);
@@ -1968,6 +2016,7 @@ function toIndexStats(changeStats: ChangeStats): IndexStats {
     enrichmentDurationMs: changeStats.enrichmentDurationMs,
     enrichmentMetrics: changeStats.enrichmentMetrics,
     migrations: changeStats.migrations,
+    ...(changeStats.filesRouted !== undefined ? { filesRouted: changeStats.filesRouted } : {}),
     ...(changeStats.runtimeSkippedFiles ? { runtimeSkippedFiles: changeStats.runtimeSkippedFiles } : {}),
     changeDetails: {
       filesAdded: changeStats.filesAdded,
