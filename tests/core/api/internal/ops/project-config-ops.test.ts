@@ -247,4 +247,29 @@ describe("ProjectConfigOps#init", () => {
 
     expect(h.files.get(GITIGNORE)).toBe(".tea-rags/*.local.yml\n.tea-rags/.contextignore.local\n");
   });
+
+  it("reports the collections an existing collections.yml declares, in order", () => {
+    const h = harness({ entry: REGISTERED });
+    h.files.set(
+      COLLECTIONS,
+      [
+        "collections:",
+        "  zeta:",
+        "    description: Z",
+        "    type: docs",
+        "    include:",
+        '      - "z/**"',
+        "  alpha:",
+        "    description: A",
+        "    type: tests",
+        "    include:",
+        '      - "a/**"',
+      ].join("\n"),
+    );
+
+    const result = new ProjectConfigOps(h.deps).init(ROOT);
+
+    expect(result.declaredCollections).toEqual(["zeta", "alpha"]);
+    expect(new ProjectConfigOps(harness({ entry: REGISTERED }).deps).init(ROOT).declaredCollections).toEqual([]);
+  });
 });

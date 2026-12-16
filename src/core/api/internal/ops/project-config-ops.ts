@@ -49,6 +49,8 @@ export interface ProjectConfigInitResult {
   skipped: { path: string; reason: "exists" }[];
   /** Lines this run appended to `.gitignore` — empty on a re-run. */
   gitignoreLines: string[];
+  /** Names declared in collections.yml (declaration order); `[]` for the commented example. */
+  declaredCollections: string[];
 }
 
 const GITIGNORE_LINES = [`${PROJECT_CONFIG_DIR_NAME}/*.local.yml`, `${PROJECT_CONFIG_DIR_NAME}/.contextignore.local`];
@@ -118,7 +120,13 @@ export class ProjectConfigOps {
     const { fs } = this.deps;
     const force = options.force === true;
     const dir = new ProjectConfigDir(root);
-    const result: ProjectConfigInitResult = { written: [], moved: [], skipped: [], gitignoreLines: [] };
+    const result: ProjectConfigInitResult = {
+      written: [],
+      moved: [],
+      skipped: [],
+      gitignoreLines: [],
+      declaredCollections: [],
+    };
 
     if (!fs.exists(dir.dir)) fs.mkdir(dir.dir);
 
@@ -131,6 +139,10 @@ export class ProjectConfigOps {
       this.writeFile(dir.pathOf("config", true), envFileText(header, local), force, result);
     }
     this.writeFile(dir.pathOf("collections"), COLLECTIONS_EXAMPLE, force, result);
+
+    result.declaredCollections = new ProjectConfigDir(root, { readFile: fs.read })
+      .readCollections()
+      .collections.map((collection) => collection.name);
 
     for (const name of CONTEXTIGNORE_FILES) this.moveIntoConfigDir(root, name, result);
 

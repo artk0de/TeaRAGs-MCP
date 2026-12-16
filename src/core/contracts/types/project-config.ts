@@ -25,6 +25,27 @@ export const MAIN_COLLECTION_NAME = "main";
 
 export const DEFAULT_MAIN_COLLECTION_DESCRIPTION = "everything not in a sub-collection";
 
+/** One validated sub-collection of `collections.yml`. */
+export interface CollectionDeclaration {
+  /** Validated, never "main". */
+  name: string;
+  description: string;
+  type: CollectionContentType;
+  /** Picomatch globs relative to the root; non-empty. */
+  include: string[];
+  /** `[]` when absent. */
+  exclude: string[];
+  /** Canonical registry keys; `collections.local.yml` wins per key. */
+  env: Record<string, string>;
+}
+
+export interface CollectionsConfig {
+  /** Declaration order. */
+  collections: CollectionDeclaration[];
+  /** The project's own collection: description and type only. */
+  main: { description: string; type: CollectionContentType };
+}
+
 /** An embedding-identity key whose declared value disagrees with the one the index was built with. */
 export interface EmbeddingIdentityDrift {
   /** Canonical registry env key, e.g. "EMBEDDING_MODEL". */
