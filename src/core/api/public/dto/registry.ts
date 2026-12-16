@@ -49,7 +49,27 @@ export interface ListProjectsResponse {
   collections?: string;
   /** With `project` + `collection`: that collection's card. */
   collection?: CollectionCatalogCard;
+  /** Without `project`, when any group exists: group name → member project aliases. */
+  groups?: Record<string, string[]>;
   empty?: EmptyAnswerExplanation;
+}
+
+/** `register_group` request — a group name and its member project aliases. */
+export interface ProjectGroupRegistrationRequest {
+  name: string;
+  projects: readonly string[];
+}
+
+/** `register_group` answer: the group as stored (members deduplicated, order kept). */
+export interface ProjectGroupRegistration {
+  name: string;
+  projects: string[];
+}
+
+/** `unregister_group` answer. Idempotent: `removed: false` when no such group. */
+export interface ProjectGroupRemoval {
+  name: string;
+  removed: boolean;
 }
 
 /**

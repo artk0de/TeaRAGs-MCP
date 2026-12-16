@@ -317,6 +317,8 @@ export function createApp(deps: AppDeps): App {
     listProjects: async () => ops.projectRegistry.list(),
     getProjectListing: async (request) => ops.projectRegistry.listing(request),
     unregisterProject: async (input) => ops.projectRegistry.unregister(input),
+    registerGroup: async (input) => ops.projectRegistry.registerGroup(input),
+    unregisterGroup: async (input) => ops.projectRegistry.unregisterGroup(input),
 
     // -- Codegraph — getCallers/getCallees/findCycles delegate to GraphFacade;
     // tracePath delegates to TracePathOps. When the backing dep is undefined

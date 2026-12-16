@@ -269,6 +269,26 @@ describe("createApp", () => {
       expect(deps.projectRegistryOps.unregister).toHaveBeenCalledWith({ name: "alpha" });
       expect(out.removed).toBe(false);
     });
+
+    it("delegates registerGroup / unregisterGroup to ProjectRegistryOps", async () => {
+      const registerGroup = vi.fn().mockResolvedValue({ name: "stack", projects: ["alpha"] });
+      const unregisterGroup = vi.fn().mockResolvedValue({ name: "stack", removed: true });
+      const app = createApp({
+        ...deps,
+        projectRegistryOps: {
+          ...deps.projectRegistryOps,
+          registerGroup,
+          unregisterGroup,
+        } as unknown as typeof deps.projectRegistryOps,
+      });
+      await expect(app.registerGroup({ name: "stack", projects: ["alpha"] })).resolves.toEqual({
+        name: "stack",
+        projects: ["alpha"],
+      });
+      await expect(app.unregisterGroup({ name: "stack" })).resolves.toEqual({ name: "stack", removed: true });
+      expect(registerGroup).toHaveBeenCalledWith({ name: "stack", projects: ["alpha"] });
+      expect(unregisterGroup).toHaveBeenCalledWith({ name: "stack" });
+    });
   });
 
   // =========================================================================

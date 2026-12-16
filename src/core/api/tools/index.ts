@@ -17,8 +17,10 @@ import { registerProjectTools } from "./list-projects.js";
 import { registerLocateTool } from "./locate/index.js";
 import type { AmbientWorkingTree } from "./middleware/ambient-working-tree.js";
 import { createRegisterTool, type HealthProbes } from "./middleware/error-handler.js";
+import { registerRegisterGroupTool } from "./register-group.js";
 import { registerRegisterProjectTool } from "./register-project.js";
 import { registerReviewChangesTool } from "./review-changes.js";
+import { registerUnregisterGroupTool } from "./unregister-group.js";
 import { registerUnregisterProjectTool } from "./unregister-project.js";
 
 export interface ToolDependencies {
@@ -59,6 +61,8 @@ export function registerAllTools(server: McpServer, deps: ToolDependencies): voi
   registerProjectTools(server, { app: deps.app, register });
   registerRegisterProjectTool(server, { app: deps.app, register });
   registerUnregisterProjectTool(server, { app: deps.app, register });
+  registerRegisterGroupTool(server, { app: deps.app, register });
+  registerUnregisterGroupTool(server, { app: deps.app, register });
 }
 
 // Re-export schemas for external use

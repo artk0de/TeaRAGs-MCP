@@ -10,6 +10,7 @@ import type {
 import { REGISTRY_CODEGRAPH_DEFAULT_MIGRATION_REVISION } from "./codegraph-default-migration.js";
 import { applyEmbeddingThroughputOptimumWrites, liftEmbeddingThroughputOptima } from "./embedding-throughput-optima.js";
 import { RegistryConcurrencyError, RegistryFileCorruptedError, RegistryWriteError } from "./errors.js";
+import { applyProjectGroupWrites, readProjectGroupsSection, type ProjectGroupWrite } from "./project-groups.js";
 
 export const REGISTRY_FILE_NAME = "registry.json";
 const CURRENT_VERSION = 1 as const;
@@ -170,6 +171,10 @@ function mergeChangedFields(
  * with the identities it lacks lifted from the disk entries' legacy per-entry
  * records BEFORE the delta lands — so an entry this flush rewrites without its
  * legacy field loses nothing — and `optimumWrites` applied against it.
+ *
+ * The project groups section (bd tea-rags-mcp-a9b3) is likewise the DISK's,
+ * with `groupWrites` applied against it: a flush carrying no group write never
+ * rewrites a group another process landed.
  */
 export function mergeRegistryDelta(
   disk: RegistryFileV1 | null,
@@ -177,7 +182,9 @@ export function mergeRegistryDelta(
   tombstones?: ReadonlySet<string>,
   loadedSnapshot?: ReadonlyMap<string, CollectionEntry>,
   optimumWrites: readonly EmbeddingThroughputOptimumWrite[] = [],
+  groupWrites: readonly ProjectGroupWrite[] = [],
 ): RegistryFileV1 {
+  const groups = applyProjectGroupWrites(readProjectGroupsSection(disk?.groups), groupWrites);
   const optima = applyEmbeddingThroughputOptimumWrites(
     liftEmbeddingThroughputOptima(disk?.embeddingThroughputOptima, disk?.collections ?? {}),
     optimumWrites,
@@ -208,6 +215,7 @@ export function mergeRegistryDelta(
     version: CURRENT_VERSION,
     ...(revision !== undefined ? { revision } : {}),
     ...(Object.keys(optima).length > 0 ? { embeddingThroughputOptima: optima } : {}),
+    ...(Object.keys(groups).length > 0 ? { groups } : {}),
     collections: out,
   };
 }
@@ -258,12 +266,13 @@ export function flushWithCAS(
   tombstones?: ReadonlySet<string>,
   loadedSnapshot?: ReadonlyMap<string, CollectionEntry>,
   optimumWrites: readonly EmbeddingThroughputOptimumWrite[] = [],
+  groupWrites: readonly ProjectGroupWrite[] = [],
 ): RegistryFileV1 {
   const path = filePath(dataDir);
   for (let attempt = 0; attempt < CAS_MAX_ATTEMPTS; attempt++) {
     const before = statOrNull(path);
     const disk = loadRegistryFile(dataDir);
-    const merged = mergeRegistryDelta(disk, delta, tombstones, loadedSnapshot, optimumWrites);
+    const merged = mergeRegistryDelta(disk, delta, tombstones, loadedSnapshot, optimumWrites, groupWrites);
     const after = statOrNull(path);
     const stable =
       (before === null && after === null) ||

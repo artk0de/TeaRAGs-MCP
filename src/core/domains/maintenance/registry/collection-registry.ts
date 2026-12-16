@@ -9,6 +9,7 @@ import {
   type EmbeddingProducerStarvation,
   type EmbeddingThroughputOptimum,
   type EmbeddingThroughputOptimumWrite,
+  type ProjectGroupLookup,
   type RecordEntryInput,
   type RegistryAutoUpdateConfig,
   type RegistryFileV1,
@@ -30,6 +31,7 @@ import {
   type RegistryEnvPinDrop,
 } from "./env-pin-migration.js";
 import { RegistryConcurrencyError, RegistryNameConflictError, RegistryWriteError } from "./errors.js";
+import { readProjectGroupsSection, type ProjectGroupsSection, type ProjectGroupWrite } from "./project-groups.js";
 import { flushWithCAS, loadRegistryFile, migrateRegistryFileWithCAS, REGISTRY_FILE_NAME } from "./registry-file.js";
 
 /** The slice of `fs.FSWatcher` the registry's data-directory watch uses. */
@@ -90,7 +92,7 @@ export interface CollectionRegistryOptions {
   registryPollIntervalMs?: number;
 }
 
-export class CollectionRegistry {
+export class CollectionRegistry implements ProjectGroupLookup {
   private cache: Map<string, CollectionEntry> | null = null;
   /**
    * The entries exactly as this instance last synced them with disk — at load
@@ -105,6 +107,8 @@ export class CollectionRegistry {
    * tea-rags-mcp-auoxk). Null whenever `cache` is.
    */
   private throughputOptima: EmbeddingThroughputOptimaSection | null = null;
+  /** The registry-level project groups section as last synced with disk (bd tea-rags-mcp-a9b3). Null whenever `cache` is. */
+  private projectGroups: ProjectGroupsSection | null = null;
   private readonly tombstones = new Set<string>();
   private watcher: RegistryDirWatchHandle | null = null;
   private pollListener: ((curr: Stats, prev: Stats) => void) | null = null;
@@ -126,12 +130,14 @@ export class CollectionRegistry {
       this.cache = map;
       this.loadedSnapshot = snapshotEntries(map);
       this.throughputOptima = liftEmbeddingThroughputOptima(file?.embeddingThroughputOptima, file?.collections ?? {});
+      this.projectGroups = readProjectGroupsSection(file?.groups);
       return map;
     } catch (err) {
       process.stderr.write(`[tea-rags] registry corrupt, starting empty: ${(err as Error).message}\n`);
       this.cache = new Map();
       this.loadedSnapshot = new Map();
       this.throughputOptima = {};
+      this.projectGroups = {};
       return this.cache;
     }
   }
@@ -183,10 +189,21 @@ export class CollectionRegistry {
     return file === disk ? null : { file, droppedPins, codegraphKeptOff };
   }
 
-  private flush(optimumWrites: readonly EmbeddingThroughputOptimumWrite[] = []): void {
+  private flush(
+    optimumWrites: readonly EmbeddingThroughputOptimumWrite[] = [],
+    groupWrites: readonly ProjectGroupWrite[] = [],
+  ): void {
     const map = this.ensureLoaded();
-    const written = flushWithCAS(this.dataDir, map, this.tombstones, this.loadedSnapshot ?? undefined, optimumWrites);
+    const written = flushWithCAS(
+      this.dataDir,
+      map,
+      this.tombstones,
+      this.loadedSnapshot ?? undefined,
+      optimumWrites,
+      groupWrites,
+    );
     this.throughputOptima = { ...written.embeddingThroughputOptima };
+    this.projectGroups = readProjectGroupsSection(written.groups);
     // Adopt what actually landed for the entries we hold: fields disk won stay
     // won, so the NEXT flush does not re-report them as our local change. The
     // adopted entries are collected first and applied after the iteration ends,
@@ -298,6 +315,37 @@ export class CollectionRegistry {
   }
 
   /** The last run's producer-starvation verdict for `collectionName` (bd tea-rags-mcp-y1ynz). */
+  /** Member aliases of a project group, or null when no such group (bd tea-rags-mcp-a9b3). */
+  groupMembers(name: string): readonly string[] | null {
+    this.ensureLoaded();
+    const groups = this.projectGroups ?? {};
+    return Object.hasOwn(groups, name) ? groups[name] : null;
+  }
+
+  /** Every project group name, sorted. */
+  groupNames(): string[] {
+    this.ensureLoaded();
+    return Object.keys(this.projectGroups ?? {}).sort();
+  }
+
+  /**
+   * Create or overwrite a project group. Written per group under the
+   * cross-process CAS (`applyProjectGroupWrites` against the section on disk
+   * at commit), so a concurrent writer's group survives. Members are not
+   * validated here — the ops layer owns what a valid member is.
+   */
+  setGroup(name: string, members: readonly string[]): void {
+    this.ensureLoaded();
+    this.flush([], [{ name, members }]);
+  }
+
+  /** Drop a project group; false when it does not exist. Never touches entries. */
+  removeGroup(name: string): boolean {
+    if (this.groupMembers(name) === null) return false;
+    this.flush([], [{ name, members: null }]);
+    return true;
+  }
+
   readEmbeddingProducerStarvation(collectionName: string): EmbeddingProducerStarvation | undefined {
     return this.get(collectionName)?.embeddingProducerStarvation;
   }
@@ -572,6 +620,7 @@ export class CollectionRegistry {
     this.cache = null;
     this.loadedSnapshot = null;
     this.throughputOptima = null;
+    this.projectGroups = null;
   }
 
   /**

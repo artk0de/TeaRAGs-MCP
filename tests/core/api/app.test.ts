@@ -391,6 +391,8 @@ describe("App interface", () => {
       listProjects: true,
       getProjectListing: true,
       unregisterProject: true,
+      registerGroup: true,
+      unregisterGroup: true,
       whenEnrichmentComplete: true,
       getCollectionMemory: true,
       getCallers: true,
@@ -413,7 +415,7 @@ describe("App interface", () => {
       createPathCollectionResolver: true,
       hasProvider: true,
     };
-    expect(Object.keys(_methods)).toHaveLength(43);
+    expect(Object.keys(_methods)).toHaveLength(45);
   });
 
   it("method return types are Promises (except getSchemaDescriptors)", () => {

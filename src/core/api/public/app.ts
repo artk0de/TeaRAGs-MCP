@@ -65,6 +65,9 @@ import type {
   PathTraceResult,
   PresetDescriptors,
   ProgressCallback,
+  ProjectGroupRegistration,
+  ProjectGroupRegistrationRequest,
+  ProjectGroupRemoval,
   ProjectRegistryAddress,
   RankChunksRequest,
   ReviewChangesRequest,
@@ -154,6 +157,9 @@ export interface App {
   /** The MCP `list_projects` answer: compact rows, or one project's full record (→ ProjectRegistryOps#listing). */
   getProjectListing: (request: ListProjectsRequest) => Promise<ListProjectsResponse>;
   unregisterProject: (input: ProjectRegistryAddress) => Promise<{ removed: boolean }>;
+  /** Create or overwrite a project group (→ ProjectRegistryOps#registerGroup). */
+  registerGroup: (input: ProjectGroupRegistrationRequest) => Promise<ProjectGroupRegistration>;
+  unregisterGroup: (input: { name: string }) => Promise<ProjectGroupRemoval>;
 
   // -- Codegraph (→ internal/facades/graph-facade.ts) --
   getCallers: (request: GetCallersRequest) => Promise<GetCallersResponse>;

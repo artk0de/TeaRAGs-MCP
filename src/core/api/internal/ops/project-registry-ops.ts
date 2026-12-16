@@ -34,6 +34,9 @@ import type {
   CollectionCatalogCard,
   ListProjectsRequest,
   ListProjectsResponse,
+  ProjectGroupRegistration,
+  ProjectGroupRegistrationRequest,
+  ProjectGroupRemoval,
   ProjectRegistryAddress,
   StaleProjectEntry,
   StaleProjectPruneReport,
@@ -57,6 +60,13 @@ import {
 } from "../../public/project-format.js";
 
 /** A registry entry reduced to the compact `list_projects` fields; absent fields stay absent. */
+/** The project alias contract — also what a group name must satisfy. */
+function assertValidAlias(name: string): void {
+  if (!name || name.length === 0) throw new ProjectNameInvalidError(name, "empty");
+  if (name.length > 64) throw new ProjectNameInvalidError(name, "tooLong");
+  if (!PROJECT_NAME_RE.test(name)) throw new ProjectNameInvalidError(name, "regex");
+}
+
 function toListingRow(projectInfo: ProjectInfo): ProjectListingRow {
   const row: Record<string, unknown> = {};
   for (const field of PROJECT_LISTING_COMPACT_FIELDS) {
@@ -258,15 +268,7 @@ export class ProjectRegistryOps {
     path: string;
     name: string;
   }): Promise<{ collectionName: string; alreadyIndexed: boolean }> {
-    if (!input.name || input.name.length === 0) {
-      throw new ProjectNameInvalidError(input.name, "empty");
-    }
-    if (input.name.length > 64) {
-      throw new ProjectNameInvalidError(input.name, "tooLong");
-    }
-    if (!PROJECT_NAME_RE.test(input.name)) {
-      throw new ProjectNameInvalidError(input.name, "regex");
-    }
+    assertValidAlias(input.name);
     if (!existsSync(resolve(input.path))) {
       throw new PathDoesNotExistError(input.path);
     }
@@ -488,7 +490,7 @@ export class ProjectRegistryOps {
       if (request.collection !== undefined) {
         throw new InvalidParameterError("collection", "names a collection of a project — pass project too");
       }
-      return { projects: entries.map(toListingRow) };
+      return { projects: entries.map(toListingRow), ...this.groupsSection() };
     }
     const entry = entries.find((e) => e.name === request.project);
     if (entry) {
@@ -617,6 +619,57 @@ export class ProjectRegistryOps {
       else kept.push(entry);
     }
     return { removed, kept };
+  }
+
+  /**
+   * Create or overwrite a project group (bd tea-rags-mcp-a9b3, spec 2026-12-15
+   * §8). The name follows the project alias contract but lives in its own
+   * namespace — equal to a project alias is fine. Every member must be a
+   * registered PARENT alias (a sub-collection child is reached through
+   * `collection`, never as a member); the first unknown one is rejected and
+   * nothing is written.
+   */
+  async registerGroup(input: ProjectGroupRegistrationRequest): Promise<ProjectGroupRegistration> {
+    assertValidAlias(input.name);
+    const projects = [...new Set(input.projects)];
+    if (projects.length === 0) {
+      throw new InvalidParameterError("projects", "a group needs at least one member project alias");
+    }
+    for (const alias of projects) {
+      const entry = this.deps.registry.findByName(alias);
+      if (entry === null || isChildEntry(entry)) {
+        throw new ProjectNotRegisteredError(alias, this.parentAliases());
+      }
+    }
+    this.deps.registry.setGroup(input.name, projects);
+    return { name: input.name, projects };
+  }
+
+  /**
+   * Drop a project group. Idempotent: `removed: false` when no such group.
+   * Unregistering a member project never rewrites groups — a stale member is
+   * reported in `degraded` at search time instead.
+   */
+  async unregisterGroup(input: { name: string }): Promise<ProjectGroupRemoval> {
+    return { name: input.name, removed: this.deps.registry.removeGroup(input.name) };
+  }
+
+  /** `{ groups }` for the compact listing, or nothing when no group exists. */
+  private groupsSection(): Pick<ListProjectsResponse, "groups"> {
+    const names = this.deps.registry.groupNames();
+    if (names.length === 0) return {};
+    const groups: Record<string, string[]> = {};
+    for (const name of names) groups[name] = [...(this.deps.registry.groupMembers(name) ?? [])];
+    return { groups };
+  }
+
+  /** Aliases of every registered parent entry — the valid group members. */
+  private parentAliases(): string[] {
+    return this.deps.registry
+      .list()
+      .filter((e) => !isChildEntry(e))
+      .map((e) => e.name)
+      .filter((n): n is string => typeof n === "string" && n.length > 0);
   }
 
   /**

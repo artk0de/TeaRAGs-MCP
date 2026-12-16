@@ -39,7 +39,15 @@ export function registerProjectTools(server: McpServer, deps: { app: App; regist
         ...(project !== undefined ? { project } : {}),
         ...(collection !== undefined ? { collection } : {}),
       });
-      return formatMcpResponse(result);
+      if (result.groups === undefined) return formatMcpResponse(result);
+      return formatMcpResponse({ ...result, groups: formatGroupLines(result.groups) });
     },
   );
+}
+
+/** One `Groups: <name> → a, b` line per project group. */
+function formatGroupLines(groups: Record<string, string[]>): string {
+  return Object.entries(groups)
+    .map(([name, members]) => `Groups: ${name} → ${members.join(", ")}`)
+    .join("\n");
 }
