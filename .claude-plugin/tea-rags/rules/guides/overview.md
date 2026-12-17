@@ -78,6 +78,21 @@ Inline param hints short; full semantics here.
   checkout. Alone → index resolved via same repo.
 - `collection` — raw Qdrant name, lowest-level handle; prefer project + path.
 - Resolution priority: collection > project > path.
+- Several projects / trees in ONE search — semantic_search, hybrid_search,
+  find_symbol only: `project: ["a","b"]` → each alias read against its own
+  registered checkout; unknown alias → error. `path: ["/tree/a","/tree/b"]` →
+  each path its own working tree (uncommitted edits overlaid), resolves its
+  project. `collection` omitted → each project's main; `"*"` → all collections
+  of each; names → only projects declaring them. `project[]` XOR `path[]`; both
+  exclude `group`; a one-element list = the scalar. Pick: several registered
+  projects → `project: [..]` (even when one is your cwd); several working trees
+  you edit (checkout + worktrees) → `path: [..]`.
+- `group` = a STORED, reusable set of aliases (`register_group`). One-off search
+  over several projects → a list, never a new group.
+- Every other tool (search_code, rank_chunks, find_similar, get_callers,
+  get_callees, trace_path, find_cycles, find_co_changed, reports) reads ONE
+  project → several projects = one call per project, each with its `project` +
+  `path`.
 - index_codebase: `project` = registered alias to (re)index; `path` = first-time
   registration of a NEW root only.
 

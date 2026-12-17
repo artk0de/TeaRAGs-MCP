@@ -2,11 +2,11 @@
 
 **Each step takes the tool its routing row names.**
 
-**Addressing.** Every read or suggested call: `project=<alias>` +
-`path=<task cwd>`. Alias: digest, SubagentStart or `workingTree.project`.
-Unknown/"not registered" → `path` alone, never ask; only a `collection` → it
-alone; then use `project=<workingTree.project> + path`. No cwd → `project`
-alone. `workingTree.tree` ≠ cwd → discard those rows, re-call with `path=<cwd>`.
+**Addressing.** Every read/suggested call: `project=<alias>` + `path=<task cwd>`
+(several projects: `project:[..]`). Alias: digest, SubagentStart or
+`workingTree.project`. Unknown/"not registered" → `path` alone, never ask; only
+a `collection` → it alone; then `project=<workingTree.project> + path`. No cwd →
+`project` alone. `workingTree.tree` ≠ cwd → discard rows, re-call `path=<cwd>`.
 `index_codebase`: `project` ONLY; unregistered cwd → `path=<cwd>`.
 
 Grep tool (absent → Bash `grep`; zsh: quote globs `--include='*.rb'`, no

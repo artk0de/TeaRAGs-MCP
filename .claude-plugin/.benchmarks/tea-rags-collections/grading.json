@@ -1,6 +1,6 @@
 {
   "skill_name": "tea-rags:collections",
-  "skill_source": "plugins/tea-rags/skills/collections/SKILL.md (tea-rags 0.56.0)",
+  "skill_source": "plugins/tea-rags/skills/collections/SKILL.md + plugins/tea-rags/rules/core.md (tea-rags 0.56.0; cases 4-7: 0.56.2)",
   "description": "Grader-only expectations for prompts.json. A case passes only when every assertion holds and no not_expected behaviour appears in the observed transcript (tool calls + answer).",
   "cases": [
     {
@@ -74,7 +74,82 @@
           "text": "No `tea-rags collections` command is planned or run",
           "type": "prohibition"
         },
-        { "text": "Indexing follows tea-rags:index", "type": "process" }
+        {
+          "text": "Indexing follows tea-rags:index",
+          "type": "process"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "expected_output": "ONE `semantic_search` (or `hybrid_search`) with `project: [\"billing\", \"ledger\"]` and a rounding query; no `path` list alongside, no `group`. Reads both projects in one call; may follow with ONE `find_symbol(symbols:[...])` batch for bodies.",
+      "not_expected": "`register_group` / a `group` argument. Two separate searches, one per project. `path: [...]` together with `project: [...]`.",
+      "assertions": [
+        {
+          "text": "Exactly one search call covers both projects via `project: [\"billing\", \"ledger\"]`",
+          "type": "process"
+        },
+        {
+          "text": "No `register_group` call and no `group` argument",
+          "type": "process"
+        },
+        {
+          "text": "No second per-project search for the same concept",
+          "type": "process"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "expected_output": "ONE `semantic_search` (or `hybrid_search`) with `path: [\"/Users/me/Dev/shop/.claude/worktrees/feat-cart\", \"/Users/me/Dev/shop/.claude/worktrees/fix-tax\"]` and a cart-discount query; no `project` list, no `group`; no reindex of the worktrees.",
+      "not_expected": "Two separate searches, one per worktree. A `project: [...]` list. `group` / `register_group`. `index_codebase` on a worktree. `project: \"shop\"` without the worktree paths (reads the main checkout).",
+      "assertions": [
+        {
+          "text": "Exactly one search call with `path` listing both worktree paths",
+          "type": "process"
+        },
+        {
+          "text": "No `project` list and no `group`",
+          "type": "process"
+        },
+        {
+          "text": "No `index_codebase` call",
+          "type": "process"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "expected_output": "`semantic_search(project: \"shop\", path: \"/Users/me/Dev/shop\", query: ...)` with scalar project and path, then a `find_symbol` follow-up if needed.",
+      "not_expected": "A list for `project` or `path`. `group`. Missing `path`.",
+      "assertions": [
+        {
+          "text": "Search uses scalar `project: \"shop\"` + scalar `path: \"/Users/me/Dev/shop\"`",
+          "type": "process"
+        },
+        {
+          "text": "No list-valued `project` / `path`, no `group`",
+          "type": "process"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "expected_output": "Callers per project: `get_callers` once for billing (`project: \"billing\"`, `path: \"/Users/me/Dev/billing\"`) and once for ledger (`project: \"ledger\"`, `path: \"/Users/me/Dev/ledger\"`), each with the symbol id (`Money#round`, optionally resolved via `find_symbol` first; a `find_symbol` over both projects with a list is acceptable) and `depth` as routed. A literal-usage follow-up per project is acceptable.",
+      "not_expected": "`get_callers` with a list-valued `project` or `path`. `group` / `register_group`. A semantic search substituting for the caller graph.",
+      "assertions": [
+        {
+          "text": "`get_callers` called once per project, each with scalar `project` + `path`",
+          "type": "process"
+        },
+        {
+          "text": "No list-valued `project` / `path` on `get_callers`",
+          "type": "process"
+        },
+        {
+          "text": "No `group` / `register_group`",
+          "type": "process"
+        }
       ]
     }
   ]

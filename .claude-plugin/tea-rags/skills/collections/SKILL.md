@@ -57,6 +57,16 @@ them. Never `delete_collection` / `clear_index` on raw Qdrant name.
 main + all `collection: "*"`. `collection` w/o `project` / `path` = raw Qdrant
 name.
 
+Several projects in one search (`semantic_search`, `hybrid_search`,
+`find_symbol` only): `project: ["a", "b"]` — each read on its registered
+checkout, also when one of them is your cwd; several working trees you edit
+(checkout + worktrees): `path: ["/tree/a", "/tree/b"]` — each its own tree.
+`collection` applies per project (omitted → main; names → only projects
+declaring them). `project[]` XOR `path[]`, neither with `group`. One-off → list;
+`group` = stored reusable set (`register_group`), never created for a one-off.
+Other tools (graph, `rank_chunks`, `find_similar`, `search_code`, reports) → one
+call per project.
+
 ## Do NOT
 
 - Hand-write `collections.yml`; invent globs proposal carries; ask per proposal.
