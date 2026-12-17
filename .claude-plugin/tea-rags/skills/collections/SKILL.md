@@ -62,10 +62,10 @@ Several projects in one search (`semantic_search`, `hybrid_search`,
 checkout, also when one of them is your cwd; several working trees you edit
 (checkout + worktrees): `path: ["/tree/a", "/tree/b"]` — each its own tree.
 `collection` applies per project (omitted → main; names → only projects
-declaring them). `project[]` XOR `path[]`, neither with `group`. One-off → list;
-`group` = stored reusable set (`register_group`), never created for a one-off.
-Other tools (graph, `rank_chunks`, `find_similar`, `search_code`, reports) → one
-call per project.
+declaring them). `project[]` excludes `path`; `path[]` + one `project` → trees
+of that project; neither with `group`. One-off → list; `group` = stored reusable
+set (`register_group`), never created for a one-off. Other tools (graph,
+`rank_chunks`, `find_similar`, `search_code`, reports) → one call per project.
 
 ## Do NOT
 

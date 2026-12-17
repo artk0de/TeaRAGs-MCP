@@ -228,10 +228,7 @@ export function resolveSearchTargets(
     return projectListSearchTargets(registry, projects, collection);
   }
   if (paths !== undefined && paths.length > 1) {
-    if (projects !== undefined) {
-      throw new InvalidParameterError("project", "a path list excludes project — each path names its own project");
-    }
-    return pathListSearchTargets(registry, paths, collection);
+    return pathListSearchTargets(registry, paths, collection, projects?.[0]);
   }
   return singleProjectSearchTargets(registry, { project: projects?.[0], path: paths?.[0], collection });
 }
@@ -274,9 +271,14 @@ function pathListSearchTargets(
   registry: RegistryLookup,
   paths: readonly string[],
   collection: CollectionSelector | undefined,
+  project: string | undefined,
 ): SearchTargetResolution {
+  // With one `project` the paths are trees of that project — single addressing
+  // (project picks the index, path the tree), once per tree.
+  const named = project === undefined ? undefined : registry?.findByName?.(project);
+  if (project !== undefined && !named) throw new ProjectNotRegisteredError(project, registeredAliases(registry));
   const targets = paths.flatMap((workingTreePath) => {
-    const entry = resolveBaseIndexEntry(registry, workingTreePath);
+    const entry = named ?? resolveBaseIndexEntry(registry, workingTreePath);
     if (!entry) {
       throw new InvalidParameterError("path", `no registered project at '${workingTreePath}' — a path list needs one`);
     }

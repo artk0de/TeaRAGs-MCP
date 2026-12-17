@@ -110,7 +110,9 @@ normalisation.
 
 ## Rules and errors
 
-- `project[]` and `path[]` are mutually exclusive.
+- A `project` list excludes `path`. A `path` list takes at most one `project`:
+  then every path is a working tree of that project; without it each path
+  resolves its own project.
 - `group` excludes both `project` and `path`.
 - A list of one is the same as the scalar.
 - An unregistered project alias is an error.

@@ -370,8 +370,10 @@ searched for it, and a project that does not declare it is skipped.
 Rules:
 
 - A list of one element behaves exactly like the scalar.
-- `project: [...]` and `path: [...]` exclude each other, and a list in one
-  excludes any value in the other. `group` excludes both.
+- A `project` list excludes `path`. A `path` list takes at most one `project`:
+  with it, every path is a working tree of that project (its index, each tree's
+  uncommitted edits); without it, each path resolves its own project. `group`
+  excludes both.
 - An unregistered alias in `project: [...]` throws `ProjectNotRegisteredError`
   (listing the registered aliases). A group member reports the same error in
   `degraded` instead. The list was typed in this call, so the call fails fast.

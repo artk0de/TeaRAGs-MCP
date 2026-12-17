@@ -264,10 +264,30 @@ describe("resolveSearchTargets — project and path lists (ad-hoc group)", () =>
       );
     });
 
-    it("a path list with a project → InvalidParameterError", () => {
+    it("a path list with one project → that project's index, each path its own tree (single addressing, per tree)", () => {
+      const checkout = realpathSync(mkdtempSync(join(tmpdir(), "rctl-checkout-")));
+      try {
+        const resolution = resolveSearchTargets(registry, NO_GROUPS, {
+          project: "alpha",
+          path: [alphaRoot, checkout],
+          collection: "*",
+        });
+        if (resolution.kind !== "federated") throw new Error("expected federated");
+        expect(resolution.targets.map((t) => [t.project, t.collectionName, t.workingTreePath])).toEqual([
+          ["alpha", "alpha", alphaRoot],
+          ["alpha", "alpha__docs", alphaRoot],
+          ["alpha", "alpha", checkout],
+          ["alpha", "alpha__docs", checkout],
+        ]);
+      } finally {
+        rmSync(checkout, { recursive: true, force: true });
+      }
+    });
+
+    it("a path list with an unregistered project → ProjectNotRegisteredError", () => {
       expect(() =>
-        resolveSearchTargets(registry, NO_GROUPS, { project: "alpha", path: [alphaRoot, betaRoot] }),
-      ).toThrow(InvalidParameterError);
+        resolveSearchTargets(registry, NO_GROUPS, { project: "ghost", path: [alphaRoot, betaRoot] }),
+      ).toThrow(ProjectNotRegisteredError);
     });
 
     it("a list with group → InvalidParameterError", () => {

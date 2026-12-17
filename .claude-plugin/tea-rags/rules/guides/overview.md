@@ -83,10 +83,11 @@ Inline param hints short; full semantics here.
   registered checkout; unknown alias → error. `path: ["/tree/a","/tree/b"]` →
   each path its own working tree (uncommitted edits overlaid), resolves its
   project. `collection` omitted → each project's main; `"*"` → all collections
-  of each; names → only projects declaring them. `project[]` XOR `path[]`; both
-  exclude `group`; a one-element list = the scalar. Pick: several registered
-  projects → `project: [..]` (even when one is your cwd); several working trees
-  you edit (checkout + worktrees) → `path: [..]`.
+  of each; names → only projects declaring them. `project[]` excludes `path`;
+  `path[]` + one `project` → trees of that project, `path[]` alone → each
+  resolves its own; `group` excludes both; a one-element list = the scalar.
+  Pick: several registered projects → `project: [..]` (even when one is your
+  cwd); several working trees you edit (checkout + worktrees) → `path: [..]`.
 - `group` = a STORED, reusable set of aliases (`register_group`). One-off search
   over several projects → a list, never a new group.
 - Every other tool (search_code, rank_chunks, find_similar, get_callers,
