@@ -47,6 +47,9 @@ resolves the collection internally:
 Both work simultaneously against a single Qdrant instance. Your agent can switch
 projects by changing the `path` argument.
 
+To search several projects or sub-collections in one call, see
+[Federated search](./federated-search).
+
 ### Example: split monorepo into sub-collections
 
 For very large monorepos, you can index subtrees as separate collections:
