@@ -10,7 +10,11 @@ import { promisify } from "node:util";
 
 import { readGgufContextLength } from "../../embeddings/llama-server/gguf-metadata.js";
 import { downloadEmbeddingModelGguf } from "../../embeddings/model-catalog.js";
-import { downloadVerifiedGguf, resolveOllamaRegistryGguf } from "../../embeddings/ollama-registry/gguf-source.js";
+import {
+  downloadVerifiedGguf,
+  findCachedOllamaGguf,
+  resolveOllamaRegistryGguf,
+} from "../../embeddings/ollama-registry/gguf-source.js";
 import { portAcceptsConnection } from "../../embeddings/utils/port-accepts-connection.js";
 import { isPidAlive } from "../../process-tree/pid-liveness.js";
 import { resolveLlamaServerBinary } from "../install/binary.js";
@@ -149,6 +153,7 @@ export function productionLlamaServerPoolProvisionerDeps(o: {
     downloadCatalogGguf: async (entry, dir) => downloadEmbeddingModelGguf(entry, dir, network),
     resolveOllamaGguf: async (ref) => resolveOllamaRegistryGguf(ref, { fetch }),
     downloadOllamaGguf: async (src, dir) => downloadVerifiedGguf(src, dir, { fetch }),
+    findCachedOllamaGguf,
     readContextLength: readGgufContextLength,
     findLocalImport: async (reference) => findLlamaServerLocalGgufImport(o.dataDir, reference),
     sleep: sleepMs,

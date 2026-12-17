@@ -11,6 +11,9 @@
  * downloads it with streaming sha256 verification.
  */
 
+import { readdir, stat } from "node:fs/promises";
+import { join } from "node:path";
+
 import { downloadVerifiedFile } from "../../native-assets/index.js";
 import {
   OllamaModelReferenceEmptyError,
@@ -21,6 +24,8 @@ import {
 const OLLAMA_REGISTRY = "https://registry.ollama.ai/v2";
 const MANIFEST_MEDIA_TYPE = "application/vnd.docker.distribution.manifest.v2+json";
 const MODEL_LAYER_MEDIA_TYPE = "application/vnd.ollama.image.model";
+/** What follows `<name>@<tag>-` in a downloaded file name: the digest prefix. */
+const OLLAMA_GGUF_DIGEST_SUFFIX = /^[0-9a-f]{12}\.gguf$/;
 
 export interface OllamaRegistryGgufSource {
   /** The reference as the caller gave it. */
@@ -54,6 +59,12 @@ export function parseOllamaModelReference(ref: string): { namespace: string; nam
   return { namespace: path.slice(0, slash), name: path.slice(slash + 1), tag };
 }
 
+/** `<name>@<tag>` — a downloaded file name without its digest suffix; the namespace is not part of it. */
+function ollamaGgufFileStem(ref: string): string {
+  const { name, tag } = parseOllamaModelReference(ref);
+  return `${name}@${tag}`;
+}
+
 interface RegistryManifest {
   layers?: { mediaType?: string; digest?: string; size?: number }[];
 }
@@ -82,7 +93,7 @@ export async function resolveOllamaRegistryGguf(
     blobUrl: `${repository}/blobs/${layer.digest}`,
     sha256,
     size: layer.size,
-    fileName: `${name}@${tag}-${sha256.slice(0, 12)}.gguf`,
+    fileName: `${ollamaGgufFileStem(ref)}-${sha256.slice(0, 12)}.gguf`,
   };
 }
 
@@ -97,4 +108,32 @@ export async function downloadVerifiedGguf(
   deps: OllamaRegistryDeps,
 ): Promise<string> {
   return downloadVerifiedFile({ url: src.blobUrl, sha256: src.sha256, fileName: src.fileName }, destDir, deps);
+}
+
+/**
+ * The GGUF an earlier `downloadVerifiedGguf` left in `dir` for `ref`, found
+ * without the registry. The file name carries `<name>@<tag>` and no namespace,
+ * so `unclemusclez/x:latest` and the bare `x:latest` that `models list` prints
+ * both find it. Several digests of one name and tag (re-tagged weights) → the
+ * most recently written. Undefined when none is present.
+ */
+export async function findCachedOllamaGguf(ref: string, dir: string): Promise<string | undefined> {
+  const prefix = `${ollamaGgufFileStem(ref)}-`;
+  let names: string[];
+  try {
+    names = await readdir(dir);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
+  let newest: { path: string; mtimeMs: number } | undefined;
+  for (const name of names) {
+    if (!name.startsWith(prefix) || !OLLAMA_GGUF_DIGEST_SUFFIX.test(name.slice(prefix.length))) continue;
+    const path = join(dir, name);
+    const stats = await stat(path);
+    if (stats.isFile() && (newest === undefined || stats.mtimeMs > newest.mtimeMs)) {
+      newest = { path, mtimeMs: stats.mtimeMs };
+    }
+  }
+  return newest?.path;
 }
