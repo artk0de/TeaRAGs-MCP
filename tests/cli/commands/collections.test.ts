@@ -266,4 +266,103 @@ describe("CLI 'collections'", () => {
       expect(process.exitCode).toBeUndefined();
     });
   });
+
+  describe("suggest (text output)", () => {
+    it("prints each suggestion with its include globs and a ready-to-run add command", async () => {
+      mkdirSync(join(repo, "docs"));
+      const files: string[] = [];
+      for (let i = 0; i < 12; i += 1) {
+        const file = join(repo, "docs", `page-${i}.md`);
+        writeFileSync(file, "# title\n\nbody\n");
+        files.push(file);
+      }
+
+      await runCollectionsSuggest({ project: repo, json: false }, { scanProject: async () => ({ files }) });
+
+      expect(out()).toContain("include:");
+      expect(out()).toContain("model:");
+      expect(out()).toContain("tea-rags collections add");
+      expect(out()).toContain("--type docs");
+      expect(out()).toContain("--include");
+      expect(process.exitCode).toBeUndefined();
+    });
+
+    it("says so when nothing is worth suggesting", async () => {
+      await runCollectionsSuggest({ project: repo, json: false }, { scanProject: async () => ({ files: [] }) });
+
+      expect(out()).toContain("No sub-collection to suggest.");
+    });
+
+    it("scans through the project's own app-context facade by default and cleans it up", async () => {
+      const file = join(repo, "a.md");
+      writeFileSync(file, "x\n");
+      const cleanup = vi.fn(async () => undefined);
+      const scanProject = vi.fn(async () => ({ files: [file] }));
+      vi.doMock("../../../src/bootstrap/config/index.js", () => ({ parseAppConfig: () => ({}) }));
+      vi.doMock("../../../src/bootstrap/factory.js", () => ({
+        createAppContext: vi.fn(async () => ({ scanProject, cleanup })),
+      }));
+      try {
+        await runCollectionsSuggest({ project: repo, json: true });
+      } finally {
+        vi.doUnmock("../../../src/bootstrap/config/index.js");
+        vi.doUnmock("../../../src/bootstrap/factory.js");
+      }
+
+      expect(scanProject).toHaveBeenCalledWith(repo);
+      expect(cleanup).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(out())).toHaveProperty("suggestions");
+    });
+  });
+
+  describe("yargs wiring", () => {
+    async function run(argv: string[]): Promise<void> {
+      const { default: yargs } = await import("yargs");
+      const { collectionsCommand } = await import("../../../src/cli/commands/collections.js");
+      await yargs(argv).command(collectionsCommand).fail(false).parseAsync();
+    }
+
+    it("routes list, add and remove subcommands to their runners", async () => {
+      seedParent();
+      seedChild("docs");
+
+      await run(["collections", "list", repo, "--json"]);
+      expect(JSON.parse(out())).toMatchObject({ collections: expect.any(Array) });
+
+      stdout.length = 0;
+      await run([
+        "collections",
+        "add",
+        repo,
+        "wiki",
+        "--type",
+        "docs",
+        "--description",
+        "the wiki",
+        "--include",
+        "wiki/**",
+        "--exclude",
+        "wiki/old/**",
+        "--env",
+        "EMBEDDING_MODEL=m",
+        "--json",
+      ]);
+      expect(err()).toBe("");
+      const added = JSON.parse(out()) as { next: string };
+      expect(added.next).toContain("--collection wiki");
+      expect(collectionsYml()).toContain("wiki");
+
+      stdout.length = 0;
+      await run(["collections", "remove", repo, "wiki", "--keep-data", "--json"]);
+      expect(JSON.parse(out())).toMatchObject({ name: "wiki", declarationRemoved: true, purged: false });
+      expect(process.exitCode).toBeUndefined();
+    });
+
+    it("routes suggest and reports a failure on an unknown project as exit 1", async () => {
+      await run(["collections", "suggest", join(dataDir, "nope")]);
+
+      expect(err()).toContain("collections suggest failed");
+      expect(process.exitCode).toBe(1);
+    });
+  });
 });
