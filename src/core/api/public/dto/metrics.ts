@@ -10,4 +10,10 @@ export interface IndexMetricsReadOptions {
    * project digest — declines it (bd tea-rags-mcp-o4p5l).
    */
   workingTreeMarker?: boolean;
+  /**
+   * A sub-collection of the project the path addresses — its declared name,
+   * `main` = the project's own index (the default). Resolved by the same rule
+   * every `project + collection` reader uses (bd tea-rags-mcp-0unfu).
+   */
+  collection?: string;
 }
