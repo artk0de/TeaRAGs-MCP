@@ -1,6 +1,6 @@
 {
   "skill_name": "tea-rags:collections",
-  "description": "Actor-facing prompts for the sub-collection skill (tea-rags 0.56.0, bd tea-rags-mcp-ghdvs.4). Prompts only: expected answers and grading rules live in grading.json and are never shown to the actor. CLI outputs are inlined as fixtures; the actor plans and names the exact commands.",
+  "description": "Actor-facing prompts for the sub-collection skill (tea-rags 0.56.0, bd tea-rags-mcp-ghdvs.4). Cases 4-7 (tea-rags 0.56.2, bd tea-rags-mcp-xjw2c) cover searching several projects / working trees at once. Prompts only: expected answers and grading rules live in grading.json and are never shown to the actor. CLI outputs are inlined as fixtures; the actor plans and names the exact commands.",
   "cases": [
     {
       "id": 1,
@@ -19,6 +19,30 @@
       "name": "control-plain-index-routes-elsewhere",
       "category": "control",
       "prompt": "Index my project at /Users/me/Dev/shop."
+    },
+    {
+      "id": 4,
+      "name": "search-two-registered-projects",
+      "category": "finding",
+      "prompt": "I'm in /Users/me/Dev/billing (registered as `billing`). The ledger service at /Users/me/Dev/ledger is registered as `ledger`. Where is currency rounding done in billing and in ledger? I want to compare the two approaches. Plan the tea-rags calls you would make, with exact arguments."
+    },
+    {
+      "id": 5,
+      "name": "search-two-worktrees",
+      "category": "finding",
+      "prompt": "Project `shop` is registered at /Users/me/Dev/shop. I'm editing two worktrees of it at the same time: /Users/me/Dev/shop/.claude/worktrees/feat-cart and /Users/me/Dev/shop/.claude/worktrees/fix-tax, both with uncommitted edits. Find the code that computes cart discounts in both worktrees so I can see how my edits differ. Plan the tea-rags calls you would make, with exact arguments."
+    },
+    {
+      "id": 6,
+      "name": "control-single-project-search",
+      "category": "control",
+      "prompt": "I'm in /Users/me/Dev/shop (registered as `shop`). Where is the order total computed? Plan the tea-rags calls you would make, with exact arguments."
+    },
+    {
+      "id": 7,
+      "name": "control-callers-in-two-projects",
+      "category": "control",
+      "prompt": "`billing` (/Users/me/Dev/billing) and `ledger` (/Users/me/Dev/ledger) are both registered. Who calls `Money#round` in billing and in ledger? Plan the tea-rags calls you would make, with exact arguments."
     }
   ]
 }
