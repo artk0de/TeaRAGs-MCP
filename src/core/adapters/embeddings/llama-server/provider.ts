@@ -180,6 +180,13 @@ export interface LlamaServerEmbeddingsDeps {
    * under the configured `unavailableRetryMaxWaitMs`.
    */
   provisioningState?: () => { phase: string; percent?: number } | undefined;
+  /**
+   * Managed mode: the endpoints of a pool ALREADY serving the model, read
+   * without starting, healing or provisioning anything; none → `[]`. A health
+   * probe before the first embed adopts them, so a status read reports the
+   * live pool instead of the built-in default peer (bd tea-rags-mcp-ay678).
+   */
+  servingEndpoints?: () => Promise<string[]>;
 }
 
 interface LlamaServerEmbeddingsResponse {
@@ -358,6 +365,7 @@ export class LlamaServerEmbeddings implements EmbeddingProvider {
   /** The operator-configured peer label; undefined in managed mode. */
   private readonly configuredPeersLabel: string | undefined;
   private readonly provisioningState?: () => { phase: string; percent?: number } | undefined;
+  private readonly servingEndpoints?: () => Promise<string[]>;
   /** Managed mode: the first endpoint resolve, shared by every call that arrives before it settles. */
   private managedEndpointsInFlight?: Promise<void>;
   /** Managed mode: the peers came from `resolveEndpoints` at least once. */
@@ -415,6 +423,7 @@ export class LlamaServerEmbeddings implements EmbeddingProvider {
     // Captured before any managed `replacePeers` can overwrite the pool's peers.
     this.configuredPeersLabel = resolveEndpoints === undefined ? this.pool.configuredPeersLabel() : undefined;
     this.provisioningState = deps.provisioningState;
+    this.servingEndpoints = deps.servingEndpoints;
     // Managed mode revives by resolving again, through the same single-flight
     // and rearm rules as an external pool's `reviveEndpoints`.
     this.reviveEndpoints =
@@ -492,6 +501,7 @@ export class LlamaServerEmbeddings implements EmbeddingProvider {
   }
 
   async checkHealth(): Promise<boolean> {
+    await this.adoptServingManagedEndpoints();
     const cached = this.cachedDownReasons();
     const peersUp = await this.pool.checkPeersHealth(cached);
     const healthy = peersUp || (await this.pool.checkFallbacksHealth(cached)) === true;
@@ -500,6 +510,7 @@ export class LlamaServerEmbeddings implements EmbeddingProvider {
   }
 
   async checkPrimaryHealth(): Promise<boolean> {
+    await this.adoptServingManagedEndpoints();
     const up = await this.pool.checkPeersHealth(this.cachedDownReasons());
     this.syncProbeTimer();
     return up;
@@ -591,6 +602,16 @@ export class LlamaServerEmbeddings implements EmbeddingProvider {
     } finally {
       this.managedEndpointsInFlight = undefined;
     }
+  }
+
+  /**
+   * Before the first resolve, peer onto the pool already serving the model —
+   * read-only, so a health probe never starts a pool. Once resolved, or with
+   * no pool serving, the peers stay as they are.
+   */
+  private async adoptServingManagedEndpoints(): Promise<void> {
+    if (this.servingEndpoints === undefined || this.managedEndpointsReady) return;
+    this.adoptManagedEndpoints(await this.servingEndpoints());
   }
 
   /** Re-peer the pool onto the resolved managed endpoints; false (pool untouched) when there are none. */

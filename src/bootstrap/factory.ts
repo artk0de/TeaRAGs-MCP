@@ -1310,6 +1310,11 @@ interface IngestSliceDeps {
   qdrant: QdrantManager;
   embeddings: EmbeddingProvider;
   modelGuard: EmbeddingModelGuardPort;
+  /**
+   * The provider a collection's registry stamp resolves to, undefined when no
+   * stamp names a model — what `infraHealth.embedding` describes (bd tea-rags-mcp-ay678).
+   */
+  embeddingsForCollection?: (collectionName: string) => Promise<EmbeddingProvider | undefined>;
   statsCache: StatsCache;
   collectionRegistry: CollectionRegistry;
   snapshotDir: string;
@@ -1457,6 +1462,7 @@ export async function createIngestFacade(
     healthCheckRetryDelayMs: zodConfig.embedding.tune.healthCheckRetryDelayMs,
     // Managed pool provisioning state for infraHealth (bd tea-rags-mcp-lfs8e.8).
     llamaServerPoolHealth: processLlamaServerPoolRuntime(),
+    ...(shared.embeddingsForCollection ? { embeddingsForCollection: shared.embeddingsForCollection } : {}),
   });
 }
 
@@ -2272,6 +2278,12 @@ async function createIngestSection(deps: {
     qdrant: infra.qdrant,
     embeddings: infra.embeddings,
     modelGuard: infra.modelGuard,
+    // The binding search embeds with (bd tea-rags-mcp-b91f5), name-only so a
+    // status read never waits on provider preparation; no stamp → undefined.
+    embeddingsForCollection: async (collectionName) =>
+      collectionRegistry.get(collectionName)?.embeddingModel === undefined
+        ? undefined
+        : (await collectionEmbeddings.forCollection(collectionName, { embeds: false })).embeddings,
     statsCache,
     collectionRegistry,
     snapshotDir: config.paths.snapshots,

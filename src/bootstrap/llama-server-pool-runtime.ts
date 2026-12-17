@@ -24,7 +24,8 @@ import type { EmbeddingConfig } from "../core/contracts/types/config.js";
 import type { LlamaServerPoolHealth } from "../core/contracts/types/llama-server-pool-health.js";
 import type { AppConfig } from "./config/index.js";
 
-export type LlamaServerPoolDispatcherPort = Pick<LlamaServerPoolDispatcher, "ensurePool" | "inFlight">;
+export type LlamaServerPoolDispatcherPort = Pick<LlamaServerPoolDispatcher, "ensurePool" | "inFlight"> &
+  Partial<Pick<LlamaServerPoolDispatcher, "servingEndpoints">>;
 
 /** What the process dispatcher is built over: LLAMA_SERVER_INSTANCES / _IDLE_SECONDS and the data dir. */
 export interface LlamaServerPoolDispatcherSpec {
@@ -50,6 +51,8 @@ export class LlamaServerPoolRuntime {
   private readonly port: LlamaServerPoolDispatcherPort = {
     ensurePool: async (model) => this.recordedEnsure(model),
     inFlight: (model) => this.built?.inFlight(model),
+    // A read: builds the dispatcher (no pool is touched) and records nothing (bd tea-rags-mcp-ay678).
+    servingEndpoints: async (model) => (await this.dispatcher().servingEndpoints?.(model)) ?? [],
   };
 
   constructor(private readonly deps: LlamaServerPoolRuntimeDeps) {}

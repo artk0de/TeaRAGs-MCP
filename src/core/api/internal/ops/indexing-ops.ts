@@ -176,6 +176,13 @@ export interface IndexingOpsDeps {
    */
   embeddingProducerStarvation?: Pick<CollectionRegistryPort, "readEmbeddingProducerStarvation">;
   /**
+   * The provider a collection's registry stamp resolves to — the one its
+   * searches embed with (bd tea-rags-mcp-b91f5) — or undefined when no stamp
+   * names one. `infraHealth.embedding` describes it (bd tea-rags-mcp-ay678).
+   * Omitted, undefined or failing → this slice's own `embeddings`.
+   */
+  embeddingsForCollection?: (collectionName: string) => Promise<EmbeddingProvider | undefined>;
+  /**
    * Managed llama-server pool state of the provider's model, for
    * `infraHealth.embedding.llamaServerPool` (bd tea-rags-mcp-lfs8e.8).
    * Omitted → the field is never reported.
@@ -337,6 +344,7 @@ export class IndexingOps {
   private readonly embeddingThroughputOptima?: Pick<CollectionRegistryPort, "readEmbeddingThroughputOptimum">;
   private readonly embeddingProducerStarvation?: Pick<CollectionRegistryPort, "readEmbeddingProducerStarvation">;
   private readonly llamaServerPoolHealth?: LlamaServerPoolHealthReader;
+  private readonly embeddingsForCollection?: (collectionName: string) => Promise<EmbeddingProvider | undefined>;
   private readonly languageCodeVersions?: ReadonlyMap<string, LanguageCodeVersions>;
   private readonly trajectoryVersionStamper?: TrajectoryVersionStamper;
   private readonly trajectoryAlgorithmVersions: ReadonlyMap<string, number>;
@@ -417,6 +425,7 @@ export class IndexingOps {
     this.embeddingThroughputOptima = deps.embeddingThroughputOptima;
     this.embeddingProducerStarvation = deps.embeddingProducerStarvation;
     this.llamaServerPoolHealth = deps.llamaServerPoolHealth;
+    this.embeddingsForCollection = deps.embeddingsForCollection;
     this.languageCodeVersions = deps.languageCodeVersions;
     this.trajectoryVersionStamper = deps.trajectoryVersionStamper;
     this.trajectoryAlgorithmVersions = deps.trajectoryAlgorithmVersions ?? new Map();
@@ -970,13 +979,16 @@ export class IndexingOps {
     // Started but not awaited yet: its rejection is observed in the settle below.
     collectionRequest?.catch(() => undefined);
     statusRequest.catch(() => undefined);
-    const activeProbe = this.embeddings.checkHealth().then((healthy) => ({
+    // The provider this collection is embedded with — the one search and
+    // indexing resolve for it — not this slice's process default (ay678).
+    const embeddings = await this.statusEmbeddingsFor(aliasCollectionName);
+    const activeProbe = embeddings.checkHealth().then((healthy) => ({
       healthy,
       // The endpoint this process is actually using right now — under failover
       // it differs from the configured primary, and that difference is the
       // first thing a "why was this run slow" diagnosis needs to see. Read once
       // the active probe settled, as it is the probe that can flip failover.
-      activeUrl: this.embeddings.getBaseUrl?.(),
+      activeUrl: embeddings.getBaseUrl?.(),
     }));
     // Track BOTH primary and fallback embedding endpoints. Symmetric with
     // qdrant.url tracking: the prime CLI digest reads these to show the
@@ -986,44 +998,49 @@ export class IndexingOps {
     // / persistence we want CONFIGURED primary. Omit fallbackUrl when the
     // provider does not expose a fallback (ONNX, Voyage, Ollama without
     // EMBEDDING_FALLBACK_URL).
-    const primaryUrl = this.embeddings.getPrimaryBaseUrl?.() ?? this.embeddings.getBaseUrl?.();
-    const fallbackUrl = this.embeddings.getFallbackBaseUrl?.();
+    const configuredPrimaryUrl = embeddings.getPrimaryBaseUrl?.();
+    const fallbackUrl = embeddings.getFallbackBaseUrl?.();
     // Live-probe the fallback endpoint separately — checkHealth above only
     // probes the ACTIVE endpoint, so the digest would otherwise show the
     // fallback URL with no indication of whether the backup is actually up.
-    const fallbackProbe = fallbackUrl !== undefined ? this.embeddings.checkFallbackHealth?.() : undefined;
+    const fallbackProbe = fallbackUrl !== undefined ? embeddings.checkFallbackHealth?.() : undefined;
     // Probe the CONFIGURED primary independently: `checkHealth` above reports
     // the ACTIVE endpoint (the fallback once failover flips), so the digest
     // would otherwise lose the primary's true status under failover. Only when
     // a primary url is known and the provider exposes the probe.
-    const primaryProbe = primaryUrl !== undefined ? this.embeddings.checkPrimaryHealth?.() : undefined;
+    const primaryProbe =
+      (configuredPrimaryUrl ?? embeddings.getBaseUrl?.()) !== undefined ? embeddings.checkPrimaryHealth?.() : undefined;
     // Best-effort probe of the RUNNING daemon's reported version. getServerVersion
     // swallows all errors → undefined, so this never blocks or fails get_index_status.
     const versionRequest = this.qdrant.getServerVersion();
     const [{ healthy: embeddingHealthy, activeUrl }, fallbackAvailable, primaryAvailable, qdrantVersion] =
       await Promise.all([activeProbe, fallbackProbe, primaryProbe, versionRequest]);
+    // Track BOTH primary and fallback embedding endpoints (see above). With no
+    // configured primary (a managed pool), the endpoint is read AFTER the probes:
+    // a managed provider's probe is what peers it onto the serving pool (ay678).
+    const primaryUrl = configuredPrimaryUrl ?? embeddings.getBaseUrl?.();
     // The reason is read AFTER the probes above - it is what they just recorded.
     const primaryUnavailableReason =
-      primaryAvailable === false ? this.embeddings.getPrimaryUnavailableReason?.() : undefined;
+      primaryAvailable === false ? embeddings.getPrimaryUnavailableReason?.() : undefined;
     const fallbackUnavailableReason =
-      fallbackAvailable === false ? this.embeddings.getFallbackUnavailableReason?.() : undefined;
+      fallbackAvailable === false ? embeddings.getFallbackUnavailableReason?.() : undefined;
     // What the throughput tuner last settled on for the embedding identity in
     // use right now — the run that just finished recorded it before this read.
     // Keyed exactly as the tuner keys it: provider + endpoint SET + model (y1ynz).
-    const tuneEndpointUrl = this.embeddings.getThroughputTuneEndpointUrl?.() ?? activeUrl;
+    const tuneEndpointUrl = embeddings.getThroughputTuneEndpointUrl?.() ?? activeUrl;
     const throughputTune =
       tuneEndpointUrl !== undefined
         ? this.embeddingThroughputOptima?.readEmbeddingThroughputOptimum?.(
             tuneEndpointUrl,
-            this.embeddings.getModel(),
-            this.embeddings.getProviderName(),
+            embeddings.getModel(),
+            embeddings.getProviderName(),
           )
         : undefined;
     // Whether this project's last run starved its embed stage — read from the
     // entry that run recorded (bd tea-rags-mcp-y1ynz).
     const producerStarvation = this.embeddingProducerStarvation?.readEmbeddingProducerStarvation?.(aliasCollectionName);
     // A managed pool still provisioning, retrying or failed (bd tea-rags-mcp-lfs8e.8).
-    const llamaServerPool = this.llamaServerPoolHealth?.readLlamaServerPoolHealth(this.embeddings.getModel());
+    const llamaServerPool = this.llamaServerPoolHealth?.readLlamaServerPoolHealth(embeddings.getModel());
     const infraHealth: IndexStatus["infraHealth"] = {
       qdrant: {
         available: true,
@@ -1032,7 +1049,7 @@ export class IndexingOps {
       },
       embedding: {
         available: embeddingHealthy,
-        provider: this.embeddings.getProviderName(),
+        provider: embeddings.getProviderName(),
         ...(primaryUrl !== undefined ? { url: primaryUrl } : {}),
         ...(activeUrl !== undefined ? { activeUrl } : {}),
         ...(primaryAvailable !== undefined ? { primaryAvailable } : {}),
@@ -1061,6 +1078,20 @@ export class IndexingOps {
     const status = await statusRequest;
     const residualResolution = this.residualReports.get(aliasCollectionName);
     return { ...status, infraHealth, ...(residualResolution ? { residualResolution } : {}) };
+  }
+
+  /**
+   * The provider `infraHealth.embedding` describes: the collection's registry
+   * resolution when one names a provider, else this slice's own. A resolution
+   * that fails degrades to the slice's provider — a status read never throws
+   * on it (bd tea-rags-mcp-ay678).
+   */
+  private async statusEmbeddingsFor(collectionName: string): Promise<EmbeddingProvider> {
+    try {
+      return (await this.embeddingsForCollection?.(collectionName)) ?? this.embeddings;
+    } catch {
+      return this.embeddings;
+    }
   }
 
   /** Drop all indexed data for a codebase and invalidate the model-guard cache. */

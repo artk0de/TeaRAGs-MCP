@@ -42,7 +42,8 @@ export interface EmbeddingPaths {
    * Managed llama-server pools (`llamaServerManaged`). Absent → the factory
    * builds a production dispatcher over `dataDir` on the first resolve.
    */
-  llamaServerDispatcher?: Pick<LlamaServerPoolDispatcher, "ensurePool" | "inFlight">;
+  llamaServerDispatcher?: Pick<LlamaServerPoolDispatcher, "ensurePool" | "inFlight"> &
+    Partial<Pick<LlamaServerPoolDispatcher, "servingEndpoints">>;
 }
 
 /* v8 ignore start -- fallback for backward compat when DI paths not provided */
@@ -101,7 +102,7 @@ function managedPoolEndpoints(
   model: string,
   config: EmbeddingConfig,
   paths: EmbeddingPaths | undefined,
-): Pick<LlamaServerEmbeddingsDeps, "resolveEndpoints" | "provisioningState"> {
+): Pick<LlamaServerEmbeddingsDeps, "resolveEndpoints" | "provisioningState" | "servingEndpoints"> {
   const injected = paths?.llamaServerDispatcher;
   const buildDispatcher = injected === undefined ? productionDispatcherBuilder(config, paths) : () => injected;
   let dispatcher = injected;
@@ -111,6 +112,11 @@ function managedPoolEndpoints(
       return (await dispatcher.ensurePool(model)).endpoints;
     },
     provisioningState: () => dispatcher?.inFlight(model),
+    // Read-only: a dispatcher without the read reports no serving pool (bd tea-rags-mcp-ay678).
+    servingEndpoints: async () => {
+      dispatcher ??= buildDispatcher();
+      return (await dispatcher.servingEndpoints?.(model)) ?? [];
+    },
   };
 }
 
@@ -118,7 +124,7 @@ function managedPoolEndpoints(
 function productionDispatcherBuilder(
   config: EmbeddingConfig,
   paths: EmbeddingPaths | undefined,
-): () => Pick<LlamaServerPoolDispatcher, "ensurePool" | "inFlight"> {
+): () => NonNullable<EmbeddingPaths["llamaServerDispatcher"]> {
   const { dataDir } = paths ?? fallbackPaths();
   if (dataDir === undefined) throw new ConfigValueMissingError("dataDir", "TEA_RAGS_DATA_DIR");
   return () =>
