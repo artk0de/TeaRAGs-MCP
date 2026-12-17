@@ -217,6 +217,15 @@ signal, scoped by `source` / `test` and by language:
 building custom filters. The labels (`low`, `typical`, `high`, `extreme`) map to
 p25/p50/p75/p95 of your project's distribution.
 
+**Sub-collections:** a project carved into
+[sub-collections](./collections) keeps separate stats per collection. Pass
+`collection: "<name>"` next to `project` / `path` to read one sub-collection's
+thresholds; `main` (the default) is the project's own index. An undeclared name
+fails with `INPUT_UNKNOWN_SUB_COLLECTION`. A list or `*` is refused — metrics
+describe one collection, so call once per collection. The project metrics
+resource takes the same selector:
+`tea-rags://project/<alias>/metrics?collection=<name>`.
+
 ### `clear_index`
 
 Deletes the entire collection. Irreversible. Use before changing embedding

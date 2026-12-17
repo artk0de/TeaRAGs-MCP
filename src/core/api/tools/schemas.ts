@@ -185,11 +185,6 @@ export const ClearIndexSchema = {
   project: projectField(),
 };
 
-export const GetIndexMetricsSchema = {
-  path: z.string().optional().describe(PROJECT_OR_PATH_HINT),
-  project: projectField(),
-};
-
 // FindSymbolSchema is dynamic (needs rerank presets) — see createSearchSchemas()
 
 // ---------------------------------------------------------------------------
@@ -203,6 +198,21 @@ export const SINGLE_COLLECTION_ONLY_MESSAGE =
 /** The rejection a single-collection tool answers a `project` / `path` list with (bd tea-rags-mcp-xjw2c). */
 export const SINGLE_PROJECT_ONLY_MESSAGE =
   "this tool reads one project — a project or path list is federated search (semantic_search, hybrid_search, find_symbol)";
+
+/**
+ * `get_index_metrics`: metrics describe ONE collection, so `collection` is a
+ * single sub-collection name of the addressed project (bd tea-rags-mcp-0unfu);
+ * a list is refused like the single-collection search tools refuse it.
+ */
+export const GetIndexMetricsSchema = {
+  // The read resolves `path` through resolveWorkingTree, like every triad-addressed tool.
+  path: z.string().optional().describe(WORKING_TREE_PATH_HINT),
+  project: projectField(),
+  collection: z
+    .string({ error: SINGLE_COLLECTION_ONLY_MESSAGE })
+    .optional()
+    .describe("Sub-collection of project/path whose stats to read (main = default)."),
+};
 
 /**
  * Collection/path/project fields of the single-collection search tools

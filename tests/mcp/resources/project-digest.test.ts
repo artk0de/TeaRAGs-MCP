@@ -177,7 +177,7 @@ describe("tea-rags://project/{alias}/digest template", () => {
     expect(templates.map((template) => template.uriTemplate)).toEqual(
       expect.arrayContaining([
         "tea-rags://project/{alias}/digest{?view}",
-        "tea-rags://project/{alias}/metrics{?language,section}",
+        "tea-rags://project/{alias}/metrics{?language,section,collection}",
       ]),
     );
   });

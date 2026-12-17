@@ -139,9 +139,12 @@ export function registerStatusTools(server: McpServer, deps: { app: App; registe
       inputSchema: schemas.GetIndexMetricsSchema,
       annotations: { readOnlyHint: true },
     },
-    async ({ path: pathArg, project }) => {
+    async ({ path: pathArg, project, collection }) => {
       const path = await resolvePathFromProject({ path: pathArg, project }, app);
-      const metrics = await app.getIndexMetrics(path);
+      // A sub-collection selector reads that collection's stats (bd tea-rags-mcp-0unfu).
+      const metrics = await (collection === undefined
+        ? app.getIndexMetrics(path)
+        : app.getIndexMetrics(path, { collection }));
       return formatMcpResponse(metrics);
     },
   );

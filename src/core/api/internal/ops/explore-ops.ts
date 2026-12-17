@@ -104,7 +104,12 @@ import {
 } from "../../public/dto/index.js";
 import { ContainsUnavailableError, InvalidParameterError } from "../../public/index.js";
 import type { CollectionEmbeddingBinding, CollectionEmbeddingsResolver } from "../collection-embeddings.js";
-import { resolveIndexedWorkingTree, resolveWorkingTree } from "../collection-resolver.js";
+import {
+  resolveBaseIndexEntry,
+  resolveCollection,
+  resolveIndexedWorkingTree,
+  resolveWorkingTree,
+} from "../collection-resolver.js";
 import type { IndexHistoryAnchorResolver } from "../infra/index-history-anchor.js";
 import { leaseWorkingTreeGraphReads, releaseWorkingTreeGraphLease } from "../infra/working-tree-graph-read.js";
 import { explainEmptySearch } from "./empty-search-explanation.js";
@@ -781,7 +786,8 @@ export class ExploreOps {
     // caller that pre-canonicalizes turns that miss into a hash, and the same
     // project then answers with one collection through a search and another
     // through this call.
-    const workingTree = resolveWorkingTree(this.collectionRegistry, { collection, path });
+    const addressed = collection ?? this.subCollectionOf(path, options?.collection);
+    const workingTree = resolveWorkingTree(this.collectionRegistry, { collection: addressed, path });
     const { collectionName } = workingTree.baseIndex;
     // Every read answer carries the marker (bd tea-rags-mcp-xi2r9, live probe
     // P2-4): the metrics describe the INDEX, and the marker says how far the
@@ -795,6 +801,21 @@ export class ExploreOps {
       await (this.enrichmentHealthFrameForPath?.(path) ?? []),
     );
     return workingTreeView ? { ...metrics, workingTree: (await workingTreeView).marker } : metrics;
+  }
+
+  /**
+   * The collection a sub-collection `selector` names next to `path` (bd
+   * tea-rags-mcp-0unfu). The path resolves to its base index first — a worktree
+   * reads its repository's entry — and the selector is then read against that
+   * entry by `resolveCollection`, the rule every `project + collection` reader
+   * shares: `main` → the project's own, a declared name → that child, `*` and an
+   * undeclared name → their typed errors. No selector → none.
+   */
+  private subCollectionOf(path: string, selector: string | undefined): string | undefined {
+    if (selector === undefined) return undefined;
+    const project = resolveBaseIndexEntry(this.collectionRegistry, path);
+    return resolveCollection(this.collectionRegistry, { collection: selector, path: project?.path ?? path })
+      .collectionName;
   }
 
   /**

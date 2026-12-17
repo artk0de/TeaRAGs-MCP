@@ -27,7 +27,8 @@ export function formatProjectMetrics(data: ProjectDigestData, query: ProjectMetr
   const { languages, primaries } = languageSplit(data.metrics);
   const selected = query.language ? [query.language] : primaries;
   const signals = (data.metrics?.signals ?? {}) as Record<string, LanguageSignals>;
-  const blocks: string[][] = [[`# tea-rags metrics — ${data.projectName ?? data.path}`]];
+  const scope = query.collection === undefined ? "" : ` · collection ${query.collection}`;
+  const blocks: string[][] = [[`# tea-rags metrics — ${data.projectName ?? data.path}${scope}`]];
 
   if (sections.has("thresholds")) {
     for (const language of selected) {

@@ -30,8 +30,10 @@ export interface ProjectDigestData {
   collections?: CollectionCatalogRow[];
 }
 
-/** Narrowing of the metrics resource: one language, a subset of sections. */
+/** Narrowing of the metrics resource: one language, a subset of sections, one sub-collection. */
 export interface ProjectMetricsQuery {
   language?: string;
   section?: string[];
+  /** Sub-collection whose metrics are read (bd tea-rags-mcp-0unfu); absent = the project's own. */
+  collection?: string;
 }

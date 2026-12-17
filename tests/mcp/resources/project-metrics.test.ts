@@ -105,6 +105,8 @@ describe("tea-rags://project/{alias}/metrics template", () => {
 
     const templates = (await session.listResourceTemplates()).filter((t) => t.uriTemplate.includes("/metrics"));
 
-    expect(templates.map((t) => t.uriTemplate)).toEqual(["tea-rags://project/{alias}/metrics{?language,section}"]);
+    expect(templates.map((t) => t.uriTemplate)).toEqual([
+      "tea-rags://project/{alias}/metrics{?language,section,collection}",
+    ]);
   });
 });
