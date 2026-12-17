@@ -256,7 +256,9 @@ Pass `project` (or `path`) together with `collection: "<name>"`:
 
 `group: "<name>"` searches a [group](#groups) instead. Without `collection` it
 targets each member's `main`; with names it targets those names in every member
-and skips members that lack one. `group` excludes `project` and `path`.
+and skips members that lack one. `group` excludes `project` and `path`. On the
+federated tools `project` and `path` can also be lists; see
+[ad-hoc groups](#ad-hoc-groups-project-or-path-as-a-list).
 
 An unknown name throws `UnknownSubCollectionError`, listing `main` and the
 registered child names. A list or `*` without `project`, `path` or `group`
@@ -340,6 +342,52 @@ so a search can span several repositories.
 
 A member alias that is no longer registered shows up in `degraded` with code
 `PROJECT_NOT_REGISTERED`; the other members still answer.
+
+### Ad-hoc groups: `project` or `path` as a list
+
+`semantic_search`, `hybrid_search` and `find_symbol` also take `project` as a
+list of aliases, or `path` as a list of working trees. This works like a group
+that you never register:
+
+```json
+{ "project": ["shop-backend", "shop-frontend"], "query": "checkout total" }
+```
+
+```json
+{ "path": ["/src/shop-backend", "/src/wt/shop-frontend-fix"], "query": "checkout total" }
+```
+
+| Param            | Each element resolves to                                                                                    | Each target reads                 |
+| ---------------- | ----------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| `project: [...]` | the registered alias                                                                                        | the project's registered root     |
+| `path: [...]`    | the index that path alone would address (an unregistered linked worktree reads its repository's index)     | that path, as its working tree    |
+
+`collection` combines with either list the way it combines with `group`.
+Without it, each project's `main` is searched. `*` searches main plus every
+child of each project. With names, each project that declares a name is
+searched for it, and a project that does not declare it is skipped.
+
+Rules:
+
+- A list of one element behaves exactly like the scalar.
+- `project: [...]` and `path: [...]` exclude each other, and a list in one
+  excludes any value in the other. `group` excludes both.
+- An unregistered alias in `project: [...]` throws `ProjectNotRegisteredError`
+  (listing the registered aliases). A group member reports the same error in
+  `degraded` instead. The list was typed in this call, so the call fails fast.
+- A path in `path: [...]` that no registered project claims throws
+  `InvalidParameterError` naming that path.
+- The same project, collection and tree named twice is searched once.
+- An empty list is refused. A list is explicit addressing, so the server's
+  working directory is never added as an implicit `path`.
+- `search_code`, `rank_chunks`, `find_similar` and the graph tools refuse a
+  list and name the federated tools.
+
+Use `group` for a set of projects you search together repeatedly; the name
+documents the set and lives in the registry. Use `project: [...]` for a
+one-off combination. Use `path: [...]` when the trees matter, for example two
+worktrees whose uncommitted edits should be searched rather than the
+registered checkouts.
 
 ## CLI Commands
 

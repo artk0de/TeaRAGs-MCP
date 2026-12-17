@@ -118,14 +118,24 @@ export class FederatedExploreOps {
   }
 }
 
-/** One target's single-collection request: its collection, the caller's checkout or the project root, no group. */
+/**
+ * One target's single-collection request: its collection, its tree (the target's
+ * own, else the caller's checkout, else the project root), no group and no
+ * `project` / `path` list (bd tea-rags-mcp-xjw2c).
+ */
 function targetRequest<Request extends CollectionIdentifier>(
   request: WithCollectionSelector<Request>,
   target: FederatedSearchTarget,
 ): Request {
-  const { group: _group, collection: _collection, ...rest } = request;
-  // A request without `group` addressed one project, so its `path` is a checkout of every target.
-  return { ...rest, collection: target.collectionName, path: request.path ?? target.path } as unknown as Request;
+  const { group: _group, collection: _collection, project, path, ...rest } = request;
+  // A scalar `path` beside one project is a checkout of every target; a list carries one tree per target.
+  const callerTree = typeof path === "string" ? path : undefined;
+  return {
+    ...rest,
+    ...(typeof project === "string" ? { project } : {}),
+    collection: target.collectionName,
+    path: target.workingTreePath ?? callerTree ?? target.path,
+  } as unknown as Request;
 }
 
 function errorSummaryOf(error: unknown): FederatedTargetDegradation["error"] {

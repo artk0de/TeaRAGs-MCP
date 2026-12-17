@@ -15,6 +15,7 @@ import { validatePathSync } from "../../adapters/filesystem/path-canonicalizatio
 import { findGitToplevel, resolveGitCommonDir } from "../../adapters/vcs/index.js";
 import {
   ALL_COLLECTIONS_SELECTOR,
+  type AddressListSelector,
   type CollectionSelector,
   type FederatedSearchTarget,
   type FederatedTargetDegradation,
@@ -178,16 +179,17 @@ function projectAliasOf(entry: CollectionEntry): string {
 
 /** `resolveSearchTargets` input: the request's addressing fields. */
 export interface SearchTargetInput {
-  project?: string;
-  path?: string;
+  project?: AddressListSelector;
+  path?: AddressListSelector;
   group?: string;
   collection?: CollectionSelector;
 }
 
 /**
- * What a search request addresses: one collection (handed unchanged to the
- * single-collection pipeline, {@link resolveCollection} rewrites a child
- * name), or a federated set of targets plus the group members that failed.
+ * What a search request addresses: one collection (handed to the
+ * single-collection pipeline with `input`'s scalar `project` / `path` — a list
+ * of one is normalized to its element; {@link resolveCollection} rewrites a
+ * child name), or a federated set of targets plus the group members that failed.
  */
 export type SearchTargetResolution =
   | { kind: "single"; input: ResolveInput }
@@ -200,19 +202,106 @@ export type SearchTargetResolution =
  * type-prunable ones); named collections are `explicit: true`. A group member
  * lacking a named collection is skipped; a member no longer registered is a
  * `degraded` entry carrying the original error.
+ *
+ * A `project` or `path` list (bd tea-rags-mcp-xjw2c) is an ad-hoc group — see
+ * {@link projectListSearchTargets} / {@link pathListSearchTargets}; a list of
+ * one is the scalar request.
  */
 export function resolveSearchTargets(
   registry: RegistryLookup,
   groups: ProjectGroupLookup,
   input: SearchTargetInput,
 ): SearchTargetResolution {
-  const { project, path, group, collection } = input;
+  const { group, collection } = input;
   if (group !== undefined) {
-    if (project !== undefined || path !== undefined) {
-      throw new InvalidParameterError("group", "group excludes project and path");
+    if (input.project !== undefined || input.path !== undefined) {
+      throw new InvalidParameterError("group", "group excludes project and path (one or a list)");
     }
     return groupSearchTargets(registry, groups, group, collection);
   }
+  const projects = addressListOf("project", input.project);
+  const paths = addressListOf("path", input.path);
+  if (projects !== undefined && projects.length > 1) {
+    if (paths !== undefined) {
+      throw new InvalidParameterError("path", "a project list excludes path — each project is read at its root");
+    }
+    return projectListSearchTargets(registry, projects, collection);
+  }
+  if (paths !== undefined && paths.length > 1) {
+    if (projects !== undefined) {
+      throw new InvalidParameterError("project", "a path list excludes project — each path names its own project");
+    }
+    return pathListSearchTargets(registry, paths, collection);
+  }
+  return singleProjectSearchTargets(registry, { project: projects?.[0], path: paths?.[0], collection });
+}
+
+/** One addressing field as a list; an empty list addresses nothing and is refused. */
+function addressListOf(
+  field: "project" | "path",
+  value: AddressListSelector | undefined,
+): readonly string[] | undefined {
+  if (value === undefined) return undefined;
+  const list = typeof value === "string" ? [value] : value;
+  if (list.length === 0) throw new InvalidParameterError(field, "an empty list addresses nothing");
+  return list;
+}
+
+/**
+ * A `project` list: each alias's targets as a group member's (`*`, names, main),
+ * read at its registered root. Unlike a group member, an unregistered alias
+ * fails the call — the caller typed it now.
+ */
+function projectListSearchTargets(
+  registry: RegistryLookup,
+  aliases: readonly string[],
+  collection: CollectionSelector | undefined,
+): SearchTargetResolution {
+  const targets = aliases.flatMap((alias) => {
+    const entry = registry.findByName(alias);
+    if (!entry) throw new ProjectNotRegisteredError(alias, registeredAliases(registry));
+    return projectSearchTargets(registry, entry, collection, false);
+  });
+  return { kind: "federated", targets: distinctSearchTargets(targets), degraded: [] };
+}
+
+/**
+ * A `path` list: each working tree resolves its index as a single `path` does
+ * ({@link resolveBaseIndexEntry} — an unregistered linked worktree reads its
+ * repository's entry), and every target of that project carries the tree.
+ */
+function pathListSearchTargets(
+  registry: RegistryLookup,
+  paths: readonly string[],
+  collection: CollectionSelector | undefined,
+): SearchTargetResolution {
+  const targets = paths.flatMap((workingTreePath) => {
+    const entry = resolveBaseIndexEntry(registry, workingTreePath);
+    if (!entry) {
+      throw new InvalidParameterError("path", `no registered project at '${workingTreePath}' — a path list needs one`);
+    }
+    return projectSearchTargets(registry, entry, collection, false).map((target) => ({ ...target, workingTreePath }));
+  });
+  return { kind: "federated", targets: distinctSearchTargets(targets), degraded: [] };
+}
+
+/** One target per collection and working tree, first occurrence kept. */
+function distinctSearchTargets(targets: readonly FederatedSearchTarget[]): FederatedSearchTarget[] {
+  const seen = new Set<string>();
+  return targets.filter((target) => {
+    const tree = target.workingTreePath === undefined ? "" : resolve(target.workingTreePath);
+    const key = `${target.collectionName}\0${tree}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function singleProjectSearchTargets(
+  registry: RegistryLookup,
+  input: { project?: string; path?: string; collection?: CollectionSelector },
+): SearchTargetResolution {
+  const { project, path, collection } = input;
   if (collection === undefined || isSingleCollectionName(collection)) {
     return { kind: "single", input: { project, path, collection } };
   }

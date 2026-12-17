@@ -19,7 +19,9 @@ const MAX_INTERPRETING_TOOL_DESCRIPTION = 600;
 const MAX_ADDRESS_HINT = 60;
 // 4000 → 4143 (2026-12-17, bd tea-rags-mcp-a9b3): `collection` became name | list | `*` and
 // `group` arrived — federated sub-collection search (spec §6). A needed param raises the cap.
-const MAX_HYBRID_SEARCH_INPUT_SCHEMA_CHARS = 4143;
+// 4143 → 4326 (2026-12-17, bd tea-rags-mcp-xjw2c): `project` / `path` became one | list — an
+// ad-hoc group of aliases or working trees. A needed param raises the cap.
+const MAX_HYBRID_SEARCH_INPUT_SCHEMA_CHARS = 4326;
 // 2050 → 2085 (2026-11-26): the rerank union gained its third arm, the JSON-encoded object
 // as a string (`{"type":"string","pattern":"^\\s*\\{"}`), without which ZCode refuses a
 // custom weight set on the client before the call leaves. A needed arm raises the cap.
@@ -27,7 +29,8 @@ const MAX_HYBRID_SEARCH_INPUT_SCHEMA_CHARS = 4143;
 // (string | 1-5 strings) + `ignoreCase` and one description line naming the mode — the
 // grep -> read chain the GruntWorx threads pay 8–15 times per thread. A needed param raises the cap.
 // 2410 → 2594 (2026-12-17, bd tea-rags-mcp-a9b3): same `collection` selector + `group` as hybrid_search.
-const MAX_FIND_SYMBOL_INPUT_SCHEMA_CHARS = 2594;
+// 2594 → 2777 (2026-12-17, bd tea-rags-mcp-xjw2c): same `project` / `path` lists as hybrid_search.
+const MAX_FIND_SYMBOL_INPUT_SCHEMA_CHARS = 2777;
 const MAX_FIND_SYMBOL_DESCRIPTION_CHARS = 811;
 
 describe("tool description diet (real tools/list, codegraph ON)", () => {

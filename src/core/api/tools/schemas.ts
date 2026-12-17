@@ -52,12 +52,13 @@ const coerceBoolean = () => z.preprocess((v) => (typeof v === "string" ? v === "
  */
 export const PROJECT_ALIAS_HINT = "Alias from list_projects/prime; pass every call.";
 
-export const projectField = () =>
+/** One project alias; `typeError` replaces the message a non-string (a list) gets. */
+const projectAlias = (typeError?: string) =>
   z
-    .string()
-    .regex(PROJECT_NAME_RE, `Project name must match ${PROJECT_NAME_RE.source}`)
-    .optional()
-    .describe(PROJECT_ALIAS_HINT);
+    .string(typeError === undefined ? undefined : { error: typeError })
+    .regex(PROJECT_NAME_RE, `Project name must match ${PROJECT_NAME_RE.source}`);
+
+export const projectField = () => projectAlias().optional().describe(PROJECT_ALIAS_HINT);
 
 /**
  * `path` hint for every read tool addressed by the { collection, project, path }
@@ -199,6 +200,10 @@ export const GetIndexMetricsSchema = {
 export const SINGLE_COLLECTION_ONLY_MESSAGE =
   "this tool reads one collection — a list or * is federated search (semantic_search, hybrid_search, find_symbol)";
 
+/** The rejection a single-collection tool answers a `project` / `path` list with (bd tea-rags-mcp-xjw2c). */
+export const SINGLE_PROJECT_ONLY_MESSAGE =
+  "this tool reads one project — a project or path list is federated search (semantic_search, hybrid_search, find_symbol)";
+
 /**
  * Collection/path/project fields of the single-collection search tools
  * (search_code, rank_chunks, find_similar): a list is refused. Mirrors the {@link CollectionIdentifier} DTO
@@ -210,14 +215,15 @@ function singleCollectionPathFields() {
       .string({ error: SINGLE_COLLECTION_ONLY_MESSAGE })
       .optional()
       .describe("With project/path: sub-collection name (main = default); alone: raw collection."),
-    project: projectField(),
-    path: z.string().optional().describe(WORKING_TREE_PATH_HINT),
+    project: projectAlias(SINGLE_PROJECT_ONLY_MESSAGE).optional().describe(PROJECT_ALIAS_HINT),
+    path: z.string({ error: SINGLE_PROJECT_ONLY_MESSAGE }).optional().describe(WORKING_TREE_PATH_HINT),
   };
 }
 
 /**
  * {@link singleCollectionPathFields} for the federated search tools: `collection`
- * also takes a list or `*`, and `group` addresses a project group (spec §6).
+ * also takes a list or `*`, `group` addresses a project group (spec §6), and
+ * `project` / `path` take a list — an ad-hoc group (bd tea-rags-mcp-xjw2c).
  */
 function collectionPathFields() {
   return {
@@ -226,6 +232,14 @@ function collectionPathFields() {
       .union([z.string(), z.array(z.string()).min(1)])
       .optional()
       .describe("Sub-collection name, list or * (all) with project/path/group; alone: raw."),
+    project: z
+      .union([projectAlias(), z.array(projectAlias()).min(1)])
+      .optional()
+      .describe("Alias(es) from list_projects/prime; list = ad-hoc group."),
+    path: z
+      .union([z.string(), z.array(z.string()).min(1)])
+      .optional()
+      .describe(WORKING_TREE_PATH_HINT),
     group: z.string().optional().describe("Project group; excludes project, path."),
   };
 }

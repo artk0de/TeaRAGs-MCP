@@ -12,6 +12,12 @@ export const ALL_COLLECTIONS_SELECTOR = "*";
 /** A sub-collection selector: one name, a list, or `*`. */
 export type CollectionSelector = string | readonly string[];
 
+/**
+ * A federated search's `project` / `path`: one, or a list — an ad-hoc group of
+ * aliases or of working trees (bd tea-rags-mcp-xjw2c).
+ */
+export type AddressListSelector = string | readonly string[];
+
 /** One resolved search target of a federated call. */
 export interface FederatedSearchTarget {
   /** Project alias. */
@@ -22,6 +28,12 @@ export interface FederatedSearchTarget {
   collectionName: string;
   /** Registered project root. */
   path: string;
+  /**
+   * The caller's working tree for THIS target — set when the request named one
+   * tree per project (`path: [..]`, bd tea-rags-mcp-xjw2c). Absent → the
+   * request's own `path`, else {@link path}.
+   */
+  workingTreePath?: string;
   type: CollectionContentType;
   /** Named by the caller (never pruned) vs reached through `*` / a group. */
   explicit: boolean;

@@ -40,11 +40,13 @@ interface AddressedToolConfig {
  * Params that name a target on their own. `group` is one (it excludes `path`, so
  * the cwd must not be added — bd tea-rags-mcp-a9b3); `collection` is one only as
  * a raw Qdrant name — `*` and a list select sub-collections of a project, so the
- * cwd still names that project.
+ * cwd still names that project. A non-empty `project` / `path` LIST is one too:
+ * an ad-hoc group whose every target has its own tree (bd tea-rags-mcp-xjw2c).
  */
 const ADDRESSING_KEYS = ["project", "path", "collection", "group"] as const;
 
 function addressesOnItsOwn(key: (typeof ADDRESSING_KEYS)[number], value: unknown): boolean {
+  if (Array.isArray(value)) return (key === "project" || key === "path") && value.length > 0;
   if (typeof value !== "string" || value === "") return false;
   return !(key === "collection" && value === ALL_COLLECTIONS_SELECTOR);
 }

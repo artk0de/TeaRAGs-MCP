@@ -132,7 +132,7 @@ export class ExploreFacade {
   async semanticSearch(request: WithCollectionSelector<SemanticSearchRequest>): Promise<ExploreResponse> {
     const resolution = this.searchTargetsOf(request);
     if (resolution.kind === "federated") return this.federatedExploreOps.semanticSearch(request, resolution);
-    return this.exploreOps.semanticSearch(singleCollectionRequest(request));
+    return this.exploreOps.semanticSearch(singleCollectionRequest(request, resolution));
   }
 
   /**
@@ -143,10 +143,11 @@ export class ExploreFacade {
   withRequestScope(scope: ExploreRequestScope): Pick<ExploreFacade, "semanticSearch"> {
     return {
       semanticSearch: async (request) => {
-        if (this.searchTargetsOf(request).kind === "federated") {
+        const resolution = this.searchTargetsOf(request);
+        if (resolution.kind === "federated") {
           throw new CollectionListNotSupportedError("semantic_search");
         }
-        return this.exploreOps.semanticSearch(singleCollectionRequest(request), scope);
+        return this.exploreOps.semanticSearch(singleCollectionRequest(request, resolution), scope);
       },
     };
   }
@@ -154,7 +155,7 @@ export class ExploreFacade {
   async hybridSearch(request: WithCollectionSelector<HybridSearchRequest>): Promise<ExploreResponse> {
     const resolution = this.searchTargetsOf(request);
     if (resolution.kind === "federated") return this.federatedExploreOps.hybridSearch(request, resolution);
-    return this.exploreOps.hybridSearch(singleCollectionRequest(request));
+    return this.exploreOps.hybridSearch(singleCollectionRequest(request, resolution));
   }
 
   async rankChunks(request: RankChunksRequest): Promise<ExploreResponse> {
@@ -175,7 +176,7 @@ export class ExploreFacade {
     validateFindSymbolRequest(request as FindSymbolRequest);
     const resolution = this.searchTargetsOf(request);
     if (resolution.kind === "federated") return this.federatedExploreOps.findSymbol(request, resolution);
-    return this.exploreOps.findSymbol(singleCollectionRequest(request));
+    return this.exploreOps.findSymbol(singleCollectionRequest(request, resolution));
   }
 
   /** `collection`, when given, is the index read — the resolver's priority (collection > path). */
@@ -200,11 +201,21 @@ export class ExploreFacade {
 
 /**
  * A request `resolveSearchTargets` resolved `single`: its `collection` is one
- * name and `group` is absent, so it is the single-collection request as is —
- * `resolveCollection` rewrites a child name downstream.
+ * name and `group` is absent, so it is the single-collection request with the
+ * resolution's scalar `project` / `path` (a list of one is its element, bd
+ * tea-rags-mcp-xjw2c) — `resolveCollection` rewrites a child name downstream.
  */
-function singleCollectionRequest<Request extends CollectionRef>(request: WithCollectionSelector<Request>): Request {
-  return request as unknown as Request;
+function singleCollectionRequest<Request extends CollectionRef>(
+  request: WithCollectionSelector<Request>,
+  resolution: Extract<SearchTargetResolution, { kind: "single" }>,
+): Request {
+  const { project: _project, path: _path, ...rest } = request;
+  const { project, path } = resolution.input;
+  return {
+    ...rest,
+    ...(project !== undefined ? { project } : {}),
+    ...(path !== undefined ? { path } : {}),
+  } as unknown as Request;
 }
 
 /** Addresses one find_symbol batch may carry. */
