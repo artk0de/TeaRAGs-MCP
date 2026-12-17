@@ -1,4 +1,5 @@
 import type { QdrantAliasAdmin, QdrantCollectionCatalog } from "../../../adapters/qdrant/ports.js";
+import { MIGRATION_COLLECTION_SUFFIX } from "../../../contracts/index.js";
 import type { PhysicalCollectionName } from "../../../contracts/types/collection-identity.js";
 import type { CollectionEntry } from "../../../contracts/types/registry.js";
 import { resolvePhysicalCollection } from "../../../primitives/ids/index.js";
@@ -117,7 +118,40 @@ function describe(err: unknown): string {
 export class CollectionFootprintPurger {
   constructor(private readonly deps: CollectionFootprintPurgerDeps) {}
 
+  /**
+   * The collection's footprint, and its `<logical>_migrations` companion's when
+   * Qdrant still holds one (bd 2ji26): the companion's `_vN` generations never
+   * match `^<logical>(_v\d+)?$`, so without this the owner's purge left a live
+   * migration-scope collection behind with nothing to claim it. One report: the
+   * companion's removals and failures are folded into the owner's.
+   */
   async purge(input: CollectionPurgeInput): Promise<CollectionPurgeReport> {
+    const report = await this.purgeCollection(input);
+    if (input.logicalName.endsWith(MIGRATION_COLLECTION_SUFFIX)) return report;
+    const companion = `${input.logicalName}${MIGRATION_COLLECTION_SUFFIX}`;
+    if (!(await this.hasQdrantFootprint(companion))) return report;
+    const companionReport = await this.purgeCollection({ logicalName: companion });
+    return {
+      ...report,
+      qdrantCollections: [...report.qdrantCollections, ...companionReport.qdrantCollections],
+      codegraphDatabases: [...report.codegraphDatabases, ...companionReport.codegraphDatabases],
+      clearedStores: [...new Set([...report.clearedStores, ...companionReport.clearedStores])],
+      failures: [...report.failures, ...companionReport.failures],
+    };
+  }
+
+  /** Whether Qdrant holds an alias or a `^<logical>(_v\d+)?$` collection; an unreadable Qdrant answers no. */
+  private async hasQdrantFootprint(logical: string): Promise<boolean> {
+    const pattern = new RegExp(`^${escapeRegExp(logical)}(?:_v\\d+)?$`);
+    try {
+      if ((await this.deps.qdrant.listCollections()).some((name) => pattern.test(name))) return true;
+      return (await this.deps.qdrant.aliases.listAliases()).some((a) => a.aliasName === logical);
+    } catch {
+      return false;
+    }
+  }
+
+  private async purgeCollection(input: CollectionPurgeInput): Promise<CollectionPurgeReport> {
     const logical = input.logicalName;
     const failures: CollectionPurgeFailure[] = [];
 

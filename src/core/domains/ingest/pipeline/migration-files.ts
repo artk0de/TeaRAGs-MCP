@@ -1,6 +1,8 @@
 import { readdir } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 
+import { MIGRATION_COLLECTION_SUFFIX } from "../../../contracts/constants.js";
+
 /**
  * The code scanner's exclusion verdict (`FileScanner#exclusionOf`), loaded for
  * the discovery root (`FileScanner#loadIgnorePatterns` already ran). Migration
@@ -14,7 +16,7 @@ export interface MigrationDirectoryExclusion {
 }
 
 export function migrationCollectionName(codeCollection: string): string {
-  return `${codeCollection}_migrations`;
+  return `${codeCollection}${MIGRATION_COLLECTION_SUFFIX}`;
 }
 
 export function isMigrationPath(filePath: string): boolean {

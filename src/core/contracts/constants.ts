@@ -56,3 +56,13 @@ export const DEFAULT_PAYLOAD_WRITE_BARRIER_BUDGET_MS = 600_000;
  * footprint census attributes it to `<alias>` — three layers naming one entry.
  */
 export const FIRST_INDEX_RESUME_DIR_SUFFIX = ".resume";
+
+/**
+ * Suffix of a code collection's Rails migration-scope companion:
+ * `<logical><suffix>` is its own aliased Qdrant collection with its own
+ * snapshot (bd nplgm). Ingest names it (`migrationCollectionName`), the
+ * footprint purge removes it with its owner, and the footprint census counts it
+ * as part of a live owner's footprint (bd 2ji26) — three layers naming one
+ * collection.
+ */
+export const MIGRATION_COLLECTION_SUFFIX = "_migrations";
