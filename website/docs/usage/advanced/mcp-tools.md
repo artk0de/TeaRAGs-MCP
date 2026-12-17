@@ -34,6 +34,9 @@ they differ in output format and retrieval method.
 
 See [Query Modes](./query-modes) for full parameter reference.
 
+`semantic_search`, `hybrid_search` and `find_symbol` can also query several
+indexes at once; see [Federated search](./federated-search).
+
 ## Rank & Lookup
 
 Tools that do NOT use vector similarity — direct lookup by metadata or structural
