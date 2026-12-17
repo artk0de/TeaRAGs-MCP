@@ -114,6 +114,16 @@ export class LlamaServerPoolDispatcher {
     return ensure;
   }
 
+  /**
+   * Endpoints of the recorded pool for `model` when every instance accepts a
+   * connection; none otherwise. Read-only — never starts, heals or provisions,
+   * so a status probe can name the live pool (bd tea-rags-mcp-ay678).
+   */
+  async servingEndpoints(model: string): Promise<string[]> {
+    const serving = await this.servingRecord(model);
+    return serving === undefined ? [] : this.deps.pools.endpointsFor(serving);
+  }
+
   /** Phase of an ensure in flight in THIS process, for LlamaServerPoolProvisioningError and infraHealth. */
   inFlight(model: string): LlamaServerPoolEnsureProgress | undefined {
     const progress = this.progress.get(model);

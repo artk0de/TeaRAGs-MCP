@@ -85,6 +85,8 @@ export interface IngestFacadeDeps {
   collectionRegistry?: CollectionRegistry;
   /** Managed llama-server pool state for `infraHealth.embedding.llamaServerPool`; absent → never reported. */
   llamaServerPoolHealth?: LlamaServerPoolHealthReader;
+  /** The provider a collection's registry stamp resolves to, for `infraHealth.embedding` (bd tea-rags-mcp-ay678). */
+  embeddingsForCollection?: (collectionName: string) => Promise<EmbeddingProvider | undefined>;
   /** Whether a rustc driver is on disk now (bd tea-rags-mcp-hjbow.9). Absent → status reports the persisted driver status. */
   rustcDriverPresence?: RustcDriverPresenceProbe;
   teaRagsVersion?: string;
@@ -240,6 +242,7 @@ export class IngestFacade {
       embeddingThroughputOptima: deps.collectionRegistry,
       embeddingProducerStarvation: deps.collectionRegistry,
       ...(deps.llamaServerPoolHealth ? { llamaServerPoolHealth: deps.llamaServerPoolHealth } : {}),
+      ...(deps.embeddingsForCollection ? { embeddingsForCollection: deps.embeddingsForCollection } : {}),
       languageCodeVersions: deps.languageCodeVersions,
       ...(deps.languageChunkSetBumpScopes ? { languageChunkSetBumpScopes: deps.languageChunkSetBumpScopes } : {}),
       // The algorithm revision of each provider this slice enriches with
