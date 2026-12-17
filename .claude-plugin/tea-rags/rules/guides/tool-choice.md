@@ -59,6 +59,9 @@ Already have search results for this area?
 │
 └─ No (need to search)
 
+Digest lists collections + question on what one holds (docs, agent files)
+→ collection: "<name>", unsure which → "*"; code → omit (main only)
+
 Has query?
 ├─ No → rank_chunks
 │       + pathPattern if directory known

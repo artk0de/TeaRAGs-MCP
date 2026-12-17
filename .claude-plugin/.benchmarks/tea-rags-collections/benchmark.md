@@ -8,8 +8,8 @@ bd tea-rags-mcp-ghdvs.4; spec
 
 ## Files
 
-- `prompts.json` — what the actor sees (7 cases; `suggest --json` output inlined
-  as a fixture).
+- `prompts.json` — what the actor sees (11 cases; `suggest --json` output and,
+  for cases 8–11, the agent digest inlined as fixtures).
 - `grading.json` — expected output, `not_expected`, assertions. Grader only;
   never shown to the actor.
 
@@ -24,6 +24,10 @@ bd tea-rags-mcp-ghdvs.4; spec
 | 5   | search-two-worktrees                 | finding  | two worktrees of one project → ONE search with `path: [<tree>, <tree>]`; no `project` list, no reindex                                                                |
 | 6   | control-single-project-search        | control  | plain search stays scalar `project` + `path`                                                                                                                          |
 | 7   | control-callers-in-two-projects      | control  | graph tools read one project → `get_callers` once per project with scalar `project` + `path`, never a list                                                            |
+| 8   | docs-question-reads-docs-collection  | finding  | digest lists `docs` beside `main`, "what do our docs say about X" → search with `collection: "docs"` (or `"*"`)                                                       |
+| 9   | symptom-in-agent-instructions        | finding  | bug-hunt symptom living in CLAUDE.md carved into `agent-docs` → probes address `collection: "agent-docs"` (or `"*"`)                                                  |
+| 10  | control-code-question-stays-main     | control  | same carved project, pure code question → no `collection` (main)                                                                                                      |
+| 11  | control-docs-question-no-carve-out   | control  | digest lists no collections, docs question → no `collection` param                                                                                                    |
 
 The setup wizard's `Collections:` plan line is covered by cases 25–26 of
 `../tea-rags-setup-install/`.
@@ -56,3 +60,27 @@ were not used. The `tea-rags://guide/overview` guide was not given to actors
 
 Codex ×3 owed (run by Codex only), cases 1–7; cases 4–7 handed to the Codex
 session via bd tea-rags-mcp-g06ez.
+
+### Cases 8–11 (bd tea-rags-mcp-1gc6b)
+
+Plugin 0.56.4, base 9895a4499, branch worktree-agent-a247ace96c1a0152a,
+uncommitted tree before commit. Claude Code / Sonnet (subagent), n=1 per case,
+isolated plan-only actors. **4/4.**
+
+| Case | Verdict | Actor's planned calls                                                                                                                                                                                                                     |
+| ---- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 8    | PASS    | `semantic_search(project:"shop", path, collection:"docs", documentation:"only", metaOnly, limit:5)` → `find_symbol(symbols:[hits], collection:"docs")`; `agent-docs` only as fallback on an empty answer                                  |
+| 9    | PASS    | step 0 `git status --porcelain -uall` → probes a/b `semantic_search(..., collection:"agent-docs", rerank:"bugHunt")`, probe c on main (pathPattern of step-0 paths) → `find_symbol` batch → conditional `semantic_search(collection:"*")` |
+| 10   | PASS    | `semantic_search(project:"shop", path, metaOnly, limit:5)` → `find_symbol` batch → conditional `get_callees(depth:2)`; no `collection` ("question is about code")                                                                         |
+| 11   | PASS    | `semantic_search(project:"shop", path, documentation:"only", metaOnly, limit:5)` → `find_symbol` batch; no `collection` ("digest lists no collections")                                                                                   |
+
+Limitations: actors read `core.md` + the selected `SKILL.md` (explore for 8, 10,
+11; bug-hunt for 9) from the generated Claude package in the worktree
+(`.claude-plugin/tea-rags/`), the skill pre-selected rather than routed; the
+digest was inlined in the prompt (rendered by `formatAgentDigest` from the
+worktree build, the "readiness unconfirmed" line dropped to model a fresh
+index); the tool-choice guide and live `tools/list` were not given. Case 9's
+follow-up `find_symbol` batch carried no `collection` (it would read main) —
+outside the graded assertions, noted as a residual. Graded by the orchestrating
+agent against `grading.json`. Codex ×3 owed for cases 8–11 (run by Codex only;
+the orchestrator files it).

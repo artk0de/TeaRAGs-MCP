@@ -42,6 +42,7 @@ wrapper where available. Do not insert model turns between independent reads.
 | Behavior without a known location                                   | `semantic_search`; exact symbol plus intent → `hybrid_search`. Scope to the supplied path; use hits to fetch only missing evidence.       |
 | Callers, callees, flow or change impact                             | Known id → `get_callers`/`get_callees` (`depth: 2`); resolve missing ids once. A→B chain → `trace_path`. Batch only needed unread bodies. |
 | Test coverage                                                       | One `hybrid_search` with module/exported names, `testFile:"only", metaOnly:true`; a missing hit is not proof of no tests.                 |
+| Digest lists collections beside `main`; question on what one holds  | Same search + `collection: "<name>"` (docs, agent files, …); unsure which → `"*"`. Code question → no `collection` (main only).           |
 
 A factual question about an existing integration is not automatically template
 mining or preparation to implement it. Neither future implementation context nor

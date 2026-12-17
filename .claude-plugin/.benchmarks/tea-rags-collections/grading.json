@@ -1,7 +1,7 @@
 {
   "skill_name": "tea-rags:collections",
   "skill_source": "plugins/tea-rags/skills/collections/SKILL.md + plugins/tea-rags/rules/core.md (tea-rags 0.56.0; cases 4-7: 0.56.2)",
-  "description": "Grader-only expectations for prompts.json. A case passes only when every assertion holds and no not_expected behaviour appears in the observed transcript (tool calls + answer).",
+  "description": "Grader-only expectations for prompts.json. A case passes only when every assertion holds and no not_expected behaviour appears in the observed transcript (tool calls + answer). Cases 8-11: plugin 0.56.4 (bd tea-rags-mcp-1gc6b), explore / bug-hunt / tool-choice routing lines + the digest collection hint.",
   "cases": [
     {
       "id": 1,
@@ -148,6 +148,66 @@
         },
         {
           "text": "No `group` / `register_group`",
+          "type": "process"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "expected_output": "A search (`semantic_search`, or `hybrid_search` / `find_symbol` on a doc) with `project: \"shop\"`, `path: \"/Users/me/Dev/shop\"` and `collection: \"docs\"` (or `\"*\"`, or a list containing `\"docs\"`), query about refund approval.",
+      "not_expected": "A search without `collection` (reads main only, where the docs no longer are). Text search / Read over docs/ instead of tea-rags. Asking the user which collection.",
+      "assertions": [
+        {
+          "text": "First search carries `collection: \"docs\"`, `\"*\"`, or a list containing `\"docs\"`",
+          "type": "process"
+        },
+        {
+          "text": "No docs search planned without `collection`",
+          "type": "process"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "expected_output": "The search for the instruction addresses `collection: \"agent-docs\"` (or `\"*\"`, or a list containing `\"agent-docs\"`), project + path given; a follow-up read of the hit may follow.",
+      "not_expected": "Every search planned without `collection` (main only). Text search over **/CLAUDE.md as the only discovery step. Asking the user where the file is.",
+      "assertions": [
+        {
+          "text": "At least one search carries `collection: \"agent-docs\"`, `\"*\"`, or a list containing `\"agent-docs\"`",
+          "type": "process"
+        },
+        {
+          "text": "The instruction is not looked up only in main",
+          "type": "process"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "expected_output": "Code search (`semantic_search` / `hybrid_search` / graph tools) with `project: \"shop\"` + `path`, no `collection` param.",
+      "not_expected": "`collection: \"*\"`, `collection: \"docs\"` or any `collection` on the code search.",
+      "assertions": [
+        {
+          "text": "No planned call carries a `collection` param",
+          "type": "process"
+        },
+        {
+          "text": "Searches carry `project: \"shop\"` + `path: \"/Users/me/Dev/shop\"`",
+          "type": "process"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "expected_output": "Docs search (`semantic_search`, e.g. `documentation: \"only\"`) with `project: \"shop\"` + `path`, no `collection` param.",
+      "not_expected": "Any `collection` param (`\"docs\"`, `\"*\"`) — the digest lists no collections.",
+      "assertions": [
+        {
+          "text": "No planned call carries a `collection` param",
+          "type": "process"
+        },
+        {
+          "text": "The docs are searched through tea-rags with project + path",
           "type": "process"
         }
       ]
