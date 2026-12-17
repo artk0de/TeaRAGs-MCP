@@ -74,6 +74,11 @@ export interface LlamaServerPoolProvisionerDeps {
    * catalog and then the Ollama registry provide it.
    */
   findLocalImport?: (reference: string) => Promise<{ path: string; window: number } | undefined>;
+  /**
+   * The GGUF an earlier Ollama registry download left in `dir` for `reference`;
+   * absent or undefined = not cached, so the registry manifest is read.
+   */
+  findCachedOllamaGguf?: (reference: string, dir: string) => Promise<string | undefined>;
   sleep: (ms: number) => Promise<void>;
   catalog?: readonly EmbeddingModelCatalogEntry[];
   onEvent?: (e: LlamaServerPoolProvisionEvent) => void;
@@ -261,11 +266,8 @@ export class LlamaServerPoolProvisioner {
       return { path, window: entry.window };
     }
     const dir = join(this.deps.dataDir, "models", "gguf");
-    const source = await this.withRetries(model, { step: "gguf", dir }, async () => this.deps.resolveOllamaGguf(model));
-    this.deps.onEvent?.({ phase: "downloading", model });
-    const path = await this.withRetries(model, { step: "gguf", dir }, async () =>
-      this.deps.downloadOllamaGguf(source, dir),
-    );
+    // A GGUF an earlier download left on disk serves offline: the manifest read is skipped.
+    const path = (await this.deps.findCachedOllamaGguf?.(model, dir)) ?? (await this.downloadOllamaGguf(model, dir));
     const window = await this.deps.readContextLength(path);
     if (window === undefined) {
       throw new LlamaServerPoolProvisionError(
@@ -276,6 +278,13 @@ export class LlamaServerPoolProvisioner {
       );
     }
     return { path, window };
+  }
+
+  /** Resolve `model` in the Ollama registry and download its GGUF into `dir`. */
+  private async downloadOllamaGguf(model: string, dir: string): Promise<string> {
+    const source = await this.withRetries(model, { step: "gguf", dir }, async () => this.deps.resolveOllamaGguf(model));
+    this.deps.onEvent?.({ phase: "downloading", model });
+    return this.withRetries(model, { step: "gguf", dir }, async () => this.deps.downloadOllamaGguf(source, dir));
   }
 
   private async withRetries<T>(model: string, target: LlamaServerProvisionTarget, op: () => Promise<T>): Promise<T> {
