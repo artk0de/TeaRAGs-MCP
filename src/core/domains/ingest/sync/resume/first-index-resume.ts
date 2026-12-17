@@ -17,7 +17,7 @@ import { promises as fs } from "node:fs";
 import { join, relative } from "node:path";
 
 import type { QdrantCollectionCatalog, QdrantPointReader } from "../../../../adapters/qdrant/ports.js";
-import { INDEXING_METADATA_ID } from "../../../../contracts/constants.js";
+import { FIRST_INDEX_RESUME_DIR_SUFFIX, INDEXING_METADATA_ID } from "../../../../contracts/constants.js";
 import type { CollectionAlias, PhysicalCollectionName } from "../../../../contracts/types/collection-identity.js";
 import { isIndexingRunStale, parseMarkerPayload, type IndexingMarkerPayload } from "../../infra/index.js";
 import type { FileMetadata } from "../snapshot/sharded-snapshot.js";
@@ -83,9 +83,14 @@ interface ResumeMeta {
 export type FirstIndexResumeQdrant = Pick<QdrantCollectionCatalog, "listCollections"> &
   Pick<QdrantPointReader, "getPoint">;
 
+/** `snapshots/<alias>.resume/` — the parent of every generation's checkpoint. */
+function firstIndexResumeParent(snapshotDir: string, alias: string): string {
+  return join(snapshotDir, `${alias}${FIRST_INDEX_RESUME_DIR_SUFFIX}`);
+}
+
 /** `snapshots/<alias>.resume/<physical>/`. Never `snapshots/<alias>/`. */
 export function firstIndexResumeDirectory(snapshotDir: string, alias: string, physical: string): string {
-  return join(snapshotDir, `${alias}.resume`, physical);
+  return join(firstIndexResumeParent(snapshotDir, alias), physical);
 }
 
 /**
@@ -229,10 +234,12 @@ export function planResumeFiles(input: {
  * readable files returns an empty map.
  */
 export class FirstIndexResumeStore {
+  private readonly parent: string;
   private readonly dir: string;
   private tail: Promise<void> = Promise.resolve();
 
   constructor(snapshotDir: string, alias: string, physical: string) {
+    this.parent = firstIndexResumeParent(snapshotDir, alias);
     this.dir = firstIndexResumeDirectory(snapshotDir, alias, physical);
   }
 
@@ -255,9 +262,18 @@ export class FirstIndexResumeStore {
     return this.enqueue(async () => this.appendBatch(files));
   }
 
-  /** Remove this physical collection's resume directory. The snapshot dir is not touched. */
+  /**
+   * Remove this physical collection's resume directory, then `<alias>.resume`
+   * itself when no other generation's checkpoint is left in it. A sibling
+   * checkpoint keeps the parent (`rmdir` refuses a non-empty directory). The
+   * snapshot dir is not touched.
+   */
   async discard(): Promise<void> {
     await fs.rm(this.dir, { recursive: true, force: true });
+    await fs.rmdir(this.parent).catch((error: unknown) => {
+      if (isEnoent(error) || isNotEmpty(error)) return;
+      throw error;
+    });
   }
 
   private async enqueue(task: () => Promise<void>): Promise<void> {
@@ -436,4 +452,10 @@ async function writeAtomic(path: string, contents: string): Promise<void> {
 
 function isEnoent(error: unknown): boolean {
   return (error as NodeJS.ErrnoException).code === "ENOENT";
+}
+
+/** `rmdir` on a non-empty directory: `ENOTEMPTY` on Linux/macOS, `EEXIST` on some platforms. */
+function isNotEmpty(error: unknown): boolean {
+  const { code } = error as NodeJS.ErrnoException;
+  return code === "ENOTEMPTY" || code === "EEXIST";
 }

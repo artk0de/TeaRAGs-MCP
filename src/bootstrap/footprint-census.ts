@@ -22,6 +22,7 @@ import {
   type CollectionRegistry,
   type FootprintFinding,
 } from "../core/api/index.js";
+import { FIRST_INDEX_RESUME_DIR_SUFFIX } from "../core/contracts/constants.js";
 import type { PhysicalCollectionName } from "../core/contracts/types/collection-identity.js";
 import { physicalCollectionNamesListedByStorage } from "../core/primitives/ids/index.js";
 
@@ -78,10 +79,22 @@ const STORE_FILE = new RegExp(
 /** An interrupted write: the sharded swap dir `<logical>.tmp.<ts>` or the legacy `<logical>.json.tmp.<ts>.<rand>`. */
 const INTERRUPTED_WRITE = /^(.+?)(?:\.json)?\.tmp\.\d+(?:\.[a-z0-9]+)?$/;
 
-/** Logical name a snapshot-dir entry belongs to: a directory is the sharded snapshot itself. */
+/**
+ * Logical name a snapshot-dir entry belongs to: a directory is the sharded
+ * snapshot itself, except `<logical>.resume` — the first-index resume
+ * checkpoints, which belong to `<logical>` and must never read as a collection
+ * of their own (a `--fix` would purge a live interrupted index's checkpoint).
+ */
 export function logicalNameOfStoreEntry(entry: string, isDirectory: boolean): string {
   const interrupted = INTERRUPTED_WRITE.exec(entry);
   if (interrupted?.[1]) return interrupted[1];
+  if (
+    isDirectory &&
+    entry.endsWith(FIRST_INDEX_RESUME_DIR_SUFFIX) &&
+    entry.length > FIRST_INDEX_RESUME_DIR_SUFFIX.length
+  ) {
+    return entry.slice(0, -FIRST_INDEX_RESUME_DIR_SUFFIX.length);
+  }
   if (isDirectory) return entry;
   return STORE_FILE.exec(entry)?.[1] ?? entry.split(".")[0] ?? entry;
 }
