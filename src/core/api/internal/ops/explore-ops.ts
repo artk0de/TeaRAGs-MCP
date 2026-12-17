@@ -86,6 +86,7 @@ import { DOCUMENTATION_LANGUAGES } from "../../../domains/ingest/pipeline/chunke
 import { mapMarkerToHealth } from "../../../domains/ingest/pipeline/enrichment/index.js";
 import { foldRailsTableMigrations } from "../../../domains/language/index.js";
 import { compileFilterPreset, type TrajectoryRegistry } from "../../../domains/trajectory/index.js";
+import type { CollectionRouteMatcher } from "../../../primitives/paths/index.js";
 import {
   projectSearchResultPayloads,
   stripInternalFields,
@@ -168,6 +169,11 @@ export interface ExploreOpsDeps {
    * find_symbol `contains:` is refused with `ContainsUnavailableError`.
    */
   literalMatcher?: LiteralMatcher;
+  /**
+   * The sub-collection route of a collection (bd tea-rags-mcp-vuv1h): `contains:`
+   * keeps only the hits it admits. Absent, or undefined for a collection → every hit.
+   */
+  collectionRoute?: (collectionName: string) => CollectionRouteMatcher | undefined;
 }
 
 /**
@@ -289,6 +295,7 @@ export class ExploreOps {
   private readonly workingTreeOverlay?: Pick<WorkingTreeOverlay, "view">;
   private readonly historyAnchor?: Pick<IndexHistoryAnchorResolver, "anchorSecOf">;
   private readonly literalMatcher?: LiteralMatcher;
+  private readonly collectionRoute?: (collectionName: string) => CollectionRouteMatcher | undefined;
 
   constructor(deps: ExploreOpsDeps) {
     this.qdrant = deps.qdrant;
@@ -308,6 +315,7 @@ export class ExploreOps {
     this.workingTreeOverlay = deps.workingTreeOverlay;
     this.historyAnchor = deps.historyAnchor;
     this.literalMatcher = deps.literalMatcher;
+    this.collectionRoute = deps.collectionRoute;
     this.vectorStrategy = createExploreStrategy(
       "vector",
       deps.qdrant,
@@ -578,7 +586,7 @@ export class ExploreOps {
     if (root === undefined) {
       throw new InvalidParameterError("contains", "no working tree resolved to match in — pass path or project");
     }
-    const answer = await new ContainsDrill(this.qdrant, matcher).execute(
+    const answer = await new ContainsDrill(this.qdrant, matcher, this.collectionRoute).execute(
       {
         root,
         literals: typeof contains === "string" ? [contains] : contains,

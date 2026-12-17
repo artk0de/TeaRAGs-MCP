@@ -191,4 +191,29 @@ describe("ExploreFacade.findSymbol contains", () => {
       expect(z.object(FindSymbolOutputSchema).strict().parse(wire)).toEqual(wire);
     });
   });
+
+  describe("collection route (bd tea-rags-mcp-vuv1h)", () => {
+    it("narrows the hits to the route of the addressed collection", async () => {
+      const collectionRoute = vi.fn((name: string) =>
+        name === "code_x" ? (relativePath: string) => relativePath.startsWith("src/") : undefined,
+      );
+      const explore = new ExploreFacade({
+        qdrant: qdrantHolding(INDEX),
+        embeddings: { embed: vi.fn() } as any,
+        reranker,
+        registry,
+        collectionRegistry,
+        payloadSignals: [],
+        essentialKeys: [],
+        literalMatcher: matcherAnswering(),
+        workingTreeOverlay: { view: vi.fn().mockResolvedValue(fakeWorkingTreeView({})) },
+        collectionRoute,
+      });
+
+      const response = await explore.findSymbol({ collection: "code_x", contains: "needle" });
+
+      expect(collectionRoute).toHaveBeenCalledWith("code_x");
+      expect(response.contains).toEqual({ totalHits: 1, totalMembers: 1, truncated: false, uncovered: [] });
+    });
+  });
 });

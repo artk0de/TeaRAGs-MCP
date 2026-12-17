@@ -291,4 +291,50 @@ describe("ContainsDrill", () => {
     expect(answer.rows[1].payload?.content).toBe("function beta() {");
     expect(answer.budgetNotice).toContain("beta");
   });
+
+  describe("collection route (bd tea-rags-mcp-vuv1h)", () => {
+    const DOC = "docs/plan.md";
+    const HITS: LiteralHit[] = [
+      { relativePath: A, line: 3 },
+      { relativePath: B, line: 7 },
+      { relativePath: DOC, line: 2 },
+    ];
+
+    it("keeps only the hits the target collection's route admits — rows, totalHits and uncovered alike", async () => {
+      const { matcher } = matcherAnswering(HITS);
+      const collectionRoute = vi.fn((name: string) =>
+        name === "code_x" ? (relativePath: string) => relativePath !== B && relativePath !== DOC : undefined,
+      );
+
+      const answer = await new ContainsDrill(qdrantHolding(INDEX), matcher, collectionRoute).execute(input, ctx());
+
+      expect(collectionRoute).toHaveBeenCalledWith("code_x");
+      expect(answer.rows.map((r) => r.id)).toEqual(["a1"]);
+      expect(answer.contains).toEqual({ totalHits: 1, totalMembers: 1, truncated: false, uncovered: [] });
+    });
+
+    it("attributes an unindexed hit its route admits to that collection only", async () => {
+      const { matcher } = matcherAnswering(HITS);
+      const childRoute = (relativePath: string) => relativePath === DOC;
+
+      const answer = await new ContainsDrill(qdrantHolding(INDEX), matcher, () => childRoute).execute(input, ctx());
+
+      expect(answer.rows).toEqual([]);
+      expect(answer.contains).toEqual({
+        totalHits: 1,
+        totalMembers: 0,
+        truncated: false,
+        uncovered: [{ relativePath: DOC, lines: [2] }],
+      });
+    });
+
+    it("keeps every hit when the collection has no route", async () => {
+      const { matcher } = matcherAnswering(HITS);
+
+      const answer = await new ContainsDrill(qdrantHolding(INDEX), matcher, () => undefined).execute(input, ctx());
+
+      expect(answer.contains.totalHits).toBe(3);
+      expect(answer.contains.uncovered).toEqual([{ relativePath: DOC, lines: [2] }]);
+    });
+  });
 });
