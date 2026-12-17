@@ -27,6 +27,15 @@ const DIGEST_COLLECTION_MAX_LINES = 8;
 const DIGEST_COLLECTION_MAX_CHARS = 800;
 
 /**
+ * The line above the catalog that turns it into a routing fact (bd
+ * tea-rags-mcp-1gc6b): carved-out files are absent from `main`, so a question
+ * about them must address their collection. One line, under the Codex digest
+ * fitter's 240-character clip.
+ */
+export const DIGEST_COLLECTION_ADDRESSING_HINT =
+  'collections — a search without `collection` reads `main` only; question about what another one holds → `collection: "<name>"`, unsure where → `"*"`';
+
+/**
  * The agent-facing digest (`tea-rags://project/<alias>/digest`, SessionStart
  * hooks via `tea-rags prime --agent`; bd tea-rags-mcp-nknkg.1): addressing,
  * and a freshness line only when it names an action. No codegraph line: graph
@@ -55,7 +64,9 @@ export function formatAgentDigest(
   } else {
     lines.push(...formatAgentFreshnessLines({ ...data, status: data.status }, alias, now));
   }
-  if (data.collections && data.collections.length > 0) lines.push(formatDigestCollectionLines(data.collections));
+  if (data.collections && data.collections.length > 0) {
+    lines.push(DIGEST_COLLECTION_ADDRESSING_HINT, formatDigestCollectionLines(data.collections));
+  }
   return `${lines.join("\n")}\n`;
 }
 
