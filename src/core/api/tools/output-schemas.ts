@@ -300,6 +300,8 @@ export const FindSymbolOutputSchema = {
           relativePath: z.string(),
           lines: z.array(z.number()),
           lineTexts: z.array(z.string()).optional(),
+          project: z.string().optional(),
+          collection: z.string().optional(),
         }),
       ),
     })

@@ -178,15 +178,48 @@ function mergedResponse(
     }),
   );
   const first = answered[0]?.response;
-  const { results: _results, confidence: _confidence, empty, missing: _missing, ...frame } = first ?? { results: [] };
+  const {
+    results: _results,
+    confidence: _confidence,
+    empty,
+    missing: _missing,
+    contains: _contains,
+    ...frame
+  } = first ?? { results: [] };
   const missing = missingInEveryTarget(answered.map(({ response }) => response));
+  const contains = mergedContainsSummary(answered);
   return {
     ...frame,
+    ...(contains ? { contains } : {}),
     results,
     ...(results.length === 0 && empty ? { empty } : {}),
     ...(missing ? { missing } : {}),
     ...(federation.skipped && federation.skipped.length > 0 ? { skipped: federation.skipped } : {}),
     ...(federation.degraded && federation.degraded.length > 0 ? { degraded: federation.degraded } : {}),
+  };
+}
+
+/**
+ * find_symbol `contains:` over several targets: every target's hits count — each
+ * reads its own collection or tree — and an uncovered line names the target that
+ * read it. Undefined when no target answered with a summary.
+ */
+function mergedContainsSummary(
+  answered: readonly { target: FederatedSearchTarget; response: ExploreResponse }[],
+): ExploreResponse["contains"] {
+  const summaries = answered.filter(({ response }) => response.contains !== undefined);
+  if (summaries.length === 0) return undefined;
+  return {
+    totalHits: summaries.reduce((sum, { response }) => sum + (response.contains?.totalHits ?? 0), 0),
+    totalMembers: summaries.reduce((sum, { response }) => sum + (response.contains?.totalMembers ?? 0), 0),
+    truncated: summaries.some(({ response }) => response.contains?.truncated === true),
+    uncovered: summaries.flatMap(({ target, response }) =>
+      (response.contains?.uncovered ?? []).map((hits) => ({
+        ...hits,
+        project: target.project,
+        collection: target.collection,
+      })),
+    ),
   };
 }
 

@@ -26,6 +26,10 @@ export interface UncoveredHits {
    * {@link CONTAINS_UNCOVERED_TEXT_MAX_LINES} quota is spent. Absent when no line text was read.
    */
   lineTexts?: string[];
+  /** Federated search only: the project whose target read these lines (bd tea-rags-mcp-xjw2c). */
+  project?: string;
+  /** Federated search only: that target's collection (`main` or a sub-collection name). */
+  collection?: string;
 }
 
 export interface ContainsMatchSummary {
