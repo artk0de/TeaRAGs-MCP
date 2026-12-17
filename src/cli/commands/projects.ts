@@ -61,6 +61,9 @@ interface InfoArgs {
 interface OrphansArgs {
   json?: boolean;
 }
+interface GroupsArgs {
+  json?: boolean;
+}
 interface PruneArgs {
   json?: boolean;
   purge?: boolean;
@@ -285,6 +288,30 @@ export function runList(args: ListArgs): void {
   }
   const colorizer = createColorizer();
   process.stdout.write(formatProjectsTable(list, { now: new Date(), colorizer, home: homedir() }));
+}
+
+/**
+ * List the project groups `register_group` writes (bd tea-rags-mcp-v7yya). JSON
+ * is the `{ <group>: [members] }` map `list_projects` answers; text marks a
+ * member no registered project carries — unregistering a project never
+ * rewrites a group, so a stale member is a real state.
+ */
+export function runGroups(args: GroupsArgs): void {
+  const { registry } = newOps();
+  const groups: Record<string, string[]> = {};
+  for (const name of registry.groupNames()) groups[name] = [...(registry.groupMembers(name) ?? [])];
+  if (args.json) {
+    process.stdout.write(`${JSON.stringify(groups, null, 2)}\n`);
+    return;
+  }
+  const names = Object.keys(groups);
+  if (names.length === 0) {
+    process.stdout.write("(no project groups)\n");
+    return;
+  }
+  const label = (member: string): string =>
+    registry.findByName(member) === null ? `${member} (not registered)` : member;
+  for (const name of names) process.stdout.write(`${name}: ${groups[name].map(label).join(", ")}\n`);
 }
 
 export function runInfo(args: InfoArgs): void {
@@ -652,6 +679,14 @@ export const projectsCommand: CommandModule = {
             .option("json", { type: "boolean", default: false, describe: "Output as JSON" }),
         async (argv) => {
           await runPrune({ json: argv.json, purge: argv.purge });
+        },
+      )
+      .command<GroupsArgs>(
+        "groups",
+        "List project groups and their member projects",
+        (y) => y.option("json", { type: "boolean", default: false, describe: "Output as JSON" }),
+        (argv) => {
+          runGroups({ json: argv.json });
         },
       )
       .command<ListArgs>(

@@ -335,6 +335,8 @@ so a search can span several repositories.
 - `unregister_group(name)` removes it and reports whether it existed.
 - `list_projects` without `project` appends `groups` (and renders
   `Groups: <name> → a, b`).
+- `tea-rags projects groups` lists them from the shell (see
+  [below](#tea-rags-projects-groups)).
 
 A member alias that is no longer registered shows up in `degraded` with code
 `PROJECT_NOT_REGISTERED`; the other members still answer.
@@ -751,6 +753,22 @@ collections (e.g. `code_8b243ffe_v2`) that are pointed to by an alias
 `listCollections()` so a live backing collection never appears as orphan
 data the user might be tempted to delete. The same filter is applied to
 the `orphanCount` reported by `tea-rags doctor` — the two views agree.
+
+### `tea-rags projects groups`
+
+Read-only listing of the [project groups](#groups), one line per group, sorted
+by name. A member alias no registered project carries is marked, because
+unregistering a project never rewrites a group:
+
+```bash
+tea-rags projects groups
+# backend: api, billing
+# stack: api, gone (not registered)
+```
+
+Add `--json` for the `{ "<group>": ["<alias>", ...] }` map `list_projects`
+returns (`{}` when there are none). `tea-rags projects list --json` keeps
+answering a bare array of entries; groups are never folded into it.
 
 ### `tea-rags projects prune`
 
