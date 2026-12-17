@@ -48,3 +48,11 @@ export const EMBEDDING_CANARY_MIN_COSINE = 0.999;
  * rather than judged from a scan behind an undrained queue.
  */
 export const DEFAULT_PAYLOAD_WRITE_BARRIER_BUDGET_MS = 600_000;
+
+/**
+ * Suffix of the snapshot-dir entry that holds an unfinished first index's
+ * resume checkpoints: `<snapshots>/<alias><suffix>/<physical>/`. Ingest writes
+ * and discards it, the footprint purge removes it with the collection, and the
+ * footprint census attributes it to `<alias>` — three layers naming one entry.
+ */
+export const FIRST_INDEX_RESUME_DIR_SUFFIX = ".resume";

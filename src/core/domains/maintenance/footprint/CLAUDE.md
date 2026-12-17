@@ -85,21 +85,36 @@
   (`classifyCollectionFootprints`, behind `tea-rags doctor --footprints`) is
   what decides which of the two a finding gets: a `collection` action only for a
   logical name nothing live answers to, a `generation` action otherwise. Why:
-  the 2026-10-28 cleanup nearly ran `unregister --collection code_3bf044a6
-  --purge` to drop an orphan `_v1` of a live project.
+  the 2026-10-28 cleanup nearly ran
+  `unregister --collection code_3bf044a6 --purge` to drop an orphan `_v1` of a
+  live project.
 - **Store-only leftovers are swept in one batch.** `#purgeStoreLeftovers` reads
-  Qdrant collections and aliases ONCE, refuses any name that still has an
-  alias or a generation, then runs only the logical half per name through a
-  small worker pool. Going through `purge` per name would list Qdrant per name,
-  which is minutes on a store holding ~130k leftovers. `SnapshotArtifact#remove`
-  also unlinks the pre-sharded `<logical>.json`, `.json.backup`,
-  `.checkpoint.json`, `.checkpoint.json.tmp`, the retired `.recovery-complete`
-  marker and interrupted-write temp entries (`<logical>.tmp.<ts>`,
+  Qdrant collections and aliases ONCE, refuses any name that still has an alias
+  or a generation, then runs only the logical half per name through a small
+  worker pool. Going through `purge` per name would list Qdrant per name, which
+  is minutes on a store holding ~130k leftovers. `SnapshotArtifact#remove` also
+  unlinks the pre-sharded `<logical>.json`, `.json.backup`, `.checkpoint.json`,
+  `.checkpoint.json.tmp`, the retired `.recovery-complete` marker and
+  interrupted-write temp entries (`<logical>.tmp.<ts>`,
   `<logical>.json.tmp.<ts>.<rand>`). The temp entries need a directory listing;
-  a batch passes `FootprintContext.knownStoreEntries` so it is read once, not per
-  name. `doctor --footprints --fix` re-reads the snapshot dir afterwards and
+  a batch passes `FootprintContext.knownStoreEntries` so it is read once, not
+  per name. `doctor --footprints --fix` re-reads the snapshot dir afterwards and
   reports a row `purged` only when no file of that collection is left. Why:
   without both, the purge "cleared" collections whose files stayed.
+- **The first-index resume directory is part of the snapshot artifact, not an
+  artifact of its own.** `<snapshots>/<logical>.resume/<physical>/` is named by
+  `FIRST_INDEX_RESUME_DIR_SUFFIX` (`contracts/constants.ts`) and written by
+  ingest's `FirstIndexResumeStore`; `SnapshotArtifact#remove` deletes the whole
+  `<logical>.resume` with the rest of the snapshot, and `#clone` never copies it
+  — a clone has no unfinished first index to resume. Its lifecycle on a live
+  collection is the store's own: `FirstIndexResumeStore#discard` runs once the
+  completed index's snapshot is saved and removes the parent when no other
+  generation's checkpoint is left. The census (`logicalNameOfStoreEntry`,
+  `bootstrap/footprint-census.ts`) attributes the directory to `<logical>`. Why:
+  before bd x25us the empty `<logical>.resume` outlived every completed first
+  index AND `collections remove`, and the census read it as a collection named
+  `<logical>.resume` — so `doctor --footprints --fix` would have purged a live
+  interrupted index's checkpoint as an orphan.
 - **A codegraph generation is more than its `.duckdb`.** The cross-pass input
   spill (`CodegraphDbFiles#inputSpillPathFor`, under `.xpass`) is keyed by the
   same physical name, so `CodegraphDbFiles#removeFiles` unlinks it with the

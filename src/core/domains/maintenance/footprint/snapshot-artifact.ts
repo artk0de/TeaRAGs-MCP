@@ -1,7 +1,7 @@
 import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 
-import type { SnapshotArtifactStoreFactory } from "../../../contracts/index.js";
+import { FIRST_INDEX_RESUME_DIR_SUFFIX, type SnapshotArtifactStoreFactory } from "../../../contracts/index.js";
 import type { CollectionArtifact, FootprintContext } from "./artifact.js";
 
 /**
@@ -42,6 +42,8 @@ export class SnapshotArtifact implements CollectionArtifact {
     const entries = ctx.knownStoreEntries ?? (await readdir(this.baseDir).catch(() => []));
     const doomed = [
       ...LEGACY_SNAPSHOT_SUFFIXES.map((suffix) => `${logicalName}${suffix}`),
+      // Every generation's first-index resume checkpoint; never cloned — a clone has no unfinished first index.
+      `${logicalName}${FIRST_INDEX_RESUME_DIR_SUFFIX}`,
       ...entries.filter((entry) => isInterruptedWrite(entry, logicalName)),
     ];
     await Promise.all(doomed.map(async (entry) => rm(join(this.baseDir, entry), { recursive: true, force: true })));
