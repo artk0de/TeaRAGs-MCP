@@ -1679,6 +1679,7 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
     }),
     projectCollectionsStatusOps: new ProjectCollectionsStatusOps({
       registry: collectionRegistry,
+      registryLookup: collectionRegistry,
       readCollections: (root) => new ProjectConfigDir(root).readCollections(),
       admissionDigest: async (root) => (await projectIngestFactory.forPath(root)).admissionDigest(root),
     }),

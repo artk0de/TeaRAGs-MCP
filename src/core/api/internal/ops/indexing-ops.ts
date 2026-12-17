@@ -944,8 +944,9 @@ export class IndexingOps {
    * middleware, which formats them with the appropriate retry hint. Callers
    * that just want a boolean can still use `qdrant.checkHealth()` directly.
    */
-  async getStatus(path: string): Promise<IndexStatus> {
-    const aliasCollectionName = await this.resolveCollectionForPath(path);
+  async getStatus(path: string, options?: { collectionName?: string }): Promise<IndexStatus> {
+    // A named sub-collection reports its own index, not the path's (bd tea-rags-mcp-k40h7).
+    const aliasCollectionName = options?.collectionName ?? (await this.resolveCollectionForPath(path));
 
     // Real Qdrant call — serves as the health probe.
     // Throws a typed error (QdrantStartingError / QdrantRecoveringError /
@@ -966,7 +967,7 @@ export class IndexingOps {
           this.qdrant.getCollectionDiskBytes(aliasCollectionName),
         ])
       : undefined;
-    const statusRequest = this.status.getIndexStatus(path);
+    const statusRequest = this.status.getIndexStatus(path, options?.collectionName);
     // Started but not awaited yet: its rejection is observed in the settle below.
     collectionRequest?.catch(() => undefined);
     statusRequest.catch(() => undefined);

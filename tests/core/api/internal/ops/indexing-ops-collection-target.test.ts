@@ -197,4 +197,17 @@ describe("IndexingOps#run — the run target collection (fl2q.2.4)", () => {
     expect(recorded[0]).not.toHaveProperty("parent");
     expect(recorded[0]).not.toHaveProperty("filesCount");
   });
+
+  it("status addressed to the child's collection reports the child's own index, not the path's (k40h7)", async () => {
+    await ingest.indexCodebase(codebaseDir);
+    await ingest.indexCodebase(codebaseDir, childRun());
+
+    const main = await ingest.getIndexStatus(codebaseDir);
+    const child = await ingest.getIndexStatus(codebaseDir, { collectionName: childAlias() });
+
+    expect(main.collectionName).toBe(parentAlias());
+    expect(child).toMatchObject({ status: "indexed", collectionName: childAlias() });
+    expect(child.chunksCount).toBeGreaterThan(0);
+    expect(child.chunksCount).toBeLessThan(main.chunksCount!);
+  });
 });

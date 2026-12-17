@@ -10,18 +10,35 @@
 import { validatePathSync } from "../../../adapters/filesystem/path-canonicalization.js";
 import type { CollectionRouteSpec } from "../../../contracts/types/collection-route.js";
 import { MAIN_COLLECTION_NAME, type CollectionsConfig } from "../../../contracts/types/project-config.js";
-import type { RegistryLookup } from "../../../contracts/types/registry.js";
+import type { CollectionEntry, RegistryLookup } from "../../../contracts/types/registry.js";
 import type { CollectionRegistry } from "../../../domains/maintenance/registry/index.js";
 import { collectionRoutingFingerprint } from "../../../primitives/paths/index.js";
 import type { ProjectCollectionsStatus } from "../../public/dto/registry.js";
 import { UnknownSubCollectionError } from "../../public/errors.js";
+import { resolveBaseIndexEntry, resolveCollection } from "../collection-resolver.js";
 import { childRouteOf, mainRouteOf } from "./project-collections-index-ops.js";
+
+/**
+ * The index a `get_index_status` collection selector names (bd tea-rags-mcp-k40h7).
+ * `binding` = the registered child's env chain, the one its index runs under;
+ * absent for a raw collection the project does not register as its child.
+ */
+export interface SubCollectionIndexTarget {
+  collectionName: string;
+  binding?: { entry: CollectionEntry; parent: CollectionEntry; declarationEnv: Record<string, string> };
+}
 
 export interface ProjectCollectionsStatusOpsDeps {
   registry: Pick<RegistryLookup, "findByPath"> & Pick<CollectionRegistry, "childrenOf">;
   readCollections: (root: string) => CollectionsConfig;
   /** The project's admission digest under its main facade — no walk (`IngestFacade#admissionDigest`). */
   admissionDigest: (root: string) => Promise<string>;
+  /**
+   * The full registry lookup the shared `project + collection` resolver reads
+   * (bd tea-rags-mcp-k40h7). Omitted → no selector names a sub-collection:
+   * `subCollectionTargetOf` answers undefined and the project's own status stands.
+   */
+  registryLookup?: RegistryLookup;
 }
 
 export class ProjectCollectionsStatusOps {
@@ -71,6 +88,29 @@ export class ProjectCollectionsStatusOps {
       orphans,
       routingChanged: mainChanged || children.some((child) => child.routingChanged),
     };
+  }
+
+  /**
+   * The collection `selector` names next to `path`, by the rule every `project +
+   * collection` reader shares (`ExploreOps#subCollectionOf`): the path resolves to
+   * its base index, `resolveCollection` reads the selector against it. `main` →
+   * undefined (the path's own status); an undeclared name → its typed error.
+   */
+  subCollectionTargetOf(path: string, selector: string): SubCollectionIndexTarget | undefined {
+    const lookup = this.deps.registryLookup;
+    if (!lookup) return undefined;
+    const root = validatePathSync(path);
+    const parent = resolveBaseIndexEntry(lookup, root);
+    const { collectionName } = resolveCollection(lookup, {
+      collection: selector,
+      path: parent?.path ?? root,
+    });
+    if (collectionName === parent?.collectionName) return undefined;
+    if (!parent) return { collectionName };
+    const entry = lookup.get(collectionName);
+    if (entry?.parent !== parent.collectionName) return { collectionName };
+    const declaration = this.deps.readCollections(parent.path).collections.find((d) => d.name === entry.childName);
+    return { collectionName, binding: { entry, parent, declarationEnv: declaration?.env ?? {} } };
   }
 }
 
