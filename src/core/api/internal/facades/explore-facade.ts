@@ -33,6 +33,7 @@ import {
   type WorkingTreeOverlay,
 } from "../../../domains/explore/index.js";
 import type { TrajectoryRegistry } from "../../../domains/trajectory/index.js";
+import type { CollectionRouteMatcher } from "../../../primitives/paths/index.js";
 import type {
   CollectionRef,
   ExploreCodeRequest,
@@ -95,6 +96,8 @@ export interface ExploreFacadeDeps {
   historyAnchor?: Pick<IndexHistoryAnchorResolver, "anchorSecOf">;
   /** find_symbol `contains:` matcher (bd tea-rags-mcp-d0z7b.6); absent → contains: is refused. */
   literalMatcher?: LiteralMatcher;
+  /** The sub-collection route `contains:` narrows its hits to (bd tea-rags-mcp-vuv1h), threaded through to ExploreOps. */
+  collectionRoute?: (collectionName: string) => CollectionRouteMatcher | undefined;
 }
 
 export class ExploreFacade {
@@ -125,6 +128,7 @@ export class ExploreFacade {
       workingTreeOverlay: deps.workingTreeOverlay,
       historyAnchor: deps.historyAnchor,
       literalMatcher: deps.literalMatcher,
+      collectionRoute: deps.collectionRoute,
     });
     this.federatedExploreOps = new FederatedExploreOps(this.exploreOps);
   }

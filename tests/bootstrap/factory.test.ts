@@ -390,6 +390,13 @@ describe("createAppContext", () => {
     expect(deps?.literalMatcher).toBeInstanceOf(GitGrepLiteralMatcher);
   });
 
+  it("provides the sub-collection route so a contains hit is attributed to one collection (bd tea-rags-mcp-vuv1h)", async () => {
+    vi.mocked(ExploreFacade).mockClear();
+    await createAppContext(makeConfig());
+    const deps = vi.mocked(ExploreFacade).mock.calls[0]?.[0];
+    expect(deps?.collectionRoute).toBeTypeOf("function");
+  });
+
   it("git runs inline (no workerDescriptor) so it uses the InlineEnrichmentExecutor in-process (production regression guard)", async () => {
     // This test is GENUINELY RED when bootstrap/factory.ts builds a gitWorkerDescriptor
     // and passes it to GitTrajectory. It reads the ACTUAL value captured by the

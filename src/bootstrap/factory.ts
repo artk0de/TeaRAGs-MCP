@@ -2406,6 +2406,8 @@ function createExploreSection(deps: {
     historyAnchor,
     // find_symbol `contains:` — absent matcher refuses it (bd tea-rags-mcp-d0z7b.6).
     literalMatcher: new GitGrepLiteralMatcher(),
+    // A contains hit belongs to the one collection whose route admits its path (bd tea-rags-mcp-vuv1h).
+    collectionRoute: createWorkingTreeCollectionRoute(collectionRegistry),
   });
   // NamingLexiconOps (bd tea-rags-mcp-4p3sb.12) reads cg_identifiers through the
   // same pool as TracePathOps, under the same codegraphContext guard, and runs

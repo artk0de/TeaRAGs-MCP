@@ -11,6 +11,11 @@
  * shape). Rows are budgeted like a `symbols` batch: bodies in member order
  * while their summed text stays within {@link BATCH_FULL_TEXT_CHAR_BUDGET}, a
  * body past it cut to its first line (the signature) and named in the notice.
+ *
+ * The matcher greps the whole tree, so a hit is the target collection's only
+ * when its sub-collection route admits the path (bd tea-rags-mcp-vuv1h): a child
+ * keeps its scope, a parent the remainder — one hit, one collection, before any
+ * total is counted.
  */
 
 import { relativePathExactFilter } from "../../adapters/qdrant/filters/relative-path-exact.js";
@@ -25,6 +30,7 @@ import {
 } from "../../contracts/types/literal-match.js";
 import type { ExploreResult } from "../../contracts/types/search-result.js";
 import { BATCH_FULL_TEXT_CHAR_BUDGET } from "../../contracts/types/symbol-batch.js";
+import type { CollectionRouteMatcher } from "../../primitives/paths/index.js";
 import type { ScrollChunk } from "./chunk-grouping/types.js";
 import { groupHitsByChunk, type ChunkHits } from "./literal-hit-grouping.js";
 import type { ExploreContext } from "./strategies/types.js";
@@ -57,10 +63,14 @@ type ContainsQdrant = Pick<QdrantPointReader, "scrollFiltered"> &
   Partial<Pick<QdrantPointReader, "servesRelativePathExact">>;
 
 export class ContainsDrill {
-  /** `servesRelativePathExact` absent → the hit files are named by text+value pairs. */
+  /**
+   * `servesRelativePathExact` absent → the hit files are named by text+value pairs.
+   * `collectionRoute` absent, or undefined for the collection → every hit is the collection's.
+   */
   constructor(
     private readonly qdrant: ContainsQdrant,
     private readonly matcher: LiteralMatcher,
+    private readonly collectionRoute?: (collectionName: string) => CollectionRouteMatcher | undefined,
   ) {}
 
   async execute(input: ContainsDrillInput, ctx: ExploreContext): Promise<ContainsDrillAnswer> {
@@ -76,7 +86,9 @@ export class ContainsDrill {
       ...(untrackedPaths.length > 0 ? { untrackedPaths } : {}),
     };
     const outcome = await this.matcher.match(request);
-    const matched = distinctHits(outcome.hits);
+    const route = this.collectionRoute?.(ctx.collectionName);
+    const distinct = distinctHits(outcome.hits);
+    const matched = route ? distinct.filter((hit) => route(hit.relativePath)) : distinct;
     const files = [...new Set(matched.map((hit) => hit.relativePath))];
     const chunksByFile = files.length > 0 ? await this.chunksOf(files, ctx) : new Map<string, ScrollChunk[]>();
     const hits = input.language ? inLanguage(matched, chunksByFile, input.language) : matched;
