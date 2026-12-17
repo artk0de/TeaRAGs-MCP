@@ -341,8 +341,9 @@ export class IngestFacade {
     return this.indexingOps.resolveChunkerConfig(collectionName);
   }
 
-  async getIndexStatus(path: string): Promise<IndexStatus> {
-    return this.indexingOps.getStatus(path);
+  /** `collectionName` → that collection's own status (a sub-collection, bd tea-rags-mcp-k40h7); omitted → the path's. */
+  async getIndexStatus(path: string, options?: { collectionName?: string }): Promise<IndexStatus> {
+    return this.indexingOps.getStatus(path, options);
   }
 
   async clearIndex(path: string): Promise<void> {

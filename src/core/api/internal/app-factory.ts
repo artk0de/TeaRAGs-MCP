@@ -27,6 +27,7 @@ import type {
   QdrantCollectionLifecycle,
   QdrantPointWriter,
 } from "../../adapters/qdrant/ports.js";
+import { ALL_COLLECTIONS_SELECTOR } from "../../contracts/types/federated-search.js";
 import type { EmbeddingIdentityDrift } from "../../contracts/types/project-config.js";
 import type { CollectionEntry } from "../../contracts/types/registry.js";
 import type { RerankerPort } from "../../domains/explore/reranker-port.js";
@@ -38,6 +39,7 @@ import {
 import type { ProjectEnvMode } from "../../domains/maintenance/registry/index.js";
 import type { App } from "../public/app.js";
 import type { IndexStats, IndexStatus, PresetDetail, WorkingTreeIndexTarget } from "../public/dto/index.js";
+import { CollectionListNotSupportedError } from "../public/errors.js";
 import {
   createPathCollectionResolver as createPathCollectionResolverImpl,
   resolveBaseIndexEntry as resolveBaseIndexEntryImpl,
@@ -70,7 +72,7 @@ import type { DocumentOps } from "./ops/document-ops.js";
 import type { NamingLexiconOps } from "./ops/naming-lexicon-ops.js";
 import type { OntologyReportOps } from "./ops/ontology-report-ops.js";
 import type { ProjectCollectionsIndexOps } from "./ops/project-collections-index-ops.js";
-import type { ProjectCollectionsStatusOps } from "./ops/project-collections-status-ops.js";
+import type { ProjectCollectionsStatusOps, SubCollectionIndexTarget } from "./ops/project-collections-status-ops.js";
 import type { ProjectRegistryOps } from "./ops/project-registry-ops.js";
 import { reviewSectionIds as reviewSectionIdsValue } from "./ops/review-sections/index.js";
 import type { TracePathOps } from "./ops/trace-path-ops.js";
@@ -127,7 +129,7 @@ export interface AppDeps {
    * Sub-collection state an indexed status carries (bd tea-rags-mcp-fl2q.2.9).
    * Composed by bootstrap. Omitted → no status carries `subCollections`.
    */
-  projectCollectionsStatusOps?: Pick<ProjectCollectionsStatusOps, "statusOf">;
+  projectCollectionsStatusOps?: Pick<ProjectCollectionsStatusOps, "statusOf" | "subCollectionTargetOf">;
   /**
    * The base index a working-tree path is read against (live D10, bd
    * tea-rags-mcp-xi2r9): `getIndexStatus` of a linked worktree answers with
@@ -430,15 +432,48 @@ async function readIndexStatus(
   ingest: IngestFacade,
   collection?: string | string[],
 ): Promise<IndexStatus> {
+  const selectors = Array.isArray(collection) ? collection : [collection];
+  if (selectors.includes(ALL_COLLECTIONS_SELECTOR)) throw new CollectionListNotSupportedError("get_index_status");
   const target = await deps.workingTreeIndexOf?.(path);
   const indexPath = target?.indexPath ?? path;
+  // A named sub-collection reports ITS OWN index, read by the facade of its own
+  // env chain, and no catalog of its siblings (bd tea-rags-mcp-k40h7).
+  const subCollection =
+    typeof collection === "string"
+      ? deps.projectCollectionsStatusOps?.subCollectionTargetOf(indexPath, collection)
+      : undefined;
+  const status = subCollection
+    ? await readSubCollectionStatus(indexPath, subCollection, deps, ingest)
+    : await readProjectStatus(indexPath, deps, ingest, collection);
+  if (!target) return status;
+  return { ...status, indexPath, ...(target.workingTree ? { workingTree: target.workingTree } : {}) };
+}
+
+/** The project's own (main) status, with the catalog of its sub-collections when indexed. */
+async function readProjectStatus(
+  indexPath: string,
+  deps: AppDeps,
+  ingest: IngestFacade,
+  collection?: string | string[],
+): Promise<IndexStatus> {
   const facadeForPath = await (deps.ingestForPath?.(indexPath) ?? ingest);
   const own = await facadeForPath.getIndexStatus(indexPath);
   const subCollections =
     own.status === "indexed" ? await deps.projectCollectionsStatusOps?.statusOf(indexPath, collection) : undefined;
-  const status = subCollections ? { ...own, subCollections } : own;
-  if (!target) return status;
-  return { ...status, indexPath, ...(target.workingTree ? { workingTree: target.workingTree } : {}) };
+  return subCollections ? { ...own, subCollections } : own;
+}
+
+/** One sub-collection's status: a registered child is read under its own env chain, a raw name under the path's. */
+async function readSubCollectionStatus(
+  indexPath: string,
+  subCollection: SubCollectionIndexTarget,
+  deps: AppDeps,
+  ingest: IngestFacade,
+): Promise<IndexStatus> {
+  const facade = await (subCollection.binding && deps.ingestForCollection
+    ? deps.ingestForCollection(subCollection.binding)
+    : (deps.ingestForPath?.(indexPath) ?? ingest));
+  return facade.getIndexStatus(indexPath, { collectionName: subCollection.collectionName });
 }
 
 /** Shared empty set so the default-fallback branch on every hasProvider call doesn't allocate. */

@@ -216,3 +216,73 @@ describe("get_index_status — sub-collections block (fl2q.2.9)", () => {
     expect(out.content[0].text).not.toContain("routing changed");
   });
 });
+
+describe("ProjectCollectionsStatusOps#subCollectionTargetOf (k40h7)", () => {
+  const docsConfig: CollectionsConfig = {
+    collections: [{ ...config.collections[0], env: { EMBEDDING_MODEL: "docs-model" } }],
+    main: config.main,
+  };
+
+  function targetOps(entries: CollectionEntry[], collections: CollectionsConfig = docsConfig) {
+    const lookup = {
+      findByName: (name: string) => entries.find((e) => e.name === name) ?? null,
+      findByPath: (path: string) => entries.find((e) => e.path === path && !e.parent) ?? null,
+      list: () => entries,
+      get: (collectionName: string) => entries.find((e) => e.collectionName === collectionName) ?? null,
+    };
+    return new ProjectCollectionsStatusOps({
+      registry: { ...lookup, childrenOf: (parent) => entries.filter((e) => e.parent === parent) },
+      registryLookup: lookup,
+      readCollections: () => collections,
+      admissionDigest: vi.fn(async () => DIGEST),
+    });
+  }
+
+  it("without a registry lookup no selector names a sub-collection", () => {
+    const ops = new ProjectCollectionsStatusOps({
+      registry: { findByPath: () => entry({}), childrenOf: () => [docsChild()] },
+      readCollections: () => docsConfig,
+      admissionDigest: vi.fn(async () => DIGEST),
+    });
+    expect(ops.subCollectionTargetOf(ROOT, "docs")).toBeUndefined();
+  });
+
+  it("a declared child resolves to its own collection with the env binding its index runs under", () => {
+    const parent = entry({});
+    const child = docsChild();
+    const target = targetOps([parent, child]).subCollectionTargetOf(ROOT, "docs");
+    expect(target).toEqual({
+      collectionName: `${PARENT}__docs`,
+      binding: { entry: child, parent, declarationEnv: { EMBEDDING_MODEL: "docs-model" } },
+    });
+  });
+
+  it("main resolves to no target — the project's own status is read as before", () => {
+    expect(targetOps([entry({}), docsChild()]).subCollectionTargetOf(ROOT, "main")).toBeUndefined();
+  });
+
+  it("an undeclared name throws UnknownSubCollectionError", () => {
+    expect(() => targetOps([entry({}), docsChild()]).subCollectionTargetOf(ROOT, "nope")).toThrow(
+      expect.objectContaining({ code: "INPUT_UNKNOWN_SUB_COLLECTION" }),
+    );
+  });
+});
+
+describe("get_index_status — a named sub-collection's own status (k40h7)", () => {
+  it("prints the child's collection, counts and model, with no catalog block", async () => {
+    const childStatus = {
+      status: "indexed",
+      isIndexed: true,
+      collectionName: `${PARENT}__docs`,
+      chunksCount: 300,
+      filesCount: 20,
+      embeddingModel: "nomic-ai/CodeRankEmbed",
+    };
+    const out = await statusTool(childStatus)({ path: ROOT, collection: "docs" }, {});
+    const { text } = out.content[0];
+    expect(text).toContain(`"collectionName": "${PARENT}__docs"`);
+    expect(text).toContain('"chunksCount": 300');
+    expect(text).toContain('"embeddingModel": "nomic-ai/CodeRankEmbed"');
+    expect(text).not.toContain("## Collections");
+  });
+});

@@ -670,9 +670,11 @@ export class StatusModule {
    * is being indexed (no alias yet, or alias still on old version),
    * reports that indexing is in progress.
    */
-  async getIndexStatus(path: string): Promise<IndexStatus> {
+  async getIndexStatus(path: string, collectionName?: string): Promise<IndexStatus> {
     const absolutePath = await validatePath(path);
-    const aliasCollectionName = await this.resolveCollectionForPath(absolutePath);
+    // An explicit collection — a project's sub-collection (bd tea-rags-mcp-k40h7)
+    // — wins over the one the path resolves to.
+    const aliasCollectionName = collectionName ?? (await this.resolveCollectionForPath(absolutePath));
 
     // Find the latest versioned collection (highest _vN)
     const latestVersioned = await this.findLatestVersionedCollection(aliasCollectionName);

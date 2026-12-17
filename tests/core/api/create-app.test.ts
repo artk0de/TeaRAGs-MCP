@@ -660,3 +660,56 @@ describe("createApp", () => {
     });
   });
 });
+
+describe("createApp — getIndexStatus of a named sub-collection (k40h7)", () => {
+  const parent = { collectionName: "code_p", path: "/repo", name: "proj" };
+  const child = { collectionName: "code_p__docs", path: "/repo", parent: "code_p", childName: "docs" };
+  const binding = { entry: child, parent, declarationEnv: { EMBEDDING_MODEL: "docs-model" } };
+  const childStatus = { status: "indexed", isIndexed: true, collectionName: "code_p__docs", chunksCount: 300 };
+
+  function childDeps() {
+    const deps = createMockDeps();
+    const childIngest = { getIndexStatus: vi.fn().mockResolvedValue(childStatus) };
+    const ingestForCollection = vi.fn().mockResolvedValue(childIngest);
+    const projectCollectionsStatusOps = {
+      statusOf: vi.fn().mockResolvedValue({ alias: "proj", children: [], orphans: [], routingChanged: false }),
+      subCollectionTargetOf: vi.fn((_path: string, selector: string) =>
+        selector === "main" ? undefined : { collectionName: "code_p__docs", binding },
+      ),
+    };
+    const app = createApp({ ...deps, ingestForCollection, projectCollectionsStatusOps } as unknown as AppDeps);
+    return { app, deps, childIngest, ingestForCollection, projectCollectionsStatusOps };
+  }
+
+  it("reads the child's collection through the facade built from the child's env, without the catalog", async () => {
+    const { app, deps, childIngest, ingestForCollection, projectCollectionsStatusOps } = childDeps();
+
+    const status = await app.getIndexStatus("/repo", { collection: "docs" });
+
+    expect(ingestForCollection).toHaveBeenCalledWith(binding);
+    expect(childIngest.getIndexStatus).toHaveBeenCalledWith("/repo", { collectionName: "code_p__docs" });
+    expect(deps.ingest.getIndexStatus).not.toHaveBeenCalled();
+    expect(status).toEqual(childStatus);
+    expect(projectCollectionsStatusOps.statusOf).not.toHaveBeenCalled();
+  });
+
+  it("main keeps the project's own status with its catalog", async () => {
+    const { app, deps, ingestForCollection, projectCollectionsStatusOps } = childDeps();
+    vi.mocked(deps.ingest.getIndexStatus).mockResolvedValue({ status: "indexed", collectionName: "code_p" } as never);
+
+    const status = await app.getIndexStatus("/repo", { collection: "main" });
+
+    expect(ingestForCollection).not.toHaveBeenCalled();
+    expect(deps.ingest.getIndexStatus).toHaveBeenCalledWith("/repo");
+    expect(projectCollectionsStatusOps.statusOf).toHaveBeenCalledWith("/repo", "main");
+    expect(status).toMatchObject({ collectionName: "code_p", subCollections: { alias: "proj" } });
+  });
+
+  it("'*' answers the list-not-supported error, not an unknown sub-collection", async () => {
+    const { app } = childDeps();
+    await expect(app.getIndexStatus("/repo", { collection: "*" })).rejects.toMatchObject({
+      code: "INPUT_COLLECTION_LIST_NOT_SUPPORTED",
+      message: expect.stringContaining("get_index_status"),
+    });
+  });
+});
