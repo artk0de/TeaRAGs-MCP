@@ -566,7 +566,7 @@ The right column shows what runs under the hood.
   sub-collections, several projects, several working trees or a saved project
   group (`semantic_search`, `hybrid_search`, `find_symbol`; Reciprocal Rank
   Fusion with per-row provenance) — see
-  [Federated search](https://artk0de.github.io/TeaRAGs-MCP/usage/advanced/federated-search)
+  [Federated search](https://artk0de.github.io/TeaRAGs-MCP/usage/advanced/federated-search/)
 - 🕸️ **Call graph** — callers, callees, cycles and A→B paths (`get_callers`,
   `get_callees`, `find_cycles`, `trace_path`) with resolution depth varying by
   language and driver availability — see
