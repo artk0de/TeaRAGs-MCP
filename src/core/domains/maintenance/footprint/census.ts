@@ -1,3 +1,4 @@
+import { MIGRATION_COLLECTION_SUFFIX } from "../../../contracts/index.js";
 import type { PhysicalCollectionName } from "../../../contracts/types/collection-identity.js";
 
 /**
@@ -72,6 +73,13 @@ function baseOf(physicalName: string): string {
   return physicalName.replace(GENERATION_SUFFIX, "");
 }
 
+/** The code collection a `<owner>_migrations` companion belongs to, or null for any other name. */
+function migrationCompanionOwnerOf(logicalName: string): string | null {
+  if (!logicalName.endsWith(MIGRATION_COLLECTION_SUFFIX)) return null;
+  const owner = logicalName.slice(0, -MIGRATION_COLLECTION_SUFFIX.length);
+  return owner.length > 0 ? owner : null;
+}
+
 export function classifyCollectionFootprints(inventory: FootprintInventory): FootprintFinding[] {
   const aliasTargetByLogical = new Map(inventory.aliases.map((a) => [a.aliasName, a.collectionName]));
   const aliasTargets = new Set<string>(aliasTargetByLogical.values());
@@ -80,6 +88,22 @@ export function classifyCollectionFootprints(inventory: FootprintInventory): Foo
   const findings: FootprintFinding[] = [];
   /** Logical names a finding already accounts for as a whole collection. */
   const claimedLogicals = new Set<string>();
+  /**
+   * A `<owner>_migrations` companion (bd nplgm) whose owner still exists in any
+   * form — registered, aliased, or a Qdrant collection — is part of that owner's
+   * footprint: alive with it, and removed by the owner's collection purge when
+   * the owner is itself a finding. Only a companion whose owner is gone entirely
+   * stays reportable on its own (bd 2ji26).
+   */
+  const isOwnedMigrationCompanion = (logicalName: string): boolean => {
+    const owner = migrationCompanionOwnerOf(logicalName);
+    return (
+      owner !== null &&
+      (registrationByLogical.has(owner) ||
+        aliasTargetByLogical.has(owner) ||
+        inventory.physicalCollections.some((p) => baseOf(p) === owner))
+    );
+  };
 
   for (const registration of inventory.registrations) {
     if (registration.pathExists) continue;
@@ -108,7 +132,7 @@ export function classifyCollectionFootprints(inventory: FootprintInventory): Foo
   }
 
   for (const { aliasName, collectionName } of inventory.aliases) {
-    if (registrationByLogical.has(aliasName)) continue;
+    if (registrationByLogical.has(aliasName) || isOwnedMigrationCompanion(aliasName)) continue;
     claimedLogicals.add(aliasName);
     findings.push({
       findingClass: "unregistered-alias",
@@ -138,6 +162,7 @@ export function classifyCollectionFootprints(inventory: FootprintInventory): Foo
       });
       continue;
     }
+    if (isOwnedMigrationCompanion(logicalName)) continue;
     claimedLogicals.add(logicalName);
     findings.push({
       findingClass: "orphan-collection",
@@ -164,7 +189,7 @@ export function classifyCollectionFootprints(inventory: FootprintInventory): Foo
       });
       continue;
     }
-    if (claimedLogicals.has(logicalName)) continue;
+    if (claimedLogicals.has(logicalName) || isOwnedMigrationCompanion(logicalName)) continue;
     claimedLogicals.add(logicalName);
     findings.push({
       findingClass: "orphan-codegraph",
@@ -176,7 +201,7 @@ export function classifyCollectionFootprints(inventory: FootprintInventory): Foo
   }
 
   for (const logicalName of inventory.storeLogicals) {
-    if (claimedLogicals.has(logicalName) || isLiveBase(logicalName)) continue;
+    if (claimedLogicals.has(logicalName) || isLiveBase(logicalName) || isOwnedMigrationCompanion(logicalName)) continue;
     if (inventory.physicalCollections.some((p) => baseOf(p) === logicalName)) continue;
     claimedLogicals.add(logicalName);
     findings.push({
