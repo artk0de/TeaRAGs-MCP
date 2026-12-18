@@ -330,6 +330,20 @@ function registeredAliases(registry: RegistryLookup): string[] {
 }
 
 /**
+ * Every collection of the project a registered collection belongs to, main
+ * first, the collection itself excluded (bd tea-rags-mcp-bp46g.3); empty for a
+ * project without sub-collections or an unregistered name.
+ */
+export function siblingCollectionTargetsOf(registry: RegistryLookup, collectionName: string): FederatedSearchTarget[] {
+  const entry = registry?.get?.(collectionName);
+  const parent = entry ? registry.get(entry.parent ?? entry.collectionName) : null;
+  if (!parent) return [];
+  return projectSearchTargets(registry, parent, ALL_COLLECTIONS_SELECTOR, false).filter(
+    (target) => target.collectionName !== collectionName,
+  );
+}
+
+/**
  * One project's targets for a selector. `undefined` → main only; `*` → main +
  * every child; names → those names, which must be declared when
  * `requireDeclared`; otherwise (a group member) an undeclared one is skipped (spec §6).

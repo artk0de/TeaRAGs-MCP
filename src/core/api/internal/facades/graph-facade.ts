@@ -106,6 +106,11 @@ import {
 import { decorateCallees, decorateCallers } from "../ops/declared-visibility-lookup.js";
 import { FileImportOps, normalizeRelativePath } from "../ops/file-import-ops.js";
 import { rustcDriverStatusReconcilerFor, rustCycleScopeNotices } from "../ops/rustc-driver-notice.js";
+import {
+  SubCollectionGraphOps,
+  withSubCollectionLowerBound,
+  type SubCollectionRoute,
+} from "../ops/sub-collection-graph-ops.js";
 import { readSymbolEdgesExplained, type SymbolEdgeRead, type TestChunkProbe } from "../ops/symbol-edge-explanation.js";
 
 export interface GraphFacadeDeps {
@@ -205,6 +210,12 @@ export interface GraphFacadeDeps {
    * recompute instead of the install. Absent (unit wiring): the persisted status.
    */
   rustcDriverPresence?: RustcDriverPresenceProbe;
+  /**
+   * The sub-collection route (`createWorkingTreeCollectionRoute`, bd
+   * tea-rags-mcp-bp46g.3): an empty answer for a target a sibling's route
+   * admits names that sibling. Absent (unit wiring): no hint.
+   */
+  collectionRoute?: SubCollectionRoute;
 }
 
 const DEFAULT_LIMIT = 50;
@@ -386,7 +397,18 @@ export class GraphFacade {
   private readonly cochange = new CochangeOps();
   private readonly fileImports = new FileImportOps();
 
-  constructor(private readonly deps: GraphFacadeDeps) {}
+  private readonly subCollections: SubCollectionGraphOps;
+
+  constructor(private readonly deps: GraphFacadeDeps) {
+    this.subCollections = new SubCollectionGraphOps(deps.collectionRegistry, deps.collectionRoute, async (name, id) =>
+      this.readGraph(
+        name,
+        async (handle) =>
+          (await handle.graphDb.getSymbolVisibilities([id])).find((row) => row.symbolId === id)?.relPath,
+        undefined,
+      ).catch(() => undefined),
+    );
+  }
 
   /**
    * Resolve the request's address triad ({ collection, project, path }) to a
@@ -519,6 +541,10 @@ export class GraphFacade {
   }
 
   async getCallers(req: GetCallersRequest): Promise<GetCallersResponse> {
+    return this.withSubCollectionContext(req, await this.readCallers(req), graphTarget(req));
+  }
+
+  private async readCallers(req: GetCallersRequest): Promise<GetCallersResponse> {
     const target = graphTarget(req);
     const depth = validateGraphDepthRequest(req, target.kind);
     if (target.kind === "file") {
@@ -593,6 +619,28 @@ export class GraphFacade {
   }
 
   async getCallees(req: GetCalleesRequest): Promise<GetCalleesResponse> {
+    return this.withSubCollectionContext(req, await this.readCallees(req), graphTarget(req));
+  }
+
+  /**
+   * A graph answer in its project's sub-collection context: an empty answer for
+   * a target routed to a sibling names that sibling (bd tea-rags-mcp-bp46g.3),
+   * and a code / tests sibling adds the lower-bound notice (bp46g.12). The
+   * collection is resolved only when some project declares a sub-collection.
+   */
+  private async withSubCollectionContext<T extends { empty?: EmptyAnswerExplanation; notices?: string[] }>(
+    req: GraphAddressing,
+    answer: T,
+    target?: GraphTarget,
+  ): Promise<T> {
+    if (!this.subCollections.anySubCollections()) return answer;
+    const { collectionName } = resolveWorkingTree(this.deps.collectionRegistry, req).baseIndex;
+    const empty = target ? await this.subCollections.explainEmpty(answer.empty, collectionName, target) : answer.empty;
+    const explained = empty === answer.empty || empty === undefined ? answer : { ...answer, empty };
+    return withSubCollectionLowerBound(this.deps.collectionRegistry, collectionName, explained);
+  }
+
+  private async readCallees(req: GetCalleesRequest): Promise<GetCalleesResponse> {
     const target = graphTarget(req);
     const depth = validateGraphDepthRequest(req, target.kind);
     if (target.kind === "file") {
@@ -895,6 +943,10 @@ export class GraphFacade {
   }
 
   async findCycles(req: FindCyclesRequest): Promise<FindCyclesResponse> {
+    return this.withSubCollectionContext(req, await this.readCycles(req));
+  }
+
+  private async readCycles(req: FindCyclesRequest): Promise<FindCyclesResponse> {
     return this.withMarkedReadHandle(
       req,
       async (handle) => {

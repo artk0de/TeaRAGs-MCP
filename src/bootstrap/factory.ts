@@ -991,6 +991,8 @@ export function wireCodegraph(
     collectionRegistry,
     resolveActiveCollection,
     rustcDriverPresence,
+    // An empty graph answer names the sub-collection whose route holds the target (bd tea-rags-mcp-bp46g.3).
+    collectionRoute: createWorkingTreeCollectionRoute(collectionRegistry),
     ...(readImportSpecifiers ? { readImportSpecifiers } : {}),
     ...(readFileCommitCounts ? { readFileCommitCounts } : {}),
     ...(readFileMaintenanceSignals ? { readFileMaintenanceSignals } : {}),

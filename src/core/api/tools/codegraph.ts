@@ -40,7 +40,7 @@ import {
 import { formatMcpResponse, type McpToolResult, type WorkingTreeCallAddress } from "./format.js";
 import type { RegisterToolFn } from "./middleware/error-handler.js";
 import { offsetContinuation, withPageContinuation, type ResponseRowsPolicy } from "./response-budget.js";
-import { projectField, WORKING_TREE_PATH_HINT } from "./schemas.js";
+import { singleCollectionPathFields } from "./schemas.js";
 
 /**
  * Shared `{ collection, project, path }` triad for codegraph tools.
@@ -49,13 +49,17 @@ import { projectField, WORKING_TREE_PATH_HINT } from "./schemas.js";
  * because the codegraph tool surface is independent of the dynamic
  * search-tool schema pipeline. Resolution priority: collection >
  * project > path. Exported for the codegraph-family registrars that
- * live in their own files (`review-changes.ts`).
+ * live in their own files (`review-changes.ts`). A list in any of the three
+ * is refused with the single-collection tools' message (bd tea-rags-mcp-bp46g.4).
  */
 export function collectionPathFields() {
+  const single = singleCollectionPathFields();
   return {
-    project: projectField(),
-    collection: z.string().optional().describe("Raw collection; prefer project + path."),
-    path: z.string().optional().describe(WORKING_TREE_PATH_HINT),
+    project: single.project,
+    collection: single.collection.describe(
+      "With project/path: sub-collection name (main = default); alone: raw; prefer project + path.",
+    ),
+    path: single.path,
   };
 }
 
@@ -70,7 +74,8 @@ const EMPTY_GRAPH_ANSWER_CONTRACT =
   "other form answered, named in resolvedSymbolId. " +
   "Empty answer carries empty {reason, message, suggestions?}: unknownSymbol (no node; suggestions = ids " +
   "with same short name), testChunk (id is an indexed test chunk; tests are not graph nodes), noEdges (node, no edges; message flags lower bound when language resolve rate < 0.9), " +
-  "unknownFile, treeOnly (only in your tree, its graph not ready: find_symbol). " +
+  "unknownFile, treeOnly (only in your tree, its graph not ready: find_symbol); " +
+  "empty.inCollection = sub-collection holding the target, pass it as collection. " +
   "treeGraphUnavailable → rows whose file your tree changed carry treeState; queriedTreeState = the queried one's.";
 
 /** Container rollup shared by get_callers / get_callees (bd tea-rags-mcp-znzv3). */
@@ -81,7 +86,8 @@ const CONTAINER_MEMBER_ROLLUP_CONTRACT =
 
 /** Lower-bound notices shared by get_callers / get_callees / trace_path / find_cycles (bd tea-rags-mcp-nknkg.1). */
 const GRAPH_NOTICES_CONTRACT =
-  " notices[] = answer stands but is a lower bound (Rust edges static-only: rustc driver did not index).";
+  " notices[] = answer stands but is a lower bound (Rust edges static-only: rustc driver did not index; " +
+  "edges into the named code/tests sub-collections not in this graph).";
 
 /** The `depth > 1` answer shared by get_callers / get_callees (bd tea-rags-mcp-afdpc). */
 const CALL_TREE_CONTRACT =

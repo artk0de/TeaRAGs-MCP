@@ -177,7 +177,9 @@ export const GetIndexStatusSchema = {
   collection: z
     .union([z.string(), z.array(z.string()).min(1)])
     .optional()
-    .describe("Scope the Collections block: a sub-collection name or a list ('main' = parent); omit → all."),
+    .describe(
+      "Scope the Collections block: one sub-collection name or a list ('main' = parent; * refused); omit → all.",
+    ),
 };
 
 export const ClearIndexSchema = {
@@ -216,10 +218,10 @@ export const GetIndexMetricsSchema = {
 
 /**
  * Collection/path/project fields of the single-collection search tools
- * (search_code, rank_chunks, find_similar): a list is refused. Mirrors the {@link CollectionIdentifier} DTO
- * mixin (resolution priority: collection > project > path).
+ * (search_code, rank_chunks, find_similar) and of the codegraph tool family (bd tea-rags-mcp-bp46g.4): a list
+ * is refused. Mirrors the {@link CollectionIdentifier} DTO mixin (resolution priority: collection > project > path).
  */
-function singleCollectionPathFields() {
+export function singleCollectionPathFields() {
   return {
     collection: z
       .string({ error: SINGLE_COLLECTION_ONLY_MESSAGE })
