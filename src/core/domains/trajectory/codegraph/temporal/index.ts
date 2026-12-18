@@ -18,6 +18,7 @@
 import type { GitAdapterKind } from "../../../../adapters/vcs/index.js";
 import type { CodegraphCollectionCompletionHook } from "../../../../contracts/types/codegraph-collection-completion.js";
 import type { TemporalSymbolCommitBuffer } from "../../../../contracts/types/codegraph.js";
+import type { PipelinePhaseLog } from "../../../../contracts/types/pipeline-phase-log.js";
 import type { Trajectory } from "../../../../contracts/types/trajectory.js";
 import { TemporalCochangeBuilder } from "./cochange/index.js";
 
@@ -49,8 +50,9 @@ export interface TemporalCochangeConfig {
 export function createTemporalCochangeHooks(
   config?: TemporalCochangeConfig,
   symbolCommits?: TemporalSymbolCommitBuffer,
+  phaseLog?: PipelinePhaseLog,
 ): CodegraphCollectionCompletionHook[] {
-  return config ? [new TemporalCochangeBuilder(config, symbolCommits)] : [];
+  return config ? [new TemporalCochangeBuilder(config, symbolCommits, phaseLog)] : [];
 }
 
 export function createTemporalTrajectory(): Trajectory {

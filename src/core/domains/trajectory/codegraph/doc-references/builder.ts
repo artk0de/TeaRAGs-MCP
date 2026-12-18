@@ -26,6 +26,7 @@ import type {
 } from "../../../../contracts/types/codegraph-collection-completion.js";
 import type { DocReferenceFileWrite } from "../../../../contracts/types/codegraph-storage.js";
 import type { DocSectionSplitter } from "../../../../contracts/types/doc-section-splitter.js";
+import type { PipelinePhaseLog } from "../../../../contracts/types/pipeline-phase-log.js";
 import { isDebug } from "../../../../primitives/diagnostics/index.js";
 import { createDocReferenceResolver, type DocReferenceResolver } from "./mention-resolution.js";
 import { DOC_REFERENCE_REVISION, extractSectionReferences } from "./section-references.js";
@@ -48,6 +49,8 @@ export interface DocReferenceBuilderDeps {
   pathExists?: (projectRoot: string, relPath: string) => boolean;
   now?: () => number;
   writeBatchSize?: number;
+  /** bd tea-rags-mcp-msbg7 — where the timing record goes; absent ⇒ stderr. */
+  phaseLog?: PipelinePhaseLog;
 }
 
 export type DocReferenceBuildOutcome =
@@ -177,13 +180,16 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
   /** One single-line `PHASE:` record per hook invocation, like the co-change hook's. */
   private emitTiming(fields: Record<string, unknown>): void {
     if (!isDebug()) return;
-    console.error(`[Codegraph] PHASE: DOC_REFERENCES ${JSON.stringify(fields)}`);
+    if (this.deps.phaseLog) this.deps.phaseLog.phase("DOC_REFERENCES", fields);
+    else console.error(`[Codegraph] PHASE: DOC_REFERENCES ${JSON.stringify(fields)}`);
   }
 }
 
 /** The family's doc-reference hook, or none when bootstrap wired no splitter (tests, codegraph-only harnesses). */
 export function createDocReferenceHooks(
   deps: DocReferenceBuilderDeps | undefined,
+  phaseLog?: PipelinePhaseLog,
 ): CodegraphCollectionCompletionHook[] {
-  return deps ? [new DocReferenceBuilder(deps)] : [];
+  if (!deps) return [];
+  return [new DocReferenceBuilder(phaseLog ? { ...deps, phaseLog } : deps)];
 }

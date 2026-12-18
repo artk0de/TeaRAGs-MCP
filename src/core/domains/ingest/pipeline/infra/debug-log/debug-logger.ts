@@ -47,8 +47,18 @@ export interface LogContext {
   threadId?: string;
 }
 
+/**
+ * The part of a logging session another thread needs to append to it: the log
+ * file and the clock its `[+t]` offsets are measured from (bd tea-rags-mcp-msbg7).
+ * Plain data — it crosses the enrichment worker boundary in every call envelope.
+ */
+export interface PipelineLogSession {
+  logPath: string;
+  sessionStartMs: number;
+}
+
 class DebugLogger {
-  private readonly sessionStart: number;
+  private sessionStart: number;
   private readonly sink = new PipelineLogSink();
   private readonly profiler = new PipelineStageProfiler();
   private readonly slowFiles = new SlowFileTracker(20);
@@ -273,6 +283,27 @@ Session counters: ${JSON.stringify(this.counters)}${stageBlock}${slowFilesBlock}
    */
   getLogPath(): string | null {
     return this.sink.getLogPath();
+  }
+
+  /**
+   * This session, for a worker thread to adopt — creating the log file now if
+   * nothing has been logged yet. Undefined when DEBUG is off or no logs dir was
+   * injected: there is no file to share.
+   */
+  exportSession(): PipelineLogSession | undefined {
+    if (!isDebug()) return undefined;
+    const logPath = this.sink.ensureLogFile();
+    return logPath === null ? undefined : { logPath, sessionStartMs: this.sessionStart };
+  }
+
+  /**
+   * Append to another thread's session from here on: its file (no second
+   * session header) and its clock, so the lines interleave with that thread's
+   * own on one time axis. The enrichment worker entry calls it per envelope.
+   */
+  adoptSession(session: PipelineLogSession): void {
+    this.sink.adoptLogFile(session.logPath);
+    this.sessionStart = session.sessionStartMs;
   }
 }
 

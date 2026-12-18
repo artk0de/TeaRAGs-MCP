@@ -37,8 +37,10 @@
 import { getHeapStatistics } from "node:v8";
 import { parentPort, resourceLimits, workerData } from "node:worker_threads";
 
+import type { EnrichmentWorkerHost } from "../../../../../contracts/types/pipeline-phase-log.js";
 import type { EnrichmentProvider } from "../../../../../contracts/types/provider.js";
 import { installDeclaredTestFiles } from "../../../../../primitives/paths/index.js";
+import { createPipelinePhaseLog, pipelineLog } from "../../infra/debug-log/index.js";
 import { applyWorkerDebug } from "../../infra/worker-dispatch/index.js";
 import type { EnrichmentReleaseRequest, EnrichmentWorkerRequest, EnrichmentWorkerResponse } from "../executor/index.js";
 import { chunkedCpuProfilerConfigFromEnv, startChunkedCpuProfiler } from "./chunked-cpu-profiler.js";
@@ -103,7 +105,18 @@ const chunkedHeapProfiler = startChunkedHeapProfiler(chunkedHeapProfilerConfigFr
  * `WorkerEnrichmentDescriptor.providerFactoryExport`. Worker calls it once per
  * cache key (`enrichmentProviderCacheKey`) and caches the result.
  */
-type EnrichmentProviderFactory = (config: unknown) => Promise<EnrichmentProvider>;
+type EnrichmentProviderFactory = (
+  config: unknown,
+  descriptor: undefined,
+  host: EnrichmentWorkerHost,
+) => Promise<EnrichmentProvider>;
+
+/**
+ * This thread's half of the PHASE-record channel (bd tea-rags-mcp-msbg7): every
+ * provider built here records into this thread's `pipelineLog`, which appends
+ * to the main thread's file once `handle` has adopted the envelope's session.
+ */
+const workerHost: EnrichmentWorkerHost = { phaseLog: createPipelinePhaseLog() };
 
 /** Per-thread provider cache. Survives across calls within the worker lifetime. */
 const providerCache = new Map<string, Promise<EnrichmentProvider>>();
@@ -131,7 +144,7 @@ async function getProvider(
         `enrichment worker: providerFactoryExport "${factoryExport}" not found (or not a function) in ${modulePath}`,
       );
     }
-    return (factory as EnrichmentProviderFactory)(serializableConfig);
+    return (factory as EnrichmentProviderFactory)(serializableConfig, undefined, workerHost);
   })();
 
   // Cache the PROMISE so the second concurrent caller awaits the same build.
@@ -193,6 +206,8 @@ async function handle(request: EnrichmentWorkerRequest): Promise<EnrichmentWorke
   // request.type === "call"
   // The main thread's declared test files for this root, before any classify().
   installDeclaredTestFiles(request.root, request.declaredTestFiles ?? []);
+  // The main thread's debug-log session, so this call's PHASE records land in its file.
+  if (request.pipelineLogSession) pipelineLog.adoptSession(request.pipelineLogSession);
   const provider = await getProvider(
     request.providerModulePath,
     request.providerFactoryExport,

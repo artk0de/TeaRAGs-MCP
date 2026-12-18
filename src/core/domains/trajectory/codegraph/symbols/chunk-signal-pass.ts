@@ -15,6 +15,7 @@ import type {
   SymbolId,
   SymbolLineRange,
 } from "../../../../contracts/types/codegraph.js";
+import type { PipelinePhaseLog } from "../../../../contracts/types/pipeline-phase-log.js";
 import type { ChunkLookupEntry, ChunkSignalOverlay } from "../../../../contracts/types/provider.js";
 import { isDebug } from "../../../../primitives/diagnostics/index.js";
 import type { CodegraphExclusionFilter } from "../exclusion/index.js";
@@ -40,6 +41,8 @@ export class CodegraphChunkSignalPass {
     private readonly walkRangesByCollection: Map<string, Map<string, SymbolLineRange[]>>,
     /** The provider's codegraph-layer ignore filter — the same instance its policy reads. */
     private readonly exclusionFilter: CodegraphExclusionFilter,
+    /** bd tea-rags-mcp-msbg7 — where the bulk-read record goes; absent ⇒ stderr. */
+    private readonly phaseLog?: PipelinePhaseLog,
   ) {}
 
   /**
@@ -80,10 +83,9 @@ export class CodegraphChunkSignalPass {
     const bulkStartMs = isDebug() ? Date.now() : 0;
     const chunkSignals = await graphDb.getChunkSignalsBulk();
     if (isDebug()) {
-      console.error("[GitEnrich] PHASE: CODEGRAPH_CHUNK_SIGNALS_READ", {
-        symbols: chunkSignals.size,
-        durationMs: Date.now() - bulkStartMs,
-      });
+      const record = { symbols: chunkSignals.size, durationMs: Date.now() - bulkStartMs };
+      if (this.phaseLog) this.phaseLog.phase("CODEGRAPH_CHUNK_SIGNALS_READ", record);
+      else console.error("[GitEnrich] PHASE: CODEGRAPH_CHUNK_SIGNALS_READ", record);
     }
     const out = new Map<string, Map<string, ChunkSignalOverlay>>();
     // 6aytq — the symbol→chunk join is collected across the WHOLE pass and written

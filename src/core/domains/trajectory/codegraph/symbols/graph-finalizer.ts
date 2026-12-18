@@ -29,6 +29,7 @@ import type {
   RelPath,
 } from "../../../../contracts/types/codegraph.js";
 import type { PhysicalCollectionName } from "../../../../contracts/types/collection-identity.js";
+import type { PipelinePhaseLog } from "../../../../contracts/types/pipeline-phase-log.js";
 import { isDebug } from "../../../../primitives/diagnostics/index.js";
 import { pageRank, tarjanScc } from "../../../../primitives/graph/index.js";
 import {
@@ -249,6 +250,8 @@ export class GraphBuildFinalizer {
     private readonly runState: CodegraphRunState,
     private readonly timings: CodegraphPhaseTimings = new CodegraphPhaseTimings(),
     private readonly extractUnwalked?: (relPaths: readonly RelPath[]) => Promise<FileExtraction[]>,
+    /** bd tea-rags-mcp-msbg7 — where pass-2's DEBUG `PHASE:` records go; absent ⇒ stderr. */
+    private readonly phaseLog?: PipelinePhaseLog,
   ) {}
 
   /**
@@ -343,6 +346,7 @@ export class GraphBuildFinalizer {
     this.callerObservations = await runCallerParamPass(spillPath, { observeCallerArgs }, this.runState, symbolTable, {
       persisted: await this.persistedCallerObservations(graphDb),
       appendToSpill: async (relPaths) => this.appendUnwalked(spillPath, relPaths),
+      ...(this.phaseLog ? { phaseLog: this.phaseLog } : {}),
     });
     this.timings.record("pass2", Date.now() - startedAtMs, { count: 0 });
   }
@@ -463,24 +467,23 @@ export class GraphBuildFinalizer {
     const { processed } = run;
     if (processed % PROGRESS_EVERY !== 0 || !isDebug()) return;
     const elapsedMs = this.timings.elapsedMs();
-    console.error(
-      "[GitEnrich] PHASE: CODEGRAPH_PASS2_PROGRESS",
-      JSON.stringify({
-        processed,
-        lastRelPath: run.lastRelPath,
-        fileEdges: this.runState.stats.fileEdgeCount,
-        methodEdges: this.runState.stats.methodEdgeCount,
-        elapsedMs,
-        filesPerSec: elapsedMs > 0 ? Math.round((processed / elapsedMs) * 1000 * 10) / 10 : 0,
-        phases: this.timings.toSummary(),
-        // What each language's run-scoped caches are doing, which wall clock
-        // alone cannot say (bd tea-rags-mcp-6aytq): a TypeScript pass paying
-        // per-entry `ts.createProgram` calls and one served entirely off the
-        // whole-project Program differ by 4x and look identical in every other
-        // field of this line.
-        resolvers: this.resolutionRunner.resolverDiagnostics(),
-      }),
-    );
+    const record = {
+      processed,
+      lastRelPath: run.lastRelPath,
+      fileEdges: this.runState.stats.fileEdgeCount,
+      methodEdges: this.runState.stats.methodEdgeCount,
+      elapsedMs,
+      filesPerSec: elapsedMs > 0 ? Math.round((processed / elapsedMs) * 1000 * 10) / 10 : 0,
+      phases: this.timings.toSummary(),
+      // What each language's run-scoped caches are doing, which wall clock
+      // alone cannot say (bd tea-rags-mcp-6aytq): a TypeScript pass paying
+      // per-entry `ts.createProgram` calls and one served entirely off the
+      // whole-project Program differ by 4x and look identical in every other
+      // field of this line.
+      resolvers: this.resolutionRunner.resolverDiagnostics(),
+    };
+    if (this.phaseLog) this.phaseLog.phase("CODEGRAPH_PASS2_PROGRESS", record);
+    else console.error("[GitEnrich] PHASE: CODEGRAPH_PASS2_PROGRESS", JSON.stringify(record));
   }
 
   /** Dispatch a full batch, and on the checkpoint cadence land the window and CHECKPOINT. */
@@ -548,13 +551,15 @@ export class GraphBuildFinalizer {
   private exceedsEdgeCap(edges: GraphEdges, extraction: FileExtraction, processed: number): boolean {
     if (countCappedGraphEdges(edges) <= MAX_EDGES_PER_FILE) return false;
     if (isDebug()) {
-      console.error("[GitEnrich] PHASE: CODEGRAPH_PASS2_SKIPPED_LARGE_FILE", {
+      const record = {
         processed: processed + 1,
         relPath: extraction.relPath,
         language: extraction.language,
         ...countedGraphEdgesByKind(edges),
         cap: MAX_EDGES_PER_FILE,
-      });
+      };
+      if (this.phaseLog) this.phaseLog.phase("CODEGRAPH_PASS2_SKIPPED_LARGE_FILE", record);
+      else console.error("[GitEnrich] PHASE: CODEGRAPH_PASS2_SKIPPED_LARGE_FILE", record);
     }
     return true;
   }
@@ -580,9 +585,9 @@ export class GraphBuildFinalizer {
         await graphDb.checkpoint();
       } catch (err) {
         if (isDebug()) {
-          console.error("[GitEnrich] PHASE: CODEGRAPH_EDGE_INDEX_REBUILD_FAILED", {
-            error: err instanceof Error ? err.message : String(err),
-          });
+          const record = { error: err instanceof Error ? err.message : String(err) };
+          if (this.phaseLog) this.phaseLog.phase("CODEGRAPH_EDGE_INDEX_REBUILD_FAILED", record);
+          else console.error("[GitEnrich] PHASE: CODEGRAPH_EDGE_INDEX_REBUILD_FAILED", record);
         }
       }
     } catch (err) {

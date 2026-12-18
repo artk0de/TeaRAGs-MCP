@@ -40,6 +40,7 @@ import type {
   TypeDeclarationRow,
 } from "../../../../contracts/types/codegraph.js";
 import type { PhysicalCollectionName } from "../../../../contracts/types/collection-identity.js";
+import type { PipelinePhaseLog } from "../../../../contracts/types/pipeline-phase-log.js";
 import { isDebug } from "../../../../primitives/diagnostics/index.js";
 
 /**
@@ -76,6 +77,12 @@ export class SymbolNodeFlushQueue {
   constructor(
     private readonly resolveStore: GraphDbResolver,
     private readonly flushFiles: number,
+    /**
+     * bd tea-rags-mcp-msbg7 — where the flush record goes; `undefined` ⇒ stderr.
+     * A reader, not the log: the provider builds this queue in a field
+     * initializer, before its `deps` parameter property is assigned.
+     */
+    private readonly phaseLogOf: () => PipelinePhaseLog | undefined = () => undefined,
   ) {}
 
   /**
@@ -237,7 +244,10 @@ export class SymbolNodeFlushQueue {
     for (const e of batch) flushed.add(e.relPath);
     this.flushedFiles.set(key, flushed);
     if (isDebug()) {
-      console.error("[GitEnrich] PHASE: CODEGRAPH_NODES_FLUSH", { batch: batch.length, cumulative: flushed.size });
+      const record = { batch: batch.length, cumulative: flushed.size };
+      const phaseLog = this.phaseLogOf();
+      if (phaseLog) phaseLog.phase("CODEGRAPH_NODES_FLUSH", record);
+      else console.error("[GitEnrich] PHASE: CODEGRAPH_NODES_FLUSH", record);
     }
   }
 }

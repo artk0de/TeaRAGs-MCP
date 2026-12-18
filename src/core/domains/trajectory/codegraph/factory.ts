@@ -43,6 +43,7 @@ import type {
   RustExternalSignatureSources,
   SymbolIdComposer,
 } from "../../../contracts/types/language.js";
+import type { EnrichmentWorkerHost, PipelinePhaseLog } from "../../../contracts/types/pipeline-phase-log.js";
 import type { WorkerEnrichmentDescriptor } from "../../../contracts/types/provider.js";
 import {
   CODEGRAPH_SYMBOLS_DERIVED_SIGNALS,
@@ -195,12 +196,16 @@ export type CodegraphPoolBuilder = (
  * The pool under the provider is built by the bootstrap-owned factory, reached
  * through `config.poolFactoryModulePath` (S15) — the worker hands this function
  * only the plain-data config, so the module-path seam is the one it uses.
+ *
+ * `host` is what the worker entry adds beside that config — its thread's
+ * pipeline phase log (bd tea-rags-mcp-msbg7). Absent ⇒ PHASE records go to stderr.
  */
 export async function createCodegraphEnrichmentProvider(
   config: CodegraphWorkerConfig,
   descriptor?: WorkerEnrichmentDescriptor,
+  host?: EnrichmentWorkerHost,
 ): Promise<CodegraphEnrichmentProvider> {
-  return (await createCodegraphProviderRuntime(config, descriptor)).provider;
+  return (await createCodegraphProviderRuntime(config, descriptor, host ? { phaseLog: host.phaseLog } : {})).provider;
 }
 
 /**
@@ -235,6 +240,12 @@ export interface CodegraphProviderRuntimeDeps {
    * the two is required; neither is a construction bug.
    */
   buildPool?: CodegraphPoolBuilder;
+  /**
+   * Where the provider records its DEBUG `PHASE:` lines (bd tea-rags-mcp-msbg7)
+   * — the enrichment worker entry hands its thread's pipeline log in. Absent ⇒
+   * stderr.
+   */
+  phaseLog?: PipelinePhaseLog;
 }
 
 /**
@@ -347,6 +358,7 @@ export async function createCodegraphProviderRuntime(
       exclusion: { customPatterns: config.customExcludePatterns ?? [] },
       ...(config.residualMenuLimit !== undefined ? { residualMenuLimit: config.residualMenuLimit } : {}),
       collectionCompletionHooks: createTemporalCochangeHooks(config.temporal),
+      ...(runtimeDeps.phaseLog ? { phaseLog: runtimeDeps.phaseLog } : {}),
     },
     descriptor,
   );

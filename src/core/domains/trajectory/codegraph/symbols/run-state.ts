@@ -59,6 +59,7 @@ import type {
   SchemaColumnAccessorSource,
   StructuralConformanceDeriver,
 } from "../../../../contracts/types/language.js";
+import type { PipelinePhaseLog } from "../../../../contracts/types/pipeline-phase-log.js";
 import type { FileExtractionAbsorbRole, ProviderRunMetrics } from "../../../../contracts/types/provider.js";
 import { isDebug } from "../../../../primitives/diagnostics/index.js";
 import { MapHierarchyView } from "../hierarchy-view/index.js";
@@ -510,6 +511,8 @@ export class CodegraphRunState {
      * the RTA set as written.
      */
     private readonly instantiationSiteResolvers: ReadonlyMap<string, InstantiationSiteResolver> = new Map(),
+    /** bd tea-rags-mcp-msbg7 — where this state's DEBUG `PHASE:` records go; absent ⇒ stderr. */
+    private readonly phaseLog?: PipelinePhaseLog,
   ) {}
 
   /**
@@ -1700,11 +1703,9 @@ export class CodegraphRunState {
         }
         Object.assign(familyTypes, synthesizedTypes);
         if (isDebug()) {
-          console.error("[GitEnrich] PHASE: CODEGRAPH_SCHEMA_COLUMNS", {
-            schema: source.schemaRelPath,
-            family,
-            ...stats,
-          });
+          const record = { schema: source.schemaRelPath, family, ...stats };
+          if (this.phaseLog) this.phaseLog.phase("CODEGRAPH_SCHEMA_COLUMNS", record);
+          else console.error("[GitEnrich] PHASE: CODEGRAPH_SCHEMA_COLUMNS", record);
         }
       }
     }
@@ -1784,13 +1785,15 @@ export class CodegraphRunState {
       for (const field of HYDRATED_RUN_GLOBAL_MAPS) this.pass1Hydrators[field](slice);
     }
     if (isDebug()) {
-      console.error("[GitEnrich] PHASE: CODEGRAPH_PASS1_HYDRATED", {
+      const record = {
         persistedRows: persisted.length,
         walkedFiles: walked.size,
         hydratedFiles: hydratable.length,
         selfDispatchMethods: this.selfDispatchMethods.length,
         inheritanceRows: this.inheritanceRows.length,
-      });
+      };
+      if (this.phaseLog) this.phaseLog.phase("CODEGRAPH_PASS1_HYDRATED", record);
+      else console.error("[GitEnrich] PHASE: CODEGRAPH_PASS1_HYDRATED", record);
     }
   }
 

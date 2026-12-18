@@ -16,6 +16,7 @@ import type {
   RustCallSiteSourceConfig,
   SymbolIdComposer,
 } from "../../../contracts/types/language.js";
+import type { PipelinePhaseLog } from "../../../contracts/types/pipeline-phase-log.js";
 import type { WorkerEnrichmentDescriptor } from "../../../contracts/types/provider.js";
 import type { Trajectory } from "../../../contracts/types/trajectory.js";
 import { createDocReferenceHooks, type DocReferenceBuilderDeps } from "./doc-references/index.js";
@@ -110,6 +111,12 @@ export interface CodegraphDeps {
    * mocked configs) ⇒ no doc-reference hook registers.
    */
   docReferences?: DocReferenceBuilderDeps;
+  /**
+   * Where the main-thread provider and its completion hooks record their DEBUG
+   * `PHASE:` lines (bd tea-rags-mcp-msbg7) — the pipeline log, wired by
+   * bootstrap. Absent (tests) ⇒ the records go to stderr as before.
+   */
+  phaseLog?: PipelinePhaseLog;
 }
 
 /**
@@ -131,8 +138,8 @@ export function createCodegraphTrajectories(
     createSymbolsTrajectory({
       ...symbolsDeps,
       collectionCompletionHooks: [
-        ...createTemporalCochangeHooks(temporal, temporalSymbolCommits),
-        ...createDocReferenceHooks(docReferences),
+        ...createTemporalCochangeHooks(temporal, temporalSymbolCommits, symbolsDeps.phaseLog),
+        ...createDocReferenceHooks(docReferences, symbolsDeps.phaseLog),
       ],
     }),
     createTemporalTrajectory(),
