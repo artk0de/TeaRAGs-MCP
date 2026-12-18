@@ -1,0 +1,13 @@
+{
+  "project": "tea-rags",
+  "total": 21420,
+  "byStratum": {
+    "symbol|exact": 9326,
+    "link|ambiguous": 329,
+    "symbol|unique-name": 2400,
+    "link|exact": 5856,
+    "link|unique-name": 2081,
+    "symbol|ambiguous": 1428
+  },
+  "sampled": 120
+}

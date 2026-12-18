@@ -1,0 +1,334 @@
+{
+  "project": "bench-graphql-ruby",
+  "projectRoot": "/Users/artk0re/Dev/Tools/tea-rags-bench/corpora/graphql-ruby",
+  "sectionSource": "disk (production MarkdownChunker)",
+  "graphDb": "/Users/artk0re/.tea-rags/codegraph/code_bdcab80d_v9.duckdb",
+  "graphReadVia": "direct",
+  "codegraphSymbols": 3745,
+  "pathPattern": null,
+  "edges": 1180,
+  "edgesByStratum": {
+    "symbol|unique-name": 676,
+    "symbol|ambiguous": 241,
+    "symbol|exact": 261,
+    "link|exact": 1,
+    "link|unique-name": 1
+  },
+  "totals": {
+    "files": 125,
+    "sections": 1113
+  },
+  "any": {
+    "files": 95,
+    "sections": 479,
+    "filesPct": 0.76,
+    "sectionsPct": 0.4303683737646002
+  },
+  "code": {
+    "files": 95,
+    "sections": 479,
+    "filesPct": 0.76,
+    "sectionsPct": 0.4303683737646002
+  },
+  "byKind": {
+    "symbol": {
+      "files": 94,
+      "sections": 478,
+      "filesPct": 0.752,
+      "sectionsPct": 0.42946990116801437
+    },
+    "link": {
+      "files": 2,
+      "sections": 2,
+      "filesPct": 0.016,
+      "sectionsPct": 0.0017969451931716084
+    }
+  },
+  "byGenre": {
+    ".github": {
+      "files": 1,
+      "filesWithEdge": 0,
+      "filesWithCodeEdge": 0,
+      "sections": 2,
+      "sectionsWithEdge": 0,
+      "sectionsWithCodeEdge": 0
+    },
+    ".github/ISSUE_TEMPLATE": {
+      "files": 1,
+      "filesWithEdge": 0,
+      "filesWithCodeEdge": 0,
+      "sections": 1,
+      "sectionsWithEdge": 0,
+      "sectionsWithCodeEdge": 0
+    },
+    "(root)": {
+      "files": 5,
+      "filesWithEdge": 4,
+      "filesWithCodeEdge": 4,
+      "sections": 618,
+      "sectionsWithEdge": 274,
+      "sectionsWithCodeEdge": 274
+    },
+    "graphql-c_parser": {
+      "files": 1,
+      "filesWithEdge": 1,
+      "filesWithCodeEdge": 1,
+      "sections": 1,
+      "sectionsWithEdge": 1,
+      "sectionsWithCodeEdge": 1
+    },
+    "guides/authorization": {
+      "files": 6,
+      "filesWithEdge": 5,
+      "filesWithCodeEdge": 5,
+      "sections": 34,
+      "sectionsWithEdge": 13,
+      "sectionsWithCodeEdge": 13
+    },
+    "guides/changesets": {
+      "files": 4,
+      "filesWithEdge": 3,
+      "filesWithCodeEdge": 3,
+      "sections": 13,
+      "sectionsWithEdge": 3,
+      "sectionsWithCodeEdge": 3
+    },
+    "guides/dataloader": {
+      "files": 7,
+      "filesWithEdge": 7,
+      "filesWithCodeEdge": 7,
+      "sections": 23,
+      "sectionsWithEdge": 19,
+      "sectionsWithCodeEdge": 19
+    },
+    "guides/defer": {
+      "files": 5,
+      "filesWithEdge": 1,
+      "filesWithCodeEdge": 1,
+      "sections": 13,
+      "sectionsWithEdge": 1,
+      "sectionsWithCodeEdge": 1
+    },
+    "guides": {
+      "files": 4,
+      "filesWithEdge": 2,
+      "filesWithCodeEdge": 2,
+      "sections": 17,
+      "sectionsWithEdge": 2,
+      "sectionsWithCodeEdge": 2
+    },
+    "guides/errors": {
+      "files": 3,
+      "filesWithEdge": 3,
+      "filesWithCodeEdge": 3,
+      "sections": 11,
+      "sectionsWithEdge": 5,
+      "sectionsWithCodeEdge": 5
+    },
+    "guides/execution": {
+      "files": 2,
+      "filesWithEdge": 2,
+      "filesWithCodeEdge": 2,
+      "sections": 12,
+      "sectionsWithEdge": 9,
+      "sectionsWithCodeEdge": 9
+    },
+    "guides/fields": {
+      "files": 5,
+      "filesWithEdge": 5,
+      "filesWithCodeEdge": 5,
+      "sections": 20,
+      "sectionsWithEdge": 13,
+      "sectionsWithCodeEdge": 13
+    },
+    "guides/javascript_client": {
+      "files": 5,
+      "filesWithEdge": 1,
+      "filesWithCodeEdge": 1,
+      "sections": 25,
+      "sectionsWithEdge": 3,
+      "sectionsWithCodeEdge": 3
+    },
+    "guides/language_tools": {
+      "files": 2,
+      "filesWithEdge": 2,
+      "filesWithCodeEdge": 2,
+      "sections": 5,
+      "sectionsWithEdge": 4,
+      "sectionsWithCodeEdge": 4
+    },
+    "guides/limiters": {
+      "files": 5,
+      "filesWithEdge": 0,
+      "filesWithCodeEdge": 0,
+      "sections": 17,
+      "sectionsWithEdge": 0,
+      "sectionsWithCodeEdge": 0
+    },
+    "guides/mutations": {
+      "files": 3,
+      "filesWithEdge": 2,
+      "filesWithCodeEdge": 2,
+      "sections": 13,
+      "sectionsWithEdge": 6,
+      "sectionsWithCodeEdge": 6
+    },
+    "guides/object_cache": {
+      "files": 5,
+      "filesWithEdge": 5,
+      "filesWithCodeEdge": 5,
+      "sections": 25,
+      "sectionsWithEdge": 7,
+      "sectionsWithCodeEdge": 7
+    },
+    "guides/operation_store": {
+      "files": 6,
+      "filesWithEdge": 6,
+      "filesWithCodeEdge": 6,
+      "sections": 20,
+      "sectionsWithEdge": 14,
+      "sectionsWithCodeEdge": 14
+    },
+    "guides/pagination": {
+      "files": 6,
+      "filesWithEdge": 5,
+      "filesWithCodeEdge": 5,
+      "sections": 19,
+      "sectionsWithEdge": 10,
+      "sectionsWithCodeEdge": 10
+    },
+    "guides/pro": {
+      "files": 4,
+      "filesWithEdge": 1,
+      "filesWithCodeEdge": 1,
+      "sections": 16,
+      "sectionsWithEdge": 2,
+      "sectionsWithCodeEdge": 2
+    },
+    "guides/queries": {
+      "files": 9,
+      "filesWithEdge": 9,
+      "filesWithCodeEdge": 9,
+      "sections": 31,
+      "sectionsWithEdge": 23,
+      "sectionsWithCodeEdge": 23
+    },
+    "guides/relay": {
+      "files": 1,
+      "filesWithEdge": 1,
+      "filesWithCodeEdge": 1,
+      "sections": 1,
+      "sectionsWithEdge": 1,
+      "sectionsWithCodeEdge": 1
+    },
+    "guides/schema": {
+      "files": 7,
+      "filesWithEdge": 7,
+      "filesWithCodeEdge": 7,
+      "sections": 29,
+      "sectionsWithEdge": 21,
+      "sectionsWithCodeEdge": 21
+    },
+    "guides/subscriptions": {
+      "files": 9,
+      "filesWithEdge": 9,
+      "filesWithCodeEdge": 9,
+      "sections": 50,
+      "sectionsWithEdge": 20,
+      "sectionsWithCodeEdge": 20
+    },
+    "guides/testing": {
+      "files": 5,
+      "filesWithEdge": 3,
+      "filesWithCodeEdge": 3,
+      "sections": 13,
+      "sectionsWithEdge": 5,
+      "sectionsWithCodeEdge": 5
+    },
+    "guides/type_definitions": {
+      "files": 11,
+      "filesWithEdge": 10,
+      "filesWithCodeEdge": 10,
+      "sections": 38,
+      "sectionsWithEdge": 22,
+      "sectionsWithCodeEdge": 22
+    },
+    "javascript_client": {
+      "files": 3,
+      "filesWithEdge": 1,
+      "filesWithCodeEdge": 1,
+      "sections": 46,
+      "sectionsWithEdge": 1,
+      "sectionsWithCodeEdge": 1
+    }
+  },
+  "funnel": {
+    "symbol:backtick": {
+      "mentions": 2113,
+      "unique-name": 677,
+      "unresolved": 992,
+      "ambiguous": 289,
+      "exact": 155
+    },
+    "symbol-shape:qualified": {
+      "mentions": 553,
+      "unique-name": 83,
+      "unresolved": 205,
+      "exact": 265
+    },
+    "symbol-shape:camel": {
+      "mentions": 593,
+      "unresolved": 334,
+      "unique-name": 241,
+      "ambiguous": 13,
+      "exact": 5
+    },
+    "symbol-shape:snake": {
+      "mentions": 655,
+      "unresolved": 278,
+      "unique-name": 133,
+      "ambiguous": 244
+    },
+    "symbol-shape:member": {
+      "mentions": 448,
+      "unique-name": 295,
+      "unresolved": 109,
+      "exact": 29,
+      "ambiguous": 15
+    },
+    "symbol-shape:dotted-tail": {
+      "mentions": 40,
+      "ambiguous": 18,
+      "unresolved": 16,
+      "unique-name": 6
+    },
+    "link:markdown": {
+      "mentions": 371,
+      "external": 267,
+      "dead": 2,
+      "anchor-only": 102
+    },
+    "symbol-shape:lowerCamel": {
+      "mentions": 75,
+      "unresolved": 75
+    },
+    "link:path": {
+      "mentions": 7,
+      "dead": 5,
+      "exact": 1,
+      "unique-suffix": 1
+    },
+    "symbol:prose": {
+      "mentions": 251,
+      "unresolved": 25,
+      "unique-name": 81,
+      "exact": 144,
+      "ambiguous": 1
+    },
+    "link:autolink": {
+      "mentions": 9,
+      "external": 1,
+      "dead": 8
+    }
+  }
+}

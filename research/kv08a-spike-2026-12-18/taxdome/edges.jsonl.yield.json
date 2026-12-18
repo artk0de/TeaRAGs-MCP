@@ -1,0 +1,480 @@
+{
+  "project": "taxdome",
+  "projectRoot": "/Users/artk0re/Dev/Job/taxdome",
+  "sectionSource": "index",
+  "graphDb": "/Users/artk0re/.tea-rags/codegraph/code_27622aef_v19.duckdb",
+  "graphReadVia": "direct",
+  "codegraphSymbols": 111497,
+  "pathPattern": null,
+  "edges": 38839,
+  "edgesByStratum": {
+    "link|exact": 18138,
+    "symbol|ambiguous": 4988,
+    "symbol|exact": 8448,
+    "symbol|unique-name": 6114,
+    "link|ambiguous": 410,
+    "link|unique-name": 741
+  },
+  "totals": {
+    "files": 1737,
+    "sections": 11770
+  },
+  "any": {
+    "files": 1600,
+    "sections": 8401,
+    "filesPct": 0.9211283822682786,
+    "sectionsPct": 0.7137638062871707
+  },
+  "code": {
+    "files": 435,
+    "sections": 3646,
+    "filesPct": 0.2504317789291883,
+    "sectionsPct": 0.30977060322854716
+  },
+  "byKind": {
+    "link": {
+      "files": 1531,
+      "sections": 6373,
+      "filesPct": 0.8814047207829592,
+      "sectionsPct": 0.5414613423959218
+    },
+    "symbol": {
+      "files": 407,
+      "sections": 3319,
+      "filesPct": 0.23431203223949337,
+      "sectionsPct": 0.28198810535259133
+    }
+  },
+  "byGenre": {
+    ".domain_context/cross_domain": {
+      "files": 2,
+      "filesWithEdge": 0,
+      "filesWithCodeEdge": 0,
+      "sections": 7,
+      "sectionsWithEdge": 0,
+      "sectionsWithCodeEdge": 0
+    },
+    ".domain_context": {
+      "files": 2,
+      "filesWithEdge": 2,
+      "filesWithCodeEdge": 2,
+      "sections": 100,
+      "sectionsWithEdge": 33,
+      "sectionsWithCodeEdge": 32
+    },
+    ".domain_context/domain_docs": {
+      "files": 1140,
+      "filesWithEdge": 1134,
+      "filesWithCodeEdge": 7,
+      "sections": 6092,
+      "sectionsWithEdge": 4572,
+      "sectionsWithCodeEdge": 11
+    },
+    ".domain_context/feature_reqs": {
+      "files": 54,
+      "filesWithEdge": 28,
+      "filesWithCodeEdge": 6,
+      "sections": 241,
+      "sectionsWithEdge": 73,
+      "sectionsWithCodeEdge": 24
+    },
+    ".domain_context/guide-feedback": {
+      "files": 19,
+      "filesWithEdge": 17,
+      "filesWithCodeEdge": 16,
+      "sections": 235,
+      "sectionsWithEdge": 65,
+      "sectionsWithCodeEdge": 45
+    },
+    ".domain_context/update-log": {
+      "files": 5,
+      "filesWithEdge": 4,
+      "filesWithCodeEdge": 2,
+      "sections": 28,
+      "sectionsWithEdge": 12,
+      "sectionsWithCodeEdge": 5
+    },
+    ".gitlab/merge_request_templates": {
+      "files": 1,
+      "filesWithEdge": 0,
+      "filesWithCodeEdge": 0,
+      "sections": 1,
+      "sectionsWithEdge": 0,
+      "sectionsWithCodeEdge": 0
+    },
+    ".superpowers/sdd": {
+      "files": 25,
+      "filesWithEdge": 19,
+      "filesWithCodeEdge": 16,
+      "sections": 97,
+      "sectionsWithEdge": 34,
+      "sectionsWithCodeEdge": 27
+    },
+    ".tmp": {
+      "files": 2,
+      "filesWithEdge": 0,
+      "filesWithCodeEdge": 0,
+      "sections": 2,
+      "sectionsWithEdge": 0,
+      "sectionsWithCodeEdge": 0
+    },
+    "app/helpers": {
+      "files": 1,
+      "filesWithEdge": 1,
+      "filesWithCodeEdge": 1,
+      "sections": 3,
+      "sectionsWithEdge": 3,
+      "sectionsWithCodeEdge": 3
+    },
+    "app/javascript": {
+      "files": 200,
+      "filesWithEdge": 123,
+      "filesWithCodeEdge": 119,
+      "sections": 2410,
+      "sectionsWithEdge": 1551,
+      "sectionsWithCodeEdge": 1526
+    },
+    "app/lib": {
+      "files": 3,
+      "filesWithEdge": 3,
+      "filesWithCodeEdge": 3,
+      "sections": 14,
+      "sectionsWithEdge": 11,
+      "sectionsWithCodeEdge": 11
+    },
+    "app/models": {
+      "files": 2,
+      "filesWithEdge": 1,
+      "filesWithCodeEdge": 1,
+      "sections": 8,
+      "sectionsWithEdge": 7,
+      "sectionsWithCodeEdge": 7
+    },
+    "app/policies": {
+      "files": 1,
+      "filesWithEdge": 0,
+      "filesWithCodeEdge": 0,
+      "sections": 2,
+      "sectionsWithEdge": 0,
+      "sectionsWithCodeEdge": 0
+    },
+    "app/services": {
+      "files": 149,
+      "filesWithEdge": 149,
+      "filesWithCodeEdge": 149,
+      "sections": 1373,
+      "sectionsWithEdge": 1279,
+      "sectionsWithCodeEdge": 1232
+    },
+    "app/workers": {
+      "files": 1,
+      "filesWithEdge": 1,
+      "filesWithCodeEdge": 1,
+      "sections": 4,
+      "sectionsWithEdge": 4,
+      "sectionsWithCodeEdge": 3
+    },
+    "dev_prompts/crm_and_docs": {
+      "files": 1,
+      "filesWithEdge": 0,
+      "filesWithCodeEdge": 0,
+      "sections": 1,
+      "sectionsWithEdge": 0,
+      "sectionsWithCodeEdge": 0
+    },
+    "docker/dev": {
+      "files": 2,
+      "filesWithEdge": 1,
+      "filesWithCodeEdge": 1,
+      "sections": 8,
+      "sectionsWithEdge": 5,
+      "sectionsWithCodeEdge": 5
+    },
+    "docs/2fa": {
+      "files": 1,
+      "filesWithEdge": 1,
+      "filesWithCodeEdge": 1,
+      "sections": 5,
+      "sectionsWithEdge": 4,
+      "sectionsWithCodeEdge": 4
+    },
+    "docs/ai-pkb": {
+      "files": 1,
+      "filesWithEdge": 0,
+      "filesWithCodeEdge": 0,
+      "sections": 14,
+      "sectionsWithEdge": 0,
+      "sectionsWithCodeEdge": 0
+    },
+    "docs": {
+      "files": 35,
+      "filesWithEdge": 32,
+      "filesWithCodeEdge": 31,
+      "sections": 260,
+      "sectionsWithEdge": 148,
+      "sectionsWithCodeEdge": 145
+    },
+    "docs/billing": {
+      "files": 1,
+      "filesWithEdge": 1,
+      "filesWithCodeEdge": 1,
+      "sections": 28,
+      "sectionsWithEdge": 27,
+      "sectionsWithCodeEdge": 27
+    },
+    "docs/bookkeeping": {
+      "files": 1,
+      "filesWithEdge": 1,
+      "filesWithCodeEdge": 1,
+      "sections": 4,
+      "sectionsWithEdge": 3,
+      "sectionsWithCodeEdge": 3
+    },
+    "docs/clusters": {
+      "files": 2,
+      "filesWithEdge": 2,
+      "filesWithCodeEdge": 2,
+      "sections": 10,
+      "sectionsWithEdge": 9,
+      "sectionsWithCodeEdge": 7
+    },
+    "docs/communication": {
+      "files": 2,
+      "filesWithEdge": 1,
+      "filesWithCodeEdge": 1,
+      "sections": 9,
+      "sectionsWithEdge": 6,
+      "sectionsWithCodeEdge": 6
+    },
+    "docs/crm_docs": {
+      "files": 8,
+      "filesWithEdge": 7,
+      "filesWithCodeEdge": 6,
+      "sections": 47,
+      "sectionsWithEdge": 26,
+      "sectionsWithCodeEdge": 25
+    },
+    "docs/crm": {
+      "files": 1,
+      "filesWithEdge": 1,
+      "filesWithCodeEdge": 1,
+      "sections": 42,
+      "sectionsWithEdge": 38,
+      "sectionsWithCodeEdge": 38
+    },
+    "docs/firmos": {
+      "files": 2,
+      "filesWithEdge": 2,
+      "filesWithCodeEdge": 2,
+      "sections": 15,
+      "sectionsWithEdge": 12,
+      "sectionsWithCodeEdge": 12
+    },
+    "docs/getting_paid": {
+      "files": 4,
+      "filesWithEdge": 4,
+      "filesWithCodeEdge": 4,
+      "sections": 58,
+      "sectionsWithEdge": 54,
+      "sectionsWithCodeEdge": 54
+    },
+    "docs/gwd": {
+      "files": 1,
+      "filesWithEdge": 0,
+      "filesWithCodeEdge": 0,
+      "sections": 2,
+      "sectionsWithEdge": 0,
+      "sectionsWithCodeEdge": 0
+    },
+    "docs/identity-risk-project": {
+      "files": 10,
+      "filesWithEdge": 10,
+      "filesWithCodeEdge": 10,
+      "sections": 123,
+      "sectionsWithEdge": 85,
+      "sectionsWithCodeEdge": 81
+    },
+    "docs/observability": {
+      "files": 28,
+      "filesWithEdge": 27,
+      "filesWithCodeEdge": 23,
+      "sections": 235,
+      "sectionsWithEdge": 104,
+      "sectionsWithCodeEdge": 81
+    },
+    "docs/platform": {
+      "files": 3,
+      "filesWithEdge": 3,
+      "filesWithCodeEdge": 3,
+      "sections": 26,
+      "sectionsWithEdge": 26,
+      "sectionsWithCodeEdge": 26
+    },
+    "docs/site_management": {
+      "files": 3,
+      "filesWithEdge": 3,
+      "filesWithCodeEdge": 3,
+      "sections": 14,
+      "sectionsWithEdge": 8,
+      "sectionsWithCodeEdge": 6
+    },
+    "docs/subscriptions": {
+      "files": 4,
+      "filesWithEdge": 4,
+      "filesWithCodeEdge": 4,
+      "sections": 51,
+      "sectionsWithEdge": 48,
+      "sectionsWithCodeEdge": 48
+    },
+    "docs/supporting": {
+      "files": 5,
+      "filesWithEdge": 5,
+      "filesWithCodeEdge": 5,
+      "sections": 43,
+      "sectionsWithEdge": 37,
+      "sectionsWithCodeEdge": 37
+    },
+    "docs/team_management": {
+      "files": 2,
+      "filesWithEdge": 2,
+      "filesWithCodeEdge": 2,
+      "sections": 30,
+      "sectionsWithEdge": 30,
+      "sectionsWithCodeEdge": 29
+    },
+    "docs/tech": {
+      "files": 5,
+      "filesWithEdge": 5,
+      "filesWithCodeEdge": 5,
+      "sections": 45,
+      "sectionsWithEdge": 42,
+      "sectionsWithCodeEdge": 42
+    },
+    "docs/workflow": {
+      "files": 1,
+      "filesWithEdge": 1,
+      "filesWithCodeEdge": 1,
+      "sections": 34,
+      "sectionsWithEdge": 31,
+      "sectionsWithCodeEdge": 31
+    },
+    "lib/crowdin": {
+      "files": 1,
+      "filesWithEdge": 0,
+      "filesWithCodeEdge": 0,
+      "sections": 1,
+      "sectionsWithEdge": 0,
+      "sectionsWithCodeEdge": 0
+    },
+    "lib/rswag_fast": {
+      "files": 1,
+      "filesWithEdge": 1,
+      "filesWithCodeEdge": 1,
+      "sections": 1,
+      "sectionsWithEdge": 1,
+      "sectionsWithCodeEdge": 1
+    },
+    "(root)": {
+      "files": 1,
+      "filesWithEdge": 1,
+      "filesWithCodeEdge": 1,
+      "sections": 7,
+      "sectionsWithEdge": 3,
+      "sectionsWithCodeEdge": 2
+    },
+    "spec": {
+      "files": 1,
+      "filesWithEdge": 0,
+      "filesWithCodeEdge": 0,
+      "sections": 17,
+      "sectionsWithEdge": 0,
+      "sectionsWithCodeEdge": 0
+    },
+    "spec/support": {
+      "files": 3,
+      "filesWithEdge": 3,
+      "filesWithCodeEdge": 3,
+      "sections": 23,
+      "sectionsWithEdge": 10,
+      "sectionsWithCodeEdge": 10
+    }
+  },
+  "funnel": {
+    "symbol:backtick": {
+      "mentions": 37851,
+      "unresolved": 15445,
+      "ambiguous": 6140,
+      "exact": 9341,
+      "unique-name": 6925
+    },
+    "symbol-shape:snake": {
+      "mentions": 12559,
+      "unresolved": 6454,
+      "ambiguous": 3962,
+      "unique-name": 2140,
+      "exact": 3
+    },
+    "symbol-shape:member": {
+      "mentions": 3297,
+      "unresolved": 758,
+      "exact": 1425,
+      "unique-name": 744,
+      "ambiguous": 370
+    },
+    "symbol-shape:camel": {
+      "mentions": 11620,
+      "unresolved": 4068,
+      "ambiguous": 1206,
+      "exact": 4051,
+      "unique-name": 2295
+    },
+    "link:path": {
+      "mentions": 4712,
+      "exact": 2687,
+      "ambiguous-suffix": 433,
+      "unique-suffix": 726,
+      "dead": 866
+    },
+    "link:markdown": {
+      "mentions": 23876,
+      "dead": 279,
+      "unique-suffix": 42,
+      "exact": 22650,
+      "anchor-only": 275,
+      "external": 630
+    },
+    "symbol-shape:lowerCamel": {
+      "mentions": 4775,
+      "unresolved": 2864,
+      "exact": 1551,
+      "ambiguous": 142,
+      "unique-name": 218
+    },
+    "link:autolink": {
+      "mentions": 83,
+      "dead": 79,
+      "external": 4
+    },
+    "symbol-shape:qualified": {
+      "mentions": 4683,
+      "exact": 2371,
+      "unresolved": 733,
+      "unique-name": 1455,
+      "ambiguous": 124
+    },
+    "symbol:prose": {
+      "mentions": 496,
+      "unresolved": 269,
+      "exact": 79,
+      "unique-name": 105,
+      "ambiguous": 43
+    },
+    "symbol-shape:dotted-tail": {
+      "mentions": 1413,
+      "unresolved": 837,
+      "ambiguous": 379,
+      "unique-name": 178,
+      "exact": 19
+    }
+  }
+}
