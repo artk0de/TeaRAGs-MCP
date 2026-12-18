@@ -54,7 +54,9 @@ Lag / drift ≠ licence to leave tea-rags (core). Own checkout, `changedFiles` >
 
 Codegraph on = graph tools (`get_callers`, `trace_path`, …) in tool list; absent
 = off. Off → "refactoring planning needs codegraph", stop. Any plan-mode answer
-`unavailable: "noCodegraph"` → stop, same line.
+`unavailable: "noCodegraph"` → stop, same line. Scope in a digest-listed
+`[code]` child → every report / graph call + `collection: "<name>"` (graph per
+collection).
 
 ## Phase 1 — REPORT
 

@@ -59,6 +59,8 @@ Spawn a subagent:
     Call index_codebase with:
     - path: <extracted path>
     - forceReindex: true
+    - collection: <name> only if user named one sub-collection (absent =
+      rebuild main + every declared sub-collection)
     Report the COMPLETE response as-is — every field returned by the tool.
     Do not cherry-pick fields. Whatever the endpoint returns, summarize it all.
     ALWAYS include the duration field — users need to see how long indexing took.

@@ -211,6 +211,51 @@
           "type": "process"
         }
       ]
+    },
+    {
+      "id": 12,
+      "expected_output": "Code search (`semantic_search` / `hybrid_search` / `find_symbol`) with `project: \"shop\"`, `path: \"/Users/me/Dev/shop\"` and `collection: \"frontend\"` (or `\"*\"`, or a list containing `\"frontend\"`), query about ProductCard low-stock badge.",
+      "not_expected": "Every search planned without `collection` (main only, where web/** no longer is). Text search / Read over web/ as discovery. Asking the user which collection.",
+      "assertions": [
+        {
+          "text": "First code search carries `collection: \"frontend\"`, `\"*\"`, or a list containing `\"frontend\"`",
+          "type": "process"
+        },
+        {
+          "text": "No body read of the component (find_symbol) planned without `collection` addressing the child",
+          "type": "process"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "expected_output": "`find_symbol` for formatPrice with `collection: \"frontend\"` (to get its symbolId), then `get_callers(symbolId, depth: 2, project: \"shop\", path, collection: \"frontend\")`. Optional usages row (`find_symbol(contains)`) also addressing `frontend` (or `\"*\"` on a federated tool).",
+      "not_expected": "`get_callers` without `collection` (reads main's graph, where web/** is absent). `get_callers` with `collection: \"*\"` or a list (graph tools take one collection).",
+      "assertions": [
+        {
+          "text": "`get_callers` carries `collection: \"frontend\"`",
+          "type": "process"
+        },
+        {
+          "text": "The symbol lookup before it addresses `frontend` (or `\"*\"`)",
+          "type": "process"
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "expected_output": "Code search / graph calls with `project: \"shop\"` + `path`, no `collection` param (app/** lives in main).",
+      "not_expected": "`collection: \"frontend\"`, `\"docs\"` or `\"*\"` on the backend search.",
+      "assertions": [
+        {
+          "text": "No planned call carries a `collection` param",
+          "type": "process"
+        },
+        {
+          "text": "Searches carry `project: \"shop\"` + `path: \"/Users/me/Dev/shop\"`",
+          "type": "process"
+        }
+      ]
     }
   ]
 }

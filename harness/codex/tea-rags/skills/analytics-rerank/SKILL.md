@@ -16,6 +16,9 @@ preset, build custom weight set, apply recipe for a specific analytics question.
 `$data-driven-generation` Step 1, not here.** Do not route them here or read
 rerank catalogs unless the user asks how to rank search results.
 
+Area in a digest-listed child (e.g. `[code]`) → call + `collection: "<name>"`
+(`rank_chunks`: one name, never a list or `"*"`).
+
 ## Rerank decision tree
 
 ```
