@@ -46,6 +46,7 @@ import type {
   ChunkSignalOptions,
   ChunkSignalOverlay,
   DeletedPathOptions,
+  EnrichmentCollectionCompletionOptions,
   EnrichmentProvider,
   EnrichmentRunCoverage,
   EnrichmentScope,
@@ -1280,10 +1281,11 @@ export class CodegraphEnrichmentProvider implements EnrichmentProvider {
    * worker out of heap. `getStore` resolves the same physical collection the
    * worker wrote. No hook ⇒ no store is opened at all.
    */
-  async completeCollection(root: string, options: { collectionName: PhysicalCollectionName }): Promise<void> {
+  async completeCollection(root: string, options: EnrichmentCollectionCompletionOptions): Promise<void> {
     if ((this.deps.collectionCompletionHooks ?? []).length === 0) return;
-    const { graphDb } = await this.getStore(options.collectionName);
-    await this.runCollectionCompletionHooks(root, graphDb);
+    const { collectionName, ...runInputs } = options;
+    const { graphDb } = await this.getStore(collectionName);
+    await this.runCollectionCompletionHooks(root, graphDb, runInputs);
   }
 
   /**
@@ -1292,10 +1294,15 @@ export class CodegraphEnrichmentProvider implements EnrichmentProvider {
    * still runs, because a sub-graph that cannot be rebuilt (no git, a transient
    * daemon error) must not fail the symbol graph's run.
    */
-  private async runCollectionCompletionHooks(projectRoot: string, graphDb: GraphDbClient): Promise<void> {
+  private async runCollectionCompletionHooks(
+    projectRoot: string,
+    graphDb: GraphDbClient,
+    /** The run's content hashes and coverage, forwarded unchanged (bd tea-rags-mcp-kv08a). */
+    runInputs: Omit<EnrichmentCollectionCompletionOptions, "collectionName">,
+  ): Promise<void> {
     for (const hook of this.deps.collectionCompletionHooks ?? []) {
       try {
-        await hook.onCollectionComplete({ projectRoot, graphDb });
+        await hook.onCollectionComplete({ projectRoot, graphDb, ...runInputs });
       } catch (err) {
         process.stderr.write(
           `[tea-rags] codegraph ${hook.name} failed at collection completion: ${err instanceof Error ? err.message : String(err)}\n`,

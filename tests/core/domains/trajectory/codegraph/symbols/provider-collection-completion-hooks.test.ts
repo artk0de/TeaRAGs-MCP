@@ -139,3 +139,23 @@ describe("CodegraphEnrichmentProvider.completeCollection (bd tea-rags-mcp-l1ot.2
     }
   });
 });
+
+describe("CodegraphEnrichmentProvider.completeCollection forwards the run's inputs to every hook (bd tea-rags-mcp-kv08a)", () => {
+  it("hands the content hashes and the coverage flag through to the hook context", async () => {
+    const graphDb = stubGraphDb();
+    const hook = recordingHook();
+    const hashes = new Map([["docs/guide.md", "h1"]]);
+
+    await makeProvider(graphDb, [hook]).completeCollection("/repo", {
+      collectionName: "code_x_v1" as never,
+      fileContentHashes: hashes,
+      runCoversCorpus: true,
+    });
+
+    expect(hook.calls).toHaveLength(1);
+    const context = hook.calls[0] as unknown as Record<string, unknown>;
+    expect(context.fileContentHashes).toBe(hashes);
+    expect(context.runCoversCorpus).toBe(true);
+    expect(context.graphDb).toBe(graphDb);
+  });
+});

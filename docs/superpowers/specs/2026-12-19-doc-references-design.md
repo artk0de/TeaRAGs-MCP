@@ -78,7 +78,9 @@ Not in scope:
    `IF NOT EXISTS`. Table names must not use the `cg_temporal_` prefix.
    - `cg_doc_files(rel_path PK, content_hash)`
    - `cg_doc_edges(doc_rel_path, section_start, section_end, heading_path, kind, mention, target_symbol_id NULL, target_rel_path, resolution)`,
-     indexed on `target_symbol_id` and `target_rel_path`
+     with no secondary index: rows are thousands, scans are cheap, and
+     delete+insert churn on non-unique ART indexes drifted taxdome's file-edge
+     index (bd m7png)
    - `cg_doc_broken(doc_rel_path, section_start, section_end, heading_path, kind, mention)`
    - `cg_doc_meta(id PK = 1, revision, symbol_fingerprint, built_at)`
    - Per-file replace runs in one transaction, copied from

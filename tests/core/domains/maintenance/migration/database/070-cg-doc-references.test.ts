@@ -72,15 +72,14 @@ describe("070 stores doc references (bd tea-rags-mcp-kv08a)", () => {
     expect(await columnsOf("cg_doc_meta")).toEqual(["id", "revision", "symbol_fingerprint", "built_at"]);
   });
 
-  it("indexes the edges by target symbol, target file and doc file, the broken rows by doc file", async () => {
+  // bd tea-rags-mcp-m7png: per-file delete+insert churn drifted a non-unique ART
+  // index on taxdome's file-edge table. These tables hold thousands of rows, so
+  // a scan is cheap and no secondary index is created on them.
+  it("creates no secondary index on the edge and broken tables", async () => {
     await runMigrations(db, DATABASE_MIGRATIONS);
 
-    expect(await indexedColumnsOf("cg_doc_edges")).toEqual([
-      "[doc_rel_path]",
-      "[target_rel_path]",
-      "[target_symbol_id]",
-    ]);
-    expect(await indexedColumnsOf("cg_doc_broken")).toEqual(["[doc_rel_path]"]);
+    expect(await indexedColumnsOf("cg_doc_edges")).toEqual([]);
+    expect(await indexedColumnsOf("cg_doc_broken")).toEqual([]);
   });
 
   it("is idempotent", async () => {

@@ -18,8 +18,12 @@
  *
  * Hooks run best-effort, after the symbol graph's own metrics: a hook that
  * throws is logged and never fails the run.
+ *
+ * A hook may READ the symbol graph (`listAllSymbols`, `listFileContentHashes`);
+ * it writes only its own tables.
  */
 
+import type { CodegraphDocReferenceStore } from "./codegraph-storage.js";
 import type { GraphDbClient } from "./codegraph.js";
 
 /** What a hook gets at collection completion. */
@@ -27,9 +31,9 @@ export interface CodegraphCollectionCompletionContext {
   /** Absolute root of the indexed project (the codegraph provider's `resolveRoot`). */
   projectRoot: string;
   /**
-   * The collection's graph DB, write-capable (daemon-proxied in production).
-   * The temporal-cochange methods of both sub-graphs only — a hook never
-   * touches the symbol graph's own tables.
+   * The collection's graph DB, write-capable (daemon-proxied in production):
+   * the write methods of the sub-graphs that rebuild here (temporal co-change,
+   * doc references) and two reads of the symbol graph.
    */
   graphDb: Pick<
     GraphDbClient,
@@ -38,7 +42,25 @@ export interface CodegraphCollectionCompletionContext {
     | "replaceTemporalSymbolCommits"
     | "storedTemporalSymbolCommitFilePaths"
     | "deleteTemporalSymbolCommitFiles"
-  >;
+    | "listAllSymbols"
+    | "listFileContentHashes"
+  > &
+    CodegraphDocReferenceStore;
+  /**
+   * The run's per-file SHA256 over the project (relPath → hash), the same map
+   * the run stamps onto its provider rows (`EnrichmentCoordinator`'s run
+   * hashes). Absent when the run had none — a hook that diffs files against it
+   * then processes nothing and keeps what it stored. A `""` value is a file the
+   * run knows of without a hash.
+   */
+  fileContentHashes?: ReadonlyMap<string, string>;
+  /**
+   * True only when the run covered the whole corpus over every language, so a
+   * file missing from `fileContentHashes` is really gone. Absent or false — an
+   * incremental reindex, a language-restricted run, an early return — and a
+   * hook must not delete what it stored for files it was not told about.
+   */
+  runCoversCorpus?: boolean;
 }
 
 export interface CodegraphCollectionCompletionHook {

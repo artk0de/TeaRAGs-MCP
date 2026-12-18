@@ -486,6 +486,23 @@
   would still stamp an `enrichedAt` marker on every point of every index and
   enter the recovery scan, for tables that live in DuckDB only.
 
+- **The doc-reference hook diffs against itself, and deletes only on full
+  coverage.** `DocReferenceBuilder` (doc-references/builder.ts, bd
+  tea-rags-mcp-kv08a) is a second completion hook: its current side is the
+  context's `fileContentHashes` (the run's hashes the coordinator passes
+  through), its stored side `cg_doc_files`. A doc re-extracts when its hash
+  moved; every doc re-extracts when `cg_doc_meta` is missing or carries another
+  `DOC_REFERENCE_REVISION` or fingerprint (code-file hashes plus the map's path
+  set, because resolutions move with code). A stored doc missing from the map is
+  deleted ONLY when `runCoversCorpus` is true; no map ⇒ nothing processed,
+  nothing touched. Why: an incremental, early-return or language-restricted
+  run's map does not prove a file is gone, and deleting on it would wipe docs
+  the run never looked at. Sections come from the injected `DocSectionSplitter`
+  and file text from the injected reader — this domain imports neither the
+  chunker nor the filesystem. The `cg_doc_*` tables carry no secondary index
+  (per-file delete+insert churn drifted a non-unique ART index, bd
+  tea-rags-mcp-m7png).
+
 - **Co-change counts per author burst, never per session union.** A bundle is
   one commit; `bundleCochangeCommits` tags it with its burst (one author
   identity's commits less than W apart) and every count — the extractor's

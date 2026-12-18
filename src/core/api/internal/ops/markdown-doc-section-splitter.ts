@@ -1,14 +1,14 @@
 /**
  * `DocSectionSplitter` over the production `MarkdownChunker` (bd
- * tea-rags-mcp-kv08a): the review's `docReferences` section re-extracts a
- * changed doc from the working tree with the SAME section boundaries the index
- * stored. Code-block chunks are dropped (`metadata.language !== "markdown"`)
- * and the prepended breadcrumb is stripped, as the doc-reference build does.
+ * tea-rags-mcp-kv08a) — the ONE implementation of the port, shared by the
+ * doc-reference completion hook (index build) and the review's
+ * `docReferences` section (working-tree re-extraction), so both see the SAME
+ * section boundaries. Code-block chunks are dropped
+ * (`metadata.language !== "markdown"`) and the prepended breadcrumb is
+ * stripped.
  *
  * Lives in `api/` because the composition root may not reach the ingest
  * chunker or the trajectory's extraction directly (domain-boundaries).
- * NOTE (kv08a T3): the completion hook needs the same adapter — when both land,
- * keep ONE implementation of this port.
  */
 
 import type { DocSection, DocSectionSplitter } from "../../../contracts/types/doc-section-splitter.js";

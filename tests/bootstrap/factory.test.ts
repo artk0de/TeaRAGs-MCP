@@ -9,6 +9,7 @@ import type { AppConfig, getZodConfig } from "../../src/bootstrap/config/index.j
 import { createAppContext, createConfiguredServer, loadPrompts, wireCodegraph } from "../../src/bootstrap/factory.js";
 import type { ProjectIngestFactory as ProjectIngestFactoryType } from "../../src/bootstrap/project-ingest-factory.js";
 import { GitGrepLiteralMatcher, trackGitChildProcess } from "../../src/core/adapters/vcs/index.js";
+import { MarkdownDocSectionSplitter } from "../../src/core/api/index.js";
 import { ExploreFacade } from "../../src/core/api/internal/facades/explore-facade.js";
 import type { WorkerEnrichmentDescriptor } from "../../src/core/contracts/types/provider.js";
 import type { WorkingTreeDeltaWarmer } from "../../src/core/domains/explore/working-tree/warmer.js";
@@ -680,6 +681,26 @@ describe("wireCodegraph", () => {
     const gitOff = { ...withGit, trajectoryGit: { ...withGit.trajectoryGit, enabled: false } } as typeof withGit;
     expect(
       wireCodegraph(makeConfig(), gitOff, new CollectionRegistry("/tmp/factory-test-registry"))?.deps.temporal,
+    ).toBeUndefined();
+  });
+
+  // bd tea-rags-mcp-kv08a: the doc-reference hook sections docs with the
+  // production markdown chunker at the ingest chunk size, and reads them from
+  // the tree; a config without the ingest section wires no hook.
+  it("wires the doc-reference hook's splitter and reader from the ingest chunk size", async () => {
+    const withIngest = {
+      ...zodConfigWithCodegraph(),
+      ingest: { chunkSize: 2500 },
+    } as unknown as ReturnType<typeof getZodConfig>;
+
+    const docReferences = wireCodegraph(makeConfig(), withIngest, new CollectionRegistry("/tmp/factory-test-registry"))
+      ?.deps.docReferences;
+
+    expect(docReferences?.splitter).toBeInstanceOf(MarkdownDocSectionSplitter);
+    expect(docReferences?.readProjectFile("/nonexistent-root", "missing.md")).toBeUndefined();
+    expect(
+      wireCodegraph(makeConfig(), zodConfigWithCodegraph(), new CollectionRegistry("/tmp/factory-test-registry"))?.deps
+        .docReferences,
     ).toBeUndefined();
   });
 });
