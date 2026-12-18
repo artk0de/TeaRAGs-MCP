@@ -63,4 +63,9 @@ export interface EmptyAnswerExplanation {
   message: string;
   /** At most five concrete alternatives (ids, paths, filter names) to try next. */
   suggestions?: string[];
+  /**
+   * The sibling sub-collection whose route admits the target the addressed
+   * collection does not hold (bd tea-rags-mcp-bp46g.3) — pass it as `collection`.
+   */
+  inCollection?: string;
 }

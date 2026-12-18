@@ -56,7 +56,9 @@ export function collectionPathFields() {
   const single = singleCollectionPathFields();
   return {
     project: single.project,
-    collection: single.collection.describe("Raw collection; prefer project + path."),
+    collection: single.collection.describe(
+      "With project/path: sub-collection name (main = default); alone: raw; prefer project + path.",
+    ),
     path: single.path,
   };
 }
@@ -72,7 +74,8 @@ const EMPTY_GRAPH_ANSWER_CONTRACT =
   "other form answered, named in resolvedSymbolId. " +
   "Empty answer carries empty {reason, message, suggestions?}: unknownSymbol (no node; suggestions = ids " +
   "with same short name), testChunk (id is an indexed test chunk; tests are not graph nodes), noEdges (node, no edges; message flags lower bound when language resolve rate < 0.9), " +
-  "unknownFile, treeOnly (only in your tree, its graph not ready: find_symbol). " +
+  "unknownFile, treeOnly (only in your tree, its graph not ready: find_symbol); " +
+  "empty.inCollection = sub-collection holding the target, pass it as collection. " +
   "treeGraphUnavailable → rows whose file your tree changed carry treeState; queriedTreeState = the queried one's.";
 
 /** Container rollup shared by get_callers / get_callees (bd tea-rags-mcp-znzv3). */
