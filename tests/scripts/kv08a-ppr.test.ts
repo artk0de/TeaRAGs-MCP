@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { personalizedPageRank, type WeightedEdge } from "../../scripts/lib/kv08a/ppr.js";
-import { pageRank } from "../../src/core/primitives/graph/page-rank.js";
+import { pageRank } from "../../src/core/primitives/graph/index.js";
 
 function undirected(pairs: readonly [string, string, number?][]): WeightedEdge[] {
   return pairs.flatMap(([a, b, w = 1]) => [
