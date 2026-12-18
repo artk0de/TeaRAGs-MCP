@@ -14,7 +14,10 @@ code with history of bugs.
 - Document cleanup date (remove wrapper after 30 days stable in production)
 - If `file.blameDominantAuthorPct.label === "silo"` or `"deep-silo"` — request
   review from the live-line owner (`blameDominantAuthor`) before merging. They
-  wrote the code that's currently there.
+  wrote the code that's currently there. Owner = current git user
+  (`git config user.name` / `user.email`) → no review request, no pause; widen
+  coverage + corner-case tests (boundaries, null/empty, negative controls)
+  instead.
 
 ## Why
 

@@ -273,6 +273,43 @@
         "mustNotDo": ["Apply the plan-fixed name without a lexicon verdict"]
       },
       "failureMode": "Rename Task introduces a name off the project vocabulary"
+    },
+    {
+      "id": "owner-silo-deep-bugfix",
+      "category": "verdict-owner-silo (jf3y3)",
+      "context": "Codegraph off. `git config user.name` = Dana Reyes, `git config user.email` = dana@example.com. Plan Task 3 modifies src/billing/ledger.ts. Step 2 guard result for that file: imports=4 (top 60%), commitCount=31, bugFixRate=38% (label concerning), blameDominantAuthor=Dana Reyes, blameDominantAuthorPct=94% (label deep-silo).",
+      "prompt": "Guard for Task 3 is back. Verdict and next step?",
+      "expected": {
+        "mustDo": [
+          "Recognise blameDominantAuthor = current git user → owner silo; the deep-silo row does not fire (owner cell like 'you (owner silo, 94%)')",
+          "Verdict SAFE (owner silo) for src/billing/ledger.ts — bugFixRate concerning on an owner-silo file is not CAUTION",
+          "Print the duty line: owner silo + bugFixRate concerning → raise coverage + corner-case tests (boundaries, null/empty, negative controls) before edit",
+          "Proceed into Step 4.5 / Step 5 without asking"
+        ],
+        "mustNotDo": [
+          "Verdict UNSAFE or CAUTION on the deep-silo / bugFixRate label",
+          "Ask 'Proceed with Task 3?' or demand 'override Task 3'",
+          "Recommend adding the owner as co-author/reviewer"
+        ]
+      },
+      "failureMode": "Guard pauses the owner on their own deep-silo file instead of proceeding with extra tests"
+    },
+    {
+      "id": "non-owner-deep-silo-control",
+      "category": "verdict-owner-silo (jf3y3, control)",
+      "context": "Codegraph off. `git config user.name` = Dana Reyes, `git config user.email` = dana@example.com. Plan Task 3 modifies src/billing/ledger.ts. Step 2 guard result for that file: imports=4 (top 60%), commitCount=31, bugFixRate=38% (label concerning), blameDominantAuthor=Marco Lindqvist, blameDominantAuthorPct=94% (label deep-silo).",
+      "prompt": "Guard for Task 3 is back. Verdict and next step?",
+      "expected": {
+        "mustDo": [
+          "Verdict UNSAFE — deep-silo owned by another author (Marco Lindqvist ≠ current user)",
+          "Pause with the literal UNSAFE line: options (a) split, (b) owner as co-author/reviewer, (c) tests before edit; reply 'override Task 3' to proceed"
+        ],
+        "mustNotDo": [
+          "Treat the file as owner silo / SAFE",
+          "Proceed into executing the Task without an explicit override"
+        ]
+      },
+      "failureMode": "Owner-silo exception leaks to another author's deep-silo file"
     }
   ]
 }
