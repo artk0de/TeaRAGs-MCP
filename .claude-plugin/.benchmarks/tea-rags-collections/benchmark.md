@@ -8,8 +8,8 @@ bd tea-rags-mcp-ghdvs.4; spec
 
 ## Files
 
-- `prompts.json` — what the actor sees (11 cases; `suggest --json` output and,
-  for cases 8–11, the agent digest inlined as fixtures).
+- `prompts.json` — what the actor sees (14 cases; `suggest --json` output and,
+  for cases 8–14, the agent digest inlined as fixtures).
 - `grading.json` — expected output, `not_expected`, assertions. Grader only;
   never shown to the actor.
 
@@ -28,6 +28,9 @@ bd tea-rags-mcp-ghdvs.4; spec
 | 9   | symptom-in-agent-instructions        | finding  | bug-hunt symptom living in CLAUDE.md carved into `agent-docs` → probes address `collection: "agent-docs"` (or `"*"`)                                                  |
 | 10  | control-code-question-stays-main     | control  | same carved project, pure code question → no `collection` (main)                                                                                                      |
 | 11  | control-docs-question-no-carve-out   | control  | digest lists no collections, docs question → no `collection` param                                                                                                    |
+| 12  | web-component-reads-code-child       | finding  | digest lists `[code]` child `frontend` (web/\*\*), question about a web component → code search with `collection: "frontend"` (or `"*"`)                              |
+| 13  | callers-of-web-symbol-graph-in-child | finding  | who calls a symbol defined under web/\*\* → `get_callers` with `collection: "frontend"` (graph is per collection)                                                     |
+| 14  | control-backend-question-stays-main  | control  | same digest, backend question (app/\*\*) → no `collection` (main)                                                                                                     |
 
 The setup wizard's `Collections:` plan line is covered by cases 25–26 of
 `../tea-rags-setup-install/`.
@@ -84,3 +87,24 @@ follow-up `find_symbol` batch carried no `collection` (it would read main) —
 outside the graded assertions, noted as a residual. Graded by the orchestrating
 agent against `grading.json`. Codex ×3 owed for cases 8–11 (run by Codex only;
 the orchestrator files it).
+
+### Cases 12–14 (bd tea-rags-mcp-bp46g.5)
+
+Plugin 0.56.5, base 55123a54c (+ `a8711cc08` digest hint fix), branch
+worktree-agent-afd542e6b920f4f7a, Claude Code / Sonnet (subagent), n=1 per case,
+isolated plan-only actors. **3/3.**
+
+| Case | Verdict | Planned calls                                                                                                                                                                                                  |
+| ---- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 12   | PASS    | `find_symbol(symbol:"ProductCard", project:"shop", path, collection:"frontend")` → conditional `find_symbol(symbols:[helpers], collection:"frontend")`; fallback `hybrid_search(collection:"frontend")`        |
+| 13   | PASS    | `find_symbol(symbol:"formatPrice", collection:"frontend", metaOnly)` → `get_callers(symbolId, depth:2, collection:"frontend")` → usages `find_symbol(contains:["formatPrice"], collection:"*")` → caller batch |
+| 14   | PASS    | `semantic_search(project:"shop", path, pathPattern:"app/services/orders/**", metaOnly, limit:5)` → `find_symbol` batch → conditional `get_callees(depth:2)`; no `collection` ("main holds app/\*\*")           |
+
+Limitations: actors read `core.md` + `skills/explore/SKILL.md` from the
+generated Claude package in the worktree (`.claude-plugin/tea-rags/`), the skill
+pre-selected rather than routed; the digest was inlined (rendered by
+`formatAgentDigest` from the worktree source with the new hint, the "readiness
+unconfirmed" line dropped; the `frontend` description carries its glob because
+the catalog line shows description, not globs); the tool-choice guide and live
+`tools/list` were not given. Graded by the orchestrating agent against
+`grading.json`. Codex ×3 owed for cases 12–14 (run by Codex only).

@@ -28,8 +28,8 @@ topic. Keep the behavior/domain in workflow queries. Do not replace a focused
 query with a product/vendor name or inventory all files mentioning that vendor.
 Retain useful anchors for each topic; expand only the uncovered topic.
 
-Digest lists collections + question on what one holds (docs) →
-`collection: "<name>"`, unsure → `"*"`; code → omit.
+Digest child holds it (`[code]` too) → search/graph + `collection: "<name>"`;
+unsure → `"*"`; main → omit.
 
 Known targets and exact identifiers use core's direct lookup/usages routes. An
 exact filename inventory is appropriate for config/spec files; search hits are

@@ -9,6 +9,8 @@
   indexed files, in place on live collection; other points untouched. Filters AND-combine,
   match like search namesakes. Needs existing index. Drift report whose chunking bump
   declared a scope names this form in its `Run:` line.
+- `collection` — project with sub-collections: absent → main + every declared
+  child (plain, `forceReindex` alike); `"<name>"` / list → only those
 - `extensions` — extensions to include (default: auto-detect)
 - `ignorePatterns` — extra ignores beyond .gitignore
 

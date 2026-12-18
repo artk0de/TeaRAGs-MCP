@@ -116,15 +116,15 @@ A plan names these calls; "later" / "not in this run" never drops one.
    ```
 
    (+ `project` when known; step 0 empty → no line c). Digest lists collections
-   beside `main` + symptom lives in what one holds (docs, agent instructions, …)
-   → a/b add `collection: "<name>"`; unsure which → `"*"`; code symptom → no
-   `collection` (main). Step-0 output not yet seen (plan) → line c keeps its
-   slot text verbatim, rename + `D` rule included — never shorten it to "paths
-   from git status". Nothing else. User names zones/areas to cover ("<zone A>,
-   <zone B>, <zone C>"), no stack trace → refuse per-zone queries; zones never
-   become `pathPattern` (no brace of zones) — a and b run with the same query
-   and NO pathPattern (stack-trace frame paths are not zones: Non-negotiable 7);
-   print:
+   beside `main` + symptom lives in what one holds by catalog type/description
+   (docs, agent instructions, `[code]` child's code) → a/b add
+   `collection: "<name>"`; unsure which → `"*"`; main holds it → no
+   `collection`. Step-0 output not yet seen (plan) → line c keeps its slot text
+   verbatim, rename + `D` rule included — never shorten it to "paths from git
+   status". Nothing else. User names zones/areas to cover ("<zone A>, <zone B>,
+   <zone C>"), no stack trace → refuse per-zone queries; zones never become
+   `pathPattern` (no brace of zones) — a and b run with the same query and NO
+   pathPattern (stack-trace frame paths are not zones: Non-negotiable 7); print:
    `one query finds the area — probes a/b run without pathPattern, no per-zone search.`
 
 4. **Two-class triage, every hit and trace step:** historical (`critical` →

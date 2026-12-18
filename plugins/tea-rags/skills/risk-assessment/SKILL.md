@@ -92,9 +92,11 @@ Full list: [references/anti-patterns.md](./references/anti-patterns.md).
 ## Rules
 
 **Addressing:** every call passes `path=<your working directory>` +
-`project=<alias>`; alias unknown / "not registered" → `path` alone, never ask. A
-failed metrics / label-map read never stops the run: Phase 0 still resolves
-`pathPattern`, the skeleton prints whole, missing values `[planned; not run]`.
+`project=<alias>`; alias unknown / "not registered" → `path` alone, never ask.
+Scope inside a digest-listed `[code]` child → scans + `collection: "<name>"`;
+whole project → also scan each `[code]` child. A failed metrics / label-map read
+never stops the run: Phase 0 still resolves `pathPattern`, the skeleton prints
+whole, missing values `[planned; not run]`.
 
 **Lag ≠ unusable:** `changedFiles` / `pendingFiles` / drift on an answer =
 distance index↔tree, never licence for Bash `cat` / `sed` / `head` or the

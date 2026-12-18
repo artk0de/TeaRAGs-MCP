@@ -75,6 +75,8 @@ Full list: [references/anti-patterns.md](./references/anti-patterns.md).
 2. **No built-in Search/Grep** — tea-rags tools only.
 3. **One report call per scope.** Narrow via `pathPattern`, not re-calls with
    bigger `limit`.
+4. Scope in a digest-listed `[code]` child → calls + `collection: "<name>"`
+   (graph per collection).
 
 ## Phase 0 — GATE
 

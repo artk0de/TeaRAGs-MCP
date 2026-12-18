@@ -20,7 +20,8 @@ metrics + duration) — even when nothing ran:
   NOT the MCP tool (`index_codebase` has no `name` param). **Declined** →
   `index_codebase(path=<path>)`, no alias.
 - **Already indexed** → incremental `index_codebase(project=<alias>)` (changed
-  files only).
+  files only) — indexes main + every declared sub-collection;
+  `collection: "<name>"` scopes it to one.
 - **Corrupt index / payload-schema drift** → `tea-rags:force-reindex`, never
   incremental.
 - **Infra error** (`[QDRANT_UNAVAILABLE]`, `[OLLAMA_UNAVAILABLE]`, embedding /

@@ -144,7 +144,8 @@ fix: name the test file and the existing example the new case should sit beside.
 concepts = changed symbol names + MR description nouns (cap 5 queries)
 semantic_search query=<concept> documentation="only" limit=5 metaOnly=false
   digest lists docs/specs collection beside main → + collection: "<name>";
-  unsure which → "*" (no list → omit, main)
+  unsure which → "*" (no list → omit, main). Diff in a [code] child's
+  globs → its graph/search calls (all dimensions) + collection: "<name>"
 severity: diff contradicts documented behavior → major, cite doc path:line +
           the contradicted statement
 ```

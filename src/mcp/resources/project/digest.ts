@@ -36,7 +36,7 @@ const DIGEST_COLLECTION_MAX_CHARS = 800;
  * fitter's 240-character clip.
  */
 export const DIGEST_COLLECTION_ADDRESSING_HINT =
-  'collections — a search without `collection` reads `main` only; question about what another one holds → `collection: "<name>"`, unsure where → `"*"`';
+  'collections — a call without `collection` reads `main` only; question about what another one holds (code included) → `collection: "<name>"` (graph tools too), unsure where → `"*"`';
 
 /**
  * The agent-facing digest (`tea-rags://project/<alias>/digest`, SessionStart

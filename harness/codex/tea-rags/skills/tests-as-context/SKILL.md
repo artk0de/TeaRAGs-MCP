@@ -70,8 +70,10 @@ before it). Resource unreadable → ONE probe instead:
 row.
 
 **Addressing (every recipe):** `project: <alias>` +
-`path: <your working directory>`. Lag (`changedFiles` / `pendingFiles` / drift)
-never licenses `cat` / `grep` / `Read` over code — `tea-rags://guide/freshness`.
+`path: <your working directory>`; digest lists a `[tests]` child (or the code
+under test sits in a `[code]` child) → + `collection: "<name>"`. Lag
+(`changedFiles` / `pendingFiles` / drift) never licenses `cat` / `grep` / `Read`
+over code — `tea-rags://guide/freshness`.
 
 If absent — return this verdict block whole (header + reasons (a)–(c) + fallback
 line; a bare "SKIP" is not the verdict), stop:

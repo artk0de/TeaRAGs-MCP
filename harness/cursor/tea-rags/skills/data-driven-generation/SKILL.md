@@ -34,7 +34,8 @@ in step-7-verify.md).
 **Addressing:** every tea-rags call passes `project=<alias>` +
 `path=<your working directory>` — `tea-rags://guide/freshness`. Every step (Step
 7 verify and `references/*` included); a call shown below without `path` still
-carries both.
+carries both. Target file in a digest-listed child's globs (e.g. `[code]` child)
+→ every search / graph call + `collection: "<name>"`.
 
 **Lag ≠ unusable:** `changedFiles` / `pendingFiles` / drift never license `cat`
 / `grep` / `Read` over code — `tea-rags://guide/freshness`.

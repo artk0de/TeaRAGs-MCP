@@ -59,8 +59,8 @@ Already have search results for this area?
 │
 └─ No (need to search)
 
-Digest lists collections + question on what one holds (docs, agent files)
-→ collection: "<name>", unsure which → "*"; code → omit (main only)
+Digest catalog: listed child holds it (docs, [code] code) → collection:
+"<name>" (graph tools too); unsure → "*"; main holds it → omit
 
 Has query?
 ├─ No → rank_chunks
