@@ -3,6 +3,7 @@ import {
   formatEmbeddingIdentityDriftLine,
   type EmbeddingIdentityDriftTarget,
 } from "../../contracts/embedding-identity-drift.js";
+import type { DocReferenceSummary } from "../../contracts/types/codegraph-storage.js";
 import {
   DEFAULT_MAIN_COLLECTION_DESCRIPTION,
   MAIN_COLLECTION_NAME,
@@ -49,6 +50,12 @@ export function formatOrphanCollectionLine(name: string, alias: string): string 
 /** Every orphan of a project on one line — prime's digest form (bd tea-rags-mcp-bp46g.8). */
 export function formatOrphanCollectionsLine(names: readonly string[], alias: string): string {
   return `orphan collections ${names.join(", ")} — Run: tea-rags collections remove ${alias} <name>`;
+}
+
+/** Broken doc references on one line — prime's digest form (bd kv08a T6); undefined when none. */
+export function formatDocReferencesLine(summary: DocReferenceSummary | undefined): string | undefined {
+  if (summary === undefined || summary.broken <= 0) return undefined;
+  return `doc references: ${summary.broken} broken in ${summary.brokenDocFiles} docs — review_changes(sections:["docReferences"])`;
 }
 
 /** A routing stamp differs from the current declarations: the project's reindex re-routes it. */
