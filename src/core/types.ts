@@ -14,6 +14,7 @@ import type { RustcDriverStatus } from "./contracts/rustc-driver-status.js";
 import type { ResidualPassReport } from "./contracts/types/codegraph-residual.js";
 import type { DocReferenceSummary } from "./contracts/types/codegraph-storage.js";
 import type { IndexCollectionRun } from "./contracts/types/collection-run.js";
+import type { EmbeddingStampHealth } from "./contracts/types/embedding-stamp-health.js";
 import type { EnrichmentHealthMap } from "./contracts/types/enrichment.js";
 import type { IngestIgnoreContribution } from "./contracts/types/ingest-config.js";
 import type { LlamaServerPoolHealth } from "./contracts/types/llama-server-pool-health.js";
@@ -745,6 +746,12 @@ export interface IndexStatus {
        */
       llamaServerPool?: LlamaServerPoolHealth;
     };
+    /**
+     * The collection's registry embedding stamp does not resolve, so searches
+     * fall back to the process default binding (bd tea-rags-mcp-csprg).
+     * Omitted when the stamp is fine or no resolver is wired.
+     */
+    embeddingStamp?: EmbeddingStampHealth;
   };
 }
 

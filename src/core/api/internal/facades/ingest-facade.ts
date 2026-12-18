@@ -18,6 +18,7 @@ import type { EmbeddingModelGuardPort } from "../../../adapters/qdrant/ports.js"
 import { selectLanguages } from "../../../contracts/language-selector.js";
 import { selectProviderKeys } from "../../../contracts/provider-selector.js";
 import type { RustcDriverPresenceProbe } from "../../../contracts/rustc-driver-status.js";
+import type { EmbeddingStampHealthReader } from "../../../contracts/types/embedding-stamp-health.js";
 import type { EnrichmentExecutor, IndexRunDaemonGuard } from "../../../contracts/types/enrichment-executor.js";
 import type { DeclaredTestFileFinder, LanguageCodeVersions } from "../../../contracts/types/language.js";
 import type { LlamaServerPoolHealthReader } from "../../../contracts/types/llama-server-pool-health.js";
@@ -90,6 +91,8 @@ export interface IngestFacadeDeps {
   llamaServerPoolHealth?: LlamaServerPoolHealthReader;
   /** The provider a collection's registry stamp resolves to, for `infraHealth.embedding` (bd tea-rags-mcp-ay678). */
   embeddingsForCollection?: (collectionName: string) => Promise<EmbeddingProvider | undefined>;
+  /** Why a collection's registry embedding stamp does not resolve, for `infraHealth.embeddingStamp` (bd tea-rags-mcp-csprg). */
+  embeddingStampFailure?: EmbeddingStampHealthReader;
   /** Whether a rustc driver is on disk now (bd tea-rags-mcp-hjbow.9). Absent → status reports the persisted driver status. */
   rustcDriverPresence?: RustcDriverPresenceProbe;
   teaRagsVersion?: string;
@@ -256,6 +259,7 @@ export class IngestFacade {
       embeddingProducerStarvation: deps.collectionRegistry,
       ...(deps.llamaServerPoolHealth ? { llamaServerPoolHealth: deps.llamaServerPoolHealth } : {}),
       ...(deps.embeddingsForCollection ? { embeddingsForCollection: deps.embeddingsForCollection } : {}),
+      ...(deps.embeddingStampFailure ? { embeddingStampFailure: deps.embeddingStampFailure } : {}),
       languageCodeVersions: deps.languageCodeVersions,
       ...(deps.languageChunkSetBumpScopes ? { languageChunkSetBumpScopes: deps.languageChunkSetBumpScopes } : {}),
       // The algorithm revision of each provider this slice enriches with

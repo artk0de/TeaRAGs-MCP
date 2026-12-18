@@ -22,6 +22,7 @@ import { selectProviderKeys } from "../../../contracts/provider-selector.js";
 import type { RustcDriverPresenceProbe, RustcDriverStatusRecord } from "../../../contracts/rustc-driver-status.js";
 import type { CollectionAlias, PhysicalCollectionName } from "../../../contracts/types/collection-identity.js";
 import type { IndexCollectionRun } from "../../../contracts/types/collection-run.js";
+import type { EmbeddingStampHealthReader } from "../../../contracts/types/embedding-stamp-health.js";
 import type { LanguageCodeVersions } from "../../../contracts/types/language.js";
 import type { LlamaServerPoolHealthReader } from "../../../contracts/types/llama-server-pool-health.js";
 import type { ChunkSetBumpScopes, RechunkFileSelector } from "../../../contracts/types/rechunk.js";
@@ -194,6 +195,12 @@ export interface IndexingOpsDeps {
    * Omitted, undefined or failing → this slice's own `embeddings`.
    */
   embeddingsForCollection?: (collectionName: string) => Promise<EmbeddingProvider | undefined>;
+  /**
+   * Why a collection's registry embedding stamp does not resolve, read AFTER
+   * `embeddingsForCollection` ran for it (bd tea-rags-mcp-csprg). Feeds
+   * `infraHealth.embeddingStamp`. Omitted → the field is never reported.
+   */
+  embeddingStampFailure?: EmbeddingStampHealthReader;
   /**
    * Managed llama-server pool state of the provider's model, for
    * `infraHealth.embedding.llamaServerPool` (bd tea-rags-mcp-lfs8e.8).
@@ -369,6 +376,7 @@ export class IndexingOps {
   private readonly embeddingProducerStarvation?: Pick<CollectionRegistryPort, "readEmbeddingProducerStarvation">;
   private readonly llamaServerPoolHealth?: LlamaServerPoolHealthReader;
   private readonly embeddingsForCollection?: (collectionName: string) => Promise<EmbeddingProvider | undefined>;
+  private readonly embeddingStampFailure?: EmbeddingStampHealthReader;
   private readonly languageCodeVersions?: ReadonlyMap<string, LanguageCodeVersions>;
   private readonly trajectoryVersionStamper?: TrajectoryVersionStamper;
   private readonly trajectoryAlgorithmVersions: ReadonlyMap<string, number>;
@@ -452,6 +460,7 @@ export class IndexingOps {
     this.embeddingProducerStarvation = deps.embeddingProducerStarvation;
     this.llamaServerPoolHealth = deps.llamaServerPoolHealth;
     this.embeddingsForCollection = deps.embeddingsForCollection;
+    this.embeddingStampFailure = deps.embeddingStampFailure;
     this.languageCodeVersions = deps.languageCodeVersions;
     this.trajectoryVersionStamper = deps.trajectoryVersionStamper;
     this.trajectoryAlgorithmVersions = deps.trajectoryAlgorithmVersions ?? new Map();
@@ -1074,6 +1083,8 @@ export class IndexingOps {
     const producerStarvation = this.embeddingProducerStarvation?.readEmbeddingProducerStarvation?.(aliasCollectionName);
     // A managed pool still provisioning, retrying or failed (bd tea-rags-mcp-lfs8e.8).
     const llamaServerPool = this.llamaServerPoolHealth?.readLlamaServerPoolHealth(embeddings.getModel());
+    // Read after `statusEmbeddingsFor` above: the failure is recorded by that resolution.
+    const stampFailure = this.embeddingStampFailure?.(aliasCollectionName);
     const infraHealth: IndexStatus["infraHealth"] = {
       qdrant: {
         available: true,
@@ -1094,6 +1105,15 @@ export class IndexingOps {
         ...(producerStarvation !== undefined ? { producerStarvation } : {}),
         ...(llamaServerPool !== undefined ? { llamaServerPool } : {}),
       },
+      ...(stampFailure !== undefined
+        ? {
+            embeddingStamp: {
+              status: "invalid" as const,
+              message: stampFailure.message,
+              ...(stampFailure.hint !== undefined ? { hint: stampFailure.hint } : {}),
+            },
+          }
+        : {}),
     };
 
     // Collection size + quantization — embedded only, best-effort, grouped into

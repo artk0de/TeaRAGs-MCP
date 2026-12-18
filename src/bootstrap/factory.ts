@@ -144,6 +144,7 @@ import type {
 } from "../core/contracts/types/codegraph.js";
 import type { PhysicalCollectionName } from "../core/contracts/types/collection-identity.js";
 import type { EmbeddingConfig } from "../core/contracts/types/config.js";
+import type { EmbeddingStampHealthReader } from "../core/contracts/types/embedding-stamp-health.js";
 import type { IndexRunDaemonGuard } from "../core/contracts/types/enrichment-executor.js";
 import type { LanguageFactoryDescriptor, RustCallSiteSourceConfig } from "../core/contracts/types/language.js";
 import type { WorkerEnrichmentDescriptor } from "../core/contracts/types/provider.js";
@@ -1340,6 +1341,8 @@ interface IngestSliceDeps {
    * stamp names a model — what `infraHealth.embedding` describes (bd tea-rags-mcp-ay678).
    */
   embeddingsForCollection?: (collectionName: string) => Promise<EmbeddingProvider | undefined>;
+  /** Why a collection's registry stamp does not resolve — `infraHealth.embeddingStamp` (bd tea-rags-mcp-csprg). */
+  embeddingStampFailure?: EmbeddingStampHealthReader;
   statsCache: StatsCache;
   collectionRegistry: CollectionRegistry;
   snapshotDir: string;
@@ -1504,6 +1507,7 @@ export async function createIngestFacade(
     // Managed pool provisioning state for infraHealth (bd tea-rags-mcp-lfs8e.8).
     llamaServerPoolHealth: processLlamaServerPoolRuntime(),
     ...(shared.embeddingsForCollection ? { embeddingsForCollection: shared.embeddingsForCollection } : {}),
+    ...(shared.embeddingStampFailure ? { embeddingStampFailure: shared.embeddingStampFailure } : {}),
   });
 }
 
@@ -2340,6 +2344,10 @@ async function createIngestSection(deps: {
       collectionRegistry.get(collectionName)?.embeddingModel === undefined
         ? undefined
         : (await collectionEmbeddings.forCollection(collectionName, { embeds: false })).embeddings,
+    embeddingStampFailure: (collectionName) => {
+      const failure = collectionEmbeddings.readCollectionEmbeddingStampFailure(collectionName);
+      return failure === undefined ? undefined : { message: failure.message, hint: failure.hint };
+    },
     statsCache,
     collectionRegistry,
     snapshotDir: config.paths.snapshots,

@@ -5,6 +5,7 @@
  */
 
 import {
+  formatEmbeddingStampHealthLine,
   formatRustcDriverLine,
   formatWorktreeSeedReport,
   type EnrichmentLevelHealth,
@@ -69,6 +70,9 @@ export function formatIndexStatus(status: IndexStatus, colors: Colorizer, opts?:
 
   if (status.languages?.length) lines.push(`  languages:  ${status.languages.join(", ")}`);
   if (status.embeddingModel) lines.push(`  embedding:  ${status.embeddingModel}`);
+  if (status.infraHealth?.embeddingStamp) {
+    lines.push(`  ${formatEmbeddingStampHealthLine(status.infraHealth.embeddingStamp)}`);
+  }
 
   // Qdrant infrastructure health (with quantization mode when known).
   if (qdrant) {
@@ -258,6 +262,7 @@ export function formatIndexStatusJson(status: IndexStatus, extra: FormatIndexSta
           ? { llamaServerPool: status.infraHealth.embedding.llamaServerPool }
           : {}),
       },
+      ...(status.infraHealth.embeddingStamp !== undefined ? { embeddingStamp: status.infraHealth.embeddingStamp } : {}),
     };
   }
 

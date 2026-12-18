@@ -5,6 +5,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 import {
+  formatEmbeddingStampHealthLine,
   formatIndexHolesLine,
   formatLlamaServerPoolHealthLine,
   formatRustcDriverLine,
@@ -243,10 +244,11 @@ export function formatInfraHealth(
       : "";
   const remedy = optimizerFailed ? `  ${renderOptimizerRecoveryCommand(target)}\n` : "";
   const pool = h.embedding.llamaServerPool ? `\n  ${formatLlamaServerPoolHealthLine(h.embedding.llamaServerPool)}` : "";
+  const stamp = h.embeddingStamp ? `\n  ${formatEmbeddingStampHealthLine(h.embeddingStamp)}` : "";
   return (
     `Infrastructure:\n` +
     `  Qdrant: ${qdrantStatus}${versionSuffix} (${h.qdrant.url})${collectionHealth}\n` +
-    `${remedy}  Embedding (${h.embedding.provider}): ${formatEmbeddingEndpoints(h.embedding)}${pool}`
+    `${remedy}  Embedding (${h.embedding.provider}): ${formatEmbeddingEndpoints(h.embedding)}${pool}${stamp}`
   );
 }
 

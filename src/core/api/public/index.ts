@@ -354,6 +354,8 @@ export {
 } from "../../contracts/types/project-config.js";
 export { ALL_COLLECTIONS_SELECTOR } from "../../contracts/types/federated-search.js";
 export type { RustcDriverStatus } from "../../contracts/rustc-driver-status.js";
+export { formatEmbeddingStampHealthLine } from "../../contracts/types/embedding-stamp-health.js";
+export type { EmbeddingStampHealth } from "../../contracts/types/embedding-stamp-health.js";
 export { formatLlamaServerPoolHealthLine } from "../../contracts/types/llama-server-pool-health.js";
 export type { LlamaServerPoolHealth } from "../../contracts/types/llama-server-pool-health.js";
 // `get_index_status` and the prime digest share one index-holes wording (bd tea-rags-mcp-muj77).
