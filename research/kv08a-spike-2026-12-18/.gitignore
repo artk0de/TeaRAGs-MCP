@@ -1,0 +1,9 @@
+# Regenerable bulk output of scripts/kv08a-doc-edges.ts extract (seeded, deterministic):
+# edges (taxdome 24 MB) and the section texts the sampler reads.
+edges.jsonl
+edges.jsonl.sections.jsonl
+# taxdome is a private corpus: its sample rows quote proprietary doc text and code.
+# Kept local only; regenerate with `extract` + `sample --seed 1`.
+taxdome/sample.jsonl
+# taxdome PPR-eval per-query rows name proprietary doc paths; only the summary is committed.
+taxdome/*.rows.jsonl

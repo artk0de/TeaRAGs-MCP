@@ -1,0 +1,397 @@
+{
+  "project": "taxdome",
+  "generatedAt": "2026-12-18T13:13:26.686Z",
+  "queryVector": "stored section vector (live query embedding unavailable: llama-server endpoints unreachable)",
+  "params": {
+    "n": 300,
+    "seed": 1,
+    "seedCount": 10,
+    "knnK": 5,
+    "knnThreshold": 0.8,
+    "maxDf": 50,
+    "dampings": [0.85, 0.5],
+    "configs": {
+      "all": {
+        "hierarchy": 1,
+        "link": 1,
+        "sharedCode": 1,
+        "knn": 1
+      },
+      "noKnn": {
+        "hierarchy": 1,
+        "link": 1,
+        "sharedCode": 1
+      },
+      "noHierarchy": {
+        "link": 1,
+        "sharedCode": 1,
+        "knn": 1
+      },
+      "noSharedCode": {
+        "hierarchy": 1,
+        "link": 1,
+        "knn": 1
+      },
+      "noLink": {
+        "hierarchy": 1,
+        "sharedCode": 1,
+        "knn": 1
+      }
+    },
+    "bootstrap": 2000
+  },
+  "sections": {
+    "total": 11770,
+    "withVector": 11770,
+    "dim": 768
+  },
+  "edgesExtracted": 38839,
+  "edgesFromCurrentSections": 38839,
+  "graph": {
+    "nodes": 11770,
+    "hierarchy": 7997,
+    "link": 15003,
+    "linkPairsDirected": 15158,
+    "sharedCode": 38371,
+    "knn": 12860
+  },
+  "knnTop1CosineQuantiles": {
+    "p10": 0.693831606064286,
+    "p25": 0.7650514402374059,
+    "p50": 0.8334858159131284,
+    "p75": 0.8874004789920351,
+    "p90": 0.9780976726085896
+  },
+  "linkPairsTotal": 15158,
+  "evaluated": 300,
+  "baseline": {
+    "recallAt5": 0.05,
+    "recallAt10": 0.11666666666666667,
+    "reciprocalRank": 0.04279995289872812,
+    "fileRecallAt5": 0.13,
+    "fileRecallAt10": 0.26666666666666666
+  },
+  "ppr": {
+    "all@0.85": {
+      "recallAt5": 0.24333333333333335,
+      "delta_recallAt5": {
+        "mean": 0.19333333333333333,
+        "lo": 0.15,
+        "hi": 0.24
+      },
+      "recallAt10": 0.36333333333333334,
+      "delta_recallAt10": {
+        "mean": 0.24666666666666667,
+        "lo": 0.2,
+        "hi": 0.2966666666666667
+      },
+      "reciprocalRank": 0.19578838375036775,
+      "delta_reciprocalRank": {
+        "mean": 0.15298843085163932,
+        "lo": 0.12141926164153628,
+        "hi": 0.18657389883134445
+      },
+      "fileRecallAt5": 0.26666666666666666,
+      "delta_fileRecallAt5": {
+        "mean": 0.13666666666666666,
+        "lo": 0.08666666666666667,
+        "hi": 0.18666666666666668
+      },
+      "fileRecallAt10": 0.39666666666666667,
+      "delta_fileRecallAt10": {
+        "mean": 0.13,
+        "lo": 0.08333333333333333,
+        "hi": 0.18
+      }
+    },
+    "all@0.5": {
+      "recallAt5": 0.12,
+      "delta_recallAt5": {
+        "mean": 0.07,
+        "lo": 0.043333333333333335,
+        "hi": 0.1
+      },
+      "recallAt10": 0.17333333333333334,
+      "delta_recallAt10": {
+        "mean": 0.056666666666666664,
+        "lo": 0.03333333333333333,
+        "hi": 0.08333333333333333
+      },
+      "reciprocalRank": 0.12129878697506508,
+      "delta_reciprocalRank": {
+        "mean": 0.07849883407633666,
+        "lo": 0.06020538224530969,
+        "hi": 0.09860478099092507
+      },
+      "fileRecallAt5": 0.16666666666666666,
+      "delta_fileRecallAt5": {
+        "mean": 0.03666666666666667,
+        "lo": -0.0033333333333333335,
+        "hi": 0.07666666666666666
+      },
+      "fileRecallAt10": 0.30666666666666664,
+      "delta_fileRecallAt10": {
+        "mean": 0.04,
+        "lo": 0.016666666666666666,
+        "hi": 0.06666666666666667
+      }
+    },
+    "noKnn@0.85": {
+      "recallAt5": 0.36666666666666664,
+      "delta_recallAt5": {
+        "mean": 0.31666666666666665,
+        "lo": 0.2633333333333333,
+        "hi": 0.37333333333333335
+      },
+      "recallAt10": 0.47,
+      "delta_recallAt10": {
+        "mean": 0.35333333333333333,
+        "lo": 0.2966666666666667,
+        "hi": 0.41
+      },
+      "reciprocalRank": 0.25473121522689174,
+      "delta_reciprocalRank": {
+        "mean": 0.2119312623281635,
+        "lo": 0.17669376569185227,
+        "hi": 0.24848315477653637
+      },
+      "fileRecallAt5": 0.37333333333333335,
+      "delta_fileRecallAt5": {
+        "mean": 0.24333333333333335,
+        "lo": 0.18333333333333332,
+        "hi": 0.30666666666666664
+      },
+      "fileRecallAt10": 0.49666666666666665,
+      "delta_fileRecallAt10": {
+        "mean": 0.23,
+        "lo": 0.18,
+        "hi": 0.2833333333333333
+      }
+    },
+    "noKnn@0.5": {
+      "recallAt5": 0.17666666666666667,
+      "delta_recallAt5": {
+        "mean": 0.12666666666666668,
+        "lo": 0.09,
+        "hi": 0.16666666666666666
+      },
+      "recallAt10": 0.21666666666666667,
+      "delta_recallAt10": {
+        "mean": 0.1,
+        "lo": 0.06666666666666667,
+        "hi": 0.13666666666666666
+      },
+      "reciprocalRank": 0.1634025991256496,
+      "delta_reciprocalRank": {
+        "mean": 0.12060264622692077,
+        "lo": 0.09377135626051013,
+        "hi": 0.15088240780132156
+      },
+      "fileRecallAt5": 0.22666666666666666,
+      "delta_fileRecallAt5": {
+        "mean": 0.09666666666666666,
+        "lo": 0.056666666666666664,
+        "hi": 0.14333333333333334
+      },
+      "fileRecallAt10": 0.33666666666666667,
+      "delta_fileRecallAt10": {
+        "mean": 0.07,
+        "lo": 0.04,
+        "hi": 0.10333333333333333
+      }
+    },
+    "noHierarchy@0.85": {
+      "recallAt5": 0.24,
+      "delta_recallAt5": {
+        "mean": 0.19,
+        "lo": 0.14666666666666667,
+        "hi": 0.23666666666666666
+      },
+      "recallAt10": 0.35,
+      "delta_recallAt10": {
+        "mean": 0.23333333333333334,
+        "lo": 0.18666666666666668,
+        "hi": 0.28
+      },
+      "reciprocalRank": 0.18454919611424264,
+      "delta_reciprocalRank": {
+        "mean": 0.14174924321551421,
+        "lo": 0.11344322590081123,
+        "hi": 0.1730994605329154
+      },
+      "fileRecallAt5": 0.2633333333333333,
+      "delta_fileRecallAt5": {
+        "mean": 0.13333333333333333,
+        "lo": 0.08333333333333333,
+        "hi": 0.18333333333333332
+      },
+      "fileRecallAt10": 0.38666666666666666,
+      "delta_fileRecallAt10": {
+        "mean": 0.12,
+        "lo": 0.07333333333333333,
+        "hi": 0.17
+      }
+    },
+    "noHierarchy@0.5": {
+      "recallAt5": 0.11666666666666667,
+      "delta_recallAt5": {
+        "mean": 0.06666666666666667,
+        "lo": 0.04,
+        "hi": 0.09666666666666666
+      },
+      "recallAt10": 0.17,
+      "delta_recallAt10": {
+        "mean": 0.05333333333333334,
+        "lo": 0.03,
+        "hi": 0.08
+      },
+      "reciprocalRank": 0.12247330709660494,
+      "delta_reciprocalRank": {
+        "mean": 0.07967335419787662,
+        "lo": 0.06063095351555082,
+        "hi": 0.100099663103973
+      },
+      "fileRecallAt5": 0.16333333333333333,
+      "delta_fileRecallAt5": {
+        "mean": 0.03333333333333333,
+        "lo": -0.006666666666666667,
+        "hi": 0.07
+      },
+      "fileRecallAt10": 0.30666666666666664,
+      "delta_fileRecallAt10": {
+        "mean": 0.04,
+        "lo": 0.016666666666666666,
+        "hi": 0.06666666666666667
+      }
+    },
+    "noSharedCode@0.85": {
+      "recallAt5": 0.24,
+      "delta_recallAt5": {
+        "mean": 0.19,
+        "lo": 0.14666666666666667,
+        "hi": 0.23666666666666666
+      },
+      "recallAt10": 0.36666666666666664,
+      "delta_recallAt10": {
+        "mean": 0.25,
+        "lo": 0.20333333333333334,
+        "hi": 0.3
+      },
+      "reciprocalRank": 0.1963786901866113,
+      "delta_reciprocalRank": {
+        "mean": 0.15357873728788293,
+        "lo": 0.12138775263305607,
+        "hi": 0.18748209673973112
+      },
+      "fileRecallAt5": 0.2633333333333333,
+      "delta_fileRecallAt5": {
+        "mean": 0.13333333333333333,
+        "lo": 0.08333333333333333,
+        "hi": 0.18333333333333332
+      },
+      "fileRecallAt10": 0.4,
+      "delta_fileRecallAt10": {
+        "mean": 0.13333333333333333,
+        "lo": 0.08333333333333333,
+        "hi": 0.18333333333333332
+      }
+    },
+    "noSharedCode@0.5": {
+      "recallAt5": 0.12333333333333334,
+      "delta_recallAt5": {
+        "mean": 0.07333333333333333,
+        "lo": 0.04666666666666667,
+        "hi": 0.10333333333333333
+      },
+      "recallAt10": 0.17333333333333334,
+      "delta_recallAt10": {
+        "mean": 0.056666666666666664,
+        "lo": 0.03333333333333333,
+        "hi": 0.08333333333333333
+      },
+      "reciprocalRank": 0.12166628001709315,
+      "delta_reciprocalRank": {
+        "mean": 0.07886632711836478,
+        "lo": 0.06035763523498584,
+        "hi": 0.09907675664256912
+      },
+      "fileRecallAt5": 0.17333333333333334,
+      "delta_fileRecallAt5": {
+        "mean": 0.043333333333333335,
+        "lo": 0.0033333333333333335,
+        "hi": 0.08333333333333333
+      },
+      "fileRecallAt10": 0.30666666666666664,
+      "delta_fileRecallAt10": {
+        "mean": 0.04,
+        "lo": 0.016666666666666666,
+        "hi": 0.06666666666666667
+      }
+    },
+    "noLink@0.85": {
+      "recallAt5": 0.07333333333333333,
+      "delta_recallAt5": {
+        "mean": 0.023333333333333334,
+        "lo": 0.0033333333333333335,
+        "hi": 0.043333333333333335
+      },
+      "recallAt10": 0.15666666666666668,
+      "delta_recallAt10": {
+        "mean": 0.04,
+        "lo": 0.013333333333333334,
+        "hi": 0.07
+      },
+      "reciprocalRank": 0.06470163359943709,
+      "delta_reciprocalRank": {
+        "mean": 0.02190168070070894,
+        "lo": 0.005854658419895185,
+        "hi": 0.03934556843866646
+      },
+      "fileRecallAt5": 0.11,
+      "delta_fileRecallAt5": {
+        "mean": -0.02,
+        "lo": -0.05333333333333334,
+        "hi": 0.013333333333333334
+      },
+      "fileRecallAt10": 0.22333333333333333,
+      "delta_fileRecallAt10": {
+        "mean": -0.043333333333333335,
+        "lo": -0.07,
+        "hi": -0.016666666666666666
+      }
+    },
+    "noLink@0.5": {
+      "recallAt5": 0.06,
+      "delta_recallAt5": {
+        "mean": 0.01,
+        "lo": -0.01,
+        "hi": 0.03
+      },
+      "recallAt10": 0.12,
+      "delta_recallAt10": {
+        "mean": 0.0033333333333333335,
+        "lo": 0,
+        "hi": 0.01
+      },
+      "reciprocalRank": 0.05482076620764805,
+      "delta_reciprocalRank": {
+        "mean": 0.012020813308919884,
+        "lo": 0.0010154654165963363,
+        "hi": 0.023425107528849486
+      },
+      "fileRecallAt5": 0.11,
+      "delta_fileRecallAt5": {
+        "mean": -0.02,
+        "lo": -0.05333333333333334,
+        "hi": 0.013333333333333334
+      },
+      "fileRecallAt10": 0.2633333333333333,
+      "delta_fileRecallAt10": {
+        "mean": -0.0033333333333333335,
+        "lo": -0.01,
+        "hi": 0
+      }
+    }
+  },
+  "seconds": 142.215
+}

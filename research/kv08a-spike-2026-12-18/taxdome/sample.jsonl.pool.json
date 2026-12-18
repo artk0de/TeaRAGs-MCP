@@ -1,0 +1,13 @@
+{
+  "project": "taxdome",
+  "total": 38839,
+  "byStratum": {
+    "link|exact": 18138,
+    "symbol|ambiguous": 4988,
+    "symbol|exact": 8448,
+    "symbol|unique-name": 6114,
+    "link|ambiguous": 410,
+    "link|unique-name": 741
+  },
+  "sampled": 120
+}

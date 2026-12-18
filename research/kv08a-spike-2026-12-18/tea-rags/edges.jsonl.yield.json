@@ -1,0 +1,211 @@
+{
+  "project": "tea-rags",
+  "projectRoot": "/Users/artk0re/Dev/Tools/tea-rags-mcp",
+  "sectionSource": "index",
+  "graphDb": "/Users/artk0re/.tea-rags/codegraph/code_8b243ffe_v72.duckdb",
+  "graphReadVia": "direct",
+  "codegraphSymbols": 16397,
+  "pathPattern": null,
+  "edges": 21420,
+  "edgesByStratum": {
+    "symbol|exact": 9326,
+    "link|ambiguous": 329,
+    "symbol|unique-name": 2400,
+    "link|exact": 5856,
+    "link|unique-name": 2081,
+    "symbol|ambiguous": 1428
+  },
+  "totals": {
+    "files": 776,
+    "sections": 8790
+  },
+  "any": {
+    "files": 667,
+    "sections": 4948,
+    "filesPct": 0.8595360824742269,
+    "sectionsPct": 0.5629124004550625
+  },
+  "code": {
+    "files": 587,
+    "sections": 4477,
+    "filesPct": 0.7564432989690721,
+    "sectionsPct": 0.5093287827076223
+  },
+  "byKind": {
+    "symbol": {
+      "files": 557,
+      "sections": 3825,
+      "filesPct": 0.7177835051546392,
+      "sectionsPct": 0.4351535836177474
+    },
+    "link": {
+      "files": 578,
+      "sections": 3141,
+      "filesPct": 0.7448453608247423,
+      "sectionsPct": 0.35733788395904437
+    }
+  },
+  "byGenre": {
+    ".claude-plugin/.benchmarks": {
+      "files": 106,
+      "filesWithEdge": 65,
+      "filesWithCodeEdge": 49,
+      "sections": 963,
+      "sectionsWithEdge": 216,
+      "sectionsWithCodeEdge": 152
+    },
+    "(root)": {
+      "files": 3,
+      "filesWithEdge": 1,
+      "filesWithCodeEdge": 1,
+      "sections": 21,
+      "sectionsWithEdge": 3,
+      "sectionsWithCodeEdge": 3
+    },
+    "docs/superpowers": {
+      "files": 426,
+      "filesWithEdge": 418,
+      "filesWithCodeEdge": 413,
+      "sections": 5749,
+      "sectionsWithEdge": 3903,
+      "sectionsWithCodeEdge": 3766
+    },
+    "evals/swe-bench-lite": {
+      "files": 2,
+      "filesWithEdge": 2,
+      "filesWithCodeEdge": 2,
+      "sections": 8,
+      "sectionsWithEdge": 5,
+      "sectionsWithCodeEdge": 5
+    },
+    "plugins/dinopowers": {
+      "files": 16,
+      "filesWithEdge": 13,
+      "filesWithCodeEdge": 13,
+      "sections": 136,
+      "sectionsWithEdge": 50,
+      "sectionsWithCodeEdge": 39
+    },
+    "plugins/tea-rags-setup": {
+      "files": 3,
+      "filesWithEdge": 1,
+      "filesWithCodeEdge": 1,
+      "sections": 22,
+      "sectionsWithEdge": 1,
+      "sectionsWithCodeEdge": 1
+    },
+    "plugins/tea-rags": {
+      "files": 95,
+      "filesWithEdge": 61,
+      "filesWithCodeEdge": 54,
+      "sections": 529,
+      "sectionsWithEdge": 160,
+      "sectionsWithCodeEdge": 128
+    },
+    "research/rustc-driver": {
+      "files": 2,
+      "filesWithEdge": 2,
+      "filesWithCodeEdge": 2,
+      "sections": 65,
+      "sectionsWithEdge": 17,
+      "sectionsWithCodeEdge": 17
+    },
+    "src/core": {
+      "files": 20,
+      "filesWithEdge": 20,
+      "filesWithCodeEdge": 20,
+      "sections": 299,
+      "sectionsWithEdge": 274,
+      "sectionsWithCodeEdge": 260
+    },
+    "website/blog": {
+      "files": 1,
+      "filesWithEdge": 0,
+      "filesWithCodeEdge": 0,
+      "sections": 3,
+      "sectionsWithEdge": 0,
+      "sectionsWithCodeEdge": 0
+    },
+    "website/docs": {
+      "files": 102,
+      "filesWithEdge": 84,
+      "filesWithCodeEdge": 32,
+      "sections": 995,
+      "sectionsWithEdge": 319,
+      "sectionsWithCodeEdge": 106
+    }
+  },
+  "funnel": {
+    "symbol:backtick": {
+      "mentions": 39461,
+      "unresolved": 24077,
+      "exact": 10667,
+      "unique-name": 2930,
+      "ambiguous": 1787
+    },
+    "symbol-shape:snake": {
+      "mentions": 4783,
+      "unresolved": 4282,
+      "unique-name": 493,
+      "exact": 8
+    },
+    "symbol-shape:lowerCamel": {
+      "mentions": 19641,
+      "exact": 4181,
+      "unresolved": 11922,
+      "unique-name": 1942,
+      "ambiguous": 1596
+    },
+    "symbol-shape:camel": {
+      "mentions": 10882,
+      "unresolved": 5642,
+      "exact": 5236,
+      "unique-name": 4
+    },
+    "symbol-shape:member": {
+      "mentions": 2893,
+      "exact": 1221,
+      "unresolved": 1307,
+      "unique-name": 365
+    },
+    "symbol:prose": {
+      "mentions": 519,
+      "unresolved": 429,
+      "exact": 47,
+      "unique-name": 43
+    },
+    "link:path": {
+      "mentions": 13471,
+      "ambiguous-suffix": 282,
+      "dead": 4694,
+      "exact": 6776,
+      "unique-suffix": 1719
+    },
+    "symbol-shape:dotted-tail": {
+      "mentions": 1686,
+      "unresolved": 1258,
+      "unique-name": 169,
+      "ambiguous": 191,
+      "exact": 68
+    },
+    "link:markdown": {
+      "mentions": 966,
+      "ambiguous-suffix": 59,
+      "dead": 85,
+      "external": 261,
+      "anchor-only": 53,
+      "exact": 80,
+      "unique-suffix": 428
+    },
+    "symbol-shape:qualified": {
+      "mentions": 95,
+      "unresolved": 95
+    },
+    "link:autolink": {
+      "mentions": 544,
+      "dead": 536,
+      "external": 7,
+      "exact": 1
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "project": "bench-graphql-ruby",
+  "total": 1180,
+  "byStratum": {
+    "symbol|unique-name": 676,
+    "symbol|ambiguous": 241,
+    "symbol|exact": 261,
+    "link|exact": 1,
+    "link|unique-name": 1
+  },
+  "sampled": 120
+}
