@@ -1978,4 +1978,5 @@ export interface GraphDbClient
     CodegraphIdentifierStore,
     CodegraphFieldAccessStore,
     CodegraphOntologyReportStore,
-    CodegraphTemporalStore {}
+    CodegraphTemporalStore,
+    CodegraphDocReferenceStore {}

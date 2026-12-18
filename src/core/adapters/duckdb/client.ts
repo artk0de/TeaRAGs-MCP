@@ -33,6 +33,7 @@
  * | `DuckDbFieldAccessStore`     | `CodegraphFieldAccessStore`      | `cg_symbols_edges_field` (field-access edges)   |
  * | `DuckDbResidualEdgeStore`    | `CodegraphResidualEdgeStore`     | residual call sites + model method edges        |
  * | `DuckDbResidualCalibrationStore` | `CodegraphResidualCalibrationStore` | per-repo Kev accept thresholds       |
+ * | `DuckDbDocReferenceStore`    | `CodegraphDocReferenceStore`     | `cg_doc_files` / `_edges` / `_broken` / `_meta` |
  *
  * Concurrency: methods run sequentially on a single shared connection owned by
  * the session; a transactional write holds the queue for its whole BEGIN/COMMIT
@@ -55,6 +56,13 @@ import type {
   CodegraphStorageCompactionOutcome,
   CycleEntry,
   CycleScope,
+  DocBrokenReferenceRow,
+  DocReferenceEdgeRow,
+  DocReferenceFileRow,
+  DocReferenceFileWrite,
+  DocReferenceMeta,
+  DocReferencePage,
+  DocReferenceSummary,
   EdgeKindCount,
   FieldAccessReplaceEntry,
   FileDependencyGraph,
@@ -121,6 +129,7 @@ import type {
   TypeNameQuery,
   TypeNameRow,
 } from "../../contracts/types/codegraph.js";
+import { DuckDbDocReferenceStore } from "./doc-reference-store.js";
 import { DuckDbFieldAccessStore } from "./field-access-store.js";
 import { DuckDbFileGraphStore } from "./file-graph-store.js";
 import { DuckDbFileMetricsReader } from "./file-metrics-reader.js";
@@ -172,6 +181,7 @@ export class DuckDbGraphClient implements GraphDbClient {
   private readonly fieldAccesses: DuckDbFieldAccessStore;
   private readonly residualEdges: DuckDbResidualEdgeStore;
   private readonly residualCalibration: DuckDbResidualCalibrationStore;
+  private readonly docReferences: DuckDbDocReferenceStore;
 
   constructor(options: DuckDbGraphClientOptions) {
     this.session = new DuckDbGraphSession(options);
@@ -193,6 +203,7 @@ export class DuckDbGraphClient implements GraphDbClient {
     this.fieldAccesses = new DuckDbFieldAccessStore(this.session);
     this.residualEdges = new DuckDbResidualEdgeStore(this.session, this.maintenance);
     this.residualCalibration = new DuckDbResidualCalibrationStore(this.session);
+    this.docReferences = new DuckDbDocReferenceStore(this.session);
   }
 
   // ── Lifecycle + durability ──
@@ -703,5 +714,52 @@ export class DuckDbGraphClient implements GraphDbClient {
 
   async getRustcDriverStatus(): Promise<RustcDriverStatusRecord | null> {
     return this.maintenance.getRustcDriverStatus();
+  }
+
+  // ── Doc references (bd tea-rags-mcp-kv08a) ──
+
+  async replaceDocReferenceFiles(writes: readonly DocReferenceFileWrite[]): Promise<void> {
+    return this.docReferences.replaceDocReferenceFiles(writes);
+  }
+
+  async deleteDocReferenceFiles(relPaths: readonly string[]): Promise<void> {
+    return this.docReferences.deleteDocReferenceFiles(relPaths);
+  }
+
+  async storedDocReferenceFiles(): Promise<DocReferenceFileRow[]> {
+    return this.docReferences.storedDocReferenceFiles();
+  }
+
+  async readDocReferenceMeta(): Promise<DocReferenceMeta | undefined> {
+    return this.docReferences.readDocReferenceMeta();
+  }
+
+  async writeDocReferenceMeta(meta: DocReferenceMeta): Promise<void> {
+    return this.docReferences.writeDocReferenceMeta(meta);
+  }
+
+  async docReferencesToSymbols(
+    symbolIds: readonly string[],
+    limit: number,
+  ): Promise<DocReferencePage<DocReferenceEdgeRow>> {
+    return this.docReferences.docReferencesToSymbols(symbolIds, limit);
+  }
+
+  async docReferencesToFiles(
+    relPaths: readonly string[],
+    limit: number,
+  ): Promise<DocReferencePage<DocReferenceEdgeRow>> {
+    return this.docReferences.docReferencesToFiles(relPaths, limit);
+  }
+
+  async docBrokenReferences(filter: {
+    docRelPaths?: readonly string[];
+    limit: number;
+  }): Promise<DocReferencePage<DocBrokenReferenceRow>> {
+    return this.docReferences.docBrokenReferences(filter);
+  }
+
+  async docReferenceSummary(): Promise<DocReferenceSummary> {
+    return this.docReferences.docReferenceSummary();
   }
 }

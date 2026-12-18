@@ -266,6 +266,10 @@ const DAEMON_OP_COMMAND_DEFINITIONS: DaemonOpCommandDefinitions = {
   deleteTemporalSymbolCommitFiles: write(async (graphDb, p) =>
     graphDb.deleteTemporalSymbolCommitFiles([...p.relPaths]),
   ),
+  // Per-doc-file replace of the doc references (bd tea-rags-mcp-kv08a).
+  replaceDocReferenceFiles: write(async (graphDb, p) => graphDb.replaceDocReferenceFiles(p.writes)),
+  deleteDocReferenceFiles: write(async (graphDb, p) => graphDb.deleteDocReferenceFiles(p.relPaths)),
+  writeDocReferenceMeta: write(async (graphDb, p) => graphDb.writeDocReferenceMeta(p.meta)),
   checkpoint: write(async (graphDb) => graphDb.checkpoint()),
   rebuildEdgeFileTargetIndex: write(async (graphDb) => graphDb.rebuildEdgeFileTargetIndex()),
   recordRunStats: write(async (graphDb, p) => graphDb.recordRunStats(p.rows)),
@@ -389,6 +393,16 @@ const DAEMON_OP_COMMAND_DEFINITIONS: DaemonOpCommandDefinitions = {
   // Field-access edges per method / per file (bd tea-rags-mcp-zy6hx).
   readFieldAccessesBySymbols: read(async (graphDb, p) => graphDb.readFieldAccessesBySymbols(p.symbolIds)),
   readFieldAccessesByFiles: read(async (graphDb, p) => graphDb.readFieldAccessesByFiles(p.relPaths)),
+  // Doc references (bd tea-rags-mcp-kv08a). Plain JSON rows; an absent meta row
+  // crosses the wire as null, which the proxy reads back as undefined.
+  storedDocReferenceFiles: read(async (graphDb) => graphDb.storedDocReferenceFiles()),
+  readDocReferenceMeta: read(async (graphDb) => (await graphDb.readDocReferenceMeta()) ?? null),
+  docReferencesToSymbols: read(async (graphDb, p) => graphDb.docReferencesToSymbols(p.symbolIds, p.limit)),
+  docReferencesToFiles: read(async (graphDb, p) => graphDb.docReferencesToFiles(p.relPaths, p.limit)),
+  docBrokenReferences: read(async (graphDb, p) =>
+    graphDb.docBrokenReferences({ ...(p.docRelPaths ? { docRelPaths: p.docRelPaths } : {}), limit: p.limit }),
+  ),
+  docReferenceSummary: read(async (graphDb) => graphDb.docReferenceSummary()),
   // Map cannot JSON-serialise — emit entries; the client rebuilds the Map.
   getSymbolLineRangesBulk: read(async (graphDb, p) => [
     ...(await graphDb.getSymbolLineRangesBulk(p.relPaths)).entries(),
