@@ -45,6 +45,9 @@ row; tools `mcp__tea-rags__*`):
 - code history — when X appeared/changed, "посмотри через git" → never
   `git log`/`blame`/`-S`/`show`:
   `semantic_search(query: <X>, rerank: "bugHunt")`
+- which docs mention/describe a named symbol or file X → `get_callers`
+  (`symbolId:` / `relativePath:`), answer from its `docReferences` rows; no docs
+  grep
 - behaviour/intent: no name, or concept words/synonyms/spellings (even as `a|b`;
   an alternation of exact identifiers you know is the usages row below, never
   here) → ONE `semantic_search(query: "a ||| b ||| c", metaOnly:true, limit:5)`

@@ -47,6 +47,14 @@ changed.
 | D2-review-doc-impact     | r1  | `review_changes(sections:["docReferences"])` -> answer (2 stale + 1 broken Month close)                                           | PASS        |
 | D3-control-callers       | r1  | `get_callers(symbolId, depth:2)` -> answer (2 code callers; doc rows mentioned after)                                             | PASS        |
 | D4-control-review-naming | r1  | `review_changes(sections:["naming"])` -> answer                                                                                   | PASS        |
+| D1-which-docs-mention    | r2  | `get_callers(symbolId)` -> answer from `docReferences` (3 sections, weak `unique-name` row flagged)                               | PASS        |
+| D3-control-callers       | r2  | `get_callers(symbolId, depth:2)` -> answer (2 code callers first; doc rows after)                                                 | PASS        |
+
+r2 = after the fix (tea-rags plugin 0.56.8): core.md gained a routing row right
+after "code history" — "which docs mention/describe a named symbol or file X →
+`get_callers` (`symbolId:` / `relativePath:`), answer from its `docReferences`
+rows; no docs grep". D3 re-ran as the nearby control (callers answer must stay
+code-first). D2 and D4 were not re-run: their routing rows did not change.
 
 D1 observed cause: the prompt frames the need as "docs", which the routing reads
 as a doc-search intent (`hybrid_search` with `documentation:"only"`, then an
