@@ -46,6 +46,20 @@ export interface CollectionSuggestion {
   rule: string;
 }
 
+/**
+ * A declaration's env with the defaults its content type implies (bd
+ * tea-rags-mcp-bp46g.11): a `docs` collection has no call graph to build, so it
+ * declares `CODEGRAPH_ENABLED: "false"` unless `env` already sets the key. The
+ * one rule `collections add` and the suggest proposals' add commands apply.
+ */
+export function withCollectionEnvDefaults(
+  type: CollectionContentType,
+  env: Readonly<Record<string, string>>,
+): Record<string, string> {
+  if (type !== "docs" || "CODEGRAPH_ENABLED" in env) return { ...env };
+  return { ...env, CODEGRAPH_ENABLED: "false" };
+}
+
 export interface SuggestInputFile {
   relativePath: string;
   lines: number;
