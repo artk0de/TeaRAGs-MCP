@@ -12,7 +12,11 @@ import { relative, sep } from "node:path";
 import { validatePathSync } from "../../../adapters/filesystem/path-canonicalization.js";
 import type { CollectionAlias } from "../../../contracts/types/collection-identity.js";
 import type { CollectionRouteSpec, CollectionScope } from "../../../contracts/types/collection-route.js";
-import type { CollectionRunRegistryExtras } from "../../../contracts/types/collection-run.js";
+import type {
+  CollectionRunRegistryExtras,
+  IndexCollectionRun,
+  SubCollectionDocReferenceRefreshOutcome,
+} from "../../../contracts/types/collection-run.js";
 import {
   MAIN_COLLECTION_NAME,
   type CollectionDeclaration,
@@ -52,6 +56,16 @@ export interface CollectionIndexRunner {
     path: string,
     options?: Pick<IndexOptions, "extensions" | "ignorePatterns">,
   ) => Promise<{ files: string[]; admissionDigest: string }>;
+  /**
+   * Refresh the parent's doc references over its docs sub-collections' files
+   * without indexing main (bd tea-rags-mcp-j4osh). Asked of main's facade only,
+   * after a run that selected docs children but not main. Optional: a runner
+   * without it is never asked.
+   */
+  refreshSubCollectionDocReferences?: (
+    path: string,
+    collectionRun: IndexCollectionRun,
+  ) => Promise<SubCollectionDocReferenceRefreshOutcome>;
 }
 
 export interface ProjectCollectionsIndexOpsDeps {
@@ -153,6 +167,9 @@ export class ProjectCollectionsIndexOps {
       outcomes.push(child.outcome);
       firstChildStats ??= child.stats;
     }
+    if (!selected.main && children.some((declaration) => declaration.type === "docs")) {
+      await this.refreshParentDocReferences(mainRunner, path, root, config, scan);
+    }
 
     const declared = new Set(config.collections.map((d) => d.name));
     const orphanCollections = parent
@@ -219,6 +236,28 @@ export class ProjectCollectionsIndexOps {
       progressCallback,
       enrichmentProgress,
     );
+  }
+
+  /**
+   * A children-only run never runs main, whose doc-reference pass is the only
+   * one that sees a docs child's markdown (bd tea-rags-mcp-j4osh): ask main's
+   * facade to refresh it over the docs-child files, with main's own route.
+   */
+  private async refreshParentDocReferences(
+    runner: CollectionIndexRunner,
+    path: string,
+    root: string,
+    config: CollectionsConfig,
+    scan: ProjectRunScan,
+  ): Promise<void> {
+    if (!runner.refreshSubCollectionDocReferences) return;
+    const subCollectionDocFiles = docsSubCollectionFilesOf(config, root, scan.files) ?? [];
+    await runner.refreshSubCollectionDocReferences(path, {
+      targetCollection: this.mainAlias(root),
+      route: mainRouteOf(config),
+      preScannedFiles: scan.files,
+      subCollectionDocFiles,
+    });
   }
 
   private async runChild(

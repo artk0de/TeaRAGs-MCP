@@ -21,7 +21,10 @@ import { INDEXING_METADATA_ID } from "../../../contracts/constants.js";
 import { selectProviderKeys } from "../../../contracts/provider-selector.js";
 import type { RustcDriverPresenceProbe, RustcDriverStatusRecord } from "../../../contracts/rustc-driver-status.js";
 import type { CollectionAlias, PhysicalCollectionName } from "../../../contracts/types/collection-identity.js";
-import type { IndexCollectionRun } from "../../../contracts/types/collection-run.js";
+import type {
+  IndexCollectionRun,
+  SubCollectionDocReferenceRefreshOutcome,
+} from "../../../contracts/types/collection-run.js";
 import type { EmbeddingStampHealthReader } from "../../../contracts/types/embedding-stamp-health.js";
 import type { LanguageCodeVersions } from "../../../contracts/types/language.js";
 import type { LlamaServerPoolHealthReader } from "../../../contracts/types/llama-server-pool-health.js";
@@ -873,6 +876,18 @@ export class IndexingOps {
   /** The admission digest `scanProject` reports, without walking the tree (bd tea-rags-mcp-fl2q.2.9). */
   async admissionDigest(path: string): Promise<string> {
     return this.indexing.admissionDigest(await validatePath(path));
+  }
+
+  /**
+   * Refresh main's doc references over the project's docs sub-collection files
+   * without indexing main (bd tea-rags-mcp-j4osh) — the pass a children-only
+   * run owes, since only main's run reaches the parent's doc-reference hook.
+   */
+  async refreshSubCollectionDocReferences(
+    path: string,
+    collectionRun: IndexCollectionRun,
+  ): Promise<SubCollectionDocReferenceRefreshOutcome> {
+    return this.reindex.refreshSubCollectionDocReferences(path, collectionRun);
   }
 
   /**

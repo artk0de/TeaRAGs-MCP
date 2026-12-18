@@ -18,6 +18,10 @@ import type { EmbeddingModelGuardPort } from "../../../adapters/qdrant/ports.js"
 import { selectLanguages } from "../../../contracts/language-selector.js";
 import { selectProviderKeys } from "../../../contracts/provider-selector.js";
 import type { RustcDriverPresenceProbe } from "../../../contracts/rustc-driver-status.js";
+import type {
+  IndexCollectionRun,
+  SubCollectionDocReferenceRefreshOutcome,
+} from "../../../contracts/types/collection-run.js";
 import type { EmbeddingStampHealthReader } from "../../../contracts/types/embedding-stamp-health.js";
 import type { EnrichmentExecutor, IndexRunDaemonGuard } from "../../../contracts/types/enrichment-executor.js";
 import type { DeclaredTestFileFinder, LanguageCodeVersions } from "../../../contracts/types/language.js";
@@ -340,6 +344,14 @@ export class IngestFacade {
   /** The admission digest `scanProject` reports, without the walk (bd tea-rags-mcp-fl2q.2.9). */
   async admissionDigest(path: string): Promise<string> {
     return this.indexingOps.admissionDigest(path);
+  }
+
+  /** Refresh the parent's doc references over its docs sub-collections' files, main unindexed (bd tea-rags-mcp-j4osh). */
+  async refreshSubCollectionDocReferences(
+    path: string,
+    collectionRun: IndexCollectionRun,
+  ): Promise<SubCollectionDocReferenceRefreshOutcome> {
+    return this.indexingOps.refreshSubCollectionDocReferences(path, collectionRun);
   }
 
   /** Resolve once the current run's background enrichment has settled (CLI worker). */

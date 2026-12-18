@@ -680,6 +680,40 @@ export class EnrichmentCoordinator {
   }
 
   /**
+   * The whole-collection work of a collection this process does not index,
+   * over inputs the caller read from its stored state (bd tea-rags-mcp-j4osh):
+   * a children-only run of a docs sub-collection refreshes the parent's doc
+   * references from the parent's snapshot hashes. The inputs are explicit, so
+   * neither `runContentHashes` nor the per-root docs-child list is touched — a
+   * later run of the parent sees exactly what it would have without this call.
+   *
+   * Holds the codegraph daemon keep-alive for its span, like recovery does: no
+   * run is open, so nothing else keeps an idle daemon from exiting under it.
+   */
+  async runStoredCollectionCompletion(
+    absolutePath: string,
+    physicalCollectionName: PhysicalCollectionName,
+    storedInputs: Pick<
+      EnrichmentCollectionCompletionOptions,
+      "fileContentHashes" | "fileContentHashesComplete" | "subCollectionDocFiles"
+    >,
+  ): Promise<void> {
+    // begin never rejects per the guard contract; the catch keeps a stray
+    // rejection from going unhandled.
+    const release = await this.daemonGuard.begin(physicalCollectionName).catch(() => NOOP_RELEASE);
+    try {
+      await this.completeCollectionOf(this.providers, absolutePath, {
+        collectionName: physicalCollectionName,
+        ...fileContentHashesOption(storedInputs.fileContentHashes, storedInputs.fileContentHashesComplete === true),
+        ...subCollectionDocFilesOption(storedInputs.subCollectionDocFiles),
+      });
+    } finally {
+      // Never let a failing release mask the completion's outcome.
+      await release().catch(() => undefined);
+    }
+  }
+
+  /**
    * Ask each of `providers` for its whole-collection work, on the MAIN thread.
    * Best-effort per provider: a throw is logged and the next one still runs.
    *

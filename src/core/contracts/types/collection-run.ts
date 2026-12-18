@@ -34,3 +34,12 @@ export interface IndexCollectionRun {
    */
   subCollectionDocFiles?: string[];
 }
+
+/**
+ * What a children-only run's refresh of the parent's doc references did (bd
+ * tea-rags-mcp-j4osh). Skipped when main has no index to refresh, or no
+ * snapshot whose hashes stand for main's files.
+ */
+export type SubCollectionDocReferenceRefreshOutcome =
+  | { status: "refreshed" }
+  | { status: "skipped"; reason: "notIndexed" | "noSnapshot" };

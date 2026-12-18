@@ -7,7 +7,10 @@
  */
 
 import type { PhysicalCollectionName } from "../../../contracts/types/collection-identity.js";
-import type { IndexCollectionRun } from "../../../contracts/types/collection-run.js";
+import type {
+  IndexCollectionRun,
+  SubCollectionDocReferenceRefreshOutcome,
+} from "../../../contracts/types/collection-run.js";
 import type { RechunkFileSelector } from "../../../contracts/types/rechunk.js";
 import { isDebug } from "../../../primitives/diagnostics/index.js";
 import type { ChangeStats, ChunkLookupEntry, FileChanges, ProgressCallback } from "../../../types.js";
@@ -248,6 +251,42 @@ export class ReindexPipeline extends BaseIndexingPipeline {
         console.error(`[Reindex] orphan sweep failed (non-fatal):`, err);
       }
     }
+  }
+
+  /**
+   * The parent's doc-reference pass for a run that indexed only its docs
+   * sub-collections (bd tea-rags-mcp-j4osh). A docs child runs without
+   * codegraph, so the parent's hook covers its markdown — and only main's run
+   * reached that hook. This asks the same collection completion over main's
+   * STORED snapshot hashes (main is neither scanned nor embedded, and nothing
+   * is written to its Qdrant collection) plus the docs-child files.
+   *
+   * The snapshot is marked complete: it lists every file main indexed, under
+   * the route main's own run scans with — the claim a routed run of main makes
+   * of its scan — so a docs-child file gone from disk, in neither list, loses
+   * its reference rows. A main file changed since keeps its stamped hash and
+   * waits for main's own run.
+   */
+  async refreshSubCollectionDocReferences(
+    path: string,
+    collectionRun: IndexCollectionRun,
+  ): Promise<SubCollectionDocReferenceRefreshOutcome> {
+    const { absolutePath, collectionName: aliasCollectionName } = await this.resolveContext(path, collectionRun);
+    if (!(await this.qdrant.collectionExists(aliasCollectionName))) {
+      return { status: "skipped", reason: "notIndexed" };
+    }
+    const synchronizer = this.deps.createSynchronizer(absolutePath, aliasCollectionName);
+    if (!(await synchronizer.initialize())) return { status: "skipped", reason: "noSnapshot" };
+    const targetPhysicalCollectionName = resolvePhysicalCollection(
+      aliasCollectionName,
+      await this.qdrant.aliases.listAliases(),
+    );
+    await this.enrichment.runStoredCollectionCompletion(absolutePath, targetPhysicalCollectionName, {
+      fileContentHashes: synchronizer.getSnapshotFileHashes(),
+      fileContentHashesComplete: true,
+      subCollectionDocFiles: collectionRun.subCollectionDocFiles ?? [],
+    });
+    return { status: "refreshed" };
   }
 
   // ── Preparation ──────────────────────────────────────────

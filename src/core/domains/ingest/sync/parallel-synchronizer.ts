@@ -252,6 +252,19 @@ export class ParallelFileSynchronizer {
   }
 
   /**
+   * Per-file SHA256 the loaded snapshot recorded — the hashes the last run
+   * stamped for the files the index holds, keyed like `getSnapshotPaths` (bd
+   * tea-rags-mcp-j4osh). No disk access. Empty before `initialize`.
+   */
+  getSnapshotFileHashes(): Map<string, string> {
+    const hashes = new Map<string, string>();
+    for (const [path, meta] of this.previousSnapshot?.files ?? []) {
+      hashes.set(path, meta.hash);
+    }
+    return hashes;
+  }
+
+  /**
    * The declared test files the loaded snapshot's run classified with (bd
    * tea-rags-mcp-52wk3.10) — what the points of unchanged files still carry.
    * Empty with no snapshot, or one written before the set existed.

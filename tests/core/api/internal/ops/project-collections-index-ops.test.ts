@@ -432,3 +432,105 @@ describe("ProjectCollectionsIndexOps — docs sub-collection files reach main's 
     expect(child?.options?.collectionRun).not.toHaveProperty("subCollectionDocFiles");
   });
 });
+
+/**
+ * A children-only run of a docs-type child (bd tea-rags-mcp-j4osh). Main never
+ * runs, so main's doc-reference pass never sees the child's edited markdown —
+ * the run asks main's facade to refresh the parent's doc references over the
+ * docs-child files instead. A runner without the seam (the harness's) is
+ * never asked, which is what keeps the children-only pins above green.
+ */
+describe("ProjectCollectionsIndexOps — children-only docs run refreshes the parent's doc references (bd tea-rags-mcp-j4osh)", () => {
+  const ADMITTED = [`${ROOT}/a.ts`, `${ROOT}/docs/guide.md`, `${ROOT}/docs/b.md`, `${ROOT}/tests/notes.md`];
+
+  function withRefresh(h: Harness, onRefresh?: () => void): ReturnType<typeof vi.fn> {
+    const refresh = vi.fn(async () => {
+      onRefresh?.();
+      return { status: "refreshed" as const };
+    });
+    const { ingestForMain } = h.deps;
+    h.deps.ingestForMain = async (path, run) => ({
+      ...(await ingestForMain(path, run)),
+      refreshSubCollectionDocReferences: refresh,
+    });
+    return refresh;
+  }
+
+  it("a children-only docs run refreshes once, after the child ran, with the docs-child files", async () => {
+    const h = harness({
+      declarations: [declaration("docs", ["docs/**"]), { ...declaration("tests", ["tests/**"]), type: "tests" }],
+      mainAdmits: ADMITTED,
+    });
+    const order: string[] = [];
+    const refresh = withRefresh(h, () => order.push(`refresh after ${h.calls.length} run(s)`));
+
+    await h.ops.run(ROOT, { collection: "docs" });
+
+    expect(h.calls.map((c) => c.target)).toEqual([`${MAIN}__docs`]);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(order).toEqual(["refresh after 1 run(s)"]);
+    const [path, collectionRun] = refresh.mock.calls[0] as unknown as [
+      string,
+      NonNullable<IndexOptions["collectionRun"]>,
+    ];
+    expect(path).toBe(ROOT);
+    expect(collectionRun.targetCollection).toBe(MAIN);
+    expect(collectionRun.route).toEqual({
+      kind: "remainder",
+      childScopes: [
+        { include: ["docs/**"], exclude: [] },
+        { include: ["tests/**"], exclude: [] },
+      ],
+    });
+    expect(collectionRun.subCollectionDocFiles).toEqual(["docs/guide.md", "docs/b.md"]);
+  });
+
+  it("a children-only list naming a docs child among others refreshes once", async () => {
+    const h = harness({
+      declarations: [declaration("docs", ["docs/**"]), { ...declaration("tests", ["tests/**"]), type: "tests" }],
+      mainAdmits: ADMITTED,
+    });
+    const refresh = withRefresh(h);
+
+    await h.ops.run(ROOT, { collection: ["tests", "docs"] });
+
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("a children-only run of a code-type child does not refresh", async () => {
+    const h = harness({
+      declarations: [declaration("docs", ["docs/**"]), { ...declaration("tests", ["tests/**"]), type: "tests" }],
+      mainAdmits: ADMITTED,
+    });
+    const refresh = withRefresh(h);
+
+    await h.ops.run(ROOT, { collection: "tests" });
+
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("a run that selects main does not refresh — main's own doc pass covers the docs children", async () => {
+    const h = harness({ declarations: [declaration("docs", ["docs/**"])], mainAdmits: ADMITTED });
+    const refresh = withRefresh(h);
+
+    await h.ops.run(ROOT);
+    await h.ops.run(ROOT, { collection: ["main", "docs"] });
+
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("a docs child that failed still refreshes — the parent's references follow the files, not the child's run", async () => {
+    const h = harness({
+      declarations: [declaration("docs", ["docs/**"])],
+      failChild: { docs: new Error("child boom") },
+      registered: [entry({ collectionName: `${MAIN}__docs`, parent: MAIN, childName: "docs" })],
+      mainAdmits: ADMITTED,
+    });
+    const refresh = withRefresh(h);
+
+    const result = await h.ops.run(ROOT, { collection: "docs" });
+
+    expect(result.collections?.[0].status).toBe("failed");
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+});
