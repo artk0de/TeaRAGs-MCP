@@ -1,0 +1,190 @@
+/**
+ * Mention extraction over one doc section's text (bd tea-rags-mcp-kv08a): the
+ * code-looking identifiers and the links / repo paths a markdown section
+ * names. Pure — ported from the kv08a.1 spike, whose script library
+ * (`scripts/lib/kv08a/doc-edges-core.ts`) now imports it.
+ */
+
+// ---------------------------------------------------------------------------
+// Section text
+// ---------------------------------------------------------------------------
+
+const HEADING_LINE = /^(#{1,6})\s+\S/u;
+const MULTI_PART_BREADCRUMB = /^#{1,6} .* > #{1,6} /u;
+
+/**
+ * The markdown chunker prepends a breadcrumb of ANCESTOR headings to every
+ * section (`MarkdownChunker#buildBreadcrumb`): `# Title > ## Section\n` when
+ * there are several, `# Title\n` when there is one. Left in, an identifier in a
+ * title is credited to every section of the file. Drops every multi-part
+ * breadcrumb line, and a single leading heading line when the next non-blank
+ * line is a deeper heading or the same heading repeated (the single-ancestor
+ * breadcrumb shape).
+ */
+export function stripBreadcrumb(content: string): string {
+  const lines = content.split("\n").filter((line) => !MULTI_PART_BREADCRUMB.test(line));
+  const first = lines[0];
+  const firstDepth = first === undefined ? null : HEADING_LINE.exec(first)?.[1]?.length;
+  if (first !== undefined && firstDepth !== undefined && firstDepth !== null) {
+    let next = 1;
+    while (next < lines.length && lines[next]?.trim() === "") next++;
+    const following = lines[next];
+    const followingDepth = following === undefined ? undefined : HEADING_LINE.exec(following)?.[1]?.length;
+    if (following === first || (followingDepth !== undefined && followingDepth > firstDepth)) {
+      lines.splice(0, next);
+    }
+  }
+  return lines.join("\n").trim();
+}
+
+// ---------------------------------------------------------------------------
+// Symbol mentions
+// ---------------------------------------------------------------------------
+
+export type SymbolMentionShape = "qualified" | "member" | "camel" | "lowerCamel" | "snake" | "dotted-tail";
+export type SymbolMentionContext = "backtick" | "prose";
+
+export interface SymbolMention {
+  /** The name handed to resolution. */
+  mention: string;
+  /** The text it was read from (`actor.firm_id` for the dotted-tail `firm_id`). */
+  raw: string;
+  shape: SymbolMentionShape;
+  context: SymbolMentionContext;
+  /** Character offset of `raw` in the section text. */
+  offset: number;
+}
+
+const IDENTIFIER = "[A-Za-z_][A-Za-z0-9_]*";
+/** An identifier expression: segments joined by `::`, `.` or `#`, the last may end in `?`/`!`/`=`. */
+const IDENTIFIER_EXPR = new RegExp(`^(?:::)?${IDENTIFIER}(?:(?:::|\\.|#)${IDENTIFIER})*[?!]?`, "u");
+const BACKTICK_SPAN = /`([^`\n]+)`/gu;
+const MARKDOWN_LINK = /!?\[[^\]\n]*\]\(([^)\s]*)(?:\s+"[^"]*")?\)/gu;
+const AUTOLINK = /<([^<>\s]+)>/gu;
+const WEB_URL = /\b(?:https?|ftp|mailto):[^\s)>\]]+/gu;
+/** Prose shapes strong enough to read without backticks: `A::B`, `Camel#method`, `Camel.method`. */
+const PROSE_QUALIFIED = new RegExp(
+  `(?<![\\w/.:#-])(?:${IDENTIFIER}(?:::${IDENTIFIER})+|[A-Z][A-Za-z0-9_]*(?:#|\\.)[a-z_][A-Za-z0-9_]*[?!]?)(?![\\w/:#-]|\\.[A-Za-z_])`,
+  "gu",
+);
+const LITERALS = new Set([
+  "nil",
+  "null",
+  "true",
+  "false",
+  "undefined",
+  "self",
+  "this",
+  "super",
+  "None",
+  "True",
+  "False",
+]);
+const CAMEL = /^[A-Z][A-Za-z0-9_]*$/u;
+const LOWER_CAMEL = /^[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*$/u;
+const SNAKE = /^_?[a-z][a-z0-9]*(?:_[a-z0-9]+)+[?!]?$|^[a-z][a-z0-9]*[?!]$/u;
+
+function classify(expr: string): { mention: string; shape: SymbolMentionShape } | null {
+  const name = expr.startsWith("::") ? expr.slice(2) : expr;
+  const segments = name.split(/::|\.|#/u);
+  const head = segments[0] ?? "";
+  if (segments.length > 1) {
+    if (/^[A-Z]/u.test(head)) {
+      return { mention: name, shape: name.includes("::") && !/[.#]/u.test(name) ? "qualified" : "member" };
+    }
+    // A lowercase receiver (`actor.firm_id`, `git.ageDays`) names no type: read the tail.
+    const tail = segments[segments.length - 1] ?? "";
+    const tailShape = classify(tail);
+    return tailShape === null ? null : { mention: tailShape.mention, shape: "dotted-tail" };
+  }
+  if (name.length < 3 || LITERALS.has(name)) return null;
+  if (CAMEL.test(name)) return { mention: name, shape: "camel" };
+  if (LOWER_CAMEL.test(name)) return { mention: name, shape: "lowerCamel" };
+  if (SNAKE.test(name)) return { mention: name, shape: "snake" };
+  return null;
+}
+
+/** Replace every match with spaces so offsets of the rest stay put. */
+function mask(text: string, pattern: RegExp): string {
+  return text.replace(pattern, (match) => " ".repeat(match.length));
+}
+
+/**
+ * Identifier mentions in a section: every backticked span whose leading
+ * expression is an identifier (`ClientPolicy.authorize!(…)` → `ClientPolicy.authorize!`),
+ * plus prose mentions of the strongly qualified shapes only — a bare
+ * capitalised word in prose is English far more often than a class.
+ */
+export function extractSymbolMentions(text: string): SymbolMention[] {
+  const found: SymbolMention[] = [];
+  for (const match of text.matchAll(BACKTICK_SPAN)) {
+    const span = (match[1] ?? "").trim();
+    const expr = IDENTIFIER_EXPR.exec(span)?.[0];
+    if (expr === undefined) continue;
+    // `npm run build`, `a + b`: an identifier followed by more words is a command, not a name.
+    const rest = span.slice(expr.length);
+    if (rest !== "" && !/^(?:\(|\s*[=<>!]=|\s*$|:\d|\[)/u.test(rest) && /^\s+\S/u.test(rest)) continue;
+    const verdict = classify(expr);
+    if (verdict === null) continue;
+    found.push({ ...verdict, raw: expr.replace(/^::/u, ""), context: "backtick", offset: (match.index ?? 0) + 1 });
+  }
+  let prose = mask(text, BACKTICK_SPAN);
+  prose = mask(prose, MARKDOWN_LINK);
+  prose = mask(prose, AUTOLINK);
+  prose = mask(prose, WEB_URL);
+  for (const match of prose.matchAll(PROSE_QUALIFIED)) {
+    const expr = match[0];
+    const verdict = classify(expr);
+    if (verdict === null || verdict.shape === "dotted-tail") continue;
+    found.push({ ...verdict, raw: expr, context: "prose", offset: match.index ?? 0 });
+  }
+  return found.sort((a, b) => a.offset - b.offset);
+}
+
+// ---------------------------------------------------------------------------
+// Links and paths
+// ---------------------------------------------------------------------------
+
+export type LinkMentionForm = "markdown" | "autolink" | "path";
+
+export interface LinkMention {
+  form: LinkMentionForm;
+  /** The path / URL part, anchor and query stripped; `""` for an anchor-only link. */
+  target: string;
+  anchor: string | null;
+  raw: string;
+  offset: number;
+}
+
+/** A repo path: at least one `/`, ends in a file extension or a slash. */
+const REPO_PATH =
+  /(?<![\w/.:@-])((?:\.{1,2}\/)*[\w@-][\w.@-]*(?:\/[\w.@-]+)+(?:\.[A-Za-z0-9]{1,8}|\/))(?::\d+(?:-\d+)?)?(?![\w/])/gu;
+
+function splitAnchor(raw: string): { target: string; anchor: string | null } {
+  const hash = raw.indexOf("#");
+  const base = hash === -1 ? raw : raw.slice(0, hash);
+  const anchor = hash === -1 ? null : raw.slice(hash + 1) || null;
+  const query = base.indexOf("?");
+  return { target: query === -1 ? base : base.slice(0, query), anchor };
+}
+
+export function extractLinkMentions(text: string): LinkMention[] {
+  const found: LinkMention[] = [];
+  for (const match of text.matchAll(MARKDOWN_LINK)) {
+    const raw = match[1] ?? "";
+    found.push({ form: "markdown", ...splitAnchor(raw), raw, offset: match.index ?? 0 });
+  }
+  const withoutLinks = mask(text, MARKDOWN_LINK);
+  for (const match of withoutLinks.matchAll(AUTOLINK)) {
+    const raw = match[1] ?? "";
+    // `<br>`, `<T>`: an autolink holds a URL or a path, never a bare word.
+    if (!raw.includes("/") && !raw.includes(":") && !raw.includes(".")) continue;
+    found.push({ form: "autolink", ...splitAnchor(raw), raw, offset: match.index ?? 0 });
+  }
+  const proseOnly = mask(mask(withoutLinks, AUTOLINK), WEB_URL);
+  for (const match of proseOnly.matchAll(REPO_PATH)) {
+    const raw = match[1] ?? "";
+    found.push({ form: "path", target: raw, anchor: null, raw: match[0], offset: match.index ?? 0 });
+  }
+  return found.sort((a, b) => a.offset - b.offset);
+}
