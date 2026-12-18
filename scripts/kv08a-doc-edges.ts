@@ -20,11 +20,17 @@
  *     `<out>.pool.json`.
  *   score — precision per kind / stratum, unweighted and weighted back to the
  *     pool's stratum shares, the unsure rows as an interval.
+ *   rescore — the production acceptance gates (`acceptDocReference`) applied
+ *     to a labelled sample and to the full edge pool: kept / dropped per
+ *     stratum and per rule, precision of the KEPT doc→code edges (unweighted
+ *     and re-weighted to the kept pool), and the section yield before / after
+ *     per genre. `hasCodeUnder` comes from `git ls-files` of the project root.
  *
  * Usage:
  *   npx tsx scripts/kv08a-doc-edges.ts extract --project taxdome --out research/.../edges.jsonl [--path-pattern 'docs/**'] [--from-disk]
  *   npx tsx scripts/kv08a-doc-edges.ts sample --in research/.../edges.jsonl --out research/.../sample.jsonl --n 120 --seed 1
  *   npx tsx scripts/kv08a-doc-edges.ts score --in research/.../sample.labelled.jsonl [--pool research/.../sample.jsonl.pool.json]
+ *   npx tsx scripts/kv08a-doc-edges.ts rescore --in research/.../sample.labelled.jsonl --edges research/.../edges.jsonl [--project-root <dir>] [--out <rescore.json>]
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -38,12 +44,15 @@ import {
   resolveLinkTarget,
   scoreLabelledDocEdges,
   summarizeDocEdgeYield,
+  summarizeDocReferenceRescore,
   SymbolMentionIndex,
   type CodegraphSymbolRow,
   type DocEdge,
   type DocEdgeFunnel,
+  type DocEdgeLabel,
   type DocEdgePool,
   type DocEdgePrecisionCell,
+  type DocReferenceContext,
   type LabelledDocEdgeRow,
   type LinkTargetMatch,
   type RepoFileSet,
@@ -381,6 +390,86 @@ function score(): void {
   process.stdout.write(`${lines.join("\n")}\n`);
 }
 
+// ---------------------------------------------------------------------------
+// rescore
+// ---------------------------------------------------------------------------
+
+const CODE_FILE =
+  /\.(?:[cm]?[jt]sx?|rb|rake|erb|py|go|rs|java|kt|swift|php|cs|c|cc|cpp|h|hpp|scala|exs?|vue|svelte)$/iu;
+
+/** `hasCodeUnder` from `git ls-files`: every ancestor directory of a code file. */
+function codeDirContext(projectRoot: string): DocReferenceContext {
+  const dirs = new Set<string>();
+  const listing = execFileSync("git", ["-C", projectRoot, "ls-files", "-z"], {
+    encoding: "utf8",
+    maxBuffer: 512 * 1024 * 1024,
+  });
+  for (const file of listing.split("\0")) {
+    if (!CODE_FILE.test(file)) continue;
+    for (let dir = posix.dirname(file); dir !== "." && !dirs.has(dir); dir = posix.dirname(dir)) dirs.add(dir);
+  }
+  return { hasCodeUnder: (dir) => dirs.has(dir) };
+}
+
+function rescore(): void {
+  const input = argValue("--in");
+  const edgesPath = argValue("--edges");
+  if (input === undefined || edgesPath === undefined) {
+    throw new Error(
+      "usage: kv08a-doc-edges.ts rescore --in <labelled.jsonl> --edges <edges.jsonl> [--project-root <dir>] [--out <rescore.json>]",
+    );
+  }
+  const yieldReport = JSON.parse(readFileSync(`${edgesPath}.yield.json`, "utf8")) as {
+    projectRoot: string;
+    byGenre: Record<string, { sections: number }>;
+  };
+  const context = codeDirContext(argValue("--project-root") ?? yieldReport.projectRoot);
+  const labelled = readJsonl<{ edge: DocEdge; label: DocEdgeLabel | null }>(input);
+  const result = summarizeDocReferenceRescore({
+    labelled,
+    edges: readJsonl<DocEdge>(edgesPath),
+    sections: Object.fromEntries(Object.entries(yieldReport.byGenre).map(([genre, g]) => [genre, g.sections])),
+    context,
+  });
+  const out = argValue("--out");
+  if (out !== undefined) writeFileSync(out, `${JSON.stringify(result, null, 2)}\n`);
+  const totalSections = Object.values(result.yield.byGenre).reduce((sum, g) => sum + g.sections, 0);
+  const genres = Object.entries(result.yield.byGenre)
+    .filter(([, g]) => g.before > 0)
+    .sort(([, a], [, b]) => b.sections - a.sections)
+    .slice(0, Number(argValue("--genres") ?? "12"));
+  const lines = [
+    `doc→code pool ${result.pool.codeBefore} → kept ${result.pool.codeKept} (${percent(result.pool.codeKept / Math.max(1, result.pool.codeBefore))})`,
+    renderCell("labelled kept", result.labelled.kept),
+    renderCell("labelled dropped", result.labelled.dropped),
+    `kept, pool-weighted ${percent(result.weighted.precision)} · unsure → [${percent(result.weighted.unsureInterval[0])}, ${percent(
+      result.weighted.unsureInterval[1],
+    )}] · coverage ${percent(result.weighted.coverage)}`,
+    "kept by stratum:",
+    ...Object.entries(result.keptByStratum).map(
+      ([k, c]) => `${renderCell(k, c)} · pool ${result.pool.keptByStratum[k] ?? 0}`,
+    ),
+    "dropped by stratum:",
+    ...Object.entries(result.droppedByStratum).map(([k, c]) => renderCell(k, c)),
+    "by rule (pool · labelled c/w/u):",
+    ...Object.entries(result.byRule)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(
+        ([rule, t]) =>
+          `  ${t.accepted ? "keep" : "DROP"} ${rule}  pool ${t.pool} · ${t.correct}/${t.wrong}/${t.unsure}`,
+      ),
+    `yield, sections with ≥1 doc→code edge: ${result.yield.sectionsBefore} → ${result.yield.sectionsAfter} of ${totalSections} (${percent(
+      result.yield.sectionsBefore / Math.max(1, totalSections),
+    )} → ${percent(result.yield.sectionsAfter / Math.max(1, totalSections))}) · files ${result.yield.filesBefore} → ${result.yield.filesAfter}`,
+    "yield by genre (sections: before → after of total):",
+    ...genres.map(
+      ([genre, g]) =>
+        `  ${genre}  ${g.before} → ${g.after} of ${g.sections} (${percent(g.before / g.sections)} → ${percent(g.after / g.sections)})`,
+    ),
+  ];
+  process.stdout.write(`${lines.join("\n")}\n`);
+}
+
 async function main(): Promise<void> {
   const command = process.argv[2];
   if (command === "extract") {
@@ -395,7 +484,11 @@ async function main(): Promise<void> {
     score();
     return;
   }
-  throw new Error("usage: kv08a-doc-edges.ts extract|sample|score (see the file header)");
+  if (command === "rescore") {
+    rescore();
+    return;
+  }
+  throw new Error("usage: kv08a-doc-edges.ts extract|sample|score|rescore (see the file header)");
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split(sep).pop() ?? "")) {
