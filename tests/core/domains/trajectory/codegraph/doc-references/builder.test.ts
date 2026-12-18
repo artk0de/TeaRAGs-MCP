@@ -168,7 +168,7 @@ describe("DocReferenceBuilder (bd tea-rags-mcp-kv08a)", () => {
     expect(outcome).toMatchObject({ status: "built", fullRebuild: false, docsRebuilt: 1 });
   });
 
-  it("a build with nothing moved reads no symbol and writes nothing", async () => {
+  it("a build with nothing moved reads the symbol table once and writes nothing", async () => {
     const { graph, splitter, run } = setup();
     await run();
     splitter.calls = [];
@@ -180,15 +180,15 @@ describe("DocReferenceBuilder (bd tea-rags-mcp-kv08a)", () => {
     expect(outcome.status).toBe("fresh");
     expect(splitter.calls).toEqual([]);
     expect(graph.replaceCalls).toEqual([]);
-    expect(graph.listAllSymbolsCalls).toBe(0);
+    expect(graph.listAllSymbolsCalls).toBe(1);
   });
 
-  it("a moved code-file fingerprint re-extracts every doc", async () => {
+  it("a moved symbol fingerprint re-extracts every doc", async () => {
     const { graph, splitter, run } = setup();
     await run();
     splitter.calls = [];
 
-    graph.codeHashes = [{ relPath: "app/billing/charge.rb", contentHash: "c2" }];
+    graph.symbols = [{ ...CHARGE, relPath: "app/payments/charge.rb" }];
     const outcome = await run();
 
     expect(splitter.calls.sort()).toEqual(["docs/guide.md", "docs/other.mdx"]);
@@ -387,5 +387,241 @@ describe("DocReferenceBuilder — docs sub-collection files (bd tea-rags-mcp-u7z
     await withChild.run({ subCollectionDocFiles: [CHILD_DOC] });
 
     expect(withChild.graph.meta?.symbolFingerprint).toBe(withoutList.graph.meta?.symbolFingerprint);
+  });
+});
+
+/**
+ * Builder lifecycle (bd tea-rags-mcp-onfsj).
+ *
+ * The fingerprint covers exactly what a stored doc's rows were resolved from —
+ * every symbol row's id, short name, file and schema-column flag, plus the set
+ * of files a link may target — so a code edit that moves no symbol keeps the
+ * stored docs. A deleted doc's rows go on any run whose map lists the whole
+ * project tree (`fileContentHashesComplete`), not only on a whole-corpus run;
+ * a partial map deletes nothing. An unreadable sub-collection doc is skipped:
+ * its stored row stays until the deletion path retires it.
+ */
+describe("DocReferenceBuilder — lifecycle (bd tea-rags-mcp-onfsj)", () => {
+  const OTHER_PERFORM: SymbolDefinition = {
+    relPath: "app/jobs/sync.rb",
+    symbolId: "Jobs::Sync#perform",
+    fqName: "Jobs::Sync#perform",
+    shortName: "perform",
+    scope: ["Jobs", "Sync"],
+    startLine: 3,
+  };
+
+  async function built() {
+    const ctx = setup();
+    await ctx.run();
+    ctx.splitter.calls = [];
+    ctx.graph.replaceCalls = [];
+    ctx.graph.listAllSymbolsCalls = 0;
+    return ctx;
+  }
+
+  describe("symbol fingerprint", () => {
+    it("a code edit that moves no symbol keeps every stored doc fresh", async () => {
+      const { graph, splitter, run } = await built();
+
+      graph.codeHashes = [{ relPath: "app/billing/charge.rb", contentHash: "c2" }];
+      const outcome = await run();
+
+      expect(outcome).toEqual({ status: "fresh", docsScanned: 2 });
+      expect(splitter.calls).toEqual([]);
+      expect(graph.replaceCalls).toEqual([]);
+    });
+
+    it("a symbol whose definition only shifted lines keeps every stored doc fresh", async () => {
+      const { graph, run } = await built();
+
+      graph.symbols = [{ ...CHARGE, startLine: 40, endLine: 60 }];
+
+      expect((await run()).status).toBe("fresh");
+    });
+
+    it("a renamed symbol re-extracts every doc", async () => {
+      const { graph, splitter, run } = await built();
+
+      graph.symbols = [
+        { ...CHARGE, symbolId: "Billing::Charge#execute", fqName: "Billing::Charge#execute", shortName: "execute" },
+      ];
+      const outcome = await run();
+
+      expect(outcome).toMatchObject({ status: "built", fullRebuild: true, docsRebuilt: 2 });
+      expect(splitter.calls.sort()).toEqual(["docs/guide.md", "docs/other.mdx"]);
+      expect(graph.files.get("docs/guide.md")?.edges.filter((e) => e.kind === "symbol")).toEqual([]);
+    });
+
+    it("an added symbol re-extracts every doc", async () => {
+      const { graph, run } = await built();
+
+      graph.symbols = [
+        CHARGE,
+        { ...OTHER_PERFORM, symbolId: "Jobs::Sync#run", fqName: "Jobs::Sync#run", shortName: "run" },
+      ];
+
+      expect(await run()).toMatchObject({ status: "built", fullRebuild: true });
+    });
+
+    it("a symbol moved to another file re-extracts every doc and retargets the edge", async () => {
+      const { graph, run } = await built();
+
+      graph.symbols = [{ ...CHARGE, relPath: "app/payments/charge.rb" }];
+      const outcome = await run();
+
+      expect(outcome).toMatchObject({ status: "built", fullRebuild: true });
+      const edge = graph.files.get("docs/guide.md")?.edges.find((e) => e.kind === "symbol");
+      expect(edge?.targetRelPath).toBe("app/payments/charge.rb");
+    });
+
+    it("a new symbol sharing a short name re-extracts every doc", async () => {
+      const { graph, run } = await built();
+
+      graph.symbols = [CHARGE, OTHER_PERFORM];
+
+      expect(await run()).toMatchObject({ status: "built", fullRebuild: true });
+    });
+
+    it("a symbol turning into a schema column re-extracts every doc", async () => {
+      const { graph, run } = await built();
+
+      graph.symbols = [{ ...CHARGE, isSchemaColumn: true }];
+
+      expect(await run()).toMatchObject({ status: "built", fullRebuild: true });
+    });
+
+    it("a file added to or removed from the map re-extracts every doc", async () => {
+      const { hashes, run } = await built();
+
+      hashes.set("config/app.yml", "y1");
+      expect(await run()).toMatchObject({ status: "built", fullRebuild: true });
+
+      hashes.delete("src/core/x.ts");
+      expect(await run()).toMatchObject({ status: "built", fullRebuild: true });
+    });
+
+    it("a rebuild reads the symbol table once and resolves against those rows", async () => {
+      const { graph, run } = await built();
+
+      graph.symbols = [CHARGE, OTHER_PERFORM];
+      await run();
+
+      expect(graph.listAllSymbolsCalls).toBe(1);
+    });
+  });
+
+  describe("deletion on a complete file map", () => {
+    it("deletes a doc gone from a complete map on an incremental run", async () => {
+      const { graph, hashes, run } = await built();
+      hashes.delete("docs/other.mdx");
+
+      const outcome = await run({ fileContentHashesComplete: true });
+
+      expect(outcome).toMatchObject({ status: "built", docsDeleted: 1 });
+      expect(graph.deleteCalls).toEqual([["docs/other.mdx"]]);
+      expect(graph.files.has("docs/other.mdx")).toBe(false);
+    });
+
+    it("a renamed doc on a complete map drops the old path's rows and builds the new one", async () => {
+      const { graph, hashes, run } = await built();
+      hashes.delete("docs/other.mdx");
+      hashes.set("docs/renamed.mdx", "o1");
+
+      await run({ fileContentHashesComplete: true });
+
+      expect(graph.files.has("docs/other.mdx")).toBe(false);
+      expect(graph.files.has("docs/renamed.mdx")).toBe(true);
+    });
+
+    it("a partial map (a language-restricted run) never deletes a doc it did not see", async () => {
+      const { graph, hashes, run } = await built();
+      hashes.delete("docs/other.mdx");
+      hashes.delete("docs/guide.md");
+
+      const outcome = await run({ fileContentHashesComplete: false });
+
+      expect(outcome).toMatchObject({ docsScanned: 0, docsDeleted: 0 });
+      expect(graph.deleteCalls).toEqual([]);
+      expect(graph.files.has("docs/other.mdx")).toBe(true);
+      expect(graph.files.has("docs/guide.md")).toBe(true);
+    });
+
+    it("deletes a sub-collection doc gone from the list when the map is complete", async () => {
+      const docs = { ...DOCS, "handbook/a.md": "`Billing::Charge#perform`" };
+      const { graph, run } = setup(docs);
+      await run({ subCollectionDocFiles: ["handbook/a.md"] });
+
+      const outcome = await run({ subCollectionDocFiles: [], fileContentHashesComplete: true });
+
+      expect(outcome).toMatchObject({ status: "built", docsDeleted: 1 });
+      expect(graph.files.has("handbook/a.md")).toBe(false);
+    });
+
+    it("keeps a sub-collection doc gone from the list when the map is partial", async () => {
+      const docs = { ...DOCS, "handbook/a.md": "`Billing::Charge#perform`" };
+      const { graph, run } = setup(docs);
+      await run({ subCollectionDocFiles: ["handbook/a.md"] });
+
+      await run({ subCollectionDocFiles: [] });
+
+      expect(graph.files.has("handbook/a.md")).toBe(true);
+      expect(graph.deleteCalls).toEqual([]);
+    });
+  });
+
+  describe("unreadable sub-collection docs", () => {
+    const CHILD = "handbook/a.md";
+
+    async function childBuilt() {
+      const docs: Record<string, string | undefined> = { ...DOCS, [CHILD]: "`Billing::Charge#perform`" };
+      const ctx = setup(docs as Record<string, string>);
+      await ctx.run({ subCollectionDocFiles: [CHILD] });
+      ctx.graph.replaceCalls = [];
+      ctx.splitter.calls = [];
+      delete docs[CHILD];
+      return ctx;
+    }
+
+    it("skips an unreadable listed doc: the completion stays fresh and the stored edges stay", async () => {
+      const { graph, splitter, run } = await childBuilt();
+      const before = graph.files.get(CHILD);
+
+      const outcome = await run({ subCollectionDocFiles: [CHILD] });
+
+      expect(outcome.status).toBe("fresh");
+      expect(splitter.calls).toEqual([]);
+      expect(graph.replaceCalls).toEqual([]);
+      expect(graph.files.get(CHILD)).toBe(before);
+      expect(before?.edges.map((e) => e.targetSymbolId)).toEqual(["Billing::Charge#perform"]);
+    });
+
+    it("a complete map never deletes an unreadable doc the list still names", async () => {
+      const { graph, run } = await childBuilt();
+
+      await run({ subCollectionDocFiles: [CHILD], fileContentHashesComplete: true });
+
+      expect(graph.deleteCalls).toEqual([]);
+      expect(graph.files.has(CHILD)).toBe(true);
+    });
+
+    it("an unreadable doc the list dropped goes through the deletion path", async () => {
+      const { graph, run } = await childBuilt();
+
+      await run({ subCollectionDocFiles: [], fileContentHashesComplete: true });
+
+      expect(graph.files.has(CHILD)).toBe(false);
+    });
+
+    it("an unreadable doc that was never stored writes no row", async () => {
+      const { graph, run } = setup();
+      await run();
+      graph.replaceCalls = [];
+
+      const outcome = await run({ subCollectionDocFiles: ["handbook/missing.md"] });
+
+      expect(outcome.status).toBe("fresh");
+      expect(graph.files.has("handbook/missing.md")).toBe(false);
+    });
   });
 });

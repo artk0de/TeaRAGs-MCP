@@ -7,20 +7,25 @@
  * hash per processed doc); the current side is the run's content-hash map.
  * A doc is re-extracted when its hash moved. Every doc is re-extracted when the
  * meta row is missing, carries another `DOC_REFERENCE_REVISION`, or another
- * fingerprint — resolutions move with the code, so the fingerprint covers the
- * code files' hashes and the set of files a link may target.
+ * fingerprint — resolutions move with the symbol table, so the fingerprint
+ * covers exactly the symbol fields a stored row was resolved from and the set
+ * of files a link may target (bd tea-rags-mcp-onfsj); a code edit that moves no
+ * symbol rebuilds nothing.
  *
- * A stored doc missing from the map is deleted only when the run covered the
- * whole corpus: an incremental or language-restricted run's map does not prove
- * a file is gone. Without a map the hook processes nothing and keeps what is
- * stored.
+ * A stored doc missing from the map (and from the children's list) is deleted
+ * only when the map is known to name every file: the run covered the whole
+ * corpus, or the caller says the map is the whole project tree
+ * (`fileContentHashesComplete` — an incremental reindex's working-tree scan).
+ * A partial map — a recompute's selected scope — does not prove a file is
+ * gone. Without a map the hook processes nothing and keeps what is stored.
  *
  * Docs sub-collections (bd tea-rags-mcp-u7z8h) join the doc set: a docs-type
  * child usually runs with codegraph off, so the caller that knows the project's
  * children lists their files (`subCollectionDocFiles`) and this hook hashes
  * their markdown from disk. Their rows live in this (the parent's) DB; they
  * never join the link-target set or the fingerprint, so a project without such
- * a child builds exactly as before.
+ * a child builds exactly as before. A listed file that cannot be read is
+ * skipped and keeps its stored row.
  *
  * Reads the symbol graph, writes only its own tables. Best-effort like every
  * completion hook: a throw reaches the provider's hook runner, which logs it.
@@ -32,6 +37,7 @@ import type {
   CodegraphCollectionCompletionHook,
 } from "../../../../contracts/types/codegraph-collection-completion.js";
 import type { DocReferenceFileWrite } from "../../../../contracts/types/codegraph-storage.js";
+import type { SymbolDefinition } from "../../../../contracts/types/codegraph.js";
 import type { DocSectionSplitter } from "../../../../contracts/types/doc-section-splitter.js";
 import type { PipelinePhaseLog } from "../../../../contracts/types/pipeline-phase-log.js";
 import { isDebug } from "../../../../primitives/diagnostics/index.js";
@@ -89,6 +95,7 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
     graphDb,
     fileContentHashes,
     runCoversCorpus,
+    fileContentHashesComplete,
     subCollectionDocFiles,
   }: CodegraphCollectionCompletionContext): Promise<DocReferenceBuildOutcome> {
     const t0 = this.now();
@@ -96,22 +103,25 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
       this.emitTiming({ status: "skipped", reason: "noContentHashes" });
       return { status: "skipped", reason: "noContentHashes" };
     }
-    const subCollectionDocs = this.hashSubCollectionDocs(projectRoot, subCollectionDocFiles ?? []);
+    const listedChildFiles = subCollectionDocFiles ?? [];
+    const subCollectionDocs = this.hashSubCollectionDocs(projectRoot, listedChildFiles);
     const docs = [...fileContentHashes, ...subCollectionDocs].filter(([relPath]) => DOC_FILE.test(relPath));
-    const docSet = new Set(docs.map(([relPath]) => relPath));
-    const [meta, codeFileHashes, stored] = await Promise.all([
+    const [meta, symbols, stored] = await Promise.all([
       graphDb.readDocReferenceMeta(),
-      graphDb.listFileContentHashes(),
+      graphDb.listAllSymbols(),
       graphDb.storedDocReferenceFiles(),
     ]);
-    const symbolFingerprint = this.fingerprint(codeFileHashes, fileContentHashes);
+    const symbolFingerprint = this.fingerprint(symbols, fileContentHashes);
     const fullRebuild = meta?.revision !== DOC_REFERENCE_REVISION || meta.symbolFingerprint !== symbolFingerprint;
     const storedHashes = new Map(stored.map((row) => [row.relPath, row.contentHash]));
     // A `""` hash is a file the run knows of without its hash: never trusted as unchanged.
     const dirty = docs.filter(([relPath, hash]) => fullRebuild || hash === "" || storedHashes.get(relPath) !== hash);
+    // A file a complete map or the children's list still names is not gone,
+    // readable or not — an unreadable child doc keeps its row.
+    const known = new Set([...fileContentHashes.keys(), ...listedChildFiles]);
     const deleted =
-      runCoversCorpus === true
-        ? stored.filter((row) => !fileContentHashes.has(row.relPath) && !docSet.has(row.relPath))
+      runCoversCorpus === true || fileContentHashesComplete === true
+        ? stored.filter((row) => !known.has(row.relPath))
         : [];
     if (!fullRebuild && dirty.length === 0 && deleted.length === 0) {
       this.emitTiming({ status: "fresh", docsScanned: docs.length, totalMs: this.now() - t0 });
@@ -123,7 +133,7 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
     if (dirty.length > 0) {
       const { pathExists } = this.deps;
       const resolver = createDocReferenceResolver({
-        symbols: await graphDb.listAllSymbols(),
+        symbols,
         filePaths: fileContentHashes.keys(),
         ...(pathExists ? { pathExists: (relPath: string) => pathExists(projectRoot, relPath) } : {}),
       });
@@ -163,16 +173,19 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
   /**
    * The docs sub-collections' markdown, hashed from disk with the run's own
    * hash (`fileContentHash`, the synchronizer's sha256) so the hash diff below
-   * treats them like the parent's docs. An unreadable file is `""` — known
-   * without its hash, never trusted as unchanged. Non-doc files are not read.
+   * treats them like the parent's docs. An unreadable file is skipped, not
+   * rebuilt (bd tea-rags-mcp-onfsj): a `""` hash would read dirty on every run
+   * and overwrite its stored edges with an empty row. Its row stays until the
+   * deletion path retires it. Non-doc files are not read.
    */
   private hashSubCollectionDocs(projectRoot: string, relPaths: readonly string[]): [string, string][] {
-    return relPaths
-      .filter((relPath) => DOC_FILE.test(relPath))
-      .map((relPath) => {
-        const content = this.deps.readProjectFile(projectRoot, relPath);
-        return [relPath, content === undefined ? "" : fileContentHash(content)];
-      });
+    const hashed: [string, string][] = [];
+    for (const relPath of relPaths) {
+      if (!DOC_FILE.test(relPath)) continue;
+      const content = this.deps.readProjectFile(projectRoot, relPath);
+      if (content !== undefined) hashed.push([relPath, fileContentHash(content)]);
+    }
+    return hashed;
   }
 
   /** One doc's write: every section's accepted edges and broken references. An unreadable doc yields none. */
@@ -194,16 +207,22 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
   }
 
   /**
-   * What a stored doc's resolutions depend on besides its own text: every code
-   * file's hash (symbols move with code) and the set of files a link may target.
+   * What a stored doc's rows depend on besides its own text, and nothing more
+   * (bd tea-rags-mcp-onfsj): every field of a symbol row the stored resolution
+   * reads — id, short name, file, schema-column flag — and the set of files a
+   * link may target. A symbol's line is read only into the in-memory verdict,
+   * never into a stored row, so a code edit that moves no symbol leaves the
+   * fingerprint, and every stored doc, as it was.
    */
-  private fingerprint(
-    codeFileHashes: readonly { relPath: string; contentHash: string | null }[],
-    fileContentHashes: ReadonlyMap<string, string>,
-  ): string {
-    const code = codeFileHashes.map((row) => `${row.relPath}\u0000${row.contentHash ?? ""}`).sort();
+  private fingerprint(symbols: readonly SymbolDefinition[], fileContentHashes: ReadonlyMap<string, string>): string {
+    const rows = new Set(
+      symbols.map((s) => [s.symbolId, s.shortName, s.relPath, s.isSchemaColumn === true ? "1" : ""].join("\u0000")),
+    );
     const files = [...fileContentHashes.keys()].sort();
-    return createHash("sha256").update(JSON.stringify({ code, files })).digest("hex").slice(0, 16);
+    return createHash("sha256")
+      .update(JSON.stringify({ symbols: [...rows].sort(), files }))
+      .digest("hex")
+      .slice(0, 16);
   }
 
   /** One single-line `PHASE:` record per hook invocation, like the co-change hook's. */

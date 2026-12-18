@@ -170,6 +170,12 @@ interface RunState {
    */
   subCollectionDocFiles?: readonly string[];
   /**
+   * Whether the hashes this run began with list the whole project tree (bd
+   * tea-rags-mcp-onfsj), captured with them, so the completion forwards the
+   * claim for the map it actually forwards.
+   */
+  contentHashesComplete: boolean;
+  /**
    * Settles when this run's completion finishes — executor release and daemon
    * release included — and never rejects (bd tea-rags-mcp-71n0p / u3e77). Set
    * synchronously on entry to `awaitCompletion`, cleared when it returns;
@@ -243,6 +249,15 @@ export class EnrichmentCoordinator {
    * `--force`), which has no scan of its own (bd tea-rags-mcp-o317j).
    */
   private runContentHashes?: ReadonlyMap<string, string>;
+  /**
+   * Whether `runContentHashes` lists every file of the project tree (bd
+   * tea-rags-mcp-onfsj) — a positive claim a completion hook may delete on,
+   * distinct from a run's coverage. True for both suppliers above: the repair
+   * pass's scan is the working tree (it prunes orphans on that premise), and a
+   * `beginRun` caller hands over its whole scanned corpus. False for the
+   * recompute's synthetic eligibility map, its selected stored-chunk scope.
+   */
+  private runContentHashesComplete = false;
 
   /**
    * Diagnostic-only `CODEGRAPH_FORCE_RESOLVE=1|true`: treat every eligible file
@@ -436,6 +451,9 @@ export class EnrichmentCoordinator {
   ): Promise<number> {
     let repaired = 0;
     this.runContentHashes = scanned;
+    // A selector-forced pass is handed the recompute's eligibility map, not the
+    // working-tree scan; the recompute restores the claim with the map.
+    this.runContentHashesComplete = forceProviders === undefined;
     // Begun lazily at the first worker dispatch, once per pass (see docblock).
     let release: IndexRunDaemonRelease | undefined;
     try {
@@ -656,7 +674,7 @@ export class EnrichmentCoordinator {
     // The hashes the reindex's repair pass scanned; no run, so no coverage claim.
     await this.completeCollectionOf(this.providersOf(onlyProviderKeys), absolutePath, {
       collectionName: physicalCollectionName,
-      ...(this.runContentHashes ? { fileContentHashes: this.runContentHashes } : {}),
+      ...fileContentHashesOption(this.runContentHashes, this.runContentHashesComplete),
       ...subCollectionDocFilesOption(this.subCollectionDocFilesByRoot.get(absolutePath)),
     });
   }
@@ -972,6 +990,7 @@ export class EnrichmentCoordinator {
       // Each provider's own extractability filter still narrows the set
       // inside `runRepairPass`.
       const hashesBeforeForcedRepair = this.runContentHashes;
+      const hashesBeforeForcedRepairComplete = this.runContentHashesComplete;
       const eligibilityMap = new Map(
         [...stored.chunkMap.keys()].map((relPath) => [relPath, hashesBeforeForcedRepair?.get(relPath) ?? ""]),
       );
@@ -1007,6 +1026,7 @@ export class EnrichmentCoordinator {
       // language-affinity parity test catches. A defined map rebinds every
       // dispatch, keeping all workers symmetric.
       this.runContentHashes = hashesBeforeForcedRepair ?? eligibilityMap;
+      this.runContentHashesComplete = hashesBeforeForcedRepair ? hashesBeforeForcedRepairComplete : false;
     }
     // Nothing stored and nothing re-extracted: no run to open. A forced repair
     // that walked chunkless files still needs the run below — its finalize
@@ -1182,7 +1202,10 @@ export class EnrichmentCoordinator {
     } = spec;
     // Never CLEARS the hashes: omitted keeps what `runRepairPass` captured, or
     // the incremental path would lose its own stamp (bd tea-rags-mcp-o317j).
-    if (spec.contentHashes) this.runContentHashes = spec.contentHashes;
+    if (spec.contentHashes) {
+      this.runContentHashes = spec.contentHashes;
+      this.runContentHashesComplete = true;
+    }
 
     // Build a fresh RunState. Per-run instances guarantee old promise closures
     // mutate their orphaned RunState, never the current one.
@@ -1574,11 +1597,10 @@ export class EnrichmentCoordinator {
       // not open codegraph owes it nothing, as its finalize never ran either.
       // The run's own hashes and coverage (bd tea-rags-mcp-kv08a): a doc file
       // missing from the hashes is gone only when the run covered every file.
-      const fileContentHashes = run.filePhase.runContentHashes;
       const runCoversCorpus = run.runCoverage === "wholeCorpus" && run.languages.length === 0;
       await this.completeCollectionOf(providers, run.handle.absolutePath, {
         collectionName: physicalCollectionName,
-        ...(fileContentHashes ? { fileContentHashes } : {}),
+        ...fileContentHashesOption(run.filePhase.runContentHashes, run.contentHashesComplete),
         ...(runCoversCorpus ? { runCoversCorpus } : {}),
         ...subCollectionDocFilesOption(run.subCollectionDocFiles),
       });
@@ -1657,6 +1679,7 @@ export class EnrichmentCoordinator {
       crossPass: spec.crossPass,
       languages: spec.scope.languages,
       runCoverage: runCoverageOf(spec.scope),
+      contentHashesComplete: this.runContentHashesComplete,
       ...subCollectionDocFilesOption(this.subCollectionDocFilesByRoot.get(spec.absolutePath)),
       grandFileCount: spec.fileCount,
       chunkTotalAccumulated: 0,
@@ -1720,6 +1743,15 @@ export class EnrichmentCoordinator {
 }
 
 /** The completion option for a project's docs sub-collection files — omitted when it has none (bd tea-rags-mcp-u7z8h). */
+/** The run's hashes, with the whole-tree claim only when it holds (bd tea-rags-mcp-onfsj). */
+function fileContentHashesOption(
+  fileContentHashes: ReadonlyMap<string, string> | undefined,
+  complete: boolean,
+): Pick<EnrichmentCollectionCompletionOptions, "fileContentHashes" | "fileContentHashesComplete"> {
+  if (!fileContentHashes) return {};
+  return complete ? { fileContentHashes, fileContentHashesComplete: true } : { fileContentHashes };
+}
+
 function subCollectionDocFilesOption(
   relPaths: readonly string[] | undefined,
 ): Pick<EnrichmentCollectionCompletionOptions, "subCollectionDocFiles"> {

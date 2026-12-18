@@ -486,20 +486,25 @@
   would still stamp an `enrichedAt` marker on every point of every index and
   enter the recovery scan, for tables that live in DuckDB only.
 
-- **The doc-reference hook diffs against itself, and deletes only on full
-  coverage.** `DocReferenceBuilder` (doc-references/builder.ts, bd
+- **The doc-reference hook diffs against itself, and deletes only on a map known
+  to name every file.** `DocReferenceBuilder` (doc-references/builder.ts, bd
   tea-rags-mcp-kv08a) is a second completion hook: its current side is the
   context's `fileContentHashes` (the run's hashes the coordinator passes
   through) plus the markdown of `subCollectionDocFiles` hashed from disk (a docs
   sub-collection's files, which never join the link-target set or the
   fingerprint, bd tea-rags-mcp-u7z8h), its stored side `cg_doc_files`. A doc
   re-extracts when its hash moved; every doc re-extracts when `cg_doc_meta` is
-  missing or carries another `DOC_REFERENCE_REVISION` or fingerprint (code-file
-  hashes plus the map's path set, because resolutions move with code). A stored
-  doc missing from the map is deleted ONLY when `runCoversCorpus` is true; no
-  map ⇒ nothing processed, nothing touched. Why: an incremental, early-return or
-  language-restricted run's map does not prove a file is gone, and deleting on
-  it would wipe docs the run never looked at. Sections come from the injected
+  missing or carries another `DOC_REFERENCE_REVISION` or fingerprint — the
+  symbol-row fields a stored row is resolved from (id, short name, file,
+  schema-column flag) plus the map's path set, so a code edit that moves no
+  symbol rebuilds nothing (bd tea-rags-mcp-onfsj). A stored doc missing from the
+  map and the children's list is deleted ONLY when `runCoversCorpus` or
+  `fileContentHashesComplete` is true — the latter is the coordinator's claim
+  that the map is the working-tree scan, which an incremental or early-return
+  run's repair pass carries; no map ⇒ nothing processed, nothing touched; an
+  unreadable listed child doc is skipped and keeps its row. Why: a recompute
+  with no sync leg carries a synthetic map of its selected scope, and deleting
+  on it would wipe docs the run never looked at. Sections come from the injected
   `DocSectionSplitter` and file text from the injected reader — this domain
   imports neither the chunker nor the filesystem. The `cg_doc_*` tables carry no
   secondary index (per-file delete+insert churn drifted a non-unique ART index,

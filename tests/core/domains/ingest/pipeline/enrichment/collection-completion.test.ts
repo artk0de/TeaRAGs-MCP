@@ -368,3 +368,116 @@ describe("EnrichmentCoordinator — completion carries the docs sub-collection f
     expect(graph.completeCollection).toHaveBeenCalledWith("/repo/effective", { collectionName: "code_x_v3" });
   });
 });
+
+/**
+ * Whether the forwarded file map is the whole project tree (bd
+ * tea-rags-mcp-onfsj) — the positive signal a completion hook deletes on,
+ * distinct from `runCoversCorpus`. An incremental reindex's repair pass hashes
+ * the whole working tree, so its map is complete although the run is a subset;
+ * a recompute with no sync leg hands its finalize a synthetic map of the
+ * selected stored files, which is not.
+ */
+describe("EnrichmentCoordinator — completion says whether its file map is the whole tree (bd tea-rags-mcp-onfsj)", () => {
+  function qdrantStub(): Record<string, unknown> {
+    return {
+      scrollFiltered: vi
+        .fn()
+        .mockResolvedValue([{ id: "c1", payload: { relativePath: "src/a.ts", startLine: 1, endLine: 10 } }]),
+      setPayload: vi.fn().mockResolvedValue(undefined),
+      batchSetPayload: vi.fn().mockResolvedValue(undefined),
+      countPoints: vi.fn().mockResolvedValue(0),
+      getPoint: vi.fn().mockResolvedValue(null),
+      upsertPoints: vi.fn().mockResolvedValue(undefined),
+    };
+  }
+
+  function executor() {
+    return {
+      runFileBatch: vi.fn().mockResolvedValue(new Map()),
+      runFileSignalsStreaming: vi.fn().mockResolvedValue(new Map()),
+      runChunkSignals: vi.fn().mockResolvedValue(new Map()),
+      runChunkBatch: vi.fn().mockResolvedValue(new Map()),
+      runFileSignalsRecovery: vi.fn().mockResolvedValue(new Map()),
+      runFinalize: vi.fn().mockResolvedValue(new Map()),
+      releaseRun: vi.fn().mockResolvedValue(undefined),
+    } as never;
+  }
+
+  function graphProvider() {
+    const completeCollection = vi.fn().mockResolvedValue(undefined);
+    return {
+      provider: makeProvider("codegraph.symbols", {
+        finalizeSignals: vi.fn().mockResolvedValue(new Map()),
+        defersChunkEnrichment: true,
+        readPersistedFileHashes: vi.fn().mockResolvedValue(new Map([["src/a.ts", "h-a"]])),
+        completeCollection,
+      }),
+      completeCollection,
+    };
+  }
+
+  const scanned = new Map([
+    ["docs/guide.md", "h-guide"],
+    ["src/a.ts", "h-a"],
+  ]);
+
+  function lastOptions(completeCollection: ReturnType<typeof vi.fn>): Record<string, unknown> {
+    const calls = completeCollection.mock.calls as [string, Record<string, unknown>][];
+    return calls[calls.length - 1][1];
+  }
+
+  it("an early return after the repair pass's working-tree scan forwards a complete map", async () => {
+    const graph = graphProvider();
+    const coordinator = new EnrichmentCoordinator(qdrant, [graph.provider], undefined, makeExecutor());
+
+    await coordinator.runRepairPass("code_x_v3" as never, "/repo", scanned);
+    await coordinator.runCollectionCompletion("/repo", "code_x_v3" as never);
+
+    const options = lastOptions(graph.completeCollection);
+    expect(options.fileContentHashes).toBe(scanned);
+    expect(options.fileContentHashesComplete).toBe(true);
+  });
+
+  it("a finalize-only run after the repair pass forwards a complete map without claiming corpus coverage", async () => {
+    const graph = graphProvider();
+    const coordinator = new EnrichmentCoordinator(qdrantStub() as never, [graph.provider], undefined, executor());
+
+    await coordinator.runRepairPass("code_x_v3" as never, "/repo", scanned);
+    await coordinator.runFinalizeOnly("/repo", "code_x_v3" as never);
+
+    const options = lastOptions(graph.completeCollection);
+    expect(options.fileContentHashesComplete).toBe(true);
+    expect(options.runCoversCorpus).toBeUndefined();
+  });
+
+  it("a language-restricted recompute after its sync leg forwards the sync scan as complete", async () => {
+    const graph = graphProvider();
+    const coordinator = new EnrichmentCoordinator(qdrantStub() as never, [graph.provider], undefined, executor());
+
+    await coordinator.runRepairPass("code_x_v3" as never, "/repo", scanned);
+    await coordinator.recomputeEnrichments("code_x_v3" as never, "/repo", ["codegraph"], ["typescript"]);
+
+    const options = lastOptions(graph.completeCollection);
+    expect(options.fileContentHashes).toBe(scanned);
+    expect(options.fileContentHashesComplete).toBe(true);
+    expect(options.runCoversCorpus).toBeUndefined();
+  });
+
+  it("a recompute with no sync leg forwards its synthetic map as partial", async () => {
+    const graph = graphProvider();
+    const coordinator = new EnrichmentCoordinator(qdrantStub() as never, [graph.provider], undefined, executor());
+
+    await coordinator.recomputeEnrichments("code_x_v3" as never, "/repo", ["codegraph"], ["typescript"]);
+
+    expect(lastOptions(graph.completeCollection).fileContentHashesComplete).toBeUndefined();
+  });
+
+  it("a completion with no map claims nothing", async () => {
+    const graph = graphProvider();
+    const coordinator = new EnrichmentCoordinator(qdrant, [graph.provider], undefined, makeExecutor());
+
+    await coordinator.runCollectionCompletion("/repo", "code_x_v3" as never);
+
+    expect(lastOptions(graph.completeCollection).fileContentHashesComplete).toBeUndefined();
+  });
+});

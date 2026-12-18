@@ -62,6 +62,16 @@ export interface CodegraphCollectionCompletionContext {
    */
   runCoversCorpus?: boolean;
   /**
+   * True when `fileContentHashes` lists every file of the project tree — the
+   * working-tree scan, whatever subset the run enriched — so a file missing
+   * from it is gone (bd tea-rags-mcp-onfsj). Distinct from `runCoversCorpus`:
+   * an incremental reindex's map is the whole scan although its run is a
+   * subset, while a recompute with no sync leg carries a synthetic map of the
+   * stored files it selected. Absent or false — and a hook must not delete
+   * what it stored for files the map does not name.
+   */
+  fileContentHashesComplete?: boolean;
+  /**
    * Project-relative POSIX paths of every file the project's docs-type
    * sub-collections own right now (bd tea-rags-mcp-u7z8h) — the whole set,
    * whatever the run touched. Such a child usually runs with codegraph off, so
