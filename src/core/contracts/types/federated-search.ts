@@ -37,6 +37,12 @@ export interface FederatedSearchTarget {
   type: CollectionContentType;
   /** Named by the caller (never pruned) vs reached through `*` / a group. */
   explicit: boolean;
+  /**
+   * Registered child no longer declared in collections.yml (bd
+   * tea-rags-mcp-bp46g.7): its files route to main, so only an explicit name
+   * reaches it, and its rows carry `orphan: true`.
+   */
+  orphan?: true;
 }
 
 /** A target that failed; the call still returns the others. */

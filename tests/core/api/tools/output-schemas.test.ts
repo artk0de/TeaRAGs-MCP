@@ -47,6 +47,8 @@ describe("SearchResultOutputSchema", () => {
       "collection",
       "collections",
       "id",
+      // PIN-UPDATED bp46g.7: a row an orphan sub-collection answered carries `orphan: true`.
+      "orphan",
       "payload",
       "project",
       "rankingOverlay",

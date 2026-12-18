@@ -1341,6 +1341,19 @@ interface IngestSliceDeps {
 }
 
 /**
+ * The sub-collection names `root`'s collections.yml declares (bd
+ * tea-rags-mcp-bp46g.7). An unreadable declaration answers undefined, so a
+ * broken file never hides a collection from search.
+ */
+function readDeclaredCollectionNames(root: string): ReadonlySet<string> | undefined {
+  try {
+    return new Set(new ProjectConfigDir(root).readCollections().collections.map((declaration) => declaration.name));
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * The enrichment providers this configuration actually runs: the registry's
  * full list minus what a user-visible toggle switches off. Git is constructed
  * inside GitTrajectory at composition time with proper config, so the registry
@@ -2410,6 +2423,8 @@ function createExploreSection(deps: {
     collectionRegistry,
     // federated search over a project group (bd tea-rags-mcp-a9b3)
     projectGroups: collectionRegistry,
+    // `*` skips registered children collections.yml no longer declares (bd tea-rags-mcp-bp46g.7).
+    declaredCollectionsOf: readDeclaredCollectionNames,
     statsCache,
     payloadSignals: composition.allPayloadSignalDescriptors,
     essentialKeys: essentialTrajectoryFields,

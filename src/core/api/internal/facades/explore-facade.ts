@@ -54,7 +54,12 @@ import {
   InvalidParameterError,
 } from "../../public/errors.js";
 import type { CollectionEmbeddingsResolver } from "../collection-embeddings.js";
-import { resolveSearchTargets, type SearchTargetInput, type SearchTargetResolution } from "../collection-resolver.js";
+import {
+  resolveSearchTargets,
+  type DeclaredCollectionsReader,
+  type SearchTargetInput,
+  type SearchTargetResolution,
+} from "../collection-resolver.js";
 import type { IndexHistoryAnchorResolver } from "../infra/index-history-anchor.js";
 import { ExploreOps } from "../ops/explore-ops.js";
 import { FederatedExploreOps } from "../ops/federated-explore-ops.js";
@@ -70,6 +75,12 @@ export interface ExploreFacadeDeps {
   collectionRegistry: RegistryLookup;
   /** Project groups a search may address (bd tea-rags-mcp-a9b3); absent → no group is known. */
   projectGroups?: ProjectGroupLookup;
+  /**
+   * The sub-collections a project root's collections.yml declares (bd
+   * tea-rags-mcp-bp46g.7): `*` leaves registered-but-undeclared orphans out.
+   * Absent → every registered child counts as declared.
+   */
+  declaredCollectionsOf?: DeclaredCollectionsReader;
   statsCache?: StatsCache;
   payloadSignals?: PayloadSignalDescriptor[];
   essentialKeys?: string[];
@@ -105,10 +116,12 @@ export class ExploreFacade {
   private readonly federatedExploreOps: FederatedExploreOps;
   private readonly collectionRegistry: RegistryLookup;
   private readonly projectGroups: ProjectGroupLookup;
+  private readonly declaredCollectionsOf?: DeclaredCollectionsReader;
 
   constructor(deps: ExploreFacadeDeps) {
     this.collectionRegistry = deps.collectionRegistry;
     this.projectGroups = deps.projectGroups ?? NO_PROJECT_GROUPS;
+    this.declaredCollectionsOf = deps.declaredCollectionsOf;
     this.exploreOps = new ExploreOps({
       qdrant: deps.qdrant,
       embeddings: deps.embeddings,
@@ -195,7 +208,7 @@ export class ExploreFacade {
 
   /** What a search request addresses: one collection, or federated targets (spec §6). */
   private searchTargetsOf(request: SearchTargetInput): SearchTargetResolution {
-    return resolveSearchTargets(this.collectionRegistry, this.projectGroups, request);
+    return resolveSearchTargets(this.collectionRegistry, this.projectGroups, request, this.declaredCollectionsOf);
   }
 }
 

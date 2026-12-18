@@ -63,6 +63,10 @@ export const SearchResultItemSchema = z.object({
   project: z.string().optional().describe("Federated: project alias that answered"),
   collection: z.string().optional().describe("Federated: collection that answered (main = project's own)"),
   collections: z.array(z.string()).optional().describe("Federated: every collection holding this row"),
+  orphan: z
+    .literal(true)
+    .optional()
+    .describe("Federated: answering collection is undeclared in collections.yml; its files now route to main"),
 });
 
 /**
