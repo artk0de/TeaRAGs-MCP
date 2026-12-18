@@ -268,8 +268,10 @@ describe("cross-build shared-collection open retry (42hno)", () => {
         "-e",
         [
           'const { DuckDBInstance } = await import("@duckdb/node-api");',
-          "const db = await DuckDBInstance.create(process.env.HOLD_DB_PATH);",
-          "const conn = await db.connect();",
+          // Handles live on globalThis: module-scoped ones are collectable, and the GC finalizer closes the DB
+          // and drops the file lock (bd rmbl9).
+          "globalThis.__holdDb = await DuckDBInstance.create(process.env.HOLD_DB_PATH);",
+          "const conn = globalThis.__holdConn = await globalThis.__holdDb.connect();",
           'await conn.run("CREATE TABLE IF NOT EXISTS keep (id INTEGER)");',
           'console.log("HOLDING");',
           "process.stdin.resume();",
@@ -336,7 +338,9 @@ describe("cross-build shared-collection open retry (42hno)", () => {
         "-e",
         [
           'const { DuckDBInstance } = await import("@duckdb/node-api");',
-          "const db = await DuckDBInstance.create(process.env.HOLD_DB_PATH);",
+          // Handles live on globalThis: module-scoped ones are collectable, and the GC finalizer closes the DB
+          // and drops the file lock (bd rmbl9).
+          "globalThis.__holdDb = await DuckDBInstance.create(process.env.HOLD_DB_PATH);",
           'console.log("HOLDING");',
           "process.stdin.resume();",
         ].join("\n"),

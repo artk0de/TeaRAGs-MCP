@@ -257,8 +257,9 @@ const WATCHER_EDGE = "watcher.ts#watch -> pb.ts#Pb#ping model kev 0.8";
 async function holdStoreReadWrite(storePath: string): Promise<() => Promise<void>> {
   const duckdbEntry = pathToFileURL(createRequire(import.meta.url).resolve("@duckdb/node-api")).href;
   const script = `const { DuckDBInstance } = await import(${JSON.stringify(duckdbEntry)});
-const instance = await DuckDBInstance.create(${JSON.stringify(storePath)});
-await instance.connect();
+// Pinned on globalThis: a collectable handle lets the GC finalizer close the DB and drop the file lock (bd rmbl9).
+globalThis.__holdDb = await DuckDBInstance.create(${JSON.stringify(storePath)});
+globalThis.__holdConn = await globalThis.__holdDb.connect();
 process.stdout.write("held\\n");
 process.stdin.on("data", () => process.exit(0));`;
   const child: ChildProcess = spawn(process.execPath, ["--input-type=module", "-e", script], {
