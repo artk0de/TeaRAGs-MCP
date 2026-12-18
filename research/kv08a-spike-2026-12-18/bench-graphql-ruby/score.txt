@@ -1,0 +1,12 @@
+labelled 120/120
+  overall  90/115 (78.3%) · unsure 5 → [75.0%, 79.2%]
+stratum-weighted 77.8% (pool coverage 100.0%) · symbol 77.9% · link 50.0%
+by kind:
+  link  1/2 (50.0%)
+  symbol  89/113 (78.8%) · unsure 5 → [75.4%, 79.7%]
+by kind × resolution:
+  link|exact  1/1 (100.0%)
+  link|unique-name  0/1 (0.0%)
+  symbol|ambiguous  9/21 (42.9%) · unsure 4 → [36.0%, 52.0%]
+  symbol|exact  26/26 (100.0%)
+  symbol|unique-name  54/66 (81.8%) · unsure 1 → [80.6%, 82.1%]
