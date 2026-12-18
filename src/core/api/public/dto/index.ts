@@ -85,6 +85,8 @@ export type {
   CallerResult,
   CycleResultMemberLocation,
   CycleResult,
+  DocReferenceRow,
+  DocReferencesField,
   FileImportersResponse,
   FileImportResult,
   FileImportsResponse,

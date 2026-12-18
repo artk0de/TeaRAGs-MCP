@@ -96,6 +96,7 @@ import {
 } from "../ops/architecture-restructure-ops.js";
 import { ArchitectureRestructurePlanOps } from "../ops/architecture-restructure-plan-ops.js";
 import { pageGraphRows, readCalleeTree, readCallerTree, type CallTreeReads } from "../ops/call-tree-ops.js";
+import { fileDocReferencesField, symbolDocReferencesField } from "../ops/caller-doc-references.js";
 import { CochangeOps } from "../ops/cochange-ops.js";
 import {
   memberRollupField,
@@ -554,7 +555,10 @@ export class GraphFacade {
       const limit = req.limit ?? DEFAULT_LIMIT;
       return this.withMarkedReadHandle(
         req,
-        async (handle) => this.fileImports.importers(handle.graphDb, target.relativePath, limit, req.offset),
+        async (handle) => {
+          const answer = await this.fileImports.importers(handle.graphDb, target.relativePath, limit, req.offset);
+          return { ...answer, ...(await fileDocReferencesField(handle.graphDb, answer.relativePath)) };
+        },
         FileImportOps.emptyImporters(target.relativePath),
       );
     }
@@ -582,7 +586,7 @@ export class GraphFacade {
             ...req,
             depth,
           });
-          return { ...resolved, ...tree };
+          return { ...resolved, ...tree, ...(await symbolDocReferencesField(handle.graphDb, read.queriedSymbolId)) };
         }
         const page = pageGraphRows(read.edges.filter(isNavigationVisibleEdge), req.offset, req.limit ?? DEFAULT_LIMIT);
         const visible = page.rows;
@@ -596,8 +600,9 @@ export class GraphFacade {
         // parser, so the lookup key matches what cg_ambiguous_fanout.member
         // was persisted under). Bare symbols skip the lookup; the DEFAULT
         // (flag absent) response stays byte-identical to the pre-flag shape.
+        const docs = await symbolDocReferencesField(handle.graphDb, read.queriedSymbolId);
         const member = req.includeAmbiguous ? splitMethodSymbol(symbolId)?.member : undefined;
-        if (member === undefined) return { ...resolved, ...queried, callers, ...truncated };
+        if (member === undefined) return { ...resolved, ...queried, callers, ...docs, ...truncated };
         const sites = await handle.graphDb.getAmbiguousCallersByMember(member);
         return {
           ...resolved,
@@ -609,6 +614,7 @@ export class GraphFacade {
             callExpression: s.callExpression,
             candidateCount: s.candidateCount,
           })),
+          ...docs,
           ...truncated,
         };
       },

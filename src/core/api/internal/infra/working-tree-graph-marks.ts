@@ -18,6 +18,7 @@ import { workingTreeStateOf, type WorkingTreeView } from "../../../domains/explo
 const ROW_PATH_KEYS: Readonly<Record<string, string>> = {
   callers: "sourceRelPath",
   ambiguousCallers: "sourceRelPath",
+  docReferences: "docRelPath",
   callees: "targetRelPath",
   tree: "relPath",
   importers: "relativePath",

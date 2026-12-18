@@ -12,6 +12,7 @@
 import type {
   CycleScope,
   DeclaredSymbolVisibility,
+  DocReferenceResolution,
   EdgeOrigin,
   RelPath,
   SymbolId,
@@ -114,10 +115,38 @@ export interface AmbiguousCallerResult extends GraphRowTreeStateField {
 }
 
 /**
+ * A doc section citing the `get_callers` target (bd tea-rags-mcp-kv08a): the
+ * section's file, heading chain and line span, the mention text and how it
+ * resolved to the target.
+ */
+export interface DocReferenceRow {
+  docRelPath: RelPath;
+  headingPath: string[];
+  startLine: number;
+  endLine: number;
+  mention: string;
+  resolution: DocReferenceResolution;
+}
+
+/**
+ * The `get_callers` doc block: at most 5 sections citing the target (a
+ * class/module also its direct members; a file scope the file), with the full
+ * count. Both keys absent when no section cites it.
+ */
+export interface DocReferencesField {
+  docReferences?: DocReferenceRow[];
+  docReferencesTotal?: number;
+}
+
+/**
  * `get_callers` / `get_callees` answer: symbol scope when the request named a
  * `symbolId`, file scope when it named a `relativePath`.
  */
-export type GetCallersResponse = (SymbolCallersResponse | FileImportersResponse | SymbolCallTreeResponse) &
+export type GetCallersResponse = (
+  | SymbolCallersResponse
+  | FileImportersResponse
+  | (SymbolCallTreeResponse & DocReferencesField)
+) &
   WorkingTreeMarkerField;
 export type GetCalleesResponse = (SymbolCalleesResponse | FileImportsResponse | SymbolCallTreeResponse) &
   WorkingTreeMarkerField;
@@ -226,7 +255,7 @@ interface FileScopeResponseBase
 }
 
 /** File-scope `get_callers`: the files importing `relativePath`. */
-export interface FileImportersResponse extends FileScopeResponseBase {
+export interface FileImportersResponse extends FileScopeResponseBase, DocReferencesField {
   importers: FileImportResult[];
 }
 
@@ -296,7 +325,8 @@ export interface SymbolCallersResponse
     GraphPageTruncationField,
     GraphNoticesField,
     QueriedTreeStateField,
-    ContainerMemberRollupField {
+    ContainerMemberRollupField,
+    DocReferencesField {
   /**
    * The QUERIED symbol's declared visibility — present only when every
    * definition of the symbolId (namesakes included) states the same level.
