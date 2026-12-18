@@ -426,3 +426,112 @@ describe("docReferencesSectionProvider — rows budget", () => {
     expect(result.truncated).toBe(10);
   });
 });
+
+describe("docReferencesSectionProvider — symbols the tree holds without a chunk of their own (bd tea-rags-mcp-mn0tv)", () => {
+  // The tree side is CHUNK rows: a class too large for one chunk is split into
+  // its member chunks (no row carries the class id), and a function nested in a
+  // method lives inside that method's chunk. An additive edit that shifts every
+  // later member must leave all of them present.
+  const BASE_SYMBOLS = [
+    symbol("Foo", "src/foo.ts", 1, 40),
+    symbol("Foo#bar", "src/foo.ts", 10, 20),
+    symbol("Foo#bar.helper", "src/foo.ts", 12, 14),
+    symbol("Foo#baz", "src/foo.ts", 30, 40),
+  ];
+  const SHIFTED_TEXT = [
+    "export class Foo {",
+    ...Array.from({ length: 13 }, () => ""),
+    "  bar(): number {",
+    "    // body",
+    "    function helper(): number {",
+    "      return 1;",
+    "    }",
+    "    return helper();",
+    "  }",
+    ...Array.from({ length: 13 }, () => ""),
+    "  baz(): void {}",
+    "}",
+  ].join("\n");
+
+  it("keeps a split class, its shifted members, their #part fragments and a nested function present", async () => {
+    const result = await run(
+      makeContext({
+        files: ["src/foo.ts"],
+        addedRanges: { "src/foo.ts": [{ start: 5, end: 12 }] },
+        treeRows: {
+          "src/foo.ts": [
+            { symbolId: "Foo#added", startLine: 5, endLine: 12 },
+            { symbolId: "Foo#bar", startLine: 15, endLine: 21 },
+            { symbolId: "Foo#baz#part1", startLine: 35, endLine: 40 },
+            { symbolId: "Foo#baz#part2", startLine: 41, endLine: 45 },
+          ],
+        },
+        treeText: { "src/foo.ts": SHIFTED_TEXT },
+        graphDb: fakeGraphDb({
+          edges: [
+            edge({ mention: "Foo", targetSymbolId: "Foo" }),
+            edge({ mention: "helper", targetSymbolId: "Foo#bar.helper" }),
+          ],
+          symbols: BASE_SYMBOLS,
+        }),
+      }),
+    );
+    expect(result.counts.removedSymbols).toBe(0);
+    expect(result.referencing.filter((row) => row.change === "removed")).toEqual([]);
+    expect(result.brokenIntroduced).toEqual([]);
+  });
+
+  it("still reports a really deleted member of a split class removed, and its doc reference targetRemoved", async () => {
+    const result = await run(
+      makeContext({
+        files: ["src/foo.ts"],
+        addedRanges: { "src/foo.ts": [{ start: 5, end: 12 }] },
+        treeRows: {
+          "src/foo.ts": [
+            { symbolId: "Foo#added", startLine: 5, endLine: 12 },
+            { symbolId: "Foo#bar", startLine: 15, endLine: 21 },
+          ],
+        },
+        treeText: { "src/foo.ts": SHIFTED_TEXT },
+        graphDb: fakeGraphDb({
+          edges: [
+            edge({ mention: "Foo", targetSymbolId: "Foo" }),
+            edge({ mention: "Foo#baz", targetSymbolId: "Foo#baz" }),
+          ],
+          symbols: BASE_SYMBOLS,
+        }),
+      }),
+    );
+    expect(result.counts.removedSymbols).toBe(1);
+    expect(result.referencing.filter((row) => row.change === "removed").map((row) => row.target)).toEqual(["Foo#baz"]);
+    expect(result.brokenIntroduced.map((row) => [row.target, row.cause])).toEqual([["Foo#baz", "targetRemoved"]]);
+  });
+
+  it("reports a nested function removed once the enclosing chunk's tree text no longer names it", async () => {
+    const withoutHelper = SHIFTED_TEXT.replace("function helper(): number {", "const one = (): number => {").replace(
+      "return helper();",
+      "return one();",
+    );
+    const result = await run(
+      makeContext({
+        files: ["src/foo.ts"],
+        addedRanges: { "src/foo.ts": [{ start: 17, end: 20 }] },
+        treeRows: {
+          "src/foo.ts": [
+            { symbolId: "Foo#bar", startLine: 15, endLine: 21 },
+            { symbolId: "Foo#baz", startLine: 35, endLine: 36 },
+          ],
+        },
+        treeText: { "src/foo.ts": withoutHelper },
+        graphDb: fakeGraphDb({
+          edges: [edge({ mention: "helper", targetSymbolId: "Foo#bar.helper" })],
+          symbols: BASE_SYMBOLS,
+        }),
+      }),
+    );
+    expect(result.counts.removedSymbols).toBe(1);
+    expect(result.brokenIntroduced.map((row) => [row.target, row.cause])).toEqual([
+      ["Foo#bar.helper", "targetRemoved"],
+    ]);
+  });
+});

@@ -59,6 +59,7 @@ const STORED_EDGES_TRUNCATED = "docStoredEdgesTruncated";
 const MARKDOWN_FILE = /\.mdx?$/iu;
 const PART_SUFFIX = /#part\d+$/u;
 const SYMBOL_SEPARATOR = /::|#|\./u;
+const SYMBOL_SEPARATORS = /::|#|\./gu;
 
 /** What the change does to indexed symbols. */
 interface SymbolChangeSets {
@@ -194,11 +195,81 @@ function overlapsAddedLines(row: ReviewTreeChunkRow, ranges: readonly { start: n
   return ranges.some((range) => range.start <= endLine && range.end >= startLine);
 }
 
+/** The ids enclosing a symbol id, outermost first: `A#b.c` → `A`, `A#b`. */
+function enclosingSymbolIds(symbolId: string): string[] {
+  const enclosing: string[] = [];
+  for (const match of symbolId.matchAll(SYMBOL_SEPARATORS)) {
+    if (match.index > 0) enclosing.push(symbolId.slice(0, match.index));
+  }
+  return enclosing;
+}
+
+/** One declared chunk id's line span in the tree: its `#partN` rows merged. */
+interface DeclaredChunkSpan {
+  relPath: string;
+  startLine: number;
+  endLine: number;
+}
+
+function namesIdentifier(text: string, shortName: string): boolean {
+  const escaped = shortName.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+  return new RegExp(`(?<![\\w$])${escaped}(?![\\w$])`, "u").test(text);
+}
+
+/**
+ * Whether the tree still holds an indexed definition no chunk row names
+ * itself (bd tea-rags-mcp-mn0tv). Chunk rows are the tree's resolution: a
+ * class too large for one chunk is split into member chunks, so it is present
+ * when any declared id descends from it; a function nested in a method lives
+ * inside that method's chunk, so it is present when the nearest declared
+ * enclosing chunk's tree text still names it. No tree text → not present.
+ */
+function heldWithoutOwnChunk(
+  context: ReviewSectionContext,
+  definition: SymbolDefinition,
+  enclosingDeclared: ReadonlySet<string>,
+  spans: ReadonlyMap<string, DeclaredChunkSpan>,
+): boolean {
+  if (enclosingDeclared.has(definition.symbolId)) return true;
+  const owner = enclosingSymbolIds(definition.symbolId)
+    .reverse()
+    .map((symbolId) => spans.get(symbolId))
+    .find((span) => span !== undefined);
+  if (owner === undefined) return false;
+  const text = context.readTreeFileText?.(owner.relPath);
+  if (text === undefined) return false;
+  const body = text
+    .split("\n")
+    .slice(owner.startLine - 1, owner.endLine)
+    .join("\n");
+  return namesIdentifier(body, definition.shortName);
+}
+
+function declaredChunkSpans(
+  treeRows: ReadonlyMap<string, readonly ReviewTreeChunkRow[]> | undefined,
+): Map<string, DeclaredChunkSpan> {
+  const spans = new Map<string, DeclaredChunkSpan>();
+  for (const [relPath, rows] of treeRows ?? []) {
+    for (const { symbolId: rowSymbolId, startLine, endLine } of rows) {
+      if (rowSymbolId === undefined || startLine === undefined || endLine === undefined) continue;
+      const symbolId = baseSymbolId(rowSymbolId);
+      const span = spans.get(symbolId);
+      if (span === undefined) spans.set(symbolId, { relPath, startLine, endLine });
+      else if (span.relPath === relPath) {
+        span.startLine = Math.min(span.startLine, startLine);
+        span.endLine = Math.max(span.endLine, endLine);
+      }
+    }
+  }
+  return spans;
+}
+
 /**
  * Changed = an indexed symbol a tree chunk overlapping the added lines
  * declares; removed = an indexed symbol of a deleted file, or of a changed
  * file whose tree rows were read, that no reviewed file declares any more (a
- * symbol moved to another reviewed file is not removed).
+ * symbol moved to another reviewed file is not removed) and the tree does not
+ * hold without a chunk of its own (`heldWithoutOwnChunk`).
  */
 function classifySymbols(
   context: ReviewSectionContext,
@@ -230,10 +301,18 @@ function classifySymbols(
     }
   }
   const judgedFiles = new Set(liveFiles.filter((relPath) => treeRows?.has(relPath) === true));
+  const enclosingDeclared = new Set([...declaredIds].flatMap(enclosingSymbolIds));
+  const spans = declaredChunkSpans(treeRows);
   const removed = new Set<string>();
   for (const definition of definitions) {
-    const gone = deleted.has(definition.relPath) || judgedFiles.has(definition.relPath);
-    if (gone && !declaredIds.has(definition.symbolId)) removed.add(definition.symbolId);
+    if (declaredIds.has(definition.symbolId)) continue;
+    if (deleted.has(definition.relPath)) removed.add(definition.symbolId);
+    else if (
+      judgedFiles.has(definition.relPath) &&
+      !heldWithoutOwnChunk(context, definition, enclosingDeclared, spans)
+    ) {
+      removed.add(definition.symbolId);
+    }
   }
   const changed = new Set([...touched].filter((symbolId) => indexed.has(symbolId) && !removed.has(symbolId)));
   return { changed, removed, declared: docSymbolEntries };
