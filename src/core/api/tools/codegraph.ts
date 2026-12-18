@@ -40,7 +40,7 @@ import {
 import { formatMcpResponse, type McpToolResult, type WorkingTreeCallAddress } from "./format.js";
 import type { RegisterToolFn } from "./middleware/error-handler.js";
 import { offsetContinuation, withPageContinuation, type ResponseRowsPolicy } from "./response-budget.js";
-import { projectField, WORKING_TREE_PATH_HINT } from "./schemas.js";
+import { singleCollectionPathFields } from "./schemas.js";
 
 /**
  * Shared `{ collection, project, path }` triad for codegraph tools.
@@ -49,13 +49,15 @@ import { projectField, WORKING_TREE_PATH_HINT } from "./schemas.js";
  * because the codegraph tool surface is independent of the dynamic
  * search-tool schema pipeline. Resolution priority: collection >
  * project > path. Exported for the codegraph-family registrars that
- * live in their own files (`review-changes.ts`).
+ * live in their own files (`review-changes.ts`). A list in any of the three
+ * is refused with the single-collection tools' message (bd tea-rags-mcp-bp46g.4).
  */
 export function collectionPathFields() {
+  const single = singleCollectionPathFields();
   return {
-    project: projectField(),
-    collection: z.string().optional().describe("Raw collection; prefer project + path."),
-    path: z.string().optional().describe(WORKING_TREE_PATH_HINT),
+    project: single.project,
+    collection: single.collection.describe("Raw collection; prefer project + path."),
+    path: single.path,
   };
 }
 
