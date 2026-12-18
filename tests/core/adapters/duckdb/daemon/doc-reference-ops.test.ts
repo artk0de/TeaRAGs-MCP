@@ -75,6 +75,7 @@ describe("doc reference ops", () => {
     await proxy.docReferencesToFiles(["src/foo.ts"], 6);
     await proxy.docBrokenReferences({ docRelPaths: ["docs/a.md"], limit: 7 });
     await proxy.docReferenceSummary();
+    await proxy.docReferenceEdgesOf({ docRelPaths: ["docs/a.md"], limit: 8 });
 
     expect(calls).toEqual([
       ["replaceDocReferenceFiles", { writes: [WRITE] }],
@@ -86,6 +87,7 @@ describe("doc reference ops", () => {
       ["docReferencesToFiles", { relPaths: ["src/foo.ts"], limit: 6 }],
       ["docBrokenReferences", { docRelPaths: ["docs/a.md"], limit: 7 }],
       ["docReferenceSummary", {}],
+      ["docReferenceEdgesOf", { docRelPaths: ["docs/a.md"], limit: 8 }],
     ]);
   });
 
@@ -118,16 +120,23 @@ describe("doc reference ops", () => {
     });
     const readMeta = await server.handle({ id: 4, op: "readDocReferenceMeta", params: { collection: c } });
     const summary = await server.handle({ id: 5, op: "docReferenceSummary", params: { collection: c } });
+    const edgesOf = await server.handle({
+      id: 6,
+      op: "docReferenceEdgesOf",
+      params: { collection: c, docRelPaths: ["docs/a.md"], limit: 10 },
+    });
 
     expect(DAEMON_OP_COMMANDS.replaceDocReferenceFiles.access).toBe("write");
     expect(DAEMON_OP_COMMANDS.deleteDocReferenceFiles.access).toBe("write");
     expect(DAEMON_OP_COMMANDS.writeDocReferenceMeta.access).toBe("write");
     expect(DAEMON_OP_COMMANDS.docReferencesToSymbols.access).toBe("read");
+    expect(DAEMON_OP_COMMANDS.docReferenceEdgesOf.access).toBe("read");
     expect(written.ok).toBe(true);
     expect(meta.ok).toBe(true);
     expect((toSymbols as { result: unknown }).result).toEqual({ rows: [EDGE], total: 1 });
     expect((readMeta as { result: unknown }).result).toEqual(META);
     expect((summary as { result: unknown }).result).toEqual({ docFiles: 1, edges: 1, broken: 1, brokenDocFiles: 1 });
+    expect((edgesOf as { result: unknown }).result).toEqual({ rows: [EDGE], total: 1 });
     await pool.closeAll();
   });
 });

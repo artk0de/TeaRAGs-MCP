@@ -158,6 +158,24 @@ describe("DuckDbGraphClient — doc reference store (bd tea-rags-mcp-kv08a)", ()
     expect(onlyB).toEqual({ rows: [broken("docs/b.md", 1, "Missing")], total: 1 });
   });
 
+  it("reads the stored edges of the named doc files, paged (kv08a T8)", async () => {
+    await db.replaceDocReferenceFiles([
+      write("docs/a.md", "h", [edge("docs/a.md", 8), edge("docs/a.md", 2, { mention: "Foo" })]),
+      write("docs/b.md", "h", [edge("docs/b.md", 1)]),
+      write("docs/c.md", "h", [edge("docs/c.md", 1)]),
+    ]);
+
+    const page = await db.docReferenceEdgesOf({ docRelPaths: ["docs/a.md", "docs/b.md"], limit: 2 });
+    expect(page.total).toBe(3);
+    expect(page.rows).toEqual([edge("docs/a.md", 2, { mention: "Foo" }), edge("docs/a.md", 8)]);
+
+    expect(await db.docReferenceEdgesOf({ docRelPaths: ["docs/c.md"], limit: 10 })).toEqual({
+      rows: [edge("docs/c.md", 1)],
+      total: 1,
+    });
+    expect(await db.docReferenceEdgesOf({ docRelPaths: [], limit: 10 })).toEqual({ rows: [], total: 0 });
+  });
+
   it("deletes exactly the named doc files", async () => {
     await db.replaceDocReferenceFiles([
       write("docs/a.md", "h", [edge("docs/a.md", 1)], [broken("docs/a.md", 1, "x")]),

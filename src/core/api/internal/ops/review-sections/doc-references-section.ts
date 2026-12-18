@@ -50,9 +50,12 @@ import type {
 const ROW_CAP = 50;
 /** Rows one store read returns — the section counts past it from the page total. */
 const READ_LIMIT = 1000;
+/** Stored edges of the re-extracted docs, read in one batch; docs past the cap are judged without them. */
+const EDGE_READ_LIMIT = 5000;
 const DOC_REFERENCES_NOT_BUILT = "docReferencesNotBuilt";
 const SPLITTER_UNAVAILABLE = "docSectionSplitterUnavailable";
 const DOC_TEXT_UNAVAILABLE = "docTextUnavailable";
+const STORED_EDGES_TRUNCATED = "docStoredEdgesTruncated";
 const MARKDOWN_FILE = /\.mdx?$/iu;
 const PART_SUFFIX = /#part\d+$/u;
 const SYMBOL_SEPARATOR = /::|#|\./u;
@@ -119,7 +122,9 @@ export const docReferencesSectionProvider: ReviewSectionProvider = {
         cause: "targetRemoved",
         target: row.target,
       }));
-    const broken = [...reextracted.broken, ...removedBroken];
+    // A removed target the re-extraction also sees broken is reported once, as targetRemoved.
+    const removedKeys = new Set(removedBroken.map(docBrokenKey));
+    const broken = [...reextracted.broken.filter((row) => !removedKeys.has(docBrokenKey(row))), ...removedBroken];
     const keptReferencing = referencing.rows.slice(0, ROW_CAP).map(({ kind: _kind, ...row }) => row);
     const keptBroken = broken.slice(0, ROW_CAP);
     const truncated = referencing.total - keptReferencing.length + (broken.length - keptBroken.length);
@@ -143,6 +148,7 @@ const DOC_REFERENCE_READS = [
   "docReferencesToSymbols",
   "docReferencesToFiles",
   "docBrokenReferences",
+  "docReferenceEdgesOf",
   "docReferenceSummary",
   "storedDocReferenceFiles",
   "listAllSymbols",
@@ -286,7 +292,11 @@ const rank = (change: DocReferenceChange): number => (change === "removed" ? 0 :
 /**
  * Every changed doc, re-extracted from the tree against the index symbols the
  * change keeps plus the ones it declares; a broken mention the index already
- * holds for that doc is not introduced.
+ * holds for that doc is not introduced, and neither is one the index RESOLVED
+ * for that doc (a stored edge) to a target the change keeps — the index
+ * resolves against every indexed file, the tree resolver only against code
+ * files, so a test or non-code path the doc already named re-extracts broken
+ * without the edit touching it (kv08a T8).
  */
 async function reextractChangedDocs(
   context: ReviewSectionContext,
@@ -305,17 +315,17 @@ async function reextractChangedDocs(
     return { broken: [], docs: 0 };
   }
   const resolver = await treeResolver(graphDb, liveFiles, deleted, definitions, symbols, context.treePathExists);
-  const broken: DocBrokenIntroducedRow[] = [];
-  let reextracted = 0;
+  const texts = new Map<string, string>();
   for (const relPath of docs) {
     const text = context.readTreeFileText?.(relPath);
-    if (text === undefined) {
-      notJudged.push({ relPath, reason: DOC_TEXT_UNAVAILABLE });
-      continue;
-    }
-    reextracted += 1;
+    if (text === undefined) notJudged.push({ relPath, reason: DOC_TEXT_UNAVAILABLE });
+    else texts.set(relPath, text);
+  }
+  const resolved = await readResolvedMentions(graphDb, [...texts.keys()], deleted, symbols, notJudged);
+  const broken: DocBrokenIntroducedRow[] = [];
+  for (const [relPath, text] of texts) {
     const stored = await graphDb.docBrokenReferences({ docRelPaths: [relPath], limit: READ_LIMIT });
-    const known = new Set(stored.rows.map(brokenKey));
+    const known = new Set([...stored.rows.map(brokenKey), ...(resolved.get(relPath) ?? [])]);
     for (const section of await splitter.split(relPath, text)) {
       for (const row of extractSectionReferences(section, resolver).broken) {
         if (known.has(brokenKey(row))) continue;
@@ -331,10 +341,47 @@ async function reextractChangedDocs(
       }
     }
   }
-  return { broken, docs: reextracted };
+  return { broken, docs: texts.size };
 }
 
 const brokenKey = (row: Pick<DocBrokenReferenceRow, "kind" | "mention">): string => `${row.kind}\u0000${row.mention}`;
+
+const docBrokenKey = (row: Pick<DocBrokenIntroducedRow, "docRelPath" | "kind" | "mention">): string =>
+  `${row.docRelPath}\u0000${brokenKey(row)}`;
+
+/**
+ * Per doc, the (kind, mention) keys of its stored edges whose target the
+ * change keeps — one batched read. An edge to a removed symbol or deleted file
+ * stays a broken candidate. Past the cap, the docs at or after the last row
+ * read (the store orders by doc path) are `notJudged` for the unread edges and
+ * judged without them.
+ */
+async function readResolvedMentions(
+  graphDb: ReviewDocReferenceGraphDb,
+  docRelPaths: readonly string[],
+  deleted: ReadonlySet<string>,
+  symbols: SymbolChangeSets,
+  notJudged: ReviewSectionNotJudgedEntry[],
+): Promise<ReadonlyMap<string, ReadonlySet<string>>> {
+  const resolved = new Map<string, Set<string>>();
+  if (docRelPaths.length === 0) return resolved;
+  const page = await graphDb.docReferenceEdgesOf({ docRelPaths, limit: EDGE_READ_LIMIT });
+  for (const row of page.rows) {
+    const removed =
+      deleted.has(row.targetRelPath) || (row.targetSymbolId !== null && symbols.removed.has(row.targetSymbolId));
+    if (removed) continue;
+    const keys = resolved.get(row.docRelPath) ?? new Set<string>();
+    keys.add(brokenKey(row));
+    resolved.set(row.docRelPath, keys);
+  }
+  const last = page.rows.at(-1)?.docRelPath;
+  if (page.total > page.rows.length && last !== undefined) {
+    for (const relPath of docRelPaths) {
+      if (relPath >= last) notJudged.push({ relPath, reason: STORED_EDGES_TRUNCATED });
+    }
+  }
+  return resolved;
+}
 
 /** The resolver a changed doc reads against: the index as the change leaves it. */
 async function treeResolver(

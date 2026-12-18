@@ -84,6 +84,12 @@ function fakeGraphDb(store: FakeStore): ReviewGraphDb {
         filter.limit,
       ),
     ),
+    docReferenceEdgesOf: vi.fn(async (filter: { docRelPaths: readonly string[]; limit: number }) =>
+      page(
+        edges.filter((row) => filter.docRelPaths.includes(row.docRelPath)),
+        filter.limit,
+      ),
+    ),
     storedDocReferenceFiles: vi.fn(async () =>
       (store.docFiles ?? []).map((relPath) => ({ relPath, contentHash: "h" })),
     ),
@@ -331,6 +337,56 @@ describe("docReferencesSectionProvider — brokenIntroduced by a doc edit", () =
       treePathExists: (relPath: string) => relPath === "scripts/gen.ts",
     });
     expect(result.brokenIntroduced.map((row) => row.mention)).toEqual(["../src/nope.ts"]);
+  });
+
+  it("does not report a mention the index resolved for that doc, only a genuinely new one (kv08a T8)", async () => {
+    const result = await run(
+      makeContext({
+        files: ["docs/guide.md"],
+        treeText: {
+          "docs/guide.md": "# Doc\n\nSee [t](../tests/lifecycle/x.test.ts) and [n](../src/nope.ts).\n",
+        },
+        splitter: ONE_SECTION_SPLITTER,
+        graphDb: fakeGraphDb({
+          files: ["src/foo.ts"],
+          docFiles: ["docs/guide.md"],
+          edges: [
+            edge({
+              kind: "link",
+              mention: "../tests/lifecycle/x.test.ts",
+              targetSymbolId: null,
+              targetRelPath: "tests/lifecycle/x.test.ts",
+              sectionStart: 1,
+              sectionEnd: 3,
+            }),
+          ],
+        }),
+      }),
+    );
+    expect(result.brokenIntroduced.map((row) => [row.kind, row.mention, row.cause])).toEqual([
+      ["link", "../src/nope.ts", "docEdited"],
+    ]);
+  });
+
+  it("reports a stored edge whose target the change removes once, from a re-extracted doc (kv08a T8)", async () => {
+    const result = await run(
+      makeContext({
+        files: ["docs/guide.md", "src/bar.ts"],
+        deleted: ["src/bar.ts"],
+        treeText: { "docs/guide.md": "# Doc\n\nCall `Foo#bar` here.\n" },
+        splitter: ONE_SECTION_SPLITTER,
+        graphDb: fakeGraphDb({
+          symbols: [symbol("Foo", "src/foo.ts", 1, 30), symbol("Foo#bar", "src/bar.ts", 10, 20)],
+          files: ["src/foo.ts", "src/bar.ts"],
+          docFiles: ["docs/guide.md"],
+          edges: [edge({ sectionStart: 1, sectionEnd: 3, headingPath: ["Doc"], targetRelPath: "src/bar.ts" })],
+        }),
+      }),
+    );
+    expect(result.brokenIntroduced.map((row) => [row.docRelPath, row.kind, row.mention, row.cause])).toEqual([
+      ["docs/guide.md", "symbol", "Foo#bar", "targetRemoved"],
+    ]);
+    expect(result.counts.brokenIntroduced).toBe(1);
   });
 
   it("leaves a changed doc notJudged when no splitter is wired", async () => {

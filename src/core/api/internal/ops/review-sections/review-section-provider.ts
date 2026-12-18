@@ -51,6 +51,7 @@ export type ReviewDocReferenceGraphDb = Pick<
   | "docReferencesToSymbols"
   | "docReferencesToFiles"
   | "docBrokenReferences"
+  | "docReferenceEdgesOf"
   | "docReferenceSummary"
   | "storedDocReferenceFiles"
   | "listAllSymbols"

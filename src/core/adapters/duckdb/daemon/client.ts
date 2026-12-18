@@ -690,6 +690,13 @@ export class DaemonGraphDbClient implements GraphDbClient {
     return this.docReferences.docBrokenReferences(filter);
   }
 
+  async docReferenceEdgesOf(filter: {
+    docRelPaths: readonly string[];
+    limit: number;
+  }): Promise<DocReferencePage<DocReferenceEdgeRow>> {
+    return this.docReferences.docReferenceEdgesOf(filter);
+  }
+
   async docReferenceSummary(): Promise<DocReferenceSummary> {
     return this.docReferences.docReferenceSummary();
   }
