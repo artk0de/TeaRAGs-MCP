@@ -10,7 +10,11 @@
  */
 
 import type { EmbeddingIdentityDrift, IndexStatus } from "../../core/api/public/index.js";
-import { formatCollectionIndexOutcomeLine, formatOrphanCollectionLine } from "../../core/api/public/project-format.js";
+import {
+  formatCollectionIdentityDriftLines,
+  formatCollectionIndexOutcomeLine,
+  formatOrphanCollectionLine,
+} from "../../core/api/public/project-format.js";
 import type { Colorizer } from "../infra/color.js";
 import type { EnrichmentOutcome, WorkerMessage } from "./ipc-protocol.js";
 import { fmtDuration } from "./phase-tracker.js";
@@ -62,9 +66,14 @@ export class IndexRunReportPrinter {
   /** A sub-collection project run (bd tea-rags-mcp-fl2q.2.7): one line per collection, then one per orphan. */
   private printCollectionLines(status: IndexStatus): void {
     const { out, colors } = this.opts;
+    const target = { project: this.opts.projectName, path: this.opts.path ?? "<path>" };
     for (const c of status.collections ?? []) {
       const line = formatCollectionIndexOutcomeLine(c);
       out(c.error ? colors.alert(line) : line);
+      // The model collections.yml declares that the run kept the stamp against (bd tea-rags-mcp-bp46g.2).
+      for (const driftLine of formatCollectionIdentityDriftLines(c.collection, c.envDrift, target)) {
+        out(colors.warn(driftLine));
+      }
     }
     const alias = this.opts.projectName ?? this.opts.path ?? "<alias>";
     for (const name of status.orphanCollections ?? []) {

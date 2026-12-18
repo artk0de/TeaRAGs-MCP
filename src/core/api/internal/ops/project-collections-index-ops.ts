@@ -15,6 +15,7 @@ import {
   MAIN_COLLECTION_NAME,
   type CollectionDeclaration,
   type CollectionsConfig,
+  type EmbeddingIdentityDrift,
 } from "../../../contracts/types/project-config.js";
 import type { CollectionEntry, RegistryLookup } from "../../../contracts/types/registry.js";
 import type { CollectionRegistry, ProjectEnvMode } from "../../../domains/maintenance/registry/index.js";
@@ -62,6 +63,15 @@ export interface ProjectCollectionsIndexOpsDeps {
     child: { entry?: CollectionEntry; parent: CollectionEntry; declarationEnv: Record<string, string> },
     run?: { mode?: ProjectEnvMode },
   ) => Promise<CollectionIndexRunner>;
+  /**
+   * Embedding-identity drift of one sub-collection's run — the same env chain
+   * `ingestForCollection` builds from (bd tea-rags-mcp-bp46g.2). Omitted → no
+   * outcome carries drift.
+   */
+  identityDriftForCollection?: (
+    child: { entry?: CollectionEntry; parent: CollectionEntry; declarationEnv: Record<string, string> },
+    run?: { mode?: ProjectEnvMode },
+  ) => EmbeddingIdentityDrift[];
 }
 
 interface ProjectRunScan {
@@ -215,10 +225,11 @@ export class ProjectCollectionsIndexOps {
     try {
       const entry = this.deps.registry.findChild(parent.collectionName, declaration.name);
       const mode: ProjectEnvMode = !entry || options.forceReindex ? "rebuild" : "live";
-      const runner = await this.deps.ingestForCollection(
-        { ...(entry ? { entry } : {}), parent, declarationEnv: declaration.env },
-        { mode },
-      );
+      const binding = { ...(entry ? { entry } : {}), parent, declarationEnv: declaration.env };
+      // Read BEFORE the run, which re-stamps the entry; only a declaration's
+      // drift survives — the process env is a server's spawn env (as main's).
+      const envDrift = declaredIdentityDrift(this.deps.identityDriftForCollection?.(binding, { mode }));
+      const runner = await this.deps.ingestForCollection(binding, { mode });
       this.runnersUsed.add(runner);
       const route = childRouteOf(declaration);
       const registryExtras: CollectionRunRegistryExtras = {
@@ -235,7 +246,8 @@ export class ProjectCollectionsIndexOps {
         progressCallback,
         enrichmentProgress,
       );
-      return { outcome: this.outcomeOf(declaration.name, targetCollection, stats), stats };
+      const outcome = this.outcomeOf(declaration.name, targetCollection, stats);
+      return { outcome: envDrift ? { ...outcome, envDrift } : outcome, stats };
     } catch (error) {
       const typed = error instanceof TeaRagsError ? error : new UnknownError(error);
       return {
@@ -298,6 +310,18 @@ export function childRouteOf(declaration: CollectionDeclaration): CollectionRout
 
 function scopeOf(declaration: CollectionDeclaration): CollectionScope {
   return { include: declaration.include, exclude: declaration.exclude };
+}
+
+/**
+ * The identity drift a sub-collection report carries: a declaration's only
+ * (collections.yml, project config) — an ambient `env` claim is a server's
+ * spawn env, not this project's (bd tea-rags-mcp-b91f5). Undefined when none.
+ */
+export function declaredIdentityDrift(
+  drift: readonly EmbeddingIdentityDrift[] | undefined,
+): EmbeddingIdentityDrift[] | undefined {
+  const declared = (drift ?? []).filter((d) => d.source !== "env");
+  return declared.length > 0 ? declared : undefined;
 }
 
 function outcomeOf(

@@ -141,7 +141,28 @@ export class ProjectIngestFactory {
     child: { entry?: CollectionEntry; parent: CollectionEntry; declarationEnv: Record<string, string> },
     runOptions: IndexRunEnvOptions = {},
   ): Promise<IngestFacade> {
-    const { overlay, env } = resolveChildCollectionEnv({
+    const { overlay, env } = this.childResolutionFor(child, runOptions);
+    return this.facadeFor(overlay, env);
+  }
+
+  /**
+   * Embedding-identity drift of a sub-collection's index run (bd
+   * tea-rags-mcp-bp46g.2): each model its collections.yml declaration, the
+   * parent's project config or the ambient env declares that the run kept the
+   * child's stamp against. The same resolution `forCollection` builds from.
+   */
+  identityDriftForCollection(
+    child: { entry?: CollectionEntry; parent: CollectionEntry; declarationEnv: Record<string, string> },
+    runOptions: IndexRunEnvOptions = {},
+  ): EmbeddingIdentityDrift[] {
+    return this.childResolutionFor(child, runOptions).identityDrift;
+  }
+
+  private childResolutionFor(
+    child: { entry?: CollectionEntry; parent: CollectionEntry; declarationEnv: Record<string, string> },
+    runOptions: IndexRunEnvOptions,
+  ): ReturnType<typeof resolveChildCollectionEnv> {
+    return resolveChildCollectionEnv({
       child: child.entry,
       declarationEnv: child.declarationEnv,
       parentProjectConfig: this.deps.projectConfigOf?.(child.parent.path),
@@ -149,7 +170,6 @@ export class ProjectIngestFactory {
       ambient: this.deps.ambientEnv ?? process.env,
       mode: runOptions.mode ?? "live",
     });
-    return this.facadeFor(overlay, env);
   }
 
   /**

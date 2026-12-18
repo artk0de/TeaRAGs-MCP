@@ -1670,6 +1670,12 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
     modelGuard: infra.modelGuard,
     codegraphPool: codegraphContext?.pool,
   });
+  // A sub-collection's identity drift, read by its index run, its status row
+  // and a named child's status alike (bd tea-rags-mcp-bp46g.2).
+  const childIdentityDrift = (
+    ...args: Parameters<ProjectIngestFactory["identityDriftForCollection"]>
+  ): ReturnType<ProjectIngestFactory["identityDriftForCollection"]> =>
+    projectIngestFactory.identityDriftForCollection(...args);
   const app = createApp({
     qdrant: infra.qdrant,
     embeddings: infra.embeddings,
@@ -1677,17 +1683,20 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
     ingestForPath: async (path, runOptions) => projectIngestFactory.forPath(path, runOptions),
     ingestForCollection: async (child, runOptions) => projectIngestFactory.forCollection(child, runOptions),
     identityDriftForPath: (path, runOptions) => projectIngestFactory.identityDriftFor(path, runOptions),
+    identityDriftForCollection: childIdentityDrift,
     projectCollectionsIndexOps: new ProjectCollectionsIndexOps({
       registry: collectionRegistry,
       readCollections: (root) => new ProjectConfigDir(root).readCollections(),
       ingestForMain: async (path, runOptions) => projectIngestFactory.forPath(path, runOptions),
       ingestForCollection: async (child, runOptions) => projectIngestFactory.forCollection(child, runOptions),
+      identityDriftForCollection: childIdentityDrift,
     }),
     projectCollectionsStatusOps: new ProjectCollectionsStatusOps({
       registry: collectionRegistry,
       registryLookup: collectionRegistry,
       readCollections: (root) => new ProjectConfigDir(root).readCollections(),
       admissionDigest: async (root) => (await projectIngestFactory.forPath(root)).admissionDigest(root),
+      identityDriftForCollection: childIdentityDrift,
     }),
     workingTreeIndexOf: async (path) => explore.workingTreeIndexOf(path),
     explore,

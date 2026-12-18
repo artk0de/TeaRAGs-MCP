@@ -1,8 +1,13 @@
 /** Pure project renderers; importing them must not initialize backend adapters. */
 import {
+  formatEmbeddingIdentityDriftLine,
+  type EmbeddingIdentityDriftTarget,
+} from "../../contracts/embedding-identity-drift.js";
+import {
   DEFAULT_MAIN_COLLECTION_DESCRIPTION,
   MAIN_COLLECTION_NAME,
   type CollectionContentType,
+  type EmbeddingIdentityDrift,
 } from "../../contracts/types/project-config.js";
 import type { CollectionEntry } from "../../contracts/types/registry.js";
 import type { CollectionIndexOutcome } from "./dto/ingest.js";
@@ -23,9 +28,32 @@ export function formatCollectionIndexOutcomeLine(c: CollectionIndexOutcome): str
   return c.error ? `${line} — ${c.error.code}: ${c.error.message}` : line;
 }
 
+/**
+ * A sub-collection's embedding-identity drift (bd tea-rags-mcp-bp46g.2): one
+ * line per drifted key, tagged with the collection and its scoped remedy. The
+ * index result, get_index_status and prime print the same lines.
+ */
+export function formatCollectionIdentityDriftLines(
+  collection: string,
+  drift: readonly EmbeddingIdentityDrift[] | undefined,
+  target: Omit<EmbeddingIdentityDriftTarget, "collection">,
+): string[] {
+  return (drift ?? []).map((d) => `${collection}: ${formatEmbeddingIdentityDriftLine(d, { ...target, collection })}`);
+}
+
 /** A registered sub-collection the project no longer declares: reported, never indexed or deleted. */
 export function formatOrphanCollectionLine(name: string, alias: string): string {
   return `orphan collection ${name} — Run: tea-rags collections remove ${alias} ${name}`;
+}
+
+/** Every orphan of a project on one line — prime's digest form (bd tea-rags-mcp-bp46g.8). */
+export function formatOrphanCollectionsLine(names: readonly string[], alias: string): string {
+  return `orphan collections ${names.join(", ")} — Run: tea-rags collections remove ${alias} <name>`;
+}
+
+/** A routing stamp differs from the current declarations: the project's reindex re-routes it. */
+export function formatRoutingChangedLine(alias: string): string {
+  return `routing changed since last index — Run: tea-rags index-codebase --project ${alias}`;
 }
 
 export interface CollectionCatalogRow {

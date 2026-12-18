@@ -139,6 +139,11 @@ export interface CollectionIndexOutcome {
   filesRouted: number;
   chunksCount?: number;
   error?: { code: string; message: string };
+  /**
+   * A sub-collection's embedding identity the run kept against its
+   * collections.yml declaration (bd tea-rags-mcp-bp46g.2); absent when none.
+   */
+  envDrift?: EmbeddingIdentityDrift[];
 }
 
 /**
@@ -327,6 +332,11 @@ export interface IndexStatus {
   workingTree?: WorkingTreeMarker;
   /** Sub-collection state of an indexed project that has children or declarations (bd tea-rags-mcp-fl2q.2.9). */
   subCollections?: ProjectCollectionsStatus;
+  /**
+   * A named sub-collection's status: the embedding identity its next
+   * incremental run keeps against its declaration (bd tea-rags-mcp-bp46g.2).
+   */
+  envDrift?: EmbeddingIdentityDrift[];
   /** Current indexing status */
   status: IndexingStatus;
   collectionName?: string;

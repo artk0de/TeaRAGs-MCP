@@ -11,7 +11,11 @@ import {
   type App,
   type IndexStats,
 } from "../../public/index.js";
-import { formatCollectionIndexOutcomeLine, formatOrphanCollectionLine } from "../../public/project-format.js";
+import {
+  formatCollectionIdentityDriftLines,
+  formatCollectionIndexOutcomeLine,
+  formatOrphanCollectionLine,
+} from "../../public/project-format.js";
 import { formatEnrichmentStatus } from "../formatters/enrichment.js";
 import type { RegisterToolFn } from "../middleware/error-handler.js";
 import * as schemas from "../schemas.js";
@@ -144,7 +148,11 @@ export function registerIndexTools(server: McpServer, deps: { app: App; register
       // A sub-collection project run: one outcome line per collection, one per
       // orphan — the CLI report prints the same lines (bd tea-rags-mcp-fl2q.2.10).
       const collectionLines = [
-        ...(stats.collections ?? []).map(formatCollectionIndexOutcomeLine),
+        ...(stats.collections ?? []).flatMap((c) => [
+          formatCollectionIndexOutcomeLine(c),
+          // A child's kept identity, with its scoped remedy (bd tea-rags-mcp-bp46g.2).
+          ...formatCollectionIdentityDriftLines(c.collection, c.envDrift, { project, path }),
+        ]),
         ...(stats.orphanCollections ?? []).map((name) => formatOrphanCollectionLine(name, project ?? path)),
       ];
       if (collectionLines.length > 0) statusMessage += `\n\n${collectionLines.join("\n")}`;
