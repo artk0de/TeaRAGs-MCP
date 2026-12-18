@@ -1,0 +1,83 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  extractLinkMentions,
+  extractSymbolMentions,
+  stripBreadcrumb,
+} from "../../../../../../src/core/domains/trajectory/codegraph/doc-references/index.js";
+
+const mentionsOf = (text: string): string[] => extractSymbolMentions(text).map((m) => m.mention);
+
+describe("extractSymbolMentions", () => {
+  it("takes backticked qualified names, Class#method, Class.method, snake_case and CamelCase", () => {
+    const text =
+      "Call `Billing::InvoiceForm` then `Reranker#rerank` and `ClientPolicy.authorize!(@user, :x)`; " +
+      "`create_demo_clients` runs, `PaymentGateway` too, `::Firm` is the root.";
+    expect(mentionsOf(text)).toEqual([
+      "Billing::InvoiceForm",
+      "Reranker#rerank",
+      "ClientPolicy.authorize!",
+      "create_demo_clients",
+      "PaymentGateway",
+      "Firm",
+    ]);
+  });
+
+  it("classifies the mention shape and its context", () => {
+    const [qualified, instance, single, snake] = extractSymbolMentions("`A::B` and `Foo#bar` and `Widget` and `do_it`");
+    expect(qualified).toMatchObject({ shape: "qualified", context: "backtick" });
+    expect(instance).toMatchObject({ shape: "member", context: "backtick" });
+    expect(single).toMatchObject({ shape: "camel", context: "backtick" });
+    expect(snake).toMatchObject({ shape: "snake", context: "backtick" });
+  });
+
+  it("drops lone lowercase words, literals and non-identifier spans", () => {
+    expect(mentionsOf("`firm` `nil` `true` `npm run build` `{ id: 1 }` `42` `x`")).toEqual([]);
+  });
+
+  it("keeps lowerCamel identifiers and reads a lowercase dotted chain by its tail", () => {
+    const [camel, dotted] = extractSymbolMentions("`lookupSymbolIds` and `actor.firm_id`");
+    expect(camel).toMatchObject({ mention: "lookupSymbolIds", shape: "lowerCamel" });
+    expect(dotted).toMatchObject({ mention: "firm_id", shape: "dotted-tail", raw: "actor.firm_id" });
+  });
+
+  it("finds strongly qualified names in prose but not plain capitalised words", () => {
+    const mentions = extractSymbolMentions("The Workflow engine calls Billing::Charge and Reranker#rerank here.");
+    expect(mentions.map((m) => [m.mention, m.context])).toEqual([
+      ["Billing::Charge", "prose"],
+      ["Reranker#rerank", "prose"],
+    ]);
+  });
+
+  it("does not read identifiers out of link URLs or plain web URLs in prose", () => {
+    expect(mentionsOf("[see](docs/Foo::Bar.md) and https://example.com/A::B")).toEqual([]);
+  });
+});
+
+describe("extractLinkMentions", () => {
+  it("collects markdown links, autolinks and repo-looking paths", () => {
+    const links = extractLinkMentions(
+      "See [guide](../guide.md#setup) and <docs/a.md>, also `src/core/x.ts:42` and app/models/user.rb.",
+    );
+    expect(links.map((l) => [l.form, l.target, l.anchor])).toEqual([
+      ["markdown", "../guide.md", "setup"],
+      ["autolink", "docs/a.md", null],
+      ["path", "src/core/x.ts", null],
+      ["path", "app/models/user.rb", null],
+    ]);
+  });
+
+  it("keeps external and anchor-only links so the funnel can count them", () => {
+    const links = extractLinkMentions("[x](https://a.b/c) [y](#local) [z](mailto:a@b.c)");
+    expect(links.map((l) => l.target)).toEqual(["https://a.b/c", "", "mailto:a@b.c"]);
+  });
+});
+
+describe("stripBreadcrumb", () => {
+  it("drops the multi-part breadcrumb and a leading ancestor-only heading the chunker prepends", () => {
+    expect(stripBreadcrumb("# T > ## S — \n| a |")).toBe("| a |");
+    expect(stripBreadcrumb("# Title\n## Effects\n- x")).toBe("## Effects\n- x");
+    expect(stripBreadcrumb("# Title\n\n# Title\n## One\nbody")).toBe("# Title\n## One\nbody");
+    expect(stripBreadcrumb("# Only\nbody text")).toBe("# Only\nbody text");
+  });
+});

@@ -38,6 +38,7 @@ import { join, posix, sep } from "node:path";
 
 import {
   bumpFunnel,
+  createRepoFileSet,
   docEdgeStratum,
   extractLinkMentions,
   extractSymbolMentions,
@@ -92,25 +93,11 @@ function readJsonl<T>(path: string): T[] {
 // ---------------------------------------------------------------------------
 
 function repoFileSet(projectRoot: string): RepoFileSet {
-  const files = new Set(
+  return createRepoFileSet(
     execFileSync("git", ["-C", projectRoot, "ls-files", "-z"], { encoding: "utf8", maxBuffer: 512 * 1024 * 1024 })
       .split("\0")
       .filter(Boolean),
   );
-  const dirs = new Set<string>();
-  /** Every proper tail of ≥2 segments → the files ending in it. */
-  const byTail = new Map<string, string[]>();
-  for (const file of files) {
-    for (let dir = posix.dirname(file); dir !== "." && !dirs.has(dir); dir = posix.dirname(dir)) dirs.add(dir);
-    const segments = file.split("/");
-    for (let start = 1; start <= segments.length - 2; start++) {
-      const tail = segments.slice(start).join("/");
-      const held = byTail.get(tail);
-      if (held === undefined) byTail.set(tail, [file]);
-      else held.push(file);
-    }
-  }
-  return { hasFile: (p) => files.has(p), hasDir: (p) => dirs.has(p), filesEndingWith: (t) => byTail.get(t) ?? [] };
 }
 
 async function loadSymbols(

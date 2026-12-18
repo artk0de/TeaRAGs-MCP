@@ -1,0 +1,32 @@
+export {
+  acceptDocReference,
+  docLocalityRoot,
+  type DocReferenceContext,
+  type DocReferenceGateInput,
+  type DocReferenceVerdict,
+} from "./acceptance.js";
+export {
+  extractLinkMentions,
+  extractSymbolMentions,
+  stripBreadcrumb,
+  type LinkMention,
+  type LinkMentionForm,
+  type SymbolMention,
+  type SymbolMentionContext,
+  type SymbolMentionShape,
+} from "./mention-extraction.js";
+export {
+  createDocReferenceResolver,
+  createRepoFileSet,
+  resolveLinkTarget,
+  SymbolMentionIndex,
+  type DocReferenceResolver,
+  type DocReferenceResolverInput,
+  type DocSymbolEntry,
+  type LinkResolution,
+  type LinkTargetKind,
+  type LinkTargetMatch,
+  type RepoFileSet,
+  type SymbolMentionResolution,
+} from "./mention-resolution.js";
+export { DOC_REFERENCE_REVISION, extractSectionReferences, type DocSectionReferences } from "./section-references.js";
