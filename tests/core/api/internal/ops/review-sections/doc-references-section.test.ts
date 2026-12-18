@@ -1,0 +1,359 @@
+/**
+ * `docReferencesSectionProvider` (bd tea-rags-mcp-kv08a T4): the markdown doc
+ * sections a change makes stale — sections whose stored references target a
+ * file or symbol the change edits or removes — and the broken references the
+ * change introduces, by a doc edit or by a code removal. No doc-reference
+ * build is absence (`notJudged`), never an empty "nothing references this".
+ */
+import { describe, expect, it, vi } from "vitest";
+
+import type { DiffScopeRead } from "../../../../../../src/core/api/internal/ops/diff-scope-reader.js";
+import { docReferencesSectionProvider } from "../../../../../../src/core/api/internal/ops/review-sections/doc-references-section.js";
+import {
+  REVIEW_SECTION_PROVIDERS,
+  reviewSectionIds,
+  type ReviewChangeEdges,
+  type ReviewGraphDb,
+  type ReviewSectionContext,
+  type ReviewTreeChunkRow,
+} from "../../../../../../src/core/api/internal/ops/review-sections/index.js";
+import type { DocReferencesSectionPayload } from "../../../../../../src/core/api/public/dto/review.js";
+import type {
+  DocBrokenReferenceRow,
+  DocReferenceEdgeRow,
+  DocReferenceSummary,
+  SymbolDefinition,
+} from "../../../../../../src/core/contracts/types/codegraph.js";
+import type {
+  DocSection,
+  DocSectionSplitter,
+} from "../../../../../../src/core/contracts/types/doc-section-splitter.js";
+
+const BUILT_SUMMARY: DocReferenceSummary = { docFiles: 3, edges: 10, broken: 1, brokenDocFiles: 1 };
+
+function edge(overrides: Partial<DocReferenceEdgeRow>): DocReferenceEdgeRow {
+  return {
+    docRelPath: "docs/guide.md",
+    sectionStart: 5,
+    sectionEnd: 20,
+    headingPath: ["Guide", "Usage"],
+    kind: "symbol",
+    mention: "Foo#bar",
+    targetSymbolId: "Foo#bar",
+    targetRelPath: "src/foo.ts",
+    resolution: "exact",
+    ...overrides,
+  };
+}
+
+function symbol(symbolId: string, relPath: string, startLine: number, endLine: number): SymbolDefinition {
+  const shortName = symbolId.split(/::|#|\./u).at(-1) ?? symbolId;
+  return { symbolId, fqName: symbolId, shortName, relPath, scope: [], startLine, endLine };
+}
+
+interface FakeStore {
+  edges?: DocReferenceEdgeRow[];
+  broken?: DocBrokenReferenceRow[];
+  symbols?: SymbolDefinition[];
+  files?: string[];
+  docFiles?: string[];
+  summary?: DocReferenceSummary;
+}
+
+/** An in-memory doc-reference store answering the section's reads the way the DuckDB store does. */
+function fakeGraphDb(store: FakeStore): ReviewGraphDb {
+  const edges = store.edges ?? [];
+  const page = <Row>(rows: Row[], limit: number) => ({ rows: rows.slice(0, limit), total: rows.length });
+  return {
+    docReferenceSummary: vi.fn(async () => store.summary ?? BUILT_SUMMARY),
+    docReferencesToSymbols: vi.fn(async (ids: readonly string[], limit: number) =>
+      page(
+        edges.filter((row) => row.targetSymbolId !== null && ids.includes(row.targetSymbolId)),
+        limit,
+      ),
+    ),
+    docReferencesToFiles: vi.fn(async (relPaths: readonly string[], limit: number) =>
+      page(
+        edges.filter((row) => relPaths.includes(row.targetRelPath)),
+        limit,
+      ),
+    ),
+    docBrokenReferences: vi.fn(async (filter: { docRelPaths?: readonly string[]; limit: number }) =>
+      page(
+        (store.broken ?? []).filter((row) => filter.docRelPaths?.includes(row.docRelPath) ?? true),
+        filter.limit,
+      ),
+    ),
+    storedDocReferenceFiles: vi.fn(async () =>
+      (store.docFiles ?? []).map((relPath) => ({ relPath, contentHash: "h" })),
+    ),
+    listAllSymbols: vi.fn(async () => store.symbols ?? []),
+    listFileContentHashes: vi.fn(async () => (store.files ?? []).map((relPath) => ({ relPath, contentHash: "h" }))),
+  } as unknown as ReviewGraphDb;
+}
+
+interface ContextOptions {
+  files: string[];
+  deleted?: string[];
+  addedRanges?: Record<string, { start: number; end: number }[]>;
+  treeRows?: Record<string, ReviewTreeChunkRow[]>;
+  treeText?: Record<string, string>;
+  splitter?: DocSectionSplitter;
+  graphDb?: ReviewGraphDb | undefined;
+}
+
+function makeContext(options: ContextOptions): ReviewSectionContext {
+  const deleted = new Set(options.deleted ?? []);
+  const treeRows = options.treeRows ?? {};
+  return {
+    scope: {
+      workTree: "/w",
+      base: "HEAD",
+      mergeBase: "mb",
+      notices: [],
+      changedFiles: options.files.length,
+      wholeFiles: 0,
+      files: options.files,
+      touchedFiles: new Set([...options.files, ...deleted]),
+      addedRanges: new Map(Object.entries(options.addedRanges ?? {})),
+      nonProduction: new Set(),
+    } satisfies DiffScopeRead,
+    graphDb: "graphDb" in options ? options.graphDb : fakeGraphDb({}),
+    temporalCochange: undefined,
+    temporalCochangeError: undefined,
+    lexiconOps: undefined,
+    reviewEdgeExtraction: undefined,
+    readReviewChangeEdges: async () => ({ overlay: { deleted }, baseEdges: undefined }) as unknown as ReviewChangeEdges,
+    readTreeChunks: async (relPaths) =>
+      new Map(relPaths.flatMap((relPath) => (treeRows[relPath] ? [[relPath, treeRows[relPath]] as const] : []))),
+    readTreeFileText: (relPath) => options.treeText?.[relPath],
+    ...(options.splitter ? { docSectionSplitter: options.splitter } : {}),
+    addressing: {},
+    collectionName: "c",
+    windowMonths: 6,
+    diffRequest: {},
+  };
+}
+
+/** A splitter that hands back the whole file as one section titled by its first line. */
+const ONE_SECTION_SPLITTER: DocSectionSplitter = {
+  split: async (relPath, content): Promise<DocSection[]> => [
+    { relPath, headingPath: ["Doc"], startLine: 1, endLine: content.split("\n").length, text: content },
+  ],
+};
+
+async function run(context: ReviewSectionContext): Promise<DocReferencesSectionPayload & { notJudged?: unknown }> {
+  return (await docReferencesSectionProvider.run(context)) as DocReferencesSectionPayload & { notJudged?: unknown };
+}
+
+describe("docReferencesSectionProvider — registry", () => {
+  it("is registered, so the review_changes enum names it", () => {
+    expect(REVIEW_SECTION_PROVIDERS).toContain(docReferencesSectionProvider);
+    expect(reviewSectionIds).toContain("docReferences");
+  });
+});
+
+describe("docReferencesSectionProvider — isBuilt", () => {
+  it("needs a codegraph reader", () => {
+    expect(docReferencesSectionProvider.isBuilt(makeContext({ files: [] }))).toEqual({ built: true });
+    expect(docReferencesSectionProvider.isBuilt(makeContext({ files: [], graphDb: undefined }))).toEqual({
+      built: false,
+      reason: "codegraph database unavailable for the addressed collection",
+    });
+  });
+});
+
+describe("docReferencesSectionProvider — referencing", () => {
+  it("lists a doc section whose link targets a changed file, tagged changed", async () => {
+    const link = edge({ kind: "link", mention: "src/foo.ts", targetSymbolId: null, targetRelPath: "src/foo.ts" });
+    const result = await run(makeContext({ files: ["src/foo.ts"], graphDb: fakeGraphDb({ edges: [link] }) }));
+    expect(result.referencing).toEqual([
+      {
+        docRelPath: "docs/guide.md",
+        headingPath: ["Guide", "Usage"],
+        startLine: 5,
+        endLine: 20,
+        mention: "src/foo.ts",
+        target: "src/foo.ts",
+        change: "changed",
+      },
+    ]);
+    expect(result.counts.referencing).toBe(1);
+  });
+
+  it("tags a reference to a symbol whose lines the change edits as changed", async () => {
+    const result = await run(
+      makeContext({
+        files: ["src/foo.ts"],
+        addedRanges: { "src/foo.ts": [{ start: 12, end: 12 }] },
+        treeRows: {
+          "src/foo.ts": [
+            { symbolId: "Foo#bar", startLine: 10, endLine: 20 },
+            { symbolId: "Foo#baz", startLine: 30, endLine: 40 },
+          ],
+        },
+        graphDb: fakeGraphDb({
+          edges: [edge({}), edge({ mention: "Foo#baz", targetSymbolId: "Foo#baz" })],
+          symbols: [symbol("Foo#bar", "src/foo.ts", 10, 20), symbol("Foo#baz", "src/foo.ts", 30, 40)],
+        }),
+      }),
+    );
+    expect(result.referencing.map((row) => [row.target, row.change])).toEqual([["Foo#bar", "changed"]]);
+    expect(result.counts.changedSymbols).toBe(1);
+  });
+
+  it("tags a reference to a symbol the tree no longer declares as removed, and reports it newly broken", async () => {
+    const result = await run(
+      makeContext({
+        files: ["src/foo.ts"],
+        addedRanges: { "src/foo.ts": [{ start: 3, end: 3 }] },
+        treeRows: { "src/foo.ts": [{ symbolId: "Foo", startLine: 1, endLine: 8 }] },
+        graphDb: fakeGraphDb({
+          edges: [edge({})],
+          symbols: [symbol("Foo", "src/foo.ts", 1, 20), symbol("Foo#bar", "src/foo.ts", 10, 20)],
+        }),
+      }),
+    );
+    expect(result.referencing.map((row) => [row.target, row.change])).toEqual([["Foo#bar", "removed"]]);
+    expect(result.counts.removedSymbols).toBe(1);
+    expect(result.brokenIntroduced).toEqual([
+      {
+        docRelPath: "docs/guide.md",
+        headingPath: ["Guide", "Usage"],
+        startLine: 5,
+        endLine: 20,
+        kind: "symbol",
+        mention: "Foo#bar",
+        cause: "targetRemoved",
+        target: "Foo#bar",
+      },
+    ]);
+  });
+
+  it("treats every indexed symbol of a deleted file as removed", async () => {
+    const result = await run(
+      makeContext({
+        files: [],
+        deleted: ["src/foo.ts"],
+        graphDb: fakeGraphDb({
+          edges: [
+            edge({}),
+            edge({ kind: "link", mention: "../src/foo.ts", targetSymbolId: null, targetRelPath: "src/foo.ts" }),
+          ],
+          symbols: [symbol("Foo#bar", "src/foo.ts", 10, 20)],
+        }),
+      }),
+    );
+    expect(result.referencing.map((row) => [row.target, row.change])).toEqual([
+      ["Foo#bar", "removed"],
+      ["src/foo.ts", "removed"],
+    ]);
+    expect(result.brokenIntroduced.map((row) => [row.mention, row.cause])).toEqual([
+      ["Foo#bar", "targetRemoved"],
+      ["../src/foo.ts", "targetRemoved"],
+    ]);
+  });
+
+  it("marks a referencing doc that is itself part of the change", async () => {
+    const link = edge({ kind: "link", mention: "src/foo.ts", targetSymbolId: null, targetRelPath: "src/foo.ts" });
+    const result = await run(
+      makeContext({
+        files: ["src/foo.ts", "docs/guide.md"],
+        treeText: { "docs/guide.md": "# Doc\n\nSee [foo](../src/foo.ts).\n" },
+        splitter: ONE_SECTION_SPLITTER,
+        graphDb: fakeGraphDb({ edges: [link], files: ["src/foo.ts"], docFiles: ["docs/guide.md"] }),
+      }),
+    );
+    expect(result.referencing).toHaveLength(1);
+    expect(result.referencing[0]?.docInDiff).toBe(true);
+  });
+});
+
+describe("docReferencesSectionProvider — brokenIntroduced by a doc edit", () => {
+  it("re-extracts a changed doc and reports only mentions the index did not record as broken", async () => {
+    const result = await run(
+      makeContext({
+        files: ["docs/guide.md"],
+        treeText: {
+          "docs/guide.md": "# Doc\n\nCall `Missing::Thing` after `Old::Gone`; see `Foo#bar` and [x](../src/nope.ts).\n",
+        },
+        splitter: ONE_SECTION_SPLITTER,
+        graphDb: fakeGraphDb({
+          symbols: [symbol("Foo#bar", "src/foo.ts", 10, 20)],
+          files: ["src/foo.ts"],
+          docFiles: ["docs/guide.md"],
+          broken: [
+            {
+              docRelPath: "docs/guide.md",
+              sectionStart: 1,
+              sectionEnd: 3,
+              headingPath: ["Doc"],
+              kind: "symbol",
+              mention: "Old::Gone",
+            },
+          ],
+        }),
+      }),
+    );
+    expect(result.brokenIntroduced.map((row) => [row.kind, row.mention, row.cause])).toEqual([
+      ["link", "../src/nope.ts", "docEdited"],
+      ["symbol", "Missing::Thing", "docEdited"],
+    ]);
+    expect(result.brokenIntroduced[0]).toMatchObject({
+      docRelPath: "docs/guide.md",
+      headingPath: ["Doc"],
+      startLine: 1,
+    });
+    expect(result.counts.reextractedDocs).toBe(1);
+  });
+
+  it("resolves a changed doc's mention of a symbol the same change adds", async () => {
+    const result = await run(
+      makeContext({
+        files: ["docs/guide.md", "src/foo.ts"],
+        treeText: { "docs/guide.md": "# Doc\n\nUse `Foo::Fresh` now.\n" },
+        treeRows: { "src/foo.ts": [{ symbolId: "Foo::Fresh", startLine: 1, endLine: 4 }] },
+        splitter: ONE_SECTION_SPLITTER,
+        graphDb: fakeGraphDb({ files: ["src/foo.ts"], docFiles: ["docs/guide.md"] }),
+      }),
+    );
+    expect(result.brokenIntroduced).toEqual([]);
+  });
+
+  it("leaves a changed doc notJudged when no splitter is wired", async () => {
+    const result = await run(
+      makeContext({ files: ["docs/guide.md"], treeText: { "docs/guide.md": "# Doc\n\n`Missing::Thing`\n" } }),
+    );
+    expect(result.brokenIntroduced).toEqual([]);
+    expect(result.notJudged).toEqual([{ relPath: "docs/guide.md", reason: "docSectionSplitterUnavailable" }]);
+  });
+});
+
+describe("docReferencesSectionProvider — not built", () => {
+  it("answers every changed file notJudged when the index holds no doc references", async () => {
+    const graphDb = fakeGraphDb({
+      edges: [edge({})],
+      summary: { docFiles: 0, edges: 0, broken: 0, brokenDocFiles: 0 },
+    });
+    const result = await run(makeContext({ files: ["src/foo.ts", "docs/a.md"], graphDb }));
+    expect(result.notJudged).toEqual([
+      { relPath: "src/foo.ts", reason: "docReferencesNotBuilt" },
+      { relPath: "docs/a.md", reason: "docReferencesNotBuilt" },
+    ]);
+    expect(result.referencing).toEqual([]);
+    expect(result.brokenIntroduced).toEqual([]);
+    expect(graphDb.docReferencesToFiles).not.toHaveBeenCalled();
+  });
+});
+
+describe("docReferencesSectionProvider — rows budget", () => {
+  it("caps each list at 50 and counts the rest in truncated", async () => {
+    const edges = Array.from({ length: 60 }, (_, i) =>
+      edge({ docRelPath: `docs/d${i}.md`, kind: "link", targetSymbolId: null, mention: "src/foo.ts" }),
+    );
+    const result = await run(makeContext({ files: ["src/foo.ts"], graphDb: fakeGraphDb({ edges }) }));
+    expect(result.referencing).toHaveLength(50);
+    expect(result.counts.referencing).toBe(60);
+    expect(result.truncated).toBe(10);
+  });
+});

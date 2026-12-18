@@ -13,6 +13,7 @@
 
 import type { GitFileMaintenanceSignals } from "../../../../contracts/types/architecture-report.js";
 import type { GraphDbClient, RelPath, TemporalCochangeGraph } from "../../../../contracts/types/codegraph.js";
+import type { DocSectionSplitter } from "../../../../contracts/types/doc-section-splitter.js";
 import type { ReviewEdgeOverlay } from "../../../../domains/trajectory/codegraph/symbols/index.js";
 import type { ReviewSectionId } from "../../../public/dto/review.js";
 import type {
@@ -35,7 +36,26 @@ import type { ReviewEdgeExtractionDeps } from "../review-edge-overlay.js";
  * tea-rags-mcp-89k7k.1.7).
  */
 export type ReviewGraphDb = Pick<GraphDbClient, "readTemporalCochangeGraph" | "readTemporalSymbolCommits"> &
-  ArchitectureReportGraphDb;
+  ArchitectureReportGraphDb &
+  Partial<ReviewDocReferenceGraphDb>;
+
+/**
+ * The `docReferences` section's reads (bd tea-rags-mcp-kv08a): the stored doc
+ * references, plus the symbol table and file list a changed doc's mentions are
+ * re-resolved against. Optional on {@link ReviewGraphDb} — every
+ * `GraphDbClient` answers them, a reader without them leaves the section
+ * not built.
+ */
+export type ReviewDocReferenceGraphDb = Pick<
+  GraphDbClient,
+  | "docReferencesToSymbols"
+  | "docReferencesToFiles"
+  | "docBrokenReferences"
+  | "docReferenceSummary"
+  | "storedDocReferenceFiles"
+  | "listAllSymbols"
+  | "listFileContentHashes"
+>;
 
 /** The naming lexicon operations, as a review section needs them. */
 export type ReviewNamingLexicon = Pick<NamingLexiconOps, "getNamingLexicon">;
@@ -138,13 +158,21 @@ export interface ReviewSectionBuildContext {
    * wiring) → no file is read from the tree.
    */
   readTreeChunks?: ReviewTreeChunkReader;
+  /**
+   * Splits a markdown file into its heading sections (bd tea-rags-mcp-kv08a) —
+   * the `docReferences` section re-extracts a changed doc from the tree with
+   * it. Absent → changed docs are not re-extracted (each is `notJudged`).
+   */
+  docSectionSplitter?: DocSectionSplitter;
 }
 
-/** One working-tree chunk row, as a review section reads it: its id, test flag and module specifiers. */
+/** One working-tree chunk row, as a review section reads it: its id, test flag, module specifiers and lines. */
 export interface ReviewTreeChunkRow {
   symbolId?: string;
   isTest?: boolean;
   imports?: readonly string[];
+  startLine?: number;
+  endLine?: number;
 }
 
 /** Reads files' chunk rows from the reviewed working tree, by path. */

@@ -132,3 +132,24 @@ get_architecture_report's dependency-norm ledgers over the INDEXED graph
 - MISFIT first, cap 100 + truncated; `verdictCounts` + `unjudgedReasonCounts`
   pre-cap; `removedEdgeCount` count only; test/tooling edges =
   `nonProductionEdgeCount`.
+
+## docReferences
+
+Markdown doc sections the change makes stale, read against the index's stored
+doc references.
+
+- `referencing` = sections whose stored reference targets a file the change
+  touches (link) or a symbol it edits (`change: changed`) or removes
+  (`change: removed`, listed first). Row: `docRelPath`, `headingPath`,
+  `startLine`–`endLine`, `mention`, `target` (symbolId or file). `docInDiff` =
+  the doc is in the change too — re-read it before editing.
+- `brokenIntroduced` = mentions broken after the change and not broken in the
+  index. `cause: docEdited` = a changed doc re-extracted from the tree names a
+  path or qualified symbol that resolves to nothing; `cause: targetRemoved` = a
+  stored reference whose `target` the change removes.
+- Fix = update the doc section (or keep the symbol); never read an empty list as
+  "no docs mention it" when files are notJudged.
+- Index never built doc references → every changed file notJudged
+  `docReferencesNotBuilt`; a changed doc with no splitter or text =
+  `docSectionSplitterUnavailable` / `docTextUnavailable`. Cap 50 per list +
+  `truncated`; `counts` pre-cap.

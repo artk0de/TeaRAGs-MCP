@@ -1,0 +1,364 @@
+/**
+ * The `docReferences` review section (bd tea-rags-mcp-kv08a T4): the markdown
+ * doc sections a change makes stale, read against the index's stored doc
+ * references (`cg_doc_*`, built by the `DocReferenceBuilder` completion hook).
+ *
+ * - `referencing` — doc sections whose stored edge targets a file the change
+ *   touches (a link) or a symbol it edits or removes. A symbol is CHANGED when
+ *   a tree chunk declaring it overlaps the change's added lines, and REMOVED
+ *   when it is indexed in a changed file the tree no longer declares anywhere
+ *   in the reviewed files, or indexed in a file the change deleted (the shared
+ *   `readReviewChangeEdges` overlay names those).
+ * - `brokenIntroduced` — mentions broken after the change and not broken in
+ *   the index: a changed doc re-extracted from the tree with the SAME
+ *   extraction the hook stores (`extractSectionReferences`) against the index
+ *   symbols adjusted by the change, and every stored edge whose target the
+ *   change removes.
+ *
+ * Absence: no doc reference ever built (`docFiles === 0`) leaves every changed
+ * file `notJudged` (`docReferencesNotBuilt`) — "no doc references this" is
+ * never inferred from an empty table. A changed doc with no splitter wired, or
+ * whose text the tree does not yield, is `notJudged` on its own.
+ */
+
+import type {
+  DocBrokenReferenceRow,
+  DocReferenceEdgeRow,
+  SymbolDefinition,
+} from "../../../../contracts/types/codegraph.js";
+import {
+  createDocReferenceResolver,
+  extractSectionReferences,
+  type DocReferenceResolver,
+  type DocSymbolEntry,
+} from "../../../../domains/trajectory/codegraph/doc-references/index.js";
+import type {
+  DocBrokenIntroducedRow,
+  DocReferenceChange,
+  DocReferencesSectionPayload,
+  DocReferencingSectionRow,
+  ReviewSectionNotJudgedEntry,
+} from "../../../public/dto/review.js";
+import type {
+  ReviewDocReferenceGraphDb,
+  ReviewSectionContext,
+  ReviewSectionProvider,
+  ReviewTreeChunkRow,
+} from "./review-section-provider.js";
+
+/** Rows each list carries; the rest are counted in `truncated`. */
+const ROW_CAP = 50;
+/** Rows one store read returns — the section counts past it from the page total. */
+const READ_LIMIT = 1000;
+const DOC_REFERENCES_NOT_BUILT = "docReferencesNotBuilt";
+const SPLITTER_UNAVAILABLE = "docSectionSplitterUnavailable";
+const DOC_TEXT_UNAVAILABLE = "docTextUnavailable";
+const MARKDOWN_FILE = /\.mdx?$/iu;
+const PART_SUFFIX = /#part\d+$/u;
+const SYMBOL_SEPARATOR = /::|#|\./u;
+
+/** What the change does to indexed symbols. */
+interface SymbolChangeSets {
+  changed: ReadonlySet<string>;
+  removed: ReadonlySet<string>;
+  /** Symbols the tree declares in the reviewed files — what a changed doc may mention. */
+  declared: readonly DocSymbolEntry[];
+}
+
+export const docReferencesSectionProvider: ReviewSectionProvider = {
+  id: "docReferences",
+  consumesReviewChangeEdges: true,
+
+  isBuilt: (context) => {
+    if (context.graphDb === undefined) {
+      return { built: false, reason: "codegraph database unavailable for the addressed collection" };
+    }
+    return docReferenceReader(context.graphDb) === undefined
+      ? { built: false, reason: "codegraph reader answers no doc-reference reads" }
+      : { built: true };
+  },
+
+  run: async (context): Promise<DocReferencesSectionPayload & { notJudged?: ReviewSectionNotJudgedEntry[] }> => {
+    const { scope } = context;
+    const graphDb = context.graphDb === undefined ? undefined : docReferenceReader(context.graphDb);
+    const summary = graphDb === undefined ? undefined : await graphDb.docReferenceSummary();
+    if (graphDb === undefined || summary === undefined || summary.docFiles === 0) {
+      return {
+        ...emptyPayload(),
+        ...(scope.files.length > 0
+          ? { notJudged: scope.files.map((relPath) => ({ relPath, reason: DOC_REFERENCES_NOT_BUILT })) }
+          : {}),
+      };
+    }
+    const deleted = await readDeletedFiles(context);
+    const liveFiles = scope.files.filter((relPath) => !deleted.has(relPath));
+    const definitions = await graphDb.listAllSymbols();
+    const treeRows = await readTreeRows(context, liveFiles);
+    const symbolChanges = classifySymbols(context, definitions, treeRows, liveFiles, deleted);
+
+    const referencing = await readReferencing(graphDb, scope.touchedFiles, liveFiles, deleted, symbolChanges);
+    const notJudged: ReviewSectionNotJudgedEntry[] = [];
+    const reextracted = await reextractChangedDocs(
+      context,
+      graphDb,
+      liveFiles,
+      deleted,
+      definitions,
+      symbolChanges,
+      notJudged,
+    );
+    const removedBroken: DocBrokenIntroducedRow[] = referencing.rows
+      .filter((row) => row.change === "removed")
+      .map((row) => ({
+        docRelPath: row.docRelPath,
+        headingPath: row.headingPath,
+        startLine: row.startLine,
+        endLine: row.endLine,
+        kind: row.kind,
+        mention: row.mention,
+        cause: "targetRemoved",
+        target: row.target,
+      }));
+    const broken = [...reextracted.broken, ...removedBroken];
+    const keptReferencing = referencing.rows.slice(0, ROW_CAP).map(({ kind: _kind, ...row }) => row);
+    const keptBroken = broken.slice(0, ROW_CAP);
+    const truncated = referencing.total - keptReferencing.length + (broken.length - keptBroken.length);
+    return {
+      referencing: keptReferencing,
+      brokenIntroduced: keptBroken,
+      counts: {
+        referencing: referencing.total,
+        brokenIntroduced: broken.length,
+        changedSymbols: symbolChanges.changed.size,
+        removedSymbols: symbolChanges.removed.size,
+        reextractedDocs: reextracted.docs,
+      },
+      ...(truncated > 0 ? { truncated } : {}),
+      ...(notJudged.length > 0 ? { notJudged } : {}),
+    };
+  },
+};
+
+const DOC_REFERENCE_READS = [
+  "docReferencesToSymbols",
+  "docReferencesToFiles",
+  "docBrokenReferences",
+  "docReferenceSummary",
+  "storedDocReferenceFiles",
+  "listAllSymbols",
+  "listFileContentHashes",
+] as const satisfies readonly (keyof ReviewDocReferenceGraphDb)[];
+
+/** The reader as the section needs it, or `undefined` when it lacks any doc-reference read. */
+function docReferenceReader(graphDb: Partial<ReviewDocReferenceGraphDb>): ReviewDocReferenceGraphDb | undefined {
+  const complete = (reader: Partial<ReviewDocReferenceGraphDb>): reader is ReviewDocReferenceGraphDb =>
+    DOC_REFERENCE_READS.every((read) => typeof reader[read] === "function");
+  return complete(graphDb) ? graphDb : undefined;
+}
+
+function emptyPayload(): DocReferencesSectionPayload {
+  return {
+    referencing: [],
+    brokenIntroduced: [],
+    counts: { referencing: 0, brokenIntroduced: 0, changedSymbols: 0, removedSymbols: 0, reextractedDocs: 0 },
+  };
+}
+
+/** The files the change deleted, from the shared change-edge read; none when it is not wired. */
+async function readDeletedFiles(context: ReviewSectionContext): Promise<ReadonlySet<string>> {
+  if (context.readReviewChangeEdges === undefined) return new Set();
+  const { overlay } = await context.readReviewChangeEdges();
+  return overlay.deleted;
+}
+
+async function readTreeRows(
+  context: ReviewSectionContext,
+  liveFiles: readonly string[],
+): Promise<ReadonlyMap<string, readonly ReviewTreeChunkRow[]> | undefined> {
+  const codeFiles = liveFiles.filter((relPath) => !MARKDOWN_FILE.test(relPath));
+  if (context.readTreeChunks === undefined || codeFiles.length === 0) return undefined;
+  return context.readTreeChunks(codeFiles);
+}
+
+const baseSymbolId = (symbolId: string): string => symbolId.replace(PART_SUFFIX, "");
+
+function overlapsAddedLines(row: ReviewTreeChunkRow, ranges: readonly { start: number; end: number }[]): boolean {
+  const { startLine, endLine } = row;
+  if (startLine === undefined || endLine === undefined) return false;
+  return ranges.some((range) => range.start <= endLine && range.end >= startLine);
+}
+
+/**
+ * Changed = an indexed symbol a tree chunk overlapping the added lines
+ * declares; removed = an indexed symbol of a deleted file, or of a changed
+ * file whose tree rows were read, that no reviewed file declares any more (a
+ * symbol moved to another reviewed file is not removed).
+ */
+function classifySymbols(
+  context: ReviewSectionContext,
+  definitions: readonly SymbolDefinition[],
+  treeRows: ReadonlyMap<string, readonly ReviewTreeChunkRow[]> | undefined,
+  liveFiles: readonly string[],
+  deleted: ReadonlySet<string>,
+): SymbolChangeSets {
+  const indexed = new Set(definitions.map((definition) => definition.symbolId));
+  const declaredIds = new Set<string>();
+  const touched = new Set<string>();
+  const docSymbolEntries: DocSymbolEntry[] = [];
+  for (const [relPath, rows] of treeRows ?? []) {
+    const ranges = context.scope.addedRanges.get(relPath) ?? [];
+    for (const row of rows) {
+      if (row.symbolId === undefined) continue;
+      const symbolId = baseSymbolId(row.symbolId);
+      if (!declaredIds.has(symbolId)) {
+        declaredIds.add(symbolId);
+        docSymbolEntries.push({
+          symbolId,
+          shortName: symbolId.split(SYMBOL_SEPARATOR).at(-1) ?? symbolId,
+          relPath,
+          startLine: row.startLine,
+          endLine: row.endLine,
+        });
+      }
+      if (overlapsAddedLines(row, ranges)) touched.add(symbolId);
+    }
+  }
+  const judgedFiles = new Set(liveFiles.filter((relPath) => treeRows?.has(relPath) === true));
+  const removed = new Set<string>();
+  for (const definition of definitions) {
+    const gone = deleted.has(definition.relPath) || judgedFiles.has(definition.relPath);
+    if (gone && !declaredIds.has(definition.symbolId)) removed.add(definition.symbolId);
+  }
+  const changed = new Set([...touched].filter((symbolId) => indexed.has(symbolId) && !removed.has(symbolId)));
+  return { changed, removed, declared: docSymbolEntries };
+}
+
+/** A referencing row, still carrying its kind for the broken-introduced projection. */
+type ReferencingRead = DocReferencingSectionRow & { kind: DocReferenceEdgeRow["kind"] };
+
+/** `removed` first, then the store's order; one row per section, target and mention. */
+async function readReferencing(
+  graphDb: ReviewDocReferenceGraphDb,
+  touchedFiles: ReadonlySet<string>,
+  liveFiles: readonly string[],
+  deleted: ReadonlySet<string>,
+  symbols: SymbolChangeSets,
+): Promise<{ rows: ReferencingRead[]; total: number }> {
+  const symbolIds = [...symbols.removed, ...symbols.changed];
+  const targetFiles = [...liveFiles, ...deleted];
+  const symbolPage =
+    symbolIds.length === 0 ? { rows: [], total: 0 } : await graphDb.docReferencesToSymbols(symbolIds, READ_LIMIT);
+  const filePage =
+    targetFiles.length === 0 ? { rows: [], total: 0 } : await graphDb.docReferencesToFiles(targetFiles, READ_LIMIT);
+  const toRow = (row: DocReferenceEdgeRow, change: DocReferenceChange): ReferencingRead => ({
+    docRelPath: row.docRelPath,
+    headingPath: [...row.headingPath],
+    startLine: row.sectionStart,
+    endLine: row.sectionEnd,
+    mention: row.mention,
+    target: row.targetSymbolId ?? row.targetRelPath,
+    change,
+    kind: row.kind,
+    ...(touchedFiles.has(row.docRelPath) ? { docInDiff: true as const } : {}),
+  });
+  const rows = new Map<string, ReferencingRead>();
+  const add = (row: ReferencingRead): void => {
+    if (deleted.has(row.docRelPath)) return;
+    const key = `${row.docRelPath}\u0000${row.startLine}\u0000${row.target}\u0000${row.mention}`;
+    if (!rows.has(key)) rows.set(key, row);
+  };
+  for (const row of symbolPage.rows) {
+    if (row.targetSymbolId === null) continue;
+    add(toRow(row, symbols.removed.has(row.targetSymbolId) ? "removed" : "changed"));
+  }
+  // A file page also answers the symbol edges INTO the file; only its links are file-level references.
+  for (const row of filePage.rows) {
+    if (row.targetSymbolId !== null) continue;
+    add(toRow(row, deleted.has(row.targetRelPath) ? "removed" : "changed"));
+  }
+  const ordered = [...rows.values()].sort((a, b) => rank(a.change) - rank(b.change));
+  const unread = symbolPage.total - symbolPage.rows.length + (filePage.total - filePage.rows.length);
+  return { rows: ordered, total: ordered.length + Math.max(0, unread) };
+}
+
+const rank = (change: DocReferenceChange): number => (change === "removed" ? 0 : 1);
+
+/**
+ * Every changed doc, re-extracted from the tree against the index symbols the
+ * change keeps plus the ones it declares; a broken mention the index already
+ * holds for that doc is not introduced.
+ */
+async function reextractChangedDocs(
+  context: ReviewSectionContext,
+  graphDb: ReviewDocReferenceGraphDb,
+  liveFiles: readonly string[],
+  deleted: ReadonlySet<string>,
+  definitions: readonly SymbolDefinition[],
+  symbols: SymbolChangeSets,
+  notJudged: ReviewSectionNotJudgedEntry[],
+): Promise<{ broken: DocBrokenIntroducedRow[]; docs: number }> {
+  const docs = liveFiles.filter((relPath) => MARKDOWN_FILE.test(relPath));
+  if (docs.length === 0) return { broken: [], docs: 0 };
+  const splitter = context.docSectionSplitter;
+  if (splitter === undefined) {
+    for (const relPath of docs) notJudged.push({ relPath, reason: SPLITTER_UNAVAILABLE });
+    return { broken: [], docs: 0 };
+  }
+  const resolver = await treeResolver(graphDb, liveFiles, deleted, definitions, symbols);
+  const broken: DocBrokenIntroducedRow[] = [];
+  let reextracted = 0;
+  for (const relPath of docs) {
+    const text = context.readTreeFileText?.(relPath);
+    if (text === undefined) {
+      notJudged.push({ relPath, reason: DOC_TEXT_UNAVAILABLE });
+      continue;
+    }
+    reextracted += 1;
+    const stored = await graphDb.docBrokenReferences({ docRelPaths: [relPath], limit: READ_LIMIT });
+    const known = new Set(stored.rows.map(brokenKey));
+    for (const section of await splitter.split(relPath, text)) {
+      for (const row of extractSectionReferences(section, resolver).broken) {
+        if (known.has(brokenKey(row))) continue;
+        broken.push({
+          docRelPath: row.docRelPath,
+          headingPath: row.headingPath,
+          startLine: row.sectionStart,
+          endLine: row.sectionEnd,
+          kind: row.kind,
+          mention: row.mention,
+          cause: "docEdited",
+        });
+      }
+    }
+  }
+  return { broken, docs: reextracted };
+}
+
+const brokenKey = (row: Pick<DocBrokenReferenceRow, "kind" | "mention">): string => `${row.kind}\u0000${row.mention}`;
+
+/** The resolver a changed doc reads against: the index as the change leaves it. */
+async function treeResolver(
+  graphDb: ReviewDocReferenceGraphDb,
+  liveFiles: readonly string[],
+  deleted: ReadonlySet<string>,
+  definitions: readonly SymbolDefinition[],
+  symbols: SymbolChangeSets,
+): Promise<DocReferenceResolver> {
+  const [contentHashes, docFiles] = await Promise.all([
+    graphDb.listFileContentHashes(),
+    graphDb.storedDocReferenceFiles(),
+  ]);
+  const declaredIds = new Set(symbols.declared.map((entry) => entry.symbolId));
+  const kept = definitions.filter(
+    (definition) =>
+      !symbols.removed.has(definition.symbolId) &&
+      !declaredIds.has(definition.symbolId) &&
+      !deleted.has(definition.relPath),
+  );
+  const filePaths = [
+    ...contentHashes.map((row) => row.relPath),
+    ...docFiles.map((row) => row.relPath),
+    ...liveFiles,
+  ].filter((relPath) => !deleted.has(relPath));
+  return createDocReferenceResolver({ symbols: [...kept, ...symbols.declared], filePaths });
+}

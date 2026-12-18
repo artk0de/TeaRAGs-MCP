@@ -10,11 +10,13 @@
 import type { ReviewSectionId } from "../../../public/dto/review.js";
 import { architectureSectionProvider, readReviewChangeEdges } from "./architecture-section.js";
 import { cohesionSectionProvider } from "./cohesion-section.js";
+import { docReferencesSectionProvider } from "./doc-references-section.js";
 import { incompleteChangeSectionProvider } from "./incomplete-change-section.js";
 import { namingSectionProvider } from "./naming-section.js";
 import { normsSectionProvider } from "./norms-section.js";
 import type {
   ReviewChangeEdges,
+  ReviewDocReferenceGraphDb,
   ReviewGraphDb,
   ReviewNamingLexicon,
   ReviewSectionBuildContext,
@@ -26,6 +28,7 @@ import type {
 
 export type {
   ReviewChangeEdges,
+  ReviewDocReferenceGraphDb,
   ReviewGraphDb,
   ReviewNamingLexicon,
   ReviewSectionBuildContext,
@@ -38,6 +41,7 @@ export {
   architectureSectionProvider,
   readReviewChangeEdges,
   cohesionSectionProvider,
+  docReferencesSectionProvider,
   incompleteChangeSectionProvider,
   namingSectionProvider,
   normsSectionProvider,
@@ -50,6 +54,7 @@ export const REVIEW_SECTION_PROVIDERS: readonly ReviewSectionProvider[] = [
   cohesionSectionProvider,
   architectureSectionProvider,
   normsSectionProvider,
+  docReferencesSectionProvider,
 ];
 
 /**

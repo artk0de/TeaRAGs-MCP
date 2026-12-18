@@ -77,6 +77,7 @@ import {
   InMemoryTemporalSymbolCommitBuffer,
   languageIngestIgnoreContribution,
   LanguageVersionDriftMonitor,
+  MarkdownDocSectionSplitter,
   NamingLexiconOps,
   nativeLanguageCapabilities,
   ontologyLanguageProfiles,
@@ -2542,6 +2543,10 @@ function createExploreSection(deps: {
           // Each changed file is judged against the collection whose route
           // admits it — the overlay's and contains drill's route (bd tea-rags-mcp-bp46g.1).
           collectionRoute: createWorkingTreeCollectionRoute(collectionRegistry),
+          // docReferences re-extracts a changed doc with the section boundaries
+          // the index stored: the production markdown chunker at the ingest
+          // chunk size (bd tea-rags-mcp-kv08a).
+          docSectionSplitter: new MarkdownDocSectionSplitter({ maxChunkSize: zodConfig.ingest.chunkSize }),
         })
       : undefined;
   const reviewFacade = reviewChangesOps

@@ -18,6 +18,7 @@ import type {
   ArchitectureViolationImpactTier,
   CochangeSignificanceSummary,
 } from "../../../contracts/types/architecture-report.js";
+import type { DocReferenceKind } from "../../../contracts/types/codegraph-storage.js";
 import type { DiffDetectorFinding, DiffDetectorStatus } from "../../../contracts/types/diff-detector-finding.js";
 import type { TemporalCohesionReport } from "../../../domains/trajectory/codegraph/temporal/index.js";
 import type { CollectionRef } from "./explore.js";
@@ -29,7 +30,7 @@ import type { WorkingTreeMarker } from "./working-tree.js";
  * from the live provider registry (`reviewSectionIds`) — so the two lists stay
  * in step by construction, not by hand.
  */
-export type ReviewSectionId = "naming" | "incompleteChange" | "cohesion" | "architecture" | "norms";
+export type ReviewSectionId = "naming" | "incompleteChange" | "cohesion" | "architecture" | "norms" | "docReferences";
 
 /** The change to review: the base to diff against, or an explicit list of files. */
 export interface ReviewChangesRequest extends CollectionRef {
@@ -361,6 +362,73 @@ export interface NormsSectionPayload {
 
 export type NormsSectionResult = ReviewSectionEnvelope & NormsSectionPayload;
 
+/** How the diff touches a doc reference's target: edited in place, or gone from the tree. */
+export type DocReferenceChange = "changed" | "removed";
+
+/** One doc section whose indexed reference targets a file or symbol the change edits or removes. */
+export interface DocReferencingSectionRow {
+  docRelPath: string;
+  headingPath: string[];
+  startLine: number;
+  endLine: number;
+  /** The mention as the doc spells it. */
+  mention: string;
+  /** The referenced symbol id, or the referenced file for a link. */
+  target: string;
+  change: DocReferenceChange;
+  /** The doc itself is part of the change — it may already be updated; re-read it before editing. */
+  docInDiff?: true;
+}
+
+/**
+ * Why a reference is broken after the change and was not in the index:
+ * `docEdited` — a changed doc now mentions a target that resolves to nothing;
+ * `targetRemoved` — an indexed reference whose target the change removes.
+ */
+export type DocBrokenIntroducedCause = "docEdited" | "targetRemoved";
+
+/** One mention broken after the change that the index did not record as broken. */
+export interface DocBrokenIntroducedRow {
+  docRelPath: string;
+  headingPath: string[];
+  startLine: number;
+  endLine: number;
+  kind: DocReferenceKind;
+  mention: string;
+  cause: DocBrokenIntroducedCause;
+  /** The removed target (`targetRemoved` only). */
+  target?: string;
+}
+
+/**
+ * `docReferences` payload (bd tea-rags-mcp-kv08a): the markdown doc sections
+ * the change makes stale — sections referencing what it edits or removes — and
+ * the broken references it introduces, judged against the index's stored doc
+ * references. Read-time only; each list capped at 50.
+ */
+export interface DocReferencesSectionPayload {
+  /** Doc sections referencing a changed or removed target; `removed` first. */
+  referencing: readonly DocReferencingSectionRow[];
+  /** Mentions broken after the change and not broken in the index. */
+  brokenIntroduced: readonly DocBrokenIntroducedRow[];
+  counts: {
+    /** Referencing rows before the cap. */
+    referencing: number;
+    /** Broken-introduced rows before the cap. */
+    brokenIntroduced: number;
+    /** Indexed symbols whose lines the change edits. */
+    changedSymbols: number;
+    /** Indexed symbols the change removes (deleted file, or no longer declared in the tree). */
+    removedSymbols: number;
+    /** Changed markdown files re-extracted from the tree. */
+    reextractedDocs: number;
+  };
+  /** Rows past the caps — counted, not listed. */
+  truncated?: number;
+}
+
+export type DocReferencesSectionResult = ReviewSectionEnvelope & DocReferencesSectionPayload;
+
 /** One section's answer: the envelope plus that section's own payload fields. */
 export type ReviewSectionResult =
   | NamingSectionResult
@@ -368,6 +436,7 @@ export type ReviewSectionResult =
   | CohesionSectionResult
   | ArchitectureSectionResult
   | NormsSectionResult
+  | DocReferencesSectionResult
   | ReviewSectionEnvelope;
 
 /** One sub-collection's share of a whole-project review (bd tea-rags-mcp-bp46g.1). */
