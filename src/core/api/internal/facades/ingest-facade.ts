@@ -65,7 +65,7 @@ import { createPathCollectionResolver, type PathCollectionResolver } from "../co
 import { enrichmentAlgorithmVersions } from "../composition.js";
 import { createCodegraphPayloadHealRunner } from "../infra/codegraph-payload-heal-runner.js";
 import { createIngestDependencies } from "../ingest-dependencies.js";
-import { IndexingOps, type IndexDriftConsumptionResetter } from "../ops/indexing-ops.js";
+import { IndexingOps, type IndexDriftConsumptionResetter, type ResidualRunOptions } from "../ops/indexing-ops.js";
 import type { ResidualResolutionOps } from "../ops/residual-resolution-ops.js";
 import { WorktreeSeedOps } from "../ops/worktree-seed-ops.js";
 
@@ -311,7 +311,7 @@ export class IngestFacade {
   async resolveCodegraphResidual(
     path: string,
     model: string,
-    options?: { mode?: ResidualPassMode; onProgress?: ProgressCallback },
+    options?: ResidualRunOptions & { mode?: ResidualPassMode },
   ): Promise<ResidualPassReport> {
     return this.indexingOps.resolveResidual(path, model, options);
   }
@@ -320,7 +320,7 @@ export class IngestFacade {
   async calibrateCodegraphResidual(
     path: string,
     model: string,
-    options?: { onProgress?: ProgressCallback },
+    options?: ResidualRunOptions,
   ): Promise<ResidualCalibrationReport> {
     return this.indexingOps.calibrateResidual(path, model, options);
   }

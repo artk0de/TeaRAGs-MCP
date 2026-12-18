@@ -71,6 +71,7 @@ import type { WorktreeSeedBuildIdentity } from "../../../domains/maintenance/wor
 import type { ResidualCalibrationReport } from "../../../domains/trajectory/codegraph/residual/residual-calibration.js";
 import type { ResidualPassMode, ResidualPassReport } from "../../../domains/trajectory/codegraph/residual/types.js";
 import { isDebug } from "../../../primitives/diagnostics/index.js";
+import { collectionAliasOfRegistryEntry } from "../../../primitives/ids/index.js";
 import { computeScoreBackground } from "../../../primitives/math/index.js";
 import type {
   ChangeStats,
@@ -321,6 +322,16 @@ export interface CodegraphEnabledStamper {
  * names its collection — several share one path — so no branch may re-resolve
  * it from the path.
  */
+/** Options a residual pass and its calibration share. */
+export interface ResidualRunOptions {
+  onProgress?: ProgressCallback;
+  /**
+   * The registry name of the collection to run on — a sub-collection resolved by
+   * the caller (bd tea-rags-mcp-bp46g.10). Omitted → the collection the path resolves to.
+   */
+  collectionName?: string;
+}
+
 interface IndexRunTarget {
   path: string;
   collectionName: CollectionAlias;
@@ -518,6 +529,12 @@ export class IndexingOps {
     }
     if (record === undefined || record.recordedAtMs < startedAtMs) return stats;
     return { ...stats, rustcDriver: record.status };
+  }
+
+  /** A residual pass's target: the named collection (`--collection`), else the path's own. */
+  private async residualRunTarget(path: string, collectionName: string | undefined): Promise<IndexRunTarget> {
+    if (collectionName === undefined) return this.resolveRunTarget(path, undefined);
+    return { path, collectionName: collectionAliasOfRegistryEntry({ collectionName }) };
   }
 
   /**
@@ -871,7 +888,7 @@ export class IndexingOps {
   async resolveResidual(
     path: string,
     model: string,
-    options: { mode?: ResidualPassMode; onProgress?: ProgressCallback } = {},
+    options: ResidualRunOptions & { mode?: ResidualPassMode } = {},
   ): Promise<ResidualPassReport> {
     const mode = options.mode ?? "ask";
     if (!this.residualResolution) {
@@ -880,7 +897,7 @@ export class IndexingOps {
     this.assertProcessBuildCurrent();
     const projectRoot = await validatePath(path);
     const collectionName = await this.claimCollectionForIndexing(
-      await this.resolveRunTarget(path, undefined),
+      await this.residualRunTarget(path, options.collectionName),
       undefined,
     );
     try {
@@ -907,7 +924,7 @@ export class IndexingOps {
   async calibrateResidual(
     path: string,
     model: string,
-    options: { onProgress?: ProgressCallback } = {},
+    options: ResidualRunOptions = {},
   ): Promise<ResidualCalibrationReport> {
     if (!this.residualResolution?.calibrate) {
       return skippedCalibrationReport("codegraph is disabled (CODEGRAPH_ENABLED=false)");
@@ -915,7 +932,7 @@ export class IndexingOps {
     this.assertProcessBuildCurrent();
     const projectRoot = await validatePath(path);
     const collectionName = await this.claimCollectionForIndexing(
-      await this.resolveRunTarget(path, undefined),
+      await this.residualRunTarget(path, options.collectionName),
       undefined,
     );
     try {
