@@ -46,6 +46,16 @@ export function formatOrphanCollectionLine(name: string, alias: string): string 
   return `orphan collection ${name} — Run: tea-rags collections remove ${alias} ${name}`;
 }
 
+/** Every orphan of a project on one line — prime's digest form (bd tea-rags-mcp-bp46g.8). */
+export function formatOrphanCollectionsLine(names: readonly string[], alias: string): string {
+  return `orphan collections ${names.join(", ")} — Run: tea-rags collections remove ${alias} <name>`;
+}
+
+/** A routing stamp differs from the current declarations: the project's reindex re-routes it. */
+export function formatRoutingChangedLine(alias: string): string {
+  return `routing changed since last index — Run: tea-rags index-codebase --project ${alias}`;
+}
+
 export interface CollectionCatalogRow {
   name: string;
   type: CollectionContentType;

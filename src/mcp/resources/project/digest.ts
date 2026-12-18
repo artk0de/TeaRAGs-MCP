@@ -11,6 +11,8 @@ import {
   formatCollectionIdentityDriftLines,
   formatIndexHolesLine,
   formatLlamaServerPoolHealthLine,
+  formatOrphanCollectionsLine,
+  formatRoutingChangedLine,
   formatRustcDriverLine,
   isOptimizerFailure,
   renderOptimizerRecoveryCommand,
@@ -102,6 +104,14 @@ function formatAgentFreshnessLines(data: ProjectDigestData, alias: string, now: 
   if (data.drift !== null || holes || subCollectionDriftLines(data).length > 0) {
     lines.push(`index drift → get_index_status(project="${alias}") names the remedy`);
   }
+  // Sub-collection state get_index_status reports (bd tea-rags-mcp-bp46g.8).
+  const report = data.status.subCollections;
+  if (report && report.orphans.length > 0) {
+    lines.push(`orphan collections ${report.orphans.join(", ")} → tea-rags collections remove ${report.alias} <name>`);
+  }
+  if (report?.routingChanged) {
+    lines.push(`routing changed since last index → index_codebase(project="${alias}")`);
+  }
   return lines;
 }
 
@@ -133,6 +143,10 @@ export function formatFullDigest(data: ProjectDigestData, now: Date): string {
 
   const driftLines = [...(data.drift !== null ? [data.drift] : []), ...subCollectionDriftLines(data)];
   lines.push("", "## Drift", driftLines.length > 0 ? driftLines.join("\n") : "none");
+  // Sub-collection state get_index_status reports (bd tea-rags-mcp-bp46g.8).
+  const report = data.status.subCollections;
+  if (report && report.orphans.length > 0) lines.push(formatOrphanCollectionsLine(report.orphans, report.alias));
+  if (report?.routingChanged) lines.push(formatRoutingChangedLine(report.alias));
   // Snapshot files without points — drift between the snapshot and Qdrant (bd tea-rags-mcp-muj77).
   if (data.status.indexHoles && data.status.indexHoles.count > 0) {
     lines.push(formatIndexHolesLine(data.status.indexHoles.count));

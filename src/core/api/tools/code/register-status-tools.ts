@@ -15,7 +15,11 @@ import {
   type OptimizerRecoveryTarget,
   type ProjectCollectionsStatus,
 } from "../../public/index.js";
-import { formatCollectionIdentityDriftLines } from "../../public/project-format.js";
+import {
+  formatCollectionIdentityDriftLines,
+  formatOrphanCollectionLine,
+  formatRoutingChangedLine,
+} from "../../public/project-format.js";
 import { formatMcpResponse, formatMcpText, formatWorkingTreeMarker } from "../format.js";
 import type { RegisterToolFn } from "../middleware/error-handler.js";
 import * as schemas from "../schemas.js";
@@ -172,11 +176,9 @@ function formatSubCollections(report: ProjectCollectionsStatus): string {
     lines.push(...formatCollectionIdentityDriftLines(child.name, child.envDrift, { project: report.alias, path: "" }));
   }
   for (const orphan of report.orphans) {
-    lines.push(`orphan collection ${orphan} — Run: tea-rags collections remove ${report.alias} ${orphan}`);
+    lines.push(formatOrphanCollectionLine(orphan, report.alias));
   }
-  if (report.routingChanged) {
-    lines.push(`routing changed since last index — Run: tea-rags index-codebase --project ${report.alias}`);
-  }
+  if (report.routingChanged) lines.push(formatRoutingChangedLine(report.alias));
   return lines.join("\n");
 }
 
