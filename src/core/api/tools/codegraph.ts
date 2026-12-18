@@ -86,7 +86,8 @@ const CONTAINER_MEMBER_ROLLUP_CONTRACT =
 
 /** Lower-bound notices shared by get_callers / get_callees / trace_path / find_cycles (bd tea-rags-mcp-nknkg.1). */
 const GRAPH_NOTICES_CONTRACT =
-  " notices[] = answer stands but is a lower bound (Rust edges static-only: rustc driver did not index).";
+  " notices[] = answer stands but is a lower bound (Rust edges static-only: rustc driver did not index; " +
+  "edges into the named code/tests sub-collections not in this graph).";
 
 /** The `depth > 1` answer shared by get_callers / get_callees (bd tea-rags-mcp-afdpc). */
 const CALL_TREE_CONTRACT =

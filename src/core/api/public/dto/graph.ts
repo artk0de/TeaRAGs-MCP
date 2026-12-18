@@ -210,7 +210,9 @@ export interface FileImportResult extends GraphRowTreeStateField {
   origin?: "model";
 }
 
-interface FileScopeResponseBase extends EmptyAnswerField, GraphPageTruncationField, QueriedTreeStateField {
+/** `notices`: the sibling sub-collection lower bound (bd tea-rags-mcp-bp46g.12) — imports cross collections too. */
+interface FileScopeResponseBase
+  extends EmptyAnswerField, GraphPageTruncationField, QueriedTreeStateField, GraphNoticesField {
   /** The file the request named, normalised (a leading `./` stripped). */
   relativePath: RelPath;
   /** Edge count before `limit` was applied. */

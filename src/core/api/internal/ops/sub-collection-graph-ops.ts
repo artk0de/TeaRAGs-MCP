@@ -6,6 +6,7 @@
  */
 import type { RelPath, SymbolId } from "../../../contracts/types/codegraph.js";
 import type { EmptyAnswerExplanation } from "../../../contracts/types/empty-answer.js";
+import type { CollectionContentType } from "../../../contracts/types/project-config.js";
 import type { RegistryLookup } from "../../../contracts/types/registry.js";
 import type { CollectionRouteMatcher } from "../../../primitives/paths/index.js";
 import { siblingCollectionTargetsOf } from "../collection-resolver.js";
@@ -24,12 +25,37 @@ const HOLDING_SUB_COLLECTION_REASONS: ReadonlySet<EmptyAnswerExplanation["reason
   "unknownFile",
 ]);
 
+/** Sibling content types whose code the graph walks, so edges into them exist (bd tea-rags-mcp-bp46g.12). */
+const GRAPH_SIBLING_TYPES: ReadonlySet<CollectionContentType> = new Set(["code", "tests"]);
+
 export class SubCollectionGraphOps {
   constructor(
     private readonly registry: RegistryLookup,
     private readonly route: SubCollectionRoute | undefined,
     private readonly readSymbolFile: GraphSymbolFileReader,
   ) {}
+
+  /** Whether any registered project declares a sub-collection — the cheap gate before resolving the address. */
+  anySubCollections(): boolean {
+    return (this.registry?.list?.() ?? []).some((entry) => entry.parent !== undefined);
+  }
+
+  /**
+   * The lower-bound line of a graph answer read from `collectionName` (bd
+   * tea-rags-mcp-bp46g.12, fjfj7): each collection has its own codegraph, so
+   * edges into a code / tests sibling are not in this one. Undefined when the
+   * project has no such sibling.
+   */
+  lowerBoundNotice(collectionName: string): string | undefined {
+    const siblings = siblingCollectionTargetsOf(this.registry, collectionName)
+      .filter((target) => GRAPH_SIBLING_TYPES.has(target.type))
+      .map((target) => target.collection);
+    if (siblings.length === 0) return undefined;
+    return (
+      `lower bound: edges into sibling sub-collections ${siblings.join(", ")} are not in this graph ` +
+      `(one codegraph per collection; query one with collection: "<name>")`
+    );
+  }
 
   /**
    * The empty answer of `collectionName`, naming the sibling whose route admits

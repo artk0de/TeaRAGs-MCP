@@ -537,7 +537,7 @@ export class GraphFacade {
   }
 
   async getCallers(req: GetCallersRequest): Promise<GetCallersResponse> {
-    return this.withSubCollectionContext(req, await this.readCallers(req));
+    return this.withSubCollectionContext(req, await this.readCallers(req), graphTarget(req));
   }
 
   private async readCallers(req: GetCallersRequest): Promise<GetCallersResponse> {
@@ -615,22 +615,30 @@ export class GraphFacade {
   }
 
   async getCallees(req: GetCalleesRequest): Promise<GetCalleesResponse> {
-    return this.withSubCollectionContext(req, await this.readCallees(req));
+    return this.withSubCollectionContext(req, await this.readCallees(req), graphTarget(req));
   }
 
   /**
-   * A get_callers / get_callees answer in its project's sub-collection context:
-   * an empty answer for a target routed to a sibling names that sibling (bd
-   * tea-rags-mcp-bp46g.3). The collection is resolved only for an empty answer.
+   * A graph answer in its project's sub-collection context: an empty answer for
+   * a target routed to a sibling names that sibling (bd tea-rags-mcp-bp46g.3),
+   * and a code / tests sibling adds the lower-bound notice (bp46g.12). The
+   * collection is resolved only when some project declares a sub-collection.
    */
-  private async withSubCollectionContext<T extends { empty?: EmptyAnswerExplanation }>(
-    req: GetCallersRequest | GetCalleesRequest,
+  private async withSubCollectionContext<T extends { empty?: EmptyAnswerExplanation; notices?: string[] }>(
+    req: GraphAddressing,
     answer: T,
+    target?: GraphTarget,
   ): Promise<T> {
-    if (answer.empty === undefined) return answer;
+    if (!this.subCollections.anySubCollections()) return answer;
     const { collectionName } = resolveWorkingTree(this.deps.collectionRegistry, req).baseIndex;
-    const empty = await this.subCollections.explainEmpty(answer.empty, collectionName, graphTarget(req));
-    return empty === answer.empty ? answer : { ...answer, empty };
+    const empty = target ? await this.subCollections.explainEmpty(answer.empty, collectionName, target) : answer.empty;
+    const notice = this.subCollections.lowerBoundNotice(collectionName);
+    if (empty === answer.empty && notice === undefined) return answer;
+    return {
+      ...answer,
+      ...(empty === undefined ? {} : { empty }),
+      ...(notice === undefined ? {} : { notices: [...(answer.notices ?? []), notice] }),
+    };
   }
 
   private async readCallees(req: GetCalleesRequest): Promise<GetCalleesResponse> {
@@ -936,6 +944,10 @@ export class GraphFacade {
   }
 
   async findCycles(req: FindCyclesRequest): Promise<FindCyclesResponse> {
+    return this.withSubCollectionContext(req, await this.readCycles(req));
+  }
+
+  private async readCycles(req: FindCyclesRequest): Promise<FindCyclesResponse> {
     return this.withMarkedReadHandle(
       req,
       async (handle) => {
