@@ -1,0 +1,397 @@
+{
+  "project": "tea-rags",
+  "generatedAt": "2026-12-18T13:11:02.373Z",
+  "queryVector": "stored section vector (live query embedding unavailable: llama-server endpoints unreachable)",
+  "params": {
+    "n": 300,
+    "seed": 1,
+    "seedCount": 10,
+    "knnK": 5,
+    "knnThreshold": 0.8,
+    "maxDf": 50,
+    "dampings": [0.85, 0.5],
+    "configs": {
+      "all": {
+        "hierarchy": 1,
+        "link": 1,
+        "sharedCode": 1,
+        "knn": 1
+      },
+      "noKnn": {
+        "hierarchy": 1,
+        "link": 1,
+        "sharedCode": 1
+      },
+      "noHierarchy": {
+        "link": 1,
+        "sharedCode": 1,
+        "knn": 1
+      },
+      "noSharedCode": {
+        "hierarchy": 1,
+        "link": 1,
+        "knn": 1
+      },
+      "noLink": {
+        "hierarchy": 1,
+        "sharedCode": 1,
+        "knn": 1
+      }
+    },
+    "bootstrap": 2000
+  },
+  "sections": {
+    "total": 8790,
+    "withVector": 8790,
+    "dim": 384
+  },
+  "edgesExtracted": 21420,
+  "edgesFromCurrentSections": 21420,
+  "graph": {
+    "nodes": 8790,
+    "hierarchy": 10275,
+    "link": 1036,
+    "linkPairsDirected": 1043,
+    "sharedCode": 64340,
+    "knn": 31250
+  },
+  "knnTop1CosineQuantiles": {
+    "p10": 0.9274354115574439,
+    "p25": 0.9423562551509067,
+    "p50": 0.9538568950139358,
+    "p75": 0.9668109540151614,
+    "p90": 0.977685093226019
+  },
+  "linkPairsTotal": 1043,
+  "evaluated": 300,
+  "baseline": {
+    "recallAt5": 0.1,
+    "recallAt10": 0.16,
+    "reciprocalRank": 0.07042934843421104,
+    "fileRecallAt5": 0.2833333333333333,
+    "fileRecallAt10": 0.41
+  },
+  "ppr": {
+    "all@0.85": {
+      "recallAt5": 0.15,
+      "delta_recallAt5": {
+        "mean": 0.05,
+        "lo": 0.013333333333333334,
+        "hi": 0.08666666666666667
+      },
+      "recallAt10": 0.23666666666666666,
+      "delta_recallAt10": {
+        "mean": 0.07666666666666666,
+        "lo": 0.04666666666666667,
+        "hi": 0.11
+      },
+      "reciprocalRank": 0.13572339154900082,
+      "delta_reciprocalRank": {
+        "mean": 0.06529404311478951,
+        "lo": 0.041695320620800426,
+        "hi": 0.0916939019139451
+      },
+      "fileRecallAt5": 0.28,
+      "delta_fileRecallAt5": {
+        "mean": -0.0033333333333333335,
+        "lo": -0.04,
+        "hi": 0.03666666666666667
+      },
+      "fileRecallAt10": 0.4,
+      "delta_fileRecallAt10": {
+        "mean": -0.01,
+        "lo": -0.03333333333333333,
+        "hi": 0.013333333333333334
+      }
+    },
+    "all@0.5": {
+      "recallAt5": 0.10333333333333333,
+      "delta_recallAt5": {
+        "mean": 0.0033333333333333335,
+        "lo": -0.02666666666666667,
+        "hi": 0.03666666666666667
+      },
+      "recallAt10": 0.17333333333333334,
+      "delta_recallAt10": {
+        "mean": 0.013333333333333334,
+        "lo": 0.0033333333333333335,
+        "hi": 0.02666666666666667
+      },
+      "reciprocalRank": 0.12125763926063324,
+      "delta_reciprocalRank": {
+        "mean": 0.05082829082642193,
+        "lo": 0.030235227450397015,
+        "hi": 0.0743075233501175
+      },
+      "fileRecallAt5": 0.26,
+      "delta_fileRecallAt5": {
+        "mean": -0.023333333333333334,
+        "lo": -0.056666666666666664,
+        "hi": 0.016666666666666666
+      },
+      "fileRecallAt10": 0.41,
+      "delta_fileRecallAt10": {
+        "mean": 0,
+        "lo": 0,
+        "hi": 0
+      }
+    },
+    "noKnn@0.85": {
+      "recallAt5": 0.21666666666666667,
+      "delta_recallAt5": {
+        "mean": 0.11666666666666667,
+        "lo": 0.07,
+        "hi": 0.16666666666666666
+      },
+      "recallAt10": 0.29333333333333333,
+      "delta_recallAt10": {
+        "mean": 0.13333333333333333,
+        "lo": 0.09333333333333334,
+        "hi": 0.18
+      },
+      "reciprocalRank": 0.16673800310846762,
+      "delta_reciprocalRank": {
+        "mean": 0.09630865467425641,
+        "lo": 0.06704771272720525,
+        "hi": 0.1272529597295287
+      },
+      "fileRecallAt5": 0.32666666666666666,
+      "delta_fileRecallAt5": {
+        "mean": 0.043333333333333335,
+        "lo": -0.0033333333333333335,
+        "hi": 0.09333333333333334
+      },
+      "fileRecallAt10": 0.43333333333333335,
+      "delta_fileRecallAt10": {
+        "mean": 0.023333333333333334,
+        "lo": -0.01,
+        "hi": 0.06
+      }
+    },
+    "noKnn@0.5": {
+      "recallAt5": 0.12333333333333334,
+      "delta_recallAt5": {
+        "mean": 0.023333333333333334,
+        "lo": -0.01,
+        "hi": 0.06
+      },
+      "recallAt10": 0.18,
+      "delta_recallAt10": {
+        "mean": 0.02,
+        "lo": 0.006666666666666667,
+        "hi": 0.03666666666666667
+      },
+      "reciprocalRank": 0.13238436308939108,
+      "delta_reciprocalRank": {
+        "mean": 0.061955014655179885,
+        "lo": 0.03815136634302709,
+        "hi": 0.08806984802719826
+      },
+      "fileRecallAt5": 0.2633333333333333,
+      "delta_fileRecallAt5": {
+        "mean": -0.02,
+        "lo": -0.06,
+        "hi": 0.016666666666666666
+      },
+      "fileRecallAt10": 0.4033333333333333,
+      "delta_fileRecallAt10": {
+        "mean": -0.006666666666666667,
+        "lo": -0.016666666666666666,
+        "hi": 0
+      }
+    },
+    "noHierarchy@0.85": {
+      "recallAt5": 0.13333333333333333,
+      "delta_recallAt5": {
+        "mean": 0.03333333333333333,
+        "lo": 0,
+        "hi": 0.07
+      },
+      "recallAt10": 0.23,
+      "delta_recallAt10": {
+        "mean": 0.07,
+        "lo": 0.03666666666666667,
+        "hi": 0.10333333333333333
+      },
+      "reciprocalRank": 0.12557759853072598,
+      "delta_reciprocalRank": {
+        "mean": 0.05514825009651486,
+        "lo": 0.032938343290807505,
+        "hi": 0.08041599373159451
+      },
+      "fileRecallAt5": 0.3,
+      "delta_fileRecallAt5": {
+        "mean": 0.016666666666666666,
+        "lo": -0.023333333333333334,
+        "hi": 0.056666666666666664
+      },
+      "fileRecallAt10": 0.42,
+      "delta_fileRecallAt10": {
+        "mean": 0.01,
+        "lo": -0.016666666666666666,
+        "hi": 0.03666666666666667
+      }
+    },
+    "noHierarchy@0.5": {
+      "recallAt5": 0.09,
+      "delta_recallAt5": {
+        "mean": -0.01,
+        "lo": -0.04,
+        "hi": 0.016666666666666666
+      },
+      "recallAt10": 0.16666666666666666,
+      "delta_recallAt10": {
+        "mean": 0.006666666666666667,
+        "lo": 0,
+        "hi": 0.016666666666666666
+      },
+      "reciprocalRank": 0.10601115014930934,
+      "delta_reciprocalRank": {
+        "mean": 0.03558180171509837,
+        "lo": 0.01793862304041094,
+        "hi": 0.05485927291514563
+      },
+      "fileRecallAt5": 0.2633333333333333,
+      "delta_fileRecallAt5": {
+        "mean": -0.02,
+        "lo": -0.05333333333333334,
+        "hi": 0.016666666666666666
+      },
+      "fileRecallAt10": 0.41,
+      "delta_fileRecallAt10": {
+        "mean": 0,
+        "lo": 0,
+        "hi": 0
+      }
+    },
+    "noSharedCode@0.85": {
+      "recallAt5": 0.17333333333333334,
+      "delta_recallAt5": {
+        "mean": 0.07333333333333333,
+        "lo": 0.03,
+        "hi": 0.11666666666666667
+      },
+      "recallAt10": 0.2633333333333333,
+      "delta_recallAt10": {
+        "mean": 0.10333333333333333,
+        "lo": 0.07,
+        "hi": 0.14
+      },
+      "reciprocalRank": 0.14490164688634277,
+      "delta_reciprocalRank": {
+        "mean": 0.07447229845213153,
+        "lo": 0.048015158183216715,
+        "hi": 0.10361129252376604
+      },
+      "fileRecallAt5": 0.28,
+      "delta_fileRecallAt5": {
+        "mean": -0.0033333333333333335,
+        "lo": -0.043333333333333335,
+        "hi": 0.04
+      },
+      "fileRecallAt10": 0.38333333333333336,
+      "delta_fileRecallAt10": {
+        "mean": -0.02666666666666667,
+        "lo": -0.056666666666666664,
+        "hi": 0.0033333333333333335
+      }
+    },
+    "noSharedCode@0.5": {
+      "recallAt5": 0.10333333333333333,
+      "delta_recallAt5": {
+        "mean": 0.0033333333333333335,
+        "lo": -0.03,
+        "hi": 0.03666666666666667
+      },
+      "recallAt10": 0.17666666666666667,
+      "delta_recallAt10": {
+        "mean": 0.016666666666666666,
+        "lo": 0.0033333333333333335,
+        "hi": 0.03333333333333333
+      },
+      "reciprocalRank": 0.11526357462557409,
+      "delta_reciprocalRank": {
+        "mean": 0.04483422619136303,
+        "lo": 0.023910895357246078,
+        "hi": 0.06876387063902067
+      },
+      "fileRecallAt5": 0.24333333333333335,
+      "delta_fileRecallAt5": {
+        "mean": -0.04,
+        "lo": -0.07666666666666666,
+        "hi": 0.0033333333333333335
+      },
+      "fileRecallAt10": 0.41,
+      "delta_fileRecallAt10": {
+        "mean": 0,
+        "lo": 0,
+        "hi": 0
+      }
+    },
+    "noLink@0.85": {
+      "recallAt5": 0.10333333333333333,
+      "delta_recallAt5": {
+        "mean": 0.0033333333333333335,
+        "lo": -0.02666666666666667,
+        "hi": 0.03666666666666667
+      },
+      "recallAt10": 0.18,
+      "delta_recallAt10": {
+        "mean": 0.02,
+        "lo": 0,
+        "hi": 0.043333333333333335
+      },
+      "reciprocalRank": 0.09278159450672623,
+      "delta_reciprocalRank": {
+        "mean": 0.02235224607251525,
+        "lo": 0.0017353509543524778,
+        "hi": 0.043865967111404176
+      },
+      "fileRecallAt5": 0.24666666666666667,
+      "delta_fileRecallAt5": {
+        "mean": -0.03666666666666667,
+        "lo": -0.07,
+        "hi": -0.0033333333333333335
+      },
+      "fileRecallAt10": 0.37,
+      "delta_fileRecallAt10": {
+        "mean": -0.04,
+        "lo": -0.06333333333333334,
+        "hi": -0.02
+      }
+    },
+    "noLink@0.5": {
+      "recallAt5": 0.08333333333333333,
+      "delta_recallAt5": {
+        "mean": -0.016666666666666666,
+        "lo": -0.043333333333333335,
+        "hi": 0.013333333333333334
+      },
+      "recallAt10": 0.16,
+      "delta_recallAt10": {
+        "mean": 0,
+        "lo": 0,
+        "hi": 0
+      },
+      "reciprocalRank": 0.08272512538334297,
+      "delta_reciprocalRank": {
+        "mean": 0.012295776949131957,
+        "lo": -0.003498013461999866,
+        "hi": 0.029480705211168072
+      },
+      "fileRecallAt5": 0.23333333333333334,
+      "delta_fileRecallAt5": {
+        "mean": -0.05,
+        "lo": -0.08333333333333333,
+        "hi": -0.016666666666666666
+      },
+      "fileRecallAt10": 0.41,
+      "delta_fileRecallAt10": {
+        "mean": 0,
+        "lo": 0,
+        "hi": 0
+      }
+    }
+  },
+  "seconds": 84.49
+}
