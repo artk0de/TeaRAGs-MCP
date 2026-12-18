@@ -28,6 +28,39 @@ const HOLDING_SUB_COLLECTION_REASONS: ReadonlySet<EmptyAnswerExplanation["reason
 /** Sibling content types whose code the graph walks, so edges into them exist (bd tea-rags-mcp-bp46g.12). */
 const GRAPH_SIBLING_TYPES: ReadonlySet<CollectionContentType> = new Set(["code", "tests"]);
 
+/** Whether any registered project declares a sub-collection — the cheap gate before resolving the address. */
+export function registersSubCollections(registry: RegistryLookup): boolean {
+  return (registry?.list?.() ?? []).some((entry) => entry.parent !== undefined);
+}
+
+/**
+ * The lower-bound line of a graph answer read from `collectionName` (bd
+ * tea-rags-mcp-bp46g.12, fjfj7): each collection has its own codegraph, so
+ * edges into a code / tests sibling are not in this one. Undefined when the
+ * project has no such sibling. The one wording every graph answer carries.
+ */
+export function subCollectionLowerBoundNotice(registry: RegistryLookup, collectionName: string): string | undefined {
+  if (!registersSubCollections(registry)) return undefined;
+  const siblings = siblingCollectionTargetsOf(registry, collectionName)
+    .filter((target) => GRAPH_SIBLING_TYPES.has(target.type))
+    .map((target) => target.collection);
+  if (siblings.length === 0) return undefined;
+  return (
+    `lower bound: edges into sibling sub-collections ${siblings.join(", ")} are not in this graph ` +
+    `(one codegraph per collection; query one with collection: "<name>")`
+  );
+}
+
+/** `answer` with the sibling lower-bound line appended to its `notices`; the answer itself when there is none. */
+export function withSubCollectionLowerBound<T extends { notices?: string[] }>(
+  registry: RegistryLookup,
+  collectionName: string,
+  answer: T,
+): T {
+  const notice = subCollectionLowerBoundNotice(registry, collectionName);
+  return notice === undefined ? answer : { ...answer, notices: [...(answer.notices ?? []), notice] };
+}
+
 export class SubCollectionGraphOps {
   constructor(
     private readonly registry: RegistryLookup,
@@ -35,26 +68,9 @@ export class SubCollectionGraphOps {
     private readonly readSymbolFile: GraphSymbolFileReader,
   ) {}
 
-  /** Whether any registered project declares a sub-collection — the cheap gate before resolving the address. */
+  /** {@link registersSubCollections} over this registry. */
   anySubCollections(): boolean {
-    return (this.registry?.list?.() ?? []).some((entry) => entry.parent !== undefined);
-  }
-
-  /**
-   * The lower-bound line of a graph answer read from `collectionName` (bd
-   * tea-rags-mcp-bp46g.12, fjfj7): each collection has its own codegraph, so
-   * edges into a code / tests sibling are not in this one. Undefined when the
-   * project has no such sibling.
-   */
-  lowerBoundNotice(collectionName: string): string | undefined {
-    const siblings = siblingCollectionTargetsOf(this.registry, collectionName)
-      .filter((target) => GRAPH_SIBLING_TYPES.has(target.type))
-      .map((target) => target.collection);
-    if (siblings.length === 0) return undefined;
-    return (
-      `lower bound: edges into sibling sub-collections ${siblings.join(", ")} are not in this graph ` +
-      `(one codegraph per collection; query one with collection: "<name>")`
-    );
+    return registersSubCollections(this.registry);
   }
 
   /**

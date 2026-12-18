@@ -65,6 +65,7 @@ import { markIndexGraphAnswer } from "../infra/working-tree-graph-marks.js";
 import { selectWorkingTreeGraphHandle } from "../infra/working-tree-graph-read.js";
 import { lookupDeclaredVisibility } from "./declared-visibility-lookup.js";
 import { rustcDriverStatusReconcilerFor, rustTracePathNotices } from "./rustc-driver-notice.js";
+import { withSubCollectionLowerBound } from "./sub-collection-graph-ops.js";
 import { swapMemberSeparator, unknownOrTestChunk } from "./symbol-edge-explanation.js";
 
 const DEFAULT_MAX_DEPTH = 8;
@@ -156,11 +157,17 @@ export class TracePathOps {
     const workingTree = await resolveIndexedWorkingTree(this.deps.collectionRegistry, req, this.deps.indexExists);
     const view = await this.deps.workingTreeOverlay?.view(workingTree, req.project);
     const selection = await selectWorkingTreeGraphHandle(view?.readTreeGraph, this.deps.pool, view?.remainingWaitMs);
-    const result = await this.traceInCollection(
+    const traced = await this.traceInCollection(
       req,
       workingTree.baseIndex.collectionName,
       selection.kind === "tree" ? selection.handle : undefined,
       view,
+    );
+    // Paths through a code / tests sibling sub-collection are not in this graph (bd tea-rags-mcp-bp46g.12).
+    const result = withSubCollectionLowerBound(
+      this.deps.collectionRegistry,
+      workingTree.baseIndex.collectionName,
+      traced,
     );
     if (!view) return result;
     if (selection.state) recordTreeGraphState(view.marker, selection.state);

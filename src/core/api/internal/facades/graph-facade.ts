@@ -106,7 +106,11 @@ import {
 import { decorateCallees, decorateCallers } from "../ops/declared-visibility-lookup.js";
 import { FileImportOps, normalizeRelativePath } from "../ops/file-import-ops.js";
 import { rustcDriverStatusReconcilerFor, rustCycleScopeNotices } from "../ops/rustc-driver-notice.js";
-import { SubCollectionGraphOps, type SubCollectionRoute } from "../ops/sub-collection-graph-ops.js";
+import {
+  SubCollectionGraphOps,
+  withSubCollectionLowerBound,
+  type SubCollectionRoute,
+} from "../ops/sub-collection-graph-ops.js";
 import { readSymbolEdgesExplained, type SymbolEdgeRead, type TestChunkProbe } from "../ops/symbol-edge-explanation.js";
 
 export interface GraphFacadeDeps {
@@ -632,13 +636,8 @@ export class GraphFacade {
     if (!this.subCollections.anySubCollections()) return answer;
     const { collectionName } = resolveWorkingTree(this.deps.collectionRegistry, req).baseIndex;
     const empty = target ? await this.subCollections.explainEmpty(answer.empty, collectionName, target) : answer.empty;
-    const notice = this.subCollections.lowerBoundNotice(collectionName);
-    if (empty === answer.empty && notice === undefined) return answer;
-    return {
-      ...answer,
-      ...(empty === undefined ? {} : { empty }),
-      ...(notice === undefined ? {} : { notices: [...(answer.notices ?? []), notice] }),
-    };
+    const explained = empty === answer.empty || empty === undefined ? answer : { ...answer, empty };
+    return withSubCollectionLowerBound(this.deps.collectionRegistry, collectionName, explained);
   }
 
   private async readCallees(req: GetCalleesRequest): Promise<GetCalleesResponse> {
