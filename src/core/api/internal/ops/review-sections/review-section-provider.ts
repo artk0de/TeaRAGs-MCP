@@ -164,6 +164,12 @@ export interface ReviewSectionBuildContext {
    * it. Absent → changed docs are not re-extracted (each is `notJudged`).
    */
   docSectionSplitter?: DocSectionSplitter;
+  /**
+   * Whether a repo-relative path (file or directory) exists under the reviewed
+   * tree (bd tea-rags-mcp-kv08a) — a changed doc's link to a tracked but
+   * unindexed path is not broken. Absent → every path outside the index is.
+   */
+  treePathExists?: (relPath: string) => boolean;
 }
 
 /** One working-tree chunk row, as a review section reads it: its id, test flag, module specifiers and lines. */

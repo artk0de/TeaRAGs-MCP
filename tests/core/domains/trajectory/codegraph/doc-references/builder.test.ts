@@ -254,6 +254,29 @@ describe("DocReferenceBuilder (bd tea-rags-mcp-kv08a)", () => {
 
     expect(graph.replaceCalls.map((batch) => batch.length)).toEqual([2, 2, 1]);
   });
+
+  it("checks a missed link target with pathExists under the run's project root (kv08a T7)", async () => {
+    const graph = new FakeDocGraph();
+    const asked: [string, string][] = [];
+    const builder = new DocReferenceBuilder({
+      splitter: new WholeFileSplitter(),
+      readProjectFile: (_root, relPath) => DOCS[relPath],
+      pathExists: (projectRoot, relPath) => {
+        asked.push([projectRoot, relPath]);
+        return relPath === "src/missing.ts";
+      },
+    });
+    const hashes = new Map([
+      ["docs/guide.md", "g1"],
+      ["src/core/x.ts", "x1"],
+      ["app/billing/charge.rb", "c1"],
+    ]);
+
+    await builder.onCollectionComplete({ projectRoot: "/repo", graphDb: graph.asGraphDb(), fileContentHashes: hashes });
+
+    expect(graph.files.get("docs/guide.md")?.broken).toEqual([]);
+    expect(asked).toContainEqual(["/repo", "src/missing.ts"]);
+  });
 });
 
 describe("createDocReferenceHooks (bd tea-rags-mcp-kv08a)", () => {

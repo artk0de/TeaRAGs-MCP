@@ -52,6 +52,25 @@ describe("extractSymbolMentions", () => {
   it("does not read identifiers out of link URLs or plain web URLs in prose", () => {
     expect(mentionsOf("[see](docs/Foo::Bar.md) and https://example.com/A::B")).toEqual([]);
   });
+
+  it("D1 never reads a dotted name ending in a file extension as a symbol", () => {
+    expect(mentionsOf("`SKILL.md`, `README.md`, AGENTS.md, CLAUDE.md, `foo.ts`, `Node.js` and `Foo.bar`")).toEqual([
+      "Foo.bar",
+    ]);
+  });
+});
+
+describe("extractLinkMentions — file names (D1)", () => {
+  it("collects slash-less file names, backticked or in prose, as file-name mentions", () => {
+    const links = extractLinkMentions("`SKILL.md`, README.md and `foo.test.ts`; not src/core/x.ts nor [a](b.md).");
+    expect(links.map((l) => [l.form, l.target])).toEqual([
+      ["file-name", "SKILL.md"],
+      ["file-name", "README.md"],
+      ["file-name", "foo.test.ts"],
+      ["path", "src/core/x.ts"],
+      ["markdown", "b.md"],
+    ]);
+  });
 });
 
 describe("extractLinkMentions", () => {

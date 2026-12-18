@@ -26,6 +26,16 @@ const CHARGE: SymbolDefinition = {
   startLine: 5,
   endLine: 9,
 };
+/** The container a stale `Billing::Charge#…` member mention is judged against (kv08a T7, D5). */
+const CHARGE_CLASS: SymbolDefinition = {
+  relPath: "app/billing/charge.rb",
+  symbolId: "Billing::Charge",
+  fqName: "Billing::Charge",
+  shortName: "Charge",
+  scope: ["Billing"],
+  startLine: 1,
+  endLine: 20,
+};
 
 const DOCS: Record<string, string> = {
   "docs/guide.md": [
@@ -47,7 +57,7 @@ describe("DocReferenceBuilder over DuckDB (bd tea-rags-mcp-kv08a)", () => {
     db = new DuckDbGraphClient({ path: join(dir, "g.duckdb") });
     await db.init();
     await runMigrations(db, DATABASE_MIGRATIONS);
-    await db.upsertSymbolsBulk([{ relPath: CHARGE.relPath, definitions: [CHARGE] }]);
+    await db.upsertSymbolsBulk([{ relPath: CHARGE.relPath, definitions: [CHARGE_CLASS, CHARGE] }]);
   });
 
   afterEach(async () => {

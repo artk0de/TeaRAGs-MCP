@@ -67,6 +67,32 @@ Not in scope:
    `Class#m`, `Class.m`) and that resolves to no target. Bare identifiers are
    never broken references, because they are too noisy (spike funnel: 61%
    unresolved on tea-rags). External URLs and anchors-only links are ignored.
+   The first live build on tea-rags stored 6045 broken rows. Classified against
+   `git ls-files`, five classes of them were false, and the definition excludes
+   them (revision 2):
+   - **D1, file names.** A dotted mention whose last segment is a known file
+     extension (`SKILL.md`, `README.md`, `foo.ts`) names a file, not a symbol.
+     The extension list is one constant (`FILE_NAME_EXTENSIONS`). A slash-less
+     file name works like a bare identifier: it becomes an edge only when one
+     known file has that basename, and it is never broken.
+   - **D2, tracked but unindexed paths.** A path that misses the indexed files
+     and directories is checked on disk (`pathExists`, doc-relative and
+     repo-root readings, directories included) before it counts as broken. A
+     path that exists produces no edge, because its target is not indexed, and
+     it is not broken either. Without the port, a miss is broken as before.
+   - **D3, extensionless doc links.** `./data-model` and `../guide/intro` are
+     tried as `.md`, `.mdx`, `/index.md` and `/README.md`, doc-relative first
+     and then from the root. A hit is a doc→doc edge.
+   - **D4, abbreviated paths.** A multi-segment path that is anchored at neither
+     the doc directory nor the repo root (`domains/ingest/`) is matched as a
+     path-segment suffix of the known files and directories. One match becomes
+     an edge. Several matches leave the mention ambiguous, so it is neither an
+     edge nor broken. Only a path that matches nothing anywhere is broken.
+   - **D5, unknown containers.** A qualified symbol is broken only when its
+     container (everything before the last `::`, `#` or `.`) is an in-project
+     symbol, by exact qualified name or by a unique short name, and the full
+     name does not resolve. Placeholders (`A::B`, `Foo#bar`) and externals
+     (`Promise.all`, `ActiveRecord::QueryMethods`) are neither edges nor broken.
 6. **Incremental.** Per file, the hook compares the stored `content_hash` with
    the current one and re-extracts the file when they differ.
    - The meta row holds `revision` (bumped when gate logic changes) and

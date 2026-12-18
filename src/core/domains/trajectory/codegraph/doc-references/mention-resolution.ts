@@ -28,28 +28,48 @@ export interface RepoFileSet {
   hasDir: (relPath: string) => boolean;
   /** Tracked files whose path ends in `/<suffix>`; absent = no suffix fallback. */
   filesEndingWith?: (suffix: string) => string[];
+  /** Directories whose path ends in `/<suffix>`; absent = no directory suffix fallback. */
+  dirsEndingWith?: (suffix: string) => string[];
+  /** Files whose basename is `name`; absent = no file-name lookup. */
+  filesNamed?: (name: string) => string[];
 }
 
-/** A {@link RepoFileSet} over a list of repo-relative file paths, suffix lookup included. */
+/** Every proper tail of ≥2 segments of `path` → `path`, into `byTail`. */
+function indexTails(byTail: Map<string, string[]>, path: string): void {
+  const segments = path.split("/");
+  for (let start = 1; start <= segments.length - 2; start++) {
+    const tail = segments.slice(start).join("/");
+    const held = byTail.get(tail);
+    if (held === undefined) byTail.set(tail, [path]);
+    else held.push(path);
+  }
+}
+
+/** A {@link RepoFileSet} over a list of repo-relative file paths, suffix and file-name lookups included. */
 export function createRepoFileSet(relPaths: Iterable<string>): RepoFileSet {
   const files = new Set(relPaths);
   const dirs = new Set<string>();
-  /** Every proper tail of ≥2 segments → the files ending in it. */
   const byTail = new Map<string, string[]>();
+  const dirsByTail = new Map<string, string[]>();
+  const byName = new Map<string, string[]>();
   for (const file of files) {
-    for (let dir = posix.dirname(file); dir !== "." && !dirs.has(dir); dir = posix.dirname(dir)) dirs.add(dir);
-    const segments = file.split("/");
-    for (let start = 1; start <= segments.length - 2; start++) {
-      const tail = segments.slice(start).join("/");
-      const held = byTail.get(tail);
-      if (held === undefined) byTail.set(tail, [file]);
-      else held.push(file);
+    for (let dir = posix.dirname(file); dir !== "." && !dirs.has(dir); dir = posix.dirname(dir)) {
+      dirs.add(dir);
+      // A directory's own last segment counts as a tail segment: `a/b/c` ends in `b/c`.
+      indexTails(dirsByTail, `${dir}/`);
     }
+    indexTails(byTail, file);
+    const name = posix.basename(file);
+    const named = byName.get(name);
+    if (named === undefined) byName.set(name, [file]);
+    else named.push(file);
   }
   return {
     hasFile: (p) => files.has(p),
     hasDir: (p) => dirs.has(p),
     filesEndingWith: (t) => byTail.get(t) ?? [],
+    dirsEndingWith: (t) => (dirsByTail.get(`${t}/`) ?? []).map((dir) => dir.slice(0, -1)),
+    filesNamed: (name) => byName.get(name) ?? [],
   };
 }
 
@@ -67,11 +87,70 @@ export type LinkResolution =
       /** Every matching file, closest to the doc first — set for an `ambiguous-suffix` match only. */
       candidatePaths?: string[];
     }
-  | { status: "external" | "anchor-only" | "dead" };
+  /** `ambiguous` = an abbreviated directory path several directories end in: no edge, not broken. */
+  | { status: "external" | "anchor-only" | "dead" | "ambiguous" };
 
 const DOC_EXTENSIONS = /\.(?:md|mdx|markdown|rst|adoc|txt)$/iu;
+const HAS_EXTENSION = /\.[A-Za-z0-9]{1,8}$/u;
+/** What a docs-site route (`./data-model`, `/usage/collections`) may name on disk. */
+const PAGE_SUFFIXES = [".md", ".mdx", "/index.md", "/README.md"];
 
 const isWebLike = (target: string): boolean => /^[a-z][a-z0-9+.-]*:/iu.test(target) || target.startsWith("//");
+
+function decodeTarget(target: string): string {
+  try {
+    return decodeURIComponent(target);
+  } catch {
+    // A malformed escape (`%zz`) is matched as written.
+    return target;
+  }
+}
+
+/** A link target read relative to the doc's directory, then the repo root; paths escaping the repo dropped. */
+function anchoredCandidates(docRelPath: string, target: string): string[] {
+  const bases = target.startsWith("/") ? [""] : [posix.dirname(docRelPath), ""];
+  const candidates: string[] = [];
+  for (const base of bases) {
+    const candidate = posix
+      .normalize(posix.join(base === "." ? "" : base, target.replace(/^\/+/u, "")))
+      .replace(/\/$/u, "");
+    if (candidate.startsWith("..") || candidate === "." || candidates.includes(candidate)) continue;
+    candidates.push(candidate);
+  }
+  return candidates;
+}
+
+/**
+ * Whether a link target that missed the known files exists on disk under
+ * either anchored reading (a file or a directory) — a tracked but unindexed
+ * path is not a broken reference.
+ */
+export function linkTargetExists(
+  docRelPath: string,
+  target: string,
+  pathExists: (repoRelPath: string) => boolean,
+): boolean {
+  return anchoredCandidates(docRelPath, decodeTarget(target)).some((candidate) => pathExists(candidate));
+}
+
+/**
+ * A slash-less file name (`SKILL.md`): resolved only when exactly one known
+ * file carries that basename; anything else is `dead` — the caller never
+ * reports a file name as broken.
+ */
+export function resolveFileNameMention(name: string, anchor: string | null, files: RepoFileSet): LinkResolution {
+  const named = files.filesNamed?.(name) ?? [];
+  const [path] = named;
+  if (named.length !== 1 || path === undefined) return { status: "dead" };
+  return {
+    status: "resolved",
+    path,
+    targetKind: DOC_EXTENSIONS.test(path) ? "doc" : "file",
+    anchor,
+    match: "unique-suffix",
+    candidates: 1,
+  };
+}
 
 /** Resolve a link / path mention against the repo: the doc's directory first, then the repo root. */
 export function resolveLinkTarget(
@@ -81,18 +160,9 @@ export function resolveLinkTarget(
 ): LinkResolution {
   if (isWebLike(link.target)) return { status: "external" };
   if (link.target === "") return { status: "anchor-only" };
-  let { target } = link;
-  try {
-    target = decodeURIComponent(target);
-  } catch {
-    // A malformed escape (`%zz`) is matched as written.
-  }
-  const bases = target.startsWith("/") ? [""] : [posix.dirname(docRelPath), ""];
-  for (const base of bases) {
-    const candidate = posix
-      .normalize(posix.join(base === "." ? "" : base, target.replace(/^\/+/u, "")))
-      .replace(/\/$/u, "");
-    if (candidate.startsWith("..") || candidate === ".") continue;
+  const target = decodeTarget(link.target);
+  const anchored = anchoredCandidates(docRelPath, target);
+  for (const candidate of anchored) {
     if (files.hasFile(candidate)) {
       return {
         status: "resolved",
@@ -114,20 +184,49 @@ export function resolveLinkTarget(
       };
     }
   }
+  // A docs-site route (`./data-model`, `../guide/intro`) names a page without its extension.
+  if (!HAS_EXTENSION.test(target.replace(/\/$/u, ""))) {
+    for (const suffix of PAGE_SUFFIXES) {
+      const page = anchored.map((candidate) => `${candidate}${suffix}`).find((candidate) => files.hasFile(candidate));
+      if (page !== undefined) {
+        return {
+          status: "resolved",
+          path: page,
+          targetKind: "doc",
+          anchor: link.anchor,
+          match: "exact",
+          candidates: 1,
+        };
+      }
+    }
+  }
   // An abbreviated path (`contracts/types/x.ts` for `src/core/contracts/types/x.ts`): match by its tail.
   const tail = posix
     .normalize(target)
     .replace(/^(?:\.\.?\/)+/u, "")
     .replace(/^\/+|\/$/gu, "");
-  // A docs-site route (`/usage/collections`) names a page without its extension.
-  const tails = /\.[A-Za-z0-9]{1,8}$/u.test(tail)
-    ? [tail]
-    : [tail, `${tail}.md`, `${tail}.mdx`, `${tail}/index.md`, `${tail}/README.md`];
+  const tails = HAS_EXTENSION.test(tail) ? [tail] : [tail, ...PAGE_SUFFIXES.map((suffix) => `${tail}${suffix}`)];
   let hits: string[] = [];
   for (const candidate of tails) {
     if (!candidate.includes("/") || tail === "") continue;
     hits = files.filesEndingWith?.(candidate) ?? [];
     if (hits.length > 0) break;
+  }
+  if (hits.length === 0 && tail.includes("/")) {
+    // An abbreviated directory (`domains/ingest/`): a unique tail is the directory, several name none.
+    const dirs = files.dirsEndingWith?.(tail) ?? [];
+    const [dir] = dirs;
+    if (dirs.length > 1) return { status: "ambiguous" };
+    if (dir !== undefined) {
+      return {
+        status: "resolved",
+        path: dir,
+        targetKind: "dir",
+        anchor: link.anchor,
+        match: "unique-suffix",
+        candidates: 1,
+      };
+    }
   }
   if (hits.length === 0) return { status: "dead" };
   const ranked = [...hits].sort(
@@ -205,6 +304,23 @@ export class SymbolMentionIndex {
     return ownerHit === null ? null : { ...ownerHit, matchedPart: "owner" };
   }
 
+  /**
+   * Whether the container of a qualified mention — the part before its last
+   * `::` / `#` / `.` — is an in-project symbol, by exact qualified name or by a
+   * unique short name. `Promise.all`, `ActiveRecord::QueryMethods` and the
+   * placeholder `A::B` name no project container: a doc that misspells them is
+   * not a broken reference to this repo.
+   */
+  containerResolves(mention: string): boolean {
+    const name = mention.replace(/^::/u, "").replace(/[?!=]$/u, "");
+    const at = Math.max(name.lastIndexOf("::"), name.lastIndexOf("#"), name.lastIndexOf("."));
+    if (at <= 0) return false;
+    const container = name.slice(0, at);
+    if (this.byId.has(container)) return true;
+    const short = container.split(SEPARATORS).pop() ?? container;
+    return (this.byShort.get(short) ?? []).length === 1;
+  }
+
   private lookup(
     mention: string,
     shape: SymbolMentionShape,
@@ -265,6 +381,8 @@ export interface DocReferenceResolver {
   readonly symbols: SymbolMentionIndex;
   /** True when a code file — a file defining at least one symbol — lies under `dir`. */
   hasCodeUnder: (dir: string) => boolean;
+  /** Whether a repo-relative path (file or directory) exists on disk; absent = a missed path is broken. */
+  pathExists?: (repoRelPath: string) => boolean;
 }
 
 export interface DocReferenceResolverInput {
@@ -272,6 +390,12 @@ export interface DocReferenceResolverInput {
   symbols: Iterable<DocSymbolEntry>;
   /** Every repo file a link may target (code and non-code); symbol files are added. */
   filePaths: Iterable<string>;
+  /**
+   * The repo's on-disk existence check, for paths outside the indexed file set
+   * (unindexed scripts, harness data, `coverage/`). Absent → every path that
+   * misses `filePaths` is broken.
+   */
+  pathExists?: (repoRelPath: string) => boolean;
 }
 
 export function createDocReferenceResolver(input: DocReferenceResolverInput): DocReferenceResolver {
@@ -285,5 +409,6 @@ export function createDocReferenceResolver(input: DocReferenceResolverInput): Do
     files: createRepoFileSet(new Set([...input.filePaths, ...codeFiles])),
     symbols: new SymbolMentionIndex(symbols),
     hasCodeUnder: (dir) => codeDirs.has(dir),
+    ...(input.pathExists ? { pathExists: input.pathExists } : {}),
   };
 }

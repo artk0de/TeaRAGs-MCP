@@ -12,10 +12,16 @@ import type {
 import type { DocSection } from "../../../../contracts/types/doc-section-splitter.js";
 import { acceptDocReference } from "./acceptance.js";
 import { extractLinkMentions, extractSymbolMentions, type SymbolMentionShape } from "./mention-extraction.js";
-import { resolveLinkTarget, type DocReferenceResolver, type LinkTargetMatch } from "./mention-resolution.js";
+import {
+  linkTargetExists,
+  resolveFileNameMention,
+  resolveLinkTarget,
+  type DocReferenceResolver,
+  type LinkTargetMatch,
+} from "./mention-resolution.js";
 
 /** Bump when extraction, resolution or acceptance changes what a doc section yields. */
-export const DOC_REFERENCE_REVISION = 1;
+export const DOC_REFERENCE_REVISION = 2;
 
 export interface DocSectionReferences {
   edges: DocReferenceEdgeRow[];
@@ -37,10 +43,13 @@ const QUALIFIED_SHAPES = new Set<SymbolMentionShape>(["qualified", "member"]);
 /**
  * Extract, resolve and gate every mention of one section. An edge is a mention
  * that resolved and passed {@link acceptDocReference}; a self-link to the
- * section's own file is no edge. A broken reference is a path-shaped link or a
- * qualified symbol mention that resolved to nothing — a bare identifier never
- * is (too noisy), external URLs and anchor-only links are ignored, and a
- * resolved mention the gates reject is neither. Both lists are deduplicated and
+ * section's own file is no edge. A broken reference is a path-shaped link that
+ * resolved to nothing and does not exist on disk (`resolver.pathExists`), or a
+ * qualified symbol mention whose member did not resolve while its container is
+ * an in-project symbol (`SymbolMentionIndex#containerResolves`). Never broken:
+ * a bare identifier or a bare file name (too noisy), an abbreviated path
+ * several files or directories end in, external URLs and anchor-only links,
+ * and a resolved mention the gates reject. Both lists are deduplicated and
  * keep first-mention order, links before symbols.
  */
 export function extractSectionReferences(section: DocSection, resolver: DocReferenceResolver): DocSectionReferences {
@@ -61,13 +70,21 @@ export function extractSectionReferences(section: DocSection, resolver: DocRefer
     const key = `${kind}\u0000${mention}`;
     if (!broken.has(key)) broken.set(key, { ...location(), kind, mention });
   };
+  const { pathExists } = resolver;
+  const existsOnDisk = (target: string): boolean =>
+    pathExists !== undefined && linkTargetExists(docRelPath, target, pathExists);
 
   for (const link of extractLinkMentions(section.text)) {
-    const verdict = resolveLinkTarget(docRelPath, link, resolver.files);
+    const fileName = link.form === "file-name";
+    const verdict = fileName
+      ? resolveFileNameMention(link.target, link.anchor, resolver.files)
+      : resolveLinkTarget(docRelPath, link, resolver.files);
     if (verdict.status !== "resolved") {
-      // External URLs and anchor-only links are never broken references.
+      // External URLs, anchor-only links, ambiguous abbreviations and bare file names are never broken.
       const pathShaped = link.form === "path" || PATH_SHAPED_TARGET.test(link.target);
-      if (verdict.status === "dead" && pathShaped) addBroken("link", link.raw);
+      if (verdict.status === "dead" && pathShaped && !fileName && !existsOnDisk(link.target)) {
+        addBroken("link", link.raw);
+      }
       continue;
     }
     if (verdict.path === docRelPath) continue;
@@ -91,10 +108,14 @@ export function extractSectionReferences(section: DocSection, resolver: DocRefer
 
   for (const mention of extractSymbolMentions(section.text)) {
     const verdict = resolver.symbols.resolve(mention.mention, mention.shape, docRelPath);
-    if (verdict === null) {
-      if (QUALIFIED_SHAPES.has(mention.shape)) addBroken("symbol", mention.raw);
-      continue;
+    if (
+      QUALIFIED_SHAPES.has(mention.shape) &&
+      verdict?.matchedPart !== "full" &&
+      resolver.symbols.containerResolves(mention.mention)
+    ) {
+      addBroken("symbol", mention.raw);
     }
+    if (verdict === null) continue;
     const gate = acceptDocReference(
       {
         kind: "symbol",

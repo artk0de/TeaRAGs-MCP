@@ -40,6 +40,12 @@ export interface DocReferenceBuilderDeps {
   splitter: DocSectionSplitter;
   /** One project file's text, `undefined` when it cannot be read (bootstrap, over the filesystem). */
   readProjectFile: (projectRoot: string, relPath: string) => string | undefined;
+  /**
+   * Whether a project path (file or directory) exists on disk (bootstrap, over
+   * the filesystem) — a link to a tracked but unindexed path is not broken.
+   * Absent → every path outside the indexed file set is broken.
+   */
+  pathExists?: (projectRoot: string, relPath: string) => boolean;
   now?: () => number;
   writeBatchSize?: number;
 }
@@ -98,9 +104,11 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
     let edges = 0;
     let broken = 0;
     if (dirty.length > 0) {
+      const { pathExists } = this.deps;
       const resolver = createDocReferenceResolver({
         symbols: await graphDb.listAllSymbols(),
         filePaths: fileContentHashes.keys(),
+        ...(pathExists ? { pathExists: (relPath: string) => pathExists(projectRoot, relPath) } : {}),
       });
       let batch: DocReferenceFileWrite[] = [];
       for (const [relPath, contentHash] of dirty) {

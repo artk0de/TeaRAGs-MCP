@@ -1,4 +1,4 @@
-import { readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
 
 /**
@@ -24,4 +24,18 @@ export function readTreeFileText(root: string, relPath: string): string | undefi
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Whether a repo-relative path — a file or a directory — exists in a working
+ * tree (bd tea-rags-mcp-kv08a): a doc's link to a tracked but unindexed path
+ * (`scripts/*.ts`, `coverage/`) is not a broken reference. A path escaping the
+ * root, or an absolute one, is refused as absent.
+ */
+export function treePathExists(root: string, relPath: string): boolean {
+  if (isAbsolute(relPath)) return false;
+  const path = join(root, relPath);
+  const relativePath = relative(root, path);
+  if (relativePath.startsWith("..") || isAbsolute(relativePath)) return false;
+  return existsSync(path);
 }

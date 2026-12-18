@@ -304,7 +304,7 @@ async function reextractChangedDocs(
     for (const relPath of docs) notJudged.push({ relPath, reason: SPLITTER_UNAVAILABLE });
     return { broken: [], docs: 0 };
   }
-  const resolver = await treeResolver(graphDb, liveFiles, deleted, definitions, symbols);
+  const resolver = await treeResolver(graphDb, liveFiles, deleted, definitions, symbols, context.treePathExists);
   const broken: DocBrokenIntroducedRow[] = [];
   let reextracted = 0;
   for (const relPath of docs) {
@@ -343,6 +343,7 @@ async function treeResolver(
   deleted: ReadonlySet<string>,
   definitions: readonly SymbolDefinition[],
   symbols: SymbolChangeSets,
+  pathExists: ((relPath: string) => boolean) | undefined,
 ): Promise<DocReferenceResolver> {
   const [contentHashes, docFiles] = await Promise.all([
     graphDb.listFileContentHashes(),
@@ -360,5 +361,9 @@ async function treeResolver(
     ...docFiles.map((row) => row.relPath),
     ...liveFiles,
   ].filter((relPath) => !deleted.has(relPath));
-  return createDocReferenceResolver({ symbols: [...kept, ...symbols.declared], filePaths });
+  return createDocReferenceResolver({
+    symbols: [...kept, ...symbols.declared],
+    filePaths,
+    ...(pathExists ? { pathExists } : {}),
+  });
 }
