@@ -24,6 +24,7 @@ import { withSharedWorkTreeListings } from "../../../adapters/filesystem/depende
 import type { GitFileMaintenanceSignals } from "../../../contracts/types/architecture-report.js";
 import type { RelPath } from "../../../contracts/types/codegraph.js";
 import type { PhysicalCollectionName } from "../../../contracts/types/collection-identity.js";
+import type { DocSectionSplitter } from "../../../contracts/types/doc-section-splitter.js";
 import type { RegistryLookup } from "../../../contracts/types/registry.js";
 import type { WorkingTree } from "../../../contracts/types/working-tree.js";
 import type { WorkingTreeOverlay } from "../../../domains/explore/index.js";
@@ -165,6 +166,12 @@ export interface ReviewChangesOpsDeps {
    * without sub-collections → every file is judged against the addressed one.
    */
   collectionRoute?: (collectionName: string) => CollectionRouteMatcher | undefined;
+  /**
+   * Splits a markdown file into heading sections (bd tea-rags-mcp-kv08a) — the
+   * `docReferences` section re-extracts changed docs with it. Absent → changed
+   * docs are `notJudged`.
+   */
+  docSectionSplitter?: DocSectionSplitter;
 }
 
 export class ReviewChangesOps {
@@ -399,6 +406,7 @@ export class ReviewChangesOps {
         ...(treeFileText === undefined ? {} : { readTreeFileText: treeFileText }),
         ...(readProductionGraphOnce === undefined ? {} : { readProductionGraph: readProductionGraphOnce }),
         ...(treeChunks === undefined ? {} : { readTreeChunks: treeChunks }),
+        ...(this.deps.docSectionSplitter === undefined ? {} : { docSectionSplitter: this.deps.docSectionSplitter }),
       };
       // The sections are independent reads of one snapshot, so they run
       // together; the envelope lists them in the requested order whatever
@@ -508,6 +516,8 @@ function toReviewTreeChunkRows(
         ...(Array.isArray(payload.imports)
           ? { imports: payload.imports.filter((specifier): specifier is string => typeof specifier === "string") }
           : {}),
+        ...(typeof payload.startLine === "number" ? { startLine: payload.startLine } : {}),
+        ...(typeof payload.endLine === "number" ? { endLine: payload.endLine } : {}),
       })),
     );
   }

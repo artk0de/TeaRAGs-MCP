@@ -124,6 +124,7 @@ export { calibrationAccuracy } from "../domains/trajectory/codegraph/residual/re
 export type { ResidualCalibrationReport } from "../domains/trajectory/codegraph/residual/residual-calibration.js";
 export { ReviewChangesOps } from "./internal/ops/review-changes-ops.js";
 export type { ReviewChangesOpsDeps } from "./internal/ops/review-changes-ops.js";
+export { MarkdownDocSectionSplitter } from "./internal/ops/markdown-doc-section-splitter.js";
 export type { ReviewEdgeExtractionDeps } from "./internal/ops/review-edge-overlay.js";
 export { createNamingReviewExtractor } from "./internal/ops/naming-review-extraction.js";
 export { createPathCollectionResolver } from "./internal/collection-resolver.js";

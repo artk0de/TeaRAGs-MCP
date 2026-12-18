@@ -44,6 +44,8 @@ const REVIEW_CHANGES_ROWS: ResponseRowsPolicy = {
     "review.sections.cohesion.reports",
     "review.sections.architecture.findings",
     "review.sections.norms.addedEdgeVerdicts",
+    "review.sections.docReferences.referencing",
+    "review.sections.docReferences.brokenIntroduced",
   ],
   narrowing: ["files", "sections"],
 };

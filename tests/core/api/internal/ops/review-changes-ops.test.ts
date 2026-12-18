@@ -234,6 +234,7 @@ describe("ReviewChangesOps", () => {
     expect(Object.keys(result.review.sections).sort()).toEqual([
       "architecture",
       "cohesion",
+      "docReferences",
       "incompleteChange",
       "naming",
       "norms",
@@ -623,6 +624,7 @@ describe("ReviewChangesOps", () => {
     expect(Object.keys(all.review.sections).sort()).toEqual([
       "architecture",
       "cohesion",
+      "docReferences",
       "incompleteChange",
       "naming",
       "norms",

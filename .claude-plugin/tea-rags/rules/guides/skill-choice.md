@@ -34,7 +34,8 @@ formatting. Take first matching branch.
 ├─ What in this MR to look at first → /tea-rags:mr-review
 ├─ Which tests cover the behaviour I change → /tea-rags:tests-as-context
 ├─ Review a diff / MR ("what does my change break") → `review_changes(changes:{base})`
-│   sections: naming | incompleteChange | cohesion | architecture — default all;
+│   sections: naming | incompleteChange | cohesion | architecture | norms |
+│   docReferences — default all;
 │   unknown = error; absent section = not asked; NOT a search tool, never discovery
 ├─ Pick rerank preset / custom weights, filter shape → sections below
 └─ No skill matches → guide `tool-choice`

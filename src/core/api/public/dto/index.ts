@@ -171,6 +171,12 @@ export type {
   // Diff-scoped review (review_changes)
   CohesionSectionPayload,
   CohesionSectionResult,
+  DocBrokenIntroducedCause,
+  DocBrokenIntroducedRow,
+  DocReferenceChange,
+  DocReferencesSectionPayload,
+  DocReferencesSectionResult,
+  DocReferencingSectionRow,
   IncompleteChangeCoveredPartner,
   IncompleteChangePartner,
   IncompleteChangePartnerKind,
