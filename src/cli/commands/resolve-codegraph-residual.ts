@@ -10,8 +10,13 @@ import {
   collectionHoldsCodegraphData,
   CollectionRegistry,
   pickRegistryEnvSeed,
+  ProjectConfigDir,
+  resolveBaseIndexEntry,
+  resolveChildCollectionEnv,
+  resolveCollection,
   resolveDomainEnvCodeDefaults,
   resolveProjectEnv,
+  type RegistryLookup,
   type ResidualCalibrationReport,
 } from "../../core/api/index.js";
 import { formatResidualThresholds } from "../index-progress/status-format.js";
@@ -26,6 +31,10 @@ export interface ResolveResidualArgs {
   /** Ask the model over the static site sample and score it instead of running the pass. */
   calibrate?: boolean;
   json?: boolean;
+  /** Raw `--collection` selector (yargs); the handler resolves it into `collectionName`. */
+  collection?: string;
+  /** The resolved sub-collection to run on (bd tea-rags-mcp-bp46g.10); omitted → the path's own. */
+  collectionName?: string;
 }
 
 type ResolveFn = AppContext["resolveCodegraphResidual"];
@@ -105,6 +114,7 @@ async function runCalibration(
 ): Promise<number> {
   if (!ctx.calibrateCodegraphResidual) throw new Error("residual calibration is not available in this context");
   const report = await ctx.calibrateCodegraphResidual(path, args.model, {
+    ...(args.collectionName !== undefined ? { collectionName: args.collectionName } : {}),
     ...(args.json || !deps.progress ? {} : { onProgress: (p) => deps.progress?.(`\r${p.message}`) }),
   });
   if (!args.json) deps.progress?.("\n");
@@ -124,6 +134,7 @@ export async function runResolveCodegraphResidual(
     if (args.calibrate) return await runCalibration(path, args, ctx, deps);
     const report = await ctx.resolveCodegraphResidual(path, args.model, {
       mode: args["cache-only"] ? "cacheOnly" : "ask",
+      ...(args.collectionName !== undefined ? { collectionName: args.collectionName } : {}),
       ...(args.json || !deps.progress ? {} : { onProgress: (p) => deps.progress?.(`\r${p.message}`) }),
     });
     if (!args.json) deps.progress?.("\n");
@@ -134,21 +145,78 @@ export async function runResolveCodegraphResidual(
   }
 }
 
-/** Seed this process's env from the project's registry entry; the ambient env wins. */
-function applyRegistryEnv(project: string | undefined, path: string): void {
+/** The project-config surface a residual target reads: the parent's env and its declarations. */
+type ResidualProjectConfig = Pick<ProjectConfigDir, "readEnv" | "readCollections">;
+
+/** The collection a residual pass runs on and the env overlay its process starts from. */
+export interface ResidualTarget {
+  /** The resolved sub-collection; undefined → the collection the path resolves to. */
+  collectionName?: string;
+  overlay: Record<string, string>;
+}
+
+/**
+ * Resolve `--collection` and the env the pass runs under (bd tea-rags-mcp-bp46g.10).
+ * The selector is read against the path's base index entry (a worktree reads
+ * its repository's) by `resolveCollection`, the rule every `project + collection`
+ * reader shares (`ExploreOps#subCollectionOf`); a child's env is its effective
+ * one — parent stamp + project config + its declaration — as its index run uses.
+ */
+export function resolveResidualTarget(
+  registry: RegistryLookup,
+  target: { project?: string; path: string; collection?: string },
+  ambient: Record<string, string | undefined>,
+  projectConfigOf: (root: string) => ResidualProjectConfig,
+): ResidualTarget {
+  const { project, path, collection } = target;
+  const projectOverlay = (): Record<string, string> =>
+    resolveProjectEnv(pickRegistryEnvSeed(registry, { project, path }), ambient, "rebuild").overlay;
+  if (collection === undefined) return { overlay: projectOverlay() };
+
+  const parent = project !== undefined ? registry.findByName(project) : resolveBaseIndexEntry(registry, path);
+  const { collectionName } = resolveCollection(registry, { collection, path: parent?.path ?? path });
+  if (!parent) return { collectionName, overlay: projectOverlay() };
+  const child = registry.get?.(collectionName);
+  if (child?.parent !== parent.collectionName) return { collectionName, overlay: projectOverlay() };
+
+  const projectConfig = projectConfigOf(parent.path);
+  const declaration = projectConfig.readCollections().collections.find((d) => d.name === child.childName);
+  const { overlay } = resolveChildCollectionEnv({
+    child,
+    declarationEnv: declaration?.env ?? {},
+    parentProjectConfig: projectConfig.readEnv(),
+    parentStamp: parent,
+    ambient,
+    mode: "rebuild",
+  });
+  return { collectionName, overlay };
+}
+
+/**
+ * Seed this process's env from the target's registry entry (the child's
+ * effective env under `--collection`); the ambient env wins. Returns the
+ * resolved sub-collection, if any.
+ */
+function applyRegistryEnv(
+  project: string | undefined,
+  path: string,
+  collection: string | undefined,
+): string | undefined {
   const dataDir = process.env.TEA_RAGS_DATA_DIR ?? join(homedir(), ".tea-rags");
   const registry = new CollectionRegistry(dataDir, {
     envCodeDefaults: () => resolveRegistryEnvCodeDefaults(resolveDomainEnvCodeDefaults()),
     codegraphDataProbe: collectionHoldsCodegraphData,
   });
-  const registryEnv = resolveProjectEnv(
-    pickRegistryEnvSeed(registry, { project, path }),
+  const target = resolveResidualTarget(
+    registry,
+    { project, path, collection },
     process.env,
-    "rebuild",
-  ).overlay;
-  for (const [key, value] of Object.entries(registryEnv)) {
+    (root) => new ProjectConfigDir(root),
+  );
+  for (const [key, value] of Object.entries(target.overlay)) {
     if (process.env[key] === undefined) process.env[key] = value;
   }
+  return target.collectionName;
 }
 
 export const resolveCodegraphResidualCommand: CommandModule<object, ResolveResidualArgs> = {
@@ -178,15 +246,20 @@ export const resolveCodegraphResidualCommand: CommandModule<object, ResolveResid
       })
       .option("project", { alias: "p", type: "string", describe: "Registered project alias." })
       .option("path", { type: "string", describe: "Project directory (default: current directory)." })
+      .option("collection", {
+        type: "string",
+        describe: "Declared sub-collection to run on (`main` = the project's own); runs with its effective env.",
+      })
       .option("json", { type: "boolean", default: false, describe: "Print the report as JSON." }),
   handler: async (argv) => {
     const resolved = applyProjectDefaults(argv);
     const path = resolve(resolved.path ?? process.cwd());
-    applyRegistryEnv(argv.project, path);
+    const collectionName = applyRegistryEnv(argv.project, path, argv.collection);
     const code = await runResolveCodegraphResidual(
       {
         path,
         model: argv.model,
+        ...(collectionName !== undefined ? { collectionName } : {}),
         "cache-only": Boolean(argv["cache-only"]),
         calibrate: Boolean(argv.calibrate),
         json: Boolean(argv.json),

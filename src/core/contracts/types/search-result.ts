@@ -50,4 +50,9 @@ export interface SearchResult {
   collection?: string;
   /** Federated search only: every collection whose overlapping row collapsed into this one, first-seen order. */
   collections?: string[];
+  /**
+   * Federated search only (bd tea-rags-mcp-bp46g.7): the answering collection
+   * is an orphan — registered, no longer declared; its files route to main.
+   */
+  orphan?: true;
 }

@@ -41,7 +41,10 @@ import { EnrichmentCoordinator } from "../../../domains/ingest/pipeline/enrichme
 import { InlineEnrichmentExecutor } from "../../../domains/ingest/pipeline/enrichment/executor/index.js";
 import { EnrichmentRecovery } from "../../../domains/ingest/pipeline/enrichment/recovery.js";
 import type { DeletionConfig } from "../../../domains/ingest/sync/deletion/strategy.js";
-import type { CollectionFootprintFactory } from "../../../domains/maintenance/footprint/index.js";
+import type {
+  CollectionFootprintFactory,
+  CollectionFootprintPurger,
+} from "../../../domains/maintenance/footprint/index.js";
 import type { CollectionRegistry } from "../../../domains/maintenance/registry/index.js";
 import type { ResidualCalibrationReport } from "../../../domains/trajectory/codegraph/residual/residual-calibration.js";
 import type { ResidualPassMode, ResidualPassReport } from "../../../domains/trajectory/codegraph/residual/types.js";
@@ -62,7 +65,7 @@ import { createPathCollectionResolver, type PathCollectionResolver } from "../co
 import { enrichmentAlgorithmVersions } from "../composition.js";
 import { createCodegraphPayloadHealRunner } from "../infra/codegraph-payload-heal-runner.js";
 import { createIngestDependencies } from "../ingest-dependencies.js";
-import { IndexingOps, type IndexDriftConsumptionResetter } from "../ops/indexing-ops.js";
+import { IndexingOps, type IndexDriftConsumptionResetter, type ResidualRunOptions } from "../ops/indexing-ops.js";
 import type { ResidualResolutionOps } from "../ops/residual-resolution-ops.js";
 import { WorktreeSeedOps } from "../ops/worktree-seed-ops.js";
 
@@ -176,6 +179,11 @@ export interface IngestFacadeDeps {
    */
   footprintFactory?: Pick<CollectionFootprintFactory, "build">;
   /**
+   * The footprint purge `clear` runs each sub-collection of a cleared project
+   * through (bd tea-rags-mcp-bp46g.6). Omitted → `clear` drops the parent only.
+   */
+  footprintPurger?: Pick<CollectionFootprintPurger, "purge">;
+  /**
    * Builds each run's chunker pool (bd tea-rags-mcp-bbo1h.1). Forwarded onto
    * `IngestDependencies`; omitted → every run forks a fresh `ChunkerPool`, which
    * is what the production composition does. Tests inject a factory that
@@ -232,6 +240,11 @@ export class IngestFacade {
       gitTimePeriods,
       modelGuard: deps.modelGuard,
       codegraphPool: deps.codegraphPool,
+      // A cleared project's sub-collections go through the same footprint purge
+      // `collections remove` runs (bd tea-rags-mcp-bp46g.6).
+      ...(deps.footprintPurger && deps.collectionRegistry
+        ? { childFootprintPurger: deps.footprintPurger, childCollectionRegistry: deps.collectionRegistry }
+        : {}),
       ...(deps.residualResolution ? { residualResolution: deps.residualResolution } : {}),
       // The residual pass lands after the run's own heal; the same runner heals what it moved.
       ...(codegraphHeal ? { codegraphHeal } : {}),
@@ -298,7 +311,7 @@ export class IngestFacade {
   async resolveCodegraphResidual(
     path: string,
     model: string,
-    options?: { mode?: ResidualPassMode; onProgress?: ProgressCallback },
+    options?: ResidualRunOptions & { mode?: ResidualPassMode },
   ): Promise<ResidualPassReport> {
     return this.indexingOps.resolveResidual(path, model, options);
   }
@@ -307,7 +320,7 @@ export class IngestFacade {
   async calibrateCodegraphResidual(
     path: string,
     model: string,
-    options?: { onProgress?: ProgressCallback },
+    options?: ResidualRunOptions,
   ): Promise<ResidualCalibrationReport> {
     return this.indexingOps.calibrateResidual(path, model, options);
   }

@@ -168,6 +168,9 @@ function mergedResponse(
     target: { project: target.project, collection: target.collection },
     rows: response.results,
   }));
+  const orphanTargets = new Set(
+    answered.filter(({ target }) => target.orphan).map(({ target }) => `${target.project}\0${target.collection}`),
+  );
   const results = mergeFederatedLists(lists, locateRow, limit).map(
     ({ row, project, collection, collections, fusedScore }) => ({
       ...row,
@@ -175,6 +178,8 @@ function mergedResponse(
       project,
       collection,
       collections,
+      // The answering collection is undeclared — its files route to main (bd tea-rags-mcp-bp46g.7).
+      ...(orphanTargets.has(`${project}\0${collection}`) ? { orphan: true as const } : {}),
     }),
   );
   const first = answered[0]?.response;

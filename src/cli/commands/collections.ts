@@ -14,6 +14,7 @@ import {
   CollectionsYamlEditor,
   ProjectConfigDir,
   suggestCollections,
+  withCollectionEnvDefaults,
   type CollectionRegistry,
   type CollectionSuggestion,
 } from "../../core/api/index.js";
@@ -245,8 +246,11 @@ function printSuggestions(alias: string, suggestions: CollectionSuggestion[]): v
     if (s.exclude.length > 0) process.stdout.write(`  ${c.dim("exclude:".padEnd(9))} ${s.exclude.join(" ")}\n`);
     process.stdout.write(`  ${c.dim("model:".padEnd(9))} ${s.model} ${c.dim(`(${s.rule})`)}\n`);
     const globs = (flag: string, values: string[]): string => values.map((v) => ` --${flag} '${v}'`).join("");
+    const envFlags = Object.entries(withCollectionEnvDefaults(s.type, {}))
+      .map(([key, value]) => ` --env ${key}=${value}`)
+      .join("");
     process.stdout.write(
-      `  ${c.dim("add:".padEnd(9))} tea-rags collections add ${alias} ${s.name} --type ${s.type} --description '${s.description}'${globs("include", s.include)}${globs("exclude", s.exclude)}\n`,
+      `  ${c.dim("add:".padEnd(9))} tea-rags collections add ${alias} ${s.name} --type ${s.type} --description '${s.description}'${globs("include", s.include)}${globs("exclude", s.exclude)}${envFlags}\n`,
     );
   }
 }
@@ -255,14 +259,15 @@ export function runCollectionsAdd(args: CollectionsAddArgs): void {
   try {
     const { registry } = newOps();
     const address = resolveProject(registry, args.project);
-    const env = args.env && args.env.length > 0 ? parseEnvAssignments(args.env) : undefined;
+    // A docs collection declares codegraph off unless --env sets it (bd tea-rags-mcp-bp46g.11).
+    const env = withCollectionEnvDefaults(args.type, args.env ? parseEnvAssignments(args.env) : {});
     const result = new CollectionsYamlEditor(address.root).add({
       name: args.name,
       description: args.description,
       type: args.type,
       include: args.include,
       ...(args.exclude ? { exclude: args.exclude } : {}),
-      ...(env ? { env } : {}),
+      ...(Object.keys(env).length > 0 ? { env } : {}),
     });
     const next = `tea-rags index-codebase --project ${address.alias} --collection ${args.name}`;
     if (args.json) {

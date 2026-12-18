@@ -211,13 +211,14 @@ export function resolveSearchTargets(
   registry: RegistryLookup,
   groups: ProjectGroupLookup,
   input: SearchTargetInput,
+  declaredCollectionsOf?: DeclaredCollectionsReader,
 ): SearchTargetResolution {
   const { group, collection } = input;
   if (group !== undefined) {
     if (input.project !== undefined || input.path !== undefined) {
       throw new InvalidParameterError("group", "group excludes project and path (one or a list)");
     }
-    return groupSearchTargets(registry, groups, group, collection);
+    return groupSearchTargets(registry, groups, group, collection, declaredCollectionsOf);
   }
   const projects = addressListOf("project", input.project);
   const paths = addressListOf("path", input.path);
@@ -225,12 +226,16 @@ export function resolveSearchTargets(
     if (paths !== undefined) {
       throw new InvalidParameterError("path", "a project list excludes path — each project is read at its root");
     }
-    return projectListSearchTargets(registry, projects, collection);
+    return projectListSearchTargets(registry, projects, collection, declaredCollectionsOf);
   }
   if (paths !== undefined && paths.length > 1) {
-    return pathListSearchTargets(registry, paths, collection, projects?.[0]);
+    return pathListSearchTargets(registry, paths, collection, projects?.[0], declaredCollectionsOf);
   }
-  return singleProjectSearchTargets(registry, { project: projects?.[0], path: paths?.[0], collection });
+  return singleProjectSearchTargets(
+    registry,
+    { project: projects?.[0], path: paths?.[0], collection },
+    declaredCollectionsOf,
+  );
 }
 
 /** One addressing field as a list; an empty list addresses nothing and is refused. */
@@ -253,11 +258,12 @@ function projectListSearchTargets(
   registry: RegistryLookup,
   aliases: readonly string[],
   collection: CollectionSelector | undefined,
+  declaredCollectionsOf?: DeclaredCollectionsReader,
 ): SearchTargetResolution {
   const targets = aliases.flatMap((alias) => {
     const entry = registry.findByName(alias);
     if (!entry) throw new ProjectNotRegisteredError(alias, registeredAliases(registry));
-    return projectSearchTargets(registry, entry, collection, false);
+    return projectSearchTargets(registry, entry, collection, false, declaredCollectionsOf);
   });
   return { kind: "federated", targets: distinctSearchTargets(targets), degraded: [] };
 }
@@ -272,6 +278,7 @@ function pathListSearchTargets(
   paths: readonly string[],
   collection: CollectionSelector | undefined,
   project: string | undefined,
+  declaredCollectionsOf?: DeclaredCollectionsReader,
 ): SearchTargetResolution {
   // With one `project` the paths are trees of that project — single addressing
   // (project picks the index, path the tree), once per tree.
@@ -282,7 +289,10 @@ function pathListSearchTargets(
     if (!entry) {
       throw new InvalidParameterError("path", `no registered project at '${workingTreePath}' — a path list needs one`);
     }
-    return projectSearchTargets(registry, entry, collection, false).map((target) => ({ ...target, workingTreePath }));
+    return projectSearchTargets(registry, entry, collection, false, declaredCollectionsOf).map((target) => ({
+      ...target,
+      workingTreePath,
+    }));
   });
   return { kind: "federated", targets: distinctSearchTargets(targets), degraded: [] };
 }
@@ -302,9 +312,15 @@ function distinctSearchTargets(targets: readonly FederatedSearchTarget[]): Feder
 function singleProjectSearchTargets(
   registry: RegistryLookup,
   input: { project?: string; path?: string; collection?: CollectionSelector },
+  declaredCollectionsOf?: DeclaredCollectionsReader,
 ): SearchTargetResolution {
   const { project, path, collection } = input;
-  if (collection === undefined || isSingleCollectionName(collection)) {
+  if (collection === undefined) return { kind: "single", input: { project, path, collection } };
+  if (isSingleCollectionName(collection)) {
+    // A named orphan still resolves (read it before purging), as a one-target
+    // federation so its rows carry `orphan: true` (bd tea-rags-mcp-bp46g.7).
+    const orphan = namedOrphanTargetOf(registry, { project, path }, collection, declaredCollectionsOf);
+    if (orphan) return { kind: "federated", targets: [orphan], degraded: [] };
     return { kind: "single", input: { project, path, collection } };
   }
   if (project === undefined && path === undefined) {
@@ -315,7 +331,26 @@ function singleProjectSearchTargets(
     if (project !== undefined) throw new ProjectNotRegisteredError(project, registeredAliases(registry));
     throw new InvalidParameterError("path", `no registered project at '${path}' — a list or * needs one`);
   }
-  return { kind: "federated", targets: projectSearchTargets(registry, parent, collection, true), degraded: [] };
+  return {
+    kind: "federated",
+    targets: projectSearchTargets(registry, parent, collection, true, declaredCollectionsOf),
+    degraded: [],
+  };
+}
+
+/** The orphan target `name` addresses next to `address`, or undefined when it is no registered orphan. */
+function namedOrphanTargetOf(
+  registry: RegistryLookup,
+  address: { project?: string; path?: string },
+  name: string,
+  declaredCollectionsOf: DeclaredCollectionsReader | undefined,
+): FederatedSearchTarget | undefined {
+  if (declaredCollectionsOf === undefined || name === MAIN_COLLECTION_NAME) return undefined;
+  const parent = addressedProjectEntry(registry, address);
+  if (!parent) return undefined;
+  const child = childrenOfParent(registry, parent).find((entry) => entry.childName === name);
+  if (!child || !orphanPredicateOf(parent, declaredCollectionsOf)(child)) return undefined;
+  return { ...searchTargetOf(parent, child, true), orphan: true };
 }
 
 function isSingleCollectionName(collection: CollectionSelector): collection is string {
@@ -353,25 +388,56 @@ function projectSearchTargets(
   parent: CollectionEntry,
   collection: CollectionSelector | undefined,
   requireDeclared: boolean,
+  declaredCollectionsOf?: DeclaredCollectionsReader,
 ): FederatedSearchTarget[] {
   if (collection === undefined) return [searchTargetOf(parent, parent, false)];
+  const isOrphan = orphanPredicateOf(parent, declaredCollectionsOf);
   if (collection === ALL_COLLECTIONS_SELECTOR) {
-    return [parent, ...childrenOfParent(registry, parent)].map((entry) => searchTargetOf(parent, entry, false));
+    // An orphan receives no files any more — they route to main — so `*` and
+    // the type-pruned fan-out built on it leave it out (bd tea-rags-mcp-bp46g.7).
+    return [parent, ...childrenOfParent(registry, parent).filter((child) => !isOrphan(child))].map((entry) =>
+      searchTargetOf(parent, entry, false),
+    );
   }
   const names = typeof collection === "string" ? [collection] : collection;
   const targets: FederatedSearchTarget[] = [];
+  const pushNamed = (entry: CollectionEntry): void => {
+    const target = searchTargetOf(parent, entry, true);
+    targets.push(isOrphan(entry) ? { ...target, orphan: true } : target);
+  };
   for (const name of names) {
     if (requireDeclared) {
-      targets.push(searchTargetOf(parent, subCollectionEntry(registry, parent, name), true));
+      pushNamed(subCollectionEntry(registry, parent, name));
       continue;
     }
     const declared =
       name === MAIN_COLLECTION_NAME
         ? parent
         : childrenOfParent(registry, parent).find((child) => child.childName === name);
-    if (declared) targets.push(searchTargetOf(parent, declared, true));
+    if (declared) pushNamed(declared);
   }
   return targets;
+}
+
+/**
+ * Reads the sub-collection names a project root's collections.yml declares;
+ * undefined when the root's declaration cannot be read (every child counts as declared).
+ */
+export type DeclaredCollectionsReader = (root: string) => ReadonlySet<string> | undefined;
+
+/**
+ * Whether a registered child of `parent` is an orphan — registered but no longer
+ * declared, the rule `ProjectCollectionsStatusOps#statusOf` reports orphans by.
+ * No reader, or an unreadable declaration → nothing is an orphan.
+ */
+function orphanPredicateOf(
+  parent: CollectionEntry,
+  declaredCollectionsOf: DeclaredCollectionsReader | undefined,
+): (entry: CollectionEntry) => boolean {
+  const declared = declaredCollectionsOf?.(parent.path);
+  if (declared === undefined) return () => false;
+  return (entry) =>
+    entry.parent === parent.collectionName && entry.childName !== undefined && !declared.has(entry.childName);
 }
 
 function groupSearchTargets(
@@ -379,6 +445,7 @@ function groupSearchTargets(
   groups: ProjectGroupLookup,
   group: string,
   collection: CollectionSelector | undefined,
+  declaredCollectionsOf?: DeclaredCollectionsReader,
 ): SearchTargetResolution {
   const members = groups.groupMembers(group);
   if (members === null) {
@@ -401,7 +468,7 @@ function groupSearchTargets(
       });
       continue;
     }
-    targets.push(...projectSearchTargets(registry, member, collection, false));
+    targets.push(...projectSearchTargets(registry, member, collection, false, declaredCollectionsOf));
   }
   return { kind: "federated", targets, degraded };
 }

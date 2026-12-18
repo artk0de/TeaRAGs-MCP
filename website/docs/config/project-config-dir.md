@@ -290,11 +290,15 @@ tea-rags collections remove <alias> <name> [--keep-data]
 
   Each proposal carries a type, an include set, a suggested embedding model and
   the reason for it. A proposal whose name or include set matches a declared
-  collection is dropped. `suggest` writes nothing.
+  collection is dropped. `suggest` writes nothing. The printed `add` command of
+  a `docs` or `agent-docs` proposal carries `--env CODEGRAPH_ENABLED=false`.
 
 - `add` appends the declaration with its comments intact (`--type`,
-  `--description`, `--include`, repeatable `--exclude`, `--env K=V`), then
-  prints the follow-up command
+  `--description`, `--include`, repeatable `--exclude`, `--env K=V`). A
+  `--type docs` declaration gets `CODEGRAPH_ENABLED: "false"` in its `env`,
+  because Markdown has no call graph to build; pass
+  `--env CODEGRAPH_ENABLED=true` to keep codegraph on. It then prints the
+  follow-up command
   `tea-rags index-codebase --project <alias> --collection <name>`. It does not
   index. It never writes `collections.local.yml`.
 - `remove` deletes the declaration, then purges the collection's index data

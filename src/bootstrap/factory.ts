@@ -39,6 +39,7 @@ import {
   ChunkerPool,
   CODEGRAPH_LANGUAGE_BY_EXTENSION,
   CollectionFootprintFactory,
+  CollectionFootprintPurger,
   collectionHoldsCodegraphData,
   CollectionIndexingLock,
   CollectionRegistry,
@@ -1337,6 +1338,21 @@ interface IngestSliceDeps {
    * codegraph handles it wraps.
    */
   footprintFactory: CollectionFootprintFactory;
+  /** The purge `clear_index` runs a cleared project's sub-collections through (bd tea-rags-mcp-bp46g.6). */
+  footprintPurger: CollectionFootprintPurger;
+}
+
+/**
+ * The sub-collection names `root`'s collections.yml declares (bd
+ * tea-rags-mcp-bp46g.7). An unreadable declaration answers undefined, so a
+ * broken file never hides a collection from search.
+ */
+function readDeclaredCollectionNames(root: string): ReadonlySet<string> | undefined {
+  try {
+    return new Set(new ProjectConfigDir(root).readCollections().collections.map((declaration) => declaration.name));
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -1460,6 +1476,7 @@ export async function createIngestFacade(
     enrichmentExecutor: shared.enrichmentExecutor,
     declaredTestFileFinder: createDeclaredTestFileFinder(facadeComposition.languageFactory),
     footprintFactory: shared.footprintFactory,
+    footprintPurger: shared.footprintPurger,
     healthCheckRetryAttempts: zodConfig.embedding.tune.healthCheckRetryAttempts,
     healthCheckRetryDelayMs: zodConfig.embedding.tune.healthCheckRetryDelayMs,
     // Managed pool provisioning state for infraHealth (bd tea-rags-mcp-lfs8e.8).
@@ -2264,15 +2281,16 @@ async function createIngestSection(deps: {
   const residualVerdictRootDir = zodConfig.codegraph
     ? resolveCodegraphRootDir(zodConfig.codegraph, config.paths.appData)
     : config.paths.appData;
+  const footprintPool =
+    codegraphContext?.pool ??
+    new GraphDbClientPool({
+      rootDir: config.paths.appData,
+      symbolTableFactory: () => new InMemoryGlobalSymbolTable(),
+      applyMigrations: createDatabaseMigrationApplier(),
+    });
   const footprintFactory = new CollectionFootprintFactory({
     qdrant: infra.qdrant,
-    pool:
-      codegraphContext?.pool ??
-      new GraphDbClientPool({
-        rootDir: config.paths.appData,
-        symbolTableFactory: () => new InMemoryGlobalSymbolTable(),
-        applyMigrations: createDatabaseMigrationApplier(),
-      }),
+    pool: footprintPool,
     statsCache,
     snapshotBaseDir: config.paths.snapshots,
     // Wire the ingest-owned per-collection stores into the footprint via DIP —
@@ -2309,6 +2327,14 @@ async function createIngestSection(deps: {
     reranker: composition.reranker,
     driftReporter,
     footprintFactory,
+    // The saga `collections remove` runs, over this process's own pool, so a
+    // cleared project's children leave nothing behind (bd tea-rags-mcp-bp46g.6).
+    footprintPurger: new CollectionFootprintPurger({
+      qdrant: infra.qdrant,
+      footprintFactory,
+      listCodegraphDbs: (base) => footprintPool.listCollectionGenerationNames(base),
+      registry: collectionRegistry,
+    }),
   };
   const ingest = await createIngestFacade(zodConfig, config, ingestSlice);
 
@@ -2408,6 +2434,8 @@ function createExploreSection(deps: {
     collectionRegistry,
     // federated search over a project group (bd tea-rags-mcp-a9b3)
     projectGroups: collectionRegistry,
+    // `*` skips registered children collections.yml no longer declares (bd tea-rags-mcp-bp46g.7).
+    declaredCollectionsOf: readDeclaredCollectionNames,
     statsCache,
     payloadSignals: composition.allPayloadSignalDescriptors,
     essentialKeys: essentialTrajectoryFields,

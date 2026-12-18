@@ -25,7 +25,7 @@ import type { IndexCollectionRun } from "../../../contracts/types/collection-run
 import type { LanguageCodeVersions } from "../../../contracts/types/language.js";
 import type { LlamaServerPoolHealthReader } from "../../../contracts/types/llama-server-pool-health.js";
 import type { ChunkSetBumpScopes, RechunkFileSelector } from "../../../contracts/types/rechunk.js";
-import type { CollectionRegistryPort } from "../../../contracts/types/registry.js";
+import type { CollectionEntry, CollectionRegistryPort } from "../../../contracts/types/registry.js";
 import type { StatsAccumulatorDescriptor } from "../../../contracts/types/stats-accumulator.js";
 import type { PayloadSignalDescriptor, ScoreBackground } from "../../../contracts/types/trajectory.js";
 import type { WorktreeSeedReport } from "../../../contracts/types/worktree.js";
@@ -65,10 +65,13 @@ import {
 import { pipelineLog } from "../../../domains/ingest/pipeline/infra/debug-log/index.js";
 import { StatusModule } from "../../../domains/ingest/pipeline/status-module.js";
 import { advanceChunkSetStamp } from "../../../domains/maintenance/drift/index.js";
+import type { CollectionFootprintPurger } from "../../../domains/maintenance/footprint/index.js";
+import { childEntriesOf } from "../../../domains/maintenance/registry/index.js";
 import type { WorktreeSeedBuildIdentity } from "../../../domains/maintenance/worktree/index.js";
 import type { ResidualCalibrationReport } from "../../../domains/trajectory/codegraph/residual/residual-calibration.js";
 import type { ResidualPassMode, ResidualPassReport } from "../../../domains/trajectory/codegraph/residual/types.js";
 import { isDebug } from "../../../primitives/diagnostics/index.js";
+import { collectionAliasOfRegistryEntry } from "../../../primitives/ids/index.js";
 import { computeScoreBackground } from "../../../primitives/math/index.js";
 import type {
   ChangeStats,
@@ -125,6 +128,15 @@ export interface IndexingOpsDeps {
    * collection so codegraph state does not outlive its parent index.
    */
   codegraphPool?: GraphDbClientPool;
+  /**
+   * Footprint purge `clear` runs every sub-collection of the cleared project
+   * through (bd tea-rags-mcp-bp46g.6) — the saga `collections remove` and
+   * `projects unregister --purge` use, so a child leaves nothing behind.
+   * Omitted (or no `childCollectionRegistry`) → `clear` drops the parent only.
+   */
+  childFootprintPurger?: Pick<CollectionFootprintPurger, "purge">;
+  /** Where `clear` finds the cleared project's children and drops their entries. */
+  childCollectionRegistry?: { list: () => CollectionEntry[]; remove: (collectionName: string) => boolean };
   /**
    * Attempts for the pre-indexing embedding health probe. The probe can be
    * starved of an event-loop tick by a busy synchronous burst and time out
@@ -310,6 +322,16 @@ export interface CodegraphEnabledStamper {
  * names its collection — several share one path — so no branch may re-resolve
  * it from the path.
  */
+/** Options a residual pass and its calibration share. */
+export interface ResidualRunOptions {
+  onProgress?: ProgressCallback;
+  /**
+   * The registry name of the collection to run on — a sub-collection resolved by
+   * the caller (bd tea-rags-mcp-bp46g.10). Omitted → the collection the path resolves to.
+   */
+  collectionName?: string;
+}
+
 interface IndexRunTarget {
   path: string;
   collectionName: CollectionAlias;
@@ -332,6 +354,8 @@ export class IndexingOps {
   private readonly gitTimePeriods?: { fileMonths: number; chunkMonths: number };
   private readonly modelGuard?: EmbeddingModelGuardPort;
   private readonly codegraphPool?: GraphDbClientPool;
+  private readonly childFootprintPurger?: Pick<CollectionFootprintPurger, "purge">;
+  private readonly childCollectionRegistry?: IndexingOpsDeps["childCollectionRegistry"];
   /** The last residual pass per collection, reported on its status. */
   private readonly residualReports = new Map<string, ResidualPassReport>();
   private readonly healthCheckRetryAttempts: number;
@@ -395,6 +419,8 @@ export class IndexingOps {
     this.gitTimePeriods = deps.gitTimePeriods;
     this.modelGuard = deps.modelGuard;
     this.codegraphPool = deps.codegraphPool;
+    this.childFootprintPurger = deps.childFootprintPurger;
+    this.childCollectionRegistry = deps.childCollectionRegistry;
     this.healthCheckRetryAttempts = deps.healthCheckRetryAttempts ?? DEFAULT_HEALTH_CHECK_RETRY_ATTEMPTS;
     this.healthCheckRetryDelayMs = deps.healthCheckRetryDelayMs ?? DEFAULT_HEALTH_CHECK_RETRY_DELAY_MS;
     // The coordinator's provider list IS the running composition's — bootstrap
@@ -503,6 +529,12 @@ export class IndexingOps {
     }
     if (record === undefined || record.recordedAtMs < startedAtMs) return stats;
     return { ...stats, rustcDriver: record.status };
+  }
+
+  /** A residual pass's target: the named collection (`--collection`), else the path's own. */
+  private async residualRunTarget(path: string, collectionName: string | undefined): Promise<IndexRunTarget> {
+    if (collectionName === undefined) return this.resolveRunTarget(path, undefined);
+    return { path, collectionName: collectionAliasOfRegistryEntry({ collectionName }) };
   }
 
   /**
@@ -856,7 +888,7 @@ export class IndexingOps {
   async resolveResidual(
     path: string,
     model: string,
-    options: { mode?: ResidualPassMode; onProgress?: ProgressCallback } = {},
+    options: ResidualRunOptions & { mode?: ResidualPassMode } = {},
   ): Promise<ResidualPassReport> {
     const mode = options.mode ?? "ask";
     if (!this.residualResolution) {
@@ -865,7 +897,7 @@ export class IndexingOps {
     this.assertProcessBuildCurrent();
     const projectRoot = await validatePath(path);
     const collectionName = await this.claimCollectionForIndexing(
-      await this.resolveRunTarget(path, undefined),
+      await this.residualRunTarget(path, options.collectionName),
       undefined,
     );
     try {
@@ -892,7 +924,7 @@ export class IndexingOps {
   async calibrateResidual(
     path: string,
     model: string,
-    options: { onProgress?: ProgressCallback } = {},
+    options: ResidualRunOptions = {},
   ): Promise<ResidualCalibrationReport> {
     if (!this.residualResolution?.calibrate) {
       return skippedCalibrationReport("codegraph is disabled (CODEGRAPH_ENABLED=false)");
@@ -900,7 +932,7 @@ export class IndexingOps {
     this.assertProcessBuildCurrent();
     const projectRoot = await validatePath(path);
     const collectionName = await this.claimCollectionForIndexing(
-      await this.resolveRunTarget(path, undefined),
+      await this.residualRunTarget(path, options.collectionName),
       undefined,
     );
     try {
@@ -1114,6 +1146,23 @@ export class IndexingOps {
       for (const physicalCollectionName of this.codegraphPool.listCollectionGenerationNames(aliasCollectionName)) {
         await this.codegraphPool.removeCollection(physicalCollectionName);
       }
+    }
+    await this.clearChildCollections(aliasCollectionName);
+  }
+
+  /**
+   * A project's sub-collections go with it (bd tea-rags-mcp-bp46g.6): each
+   * child is purged through the footprint saga — Qdrant generations, codegraph
+   * databases, per-collection stores — and its registry entry dropped, as
+   * `collections remove` does for one child.
+   */
+  private async clearChildCollections(parentCollectionName: string): Promise<void> {
+    const purger = this.childFootprintPurger;
+    const registry = this.childCollectionRegistry;
+    if (!purger || !registry) return;
+    for (const child of childEntriesOf(registry.list(), parentCollectionName)) {
+      await purger.purge({ logicalName: child.collectionName, ...(child.path ? { path: child.path } : {}) });
+      registry.remove(child.collectionName);
     }
   }
 
