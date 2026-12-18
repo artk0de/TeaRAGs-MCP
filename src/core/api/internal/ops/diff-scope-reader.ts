@@ -184,6 +184,32 @@ export async function readDiffScope(workTree: string | undefined, req: DiffScope
 }
 
 /**
+ * The part of a read change one collection owns (bd tea-rags-mcp-bp46g.1): the
+ * reviewed files `admits` keeps, with their ranges, non-production marks and
+ * moves. `touchedFiles` and `diffCommits` stay whole — a partner another
+ * collection owns is still in the change, never missing — and `notices` are
+ * the whole read's, reported once by the caller rather than per part.
+ */
+export function narrowDiffScope(scope: DiffScopeRead, admits: (relPath: string) => boolean): DiffScopeRead {
+  const files = scope.files.filter((relPath) => admits(relPath));
+  const wholeFiles = files.filter((relPath) => scope.addedRanges.get(relPath) === WHOLE_FILE).length;
+  const renamedFrom = scope.renamedFrom
+    ? new Map([...scope.renamedFrom].filter(([relPath]) => admits(relPath)))
+    : undefined;
+  const { renamedFrom: _whole, ...rest } = scope;
+  return {
+    ...rest,
+    notices: [],
+    changedFiles: files.length - wholeFiles,
+    wholeFiles,
+    files,
+    addedRanges: new Map([...scope.addedRanges].filter(([relPath]) => admits(relPath))),
+    nonProduction: new Set([...scope.nonProduction].filter((relPath) => admits(relPath))),
+    ...(renamedFrom !== undefined && renamedFrom.size > 0 ? { renamedFrom } : {}),
+  };
+}
+
+/**
  * The evidence corpus's lag behind the tree the answer is about (lexicon
  * friction F2): the registry's `indexedCommit` (stamped at finalize, read by
  * `CommitDriftMonitor` too) against the tree's HEAD. Undefined when either is

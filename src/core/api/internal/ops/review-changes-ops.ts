@@ -28,6 +28,7 @@ import type { RegistryLookup } from "../../../contracts/types/registry.js";
 import type { WorkingTree } from "../../../contracts/types/working-tree.js";
 import type { WorkingTreeOverlay } from "../../../domains/explore/index.js";
 import { resolvePhysicalCollection } from "../../../primitives/ids/index.js";
+import type { CollectionRouteMatcher } from "../../../primitives/paths/index.js";
 import type {
   ReviewChangesRequest,
   ReviewChangesResult,
@@ -43,7 +44,12 @@ import {
   type TreeFileTextLookup,
 } from "./architecture-facts.js";
 import { readOnce } from "./architecture-report-ops.js";
-import { readDiffScope, readTreeLag, type DiffScopeRead } from "./diff-scope-reader.js";
+import { narrowDiffScope, readDiffScope, readTreeLag, type DiffScopeRead } from "./diff-scope-reader.js";
+import {
+  mergeCollectionReviews,
+  reviewCollectionOwners,
+  type ReviewCollectionOwner,
+} from "./review-collection-partition.js";
 import type { ReviewEdgeExtractionDeps } from "./review-edge-overlay.js";
 import { hoistNotJudgedFiles } from "./review-not-judged-files.js";
 import {
@@ -151,6 +157,14 @@ export interface ReviewChangesOpsDeps {
    * tea-rags-mcp-9f0yn.10). Absent (unit wiring) → every untracked path is reviewed.
    */
   createFileFilter?: (root: string) => Promise<(relativePath: string) => boolean>;
+  /**
+   * The sub-collection route of a collection (bd tea-rags-mcp-bp46g.1) — the
+   * SAME `createWorkingTreeCollectionRoute` the working-tree overlay and the
+   * contains drill attribute files with: each changed file is judged against
+   * the collection whose route admits it. Absent (unit wiring), or a project
+   * without sub-collections → every file is judged against the addressed one.
+   */
+  collectionRoute?: (collectionName: string) => CollectionRouteMatcher | undefined;
 }
 
 export class ReviewChangesOps {
@@ -189,8 +203,69 @@ export class ReviewChangesOps {
     // read and the test-dependency read see one work tree and list it once. The
     // scope opens here so every promise the review creates — the early symbol-row
     // and production-graph reads included — is bound to it.
-    const result = await withSharedWorkTreeListings(async () => this.reviewWorkingTree(req, providers, workingTree));
+    const { collectionRoute } = this.deps;
+    const owners =
+      collectionRoute === undefined
+        ? undefined
+        : reviewCollectionOwners(this.deps.collectionRegistry, collectionRoute, workingTree.baseIndex.collectionName);
+    const result = await withSharedWorkTreeListings(async () =>
+      owners === undefined
+        ? this.reviewWorkingTree(req, providers, workingTree)
+        : this.reviewOwningCollections(req, providers, workingTree, owners),
+    );
     return view ? { ...result, workingTree: (await view).marker } : result;
+  }
+
+  /**
+   * A project with sub-collections (bd tea-rags-mcp-bp46g.1): the change is
+   * read once and each changed file judged against the collection that owns
+   * it. No `collection` → one review per owning collection, merged; an
+   * explicit `collection` → that collection's files only, the rest named in
+   * `filesInOtherCollections`.
+   */
+  private async reviewOwningCollections(
+    req: ReviewChangesRequest,
+    providers: readonly (typeof REVIEW_SECTION_PROVIDERS)[number][],
+    workingTree: WorkingTree,
+    owners: readonly ReviewCollectionOwner[],
+  ): Promise<ReviewChangesResult> {
+    const scope = await this.readReviewScope(workingTree.root || undefined, req);
+    const reviewOwner = async (owner: ReviewCollectionOwner) =>
+      this.reviewWorkingTree(
+        req,
+        providers,
+        { ...workingTree, baseIndex: { ...workingTree.baseIndex, collectionName: owner.collectionName } },
+        { scope: narrowDiffScope(scope, owner.admits), collection: owner.collectionName },
+      );
+    if (req.collection === undefined) {
+      const owning = owners.filter((owner) => scope.files.some((relPath) => owner.admits(relPath)));
+      const parts = await Promise.all(
+        (owning.length > 0 ? owning : owners.slice(0, 1)).map(async (owner) => ({
+          label: owner.label,
+          result: await reviewOwner(owner),
+        })),
+      );
+      return mergeCollectionReviews(parts, scope);
+    }
+    const addressed = workingTree.baseIndex.collectionName;
+    const own = owners.find((owner) => owner.collectionName === addressed) ?? owners[0];
+    const elsewhere = owners.flatMap((owner) => {
+      const relPaths = owner === own ? [] : scope.files.filter((relPath) => owner.admits(relPath));
+      return relPaths.length > 0 ? [{ collection: owner.label, relPaths }] : [];
+    });
+    const result = await reviewOwner(own);
+    const notices = [
+      ...scope.notices,
+      ...(elsewhere.length > 0 ? [filesInOtherCollectionsNotice(own.label, elsewhere)] : []),
+    ];
+    return {
+      ...result,
+      review: {
+        ...result.review,
+        ...(notices.length > 0 ? { notices } : {}),
+        ...(elsewhere.length > 0 ? { filesInOtherCollections: elsewhere } : {}),
+      },
+    };
   }
 
   /**
@@ -215,9 +290,10 @@ export class ReviewChangesOps {
     req: ReviewChangesRequest,
     providers: readonly (typeof REVIEW_SECTION_PROVIDERS)[number][],
     workingTree: WorkingTree,
+    owned?: { scope: DiffScopeRead; collection: string },
   ): Promise<ReviewChangesResult> {
     const { collectionName } = workingTree.baseIndex;
-    const addressing = { project: req.project, collection: req.collection, path: req.path };
+    const addressing = { project: req.project, collection: owned?.collection ?? req.collection, path: req.path };
     const workTree = workingTree.root || undefined;
     // The graph reader opens, and the index's symbol rows are read, while the
     // diff is read (bd tea-rags-mcp-nehn5): the rows do not depend on the diff.
@@ -228,7 +304,10 @@ export class ReviewChangesOps {
     // A reader that fails rejects `symbolRows` too — the review throws the
     // reader's failure below, so this branch must not surface unhandled.
     symbolRows?.catch(() => undefined);
-    const [readerOutcome, scopeOutcome] = await Promise.allSettled([reader, this.readReviewScope(workTree, req)]);
+    const [readerOutcome, scopeOutcome] = await Promise.allSettled([
+      reader,
+      owned === undefined ? this.readReviewScope(workTree, req) : owned.scope,
+    ]);
     if (scopeOutcome.status === "rejected") {
       if (readerOutcome.status === "fulfilled") {
         await symbolRows?.catch(() => undefined);
@@ -340,7 +419,7 @@ export class ReviewChangesOps {
             addressing,
             collectionName,
             windowMonths: this.deps.windowMonths,
-            diffRequest: { base: req.changes?.base, files: req.files },
+            diffRequest: { base: req.changes?.base, files: owned && req.files ? scope.files : req.files },
           });
           // Spread AFTER `built: true`: a provider that fails at run time may
           // answer its own `{ built: false, reason }`, and that verdict wins.
@@ -433,4 +512,17 @@ function toReviewTreeChunkRows(
     );
   }
   return narrowed;
+}
+
+/** The hint a collection-addressed review carries when other collections own part of the change. */
+function filesInOtherCollectionsNotice(
+  addressed: string,
+  elsewhere: readonly { collection: string; relPaths: readonly string[] }[],
+): string {
+  const count = elsewhere.reduce((sum, { relPaths }) => sum + relPaths.length, 0);
+  const names = elsewhere.map(({ collection }) => collection).join(", ");
+  return (
+    `${count} changed file(s) belong to other collections (${names}) and were not judged against ${addressed} — ` +
+    "see filesInOtherCollections; review them with that collection, or omit collection to review the whole project"
+  );
 }

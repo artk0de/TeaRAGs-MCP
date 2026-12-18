@@ -14,6 +14,13 @@ some section did not judge, ONCE, grouped by reasons:
 requested one whose substrate is missing answers `built: false` + reason —
 absence is not not-built.
 
+Sub-collections: each changed file is judged against the collection that owns
+it. No `collection` → one review per owning collection, merged; `collections` =
+`[{collection, changedFiles}]` and every merged row carries `collection`.
+`collection` given → only its files; the rest are in
+`filesInOtherCollections: [{collection, relPaths}]` — review them with that
+`collection`, never read them as clean.
+
 ## naming
 
 Verdicts on every declaration the change adds, judged against project vocabulary
