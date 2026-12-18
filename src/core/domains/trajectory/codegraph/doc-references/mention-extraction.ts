@@ -80,6 +80,53 @@ const LITERALS = new Set([
   "True",
   "False",
 ]);
+/**
+ * Builtin and stdlib type names. A doc writes them as type words (a table's
+ * type column, a signature) far more often than it names the one in-project
+ * class that happens to share the short name (`String` →
+ * `Crm::CustomFields::Types::String`), so the resolver never reaches them
+ * through a unique short name (bd tea-rags-mcp-bbkic).
+ */
+const BUILTIN_TYPE_NAMES: ReadonlySet<string> = new Set([
+  "String",
+  "Integer",
+  "Float",
+  "Number",
+  "Boolean",
+  "Bool",
+  "Array",
+  "Hash",
+  "Object",
+  "Symbol",
+  "Date",
+  "Time",
+  "DateTime",
+  "Error",
+  "Exception",
+  "Promise",
+  "Map",
+  "Set",
+  "Record",
+  "Function",
+  "Class",
+  "Module",
+  "Struct",
+  "Nil",
+  "Null",
+  "Any",
+  "Void",
+  "Never",
+  "Unknown",
+  "BigInt",
+  "Decimal",
+  "JSON",
+  "Range",
+  "Proc",
+]);
+
+/** A single-segment mention that is a builtin / stdlib type word. */
+export const isBuiltinTypeName = (mention: string): boolean => BUILTIN_TYPE_NAMES.has(mention);
+
 const CAMEL = /^[A-Z][A-Za-z0-9_]*$/u;
 const LOWER_CAMEL = /^[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*$/u;
 const SNAKE = /^_?[a-z][a-z0-9]*(?:_[a-z0-9]+)+[?!]?$|^[a-z][a-z0-9]*[?!]$/u;

@@ -7,7 +7,7 @@
 import { posix } from "node:path";
 
 import type { DocReferenceKind, DocReferenceResolution } from "../../../../contracts/types/codegraph-storage.js";
-import type { SymbolMentionShape } from "./mention-extraction.js";
+import { isBuiltinTypeName, type SymbolMentionShape } from "./mention-extraction.js";
 import type { LinkTargetKind } from "./mention-resolution.js";
 
 /** What the gates need to know about the repo beyond the reference itself. */
@@ -141,7 +141,11 @@ function receiverNamesOwner(mention: string, target: string): boolean {
  *   kept only when `recv` names the target's owner
  * - `symbol:schema-vocabulary` ✗ bare snake_case without `?`/`!` (columns,
  *   tables, enum values, event and tool names)
- * - `symbol:bare-ambiguous-local` ✓ / `symbol:bare-ambiguous` ✗
+ * - `symbol:builtin-type-local` ✓ / `symbol:builtin-type-remote` ✗ — a bare
+ *   builtin type word (`String`, `Error`; resolved only by its exact id) kept
+ *   only when the target is the one candidate under the doc's locality root
+ * - `symbol:bare-ambiguous-local` ✓ / `symbol:bare-ambiguous` ✗ (an id defined
+ *   in several files is ambiguous too)
  * - `symbol:bare-embedded-domain` ✓ / `symbol:bare-embedded-remote` ✗ — a bare
  *   name in a doc embedded in a code tree that resolves outside that tree, kept
  *   only when the target shares the tree's domain segment
@@ -190,6 +194,9 @@ export function acceptDocReference(edge: DocReferenceGateInput, context: DocRefe
   }
   if (!BARE_SHAPES.has(shape)) return verdict(true, "bare");
   if (shape === "snake" && !/[?!]$/u.test(edge.mention)) return verdict(false, "schema-vocabulary");
+  if (isBuiltinTypeName(edge.mention)) {
+    return targetIsUniquelyLocal() ? verdict(true, "builtin-type-local") : verdict(false, "builtin-type-remote");
+  }
   if (edge.resolution === "ambiguous") {
     return targetIsUniquelyLocal() ? verdict(true, "bare-ambiguous-local") : verdict(false, "bare-ambiguous");
   }

@@ -9,9 +9,11 @@
 import type { DocReferenceResolution } from "../../../src/core/contracts/types/codegraph-storage.js";
 import {
   acceptDocReference as acceptGateInput,
+  extractSymbolMentions,
   type DocReferenceContext,
   type DocReferenceVerdict,
   type LinkTargetKind,
+  type SymbolMentionIndex,
   type SymbolMentionShape,
 } from "../../../src/core/domains/trajectory/codegraph/doc-references/index.js";
 
@@ -278,13 +280,20 @@ export function scoreLabelledDocEdges(rows: readonly LabelledDocEdgeRow[], pool?
 const MENTION_SHAPES = new Set<unknown>(["qualified", "member", "camel", "lowerCamel", "snake", "dotted-tail"]);
 const isMentionShape = (value: unknown): value is SymbolMentionShape => MENTION_SHAPES.has(value);
 
+const isStringList = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === "string");
+
 /**
  * The production gates (`acceptDocReference` in `doc-references/acceptance.ts`,
- * whose JSDoc lists every rule) applied to a spike edge record. The record
+ * whose JSDoc lists every rule) applied to a spike edge record. A spike record
  * carries the candidate count but not every candidate path, so the ambiguous
- * locality gates judge the chosen candidate alone, as GATES.md describes.
+ * locality gates judge the chosen candidate alone, as GATES.md describes; a
+ * record re-resolved by {@link reresolveSymbolEdge} carries `candidatePaths`
+ * and is judged as production judges it. A record marked `unresolved` (its
+ * mention no longer resolves) is dropped by `symbol:unresolved`.
  */
 export function acceptDocReference(edge: DocEdge, context: DocReferenceContext): DocReferenceVerdict {
+  if (edge.unresolved === true) return { accepted: false, rule: `${edge.kind}:unresolved` };
   return acceptGateInput(
     {
       kind: edge.kind,
@@ -296,9 +305,53 @@ export function acceptDocReference(edge: DocEdge, context: DocReferenceContext):
       resolution: edge.resolution,
       shape: isMentionShape(edge.shape) ? edge.shape : undefined,
       matchedPart: edge.matchedPart === "owner" || edge.matchedPart === "full" ? edge.matchedPart : undefined,
+      ...(isStringList(edge.candidatePaths) ? { candidatePaths: edge.candidatePaths } : {}),
     },
     context,
   );
+}
+
+export type DocEdgeReresolutionOutcome = "same" | "reclassified" | "retargeted" | "unresolved" | "no-section";
+
+/**
+ * A spike symbol edge resolved again, by the production resolver, against
+ * `symbols` — the mention re-read from the section text so its shape and
+ * normalised name are the extractor's. `edge: null` when the mention no longer
+ * resolves; the record unchanged (`no-section`) when the section text or the
+ * mention in it is missing. Link edges pass through untouched.
+ */
+export function reresolveSymbolEdge(
+  edge: DocEdge,
+  sectionText: string | undefined,
+  symbols: SymbolMentionIndex,
+): { outcome: DocEdgeReresolutionOutcome; edge: DocEdge | null } {
+  if (edge.kind !== "symbol") return { outcome: "same", edge };
+  const mention =
+    sectionText === undefined ? undefined : extractSymbolMentions(sectionText).find((m) => m.raw === edge.mention);
+  if (mention === undefined) return { outcome: "no-section", edge };
+  const verdict = symbols.resolve(mention.mention, mention.shape, edge.sourcePath);
+  if (verdict === null) return { outcome: "unresolved", edge: null };
+  // A symbol id is unique per file only: the same id in another file is another target.
+  const retargeted = verdict.target !== edge.target || verdict.targetPath !== edge.targetPath;
+  const outcome: DocEdgeReresolutionOutcome = retargeted
+    ? "retargeted"
+    : verdict.resolution !== edge.resolution
+      ? "reclassified"
+      : "same";
+  return {
+    outcome,
+    edge: {
+      ...edge,
+      shape: mention.shape,
+      target: verdict.target,
+      targetPath: verdict.targetPath,
+      targetLine: verdict.targetLine,
+      candidates: verdict.candidates,
+      resolution: verdict.resolution,
+      matchedPart: verdict.matchedPart,
+      candidatePaths: verdict.candidatePaths,
+    },
+  };
 }
 
 // ---------------------------------------------------------------------------

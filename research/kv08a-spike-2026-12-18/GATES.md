@@ -149,6 +149,72 @@ drops are both the gates removing edges that were wrong:
   whose bare identifiers resolve to production or sibling-fork code, 1/6
   correct.
 
+## Revision 3: short-name precision (bd tea-rags-mcp-bbkic)
+
+Measured 2026-12-19. Two live misses on taxdome motivated it: a bare `Firm`
+resolved `exact` to a TypeScript prototype model while a Ruby model has the same
+id, and a bare `String` from a type column resolved `unique-name` to the one
+in-project class with that short name. The rules:
+
+- **B1, id collision.** A symbol id is unique per file. An id defined in several
+  files is `ambiguous`, with every file as a candidate, and the ambiguous
+  locality gates decide. The index now counts definitions, one per id and file,
+  so a suffix or short-name hit on such an id is ambiguous as well.
+- **B2, builtin type words.** A bare single-segment mention in one constant set
+  (`String`, `Integer`, `Error`, `Promise`, `JSON`, …; `isBuiltinTypeName`)
+  never resolves through a unique short name. It resolves only by its exact id
+  and is kept only when the target is the one candidate under the doc's locality
+  root (`symbol:builtin-type-local` / `symbol:builtin-type-remote`).
+- **B3, unanchored bare members (not adopted).** A bare name whose only
+  resolution is a unique short name to a member (`Owner#m`, `Owner.m`) kept only
+  when the same section names the owner's short name, the target file's stem or
+  a directory of its path.
+
+**Method.** `rescore --reresolve <alias>` re-reads each symbol mention from the
+pool's section text and resolves it again, with the current production resolver,
+against the project's current symbol table, then gates it with every candidate
+path. Before and after run the same procedure on the same pool, so the
+comparison is free of index drift. A labelled row whose target changed (another
+id, or the same id in another file) is excluded, because its label judged the
+old target. tea-rags used a fresh pool extracted from the index (20418 doc→code
+edges); taxdome used the spike's pool and the same 120-row samples as above.
+"Before" is revision 2 with candidate-path uniqueness applied, so its numbers
+sit slightly off the acceptance table above.
+
+| Corpus   | Rules    | Kept pool | Kept labelled | Pool-weighted | Doc files ≥1 code edge | Sections ≥1 code edge |
+| -------- | -------- | --------- | ------------- | ------------- | ---------------------- | --------------------- |
+| tea-rags | before   | 17872     | 95/97         | 97.69%        | 518/777 (66.7%)        | 46.8%                 |
+| tea-rags | B1+B2    | 17669     | 94/96         | 97.67%        | 518/777 (66.7%)        | 46.7%                 |
+| tea-rags | B1+B2+B3 | 17420     | 93/95         | 97.65%        | 512/777 (65.9%)        | 46.0%                 |
+| taxdome  | before   | 14003     | 45/46         | 97.85%        | 412/1737 (23.7%)       | 25.1%                 |
+| taxdome  | B1+B2    | 14110     | 45/46         | 97.88%        | 410/1737 (23.6%)       | 26.1%                 |
+| taxdome  | B1+B2+B3 | 14035     | 44/45         | 97.74%        | 410/1737 (23.6%)       | 26.0%                 |
+
+- **B1 on tea-rags** reclassifies 232 edges and retargets 12. The 444 ids
+  defined in more than one file are mostly script-local helpers (`main` in 41
+  files). One labelled correct row is lost: a plan naming a helper two files
+  define.
+- **B1 on taxdome** reclassifies 1596 edges and retargets 714; 5766 ids are
+  defined in more than one file, most of them prototype forks. The kept pool
+  GROWS by 107. A prototype doc's bare name used to resolve to the first-stored
+  definition, often outside the prototype, and was dropped as
+  `bare-embedded-remote`. Now it resolves to the definition in its own
+  prototype, which is the only candidate under its locality root, and is kept as
+  `bare-ambiguous-local` (pool 228 → 1044). That stratum's kept precision rests
+  on 2 labelled rows. The one labelled row this retargeted is excluded.
+- **B2** drops 40 taxdome edges that no longer resolve (builtin words that
+  matched one class by short name) and 8 as `builtin-type-remote`. Nothing
+  changes on tea-rags.
+- **B3** decides 259 tea-rags and 105 taxdome edges and cuts the kept pool by
+  249 and 75 (the rest were dropped by a later gate anyway). In the labelled
+  samples it dropped one correct row on each corpus and no wrong one. Precision
+  falls on both corpora, so B3 fails the adoption gate (precision must rise,
+  doc-file yield drop ≤ 3 points on both) and was reverted. Its doc-file cost
+  was 0.8 points on tea-rags and 0 on taxdome. The live tea-rags examples behind
+  it (`computeFileMetadata` in an old plan, `toRelPath` in a repair guide) are
+  not in either labelled sample, and the sample does not show the rule's
+  benefit.
+
 ## Verdict
 
 The primitive meets its acceptance on both gating corpora:

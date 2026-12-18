@@ -5,6 +5,7 @@ import {
   createDocReferenceResolver,
   DOC_REFERENCE_REVISION,
   extractSectionReferences,
+  type DocSymbolEntry,
 } from "../../../../../../src/core/domains/trajectory/codegraph/doc-references/index.js";
 
 const section = (relPath: string, text: string): DocSection => ({
@@ -105,7 +106,7 @@ describe("extractSectionReferences", () => {
   });
 
   it("exposes the revision the builder stamps", () => {
-    expect(DOC_REFERENCE_REVISION).toBe(2);
+    expect(DOC_REFERENCE_REVISION).toBe(3);
   });
 });
 
@@ -207,6 +208,88 @@ describe("extractSectionReferences — broken-detection precision (kv08a T7)", (
     expect(brokenOf(resolver, "docs/a.md", text)).toEqual([
       ["symbol", "Billing::Charge#refund"],
       ["symbol", "Charge#void"],
+    ]);
+  });
+});
+
+describe("extractSectionReferences — short-name precision (bbkic)", () => {
+  const sym = (symbolId: string, relPath: string): DocSymbolEntry => ({
+    symbolId,
+    shortName: symbolId.split(/::|\.|#/u).pop() ?? symbolId,
+    relPath,
+    startLine: 1,
+    endLine: 9,
+  });
+  const resolver = createDocReferenceResolver({
+    symbols: [
+      // B1: one symbol id defined in two files (a Ruby model and a TS prototype model).
+      sym("Firm", "app/models/firm.rb"),
+      sym("Firm", "app/javascript/prototypes/billing/models/firm.ts"),
+      // B2: the only in-project class whose short name is a builtin type word.
+      sym("Crm::CustomFields::Types::String", "app/models/crm/custom_fields/types/string.rb"),
+      // Controls.
+      sym("Billing::Charge", "app/models/billing/charge.rb"),
+      sym("Billing::Charge#refund", "app/models/billing/charge.rb"),
+      sym("Billing::Charge#issueRefund", "app/models/billing/charge.rb"),
+      sym("ClientPolicy", "app/policies/client_policy.rb"),
+    ],
+    filePaths: [],
+  });
+  const edgesOf = (relPath: string, text: string): string[][] =>
+    extractSectionReferences(section(relPath, text), resolver).edges.map((row) => [
+      row.mention,
+      row.targetSymbolId ?? "",
+      row.resolution,
+    ]);
+
+  it("B1 reads a bare mention of a symbol id defined in two files as ambiguous, so a repo-level doc keeps no edge", () => {
+    expect(resolver.symbols.resolve("Firm", "camel", "docs/workflow/a.md")).toMatchObject({
+      resolution: "ambiguous",
+      candidates: 2,
+      candidatePaths: expect.arrayContaining([
+        "app/models/firm.rb",
+        "app/javascript/prototypes/billing/models/firm.ts",
+      ]) as unknown,
+    });
+    expect(edgesOf("docs/workflow/a.md", "Every `Firm` owns clients.")).toEqual([]);
+  });
+
+  it("B1 keeps a duplicated id when the doc's locality root holds exactly one of its files", () => {
+    expect(edgesOf("app/javascript/prototypes/billing/docs/a.md", "The `Firm` model.")).toEqual([
+      ["Firm", "Firm", "ambiguous"],
+    ]);
+  });
+
+  it("B2 never resolves a builtin type word through a unique short name", () => {
+    expect(resolver.symbols.resolve("String", "camel", "docs/workflow/a.md")).toBeNull();
+    const { edges, broken } = extractSectionReferences(
+      section("docs/workflow/a.md", "| name | `String` | the label |"),
+      resolver,
+    );
+    expect(edges).toEqual([]);
+    expect(broken).toEqual([]);
+  });
+
+  it("B2 keeps an exact builtin-named symbol only from a doc whose locality root contains it", () => {
+    const local = createDocReferenceResolver({
+      symbols: [sym("Error", "src/core/errors/error.ts"), sym("Other", "src/core/errors/other.ts")],
+      filePaths: [],
+    });
+    const targets = (relPath: string): unknown[] =>
+      extractSectionReferences(section(relPath, "Throws `Error`."), local).edges.map((row) => row.targetSymbolId);
+    expect(targets("src/core/errors/README.md")).toEqual(["Error"]);
+    expect(targets("docs/guide.md")).toEqual([]);
+  });
+
+  it("still resolves a qualified member, a bare class with one exact id and a bare member beside its owner", () => {
+    expect(edgesOf("docs/a.md", "`Billing::Charge#refund` and `ClientPolicy`.")).toEqual([
+      ["Billing::Charge#refund", "Billing::Charge#refund", "exact"],
+      ["ClientPolicy", "ClientPolicy", "exact"],
+    ]);
+    expect(edgesOf("docs/a.md", "`Charge` exposes `issueRefund`.")).toContainEqual([
+      "issueRefund",
+      "Billing::Charge#issueRefund",
+      "unique-name",
     ]);
   });
 });

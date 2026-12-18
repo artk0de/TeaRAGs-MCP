@@ -62,6 +62,16 @@ Not in scope:
      content-hash map for file targets.
    - Only references that pass `acceptDocReference` (GATES.md) are stored as
      edges.
+   - Revision 3 (bd tea-rags-mcp-bbkic) tightened short-name resolution after
+     two live misses on taxdome. A symbol id is unique per file, not per repo,
+     so an id defined in several files (`Firm`: a Ruby model and a TypeScript
+     prototype model) is `ambiguous` with every file as a candidate, and the
+     ambiguous locality gates decide. A bare builtin type word (`String`,
+     `Error`, `Promise`; one constant set) never resolves through a unique short
+     name; it resolves only by its exact id and is kept only when the target is
+     the one candidate under the doc's locality root. A third rule, requiring a
+     bare member name to be anchored by its owner, file or directory in the same
+     section, was measured and not adopted (GATES.md).
 5. **Broken reference.** A mention that is path-shaped (a relative/repo path or
    markdown link to a repo-looking target) or a qualified symbol (`A::B`,
    `Class#m`, `Class.m`) and that resolves to no target. Bare identifiers are

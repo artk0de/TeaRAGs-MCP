@@ -4,9 +4,11 @@ import { describe, expect, it } from "vitest";
 // tests/core/domains/trajectory/codegraph/doc-references/ (bd tea-rags-mcp-kv08a).
 import {
   genreOf,
+  reresolveSymbolEdge,
   scoreLabelledDocEdges,
   summarizeDocEdgeYield,
   summarizeDocReferenceRescore,
+  SymbolMentionIndex,
   type DocEdge,
   type DocReferenceContext,
   type LabelledDocEdgeRow,
@@ -134,5 +136,48 @@ describe("summarizeDocReferenceRescore", () => {
     expect(report.yield.sectionsBefore).toBe(2);
     expect(report.yield.sectionsAfter).toBe(1);
     expect(report.yield.byGenre.docs).toMatchObject({ sections: 3, before: 2, after: 1 });
+  });
+});
+
+describe("reresolveSymbolEdge", () => {
+  const index = new SymbolMentionIndex([
+    { symbolId: "Foo", shortName: "Foo", relPath: "src/core/foo.ts", startLine: 3, endLine: 9 },
+  ]);
+
+  it("re-resolves a symbol edge from its section text against the given symbol table", () => {
+    const stale = symbolEdge({
+      mention: "Foo",
+      target: "Old::Foo",
+      targetPath: "lib/old.rb",
+      resolution: "unique-name",
+    });
+    const out = reresolveSymbolEdge(stale, "See `Foo` here.", index);
+    expect(out.outcome).toBe("retargeted");
+    expect(out.edge).toMatchObject({ target: "Foo", targetPath: "src/core/foo.ts", resolution: "exact" });
+    expect(out.edge?.candidatePaths).toEqual(["src/core/foo.ts"]);
+  });
+
+  it("reads the same symbol id in another file as a retarget (an id is unique per file only)", () => {
+    const moved = symbolEdge({ mention: "Foo", target: "Foo", targetPath: "lib/foo.rb", resolution: "exact" });
+    expect(reresolveSymbolEdge(moved, "`Foo`", index).outcome).toBe("retargeted");
+  });
+
+  it("marks an edge whose mention no longer resolves, and leaves link edges and edges without text alone", () => {
+    const gone = symbolEdge({ mention: "Gone", target: "Gone" });
+    expect(reresolveSymbolEdge(gone, "`Gone`", index)).toEqual({ outcome: "unresolved", edge: null });
+    const link = linkEdge({});
+    expect(reresolveSymbolEdge(link, "x", index)).toEqual({ outcome: "same", edge: link });
+    expect(reresolveSymbolEdge(gone, undefined, index)).toEqual({ outcome: "no-section", edge: gone });
+  });
+
+  it("counts an unresolved edge as dropped by the `symbol:unresolved` rule", () => {
+    const report = summarizeDocReferenceRescore({
+      labelled: [{ edge: symbolEdge({ unresolved: true }), label: "wrong" }],
+      edges: [symbolEdge({ unresolved: true })],
+      sections: { docs: 1 },
+      context: gateContext,
+    });
+    expect(report.byRule["symbol:unresolved"]).toMatchObject({ accepted: false, pool: 1, wrong: 1 });
+    expect(report.pool.codeKept).toBe(0);
   });
 });

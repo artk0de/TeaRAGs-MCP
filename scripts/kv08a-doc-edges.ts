@@ -25,12 +25,16 @@
  *     stratum and per rule, precision of the KEPT doc→code edges (unweighted
  *     and re-weighted to the kept pool), and the section yield before / after
  *     per genre. `hasCodeUnder` comes from `git ls-files` of the project root.
+ *     `--reresolve <alias>` first resolves every symbol edge again, by the
+ *     current production resolver, against that project's symbol table and
+ *     the `<edges>.sections.jsonl` text (`reresolveSymbolEdge`), so a
+ *     resolution change is measured on the same pool, before and after.
  *
  * Usage:
  *   npx tsx scripts/kv08a-doc-edges.ts extract --project taxdome --out research/.../edges.jsonl [--path-pattern 'docs/**'] [--from-disk]
  *   npx tsx scripts/kv08a-doc-edges.ts sample --in research/.../edges.jsonl --out research/.../sample.jsonl --n 120 --seed 1
  *   npx tsx scripts/kv08a-doc-edges.ts score --in research/.../sample.labelled.jsonl [--pool research/.../sample.jsonl.pool.json]
- *   npx tsx scripts/kv08a-doc-edges.ts rescore --in research/.../sample.labelled.jsonl --edges research/.../edges.jsonl [--project-root <dir>] [--out <rescore.json>]
+ *   npx tsx scripts/kv08a-doc-edges.ts rescore --in research/.../sample.labelled.jsonl --edges research/.../edges.jsonl [--project-root <dir>] [--out <rescore.json>] [--reresolve <alias>]
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -42,6 +46,7 @@ import {
   docEdgeStratum,
   extractLinkMentions,
   extractSymbolMentions,
+  reresolveSymbolEdge,
   resolveLinkTarget,
   scoreLabelledDocEdges,
   summarizeDocEdgeYield,
@@ -398,12 +403,12 @@ function codeDirContext(projectRoot: string): DocReferenceContext {
   return { hasCodeUnder: (dir) => dirs.has(dir) };
 }
 
-function rescore(): void {
+async function rescore(): Promise<void> {
   const input = argValue("--in");
   const edgesPath = argValue("--edges");
   if (input === undefined || edgesPath === undefined) {
     throw new Error(
-      "usage: kv08a-doc-edges.ts rescore --in <labelled.jsonl> --edges <edges.jsonl> [--project-root <dir>] [--out <rescore.json>]",
+      "usage: kv08a-doc-edges.ts rescore --in <labelled.jsonl> --edges <edges.jsonl> [--project-root <dir>] [--out <rescore.json>] [--reresolve <alias>]",
     );
   }
   const yieldReport = JSON.parse(readFileSync(`${edgesPath}.yield.json`, "utf8")) as {
@@ -411,10 +416,44 @@ function rescore(): void {
     byGenre: Record<string, { sections: number }>;
   };
   const context = codeDirContext(argValue("--project-root") ?? yieldReport.projectRoot);
-  const labelled = readJsonl<{ edge: DocEdge; label: DocEdgeLabel | null }>(input);
+  let labelled = readJsonl<{ edge: DocEdge; label: DocEdgeLabel | null; sectionWindow?: string }>(input);
+  let edges = readJsonl<DocEdge>(edgesPath);
+  const reresolveProject = argValue("--reresolve");
+  const outcomeLines: string[] = [];
+  if (reresolveProject !== undefined) {
+    const { index } = await loadSymbols(reresolveProject);
+    const sectionText = new Map(
+      readJsonl<{ pointId: string; text: string }>(`${edgesPath}.sections.jsonl`).map((s) => [s.pointId, s.text]),
+    );
+    const again = (edge: DocEdge, fallbackText?: string): ReturnType<typeof reresolveSymbolEdge> =>
+      reresolveSymbolEdge(edge, sectionText.get(edge.sourcePointId) ?? fallbackText, index);
+    const asRecord = (edge: DocEdge, out: ReturnType<typeof reresolveSymbolEdge>): DocEdge =>
+      out.edge ?? { ...edge, unresolved: true };
+    const poolOutcomes: Record<string, number> = {};
+    edges = edges.map((edge) => {
+      const out = again(edge);
+      poolOutcomes[out.outcome] = (poolOutcomes[out.outcome] ?? 0) + 1;
+      return asRecord(edge, out);
+    });
+    const labelOutcomes: Record<string, number> = {};
+    labelled = labelled.flatMap((row) => {
+      // The window's lines carry a two-character gutter (`> ` on the mention line).
+      const window = row.sectionWindow
+        ?.split("\n")
+        .map((line) => line.slice(2))
+        .join("\n");
+      const out = again(row.edge, window);
+      labelOutcomes[out.outcome] = (labelOutcomes[out.outcome] ?? 0) + 1;
+      // A label judged the OLD target; a retargeted row has no label for its new one.
+      return out.outcome === "retargeted" ? [] : [{ ...row, edge: asRecord(row.edge, out) }];
+    });
+    outcomeLines.push(
+      `re-resolved against ${reresolveProject}: pool ${JSON.stringify(poolOutcomes)} · labelled ${JSON.stringify(labelOutcomes)} (retargeted labelled rows excluded)`,
+    );
+  }
   const result = summarizeDocReferenceRescore({
     labelled,
-    edges: readJsonl<DocEdge>(edgesPath),
+    edges,
     sections: Object.fromEntries(Object.entries(yieldReport.byGenre).map(([genre, g]) => [genre, g.sections])),
     context,
   });
@@ -426,6 +465,7 @@ function rescore(): void {
     .sort(([, a], [, b]) => b.sections - a.sections)
     .slice(0, Number(argValue("--genres") ?? "12"));
   const lines = [
+    ...outcomeLines,
     `doc→code pool ${result.pool.codeBefore} → kept ${result.pool.codeKept} (${percent(result.pool.codeKept / Math.max(1, result.pool.codeBefore))})`,
     renderCell("labelled kept", result.labelled.kept),
     renderCell("labelled dropped", result.labelled.dropped),
@@ -472,7 +512,7 @@ async function main(): Promise<void> {
     return;
   }
   if (command === "rescore") {
-    rescore();
+    await rescore();
     return;
   }
   throw new Error("usage: kv08a-doc-edges.ts extract|sample|score|rescore (see the file header)");

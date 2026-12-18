@@ -21,7 +21,7 @@ import {
 } from "./mention-resolution.js";
 
 /** Bump when extraction, resolution or acceptance changes what a doc section yields. */
-export const DOC_REFERENCE_REVISION = 2;
+export const DOC_REFERENCE_REVISION = 3;
 
 export interface DocSectionReferences {
   edges: DocReferenceEdgeRow[];

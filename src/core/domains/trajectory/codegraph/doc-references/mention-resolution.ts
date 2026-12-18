@@ -8,7 +8,7 @@ import { posix } from "node:path";
 
 import type { DocReferenceResolution } from "../../../../contracts/types/codegraph-storage.js";
 import type { SymbolDefinition } from "../../../../contracts/types/codegraph-symbols.js";
-import type { LinkMention, SymbolMentionShape } from "./mention-extraction.js";
+import { isBuiltinTypeName, type LinkMention, type SymbolMentionShape } from "./mention-extraction.js";
 
 /** Depth of the directory prefix two repo paths share. */
 function sharedDirDepth(a: string, b: string): number {
@@ -272,27 +272,38 @@ const SEPARATORS = /::|\.|#/u;
  * The codegraph symbol table, indexed for doc-mention lookup. A
  * schema-synthesized column accessor (`isSchemaColumn`) is left out: it has no
  * definition site in source a doc could point at.
+ *
+ * A symbol id is unique per FILE, not per repo: `Firm` can be a Ruby model and
+ * a TypeScript prototype model at once. Every lookup therefore counts
+ * DEFINITIONS (one per id and file), so an id defined in two files is
+ * `ambiguous` with both files as candidates, and the ambiguous locality gates
+ * decide (bd tea-rags-mcp-bbkic).
  */
 export class SymbolMentionIndex {
-  private readonly byId = new Map<string, DocSymbolEntry>();
-  private readonly byShort = new Map<string, string[]>();
+  private readonly byId = new Map<string, DocSymbolEntry[]>();
+  private readonly byShort = new Map<string, DocSymbolEntry[]>();
 
   constructor(rows: Iterable<DocSymbolEntry>) {
     for (const row of rows) {
-      if (row.isSchemaColumn === true || this.byId.has(row.symbolId)) continue;
-      this.byId.set(row.symbolId, row);
-      const ids = this.byShort.get(row.shortName);
-      if (ids === undefined) this.byShort.set(row.shortName, [row.symbolId]);
-      else ids.push(row.symbolId);
+      if (row.isSchemaColumn === true) continue;
+      const sameId = this.byId.get(row.symbolId);
+      if (sameId?.some((held) => held.relPath === row.relPath)) continue;
+      if (sameId === undefined) this.byId.set(row.symbolId, [row]);
+      else sameId.push(row);
+      const sameShort = this.byShort.get(row.shortName);
+      if (sameShort === undefined) this.byShort.set(row.shortName, [row]);
+      else sameShort.push(row);
     }
   }
 
+  /** Distinct symbol ids. */
   get size(): number {
     return this.byId.size;
   }
 
+  /** The first definition of `symbolId`. */
   row(symbolId: string): DocSymbolEntry | undefined {
-    return this.byId.get(symbolId);
+    return this.byId.get(symbolId)?.[0];
   }
 
   resolve(mention: string, shape: SymbolMentionShape, docRelPath: string): SymbolMentionResolution | null {
@@ -318,7 +329,7 @@ export class SymbolMentionIndex {
     const container = name.slice(0, at);
     if (this.byId.has(container)) return true;
     const short = container.split(SEPARATORS).pop() ?? container;
-    return (this.byShort.get(short) ?? []).length === 1;
+    return new Set((this.byShort.get(short) ?? []).map((row) => row.symbolId)).size === 1;
   }
 
   private lookup(
@@ -327,46 +338,50 @@ export class SymbolMentionIndex {
     docRelPath: string,
   ): Omit<SymbolMentionResolution, "matchedPart"> | null {
     const exact = this.byId.get(mention);
-    if (exact !== undefined) return this.verdict("exact", [mention], docRelPath);
+    if (exact !== undefined) return this.verdict(exact.length === 1 ? "exact" : "ambiguous", exact, docRelPath);
+    // A builtin type word (`String`, `Error`) resolves by its exact id or not at all.
+    if (!SEPARATORS.test(mention) && isBuiltinTypeName(mention)) return null;
     const segments = mention.split(SEPARATORS);
     const last = segments[segments.length - 1] ?? mention;
     const pool = this.byShort.get(last) ?? [];
-    let ids: string[];
+    let entries: DocSymbolEntry[];
     if (shape === "qualified" || shape === "member") {
       // Suffix match, the `.`/`#` separator read loosely (docs write `Class.method` for instance methods).
       const tail = mention.replace(/[.#]/gu, "\u0000");
-      ids = pool.filter((id) => {
-        const loose = id.replace(/[.#]/gu, "\u0000");
+      entries = pool.filter(({ symbolId }) => {
+        const loose = symbolId.replace(/[.#]/gu, "\u0000");
         return loose === tail || loose.endsWith(`::${tail}`) || loose.endsWith(`\u0000${tail}`);
       });
     } else {
-      ids = pool;
+      entries = pool;
     }
-    if (ids.length === 0) return null;
-    return this.verdict(ids.length === 1 ? "unique-name" : "ambiguous", ids, docRelPath);
+    if (entries.length === 0) return null;
+    return this.verdict(entries.length === 1 ? "unique-name" : "ambiguous", entries, docRelPath);
   }
 
   private verdict(
     resolution: DocReferenceResolution,
-    ids: string[],
+    entries: readonly DocSymbolEntry[],
     docRelPath: string,
   ): Omit<SymbolMentionResolution, "matchedPart"> {
-    const ranked = [...ids].sort((a, b) => {
-      const rowA = this.byId.get(a);
-      const rowB = this.byId.get(b);
-      const depth = sharedDirDepth(docRelPath, rowB?.relPath ?? "") - sharedDirDepth(docRelPath, rowA?.relPath ?? "");
-      return depth || a.length - b.length || a.localeCompare(b);
+    const ranked = [...entries].sort((a, b) => {
+      const depth = sharedDirDepth(docRelPath, b.relPath) - sharedDirDepth(docRelPath, a.relPath);
+      return (
+        depth ||
+        a.symbolId.length - b.symbolId.length ||
+        a.symbolId.localeCompare(b.symbolId) ||
+        a.relPath.localeCompare(b.relPath)
+      );
     });
-    const chosen = ranked[0] ?? "";
-    const row = this.byId.get(chosen);
+    const chosen = ranked[0];
     return {
       resolution,
-      candidates: ids.length,
-      target: chosen,
-      targetPath: row?.relPath ?? "",
-      targetLine: row?.startLine ?? 0,
-      candidateSample: ranked.slice(0, 5),
-      candidatePaths: ranked.map((id) => this.byId.get(id)?.relPath ?? ""),
+      candidates: entries.length,
+      target: chosen?.symbolId ?? "",
+      targetPath: chosen?.relPath ?? "",
+      targetLine: chosen?.startLine ?? 0,
+      candidateSample: ranked.slice(0, 5).map((entry) => entry.symbolId),
+      candidatePaths: ranked.map((entry) => entry.relPath),
     };
   }
 }
