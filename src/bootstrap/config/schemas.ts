@@ -127,6 +127,16 @@ export const embeddingSchema = z.object({
    * server bound to the LAN should set one. A secret: never persisted.
    */
   apiKey: z.string().optional(),
+  /**
+   * LLAMA_SERVER_MANAGED: `true`/`1` marks the project as served by a managed
+   * llama-server pool — `parseAppConfigZod` then closes the provider choice on
+   * it and drops every configured endpoint. `false`/`0`/unset → undefined: no
+   * marker, the auto-detect keeps deciding (bd tea-rags-mcp-t1f10).
+   */
+  llamaServerManaged: z
+    .enum(["true", "1", "false", "0"], { message: "expected true, false, 1 or 0" })
+    .optional()
+    .transform((raw) => (raw === "true" || raw === "1" ? true : undefined)),
   /** LLAMA_SERVER_INSTANCES: managed llama-server pool size — `auto` or an integer ≥ 2. Default `auto`. */
   llamaServerInstances: z
     .string()

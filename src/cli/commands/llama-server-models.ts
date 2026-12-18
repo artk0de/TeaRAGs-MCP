@@ -80,7 +80,10 @@ export interface LlamaServerModelProjectUsage {
   path: string;
   /** `auto`: no EMBEDDING_PROVIDER recorded — the provider is auto-detected at runtime. */
   provider: "llama-server" | "auto";
-  /** `managed-pool`: EMBEDDING_BASE_URL is this model's pool; `external`: another URL; `managed`: none recorded. */
+  /**
+   * `managed-pool`: EMBEDDING_BASE_URL is this model's pool; `external`: another URL;
+   * `managed`: none recorded, or the LLAMA_SERVER_MANAGED marker (which outranks a recorded URL).
+   */
   binding: "managed-pool" | "external" | "managed";
   url?: string;
 }
@@ -92,6 +95,8 @@ interface LlamaServerModelProject {
   key: string;
   provider: LlamaServerModelProjectUsage["provider"];
   urls: string[];
+  /** The stamp carries LLAMA_SERVER_MANAGED (bd tea-rags-mcp-t1f10). */
+  managedMarker: boolean;
 }
 
 const NO_POOL: LlamaServerModelPoolState = { state: "none", instances: 0, ports: [] };
@@ -211,12 +216,15 @@ function llamaServerProjects(deps: LlamaServerModelsCommandDeps): LlamaServerMod
     const declared = env.EMBEDDING_PROVIDER;
     if (declared !== undefined && declared !== "" && declared !== "llama-server") continue;
     const model = env.EMBEDDING_MODEL || deps.defaultModel;
+    const managedMarker = env.LLAMA_SERVER_MANAGED === "true" || env.LLAMA_SERVER_MANAGED === "1";
     projects.push({
       alias: entry.name ?? entry.collectionName,
       path: entry.path,
       model,
       key: modelKeyOf(model, catalog),
-      provider: declared === "llama-server" ? "llama-server" : "auto",
+      // The marker closes the provider choice on llama-server, as the config parser does.
+      provider: declared === "llama-server" || managedMarker ? "llama-server" : "auto",
+      managedMarker,
       urls: (env.EMBEDDING_BASE_URL ?? "")
         .split(",")
         .map((url) => url.trim().replace(/\/+$/, ""))
@@ -231,7 +239,7 @@ function projectUsage(
   poolEndpoints: readonly string[],
 ): LlamaServerModelProjectUsage {
   const base = { alias: project.alias, path: project.path, provider: project.provider };
-  if (project.urls.length === 0) return { ...base, binding: "managed" };
+  if (project.managedMarker || project.urls.length === 0) return { ...base, binding: "managed" };
   if (project.urls.every((url) => poolEndpoints.includes(url))) return { ...base, binding: "managed-pool" };
   return { ...base, binding: "external", url: project.urls.join(",") };
 }

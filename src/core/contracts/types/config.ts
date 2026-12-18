@@ -59,8 +59,9 @@ export interface EmbeddingConfig {
   /** EMBEDDING_API_KEY: sent as `Authorization: Bearer <key>` to every endpoint. llama-server-only (`--api-key`). */
   apiKey?: string;
   /**
-   * Set by the provider auto-detect, never by env: tea-rags starts and owns
-   * the llama-server pool instead of talking to an operator-run server.
+   * tea-rags starts and owns the llama-server pool instead of talking to an
+   * operator-run server. Set by the provider auto-detect, or by the explicit
+   * LLAMA_SERVER_MANAGED marker, which closes the choice (bd tea-rags-mcp-t1f10).
    */
   llamaServerManaged?: boolean;
   /** LLAMA_SERVER_INSTANCES: managed pool size — `auto` or an integer ≥ 2. */

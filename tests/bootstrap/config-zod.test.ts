@@ -1232,3 +1232,60 @@ describe("parseAppConfigZod with an explicit env source", () => {
     expect(parseAppConfigZod().ingest.chunkOverlap).toBe(222);
   });
 });
+
+describe("parseAppConfigZod — LLAMA_SERVER_MANAGED marker (bd tea-rags-mcp-t1f10)", () => {
+  const EXTERNAL = {
+    EMBEDDING_BASE_URL: "http://192.168.1.71:8091",
+    EMBEDDING_FALLBACK_URL: "http://192.168.1.71:8092",
+  };
+
+  it.each(["true", "1"])("LLAMA_SERVER_MANAGED=%s closes the choice on a managed llama-server pool", async (value) => {
+    const { parseAppConfigZod } = await freshImport();
+    const { embedding, flags } = parseAppConfigZod({ ...EXTERNAL, LLAMA_SERVER_MANAGED: value });
+    expect(embedding.provider).toBe("llama-server");
+    expect(embedding.llamaServerManaged).toBe(true);
+    expect(embedding.baseUrl).toBeUndefined();
+    expect(embedding.fallbackBaseUrl).toBeUndefined();
+    expect(flags.explicitEnvKeys).toContain("LLAMA_SERVER_MANAGED");
+  });
+
+  it("the marker keeps an explicit EMBEDDING_PROVIDER=llama-server", async () => {
+    const { parseAppConfigZod } = await freshImport();
+    const { embedding } = parseAppConfigZod({ EMBEDDING_PROVIDER: "llama-server", LLAMA_SERVER_MANAGED: "true" });
+    expect(embedding.provider).toBe("llama-server");
+    expect(embedding.llamaServerManaged).toBe(true);
+  });
+
+  it("rejects the marker beside another explicit provider", async () => {
+    const { parseAppConfigZod } = await freshImport();
+    expect(() => parseAppConfigZod({ EMBEDDING_PROVIDER: "ollama", LLAMA_SERVER_MANAGED: "true" })).toThrow(
+      /Invalid value.*for configuration field "embedding"/i,
+    );
+  });
+
+  it("rejects a marker value that is not a boolean", async () => {
+    const { parseAppConfigZod } = await freshImport();
+    expect(() => parseAppConfigZod({ LLAMA_SERVER_MANAGED: "yes" })).toThrow(
+      /Invalid value.*for configuration field "embedding"/i,
+    );
+  });
+
+  it.each(["false", "0"])(
+    "LLAMA_SERVER_MANAGED=%s leaves today's config: endpoints kept, nothing marked",
+    async (value) => {
+      const { parseAppConfigZod } = await freshImport();
+      const { embedding } = parseAppConfigZod({ ...EXTERNAL, LLAMA_SERVER_MANAGED: value });
+      expect(embedding.provider).toBeUndefined();
+      expect(embedding.llamaServerManaged).toBeUndefined();
+      expect(embedding.baseUrl).toBe(EXTERNAL.EMBEDDING_BASE_URL);
+      expect(embedding.fallbackBaseUrl).toBe(EXTERNAL.EMBEDDING_FALLBACK_URL);
+    },
+  );
+
+  it("without the marker the config is unchanged: no managed flag, endpoints kept", async () => {
+    const { parseAppConfigZod } = await freshImport();
+    const { embedding } = parseAppConfigZod({ ...EXTERNAL });
+    expect(embedding.llamaServerManaged).toBeUndefined();
+    expect(embedding.baseUrl).toBe(EXTERNAL.EMBEDDING_BASE_URL);
+  });
+});

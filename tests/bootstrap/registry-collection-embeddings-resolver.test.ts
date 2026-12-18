@@ -375,3 +375,48 @@ describe("RegistryCollectionEmbeddingsResolver — identityKey (bd tea-rags-mcp-
     expect(tea.identityKey).not.toBe(pix.identityKey);
   });
 });
+
+describe("RegistryCollectionEmbeddingsResolver — a project switched to a managed pool (bd tea-rags-mcp-t1f10)", () => {
+  /** Stamped with the server's own model and no endpoint of its own: it inherits SERVER_ENV's external URL. */
+  const SWITCHED = entry({
+    collectionName: "code_switched",
+    path: "/repo/switched",
+    embeddingModel: AMBIENT_MODEL,
+    env: { EMBEDDING_PROVIDER: "llama-server" },
+  });
+
+  it("the next query after the stamp gains LLAMA_SERVER_MANAGED builds a managed binding — no restart", async () => {
+    const entries = [SWITCHED];
+    const { resolver, ambient, builds } = setup(entries);
+
+    // Unmarked, the project parses to the server's own identity: the process binding, external URL.
+    const before = await resolver.forCollection("code_switched");
+    expect(before).toBe(ambient);
+    expect(builtFrom(before).baseUrl).toBe(SERVER_ENV.EMBEDDING_BASE_URL);
+
+    // The operator marks the project managed; the server process env still carries EMBEDDING_BASE_URL.
+    entries[0] = { ...SWITCHED, env: { EMBEDDING_PROVIDER: "llama-server", LLAMA_SERVER_MANAGED: "true" } };
+
+    const after = builtFrom(await resolver.forCollection("code_switched"));
+    expect(builds).toHaveLength(1);
+    expect(builds[0]).toBe(after);
+    expect(after.provider).toBe("llama-server");
+    expect(after.llamaServerManaged).toBe(true);
+    expect(after.baseUrl).toBeUndefined();
+    expect(after.fallbackBaseUrl).toBeUndefined();
+    expect(after.model).toBe(AMBIENT_MODEL);
+  });
+
+  it("an unmarked project keeps inheriting the server's endpoint through the process binding", async () => {
+    const { resolver, ambient, builds } = setup([SWITCHED]);
+
+    const first = await resolver.forCollection("code_switched");
+    const second = await resolver.forCollection("code_switched");
+
+    expect(first).toBe(ambient);
+    expect(second).toBe(ambient);
+    expect(builds).toHaveLength(0);
+    expect(builtFrom(first).baseUrl).toBe(SERVER_ENV.EMBEDDING_BASE_URL);
+    expect(builtFrom(first).llamaServerManaged).toBeUndefined();
+  });
+});

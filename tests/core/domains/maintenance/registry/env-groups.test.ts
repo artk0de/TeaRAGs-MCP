@@ -257,3 +257,18 @@ describe("llama-server pool env groups", () => {
     expect(isBackendRegistryEnvKey("TRAJECTORY_GIT_ENABLED")).toBe(false);
   });
 });
+
+describe("LLAMA_SERVER_MANAGED env group (bd tea-rags-mcp-t1f10)", () => {
+  it("declares the managed marker as a runtime group: it picks who serves the model, never which vectors", () => {
+    const byCanonical = new Map(REGISTRY_ENV_GROUPS.map((g) => [g.canonical, g]));
+    expect(byCanonical.get("LLAMA_SERVER_MANAGED")).toEqual({
+      canonical: "LLAMA_SERVER_MANAGED",
+      aliases: [],
+      consequence: "runtime",
+    });
+  });
+
+  it("counts the marker as a backend setting", () => {
+    expect(isBackendRegistryEnvKey("LLAMA_SERVER_MANAGED")).toBe(true);
+  });
+});

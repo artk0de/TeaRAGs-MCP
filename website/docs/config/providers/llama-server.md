@@ -196,6 +196,12 @@ binary and the model, starts the pool and keeps it running.
   catalog id or an Ollama registry reference. A model
   that is neither can be converted to GGUF and registered locally; see
   [Building and importing your own embedding GGUF](./llama-server-gguf.md).
+- **Switching a project to the managed pool.** Leaving `EMBEDDING_BASE_URL`
+  out is not enough when the MCP server was started with one in its env: the
+  project keeps inheriting it. Mark the project instead —
+  `tea-rags projects set-env --name <alias> LLAMA_SERVER_MANAGED=true`, plus
+  `tea-rags projects unset-env --name <alias> EMBEDDING_BASE_URL` for a recorded
+  endpoint. The next query binds the managed pool, without a server restart.
 - **Instances.** `LLAMA_SERVER_INSTANCES` sets the instances per model. The
   default `auto` benchmarks once and caches the result per model, backend and
   llama.cpp build.
@@ -328,6 +334,7 @@ usual [unavailable-retry wait](#configuration) applies.
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
 | `EMBEDDING_PROVIDER`                            | `llama-server`, or unset for [auto-detect](#zero-config-provider-choice)                                                                                                       | unset (auto-detect)                                |
 | `EMBEDDING_BASE_URL`                            | Comma-separated **peer** endpoints, one llama-server per GPU, all serving the same model                                                                                       | Empty: `http://localhost:8080` if it serves the model, else a managed pool |
+| `LLAMA_SERVER_MANAGED`                          | `true` pins the project to a managed pool: no auto-detect probe, and an `EMBEDDING_BASE_URL` / `EMBEDDING_FALLBACK_URL` — the MCP server's own env included — is ignored for it | Unset: auto-detect                                 |
 | `LLAMA_SERVER_INSTANCES`                        | Managed pool size per model: `auto` (benchmark once, cached) or an integer of at least 2                                                                                       | `auto`                                             |
 | `LLAMA_SERVER_IDLE_SECONDS`                     | Idle seconds before a managed instance sleeps and frees its weights; `-1` disables                                                                                             | `300`                                              |
 | `LLAMA_SERVER_PATH`                             | Path to your own llama-server binary, used as-is (no install, no update)                                                                                                       | —                                                  |

@@ -55,6 +55,27 @@ function validateSchema<T>(
   return result.data;
 }
 
+/**
+ * LLAMA_SERVER_MANAGED closes the provider choice on a managed llama-server
+ * pool (bd tea-rags-mcp-t1f10): the provider becomes llama-server and every
+ * configured endpoint goes, so no auto-detect probe and no inherited external
+ * URL can route the texts elsewhere. Beside another explicit provider the
+ * marker contradicts the config and is refused.
+ */
+function closeOnLlamaServerManagedMarker(config: EmbeddingConfig): void {
+  if (config.llamaServerManaged !== true) return;
+  if (config.provider !== undefined && config.provider !== "llama-server") {
+    throw new ConfigValueInvalidError(
+      "embedding",
+      "invalid",
+      `llamaServerManaged: LLAMA_SERVER_MANAGED marks a managed llama-server pool, but EMBEDDING_PROVIDER is "${config.provider}"`,
+    );
+  }
+  config.provider = "llama-server";
+  delete config.baseUrl;
+  delete config.fallbackBaseUrl;
+}
+
 function validateApiKey(embedding: EmbeddingConfig): void {
   const provider = effectiveEmbeddingProvider(embedding);
   // EMBEDDING_API_KEY is optional for llama-server: a loopback server needs none.
@@ -142,6 +163,7 @@ function buildEnvInputs(env: EnvReader) {
     cohereApiKey: env("COHERE_API_KEY"),
     voyageApiKey: env("VOYAGE_API_KEY"),
     apiKey: env("EMBEDDING_API_KEY"),
+    llamaServerManaged: env("LLAMA_SERVER_MANAGED"),
     llamaServerInstances: env("LLAMA_SERVER_INSTANCES"),
     llamaServerIdleSeconds: env("LLAMA_SERVER_IDLE_SECONDS"),
     tune: embeddingTune,
@@ -323,6 +345,7 @@ export function parseAppConfigZod(source: EnvSource = process.env): {
     "fileClassification",
   );
 
+  closeOnLlamaServerManagedMarker(embedding);
   validateApiKey(embedding);
 
   if (!inputs.userSetBatchSize) {

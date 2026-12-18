@@ -280,6 +280,26 @@ describe("buildRegistryEnvSnapshot — provider auto-detect and llama-server poo
   });
 });
 
+describe("LLAMA_SERVER_MANAGED through the registry snapshot (bd tea-rags-mcp-t1f10)", () => {
+  const bareEnv = (): Record<string, string> => ({ HOME: "/tmp/tea-rags-env-snapshot-test" });
+
+  it("pins an explicit marker, so the next run's record() keeps the project managed", () => {
+    const pinned = buildPinnedRegistryEnvSnapshot(
+      parseAppConfigZod({ ...bareEnv(), LLAMA_SERVER_MANAGED: "true" }),
+      resolveDomainEnvCodeDefaults(),
+    );
+    expect(pinned.LLAMA_SERVER_MANAGED).toBe("true");
+  });
+
+  it("a run that did not set the marker materializes its default and pins nothing", () => {
+    const config = parseAppConfigZod(bareEnv());
+    expect(buildRegistryEnvSnapshot(config, resolveDomainEnvCodeDefaults()).LLAMA_SERVER_MANAGED).toBe("false");
+    expect(buildPinnedRegistryEnvSnapshot(config, resolveDomainEnvCodeDefaults())).not.toHaveProperty(
+      "LLAMA_SERVER_MANAGED",
+    );
+  });
+});
+
 describe("INGEST_PIPELINE_CONCURRENCY through the registry", () => {
   const bareEnv = (): Record<string, string> => ({ HOME: "/tmp/tea-rags-env-snapshot-test" });
 

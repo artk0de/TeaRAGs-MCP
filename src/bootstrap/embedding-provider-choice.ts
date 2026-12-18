@@ -33,9 +33,13 @@ const OLLAMA_DEFAULT_URL = "http://localhost:11434";
 /**
  * Does the auto-detect still have a choice to make? False for an explicit
  * provider other than llama-server and for llama-server with a base URL —
- * those configs are binding and never probed.
+ * those configs are binding and never probed — and so is a config the
+ * LLAMA_SERVER_MANAGED marker closed on a managed pool (bd tea-rags-mcp-t1f10).
  */
-export function embeddingProviderChoiceIsOpen(config: Pick<EmbeddingConfig, "provider" | "baseUrl">): boolean {
+export function embeddingProviderChoiceIsOpen(
+  config: Pick<EmbeddingConfig, "provider" | "baseUrl" | "llamaServerManaged">,
+): boolean {
+  if (config.llamaServerManaged === true) return false;
   if (config.provider === undefined) return true;
   return config.provider === "llama-server" && !config.baseUrl;
 }

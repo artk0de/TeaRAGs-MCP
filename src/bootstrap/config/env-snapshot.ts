@@ -90,6 +90,11 @@ export function buildRegistryEnvSnapshot(
   put("OLLAMA_NUM_GPU", embedding.ollamaNumGpu);
   put("OLLAMA_QUANTIZATION", embedding.ollamaQuantization);
   put("EMBEDDING_AUTO_PULL", embedding.autoPull);
+  // The explicit managed marker (bd tea-rags-mcp-t1f10), its code default
+  // `false` materialized like every other default. The auto-detect's own
+  // managed decision never reaches a pin: the pinned snapshot keeps only the
+  // families the env set (`explicitEnvKeys`).
+  put("LLAMA_SERVER_MANAGED", embedding.llamaServerManaged === true);
   put("LLAMA_SERVER_INSTANCES", embedding.llamaServerInstances);
   put("LLAMA_SERVER_IDLE_SECONDS", embedding.llamaServerIdleSeconds);
 

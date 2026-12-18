@@ -13,7 +13,10 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { embeddingSchema } from "../../src/bootstrap/config/schemas.js";
-import { resolveEmbeddingProviderChoice } from "../../src/bootstrap/embedding-provider-choice.js";
+import {
+  embeddingProviderChoiceIsOpen,
+  resolveEmbeddingProviderChoice,
+} from "../../src/bootstrap/embedding-provider-choice.js";
 import { LLAMA_SERVER_DEFAULT_URL } from "../../src/core/adapters/embeddings/llama-server/provider.js";
 import { DEFAULT_OLLAMA_EMBEDDING_MODEL } from "../../src/core/adapters/embeddings/ollama.js";
 import type { EmbeddingConfig } from "../../src/core/contracts/types/config.js";
@@ -203,5 +206,27 @@ describe("resolveEmbeddingProviderChoice", () => {
 
     expect(log).toHaveBeenCalledTimes(1);
     expect(log.mock.calls[0][0]).toMatch(/ollama/);
+  });
+});
+
+describe("resolveEmbeddingProviderChoice — an explicit managed marker (bd tea-rags-mcp-t1f10)", () => {
+  it("a config marked llamaServerManaged closes the choice: no probe, returned as a managed pool", async () => {
+    const fetch = fakeFetch({
+      props: () => json({ model_path: JINA_GGUF }),
+      tags: () => json({ models: [{ name: JINA }] }),
+    });
+    const managed = { ...config({ provider: "llama-server", model: JINA }), llamaServerManaged: true };
+
+    expect(embeddingProviderChoiceIsOpen(managed)).toBe(false);
+    const chosen = await resolveEmbeddingProviderChoice(managed, { fetch });
+
+    expect(fetch).not.toHaveBeenCalled();
+    expect(chosen.provider).toBe("llama-server");
+    expect(chosen.llamaServerManaged).toBe(true);
+    expect(chosen.baseUrl).toBeUndefined();
+  });
+
+  it("llama-server without a base URL and without the marker stays open, as before", () => {
+    expect(embeddingProviderChoiceIsOpen(config({ provider: "llama-server", model: JINA }))).toBe(true);
   });
 });

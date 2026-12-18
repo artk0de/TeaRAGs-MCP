@@ -311,3 +311,50 @@ describe("llama-server models usage", () => {
     ]);
   });
 });
+
+describe("llama-server models usage — the LLAMA_SERVER_MANAGED marker (bd tea-rags-mcp-t1f10)", () => {
+  it("reports a marked project as a managed llama-server project, even beside a stale recorded URL", async () => {
+    const { deps, lines } = fakeDeps({
+      projects: [
+        project("switched", {
+          EMBEDDING_MODEL: "org/CatalogModel",
+          EMBEDDING_BASE_URL: "http://gpu-host:8080",
+          LLAMA_SERVER_MANAGED: "true",
+        }),
+      ],
+    });
+
+    await runLlamaServerModelsUsage(deps);
+
+    const report = lastJson(lines) as { models: { reference: string; projects: unknown[] }[] };
+    expect(report.models.find((m) => m.reference === "org/CatalogModel")?.projects).toEqual([
+      { alias: "switched", path: "/src/switched", provider: "llama-server", binding: "managed" },
+    ]);
+  });
+
+  it("an unmarked project with a recorded URL stays external", async () => {
+    const { deps, lines } = fakeDeps({
+      projects: [
+        project("remote", {
+          EMBEDDING_PROVIDER: "llama-server",
+          EMBEDDING_MODEL: "org/CatalogModel",
+          EMBEDDING_BASE_URL: "http://gpu-host:8080",
+          LLAMA_SERVER_MANAGED: "false",
+        }),
+      ],
+    });
+
+    await runLlamaServerModelsUsage(deps);
+
+    const report = lastJson(lines) as { models: { reference: string; projects: unknown[] }[] };
+    expect(report.models.find((m) => m.reference === "org/CatalogModel")?.projects).toEqual([
+      {
+        alias: "remote",
+        path: "/src/remote",
+        provider: "llama-server",
+        binding: "external",
+        url: "http://gpu-host:8080",
+      },
+    ]);
+  });
+});

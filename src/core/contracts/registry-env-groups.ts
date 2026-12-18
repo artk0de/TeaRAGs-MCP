@@ -44,6 +44,11 @@ const REGISTRY_ENV_GROUP_TABLE = [
   // Managed llama-server pool size and idle sleep — how vectors are served, never which.
   { canonical: "LLAMA_SERVER_INSTANCES", aliases: [], consequence: "runtime" },
   { canonical: "LLAMA_SERVER_IDLE_SECONDS", aliases: [], consequence: "runtime" },
+  // The explicit managed marker (bd tea-rags-mcp-t1f10): tea-rags serves the
+  // project's model from its own pool instead of an operator-run endpoint.
+  // Who serves the model, never which model — so runtime, like the endpoints
+  // it replaces; `outerEnvForProjectStamp` drops the ambient endpoints for it.
+  { canonical: "LLAMA_SERVER_MANAGED", aliases: [], consequence: "runtime" },
   // trajectoryGit (parse.ts `trajectoryGit` section). The windows and the
   // session model change the COMPUTED signals; the timeouts, pool sizes and
   // concurrency only change how long computing them takes.

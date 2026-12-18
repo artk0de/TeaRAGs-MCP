@@ -128,7 +128,28 @@ export function outerEnvForProjectStamp(
       if (firstSetValue(stamp ?? {}, members) !== undefined) drop(members);
     }
   }
+  // "Managed" used to be the ABSENCE of an endpoint in the stamp, and an absent
+  // key never beats an ambient one: a server spawned with EMBEDDING_BASE_URL
+  // kept sending a switched project's texts there until it restarted (bd
+  // tea-rags-mcp-t1f10). The explicit marker says the pool serves the model, so
+  // every ambient endpoint spelling goes, and so does an ambient provider that
+  // is not the pool's.
+  if (stampMarksLlamaServerManaged(stamp)) {
+    for (const group of REGISTRY_ENV_GROUPS) {
+      const members = [group.canonical, ...group.aliases];
+      if (EMBEDDING_ENDPOINT_KEYS.has(group.canonical) && firstSetValue(ambient, members) !== undefined) drop(members);
+      if (group.canonical !== "EMBEDDING_PROVIDER") continue;
+      const provider = firstSetValue(ambient, members);
+      if (provider !== undefined && provider !== "llama-server") drop(members);
+    }
+  }
   return outer ?? ambient;
+}
+
+/** Whether a stamp carries the explicit LLAMA_SERVER_MANAGED marker (`true` / `1`, as the config parser reads it). */
+function stampMarksLlamaServerManaged(stamp: Readonly<Record<string, string>> | undefined): boolean {
+  const marker = stamp?.LLAMA_SERVER_MANAGED;
+  return marker === "true" || marker === "1";
 }
 
 /** The groups that say WHICH model embeds: provider kind and model name. */

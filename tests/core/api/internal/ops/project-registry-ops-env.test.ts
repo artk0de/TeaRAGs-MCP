@@ -133,4 +133,17 @@ describe("ProjectRegistryOps — project env", () => {
       expect(onDisk("alpha")?.env).toBeUndefined();
     });
   });
+
+  describe("editEnv — switching a project to a managed llama-server pool (bd tea-rags-mcp-t1f10)", () => {
+    beforeEach(async () => {
+      await ops.register({ path: repo, name: "alpha", env: { EMBEDDING_BASE_URL: "http://gpu:8080" } });
+    });
+
+    it("sets LLAMA_SERVER_MANAGED and drops the recorded endpoint in one edit", () => {
+      ops.editEnv({ name: "alpha", set: { LLAMA_SERVER_MANAGED: "true" }, unset: ["EMBEDDING_BASE_URL"] });
+      const entry = onDisk("alpha");
+      expect(entry?.env).toEqual({ LLAMA_SERVER_MANAGED: "true" });
+      expect(entry?.embeddingBaseUrl).toBeUndefined();
+    });
+  });
 });

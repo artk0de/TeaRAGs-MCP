@@ -259,3 +259,63 @@ describe("outerEnvForProjectStamp — live vs rebuild (re-pointed from the retir
     });
   });
 });
+
+describe("outerEnvForProjectStamp — an explicit LLAMA_SERVER_MANAGED marker (bd tea-rags-mcp-t1f10)", () => {
+  /** A server spawned while the project still ran on an external llama-server. */
+  const EXTERNAL_SERVER: Record<string, string> = {
+    EMBEDDING_BASE_URL: "http://192.168.1.71:8091",
+    OLLAMA_URL: "http://192.168.1.71:8091",
+    EMBEDDING_FALLBACK_URL: "http://192.168.1.71:8092",
+    OLLAMA_FALLBACK_URL: "http://192.168.1.71:8092",
+    INGEST_TUNE_CHUNKER_POOL_SIZE: "8",
+  };
+
+  it.each(["true", "1"])(
+    "live: a stamp carrying LLAMA_SERVER_MANAGED=%s drops every spelling of the ambient endpoints",
+    (value) => {
+      const outer = outerEnvForProjectStamp({ LLAMA_SERVER_MANAGED: value }, EXTERNAL_SERVER, "live");
+
+      expect(outer).toEqual({ INGEST_TUNE_CHUNKER_POOL_SIZE: "8" });
+    },
+  );
+
+  it("live: drops an ambient provider other than llama-server — the marker names the provider", () => {
+    const outer = outerEnvForProjectStamp(
+      { LLAMA_SERVER_MANAGED: "true" },
+      { ...EXTERNAL_SERVER, EMBEDDING_PROVIDER: "ollama" },
+      "live",
+    );
+
+    expect(outer).toEqual({ INGEST_TUNE_CHUNKER_POOL_SIZE: "8" });
+  });
+
+  it("live: keeps an ambient EMBEDDING_PROVIDER=llama-server, which agrees with the marker", () => {
+    const outer = outerEnvForProjectStamp(
+      { LLAMA_SERVER_MANAGED: "true" },
+      { ...EXTERNAL_SERVER, EMBEDDING_PROVIDER: "llama-server" },
+      "live",
+    );
+
+    expect(outer).toEqual({ INGEST_TUNE_CHUNKER_POOL_SIZE: "8", EMBEDDING_PROVIDER: "llama-server" });
+  });
+
+  it("live: never mutates the ambient env", () => {
+    const ambient = { ...EXTERNAL_SERVER };
+    outerEnvForProjectStamp({ LLAMA_SERVER_MANAGED: "true" }, ambient, "live");
+    expect(ambient).toEqual(EXTERNAL_SERVER);
+  });
+
+  it("live: a stamp without the marker inherits the ambient endpoint exactly as before", () => {
+    expect(outerEnvForProjectStamp({ EMBEDDING_PROVIDER: "llama-server" }, EXTERNAL_SERVER, "live")).toBe(
+      EXTERNAL_SERVER,
+    );
+  });
+
+  it.each(["false", "0"])("live: LLAMA_SERVER_MANAGED=%s is no marker — the ambient endpoint stays", (value) => {
+    expect(outerEnvForProjectStamp({ LLAMA_SERVER_MANAGED: value }, EXTERNAL_SERVER, "live")).toBe(EXTERNAL_SERVER);
+  });
+
+  it("rebuild: the invocation env stays whole", () => {
+    expect(outerEnvForProjectStamp({ LLAMA_SERVER_MANAGED: "true" }, EXTERNAL_SERVER, "rebuild")).toBe(EXTERNAL_SERVER);
+  });
+});
