@@ -65,6 +65,16 @@ export class DaemonDocReferenceStoreProxy implements CodegraphDocReferenceStore 
     })) as DocReferencePage<DocBrokenReferenceRow>;
   }
 
+  async docReferenceEdgesOf(filter: {
+    docRelPaths: readonly string[];
+    limit: number;
+  }): Promise<DocReferencePage<DocReferenceEdgeRow>> {
+    return (await this.ops.call("docReferenceEdgesOf", {
+      docRelPaths: [...filter.docRelPaths],
+      limit: filter.limit,
+    })) as DocReferencePage<DocReferenceEdgeRow>;
+  }
+
   async docReferenceSummary(): Promise<DocReferenceSummary> {
     return (await this.ops.call("docReferenceSummary", {})) as DocReferenceSummary;
   }

@@ -403,6 +403,9 @@ const DAEMON_OP_COMMAND_DEFINITIONS: DaemonOpCommandDefinitions = {
     graphDb.docBrokenReferences({ ...(p.docRelPaths ? { docRelPaths: p.docRelPaths } : {}), limit: p.limit }),
   ),
   docReferenceSummary: read(async (graphDb) => graphDb.docReferenceSummary()),
+  docReferenceEdgesOf: read(async (graphDb, p) =>
+    graphDb.docReferenceEdgesOf({ docRelPaths: p.docRelPaths, limit: p.limit }),
+  ),
   // Map cannot JSON-serialise — emit entries; the client rebuilds the Map.
   getSymbolLineRangesBulk: read(async (graphDb, p) => [
     ...(await graphDb.getSymbolLineRangesBulk(p.relPaths)).entries(),

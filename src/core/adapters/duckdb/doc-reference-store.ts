@@ -213,6 +213,13 @@ export class DuckDbDocReferenceStore implements CodegraphDocReferenceStore {
     return { rows: rows.map(fromBrokenRow), total };
   }
 
+  async docReferenceEdgesOf(filter: {
+    docRelPaths: readonly string[];
+    limit: number;
+  }): Promise<DocReferencePage<DocReferenceEdgeRow>> {
+    return this.edgePage("doc_rel_path", filter.docRelPaths, filter.limit);
+  }
+
   async docReferenceSummary(): Promise<DocReferenceSummary> {
     const [row] = await this.session.queryAll<{
       doc_files: number;
@@ -242,7 +249,7 @@ export class DuckDbDocReferenceStore implements CodegraphDocReferenceStore {
   }
 
   private async edgePage(
-    column: "target_symbol_id" | "target_rel_path",
+    column: "target_symbol_id" | "target_rel_path" | "doc_rel_path",
     values: readonly string[],
     limit: number,
   ): Promise<DocReferencePage<DocReferenceEdgeRow>> {

@@ -283,6 +283,7 @@ export const DAEMON_OPS = [
   "docReferencesToFiles",
   "docBrokenReferences",
   "docReferenceSummary",
+  "docReferenceEdgesOf",
 ] as const;
 
 export type DaemonOp = (typeof DAEMON_OPS)[number];
@@ -470,6 +471,7 @@ export interface DaemonOpParamsMap {
   docReferencesToFiles: { relPaths: RelPath[]; limit: number };
   docBrokenReferences: { docRelPaths?: RelPath[]; limit: number };
   docReferenceSummary: NoDaemonOpParams;
+  docReferenceEdgesOf: { docRelPaths: RelPath[]; limit: number };
 }
 
 /** Compile-time guard: `DaemonOpParamsMap` has exactly the `DaemonOp` keys. */

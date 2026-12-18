@@ -95,6 +95,7 @@ function fakeGraphDb(initial: TemporalCochangeBuildMeta | null = null) {
       docReferencesToSymbols: vi.fn(async () => ({ rows: [], total: 0 })),
       docReferencesToFiles: vi.fn(async () => ({ rows: [], total: 0 })),
       docBrokenReferences: vi.fn(async () => ({ rows: [], total: 0 })),
+      docReferenceEdgesOf: vi.fn(async () => ({ rows: [], total: 0 })),
       docReferenceSummary: vi.fn(async () => ({ docFiles: 0, edges: 0, broken: 0, brokenDocFiles: 0 })),
     },
     writes,

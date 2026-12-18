@@ -1964,6 +1964,11 @@ export interface CodegraphDocReferenceStore {
     docRelPaths?: readonly string[];
     limit: number;
   }) => Promise<DocReferencePage<DocBrokenReferenceRow>>;
+  /** The stored edges OF the named doc files (the source side), paged like the target-side reads. */
+  docReferenceEdgesOf: (filter: {
+    docRelPaths: readonly string[];
+    limit: number;
+  }) => Promise<DocReferencePage<DocReferenceEdgeRow>>;
   docReferenceSummary: () => Promise<DocReferenceSummary>;
 }
 
