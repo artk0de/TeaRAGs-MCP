@@ -37,7 +37,11 @@ import type {
   ReviewSectionResult,
 } from "../../public/dto/review.js";
 import { InvalidParameterError } from "../../public/errors.js";
-import { resolveIndexedWorkingTree, type IndexExistenceCheck } from "../collection-resolver.js";
+import {
+  resolveIndexedWorkingTree,
+  type DeclaredCollectionsReader,
+  type IndexExistenceCheck,
+} from "../collection-resolver.js";
 import {
   readProductionArchitectureGraph,
   type DeclaredTestDependencyLookup,
@@ -49,6 +53,7 @@ import { narrowDiffScope, readDiffScope, readTreeLag, type DiffScopeRead } from 
 import {
   mergeCollectionReviews,
   reviewCollectionOwners,
+  withSectionFromReview,
   type ReviewCollectionOwner,
 } from "./review-collection-partition.js";
 import type { ReviewEdgeExtractionDeps } from "./review-edge-overlay.js";
@@ -167,6 +172,13 @@ export interface ReviewChangesOpsDeps {
    */
   collectionRoute?: (collectionName: string) => CollectionRouteMatcher | undefined;
   /**
+   * The sub-collection names a project root's collections.yml declares (bd
+   * tea-rags-mcp-8q6st B3) — the reader search resolves orphans with. A
+   * registered child it no longer declares owns no changed file. Absent, or an
+   * unreadable declaration → every registered child owns its route.
+   */
+  declaredCollectionsOf?: DeclaredCollectionsReader;
+  /**
    * Splits a markdown file into heading sections (bd tea-rags-mcp-kv08a) — the
    * `docReferences` section re-extracts changed docs with it. Absent → changed
    * docs are `notJudged`.
@@ -220,7 +232,12 @@ export class ReviewChangesOps {
     const owners =
       collectionRoute === undefined
         ? undefined
-        : reviewCollectionOwners(this.deps.collectionRegistry, collectionRoute, workingTree.baseIndex.collectionName);
+        : reviewCollectionOwners(
+            this.deps.collectionRegistry,
+            collectionRoute,
+            workingTree.baseIndex.collectionName,
+            this.deps.declaredCollectionsOf,
+          );
     const result = await withSharedWorkTreeListings(async () =>
       owners === undefined
         ? this.reviewWorkingTree(req, providers, workingTree)
@@ -243,13 +260,41 @@ export class ReviewChangesOps {
     owners: readonly ReviewCollectionOwner[],
   ): Promise<ReviewChangesResult> {
     const scope = await this.readReviewScope(workingTree.root || undefined, req);
-    const reviewOwner = async (owner: ReviewCollectionOwner) =>
+    const reviewAgainst = async (
+      owner: ReviewCollectionOwner,
+      graphCollectionName: string,
+      sectionProviders: readonly (typeof REVIEW_SECTION_PROVIDERS)[number][],
+    ) =>
       this.reviewWorkingTree(
         req,
-        providers,
-        { ...workingTree, baseIndex: { ...workingTree.baseIndex, collectionName: owner.collectionName } },
-        { scope: narrowDiffScope(scope, owner.admits), collection: owner.collectionName },
+        sectionProviders,
+        { ...workingTree, baseIndex: { ...workingTree.baseIndex, collectionName: graphCollectionName } },
+        { scope: narrowDiffScope(scope, owner.admits), collection: graphCollectionName },
       );
+    // A child without a graph of its own (a docs child, usually run with
+    // codegraph off) has its markdown's doc references in the PARENT's graph
+    // (bd tea-rags-mcp-u7z8h), so its docReferences section is judged there;
+    // every other section keeps the owner (bd tea-rags-mcp-8q6st B2).
+    const docReferences = providers.find((provider) => provider.id === DOC_REFERENCES_SECTION_ID);
+    const parentName = owners[0].collectionName;
+    const reviewOwner = async (owner: ReviewCollectionOwner): Promise<ReviewChangesResult> => {
+      if (docReferences === undefined || !(await this.judgesDocReferencesInParent(owner, parentName))) {
+        return reviewAgainst(owner, owner.collectionName, providers);
+      }
+      const rest = providers.filter((provider) => provider !== docReferences);
+      const [own, docs] = await Promise.all([
+        rest.length > 0 ? reviewAgainst(owner, owner.collectionName, rest) : undefined,
+        reviewAgainst(owner, parentName, [docReferences]),
+      ]);
+      return own === undefined
+        ? docs
+        : withSectionFromReview(
+            own,
+            docs,
+            DOC_REFERENCES_SECTION_ID,
+            providers.map((provider) => provider.id),
+          );
+    };
     if (req.collection === undefined) {
       const owning = owners.filter((owner) => scope.files.some((relPath) => owner.admits(relPath)));
       const parts = await Promise.all(
@@ -492,11 +537,7 @@ export class ReviewChangesOps {
    * but cannot be read rethrows — see the module docblock.
    */
   private async acquireGraphReader(collectionName: string): Promise<{ handle: CollectionGraphHandle | undefined }> {
-    const activePhysicalCollectionName = this.deps.resolveActiveCollection
-      ? await this.deps
-          .resolveActiveCollection(collectionName)
-          .catch(() => resolvePhysicalCollection(collectionName, []))
-      : resolvePhysicalCollection(collectionName, []);
+    const activePhysicalCollectionName = await this.activePhysicalCollectionOf(collectionName);
     try {
       return { handle: await this.deps.pool.acquireReader(activePhysicalCollectionName) };
     } catch (error) {
@@ -504,7 +545,31 @@ export class ReviewChangesOps {
       return { handle: undefined };
     }
   }
+
+  /**
+   * The active physical collection an addressed name reads — no resolver, or a
+   * failed one, falls back to the name resolved against no aliases.
+   */
+  private async activePhysicalCollectionOf(collectionName: string): Promise<PhysicalCollectionName> {
+    return this.deps.resolveActiveCollection
+      ? this.deps.resolveActiveCollection(collectionName).catch(() => resolvePhysicalCollection(collectionName, []))
+      : resolvePhysicalCollection(collectionName, []);
+  }
+
+  /**
+   * Whether `owner`'s changed docs are judged against the parent's graph (bd
+   * tea-rags-mcp-8q6st B2): a child of type `docs`, whose markdown the
+   * parent's doc-reference pass builds (bd tea-rags-mcp-u7z8h), or any child
+   * with no codegraph database of its own. Never the parent itself.
+   */
+  private async judgesDocReferencesInParent(owner: ReviewCollectionOwner, parentName: string): Promise<boolean> {
+    if (owner.collectionName === parentName) return false;
+    if (this.deps.collectionRegistry.get(owner.collectionName)?.collectionType === "docs") return true;
+    return !this.deps.pool.hasDatabase(await this.activePhysicalCollectionOf(owner.collectionName));
+  }
 }
+
+const DOC_REFERENCES_SECTION_ID: ReviewSectionId = "docReferences";
 
 /** What a review that read no symbol rows resolves against. */
 const NO_SYMBOL_ROWS: Promise<IndexedSymbolRowsRead> = Promise.resolve({

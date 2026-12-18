@@ -2568,6 +2568,9 @@ function createExploreSection(deps: {
           // Each changed file is judged against the collection whose route
           // admits it — the overlay's and contains drill's route (bd tea-rags-mcp-bp46g.1).
           collectionRoute: createWorkingTreeCollectionRoute(collectionRegistry),
+          // ...except a child collections.yml no longer declares: indexing
+          // routes its files to main, so the review does (bd tea-rags-mcp-8q6st).
+          declaredCollectionsOf: readDeclaredCollectionNames,
           // docReferences re-extracts a changed doc with the section boundaries
           // the index stored: the production markdown chunker at the ingest
           // chunk size (bd tea-rags-mcp-kv08a).

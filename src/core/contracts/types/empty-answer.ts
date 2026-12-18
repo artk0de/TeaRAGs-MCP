@@ -39,7 +39,11 @@ export type EmptyAnswerReason =
   | "pathPatternMatchesNothing"
   /** Points exist without the filters / preset filter; the filters removed them. */
   | "filteredOut"
-  /** Co-change (or, for find_symbol `table:`, the migration corpus) has never been built for this collection. */
+  /**
+   * Co-change (or, for find_symbol `table:`, the migration corpus) has never been
+   * built for this collection; for a graph read of a sub-collection with no
+   * codegraph of its own, the graph itself (`inCollection` names main).
+   */
   | "notBuilt"
   /** find_symbol `table:<name>`: the migration corpus holds no `change`/`up` operation on that table. */
   | "noTableOperations"

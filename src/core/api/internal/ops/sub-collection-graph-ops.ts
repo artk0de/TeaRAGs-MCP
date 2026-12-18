@@ -6,7 +6,7 @@
  */
 import type { RelPath, SymbolId } from "../../../contracts/types/codegraph.js";
 import type { EmptyAnswerExplanation } from "../../../contracts/types/empty-answer.js";
-import type { CollectionContentType } from "../../../contracts/types/project-config.js";
+import { MAIN_COLLECTION_NAME, type CollectionContentType } from "../../../contracts/types/project-config.js";
 import type { RegistryLookup } from "../../../contracts/types/registry.js";
 import type { CollectionRouteMatcher } from "../../../primitives/paths/index.js";
 import { siblingCollectionTargetsOf } from "../collection-resolver.js";
@@ -66,7 +66,30 @@ export class SubCollectionGraphOps {
     private readonly registry: RegistryLookup,
     private readonly route: SubCollectionRoute | undefined,
     private readonly readSymbolFile: GraphSymbolFileReader,
+    /** Whether a collection has a codegraph database at all. Absent → every collection is taken to have one. */
+    private readonly hasGraphDatabase?: (collectionName: string) => Promise<boolean>,
   ) {}
+
+  /**
+   * The empty answer of a sub-collection that has no codegraph of its own (bd
+   * tea-rags-mcp-8q6st B4) — a docs child usually runs with codegraph off, and
+   * its markdown's doc references live in the parent's graph (bd
+   * tea-rags-mcp-u7z8h). Undefined for the parent, a child with a graph, or
+   * when no database check is wired.
+   */
+  async explainMissingGraph(collectionName: string): Promise<EmptyAnswerExplanation | undefined> {
+    const entry = this.registry.get(collectionName);
+    if (entry?.parent === undefined || !this.hasGraphDatabase) return undefined;
+    if (await this.hasGraphDatabase(collectionName)) return undefined;
+    const label = entry.childName ?? collectionName;
+    return {
+      reason: "notBuilt",
+      inCollection: MAIN_COLLECTION_NAME,
+      message:
+        `collection '${label}' has no code graph; its doc references live in '${MAIN_COLLECTION_NAME}' — ` +
+        `pass collection: "${MAIN_COLLECTION_NAME}".`,
+    };
+  }
 
   /** {@link registersSubCollections} over this registry. */
   anySubCollections(): boolean {

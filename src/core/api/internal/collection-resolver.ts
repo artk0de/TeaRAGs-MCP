@@ -430,7 +430,7 @@ export type DeclaredCollectionsReader = (root: string) => ReadonlySet<string> | 
  * declared, the rule `ProjectCollectionsStatusOps#statusOf` reports orphans by.
  * No reader, or an unreadable declaration → nothing is an orphan.
  */
-function orphanPredicateOf(
+export function orphanPredicateOf(
   parent: CollectionEntry,
   declaredCollectionsOf: DeclaredCollectionsReader | undefined,
 ): (entry: CollectionEntry) => boolean {

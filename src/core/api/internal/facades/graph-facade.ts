@@ -401,13 +401,23 @@ export class GraphFacade {
   private readonly subCollections: SubCollectionGraphOps;
 
   constructor(private readonly deps: GraphFacadeDeps) {
-    this.subCollections = new SubCollectionGraphOps(deps.collectionRegistry, deps.collectionRoute, async (name, id) =>
-      this.readGraph(
-        name,
-        async (handle) =>
-          (await handle.graphDb.getSymbolVisibilities([id])).find((row) => row.symbolId === id)?.relPath,
-        undefined,
-      ).catch(() => undefined),
+    this.subCollections = new SubCollectionGraphOps(
+      deps.collectionRegistry,
+      deps.collectionRoute,
+      async (name, id) =>
+        this.readGraph(
+          name,
+          async (handle) =>
+            (await handle.graphDb.getSymbolVisibilities([id])).find((row) => row.symbolId === id)?.relPath,
+          undefined,
+        ).catch(() => undefined),
+      // The same name→physical expansion `readGraph` opens a database by.
+      async (name) =>
+        deps.pool.hasDatabase(
+          deps.resolveActiveCollection
+            ? await deps.resolveActiveCollection(name).catch(() => resolvePhysicalCollection(name, []))
+            : resolvePhysicalCollection(name, []),
+        ),
     );
   }
 
@@ -641,6 +651,9 @@ export class GraphFacade {
   ): Promise<T> {
     if (!this.subCollections.anySubCollections()) return answer;
     const { collectionName } = resolveWorkingTree(this.deps.collectionRegistry, req).baseIndex;
+    // A child with no graph answered from the no-graph fallback: say why and name main (bd tea-rags-mcp-8q6st).
+    const missingGraph = await this.subCollections.explainMissingGraph(collectionName);
+    if (missingGraph) return { ...answer, empty: missingGraph };
     const empty = target ? await this.subCollections.explainEmpty(answer.empty, collectionName, target) : answer.empty;
     const explained = empty === answer.empty || empty === undefined ? answer : { ...answer, empty };
     return withSubCollectionLowerBound(this.deps.collectionRegistry, collectionName, explained);

@@ -16,6 +16,7 @@ import type {
   ReviewSectionId,
   ReviewSectionResult,
 } from "../../public/dto/review.js";
+import { orphanPredicateOf, type DeclaredCollectionsReader } from "../collection-resolver.js";
 import type { DiffScopeRead } from "./diff-scope-reader.js";
 
 /** One collection of a project's family and the changed files it owns. */
@@ -33,16 +34,23 @@ export interface ReviewCollectionOwner {
  * a file goes to the first child whose route admits it, every other file to
  * the parent. Undefined when the family has no children: the review is then
  * the single-collection review it always was.
+ *
+ * A child the project's collections.yml no longer declares (an orphan) owns
+ * nothing (bd tea-rags-mcp-8q6st B3): indexing routes its files to main, so
+ * the review does too — the same rule `orphanCollections` reports by.
  */
 export function reviewCollectionOwners(
   registry: RegistryLookup,
   collectionRoute: (collectionName: string) => CollectionRouteMatcher | undefined,
   addressedCollectionName: string,
+  declaredCollectionsOf?: DeclaredCollectionsReader,
 ): ReviewCollectionOwner[] | undefined {
   const entry = registry.get(addressedCollectionName);
   if (!entry) return undefined;
   const parentName = entry.parent ?? addressedCollectionName;
-  const children = childEntriesOf(registry.list(), parentName);
+  const parent = entry.parent === undefined ? entry : registry.get(parentName);
+  const isOrphan = parent ? orphanPredicateOf(parent, declaredCollectionsOf) : () => false;
+  const children = childEntriesOf(registry.list(), parentName).filter((child) => !isOrphan(child));
   if (children.length === 0) return undefined;
   const childRoutes = children.flatMap((child) => {
     const route = collectionRoute(child.collectionName);
@@ -59,6 +67,28 @@ export function reviewCollectionOwners(
       admits: (relPath: string) => firstClaim(relPath) === index,
     })),
   ];
+}
+
+/**
+ * One owner's review whose `sectionId` was judged against another collection's
+ * graph (bd tea-rags-mcp-8q6st B2): `own` with that section taken from
+ * `donor`, the sections in the requested `order`, and both reviews' `notJudged`
+ * files kept. Every other field is `own`'s — the donor read the same scope.
+ */
+export function withSectionFromReview(
+  own: ReviewChangesResult,
+  donor: ReviewChangesResult,
+  sectionId: ReviewSectionId,
+  order: readonly ReviewSectionId[],
+): ReviewChangesResult {
+  const sections: Partial<Record<ReviewSectionId, ReviewSectionResult>> = {};
+  for (const id of order) {
+    const section = id === sectionId ? donor.review.sections[id] : own.review.sections[id];
+    if (section) sections[id] = section;
+  }
+  const notJudged = [...(own.review.notJudged ?? []), ...(donor.review.notJudged ?? [])];
+  const { notJudged: _own, ...review } = own.review;
+  return { ...own, review: { ...review, ...(notJudged.length > 0 ? { notJudged } : {}), sections } };
 }
 
 /** One owning collection's review. */

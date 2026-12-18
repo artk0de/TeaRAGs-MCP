@@ -228,3 +228,171 @@ describe("ReviewChangesOps over sub-collections (bd tea-rags-mcp-bp46g.1)", () =
     expect(withRoute.review).not.toHaveProperty("filesInOtherCollections");
   });
 });
+
+/**
+ * A docs sub-collection runs without a codegraph of its own: its markdown's doc
+ * references live in the PARENT's graph (bd tea-rags-mcp-u7z8h). Its changed
+ * docs are judged by the docReferences section against that graph, every other
+ * section keeps the owner partition (bd tea-rags-mcp-8q6st B2). A child no
+ * longer declared in collections.yml owns nothing (B3).
+ */
+describe("ReviewChangesOps — docs sub-collection doc references (bd tea-rags-mcp-8q6st)", () => {
+  const DOC_FILE = "handbook/guide.md";
+  let dir: string;
+  let repo: string;
+
+  beforeEach(() => {
+    dir = realpathSync(
+      copyGitRepoTemplate(
+        "review-changes-collections:docs-child",
+        (root) => {
+          const built = join(root, "repo");
+          mkdirSync(join(built, "src"), { recursive: true });
+          mkdirSync(join(built, "handbook"), { recursive: true });
+          mkdirSync(join(built, "packages/kid"), { recursive: true });
+          git(built, "init", "-q", "-b", "main");
+          git(built, "config", "maintenance.auto", "false");
+          writeFileSync(join(built, MAIN_FILE), "export function a(): void {}\n");
+          writeFileSync(join(built, DOC_FILE), "# Guide\n\nSee `a`.\n");
+          writeFileSync(join(built, CHILD_FILE), "export function b(): void {}\n");
+          git(built, "add", "-A");
+          git(built, "commit", "-q", "-m", "init");
+        },
+        { prefix: "review-changes-docs-child-", refreshIndex: false },
+      ).root,
+    );
+    repo = join(dir, "repo");
+    writeFileSync(join(repo, DOC_FILE), "# Guide\n\nSee `a` and [gone](missing.md).\n");
+    writeFileSync(join(repo, CHILD_FILE), "export function b(): void {}\nexport function b2(): void {}\n");
+  });
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  /** A graph answering every doc-reference read; no doc indexed yet. */
+  function docGraphOf(ownFile: string) {
+    return {
+      ...graphOf(ownFile),
+      docReferencesToSymbols: vi.fn(async () => []),
+      docReferencesToFiles: vi.fn(async () => []),
+      docBrokenReferences: vi.fn(async () => []),
+      docReferenceEdgesOf: vi.fn(async () => []),
+      docReferenceSummary: vi.fn(async () => ({ docFiles: 0, edges: 0, broken: 0 })),
+      storedDocReferenceFiles: vi.fn(async () => []),
+      listAllSymbols: vi.fn(async () => []),
+      listFileContentHashes: vi.fn(async () => []),
+    };
+  }
+
+  function setup(options: { declared?: string[] } = {}) {
+    const parent = { collectionName: "code_main", path: repo, name: "proj" } as CollectionEntry;
+    const handbook = {
+      collectionName: "code_hb",
+      path: repo,
+      name: null,
+      parent: "code_main",
+      childName: "handbook",
+      collectionType: "docs",
+    } as unknown as CollectionEntry;
+    const kid = {
+      collectionName: "code_kid",
+      path: repo,
+      name: null,
+      parent: "code_main",
+      childName: "kid",
+      collectionType: "code",
+    } as unknown as CollectionEntry;
+    const entries = [parent, handbook, kid];
+    const registry = {
+      get: (name: string) => entries.find((entry) => entry.collectionName === name) ?? null,
+      list: () => entries,
+      findByName: (name: string) => (name === "proj" ? parent : null),
+      findByPath: () => null,
+    } as unknown as CollectionRegistry;
+    const graphs = { code_main: docGraphOf(MAIN_FILE), code_kid: docGraphOf(CHILD_FILE) };
+    const acquireReader = vi.fn(async (name: string) => {
+      const graphDb = graphs[name as keyof typeof graphs];
+      if (graphDb === undefined) throw new Error(`no codegraph database for ${name}`);
+      return { graphDb, symbolTable: {} };
+    });
+    const route: NonNullable<ReviewChangesOpsDeps["collectionRoute"]> = (collectionName) => {
+      if (collectionName === "code_hb") return (relPath) => relPath.startsWith("handbook/");
+      if (collectionName === "code_kid") return (relPath) => relPath.startsWith("packages/kid/");
+      if (collectionName === "code_main") {
+        return (relPath) => !relPath.startsWith("handbook/") && !relPath.startsWith("packages/kid/");
+      }
+      return undefined;
+    };
+    const ops = new ReviewChangesOps({
+      pool: {
+        acquireReader,
+        hasDatabase: vi.fn((name: string) => name in graphs),
+      } as unknown as ReviewChangesOpsDeps["pool"],
+      collectionRegistry: registry,
+      lexiconOps: lexiconOpsStub(),
+      windowMonths: 6,
+      collectionRoute: route,
+      ...(options.declared === undefined ? {} : { declaredCollectionsOf: () => new Set(options.declared) }),
+    });
+    return { ops, graphs, acquireReader };
+  }
+
+  it("a docs child's changed doc is judged by docReferences against the parent's graph", async () => {
+    const { ops, graphs, acquireReader } = setup();
+
+    const result = await ops.reviewChanges({ project: "proj", path: repo, sections: ["docReferences"] });
+
+    const section = result.review.sections.docReferences;
+    expect(section?.built).toBe(true);
+    expect(section?.reason ?? "").not.toContain("codegraph database unavailable");
+    expect(acquireReader.mock.calls.map(([name]) => name)).not.toContain("code_hb");
+    expect(graphs.code_main.docReferenceSummary).toHaveBeenCalled();
+    expect(result.review.collections?.map((entry) => entry.collection)).toEqual(["handbook", "kid"]);
+  });
+
+  it("an explicit docs-child review answers docReferences from the parent's graph, other sections from its own", async () => {
+    const { ops, graphs, acquireReader } = setup();
+
+    const result = await ops.reviewChanges({
+      project: "proj",
+      collection: "handbook",
+      path: repo,
+      sections: ["docReferences", "cohesion"],
+    });
+
+    expect(result.review.sections.docReferences?.built).toBe(true);
+    expect(graphs.code_main.docReferenceSummary).toHaveBeenCalled();
+    // cohesion keeps the owner partition: it still asks the child's own (absent) graph.
+    expect(acquireReader.mock.calls.map(([name]) => name)).toEqual(expect.arrayContaining(["code_main", "code_hb"]));
+    expect(Object.keys(result.review.sections)).toEqual(["docReferences", "cohesion"]);
+  });
+
+  it("a code child with its own graph keeps docReferences on that graph", async () => {
+    const { ops, graphs } = setup();
+
+    await ops.reviewChanges({ project: "proj", collection: "kid", path: repo, sections: ["docReferences"] });
+
+    expect(graphs.code_kid.docReferenceSummary).toHaveBeenCalled();
+    expect(graphs.code_main.docReferenceSummary).not.toHaveBeenCalled();
+  });
+
+  it("a child collections.yml no longer declares owns no file — main judges it", async () => {
+    const { ops } = setup({ declared: ["kid"] });
+
+    const result = await ops.reviewChanges({ project: "proj", path: repo, sections: ["cohesion"] });
+
+    expect(result.review.collections).toEqual([
+      { collection: "main", changedFiles: 1 },
+      { collection: "kid", changedFiles: 1 },
+    ]);
+  });
+
+  it("without a declaration reader every registered child still owns its files", async () => {
+    const { ops } = setup();
+
+    const result = await ops.reviewChanges({ project: "proj", path: repo, sections: ["cohesion"] });
+
+    expect(result.review.collections?.map((entry) => entry.collection)).toEqual(["handbook", "kid"]);
+  });
+});
