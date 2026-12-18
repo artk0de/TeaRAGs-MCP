@@ -46,6 +46,12 @@ const NOT_PER_FILE_TABLES: Readonly<Record<string, string>> = {
   cg_temporal_bundle_files: "temporal co-change: recreated as a whole from git history by the co-change build",
   cg_temporal_symbol_commits:
     "temporal symbol commits: gone files pruned by the symbol-commit hook (DuckDbTemporalSymbolCommitStore#deleteFiles)",
+  cg_doc_files:
+    "doc references: gone doc files pruned by the doc-reference completion hook (DuckDbDocReferenceStore#deleteDocReferenceFiles)",
+  cg_doc_edges:
+    "doc references: replaced per doc file by the completion hook; a gone code target re-resolves on the symbol-fingerprint rebuild",
+  cg_doc_broken:
+    "doc references: replaced per doc file by the completion hook (DuckDbDocReferenceStore#replaceDocReferenceFiles)",
 };
 
 const CASCADE_TABLES: ReadonlySet<string> = new Set([

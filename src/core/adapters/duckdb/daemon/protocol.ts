@@ -13,6 +13,8 @@ import type {
   BulkFileUpsertEntry,
   BulkSymbolUpsertEntry,
   CycleScope,
+  DocReferenceFileWrite,
+  DocReferenceMeta,
   FieldAccessReplaceEntry,
   FileResolveStatsWrite,
   FileScopedSymbolRef,
@@ -135,6 +137,11 @@ export const DAEMON_OPS = [
   // Per-file replace of the field-access edges (bd tea-rags-mcp-zy6hx).
   // REQUIRED: an older daemon is restarted at handshake.
   "replaceFieldAccessesBulk",
+  // Per-doc-file replace of the doc references and their build meta (bd
+  // tea-rags-mcp-kv08a). REQUIRED: an older daemon is restarted at handshake.
+  "replaceDocReferenceFiles",
+  "deleteDocReferenceFiles",
+  "writeDocReferenceMeta",
   // ── reads (the daemon owns the sole DuckDB connection, so all reads route
   //    through its own RW connection instead of a conflicting cross-process
   //    READ_ONLY attach) ──
@@ -268,6 +275,14 @@ export const DAEMON_OPS = [
   "getSubtypes",
   "getTransitiveSubtypes",
   "loadHierarchySnapshot",
+  // Doc references (bd tea-rags-mcp-kv08a). REQUIRED: an older daemon's empty
+  // answer would read as "no doc names this code".
+  "storedDocReferenceFiles",
+  "readDocReferenceMeta",
+  "docReferencesToSymbols",
+  "docReferencesToFiles",
+  "docBrokenReferences",
+  "docReferenceSummary",
 ] as const;
 
 export type DaemonOp = (typeof DAEMON_OPS)[number];
@@ -446,6 +461,15 @@ export interface DaemonOpParamsMap {
   getSubtypes: { fqName: string };
   getTransitiveSubtypes: { fqName: string };
   loadHierarchySnapshot: NoDaemonOpParams;
+  replaceDocReferenceFiles: { writes: DocReferenceFileWrite[] };
+  deleteDocReferenceFiles: { relPaths: RelPath[] };
+  writeDocReferenceMeta: { meta: DocReferenceMeta };
+  storedDocReferenceFiles: NoDaemonOpParams;
+  readDocReferenceMeta: NoDaemonOpParams;
+  docReferencesToSymbols: { symbolIds: SymbolId[]; limit: number };
+  docReferencesToFiles: { relPaths: RelPath[]; limit: number };
+  docBrokenReferences: { docRelPaths?: RelPath[]; limit: number };
+  docReferenceSummary: NoDaemonOpParams;
 }
 
 /** Compile-time guard: `DaemonOpParamsMap` has exactly the `DaemonOp` keys. */

@@ -12,6 +12,13 @@ import type {
   CodegraphStorageCompactionOutcome,
   CycleEntry,
   CycleScope,
+  DocBrokenReferenceRow,
+  DocReferenceEdgeRow,
+  DocReferenceFileRow,
+  DocReferenceFileWrite,
+  DocReferenceMeta,
+  DocReferencePage,
+  DocReferenceSummary,
   EdgeKindCount,
   FieldAccessReplaceEntry,
   FileDependencyGraph,
@@ -83,6 +90,7 @@ import type { DaemonClientOptions, StaleClientBuilds } from "./connection-lifecy
 import { DaemonOpChannel } from "./op-channel.js";
 import type { DaemonHandshakeResult } from "./protocol.js";
 import {
+  DaemonDocReferenceStoreProxy,
   DaemonFieldAccessStoreProxy,
   DaemonGraphAnalyticsStoreProxy,
   DaemonGraphReadStoreProxy,
@@ -136,6 +144,7 @@ export class DaemonGraphDbClient implements GraphDbClient {
   private readonly temporal: DaemonTemporalStoreProxy;
   private readonly residualEdges: DaemonResidualEdgeStoreProxy;
   private readonly residualCalibration: DaemonResidualCalibrationStoreProxy;
+  private readonly docReferences: DaemonDocReferenceStoreProxy;
 
   constructor(socketPath: string, physicalCollectionName: PhysicalCollectionName, opts?: DaemonClientOptions) {
     this.channel = new DaemonOpChannel(socketPath, physicalCollectionName, opts);
@@ -149,6 +158,7 @@ export class DaemonGraphDbClient implements GraphDbClient {
     this.temporal = new DaemonTemporalStoreProxy(this.channel);
     this.residualEdges = new DaemonResidualEdgeStoreProxy(this.channel);
     this.residualCalibration = new DaemonResidualCalibrationStoreProxy(this.channel);
+    this.docReferences = new DaemonDocReferenceStoreProxy(this.channel);
   }
 
   /** Connect to the daemon socket with bounded retry — see `DaemonConnectionLifecycle#init`. */
@@ -637,5 +647,50 @@ export class DaemonGraphDbClient implements GraphDbClient {
 
   streamAdjacency(scope: CycleScope): AsyncIterableIterator<[source: string, target: string, weight?: number]> {
     return this.analytics.streamAdjacency(scope);
+  }
+
+  async replaceDocReferenceFiles(writes: readonly DocReferenceFileWrite[]): Promise<void> {
+    return this.docReferences.replaceDocReferenceFiles(writes);
+  }
+
+  async deleteDocReferenceFiles(relPaths: readonly string[]): Promise<void> {
+    return this.docReferences.deleteDocReferenceFiles(relPaths);
+  }
+
+  async storedDocReferenceFiles(): Promise<DocReferenceFileRow[]> {
+    return this.docReferences.storedDocReferenceFiles();
+  }
+
+  async readDocReferenceMeta(): Promise<DocReferenceMeta | undefined> {
+    return this.docReferences.readDocReferenceMeta();
+  }
+
+  async writeDocReferenceMeta(meta: DocReferenceMeta): Promise<void> {
+    return this.docReferences.writeDocReferenceMeta(meta);
+  }
+
+  async docReferencesToSymbols(
+    symbolIds: readonly string[],
+    limit: number,
+  ): Promise<DocReferencePage<DocReferenceEdgeRow>> {
+    return this.docReferences.docReferencesToSymbols(symbolIds, limit);
+  }
+
+  async docReferencesToFiles(
+    relPaths: readonly string[],
+    limit: number,
+  ): Promise<DocReferencePage<DocReferenceEdgeRow>> {
+    return this.docReferences.docReferencesToFiles(relPaths, limit);
+  }
+
+  async docBrokenReferences(filter: {
+    docRelPaths?: readonly string[];
+    limit: number;
+  }): Promise<DocReferencePage<DocBrokenReferenceRow>> {
+    return this.docReferences.docBrokenReferences(filter);
+  }
+
+  async docReferenceSummary(): Promise<DocReferenceSummary> {
+    return this.docReferences.docReferenceSummary();
   }
 }

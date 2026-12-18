@@ -70,7 +70,7 @@ describe("067 + 068 rebuild the file edge target index", () => {
 
     const outcome = await runMigrations(db, DATABASE_MIGRATIONS);
 
-    expect(outcome.applied).toEqual([DROP, CREATE, "069-cg-storage-format-2.ts"]);
+    expect(outcome.applied).toEqual([DROP, CREATE, "069-cg-storage-format-2.ts", "070-cg-doc-references.sql"]);
     const after = await indexOf();
     expect(after).toHaveLength(1);
     expect(after[0].index_oid).not.toEqual(before.index_oid);
@@ -146,7 +146,7 @@ describe("067 + 068 rebuild the file edge target index", () => {
       signal: null,
       stderr: "",
     });
-    expect(JSON.parse(child.stdout)).toEqual([DROP, CREATE, "069-cg-storage-format-2.ts"]);
+    expect(JSON.parse(child.stdout)).toEqual([DROP, CREATE, "069-cg-storage-format-2.ts", "070-cg-doc-references.sql"]);
     db = new DuckDbGraphClient({ path });
     await db.init();
     expect(await indexOf()).toHaveLength(1);
