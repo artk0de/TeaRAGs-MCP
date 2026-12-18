@@ -77,6 +77,7 @@ import {
   InMemoryTemporalSymbolCommitBuffer,
   languageIngestIgnoreContribution,
   LanguageVersionDriftMonitor,
+  MarkdownDocSectionSplitter,
   NamingLexiconOps,
   nativeLanguageCapabilities,
   ontologyLanguageProfiles,
@@ -960,6 +961,15 @@ export function wireCodegraph(
   // outlives those re-runs). Main-thread only — never part of the worker's
   // serializableConfig.
   const temporalSymbolCommits = temporal ? new InMemoryTemporalSymbolCommitBuffer() : undefined;
+  // bd tea-rags-mcp-kv08a — the doc-reference hook's ports: sections cut by the
+  // production markdown chunker at the ingest chunk size (the sections an index
+  // holds), files read from the tree. Main-thread only, like the hook itself.
+  // A config without the ingest section (mocked configs) wires no hook.
+  const docChunkSize = zodConfig.ingest?.chunkSize;
+  const docReferences =
+    docChunkSize === undefined
+      ? undefined
+      : { splitter: new MarkdownDocSectionSplitter({ maxChunkSize: docChunkSize }), readProjectFile: readTreeFileText };
 
   const { codegraphWorkerConfig, workerDescriptor } = buildCodegraphWorkerDescriptor({
     codegraph,
@@ -986,6 +996,7 @@ export function wireCodegraph(
     workerDescriptor,
     ...(temporal ? { temporal } : {}),
     ...(temporalSymbolCommits ? { temporalSymbolCommits } : {}),
+    ...(docReferences ? { docReferences } : {}),
   };
   const graphFacade = new GraphFacade({
     pool,

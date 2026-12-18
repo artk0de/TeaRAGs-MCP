@@ -17,6 +17,11 @@
  * The `cg_doc_` prefix is deliberate: a `cg_temporal_` name would join the
  * co-change revision guard's table set.
  *
+ * No secondary index (bd tea-rags-mcp-m7png): the hook replaces each doc
+ * file's rows by delete+insert, the churn that drifted a non-unique ART index
+ * on taxdome's file-edge table, and these tables hold thousands of rows, which
+ * a scan reads cheaply.
+ *
  * Additive: no `codegraphSchema` bump. A database that predates it has an empty
  * `cg_doc_files`, so the first completion after the upgrade builds everything.
  *
@@ -39,9 +44,6 @@ CREATE TABLE IF NOT EXISTS cg_doc_edges (
   target_rel_path  VARCHAR NOT NULL,
   resolution       VARCHAR NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_cg_doc_edges_target_symbol ON cg_doc_edges (target_symbol_id);
-CREATE INDEX IF NOT EXISTS idx_cg_doc_edges_target_rel_path ON cg_doc_edges (target_rel_path);
-CREATE INDEX IF NOT EXISTS idx_cg_doc_edges_doc_rel_path ON cg_doc_edges (doc_rel_path);
 
 CREATE TABLE IF NOT EXISTS cg_doc_broken (
   doc_rel_path  VARCHAR NOT NULL,
@@ -51,7 +53,6 @@ CREATE TABLE IF NOT EXISTS cg_doc_broken (
   kind          VARCHAR NOT NULL,
   mention       VARCHAR NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_cg_doc_broken_doc_rel_path ON cg_doc_broken (doc_rel_path);
 
 CREATE TABLE IF NOT EXISTS cg_doc_meta (
   id                 INTEGER PRIMARY KEY,

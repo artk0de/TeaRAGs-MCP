@@ -30,3 +30,9 @@ export {
   type SymbolMentionResolution,
 } from "./mention-resolution.js";
 export { DOC_REFERENCE_REVISION, extractSectionReferences, type DocSectionReferences } from "./section-references.js";
+export {
+  createDocReferenceHooks,
+  DocReferenceBuilder,
+  type DocReferenceBuilderDeps,
+  type DocReferenceBuildOutcome,
+} from "./builder.js";

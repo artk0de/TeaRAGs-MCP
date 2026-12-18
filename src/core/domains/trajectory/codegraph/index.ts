@@ -18,6 +18,7 @@ import type {
 } from "../../../contracts/types/language.js";
 import type { WorkerEnrichmentDescriptor } from "../../../contracts/types/provider.js";
 import type { Trajectory } from "../../../contracts/types/trajectory.js";
+import { createDocReferenceHooks, type DocReferenceBuilderDeps } from "./doc-references/index.js";
 import type { CodegraphExclusionOptions } from "./exclusion/index.js";
 import { createSymbolsTrajectory } from "./symbols/index.js";
 import {
@@ -102,6 +103,13 @@ export interface CodegraphDeps {
    * The SAME instance must reach both legs — injected by the composition root.
    */
   temporalSymbolCommits?: TemporalSymbolCommitBuffer;
+  /**
+   * The doc-reference hook's ports (bd tea-rags-mcp-kv08a) — a markdown
+   * section splitter and a project-file reader, both built by bootstrap so this
+   * domain imports neither the chunker nor the filesystem. Absent (tests,
+   * mocked configs) ⇒ no doc-reference hook registers.
+   */
+  docReferences?: DocReferenceBuilderDeps;
 }
 
 /**
@@ -118,11 +126,14 @@ export interface CodegraphDeps {
 export function createCodegraphTrajectories(
   deps: CodegraphDeps & { languageFactory: LanguageFactoryDescriptor },
 ): Trajectory[] {
-  const { temporal, temporalSymbolCommits, ...symbolsDeps } = deps;
+  const { temporal, temporalSymbolCommits, docReferences, ...symbolsDeps } = deps;
   return [
     createSymbolsTrajectory({
       ...symbolsDeps,
-      collectionCompletionHooks: createTemporalCochangeHooks(temporal, temporalSymbolCommits),
+      collectionCompletionHooks: [
+        ...createTemporalCochangeHooks(temporal, temporalSymbolCommits),
+        ...createDocReferenceHooks(docReferences),
+      ],
     }),
     createTemporalTrajectory(),
   ];

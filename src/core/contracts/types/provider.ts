@@ -272,6 +272,19 @@ export interface ChunkSignalOptions {
 export type EnrichmentRunCoverage = "wholeCorpus" | "subset";
 
 /**
+ * What `EnrichmentProvider#completeCollection` is told about the run it closes
+ * (bd tea-rags-mcp-kv08a). The coordinator passes the fields through; the
+ * provider forwards them to its collection-completion hooks unchanged.
+ */
+export interface EnrichmentCollectionCompletionOptions {
+  collectionName: PhysicalCollectionName;
+  /** The run's per-file SHA256 (relPath → hash); absent when the run had none. */
+  fileContentHashes?: ReadonlyMap<string, string>;
+  /** True only for a whole-corpus run over every language; absent otherwise. */
+  runCoversCorpus?: boolean;
+}
+
+/**
  * The two halves of a finalize whose collection is split across language
  * partitions (bd tea-rags-mcp-sgo8v), in the order the executor drives them:
  *
@@ -764,7 +777,7 @@ export interface EnrichmentProvider {
    * throw) and cheap when there is nothing to redo — every such run pays it.
    * Absent ⇒ the provider's finalize owns no whole-collection work.
    */
-  completeCollection?: (root: string, options: { collectionName: PhysicalCollectionName }) => Promise<void>;
+  completeCollection?: (root: string, options: EnrichmentCollectionCompletionOptions) => Promise<void>;
   /**
    * Per-file enrichment policy. The coordinator classifies each file once
    * (FileClassification) and asks the provider how much enrichment it wants.

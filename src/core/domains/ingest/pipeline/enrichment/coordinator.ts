@@ -31,7 +31,10 @@ import type {
   IndexRunDaemonGuard,
   IndexRunDaemonRelease,
 } from "../../../../contracts/types/enrichment-executor.js";
-import type { EnrichmentRunCoverage } from "../../../../contracts/types/provider.js";
+import type {
+  EnrichmentCollectionCompletionOptions,
+  EnrichmentRunCoverage,
+} from "../../../../contracts/types/provider.js";
 import type { ChunkLookupEntry, EnrichmentMetrics, EnrichmentProgressCallback } from "../../../../types.js";
 import { pipelineLog } from "../infra/debug-log/index.js";
 import type { ChunkItem } from "../infra/index.js";
@@ -634,7 +637,11 @@ export class EnrichmentCoordinator {
      */
     onlyProviderKeys?: readonly string[],
   ): Promise<void> {
-    await this.completeCollectionOf(this.providersOf(onlyProviderKeys), absolutePath, physicalCollectionName);
+    // The hashes the reindex's repair pass scanned; no run, so no coverage claim.
+    await this.completeCollectionOf(this.providersOf(onlyProviderKeys), absolutePath, {
+      collectionName: physicalCollectionName,
+      ...(this.runContentHashes ? { fileContentHashes: this.runContentHashes } : {}),
+    });
   }
 
   /**
@@ -649,16 +656,16 @@ export class EnrichmentCoordinator {
   private async completeCollectionOf(
     providers: readonly EnrichmentProvider[],
     absolutePath: string,
-    physicalCollectionName: PhysicalCollectionName,
+    /** Passed through to each provider unchanged (bd tea-rags-mcp-kv08a). */
+    options: EnrichmentCollectionCompletionOptions,
   ): Promise<void> {
+    const physicalCollectionName = options.collectionName;
     for (const provider of providers) {
       if (!provider.completeCollection) continue;
       const startedAt = Date.now();
       const heapUsedBefore = process.memoryUsage().heapUsed;
       try {
-        await provider.completeCollection(provider.resolveRoot(absolutePath), {
-          collectionName: physicalCollectionName,
-        });
+        await provider.completeCollection(provider.resolveRoot(absolutePath), options);
       } catch (err) {
         process.stderr.write(
           `[tea-rags] ${provider.key} collection completion failed: ${err instanceof Error ? err.message : String(err)}\n`,
@@ -1542,7 +1549,15 @@ export class EnrichmentCoordinator {
       // ran a 17k-file TypeScript repository's worker out of heap right after
       // the file finalize. Only the run's own providers: a recompute that did
       // not open codegraph owes it nothing, as its finalize never ran either.
-      await this.completeCollectionOf(providers, run.handle.absolutePath, physicalCollectionName);
+      // The run's own hashes and coverage (bd tea-rags-mcp-kv08a): a doc file
+      // missing from the hashes is gone only when the run covered every file.
+      const fileContentHashes = run.filePhase.runContentHashes;
+      const runCoversCorpus = run.runCoverage === "wholeCorpus" && run.languages.length === 0;
+      await this.completeCollectionOf(providers, run.handle.absolutePath, {
+        collectionName: physicalCollectionName,
+        ...(fileContentHashes ? { fileContentHashes } : {}),
+        ...(runCoversCorpus ? { runCoversCorpus } : {}),
+      });
       run.resolveDone(metrics);
       return metrics;
     } catch (error) {

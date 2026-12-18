@@ -1,0 +1,181 @@
+/**
+ * The doc-reference sub-graph's collection-completion hook (bd
+ * tea-rags-mcp-kv08a): markdown doc sections → the code they reference, kept
+ * in the `cg_doc_*` tables.
+ *
+ * Incremental by self-diff. The stored side is `cg_doc_files` (one content
+ * hash per processed doc); the current side is the run's content-hash map.
+ * A doc is re-extracted when its hash moved. Every doc is re-extracted when the
+ * meta row is missing, carries another `DOC_REFERENCE_REVISION`, or another
+ * fingerprint — resolutions move with the code, so the fingerprint covers the
+ * code files' hashes and the set of files a link may target.
+ *
+ * A stored doc missing from the map is deleted only when the run covered the
+ * whole corpus: an incremental or language-restricted run's map does not prove
+ * a file is gone. Without a map the hook processes nothing and keeps what is
+ * stored.
+ *
+ * Reads the symbol graph, writes only its own tables. Best-effort like every
+ * completion hook: a throw reaches the provider's hook runner, which logs it.
+ */
+import { createHash } from "node:crypto";
+
+import type {
+  CodegraphCollectionCompletionContext,
+  CodegraphCollectionCompletionHook,
+} from "../../../../contracts/types/codegraph-collection-completion.js";
+import type { DocReferenceFileWrite } from "../../../../contracts/types/codegraph-storage.js";
+import type { DocSectionSplitter } from "../../../../contracts/types/doc-section-splitter.js";
+import { isDebug } from "../../../../primitives/diagnostics/index.js";
+import { createDocReferenceResolver, type DocReferenceResolver } from "./mention-resolution.js";
+import { DOC_REFERENCE_REVISION, extractSectionReferences } from "./section-references.js";
+
+/** Doc files the hook reads: markdown and MDX. */
+const DOC_FILE = /\.mdx?$/iu;
+/** Doc files per `replaceDocReferenceFiles` transaction. */
+const DEFAULT_WRITE_BATCH_SIZE = 200;
+
+export interface DocReferenceBuilderDeps {
+  /** Markdown → heading sections (bootstrap, over the production markdown chunker). */
+  splitter: DocSectionSplitter;
+  /** One project file's text, `undefined` when it cannot be read (bootstrap, over the filesystem). */
+  readProjectFile: (projectRoot: string, relPath: string) => string | undefined;
+  now?: () => number;
+  writeBatchSize?: number;
+}
+
+export type DocReferenceBuildOutcome =
+  | { status: "skipped"; reason: "noContentHashes" }
+  | { status: "fresh"; docsScanned: number }
+  | {
+      status: "built";
+      fullRebuild: boolean;
+      docsScanned: number;
+      docsRebuilt: number;
+      docsDeleted: number;
+      edges: number;
+      broken: number;
+    };
+
+export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
+  readonly name = "doc-references";
+  private readonly now: () => number;
+  private readonly writeBatchSize: number;
+
+  constructor(private readonly deps: DocReferenceBuilderDeps) {
+    this.now = deps.now ?? Date.now;
+    this.writeBatchSize = deps.writeBatchSize ?? DEFAULT_WRITE_BATCH_SIZE;
+  }
+
+  async onCollectionComplete({
+    projectRoot,
+    graphDb,
+    fileContentHashes,
+    runCoversCorpus,
+  }: CodegraphCollectionCompletionContext): Promise<DocReferenceBuildOutcome> {
+    const t0 = this.now();
+    if (!fileContentHashes) {
+      this.emitTiming({ status: "skipped", reason: "noContentHashes" });
+      return { status: "skipped", reason: "noContentHashes" };
+    }
+    const docs = [...fileContentHashes].filter(([relPath]) => DOC_FILE.test(relPath));
+    const [meta, codeFileHashes, stored] = await Promise.all([
+      graphDb.readDocReferenceMeta(),
+      graphDb.listFileContentHashes(),
+      graphDb.storedDocReferenceFiles(),
+    ]);
+    const symbolFingerprint = this.fingerprint(codeFileHashes, fileContentHashes);
+    const fullRebuild = meta?.revision !== DOC_REFERENCE_REVISION || meta.symbolFingerprint !== symbolFingerprint;
+    const storedHashes = new Map(stored.map((row) => [row.relPath, row.contentHash]));
+    // A `""` hash is a file the run knows of without its hash: never trusted as unchanged.
+    const dirty = docs.filter(([relPath, hash]) => fullRebuild || hash === "" || storedHashes.get(relPath) !== hash);
+    const deleted = runCoversCorpus === true ? stored.filter((row) => !fileContentHashes.has(row.relPath)) : [];
+    if (!fullRebuild && dirty.length === 0 && deleted.length === 0) {
+      this.emitTiming({ status: "fresh", docsScanned: docs.length, totalMs: this.now() - t0 });
+      return { status: "fresh", docsScanned: docs.length };
+    }
+
+    let edges = 0;
+    let broken = 0;
+    if (dirty.length > 0) {
+      const resolver = createDocReferenceResolver({
+        symbols: await graphDb.listAllSymbols(),
+        filePaths: fileContentHashes.keys(),
+      });
+      let batch: DocReferenceFileWrite[] = [];
+      for (const [relPath, contentHash] of dirty) {
+        const write = await this.extractDoc(projectRoot, relPath, contentHash, resolver);
+        edges += write.edges.length;
+        broken += write.broken.length;
+        batch.push(write);
+        if (batch.length >= this.writeBatchSize) {
+          await graphDb.replaceDocReferenceFiles(batch);
+          batch = [];
+        }
+      }
+      if (batch.length > 0) await graphDb.replaceDocReferenceFiles(batch);
+    }
+    if (deleted.length > 0) await graphDb.deleteDocReferenceFiles(deleted.map((row) => row.relPath));
+    await graphDb.writeDocReferenceMeta({
+      revision: DOC_REFERENCE_REVISION,
+      symbolFingerprint,
+      builtAt: new Date(this.now()).toISOString(),
+    });
+
+    const outcome = {
+      status: "built" as const,
+      fullRebuild,
+      docsScanned: docs.length,
+      docsRebuilt: dirty.length,
+      docsDeleted: deleted.length,
+      edges,
+      broken,
+    };
+    this.emitTiming({ ...outcome, totalMs: this.now() - t0 });
+    return outcome;
+  }
+
+  /** One doc's write: every section's accepted edges and broken references. An unreadable doc yields none. */
+  private async extractDoc(
+    projectRoot: string,
+    relPath: string,
+    contentHash: string,
+    resolver: DocReferenceResolver,
+  ): Promise<DocReferenceFileWrite> {
+    const write: DocReferenceFileWrite = { file: { relPath, contentHash }, edges: [], broken: [] };
+    const content = this.deps.readProjectFile(projectRoot, relPath);
+    if (content === undefined) return write;
+    for (const section of await this.deps.splitter.split(relPath, content)) {
+      const references = extractSectionReferences(section, resolver);
+      write.edges.push(...references.edges);
+      write.broken.push(...references.broken);
+    }
+    return write;
+  }
+
+  /**
+   * What a stored doc's resolutions depend on besides its own text: every code
+   * file's hash (symbols move with code) and the set of files a link may target.
+   */
+  private fingerprint(
+    codeFileHashes: readonly { relPath: string; contentHash: string | null }[],
+    fileContentHashes: ReadonlyMap<string, string>,
+  ): string {
+    const code = codeFileHashes.map((row) => `${row.relPath}\u0000${row.contentHash ?? ""}`).sort();
+    const files = [...fileContentHashes.keys()].sort();
+    return createHash("sha256").update(JSON.stringify({ code, files })).digest("hex").slice(0, 16);
+  }
+
+  /** One single-line `PHASE:` record per hook invocation, like the co-change hook's. */
+  private emitTiming(fields: Record<string, unknown>): void {
+    if (!isDebug()) return;
+    console.error(`[Codegraph] PHASE: DOC_REFERENCES ${JSON.stringify(fields)}`);
+  }
+}
+
+/** The family's doc-reference hook, or none when bootstrap wired no splitter (tests, codegraph-only harnesses). */
+export function createDocReferenceHooks(
+  deps: DocReferenceBuilderDeps | undefined,
+): CodegraphCollectionCompletionHook[] {
+  return deps ? [new DocReferenceBuilder(deps)] : [];
+}

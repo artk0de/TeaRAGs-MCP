@@ -266,6 +266,8 @@ export {
   type TemporalCochangeConfig,
 } from "../domains/trajectory/codegraph/index.js";
 export { InMemoryTemporalSymbolCommitBuffer } from "../domains/trajectory/codegraph/temporal/index.js";
+// The doc-reference hook's section splitter over the markdown chunker, wired by bootstrap (bd tea-rags-mcp-kv08a).
+export { MarkdownDocSectionSplitter } from "./internal/ops/markdown-doc-section-splitter.js";
 export { StaticPayloadBuilder } from "../domains/trajectory/static/index.js";
 
 // Domain-owned code defaults bootstrap passes through raw and must still state (umixb)

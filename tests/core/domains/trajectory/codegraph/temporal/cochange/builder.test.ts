@@ -84,6 +84,18 @@ function fakeGraphDb(initial: TemporalCochangeBuildMeta | null = null) {
       replaceTemporalSymbolCommits: vi.fn(async () => undefined),
       storedTemporalSymbolCommitFilePaths: vi.fn(async () => [] as string[]),
       deleteTemporalSymbolCommitFiles: vi.fn(async () => undefined),
+      // The rest of the completion context's graph slice (bd tea-rags-mcp-kv08a) — unused by this hook.
+      listAllSymbols: vi.fn(async () => []),
+      listFileContentHashes: vi.fn(async () => []),
+      replaceDocReferenceFiles: vi.fn(async () => undefined),
+      deleteDocReferenceFiles: vi.fn(async () => undefined),
+      storedDocReferenceFiles: vi.fn(async () => []),
+      readDocReferenceMeta: vi.fn(async () => undefined),
+      writeDocReferenceMeta: vi.fn(async () => undefined),
+      docReferencesToSymbols: vi.fn(async () => ({ rows: [], total: 0 })),
+      docReferencesToFiles: vi.fn(async () => ({ rows: [], total: 0 })),
+      docBrokenReferences: vi.fn(async () => ({ rows: [], total: 0 })),
+      docReferenceSummary: vi.fn(async () => ({ docFiles: 0, edges: 0, broken: 0, brokenDocFiles: 0 })),
     },
     writes,
   };

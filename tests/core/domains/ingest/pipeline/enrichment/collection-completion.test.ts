@@ -195,3 +195,99 @@ describe("EnrichmentCoordinator — a run's collection completion runs on the ma
     expect(graph.completeCollection).not.toHaveBeenCalled();
   });
 });
+
+/**
+ * What a completion is told about the run it closes (bd tea-rags-mcp-kv08a):
+ * the run's per-file content hashes and whether the run covered the whole
+ * corpus. The doc-reference hook diffs doc files against the hashes, and
+ * deletes a stored doc only when the run covered everything.
+ */
+describe("EnrichmentCoordinator — completion carries the run's content hashes and coverage (bd tea-rags-mcp-kv08a)", () => {
+  function qdrantStub(): Record<string, unknown> {
+    return {
+      scrollFiltered: vi
+        .fn()
+        .mockResolvedValue([{ id: "c1", payload: { relativePath: "src/a.ts", startLine: 1, endLine: 10 } }]),
+      setPayload: vi.fn().mockResolvedValue(undefined),
+      batchSetPayload: vi.fn().mockResolvedValue(undefined),
+      countPoints: vi.fn().mockResolvedValue(0),
+      getPoint: vi.fn().mockResolvedValue(null),
+      upsertPoints: vi.fn().mockResolvedValue(undefined),
+    };
+  }
+
+  function executor() {
+    return {
+      runFileBatch: vi.fn().mockResolvedValue(new Map()),
+      runFileSignalsStreaming: vi.fn().mockResolvedValue(new Map()),
+      runChunkSignals: vi.fn().mockResolvedValue(new Map()),
+      runChunkBatch: vi.fn().mockResolvedValue(new Map()),
+      runFileSignalsRecovery: vi.fn().mockResolvedValue(new Map()),
+      runFinalize: vi.fn().mockResolvedValue(new Map()),
+      releaseRun: vi.fn().mockResolvedValue(undefined),
+    } as never;
+  }
+
+  /** Store-backed like the production graph provider, so a recompute force-repairs it. */
+  function graphProvider() {
+    const completeCollection = vi.fn().mockResolvedValue(undefined);
+    return {
+      provider: makeProvider("codegraph.symbols", {
+        finalizeSignals: vi.fn().mockResolvedValue(new Map()),
+        defersChunkEnrichment: true,
+        readPersistedFileHashes: vi.fn().mockResolvedValue(new Map([["src/a.ts", "h-a"]])),
+        completeCollection,
+      }),
+      completeCollection,
+    };
+  }
+
+  it("an early-return completion forwards the hashes the repair pass scanned, never claiming full coverage", async () => {
+    const graph = graphProvider();
+    const coordinator = new EnrichmentCoordinator(qdrant, [graph.provider], undefined, makeExecutor());
+    const scanned = new Map([
+      ["docs/guide.md", "h-guide"],
+      ["src/a.ts", "h-a"],
+    ]);
+
+    await coordinator.runRepairPass("code_x_v3" as never, "/repo", scanned);
+    await coordinator.runCollectionCompletion("/repo", "code_x_v3" as never);
+
+    expect(graph.completeCollection).toHaveBeenCalledTimes(1);
+    const [, options] = graph.completeCollection.mock.calls[0] as [string, Record<string, unknown>];
+    expect(options.fileContentHashes).toBe(scanned);
+    expect(options.runCoversCorpus).toBeUndefined();
+  });
+
+  it("a whole-corpus recompute over every language forwards its hashes and claims full coverage", async () => {
+    const graph = graphProvider();
+    const coordinator = new EnrichmentCoordinator(qdrantStub() as never, [graph.provider], undefined, executor());
+
+    await coordinator.recomputeEnrichments("code_x_v3" as never, "/repo", ["codegraph"], []);
+
+    expect(graph.completeCollection).toHaveBeenCalledTimes(1);
+    const [, options] = graph.completeCollection.mock.calls[0] as [string, Record<string, unknown>];
+    expect([...((options.fileContentHashes as Map<string, string> | undefined)?.keys() ?? [])]).toContain("src/a.ts");
+    expect(options.runCoversCorpus).toBe(true);
+  });
+
+  it("a language-restricted recompute does not claim full coverage", async () => {
+    const graph = graphProvider();
+    const coordinator = new EnrichmentCoordinator(qdrantStub() as never, [graph.provider], undefined, executor());
+
+    await coordinator.recomputeEnrichments("code_x_v3" as never, "/repo", ["codegraph"], ["typescript"]);
+
+    const [, options] = graph.completeCollection.mock.calls[0] as [string, Record<string, unknown>];
+    expect(options.runCoversCorpus).toBeUndefined();
+  });
+
+  it("a finalize-only run (a subset) does not claim full coverage", async () => {
+    const graph = graphProvider();
+    const coordinator = new EnrichmentCoordinator(qdrantStub() as never, [graph.provider], undefined, executor());
+
+    await coordinator.runFinalizeOnly("/repo", "code_x_v3" as never);
+
+    const [, options] = graph.completeCollection.mock.calls[0] as [string, Record<string, unknown>];
+    expect(options.runCoversCorpus).toBeUndefined();
+  });
+});
