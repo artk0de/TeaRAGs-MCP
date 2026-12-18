@@ -25,6 +25,7 @@ import {
   type RustcDriverStatusRecord,
 } from "../../../contracts/rustc-driver-status.js";
 import type { GraphDbClientPoolPort } from "../../../contracts/types/codegraph-pool.js";
+import type { DocReferenceSummary } from "../../../contracts/types/codegraph-storage.js";
 import type {
   EdgeKindCount,
   GraphDbClient,
@@ -293,6 +294,20 @@ async function readRustcDriverStatusSafely(
 ): Promise<RustcDriverStatusRecord | undefined> {
   try {
     return (await graphDb.getRustcDriverStatus()) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The doc reference summary (bd kv08a T6); undefined when the read fails — an
+ * old DB without the doc-reference tables must not break status.
+ */
+async function readDocReferenceSummarySafely(
+  graphDb: Pick<GraphDbClient, "docReferenceSummary">,
+): Promise<DocReferenceSummary | undefined> {
+  try {
+    return await graphDb.docReferenceSummary();
   } catch {
     return undefined;
   }
@@ -581,13 +596,18 @@ export class StatusModule {
   private async readCodegraphReport(
     collection: string,
     indexedPath?: string,
-  ): Promise<{ codegraphResolve?: CodegraphResolveSummary; rustcDriver?: RustcDriverStatus }> {
+  ): Promise<{
+    codegraphResolve?: CodegraphResolveSummary;
+    rustcDriver?: RustcDriverStatus;
+    docReferences?: DocReferenceSummary;
+  }> {
     const report = await this.withCodegraphReader(collection, async (graphDb) => {
-      const [runStatsRows, edgeCounts, modelCounts, rustcDriver] = await Promise.all([
+      const [runStatsRows, edgeCounts, modelCounts, rustcDriver, docReferences] = await Promise.all([
         graphDb.getRunStats(),
         graphDb.getEdgeKindDistribution(),
         readModelResolvedSites(graphDb, this.residualThresholds),
         readRustcDriverStatusSafely(graphDb),
+        readDocReferenceSummarySafely(graphDb),
       ]);
       const codegraphResolve = summarizeCodegraphResolve(runStatsRows, edgeCounts, {
         counts: modelCounts,
@@ -598,6 +618,7 @@ export class StatusModule {
         ...(rustcDriver === undefined
           ? {}
           : { rustcDriver: this.liveRustcDriverStatus(rustcDriver.status, indexedPath) }),
+        ...(docReferences === undefined ? {} : { docReferences }),
       };
     });
     return report ?? {};

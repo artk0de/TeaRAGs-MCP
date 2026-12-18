@@ -6,6 +6,7 @@
 
 import type { RustcDriverStatus } from "../../../contracts/rustc-driver-status.js";
 import type { ResidualPassReport } from "../../../contracts/types/codegraph-residual.js";
+import type { DocReferenceSummary } from "../../../contracts/types/codegraph-storage.js";
 import type { IndexCollectionRun } from "../../../contracts/types/collection-run.js";
 import type { EnrichmentHealthMap } from "../../../contracts/types/enrichment.js";
 import type { LlamaServerPoolHealth } from "../../../contracts/types/llama-server-pool-health.js";
@@ -391,6 +392,8 @@ export interface IndexStatus {
   worktreeSeed?: WorktreeSeedReport;
   /** How the rustc call-site driver settled for this run (bd s3i8m T9); rendered as one line. */
   rustcDriver?: RustcDriverStatus;
+  /** Doc reference graph summary read from the codegraph DB (bd kv08a T6); absent when unreadable. */
+  docReferences?: DocReferenceSummary;
   /**
    * The collection's last residual pass in this process (`--resolve-residual`,
    * or the cache-only re-apply of an index run). Never persisted.

@@ -229,6 +229,40 @@ describe("StatusModule", () => {
         expect(status.rustcDriver).toEqual({ outcome: "latched", reason: "allUnitsFailed", detail: "E0463" });
       });
 
+      // kv08a T6 — the doc reference summary rides the same codegraph reader.
+      it.each([
+        [
+          "present",
+          async () => ({ docFiles: 4, edges: 9, broken: 2, brokenDocFiles: 1 }),
+          { docFiles: 4, edges: 9, broken: 2, brokenDocFiles: 1 },
+        ],
+        [
+          "failing (old DB without the tables)",
+          async () => {
+            throw new Error("no such table");
+          },
+          undefined,
+        ],
+      ])("surfaces the doc reference summary: %s", async (_label, docReferenceSummary, expected) => {
+        await createTestFile(codebaseDir, "calc.ts", "export function run(): number {\n  return 1;\n}\n");
+        await ingest.indexCodebase(codebaseDir);
+        (ingest as any).indexingOps.status.codegraphPool = {
+          listCollectionDbNames: () => ["code_cg_v1"],
+          acquireReader: async () => ({
+            graphDb: {
+              getRunStats: async () => [],
+              getEdgeKindDistribution: async () => [],
+              docReferenceSummary,
+              close: async () => undefined,
+            },
+          }),
+        };
+
+        const status = await ingest.getIndexStatus(codebaseDir);
+
+        expect(status.docReferences).toEqual(expected);
+      });
+
       // bd tea-rags-mcp-hjbow.9 — a driver installed after the last codegraph
       // run is reported at read time, without an index run.
       it("reports installed-pending with the recompute hint when the driver appeared after the run", async () => {
