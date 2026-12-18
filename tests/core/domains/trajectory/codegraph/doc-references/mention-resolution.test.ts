@@ -197,3 +197,31 @@ describe("createDocReferenceResolver", () => {
     expect(resolver.symbols.resolve("Charge", "camel", "docs/a.md")).toMatchObject({ target: "Billing::Charge" });
   });
 });
+
+describe("resolveLinkTarget — a target outside the project root (bd tea-rags-mcp-ac9l0 F9)", () => {
+  const files: RepoFileSet = {
+    hasFile: (p) => ["src/a.ts", "docs/guide.md"].includes(p),
+    hasDir: (p) => ["src", "docs"].includes(p),
+    filesEndingWith: () => [],
+    dirsEndingWith: () => [],
+  };
+
+  it("answers outside-project when every anchored candidate escapes the root", () => {
+    expect(resolveLinkTarget("README.md", { target: "../../x.ts", anchor: null }, files)).toEqual({
+      status: "outside-project",
+    });
+    expect(resolveLinkTarget("docs/guide.md", { target: "../../x.ts", anchor: null }, files)).toEqual({
+      status: "outside-project",
+    });
+  });
+
+  it("still resolves an in-root ../ link and keeps a missing in-root path dead", () => {
+    expect(resolveLinkTarget("docs/guide.md", { target: "../src/a.ts", anchor: null }, files)).toMatchObject({
+      status: "resolved",
+      path: "src/a.ts",
+    });
+    expect(resolveLinkTarget("docs/guide.md", { target: "../src/nope.ts", anchor: null }, files)).toEqual({
+      status: "dead",
+    });
+  });
+});

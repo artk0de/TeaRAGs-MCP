@@ -76,3 +76,89 @@ describe("MarkdownDocSectionSplitter", () => {
     expect(await new MarkdownDocSectionSplitter({ maxChunkSize: 2500 }).split("docs/empty.md", "")).toEqual([]);
   });
 });
+
+describe("MarkdownDocSectionSplitter — extraction precision (bd tea-rags-mcp-ac9l0)", () => {
+  const splitter = new MarkdownDocSectionSplitter({ maxChunkSize: 2500 });
+
+  it("F4 drops a ```markdown / ```md fenced block, whose chunk carries the markdown language", async () => {
+    const doc = [
+      "# Guide",
+      "",
+      "Intro paragraph that is long enough to be kept as its own section by the chunker.",
+      "",
+      "```markdown",
+      "## Example heading inside a fence",
+      "Call `Fenced::Example#run` and read [x](src/fenced.ts) — this is sample text only.",
+      "```",
+      "",
+      "```md",
+      "Another fenced sample naming `Fenced::Other#go` with enough length to be chunked.",
+      "```",
+      "",
+    ].join("\n");
+    const sections = await splitter.split("docs/guide.md", doc);
+    expect(sections.length).toBeGreaterThan(0);
+    expect(sections.some((s) => s.text.includes("Fenced::Example#run"))).toBe(false);
+    expect(sections.some((s) => s.text.includes("Fenced::Other#go"))).toBe(false);
+  });
+
+  it("F4 near miss: a ```ts fence is still ignored and the prose section is kept", async () => {
+    const sections = await splitter.split("docs/guide.md", DOC);
+    expect(sections.some((s) => s.text.includes("const notASection"))).toBe(false);
+    expect(sections.some((s) => s.text.includes("`Foo#bar`"))).toBe(true);
+  });
+
+  it("F8 answers one whole-document section for a doc under the chunker's size floor", async () => {
+    const doc = "# Tiny\n\nSee `Foo#bar`.\n";
+    expect(await splitter.split("docs/tiny.md", doc)).toEqual([
+      { relPath: "docs/tiny.md", headingPath: ["Tiny"], startLine: 1, endLine: 3, text: "# Tiny\n\nSee `Foo#bar`." },
+    ]);
+    expect(await splitter.split("docs/tiny2.md", "See `Foo#bar`.")).toEqual([
+      { relPath: "docs/tiny2.md", headingPath: [], startLine: 1, endLine: 1, text: "See `Foo#bar`." },
+    ]);
+  });
+
+  it("F8 near miss: a blank tiny doc still yields nothing, a normal doc is unchanged", async () => {
+    expect(await splitter.split("docs/blank.md", "\n   \n")).toEqual([]);
+    const sections = await splitter.split("docs/guide.md", DOC);
+    expect(sections.find((s) => s.headingPath.at(-1) === "Usage")?.headingPath).toEqual(["Guide", "Usage"]);
+  });
+
+  it("B5 keeps only ancestry in a merged small doc's heading path, never sibling headings", async () => {
+    const doc = [
+      "# Billing guide",
+      "",
+      "Short intro for billing.",
+      "",
+      "## Refunds",
+      "",
+      "Refund via `Billing::Refund#issue`.",
+      "",
+      "## Invoices",
+      "",
+      "Invoice via `Billing::Invoice#send`.",
+    ].join("\n");
+    const sections = await splitter.split("docs/billing.md", doc);
+    expect(sections).toHaveLength(1);
+    expect(sections[0]?.headingPath).toEqual(["Billing guide"]);
+  });
+
+  it("B5 near miss: a section with a nested child keeps the full ancestry chain", async () => {
+    const doc = [
+      "# Guide",
+      "",
+      "Intro paragraph that is long enough to be kept as its own section by the chunker.",
+      "",
+      "## Usage",
+      "",
+      "Usage text that is long enough to open its own chunk in the guide, really it is.",
+      "",
+      "### Details",
+      "",
+      "Details text.",
+    ].join("\n");
+    const sections = await splitter.split("docs/guide.md", doc);
+    const usage = sections.find((s) => s.text.includes("Usage text"));
+    expect(usage?.headingPath).toEqual(["Guide", "Usage", "Details"]);
+  });
+});

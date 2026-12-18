@@ -215,6 +215,54 @@ sit slightly off the acceptance table above.
   not in either labelled sample, and the sample does not show the rule's
   benefit.
 
+## Revision 4: extraction precision (bd tea-rags-mcp-ac9l0)
+
+Measured 2026-12-19. A probe of the tea-rags index found 255 of 3858 broken rows
+that were markup, not references, most of them in `website/docs` MDX. The rules:
+
+- **F3, markup in `<…>`.** A closing tag (`</summary>` → `/summary`: one leading
+  slash, no other, no extension), a self-closing tag (`<br/>`) and an email
+  address (`<noreply@anthropic.com>`) are not autolinks. `<https://…>` and a
+  repo-path autolink still are.
+- **F4, fenced code.** The splitter drops every code-block chunk whatever its
+  fence language. A ` ```markdown ` or ` ```md ` fence carries
+  `language: "markdown"` and used to pass as prose. The chunk is recognised by
+  its code-block name and a first line strictly inside a fence.
+- **F8, tiny docs.** A document under the chunker's 50-character floor yields no
+  chunk. The splitter reads it as one section (frontmatter and fences left out,
+  headed by its H1).
+- **F9, outside the project.** A link whose every anchored reading climbs above
+  the project root resolves `outside-project`: no edge, never broken.
+- **F10, HTML comments.** `<!-- … -->` is masked before symbol and link
+  extraction, offsets kept.
+- **B5, heading path.** A merged small-doc chunk's path lists sibling headings
+  after the opener (`["Billing guide","Refunds","Invoices"]`). The splitter
+  keeps only the chain every merged section shares (`["Billing guide"]`); a path
+  that only nests is unchanged. `MarkdownChunker` is untouched, so no chunking
+  version moves.
+
+**Method.** The stored pool's `edges.jsonl` is not in this directory, so
+`rescore --reresolve` cannot replay the broken rows and labelled precision was
+not re-measured (the rules touch links and section text, not symbol resolution).
+Instead an offline pass split every tracked `.md`/`.mdx` file of the repository
+with the production splitter, extracted each section's references against
+`git ls-files` with `pathExists` on the working tree and no symbol table, and
+counted the broken LINK rows. Before is HEAD `d13ee0fc7`'s source, after is this
+revision, on the same tree. The scope differs from the index (every tracked doc,
+docs sub-collections included), so the absolute count sits above the
+index's 3858.
+
+| Rules  | Docs with a section | Sections | Symbol mentions | Broken links | closing tag | self-closing | email | `../` |
+| ------ | ------------------- | -------- | --------------- | ------------ | ----------- | ------------ | ----- | ----- |
+| before | 1813/1856           | 12837    | 61926           | 4783         | 294         | 22           | 38    | 155   |
+| after  | 1815/1856           | 12734    | 61597           | 4398         | 3           | 0            | 0     | 137   |
+
+Broken links fall by 385 (8.0%). The three remaining "closing tag" rows are
+docs-site routes (`/changelog` in a markdown link), which stay dead by design.
+The 137 remaining `../` rows read inside the root and are stale paths in old
+plans (a relative `index.js` import path). Sections fall by 103, the fenced
+markdown blocks dropped, and two tiny docs gain a section.
+
 ## Verdict
 
 The primitive meets its acceptance on both gating corpora:

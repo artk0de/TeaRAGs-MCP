@@ -100,3 +100,33 @@ describe("stripBreadcrumb", () => {
     expect(stripBreadcrumb("# Only\nbody text")).toBe("# Only\nbody text");
   });
 });
+
+describe("extractLinkMentions — markup that is not an autolink (bd tea-rags-mcp-ac9l0 F3)", () => {
+  const linksOf = (text: string): string[] => extractLinkMentions(text).map((link) => link.raw);
+
+  it("drops HTML/JSX closing tags, self-closing tags and email addresses", () => {
+    const text =
+      "<AiQuery>find it</AiQuery> and <details><summary>More</summary></details>, a <br/> break, " +
+      "mail <noreply@anthropic.com>.";
+    expect(linksOf(text)).toEqual([]);
+  });
+
+  it("keeps a real URL autolink and a real repo-path autolink", () => {
+    expect(linksOf("See <https://example.com/a> and <src/a.ts>.")).toEqual(["https://example.com/a", "src/a.ts"]);
+  });
+});
+
+describe("HTML comments are not read (bd tea-rags-mcp-ac9l0 F10)", () => {
+  it("finds no symbol or link mention inside <!-- … -->", () => {
+    const text = "<!-- TODO: `Billing::Charge#perform` and [x](src/hidden.ts) and lib/y.ts -->\nPlain prose.";
+    expect(extractSymbolMentions(text)).toEqual([]);
+    expect(extractLinkMentions(text)).toEqual([]);
+  });
+
+  it("still finds mentions outside a comment, at their original offsets", () => {
+    const text = "<!-- note -->\nCall `Billing::Charge#perform`, see src/a.ts.";
+    expect(mentionsOf(text)).toEqual(["Billing::Charge#perform"]);
+    const [link] = extractLinkMentions(text);
+    expect(link).toMatchObject({ raw: "src/a.ts", offset: text.indexOf("src/a.ts") });
+  });
+});

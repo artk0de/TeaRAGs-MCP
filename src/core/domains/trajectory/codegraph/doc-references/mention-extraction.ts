@@ -62,6 +62,24 @@ const BACKTICK_SPAN = /`([^`\n]+)`/gu;
 const MARKDOWN_LINK = /!?\[[^\]\n]*\]\(([^)\s]*)(?:\s+"[^"]*")?\)/gu;
 const AUTOLINK = /<([^<>\s]+)>/gu;
 const WEB_URL = /\b(?:https?|ftp|mailto):[^\s)>\]]+/gu;
+/** `<!-- … -->`: hidden from the rendered page, so nothing in it is a reference (bd tea-rags-mcp-ac9l0). */
+const HTML_COMMENT = /<!--[\s\S]*?(?:-->|$)/gu;
+/** `x@y.z` inside `<…>` is an email address, never a repo path. */
+const EMAIL_ADDRESS = /^[^\s@/:]+@[^\s@/:]+\.[A-Za-z]{2,}$/u;
+const HAS_FILE_EXTENSION = /\.[A-Za-z0-9]{1,8}$/u;
+
+/**
+ * `<…>` content that is HTML/JSX markup rather than an autolink: a closing tag
+ * (`</summary>` → `/summary`: one leading slash, no other, no extension), a
+ * self-closing tag (`<br/>` → `br/`: one trailing slash, no other) or an email
+ * address (bd tea-rags-mcp-ac9l0).
+ */
+function isMarkupNotAutolink(raw: string): boolean {
+  const slashes = raw.split("/").length - 1;
+  if (raw.startsWith("/") && slashes === 1 && !HAS_FILE_EXTENSION.test(raw)) return true;
+  if (raw.endsWith("/") && slashes === 1) return true;
+  return EMAIL_ADDRESS.test(raw);
+}
 /** Prose shapes strong enough to read without backticks: `A::B`, `Camel#method`, `Camel.method`. */
 const PROSE_QUALIFIED = new RegExp(
   `(?<![\\w/.:#-])(?:${IDENTIFIER}(?:::${IDENTIFIER})+|[A-Z][A-Za-z0-9_]*(?:#|\\.)[a-z_][A-Za-z0-9_]*[?!]?)(?![\\w/:#-]|\\.[A-Za-z_])`,
@@ -197,8 +215,9 @@ function mask(text: string, pattern: RegExp): string {
  * plus prose mentions of the strongly qualified shapes only — a bare
  * capitalised word in prose is English far more often than a class.
  */
-export function extractSymbolMentions(text: string): SymbolMention[] {
+export function extractSymbolMentions(sectionText: string): SymbolMention[] {
   const found: SymbolMention[] = [];
+  const text = mask(sectionText, HTML_COMMENT);
   for (const match of text.matchAll(BACKTICK_SPAN)) {
     const span = (match[1] ?? "").trim();
     const expr = IDENTIFIER_EXPR.exec(span)?.[0];
@@ -254,8 +273,9 @@ function splitAnchor(raw: string): { target: string; anchor: string | null } {
   return { target: query === -1 ? base : base.slice(0, query), anchor };
 }
 
-export function extractLinkMentions(text: string): LinkMention[] {
+export function extractLinkMentions(sectionText: string): LinkMention[] {
   const found: LinkMention[] = [];
+  const text = mask(sectionText, HTML_COMMENT);
   for (const match of text.matchAll(MARKDOWN_LINK)) {
     const raw = match[1] ?? "";
     found.push({ form: "markdown", ...splitAnchor(raw), raw, offset: match.index ?? 0 });
@@ -265,6 +285,7 @@ export function extractLinkMentions(text: string): LinkMention[] {
     const raw = match[1] ?? "";
     // `<br>`, `<T>`: an autolink holds a URL or a path, never a bare word.
     if (!raw.includes("/") && !raw.includes(":") && !raw.includes(".")) continue;
+    if (isMarkupNotAutolink(raw)) continue;
     found.push({ form: "autolink", ...splitAnchor(raw), raw, offset: match.index ?? 0 });
   }
   const proseOnly = mask(mask(withoutLinks, AUTOLINK), WEB_URL);

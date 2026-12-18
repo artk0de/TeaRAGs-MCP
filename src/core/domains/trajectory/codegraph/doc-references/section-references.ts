@@ -21,7 +21,7 @@ import {
 } from "./mention-resolution.js";
 
 /** Bump when extraction, resolution or acceptance changes what a doc section yields. */
-export const DOC_REFERENCE_REVISION = 3;
+export const DOC_REFERENCE_REVISION = 4;
 
 export interface DocSectionReferences {
   edges: DocReferenceEdgeRow[];
@@ -49,7 +49,8 @@ const QUALIFIED_SHAPES = new Set<SymbolMentionShape>(["qualified", "member"]);
  * an in-project symbol (`SymbolMentionIndex#containerResolves`). Never broken:
  * a bare identifier or a bare file name (too noisy), an abbreviated path
  * several files or directories end in, external URLs and anchor-only links,
- * and a resolved mention the gates reject. Both lists are deduplicated and
+ * a link whose every reading escapes the project root, and a resolved mention
+ * the gates reject. Both lists are deduplicated and
  * keep first-mention order, links before symbols.
  */
 export function extractSectionReferences(section: DocSection, resolver: DocReferenceResolver): DocSectionReferences {

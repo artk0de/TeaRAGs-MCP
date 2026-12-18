@@ -106,7 +106,7 @@ describe("extractSectionReferences", () => {
   });
 
   it("exposes the revision the builder stamps", () => {
-    expect(DOC_REFERENCE_REVISION).toBe(3);
+    expect(DOC_REFERENCE_REVISION).toBe(4);
   });
 });
 
@@ -291,5 +291,28 @@ describe("extractSectionReferences — short-name precision (bbkic)", () => {
       "Billing::Charge#issueRefund",
       "unique-name",
     ]);
+  });
+});
+
+describe("extractSectionReferences — outside-root links (bd tea-rags-mcp-ac9l0 F9)", () => {
+  const resolver = createDocReferenceResolver({
+    symbols: [],
+    filePaths: ["README.md", "docs/a.md", "src/a.ts"],
+    pathExists: () => false,
+  });
+
+  it("stores a link escaping the project root neither as an edge nor as broken", () => {
+    const refs = extractSectionReferences(section("README.md", "See [up](../../x.ts) and ../../y/z.ts."), resolver);
+    expect(refs.edges).toEqual([]);
+    expect(refs.broken).toEqual([]);
+  });
+
+  it("keeps an in-root ../ link an edge and an in-root miss broken", () => {
+    const refs = extractSectionReferences(
+      section("docs/a.md", "See [a](../src/a.ts) and [b](../src/nope.ts)."),
+      resolver,
+    );
+    expect(refs.edges.map((e) => e.targetRelPath)).toEqual(["src/a.ts"]);
+    expect(refs.broken.map((b) => b.mention)).toEqual(["../src/nope.ts"]);
   });
 });

@@ -87,8 +87,12 @@ export type LinkResolution =
       /** Every matching file, closest to the doc first — set for an `ambiguous-suffix` match only. */
       candidatePaths?: string[];
     }
-  /** `ambiguous` = an abbreviated directory path several directories end in: no edge, not broken. */
-  | { status: "external" | "anchor-only" | "dead" | "ambiguous" };
+  /**
+   * `ambiguous` = an abbreviated directory path several directories end in: no edge, not broken.
+   * `outside-project` = every anchored reading escapes the project root (`../../x.ts` from a
+   * top-level doc): no edge, not broken — the project cannot see the target (bd tea-rags-mcp-ac9l0).
+   */
+  | { status: "external" | "anchor-only" | "dead" | "ambiguous" | "outside-project" };
 
 const DOC_EXTENSIONS = /\.(?:md|mdx|markdown|rst|adoc|txt)$/iu;
 const HAS_EXTENSION = /\.[A-Za-z0-9]{1,8}$/u;
@@ -118,6 +122,15 @@ function anchoredCandidates(docRelPath: string, target: string): string[] {
     candidates.push(candidate);
   }
   return candidates;
+}
+
+/** Whether both anchored readings of a relative target climb above the project root. */
+function escapesProjectRoot(docRelPath: string, target: string): boolean {
+  if (target.startsWith("/")) return false;
+  return [posix.dirname(docRelPath), ""].every((base) => {
+    const reading = posix.normalize(posix.join(base === "." ? "" : base, target));
+    return reading === ".." || reading.startsWith("../");
+  });
 }
 
 /**
@@ -228,7 +241,9 @@ export function resolveLinkTarget(
       };
     }
   }
-  if (hits.length === 0) return { status: "dead" };
+  if (hits.length === 0) {
+    return escapesProjectRoot(docRelPath, target) ? { status: "outside-project" } : { status: "dead" };
+  }
   const ranked = [...hits].sort(
     (a, b) => sharedDirDepth(docRelPath, b) - sharedDirDepth(docRelPath, a) || a.localeCompare(b),
   );

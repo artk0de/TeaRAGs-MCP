@@ -72,6 +72,14 @@ Not in scope:
      the one candidate under the doc's locality root. A third rule, requiring a
      bare member name to be anchored by its owner, file or directory in the same
      section, was measured and not adopted (GATES.md).
+   - Revision 4 (bd tea-rags-mcp-ac9l0) narrowed what extraction reads. HTML
+     comments are masked. `<…>` holding a closing tag, a self-closing tag or an
+     email address is no autolink. A link whose every reading escapes the
+     project root is `outside-project`, which is neither an edge nor broken. The
+     doc splitter drops fenced-code chunks whatever their fence language (a
+     ` ```markdown ` block used to pass as prose), keeps only ancestry in a
+     merged chunk's heading path, and reads a document under the chunker's size
+     floor as one section (GATES.md "Revision 4").
 5. **Broken reference.** A mention that is path-shaped (a relative/repo path or
    markdown link to a repo-looking target) or a qualified symbol (`A::B`,
    `Class#m`, `Class.m`) and that resolves to no target. Bare identifiers are
