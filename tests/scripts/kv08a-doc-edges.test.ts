@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  acceptDocReference,
+  docLocalityRoot,
   extractLinkMentions,
   extractSymbolMentions,
   genreOf,
@@ -8,8 +10,10 @@ import {
   scoreLabelledDocEdges,
   stripBreadcrumb,
   summarizeDocEdgeYield,
+  summarizeDocReferenceRescore,
   SymbolMentionIndex,
   type DocEdge,
+  type DocReferenceContext,
   type LabelledDocEdgeRow,
   type RepoFileSet,
 } from "../../scripts/lib/kv08a/doc-edges-core.js";
@@ -300,5 +304,254 @@ describe("scoreLabelledDocEdges", () => {
     expect(score.overall.unsureInterval).toEqual([0.5, 0.75]);
     expect(score.weighted?.precision).toBeCloseTo(0.8);
     expect(score.byKind.symbol?.precision).toBeCloseTo(2 / 3);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Acceptance gates (bd tea-rags-mcp-kv08a)
+// ---------------------------------------------------------------------------
+
+/** A repo whose code lives under `app/services/billing`, `app/models` and `src/core`. */
+const codeDirs = new Set(["app", "app/services", "app/services/billing", "app/models", "src", "src/core"]);
+const gateContext: DocReferenceContext = { hasCodeUnder: (dir) => codeDirs.has(dir) };
+
+const linkEdge = (over: Partial<DocEdge>): DocEdge =>
+  edge({
+    kind: "link",
+    targetKind: "file",
+    form: "path",
+    mention: "x.ts",
+    target: "x.ts",
+    targetPath: "x.ts",
+    ...over,
+  });
+const symbolEdge = (over: Partial<DocEdge>): DocEdge =>
+  edge({ shape: "camel", matchedPart: "full", targetPath: "src/core/foo.ts", ...over });
+const verdictOf = (e: DocEdge): { accepted: boolean; rule: string } => acceptDocReference(e, gateContext);
+
+describe("docLocalityRoot", () => {
+  it("is the doc's directory cut at its first doc-container segment, when code lives under it", () => {
+    expect(docLocalityRoot("app/services/billing/docs/glossary/bills.md", gateContext)).toBe("app/services/billing");
+    expect(docLocalityRoot("app/services/billing/.claude/references/x.md", gateContext)).toBe("app/services/billing");
+    expect(docLocalityRoot("app/services/billing/CLAUDE.md", gateContext)).toBe("app/services/billing");
+  });
+
+  it("is null for a doc tree with no code under it and for a top-level docs tree", () => {
+    expect(docLocalityRoot("docs/superpowers/plans/p.md", gateContext)).toBeNull();
+    expect(docLocalityRoot("plugins/x/rules/guide.md", gateContext)).toBeNull();
+    expect(docLocalityRoot("README.md", gateContext)).toBeNull();
+  });
+});
+
+describe("acceptDocReference — links", () => {
+  it("keeps exact and unique-suffix links", () => {
+    expect(verdictOf(linkEdge({ resolution: "exact" }))).toEqual({ accepted: true, rule: "link:resolved" });
+    expect(verdictOf(linkEdge({ resolution: "unique-name" }))).toEqual({ accepted: true, rule: "link:resolved" });
+  });
+
+  it("keeps an ambiguous link only when its target lies under the doc's locality root", () => {
+    const local = linkEdge({
+      resolution: "ambiguous",
+      sourcePath: "app/services/billing/docs/a.md",
+      targetPath: "app/services/billing/lib/sources.ts",
+    });
+    const remote = linkEdge({
+      resolution: "ambiguous",
+      sourcePath: "docs/superpowers/specs/s.md",
+      targetPath: "src/core/strategies/index.ts",
+    });
+    expect(verdictOf(local)).toEqual({ accepted: true, rule: "link:ambiguous-local" });
+    expect(verdictOf(remote)).toEqual({ accepted: false, rule: "link:ambiguous-remote" });
+  });
+
+  it("rejects a link into a fixture / benchmark / dummy-app tree but keeps a link to a test file", () => {
+    expect(verdictOf(linkEdge({ targetPath: "spec/dummy/config/routes.rb" }))).toEqual({
+      accepted: false,
+      rule: "link:fixture-target",
+    });
+    expect(verdictOf(linkEdge({ targetPath: "tests/core/x.test.ts" }))).toEqual({
+      accepted: true,
+      rule: "link:resolved",
+    });
+  });
+
+  it("leaves doc→doc links alone (they are not doc→code references)", () => {
+    expect(verdictOf(linkEdge({ targetKind: "doc", resolution: "ambiguous", targetPath: "docs/x.md" }))).toEqual({
+      accepted: true,
+      rule: "link:doc-target",
+    });
+  });
+});
+
+describe("acceptDocReference — qualified symbol mentions", () => {
+  it("keeps a qualified / member mention whose full name resolved, at any resolution", () => {
+    for (const resolution of ["exact", "unique-name", "ambiguous"] as const) {
+      expect(verdictOf(symbolEdge({ shape: "member", mention: "Registry.lookup", resolution }))).toEqual({
+        accepted: true,
+        rule: "symbol:qualified",
+      });
+    }
+  });
+
+  it("keeps an owner-only member match unless the owner itself was ambiguous", () => {
+    const owner = { shape: "member", matchedPart: "owner", mention: "Field#resolve_proc" } as const;
+    expect(verdictOf(symbolEdge({ ...owner, resolution: "unique-name" }))).toEqual({
+      accepted: true,
+      rule: "symbol:owner-only",
+    });
+    expect(verdictOf(symbolEdge({ ...owner, resolution: "ambiguous" }))).toEqual({
+      accepted: false,
+      rule: "symbol:owner-only-ambiguous",
+    });
+  });
+
+  it("keeps a lowercase-receiver mention only when the receiver names the target's owner", () => {
+    const base = { shape: "dotted-tail", resolution: "unique-name" } as const;
+    expect(verdictOf(symbolEdge({ ...base, mention: "order.paid?", target: "Order#paid?" }))).toEqual({
+      accepted: true,
+      rule: "symbol:receiver-match",
+    });
+    expect(
+      verdictOf(symbolEdge({ ...base, mention: "context.response_extensions", target: "GraphQL::Query::Context#x" })),
+    ).toMatchObject({ accepted: true });
+    expect(
+      verdictOf(symbolEdge({ ...base, mention: "intake.form_completed", target: "Shop::ReceiptMailer#x" })),
+    ).toEqual({ accepted: false, rule: "symbol:receiver-mismatch" });
+    expect(verdictOf(symbolEdge({ ...base, mention: "chunkPhase.onBatch", target: "FilePhase#onBatch" }))).toEqual({
+      accepted: false,
+      rule: "symbol:receiver-mismatch",
+    });
+  });
+});
+
+describe("acceptDocReference — bare identifiers", () => {
+  it("rejects a bare snake_case mention as schema vocabulary, but not a ?/! predicate", () => {
+    expect(verdictOf(symbolEdge({ shape: "snake", mention: "created_on", resolution: "unique-name" }))).toEqual({
+      accepted: false,
+      rule: "symbol:schema-vocabulary",
+    });
+    expect(verdictOf(symbolEdge({ shape: "snake", mention: "discounts_enabled?", resolution: "unique-name" }))).toEqual(
+      { accepted: true, rule: "symbol:bare" },
+    );
+  });
+
+  it("rejects a target bound inside a function (lowercase owner): a local, param or nested def", () => {
+    expect(verdictOf(symbolEdge({ shape: "lowerCamel", mention: "fileLines", target: "enrichRow.fileLines" }))).toEqual(
+      { accepted: false, rule: "symbol:local-binding" },
+    );
+  });
+
+  it("keeps an ambiguous bare mention only when the chosen candidate is under the doc's locality root", () => {
+    const local = symbolEdge({
+      resolution: "ambiguous",
+      sourcePath: "app/services/billing/CLAUDE.md",
+      targetPath: "app/services/billing/template/render.rb",
+    });
+    expect(verdictOf(local)).toEqual({ accepted: true, rule: "symbol:bare-ambiguous-local" });
+    expect(verdictOf(symbolEdge({ resolution: "ambiguous", shape: "lowerCamel", mention: "fanOut" }))).toEqual({
+      accepted: false,
+      rule: "symbol:bare-ambiguous",
+    });
+  });
+
+  it("rejects a bare mention from a doc embedded in a code tree when the target lies outside that tree", () => {
+    const embedded = { sourcePath: "app/services/billing/docs/a.md", resolution: "exact" } as const;
+    expect(verdictOf(symbolEdge({ ...embedded, targetPath: "app/services/billing/x.rb" }))).toEqual({
+      accepted: true,
+      rule: "symbol:bare",
+    });
+    expect(verdictOf(symbolEdge({ ...embedded, targetPath: "app/models/x.rb" }))).toEqual({
+      accepted: false,
+      rule: "symbol:bare-embedded-remote",
+    });
+  });
+
+  it("treats a single top-level directory as the repo, not as a locality root", () => {
+    const topLevel: DocReferenceContext = { hasCodeUnder: (dir) => dir === "website" || codeDirs.has(dir) };
+    expect(docLocalityRoot("website/docs/architecture/data-model.md", topLevel)).toBeNull();
+    expect(
+      acceptDocReference(symbolEdge({ sourcePath: "website/docs/a.md", targetPath: "src/core/x.ts" }), topLevel),
+    ).toEqual({ accepted: true, rule: "symbol:bare" });
+  });
+
+  it("keeps a bare mention from an embedded doc whose target sits in the same domain past the shared prefix", () => {
+    const domainContext: DocReferenceContext = {
+      hasCodeUnder: (dir) => dir.startsWith("app/") || dir.startsWith("web/"),
+    };
+    const crossLayer = symbolEdge({
+      sourcePath: "app/services/billing/gateway/CLAUDE.md",
+      targetPath: "app/models/billing/invoice.rb",
+    });
+    expect(acceptDocReference(crossLayer, domainContext)).toEqual({
+      accepted: true,
+      rule: "symbol:bare-embedded-domain",
+    });
+    const siblingFork = symbolEdge({
+      sourcePath: "web/prototypes/gallery/dash/artifacts/CHANGELOG.md",
+      targetPath: "web/prototypes/gallery/dash-2/data/aggregates.ts",
+    });
+    expect(acceptDocReference(siblingFork, domainContext)).toEqual({
+      accepted: false,
+      rule: "symbol:bare-embedded-remote",
+    });
+    const otherModule = symbolEdge({
+      sourcePath: "web/prototypes/gallery/dash/DECISIONS.md",
+      targetPath: "web/app/modules/core/helpers/session.ts",
+    });
+    expect(acceptDocReference(otherModule, domainContext)).toMatchObject({ accepted: false });
+  });
+
+  it("keeps an exact / unique bare mention from a doc tree with no code under it", () => {
+    expect(verdictOf(symbolEdge({ sourcePath: "docs/superpowers/plans/p.md", resolution: "unique-name" }))).toEqual({
+      accepted: true,
+      rule: "symbol:bare",
+    });
+  });
+});
+
+describe("acceptDocReference — test and fixture targets", () => {
+  it("rejects a symbol defined under a fixture / benchmark tree", () => {
+    expect(
+      verdictOf(symbolEdge({ shape: "member", targetPath: ".claude-plugin/.benchmarks/x/fixtures/main.py" })),
+    ).toEqual({ accepted: false, rule: "symbol:fixture-target" });
+  });
+
+  it("rejects a symbol defined in a test file unless the doc is itself a test doc", () => {
+    expect(verdictOf(symbolEdge({ shape: "member", targetPath: "tests/core/x.test.ts" }))).toEqual({
+      accepted: false,
+      rule: "symbol:test-target",
+    });
+    expect(
+      verdictOf(symbolEdge({ shape: "member", sourcePath: "tests/README.md", targetPath: "tests/core/x.test.ts" })),
+    ).toEqual({ accepted: true, rule: "symbol:qualified" });
+  });
+});
+
+describe("summarizeDocReferenceRescore", () => {
+  const labelled = (e: DocEdge, label: "correct" | "wrong" | "unsure"): { edge: DocEdge; label: typeof label } => ({
+    edge: e,
+    label,
+  });
+
+  it("scores kept doc→code edges per stratum, re-weights them to the kept pool, and reports the yield", () => {
+    const keepA = symbolEdge({ sourcePointId: "s1", sourcePath: "docs/a.md" });
+    const keepB = symbolEdge({ sourcePointId: "s1", sourcePath: "docs/a.md", mention: "Bar", target: "Bar" });
+    const drop = symbolEdge({ sourcePointId: "s2", sourcePath: "docs/b.md", shape: "snake", mention: "created_on" });
+    const docLink = linkEdge({ sourcePointId: "s3", targetKind: "doc", targetPath: "docs/x.md" });
+    const report = summarizeDocReferenceRescore({
+      labelled: [labelled(keepA, "correct"), labelled(keepB, "unsure"), labelled(drop, "wrong")],
+      edges: [keepA, keepB, keepA, drop, docLink],
+      sections: { docs: 3 },
+      context: gateContext,
+    });
+    expect(report.labelled.kept).toMatchObject({ correct: 1, wrong: 0, unsure: 1 });
+    expect(report.labelled.dropped).toMatchObject({ correct: 0, wrong: 1, unsure: 0 });
+    expect(report.byRule["symbol:schema-vocabulary"]).toMatchObject({ pool: 1, wrong: 1 });
+    expect(report.pool).toMatchObject({ codeBefore: 4, codeKept: 3 });
+    expect(report.weighted.precision).toBe(1);
+    expect(report.weighted.unsureInterval).toEqual([0.5, 1]);
+    expect(report.yield.sectionsBefore).toBe(2);
+    expect(report.yield.sectionsAfter).toBe(1);
+    expect(report.yield.byGenre.docs).toMatchObject({ sections: 3, before: 2, after: 1 });
   });
 });

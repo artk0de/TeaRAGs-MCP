@@ -622,3 +622,309 @@ export function scoreLabelledDocEdges(rows: readonly LabelledDocEdgeRow[], pool?
     weighted,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Acceptance gates (bd tea-rags-mcp-kv08a)
+// ---------------------------------------------------------------------------
+
+/**
+ * What the gates need to know about the repo beyond the edge itself. The
+ * production primitive answers it from the file set; the rescore harness from
+ * `git ls-files`.
+ */
+export interface DocReferenceContext {
+  /** True when at least one code file lies under `dir` (repo-relative, no trailing slash). */
+  hasCodeUnder: (dir: string) => boolean;
+}
+
+export interface DocReferenceVerdict {
+  accepted: boolean;
+  /** The gate that decided, `<kind>:<rule>` — the rescore groups by it. */
+  rule: string;
+}
+
+/** Directory names that hold prose about the code around them, never the code itself. */
+const DOC_CONTAINER_SEGMENTS = new Set(["docs", "doc", ".claude", "artifacts", "references"]);
+const FIXTURE_SEGMENTS = new Set(["fixtures", "fixture", "__fixtures__", ".benchmarks", "testdata"]);
+const TEST_SEGMENTS = new Set(["test", "tests", "spec", "__tests__"]);
+const TEST_FILE = /\.(?:test|spec)\.[A-Za-z]+$|_(?:spec|test)\.[A-Za-z]+$|(?:^|\/)test_[^/]+\.py$/u;
+const BARE_SHAPES = new Set(["camel", "lowerCamel", "snake"]);
+
+const isUnder = (path: string, root: string): boolean => path === root || path.startsWith(`${root}/`);
+const segmentsOf = (path: string): string[] => path.split("/").filter(Boolean);
+
+/**
+ * The code tree a doc is embedded in: its directory cut at the first
+ * doc-container segment (`app/services/billing/docs/glossary/x.md` →
+ * `app/services/billing`). Null when nothing is left (a top-level `docs/`
+ * tree, a root README) or no code lives under it (`plugins/x/rules/`): such a
+ * doc speaks about the whole repo, not about a neighbourhood.
+ */
+export function docLocalityRoot(docRelPath: string, context: DocReferenceContext): string | null {
+  const dirs = segmentsOf(posix.dirname(docRelPath)).filter((s) => s !== ".");
+  const cut = dirs.findIndex((segment) => DOC_CONTAINER_SEGMENTS.has(segment));
+  const kept = cut === -1 ? dirs : dirs.slice(0, cut);
+  // A single top-level directory (`website/`, `app/`) is the repo, not a neighbourhood.
+  if (kept.length < 2) return null;
+  const root = kept.join("/");
+  return context.hasCodeUnder(root) ? root : null;
+}
+
+const domainToken = (segment: string): string => segment.toLowerCase().replace(/[-_]/gu, "");
+
+/**
+ * A target outside the doc's locality root that still sits in the same DOMAIN:
+ * past the path prefix the two share, the target's directories carry one of the
+ * root's own segments (layers skipped — the root's first two segments are
+ * `app/services`, `src/core`-style layer names). `app/services/billing/gateway`
+ * → `app/models/billing/charge.rb` shares `billing`; a sibling fork
+ * `…/gallery/dash` → `…/gallery/dash-2/x.ts` shares nothing past `gallery`.
+ */
+function sharesDomainSegment(root: string, targetPath: string): boolean {
+  const rootSegments = segmentsOf(root);
+  const targetDirs = segmentsOf(posix.dirname(targetPath));
+  let common = 0;
+  while (common < rootSegments.length && common < targetDirs.length && rootSegments[common] === targetDirs[common]) {
+    common++;
+  }
+  const domain = new Set(rootSegments.slice(Math.max(common, 2)).map(domainToken));
+  return targetDirs.slice(common).some((segment) => domain.has(domainToken(segment)));
+}
+
+const isFixturePath = (path: string): boolean =>
+  segmentsOf(path).some((s) => FIXTURE_SEGMENTS.has(s)) || /(?:^|\/)(?:spec|test)\/dummy\//u.test(path);
+const isTestPath = (path: string): boolean =>
+  segmentsOf(path).some((s) => TEST_SEGMENTS.has(s)) || TEST_FILE.test(path);
+
+/** `A::B#m` → `A::B`; `foo` → null. */
+function ownerOf(symbolId: string): string | null {
+  const at = Math.max(symbolId.lastIndexOf("#"), symbolId.lastIndexOf("."), symbolId.lastIndexOf("::"));
+  return at <= 0 ? null : symbolId.slice(0, at);
+}
+
+const lastSegment = (name: string): string => name.split(SEPARATORS).pop() ?? name;
+const normalizedName = (name: string): string => name.toLowerCase().replace(/_/gu, "");
+
+/** `order.paid?` against `Order#paid?`: the lowercase receiver must name the owner (plural allowed). */
+function receiverNamesOwner(mention: string, target: string): boolean {
+  const receiver = normalizedName(mention.split(SEPARATORS)[0] ?? "");
+  const owner = ownerOf(target);
+  if (owner === null || receiver === "") return false;
+  const ownerName = normalizedName(lastSegment(owner));
+  return ownerName === receiver || `${ownerName}s` === receiver;
+}
+
+/**
+ * Decide whether a doc→code edge is kept by the production primitive. Each
+ * rule was cut against the labelled kv08a.1 samples (tea-rags, taxdome,
+ * graphql-ruby); `research/kv08a-spike-2026-12-18/GATES.md` holds the counts.
+ * Order matters: the target-path gates fire before the mention-shape gates.
+ *
+ * Links (doc→doc links pass untouched — they are not doc→code references):
+ * - `link:fixture-target` ✗ target under a fixture / benchmark / dummy-app tree
+ * - `link:resolved` ✓ exact or unique-suffix path
+ * - `link:ambiguous-local` ✓ / `link:ambiguous-remote` ✗ — ambiguous suffix,
+ *   kept only when the chosen file is under the doc's locality root
+ *
+ * Symbols:
+ * - `symbol:fixture-target` ✗, `symbol:test-target` ✗ (a test doc may name tests)
+ * - `symbol:local-binding` ✗ target owned by a function (`enrichRow.fileLines`)
+ * - `symbol:qualified` ✓ `A::B` / `Class#m` / `Class.m` whose full name resolved
+ * - `symbol:owner-only` ✓ / `symbol:owner-only-ambiguous` ✗ — only `Owner` of
+ *   `Owner.member` resolved
+ * - `symbol:receiver-match` ✓ / `symbol:receiver-mismatch` ✗ — `recv.member`
+ *   kept only when `recv` names the target's owner
+ * - `symbol:schema-vocabulary` ✗ bare snake_case without `?`/`!` (columns,
+ *   tables, enum values, event and tool names)
+ * - `symbol:bare-ambiguous-local` ✓ / `symbol:bare-ambiguous` ✗
+ * - `symbol:bare-embedded-remote` ✗ a bare name in a doc embedded in a code
+ *   tree that resolves outside that tree (doc-local / prototype identifiers)
+ * - `symbol:bare` ✓ the rest: exact / unique bare names
+ */
+export function acceptDocReference(edge: DocEdge, context: DocReferenceContext): DocReferenceVerdict {
+  const verdict = (accepted: boolean, rule: string): DocReferenceVerdict => ({
+    accepted,
+    rule: `${edge.kind}:${rule}`,
+  });
+  const targetPath = typeof edge.targetPath === "string" ? edge.targetPath : "";
+  const localRoot = (): string | null => docLocalityRoot(edge.sourcePath, context);
+  const targetIsLocal = (): boolean => {
+    const root = localRoot();
+    return root !== null && isUnder(targetPath, root);
+  };
+
+  if (edge.kind === "link") {
+    if (edge.targetKind === "doc") return verdict(true, "doc-target");
+    if (isFixturePath(targetPath)) return verdict(false, "fixture-target");
+    if (edge.resolution !== "ambiguous") return verdict(true, "resolved");
+    return targetIsLocal() ? verdict(true, "ambiguous-local") : verdict(false, "ambiguous-remote");
+  }
+
+  if (isFixturePath(targetPath)) return verdict(false, "fixture-target");
+  if (isTestPath(targetPath) && !isTestPath(edge.sourcePath)) return verdict(false, "test-target");
+  const shape = typeof edge.shape === "string" ? edge.shape : "";
+  const owner = ownerOf(edge.target);
+  if (shape !== "qualified" && shape !== "member" && owner !== null && /^[a-z_]/u.test(lastSegment(owner))) {
+    return verdict(false, "local-binding");
+  }
+  if (shape === "qualified" || shape === "member") {
+    if (edge.matchedPart !== "owner") return verdict(true, "qualified");
+    return edge.resolution === "ambiguous" ? verdict(false, "owner-only-ambiguous") : verdict(true, "owner-only");
+  }
+  if (shape === "dotted-tail") {
+    return receiverNamesOwner(edge.mention, edge.target)
+      ? verdict(true, "receiver-match")
+      : verdict(false, "receiver-mismatch");
+  }
+  if (!BARE_SHAPES.has(shape)) return verdict(true, "bare");
+  if (shape === "snake" && !/[?!]$/u.test(edge.mention)) return verdict(false, "schema-vocabulary");
+  if (edge.resolution === "ambiguous") {
+    return targetIsLocal() ? verdict(true, "bare-ambiguous-local") : verdict(false, "bare-ambiguous");
+  }
+  const root = localRoot();
+  if (root !== null && !targetIsLocal()) {
+    return sharesDomainSegment(root, targetPath)
+      ? verdict(true, "bare-embedded-domain")
+      : verdict(false, "bare-embedded-remote");
+  }
+  return verdict(true, "bare");
+}
+
+// ---------------------------------------------------------------------------
+// Rescore: the gates applied to a labelled sample and to the full edge pool
+// ---------------------------------------------------------------------------
+
+export interface DocReferenceRuleTally {
+  accepted: boolean;
+  /** Doc→code edges of the full pool the rule decided. */
+  pool: number;
+  correct: number;
+  wrong: number;
+  unsure: number;
+}
+
+export interface DocReferenceRescoreInput {
+  labelled: readonly { edge: DocEdge; label: DocEdgeLabel | null }[];
+  edges: readonly DocEdge[];
+  /** Doc sections per genre (`genreOf`) — the yield denominator. */
+  sections: Record<string, number>;
+  context: DocReferenceContext;
+}
+
+export interface DocReferenceGenreYield {
+  sections: number;
+  /** Sections with ≥1 doc→code edge before / after the gates. */
+  before: number;
+  after: number;
+}
+
+export interface DocReferenceRescore {
+  byRule: Record<string, DocReferenceRuleTally>;
+  /** Labelled doc→code rows, split by the gates' verdict. */
+  labelled: { kept: DocEdgePrecisionCell; dropped: DocEdgePrecisionCell };
+  keptByStratum: Record<string, DocEdgePrecisionCell>;
+  droppedByStratum: Record<string, DocEdgePrecisionCell>;
+  pool: { codeBefore: number; codeKept: number; keptByStratum: Record<string, number> };
+  /**
+   * Kept precision re-weighted to the KEPT pool's stratum shares, the unsure
+   * rows as an interval; coverage = share of the kept pool whose stratum has
+   * kept labelled rows.
+   */
+  weighted: { precision: number; unsureInterval: [number, number]; coverage: number };
+  yield: {
+    sectionsBefore: number;
+    sectionsAfter: number;
+    filesBefore: number;
+    filesAfter: number;
+    byGenre: Record<string, DocReferenceGenreYield>;
+  };
+}
+
+export function summarizeDocReferenceRescore(input: DocReferenceRescoreInput): DocReferenceRescore {
+  const byRule: Record<string, DocReferenceRuleTally> = {};
+  const tally = (verdict: DocReferenceVerdict): DocReferenceRuleTally =>
+    (byRule[verdict.rule] ??= { accepted: verdict.accepted, pool: 0, correct: 0, wrong: 0, unsure: 0 });
+
+  const keptPool: Record<string, number> = {};
+  const before = { sections: new Set<string>(), files: new Set<string>() };
+  const after = { sections: new Set<string>(), files: new Set<string>() };
+  const genreSections: Record<string, { before: Set<string>; after: Set<string> }> = {};
+  let codeBefore = 0;
+  let codeKept = 0;
+  for (const edge of input.edges) {
+    if (!isCodeEdge(edge)) continue;
+    codeBefore++;
+    const verdict = acceptDocReference(edge, input.context);
+    tally(verdict).pool++;
+    const genre = (genreSections[genreOf(edge.sourcePath)] ??= { before: new Set(), after: new Set() });
+    before.sections.add(edge.sourcePointId);
+    before.files.add(edge.sourcePath);
+    genre.before.add(edge.sourcePointId);
+    if (!verdict.accepted) continue;
+    codeKept++;
+    keptPool[docEdgeStratum(edge)] = (keptPool[docEdgeStratum(edge)] ?? 0) + 1;
+    after.sections.add(edge.sourcePointId);
+    after.files.add(edge.sourcePath);
+    genre.after.add(edge.sourcePointId);
+  }
+
+  const kept: LabelledDocEdgeRow[] = [];
+  const dropped: LabelledDocEdgeRow[] = [];
+  for (const { edge, label } of input.labelled) {
+    if (label === null || !isCodeEdge(edge)) continue;
+    const verdict = acceptDocReference(edge, input.context);
+    tally(verdict)[label]++;
+    const row: LabelledDocEdgeRow = {
+      stratum: docEdgeStratum(edge),
+      kind: edge.kind,
+      resolution: edge.resolution,
+      label,
+    };
+    (verdict.accepted ? kept : dropped).push(row);
+  }
+  const keptByStratum = cellsBy(kept, (r) => r.stratum);
+
+  let value = 0;
+  let decided = 0;
+  let low = 0;
+  let high = 0;
+  let covered = 0;
+  for (const [stratum, size] of Object.entries(keptPool)) {
+    const cell = keptByStratum[stratum];
+    if (cell === undefined || cell.n === 0) continue;
+    covered += size;
+    low += size * cell.unsureInterval[0];
+    high += size * cell.unsureInterval[1];
+    if (cell.correct + cell.wrong === 0) continue;
+    value += size * cell.precision;
+    decided += size;
+  }
+
+  const byGenre: Record<string, DocReferenceGenreYield> = {};
+  for (const [genre, sections] of Object.entries(input.sections)) {
+    byGenre[genre] = {
+      sections,
+      before: genreSections[genre]?.before.size ?? 0,
+      after: genreSections[genre]?.after.size ?? 0,
+    };
+  }
+  return {
+    byRule,
+    labelled: { kept: precisionCell(kept), dropped: precisionCell(dropped) },
+    keptByStratum,
+    droppedByStratum: cellsBy(dropped, (r) => r.stratum),
+    pool: { codeBefore, codeKept, keptByStratum: keptPool },
+    weighted: {
+      precision: decided === 0 ? 0 : value / decided,
+      unsureInterval: covered === 0 ? [0, 0] : [low / covered, high / covered],
+      coverage: codeKept === 0 ? 0 : covered / codeKept,
+    },
+    yield: {
+      sectionsBefore: before.sections.size,
+      sectionsAfter: after.sections.size,
+      filesBefore: before.files.size,
+      filesAfter: after.files.size,
+      byGenre,
+    },
+  };
+}
