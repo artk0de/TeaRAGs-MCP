@@ -1886,6 +1886,87 @@ export interface CodegraphResidualCalibrationStore {
  * The interface is the contract — driver-specific concerns (transaction
  * style, prepared statement caching) are implementation details.
  */
+/**
+ * Doc references (bd tea-rags-mcp-kv08a): markdown doc sections → the code they
+ * reference, plus code-looking mentions that resolve to nothing. Rows are owned
+ * by the `DocReferenceBuilder` collection-completion hook and replaced per doc
+ * file. Design: docs/superpowers/specs/2026-12-19-doc-references-design.md.
+ */
+export type DocReferenceKind = "link" | "symbol";
+export type DocReferenceResolution = "exact" | "unique-name" | "ambiguous";
+
+export interface DocReferenceFileRow {
+  relPath: string;
+  contentHash: string;
+}
+
+export interface DocReferenceEdgeRow {
+  docRelPath: string;
+  sectionStart: number;
+  sectionEnd: number;
+  headingPath: string[];
+  kind: DocReferenceKind;
+  mention: string;
+  /** null for a link to a file (or dir) target. */
+  targetSymbolId: string | null;
+  targetRelPath: string;
+  resolution: DocReferenceResolution;
+}
+
+export interface DocBrokenReferenceRow {
+  docRelPath: string;
+  sectionStart: number;
+  sectionEnd: number;
+  headingPath: string[];
+  kind: DocReferenceKind;
+  mention: string;
+}
+
+export interface DocReferenceMeta {
+  /** Extractor/acceptance revision; a bump rebuilds every doc. */
+  revision: number;
+  /** Hash over the code file content hashes; a change re-resolves every doc. */
+  symbolFingerprint: string;
+  builtAt: string;
+}
+
+export interface DocReferenceSummary {
+  docFiles: number;
+  edges: number;
+  broken: number;
+  brokenDocFiles: number;
+}
+
+export interface DocReferenceFileWrite {
+  file: DocReferenceFileRow;
+  edges: DocReferenceEdgeRow[];
+  broken: DocBrokenReferenceRow[];
+}
+
+export interface DocReferencePage<Row> {
+  rows: Row[];
+  total: number;
+}
+
+export interface CodegraphDocReferenceStore {
+  /** Replace every row of each listed doc file in one transaction. */
+  replaceDocReferenceFiles: (writes: readonly DocReferenceFileWrite[]) => Promise<void>;
+  deleteDocReferenceFiles: (relPaths: readonly string[]) => Promise<void>;
+  storedDocReferenceFiles: () => Promise<DocReferenceFileRow[]>;
+  readDocReferenceMeta: () => Promise<DocReferenceMeta | undefined>;
+  writeDocReferenceMeta: (meta: DocReferenceMeta) => Promise<void>;
+  docReferencesToSymbols: (
+    symbolIds: readonly string[],
+    limit: number,
+  ) => Promise<DocReferencePage<DocReferenceEdgeRow>>;
+  docReferencesToFiles: (relPaths: readonly string[], limit: number) => Promise<DocReferencePage<DocReferenceEdgeRow>>;
+  docBrokenReferences: (filter: {
+    docRelPaths?: readonly string[];
+    limit: number;
+  }) => Promise<DocReferencePage<DocBrokenReferenceRow>>;
+  docReferenceSummary: () => Promise<DocReferenceSummary>;
+}
+
 export interface GraphDbClient
   extends
     CodegraphStorageMaintenance,

@@ -1,0 +1,238 @@
+# Doc references (kv08a, narrowed): design
+
+Bead `tea-rags-mcp-kv08a`. It narrows the associative-retrieval epic after gate
+spike kv08a.1 (`research/kv08a-spike-2026-12-18/REPORT.md`). The precision gates
+are in `research/kv08a-spike-2026-12-18/GATES.md`. Downstream consumer:
+`tea-rags-mcp-ltqx3` (doc drift), which keeps its own locked design.
+
+## Goal
+
+Every index carries a persisted map from markdown doc sections to the code they
+reference. It also carries the list of code-looking references in those sections
+that resolve to nothing ("broken references"). Agents read the map in three
+places:
+
+- `review_changes`, through the `docReferences` section;
+- `get_callers`, through the `docReferences` block;
+- the prime digest line.
+
+Not in scope:
+
+- PPR and kNN association;
+- doc-drift flags (that is ltqx3);
+- the factual doc layer (`r8hme.25`);
+- docs that live in a docs-type sub-collection with codegraph off (follow-up
+  bead).
+
+## Decisions
+
+1. **Where it is built.** A new `CodegraphCollectionCompletionHook`,
+   `DocReferenceBuilder`, registered next to the temporal co-change hook in
+   `createCodegraphTrajectories`.
+   - It runs on the main thread, once per run, after graph finalize and metrics,
+     so it sees the finalized `cg_symbols`.
+   - It is best-effort, like every completion hook: a throw is logged and never
+     fails the run.
+   - It reaches `--force-enrichments codegraph` and early-return reindexes
+     through the same seam.
+   - It does not grow `CodegraphRunState`, `EnrichmentCoordinator` or
+     `CodegraphEnrichmentProvider` (hotspots, bugFix 48–51) beyond passing one
+     more context field.
+2. **Inputs.** The hook context gains
+   `fileContentHashes?: ReadonlyMap<string, string>`, filled from
+   `EnrichmentCoordinator.runContentHashes`.
+   - Markdown files are the `.md` / `.mdx` keys of that map.
+   - The same map answers link-target existence for non-code files.
+     `cg_symbols_files` holds code files only.
+   - A stored doc file that is missing from the map counts as deleted only when
+     the run covers the whole corpus (`EnrichmentRunCoverage`). Otherwise the
+     hook does not delete it.
+   - When the map is absent, the hook processes nothing and keeps what is
+     stored.
+3. **Sections.** A `DocSectionSplitter` port in `contracts/` is implemented in
+   `bootstrap/` over the production `MarkdownChunker`. The trajectory domain
+   must not import the chunker.
+   - The hook drops code-block chunks (`metadata.language !== "markdown"`).
+   - It strips the prepended breadcrumb, as the spike does in `stripBreadcrumb`.
+4. **Extraction, resolution and acceptance.** Ported from the spike's pure
+   functions (`scripts/lib/kv08a/doc-edges-core.ts`) into
+   `domains/trajectory/codegraph/doc-references/`. The scripts then import the
+   ported module, so the logic lives in one place.
+   - Resolution uses an in-memory index built from `listAllSymbols()` plus the
+     content-hash map for file targets.
+   - Only references that pass `acceptDocReference` (GATES.md) are stored as
+     edges.
+5. **Broken reference.** A mention that is path-shaped (a relative/repo path or
+   markdown link to a repo-looking target) or a qualified symbol (`A::B`,
+   `Class#m`, `Class.m`) and that resolves to no target. Bare identifiers are
+   never broken references, because they are too noisy (spike funnel: 61%
+   unresolved on tea-rags). External URLs and anchors-only links are ignored.
+6. **Incremental.** Per file, the hook compares the stored `content_hash` with
+   the current one and re-extracts the file when they differ.
+   - The meta row holds `revision` (bumped when gate logic changes) and
+     `symbolFingerprint` (a hash over `listFileContentHashes()` rows).
+   - When either one changes, the hook re-extracts every doc. Resolutions move
+     with code, and re-reading 1–2k markdown files costs seconds.
+   - Deletions follow decision 2.
+7. **Storage.** Migration `070-cg-doc-references`, additive DDL,
+   `IF NOT EXISTS`. Table names must not use the `cg_temporal_` prefix.
+   - `cg_doc_files(rel_path PK, content_hash)`
+   - `cg_doc_edges(doc_rel_path, section_start, section_end, heading_path, kind, mention, target_symbol_id NULL, target_rel_path, resolution)`,
+     indexed on `target_symbol_id` and `target_rel_path`
+   - `cg_doc_broken(doc_rel_path, section_start, section_end, heading_path, kind, mention)`
+   - `cg_doc_meta(id PK = 1, revision, symbol_fingerprint, built_at)`
+   - Per-file replace runs in one transaction, copied from
+     `DuckDbTemporalSymbolCommitStore`.
+   - No `codegraphSchema` bump. An empty `cg_doc_files` makes the first
+     completion after the upgrade build everything.
+8. **Read surfaces.**
+   - **`get_callers`.** A `docReferences` block on both the symbol and the file
+     responses: doc sections whose edges target the queried symbol (and, for a
+     class, its members) or file.
+     - The block is capped at 5 rows plus `docReferencesTotal`, and omitted when
+       there are 0 rows, so existing answers stay byte-identical where no docs
+       exist.
+     - Row:
+       `{docRelPath, headingPath, startLine, endLine, mention, resolution}`.
+   - **`review_changes` section `docReferences`.** Registered in
+     `REVIEW_SECTION_PROVIDERS`; the enum derives from it.
+     - `referencing`: doc sections referencing files or symbols changed or
+       removed by the diff. Removed or renamed symbols come from
+       `readReviewChangeEdges` and the overlay. Each row is tagged `changed` or
+       `removed`.
+     - `brokenIntroduced`: mentions that are broken after the diff and were not
+       broken in the index. They come from two places: changed `.md` files
+       re-extracted from the tree, and indexed references whose target the diff
+       removes.
+     - `notJudged` follows the cohesion section's shape.
+   - **Prime / digest.** One line when broken > 0:
+     `doc references: <broken> broken in <docs> docs — review_changes(sections:["docReferences"])`.
+     Data comes from a `docReferenceSummary` read inside
+     `StatusModule#readCodegraphReport`, carried as `IndexStatus.docReferences`.
+9. **Guidance.** Update `plugins/tea-rags/rules/guides/review.md` (section
+   meaning) and `skill-choice.md` (section list), then run
+   `npm run gen:agent-context` and the plugin version bump + `gen:plugins`.
+   - Eval cases: one routing case (an agent asking "which docs mention X" uses
+     `get_callers`) and one review case.
+   - Claude ×1 by the orchestrator. Codex ×3 is owed and runs in Codex.
+
+## Contracts (fixed for parallel work)
+
+```ts
+// contracts/types/codegraph-storage.ts
+export type DocReferenceKind = "link" | "symbol";
+export type DocReferenceResolution = "exact" | "unique-name" | "ambiguous";
+export interface DocReferenceFileRow {
+  relPath: string;
+  contentHash: string;
+}
+export interface DocReferenceEdgeRow {
+  docRelPath: string;
+  sectionStart: number;
+  sectionEnd: number;
+  headingPath: string[];
+  kind: DocReferenceKind;
+  mention: string;
+  targetSymbolId: string | null;
+  targetRelPath: string;
+  resolution: DocReferenceResolution;
+}
+export interface DocBrokenReferenceRow {
+  docRelPath: string;
+  sectionStart: number;
+  sectionEnd: number;
+  headingPath: string[];
+  kind: DocReferenceKind;
+  mention: string;
+}
+export interface DocReferenceMeta {
+  revision: number;
+  symbolFingerprint: string;
+  builtAt: string;
+}
+export interface DocReferenceSummary {
+  docFiles: number;
+  edges: number;
+  broken: number;
+  brokenDocFiles: number;
+}
+export interface DocReferenceFileWrite {
+  file: DocReferenceFileRow;
+  edges: DocReferenceEdgeRow[];
+  broken: DocBrokenReferenceRow[];
+}
+export interface CodegraphDocReferenceStore {
+  replaceDocReferenceFiles(
+    writes: readonly DocReferenceFileWrite[],
+  ): Promise<void>;
+  deleteDocReferenceFiles(relPaths: readonly string[]): Promise<void>;
+  storedDocReferenceFiles(): Promise<DocReferenceFileRow[]>;
+  readDocReferenceMeta(): Promise<DocReferenceMeta | undefined>;
+  writeDocReferenceMeta(meta: DocReferenceMeta): Promise<void>;
+  docReferencesToSymbols(
+    symbolIds: readonly string[],
+    limit: number,
+  ): Promise<{ rows: DocReferenceEdgeRow[]; total: number }>;
+  docReferencesToFiles(
+    relPaths: readonly string[],
+    limit: number,
+  ): Promise<{ rows: DocReferenceEdgeRow[]; total: number }>;
+  docBrokenReferences(filter: {
+    docRelPaths?: readonly string[];
+    limit: number;
+  }): Promise<{ rows: DocBrokenReferenceRow[]; total: number }>;
+  docReferenceSummary(): Promise<DocReferenceSummary>;
+}
+// GraphDbClient extends CodegraphDocReferenceStore (in-process and daemon proxy).
+
+// contracts/types/doc-section-splitter.ts
+export interface DocSection {
+  relPath: string;
+  headingPath: string[];
+  startLine: number;
+  endLine: number;
+  text: string;
+}
+export interface DocSectionSplitter {
+  split(relPath: string, content: string): Promise<DocSection[]>;
+}
+
+// contracts/types/codegraph-collection-completion.ts — context additions
+//   fileContentHashes?: ReadonlyMap<string, string>;
+//   runCoversCorpus?: boolean;
+//   docSectionSplitter?: DocSectionSplitter;
+//   graphDb widened with CodegraphDocReferenceStore + listAllSymbols + listFileContentHashes (read).
+```
+
+## Tasks
+
+| Task       | Content                                                                                                                                                                                                       | Depends on |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| T1 Storage | migration 070 + twin + ledger + test; `DuckDbDocReferenceStore`; `DuckDbGraphClient` delegation; daemon protocol, op-commands, store proxy, `DaemonGraphDbClient`; test fixtures implementing `GraphDbClient` | contracts  |
+| T2 Core    | `doc-references/` pure modules ported from the spike with GATES.md acceptance; spike scripts re-pointed at them; tests moved or added (no assertion rewritten)                                                | GATES.md   |
+| T3 Hook    | `DocReferenceBuilder` + `createDocReferenceHooks`; context fields; provider and coordinator pass `runContentHashes` + coverage; bootstrap splitter over `MarkdownChunker`; navigator bullet                   | T1, T2     |
+| T4 Review  | `docReferences` section provider, DTO, rows budget, guides, agent-context regen                                                                                                                               | contracts  |
+| T5 Callers | `docReferences` block in the symbol and file branches; DTO; tool description                                                                                                                                  | contracts  |
+| T6 Status  | `docReferenceSummary` in `readCodegraphReport`; `IndexStatus.docReferences`; digest line formatter                                                                                                            | contracts  |
+
+T1, T4, T5 and T6 code against the fixed contracts above and run in parallel. T3
+starts once T1 and T2 land. Plugin version bump, evals and live validation come
+last.
+
+## Acceptance (live)
+
+- `--force-enrichments codegraph` on `tea-rags` and on `taxdome` (scoped to
+  `--languages markdown` if the CLI allows it; otherwise the whole codegraph
+  layer):
+  - `cg_doc_*` populated, enrichment healthy;
+  - hook timing logged;
+  - edges, sections and broken counts reported.
+- Precision: 60 stored edges per corpus sampled and labelled, with pool-weighted
+  precision ≥ 90%.
+- Probes on the tea-rags worktree index:
+  - `get_callers` on a symbol named in a navigator returns `docReferences`.
+  - A worktree edit that removes a referenced symbol makes `review_changes` list
+    the referencing section and the broken reference it introduces.
+  - prime shows the broken-reference line.
+- Incremental: editing one doc changes only that file's rows, and an unchanged
+  run rewrites nothing (timing shows a skip).
