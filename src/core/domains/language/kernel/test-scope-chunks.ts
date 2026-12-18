@@ -127,6 +127,8 @@ interface PendingSetup {
   /** The enclosing scope's id; absent on the root. */
   parentScopeId?: string;
   content: string;
+  /** The source line of each row of `content`; absent when a line's text and its row count disagree. */
+  rowSourceLines?: number[];
   startLine: number;
   endLine: number;
   /** A setup line runs shared examples: the scope keeps a `test` chunk of its own. */
@@ -234,7 +236,7 @@ export function produceTestScopeChunks(
         // `namespace` under the enclosing scope (none on the root: the engine
         // then names the container, as for any body chunk).
         const parentSymbolId = vocabulary.idPath === "subject" ? topLevelName : pack[0].parentScopeId;
-        results.push(setupChunk(pack, parentSymbolId, vocabulary));
+        results.push(setupChunk(pack, parentSymbolId, contentBudget, vocabulary));
       }
       continue;
     }
@@ -434,7 +436,10 @@ function pendingScopeSetup(
   parentScopeId: string | undefined,
   minSetupContent: number,
 ): PendingSetup | undefined {
-  const own: TestScopeLine[] = [...scope.setupLines, ...scope.otherLines];
+  // Source order (bd tea-rags-mcp-adt4d): a comment block above the first
+  // setup call is an other line, and appending other lines after setup put it
+  // below rows it precedes — content the hard-cap split maps back to lines.
+  const own: TestScopeLine[] = [...scope.setupLines, ...scope.otherLines].sort((a, b) => a.sourceLine - b.sourceLine);
   if (own.length === 0) return undefined;
   const content = own
     .map((l) => l.text)
@@ -442,11 +447,13 @@ function pendingScopeSetup(
     .trim();
   if (content.length < minSetupContent && !hasExamples(scope)) return undefined;
   const lines = own.map((l) => l.sourceLine);
+  const rowSourceLines = own.flatMap((l) => l.text.split("\n").map((_, row) => l.sourceLine + row));
   return {
     scope,
     scopeId,
     ...(parentScopeId === undefined ? {} : { parentScopeId }),
     content,
+    ...(rowSourceLines.length === content.split("\n").length ? { rowSourceLines } : {}),
     startLine: Math.min(...lines),
     endLine: Math.max(...lines),
     delegates: scope.setupLines.some((s) => s.delegatesExamples === true),
@@ -485,17 +492,26 @@ function packSetups(members: PendingSetup[], budget: number): PendingSetup[][] {
  * setup type (`test` / `test_setup` for tests). Per member, aligned: its
  * scope's span (what an example's start line is matched against), its row
  * count in `content` (what lets hydration render one member alone), and — on
- * a pack of several — its id and own line range.
+ * a pack of several — its id and own line range. Over the content budget (a
+ * member oversized on its own), also the source line of every content row:
+ * the engine's hard cap cuts it, and its rows skip blank lines and child
+ * scopes, so a part's line span cannot be counted down from `startLine` (bd
+ * tea-rags-mcp-adt4d).
  */
 function setupChunk(
   members: PendingSetup[],
   parentSymbolId: string | undefined,
+  contentBudget: number,
   vocabulary: ScopeChunkVocabulary,
 ): BodyChunkResult {
   const [first] = members;
   const packed = members.length > 1;
+  const content = members.map((m) => m.content).join("\n");
   return {
-    content: members.map((m) => m.content).join("\n"),
+    content,
+    ...(content.length > contentBudget && members.every((m) => m.rowSourceLines !== undefined)
+      ? { rowSourceLines: members.flatMap((m) => m.rowSourceLines ?? []) }
+      : {}),
     startLine: Math.min(...members.map((m) => m.startLine)),
     endLine: Math.max(...members.map((m) => m.endLine)),
     chunkType: first.delegates ? vocabulary.leafChunkType : vocabulary.setupChunkType,

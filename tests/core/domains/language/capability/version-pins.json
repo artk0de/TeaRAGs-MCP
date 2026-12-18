@@ -1,8 +1,8 @@
 {
   "*": {
     "chunking": {
-      "version": 6,
-      "digest": "sha256:bc14b53f8c5fdad6429ab9d28f5e651fb7e3d618819d1887c640d59cc30778ab"
+      "version": 7,
+      "digest": "sha256:6faedc7287c91114d07f8dafb93e3611a301f82ef65d2bbc07d4e88a42f55fbd"
     },
     "walker": {
       "version": 15,

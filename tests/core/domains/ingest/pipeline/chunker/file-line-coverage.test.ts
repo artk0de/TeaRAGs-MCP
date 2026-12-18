@@ -43,6 +43,31 @@ function missingFromContent(code: string, chunks: CodeChunk[]): string[] {
     .filter((text) => !chunks.some((c) => c.content.includes(text.trim())));
 }
 
+/**
+ * Non-blank lines no chunk HOLDS: a line is held when a chunk whose line span
+ * claims it carries its text. A chunk claiming a line it does not carry, or
+ * carrying a line under another line's number, leaves that line unheld.
+ */
+function unheldLines(code: string, chunks: CodeChunk[], skip: (text: string) => boolean): string[] {
+  return code
+    .split("\n")
+    .map((text, i) => ({ text, line: i + 1 }))
+    .filter(({ text }) => text.trim() !== "" && !skip(text))
+    .filter(
+      ({ text, line }) =>
+        !chunks.some((c) => c.startLine <= line && line <= c.endLine && c.content.includes(text.trim())),
+    )
+    .map(({ text, line }) => `${line}: ${text}`);
+}
+
+/** `count` distinct setup rows long enough that their scope's setup chunk overflows `MAX`. */
+function longLets(prefix: string, count: number, indent = "  "): string[] {
+  return Array.from(
+    { length: count },
+    (_, i) => `${indent}let(:${prefix}_record_${i}) { create(:billing_record, amount: ${i}, currency: 'USD') }`,
+  );
+}
+
 function bigFunction(name: string): string {
   const body = Array.from({ length: 6 }, (_, i) => `  const step${i} = computeTheStepValueFor${name}(${i});`);
   return [`function ${name}(): number {`, ...body, "  return step0 + step5;", "}", ""].join("\n");
@@ -232,6 +257,94 @@ describe("TreeSitterChunker — every non-blank line is chunked", () => {
       .map((text) => text.replace(/\s+do$/, ""))
       .join("\n");
     expect(missingFromContent(searchable, chunks)).toEqual([]);
+  });
+
+  // bd tea-rags-mcp-adt4d: a scope's setup chunk is not a contiguous slice of
+  // the file — its rows skip blank lines and child scopes — so when it
+  // overflows and the size post-pass cuts it, each part's line span has to come
+  // from the rows it actually carries, not from counting rows down from the
+  // chunk's first line (which read the container-header row as source and
+  // dropped the first row of a comment block under `describe … do`).
+  it("holds the first row of a multi-line comment block under 'describe … do' when the setup is split (bd tea-rags-mcp-adt4d)", async () => {
+    const code = [
+      "RSpec.describe Billing, type: :request do",
+      "  # Moved from GrowthBilling (TD-102189). The flag is default-on in",
+      "  # test; the legacy assertions below pin it off.",
+      "  let!(:independent_billing_domain) { create(:feature_flag, name: :independent_billing_domain, enabled: false) }",
+      "",
+      ...longLets("first", 30),
+      "",
+      ...longLets("second", 30),
+      "",
+      "  it 'charges the card' do",
+      "    expect(Billing.new.charge).to eq(1)",
+      "  end",
+      "end",
+      "",
+    ].join("\n");
+    const chunks = await chunker.chunk(code, "/repo/spec/billing_spec.rb", "ruby");
+
+    expect(chunks.filter((c) => c.metadata.name?.includes("(part ")).length).toBeGreaterThan(1);
+    expect(unheldLines(code, chunks, (text) => text.trim() === "end" || text.endsWith(" do"))).toEqual([]);
+  });
+
+  it("holds every setup row of a split scope whose setup sits around a child scope (bd tea-rags-mcp-adt4d)", async () => {
+    const code = [
+      "describe Billing do",
+      "  # Syncs every billing invoice nightly.",
+      "  # Second row of the block.",
+      ...longLets("head", 30),
+      "",
+      "  context 'when overdue' do",
+      "    let(:overdue) { true }",
+      "",
+      "    it 'flags the invoice' do",
+      "      expect(Billing.new.flag).to eq(1)",
+      "    end",
+      "  end",
+      "",
+      ...longLets("tail", 30),
+      "",
+      "  it 'charges the card' do",
+      "    expect(Billing.new.charge).to eq(1)",
+      "  end",
+      "end",
+      "",
+    ].join("\n");
+    const chunks = await chunker.chunk(code, "/repo/spec/billing_spec.rb", "ruby");
+
+    expect(chunks.filter((c) => c.metadata.name?.includes("(part ")).length).toBeGreaterThan(1);
+    expect(unheldLines(code, chunks, (text) => text.trim() === "end" || text.endsWith(" do"))).toEqual([]);
+  });
+
+  it("holds every setup row of a split Vitest describe whose rows skip blank lines (bd tea-rags-mcp-adt4d)", async () => {
+    const consts = (prefix: string): string[] =>
+      Array.from(
+        { length: 30 },
+        (_, i) => `  const ${prefix}Record${i} = createBillingRecord({ amount: ${i}, currency: "USD", note: "seed" });`,
+      );
+    const code = [
+      'import { describe, expect, it } from "vitest";',
+      "",
+      'describe("Billing", () => {',
+      "  // Syncs every billing invoice nightly.",
+      "  // Second row of the block.",
+      ...consts("head"),
+      "",
+      ...consts("tail"),
+      "",
+      '  it("charges the card", () => {',
+      "    expect(new Billing().charge()).toBe(1);",
+      "  });",
+      "});",
+      "",
+    ].join("\n");
+    const chunks = await chunker.chunk(code, "/repo/tests/billing.test.ts", "typescript");
+
+    expect(chunks.filter((c) => c.metadata.name?.includes("(part ")).length).toBeGreaterThan(1);
+    expect(
+      unheldLines(code, chunks, (text) => text.startsWith("import ") || text.trim() === "});" || text.endsWith("{")),
+    ).toEqual([]);
   });
 
   it("still yields no chunk for a blank markdown or YAML file", async () => {

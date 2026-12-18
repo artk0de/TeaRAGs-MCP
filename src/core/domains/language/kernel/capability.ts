@@ -116,7 +116,16 @@ export const sharedVersions: LanguageSupportVersions = {
   // Same chunking 6: a top-level leaf chunk opens with the comment rows
   // `LanguageChunkerHooks.leadingCommentRows` names; only Ruby declares it, so
   // every other language's output is byte-identical.
-  chunking: 6,
+  // chunking 7, bd tea-rags-mcp-adt4d (6 shipped in v1.53.0): a scope's setup
+  // chunk (`kernel/test-scope-chunks.ts`) holds its setup and other lines in
+  // source order, and one over the content budget carries the source line of
+  // each row, so the engine's hard-cap split gives each part the span of the
+  // rows it holds — counting rows down from `startLine` read the container
+  // header as a source row and dropped the first row of a comment block under
+  // `describe … do`, plus the tail of a setup that skips blank lines or child
+  // scopes. Unscoped: Rake namespaces and inline test blocks (Rust
+  // `#[cfg(test)]`, Vitest in-source) run the same kernel outside test files.
+  chunking: 7,
   // walker 3: release v1.44.2 shipped shared walker 2 and a release cycle gets
   // ONE bump, so the branch-local 3..5 collapse into 3. Same walker 3, bd
   // tea-rags-mcp-r8hme.12: the resolution runner resolves `typeOnlyImports`

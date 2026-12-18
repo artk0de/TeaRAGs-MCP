@@ -937,6 +937,7 @@ export class TreeSitterChunker implements CodeChunker {
                 lineRanges: result.lineRanges,
                 contextPrefix: body.contextPrefix,
                 ...(result.partHeader === undefined ? {} : { partHeader: result.partHeader }),
+                ...(result.rowSourceLines === undefined ? {} : { rowSourceLines: result.rowSourceLines }),
                 ...testChunkLinks(result),
                 ...this.declaredMemberLinks(result, containerSymbolId, langConfig),
               },
@@ -1246,6 +1247,7 @@ export class TreeSitterChunker implements CodeChunker {
       result[i].metadata.chunkIndex = i;
       delete result[i].metadata.contextPrefix;
       delete result[i].metadata.partHeader;
+      delete result[i].metadata.rowSourceLines;
     }
     return result;
   }
@@ -1292,7 +1294,10 @@ export class TreeSitterChunker implements CodeChunker {
    * for the symbol. Line ranges are exact: content lines past the chunk's own
    * line span are a prefix (hierarchy headers, a comment prefix), so the first
    * `prefixLines` content lines map to no source line and every later line maps
-   * 1:1 onto `startLine..endLine`.
+   * 1:1 onto `startLine..endLine`. A chunk whose content is not a contiguous
+   * slice (a test setup chunk) carries `rowSourceLines`, the source line of
+   * each row after its prefix; a part's span then runs from its first own
+   * row's line to the last line any of its rows has (bd tea-rags-mcp-adt4d).
    */
   private splitOversizedChunk(
     chunk: CodeChunk,
@@ -1304,16 +1309,15 @@ export class TreeSitterChunker implements CodeChunker {
     const originalName = chunk.metadata.name ?? "chunk";
     const parentSymbolId = originalSymbolId ?? chunk.metadata.parentSymbolId;
     const contentLines = chunk.content.split("\n").length;
-    const prefixLines = Math.max(0, contentLines - (chunk.endLine - chunk.startLine + 1));
-    const sourceLine = (contentLine: number): number =>
-      Math.min(chunk.endLine, chunk.startLine + Math.max(0, contentLine - prefixLines));
+    const span = this.partLineSpan(chunk, contentLines);
 
     return segments.map((segment, i) => {
       const part = firstPart + i;
+      const { startLine, endLine } = span(segment);
       return {
         content: segment.text,
-        startLine: sourceLine(segment.firstLine),
-        endLine: sourceLine(segment.lastLine),
+        startLine,
+        endLine,
         metadata: {
           ...chunk.metadata,
           chunkIndex: chunk.metadata.chunkIndex,
@@ -1324,6 +1328,34 @@ export class TreeSitterChunker implements CodeChunker {
         },
       };
     });
+  }
+
+  /**
+   * The source line span of a part cut from `chunk`, by the part's content-row
+   * indices. With `rowSourceLines` (rows not contiguous in the source) the rows
+   * before them are the prefix and each own row maps through the list;
+   * without, content past the chunk's span is the prefix and rows map 1:1.
+   */
+  private partLineSpan(
+    chunk: CodeChunk,
+    contentLines: number,
+  ): (segment: ContentSegment) => { startLine: number; endLine: number } {
+    const rows = chunk.metadata.rowSourceLines;
+    if (rows !== undefined && rows.length > 0 && rows.length <= contentLines) {
+      const prefixLines = contentLines - rows.length;
+      const own = (contentLine: number): number => Math.min(rows.length - 1, Math.max(0, contentLine - prefixLines));
+      return (segment) => {
+        const first = own(segment.firstLine);
+        return {
+          startLine: rows[first],
+          endLine: Math.max(...rows.slice(first, own(segment.lastLine) + 1)),
+        };
+      };
+    }
+    const prefixLines = Math.max(0, contentLines - (chunk.endLine - chunk.startLine + 1));
+    const sourceLine = (contentLine: number): number =>
+      Math.min(chunk.endLine, chunk.startLine + Math.max(0, contentLine - prefixLines));
+    return (segment) => ({ startLine: sourceLine(segment.firstLine), endLine: sourceLine(segment.lastLine) });
   }
 
   /**
@@ -1735,6 +1767,7 @@ export class TreeSitterChunker implements CodeChunker {
           lineRanges: result.lineRanges,
           ...(body.contextPrefix === undefined ? {} : { contextPrefix: body.contextPrefix }),
           ...(result.partHeader === undefined ? {} : { partHeader: result.partHeader }),
+          ...(result.rowSourceLines === undefined ? {} : { rowSourceLines: result.rowSourceLines }),
           ...testChunkLinks(result),
           ...this.declaredMemberLinks(result, containerSymbolId, langConfig),
         },

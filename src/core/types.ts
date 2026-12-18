@@ -892,6 +892,14 @@ export interface CodeChunk {
      * (bd tea-rags-mcp-l24yk). Removed with `contextPrefix`.
      */
     partHeader?: string;
+
+    /**
+     * Transient. A hook body chunk's `BodyChunkResult.rowSourceLines`: the
+     * source line of each row after `contextPrefix`, which the post-pass reads
+     * each part's line span from (bd tea-rags-mcp-adt4d). Removed with
+     * `contextPrefix`.
+     */
+    rowSourceLines?: number[];
   };
 }
 

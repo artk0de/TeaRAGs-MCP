@@ -93,6 +93,15 @@ export interface BodyChunkResult {
    */
   partHeader?: string;
   /**
+   * The source line of each row of `content`, in order — set when the content
+   * is NOT a contiguous slice of the file, as a test setup chunk's is: its rows
+   * skip blank lines and child scopes (bd tea-rags-mcp-adt4d). When the
+   * engine's hard cap splits the chunk, each part's line span comes from the
+   * rows it carries; absent means `content` maps 1:1 onto
+   * `startLine..endLine`.
+   */
+  rowSourceLines?: number[];
+  /**
    * A test setup chunk only (bd tea-rags-mcp-5xpq4): per MEMBER scope, in the
    * order the members appear in `content`, the lines of that whole scope. Setup
    * is stored once per scope, and the setup of consecutive scopes is PACKED into
