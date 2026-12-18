@@ -19,7 +19,8 @@ export function registerMaintenanceTools(server: McpServer, deps: { app: App; re
     "clear_index",
     {
       title: "Clear Index",
-      description: "Delete all indexed data for codebase. Irreversible — removes entire collection.",
+      description:
+        "Delete all indexed data for codebase. Irreversible — removes the project's collection AND every sub-collection declared under it (their Qdrant collections, codegraph databases and registry entries).",
       inputSchema: schemas.ClearIndexSchema,
       annotations: { destructiveHint: true },
     },

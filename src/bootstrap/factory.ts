@@ -39,6 +39,7 @@ import {
   ChunkerPool,
   CODEGRAPH_LANGUAGE_BY_EXTENSION,
   CollectionFootprintFactory,
+  CollectionFootprintPurger,
   collectionHoldsCodegraphData,
   CollectionIndexingLock,
   CollectionRegistry,
@@ -1335,6 +1336,8 @@ interface IngestSliceDeps {
    * codegraph handles it wraps.
    */
   footprintFactory: CollectionFootprintFactory;
+  /** The purge `clear_index` runs a cleared project's sub-collections through (bd tea-rags-mcp-bp46g.6). */
+  footprintPurger: CollectionFootprintPurger;
 }
 
 /**
@@ -1458,6 +1461,7 @@ export async function createIngestFacade(
     enrichmentExecutor: shared.enrichmentExecutor,
     declaredTestFileFinder: createDeclaredTestFileFinder(facadeComposition.languageFactory),
     footprintFactory: shared.footprintFactory,
+    footprintPurger: shared.footprintPurger,
     healthCheckRetryAttempts: zodConfig.embedding.tune.healthCheckRetryAttempts,
     healthCheckRetryDelayMs: zodConfig.embedding.tune.healthCheckRetryDelayMs,
     // Managed pool provisioning state for infraHealth (bd tea-rags-mcp-lfs8e.8).
@@ -2253,15 +2257,16 @@ async function createIngestSection(deps: {
   const residualVerdictRootDir = zodConfig.codegraph
     ? resolveCodegraphRootDir(zodConfig.codegraph, config.paths.appData)
     : config.paths.appData;
+  const footprintPool =
+    codegraphContext?.pool ??
+    new GraphDbClientPool({
+      rootDir: config.paths.appData,
+      symbolTableFactory: () => new InMemoryGlobalSymbolTable(),
+      applyMigrations: createDatabaseMigrationApplier(),
+    });
   const footprintFactory = new CollectionFootprintFactory({
     qdrant: infra.qdrant,
-    pool:
-      codegraphContext?.pool ??
-      new GraphDbClientPool({
-        rootDir: config.paths.appData,
-        symbolTableFactory: () => new InMemoryGlobalSymbolTable(),
-        applyMigrations: createDatabaseMigrationApplier(),
-      }),
+    pool: footprintPool,
     statsCache,
     snapshotBaseDir: config.paths.snapshots,
     // Wire the ingest-owned per-collection stores into the footprint via DIP —
@@ -2298,6 +2303,14 @@ async function createIngestSection(deps: {
     reranker: composition.reranker,
     driftReporter,
     footprintFactory,
+    // The saga `collections remove` runs, over this process's own pool, so a
+    // cleared project's children leave nothing behind (bd tea-rags-mcp-bp46g.6).
+    footprintPurger: new CollectionFootprintPurger({
+      qdrant: infra.qdrant,
+      footprintFactory,
+      listCodegraphDbs: (base) => footprintPool.listCollectionGenerationNames(base),
+      registry: collectionRegistry,
+    }),
   };
   const ingest = await createIngestFacade(zodConfig, config, ingestSlice);
 
