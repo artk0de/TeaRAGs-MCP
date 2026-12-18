@@ -22,6 +22,7 @@ import type {
   LanguageKernel,
   SymbolIdComposer,
 } from "../../../../contracts/types/language.js";
+import type { PipelinePhaseLog } from "../../../../contracts/types/pipeline-phase-log.js";
 import { isDebug } from "../../../../primitives/diagnostics/index.js";
 import type { CodegraphExclusionFilter } from "../exclusion/index.js";
 import { extractCodeFileFromText } from "./code-file-extraction.js";
@@ -283,6 +284,8 @@ export interface CodegraphFileExtractorDeps {
   phaseTimings: CodegraphPhaseTimings;
   /** The provider's codegraph-layer ignore filter — the same instance its policy reads. */
   exclusionFilter: CodegraphExclusionFilter;
+  /** bd tea-rags-mcp-msbg7 — where the pass-1 progress record goes; absent ⇒ stderr. */
+  phaseLog?: PipelinePhaseLog;
 }
 
 /**
@@ -398,15 +401,15 @@ export class CodegraphFileExtractor {
     if (extracted < this.nextPass1ProgressAt || !isDebug()) return;
     this.nextPass1ProgressAt = extracted - (extracted % PASS1_PROGRESS_EVERY) + PASS1_PROGRESS_EVERY;
     const elapsedMs = phaseTimings.elapsedMs();
-    console.error(
-      "[GitEnrich] PHASE: CODEGRAPH_PASS1_PROGRESS",
-      JSON.stringify({
-        extracted,
-        elapsedMs,
-        filesPerSec: elapsedMs > 0 ? Math.round((extracted / elapsedMs) * 1000 * 10) / 10 : 0,
-        phases: phaseTimings.toSummary(),
-      }),
-    );
+    const record = {
+      extracted,
+      elapsedMs,
+      filesPerSec: elapsedMs > 0 ? Math.round((extracted / elapsedMs) * 1000 * 10) / 10 : 0,
+      phases: phaseTimings.toSummary(),
+    };
+    const { phaseLog } = this.deps;
+    if (phaseLog) phaseLog.phase("CODEGRAPH_PASS1_PROGRESS", record);
+    else console.error("[GitEnrich] PHASE: CODEGRAPH_PASS1_PROGRESS", JSON.stringify(record));
   }
 
   /**

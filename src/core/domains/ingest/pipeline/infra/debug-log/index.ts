@@ -12,5 +12,6 @@
  */
 export { initDebugLogger } from "./debug-log-dependencies.js";
 export { pipelineLog } from "./debug-logger.js";
-export type { LogContext } from "./debug-logger.js";
+export type { LogContext, PipelineLogSession } from "./debug-logger.js";
+export { createPipelinePhaseLog } from "./pipeline-phase-log.js";
 export type { FileIngestRecord } from "./slow-file-tracker.js";

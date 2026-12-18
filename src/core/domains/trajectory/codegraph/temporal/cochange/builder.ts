@@ -34,6 +34,7 @@ import type {
   TemporalCochangeBuildMeta,
   TemporalSymbolCommitBuffer,
 } from "../../../../../contracts/types/codegraph.js";
+import type { PipelinePhaseLog } from "../../../../../contracts/types/pipeline-phase-log.js";
 import { isDebug } from "../../../../../primitives/diagnostics/index.js";
 import {
   GitCommitDiscovery,
@@ -178,6 +179,8 @@ export class TemporalCochangeBuilder implements CodegraphCollectionCompletionHoo
     private readonly options: TemporalCochangeBuilderOptions,
     /** bd tea-rags-mcp-3gz4f — drained and flushed at every completion. */
     private readonly symbolCommits?: TemporalSymbolCommitBuffer,
+    /** bd tea-rags-mcp-msbg7 — where the timing record goes; absent ⇒ stderr. */
+    private readonly phaseLog?: PipelinePhaseLog,
   ) {
     this.historySource =
       options.historySource ??
@@ -301,7 +304,8 @@ export class TemporalCochangeBuilder implements CodegraphCollectionCompletionHoo
   /** One single-line `[GitEnrich] PHASE:` record per hook invocation, the l1ot.3 measurement surface. */
   private emitTiming(fields: Record<string, unknown>): void {
     if (!isDebug()) return;
-    console.error(`[GitEnrich] PHASE: TEMPORAL_COCHANGE ${JSON.stringify(fields)}`);
+    if (this.phaseLog) this.phaseLog.phase("TEMPORAL_COCHANGE", fields);
+    else console.error(`[GitEnrich] PHASE: TEMPORAL_COCHANGE ${JSON.stringify(fields)}`);
   }
 
   /**

@@ -51,6 +51,7 @@ import {
   createDatabaseMigrationApplier,
   createNamingReviewExtractor,
   createPathCollectionResolver,
+  createPipelinePhaseLog,
   createWorkingTreeBasePointStore,
   createWorkingTreeChunkLayer,
   createWorkingTreeChunkStore,
@@ -999,6 +1000,10 @@ export function wireCodegraph(
     // instance at construction time.
     exclusion: { customPatterns: codegraph.customExcludePatterns ?? [] },
     workerDescriptor,
+    // bd tea-rags-mcp-msbg7 — the main-thread provider and its completion hooks
+    // record PHASE lines into the pipeline log file; the worker-thread provider
+    // gets its own from the enrichment worker entry.
+    phaseLog: createPipelinePhaseLog(),
     ...(temporal ? { temporal } : {}),
     ...(temporalSymbolCommits ? { temporalSymbolCommits } : {}),
     ...(docReferences ? { docReferences } : {}),

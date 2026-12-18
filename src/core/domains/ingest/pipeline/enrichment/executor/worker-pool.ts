@@ -145,6 +145,8 @@ function buildCallRequest(
   if (collectionName !== undefined) base.collectionName = collectionName;
   const declaredTestFiles = installedDeclaredTestFiles(root);
   if (declaredTestFiles.length > 0) base.declaredTestFiles = declaredTestFiles;
+  const pipelineLogSession = pipelineLog.exportSession();
+  if (pipelineLogSession !== undefined) base.pipelineLogSession = pipelineLogSession;
   if (payload.paths !== undefined) base.paths = payload.paths;
   if (payload.chunkMap !== undefined) base.chunkMap = payload.chunkMap;
   if (payload.options !== undefined) base.options = payload.options;

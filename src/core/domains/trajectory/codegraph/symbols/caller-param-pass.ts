@@ -22,6 +22,7 @@ import type {
   SymbolDefinition,
 } from "../../../../contracts/types/codegraph.js";
 import type { RubyTypeRef } from "../../../../contracts/types/language.js";
+import type { PipelinePhaseLog } from "../../../../contracts/types/pipeline-phase-log.js";
 import { isDebug } from "../../../../primitives/diagnostics/index.js";
 import { deriveClassFieldTypesFromParams, mergeDerivedClassFieldTypes } from "./call-arg-param-types.js";
 import {
@@ -80,6 +81,8 @@ export interface CallerParamPassScope {
    * answers the paths actually appended (a file gone since it was indexed is not).
    */
   readonly appendToSpill?: (relPaths: readonly RelPath[]) => Promise<readonly RelPath[]>;
+  /** bd tea-rags-mcp-msbg7 — where the pass's DEBUG `PHASE:` record goes; absent ⇒ stderr. */
+  readonly phaseLog?: PipelinePhaseLog;
 }
 
 /**
@@ -199,7 +202,8 @@ export async function runCallerParamPass(
     await reader.close();
   }
   if (isDebug() && stats.rounds > 0) {
-    console.error("[GitEnrich] PHASE: CODEGRAPH_CALLER_PARAM_TYPES", JSON.stringify(stats));
+    if (scope.phaseLog) scope.phaseLog.phase("CODEGRAPH_CALLER_PARAM_TYPES", { ...stats });
+    else console.error("[GitEnrich] PHASE: CODEGRAPH_CALLER_PARAM_TYPES", JSON.stringify(stats));
   }
   return fresh;
 }

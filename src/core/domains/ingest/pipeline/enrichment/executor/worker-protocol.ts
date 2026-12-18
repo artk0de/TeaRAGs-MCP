@@ -35,6 +35,7 @@ import type {
   FileSignalOverlay,
 } from "../../../../../contracts/types/provider.js";
 import type { ChunkLookupEntry } from "../../../../../types.js";
+import type { PipelineLogSession } from "../../infra/debug-log/index.js";
 
 /**
  * EnrichmentExecutor method names — the dispatch verbs the worker honours.
@@ -71,6 +72,12 @@ export interface EnrichmentCallRequest {
   affinityPartition?: string;
   method: EnrichmentMethod;
   root: string;
+  /**
+   * The main thread's pipeline debug-log session (bd tea-rags-mcp-msbg7). The
+   * worker adopts it before every call, so the PHASE records its providers
+   * write land in the main thread's log file. Absent → DEBUG off, or no file.
+   */
+  pipelineLogSession?: PipelineLogSession;
   /**
    * The run's declared test files for `root`, as the main thread installed
    * them (bd tea-rags-mcp-52wk3.10). The worker installs them before every

@@ -38,6 +38,17 @@ export class PipelineLogSink {
     return this.logFile;
   }
 
+  /** Create the log file if it does not exist yet; its path, or null when none can be made. */
+  ensureLogFile(): string | null {
+    if (!this.logFile) this.initLogFile();
+    return this.logFile;
+  }
+
+  /** Append to an existing session's file — another thread's — instead of opening one of its own. */
+  adoptLogFile(logFile: string): void {
+    this.logFile = logFile;
+  }
+
   private initLogFile(): void {
     try {
       const logDir = readLogsDir();

@@ -228,6 +228,7 @@ export {
   buildFileChunkPoints,
   buildPipelineConfig,
   ChunkerPool,
+  createPipelinePhaseLog,
   defaultEnrichmentWorkerMemoryLimitMb,
   detectLanguage,
   FileScanner,

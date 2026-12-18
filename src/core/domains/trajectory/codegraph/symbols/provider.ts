@@ -41,6 +41,7 @@ import type {
   LanguageFactoryDescriptor,
   SymbolIdComposer,
 } from "../../../../contracts/types/language.js";
+import type { PipelinePhaseLog } from "../../../../contracts/types/pipeline-phase-log.js";
 import type {
   ChunkLookupEntry,
   ChunkSignalOptions,
@@ -190,6 +191,13 @@ export interface CodegraphProviderDeps {
    * `contracts/types/codegraph-collection-completion.ts`.
    */
   collectionCompletionHooks?: readonly CodegraphCollectionCompletionHook[];
+  /**
+   * Where this provider and its collaborators record their DEBUG `PHASE:` lines
+   * (bd tea-rags-mcp-msbg7): the pipeline log, from the composition root on the
+   * main thread and from the enrichment worker entry on a worker thread. Absent
+   * ⇒ stderr, as before.
+   */
+  phaseLog?: PipelinePhaseLog;
 }
 
 /**
@@ -277,6 +285,7 @@ export class CodegraphEnrichmentProvider implements EnrichmentProvider {
   private readonly nodeFlush = new SymbolNodeFlushQueue(
     async (physicalCollectionName) => this.getStore(physicalCollectionName),
     nodeFlushFilesFromEnv(),
+    () => this.deps.phaseLog,
   );
   /**
    * Pass-2 per-file call resolution (bd tea-rags-mcp-6vfrj / G2): reads the
@@ -340,6 +349,7 @@ export class CodegraphEnrichmentProvider implements EnrichmentProvider {
       collectTypeDeclarationReaders(deps.languageFactory),
       collectKnownTargetCalleeLocators(deps.languageFactory),
       collectInstantiationSiteResolvers(deps.languageFactory),
+      deps.phaseLog,
     );
     this.identifierFinderVocabulary = collectIdentifierFinderVocabulary(deps.languageFactory);
     this.resolutionRunner = new CallEdgeResolutionRunner(deps.languageFactory, this.runState, deps.residualMenuLimit);
@@ -349,6 +359,7 @@ export class CodegraphEnrichmentProvider implements EnrichmentProvider {
       this.runState,
       this.phaseTimings,
       async (relPaths) => this.extractUnchangedFiles(relPaths),
+      deps.phaseLog,
     );
     this.codegraphExclusionFilter = buildCodegraphExclusionFilter(
       deps.exclusion ?? { customPatterns: [] },
@@ -361,8 +372,13 @@ export class CodegraphEnrichmentProvider implements EnrichmentProvider {
       runState: this.runState,
       phaseTimings: this.phaseTimings,
       exclusionFilter: this.codegraphExclusionFilter,
+      ...(deps.phaseLog ? { phaseLog: deps.phaseLog } : {}),
     });
-    this.chunkSignalPass = new CodegraphChunkSignalPass(this.chunkSymbolByLine, this.codegraphExclusionFilter);
+    this.chunkSignalPass = new CodegraphChunkSignalPass(
+      this.chunkSymbolByLine,
+      this.codegraphExclusionFilter,
+      deps.phaseLog,
+    );
     // Configuration invariant: exactly one routing mode must be picked
     // at construction. We accept either `pool` OR (`graphDb`+`symbolTable`),
     // never both, never neither — silent fallback would mask wiring bugs
@@ -644,11 +660,9 @@ export class CodegraphEnrichmentProvider implements EnrichmentProvider {
     });
     const extractions = await this.extractUnchangedFiles(relPaths);
     if (isDebug() && extractions.length > 0) {
-      console.error("[GitEnrich] PHASE: CODEGRAPH_HIERARCHY_DEPENDENTS", {
-        dependencies: dependencies.length,
-        walkedFiles: walked.size,
-        reresolved: extractions.length,
-      });
+      const record = { dependencies: dependencies.length, walkedFiles: walked.size, reresolved: extractions.length };
+      if (this.deps.phaseLog) this.deps.phaseLog.phase("CODEGRAPH_HIERARCHY_DEPENDENTS", record);
+      else console.error("[GitEnrich] PHASE: CODEGRAPH_HIERARCHY_DEPENDENTS", record);
     }
     return extractions;
   }
@@ -719,10 +733,9 @@ export class CodegraphEnrichmentProvider implements EnrichmentProvider {
     resolvers: ResolverDiagnosticsByLanguage = this.resolutionRunner.resolverDiagnostics(),
   ): void {
     if (!isDebug()) return;
-    console.error(
-      "[GitEnrich] PHASE: CODEGRAPH_PHASE_TIMINGS",
-      JSON.stringify({ ...this.phaseTimings.toSummary(), resolvers }),
-    );
+    const record = { ...this.phaseTimings.toSummary(), resolvers };
+    if (this.deps.phaseLog) this.deps.phaseLog.phase("CODEGRAPH_PHASE_TIMINGS", record);
+    else console.error("[GitEnrich] PHASE: CODEGRAPH_PHASE_TIMINGS", JSON.stringify(record));
   }
 
   /**
@@ -741,10 +754,9 @@ export class CodegraphEnrichmentProvider implements EnrichmentProvider {
     try {
       return await body();
     } finally {
-      console.error(
-        "[GitEnrich] PHASE: CODEGRAPH_FINALIZE_STEP",
-        JSON.stringify({ step, durationMs: Date.now() - startedAt }),
-      );
+      const record = { step, durationMs: Date.now() - startedAt };
+      if (this.deps.phaseLog) this.deps.phaseLog.phase("CODEGRAPH_FINALIZE_STEP", record);
+      else console.error("[GitEnrich] PHASE: CODEGRAPH_FINALIZE_STEP", JSON.stringify(record));
     }
   }
 
