@@ -160,6 +160,7 @@ describe("pipeline/infra/debug-log is a self-contained submodule (6oah1 PI1)", (
     "debug-log-dependencies.ts",
     "slow-file-tracker.ts",
     "pipeline-stage-profiler.ts",
+    "pipeline-phase-log.ts",
   ];
 
   it("the debug-log cluster lives under pipeline/infra/debug-log/ behind an index.ts facade", () => {
