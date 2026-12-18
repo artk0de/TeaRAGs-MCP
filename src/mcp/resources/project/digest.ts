@@ -8,6 +8,7 @@ import {
   formatCappedLines,
   formatCollectionCatalogLine,
   formatCollectionCatalogMore,
+  formatCollectionIdentityDriftLines,
   formatIndexHolesLine,
   formatLlamaServerPoolHealthLine,
   formatRustcDriverLine,
@@ -82,6 +83,14 @@ function formatDigestCollectionLines(rows: NonNullable<ProjectDigestData["collec
   });
 }
 
+/** Each sub-collection's identity drift, tagged with its name and scoped remedy (bd tea-rags-mcp-bp46g.2). */
+function subCollectionDriftLines(data: ProjectDigestData): string[] {
+  const report = data.status.subCollections;
+  return (report?.children ?? []).flatMap((child) =>
+    formatCollectionIdentityDriftLines(child.name, child.envDrift, { project: report?.alias, path: data.path }),
+  );
+}
+
 /** Freshness lines that carry an action; a fresh, drift-free index prints none. */
 function formatAgentFreshnessLines(data: ProjectDigestData, alias: string, now: Date): string[] {
   const lines: string[] = [];
@@ -90,7 +99,7 @@ function formatAgentFreshnessLines(data: ProjectDigestData, alias: string, now: 
     lines.push(`index behind (last indexed ${staleness.ago} ago) → index_codebase(project="${alias}")`);
   }
   const holes = (data.status.indexHoles?.count ?? 0) > 0;
-  if (data.drift !== null || holes) {
+  if (data.drift !== null || holes || subCollectionDriftLines(data).length > 0) {
     lines.push(`index drift → get_index_status(project="${alias}") names the remedy`);
   }
   return lines;
@@ -122,7 +131,8 @@ export function formatFullDigest(data: ProjectDigestData, now: Date): string {
     }
   }
 
-  lines.push("", "## Drift", data.drift ?? "none");
+  const driftLines = [...(data.drift !== null ? [data.drift] : []), ...subCollectionDriftLines(data)];
+  lines.push("", "## Drift", driftLines.length > 0 ? driftLines.join("\n") : "none");
   // Snapshot files without points — drift between the snapshot and Qdrant (bd tea-rags-mcp-muj77).
   if (data.status.indexHoles && data.status.indexHoles.count > 0) {
     lines.push(formatIndexHolesLine(data.status.indexHoles.count));

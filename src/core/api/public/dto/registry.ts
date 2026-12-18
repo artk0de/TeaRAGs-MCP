@@ -3,7 +3,7 @@
  */
 
 import type { EmptyAnswerExplanation } from "../../../contracts/types/empty-answer.js";
-import type { CollectionContentType } from "../../../contracts/types/project-config.js";
+import type { CollectionContentType, EmbeddingIdentityDrift } from "../../../contracts/types/project-config.js";
 import type { ProjectInfo, ProjectListingRow } from "../../../contracts/types/registry.js";
 
 /**
@@ -80,7 +80,14 @@ export interface ProjectGroupRemoval {
 export interface ProjectCollectionsStatus {
   /** The parent's alias — addresses the commands the report prints. */
   alias: string;
-  children: { name: string; filesCount?: number; indexedAt: string; routingChanged: boolean }[];
+  children: {
+    name: string;
+    filesCount?: number;
+    indexedAt: string;
+    routingChanged: boolean;
+    /** Embedding identity the child's next incremental run keeps against its declaration (bd tea-rags-mcp-bp46g.2). */
+    envDrift?: EmbeddingIdentityDrift[];
+  }[];
   orphans: string[];
   routingChanged: boolean;
 }

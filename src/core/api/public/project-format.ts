@@ -1,8 +1,13 @@
 /** Pure project renderers; importing them must not initialize backend adapters. */
 import {
+  formatEmbeddingIdentityDriftLine,
+  type EmbeddingIdentityDriftTarget,
+} from "../../contracts/embedding-identity-drift.js";
+import {
   DEFAULT_MAIN_COLLECTION_DESCRIPTION,
   MAIN_COLLECTION_NAME,
   type CollectionContentType,
+  type EmbeddingIdentityDrift,
 } from "../../contracts/types/project-config.js";
 import type { CollectionEntry } from "../../contracts/types/registry.js";
 import type { CollectionIndexOutcome } from "./dto/ingest.js";
@@ -21,6 +26,19 @@ export { formatResolveRate } from "../../contracts/resolve-rate.js";
 export function formatCollectionIndexOutcomeLine(c: CollectionIndexOutcome): string {
   const line = `${c.collection}: ${c.status} · ${c.filesRouted} files · ${c.chunksCount ?? 0} chunks`;
   return c.error ? `${line} — ${c.error.code}: ${c.error.message}` : line;
+}
+
+/**
+ * A sub-collection's embedding-identity drift (bd tea-rags-mcp-bp46g.2): one
+ * line per drifted key, tagged with the collection and its scoped remedy. The
+ * index result, get_index_status and prime print the same lines.
+ */
+export function formatCollectionIdentityDriftLines(
+  collection: string,
+  drift: readonly EmbeddingIdentityDrift[] | undefined,
+  target: Omit<EmbeddingIdentityDriftTarget, "collection">,
+): string[] {
+  return (drift ?? []).map((d) => `${collection}: ${formatEmbeddingIdentityDriftLine(d, { ...target, collection })}`);
 }
 
 /** A registered sub-collection the project no longer declares: reported, never indexed or deleted. */

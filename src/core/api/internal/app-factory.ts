@@ -71,7 +71,7 @@ import type { CollectionOps } from "./ops/collection-ops.js";
 import type { DocumentOps } from "./ops/document-ops.js";
 import type { NamingLexiconOps } from "./ops/naming-lexicon-ops.js";
 import type { OntologyReportOps } from "./ops/ontology-report-ops.js";
-import type { ProjectCollectionsIndexOps } from "./ops/project-collections-index-ops.js";
+import { declaredIdentityDrift, type ProjectCollectionsIndexOps } from "./ops/project-collections-index-ops.js";
 import type { ProjectCollectionsStatusOps, SubCollectionIndexTarget } from "./ops/project-collections-status-ops.js";
 import type { ProjectRegistryOps } from "./ops/project-registry-ops.js";
 import { reviewSectionIds as reviewSectionIdsValue } from "./ops/review-sections/index.js";
@@ -118,6 +118,16 @@ export interface AppDeps {
    * (`ProjectIngestFactory#identityDriftFor`). Omitted → no drift reported.
    */
   identityDriftForPath?: (path: string, options?: { mode?: ProjectEnvMode }) => EmbeddingIdentityDrift[];
+  /**
+   * Embedding-identity drift of a sub-collection's run under its env chain (bd
+   * tea-rags-mcp-bp46g.2) — a named child's status carries it. Wired by
+   * bootstrap (`ProjectIngestFactory#identityDriftForCollection`). Omitted →
+   * no child status reports drift.
+   */
+  identityDriftForCollection?: (
+    child: { entry?: CollectionEntry; parent: CollectionEntry; declarationEnv: Record<string, string> },
+    options?: { mode?: ProjectEnvMode },
+  ) => EmbeddingIdentityDrift[];
   /**
    * Index orchestration of a project with sub-collections (bd
    * tea-rags-mcp-fl2q.2.7): an index run of a path it `appliesTo` runs main and
@@ -394,7 +404,7 @@ async function runIndexCodebase(
   enrichmentProgress?: Parameters<IngestFacade["indexCodebase"]>[3],
 ): Promise<IndexStats> {
   const rebuild: [{ mode: ProjectEnvMode }] | [] = options?.forceReindex ? [{ mode: "rebuild" }] : [];
-  const envDrift = (deps.identityDriftForPath?.(path, ...rebuild) ?? []).filter((d) => d.source !== "env");
+  const envDrift = declaredIdentityDrift(deps.identityDriftForPath?.(path, ...rebuild)) ?? [];
   // A project with sub-collections (declared, or still registered) runs main
   // and every child through the orchestrator (bd tea-rags-mcp-fl2q.2.7).
   const collectionsOps = deps.projectCollectionsIndexOps;
@@ -473,7 +483,10 @@ async function readSubCollectionStatus(
   const facade = await (subCollection.binding && deps.ingestForCollection
     ? deps.ingestForCollection(subCollection.binding)
     : (deps.ingestForPath?.(indexPath) ?? ingest));
-  return facade.getIndexStatus(indexPath, { collectionName: subCollection.collectionName });
+  const status = await facade.getIndexStatus(indexPath, { collectionName: subCollection.collectionName });
+  const envDrift =
+    subCollection.binding && declaredIdentityDrift(deps.identityDriftForCollection?.(subCollection.binding));
+  return envDrift ? { ...status, envDrift } : status;
 }
 
 /** Shared empty set so the default-fallback branch on every hasProvider call doesn't allocate. */

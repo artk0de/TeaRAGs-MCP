@@ -16,7 +16,12 @@ import { collectionRoutingFingerprint } from "../../../primitives/paths/index.js
 import type { ProjectCollectionsStatus } from "../../public/dto/registry.js";
 import { UnknownSubCollectionError } from "../../public/errors.js";
 import { resolveBaseIndexEntry, resolveCollection } from "../collection-resolver.js";
-import { childRouteOf, mainRouteOf } from "./project-collections-index-ops.js";
+import {
+  childRouteOf,
+  declaredIdentityDrift,
+  mainRouteOf,
+  type ProjectCollectionsIndexOpsDeps,
+} from "./project-collections-index-ops.js";
 
 /**
  * The index a `get_index_status` collection selector names (bd tea-rags-mcp-k40h7).
@@ -39,6 +44,12 @@ export interface ProjectCollectionsStatusOpsDeps {
    * `subCollectionTargetOf` answers undefined and the project's own status stands.
    */
   registryLookup?: RegistryLookup;
+  /**
+   * Embedding-identity drift of a child's next run under its env chain (bd
+   * tea-rags-mcp-bp46g.2) — `ProjectCollectionsIndexOpsDeps` has the same.
+   * Omitted → no child row carries drift.
+   */
+  identityDriftForCollection?: ProjectCollectionsIndexOpsDeps["identityDriftForCollection"];
 }
 
 export class ProjectCollectionsStatusOps {
@@ -73,11 +84,18 @@ export class ProjectCollectionsStatusOps {
         orphans.push(name);
         continue;
       }
+      const envDrift = declaredIdentityDrift(
+        this.deps.identityDriftForCollection?.(
+          { entry: child, parent, declarationEnv: declaration.env },
+          { mode: "live" },
+        ),
+      );
       children.push({
         name,
         ...(child.filesCount !== undefined ? { filesCount: child.filesCount } : {}),
         indexedAt: child.indexedAt,
         routingChanged: child.routingFingerprint !== stampOf(childRouteOf(declaration)),
+        ...(envDrift ? { envDrift } : {}),
       });
     }
     const mainChanged =

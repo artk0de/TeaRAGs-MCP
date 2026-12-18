@@ -15,6 +15,7 @@ import {
   type OptimizerRecoveryTarget,
   type ProjectCollectionsStatus,
 } from "../../public/index.js";
+import { formatCollectionIdentityDriftLines } from "../../public/project-format.js";
 import { formatMcpResponse, formatMcpText, formatWorkingTreeMarker } from "../format.js";
 import type { RegisterToolFn } from "../middleware/error-handler.js";
 import * as schemas from "../schemas.js";
@@ -72,7 +73,7 @@ export function registerStatusTools(server: McpServer, deps: { app: App; registe
         return formatMcpText(text);
       }
 
-      const { enrichment, infraHealth, skippedFiles, indexHoles, subCollections, ...rest } = status;
+      const { enrichment, infraHealth, skippedFiles, indexHoles, subCollections, envDrift, ...rest } = status;
       const response: Record<string, unknown> = { ...rest };
       if (enrichment) {
         response.enrichment = enrichment;
@@ -118,7 +119,13 @@ export function registerStatusTools(server: McpServer, deps: { app: App; registe
       // belongs to the next SEARCH, which would otherwise find it already spent.
       // Drift is a property of the INDEX — a working tree is checked at its base.
       const drift = await app.checkIndexDrift({ path: status.indexPath ?? path, consume: false });
-      if (drift) text += `\n\n## Drift\n${drift}`;
+      // A named child's own identity drift, with its scoped remedy (bd tea-rags-mcp-bp46g.2).
+      const childDrift =
+        typeof collection === "string"
+          ? formatCollectionIdentityDriftLines(collection, envDrift, { project, path })
+          : [];
+      const driftBlock = [...(drift ? [drift] : []), ...childDrift];
+      if (driftBlock.length > 0) text += `\n\n## Drift\n${driftBlock.join("\n")}`;
 
       if (status.rustcDriver) text += `\n\n${formatRustcDriverLine(status.rustcDriver)}`;
       return formatMcpText(text);
@@ -162,6 +169,7 @@ function formatSubCollections(report: ProjectCollectionsStatus): string {
     parts.push(`indexed ${child.indexedAt}`);
     if (child.routingChanged) parts.push("routing changed");
     lines.push(parts.join(" · "));
+    lines.push(...formatCollectionIdentityDriftLines(child.name, child.envDrift, { project: report.alias, path: "" }));
   }
   for (const orphan of report.orphans) {
     lines.push(`orphan collection ${orphan} — Run: tea-rags collections remove ${report.alias} ${orphan}`);

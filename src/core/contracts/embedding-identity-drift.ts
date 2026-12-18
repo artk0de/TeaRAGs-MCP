@@ -11,13 +11,16 @@ import type { EmbeddingIdentityDrift } from "./types/project-config.js";
 export interface EmbeddingIdentityDriftTarget {
   project?: string | null;
   path: string;
+  /** A sub-collection's drift: its remedy rebuilds that collection alone (bd tea-rags-mcp-bp46g.2). */
+  collection?: string;
 }
 
 export function formatEmbeddingIdentityDriftLine(
   drift: EmbeddingIdentityDrift,
   target: EmbeddingIdentityDriftTarget,
 ): string {
-  const address = target.project ? `--project ${target.project}` : `--path ${target.path}`;
+  const project = target.project ? `--project ${target.project}` : `--path ${target.path}`;
+  const address = target.collection ? `${project} --collection ${target.collection}` : project;
   return (
     `[config] declared ${drift.key}=${drift.declared} (${drift.source}), index built with ${drift.indexed}` +
     ` — Run: tea-rags index-codebase ${address} --force`
