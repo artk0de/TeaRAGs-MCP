@@ -19,6 +19,7 @@ import {
   LlamaServerPools,
   productionLlamaServerPoolProvisionerDeps,
   productionLlamaServerPoolsDeps,
+  ProjectConfigDir,
   readLlamaServerLocalGgufImports,
   readLlamaServerPoolRecords,
   removeLlamaServerLocalGgufImportEntry,
@@ -33,6 +34,7 @@ import {
   InvalidParameterError,
   parseOllamaModelReference,
   type EmbeddingModelCatalogEntry,
+  type ProjectConfigEnv,
 } from "../../core/api/public/index.js";
 import { whichOnPath } from "./llama-server-install.js";
 
@@ -49,6 +51,12 @@ export interface LlamaServerModelsCommandDeps {
   pools: Pick<LlamaServerPools, "status" | "endpointsFor">;
   provisioner: Pick<LlamaServerPoolProvisioner, "provision">;
   listProjects: () => CollectionEntry[];
+  /**
+   * A project's config (`.tea-rags/config.yml`, local overlay applied) — it
+   * outranks the stamp for the binding (bd tea-rags-mcp-irq65). Absent, or
+   * throwing on a broken file, leaves the stamp alone deciding.
+   */
+  projectConfigOf?: (root: string) => ProjectConfigEnv;
   removeFile: (path: string) => Promise<void>;
   out: (line: string) => void;
   /** Notes beside the one JSON document (a replaced import, a copy instead of a link); defaults to stderr. */
@@ -82,9 +90,11 @@ export interface LlamaServerModelProjectUsage {
   provider: "llama-server" | "auto";
   /**
    * `managed-pool`: EMBEDDING_BASE_URL is this model's pool; `external`: another URL;
-   * `managed`: none recorded, or the LLAMA_SERVER_MANAGED marker (which outranks a recorded URL).
+   * `managed`: the LLAMA_SERVER_MANAGED marker (which outranks a recorded URL), or
+   * EMBEDDING_PROVIDER=llama-server with no URL; `auto`: neither provider nor URL
+   * recorded — auto-detect decides at runtime (a local llama-server, Ollama, …).
    */
-  binding: "managed-pool" | "external" | "managed";
+  binding: "managed-pool" | "external" | "managed" | "auto";
   url?: string;
 }
 
@@ -206,13 +216,21 @@ function withoutKey({ key: _key, ...file }: LlamaServerModelFileWithKey): LlamaS
   return file;
 }
 
+function projectConfigOrNone(deps: LlamaServerModelsCommandDeps, root: string): ProjectConfigEnv | undefined {
+  try {
+    return deps.projectConfigOf?.(root);
+  } catch {
+    return undefined;
+  }
+}
+
 /** Registered projects whose recorded env resolves to llama-server, explicitly or by auto-detect. */
 function llamaServerProjects(deps: LlamaServerModelsCommandDeps): LlamaServerModelProject[] {
   const catalog = deps.catalog ?? EMBEDDING_MODEL_CATALOG;
   const projects: LlamaServerModelProject[] = [];
   for (const entry of deps.listProjects()) {
     // An empty ambient env: only what the registry recorded decides, never this shell.
-    const env = resolveProjectEnv(entry, {}, "live").overlay;
+    const env = resolveProjectEnv(entry, {}, "live", projectConfigOrNone(deps, entry.path)).overlay;
     const declared = env.EMBEDDING_PROVIDER;
     if (declared !== undefined && declared !== "" && declared !== "llama-server") continue;
     const model = env.EMBEDDING_MODEL || deps.defaultModel;
@@ -239,7 +257,8 @@ function projectUsage(
   poolEndpoints: readonly string[],
 ): LlamaServerModelProjectUsage {
   const base = { alias: project.alias, path: project.path, provider: project.provider };
-  if (project.managedMarker || project.urls.length === 0) return { ...base, binding: "managed" };
+  if (project.managedMarker) return { ...base, binding: "managed" };
+  if (project.urls.length === 0) return { ...base, binding: project.provider === "auto" ? "auto" : "managed" };
   if (project.urls.every((url) => poolEndpoints.includes(url))) return { ...base, binding: "managed-pool" };
   return { ...base, binding: "external", url: project.urls.join(",") };
 }
@@ -377,6 +396,7 @@ export function productionLlamaServerModelsCommandDeps(): LlamaServerModelsComma
       productionLlamaServerPoolProvisionerDeps({ dataDir, env: process.env, which: whichOnPath }),
     ),
     listProjects: () => registry.list(),
+    projectConfigOf: (root) => new ProjectConfigDir(root).readEnv(),
     removeFile: async (path) => rm(path),
     out: (line) => process.stdout.write(`${line}\n`),
     err: (line) => process.stderr.write(`${line}\n`),

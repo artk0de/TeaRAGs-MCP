@@ -56,7 +56,7 @@ settings follow the environment in every mode.
 | `OPENAI_API_KEY`         | OpenAI API key                                           | -                              |
 | `COHERE_API_KEY`         | Cohere API key                                           | -                              |
 | `VOYAGE_API_KEY`         | Voyage AI API key                                        | -                              |
-| `LLAMA_SERVER_MANAGED` | `true` serves the project from a managed llama-server pool: closes the provider auto-detect and overrides any `EMBEDDING_BASE_URL` / `EMBEDDING_FALLBACK_URL`, ambient ones included | unset (auto-detect) |
+| `LLAMA_SERVER_MANAGED` | `true` serves the project from a managed llama-server pool: closes the provider auto-detect and overrides any `EMBEDDING_BASE_URL` / `EMBEDDING_FALLBACK_URL`, ambient ones included. For a registered project the recorded binding decides in live runs (an ambient marker is ignored once the project records one); an endpoint declared in project config or a sub-collection declaration clears an inherited marker. Beside another `EMBEDDING_PROVIDER`, or beside an endpoint in the same config file, it is refused | unset (auto-detect) |
 | `LLAMA_SERVER_INSTANCES` | llama-server managed pool size per model: `auto` or an integer of at least 2 | `auto` |
 | `LLAMA_SERVER_IDLE_SECONDS` | llama-server managed pool: idle seconds before an instance sleeps; `-1` disables | `300` |
 | `LLAMA_SERVER_PATH`      | llama-server: your own binary, used as-is | - |

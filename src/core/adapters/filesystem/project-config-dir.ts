@@ -12,6 +12,15 @@ import { join } from "node:path";
 
 import { parse } from "yaml";
 
+import {
+  EMBEDDING_ENDPOINT_SPELLINGS,
+  isLlamaServerManagedMarkerValue,
+  layerDeclaresUnmanagedBinding,
+  layerEmbeddingEndpointKey,
+  layerSetsLlamaServerMarker,
+  LLAMA_SERVER_MANAGED_KEY,
+  llamaServerMarkerLayerConflict,
+} from "../../contracts/llama-server-marker.js";
 import { REGISTRY_ENV_GROUPS } from "../../contracts/registry-env-groups.js";
 import {
   COLLECTION_CONTENT_TYPES,
@@ -82,7 +91,14 @@ export class ProjectConfigDir {
       const source: ProjectConfigSource = local ? "config.local.yml" : "config.yml";
       const raw = this.parseFile(path).env;
       if (raw === undefined) continue;
-      for (const [canonical, value] of Object.entries(this.validateEnvMap(path, raw))) {
+      const layer = this.validateEnvMap(path, raw);
+      // config.local.yml sits above config.yml: the binding it names replaces
+      // the one below instead of meeting it as a same-layer conflict.
+      for (const key of embeddingBindingKeysOutranked(layer)) {
+        delete out.env[key];
+        delete out.sourceOf[key];
+      }
+      for (const [canonical, value] of Object.entries(layer)) {
         out.env[canonical] = value;
         out.sourceOf[canonical] = source;
       }
@@ -176,6 +192,8 @@ export class ProjectConfigDir {
       }
       env[canonical] = String(value);
     }
+    const markerConflict = llamaServerMarkerLayerConflict(env);
+    if (markerConflict !== undefined) throw new ProjectConfigError(path, markerConflict);
     return env;
   }
 
@@ -192,6 +210,22 @@ export class ProjectConfigDir {
     if (!isMap(parsed)) throw new ProjectConfigError(path, "top level must be a map");
     return parsed;
   }
+}
+
+/**
+ * The embedding-binding keys of a LOWER layer that `layer` replaces (bd
+ * tea-rags-mcp-irq65): a marker it sets to `true` without naming a server
+ * replaces the endpoints and provider below; an endpoint or a foreign provider
+ * it names without the marker replaces the marker below.
+ */
+function embeddingBindingKeysOutranked(layer: Record<string, string>): string[] {
+  if (layerSetsLlamaServerMarker(layer)) {
+    const managed = isLlamaServerManagedMarkerValue(layer[LLAMA_SERVER_MANAGED_KEY]);
+    return managed && layerEmbeddingEndpointKey(layer) === undefined
+      ? [...EMBEDDING_ENDPOINT_SPELLINGS, ...(layer.EMBEDDING_PROVIDER === undefined ? ["EMBEDDING_PROVIDER"] : [])]
+      : [];
+  }
+  return layerDeclaresUnmanagedBinding(layer) ? [LLAMA_SERVER_MANAGED_KEY] : [];
 }
 
 function requireText(path: string, field: string, value: unknown): string {

@@ -277,7 +277,7 @@ describe("llama-server models usage", () => {
       reference: "org/CatalogModel",
       pool: { state: "running", instances: 2, ports: [21000, 21001] },
       projects: [
-        { alias: "autodetect", path: "/src/autodetect", provider: "auto", binding: "managed" },
+        { alias: "autodetect", path: "/src/autodetect", provider: "auto", binding: "auto" },
         { alias: "pooled", path: "/src/pooled", provider: "llama-server", binding: "managed-pool" },
         {
           alias: "remote",
@@ -355,6 +355,64 @@ describe("llama-server models usage — the LLAMA_SERVER_MANAGED marker (bd tea-
         binding: "external",
         url: "http://gpu-host:8080",
       },
+    ]);
+  });
+});
+
+describe("llama-server models usage — binding honesty (bd tea-rags-mcp-irq65)", () => {
+  const usageOf = (lines: string[]) =>
+    (lastJson(lines) as { models: { reference: string; projects: unknown[] }[] }).models.find(
+      (m) => m.reference === "org/CatalogModel",
+    )?.projects;
+
+  it("reports a provider-open project with no URL and no marker as auto, not managed", async () => {
+    const { deps, lines } = fakeDeps({ projects: [project("open", { EMBEDDING_MODEL: "org/CatalogModel" })] });
+
+    await runLlamaServerModelsUsage(deps);
+
+    expect(usageOf(lines)).toEqual([{ alias: "open", path: "/src/open", provider: "auto", binding: "auto" }]);
+  });
+
+  it("reads the project config: a config.yml marker makes the project managed", async () => {
+    const { deps, lines } = fakeDeps({ projects: [project("cfg", { EMBEDDING_MODEL: "org/CatalogModel" })] });
+    deps.projectConfigOf = (root) => {
+      expect(root).toBe("/src/cfg");
+      return { env: { LLAMA_SERVER_MANAGED: "true" }, sourceOf: { LLAMA_SERVER_MANAGED: "config.yml" } };
+    };
+
+    await runLlamaServerModelsUsage(deps);
+
+    expect(usageOf(lines)).toEqual([{ alias: "cfg", path: "/src/cfg", provider: "llama-server", binding: "managed" }]);
+  });
+
+  it("reads the project config: a config.yml endpoint outranks a stamp marker", async () => {
+    const { deps, lines } = fakeDeps({
+      projects: [project("cfg", { EMBEDDING_MODEL: "org/CatalogModel", LLAMA_SERVER_MANAGED: "true" })],
+    });
+    deps.projectConfigOf = () => ({
+      env: { EMBEDDING_BASE_URL: "http://gpu-host:8080" },
+      sourceOf: { EMBEDDING_BASE_URL: "config.yml" },
+    });
+
+    await runLlamaServerModelsUsage(deps);
+
+    expect(usageOf(lines)).toEqual([
+      { alias: "cfg", path: "/src/cfg", provider: "auto", binding: "external", url: "http://gpu-host:8080" },
+    ]);
+  });
+
+  it("negative: an unreadable project config falls back to the stamp alone", async () => {
+    const { deps, lines } = fakeDeps({
+      projects: [project("broken", { EMBEDDING_MODEL: "org/CatalogModel", LLAMA_SERVER_MANAGED: "true" })],
+    });
+    deps.projectConfigOf = () => {
+      throw new InvalidParameterError("config", "broken");
+    };
+
+    await runLlamaServerModelsUsage(deps);
+
+    expect(usageOf(lines)).toEqual([
+      { alias: "broken", path: "/src/broken", provider: "llama-server", binding: "managed" },
     ]);
   });
 });

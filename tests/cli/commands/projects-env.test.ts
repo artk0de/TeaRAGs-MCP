@@ -154,4 +154,43 @@ describe("projects env subcommands", () => {
     expect(out).toMatch(/^env:/m);
     expect(out).toMatch(/^ +GIT_ADAPTER=git$/m);
   });
+  describe("when an edit takes effect (bd tea-rags-mcp-irq65)", () => {
+    it("an embedding-binding key applies from the next query, not only the next index run", async () => {
+      await makeCli().parseAsync(["projects", "register", "--path", repo, "--name", "alpha"]);
+      stdoutSpy.mockClear();
+      await makeCli().parseAsync(["projects", "set-env", "--name", "alpha", "LLAMA_SERVER_MANAGED=true"]);
+      expect(stdout()).toMatch(/next query/);
+      expect(stdout()).not.toMatch(/Applies from the next index run/);
+    });
+
+    it("an endpoint unset is a binding edit too", async () => {
+      await makeCli().parseAsync(["projects", "register", "--path", repo, "--name", "alpha"]);
+      stdoutSpy.mockClear();
+      await makeCli().parseAsync(["projects", "unset-env", "--name", "alpha", "OLLAMA_URL"]);
+      expect(stdout()).toMatch(/next query/);
+    });
+
+    it("a mixed edit names which keys apply when", async () => {
+      await makeCli().parseAsync(["projects", "register", "--path", repo, "--name", "alpha"]);
+      stdoutSpy.mockClear();
+      await makeCli().parseAsync([
+        "projects",
+        "set-env",
+        "--name",
+        "alpha",
+        "EMBEDDING_BASE_URL=http://h:8091",
+        "GIT_ADAPTER=git",
+      ]);
+      expect(stdout()).toMatch(/EMBEDDING_BASE_URL.*next query/);
+      expect(stdout()).toMatch(/GIT_ADAPTER.*next index run/);
+    });
+
+    it("negative: an index-shaping key keeps the next-index-run line", async () => {
+      await makeCli().parseAsync(["projects", "register", "--path", repo, "--name", "alpha"]);
+      stdoutSpy.mockClear();
+      await makeCli().parseAsync(["projects", "set-env", "--name", "alpha", "INGEST_CHUNK_SIZE=2000"]);
+      expect(stdout()).toMatch(/Applies from the next index run/);
+      expect(stdout()).not.toMatch(/next query/);
+    });
+  });
 });

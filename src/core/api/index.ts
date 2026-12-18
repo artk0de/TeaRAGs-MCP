@@ -301,6 +301,7 @@ export {
   registryEnvGroupMembers,
   editRegistryEnv,
   applyProjectConfigEnv,
+  isEmbeddingBindingEnvKey,
   outerEnvForProjectStamp,
   outerEnvForRegistryEntry,
   overlayOnto,

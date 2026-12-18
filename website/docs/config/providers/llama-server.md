@@ -202,6 +202,21 @@ binary and the model, starts the pool and keeps it running.
   `tea-rags projects set-env --name <alias> LLAMA_SERVER_MANAGED=true`, plus
   `tea-rags projects unset-env --name <alias> EMBEDDING_BASE_URL` for a recorded
   endpoint. The next query binds the managed pool, without a server restart.
+  `set-env` refuses the marker on a project that records another
+  `EMBEDDING_PROVIDER`; unset it or set it to `llama-server` in the same edit.
+- **Who decides the marker.** In a live run (an incremental index, every query)
+  the project's recorded binding decides, never the process: a
+  `LLAMA_SERVER_MANAGED` in the MCP server's or the shell's env is ignored for a
+  project that records the marker, an endpoint or a provider, and the endpoints
+  and provider the marker overrides stay overridden. A rebuild (first index,
+  `--force`) lets the env outrank the record: an exported marker, endpoint or
+  other provider re-binds the project. A project that records no binding still
+  follows the process env.
+- **A declared endpoint beats an inherited marker.** An `EMBEDDING_BASE_URL` (or
+  another provider) declared in `.tea-rags/config.yml`, in `config.local.yml`
+  over a `config.yml` marker, or in a sub-collection's `collections.yml` env
+  clears the marker of the layer below — the declared server is used. The
+  marker and an endpoint in the same file is a config error naming both.
 - **Instances.** `LLAMA_SERVER_INSTANCES` sets the instances per model. The
   default `auto` benchmarks once and caches the result per model, backend and
   llama.cpp build.

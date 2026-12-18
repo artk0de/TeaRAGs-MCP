@@ -7,6 +7,7 @@ import { assertRegistryEnvValueParses, resolveRegistryEnvCodeDefaults } from "..
 import {
   collectionHoldsCodegraphData,
   CollectionRegistry,
+  isEmbeddingBindingEnvKey,
   ProjectRegistryOps,
   resolveDomainEnvCodeDefaults,
 } from "../../core/api/index.js";
@@ -167,6 +168,22 @@ export function runUnsetEnv(args: UnsetEnvArgs): void {
   editProjectEnv(args.name, "unset-env", () => ({ unset: args.keys }));
 }
 
+const NEXT_QUERY = "the next query (the registry watcher picks it up within ~2 s)";
+
+/**
+ * When an env edit takes effect, by key class (bd tea-rags-mcp-irq65): the
+ * embedding binding re-resolves on the next query, everything else waits for
+ * the next index run.
+ */
+function envEditTakesEffect(edit: { set?: Record<string, string>; unset?: string[] }): string {
+  const keys = edit.set ? Object.keys(edit.set) : (edit.unset ?? []);
+  const binding = keys.filter((key) => isEmbeddingBindingEnvKey(key));
+  const rest = keys.filter((key) => !isEmbeddingBindingEnvKey(key));
+  if (binding.length === 0) return "Applies from the next index run.";
+  if (rest.length === 0) return `Applies from ${NEXT_QUERY}.`;
+  return `${binding.join(", ")} apply from ${NEXT_QUERY}; ${rest.join(", ")} from the next index run.`;
+}
+
 function editProjectEnv(
   name: string,
   verb: "set-env" | "unset-env",
@@ -180,7 +197,7 @@ function editProjectEnv(
     const c = createColorizer();
     process.stdout.write(
       `${c.ok(`${verb === "set-env" ? "Set" : "Unset"} env of '${name}':`)} ${changed.join(" ")}\n` +
-        `${c.dim(`Applies from the next index run. See 'tea-rags projects info --name ${name}'.`)}\n`,
+        `${c.dim(`${envEditTakesEffect(edit)} See 'tea-rags projects info --name ${name}'.`)}\n`,
     );
   } catch (err) {
     process.stderr.write(`${stderrColorizer().alert(`projects ${verb} failed: ${(err as Error).message}`)}\n`);

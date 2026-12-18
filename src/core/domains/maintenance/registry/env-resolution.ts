@@ -16,6 +16,13 @@
  */
 
 import { resolveGitCommonDir } from "../../../adapters/vcs/index.js";
+import {
+  layerDeclaresUnmanagedBinding,
+  layerEmbeddingEndpointKey,
+  layerForeignEmbeddingProvider,
+  layerSetsLlamaServerMarker,
+  LLAMA_SERVER_MANAGED_KEY,
+} from "../../../contracts/llama-server-marker.js";
 import type { EmbeddingIdentityDrift, ProjectConfigEnv } from "../../../contracts/types/project-config.js";
 // RegistryLookup is defined in contracts (bd tea-rags-mcp-0qaht.36); this
 // module re-exports it unchanged for its existing consumers.
@@ -25,6 +32,7 @@ import {
   canonicalRegistryEnvKeys,
   isBackendRegistryEnvKey,
   isThroughputTunedEnvKey,
+  REGISTRY_ENV_GROUPS,
   registryEnvGroupMembers,
 } from "./env-groups.js";
 import {
@@ -178,11 +186,61 @@ export function resolveProjectEnv(
     const backend = resolveRegistryQdrantBackend(entry);
     if (backend.kind === "embedded") replaySet.QDRANT_URL = EMBEDDED_MARKER;
     else if (backend.kind === "external") replaySet.QDRANT_URL = backend.url;
-    replayRegistryEnv(replaySet, env, outerEnvForProjectStamp(replaySet, ambient, mode));
+    // A rebuild lets the ambient env outrank the stamp in every group, the
+    // binding included: an ambient marker, endpoint or foreign provider re-binds
+    // the project, so the stamp's marker does not replay (bd tea-rags-mcp-irq65).
+    if (mode === "rebuild" && (layerSetsLlamaServerMarker(ambient) || layerDeclaresUnmanagedBinding(ambient))) {
+      delete replaySet[LLAMA_SERVER_MANAGED_KEY];
+    }
+    const outer = outerEnvForProjectStamp(replaySet, ambient, mode);
+    replayRegistryEnv(replaySet, env, outer);
+    clearDroppedGroups(env, ambient, outer);
   }
   if (!projectConfig) return { overlay: env, identityDrift };
   const applied = applyProjectConfigEnv({ overlay: env, projectConfig, stamp: replaySet, mode });
-  return { overlay: applied.overlay, identityDrift: [...identityDrift, ...applied.identityDrift] };
+  const { overlay } = applied;
+  // An endpoint (or a foreign provider) the project config declares sits above
+  // the stamp and the ambient env, so it clears a marker either of them set —
+  // unless the config states the marker itself.
+  if (!layerSetsLlamaServerMarker(projectConfig.env) && layerDeclaresUnmanagedBinding(overlay)) {
+    const markedBelow = isSetValue(overlay[LLAMA_SERVER_MANAGED_KEY]) || isSetValue(ambient[LLAMA_SERVER_MANAGED_KEY]);
+    if (markedBelow && configBindingApplied(projectConfig.env, overlay)) overlay[LLAMA_SERVER_MANAGED_KEY] = "";
+  }
+  return { overlay, identityDrift: [...identityDrift, ...applied.identityDrift] };
+}
+
+const isSetValue = (value: string | undefined): boolean => value !== undefined && value !== "";
+
+/** The config's endpoint or foreign provider made it into the overlay (a live identity hold skips both). */
+function configBindingApplied(configEnv: Record<string, string>, overlay: Record<string, string>): boolean {
+  return Object.entries(configEnv).some(
+    ([key, value]) =>
+      overlay[key] === value &&
+      (layerEmbeddingEndpointKey({ [key]: value }) !== undefined ||
+        layerForeignEmbeddingProvider({ [key]: value }) !== undefined),
+  );
+}
+
+/**
+ * Every alias group `ambient` sets, `outer` dropped and the replay did not
+ * replace is written to `overlay` as an empty value — the config parser reads
+ * empty as unset. Callers compose the run's env as `overlayOnto(ambient,
+ * overlay)`, so without it a dropped key the stamp has no value for (an ambient
+ * provider or endpoint under the LLAMA_SERVER_MANAGED marker) comes back
+ * (bd tea-rags-mcp-irq65).
+ */
+function clearDroppedGroups(
+  overlay: Record<string, string>,
+  ambient: NodeJS.ProcessEnv | Record<string, string>,
+  outer: NodeJS.ProcessEnv | Record<string, string>,
+): void {
+  if (outer === ambient) return;
+  for (const group of REGISTRY_ENV_GROUPS) {
+    const members = [group.canonical, ...group.aliases];
+    if (firstSetValue(ambient, members) === undefined || firstSetValue(outer, members) !== undefined) continue;
+    if (members.some((member) => member in overlay)) continue;
+    overlay[group.canonical] = "";
+  }
 }
 
 /**
@@ -323,11 +381,15 @@ export function resolveChildCollectionEnv(input: ChildCollectionEnvInput): Child
 /** `config` with its identity and endpoint groups replaced by the values the parent's run resolved. */
 function withParentIdentity(config: ProjectConfigEnv | undefined, parentEnv: Record<string, string>): ProjectConfigEnv {
   const env = { ...config?.env };
-  for (const key of [...EMBEDDING_IDENTITY_KEYS, ...EMBEDDING_ENDPOINT_KEYS]) {
+  // The marker travels with the binding it decides, and a group the parent's
+  // run cleared (an ambient endpoint under its marker) stays cleared for the
+  // child instead of re-entering from the ambient env (bd tea-rags-mcp-irq65).
+  for (const key of [...EMBEDDING_IDENTITY_KEYS, ...EMBEDDING_ENDPOINT_KEYS, LLAMA_SERVER_MANAGED_KEY]) {
     const members = registryEnvGroupMembers(key);
     for (const member of members) delete env[member];
     const value = firstSetValue(parentEnv, members);
     if (value !== undefined) env[key] = value;
+    else if (members.some((member) => parentEnv[member] === "")) env[key] = "";
   }
   return { env, sourceOf: { ...config?.sourceOf } };
 }
@@ -336,6 +398,11 @@ function withParentIdentity(config: ProjectConfigEnv | undefined, parentEnv: Rec
 function layered(config: ProjectConfigEnv, declarationEnv: Record<string, string>): ProjectConfigEnv {
   const env = { ...config.env };
   const sourceOf = { ...config.sourceOf };
+  // A declaration naming its own server outranks the marker it would inherit.
+  if (!layerSetsLlamaServerMarker(declarationEnv) && layerDeclaresUnmanagedBinding(declarationEnv)) {
+    delete env[LLAMA_SERVER_MANAGED_KEY];
+    delete sourceOf[LLAMA_SERVER_MANAGED_KEY];
+  }
   for (const [key, value] of Object.entries(declarationEnv)) {
     for (const member of registryEnvGroupMembers(key)) {
       delete env[member];

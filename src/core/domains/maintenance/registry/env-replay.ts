@@ -28,6 +28,12 @@
  * draws that line; callers replay against its result (tea-rags-mcp-o0qsw).
  */
 
+import {
+  isLlamaServerManagedMarkerValue,
+  layerEmbeddingEndpointKey,
+  layerSetsLlamaServerMarker,
+  LLAMA_SERVER_MANAGED_KEY,
+} from "../../../contracts/llama-server-marker.js";
 import type { EmbeddingIdentityDrift, ProjectConfigEnv } from "../../../contracts/types/project-config.js";
 import { REGISTRY_ENV_GROUPS, registryEnvGroupMembers } from "./env-groups.js";
 
@@ -143,13 +149,31 @@ export function outerEnvForProjectStamp(
       if (provider !== undefined && provider !== "llama-server") drop(members);
     }
   }
+  // The marker belongs to the binding, not to the process (bd tea-rags-mcp-irq65):
+  // a stamp that records a binding — the marker either way, an endpoint or a
+  // provider — decides it, so an ambient marker that says otherwise goes. A
+  // stamp recording none leaves the process marker in charge, as before.
+  if (stampRecordsEmbeddingBinding(stamp)) {
+    const stamped = stamp?.[LLAMA_SERVER_MANAGED_KEY];
+    const current = firstSetValue(ambient, [LLAMA_SERVER_MANAGED_KEY]);
+    if (current !== undefined && current !== stamped) drop([LLAMA_SERVER_MANAGED_KEY]);
+  }
   return outer ?? ambient;
 }
 
 /** Whether a stamp carries the explicit LLAMA_SERVER_MANAGED marker (`true` / `1`, as the config parser reads it). */
-function stampMarksLlamaServerManaged(stamp: Readonly<Record<string, string>> | undefined): boolean {
-  const marker = stamp?.LLAMA_SERVER_MANAGED;
-  return marker === "true" || marker === "1";
+export function stampMarksLlamaServerManaged(stamp: Readonly<Record<string, string>> | undefined): boolean {
+  return isLlamaServerManagedMarkerValue(stamp?.[LLAMA_SERVER_MANAGED_KEY]);
+}
+
+/** The stamp names how its model is reached: the marker (any value), an endpoint, or a provider. */
+function stampRecordsEmbeddingBinding(stamp: Readonly<Record<string, string>> | undefined): boolean {
+  if (stamp === undefined) return false;
+  return (
+    layerSetsLlamaServerMarker(stamp) ||
+    layerEmbeddingEndpointKey(stamp) !== undefined ||
+    firstSetValue(stamp, ["EMBEDDING_PROVIDER"]) !== undefined
+  );
 }
 
 /** The groups that say WHICH model embeds: provider kind and model name. */
@@ -157,6 +181,19 @@ export const EMBEDDING_IDENTITY_KEYS: ReadonlySet<string> = new Set(["EMBEDDING_
 
 /** Runtime groups bound to the embedding identity: where that model is served. */
 export const EMBEDDING_ENDPOINT_KEYS: ReadonlySet<string> = new Set(["EMBEDDING_BASE_URL", "EMBEDDING_FALLBACK_URL"]);
+
+/**
+ * A key (any spelling) of the embedding BINDING — provider, endpoints, the
+ * LLAMA_SERVER_MANAGED marker. The query side re-resolves a project's binding
+ * from the registry on its next request (the registry watcher), so an edit of
+ * one of these takes effect before any index run does (bd tea-rags-mcp-irq65).
+ */
+export function isEmbeddingBindingEnvKey(key: string): boolean {
+  return registryEnvGroupMembers(key).some(
+    (member) =>
+      member === LLAMA_SERVER_MANAGED_KEY || member === "EMBEDDING_PROVIDER" || EMBEDDING_ENDPOINT_KEYS.has(member),
+  );
+}
 
 /** The value a group resolves to in `env` — first set spelling, canonical first, as the config parser reads it. */
 export function firstSetValue(
@@ -196,7 +233,10 @@ export function applyProjectConfigEnv({ overlay, projectConfig, stamp, mode }: A
     mode === "live" &&
     [...EMBEDDING_IDENTITY_KEYS].some((key) => {
       const declared = projectConfig.env[key];
-      const indexed = stamp[key];
+      // The marker names the pool's provider even when the stamp spells none.
+      const indexed =
+        stamp[key] ??
+        (key === "EMBEDDING_PROVIDER" && stampMarksLlamaServerManaged(stamp) ? "llama-server" : undefined);
       if (declared === undefined || indexed === undefined || declared === indexed) return false;
       identityDrift.push({ key, declared, indexed, source: projectConfig.sourceOf[key] ?? "config.yml" });
       return true;

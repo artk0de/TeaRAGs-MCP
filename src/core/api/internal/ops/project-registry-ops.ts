@@ -6,6 +6,7 @@ import { validatePath, validatePathSync } from "../../../adapters/filesystem/pat
 import type { QdrantManager } from "../../../adapters/qdrant/client.js";
 import type { QdrantPointReader } from "../../../adapters/qdrant/ports.js";
 import { chunkPointsFilter } from "../../../adapters/qdrant/service-points.js";
+import { llamaServerMarkerProviderConflict } from "../../../contracts/llama-server-marker.js";
 import { MAIN_COLLECTION_NAME } from "../../../contracts/types/project-config.js";
 import {
   PROJECT_LISTING_COMPACT_FIELDS,
@@ -23,6 +24,7 @@ import {
   parseRegistryEnvBoolean,
   REGISTRY_ENV_ALLOWLIST,
   registryQdrantBackendFields,
+  registryStampOf,
   type CollectionEntry,
   type CollectionRegistry,
   type ProjectInfo,
@@ -216,13 +218,14 @@ export class ProjectRegistryOps {
         .filter((n): n is string => typeof n === "string" && n.length > 0);
       throw new ProjectNotRegisteredError(input.name, available);
     }
+    const edited = applyRegistryEnvEdit(entry, edit);
+    // Per-key checks cannot see a combination: the post-edit stamp as a whole
+    // must still parse (bd tea-rags-mcp-irq65).
+    const markerConflict = llamaServerMarkerProviderConflict(registryStampOf(edited));
+    if (markerConflict !== undefined) throw new InvalidParameterError("LLAMA_SERVER_MANAGED", markerConflict);
     // Values and pins together: the pin is what lets a throughput-tuned value
     // replay as a ceiling (bd tea-rags-mcp-y1ynz).
-    const {
-      name: _name,
-      autoUpdate: _autoUpdate,
-      ...recordable
-    } = applyOperatorEnvPinEdit(applyRegistryEnvEdit(entry, edit), edit);
+    const { name: _name, autoUpdate: _autoUpdate, ...recordable } = applyOperatorEnvPinEdit(edited, edit);
     registry.record(recordable);
     return registry.get(entry.collectionName) ?? entry;
   }

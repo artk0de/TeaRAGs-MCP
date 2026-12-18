@@ -41,7 +41,12 @@ export {
   parseRegistryEnvBoolean,
 } from "./env-edit.js";
 export type { RegistryEnvEdit } from "./env-edit.js";
-export { applyProjectConfigEnv, outerEnvForProjectStamp, replayRegistryEnv } from "./env-replay.js";
+export {
+  applyProjectConfigEnv,
+  isEmbeddingBindingEnvKey,
+  outerEnvForProjectStamp,
+  replayRegistryEnv,
+} from "./env-replay.js";
 export type { ApplyProjectConfigEnvInput, ProjectEnvMode } from "./env-replay.js";
 export {
   entriesSharingRepo,
