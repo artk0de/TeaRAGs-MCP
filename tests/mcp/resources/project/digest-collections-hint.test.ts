@@ -93,3 +93,12 @@ describe("formatAgentDigest — collection addressing hint (1gc6b)", () => {
     expect(full).not.toContain(DIGEST_COLLECTION_ADDRESSING_HINT);
   });
 });
+
+describe("formatAgentDigest — code-type children and graph tools (bp46g.5)", () => {
+  it("the hint does not confine code to main: a child's code and its graph calls take the child's name", () => {
+    // A `[code]` child (e.g. `frontend`, globs web/**) holds code absent from main.
+    expect(DIGEST_COLLECTION_ADDRESSING_HINT).toContain("code included");
+    expect(DIGEST_COLLECTION_ADDRESSING_HINT).toContain("graph tools too");
+    expect(DIGEST_COLLECTION_ADDRESSING_HINT).not.toMatch(/a search without/);
+  });
+});
