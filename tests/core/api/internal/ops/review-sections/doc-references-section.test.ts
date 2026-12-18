@@ -275,11 +275,11 @@ describe("docReferencesSectionProvider — brokenIntroduced by a doc edit", () =
       makeContext({
         files: ["docs/guide.md"],
         treeText: {
-          "docs/guide.md": "# Doc\n\nCall `Missing::Thing` after `Old::Gone`; see `Foo#bar` and [x](../src/nope.ts).\n",
+          "docs/guide.md": "# Doc\n\nCall `Foo#gone` after `Old::Gone`; see `Foo#bar` and [x](../src/nope.ts).\n",
         },
         splitter: ONE_SECTION_SPLITTER,
         graphDb: fakeGraphDb({
-          symbols: [symbol("Foo#bar", "src/foo.ts", 10, 20)],
+          symbols: [symbol("Foo", "src/foo.ts", 1, 30), symbol("Foo#bar", "src/foo.ts", 10, 20)],
           files: ["src/foo.ts"],
           docFiles: ["docs/guide.md"],
           broken: [
@@ -297,7 +297,7 @@ describe("docReferencesSectionProvider — brokenIntroduced by a doc edit", () =
     );
     expect(result.brokenIntroduced.map((row) => [row.kind, row.mention, row.cause])).toEqual([
       ["link", "../src/nope.ts", "docEdited"],
-      ["symbol", "Missing::Thing", "docEdited"],
+      ["symbol", "Foo#gone", "docEdited"],
     ]);
     expect(result.brokenIntroduced[0]).toMatchObject({
       docRelPath: "docs/guide.md",
@@ -318,6 +318,19 @@ describe("docReferencesSectionProvider — brokenIntroduced by a doc edit", () =
       }),
     );
     expect(result.brokenIntroduced).toEqual([]);
+  });
+
+  it("checks a changed doc's missed link target against the tree's pathExists (kv08a T7)", async () => {
+    const result = await run({
+      ...makeContext({
+        files: ["docs/guide.md"],
+        treeText: { "docs/guide.md": "# Doc\n\nSee [x](../scripts/gen.ts) and [y](../src/nope.ts).\n" },
+        splitter: ONE_SECTION_SPLITTER,
+        graphDb: fakeGraphDb({ files: ["src/foo.ts"], docFiles: ["docs/guide.md"] }),
+      }),
+      treePathExists: (relPath: string) => relPath === "scripts/gen.ts",
+    });
+    expect(result.brokenIntroduced.map((row) => row.mention)).toEqual(["../src/nope.ts"]);
   });
 
   it("leaves a changed doc notJudged when no splitter is wired", async () => {

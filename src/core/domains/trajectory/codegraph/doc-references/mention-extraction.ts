@@ -84,8 +84,43 @@ const CAMEL = /^[A-Z][A-Za-z0-9_]*$/u;
 const LOWER_CAMEL = /^[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*$/u;
 const SNAKE = /^_?[a-z][a-z0-9]*(?:_[a-z0-9]+)+[?!]?$|^[a-z][a-z0-9]*[?!]$/u;
 
+/**
+ * The file extensions that make a dotted name a FILE name: `README.md`,
+ * `foo.test.ts`, `Node.js` name files, never `Class.method`.
+ */
+export const FILE_NAME_EXTENSIONS: ReadonlySet<string> = new Set([
+  "md",
+  "mdx",
+  "ts",
+  "tsx",
+  "js",
+  "mjs",
+  "cjs",
+  "json",
+  "yml",
+  "yaml",
+  "sh",
+  "rb",
+  "py",
+  "rs",
+  "go",
+  "swift",
+  "txt",
+  "toml",
+  "sql",
+  "lock",
+]);
+
+/** A dot-joined name (no `::`/`#`) whose last segment is a {@link FILE_NAME_EXTENSIONS} entry. */
+function isFileName(name: string): boolean {
+  if (/::|#|\//u.test(name)) return false;
+  const dot = name.lastIndexOf(".");
+  return dot > 0 && FILE_NAME_EXTENSIONS.has(name.slice(dot + 1).toLowerCase());
+}
+
 function classify(expr: string): { mention: string; shape: SymbolMentionShape } | null {
   const name = expr.startsWith("::") ? expr.slice(2) : expr;
+  if (isFileName(name)) return null;
   const segments = name.split(/::|\.|#/u);
   const head = segments[0] ?? "";
   if (segments.length > 1) {
@@ -145,7 +180,8 @@ export function extractSymbolMentions(text: string): SymbolMention[] {
 // Links and paths
 // ---------------------------------------------------------------------------
 
-export type LinkMentionForm = "markdown" | "autolink" | "path";
+/** `file-name` = a slash-less file name (`SKILL.md`), resolved by its basename alone. */
+export type LinkMentionForm = "markdown" | "autolink" | "path" | "file-name";
 
 export interface LinkMention {
   form: LinkMentionForm;
@@ -159,6 +195,9 @@ export interface LinkMention {
 /** A repo path: at least one `/`, ends in a file extension or a slash. */
 const REPO_PATH =
   /(?<![\w/.:@-])((?:\.{1,2}\/)*[\w@-][\w.@-]*(?:\/[\w.@-]+)+(?:\.[A-Za-z0-9]{1,8}|\/))(?::\d+(?:-\d+)?)?(?![\w/])/gu;
+
+/** A slash-less dotted name; {@link isFileName} decides whether its extension makes it a file. */
+const FILE_NAME = /(?<![\w/.:@#-])[\w@-][\w.@-]*\.[A-Za-z0-9]{1,8}(?![\w/@-]|\.[A-Za-z0-9])/gu;
 
 function splitAnchor(raw: string): { target: string; anchor: string | null } {
   const hash = raw.indexOf("#");
@@ -185,6 +224,11 @@ export function extractLinkMentions(text: string): LinkMention[] {
   for (const match of proseOnly.matchAll(REPO_PATH)) {
     const raw = match[1] ?? "";
     found.push({ form: "path", target: raw, anchor: null, raw: match[0], offset: match.index ?? 0 });
+  }
+  for (const match of mask(proseOnly, REPO_PATH).matchAll(FILE_NAME)) {
+    const raw = match[0];
+    if (!isFileName(raw)) continue;
+    found.push({ form: "file-name", target: raw, anchor: null, raw, offset: match.index ?? 0 });
   }
   return found.sort((a, b) => a.offset - b.offset);
 }

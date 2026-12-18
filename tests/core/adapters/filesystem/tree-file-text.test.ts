@@ -9,7 +9,7 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { readTreeFileText } from "../../../../src/core/adapters/filesystem/tree-file-text.js";
+import { readTreeFileText, treePathExists } from "../../../../src/core/adapters/filesystem/tree-file-text.js";
 
 describe("readTreeFileText", () => {
   let root: string;
@@ -34,5 +34,30 @@ describe("readTreeFileText", () => {
     expect(readTreeFileText(root, "app")).toBeUndefined();
     expect(readTreeFileText(root, "app/huge.ts")).toBeUndefined();
     expect(readTreeFileText(root, "../outside.ts")).toBeUndefined();
+  });
+});
+
+describe("treePathExists (bd tea-rags-mcp-kv08a)", () => {
+  let root: string;
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), "tree-path-exists-"));
+    mkdirSync(join(root, "scripts"));
+    writeFileSync(join(root, "scripts", "gen.ts"), "");
+  });
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it("answers files and directories under the root", () => {
+    expect(treePathExists(root, "scripts/gen.ts")).toBe(true);
+    expect(treePathExists(root, "scripts")).toBe(true);
+    expect(treePathExists(root, "scripts/missing.ts")).toBe(false);
+  });
+
+  it("refuses a path escaping the root or an absolute path", () => {
+    expect(treePathExists(join(root, "scripts"), "..")).toBe(false);
+    expect(treePathExists(root, join(root, "scripts", "gen.ts"))).toBe(false);
   });
 });

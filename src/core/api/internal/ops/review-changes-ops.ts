@@ -172,6 +172,12 @@ export interface ReviewChangesOpsDeps {
    * docs are `notJudged`.
    */
   docSectionSplitter?: DocSectionSplitter;
+  /**
+   * Whether a path exists under the reviewed tree (bd tea-rags-mcp-kv08a),
+   * bound to the review's work tree before a section sees it. Absent → a
+   * changed doc's link outside the index is broken.
+   */
+  treePathExists?: (root: string, relPath: RelPath) => boolean;
 }
 
 export class ReviewChangesOps {
@@ -364,7 +370,7 @@ export class ReviewChangesOps {
         readDeclaredTestDependencies === undefined || workTree === undefined
           ? undefined
           : () => readDeclaredTestDependencies(workTree);
-      const { readTreeFileText } = this.deps;
+      const { readTreeFileText, treePathExists } = this.deps;
       const treeFileText: TreeFileTextLookup | undefined =
         readTreeFileText === undefined || workTree === undefined
           ? undefined
@@ -407,6 +413,9 @@ export class ReviewChangesOps {
         ...(readProductionGraphOnce === undefined ? {} : { readProductionGraph: readProductionGraphOnce }),
         ...(treeChunks === undefined ? {} : { readTreeChunks: treeChunks }),
         ...(this.deps.docSectionSplitter === undefined ? {} : { docSectionSplitter: this.deps.docSectionSplitter }),
+        ...(treePathExists === undefined || workTree === undefined
+          ? {}
+          : { treePathExists: (relPath: string) => treePathExists(workTree, relPath) }),
       };
       // The sections are independent reads of one snapshot, so they run
       // together; the envelope lists them in the requested order whatever

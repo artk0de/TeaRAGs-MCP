@@ -26,7 +26,7 @@ import {
 } from "../core/adapters/filesystem/dependency-manifests.js";
 import { ProjectConfigDir } from "../core/adapters/filesystem/project-config-dir.js";
 import { StatsCache } from "../core/adapters/filesystem/stats-cache.js";
-import { readTreeFileText } from "../core/adapters/filesystem/tree-file-text.js";
+import { readTreeFileText, treePathExists } from "../core/adapters/filesystem/tree-file-text.js";
 import { QdrantManager } from "../core/adapters/qdrant/client.js";
 import { DaemonLock } from "../core/adapters/qdrant/embedded/daemon-lock.js";
 import { resolveQdrantUrl } from "../core/adapters/qdrant/embedded/daemon.js";
@@ -969,7 +969,12 @@ export function wireCodegraph(
   const docReferences =
     docChunkSize === undefined
       ? undefined
-      : { splitter: new MarkdownDocSectionSplitter({ maxChunkSize: docChunkSize }), readProjectFile: readTreeFileText };
+      : {
+          splitter: new MarkdownDocSectionSplitter({ maxChunkSize: docChunkSize }),
+          readProjectFile: readTreeFileText,
+          // A link to a tracked but unindexed path (scripts, harness data) is not broken.
+          pathExists: treePathExists,
+        };
 
   const { codegraphWorkerConfig, workerDescriptor } = buildCodegraphWorkerDescriptor({
     codegraph,
@@ -2557,6 +2562,8 @@ function createExploreSection(deps: {
           // the index stored: the production markdown chunker at the ingest
           // chunk size (bd tea-rags-mcp-kv08a).
           docSectionSplitter: new MarkdownDocSectionSplitter({ maxChunkSize: zodConfig.ingest.chunkSize }),
+          // ...and checks a missed link target on disk, as the hook does.
+          treePathExists,
         })
       : undefined;
   const reviewFacade = reviewChangesOps

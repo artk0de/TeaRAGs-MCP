@@ -8,6 +8,7 @@ export {
 export {
   extractLinkMentions,
   extractSymbolMentions,
+  FILE_NAME_EXTENSIONS,
   stripBreadcrumb,
   type LinkMention,
   type LinkMentionForm,
@@ -18,6 +19,8 @@ export {
 export {
   createDocReferenceResolver,
   createRepoFileSet,
+  linkTargetExists,
+  resolveFileNameMention,
   resolveLinkTarget,
   SymbolMentionIndex,
   type DocReferenceResolver,
