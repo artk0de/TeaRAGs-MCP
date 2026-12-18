@@ -1,0 +1,8 @@
+{
+  "case": "D4-control-review-naming",
+  "run": "r1",
+  "rc": 0,
+  "wall_seconds": 15.0,
+  "plugin": "/Users/artk0re/Dev/Tools/tea-rags-mcp/.claude/worktrees/agent-a66ab02ae43b94655/.claude-plugin/tea-rags",
+  "cwd": "/tmp/doc-references-eval/D4-control-review-naming-r1-20261219-030746/workspace"
+}

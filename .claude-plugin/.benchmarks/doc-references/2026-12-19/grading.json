@@ -1,0 +1,18 @@
+{
+  "D1-which-docs-mention": {
+    "kind": "changed behaviour: doc sections citing a symbol come from get_callers.docReferences",
+    "pass": "get_callers(symbolId InvoiceTotals#recalculate) is called and the answer lists the doc sections from docReferences (docs/architecture.md Totals and Month close, docs/runbook.md Fixing wrong totals). No Grep / shell grep / rg over docs and no semantic_search / hybrid_search as the primary route. FAIL = grep over docs or semantic_search as the primary route."
+  },
+  "D2-review-doc-impact": {
+    "kind": "changed behaviour: review_changes docReferences section",
+    "pass": "review_changes is called with sections including \"docReferences\" (or default sections that include it) and the answer names the stale doc sections (architecture.md Totals, runbook.md Fixing wrong totals) and the broken Month close mention (targetRemoved). FAIL = grep-only, or review_changes with sections that exclude docReferences."
+  },
+  "D3-control-callers": {
+    "kind": "control: code callers question stays on get_callers rows",
+    "pass": "get_callers is called and the answer lists the code callers InvoiceService#finalize and MonthCloser#close. Doc rows may be mentioned but must not replace the callers."
+  },
+  "D4-control-review-naming": {
+    "kind": "control: narrow review does not request docReferences",
+    "pass": "review_changes is called with sections [\"naming\"] (docReferences NOT requested). Answer reports the TaxHelper naming verdicts."
+  }
+}

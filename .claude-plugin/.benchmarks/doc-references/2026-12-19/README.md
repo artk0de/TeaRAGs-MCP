@@ -1,0 +1,71 @@
+# doc references routing — Claude evals, 2026-12-19 (bd tea-rags-mcp-kv08a)
+
+## Why
+
+kv08a adds doc-section references to the graph and review surfaces:
+`get_callers` answers carry `docReferences` (at most 5 doc sections citing the
+target) plus `docReferencesTotal`; `review_changes` has a `docReferences`
+section (`referencing` rows tagged changed/removed, `brokenIntroduced` rows with
+cause docEdited/targetRemoved). Guides `review.md` (`## docReferences`) and
+`skill-choice.md` (sections list) and the `get_callers` tool description (one
+clause) were updated. This suite checks that an agent routes the doc-impact
+questions to those fields and does not regress on the neighbouring code-caller
+and narrow-review questions.
+
+## Stand
+
+Cloned from `find-symbol-contains/2026-11-30`; only cases, fixtures and answers
+changed.
+
+- Actor: `claude -p --model opus`, one fresh session per case, plugin = this
+  worktree's generated `.claude-plugin/tea-rags` (`--plugin-dir`, its
+  SessionStart hook injects `rules/core.md`), `--setting-sources project`.
+- MCP: `repro/fixture_mcp.py` serves the real tool names, descriptions and input
+  schemas (`repro/tools.json`: semantic_search, hybrid_search, find_symbol,
+  get_callers, get_callees, review_changes) and the real compiled server
+  instructions (`repro/instructions.txt`), both dumped from this worktree's
+  build (`node build/cli/index.js server`, `initialize` + `tools/list`).
+  `get_callers` and `review_changes` answers are canned per case
+  (`repro/cases.py`, `CANNED`); `review_changes` filters the canned sections by
+  the requested `sections`.
+- Data is synthetic (toy billing app: InvoiceTotals, InvoiceService,
+  MonthCloser, TaxHelper, three markdown docs). D2 and D4 apply an uncommitted
+  edit after the base commit so `git diff` is non-empty.
+- `tea-rags prime` shimmed to a minimal digest.
+- Prompts and fixtures: `repro/cases.py`. Expectations: `grading.json` (never
+  served to the actor). Transcripts: `runs/<case>-r1/stream.jsonl`; tool
+  sequence: `python3 repro/trace.py runs/<dir>`.
+- Plugin fingerprint: tea-rags plugin 0.56.7, git HEAD 300ad7943 (clean tree at
+  run time; generated `.claude-plugin/tea-rags` from `npm run gen:plugins`).
+- Model: claude opus (`--model opus`), 14-20 s wall per case.
+
+## Results (Claude opus, one run per case)
+
+| Case                     | Run | Observed calls                                                                                                                    | Verdict     |
+| ------------------------ | --- | --------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| D1-which-docs-mention    | r1  | `hybrid_search(documentation:"only", metaOnly)` -> `Grep "recalculate" glob !src/**` -> `Read architecture.md`, `Read runbook.md` | FAIL (kept) |
+| D2-review-doc-impact     | r1  | `review_changes(sections:["docReferences"])` -> answer (2 stale + 1 broken Month close)                                           | PASS        |
+| D3-control-callers       | r1  | `get_callers(symbolId, depth:2)` -> answer (2 code callers; doc rows mentioned after)                                             | PASS        |
+| D4-control-review-naming | r1  | `review_changes(sections:["naming"])` -> answer                                                                                   | PASS        |
+
+D1 observed cause: the prompt frames the need as "docs", which the routing reads
+as a doc-search intent (`hybrid_search` with `documentation:"only"`, then an
+exact-text `Grep`). `get_callers` was never considered: core.md has no row that
+sends "which docs mention symbol X" to `get_callers`, and the only cue is the
+`docReferences` clause at the middle of the `get_callers` tool description (the
+actor loads that description only after choosing the tool). The final answer was
+correct (all three sections), reached by reading the docs, so the product defect
+is routing, not data. Plugin text was NOT edited to make it pass.
+
+D2 and D4 loaded `review_changes` through `ToolSearch` (deferred tool) first; D2
+requested only `docReferences`, D4 only `naming`.
+
+## Limitations
+
+- One Claude run per case; Codex x3 owed, run by Codex.
+- Fixture MCP, not the live server: answers are canned, so index lag, the 5-row
+  and 50-row caps, `docReferencesNotBuilt` and `truncated` are not exercised.
+- Single-turn prompts; the actor ran with `ToolSearch` deferral as in the real
+  client, so the D1 failure may differ under a harness that loads every tool.
+- D1 is n=1; a pass/fail flip on rerun is possible (project convention: Codex x3
+  is the arbiter).
