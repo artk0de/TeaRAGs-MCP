@@ -87,10 +87,15 @@ project list: the merge and pruning behave identically.
 | `search_code` | no | text output for one project; rejects a list |
 | `rank_chunks` | no | rejects a list |
 | `find_similar` | no | similarity is anchored to chunk ids of one index; rejects a list |
-| `get_callers`, `get_callees`, `trace_path`, `find_cycles`, `find_co_changed` | no | each repository has its own graph; there are no cross-project edges |
+| `get_callers`, `get_callees`, `trace_path`, `find_cycles`, `find_co_changed` | no | each collection has its own graph, built from that collection's files only; there are no cross-collection or cross-project edges |
 | `get_architecture_report`, `get_ontology_report`, `get_naming_lexicon`, `review_changes`, `get_index_metrics`, `get_index_status` | no | reports describe one index |
 
-For the tools that do not federate, call once per project.
+For the tools that do not federate, call once per collection. Without
+`collection` a call reads the project's `main`; for a sub-collection pass
+`project` + `collection: "<name>"`. Who calls a function defined in a
+`frontend` sub-collection, for example, is
+`get_callers({ project, symbolId, collection: "frontend" })`. A list or `*`
+is rejected.
 
 ## How results merge
 

@@ -52,21 +52,46 @@ To search several projects or sub-collections in one call, see
 
 ### Example: split monorepo into sub-collections
 
-For very large monorepos, you can index subtrees as separate collections:
+A monorepo stays one registered project. Declare its parts as sub-collections in
+`.tea-rags/collections.yml` at the repository root (see
+[`collections.yml`](/config/project-config-dir#collectionsyml-sub-collections)):
 
-```json
-{ "path": "/home/bob/work/monorepo/services/auth" }
-{ "path": "/home/bob/work/monorepo/services/payments" }
-{ "path": "/home/bob/work/monorepo/services/notifications" }
+```yaml
+collections:
+  auth:
+    description: Auth service
+    type: code
+    include:
+      - "services/auth/**"
+  payments:
+    description: Payments service
+    type: code
+    include:
+      - "services/payments/**"
+  notifications:
+    description: Notifications service
+    type: code
+    include:
+      - "services/notifications/**"
 ```
 
-Each gets its own collection, its own git enrichment run, and its own search
-space. Useful when:
+Or let the CLI write the file: `tea-rags collections suggest <alias>` proposes
+splits, and `tea-rags collections add <alias> <name> --type code --description
+"…" --include "services/auth/**"` declares one.
 
-- The full monorepo is too large to index in one pass
+One `index_codebase` run on the project indexes `main` and every declared
+sub-collection; `collection: "<name>"` scopes a run to one. Files no `include`
+matches stay in `main`. Each sub-collection is its own Qdrant collection, with
+its own snapshot, enrichments and code graph, and may set its own embedding
+model under `env`. Useful when:
+
 - Teams want isolated trajectory signals (churn in `payments` doesn't leak into
   `auth` rankings)
 - Different subtrees use different languages and you want language-aligned stats
+- A subtree needs a different embedding model
+
+Address one part with `project` + `collection: "payments"`, or search all of
+them at once with `collection: "*"` (see [Federated search](./federated-search)).
 
 ## Inspecting Collections
 
