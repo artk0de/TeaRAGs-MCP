@@ -7,6 +7,8 @@
  * the facades.
  */
 
+import { relative, sep } from "node:path";
+
 import { validatePathSync } from "../../../adapters/filesystem/path-canonicalization.js";
 import type { CollectionAlias } from "../../../contracts/types/collection-identity.js";
 import type { CollectionRouteSpec, CollectionScope } from "../../../contracts/types/collection-route.js";
@@ -21,7 +23,7 @@ import type { CollectionEntry, RegistryLookup } from "../../../contracts/types/r
 import type { CollectionRegistry, ProjectEnvMode } from "../../../domains/maintenance/registry/index.js";
 import { TeaRagsError, UnknownError } from "../../../primitives/errors/index.js";
 import { childCollectionName, collectionAliasOfRegistryEntry } from "../../../primitives/ids/index.js";
-import { collectionRoutingFingerprint } from "../../../primitives/paths/index.js";
+import { collectionRoutingFingerprint, compileCollectionRoute } from "../../../primitives/paths/index.js";
 import type {
   CollectionIndexOutcome,
   EnrichmentProgressCallback,
@@ -201,11 +203,18 @@ export class ProjectCollectionsIndexOps {
       collectionType: config.main.type,
       routingFingerprint: collectionRoutingFingerprint({ own: route, admissionDigest: scan.admissionDigest }),
     };
+    const subCollectionDocFiles = docsSubCollectionFilesOf(config, root, scan.files);
     return runner.indexCodebase(
       path,
       {
         ...options,
-        collectionRun: { targetCollection: this.mainAlias(root), route, preScannedFiles: scan.files, registryExtras },
+        collectionRun: {
+          targetCollection: this.mainAlias(root),
+          route,
+          preScannedFiles: scan.files,
+          registryExtras,
+          ...(subCollectionDocFiles ? { subCollectionDocFiles } : {}),
+        },
       },
       progressCallback,
       enrichmentProgress,
@@ -306,6 +315,27 @@ export function mainRouteOf(config: CollectionsConfig): CollectionRouteSpec {
 /** A declared child's route: its own scope. */
 export function childRouteOf(declaration: CollectionDeclaration): CollectionRouteSpec {
   return { kind: "child", scope: scopeOf(declaration) };
+}
+
+/**
+ * The admitted files the project's docs-type sub-collections own, project-relative
+ * POSIX (bd tea-rags-mcp-u7z8h) — matched by the route each child's own run scans
+ * with, over every declaration whatever the run selected. Docs only: a code or
+ * tests child with codegraph builds its own doc references, and a config or
+ * other child declares no doc corpus. Undefined when the project has no docs child.
+ */
+function docsSubCollectionFilesOf(
+  config: CollectionsConfig,
+  root: string,
+  admittedFiles: readonly string[],
+): string[] | undefined {
+  const docsMatchers = config.collections
+    .filter((declaration) => declaration.type === "docs")
+    .map((declaration) => compileCollectionRoute(childRouteOf(declaration)));
+  if (docsMatchers.length === 0) return undefined;
+  return admittedFiles
+    .map((file) => relative(root, file).split(sep).join("/"))
+    .filter((relPath) => docsMatchers.some((matches) => matches(relPath)));
 }
 
 function scopeOf(declaration: CollectionDeclaration): CollectionScope {

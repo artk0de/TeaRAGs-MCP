@@ -12,6 +12,8 @@
  *   - an unreadable doc is stored with no references, so it is not retried.
  */
 
+import { createHash } from "node:crypto";
+
 import { describe, expect, it } from "vitest";
 
 import type { CodegraphCollectionCompletionContext } from "../../../../../../src/core/contracts/types/codegraph-collection-completion.js";
@@ -285,5 +287,105 @@ describe("createDocReferenceHooks (bd tea-rags-mcp-kv08a)", () => {
     const hooks = createDocReferenceHooks({ splitter: new WholeFileSplitter(), readProjectFile: () => undefined });
     expect(hooks).toHaveLength(1);
     expect(hooks[0]).toBeInstanceOf(DocReferenceBuilder);
+  });
+});
+
+/**
+ * Docs sub-collections (bd tea-rags-mcp-u7z8h). A docs-type child usually runs
+ * with codegraph off, so no hook of its own ever builds its markdown. The
+ * parent's hook takes them over: `subCollectionDocFiles` lists the files the
+ * project's docs sub-collections own, and their markdown joins the parent's
+ * doc set — hashed from disk with the run's hash function, rows in the
+ * parent's DB, the same hash-increment and coverage-gated delete.
+ */
+describe("DocReferenceBuilder — docs sub-collection files (bd tea-rags-mcp-u7z8h)", () => {
+  const CHILD_DOC = "handbook/billing.md";
+
+  function childSetup() {
+    const docs: Record<string, string> = {
+      ...DOCS,
+      [CHILD_DOC]: "The handbook calls `Billing::Charge#perform`.",
+      "handbook/logo.svg": "<svg/>",
+    };
+    return setup(docs);
+  }
+
+  it("extracts the markdown a docs sub-collection owns into the parent's doc set", async () => {
+    const { graph, run, splitter } = childSetup();
+
+    const outcome = await run({ subCollectionDocFiles: [CHILD_DOC, "handbook/logo.svg"] });
+
+    expect(outcome).toMatchObject({ status: "built", docsScanned: 3, docsRebuilt: 3 });
+    expect(splitter.calls).toContain(CHILD_DOC);
+    expect(splitter.calls).not.toContain("handbook/logo.svg");
+    const child = graph.files.get(CHILD_DOC);
+    expect(child?.file.contentHash).toBe(createHash("sha256").update(childSetup().docs[CHILD_DOC]).digest("hex"));
+    expect(child?.edges.map((edge) => edge.targetSymbolId)).toEqual(["Billing::Charge#perform"]);
+  });
+
+  it("rebuilds only the sub-collection doc whose content changed between two completions", async () => {
+    const { graph, run, docs } = childSetup();
+    await run({ subCollectionDocFiles: [CHILD_DOC] });
+    graph.replaceCalls = [];
+
+    docs[CHILD_DOC] = "Rewritten: still `Billing::Charge#perform`.";
+    const outcome = await run({ subCollectionDocFiles: [CHILD_DOC] });
+
+    expect(outcome).toMatchObject({ status: "built", fullRebuild: false, docsRebuilt: 1, docsDeleted: 0 });
+    expect(graph.replaceCalls).toEqual([[CHILD_DOC]]);
+  });
+
+  it("an unchanged sub-collection doc keeps the completion fresh", async () => {
+    const { graph, run } = childSetup();
+    await run({ subCollectionDocFiles: [CHILD_DOC] });
+    graph.replaceCalls = [];
+
+    const outcome = await run({ subCollectionDocFiles: [CHILD_DOC] });
+
+    expect(outcome).toEqual({ status: "fresh", docsScanned: 3 });
+    expect(graph.replaceCalls).toEqual([]);
+  });
+
+  it("deletes a removed sub-collection doc's rows when the run covers the whole corpus", async () => {
+    const { graph, run } = childSetup();
+    await run({ subCollectionDocFiles: [CHILD_DOC] });
+
+    const outcome = await run({ subCollectionDocFiles: [], runCoversCorpus: true });
+
+    expect(outcome).toMatchObject({ status: "built", docsDeleted: 1 });
+    expect(graph.deleteCalls).toEqual([[CHILD_DOC]]);
+    expect(graph.files.has(CHILD_DOC)).toBe(false);
+  });
+
+  it("a covering run that still lists the sub-collection doc does not delete it", async () => {
+    const { graph, run } = childSetup();
+    await run({ subCollectionDocFiles: [CHILD_DOC] });
+
+    await run({ subCollectionDocFiles: [CHILD_DOC], runCoversCorpus: true });
+
+    expect(graph.deleteCalls).toEqual([]);
+    expect(graph.files.has(CHILD_DOC)).toBe(true);
+  });
+
+  it("a run without sub-collection files is byte-identical to one with an empty list", async () => {
+    const withoutList = setup();
+    const withEmptyList = setup();
+
+    const a = await withoutList.run({ runCoversCorpus: true });
+    const b = await withEmptyList.run({ runCoversCorpus: true, subCollectionDocFiles: [] });
+
+    expect(b).toEqual(a);
+    expect(withEmptyList.graph.meta).toEqual(withoutList.graph.meta);
+    expect([...withEmptyList.graph.files.entries()]).toEqual([...withoutList.graph.files.entries()]);
+  });
+
+  it("sub-collection docs never widen the link-target set or the fingerprint", async () => {
+    const withoutList = setup();
+    const withChild = childSetup();
+
+    await withoutList.run();
+    await withChild.run({ subCollectionDocFiles: [CHILD_DOC] });
+
+    expect(withChild.graph.meta?.symbolFingerprint).toBe(withoutList.graph.meta?.symbolFingerprint);
   });
 });

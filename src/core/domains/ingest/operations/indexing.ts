@@ -114,6 +114,9 @@ export class IndexPipeline extends BaseIndexingPipeline {
 
     const collectionRun = options?.collectionRun;
     const { absolutePath, collectionName: aliasCollectionName } = await this.resolveContext(path, collectionRun);
+    // A routed call sets its project's docs sub-collection files for every completion
+    // it causes; a child's run, which carries none, clears them (bd tea-rags-mcp-u7z8h).
+    if (collectionRun) this.enrichment.setSubCollectionDocFiles(absolutePath, collectionRun.subCollectionDocFiles);
     // Startup marker: the earliest per-event line a run emits. Everything
     // before PIPELINE_START (scan, qdrant setup, hashing) is a window where a
     // hang is otherwise invisible — the log simply goes quiet (2026-09-27: a

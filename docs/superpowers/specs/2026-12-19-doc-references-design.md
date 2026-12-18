@@ -22,7 +22,7 @@ Not in scope:
 - doc-drift flags (that is ltqx3);
 - the factual doc layer (`r8hme.25`);
 - docs that live in a docs-type sub-collection with codegraph off (follow-up
-  bead).
+  bead; delivered by bd tea-rags-mcp-u7z8h, decision 10).
 
 ## Decisions
 
@@ -153,6 +153,28 @@ Not in scope:
    - Eval cases: one routing case (an agent asking "which docs mention X" uses
      `get_callers`) and one review case.
    - Claude ×1 by the orchestrator. Codex ×3 is owed and runs in Codex.
+10. **Docs sub-collections (bd tea-rags-mcp-u7z8h).** A docs-type child usually
+    runs with `CODEGRAPH_ENABLED=false`, so no hook of its own ever builds its
+    markdown. The PARENT's hook covers it. `ProjectCollectionsIndexOps`
+    computes, on main's run, the admitted files every `type: docs` child owns —
+    the project scan matched by `compileCollectionRoute(childRouteOf(...))`, the
+    matcher each child's own run scans with — over every declaration, whatever
+    the run selected. The list travels as
+    `IndexCollectionRun.subCollectionDocFiles` → the pipeline sets it on the
+    coordinator, keyed by the project root (a routed call without it, i.e. a
+    child's run, clears it) → each completion forwards it as
+    `CodegraphCollectionCompletionContext.subCollectionDocFiles`. The builder
+    hashes their markdown from disk with `fileContentHash` (the synchronizer's
+    sha256) and adds them to the doc set; they never join the link-target set or
+    the fingerprint, so a project without such a child builds byte-for-byte as
+    before and `DOC_REFERENCE_REVISION` stays. Rows stay in the parent's DB, no
+    schema change. A child doc gone from the list is deleted on the same
+    full-coverage rule as a parent doc. Only `docs` children: a code or tests
+    child that has codegraph builds its own references, and `config` / `other`
+    declare no doc corpus. Main always runs first and its completion runs even
+    with nothing to index, so a child-doc edit is picked up by the next project
+    run; a run selecting only children (`collection: "docs"`) does not run main
+    and leaves the parent's rows until the next run that does.
 
 ## Contracts (fixed for parallel work)
 

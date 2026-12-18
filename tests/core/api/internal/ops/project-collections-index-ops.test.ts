@@ -356,3 +356,79 @@ describe("ProjectCollectionsIndexOps", () => {
     });
   });
 });
+
+/**
+ * Docs sub-collections (bd tea-rags-mcp-u7z8h). A docs-type child usually runs
+ * with codegraph off, so the parent's doc-reference hook covers its markdown:
+ * main's run is told which admitted files the project's docs-type children
+ * own, through the same route matcher their own runs scan with.
+ */
+describe("ProjectCollectionsIndexOps — docs sub-collection files reach main's run (bd tea-rags-mcp-u7z8h)", () => {
+  const typed = (d: CollectionDeclaration, type: CollectionDeclaration["type"]): CollectionDeclaration => ({
+    ...d,
+    type,
+  });
+  const ADMITTED = [
+    `${ROOT}/a.ts`,
+    `${ROOT}/README.md`,
+    `${ROOT}/docs/b.md`,
+    `${ROOT}/docs/drafts/old.md`,
+    `${ROOT}/docs/logo.svg`,
+    `${ROOT}/tests/notes.md`,
+  ];
+
+  it("main's run carries the files every docs-type child admits, project-relative", async () => {
+    const h = harness({
+      declarations: [
+        declaration("docs", ["docs/**"], ["docs/drafts/**"]),
+        typed(declaration("tests", ["tests/**"]), "tests"),
+      ],
+      mainAdmits: ADMITTED,
+    });
+
+    await h.ops.run(ROOT);
+
+    const main = h.calls.find((c) => c.target === MAIN);
+    expect(main?.options?.collectionRun?.subCollectionDocFiles).toEqual(["docs/b.md", "docs/logo.svg"]);
+  });
+
+  it("a main-only run still carries them — the declarations, not the selection, decide", async () => {
+    const h = harness({ declarations: [declaration("docs", ["docs/**"])], mainAdmits: ADMITTED });
+
+    await h.ops.run(ROOT, { collection: "main" });
+
+    expect(h.calls[0].options?.collectionRun?.subCollectionDocFiles).toEqual([
+      "docs/b.md",
+      "docs/drafts/old.md",
+      "docs/logo.svg",
+    ]);
+  });
+
+  it("a project with no docs-type child carries no list", async () => {
+    const h = harness({
+      declarations: [
+        typed(declaration("tests", ["tests/**"]), "tests"),
+        typed(declaration("cfg", ["docs/**"]), "config"),
+      ],
+      mainAdmits: ADMITTED,
+    });
+
+    await h.ops.run(ROOT);
+
+    const main = h.calls.find((c) => c.target === MAIN);
+    expect(main?.options?.collectionRun).not.toHaveProperty("subCollectionDocFiles");
+  });
+
+  it("a child's own run never carries the list", async () => {
+    const h = harness({
+      declarations: [declaration("docs", ["docs/**"])],
+      registered: [entry({ collectionName: `${MAIN}__docs`, parent: MAIN, childName: "docs" })],
+      mainAdmits: ADMITTED,
+    });
+
+    await h.ops.run(ROOT);
+
+    const child = h.calls.find((c) => c.target === `${MAIN}__docs`);
+    expect(child?.options?.collectionRun).not.toHaveProperty("subCollectionDocFiles");
+  });
+});

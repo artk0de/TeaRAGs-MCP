@@ -291,3 +291,80 @@ describe("EnrichmentCoordinator — completion carries the run's content hashes 
     expect(options.runCoversCorpus).toBeUndefined();
   });
 });
+
+/**
+ * Docs sub-collections (bd tea-rags-mcp-u7z8h): the project run tells the
+ * parent's coordinator which files its docs sub-collections own, and every
+ * completion of a run that began under that list forwards it unchanged, so the
+ * parent's doc-reference hook covers the child's markdown.
+ */
+describe("EnrichmentCoordinator — completion carries the docs sub-collection files (bd tea-rags-mcp-u7z8h)", () => {
+  function qdrantStub(): Record<string, unknown> {
+    return {
+      scrollFiltered: vi.fn().mockResolvedValue([]),
+      setPayload: vi.fn().mockResolvedValue(undefined),
+      batchSetPayload: vi.fn().mockResolvedValue(undefined),
+      countPoints: vi.fn().mockResolvedValue(0),
+      getPoint: vi.fn().mockResolvedValue(null),
+      upsertPoints: vi.fn().mockResolvedValue(undefined),
+    };
+  }
+
+  function graphProvider() {
+    const completeCollection = vi.fn().mockResolvedValue(undefined);
+    return {
+      provider: makeProvider("codegraph.symbols", {
+        finalizeSignals: vi.fn().mockResolvedValue(new Map()),
+        completeCollection,
+      }),
+      completeCollection,
+    };
+  }
+
+  const CHILD_FILES = ["handbook/billing.md", "handbook/intro.md"];
+
+  it("an early-return completion forwards the list it was given", async () => {
+    const graph = graphProvider();
+    const coordinator = new EnrichmentCoordinator(qdrant, [graph.provider], undefined, makeExecutor());
+
+    coordinator.setSubCollectionDocFiles("/repo", CHILD_FILES);
+    await coordinator.runCollectionCompletion("/repo", "code_x_v3" as never);
+
+    expect(graph.completeCollection).toHaveBeenCalledWith("/repo/effective", {
+      collectionName: "code_x_v3",
+      subCollectionDocFiles: CHILD_FILES,
+    });
+  });
+
+  it("a run's own completion forwards the list the run began under", async () => {
+    const graph = graphProvider();
+    const coordinator = new EnrichmentCoordinator(qdrantStub() as never, [graph.provider], undefined, makeExecutor());
+
+    coordinator.setSubCollectionDocFiles("/repo", CHILD_FILES);
+    await coordinator.runFinalizeOnly("/repo", "code_x_v3" as never);
+
+    const [, options] = graph.completeCollection.mock.calls[0] as [string, Record<string, unknown>];
+    expect(options.subCollectionDocFiles).toBe(CHILD_FILES);
+  });
+
+  it("a cleared list is not forwarded", async () => {
+    const graph = graphProvider();
+    const coordinator = new EnrichmentCoordinator(qdrant, [graph.provider], undefined, makeExecutor());
+
+    coordinator.setSubCollectionDocFiles("/repo", CHILD_FILES);
+    coordinator.setSubCollectionDocFiles("/repo", undefined);
+    await coordinator.runCollectionCompletion("/repo", "code_x_v3" as never);
+
+    expect(graph.completeCollection).toHaveBeenCalledWith("/repo/effective", { collectionName: "code_x_v3" });
+  });
+
+  it("another project's list never reaches this project's completion", async () => {
+    const graph = graphProvider();
+    const coordinator = new EnrichmentCoordinator(qdrant, [graph.provider], undefined, makeExecutor());
+
+    coordinator.setSubCollectionDocFiles("/other", CHILD_FILES);
+    await coordinator.runCollectionCompletion("/repo", "code_x_v3" as never);
+
+    expect(graph.completeCollection).toHaveBeenCalledWith("/repo/effective", { collectionName: "code_x_v3" });
+  });
+});

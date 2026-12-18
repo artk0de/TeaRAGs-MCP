@@ -282,6 +282,8 @@ export interface EnrichmentCollectionCompletionOptions {
   fileContentHashes?: ReadonlyMap<string, string>;
   /** True only for a whole-corpus run over every language; absent otherwise. */
   runCoversCorpus?: boolean;
+  /** Files the project's docs sub-collections own (bd tea-rags-mcp-u7z8h); absent when it has none. */
+  subCollectionDocFiles?: readonly string[];
 }
 
 /**

@@ -61,6 +61,16 @@ export interface CodegraphCollectionCompletionContext {
    * hook must not delete what it stored for files it was not told about.
    */
   runCoversCorpus?: boolean;
+  /**
+   * Project-relative POSIX paths of every file the project's docs-type
+   * sub-collections own right now (bd tea-rags-mcp-u7z8h) — the whole set,
+   * whatever the run touched. Such a child usually runs with codegraph off, so
+   * no hook of its own builds its markdown; the parent's doc-reference hook
+   * takes it into its doc set. Disjoint from `fileContentHashes` (routing sends
+   * a file to one side), never part of the link-target set. Absent → the
+   * project has no docs sub-collection, or the caller does not know them.
+   */
+  subCollectionDocFiles?: readonly string[];
 }
 
 export interface CodegraphCollectionCompletionHook {

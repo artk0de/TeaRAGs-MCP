@@ -26,4 +26,11 @@ export interface IndexCollectionRun {
   /** Absolute, project-admitted paths; given → the directory walk is skipped (admission still applies). */
   preScannedFiles?: string[];
   registryExtras?: CollectionRunRegistryExtras;
+  /**
+   * Main's run only: project-relative POSIX paths of the admitted files the
+   * project's docs-type sub-collections own (bd tea-rags-mcp-u7z8h), so the
+   * parent's doc-reference hook covers markdown whose own run has no codegraph.
+   * Absent when the project declares no docs sub-collection.
+   */
+  subCollectionDocFiles?: string[];
 }

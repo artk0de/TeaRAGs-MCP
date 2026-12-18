@@ -43,6 +43,7 @@ import { warmChunkerPoolFactory } from "../__helpers__/warm-chunker-pool.js";
 import { IngestFacade } from "../../../../../src/core/api/index.js";
 import type { EnrichmentExecutor } from "../../../../../src/core/contracts/types/enrichment-executor.js";
 import type { EnrichmentProvider } from "../../../../../src/core/contracts/types/provider.js";
+import { resolveCollectionName } from "../../../../../src/core/primitives/ids/index.js";
 
 vi.mock("tree-sitter", () => ({
   default: class MockParser {
@@ -247,5 +248,80 @@ describe("collection completion on every index-run path (bd tea-rags-mcp-l1ot.2)
     expect(
       await completionsOf(async () => ingest.indexCodebase(codebaseDir, { forceReindex: true, testFile: "only" })),
     ).toEqual(["completeCollection"]);
+  });
+});
+
+/**
+ * Docs sub-collections (bd tea-rags-mcp-u7z8h): main's routed run carries the
+ * files its docs-type children own, and every completion that run causes —
+ * the finalize path and the no-change early return alike — forwards them, so
+ * a child-doc edit is picked up by the next project run even when main itself
+ * has nothing to index.
+ */
+describe("collection completion forwards the docs sub-collection files (bd tea-rags-mcp-u7z8h)", () => {
+  let ingest: IngestFacade;
+  let graph: EnrichmentProvider;
+  let tempDir: string;
+  let codebaseDir: string;
+  const CHILD_FILES = ["handbook/billing.md"];
+
+  beforeEach(async () => {
+    completions.length = 0;
+    persistedHashes.clear();
+    ({ tempDir, codebaseDir } = await createTempTestDir());
+    graph = graphProvider();
+    ingest = new IngestFacade({
+      qdrant: new MockQdrantManager() as never,
+      embeddings: new MockEmbeddingProvider(),
+      config: { ...defaultTestConfig(), supportedExtensions: [".ts"] },
+      trajectoryConfig: defaultTrajectoryConfig(),
+      createChunkerPool: warmChunkerPoolFactory,
+      enrichmentProviders: [baseProvider("git"), graph],
+      enrichmentExecutor: recordingExecutor(),
+    } as never);
+    await createTestFile(codebaseDir, "app.ts", sourceOf("app"));
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await cleanupTempDir(tempDir);
+  });
+
+  function mainRun(subCollectionDocFiles?: string[]) {
+    return {
+      collectionRun: {
+        targetCollection: resolveCollectionName(codebaseDir),
+        route: { kind: "remainder" as const, childScopes: [] },
+        ...(subCollectionDocFiles ? { subCollectionDocFiles } : {}),
+      },
+    };
+  }
+
+  /** The options of every completeCollection one index call caused. */
+  async function completionOptionsOf(options: object): Promise<Record<string, unknown>[]> {
+    vi.mocked(graph.completeCollection!).mockClear();
+    await ingest.indexCodebase(codebaseDir, options);
+    await ingest.whenEnrichmentComplete();
+    return vi
+      .mocked(graph.completeCollection!)
+      .mock.calls.map(([, opts]) => opts as unknown as Record<string, unknown>);
+  }
+
+  it("first index — the finalize's completion carries them", async () => {
+    const options = await completionOptionsOf(mainRun(CHILD_FILES));
+    expect(options.map((o) => o.subCollectionDocFiles)).toEqual([CHILD_FILES]);
+  });
+
+  it("incremental with no change — the early return's completion carries them", async () => {
+    await completionOptionsOf(mainRun(CHILD_FILES));
+    await completionOptionsOf(mainRun(CHILD_FILES));
+    const options = await completionOptionsOf(mainRun(CHILD_FILES));
+    expect(options.map((o) => o.subCollectionDocFiles)).toEqual([CHILD_FILES]);
+  });
+
+  it("a later run without them forwards none", async () => {
+    await completionOptionsOf(mainRun(CHILD_FILES));
+    const options = await completionOptionsOf(mainRun());
+    expect(options.map((o) => "subCollectionDocFiles" in o)).toEqual([false]);
   });
 });

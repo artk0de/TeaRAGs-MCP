@@ -164,6 +164,12 @@ interface RunState {
    */
   runCoverage: EnrichmentRunCoverage;
   /**
+   * The docs sub-collection files set when the run began (bd
+   * tea-rags-mcp-u7z8h): the run's completion forwards these, not whatever a
+   * later index call on this coordinator set meanwhile.
+   */
+  subCollectionDocFiles?: readonly string[];
+  /**
    * Settles when this run's completion finishes — executor release and daemon
    * release included — and never rejects (bd tea-rags-mcp-71n0p / u3e77). Set
    * synchronously on entry to `awaitCompletion`, cleared when it returns;
@@ -258,6 +264,16 @@ export class EnrichmentCoordinator {
    * MCP path — no emission, zero overhead. Set per run by `IndexingOps.run`.
    */
   private progressCb?: EnrichmentProgressCallback;
+
+  /**
+   * Files the project's docs sub-collections own (bd tea-rags-mcp-u7z8h),
+   * forwarded to every collection completion so the parent's doc-reference hook
+   * covers them, keyed by the project's absolute path so a coordinator shared by
+   * two projects never forwards one's list to the other. Set by every ROUTED
+   * index call from `IndexCollectionRun.subCollectionDocFiles` (a child's run
+   * clears it); a run captures its project's list when it begins.
+   */
+  private readonly subCollectionDocFilesByRoot = new Map<string, readonly string[]>();
 
   /**
    * Optional callback fired after enrichment milestones, at most twice per run:
@@ -641,6 +657,7 @@ export class EnrichmentCoordinator {
     await this.completeCollectionOf(this.providersOf(onlyProviderKeys), absolutePath, {
       collectionName: physicalCollectionName,
       ...(this.runContentHashes ? { fileContentHashes: this.runContentHashes } : {}),
+      ...subCollectionDocFilesOption(this.subCollectionDocFilesByRoot.get(absolutePath)),
     });
   }
 
@@ -1411,6 +1428,12 @@ export class EnrichmentCoordinator {
     this.recovery?.setProgress(cb);
   }
 
+  /** The docs sub-collection files the project's next completions forward (bd tea-rags-mcp-u7z8h); undefined clears. */
+  setSubCollectionDocFiles(absolutePath: string, relPaths: readonly string[] | undefined): void {
+    if (relPaths) this.subCollectionDocFilesByRoot.set(absolutePath, relPaths);
+    else this.subCollectionDocFilesByRoot.delete(absolutePath);
+  }
+
   /**
    * Push the embedding chunk total (`chunksQueued`) for the run `handle` names.
    * The indexing layer calls this as chunking discovers chunks, so git chunk
@@ -1557,6 +1580,7 @@ export class EnrichmentCoordinator {
         collectionName: physicalCollectionName,
         ...(fileContentHashes ? { fileContentHashes } : {}),
         ...(runCoversCorpus ? { runCoversCorpus } : {}),
+        ...subCollectionDocFilesOption(run.subCollectionDocFiles),
       });
       run.resolveDone(metrics);
       return metrics;
@@ -1633,6 +1657,7 @@ export class EnrichmentCoordinator {
       crossPass: spec.crossPass,
       languages: spec.scope.languages,
       runCoverage: runCoverageOf(spec.scope),
+      ...subCollectionDocFilesOption(this.subCollectionDocFilesByRoot.get(spec.absolutePath)),
       grandFileCount: spec.fileCount,
       chunkTotalAccumulated: 0,
       chunkTotal: 0,
@@ -1692,4 +1717,11 @@ export class EnrichmentCoordinator {
     }
     return settled;
   }
+}
+
+/** The completion option for a project's docs sub-collection files — omitted when it has none (bd tea-rags-mcp-u7z8h). */
+function subCollectionDocFilesOption(
+  relPaths: readonly string[] | undefined,
+): Pick<EnrichmentCollectionCompletionOptions, "subCollectionDocFiles"> {
+  return relPaths ? { subCollectionDocFiles: relPaths } : {};
 }

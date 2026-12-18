@@ -15,6 +15,13 @@
  * a file is gone. Without a map the hook processes nothing and keeps what is
  * stored.
  *
+ * Docs sub-collections (bd tea-rags-mcp-u7z8h) join the doc set: a docs-type
+ * child usually runs with codegraph off, so the caller that knows the project's
+ * children lists their files (`subCollectionDocFiles`) and this hook hashes
+ * their markdown from disk. Their rows live in this (the parent's) DB; they
+ * never join the link-target set or the fingerprint, so a project without such
+ * a child builds exactly as before.
+ *
  * Reads the symbol graph, writes only its own tables. Best-effort like every
  * completion hook: a throw reaches the provider's hook runner, which logs it.
  */
@@ -28,6 +35,7 @@ import type { DocReferenceFileWrite } from "../../../../contracts/types/codegrap
 import type { DocSectionSplitter } from "../../../../contracts/types/doc-section-splitter.js";
 import type { PipelinePhaseLog } from "../../../../contracts/types/pipeline-phase-log.js";
 import { isDebug } from "../../../../primitives/diagnostics/index.js";
+import { fileContentHash } from "../../../../primitives/ids/index.js";
 import { createDocReferenceResolver, type DocReferenceResolver } from "./mention-resolution.js";
 import { DOC_REFERENCE_REVISION, extractSectionReferences } from "./section-references.js";
 
@@ -81,13 +89,16 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
     graphDb,
     fileContentHashes,
     runCoversCorpus,
+    subCollectionDocFiles,
   }: CodegraphCollectionCompletionContext): Promise<DocReferenceBuildOutcome> {
     const t0 = this.now();
     if (!fileContentHashes) {
       this.emitTiming({ status: "skipped", reason: "noContentHashes" });
       return { status: "skipped", reason: "noContentHashes" };
     }
-    const docs = [...fileContentHashes].filter(([relPath]) => DOC_FILE.test(relPath));
+    const subCollectionDocs = this.hashSubCollectionDocs(projectRoot, subCollectionDocFiles ?? []);
+    const docs = [...fileContentHashes, ...subCollectionDocs].filter(([relPath]) => DOC_FILE.test(relPath));
+    const docSet = new Set(docs.map(([relPath]) => relPath));
     const [meta, codeFileHashes, stored] = await Promise.all([
       graphDb.readDocReferenceMeta(),
       graphDb.listFileContentHashes(),
@@ -98,7 +109,10 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
     const storedHashes = new Map(stored.map((row) => [row.relPath, row.contentHash]));
     // A `""` hash is a file the run knows of without its hash: never trusted as unchanged.
     const dirty = docs.filter(([relPath, hash]) => fullRebuild || hash === "" || storedHashes.get(relPath) !== hash);
-    const deleted = runCoversCorpus === true ? stored.filter((row) => !fileContentHashes.has(row.relPath)) : [];
+    const deleted =
+      runCoversCorpus === true
+        ? stored.filter((row) => !fileContentHashes.has(row.relPath) && !docSet.has(row.relPath))
+        : [];
     if (!fullRebuild && dirty.length === 0 && deleted.length === 0) {
       this.emitTiming({ status: "fresh", docsScanned: docs.length, totalMs: this.now() - t0 });
       return { status: "fresh", docsScanned: docs.length };
@@ -144,6 +158,21 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
     };
     this.emitTiming({ ...outcome, totalMs: this.now() - t0 });
     return outcome;
+  }
+
+  /**
+   * The docs sub-collections' markdown, hashed from disk with the run's own
+   * hash (`fileContentHash`, the synchronizer's sha256) so the hash diff below
+   * treats them like the parent's docs. An unreadable file is `""` — known
+   * without its hash, never trusted as unchanged. Non-doc files are not read.
+   */
+  private hashSubCollectionDocs(projectRoot: string, relPaths: readonly string[]): [string, string][] {
+    return relPaths
+      .filter((relPath) => DOC_FILE.test(relPath))
+      .map((relPath) => {
+        const content = this.deps.readProjectFile(projectRoot, relPath);
+        return [relPath, content === undefined ? "" : fileContentHash(content)];
+      });
   }
 
   /** One doc's write: every section's accepted edges and broken references. An unreadable doc yields none. */

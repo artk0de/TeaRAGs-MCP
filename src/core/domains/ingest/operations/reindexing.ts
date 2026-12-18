@@ -130,6 +130,9 @@ export class ReindexPipeline extends BaseIndexingPipeline {
     const startTime = Date.now();
     const collectionRun = overrides?.collectionRun;
     const { absolutePath, collectionName: aliasCollectionName } = await this.resolveContext(path, collectionRun);
+    // A routed call sets its project's docs sub-collection files for every completion
+    // it causes; a child's run, which carries none, clears them (bd tea-rags-mcp-u7z8h).
+    if (collectionRun) this.enrichment.setSubCollectionDocFiles(absolutePath, collectionRun.subCollectionDocFiles);
     await this.sweepOrphanedVersions(aliasCollectionName);
     const stats = this.initChangeStats();
 
