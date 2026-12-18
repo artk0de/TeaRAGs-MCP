@@ -203,6 +203,17 @@ Ladder uses **adaptive labels**, never magic percentages — labels = per-codeba
 percentiles. Need boundaries → read
 `tea-rags://project/<alias>/metrics?section=labelMap&language=<lang>`.
 
+**Owner silo — check BEFORE the ladder.** Silo = knowledge-transfer risk for
+OTHERS, never for its author. Current user = `git config user.name` /
+`git config user.email` (once per session; prompt/session naming the user
+counts). `blameDominantAuthor` matches → that file's `silo` / `deep-silo` rows
+never fire, owner cell `you (owner silo, <pct>)`. Same file `bugFixRate`
+`concerning` / `critical` → NOT CAUTION, no question: `SAFE (owner silo)` + line
+under the block:
+`Task N: owner silo + bugFixRate <label> → raise coverage + corner-case tests (boundaries, null/empty, negative controls) before edit`.
+Blast rows still apply (blast top 5% AND bugFixRate → UNSAFE). Other author / no
+match / user unknown → ladder as written.
+
 - `UNSAFE` — blast radius (fanIn / imports) top 5% of result set AND
   `bugFixRate.label ∈ {"concerning", "critical"}`; OR
   `blameDominantAuthorPct.label === "deep-silo"` (one author owns the live code)
@@ -345,7 +356,7 @@ Why MANDATORY — in-context edit / sibling `Read` misses what DDG owns:
 - **Generation:** strategy ladder (DEFENSIVE buggy / STABILIZATION high-churn /
   CONSERVATIVE legacy / STANDARD); template via `proven` preset (not arbitrary
   sibling); `deep-silo` → exact pattern match + live-line owner flagged for
-  review.
+  review (owner = you → no review flag).
 
 Invoke (one call, no params — skill reads area context from conversation):
 

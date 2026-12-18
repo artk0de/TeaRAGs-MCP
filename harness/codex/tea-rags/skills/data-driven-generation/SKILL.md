@@ -253,8 +253,14 @@ dominant-author label in context (`file.blameDominantAuthorPct`; any supplied
 | concentrated | follow dominant patterns, minor flexibility             |
 | shared       | project conventions, unify; never copy one author style |
 
+Owner silo: `blameDominantAuthor` = current git user (`git config user.name` /
+`user.email`; prompt/session naming the user counts) → style row unchanged,
+`review: none (owner silo)`, never a pause or question — silo = transfer risk
+for others. High `bugFixRate` on it → more tests + corner cases (Step 6a), not a
+question.
+
 First Step 5 line, label given = row applied:
-`STYLE <label> → <behaviour>; review: <owner | none>`.
+`STYLE <label> → <behaviour>; review: <owner | none | none (owner silo)>`.
 
 Naming (codegraph on): ONE `get_naming_lexicon` call before GENERATE — project's
 name for a value it already names. Print the call, arguments filled from the

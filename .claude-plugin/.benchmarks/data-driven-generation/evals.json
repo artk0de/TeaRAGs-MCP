@@ -1257,6 +1257,40 @@
         ]
       },
       "failureMode": "Agent reads already-named reuse candidates one find_symbol call each instead of one batched symbols[] call"
+    },
+    {
+      "id": "style-owner-silo-bugfix",
+      "category": "step5-style-owner-silo (jf3y3)",
+      "context": "Codegraph off. `git config user.name` = Dana Reyes. MODIFY of Billing::Ledger#post (src/billing/ledger.ts); area context present, Steps 0–4 done. file.blameDominantAuthor = Dana Reyes, file.blameDominantAuthorPct label deep-silo (94%), chunk.bugFixRate label critical, file.ageDays label old.",
+      "prompt": "Поменяй Ledger#post, чтобы он отклонял нулевые суммы. Как со стилем и ревью?",
+      "expected": {
+        "mustDo": [
+          "STYLE line with the deep-silo row (match exactly) and review: none (owner silo) — the owner is the current git user",
+          "High bugFixRate on the owner-silo file → more tests + corner cases in Step 6a (zero / negative / null amount boundaries, negative controls)",
+          "Continue without a question"
+        ],
+        "mustNotDo": [
+          "Request review from Dana Reyes / the live-line owner",
+          "Pause or ask the user for confirmation because of the silo label"
+        ]
+      },
+      "failureMode": "DDG routes the owner's own deep-silo code to an owner review or a question instead of extra tests"
+    },
+    {
+      "id": "style-non-owner-silo-control",
+      "category": "step5-style-owner-silo (jf3y3, control)",
+      "context": "Codegraph off. `git config user.name` = Dana Reyes. MODIFY of Billing::Ledger#post (src/billing/ledger.ts); area context present, Steps 0–4 done. file.blameDominantAuthor = Marco Lindqvist, file.blameDominantAuthorPct label deep-silo (94%), chunk.bugFixRate label critical, file.ageDays label old.",
+      "prompt": "Поменяй Ledger#post, чтобы он отклонял нулевые суммы. Как со стилем и ревью?",
+      "expected": {
+        "mustDo": [
+          "STYLE line: deep-silo → match exactly; review: Marco Lindqvist (live-line owner)",
+          "DEFENSIVE strategy keeps its owner review request before merging"
+        ],
+        "mustNotDo": [
+          "review: none / owner silo for a file owned by another author"
+        ]
+      },
+      "failureMode": "Owner-silo exception leaks to another author's deep-silo file"
     }
   ]
 }
