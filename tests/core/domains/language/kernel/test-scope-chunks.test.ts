@@ -254,6 +254,40 @@ describe("produceTestScopeChunks", () => {
       );
     });
 
+    it("orders an oversized setup's rows by source line and maps each row to it (bd tea-rags-mcp-adt4d)", () => {
+      const lets = Array.from({ length: 40 }, (_, i) =>
+        line(`  let(:record_${i}) { create(:billing_record, amount: ${i}, currency: 'USD') }`, 4 + i * 2),
+      );
+      const root = scope("describe Billing", 1, 100, {
+        setupLines: lets,
+        otherLines: [line("  # Syncs every invoice nightly.", 2), line("  # Second row of the block.", 3)],
+        examples: [example("it 'charges'", 90)],
+      });
+
+      const [setup] = setupChunks(produceTestScopeChunks(root, "Billing", CONFIG));
+
+      expect(setup.content.length).toBeGreaterThan(CONFIG.maxChunkSize);
+      expect(setup.content.split("\n").slice(0, 3)).toEqual([
+        "# Syncs every invoice nightly.",
+        "  # Second row of the block.",
+        lets[0].text,
+      ]);
+      expect(setup.rowSourceLines).toEqual([2, 3, ...lets.map((l) => l.sourceLine)]);
+    });
+
+    it("leaves a setup within the content budget without a row map — the engine never cuts it", () => {
+      const root = scope("describe Billing", 1, 20, {
+        setupLines: [line("  let(:user) { create(:user) }", 4)],
+        otherLines: [line("  # Builds the user.", 2)],
+        examples: [example("it 'charges'", 10)],
+      });
+
+      const [setup] = setupChunks(produceTestScopeChunks(root, "Billing", CONFIG));
+
+      expect(setup.content).toBe("# Builds the user.\n  let(:user) { create(:user) }");
+      expect(setup.rowSourceLines).toBeUndefined();
+    });
+
     it("gives an oversized scope's setup a chunk of its own, for the engine's hard cap to split", () => {
       const big = Array.from({ length: 20 }, (_, i) => line(`    let(:field_${i}) { "value number ${i}" }`, 3 + i));
       const root = scope("describe Big", 1, 60, {
