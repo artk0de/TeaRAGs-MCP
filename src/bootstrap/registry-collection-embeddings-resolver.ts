@@ -27,7 +27,7 @@ import type {
 } from "../core/api/index.js";
 import type { CollectionEntry } from "../core/api/public/index.js";
 import type { EmbeddingConfig } from "../core/contracts/types/config.js";
-import { isDebug } from "../core/primitives/diagnostics/index.js";
+import { ConfigError } from "../core/primitives/errors/index.js";
 import { embeddingProviderChoiceIsOpen } from "./embedding-provider-choice.js";
 
 /** A binding as constructed: usable at once, ready to embed once `ready` settles. */
@@ -35,6 +35,37 @@ export interface PreparedCollectionEmbeddingBinding {
   binding: CollectionEmbeddingBinding;
   /** Model preparation (eager init, model-parameter discovery). Rejects when the provider cannot start. */
   ready: Promise<void>;
+  /**
+   * Called once when the resolver drops the binding (its identity is no longer
+   * used by any collection, or its auto-detected choice went stale). Absent →
+   * the binding owns nothing to stop and dropping the reference is the release.
+   */
+  release?: () => void;
+}
+
+/**
+ * A collection's registry stamp exists but does not resolve to an embedding
+ * config (bd tea-rags-mcp-qveqf). Recorded for the status surface; thrown only
+ * when the stamp carries LLAMA_SERVER_MANAGED, where the process default would
+ * be a silent switch to another route.
+ */
+export class CollectionEmbeddingStampInvalidError extends ConfigError {
+  constructor(
+    readonly collectionName: string,
+    readonly reason: string,
+    readonly managed: boolean,
+  ) {
+    super({
+      code: "CONFIG_VALUE_INVALID",
+      message: managed
+        ? `${collectionName}: the registry stamp marks a managed llama-server pool (LLAMA_SERVER_MANAGED) ` +
+          `but does not resolve — ${reason}`
+        : `${collectionName}: the registry stamp does not resolve, searching with the process default embedding — ${reason}`,
+      hint:
+        `Fix the value named above in the project's registry env or .tea-rags config ` +
+        `(tea-rags projects / index-codebase re-stamps it).`,
+    });
+  }
 }
 
 export interface RegistryCollectionEmbeddingsResolverDeps {
@@ -59,12 +90,32 @@ export interface RegistryCollectionEmbeddingsResolverDeps {
    * auto-detecting. Absent → an open config is built as parsed.
    */
   chooseEmbeddingProvider?: (config: EmbeddingConfig) => Promise<EmbeddingConfig>;
+  /**
+   * Epoch ms an endpoint was last reported down (the cross-process
+   * endpoint-down verdicts), or undefined. An auto-detected choice of that
+   * endpoint made before the verdict is re-probed. Absent → never re-probed.
+   */
+  endpointDownSince?: (url: string) => number | undefined;
+  /** Clock for the choice timestamps. Default `Date.now`. */
+  now?: () => number;
+  /** Operator-facing line sink. Default: stderr. */
+  log?: (line: string) => void;
 }
 
 interface CachedCollectionEmbeddingBinding {
   binding: CollectionEmbeddingBinding;
   ready: Promise<void>;
+  release?: () => void;
 }
+
+interface SettledEmbeddingProviderChoice {
+  config: EmbeddingConfig;
+  /** When the auto-detect decided — a down verdict older than this was already seen by the probe. */
+  settledAt: number;
+}
+
+/** What a collection's registry entry says about its embedding. */
+type CollectionEmbeddingStamp = { kind: "processDefault" } | { kind: "stamp"; config: EmbeddingConfig };
 
 export class RegistryCollectionEmbeddingsResolver implements CollectionEmbeddingsResolver {
   private readonly byIdentity = new Map<string, CachedCollectionEmbeddingBinding>();
@@ -74,10 +125,17 @@ export class RegistryCollectionEmbeddingsResolver implements CollectionEmbedding
    * once per process however many queries and ingest slices ask for it.
    */
   private readonly providerChoiceByIdentity = new Map<string, Promise<EmbeddingConfig>>();
-  private readonly settledProviderChoiceByIdentity = new Map<string, EmbeddingConfig>();
+  private readonly settledProviderChoiceByIdentity = new Map<string, SettledEmbeddingProviderChoice>();
+  /** The identity each collection was last resolved to — what decides whether an old identity is still used. */
+  private readonly identityByCollection = new Map<string, string>();
+  private readonly stampFailureByCollection = new Map<string, CollectionEmbeddingStampInvalidError>();
+  /** `collection + reason` pairs already announced, so a broken stamp is one line, not one per search. */
+  private readonly announcedStampFailures = new Set<string>();
+  private readonly ambientIdentity: string;
 
   constructor(private readonly deps: RegistryCollectionEmbeddingsResolverDeps) {
-    this.byIdentity.set(embeddingIdentityOf(deps.ambient.config), {
+    this.ambientIdentity = embeddingIdentityOf(deps.ambient.config);
+    this.byIdentity.set(this.ambientIdentity, {
       binding: deps.ambient.binding,
       ready: Promise.resolve(),
     });
@@ -87,21 +145,36 @@ export class RegistryCollectionEmbeddingsResolver implements CollectionEmbedding
     collectionName: string,
     request?: CollectionEmbeddingsRequest,
   ): Promise<CollectionEmbeddingBinding> {
-    const config = this.configForCollection(collectionName);
-    if (!config) return this.deps.ambient.binding;
+    const stamp = this.stampOfCollection(collectionName);
+    if (stamp.kind === "processDefault") {
+      this.trackCollectionIdentity(collectionName, this.ambientIdentity);
+      return this.deps.ambient.binding;
+    }
+    const { config } = stamp;
     const identity = embeddingIdentityOf(config);
+    this.dropStaleProviderChoice(identity);
     const cached = this.cachedOrBuilt(identity, await this.chosenConfig(identity, config));
+    this.trackCollectionIdentity(collectionName, identity);
     // A name-only caller reads the guard's model name, which the provider knew
     // at construction; preparation keeps running for the next caller that embeds.
     if (request?.embeds === false) return cached.binding;
     try {
       await cached.ready;
     } catch (error) {
-      // A provider that could not start is not remembered: the next query retries.
-      if (this.byIdentity.get(identity) === cached) this.byIdentity.delete(identity);
+      // A provider that could not start is not remembered, and neither is the
+      // auto-detect that picked it: the next query probes and builds again.
+      if (this.byIdentity.get(identity) === cached) this.releaseIdentity(identity);
       throw error;
     }
     return cached.binding;
+  }
+
+  /**
+   * Why the collection's registry stamp is not what it embeds with, when the
+   * last resolution found a stamp that does not resolve; undefined otherwise.
+   */
+  readCollectionEmbeddingStampFailure(collectionName: string): CollectionEmbeddingStampInvalidError | undefined {
+    return this.stampFailureByCollection.get(collectionName);
   }
 
   /**
@@ -120,7 +193,7 @@ export class RegistryCollectionEmbeddingsResolver implements CollectionEmbedding
     const cached = this.byIdentity.get(identity);
     if (cached) return cached.binding;
     const chosen = this.settledProviderChoiceByIdentity.get(identity);
-    if (chosen) return this.cachedOrBuilt(identity, chosen).binding;
+    if (chosen) return this.cachedOrBuilt(identity, chosen.config).binding;
     if (this.deps.chooseEmbeddingProvider && embeddingProviderChoiceIsOpen(config)) {
       throw new Error(
         "forEmbeddingConfig: the embedding provider of this config is not chosen yet — " +
@@ -132,12 +205,14 @@ export class RegistryCollectionEmbeddingsResolver implements CollectionEmbedding
 
   /**
    * `forEmbeddingConfig` for a config that may leave the provider open: the
-   * auto-detect runs first (once per config per process), then the binding is
-   * cached under the config's own identity. An explicit provider and a config
-   * equal to the ambient one never probe.
+   * auto-detect runs first (once per config per process, again once its chosen
+   * endpoint is reported down), then the binding is cached under the config's
+   * own identity. An explicit provider and a config equal to the ambient one
+   * never probe.
    */
   async forEmbeddingConfigWithProviderChoice(config: EmbeddingConfig): Promise<CollectionEmbeddingBinding> {
     const identity = embeddingIdentityOf(config);
+    this.dropStaleProviderChoice(identity);
     return this.cachedOrBuilt(identity, await this.chosenConfig(identity, config)).binding;
   }
 
@@ -151,29 +226,54 @@ export class RegistryCollectionEmbeddingsResolver implements CollectionEmbedding
     const choose = this.deps.chooseEmbeddingProvider;
     if (this.byIdentity.has(identity) || !choose || !embeddingProviderChoiceIsOpen(config)) return config;
     const settled = this.settledProviderChoiceByIdentity.get(identity);
-    if (settled) return settled;
+    if (settled) return settled.config;
     let inFlightChoice = this.providerChoiceByIdentity.get(identity);
     if (!inFlightChoice) {
-      inFlightChoice = choose(config).then(
+      const choice = choose(config).then(
         (chosen) => {
-          this.settledProviderChoiceByIdentity.set(identity, chosen);
+          // A release while the probe ran supersedes it: only the current probe settles.
+          if (this.providerChoiceByIdentity.get(identity) === choice) {
+            this.settledProviderChoiceByIdentity.set(identity, { config: chosen, settledAt: this.now() });
+          }
           return chosen;
         },
         (error: unknown) => {
-          this.providerChoiceByIdentity.delete(identity);
+          if (this.providerChoiceByIdentity.get(identity) === choice) this.providerChoiceByIdentity.delete(identity);
           throw error;
         },
       );
+      inFlightChoice = choice;
       this.providerChoiceByIdentity.set(identity, inFlightChoice);
     }
     return inFlightChoice;
+  }
+
+  /**
+   * An auto-detected choice of an endpoint that was reported down AFTER the
+   * choice was made is dropped with its binding, so the next call probes
+   * again. Only auto-detected choices live in the settled map — an explicit
+   * provider is never re-probed — and a choice without an endpoint (a managed
+   * pool, Ollama's default) has no verdict to go stale on.
+   */
+  private dropStaleProviderChoice(identity: string): void {
+    const settled = this.settledProviderChoiceByIdentity.get(identity);
+    const url = settled?.config.baseUrl;
+    if (!settled || url === undefined) return;
+    const downSince = this.deps.endpointDownSince?.(url);
+    if (downSince === undefined || downSince < settled.settledAt) return;
+    this.log(`[Embeddings] auto-detected endpoint ${url} was reported down — choosing the embedding provider again`);
+    this.releaseIdentity(identity);
   }
 
   private cachedOrBuilt(identity: string, config: EmbeddingConfig): CachedCollectionEmbeddingBinding {
     const cached = this.byIdentity.get(identity);
     if (cached) return cached;
     const prepared = this.deps.buildBinding(config);
-    const entry = { binding: { ...prepared.binding, identityKey: identity }, ready: prepared.ready };
+    const entry: CachedCollectionEmbeddingBinding = {
+      binding: { ...prepared.binding, identityKey: identity },
+      ready: prepared.ready,
+      ...(prepared.release ? { release: prepared.release } : {}),
+    };
     // A background failure (ingest path) must not surface as an unhandled
     // rejection; `forCollection` still observes it through `entry.ready`.
     prepared.ready.catch(() => undefined);
@@ -182,26 +282,73 @@ export class RegistryCollectionEmbeddingsResolver implements CollectionEmbedding
   }
 
   /**
-   * The embedding config of the collection's registry entry, or undefined when
-   * the process default applies: no entry, an entry that never recorded its
-   * model, or a stamp this build cannot resolve or parse. The last case
-   * degrades rather than fails — this runs behind every search, and the model
-   * guard still refuses a collection the default model did not build.
+   * Record the identity the collection now resolves to; the identity it
+   * resolved to before is released when nothing else uses it — no other
+   * collection, and it is not the ambient binding. Each stamp edit of a runtime
+   * knob otherwise left one provider (and its failback timers) per old value.
    */
-  private configForCollection(collectionName: string): EmbeddingConfig | undefined {
+  private trackCollectionIdentity(collectionName: string, identity: string): void {
+    const previous = this.identityByCollection.get(collectionName);
+    this.identityByCollection.set(collectionName, identity);
+    if (previous === undefined || previous === identity || previous === this.ambientIdentity) return;
+    for (const used of this.identityByCollection.values()) if (used === previous) return;
+    this.releaseIdentity(previous);
+  }
+
+  /** Forget a binding and the auto-detect that chose it. The ambient binding is never released. */
+  private releaseIdentity(identity: string): void {
+    if (identity === this.ambientIdentity) return;
+    const cached = this.byIdentity.get(identity);
+    this.byIdentity.delete(identity);
+    this.settledProviderChoiceByIdentity.delete(identity);
+    this.providerChoiceByIdentity.delete(identity);
+    cached?.release?.();
+  }
+
+  /**
+   * What the collection's registry entry says: the process default for no
+   * entry or an entry that never recorded its model; otherwise the stamp's
+   * config. A stamp that does not resolve or parse is NOT silent: it is
+   * announced once per collection and reason and kept for the status surface,
+   * then degrades to the process default (this runs behind every search, and
+   * the model guard still refuses a collection the default model did not
+   * build) — except when the stamp marks a managed pool, where the default
+   * would be another route entirely, so the search fails instead.
+   */
+  private stampOfCollection(collectionName: string): CollectionEmbeddingStamp {
     const entry = this.deps.registry.get(collectionName);
-    if (!entry?.embeddingModel) return undefined;
-    try {
-      return this.deps.parseEmbeddingConfig(this.deps.envForEntry(entry));
-    } catch (error) {
-      if (isDebug()) {
-        const reason = error instanceof Error ? error.message : String(error);
-        console.error(
-          `[Embeddings] ${collectionName}: registry env does not resolve, using the process default — ${reason}`,
-        );
-      }
-      return undefined;
+    if (!entry?.embeddingModel) {
+      this.stampFailureByCollection.delete(collectionName);
+      return { kind: "processDefault" };
     }
+    let env: Record<string, string> | undefined;
+    try {
+      env = this.deps.envForEntry(entry);
+      const config = this.deps.parseEmbeddingConfig(env);
+      this.stampFailureByCollection.delete(collectionName);
+      return { kind: "stamp", config };
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      const managed = env?.LLAMA_SERVER_MANAGED === "true" || env?.LLAMA_SERVER_MANAGED === "1";
+      const failure = new CollectionEmbeddingStampInvalidError(collectionName, reason, managed);
+      this.stampFailureByCollection.set(collectionName, failure);
+      const announcementKey = JSON.stringify([collectionName, reason]);
+      if (!this.announcedStampFailures.has(announcementKey)) {
+        this.announcedStampFailures.add(announcementKey);
+        this.log(`[Embeddings] ${failure.message}`);
+      }
+      if (managed) throw failure;
+      return { kind: "processDefault" };
+    }
+  }
+
+  private now(): number {
+    return (this.deps.now ?? Date.now)();
+  }
+
+  private log(line: string): void {
+    if (this.deps.log) this.deps.log(line);
+    else process.stderr.write(`${line}\n`);
   }
 }
 

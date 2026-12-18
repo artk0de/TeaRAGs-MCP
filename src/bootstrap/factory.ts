@@ -18,6 +18,7 @@ import {
 } from "../core/adapters/duckdb/daemon/index.js";
 import { GraphDbClientPool, ResidualVerdictStore } from "../core/adapters/duckdb/index.js";
 import type { EmbeddingProvider } from "../core/adapters/embeddings/base.js";
+import { EmbeddingEndpointDownVerdictStore } from "../core/adapters/embeddings/endpoint-down-verdicts.js";
 import type { OllamaRecoveryWaitEvent } from "../core/adapters/embeddings/ollama.js";
 import { createDeclaredTestFileFinder } from "../core/adapters/filesystem/declared-test-files.js";
 import {
@@ -1562,6 +1563,7 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
   // floor and each project's ingest slice take their provider + guard from
   // here. The project's env is resolved by `ProjectIngestFactory#envForEntry`
   // (built below, read at request time) — the same rule an index run uses.
+  const endpointDownVerdicts = new EmbeddingEndpointDownVerdictStore(config.paths.embeddingEndpointHealth);
   const collectionEmbeddings = new RegistryCollectionEmbeddingsResolver({
     registry: collectionRegistry,
     envForEntry: (entry): Record<string, string> => projectIngestFactory.envForEntry(entry, { mode: "live" }),
@@ -1575,6 +1577,9 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
     // leaves the provider open (bd tea-rags-mcp-lfs8e.8). Never written back.
     chooseEmbeddingProvider: async (embedding) =>
       resolveEmbeddingProviderChoice(embedding, { fetch: async (input, init) => fetch(input, init) }),
+    // The providers' cross-process "endpoint down" verdicts: an auto-detected
+    // external server that died is chosen again, not kept (bd tea-rags-mcp-qveqf).
+    endpointDownSince: (url) => endpointDownVerdicts.liveVerdicts().find((verdict) => verdict.url === url)?.downAt,
   });
   // The working tree's delta read path (bd tea-rags-mcp-xi2r9): stores, chunk
   // layer, warm queue, watcher, tree-graph cache and the one overlay every read

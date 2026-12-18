@@ -45,6 +45,7 @@ export interface LlamaServerPoolRuntimeDeps {
 
 export class LlamaServerPoolRuntime {
   private spec?: LlamaServerPoolDispatcherSpec;
+  private ignoredSpecReported = false;
   private built?: LlamaServerPoolDispatcherPort;
   private readonly failures = new Map<string, LlamaServerPoolHealth>();
   private readonly warnings = new Map<string, LlamaServerPoolProvisionWarning>();
@@ -57,9 +58,24 @@ export class LlamaServerPoolRuntime {
 
   constructor(private readonly deps: LlamaServerPoolRuntimeDeps) {}
 
-  /** The process dispatcher. The first spec is the one it is built over. */
+  /**
+   * The process dispatcher. The first spec is the one it is built over; a
+   * later, different spec (another project's LLAMA_SERVER_INSTANCES /
+   * _IDLE_SECONDS) is not honoured, and the first such caller is told which
+   * values are in force (bd tea-rags-mcp-qveqf).
+   */
   dispatcherFor(spec: LlamaServerPoolDispatcherSpec): LlamaServerPoolDispatcherPort {
     this.spec ??= spec;
+    if (!this.ignoredSpecReported && !sameDispatcherSpec(this.spec, spec)) {
+      this.ignoredSpecReported = true;
+      const inForce = this.spec;
+      this.log(
+        `[llama-server] notice: this process's managed pools run with LLAMA_SERVER_INSTANCES=${inForce.instances}, ` +
+          `LLAMA_SERVER_IDLE_SECONDS=${inForce.idleSeconds} (data dir ${inForce.dataDir}); ` +
+          `a project asking for instances=${spec.instances}, idleSeconds=${spec.idleSeconds} ` +
+          `(data dir ${spec.dataDir}) gets them too — restart the server to apply other values`,
+      );
+    }
     return this.port;
   }
 
@@ -115,6 +131,10 @@ export class LlamaServerPoolRuntime {
     if (this.deps.log) this.deps.log(line);
     else process.stderr.write(`${line}\n`);
   }
+}
+
+function sameDispatcherSpec(a: LlamaServerPoolDispatcherSpec, b: LlamaServerPoolDispatcherSpec): boolean {
+  return a.dataDir === b.dataDir && a.instances === b.instances && a.idleSeconds === b.idleSeconds;
 }
 
 function failedPoolHealth(model: string, error: unknown): LlamaServerPoolHealth {
