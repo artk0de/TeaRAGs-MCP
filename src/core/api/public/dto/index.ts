@@ -179,6 +179,8 @@ export type {
   ReviewChangesResult,
   ReviewChangesReviewBlock,
   ReviewNotJudgedFiles,
+  ReviewCollectionChangedFiles,
+  ReviewFilesInOtherCollection,
   ReviewSectionEnvelope,
   ReviewSectionId,
   ReviewSectionNotJudgedEntry,

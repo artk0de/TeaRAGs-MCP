@@ -2500,6 +2500,9 @@ function createExploreSection(deps: {
           readIndexedFileImports: async (collectionName) => requestFileFacts.readIndexedFileImports(collectionName),
           readDeclaredTestDependencies: readTreeDeclaredTestDependencies,
           readTreeFileText,
+          // Each changed file is judged against the collection whose route
+          // admits it — the overlay's and contains drill's route (bd tea-rags-mcp-bp46g.1).
+          collectionRoute: createWorkingTreeCollectionRoute(collectionRegistry),
         })
       : undefined;
   const reviewFacade = reviewChangesOps

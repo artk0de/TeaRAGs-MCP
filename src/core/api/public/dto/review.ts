@@ -65,6 +65,8 @@ export interface ReviewNotJudgedFiles {
   reasons: Partial<Record<ReviewSectionId, string>>;
   details?: Partial<Record<ReviewSectionId, string>>;
   relPaths: string[];
+  /** The sub-collection that left these files unjudged — present only when the review spans several (`collections`). */
+  collection?: string;
 }
 
 /** The uniform envelope every section result carries beside its own payload. */
@@ -368,6 +370,20 @@ export type ReviewSectionResult =
   | NormsSectionResult
   | ReviewSectionEnvelope;
 
+/** One sub-collection's share of a whole-project review (bd tea-rags-mcp-bp46g.1). */
+export interface ReviewCollectionChangedFiles {
+  /** `main` for the parent, the child's declared name otherwise — what `collection` addresses. */
+  collection: string;
+  /** The changed files this collection owns and judged. */
+  changedFiles: number;
+}
+
+/** Changed files a collection-addressed review left to the collection that owns them. */
+export interface ReviewFilesInOtherCollection {
+  collection: string;
+  relPaths: string[];
+}
+
 /** What one read of the change says about itself, beside the sections' answers. */
 export interface ReviewChangesReviewBlock {
   /** The working tree the change was read from: `path` beside `project`, else the addressed tree. */
@@ -384,6 +400,21 @@ export interface ReviewChangesReviewBlock {
   notices?: string[];
   /** Every file a section did not judge, once, with each section's reason; absent when every section judged every file. */
   notJudged?: ReviewNotJudgedFiles[];
+  /**
+   * A whole-project review of a project with sub-collections (bd
+   * tea-rags-mcp-bp46g.1): each changed file was judged against the collection
+   * that owns it, one review per collection, merged into `sections` — every
+   * merged finding row carries `collection`. Absent on a project without
+   * sub-collections and on a review addressed to one `collection`.
+   */
+  collections?: ReviewCollectionChangedFiles[];
+  /**
+   * A review addressed to one `collection` judges only the changed files that
+   * collection owns; the rest are named here per owning collection — review
+   * them with that `collection`, or omit `collection` to review the whole
+   * project. Absent when the addressed collection owns every changed file.
+   */
+  filesInOtherCollections?: ReviewFilesInOtherCollection[];
   /** Keyed by section id; a section not requested is OMITTED — absence is not not-built. */
   sections: Partial<Record<ReviewSectionId, ReviewSectionResult>>;
 }
