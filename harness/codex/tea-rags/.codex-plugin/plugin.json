@@ -1,6 +1,6 @@
 {
   "name": "tea-rags",
-  "version": "0.56.8",
+  "version": "0.56.9",
   "description": "Data-driven code generation strategies powered by TeaRAGs git signals",
   "skills": "./skills/",
   "mcpServers": "./.mcp.json",

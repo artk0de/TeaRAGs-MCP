@@ -535,8 +535,12 @@ export const CODEX_HOOK_CONTEXT_BUDGET = 9_500;
  * codex-cli 0.167.0 counted the 9,765-char core at 2,508 tokens and elided ~50 mid-core — the cap is
  * ~2,500 TOKENS and the tokenizer drifted past the char measure, so the read discipline rode
  * `codex-rules.txt` (the cap is per hook) and the core renders ~9,240 chars ≈ 2,380 tokens.
+ * Raised 9,500 → 9,580 on 2026-12-19 for the core "docs citing symbol/file X → get_callers
+ * docReferences" routing row (bd tea-rags-mcp-kv08a; eval doc-references D1 r1 FAIL → r2 PASS):
+ * at the measured ~0.258 tokens/char the 9,577-char core is ≈ 2,467 tokens, under the ~2,500-token
+ * elision point. Unprobed on Codex at this size — the owed Codex ×3 run of that suite covers it.
  */
-export const CODEX_CORE_HOOK_BUDGET = 9_500;
+export const CODEX_CORE_HOOK_BUDGET = 9_580;
 
 /**
  * Fits the prime digest into {@link CODEX_HOOK_CONTEXT_BUDGET} minus the chars already used: sections in

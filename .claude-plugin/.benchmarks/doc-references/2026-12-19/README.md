@@ -50,6 +50,15 @@ changed.
 | D1-which-docs-mention    | r2  | `get_callers(symbolId)` -> answer from `docReferences` (3 sections, weak `unique-name` row flagged)                               | PASS        |
 | D3-control-callers       | r2  | `get_callers(symbolId, depth:2)` -> answer (2 code callers first; doc rows after)                                                 | PASS        |
 
+| D1-which-docs-mention | r3 | `get_callers(symbolId)` -> answer from
+`docReferences` | PASS | | D3-control-callers | r3 |
+`get_callers(symbolId, depth:2)` -> answer (code callers first) | PASS |
+
+r3 (plugin 0.56.9): the row compressed to "docs citing named symbol/file X →
+`get_callers` `docReferences`, no docs grep" so the Codex core hook stays inside
+its token cap (`CODEX_CORE_HOOK_BUDGET` 9,500 → 9,580); D1 and D3 re-run on the
+compressed text.
+
 r2 = after the fix (tea-rags plugin 0.56.8): core.md gained a routing row right
 after "code history" — "which docs mention/describe a named symbol or file X →
 `get_callers` (`symbolId:` / `relativePath:`), answer from its `docReferences`
