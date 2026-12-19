@@ -210,6 +210,26 @@ The chosen model sets the context window per slot: 8192 for jina v2 code and
 2048 for CodeRankEmbed. `rule` in the output states which line fired, for
 example `ruby 6% ≥ 5%`.
 
+## Documentation collections
+
+Code models embed prose poorly, so a `type: docs` sub-collection does not follow
+the language rules above. It uses
+[`ibm-granite/granite-embedding-311m-multilingual-r2`](https://huggingface.co/ibm-granite/granite-embedding-311m-multilingual-r2):
+a 311M-parameter multilingual ModernBERT encoder, Apache-2.0, 768 dimensions,
+8192 tokens per slot, no query or document prefix. The catalog fetches the Q8_0
+GGUF (346 MB) from
+[`sonalect/granite-embedding-311m-multilingual-r2-GGUF`](https://huggingface.co/sonalect/granite-embedding-311m-multilingual-r2-GGUF),
+pinned by revision and sha256. Its metadata already sets CLS pooling. The
+default applies only under the managed llama-server pool, the one provider that
+can serve any catalog model. A docs child whose `collections.yml` env names no
+embedding model gets it on its first index or a `--force` rebuild. A child
+that is already indexed keeps its stamped model in a live run. With ollama,
+ONNX, OpenAI or an explicit `EMBEDDING_BASE_URL`, the child keeps inheriting
+its parent's model. Like any child embedding with a model other than its
+parent's, it inherits none of the parent's endpoints. `tea-rags collections
+suggest` shows this model and rule for docs proposals. To pick another model,
+set `EMBEDDING_MODEL` in the collection's `env`.
+
 ## Switching models
 
 - **A model switch needs a full `--force` reindex** of the project. The vectors

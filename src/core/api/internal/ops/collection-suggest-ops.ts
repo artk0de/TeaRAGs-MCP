@@ -10,7 +10,7 @@
  * through `compileCollectionScope`, the matcher the indexer routes by.
  */
 
-import { selectEmbeddingModelForLanguages } from "../../../adapters/embeddings/model-choice.js";
+import { selectEmbeddingModelForCollection } from "../../../adapters/embeddings/model-choice.js";
 import type { CollectionScope } from "../../../contracts/types/collection-route.js";
 import {
   MAIN_COLLECTION_NAME,
@@ -221,7 +221,7 @@ function isDeclared(draft: ProposalDraft, declared: readonly CollectionDeclarati
 }
 
 function toSuggestion(draft: ProposalDraft, files: number): CollectionSuggestion {
-  const choice = selectEmbeddingModelForLanguages(draft.shares);
+  const choice = selectEmbeddingModelForCollection(draft.type, draft.shares);
   return {
     name: draft.name,
     description: draft.description,

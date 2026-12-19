@@ -534,3 +534,23 @@ describe("ProjectCollectionsIndexOps — children-only docs run refreshes the pa
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("ProjectCollectionsIndexOps — the child binding carries the declaration's type", () => {
+  it("hands ingestForCollection and identityDriftForCollection the declared collection type", async () => {
+    const h = harness({ declarations: [declaration("docs", ["docs/**"])] });
+    const ingest = h.deps.ingestForCollection;
+    const types: (string | undefined)[] = [];
+    h.deps.ingestForCollection = async (child, run) => {
+      types.push(child.collectionType);
+      return ingest(child, run);
+    };
+    h.deps.identityDriftForCollection = (child) => {
+      types.push(child.collectionType);
+      return [];
+    };
+
+    await h.ops.run(ROOT, { collection: ["docs"] });
+
+    expect(types).toEqual(["docs", "docs"]);
+  });
+});

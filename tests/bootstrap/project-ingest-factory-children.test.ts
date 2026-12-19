@@ -152,4 +152,18 @@ describe("ProjectIngestFactory#forCollection", () => {
 
     await expect(factory.forCollection({ parent, declarationEnv: {} })).rejects.toBeInstanceOf(ProjectConfigError);
   });
+
+  it("embeds a first-indexed docs child of a managed llama-server parent with the docs default model", async () => {
+    const built: Record<string, string>[] = [];
+    const factory = factoryWith({ built });
+    const managed = entry({ env: { LLAMA_SERVER_MANAGED: "true", EMBEDDING_MODEL: "model-parent" } });
+
+    await factory.forCollection({ parent: managed, declarationEnv: {}, collectionType: "docs" });
+    await factory.forCollection({ parent: managed, declarationEnv: {}, collectionType: "code" });
+
+    expect(built.map((env) => env.EMBEDDING_MODEL)).toEqual([
+      "ibm-granite/granite-embedding-311m-multilingual-r2",
+      "model-parent",
+    ]);
+  });
 });

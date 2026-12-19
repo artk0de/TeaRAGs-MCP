@@ -42,7 +42,11 @@ import {
   type ProjectEnvMode,
   type RegistryLookup,
 } from "../core/api/index.js";
-import type { EmbeddingIdentityDrift, ProjectConfigEnv } from "../core/contracts/types/project-config.js";
+import type {
+  CollectionContentType,
+  EmbeddingIdentityDrift,
+  ProjectConfigEnv,
+} from "../core/contracts/types/project-config.js";
 
 /** How an index run resolves its env. `mode` omitted: own entry → `live`, none → `rebuild`. */
 export interface IndexRunEnvOptions {
@@ -138,7 +142,12 @@ export class ProjectIngestFactory {
    * omitted → `live`. A broken parent project config rejects.
    */
   async forCollection(
-    child: { entry?: CollectionEntry; parent: CollectionEntry; declarationEnv: Record<string, string> },
+    child: {
+      entry?: CollectionEntry;
+      parent: CollectionEntry;
+      declarationEnv: Record<string, string>;
+      collectionType?: CollectionContentType;
+    },
     runOptions: IndexRunEnvOptions = {},
   ): Promise<IngestFacade> {
     const { overlay, env } = this.childResolutionFor(child, runOptions);
@@ -152,18 +161,29 @@ export class ProjectIngestFactory {
    * child's stamp against. The same resolution `forCollection` builds from.
    */
   identityDriftForCollection(
-    child: { entry?: CollectionEntry; parent: CollectionEntry; declarationEnv: Record<string, string> },
+    child: {
+      entry?: CollectionEntry;
+      parent: CollectionEntry;
+      declarationEnv: Record<string, string>;
+      collectionType?: CollectionContentType;
+    },
     runOptions: IndexRunEnvOptions = {},
   ): EmbeddingIdentityDrift[] {
     return this.childResolutionFor(child, runOptions).identityDrift;
   }
 
   private childResolutionFor(
-    child: { entry?: CollectionEntry; parent: CollectionEntry; declarationEnv: Record<string, string> },
+    child: {
+      entry?: CollectionEntry;
+      parent: CollectionEntry;
+      declarationEnv: Record<string, string>;
+      collectionType?: CollectionContentType;
+    },
     runOptions: IndexRunEnvOptions,
   ): ReturnType<typeof resolveChildCollectionEnv> {
     return resolveChildCollectionEnv({
       child: child.entry,
+      ...(child.collectionType ? { collectionType: child.collectionType } : {}),
       declarationEnv: child.declarationEnv,
       parentProjectConfig: this.deps.projectConfigOf?.(child.parent.path),
       parentStamp: child.parent,

@@ -7,6 +7,7 @@
  * GGUF falls through to CodeRankEmbed, the next-best measured model.
  */
 
+import type { CollectionContentType } from "../../contracts/types/project-config.js";
 import { EMBEDDING_MODEL_CATALOG, type EmbeddingModelCatalogEntry } from "./model-catalog.js";
 
 /** Ruby share of code LOC from which CodeRankEmbed wins (Ruby is in its training set). */
@@ -19,6 +20,8 @@ export const MUNINN_COVERAGE_THRESHOLD = 0.8;
 const CODERANKEMBED_ID = "nomic-ai/CodeRankEmbed";
 const MUNINN_ID = "brokkai/Muninn-small";
 const JINA_ID = "jinaai/jina-embeddings-v2-base-code";
+const GRANITE_NAME = "granite-embedding-311m-multilingual-r2";
+const GRANITE_ID = `ibm-granite/${GRANITE_NAME}`;
 
 /** The chosen model and the human-readable rule that chose it. */
 export interface EmbeddingModelChoice {
@@ -67,4 +70,26 @@ export function selectEmbeddingModelForLanguages(
   }
 
   return { model: requireEntry(catalog, JINA_ID), rule: "otherwise → jina (widest language coverage)" };
+}
+
+/**
+ * The model a collection's content type alone decides: a docs collection is
+ * prose, which code models embed poorly, so it takes the text model. Other
+ * types answer undefined — their model follows their language shares.
+ */
+export function collectionTypeEmbeddingModel(
+  type: CollectionContentType,
+  catalog: readonly EmbeddingModelCatalogEntry[] = EMBEDDING_MODEL_CATALOG,
+): EmbeddingModelChoice | undefined {
+  if (type !== "docs") return undefined;
+  return { model: requireEntry(catalog, GRANITE_ID), rule: `docs collection → ${GRANITE_NAME} (text model)` };
+}
+
+/** A collection's model: its type's default when the type decides one, else the language-share rule. */
+export function selectEmbeddingModelForCollection(
+  type: CollectionContentType,
+  shares: Readonly<Record<string, number>>,
+  catalog: readonly EmbeddingModelCatalogEntry[] = EMBEDDING_MODEL_CATALOG,
+): EmbeddingModelChoice {
+  return collectionTypeEmbeddingModel(type, catalog) ?? selectEmbeddingModelForLanguages(shares, catalog);
 }

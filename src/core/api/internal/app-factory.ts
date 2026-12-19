@@ -28,7 +28,7 @@ import type {
   QdrantPointWriter,
 } from "../../adapters/qdrant/ports.js";
 import { ALL_COLLECTIONS_SELECTOR } from "../../contracts/types/federated-search.js";
-import type { EmbeddingIdentityDrift } from "../../contracts/types/project-config.js";
+import type { CollectionContentType, EmbeddingIdentityDrift } from "../../contracts/types/project-config.js";
 import type { CollectionEntry } from "../../contracts/types/registry.js";
 import type { RerankerPort } from "../../domains/explore/reranker-port.js";
 import {
@@ -110,7 +110,12 @@ export interface AppDeps {
    * (`ProjectIngestFactory#forCollection`). Omitted → no sub-collection runs.
    */
   ingestForCollection?: (
-    child: { entry?: CollectionEntry; parent: CollectionEntry; declarationEnv: Record<string, string> },
+    child: {
+      entry?: CollectionEntry;
+      parent: CollectionEntry;
+      declarationEnv: Record<string, string>;
+      collectionType?: CollectionContentType;
+    },
     options?: { mode?: ProjectEnvMode },
   ) => Promise<IngestFacade>;
   /**
@@ -127,7 +132,12 @@ export interface AppDeps {
    * no child status reports drift.
    */
   identityDriftForCollection?: (
-    child: { entry?: CollectionEntry; parent: CollectionEntry; declarationEnv: Record<string, string> },
+    child: {
+      entry?: CollectionEntry;
+      parent: CollectionEntry;
+      declarationEnv: Record<string, string>;
+      collectionType?: CollectionContentType;
+    },
     options?: { mode?: ProjectEnvMode },
   ) => EmbeddingIdentityDrift[];
   /**

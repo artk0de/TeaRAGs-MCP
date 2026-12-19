@@ -19,6 +19,7 @@ import type {
 } from "../../../contracts/types/collection-run.js";
 import {
   MAIN_COLLECTION_NAME,
+  type CollectionContentType,
   type CollectionDeclaration,
   type CollectionsConfig,
   type EmbeddingIdentityDrift,
@@ -76,7 +77,12 @@ export interface ProjectCollectionsIndexOpsDeps {
   ingestForMain: (path: string, run?: { mode?: ProjectEnvMode }) => Promise<CollectionIndexRunner>;
   /** The facade of one sub-collection's run — its declaration env over the parent's. */
   ingestForCollection: (
-    child: { entry?: CollectionEntry; parent: CollectionEntry; declarationEnv: Record<string, string> },
+    child: {
+      entry?: CollectionEntry;
+      parent: CollectionEntry;
+      declarationEnv: Record<string, string>;
+      collectionType?: CollectionContentType;
+    },
     run?: { mode?: ProjectEnvMode },
   ) => Promise<CollectionIndexRunner>;
   /**
@@ -85,7 +91,12 @@ export interface ProjectCollectionsIndexOpsDeps {
    * outcome carries drift.
    */
   identityDriftForCollection?: (
-    child: { entry?: CollectionEntry; parent: CollectionEntry; declarationEnv: Record<string, string> },
+    child: {
+      entry?: CollectionEntry;
+      parent: CollectionEntry;
+      declarationEnv: Record<string, string>;
+      collectionType?: CollectionContentType;
+    },
     run?: { mode?: ProjectEnvMode },
   ) => EmbeddingIdentityDrift[];
 }
@@ -273,7 +284,12 @@ export class ProjectCollectionsIndexOps {
     try {
       const entry = this.deps.registry.findChild(parent.collectionName, declaration.name);
       const mode: ProjectEnvMode = !entry || options.forceReindex ? "rebuild" : "live";
-      const binding = { ...(entry ? { entry } : {}), parent, declarationEnv: declaration.env };
+      const binding = {
+        ...(entry ? { entry } : {}),
+        parent,
+        declarationEnv: declaration.env,
+        collectionType: declaration.type,
+      };
       // Read BEFORE the run, which re-stamps the entry; only a declaration's
       // drift survives — the process env is a server's spawn env (as main's).
       const envDrift = declaredIdentityDrift(this.deps.identityDriftForCollection?.(binding, { mode }));

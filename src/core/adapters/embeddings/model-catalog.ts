@@ -114,6 +114,25 @@ export const EMBEDDING_MODEL_CATALOG: readonly EmbeddingModelCatalogEntry[] = [
       "scala",
     ],
   },
+  {
+    // The text model docs collections embed with (model-choice
+    // `collectionTypeEmbeddingModel`): a ModernBERT encoder, multilingual, no
+    // query/document prefix. The GGUF's metadata sets CLS pooling
+    // (`modern-bert.pooling_type = 2`), so llama-server needs no --pooling flag.
+    // Slot window 8192 of the model's 32768: a docs chunk never comes near it.
+    // No programming languages: no language-share rule ever selects it.
+    id: "ibm-granite/granite-embedding-311m-multilingual-r2",
+    gguf: {
+      repo: "sonalect/granite-embedding-311m-multilingual-r2-GGUF",
+      file: "granite-embedding-311m-multilingual-r2-q8_0.gguf",
+      revision: "21ff99f6da6081ee9651e1e6a26fa27650b8c4fd",
+      sha256: "54c26b869523b870a99c6359775f4c320a0c16d1cdd0ca1446767299c80cd4d5",
+      bytes: 345967712,
+    },
+    dimensions: 768,
+    window: 8192,
+    trainedLanguages: [],
+  },
 ];
 
 export function catalogEntryFor(id: string): EmbeddingModelCatalogEntry | undefined {

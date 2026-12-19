@@ -58,6 +58,7 @@ const MODEL_DIMENSIONS: Record<string, number> = {
   "BAAI/bge-code-v1": 1536,
   "Qodo/Qodo-Embed-1-1.5B": 1536,
   "nomic-ai/nomic-embed-code": 3584,
+  "ibm-granite/granite-embedding-311m-multilingual-r2": 768,
 
   // ── HuggingFace / ONNX ──
   "jinaai/jina-embeddings-v2-base-code": 768,
