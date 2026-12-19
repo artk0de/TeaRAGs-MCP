@@ -28,6 +28,7 @@ import type {
 import type { EmbeddingStampHealthReader } from "../../../contracts/types/embedding-stamp-health.js";
 import type { LanguageCodeVersions } from "../../../contracts/types/language.js";
 import type { LlamaServerPoolHealthReader } from "../../../contracts/types/llama-server-pool-health.js";
+import type { DocDriftIgnoreLookup } from "../../../contracts/types/project-config.js";
 import type { ChunkSetBumpScopes, RechunkFileSelector } from "../../../contracts/types/rechunk.js";
 import type { CollectionEntry, CollectionRegistryPort } from "../../../contracts/types/registry.js";
 import type { StatsAccumulatorDescriptor } from "../../../contracts/types/stats-accumulator.js";
@@ -279,6 +280,8 @@ export interface IndexingOpsDeps {
   rustcDriverPresence?: RustcDriverPresenceProbe;
   /** The registered alias of an indexed path, which the recompute command names. Omitted → the path. */
   projectAliasForPath?: (absolutePath: string) => string | undefined;
+  /** The project's docDrift.ignore scopes of a collection, for the status doc drift line. Omitted → none. */
+  docDriftIgnoreLookup?: DocDriftIgnoreLookup;
 }
 
 /**
@@ -455,8 +458,10 @@ export class IndexingOps {
       deps.residualResolution?.thresholds,
       deps.rustcDriverPresence,
       deps.projectAliasForPath,
-      // The prime doc drift line counts live docs only (bd tea-rags-mcp-ltqx3).
+      // The prime doc drift line counts live docs only (bd tea-rags-mcp-ltqx3)
+      // and no doc the project's docDrift.ignore declares.
       DOC_ARCHIVE_GLOBS,
+      deps.docDriftIgnoreLookup,
     );
     this.languageVersionStamper = deps.languageVersionStamper;
     this.codegraphEnabledStamper = deps.codegraphEnabledStamper;

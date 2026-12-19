@@ -22,6 +22,7 @@ import {
   llamaServerMarkerLayerConflict,
 } from "../../contracts/llama-server-marker.js";
 import { REGISTRY_ENV_GROUPS } from "../../contracts/registry-env-groups.js";
+import type { CollectionScope } from "../../contracts/types/collection-route.js";
 import {
   COLLECTION_CONTENT_TYPES,
   DEFAULT_MAIN_COLLECTION_DESCRIPTION,
@@ -29,6 +30,7 @@ import {
   type CollectionContentType,
   type CollectionDeclaration,
   type CollectionsConfig,
+  type ProjectConfigDocDrift,
   type ProjectConfigEnv,
   type ProjectConfigSource,
 } from "../../contracts/types/project-config.js";
@@ -129,6 +131,41 @@ export class ProjectConfigDir {
     };
   }
 
+  /** `docDrift` of config.yml ⊕ config.local.yml, validated; `ignore` globs unioned, committed first. Throws `ProjectConfigError`. */
+  readDocDrift(): ProjectConfigDocDrift {
+    const ignore: string[] = [];
+    for (const local of [false, true]) {
+      const path = this.pathOf("config", local);
+      const raw = this.parseFile(path).docDrift;
+      if (raw === undefined) continue;
+      if (!isMap(raw)) throw new ProjectConfigError(path, "docDrift: must be a map");
+      const unknownKey = Object.keys(raw).find((key) => key !== "ignore");
+      if (unknownKey !== undefined) {
+        throw new ProjectConfigError(path, `docDrift.${unknownKey}: unknown key — docDrift holds ignore only`);
+      }
+      if (raw.ignore === undefined) continue;
+      for (const glob of requireGlobs(path, "docDrift.ignore", raw.ignore, false)) {
+        if (!ignore.includes(glob)) ignore.push(glob);
+      }
+    }
+    return { ignore };
+  }
+
+  /**
+   * The scopes doc drift ignores: the config.yml `docDrift.ignore` globs as one
+   * scope, then each `docDrift.ignore: true` sub-collection's route. Throws `ProjectConfigError`.
+   */
+  readDocDriftIgnoreScopes(): CollectionScope[] {
+    const { ignore } = this.readDocDrift();
+    const ignoringCollections = this.readCollections().collections.filter(
+      (declaration) => declaration.docDrift?.ignore === true,
+    );
+    return [
+      ...(ignore.length > 0 ? [{ include: ignore, exclude: [] }] : []),
+      ...ignoringCollections.map(({ include, exclude }) => ({ include, exclude })),
+    ];
+  }
+
   private parseMain(path: string, raw: unknown): CollectionsConfig["main"] {
     const main = { description: DEFAULT_MAIN_COLLECTION_DESCRIPTION, type: "code" as CollectionContentType };
     if (raw === undefined) return main;
@@ -153,6 +190,7 @@ export class ProjectConfigDir {
       include: requireGlobs(path, `${name}.include`, raw.include, true),
       exclude: raw.exclude === undefined ? [] : requireGlobs(path, `${name}.exclude`, raw.exclude, false),
       env: raw.env === undefined ? {} : this.validateEnvMap(path, raw.env),
+      ...(raw.docDrift === undefined ? {} : { docDrift: parseCollectionDocDrift(path, name, raw.docDrift) }),
     };
   }
 
@@ -253,6 +291,19 @@ function requireGlobs(path: string, field: string, value: unknown, nonEmpty: boo
 }
 
 /** Nested maps merge key by key; anything else in `local` replaces. */
+function parseCollectionDocDrift(path: string, name: string, raw: unknown): { ignore: boolean } {
+  if (!isMap(raw)) throw new ProjectConfigError(path, `${name}.docDrift: must be a map`);
+  const unknownKey = Object.keys(raw).find((key) => key !== "ignore");
+  if (unknownKey !== undefined) {
+    throw new ProjectConfigError(path, `${name}.docDrift.${unknownKey}: unknown key — docDrift holds ignore only`);
+  }
+  if (raw.ignore === undefined) return { ignore: false };
+  if (typeof raw.ignore !== "boolean") {
+    throw new ProjectConfigError(path, `${name}.docDrift.ignore: must be true or false`);
+  }
+  return { ignore: raw.ignore };
+}
+
 function mergeConfig(base: Record<string, unknown>, local: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = { ...base };
   for (const [key, value] of Object.entries(local)) {

@@ -5,6 +5,8 @@
  * consumes a parsed `ProjectConfigEnv` and never reads the files itself.
  */
 
+import type { CollectionScope } from "./collection-route.js";
+
 /** File a project-config value came from: the committed file or its uncommitted overlay. */
 export type ProjectConfigSource = "config.yml" | "config.local.yml";
 
@@ -37,6 +39,8 @@ export interface CollectionDeclaration {
   exclude: string[];
   /** Canonical registry keys; `collections.local.yml` wins per key. */
   env: Record<string, string>;
+  /** `docDrift.ignore: true` → doc drift ignores every doc this collection routes. Absent → not ignored. */
+  docDrift?: { ignore: boolean };
 }
 
 export interface CollectionsConfig {
@@ -55,3 +59,15 @@ export interface EmbeddingIdentityDrift {
   /** `collections.yml`: a sub-collection's declaration env (`collections.local.yml` applied). */
   source: ProjectConfigSource | "collections.yml" | "env";
 }
+
+/** `docDrift` of config.yml ⊕ config.local.yml: picomatch globs relative to the root, union of both files. */
+export interface ProjectConfigDocDrift {
+  ignore: string[];
+}
+
+/**
+ * The scopes whose docs doc drift ignores for a collection — `config.yml`
+ * `docDrift.ignore` globs and each `docDrift.ignore: true` sub-collection route.
+ * Empty → nothing beyond the built-in archive is left out.
+ */
+export type DocDriftIgnoreLookup = (collectionName: string) => readonly CollectionScope[];

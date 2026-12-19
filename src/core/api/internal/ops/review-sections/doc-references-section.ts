@@ -33,6 +33,7 @@ import {
   type DocReferenceResolver,
   type DocSymbolEntry,
 } from "../../../../domains/trajectory/codegraph/doc-references/index.js";
+import { compileCollectionScope } from "../../../../primitives/paths/index.js";
 import type {
   DocBrokenIntroducedRow,
   DocReferenceChange,
@@ -113,9 +114,13 @@ export const docReferencesSectionProvider: ReviewSectionProvider = {
       notJudged,
     );
     // Archive docs are dated records, not guidance (spec decision 1): counted, never listed.
+    // A doc the project's docDrift.ignore routes is neither listed nor counted.
+    const ignoredScopes = (context.docDriftIgnoredScopes ?? []).map(compileCollectionScope);
+    const isIgnored = (docRelPath: string): boolean => ignoredScopes.some((routes) => routes(docRelPath));
     const archived = new Set<string>();
     const live = <Row extends { docRelPath: string; startLine: number }>(rows: readonly Row[]): Row[] =>
       rows.filter((row) => {
+        if (isIgnored(row.docRelPath)) return false;
         if (!isArchiveDoc(row.docRelPath)) return true;
         archived.add(`${row.docRelPath}\u0000${row.startLine}`);
         return false;

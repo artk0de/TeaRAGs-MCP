@@ -153,6 +153,7 @@ import type { EmbeddingConfig } from "../core/contracts/types/config.js";
 import type { EmbeddingStampHealthReader } from "../core/contracts/types/embedding-stamp-health.js";
 import type { IndexRunDaemonGuard } from "../core/contracts/types/enrichment-executor.js";
 import type { LanguageFactoryDescriptor, RustCallSiteSourceConfig } from "../core/contracts/types/language.js";
+import type { DocDriftIgnoreLookup } from "../core/contracts/types/project-config.js";
 import type { WorkerEnrichmentDescriptor } from "../core/contracts/types/provider.js";
 import type { PayloadKeyOwner } from "../core/contracts/types/trajectory.js";
 import type { WorkingTree } from "../core/contracts/types/working-tree.js";
@@ -1380,6 +1381,18 @@ interface IngestSliceDeps {
  * tea-rags-mcp-bp46g.7). An unreadable declaration answers undefined, so a
  * broken file never hides a collection from search.
  */
+/**
+ * The docDrift.ignore scopes of a collection, read live from its project root's
+ * `.tea-rags/` (config.yml globs + ignoring sub-collections). An unregistered
+ * collection ignores nothing; an invalid declaration throws `ProjectConfigError`.
+ */
+function createDocDriftIgnoreLookup(registry: Pick<CollectionRegistry, "get">): DocDriftIgnoreLookup {
+  return (collectionName) => {
+    const root = registry.get(collectionName)?.path;
+    return root === undefined ? [] : new ProjectConfigDir(root).readDocDriftIgnoreScopes();
+  };
+}
+
 function readDeclaredCollectionNames(root: string): ReadonlySet<string> | undefined {
   try {
     return new Set(new ProjectConfigDir(root).readCollections().collections.map((declaration) => declaration.name));
@@ -1454,6 +1467,10 @@ export async function createIngestFacade(
   };
 
   return new IngestFacade({
+    // The status doc drift line counts no doc the project's docDrift.ignore declares.
+    ...(shared.collectionRegistry
+      ? { docDriftIgnoreLookup: createDocDriftIgnoreLookup(shared.collectionRegistry) }
+      : {}),
     qdrant: shared.qdrant,
     embeddings: shared.embeddings,
     config: withLanguageIgnoreContributions(config.ingestCode),
@@ -2152,6 +2169,7 @@ function createCodegraphOpsSection(deps: {
         collectionRegistry,
         resolveActiveCollection,
         indexExists,
+        docDriftIgnoreLookup: createDocDriftIgnoreLookup(collectionRegistry),
       })
     : undefined;
   return { tracePathOps, ontologyReportOps, docDriftQuery };
@@ -2605,6 +2623,8 @@ function createExploreSection(deps: {
           docSectionSplitter: new MarkdownDocSectionSplitter({ maxChunkSize: zodConfig.ingest.chunkSize }),
           // ...and checks a missed link target on disk, as the hook does.
           treePathExists,
+          // ...and lists no doc the project's docDrift.ignore declares.
+          docDriftIgnoreLookup: createDocDriftIgnoreLookup(collectionRegistry),
         })
       : undefined;
   const reviewFacade = reviewChangesOps

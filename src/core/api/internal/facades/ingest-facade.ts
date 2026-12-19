@@ -26,6 +26,7 @@ import type { EmbeddingStampHealthReader } from "../../../contracts/types/embedd
 import type { EnrichmentExecutor, IndexRunDaemonGuard } from "../../../contracts/types/enrichment-executor.js";
 import type { DeclaredTestFileFinder, LanguageCodeVersions } from "../../../contracts/types/language.js";
 import type { LlamaServerPoolHealthReader } from "../../../contracts/types/llama-server-pool-health.js";
+import type { DocDriftIgnoreLookup } from "../../../contracts/types/project-config.js";
 import type { EnrichmentProvider } from "../../../contracts/types/provider.js";
 import type { ChunkSetBumpScopes } from "../../../contracts/types/rechunk.js";
 import type { StatsAccumulatorDescriptor } from "../../../contracts/types/stats-accumulator.js";
@@ -99,6 +100,8 @@ export interface IngestFacadeDeps {
   embeddingStampFailure?: EmbeddingStampHealthReader;
   /** Whether a rustc driver is on disk now (bd tea-rags-mcp-hjbow.9). Absent → status reports the persisted driver status. */
   rustcDriverPresence?: RustcDriverPresenceProbe;
+  /** The project's docDrift.ignore scopes of a collection, for the status doc drift line. Absent → none. */
+  docDriftIgnoreLookup?: DocDriftIgnoreLookup;
   teaRagsVersion?: string;
   /**
    * Per-language code versions of this build (bd tea-rags-mcp-frwka), from
@@ -291,6 +294,7 @@ export class IngestFacade {
       // Status reads the persisted rustc driver status against the driver on
       // disk now, naming the recompute by the path's alias (bd tea-rags-mcp-hjbow.9).
       ...(deps.rustcDriverPresence ? { rustcDriverPresence: deps.rustcDriverPresence } : {}),
+      ...(deps.docDriftIgnoreLookup ? { docDriftIgnoreLookup: deps.docDriftIgnoreLookup } : {}),
       ...(registry ? { projectAliasForPath: (path: string) => registry.findByPath(path)?.name ?? undefined } : {}),
     });
 

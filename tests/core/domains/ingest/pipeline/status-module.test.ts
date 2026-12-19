@@ -318,6 +318,45 @@ describe("StatusModule", () => {
         ]);
       });
 
+      // docDrift.ignore — the prime line counts no doc the project ignores: the
+      // collection's ignore scopes ride the same store filter as the archive.
+      it("reads the doc drift summary with the collection's docDrift.ignore scopes", async () => {
+        await createTestFile(codebaseDir, "calc.ts", "export function run(): number {\n  return 1;\n}\n");
+        await ingest.indexCodebase(codebaseDir);
+        const scopes = [{ include: ["docs/researches/**"], exclude: [] }];
+        const asked: string[] = [];
+        const seen: unknown[] = [];
+        const statusModule = (ingest as any).indexingOps.status;
+        statusModule.docDriftIgnoreLookup = (collectionName: string) => {
+          asked.push(collectionName);
+          return scopes;
+        };
+        statusModule.codegraphPool = {
+          listCollectionDbNames: () => ["code_cg_v1"],
+          acquireReader: async () => ({
+            graphDb: {
+              getRunStats: async () => [],
+              getEdgeKindDistribution: async () => [],
+              listDirtyDocSections: async (filter: { ignoredScopes?: unknown }) => {
+                seen.push(filter.ignoredScopes);
+                return { rows: [], total: 0 };
+              },
+              listStoredBrokenDocReferences: async (filter: { ignoredScopes?: unknown }) => {
+                seen.push(filter.ignoredScopes);
+                return { rows: [], total: 0 };
+              },
+              close: async () => undefined,
+            },
+          }),
+        };
+
+        const status = await ingest.getIndexStatus(codebaseDir);
+
+        expect(status.docDrift).toEqual({ dirtySections: 0, brokenReferences: 0, docs: 0 });
+        expect(asked).toHaveLength(1);
+        expect(seen).toEqual([scopes, scopes]);
+      });
+
       // bd tea-rags-mcp-hjbow.9 — a driver installed after the last codegraph
       // run is reported at read time, without an index run.
       it("reports installed-pending with the recompute hint when the driver appeared after the run", async () => {

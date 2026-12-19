@@ -13,6 +13,7 @@
 
 import type { GitFileMaintenanceSignals } from "../../../../contracts/types/architecture-report.js";
 import type { GraphDbClient, RelPath, TemporalCochangeGraph } from "../../../../contracts/types/codegraph.js";
+import type { CollectionScope } from "../../../../contracts/types/collection-route.js";
 import type { DocSectionSplitter } from "../../../../contracts/types/doc-section-splitter.js";
 import type { ReviewEdgeOverlay } from "../../../../domains/trajectory/codegraph/symbols/index.js";
 import type { ReviewSectionId } from "../../../public/dto/review.js";
@@ -216,6 +217,8 @@ export interface ReviewSectionContext extends ReviewSectionBuildContext {
   windowMonths: number;
   /** The diff request as the caller sent it — what a section that re-reads the diff forwards. */
   diffRequest: DiffScopeRequest;
+  /** The project's docDrift.ignore scopes of the collection: `docReferences` lists no doc they route. Absent → none. */
+  docDriftIgnoredScopes?: readonly CollectionScope[];
 }
 
 /** One diff-scoped report provider. */

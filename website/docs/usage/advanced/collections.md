@@ -95,6 +95,34 @@ model under `env`. Useful when:
 Address one part with `project` + `collection: "payments"`, or search all of
 them at once with `collection: "*"` (see [Federated search](./federated-search)).
 
+### Keeping a collection out of doc drift
+
+A sub-collection that holds dated records rather than guidance (research notes,
+plans, meeting logs) can be taken out of the doc drift audit:
+
+```yaml
+collections:
+  superpowers:
+    description: Plans and specs
+    type: docs
+    include:
+      - "docs/superpowers/**"
+    docDrift:
+      ignore: true
+```
+
+`docDrift.ignore` takes `true` or `false` and defaults to `false`. A doc is
+ignored when it routes to such a collection: it matches the collection's
+`include` and none of its `exclude`. A file that belongs to several collections
+is ignored when any one of them sets the flag. Ignored docs never show up in
+`review_docs`, are not counted in the doc drift line of `prime` and
+`get_index_status`, and are not listed in the `docReferences` section of
+`review_changes`. `includeArchive: true` does not bring them back. The doc
+references themselves stay stored, so `get_callers` with
+`includeDocReferences` still finds them. The flag is read at query time, so
+changing it needs no reindex. The same ignore can be declared as globs in
+`config.yml`; see [Doc drift](/usage/advanced/doc-drift).
+
 ## Inspecting Collections
 
 ### List all collections
