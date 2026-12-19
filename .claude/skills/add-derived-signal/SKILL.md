@@ -157,12 +157,12 @@ npx vitest run tests/core/domains/trajectory/
 
 ## Helper reference (git signals)
 
-| Function                                          | Purpose                                   |
-| ------------------------------------------------- | ----------------------------------------- |
-| `fileNum(payload, field)`                         | Read file-level numeric field (default 0) |
-| `chunkNum(payload, field)`                        | Read chunk-level numeric field            |
-| `blendNormalized(payload, field, fBound, cBound)` | Normalize + alpha-blend file/chunk        |
-| `blendSignal(payload, field)`                     | Alpha-blend raw file/chunk value          |
-| `confidenceDampening(n, k)`                       | Quadratic dampening `(n/k)^2`             |
-| `payloadAlpha(payload)`                           | Compute alpha from commit counts          |
-| `normalize(value, max)`                           | Clamp to [0, 1]                           |
+| Function                                                        | Purpose                                                     |
+| --------------------------------------------------------------- | ----------------------------------------------------------- |
+| `fileNum(payload, field)`                                       | Read file-level numeric field (default 0)                   |
+| `chunkNum(payload, field)`                                      | Read chunk-level numeric field                              |
+| `blendNormalized(payload, field, fBound, cBound, signalLevel?)` | Normalize + alpha-blend file/chunk                          |
+| `blendSignal(payload, field, signalLevel?)`                     | Alpha-blend raw file/chunk value                            |
+| `confidenceDampening(n, k)`                                     | Quadratic dampening `(n/k)^2`                               |
+| `payloadAlpha(payload, signalLevel?)`                           | Compute alpha from commit counts (`"file"` level → alpha 0) |
+| `normalize(value, max)`                                         | Clamp to [0, 1]                                             |

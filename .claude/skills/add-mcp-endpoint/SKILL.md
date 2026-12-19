@@ -24,13 +24,14 @@ description:
       hand-built `{ must: [...] }` shapes in the facade
 - [ ] Validation >5 lines extracted to named validator function
 - [ ] App interface method added in `public/app.ts`
-- [ ] `createApp()` wiring added in `public/app.ts` (delegate to
+- [ ] `createApp()` wiring added in `internal/app-factory.ts` (delegate to
       facade/ops/query/strategy)
-- [ ] `AppDeps` updated if new internal class introduced
-- [ ] Zod schema in `mcp/tools/schemas.ts`
-- [ ] Tool registered in `mcp/tools/<domain>.ts`
-- [ ] If reranking supported: tool name added to preset `tools[]` arrays and
-      `getSchemaDescriptors` list
+- [ ] `AppDeps` (`internal/app-factory.ts`) updated if new internal class
+      introduced
+- [ ] Zod schema in `api/tools/schemas.ts`
+- [ ] Tool registered in `api/tools/<domain>.ts`
+- [ ] If reranking supported: tool name added to preset `tools[]` arrays and the
+      `getSchemaDescriptors` tool list in `createApp()`
 - [ ] Tests written next to implementation (strategy/query/ops test — not a
       facade test) and passing
 - [ ] Docusaurus docs updated (`website/docs/api/tools.md` + relevant pages)
@@ -56,7 +57,9 @@ Add request/response types in `src/core/api/public/dto/<domain>.ts`.
 | `dto/collection.ts` | Collection CRUD types (CreateCollectionRequest, CollectionInfo)         |
 | `dto/document.ts`   | Document add/delete types (AddDocumentsRequest, DeleteDocumentsRequest) |
 
-None fit → create `dto/<new-domain>.ts` + add re-export to `dto/index.ts`.
+More domain files exist (`graph.ts`, `metrics.ts`, `registry.ts`, `review.ts`,
+…) — check `dto/` first. None fit → create `dto/<new-domain>.ts` + add re-export
+to `dto/index.ts`.
 
 **DTO rules:**
 
@@ -70,10 +73,9 @@ None fit → create `dto/<new-domain>.ts` + add re-export to `dto/index.ts`.
 **Export chain (MANDATORY):**
 
 1. Type defined in `dto/<domain>.ts`
-2. Re-exported from `dto/index.ts` (automatic if using existing domain file)
-3. Re-exported through `public/index.ts` → `api/index.ts`
-4. If `contracts/types/app.ts` re-exports this domain — add to its re-export
-   list for backward compatibility
+2. Added to the named `export type { … }` list in `dto/index.ts` — barrels
+   re-export by name, nothing is automatic
+3. Added to the named re-export lists of `public/index.ts` → `api/index.ts`
 
 ### 1.2 Add method to App interface
 
@@ -89,19 +91,22 @@ In `src/core/api/public/app.ts`:
 newMethod: (request: NewRequest) => Promise<NewResponse>;
 ```
 
-Existing categories: Search, Indexing, Collections, Documents, Schema
-descriptors, Drift monitoring. Create new category if none fit.
+Existing categories: Search, Indexing, Collections, Documents, Index metrics,
+Schema descriptors, Project registry, Codegraph, Domain runtime queries. Create
+new category if none fit.
 
-3. Wire method in `createApp()` in same file — delegate to appropriate internal
-   class:
+3. Wire method in `createApp()` in `src/core/api/internal/app-factory.ts` —
+   delegate to appropriate internal class:
 
 ```typescript
 // In createApp() return object:
-newMethod: async (req) => deps.<facade>.newMethod(req),
+newMethod: async (req) => facades.<facade>.newMethod(req),
 ```
 
 Method needs new dependency (new facade/ops class) → add to `AppDeps` interface
-in same file, instantiate in `createApp()`.
+in `app-factory.ts`; facades/ops arrive pre-built through `AppDeps` (ops are
+composed by `composeAppOps` in `internal/composition.ts`), `createApp()` only
+resolves them (`wireFacades` / `wireOps`).
 
 ### 1.3 Implement in internal
 
@@ -141,10 +146,11 @@ filter shapes itself.
 **Validation (MUST):** request-shape validation (mutex params, cross-field
 rules) up to ~5 lines MAY live inline in facade as guard step. Past that, MUST
 extract named validator function (e.g. `validateFindByTaskIdRequest`) into
-`api/errors.ts` or alongside, and MUST throw typed errors per `typed-errors.md`.
+`api/public/errors.ts` or alongside, and MUST throw typed errors per
+`typed-errors.md`.
 
-After placing work, MUST update `AppDeps` in `public/app.ts` if new internal
-class created, and MUST wire it in `createApp()`.
+After placing work, MUST update `AppDeps` in `internal/app-factory.ts` if new
+internal class created, and MUST wire it in `createApp()`.
 
 ### 1.4 Verify core layer
 
@@ -171,8 +177,9 @@ In `src/core/api/tools/schemas.ts`:
 - Use `schemaBuilder.buildRerankSchema(toolName)` for rerank param
 - Use `typedFilterFields(appliedFilterParams)` for standard filters — exposes
   only params a registered trajectory applies (`SchemaBuilder#filterParamNames`)
-- Param `.describe()` = ≤ 20-word hint; reference prose → `buildOverview`
-  (`tea-rags://schema/overview`).
+- Param `.describe()` = ≤ 20-word hint; reference prose →
+  `plugins/tea-rags/rules/guides/overview.md` (`tea-rags://guide/overview`,
+  rendered by `buildOverview`).
   `tests/core/api/tools/param-applicability.test.ts` enforces both over the real
   tools/list
 - Use `collectionPathFields()` for collection/path resolution
@@ -196,59 +203,64 @@ In appropriate `src/core/api/tools/<domain>.ts` file (explore, code, collection,
 document), or create new file if needed:
 
 ```typescript
-server.registerTool(
+// deps = { app: App; register: RegisterToolFn } — `register` is registerToolSafe
+registerToolSafe(
+  server,
   "tool_name", // snake_case, matches MCP convention
   {
+    title: "Tool Name",
     description: "One-line description for tool discovery",
-    inputSchema: NewToolSchema,
+    inputSchema: schemas.NewToolSchema,
+    annotations: { readOnlyHint: true },
   },
-  async ({ input }) => {
-    try {
-      const result = await app.newMethod(input);
-      return formatMcpResponse(result); // or formatMcpText()
-    } catch (error) {
-      return formatMcpError(error);
-    }
+  async (input) => {
+    const result = await app.newMethod(input);
+    return formatMcpResponse(result); // or formatMcpText()
   },
 );
 ```
 
+No try/catch in the handler — `registerToolSafe` wraps it in
+`errorHandlerMiddleware` (`typed-errors.md` rule 6).
+
 Creating new tool file:
 
-1. Export `registerNewTools(server, deps)` function
-2. Call from `src/core/api/tools/index.ts` in `registerAllTools()`
+1. Export `registerNewTools(server, deps)` function taking `{ app, register }`
+2. Call from `src/core/api/tools/index.ts` in `registerAllTools()`, passing
+   `register`
 
 ### 2.3 Tool naming rules
 
 - Tool names `snake_case` (e.g., `semantic_search`, `index_codebase`)
-- Match domain: search tools in explore.ts, index tools in code.ts
+- Match domain: search tools in explore.ts, index tools in
+  `code/register-index-tools.ts`
 - Descriptions for AI agents — explicit about when to use tool
 
 ### 2.4 Response formatting
 
 Use existing formatters from `src/core/api/tools/format.ts`:
 
-| Function                               | When                                            |
-| -------------------------------------- | ----------------------------------------------- |
-| `formatMcpResponse(data)`              | JSON response (search results, collection info) |
-| `formatMcpText(text)`                  | Plain text response                             |
-| `formatMcpError(error)`                | Error response                                  |
-| `appendDriftWarning(content, warning)` | Add drift warning to response                   |
-| `sanitizeRerank(input)`                | Clean rerank param from MCP input               |
+| Function                              | When                                            |
+| ------------------------------------- | ----------------------------------------------- |
+| `formatMcpResponse(data)`             | JSON response (search results, collection info) |
+| `formatMcpText(text)`                 | Plain text response                             |
+| `formatMcpError(message)`             | Error response (`isError: true`)                |
+| `sanitizeRerank(input, validSignals)` | Clean rerank param from MCP input               |
 
 ### 2.5 Update Docusaurus documentation
 
 Update tools reference page `website/docs/api/tools.md`:
 
 1. Add tool to appropriate section table (Collection Management, Document
-   Operations, Code Vectorization, or create new section)
+   Operations, Code Vectorization, Project Registry, Similarity Search, or
+   create new section)
 2. Non-trivial parameters → add parameters subsection under
    `## Search Parameters` or new `##` section
 
 Tool introduces new concept (new rerank preset, new filter type):
 
-- Update relevant pages in `website/docs/usage/` (filters.md, query-modes.md,
-  git-enrichments.md)
+- Update relevant pages in `website/docs/usage/advanced/` (filters.md,
+  query-modes.md, git-enrichments.md, mcp-tools.md)
 - Update `website/docs/agent-integration/search-strategies/` if affects search
   workflows
 

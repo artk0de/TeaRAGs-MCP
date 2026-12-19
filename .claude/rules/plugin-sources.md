@@ -18,6 +18,7 @@ it by `npm run gen:plugins` (`scripts/gen-plugins.ts`):
   `.claude-plugin/tea-rags-setup/` — Claude Code packages
 - `harness/codex/**`, `.agents/plugins/marketplace.json` — Codex
 - `harness/cursor/**`, `.cursor-plugin/marketplace.json` — Cursor
+- `harness/zcode/**` — ZCode; `harness/qwen/**` — Qwen
 - `src/mcp/resources/generated/agent-context.ts` — server core + guides
 
 `.claude-plugin/marketplace.json` and `.claude-plugin/.benchmarks/` are

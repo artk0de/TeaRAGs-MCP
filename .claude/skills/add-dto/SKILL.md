@@ -22,8 +22,9 @@ DTOs grouped by domain in `src/core/api/public/dto/`:
 | `collection.ts` | Collection CRUD types (CreateCollectionRequest, CollectionInfo)              |
 | `document.ts`   | Document add/delete types (AddDocumentsRequest, DeleteDocumentsRequest)      |
 
-New DTO fits no existing domain → create `dto/<domain>.ts`, add re-export to
-`dto/index.ts`.
+More domain files exist (`graph.ts`, `metrics.ts`, `registry.ts`, `review.ts`,
+…) — check `dto/` first. New DTO fits no existing domain → create
+`dto/<domain>.ts`, add re-export to `dto/index.ts`.
 
 ## Step 2: Define the DTO
 
@@ -36,29 +37,20 @@ Add interface to appropriate domain file. Rules:
   - `CollectionRef` — endpoints accepting `collection` or `path`
   - `TypedFilterParams` — endpoints with trajectory filters
 - **No logic** — DTOs pure data shapes (interfaces only, no classes)
-- **Import only from** contracts/ types if needed (e.g., `RankingOverlay`)
+- **Import only from** contracts/ types or sibling `dto/*` files if needed
+  (e.g., `RankingOverlay`)
 
 ## Step 3: Export from barrel
 
-1. Add `export type` to `src/core/api/public/dto/index.ts`
-2. Verify re-exported through `src/core/api/public/index.ts`
-3. Verify re-exported through `src/core/api/index.ts`
+1. Add the type name to the `export type { ... } from "./<domain>.js"` list in
+   `src/core/api/public/dto/index.ts`
+2. Add it to the named re-export list in `src/core/api/public/index.ts`
+3. Add it to the named re-export list in `src/core/api/index.ts`
 
-Existing barrel patterns → new types in existing domain files auto re-exported
-via `export type { ... } from "./explore.js"` etc. Add new lines only when
-creating new domain file.
+Barrels re-export by name — a new type in an existing domain file is NOT
+re-exported until its name is added to each list.
 
-## Step 4: Backward compatibility
-
-`contracts/types/app.ts` re-exports from this domain file → add new type to its
-re-export list. Check:
-
-```typescript
-// src/core/contracts/types/app.ts
-export type { ..., NewType } from "../../api/public/dto/<domain>.js";
-```
-
-## Step 5: Verify
+## Step 4: Verify
 
 ```bash
 npx tsc --noEmit

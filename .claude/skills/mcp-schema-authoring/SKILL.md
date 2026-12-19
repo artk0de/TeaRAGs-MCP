@@ -60,8 +60,10 @@ intentional invariant change: say so in the commit (`test-invariants.md` rule
 ## 3. Edit
 
 - Hint: ≤ 20 words, the one thing an agent would get wrong. Everything else →
-  `buildOverview` `## Param reference` in `src/mcp/resources/registry.ts`, and
-  the tool description links `tea-rags://schema/overview`.
+  `## Param reference` in `plugins/tea-rags/rules/guides/overview.md` (rendered
+  by `buildOverview` in `src/mcp/resources/registry.ts`;
+  `npm run gen:agent-context` after editing), and the tool description links
+  `tea-rags://guide/overview`.
 - Shared wording across tools → one exported constant (`META_ONLY_CONTRACT`).
 - Dynamic param sets (filters, presets) → from `SchemaBuilder`, never a literal
   list.
@@ -73,12 +75,13 @@ intentional invariant change: say so in the commit (`test-invariants.md` rule
 
 ```bash
 npx tsc --noEmit
-npx vitest run --maxWorkers=2 tests/mcp tests/core/api/internal/infra tests/core/domains/explore
+npx vitest run --maxWorkers=2 tests/mcp tests/core/api/tools tests/core/api/internal/infra tests/core/domains/explore
 ```
 
 Plugin rules/skills that referenced the old wording → update them to POINT at
-the schema/overview (not restate), bump plugin version, and check
-`scripts/inject-rules.sh --count` against the declared `--parts`.
+the guide/overview (not restate), bump plugin version, and check
+`plugins/tea-rags/scripts/inject-rules.sh --count` against the declared
+`--parts`.
 
 ## 5. Measure and commit
 

@@ -17,8 +17,11 @@ New rerank preset defining scoring weights for search result ranking.
   (techDebt, hotspots, codeReview, etc.)
 - **Static trajectory** (`domains/trajectory/static/rerank/presets/`): presets
   using structural signals (relevance, decomposition)
-- **Explore domain** (`explore-presets`): composite presets combining signals
-  from multiple trajectories
+- **Codegraph trajectory**
+  (`domains/trajectory/codegraph/symbols/rerank/presets/`): presets using graph
+  signals
+- **Composite** (`src/core/api/internal/composite-presets/`): presets combining
+  signals from multiple trajectories, built by `buildCompositePresets`
 
 ## Step 2: Create the preset file
 
@@ -42,8 +45,8 @@ export class MyPreset implements RerankPreset {
     // Add derived signal names as keys, weights as values
   };
   readonly overlayMask: OverlayMask = {
-    derived: ["signalA", "signalB"],
     file: ["rawField1", "rawField2"],
+    chunk: ["rawField3"],
   };
 }
 ```
@@ -57,7 +60,9 @@ export class MyPreset implements RerankPreset {
   weights penalize (e.g., `blockPenalty: -0.05`). Weights don't need to sum to 1
   — relative.
 - **`overlayMask`**: curates which signals appear in ranking overlay results.
-  `derived` = derived signal names, `file`/`chunk` = raw payload field names.
+  `file`/`chunk` = raw payload field names only — no derived signals.
+- **`signalLevel`** / **`filter`**: optional. `"file"` forces pure file signals;
+  `filter` = default population, replaced by an explicit `filter` param.
 - **`groupBy`**: optional, `rank_chunks` only. Groups results by payload field
   (e.g., `"parentName"` to group by class).
 
@@ -70,6 +75,11 @@ Edit `index.ts` in same directory:
 3. Add instance to array:
    - Git: `GIT_PRESETS`
    - Static: `STATIC_PRESETS`
+   - Codegraph: `CODEGRAPH_SYMBOLS_PRESETS`
+   - Composite: `ALL_COMPOSITE_PRESETS` in
+     `api/internal/composite-presets/index.ts` (implements
+     `CompositeRerankPreset`, declares `requires` trajectory keys;
+     `buildCompositePresets` keeps it only when all are registered)
 
 No other registration — `TrajectoryRegistry.getAllPresets()` collects presets
 automatically. `SchemaBuilder` generates enum for MCP tools.

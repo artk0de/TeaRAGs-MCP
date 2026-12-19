@@ -30,9 +30,11 @@ invariant below broken in production. Workflow for editing a schema:
    enforced over the real `tools/list`). The hint carries the ONE semantic an
    agent would otherwise get wrong (unit, default, mutual exclusion) — not a
    bare restatement of the name, and not reference prose. Reference prose goes
-   to `tea-rags://schema/overview` `## Param reference`
-   (`src/mcp/resources/registry.ts`). Offloading EVERYTHING is also wrong: many
-   agents never fetch the resource.
+   to `tea-rags://guide/overview` `## Param reference`
+   (`plugins/tea-rags/rules/guides/overview.md`, rendered by `buildOverview` in
+   `src/mcp/resources/registry.ts`; `tea-rags://schema/overview` = legacy
+   alias). Offloading EVERYTHING is also wrong: many agents never fetch the
+   resource.
 
 3. **Never describe a param, default or value the code does not have.** Stated
    defaults must match the code (search_code's limit hint stated a default the

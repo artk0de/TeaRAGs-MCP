@@ -11,13 +11,13 @@ Navigator. Points at owning rules; copies none. Tags: [live] seen in a real run,
 
 ## 1. Pipeline in one screen
 
-| Step | Do                                                                                                                      |
-| ---- | ----------------------------------------------------------------------------------------------------------------------- |
-| 1    | Edit sources only: `plugins/<name>/**`, `scripts/gen-harness-*.ts`, `scripts/harness/*.ts`                              |
-| 2    | `npm run gen:plugins` → `.claude-plugin/<name>/`, `harness/codex/`, `harness/cursor/`, marketplaces, `agent-context.ts` |
-| 3    | Bump `plugins/<name>/.claude-plugin/plugin.json` (new file = minor, text = patch)                                       |
-| 4    | Commit sources + generated together                                                                                     |
-| 5    | Never hand-edit generated paths                                                                                         |
+| Step | Do                                                                                                                       |
+| ---- | ------------------------------------------------------------------------------------------------------------------------ |
+| 1    | Edit sources only: `plugins/<name>/**`, `scripts/gen-harness-*.ts`, `scripts/harness/*.ts`                               |
+| 2    | `npm run gen:plugins` → `.claude-plugin/<name>/`, `harness/{codex,cursor,zcode,qwen}/`, marketplaces, `agent-context.ts` |
+| 3    | Bump `plugins/<name>/.claude-plugin/plugin.json` (new file = minor, text = patch)                                        |
+| 4    | Commit sources + generated together                                                                                      |
+| 5    | Never hand-edit generated paths                                                                                          |
 
 Not generated (hand-kept): `.claude-plugin/marketplace.json`,
 `.claude-plugin/.benchmarks/*/evals.json` (eval cases).
@@ -143,22 +143,22 @@ none.
 
 ## 4. Per-harness pitfalls
 
-| Harness     | Pitfall                                                                                                                                                                                           |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Claude Code | Source IS the Claude dialect; Codex/Cursor syntax in source breaks it. Load-time `!` works here only                                                                                              |
-| Claude Code | SKILL.md > 30000 bytes (17500 architecture-diagnostics, 33000 risk-assessment) fails `skill-size-budgets.test.sh`                                                                                 |
-| Codex       | Skills list overflow (7300 / 6100) drops or shortens descriptions: new skill needs a short description                                                                                            |
-| Codex       | Truncated skills list hides installed dependencies (superpowers): an absent `$name` is not an absent plugin — check the cached `SKILL.md` path                                                    |
-| Codex       | No `!` inlining: next to every `` !`…` `` line keep a plain "read file/resource X" instruction                                                                                                    |
-| Codex       | Core past ~16 body lines loses rules: top rules first, core ≤ 8900 chars                                                                                                                          |
-| Codex       | Multi-file `cat`/loops hide the middle: one file per command                                                                                                                                      |
-| Codex       | Hook `additionalContext` past ~2.5k tokens loses its middle: core, Codex rules and digest ride three separate SessionStart hooks, each payload ≤ 9500 chars (`gen-harness-codex.test.ts` pins it) |
-| Codex       | No sampling seed: verify a skill change with 3 runs per affected case                                                                                                                             |
-| Codex       | Plugin hooks inert until trusted in `/hooks`                                                                                                                                                      |
-| Cursor      | subagentStart context is undocumented (CLI forwards it, delivery unobserved) and preCompact is observational: rules a subagent needs still live in the skill text                                 |
-| Cursor      | Resource tool name/availability only observed: keep terminal fallback                                                                                                                             |
-| Cursor      | Hook stdin captured for sessionStart only; agent turns fail on the account usage limit (`harness/cursor/LIVE-TEST.md`)                                                                            |
-| All         | Skill names: Cursor requires `name` = folder; wrappers rename to `dino-<s>` in Codex/Cursor, so refer to skills via transformable forms (`dinopowers:<s>`, `Skill(tea-rags:<s>)`)                 |
+| Harness     | Pitfall                                                                                                                                                                                                        |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude Code | Source IS the Claude dialect; Codex/Cursor syntax in source breaks it. Load-time `!` works here only                                                                                                           |
+| Claude Code | SKILL.md > 30000 bytes (17500 architecture-diagnostics, 33000 risk-assessment) fails `skill-size-budgets.test.sh`                                                                                              |
+| Codex       | Skills list overflow (7300 / 6100) drops or shortens descriptions: new skill needs a short description                                                                                                         |
+| Codex       | Truncated skills list hides installed dependencies (superpowers): an absent `$name` is not an absent plugin — check the cached `SKILL.md` path                                                                 |
+| Codex       | No `!` inlining: next to every `` !`…` `` line keep a plain "read file/resource X" instruction                                                                                                                 |
+| Codex       | Core past ~16 body lines loses rules: top rules first, core hook ≤ 9580 chars (`CODEX_CORE_HOOK_BUDGET`)                                                                                                       |
+| Codex       | Multi-file `cat`/loops hide the middle: one file per command                                                                                                                                                   |
+| Codex       | Hook `additionalContext` past ~2.5k tokens loses its middle: core, Codex rules and digest ride three separate SessionStart hooks, each payload ≤ 9500 chars, core ≤ 9580 (`gen-harness-codex.test.ts` pins it) |
+| Codex       | No sampling seed: verify a skill change with 3 runs per affected case                                                                                                                                          |
+| Codex       | Plugin hooks inert until trusted in `/hooks`                                                                                                                                                                   |
+| Cursor      | subagentStart context is undocumented (CLI forwards it, delivery unobserved) and preCompact is observational: rules a subagent needs still live in the skill text                                              |
+| Cursor      | Resource tool name/availability only observed: keep terminal fallback                                                                                                                                          |
+| Cursor      | Hook stdin captured for sessionStart only; agent turns fail on the account usage limit (`harness/cursor/LIVE-TEST.md`)                                                                                         |
+| All         | Skill names: Cursor requires `name` = folder; wrappers rename to `dino-<s>` in Codex/Cursor, so refer to skills via transformable forms (`dinopowers:<s>`, `Skill(tea-rags:<s>)`)                              |
 
 ## 5. Pre-commit checklist
 
