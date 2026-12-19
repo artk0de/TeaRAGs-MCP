@@ -378,6 +378,12 @@ export interface DocReferencingSectionRow {
   change: DocReferenceChange;
   /** The doc itself is part of the change — it may already be updated; re-read it before editing. */
   docInDiff?: true;
+  /**
+   * Set when the section cites a directory (`target`) the change adds a file
+   * to or deletes one from — its membership changed, not a cited file (bd
+   * tea-rags-mcp-bwilt).
+   */
+  via?: "directory membership";
 }
 
 /**

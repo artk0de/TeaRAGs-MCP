@@ -212,6 +212,16 @@ async function placeDirtySections(
     for (const { targetKey, stampedHash } of row.changedTargets) {
       const target = decodeDocTargetKey(targetKey);
       if (target === null) continue;
+      if (target.kind === "directory") {
+        // A directory's hash is its membership: whatever the stamp's origin, membership is what moved.
+        changedTargets.push({
+          kind: "directory",
+          relPath: target.relPath,
+          ...historicalCause(stampedHash),
+          cause: "directory membership changed",
+        });
+        continue;
+      }
       changedTargets.push({
         ...(target.kind === "symbol"
           ? { kind: "symbol", relPath: target.relPath, symbolId: target.symbolId }
