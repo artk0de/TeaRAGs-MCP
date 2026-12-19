@@ -129,9 +129,8 @@ guide, including the doctor command and orphan-collection workflows.
 
 Full table of all structured error codes returned by the MCP server.
 
-The `INFRA_KEV_*` codes are not listed here. They come from residual call
-resolution with Kev, which is experimental; its errors carry their own hint
-text. See [Kev: Model-Assisted Call Resolution](../config/kev-setup).
+The `INFRA_KEV_*` codes are not listed here: they belong to an experimental,
+undocumented feature that carries no particular value.
 
 | Code                                   | Class                        | HTTP | Message Template                                               | Hint Template                                                          |
 | -------------------------------------- | ---------------------------- | ---- | -------------------------------------------------------------- | ---------------------------------------------------------------------- |

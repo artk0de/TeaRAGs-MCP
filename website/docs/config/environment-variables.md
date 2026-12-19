@@ -148,14 +148,6 @@ project and replayed on later runs. See
 | `CODEGRAPH_CUSTOM_EXCLUDE`          | Comma-separated `.gitignore`-shaped patterns to exclude from the graph        | _(empty)_  |
 | `CODEGRAPH_AMBIGUOUS_RESOLVE_MODE`  | Short-name call resolution: `strict` (drop ambiguous) or `first` (pick first) | `strict`   |
 | `CODEGRAPH_TS_TYPECHECKER`          | TypeScript type checker for call resolution; `0` / `false` turns it off (see below) | on         |
-| `CODEGRAPH_RESIDUAL_KEV_URL`        | Kev base URL for residual call resolution; comma-separate several hosts (see [Kev setup](kev-setup)) | _(unset)_  |
-| `CODEGRAPH_RESIDUAL_KEV_THRESHOLD`  | Minimum Kev confidence for a pick to become an edge                          | `0.7`      |
-| `CODEGRAPH_RESIDUAL_CONCURRENCY`    | Residual requests in flight (one per enclosing method)                       | `16`       |
-| `CODEGRAPH_RESIDUAL_REQUEST_TIMEOUT_SEC` | Seconds one residual request may run; a timed-out group is retried once at the end of the pass | `300` |
-| `CODEGRAPH_RESIDUAL_MENU_LIMIT`     | Call sites with more candidates than this are not asked                      | `40`       |
-| `CODEGRAPH_RESIDUAL_MIN_MENU`      | Call sites with fewer candidates than this are neither asked nor given an edge | `1`        |
-| `CODEGRAPH_RESIDUAL_NONE_THRESHOLD` | Minimum confidence of a "none of these" answer for its site to count as external, out of the recall denominator | `0.8` |
-| `CODEGRAPH_RESIDUAL_VERDICT_RETENTION_DAYS` | Cached verdicts unseen this many days are dropped                    | `180`      |
 | `CODEGRAPH_RUST_DRIVER`             | Rust compiler call-site driver; `off` (also `0` / `false` / `no`) turns it off (see below) | on         |
 | `CODEGRAPH_RUST_DRIVER_PATH`        | Prebuilt `tea-rags-rustc-driver` binary, tried before every other discovery step | _(unset)_  |
 | `CODEGRAPH_RUST_DRIVER_JOBS`        | Parallel rustc processes of one driver run (`CARGO_BUILD_JOBS`)             | `max(1, cores / 2)` |
