@@ -31,9 +31,11 @@
 
 ## Gotchas
 
-- **Every database migration ships twice, and only the `.ts` twin reaches
-  production.** Each migration under `migration/database/migrations/` exists as
-  `NNN-name.ts` (SQL as an exported string) and a byte-twin `NNN-name.sql`.
+- **Every SQL database migration ships twice, and only the `.ts` twin reaches
+  production.** Each SQL migration under `migration/database/migrations/` exists
+  as `NNN-name.ts` (SQL as an exported string) and a byte-twin `NNN-name.sql`. A
+  procedural migration (`run` / `prepare`, bd tea-rags-mcp-bdnfu) has no SQL to
+  mirror, so it ships as the `.ts` alone and its ledger key is that `.ts` name.
   Production loads ONLY the `.ts`, through the hand-maintained
   `DATABASE_MIGRATIONS` array in `migrations/index.ts` (registration points for
   all five pipelines: `.claude/rules/migrations.md`). The `.sql` exists solely
