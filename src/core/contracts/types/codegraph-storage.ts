@@ -1937,6 +1937,14 @@ export interface DocReferenceSummary {
   brokenDocFiles: number;
 }
 
+/** Doc drift over live (non-archive) docs, for the prime line (bd tea-rags-mcp-ltqx3). */
+export interface DocDriftSummary {
+  dirtySections: number;
+  brokenReferences: number;
+  /** Distinct docs holding a dirty section or a broken reference. */
+  docs: number;
+}
+
 /**
  * One resolution key a doc's extraction read (bd tea-rags-mcp-2ni6t) — a
  * symbol-table or file-set lookup, e.g. `short\u0000perform` — with the digest

@@ -9,7 +9,7 @@ import {
   formatCollectionCatalogLine,
   formatCollectionCatalogMore,
   formatCollectionIdentityDriftLines,
-  formatDocReferencesLine,
+  formatDocDriftLine,
   formatIndexHolesLine,
   formatLlamaServerPoolHealthLine,
   formatOrphanCollectionsLine,
@@ -153,8 +153,8 @@ export function formatFullDigest(data: ProjectDigestData, now: Date): string {
     lines.push(formatIndexHolesLine(data.status.indexHoles.count));
   }
 
-  const docReferencesLine = formatDocReferencesLine(data.status.docReferences);
-  if (docReferencesLine) lines.push(docReferencesLine);
+  const docDriftLine = formatDocDriftLine(data.status.docDrift);
+  if (docDriftLine) lines.push(docDriftLine);
 
   const { languages, primaries } = languageSplit(data.metrics);
   if (languages.length > 1) {

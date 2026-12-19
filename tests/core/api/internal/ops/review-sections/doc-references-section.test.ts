@@ -535,3 +535,26 @@ describe("docReferencesSectionProvider — symbols the tree holds without a chun
     ]);
   });
 });
+
+describe("docReferencesSectionProvider — archive docs (bd tea-rags-mcp-ltqx3, spec decision 8)", () => {
+  it("leaves archive docs out of referencing and brokenIntroduced and counts them in counts.archived", async () => {
+    const plan = "docs/superpowers/plans/2026-01-01-old.md";
+    const spec = "docs/superpowers/specs/2026-01-01-old.md";
+    const result = await run(
+      makeContext({
+        files: ["src/foo.ts"],
+        addedRanges: { "src/foo.ts": [{ start: 3, end: 3 }] },
+        treeRows: { "src/foo.ts": [{ symbolId: "Foo", startLine: 1, endLine: 8 }] },
+        graphDb: fakeGraphDb({
+          edges: [edge({}), edge({ docRelPath: plan }), edge({ docRelPath: spec })],
+          symbols: [symbol("Foo", "src/foo.ts", 1, 20), symbol("Foo#bar", "src/foo.ts", 10, 20)],
+        }),
+      }),
+    );
+    expect(result.referencing.map((row) => row.docRelPath)).toEqual(["docs/guide.md"]);
+    expect(result.brokenIntroduced.map((row) => row.docRelPath)).toEqual(["docs/guide.md"]);
+    expect(result.counts.referencing).toBe(1);
+    expect(result.counts.brokenIntroduced).toBe(1);
+    expect(result.counts.archived).toBe(2);
+  });
+});

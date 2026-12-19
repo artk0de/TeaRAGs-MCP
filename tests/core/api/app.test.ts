@@ -405,6 +405,8 @@ describe("App interface", () => {
       tracePath: true,
       getNamingLexicon: true,
       getOntologyReport: true,
+      reviewDocs: true,
+      acknowledgeDocSections: true,
       findCoChanged: true,
       reviewChanges: true,
       resolveLanguageCapabilities: true,
@@ -415,7 +417,7 @@ describe("App interface", () => {
       createPathCollectionResolver: true,
       hasProvider: true,
     };
-    expect(Object.keys(_methods)).toHaveLength(45);
+    expect(Object.keys(_methods)).toHaveLength(47);
   });
 
   it("method return types are Promises (except getSchemaDescriptors)", () => {

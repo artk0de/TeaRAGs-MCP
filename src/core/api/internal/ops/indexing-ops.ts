@@ -72,6 +72,7 @@ import { advanceChunkSetStamp } from "../../../domains/maintenance/drift/index.j
 import type { CollectionFootprintPurger } from "../../../domains/maintenance/footprint/index.js";
 import { childEntriesOf } from "../../../domains/maintenance/registry/index.js";
 import type { WorktreeSeedBuildIdentity } from "../../../domains/maintenance/worktree/index.js";
+import { DOC_ARCHIVE_GLOBS } from "../../../domains/trajectory/codegraph/doc-references/index.js";
 import type { ResidualCalibrationReport } from "../../../domains/trajectory/codegraph/residual/residual-calibration.js";
 import type { ResidualPassMode, ResidualPassReport } from "../../../domains/trajectory/codegraph/residual/types.js";
 import { isDebug } from "../../../primitives/diagnostics/index.js";
@@ -454,6 +455,8 @@ export class IndexingOps {
       deps.residualResolution?.thresholds,
       deps.rustcDriverPresence,
       deps.projectAliasForPath,
+      // The prime doc drift line counts live docs only (bd tea-rags-mcp-ltqx3).
+      DOC_ARCHIVE_GLOBS,
     );
     this.languageVersionStamper = deps.languageVersionStamper;
     this.codegraphEnabledStamper = deps.codegraphEnabledStamper;

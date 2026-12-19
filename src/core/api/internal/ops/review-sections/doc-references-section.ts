@@ -29,6 +29,7 @@ import type {
 import {
   createDocReferenceResolver,
   extractSectionReferences,
+  isArchiveDoc,
   type DocReferenceResolver,
   type DocSymbolEntry,
 } from "../../../../domains/trajectory/codegraph/doc-references/index.js";
@@ -111,7 +112,17 @@ export const docReferencesSectionProvider: ReviewSectionProvider = {
       symbolChanges,
       notJudged,
     );
-    const removedBroken: DocBrokenIntroducedRow[] = referencing.rows
+    // Archive docs are dated records, not guidance (spec decision 1): counted, never listed.
+    const archived = new Set<string>();
+    const live = <Row extends { docRelPath: string; startLine: number }>(rows: readonly Row[]): Row[] =>
+      rows.filter((row) => {
+        if (!isArchiveDoc(row.docRelPath)) return true;
+        archived.add(`${row.docRelPath}\u0000${row.startLine}`);
+        return false;
+      });
+    const liveReferencing = live(referencing.rows);
+    const referencingTotal = referencing.total - (referencing.rows.length - liveReferencing.length);
+    const removedBroken: DocBrokenIntroducedRow[] = liveReferencing
       .filter((row) => row.change === "removed")
       .map((row) => ({
         docRelPath: row.docRelPath,
@@ -125,19 +136,20 @@ export const docReferencesSectionProvider: ReviewSectionProvider = {
       }));
     // A removed target the re-extraction also sees broken is reported once, as targetRemoved.
     const removedKeys = new Set(removedBroken.map(docBrokenKey));
-    const broken = [...reextracted.broken.filter((row) => !removedKeys.has(docBrokenKey(row))), ...removedBroken];
-    const keptReferencing = referencing.rows.slice(0, ROW_CAP).map(({ kind: _kind, ...row }) => row);
+    const broken = live([...reextracted.broken.filter((row) => !removedKeys.has(docBrokenKey(row))), ...removedBroken]);
+    const keptReferencing = liveReferencing.slice(0, ROW_CAP).map(({ kind: _kind, ...row }) => row);
     const keptBroken = broken.slice(0, ROW_CAP);
-    const truncated = referencing.total - keptReferencing.length + (broken.length - keptBroken.length);
+    const truncated = referencingTotal - keptReferencing.length + (broken.length - keptBroken.length);
     return {
       referencing: keptReferencing,
       brokenIntroduced: keptBroken,
       counts: {
-        referencing: referencing.total,
+        referencing: referencingTotal,
         brokenIntroduced: broken.length,
         changedSymbols: symbolChanges.changed.size,
         removedSymbols: symbolChanges.removed.size,
         reextractedDocs: reextracted.docs,
+        archived: archived.size,
       },
       ...(truncated > 0 ? { truncated } : {}),
       ...(notJudged.length > 0 ? { notJudged } : {}),
@@ -167,7 +179,14 @@ function emptyPayload(): DocReferencesSectionPayload {
   return {
     referencing: [],
     brokenIntroduced: [],
-    counts: { referencing: 0, brokenIntroduced: 0, changedSymbols: 0, removedSymbols: 0, reextractedDocs: 0 },
+    counts: {
+      referencing: 0,
+      brokenIntroduced: 0,
+      changedSymbols: 0,
+      removedSymbols: 0,
+      reextractedDocs: 0,
+      archived: 0,
+    },
   };
 }
 

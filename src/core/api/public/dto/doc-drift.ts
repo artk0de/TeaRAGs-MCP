@@ -1,0 +1,78 @@
+/**
+ * Doc drift audit DTOs — `review_docs` and `acknowledge_doc_sections` (bd
+ * tea-rags-mcp-ltqx3, spec decisions 6 and 7).
+ *
+ * - `dirty` — doc sections whose cited code changed since the section was
+ *   last written or acknowledged, one row per section;
+ * - `broken` — stored broken references, grouped by doc;
+ * - `unlinked` — docs with no edge to code.
+ *
+ * Archive docs (`docs/superpowers/plans/**`, `docs/superpowers/specs/**`) are
+ * left out unless `includeArchive` is set.
+ */
+
+import type { DocBrokenReferenceGroup, UnlinkedDocRow } from "../../../contracts/types/codegraph-storage.js";
+import type { EmptyAnswerExplanation } from "../../../contracts/types/empty-answer.js";
+
+export type { DocBrokenReferenceGroup, UnlinkedDocRow } from "../../../contracts/types/codegraph-storage.js";
+
+/** A kind of doc drift `review_docs` lists. */
+export type DocDriftKind = "dirty" | "broken" | "unlinked";
+
+interface DocDriftAddressing {
+  /** Project alias from the collection registry — RECOMMENDED. */
+  project?: string;
+  /** Explicit Qdrant collection name — highest priority. */
+  collection?: string;
+  /** Filesystem path to the indexed codebase — backward-compat fallback. */
+  path?: string;
+}
+
+export interface ReviewDocsRequest extends DocDriftAddressing {
+  /** Kinds to list; default all three. */
+  kinds?: DocDriftKind[];
+  /** Glob over the doc path. */
+  pathPattern?: string;
+  /** Include archive docs; default false. */
+  includeArchive?: boolean;
+  /** Rows per kind; default 20. */
+  limit?: number;
+  offset?: number;
+}
+
+/** One dirty section: identity, line range, and each cited target that changed. */
+export interface DocDriftSection {
+  docRelPath: string;
+  headingPath: string[];
+  /** Separates sections with the same heading path in one doc; pass it back to acknowledge. */
+  ordinal: number;
+  /** The section's lines from its stored edges; absent when no edge places it. */
+  startLine?: number;
+  endLine?: number;
+  changedTargets: { kind: "symbol" | "file"; relPath: string; symbolId?: string }[];
+}
+
+/** One kind's page: `truncated` when the page is short of `total`. */
+export interface DocDriftPage<Row> {
+  rows: Row[];
+  total: number;
+  truncated: boolean;
+}
+
+export interface DocDriftReport {
+  dirty?: DocDriftPage<DocDriftSection>;
+  /** `total` counts docs. */
+  broken?: DocDriftPage<DocBrokenReferenceGroup>;
+  unlinked?: DocDriftPage<UnlinkedDocRow>;
+  /** The addressed collection holds no doc drift of its own (a docs child) — names where it lives. */
+  empty?: EmptyAnswerExplanation;
+}
+
+export interface AcknowledgeDocSectionsRequest extends DocDriftAddressing {
+  sections: { docRelPath: string; headingPath: string[]; ordinal?: number }[];
+}
+
+export interface AcknowledgeDocSectionsResult {
+  sections: number;
+  stamps: number;
+}

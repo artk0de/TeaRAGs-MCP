@@ -1,0 +1,88 @@
+/**
+ * Doc drift MCP tools (bd tea-rags-mcp-ltqx3, spec decisions 6 and 7):
+ * `review_docs` lists stored doc drift, `acknowledge_doc_sections` re-stamps
+ * sections a reader confirmed still hold. Query and command are separate tools.
+ * Registered under the codegraph provider gate: the drift lives in the
+ * codegraph DB. How to act on the answer lives in the overview resource.
+ */
+
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
+
+import {
+  CODEGRAPH_SYMBOLS_PROVIDER_KEY,
+  type AcknowledgeDocSectionsRequest,
+  type App,
+  type ReviewDocsRequest,
+} from "../public/index.js";
+import { collectionPathFields } from "./codegraph.js";
+import { formatMcpResponse, type McpToolResult } from "./format.js";
+import type { RegisterToolFn } from "./middleware/error-handler.js";
+import type { ResponseRowsPolicy } from "./response-budget.js";
+
+const REVIEW_DOCS_ROWS: ResponseRowsPolicy = {
+  rows: ["dirty.rows", "broken.rows", "unlinked.rows"],
+  narrowing: ["kinds", "pathPattern", "limit"],
+};
+
+const ReviewDocsInputSchema = z.object({
+  ...collectionPathFields(),
+  kinds: z
+    .array(z.enum(["dirty", "broken", "unlinked"]))
+    .min(1)
+    .optional()
+    .describe("Default all: dirty = cited code changed, broken = unresolved refs, unlinked = no code edge."),
+  pathPattern: z.string().optional().describe("Glob over the doc path."),
+  includeArchive: z.boolean().optional().describe("Include docs/superpowers/{plans,specs}; default false."),
+  limit: z.number().int().min(1).max(200).optional().describe("Rows per kind; default 20."),
+  offset: z.number().int().min(0).optional(),
+});
+
+const AcknowledgeDocSectionsInputSchema = z.object({
+  ...collectionPathFields(),
+  sections: z
+    .array(
+      z.object({
+        docRelPath: z.string().min(1),
+        headingPath: z.array(z.string()),
+        ordinal: z.number().int().min(0).optional().describe("From review_docs; omitted = every same-heading section."),
+      }),
+    )
+    .min(1)
+    .describe("Sections from review_docs dirty rows; an unknown one refuses the whole call."),
+});
+
+export function registerDocDriftTools(server: McpServer, deps: { app: App; register: RegisterToolFn }): void {
+  if (!deps.app.hasProvider(CODEGRAPH_SYMBOLS_PROVIDER_KEY)) return;
+
+  deps.register(
+    server,
+    "review_docs",
+    {
+      title: "Review Docs",
+      description:
+        "Doc drift audit from the codegraph: dirty doc sections (cited code changed since written or " +
+        "acknowledged), stored broken references, docs linking no code. Per kind {rows,total,truncated}.",
+      inputSchema: ReviewDocsInputSchema,
+      annotations: { readOnlyHint: true, idempotentHint: true },
+      responseRows: REVIEW_DOCS_ROWS,
+    },
+    async (request: unknown): Promise<McpToolResult> =>
+      formatMcpResponse(await deps.app.reviewDocs(request as ReviewDocsRequest)),
+  );
+
+  deps.register(
+    server,
+    "acknowledge_doc_sections",
+    {
+      title: "Acknowledge Doc Sections",
+      description:
+        "Mark doc sections current after checking them against their cited code: re-stamps each with " +
+        "the targets' current hashes. Returns {sections, stamps}.",
+      inputSchema: AcknowledgeDocSectionsInputSchema,
+      annotations: { readOnlyHint: false, idempotentHint: true, destructiveHint: false },
+    },
+    async (request: unknown): Promise<McpToolResult> =>
+      formatMcpResponse(await deps.app.acknowledgeDocSections(request as AcknowledgeDocSectionsRequest)),
+  );
+}

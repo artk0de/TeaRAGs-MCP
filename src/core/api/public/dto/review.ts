@@ -422,6 +422,8 @@ export interface DocReferencesSectionPayload {
     removedSymbols: number;
     /** Changed markdown files re-extracted from the tree. */
     reextractedDocs: number;
+    /** Archive doc sections (plans, specs) left out of both lists (bd tea-rags-mcp-ltqx3). */
+    archived: number;
   };
   /** Rows past the caps — counted, not listed. */
   truncated?: number;

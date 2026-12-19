@@ -89,6 +89,7 @@ export type { ReviewFacadeDeps } from "./internal/facades/review-facade.js";
 // construction lives inside composeAppOps.
 export type { CollectionOps } from "./internal/ops/collection-ops.js";
 export type { DocumentOps } from "./internal/ops/document-ops.js";
+export { DocDriftQuery } from "./internal/ops/doc-drift-ops.js";
 export { NamingLexiconOps } from "./internal/ops/naming-lexicon-ops.js";
 export { OntologyReportOps, ontologyLanguageProfiles } from "./internal/ops/ontology-report-ops.js";
 export { ProjectCollectionsIndexOps } from "./internal/ops/project-collections-index-ops.js";

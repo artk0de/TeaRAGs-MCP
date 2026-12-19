@@ -263,6 +263,61 @@ describe("StatusModule", () => {
         expect(status.docReferences).toEqual(expected);
       });
 
+      // bd tea-rags-mcp-ltqx3 — the prime doc drift line counts live docs: the
+      // reads leave the archive globs out, and docs count once across kinds.
+      it("surfaces the live-doc drift summary, read with the archive excluded", async () => {
+        await createTestFile(codebaseDir, "calc.ts", "export function run(): number {\n  return 1;\n}\n");
+        await ingest.indexCodebase(codebaseDir);
+        const excluded: string[][] = [];
+        const section = (docRelPath: string) => ({
+          docRelPath,
+          headingPath: ["A"],
+          sectionOrdinal: 0,
+          changedTargets: [],
+        });
+        const reference = (docRelPath: string) => ({
+          docRelPath,
+          sectionStart: 1,
+          sectionEnd: 2,
+          headingPath: ["A"],
+          kind: "link",
+          mention: "x.ts",
+        });
+        (ingest as any).indexingOps.status.codegraphPool = {
+          listCollectionDbNames: () => ["code_cg_v1"],
+          acquireReader: async () => ({
+            graphDb: {
+              getRunStats: async () => [],
+              getEdgeKindDistribution: async () => [],
+              listDirtyDocSections: async (filter: { excludeGlobs: string[] }) => {
+                excluded.push(filter.excludeGlobs);
+                return { rows: [section("docs/a.md"), section("docs/a.md"), section("docs/b.md")], total: 3 };
+              },
+              listStoredBrokenDocReferences: async (filter: { excludeGlobs: string[] }) => {
+                excluded.push(filter.excludeGlobs);
+                const refs = [reference("docs/b.md"), reference("docs/b.md")];
+                return {
+                  rows: [
+                    { docRelPath: "docs/b.md", references: refs },
+                    { docRelPath: "docs/c.md", references: [reference("docs/c.md")] },
+                  ],
+                  total: 2,
+                };
+              },
+              close: async () => undefined,
+            },
+          }),
+        };
+
+        const status = await ingest.getIndexStatus(codebaseDir);
+
+        expect(status.docDrift).toEqual({ dirtySections: 3, brokenReferences: 3, docs: 3 });
+        expect(excluded).toEqual([
+          ["docs/superpowers/plans/**", "docs/superpowers/specs/**"],
+          ["docs/superpowers/plans/**", "docs/superpowers/specs/**"],
+        ]);
+      });
+
       // bd tea-rags-mcp-hjbow.9 — a driver installed after the last codegraph
       // run is reported at read time, without an index run.
       it("reports installed-pending with the recompute hint when the driver appeared after the run", async () => {

@@ -65,6 +65,7 @@ import {
   defaultEnrichmentWorkerMemoryLimitMb,
   DefaultSymbolIdComposer,
   detectLanguage,
+  DocDriftQuery,
   enrichmentAlgorithmVersions,
   EnvDriftMonitor,
   ExploreFacade,
@@ -1654,7 +1655,7 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
   const composition = await wireComposition(zodConfig, codegraphContext?.deps);
   manifestLanguages.factory = composition.languageFactory;
 
-  const { tracePathOps, ontologyReportOps } = createCodegraphOpsSection({
+  const { tracePathOps, ontologyReportOps, docDriftQuery } = createCodegraphOpsSection({
     codegraphContext,
     infra,
     composition,
@@ -1762,6 +1763,7 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
     namingLexiconOps,
     reviewFacade,
     ontologyReportOps,
+    docDriftQuery,
     codegraphPool: codegraphContext?.pool,
     registeredProviderKeys: new Set(composition.registry.getRegisteredKeys()),
   });
@@ -2072,6 +2074,7 @@ function createWorkingTreeSection(deps: WorkingTreeSectionDeps): WorkingTreeSect
 interface CodegraphOpsSection {
   tracePathOps: TracePathOps | undefined;
   ontologyReportOps: OntologyReportOps | undefined;
+  docDriftQuery: DocDriftQuery | undefined;
 }
 
 /**
@@ -2134,7 +2137,17 @@ function createCodegraphOpsSection(deps: {
         indexExists,
       })
     : undefined;
-  return { tracePathOps, ontologyReportOps };
+  // review_docs / acknowledge_doc_sections (bd tea-rags-mcp-ltqx3): the stored
+  // doc drift lives in the codegraph DB, so the query exists only when it is wired.
+  const docDriftQuery = codegraphContext
+    ? new DocDriftQuery({
+        pool: codegraphContext.pool,
+        collectionRegistry,
+        resolveActiveCollection,
+        indexExists,
+      })
+    : undefined;
+  return { tracePathOps, ontologyReportOps, docDriftQuery };
 }
 
 /**

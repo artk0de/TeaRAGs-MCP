@@ -168,6 +168,19 @@ export type {
 } from "./ontology.js";
 
 export type {
+  // Doc drift audit (review_docs, acknowledge_doc_sections)
+  AcknowledgeDocSectionsRequest,
+  AcknowledgeDocSectionsResult,
+  DocBrokenReferenceGroup,
+  DocDriftKind,
+  DocDriftPage,
+  DocDriftReport,
+  DocDriftSection,
+  ReviewDocsRequest,
+  UnlinkedDocRow,
+} from "./doc-drift.js";
+
+export type {
   // Diff-scoped review (review_changes)
   CohesionSectionPayload,
   CohesionSectionResult,

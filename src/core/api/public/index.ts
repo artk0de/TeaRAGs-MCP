@@ -150,6 +150,12 @@ export type {
   GetOntologyReportRequest,
   GetOntologyReportResponse,
   OntologyReportSectionName,
+  // Doc drift audit DTOs (review_docs, acknowledge_doc_sections)
+  AcknowledgeDocSectionsRequest,
+  AcknowledgeDocSectionsResult,
+  DocDriftKind,
+  DocDriftReport,
+  ReviewDocsRequest,
   // Diff-scoped review DTOs (review_changes)
   ReviewChangesRequest,
   ReviewChangesResult,

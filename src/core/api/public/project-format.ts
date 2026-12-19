@@ -3,7 +3,7 @@ import {
   formatEmbeddingIdentityDriftLine,
   type EmbeddingIdentityDriftTarget,
 } from "../../contracts/embedding-identity-drift.js";
-import type { DocReferenceSummary } from "../../contracts/types/codegraph-storage.js";
+import type { DocDriftSummary } from "../../contracts/types/codegraph-storage.js";
 import {
   DEFAULT_MAIN_COLLECTION_DESCRIPTION,
   MAIN_COLLECTION_NAME,
@@ -52,10 +52,16 @@ export function formatOrphanCollectionsLine(names: readonly string[], alias: str
   return `orphan collections ${names.join(", ")} — Run: tea-rags collections remove ${alias} <name>`;
 }
 
-/** Broken doc references on one line — prime's digest form (bd kv08a T6); undefined when none. */
-export function formatDocReferencesLine(summary: DocReferenceSummary | undefined): string | undefined {
-  if (summary === undefined || summary.broken <= 0) return undefined;
-  return `doc references: ${summary.broken} broken in ${summary.brokenDocFiles} docs — review_changes(sections:["docReferences"])`;
+/**
+ * Live-doc drift on one line — prime's digest form (bd tea-rags-mcp-ltqx3,
+ * u7u5o: it names `review_docs`, the tool that lists stored drift); undefined
+ * when every count is zero.
+ */
+export function formatDocDriftLine(summary: DocDriftSummary | undefined): string | undefined {
+  if (summary === undefined) return undefined;
+  const { dirtySections, brokenReferences, docs } = summary;
+  if (dirtySections <= 0 && brokenReferences <= 0 && docs <= 0) return undefined;
+  return `doc drift: ${dirtySections} dirty sections, ${brokenReferences} broken refs in ${docs} docs — review_docs`;
 }
 
 /** A routing stamp differs from the current declarations: the project's reindex re-routes it. */

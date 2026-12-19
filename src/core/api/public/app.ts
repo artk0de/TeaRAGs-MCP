@@ -27,11 +27,14 @@ import type {
   RegistryLookup,
 } from "../../contracts/types/registry.js";
 import type {
+  AcknowledgeDocSectionsRequest,
+  AcknowledgeDocSectionsResult,
   AddDocumentsRequest,
   CollectionInfo,
   CollectionMemoryMetrics,
   CreateCollectionRequest,
   DeleteDocumentsRequest,
+  DocDriftReport,
   EnrichmentProgressCallback,
   ExploreCodeRequest,
   ExploreResponse,
@@ -72,6 +75,7 @@ import type {
   RankChunksRequest,
   ReviewChangesRequest,
   ReviewChangesResult,
+  ReviewDocsRequest,
   ReviewSectionId,
   SemanticSearchRequest,
   TracePathRequest,
@@ -185,6 +189,10 @@ export interface App {
   getNamingLexicon: (request: NamingLexiconRequest) => Promise<NamingLexiconResult>;
   /** Naming ontology audit (bd tea-rags-mcp-4p3sb.20) — synonyms, homonyms, outliers, symbol collisions. */
   getOntologyReport: (request: GetOntologyReportRequest) => Promise<GetOntologyReportResponse>;
+  /** Doc drift audit (bd tea-rags-mcp-ltqx3) — dirty sections, stored broken refs, unlinked docs (→ internal/ops/doc-drift-ops). */
+  reviewDocs: (request: ReviewDocsRequest) => Promise<DocDriftReport>;
+  /** Re-stamp named doc sections with their targets' current hashes; an unknown section refuses the call. */
+  acknowledgeDocSections: (request: AcknowledgeDocSectionsRequest) => Promise<AcknowledgeDocSectionsResult>;
   /** Co-change partners (bd tea-rags-mcp-l1ot.1) — the temporal sub-graph: which files historically changed together. */
   findCoChanged: (request: FindCoChangedRequest) => Promise<FindCoChangedResult>;
   /**

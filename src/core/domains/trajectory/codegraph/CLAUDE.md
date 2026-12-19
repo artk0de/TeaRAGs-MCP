@@ -516,6 +516,20 @@
   filesystem. The `cg_doc_*` tables carry no secondary index (per-file
   delete+insert churn drifted a non-unique ART index, bd tea-rags-mcp-m7png).
 
+- **Doc drift stamps are written only by extraction, and a write without them
+  erases them.** A section's stamps (`cg_doc_section_stamps`, bd
+  tea-rags-mcp-ltqx3) say which hash of each cited target it was last written or
+  acknowledged against; `review_docs` reads a stamp differing from the current
+  target hash as dirty. A `DocReferenceFileWrite` with no `sectionStamps`
+  deletes the doc's stamps, so every re-extraction passes the carry-over
+  `stampDocSections` computes — keyed on the section's text hash, so a
+  re-extraction caused by a symbol delta or an edit elsewhere in the doc keeps
+  an unchanged section's stamps and never clears its drift. `DocTargetHashes`
+  refreshes the target hashes BEFORE stamping, or a new or edited section is
+  stamped against a stale hash and reads dirty at once. A removed target has no
+  current hash: its section is broken, never dirty. A change to what a stamp
+  means needs a `DOC_REFERENCE_REVISION` bump, so stored docs re-stamp once.
+
 - **Co-change counts per author burst, never per session union.** A bundle is
   one commit; `bundleCochangeCommits` tags it with its burst (one author
   identity's commits less than W apart) and every count — the extractor's

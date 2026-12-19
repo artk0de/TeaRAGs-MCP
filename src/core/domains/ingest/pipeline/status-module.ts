@@ -25,7 +25,7 @@ import {
   type RustcDriverStatusRecord,
 } from "../../../contracts/rustc-driver-status.js";
 import type { GraphDbClientPoolPort } from "../../../contracts/types/codegraph-pool.js";
-import type { DocReferenceSummary } from "../../../contracts/types/codegraph-storage.js";
+import type { DocDriftSummary, DocReferenceSummary } from "../../../contracts/types/codegraph-storage.js";
 import type {
   EdgeKindCount,
   GraphDbClient,
@@ -303,6 +303,33 @@ async function readRustcDriverStatusSafely(
  * The doc reference summary (bd kv08a T6); undefined when the read fails — an
  * old DB without the doc-reference tables must not break status.
  */
+/**
+ * Doc drift over the docs outside `excludeGlobs` (bd tea-rags-mcp-ltqx3): dirty
+ * sections, broken references, and the docs holding either, counted once.
+ * Undefined when the graph cannot answer (a database built before the drift
+ * tables), so status never breaks on it.
+ */
+async function readDocDriftSummarySafely(
+  graphDb: Pick<GraphDbClient, "listDirtyDocSections" | "listStoredBrokenDocReferences">,
+  excludeGlobs: readonly string[],
+): Promise<DocDriftSummary | undefined> {
+  const filter = { excludeGlobs: [...excludeGlobs], limit: Number.MAX_SAFE_INTEGER, offset: 0 };
+  try {
+    const [dirty, broken] = await Promise.all([
+      graphDb.listDirtyDocSections(filter),
+      graphDb.listStoredBrokenDocReferences(filter),
+    ]);
+    const docs = new Set([...dirty.rows.map((r) => r.docRelPath), ...broken.rows.map((g) => g.docRelPath)]);
+    return {
+      dirtySections: dirty.total,
+      brokenReferences: broken.rows.reduce((sum, group) => sum + group.references.length, 0),
+      docs: docs.size,
+    };
+  } catch {
+    return undefined;
+  }
+}
+
 async function readDocReferenceSummarySafely(
   graphDb: Pick<GraphDbClient, "docReferenceSummary">,
 ): Promise<DocReferenceSummary | undefined> {
@@ -578,6 +605,12 @@ export class StatusModule {
     private readonly rustcDriverPresence?: RustcDriverPresenceProbe,
     /** The registered project alias of an indexed path, for the recompute command. Absent → the path. */
     private readonly projectAliasForPath?: (absolutePath: string) => string | undefined,
+    /**
+     * Doc path globs the doc drift summary leaves out — the doc archive, owned
+     * by the doc-reference trajectory and supplied by IndexingOps (bd
+     * tea-rags-mcp-ltqx3). Empty → every doc counts.
+     */
+    private readonly docArchiveGlobs: readonly string[] = [],
   ) {}
 
   /**
@@ -600,14 +633,16 @@ export class StatusModule {
     codegraphResolve?: CodegraphResolveSummary;
     rustcDriver?: RustcDriverStatus;
     docReferences?: DocReferenceSummary;
+    docDrift?: DocDriftSummary;
   }> {
     const report = await this.withCodegraphReader(collection, async (graphDb) => {
-      const [runStatsRows, edgeCounts, modelCounts, rustcDriver, docReferences] = await Promise.all([
+      const [runStatsRows, edgeCounts, modelCounts, rustcDriver, docReferences, docDrift] = await Promise.all([
         graphDb.getRunStats(),
         graphDb.getEdgeKindDistribution(),
         readModelResolvedSites(graphDb, this.residualThresholds),
         readRustcDriverStatusSafely(graphDb),
         readDocReferenceSummarySafely(graphDb),
+        readDocDriftSummarySafely(graphDb, this.docArchiveGlobs),
       ]);
       const codegraphResolve = summarizeCodegraphResolve(runStatsRows, edgeCounts, {
         counts: modelCounts,
@@ -619,6 +654,7 @@ export class StatusModule {
           ? {}
           : { rustcDriver: this.liveRustcDriverStatus(rustcDriver.status, indexedPath) }),
         ...(docReferences === undefined ? {} : { docReferences }),
+        ...(docDrift === undefined ? {} : { docDrift }),
       };
     });
     return report ?? {};

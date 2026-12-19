@@ -146,6 +146,13 @@ Default false; rank_chunks default true (analytics — false to include code).
   offset pages either mode; `truncated.next` = the next-page call, run verbatim.
 - find_cycles pathPattern: cycle kept if ≥1 member resolves to matching file → cross-boundary cycles retained.
 - trace_path fromPath / toPath: top-level symbols share bare ids; omitted → trace from all, candidates as namesakes.
+- review_docs: stored doc drift. `dirty` row = one section (docRelPath, headingPath, ordinal, startLine/endLine,
+  changedTargets {kind, relPath, symbolId?}) whose cited code changed since it was written or acknowledged;
+  `broken` = stored unresolved refs grouped by doc (`total` counts docs); `unlinked` = docs with no code edge.
+  Archive (`docs/superpowers/{plans,specs}/**`) left out unless includeArchive. Read the section against its
+  targets, then edit the doc (an edit re-stamps it) or call acknowledge_doc_sections with the same
+  {docRelPath, headingPath, ordinal}; one unknown section refuses the whole call, nothing written. A docs
+  sub-collection answers `empty {reason: notBuilt, inCollection: main}`.
 
 ### Indexing / collections
 - index_codebase seedFromWorktree: sibling git worktree of same repo, same model + settings → clone its index,

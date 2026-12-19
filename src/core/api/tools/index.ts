@@ -11,6 +11,7 @@ import type { App, McpAutoUpdateTrigger, SchemaBuilderPort } from "../public/ind
 import { registerCodeTools } from "./code.js";
 import { registerCodegraphTools } from "./codegraph.js";
 import { registerCollectionTools } from "./collection.js";
+import { registerDocDriftTools } from "./doc-drift.js";
 import { registerDocumentTools } from "./document.js";
 import { registerSearchTools } from "./explore.js";
 import { registerProjectTools } from "./list-projects.js";
@@ -54,6 +55,7 @@ export function registerAllTools(server: McpServer, deps: ToolDependencies): voi
   registerCodeTools(server, { app: deps.app, schemaBuilder: deps.schemaBuilder, register });
   registerCodegraphTools(server, { app: deps.app, schemaBuilder: deps.schemaBuilder, register });
   registerReviewChangesTool(server, { app: deps.app, register });
+  registerDocDriftTools(server, { app: deps.app, register });
   // EXPERIMENTAL, hidden: `locate` was measured ineffective in the 2026-10-27
   // spike (Codex TD-93238). Absent from tools/list unless bootstrap passes
   // `experimentalLocate` (EXPERIMENTAL_LOCATE_ENABLE). Not covered by plugin guidance.

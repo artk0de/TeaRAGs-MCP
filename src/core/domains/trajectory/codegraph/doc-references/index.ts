@@ -1,3 +1,4 @@
+export { DOC_ARCHIVE_GLOBS, isArchiveDoc } from "./archive.js";
 export {
   acceptDocReference,
   docLocalityRoot,

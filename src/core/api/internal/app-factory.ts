@@ -69,6 +69,7 @@ import type { GraphFacade } from "./facades/graph-facade.js";
 import type { IngestFacade } from "./facades/ingest-facade.js";
 import type { ReviewFacade } from "./facades/review-facade.js";
 import type { CollectionOps } from "./ops/collection-ops.js";
+import { DocDriftQuery } from "./ops/doc-drift-ops.js";
 import type { DocumentOps } from "./ops/document-ops.js";
 import type { NamingLexiconOps } from "./ops/naming-lexicon-ops.js";
 import type { OntologyReportOps } from "./ops/ontology-report-ops.js";
@@ -164,6 +165,8 @@ export interface AppDeps {
   namingLexiconOps?: NamingLexiconOps;
   /** Optional — present when codegraph is wired (built in bootstrap alongside graphFacade). */
   ontologyReportOps?: OntologyReportOps;
+  /** Optional — present when codegraph is wired; absent → empty audit, refused acknowledgement. */
+  docDriftQuery?: DocDriftQuery;
   /**
    * The diff-scoped review facade (bd tea-rags-mcp-89k7k.1.4). Built in
    * bootstrap beside `namingLexiconOps` — the review's naming section shares
@@ -355,6 +358,9 @@ export function createApp(deps: AppDeps): App {
       deps.namingLexiconOps ? deps.namingLexiconOps.getNamingLexicon(req) : { scope: "", byType: [], names: [] },
     getOntologyReport: async (req) =>
       deps.ontologyReportOps ? deps.ontologyReportOps.report(req) : emptyOntologyReport(req),
+    reviewDocs: async (req) => (deps.docDriftQuery ? deps.docDriftQuery.reviewDocs(req) : DocDriftQuery.empty(req)),
+    acknowledgeDocSections: async (req) =>
+      deps.docDriftQuery ? deps.docDriftQuery.acknowledgeDocSections(req) : DocDriftQuery.refuse(req),
     findCoChanged: async (req) => (deps.graphFacade ? deps.graphFacade.findCoChanged(req) : emptyCochangeResult(req)),
     reviewChanges: async (req) =>
       deps.reviewFacade ? deps.reviewFacade.reviewChanges(req) : emptyReviewChangesResult(req),
