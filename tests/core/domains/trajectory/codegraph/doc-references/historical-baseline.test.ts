@@ -127,6 +127,7 @@ function scriptedHistory(
       calls.lastCommits++;
       return new Map(Object.entries(lastCommits));
     },
+    lastMembershipChangeByDirectory: async () => new Map(),
     blameLines: async (relPath) => {
       calls.blames.push(relPath);
       return blames[relPath];
