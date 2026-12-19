@@ -37,7 +37,10 @@
   although its content did not change** (bd tea-rags-mcp-52wk3.10). Both
   pipelines read the run's declared test files once, before change detection
   (`BaseIndexingPipeline#installRunDeclaredTestFiles`), and persist them in the
-  snapshot's `meta.json` with the seal.
+  snapshot's `meta.json` with the seal. The set is read over the project's
+  ADMITTED files and installed whole — a declaring file may sit in another
+  collection than the file it declares — while the snapshot records only the
+  part routed to this run's collection (bd tea-rags-mcp-fl2q.2).
   `ReindexPipeline#invalidateDeclaredTestFileFlips` marks the symmetric
   difference against the set the loaded snapshot recorded stale through
   `ParallelFileSynchronizer#invalidateEntries`, beside the scoped force;
@@ -48,9 +51,10 @@
   provider context's root, recovery with each point's `codebasePath`, the
   codegraph exclusion with the call's root — so two projects indexed in one
   process never share a set. The enrichment worker pool forwards the root's set
-  in every call envelope (`EnrichmentCallRequest.declaredTestFiles`), and the
-  worker installs it under `request.root` before the call. Why: `payload.isTest`
-  and `skippedAs` are per point, so when `lib.rs` gains or loses
+  in every call envelope (the `declaredTestFiles` field of
+  `EnrichmentCallRequest`, filled by `buildCallRequest`), and the worker
+  installs it under `request.root` before the call. Why: `payload.isTest` and
+  `skippedAs` are per point, so when `lib.rs` gains or loses
   `#[cfg(test)] mod testutil;` the unchanged `testutil.rs` would keep its old
   classification forever.
 - **Every early return of `ReindexPipeline#reindexChanges` owes the providers'

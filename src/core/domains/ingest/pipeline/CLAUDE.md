@@ -27,16 +27,17 @@
   sees.** `ChunkPipeline#applyThroughputDecision` sets the accumulator to the
   SMALLER of the tuner's size and `AdaptiveBatchSizer` (Qdrant yellow) and sets
   `WorkerPool#setConcurrency`. A provider that halves a failing batch internally
-  still returns success, so the failure reaches the tuner only through
-  `EmbeddingProvider.observeServerBatchFailures`, attached in
-  `ChunkPipeline#start` and detached on shutdown; a quarantinable batch
-  rejection whose bisection quarantines nothing is fed as a failure too. While
-  an observer is attached `OllamaEmbeddings` keeps no run-long ceiling of its
-  own — the tuner owns stickiness and recovery. `EMBEDDING_TUNE_STATIC` builds
-  no tuner (`BaseIndexingPipeline#createThroughputTuner`), which restores the
-  adapter's own ceiling. Transport-level endpoint failures reach the pipeline
-  through `EmbeddingProvider.observeEndpointFailures` (attached even without a
-  tuner, logged as `EMBED_ENDPOINT_FAILURE`) and feed
+  still returns success, so the failure reaches the tuner only through the
+  provider's optional `observeServerBatchFailures` hook (declared on
+  `EmbeddingProvider`), attached in `ChunkPipeline#start` and detached on
+  shutdown; a quarantinable batch rejection whose bisection quarantines nothing
+  is fed as a failure too. While an observer is attached `OllamaEmbeddings`
+  keeps no run-long ceiling of its own — the tuner owns stickiness and recovery.
+  `EMBEDDING_TUNE_STATIC` builds no tuner
+  (`BaseIndexingPipeline#createThroughputTuner`), which restores the adapter's
+  own ceiling. Transport-level endpoint failures reach the pipeline through the
+  optional `observeEndpointFailures` hook (attached even without a tuner, logged
+  as `EMBED_ENDPOINT_FAILURE`) and feed
   `EmbeddingThroughputTuner#noteEndpointFailure` (taint only, never a size
   downshift); size failures are logged with their server cause as
   `EMBED_SERVER_BATCH_FAILURE`. Why: two independent "sticky" sizes on one batch
@@ -45,16 +46,16 @@
 - **The tuner keys on embedding IDENTITY and holds its concurrency climb while
   the producer starves.** `ChunkPipeline#currentEmbeddingEndpoint` builds the
   key from `getProviderName`, the endpoint a fan-out provider reports through
-  `EmbeddingProvider.getThroughputTuneEndpointUrl` (the whole endpoint set, so a
-  failure on one member stays on the set's state), and the model; the stored
-  optimum uses the same key (`embeddingThroughputOptimumKey`), so a changed
-  provider, model or endpoint set starts fresh.
+  its optional `getThroughputTuneEndpointUrl` (on `EmbeddingProvider`; the whole
+  endpoint set, so a failure on one member stays on the set's state), and the
+  model; the stored optimum uses the same key (`embeddingThroughputOptimumKey`),
+  so a changed provider, model or endpoint set starts fresh.
   `ChunkPipeline#judgeProducerStarvation` marks a batch the formation timeout
-  flushed below target (`Batch.flushTrigger`) while the worker pool had a free
-  slot and nothing queued; once `PRODUCER_STARVED_BATCH_SHARE` of the tuner's
-  window is starved, `EmbeddingThroughputTuner` holds the concurrency climb (no
-  probe, no settle, logged once as `producer-starved`). The run's verdict
-  (`ChunkPipeline#embeddingProducerStarvation`, debug step
+  flushed below target (the `flushTrigger` of a `Batch`) while the worker pool
+  had a free slot and nothing queued; once `PRODUCER_STARVED_BATCH_SHARE` of the
+  tuner's window is starved, `EmbeddingThroughputTuner` holds the concurrency
+  climb (no probe, no settle, logged once as `producer-starved`). The run's
+  verdict (`ChunkPipeline#embeddingProducerStarvation`, debug step
   `EMBED_PRODUCER_STARVATION`) lands in the registry entry and surfaces as
   `infraHealth.embedding.producerStarvation`. Why: a starved window's aggregate
   chars/s measures the producer's gaps, not the server — judged on it the climb
@@ -143,20 +144,21 @@
   the exemplar: the pool loads the worker by path (`ChunkerPool#constructor`'s
   `ProcessTransport(WORKER_PATH)`), the messages cross as structural clones, and
   no file in `src/` imports the protocol module at all — so the report sees its
-  co-change with the language facade (`WorkerRequest.language` and the
-  `emitExtraction` cross-pass extraction reuse reference the factory surface),
-  with the codegraph provider that consumes `WorkerResponse.extraction`, and
-  with the bootstrap wiring that injects `languageModulePath`. Membership
-  contract, judge any reported pair by it: a pair belongs to the seam when one
-  side reaches the other only by PATH (forked entry script, injected module
-  path) or by structured-clone messages across a process boundary, or when one
-  op surface is realized twice — an in-process client beside a daemon transport
-  dispatching op-name strings to handlers. The codegraph DuckDB daemon
-  (`adapters/duckdb/daemon/`) and the CLI index worker (`cli/index-progress/`)
-  carry the same seam shape. Why: the graph cannot cross a process boundary and
-  must not be "fixed" into crossing it — adding the missing import re-couples
-  two transports the seam exists to keep apart, and the duplicated op surface is
-  the price of process isolation for `node-tree-sitter`, not an oversight.
+  co-change with the language facade (the `language` field of a `WorkerRequest`
+  and the `emitExtraction` cross-pass extraction reuse reference the factory
+  surface), with the codegraph provider that consumes the `extraction` field of
+  a `WorkerResponse`, and with the bootstrap wiring that injects
+  `languageModulePath`. Membership contract, judge any reported pair by it: a
+  pair belongs to the seam when one side reaches the other only by PATH (forked
+  entry script, injected module path) or by structured-clone messages across a
+  process boundary, or when one op surface is realized twice — an in-process
+  client beside a daemon transport dispatching op-name strings to handlers. The
+  codegraph DuckDB daemon (`adapters/duckdb/daemon/`) and the CLI index worker
+  (`cli/index-progress/`) carry the same seam shape. Why: the graph cannot cross
+  a process boundary and must not be "fixed" into crossing it — adding the
+  missing import re-couples two transports the seam exists to keep apart, and
+  the duplicated op surface is the price of process isolation for
+  `node-tree-sitter`, not an oversight.
 
 ## See also
 

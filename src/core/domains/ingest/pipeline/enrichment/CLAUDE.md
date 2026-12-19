@@ -21,19 +21,20 @@
   does not name, and an `undefined` value never reaches the wire — so a key an
   overlay leaves out to mean "no data" kept an earlier run's value (286
   self-index chunks carried `lastModifiedAt: 0` beside an `ageDays` of 13–37, bd
-  tea-rags-mcp-9mwny). A provider lists such keys per level in
-  `EnrichmentProvider.optionalOverlayKeys`; `OmittedOverlayKeyCollector`
-  (`omitted-overlay-keys.ts`) folds "omitted by the overlay written to these
-  points" into one `delete_payload` op per distinct key set under the writer's
-  own `<provider>.<level>`, for points whose set batch landed, sent as ONE
-  `batchDeletePayload` after the apply call's sets. The applier and the
-  backfiller run it: `EnrichmentApplier`, which learns the declarations from the
-  provider list its constructor takes (`EnrichmentCoordinator#createRunState`
-  and the facade's recovery applier pass it), and `EnrichmentBackfiller`
-  (`writeOverlayOps`). `CodegraphPayloadHealer` (next bullet) is the one overlay
-  writer that does NOT: it rewrites `codegraph.symbols.*` through raw
-  `batchSetPayload`. That holds only while the codegraph provider declares no
-  `optionalOverlayKeys` — its overlays are always whole — and
+  tea-rags-mcp-9mwny). A provider lists such keys per level in its
+  `optionalOverlayKeys` field (declared on `EnrichmentProvider`);
+  `OmittedOverlayKeyCollector` (`omitted-overlay-keys.ts`) folds "omitted by the
+  overlay written to these points" into one `delete_payload` op per distinct key
+  set under the writer's own `<provider>.<level>`, for points whose set batch
+  landed, sent as ONE `batchDeletePayload` after the apply call's sets. The
+  applier and the backfiller run it: `EnrichmentApplier`, which learns the
+  declarations from the provider list its constructor takes
+  (`EnrichmentCoordinator#createRunState` and the facade's recovery applier pass
+  it), and `EnrichmentBackfiller` (`writeOverlayOps`). `CodegraphPayloadHealer`
+  (next bullet) is the one overlay writer that does NOT: it rewrites
+  `codegraph.symbols.*` through raw `batchSetPayload`. That holds only while the
+  codegraph provider declares no `optionalOverlayKeys` — its overlays are always
+  whole — and
   `tests/core/domains/trajectory/codegraph/symbols/provider-optional-overlay-keys.test.ts`
   fails the moment it declares one; the healer must delete the optional keys its
   rewrite omits before that declaration can land. Why: an applier built without
@@ -203,9 +204,9 @@
   TypeScript legitimately resolves into JavaScript files another partition owns,
   and `ancestors` / `classExtends` are keyed by bare class name — so a partition
   that absorbed only its own language resolves DIFFERENT edges
-  (`provider-language-partition.test.ts` pins it). The TypeScript / JavaScript,
-  Python, Ruby and Go resolvers filter their table lookups to their own language
-  family; Java, Rust and Bash still read it unfiltered — see
+  (`provider-language-partition.test.ts` pins it). Whether a language's resolver
+  filters its table lookups to its own language family is that resolver's
+  choice, not a property of this executor — see
   `.claude/rules/resolver-architecture.md`. The maps they read are not filtered.
   Why last and alone: defence in depth, plus the closing timing line. The
   recompute drains the edge tables through `DuckDbGraphSession#streamRows`,
