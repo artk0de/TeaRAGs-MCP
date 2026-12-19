@@ -157,7 +157,7 @@ npx vitest run tests/core/api/
 
 ### 2.1 Define Zod schema
 
-In `src/mcp/tools/schemas.ts`:
+In `src/core/api/tools/schemas.ts`:
 
 **For static schemas** (no dynamic content from SchemaBuilder):
 
@@ -172,8 +172,9 @@ In `src/mcp/tools/schemas.ts`:
 - Use `typedFilterFields(appliedFilterParams)` for standard filters — exposes
   only params a registered trajectory applies (`SchemaBuilder#filterParamNames`)
 - Param `.describe()` = ≤ 20-word hint; reference prose → `buildOverview`
-  (`tea-rags://schema/overview`). `tests/mcp/tools/param-applicability.test.ts`
-  enforces both over the real tools/list
+  (`tea-rags://schema/overview`).
+  `tests/core/api/tools/param-applicability.test.ts` enforces both over the real
+  tools/list
 - Use `collectionPathFields()` for collection/path resolution
 - Use `searchCommonFields()` for query/limit/filter/pathPattern
 
@@ -191,7 +192,7 @@ export const NewToolSchema = {
 
 ### 2.2 Register the MCP tool
 
-In appropriate `src/mcp/tools/<domain>.ts` file (explore, code, collection,
+In appropriate `src/core/api/tools/<domain>.ts` file (explore, code, collection,
 document), or create new file if needed:
 
 ```typescript
@@ -215,7 +216,7 @@ server.registerTool(
 Creating new tool file:
 
 1. Export `registerNewTools(server, deps)` function
-2. Call from `src/mcp/tools/index.ts` in `registerAllTools()`
+2. Call from `src/core/api/tools/index.ts` in `registerAllTools()`
 
 ### 2.3 Tool naming rules
 
@@ -225,7 +226,7 @@ Creating new tool file:
 
 ### 2.4 Response formatting
 
-Use existing formatters from `src/mcp/format.ts`:
+Use existing formatters from `src/core/api/tools/format.ts`:
 
 | Function                               | When                                            |
 | -------------------------------------- | ----------------------------------------------- |

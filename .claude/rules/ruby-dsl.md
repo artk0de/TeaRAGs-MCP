@@ -69,8 +69,9 @@ Shape names HOW walker pulls base symbol name(s) fed to `declares(base)`:
 
 `emits` membership MUST match macro families exactly — a name firing an edge but
 lacking `emits` entry silently DROPS that edge. Parity test
-(`tests/.../walker/walker-emits.test.ts`) enforces `emits ⟺ category/predicate`
-equivalences; extend it when adding an emitting macro.
+(`tests/core/domains/language/ruby/walker/walker-emits.test.ts`) enforces
+`emits ⟺ category/predicate` equivalences; extend it when adding an emitting
+macro.
 
 ## Discipline
 
