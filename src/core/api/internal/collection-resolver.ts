@@ -339,6 +339,29 @@ function singleProjectSearchTargets(
 }
 
 /** The orphan target `name` addresses next to `address`, or undefined when it is no registered orphan. */
+/**
+ * The collections an exact-address read (find_symbol) spans when the request
+ * names ONE project or path and no `collection`: main first, then the declared
+ * children (orphans excluded) — an address is read where it lives, unlike a
+ * search, which stays on main (spec §6 Addressing). Undefined for an explicit
+ * `collection`, a group, a project / path list, or a project without
+ * sub-collections: the single-collection read stands unchanged.
+ */
+export function addressFamilyTargets(
+  registry: RegistryLookup,
+  input: SearchTargetInput,
+  declaredCollectionsOf?: DeclaredCollectionsReader,
+): FederatedSearchTarget[] | undefined {
+  if (input.collection !== undefined || input.group !== undefined) return undefined;
+  const projects = addressListOf("project", input.project);
+  const paths = addressListOf("path", input.path);
+  if ((projects?.length ?? 0) > 1 || (paths?.length ?? 0) > 1) return undefined;
+  const parent = addressedProjectEntry(registry, { project: projects?.[0], path: paths?.[0] });
+  if (!parent || parent.parent !== undefined) return undefined;
+  const family = projectSearchTargets(registry, parent, ALL_COLLECTIONS_SELECTOR, false, declaredCollectionsOf);
+  return family.length > 1 ? family : undefined;
+}
+
 function namedOrphanTargetOf(
   registry: RegistryLookup,
   address: { project?: string; path?: string },

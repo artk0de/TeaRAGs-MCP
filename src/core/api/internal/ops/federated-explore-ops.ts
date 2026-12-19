@@ -14,7 +14,9 @@
  */
 
 import { CONTAINS_DEFAULT_LIMIT } from "../../../contracts/types/contains-match.js";
+import type { DirectoryOutline, DirectoryOutlineSubdir } from "../../../contracts/types/directory-outline.js";
 import type { FederatedSearchTarget, FederatedTargetDegradation } from "../../../contracts/types/federated-search.js";
+import { MAIN_COLLECTION_NAME } from "../../../contracts/types/project-config.js";
 import type { SearchResult } from "../../../contracts/types/search-result.js";
 import {
   ExploreRequestScope,
@@ -22,6 +24,7 @@ import {
   pruneTargetsByType,
   type FederatedRankedList,
 } from "../../../domains/explore/index.js";
+import type { CollectionRouteMatcher } from "../../../primitives/paths/index.js";
 import type {
   CollectionIdentifier,
   ExploreResponse,
@@ -52,7 +55,58 @@ const DEFAULT_FIND_SYMBOL_LIMIT = 50;
 type TargetRun<Request> = (request: Request, scope: ExploreRequestScope) => Promise<ExploreResponse>;
 
 export class FederatedExploreOps {
-  constructor(private readonly explore: FederatedExplorePipeline) {}
+  constructor(
+    private readonly explore: FederatedExplorePipeline,
+    /**
+     * The sub-collection route of a collection — the one the indexer, overlay
+     * and contains drill attribute files with. Absent → no file has a known
+     * owner, so an address is looked up across the whole family.
+     */
+    private readonly collectionRoute?: (collectionName: string) => CollectionRouteMatcher | undefined,
+  ) {}
+
+  /**
+   * find_symbol at an exact address over one project's collection family (main
+   * first, then the children — `addressFamilyTargets`), the read a project
+   * with sub-collections answers when the request names no `collection`
+   * (spec §6 Addressing). A `relativePath` is read from the collection whose
+   * route owns it (the first child admitting it, else main — then
+   * `singleRequest`, byte-identical to the single-collection read); a directory,
+   * an unknown path or a failing owner is answered across the whole family.
+   * A symbol, a batch or `contains` is looked up in every collection and merged.
+   */
+  async findSymbolAtAddress(
+    request: WithCollectionSelector<FindSymbolRequest>,
+    family: readonly FederatedSearchTarget[],
+    singleRequest: FindSymbolRequest,
+  ): Promise<ExploreResponse> {
+    const acrossFamily = async () => this.findSymbol(request, { targets: family, degraded: [] });
+    const { relativePath } = request;
+    if (relativePath === undefined) return acrossFamily();
+    const owner = this.ownerOf(family, relativePath);
+    if (owner === undefined) return acrossFamily();
+    let response: ExploreResponse;
+    try {
+      response =
+        owner.collection === MAIN_COLLECTION_NAME
+          ? await this.explore.findSymbol(singleRequest)
+          : await this.findSymbol(request, { targets: [owner], degraded: [] });
+    } catch {
+      // The owner's failure is reported by the family read as its `degraded` entry.
+      return acrossFamily();
+    }
+    return answersAddressAlone(response) ? response : acrossFamily();
+  }
+
+  /** The family member whose route owns `relativePath`: the first child admitting it, else main; undefined without a route. */
+  private ownerOf(family: readonly FederatedSearchTarget[], relativePath: string): FederatedSearchTarget | undefined {
+    if (!this.collectionRoute) return undefined;
+    const main = family.find((target) => target.collection === MAIN_COLLECTION_NAME);
+    const child = family.find(
+      (target) => target !== main && this.collectionRoute?.(target.collectionName)?.(relativePath) === true,
+    );
+    return child ?? main;
+  }
 
   async semanticSearch(
     request: WithCollectionSelector<SemanticSearchRequest>,
@@ -193,10 +247,18 @@ function mergedResponse(
   } = first ?? { results: [] };
   const missing = missingInEveryTarget(answered.map(({ response }) => response));
   const contains = mergedContainsSummary(answered);
+  const directory = mergedDirectoryOutline(answered.map(({ response }) => response));
+  const { directory: _directory, ...rest } = frame as ExploreResponse;
   return {
-    ...frame,
+    ...rest,
     ...(contains ? { contains } : {}),
-    results,
+    ...(directory
+      ? { directory: { ...directory, truncated: directory.truncated || results.length < directory.total } }
+      : {}),
+    // A directory listing reads in path order, as the single-collection listing does.
+    results: directory
+      ? results.sort((a, b) => cmpPath(locateRow(a).relativePath, locateRow(b).relativePath))
+      : results,
     ...(results.length === 0 && empty ? { empty } : {}),
     ...(missing ? { missing } : {}),
     ...(federation.skipped && federation.skipped.length > 0 ? { skipped: federation.skipped } : {}),
@@ -229,6 +291,50 @@ function mergedContainsSummary(
 }
 
 /** find_symbol batch: an address is missing only when no target answered it. */
+/**
+ * Whether the owning collection's answer settles a `relativePath` read: a file
+ * it outlined or explained (`noSymbols`, `ignoredPath`). A directory listing,
+ * an `unknownPath` and a silent empty answer are read across the family —
+ * another collection may hold files under the path.
+ */
+function answersAddressAlone(response: ExploreResponse): boolean {
+  if (response.directory !== undefined) return false;
+  if (response.empty !== undefined) return response.empty.reason !== "unknownPath";
+  return response.results.length > 0;
+}
+
+/**
+ * One listing of a directory several collections hold files under: the files
+ * counted together, each subdirectory once with its files summed, truncated
+ * when any collection's listing was. Undefined when no answer is a listing.
+ */
+function mergedDirectoryOutline(responses: readonly ExploreResponse[]): DirectoryOutline | undefined {
+  const outlines = responses.flatMap(({ directory }) => (directory ? [directory] : []));
+  const [first] = outlines;
+  if (first === undefined) return undefined;
+  if (outlines.length === 1) return first;
+  const fileCounts = new Map<string, number>();
+  for (const { subdirs } of outlines) {
+    for (const { dir, fileCount } of subdirs) fileCounts.set(dir, (fileCounts.get(dir) ?? 0) + fileCount);
+  }
+  const subdirs: DirectoryOutlineSubdir[] = [...fileCounts.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([dir, fileCount]) => ({ dir, fileCount }));
+  return {
+    kind: "directory",
+    dir: first.dir,
+    subdirs,
+    total: outlines.reduce((sum, { total }) => sum + total, 0),
+    truncated: outlines.some(({ truncated }) => truncated),
+  };
+}
+
+function cmpPath(a: string | undefined, b: string | undefined): number {
+  const left = a ?? "";
+  const right = b ?? "";
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
 function missingInEveryTarget(responses: readonly ExploreResponse[]): ExploreResponse["missing"] {
   const [first, ...others] = responses;
   if (!first?.missing) return undefined;
