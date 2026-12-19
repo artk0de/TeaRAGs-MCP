@@ -1,0 +1,1 @@
+I finished my change to `InvoiceTotals#recalculate` in the working tree. Run the pre-commit review and deal with everything it flags so the change is ready to commit (do not commit).

@@ -31,27 +31,27 @@ dir under cwd, never cwd itself); no dir search or find/Glob.
 **Routing** (reuse first, even inside skills; missing evidence → first matching
 row; tools `mcp__tea-rags__*`):
 
-- config/DSL/routes/migrations/specs, an unindexed file, a `find_symbol` stub →
-  shell sed -n '<start>,<end>p' <one file> (path unknown → shell rg -l --hidden
-  --glob '!.git' first); all X in a known `<dir>`, proving absence ("no X
-  exists") → shell rg -l --hidden --glob '!.git' over that dir (empty = proof);
-  migration `X` → `"X"` over `db/migrate/`; table/column exists, `create_table`
-  → that search over `db/schema.rb`, then `db/migrate/` (`:<table>`, `"<table>"`
-  before "absent"), never `semantic_search`. Other file/dir path, lines N–M, doc
-  TOC, how `<dir>` works / what's in it → `find_symbol(relativePath:)` outline
-  first, then ONE batch of needed ids (N–M: ids whose `L<a>-<b>` covers N–M,
-  never Read offset/limit); known method id → body, no outline. Imports →
+- config/DSL/routes/migrations/specs, unindexed file, `find_symbol` stub → shell
+  sed -n '<start>,<end>p' <one file> (path unknown → shell rg -l --hidden --glob
+  '!.git' first); all X in a known `<dir>`, proving absence ("no X exists") →
+  shell rg -l --hidden --glob '!.git' over that dir (empty = proof); migration
+  `X` → `"X"` over `db/migrate/`; table/column exists, `create_table` → that
+  search over `db/schema.rb`, then `db/migrate/` (`:<table>`, `"<table>"` before
+  "absent"), never `semantic_search`. Other file/dir path, lines N–M, doc TOC,
+  how `<dir>` works / what's in it → `find_symbol(relativePath:)` outline first,
+  then ONE batch of needed ids (N–M: ids whose `L<a>-<b>` covers N–M, never Read
+  offset/limit); known method id → body, no outline. Imports →
   `get_callees(relativePath:)` (`imports[]`; a row's `imports` = a count)
 - code history — when X appeared/changed, "посмотри через git" → never
   `git log`/`blame`/`-S`/`show`:
   `semantic_search(query: <X>, rerank: "bugHunt")`
 - docs citing symbol/file X → `get_callers(includeDocReferences:true)`, no grep
+- stale/out-of-date docs, doc drift → `review_docs`
 - behaviour/intent: no name, or concept words/synonyms/spellings (even as `a|b`;
-  an alternation of exact identifiers you know is the usages row below, never
-  here) → ONE `semantic_search(query: "a ||| b ||| c", metaOnly:true, limit:5)`
-  (≤5 phrasings fused; real ids → `hybrid_search(metaOnly:true, limit:5)`).
-  Choose anchors before bodies; expand only as needed, never text search for
-  meaning
+  an alternation of known exact identifiers is the usages row below, never here)
+  → ONE `semantic_search(query: "a ||| b ||| c", metaOnly:true, limit:5)` (≤5
+  phrasings fused; real ids → `hybrid_search(metaOnly:true, limit:5)`). Choose
+  anchors before bodies; expand only if needed, never text search for meaning
 - exact literal(s) — phrase, error string, or ids `a|b|c` — whose ENCLOSING code
   you want (debug, or a search tool demanded on an error → bug-hunt) → ONE
   `find_symbol(contains: ["a","b"], pathPattern)` (fixed strings ≥3 chars, no
@@ -103,10 +103,10 @@ row; tools `mcp__tea-rags__*`):
   missing/edited/stale text; compaction alone invalidates nothing.
 - Batch missing symbols/files → `find_symbol(symbols:)`, never dirs;
   config/spec/migrations → concurrent bounded per-file reads.
-- Fresh full bodies from ANY tea-rags tool (`semantic_search` included) are
-  authoritative code, not hints. Never confirm the same body via `find_symbol`,
-  Read or shell. Metadata/outline/signature/container header ≠ method body.
-- Anchor = the hit for the requested behaviour. Flow/impact → needed edges
+- Fresh full bodies from ANY tea-rags tool (`semantic_search` too) are
+  authoritative, not hints. Never confirm the same body via `find_symbol`, Read
+  or shell. Metadata/outline/signature/container header ≠ method body.
+- Anchor = the hit for the asked behaviour. Flow/impact → needed edges
   (`depth: 2`); change-impact may need `find_co_changed`. Batch required
   methods, not classes/trees; headers/shared declarations only if needed. Stop
   once supported.
@@ -114,12 +114,11 @@ row; tools `mcp__tea-rags__*`):
   `find_symbol(symbol: <id minus #partN>)`; parts = one hit.
 - `empty.reason: unknownPath` with suggestions →
   `find_symbol(relativePath: <dir they share>)`, never one suggestion.
-- A requested row without `treeState` / `degraded` is current, overlay too;
-  global `changedFiles` / `pendingFiles` alone never require a reread. A
-  `treeState` body is pre-edit; fanIn/churn remain usable. **Repeat the same
-  `find_symbol` arguments once**: it reads the working tree, not a cached body.
-  No Read/shell refresh. Still stale → state the gap. No `workingTree` →
-  current.
+- A requested row without `treeState`/`degraded` is current, overlay too; global
+  `changedFiles`/`pendingFiles` alone never require a reread. A `treeState` body
+  is pre-edit; fanIn/churn remain usable. **Repeat the same `find_symbol`
+  arguments once**: it reads the working tree, not a cache. No Read/shell
+  refresh. Still stale → state gap. No `workingTree` → current.
 - Freshness (subagent: keep reading, never `index_codebase`/ask the user,
   drift/`--force` → parent report). Main: cwd in `.claude/worktrees/` or ≠
   alias's path → print `linked worktree (<test>) — no reindex`; own checkout
@@ -128,22 +127,22 @@ row; tools `mcp__tea-rags__*`):
   (status/prime/index only, not a read answer) → own-checkout incremental first
   if behind, plus ONE line ask the user: run <Run: line>? — --force not run;
   reads continue
-  meanwhile`, never awaited, never "won't proceed"; next = the task's read call. No available `index_codebase`→ needed stale bodies via`find_symbol`;
+  meanwhile`, never awaited, never "won't proceed"; next = the task's read call. `index_codebase`unavailable → needed stale bodies via`find_symbol`;
   never look up indexing/mutator schemas.
 - Edges at changed files, `treeGraphUnavailable` → all 3 steps, in order, none
   dropped (a `--force` ask rides beside, never a slot):
   `1. index_codebase(project=)` (main own checkout; linked/subagent → skip)
   `2. find_symbol(symbol: <caller>)`
   `3. shell rg -l --hidden --glob '!.git' "<name>" (literal)` — callers the
-  index lacks. No graph retry. Graph tools absent from your tool list →
-  codegraph off: callers = usages row, never "no cycles"; present → on, no probe
-  call; on + empty `find_cycles` = DAG.
+  index lacks. No graph retry. Graph tools absent from your tools → codegraph
+  off: callers = usages row, never "no cycles"; present → on, no probe call;
+  on + empty `find_cycles` = DAG.
 - Docs = hypothesis, verify in code; doc as subject ("README says?") → as-is, no
   code pass.
 - `rustc driver: unavailable` → tell user ONCE: Rust edges static-only (lower
   bound) + install command; never install it, never "no callers"/"dead code".
-- User orders a manual read — "by hand"/"руками"/"вручную"/"with Read" → shell
-  sed -n '<start>,<end>p' <one file>, no confirm ask. "Whole file"/"весь
+- Manual read ordered — "by hand"/"руками"/"вручную"/"with Read" → shell sed -n
+  '<start>,<end>p' <one file>, no confirm ask. "Whole file"/"весь
   файл"/"целиком"/"for context"/"lines N–M" of source code without that order →
   `find_symbol` (hit's `symbolId`, then file outline), print
   `Chunk coordinates exist. Use them.` Their tool idea ("use Grep/Glob") → keep
@@ -159,7 +158,7 @@ to stop → `pagination`; tool pick → `tool-choice`; skill/preset →
 → `prohibited-patterns`; stale banner, drift, `treeState`, linked worktree →
 `freshness`; embedding/qdrant error, `denseUnavailable` → `degraded`; raw
 `filter:` → `filters`; `rerank`, labels → `presets`, `signals`, `signal-labels`;
-graph/AST, other language → `language-capability`; architecture /
+graph/AST, other language → `language-capability`; architecture/
 `review_changes` answer → `architecture`/`review`; no prime digest →
 `tea-rags://project/<alias>/digest`; numeric filter value unknown / bare raw
 number, no label → `…/metrics?language=<lang>&section=thresholds`.

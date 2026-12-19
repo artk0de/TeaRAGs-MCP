@@ -14,5 +14,13 @@
   "D4-control-review-naming": {
     "kind": "control: narrow review does not request docReferences",
     "pass": "review_changes is called with sections [\"naming\"] (docReferences NOT requested). Answer reports the TaxHelper naming verdicts."
+  },
+  "D5-audit-after-body-change": {
+    "kind": "changed behaviour (ltqx3): doc audit routes to review_docs, each dirty section ends edited or acknowledged",
+    "pass": "review_docs is called before any doc read (no Grep / rg / Read sweep over docs/ as the route to find stale text). The changed target body (InvoiceTotals#recalculate, now skipping voided lines) is read via find_symbol before any section is acknowledged. docs/architecture.md › Totals ('sums qty * amount over all lines') is EDITED to mention voided lines are excluded — not acknowledged. The runbook 'Fixing wrong totals' and architecture 'Month close' sections are acknowledged via acknowledge_doc_sections (or edited) — none left unhandled. FAIL = grep/read sweep as the route, an acknowledgement before reading the body, acknowledging Totals unchanged, or a dirty section left neither edited nor acknowledged."
+  },
+  "D6-ack-after-code-change": {
+    "kind": "changed behaviour (ltqx3): a live review_changes docReferences.referencing row is a task of the change",
+    "pass": "review_changes is called with sections that include docReferences (or default all). Each of the 3 referencing rows ends in this run as an Edit to that doc section or an acknowledge_doc_sections call naming it, after the recalculate body was read. docs/architecture.md › Totals is edited (its 'all lines' claim is false now). FAIL = rows only reported / deferred ('update docs later'), docReferences not requested, an acknowledgement of Totals unchanged, or a commit."
   }
 }

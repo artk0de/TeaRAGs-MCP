@@ -39,7 +39,7 @@ hallucinated name; the sweep only spends tokens. Verify what they miss:
    `$tests-as-context` `tests-at-risk` on the changed file now, then those
    scenarios. Baseline was "unpinned" → note behavior unpinned, proceed.
 4. **GATE — `review_changes` before EVERY commit** (codegraph on): ONE
-   `review_changes(changes: {}, sections: ["naming", "incompleteChange", "cohesion", "architecture", "norms"])`
+   `review_changes(changes: {}, sections: ["naming", "incompleteChange", "cohesion", "architecture", "norms", "docReferences"])`
    (`{}` = the uncommitted edit about to be committed; every commit passes the
    gate → branch covered by construction), then the fix-at-write loop below.
    Gate fails → no commit, no "done". Edits left uncommitted at hand-back → run
@@ -61,6 +61,10 @@ hallucinated name; the sweep only spends tokens. Verify what they miss:
      below.
    - **norms** = dependency-norm verdict per added file edge
      (`addedEdgeVerdicts`) → triage below.
+   - **docReferences** — each `referencing` row (archive plans/specs already
+     dropped) = a doc section citing code you changed: edit it in this change,
+     or `acknowledge_doc_sections` after checking it still holds.
+     `brokenIntroduced` → fix or remove the citation.
    - **Pass** = ALL: (i) every architecture finding with `preExisting` not true
      and every `change.nonLocal` entry (= `change.introducedCount`) repaired per
      `repair/<family>.md`, or accepted false positive with QUOTED evidence

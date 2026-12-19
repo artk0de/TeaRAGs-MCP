@@ -147,8 +147,9 @@ doc references.
   index. `cause: docEdited` = a changed doc re-extracted from the tree names a
   path or qualified symbol that resolves to nothing; `cause: targetRemoved` = a
   stored reference whose `target` the change removes.
-- Fix = update the doc section (or keep the symbol); never read an empty list as
-  "no docs mention it" when files are notJudged.
+- Fix = update the doc section, or `acknowledge_doc_sections` after checking it
+  still holds (or keep the symbol); never read an empty list as "no docs mention
+  it" when files are notJudged.
 - Index never built doc references → every changed file notJudged
   `docReferencesNotBuilt`; a changed doc with no splitter or text =
   `docSectionSplitterUnavailable` / `docTextUnavailable`. Cap 50 per list +

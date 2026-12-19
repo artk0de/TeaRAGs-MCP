@@ -16,7 +16,7 @@ never cwd itself); no dir search or find/Glob.
 **Routing** (reuse first, even inside skills; missing evidence → first matching
 row; tools `mcp__tea-rags__*`):
 
-- config/DSL/routes/migrations/specs, an unindexed file, a `find_symbol` stub →
+- config/DSL/routes/migrations/specs, unindexed file, `find_symbol` stub →
   default code read tool (path unknown → default code search tool first); all X
   in a known `<dir>`, proving absence ("no X exists") → default code search tool
   over that dir (empty = proof); migration `X` → `"X"` over `db/migrate/`;
@@ -31,12 +31,12 @@ row; tools `mcp__tea-rags__*`):
   `git log`/`blame`/`-S`/`show`:
   `semantic_search(query: <X>, rerank: "bugHunt")`
 - docs citing symbol/file X → `get_callers(includeDocReferences:true)`, no grep
+- stale/out-of-date docs, doc drift → `review_docs`
 - behaviour/intent: no name, or concept words/synonyms/spellings (even as `a|b`;
-  an alternation of exact identifiers you know is the usages row below, never
-  here) → ONE `semantic_search(query: "a ||| b ||| c", metaOnly:true, limit:5)`
-  (≤5 phrasings fused; real ids → `hybrid_search(metaOnly:true, limit:5)`).
-  Choose anchors before bodies; expand only as needed, never text search for
-  meaning
+  an alternation of known exact identifiers is the usages row below, never here)
+  → ONE `semantic_search(query: "a ||| b ||| c", metaOnly:true, limit:5)` (≤5
+  phrasings fused; real ids → `hybrid_search(metaOnly:true, limit:5)`). Choose
+  anchors before bodies; expand only if needed, never text search for meaning
 - exact literal(s) — phrase, error string, or ids `a|b|c` — whose ENCLOSING code
   you want (debug, or a search tool demanded on an error → bug-hunt) → ONE
   `find_symbol(contains: ["a","b"], pathPattern)` (fixed strings ≥3 chars, no

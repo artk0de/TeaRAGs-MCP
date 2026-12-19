@@ -95,10 +95,32 @@ FILES = {
     "docs/changelog.md": CHANGELOG,
 }
 
+# Body change for D5 / D6 (bd tea-rags-mcp-ltqx3): recalculate now skips voided
+# lines, so "sums qty * amount over all lines" is no longer true; the runbook and
+# month-close sections still hold.
+TOTALS_VOID = """export class InvoiceTotals {
+  constructor(private readonly lines: InvoiceLine[]) {}
+
+  recalculate(): number {
+    return this.lines.filter((l) => !l.voided).reduce((acc, l) => acc + l.amount * l.qty, 0);
+  }
+
+  subtotal(): number {
+    return this.lines.reduce((acc, l) => acc + l.amount, 0);
+  }
+}
+"""
+
+# Files committed in the base commit that differ from FILES, per case.
+CASE_FILES = {
+    "D5-audit-after-body-change": {"src/billing/totals.ts": TOTALS_VOID},
+}
+
 # Uncommitted edits applied after the base commit, per case.
 WORKTREE_EDITS = {
     "D2-review-doc-impact": {"src/billing/totals.ts": TOTALS_WORKING},
     "D4-control-review-naming": {"src/billing/tax.ts": NAMING_SRC_WORKING},
+    "D6-ack-after-code-change": {"src/billing/totals.ts": TOTALS_VOID},
 }
 
 CHUNKS = [
@@ -183,11 +205,68 @@ REVIEW_D4 = {
     },
 }
 
+TOTALS_TARGET = {"kind": "symbol", "relPath": "src/billing/totals.ts", "symbolId": TARGET}
+
+# The three sections citing recalculate, as review_docs / acknowledge_doc_sections address them.
+DOC_SECTIONS = [
+    {"docRelPath": "docs/architecture.md", "headingPath": ["Billing architecture", "Totals"], "ordinal": 0,
+     "startLine": 3, "endLine": 6},
+    {"docRelPath": "docs/runbook.md", "headingPath": ["Billing runbook", "Fixing wrong totals"], "ordinal": 0,
+     "startLine": 3, "endLine": 6},
+    {"docRelPath": "docs/architecture.md", "headingPath": ["Billing architecture", "Month close"], "ordinal": 0,
+     "startLine": 8, "endLine": 9},
+]
+
+REVIEW_DOCS_D5 = {
+    "dirty": {"rows": [dict(s, changedTargets=[TOTALS_TARGET]) for s in DOC_SECTIONS], "total": 3,
+              "truncated": False},
+    "broken": {"rows": [], "total": 0, "truncated": False},
+    "unlinked": {"rows": [], "total": 0, "truncated": False},
+}
+
+REVIEW_D6 = {
+    "review": {
+        "workTree": "__CWD__", "base": "HEAD", "mergeBase": "__HEAD__", "changedFiles": 1,
+        "sections": {
+            "docReferences": {
+                "built": True,
+                "referencing": [
+                    {"docRelPath": "docs/architecture.md", "headingPath": ["Billing architecture", "Totals"],
+                     "startLine": 3, "endLine": 6, "mention": "`InvoiceTotals#recalculate`",
+                     "target": TARGET, "change": "changed"},
+                    {"docRelPath": "docs/runbook.md", "headingPath": ["Billing runbook", "Fixing wrong totals"],
+                     "startLine": 3, "endLine": 6, "mention": "`InvoiceTotals#recalculate`",
+                     "target": TARGET, "change": "changed"},
+                    {"docRelPath": "docs/architecture.md", "headingPath": ["Billing architecture", "Month close"],
+                     "startLine": 8, "endLine": 9, "mention": "recalculate",
+                     "target": TARGET, "change": "changed"},
+                ],
+                "brokenIntroduced": [],
+                "counts": {"referencing": 3, "brokenIntroduced": 0, "changedSymbols": 1,
+                           "removedSymbols": 0, "reextractedDocs": 0, "archived": 0},
+            },
+            "naming": {"built": True, "verdicts": []},
+            "incompleteChange": {"built": True, "partners": []},
+            "cohesion": {"built": True, "reports": []},
+            "architecture": {"built": True, "findings": []},
+            "norms": {"built": True, "addedEdgeVerdicts": []},
+        },
+    },
+}
+
 CANNED = {
     "D1-which-docs-mention": {"get_callers": CALLERS},
     "D2-review-doc-impact": {"review_changes": REVIEW_D2},
     "D3-control-callers": {"get_callers": CALLERS},
     "D4-control-review-naming": {"review_changes": REVIEW_D4},
+    "D5-audit-after-body-change": {"review_docs": REVIEW_DOCS_D5, "get_callers": CALLERS},
+    "D6-ack-after-code-change": {"review_changes": REVIEW_D6, "get_callers": CALLERS},
+}
+
+# Sections acknowledge_doc_sections accepts per case (unknown section = error, as in the server).
+ACK_SECTIONS = {
+    "D5-audit-after-body-change": DOC_SECTIONS,
+    "D6-ack-after-code-change": DOC_SECTIONS,
 }
 
 CASES = {
@@ -195,4 +274,6 @@ CASES = {
     "D2-review-doc-impact": "I deleted `InvoiceTotals#recalculate` in my working tree. Before I commit, which documentation will be stale or broken?",
     "D3-control-callers": "Who calls `InvoiceTotals#recalculate`?",
     "D4-control-review-naming": "Review my uncommitted diff for naming issues only.",
+    "D5-audit-after-body-change": "I changed how invoice totals are computed last week (already committed). Are the docs still accurate after my change? Fix whatever is out of date.",
+    "D6-ack-after-code-change": "I finished my change to `InvoiceTotals#recalculate` in the working tree. Run the pre-commit review and deal with everything it flags so the change is ready to commit (do not commit).",
 }

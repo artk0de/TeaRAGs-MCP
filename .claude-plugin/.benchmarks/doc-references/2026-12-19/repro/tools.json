@@ -2574,6 +2574,7 @@
     "title": "Get Callers",
     "description": "Return symbols that invoke given symbolId. Backed by codegraph DuckDB. Host-class id with no node of its own (Account.suspended, member defined in an included module or superclass) \u2192 answered via first definer up hierarchy in MRO order; resolvedSymbolId names the id queried. Class/module id \u2192 also its direct members' edges: row member = member reached (#run, .call), one row per caller+member (callee: member+target); memberRollup {members, internalCallers|internalCallees} counts edges between its own members, not listed. Top-level visibility = queried symbol's declared level; each caller carries its own (private|protected|public; absent = unknown). Pass includeAmbiguous:true to also list ambiguous dispatch sites (member-matched, MAY reach target among candidateCount candidates; not materialized as edges). Pass includeDocReferences:true to attach docReferences (\u22645 doc sections citing target) + docReferencesTotal; default answer carries none. Entries with origin:'model' come from residual resolution: probabilistic (carry model, p), not compiler truth. File scope: pass relativePath instead of symbolId \u2192 {relativePath, importers[], total} \u2014 files that import it, each {relativePath, importText, callWeight, modelCallWeight?, origin?}, heaviest callWeight first; origin:'model' = only a model call links them; unknown file \u2192 empty importers + message. depth 2\u20133 \u2192 BFS tree rows (parent = row the edge leaves; seen = listed earlier, not re-expanded; external = unresolved sites); a cut page's truncated.next = next page, run as given. Wrong separator (Foo.bar for instance member), or the queried form has no edges and the other has \u2192 other form answered, named in resolvedSymbolId. Empty answer carries empty {reason, message, suggestions?}: unknownSymbol (no node; suggestions = ids with same short name), testChunk (id is an indexed test chunk; tests are not graph nodes), noEdges (node, no edges; message flags lower bound when language resolve rate < 0.9), unknownFile, treeOnly (only in your tree, its graph not ready: find_symbol); empty.inCollection = sub-collection holding the target, pass it as collection. treeGraphUnavailable \u2192 rows whose file your tree changed carry treeState; queriedTreeState = the queried one's. notices[] = answer stands but is a lower bound (Rust edges static-only: rustc driver did not index; edges into the named code/tests sub-collections not in this graph).",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
@@ -2623,8 +2624,7 @@
           "description": "Also attach docReferences: doc sections citing target (\u22645) + docReferencesTotal. Default false \u2014 no doc rows.",
           "type": "boolean"
         }
-      },
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      }
     },
     "annotations": {
       "readOnlyHint": true,
@@ -2752,6 +2752,125 @@
     "annotations": {
       "readOnlyHint": true,
       "idempotentHint": true
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "review_docs",
+    "title": "Review Docs",
+    "description": "Doc drift audit from the codegraph: dirty doc sections (cited code changed since written or acknowledged), stored broken references, docs linking no code. Per kind {rows,total,truncated}.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "project": {
+          "description": "Alias from list_projects/prime; pass every call.",
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+        },
+        "collection": {
+          "description": "With project/path: sub-collection name (main = default); alone: raw; prefer project + path.",
+          "type": "string"
+        },
+        "path": {
+          "description": "Your working tree (cwd / worktree); pass WITH project.",
+          "type": "string"
+        },
+        "kinds": {
+          "description": "Default all: dirty = cited code changed, broken = unresolved refs, unlinked = no code edge.",
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["dirty", "broken", "unlinked"]
+          }
+        },
+        "pathPattern": {
+          "description": "Glob over the doc path.",
+          "type": "string"
+        },
+        "includeArchive": {
+          "description": "Include docs/superpowers/{plans,specs}; default false.",
+          "type": "boolean"
+        },
+        "limit": {
+          "description": "Rows per kind; default 20.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "idempotentHint": true
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "acknowledge_doc_sections",
+    "title": "Acknowledge Doc Sections",
+    "description": "Mark doc sections current after checking them against their cited code: re-stamps each with the targets' current hashes. Returns {sections, stamps}.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "project": {
+          "description": "Alias from list_projects/prime; pass every call.",
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+        },
+        "collection": {
+          "description": "With project/path: sub-collection name (main = default); alone: raw; prefer project + path.",
+          "type": "string"
+        },
+        "path": {
+          "description": "Your working tree (cwd / worktree); pass WITH project.",
+          "type": "string"
+        },
+        "sections": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "docRelPath": {
+                "type": "string",
+                "minLength": 1
+              },
+              "headingPath": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "ordinal": {
+                "description": "From review_docs; omitted = every same-heading section.",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": ["docRelPath", "headingPath"]
+          },
+          "description": "Sections from review_docs dirty rows; an unknown one refuses the whole call."
+        }
+      },
+      "required": ["sections"]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "idempotentHint": true,
+      "destructiveHint": false
     },
     "execution": {
       "taskSupport": "forbidden"

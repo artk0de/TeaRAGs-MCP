@@ -1,6 +1,6 @@
 {
   "name": "dinopowers",
   "displayName": "Dinopowers",
-  "version": "0.25.8",
+  "version": "0.25.9",
   "description": "Wrapper skills over superpowers:* that inject tea-rags signals (risk, ownership, churn, impact) into brainstorming, planning, execution, debugging, and review flows"
 }

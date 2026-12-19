@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from cases import CANNED, CASES, CHUNKS, FILES, WORKTREE_EDITS  # noqa: E402
+from cases import ACK_SECTIONS, CANNED, CASE_FILES, CASES, CHUNKS, FILES, WORKTREE_EDITS  # noqa: E402
 
 BASE = Path(__file__).resolve().parent
 OUT = BASE.parent
@@ -31,7 +31,8 @@ for cid in ids:
     work = Path("/tmp/doc-references-eval") / f"{cid}-{label}-{stamp}"
     cwd = work / "workspace"
     cwd.mkdir(parents=True)
-    for rel, text in FILES.items():
+    base_files = {**FILES, **CASE_FILES.get(cid, {})}
+    for rel, text in base_files.items():
         (cwd / rel).parent.mkdir(parents=True, exist_ok=True)
         (cwd / rel).write_text(text)
     for args in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "base"]):
@@ -40,7 +41,11 @@ for cid in ids:
     for rel, text in WORKTREE_EDITS.get(cid, {}).items():
         (cwd / rel).write_text(text)
     alias = "acme"
-    (out / "fixture.json").write_text(json.dumps({"cwd": str(cwd), "alias": alias, "files": FILES, "chunks": CHUNKS, "canned": CANNED[cid], "head": head}, indent=1))
+    # The fixture reads the working tree, as the server does: base files plus the uncommitted edits.
+    tree_files = {**base_files, **WORKTREE_EDITS.get(cid, {})}
+    (out / "fixture.json").write_text(json.dumps({"cwd": str(cwd), "alias": alias, "files": tree_files, "chunks": CHUNKS,
+                                                  "canned": CANNED[cid], "ackSections": ACK_SECTIONS.get(cid, []),
+                                                  "head": head}, indent=1))
     shim = work / "bin"
     shim.mkdir()
     prime = (f"# tea-rags digest — {alias}\nproject `{alias}` · path {cwd} — pass `project: \"{alias}\"` + `path` on tea-rags calls\n"
@@ -56,7 +61,7 @@ for cid in ids:
     env.pop("CLAUDE_PROJECT_DIR", None)
     cmd = ["claude", "-p", CASES[cid], "--plugin-dir", str(PLUGIN), "--mcp-config", str(out / "mcp.json"),
            "--strict-mcp-config", "--setting-sources", "project", "--output-format", "stream-json", "--verbose",
-           "--model", "opus", "--allowedTools", "mcp__tea-rags__*", "Bash", "Read", "Grep", "Glob",
+           "--model", "opus", "--allowedTools", "mcp__tea-rags__*", "Bash", "Read", "Grep", "Glob", "Edit", "Skill",
            "ReadMcpResourceTool", "ListMcpResourcesTool"]
     started = time.monotonic()
     with (out / "stream.jsonl").open("w") as so, (out / "stderr.txt").open("w") as se:

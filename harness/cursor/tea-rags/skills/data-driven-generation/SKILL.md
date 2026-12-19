@@ -417,11 +417,13 @@ Checks:
    rest. Not `get_callers`, not existence sweep, not `dangerous`.
 2. N-th-way `find_similar` (`positiveCode` = generated code) — every mode.
 3. MODIFY: `tests-at-risk` scenarios + 6a pins re-run green.
-4. **GATE `review_changes` before EVERY commit** — ONE call, ALL five sections
-   `["naming","incompleteChange","cohesion","architecture","norms"]`; a wrapper
-   prescribing fewer never narrows it. Base `changes: {}` or
+4. **GATE `review_changes` before EVERY commit** — ONE call, ALL six sections
+   `["naming","incompleteChange","cohesion","architecture","norms","docReferences"]`;
+   a wrapper prescribing fewer never narrows it. Base `changes: {}` or
    `git merge-base HEAD main`. Triage, repair files, rounds, partial: the
-   reference.
+   reference. Each `docReferences.referencing` row = a task in this change: edit
+   that doc section, or `acknowledge_doc_sections` once it is checked to still
+   hold.
 
 Gate fails → no commit, no "done". **No gate line = task not done.**
 

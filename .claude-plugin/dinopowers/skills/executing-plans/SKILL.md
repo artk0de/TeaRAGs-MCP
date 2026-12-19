@@ -363,6 +363,11 @@ itself. Let it; NEVER pre-fetch labels.
 Step 5 returns (strategy + template + style) → THEN
 `Skill(superpowers:executing-plans)`; RED stays inside DDG (6a `test-first`).
 
+**Doc duty (every code-changing Task, DDG skipped included):** each
+`review_changes` `docReferences.referencing` row (archive plans/specs already
+dropped) = part of THIS Task — edit that doc section in the same change, or
+`acknowledge_doc_sections` after checking it still holds. Never left for later.
+
 **Order:** addressing (2.0) → guard (2) → gate (4) → cascade (5) →
 `Skill(superpowers:executing-plans)` — DDG return ≠ done; name the chain into
 executing-plans as the last step of every Task, subagent runs included. Skipping

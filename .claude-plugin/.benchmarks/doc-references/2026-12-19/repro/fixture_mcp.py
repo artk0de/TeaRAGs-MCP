@@ -85,6 +85,10 @@ def main():
             for i in ids:
                 hit = [c for c in chunks if c["id"] == i or c["id"].endswith(i) or c["path"] == i]
                 out += [row(c) for c in hit]
+                if not hit and i in files:
+                    # A doc (no code chunks): small file → full text, as the server answers a path.
+                    out.append({"relativePath": i, "symbolId": i, "startLine": 1,
+                                "endLine": len(files[i].splitlines()), "content": files[i]})
             return {"results": out, "workingTree": tree()}
         rel = args.get("relativePath")
         if rel in files:
@@ -118,6 +122,8 @@ def main():
         if name == "review_changes" and secs:
             have = out["review"]["sections"]
             out["review"]["sections"] = {k: v for k, v in have.items() if k in secs}
+        if name == "review_docs" and args.get("kinds"):
+            out = {k: v for k, v in out.items() if k in args["kinds"]}
         # bd tea-rags-mcp-fljqi: doc references are opt-in, as in the server.
         if name == "get_callers" and args.get("includeDocReferences") is not True:
             out.pop("docReferences", None)
@@ -125,7 +131,21 @@ def main():
         out["workingTree"] = tree()
         return out
 
+    def acknowledge(args):
+        # bd tea-rags-mcp-ltqx3: one unknown section refuses the whole call, nothing written.
+        known = fx.get("ackSections", [])
+        asked = args.get("sections") or []
+        for s in asked:
+            match = [k for k in known if k["docRelPath"] == s.get("docRelPath")
+                     and k["headingPath"] == s.get("headingPath")
+                     and ("ordinal" not in s or s["ordinal"] == k["ordinal"])]
+            if not match:
+                return {"error": f"unknown doc section: {s.get('docRelPath')} {s.get('headingPath')}"}
+        return {"sections": len(asked), "stamps": len(asked)}
+
     handlers = {"find_symbol": find_symbol, "semantic_search": search, "hybrid_search": search,
+                "review_docs": lambda a: canned("review_docs", a),
+                "acknowledge_doc_sections": acknowledge,
                 "find_similar": search,
                 "get_callers": lambda a: canned("get_callers", a),
                 "review_changes": lambda a: canned("review_changes", a),

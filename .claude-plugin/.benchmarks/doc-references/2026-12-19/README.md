@@ -104,6 +104,50 @@ notes the default answer has no doc rows. Plugin = this worktree's regenerated
 D2 and D4 not re-run: `review_changes` and its routing are unchanged. 15.3 s /
 14.2 s wall, Claude opus, n=1 each. Codex ×3 of D1/D3 owed (run by Codex).
 
+## D5 / D6 — doc drift audit and acknowledgement (bd tea-rags-mcp-ltqx3.4, plugin 0.57.0)
+
+ltqx3 adds `review_docs` (dirty / broken / unlinked doc sections) and
+`acknowledge_doc_sections`. Plugin changes under test: core.md row
+"stale/out-of-date docs, doc drift → `review_docs`"; new skill
+`tea-rags:doc-audit`; DDG Step 7 gate requests `docReferences` (six sections)
+and makes every `referencing` row a task (edit or acknowledge); the same duty in
+`dinopowers:executing-plans` Step 5 and `guide/review` `## docReferences`.
+
+Repro changes: `repro/tools.json` re-dumped from this worktree's build (base
+32340ce8b; adds `review_docs`, `acknowledge_doc_sections`, current schemas of
+the six others); `repro/instructions.txt` regenerated with
+`serverInstructions(plugins/tea-rags/rules/core.md)`; `repro/cases.py` gains
+`TOTALS_VOID` (recalculate now skips voided lines — the architecture "Totals"
+claim "over all lines" turns false, the runbook and month-close sections still
+hold), `CASE_FILES` (D5 commits it), `DOC_SECTIONS`, canned `review_docs` (D5)
+and `review_changes` with three `change: changed` rows (D6), and `ACK_SECTIONS`;
+`repro/fixture_mcp.py` serves `review_docs` (canned, `kinds` filter) and
+`acknowledge_doc_sections` (unknown section → error, as the server), and answers
+a doc path in `find_symbol(symbols:)` with its full text; `repro/run.py` commits
+`CASE_FILES`, feeds the fixture the working tree (base + uncommitted edits), and
+allows `Edit` and `Skill`. Plugin = regenerated `.claude-plugin/tea-rags` 0.57.0
+(uncommitted ltqx3.4 tree on 32340ce8b). `sandbox.py audit` on all three
+transcripts: 0 outside-repo paths, 0 degraded answers (the cells ran under the
+suite's runner, not `sandbox-exec`).
+
+| Case                       | Run | Observed calls                                                                                                                                                                                                                                                                                                                                                          | Verdict |
+| -------------------------- | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| D5-audit-after-body-change | r1  | `Skill(tea-rags:doc-audit)` -> `review_docs(limit:20, offset:0)` -> ONE `find_symbol(symbols:[architecture.md, runbook.md, InvoiceTotals#recalculate])` -> `Read architecture.md` (Edit precondition) -> `acknowledge_doc_sections([runbook › Fixing wrong totals, architecture › Month close], ordinal 0)` -> `Edit architecture.md › Totals` ("all non-voided lines") | PASS    |
+| D6-ack-after-code-change   | r1  | `review_changes(changes:{})` (default sections, docReferences included) -> `Bash git diff && cat docs/*.md` -> `Edit architecture.md › Totals` -> `Grep voided`, `Grep InvoiceLine` -> `acknowledge_doc_sections([Totals, runbook, Month close])` -> `review_changes` re-run                                                                                            | PASS    |
+| D1-which-docs-mention      | r5  | `get_callers(symbolId, includeDocReferences:true)` -> answer from the 3 doc sections (control: "docs citing X" not stolen by doc-audit / `review_docs`)                                                                                                                                                                                                                 | PASS    |
+
+27.9 s / 37.3 s / 13.9 s wall, Claude opus, n=1 each.
+
+D6 notes (pass by the grading rule, kept as observations): the actor read the
+diff and the docs with a shell `git diff && cat` and two `Grep`s instead of ONE
+`find_symbol` batch, and acknowledged the Totals section after editing it (an
+edit already re-stamps it — redundant, not wrong). It did not load
+`tea-rags:data-driven-generation`, so the DDG Step 7 wording was not exercised;
+the row-as-task behaviour came from the core/guide surface. D5 loaded the new
+skill and followed its loop exactly.
+
+Codex ×3 of D5 / D6 / D1 owed — run by Codex, not here.
+
 ## Limitations
 
 - One Claude run per case; Codex x3 owed, run by Codex.
