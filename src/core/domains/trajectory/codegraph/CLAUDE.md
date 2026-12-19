@@ -326,25 +326,26 @@
   strategy CONTINUEs by design and the constant strategy's ancestor walk lands
   every concrete `SomeService.call(...)` on the shared mixin's own method — 200
   of 200 sampled caller edges of that hub, from 134 files, while
-  `inProjectEdgeRecall` read 1.0 (bd tea-rags-mcp-znxg8). `RunState#seal` now
-  absorbs the persisted slices FIRST, for files this run did not walk, before
-  the hierarchy view / include-by index / discovery that read those maps. Two
-  things an edit must keep: walked files are SKIPPED, not merged (their row on
-  disk still describes the previous content, so absorbing it resurrects
-  renamed-away classes), and hydration never counts as an extraction
-  (`extractedFilesByLanguage` drives run stats and the deferred chunk pass).
-  WHICH maps hydrate is declared once, in `RUN_GLOBAL_MAP_PERSISTENCE`
-  (symbols/run-global-map-registry.ts): the slice type, `buildPass1Aggregates`
-  and the seal's hydrators all derive from its `hydrate` entries, a `batchOnly`
-  entry states why it is not persisted, and a public run-state field left
-  unregistered fails the type check (bd tea-rags-mcp-39xca.6). The same seams
-  mint `runScope` — at `seal` and at every reset — and resolver memos key on it
-  through `language/kernel/run-scoped-memo.ts`, never on the pooled table's
-  identity or on a channel object `absorb` writes into in place. Why: the fix
-  only takes effect once the table is populated, so an index predating migration
-  021 keeps the old behaviour until a `--force-enrichments codegraph` run writes
-  the rows — and until then `callsUnnarrowedTemplate` is the only number that
-  says so, because every rate on `cg_run_stats` counts these calls as successes.
+  `inProjectEdgeRecall` read 1.0 (bd tea-rags-mcp-znxg8).
+  `CodegraphRunState#seal` now absorbs the persisted slices FIRST, for files
+  this run did not walk, before the hierarchy view / include-by index /
+  discovery that read those maps. Two things an edit must keep: walked files are
+  SKIPPED, not merged (their row on disk still describes the previous content,
+  so absorbing it resurrects renamed-away classes), and hydration never counts
+  as an extraction (`extractedFilesByLanguage` drives run stats and the deferred
+  chunk pass). WHICH maps hydrate is declared once, in
+  `RUN_GLOBAL_MAP_PERSISTENCE` (symbols/run-global-map-registry.ts): the slice
+  type, `buildPass1Aggregates` and the seal's hydrators all derive from its
+  `hydrate` entries, a `batchOnly` entry states why it is not persisted, and a
+  public run-state field left unregistered fails the type check (bd
+  tea-rags-mcp-39xca.6). The same seams mint `runScope` — at `seal` and at every
+  reset — and resolver memos key on it through
+  `language/kernel/run-scoped-memo.ts`, never on the pooled table's identity or
+  on a channel object `absorb` writes into in place. Why: the fix only takes
+  effect once the table is populated, so an index predating migration 021 keeps
+  the old behaviour until a `--force-enrichments codegraph` run writes the rows
+  — and until then `callsUnnarrowedTemplate` is the only number that says so,
+  because every rate on `cg_run_stats` counts these calls as successes.
 
 - **A run-global map keyed by a bare class or method NAME is partitioned by
   language family, and pass-2 reads the caller's partition, never the view.**
@@ -420,13 +421,14 @@
   per-language affinity (the executor side is
   `../../ingest/pipeline/enrichment/CLAUDE.md`) `absorbExtractedFiles` gets
   `absorbRoles`; a `mirror` record goes through
-  `CodegraphExtractionSink#mirror`, which shares `absorbPass1State` with `write`
-  — symbol-table entry, run-global merge, inheritance rows — and skips the node
-  write, the walk ranges, the spill line and every count. `RunState#absorb`
-  records a mirror in `mirroredRelPaths`, NOT in `extractedFilesByLanguage`, and
-  `seal` treats it as walked. `finalizeSignals` with `finalizeStage: "resolve"`
-  finishes the sink with `recomputeMetrics: false`, persists this partition's
-  run stats and keeps the owned paths; `"readBack"` recomputes metrics only with
+  `CodegraphExtractionSink#mirror`, which shares `absorbPass1FileState` with
+  `write` — symbol-table entry, run-global merge, inheritance rows — and skips
+  the node write, the walk ranges, the spill line and every count.
+  `CodegraphRunState#absorb` records a mirror in `mirroredRelPaths`, NOT in
+  `extractedFilesByLanguage`, and `seal` treats it as walked. `finalizeSignals`
+  with `finalizeStage: "resolve"` finishes the sink with
+  `recomputeMetrics: false`, persists this partition's run stats and keeps the
+  owned paths; `"readBack"` recomputes metrics only with
   `ownsCollectionCompletion`, then reads the owned overlays. Three things an
   edit must keep: a mirror that skipped the run-global merge would leave the
   last-write-wins maps different from a single worker's; a mirror counted in
@@ -505,17 +507,17 @@
   invisible to the delta and the differential test
   (`doc-references/builder-incremental.test.ts`) is what catches it. A link is
   read along `linkReadings` (the doc's directory, each ancestor nearest first,
-  then the root — so a site route `/x` finds `website/docs/x.md`), and a miss is
-  broken only when `isAnchoredPath` finds its first directory under one of those
-  bases through the resolver's file set; otherwise `resolveLinkTarget` answers
-  `unanchored` (an example path of another project: no edge, no broken row). A
-  stored doc missing from the map and the children's list is deleted ONLY when
-  `runCoversCorpus` or `fileContentHashesComplete` is true — the latter is the
-  coordinator's claim that the map is the working-tree scan, which an
-  incremental or early-return run's repair pass carries; no map ⇒ nothing
-  processed, nothing touched; an unreadable listed child doc is skipped and
-  keeps its row. Why: a recompute with no sync leg carries a synthetic map of
-  its selected scope, and deleting on it would wipe docs the run never looked
+  then the root — so a site route `/x` finds the `x.md` under `website/docs/`),
+  and a miss is broken only when `isAnchoredPath` finds its first directory
+  under one of those bases through the resolver's file set; otherwise
+  `resolveLinkTarget` answers `unanchored` (an example path of another project:
+  no edge, no broken row). A stored doc missing from the map and the children's
+  list is deleted ONLY when `runCoversCorpus` or `fileContentHashesComplete` is
+  true — the latter is the coordinator's claim that the map is the working-tree
+  scan, which an incremental or early-return run's repair pass carries; no map ⇒
+  nothing processed, nothing touched; an unreadable listed child doc is skipped
+  and keeps its row. Why: a recompute with no sync leg carries a synthetic map
+  of its selected scope, and deleting on it would wipe docs the run never looked
   at. Sections come from the injected `DocSectionSplitter` and file text from
   the injected reader — this domain imports neither the chunker nor the
   filesystem. The `cg_doc_*` tables carry no secondary index (per-file
@@ -586,9 +588,10 @@
 - **A retiring change is discounted inside a spread, never removed from the
   shotgun history.** `classifyShotgunSurgeryRetirementUnits` calls a unit
   retiring when its net-negative files beat the corpus rate, and
-  `genuineSupport` (temporal/verdicts/shotgun-surgery.ts) drops it from a
-  spread's support unless it is that spread's OLDEST supporting change, dated by
-  its oldest commit TOUCHING the spread; a spread left under
+  `genuineChanges` (temporal/verdicts/shotgun-surgery.ts) drops a change — a
+  group of units, retiring only when every unit in it is — from a spread's
+  support unless it is that spread's OLDEST supporting change, dated by its
+  oldest commit TOUCHING the spread; a spread left under
   `TEMPORAL_COCHANGE_MIN_SUPPORT` goes to `ShotgunSurgeryReport.retired`. The
   family floor is `shotgunSurgeryRetirementMinFiles` — derived from the corpus
   rate and q, never a constant. Why: removing retiring units from the history
@@ -609,15 +612,16 @@
   finding the join costs by owner decision (bd tea-rags-mcp-zf9yz.3).
 - **The shotgun list's order is the detector's, and nothing downstream re-sorts
   it.** `compareSpreads` (temporal/verdicts/shotgun-surgery.ts) ranks by
-  `ShotgunSurgerySpread.familyEvidence`, and `ArchitectureReportOps#build`
-  passes the family to `rankFamiliesByMaintenanceCost` with `order: "detector"`,
-  so `maintenanceCost` tags it and still counts toward the shared n₀, but
-  `limit` cuts the detector's order (bd tea-rags-mcp-zf9yz.1). Two things an
-  edit must keep: `strength` stays evidence, never the sort key — it reads
-  cohesion, and on taxdome's gold it ranked at chance (AUC 0.53, cost 0.46,
-  family evidence 0.77); and the tail and C(n₂, m) stay in log space
-  (`compoundPoissonUpperTailLogBound`), because p underflows a double near
-  1e-308 and every spread past it would tie at +∞.
+  `ShotgunSurgerySpread.familyEvidence`, and
+  `rankArchitectureViolationsByMaintenanceCost`
+  (api/internal/ops/architecture-report-ops.ts) passes the family to
+  `rankFamiliesByMaintenanceCost` with `order: "detector"`, so `maintenanceCost`
+  tags it and still counts toward the shared n₀, but `limit` cuts the detector's
+  order (bd tea-rags-mcp-zf9yz.1). Two things an edit must keep: `strength`
+  stays evidence, never the sort key — it reads cohesion, and on taxdome's gold
+  it ranked at chance (AUC 0.53, cost 0.46, family evidence 0.77); and the tail
+  and C(n₂, m) stay in log space (`compoundPoissonUpperTailLogBound`), because p
+  underflows a double near 1e-308 and every spread past it would tie at +∞.
 
 - **The layering foundation is MEASURED, never named, and one predicate serves
   both pipelines.** `measureLayeringFoundationComponents`
@@ -705,7 +709,9 @@
   `MIN_LANGUAGE_SHARE` of the call sites, omits `byLanguage` entirely when ≤1
   survives, and hangs that language's kinds off the top-level `byReceiverKind`
   (DEBUG builds; without it no kind tally exists to place), which
-  `src/cli/prime/format.ts` then renders without language headers. Why: a
+  `formatResolveBreakdown` (`src/mcp/resources/project/metrics.ts`) then renders
+  without language headers, as `formatResolvePlain`
+  (`src/mcp/resources/project/languages.ts`) renders one unprefixed rate. Why: a
   whole-corpus `--force-enrichments codegraph` on a corpus one language
   dominates makes the per-language headers vanish from a digest that had them,
   which reads as a regression in the tally and is the display rule working (bd

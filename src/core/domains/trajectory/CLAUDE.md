@@ -165,17 +165,17 @@ carry their own navigators.
 
 - **A composite preset REPLACES the provider preset of the same name — or
   vanishes.** `buildCompositePresets(registeredKeys)`
-  (`composite/presets/index.ts`) keeps a composite only when every entry of its
-  mandatory `requires` is a registered trajectory KEY — the codegraph key is
-  `"codegraph.symbols"`, not `"codegraph"` (`decomposition` / `godModule`
-  require it alone, `bugHunt` requires `["codegraph.symbols", "git"]`). A
-  dropped composite falls back to the same-named provider preset, so a shadowing
-  composite must repeat that preset's default `filter` or the name changes scope
-  with the flag (`decomposition` lost `coreLogic` this way). The switch is
-  `CODEGRAPH_ENABLED` (`buildEnvInputs` in `bootstrap/config/parse.ts`), default
-  on, `false` opts out. Why: `ENABLE_CODEGRAPH` exists nowhere in `src/`, and
-  `requires: ["codegraph"]` gates on nothing — either literal ranks differently
-  than intended, silently.
+  (`api/internal/composite-presets/index.ts`) keeps a composite only when every
+  entry of its mandatory `requires` is a registered trajectory KEY — the
+  codegraph key is `"codegraph.symbols"`, not `"codegraph"` (`decomposition` /
+  `godModule` require it alone, `bugHunt` requires
+  `["codegraph.symbols", "git"]`). A dropped composite falls back to the
+  same-named provider preset, so a shadowing composite must repeat that preset's
+  default `filter` or the name changes scope with the flag (`decomposition` lost
+  `coreLogic` this way). The switch is `CODEGRAPH_ENABLED` (`buildEnvInputs` in
+  `bootstrap/config/parse.ts`), default on, `false` opts out. Why:
+  `ENABLE_CODEGRAPH` exists nowhere in `src/`, and `requires: ["codegraph"]`
+  gates on nothing — either literal ranks differently than intended, silently.
 - **Every percentile is scope-split; the global aggregate is source-scope,
   code-language only.** Stats are computed per (language, scope ∈ source|test),
   and `chunkType: "test_setup"` is dropped from both (`detectScope` in
@@ -218,7 +218,7 @@ carry their own navigators.
   `testFile` / `documentation` `"include"` and a documentation `language`
   (`DOCUMENTATION_LANGUAGES`). They fire only when passed — the search schemas
   give neither param a default. `RelevancePreset` ships no `filter`;
-  `CriticalPathPreset` (`composite/presets/critical-path.ts`) ships
+  `CriticalPathPreset` (`api/internal/composite-presets/critical-path.ts`) ships
   `{ presets: "production" }`. Why: a preset's narrowing disappears the moment a
   caller passes any filter of their own — the two do not compose — so a default
   filter on a general-purpose preset changes every unqualified search.
@@ -244,24 +244,24 @@ carry their own navigators.
   `detectTestFile` (`static/test-detection.ts`) delegates to `classify` in
   `core/primitives/paths/file-classification/`, the same patterns the codegraph
   exclusion and the enrichment `skippedAs: "test"` stamp read, so it is
-  path-aware (`tests/helpers.py` hits). Add a test shape to the language's
-  `domains/language/<lang>/test-files.ts` (the classifier matches what that
-  domain installs, bd tea-rags-mcp-vjz6s), never beside `detectTestFile`. The
-  provider writes the key only on a hit (`StaticPayloadBuilder#buildPayload`),
-  so a condition written `isTest = false` matches nothing;
-  `{ op: "eq", value: true, occur: "must_not" }` is the only working form.
-  Indexes built before bd tea-rags-mcp-9ty5z carry the old filename-only flag
-  until `--force`. The query path bridges them: "exclude tests" has one owner,
-  `static/test-exclusion.ts`, whose conditions add a `must_not` on
-  `codegraph.symbols.file.skippedAs = "test"`. Both `testFile: "exclude"` and
-  the filter-preset compiler emit them; the compiler expands every `isTest`
-  `must_not` condition, so a new test-excluding preset is covered with no extra
-  wiring. Why: two classifiers answering "is this a test" disagreed, and every
-  churn-weighted preset ranked shared `__helpers__` fixtures as production. The
-  one other writer is the chunk's own type: a chunk whose `chunkType` is in
-  `TEST_CHUNK_TYPES` (`contracts/types/chunker.ts`) gets `isTest` too, so an
-  inline test block inside a production file is excluded by the same filter.
-  Never test `chunkType` literals beside it — read the set.
+  path-aware (a `helpers.py` under `tests/` hits). Add a test shape to the
+  language's `domains/language/<lang>/test-files.ts` (the classifier matches
+  what that domain installs, bd tea-rags-mcp-vjz6s), never beside
+  `detectTestFile`. The provider writes the key only on a hit
+  (`StaticPayloadBuilder#buildPayload`), so a condition written `isTest = false`
+  matches nothing; `{ op: "eq", value: true, occur: "must_not" }` is the only
+  working form. Indexes built before bd tea-rags-mcp-9ty5z carry the old
+  filename-only flag until `--force`. The query path bridges them: "exclude
+  tests" has one owner, `static/test-exclusion.ts`, whose conditions add a
+  `must_not` on `codegraph.symbols.file.skippedAs = "test"`. Both
+  `testFile: "exclude"` and the filter-preset compiler emit them; the compiler
+  expands every `isTest` `must_not` condition, so a new test-excluding preset is
+  covered with no extra wiring. Why: two classifiers answering "is this a test"
+  disagreed, and every churn-weighted preset ranked shared `__helpers__`
+  fixtures as production. The one other writer is the chunk's own type: a chunk
+  whose `chunkType` is in `TEST_CHUNK_TYPES` (`contracts/types/chunker.ts`) gets
+  `isTest` too, so an inline test block inside a production file is excluded by
+  the same filter. Never test `chunkType` literals beside it — read the set.
 
 ## See also
 
