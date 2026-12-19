@@ -185,6 +185,16 @@ function renderTerminal(level: LevelRecord, levelName: "file" | "chunk"): Enrich
       message: `Qdrant's payload-write barrier timed out before the ${levelName}-level scan; unenriched count not measured. Will recover on next reindex.`,
     };
   }
+  if (level.status === "degraded" && level.degradedReason === "completion-hook-failed") {
+    // bd tea-rags-mcp-n6n3c — the level's own signals landed; the whole-collection
+    // step after them (a codegraph completion hook) did not.
+    return {
+      ...base,
+      status: "degraded",
+      degradedReason: "completion-hook-failed",
+      message: `Collection completion failed after ${levelName}-level enrichment (${String(level.errorMessage)}). Will recover on next reindex.`,
+    };
+  }
   if (level.status === "degraded") {
     return {
       ...base,

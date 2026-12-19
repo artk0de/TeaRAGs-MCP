@@ -473,8 +473,12 @@
   the whole-project `ts.Program`; the history load and pair maps on top of it
   ran a 17k-TS-file worker out of `ENRICHMENT_WORKER_MEMORY_LIMIT_MB` right
   after the file finalize, and the run lost every codegraph signal. Hooks are
-  best-effort and log, so a repository with no git history still indexes. It
-  stores only LIVE paths — tracked by HEAD's tree
+  best-effort and log, so a repository with no git history still indexes — but
+  never silent: the provider hands each failure, named by the hook itself, to
+  the coordinator through `takeCollectionCompletionFailures`, which downgrades
+  the `codegraph.symbols` file marker to `degraded` / `completion-hook-failed`,
+  so it surfaces in `get_index_status` and the `--json` `outcome.degraded` (bd
+  tea-rags-mcp-n6n3c). It stores only LIVE paths — tracked by HEAD's tree
   (`VcsGitAdapter#listTreePaths`) and not deleted in the working tree
   (`#listWorktreeDeletions`) — never "exists on disk": an ignored build artifact
   can reuse a once-committed path. The builder is gated on the persisted

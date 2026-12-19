@@ -276,6 +276,12 @@ export class CodegraphEnrichmentProvider implements EnrichmentProvider {
    */
   private readonly xpassWritten = new Map<string, Set<string>>();
   /**
+   * Hook failures of the last `completeCollection` per physical collection,
+   * until `takeCollectionCompletionFailures` reads them (bd tea-rags-mcp-n6n3c).
+   * Main-thread instance only — the one seam that runs the hooks.
+   */
+  private readonly collectionCompletionFailures = new Map<PhysicalCollectionName, string[]>();
+  /**
    * Eager batched `cg_symbols` upsert during embedding, shared by both node-write
    * entry points (`acceptExtraction` and the extraction sink's `write`) so the
    * write leaves the post-embedding finalize tail. Reset with the run-global maps
@@ -1296,7 +1302,23 @@ export class CodegraphEnrichmentProvider implements EnrichmentProvider {
     if ((this.deps.collectionCompletionHooks ?? []).length === 0) return;
     const { collectionName, ...runInputs } = options;
     const { graphDb } = await this.getStore(collectionName);
-    await this.runCollectionCompletionHooks(root, graphDb, runInputs);
+    this.collectionCompletionFailures.set(
+      collectionName,
+      await this.runCollectionCompletionHooks(root, graphDb, runInputs),
+    );
+  }
+
+  /**
+   * The hook failures the last `completeCollection` of the collection
+   * swallowed, each as the hook's own name and its error message, cleared by
+   * the read (bd tea-rags-mcp-n6n3c) — the coordinator turns a non-empty list
+   * into a `degraded` terminal marker, so a half-built sub-graph never reads as
+   * success.
+   */
+  takeCollectionCompletionFailures(physicalCollectionName: PhysicalCollectionName): readonly string[] {
+    const failures = this.collectionCompletionFailures.get(physicalCollectionName) ?? [];
+    this.collectionCompletionFailures.delete(physicalCollectionName);
+    return failures;
   }
 
   /**
@@ -1310,16 +1332,18 @@ export class CodegraphEnrichmentProvider implements EnrichmentProvider {
     graphDb: GraphDbClient,
     /** The run's content hashes and coverage, forwarded unchanged (bd tea-rags-mcp-kv08a). */
     runInputs: Omit<EnrichmentCollectionCompletionOptions, "collectionName">,
-  ): Promise<void> {
+  ): Promise<string[]> {
+    const failures: string[] = [];
     for (const hook of this.deps.collectionCompletionHooks ?? []) {
       try {
         await hook.onCollectionComplete({ projectRoot, graphDb, ...runInputs });
       } catch (err) {
-        process.stderr.write(
-          `[tea-rags] codegraph ${hook.name} failed at collection completion: ${err instanceof Error ? err.message : String(err)}\n`,
-        );
+        const message = err instanceof Error ? err.message : String(err);
+        process.stderr.write(`[tea-rags] codegraph ${hook.name} failed at collection completion: ${message}\n`);
+        failures.push(`${hook.name}: ${message}`);
       }
     }
+    return failures;
   }
 
   /**

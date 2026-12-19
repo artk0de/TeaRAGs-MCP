@@ -782,6 +782,15 @@ export interface EnrichmentProvider {
    */
   completeCollection?: (root: string, options: EnrichmentCollectionCompletionOptions) => Promise<void>;
   /**
+   * Optional — what the last `completeCollection` of `collectionName` swallowed,
+   * one `<step>: <message>` per failed step, cleared by the read (bd
+   * tea-rags-mcp-n6n3c). `completeCollection` stays best-effort; the coordinator
+   * asks here right after it and downgrades the provider's terminal marker to
+   * `degraded` when the list is non-empty, so the failure reaches
+   * `get_index_status` and the `--json` outcome. Absent ⇒ nothing is reported.
+   */
+  takeCollectionCompletionFailures?: (physicalCollectionName: PhysicalCollectionName) => readonly string[];
+  /**
    * Per-file enrichment policy. The coordinator classifies each file once
    * (FileClassification) and asks the provider how much enrichment it wants.
    * Absent ⇒ "full" (backward-compatible: existing providers enrich

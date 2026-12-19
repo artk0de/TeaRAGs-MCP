@@ -212,6 +212,28 @@ export class EnrichmentMarkerStore {
     ]);
   }
 
+  /**
+   * Downgrade a provider's TERMINAL file-level marker to `degraded` because
+   * its whole-collection completion failed after the run's markers were written
+   * (bd tea-rags-mcp-n6n3c). Rewrites the file level whole — runId, counts and
+   * timings kept — so the health mapper still attributes it to the same run. A
+   * missing or non-terminal marker (a newer run is open; its own completion
+   * re-runs the step) is left alone. Never throws: `read` and `writeKeys` log.
+   */
+  async markCollectionCompletionDegraded(coll: string, providerKey: string, errorMessage: string): Promise<void> {
+    const marker = await this.read(coll);
+    const file = marker ? getNested(marker, `${providerKey}.file`) : undefined;
+    if (!file || typeof file !== "object") return;
+    const level = file as Record<string, unknown>;
+    if (level.status !== "completed" && level.status !== "degraded") return;
+    await this.writeKeys(coll, [
+      {
+        key: `enrichment.${providerKey}.file`,
+        value: { ...level, status: "degraded", degradedReason: "completion-hook-failed", errorMessage },
+      },
+    ]);
+  }
+
   /** Read the full marker record (or null if missing). */
   async read(coll: string): Promise<Record<string, unknown> | null> {
     try {

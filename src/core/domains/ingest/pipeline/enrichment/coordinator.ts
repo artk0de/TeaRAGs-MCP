@@ -716,6 +716,9 @@ export class EnrichmentCoordinator {
   /**
    * Ask each of `providers` for its whole-collection work, on the MAIN thread.
    * Best-effort per provider: a throw is logged and the next one still runs.
+   * A throw, or a step the provider reports through
+   * `takeCollectionCompletionFailures`, downgrades that provider's terminal
+   * file marker to `degraded` (bd tea-rags-mcp-n6n3c).
    *
    * Each call reports its wall clock and main-thread heap delta as
    * `COLLECTION_COMPLETION` (bd tea-rags-mcp-vtuu4) — codegraph's co-change
@@ -733,12 +736,14 @@ export class EnrichmentCoordinator {
       if (!provider.completeCollection) continue;
       const startedAt = Date.now();
       const heapUsedBefore = process.memoryUsage().heapUsed;
+      const failures: string[] = [];
       try {
         await provider.completeCollection(provider.resolveRoot(absolutePath), options);
+        failures.push(...(provider.takeCollectionCompletionFailures?.(physicalCollectionName) ?? []));
       } catch (err) {
-        process.stderr.write(
-          `[tea-rags] ${provider.key} collection completion failed: ${err instanceof Error ? err.message : String(err)}\n`,
-        );
+        const message = err instanceof Error ? err.message : String(err);
+        process.stderr.write(`[tea-rags] ${provider.key} collection completion failed: ${message}\n`);
+        failures.push(message);
       } finally {
         pipelineLog.enrichmentPhase("COLLECTION_COMPLETION", {
           provider: provider.key,
@@ -746,6 +751,15 @@ export class EnrichmentCoordinator {
           durationMs: Date.now() - startedAt,
           heapUsedDeltaBytes: process.memoryUsage().heapUsed - heapUsedBefore,
         });
+      }
+      // Best-effort stays best-effort, but never silent (bd tea-rags-mcp-n6n3c):
+      // the terminal marker is what get_index_status and the --json outcome read.
+      if (failures.length > 0) {
+        await this.markerStore.markCollectionCompletionDegraded(
+          physicalCollectionName,
+          provider.key,
+          failures.join("; "),
+        );
       }
     }
   }

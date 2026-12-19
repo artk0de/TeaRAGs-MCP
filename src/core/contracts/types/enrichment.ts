@@ -15,9 +15,12 @@
  * of unenriched points. `barrier-timeout`: Qdrant never confirmed this run's
  * queued payload writes applied within `QDRANT_TUNE_WRITE_BARRIER_BUDGET_MS`,
  * so the unenriched scan was not run — its count would have read writes still
- * in flight (bd tea-rags-mcp-yf4je).
+ * in flight (bd tea-rags-mcp-yf4je). `completion-hook-failed`: the run's
+ * markers were terminal, then the provider's whole-collection completion (a
+ * codegraph collection-completion hook) threw; the marker's `errorMessage`
+ * names the hook and the error (bd tea-rags-mcp-n6n3c).
  */
-export type EnrichmentDegradedReason = "barrier-timeout";
+export type EnrichmentDegradedReason = "barrier-timeout" | "completion-hook-failed";
 
 export interface EnrichmentLevelHealth {
   status: "healthy" | "in_progress" | "degraded" | "failed";
