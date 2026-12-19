@@ -15,15 +15,21 @@
  * its lifetime — applies it per request through `ProjectIngestFactory`.
  */
 
+import { collectionTypeEmbeddingModel } from "../../../adapters/embeddings/model-choice.js";
 import { resolveGitCommonDir } from "../../../adapters/vcs/index.js";
 import {
+  isLlamaServerManagedMarkerValue,
   layerDeclaresUnmanagedBinding,
   layerEmbeddingEndpointKey,
   layerForeignEmbeddingProvider,
   layerSetsLlamaServerMarker,
   LLAMA_SERVER_MANAGED_KEY,
 } from "../../../contracts/llama-server-marker.js";
-import type { EmbeddingIdentityDrift, ProjectConfigEnv } from "../../../contracts/types/project-config.js";
+import type {
+  CollectionContentType,
+  EmbeddingIdentityDrift,
+  ProjectConfigEnv,
+} from "../../../contracts/types/project-config.js";
 // RegistryLookup is defined in contracts (bd tea-rags-mcp-0qaht.36); this
 // module re-exports it unchanged for its existing consumers.
 import { EMBEDDED_MARKER, type CollectionEntry, type RegistryLookup } from "../../../contracts/types/registry.js";
@@ -308,6 +314,8 @@ export function replayableRegistryEnv(
 export interface ChildCollectionEnvInput {
   /** The child's own registry entry; undefined → its first index, which always rebuilds. */
   child: CollectionEntry | undefined;
+  /** `CollectionDeclaration.type`; omitted → no type default model. */
+  collectionType?: CollectionContentType;
   /** `CollectionDeclaration.env`, `collections.local.yml` applied — canonical keys only. */
   declarationEnv: Record<string, string>;
   parentProjectConfig: ProjectConfigEnv | undefined;
@@ -345,12 +353,18 @@ export interface ChildCollectionEnvResolution {
  * the declaration and the child's own stamp may name one; with none, the
  * managed llama-server provider pools the child's model on first embed.
  *
+ * Type default: a child whose `collectionType` decides a model
+ * (`collectionTypeEmbeddingModel` — docs → the text model) and whose
+ * declaration names no embedding identity gets that model on a rebuild (a first
+ * index included) — only under the managed llama-server pool, the one provider
+ * that can serve any catalog model. A live run holds the stamp as always.
+ *
  * Throws whatever `resolveProjectEnv` throws.
  */
 export function resolveChildCollectionEnv(input: ChildCollectionEnvInput): ChildCollectionEnvResolution {
-  const { child, declarationEnv, parentProjectConfig, parentStamp, ambient, mode } = input;
+  const { child, collectionType, declarationEnv: declared, parentProjectConfig, parentStamp, ambient, mode } = input;
   const parentEnv = overlayOnto(ambient, resolveProjectEnv(parentStamp, ambient, mode, parentProjectConfig).overlay);
-  const declaresIdentity = Object.keys(declarationEnv).some((key) => EMBEDDING_IDENTITY_KEYS.has(key));
+  const declaresIdentity = Object.keys(declared).some((key) => EMBEDDING_IDENTITY_KEYS.has(key));
   const inherited =
     child === undefined && !declaresIdentity
       ? withParentIdentity(parentProjectConfig, parentEnv)
@@ -360,7 +374,18 @@ export function resolveChildCollectionEnv(input: ChildCollectionEnvInput): Child
   // The ambient env this run lets in: an ambient endpoint serving a model other
   // than the child's is dropped with the parent's below.
   let outer = ambient;
+  let declarationEnv = declared;
   let resolved = resolveProjectEnv(child ?? parentStamp, outer, childMode, layered(inherited, declarationEnv));
+  const typeModel = collectionType === undefined ? undefined : collectionTypeEmbeddingModel(collectionType);
+  if (
+    typeModel !== undefined &&
+    !declaresIdentity &&
+    childMode === "rebuild" &&
+    isLlamaServerManagedMarkerValue(overlayOnto(outer, resolved.overlay)[LLAMA_SERVER_MANAGED_KEY])
+  ) {
+    declarationEnv = { EMBEDDING_MODEL: typeModel.model.id, ...declarationEnv };
+    resolved = resolveProjectEnv(child ?? parentStamp, outer, childMode, layered(inherited, declarationEnv));
+  }
   const childModel = embeddingModelOf(overlayOnto(outer, resolved.overlay));
   if (childModel !== embeddingModelOf(parentEnv)) {
     if (embeddingModelOf(ambient) !== childModel) outer = withoutEmbeddingEndpoints(ambient);
@@ -373,7 +398,7 @@ export function resolveChildCollectionEnv(input: ChildCollectionEnvInput): Child
   // child's model differs from the ambient one, so the overlay is never empty then.
   const overlay = withoutAmbientValues(resolved.overlay, outer);
   const identityDrift = resolved.identityDrift.map((drift) =>
-    drift.source !== "env" && drift.key in declarationEnv ? { ...drift, source: "collections.yml" as const } : drift,
+    drift.source !== "env" && drift.key in declared ? { ...drift, source: "collections.yml" as const } : drift,
   );
   return { overlay, env: overlayOnto(outer, overlay), identityDrift };
 }

@@ -200,6 +200,7 @@ describe("getModelDimensions — llama-server GGUF models (HuggingFace ids)", ()
     ["BAAI/bge-code-v1", 1536],
     ["Qodo/Qodo-Embed-1-1.5B", 1536],
     ["nomic-ai/nomic-embed-code", 3584],
+    ["ibm-granite/granite-embedding-311m-multilingual-r2", 768],
   ])("returns the measured width for %s", (model, width) => {
     expect(getModelDimensions(model)).toBe(width);
   });

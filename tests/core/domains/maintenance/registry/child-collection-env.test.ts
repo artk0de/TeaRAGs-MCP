@@ -277,3 +277,119 @@ describe("resolveChildCollectionEnv", () => {
     expect(Object.keys(resolved.overlay).filter((k) => k === "OLLAMA_URL")).toEqual([]);
   });
 });
+
+describe("resolveChildCollectionEnv — the docs collection's default model", () => {
+  const GRANITE = "ibm-granite/granite-embedding-311m-multilingual-r2";
+  const managedParent = entry({
+    embeddingModel: "jinaai/jina-embeddings-v2-base-code",
+    embeddingBaseUrl: undefined,
+    env: { LLAMA_SERVER_MANAGED: "true", EMBEDDING_MODEL: "jinaai/jina-embeddings-v2-base-code" },
+  });
+
+  it("embeds a docs child of a managed llama-server parent with the text model", () => {
+    const resolved = resolveChildCollectionEnv({
+      child: undefined,
+      collectionType: "docs",
+      declarationEnv: { CODEGRAPH_ENABLED: "false" },
+      parentProjectConfig: undefined,
+      parentStamp: managedParent,
+      ambient: {},
+      mode: "live",
+    });
+
+    expect(resolved.env.EMBEDDING_MODEL).toBe(GRANITE);
+    expect(resolved.env.LLAMA_SERVER_MANAGED).toBe("true");
+    expect(resolved.env).not.toHaveProperty("EMBEDDING_BASE_URL");
+  });
+
+  it("does not inherit the pool endpoint the managed parent's stamp carries for its own model", () => {
+    const resolved = resolveChildCollectionEnv({
+      child: undefined,
+      collectionType: "docs",
+      declarationEnv: {},
+      parentProjectConfig: undefined,
+      parentStamp: { ...managedParent, embeddingBaseUrl: "http://127.0.0.1:41234" },
+      ambient: {},
+      mode: "live",
+    });
+
+    expect(resolved.env.EMBEDDING_MODEL).toBe(GRANITE);
+    expect(resolved.env).not.toHaveProperty("EMBEDDING_BASE_URL");
+  });
+
+  it("keeps the parent's model when the parent's config names an endpoint over the managed marker", () => {
+    const resolved = resolveChildCollectionEnv({
+      child: undefined,
+      collectionType: "docs",
+      declarationEnv: {},
+      parentProjectConfig: config({ EMBEDDING_BASE_URL: "http://parent-endpoint:8080" }),
+      parentStamp: managedParent,
+      ambient: {},
+      mode: "live",
+    });
+
+    expect(resolved.env.EMBEDDING_MODEL).toBe("jinaai/jina-embeddings-v2-base-code");
+    expect(resolved.env.EMBEDDING_BASE_URL).toBe("http://parent-endpoint:8080");
+  });
+
+  it("keeps the model a docs declaration names", () => {
+    const resolved = resolveChildCollectionEnv({
+      child: undefined,
+      collectionType: "docs",
+      declarationEnv: { EMBEDDING_MODEL: "nomic-ai/CodeRankEmbed" },
+      parentProjectConfig: undefined,
+      parentStamp: managedParent,
+      ambient: {},
+      mode: "live",
+    });
+
+    expect(resolved.env.EMBEDDING_MODEL).toBe("nomic-ai/CodeRankEmbed");
+  });
+
+  it("keeps the parent's model for a docs child outside the managed pool", () => {
+    const resolved = resolveChildCollectionEnv({
+      child: undefined,
+      collectionType: "docs",
+      declarationEnv: {},
+      parentProjectConfig: undefined,
+      parentStamp: entry({ embeddingModel: "unclemusclez/jina-embeddings-v2-base-code:latest" }),
+      ambient: { EMBEDDING_PROVIDER: "ollama", EMBEDDING_MODEL: "unclemusclez/jina-embeddings-v2-base-code:latest" },
+      mode: "live",
+    });
+
+    expect(resolved.env.EMBEDDING_MODEL).toBe("unclemusclez/jina-embeddings-v2-base-code:latest");
+  });
+
+  it("keeps the parent's model for a code child of a managed parent", () => {
+    const resolved = resolveChildCollectionEnv({
+      child: undefined,
+      collectionType: "code",
+      declarationEnv: {},
+      parentProjectConfig: undefined,
+      parentStamp: managedParent,
+      ambient: {},
+      mode: "live",
+    });
+
+    expect(resolved.env.EMBEDDING_MODEL).toBe("jinaai/jina-embeddings-v2-base-code");
+  });
+
+  it("holds a stamped docs child's model in a live run", () => {
+    const resolved = resolveChildCollectionEnv({
+      child: childEntry({
+        embeddingModel: "jinaai/jina-embeddings-v2-base-code",
+        embeddingBaseUrl: undefined,
+        env: { LLAMA_SERVER_MANAGED: "true", EMBEDDING_MODEL: "jinaai/jina-embeddings-v2-base-code" },
+      }),
+      collectionType: "docs",
+      declarationEnv: {},
+      parentProjectConfig: undefined,
+      parentStamp: managedParent,
+      ambient: {},
+      mode: "live",
+    });
+
+    expect(resolved.env.EMBEDDING_MODEL).toBe("jinaai/jina-embeddings-v2-base-code");
+    expect(resolved.identityDrift).toEqual([]);
+  });
+});

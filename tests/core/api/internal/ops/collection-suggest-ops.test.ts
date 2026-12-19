@@ -29,7 +29,10 @@ function declaration(name: string, include: string[]): CollectionDeclaration {
   return { name, description: name, type: "other", include, exclude: [], env: {} };
 }
 
-const markdownChoice = selectEmbeddingModelForLanguages({ markdown: 1 });
+const markdownChoice = {
+  model: { id: "ibm-granite/granite-embedding-311m-multilingual-r2" },
+  rule: "docs collection → granite-embedding-311m-multilingual-r2 (text model)",
+};
 const rubyChoice = selectEmbeddingModelForLanguages({ ruby: 1 });
 const typescriptChoice = selectEmbeddingModelForLanguages({ typescript: 1 });
 

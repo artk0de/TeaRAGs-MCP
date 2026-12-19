@@ -5,8 +5,10 @@ import {
   type EmbeddingModelCatalogEntry,
 } from "../../../../src/core/adapters/embeddings/model-catalog.js";
 import {
+  collectionTypeEmbeddingModel,
   MUNINN_COVERAGE_THRESHOLD,
   RUBY_SHARE_THRESHOLD,
+  selectEmbeddingModelForCollection,
   selectEmbeddingModelForLanguages,
   SWIFT_SHARE_THRESHOLD,
 } from "../../../../src/core/adapters/embeddings/model-choice.js";
@@ -71,5 +73,28 @@ describe("selectEmbeddingModelForLanguages", () => {
   it("stays below a threshold until it is reached", () => {
     const choice = selectEmbeddingModelForLanguages({ ruby: 0.04, elixir: 0.96 });
     expect(choice.model.id).toBe("jinaai/jina-embeddings-v2-base-code");
+  });
+});
+
+describe("selectEmbeddingModelForCollection", () => {
+  const GRANITE = "ibm-granite/granite-embedding-311m-multilingual-r2";
+
+  it("embeds a docs collection with the text model, whatever its language shares", () => {
+    const choice = selectEmbeddingModelForCollection("docs", { markdown: 1 });
+
+    expect(choice.model.id).toBe(GRANITE);
+    expect(choice.rule).toBe("docs collection → granite-embedding-311m-multilingual-r2 (text model)");
+  });
+
+  it.each(["code", "tests"] as const)("keeps the language-share rule for a %s collection", (type) => {
+    const shares = { ruby: 1 };
+
+    expect(selectEmbeddingModelForCollection(type, shares)).toEqual(selectEmbeddingModelForLanguages(shares));
+  });
+
+  it("answers the type default only for docs", () => {
+    expect(collectionTypeEmbeddingModel("docs")?.model.id).toBe(GRANITE);
+    expect(collectionTypeEmbeddingModel("code")).toBeUndefined();
+    expect(collectionTypeEmbeddingModel("tests")).toBeUndefined();
   });
 });
