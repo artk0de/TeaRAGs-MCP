@@ -1,0 +1,115 @@
+/**
+ * A doc's section target stamps (bd tea-rags-mcp-ltqx3, spec decisions 2 and
+ * 4): which hash of each cited target a section was last written or
+ * acknowledged against. Pure.
+ *
+ * A section is `(headingPath, sectionOrdinal)` — the ordinal counts sections
+ * with the same heading path in the doc — never a line range, so an edit above
+ * a section moves none of its stamps. Its stored text hash rides on every one
+ * of its stamp rows.
+ *
+ *   - Section text unchanged: its stored stamps carry over for every target it
+ *     still cites. A re-extraction caused by a symbol delta (2ni6t) or by an
+ *     edit elsewhere in the doc therefore never clears drift.
+ *   - Section text changed, or the section is new: every cited target is
+ *     stamped with its current hash — editing a section acknowledges it, and
+ *     only it.
+ *   - A target the section no longer cites loses its stamp; a newly cited one
+ *     is stamped with its current hash; one with no current hash gets none.
+ */
+import type { DocReferenceEdgeRow, DocSectionTargetStamp } from "../../../../contracts/types/codegraph-storage.js";
+import type { DocSection } from "../../../../contracts/types/doc-section-splitter.js";
+import { fileContentHash } from "../../../../primitives/ids/index.js";
+import { encodeDocTargetKey } from "./target-key.js";
+
+/** One newly extracted section: its identity, its text hash and the drift targets it cites. */
+export interface DocSectionTargets {
+  headingPath: string[];
+  sectionOrdinal: number;
+  sectionTextHash: string;
+  targetKeys: string[];
+}
+
+const sectionId = (headingPath: readonly string[], sectionOrdinal: number): string =>
+  `${JSON.stringify(headingPath)}\u0000${sectionOrdinal}`;
+
+/**
+ * A doc's sections, in doc order, with their accepted edges → the stamping
+ * input: the ordinal among same-heading sections, the text hash, and the cited
+ * drift targets. A symbol edge cites its definition; a link edge cites its file
+ * only when `isFileTarget` takes it (spec decision 3 — no directories, no docs).
+ */
+export function docSectionTargets(
+  sections: readonly { section: DocSection; edges: readonly DocReferenceEdgeRow[] }[],
+  isFileTarget: (relPath: string) => boolean,
+): DocSectionTargets[] {
+  const seen = new Map<string, number>();
+  return sections.map(({ section, edges }) => {
+    const headingKey = JSON.stringify(section.headingPath);
+    const sectionOrdinal = seen.get(headingKey) ?? 0;
+    seen.set(headingKey, sectionOrdinal + 1);
+    const targetKeys: string[] = [];
+    for (const edge of edges) {
+      if (edge.targetSymbolId !== null) {
+        targetKeys.push(
+          encodeDocTargetKey({ kind: "symbol", relPath: edge.targetRelPath, symbolId: edge.targetSymbolId }),
+        );
+      } else if (isFileTarget(edge.targetRelPath)) {
+        targetKeys.push(encodeDocTargetKey({ kind: "file", relPath: edge.targetRelPath }));
+      }
+    }
+    return {
+      headingPath: [...section.headingPath],
+      sectionOrdinal,
+      sectionTextHash: fileContentHash(section.text),
+      targetKeys,
+    };
+  });
+}
+
+/**
+ * The stamp rows of `docRelPath` after its re-extraction into `sections`,
+ * from its `previous` stamps and the current target hashes (`hashOf`).
+ */
+export function stampDocSections(
+  docRelPath: string,
+  sections: readonly DocSectionTargets[],
+  previous: readonly DocSectionTargetStamp[],
+  hashOf: (targetKey: string) => string | undefined,
+): DocSectionTargetStamp[] {
+  const stored = new Map<string, { sectionTextHash: string; byTarget: Map<string, DocSectionTargetStamp> }>();
+  for (const stamp of previous) {
+    const id = sectionId(stamp.headingPath, stamp.sectionOrdinal);
+    let entry = stored.get(id);
+    if (!entry) {
+      entry = { sectionTextHash: stamp.sectionTextHash, byTarget: new Map() };
+      stored.set(id, entry);
+    }
+    entry.byTarget.set(stamp.targetKey, stamp);
+  }
+
+  const stamps: DocSectionTargetStamp[] = [];
+  for (const section of sections) {
+    const prior = stored.get(sectionId(section.headingPath, section.sectionOrdinal));
+    const carried = prior?.sectionTextHash === section.sectionTextHash ? prior.byTarget : undefined;
+    for (const targetKey of new Set(section.targetKeys)) {
+      // Asked for every cited target, carried or not, so each one has a current hash to be compared with.
+      const stampedHash = hashOf(targetKey);
+      const kept = carried?.get(targetKey);
+      if (kept) {
+        stamps.push({ ...kept, docRelPath });
+        continue;
+      }
+      if (stampedHash === undefined) continue;
+      stamps.push({
+        docRelPath,
+        headingPath: [...section.headingPath],
+        sectionOrdinal: section.sectionOrdinal,
+        sectionTextHash: section.sectionTextHash,
+        targetKey,
+        stampedHash,
+      });
+    }
+  }
+  return stamps;
+}

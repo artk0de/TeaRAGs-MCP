@@ -46,6 +46,7 @@ const CHARGE: SymbolDefinition = {
 /** The graph DB slice a completion hook sees, in memory. */
 class FakeDocGraph {
   files = new Map<string, DocReferenceFileWrite>();
+  targetHashes = new Map<string, string>();
   meta: DocReferenceMeta | undefined;
   codeHashes: { relPath: string; contentHash: string | null }[] = [
     { relPath: "app/billing/charge.rb", contentHash: "c1" },
@@ -80,6 +81,20 @@ class FakeDocGraph {
         return this.symbols;
       },
       listFileContentHashes: async () => this.codeHashes,
+      // bd tea-rags-mcp-ltqx3: stamps ride on each doc's write; target hashes are a table of their own.
+      storedDocSectionStamps: async (docRelPaths?: readonly string[]) =>
+        [...this.files.values()]
+          .filter((w) => docRelPaths === undefined || docRelPaths.includes(w.file.relPath))
+          .flatMap((w) => w.sectionStamps ?? []),
+      listDocTargetHashes: async () =>
+        [...this.targetHashes].map(([targetKey, targetHash]) => ({ targetKey, targetHash })),
+      replaceDocTargetHashes: async (
+        rows: readonly { targetKey: string; targetHash: string }[],
+        removedKeys: readonly string[],
+      ) => {
+        for (const key of removedKeys) this.targetHashes.delete(key);
+        for (const row of rows) this.targetHashes.set(row.targetKey, row.targetHash);
+      },
     } as unknown as CodegraphCollectionCompletionContext["graphDb"];
   }
 }

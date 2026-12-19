@@ -33,6 +33,15 @@ export {
   type SymbolMentionResolution,
 } from "./mention-resolution.js";
 export { DOC_REFERENCE_REVISION, extractSectionReferences, type DocSectionReferences } from "./section-references.js";
+export { docSectionTargets, stampDocSections, type DocSectionTargets } from "./section-stamps.js";
+export {
+  DocTargetHashes,
+  isDocDriftFileTarget,
+  symbolBodyHash,
+  type DocTargetHashesInput,
+  type DocTargetHashWrite,
+} from "./target-body-hash.js";
+export { decodeDocTargetKey, encodeDocTargetKey, type DocDriftTarget } from "./target-key.js";
 export {
   createDocReferenceHooks,
   DocReferenceBuilder,

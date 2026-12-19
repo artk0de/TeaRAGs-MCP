@@ -32,12 +32,33 @@ const SYMBOLS_PER_FILE = 10;
 const codePath = (i: number): string => `src/mod${i % 20}/file${i}.ts`;
 const className = (i: number): string => `Service${i}`;
 
-function corpus(): { symbols: SymbolDefinition[]; hashes: Map<string, string>; docs: Map<string, string> } {
+/** Method `m` spans lines `m*10..m*10+5`; the class spans the whole file (bd tea-rags-mcp-ltqx3 body hashes). */
+const CLASS_END_LINE = SYMBOLS_PER_FILE * 10 + 6;
+function codeText(f: number, editedVersion = 0): string {
+  const lines = Array.from({ length: CLASS_END_LINE }, (_, i) => `  // filler ${i + 1}`);
+  lines[0] = `export class ${className(f)} {`;
+  for (let m = 1; m < SYMBOLS_PER_FILE; m++) {
+    lines[m * 10 - 1] = `  method${m}() {`;
+    lines[m * 10] = `    return ${m === 1 ? editedVersion : 0};`;
+    lines[m * 10 + 4] = "  }";
+  }
+  lines[CLASS_END_LINE - 1] = "}";
+  return lines.join("\n");
+}
+
+function corpus(): {
+  symbols: SymbolDefinition[];
+  hashes: Map<string, string>;
+  docs: Map<string, string>;
+  code: Map<string, string>;
+} {
   const symbols: SymbolDefinition[] = [];
   const hashes = new Map<string, string>();
+  const code = new Map<string, string>();
   for (let f = 0; f < CODE_FILES; f++) {
     const relPath = codePath(f);
     hashes.set(relPath, `code${f}`);
+    code.set(relPath, codeText(f));
     symbols.push({
       symbolId: className(f),
       fqName: className(f),
@@ -45,10 +66,19 @@ function corpus(): { symbols: SymbolDefinition[]; hashes: Map<string, string>; d
       relPath,
       scope: [],
       startLine: 1,
+      endLine: CLASS_END_LINE,
     });
     for (let m = 1; m < SYMBOLS_PER_FILE; m++) {
       const symbolId = `${className(f)}#method${m}`;
-      symbols.push({ symbolId, fqName: symbolId, shortName: `method${m}`, relPath, scope: [], startLine: m * 10 });
+      symbols.push({
+        symbolId,
+        fqName: symbolId,
+        shortName: `method${m}`,
+        relPath,
+        scope: [],
+        startLine: m * 10,
+        endLine: m * 10 + 5,
+      });
     }
   }
   const docs = new Map<string, string>();
@@ -70,13 +100,13 @@ function corpus(): { symbols: SymbolDefinition[]; hashes: Map<string, string>; d
     docs.set(relPath, sections.join("\n"));
     hashes.set(relPath, `doc${d}`);
   }
-  return { symbols, hashes, docs };
+  return { symbols, hashes, docs, code };
 }
 
 async function main(): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), "bench-doc-references-"));
   try {
-    const { symbols, hashes, docs } = corpus();
+    const { symbols, hashes, docs, code } = corpus();
     const db = new DuckDbGraphClient({ path: join(dir, "g.duckdb") });
     await db.init();
     await runMigrations(db, DATABASE_MIGRATIONS);
@@ -90,7 +120,7 @@ async function main(): Promise<void> {
     }) as unknown as CodegraphCollectionCompletionContext["graphDb"];
     const builder = new DocReferenceBuilder({
       splitter: new MarkdownDocSectionSplitter({ maxChunkSize: 2500 }),
-      readProjectFile: (_root, relPath) => docs.get(relPath),
+      readProjectFile: (_root, relPath) => docs.get(relPath) ?? code.get(relPath),
     });
     const run = async (label: string): Promise<void> => {
       const t0 = performance.now();
@@ -130,6 +160,15 @@ async function main(): Promise<void> {
       await run(`+1 symbol no doc mentions (rep ${rep})`);
       await run(`nothing moved (rep ${rep})`);
       current = symbols;
+      await run(`symbols restored (rep ${rep})`);
+      // bd tea-rags-mcp-ltqx3: one cited method's body edited — target hashes move, no doc re-extracts.
+      const edited = codePath(rep);
+      code.set(edited, codeText(rep, rep + 1));
+      hashes.set(edited, `code${rep}-edit${rep}`);
+      await run(`body edit of one cited method (rep ${rep})`);
+      const dirty = await db.listDirtyDocSections({ excludeGlobs: [], limit: 1, offset: 0 });
+      console.log(`  dirty sections after the edit: ${dirty.total}`);
+      await run(`nothing moved after the edit (rep ${rep})`);
     }
     await db.close();
   } finally {

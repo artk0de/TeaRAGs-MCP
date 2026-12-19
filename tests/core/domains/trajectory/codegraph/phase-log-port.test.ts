@@ -105,6 +105,10 @@ describe("PipelinePhaseLog — collection-completion hooks", () => {
       writeDocReferenceMeta: async () => {},
       listAllSymbols: async () => [],
       listFileContentHashes: async () => [],
+      // bd tea-rags-mcp-ltqx3: the doc drift tables.
+      storedDocSectionStamps: async () => [],
+      listDocTargetHashes: async () => [],
+      replaceDocTargetHashes: async () => {},
     } as unknown as CodegraphCollectionCompletionContext["graphDb"];
 
     await hook.onCollectionComplete({

@@ -30,6 +30,12 @@
  * a child builds exactly as before. A listed file that cannot be read is
  * skipped and keeps its stored row.
  *
+ * Doc drift (bd tea-rags-mcp-ltqx3): every completion first brings the
+ * cited targets' hashes up to date (`target-body-hash.ts` — only files whose
+ * content moved are rehashed), then each re-extracted doc's write carries its
+ * full stamp set (`section-stamps.ts` — unchanged section text keeps its
+ * stamps, so a re-extraction never clears drift).
+ *
  * Reads the symbol graph, writes only its own tables. Best-effort like every
  * completion hook: a throw reaches the provider's hook runner, which logs it.
  */
@@ -39,15 +45,21 @@ import type {
   CodegraphCollectionCompletionContext,
   CodegraphCollectionCompletionHook,
 } from "../../../../contracts/types/codegraph-collection-completion.js";
-import type { DocReferenceFileWrite } from "../../../../contracts/types/codegraph-storage.js";
+import type {
+  DocReferenceEdgeRow,
+  DocReferenceFileWrite,
+  DocSectionTargetStamp,
+} from "../../../../contracts/types/codegraph-storage.js";
 import type { SymbolDefinition } from "../../../../contracts/types/codegraph.js";
-import type { DocSectionSplitter } from "../../../../contracts/types/doc-section-splitter.js";
+import type { DocSection, DocSectionSplitter } from "../../../../contracts/types/doc-section-splitter.js";
 import type { PipelinePhaseLog } from "../../../../contracts/types/pipeline-phase-log.js";
 import { isDebug } from "../../../../primitives/diagnostics/index.js";
 import { fileContentHash } from "../../../../primitives/ids/index.js";
 import { createDocReferenceResolver, type DocReferenceResolver } from "./mention-resolution.js";
 import { DocResolutionKeyRecorder, resolutionKeyDigest } from "./resolution-keys.js";
 import { DOC_REFERENCE_REVISION, extractSectionReferences } from "./section-references.js";
+import { docSectionTargets, stampDocSections } from "./section-stamps.js";
+import { DocTargetHashes, isDocDriftFileTarget } from "./target-body-hash.js";
 
 /** Doc files the hook reads: markdown and MDX. */
 const DOC_FILE = /\.mdx?$/iu;
@@ -69,6 +81,13 @@ export interface DocReferenceBuilderDeps {
   writeBatchSize?: number;
   /** bd tea-rags-mcp-msbg7 — where the timing record goes; absent ⇒ stderr. */
   phaseLog?: PipelinePhaseLog;
+}
+
+/** What one completion stamps doc sections against (bd tea-rags-mcp-ltqx3). */
+interface DocStamping {
+  targets: DocTargetHashes;
+  /** A link target that is a drift target. */
+  isFileTarget: (relPath: string) => boolean;
 }
 
 export type DocReferenceBuildOutcome =
@@ -110,10 +129,11 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
     const listedChildFiles = subCollectionDocFiles ?? [];
     const subCollectionDocs = this.hashSubCollectionDocs(projectRoot, listedChildFiles);
     const docs = [...fileContentHashes, ...subCollectionDocs].filter(([relPath]) => DOC_FILE.test(relPath));
-    const [meta, symbols, stored] = await Promise.all([
+    const [meta, symbols, stored, storedTargetHashes] = await Promise.all([
       graphDb.readDocReferenceMeta(),
       graphDb.listAllSymbols(),
       graphDb.storedDocReferenceFiles(),
+      graphDb.listDocTargetHashes(),
     ]);
     const symbolFingerprint = this.fingerprint(symbols, fileContentHashes);
     const fullRebuild = meta?.revision !== DOC_REFERENCE_REVISION;
@@ -126,11 +146,19 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
     // A file a complete map or the children's list still names is not gone,
     // readable or not — an unreadable child doc keeps its row.
     const known = new Set([...fileContentHashes.keys(), ...listedChildFiles]);
-    const deleted =
-      runCoversCorpus === true || fileContentHashesComplete === true
-        ? stored.filter((row) => !known.has(row.relPath))
-        : [];
+    const mapComplete = runCoversCorpus === true || fileContentHashesComplete === true;
+    const deleted = mapComplete ? stored.filter((row) => !known.has(row.relPath)) : [];
+    // bd tea-rags-mcp-ltqx3: target hashes move before any section is stamped against them.
+    const targets = new DocTargetHashes({
+      stored: new Map(storedTargetHashes.map((row) => [row.targetKey, row.targetHash])),
+      symbols,
+      fileContentHashes,
+      fileContentHashesComplete: mapComplete,
+      readFile: (relPath) => this.deps.readProjectFile(projectRoot, relPath),
+    });
+    targets.refreshChangedFiles();
     if (!fullRebuild && !fingerprintMoved && contentDirty.length === 0 && deleted.length === 0) {
+      await this.writeTargetHashes(graphDb, targets);
       this.emitTiming({ status: "fresh", docsScanned: docs.length, totalMs: this.now() - t0 });
       return { status: "fresh", docsScanned: docs.length };
     }
@@ -161,20 +189,32 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
 
     let edges = 0;
     let broken = 0;
-    if (dirty.length > 0) {
-      let batch: DocReferenceFileWrite[] = [];
-      for (const [relPath, contentHash] of dirty) {
-        const write = await this.extractDoc(projectRoot, relPath, contentHash, resolverNow(), recorder, digestOf);
+    const stamping: DocStamping = {
+      targets,
+      isFileTarget: (relPath) => isDocDriftFileTarget(relPath, (path) => fileContentHashes.has(path)),
+    };
+    for (let at = 0; at < dirty.length; at += this.writeBatchSize) {
+      const chunk = dirty.slice(at, at + this.writeBatchSize);
+      const previous = new Map<string, DocSectionTargetStamp[]>();
+      for (const stamp of await graphDb.storedDocSectionStamps(chunk.map(([relPath]) => relPath))) {
+        const ofDoc = previous.get(stamp.docRelPath) ?? [];
+        ofDoc.push(stamp);
+        previous.set(stamp.docRelPath, ofDoc);
+      }
+      const writes: DocReferenceFileWrite[] = [];
+      for (const [relPath, contentHash] of chunk) {
+        const write = await this.extractDoc(projectRoot, relPath, contentHash, resolverNow(), recorder, digestOf, {
+          ...stamping,
+          previous: previous.get(relPath) ?? [],
+        });
         edges += write.edges.length;
         broken += write.broken.length;
-        batch.push(write);
-        if (batch.length >= this.writeBatchSize) {
-          await graphDb.replaceDocReferenceFiles(batch);
-          batch = [];
-        }
+        writes.push(write);
       }
-      if (batch.length > 0) await graphDb.replaceDocReferenceFiles(batch);
+      await this.writeTargetHashes(graphDb, targets);
+      await graphDb.replaceDocReferenceFiles(writes);
     }
+    await this.writeTargetHashes(graphDb, targets);
     if (deleted.length > 0) await graphDb.deleteDocReferenceFiles(deleted.map((row) => row.relPath));
     await graphDb.writeDocReferenceMeta({
       revision: DOC_REFERENCE_REVISION,
@@ -233,9 +273,11 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
   }
 
   /**
-   * One doc's write: every section's accepted edges and broken references, and
-   * the resolution keys the extraction heard with their answer digests. An
-   * unreadable doc yields none.
+   * One doc's write: every section's accepted edges and broken references, the
+   * resolution keys the extraction heard with their answer digests, and the
+   * doc's full set of section target stamps (bd tea-rags-mcp-ltqx3) — the
+   * write replaces the stored stamps, so unchanged sections carry theirs over.
+   * An unreadable doc yields none.
    */
   private async extractDoc(
     projectRoot: string,
@@ -244,19 +286,37 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
     resolver: DocReferenceResolver,
     recorder: DocResolutionKeyRecorder,
     digestOf: (key: string) => string,
+    stamping: DocStamping & { previous: readonly DocSectionTargetStamp[] },
   ): Promise<DocReferenceFileWrite> {
     const write: DocReferenceFileWrite = { file: { relPath, contentHash }, edges: [], broken: [] };
     const content = this.deps.readProjectFile(projectRoot, relPath);
     if (content === undefined) return write;
+    const extracted: { section: DocSection; edges: DocReferenceEdgeRow[] }[] = [];
     const { keys } = await recorder.capture(async () => {
       for (const section of await this.deps.splitter.split(relPath, content)) {
         const references = extractSectionReferences(section, resolver);
         write.edges.push(...references.edges);
         write.broken.push(...references.broken);
+        extracted.push({ section, edges: references.edges });
       }
     });
     write.resolutionKeys = keys.map((resolutionKey) => ({ resolutionKey, answerDigest: digestOf(resolutionKey) }));
+    write.sectionStamps = stampDocSections(
+      relPath,
+      docSectionTargets(extracted, stamping.isFileTarget),
+      stamping.previous,
+      (targetKey) => stamping.targets.hashOf(targetKey),
+    );
     return write;
+  }
+
+  /** Persist the target hashes moved since the last write; nothing moved → no call. */
+  private async writeTargetHashes(
+    graphDb: CodegraphCollectionCompletionContext["graphDb"],
+    targets: DocTargetHashes,
+  ): Promise<void> {
+    const { rows, removedKeys } = targets.takeWrite();
+    if (rows.length > 0 || removedKeys.length > 0) await graphDb.replaceDocTargetHashes(rows, removedKeys);
   }
 
   /**
