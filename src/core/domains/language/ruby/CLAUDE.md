@@ -21,7 +21,7 @@
   `CONVENTION_RECEIVER` in `resolver/strategies/ruby-unbound-receiver-types.ts`
   (applied by `conventionReceiverType`, NOT in the strategy file);
   `looksLikeConstant` (`strategies/ruby-constant.ts`) demands an uppercase
-  initial. Gate 3 of `conventionReceiver` (12) emits only a PINNED target, so
+  initial. Gate 3 of `conventionReceiver` (13) emits only a PINNED target, so
   its intentional overlap with `explicitRequire` (9) only upgrades. Why:
   loosening either regex couples two passes proved independent, and it shows up
   as moved edges, not a failing test.
@@ -44,9 +44,9 @@
   which reads as already-safe — but it reaches that file through the equally
   language-blind `symbolTable.lookup(fq)`.
 - **`resolver/strategies/type-propagation.ts` is still the ADDRESS every
-  resolver consumer imports, but the chain WALK is not in it.** Its exports are
-  unchanged — `typeOfReceiver`, `ivarTypeName`, `CHAIN_MAX_HOPS_DEFAULT` and the
-  five vocabulary re-exports (the two `CONTAINER_*_METHODS` sets are defined in
+  resolver consumer imports, but the chain WALK is not in it.** It still exports
+  `typeOfReceiver`, `ivarTypeName`, `CHAIN_MAX_HOPS_DEFAULT` and the vocabulary
+  re-exports (the two `CONTAINER_*_METHODS` sets are defined in
   `walker/shared/container-vocabulary.ts`) — while the fold itself moved to
   `kernel/receiver-type-propagation.ts` in E1 seam 3, supplied from here as
   `RUBY_RECEIVER_TYPE_PORTS`. What stayed is what is Ruby: `@ivar` resolution
@@ -77,12 +77,14 @@
   with `typeOfReceiver` — never the naming convention. A literal caller is a
   TYPED caller (bd tea-rags-mcp-2m83f.49): it disagrees with a project-typed one
   instead of letting that caller type the parameter alone. The fold, its
-  agreement rule (one type, instance or class form, untyped callers ≤ typed
-  ones) and the 3-round fixpoint live trajectory-side in `caller-param-pass.ts`
-  / `caller-param-types.ts` (bd tea-rags-mcp-2m83f.44); the barrier's
-  constructor-arg fold and any walker binding win a shared name. Why: a single
-  typed caller among many untyped ones is a sample, and a wrong parameter type
-  poisons every call on it.
+  agreement rule (instance or class forms only; with no untyped caller every
+  distinct type is kept as a union arm, otherwise votes a sibling vote covers —
+  a superclass or included module of another voted type — drop and ONE type must
+  remain, with untyped callers ≤ typed ones) and the 3-round fixpoint live
+  trajectory-side in `caller-param-pass.ts` / `caller-param-types.ts` (bd
+  tea-rags-mcp-2m83f.44); the barrier's constructor-arg fold and any walker
+  binding win a shared name. Why: a single typed caller among many untyped ones
+  is a sample, and a wrong parameter type poisons every call on it.
 - **`resolver/strategies/ancestor-linearization.ts` keeps its signature, but the
   DRIVER moved.** `linearizeAncestors(klass, hierarchy)` and
   `RubyAncestorHierarchy` are unchanged for every importer; the recursion, cycle
@@ -140,12 +142,15 @@
   framework whose `activatedBy` is `undefined`. Why: a gating defect reproduced
   against `RUBY_DSL` looks nonexistent, and a gem module added without
   `activatedBy` is active on every Ruby project.
-- **Type-fact precedence is SEVEN ranks, and the residual is upstream FACT
+- **Type-fact precedence is EIGHT ranks, and the residual is upstream FACT
   QUALITY, not lookup.** `RUBY_TYPE_SOURCE_ORDER` (`walker/type-fact-store.ts`)
-  is sorbet > rbs > yard > associations > draper > body-last-expr > ast, but
-  only five have a registered source (`walker/type-sources/index.ts`); sorbet
-  and rbs are reserved ranks with no implementation. The 615-miss bucket was
-  FALSIFIED as a lookup problem: it is a flat bare-name return map plus
+  is sorbet > rbs > yard > associations > attribute-cast > draper >
+  body-last-expr > ast, but only five have a registered source
+  (`walker/type-sources/index.ts`); `attribute-cast` is the Rails
+  `attribute :name, <cast>` reader shape (`dsl/types.ts`), read under its owner
+  only and kept out of the flat bare-name map (bd tea-rags-mcp-kd3te), and
+  sorbet and rbs are reserved ranks with no implementation. The 615-miss bucket
+  was FALSIFIED as a lookup problem: it is a flat bare-name return map plus
   fictional annotation classes shadowing derived facts via the `.`-vs-`#` key
   split. Why: chasing a wrong receiver type through the propagation engine or
   the MRO walk is the wrong layer.
@@ -228,16 +233,17 @@
 ## Boundaries
 
 - **Imports point down or across to a leaf, never up.** The resolver root holds
-  only the orchestrator (`RubyCallResolver`), the `index.ts` barrel and
-  orchestrator-only helpers (`RubyExternalVocabulary`, `template-redirect.ts`);
-  everything a strategy consumes lives in `resolver/strategies/`, and the root
-  reaches it through `strategies/index.ts`. `walker/shared/` is a leaf module
-  with its own `index.ts` barrel (input type, AST helpers, body tail, container
-  vocabularies) that the walker, its type sources and the resolver import
-  through the barrel; no walker file imports `resolver/`. That is also why an
-  inline type source can no longer leave `INLINE_TYPE_SOURCES` undefined at
-  module-eval time: nothing the type sources import leads back into
-  `walker/walker.js`. Pinned by `resolver-root-import-direction.test.ts` and
+  only the orchestrator (`RubyCallResolver`), the `index.ts` barrel and helpers
+  only the orchestrator imports (`RubyExternalVocabulary`, for one — no file
+  under `strategies/` imports a root module); everything a strategy consumes
+  lives in `resolver/strategies/`, and the root reaches it through
+  `strategies/index.ts`. `walker/shared/` is a leaf module with its own
+  `index.ts` barrel (input type, AST helpers, body tail, container vocabularies)
+  that the walker, its type sources and the resolver import through the barrel;
+  no walker file imports `resolver/`. That is also why an inline type source can
+  no longer leave `INLINE_TYPE_SOURCES` undefined at module-eval time: nothing
+  the type sources import leads back into `walker/walker.ts`. Pinned by
+  `resolver-root-import-direction.test.ts` and
   `walker-import-direction.test.ts`. Why: an upward import closes a composition
   cycle the layering report flags, and a walker→resolver edge reintroduces the
   load-order hazard.
