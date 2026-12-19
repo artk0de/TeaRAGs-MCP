@@ -17,6 +17,7 @@ import type { DocCommit, DocHistory } from "../../../../contracts/types/doc-hist
 import { resolveGitExecutable } from "../git-executable.js";
 import { execFileAsync } from "./exec.js";
 import { parseBlameOutput } from "./parsers.js";
+import { execWorktreeDiffOnScratchIndex } from "./working-tree.js";
 
 const LOG_TIMEOUT_MS = 300_000;
 const CALL_TIMEOUT_MS = 60_000;
@@ -69,12 +70,17 @@ async function lastCommitByPath(projectRoot: string): Promise<Map<string, DocCom
   } catch {
     return byPath;
   }
-  for (const args of [
-    ["diff", "--name-only", "--relative", "HEAD"],
-    ["ls-files", "--others", "--exclude-standard"],
-  ]) {
+  // A working-tree diff runs on a scratch index copy, never the user's own (bd tea-rags-mcp-s5kpv).
+  const workingTreeListings = [
+    async () =>
+      execWorktreeDiffOnScratchIndex(projectRoot, ["diff", "--no-ext-diff", "--name-only", "--relative", "HEAD"], {
+        stallTimeoutMs: CALL_TIMEOUT_MS,
+      }),
+    async () => git(projectRoot, ["ls-files", "--others", "--exclude-standard"]),
+  ];
+  for (const list of workingTreeListings) {
     try {
-      for (const path of (await git(projectRoot, args)).split("\n")) {
+      for (const path of (await list()).split("\n")) {
         if (path !== "") byPath.set(path, UNCOMMITTED);
       }
     } catch {

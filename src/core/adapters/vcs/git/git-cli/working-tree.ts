@@ -182,7 +182,7 @@ export async function readWorkingTreeRenames(
 }
 
 /** How {@link execWorktreeDiffOnScratchIndex} runs its diff. */
-interface WorktreeDiffOnScratchIndexOptions {
+export interface WorktreeDiffOnScratchIndexOptions {
   /** Output-inactivity window of every git child the helper spawns (ms). */
   stallTimeoutMs: number;
   /** Runs against the scratch index before the diff (e.g. `add -N`); `env` points git at it. */
@@ -208,7 +208,7 @@ interface WorktreeDiffOnScratchIndexOptions {
  * scratch index then starts absent, which git reads exactly as it reads the
  * missing original. Cost: one index copy per call (taxdome: 8.4 MB).
  */
-async function execWorktreeDiffOnScratchIndex(
+export async function execWorktreeDiffOnScratchIndex(
   repoRoot: string,
   diffArgs: string[],
   options: WorktreeDiffOnScratchIndexOptions,
