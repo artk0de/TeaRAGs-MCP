@@ -8,6 +8,14 @@ import { posix } from "node:path";
 
 import type { DocReferenceResolution } from "../../../../contracts/types/codegraph-storage.js";
 import type { SymbolDefinition } from "../../../../contracts/types/codegraph-symbols.js";
+import {
+  isAnchoredPath,
+  isSiteRoot,
+  linkReadings,
+  PAGE_SUFFIXES,
+  routeIndexPage,
+  siteRootPages,
+} from "./link-readings.js";
 import { isBuiltinTypeName, type LinkMention, type SymbolMentionShape } from "./mention-extraction.js";
 
 /** Depth of the directory prefix two repo paths share. */
@@ -91,13 +99,14 @@ export type LinkResolution =
    * `ambiguous` = an abbreviated directory path several directories end in: no edge, not broken.
    * `outside-project` = every anchored reading escapes the project root (`../../x.ts` from a
    * top-level doc): no edge, not broken — the project cannot see the target (bd tea-rags-mcp-ac9l0).
+   * `unanchored` = a missed path whose first directory exists under no ancestor of the doc
+   * (`app/services/`, `CODEX_HOME/plugins/`), or a site root `/` with no index page: an example,
+   * not a reference — no edge, not broken.
    */
-  | { status: "external" | "anchor-only" | "dead" | "ambiguous" | "outside-project" };
+  | { status: "external" | "anchor-only" | "dead" | "ambiguous" | "outside-project" | "unanchored" };
 
 const DOC_EXTENSIONS = /\.(?:md|mdx|markdown|rst|adoc|txt)$/iu;
 const HAS_EXTENSION = /\.[A-Za-z0-9]{1,8}$/u;
-/** What a docs-site route (`./data-model`, `/usage/collections`) may name on disk. */
-const PAGE_SUFFIXES = [".md", ".mdx", "/index.md", "/README.md"];
 
 const isWebLike = (target: string): boolean => /^[a-z][a-z0-9+.-]*:/iu.test(target) || target.startsWith("//");
 
@@ -110,20 +119,6 @@ function decodeTarget(target: string): string {
   }
 }
 
-/** A link target read relative to the doc's directory, then the repo root; paths escaping the repo dropped. */
-function anchoredCandidates(docRelPath: string, target: string): string[] {
-  const bases = target.startsWith("/") ? [""] : [posix.dirname(docRelPath), ""];
-  const candidates: string[] = [];
-  for (const base of bases) {
-    const candidate = posix
-      .normalize(posix.join(base === "." ? "" : base, target.replace(/^\/+/u, "")))
-      .replace(/\/$/u, "");
-    if (candidate.startsWith("..") || candidate === "." || candidates.includes(candidate)) continue;
-    candidates.push(candidate);
-  }
-  return candidates;
-}
-
 /** Whether both anchored readings of a relative target climb above the project root. */
 function escapesProjectRoot(docRelPath: string, target: string): boolean {
   if (target.startsWith("/")) return false;
@@ -134,16 +129,28 @@ function escapesProjectRoot(docRelPath: string, target: string): boolean {
 }
 
 /**
- * Whether a link target that missed the known files exists on disk under
- * either anchored reading (a file or a directory) — a tracked but unindexed
- * path is not a broken reference.
+ * Whether a link target that missed the known files exists on disk under any
+ * of its readings (a file or a directory), or — for an extensionless route —
+ * as one of the pages it names: a tracked but unindexed path is not a broken
+ * reference.
  */
 export function linkTargetExists(
   docRelPath: string,
   target: string,
   pathExists: (repoRelPath: string) => boolean,
 ): boolean {
-  return anchoredCandidates(docRelPath, decodeTarget(target)).some((candidate) => pathExists(candidate));
+  const decoded = decodeTarget(target);
+  if (isSiteRoot(decoded)) return siteRootPages(docRelPath).some((page) => pathExists(page));
+  const readings = linkReadings(docRelPath, decoded);
+  const suffixes = HAS_EXTENSION.test(decoded.replace(/\/$/u, "")) ? [""] : ["", ...PAGE_SUFFIXES];
+  return suffixes.some((suffix) => readings.some((reading) => pathExists(`${reading}${suffix}`)));
+}
+
+/** The site root `/`: the nearest ancestor's index page, else no reference. */
+function resolveSiteRoot(docRelPath: string, anchor: string | null, files: RepoFileSet): LinkResolution {
+  const page = siteRootPages(docRelPath).find((candidate) => files.hasFile(candidate));
+  if (page === undefined) return { status: "unanchored" };
+  return { status: "resolved", path: page, targetKind: "doc", anchor, match: "exact", candidates: 1 };
 }
 
 /**
@@ -165,7 +172,7 @@ export function resolveFileNameMention(name: string, anchor: string | null, file
   };
 }
 
-/** Resolve a link / path mention against the repo: the doc's directory first, then the repo root. */
+/** Resolve a link / path mention against the repo along its {@link linkReadings}: the doc's directory and ancestors, then the root. */
 export function resolveLinkTarget(
   docRelPath: string,
   link: Pick<LinkMention, "target" | "anchor">,
@@ -174,7 +181,9 @@ export function resolveLinkTarget(
   if (isWebLike(link.target)) return { status: "external" };
   if (link.target === "") return { status: "anchor-only" };
   const target = decodeTarget(link.target);
-  const anchored = anchoredCandidates(docRelPath, target);
+  if (isSiteRoot(target)) return resolveSiteRoot(docRelPath, link.anchor, files);
+  const anchored = linkReadings(docRelPath, target);
+  const isRoute = target.startsWith("/") && !target.endsWith("/") && !HAS_EXTENSION.test(target);
   for (const candidate of anchored) {
     if (files.hasFile(candidate)) {
       return {
@@ -187,6 +196,18 @@ export function resolveLinkTarget(
       };
     }
     if (files.hasDir(candidate)) {
+      // A route (`/guide`) to a directory holding an index page names that page.
+      const indexPage = isRoute ? routeIndexPage(candidate, files) : undefined;
+      if (indexPage !== undefined) {
+        return {
+          status: "resolved",
+          path: indexPage,
+          targetKind: "doc",
+          anchor: link.anchor,
+          match: "exact",
+          candidates: 1,
+        };
+      }
       return {
         status: "resolved",
         path: candidate,
@@ -242,7 +263,8 @@ export function resolveLinkTarget(
     }
   }
   if (hits.length === 0) {
-    return escapesProjectRoot(docRelPath, target) ? { status: "outside-project" } : { status: "dead" };
+    if (escapesProjectRoot(docRelPath, target)) return { status: "outside-project" };
+    return isAnchoredPath(docRelPath, target, files) ? { status: "dead" } : { status: "unanchored" };
   }
   const ranked = [...hits].sort(
     (a, b) => sharedDirDepth(docRelPath, b) - sharedDirDepth(docRelPath, a) || a.localeCompare(b),

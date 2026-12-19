@@ -272,6 +272,30 @@ const ENUMERATED: Mutation[] = [
   addSymbol("unrelatedHelper", "src/core/helpers.ts"), // touches no doc's key
 ];
 
+/** Docs-site routes, ancestor-relative paths and example paths, against file adds and removals. */
+const ROUTE_DELTAS: Mutation[] = [
+  editDoc(
+    "website/docs/usage/y.md",
+    [
+      "# Y",
+      "[m](/agent-integration/mental-model), [c](../config/foo), [home](/) and `skills/ddg/SKILL.md`.",
+      "## Examples",
+      "Put it in `CODEX_HOME/plugins/cache/`; [r](/agent-integration/gone).",
+    ].join("\n"),
+  ),
+  addFile("website/docs/agent-integration/search.md"), // the route's directory exists → its misses are broken
+  addFile("website/docs/agent-integration/mental-model.md"), // absolute route resolves through an ancestor
+  addFile("website/docs/config/foo.mdx"), // relative route resolves as .mdx
+  addFile("website/docs/index.md"), // site root resolves to the nearest index page
+  addFile("website/skills/ddg/SKILL.md"), // ancestor-relative path resolves
+  addFile("CODEX_HOME/run.sh"), // an example path's first directory appears → it turns broken
+  removeFile("CODEX_HOME/run.sh"), // …and turns back into an example
+  renameFile("website/docs/index.md", "website/docs/index.mdx"),
+  addFile("website/docs/usage/agent-integration/mental-model.md"), // a nearer ancestor wins
+  removeFile("website/docs/agent-integration/mental-model.md"),
+  removeFile("website/docs/usage/agent-integration/mental-model.md"), // edge → broken
+];
+
 async function expectIncrementalEqualsFull(steps: readonly Mutation[]): Promise<void> {
   const state = initialState();
   const graph = new InMemoryDocGraph();
@@ -385,6 +409,27 @@ describe("DocReferenceBuilder — symbol delta re-extracts only touched docs (bd
 
   it("DIFFERENTIAL: every enumerated delta leaves the rows a full rebuild would write", async () => {
     await expectIncrementalEqualsFull(ENUMERATED);
+  });
+
+  it("DIFFERENTIAL: site routes, ancestor paths and example paths follow file adds and removals", async () => {
+    await expectIncrementalEqualsFull(ROUTE_DELTAS);
+  });
+
+  it("a route target added later flips the doc's broken link into an edge incrementally", async () => {
+    const state = initialState();
+    const graph = new InMemoryDocGraph();
+    const { builder } = builderFor(state);
+    for (const [, apply] of ROUTE_DELTAS.slice(0, 2)) apply(state);
+    await complete(builder, graph, state);
+    const routeDoc = (): DocReferenceFileWrite | undefined => graph.files.get("website/docs/usage/y.md");
+    expect(routeDoc()?.broken.map((b) => b.mention)).toContain("/agent-integration/mental-model");
+    // An example path of another project is never broken.
+    expect(routeDoc()?.broken.map((b) => b.mention)).not.toContain("CODEX_HOME/plugins/cache/");
+    addFile("website/docs/agent-integration/mental-model.md")[1](state);
+    const outcome = await complete(builder, graph, state);
+    expect(outcome).toMatchObject({ status: "built", fullRebuild: false });
+    expect(routeDoc()?.broken.map((b) => b.mention)).not.toContain("/agent-integration/mental-model");
+    expect(routeDoc()?.edges.map((e) => e.targetRelPath)).toContain("website/docs/agent-integration/mental-model.md");
   });
 
   it.each([1, 2, 3, 4, 5, 6, 7, 8])(

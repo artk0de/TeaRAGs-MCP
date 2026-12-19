@@ -503,8 +503,13 @@
   from the resolver's lookups during extraction, so a lookup that bypasses
   `DocReferenceResolver` — reading the symbol list or file set directly — is
   invisible to the delta and the differential test
-  (`doc-references/builder-incremental.test.ts`) is what catches it. A stored
-  doc missing from the map and the children's list is deleted ONLY when
+  (`doc-references/builder-incremental.test.ts`) is what catches it. A link is
+  read along `linkReadings` (the doc's directory, each ancestor nearest first,
+  then the root — so a site route `/x` finds `website/docs/x.md`), and a miss is
+  broken only when `isAnchoredPath` finds its first directory under one of those
+  bases through the resolver's file set; otherwise `resolveLinkTarget` answers
+  `unanchored` (an example path of another project: no edge, no broken row). A
+  stored doc missing from the map and the children's list is deleted ONLY when
   `runCoversCorpus` or `fileContentHashesComplete` is true — the latter is the
   coordinator's claim that the map is the working-tree scan, which an
   incremental or early-return run's repair pass carries; no map ⇒ nothing
