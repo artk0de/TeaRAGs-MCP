@@ -6,7 +6,8 @@
  *   - no content hashes ⇒ nothing processed, nothing stored is touched;
  *   - the first build extracts every `.md` / `.mdx` file of the hash map;
  *   - a later build re-extracts only the docs whose content hash moved;
- *   - a moved code-file fingerprint or a bumped revision re-extracts every doc;
+ *   - a bumped revision re-extracts every doc; a moved code-file fingerprint
+ *     re-extracts only the docs whose resolution keys it moves (bd tea-rags-mcp-2ni6t);
  *   - a stored doc missing from the map is deleted only when the run covered
  *     the whole corpus;
  *   - an unreadable doc is stored with no references, so it is not retried.
@@ -65,6 +66,11 @@ class FakeDocGraph {
         for (const p of relPaths) this.files.delete(p);
       },
       storedDocReferenceFiles: async (): Promise<DocReferenceFileRow[]> => [...this.files.values()].map((w) => w.file),
+      // bd tea-rags-mcp-2ni6t: the key rows ride on each doc's write.
+      storedDocResolutionKeys: async () =>
+        [...this.files.values()].flatMap((w) =>
+          (w.resolutionKeys ?? []).map((k) => ({ docRelPath: w.file.relPath, ...k })),
+        ),
       readDocReferenceMeta: async () => this.meta,
       writeDocReferenceMeta: async (meta: DocReferenceMeta) => {
         this.meta = meta;
@@ -183,7 +189,7 @@ describe("DocReferenceBuilder (bd tea-rags-mcp-kv08a)", () => {
     expect(graph.listAllSymbolsCalls).toBe(1);
   });
 
-  it("a moved symbol fingerprint re-extracts every doc", async () => {
+  it("a moved symbol fingerprint re-extracts only the docs whose resolution keys it moves", async () => {
     const { graph, splitter, run } = setup();
     await run();
     splitter.calls = [];
@@ -191,8 +197,8 @@ describe("DocReferenceBuilder (bd tea-rags-mcp-kv08a)", () => {
     graph.symbols = [{ ...CHARGE, relPath: "app/payments/charge.rb" }];
     const outcome = await run();
 
-    expect(splitter.calls.sort()).toEqual(["docs/guide.md", "docs/other.mdx"]);
-    expect(outcome).toMatchObject({ status: "built", fullRebuild: true });
+    expect(splitter.calls.sort()).toEqual(["docs/guide.md"]);
+    expect(outcome).toMatchObject({ status: "built", fullRebuild: false });
   });
 
   it("a stored meta from another revision re-extracts every doc", async () => {
@@ -440,7 +446,7 @@ describe("DocReferenceBuilder — lifecycle (bd tea-rags-mcp-onfsj)", () => {
       expect((await run()).status).toBe("fresh");
     });
 
-    it("a renamed symbol re-extracts every doc", async () => {
+    it("a renamed symbol re-extracts only the docs whose resolution keys it moves", async () => {
       const { graph, splitter, run } = await built();
 
       graph.symbols = [
@@ -448,12 +454,12 @@ describe("DocReferenceBuilder — lifecycle (bd tea-rags-mcp-onfsj)", () => {
       ];
       const outcome = await run();
 
-      expect(outcome).toMatchObject({ status: "built", fullRebuild: true, docsRebuilt: 2 });
-      expect(splitter.calls.sort()).toEqual(["docs/guide.md", "docs/other.mdx"]);
+      expect(outcome).toMatchObject({ status: "built", fullRebuild: false, docsRebuilt: 1 });
+      expect(splitter.calls.sort()).toEqual(["docs/guide.md"]);
       expect(graph.files.get("docs/guide.md")?.edges.filter((e) => e.kind === "symbol")).toEqual([]);
     });
 
-    it("an added symbol re-extracts every doc", async () => {
+    it("an added symbol re-extracts only the docs whose resolution keys it moves", async () => {
       const { graph, run } = await built();
 
       graph.symbols = [
@@ -461,44 +467,44 @@ describe("DocReferenceBuilder — lifecycle (bd tea-rags-mcp-onfsj)", () => {
         { ...OTHER_PERFORM, symbolId: "Jobs::Sync#run", fqName: "Jobs::Sync#run", shortName: "run" },
       ];
 
-      expect(await run()).toMatchObject({ status: "built", fullRebuild: true });
+      expect(await run()).toMatchObject({ status: "built", fullRebuild: false });
     });
 
-    it("a symbol moved to another file re-extracts every doc and retargets the edge", async () => {
+    it("a symbol moved to another file re-extracts only the docs whose resolution keys it moves and retargets the edge", async () => {
       const { graph, run } = await built();
 
       graph.symbols = [{ ...CHARGE, relPath: "app/payments/charge.rb" }];
       const outcome = await run();
 
-      expect(outcome).toMatchObject({ status: "built", fullRebuild: true });
+      expect(outcome).toMatchObject({ status: "built", fullRebuild: false });
       const edge = graph.files.get("docs/guide.md")?.edges.find((e) => e.kind === "symbol");
       expect(edge?.targetRelPath).toBe("app/payments/charge.rb");
     });
 
-    it("a new symbol sharing a short name re-extracts every doc", async () => {
+    it("a new symbol sharing a short name re-extracts only the docs whose resolution keys it moves", async () => {
       const { graph, run } = await built();
 
       graph.symbols = [CHARGE, OTHER_PERFORM];
 
-      expect(await run()).toMatchObject({ status: "built", fullRebuild: true });
+      expect(await run()).toMatchObject({ status: "built", fullRebuild: false });
     });
 
-    it("a symbol turning into a schema column re-extracts every doc", async () => {
+    it("a symbol turning into a schema column re-extracts only the docs whose resolution keys it moves", async () => {
       const { graph, run } = await built();
 
       graph.symbols = [{ ...CHARGE, isSchemaColumn: true }];
 
-      expect(await run()).toMatchObject({ status: "built", fullRebuild: true });
+      expect(await run()).toMatchObject({ status: "built", fullRebuild: false });
     });
 
-    it("a file added to or removed from the map re-extracts every doc", async () => {
+    it("a file added to or removed from the map re-extracts only the docs whose resolution keys it moves", async () => {
       const { hashes, run } = await built();
 
       hashes.set("config/app.yml", "y1");
-      expect(await run()).toMatchObject({ status: "built", fullRebuild: true });
+      expect(await run()).toMatchObject({ status: "built", fullRebuild: false });
 
       hashes.delete("src/core/x.ts");
-      expect(await run()).toMatchObject({ status: "built", fullRebuild: true });
+      expect(await run()).toMatchObject({ status: "built", fullRebuild: false });
     });
 
     it("a rebuild reads the symbol table once and resolves against those rows", async () => {

@@ -74,6 +74,7 @@ import { SQL_067_CG_DROP_EDGE_FILE_TARGET_INDEX } from "./067-cg-drop-edge-file-
 import { SQL_068_CG_CREATE_EDGE_FILE_TARGET_INDEX } from "./068-cg-create-edge-file-target-index.js";
 import { STORAGE_FORMAT_2_MIGRATION } from "./069-cg-storage-format-2.js";
 import { SQL_070_CG_DOC_REFERENCES } from "./070-cg-doc-references.js";
+import { SQL_071_CG_DOC_RESOLUTION_KEYS } from "./071-cg-doc-resolution-keys.js";
 
 export type { DatabaseMigration } from "../runner.js";
 
@@ -153,4 +154,5 @@ export const DATABASE_MIGRATIONS: DatabaseMigration[] = [
   { filename: "068-cg-create-edge-file-target-index.sql", sql: SQL_068_CG_CREATE_EDGE_FILE_TARGET_INDEX },
   STORAGE_FORMAT_2_MIGRATION,
   { filename: "070-cg-doc-references.sql", sql: SQL_070_CG_DOC_REFERENCES },
+  { filename: "071-cg-doc-resolution-keys.sql", sql: SQL_071_CG_DOC_RESOLUTION_KEYS },
 ];

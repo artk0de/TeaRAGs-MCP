@@ -90,6 +90,7 @@ function fakeGraphDb(initial: TemporalCochangeBuildMeta | null = null) {
       replaceDocReferenceFiles: vi.fn(async () => undefined),
       deleteDocReferenceFiles: vi.fn(async () => undefined),
       storedDocReferenceFiles: vi.fn(async () => []),
+      storedDocResolutionKeys: vi.fn(async () => []),
       readDocReferenceMeta: vi.fn(async () => undefined),
       writeDocReferenceMeta: vi.fn(async () => undefined),
       docReferencesToSymbols: vi.fn(async () => ({ rows: [], total: 0 })),

@@ -7,6 +7,7 @@ import type {
   DocReferenceMeta,
   DocReferencePage,
   DocReferenceSummary,
+  DocResolutionKeyRow,
 } from "../../../../contracts/types/codegraph.js";
 import type { DaemonOpCaller } from "../op-channel.js";
 
@@ -24,6 +25,10 @@ export class DaemonDocReferenceStoreProxy implements CodegraphDocReferenceStore 
 
   async storedDocReferenceFiles(): Promise<DocReferenceFileRow[]> {
     return (await this.ops.call("storedDocReferenceFiles", {})) as DocReferenceFileRow[];
+  }
+
+  async storedDocResolutionKeys(): Promise<DocResolutionKeyRow[]> {
+    return (await this.ops.call("storedDocResolutionKeys", {})) as DocResolutionKeyRow[];
   }
 
   async readDocReferenceMeta(): Promise<DocReferenceMeta | undefined> {

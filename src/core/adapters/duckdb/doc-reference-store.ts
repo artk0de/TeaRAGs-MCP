@@ -1,6 +1,7 @@
 /**
  * The doc reference store (bd tea-rags-mcp-kv08a) — `cg_doc_files`,
- * `cg_doc_edges`, `cg_doc_broken` and the singleton `cg_doc_meta`.
+ * `cg_doc_edges`, `cg_doc_broken`, `cg_doc_resolution_keys` (bd
+ * tea-rags-mcp-2ni6t, keyless like the edges) and the singleton `cg_doc_meta`.
  *
  * Rows are replaced PER DOC FILE, never wholesale: a doc file's edges are a
  * function of its own content (plus the symbol fingerprint the meta row
@@ -26,6 +27,7 @@ import type {
   DocReferencePage,
   DocReferenceResolution,
   DocReferenceSummary,
+  DocResolutionKeyRow,
 } from "../../contracts/types/codegraph.js";
 import type { DuckDbGraphSession } from "./graph-session.js";
 import { placeholders } from "./sql-binding.js";
@@ -44,6 +46,8 @@ const EDGE_COLUMNS = [
   "target_rel_path",
   "resolution",
 ] as const;
+
+const RESOLUTION_KEY_COLUMNS = ["doc_rel_path", "resolution_key", "answer_digest"] as const;
 
 const BROKEN_COLUMNS = ["doc_rel_path", "section_start", "section_end", "heading_path", "kind", "mention"] as const;
 
@@ -139,6 +143,11 @@ export class DuckDbDocReferenceStore implements CodegraphDocReferenceStore {
         BROKEN_COLUMNS,
         all.flatMap((w) => w.broken.map(brokenCells)),
       );
+      await this.session.insertBatched(
+        "cg_doc_resolution_keys",
+        RESOLUTION_KEY_COLUMNS,
+        all.flatMap((w) => (w.resolutionKeys ?? []).map((k) => [w.file.relPath, k.resolutionKey, k.answerDigest])),
+      );
     });
   }
 
@@ -159,6 +168,18 @@ export class DuckDbDocReferenceStore implements CodegraphDocReferenceStore {
       "SELECT rel_path, content_hash FROM cg_doc_files ORDER BY rel_path",
     );
     return rows.map((r) => ({ relPath: r.rel_path, contentHash: r.content_hash }));
+  }
+
+  /** Every stored doc's resolution keys (bd tea-rags-mcp-2ni6t), unordered. */
+  async storedDocResolutionKeys(): Promise<DocResolutionKeyRow[]> {
+    const rows = await this.session.queryAll<{ doc_rel_path: string; resolution_key: string; answer_digest: string }>(
+      "SELECT doc_rel_path, resolution_key, answer_digest FROM cg_doc_resolution_keys",
+    );
+    return rows.map((r) => ({
+      docRelPath: r.doc_rel_path,
+      resolutionKey: r.resolution_key,
+      answerDigest: r.answer_digest,
+    }));
   }
 
   async readDocReferenceMeta(): Promise<DocReferenceMeta | undefined> {
@@ -245,6 +266,7 @@ export class DuckDbDocReferenceStore implements CodegraphDocReferenceStore {
     for (const relPath of relPaths) {
       await this.session.run("DELETE FROM cg_doc_edges WHERE doc_rel_path = ?", [relPath]);
       await this.session.run("DELETE FROM cg_doc_broken WHERE doc_rel_path = ?", [relPath]);
+      await this.session.run("DELETE FROM cg_doc_resolution_keys WHERE doc_rel_path = ?", [relPath]);
     }
   }
 

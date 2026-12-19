@@ -298,7 +298,15 @@ export class SymbolMentionIndex {
   private readonly byId = new Map<string, DocSymbolEntry[]>();
   private readonly byShort = new Map<string, DocSymbolEntry[]>();
 
-  constructor(rows: Iterable<DocSymbolEntry>) {
+  /**
+   * `onResolutionKey` hears every table lookup a resolution makes — the
+   * `id` / `short` {@link docResolutionKey}s — so a caller can record what a
+   * doc's rows depend on (bd tea-rags-mcp-2ni6t).
+   */
+  constructor(
+    rows: Iterable<DocSymbolEntry>,
+    private readonly onResolutionKey?: (key: string) => void,
+  ) {
     for (const row of rows) {
       if (row.isSchemaColumn === true) continue;
       const sameId = this.byId.get(row.symbolId);
@@ -319,6 +327,18 @@ export class SymbolMentionIndex {
   /** The first definition of `symbolId`. */
   row(symbolId: string): DocSymbolEntry | undefined {
     return this.byId.get(symbolId)?.[0];
+  }
+
+  /** Every definition (one per file) of exactly `symbolId`; the lookup is heard as an `id` key. */
+  definitionsWithId(symbolId: string): readonly DocSymbolEntry[] | undefined {
+    this.onResolutionKey?.(docResolutionKey("id", symbolId));
+    return this.byId.get(symbolId);
+  }
+
+  /** Every definition whose short name is `shortName`; the lookup is heard as a `short` key. */
+  definitionsWithShortName(shortName: string): readonly DocSymbolEntry[] | undefined {
+    this.onResolutionKey?.(docResolutionKey("short", shortName));
+    return this.byShort.get(shortName);
   }
 
   resolve(mention: string, shape: SymbolMentionShape, docRelPath: string): SymbolMentionResolution | null {
@@ -342,9 +362,9 @@ export class SymbolMentionIndex {
     const at = Math.max(name.lastIndexOf("::"), name.lastIndexOf("#"), name.lastIndexOf("."));
     if (at <= 0) return false;
     const container = name.slice(0, at);
-    if (this.byId.has(container)) return true;
+    if (this.definitionsWithId(container) !== undefined) return true;
     const short = container.split(SEPARATORS).pop() ?? container;
-    return new Set((this.byShort.get(short) ?? []).map((row) => row.symbolId)).size === 1;
+    return new Set((this.definitionsWithShortName(short) ?? []).map((row) => row.symbolId)).size === 1;
   }
 
   private lookup(
@@ -352,14 +372,14 @@ export class SymbolMentionIndex {
     shape: SymbolMentionShape,
     docRelPath: string,
   ): Omit<SymbolMentionResolution, "matchedPart"> | null {
-    const exact = this.byId.get(mention);
+    const exact = this.definitionsWithId(mention);
     if (exact !== undefined) return this.verdict(exact.length === 1 ? "exact" : "ambiguous", exact, docRelPath);
     // A builtin type word (`String`, `Error`) resolves by its exact id or not at all.
     if (!SEPARATORS.test(mention) && isBuiltinTypeName(mention)) return null;
     const segments = mention.split(SEPARATORS);
     const last = segments[segments.length - 1] ?? mention;
-    const pool = this.byShort.get(last) ?? [];
-    let entries: DocSymbolEntry[];
+    const pool = this.definitionsWithShortName(last) ?? [];
+    let entries: readonly DocSymbolEntry[];
     if (shape === "qualified" || shape === "member") {
       // Suffix match, the `.`/`#` separator read loosely (docs write `Class.method` for instance methods).
       const tail = mention.replace(/[.#]/gu, "\u0000");
@@ -426,6 +446,49 @@ export interface DocReferenceResolverInput {
    * misses `filePaths` is broken.
    */
   pathExists?: (repoRelPath: string) => boolean;
+  /**
+   * Hears every lookup the resolver answers from the symbol table or the file
+   * set, as a {@link docResolutionKey} (bd tea-rags-mcp-2ni6t). `pathExists`
+   * is the disk, not graph state, and is never heard.
+   */
+  onResolutionKey?: (key: string) => void;
+}
+
+/**
+ * The lookups a doc resolution reads, one kind per question asked of the graph
+ * state (bd tea-rags-mcp-2ni6t): symbol definitions by exact id or short name,
+ * file / directory existence, the files or directories a path tail ends,
+ * the files carrying a basename, and whether code lies under a directory.
+ */
+export type DocResolutionKeyKind = "id" | "short" | "file" | "dir" | "tail" | "dirTail" | "name" | "code";
+
+/** A lookup's key: its kind and argument, NUL-separated. */
+export function docResolutionKey(kind: DocResolutionKeyKind, argument: string): string {
+  return `${kind}\u0000${argument}`;
+}
+
+/** `lookup`, heard as `kind` keys before it answers. */
+function heardLookup<T>(
+  hear: (key: string) => void,
+  kind: DocResolutionKeyKind,
+  lookup: (argument: string) => T,
+): (argument: string) => T {
+  return (argument) => {
+    hear(docResolutionKey(kind, argument));
+    return lookup(argument);
+  };
+}
+
+/** `files`, with each lookup heard as its key. */
+function keyedRepoFileSet(files: RepoFileSet, hear: (key: string) => void): RepoFileSet {
+  const { filesEndingWith, dirsEndingWith, filesNamed } = files;
+  return {
+    hasFile: heardLookup(hear, "file", files.hasFile),
+    hasDir: heardLookup(hear, "dir", files.hasDir),
+    ...(filesEndingWith ? { filesEndingWith: heardLookup(hear, "tail", filesEndingWith) } : {}),
+    ...(dirsEndingWith ? { dirsEndingWith: heardLookup(hear, "dirTail", dirsEndingWith) } : {}),
+    ...(filesNamed ? { filesNamed: heardLookup(hear, "name", filesNamed) } : {}),
+  };
 }
 
 export function createDocReferenceResolver(input: DocReferenceResolverInput): DocReferenceResolver {
@@ -435,10 +498,13 @@ export function createDocReferenceResolver(input: DocReferenceResolverInput): Do
   for (const file of codeFiles) {
     for (let dir = posix.dirname(file); dir !== "." && !codeDirs.has(dir); dir = posix.dirname(dir)) codeDirs.add(dir);
   }
+  const files = createRepoFileSet(new Set([...input.filePaths, ...codeFiles]));
+  const hear = input.onResolutionKey;
+  const hasCodeUnder = (dir: string): boolean => codeDirs.has(dir);
   return {
-    files: createRepoFileSet(new Set([...input.filePaths, ...codeFiles])),
-    symbols: new SymbolMentionIndex(symbols),
-    hasCodeUnder: (dir) => codeDirs.has(dir),
+    files: hear ? keyedRepoFileSet(files, hear) : files,
+    symbols: new SymbolMentionIndex(symbols, hear),
+    hasCodeUnder: hear ? heardLookup(hear, "code", hasCodeUnder) : hasCodeUnder,
     ...(input.pathExists ? { pathExists: input.pathExists } : {}),
   };
 }

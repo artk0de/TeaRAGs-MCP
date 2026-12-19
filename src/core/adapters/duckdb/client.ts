@@ -63,6 +63,7 @@ import type {
   DocReferenceMeta,
   DocReferencePage,
   DocReferenceSummary,
+  DocResolutionKeyRow,
   EdgeKindCount,
   FieldAccessReplaceEntry,
   FileDependencyGraph,
@@ -728,6 +729,10 @@ export class DuckDbGraphClient implements GraphDbClient {
 
   async storedDocReferenceFiles(): Promise<DocReferenceFileRow[]> {
     return this.docReferences.storedDocReferenceFiles();
+  }
+
+  async storedDocResolutionKeys(): Promise<DocResolutionKeyRow[]> {
+    return this.docReferences.storedDocResolutionKeys();
   }
 
   async readDocReferenceMeta(): Promise<DocReferenceMeta | undefined> {

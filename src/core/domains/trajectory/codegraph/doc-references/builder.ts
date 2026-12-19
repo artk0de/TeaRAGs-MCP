@@ -6,11 +6,14 @@
  * Incremental by self-diff. The stored side is `cg_doc_files` (one content
  * hash per processed doc); the current side is the run's content-hash map.
  * A doc is re-extracted when its hash moved. Every doc is re-extracted when the
- * meta row is missing, carries another `DOC_REFERENCE_REVISION`, or another
- * fingerprint — resolutions move with the symbol table, so the fingerprint
- * covers exactly the symbol fields a stored row was resolved from and the set
- * of files a link may target (bd tea-rags-mcp-onfsj); a code edit that moves no
- * symbol rebuilds nothing.
+ * meta row is missing or carries another `DOC_REFERENCE_REVISION`. The
+ * fingerprint covers exactly the symbol fields a stored row was resolved from
+ * and the set of files a link may target (bd tea-rags-mcp-onfsj), so a code
+ * edit that moves no symbol rebuilds nothing. When it moves, only the docs one
+ * of whose stored resolution keys (`resolution-keys.ts`, bd tea-rags-mcp-2ni6t)
+ * now answers a different digest re-extract: the keys are the lookups the
+ * doc's extraction made, recorded from the resolver, so every other doc would
+ * resolve to the rows it already holds.
  *
  * A stored doc missing from the map (and from the children's list) is deleted
  * only when the map is known to name every file: the run covered the whole
@@ -43,6 +46,7 @@ import type { PipelinePhaseLog } from "../../../../contracts/types/pipeline-phas
 import { isDebug } from "../../../../primitives/diagnostics/index.js";
 import { fileContentHash } from "../../../../primitives/ids/index.js";
 import { createDocReferenceResolver, type DocReferenceResolver } from "./mention-resolution.js";
+import { DocResolutionKeyRecorder, resolutionKeyDigest } from "./resolution-keys.js";
 import { DOC_REFERENCE_REVISION, extractSectionReferences } from "./section-references.js";
 
 /** Doc files the hook reads: markdown and MDX. */
@@ -112,10 +116,13 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
       graphDb.storedDocReferenceFiles(),
     ]);
     const symbolFingerprint = this.fingerprint(symbols, fileContentHashes);
-    const fullRebuild = meta?.revision !== DOC_REFERENCE_REVISION || meta.symbolFingerprint !== symbolFingerprint;
+    const fullRebuild = meta?.revision !== DOC_REFERENCE_REVISION;
+    const fingerprintMoved = !fullRebuild && meta.symbolFingerprint !== symbolFingerprint;
     const storedHashes = new Map(stored.map((row) => [row.relPath, row.contentHash]));
     // A `""` hash is a file the run knows of without its hash: never trusted as unchanged.
-    const dirty = docs.filter(([relPath, hash]) => fullRebuild || hash === "" || storedHashes.get(relPath) !== hash);
+    const contentDirty = docs.filter(
+      ([relPath, hash]) => fullRebuild || hash === "" || storedHashes.get(relPath) !== hash,
+    );
     // A file a complete map or the children's list still names is not gone,
     // readable or not — an unreadable child doc keeps its row.
     const known = new Set([...fileContentHashes.keys(), ...listedChildFiles]);
@@ -123,23 +130,41 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
       runCoversCorpus === true || fileContentHashesComplete === true
         ? stored.filter((row) => !known.has(row.relPath))
         : [];
-    if (!fullRebuild && dirty.length === 0 && deleted.length === 0) {
+    if (!fullRebuild && !fingerprintMoved && contentDirty.length === 0 && deleted.length === 0) {
       this.emitTiming({ status: "fresh", docsScanned: docs.length, totalMs: this.now() - t0 });
       return { status: "fresh", docsScanned: docs.length };
     }
 
-    let edges = 0;
-    let broken = 0;
-    if (dirty.length > 0) {
-      const { pathExists } = this.deps;
-      const resolver = createDocReferenceResolver({
+    const recorder = new DocResolutionKeyRecorder();
+    const { pathExists } = this.deps;
+    // Built on first use: a deletion-only run resolves nothing.
+    let resolver: DocReferenceResolver | undefined;
+    const resolverNow = (): DocReferenceResolver =>
+      (resolver ??= createDocReferenceResolver({
         symbols,
         filePaths: fileContentHashes.keys(),
         ...(pathExists ? { pathExists: (relPath: string) => pathExists(projectRoot, relPath) } : {}),
-      });
+        onResolutionKey: recorder.hear,
+      }));
+    const digests = new Map<string, string>();
+    const digestOf = (key: string): string => {
+      let digest = digests.get(key);
+      if (digest === undefined) {
+        digest = resolutionKeyDigest(resolverNow(), key);
+        digests.set(key, digest);
+      }
+      return digest;
+    };
+    const keyDirty = fingerprintMoved ? await this.docsWithMovedKeys(graphDb, digestOf) : new Set<string>();
+    const contentDirtySet = new Set(contentDirty);
+    const dirty = docs.filter((doc) => contentDirtySet.has(doc) || keyDirty.has(doc[0]));
+
+    let edges = 0;
+    let broken = 0;
+    if (dirty.length > 0) {
       let batch: DocReferenceFileWrite[] = [];
       for (const [relPath, contentHash] of dirty) {
-        const write = await this.extractDoc(projectRoot, relPath, contentHash, resolver);
+        const write = await this.extractDoc(projectRoot, relPath, contentHash, resolverNow(), recorder, digestOf);
         edges += write.edges.length;
         broken += write.broken.length;
         batch.push(write);
@@ -166,7 +191,7 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
       edges,
       broken,
     };
-    this.emitTiming({ ...outcome, totalMs: this.now() - t0 });
+    this.emitTiming({ ...outcome, fingerprintMoved, docsKeyDirty: keyDirty.size, totalMs: this.now() - t0 });
     return outcome;
   }
 
@@ -188,21 +213,49 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
     return hashed;
   }
 
-  /** One doc's write: every section's accepted edges and broken references. An unreadable doc yields none. */
+  /**
+   * The stored docs one of whose resolution keys answers differently now (bd
+   * tea-rags-mcp-2ni6t). A doc's key rows are replaced with its edges, so they
+   * name exactly the answers its stored rows were resolved from: an unchanged
+   * digest on every key means an unchanged extraction. A doc with no key rows
+   * read nothing from the graph and never moves — the pre-key databases this
+   * would misjudge are rebuilt whole by migration 071, which drops the meta row.
+   */
+  private async docsWithMovedKeys(
+    graphDb: CodegraphCollectionCompletionContext["graphDb"],
+    digestOf: (key: string) => string,
+  ): Promise<Set<string>> {
+    const moved = new Set<string>();
+    for (const row of await graphDb.storedDocResolutionKeys()) {
+      if (!moved.has(row.docRelPath) && digestOf(row.resolutionKey) !== row.answerDigest) moved.add(row.docRelPath);
+    }
+    return moved;
+  }
+
+  /**
+   * One doc's write: every section's accepted edges and broken references, and
+   * the resolution keys the extraction heard with their answer digests. An
+   * unreadable doc yields none.
+   */
   private async extractDoc(
     projectRoot: string,
     relPath: string,
     contentHash: string,
     resolver: DocReferenceResolver,
+    recorder: DocResolutionKeyRecorder,
+    digestOf: (key: string) => string,
   ): Promise<DocReferenceFileWrite> {
     const write: DocReferenceFileWrite = { file: { relPath, contentHash }, edges: [], broken: [] };
     const content = this.deps.readProjectFile(projectRoot, relPath);
     if (content === undefined) return write;
-    for (const section of await this.deps.splitter.split(relPath, content)) {
-      const references = extractSectionReferences(section, resolver);
-      write.edges.push(...references.edges);
-      write.broken.push(...references.broken);
-    }
+    const { keys } = await recorder.capture(async () => {
+      for (const section of await this.deps.splitter.split(relPath, content)) {
+        const references = extractSectionReferences(section, resolver);
+        write.edges.push(...references.edges);
+        write.broken.push(...references.broken);
+      }
+    });
+    write.resolutionKeys = keys.map((resolutionKey) => ({ resolutionKey, answerDigest: digestOf(resolutionKey) }));
     return write;
   }
 

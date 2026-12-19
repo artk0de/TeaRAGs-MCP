@@ -494,21 +494,27 @@
   sub-collection's files, which never join the link-target set or the
   fingerprint, bd tea-rags-mcp-u7z8h), its stored side `cg_doc_files`. A doc
   re-extracts when its hash moved; every doc re-extracts when `cg_doc_meta` is
-  missing or carries another `DOC_REFERENCE_REVISION` or fingerprint — the
+  missing or carries another `DOC_REFERENCE_REVISION`. The fingerprint — the
   symbol-row fields a stored row is resolved from (id, short name, file,
-  schema-column flag) plus the map's path set, so a code edit that moves no
-  symbol rebuilds nothing (bd tea-rags-mcp-onfsj). A stored doc missing from the
-  map and the children's list is deleted ONLY when `runCoversCorpus` or
-  `fileContentHashesComplete` is true — the latter is the coordinator's claim
-  that the map is the working-tree scan, which an incremental or early-return
-  run's repair pass carries; no map ⇒ nothing processed, nothing touched; an
-  unreadable listed child doc is skipped and keeps its row. Why: a recompute
-  with no sync leg carries a synthetic map of its selected scope, and deleting
-  on it would wipe docs the run never looked at. Sections come from the injected
-  `DocSectionSplitter` and file text from the injected reader — this domain
-  imports neither the chunker nor the filesystem. The `cg_doc_*` tables carry no
-  secondary index (per-file delete+insert churn drifted a non-unique ART index,
-  bd tea-rags-mcp-m7png).
+  schema-column flag) plus the map's path set — gates the key delta, so a code
+  edit that moves no symbol rebuilds nothing (bd tea-rags-mcp-onfsj); when it
+  moves, only the docs one of whose `cg_doc_resolution_keys` rows now answers
+  another digest re-extract (bd tea-rags-mcp-2ni6t). Those keys are RECORDED
+  from the resolver's lookups during extraction, so a lookup that bypasses
+  `DocReferenceResolver` — reading the symbol list or file set directly — is
+  invisible to the delta and the differential test
+  (`doc-references/builder-incremental.test.ts`) is what catches it. A stored
+  doc missing from the map and the children's list is deleted ONLY when
+  `runCoversCorpus` or `fileContentHashesComplete` is true — the latter is the
+  coordinator's claim that the map is the working-tree scan, which an
+  incremental or early-return run's repair pass carries; no map ⇒ nothing
+  processed, nothing touched; an unreadable listed child doc is skipped and
+  keeps its row. Why: a recompute with no sync leg carries a synthetic map of
+  its selected scope, and deleting on it would wipe docs the run never looked
+  at. Sections come from the injected `DocSectionSplitter` and file text from
+  the injected reader — this domain imports neither the chunker nor the
+  filesystem. The `cg_doc_*` tables carry no secondary index (per-file
+  delete+insert churn drifted a non-unique ART index, bd tea-rags-mcp-m7png).
 
 - **Co-change counts per author burst, never per session union.** A bundle is
   one commit; `bundleCochangeCommits` tags it with its burst (one author

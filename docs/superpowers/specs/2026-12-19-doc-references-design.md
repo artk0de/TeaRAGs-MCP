@@ -116,7 +116,9 @@ Not in scope:
    - The meta row holds `revision` (bumped when gate logic changes) and
      `symbolFingerprint` (a hash over `listFileContentHashes()` rows).
    - When either one changes, the hook re-extracts every doc. Resolutions move
-     with code, and re-reading 1–2k markdown files costs seconds.
+     with code, and re-reading 1–2k markdown files costs seconds. Superseded for
+     the fingerprint by decision 11; a revision change still rebuilds
+     everything.
    - Deletions follow decision 2.
 7. **Storage.** Migration `070-cg-doc-references`, additive DDL,
    `IF NOT EXISTS`. Table names must not use the `cg_temporal_` prefix.
@@ -183,6 +185,54 @@ Not in scope:
     with nothing to index, so a child-doc edit is picked up by the next project
     run; a run selecting only children (`collection: "docs"`) does not run main
     and leaves the parent's rows until the next run that does.
+11. **Key-scoped re-extraction (bd tea-rags-mcp-2ni6t).** After onfsj the
+    fingerprint covers the whole symbol set, so any added or renamed function
+    still re-extracted every doc: 7.1 s on tea-rags' 781 docs, about 3.6 s of it
+    markdown splitting and 3 s of DuckDB writes. A moved fingerprint now
+    re-extracts only the docs whose resolution can have changed.
+    - **Keys are recorded, not enumerated.** While a doc is extracted, the
+      resolver reports every lookup it answers from graph state as a key
+      (`createDocReferenceResolver`'s `onResolutionKey`): `id` and `short`
+      (symbol definitions by exact id or by short name, which covers qualified
+      suffix matches, owner fallbacks and the D5 container check), `file` and
+      `dir` (exact and D3 page candidates), `tail` and `dirTail` (the D4 suffix
+      lookups), `name` (bare file names) and `code` (whether code lies under a
+      doc's locality root). An unresolved or broken mention asked its questions
+      too, so it is keyed like any other mention. Extraction is a pure function
+      of the doc text and those answers, which makes the key set complete by
+      construction. A new lookup added to resolution is keyed the moment it goes
+      through the resolver.
+    - **Storage.** Migration `071-cg-doc-resolution-keys` adds
+      `cg_doc_resolution_keys(doc_rel_path, resolution_key, answer_digest)`,
+      keyless with no index (decision 7). Each doc's rows carry the digest of
+      the answer the extraction saw (sorted candidate set, sha256/16) and are
+      replaced together with its edges. Storing the digest per doc instead of in
+      a shared key table keeps the invariant local: a doc's key rows always
+      describe the answers its stored rows came from, and no cross-doc table has
+      to be kept in step.
+    - **Delta.** On a moved fingerprint the hook re-evaluates each stored key
+      against the current graph (memoised per key) and re-extracts the docs with
+      any digest that differs, plus the docs whose content hash moved. Nothing
+      else is touched; the meta row still records the new fingerprint.
+    - **Backfill.** 071 deletes the `cg_doc_meta` row. The first completion
+      after the upgrade therefore takes the revision path, a full rebuild, which
+      seeds every doc's keys. Otherwise docs built before 071 would hold no key
+      rows and read as depending on nothing.
+    - **Outside the model.** `pathExists` reads the disk, not graph state, and
+      is not keyed. This matches the fingerprint before the change: a link
+      target that appears on disk unindexed is picked up when its doc changes or
+      on the next full rebuild.
+    - **Proof.** `builder-incremental.test.ts` applies enumerated and seeded
+      random mutation sequences (new and shared short names, removed
+      definitions, files that resolve or disambiguate links, renames,
+      schema-column flips, appearing containers, code under a locality root) and
+      compares every stored row after each step with a fresh full rebuild.
+      Dropping any single key kind from the delta fails it.
+    - **Measured** (`scripts/bench-doc-references-incremental.ts`, synthetic 800
+      docs and 4000 symbols, production splitter, scratch DuckDB, load about
+      5.5): full rebuild 1.63–1.68 s; one added symbol that one doc mentions
+      29–45 ms (1 doc re-extracted); one added symbol no doc mentions 23–31 ms
+      (0 docs).
 
 ## Contracts (fixed for parallel work)
 

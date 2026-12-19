@@ -100,6 +100,7 @@ describe("PipelinePhaseLog — collection-completion hooks", () => {
       replaceDocReferenceFiles: async () => {},
       deleteDocReferenceFiles: async () => {},
       storedDocReferenceFiles: async () => [],
+      storedDocResolutionKeys: async () => [],
       readDocReferenceMeta: async () => undefined,
       writeDocReferenceMeta: async () => {},
       listAllSymbols: async () => [],

@@ -1937,10 +1937,29 @@ export interface DocReferenceSummary {
   brokenDocFiles: number;
 }
 
+/**
+ * One resolution key a doc's extraction read (bd tea-rags-mcp-2ni6t) — a
+ * symbol-table or file-set lookup, e.g. `short\u0000perform` — with the digest
+ * of the answer it saw. A doc whose every key still answers the same digest
+ * resolves to the same rows, so a symbol / path delta re-extracts only the docs
+ * one of whose keys moved.
+ */
+export interface DocResolutionKeyDigest {
+  resolutionKey: string;
+  answerDigest: string;
+}
+
+/** A stored {@link DocResolutionKeyDigest} with the doc that read it. */
+export interface DocResolutionKeyRow extends DocResolutionKeyDigest {
+  docRelPath: string;
+}
+
 export interface DocReferenceFileWrite {
   file: DocReferenceFileRow;
   edges: DocReferenceEdgeRow[];
   broken: DocBrokenReferenceRow[];
+  /** The keys the extraction read; replaced with the doc's rows. Absent = none. */
+  resolutionKeys?: DocResolutionKeyDigest[];
 }
 
 export interface DocReferencePage<Row> {
@@ -1953,6 +1972,8 @@ export interface CodegraphDocReferenceStore {
   replaceDocReferenceFiles: (writes: readonly DocReferenceFileWrite[]) => Promise<void>;
   deleteDocReferenceFiles: (relPaths: readonly string[]) => Promise<void>;
   storedDocReferenceFiles: () => Promise<DocReferenceFileRow[]>;
+  /** Every stored doc's resolution keys (bd tea-rags-mcp-2ni6t). */
+  storedDocResolutionKeys: () => Promise<DocResolutionKeyRow[]>;
   readDocReferenceMeta: () => Promise<DocReferenceMeta | undefined>;
   writeDocReferenceMeta: (meta: DocReferenceMeta) => Promise<void>;
   docReferencesToSymbols: (

@@ -278,6 +278,7 @@ export const DAEMON_OPS = [
   // Doc references (bd tea-rags-mcp-kv08a). REQUIRED: an older daemon's empty
   // answer would read as "no doc names this code".
   "storedDocReferenceFiles",
+  "storedDocResolutionKeys",
   "readDocReferenceMeta",
   "docReferencesToSymbols",
   "docReferencesToFiles",
@@ -466,6 +467,7 @@ export interface DaemonOpParamsMap {
   deleteDocReferenceFiles: { relPaths: RelPath[] };
   writeDocReferenceMeta: { meta: DocReferenceMeta };
   storedDocReferenceFiles: NoDaemonOpParams;
+  storedDocResolutionKeys: NoDaemonOpParams;
   readDocReferenceMeta: NoDaemonOpParams;
   docReferencesToSymbols: { symbolIds: SymbolId[]; limit: number };
   docReferencesToFiles: { relPaths: RelPath[]; limit: number };
