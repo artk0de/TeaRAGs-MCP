@@ -25,6 +25,7 @@ import type { GitFileMaintenanceSignals } from "../../../contracts/types/archite
 import type { RelPath } from "../../../contracts/types/codegraph.js";
 import type { PhysicalCollectionName } from "../../../contracts/types/collection-identity.js";
 import type { DocSectionSplitter } from "../../../contracts/types/doc-section-splitter.js";
+import type { DocDriftIgnoreLookup } from "../../../contracts/types/project-config.js";
 import type { RegistryLookup } from "../../../contracts/types/registry.js";
 import type { WorkingTree } from "../../../contracts/types/working-tree.js";
 import type { WorkingTreeOverlay } from "../../../domains/explore/index.js";
@@ -190,6 +191,11 @@ export interface ReviewChangesOpsDeps {
    * changed doc's link outside the index is broken.
    */
   treePathExists?: (root: string, relPath: RelPath) => boolean;
+  /**
+   * The project's docDrift.ignore scopes of a collection — `docReferences`
+   * lists no doc they route. Absent → none.
+   */
+  docDriftIgnoreLookup?: DocDriftIgnoreLookup;
 }
 
 export class ReviewChangesOps {
@@ -482,6 +488,9 @@ export class ReviewChangesOps {
             collectionName,
             windowMonths: this.deps.windowMonths,
             diffRequest: { base: req.changes?.base, files: owned && req.files ? scope.files : req.files },
+            ...(this.deps.docDriftIgnoreLookup
+              ? { docDriftIgnoredScopes: this.deps.docDriftIgnoreLookup(collectionName) }
+              : {}),
           });
           // Spread AFTER `built: true`: a provider that fails at run time may
           // answer its own `{ built: false, reason }`, and that verdict wins.

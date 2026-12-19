@@ -558,3 +558,35 @@ describe("docReferencesSectionProvider — archive docs (bd tea-rags-mcp-ltqx3, 
     expect(result.counts.archived).toBe(2);
   });
 });
+
+describe("docReferencesSectionProvider — project docDrift.ignore", () => {
+  const research = "docs/researches/r1.md";
+  const context = (ignored: boolean): ReviewSectionContext => ({
+    ...makeContext({
+      files: ["src/foo.ts"],
+      addedRanges: { "src/foo.ts": [{ start: 3, end: 3 }] },
+      treeRows: { "src/foo.ts": [{ symbolId: "Foo", startLine: 1, endLine: 8 }] },
+      graphDb: fakeGraphDb({
+        edges: [edge({}), edge({ docRelPath: research })],
+        symbols: [symbol("Foo", "src/foo.ts", 1, 20), symbol("Foo#bar", "src/foo.ts", 10, 20)],
+      }),
+    }),
+    ...(ignored ? { docDriftIgnoredScopes: [{ include: ["docs/researches/**"], exclude: [] }] } : {}),
+  });
+
+  it("lists a doc no ignore declares, as before", async () => {
+    const result = await run(context(false));
+    expect(result.referencing.map((row) => row.docRelPath).sort()).toEqual(["docs/guide.md", research]);
+    expect(result.counts.referencing).toBe(2);
+  });
+
+  it("leaves an ignored doc out of referencing and brokenIntroduced, their counts and archived", async () => {
+    const result = await run(context(true));
+    expect(result.referencing.map((row) => row.docRelPath)).toEqual(["docs/guide.md"]);
+    expect(result.brokenIntroduced.map((row) => row.docRelPath)).toEqual(["docs/guide.md"]);
+    expect(result.counts.referencing).toBe(1);
+    expect(result.counts.brokenIntroduced).toBe(1);
+    expect(result.counts.archived).toBe(0);
+    expect(result).not.toHaveProperty("truncated");
+  });
+});

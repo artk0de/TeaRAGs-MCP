@@ -50,6 +50,28 @@ error naming the key and the file when it contains:
 
 A broken project config fails the index run instead of being skipped.
 
+### `docDrift.ignore`
+
+```yaml
+docDrift:
+  ignore:
+    - docs/researches/**
+    - research/**
+```
+
+`docDrift.ignore` lists picomatch globs, relative to the project root, of docs
+the doc drift audit leaves out. The lists of `config.yml` and
+`config.local.yml` are unioned rather than replaced. An ignored doc never
+appears in `review_docs` (dirty, broken or unlinked), even with
+`includeArchive: true`; it is not counted in the doc drift line of `prime` and
+`get_index_status`, and the `docReferences` section of `review_changes` does
+not list it. Its doc references stay stored, so `get_callers` with
+`includeDocReferences` still returns them. The list is read at query time and
+needs no reindex. `docDrift` must be a map holding `ignore` only, and `ignore`
+a list of strings; anything else is rejected with an error naming the field. A
+sub-collection can be ignored the same way with `docDrift.ignore: true` in
+`collections.yml`. See [Doc drift](/usage/advanced/doc-drift).
+
 ## Precedence: live and rebuild runs
 
 The registry stamp records how an index was built. Environment variables state

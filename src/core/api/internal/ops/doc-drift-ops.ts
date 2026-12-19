@@ -21,6 +21,8 @@ import type {
   DocSectionTargetStamp,
 } from "../../../contracts/types/codegraph-storage.js";
 import type { PhysicalCollectionName } from "../../../contracts/types/collection-identity.js";
+import type { CollectionScope } from "../../../contracts/types/collection-route.js";
+import type { DocDriftIgnoreLookup } from "../../../contracts/types/project-config.js";
 import type { RegistryLookup } from "../../../contracts/types/registry.js";
 import {
   decodeDocTargetKey,
@@ -56,6 +58,8 @@ export interface DocDriftQueryDeps {
   resolveActiveCollection?: (collectionName: string) => Promise<PhysicalCollectionName>;
   /** Whether the resolved index exists; absent (unit wiring): not checked. */
   indexExists?: IndexExistenceCheck;
+  /** The project's docDrift.ignore scopes of a collection — left out even with `includeArchive`. Absent → none. */
+  docDriftIgnoreLookup?: DocDriftIgnoreLookup;
 }
 
 export class DocDriftQuery {
@@ -79,6 +83,7 @@ export class DocDriftQuery {
     const filter: DocDriftPageFilter = {
       ...(req.pathPattern === undefined ? {} : { pathPattern: req.pathPattern }),
       excludeGlobs: req.includeArchive === true ? [] : [...DOC_ARCHIVE_GLOBS],
+      ...ignoredScopesFilter(this.deps.docDriftIgnoreLookup?.(collectionName) ?? []),
       limit: req.limit ?? DOC_DRIFT_DEFAULT_LIMIT,
       offset: req.offset ?? 0,
     };
@@ -172,6 +177,11 @@ export class DocDriftQuery {
       ? this.deps.resolveActiveCollection(collectionName).catch(() => resolvePhysicalCollection(collectionName, []))
       : resolvePhysicalCollection(collectionName, []);
   }
+}
+
+/** The filter's `ignoredScopes`, present only when the project declares one — no declaration, no change in the read. */
+function ignoredScopesFilter(scopes: readonly CollectionScope[]): Pick<DocDriftPageFilter, "ignoredScopes"> {
+  return scopes.length === 0 ? {} : { ignoredScopes: scopes };
 }
 
 function pageOf<Row>(rows: Row[], total: number, filter: DocDriftPageFilter): DocDriftPage<Row> {

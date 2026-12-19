@@ -34,6 +34,8 @@ import type {
   ResolveRunStatsRow,
 } from "../../../contracts/types/codegraph.js";
 import type { PhysicalCollectionName } from "../../../contracts/types/collection-identity.js";
+import type { CollectionScope } from "../../../contracts/types/collection-route.js";
+import type { DocDriftIgnoreLookup } from "../../../contracts/types/project-config.js";
 import type { PathCollectionResolver } from "../../../contracts/types/registry.js";
 import { isDebug } from "../../../primitives/diagnostics/index.js";
 import type {
@@ -312,9 +314,17 @@ async function readRustcDriverStatusSafely(
 async function readDocDriftSummarySafely(
   graphDb: Pick<GraphDbClient, "listDirtyDocSections" | "listStoredBrokenDocReferences">,
   excludeGlobs: readonly string[],
+  ignoredScopesOf: () => readonly CollectionScope[],
 ): Promise<DocDriftSummary | undefined> {
-  const filter = { excludeGlobs: [...excludeGlobs], limit: Number.MAX_SAFE_INTEGER, offset: 0 };
   try {
+    // Inside the try: an unreadable project config drops the line, never the status.
+    const ignoredScopes = ignoredScopesOf();
+    const filter = {
+      excludeGlobs: [...excludeGlobs],
+      ...(ignoredScopes.length === 0 ? {} : { ignoredScopes }),
+      limit: Number.MAX_SAFE_INTEGER,
+      offset: 0,
+    };
     const [dirty, broken] = await Promise.all([
       graphDb.listDirtyDocSections(filter),
       graphDb.listStoredBrokenDocReferences(filter),
@@ -611,6 +621,11 @@ export class StatusModule {
      * tea-rags-mcp-ltqx3). Empty → every doc counts.
      */
     private readonly docArchiveGlobs: readonly string[] = [],
+    /**
+     * The project's docDrift.ignore scopes of a collection — the doc drift
+     * summary counts no doc they route. Absent → none.
+     */
+    private readonly docDriftIgnoreLookup?: DocDriftIgnoreLookup,
   ) {}
 
   /**
@@ -642,7 +657,7 @@ export class StatusModule {
         readModelResolvedSites(graphDb, this.residualThresholds),
         readRustcDriverStatusSafely(graphDb),
         readDocReferenceSummarySafely(graphDb),
-        readDocDriftSummarySafely(graphDb, this.docArchiveGlobs),
+        readDocDriftSummarySafely(graphDb, this.docArchiveGlobs, () => this.docDriftIgnoreLookup?.(collection) ?? []),
       ]);
       const codegraphResolve = summarizeCodegraphResolve(runStatsRows, edgeCounts, {
         counts: modelCounts,

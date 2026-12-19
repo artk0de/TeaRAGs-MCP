@@ -69,6 +69,7 @@ import type {
   TemporalCochangeSnapshot,
   TemporalSymbolCommitFileSnapshot,
 } from "./codegraph-temporal.js";
+import type { CollectionScope } from "./collection-route.js";
 import type { CaseSplitPathPatterns } from "./file-classification.js";
 import type { WorkingTreeGraphReader } from "./working-tree.js";
 
@@ -2005,6 +2006,8 @@ export interface DocDriftPageFilter {
   pathPattern?: string;
   /** Doc path globs left out (e.g. the archive). */
   excludeGlobs: string[];
+  /** Project-declared ignore scopes (docDrift.ignore): a doc any scope routes is left out. Absent → none. */
+  ignoredScopes?: readonly CollectionScope[];
   limit: number;
   offset: number;
 }

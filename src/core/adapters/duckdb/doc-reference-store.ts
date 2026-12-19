@@ -37,7 +37,11 @@ import type {
   DocTargetHashRow,
   UnlinkedDocRow,
 } from "../../contracts/types/codegraph.js";
-import { compilePathPatternMatcher, type PathPatternMatcher } from "../../primitives/paths/index.js";
+import {
+  compileCollectionScope,
+  compilePathPatternMatcher,
+  type PathPatternMatcher,
+} from "../../primitives/paths/index.js";
 import type { DuckDbGraphSession } from "./graph-session.js";
 import { placeholders } from "./sql-binding.js";
 
@@ -153,13 +157,17 @@ function fromStampRow(r: CgDocSectionStampsRow): DocSectionTargetStamp {
 
 /**
  * The doc-path predicate of a drift audit read: selected by `pathPattern` (the
- * `pathPattern` matcher every tool shares) and by no `excludeGlobs` entry.
+ * `pathPattern` matcher every tool shares), by no `excludeGlobs` entry and by
+ * no `ignoredScopes` route (the project's docDrift.ignore).
  */
 function docPathScope(filter: DocDriftPageFilter): PathPatternMatcher {
   const pathMatcher = compilePathPatternMatcher(filter.pathPattern);
-  const excluded = filter.excludeGlobs
-    .map((glob) => compilePathPatternMatcher(glob))
-    .filter((m): m is PathPatternMatcher => m !== undefined);
+  const excluded = [
+    ...filter.excludeGlobs
+      .map((glob) => compilePathPatternMatcher(glob))
+      .filter((m): m is PathPatternMatcher => m !== undefined),
+    ...(filter.ignoredScopes ?? []).map(compileCollectionScope),
+  ];
   return (docRelPath) => (pathMatcher?.(docRelPath) ?? true) && !excluded.some((isMatch) => isMatch(docRelPath));
 }
 
