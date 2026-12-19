@@ -20,8 +20,13 @@ import {
   type LinkTargetMatch,
 } from "./mention-resolution.js";
 
-/** Bump when extraction, resolution or acceptance changes what a doc section yields. */
-export const DOC_REFERENCE_REVISION = 7;
+/**
+ * Bump when extraction, resolution or acceptance changes what a doc section yields.
+ * 8 (bd tea-rags-mcp-bwilt): a directory link now stamps a directory target, so
+ * every doc re-extracts once and each new directory key is first-stamped from
+ * git history while the section's other stamps and acks carry over.
+ */
+export const DOC_REFERENCE_REVISION = 8;
 
 /**
  * An accepted edge as stamping sees it (bd tea-rags-mcp-bwilt): the stored row

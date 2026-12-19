@@ -251,3 +251,121 @@ describe("DocReferenceBuilder — historical first stamp (bd tea-rags-mcp-ltqx3)
     expect(await dirty()).toEqual({});
   });
 });
+
+describe("DocReferenceBuilder — revision 8 stamps directory targets on an acked index (bd tea-rags-mcp-bwilt)", () => {
+  const COUPON = "app/shop/coupon.rb";
+  const DIR_DOC_TEXT = [DOC_TEXT, "## Dir", "", "The shop lives in [shop](../app/shop/).", ""].join("\n");
+  let dir: string;
+  let repo: string;
+  let db: DuckDbGraphClient;
+
+  beforeEach(async () => {
+    dir = mkdtempSync(join(tmpdir(), "cg-doc-rev8-"));
+    repo = join(dir, "repo");
+    mkdirSync(repo);
+    db = new DuckDbGraphClient({ path: join(dir, "g.duckdb") });
+    await db.init();
+    await runMigrations(db, DATABASE_MIGRATIONS);
+  });
+
+  afterEach(async () => {
+    await db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  const write = (relPath: string, text: string) => {
+    mkdirSync(dirname(join(repo, relPath)), { recursive: true });
+    writeFileSync(join(repo, relPath), text);
+  };
+  const git = (args: string[], when = "2026-01-01T00:00:00Z") =>
+    execFileSync("git", args, {
+      cwd: repo,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        GIT_AUTHOR_NAME: "a",
+        GIT_AUTHOR_EMAIL: "a@x",
+        GIT_COMMITTER_NAME: "a",
+        GIT_COMMITTER_EMAIL: "a@x",
+        GIT_AUTHOR_DATE: when,
+        GIT_COMMITTER_DATE: when,
+      },
+    });
+  const commitAll = (message: string, when: string) => {
+    git(["add", "-A"], when);
+    git(["commit", "-q", "-m", message], when);
+  };
+
+  async function build() {
+    const hashes = new Map(
+      [CODE, COUPON, DOC].map((relPath) => [relPath, fileContentHash(readFileSync(join(repo, relPath), "utf8"))]),
+    );
+    const graphDb = new Proxy(db, {
+      get(target, property, receiver) {
+        if (property === "listAllSymbols") return async () => SYMBOLS;
+        const value: unknown = Reflect.get(target, property, receiver);
+        return typeof value === "function" ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+      },
+    }) as unknown as CodegraphCollectionCompletionContext["graphDb"];
+    const builder = new DocReferenceBuilder({
+      splitter: new HeadingSplitter(),
+      readProjectFile: (root, relPath) => readFileSync(join(root, relPath), "utf8"),
+      history: openGitDocHistory,
+    });
+    return builder.onCollectionComplete({
+      projectRoot: repo,
+      graphDb,
+      fileContentHashes: hashes,
+      runCoversCorpus: true,
+    });
+  }
+
+  async function dirtyHeadings() {
+    const { rows } = await db.listDirtyDocSections({ excludeGlobs: [], limit: 100, offset: 0 });
+    return Object.fromEntries(
+      rows.map((row) => [
+        row.headingPath.join("/"),
+        row.changedTargets.map((t) => {
+          const target = decodeDocTargetKey(t.targetKey);
+          return { kind: target?.kind, history: decodeHistoricalStamp(t.stampedHash) };
+        }),
+      ]),
+    );
+  }
+
+  /** Rewind the store to what revision 7 wrote: no directory key stamped or hashed, meta at 7. */
+  async function rewindToRevision7() {
+    await db.run("DELETE FROM cg_doc_section_stamps WHERE starts_with(target_key, ?)", ["directory\u0000"]);
+    await db.run("DELETE FROM cg_doc_target_hashes WHERE starts_with(target_key, ?)", ["directory\u0000"]);
+    const meta = await db.readDocReferenceMeta();
+    if (!meta) throw new Error("no doc reference meta after the first build");
+    await db.writeDocReferenceMeta({ ...meta, revision: 7 });
+  }
+
+  it("rebuilds a revision-7 index at 8: acks survive and a section citing a newer-membership directory turns dirty", async () => {
+    const T1 = Date.parse("2026-03-01T00:00:00Z") / 1000;
+    const T2 = Date.parse("2026-11-01T00:00:00Z") / 1000;
+    git(["init", "-q", "-b", "main"]);
+    write(CODE, cart(0));
+    write(DOC, DIR_DOC_TEXT);
+    commitAll("doc and code", "2026-03-01T00:00:00Z");
+    write(CODE, cart(1));
+    write(COUPON, "class Coupon\nend\n");
+    commitAll("change total, add coupon", "2026-11-01T00:00:00Z");
+    const sha = git(["rev-parse", "HEAD"]).trim();
+    await build();
+    await db.acknowledgeDocSections(
+      ["Total", "Files", "Dir"].map((heading) => ({ docRelPath: DOC, headingPath: [heading] })),
+    );
+    expect(await dirtyHeadings()).toEqual({});
+    await rewindToRevision7();
+
+    const outcome = await build();
+
+    expect(outcome).toMatchObject({ status: "built", historyBaseline: "git" });
+    expect((await db.readDocReferenceMeta())?.revision).toBe(8);
+    expect(await dirtyHeadings()).toEqual({
+      Dir: [{ kind: "directory", history: { targetCommit: sha, targetTime: T2, sectionTime: T1 } }],
+    });
+  });
+});
