@@ -3,8 +3,10 @@
 ## Invariants
 
 - **Strategy INDEX in a `SymbolResolutionStrategy[]` is a correctness
-  argument.** TS `sameFile` takes only what `globalShortName` drops as
-  ambiguous; Java `importReceiver` is terminal only because the
+  argument.** TS `importedCallee` runs ahead of `sameFile` because `sameFile`
+  matches a bare callee against every short name the caller's file declares, its
+  own methods included, and would swallow an imported function the method
+  delegates to; Java `importReceiver` is terminal only because the
   `enclosingBareCall` after it returns `CONTINUE` on receiver-present calls;
   Ruby `receiverSetDrop` emits the parks left by `constant` / `explicitRequire`
   ahead of it. The indices themselves live in the chain constructors
