@@ -76,9 +76,10 @@ When a doc is extracted, each section's stamp rows are written as follows:
 - A target the section no longer cites loses its stamp row.
 
 Dirty is computed at read time: a section is dirty when any of its stamp rows
-differs from the target's current hash, or the target has no current hash
-because it was removed. Removed targets are already broken references, so the
-audit reports them under `broken`, not twice.
+differs from the target's current hash. A stamp whose target has no current
+hash, because the target was removed, does not make the section dirty: removed
+targets are already broken references, so the audit reports them under
+`broken`, not twice.
 
 ### 5. Storage (migration 072)
 
@@ -86,9 +87,10 @@ audit reports them under `broken`, not twice.
 - `cg_doc_target_hashes(target_key, target_hash)`
 
 No primary keys and no secondary indexes, as for 070 and 071 (bd m7png). The
-migration seeds nothing: the first completion after it stamps every section from
-the current code, so existing docs start clean. It does not reset `cg_doc_meta`,
-because stamps can be written without re-extracting edges. The doc-reference
+migration seeds nothing and does not touch `cg_doc_meta`. Stamps are written
+only during extraction, so `DOC_REFERENCE_REVISION` moves from 4 to 5: the first
+completion after the upgrade re-extracts every doc once and stamps every section
+from the current code, and existing docs start clean. The doc-reference
 store's replace and delete paths cover the stamp rows together with the doc's
 edges, as they already do for resolution keys.
 
