@@ -20,8 +20,8 @@
 
 - **`invalidateAll()` reaches the guard through a slot in the composition root,
   and the slot is not incidental.** `buildEmbeddingBinding`
-  (`bootstrap/embedding-binding.ts`) declares `modelGuardSlot`, then arms
-  `OllamaEmbeddings.onFallbackSwitch` to call
+  (`bootstrap/embedding-binding.ts`) declares `modelGuardSlot`, then arms the
+  `onFallbackSwitch` hook of an `OllamaEmbeddings` provider to call
   `modelGuardSlot.current?.invalidateAll()`; only after that is the guard
   constructed (`new EmbeddingModelGuard(…)`) and dropped into the slot
   (`modelGuardSlot.current = modelGuard`). The handler must be armed first
@@ -37,12 +37,14 @@
   collection is checked by the guard built beside the provider that embeds for
   it — the one `RegistryCollectionEmbeddingsResolver#forCollection`
   (`bootstrap/`) resolves from its registry entry, the process guard only for a
-  collection the registry does not know. So `currentModel` is the REGISTRY
-  model, and a server env naming another model is not a mismatch (bd
-  tea-rags-mcp-b91f5). Why: comparing a marker against the process model made
-  every project indexed with a second model unsearchable from a server
-  configured for the first; a new caller of `ensureMatch` must take its guard
-  from the collection's binding, never from the process slot.
+  collection whose entry records no model, or whose stamp does not parse (then
+  announced once and kept for the status surface; a stamp marking a managed pool
+  fails the search instead). So `currentModel` is the REGISTRY model, and a
+  server env naming another model is not a mismatch (bd tea-rags-mcp-b91f5).
+  Why: comparing a marker against the process model made every project indexed
+  with a second model unsearchable from a server configured for the first; a new
+  caller of `ensureMatch` must take its guard from the collection's binding,
+  never from the process slot.
 
 - **`recordModel` writes the cache; the marker point is created by the indexing
   lease.** `CollectionOps#create` calls `recordModel` immediately after
@@ -119,9 +121,10 @@
   docblock in `primitives/math/vector-math.ts` — the contract lives there, and
   the guard is one of the two callers it names.
 
-- **Entry points and what each costs.** `ensureMatch` — four call sites:
-  `ExploreOps#searchCode`, `ExploreOps#resolveAndGuard`, `DocumentOps#add`,
-  `IndexingOps#tryIncrementalIndex`, cache-served after the first.
+- **Entry points and what each costs.** `ensureMatch` — five call sites:
+  `ExploreOps#embedQuery` (the search path), `ExploreOps#resolveAndGuard`,
+  `DocumentOps#add`, `IndexingOps#tryIncrementalIndex`,
+  `WorktreeSeedOps#cloneClaimed`, cache-served after the first.
   `invalidate(collectionName)` — one caller, `IndexingOps#clear` (clear index).
   `invalidateAll()` — the failover hook only. Everything else is served from
   `this.cache`, so the steady-state cost is one Qdrant read plus one canary
@@ -131,8 +134,8 @@
   has cached the full verdict.
 
 - **Exact matching on the `text`-indexed payload keys goes through
-  `filters/text-indexed-exact.ts`** (lands in D1). `relativePath`, `symbolId`
-  and `parentSymbolId` each carry a `text` index (`TEXT_INDEXED_KEYS`, looped in
+  `filters/text-indexed-exact.ts`** (lands in D1). Every key in
+  `TEXT_INDEXED_KEYS` carries a `text` index (looped in
   `SchemaManager#initializeSchema`) and nothing else: Qdrant keeps one index per
   key, so the `keyword` index schema v4 once put on `relativePath` was replaced
   by the v5 text index, and new collections never get it

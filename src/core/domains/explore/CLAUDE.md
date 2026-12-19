@@ -83,10 +83,11 @@
   subtree).
 - **Confidence is omitted, never substituted, when the score scale is unknown.**
   `confidence.ts#isUsable` demands `ScoreBackground` with `stddev > 0` and
-  `sampleCount >= MIN_BACKGROUND_PAIRS` (50); only stats-cache `version: 6` has
-  one, and empty results are the sole exception (`{ value: 0, label: "low" }`).
-  Why: absent means "index predates the background, a reindex fills it", not
-  "low" — branch on presence; a default fabricates a verdict.
+  `sampleCount >= MIN_BACKGROUND_PAIRS` (50); only a stats-cache file of
+  `version` 6 or later has one (`StatsCache#load`), and empty results are the
+  sole exception (`{ value: 0, label: "low" }`). Why: absent means "index
+  predates the background, a reindex fills it", not "low" — branch on presence;
+  a default fabricates a verdict.
 
 - **A band's threshold is its LOWER bound, and the published vocabulary is
   filtered to the bands that can be returned.** `resolveLabel`
@@ -96,10 +97,10 @@
   `IndexMetricsQuery#buildSignalMetrics` narrow through `resolvableLabelBands`
   before use, so a name the resolver cannot emit never reaches `labelMap`; the
   tie direction itself is declared per signal (`../trajectory/CLAUDE.md`). Why:
-  `formatLabelMap` (`../../../cli/prime/format.ts`) rendered this as
-  `label ≤threshold`, inverting every band in the digest — `healthy ≤0%` was
-  read as "healthy only at exactly 0%" when it meant "healthy below 50%", i.e.
-  76% of the population, and that misreading drove a full day of hunting a
+  `formatLabelMap` (now in `../../../mcp/resources/project/metrics.ts`) rendered
+  this as `label ≤threshold`, inverting every band in the digest — `healthy ≤0%`
+  was read as "healthy only at exactly 0%" when it meant "healthy below 50%",
+  i.e. 76% of the population, and that misreading drove a full day of hunting a
   defect in the estimator that did not exist. Bands render `<next` for the first
   and `≥own` for the rest; there is exactly one renderer, and a second one would
   reintroduce the inversion.
@@ -134,14 +135,13 @@
   `ageDays` bind to whichever descriptor was merged FIRST; multi-segment forms
   (`file.commitCount`, `chunk.fanIn`) always overwrite. Why: reordering
   trajectory registration, or reusing a field name, re-points every descriptor
-  `sources` entry, `overlayMask` key and `SignalConfidence.support` at once.
-- **The explore→ingest ESLint guard does not fire on relative imports.** Its
-  zone in `eslint.config.js` lists fully-qualified globs
-  (`**/domains/ingest/**`, …) while relative specifiers carry no `domains/`
-  segment — live violations (the `../ingest/` imports of `reranker.ts` and
-  `queries/index-metrics.ts`) with a clean lint run. Why: the linter is not the
-  guard here, and tightening to bare-segment globs (as `domains/language` does)
-  is a failing change today.
+  `sources` entry, `overlayMask` key and the `support` field of every
+  `SignalConfidence` at once.
+- **The explore zone in `eslint.config.js` matches bare-segment globs**
+  (`**/ingest/**`, `**/trajectory/**`, …), not `**/domains/<d>/**`. Why: imports
+  inside `src/core` are relative and carry no `domains/` segment, so the
+  fully-qualified form never matched and the zone was dead; keep any new
+  forbidden domain in the same bare-segment form.
 - **rank_chunks `order_by` keys come from the payload signal descriptors, and
   only numeric scalars order.** `OrderByFieldResolver#resolveOrderSource` maps a
   source through `buildSignalKeyMap` to its logical key, then
@@ -194,14 +194,15 @@
 - **The support axis refuses the same way.** `Reranker#meetsSupportFloor` gates
   a signal declaring `stats.minSupportPercentile`: the unit's support sibling is
   read at the signal's OWN level out of `collectScopeSiblings`, compared against
-  the `SignalStats.supportFloor` the SAMPLER resolved, and a unit below it — or
-  one carrying no support value at all — keeps the bare number. Never recompute
-  that floor here; the sampler persists it precisely so both halves describe one
-  population, and a locally-derived number would diverge the first time a
-  percentile moved. Three yes-without-comparing answers are deliberate: no gate
-  declared, no floor in the stats file (sampled before the declaration, so its
-  bands cover everything), or no support named. Why the gate exists at all is a
-  measurement, and it lives once, in `../trajectory/CLAUDE.md`.
+  the `supportFloor` field of `SignalStats` the SAMPLER resolved, and a unit
+  below it — or one carrying no support value at all — keeps the bare number.
+  Never recompute that floor here; the sampler persists it precisely so both
+  halves describe one population, and a locally-derived number would diverge the
+  first time a percentile moved. Three yes-without-comparing answers are
+  deliberate: no gate declared, no floor in the stats file (sampled before the
+  declaration, so its bands cover everything), or no support named. Why the gate
+  exists at all is a measurement, and it lives once, in
+  `../trajectory/CLAUDE.md`.
 - **Mass-signal thresholds are floored per language:
   `threshold = max(percentile, floor)`, source scope only.** `moduleLines` /
   `moduleMethodCount` / `memberCount` pass through `applySignalFloors`
