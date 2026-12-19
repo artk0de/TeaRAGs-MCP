@@ -29,7 +29,7 @@ createAppContext(config)          // src/bootstrap/factory.ts
   ├─ IngestFacade(qdrant, embeddings, config, ...)
   ├─ ExploreFacade(qdrant, embeddings, reranker, registry, ...)
   └─ createApp(deps) → App        // src/core/api/internal/app-factory.ts
-      └─ registerAllTools(server, { app, schemaBuilder })  // src/mcp/tools/
+      └─ registerAllTools(server, { app, schemaBuilder })  // src/core/api/tools/
 ```
 
 ## Where to add things

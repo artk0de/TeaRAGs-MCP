@@ -43,13 +43,13 @@ Use `find_symbol` / `get_callers` on the handler, never grep the prose.
 
 Pick the guard that owns the invariant:
 
-| Contract                          | Test file                                      |
-| --------------------------------- | ---------------------------------------------- |
-| param exposed ⇔ applied           | `tests/mcp/tools/param-applicability.test.ts`  |
-| hint ≤ 20 words (real tools/list) | same file (`MAX_PARAM_HINT_WORDS`)             |
-| input schema shape / enums        | `tests/mcp/tools/schemas.test.ts`              |
-| output shape vs REAL results      | `tests/mcp/tools/output-schemas.test.ts`       |
-| payload/overlay shape per mode    | `tests/core/domains/explore/**` strategy tests |
+| Contract                          | Test file                                          |
+| --------------------------------- | -------------------------------------------------- |
+| param exposed ⇔ applied           | `tests/core/api/tools/param-applicability.test.ts` |
+| hint ≤ 20 words (real tools/list) | same file (`MAX_PARAM_HINT_WORDS`)                 |
+| input schema shape / enums        | `tests/core/api/tools/schemas.test.ts`             |
+| output shape vs REAL results      | `tests/core/api/tools/output-schemas.test.ts`      |
+| payload/overlay shape per mode    | `tests/core/domains/explore/**` strategy tests     |
 
 Output-schema tests parse results produced by the real code (`Reranker#rerank`,
 `resolveSymbols`, `CodeChunkGrouper.groupMembers`), never a fixture written in

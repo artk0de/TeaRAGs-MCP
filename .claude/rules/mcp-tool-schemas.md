@@ -26,7 +26,7 @@ invariant below broken in production. Workflow for editing a schema:
    eight codegraph filters listed with codegraph off, search ran unfiltered).
    Derive the exposed set from the registry (`SchemaBuilder#filterParamNames`
    from `registry.getAllFilters()`), never hand-list it.
-   `tests/mcp/tools/param-applicability.test.ts` pins it per composition.
+   `tests/core/api/tools/param-applicability.test.ts` pins it per composition.
 
 2. **A param `.describe()` is a ≤ 20-word hint** (`MAX_PARAM_HINT_WORDS`,
    enforced over the real `tools/list`). The hint carries the ONE semantic an

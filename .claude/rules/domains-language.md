@@ -15,14 +15,16 @@ Apply up front.
 
 ## 1. A Factory encapsulates construction
 
-`LanguageFactory.create(lang)` builds `LanguageProvider` itself — native switch
-(`new RubyLanguage(mode)`, …) lives in ONE place, inside `create()`. MUST NOT
-accept consumer-assembled pre-built registry/`Map` and merely look up — that's a
-**container, not a factory**, forces consumer to do factory's job (assemble
-providers, import concretes). Legacy languages supplied as deferred builder
-thunks (`() => LanguageProvider`) injected by composition layer
-(`api/internal/`, only layer allowed to bridge `ingest` + `trajectory` +
-`language`); factory invokes thunk lazily, caches result per language.
+`LanguageFactory` builds `LanguageProvider` itself — native construction
+(`new RubyLanguage(mode)`, …) lives in ONE place, the `providerSources` registry
+(`domains/language/provider-sources.ts`), one lazily imported entry per
+language. `LanguageFactory#preload` materializes the entries into builders from
+the factory's own construction deps; `LanguageFactory#create(lang)` invokes the
+builder and caches the provider per language. MUST NOT accept consumer-assembled
+pre-built registry/`Map` and merely look up — that's a **container, not a
+factory**, forces consumer to do factory's job (assemble providers, import
+concretes). Consumers inject only construction options (resolve mode, repo root,
+readers), never providers.
 
 ## 2. worker_threads DI = inject a module PATH, not an instance
 

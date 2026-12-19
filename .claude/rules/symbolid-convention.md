@@ -95,14 +95,14 @@ instance even though invoked via `new Class()`.
     when `child.instanceMethod === true`, otherwise the language's
     `scopeSeparator`
   - `<lang>NameOf(node)` — returns `NamedSymbol` with `instanceMethod` flag
-- `src/core/domains/trajectory/codegraph/symbols/resolvers/<lang>/<lang>-resolver.ts`
+- `src/core/domains/language/<lang>/resolver/<lang>-resolver.ts`
   - For `this.X()` / `super.X()` calls, target id is
     `${enclosingClass}#${call.member}` (instance form). Static dispatch via
     `this.staticHelper` falls through to the `.` form lookup.
 
 ## When you add a new language
 
-1. Add `<lang>NameOf` in `provider.ts` returning
+1. Add `<lang>NameOf` in `<lang>/walker/name-of.ts` returning
    `{ name, descendsInto, instanceMethod }`. Set `instanceMethod: true` on the
    AST node types representing instance method declarations for the language.
 2. Extend `isStaticMethod(node)` in `chunker/tree-sitter.ts` with matching
@@ -116,9 +116,8 @@ instance even though invoked via `new Class()`.
      instance + class method emit different separators
    - `tests/core/domains/trajectory/codegraph/symbols/provider.test.ts` — both
      forms reach cg_symbols with the right separator
-   - `tests/core/domains/trajectory/codegraph/symbols/resolvers/<lang>/<lang>-resolver.test.ts`
-     — `this.X()` resolves to `Class#X`, `Class.staticX()` resolves to
-     `Class.staticX`
+   - `tests/core/domains/language/<lang>/resolver/` — `this.X()` resolves to
+     `Class#X`, `Class.staticX()` resolves to `Class.staticX`
 
 ## Anti-patterns
 

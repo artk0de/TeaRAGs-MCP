@@ -10,10 +10,10 @@ paths:
 
 Applies to every `ChunkingHook` a language contributes from
 `src/core/domains/language/<lang>/chunking/` — the array its `chunking/index.ts`
-exports (e.g. `rubyHooks`), which the `LanguageDefinition` passes on as
-`hooks:`. The `ChunkingHook` type itself lives in `contracts/types/chunker.ts`;
-`chunker/hooks/types.ts` is a re-export kept for legacy import sites, not a
-place to add hooks.
+exports (e.g. `rubyHooks`), which the language's `LanguageChunkerHooks` object
+(`<lang>/index.ts`) passes on as `hooks:`. The `ChunkingHook` type itself lives
+in `contracts/types/chunker.ts`; `chunker/hooks/types.ts` is a re-export kept
+for legacy import sites, not a place to add hooks.
 
 ## Claim invariant (orchestrator-enforced)
 

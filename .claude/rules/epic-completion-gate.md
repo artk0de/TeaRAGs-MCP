@@ -118,8 +118,8 @@ so it needs neither. Re-enable whatever you disabled when the measurement is
 done — it is a registry field, so it survives the session.
 
 **A no-op watcher run still rewrites the stats file.** `tryIncrementalIndex`
-calls `refreshStats` straight after `reindexChanges` with nothing branching in
-between, and change detection lives INSIDE that call — so the refresh happens
+calls `refreshRunStats` straight after `reindexChanges` with nothing branching
+in between, and change detection lives INSIDE that call — so the refresh happens
 however many files it found, and a run reporting `no-op — 0 files` recomputes
 and persists `<snapshots>/<collection>.stats.json` anyway. Measured 2026-09-22
 on `code_8b243ffe`: the file's mtime matched the log's

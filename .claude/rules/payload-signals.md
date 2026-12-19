@@ -64,9 +64,9 @@ without the declaration vanishes from them silently.
 5. **Add/update filter** in provider's `filters.ts` if signal user-filterable
 6. **Update CLAUDE.md** — add to `tea-rags API SELECTION` filter fields table
    and search examples
-7. **Update website docs** — `website/docs/usage/git-enrichments.md`,
-   `website/docs/architecture/data-model.md`, `website/docs/usage/filters.md` as
-   applicable
+7. **Update website docs** — `website/docs/usage/advanced/git-enrichments.md`,
+   `website/docs/architecture/data-model.md`,
+   `website/docs/usage/advanced/filters.md` as applicable
 8. **Add tests** — computation tests, descriptor tests (`signals.test.ts`),
    filter tests (`filters.test.ts`)
 

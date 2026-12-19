@@ -16,14 +16,14 @@ a defect.
 
 ## Scope — compress ALWAYS
 
-| Surface                             | Where                                       | Level   |
-| ----------------------------------- | ------------------------------------------- | ------- |
-| Skill description (frontmatter)     | `plugins/**/SKILL.md`                       | `full`  |
-| Skill body                          | `plugins/**/SKILL.md`                       | `ultra` |
-| Search-cascade rules                | `plugins/tea-rags/rules/**/*.md`            | `ultra` |
-| MCP tool description                | `src/mcp/tools/**` (+ generated Zod schema) | `full`  |
-| MCP resource description + doc body | `src/mcp/resources/**`                      | `ultra` |
-| prime digest prose                  | `src/cli/prime/**`                          | `full`  |
+| Surface                             | Where                                            | Level   |
+| ----------------------------------- | ------------------------------------------------ | ------- |
+| Skill description (frontmatter)     | `plugins/**/SKILL.md`                            | `full`  |
+| Skill body                          | `plugins/**/SKILL.md`                            | `ultra` |
+| Search-cascade rules                | `plugins/tea-rags/rules/**/*.md`                 | `ultra` |
+| MCP tool description                | `src/core/api/tools/**` (+ generated Zod schema) | `full`  |
+| MCP resource description + doc body | `src/mcp/resources/**`                           | `ultra` |
+| prime digest prose                  | `src/cli/prime/**`                               | `full`  |
 
 Transform: strip articles, filler, hedging, pleasantries. KEEP the positive
 trigger core, quoted trigger phrases, and every `NOT for X` / `use Y` boundary.

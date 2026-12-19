@@ -15,15 +15,14 @@ returns `FileExtraction`. Every `src/core/domains/language/<lang>/walker/` holds
 the same four top-level files: `walker.ts` (the native `extractFrom<Lang>File`
 monolith), `name-of.ts`, `index.ts`, and `passes.ts` — the ordered
 `<LANG>_EXTRACTION_PASSES` list that `composeExtractionWalker`
-(`kernel/extraction-passes.ts`) folds in after the monolith, empty for most
-languages. Facet-pass modules live under `walker/passes/` (Go, Python; Python's
-monolith also imports shared helpers from there). Any other helper of the
-monolith sits beside `walker.ts` (Ruby, TypeScript), and Ruby groups two
-families in `walker/structured/` and `walker/type-sources/`, plus a
-`walker/shared/` leaf module (input type, AST helpers, container vocabularies,
-behind its own `index.ts` barrel) both the monolith and its type-sources import,
-so the type-sources never import back into `walker/` and the walker never
-imports `resolver/`. Companion **resolver** translates extracted imports + call
+(`kernel/extraction-passes.ts`) folds in after the monolith. Facet-pass modules
+live under `walker/passes/`. Any other helper of the monolith (e.g.
+`symbol-kind.ts`) sits beside `walker.ts`, and Ruby groups two families in
+`walker/structured/` and `walker/type-sources/`, plus a `walker/shared/` leaf
+module (input type, AST helpers, container vocabularies, behind its own
+`index.ts` barrel) both the monolith and its type-sources import, so the
+type-sources never import back into `walker/` and the walker never imports
+`resolver/`. Companion **resolver** translates extracted imports + call
 receivers into graph edges; lives at
 `src/core/domains/language/<lang>/resolver/` (entry `<lang>-resolver.ts`, e.g.
 `ruby/resolver/ruby-resolver.ts`; TypeScript's is `ts-resolver.ts`).
@@ -48,19 +47,19 @@ Required pieces, in order:
    declaration, `null` otherwise.
 
 3. **A native `LanguageProvider`** in `<lang>/index.ts` exposing `walker`
-   (walk + `nameOf`) and `resolver`, constructed in ONE branch of
-   `LanguageFactory#build` (`domains/language/factory.ts`) — see
+   (walk + `nameOf`) and `resolver`, constructed in ONE `providerSources` entry
+   (`domains/language/provider-sources.ts`) that `LanguageFactory#preload`
+   materializes and `LanguageFactory#create` builds — see
    `.claude/rules/domains-language.md` rule 1.
 
 4. **Entry in `CODEGRAPH_LANGUAGES`** in
    `domains/trajectory/codegraph/symbols/file-extractor.ts`. The row carries the
-   grammar and the scope separator only; the walk and `nameOf` come from
-   `factory.create(lang).walker`:
+   language and the scope separator only; the grammar comes from the language
+   kernel, the walk and `nameOf` from `factory.create(lang).walker`:
 
    ```ts
    ".rb": {
      language: "ruby",
-     loadParser: () => RbLang as Parser.Language,
      scopeSeparator: "::",
    },
    ```
