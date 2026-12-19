@@ -35,7 +35,7 @@ Interpreting combinations:
 
 ## Index Metrics
 
-`get_index_metrics` is the deep diagnostic. It returns per-language, per-scope (`source`/`test`) percentile thresholds for every numeric signal. Source: `ExploreFacade#getIndexMetrics`.
+`get_index_metrics` is the deep diagnostic. It returns per-language, per-scope (`source`/`test`) `min` / `max` / `mean` / `count` and label thresholds (`labelMap`) for every numeric signal. Source: `ExploreFacade#getIndexMetrics`.
 
 ```json
 {
@@ -44,12 +44,12 @@ Interpreting combinations:
       "git.file.commitCount": {
         "source": {
           "count": 4823,
-          "p25": 1, "p50": 3, "p75": 8, "p95": 20,
+          "min": 1, "max": 212, "mean": 5.4,
           "labelMap": { "low": 1, "typical": 3, "high": 8, "extreme": 20 }
         },
         "test": {
           "count": 1104,
-          "p50": 2, "p95": 6,
+          "min": 1, "max": 48, "mean": 3.1,
           "labelMap": { "low": 1, "typical": 2, "high": 4, "extreme": 6 }
         }
       }

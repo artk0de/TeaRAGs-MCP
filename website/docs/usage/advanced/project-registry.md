@@ -149,10 +149,24 @@ Associate a short alias with an absolute project path.
 
 ### `list_projects`
 
-Read-only. Lists every registered project with full collection metadata. No
-parameters.
+Read-only. Without parameters it lists every registered project as a **compact
+row**: `name`, `path`, `collectionName`, `chunksCount`, `indexedAt`,
+`codegraphEnabled`, `worktreeOf` and `parent` — enough to find an alias and its
+path. With `project` it returns that one entry's **full record** (env pins,
+language versions, auto-update, and the rest); an alias no entry carries answers
+an empty result with `unknownProject` and the nearest aliases instead of
+throwing.
 
-**Returns:**
+| Parameter    | Type     | Required | Description                                                                                     |
+| ------------ | -------- | -------- | ----------------------------------------------------------------------------------------------- |
+| `project`    | `string` | no       | Alias of one project — returns its full record, plus a catalog of its sub-collections if any    |
+| `collection` | `string` | no       | A sub-collection of `project` (`main` = the project's own index) — returns that collection's card. Requires `project` |
+
+When groups exist, the unfiltered answer also carries `groups` (group name →
+member aliases).
+
+**Returns** (full record shape, as returned with `project`; the default listing
+carries only the compact fields above):
 
 ```json
 {
@@ -625,12 +639,13 @@ registry entry, see [Doctor and Recovery](#doctor-and-recovery).
 ### `--project` flag on other commands
 
 CLI commands that operate on a project accept `--project <name>` as a shortcut
-that resolves `--path`, `--qdrant-url`, and `--model` from the registry entry.
+that resolves `--path`, `--qdrant-url`, `--embedding-url`,
+`--embedding-fallback-url` and `--model` from the registry entry.
 Explicit flags always win — `--project` only fills in what was not passed.
 
 ```bash
 tea-rags tune --project shop-backend
-# resolves --path, --qdrant-url, --model from the registry entry
+# resolves --path, --qdrant-url, --embedding-url, --embedding-fallback-url, --model from the registry entry
 ```
 
 Resolution is performed by `applyProjectDefaults`, which throws typed
@@ -643,8 +658,9 @@ the CLI command wraps the call and prints `message + Hint` to stderr):
   exists but its `path` is empty (recovered stub). The hint tells the user
   to run `tea-rags projects register --path <dir> --name <alias>`.
 
-Empty-string `embeddingModel` / `qdrantUrl` values on a recovered stub are
-coerced to `undefined` before nullish-coalesce, so downstream commands fall
+Empty-string `embeddingModel` / `embeddingBaseUrl` / `embeddingFallbackUrl`
+values on a recovered stub are coerced to `undefined` before
+nullish-coalesce, so downstream commands fall
 through to their own defaults instead of being poisoned with `""`.
 
 ### Shell completion
@@ -713,7 +729,9 @@ When the registry has been wiped, corrupted, or you've moved
 `registry.json` between machines, this flag repopulates entries from live
 Qdrant state. Doctor calls `ProjectRegistryOps.recoverFromQdrant`, which
 walks `listCollections()` and inserts a registry entry for every Qdrant
-collection that does not already have one.
+collection that does not already have one. A collection a live indexing run is
+still building (a force reindex's `_v<N>` before the alias flips) is skipped —
+it belongs to that run, not to a project to recover.
 
 ```bash
 tea-rags doctor --recover-registry

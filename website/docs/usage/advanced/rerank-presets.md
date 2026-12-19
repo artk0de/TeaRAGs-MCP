@@ -158,7 +158,7 @@ with `pathPattern: "**/auth/**"` for tighter scoping.
 
 ```
 similarity:0.3 · recency:0.15 · burstActivity:0.1 · density:0.1
-chunkChurn:0.15 · chunkRelativeChurn:0.1 · blockPenalty:-0.1
+chunkChurn:0.15 · chunkRelativeChurn:0.1 · recentActivityConcentration:0.15 · blockPenalty:-0.1
 ```
 
 Recent activity with churn context. Use before opening PRs to see what's actively

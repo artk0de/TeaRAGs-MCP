@@ -43,7 +43,7 @@ The tooling is conservative: **transient faults retry, permanent faults surface*
 | Embedding rate limit (OpenAI / Cohere / Voyage) | **Retried** with exponential backoff + `Retry-After` | Provider guarantees the limit will lift; invisible to the caller |
 | Embedding transient 5xx | **Retried** (bounded by `EMBEDDING_TUNE_RETRY_ATTEMPTS`) | Same reason |
 | Ollama HTTP 200 with no vectors or the wrong count | **Retried** (bounded by `EMBEDDING_TUNE_RETRY_ATTEMPTS`), then surfaced (`INFRA_OLLAMA_MALFORMED_RESPONSE`: expected N vectors, got M) | The host is reachable, so no unavailable-host wait and no "not reachable" report |
-| Ollama model missing | **Retried once after model pull**; then surfaced (`INFRA_EMBEDDING_OLLAMA_MODEL_MISSING`) | One self-heal attempt, then user must intervene |
+| Ollama model missing | **Retried once after model pull**; then surfaced (`INFRA_OLLAMA_MODEL_MISSING`) | One self-heal attempt, then user must intervene |
 | Ollama unreachable | **Fallback to ONNX** if configured; otherwise surfaced | Local-first UX — don't break when the daemon dies |
 | Git CLI timeout during enrichment | Logged, **does not fail indexing** | Enrichment is best-effort; base payload is still usable |
 | File parse error (tree-sitter) | Logged + **chunk falls back to text splitting**; does not fail indexing | One unparseable file shouldn't kill a monorepo index |
@@ -80,7 +80,7 @@ Two calls retry on the now-active endpoint instead of failing outright: the call
 Indexing has a **zero-downtime guarantee**: a failed run never corrupts the live index. Mechanisms:
 
 1. **Versioned collection names** (`{name}_{embeddingModelId}_{schemaVersion}`). A fresh index creates a new collection; the alias only switches after success. If the run fails, the alias stays pointed at the previous collection.
-2. **Checkpoints** via indexing markers (`src/core/domains/ingest/pipeline/indexing-marker-codec.ts`). `ReindexPipeline#checkForCheckpoint` resumes from the last committed batch — no restart from zero on interruption.
+2. **Checkpoints** via indexing markers (`src/core/domains/ingest/infra/indexing-marker-codec.ts`). `ReindexPipeline#checkForCheckpoint` resumes from the last committed batch — no restart from zero on interruption.
 3. **Snapshot persistence.** Snapshots (`~/.tea-rags/snapshots/`) are written **after** successful alias switch, so a crashed run doesn't poison the next incremental reindex.
 4. **Conflict detection.** A parallel session indexing the same codebase is detected via the indexing marker; the second call returns a conflict error rather than racing writes.
 
@@ -107,9 +107,9 @@ Consequence: search works even on partially-enriched indexes. A file without `gi
 Every error you'll see has three parts:
 
 ```text
-Error [INFRA_EMBEDDING_OLLAMA_MODEL_MISSING]: Model "nomic-embed-text" is not available on Ollama at http://localhost:11434
+Error [INFRA_OLLAMA_MODEL_MISSING]: Ollama model "nomic-embed-text" is not available at http://localhost:11434
 
-Hint: Pull the model: ollama pull nomic-embed-text
+Hint: Try: ollama pull nomic-embed-text
 ```
 
 1. **`[CODE]`** — stable identifier. Map it to the row in [Error Codes Reference](/operations/troubleshooting-and-error-codes#error-codes-reference).
