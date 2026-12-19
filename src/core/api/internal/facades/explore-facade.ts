@@ -55,6 +55,7 @@ import {
 } from "../../public/errors.js";
 import type { CollectionEmbeddingsResolver } from "../collection-embeddings.js";
 import {
+  addressFamilyTargets,
   resolveSearchTargets,
   type DeclaredCollectionsReader,
   type SearchTargetInput,
@@ -143,7 +144,7 @@ export class ExploreFacade {
       literalMatcher: deps.literalMatcher,
       collectionRoute: deps.collectionRoute,
     });
-    this.federatedExploreOps = new FederatedExploreOps(this.exploreOps);
+    this.federatedExploreOps = new FederatedExploreOps(this.exploreOps, deps.collectionRoute);
   }
 
   async semanticSearch(request: WithCollectionSelector<SemanticSearchRequest>): Promise<ExploreResponse> {
@@ -193,7 +194,11 @@ export class ExploreFacade {
     validateFindSymbolRequest(request as FindSymbolRequest);
     const resolution = this.searchTargetsOf(request);
     if (resolution.kind === "federated") return this.federatedExploreOps.findSymbol(request, resolution);
-    return this.exploreOps.findSymbol(singleCollectionRequest(request, resolution));
+    // An exact address is read where it lives — the sub-collection owning it (spec §6 Addressing).
+    const family = addressFamilyTargets(this.collectionRegistry, request, this.declaredCollectionsOf);
+    const singleRequest = singleCollectionRequest(request, resolution);
+    if (family) return this.federatedExploreOps.findSymbolAtAddress(request, family, singleRequest);
+    return this.exploreOps.findSymbol(singleRequest);
   }
 
   /** `collection`, when given, is the index read — the resolver's priority (collection > path). */

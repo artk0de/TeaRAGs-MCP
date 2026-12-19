@@ -384,6 +384,11 @@ semantic_search(group: "stack", collection: "docs", query)                 → `
   `add_documents`).
 - `group` excludes `project` / `path`.
 - The `project` alias pattern is unchanged.
+- Exact-address reads are not searches: `find_symbol` with a project and no
+  `collection` reads a `relativePath` file from the collection whose route owns
+  it, lists a directory across main and the children, and looks a `symbol`,
+  `symbols` batch or `contains` up in every collection, a failing child becoming
+  a `degraded` entry. Searches stay on main.
 
 Tools that take `collection` this way: `semantic_search`, `hybrid_search`,
 `find_symbol`, `index_codebase`, `get_index_status`. Graph tools and
