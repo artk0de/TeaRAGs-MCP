@@ -328,4 +328,4 @@ Exclude noise from indexing:
 2. Reduce `CODE_BATCH_SIZE`
 3. Index subdirectories separately
 
-See also: [Performance Tuning](./PERFORMANCE_TUNING.md)
+See also: [Performance Tuning](../website/docs/config/performance-tuning.md)
