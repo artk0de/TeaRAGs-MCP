@@ -149,7 +149,7 @@ function buildCallRequest(
   if (pipelineLogSession !== undefined) base.pipelineLogSession = pipelineLogSession;
   if (payload.paths !== undefined) base.paths = payload.paths;
   if (payload.chunkMap !== undefined) base.chunkMap = payload.chunkMap;
-  if (payload.options !== undefined) base.options = withoutIgnoreFilter(payload.options);
+  if (payload.options !== undefined) base.options = withoutIgnoreFilter(payload.options, payload.paths);
   return base;
 }
 
@@ -159,8 +159,17 @@ function buildCallRequest(
  * repo-relative paths the scanner already admitted, so the worker never walks
  * the tree with it.
  */
-function withoutIgnoreFilter<T extends FileSignalOptions | ChunkSignalOptions>(options: T): T {
+function withoutIgnoreFilter<T extends FileSignalOptions | ChunkSignalOptions>(options: T, paths?: string[]): T {
   if (!("ignoreFilter" in options)) return options;
+  // A dispatch with no explicit paths makes the worker walk the tree itself, and
+  // the filter cannot cross the thread boundary: that walk would admit files the
+  // git floor excludes. Tree walks belong on the main thread.
+  const explicit = (paths ?? []).length > 0 || (options.paths ?? []).length > 0;
+  if (!explicit && options.ignoreFilter !== undefined) {
+    throw new Error(
+      "worker enrichment dispatch needs explicit paths: the scanner's ignore filter stays on the main thread",
+    );
+  }
   const { ignoreFilter: _mainThreadOnly, ...cloneable } = options;
   return cloneable as T;
 }

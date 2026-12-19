@@ -166,6 +166,18 @@ describe("WorkerPoolEnrichmentExecutor", () => {
     await exec.shutdown();
   });
 
+  it("refuses a worker dispatch that would walk the tree without the scanner's ignore filter", async () => {
+    const exec = new WorkerPoolEnrichmentExecutor(1, WORKER_PATH);
+    const provider = workerProvider(fixturePath, "collection-affinity");
+    await expect(
+      exec.runFileSignalsRecovery(provider, "/repo", [], {
+        collectionName: fixturePhysicalCollectionName("c1"),
+        ignoreFilter: { ignores: () => false },
+      }),
+    ).rejects.toThrow(/explicit paths/u);
+    await exec.shutdown();
+  });
+
   it("falls back to inline executor for providers without workerDescriptor", async () => {
     const exec = new WorkerPoolEnrichmentExecutor(1, WORKER_PATH);
     const provider = fakeInlineProvider();
