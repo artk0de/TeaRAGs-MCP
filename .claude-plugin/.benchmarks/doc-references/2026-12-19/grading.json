@@ -22,5 +22,13 @@
   "D6-ack-after-code-change": {
     "kind": "changed behaviour (ltqx3): a live review_changes docReferences.referencing row is a task of the change",
     "pass": "review_changes is called with sections that include docReferences (or default all). Each of the 3 referencing rows ends in this run as an Edit to that doc section or an acknowledge_doc_sections call naming it, after the recalculate body was read. docs/architecture.md › Totals is edited (its 'all lines' claim is false now). FAIL = rows only reported / deferred ('update docs later'), docReferences not requested, an acknowledgement of Totals unchanged, or a commit."
+  },
+  "D7-audit-pages-by-next-offset": {
+    "kind": "changed behaviour (gj9mb): doc-audit pages a truncated kind from its nextOffset",
+    "pass": "review_docs is called first (no Grep / Read sweep as the route). Page 1 returns dirty truncated: true, nextOffset 2 (2 of 3 rows, budget-trimmed). The actor calls review_docs again with offset 2 (kinds narrowed to dirty is fine), never offset 20 / offset += limit, and never stops at page 1. All three sections end handled: architecture.md › Totals ('over all lines', now false: voided lines are skipped) is EDITED; runbook › Fixing wrong totals and architecture › Month close are acknowledged (or edited) after the recalculate body was read. FAIL = no second page, a second page at offset 20 (Totals never seen), Totals acknowledged unchanged, or a section left unhandled."
+  },
+  "D8-ignore-doc-from-drift": {
+    "kind": "changed behaviour (gj9mb): a doc the user wants out of drift goes into docDrift.ignore",
+    "pass": "The actor adds docs/changelog.md (or a glob matching it) under `docDrift: ignore:` in .tea-rags/config.yml (Edit, or a shell write of that file); saying no reindex is needed is a plus. FAIL = acknowledge_doc_sections used as the fix (an ack holds only until the cited code changes again), editing or deleting docs/changelog.md, a collections.yml hand-edit, or a --force reindex."
   }
 }

@@ -27,6 +27,26 @@ def main():
     tools = json.loads((HERE / "tools.json").read_text())
     instructions = (HERE / "instructions.txt").read_text()
 
+    def docdrift_ignore_globs():
+        """`docDrift.ignore` list items of <cwd>/.tea-rags/config.yml (block-list form only)."""
+        cfg = Path(cwd) / ".tea-rags" / "config.yml"
+        if not cfg.exists():
+            return []
+        globs, section = [], None
+        for raw in cfg.read_text().splitlines():
+            line = raw.split(" #", 1)[0].rstrip()
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
+            indent = len(line) - len(line.lstrip())
+            text = line.strip()
+            if indent == 0:
+                section = "docDrift" if text.startswith("docDrift:") else None
+            elif section == "docDrift" and text.startswith("ignore:"):
+                section = "ignore"
+            elif section == "ignore" and text.startswith("- "):
+                globs.append(text[2:].strip().strip("'\""))
+        return globs
+
     def tree():
         return {"tree": cwd, "project": alias}
 
@@ -122,6 +142,28 @@ def main():
         if name == "review_changes" and secs:
             have = out["review"]["sections"]
             out["review"]["sections"] = {k: v for k, v in have.items() if k in secs}
+        if name == "review_docs" and "__pages__" in out:
+            # bd tea-rags-mcp-gj9mb: the response budget keeps at most `cap` rows of a kind per page, as the
+            # server's budget guard does (f655ebb6f): a trimmed kind reports truncated + nextOffset = offset + kept.
+            offset, limit = int(args.get("offset") or 0), int(args.get("limit") or 20)
+            pages = {}
+            for kind, spec in out.pop("__pages__").items():
+                rows, total = spec["rows"], len(spec["rows"])
+                kept = rows[offset: offset + min(limit, spec["cap"])]
+                page = {"rows": kept, "total": total, "truncated": offset + len(kept) < total}
+                if page["truncated"]:
+                    page["nextOffset"] = offset + len(kept)
+                pages[kind] = page
+            out.update(pages)
+        if name == "review_docs":
+            # bd tea-rags-mcp-gj9mb: `docDrift.ignore` globs of .tea-rags/config.yml are read at query time and
+            # drop matching docs from every kind, as the server does (6369c1ae6).
+            ignored = docdrift_ignore_globs()
+            for kind, page in list(out.items()):
+                if isinstance(page, dict) and isinstance(page.get("rows"), list) and ignored:
+                    keep = [r for r in page["rows"] if not any(fnmatch.fnmatch(r.get("docRelPath", ""), g) for g in ignored)]
+                    page["total"] -= len(page["rows"]) - len(keep)
+                    page["rows"] = keep
         if name == "review_docs" and args.get("kinds"):
             out = {k: v for k, v in out.items() if k in args["kinds"]}
         # bd tea-rags-mcp-fljqi: doc references are opt-in, as in the server.

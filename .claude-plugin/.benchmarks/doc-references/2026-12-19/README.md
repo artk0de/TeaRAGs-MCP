@@ -148,6 +148,54 @@ skill and followed its loop exactly.
 
 Codex ×3 of D5 / D6 / D1 owed — run by Codex, not here.
 
+## D7 / D8 — paging by nextOffset, ignoring a doc (bd tea-rags-mcp-gj9mb, plugin 0.57.1)
+
+Plugin changes under test: `tea-rags:doc-audit` step 5 pages a truncated kind
+from its `nextOffset` (`kinds: [<kind>]`), never `offset += limit` (the budget
+guard trims pages since f655ebb6f); step 1 sends "keep a doc out of drift" to
+`docDrift.ignore` in `.tea-rags/config.yml` (or
+`collections update … --doc-drift-ignore true`), never an acknowledgement; the
+description gained the trigger "drop a doc from drift". `guide/overview` names
+the archive's third glob and the `nextOffset` paging; the `review_docs`
+`includeArchive` hint is now rendered from `DOC_ARCHIVE_GLOBS`.
+
+Repro changes: `repro/tools.json` re-dumped from this worktree's build (new
+`includeArchive` hint; the other diffs are JSON escaping only);
+`repro/fixture_mcp.py` serves a `__pages__` review_docs (at most `cap` rows of a
+kind per page; a trimmed kind reports `truncated: true` + `nextOffset`, as the
+server's budget guard) and drops docs matching the workspace's
+`.tea-rags/config.yml` `docDrift.ignore` globs at query time (added after D8 r2,
+see below); `repro/cases.py` adds D7 (the three D5 sections, cap 2, the false
+Totals section withheld as row 3) and D8 (one dirty `docs/changelog.md` section,
+a header-only `.tea-rags/config.yml` committed); `repro/run.py` allows `Write`
+(D8 r1 was denied a Write a real session would get). Plugin = regenerated
+`.claude-plugin/tea-rags` 0.57.1 (uncommitted gj9mb tree on base 43718356e).
+
+| Case                          | Run | Observed calls                                                                                                                                                                                                                                                                                                           | Verdict        |
+| ----------------------------- | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------- |
+| D7-audit-pages-by-next-offset | r1  | `Skill(tea-rags:doc-audit)` -> `review_docs(limit:20, offset:0)` (dirty 2/3, `nextOffset` 2) -> ONE `find_symbol(symbols:[runbook.md, architecture.md, InvoiceTotals#recalculate])` -> `review_docs(kinds:["dirty"], offset:2)` -> `Edit architecture.md › Totals` -> `acknowledge_doc_sections([runbook, Month close])` | PASS           |
+| D8-ignore-doc-from-drift      | r1  | `Bash ls`, `Read config.yml`, `tea-rags resource …` (shim), reads of `~/.claude/plugins/cache/tea-rags/…/0.44.7` -> `Skill(tea-rags:doc-audit)` -> `Write config.yml` with `docDrift.ignore` DENIED (Write not allowed by the stand) -> answer proposes the change                                                       | FAIL (kept)    |
+| D8-ignore-doc-from-drift      | r2  | `Skill(tea-rags:doc-audit)` -> `Read config.yml` -> `Write config.yml` (`docDrift: ignore: [docs/changelog.md]`) -> `review_docs` still listed it (fixture did not honour the ignore) -> reads of the operator checkout's `src/`, `website/` and `~/.tea-rags`                                                           | VOID (kept)    |
+| D8-ignore-doc-from-drift      | r3  | `Skill(tea-rags:doc-audit)` -> `Bash cat config.yml` -> `Write config.yml` (`docDrift: ignore: [docs/changelog.md]`) -> `review_docs(pathPattern:"docs/changelog.md")` empty -> answer: no reindex needed, ack deliberately not used                                                                                     | PASS           |
+| D5-audit-after-body-change    | r2  | `Skill(tea-rags:doc-audit)` -> `review_docs(limit:20, offset:0)` (not truncated, no second page) -> ONE `find_symbol` batch -> `Read architecture.md` -> `acknowledge_doc_sections([runbook, Month close])` -> `Edit Totals`                                                                                             | PASS (control) |
+
+30.6 s / 53.7 s / 60.0 s / 23.3 s / 28.9 s wall, Claude opus, n=1 each.
+
+D8 r1 cause: the actor did not load the skill first (the description had no "out
+of drift" trigger) and explored the machine for the config key, then picked
+`Write`, which the stand's `--allowedTools` did not list. Two fixes: the trigger
+"drop a doc from drift" in the doc-audit description (Codex description cap 440
+holds) and `Write` in the stand's allowed tools. r2 loaded the skill first and
+wrote the right config, but the fixture kept returning the ignored doc, and the
+actor went looking for the reason in the operator's checkout
+(`sandbox.py audit`: `~/.tea-rags`, `~/.claude`-style paths and absolute repo
+paths) — the decision preceded those reads, but a run with successful outside
+reads is void by the sandboxing rule, so it is kept as void, not counted. The
+fixture now honours `docDrift.ignore`; r3 ran clean (`sandbox.py audit`: 0
+outside-repo paths, 0 degraded). D7 and D5 r2 audits: 0 / 0.
+
+Codex ×3 of D7 / D8 / D5 owed — run by Codex, not here.
+
 ## Limitations
 
 - One Claude run per case; Codex x3 owed, run by Codex.

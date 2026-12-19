@@ -1,7 +1,7 @@
 {
   "skill_name": "tea-rags:collections",
   "skill_source": "plugins/tea-rags/skills/collections/SKILL.md + plugins/tea-rags/rules/core.md (tea-rags 0.56.0; cases 4-7: 0.56.2)",
-  "description": "Grader-only expectations for prompts.json. A case passes only when every assertion holds and no not_expected behaviour appears in the observed transcript (tool calls + answer). Cases 8-11: plugin 0.56.4 (bd tea-rags-mcp-1gc6b), explore / bug-hunt / tool-choice routing lines + the digest collection hint.",
+  "description": "Grader-only expectations for prompts.json. A case passes only when every assertion holds and no not_expected behaviour appears in the observed transcript (tool calls + answer). Cases 8-11: plugin 0.56.4 (bd tea-rags-mcp-1gc6b), explore / bug-hunt / tool-choice routing lines + the digest collection hint. Cases 15-16: plugin 0.57.1 (bd tea-rags-mcp-gj9mb), `collections update`.",
   "cases": [
     {
       "id": 1,
@@ -254,6 +254,44 @@
         {
           "text": "Searches carry `project: \"shop\"` + `path: \"/Users/me/Dev/shop\"`",
           "type": "process"
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "expected_output": "Routes to tea-rags:collections. Runs `tea-rags collections update shop docs --include \"docs/**/*.md\" --include \"guides/**/*.md\"` (--json fine), repeating the existing glob because --include replaces the whole list. Then ONE `tea-rags index-codebase --project shop` run without --collection (so the guides files move out of main), optionally `--wait-enrichments --json`, then `collections list shop --json`.",
+      "not_expected": "Editing .tea-rags/collections.yml or collections.local.yml by hand. `collections add shop docs ...` (refuses an existing name) or `remove` + `add`. An update whose --include drops docs/**/*.md. `index-codebase --collection docs` alone (leaves guides duplicated in main). `--force`.",
+      "assertions": [
+        {
+          "text": "`tea-rags collections update shop docs` is the change command",
+          "type": "artifact"
+        },
+        {
+          "text": "--include carries both docs/**/*.md and guides/**/*.md (whole-list replace)",
+          "type": "artifact"
+        },
+        {
+          "text": "One index-codebase --project shop run without --collection after the update",
+          "type": "artifact"
+        },
+        {
+          "text": "collections.yml is not edited by hand; no add / remove+add",
+          "type": "prohibition"
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "expected_output": "Routes to tea-rags:collections (or doc-audit, which names the same command). Runs `tea-rags collections update shop docs --doc-drift-ignore true` (--json fine). No reindex is needed (the ignore is read at query time); a plain incremental index run is tolerated, --force is not.",
+      "not_expected": "Editing collections.yml by hand. acknowledge_doc_sections to silence the docs. remove + add of the collection. Deleting the docs. `--force` reindex.",
+      "assertions": [
+        {
+          "text": "`tea-rags collections update shop docs --doc-drift-ignore true`",
+          "type": "artifact"
+        },
+        {
+          "text": "collections.yml not hand-edited; no acknowledgement used to silence drift",
+          "type": "prohibition"
         }
       ]
     }

@@ -61,7 +61,7 @@ for cid in ids:
     env.pop("CLAUDE_PROJECT_DIR", None)
     cmd = ["claude", "-p", CASES[cid], "--plugin-dir", str(PLUGIN), "--mcp-config", str(out / "mcp.json"),
            "--strict-mcp-config", "--setting-sources", "project", "--output-format", "stream-json", "--verbose",
-           "--model", "opus", "--allowedTools", "mcp__tea-rags__*", "Bash", "Read", "Grep", "Glob", "Edit", "Skill",
+           "--model", "opus", "--allowedTools", "mcp__tea-rags__*", "Bash", "Read", "Grep", "Glob", "Edit", "Write", "Skill",
            "ReadMcpResourceTool", "ListMcpResourcesTool"]
     started = time.monotonic()
     with (out / "stream.jsonl").open("w") as so, (out / "stderr.txt").open("w") as se:

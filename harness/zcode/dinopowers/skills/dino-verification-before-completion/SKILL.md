@@ -103,11 +103,11 @@ uncommitted edits, or once `changedFiles` > 0 — no consent (drift `Run:` with
 
 From `git status --short` / `git diff --name-only`:
 
-| Source                                 | Example                                  |
-| -------------------------------------- | ---------------------------------------- |
-| Modified files (`M`) in working tree   | `src/core/domains/explore/reranker.ts`   |
-| Staged files (`M`/`R` in index)        | `tests/explore/reranker.test.ts`         |
-| Files changed in session (uncommitted) | any file touched by Edit/Write/MultiEdit |
+| Source                                 | Example                                       |
+| -------------------------------------- | --------------------------------------------- |
+| Modified files (`M`) in working tree   | `src/core/domains/explore/reranker.ts`        |
+| Staged files (`M`/`R` in index)        | `tests/core/domains/explore/reranker.test.ts` |
+| Files changed in session (uncommitted) | any file touched by Edit/Write/MultiEdit      |
 
 Output:
 
