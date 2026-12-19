@@ -15,9 +15,11 @@ is **drifted**. This page covers the tools that read that state.
 
 A doc reference is an edge from one doc section (a heading and its text) to a
 symbol or file it cites: a backticked identifier, a qualified name, or a
-relative link to a source file. Mentions that resolve to nothing are kept as
-**broken references** when they are path-shaped or qualified; a bare identifier
-that matches nothing is never reported as broken.
+relative link to a source file. Two kinds of unresolved mention are kept as
+**broken references**: a path-shaped link to a file that does not exist, and a
+qualified name whose container resolves but whose member does not. A bare
+identifier that matches nothing, an external URL or a bare file name is never
+reported as broken.
 
 Extraction runs in the codegraph pass of the main collection. It also covers the
 markdown of [docs sub-collections](./collections.md), which usually run without
@@ -127,9 +129,8 @@ the prose, reindex, and the section is clean; no separate call is needed.
 ### Where drift shows up
 
 `tea-rags prime` prints a one-line summary when live docs have drift, for example
-`doc drift: 3 dirty sections, 2 broken refs in 4 docs — review_docs`, and the
-index status carries the same counts. They exclude archive docs. The line is
-absent when every count is zero.
+`doc drift: 3 dirty sections, 2 broken refs in 4 docs — review_docs`. The
+counts exclude archive docs, and the line is absent when every count is zero.
 
 ## Ignoring docs
 
