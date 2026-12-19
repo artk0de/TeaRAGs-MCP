@@ -116,15 +116,24 @@
   `BUILTIN_IGNORE_PATTERNS` (`ignore-defaults.ts`) blanket-ignores `*.json` /
   `*.yaml` / `*.yml` and re-includes manifests (`!package.json`,
   `!tsconfig.json`, `!tsconfig.*.json`, `!*.config.json`, `!composer.json`,
-  `!deno.json`); YAML has no allowlist by decision. Patterns load builtin →
-  project ignore files → config patterns into ONE `ignore()` instance,
-  last-match-wins, so `.contextignore` can go both directions
+  `!deno.json`); YAML has no allowlist by decision. The context layer loads
+  builtin → project ignore files → config patterns into ONE `ignore()` instance,
+  last-match-wins, so `.contextignore` can go both directions within it
   (`FileScanner#loadIgnorePatterns`). `FileScanner#walkDirectory` probes a
   directory as `<rel>/` before testing it, which is what lets a `!*/` re-include
   survive a `*` catch-all (kgjzq) — a keep-only whitelist works today. Why: any
   NEW pattern that can match a directory name must be checked against that
   probe. A pruned directory is skipped silently, with no error and no count, so
   the loss shows up only as missing files.
+- **Git exclusions are a floor: admitted = NOT `GitIgnoreFloor#ignores` AND NOT
+  the context layer.** `GitIgnoreFloor` holds global excludes,
+  `$GIT_DIR/info/exclude`, the root `.gitignore` and nested `.gitignore` files
+  (rewritten root-relative by `scopeGitignorePatterns`, loaded lazily per
+  ancestor directory — never a second walk), so no `.contextignore` `!` lifts a
+  git exclusion. Every verdict outside the walk goes through
+  `FileScanner#getIgnoreFilter` (a `PathIgnoreFilter`). Why: a consumer handed
+  only one layer — or a new admission check that skips the floor — puts the
+  chunker and codegraph on different file sets.
 - **A wire seam is ONE contract split across a process boundary — its halves
   co-change with NO import edge, and `get_architecture_report` silentCoupling
   pairs across the seam are by design.** The chunker worker protocol

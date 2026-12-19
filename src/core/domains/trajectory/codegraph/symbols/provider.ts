@@ -17,8 +17,6 @@ import { randomUUID } from "node:crypto";
 import { appendFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, dirname as pathDirname } from "node:path";
 
-import type { Ignore } from "ignore";
-
 import { collectDependencyManifestSources } from "../../../../adapters/filesystem/dependency-manifests.js";
 import { CODEGRAPH_SYMBOLS_PROVIDER_KEY } from "../../../../contracts/codegraph-payload.js";
 import type { CodegraphCollectionCompletionHook } from "../../../../contracts/types/codegraph-collection-completion.js";
@@ -36,6 +34,7 @@ import type {
 } from "../../../../contracts/types/codegraph.js";
 import type { PhysicalCollectionName } from "../../../../contracts/types/collection-identity.js";
 import type { FileClassification } from "../../../../contracts/types/file-classification.js";
+import type { PathIgnoreFilter } from "../../../../contracts/types/ingest-config.js";
 import type {
   CollectSymbolsFn,
   LanguageFactoryDescriptor,
@@ -1393,7 +1392,7 @@ export class CodegraphEnrichmentProvider implements EnrichmentProvider {
   }
 
   /** Supported-language files under `root`, both ignore layers applied (`CodegraphFileExtractor#discover`). */
-  private discoverSupportedFiles(root: string, scannerIgnoreFilter?: Ignore): string[] {
+  private discoverSupportedFiles(root: string, scannerIgnoreFilter?: PathIgnoreFilter): string[] {
     return this.fileExtractor.discover(root, scannerIgnoreFilter);
   }
 

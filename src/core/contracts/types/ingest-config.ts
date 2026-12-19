@@ -73,3 +73,12 @@ export interface IngestCodeConfig {
    */
   payloadWriteBarrierBudgetMs?: number;
 }
+
+/**
+ * The scanner's ignore verdict for a repo-relative POSIX path (trailing `/` =
+ * directory probe) — git floor and context layer combined, so every consumer
+ * outside the scanner's walk admits the same file set it does.
+ */
+export interface PathIgnoreFilter {
+  ignores: (relativePath: string) => boolean;
+}
