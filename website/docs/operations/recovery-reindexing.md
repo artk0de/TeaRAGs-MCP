@@ -109,7 +109,7 @@ When you run `index_codebase` with `forceReindex: true`:
 1. A **new versioned collection** is created with the target embedding model + current schema version (`{name}_{model}_{schemaV}`).
 2. Indexing populates the new collection while the **alias still points at the old one** — search traffic is unaffected.
 3. On successful completion, the alias atomically switches to the new collection.
-4. The old collection is kept for a grace period (cleanup via `alias-cleanup.ts`), then deleted.
+4. The old collection is no longer pointed at by the alias, so the orphan sweep (`cleanupOrphanedVersions` in `alias-cleanup.ts`) deletes it — together with its codegraph database — unless a live run is still building it.
 5. A fresh snapshot is written for future incremental runs.
 
 If the rebuild fails, the alias stays on the old collection and the new one is cleaned up. Your search never saw a broken index.
@@ -135,7 +135,7 @@ beside the sharded snapshot, not inside it.
 
 Indexing is **checkpoint-based**. If the process dies mid-run:
 
-1. **Do nothing at first** — when you run `index_codebase` again, `ReindexPipeline#checkForCheckpoint` (at `src/core/domains/ingest/reindexing.ts`) detects the partial marker and resumes from the last committed batch.
+1. **Do nothing at first** — when you run `index_codebase` again, `ReindexPipeline#checkForCheckpoint` (at `src/core/domains/ingest/operations/reindexing.ts`) detects the partial marker and resumes from the last committed batch.
 2. Chunks already embedded and upserted are not re-processed. Embedding cost = what's left, not the whole codebase.
 3. If resume fails (corrupted marker, older version mismatch), the error code will direct you to `forceReindex: true`.
 
@@ -192,7 +192,7 @@ until it completes.
 
 Payload-key drift is one axis of a broader check that also watches language versions, the indexing environment and the commit the index was built from, and the report it produces already names the single cheapest command that repairs every finding — run that rather than reaching for `forceReindex: true`. What each axis compares, how to read a report and what each remedy costs: [Drift Detection](/operations/drift-detection).
 
-Drift never triggers a reindex on its own, so you pick when to pay the cost. Breaking drift is the exception that needs nothing from you: when a new version requires new Qdrant indexes, `SchemaManager` detects it on startup and the migration runs during the next indexing call, with no data loss.
+Drift never triggers a reindex on its own, so you pick when to pay the cost. Breaking drift is the exception that needs nothing from you: when a new version requires new Qdrant indexes, the schema migrator (`SchemaMigrator`) detects it and the migration runs during the next indexing call, with no data loss. A freshly built collection needs none of this: `SchemaManager#initializeSchema` creates every current index upfront and stamps the collection at the latest schema version.
 
 ## Snapshot Hygiene
 

@@ -89,7 +89,7 @@ Three modes:
 - `symbol: "BugHuntPreset"` → merged full body for functions and methods; for a
   class or module, an outline of member symbolIds with no bodies (test chunks
   are excluded); for `doc:<hash>`, the full section content
-- `relativePath: "src/core/reranker.ts"` → file-level outline (symbols or doc TOC)
+- `relativePath: "src/core/domains/explore/reranker.ts"` → file-level outline (symbols or doc TOC)
 - `contains: ["retryBudget", "backoffCeiling"]` → the members enclosing every
   line that holds any of the literals — grep and read in one call (see below)
 
