@@ -114,6 +114,7 @@ export { ProjectConfigDir } from "../adapters/filesystem/project-config-dir.js";
 export {
   CollectionsYamlEditor,
   type CollectionDeclarationInput,
+  type CollectionDeclarationPatch,
 } from "../adapters/filesystem/collections-yaml-editor.js";
 export { OptimizerRecoveryOps } from "./internal/ops/optimizer-recovery-ops.js";
 export { TracePathOps } from "./internal/ops/trace-path-ops.js";

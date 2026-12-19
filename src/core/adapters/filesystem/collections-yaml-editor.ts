@@ -9,7 +9,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
-import { parseDocument, type Document } from "yaml";
+import { isMap, isScalar, parseDocument, type Document } from "yaml";
 
 import { MAIN_COLLECTION_NAME, type CollectionContentType } from "../../contracts/types/project-config.js";
 import { ProjectConfigDir, type ProjectConfigDirFs } from "./project-config-dir.js";
@@ -20,6 +20,15 @@ export interface CollectionDeclarationInput {
   description: string;
   type: CollectionContentType;
   include: string[];
+  exclude?: string[];
+  env?: Record<string, string>;
+}
+
+/** Fields `update` may replace; absent = left as declared. */
+export interface CollectionDeclarationPatch {
+  description?: string;
+  type?: CollectionContentType;
+  include?: string[];
   exclude?: string[];
   env?: Record<string, string>;
 }
@@ -80,6 +89,44 @@ export class CollectionsYamlEditor {
     doc.deleteIn(["collections", name]);
     this.commit(doc);
     return { path: this.path, removed: true };
+  }
+
+  /**
+   * Replaces the given fields of one declaration. A list/map field replaces the
+   * whole list/map; an empty `exclude` / `env` drops the key. Fields not given
+   * and keys this editor does not know stay untouched.
+   */
+  update(name: string, patch: CollectionDeclarationPatch): { path: string } {
+    if (name === MAIN_COLLECTION_NAME) {
+      throw new ProjectConfigError(this.path, `${name}: reserved — edit its description and type by hand`);
+    }
+    const fields = Object.entries(patch).filter(([, value]) => value !== undefined);
+    if (fields.length === 0) {
+      throw new ProjectConfigError(this.path, `${name}: nothing to update — give at least one field`);
+    }
+    const doc = this.parse(this.fs.readFile(this.path));
+    if (!doc.hasIn(["collections", name])) {
+      const declared = this.declaredNames(doc);
+      throw new ProjectConfigError(
+        this.path,
+        `'${name}' is not declared — declared: ${declared.length > 0 ? declared.join(", ") : "(none)"}`,
+      );
+    }
+    for (const [key, value] of fields) {
+      const path = ["collections", name, key];
+      const empty = Array.isArray(value)
+        ? value.length === 0
+        : typeof value === "object" && Object.keys(value as object).length === 0;
+      if (empty && (key === "exclude" || key === "env")) doc.deleteIn(path);
+      else doc.setIn(path, doc.createNode(value));
+    }
+    this.commit(doc);
+    return { path: this.path };
+  }
+
+  private declaredNames(doc: Document): string[] {
+    const map = doc.getIn(["collections"]);
+    return isMap(map) ? map.items.map((pair) => String(isScalar(pair.key) ? pair.key.value : pair.key)) : [];
   }
 
   private parse(text: string | null): Document {

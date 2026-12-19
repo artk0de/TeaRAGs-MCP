@@ -77,7 +77,9 @@ collections:
 
 Or let the CLI write the file: `tea-rags collections suggest <alias>` proposes
 splits, and `tea-rags collections add <alias> <name> --type code --description
-"…" --include "services/auth/**"` declares one.
+"…" --include "services/auth/**"` declares one. `tea-rags collections update <alias> <name> --include "…"` replaces fields of
+an existing declaration (`--include`, `--exclude` and `--env` replace the whole
+list or map). Re-run `tea-rags index-codebase --project <alias>` afterwards.
 
 One `index_codebase` run on the project indexes `main` and every declared
 sub-collection; `collection: "<name>"` scopes a run to one. Files no `include`

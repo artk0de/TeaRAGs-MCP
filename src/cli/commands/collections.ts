@@ -1,5 +1,5 @@
 /**
- * `tea-rags collections [list|suggest|add|remove]` — a project's sub-collections
+ * `tea-rags collections [list|suggest|add|update|remove]` — a project's sub-collections
  * from the command line (bd tea-rags-mcp-ghdvs.3, spec §9). `add` / `remove`
  * edit `<root>/.tea-rags/collections.yml` (never `collections.local.yml`);
  * `remove` also purges a registered child's footprint unless `--keep-data`.
@@ -51,6 +51,16 @@ interface CollectionsAddArgs {
   include: string[];
   exclude?: string[];
   /** Repeatable `--env KEY=VALUE`, recorded in the declaration. */
+  env?: string[];
+  json?: boolean;
+}
+interface CollectionsUpdateArgs {
+  project: string;
+  name: string;
+  description?: string;
+  type?: CollectionContentType;
+  include?: string[];
+  exclude?: string[];
   env?: string[];
   json?: boolean;
 }
@@ -284,6 +294,31 @@ export function runCollectionsAdd(args: CollectionsAddArgs): void {
   }
 }
 
+export function runCollectionsUpdate(args: CollectionsUpdateArgs): void {
+  try {
+    const { registry } = newOps();
+    const address = resolveProject(registry, args.project);
+    const result = new CollectionsYamlEditor(address.root).update(args.name, {
+      ...(args.description !== undefined ? { description: args.description } : {}),
+      ...(args.type !== undefined ? { type: args.type } : {}),
+      ...(args.include ? { include: args.include } : {}),
+      ...(args.exclude ? { exclude: args.exclude } : {}),
+      ...(args.env ? { env: parseEnvAssignments(args.env) } : {}),
+    });
+    // No --collection: a scope change also moves files out of main and other collections.
+    const next = `tea-rags index-codebase --project ${address.alias}`;
+    if (args.json) {
+      writeJson({ ...result, next });
+      return;
+    }
+    const c = createColorizer();
+    process.stdout.write(`${c.ok(`Updated '${args.name}'`)} in ${result.path}\n`);
+    process.stdout.write(`${c.dim("Re-index the project with:")} ${next}\n`);
+  } catch (err) {
+    fail("update", err);
+  }
+}
+
 export async function runCollectionsRemove(args: CollectionsRemoveArgs, qdrant?: PurgeQdrantClient): Promise<void> {
   try {
     const { registry } = newOps();
@@ -348,7 +383,7 @@ const projectPositional = (y: Argv): Argv =>
 
 export const collectionsCommand: CommandModule = {
   command: "collections",
-  describe: "Manage a project's sub-collections (list | suggest | add | remove).",
+  describe: "Manage a project's sub-collections (list | suggest | add | update | remove).",
   builder: (yargs: Argv) =>
     yargs
       .command<CollectionsListArgs>(
@@ -388,6 +423,35 @@ export const collectionsCommand: CommandModule = {
             type: argv.type,
             description: argv.description,
             include: argv.include,
+            ...(argv.exclude ? { exclude: argv.exclude } : {}),
+            ...(argv.env ? { env: argv.env } : {}),
+            json: argv.json,
+          });
+        },
+      )
+      .command<CollectionsUpdateArgs>(
+        "update <project> <name>",
+        "Replace fields of a declared sub-collection; --include/--exclude/--env replace the whole list (does not index)",
+        (y) =>
+          projectPositional(y)
+            .positional("name", { type: "string", demandOption: true, describe: "Collection name" })
+            .option("type", { choices: COLLECTION_CONTENT_TYPES, describe: "Content type" })
+            .option("description", { type: "string", describe: "What the collection holds" })
+            .option("include", { type: "array", string: true, describe: "Include globs (replaces the list)" })
+            .option("exclude", { type: "array", string: true, describe: "Exclude globs (replaces the list)" })
+            .option("env", {
+              type: "array",
+              string: true,
+              describe: "KEY=VALUE (replaces the env map; repeatable)",
+            })
+            .option("json", { type: "boolean", default: false, describe: "Output as JSON" }),
+        (argv) => {
+          runCollectionsUpdate({
+            project: argv.project,
+            name: argv.name,
+            ...(argv.description !== undefined ? { description: argv.description } : {}),
+            ...(argv.type !== undefined ? { type: argv.type } : {}),
+            ...(argv.include ? { include: argv.include } : {}),
             ...(argv.exclude ? { exclude: argv.exclude } : {}),
             ...(argv.env ? { env: argv.env } : {}),
             json: argv.json,
