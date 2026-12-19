@@ -161,13 +161,14 @@ interface StepResult {
 
 Migrations MUST NOT depend on concrete infra classes. Use store interfaces:
 
-| Store interface   | Provides                          | Adapter                  |
-| ----------------- | --------------------------------- | ------------------------ |
-| `IndexStore`      | Qdrant index CRUD, schema version | `IndexStoreAdapter`      |
-| `SnapshotStore`   | Filesystem snapshot read/write    | `SnapshotStoreAdapter`   |
-| `SparseStore`     | Sparse vector rebuild, version    | `SparseStoreAdapter`     |
-| `EnrichmentStore` | Payload backfill operations       | `EnrichmentStoreAdapter` |
-| `StatsStore`      | Stats-cache state + backfill      | `StatsStoreAdapter`      |
+| Store interface     | Provides                          | Adapter                  |
+| ------------------- | --------------------------------- | ------------------------ |
+| `IndexStore`        | Qdrant index CRUD, schema version | `IndexStoreAdapter`      |
+| `PayloadIndexStore` | Payload field-index reconcile     | `IndexStoreAdapter`      |
+| `SnapshotStore`     | Filesystem snapshot read/write    | `SnapshotStoreAdapter`   |
+| `SparseStore`       | Sparse vector rebuild, version    | `SparseStoreAdapter`     |
+| `EnrichmentStore`   | Payload backfill operations       | `EnrichmentStoreAdapter` |
+| `StatsStore`        | Stats-cache state + backfill      | `StatsStoreAdapter`      |
 
 New migration needs capability not in existing stores → extend interface+adapter
 first — do NOT inject `QdrantManager` directly.

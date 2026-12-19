@@ -128,10 +128,13 @@ See spec
     bd tea-rags-mcp-89k7k.22; AppDeps names adapters and domain services, so it
     is assembly input, not contract — k7kmu C1), reached through the api root
     barrel
-  - DTOs grouped by domain: explore, ingest, collection, document
+  - DTOs grouped by domain (`public/dto/<area>.ts`: explore, ingest, collection,
+    document, …)
 - **internal/**: orchestration + wiring (not exported to MCP consumers)
-  - facades/: ExploreFacade, IngestFacade (search/indexing orchestration)
-  - ops/: CollectionOps, DocumentOps (CRUD operations)
+  - facades/: thin per-area facades (ExploreFacade, IngestFacade, …) — see
+    `.claude/rules/facade-discipline.md`
+  - ops/: the orchestration and CRUD classes facades delegate to (CollectionOps,
+    DocumentOps, ExploreOps, IndexingOps, …)
   - infra/: SchemaBuilder (dynamic MCP schema generation via Reranker API)
   - composition.ts: trajectory registry assembly (which trajectories exist)
 - **index.ts**: the ASSEMBLY barrel — createApp (from internal/app-factory),

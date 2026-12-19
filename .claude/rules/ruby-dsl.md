@@ -19,15 +19,17 @@ Established by epic `pg5ya` (consolidation of imperative remnants).
 - **`dsl/` is PURE DATA** — no `tree-sitter` import, ever. Each framework owns a
   `RubyFrameworkVocabulary` module (`ruby-core.ts`, `activesupport.ts`,
   `rails.ts`); each **gem gets its OWN file** (`sidekiq.ts`, …). `catalogue.ts`
-  composes them: `composeEntries` / `composeMethodSet` /
-  `composeEnqueueDispatch` fold over `FRAMEWORKS` array. Add framework/gem = one
-  module file + one `FRAMEWORKS` line.
+  composes them: `composeEntries` / `composeFacetSet` / `composeEnqueueDispatch`
+  fold over `FRAMEWORKS` array. Add framework/gem = one module file + one
+  `FRAMEWORKS` line.
 - **`walker/` holds the INTERPRETERS** — walk AST, read facets. AST-walking code
   (structured-macro expanders, operand extraction, edge emission) lives here,
   NOT in `dsl/`.
 
 Framework module built by
-`defineFrameworkVocabulary(framework, entries, runtimeBuiltins?, methodSemantics?)`.
+`defineFrameworkVocabulary(framework, entries, runtimeBuiltins?, extras?)` —
+`extras` carries the optional facets (`instanceReturning`, `relationReturning`,
+`enqueueDispatch`, `activatedBy`, `structuredMacros`, …).
 
 ## Decision tree — "I want codegraph to understand convention X"
 
@@ -38,7 +40,7 @@ both **declares** accessor methods AND **emits** a model edge).
 | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | a macro that **synthesises methods** from symbol args (`attr_accessor :a` → `a`/`a=`)                                | `RubyDslEntry.operands` + `declares`            | the framework module's `entries`                                | `walker/macro-expansion.ts::extractOperands`                                                                                                 |
 | a **block-structured** macro (`enum`, `aasm`)                                                                        | a `StructuredMacroExpander`                     | `walker/structured/<name>.ts` + register in `STRUCTURED_MACROS` | `walker/macro-expansion.ts` array dispatch                                                                                                   |
-| a macro that **emits a class-body call edge** (`before_action :auth`, `has_many :posts`, `delegate`, `alias_method`) | `RubyDslEntry.emits`                            | the entry                                                       | `walker/walker.ts::emitDslEdges`                                                                                                             |
+| a macro that **emits a class-body call edge** (`before_action :auth`, `has_many :posts`, `delegate`, `alias_method`) | `RubyDslEntry.emits`                            | the entry                                                       | `walker/dsl-edge-emitters.ts::emitDslEdges`                                                                                                  |
 | a method that **returns an instance** of its constant receiver (`User.find`, `User.create!`)                         | `instanceReturning` / `relationReturning` facet | `defineFrameworkVocabulary` 4th arg                             | `walker/type-sources/ast-inference.ts` (`constInstanceType` / `relationRootConst`) via `RUBY_INSTANCE_RETURNING` / `RUBY_RELATION_RETURNING` |
 | a **background-job enqueue** verb (`perform_async`, `perform_later`)                                                 | `enqueueDispatch` facet                         | `defineFrameworkVocabulary` 4th arg                             | `resolver/strategies/ruby-enqueue-dispatch.ts` via `enqueueEntrypoint`                                                                       |
 | an **external** gem/runtime method with no in-project `def`                                                          | `entries` / `runtimeBuiltins`                   | the framework module                                            | external classifier via `hasExternalMember`                                                                                                  |
