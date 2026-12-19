@@ -11,6 +11,7 @@ import type { DocCommit, DocHistory } from "../../../../../../src/core/contracts
 import {
   decodeHistoricalStamp,
   DocHistoricalBaseline,
+  encodeDocTargetKey,
   encodeHistoricalStamp,
   historicalFirstStamp,
   stampDocSections,
@@ -189,5 +190,164 @@ describe("DocHistoricalBaseline", () => {
     expect((await baseline.decide([])).size).toBe(0);
     expect(opened).toBe(0);
     expect(baseline.status).toBe("unused");
+  });
+});
+
+describe("stampDocSections — a new directory key (bd tea-rags-mcp-bwilt, rule b)", () => {
+  const SYMBOL = encodeDocTargetKey({ kind: "symbol", relPath: "src/x.ts", symbolId: "X#run" });
+  const FILE = encodeDocTargetKey({ kind: "file", relPath: "src/y.ts" });
+  const DIRECTORY = encodeDocTargetKey({ kind: "directory", relPath: "src/core" });
+  const SENTINEL = encodeHistoricalStamp({ targetCommit: "e".repeat(40), targetTime: 9, sectionTime: 1 });
+  const stored = (targetKey: string, stampedHash: string, text = "v1") => ({
+    docRelPath: "doc.md",
+    headingPath: ["Guide"],
+    sectionOrdinal: 0,
+    sectionTextHash: fileContentHash(text),
+    targetKey,
+    stampedHash,
+  });
+
+  it("an unchanged section that gains a directory key sends only that key through firstStampOf", () => {
+    const asked: string[] = [];
+    const previous = [stored(SYMBOL, "acked-symbol"), stored(FILE, "old-file")];
+    const stamps = stampDocSections(
+      "doc.md",
+      [section("v1", [SYMBOL, FILE, DIRECTORY])],
+      previous,
+      () => CURRENT,
+      (_section, targetKey) => {
+        asked.push(targetKey);
+        return SENTINEL;
+      },
+    );
+    expect(asked).toEqual([DIRECTORY]);
+    expect(stamps).toEqual([...previous, stored(DIRECTORY, SENTINEL)]);
+  });
+
+  it("a directory key the section already has a stamp for keeps it", () => {
+    const previous = [stored(DIRECTORY, "old-directory")];
+    const stamps = stampDocSections(
+      "doc.md",
+      [section("v1", [DIRECTORY])],
+      previous,
+      () => CURRENT,
+      () => SENTINEL,
+    );
+    expect(stamps).toEqual(previous);
+  });
+
+  it("an edited section stamps a new directory key with its current hash — the edit acknowledges it", () => {
+    const stamps = stampDocSections(
+      "doc.md",
+      [section("v2", [SYMBOL, DIRECTORY])],
+      [stored(SYMBOL, "old-symbol")],
+      () => CURRENT,
+      () => SENTINEL,
+    );
+    expect(stamps).toEqual([stored(SYMBOL, CURRENT, "v2"), stored(DIRECTORY, CURRENT, "v2")]);
+  });
+
+  it("an unchanged section that gains a symbol or file key stamps it current, as before", () => {
+    const stamps = stampDocSections(
+      "doc.md",
+      [section("v1", [SYMBOL, FILE])],
+      [stored(SYMBOL, "old-symbol")],
+      () => CURRENT,
+      () => SENTINEL,
+    );
+    expect(stamps).toEqual([stored(SYMBOL, "old-symbol"), stored(FILE, CURRENT)]);
+  });
+});
+
+describe("DocHistoricalBaseline — directory targets (bd tea-rags-mcp-bwilt)", () => {
+  const doc = { docRelPath: "doc.md", startLine: 1, endLine: 2 };
+  /** A scripted history with a membership map and call counts for both git-pass reads. */
+  function membershipHistory(
+    lastCommits: Record<string, DocCommit>,
+    memberships: Record<string, DocCommit>,
+    blames: Record<string, DocCommit[]>,
+  ): DocHistory & { calls: { lastCommits: number; memberships: number; blames: string[] } } {
+    const calls = { lastCommits: 0, memberships: 0, blames: [] as string[] };
+    return {
+      calls,
+      lastCommitByPath: async () => {
+        calls.lastCommits++;
+        return new Map(Object.entries(lastCommits));
+      },
+      lastMembershipChangeByDirectory: async () => {
+        calls.memberships++;
+        return new Map(Object.entries(memberships));
+      },
+      blameLines: async (relPath) => {
+        calls.blames.push(relPath);
+        return blames[relPath];
+      },
+    };
+  }
+  const directory = (relPath: string, currentHash: string) => ({
+    ...doc,
+    targetKey: `dir:${relPath}`,
+    targetKind: "directory" as const,
+    targetRelPath: relPath,
+    currentHash,
+  });
+
+  it("a membership change newer than the section stamps it dirty with targetCommit; an older one stamps it clean", async () => {
+    const history = membershipHistory(
+      // The directory's own path has no file commit: the lookup must use the membership map.
+      { "doc.md": commit("d1", 50) },
+      { "src/new": commit("m2", 90), "src/old": commit("m0", 10) },
+      { "doc.md": [commit("d1", 50), commit("d0", 5)] },
+    );
+    const baseline = new DocHistoricalBaseline(async () => history);
+    const decided = await baseline.decide([directory("src/new", "h-new"), directory("src/old", "h-old")]);
+    expect(
+      decodeHistoricalStamp(decided.get(DocHistoricalBaseline.candidateKey("doc.md", 1, "dir:src/new")) ?? ""),
+    ).toEqual({ targetCommit: "m2", targetTime: 90, sectionTime: 50 });
+    expect(decided.get(DocHistoricalBaseline.candidateKey("doc.md", 1, "dir:src/old"))).toBe("h-old");
+    expect(history.calls).toEqual({ lastCommits: 1, memberships: 1, blames: ["doc.md"] });
+  });
+
+  it("an uncommitted membership change stamps a committed section dirty with a null targetCommit", async () => {
+    const history = membershipHistory(
+      { "doc.md": commit("d1", 50) },
+      { "src/fresh": UNCOMMITTED },
+      { "doc.md": [commit("d1", 50), commit("d1", 50)] },
+    );
+    const decided = await new DocHistoricalBaseline(async () => history).decide([directory("src/fresh", "h")]);
+    expect(
+      decodeHistoricalStamp(decided.get(DocHistoricalBaseline.candidateKey("doc.md", 1, "dir:src/fresh")) ?? ""),
+    ).toEqual({ targetCommit: null, targetTime: null, sectionTime: 50 });
+  });
+
+  it("a directory with no membership history keeps its current hash and blames nothing", async () => {
+    const history = membershipHistory({ "doc.md": commit("d1", 50), "src/none": commit("x", 99) }, {}, {});
+    const decided = await new DocHistoricalBaseline(async () => history).decide([directory("src/none", "h-none")]);
+    expect(decided.get(DocHistoricalBaseline.candidateKey("doc.md", 1, "dir:src/none"))).toBe("h-none");
+    expect(history.calls.blames).toEqual([]);
+  });
+
+  it("a symbol or file candidate is decided from lastCommitByPath exactly as before", async () => {
+    const history = membershipHistory(
+      { "doc.md": commit("d1", 50), "src/y.ts": commit("y1", 10), "src/z.ts": commit("z2", 80) },
+      // Same paths as membership keys with the opposite verdict: a file candidate must never read them.
+      { "src/y.ts": commit("m9", 99), "src/z.ts": commit("m0", 1) },
+      { "doc.md": [commit("d1", 50), commit("d0", 5)], "src/z.ts": [commit("z2", 80)] },
+    );
+    const decided = await new DocHistoricalBaseline(async () => history).decide([
+      { ...doc, targetKey: "file-y", targetKind: "file", targetRelPath: "src/y.ts", currentHash: "h-y" },
+      {
+        ...doc,
+        targetKey: "symbol-z",
+        targetKind: "symbol",
+        targetRelPath: "src/z.ts",
+        symbolRanges: [{ startLine: 1, endLine: 1 }],
+        currentHash: "h-z",
+      },
+    ]);
+    expect(decided.get(DocHistoricalBaseline.candidateKey("doc.md", 1, "file-y"))).toBe("h-y");
+    expect(
+      decodeHistoricalStamp(decided.get(DocHistoricalBaseline.candidateKey("doc.md", 1, "symbol-z")) ?? ""),
+    ).toEqual({ targetCommit: "z2", targetTime: 80, sectionTime: 50 });
   });
 });

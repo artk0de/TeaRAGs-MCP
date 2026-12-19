@@ -86,6 +86,7 @@ export class DocSectionStamper {
       startLine: section.startLine,
       endLine: section.endLine,
       targetKey,
+      ...(target ? { targetKind: target.kind } : {}),
       targetRelPath: target?.relPath ?? "",
       ...(symbolRanges ? { symbolRanges } : {}),
       currentHash,

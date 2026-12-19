@@ -7,7 +7,10 @@
  * (`DocHistory#lastCommitByPath`). A doc is blamed for its section times; a
  * symbol target's file is blamed only when the file is newer than the citing
  * section, since a file no newer than the section cannot hold a newer symbol.
- * Each file is blamed at most once per completion.
+ * Each file is blamed at most once per completion. A directory target is
+ * dated by its newest membership change — a file added to or deleted from it
+ * — from the same pass (`DocHistory#lastMembershipChangeByDirectory`, bd
+ * tea-rags-mcp-bwilt); a directory with no such change keeps its current hash.
  *
  * No history (no repo, no git, shallow clone) → every candidate keeps its
  * current hash, as before the baseline existed, and {@link status} says so.
@@ -22,6 +25,12 @@ export interface FirstStampCandidate {
   startLine: number;
   endLine: number;
   targetKey: string;
+  /**
+   * What the key names. A directory is dated by its membership history
+   * (`DocHistory#lastMembershipChangeByDirectory`), a symbol or file by its
+   * file's newest commit. Absent → symbol or file, as before directory targets.
+   */
+  targetKind?: "symbol" | "file" | "directory";
   targetRelPath: string;
   /** A symbol target's 1-based inclusive definition ranges; absent for a file target. */
   symbolRanges?: readonly { startLine: number; endLine: number }[];
@@ -35,6 +44,7 @@ export class DocHistoricalBaseline {
   private state: DocHistoryBaselineStatus = "unused";
   private history: Promise<DocHistory | undefined> | undefined;
   private lastCommits: Promise<ReadonlyMap<string, DocCommit>> | undefined;
+  private membershipChanges: Promise<ReadonlyMap<string, DocCommit>> | undefined;
   private readonly blames = new Map<string, Promise<readonly DocCommit[] | undefined>>();
 
   constructor(private readonly open: () => Promise<DocHistory | undefined>) {}
@@ -63,13 +73,16 @@ export class DocHistoricalBaseline {
 
   private async firstStamp(history: DocHistory, candidate: FirstStampCandidate): Promise<string> {
     const lastCommits = await (this.lastCommits ??= history.lastCommitByPath());
-    const targetFile = lastCommits.get(candidate.targetRelPath);
-    if (targetFile === undefined) return candidate.currentHash;
+    const targetChange =
+      candidate.targetKind === "directory"
+        ? (await (this.membershipChanges ??= history.lastMembershipChangeByDirectory())).get(candidate.targetRelPath)
+        : lastCommits.get(candidate.targetRelPath);
+    if (targetChange === undefined) return candidate.currentHash;
     const sectionTime = await this.newestOf(history, candidate.docRelPath, [candidate], lastCommits);
-    if (targetFile.time <= sectionTime.time) return candidate.currentHash;
+    if (targetChange.time <= sectionTime.time) return candidate.currentHash;
     const target = candidate.symbolRanges
       ? await this.newestOf(history, candidate.targetRelPath, candidate.symbolRanges, lastCommits)
-      : targetFile;
+      : targetChange;
     return historicalFirstStamp(sectionTime.time, target, candidate.currentHash);
   }
 

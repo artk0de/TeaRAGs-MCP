@@ -18,6 +18,11 @@
  *     (`historical-baseline.ts`), which stamps a sentinel when the target's
  *     newest commit is newer than the section's text. Without it, the current
  *     hash.
+ *   - Section text unchanged, a directory target with no stored stamp (bd
+ *     tea-rags-mcp-bwilt, rule b): first-stamped through `firstStampOf` too,
+ *     so a section that predates directory targets is dated against the
+ *     directory's membership history instead of reading clean. Its other
+ *     targets keep their stamps. An edited section still acknowledges it.
  *   - A target the section no longer cites loses its stamp; a newly cited one
  *     is stamped with its current hash; one with no current hash gets none.
  */
@@ -25,7 +30,9 @@ import type { DocSectionTargetStamp } from "../../../../contracts/types/codegrap
 import type { DocSection } from "../../../../contracts/types/doc-section-splitter.js";
 import { fileContentHash } from "../../../../primitives/ids/index.js";
 import type { DocSectionReferenceEdge } from "./section-references.js";
-import { encodeDocTargetKey } from "./target-key.js";
+import { decodeDocTargetKey, encodeDocTargetKey } from "./target-key.js";
+
+const isDirectoryTargetKey = (targetKey: string): boolean => decodeDocTargetKey(targetKey)?.kind === "directory";
 
 /** One newly extracted section: its identity, its text hash and the drift targets it cites. */
 export interface DocSectionTargets {
@@ -78,7 +85,8 @@ export function docSectionTargets(
 /**
  * The stamp rows of `docRelPath` after its re-extraction into `sections`,
  * from its `previous` stamps and the current target hashes (`hashOf`); a
- * section with no previous row is first-stamped through `firstStampOf`.
+ * section with no previous row — and an unchanged section's unstamped
+ * directory target — is first-stamped through `firstStampOf`.
  */
 export function stampDocSections(
   docRelPath: string,
@@ -111,8 +119,8 @@ export function stampDocSections(
         continue;
       }
       if (stampedHash === undefined) continue;
-      const firstStamp =
-        prior === undefined && firstStampOf ? firstStampOf(section, targetKey, stampedHash) : undefined;
+      const firstStamped = prior === undefined || (carried !== undefined && isDirectoryTargetKey(targetKey));
+      const firstStamp = firstStamped && firstStampOf ? firstStampOf(section, targetKey, stampedHash) : undefined;
       stamps.push({
         docRelPath,
         headingPath: [...section.headingPath],
