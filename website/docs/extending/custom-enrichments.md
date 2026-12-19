@@ -5,7 +5,7 @@ sidebar_position: 2
 
 # Custom Enrichments
 
-How to add a new **trajectory enrichment provider** — a source of signals that decorate chunks with external metadata beyond what the code and git history carry. The architecture ships with two providers (`static` and `git`); the same contract lets you plug in more (e.g. test coverage, bug tracker metadata, code review history, deployment frequency).
+How to add a new **trajectory enrichment provider** — a source of signals that decorate chunks with external metadata beyond what the code and git history carry. The architecture ships with three trajectories (`static`, `git`, and `codegraph`); the same contract lets you plug in more (e.g. test coverage, bug tracker metadata, code review history, deployment frequency).
 
 For the query side — how enrichment signals turn into rerank weights and filters — see [Reranking](/introduction/core-concepts/reranking).
 
@@ -50,13 +50,16 @@ interface EnrichmentProvider {
   /** File-level signal enrichment (prefetch at T=0, or backfill for specific paths) */
   buildFileSignals: (root: string, options?: { paths?: string[] }) =>
     Promise<Map<string, FileSignalOverlay>>;
-  /** Chunk-level signal enrichment (post-flush) */
+  /** Chunk-level signal enrichment (streaming per batch, or one deferred pass) */
   buildChunkSignals: (
     root: string,
     chunkMap: Map<string, ChunkLookupEntry[]>,
+    options?: ChunkSignalOptions,
   ) => Promise<Map<string, Map<string, ChunkSignalOverlay>>>;
 }
 ```
+
+The listing shows the required core. The real interface carries further optional members a simple provider can ignore: `algorithmVersion` (bump it when an unchanged input now yields different values, so drift detection recommends a recompute), `optionalOverlayKeys` (keys you omit to say "no data", which the writers then delete), `streamFileBatch` and `finalizeSignals` (per-batch file signals, and whole-repo signals that need the complete data set), and `defersChunkEnrichment` / `settlesChunksExplicitly` (for providers whose chunk signals depend on a finalized graph, as codegraph's do). The `options` arguments carry run context such as the path subset to enrich.
 
 ## Implementation Walkthrough — a Hypothetical `CoverageEnrichment`
 
@@ -206,29 +209,16 @@ export class CoverageEnrichmentProvider implements EnrichmentProvider {
 
 ### 7. Register the provider
 
-Edit `src/core/domains/ingest/pipeline/enrichment/trajectory/registry.ts` — or the current factory location — and add one line:
+Providers are registered through their trajectory, which is what exposes both the query side (signals, filters, presets) and the ingest side (the enrichment provider) to the rest of the system. Add one line where the registry is composed in `src/core/api/internal/composition.ts`:
 
 ```ts
-export function createEnrichmentProviders(config: AppConfig): EnrichmentProvider[] {
-  return [
-    new GitEnrichmentProvider(config.trajectoryGit),
-    new CoverageEnrichmentProvider(config.coverage), // ← new line
-  ];
-}
+const registry = new TrajectoryRegistry();
+registry.register(new StaticTrajectory());
+registry.register(new GitTrajectory(/* … */));
+registry.register(new CoverageTrajectory(coverageConfig)); // ← new line
 ```
 
-Also register it in the trajectory composition so query-side signals are visible:
-
-```ts
-// src/core/api/internal/composition.ts
-const trajectories = [
-  new StaticTrajectory(),
-  new GitTrajectory(gitConfig),
-  new CoverageTrajectory(coverageConfig), // ← new line
-];
-```
-
-That's it. `EnrichmentCoordinator` picks up the provider without any further wiring — its `Map<string, ProviderState>` manages multiple providers uniformly.
+`TrajectoryRegistry` aggregates every registered trajectory's payload signals, derived signals, filters and presets, and hands the enrichment providers to the coordinator. `EnrichmentCoordinator` then drives each provider uniformly — no per-provider wiring.
 
 ## Two Enrichment Strategies
 
@@ -236,8 +226,8 @@ That's it. `EnrichmentCoordinator` picks up the provider without any further wir
 
 | Stage | Method | When | Purpose |
 |-------|--------|------|---------|
-| Prefetch | `buildFileSignals(root)` | Once at indexing start | Bulk-load file-level signals for the whole codebase |
-| Post-flush | `buildChunkSignals(root, chunkMap)` | After each batch of chunks is stored | Map chunks to their specific signals |
+| File signals | `buildFileSignals(root)` (or `streamFileBatch` per batch of files, when the provider implements it) | While chunks are being stored | Load file-level signals for the codebase |
+| Chunk signals | `buildChunkSignals(root, chunkMap)` | After each batch of chunks is stored — or once after finalize, for providers that set `defersChunkEnrichment` | Map chunks to their specific signals |
 
 Most providers need both. If your data source is file-only (like a coverage summary), you can return an empty map from `buildChunkSignals` — the file-level signals propagate down to all chunks of that file automatically.
 
@@ -271,6 +261,7 @@ Integration tests live under `tests/core/domains/ingest/enrichment/`:
 |----------|--------|
 | Static (structural signals) | `src/core/domains/trajectory/static/` |
 | Git (authorship, churn, bug-fix rate) | `src/core/domains/trajectory/git/` |
+| Codegraph (symbol graph signals) | `src/core/domains/trajectory/codegraph/` |
 | Enrichment coordinator (orchestrator) | `src/core/domains/ingest/pipeline/enrichment/coordinator.ts` |
 | Provider applier (writes overlays to Qdrant) | `src/core/domains/ingest/pipeline/enrichment/applier.ts` |
 
