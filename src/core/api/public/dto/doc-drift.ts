@@ -75,6 +75,8 @@ export interface DocDriftPage<Row> {
   rows: Row[];
   total: number;
   truncated: boolean;
+  /** Set when `truncated`: the offset of the first withheld row — the next page's `offset`. */
+  nextOffset?: number;
 }
 
 export interface DocDriftReport {

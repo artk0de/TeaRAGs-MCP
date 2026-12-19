@@ -224,6 +224,13 @@ describe("DocDriftQuery (bd tea-rags-mcp-ltqx3)", () => {
     expect(second.dirty?.rows.map((r) => r.startLine)).toEqual([30]);
   });
 
+  it("names the offset of the first withheld row on a truncated page only (bd tea-rags-mcp-e5eh5)", async () => {
+    const first = await query.reviewDocs({ ...addr, kinds: ["dirty"], limit: 1 });
+    expect(first.dirty?.nextOffset).toBe(1);
+    const second = await query.reviewDocs({ ...addr, kinds: ["dirty"], limit: 1, offset: 1 });
+    expect(second.dirty).not.toHaveProperty("nextOffset");
+  });
+
   it("acknowledges the named sections, after which they are no longer dirty", async () => {
     const result = await query.acknowledgeDocSections({
       ...addr,

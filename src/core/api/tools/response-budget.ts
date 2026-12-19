@@ -47,6 +47,17 @@ export type ResponseContinuation = (
   cut: ResponseRowsCut,
 ) => Record<string, unknown> | undefined;
 
+/**
+ * Rewrites, in the trimmed answer, the object that holds a cut collection —
+ * `page`, e.g. `{ rows, total, truncated }` — so its own paging contract holds
+ * after the cut (bd tea-rags-mcp-e5eh5). `kept` = rows left in that collection.
+ */
+export type ResponseCutPageMarker = (
+  page: Record<string, unknown>,
+  kept: number,
+  args: Record<string, unknown>,
+) => void;
+
 /** A tool's row declaration, given at registration. */
 export interface ResponseRowsPolicy {
   /**
@@ -57,6 +68,8 @@ export interface ResponseRowsPolicy {
   rows?: readonly string[];
   /** How the tail is reached; absent = the tool has no paging param. */
   continuation?: ResponseContinuation;
+  /** Restates the paging fields of each page whose collection the guard cut; absent = no per-page fields. */
+  pageMarker?: ResponseCutPageMarker;
   /** Params that shrink the answer, named when there is no continuation. */
   narrowing: readonly string[];
 }
@@ -100,6 +113,18 @@ export function offsetContinuation(carry: readonly string[] = []): ResponseConti
 }
 
 /**
+ * A cut page reports `truncated: true` and `nextOffset` = original offset +
+ * the rows it kept — the first withheld row, which the next page starts at.
+ */
+export function offsetPageMarker(): ResponseCutPageMarker {
+  return (page, kept, args) => {
+    const offset = typeof args.offset === "number" ? args.offset : 0;
+    page.truncated = true;
+    page.nextOffset = offset + kept;
+  };
+}
+
+/**
  * A page the TOOL cut at `limit` (bd tea-rags-mcp-afdpc): the answer's
  * `truncated: { returned, omitted }` gains `next` — the same call, `offset`
  * advanced by `returned`, `limit` kept, addressed at the answer's tree — the
@@ -125,6 +150,8 @@ interface RowCollection {
   rows: readonly unknown[];
   /** Writes `count` leading rows back into a copy of the answer. */
   keep: (answer: Record<string, unknown>, count: number) => void;
+  /** The object holding the collection in a copy of the answer. */
+  page: (answer: Record<string, unknown>) => Record<string, unknown>;
   columns?: readonly string[];
 }
 
@@ -231,6 +258,7 @@ function buildTrimmed(
       columns ??= collection.columns;
     }
     collection.keep(answer, kept);
+    if (kept < collection.rows.length) policy.pageMarker?.(collection.page(answer), kept, args);
   }
   const truncated: ResponseTruncation = { returned, omitted: omittedRows.length };
   const cut: ResponseRowsCut = { perCollection, answer, omittedRows, ...(columns && { columns }) };
@@ -283,6 +311,7 @@ function collectionAt(answer: Record<string, unknown>, segments: readonly string
       {
         rows: value.rows,
         columns: value.columns,
+        page: parentOf,
         keep: (copy, count) => {
           const table = parentOf(copy)[key] as { rows: unknown[][] };
           table.rows = table.rows.slice(0, count);
@@ -294,6 +323,7 @@ function collectionAt(answer: Record<string, unknown>, segments: readonly string
     return [
       {
         rows: value,
+        page: parentOf,
         keep: (copy, count) => {
           const parent = parentOf(copy);
           parent[key] = (parent[key] as unknown[]).slice(0, count);

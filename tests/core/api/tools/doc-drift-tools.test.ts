@@ -8,6 +8,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { App } from "../../../../src/core/api/index.js";
 import { registerDocDriftTools } from "../../../../src/core/api/tools/doc-drift.js";
+import { formatMcpResponse } from "../../../../src/core/api/tools/format.js";
+import { enforceResponseBudget, type ResponseRowsPolicy } from "../../../../src/core/api/tools/response-budget.js";
 
 interface RegisteredTool {
   config: {
@@ -71,6 +73,90 @@ describe("review_docs schema and handler", () => {
     const result = await tools.get("review_docs")!.handler(args);
     expect(app.reviewDocs).toHaveBeenCalledWith(args);
     expect(JSON.parse(result.content[0].text)).toEqual(answer);
+  });
+});
+
+describe("review_docs response budget (bd tea-rags-mcp-e5eh5)", () => {
+  type Row = { id: string; content: string };
+  type Page = { rows: Row[]; total: number; truncated: boolean; nextOffset?: number };
+  const KINDS = ["dirty", "broken"] as const;
+  const BUDGET = 6_000;
+
+  function policyOf(): ResponseRowsPolicy {
+    const register = vi.fn();
+    const app = { hasProvider: () => true } as unknown as App;
+    registerDocDriftTools({} as McpServer, { app, register });
+    const call = register.mock.calls.find((c) => c[1] === "review_docs")!;
+    return (call[2] as { responseRows: ResponseRowsPolicy }).responseRows;
+  }
+
+  /** What DocDriftQuery answers for one page: a slice per kind, nextOffset when short of total. */
+  function reviewPage(totals: Record<(typeof KINDS)[number], number>, offset: number, limit: number) {
+    return Object.fromEntries(
+      KINDS.map((kind) => {
+        const all = Array.from({ length: totals[kind] }, (_, i) => ({
+          id: `${kind}-${String(i)}`,
+          content: "x".repeat(300),
+        }));
+        const rows = all.slice(offset, offset + limit);
+        const truncated = offset + rows.length < all.length;
+        const page: Page = {
+          rows,
+          total: all.length,
+          truncated,
+          ...(truncated && { nextOffset: offset + rows.length }),
+        };
+        return [kind, page];
+      }),
+    );
+  }
+
+  function idsOf(rows: unknown): string[] {
+    if (Array.isArray(rows)) return (rows as Row[]).map((r) => r.id);
+    const table = rows as { columns: string[]; rows: unknown[][] };
+    const at = table.columns.indexOf("id");
+    return table.rows.map((r) => r[at] as string);
+  }
+
+  function trimmed(totals: Record<(typeof KINDS)[number], number>, offset: number, limit: number) {
+    const args = { project: "p", limit, offset };
+    const result = enforceResponseBudget(
+      formatMcpResponse(reviewPage(totals, offset, limit)),
+      "review_docs",
+      args,
+      policyOf(),
+      BUDGET,
+    );
+    return JSON.parse(result.content[0].text) as Record<string, Omit<Page, "rows"> & { rows: unknown }>;
+  }
+
+  it("marks a kind whose rows the budget withheld truncated, with the offset of the first withheld row", () => {
+    const answer = trimmed({ dirty: 30, broken: 30 }, 0, 30);
+    const kept = idsOf(answer.dirty.rows).length;
+    expect(kept).toBeLessThan(30);
+    expect(answer.dirty).toMatchObject({ total: 30, truncated: true, nextOffset: kept });
+    expect(answer.broken).toMatchObject({ total: 30, truncated: true, nextOffset: kept });
+  });
+
+  it("paging by the reported nextOffset yields every row exactly once", () => {
+    const totals = { dirty: 53, broken: 17 };
+    const limit = 40;
+    const seen: Record<string, string[]> = { dirty: [], broken: [] };
+    let offset = 0;
+    for (let pages = 0; pages < 50; pages++) {
+      const answer = trimmed(totals, offset, limit);
+      for (const kind of KINDS) seen[kind].push(...idsOf(answer[kind].rows));
+      const next = KINDS.map((kind) => answer[kind])
+        .filter((page) => page.truncated)
+        .map((page) => page.nextOffset ?? offset + limit);
+      if (next.length === 0) break;
+      expect(new Set(next).size).toBe(1);
+      offset = next[0];
+    }
+    for (const kind of KINDS) {
+      expect(seen[kind]).toHaveLength(totals[kind]);
+      expect(new Set(seen[kind]).size).toBe(totals[kind]);
+    }
   });
 });
 
