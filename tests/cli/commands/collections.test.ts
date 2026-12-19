@@ -9,6 +9,7 @@ import {
   runCollectionsList,
   runCollectionsRemove,
   runCollectionsSuggest,
+  runCollectionsUpdate,
 } from "../../../src/cli/commands/collections.js";
 import { CollectionRegistry } from "../../../src/core/domains/maintenance/registry/collection-registry.js";
 
@@ -181,6 +182,43 @@ describe("CLI 'collections'", () => {
       expect(process.exitCode).toBe(1);
       expect(err()).toContain("docs: already declared");
       expect(collectionsYml()).toBe(DOCS_YAML);
+    });
+  });
+
+  describe("update", () => {
+    it("replaces the given fields and prints the project-wide index command", () => {
+      seedParent();
+      declare(DOCS_YAML);
+      runCollectionsUpdate({
+        project: "proj",
+        name: "docs",
+        description: "renamed",
+        exclude: ["docs/old/**"],
+        json: true,
+      });
+      expect(process.exitCode).toBeUndefined();
+      const parsed = JSON.parse(out()) as { path: string; next: string };
+      expect(parsed.path).toContain("collections.yml");
+      expect(parsed.next).toBe("tea-rags index-codebase --project proj");
+      expect(collectionsYml()).toContain("renamed");
+      expect(collectionsYml()).toContain("docs/old/**");
+    });
+
+    it("no field flags -> exit 1 usage error, file unchanged", () => {
+      seedParent();
+      declare(DOCS_YAML);
+      runCollectionsUpdate({ project: "proj", name: "docs" });
+      expect(process.exitCode).toBe(1);
+      expect(err()).toContain("nothing to update");
+      expect(collectionsYml()).toBe(DOCS_YAML);
+    });
+
+    it("unknown name -> exit 1 listing the declared names", () => {
+      seedParent();
+      declare(TWO_YAML);
+      runCollectionsUpdate({ project: "proj", name: "ghost", description: "x" });
+      expect(process.exitCode).toBe(1);
+      expect(err()).toContain("docs, wiki");
     });
   });
 

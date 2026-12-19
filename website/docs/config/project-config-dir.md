@@ -271,6 +271,8 @@ tea-rags collections list <alias>
 tea-rags collections suggest <alias|path>
 tea-rags collections add <alias> <name> --type docs --description "Docs" \
   --include "**/*.md" --exclude "**/CLAUDE.md"
+tea-rags collections update <alias> <name> [--description <text>] [--type <type>] \
+  [--include <glob>...] [--exclude <glob>...] [--env K=V...]
 tea-rags collections remove <alias> <name> [--keep-data]
 ```
 
@@ -301,6 +303,14 @@ tea-rags collections remove <alias> <name> [--keep-data]
   follow-up command
   `tea-rags index-codebase --project <alias> --collection <name>`. It does not
   index. It never writes `collections.local.yml`.
+- `update` replaces only the fields you pass (`--description`, `--type`,
+  `--include`, `--exclude`, `--env K=V`). `--include`, `--exclude` and `--env`
+  replace the whole list or map; fields you omit and keys the CLI does not know
+  stay as written, comments included. At least one field flag is required, and
+  `main` cannot be updated. An unknown name exits with code 1 and lists the
+  declared names. It does not index; it prints
+  `tea-rags index-codebase --project <alias>` without `--collection`, because a
+  scope change also moves files out of `main` and other collections.
 - `remove` deletes the declaration, then purges the collection's index data
   (Qdrant collection, codegraph database, snapshot, stats) and removes the
   registry entry. `--keep-data` keeps the index data and the registry entry. An
