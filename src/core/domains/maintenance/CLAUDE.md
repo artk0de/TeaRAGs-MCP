@@ -21,28 +21,27 @@
   check then applies the CROSS-PROCESS layer by reading `autoUpdate.lastRun`
   (`IndexFreshnessCheck#check`), written by the detached updater at the end of
   its run. Both layers read the SAME exported `AUTO_UPDATE_RUN_TTL_MS`
-  (`freshness/freshness-check.ts`) — the trigger imports it from
-  `core/api/index` (the assembly barrel, since k7kmu C3 moved it off the
-  contract surface). `AUTO_UPDATE_FAILURE_BACKOFF_MS` applies only to the
-  cross-process failed-run branch. Why: changing the TTL moves BOTH layers at
-  once; what is genuinely split is ownership, not tuning — the in-memory map
-  lives in `bootstrap`, a layer this domain cannot import, so the in-process
-  half cannot be tested or changed from here.
+  (`freshness/freshness-check.ts`) — the trigger imports it from the lean
+  assembly entry `core/api/entry-points/auto-update/trigger.ts`, never from the
+  eager `core/api/index` barrel. `AUTO_UPDATE_FAILURE_BACKOFF_MS` applies only
+  to the cross-process failed-run branch. Why: changing the TTL moves BOTH
+  layers at once; what is genuinely split is ownership, not tuning — the
+  in-memory map lives in `bootstrap`, a layer this domain cannot import, so the
+  in-process half cannot be tested or changed from here.
 
 ## Gotchas
 
 - **Every database migration ships twice, and only the `.ts` twin reaches
-  production.** Each migration exists as
-  `migration/database/migrations/NNN-name.ts` (SQL as an exported string) and a
-  byte-twin `NNN-name.sql`. Production loads ONLY the `.ts`, through the
-  hand-maintained `DATABASE_MIGRATIONS` array in `migrations/index.ts`
-  (registration points for all five pipelines: `.claude/rules/migrations.md`).
-  The `.sql` exists solely because `runMigrations`
-  (`migration/database/runner.ts`) also accepts a directory, a path only tests
-  take; `tsc` does not copy `.sql` into `build/` (the `runner.ts` header
-  docblock). Why: adding a migration is THREE edits (both files plus the array).
-  A `.sql` that drifts from its `.ts` changes nothing at runtime and fails no
-  build, which is why
+  production.** Each migration under `migration/database/migrations/` exists as
+  `NNN-name.ts` (SQL as an exported string) and a byte-twin `NNN-name.sql`.
+  Production loads ONLY the `.ts`, through the hand-maintained
+  `DATABASE_MIGRATIONS` array in `migrations/index.ts` (registration points for
+  all five pipelines: `.claude/rules/migrations.md`). The `.sql` exists solely
+  because `runMigrations` (`migration/database/runner.ts`) also accepts a
+  directory, a path only tests take; `tsc` does not copy `.sql` into `build/`
+  (the `runner.ts` header docblock). Why: adding a migration is THREE edits
+  (both files plus the array). A `.sql` that drifts from its `.ts` changes
+  nothing at runtime and fails no build, which is why
   `tests/core/domains/maintenance/migration/database/sql-twins.test.ts` is the
   only thing that catches it — byte-for-byte, failing on the first divergence.
   The `.ts` template literal is the single source of truth and the `.sql`
@@ -57,7 +56,12 @@
   (`{ filename, sql }`, twinned as above) or `ProceduralDatabaseMigration`
   (`{ filename, run(client) }`) — narrow with `isSqlDatabaseMigration`, never by
   cast. `runMigrations` gives both one filename order, one BEGIN/COMMIT per
-  migration and one ledger; a throwing `run` rolls back and stays unrecorded. A
+  migration and one ledger; a throwing `run` rolls back and stays unrecorded.
+  The one exception to BEGIN is a procedural entry's optional `prepare(client)`:
+  `runMigrations` calls it OUTSIDE any transaction, before the ledger is read,
+  for EVERY procedural migration — recorded ones included — because a storage
+  rewrite cannot run inside BEGIN and a restored snapshot may carry the ledger
+  row over old physical storage, so `prepare` runs again on every such open. A
   procedural ledger key ends in `.ts` (its module is the migration), so the twin
   guard, `npm run gen:migration-sql` and the co-change revision guard all filter
   by `isSqlDatabaseMigration`. Why it matters: that last guard derives its
@@ -69,19 +73,22 @@
   a read-only session never applies one.
 - **Drift compares FEATURE-FLAG-dependent descriptors against index-time keys.**
   `SchemaDriftMonitor`'s `currentPayloadKeys` (`SchemaDriftMonitor#constructor`)
-  is NOT read from Qdrant — it is the payload-signal descriptor set the CURRENT
-  composition declares (`src/bootstrap/factory.ts`:
-  `composition.allPayloadSignalDescriptors` + `"navigation"`), compared against
-  the `payloadFieldKeys` the stats cache recorded at index time. Codegraph
-  descriptors are flag-conditional (`api/internal/composition.ts`, deps supplied
-  only when `CODEGRAPH_ENABLED`), so a process built with different flags
-  reports drift with zero code changed. `CollectionEntry.codegraphEnabled`
-  (`contracts/types/registry.ts`) is persisted purely so `prime` can re-apply
-  the flag registry-first before building its composition
-  (`src/cli/prime/run-prime.ts`). Why: a drift report is routinely read as "the
-  payload schema changed, reindex" — when the actual fix is env parity in the
-  process that ran the check. The `prime` SessionStart hook runs in a fresh
-  shell and is the standing offender. Since the drift program,
+  is NOT read from Qdrant — it is the payload key set the CURRENT composition
+  declares (`src/bootstrap/factory.ts`: the keys of
+  `composition.registry.getPayloadKeyOwners()` + `"navigation"`), compared
+  against the `payloadFieldKeys` the stats cache recorded at index time. The
+  constructor's `disabledTrajectoryFamilies` resolver drops the families a
+  collection's own effective env turns off, so a collection indexed without
+  codegraph is not reported missing the codegraph keys. Codegraph descriptors
+  are still flag-conditional (`api/internal/composition.ts`, deps supplied only
+  when `CODEGRAPH_ENABLED`), so a process built WITHOUT the flag still reports
+  drift on a codegraph collection with zero code changed. The `codegraphEnabled`
+  field of `CollectionEntry` (`contracts/types/registry.ts`) is persisted purely
+  so `prime` can re-apply the flag registry-first before building its
+  composition (`src/cli/prime/run-prime.ts`). Why: a drift report is routinely
+  read as "the payload schema changed, reindex" — when the actual fix is env
+  parity in the process that ran the check. The `prime` SessionStart hook runs
+  in a fresh shell and is the standing offender. Since the drift program,
   `SchemaDriftMonitor` is one of several `IndexDriftMonitor`s folded by
   `drift/report.ts`; the env-parity case it describes is reported as an `env`
   finding with an attribution note (`drift/env-drift-monitor.ts`), so read the
