@@ -38,10 +38,12 @@
   cross-file edge. The same-file arms above it are the opposite case and are a
   bullet of their own below. The `self` arm keeps the full candidate set,
   because `self.open()` IS attribute lookup down the MRO.
-- **`PythonCallResolver` owns exactly ONE `PythonImportFileMapper`** and hands
-  it to the chain factory, the cone locator and the external vocabulary, so a
-  second instance is a second cold cache and a licence for two consumers to
-  answer the same import differently.
+- **`PythonCallResolver` owns exactly ONE `PythonImportFileMapper`** (and ONE
+  `PythonAncestorLinearizerCache` built over it) and hands it to every
+  collaborator its constructor builds — the chain, the external vocabulary, the
+  receiver and union ports, the dispatch components — so a second instance is a
+  second cold cache and a licence for two consumers to answer the same import
+  differently.
 - **That mapper's memo is TWO memos, because the answers have two lifetimes.**
   Source roots and the import→file answers derived from them are keyed by
   symbol-table identity and invalidated on `size()`; the re-export halves
@@ -103,22 +105,23 @@
   readers of `structuredReturnTypes`.**
   `resolver/strategies/python-chain-type.ts` sits between `localBinding` and
   `importedName` and folds the receiver through the kernel walk with
-  `createPythonReceiverTypePorts(mapper)` — called once in the constructor, off
-  the resolver's own mapper, never per call site. It is terminal BOTH ways: a
-  folded type that resolves gives an edge, a folded type whose file is outside
-  the project DROPs rather than falling through to `globalShortName`. It does
-  NOT copy `localBinding`'s file-only fallback — that is measured for a DIRECT
-  binding and unmeasured for a type reached by folding hops. `memberTypeOf`
-  reads `classFieldTypes` (attribute) before `structuredReturnTypes` (return);
-  their two key conventions are under Mechanics below. A `container` or `union`
-  receiver yields nothing on purpose — `list[Foo]` types the list, not an
-  element. A link with NO argument list goes to `memberAttributeTypeOf` instead
-  (`PythonMemberAccess`, bd tea-rags-mcp-m99j1.1.20), and so does the
-  `self.<field>` strategy: it skips the return of any def the symbol table
-  declares under that spelling, because `obj.method` is a bound method. A
-  descriptor (`@property`, `@cached_property`) still types, because the walker's
-  descriptor pass records it in `classFieldTypes`, which is read first.
-  `memberTypeOf` stays the CALL read every in-language caller uses.
+  `createPythonReceiverTypePorts(mapper, linearizers)` — called once in the
+  constructor, off the resolver's own mapper and linearizer cache, never per
+  call site. It is terminal BOTH ways: a folded type that resolves gives an
+  edge, a folded type whose file is outside the project DROPs rather than
+  falling through to `globalShortName`. It does NOT copy `localBinding`'s
+  file-only fallback — that is measured for a DIRECT binding and unmeasured for
+  a type reached by folding hops. `memberTypeOf` reads `classFieldTypes`
+  (attribute) before `structuredReturnTypes` (return); their two key conventions
+  are under Mechanics below. A `container` or `union` receiver yields nothing on
+  purpose — `list[Foo]` types the list, not an element. A link with NO argument
+  list goes to `memberAttributeTypeOf` instead (`PythonMemberAccess`, bd
+  tea-rags-mcp-m99j1.1.20), and so does the `self.<field>` strategy: it skips
+  the return of any def the symbol table declares under that spelling, because
+  `obj.method` is a bound method. A descriptor (`@property`, `@cached_property`)
+  still types, because the walker's descriptor pass records it in
+  `classFieldTypes`, which is read first. `memberTypeOf` stays the CALL read
+  every in-language caller uses.
 - **An absolute import is probed only at a `sys.path`-shaped root — never at a
   package.** `mapAbsolute` tries `""`, the seeded roots (caller's own first),
   then the caller's ancestors that sit ABOVE every package on its chain
@@ -235,20 +238,21 @@
   is E4.1.3's falsified population, and only a CALL with a recorded return
   qualifies.
 - **A namesake short name is narrowed by the binding for THAT name, through one
-  funnel.** `pythonImportBoundFile` (`strategies/shared.ts`) takes the candidate
-  files a short name is declared in and keeps the one the caller's own import
-  binding maps to — `mapImportToFile`, then one `resolveExportedName` /
-  `resolveExportedModule` hop; no binding and the caller's own file declares the
-  name, that file; anything else refuses. Both halves that used to refuse these
-  rows now ask it: `resolveTypeFile` BEFORE its import-SET filter, which
-  conflates "a file this caller imports something from" with "the file this
-  caller's binding names" and so kept both polar `Subscription` candidates, and
-  `pythonCallBindingType`'s bare-callee arm, which had no narrowing at all. The
-  set-filter stays as the fallback, so a row it answers with no binding in sight
-  still resolves to the same file. E5.1a's call-result arm needed a SECOND guard
-  — the class the run-global fact named had to be declared in the narrowed file
-  — because the bare key carried no provenance; E5.1c's per-file key states the
-  provenance outright and the guard is gone (Mechanics below).
+  funnel.** `pythonImportBoundFile` (`strategies/python-type-addressing.ts`)
+  takes the candidate files a short name is declared in and keeps the one the
+  caller's own import binding maps to — `mapImportToFile`, then one
+  `resolveExportedName` / `resolveExportedModule` hop; no binding and the
+  caller's own file declares the name, that file; anything else refuses. Both
+  halves that used to refuse these rows now ask it: `resolveTypeFile` BEFORE its
+  import-SET filter, which conflates "a file this caller imports something from"
+  with "the file this caller's binding names" and so kept both polar
+  `Subscription` candidates, and `pythonCallBindingType`'s bare-callee arm,
+  which had no narrowing at all. The set-filter stays as the fallback, so a row
+  it answers with no binding in sight still resolves to the same file. E5.1a's
+  call-result arm needed a SECOND guard — the class the run-global fact named
+  had to be declared in the narrowed file — because the bare key carried no
+  provenance; E5.1c's per-file key states the provenance outright and the guard
+  is gone (Mechanics below).
 - **A module-alias seed asks the HEAD's own module, not the caller's imports.**
   `pythonModuleAliasSeed` keeps its original arm (the caller imports the module
   AND `resolveTypeFile` pins the class) and falls back to one step wider: map
@@ -411,13 +415,13 @@
 - **An inherited member is found on a C3 MRO, and the class KEY is
   file-qualified while the ancestor VALUES are import-qualified.** The key is
   `` `${relPath}::${dottedFq}` `` (`pythonClassKey` /`parsePythonClassKey` in
-  `strategies/shared.ts`) — `classAncestors` is run-global, so two `Base`
-  classes in two files must not conflate, and the caller side rebuilds it from
-  `ctx.callerScope`. **The two scopes are not the same scope, and a class
-  declared inside a FUNCTION is where they part**: the walker's
-  `collectPythonClassAncestors` accumulates class containers only, while the
-  chunker's `callerScope` also carries the enclosing `def`, so
-  `_AuthenticatorSignature` inside `def Authenticator()` is keyed
+  `strategies/python-class-key.ts`, re-exported through `strategies/shared.ts`)
+  — `classAncestors` is run-global, so two `Base` classes in two files must not
+  conflate, and the caller side rebuilds it from `ctx.callerScope`. **The two
+  scopes are not the same scope, and a class declared inside a FUNCTION is where
+  they part**: the walker's `collectPythonClassAncestors` accumulates class
+  containers only, while the chunker's `callerScope` also carries the enclosing
+  `def`, so `_AuthenticatorSignature` inside `def Authenticator()` is keyed
   `…::_AuthenticatorSignature` and asked for as
   `…::Authenticator._AuthenticatorSignature`. An absent key is NOT a class with
   no bases — it linearizes to a singleton and reads `closed`, which suppresses
@@ -737,9 +741,10 @@
   registry's rule (`domains/language/CLAUDE.md` framework-vocabulary bullet);
   here, no `pyproject.toml` / `requirements*.txt` anywhere means `undefined`,
   not an empty set. The set is built once per run by
-  `adapters/filesystem/dependency-manifests.ts`, which walks every
+  `adapters/filesystem/dependency-manifests.ts`, which finds every
   `pyproject.toml` / `requirements*.txt` under the root outside the vendored
-  dirs and unions what `manifest.ts` parses out of them; `domains/language`
+  dirs (through the git work-tree listing, a directory walk when there is none)
+  and unions what `manifest.ts` parses out of them; `domains/language`
   contributes the recognizing and the parsing and touches no filesystem. Both
   production seams thread it — `CodegraphRunState.loadDeclaredDependencies` for
   the codegraph pass, the chunker worker's `buildChunker` for the cross-pass one
@@ -877,7 +882,13 @@
   fields, local bindings, the return fixpoint, call-argument types (bd
   tea-rags-mcp-m99j1.1.85). A new channel that skips it types django's
   `self._lib.Client(...)` (an injected module) as whatever project class is
-  called `Client`.
+  called `Client`. A BARE CapWords callee answers the same way when it is a
+  def-local every binding of which assigns a value (call, await, subscript,
+  `None`): `DatabaseWrapper = type(self.connection); DatabaseWrapper(...)`
+  shadows every class of that short name under LEGB. A binding that calls a
+  method on `self` / `cls` (`ModelForm = self.get_form(...)`, the class-hook
+  idiom), an alias, an import inside the def or a module-level binding keeps the
+  callee a name (bd tea-rags-mcp-m99j1.1.90).
 - **A `Mapped[T]` annotation is TRANSPARENT, and that is a language-level
   reading rather than a framework one.** SQLAlchemy 2.0's declarative column
   states "this attribute holds a T" exactly as `ClassVar[T]` does, so `Mapped`
@@ -994,7 +1005,12 @@
   `CursorWrapper#__enter__` entered on a `CursorDebugWrapper` arm stays that
   arm; it travels the fixpoint as a private token because a union treats it
   apart from a self COPY — a `self` arm is the enclosing class there, a copy
-  kills the union — and a field written from it is the declaring class.
+  kills the union — and a field written from it is the declaring class. Inside a
+  class whose direct base names one of the active ORM's relation classes
+  (`models.QuerySet`, `Manager.from_queryset(…)`), a returned
+  `self.filter(…).order_by(…)` chain of that ORM's query verbs is a clone of the
+  receiver and publishes the same token; no declared ORM, no verbs, no arm (bd
+  tea-rags-mcp-2m83f.32.4).
 - **Module-level values publish run-global as
   `moduleValueTypes["<relPath>::<name>"]`, and only when module scope binds the
   name to ONE knowable type** (`walker/passes/python-module-value-facts.ts`,
