@@ -286,6 +286,24 @@ describe("DocDriftQuery (bd tea-rags-mcp-ltqx3)", () => {
       { kind: "file", relPath: "src/x.ts" },
     ]);
   });
+
+  it("a section dirty only through a directory target keeps its line range (bd tea-rags-mcp-bwilt)", async () => {
+    const dirKey = encodeDocTargetKey({ kind: "directory", relPath: "pkg" });
+    const doc = "docs/layout.md";
+    await db.replaceDocReferenceFiles([
+      {
+        file: { relPath: doc, contentHash: "d" },
+        edges: [edge(doc, ["Layout"], 3, 7, { symbolId: null, relPath: "pkg" })],
+        broken: [],
+        sectionStamps: [stamp(doc, ["Layout"], 0, dirKey, "old-members")],
+      },
+    ]);
+    await db.replaceDocTargetHashes([{ targetKey: dirKey, targetHash: "new-members" }], []);
+
+    const report = await query.reviewDocs({ ...addr, kinds: ["dirty"] });
+
+    expect(report.dirty?.rows.find((r) => r.docRelPath === doc)).toMatchObject({ startLine: 3, endLine: 7 });
+  });
 });
 
 describe("DocDriftQuery — a docs child without a graph (bd tea-rags-mcp-8q6st)", () => {

@@ -269,7 +269,7 @@ function sectionRange(
   const heading = JSON.stringify(row.headingPath);
   const sameHeading = edges.filter((e) => e.docRelPath === row.docRelPath && JSON.stringify(e.headingPath) === heading);
   const changed = new Set(row.changedTargets.map((t) => t.targetKey));
-  const citing = sameHeading.filter((e) => changed.has(edgeTargetKey(e)));
+  const citing = sameHeading.filter((e) => edgeTargetKeys(e).some((key) => changed.has(key)));
   if (citing.length === 0) return undefined;
   const starts = [...new Set(sameHeading.map((e) => e.sectionStart))].sort((a, b) => a - b);
   const byOrdinal = citing.find((e) => e.sectionStart === starts[row.sectionOrdinal]);
@@ -277,10 +277,18 @@ function sectionRange(
   return { startLine: chosen.sectionStart, endLine: chosen.sectionEnd };
 }
 
-function edgeTargetKey(edge: DocReferenceEdgeRow): string {
-  return edge.targetSymbolId === null
-    ? encodeDocTargetKey({ kind: "file", relPath: edge.targetRelPath })
-    : encodeDocTargetKey({ kind: "symbol", relPath: edge.targetRelPath, symbolId: edge.targetSymbolId });
+/**
+ * The target keys a stored edge can stand for. A stored row carries no kind,
+ * so a symbol-less edge matches both the file and the directory key of its
+ * path (bd tea-rags-mcp-bwilt); the empty path has no directory key.
+ */
+function edgeTargetKeys(edge: DocReferenceEdgeRow): string[] {
+  if (edge.targetSymbolId !== null) {
+    return [encodeDocTargetKey({ kind: "symbol", relPath: edge.targetRelPath, symbolId: edge.targetSymbolId })];
+  }
+  const fileKey = encodeDocTargetKey({ kind: "file", relPath: edge.targetRelPath });
+  if (edge.targetRelPath === "") return [fileKey];
+  return [fileKey, encodeDocTargetKey({ kind: "directory", relPath: edge.targetRelPath })];
 }
 
 function locates(locator: DocSectionLocator, stamp: DocSectionTargetStamp): boolean {
