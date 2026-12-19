@@ -8,7 +8,9 @@
  *   a tree chunk declaring it overlaps the change's added lines, and REMOVED
  *   when it is indexed in a changed file the tree no longer declares anywhere
  *   in the reviewed files, or indexed in a file the change deleted (the shared
- *   `readReviewChangeEdges` overlay names those).
+ *   `readReviewChangeEdges` overlay names those). A section citing the
+ *   directory of a file the change adds or deletes is listed too, `via:
+ *   "directory membership"` (bd tea-rags-mcp-bwilt).
  * - `brokenIntroduced` — mentions broken after the change and not broken in
  *   the index: a changed doc re-extracted from the tree with the SAME
  *   extraction the hook stores (`extractSectionReferences`) against the index
@@ -20,6 +22,8 @@
  * never inferred from an empty table. A changed doc with no splitter wired, or
  * whose text the tree does not yield, is `notJudged` on its own.
  */
+
+import { posix } from "node:path";
 
 import type {
   DocBrokenReferenceRow,
@@ -102,7 +106,14 @@ export const docReferencesSectionProvider: ReviewSectionProvider = {
     const treeRows = await readTreeRows(context, liveFiles);
     const symbolChanges = classifySymbols(context, definitions, treeRows, liveFiles, deleted);
 
-    const referencing = await readReferencing(graphDb, scope.touchedFiles, liveFiles, deleted, symbolChanges);
+    const referencing = await readReferencing(
+      graphDb,
+      scope.touchedFiles,
+      liveFiles,
+      deleted,
+      symbolChanges,
+      scope.renamedFrom,
+    );
     const notJudged: ReviewSectionNotJudgedEntry[] = [];
     const reextracted = await reextractChangedDocs(
       context,
@@ -352,6 +363,7 @@ async function readReferencing(
   liveFiles: readonly string[],
   deleted: ReadonlySet<string>,
   symbols: SymbolChangeSets,
+  renamedFrom: ReadonlyMap<string, string> | undefined,
 ): Promise<{ rows: ReferencingRead[]; total: number }> {
   const symbolIds = [...symbols.removed, ...symbols.changed];
   const targetFiles = [...liveFiles, ...deleted];
@@ -359,6 +371,9 @@ async function readReferencing(
     symbolIds.length === 0 ? { rows: [], total: 0 } : await graphDb.docReferencesToSymbols(symbolIds, READ_LIMIT);
   const filePage =
     targetFiles.length === 0 ? { rows: [], total: 0 } : await graphDb.docReferencesToFiles(targetFiles, READ_LIMIT);
+  const directories = await membershipChangedDirectories(graphDb, liveFiles, deleted, renamedFrom);
+  const directoryPage =
+    directories.size === 0 ? { rows: [], total: 0 } : await graphDb.docReferencesToFiles([...directories], READ_LIMIT);
   const toRow = (row: DocReferenceEdgeRow, change: DocReferenceChange): ReferencingRead => ({
     docRelPath: row.docRelPath,
     headingPath: [...row.headingPath],
@@ -385,9 +400,48 @@ async function readReferencing(
     if (row.targetSymbolId !== null) continue;
     add(toRow(row, deleted.has(row.targetRelPath) ? "removed" : "changed"));
   }
+  for (const row of directoryPage.rows) {
+    if (row.targetSymbolId !== null || !directories.has(row.targetRelPath)) continue;
+    add({ ...toRow(row, "changed"), via: "directory membership" });
+  }
   const ordered = [...rows.values()].sort((a, b) => rank(a.change) - rank(b.change));
-  const unread = symbolPage.total - symbolPage.rows.length + (filePage.total - filePage.rows.length);
+  const unread =
+    symbolPage.total -
+    symbolPage.rows.length +
+    (filePage.total - filePage.rows.length) +
+    (directoryPage.total - directoryPage.rows.length);
   return { rows: ordered, total: ordered.length + Math.max(0, unread) };
+}
+
+/**
+ * The directories whose membership the change moves (bd tea-rags-mcp-bwilt):
+ * the parent of every file it adds (live, but not in the index) or deletes,
+ * and both parents of every file it renames or moves (`renamedFrom`: new path
+ * -> old path) — the index may already hold the new path. A modified file
+ * leaves its directory's membership as it was; a root-level file has no
+ * directory a doc can cite.
+ */
+async function membershipChangedDirectories(
+  graphDb: ReviewDocReferenceGraphDb,
+  liveFiles: readonly string[],
+  deleted: ReadonlySet<string>,
+  renamedFrom: ReadonlyMap<string, string> | undefined,
+): Promise<ReadonlySet<string>> {
+  const indexed =
+    liveFiles.length === 0
+      ? new Set<string>()
+      : new Set(
+          (await Promise.all([graphDb.listFileContentHashes(), graphDb.storedDocReferenceFiles()])).flatMap((rows) =>
+            rows.map((row) => row.relPath),
+          ),
+        );
+  const directories = new Set<string>();
+  const moved = [...(renamedFrom ?? new Map<string, string>())].flat();
+  for (const relPath of [...liveFiles.filter((file) => !indexed.has(file)), ...deleted, ...moved]) {
+    const dir = posix.dirname(relPath);
+    if (dir !== ".") directories.add(dir);
+  }
+  return directories;
 }
 
 const rank = (change: DocReferenceChange): number => (change === "removed" ? 0 : 1);

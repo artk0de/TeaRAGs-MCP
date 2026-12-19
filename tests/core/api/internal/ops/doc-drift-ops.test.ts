@@ -254,6 +254,56 @@ describe("DocDriftQuery (bd tea-rags-mcp-ltqx3)", () => {
     const report = await query.reviewDocs({ ...addr, kinds: ["dirty"] });
     expect(report.dirty?.total).toBe(2);
   });
+
+  it("reports a cited directory whose membership changed as a directory target (bd tea-rags-mcp-bwilt)", async () => {
+    const dirKey = encodeDocTargetKey({ kind: "directory", relPath: "pkg" });
+    const doc = "docs/layout.md";
+    await db.replaceDocReferenceFiles([
+      {
+        file: { relPath: doc, contentHash: "d" },
+        edges: [edge(doc, ["Layout"], 1, 5, { symbolId: null, relPath: "pkg" })],
+        broken: [],
+        sectionStamps: [stamp(doc, ["Layout"], 0, dirKey, "old-members")],
+      },
+    ]);
+    await db.replaceDocTargetHashes(
+      [
+        { targetKey: SYM, targetHash: "new-sym" },
+        { targetKey: FILE, targetHash: "new-file" },
+        { targetKey: dirKey, targetHash: "new-members" },
+      ],
+      [],
+    );
+    const report = await query.reviewDocs({ ...addr, kinds: ["dirty"] });
+    expect(report.dirty?.rows.find((r) => r.docRelPath === doc)?.changedTargets).toEqual([
+      { kind: "directory", relPath: "pkg", cause: "directory membership changed" },
+    ]);
+    // The symbol and file kinds are unchanged by the third kind.
+    expect(report.dirty?.rows.find((r) => r.startLine === 10)?.changedTargets).toEqual([
+      { kind: "symbol", relPath: "src/foo.ts", symbolId: "Foo#bar" },
+    ]);
+    expect(report.dirty?.rows.find((r) => r.startLine === 30)?.changedTargets).toEqual([
+      { kind: "file", relPath: "src/x.ts" },
+    ]);
+  });
+
+  it("a section dirty only through a directory target keeps its line range (bd tea-rags-mcp-bwilt)", async () => {
+    const dirKey = encodeDocTargetKey({ kind: "directory", relPath: "pkg" });
+    const doc = "docs/layout.md";
+    await db.replaceDocReferenceFiles([
+      {
+        file: { relPath: doc, contentHash: "d" },
+        edges: [edge(doc, ["Layout"], 3, 7, { symbolId: null, relPath: "pkg" })],
+        broken: [],
+        sectionStamps: [stamp(doc, ["Layout"], 0, dirKey, "old-members")],
+      },
+    ]);
+    await db.replaceDocTargetHashes([{ targetKey: dirKey, targetHash: "new-members" }], []);
+
+    const report = await query.reviewDocs({ ...addr, kinds: ["dirty"] });
+
+    expect(report.dirty?.rows.find((r) => r.docRelPath === doc)).toMatchObject({ startLine: 3, endLine: 7 });
+  });
 });
 
 describe("DocDriftQuery — a docs child without a graph (bd tea-rags-mcp-8q6st)", () => {

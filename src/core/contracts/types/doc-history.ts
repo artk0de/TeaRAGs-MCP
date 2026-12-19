@@ -23,6 +23,15 @@ export interface DocHistory {
    * uncommitted changes map to an uncommitted {@link DocCommit}.
    */
   lastCommitByPath: () => Promise<ReadonlyMap<string, DocCommit>>;
+  /**
+   * The newest commit that added or deleted a file directly in each directory
+   * (bd tea-rags-mcp-bwilt.1), from the same pass as {@link lastCommitByPath}.
+   * A modified file does not change membership. Directories with an
+   * uncommitted add, delete or untracked file map to an uncommitted
+   * {@link DocCommit}. Root-level files have no directory key: keys are never
+   * empty.
+   */
+  lastMembershipChangeByDirectory: () => Promise<ReadonlyMap<string, DocCommit>>;
   /** The newest commit of each working-tree line (index 0 = line 1); `undefined` when the file cannot be blamed. */
   blameLines: (relPath: string) => Promise<readonly DocCommit[] | undefined>;
 }

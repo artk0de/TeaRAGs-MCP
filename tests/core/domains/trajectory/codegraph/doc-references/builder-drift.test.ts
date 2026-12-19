@@ -428,6 +428,7 @@ describe("DocReferenceBuilder — doc sections stamp cited target bodies (bd tea
         "symbol|app/shop/tax.rb|Shop::Tax#rate",
         "file|app/shop/cart.rb",
         "file|app/shop/tax.rb",
+        "directory|app/shop",
       ]),
     );
     expect(new Set(stamps.filter((s) => s.headingPath.at(-1) === "Cart").map((s) => s.sectionOrdinal))).toEqual(
@@ -479,4 +480,63 @@ describe("DocReferenceBuilder — doc sections stamp cited target bodies (bd tea
       await replay((state, index) => (index < 25 ? randomStep(next, state) : undefined));
     },
   );
+});
+
+describe("DocReferenceBuilder — a section citing a directory (bd tea-rags-mcp-bwilt)", () => {
+  let dir: string;
+  let db: DuckDbGraphClient;
+  const DOC = "docs/pkg.md";
+  const DOC_TEXT = "## Pkg\nThe package lives in [pkg](../pkg/).\n";
+
+  beforeEach(async () => {
+    dir = mkdtempSync(join(tmpdir(), "cg-doc-dir-drift-"));
+    db = new DuckDbGraphClient({ path: join(dir, "dir.duckdb") });
+    await db.init();
+    await runMigrations(db, DATABASE_MIGRATIONS);
+  });
+
+  afterEach(async () => {
+    await db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  /** One complete completion over `codeFiles` plus the unchanged doc. */
+  async function complete(codeFiles: readonly string[]) {
+    const texts = new Map<string, string>([[DOC, DOC_TEXT], ...codeFiles.map((p) => [p, `// ${p}\n`] as const)]);
+    const graphDb = new Proxy(db, {
+      get(target, property, receiver) {
+        if (property === "listAllSymbols") return async (): Promise<SymbolDefinition[]> => [];
+        const value: unknown = Reflect.get(target, property, receiver);
+        return typeof value === "function" ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+      },
+    }) as unknown as CodegraphCollectionCompletionContext["graphDb"];
+    const builder = new DocReferenceBuilder({
+      splitter: new HeadingSplitter(),
+      readProjectFile: (_root, relPath) => texts.get(relPath),
+    });
+    return builder.onCollectionComplete({
+      projectRoot: "/repo",
+      graphDb,
+      fileContentHashes: new Map([...texts].map(([relPath, text]) => [relPath, fileContentHash(text)])),
+      runCoversCorpus: true,
+    });
+  }
+  async function dirtyKeys(): Promise<string[]> {
+    const page = await db.listDirtyDocSections({ excludeGlobs: [], limit: 100, offset: 0 });
+    return page.rows.flatMap((row) => row.changedTargets.map((t) => t.targetKey.replaceAll("\u0000", "|")));
+  }
+  const BASE = ["pkg/a.ts", "pkg/sub/old.ts"];
+
+  it("no doc changed and pkg/new.ts added: the section citing pkg/ turns dirty", async () => {
+    await complete(BASE);
+    expect(await dirtyKeys()).toEqual([]);
+    await complete([...BASE, "pkg/new.ts"]);
+    expect(await dirtyKeys()).toEqual(["directory|pkg"]);
+  });
+
+  it("no doc changed and pkg/sub/deep.ts added: the section citing pkg/ stays clean", async () => {
+    await complete(BASE);
+    await complete([...BASE, "pkg/sub/deep.ts"]);
+    expect(await dirtyKeys()).toEqual([]);
+  });
 });

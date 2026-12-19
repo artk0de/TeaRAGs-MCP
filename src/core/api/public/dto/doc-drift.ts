@@ -57,13 +57,16 @@ export interface DocDriftSection {
  * since the section was stamped. A section's first stamp comes from git
  * history (spec decision 5): when the target's newest commit is newer than the
  * section's text, `cause` says so, with the target's commit (short sha, or
- * `uncommitted`) and the two dates (`YYYY-MM-DD`, UTC).
+ * `uncommitted`) and the two dates (`YYYY-MM-DD`, UTC). A `directory` target
+ * (a cited directory, `relPath` without a trailing slash) always carries
+ * `cause: "directory membership changed"` — a file or type declaration was
+ * added to it or removed from it (bd tea-rags-mcp-bwilt).
  */
 export interface DocDriftChangedTarget {
-  kind: "symbol" | "file";
+  kind: "symbol" | "file" | "directory";
   relPath: string;
   symbolId?: string;
-  cause?: "target changed after section was written";
+  cause?: "target changed after section was written" | "directory membership changed";
   targetCommit?: string;
   /** Absent when the target change is uncommitted. */
   targetCommitDate?: string;

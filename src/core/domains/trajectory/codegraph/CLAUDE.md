@@ -544,7 +544,17 @@
   Only the absence of a row routes there — an edited section stamps current
   hashes — and an unchanged section carries a sentinel like any stamp, so it
   stays dirty until an edit or an acknowledgement. Clearing the stamp table
-  (migration 073) is therefore what re-runs the baseline over every doc.
+  (migration 073) is therefore what re-runs the baseline over every doc. The one
+  exception is a directory target (bd tea-rags-mcp-bwilt): an unchanged
+  section's directory key with no stored stamp is baselined too, dated by the
+  newest file added to or deleted from the directory, while its other stamps and
+  acks carry over — so adding directory targets needs no second table wipe. A
+  directory key's hash is a membership hash over the whole file map, so
+  `DocTargetHashes#refreshDirectories` recomputes it only when the map is
+  complete (`fileContentHashesComplete` or `runCoversCorpus`), and
+  `DocReferenceBuilder#onCollectionComplete` calls it before the fresh early
+  return; a partial incremental map would read missing files as deletions and
+  flap every directory key.
 
 - **Co-change counts per author burst, never per session union.** A bundle is
   one commit; `bundleCochangeCommits` tags it with its burst (one author

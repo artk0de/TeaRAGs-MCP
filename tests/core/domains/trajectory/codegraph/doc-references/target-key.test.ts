@@ -35,3 +35,25 @@ describe("doc drift target keys", () => {
     }
   });
 });
+
+describe("doc drift directory target keys (bd tea-rags-mcp-bwilt)", () => {
+  it("round-trips a directory target in the documented format", () => {
+    const directory = { kind: "directory", relPath: "src/core/domains" } as const;
+    expect(encodeDocTargetKey(directory)).toBe("directory\u0000src/core/domains");
+    expect(decodeDocTargetKey(encodeDocTargetKey(directory))).toEqual(directory);
+  });
+
+  it("rejects encoding an empty directory path", () => {
+    expect(() => encodeDocTargetKey({ kind: "directory", relPath: "" })).toThrow(/empty/u);
+  });
+
+  it("rejects encoding a directory path with a trailing slash", () => {
+    expect(() => encodeDocTargetKey({ kind: "directory", relPath: "src/core/" })).toThrow(/trailing slash/u);
+  });
+
+  it("decodes a malformed directory key to null", () => {
+    for (const key of ["directory\u0000", "directory", "directory\u0000src\u0000x"]) {
+      expect(decodeDocTargetKey(key), JSON.stringify(key)).toBeNull();
+    }
+  });
+});

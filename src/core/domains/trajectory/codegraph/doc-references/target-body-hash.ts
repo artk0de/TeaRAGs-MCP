@@ -12,6 +12,9 @@
  *     (`fileContentHashes`, the synchronizer's sha256), never rehashed when
  *     the run has it. Only a code file is a file target (`isDocDriftFileTarget`):
  *     directories and doc files are not.
+ *   - A directory target (bd tea-rags-mcp-bwilt) hashes its direct-level
+ *     membership (`directory-membership.ts`), and only on a complete file map:
+ *     a partial map keeps the stored hash, and a first citation on it gets none.
  *
  * Incremental by a per-file baseline: every file holding a stored symbol key
  * also holds its file key, whose stored hash is the content hash the keys were
@@ -26,10 +29,11 @@
 import type { DocTargetHashRow, SymbolLineRange } from "../../../../contracts/types/codegraph-storage.js";
 import type { SymbolDefinition } from "../../../../contracts/types/codegraph.js";
 import { fileContentHash } from "../../../../primitives/ids/index.js";
+import { DirectoryMembershipIndex } from "./directory-membership.js";
 import { decodeDocTargetKey, encodeDocTargetKey } from "./target-key.js";
 
-/** Doc files: never a drift target (spec decision 3). */
-const DOC_FILE = /\.mdx?$/iu;
+/** Doc files: never a drift target (spec decision 3). The one copy the doc-references domain reads. */
+export const DOC_FILE = /\.mdx?$/iu;
 
 /** A definition's 1-based inclusive line range. */
 type DefinitionLines = Pick<SymbolLineRange, "startLine" | "endLine">;
@@ -63,6 +67,10 @@ export interface DocTargetHashesInput {
   fileContentHashesComplete: boolean;
   /** One project file's text, `undefined` when it cannot be read. */
   readFile: (relPath: string) => string | undefined;
+  /** Doc files contribute to a directory's membership as files, never as entities. Default: {@link DOC_FILE}. */
+  isDocFile?: (relPath: string) => boolean;
+  /** The docs sub-collection's files, outside `fileContentHashes` but members of their directories. */
+  docFilePaths?: Iterable<string>;
 }
 
 /** The rows a completion writes through `replaceDocTargetHashes`. */
@@ -78,6 +86,7 @@ export class DocTargetHashes {
   private readonly pendingRemoved = new Set<string>();
   private readonly fileTexts = new Map<string, string | undefined>();
   private definitionsByKey: Map<string, SymbolDefinition[]> | undefined;
+  private membership: DirectoryMembershipIndex | undefined;
 
   constructor(private readonly input: DocTargetHashesInput) {
     this.current = new Map(input.stored);
@@ -88,7 +97,8 @@ export class DocTargetHashes {
     const keysByFile = new Map<string, string[]>();
     for (const key of this.input.stored.keys()) {
       const target = decodeDocTargetKey(key);
-      if (target === null) continue;
+      // A directory key is not a file's: `refreshDirectories` owns it.
+      if (target === null || target.kind === "directory") continue;
       const keys = keysByFile.get(target.relPath) ?? [];
       keys.push(key);
       keysByFile.set(target.relPath, keys);
@@ -112,6 +122,21 @@ export class DocTargetHashes {
     }
   }
 
+  /**
+   * Recompute every stored directory key's membership hash — only on a
+   * complete file map: a partial one would flap the hash between runs. A
+   * directory with no known file at any depth below it loses its key.
+   */
+  refreshDirectories(): void {
+    if (!this.input.fileContentHashesComplete) return;
+    for (const key of this.input.stored.keys()) {
+      if (decodeDocTargetKey(key)?.kind !== "directory") continue;
+      const hash = this.compute(key);
+      if (hash === undefined || hash === null) this.remove(key);
+      else this.set(key, hash);
+    }
+  }
+
   /** The current hash of `key`, hashing a target new to the table; `undefined` when it has none. */
   hashOf(key: string): string | undefined {
     const known = this.current.get(key);
@@ -121,6 +146,8 @@ export class DocTargetHashes {
     const hash = this.compute(key);
     if (hash === undefined || hash === null) return undefined;
     this.set(key, hash);
+    // A directory has no content of its own, so no file baseline rides with it.
+    if (target.kind === "directory") return hash;
     const fileKey = encodeDocTargetKey({ kind: "file", relPath: target.relPath });
     if (!this.current.has(fileKey)) {
       const contentHash = this.contentHashOf(target.relPath);
@@ -156,10 +183,17 @@ export class DocTargetHashes {
     return write;
   }
 
-  /** The key's hash now: `undefined` = the target does not exist, `null` = its file cannot be read. */
+  /**
+   * The key's hash now: `undefined` = the target does not exist (or, for a
+   * directory, the map is incomplete), `null` = its file cannot be read.
+   */
   private compute(key: string): string | undefined | null {
     const target = decodeDocTargetKey(key);
-    if (target === null || this.isGone(target.relPath)) return undefined;
+    if (target === null) return undefined;
+    if (target.kind === "directory") {
+      return this.input.fileContentHashesComplete ? this.directoryIndex().hashOf(target.relPath) : undefined;
+    }
+    if (this.isGone(target.relPath)) return undefined;
     if (target.kind === "file") return this.contentHashOf(target.relPath) ?? null;
     const definitions = this.definitionsOf(key);
     if (definitions.length === 0) return undefined;
@@ -170,6 +204,16 @@ export class DocTargetHashes {
     }
     const text = this.textOf(target.relPath);
     return text === undefined ? null : symbolBodyHash(text, ranges);
+  }
+
+  /** Membership over the run's files, the docs sub-collection and the symbol rows' files; built on first use. */
+  private directoryIndex(): DirectoryMembershipIndex {
+    this.membership ??= new DirectoryMembershipIndex({
+      filePaths: [...this.input.fileContentHashes.keys(), ...(this.input.docFilePaths ?? [])],
+      symbols: this.input.symbols,
+      isDocFile: this.input.isDocFile ?? ((relPath) => DOC_FILE.test(relPath)),
+    });
+    return this.membership;
   }
 
   private isGone(relPath: string): boolean {

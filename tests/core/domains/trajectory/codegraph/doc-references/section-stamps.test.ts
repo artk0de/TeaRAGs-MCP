@@ -17,6 +17,7 @@ import type {
   DocSectionTargetStamp,
 } from "../../../../../../src/core/contracts/types/codegraph-storage.js";
 import type { DocSection } from "../../../../../../src/core/contracts/types/doc-section-splitter.js";
+import type { DocSectionReferenceEdge } from "../../../../../../src/core/domains/trajectory/codegraph/doc-references/section-references.js";
 import {
   docSectionTargets,
   stampDocSections,
@@ -158,5 +159,61 @@ describe("docSectionTargets", () => {
       { headingPath: ["B"], sectionOrdinal: 0, sectionTextHash: fileContentHash("two"), targetKeys: [] },
       { headingPath: ["A"], sectionOrdinal: 1, sectionTextHash: fileContentHash("three"), targetKeys: [] },
     ]);
+  });
+});
+
+describe("docSectionTargets — directory targets (bd tea-rags-mcp-bwilt)", () => {
+  const docSection = (text: string): DocSection => ({
+    relPath: DOC,
+    headingPath: ["A"],
+    startLine: 1,
+    endLine: 1,
+    text,
+  });
+  const linkEdge = (targetRelPath: string, targetKind?: "dir"): DocSectionReferenceEdge => ({
+    docRelPath: DOC,
+    sectionStart: 1,
+    sectionEnd: 1,
+    headingPath: [],
+    kind: "link",
+    mention: targetRelPath,
+    targetSymbolId: null,
+    targetRelPath,
+    resolution: "exact",
+    ...(targetKind === undefined ? {} : { targetKind }),
+  });
+  const keysOf = (edges: DocSectionReferenceEdge[], isFileTarget: (relPath: string) => boolean): string[] =>
+    docSectionTargets([{ section: docSection("one"), edges }], isFileTarget)[0].targetKeys;
+
+  it("keys a directory link edge as a directory target", () => {
+    expect(keysOf([linkEdge("src/core", "dir")], () => false)).toEqual([
+      encodeDocTargetKey({ kind: "directory", relPath: "src/core" }),
+    ]);
+  });
+
+  it("never keys a sibling path that only shares the directory's prefix", () => {
+    const keys = keysOf([linkEdge("src/core", "dir")], (relPath) => relPath === "src/core-utils/x.ts");
+    expect(keys).toEqual([encodeDocTargetKey({ kind: "directory", relPath: "src/core" })]);
+    expect(keys).not.toContain(encodeDocTargetKey({ kind: "file", relPath: "src/core-utils/x.ts" }));
+  });
+
+  it("keys file and symbol edges exactly as before, beside a directory edge", () => {
+    const symbolEdge: DocSectionReferenceEdge = {
+      ...linkEdge("src/x.ts"),
+      kind: "symbol",
+      mention: "X#run",
+      targetSymbolId: "X#run",
+    };
+    expect(
+      keysOf([symbolEdge, linkEdge("src/y.ts"), linkEdge("src", "dir")], (relPath) => relPath === "src/y.ts"),
+    ).toEqual([
+      encodeDocTargetKey({ kind: "symbol", relPath: "src/x.ts", symbolId: "X#run" }),
+      encodeDocTargetKey({ kind: "file", relPath: "src/y.ts" }),
+      encodeDocTargetKey({ kind: "directory", relPath: "src" }),
+    ]);
+  });
+
+  it("keys no doc link edge, as before", () => {
+    expect(keysOf([linkEdge("docs/other.md")], () => false)).toEqual([]);
   });
 });

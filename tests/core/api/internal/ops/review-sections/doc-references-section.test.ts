@@ -590,3 +590,76 @@ describe("docReferencesSectionProvider — project docDrift.ignore", () => {
     expect(result).not.toHaveProperty("truncated");
   });
 });
+
+describe("docReferencesSectionProvider — directory membership (bd tea-rags-mcp-bwilt)", () => {
+  // The resolver stores a directory link's target without a trailing slash.
+  const dirLink = edge({ kind: "link", mention: "pkg/", targetSymbolId: null, targetRelPath: "pkg" });
+
+  it("lists a doc citing the directory of a file the change adds, via directory membership", async () => {
+    const result = await run(
+      makeContext({ files: ["pkg/new.ts"], graphDb: fakeGraphDb({ edges: [dirLink], files: ["pkg/a.ts"] }) }),
+    );
+    expect(result.referencing).toEqual([
+      {
+        docRelPath: "docs/guide.md",
+        headingPath: ["Guide", "Usage"],
+        startLine: 5,
+        endLine: 20,
+        mention: "pkg/",
+        target: "pkg",
+        change: "changed",
+        via: "directory membership",
+      },
+    ]);
+  });
+
+  it("lists a doc citing the directory of a file the change deletes", async () => {
+    const result = await run(
+      makeContext({
+        files: [],
+        deleted: ["pkg/a.ts"],
+        graphDb: fakeGraphDb({ edges: [dirLink], files: ["pkg/a.ts", "pkg/b.ts"] }),
+      }),
+    );
+    expect(result.referencing).toEqual([expect.objectContaining({ target: "pkg", via: "directory membership" })]);
+  });
+
+  it("does not list the directory when the change only modifies a file in it", async () => {
+    const result = await run(
+      makeContext({ files: ["pkg/a.ts"], graphDb: fakeGraphDb({ edges: [dirLink], files: ["pkg/a.ts"] }) }),
+    );
+    expect(result.referencing).toEqual([]);
+  });
+
+  it("queries no directory for a root-level file the change adds", async () => {
+    const graphDb = fakeGraphDb({ edges: [dirLink], files: [] });
+    await run(makeContext({ files: ["new.ts"], graphDb }));
+    const asked = vi
+      .mocked((graphDb as Required<ReviewGraphDb>).docReferencesToFiles)
+      .mock.calls.flatMap(([relPaths]) => [...relPaths]);
+    expect(asked).not.toContain("");
+    expect(asked).not.toContain(".");
+  });
+
+  // The index already holds the new path (it reads the working tree), so only the rename names the move.
+  const renamed = (files: string[], moves: Record<string, string>, graphDb: ReviewGraphDb): ReviewSectionContext => {
+    const context = makeContext({ files, graphDb });
+    return { ...context, scope: { ...context.scope, renamedFrom: new Map(Object.entries(moves)) } };
+  };
+
+  it("a rename pkg/a.ts → pkg/b.ts lists the doc citing pkg via directory membership", async () => {
+    const graphDb = fakeGraphDb({ edges: [dirLink], files: ["pkg/b.ts"] });
+    const result = await run(renamed(["pkg/b.ts"], { "pkg/b.ts": "pkg/a.ts" }, graphDb));
+    expect(result.referencing).toEqual([expect.objectContaining({ target: "pkg", via: "directory membership" })]);
+  });
+
+  it("a move other/x.ts → pkg/x.ts lists pkg and other", async () => {
+    const otherLink = edge({ kind: "link", mention: "other/", targetSymbolId: null, targetRelPath: "other" });
+    const graphDb = fakeGraphDb({ edges: [dirLink, otherLink], files: ["pkg/x.ts"] });
+    const result = await run(renamed(["pkg/x.ts"], { "pkg/x.ts": "other/x.ts" }, graphDb));
+    expect(result.referencing.map((row) => [row.target, row.via]).sort()).toEqual([
+      ["other", "directory membership"],
+      ["pkg", "directory membership"],
+    ]);
+  });
+});

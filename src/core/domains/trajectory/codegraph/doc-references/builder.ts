@@ -63,10 +63,8 @@ import { createDocReferenceResolver, type DocReferenceResolver } from "./mention
 import { DocResolutionKeyRecorder, resolutionKeyDigest } from "./resolution-keys.js";
 import { DOC_REFERENCE_REVISION, extractSectionReferences } from "./section-references.js";
 import { DocSectionStamper, type DocStampInput } from "./section-stamper.js";
-import { DocTargetHashes, isDocDriftFileTarget } from "./target-body-hash.js";
+import { DOC_FILE, DocTargetHashes, isDocDriftFileTarget } from "./target-body-hash.js";
 
-/** Doc files the hook reads: markdown and MDX. */
-const DOC_FILE = /\.mdx?$/iu;
 /** Doc files per `replaceDocReferenceFiles` transaction. */
 const DEFAULT_WRITE_BATCH_SIZE = 200;
 
@@ -160,8 +158,11 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
       fileContentHashes,
       fileContentHashesComplete: mapComplete,
       readFile: (relPath) => this.deps.readProjectFile(projectRoot, relPath),
+      isDocFile: (relPath) => DOC_FILE.test(relPath),
+      docFilePaths: listedChildFiles,
     });
     targets.refreshChangedFiles();
+    targets.refreshDirectories();
     if (!fullRebuild && !fingerprintMoved && contentDirty.length === 0 && deleted.length === 0) {
       await this.writeTargetHashes(graphDb, targets);
       this.emitTiming({ status: "fresh", docsScanned: docs.length, totalMs: this.now() - t0 });

@@ -62,7 +62,7 @@ describe("073 clears doc section stamps so every section re-stamps through histo
     expect(await db.listDocTargetHashes()).toEqual([{ targetKey: "k", targetHash: "h" }]);
   });
 
-  it("ships with doc-reference revision 7, so every doc re-extracts and re-stamps", () => {
-    expect(DOC_REFERENCE_REVISION).toBe(7);
+  it("ships with doc-reference revision 8, so every doc re-extracts and re-stamps", () => {
+    expect(DOC_REFERENCE_REVISION).toBe(8);
   });
 });

@@ -74,6 +74,19 @@ current hash differs from its stamp.
   `targetCommitDate` and `sectionDate` (`YYYY-MM-DD`, UTC). Otherwise the first
   stamp is the current hash.
 
+A link to a directory (`[billing](../app/billing/)`) stamps a **directory
+target**, hashed over the directory's direct level only: the files directly in
+it, the type declarations in those files (class, interface, enum, type alias,
+module), and the names of its immediate subdirectories. A file or type added,
+removed or renamed at that level, or a subdirectory appearing or disappearing,
+makes the citing section dirty, with `cause: "directory membership changed"`
+and `kind: "directory"`. Body edits, members of a type, functions and
+constants, and anything in a deeper subdirectory do not count. A directory
+target's first stamp is dated by the newest commit that added or deleted a file
+directly in the directory. Its hash is recomputed only when the run carries the
+complete file map of the corpus, so a run limited to part of the project leaves
+it unchanged instead of reading unseen files as deletions.
+
 ### `review_docs`
 
 Lists stored doc drift from the codegraph, one page per kind:
