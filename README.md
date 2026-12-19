@@ -312,9 +312,10 @@ wider vocabulary for synonyms, homonyms, and outliers.
 
 **Question:** “Does this change fit how the component is used?”
 
-`bootstrap/factory.ts` reaches past the `bootstrap/config` facade into
-`env-snapshot.ts` for **3 names the facade does not export**. Meanwhile, **7 of
-9 importers** use the facade.
+`bootstrap/factory.ts` reached past the `bootstrap/config` facade into
+`env-snapshot.ts` for **3 names the facade did not export**. Meanwhile, **7 of 9
+importers** used the facade. (The report's finding on TeaRAGs itself; the facade
+now re-exports `env-snapshot` and the factory imports through it.)
 
 **Decision:** examine whether the factory should use the facade or whether the
 facade's contract needs an intentional change. A valid import and passing local
@@ -436,7 +437,7 @@ root causes:
 | Detector                | What it found here                                                                                                                                                                                         |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Stable Dependencies** | `api/public` (instability 0.06, 33 dependents) depends on `api` (0.89) — and `api` depends back on it                                                                                                      |
-| **Leaking abstraction** | `bootstrap/factory.ts` reaches past the `bootstrap/config` facade into `env-snapshot.ts` for 3 names the facade does not export; 7 of 9 importers go through the facade                                    |
+| **Leaking abstraction** | `bootstrap/factory.ts` reached past the `bootstrap/config` facade into `env-snapshot.ts` for 3 names the facade did not export; 7 of 9 importers went through it (since fixed)                             |
 | **Silent coupling**     | the Go and Java resolvers changed together in 5 sessions — every Java change came with a Go one (lift 86.5) — with no import or call between them: a shared shape waiting to move into the language kernel |
 | **Main sequence**       | `language/kernel` has 94 dependents yet only 6 of its 17 types are abstract — distance 0.58 from A + I = 1, toward the zone of pain                                                                        |
 

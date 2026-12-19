@@ -112,7 +112,7 @@ New MCP tool **`find_similar`** using Qdrant's universal `query()` API with
    - Calls `strategy.execute()` (same pattern as other explore methods)
    - Returns `ExploreResponse` (same structure as other search tools)
 
-6. **MCP tool registration** — in `src/mcp/tools/explore.ts`
+6. **MCP tool registration** — in `src/core/api/tools/explore.ts`
    - Register `find_similar` tool with Zod schema
    - Handler: parse params → call `app.findSimilar()` → `formatMcpResponse()`
 
