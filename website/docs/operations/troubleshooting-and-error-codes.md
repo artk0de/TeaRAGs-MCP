@@ -129,6 +129,10 @@ guide, including the doctor command and orphan-collection workflows.
 
 Full table of all structured error codes returned by the MCP server.
 
+The `INFRA_KEV_*` codes are not listed here. They come from residual call
+resolution with Kev, which is experimental; its errors carry their own hint
+text. See [Kev: Model-Assisted Call Resolution](../config/kev-setup).
+
 | Code                                   | Class                        | HTTP | Message Template                                               | Hint Template                                                          |
 | -------------------------------------- | ---------------------------- | ---- | -------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | `UNKNOWN_ERROR`                        | `UnknownError`               | 500  | The original error's message (a fallback text when nothing was thrown as an `Error`) | Check server logs for details. If this looks like a TeaRAGs bug, your agent can file an issue with the `tea-rags:report-issue` skill |
