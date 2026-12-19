@@ -63,10 +63,8 @@ import { createDocReferenceResolver, type DocReferenceResolver } from "./mention
 import { DocResolutionKeyRecorder, resolutionKeyDigest } from "./resolution-keys.js";
 import { DOC_REFERENCE_REVISION, extractSectionReferences } from "./section-references.js";
 import { DocSectionStamper, type DocStampInput } from "./section-stamper.js";
-import { DocTargetHashes, isDocDriftFileTarget } from "./target-body-hash.js";
+import { DOC_FILE, DocTargetHashes, isDocDriftFileTarget } from "./target-body-hash.js";
 
-/** Doc files the hook reads: markdown and MDX. */
-const DOC_FILE = /\.mdx?$/iu;
 /** Doc files per `replaceDocReferenceFiles` transaction. */
 const DEFAULT_WRITE_BATCH_SIZE = 200;
 

@@ -28,8 +28,8 @@ import type { SymbolDefinition } from "../../../../contracts/types/codegraph.js"
 import { fileContentHash } from "../../../../primitives/ids/index.js";
 import { decodeDocTargetKey, encodeDocTargetKey } from "./target-key.js";
 
-/** Doc files: never a drift target (spec decision 3). */
-const DOC_FILE = /\.mdx?$/iu;
+/** Doc files: never a drift target (spec decision 3). The one copy the doc-references domain reads. */
+export const DOC_FILE = /\.mdx?$/iu;
 
 /** A definition's 1-based inclusive line range. */
 type DefinitionLines = Pick<SymbolLineRange, "startLine" | "endLine">;
