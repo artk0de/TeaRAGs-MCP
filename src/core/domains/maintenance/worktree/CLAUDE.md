@@ -3,9 +3,11 @@
 ## Invariants
 
 - **`create` is clone + register only — the reindex was deliberately removed and
-  must not come back.** `WorktreeProvisioner#create` is artifact clone +
-  `registry.record` + `setName` + `setWorktreeProvenance`, nothing else. The
-  removed call was never in the saga: it was
+  must not come back.** `WorktreeProvisioner#create` is artifact clone (the
+  source's sub-collection children included) + `registry.record` + `setName` +
+  `setWorktreeProvenance`, then copying the source's `languageVersions` /
+  `trajectoryVersions` stamps and recording the child clones — registry writes
+  only, no indexing. The removed call was never in the saga: it was
   `await ctx.app.indexCodebase(res.worktreePath, {})` in the CLI handler,
   deleted in `ccdf57d8` after live validation. The rationale is an nine-line
   comment at the call site in `runWorktreeCreate`
@@ -19,8 +21,10 @@
   `cli/commands/worktree.ts`, not this file, when you want to see what was
   removed.
 - **`registry.record` is the saga commit point; `worktreeOf` is the only guard
-  protecting real projects.** The try/catch wraps ONLY the artifact clone loop,
-  so rollback covers everything before `registry.record`; `setName` and
+  protecting real projects.** The try/catch wraps ONLY the footprint clones —
+  the parent's, then each sub-collection child's, all before the first
+  `registry.record`, and a failure removes the finished ones newest first — so
+  rollback covers everything before `registry.record`; `setName` and
   `setWorktreeProvenance` run after it unguarded. Which is why `create` asks
   TWICE whether the target is taken, both before any side effect: by path
   (`registry.findByPath`) and by the name that path hashes to (`registry.get`).
@@ -32,8 +36,10 @@
   (`WorktreeProvisioner#remove`), which matches only entries with `worktreeOf`
   set and otherwise throws `WorktreeNotFoundError` (`../errors.ts`, "is not a
   worktree clone (refusing to remove)"). `remove` resolves the target's physical
-  collection through the live alias with a `_v1` fallback, never assuming `_v1`.
-  Why: a crash in the post-commit window leaves a registered collection that
+  collection through the live alias with a `_v1` fallback, never assuming `_v1`,
+  and removes each sub-collection child's footprint and entry before the
+  parent's, so the parent never goes while a child still points at it. Why: a
+  crash in the post-commit window leaves a registered collection that
   `worktree list` does not show and `worktree remove` refuses to touch. That one
   provenance field — not the CLI, which holds no check — is what makes
   destroying a real project impossible through this path; and a force reindex
@@ -45,16 +51,18 @@
   tea-rags-mcp-k8gac) runs the same `cloneCollectionFootprint` as `create`, but
   writes no registry entry, no project name and no `worktreeOf`: the incremental
   run `IndexingOps#trySeedFromWorktree` starts over the clone records the entry,
-  and `worktree remove` must keep refusing it. Which sibling may seed is
-  `checkWorktreeSeedCompatibility` (`worktree-seed-source.ts`) — a pure compare
-  of the stamps the drift monitors read. Why: a seed that differs from a fresh
-  index on any of those stamps reports drift a fresh index would not; adding a
-  drift axis without adding it to that gate reopens exactly that.
+  and `worktree remove` must keep refusing it. A sub-collection child target
+  (`targetChildName` of `WorktreeSeedRequest`) seeds only from the siblings'
+  child of that declared name, never from their parent. Which sibling may seed
+  is `checkWorktreeSeedCompatibility` (`worktree-seed-source.ts`) — a pure
+  compare of the stamps the drift monitors read. Why: a seed that differs from a
+  fresh index on any of those stamps reports drift a fresh index would not;
+  adding a drift axis without adding it to that gate reopens exactly that.
 - **What a seed still owes lives on the collection's indexing marker, not in the
   registry, and the CLONE records it.** `IndexingOps#trySeedFromWorktree` hands
   `worktreeSeedPending` (`WorktreeSeedPending`, `indexing-marker-codec.ts`: the
-  SEEDING build's language-version stamp) to the seed as
-  `WorktreeSeedRequest.pending`; `WorktreeSeedOps` passes it to
+  SEEDING build's language-version stamp) to the seed as the `pending` field of
+  `WorktreeSeedRequest`; `WorktreeSeedOps` passes it to
   `cloneCollectionFootprint` as the target marker patch, and
   `QdrantArtifact#clone` writes it after the recover and BEFORE `createAlias`
   makes the clone addressable. It is cleared only once that stamp is written AND

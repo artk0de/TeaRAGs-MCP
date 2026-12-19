@@ -29,8 +29,8 @@
   `clone`, deliberately, so the artifact that threw participates in its own
   rollback, and teardown does the same reversed sweep
   (`WorktreeProvisioner#remove`). Every `remove` addresses `ctx.target`, never
-  `ctx.source`. Why: a new `CollectionArtifact.remove` (contract spelled out in
-  the `CollectionArtifact` docblock, `artifact.ts`) must tolerate a target that
+  `ctx.source`. Why: a new artifact's `remove` (contract spelled out in the
+  `CollectionArtifact` docblock, `artifact.ts`) must tolerate a target that
   never existed, be idempotent, and swallow per-step failures internally — the
   orchestrator wraps every call in `.catch(() => undefined)` and treats a throw
   as a non-fatal skip, so one dead step inside your artifact abandons the rest
@@ -40,13 +40,14 @@
 - **Qdrant is the one artifact that is NOT a file copy, and the asymmetry is a
   decision.** `QdrantArtifact#clone` goes `createSnapshot(source.physicalName)`
   → snapshot download URL → `recoverFromSnapshot(target.physicalName)` → the
-  optional `FootprintContext.targetIndexingMarkerPatch` onto the target's marker
-  point → `aliases.createAlias`, over HTTP, with `deleteSnapshot` in a
+  optional `targetIndexingMarkerPatch` of `FootprintContext` onto the target's
+  marker point → `aliases.createAlias`, over HTTP, with `deleteSnapshot` in a
   `finally`. The patch goes BEFORE the alias because until the alias exists no
   run can address the clone — the worktree seed rides its pending debt there
   (`../worktree/CLAUDE.md`); it needs no compensation of its own, since it lives
-  on the collection this artifact's `remove` deletes. The other four clone by
-  file/store copy. A cold `cp -r` of the collection directory was rejected: the
+  on the collection this artifact's `remove` deletes. Every other artifact in
+  the factory array clones by file/store copy, except the indexing lock, which
+  copies nothing. A cold `cp -r` of the collection directory was rejected: the
   embedded Qdrant daemon is refcounted and shared across sessions
   (`adapters/qdrant/embedded/daemon.ts`) and does not hot-rescan its storage
   dir, so picking up a copied collection needs a daemon restart that tears down
@@ -58,22 +59,23 @@
 
 - **Two orchestrators drive `remove`, and they disagree about scope on
   purpose.** `WorktreeProvisioner#remove` sweeps ONE generation — the clone's
-  own `_v1` — because that is all a clone ever has. `CollectionFootprintPurger`
-  (`purger.ts`, behind `projects unregister --purge`) sweeps EVERY generation of
-  a long-lived project, enumerating them from Qdrant and from the codegraph
-  directory and taking the UNION: a `.duckdb` whose Qdrant collection is already
-  gone is invisible from the Qdrant side, and that is precisely the file that
-  leaks. It also cannot construct a `GraphDbClientPool` — construction sweeps
-  the shared `.spill` dir on behalf of every project (`spill-files.ts`, next to
-  the pool) — so `FootprintDeps.pool` is the structural
-  `CodegraphFootprintStore` (`contracts/types/footprint.ts`), satisfied by the
-  pool in the app and by `createPurgeCodegraphStore`
-  (`bootstrap/footprint-purge.ts`) in the purge — `CodegraphDbFiles` for the
-  layout, the file replacement sent to a running daemon first because the purge
-  runs while the daemon may still hold a client on the collection (the lease
-  rule is `../../trajectory/codegraph/CLAUDE.md`). Why: "reuse the pool, it
-  already has these methods" is the obvious move and it silently sabotages
-  another process.
+  own `_v1` — because that is all a clone ever has (each sub-collection child of
+  the clone gets the same one-generation sweep first, then the parent).
+  `CollectionFootprintPurger` (`purger.ts`, behind
+  `projects unregister --purge`) sweeps EVERY generation of a long-lived
+  project, enumerating them from Qdrant and from the codegraph directory and
+  taking the UNION: a `.duckdb` whose Qdrant collection is already gone is
+  invisible from the Qdrant side, and that is precisely the file that leaks. It
+  also cannot construct a `GraphDbClientPool` — construction sweeps the shared
+  `.spill` dir on behalf of every project (`spill-files.ts`, next to the pool) —
+  so the `pool` of `FootprintDeps` is the structural `CodegraphFootprintStore`
+  (`contracts/types/footprint.ts`), satisfied by the pool in the app and by
+  `createPurgeCodegraphStore` (`bootstrap/footprint-purge.ts`) in the purge —
+  `CodegraphDbFiles` for the layout, the file replacement sent to a running
+  daemon first because the purge runs while the daemon may still hold a client
+  on the collection (the lease rule is `../../trajectory/codegraph/CLAUDE.md`).
+  Why: "reuse the pool, it already has these methods" is the obvious move and it
+  silently sabotages another process.
 - **A stale generation of a LIVE project is purged by physical name, never by
   its alias.** `CollectionFootprintPurger#purge(logical)` takes every
   `^<logical>(_v\d+)?$` collection plus the alias target, so pointing it at the
@@ -84,10 +86,14 @@
   target, a non-`_vN` name, and an unreadable alias list. `census.ts`
   (`classifyCollectionFootprints`, behind `tea-rags doctor --footprints`) is
   what decides which of the two a finding gets: a `collection` action only for a
-  logical name nothing live answers to, a `generation` action otherwise. Why:
-  the 2026-10-28 cleanup nearly ran
-  `unregister --collection code_3bf044a6 --purge` to drop an orphan `_v1` of a
-  live project.
+  logical name nothing live answers to, a `generation` action otherwise. A
+  `<owner>_migrations` companion (`MIGRATION_COLLECTION_SUFFIX`,
+  `contracts/constants.ts`) whose owner still exists in any form is part of the
+  owner's footprint, never its own finding, and `purge` of the owner also purges
+  the companion when Qdrant still holds one, folded into the owner's report —
+  its generations never match `^<logical>(_v\d+)?$`. Why: the 2026-10-28 cleanup
+  nearly ran `unregister --collection code_3bf044a6 --purge` to drop an orphan
+  `_v1` of a live project.
 - **Store-only leftovers are swept in one batch.** `#purgeStoreLeftovers` reads
   Qdrant collections and aliases ONCE, refuses any name that still has an alias
   or a generation, then runs only the logical half per name through a small
@@ -97,10 +103,10 @@
   `.checkpoint.json.tmp`, the retired `.recovery-complete` marker and
   interrupted-write temp entries (`<logical>.tmp.<ts>`,
   `<logical>.json.tmp.<ts>.<rand>`). The temp entries need a directory listing;
-  a batch passes `FootprintContext.knownStoreEntries` so it is read once, not
-  per name. `doctor --footprints --fix` re-reads the snapshot dir afterwards and
-  reports a row `purged` only when no file of that collection is left. Why:
-  without both, the purge "cleared" collections whose files stayed.
+  a batch passes the `knownStoreEntries` of `FootprintContext` so it is read
+  once, not per name. `doctor --footprints --fix` re-reads the snapshot dir
+  afterwards and reports a row `purged` only when no file of that collection is
+  left. Why: without both, the purge "cleared" collections whose files stayed.
 - **The first-index resume directory is part of the snapshot artifact, not an
   artifact of its own.** `<snapshots>/<logical>.resume/<physical>/` is named by
   `FIRST_INDEX_RESUME_DIR_SUFFIX` (`contracts/constants.ts`) and written by

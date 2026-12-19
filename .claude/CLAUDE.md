@@ -244,7 +244,7 @@ attention. Get it right in fewer rounds.
   trajectory's file and chunk payload types
 - In the git trajectory: `computeFileSignals` / `computeChunkSignals` (NOT
   computeFileMetadata/computeChunkOverlay). The ban is trajectory-scoped —
-  `Synchronizer#computeFileMetadata` legitimately owns sync `FileMetadata`
+  `FileSynchronizer#computeFileMetadata` legitimately owns sync `FileMetadata`
   (hash/mtime), a different concern.
 - `fileSignalTransform` (NOT fileTransform)
 - `PayloadSignalDescriptor` (NOT FieldDoc, NOT a bare `Signal` type)

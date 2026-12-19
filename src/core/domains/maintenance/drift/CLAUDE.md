@@ -33,15 +33,18 @@
   query instead of under what its new path happens to hash to. Re-deriving the
   hash here is the defect, not a shortcut.
 - **`--project` comes from the reporter.** `renderIndexDriftRemedy` fills it
-  from `IndexDriftReport.projectAlias`, which the reporter resolves through the
-  `resolveAlias` callback the composition root passes it
+  from the `projectAlias` of `IndexDriftReport`, which the reporter resolves
+  through the `resolveAlias` callback the composition root passes it
   (`collectionRegistry.get(name)?.name`). Rendering a command inside a monitor
   is a defect.
 - **`EnvDriftMonitor` never reads `process.env`.** Its second constructor
   argument is the effective-env resolver the composition root builds (outer
   env > stored registry env > code default, the same replay
   `ProjectIngestFactory` performs). Comparing against the bare process env
-  reports phantom drift for every project whose registry env differs.
+  reports phantom drift for every project whose registry env differs. The two
+  enable flags are the exception: they diff against the third argument, the
+  RUNNING composition's own snapshot built once at composition time (why:
+  `.claude/rules/index-drift.md`).
 - **`EnvDriftMonitor`'s `CODEGRAPH_ENABLED` finding is unreachable from prime**
   — the registry re-apply is `../CLAUDE.md`, the ruling
   `.claude/rules/index-drift.md`.

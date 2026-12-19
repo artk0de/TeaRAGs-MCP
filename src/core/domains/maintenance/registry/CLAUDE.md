@@ -35,10 +35,11 @@
   `record()` actively DROPS, below.
 
 - **Embedding throughput optima are ONE registry-level section, not an entry
-  field.** `RegistryFileV1.embeddingThroughputOptima`, keyed by embedding
-  identity, is read by `CollectionRegistry#readEmbeddingThroughputOptimum` and
-  written only by `CollectionRegistry#recordEmbeddingThroughputOptima` — per
-  key, inside `flushWithCAS`, so `applyEmbeddingThroughputOptimumWrites`
+  field.** The `embeddingThroughputOptima` section of `RegistryFileV1`, keyed by
+  embedding identity, is read by
+  `CollectionRegistry#readEmbeddingThroughputOptimum` and written only by
+  `CollectionRegistry#recordEmbeddingThroughputOptima` — per key, inside
+  `flushWithCAS`, so `applyEmbeddingThroughputOptimumWrites`
   (`embedding-throughput-optima.ts`) reconciles each write against the record on
   disk AT COMMIT, not the instance's cache. The tuner already judged its write
   against the record it was seeded with
@@ -94,14 +95,14 @@
   the registry-level `embeddingThroughputOptima` section, keyed by embedding
   identity (`embeddingThroughputOptimumKey`: provider + endpoint set + model).
 
-- **Data migrations advance `RegistryFileV1.revision`, never `version`.**
-  `loadRegistryFile` in every release so far backs up and discards a file whose
-  `version` is not exactly 1, so a bumped `version` makes any older binary still
-  running — a parallel worktree build, a long-running MCP server — move the
-  registry aside and start empty. `mergeRegistryDelta` carries the DISK's
-  revision (a fresh file is born at the latest), so only the migration advances
-  it. An older binary's flush drops the field; the next open re-runs the
-  migration, which then only removes default-equal values.
+- **Data migrations advance the `revision` of `RegistryFileV1`, never
+  `version`.** `loadRegistryFile` in every release so far backs up and discards
+  a file whose `version` is not exactly 1, so a bumped `version` makes any older
+  binary still running — a parallel worktree build, a long-running MCP server —
+  move the registry aside and start empty. `mergeRegistryDelta` carries the
+  DISK's revision (a fresh file is born at the latest), so only the migration
+  advances it. An older binary's flush drops the field; the next open re-runs
+  the migration, which then only removes default-equal values.
 
 - **A recorded `codegraphEnabled` is the project's codegraph decision, both
   values.** `CODEGRAPH_ENABLED` is on by default; replay (`registryStampOf`,
@@ -214,10 +215,14 @@
   `outerEnvForProjectStamp` (`env-replay.ts`) — minus the embedding ENDPOINT
   groups whenever the stamp names another embedding provider or model than the
   ambient env (bd tea-rags-mcp-b91f5): an endpoint serves one model, so the
-  ambient one would send the project's texts to the wrong one. A server spawn
-  env and a shell export are treated alike (bd tea-rags-mcp-fl2q.1.5). A
-  detached process that replays the stamp itself must be handed the
-  already-narrowed env: `buildMcpAutoUpdateTrigger`
+  ambient one would send the project's texts to the wrong one. The same holds
+  for the managed llama-server binding: a stamp carrying the explicit
+  `LLAMA_SERVER_MANAGED` marker drops every ambient endpoint spelling and any
+  ambient provider other than `llama-server`, and a stamp that records a binding
+  owns the marker against an ambient one (bd tea-rags-mcp-t1f10,
+  tea-rags-mcp-irq65). A server spawn env and a shell export are treated alike
+  (bd tea-rags-mcp-fl2q.1.5). A detached process that replays the stamp itself
+  must be handed the already-narrowed env: `buildMcpAutoUpdateTrigger`
   (`bootstrap/auto-update/mcp-hint.ts`) spawns the updater with
   `outerEnvForRegistryEntry(entry, process.env, "live")`. Why: a new non-rebuild
   caller that passes `rebuild`, or a new server-side spawn that lets the child
