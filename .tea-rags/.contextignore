@@ -81,11 +81,16 @@ website/docs/api/prompts.md
 
 # .claude/: only the project CLAUDE.md, rules, skills and their benchmark notes
 # (sub-collection `ai-artifacts`). Worktrees and local files are git-ignored.
+# The default `.claude/**` matches every file below .claude/ directly, so each
+# kept directory needs both its entry (`dir/`) and its contents (`dir/**`).
 .claude/*
 !.claude/CLAUDE.md
 !.claude/rules/
+!.claude/rules/**
 !.claude/skills/
+!.claude/skills/**
 !.claude/.benchmarks/
+!.claude/.benchmarks/**
 .claude/skills/**/*.json
 .claude/**/*.gitignore
 
