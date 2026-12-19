@@ -75,12 +75,15 @@ interface TestScope {
   otherLines: TestScopeLine[]; // non-DSL statements inside body, non-blank, non-claimed
   examples: TestExample[]; // own examples (it/test/specify)
   children: TestScope[]; // nested container scopes; leaf ↔ children.length === 0
+  idName?: string; // id segment when not the display form (`billing` for `namespace :billing`); absent → name
 }
 interface TestExample {
   name: string; // display form of the example call: "it 'returns nil'", "it.skip \"pending\""
   text: string;
   startLine: number;
   endLine: number;
+  idName?: string; // id + chunk-name segment when not the display form (Rake `seed`); absent → name
+  idUnscoped?: boolean; // id = idName alone, outside every enclosing scope (Rake `file` / `rule`)
 }
 interface TestScopeLine {
   text: string;
@@ -250,15 +253,16 @@ chunker).
 ## Reference implementations
 
 - Emission: `src/core/domains/language/kernel/test-scope-chunks.ts`, spec
-  `tests/core/domains/language/kernel/test-scope-chunks.test.ts`. The language
-  hooks below still build their own chunks until their phftd migration lands.
+  `tests/core/domains/language/kernel/test-scope-chunks.test.ts`. A scope
+  chunker that still builds its own `BodyChunkResult`s is pre-kernel code (see
+  "Kernel owns emission"), never a reference.
 - Ruby (on the kernel, bd tea-rags-mcp-99gkm):
   `src/core/domains/language/ruby/chunking/rspec-filter.ts` +
   `src/core/domains/language/ruby/chunking/rspec-scope-chunker.ts` — the
   reference for a hook that reads its AST into `TestScope` and emits nothing
   itself.
-- TypeScript: `hooks/typescript/test-dsl-filter.ts` +
-  `hooks/typescript/test-scope-chunker.ts`
+- TypeScript: `src/core/domains/language/typescript/chunking/test-dsl-filter.ts`
+  - `src/core/domains/language/typescript/chunking/test-scope-chunker.ts`
 - Tests mirror sources: `tests/.../<lang>/test-*.test.ts` (or `rspec-*.test.ts`)
 - End-to-end coverage:
   `tests/core/domains/ingest/pipeline/chunker/tree-sitter-chunker.test.ts`

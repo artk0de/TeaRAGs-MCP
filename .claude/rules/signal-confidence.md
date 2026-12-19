@@ -107,10 +107,12 @@ collection stats at query time:
 ### Validation contract (`validateSignalDependencies`)
 
 For every `pN` referenced by any descriptor's
-`confidence.score.adaptivePercentile` or
-`confidence.label.rules[].whenSupportAtOrBelow`, the **support signal MUST
-declare N** — either `pN` key in `stats.labels` OR number in
-`stats.percentilesToCompute`.
+`confidence.score.adaptivePercentile`,
+`confidence.label.rules[].whenSupportAtOrBelow` or `stats.minSupportPercentile`,
+the **support signal MUST declare N** — either `pN` key in `stats.labels` OR
+number in `stats.percentilesToCompute`. Same for every adaptive `{ percentile }`
+condition in a filter preset: the referenced signal must declare it (filter
+percentiles resolve at search time, no lazy recompute).
 
 `validateSignalDependencies` (in
 `src/core/domains/ingest/infra/collection-stats.ts`) walks all descriptors at
@@ -184,13 +186,15 @@ in-memory stats trigger work; else Map-lookup no-op.
 - Idempotent across reranks — once percentile in stats, next rerank's check
   finds it, skips scroll.
 
-**Wiring (`ExploreOps`).** When stats loaded for a collection:
+**Wiring (`ExploreOps#ensureStats`).** When stats loaded for a collection (or
+the on-disk `revision` moved past what the reranker holds):
 
 ```ts
 this.reranker.setRecomputeService(this.recomputeService);
 this.reranker.setCollectionStats(stats, {
   collectionName,
   payloadFieldKeys: stats.payloadFieldKeys,
+  revision,
 });
 ```
 

@@ -33,10 +33,11 @@ Reading the form:
 
 ## Per-language detection
 
-Same detection logic powers BOTH chunker
-(`chunker/tree-sitter.ts:isStaticMethod`) + codegraph
-(`codegraph/symbols/provider.ts:<lang>NameOf` returning `instanceMethod`). Keep
-lockstep when adding language.
+One detection function powers BOTH chunker + codegraph: `classifyMethod(node)`
+in `primitives/ids/symbolid/classify.ts`, read by the chunker
+(`TreeSitterChunker#buildSymbolId`) and by each `<lang>NameOf`
+(`<lang>/walker/name-of.ts`, returning `methodKind`). Keep lockstep when adding
+language.
 
 | Language        | Instance method                                                              | Class / static method                                               |
 | --------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------- |
@@ -88,13 +89,16 @@ instance even though invoked via `new Class()`.
     `enclosingFactoryScopeNames`, the declarator-bound factory segment the
     chunker adds because that factory is never a chunk container
 - `src/core/domains/ingest/pipeline/chunker/tree-sitter.ts`
-  - `buildSymbolId(name, parentName, isStatic)` — picks `#` vs `.`
-  - `isStaticMethod(node)` — per-language detection dispatched by node type
-- `src/core/domains/trajectory/codegraph/symbols/provider.ts`
-  - `joinSymbol(composed, child, scopeSeparator)` — composes fqName using `#`
-    when `child.instanceMethod === true`, otherwise the language's
-    `scopeSeparator`
-  - `<lang>NameOf(node)` — returns `NamedSymbol` with `instanceMethod` flag
+  - `TreeSitterChunker#buildSymbolId(name, parentName, methodKind, scopeSeparator)`
+    — passes `classifyMethod(node)` to the `SymbolIdComposer`, which picks `#`
+    vs `.`
+- `src/core/domains/language/kernel/collect-symbols.ts`
+  - `joinSymbol(composer, composed, child, scopeSeparator)` — composes fqName
+    via the same `SymbolIdComposer` from `child.methodKind` (`"instance"` → `#`,
+    `"static"` → `.`), otherwise the language's `scopeSeparator`
+- `src/core/domains/language/<lang>/walker/name-of.ts`
+  - `<lang>NameOf(node)` — returns `NamedSymbol` with `methodKind` from
+    `classifyMethod`
 - `src/core/domains/language/<lang>/resolver/<lang>-resolver.ts`
   - For `this.X()` / `super.X()` calls, target id is
     `${enclosingClass}#${call.member}` (instance form). Static dispatch via
@@ -103,11 +107,11 @@ instance even though invoked via `new Class()`.
 ## When you add a new language
 
 1. Add `<lang>NameOf` in `<lang>/walker/name-of.ts` returning
-   `{ name, descendsInto, instanceMethod }`. Set `instanceMethod: true` on the
-   AST node types representing instance method declarations for the language.
-2. Extend `isStaticMethod(node)` in `chunker/tree-sitter.ts` with matching
-   per-language branch — chunker writes Qdrant payload symbolId, MUST agree with
-   codegraph DB.
+   `{ name, descendsInto, methodKind }`, taking `methodKind` from
+   `classifyMethod(node)`.
+2. Extend `classifyMethod(node)` in `primitives/ids/symbolid/classify.ts` with
+   the matching per-language branch — the chunker reads the same function and
+   writes Qdrant payload symbolId, which MUST agree with codegraph DB.
 3. Update `<lang>-resolver.ts` to use `#`/`.` forms when constructing
    intra-class fqNames (mirror `ts-resolver.ts`).
 4. Add row to "Per-language detection" table above.

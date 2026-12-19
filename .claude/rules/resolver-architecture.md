@@ -14,7 +14,7 @@ paths:
 
 Per-language call resolver implements `CallResolver` contract
 (`contracts/types/codegraph.ts`) + mirror `LanguageSymbolResolver`
-(`contracts/types/language.ts`). Both = 5-language seam. Decompose
+(`contracts/types/language.ts`). Both = the per-language seam. Decompose
 responsibilities BEHIND facade — never grow god-class, never change contract to
 decompose.
 
@@ -80,5 +80,5 @@ new entities → get new red-green unit tests.
 Ruby = pilot: `resolveDispatchViaComponents` + `ExternalCallClassifier` /
 `ExternalVocabulary` + `RubyFrameworkVocabulary` / `FRAMEWORKS` /
 `isExternalBareCall` + `RubyExternalVocabulary`. TypeScript (`ts-resolver.ts`,
-identical four-method shape with own `receiverTypeIsBuiltin` external vocab) =
-next migrator.
+same `CallResolver` shape, external check `TSCallResolver#targetsExternalImport`
+not yet behind an `ExternalVocabulary`) = next migrator.

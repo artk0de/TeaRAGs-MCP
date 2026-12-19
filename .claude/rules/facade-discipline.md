@@ -171,9 +171,9 @@ async getIndexMetrics(path: string) {
 ### ✅ Delegate to a query class
 
 ```typescript
+// facade — Ops resolves + guards, then runs the query class
 async getIndexMetrics(path: string): Promise<IndexMetrics> {
-  const { collectionName } = await this.resolveAndGuard(undefined, path);
-  return this.indexMetricsQuery.run(collectionName);
+  return this.exploreOps.getIndexMetrics(path);
 }
 ```
 
@@ -287,11 +287,14 @@ export class SymbolSearchStrategy extends BaseExploreStrategy {
   readonly type = "symbol" as const;
 
   constructor(
-    qdrant: QdrantManager,
-    reranker: Reranker,
+    qdrant: QdrantSearchReader &
+      QdrantPointReader &
+      QdrantPayloadIndexAdmin &
+      QdrantCollectionCatalog,
+    reranker: RerankerPort,
     payloadSignals: PayloadSignalDescriptor[],
     essentialKeys: string[],
-    private readonly registry: TrajectoryRegistry,
+    private readonly registry: TrajectoryFilterBuilder,
     private readonly input: SymbolSearchInput,
   ) {
     super(qdrant, reranker, payloadSignals, essentialKeys);
@@ -380,13 +383,10 @@ internals from facade body.
 ```typescript
 // api/internal/ops/indexing-ops.ts
 export class IndexingOps {
-  constructor(
-    private readonly qdrant: QdrantManager,
-    private readonly indexing: IndexPipeline,
-    private readonly reindex: ReindexPipeline,
-    private readonly enrichment: EnrichmentCoordinator,
-    /* ... */
-  ) {}
+  constructor(deps: IndexingOpsDeps) {
+    // deps.qdrant, deps.indexing (IndexPipeline), deps.reindex
+    // (ReindexPipeline), deps.enrichment (EnrichmentCoordinator), ...
+  }
   async run(path, options, cb): Promise<IndexStats> {
     /* branching here */
   }
@@ -436,7 +436,9 @@ Before writing method in facade, run checklist:
 2. **Create the class file** in the correct location (this is where the work
    goes).
 3. **Wire via deps.** Add the field to `ExploreFacadeDeps` / `IngestFacadeDeps`,
-   pass from `createComposition()` in `api/internal/composition.ts`.
+   pass it where the facade is constructed — `createExploreSection` /
+   `createIngestFacade` in `src/bootstrap/factory.ts` (trajectory-derived pieces
+   come from `createComposition()` in `api/internal/composition.ts`).
 4. **Facade method last.** Only once the class exists do you write the facade
    method — and it should be a dispatcher that fits the size budget.
 5. **Update `App` interface** in `api/public/app.ts` and wire in `createApp()` —
