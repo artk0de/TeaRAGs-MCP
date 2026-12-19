@@ -158,8 +158,11 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
       fileContentHashes,
       fileContentHashesComplete: mapComplete,
       readFile: (relPath) => this.deps.readProjectFile(projectRoot, relPath),
+      isDocFile: (relPath) => DOC_FILE.test(relPath),
+      docFilePaths: listedChildFiles,
     });
     targets.refreshChangedFiles();
+    targets.refreshDirectories();
     if (!fullRebuild && !fingerprintMoved && contentDirty.length === 0 && deleted.length === 0) {
       await this.writeTargetHashes(graphDb, targets);
       this.emitTiming({ status: "fresh", docsScanned: docs.length, totalMs: this.now() - t0 });

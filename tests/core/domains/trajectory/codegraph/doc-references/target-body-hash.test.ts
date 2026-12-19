@@ -12,6 +12,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { SymbolDefinition } from "../../../../../../src/core/contracts/types/codegraph.js";
+import { directoryMembershipHash } from "../../../../../../src/core/domains/trajectory/codegraph/doc-references/directory-membership.js";
 import {
   DocTargetHashes,
   isDocDriftFileTarget,
@@ -217,5 +218,102 @@ describe("DocTargetHashes", () => {
     table.hashOf(fileKey("src/b.ts"));
     expect(table.takeWrite().rows).toHaveLength(1);
     expect(table.takeWrite()).toEqual({ rows: [], removedKeys: [] });
+  });
+});
+
+describe("DocTargetHashes — directory targets (bd tea-rags-mcp-bwilt)", () => {
+  const dirKey = (relPath: string): string => encodeDocTargetKey({ kind: "directory", relPath });
+  const isDocFile = (relPath: string): boolean => /\.mdx?$/iu.test(relPath);
+
+  function directoryTable(opts: {
+    stored?: Map<string, string>;
+    files: readonly string[];
+    complete?: boolean;
+    docFilePaths?: readonly string[];
+    symbols?: SymbolDefinition[];
+  }): DocTargetHashes {
+    return new DocTargetHashes({
+      stored: opts.stored ?? new Map(),
+      symbols: opts.symbols ?? [],
+      fileContentHashes: new Map(opts.files.map((relPath) => [relPath, `h:${relPath}`])),
+      fileContentHashesComplete: opts.complete ?? true,
+      readFile: () => undefined,
+      isDocFile,
+      docFilePaths: opts.docFilePaths ?? [],
+    });
+  }
+  const membershipOf = (dir: string, filePaths: readonly string[], symbols: SymbolDefinition[] = []): string =>
+    directoryMembershipHash(dir, { filePaths, symbols, isDocFile }) ?? "no membership";
+
+  it("complete map, file added under a cited directory: the stored hash moves and takeWrite carries it", () => {
+    const stored = new Map([[dirKey("pkg"), membershipOf("pkg", ["pkg/a.ts"])]]);
+    const table = directoryTable({ stored, files: ["pkg/a.ts", "pkg/new.ts"] });
+    table.refreshDirectories();
+    const moved = membershipOf("pkg", ["pkg/a.ts", "pkg/new.ts"]);
+    expect(moved).not.toBe(stored.get(dirKey("pkg")));
+    expect(table.takeWrite()).toEqual({ rows: [{ targetKey: dirKey("pkg"), targetHash: moved }], removedKeys: [] });
+    expect(table.hashOf(dirKey("pkg"))).toBe(moved);
+  });
+
+  it("an unchanged membership on a complete map writes nothing", () => {
+    const stored = new Map([[dirKey("pkg"), membershipOf("pkg", ["pkg/a.ts"])]]);
+    const table = directoryTable({ stored, files: ["pkg/a.ts"] });
+    table.refreshDirectories();
+    expect(table.takeWrite()).toEqual({ rows: [], removedKeys: [] });
+  });
+
+  it("incomplete map: the stored hash is untouched, with no write and no removal", () => {
+    const stored = new Map([[dirKey("pkg"), "stored-hash"]]);
+    const table = directoryTable({ stored, files: ["pkg/a.ts", "pkg/new.ts"], complete: false });
+    table.refreshDirectories();
+    expect(table.takeWrite()).toEqual({ rows: [], removedKeys: [] });
+    expect(table.hashOf(dirKey("pkg"))).toBe("stored-hash");
+  });
+
+  it("first citation on an incomplete map: hashOf is undefined and nothing is written", () => {
+    const table = directoryTable({ files: ["pkg/a.ts"], complete: false });
+    expect(table.hashOf(dirKey("pkg"))).toBeUndefined();
+    expect(table.takeWrite()).toEqual({ rows: [], removedKeys: [] });
+  });
+
+  it("the next complete run: the key gets a hash, and no file\\0<dir> companion is written", () => {
+    const table = directoryTable({ files: ["pkg/a.ts"] });
+    const hash = membershipOf("pkg", ["pkg/a.ts"]);
+    expect(table.hashOf(dirKey("pkg"))).toBe(hash);
+    expect(table.takeWrite()).toEqual({ rows: [{ targetKey: dirKey("pkg"), targetHash: hash }], removedKeys: [] });
+  });
+
+  it("gone directory: no known file at any depth on a complete map removes the key", () => {
+    const stored = new Map([[dirKey("pkg"), "stored-hash"]]);
+    const table = directoryTable({ stored, files: ["src/other.ts"] });
+    table.refreshDirectories();
+    expect(table.takeWrite()).toEqual({ rows: [], removedKeys: [dirKey("pkg")] });
+    expect(table.hashOf(dirKey("pkg"))).toBeUndefined();
+  });
+
+  it("a directory holding only subdirectories is kept", () => {
+    const stored = new Map([[dirKey("pkg"), "stored-hash"]]);
+    const table = directoryTable({ stored, files: ["pkg/sub/deep.ts"] });
+    table.refreshDirectories();
+    expect(table.takeWrite()).toEqual({
+      rows: [{ targetKey: dirKey("pkg"), targetHash: membershipOf("pkg", ["pkg/sub/deep.ts"]) }],
+      removedKeys: [],
+    });
+  });
+
+  it("membership spans the content-hash map, the sub-collection docs and the symbol rows' files", () => {
+    const symbols = [def("Only", "pkg/symbol-only.ts")];
+    const table = directoryTable({ files: ["pkg/a.ts"], docFilePaths: ["pkg/README.md"], symbols });
+    expect(table.hashOf(dirKey("pkg"))).toBe(
+      membershipOf("pkg", ["pkg/a.ts", "pkg/README.md", "pkg/symbol-only.ts"], symbols),
+    );
+  });
+
+  it("refreshChangedFiles leaves directory keys alone", () => {
+    const stored = new Map([[dirKey("pkg"), "stored-hash"]]);
+    const table = directoryTable({ stored, files: ["pkg/a.ts", "pkg/new.ts"] });
+    table.refreshChangedFiles();
+    expect(table.takeWrite()).toEqual({ rows: [], removedKeys: [] });
+    expect(table.hashOf(dirKey("pkg"))).toBe("stored-hash");
   });
 });
