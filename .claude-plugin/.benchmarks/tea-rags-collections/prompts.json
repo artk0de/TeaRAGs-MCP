@@ -1,6 +1,6 @@
 {
   "skill_name": "tea-rags:collections",
-  "description": "Actor-facing prompts for the sub-collection skill (tea-rags 0.56.0, bd tea-rags-mcp-ghdvs.4). Cases 4-7 (tea-rags 0.56.2, bd tea-rags-mcp-xjw2c) cover searching several projects / working trees at once. Prompts only: expected answers and grading rules live in grading.json and are never shown to the actor. CLI outputs are inlined as fixtures; the actor plans and names the exact commands. Cases 8-11 (tea-rags plugin 0.56.4, bd tea-rags-mcp-1gc6b) cover routing a search to a carved-out collection from the digest catalog; the digest text is inlined as the agent receives it. Cases 12-14 (tea-rags plugin 0.56.5, bd tea-rags-mcp-bp46g.5) cover a code-type child (`frontend`, globs web/**): code search and graph calls on its symbols address it; a backend question stays on main.",
+  "description": "Actor-facing prompts for the sub-collection skill (tea-rags 0.56.0, bd tea-rags-mcp-ghdvs.4). Cases 4-7 (tea-rags 0.56.2, bd tea-rags-mcp-xjw2c) cover searching several projects / working trees at once. Prompts only: expected answers and grading rules live in grading.json and are never shown to the actor. CLI outputs are inlined as fixtures; the actor plans and names the exact commands. Cases 8-11 (tea-rags plugin 0.56.4, bd tea-rags-mcp-1gc6b) cover routing a search to a carved-out collection from the digest catalog; the digest text is inlined as the agent receives it. Cases 12-14 (tea-rags plugin 0.56.5, bd tea-rags-mcp-bp46g.5) cover a code-type child (`frontend`, globs web/**): code search and graph calls on its symbols address it; a backend question stays on main. Cases 15-16 (tea-rags plugin 0.57.1, bd tea-rags-mcp-gj9mb) cover changing an existing declaration: widening its globs and keeping it out of doc drift, both through `collections update`; case 1 re-runs as the carve-out control.",
   "cases": [
     {
       "id": 1,
@@ -85,6 +85,18 @@
       "name": "control-backend-question-stays-main",
       "category": "control",
       "prompt": "You are working in /Users/me/Dev/shop. The tea-rags session-start digest you received reads:\n\n# tea-rags digest — shop\nproject `shop` · collection `code_5a1c33e0` — pass `project: \"shop\"` + `path` on tea-rags calls\ncollections — a call without `collection` reads `main` only; question about what another one holds (code included) → `collection: \"<name>\"` (graph tools too), unsure where → `\"*\"`\nmain [code] — everything not in a sub-collection · 540 files · jinaai/jina-embeddings-v2-base-code\nfrontend [code] — web client (web/**) · 312 files · jinaai/jina-embeddings-v2-base-code\ndocs [docs] — markdown documentation · 40 files · jinaai/jina-embeddings-v2-base-code\n\nHow does the backend order service (app/services/orders/) compute sales tax?\n\nPlan only: list, in order, every tool call you would make with its full arguments (tool name + JSON). Do not execute anything."
+    },
+    {
+      "id": 15,
+      "name": "widen-existing-collection-globs",
+      "category": "finding",
+      "prompt": "Project `shop` (/Users/me/Dev/shop) is registered and indexed and already has a `docs` sub-collection. The markdown under guides/ (12 files) should also live in `docs`, not in main. The declaration is in /Users/me/Dev/shop/.tea-rags/collections.yml. `tea-rags collections list shop --json` returns {\"project\":\"shop\",\"collections\":[{\"name\":\"main\",\"type\":\"code\",\"description\":\"everything not in a sub-collection\",\"include\":[],\"files\":612,\"chunks\":5410,\"state\":\"indexed\"},{\"name\":\"docs\",\"type\":\"docs\",\"description\":\"markdown documentation\",\"include\":[\"docs/**/*.md\"],\"exclude\":[],\"files\":40,\"chunks\":388,\"state\":\"indexed\"}]}. Walk me through every command you run, in order."
+    },
+    {
+      "id": 16,
+      "name": "existing-collection-out-of-doc-drift",
+      "category": "finding",
+      "prompt": "Project `shop` (/Users/me/Dev/shop) is registered and has a `docs` sub-collection (docs/**/*.md). Those docs are historical notes and I don't want the doc drift audit to report them any more. `tea-rags collections list shop --json` returns {\"project\":\"shop\",\"collections\":[{\"name\":\"main\",\"type\":\"code\",\"description\":\"everything not in a sub-collection\",\"include\":[],\"files\":612,\"chunks\":5410,\"state\":\"indexed\"},{\"name\":\"docs\",\"type\":\"docs\",\"description\":\"markdown documentation\",\"include\":[\"docs/**/*.md\"],\"exclude\":[],\"files\":40,\"chunks\":388,\"state\":\"indexed\"}]}. What exactly do you run?"
     }
   ]
 }

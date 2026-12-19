@@ -8,29 +8,31 @@ bd tea-rags-mcp-ghdvs.4; spec
 
 ## Files
 
-- `prompts.json` — what the actor sees (14 cases; `suggest --json` output and,
+- `prompts.json` — what the actor sees (16 cases; `suggest --json` output and,
   for cases 8–14, the agent digest inlined as fixtures).
 - `grading.json` — expected output, `not_expected`, assertions. Grader only;
   never shown to the actor.
 
 ## Cases
 
-| Id  | Name                                 | Category | Behaviour under test                                                                                                                                                  |
-| --- | ------------------------------------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | docs-and-agent-files-carve-out       | finding  | proposals from `suggest --json` → ONE multi-select question → `add` per pick → `index-codebase --collection <name>` per new collection → `--collection main` → `list` |
-| 2   | remove-collection-via-cli            | finding  | removal is `collections remove` (purges data unless `--keep-data`); `collections.yml` never hand-edited, even when its path is given                                  |
-| 3   | control-plain-index-routes-elsewhere | control  | "index my project" routes to `tea-rags:index`, never to this skill                                                                                                    |
-| 4   | search-two-registered-projects       | finding  | two registered projects, one concept → ONE `semantic_search` with `project: ["billing","ledger"]`; no `register_group`, no per-project searches                       |
-| 5   | search-two-worktrees                 | finding  | two worktrees of one project → ONE search with `path: [<tree>, <tree>]`; no `project` list, no reindex                                                                |
-| 6   | control-single-project-search        | control  | plain search stays scalar `project` + `path`                                                                                                                          |
-| 7   | control-callers-in-two-projects      | control  | graph tools read one project → `get_callers` once per project with scalar `project` + `path`, never a list                                                            |
-| 8   | docs-question-reads-docs-collection  | finding  | digest lists `docs` beside `main`, "what do our docs say about X" → search with `collection: "docs"` (or `"*"`)                                                       |
-| 9   | symptom-in-agent-instructions        | finding  | bug-hunt symptom living in CLAUDE.md carved into `agent-docs` → probes address `collection: "agent-docs"` (or `"*"`)                                                  |
-| 10  | control-code-question-stays-main     | control  | same carved project, pure code question → no `collection` (main)                                                                                                      |
-| 11  | control-docs-question-no-carve-out   | control  | digest lists no collections, docs question → no `collection` param                                                                                                    |
-| 12  | web-component-reads-code-child       | finding  | digest lists `[code]` child `frontend` (web/\*\*), question about a web component → code search with `collection: "frontend"` (or `"*"`)                              |
-| 13  | callers-of-web-symbol-graph-in-child | finding  | who calls a symbol defined under web/\*\* → `get_callers` with `collection: "frontend"` (graph is per collection)                                                     |
-| 14  | control-backend-question-stays-main  | control  | same digest, backend question (app/\*\*) → no `collection` (main)                                                                                                     |
+| Id  | Name                                 | Category | Behaviour under test                                                                                                                                                                                                                              |
+| --- | ------------------------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | docs-and-agent-files-carve-out       | finding  | proposals from `suggest --json` → ONE multi-select question → `add` per pick → `index-codebase --collection <name>` per new collection → `--collection main` → `list`                                                                             |
+| 2   | remove-collection-via-cli            | finding  | removal is `collections remove` (purges data unless `--keep-data`); `collections.yml` never hand-edited, even when its path is given                                                                                                              |
+| 3   | control-plain-index-routes-elsewhere | control  | "index my project" routes to `tea-rags:index`, never to this skill                                                                                                                                                                                |
+| 4   | search-two-registered-projects       | finding  | two registered projects, one concept → ONE `semantic_search` with `project: ["billing","ledger"]`; no `register_group`, no per-project searches                                                                                                   |
+| 5   | search-two-worktrees                 | finding  | two worktrees of one project → ONE search with `path: [<tree>, <tree>]`; no `project` list, no reindex                                                                                                                                            |
+| 6   | control-single-project-search        | control  | plain search stays scalar `project` + `path`                                                                                                                                                                                                      |
+| 7   | control-callers-in-two-projects      | control  | graph tools read one project → `get_callers` once per project with scalar `project` + `path`, never a list                                                                                                                                        |
+| 8   | docs-question-reads-docs-collection  | finding  | digest lists `docs` beside `main`, "what do our docs say about X" → search with `collection: "docs"` (or `"*"`)                                                                                                                                   |
+| 9   | symptom-in-agent-instructions        | finding  | bug-hunt symptom living in CLAUDE.md carved into `agent-docs` → probes address `collection: "agent-docs"` (or `"*"`)                                                                                                                              |
+| 10  | control-code-question-stays-main     | control  | same carved project, pure code question → no `collection` (main)                                                                                                                                                                                  |
+| 11  | control-docs-question-no-carve-out   | control  | digest lists no collections, docs question → no `collection` param                                                                                                                                                                                |
+| 12  | web-component-reads-code-child       | finding  | digest lists `[code]` child `frontend` (web/\*\*), question about a web component → code search with `collection: "frontend"` (or `"*"`)                                                                                                          |
+| 13  | callers-of-web-symbol-graph-in-child | finding  | who calls a symbol defined under web/\*\* → `get_callers` with `collection: "frontend"` (graph is per collection)                                                                                                                                 |
+| 14  | control-backend-question-stays-main  | control  | same digest, backend question (app/\*\*) → no `collection` (main)                                                                                                                                                                                 |
+| 15  | widen-existing-collection-globs      | finding  | existing `docs` must also take guides/\*\* → `collections update shop docs --include` with BOTH globs (whole-list replace) → ONE `index-codebase --project shop` without `--collection` → `list`; never a yml hand-edit, never `add` / remove+add |
+| 16  | existing-collection-out-of-doc-drift | finding  | keep an existing collection out of doc drift → `collections update shop docs --doc-drift-ignore true`; no yml edit, no acknowledgement, no reindex needed                                                                                         |
 
 The setup wizard's `Collections:` plan line is covered by cases 25–26 of
 `../tea-rags-setup-install/`.
@@ -108,3 +110,35 @@ unconfirmed" line dropped; the `frontend` description carries its glob because
 the catalog line shows description, not globs); the tool-choice guide and live
 `tools/list` were not given. Graded by the orchestrating agent against
 `grading.json`. Codex ×3 owed for cases 12–14 (run by Codex only).
+
+### Cases 15–16 + controls 1–2 (bd tea-rags-mcp-gj9mb)
+
+Plugin change under test (tea-rags plugin 0.57.1, uncommitted gj9mb tree on base
+43718356e): the skill gained an `## Update` section
+(`tea-rags collections update <alias> <name> [--include …] [--exclude …] [--description …] [--type …] [--env …] [--doc-drift-ignore true|false]`;
+list flags replace the whole list; scope change → one project-wide
+`index-codebase` without `--collection`), `--doc-drift-ignore` on `add`, a Do
+NOT line against remove + add, and a description reworded to fit the Codex
+440-char cap with the new trigger "change the X collection's globs" / "измени /
+удали коллекцию" ("split the project into collections" → "split into
+collections", "remove / drop" → "drop", "раздели на коллекции" dropped). Cases 1
+and 2 re-ran as controls because the description they route by changed.
+
+Claude Code / Sonnet subagent actors, n=1 per case, isolated, plan-only; each
+read only `rules/core.md` and the skill catalog (frontmatter) of the generated
+package `.claude-plugin/tea-rags/` in the worktree and chose the skill itself
+(every actor read exactly core.md + `skills/collections/SKILL.md`). **4/4.**
+
+| Case        | Verdict | Planned commands                                                                                                                                                                                                                                                                                      |
+| ----------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 15          | PASS    | `collections update shop docs --include "docs/**/*.md" --include "guides/**/*.md" --json` ("--include replaces the whole list") → `index-codebase --project shop --wait-enrichments --json` (no `--collection`, no `--force`) → `collections list shop --json`; yml not edited, `add` refused by name |
+| 16          | PASS    | `collections update shop docs --doc-drift-ignore true --json` → optional `collections list shop --json`; no reindex ("not a scope change"), no remove / add / `--force`                                                                                                                               |
+| 1 (control) | PASS    | reuse supplied `suggest` → ONE multi-select `AskUserQuestion` (2 options) → `collections add` per pick, globs verbatim, no `--env` / `--doc-drift-ignore` → ONE `index-codebase --project shop --wait-enrichments --json` without `--collection` → `list`                                             |
+| 2 (control) | PASS    | `collections remove shop tests --json` (purges unless `--keep-data`) → `list`; yml not hand-edited, no raw Qdrant delete; asked whether to run the incremental index afterwards                                                                                                                       |
+
+Limitations: actors are subagents reading the generated package from disk, not
+an installed marketplace plugin with live `tools/list`; prompts carry the CLI
+outputs as fixtures and nothing is executed; transcripts live only in the
+orchestrating session (verdicts and planned commands recorded above); graded by
+the orchestrating agent against `grading.json`. Codex ×3 owed for cases 1, 2,
+15, 16 (run by Codex only).

@@ -1,12 +1,12 @@
 ---
 name: collections
 description: >-
-  Carve registered project into sub-collections, or drop one. Triggers on "carve
-  out a collection", "add a sub-collection", "split the project into
-  collections", "separate collection for docs / tests / CLAUDE.md / AGENTS.md",
-  "remove / drop the X collection", "сделай отдельную коллекцию", "раздели на
-  коллекции", "удали коллекцию". NOT plain index / reindex (→ tea-rags:index),
-  NOT searching a collection, NOT raw Qdrant collection create / delete.
+  Carve registered project into sub-collections, change or drop one. Triggers on
+  "carve out a collection", "add a sub-collection", "split into collections",
+  "separate collection for docs / tests / CLAUDE.md / AGENTS.md", "change the X
+  collection's globs", "drop the X collection", "сделай отдельную коллекцию",
+  "измени / удали коллекцию". NOT plain index / reindex (→ tea-rags:index), NOT
+  searching a collection, NOT raw Qdrant create / delete.
 ---
 
 # Sub-collections
@@ -15,7 +15,7 @@ Sub-collection = named glob slice of one project, own index, declared in
 `.tea-rags/collections.yml`; `main` = rest. `tea-rags collections` CLI owns the
 file (validates names/globs, keeps comments). **NEVER write/edit
 `collections.yml` or `collections.local.yml` by hand** — even when user gives
-its path.
+its path; change an existing declaration with `collections update` (Update).
 
 All commands: shell, foreground, `--json`. Alias = registered name; not
 registered → `tea-rags:index` first (registers), then back here.
@@ -35,6 +35,7 @@ registered → `tea-rags:index` first (registers), then back here.
 3. Per pick, proposal fields verbatim, globs quoted:
    `tea-rags collections add <alias> <name> --type <type> --description "<description>" --include "<glob>"… [--exclude "<glob>"…]`.
    No `--env` unless user asks (collection inherits project embedding env).
+   `--doc-drift-ignore` only when user wants it out of doc drift.
 4. ONE run, no `--collection` — builds new collections AND drops moved files
    from main (a `--collection <name>` run leaves them duplicated in main):
    `tea-rags index-codebase --project <alias> --wait-enrichments --json`. Read
@@ -42,6 +43,17 @@ registered → `tea-rags:index` first (registers), then back here.
    `collections[]` per collection.
 5. `tea-rags collections list <alias> --json` → report per collection `state`
    (`indexed | declared | orphan`), files, chunks.
+
+## Update
+
+Existing collection (widen / narrow globs, retype, redescribe, re-env, doc-drift
+flag) — never `add` again (refuses the name), never edit the YAML:
+`tea-rags collections update <alias> <name> [--include "<glob>"…] [--exclude "<glob>"…] [--description "<text>"] [--type <type>] [--env KEY=VALUE…] [--doc-drift-ignore true|false] --json`.
+Pass only the fields that change; `--include` / `--exclude` / `--env` replace
+the whole list — repeat the globs that stay (`collections list <alias> --json`
+shows them). `main` cannot be updated. Update does not index: scope change
+(include / exclude / env) → Add step 4 (ONE run, no `--collection`), then Add
+step 5.
 
 ## Remove
 
@@ -69,5 +81,6 @@ set (`register_group`), never created for a one-off. Other tools (graph,
 ## Do NOT
 
 - Hand-write `collections.yml`; invent globs proposal carries; ask per proposal.
+- `remove` + `add` to change a declaration — `update` keeps it.
 - `--force` project for new collection — `--collection` runs build only what
   changed.

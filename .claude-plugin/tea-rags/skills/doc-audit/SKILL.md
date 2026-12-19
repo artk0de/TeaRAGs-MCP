@@ -4,8 +4,8 @@ description: >-
   Audit docs against the code they cite — sections whose cited code changed
   since last check, broken references. Triggers on "audit docs", "check
   documentation is up to date", "are the docs still accurate", "stale docs",
-  "doc drift", "проверь документацию на актуальность", "устарела ли
-  документация". NOT "which docs cite / mention X" (→ get_callers
+  "doc drift", "drop a doc from drift", "проверь документацию на актуальность",
+  "устарела ли документация". NOT "which docs cite / mention X" (→ get_callers
   includeDocReferences), NOT a diff review (→ review_changes).
 argument-hint: "[pathPattern]"
 ---
@@ -30,9 +30,14 @@ target bodies; it claims "section still holds".
    review_docs(project, path, pathPattern?, limit: 20, offset: 0)
    ```
 
-   Archive (`docs/superpowers/plans|specs/**`) excluded by default; never pass
-   `includeArchive` unless user asks for archive. Zero rows every kind → report
-   "docs current", stop.
+   Archive (`docs/superpowers/plans|specs/**`, `.claude-plugin/.benchmarks/**`)
+   excluded by default; never pass `includeArchive` unless user asks for
+   archive. Ignored docs never appear: user wants a doc out of drift → add its
+   glob to `docDrift.ignore` in `.tea-rags/config.yml` (read at query time, no
+   reindex), or for a whole collection
+   `tea-rags collections update <alias> <name> --doc-drift-ignore true` (website
+   `/usage/advanced/doc-drift`) — never ack it away. Zero rows every kind →
+   report "docs current", stop.
 
 2. **Read** — per dirty row, ONE batch: doc + every `changedTargets` entry
    (`symbolId`, else `relPath`):
@@ -62,8 +67,11 @@ target bodies; it claims "section still holds".
    (`find_symbol(metaOnly: true)` confirms it exists) or remove the mention.
    `unlinked` = report-only.
 
-5. **Next page** — any kind `truncated: true` → same `review_docs` call with
-   `offset += limit`, back to step 2. Stop when no kind truncated.
+5. **Next page** — per kind with `truncated: true`: same `review_docs` call,
+   `kinds: [<that kind>]`, `offset: <that kind's nextOffset>` — never
+   `offset += limit`: a budget-trimmed page keeps fewer than `limit` rows, so
+   `+= limit` skips the withheld ones. Back to step 2. Stop when no kind
+   truncated.
 
 ## Output
 
@@ -83,3 +91,5 @@ UNLINKED <docRelPath> › <headingPath> (report-only)
   `get_callers(includeDocReferences: true)`
 - Mid-change commit gate → `review_changes` `docReferences`, not this skill
 - Stopped at page 1 while `truncated` → step 5
+- Paged by `offset += limit` → withheld rows skipped; use the kind's
+  `nextOffset`

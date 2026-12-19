@@ -108,17 +108,17 @@ uncommitted edits, or once `changedFiles` > 0 — no consent (drift `Run:` with
 
 From request / in-progress feature identify:
 
-| Element                                           | Example                                                     |
-| ------------------------------------------------- | ----------------------------------------------------------- |
-| **Subject under test (SUT)** — symbol or behavior | `ChunkGrouper.group()`, "parallel subagent dispatch"        |
-| **Implementation path (optional)**                | `src/core/domains/ingest/pipeline/chunker/chunk-grouper.ts` |
-| **Expected test scope**                           | unit / integration / e2e                                    |
-| **Mocking needs**                                 | filesystem? tree-sitter? qdrant client?                     |
+| Element                                           | Example                                                  |
+| ------------------------------------------------- | -------------------------------------------------------- |
+| **Subject under test (SUT)** — symbol or behavior | `CodeChunkGrouper.group()`, "parallel subagent dispatch" |
+| **Implementation path (optional)**                | `src/core/domains/explore/chunk-grouping/code.ts`        |
+| **Expected test scope**                           | unit / integration / e2e                                 |
+| **Mocking needs**                                 | filesystem? tree-sitter? qdrant client?                  |
 
 Compose:
 
-- `intent`: concise sentence (e.g. "ChunkGrouper groups overlapping chunks by
-  startLine")
+- `intent`: concise sentence (e.g. "CodeChunkGrouper groups a class chunk with
+  its member chunks into one outline")
 - `pathHint`: optional pathPattern for test area (from implementation path).
   Target language has no sibling tests there (Ruby file in TS-tested project) →
   NO `pathHint` — search whole corpus, then state the outcome: 0 → fallback

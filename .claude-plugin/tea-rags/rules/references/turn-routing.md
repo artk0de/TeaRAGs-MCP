@@ -6,10 +6,12 @@ first `postToolUse` delivers). Benchmarks showed tea-rags use collapsing after
 ~14 questions of one session while the SessionStart core stayed in context: a
 short restatement at each turn keeps the routing current.
 
-Single source: the generators copy the block below into each harness
-(`scripts/turn-routing.txt`, harness dialect). Keep it ≤ 400 bytes — the test
-`tests/hooks/turn-routing.test.sh` pins it — and keep it a restatement of
-`rules/core.md` routing, never a new rule.
+Single source: the generators render the block below, in harness dialect, into
+each non-Claude package's `scripts/turn-routing.txt` (e.g.
+`harness/codex/tea-rags/scripts/turn-routing.txt`); Claude Code reads it from
+this file. Keep it ≤ 400 bytes — the test `tests/hooks/turn-routing.test.sh`
+pins it — and keep it a restatement of `rules/core.md` routing, never a new
+rule.
 
 ## The block to inject
 

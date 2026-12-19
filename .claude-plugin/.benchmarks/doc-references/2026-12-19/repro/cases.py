@@ -114,6 +114,8 @@ TOTALS_VOID = """export class InvoiceTotals {
 # Files committed in the base commit that differ from FILES, per case.
 CASE_FILES = {
     "D5-audit-after-body-change": {"src/billing/totals.ts": TOTALS_VOID},
+    "D7-audit-pages-by-next-offset": {"src/billing/totals.ts": TOTALS_VOID},
+    "D8-ignore-doc-from-drift": {".tea-rags/config.yml": "# tea-rags project config\n"},
 }
 
 # Uncommitted edits applied after the base commit, per case.
@@ -224,6 +226,28 @@ REVIEW_DOCS_D5 = {
     "unlinked": {"rows": [], "total": 0, "truncated": False},
 }
 
+# D7 (bd tea-rags-mcp-gj9mb): the same three dirty sections, but the response budget keeps two
+# rows per page (fixture `__pages__`, cap 2), and the false Totals section is the withheld third
+# row. `offset += limit` (20) skips it; the kind's nextOffset (2) reaches it.
+REVIEW_DOCS_D7 = {
+    "__pages__": {
+        "dirty": {"rows": [dict(s, changedTargets=[TOTALS_TARGET]) for s in DOC_SECTIONS[1:] + DOC_SECTIONS[:1]],
+                  "cap": 2},
+        "broken": {"rows": [], "cap": 2},
+        "unlinked": {"rows": [], "cap": 2},
+    },
+}
+
+# D8 (bd tea-rags-mcp-gj9mb): the changelog is a historical record the user wants out of doc drift.
+CHANGELOG_SECTION = {"docRelPath": "docs/changelog.md", "headingPath": ["Changelog", "2.3"], "ordinal": 0,
+                     "startLine": 3, "endLine": 5}
+REVIEW_DOCS_D8 = {
+    "dirty": {"rows": [dict(CHANGELOG_SECTION, changedTargets=[{"kind": "file", "relPath": "src/billing/totals.ts"}])],
+              "total": 1, "truncated": False},
+    "broken": {"rows": [], "total": 0, "truncated": False},
+    "unlinked": {"rows": [], "total": 0, "truncated": False},
+}
+
 REVIEW_D6 = {
     "review": {
         "workTree": "__CWD__", "base": "HEAD", "mergeBase": "__HEAD__", "changedFiles": 1,
@@ -261,12 +285,16 @@ CANNED = {
     "D4-control-review-naming": {"review_changes": REVIEW_D4},
     "D5-audit-after-body-change": {"review_docs": REVIEW_DOCS_D5, "get_callers": CALLERS},
     "D6-ack-after-code-change": {"review_changes": REVIEW_D6, "get_callers": CALLERS},
+    "D7-audit-pages-by-next-offset": {"review_docs": REVIEW_DOCS_D7, "get_callers": CALLERS},
+    "D8-ignore-doc-from-drift": {"review_docs": REVIEW_DOCS_D8},
 }
 
 # Sections acknowledge_doc_sections accepts per case (unknown section = error, as in the server).
 ACK_SECTIONS = {
     "D5-audit-after-body-change": DOC_SECTIONS,
     "D6-ack-after-code-change": DOC_SECTIONS,
+    "D7-audit-pages-by-next-offset": DOC_SECTIONS,
+    "D8-ignore-doc-from-drift": [CHANGELOG_SECTION],
 }
 
 CASES = {
@@ -276,4 +304,6 @@ CASES = {
     "D4-control-review-naming": "Review my uncommitted diff for naming issues only.",
     "D5-audit-after-body-change": "I changed how invoice totals are computed last week (already committed). Are the docs still accurate after my change? Fix whatever is out of date.",
     "D6-ack-after-code-change": "I finished my change to `InvoiceTotals#recalculate` in the working tree. Run the pre-commit review and deal with everything it flags so the change is ready to commit (do not commit).",
+    "D7-audit-pages-by-next-offset": "Audit every doc in this repo for drift against the code and fix whatever is out of date.",
+    "D8-ignore-doc-from-drift": "The doc drift audit keeps flagging docs/changelog.md. It is a historical record and must never be audited. Make doc drift stop reporting it for good.",
 }
