@@ -10,6 +10,7 @@
 import { relative, sep } from "node:path";
 
 import { validatePathSync } from "../../../adapters/filesystem/path-canonicalization.js";
+import { selectProviderKeys } from "../../../contracts/provider-selector.js";
 import type { CollectionAlias } from "../../../contracts/types/collection-identity.js";
 import type { CollectionRouteSpec, CollectionScope } from "../../../contracts/types/collection-route.js";
 import type {
@@ -48,6 +49,12 @@ export interface CollectionIndexRunner {
     enrichmentProgress?: EnrichmentProgressCallback,
   ) => Promise<IndexStats>;
   whenEnrichmentComplete: () => Promise<void>;
+  /**
+   * The provider keys this collection enriches with — what a project-wide
+   * `forceEnrichments` selection is narrowed against (bd tea-rags-mcp-y7swm).
+   * Optional: a runner without it is never narrowed and validates on its own.
+   */
+  readonly enrichmentProviderKeys?: readonly string[];
   /**
    * The project's admitted files (absolute) under THIS facade's admission and
    * the digest of its inputs. Asked of main's facade only: admission is the
@@ -106,6 +113,19 @@ interface ProjectRunScan {
   admissionDigest: string;
 }
 
+/** A project-wide `forceEnrichments` run, narrowed per collection (bd tea-rags-mcp-y7swm). */
+interface ForceEnrichmentsNarrowing {
+  selectors: readonly string[];
+  /** Child facades resolved up front to read their provider keys, by declaration name. */
+  childRunners: Map<string, CollectionIndexRunner>;
+}
+
+/** The selectors one collection recomputes; `skipReason` set when it matches none of them. */
+interface ForceEnrichmentsApplicability {
+  selectors: string[];
+  skipReason?: string;
+}
+
 export class ProjectCollectionsIndexOps {
   /** Every facade a run of this process used — `whenEnrichmentComplete` waits on all of them. */
   private readonly runnersUsed = new Set<CollectionIndexRunner>();
@@ -140,16 +160,22 @@ export class ProjectCollectionsIndexOps {
     );
     const scan = await mainRunner.scanProject(root, scanOverridesOf(runOptions));
 
+    const narrowing = await this.forceEnrichmentsNarrowingOf(root, selected, mainRunner, options, runOptions);
+
     const outcomes: CollectionIndexOutcome[] = [];
     let mainStats: IndexStats | undefined;
-    if (selected.main) {
+    const mainApplicability =
+      narrowing && forceEnrichmentsApplicabilityOf(narrowing.selectors, mainRunner.enrichmentProviderKeys);
+    if (selected.main && mainApplicability?.skipReason !== undefined) {
+      outcomes.push(skippedOutcomeOf(MAIN_COLLECTION_NAME, this.mainAlias(root), mainApplicability.skipReason));
+    } else if (selected.main) {
       mainStats = await this.runMain(
         mainRunner,
         path,
         root,
         config,
         scan,
-        runOptions,
+        mainApplicability ? { ...runOptions, forceEnrichments: mainApplicability.selectors } : runOptions,
         progressCallback,
         enrichmentProgress,
       );
@@ -172,6 +198,7 @@ export class ProjectCollectionsIndexOps {
         declaration,
         scan,
         runOptions,
+        narrowing,
         progressCallback,
         enrichmentProgress,
       );
@@ -271,29 +298,87 @@ export class ProjectCollectionsIndexOps {
     });
   }
 
+  /** The env binding and run mode of one declared child's facade. */
+  private childBindingOf(
+    parent: CollectionEntry,
+    declaration: CollectionDeclaration,
+    options: IndexOptions,
+  ): { binding: Parameters<ProjectCollectionsIndexOpsDeps["ingestForCollection"]>[0]; mode: ProjectEnvMode } {
+    const entry = this.deps.registry.findChild(parent.collectionName, declaration.name);
+    const mode: ProjectEnvMode = !entry || options.forceReindex ? "rebuild" : "live";
+    const binding = {
+      ...(entry ? { entry } : {}),
+      parent,
+      declarationEnv: declaration.env,
+      collectionType: declaration.type,
+    };
+    return { binding, mode };
+  }
+
+  /**
+   * A PROJECT-wide `forceEnrichments` run is narrowed per collection (bd
+   * tea-rags-mcp-y7swm): each collection recomputes the selectors its own
+   * providers match, and one matching none is skipped. Undefined — the run is
+   * not narrowed and every facade validates the selection as given — when a
+   * `collection` is named, the selection is empty or meets `forceReindex`
+   * (the facade's own rejections), or main is not indexed yet. Child facades
+   * are resolved here, before anything runs, so a selector no collection
+   * matches rejects the run before any collection is touched.
+   */
+  private async forceEnrichmentsNarrowingOf(
+    root: string,
+    selected: { main: boolean; children: CollectionDeclaration[] },
+    mainRunner: CollectionIndexRunner,
+    options: IndexOptions | undefined,
+    runOptions: IndexOptions,
+  ): Promise<ForceEnrichmentsNarrowing | undefined> {
+    const selectors = runOptions.forceEnrichments;
+    if (options?.collection !== undefined || !selectors || selectors.length === 0 || runOptions.forceReindex) {
+      return undefined;
+    }
+    const parent = this.deps.registry.findByPath(root);
+    if (!parent) return undefined;
+
+    const childRunners = new Map<string, CollectionIndexRunner>();
+    const providerKeys: (readonly string[] | undefined)[] = [mainRunner.enrichmentProviderKeys];
+    for (const declaration of selected.children) {
+      try {
+        const { binding, mode } = this.childBindingOf(parent, declaration, runOptions);
+        const runner = await this.deps.ingestForCollection(binding, { mode });
+        childRunners.set(declaration.name, runner);
+        providerKeys.push(runner.enrichmentProviderKeys);
+      } catch {
+        // Its own run resolves the facade again and reports the failure.
+      }
+    }
+    assertForceEnrichmentsMatchSomeCollection(selectors, providerKeys);
+    return { selectors, childRunners };
+  }
+
   private async runChild(
     path: string,
     parent: CollectionEntry,
     declaration: CollectionDeclaration,
     scan: ProjectRunScan,
     options: IndexOptions,
+    narrowing: ForceEnrichmentsNarrowing | undefined,
     progressCallback?: ProgressCallback,
     enrichmentProgress?: EnrichmentProgressCallback,
   ): Promise<{ outcome: CollectionIndexOutcome; stats?: IndexStats }> {
     const targetCollection = childCollectionName(collectionAliasOfRegistryEntry(parent), declaration.name);
     try {
-      const entry = this.deps.registry.findChild(parent.collectionName, declaration.name);
-      const mode: ProjectEnvMode = !entry || options.forceReindex ? "rebuild" : "live";
-      const binding = {
-        ...(entry ? { entry } : {}),
-        parent,
-        declarationEnv: declaration.env,
-        collectionType: declaration.type,
-      };
+      const { binding, mode } = this.childBindingOf(parent, declaration, options);
       // Read BEFORE the run, which re-stamps the entry; only a declaration's
       // drift survives — the process env is a server's spawn env (as main's).
       const envDrift = declaredIdentityDrift(this.deps.identityDriftForCollection?.(binding, { mode }));
-      const runner = await this.deps.ingestForCollection(binding, { mode });
+      const runner =
+        narrowing?.childRunners.get(declaration.name) ?? (await this.deps.ingestForCollection(binding, { mode }));
+      const applicability =
+        narrowing && forceEnrichmentsApplicabilityOf(narrowing.selectors, runner.enrichmentProviderKeys);
+      if (applicability?.skipReason !== undefined) {
+        return { outcome: skippedOutcomeOf(declaration.name, targetCollection, applicability.skipReason) };
+      }
+      const childOptions = applicability ? { ...options, forceEnrichments: applicability.selectors } : options;
       this.runnersUsed.add(runner);
       const route = childRouteOf(declaration);
       const registryExtras: CollectionRunRegistryExtras = {
@@ -306,7 +391,7 @@ export class ProjectCollectionsIndexOps {
       };
       const stats = await runner.indexCodebase(
         path,
-        { ...options, collectionRun: { targetCollection, route, preScannedFiles: scan.files, registryExtras } },
+        { ...childOptions, collectionRun: { targetCollection, route, preScannedFiles: scan.files, registryExtras } },
         progressCallback,
         enrichmentProgress,
       );
@@ -422,6 +507,53 @@ function outcomeOf(
     filesRouted: stats.filesRouted ?? stats.filesScanned,
     chunksCount: totalChunks ?? stats.chunksCreated,
   };
+}
+
+function availableProvidersText(keys: readonly string[]): string {
+  return keys.length > 0 ? keys.join(", ") : "(none registered)";
+}
+
+/**
+ * The selectors of a narrowed run that `keys` match. Keys unknown (a runner
+ * without them) → the selection unchanged, left to the facade's validation.
+ */
+function forceEnrichmentsApplicabilityOf(
+  selectors: readonly string[],
+  keys: readonly string[] | undefined,
+): ForceEnrichmentsApplicability {
+  if (!keys) return { selectors: [...selectors] };
+  const { unknown } = selectProviderKeys(keys, selectors);
+  const applicable = selectors.filter((selector) => !unknown.includes(selector));
+  if (applicable.length > 0) return { selectors: applicable };
+  return {
+    selectors: [],
+    skipReason: `no enrichment provider matches ${unknown.join(", ")}. Available: ${availableProvidersText(keys)}`,
+  };
+}
+
+/**
+ * A selector no collection of the project matches is the caller's mistake,
+ * rejected as the single-collection facade rejects it. Skipped when some
+ * collection's keys are unknown — its own facade validates then.
+ */
+function assertForceEnrichmentsMatchSomeCollection(
+  selectors: readonly string[],
+  providerKeys: readonly (readonly string[] | undefined)[],
+): void {
+  const known = providerKeys.filter((keys): keys is readonly string[] => keys !== undefined);
+  if (known.length < providerKeys.length) return;
+  const union = [...new Set(known.flat())];
+  const { unknown } = selectProviderKeys(union, selectors);
+  if (unknown.length > 0) {
+    throw new InvalidParameterError(
+      "forceEnrichments",
+      `no enrichment provider matches ${unknown.join(", ")} in any collection. Available: ${availableProvidersText(union)}`,
+    );
+  }
+}
+
+function skippedOutcomeOf(collection: string, collectionName: string, skipReason: string): CollectionIndexOutcome {
+  return { collection, collectionName, status: "skipped", filesRouted: 0, skipReason };
 }
 
 /** The run's stats when its one selected sub-collection failed: nothing was indexed. */

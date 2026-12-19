@@ -137,10 +137,17 @@ export interface CollectionIndexOutcome {
   collection: string;
   /** Logical alias of the collection. */
   collectionName: string;
-  status: IndexStats["status"] | "failed";
+  /**
+   * `skipped`: the run did not apply to this collection — a project-wide
+   * `forceEnrichments` selection no provider of its composition matches (bd
+   * tea-rags-mcp-y7swm). `skipReason` says why; it is not a failure.
+   */
+  status: IndexStats["status"] | "failed" | "skipped";
   filesRouted: number;
   chunksCount?: number;
   error?: { code: string; message: string };
+  /** Why a `skipped` collection did not run; absent for every other status. */
+  skipReason?: string;
   /**
    * A sub-collection's embedding identity the run kept against its
    * collections.yml declaration (bd tea-rags-mcp-bp46g.2); absent when none.

@@ -26,7 +26,8 @@ export { formatResolveRate } from "../../contracts/resolve-rate.js";
  */
 export function formatCollectionIndexOutcomeLine(c: CollectionIndexOutcome): string {
   const line = `${c.collection}: ${c.status} · ${c.filesRouted} files · ${c.chunksCount ?? 0} chunks`;
-  return c.error ? `${line} — ${c.error.code}: ${c.error.message}` : line;
+  if (c.error) return `${line} — ${c.error.code}: ${c.error.message}`;
+  return c.skipReason ? `${line} — ${c.skipReason}` : line;
 }
 
 /**

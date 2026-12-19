@@ -87,7 +87,18 @@ One `index_codebase` run on the project indexes `main` and every declared
 sub-collection; `collection: "<name>"` scopes a run to one. Files no `include`
 matches stay in `main`. Each sub-collection is its own Qdrant collection, with
 its own snapshot, enrichments and code graph, and may set its own embedding
-model under `env`. Useful when:
+model under `env`.
+
+A project-wide `--force-enrichments` run recomputes, in each collection, only
+the providers that collection has. A collection whose env turns the selected
+providers off (a docs sub-collection with `CODEGRAPH_ENABLED=false` under
+`--force-enrichments codegraph`) is reported `skipped` with its reason, and the
+run does not fail. With `git,codegraph` that collection still recomputes `git`.
+A selector no collection of the project matches is rejected
+(`INPUT_INVALID_PARAMETER`), and so is a selection the sub-collection named by
+`--collection` cannot run.
+
+Sub-collections are useful when:
 
 - Teams want isolated trajectory signals (churn in `payments` doesn't leak into
   `auth` rankings)

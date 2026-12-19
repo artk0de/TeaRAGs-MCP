@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { validateForceEnrichments } from "../../../../../src/core/api/internal/facades/ingest-facade.js";
 import {
   ProjectCollectionsIndexOps,
   type CollectionIndexRunner,
@@ -552,5 +553,85 @@ describe("ProjectCollectionsIndexOps — the child binding carries the declarati
     await h.ops.run(ROOT, { collection: ["docs"] });
 
     expect(types).toEqual(["docs", "docs"]);
+  });
+});
+
+describe("ProjectCollectionsIndexOps — project-wide forceEnrichments per collection (bd tea-rags-mcp-y7swm)", () => {
+  // A docs child whose env turns codegraph off enriches with git only.
+  const docsWithoutCodegraph = (): CollectionDeclaration => ({
+    ...declaration("docs", ["docs/**"]),
+    env: { CODEGRAPH_ENABLED: "false" },
+  });
+  const codeChild = (): CollectionDeclaration => ({ ...declaration("tests", ["tests/**"]), type: "code" });
+
+  /** The harness, with every runner validating `forceEnrichments` the way its IngestFacade does. */
+  function providerHarness(opts: { mainKeys?: string[] } = {}): Harness {
+    const h = harness({ declarations: [docsWithoutCodegraph(), codeChild()] });
+    const withKeys = (runner: CollectionIndexRunner, keys: string[]): CollectionIndexRunner => ({
+      ...runner,
+      enrichmentProviderKeys: keys,
+      indexCodebase: async (path, options, progress, enrichment) => {
+        validateForceEnrichments(options ?? {}, keys);
+        return runner.indexCodebase(path, options, progress, enrichment);
+      },
+    });
+    const deps: ProjectCollectionsIndexOpsDeps = {
+      ...h.deps,
+      ingestForMain: async (path, run) =>
+        withKeys(await h.deps.ingestForMain(path, run), opts.mainKeys ?? ["git", "codegraph.symbols"]),
+      ingestForCollection: async (child, run) =>
+        withKeys(
+          await h.deps.ingestForCollection(child, run),
+          child.declarationEnv.CODEGRAPH_ENABLED === "false" ? ["git"] : ["git", "codegraph.symbols"],
+        ),
+    };
+    return { ...h, deps, ops: new ProjectCollectionsIndexOps(deps) };
+  }
+
+  it("skips a child with no provider matching the selection instead of failing it", async () => {
+    const h = providerHarness();
+    const result = await h.ops.run(ROOT, { forceEnrichments: ["codegraph"] });
+
+    const docs = result.collections?.find((c) => c.collection === "docs");
+    expect(docs?.status).toBe("skipped");
+    expect(docs?.error).toBeUndefined();
+    expect(docs?.skipReason).toMatch(/codegraph/);
+    expect(h.calls.map((c) => c.target)).toEqual([MAIN, `${MAIN}__tests`]);
+    expect(result.status).toBe("completed");
+  });
+
+  it("runs only the matching providers of a child a mixed selection partly matches", async () => {
+    const h = providerHarness();
+    const result = await h.ops.run(ROOT, { forceEnrichments: ["git", "codegraph"] });
+
+    const docsCall = h.calls.find((c) => c.target === `${MAIN}__docs`);
+    expect(docsCall?.options?.forceEnrichments).toEqual(["git"]);
+    expect(h.calls.find((c) => c.target === MAIN)?.options?.forceEnrichments).toEqual(["git", "codegraph"]);
+    expect(result.collections?.find((c) => c.collection === "docs")?.status).toBe("completed");
+  });
+
+  it("an explicit --collection naming that child keeps the INPUT_INVALID_PARAMETER rejection", async () => {
+    const h = providerHarness();
+    const result = await h.ops.run(ROOT, { collection: "docs", forceEnrichments: ["codegraph"] });
+
+    const docs = result.collections?.find((c) => c.collection === "docs");
+    expect(docs?.status).toBe("failed");
+    expect(docs?.error?.code).toBe("INPUT_INVALID_PARAMETER");
+    expect(result.status).toBe("failed");
+  });
+
+  it("rejects a selector no collection of the project matches, before indexing anything", async () => {
+    const h = providerHarness();
+    await expect(h.ops.run(ROOT, { forceEnrichments: ["codegrap"] })).rejects.toBeInstanceOf(InvalidParameterError);
+    expect(h.calls).toEqual([]);
+  });
+
+  it("skips main too when only a child has the selected provider", async () => {
+    const h = providerHarness({ mainKeys: ["git"] });
+    const result = await h.ops.run(ROOT, { forceEnrichments: ["codegraph"] });
+
+    expect(result.collections?.find((c) => c.collection === "main")?.status).toBe("skipped");
+    expect(h.calls.map((c) => c.target)).toEqual([`${MAIN}__tests`]);
+    expect(result.status).toBe("completed");
   });
 });

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatCappedLines,
   formatCollectionCatalogLine,
+  formatCollectionIndexOutcomeLine,
   truncateCollectionDescription,
 } from "../../../../src/core/api/public/project-format.js";
 
@@ -69,5 +70,18 @@ describe("formatCollectionCatalogLine", () => {
       10,
     );
     expect(line).toBe(`a [code] — ${"x".repeat(9)}… · 1 files · m`);
+  });
+});
+
+describe("formatCollectionIndexOutcomeLine — skipped collection (bd tea-rags-mcp-y7swm)", () => {
+  it("names why a skipped collection did not run", () => {
+    const line = formatCollectionIndexOutcomeLine({
+      collection: "docs",
+      collectionName: "code_x__docs",
+      status: "skipped",
+      filesRouted: 0,
+      skipReason: "no enrichment provider matches codegraph. Available: git",
+    });
+    expect(line).toBe("docs: skipped · 0 files · 0 chunks — no enrichment provider matches codegraph. Available: git");
   });
 });
