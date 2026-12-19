@@ -1,0 +1,7 @@
+# Project config of tea-rags. Machine-specific values belong in config.local.yml.
+
+# Dated research records are frozen history: doc drift ignores them entirely.
+docDrift:
+  ignore:
+    - docs/researches/**
+    - research/**

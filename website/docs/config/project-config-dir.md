@@ -192,7 +192,7 @@ collections:
    says. Collections partition the admitted set and never widen it: a `**/*.yml`
    glob picks `.yml` files only when `.yml` is a supported extension.
 2. **Membership is multi.** A file belongs to every sub-collection whose
-   `include` matches and whose `exclude` does not. `docs/specs/a.md` can sit in
+   `include` matches and whose `exclude` does not. `docs/superpowers/specs/a.md` can sit in
    both an "all markdown" collection and a "specs only" one.
 3. **`main` is the remainder.** A file in no sub-collection goes to `main`: the
    admitted set minus the union of every declared collection.

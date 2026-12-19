@@ -7,23 +7,26 @@
 # off for them; the main collection's codegraph hook builds their doc references.
 collections:
   ai-artifacts:
-    description: AI agent artifacts — CLAUDE.md navigators, AGENTS.md, .claude rules and skills, plugin skills/rules/guides, superpowers plans and specs, eval benchmark records, research notes
+    description: AI agent artifacts — CLAUDE.md navigators, AGENTS.md, .claude rules
+      and skills, plugin skills/rules/guides, eval benchmark records, research
+      notes
     type: docs
     include:
       - "**/CLAUDE.md"
       - "**/AGENTS.md"
-      - ".claude/**/*.md"
-      - "plugins/**/*.md"
-      - "docs/superpowers/**/*.md"
-      - ".claude-plugin/.benchmarks/**/*.md"
-      - "research/**/*.md"
+      - .claude/**/*.md
+      - plugins/**/*.md
+      - .claude-plugin/.benchmarks/**/*.md
+      - research/**/*.md
     exclude:
       - "website/**"
     env:
       CODEGRAPH_ENABLED: "false"
 
   docs:
-    description: Project documentation — docs/ (architecture, research, benchmarks), root README / CONTRIBUTING / BRAND, native driver and other in-tree READMEs
+    description: Project documentation — docs/ (architecture, research, benchmarks),
+      root README / CONTRIBUTING / BRAND, native driver and other in-tree
+      READMEs
     type: docs
     include:
       - "**/*.md"
@@ -41,12 +44,20 @@ collections:
       CODEGRAPH_ENABLED: "false"
 
   website-docs:
-    description: Public website documentation (Docusaurus website/docs and blog) — user-facing guides, configuration, API reference
+    description: Public website documentation (Docusaurus website/docs and blog) —
+      user-facing guides, configuration, API reference
     type: docs
     include:
       - "website/docs/**/*.md"
       - "website/docs/**/*.mdx"
       - "website/blog/**/*.md"
       - "website/blog/**/*.mdx"
+    env:
+      CODEGRAPH_ENABLED: "false"
+  superpowers:
+    description: Superpowers design records — docs/superpowers plans, specs and SDD notes
+    type: docs
+    include:
+      - docs/superpowers/**/*.md
     env:
       CODEGRAPH_ENABLED: "false"
