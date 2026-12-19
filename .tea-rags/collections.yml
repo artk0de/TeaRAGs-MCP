@@ -1,0 +1,55 @@
+# Sub-collections of the tea-rags project. Files matching none of them stay in
+# the main (code) collection. Admission is decided first by the ignore layers
+# (.contextignore, .tea-rags/.contextignore).
+#
+# Documentation collections use a text embedding model: code models embed
+# prose poorly. Codegraph is off for them; their doc references are built by
+# the main collection's codegraph hook.
+collections:
+  ai-artifacts:
+    description: AI agent artifacts — CLAUDE.md navigators, AGENTS.md, .claude rules and skills, plugin skills/rules/guides, superpowers plans and specs, eval benchmark records, research notes
+    type: docs
+    include:
+      - "**/CLAUDE.md"
+      - "**/AGENTS.md"
+      - ".claude/**/*.md"
+      - "plugins/**/*.md"
+      - "docs/superpowers/**/*.md"
+      - ".claude-plugin/.benchmarks/**/*.md"
+      - "research/**/*.md"
+    exclude:
+      - "website/**"
+    env:
+      EMBEDDING_MODEL: Qwen/Qwen3-Embedding-0.6B
+      CODEGRAPH_ENABLED: "false"
+
+  docs:
+    description: Project documentation — docs/ (architecture, research, benchmarks), root README / CONTRIBUTING / BRAND, native driver and other in-tree READMEs
+    type: docs
+    include:
+      - "**/*.md"
+      - "**/*.mdx"
+    exclude:
+      - "**/CLAUDE.md"
+      - "**/AGENTS.md"
+      - ".claude/**"
+      - "plugins/**"
+      - "docs/superpowers/**"
+      - ".claude-plugin/**"
+      - "research/**"
+      - "website/**"
+    env:
+      EMBEDDING_MODEL: Qwen/Qwen3-Embedding-0.6B
+      CODEGRAPH_ENABLED: "false"
+
+  website-docs:
+    description: Public website documentation (Docusaurus website/docs and blog) — user-facing guides, configuration, API reference
+    type: docs
+    include:
+      - "website/docs/**/*.md"
+      - "website/docs/**/*.mdx"
+      - "website/blog/**/*.md"
+      - "website/blog/**/*.mdx"
+    env:
+      EMBEDDING_MODEL: Qwen/Qwen3-Embedding-0.6B
+      CODEGRAPH_ENABLED: "false"

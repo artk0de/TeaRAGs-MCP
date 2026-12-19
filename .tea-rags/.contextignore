@@ -1,0 +1,28 @@
+# Re-includes on top of the root .contextignore, so the documentation
+# sub-collections (.tea-rags/collections.yml) can hold what the root file
+# keeps out of the code index. Directory re-includes precede their contents.
+
+# Agent instructions under .claude/: the project CLAUDE.md, rules, skills and
+# their benchmark notes. Worktrees and local-only files stay out.
+!.claude/
+.claude/*
+!.claude/CLAUDE.md
+!.claude/rules/
+!.claude/rules/**
+!.claude/skills/
+!.claude/skills/**
+!.claude/.benchmarks/
+!.claude/.benchmarks/**
+.claude/**/.local/
+.claude/**/*.local.*
+.claude/skills/**/*.json
+.claude/skills/**/*.gitignore
+
+# Project documentation (plans and specs are re-included by the root file).
+!docs/**
+
+# Root documents.
+!README.md
+!CONTRIBUTING.md
+!AGENTS.md
+!BRAND.md
