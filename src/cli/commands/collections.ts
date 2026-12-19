@@ -52,6 +52,8 @@ interface CollectionsAddArgs {
   exclude?: string[];
   /** Repeatable `--env KEY=VALUE`, recorded in the declaration. */
   env?: string[];
+  /** `--doc-drift-ignore`: keep the collection out of doc drift. */
+  docDriftIgnore?: boolean;
   json?: boolean;
 }
 interface CollectionsUpdateArgs {
@@ -62,6 +64,8 @@ interface CollectionsUpdateArgs {
   include?: string[];
   exclude?: string[];
   env?: string[];
+  /** `--doc-drift-ignore <true|false>` — sets or clears `docDrift.ignore`. */
+  docDriftIgnore?: boolean;
   json?: boolean;
 }
 interface CollectionsRemoveArgs {
@@ -278,6 +282,7 @@ export function runCollectionsAdd(args: CollectionsAddArgs): void {
       include: args.include,
       ...(args.exclude ? { exclude: args.exclude } : {}),
       ...(Object.keys(env).length > 0 ? { env } : {}),
+      ...(args.docDriftIgnore === true ? { docDriftIgnore: true } : {}),
     });
     const next = `tea-rags index-codebase --project ${address.alias} --collection ${args.name}`;
     if (args.json) {
@@ -304,6 +309,7 @@ export function runCollectionsUpdate(args: CollectionsUpdateArgs): void {
       ...(args.include ? { include: args.include } : {}),
       ...(args.exclude ? { exclude: args.exclude } : {}),
       ...(args.env ? { env: parseEnvAssignments(args.env) } : {}),
+      ...(args.docDriftIgnore !== undefined ? { docDriftIgnore: args.docDriftIgnore } : {}),
     });
     // No --collection: a scope change also moves files out of main and other collections.
     const next = `tea-rags index-codebase --project ${address.alias}`;
@@ -415,6 +421,7 @@ export const collectionsCommand: CommandModule = {
               string: true,
               describe: "KEY=VALUE recorded in the declaration (repeatable)",
             })
+            .option("doc-drift-ignore", { type: "boolean", describe: "Keep this collection out of doc drift" })
             .option("json", { type: "boolean", default: false, describe: "Output as JSON" }),
         (argv) => {
           runCollectionsAdd({
@@ -425,6 +432,7 @@ export const collectionsCommand: CommandModule = {
             include: argv.include,
             ...(argv.exclude ? { exclude: argv.exclude } : {}),
             ...(argv.env ? { env: argv.env } : {}),
+            ...(argv.docDriftIgnore !== undefined ? { docDriftIgnore: argv.docDriftIgnore } : {}),
             json: argv.json,
           });
         },
@@ -444,6 +452,10 @@ export const collectionsCommand: CommandModule = {
               string: true,
               describe: "KEY=VALUE (replaces the env map; repeatable)",
             })
+            .option("doc-drift-ignore", {
+              type: "boolean",
+              describe: "true keeps the collection out of doc drift; false removes docDrift.ignore",
+            })
             .option("json", { type: "boolean", default: false, describe: "Output as JSON" }),
         (argv) => {
           runCollectionsUpdate({
@@ -454,6 +466,7 @@ export const collectionsCommand: CommandModule = {
             ...(argv.include ? { include: argv.include } : {}),
             ...(argv.exclude ? { exclude: argv.exclude } : {}),
             ...(argv.env ? { env: argv.env } : {}),
+            ...(argv.docDriftIgnore !== undefined ? { docDriftIgnore: argv.docDriftIgnore } : {}),
             json: argv.json,
           });
         },

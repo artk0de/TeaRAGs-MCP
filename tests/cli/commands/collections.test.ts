@@ -175,6 +175,21 @@ describe("CLI 'collections'", () => {
       expect(process.exitCode).toBeUndefined();
     });
 
+    it("--doc-drift-ignore writes docDrift.ignore: true; absent writes nothing", () => {
+      seedParent();
+      runCollectionsAdd({
+        project: "proj",
+        name: "docs",
+        type: "docs",
+        description: "the docs",
+        include: ["docs/**"],
+        docDriftIgnore: true,
+      });
+      expect(collectionsYml()).toMatch(/docDrift:\s+ignore: true/);
+      runCollectionsAdd({ project: "proj", name: "wiki", type: "docs", description: "w", include: ["wiki/**"] });
+      expect(collectionsYml().match(/docDrift/g)).toHaveLength(1);
+    });
+
     it("a duplicate name → exit 1 naming the conflict, file unchanged", () => {
       seedParent();
       declare(DOCS_YAML);
@@ -202,6 +217,17 @@ describe("CLI 'collections'", () => {
       expect(parsed.next).toBe("tea-rags index-codebase --project proj");
       expect(collectionsYml()).toContain("renamed");
       expect(collectionsYml()).toContain("docs/old/**");
+    });
+
+    it("--doc-drift-ignore alone is a field; true sets, false removes the block", () => {
+      seedParent();
+      declare(DOCS_YAML);
+      runCollectionsUpdate({ project: "proj", name: "docs", docDriftIgnore: true });
+      expect(process.exitCode).toBeUndefined();
+      expect(collectionsYml()).toMatch(/docDrift:\s+ignore: true/);
+      runCollectionsUpdate({ project: "proj", name: "docs", docDriftIgnore: false });
+      expect(process.exitCode).toBeUndefined();
+      expect(collectionsYml()).not.toContain("docDrift");
     });
 
     it("no field flags -> exit 1 usage error, file unchanged", () => {
@@ -394,6 +420,29 @@ describe("CLI 'collections'", () => {
       await run(["collections", "remove", repo, "wiki", "--keep-data", "--json"]);
       expect(JSON.parse(out())).toMatchObject({ name: "wiki", declarationRemoved: true, purged: false });
       expect(process.exitCode).toBeUndefined();
+    });
+
+    it("parses --doc-drift-ignore on add and --doc-drift-ignore false on update", async () => {
+      seedParent();
+      await run([
+        "collections",
+        "add",
+        repo,
+        "wiki",
+        "--type",
+        "docs",
+        "--description",
+        "w",
+        "--include",
+        "wiki/**",
+        "--doc-drift-ignore",
+        "--json",
+      ]);
+      expect(collectionsYml()).toMatch(/docDrift:\s+ignore: true/);
+      stdout.length = 0;
+      await run(["collections", "update", repo, "wiki", "--doc-drift-ignore", "false", "--json"]);
+      expect(err()).toBe("");
+      expect(collectionsYml()).not.toContain("docDrift");
     });
 
     it("routes suggest and reports a failure on an unknown project as exit 1", async () => {

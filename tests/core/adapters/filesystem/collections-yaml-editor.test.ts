@@ -133,3 +133,19 @@ describe("CollectionsYamlEditor", () => {
     expect(fs.files.get(LOCAL)).toBe(local);
   });
 });
+
+describe("CollectionsYamlEditor#add — docDrift.ignore", () => {
+  it("writes docDrift.ignore: true when the flag is given", () => {
+    const fs = memoryFs({ "collections.yml": WITH_COMMENTS });
+    new CollectionsYamlEditor(ROOT, fs).add({ ...DOCS, docDriftIgnore: true });
+    const docs = new ProjectConfigDir(ROOT, fs).readCollections().collections.find((c) => c.name === "docs");
+    expect(docs?.docDrift).toEqual({ ignore: true });
+    expect(fs.files.get(COLLECTIONS)).toContain("# inline comment");
+  });
+
+  it("writes no docDrift block when the flag is absent", () => {
+    const fs = memoryFs({ "collections.yml": WITH_COMMENTS });
+    new CollectionsYamlEditor(ROOT, fs).add(DOCS);
+    expect(fs.files.get(COLLECTIONS)).not.toContain("docDrift");
+  });
+});

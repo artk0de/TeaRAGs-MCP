@@ -22,6 +22,8 @@ export interface CollectionDeclarationInput {
   include: string[];
   exclude?: string[];
   env?: Record<string, string>;
+  /** `true` writes `docDrift: { ignore: true }`; absent writes nothing. */
+  docDriftIgnore?: boolean;
 }
 
 /** Fields `update` may replace; absent = left as declared. */
@@ -31,6 +33,8 @@ export interface CollectionDeclarationPatch {
   include?: string[];
   exclude?: string[];
   env?: Record<string, string>;
+  /** `true` sets `docDrift.ignore`; `false` removes it (and the `docDrift` block when it holds nothing else). */
+  docDriftIgnore?: boolean;
 }
 
 /** Read seam of the config dir plus the two write operations the editor needs. */
@@ -113,6 +117,10 @@ export class CollectionsYamlEditor {
       );
     }
     for (const [key, value] of fields) {
+      if (key === "docDriftIgnore") {
+        this.applyDocDriftIgnore(doc, name, value === true);
+        continue;
+      }
       const path = ["collections", name, key];
       const empty = Array.isArray(value)
         ? value.length === 0
@@ -122,6 +130,19 @@ export class CollectionsYamlEditor {
     }
     this.commit(doc);
     return { path: this.path };
+  }
+
+  /** `true` sets `docDrift.ignore`; `false` drops it, and the `docDrift` block once it is empty. */
+  private applyDocDriftIgnore(doc: Document, name: string, ignore: boolean): void {
+    const block = ["collections", name, "docDrift"];
+    if (ignore) {
+      doc.setIn([...block, "ignore"], true);
+      return;
+    }
+    const declared = doc.getIn(block);
+    if (!isMap(declared)) return;
+    declared.delete("ignore");
+    if (declared.items.length === 0) doc.deleteIn(block);
   }
 
   private declaredNames(doc: Document): string[] {
@@ -152,5 +173,6 @@ function toRawDeclaration(decl: CollectionDeclarationInput): Record<string, unkn
   const raw: Record<string, unknown> = { description: decl.description, type: decl.type, include: decl.include };
   if (decl.exclude !== undefined && decl.exclude.length > 0) raw.exclude = decl.exclude;
   if (decl.env !== undefined && Object.keys(decl.env).length > 0) raw.env = decl.env;
+  if (decl.docDriftIgnore === true) raw.docDrift = { ignore: true };
   return raw;
 }
