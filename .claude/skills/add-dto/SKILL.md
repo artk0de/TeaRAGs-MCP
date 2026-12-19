@@ -56,4 +56,6 @@ re-exported until its name is added to each list.
 npx tsc --noEmit
 ```
 
-All imports of new DTO go through `core/api/index.js` barrel.
+`mcp` imports the new DTO from the `core/api/public/index.js` contract surface;
+`cli` may also use the `core/api/index.js` assembly barrel (see
+`domain-boundaries.md` — Consumer surface rule).

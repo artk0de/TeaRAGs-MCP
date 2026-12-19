@@ -38,6 +38,12 @@ fan-out needs a queryable TS **class+interface hierarchy** including
 `implements` at all today? If not, that extraction is the real P0 (analogue of
 Ruby `tea-rags-mcp-f10y`).
 
+**ANSWERED — it does.** The walker emits `implements` rows alongside `extends`
+(526 `implements` rows on the tea-rags self-index when `interface_declaration`
+was named, bd tea-rags-mcp-3otbo); `tsNameOf` now names interfaces, so an
+ancestor resolves through the symbol table instead of landing with a null
+`ancestorSymbolId`.
+
 ## Q3 — Concrete-type binding coverage audit (prereq for 2yfi)
 
 Part of the 342 is NOT interface ambiguity but concrete-class-typed
@@ -73,15 +79,16 @@ Measured over `src`: 611 named imports reach the hop, 144 take it, and all 144
 were a file-only edge on a barrel before and a symbol-pinned edge on the
 declaring file after — no site that already pinned a symbol was touched.
 
-What remains is bounded by SYMBOL EXTRACTION, not by import mapping. The
-`Barrel.staticMember()` `wrongFile` rows the oracle reports (`FileLevelGrouper`,
-`DocChunkGrouper`, `CodeChunkGrouper`) are namespaces written
-`export const X = { method() {} }`, and `tsNameOf` names only classes, functions
-and methods — so the receiver is absent from the symbol table and there is
-nothing to hop to. Closing those needs either const-object namespaces in
-`tsNameOf`, or the walker recording re-export NAMES (`collectReexport` drops
-them today) plus a run-global file→re-exports map through the pass-1→pass-2
-barrier. Both are contract-level changes, tracked separately.
+What remained then was bounded by SYMBOL EXTRACTION, not by import mapping: the
+`Barrel.staticMember()` `wrongFile` rows the oracle reported
+(`FileLevelGrouper`, `DocChunkGrouper`, `CodeChunkGrouper`) are namespaces
+written `export const X = { method() {} }`, which `tsNameOf` did not name, so
+the receiver was absent from the symbol table and there was nothing to hop to.
+**Closed since:** `tsNameOf` names const-object namespaces (bd
+tea-rags-mcp-2jhwk), so the receiver is look-up-able and its members compose as
+`X.member`, and `collectReexport` records the names a re-export forwards (bd
+tea-rags-mcp-r8hme.2). A run-global file-to-re-exports map across the pass-1 to
+pass-2 barrier is the part not covered here.
 
 ## Q6 — Promote the probe harness to a real-chunker metric (T-MEASURE, 6x6e)
 
