@@ -74,16 +74,19 @@ export class FileScanner {
    * with `!`):
    *   1. BUILTIN_IGNORE_PATTERNS (universal framework artefacts, minified
    *      bundles, language caches — see ignore-defaults.ts), then the
-   *      patterns of `config.ignoreContributions` (the languages' own).
+   *      patterns of `config.ignoreContributions` (the languages' own), then
+   *      `config.ignorePatterns` (the product defaults from bootstrap).
    *   2. Project ignore files (.dockerignore / .npmignore / .contextignore /
    *      .contextignore.local, then the project config dir's
    *      .tea-rags/.contextignore / .tea-rags/.contextignore.local, which
    *      outrank the root files), in declared order.
-   *   3. config.ignorePatterns / config.customIgnorePatterns from bootstrap.
+   *   3. `config.customIgnorePatterns` — the per-call override, which
+   *      outranks every project file.
    *
    * Users can re-include any baseline pattern via explicit `!pattern`
    * negation in their own .contextignore — the `ignore` package honors
-   * later negations.
+   * later negations. A `!dir/` re-includes the directory only; files a
+   * baseline `dir/**` matches need their own `!dir/**`.
    *
    * Directories recognised by their contents — {@link BUILTIN_IGNORED_DIRECTORY_MARKERS}
    * plus every contribution's `markedDirectories` — are probed under
@@ -101,6 +104,11 @@ export class FileScanner {
     const contributions = this.config.ignoreContributions ?? [];
     for (const contribution of contributions) {
       if (contribution.patterns && contribution.patterns.length > 0) this.addIgnorePatterns([...contribution.patterns]);
+    }
+    // Product defaults are baseline too: added before the project ignore files
+    // so a project `!pattern` can re-include them (e.g. `!.claude/CLAUDE.md`).
+    if (this.config.ignorePatterns && this.config.ignorePatterns.length > 0) {
+      this.addIgnorePatterns(this.config.ignorePatterns);
     }
     this.markerRoot = resolve(rootPath);
     this.directoryMarkers = [
@@ -132,12 +140,7 @@ export class FileScanner {
       }
     }
 
-    // Add default patterns from config
-    if (this.config.ignorePatterns && this.config.ignorePatterns.length > 0) {
-      this.addIgnorePatterns(this.config.ignorePatterns);
-    }
-
-    // Add custom patterns
+    // Per-call override outranks every project file
     if (this.config.customIgnorePatterns && this.config.customIgnorePatterns.length > 0) {
       this.addIgnorePatterns(this.config.customIgnorePatterns);
     }

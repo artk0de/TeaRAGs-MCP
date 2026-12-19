@@ -117,8 +117,10 @@
   `*.yaml` / `*.yml` and re-includes manifests (`!package.json`,
   `!tsconfig.json`, `!tsconfig.*.json`, `!*.config.json`, `!composer.json`,
   `!deno.json`); YAML has no allowlist by decision. The context layer loads
-  builtin → project ignore files → config patterns into ONE `ignore()` instance,
-  last-match-wins, so `.contextignore` can go both directions within it
+  builtin + language contributions + `config.ignorePatterns` (the product
+  defaults) → project ignore files → `config.customIgnorePatterns` (per-call
+  override) into ONE `ignore()` instance, last-match-wins, so `.contextignore`
+  can go both directions within it and re-include a default
   (`FileScanner#loadIgnorePatterns`). `FileScanner#walkDirectory` probes a
   directory as `<rel>/` before testing it, which is what lets a `!*/` re-include
   survive a `*` catch-all (kgjzq) — a keep-only whitelist works today. Why: any

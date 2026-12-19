@@ -146,7 +146,10 @@ src/analytics/**
 
 ### Built-in defaults
 
-These patterns are always applied regardless of your configuration:
+These patterns load first, before any project ignore file, so a `!` negation
+in `.contextignore` or `.tea-rags/.contextignore` can re-include any of them. A
+`!dir/` puts back the directory only; files a default `dir/**` matches also
+need `!dir/**`.
 
 | Pattern                                      | What it excludes          |
 | -------------------------------------------- | ------------------------- |
