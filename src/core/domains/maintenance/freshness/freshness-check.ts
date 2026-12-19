@@ -9,7 +9,7 @@
  * every MCP tool call. The indexing marker/lock is NOT consulted here either:
  * the detached updater re-checks and acquires it authoritatively (spec §4).
  *
- * Spec: docs/specs/2026-08-06-auto-update-watcher-design.md §2.
+ * Spec: docs/superpowers/specs/2026-08-06-auto-update-watcher-design.md §2.
  */
 
 import { readEnclosingRepoGitState, type RepoGitState } from "../../../adapters/vcs/index.js";

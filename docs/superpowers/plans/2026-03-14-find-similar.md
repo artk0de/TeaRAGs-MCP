@@ -15,7 +15,7 @@ cached in constructor) because it needs positive/negative inputs per call.
 **Tech Stack:** Qdrant `query()` API, `@qdrant/js-client-rest`, Zod schemas,
 vitest.
 
-**Spec:** `docs/specs/2026-03-14-find-similar-design.md`
+**Spec:** `docs/superpowers/specs/2026-03-14-find-similar-design.md`
 
 ---
 

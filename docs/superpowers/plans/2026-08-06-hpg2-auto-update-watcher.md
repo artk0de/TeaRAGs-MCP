@@ -19,7 +19,8 @@ for enrichments, and records the outcome back into the registry.
 **Tech Stack:** TypeScript ESM, vitest, yargs CLI, node:child_process (detached
 spawn), node:fs (`.git` file reads).
 
-**Spec:** `docs/specs/2026-08-06-auto-update-watcher-design.md` (approved).
+**Spec:** `docs/superpowers/specs/2026-08-06-auto-update-watcher-design.md`
+(approved).
 
 ## Global Constraints
 
