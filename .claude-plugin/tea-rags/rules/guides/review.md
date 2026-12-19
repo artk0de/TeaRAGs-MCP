@@ -143,6 +143,9 @@ doc references.
   (`change: removed`, listed first). Row: `docRelPath`, `headingPath`,
   `startLine`–`endLine`, `mention`, `target` (symbolId or file). `docInDiff` =
   the doc is in the change too — re-read it before editing.
+  `via: "directory membership"` = the change adds, deletes or renames a file
+  directly in a directory the section cites; `review_docs` reports the same
+  drift as a changed target with `kind: "directory"`.
 - `brokenIntroduced` = mentions broken after the change and not broken in the
   index. `cause: docEdited` = a changed doc re-extracted from the tree names a
   path or qualified symbol that resolves to nothing; `cause: targetRemoved` = a
