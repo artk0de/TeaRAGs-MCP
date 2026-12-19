@@ -212,12 +212,10 @@ Cosmetic, not structural.
 class ExploreFacade {
   constructor(deps: ExploreFacadeDeps) {
     this.exploreOps = new ExploreOps(deps);
-  }
-  async semanticSearch(req) {
-    return this.exploreOps.semanticSearch(req);
-  }
-  async hybridSearch(req) {
-    return this.exploreOps.hybridSearch(req);
+    this.federatedExploreOps = new FederatedExploreOps(
+      this.exploreOps,
+      deps.collectionRoute,
+    );
   }
   async rankChunks(req) {
     return this.exploreOps.rankChunks(req);
@@ -227,25 +225,29 @@ class ExploreFacade {
   }
   async findSimilar(req) {
     validateFindSimilarRequest(req);
-    return this.exploreOps.findSimilar(
-      req,
-      this.exploreOps.buildSimilarStrategy(req),
+    return this.exploreOps.findSimilar(req);
+  }
+  async semanticSearch(req) {
+    // addressing: one target → ExploreOps, several → FederatedExploreOps
+    const resolution = this.searchTargetsOf(req);
+    if (resolution.kind === "federated")
+      return this.federatedExploreOps.semanticSearch(req, resolution);
+    return this.exploreOps.semanticSearch(
+      singleCollectionRequest(req, resolution),
     );
   }
-  async findSymbol(req) {
-    validateFindSymbolRequest(req);
-    return this.exploreOps.findSymbol(req);
-  }
-  async getIndexMetrics(path) {
-    return this.exploreOps.getIndexMetrics(path);
+  async getIndexMetrics(path, collection, options) {
+    return this.exploreOps.getIndexMetrics(path, collection, options);
   }
 }
 ```
 
-Facade holds only Ops reference + (synchronous) input validators. Every public
-method 1–3 lines. Pipeline — `executeExplore`, `embedAndDispatch`,
-`buildFilter`, `resolveAndGuard`, `ensureStats`, `checkDrift`, ctx builders —
-all in `ExploreOps`.
+Facade holds only Ops references + (synchronous) input validators + the
+single-vs-federated target dispatch (`searchTargetsOf`). Public methods stay
+short — the dispatch methods (`semanticSearch`, `hybridSearch`, `findSymbol`)
+run a few lines for addressing, never pipeline work. Pipeline —
+`executeExplore`, `embedAndDispatch`, `buildFilter`, `resolveAndGuard`,
+`ensureStats`, ctx builders — all in `ExploreOps`.
 
 ### ❌ Indexing branching in the facade
 
@@ -296,6 +298,7 @@ export class SymbolSearchStrategy extends BaseExploreStrategy {
     essentialKeys: string[],
     private readonly registry: TrajectoryFilterBuilder,
     private readonly input: SymbolSearchInput,
+    // + optional chunkResolver / visibilityResolver / containerAncestorResolver
   ) {
     super(qdrant, reranker, payloadSignals, essentialKeys);
   }
@@ -375,8 +378,8 @@ export class IndexMetricsQuery {
 }
 ```
 
-Inject into facade via `ExploreFacadeDeps`; do not reach into `domains/explore/`
-internals from facade body.
+`ExploreOps` constructs it from `ExploreFacadeDeps` fields; do not reach into
+`domains/explore/` internals from facade body.
 
 ### Ops (for CRUD / orchestration branching)
 

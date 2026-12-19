@@ -153,19 +153,26 @@
   `src/bootstrap/factory.ts`). `executor/worker-pool.ts#routingKeyFor` pins
   `streamFileBatch`, deferred chunk work, finalize AND
   `WorkerPoolEnrichmentExecutor#releaseRun` to one thread, keeping the
-  accumulated symbolTable / chunkSymbolByLine coherent. Git declares NO
-  descriptor and dispatches INLINE (the `inlineFallback` arms of
-  `WorkerPoolEnrichmentExecutor`, `wireComposition` in
-  `src/bootstrap/factory.ts`) — affinity measured ~4× slower for it;
-  `"stateless"` exists in the type, unused. Release is explicit (no LRU, no idle
-  timeout) and `releaseEntry` (`infra/worker.ts`) deletes the cache entry BEFORE
-  awaiting `onRelease`, so a throw still bounds memory. The pool disables the
-  liveness timeout (`WorkerPoolEnrichmentExecutor#constructor`). Why: calling
-  git "stateless dispatch" is wrong both ways — git never reaches the pool, and
-  a provider marked `stateless` round-robins and loses affinity state mid-run.
-  An affinity worker crash still loses that collection's accumulated run state —
-  only the recovery scan heals THAT — but the pool slot itself is respawned, so
-  the next dispatch is not posted to a dead handle.
+  accumulated symbolTable / chunkSymbolByLine coherent. Two refinements keep
+  that invariant while using idle threads: pass-1 `extractFileBatch` (parse +
+  walk) is dispatched with NO routingKey by `ExtractionFanoutDispatcher`, so
+  only `absorbExtractedFiles` and every DuckDB write stay on the pinned thread;
+  and a provider declaring `languageAffinity` whose run declared its files
+  routes by `<collection>::<language partition>` instead
+  (`executor/language-affinity-plan.ts`, finalize barrier and chunk split in
+  `LanguageAffinityDispatcher`). Git declares NO descriptor and dispatches
+  INLINE (the `inlineFallback` arms of `WorkerPoolEnrichmentExecutor`,
+  `wireComposition` in `src/bootstrap/factory.ts`) — affinity measured ~4×
+  slower for it; `"stateless"` exists in the type, unused. Release is explicit
+  (no LRU, no idle timeout) and `releaseEntry` (`infra/worker.ts`) deletes the
+  cache entry BEFORE awaiting `onRelease`, so a throw still bounds memory. The
+  pool disables the liveness timeout
+  (`WorkerPoolEnrichmentExecutor#constructor`). Why: calling git "stateless
+  dispatch" is wrong both ways — git never reaches the pool, and a provider
+  marked `stateless` round-robins and loses affinity state mid-run. An affinity
+  worker crash still loses that collection's accumulated run state — only the
+  recovery scan heals THAT — but the pool slot itself is respawned, so the next
+  dispatch is not posted to a dead handle.
 - **Pass-1 EXTRACTION is the one thing that leaves the pinned worker.** A
   provider may declare `workerDescriptor.extractionFanout`; codegraph does
   (`factory.ts`). `ExtractionFanoutDispatcher` (`executor/extraction-fanout.ts`)
