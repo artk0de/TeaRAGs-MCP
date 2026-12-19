@@ -17,6 +17,14 @@ is `.claude/rules/test-spec-chunking.md` — read it before touching a hook.
   chunks and the size budget are the kernel's. Why: building a `BodyChunkResult`
   here forks the id shape the explore outline and `find_symbol` read (bd
   tea-rags-mcp-b55x2, epic tea-rags-mcp-phftd).
+- **A Vitest in-source block is a second root, read the same way.** When the
+  container is `if (import.meta.vitest) { … }` (`isInlineTestNode`),
+  `buildInlineTestScopeTree` makes the block a root scope named `vitest` (its
+  `import.meta.vitest` destructuring is an `otherLines` row) and reads its
+  `describe` / `it` / `test` calls as a callback body's. `inlineTestBlockChunks`
+  re-reads a block the default vocabulary yields nothing for without the noise
+  floor, so its lines still land as one `test` chunk under `vitest`. Why: a
+  block that fell through became a production chunk (bd tea-rags-mcp-52wk3.9).
 - **`setupLines` are the scope's OWN hooks** — `beforeEach` / `beforeAll` /
   `afterEach` / `afterAll` / `before` / `after` / `setup` / `teardown`. The
   kernel stores each scope's own once and scopes it by line span; copying an
@@ -61,10 +69,11 @@ is `.claude/rules/test-spec-chunking.md` — read it before touching a hook.
   example. `isInsideHelperDefinition` (`chunking/test-dsl-filter.ts`) rejects
   every DSL call under a function that is not invoked in place (a declared,
   assigned or returned helper, not a callback or IIFE), so the helper stays one
-  plain function chunk. Why: each `it` in `function test(app) {…}` became a leaf
-  `test.it` — five identical title-less ids — and a nested describe claimed its
-  rows while the helper's own statements reached no chunk (bd
-  tea-rags-mcp-c0vdv).
+  plain function chunk; the walk stops at an in-source block, whose calls belong
+  to the block even inside a function body. Why: each `it` in
+  `function test(app) {…}` became a leaf `test.it` — five identical title-less
+  ids — and a nested describe claimed its rows while the helper's own statements
+  reached no chunk (bd tea-rags-mcp-c0vdv).
 - **`topLevelName` prefers a string / template literal (quotes stripped) or an
   identifier among the root call's arguments, else the root scope's name.** A
   `describe.each` root is therefore named by its title template (`Cart in %s`),
