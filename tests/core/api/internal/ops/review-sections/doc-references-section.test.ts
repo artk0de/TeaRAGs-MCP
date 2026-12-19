@@ -640,4 +640,26 @@ describe("docReferencesSectionProvider — directory membership (bd tea-rags-mcp
     expect(asked).not.toContain("");
     expect(asked).not.toContain(".");
   });
+
+  // The index already holds the new path (it reads the working tree), so only the rename names the move.
+  const renamed = (files: string[], moves: Record<string, string>, graphDb: ReviewGraphDb): ReviewSectionContext => {
+    const context = makeContext({ files, graphDb });
+    return { ...context, scope: { ...context.scope, renamedFrom: new Map(Object.entries(moves)) } };
+  };
+
+  it("a rename pkg/a.ts → pkg/b.ts lists the doc citing pkg via directory membership", async () => {
+    const graphDb = fakeGraphDb({ edges: [dirLink], files: ["pkg/b.ts"] });
+    const result = await run(renamed(["pkg/b.ts"], { "pkg/b.ts": "pkg/a.ts" }, graphDb));
+    expect(result.referencing).toEqual([expect.objectContaining({ target: "pkg", via: "directory membership" })]);
+  });
+
+  it("a move other/x.ts → pkg/x.ts lists pkg and other", async () => {
+    const otherLink = edge({ kind: "link", mention: "other/", targetSymbolId: null, targetRelPath: "other" });
+    const graphDb = fakeGraphDb({ edges: [dirLink, otherLink], files: ["pkg/x.ts"] });
+    const result = await run(renamed(["pkg/x.ts"], { "pkg/x.ts": "other/x.ts" }, graphDb));
+    expect(result.referencing.map((row) => [row.target, row.via]).sort()).toEqual([
+      ["other", "directory membership"],
+      ["pkg", "directory membership"],
+    ]);
+  });
 });

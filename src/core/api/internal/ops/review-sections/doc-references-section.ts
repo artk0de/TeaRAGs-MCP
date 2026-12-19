@@ -106,7 +106,14 @@ export const docReferencesSectionProvider: ReviewSectionProvider = {
     const treeRows = await readTreeRows(context, liveFiles);
     const symbolChanges = classifySymbols(context, definitions, treeRows, liveFiles, deleted);
 
-    const referencing = await readReferencing(graphDb, scope.touchedFiles, liveFiles, deleted, symbolChanges);
+    const referencing = await readReferencing(
+      graphDb,
+      scope.touchedFiles,
+      liveFiles,
+      deleted,
+      symbolChanges,
+      scope.renamedFrom,
+    );
     const notJudged: ReviewSectionNotJudgedEntry[] = [];
     const reextracted = await reextractChangedDocs(
       context,
@@ -356,6 +363,7 @@ async function readReferencing(
   liveFiles: readonly string[],
   deleted: ReadonlySet<string>,
   symbols: SymbolChangeSets,
+  renamedFrom: ReadonlyMap<string, string> | undefined,
 ): Promise<{ rows: ReferencingRead[]; total: number }> {
   const symbolIds = [...symbols.removed, ...symbols.changed];
   const targetFiles = [...liveFiles, ...deleted];
@@ -363,7 +371,7 @@ async function readReferencing(
     symbolIds.length === 0 ? { rows: [], total: 0 } : await graphDb.docReferencesToSymbols(symbolIds, READ_LIMIT);
   const filePage =
     targetFiles.length === 0 ? { rows: [], total: 0 } : await graphDb.docReferencesToFiles(targetFiles, READ_LIMIT);
-  const directories = await membershipChangedDirectories(graphDb, liveFiles, deleted);
+  const directories = await membershipChangedDirectories(graphDb, liveFiles, deleted, renamedFrom);
   const directoryPage =
     directories.size === 0 ? { rows: [], total: 0 } : await graphDb.docReferencesToFiles([...directories], READ_LIMIT);
   const toRow = (row: DocReferenceEdgeRow, change: DocReferenceChange): ReferencingRead => ({
@@ -407,14 +415,17 @@ async function readReferencing(
 
 /**
  * The directories whose membership the change moves (bd tea-rags-mcp-bwilt):
- * the parent of every file it adds (live, but not in the index) or deletes.
- * A modified file leaves its directory's membership as it was; a root-level
- * file has no directory a doc can cite.
+ * the parent of every file it adds (live, but not in the index) or deletes,
+ * and both parents of every file it renames or moves (`renamedFrom`: new path
+ * -> old path) — the index may already hold the new path. A modified file
+ * leaves its directory's membership as it was; a root-level file has no
+ * directory a doc can cite.
  */
 async function membershipChangedDirectories(
   graphDb: ReviewDocReferenceGraphDb,
   liveFiles: readonly string[],
   deleted: ReadonlySet<string>,
+  renamedFrom: ReadonlyMap<string, string> | undefined,
 ): Promise<ReadonlySet<string>> {
   const indexed =
     liveFiles.length === 0
@@ -425,7 +436,8 @@ async function membershipChangedDirectories(
           ),
         );
   const directories = new Set<string>();
-  for (const relPath of [...liveFiles.filter((file) => !indexed.has(file)), ...deleted]) {
+  const moved = [...(renamedFrom ?? new Map<string, string>())].flat();
+  for (const relPath of [...liveFiles.filter((file) => !indexed.has(file)), ...deleted, ...moved]) {
     const dir = posix.dirname(relPath);
     if (dir !== ".") directories.add(dir);
   }
