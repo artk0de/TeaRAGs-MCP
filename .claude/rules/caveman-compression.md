@@ -2,7 +2,7 @@
 paths:
   - "plugins/**/SKILL.md"
   - "plugins/**/rules/**/*.md"
-  - "src/mcp/tools/**"
+  - "src/core/api/tools/**"
   - "src/mcp/resources/**"
   - "src/cli/prime/**"
 ---

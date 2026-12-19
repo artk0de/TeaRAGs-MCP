@@ -5,7 +5,7 @@ paths:
   - "src/core/api/internal/app-factory.ts"
   - "src/core/api/internal/facades/**"
   - "src/core/api/public/app.ts"
-  - "src/mcp/tools/**"
+  - "src/core/api/tools/**"
 ---
 
 # DI Wiring Chain

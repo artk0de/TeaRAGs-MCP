@@ -2,7 +2,7 @@
 paths:
   - "plugins/**"
   - "src/mcp/resources/**"
-  - "src/mcp/tools/**"
+  - "src/core/api/tools/**"
   - "src/cli/prime/**"
   - "src/core/api/internal/infra/schema-builder.ts"
 ---

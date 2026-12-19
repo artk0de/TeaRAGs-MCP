@@ -2,11 +2,9 @@
 paths:
   - "src/core/api/tools/**"
   - "tests/core/api/tools/**"
-  - "src/mcp/tools/**"
   - "src/mcp/resources/**"
   - "src/core/api/internal/infra/schema-builder.ts"
   - "src/core/domains/explore/post-process.ts"
-  - "tests/mcp/tools/**"
 ---
 
 # MCP Tool Schemas — Contract Invariants (MANDATORY)
