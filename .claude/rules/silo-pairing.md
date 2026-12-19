@@ -90,9 +90,10 @@ contributors:
 `api/internal/ops/indexing-ops.ts` (67%),
 `api/internal/ops/project-registry-ops.ts` (86%),
 `ingest/pipeline/enrichment/recovery.ts` (59%), `adapters/qdrant/errors.ts`
-(87%), `api/public/app.ts` (85%), `api/errors.ts` (88%),
-`domains/explore/errors/explore-errors.ts` (76%), `domains/trajectory/errors.ts`
-(90%), `adapters/errors.ts` (not re-measured — absent from the scan window).
+(87%), `api/public/app.ts` (85%), `api/public/errors.ts` (88%, then
+`api/errors.ts`), `domains/explore/errors/explore-errors.ts` (76%),
+`domains/trajectory/errors.ts` (90%), `adapters/errors.ts` (not re-measured —
+absent from the scan window).
 
 A stale list is worse than no list: it demanded ceremony from files that had
 already healed while saying nothing about the ones that had gone silo since.

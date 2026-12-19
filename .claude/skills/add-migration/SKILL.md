@@ -45,7 +45,9 @@ Migration needs new constructor args → update
 pass them (the `IngestDependencies` contract lives in
 `src/core/domains/ingest/pipeline/dependencies.ts`).
 
-Step-by-step process for adding a migration to one of three pipelines.
+Step-by-step process for adding a migration to one of three pipelines. The
+`Migrator` also routes `stats` and `payloadIndexes` (`PipelineName` in
+`migrator.ts`); these templates do not cover them.
 
 ## Step 0: Determine Pipeline
 

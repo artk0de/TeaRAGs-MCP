@@ -33,6 +33,11 @@ Every hook implements:
 interface ChunkingHook {
   name: string;
   process: (ctx: HookContext) => void;
+  filterNode?: (
+    node: AstNode,
+    code: string,
+    filePath: string,
+  ) => boolean | undefined;
 }
 ```
 
@@ -41,7 +46,7 @@ interface ChunkingHook {
 - **Read-only**: `containerNode`, `validChildren`, `code`, `codeLines`,
   `config`, `filePath`
 - **Mutable**: `excludedRows`, `methodPrefixes`, `methodStartLines`,
-  `methodChunkTypes`, `bodyChunks`, `skipChildren`
+  `methodChunkTypes`, `containerChunkType`, `bodyChunks`, `skipChildren`
 
 Hooks mutate context in order. Earlier hooks populate state later hooks read
 (e.g. comment-capture populates `excludedRows`, body-chunker reads it).

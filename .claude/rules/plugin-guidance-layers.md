@@ -24,7 +24,7 @@ bolt onto first file you open.
 | **core**               | **Always-on POLICY** — addressing, routing table, invariants, guide-trigger catalog, destructive-tool consent             | `plugins/tea-rags/rules/core.md` (≤ 8,500 chars)                                                                 | server `instructions` + SessionStart (`inject-rules.sh`), every turn |
 
 Guides and core are compiled into `src/mcp/resources/generated/agent-context.ts`
-by `npm run gen:agent-context` (drift test fails otherwise).
+by `npm run gen:agent-context` (`npm run build` runs it as `prebuild`).
 `tea-rags://schema/*` = deprecated unlisted alias template, one release.
 
 ## Placement decision — new knowledge of kind K → layer L

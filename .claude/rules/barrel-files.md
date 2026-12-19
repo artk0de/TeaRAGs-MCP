@@ -12,9 +12,12 @@ domain's public API.
 
 - `domains/explore/index.ts`
 - `domains/ingest/index.ts`
+- `domains/language/index.ts`
 - `domains/trajectory/index.ts`
 - `domains/trajectory/git/index.ts`
 - `domains/trajectory/static/index.ts`
+- `domains/trajectory/codegraph/index.ts`
+- `domains/ingest/pipeline/index.ts`
 - `domains/ingest/operations/index.ts`
 - `domains/ingest/infra/index.ts`
 - `domains/ingest/sync/index.ts`
