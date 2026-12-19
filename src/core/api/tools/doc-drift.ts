@@ -9,6 +9,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
+import { DOC_ARCHIVE_GLOBS } from "../../domains/trajectory/codegraph/doc-references/index.js";
 import {
   CODEGRAPH_SYMBOLS_PROVIDER_KEY,
   type AcknowledgeDocSectionsRequest,
@@ -35,7 +36,10 @@ const ReviewDocsInputSchema = z.object({
     .optional()
     .describe("Default all: dirty = cited code changed, broken = unresolved refs, unlinked = no code edge."),
   pathPattern: z.string().optional().describe("Glob over the doc path."),
-  includeArchive: z.boolean().optional().describe("Include docs/superpowers/{plans,specs}; default false."),
+  includeArchive: z
+    .boolean()
+    .optional()
+    .describe(`Include the archive (${DOC_ARCHIVE_GLOBS.join(", ")}); default false.`),
   limit: z.number().int().min(1).max(200).optional().describe("Rows per kind; default 20."),
   offset: z.number().int().min(0).optional(),
 });

@@ -10,6 +10,7 @@ import type { App } from "../../../../src/core/api/index.js";
 import { registerDocDriftTools } from "../../../../src/core/api/tools/doc-drift.js";
 import { formatMcpResponse } from "../../../../src/core/api/tools/format.js";
 import { enforceResponseBudget, type ResponseRowsPolicy } from "../../../../src/core/api/tools/response-budget.js";
+import { DOC_ARCHIVE_GLOBS } from "../../../../src/core/domains/trajectory/codegraph/doc-references/index.js";
 
 interface RegisteredTool {
   config: {
@@ -73,6 +74,14 @@ describe("review_docs schema and handler", () => {
     const result = await tools.get("review_docs")!.handler(args);
     expect(app.reviewDocs).toHaveBeenCalledWith(args);
     expect(JSON.parse(result.content[0].text)).toEqual(answer);
+  });
+
+  it("the includeArchive hint names every archive glob the query excludes (bd tea-rags-mcp-gj9mb)", () => {
+    const schema = registerAll().tools.get("review_docs")!.config.inputSchema as unknown as {
+      shape: { includeArchive: { description?: string } };
+    };
+    const hint = schema.shape.includeArchive.description ?? "";
+    for (const glob of DOC_ARCHIVE_GLOBS) expect(hint).toContain(glob);
   });
 });
 
