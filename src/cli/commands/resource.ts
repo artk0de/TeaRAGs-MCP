@@ -7,6 +7,7 @@
 import type { ReadResourceResult } from "@modelcontextprotocol/sdk/types.js";
 import type { CommandModule } from "yargs";
 
+import { assertRegistryEnvValueParses } from "../../bootstrap/config/index.js";
 import type { InProcessToolSession } from "../../bootstrap/transport/in-memory.js";
 import { openInProcessMcpSession } from "../../bootstrap/transport/in-process-session.js";
 import { resolveBaseIndexEntry, resolveProjectEnv } from "../../core/api/index.js";
@@ -108,6 +109,7 @@ async function openResourceSession(alias: string | null, input: RunResourceArgs)
   await prepareCallProjectEnv(params, resolveBaseIndexEntry, {
     registry: createCollectionRegistry(),
     resolveEnv: (entry, env) => resolveProjectEnv(entry, env, "rebuild").overlay,
+    guard: { validateEnvValue: assertRegistryEnvValueParses, notice: (text) => process.stderr.write(`${text}\n`) },
   });
   return openInProcessMcpSession();
 }

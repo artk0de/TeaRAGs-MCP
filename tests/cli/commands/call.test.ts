@@ -28,6 +28,7 @@ import { registerSearchTools } from "../../../src/core/api/tools/explore.js";
 import { registerProjectTools } from "../../../src/core/api/tools/list-projects.js";
 import { createRegisterTool } from "../../../src/core/api/tools/middleware/error-handler.js";
 import { TYPED_FILTER_PARAM_NAMES } from "../../../src/core/api/tools/schemas.js";
+import { ConfigValueInvalidError } from "../../../src/core/primitives/errors/index.js";
 import { recordsOf } from "../../helpers/column-table.js";
 
 function makeApp(overrides: Partial<Record<string, unknown>> = {}, hasCodegraph = false): App {
@@ -427,6 +428,47 @@ describe("runCall — project env replay", () => {
       code: "CALL_FAILED",
       message: "registry entry contradicts itself",
     });
+  });
+
+  it("a typed startup failure prints its hint after the message (bd tea-rags-mcp-ov19c)", async () => {
+    const h = harness(makeApp());
+    h.deps.openSession = async () => {
+      throw new ConfigValueInvalidError("embedding.dimensions", "abc", "dimensions: expected number");
+    };
+
+    const code = await call(h, { tool: "get_collection_info", params: '{"name":"code_a"}' });
+
+    expect(code).toBe(1);
+    expect(h.stderr).toEqual([
+      'Invalid value "abc" for configuration field "embedding.dimensions"',
+      "Hint: Expected one of: dimensions: expected number",
+    ]);
+  });
+
+  it("a typed startup failure carries its hint in the --json error object", async () => {
+    const h = harness(makeApp());
+    h.deps.openSession = async () => {
+      throw new ConfigValueInvalidError("embedding.dimensions", "abc", "dimensions: expected number");
+    };
+
+    await call(h, { tool: "get_collection_info", params: '{"name":"code_a"}', json: true });
+
+    expect((JSON.parse(h.stdout[0]) as { error: Record<string, unknown> }).error).toEqual({
+      code: "CALL_FAILED",
+      message: 'Invalid value "abc" for configuration field "embedding.dimensions"',
+      hint: "Expected one of: dimensions: expected number",
+    });
+  });
+
+  it("an untyped startup failure prints only its message", async () => {
+    const h = harness(makeApp());
+    h.deps.openSession = async () => {
+      throw new Error("socket closed");
+    };
+
+    await call(h, { tool: "get_collection_info", params: '{"name":"code_a"}' });
+
+    expect(h.stderr).toEqual(["socket closed"]);
   });
 });
 

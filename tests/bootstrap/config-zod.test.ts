@@ -246,7 +246,7 @@ describe("parseAppConfigZod", () => {
       process.env.GIT_ADAPTER = "svn";
       const { parseAppConfigZod } = await freshImport();
 
-      expect(() => parseAppConfigZod()).toThrow(/Invalid value.*for configuration field "vcs"/i);
+      expect(() => parseAppConfigZod()).toThrow(/Invalid value.*for configuration field "vcs\./i);
     });
   });
 
@@ -568,7 +568,7 @@ describe("parseAppConfigZod", () => {
       process.env.SERVER_TRANSPORT = "grpc";
       const { parseAppConfigZod } = await freshImport();
 
-      expect(() => parseAppConfigZod()).toThrow(/Invalid value.*for configuration field "core"/i);
+      expect(() => parseAppConfigZod()).toThrow(/Invalid value.*for configuration field "core\./i);
     });
 
     it("throws readable error for invalid port (non-numeric)", async () => {
@@ -582,21 +582,47 @@ describe("parseAppConfigZod", () => {
       process.env.EMBEDDING_PROVIDER = "invalid";
       const { parseAppConfigZod } = await freshImport();
 
-      expect(() => parseAppConfigZod()).toThrow(/Invalid value.*for configuration field "embedding"/i);
+      expect(() => parseAppConfigZod()).toThrow(/Invalid value.*for configuration field "embedding\./i);
     });
 
     it("throws readable error for invalid ingest config (non-numeric chunk size)", async () => {
       process.env.INGEST_CHUNK_SIZE = "abc";
       const { parseAppConfigZod } = await freshImport();
 
-      expect(() => parseAppConfigZod()).toThrow(/Invalid value.*for configuration field "ingest"/i);
+      expect(() => parseAppConfigZod()).toThrow(/Invalid value.*for configuration field "ingest\./i);
     });
 
     it("throws readable error for invalid trajectoryGit config (non-numeric timeout)", async () => {
       process.env.TRAJECTORY_GIT_LOG_TIMEOUT_MS = "abc";
       const { parseAppConfigZod } = await freshImport();
 
-      expect(() => parseAppConfigZod()).toThrow(/Invalid value.*for configuration field "trajectoryGit"/i);
+      expect(() => parseAppConfigZod()).toThrow(/Invalid value.*for configuration field "trajectoryGit\./i);
+    });
+
+    it("names the failing field path and its value, keeping CONFIG_VALUE_INVALID (bd tea-rags-mcp-ov19c)", async () => {
+      process.env.EMBEDDING_DIMENSIONS = "abc";
+      const { parseAppConfigZod } = await freshImport();
+
+      let caught: unknown;
+      try {
+        parseAppConfigZod();
+      } catch (err) {
+        caught = err;
+      }
+
+      expect(caught).toMatchObject({
+        code: "CONFIG_VALUE_INVALID",
+        message: 'Invalid value "abc" for configuration field "embedding.dimensions"',
+      });
+      expect((caught as { hint: string }).hint).toContain("dimensions:");
+    });
+
+    it("names the first failing field when one section holds several bad values", async () => {
+      process.env.INGEST_CHUNK_SIZE = "abc";
+      process.env.INGEST_CHUNK_OVERLAP = "xyz";
+      const { parseAppConfigZod } = await freshImport();
+
+      expect(() => parseAppConfigZod()).toThrow(/^Invalid value "(abc|xyz)" for configuration field "ingest\.chunk/);
     });
   });
 
@@ -759,7 +785,7 @@ describe("parseAppConfigZod — llama-server pool env", () => {
   it.each(["0", "1", "-2", "two", "2.5"])("rejects LLAMA_SERVER_INSTANCES=%s", async (value) => {
     process.env.LLAMA_SERVER_INSTANCES = value;
     const { parseAppConfigZod } = await freshImport();
-    expect(() => parseAppConfigZod()).toThrow(/Invalid value.*for configuration field "embedding"/i);
+    expect(() => parseAppConfigZod()).toThrow(/Invalid value.*for configuration field "embedding\./i);
   });
 
   it("accepts LLAMA_SERVER_IDLE_SECONDS=-1 (idle sleep disabled) and a positive integer", async () => {
@@ -775,7 +801,7 @@ describe("parseAppConfigZod — llama-server pool env", () => {
   it.each(["-2", "abc", "1.5"])("rejects LLAMA_SERVER_IDLE_SECONDS=%s", async (value) => {
     process.env.LLAMA_SERVER_IDLE_SECONDS = value;
     const { parseAppConfigZod } = await freshImport();
-    expect(() => parseAppConfigZod()).toThrow(/Invalid value.*for configuration field "embedding"/i);
+    expect(() => parseAppConfigZod()).toThrow(/Invalid value.*for configuration field "embedding\./i);
   });
 });
 
@@ -1266,7 +1292,7 @@ describe("parseAppConfigZod — LLAMA_SERVER_MANAGED marker (bd tea-rags-mcp-t1f
   it("rejects a marker value that is not a boolean", async () => {
     const { parseAppConfigZod } = await freshImport();
     expect(() => parseAppConfigZod({ LLAMA_SERVER_MANAGED: "yes" })).toThrow(
-      /Invalid value.*for configuration field "embedding"/i,
+      /Invalid value.*for configuration field "embedding\./i,
     );
   });
 

@@ -38,7 +38,7 @@ describe("MCP_SERVER_INSTRUCTIONS config", () => {
 
   it("rejects any other value with the config layer's typed error", () => {
     expect(() => parseAppConfigZod({ MCP_SERVER_INSTRUCTIONS: "full" })).toThrow(
-      /Invalid value.*for configuration field "core"/i,
+      /Invalid value.*for configuration field "core\./i,
     );
   });
 });

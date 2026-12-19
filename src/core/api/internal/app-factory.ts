@@ -37,6 +37,7 @@ import {
   type IndexDriftReporter,
 } from "../../domains/maintenance/drift/index.js";
 import type { ProjectEnvMode } from "../../domains/maintenance/registry/index.js";
+import { ConfigValueInvalidError } from "../../primitives/errors/index.js";
 import type { App } from "../public/app.js";
 import type { IndexStats, IndexStatus, PresetDetail, WorkingTreeIndexTarget } from "../public/dto/index.js";
 import { CollectionListNotSupportedError } from "../public/errors.js";
@@ -460,13 +461,32 @@ async function readIndexStatus(
 }
 
 /** The project's own (main) status, with the catalog of its sub-collections when indexed. */
+/**
+ * The facade a STATUS read uses: the project's own, or — when the project's
+ * registry stamp holds a value the config schema refuses — the process facade
+ * (bd tea-rags-mcp-ov19c). The status read is how an operator sees the broken
+ * stamp (`infraHealth.embeddingStamp`), so the stamp must not kill it; an
+ * index run resolves the same facade without this fallback and refuses.
+ */
+async function statusReadFacade(
+  resolveProjectFacade: () => Promise<IngestFacade>,
+  processFacade: IngestFacade,
+): Promise<IngestFacade> {
+  try {
+    return await resolveProjectFacade();
+  } catch (err) {
+    if (err instanceof ConfigValueInvalidError) return processFacade;
+    throw err;
+  }
+}
+
 async function readProjectStatus(
   indexPath: string,
   deps: AppDeps,
   ingest: IngestFacade,
   collection?: string | string[],
 ): Promise<IndexStatus> {
-  const facadeForPath = await (deps.ingestForPath?.(indexPath) ?? ingest);
+  const facadeForPath = await statusReadFacade(async () => deps.ingestForPath?.(indexPath) ?? ingest, ingest);
   const own = await facadeForPath.getIndexStatus(indexPath);
   const subCollections =
     own.status === "indexed" ? await deps.projectCollectionsStatusOps?.statusOf(indexPath, collection) : undefined;
@@ -480,9 +500,13 @@ async function readSubCollectionStatus(
   deps: AppDeps,
   ingest: IngestFacade,
 ): Promise<IndexStatus> {
-  const facade = await (subCollection.binding && deps.ingestForCollection
-    ? deps.ingestForCollection(subCollection.binding)
-    : (deps.ingestForPath?.(indexPath) ?? ingest));
+  const facade = await statusReadFacade(
+    async () =>
+      subCollection.binding && deps.ingestForCollection
+        ? deps.ingestForCollection(subCollection.binding)
+        : (deps.ingestForPath?.(indexPath) ?? ingest),
+    ingest,
+  );
   const status = await facade.getIndexStatus(indexPath, { collectionName: subCollection.collectionName });
   const envDrift =
     subCollection.binding && declaredIdentityDrift(deps.identityDriftForCollection?.(subCollection.binding));

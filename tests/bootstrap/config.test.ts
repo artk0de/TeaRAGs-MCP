@@ -107,14 +107,14 @@ describe("parseAppConfig (Zod bridge)", () => {
     process.env.SERVER_TRANSPORT = "grpc";
     const { parseAppConfig } = await freshImport();
 
-    expect(() => parseAppConfig()).toThrow(/Invalid value.*for configuration field "core"/i);
+    expect(() => parseAppConfig()).toThrow(/Invalid value.*for configuration field "core\./i);
   });
 
   it("should throw for unknown embedding provider via Zod", async () => {
     process.env.EMBEDDING_PROVIDER = "unknown";
     const { parseAppConfig } = await freshImport();
 
-    expect(() => parseAppConfig()).toThrow(/Invalid value.*for configuration field "embedding"/i);
+    expect(() => parseAppConfig()).toThrow(/Invalid value.*for configuration field "embedding\./i);
   });
 
   it("should throw when non-ollama provider has no API key", async () => {

@@ -16,7 +16,7 @@ import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
 import type { CommandModule } from "yargs";
 import { hideBin } from "yargs/helpers";
 
-import { resolveRegistryEnvCodeDefaults } from "../../bootstrap/config/index.js";
+import { assertRegistryEnvValueParses, resolveRegistryEnvCodeDefaults } from "../../bootstrap/config/index.js";
 import type { InProcessToolSession } from "../../bootstrap/transport/in-memory.js";
 import { openInProcessMcpSession } from "../../bootstrap/transport/in-process-session.js";
 import {
@@ -28,6 +28,7 @@ import {
   resolveDomainEnvCodeDefaults,
   resolveProjectEnv,
 } from "../../core/api/index.js";
+import { TeaRagsError } from "../../core/api/public/index.js";
 import { CLI_OWNED_TOOLS, cliCommandForTool } from "../call/cli-owned-tools.js";
 import { prepareCallProjectEnv } from "../call/project-env.js";
 import { flushed, routeConsoleToStderr } from "../call/stdio.js";
@@ -163,9 +164,13 @@ async function withSession(
     // Not a tool error — those come back as `isError` results. This is the
     // server failing to start (Qdrant unreachable, bad config) or the
     // transport failing mid-request.
+    // A typed error's hint is what to DO (for a bad config value: which
+    // setting expects what) — dropping it left the operator with the message
+    // alone (bd tea-rags-mcp-ov19c).
     return fail(deps, args, CALL_EXIT_CODES.failed, {
       code: "CALL_FAILED",
       message: error instanceof Error ? error.message : String(error),
+      ...(error instanceof TeaRagsError && error.hint !== "" ? { hint: error.hint } : {}),
     });
   } finally {
     await session?.close();
@@ -179,7 +184,10 @@ function fail(
   error: { code: CallErrorCode; message: string } & Record<string, unknown>,
 ): number {
   if (args.json === true) deps.out(JSON.stringify({ error }));
-  else deps.errOut(error.message);
+  else {
+    deps.errOut(error.message);
+    if (typeof error.hint === "string") deps.errOut(`Hint: ${error.hint}`);
+  }
   return exitCode;
 }
 
@@ -352,6 +360,10 @@ export const callCommand: CommandModule<object, CallArgs> = {
                 codegraphDataProbe: collectionHoldsCodegraphData,
               }),
               resolveEnv: (entry, env) => resolveProjectEnv(entry, env, "rebuild").overlay,
+              guard: {
+                validateEnvValue: assertRegistryEnvValueParses,
+                notice: (text) => process.stderr.write(`${text}\n`),
+              },
             }),
         },
       );

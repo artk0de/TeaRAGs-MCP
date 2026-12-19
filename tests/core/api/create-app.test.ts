@@ -11,6 +11,7 @@ import {
 } from "../../../src/core/api/index.js";
 import type { Reranker } from "../../../src/core/domains/explore/reranker.js";
 import type { IndexDriftReport, IndexDriftReporter } from "../../../src/core/domains/maintenance/drift/index.js";
+import { ConfigValueInvalidError } from "../../../src/core/primitives/errors/index.js";
 
 // ---------------------------------------------------------------------------
 // Mock factories
@@ -431,6 +432,35 @@ describe("createApp", () => {
       await app.getIndexStatus("/foo");
 
       expect(deps.ingest.getIndexStatus).toHaveBeenCalledWith("/foo");
+    });
+
+    // bd tea-rags-mcp-ov19c: the status read is how an operator SEES a broken
+    // stamp (`infraHealth.embeddingStamp`), so the stamp must not kill it.
+    it("reads status through the process facade when the project's registry stamp does not parse", async () => {
+      const ingestForPath = vi
+        .fn()
+        .mockRejectedValue(new ConfigValueInvalidError("embedding.dimensions", "abc", "dimensions: expected number"));
+      const app = createApp({ ...deps, ingestForPath });
+
+      const status = await app.getIndexStatus("/foo");
+
+      expect(ingestForPath).toHaveBeenCalledWith("/foo");
+      expect(deps.ingest.getIndexStatus).toHaveBeenCalledWith("/foo");
+      expect(status).toEqual({ indexed: true, collectionName: "test" });
+    });
+
+    it("still refuses an index run over a registry stamp that does not parse", async () => {
+      const refusal = new ConfigValueInvalidError("embedding.dimensions", "abc", "dimensions: expected number");
+      const app = createApp({ ...deps, ingestForPath: vi.fn().mockRejectedValue(refusal) });
+
+      await expect(app.indexCodebase("/foo", {})).rejects.toBe(refusal);
+      expect(deps.ingest.indexCodebase).not.toHaveBeenCalled();
+    });
+
+    it("propagates a status-read facade failure that is not a config value refusal", async () => {
+      const app = createApp({ ...deps, ingestForPath: vi.fn().mockRejectedValue(new RangeError("qdrant gone")) });
+
+      await expect(app.getIndexStatus("/foo")).rejects.toThrow("qdrant gone");
     });
 
     it("delegates clearIndex to IngestFacade", async () => {

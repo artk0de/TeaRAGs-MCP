@@ -49,10 +49,28 @@ function validateSchema<T>(
 ): T {
   const result = schema.safeParse(input);
   if (!result.success) {
-    const issues = result.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
-    throw new ConfigValueInvalidError(section, "invalid", issues);
+    const { issues } = result.error;
+    const summary = issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
+    // Name the FIRST failing field and the value the env gave it — the section
+    // alone ("embedding") left the operator guessing which knob is wrong (bd
+    // tea-rags-mcp-ov19c). Every issue stays listed in the hint.
+    const [first] = issues;
+    const field = first && first.path.length > 0 ? `${section}.${first.path.join(".")}` : section;
+    throw new ConfigValueInvalidError(field, renderConfigInputValue(first?.path ?? [], input), summary);
   }
   return result.data;
+}
+
+/** The raw env-sourced value at `path` of a section's input, as text; "invalid" when it is not a scalar. */
+function renderConfigInputValue(path: readonly PropertyKey[], input: unknown): string {
+  let value: unknown = input;
+  for (const key of path) {
+    if (typeof value !== "object" || value === null) return "invalid";
+    value = (value as Record<PropertyKey, unknown>)[key];
+  }
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  return "invalid";
 }
 
 /**

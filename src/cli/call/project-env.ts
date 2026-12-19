@@ -15,7 +15,12 @@
  * existing index, so there is no "new project" to seed.
  */
 
-import type { App, CollectionEntry, RegistryLookup } from "../../core/api/public/index.js";
+import {
+  ConfigValueInvalidError,
+  type App,
+  type CollectionEntry,
+  type RegistryLookup,
+} from "../../core/api/public/index.js";
 
 /** The request fields a tool addresses its project by — the MCP tool contract. */
 function stringParam(params: Record<string, unknown>, key: string): string | undefined {
@@ -69,8 +74,58 @@ export function applyCallProjectEnv(
   entry: CollectionEntry | null,
   env: NodeJS.ProcessEnv,
   resolveEnv: (entry: CollectionEntry | null, env: NodeJS.ProcessEnv) => Record<string, string>,
+  guard?: CallProjectEnvReplayGuard,
 ): void {
-  Object.assign(env, resolveEnv(entry, env));
+  const overlay = resolveEnv(entry, env);
+  if (guard && entry) dropUnparseableStampValues(entry, overlay, guard);
+  Object.assign(env, overlay);
+}
+
+/**
+ * Keeps an unparseable registry stamp from killing a read (bd
+ * tea-rags-mcp-ov19c). A stamp value the config schema refuses — written
+ * outside `set-env` by an older build — would make the in-process server's
+ * config parse throw before any tool runs, so `get_index_status` could never
+ * show the broken stamp it exists to report.
+ */
+export interface CallProjectEnvReplayGuard {
+  /** One stamp value through the config schema (`assertRegistryEnvValueParses`); throws ConfigValueInvalidError when refused. */
+  validateEnvValue: (key: string, value: string) => void;
+  /** One stderr line. */
+  notice: (text: string) => void;
+}
+
+/**
+ * Remove from `overlay` every value the config schema refuses — the invocation
+ * env's own value (or the code default) applies for that key instead — and
+ * report the keys once, with the edit that repairs the stamp. Only the refused
+ * keys drop: the rest of the stamp still has to address the right Qdrant
+ * backend and embedding endpoint for the read to mean anything.
+ */
+function dropUnparseableStampValues(
+  entry: CollectionEntry,
+  overlay: Record<string, string>,
+  guard: CallProjectEnvReplayGuard,
+): void {
+  const refusedKeys: string[] = [];
+  const refusals: string[] = [];
+  for (const [key, value] of Object.entries(overlay)) {
+    try {
+      guard.validateEnvValue(key, value);
+    } catch (err) {
+      if (!(err instanceof ConfigValueInvalidError)) throw err;
+      refusedKeys.push(key);
+      refusals.push(`${key}="${value}" (${err.message})`);
+      delete overlay[key];
+    }
+  }
+  if (refusedKeys.length === 0) return;
+  const alias = entry.name ?? entry.collectionName;
+  guard.notice(
+    `tea-rags: project "${alias}" registry env has values the config refuses — ignored ${refusals.join(", ")}. ` +
+      `Fix the stamp: tea-rags projects unset-env --name ${alias} ${refusedKeys.join(" ")} ` +
+      `(or set-env --name ${alias} <KEY>=<value>).`,
+  );
 }
 
 /**
@@ -88,11 +143,14 @@ export async function prepareCallProjectEnv(
     registry: RegistryLookup;
     /** The registry env replay rule (`resolveProjectEnv` in rebuild mode), supplied by the actor. */
     resolveEnv: (entry: CollectionEntry | null, env: NodeJS.ProcessEnv) => Record<string, string>;
+    /** Drops stamp values the config refuses instead of failing the call (bd tea-rags-mcp-ov19c). */
+    guard?: CallProjectEnvReplayGuard;
   },
 ): Promise<void> {
   applyCallProjectEnv(
     await resolveCallProjectEntry(deps.registry, params, process.cwd(), resolveBaseIndexEntry),
     process.env,
     deps.resolveEnv,
+    deps.guard,
   );
 }

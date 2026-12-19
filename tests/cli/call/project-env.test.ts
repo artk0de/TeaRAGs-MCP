@@ -14,6 +14,7 @@ import { join } from "node:path";
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
+import { assertRegistryEnvValueParses } from "../../../src/bootstrap/config/index.js";
 import { applyCallProjectEnv, resolveCallProjectEntry } from "../../../src/cli/call/project-env.js";
 import {
   CollectionRegistry,
@@ -193,5 +194,92 @@ describe("applyCallProjectEnv", () => {
     applyCallProjectEnv(null, env, rebuildOverlay);
 
     expect(env).toEqual({ FOO: "1" });
+  });
+});
+
+describe("applyCallProjectEnv — an unparseable registry stamp (bd tea-rags-mcp-ov19c)", () => {
+  const entry = {
+    collectionName: "code_alpha",
+    name: "alpha",
+    path: "/repo",
+    embeddingModel: "jina",
+    embeddingDimensions: 768,
+    qdrantUrl: "http://q:6333",
+    indexedAt: "2026-09-01T00:00:00.000Z",
+    teaRagsVersion: "1.0.0",
+    chunksCount: 1,
+    env: { TRAJECTORY_GIT_ENABLED: "true", EMBEDDING_DIMENSIONS: "abc" },
+  };
+
+  it("drops the value that does not parse, replays the rest and says how to repair the stamp", () => {
+    const env: NodeJS.ProcessEnv = {};
+    const notices: string[] = [];
+
+    applyCallProjectEnv(entry, env, rebuildOverlay, {
+      validateEnvValue: assertRegistryEnvValueParses,
+      notice: (text) => notices.push(text),
+    });
+
+    expect(env.EMBEDDING_DIMENSIONS).toBeUndefined();
+    expect(env.TRAJECTORY_GIT_ENABLED).toBe("true");
+    expect(env.QDRANT_URL).toBe("http://q:6333");
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toContain('"alpha"');
+    expect(notices[0]).toContain('EMBEDDING_DIMENSIONS="abc"');
+    expect(notices[0]).toContain("tea-rags projects unset-env --name alpha EMBEDDING_DIMENSIONS");
+    expect(notices[0]).toContain("set-env");
+  });
+
+  it("names the collection when the entry has no alias", () => {
+    const notices: string[] = [];
+
+    applyCallProjectEnv({ ...entry, name: undefined }, {}, rebuildOverlay, {
+      validateEnvValue: assertRegistryEnvValueParses,
+      notice: (text) => notices.push(text),
+    });
+
+    expect(notices[0]).toContain('"code_alpha"');
+    expect(notices[0]).toContain("--name code_alpha");
+  });
+
+  it("replays a healthy stamp exactly as the unguarded replay does, with no notice", () => {
+    const healthy = { ...entry, env: { TRAJECTORY_GIT_ENABLED: "true", EMBEDDING_DIMENSIONS: "768" } };
+    const unguarded: NodeJS.ProcessEnv = {};
+    const guarded: NodeJS.ProcessEnv = {};
+    const notices: string[] = [];
+
+    applyCallProjectEnv(healthy, unguarded, rebuildOverlay);
+    applyCallProjectEnv(healthy, guarded, rebuildOverlay, {
+      validateEnvValue: assertRegistryEnvValueParses,
+      notice: (text) => notices.push(text),
+    });
+
+    expect(guarded).toEqual(unguarded);
+    expect(guarded.EMBEDDING_DIMENSIONS).toBe("768");
+    expect(notices).toEqual([]);
+  });
+
+  it("an explicit shell value for the broken key wins and nothing is reported", () => {
+    const env: NodeJS.ProcessEnv = { EMBEDDING_DIMENSIONS: "1024" };
+    const notices: string[] = [];
+
+    applyCallProjectEnv(entry, env, rebuildOverlay, {
+      validateEnvValue: assertRegistryEnvValueParses,
+      notice: (text) => notices.push(text),
+    });
+
+    expect(env.EMBEDDING_DIMENSIONS).toBe("1024");
+    expect(notices).toEqual([]);
+  });
+
+  it("a validator failure that is not a config error propagates", () => {
+    expect(() => {
+      applyCallProjectEnv(entry, {}, rebuildOverlay, {
+        validateEnvValue: () => {
+          throw new RangeError("program bug");
+        },
+        notice: () => {},
+      });
+    }).toThrow("program bug");
   });
 });
