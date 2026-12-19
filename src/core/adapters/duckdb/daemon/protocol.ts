@@ -13,8 +13,11 @@ import type {
   BulkFileUpsertEntry,
   BulkSymbolUpsertEntry,
   CycleScope,
+  DocDriftPageFilter,
   DocReferenceFileWrite,
   DocReferenceMeta,
+  DocSectionLocator,
+  DocTargetHashRow,
   FieldAccessReplaceEntry,
   FileResolveStatsWrite,
   FileScopedSymbolRef,
@@ -142,6 +145,10 @@ export const DAEMON_OPS = [
   "replaceDocReferenceFiles",
   "deleteDocReferenceFiles",
   "writeDocReferenceMeta",
+  // Doc drift target hashes and section acknowledgement (bd tea-rags-mcp-ltqx3).
+  // REQUIRED: an older daemon is restarted at handshake.
+  "replaceDocTargetHashes",
+  "acknowledgeDocSections",
   // ── reads (the daemon owns the sole DuckDB connection, so all reads route
   //    through its own RW connection instead of a conflicting cross-process
   //    READ_ONLY attach) ──
@@ -285,6 +292,13 @@ export const DAEMON_OPS = [
   "docBrokenReferences",
   "docReferenceSummary",
   "docReferenceEdgesOf",
+  // Doc drift (bd tea-rags-mcp-ltqx3). REQUIRED: an older daemon's empty answer
+  // would read as "no doc section drifted".
+  "storedDocSectionStamps",
+  "listDocTargetHashes",
+  "listDirtyDocSections",
+  "listStoredBrokenDocReferences",
+  "listUnlinkedDocs",
 ] as const;
 
 export type DaemonOp = (typeof DAEMON_OPS)[number];
@@ -474,6 +488,13 @@ export interface DaemonOpParamsMap {
   docBrokenReferences: { docRelPaths?: RelPath[]; limit: number };
   docReferenceSummary: NoDaemonOpParams;
   docReferenceEdgesOf: { docRelPaths: RelPath[]; limit: number };
+  replaceDocTargetHashes: { rows: DocTargetHashRow[]; removedKeys: string[] };
+  acknowledgeDocSections: { sections: DocSectionLocator[] };
+  storedDocSectionStamps: { docRelPaths?: RelPath[] };
+  listDocTargetHashes: { keys?: string[] };
+  listDirtyDocSections: { filter: DocDriftPageFilter };
+  listStoredBrokenDocReferences: { filter: DocDriftPageFilter };
+  listUnlinkedDocs: { filter: DocDriftPageFilter };
 }
 
 /** Compile-time guard: `DaemonOpParamsMap` has exactly the `DaemonOp` keys. */

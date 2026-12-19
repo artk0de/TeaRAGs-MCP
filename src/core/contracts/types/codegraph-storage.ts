@@ -1954,12 +1954,87 @@ export interface DocResolutionKeyRow extends DocResolutionKeyDigest {
   docRelPath: string;
 }
 
+/**
+ * One code target a doc section cites, with the target's hash as it was when
+ * the section was last written or acknowledged (bd tea-rags-mcp-ltqx3). A
+ * section is `(docRelPath, headingPath, sectionOrdinal)` — never a line range,
+ * so an edit above it moves no stamp; the ordinal separates sections sharing a
+ * heading path in one doc.
+ */
+export interface DocSectionTargetStamp {
+  docRelPath: string;
+  headingPath: string[];
+  sectionOrdinal: number;
+  /** Hash of the section's own text; an unchanged text keeps the stored stamps. */
+  sectionTextHash: string;
+  targetKey: string;
+  stampedHash: string;
+}
+
+/** The current hash of one drift target (a symbol body or a code file). */
+export interface DocTargetHashRow {
+  targetKey: string;
+  targetHash: string;
+}
+
+/** Names a doc section; no ordinal = every ordinal of the heading path. */
+export interface DocSectionLocator {
+  docRelPath: string;
+  headingPath: string[];
+  sectionOrdinal?: number;
+}
+
+/** What an acknowledgement rewrote: sections and stamp rows, plus the locators that named no stamped section. */
+export interface DocSectionAcknowledgement {
+  sections: number;
+  stamps: number;
+  unknown: DocSectionLocator[];
+}
+
+/** The page and doc-path scope of a doc drift audit read. */
+export interface DocDriftPageFilter {
+  /** `compilePathPatternMatcher` semantics over the doc path. */
+  pathPattern?: string;
+  /** Doc path globs left out (e.g. the archive). */
+  excludeGlobs: string[];
+  limit: number;
+  offset: number;
+}
+
+/** A stamped target whose current hash differs from its stamp. */
+export interface DocChangedTarget {
+  targetKey: string;
+  stampedHash: string;
+  currentHash: string;
+}
+
+/** A doc section with at least one changed target. */
+export interface DirtyDocSectionRow {
+  docRelPath: string;
+  headingPath: string[];
+  sectionOrdinal: number;
+  changedTargets: DocChangedTarget[];
+}
+
+/** The stored broken references of one doc. */
+export interface DocBrokenReferenceGroup {
+  docRelPath: string;
+  references: DocBrokenReferenceRow[];
+}
+
+/** A processed doc with no edge to code. */
+export interface UnlinkedDocRow {
+  docRelPath: string;
+}
+
 export interface DocReferenceFileWrite {
   file: DocReferenceFileRow;
   edges: DocReferenceEdgeRow[];
   broken: DocBrokenReferenceRow[];
   /** The keys the extraction read; replaced with the doc's rows. Absent = none. */
   resolutionKeys?: DocResolutionKeyDigest[];
+  /** The doc's section target stamps (bd tea-rags-mcp-ltqx3); replaced with the doc's rows. Absent = none. */
+  sectionStamps?: DocSectionTargetStamp[];
 }
 
 export interface DocReferencePage<Row> {
@@ -1991,6 +2066,20 @@ export interface CodegraphDocReferenceStore {
     limit: number;
   }) => Promise<DocReferencePage<DocReferenceEdgeRow>>;
   docReferenceSummary: () => Promise<DocReferenceSummary>;
+  /** The stored section target stamps, all or of the named docs (bd tea-rags-mcp-ltqx3). */
+  storedDocSectionStamps: (docRelPaths?: readonly string[]) => Promise<DocSectionTargetStamp[]>;
+  /** Upsert the given target hashes by key and drop the removed keys, in one transaction. */
+  replaceDocTargetHashes: (rows: readonly DocTargetHashRow[], removedKeys: readonly string[]) => Promise<void>;
+  /** The current target hashes, all or of the named keys. */
+  listDocTargetHashes: (keys?: readonly string[]) => Promise<DocTargetHashRow[]>;
+  /** Rewrite the named sections' stamps from the current target hashes. */
+  acknowledgeDocSections: (sections: readonly DocSectionLocator[]) => Promise<DocSectionAcknowledgement>;
+  /** Sections with a stamp differing from its target's current hash; a target with no hash is not dirty. */
+  listDirtyDocSections: (filter: DocDriftPageFilter) => Promise<DocReferencePage<DirtyDocSectionRow>>;
+  /** Stored broken references grouped by doc; `total` counts docs. */
+  listStoredBrokenDocReferences: (filter: DocDriftPageFilter) => Promise<DocReferencePage<DocBrokenReferenceGroup>>;
+  /** Processed docs with no edge to code. */
+  listUnlinkedDocs: (filter: DocDriftPageFilter) => Promise<DocReferencePage<UnlinkedDocRow>>;
 }
 
 export interface GraphDbClient

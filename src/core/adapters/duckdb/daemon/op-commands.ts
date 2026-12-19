@@ -270,6 +270,11 @@ const DAEMON_OP_COMMAND_DEFINITIONS: DaemonOpCommandDefinitions = {
   replaceDocReferenceFiles: write(async (graphDb, p) => graphDb.replaceDocReferenceFiles(p.writes)),
   deleteDocReferenceFiles: write(async (graphDb, p) => graphDb.deleteDocReferenceFiles(p.relPaths)),
   writeDocReferenceMeta: write(async (graphDb, p) => graphDb.writeDocReferenceMeta(p.meta)),
+  // Doc drift (bd tea-rags-mcp-ltqx3).
+  replaceDocTargetHashes: write(async (graphDb, p) => graphDb.replaceDocTargetHashes(p.rows, p.removedKeys)),
+  // A write that answers with its outcome instead of the `null` ack: the
+  // command reports how many sections and stamps it acknowledged.
+  acknowledgeDocSections: { access: "write", run: async (graphDb, p) => graphDb.acknowledgeDocSections(p.sections) },
   checkpoint: write(async (graphDb) => graphDb.checkpoint()),
   rebuildEdgeFileTargetIndex: write(async (graphDb) => graphDb.rebuildEdgeFileTargetIndex()),
   recordRunStats: write(async (graphDb, p) => graphDb.recordRunStats(p.rows)),
@@ -407,6 +412,12 @@ const DAEMON_OP_COMMAND_DEFINITIONS: DaemonOpCommandDefinitions = {
   docReferenceEdgesOf: read(async (graphDb, p) =>
     graphDb.docReferenceEdgesOf({ docRelPaths: p.docRelPaths, limit: p.limit }),
   ),
+  // Doc drift (bd tea-rags-mcp-ltqx3).
+  storedDocSectionStamps: read(async (graphDb, p) => graphDb.storedDocSectionStamps(p.docRelPaths)),
+  listDocTargetHashes: read(async (graphDb, p) => graphDb.listDocTargetHashes(p.keys)),
+  listDirtyDocSections: read(async (graphDb, p) => graphDb.listDirtyDocSections(p.filter)),
+  listStoredBrokenDocReferences: read(async (graphDb, p) => graphDb.listStoredBrokenDocReferences(p.filter)),
+  listUnlinkedDocs: read(async (graphDb, p) => graphDb.listUnlinkedDocs(p.filter)),
   // Map cannot JSON-serialise — emit entries; the client rebuilds the Map.
   getSymbolLineRangesBulk: read(async (graphDb, p) => [
     ...(await graphDb.getSymbolLineRangesBulk(p.relPaths)).entries(),

@@ -54,6 +54,8 @@ const NOT_PER_FILE_TABLES: Readonly<Record<string, string>> = {
     "doc references: replaced per doc file by the completion hook (DuckDbDocReferenceStore#replaceDocReferenceFiles)",
   cg_doc_resolution_keys:
     "doc references: replaced per doc file with its edges and dropped with the doc (DuckDbDocReferenceStore#deleteDocReferenceFiles, bd tea-rags-mcp-2ni6t)",
+  cg_doc_section_stamps:
+    "doc drift: replaced per doc file with its edges and dropped with the doc (DuckDbDocReferenceStore#deleteDocReferenceFiles, bd tea-rags-mcp-ltqx3)",
 };
 
 const CASCADE_TABLES: ReadonlySet<string> = new Set([

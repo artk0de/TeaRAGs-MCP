@@ -98,6 +98,13 @@ function fakeGraphDb(initial: TemporalCochangeBuildMeta | null = null) {
       docBrokenReferences: vi.fn(async () => ({ rows: [], total: 0 })),
       docReferenceEdgesOf: vi.fn(async () => ({ rows: [], total: 0 })),
       docReferenceSummary: vi.fn(async () => ({ docFiles: 0, edges: 0, broken: 0, brokenDocFiles: 0 })),
+      storedDocSectionStamps: vi.fn(async () => []),
+      replaceDocTargetHashes: vi.fn(async () => undefined),
+      listDocTargetHashes: vi.fn(async () => []),
+      acknowledgeDocSections: vi.fn(async () => ({ sections: 0, stamps: 0, unknown: [] })),
+      listDirtyDocSections: vi.fn(async () => ({ rows: [], total: 0 })),
+      listStoredBrokenDocReferences: vi.fn(async () => ({ rows: [], total: 0 })),
+      listUnlinkedDocs: vi.fn(async () => ({ rows: [], total: 0 })),
     },
     writes,
   };

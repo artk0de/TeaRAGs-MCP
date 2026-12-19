@@ -18,7 +18,10 @@
 
 import type {
   CodegraphDocReferenceStore,
+  DirtyDocSectionRow,
+  DocBrokenReferenceGroup,
   DocBrokenReferenceRow,
+  DocDriftPageFilter,
   DocReferenceEdgeRow,
   DocReferenceFileRow,
   DocReferenceFileWrite,
@@ -28,7 +31,13 @@ import type {
   DocReferenceResolution,
   DocReferenceSummary,
   DocResolutionKeyRow,
+  DocSectionAcknowledgement,
+  DocSectionLocator,
+  DocSectionTargetStamp,
+  DocTargetHashRow,
+  UnlinkedDocRow,
 } from "../../contracts/types/codegraph.js";
+import { compilePathPatternMatcher, type PathPatternMatcher } from "../../primitives/paths/index.js";
 import type { DuckDbGraphSession } from "./graph-session.js";
 import { placeholders } from "./sql-binding.js";
 
@@ -50,6 +59,22 @@ const EDGE_COLUMNS = [
 const RESOLUTION_KEY_COLUMNS = ["doc_rel_path", "resolution_key", "answer_digest"] as const;
 
 const BROKEN_COLUMNS = ["doc_rel_path", "section_start", "section_end", "heading_path", "kind", "mention"] as const;
+
+const STAMP_COLUMNS = [
+  "doc_rel_path",
+  "heading_path",
+  "section_ordinal",
+  "section_text_hash",
+  "target_key",
+  "stamped_hash",
+] as const;
+
+/**
+ * Stable stamp order: doc file, then section identity (the JSON heading path,
+ * then the ordinal), then the target. The table holds no line, so a section's
+ * line order is the reader's to restore from the doc's edges.
+ */
+const STAMP_ORDER = "doc_rel_path, heading_path, section_ordinal, target_key";
 
 /** Stable page order: doc file, then section, then the remaining columns as tie-breakers. */
 const EDGE_ORDER = "doc_rel_path, section_start, section_end, kind, mention, target_rel_path, target_symbol_id";
@@ -101,6 +126,48 @@ function fromBrokenRow(r: CgDocBrokenRow): DocBrokenReferenceRow {
   };
 }
 
+/** Raw `cg_doc_section_stamps` row as read back. */
+interface CgDocSectionStampsRow {
+  doc_rel_path: string;
+  heading_path: string;
+  section_ordinal: number;
+  section_text_hash: string;
+  target_key: string;
+  stamped_hash: string;
+}
+
+function stampCells(s: DocSectionTargetStamp): unknown[] {
+  return [s.docRelPath, JSON.stringify(s.headingPath), s.sectionOrdinal, s.sectionTextHash, s.targetKey, s.stampedHash];
+}
+
+function fromStampRow(r: CgDocSectionStampsRow): DocSectionTargetStamp {
+  return {
+    docRelPath: r.doc_rel_path,
+    headingPath: JSON.parse(r.heading_path) as string[],
+    sectionOrdinal: Number(r.section_ordinal),
+    sectionTextHash: r.section_text_hash,
+    targetKey: r.target_key,
+    stampedHash: r.stamped_hash,
+  };
+}
+
+/**
+ * The doc-path predicate of a drift audit read: selected by `pathPattern` (the
+ * `pathPattern` matcher every tool shares) and by no `excludeGlobs` entry.
+ */
+function docPathScope(filter: DocDriftPageFilter): PathPatternMatcher {
+  const pathMatcher = compilePathPatternMatcher(filter.pathPattern);
+  const excluded = filter.excludeGlobs
+    .map((glob) => compilePathPatternMatcher(glob))
+    .filter((m): m is PathPatternMatcher => m !== undefined);
+  return (docRelPath) => (pathMatcher?.(docRelPath) ?? true) && !excluded.some((isMatch) => isMatch(docRelPath));
+}
+
+/** The `offset`/`limit` page of an already scoped, ordered list, with its total. */
+function pageOf<Row>(rows: Row[], filter: DocDriftPageFilter): DocReferencePage<Row> {
+  return { rows: rows.slice(filter.offset, filter.offset + filter.limit), total: rows.length };
+}
+
 function fromEdgeRow(r: CgDocEdgesRow): DocReferenceEdgeRow {
   return {
     ...fromBrokenRow(r),
@@ -147,6 +214,11 @@ export class DuckDbDocReferenceStore implements CodegraphDocReferenceStore {
         "cg_doc_resolution_keys",
         RESOLUTION_KEY_COLUMNS,
         all.flatMap((w) => (w.resolutionKeys ?? []).map((k) => [w.file.relPath, k.resolutionKey, k.answerDigest])),
+      );
+      await this.session.insertBatched(
+        "cg_doc_section_stamps",
+        STAMP_COLUMNS,
+        all.flatMap((w) => (w.sectionStamps ?? []).map((s) => stampCells({ ...s, docRelPath: w.file.relPath }))),
       );
     });
   }
@@ -261,12 +333,155 @@ export class DuckDbDocReferenceStore implements CodegraphDocReferenceStore {
     };
   }
 
+  /** The stored section target stamps (bd tea-rags-mcp-ltqx3), all or of the named docs. */
+  async storedDocSectionStamps(docRelPaths?: readonly string[]): Promise<DocSectionTargetStamp[]> {
+    if (docRelPaths?.length === 0) return [];
+    const where = docRelPaths === undefined ? "" : `WHERE doc_rel_path IN (${placeholders(docRelPaths)})`;
+    const rows = await this.session.queryAll<CgDocSectionStampsRow>(
+      `SELECT ${STAMP_COLUMNS.join(", ")} FROM cg_doc_section_stamps ${where} ORDER BY ${STAMP_ORDER}`,
+      docRelPaths === undefined ? [] : [...docRelPaths],
+    );
+    return rows.map(fromStampRow);
+  }
+
+  /**
+   * Set the given target hashes and drop the removed keys, in one transaction.
+   * A key in both lists keeps its new hash; a key named twice keeps the last.
+   */
+  async replaceDocTargetHashes(rows: readonly DocTargetHashRow[], removedKeys: readonly string[]): Promise<void> {
+    const byKey = new Map(rows.map((r) => [r.targetKey, r.targetHash]));
+    const dropped = [...new Set([...removedKeys, ...byKey.keys()])];
+    if (dropped.length === 0) return;
+    await this.session.transaction(async () => {
+      await this.session.run(
+        `DELETE FROM cg_doc_target_hashes WHERE target_key IN (${placeholders(dropped)})`,
+        dropped,
+      );
+      await this.session.insertBatched(
+        "cg_doc_target_hashes",
+        ["target_key", "target_hash"],
+        [...byKey].map(([targetKey, targetHash]) => [targetKey, targetHash]),
+      );
+    });
+  }
+
+  /** The current target hashes, all or of the named keys, by key. */
+  async listDocTargetHashes(keys?: readonly string[]): Promise<DocTargetHashRow[]> {
+    if (keys?.length === 0) return [];
+    const where = keys === undefined ? "" : `WHERE target_key IN (${placeholders(keys)})`;
+    const rows = await this.session.queryAll<{ target_key: string; target_hash: string }>(
+      `SELECT target_key, target_hash FROM cg_doc_target_hashes ${where} ORDER BY target_key`,
+      keys === undefined ? [] : [...keys],
+    );
+    return rows.map((r) => ({ targetKey: r.target_key, targetHash: r.target_hash }));
+  }
+
+  /**
+   * Rewrite each named section's stamps with its targets' current hashes, in
+   * one transaction. A stamp whose target has no current hash keeps its stamp;
+   * a locator naming no stamped section is reported `unknown`, not touched.
+   */
+  async acknowledgeDocSections(sections: readonly DocSectionLocator[]): Promise<DocSectionAcknowledgement> {
+    const outcome: DocSectionAcknowledgement = { sections: 0, stamps: 0, unknown: [] };
+    await this.session.transaction(async () => {
+      for (const locator of sections) {
+        const ordinalScope = locator.sectionOrdinal === undefined ? "" : " AND s.section_ordinal = ?";
+        const scope = `s.doc_rel_path = ? AND s.heading_path = ?${ordinalScope}`;
+        const params: unknown[] = [locator.docRelPath, JSON.stringify(locator.headingPath)];
+        if (locator.sectionOrdinal !== undefined) params.push(locator.sectionOrdinal);
+        const [found] = await this.session.queryAll<{ sections: number; stamps: number }>(
+          `SELECT CAST(count(DISTINCT s.section_ordinal) AS INTEGER) AS sections,
+                  CAST(count(t.target_key) AS INTEGER) AS stamps
+             FROM cg_doc_section_stamps s LEFT JOIN cg_doc_target_hashes t ON t.target_key = s.target_key
+            WHERE ${scope}`,
+          params,
+        );
+        if (Number(found?.sections ?? 0) === 0) {
+          outcome.unknown.push(locator);
+          continue;
+        }
+        await this.session.run(
+          `UPDATE cg_doc_section_stamps AS s SET stamped_hash = t.target_hash
+             FROM cg_doc_target_hashes AS t WHERE t.target_key = s.target_key AND ${scope}`,
+          params,
+        );
+        outcome.sections += Number(found?.sections ?? 0);
+        outcome.stamps += Number(found?.stamps ?? 0);
+      }
+    });
+    return outcome;
+  }
+
+  /**
+   * Sections with a stamp that differs from its target's current hash, in
+   * {@link STAMP_ORDER}. A stamp whose target has no current hash is not dirty:
+   * a removed target is a broken reference, reported there.
+   */
+  async listDirtyDocSections(filter: DocDriftPageFilter): Promise<DocReferencePage<DirtyDocSectionRow>> {
+    const rows = await this.session.queryAll<CgDocSectionStampsRow & { target_hash: string }>(
+      `SELECT ${STAMP_COLUMNS.map((c) => `s.${c}`).join(", ")}, t.target_hash
+         FROM cg_doc_section_stamps s JOIN cg_doc_target_hashes t ON t.target_key = s.target_key
+        WHERE t.target_hash <> s.stamped_hash
+        ORDER BY s.doc_rel_path, s.heading_path, s.section_ordinal, s.target_key`,
+    );
+    const inScope = docPathScope(filter);
+    const sections: DirtyDocSectionRow[] = [];
+    let last: { key: string; row: DirtyDocSectionRow } | undefined;
+    for (const r of rows) {
+      if (!inScope(r.doc_rel_path)) continue;
+      const key = `${r.doc_rel_path}\u0000${r.heading_path}\u0000${r.section_ordinal}`;
+      if (last?.key !== key) {
+        const { docRelPath, headingPath, sectionOrdinal } = fromStampRow(r);
+        last = { key, row: { docRelPath, headingPath, sectionOrdinal, changedTargets: [] } };
+        sections.push(last.row);
+      }
+      last.row.changedTargets.push({
+        targetKey: r.target_key,
+        stampedHash: r.stamped_hash,
+        currentHash: r.target_hash,
+      });
+    }
+    return pageOf(sections, filter);
+  }
+
+  /** Stored broken references grouped by doc, docs by path; `total` counts docs. */
+  async listStoredBrokenDocReferences(filter: DocDriftPageFilter): Promise<DocReferencePage<DocBrokenReferenceGroup>> {
+    const rows = await this.session.queryAll<CgDocBrokenRow>(
+      `SELECT ${BROKEN_COLUMNS.join(", ")} FROM cg_doc_broken ORDER BY ${BROKEN_ORDER}`,
+    );
+    const inScope = docPathScope(filter);
+    const groups: DocBrokenReferenceGroup[] = [];
+    for (const r of rows) {
+      if (!inScope(r.doc_rel_path)) continue;
+      const tail = groups.at(-1);
+      const reference = fromBrokenRow(r);
+      if (tail?.docRelPath === r.doc_rel_path) tail.references.push(reference);
+      else groups.push({ docRelPath: r.doc_rel_path, references: [reference] });
+    }
+    return pageOf(groups, filter);
+  }
+
+  /** Processed docs with no `cg_doc_edges` row, by path. */
+  async listUnlinkedDocs(filter: DocDriftPageFilter): Promise<DocReferencePage<UnlinkedDocRow>> {
+    const rows = await this.session.queryAll<{ rel_path: string }>(
+      `SELECT f.rel_path FROM cg_doc_files f
+        WHERE NOT EXISTS (SELECT 1 FROM cg_doc_edges e WHERE e.doc_rel_path = f.rel_path)
+        ORDER BY f.rel_path`,
+    );
+    const inScope = docPathScope(filter);
+    return pageOf(
+      rows.filter((r) => inScope(r.rel_path)).map((r) => ({ docRelPath: r.rel_path })),
+      filter,
+    );
+  }
+
   /** The edge and broken rows of the named doc files — the keyless half of a replace. */
   private async deleteRowsOf(relPaths: readonly string[]): Promise<void> {
     for (const relPath of relPaths) {
       await this.session.run("DELETE FROM cg_doc_edges WHERE doc_rel_path = ?", [relPath]);
       await this.session.run("DELETE FROM cg_doc_broken WHERE doc_rel_path = ?", [relPath]);
       await this.session.run("DELETE FROM cg_doc_resolution_keys WHERE doc_rel_path = ?", [relPath]);
+      await this.session.run("DELETE FROM cg_doc_section_stamps WHERE doc_rel_path = ?", [relPath]);
     }
   }
 

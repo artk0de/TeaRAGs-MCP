@@ -12,7 +12,10 @@ import type {
   CodegraphStorageCompactionOutcome,
   CycleEntry,
   CycleScope,
+  DirtyDocSectionRow,
+  DocBrokenReferenceGroup,
   DocBrokenReferenceRow,
+  DocDriftPageFilter,
   DocReferenceEdgeRow,
   DocReferenceFileRow,
   DocReferenceFileWrite,
@@ -20,6 +23,10 @@ import type {
   DocReferencePage,
   DocReferenceSummary,
   DocResolutionKeyRow,
+  DocSectionAcknowledgement,
+  DocSectionLocator,
+  DocSectionTargetStamp,
+  DocTargetHashRow,
   EdgeKindCount,
   FieldAccessReplaceEntry,
   FileDependencyGraph,
@@ -85,6 +92,7 @@ import type {
   TypeDeclarationReplaceEntry,
   TypeNameQuery,
   TypeNameRow,
+  UnlinkedDocRow,
 } from "../../../contracts/types/codegraph.js";
 import type { PhysicalCollectionName } from "../../../contracts/types/collection-identity.js";
 import type { DaemonClientOptions, StaleClientBuilds } from "./connection-lifecycle.js";
@@ -704,5 +712,33 @@ export class DaemonGraphDbClient implements GraphDbClient {
 
   async docReferenceSummary(): Promise<DocReferenceSummary> {
     return this.docReferences.docReferenceSummary();
+  }
+
+  async storedDocSectionStamps(docRelPaths?: readonly string[]): Promise<DocSectionTargetStamp[]> {
+    return this.docReferences.storedDocSectionStamps(docRelPaths);
+  }
+
+  async replaceDocTargetHashes(rows: readonly DocTargetHashRow[], removedKeys: readonly string[]): Promise<void> {
+    return this.docReferences.replaceDocTargetHashes(rows, removedKeys);
+  }
+
+  async listDocTargetHashes(keys?: readonly string[]): Promise<DocTargetHashRow[]> {
+    return this.docReferences.listDocTargetHashes(keys);
+  }
+
+  async acknowledgeDocSections(sections: readonly DocSectionLocator[]): Promise<DocSectionAcknowledgement> {
+    return this.docReferences.acknowledgeDocSections(sections);
+  }
+
+  async listDirtyDocSections(filter: DocDriftPageFilter): Promise<DocReferencePage<DirtyDocSectionRow>> {
+    return this.docReferences.listDirtyDocSections(filter);
+  }
+
+  async listStoredBrokenDocReferences(filter: DocDriftPageFilter): Promise<DocReferencePage<DocBrokenReferenceGroup>> {
+    return this.docReferences.listStoredBrokenDocReferences(filter);
+  }
+
+  async listUnlinkedDocs(filter: DocDriftPageFilter): Promise<DocReferencePage<UnlinkedDocRow>> {
+    return this.docReferences.listUnlinkedDocs(filter);
   }
 }

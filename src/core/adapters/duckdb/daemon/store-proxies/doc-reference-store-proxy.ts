@@ -1,6 +1,9 @@
 import type {
   CodegraphDocReferenceStore,
+  DirtyDocSectionRow,
+  DocBrokenReferenceGroup,
   DocBrokenReferenceRow,
+  DocDriftPageFilter,
   DocReferenceEdgeRow,
   DocReferenceFileRow,
   DocReferenceFileWrite,
@@ -8,6 +11,11 @@ import type {
   DocReferencePage,
   DocReferenceSummary,
   DocResolutionKeyRow,
+  DocSectionAcknowledgement,
+  DocSectionLocator,
+  DocSectionTargetStamp,
+  DocTargetHashRow,
+  UnlinkedDocRow,
 } from "../../../../contracts/types/codegraph.js";
 import type { DaemonOpCaller } from "../op-channel.js";
 
@@ -82,5 +90,38 @@ export class DaemonDocReferenceStoreProxy implements CodegraphDocReferenceStore 
 
   async docReferenceSummary(): Promise<DocReferenceSummary> {
     return (await this.ops.call("docReferenceSummary", {})) as DocReferenceSummary;
+  }
+
+  async storedDocSectionStamps(docRelPaths?: readonly string[]): Promise<DocSectionTargetStamp[]> {
+    return (await this.ops.call(
+      "storedDocSectionStamps",
+      docRelPaths ? { docRelPaths: [...docRelPaths] } : {},
+    )) as DocSectionTargetStamp[];
+  }
+
+  async replaceDocTargetHashes(rows: readonly DocTargetHashRow[], removedKeys: readonly string[]): Promise<void> {
+    await this.ops.call("replaceDocTargetHashes", { rows: [...rows], removedKeys: [...removedKeys] });
+  }
+
+  async listDocTargetHashes(keys?: readonly string[]): Promise<DocTargetHashRow[]> {
+    return (await this.ops.call("listDocTargetHashes", keys ? { keys: [...keys] } : {})) as DocTargetHashRow[];
+  }
+
+  async acknowledgeDocSections(sections: readonly DocSectionLocator[]): Promise<DocSectionAcknowledgement> {
+    return (await this.ops.call("acknowledgeDocSections", { sections: [...sections] })) as DocSectionAcknowledgement;
+  }
+
+  async listDirtyDocSections(filter: DocDriftPageFilter): Promise<DocReferencePage<DirtyDocSectionRow>> {
+    return (await this.ops.call("listDirtyDocSections", { filter })) as DocReferencePage<DirtyDocSectionRow>;
+  }
+
+  async listStoredBrokenDocReferences(filter: DocDriftPageFilter): Promise<DocReferencePage<DocBrokenReferenceGroup>> {
+    return (await this.ops.call("listStoredBrokenDocReferences", {
+      filter,
+    })) as DocReferencePage<DocBrokenReferenceGroup>;
+  }
+
+  async listUnlinkedDocs(filter: DocDriftPageFilter): Promise<DocReferencePage<UnlinkedDocRow>> {
+    return (await this.ops.call("listUnlinkedDocs", { filter })) as DocReferencePage<UnlinkedDocRow>;
   }
 }
