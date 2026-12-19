@@ -7,7 +7,7 @@
  * - `broken` — stored broken references, grouped by doc;
  * - `unlinked` — docs with no edge to code.
  *
- * Archive docs (`docs/superpowers/plans/**`, `docs/superpowers/specs/**`) are
+ * Archive docs (`DOC_ARCHIVE_GLOBS`: plans, specs, plugin benchmark records) are
  * left out unless `includeArchive` is set.
  */
 
@@ -49,7 +49,25 @@ export interface DocDriftSection {
   /** The section's lines from its stored edges; absent when no edge places it. */
   startLine?: number;
   endLine?: number;
-  changedTargets: { kind: "symbol" | "file"; relPath: string; symbolId?: string }[];
+  changedTargets: DocDriftChangedTarget[];
+}
+
+/**
+ * One changed target of a dirty section. A target without `cause` changed
+ * since the section was stamped. A section's first stamp comes from git
+ * history (spec decision 5): when the target's newest commit is newer than the
+ * section's text, `cause` says so, with the target's commit (short sha, or
+ * `uncommitted`) and the two dates (`YYYY-MM-DD`, UTC).
+ */
+export interface DocDriftChangedTarget {
+  kind: "symbol" | "file";
+  relPath: string;
+  symbolId?: string;
+  cause?: "target changed after section was written";
+  targetCommit?: string;
+  /** Absent when the target change is uncommitted. */
+  targetCommitDate?: string;
+  sectionDate?: string;
 }
 
 /** One kind's page: `truncated` when the page is short of `total`. */

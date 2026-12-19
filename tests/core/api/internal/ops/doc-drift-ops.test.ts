@@ -21,7 +21,10 @@ import type {
 import type { CollectionEntry, RegistryLookup } from "../../../../../src/core/contracts/types/registry.js";
 import { DATABASE_MIGRATIONS } from "../../../../../src/core/domains/maintenance/migration/database/migrations/index.js";
 import { runMigrations } from "../../../../../src/core/domains/maintenance/migration/database/runner.js";
-import { encodeDocTargetKey } from "../../../../../src/core/domains/trajectory/codegraph/doc-references/index.js";
+import {
+  encodeDocTargetKey,
+  encodeHistoricalStamp,
+} from "../../../../../src/core/domains/trajectory/codegraph/doc-references/index.js";
 
 const SYM = encodeDocTargetKey({ kind: "symbol", relPath: "src/foo.ts", symbolId: "Foo#bar" });
 const FILE = encodeDocTargetKey({ kind: "file", relPath: "src/x.ts" });
@@ -178,6 +181,36 @@ describe("DocDriftQuery (bd tea-rags-mcp-ltqx3)", () => {
         startLine: 30,
         endLine: 40,
         changedTargets: [{ kind: "file", relPath: "src/x.ts" }],
+      },
+    ]);
+  });
+
+  it("names the cause of a historical first stamp: the target commit and both dates", async () => {
+    const sha = "0123456789abcdef0123456789abcdef01234567";
+    const historical = encodeHistoricalStamp({
+      targetCommit: sha,
+      targetTime: Date.parse("2026-11-02T10:00:00Z") / 1000,
+      sectionTime: Date.parse("2026-03-01T08:00:00Z") / 1000,
+    });
+    const doc = "docs/history.md";
+    await db.replaceDocReferenceFiles([
+      {
+        file: { relPath: doc, contentHash: "h" },
+        edges: [edge(doc, ["History"], 1, 5, { symbolId: "Foo#bar", relPath: "src/foo.ts" })],
+        broken: [],
+        sectionStamps: [stamp(doc, ["History"], 0, SYM, historical)],
+      },
+    ]);
+    const report = await query.reviewDocs({ ...addr, kinds: ["dirty"] });
+    expect(report.dirty?.rows.find((r) => r.docRelPath === doc)?.changedTargets).toEqual([
+      {
+        kind: "symbol",
+        relPath: "src/foo.ts",
+        symbolId: "Foo#bar",
+        cause: "target changed after section was written",
+        targetCommit: "0123456",
+        targetCommitDate: "2026-11-02",
+        sectionDate: "2026-03-01",
       },
     ]);
   });

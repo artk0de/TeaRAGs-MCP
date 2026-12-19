@@ -106,7 +106,7 @@ describe("extractSectionReferences", () => {
   });
 
   it("exposes the revision the builder stamps", () => {
-    expect(DOC_REFERENCE_REVISION).toBe(6);
+    expect(DOC_REFERENCE_REVISION).toBe(7);
   });
 });
 

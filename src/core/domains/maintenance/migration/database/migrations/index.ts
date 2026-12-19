@@ -76,6 +76,7 @@ import { STORAGE_FORMAT_2_MIGRATION } from "./069-cg-storage-format-2.js";
 import { SQL_070_CG_DOC_REFERENCES } from "./070-cg-doc-references.js";
 import { SQL_071_CG_DOC_RESOLUTION_KEYS } from "./071-cg-doc-resolution-keys.js";
 import { SQL_072_CG_DOC_DRIFT_STAMPS } from "./072-cg-doc-drift-stamps.js";
+import { SQL_073_CG_DOC_STAMPS_HISTORICAL_RESET } from "./073-cg-doc-stamps-historical-reset.js";
 
 export type { DatabaseMigration } from "../runner.js";
 
@@ -157,4 +158,5 @@ export const DATABASE_MIGRATIONS: DatabaseMigration[] = [
   { filename: "070-cg-doc-references.sql", sql: SQL_070_CG_DOC_REFERENCES },
   { filename: "071-cg-doc-resolution-keys.sql", sql: SQL_071_CG_DOC_RESOLUTION_KEYS },
   { filename: "072-cg-doc-drift-stamps.sql", sql: SQL_072_CG_DOC_DRIFT_STAMPS },
+  { filename: "073-cg-doc-stamps-historical-reset.sql", sql: SQL_073_CG_DOC_STAMPS_HISTORICAL_RESET },
 ];

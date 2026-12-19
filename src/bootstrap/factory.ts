@@ -33,7 +33,12 @@ import { DaemonLock } from "../core/adapters/qdrant/embedded/daemon-lock.js";
 import { resolveQdrantUrl } from "../core/adapters/qdrant/embedded/daemon.js";
 import type { EmbeddingModelGuardPort } from "../core/adapters/qdrant/ports.js";
 import { createRustcDriverPresenceProbe } from "../core/adapters/rustc-driver/presence-probe.js";
-import { GitGrepLiteralMatcher, reapGitChildProcesses, VcsAdapterFactory } from "../core/adapters/vcs/index.js";
+import {
+  GitGrepLiteralMatcher,
+  openGitDocHistory,
+  reapGitChildProcesses,
+  VcsAdapterFactory,
+} from "../core/adapters/vcs/index.js";
 import {
   buildFileChunkPoints,
   buildPipelineConfig,
@@ -978,6 +983,8 @@ export function wireCodegraph(
           readProjectFile: readTreeFileText,
           // A link to a tracked but unindexed path (scripts, harness data) is not broken.
           pathExists: treePathExists,
+          // bd tea-rags-mcp-ltqx3 — a new section's first stamp comes from git history.
+          history: openGitDocHistory,
         };
 
   const { codegraphWorkerConfig, workerDescriptor } = buildCodegraphWorkerDescriptor({

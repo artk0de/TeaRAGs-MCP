@@ -36,6 +36,18 @@ export {
 export { DOC_REFERENCE_REVISION, extractSectionReferences, type DocSectionReferences } from "./section-references.js";
 export { docSectionTargets, stampDocSections, type DocSectionTargets } from "./section-stamps.js";
 export {
+  DocHistoricalBaseline,
+  type DocHistoryBaselineStatus,
+  type FirstStampCandidate,
+} from "./historical-baseline.js";
+export {
+  decodeHistoricalStamp,
+  encodeHistoricalStamp,
+  historicalFirstStamp,
+  type HistoricalStamp,
+} from "./historical-stamp.js";
+export { DocSectionStamper, type DocStampInput } from "./section-stamper.js";
+export {
   DocTargetHashes,
   isDocDriftFileTarget,
   symbolBodyHash,

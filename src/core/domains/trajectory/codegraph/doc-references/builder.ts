@@ -34,7 +34,9 @@
  * cited targets' hashes up to date (`target-body-hash.ts` — only files whose
  * content moved are rehashed), then each re-extracted doc's write carries its
  * full stamp set (`section-stamps.ts` — unchanged section text keeps its
- * stamps, so a re-extraction never clears drift).
+ * stamps, so a re-extraction never clears drift). A section with no stored
+ * stamp takes its first stamp from git history (`historical-baseline.ts`), so
+ * drift that predates its first build still shows.
  *
  * Reads the symbol graph, writes only its own tables. Best-effort like every
  * completion hook: a throw reaches the provider's hook runner, which logs it.
@@ -51,14 +53,16 @@ import type {
   DocSectionTargetStamp,
 } from "../../../../contracts/types/codegraph-storage.js";
 import type { SymbolDefinition } from "../../../../contracts/types/codegraph.js";
+import type { DocHistoryOpener } from "../../../../contracts/types/doc-history.js";
 import type { DocSection, DocSectionSplitter } from "../../../../contracts/types/doc-section-splitter.js";
 import type { PipelinePhaseLog } from "../../../../contracts/types/pipeline-phase-log.js";
 import { isDebug } from "../../../../primitives/diagnostics/index.js";
 import { fileContentHash } from "../../../../primitives/ids/index.js";
+import { DocHistoricalBaseline, type DocHistoryBaselineStatus } from "./historical-baseline.js";
 import { createDocReferenceResolver, type DocReferenceResolver } from "./mention-resolution.js";
 import { DocResolutionKeyRecorder, resolutionKeyDigest } from "./resolution-keys.js";
 import { DOC_REFERENCE_REVISION, extractSectionReferences } from "./section-references.js";
-import { docSectionTargets, stampDocSections } from "./section-stamps.js";
+import { DocSectionStamper, type DocStampInput } from "./section-stamper.js";
 import { DocTargetHashes, isDocDriftFileTarget } from "./target-body-hash.js";
 
 /** Doc files the hook reads: markdown and MDX. */
@@ -77,17 +81,16 @@ export interface DocReferenceBuilderDeps {
    * Absent → every path outside the indexed file set is broken.
    */
   pathExists?: (projectRoot: string, relPath: string) => boolean;
+  /**
+   * The project's git history (bootstrap, over the git CLI) — a new section's
+   * first stamp comes from it (bd tea-rags-mcp-ltqx3, spec decision 5).
+   * Absent → new sections are stamped from the current code.
+   */
+  history?: DocHistoryOpener;
   now?: () => number;
   writeBatchSize?: number;
   /** bd tea-rags-mcp-msbg7 — where the timing record goes; absent ⇒ stderr. */
   phaseLog?: PipelinePhaseLog;
-}
-
-/** What one completion stamps doc sections against (bd tea-rags-mcp-ltqx3). */
-interface DocStamping {
-  targets: DocTargetHashes;
-  /** A link target that is a drift target. */
-  isFileTarget: (relPath: string) => boolean;
 }
 
 export type DocReferenceBuildOutcome =
@@ -101,6 +104,8 @@ export type DocReferenceBuildOutcome =
       docsDeleted: number;
       edges: number;
       broken: number;
+      /** Present when a new section needed a first stamp: from git, or `unavailable` (stamped from the current code). */
+      historyBaseline?: Exclude<DocHistoryBaselineStatus, "unused">;
     };
 
 export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
@@ -189,10 +194,13 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
 
     let edges = 0;
     let broken = 0;
-    const stamping: DocStamping = {
+    const { history } = this.deps;
+    const baseline = history ? new DocHistoricalBaseline(async () => history(projectRoot)) : undefined;
+    const stamper = new DocSectionStamper({
       targets,
       isFileTarget: (relPath) => isDocDriftFileTarget(relPath, (path) => fileContentHashes.has(path)),
-    };
+      ...(baseline ? { baseline } : {}),
+    });
     for (let at = 0; at < dirty.length; at += this.writeBatchSize) {
       const chunk = dirty.slice(at, at + this.writeBatchSize);
       const previous = new Map<string, DocSectionTargetStamp[]>();
@@ -202,14 +210,25 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
         previous.set(stamp.docRelPath, ofDoc);
       }
       const writes: DocReferenceFileWrite[] = [];
+      const extractedDocs: DocStampInput[] = [];
       for (const [relPath, contentHash] of chunk) {
-        const write = await this.extractDoc(projectRoot, relPath, contentHash, resolverNow(), recorder, digestOf, {
-          ...stamping,
-          previous: previous.get(relPath) ?? [],
-        });
+        const { write, sections } = await this.extractDoc(
+          projectRoot,
+          relPath,
+          contentHash,
+          resolverNow(),
+          recorder,
+          digestOf,
+        );
         edges += write.edges.length;
         broken += write.broken.length;
         writes.push(write);
+        if (sections) extractedDocs.push({ relPath, sections, previous: previous.get(relPath) ?? [] });
+      }
+      const stamps = await stamper.stamp(extractedDocs);
+      for (const write of writes) {
+        const docStamps = stamps.get(write.file.relPath);
+        if (docStamps) write.sectionStamps = docStamps;
       }
       await this.writeTargetHashes(graphDb, targets);
       await graphDb.replaceDocReferenceFiles(writes);
@@ -230,6 +249,7 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
       docsDeleted: deleted.length,
       edges,
       broken,
+      ...(baseline && baseline.status !== "unused" ? { historyBaseline: baseline.status } : {}),
     };
     this.emitTiming({ ...outcome, fingerprintMoved, docsKeyDirty: keyDirty.size, totalMs: this.now() - t0 });
     return outcome;
@@ -274,10 +294,9 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
 
   /**
    * One doc's write: every section's accepted edges and broken references, the
-   * resolution keys the extraction heard with their answer digests, and the
-   * doc's full set of section target stamps (bd tea-rags-mcp-ltqx3) — the
-   * write replaces the stored stamps, so unchanged sections carry theirs over.
-   * An unreadable doc yields none.
+   * resolution keys the extraction heard with their answer digests — and its
+   * sections with their accepted edges, which the batch stamps (bd
+   * tea-rags-mcp-ltqx3, `section-stamper.ts`). An unreadable doc yields none.
    */
   private async extractDoc(
     projectRoot: string,
@@ -286,11 +305,10 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
     resolver: DocReferenceResolver,
     recorder: DocResolutionKeyRecorder,
     digestOf: (key: string) => string,
-    stamping: DocStamping & { previous: readonly DocSectionTargetStamp[] },
-  ): Promise<DocReferenceFileWrite> {
+  ): Promise<{ write: DocReferenceFileWrite; sections?: { section: DocSection; edges: DocReferenceEdgeRow[] }[] }> {
     const write: DocReferenceFileWrite = { file: { relPath, contentHash }, edges: [], broken: [] };
     const content = this.deps.readProjectFile(projectRoot, relPath);
-    if (content === undefined) return write;
+    if (content === undefined) return { write };
     const extracted: { section: DocSection; edges: DocReferenceEdgeRow[] }[] = [];
     const { keys } = await recorder.capture(async () => {
       for (const section of await this.deps.splitter.split(relPath, content)) {
@@ -301,13 +319,7 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
       }
     });
     write.resolutionKeys = keys.map((resolutionKey) => ({ resolutionKey, answerDigest: digestOf(resolutionKey) }));
-    write.sectionStamps = stampDocSections(
-      relPath,
-      docSectionTargets(extracted, stamping.isFileTarget),
-      stamping.previous,
-      (targetKey) => stamping.targets.hashOf(targetKey),
-    );
-    return write;
+    return { write, sections: extracted };
   }
 
   /** Persist the target hashes moved since the last write; nothing moved → no call. */

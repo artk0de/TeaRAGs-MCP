@@ -24,6 +24,7 @@ import type { PhysicalCollectionName } from "../../../contracts/types/collection
 import type { RegistryLookup } from "../../../contracts/types/registry.js";
 import {
   decodeDocTargetKey,
+  decodeHistoricalStamp,
   DOC_ARCHIVE_GLOBS,
   encodeDocTargetKey,
 } from "../../../domains/trajectory/codegraph/doc-references/index.js";
@@ -31,6 +32,7 @@ import { resolvePhysicalCollection } from "../../../primitives/ids/index.js";
 import type {
   AcknowledgeDocSectionsRequest,
   AcknowledgeDocSectionsResult,
+  DocDriftChangedTarget,
   DocDriftKind,
   DocDriftPage,
   DocDriftReport,
@@ -196,14 +198,15 @@ async function placeDirtySections(
   const sections = rows.map((row) => {
     const range = sectionRange(row, edges.rows);
     const changedTargets: DocDriftSection["changedTargets"] = [];
-    for (const { targetKey } of row.changedTargets) {
+    for (const { targetKey, stampedHash } of row.changedTargets) {
       const target = decodeDocTargetKey(targetKey);
       if (target === null) continue;
-      changedTargets.push(
-        target.kind === "symbol"
+      changedTargets.push({
+        ...(target.kind === "symbol"
           ? { kind: "symbol", relPath: target.relPath, symbolId: target.symbolId }
-          : { kind: "file", relPath: target.relPath },
-      );
+          : { kind: "file", relPath: target.relPath }),
+        ...historicalCause(stampedHash),
+      });
     }
     return {
       docRelPath: row.docRelPath,
@@ -218,6 +221,19 @@ async function placeDirtySections(
       a.docRelPath.localeCompare(b.docRelPath) ||
       (a.startLine ?? Number.MAX_SAFE_INTEGER) - (b.startLine ?? Number.MAX_SAFE_INTEGER),
   );
+}
+
+/** The cause fields of a historical first stamp (spec decision 5); none for an ordinary stamp. */
+function historicalCause(stampedHash: string): Partial<DocDriftChangedTarget> {
+  const stamp = decodeHistoricalStamp(stampedHash);
+  if (stamp === null) return {};
+  const dateOf = (seconds: number) => new Date(seconds * 1000).toISOString().slice(0, 10);
+  return {
+    cause: "target changed after section was written",
+    targetCommit: stamp.targetCommit === null ? "uncommitted" : stamp.targetCommit.slice(0, 7),
+    ...(stamp.targetTime === null ? {} : { targetCommitDate: dateOf(stamp.targetTime) }),
+    sectionDate: dateOf(stamp.sectionTime),
+  };
 }
 
 /**
