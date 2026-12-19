@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   createDocReferenceResolver,
+  createRepoFileSet,
+  linkTargetExists,
   resolveLinkTarget,
   SymbolMentionIndex,
   type RepoFileSet,
@@ -40,7 +42,7 @@ describe("resolveLinkTarget", () => {
     });
     expect(resolveLinkTarget("README.md", { target: "https://x.y", anchor: null }, files).status).toBe("external");
     expect(resolveLinkTarget("README.md", { target: "", anchor: "top" }, files).status).toBe("anchor-only");
-    expect(resolveLinkTarget("README.md", { target: "nope/missing.ts", anchor: null }, files).status).toBe("dead");
+    expect(resolveLinkTarget("README.md", { target: "src/missing.ts", anchor: null }, files).status).toBe("dead");
   });
 
   it("resolves an abbreviated bare path by unique or ambiguous suffix when a suffix lookup is given", () => {
@@ -58,7 +60,7 @@ describe("resolveLinkTarget", () => {
     expect(resolveLinkTarget("docs/a.md", { target: "core/x.ts", anchor: null }, withSuffix)).toMatchObject({
       match: "unique-suffix",
     });
-    expect(resolveLinkTarget("lib/a.md", { target: "nope/x.ts", anchor: null }, withSuffix).status).toBe("dead");
+    expect(resolveLinkTarget("lib/a.md", { target: "src/nope/x.ts", anchor: null }, withSuffix).status).toBe("dead");
     // A docs-site route (`/usage/collections`) names a markdown page without its extension.
     const site: RepoFileSet = {
       hasFile: () => false,
@@ -76,7 +78,9 @@ describe("resolveLinkTarget", () => {
     expect(resolveLinkTarget("website/docs/a.md", { target: "/architecture", anchor: null }, site)).toMatchObject({
       path: "website/docs/architecture/index.md",
     });
-    expect(resolveLinkTarget("docs/a.md", { target: "contracts/types/a.ts", anchor: null }, files).status).toBe("dead");
+    expect(resolveLinkTarget("docs/a.md", { target: "contracts/types/a.ts", anchor: null }, files).status).toBe(
+      "unanchored",
+    );
   });
 });
 
@@ -223,5 +227,83 @@ describe("resolveLinkTarget — a target outside the project root (bd tea-rags-m
     expect(resolveLinkTarget("docs/guide.md", { target: "../src/nope.ts", anchor: null }, files)).toEqual({
       status: "dead",
     });
+  });
+});
+
+describe("resolveLinkTarget — docs-site routes and ancestor-relative paths", () => {
+  const known = [
+    "website/docs/agent-integration/mental-model.md",
+    "website/docs/guide/index.mdx",
+    "website/docs/config/foo.mdx",
+    "website/docs/changelog.mdx",
+    "website/docs/index.md",
+    "plugins/tea-rags/skills/ddg/SKILL.md",
+    "pkg/src/a.ts",
+    "src/a.ts",
+    "src/core/x.ts",
+  ];
+  const files = createRepoFileSet(known);
+  const resolvedPath = (doc: string, target: string): unknown => {
+    const verdict = resolveLinkTarget(doc, { target, anchor: null }, files);
+    return verdict.status === "resolved" ? verdict.path : verdict.status;
+  };
+
+  it("reads an absolute route against each ancestor of the doc, nearest first", () => {
+    expect(
+      resolveLinkTarget("website/docs/usage/y.md", { target: "/agent-integration/mental-model", anchor: "x" }, files),
+    ).toEqual({
+      status: "resolved",
+      path: "website/docs/agent-integration/mental-model.md",
+      targetKind: "doc",
+      anchor: "x",
+      match: "exact",
+      candidates: 1,
+    });
+    expect(resolvedPath("website/docs/usage/deep/y.md", "/changelog")).toBe("website/docs/changelog.mdx");
+  });
+
+  it("names a route's page as .md, .mdx, index.md, index.mdx or README.md", () => {
+    expect(resolvedPath("website/docs/usage/y.md", "/guide")).toBe("website/docs/guide/index.mdx");
+    expect(resolvedPath("website/docs/usage/y.md", "../config/foo")).toBe("website/docs/config/foo.mdx");
+  });
+
+  it("reads the site root `/` as the nearest ancestor index page, else as no reference", () => {
+    expect(resolvedPath("website/docs/usage/y.md", "/")).toBe("website/docs/index.md");
+    expect(resolvedPath("other/notes.md", "/")).toBe("unanchored");
+  });
+
+  it("reads a bare path against the doc's ancestors before the repo root", () => {
+    expect(resolvedPath("plugins/tea-rags/skills/other/SKILL.md", "skills/ddg/SKILL.md")).toBe(
+      "plugins/tea-rags/skills/ddg/SKILL.md",
+    );
+    expect(resolvedPath("pkg/docs/x.md", "src/a.ts")).toBe("pkg/src/a.ts");
+    expect(resolvedPath("docs/x.md", "src/a.ts")).toBe("src/a.ts");
+  });
+
+  it("calls a missed path unanchored when its first directory exists under no ancestor of the doc", () => {
+    expect(resolvedPath("docs/x.md", "app/services/foo.rb")).toBe("unanchored");
+    expect(resolvedPath("docs/x.md", "CODEX_HOME/plugins/cache/")).toBe("unanchored");
+    expect(resolvedPath("website/docs/usage/y.md", "/agent-integration/missing")).toBe("dead");
+    expect(resolvedPath("docs/x.md", "src/core/gone.ts")).toBe("dead");
+    expect(resolvedPath("docs/x.md", "missing.md")).toBe("dead");
+  });
+
+  it("asks the anchoring question of the resolver's file set, so the key recorder hears it", () => {
+    const heard: string[] = [];
+    const resolver = createDocReferenceResolver({
+      symbols: [],
+      filePaths: known,
+      onResolutionKey: (k) => heard.push(k),
+    });
+    const verdict = resolveLinkTarget("docs/x.md", { target: "app/services/foo.rb", anchor: null }, resolver.files);
+    expect(verdict.status).toBe("unanchored");
+    expect(heard).toContain("dir\u0000app");
+  });
+
+  it("checks a route against disk along the same ancestor readings and page names", () => {
+    const onDisk = new Set(["website/docs/agent-integration/mental-model.md"]);
+    const exists = (p: string): boolean => onDisk.has(p);
+    expect(linkTargetExists("website/docs/usage/y.md", "/agent-integration/mental-model", exists)).toBe(true);
+    expect(linkTargetExists("website/docs/usage/y.md", "/agent-integration/nope", exists)).toBe(false);
   });
 });

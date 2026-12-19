@@ -24,7 +24,7 @@ describe("extractSectionReferences", () => {
       { symbolId: "Billing::Charge#perform", shortName: "perform", relPath: "app/billing/charge.rb", startLine: 5 },
       { symbolId: "Bench", shortName: "Bench", relPath: "tests/fixtures/bench.ts", startLine: 1 },
     ],
-    filePaths: ["docs/guide.md", "docs/sub/a.md", "src/core/x.ts"],
+    filePaths: ["docs/guide.md", "docs/sub/a.md", "src/core/x.ts", "lib/keep.ts"],
   });
 
   it("emits accepted edges, deduplicated, with the section's location", () => {
@@ -106,7 +106,7 @@ describe("extractSectionReferences", () => {
   });
 
   it("exposes the revision the builder stamps", () => {
-    expect(DOC_REFERENCE_REVISION).toBe(5);
+    expect(DOC_REFERENCE_REVISION).toBe(6);
   });
 });
 
@@ -138,7 +138,7 @@ describe("extractSectionReferences — broken-detection precision (kv08a T7)", (
     const onDisk = new Set(["scripts/gen-docs.ts", "harness/runs.json", "workspace/tmp"]);
     const resolver = createDocReferenceResolver({
       symbols: [],
-      filePaths: ["docs/a.md"],
+      filePaths: ["docs/a.md", "lib/keep.ts"],
       pathExists: (repoRelPath) => onDisk.has(repoRelPath),
     });
     const text = "[gen](../scripts/gen-docs.ts), harness/runs.json, workspace/tmp/ and lib/nope/y.ts";
@@ -147,7 +147,10 @@ describe("extractSectionReferences — broken-detection precision (kv08a T7)", (
   });
 
   it("D2 without pathExists keeps the previous behaviour: every miss is broken", () => {
-    const resolver = createDocReferenceResolver({ symbols: [], filePaths: ["docs/a.md"] });
+    const resolver = createDocReferenceResolver({
+      symbols: [],
+      filePaths: ["docs/a.md", "scripts/keep.ts", "harness/keep.json", "workspace/keep.txt", "lib/keep.ts"],
+    });
     const text = "[gen](../scripts/gen-docs.ts), harness/runs.json, workspace/tmp/ and lib/nope/y.ts";
     expect(brokenOf(resolver, "docs/a.md", text)).toEqual([
       ["link", "../scripts/gen-docs.ts"],
@@ -178,6 +181,7 @@ describe("extractSectionReferences — broken-detection precision (kv08a T7)", (
         "src/core/primitives/paths/file-classification/a.ts",
         "src/core/domains/trajectory/git/a.ts",
         "tests/core/domains/trajectory/git/a.test.ts",
+        "nowhere/keep.ts",
       ],
     });
     const text =
@@ -314,5 +318,54 @@ describe("extractSectionReferences — outside-root links (bd tea-rags-mcp-ac9l0
     );
     expect(refs.edges.map((e) => e.targetRelPath)).toEqual(["src/a.ts"]);
     expect(refs.broken.map((b) => b.mention)).toEqual(["../src/nope.ts"]);
+  });
+});
+
+describe("extractSectionReferences — site routes, ancestor paths and example paths", () => {
+  const resolver = createDocReferenceResolver({
+    symbols: [],
+    filePaths: [
+      "website/docs/usage/y.md",
+      "website/docs/agent-integration/mental-model.md",
+      "website/docs/index.mdx",
+      "plugins/tea-rags/skills/ddg/SKILL.md",
+      "plugins/tea-rags/skills/ddg/references/step-7-verify.md",
+      "src/core/x.ts",
+    ],
+    pathExists: (relPath) => relPath === "website/docs/blog-only/post.md",
+  });
+  const refsOf = (relPath: string, text: string) => {
+    const refs = extractSectionReferences(section(relPath, text), resolver);
+    return { edges: refs.edges.map((e) => [e.mention, e.targetRelPath]), broken: refs.broken.map((b) => b.mention) };
+  };
+
+  it("links an absolute route and the site root to the docs pages they denote", () => {
+    expect(refsOf("website/docs/usage/y.md", "[m](/agent-integration/mental-model#why) and [home](/)")).toEqual({
+      edges: [
+        ["/agent-integration/mental-model#why", "website/docs/agent-integration/mental-model.md"],
+        ["/", "website/docs/index.mdx"],
+      ],
+      broken: [],
+    });
+  });
+
+  it("links a path written relative to a doc ancestor", () => {
+    expect(refsOf("plugins/tea-rags/skills/ddg/SKILL.md", "Read `references/step-7-verify.md`.")).toEqual({
+      edges: [["references/step-7-verify.md", "plugins/tea-rags/skills/ddg/references/step-7-verify.md"]],
+      broken: [],
+    });
+  });
+
+  it("stores an example path of another project neither as an edge nor as broken", () => {
+    expect(refsOf("docs/guide.md", "Put it in `app/services/` or db/schema.rb, see admin/action_log.rb:21.")).toEqual({
+      edges: [],
+      broken: [],
+    });
+  });
+
+  it("keeps a moved path whose first directory exists broken, and a route found only on disk unbroken", () => {
+    expect(
+      refsOf("website/docs/usage/y.md", "[r](/agent-integration/gone), src/core/old.ts and [p](/blog-only/post)"),
+    ).toEqual({ edges: [], broken: ["/agent-integration/gone", "src/core/old.ts"] });
   });
 });
