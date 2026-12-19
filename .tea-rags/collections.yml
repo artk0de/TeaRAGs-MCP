@@ -20,7 +20,7 @@ collections:
     exclude:
       - "website/**"
     env:
-      EMBEDDING_MODEL: Qwen/Qwen3-Embedding-0.6B
+      EMBEDDING_MODEL: ibm-granite/granite-embedding-311m-multilingual-r2
       CODEGRAPH_ENABLED: "false"
 
   docs:
@@ -39,7 +39,7 @@ collections:
       - "research/**"
       - "website/**"
     env:
-      EMBEDDING_MODEL: Qwen/Qwen3-Embedding-0.6B
+      EMBEDDING_MODEL: ibm-granite/granite-embedding-311m-multilingual-r2
       CODEGRAPH_ENABLED: "false"
 
   website-docs:
@@ -51,5 +51,5 @@ collections:
       - "website/blog/**/*.md"
       - "website/blog/**/*.mdx"
     env:
-      EMBEDDING_MODEL: Qwen/Qwen3-Embedding-0.6B
+      EMBEDDING_MODEL: ibm-granite/granite-embedding-311m-multilingual-r2
       CODEGRAPH_ENABLED: "false"
