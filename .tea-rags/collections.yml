@@ -2,9 +2,9 @@
 # the main (code) collection. Admission is decided first by the ignore layers
 # (.contextignore, .tea-rags/.contextignore).
 #
-# Documentation collections use a text embedding model: code models embed
-# prose poorly. Codegraph is off for them; their doc references are built by
-# the main collection's codegraph hook.
+# Documentation collections get the text embedding model the managed pool
+# defaults docs collections to (code models embed prose poorly). Codegraph is
+# off for them; the main collection's codegraph hook builds their doc references.
 collections:
   ai-artifacts:
     description: AI agent artifacts — CLAUDE.md navigators, AGENTS.md, .claude rules and skills, plugin skills/rules/guides, superpowers plans and specs, eval benchmark records, research notes
@@ -20,7 +20,6 @@ collections:
     exclude:
       - "website/**"
     env:
-      EMBEDDING_MODEL: ibm-granite/granite-embedding-311m-multilingual-r2
       CODEGRAPH_ENABLED: "false"
 
   docs:
@@ -39,7 +38,6 @@ collections:
       - "research/**"
       - "website/**"
     env:
-      EMBEDDING_MODEL: ibm-granite/granite-embedding-311m-multilingual-r2
       CODEGRAPH_ENABLED: "false"
 
   website-docs:
@@ -51,5 +49,4 @@ collections:
       - "website/blog/**/*.md"
       - "website/blog/**/*.mdx"
     env:
-      EMBEDDING_MODEL: ibm-granite/granite-embedding-311m-multilingual-r2
       CODEGRAPH_ENABLED: "false"
