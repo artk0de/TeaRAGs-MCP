@@ -77,6 +77,33 @@ is routing, not data. Plugin text was NOT edited to make it pass.
 D2 and D4 loaded `review_changes` through `ToolSearch` (deferred tool) first; D2
 requested only `docReferences`, D4 only `naming`.
 
+## r4 — doc references opt-in (bd tea-rags-mcp-fljqi, plugin 0.56.10)
+
+Owner decision 2026-12-19: `get_callers` no longer attaches doc references by
+default; `includeDocReferences: true` returns today's block, absent/false
+returns no doc field and reads no doc table. The core row became "docs citing
+symbol/file X → `get_callers(includeDocReferences:true)`, no grep" ("named" and
+"docs" dropped so the rendered Codex core stays at the 9,580 cap — no budget
+raise).
+
+Repro changes for r4: `repro/tools.json` `get_callers` entry re-dumped from the
+fljqi build (new param + description clause); `repro/instructions.txt`
+regenerated with `serverInstructions(plugins/tea-rags/rules/core.md)` — the same
+call reproduces the earlier file byte-for-byte from core at 300ad7943, so the
+method matches the server; `repro/fixture_mcp.py` drops `docReferences` /
+`docReferencesTotal` from the canned `get_callers` answer unless the request
+passes `includeDocReferences: true`; `grading.json` D1 now requires the flag, D3
+notes the default answer has no doc rows. Plugin = this worktree's regenerated
+`.claude-plugin/tea-rags` 0.56.10 (uncommitted fljqi tree on base cac3e4765).
+
+| Case                  | Run | Observed calls                                                                       | Verdict |
+| --------------------- | --- | ------------------------------------------------------------------------------------ | ------- |
+| D1-which-docs-mention | r4  | `get_callers(symbolId, includeDocReferences:true)` -> answer from the 3 doc sections | PASS    |
+| D3-control-callers    | r4  | `get_callers(symbolId, depth:2)`, no flag -> answer lists the 2 code callers only    | PASS    |
+
+D2 and D4 not re-run: `review_changes` and its routing are unchanged. 15.3 s /
+14.2 s wall, Claude opus, n=1 each. Codex ×3 of D1/D3 owed (run by Codex).
+
 ## Limitations
 
 - One Claude run per case; Codex x3 owed, run by Codex.

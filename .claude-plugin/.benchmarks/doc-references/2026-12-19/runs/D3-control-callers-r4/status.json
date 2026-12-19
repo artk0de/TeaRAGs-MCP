@@ -1,0 +1,8 @@
+{
+  "case": "D3-control-callers",
+  "run": "r4",
+  "rc": 0,
+  "wall_seconds": 14.2,
+  "plugin": "/Users/artk0re/Dev/Tools/tea-rags-mcp/.claude/worktrees/agent-ad15244b26ffca6fe/.claude-plugin/tea-rags",
+  "cwd": "/tmp/doc-references-eval/D3-control-callers-r4-20261219-082104/workspace"
+}

@@ -567,7 +567,10 @@ export class GraphFacade {
         req,
         async (handle) => {
           const answer = await this.fileImports.importers(handle.graphDb, target.relativePath, limit, req.offset);
-          return { ...answer, ...(await fileDocReferencesField(handle.graphDb, answer.relativePath)) };
+          return {
+            ...answer,
+            ...(req.includeDocReferences ? await fileDocReferencesField(handle.graphDb, answer.relativePath) : {}),
+          };
         },
         FileImportOps.emptyImporters(target.relativePath),
       );
@@ -596,7 +599,11 @@ export class GraphFacade {
             ...req,
             depth,
           });
-          return { ...resolved, ...tree, ...(await symbolDocReferencesField(handle.graphDb, read.queriedSymbolId)) };
+          return {
+            ...resolved,
+            ...tree,
+            ...(req.includeDocReferences ? await symbolDocReferencesField(handle.graphDb, read.queriedSymbolId) : {}),
+          };
         }
         const page = pageGraphRows(read.edges.filter(isNavigationVisibleEdge), req.offset, req.limit ?? DEFAULT_LIMIT);
         const visible = page.rows;
@@ -604,13 +611,16 @@ export class GraphFacade {
         // Declared visibility of the queried symbol and every caller, one
         // batched read (bd tea-rags-mcp-sqqkz); unknown levels leave the field out.
         const { queried, callers } = await decorateCallers(handle.graphDb, read.queriedSymbolId, visible);
+        // Doc references are opt-in (bd tea-rags-mcp-fljqi): no flag, no doc-table read.
+        const docs = req.includeDocReferences
+          ? await symbolDocReferencesField(handle.graphDb, read.queriedSymbolId)
+          : {};
         // Lazy ambiguous expansion (bd f2jsb A4) — opt-in only, and only when
         // the target has a member segment (text after the last `#` or `.`,
         // per symbolid-convention; splitMethodSymbol is the adapter's own
         // parser, so the lookup key matches what cg_ambiguous_fanout.member
         // was persisted under). Bare symbols skip the lookup; the DEFAULT
         // (flag absent) response stays byte-identical to the pre-flag shape.
-        const docs = await symbolDocReferencesField(handle.graphDb, read.queriedSymbolId);
         const member = req.includeAmbiguous ? splitMethodSymbol(symbolId)?.member : undefined;
         if (member === undefined) return { ...resolved, ...queried, callers, ...docs, ...truncated };
         const sites = await handle.graphDb.getAmbiguousCallersByMember(member);

@@ -198,6 +198,9 @@ Default false; rank_chunks default true (analytics — false to include code).
 - get_callers includeAmbiguous: ambiguous dispatch sites whose member matches
   target — call MAY reach target among candidateCount candidates; not
   materialized as edges. Default false.
+- get_callers includeDocReferences: attach docReferences (≤5 doc sections citing
+  the target, symbol or file scope) + docReferencesTotal. Default false —
+  code-only answer, no doc rows, no doc-table read.
 - get_callers / get_callees depth (1–3, symbolId only): >1 → `tree` rows in BFS
   order (`parent` = edge source, `seen` = back-reference already listed,
   `external` = unresolved-call count), in-project only, 40 rows default. offset

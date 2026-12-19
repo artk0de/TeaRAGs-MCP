@@ -51,6 +51,12 @@ export interface GetCallersRequest {
    * response stays byte-identical to the pre-flag shape.
    */
   includeAmbiguous?: boolean;
+  /**
+   * Opt-in doc references (bd tea-rags-mcp-fljqi): attach `docReferences` (≤5
+   * doc sections citing the target) + `docReferencesTotal`. Default false — no
+   * doc field and no doc-table read, so code navigation stays code-only.
+   */
+  includeDocReferences?: boolean;
 }
 
 /**

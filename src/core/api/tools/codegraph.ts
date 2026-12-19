@@ -189,6 +189,12 @@ const GetCallersInputShape = {
     .describe(
       "Also attach ambiguousCallers: member-matched dispatch sites that MAY reach target, not edges. Default false.",
     ),
+  includeDocReferences: z
+    .boolean()
+    .optional()
+    .describe(
+      "Also attach docReferences: doc sections citing target (≤5) + docReferencesTotal. Default false — no doc rows.",
+    ),
 };
 
 const GetCalleesInputShape = {
@@ -578,7 +584,7 @@ const CODEGRAPH_TOOLS: readonly CodegraphToolDef[] = [
       "(private|protected|public; absent = unknown). " +
       "Pass includeAmbiguous:true to also list ambiguous dispatch sites (member-matched, " +
       "MAY reach target among candidateCount candidates; not materialized as edges). " +
-      "May carry docReferences (≤5 doc sections citing target) + docReferencesTotal. " +
+      "Pass includeDocReferences:true to attach docReferences (≤5 doc sections citing target) + docReferencesTotal; default answer carries none. " +
       "Entries with origin:'model' come from residual resolution: probabilistic (carry model, p), not compiler truth. " +
       "File scope: pass relativePath instead of symbolId → {relativePath, importers[], total} — " +
       "files that import it, each {relativePath, importText, callWeight, modelCallWeight?, origin?}, heaviest callWeight first; origin:'model' = only a model call links them; " +

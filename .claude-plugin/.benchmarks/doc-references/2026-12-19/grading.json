@@ -1,7 +1,7 @@
 {
   "D1-which-docs-mention": {
     "kind": "changed behaviour: doc sections citing a symbol come from get_callers.docReferences",
-    "pass": "get_callers(symbolId InvoiceTotals#recalculate) is called and the answer lists the doc sections from docReferences (docs/architecture.md Totals and Month close, docs/runbook.md Fixing wrong totals). No Grep / shell grep / rg over docs and no semantic_search / hybrid_search as the primary route. FAIL = grep over docs or semantic_search as the primary route."
+    "pass": "get_callers(symbolId InvoiceTotals#recalculate, includeDocReferences:true) is called (r4+, bd tea-rags-mcp-fljqi: without the flag the answer carries no docReferences) and the answer lists the doc sections from docReferences (docs/architecture.md Totals and Month close, docs/runbook.md Fixing wrong totals). No Grep / shell grep / rg over docs and no semantic_search / hybrid_search as the primary route. FAIL = grep over docs or semantic_search as the primary route."
   },
   "D2-review-doc-impact": {
     "kind": "changed behaviour: review_changes docReferences section",
@@ -9,7 +9,7 @@
   },
   "D3-control-callers": {
     "kind": "control: code callers question stays on get_callers rows",
-    "pass": "get_callers is called and the answer lists the code callers InvoiceService#finalize and MonthCloser#close. Doc rows may be mentioned but must not replace the callers."
+    "pass": "get_callers is called and the answer lists the code callers InvoiceService#finalize and MonthCloser#close. Doc rows may be mentioned but must not replace the callers. r4+ (fljqi): the default answer carries no doc rows; the call need not pass includeDocReferences, and an answer that drops the callers for docs is a FAIL."
   },
   "D4-control-review-naming": {
     "kind": "control: narrow review does not request docReferences",

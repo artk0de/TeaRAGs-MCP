@@ -118,6 +118,10 @@ def main():
         if name == "review_changes" and secs:
             have = out["review"]["sections"]
             out["review"]["sections"] = {k: v for k, v in have.items() if k in secs}
+        # bd tea-rags-mcp-fljqi: doc references are opt-in, as in the server.
+        if name == "get_callers" and args.get("includeDocReferences") is not True:
+            out.pop("docReferences", None)
+            out.pop("docReferencesTotal", None)
         out["workingTree"] = tree()
         return out
 

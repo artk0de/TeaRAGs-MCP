@@ -4,7 +4,9 @@
  * module also its direct members), file scope the edges targeting the file.
  * Capped at 5 rows plus `docReferencesTotal`, and OMITTED when there are none
  * or the graph cannot answer (an older DB without the doc tables) — so every
- * answer with no doc rows stays byte-identical.
+ * answer with no doc rows stays byte-identical. Opt-in since bd
+ * tea-rags-mcp-fljqi: only a request with `includeDocReferences: true` reads
+ * the doc tables; the default answer carries no doc fields at all.
  */
 import { describe, expect, it, vi } from "vitest";
 
@@ -77,7 +79,11 @@ describe("GraphFacade#getCallers — docReferences block (kv08a T5)", () => {
   it("symbol scope lists the doc sections citing the symbol as {docRelPath, headingPath, startLine, endLine, mention, resolution}", async () => {
     const db = graphDb([docEdge("docs/api.md", 10, { symbolId: "Shop::Api#fetch", relPath: "lib/api.rb" }, "fetch")]);
 
-    const res = await facadeOver(db).getCallers({ collection: "c", symbolId: "Shop::Api#fetch" });
+    const res = await facadeOver(db).getCallers({
+      collection: "c",
+      symbolId: "Shop::Api#fetch",
+      includeDocReferences: true,
+    });
 
     expect(res).toMatchObject({
       docReferences: [
@@ -109,7 +115,7 @@ describe("GraphFacade#getCallers — docReferences block (kv08a T5)", () => {
       docEdge("docs/router.md", 30, { symbolId: `${ROUTER}#dispatch`, relPath: "lib/router.rb" }, "dispatch"),
     ]);
 
-    const res = await facadeOver(db).getCallers({ collection: "c", symbolId: ROUTER });
+    const res = await facadeOver(db).getCallers({ collection: "c", symbolId: ROUTER, includeDocReferences: true });
 
     expect(db.docReferencesToSymbols.mock.calls[0]?.[0]).toEqual([ROUTER, ...MEMBERS]);
     expect("docReferences" in res && res.docReferences?.map((r) => [r.docRelPath, r.startLine])).toEqual([
@@ -122,7 +128,11 @@ describe("GraphFacade#getCallers — docReferences block (kv08a T5)", () => {
   it("file scope lists the doc sections linking the file", async () => {
     const db = graphDb([docEdge("docs/layout.md", 5, { relPath: "lib/api.rb" }, "lib/api.rb")]);
 
-    const res = await facadeOver(db).getCallers({ collection: "c", relativePath: "./lib/api.rb" });
+    const res = await facadeOver(db).getCallers({
+      collection: "c",
+      relativePath: "./lib/api.rb",
+      includeDocReferences: true,
+    });
 
     expect(db.docReferencesToFiles.mock.calls[0]?.[0]).toEqual(["lib/api.rb"]);
     expect(res).toMatchObject({
@@ -134,8 +144,16 @@ describe("GraphFacade#getCallers — docReferences block (kv08a T5)", () => {
   });
 
   it("omits the block entirely when no doc section cites the target", async () => {
-    const symbol = await facadeOver(graphDb()).getCallers({ collection: "c", symbolId: "Shop::Api#fetch" });
-    const file = await facadeOver(graphDb()).getCallers({ collection: "c", relativePath: "lib/api.rb" });
+    const symbol = await facadeOver(graphDb()).getCallers({
+      collection: "c",
+      symbolId: "Shop::Api#fetch",
+      includeDocReferences: true,
+    });
+    const file = await facadeOver(graphDb()).getCallers({
+      collection: "c",
+      relativePath: "lib/api.rb",
+      includeDocReferences: true,
+    });
 
     for (const res of [symbol, file]) {
       expect("docReferences" in res).toBe(false);
@@ -148,7 +166,11 @@ describe("GraphFacade#getCallers — docReferences block (kv08a T5)", () => {
       docEdge(`docs/d${String(i)}.md`, 1, { symbolId: "Shop::Api#fetch", relPath: "lib/api.rb" }, "fetch"),
     );
 
-    const res = await facadeOver(graphDb(edges)).getCallers({ collection: "c", symbolId: "Shop::Api#fetch" });
+    const res = await facadeOver(graphDb(edges)).getCallers({
+      collection: "c",
+      symbolId: "Shop::Api#fetch",
+      includeDocReferences: true,
+    });
 
     expect("docReferences" in res && res.docReferences).toHaveLength(5);
     expect(res).toMatchObject({ docReferencesTotal: 8 });
@@ -159,8 +181,16 @@ describe("GraphFacade#getCallers — docReferences block (kv08a T5)", () => {
     db.docReferencesToSymbols.mockRejectedValue(new Error("Table cg_doc_edges does not exist"));
     db.docReferencesToFiles.mockRejectedValue(new Error("Table cg_doc_edges does not exist"));
 
-    const symbol = await facadeOver(db).getCallers({ collection: "c", symbolId: "Shop::Api#fetch" });
-    const file = await facadeOver(db).getCallers({ collection: "c", relativePath: "lib/api.rb" });
+    const symbol = await facadeOver(db).getCallers({
+      collection: "c",
+      symbolId: "Shop::Api#fetch",
+      includeDocReferences: true,
+    });
+    const file = await facadeOver(db).getCallers({
+      collection: "c",
+      relativePath: "lib/api.rb",
+      includeDocReferences: true,
+    });
 
     expect(symbol).toMatchObject({ callers: [{ sourceSymbolId: "Shop::Client#get" }] });
     expect(file).toMatchObject({ relativePath: "lib/api.rb", importers: [] });
@@ -170,11 +200,39 @@ describe("GraphFacade#getCallers — docReferences block (kv08a T5)", () => {
   it("a depth > 1 tree carries the block for the root symbol only", async () => {
     const db = graphDb([docEdge("docs/api.md", 10, { symbolId: "Shop::Api#fetch", relPath: "lib/api.rb" }, "fetch")]);
 
-    const res = await facadeOver(db).getCallers({ collection: "c", symbolId: "Shop::Api#fetch", depth: 2 });
+    const res = await facadeOver(db).getCallers({
+      collection: "c",
+      symbolId: "Shop::Api#fetch",
+      depth: 2,
+      includeDocReferences: true,
+    });
 
     expect("tree" in res && res.tree.map((r) => r.symbolId)).toEqual(["Shop::Client#get", "Shop::Cli#run"]);
     expect(db.docReferencesToSymbols).toHaveBeenCalledTimes(1);
     expect(db.docReferencesToSymbols.mock.calls[0]?.[0]).toEqual(["Shop::Api#fetch"]);
     expect(res).toMatchObject({ docReferences: [{ docRelPath: "docs/api.md" }], docReferencesTotal: 1 });
+  });
+});
+
+describe("GraphFacade#getCallers — docReferences is opt-in (fljqi)", () => {
+  it("without includeDocReferences no scope carries doc fields and no doc table is read", async () => {
+    const db = graphDb([
+      docEdge("docs/api.md", 10, { symbolId: "Shop::Api#fetch", relPath: "lib/api.rb" }, "fetch"),
+      docEdge("docs/layout.md", 5, { relPath: "lib/api.rb" }, "lib/api.rb"),
+    ]);
+    const facade = facadeOver(db);
+
+    const symbol = await facade.getCallers({ collection: "c", symbolId: "Shop::Api#fetch" });
+    const tree = await facade.getCallers({ collection: "c", symbolId: "Shop::Api#fetch", depth: 2 });
+    const file = await facade.getCallers({ collection: "c", relativePath: "lib/api.rb", includeDocReferences: false });
+
+    expect(symbol).toMatchObject({ callers: [{ sourceSymbolId: "Shop::Client#get" }] });
+    expect(file).toMatchObject({ relativePath: "lib/api.rb", importers: [] });
+    for (const res of [symbol, tree, file]) {
+      expect("docReferences" in res).toBe(false);
+      expect("docReferencesTotal" in res).toBe(false);
+    }
+    expect(db.docReferencesToSymbols).not.toHaveBeenCalled();
+    expect(db.docReferencesToFiles).not.toHaveBeenCalled();
   });
 });
