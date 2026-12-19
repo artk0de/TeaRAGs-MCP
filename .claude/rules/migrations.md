@@ -228,6 +228,11 @@ pollutes history, makes next release noisier.
 Add follow-up migration only when buggy code reached published users — their
 data real, irreversible without code changes.
 
+- **Never edit an applied `database` migration.** The ledger keys on the
+  filename, so a DB that already ran it never sees the edit; only a new ledger
+  migration changes an existing DB. The 070 edit left four indexes on every
+  pre-edit DB until 074 dropped them (bd tea-rags-mcp-4o7k9).
+
 ## Execution Guarantees
 
 1. **Sequential** — migrations run sorted by `version` ascending

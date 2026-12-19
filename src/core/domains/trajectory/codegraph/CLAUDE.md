@@ -521,7 +521,11 @@
   at. Sections come from the injected `DocSectionSplitter` and file text from
   the injected reader — this domain imports neither the chunker nor the
   filesystem. The `cg_doc_*` tables carry no secondary index (per-file
-  delete+insert churn drifted a non-unique ART index, bd tea-rags-mcp-m7png).
+  delete+insert churn drifted a non-unique ART index, bd tea-rags-mcp-m7png);
+  DBs migrated before 070 was edited carried four such indexes until
+  `074-cg-drop-legacy-doc-indexes` dropped them, because an applied migration is
+  never edited — only a new ledger migration changes an existing DB (bd
+  tea-rags-mcp-4o7k9).
 
 - **Doc drift stamps are written only by extraction, and a write without them
   erases them.** A section's stamps (`cg_doc_section_stamps`, bd

@@ -78,6 +78,7 @@ describe("067 + 068 rebuild the file edge target index", () => {
       "071-cg-doc-resolution-keys.sql",
       "072-cg-doc-drift-stamps.sql",
       "073-cg-doc-stamps-historical-reset.sql",
+      "074-cg-drop-legacy-doc-indexes.sql",
     ]);
     const after = await indexOf();
     expect(after).toHaveLength(1);
@@ -162,6 +163,7 @@ describe("067 + 068 rebuild the file edge target index", () => {
       "071-cg-doc-resolution-keys.sql",
       "072-cg-doc-drift-stamps.sql",
       "073-cg-doc-stamps-historical-reset.sql",
+      "074-cg-drop-legacy-doc-indexes.sql",
     ]);
     db = new DuckDbGraphClient({ path });
     await db.init();
