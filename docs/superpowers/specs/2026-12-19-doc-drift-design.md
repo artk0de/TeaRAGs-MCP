@@ -37,8 +37,9 @@ dependency directions), and binding sections to domains through frontmatter
 
 ### 1. Archive
 
-`docs/superpowers/plans/**` and `docs/superpowers/specs/**` are archive: dated
-records of past intent, not guidance. About 87% of stored broken references live
+`docs/superpowers/plans/**`, `docs/superpowers/specs/**` and
+`.claude-plugin/.benchmarks/**` are archive: dated records of past intent or
+past measurements, not guidance. About 87% of stored broken references live
 there. The audit excludes them by default (`includeArchive: true` brings them
 back), `review_changes` drops them from `referencing` and reports only their
 count, and the prime line counts live docs only. The archive set is a constant
@@ -70,16 +71,39 @@ When a doc is extracted, each section's stamp rows are written as follows:
 - Section text hash unchanged from the stored stamp: keep the stored stamps. A
   re-extraction caused by a symbol delta (2ni6t) or by an edit elsewhere in the
   doc never clears drift.
-- Section text changed, or the section is new: stamp every target with its
-  current hash. Editing a section acknowledges it implicitly, and only that
-  section.
+- Section text changed: stamp every target with its current hash. Editing a
+  section acknowledges it implicitly, and only that section.
+- Section new, meaning it has no stored stamp row: take the first stamp from git
+  history, so drift that existed before the section was first stamped still
+  shows. A section written in March that cites `Foo#bar`, whose body changed in
+  November, is dirty on its first build. For each cited target:
+  - Section time is the newest commit over the section's lines in the doc
+    (working-tree blame of its line range at extraction; an uncommitted line
+    counts as now).
+  - Target time is the file's newest commit for a file target, and the newest
+    commit over the symbol's current line range for a symbol target. An
+    uncommitted change counts as now.
+  - Target newer than the section: the stamp is a sentinel,
+    `historical:<target sha>:<target time>:<section time>`. Real hashes are hex,
+    so it never equals one and the section is dirty under the ordinary rule.
+    `review_docs` decodes it to show the cause. Otherwise, including a tie, the
+    stamp is the current hash.
+  - Cost: one `git log --name-only` pass gives every path's newest commit. A doc
+    is blamed for its section times; a target file is blamed only when the file
+    is newer than the citing section. Each file is blamed at most once per run.
+  - No history (not a repository, git missing, a shallow clone, no commit): the
+    current hash, as before, and the build outcome reports
+    `historyBaseline: "unavailable"`.
+- A sentinel is a stamp like any other. An unchanged section carries it over and
+  stays dirty until its text changes or it is acknowledged; both stamp current
+  hashes.
 - A target the section no longer cites loses its stamp row.
 
 Dirty is computed at read time: a section is dirty when any of its stamp rows
 differs from the target's current hash. A stamp whose target has no current
 hash, because the target was removed, does not make the section dirty: removed
-targets are already broken references, so the audit reports them under
-`broken`, not twice.
+targets are already broken references, so the audit reports them under `broken`,
+not twice.
 
 ### 5. Storage (migration 072)
 
@@ -88,9 +112,13 @@ targets are already broken references, so the audit reports them under
 
 No primary keys and no secondary indexes, as for 070 and 071 (bd m7png). The
 migration seeds nothing and does not touch `cg_doc_meta`. Stamps are written
-only during extraction, so `DOC_REFERENCE_REVISION` moves from 4 to 5: the first
-completion after the upgrade re-extracts every doc once and stamps every section
-from the current code, and existing docs start clean. The doc-reference
+only during extraction, so `DOC_REFERENCE_REVISION` moves from 4 to 5 and the
+first completion after the upgrade re-extracts every doc once. That first
+stamping originally used the current code, which made every existing doc start
+clean and hid drift older than the feature. Migration 073 deletes every
+`cg_doc_section_stamps` row and the revision moves to 7. Every doc re-extracts,
+every section is new again, and each one is stamped from history (decision 4).
+Target hashes stay, because they describe the current code. The doc-reference
 store's replace and delete paths cover the stamp rows together with the doc's
 edges, as they already do for resolution keys.
 
@@ -104,7 +132,11 @@ review_docs(project, path, kinds?: ("dirty" | "broken" | "unlinked")[],
 ```
 
 - `dirty`: one row per section: doc, heading path, line range, and each changed
-  target with its file. Sorted by doc path, then line.
+  target with its file. Sorted by doc path, then line. A target dirty from a
+  historical first stamp carries
+  `cause: "target changed after section was written"`, `targetCommit` (short
+  sha, or `uncommitted`), `targetCommitDate` and `sectionDate`. A target without
+  `cause` changed since its stamp.
 - `broken`: stored broken references grouped by doc.
 - `unlinked`: docs with no edge to code.
 - Totals per kind, plus `truncated` when the page is short of the total.

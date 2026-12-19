@@ -11,9 +11,13 @@
  *   - Section text unchanged: its stored stamps carry over for every target it
  *     still cites. A re-extraction caused by a symbol delta (2ni6t) or by an
  *     edit elsewhere in the doc therefore never clears drift.
- *   - Section text changed, or the section is new: every cited target is
- *     stamped with its current hash — editing a section acknowledges it, and
- *     only it.
+ *   - Section text changed: every cited target is stamped with its current
+ *     hash — editing a section acknowledges it, and only it.
+ *   - Section new (no stored stamp row): each cited target takes its first
+ *     stamp from `firstStampOf` — the historical baseline
+ *     (`historical-baseline.ts`), which stamps a sentinel when the target's
+ *     newest commit is newer than the section's text. Without it, the current
+ *     hash.
  *   - A target the section no longer cites loses its stamp; a newly cited one
  *     is stamped with its current hash; one with no current hash gets none.
  */
@@ -69,13 +73,15 @@ export function docSectionTargets(
 
 /**
  * The stamp rows of `docRelPath` after its re-extraction into `sections`,
- * from its `previous` stamps and the current target hashes (`hashOf`).
+ * from its `previous` stamps and the current target hashes (`hashOf`); a
+ * section with no previous row is first-stamped through `firstStampOf`.
  */
 export function stampDocSections(
   docRelPath: string,
   sections: readonly DocSectionTargets[],
   previous: readonly DocSectionTargetStamp[],
   hashOf: (targetKey: string) => string | undefined,
+  firstStampOf?: (section: DocSectionTargets, targetKey: string, currentHash: string) => string,
 ): DocSectionTargetStamp[] {
   const stored = new Map<string, { sectionTextHash: string; byTarget: Map<string, DocSectionTargetStamp> }>();
   for (const stamp of previous) {
@@ -101,13 +107,15 @@ export function stampDocSections(
         continue;
       }
       if (stampedHash === undefined) continue;
+      const firstStamp =
+        prior === undefined && firstStampOf ? firstStampOf(section, targetKey, stampedHash) : undefined;
       stamps.push({
         docRelPath,
         headingPath: [...section.headingPath],
         sectionOrdinal: section.sectionOrdinal,
         sectionTextHash: section.sectionTextHash,
         targetKey,
-        stampedHash,
+        stampedHash: firstStamp ?? stampedHash,
       });
     }
   }

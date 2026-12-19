@@ -533,7 +533,16 @@
   refreshes the target hashes BEFORE stamping, or a new or edited section is
   stamped against a stale hash and reads dirty at once. A removed target has no
   current hash: its section is broken, never dirty. A change to what a stamp
-  means needs a `DOC_REFERENCE_REVISION` bump, so stored docs re-stamp once.
+  means needs a `DOC_REFERENCE_REVISION` bump, so stored docs re-stamp once. A
+  section with NO stored row takes its first stamp from git history, not from
+  the current code (`DocHistoricalBaseline`, through the injected
+  `DocHistoryOpener` port): a target newer than the section's text gets the
+  sentinel `encodeHistoricalStamp` writes, which no real hash equals, so the
+  section is dirty at once and `review_docs` names the cause by decoding it.
+  Only the absence of a row routes there — an edited section stamps current
+  hashes — and an unchanged section carries a sentinel like any stamp, so it
+  stays dirty until an edit or an acknowledgement. Clearing the stamp table
+  (migration 073) is therefore what re-runs the baseline over every doc.
 
 - **Co-change counts per author burst, never per session union.** A bundle is
   one commit; `bundleCochangeCommits` tags it with its burst (one author

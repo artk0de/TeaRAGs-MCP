@@ -129,6 +129,22 @@ export class DocTargetHashes {
     return hash;
   }
 
+  /**
+   * The line ranges a symbol target's hash covers; `undefined` for a file
+   * target, an unknown symbol, or one hashed as its whole file (a definition
+   * without lines).
+   */
+  definitionRanges(key: string): DefinitionLines[] | undefined {
+    const target = decodeDocTargetKey(key);
+    if (target?.kind !== "symbol") return undefined;
+    const ranges: DefinitionLines[] = [];
+    for (const { startLine, endLine } of this.definitionsOf(key)) {
+      if (startLine === undefined || endLine === undefined) return undefined;
+      ranges.push({ startLine, endLine });
+    }
+    return ranges.length > 0 ? ranges : undefined;
+  }
+
   /** The writes pending since the last take; a second take returns only what came after. */
   takeWrite(): DocTargetHashWrite {
     const write = {

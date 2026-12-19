@@ -313,8 +313,8 @@ describe("StatusModule", () => {
 
         expect(status.docDrift).toEqual({ dirtySections: 3, brokenReferences: 3, docs: 3 });
         expect(excluded).toEqual([
-          ["docs/superpowers/plans/**", "docs/superpowers/specs/**"],
-          ["docs/superpowers/plans/**", "docs/superpowers/specs/**"],
+          ["docs/superpowers/plans/**", "docs/superpowers/specs/**", ".claude-plugin/.benchmarks/**"],
+          ["docs/superpowers/plans/**", "docs/superpowers/specs/**", ".claude-plugin/.benchmarks/**"],
         ]);
       });
 

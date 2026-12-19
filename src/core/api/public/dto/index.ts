@@ -172,6 +172,7 @@ export type {
   AcknowledgeDocSectionsRequest,
   AcknowledgeDocSectionsResult,
   DocBrokenReferenceGroup,
+  DocDriftChangedTarget,
   DocDriftKind,
   DocDriftPage,
   DocDriftReport,
