@@ -18,10 +18,12 @@ import {
 import { collectionPathFields } from "./codegraph.js";
 import { formatMcpResponse, type McpToolResult } from "./format.js";
 import type { RegisterToolFn } from "./middleware/error-handler.js";
-import type { ResponseRowsPolicy } from "./response-budget.js";
+import { offsetContinuation, offsetPageMarker, type ResponseRowsPolicy } from "./response-budget.js";
 
 const REVIEW_DOCS_ROWS: ResponseRowsPolicy = {
   rows: ["dirty.rows", "broken.rows", "unlinked.rows"],
+  continuation: offsetContinuation(),
+  pageMarker: offsetPageMarker(),
   narrowing: ["kinds", "pathPattern", "limit"],
 };
 
@@ -62,7 +64,7 @@ export function registerDocDriftTools(server: McpServer, deps: { app: App; regis
       title: "Review Docs",
       description:
         "Doc drift audit from the codegraph: dirty doc sections (cited code changed since written or " +
-        "acknowledged), stored broken references, docs linking no code. Per kind {rows,total,truncated}.",
+        "acknowledged), stored broken references, docs linking no code. Per kind {rows,total,truncated}; truncated → next page at its nextOffset.",
       inputSchema: ReviewDocsInputSchema,
       annotations: { readOnlyHint: true, idempotentHint: true },
       responseRows: REVIEW_DOCS_ROWS,

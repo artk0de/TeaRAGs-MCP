@@ -175,7 +175,8 @@ export class DocDriftQuery {
 }
 
 function pageOf<Row>(rows: Row[], total: number, filter: DocDriftPageFilter): DocDriftPage<Row> {
-  return { rows, total, truncated: filter.offset + rows.length < total };
+  const truncated = filter.offset + rows.length < total;
+  return { rows, total, truncated, ...(truncated && { nextOffset: filter.offset + rows.length }) };
 }
 
 function emptyReport(kinds: ReadonlySet<DocDriftKind>): DocDriftReport {
