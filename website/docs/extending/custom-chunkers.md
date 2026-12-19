@@ -11,7 +11,7 @@ The default path is **tree-sitter + per-language hooks**. Markdown uses **remark
 
 ## Chunker Selection
 
-`TreeSitterChunker#supportsLanguage` picks the chunker per file, based on the file extension → `LANGUAGE_MAP` → `LANGUAGE_DEFINITIONS`:
+The chunker is picked per file, based on the file extension → `LANGUAGE_MAP` → `LANGUAGE_DEFINITIONS`; `TreeSitterChunker#supportsLanguage` answers from the language registry:
 
 | Chunker | When used | Granularity |
 |---------|-----------|-------------|
@@ -40,11 +40,15 @@ interface LanguageDefinition {
   /** Per-language chunking hooks — composable logic attached to AST walk */
   hooks?: ChunkingHook[];
   /** Custom name extraction for unusual nodes (e.g. RSpec `describe` call expressions) */
-  nameExtractor?: (node: Parser.SyntaxNode, code: string) => string | undefined;
+  nameExtractor?: (node: AstNode, code: string) => string | undefined;
+  /** Intermediate scope containers (e.g. Ruby `module A; module B`) and the separator that joins their names into a leaf's `parentSymbolId` */
+  scopeContainerTypes?: string[];
+  scopeSeparator?: string;
+  // …plus optional per-language shaping hooks (chunk classifier, import-specifier reader, container header, leading-comment rows)
 }
 ```
 
-Shipping languages (excerpt): TypeScript, JavaScript, Python, Go, Rust, Java, Ruby, Bash, Swift, Objective-C, PHP, Kotlin, Markdown. Plus `LANGUAGE_MAP` extension-to-language bindings for ~30 extensions total.
+Languages with richer chunking, walker and resolver logic are native providers under `src/core/domains/language/<lang>/`; their `chunking/` folder supplies the hooks the chunker uses for that language. Shipping languages (excerpt): TypeScript, JavaScript, Python, Go, Rust, Java, Ruby, Bash, Swift, Objective-C, PHP, Kotlin, Markdown. Plus `LANGUAGE_MAP` extension-to-language bindings for ~30 extensions total.
 
 ## Adding a New Language
 
@@ -84,18 +88,18 @@ That's it for the simplest case. The language inherits all default behaviour: ch
 
 Some languages have chunking problems that can't be solved by picking node types. Two built-in examples:
 
-### TypeScript hooks — why two
+### TypeScript hooks — the core pair
 
-Located in `src/core/domains/ingest/pipeline/chunker/hooks/typescript/`:
+Located in `src/core/domains/language/typescript/chunking/`. The core pair:
 
 - `comment-capture.ts` — marks comment row ranges as `excludedRows` in the hook context, so they don't get double-counted by subsequent chunkers.
 - `class-body-chunker.ts` — reads `excludedRows` (set by comment-capture) and chunks method bodies.
 
-Order matters: comment-capture runs first, body-chunker second. Both register in `typescriptHooks` array and are applied by the chunker in order.
+Order matters: comment-capture runs first, body-chunker second; the chunker applies the language's hooks in array order. The same folder also holds the test-DSL filter and scope chunker that turn Vitest/Jest `describe`/`it` blocks into test chunks.
 
-### Ruby hooks — why four
+### Ruby hooks — the core four
 
-Located in `src/core/domains/ingest/pipeline/chunker/hooks/ruby/`:
+Located in `src/core/domains/language/ruby/chunking/` (which also carries the Rake and migration chunkers). The core four:
 
 - `comment-capture.ts` — same role as TypeScript's
 - `class-body-chunker.ts` — handles class bodies that aren't pure method definitions (Rails DSL: `belongs_to`, `validates`, `has_many`)
@@ -130,9 +134,9 @@ Keep hooks **narrow and named** (`rspec-filter`, not `rubyExtras`). One hook, on
 
 Say Python codebases need pytest fixture chunks elevated:
 
-1. Create `src/core/domains/ingest/pipeline/chunker/hooks/python/pytest-fixtures.ts` implementing `ChunkingHook`
-2. Barrel-export from `src/core/domains/ingest/pipeline/chunker/hooks/python/index.ts` as `pythonHooks: ChunkingHook[]`
-3. Wire into the language definition:
+1. Create `src/core/domains/language/python/chunking/pytest-fixtures.ts` implementing `ChunkingHook`
+2. Barrel-export from `src/core/domains/language/python/chunking/index.ts` as `pythonHooks: ChunkingHook[]` (Ruby's `rubyHooks` is the model)
+3. Wire the array into the language's `LanguageChunkerHooks` (`chunkerHooks` on the provider in `src/core/domains/language/python/index.ts`) — today Python uses generic chunking, so this adds its first hook. Sketched as a language-definition entry:
 
 ```ts
 python: {
@@ -150,7 +154,7 @@ Hooks should be **additive**. If your hook breaks existing chunking for a common
 If you need a non-AST chunker — e.g. for a binary format, a DSL with a dedicated parser, or specialized logic — implement `BaseChunker` directly. Follow the `MarkdownChunker` template (uses remark instead of tree-sitter):
 
 ```ts
-// src/core/domains/ingest/pipeline/chunker/hooks/myformat/chunker.ts
+// src/core/domains/ingest/pipeline/chunker/myformat-chunker.ts
 export class MyFormatChunker extends BaseChunker {
   supportsLanguage(lang: string): boolean {
     return lang === "myformat";
@@ -163,7 +167,7 @@ export class MyFormatChunker extends BaseChunker {
 }
 ```
 
-Register in `TreeSitterChunker#supportsLanguage` dispatch (currently a switch; see `src/core/domains/ingest/pipeline/chunker/tree-sitter.ts`). Add `skipTreeSitter: true` in the language definition so the tree-sitter path is bypassed.
+Register the language in `LANGUAGE_DEFINITIONS` with `skipTreeSitter: true` so the tree-sitter path is bypassed (Markdown is registered this way), and route it to your chunker where the chunk pipeline selects chunkers (`src/core/domains/ingest/pipeline/chunker/`).
 
 ## Naming Conventions
 
@@ -171,8 +175,8 @@ Match what's in the codebase — future contributors (including the grep they'll
 
 - Hook file = concern name (`rspec-filter.ts`, not `rubyFilters.ts`)
 - One class/function per file
-- Barrel re-export from `hooks/{language}/index.ts`
-- Arrays named `{language}Hooks` (e.g. `rubyHooks`, `typescriptHooks`)
+- Barrel re-export from `src/core/domains/language/{language}/chunking/index.ts`
+- Arrays named `{language}Hooks` (e.g. `rubyHooks`)
 
 ## Testing
 
@@ -180,7 +184,7 @@ Chunker tests use vitest. Mock tree-sitter in tests that don't exercise real par
 
 Place tests next to existing patterns:
 
-- Unit tests per hook: `tests/core/domains/ingest/pipeline/chunker/hooks/{language}/{hook}.test.ts`
+- Unit tests per hook: `tests/core/domains/language/{language}/chunking/`
 - Integration tests with fixture files: `tests/core/domains/ingest/pipeline/chunker/{language}.test.ts`
 
 See `tests/vitest.setup.ts` for required env vars (`MAX_TOTAL_CHUNKS`, `CHUNKER_POOL_SIZE`).
@@ -204,8 +208,8 @@ Every chunk must carry:
 | Markdown chunker (remark-based) | `src/core/domains/ingest/pipeline/chunker/markdown-chunker.ts` |
 | Character chunker (fallback) | `src/core/domains/ingest/pipeline/chunker/character.ts` |
 | Hook interface | `src/core/domains/ingest/pipeline/chunker/hooks/types.ts` |
-| TypeScript hooks | `src/core/domains/ingest/pipeline/chunker/hooks/typescript/` |
-| Ruby hooks | `src/core/domains/ingest/pipeline/chunker/hooks/ruby/` |
+| TypeScript hooks | `src/core/domains/language/typescript/chunking/` |
+| Ruby hooks | `src/core/domains/language/ruby/chunking/` |
 
 ## Related
 

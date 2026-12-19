@@ -88,9 +88,12 @@ flowchart LR
 - `GitCliAdapter` — the system git binary, one process per operation; the
   reference implementation and the equivalence oracle.
 - `EsGitAdapter` — [es-git](https://github.com/toss/es-git) (napi-rs over
-  libgit2): the repository opens once and every read happens in-process.
-  Selected with `GIT_ADAPTER=es-git`; if the binding cannot load, every git
-  operation fails loudly with an install hint — no silent fallback.
+  libgit2): a hybrid. The repository opens once and single-object lookups
+  (HEAD, ancestry, blob reads) happen in-process, while history sweeps and
+  per-file blame delegate to the system git binary — libgit2 has no
+  commit-graph acceleration, so on large repositories those are far slower
+  in-process. Selected with `GIT_ADAPTER=es-git`; if the binding cannot load,
+  every git operation fails loudly with an install hint — no silent fallback.
 
 Adapter instances are repo-scoped and constructed lazily per resolved
 repository root; worker threads build their own instance in-thread from the

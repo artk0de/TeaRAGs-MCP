@@ -62,13 +62,14 @@ Indexing returns as soon as dense chunks are stored. Git enrichment continues in
 
 ### 2. Setup Collection
 
-`IndexPipeline.setupCollection` decides whether to:
+`IndexPipeline.setupCollection` runs for a first index or a `forceReindex` (an existing index without `forceReindex` goes through the incremental path below instead). It:
 
-- **Create fresh** — first time, or after `forceReindex`. Allocates a new versioned collection (`{name}_{embeddingModelId}_{schemaVersion}`) and an alias pointing at it.
-- **Reuse** — the alias already points at a valid collection matching the current embedding model and schema version.
-- **Migrate** — collection exists but schema drifted (new indexes). [`SchemaManager`](/architecture/data-model#schema-versioning) creates missing indexes and bumps `schemaVersion`.
+- **Resumes** an unfinished first index — when the alias was never published, it keeps writing the physical collection that already holds the points, unless `forceReindex` asks for a fresh one.
+- **Creates a fresh generation** — a new versioned collection `{alias}_v{N}`. The version comes from what Qdrant reports (the current alias target plus any leftover versioned collections), never from the snapshot, and is claimed through a lease so two concurrent force runs cannot take the same version.
+- **Cleans up** orphaned versioned collections (and their codegraph database files) left by earlier crashed runs before creating the new one.
+- **Initializes the schema** — [`SchemaManager`](/architecture/data-model#schema-versioning) creates the payload indexes on the new collection and stamps its schema metadata.
 
-A **snapshot** of the current index state is written before any mutation, so interrupted runs can resume without data loss.
+An existing plain collection that is not yet an alias is migrated to the alias layout the same way: the new generation is built, then `finalizeAlias` switches the alias onto it. The **snapshot** of file hashes is saved in stage 5, after the alias switch.
 
 ### 3. Process (Chunk → Embed → Upsert)
 
@@ -84,7 +85,7 @@ Each batch triggers `onBatchUpserted` → `EnrichmentCoordinator.onChunksStored`
 
 ### 4. Finalize Alias
 
-Once all chunks are upserted, `finalizeAlias` atomically switches the public alias from the old collection (if any) to the new one. Search traffic sees zero downtime — clients query the alias, not the underlying collection name.
+Once all chunks are upserted, `finalizeAlias` atomically switches the public alias from the old collection (if any) to the new one. Search traffic sees zero downtime — clients query the alias, not the underlying collection name. The superseded collection is deleted after the switch. The one exception is the first run over a pre-alias plain collection: it is replaced by the alias with a brief (~100 ms) one-time gap.
 
 ### 5. Snapshot
 
@@ -94,10 +95,10 @@ A compact snapshot of file hashes is persisted to `~/.tea-rags/snapshots/{collec
 
 `ReindexPipeline.reindexChanges` skips the full walk:
 
-1. **Prepare context** — load snapshot, resolve collection via alias.
-2. **Run migrations** — reconcile any schema drift without re-embedding.
-3. **Diff files** — compare current hashes against snapshot → three lists: `added`, `modified`, `deleted`.
-4. **Execute parallel pipelines** — `ParallelSynchronizer` runs `DeletionStrategy` (remove deleted/modified chunks) and a regular `ChunkPipeline` (index added/modified) concurrently on the same collection.
+1. **Prepare context** — load snapshot, resolve collection via alias, reconcile any schema drift without re-embedding.
+2. **Repair** — re-index files the previous index silently lost (index holes), and re-queue files that were quarantined as poison pills for another attempt.
+3. **Diff files** — compare current hashes against snapshot → three lists: `added`, `modified`, `deleted`. Enrichment providers whose stored state is stale are repaired for the files they cover.
+4. **Execute** — with nothing to do, the run finalizes immediately; with only deletions, it removes the deleted files' chunks without starting a chunk pipeline; otherwise `ParallelSynchronizer` runs `DeletionStrategy` (remove deleted/modified chunks) and a regular `ChunkPipeline` (index added/modified) concurrently on the same collection.
 5. **Finalize** — refresh alias, save updated snapshot.
 
 Incremental reindex is typically 10–100× faster than a full run because embedding (the dominant cost) only runs on changed files.
@@ -133,14 +134,14 @@ See [Performance Tuning](/config/performance-tuning) for recommended values per 
 | Stage | Source |
 |-------|--------|
 | Orchestration | `src/core/api/internal/facades/ingest-facade.ts` (`IngestFacade`) |
-| Full index | `src/core/domains/ingest/indexing.ts` (`IndexPipeline`) |
-| Incremental | `src/core/domains/ingest/reindexing.ts` (`ReindexPipeline`) |
+| Full index | `src/core/domains/ingest/operations/indexing.ts` (`IndexPipeline`) |
+| Incremental | `src/core/domains/ingest/operations/reindexing.ts` (`ReindexPipeline`) |
 | File scanning | `src/core/domains/ingest/pipeline/scanner.ts` (`FileScanner`) |
 | Chunk pipeline | `src/core/domains/ingest/pipeline/chunk-pipeline.ts` (`ChunkPipeline`) |
-| Chunker hooks | `src/core/domains/ingest/pipeline/chunker/hooks/` |
+| Chunker hooks | `src/core/domains/language/<lang>/chunking/` (hook contract in `src/core/domains/ingest/pipeline/chunker/hooks/types.ts`) |
 | Payload builder | `src/core/domains/trajectory/static/provider.ts` |
 | Enrichment hook | `src/core/domains/ingest/pipeline/enrichment/coordinator.ts` |
-| Alias / snapshot | `src/core/domains/ingest/sync/`, `src/core/domains/ingest/alias-cleanup.ts` |
+| Alias / snapshot | `src/core/domains/ingest/sync/`, `src/core/domains/ingest/infra/alias-cleanup.ts` |
 
 ## Related
 

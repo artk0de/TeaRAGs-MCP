@@ -5,7 +5,7 @@ sidebar_position: 1
 
 # Adding Embedding Providers
 
-How to add a new embedding provider (e.g. a new cloud API, a different local runtime, or a private in-house model service). Five providers ship built-in — ONNX, Ollama, OpenAI, Cohere, Voyage — all implementing the same contract.
+How to add a new embedding provider (e.g. a new cloud API, a different local runtime, or a private in-house model service). Six providers ship built-in — ONNX, Ollama, llama-server, OpenAI, Cohere, Voyage — all implementing the same contract.
 
 ## The `EmbeddingProvider` Interface
 
@@ -13,8 +13,8 @@ Source: `src/core/adapters/embeddings/base.ts`
 
 ```ts
 interface EmbeddingProvider {
-  embed: (text: string) => Promise<EmbeddingResult>;
-  embedBatch: (texts: string[]) => Promise<EmbeddingResult[]>;
+  embed: (text: string, options?: EmbeddingCallOptions) => Promise<EmbeddingResult>;
+  embedBatch: (texts: string[], options?: EmbeddingCallOptions) => Promise<EmbeddingResult[]>;
   getDimensions: () => number;
   getModel: () => string;
   /** Lightweight health check — returns true if provider is reachable. */
@@ -25,12 +25,14 @@ interface EmbeddingProvider {
   getBaseUrl?: () => string;
   /** Resolve model capabilities (context length, dimensions) from provider API. */
   resolveModelInfo?: () => Promise<{ model: string; contextLength: number; dimensions: number } | undefined>;
+  // …further optional hooks for providers with a primary/fallback endpoint pair
+  // (health and unavailable-reason probes, endpoint resolution, failure observers).
 }
 ```
 
 Required methods: `embed`, `embedBatch`, `getDimensions`, `getModel`, `checkHealth`, `getProviderName`.
 
-Optional: `getBaseUrl` (for remote APIs), `resolveModelInfo` (for model-aware sizing).
+Optional: `getBaseUrl` (for remote APIs), `resolveModelInfo` (for model-aware sizing), and the primary/fallback endpoint hooks that only multi-endpoint providers (Ollama, llama-server) implement — a simple cloud adapter skips them. `embed` and `embedBatch` accept an optional `EmbeddingCallOptions` argument; a cloud adapter may ignore it.
 
 ## Implementation Checklist
 
@@ -108,9 +110,9 @@ Add `"acme"` to the `ConfigValueInvalidError` allowed-values list at the bottom 
 
 ### 3. Wire the config
 
-Edit `src/bootstrap/config/parse.ts` to read `ACME_API_KEY` → `EmbeddingConfig.acmeApiKey`. Follow the pattern for `openaiApiKey`, `cohereApiKey`, etc.
+Edit `src/bootstrap/config/parse.ts` to read `ACME_API_KEY` → `EmbeddingConfig.acmeApiKey`, and add the provider to the missing-API-key check beside `openai` / `cohere` / `voyage`. Follow the pattern for `openaiApiKey`, `cohereApiKey`, etc.
 
-Add `EMBEDDING_PROVIDER=acme` to the allowed enum in `src/core/contracts/types/config.ts`.
+Add `acme` to the `EmbeddingProviderType` union (and the `acmeApiKey` field to `EmbeddingConfig`) in `src/core/contracts/types/config.ts`.
 
 ### 4. Typed errors
 
@@ -123,10 +125,7 @@ Follow the exact pattern of `src/core/adapters/embeddings/openai/errors.ts`. Err
 
 ### 5. Default batch size + rate limit
 
-Add your provider's tuned defaults to `src/bootstrap/config/defaults.ts`:
-
-- `batchSize` — API-limited texts per request (e.g. Cohere = 96, OpenAI = 2048)
-- `maxRequestsPerMinute` — provider's RPM tier
+Add your provider's tuned default batch size to `PROVIDER_BATCH_DEFAULTS` in `src/bootstrap/config/parse.ts` — the API-limited texts per request (e.g. Cohere = 96, OpenAI = 2048). The requests-per-minute limit is a single `EMBEDDING_TUNE_MAX_REQUESTS_PER_MINUTE` setting shared by all providers; size your rate limiter from the `RateLimitConfig` the factory passes in.
 
 Users override via `EMBEDDING_TUNE_BATCH_SIZE` and `EMBEDDING_TUNE_MAX_REQUESTS_PER_MINUTE`.
 
@@ -177,7 +176,7 @@ npm run build
 # then in Claude Code, re-connect the MCP server and:
 ```
 
-Call `index_codebase` with `forceReindex: true` on a small test directory. If the provider succeeds, you should see a new collection `{name}_{model}_{schemaVersion}` with the new dimensions. Confirm via `get_collection_info`.
+Call `index_codebase` with `forceReindex: true` on a small test directory. If the provider succeeds, you should see a new versioned collection (`{name}_v{N}`) with the new dimensions. Confirm via `get_collection_info`.
 
 If health check fails at startup, the agent will receive `INFRA_EMBEDDING_ACME_*` error codes — check they're mapped correctly in your `errors.ts`.
 

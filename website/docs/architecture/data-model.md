@@ -59,7 +59,10 @@ Written only when relevant — absent for chunks where they don't apply:
 | `scopeLineRanges` | `{start, end}[]` | `test_setup` chunks | The whole line span of each member scope. An example inherits every setup member whose span contains its start line — read at hydration, never filtered on |
 | `memberRowCounts` | number[] | `test_setup` and packed example chunks | Rows of `content` each member takes, so a single member can be cut out of the pack |
 | `methodLines` | number | Function chunks | Original method line count before chunk splitting (used by `decomposition` preset) |
-| `methodDensity` | number | Function chunks | Characters per line, dampened for small chunks — a code density heuristic |
+| `methodDensity` | number | Chunks spanning more than one line | Characters per line, dampened for small chunks — a code density heuristic |
+| `memberCount` | number | One chunk per class/container | Distinct direct members (methods, nested classes) the container declares; the chunk elected to represent the container carries it |
+| `moduleLines` | number | Code chunks | Physical line count of the file, stamped on every code chunk of it |
+| `moduleMethodCount` | number | Code chunks | Distinct callables — functions, methods, tests — declared in the file, stamped on every code chunk of it |
 
 ### `git.file.*` — File-Level Git Signals
 
@@ -120,6 +123,9 @@ Written by the git enrichment pipeline (phase 2) **only when chunk-level analysi
 | `git.chunk.ageDays` | number | recent / typical / old / legacy | Days since last modification to the chunk |
 | `git.chunk.recentContributorCount` | number | solo / pair / team / crowd | Distinct recent-window contributors to the chunk |
 | `git.chunk.blameContributorCount` | number | solo / pair / team / crowd | Distinct authors of currently-live lines in the chunk |
+| `git.chunk.blameDominantAuthor` | string | — | Author owning the largest share of live lines inside the chunk's range |
+| `git.chunk.blameDominantAuthorPct` | number | shared / concentrated / silo / deep-silo | % of the chunk's live lines owned by the chunk's blame dominant author (0–100) |
+| `git.chunk.blameAuthors` | string[] | — | Top contributors to the chunk's live lines, sorted by share |
 | `git.chunk.bugFixRate` | number | healthy / concerning / critical | Chunk-level bug-fix rate (0–100) |
 | `git.chunk.relativeChurn` | number | normal / high | Churn relative to chunk size |
 | `git.chunk.recencyWeightedFreq` | number | normal / burst | Chunk-level recency-weighted frequency |
@@ -172,7 +178,7 @@ Every collection contains one reserved point (ID `SCHEMA_METADATA_ID`) with payl
 
 The server bumps `schemaVersion` when the Qdrant payload **indexes** change (adding a new indexed field). On startup, [`SchemaManager`](/architecture/overview) reads the stored version and reconciles indexes.
 
-**New payload fields** (without new indexes) are handled by the separate [`SchemaDriftMonitor`](/architecture/overview): it detects that code defines a field the stored points lack, warns the agent that a full reindex will populate them, and lets the user pick when to reindex. See [Schema Drift vs Migrations](/architecture/overview) for the philosophy.
+**New payload fields** (without new indexes) are handled by the separate [`SchemaDriftMonitor`](/architecture/overview): it detects that code defines a field the stored points lack, warns the agent which command repopulates them — the narrowest one that covers the drifted keys' owning trajectories, escalating to a full reindex only when a key cannot be attributed — and lets the user pick when to run it. See [Schema Drift vs Migrations](/architecture/overview) for the philosophy.
 
 ## Where Code Lives
 
