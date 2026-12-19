@@ -9,9 +9,8 @@
  * choice is made once, where it is true.
  */
 
-import type { Ignore } from "ignore";
-
 import type { PhysicalCollectionName } from "../../../../contracts/types/collection-identity.js";
+import type { PathIgnoreFilter } from "../../../../contracts/types/ingest-config.js";
 import type { EnrichmentRunCoverage } from "../../../../contracts/types/provider.js";
 
 /**
@@ -50,7 +49,7 @@ export interface EnrichmentRunSpec {
    * repair pass captured in place; it never clears it.
    */
   readonly contentHashes?: ReadonlyMap<string, string>;
-  readonly ignoreFilter?: Ignore;
+  readonly ignoreFilter?: PathIgnoreFilter;
   /**
    * Every repo-relative path the run will feed, when the entry point knows it
    * before the first batch — only the recompute does (bd tea-rags-mcp-sgo8v).
@@ -85,7 +84,7 @@ export interface StreamedEnrichmentRunInput {
   absolutePath: string;
   collection: PhysicalCollectionName;
   fileCount: number;
-  ignoreFilter?: Ignore;
+  ignoreFilter?: PathIgnoreFilter;
   contentHashes?: ReadonlyMap<string, string>;
   /**
    * Only a `--force-enrichments` sync leg sets it: every provider but the ones

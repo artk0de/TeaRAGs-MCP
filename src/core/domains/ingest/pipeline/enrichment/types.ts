@@ -1,6 +1,5 @@
-import type { Ignore } from "ignore";
-
 import type { EnrichmentDegradedReason } from "../../../../contracts/types/enrichment.js";
+import type { PathIgnoreFilter } from "../../../../contracts/types/ingest-config.js";
 import type { EnrichmentProvider } from "../../../../contracts/types/provider.js";
 
 export type {
@@ -18,7 +17,7 @@ export interface ProviderContext {
   readonly key: string;
   readonly provider: EnrichmentProvider;
   readonly effectiveRoot: string | null;
-  readonly ignoreFilter: Ignore | null;
+  readonly ignoreFilter: PathIgnoreFilter | null;
 }
 
 // Enrichment marker types (per-provider, per-level) live in `ingest/infra`: the

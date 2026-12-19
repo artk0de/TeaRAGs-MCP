@@ -8,8 +8,6 @@
 
 import { relative, sep } from "node:path";
 
-import type { Ignore } from "ignore";
-
 import { configuredEmbeddingBaseUrl, type EmbeddingProvider } from "../../../adapters/embeddings/base.js";
 import { hashCollectionForPath, validatePath } from "../../../adapters/filesystem/path-canonicalization.js";
 import type { QdrantManager } from "../../../adapters/qdrant/client.js";
@@ -24,6 +22,7 @@ import {
 import type { CollectionAlias, PhysicalCollectionName } from "../../../contracts/types/collection-identity.js";
 import type { CollectionRunRegistryExtras, IndexCollectionRun } from "../../../contracts/types/collection-run.js";
 import type { EnrichmentRunHandle } from "../../../contracts/types/enrichment-executor.js";
+import type { PathIgnoreFilter } from "../../../contracts/types/ingest-config.js";
 import {
   embeddingThroughputOptimumKey,
   type CollectionRegistryPort,
@@ -709,7 +708,7 @@ export abstract class BaseIndexingPipeline {
 
   private setupEnrichmentHooks(
     chunkPipeline: ChunkPipeline,
-    input: StreamedEnrichmentRunInput & { ignoreFilter: Ignore },
+    input: StreamedEnrichmentRunInput & { ignoreFilter: PathIgnoreFilter },
   ): EnrichmentRunHandle {
     const run = this.enrichment.beginRun(this.enrichmentRunSpec(input));
     chunkPipeline.setOnBatchUpserted((items) => {

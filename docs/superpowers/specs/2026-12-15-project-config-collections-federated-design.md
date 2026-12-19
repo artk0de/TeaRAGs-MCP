@@ -121,6 +121,9 @@ the chunker and codegraph on the same file set. Order, lowest precedence first:
    they can re-include with `!` what a root file excluded;
 5. `config.ignorePatterns` / `customIgnorePatterns` (unchanged).
 
+Git exclusions (layer 2, the root `.gitignore` and nested `.gitignore` files)
+are a floor held apart from this order: no `!` in a contextignore lifts them.
+
 Ignore applies to the whole project before collection routing (§3): an ignored
 file is in no collection.
 

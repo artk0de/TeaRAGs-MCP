@@ -12,10 +12,10 @@ import { readdirSync, readFileSync, type Dirent } from "node:fs";
 import { createRequire } from "node:module";
 import { join, relative } from "node:path";
 
-import type { Ignore } from "ignore";
 import Parser from "tree-sitter";
 
 import type { FileExtraction } from "../../../../contracts/types/codegraph.js";
+import type { PathIgnoreFilter } from "../../../../contracts/types/ingest-config.js";
 import type {
   CollectSymbolsFn,
   LanguageFactoryDescriptor,
@@ -327,9 +327,10 @@ export class CodegraphFileExtractor {
    * ignore layers per entry (tea-rags-mcp-tf1o, hh4m):
    *
    *   Layer 1 — `scannerIgnoreFilter` (FileScanner's filter via
-   *             `FileSignalOptions.ignoreFilter`): BUILTIN_IGNORE_PATTERNS + the
-   *             user's `.gitignore` / `.contextignore` — the chunks do not exist
-   *             in Qdrant either, so it must be honoured.
+   *             `FileSignalOptions.ignoreFilter`): the git floor (root + nested
+   *             `.gitignore`, excludes) and the context layer (builtins,
+   *             `.contextignore`) — the chunks do not exist in Qdrant either,
+   *             so it must be honoured.
    *   Layer 2 — the codegraph exclusion filter: generated + test patterns,
    *             language globs and `CODEGRAPH_CUSTOM_EXCLUDE` — excluded from
    *             the graph while Qdrant still indexes them.
@@ -338,7 +339,7 @@ export class CodegraphFileExtractor {
    * into Qdrant or lets test files back into the graph. Directories are skipped
    * early on both layers (trailing-slash probe). Returns repo-relative POSIX paths.
    */
-  discover(root: string, scannerIgnoreFilter?: Ignore): string[] {
+  discover(root: string, scannerIgnoreFilter?: PathIgnoreFilter): string[] {
     const out: string[] = [];
     const walk = (dir: string): void => {
       let entries: Dirent[];

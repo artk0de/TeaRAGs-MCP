@@ -7,12 +7,11 @@
  * buildChunkSignals) and the query side (signals, filters, presets).
  */
 
-import type { Ignore } from "ignore";
-
 import type { ChunkLookupEntry } from "./chunker.js";
 import type { CodegraphPass1FileAggregates, FileExtraction } from "./codegraph.js";
 import type { PhysicalCollectionName } from "./collection-identity.js";
 import type { CommitDiffMemoPort } from "./commit-diff-memo.js";
+import type { PathIgnoreFilter } from "./ingest-config.js";
 import type { DerivedSignalDescriptor, RerankPreset } from "./reranker.js";
 import type { PayloadSignalDescriptor } from "./trajectory.js";
 
@@ -344,14 +343,14 @@ export interface FileSignalOptions {
   /** Active Qdrant collection name — see ChunkSignalOptions.collectionName. */
   collectionName?: PhysicalCollectionName;
   /**
-   * Shared `Ignore` instance from FileScanner — the same filter that
-   * `EnrichmentCoordinator` already holds in `ProviderContext.ignoreFilter`.
-   * Carries BUILTIN_IGNORE_PATTERNS + user `.gitignore` / `.contextignore`
-   * rules. Providers that walk the file tree themselves (codegraph) read
+   * FileScanner's combined ignore verdict — the same filter that
+   * `EnrichmentCoordinator` already holds in `ProviderContext.ignoreFilter`:
+   * the git floor (excludes, root + nested `.gitignore`) and the context
+   * layer (BUILTIN_IGNORE_PATTERNS, `.contextignore`, …). Providers that walk the file tree themselves (codegraph) read
    * this to stay aligned with the main ingest path's file selection.
    * Providers that don't walk the tree (git) ignore it.
    */
-  ignoreFilter?: Ignore;
+  ignoreFilter?: PathIgnoreFilter;
   /**
    * yl9tv Task 5b — run-level cross-pass flag. TRUE only on the full-index path
    * when the ingest chunk pass feeds each file's codegraph `FileExtraction` into

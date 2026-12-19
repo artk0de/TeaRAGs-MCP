@@ -13,10 +13,11 @@ import { extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import ignore, { type Ignore } from "ignore";
 
 import { PROJECT_CONFIG_DIR_NAME } from "../../../adapters/filesystem/project-config-dir.js";
-import type { IgnoredDirectoryMarker } from "../../../contracts/types/ingest-config.js";
+import type { IgnoredDirectoryMarker, PathIgnoreFilter } from "../../../contracts/types/ingest-config.js";
 import { isDebug } from "../../../primitives/diagnostics/index.js";
 import type { ScannerConfig } from "../../../types.js";
 import { globalGitIgnorePath, readGlobalExcludesFileSetting, repoInfoExcludePath } from "./git-excludes.js";
+import { GitIgnoreFloor } from "./git-ignore-floor.js";
 import { BUILTIN_IGNORE_PATTERNS, BUILTIN_IGNORED_DIRECTORY_MARKERS } from "./ignore-defaults.js";
 import { pipelineLog } from "./infra/debug-log/index.js";
 import { isMigrationPath } from "./migration-files.js";
@@ -32,8 +33,11 @@ const SCAN_DEBUG_EVERY_DIRS = 100;
 const SCAN_DEBUG_SLOW_READDIR_MS = 1_000;
 
 export class FileScanner {
-  private ig: Ignore = ignore();
-  /** Every pattern source `loadIgnorePatterns` fed `ig`, in order — what `admissionDigest` hashes. */
+  /** What git ignores — a floor the context layer can never lift. Undefined before `loadIgnorePatterns`. */
+  private gitIgnoreFloor: GitIgnoreFloor | undefined;
+  /** Builtin + contributions, project ignore files other than `.gitignore`, config patterns. */
+  private contextIgnore: Ignore = ignore();
+  /** Every pattern source `loadIgnorePatterns` fed `contextIgnore`, in order — what `admissionDigest` hashes. */
   private ignoreSources: string[] = [];
   private readonly supportedExts: Set<string>;
   /** Root the markers are probed under — set by `loadIgnorePatterns`. */
@@ -52,24 +56,30 @@ export class FileScanner {
   }
 
   /**
-   * Load ignore patterns from .gitignore, .dockerignore, .npmignore, .contextignore, and .contextignore.local.
+   * Load the two ignore layers. A path is admitted iff NEITHER ignores it.
    *
-   * Recreates the underlying ignore matcher on every call so reloads after
-   * an ignore file is removed drop the now-stale patterns. Long-running
-   * indexers (MCP server) reuse a single FileScanner across many syncs.
+   * Recreates both matchers on every call so reloads after an ignore file is
+   * removed drop the now-stale patterns. Long-running indexers (MCP server)
+   * reuse a single FileScanner across many syncs.
    *
-   * Order, lowest precedence first (a later file can re-include with `!`):
+   * Git floor ({@link GitIgnoreFloor}): git's global excludes
+   * (`core.excludesfile`, else `~/.config/git/ignore`), `$GIT_DIR/info/exclude`
+   * (a worktree dir such as `external-worktrees/` is often only listed there),
+   * the root `.gitignore` and every nested `.gitignore`, with git's own
+   * precedence and `!` semantics inside the layer. `.gitignore` files are read
+   * even when `rootPath` is not a git repository. Nothing in the context layer
+   * lifts a git exclusion.
+   *
+   * Context layer, lowest precedence first (a later source can re-include
+   * with `!`):
    *   1. BUILTIN_IGNORE_PATTERNS (universal framework artefacts, minified
    *      bundles, language caches — see ignore-defaults.ts), then the
    *      patterns of `config.ignoreContributions` (the languages' own).
-   *   2. Git's global excludes (`core.excludesfile`, else `~/.config/git/ignore`)
-   *      and `$GIT_DIR/info/exclude`. These are not the repo `.gitignore`; a
-   *      worktree dir such as `external-worktrees/` is often only listed here.
-   *   3. Project ignore files (.gitignore / .dockerignore / .npmignore /
-   *      .contextignore / .contextignore.local, then the project config dir's
+   *   2. Project ignore files (.dockerignore / .npmignore / .contextignore /
+   *      .contextignore.local, then the project config dir's
    *      .tea-rags/.contextignore / .tea-rags/.contextignore.local, which
    *      outrank the root files), in declared order.
-   *   4. config.ignorePatterns / config.customIgnorePatterns from bootstrap.
+   *   3. config.ignorePatterns / config.customIgnorePatterns from bootstrap.
    *
    * Users can re-include any baseline pattern via explicit `!pattern`
    * negation in their own .contextignore — the `ignore` package honors
@@ -81,7 +91,7 @@ export class FileScanner {
    * a `!pattern` does not re-include them.
    */
   async loadIgnorePatterns(rootPath: string): Promise<void> {
-    this.ig = ignore();
+    this.contextIgnore = ignore();
     this.ignoreSources = [];
     // Baseline patterns always applied first — keep framework build dirs
     // (_nuxt/, .next/, target/), minified bundles (*.min.js), and language
@@ -100,11 +110,8 @@ export class FileScanner {
     this.markedDirectoryVerdicts.clear();
     const globalExcludes = globalGitIgnorePath(process.env, homedir(), readGlobalExcludesFileSetting());
     const infoExclude = await repoInfoExcludePath(rootPath);
-    for (const excludePath of [globalExcludes, infoExclude]) {
-      if (excludePath) await this.addIgnoreFile(excludePath);
-    }
+    this.gitIgnoreFloor = await GitIgnoreFloor.load(resolve(rootPath), [globalExcludes, infoExclude]);
     const ignoreFiles = [
-      ".gitignore",
       ".dockerignore",
       ".npmignore",
       ".contextignore",
@@ -156,8 +163,7 @@ export class FileScanner {
    * Check if a file should be ignored based on patterns
    */
   shouldIgnore(filePath: string, rootPath: string): boolean {
-    const relativePath = relative(rootPath, filePath);
-    return this.ig.ignores(relativePath);
+    return this.ignored(relative(rootPath, filePath));
   }
 
   /**
@@ -177,7 +183,7 @@ export class FileScanner {
     return (
       this.supportedExts.has(extname(posixPath)) &&
       !isMigrationPath(posixPath) &&
-      !this.ig.ignores(posixPath) &&
+      !this.ignored(posixPath) &&
       !this.hasMarkedAncestor(posixPath)
     );
   }
@@ -192,19 +198,27 @@ export class FileScanner {
   exclusionOf(relativePath: string, isDirectory: boolean): { ignoreRule?: string } | undefined {
     const posixPath = relativePath.split(sep).join("/").replace(/\/+$/, "");
     if (posixPath.length === 0 || isAbsolute(posixPath) || posixPath.split("/").includes("..")) return undefined;
-    const verdict = this.ig.test(isDirectory ? `${posixPath}/` : posixPath);
-    if (verdict.ignored) return verdict.rule ? { ignoreRule: verdict.rule.pattern } : {};
+    const probe = isDirectory ? `${posixPath}/` : posixPath;
+    for (const verdict of [this.gitIgnoreFloor?.test(probe), this.contextIgnore.test(probe)]) {
+      if (verdict?.ignored) return verdict.rule ? { ignoreRule: verdict.rule.pattern } : {};
+    }
     if (this.hasMarkedAncestor(isDirectory ? `${posixPath}/.` : posixPath)) return {};
     if (!isDirectory && !this.supportedExts.has(extname(posixPath))) return {};
     return undefined;
   }
 
   /**
-   * Get the configured ignore filter instance.
-   * Used by enrichment module to filter git log results.
+   * The combined ignore verdict (git floor, then context layer) for
+   * consumers outside the walk — enrichment's chunk filter and codegraph
+   * discovery — so they admit the scanner's file set. Bound to the layers
+   * loaded now; a later `loadIgnorePatterns` does not change it.
    */
-  getIgnoreFilter(): Ignore {
-    return this.ig;
+  getIgnoreFilter(): PathIgnoreFilter {
+    const { gitIgnoreFloor, contextIgnore } = this;
+    return {
+      ignores: (relativePath) =>
+        (gitIgnoreFloor?.ignores(relativePath) ?? false) || contextIgnore.ignores(relativePath),
+    };
   }
 
   /**
@@ -216,17 +230,28 @@ export class FileScanner {
 
   /**
    * sha256 hex of the admission inputs: the sorted supported extensions plus
-   * every ignore pattern source in load order. Two scanners with equal digests
-   * admit the same files from the same tree — the routing fingerprint folds it
-   * in (bd tea-rags-mcp-fl2q.2). Call after `loadIgnorePatterns`.
+   * every eagerly read ignore pattern source of each layer in load order
+   * (nested `.gitignore` files load lazily and stay out). Two scanners with
+   * equal digests admit the same files from the same tree — the routing
+   * fingerprint folds it in (bd tea-rags-mcp-fl2q.2). Call after
+   * `loadIgnorePatterns`.
    */
   admissionDigest(): string {
-    const inputs = { extensions: [...this.supportedExts].sort(), ignoreSources: this.ignoreSources };
+    const inputs = {
+      extensions: [...this.supportedExts].sort(),
+      gitIgnoreSources: this.gitIgnoreFloor?.sources ?? [],
+      ignoreSources: this.ignoreSources,
+    };
     return createHash("sha256").update(JSON.stringify(inputs)).digest("hex");
   }
 
+  /** Whether either layer ignores the repo-relative path (trailing `/` = directory probe). */
+  private ignored(relativePath: string): boolean {
+    return (this.gitIgnoreFloor?.ignores(relativePath) ?? false) || this.contextIgnore.ignores(relativePath);
+  }
+
   private addIgnorePatterns(patterns: string | readonly string[]): void {
-    this.ig.add(typeof patterns === "string" ? patterns : [...patterns]);
+    this.contextIgnore.add(typeof patterns === "string" ? patterns : [...patterns]);
     this.ignoreSources.push(typeof patterns === "string" ? patterns : patterns.join("\n"));
   }
 
@@ -252,7 +277,7 @@ export class FileScanner {
         // `!*/` cannot re-include it, so every dir is pruned at entry and a
         // keep-only whitelist returns zero nested files (kgjzq).
         const ignoreProbe = isDirectory ? `${relativePath}/` : relativePath;
-        if (this.ig.ignores(ignoreProbe)) {
+        if (this.ignored(ignoreProbe)) {
           continue;
         }
 
@@ -341,15 +366,6 @@ export class FileScanner {
       elapsedMs: startedAt - this.scanStartedAt,
       ...extra,
     });
-  }
-
-  private async addIgnoreFile(path: string): Promise<void> {
-    if (!(await this.fileExists(path))) return;
-    try {
-      this.addIgnorePatterns(await fs.readFile(path, "utf-8"));
-    } catch {
-      // A missing or unreadable excludes file leaves the other sources in place.
-    }
   }
 
   /** Whether a proper ancestor directory of the repo-relative POSIX `posixPath` is marked. */

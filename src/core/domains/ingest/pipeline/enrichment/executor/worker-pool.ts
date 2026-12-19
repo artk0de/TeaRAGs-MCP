@@ -149,8 +149,20 @@ function buildCallRequest(
   if (pipelineLogSession !== undefined) base.pipelineLogSession = pipelineLogSession;
   if (payload.paths !== undefined) base.paths = payload.paths;
   if (payload.chunkMap !== undefined) base.chunkMap = payload.chunkMap;
-  if (payload.options !== undefined) base.options = payload.options;
+  if (payload.options !== undefined) base.options = withoutIgnoreFilter(payload.options);
   return base;
+}
+
+/**
+ * The scanner's `ignoreFilter` is behaviour, not data — `structuredClone`
+ * refuses it. It stays on the main thread: every worker dispatch carries the
+ * repo-relative paths the scanner already admitted, so the worker never walks
+ * the tree with it.
+ */
+function withoutIgnoreFilter<T extends FileSignalOptions | ChunkSignalOptions>(options: T): T {
+  if (!("ignoreFilter" in options)) return options;
+  const { ignoreFilter: _mainThreadOnly, ...cloneable } = options;
+  return cloneable as T;
 }
 
 export class WorkerPoolEnrichmentExecutor implements EnrichmentExecutor {

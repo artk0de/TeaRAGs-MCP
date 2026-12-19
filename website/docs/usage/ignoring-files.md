@@ -64,7 +64,8 @@ flowchart LR
 
 All of these use
 [gitignore syntax](https://git-scm.com/docs/gitignore#_pattern_format). A later
-source can put a path back with a `!` negation. The project ignore files are
+source can put a path back with a `!` negation, except a path Git ignores (see
+[.gitignore](#gitignore-automatic)). The project ignore files are
 read from the repository root. The global excludes file and `info/exclude` are
 not: a linked worktree's `info/exclude` is the one in the common git directory.
 
@@ -72,8 +73,13 @@ not: a linked worktree's `info/exclude` is the one in the common git directory.
 
 ### .gitignore (automatic)
 
-Your existing `.gitignore` is loaded automatically. No configuration needed. If
-Git ignores a file, TeaRAGs ignores it too.
+Your existing `.gitignore` is loaded automatically, and so is every nested
+`.gitignore` in a subdirectory, its patterns relative to the directory that
+holds it, as in Git. Git exclusions (sources 2–4 plus nested files) are a floor:
+if Git ignores a file, TeaRAGs never indexes it, and a `!` negation in
+`.contextignore` or `.tea-rags/.contextignore` cannot put it back. Negation
+still works inside the Git layer itself, and the `.contextignore` files can
+still re-include what the built-in defaults or another `.contextignore` exclude.
 
 ### Git global excludes and `info/exclude`
 
@@ -84,8 +90,7 @@ TeaRAGs also reads the exclude files Git applies outside the committed
   otherwise `~/.config/git/ignore`, or `$XDG_CONFIG_HOME/git/ignore`)
 - `$GIT_DIR/info/exclude`
 
-They are loaded after the built-in defaults and before the project ignore
-files. A directory that only appears in one of those files — for example a
+They belong to the Git floor with `.gitignore`. A directory that only appears in one of those files — for example a
 local worktree checkout — is skipped the same way Git skips it.
 
 `vendor/` is a built-in directory pattern (Go modules, Ruby gems, and any other
