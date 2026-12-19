@@ -23,7 +23,8 @@ canonical cross-language test-chunk contract is
   `produceScopeChunks` hands it with `extractTopLevelName` to
   `produceTestScopeChunks` (`kernel/test-scope-chunks.ts`), which owns chunk
   shape, ids (`<top>.<scope>.<example>`, `~N`), line ranges and the per-scope
-  setup chunks (bd tea-rags-mcp-dppnr, epic tea-rags-mcp-phftd).
+  setup chunks (bd tea-rags-mcp-dppnr, epic tea-rags-mcp-phftd). A Vitest
+  in-source block takes the mirrored path `../typescript/CLAUDE.md` describes.
 - **`setupLines` are the scope's OWN hooks** — the kernel stores each scope's
   once and scopes it by line span. No JavaScript line sets `delegatesExamples`:
   a parametrized `it.each(table)(name, fn)` is ONE example defined inline, and a
