@@ -5,6 +5,7 @@ import {
   createDocReferenceResolver,
   DOC_REFERENCE_REVISION,
   extractSectionReferences,
+  type DocSectionReferenceEdge,
   type DocSymbolEntry,
 } from "../../../../../../src/core/domains/trajectory/codegraph/doc-references/index.js";
 
@@ -367,5 +368,26 @@ describe("extractSectionReferences — site routes, ancestor paths and example p
     expect(
       refsOf("website/docs/usage/y.md", "[r](/agent-integration/gone), src/core/old.ts and [p](/blog-only/post)"),
     ).toEqual({ edges: [], broken: ["/agent-integration/gone", "src/core/old.ts"] });
+  });
+});
+
+describe("extractSectionReferences — directory links keep their kind (bd tea-rags-mcp-bwilt)", () => {
+  const resolver = createDocReferenceResolver({
+    symbols: [],
+    filePaths: ["docs/x.md", "docs/other.md", "pkg/a.ts", "pkg/b.ts", "src/y.ts"],
+  });
+  const edgesOf = (text: string): DocSectionReferenceEdge[] =>
+    extractSectionReferences(section("docs/x.md", text), resolver).edges;
+
+  it("carries targetKind dir on a link to a directory", () => {
+    expect(edgesOf("See [x](../pkg/).")).toEqual([
+      expect.objectContaining({ kind: "link", targetSymbolId: null, targetRelPath: "pkg", targetKind: "dir" }),
+    ]);
+  });
+
+  it("leaves file and doc link edges in their stored shape", () => {
+    const edges = edgesOf("See [y](../src/y.ts) and [o](./other.md).");
+    expect(edges.map((edge) => edge.targetRelPath)).toEqual(["src/y.ts", "docs/other.md"]);
+    expect(edges.every((edge) => !("targetKind" in edge))).toBe(true);
   });
 });

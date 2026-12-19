@@ -23,8 +23,19 @@ import {
 /** Bump when extraction, resolution or acceptance changes what a doc section yields. */
 export const DOC_REFERENCE_REVISION = 7;
 
+/**
+ * An accepted edge as stamping sees it (bd tea-rags-mcp-bwilt): the stored row
+ * plus `targetKind: "dir"` on a link the resolver read as a directory, so
+ * `docSectionTargets` keys it as a directory without guessing from path
+ * prefixes. In memory only — `cg_doc_edges` stores the bare row, and file and
+ * doc links keep exactly that shape.
+ */
+export interface DocSectionReferenceEdge extends DocReferenceEdgeRow {
+  targetKind?: "dir";
+}
+
 export interface DocSectionReferences {
-  edges: DocReferenceEdgeRow[];
+  edges: DocSectionReferenceEdge[];
   broken: DocBrokenReferenceRow[];
 }
 
@@ -61,9 +72,9 @@ export function extractSectionReferences(section: DocSection, resolver: DocRefer
     sectionEnd: section.endLine,
     headingPath: [...section.headingPath],
   });
-  const edges = new Map<string, DocReferenceEdgeRow>();
+  const edges = new Map<string, DocSectionReferenceEdge>();
   const broken = new Map<string, DocBrokenReferenceRow>();
-  const addEdge = (row: Omit<DocReferenceEdgeRow, keyof ReturnType<typeof location>>): void => {
+  const addEdge = (row: Omit<DocSectionReferenceEdge, keyof ReturnType<typeof location>>): void => {
     const key = `${row.kind}\u0000${row.targetSymbolId ?? row.targetRelPath}\u0000${row.mention}`;
     if (!edges.has(key)) edges.set(key, { ...location(), ...row });
   };
@@ -104,7 +115,14 @@ export function extractSectionReferences(section: DocSection, resolver: DocRefer
       resolver,
     );
     if (!gate.accepted) continue;
-    addEdge({ kind: "link", mention: link.raw, targetSymbolId: null, targetRelPath: verdict.path, resolution });
+    addEdge({
+      kind: "link",
+      mention: link.raw,
+      targetSymbolId: null,
+      targetRelPath: verdict.path,
+      resolution,
+      ...(verdict.targetKind === "dir" ? { targetKind: "dir" as const } : {}),
+    });
   }
 
   for (const mention of extractSymbolMentions(section.text)) {

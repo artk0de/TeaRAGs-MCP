@@ -21,9 +21,10 @@
  *   - A target the section no longer cites loses its stamp; a newly cited one
  *     is stamped with its current hash; one with no current hash gets none.
  */
-import type { DocReferenceEdgeRow, DocSectionTargetStamp } from "../../../../contracts/types/codegraph-storage.js";
+import type { DocSectionTargetStamp } from "../../../../contracts/types/codegraph-storage.js";
 import type { DocSection } from "../../../../contracts/types/doc-section-splitter.js";
 import { fileContentHash } from "../../../../primitives/ids/index.js";
+import type { DocSectionReferenceEdge } from "./section-references.js";
 import { encodeDocTargetKey } from "./target-key.js";
 
 /** One newly extracted section: its identity, its text hash and the drift targets it cites. */
@@ -40,11 +41,12 @@ const sectionId = (headingPath: readonly string[], sectionOrdinal: number): stri
 /**
  * A doc's sections, in doc order, with their accepted edges → the stamping
  * input: the ordinal among same-heading sections, the text hash, and the cited
- * drift targets. A symbol edge cites its definition; a link edge cites its file
- * only when `isFileTarget` takes it (spec decision 3 — no directories, no docs).
+ * drift targets. A symbol edge cites its definition; a directory link edge
+ * (`targetKind: "dir"`, bd tea-rags-mcp-bwilt) cites its directory; any other
+ * link edge cites its file only when `isFileTarget` takes it — never a doc.
  */
 export function docSectionTargets(
-  sections: readonly { section: DocSection; edges: readonly DocReferenceEdgeRow[] }[],
+  sections: readonly { section: DocSection; edges: readonly DocSectionReferenceEdge[] }[],
   isFileTarget: (relPath: string) => boolean,
 ): DocSectionTargets[] {
   const seen = new Map<string, number>();
@@ -58,6 +60,8 @@ export function docSectionTargets(
         targetKeys.push(
           encodeDocTargetKey({ kind: "symbol", relPath: edge.targetRelPath, symbolId: edge.targetSymbolId }),
         );
+      } else if (edge.targetKind === "dir") {
+        targetKeys.push(encodeDocTargetKey({ kind: "directory", relPath: edge.targetRelPath }));
       } else if (isFileTarget(edge.targetRelPath)) {
         targetKeys.push(encodeDocTargetKey({ kind: "file", relPath: edge.targetRelPath }));
       }

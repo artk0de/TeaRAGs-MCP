@@ -33,7 +33,12 @@ export {
   type RepoFileSet,
   type SymbolMentionResolution,
 } from "./mention-resolution.js";
-export { DOC_REFERENCE_REVISION, extractSectionReferences, type DocSectionReferences } from "./section-references.js";
+export {
+  DOC_REFERENCE_REVISION,
+  extractSectionReferences,
+  type DocSectionReferenceEdge,
+  type DocSectionReferences,
+} from "./section-references.js";
 export { docSectionTargets, stampDocSections, type DocSectionTargets } from "./section-stamps.js";
 export {
   DocHistoricalBaseline,
