@@ -36,7 +36,7 @@ const YAML = [
   "    description: API code",
   "    type: code",
   "    docDrift:",
-  "      future: true",
+  "      ignore: false",
   "    include:",
   '      - "src/api/**"',
   "    env:",
@@ -108,7 +108,7 @@ describe("CollectionsYamlEditor#update", () => {
     expect(text).toContain("# header comment");
     expect(text).toContain("# inline comment");
     expect(text).toContain("docDrift:");
-    expect(text).toContain("future: true");
+    expect(text).toContain("ignore: false");
     expect(declared(fs, "docs")?.include).toEqual(["docs/**"]);
   });
 
@@ -148,5 +148,56 @@ describe("CollectionsYamlEditor#update", () => {
     const fs = memoryFs({ "collections.yml": YAML });
     throwsConfigError(() => new CollectionsYamlEditor(ROOT, fs).update("api", patch));
     expect(fs.files.get(COLLECTIONS)).toBe(YAML);
+  });
+});
+
+describe("CollectionsYamlEditor#update — docDrift.ignore", () => {
+  const IGNORED = [
+    "# header comment",
+    "collections:",
+    "  api: # inline comment",
+    "    description: API code",
+    "    type: code",
+    "    docDrift:",
+    "      ignore: true",
+    "    include:",
+    '      - "src/api/**"',
+    "",
+  ].join("\n");
+
+  it("true on a collection without docDrift writes docDrift.ignore", () => {
+    const fs = memoryFs({ "collections.yml": YAML });
+    new CollectionsYamlEditor(ROOT, fs).update("docs", { docDriftIgnore: true });
+    expect(declared(fs, "docs")?.docDrift).toEqual({ ignore: true });
+    expect(fs.files.get(COLLECTIONS) ?? "").toContain("docDrift:");
+  });
+
+  it("false removes the docDrift block when it holds nothing else", () => {
+    const fs = memoryFs({ "collections.yml": IGNORED });
+    new CollectionsYamlEditor(ROOT, fs).update("api", { docDriftIgnore: false });
+    expect(fs.files.get(COLLECTIONS) ?? "").not.toContain("docDrift");
+    expect(declared(fs, "api")?.docDrift).toBeUndefined();
+  });
+
+  it("false keeps any other docDrift key (the reader then rejects it, file untouched)", () => {
+    const withOther = IGNORED.replace("      ignore: true", "      ignore: true\n      future: true");
+    const fs = memoryFs({ "collections.yml": withOther });
+    const error = throwsConfigError(() => new CollectionsYamlEditor(ROOT, fs).update("api", { docDriftIgnore: false }));
+    expect(error.message).toContain("docDrift.future");
+    expect(fs.files.get(COLLECTIONS)).toBe(withOther);
+  });
+
+  it("a patch holding only the flag is not 'nothing to update'", () => {
+    const fs = memoryFs({ "collections.yml": YAML });
+    expect(() => new CollectionsYamlEditor(ROOT, fs).update("docs", { docDriftIgnore: false })).not.toThrow();
+  });
+
+  it("preserves comments and unrelated keys", () => {
+    const fs = memoryFs({ "collections.yml": IGNORED });
+    new CollectionsYamlEditor(ROOT, fs).update("api", { docDriftIgnore: false });
+    const text = fs.files.get(COLLECTIONS) ?? "";
+    expect(text).toContain("# header comment");
+    expect(text).toContain("# inline comment");
+    expect(declared(fs, "api")?.include).toEqual(["src/api/**"]);
   });
 });

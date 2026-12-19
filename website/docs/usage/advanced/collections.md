@@ -79,7 +79,9 @@ Or let the CLI write the file: `tea-rags collections suggest <alias>` proposes
 splits, and `tea-rags collections add <alias> <name> --type code --description
 "…" --include "services/auth/**"` declares one. `tea-rags collections update <alias> <name> --include "…"` replaces fields of
 an existing declaration (`--include`, `--exclude` and `--env` replace the whole
-list or map). Re-run `tea-rags index-codebase --project <alias>` afterwards.
+list or map). Both commands take `--doc-drift-ignore` (see
+[Keeping a collection out of doc drift](#keeping-a-collection-out-of-doc-drift)).
+Re-run `tea-rags index-codebase --project <alias>` afterwards.
 
 One `index_codebase` run on the project indexes `main` and every declared
 sub-collection; `collection: "<name>"` scopes a run to one. Files no `include`
@@ -120,7 +122,10 @@ is ignored when any one of them sets the flag. Ignored docs never show up in
 `review_changes`. `includeArchive: true` does not bring them back. The doc
 references themselves stay stored, so `get_callers` with
 `includeDocReferences` still finds them. The flag is read at query time, so
-changing it needs no reindex. The same ignore can be declared as globs in
+changing it needs no reindex. The CLI sets it: `collections add ...
+--doc-drift-ignore` writes `docDrift: { ignore: true }` into the new declaration,
+and `collections update <alias> <name> --doc-drift-ignore true|false` sets it or,
+with `false`, removes the `docDrift` block. The same ignore can be declared as globs in
 `config.yml`; see [Doc drift](/usage/advanced/doc-drift).
 
 ## Inspecting Collections
