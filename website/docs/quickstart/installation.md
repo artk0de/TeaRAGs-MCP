@@ -28,7 +28,7 @@ plan. `/tea-rags-setup:install` does, in order: detect the environment, write
 `.contextignore.local`, profile the project's languages, choose the embedding model,
 start a local llama-server pool, install the Rust compiler driver when the
 project contains Rust, register the project, install the TeaRAGs plugin and MCP
-server for your harness (Claude Code, Codex or Cursor), and index the project in the
+server for your harness (Claude Code, Codex, Cursor or Qwen Code), and index the project in the
 foreground. It shows the whole plan and asks once before running it.
 
 **Step 1 — Add the TeaRAGs marketplace to Claude Code:**
@@ -65,6 +65,21 @@ This plugin is Claude Code-specific and ships the skills
 clients can talk to the `tea-rags` server directly without this plugin.
 
 Restart Claude Code so it loads the new skills.
+
+**Qwen Code.** The repository ships Qwen Code extensions under
+`harness/qwen/`, one folder per extension (`tea-rags`, `tea-rags-setup` and the
+optional `dinopowers`). With `tea-rags` installed globally, link them:
+
+```bash
+qwen extensions link "$(npm root -g)/tea-rags/harness/qwen/tea-rags"
+qwen extensions link "$(npm root -g)/tea-rags/harness/qwen/tea-rags-setup"
+qwen extensions link "$(npm root -g)/tea-rags/harness/qwen/dinopowers"   # optional
+```
+
+The link prompt shows what each extension adds (the `tea-rags server` MCP entry,
+skills, hooks); `qwen extensions list` confirms. Then run the
+`tea-rags-setup:install` skill in a Qwen Code session. Qwen Code lists skills by
+qualified name, for example `tea-rags:explore`.
 
 :::tip No containers, no build step
 Qdrant is **embedded** — a native binary downloads automatically. No Docker or

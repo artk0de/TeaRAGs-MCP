@@ -231,6 +231,16 @@ resource takes the same selector:
 Deletes the entire collection. Irreversible. Use before changing embedding
 model/dimensions, or to free space on an abandoned project.
 
+## Doc Drift
+
+Available when codegraph is enabled. See
+[Doc References & Doc Drift](./doc-drift.md).
+
+| Tool | Purpose |
+| ---- | ------- |
+| `review_docs` | Doc sections whose cited code changed (`dirty`), `broken` references and `unlinked` docs, paged per kind |
+| `acknowledge_doc_sections` | Mark sections from a `review_docs` dirty row as current |
+
 ## Collection Management
 
 For multi-codebase setups — see [Collections](./collections) for the full guide.

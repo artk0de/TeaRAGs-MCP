@@ -1,0 +1,140 @@
+---
+title: Doc References & Doc Drift
+sidebar_position: 6.2
+---
+
+# Doc References & Doc Drift
+
+When [codegraph](./codegraph-enrichments.md) is enabled, TeaRAGs also reads your
+markdown. Every doc section that cites a symbol or a file becomes a **doc
+reference**, and the index remembers what the cited code looked like when the
+section was written. When the code moves on and the prose does not, the section
+is **drifted**. This page covers the tools that read that state.
+
+## Doc references
+
+A doc reference is an edge from one doc section (a heading and its text) to a
+symbol or file it cites: a backticked identifier, a qualified name, or a
+relative link to a source file. Mentions that resolve to nothing are kept as
+**broken references** when they are path-shaped or qualified; a bare identifier
+that matches nothing is never reported as broken.
+
+Extraction runs in the codegraph pass of the main collection. It also covers the
+markdown of [docs sub-collections](./collections.md), which usually run without
+codegraph of their own. Docs only exist in the graph after an index run with
+codegraph enabled.
+
+### `get_callers` with doc references
+
+`get_callers` answers code-only by default. Pass `includeDocReferences: true` to
+also receive `docReferences` (up to 5 doc sections citing the target) and
+`docReferencesTotal`. It works for a `symbolId` target and for a `relativePath`
+(file) target. The flag is off by default: with it unset the response carries no
+doc field and no doc table is read.
+
+```json
+{ "project": "my-app", "symbolId": "PaymentService#charge", "includeDocReferences": true }
+```
+
+This is the right call for "which docs mention X".
+
+### `review_changes` — `docReferences` section
+
+[`review_changes`](./codegraph-enrichments.md#reviewing-a-change) has a
+`docReferences` section. For one working-tree change it lists:
+
+- `referencing` — doc sections that cite a symbol or file the change edits or
+  removes (removed targets first);
+- `brokenIntroduced` — mentions that resolve in the index but break after the
+  change (including a removed target, with its `cause`);
+- `counts` — totals before the cap (each list shows at most 50), plus
+  `changedSymbols`, `removedSymbols`, `reextractedDocs` and `archived`.
+
+Changed markdown files are re-extracted from the working tree, so a doc edited
+in the same change is judged by its new text.
+
+## Doc drift
+
+For every section and every target it cites, the index stores a **stamp**: the
+hash of the symbol body, or of the file content, as it was when the section was
+written or last acknowledged. A section is **dirty** when a cited target's
+current hash differs from its stamp.
+
+- A section is identified by its heading path plus an `ordinal` (the position
+  among sections with the same heading path), not by line range, so an edit
+  above a section does not disturb its stamps.
+- Re-extraction caused by an edit elsewhere in the doc, or by a symbol delta,
+  never clears drift. Only a change to the section's own text does.
+- The **first stamp** of a new section comes from git history. If a cited
+  target's newest commit is newer than the section's text, the section is dirty
+  from the start, and its changed target carries `cause: "target changed after
+  section was written"` with `targetCommit` (short sha, or `uncommitted`),
+  `targetCommitDate` and `sectionDate` (`YYYY-MM-DD`, UTC). Otherwise the first
+  stamp is the current hash.
+
+### `review_docs`
+
+Lists stored doc drift from the codegraph, one page per kind:
+
+| Kind       | Meaning                                                           |
+| ---------- | ----------------------------------------------------------------- |
+| `dirty`    | A section whose cited code changed since it was written or acknowledged. Each row names the changed targets and the section's lines |
+| `broken`   | Stored references that resolve to nothing, grouped by doc          |
+| `unlinked` | Docs with no edge to any code                                      |
+
+| Parameter        | Effect                                                                     |
+| ---------------- | -------------------------------------------------------------------------- |
+| `kinds`          | Subset of `dirty`, `broken`, `unlinked`; default all three                 |
+| `pathPattern`    | Glob over the doc path                                                     |
+| `includeArchive` | Include archive docs; default `false`                                      |
+| `limit`          | Rows per kind, 1–200; default 20                                           |
+| `offset`         | Rows to skip                                                               |
+
+Each kind returns `{ rows, total, truncated }`. When `truncated` is true,
+`nextOffset` is the `offset` of the next page for that kind. Paging one kind
+does not require re-reading the others: pass `kinds` to fetch just the one.
+
+**Archive docs** are plans, specs and benchmark records that describe a past
+state on purpose. They are left out unless `includeArchive: true`. The built-in
+archive globs are `docs/superpowers/plans/**`, `docs/superpowers/specs/**` and
+`.claude-plugin/.benchmarks/**`.
+
+Asked from a docs sub-collection that holds no graph of its own, `review_docs`
+answers with an `empty` explanation naming the main collection where the drift
+lives.
+
+### `acknowledge_doc_sections`
+
+After you check a dirty section against its cited code and decide the prose
+still holds, mark it current:
+
+```json
+{
+  "project": "my-app",
+  "sections": [{ "docRelPath": "docs/payments.md", "headingPath": ["Payments", "Charging"], "ordinal": 0 }]
+}
+```
+
+Pass `docRelPath`, `headingPath` and `ordinal` from a `review_docs` dirty row;
+an omitted `ordinal` acknowledges every section with that heading path. The
+call re-stamps each section with the targets' current hashes and returns
+`{ sections, stamps }`. An unknown section refuses the whole call.
+
+Editing a section also acknowledges it: when the section's own text changes on
+the next index run, every target it cites is stamped with its current hash. Fix
+the prose, reindex, and the section is clean; no separate call is needed.
+
+### Where drift shows up
+
+`tea-rags prime` prints a one-line summary when live docs have drift, for example
+`doc drift: 3 dirty sections, 2 broken refs in 4 docs — review_docs`, and the
+index status carries the same counts. They exclude archive docs. The line is
+absent when every count is zero.
+
+## Ignoring docs
+
+A project that does not want doc drift can ignore docs entirely: list globs
+under `docDrift.ignore` in `.tea-rags/config.yml`, or set `docDrift.ignore:
+true` on a sub-collection in `collections.yml`. See
+[Project config dir](/config/project-config-dir) and
+[Collections](/usage/advanced/collections).
