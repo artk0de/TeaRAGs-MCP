@@ -12,6 +12,7 @@
  * deleted, and a directory with a changed or deleted path anywhere below it.
  * Every other target keeps the index's hash. Pure.
  */
+import type { DocTargetSnapshot } from "../../../../contracts/types/codegraph-storage.js";
 import type { SymbolDefinition } from "../../../../contracts/types/codegraph.js";
 import { DocTargetHashes } from "./target-body-hash.js";
 import { decodeDocTargetKey } from "./target-key.js";
@@ -34,8 +35,23 @@ export interface TreeDocTargetHashesInput {
 /** A touched target's hash in the tree, or `gone` when the tree no longer holds it. */
 export type TreeDocTargetHash = { kind: "hash"; hash: string } | { kind: "gone" };
 
+/**
+ * {@link treeDocTargetHashes} plus the snapshot of every directory and surface
+ * hash it computed (bd tea-rags-mcp-bwilt.2): what an acknowledgement writes
+ * beside a tree stamp, and what `review_docs` diffs a tree hash against.
+ */
+export interface TreeDocTargetHashes {
+  hashes: Map<string, TreeDocTargetHash>;
+  snapshots: DocTargetSnapshot[];
+}
+
 /** The tree hash of every target the delta touches, by key; an untouched target is absent. */
 export function treeDocTargetHashes(input: TreeDocTargetHashesInput): Map<string, TreeDocTargetHash> {
+  return treeDocTargetHashesWithSnapshots(input).hashes;
+}
+
+/** {@link treeDocTargetHashes} with the snapshots of the directory and surface hashes among them. */
+export function treeDocTargetHashesWithSnapshots(input: TreeDocTargetHashesInput): TreeDocTargetHashes {
   const { tree } = input;
   const deltaPaths = [...tree.changed.keys(), ...tree.deleted];
   const touched = input.targetKeys.filter((key) => {
@@ -45,7 +61,7 @@ export function treeDocTargetHashes(input: TreeDocTargetHashesInput): Map<string
     return deltaPaths.some((relPath) => target.relPath === "" || relPath.startsWith(`${target.relPath}/`));
   });
   const answers = new Map<string, TreeDocTargetHash>();
-  if (touched.length === 0) return answers;
+  if (touched.length === 0) return { hashes: answers, snapshots: [] };
 
   const replaced = (relPath: string): boolean => tree.changed.has(relPath) || tree.deleted.has(relPath);
   const fileContentHashes = new Map<string, string>();
@@ -66,5 +82,5 @@ export function treeDocTargetHashes(input: TreeDocTargetHashesInput): Map<string
     const hash = hashes.hashOf(key);
     answers.set(key, hash === undefined ? { kind: "gone" } : { kind: "hash", hash });
   }
-  return answers;
+  return { hashes: answers, snapshots: hashes.takeSnapshots() };
 }

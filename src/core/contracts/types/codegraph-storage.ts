@@ -1995,6 +1995,21 @@ export interface DocTargetSnapshot {
   lines: readonly string[];
 }
 
+/**
+ * What moved between a directory or surface target's stamped and current
+ * snapshot (bd tea-rags-mcp-bwilt.2, spec §3). A directory lists names added
+ * or removed and never `changed`; a surface lists members by header and
+ * residual lines, a header or line present on both sides in another form under
+ * `changed` as `old → new`. Each list holds at most 20 entries; `truncated`
+ * says one was cut.
+ */
+export interface DocTargetSnapshotDiff {
+  added: string[];
+  removed: string[];
+  changed: string[];
+  truncated?: true;
+}
+
 /** What one doc-target GC deleted: uncited target hash rows and unreferenced snapshots. */
 export interface UncitedDocTargetDeletion {
   targetHashes: number;

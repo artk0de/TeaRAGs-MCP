@@ -341,7 +341,7 @@ describe("DocDriftQuery (bd tea-rags-mcp-ltqx3)", () => {
 
     expect(report.dirty?.rows.find((r) => r.docRelPath === doc)?.changedTargets).toEqual(
       expect.arrayContaining([
-        { kind: "surface", relPath: "src/foo.ts", symbolId: "Foo" },
+        { kind: "surface", relPath: "src/foo.ts", symbolId: "Foo", cause: "member surface changed" },
         { kind: "lines", relPath: "src/x.ts", startLine: 40, endLine: 58 },
       ]),
     );
@@ -708,5 +708,215 @@ describe("DocDriftQuery — review_docs over the request's working tree (bd tea-
     const main = await queryWith().reviewDocs(addr);
     expect(await queryWith(treeOf({})).reviewDocs(addr)).toEqual(main);
     expect(await queryWith(async () => undefined).reviewDocs(addr)).toEqual(main);
+  });
+});
+
+describe("DocDriftQuery — surface and lines rows, snapshot diffs, tree ack snapshots (bd tea-rags-mcp-bwilt.2)", () => {
+  const SEP = String.fromCharCode(0);
+  const DOC = "docs/guide.md";
+  const FOO = "src/foo.ts";
+  const DIR = encodeDocTargetKey({ kind: "directory", relPath: "pkg" });
+  const LIB = encodeDocTargetKey({ kind: "directory", relPath: "lib" });
+  const SURF = encodeDocTargetKey({ kind: "surface", relPath: FOO, symbolId: "Foo" });
+  const BAR = encodeDocTargetKey({ kind: "symbol", relPath: FOO, symbolId: "Foo#bar" });
+  const LINES = encodeDocTargetKey({ kind: "lines", relPath: "src/x.ts", startLine: 3, endLine: 5 });
+  const f = (name: string): string => ["f", name].join(SEP);
+  const e = (file: string, fqName: string): string => ["e", file, fqName].join(SEP);
+  const m = (memberKey: string, header: string): string => ["m", memberKey, header].join(SEP);
+  let dir: string;
+  let db: DuckDbGraphClient;
+  let pool: Pick<GraphDbClientPool, "acquireReader" | "hasDatabase">;
+  let snapshotReads: string[][];
+  const addr = { collection: "code_t" };
+  const queryWith = (readDocTargetTree?: DocDriftQueryDeps["readDocTargetTree"]) =>
+    new DocDriftQuery({ pool, collectionRegistry: registry, ...(readDocTargetTree ? { readDocTargetTree } : {}) });
+  const dirtyOf = async (query: DocDriftQuery, heading: string) =>
+    (await query.reviewDocs({ ...addr, kinds: ["dirty"] })).dirty?.rows.find(
+      (row) => row.headingPath.join(">") === `Guide>${heading}`,
+    );
+
+  beforeEach(async () => {
+    dir = mkdtempSync(join(tmpdir(), "doc-drift-snapshots-"));
+    db = new DuckDbGraphClient({ path: join(dir, "g.duckdb") });
+    await db.init();
+    await runMigrations(db, DATABASE_MIGRATIONS);
+    snapshotReads = [];
+    const handleDb = Object.assign(Object.create(db) as DuckDbGraphClient, {
+      close: async () => undefined,
+      readDocTargetSnapshots: async (hashes: readonly string[]) => {
+        snapshotReads.push([...hashes]);
+        return db.readDocTargetSnapshots(hashes);
+      },
+    });
+    pool = {
+      acquireReader: async () => ({ graphDb: handleDb }),
+      hasDatabase: () => true,
+    } as unknown as Pick<GraphDbClientPool, "acquireReader" | "hasDatabase">;
+    await db.replaceDocReferenceFiles([
+      {
+        file: { relPath: DOC, contentHash: "g" },
+        edges: [
+          edge(DOC, ["Guide", "Layout"], 10, 20, { symbolId: null, relPath: "pkg" }),
+          edge(DOC, ["Guide", "Types"], 30, 40, { symbolId: "Foo", relPath: FOO }),
+          edge(DOC, ["Guide", "Usage"], 50, 60, { symbolId: "Foo#bar", relPath: FOO }),
+          edge(DOC, ["Guide", "Anchor"], 70, 80, { symbolId: null, relPath: "src/x.ts" }),
+          edge(DOC, ["Guide", "Library"], 90, 99, { symbolId: null, relPath: "lib" }),
+        ],
+        broken: [],
+        sectionStamps: [
+          stamp(DOC, ["Guide", "Layout"], 0, DIR, "d1"),
+          stamp(DOC, ["Guide", "Types"], 0, SURF, "s1"),
+          stamp(DOC, ["Guide", "Usage"], 0, BAR, "b1"),
+          stamp(DOC, ["Guide", "Anchor"], 0, LINES, "l1"),
+          stamp(DOC, ["Guide", "Library"], 0, LIB, "x1"),
+        ],
+      },
+    ]);
+    await db.replaceDocTargetHashes(
+      [
+        { targetKey: DIR, targetHash: "d2" },
+        { targetKey: SURF, targetHash: "s2" },
+        { targetKey: BAR, targetHash: "b2" },
+        { targetKey: LINES, targetHash: "l2" },
+        { targetKey: LIB, targetHash: "x2" },
+      ],
+      [],
+    );
+    await db.writeDocTargetSnapshots([
+      { hash: "d1", lines: [f("a.ts")] },
+      { hash: "d2", lines: [f("a.ts"), f("b.ts")] },
+      { hash: "s1", lines: [m("#bar", "bar(): number")] },
+      { hash: "s2", lines: [m("#bar", "bar(): string")] },
+      // A symbol and a lines hash never get a snapshot in production; stored here to prove they are not diffed.
+      { hash: "b1", lines: [f("never")] },
+      { hash: "b2", lines: [f("shown")] },
+      { hash: "l1", lines: [f("never")] },
+      { hash: "l2", lines: [f("shown")] },
+    ]);
+  });
+
+  afterEach(async () => {
+    await db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("a directory row carries the membership diff of its stamped and current snapshots", async () => {
+    expect(await dirtyOf(queryWith(), "Layout")).toEqual({
+      docRelPath: DOC,
+      headingPath: ["Guide", "Layout"],
+      ordinal: 0,
+      startLine: 10,
+      endLine: 20,
+      changedTargets: [
+        {
+          kind: "directory",
+          relPath: "pkg",
+          cause: "directory membership changed",
+          diff: { added: ["b.ts"], removed: [], changed: [] },
+        },
+      ],
+    });
+  });
+
+  it("a surface row is placed by its symbol edge, says the member surface changed, and carries the diff", async () => {
+    expect(await dirtyOf(queryWith(), "Types")).toEqual({
+      docRelPath: DOC,
+      headingPath: ["Guide", "Types"],
+      ordinal: 0,
+      startLine: 30,
+      endLine: 40,
+      changedTargets: [
+        {
+          kind: "surface",
+          relPath: FOO,
+          symbolId: "Foo",
+          cause: "member surface changed",
+          diff: { added: [], removed: [], changed: ["bar(): number → bar(): string"] },
+        },
+      ],
+    });
+  });
+
+  it("a lines row is placed by the link edge to its file and keeps its anchored range, with no diff", async () => {
+    expect(await dirtyOf(queryWith(), "Anchor")).toEqual({
+      docRelPath: DOC,
+      headingPath: ["Guide", "Anchor"],
+      ordinal: 0,
+      startLine: 70,
+      endLine: 80,
+      changedTargets: [{ kind: "lines", relPath: "src/x.ts", startLine: 3, endLine: 5 }],
+    });
+  });
+
+  it("a symbol row never carries a diff, even when snapshots exist under its hashes", async () => {
+    const usage = await dirtyOf(queryWith(), "Usage");
+    expect(usage?.changedTargets).toEqual([{ kind: "symbol", relPath: FOO, symbolId: "Foo#bar" }]);
+    expect(usage?.startLine).toBe(50);
+  });
+
+  it("a directory without stored snapshots keeps today's shape, no diff key at all", async () => {
+    const library = await dirtyOf(queryWith(), "Library");
+    expect(library?.changedTargets).toEqual([
+      { kind: "directory", relPath: "lib", cause: "directory membership changed" },
+    ]);
+    expect(JSON.stringify(library)).not.toContain("diff");
+  });
+
+  it("fetches the snapshots of the returned page's directory and surface hashes only", async () => {
+    const page = await queryWith().reviewDocs({ ...addr, kinds: ["dirty"], limit: 1 });
+    expect(page.dirty?.rows.map((row) => row.headingPath)).toEqual([["Guide", "Layout"]]);
+    expect(snapshotReads.flat().sort()).toEqual(["d1", "d2"]);
+  });
+
+  it("a tree ack writes the tree hash's snapshot with its stamp, and the next index change shows a diff", async () => {
+    const fresh: SymbolDefinition = {
+      symbolId: "Fresh",
+      fqName: "Fresh",
+      shortName: "Fresh",
+      relPath: "pkg/fresh.ts",
+      scope: [],
+      symbolKind: "class",
+      startLine: 1,
+      endLine: 1,
+    };
+    const tree: DocDriftQueryDeps["readDocTargetTree"] = async () => ({
+      changedPaths: new Set(["pkg/fresh.ts"]),
+      deletedPaths: new Set<string>(),
+      readFile: async (relPath) => (relPath === "pkg/fresh.ts" ? "export class Fresh {}\n" : undefined),
+      definitionsOf: (relPath) => (relPath === "pkg/fresh.ts" ? [fresh] : []),
+    });
+    await queryWith(tree).acknowledgeDocSections({
+      ...addr,
+      sections: [{ docRelPath: DOC, headingPath: ["Guide", "Layout"], ordinal: 0 }],
+    });
+    const acked = (await db.storedDocSectionStamps([DOC])).find((s) => s.targetKey === DIR)?.stampedHash ?? "";
+    const treeLines = [e("fresh.ts", "Fresh"), f("fresh.ts")];
+    expect(await db.readDocTargetSnapshots([acked])).toEqual([{ hash: acked, lines: treeLines }]);
+
+    // The index then moves the directory on: the section reads dirty against the acked tree snapshot.
+    await db.writeDocTargetSnapshots([{ hash: "d3", lines: [...treeLines, f("later.ts")] }]);
+    await db.replaceDocTargetHashes([{ targetKey: DIR, targetHash: "d3" }], []);
+    const layout = await dirtyOf(queryWith(), "Layout");
+    expect(layout?.changedTargets[0]?.diff).toEqual({ added: ["later.ts"], removed: [], changed: [] });
+  });
+
+  it("an ack with no tree writes the stamp and leaves the snapshot table as it was", async () => {
+    await queryWith().acknowledgeDocSections({
+      ...addr,
+      sections: [{ docRelPath: DOC, headingPath: ["Guide", "Layout"], ordinal: 0 }],
+    });
+    expect((await db.storedDocSectionStamps([DOC])).find((s) => s.targetKey === DIR)?.stampedHash).toBe("d2");
+    expect(await db.listDocTargetSnapshotHashes()).toEqual(["b1", "b2", "d1", "d2", "l1", "l2", "s1", "s2"]);
+  });
+
+  it("a tree with no delta answers byte-identically to the main view, diffs included", async () => {
+    const main = await queryWith().reviewDocs(addr);
+    const empty: DocDriftQueryDeps["readDocTargetTree"] = async () => ({
+      changedPaths: new Set<string>(),
+      deletedPaths: new Set<string>(),
+      readFile: async () => undefined,
+      definitionsOf: () => [],
+    });
+    expect(JSON.stringify(await queryWith(empty).reviewDocs(addr))).toBe(JSON.stringify(main));
   });
 });

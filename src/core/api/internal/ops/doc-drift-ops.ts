@@ -22,6 +22,7 @@ import type {
   DocSectionLocator,
   DocSectionTargetStamp,
   DocTargetHashRow,
+  DocTargetSnapshot,
 } from "../../../contracts/types/codegraph-storage.js";
 import type { SymbolDefinition } from "../../../contracts/types/codegraph.js";
 import type { PhysicalCollectionName } from "../../../contracts/types/collection-identity.js";
@@ -33,11 +34,13 @@ import type { WorkingTreeOverlay } from "../../../domains/explore/index.js";
 import {
   decodeDocTargetKey,
   decodeHistoricalStamp,
+  diffDocTargetSnapshots,
   DOC_ARCHIVE_GLOBS,
   encodeDocTargetKey,
-  treeDocTargetHashes,
+  treeDocTargetHashesWithSnapshots,
   type DocDriftTarget,
   type TreeDocTargetHash,
+  type TreeDocTargetHashes,
 } from "../../../domains/trajectory/codegraph/doc-references/index.js";
 import {
   extractFileInMemory,
@@ -128,16 +131,19 @@ export class DocDriftQuery {
     const report = await this.withGraph(collectionName, async ({ graphDb }) => {
       const answer: DocDriftReport = {};
       const stamps = tree === undefined ? [] : await graphDb.storedDocSectionStamps();
-      const hashes =
+      const treeHashes =
         tree === undefined
           ? undefined
           : await treeTargetHashesOf(graphDb, [...new Set(stamps.map((stamp) => stamp.targetKey))], tree);
+      const hashes = treeHashes?.hashes;
       const inScope = docPathScope(filter);
       if (kinds.has("dirty")) {
         const all = await graphDb.listDirtyDocSections({ ...filter, limit: UNBOUNDED, offset: 0 });
         const rows = hashes === undefined ? all.rows : treeDirtySections(all.rows, stamps, hashes, inScope);
         const sections = await placeDirtySections(graphDb, rows);
-        answer.dirty = pageOf(sections.slice(filter.offset, filter.offset + filter.limit), sections.length, filter);
+        const page = sections.slice(filter.offset, filter.offset + filter.limit);
+        const diffed = await withSnapshotDiffs(graphDb, page, treeHashes?.snapshots ?? []);
+        answer.dirty = pageOf(diffed, sections.length, filter);
       }
       if (kinds.has("broken")) {
         if (hashes === undefined) {
@@ -181,8 +187,9 @@ export class DocDriftQuery {
       if (unknown.length > 0) throw unknownSectionsError(unknown);
       const acked = stamps.filter((stamp) => locators.some((locator) => locates(locator, stamp)));
       const tree = await this.deps.readDocTargetTree?.(workingTree, req.project);
-      const overrides = tree === undefined ? [] : await treeTargetHashOverrides(graphDb, acked, tree);
-      return graphDb.acknowledgeDocSections(locators, overrides);
+      const { overrides, snapshots } =
+        tree === undefined ? { overrides: [], snapshots: [] } : await treeTargetHashOverrides(graphDb, acked, tree);
+      return graphDb.acknowledgeDocSectionsWithSnapshots(locators, overrides, snapshots);
     });
     if (outcome === undefined) throw unknownSectionsError(locators);
     return { sections: outcome.sections, stamps: outcome.stamps };
@@ -284,45 +291,105 @@ function emptyReport(kinds: ReadonlySet<DocDriftKind>): DocDriftReport {
   };
 }
 
+/** The two hashes a directory or surface target's snapshot diff reads (bd tea-rags-mcp-bwilt.2). */
+interface DocTargetSnapshotPair {
+  kind: "directory" | "surface";
+  stampedHash: string;
+  currentHash: string;
+}
+
+/** A placed dirty section, with the snapshot pair of each of its targets that can carry a diff. */
+interface PlacedDocDriftSection {
+  section: DocDriftSection;
+  snapshotPairs: Map<DocDriftChangedTarget, DocTargetSnapshotPair>;
+}
+
 /** Dirty rows with line ranges from their docs' stored edges and decoded targets, by doc then line. */
 async function placeDirtySections(
   graphDb: CollectionGraphHandle["graphDb"],
   rows: readonly DirtyDocSectionRow[],
-): Promise<DocDriftSection[]> {
+): Promise<PlacedDocDriftSection[]> {
   if (rows.length === 0) return [];
   const docRelPaths = [...new Set(rows.map((r) => r.docRelPath))];
   const edges = await graphDb.docReferenceEdgesOf({ docRelPaths, limit: UNBOUNDED });
-  const sections = rows.map((row) => {
+  const sections = rows.map((row): PlacedDocDriftSection => {
     const range = sectionRange(row, edges.rows);
     const changedTargets: DocDriftSection["changedTargets"] = [];
-    for (const { targetKey, stampedHash } of row.changedTargets) {
+    const snapshotPairs = new Map<DocDriftChangedTarget, DocTargetSnapshotPair>();
+    for (const { targetKey, stampedHash, currentHash } of row.changedTargets) {
       const target = decodeDocTargetKey(targetKey);
       if (target === null) continue;
-      if (target.kind === "directory") {
-        // A directory's hash is its membership: whatever the stamp's origin, membership is what moved.
-        changedTargets.push({
-          kind: "directory",
-          relPath: target.relPath,
-          ...historicalCause(stampedHash),
-          cause: "directory membership changed",
-        });
-        continue;
+      const changed = changedTargetOf(target, stampedHash);
+      changedTargets.push(changed);
+      // A historical sentinel names no hash a snapshot was written under.
+      const diffable = target.kind === "directory" || target.kind === "surface";
+      if (diffable && decodeHistoricalStamp(stampedHash) === null) {
+        snapshotPairs.set(changed, { kind: target.kind, stampedHash, currentHash });
       }
-      changedTargets.push({ ...changedTargetIdentity(target), ...historicalCause(stampedHash) });
     }
-    return {
+    const section = {
       docRelPath: row.docRelPath,
       headingPath: row.headingPath,
       ordinal: row.sectionOrdinal,
       ...(range ?? {}),
       changedTargets,
     };
+    return { section, snapshotPairs };
   });
   return sections.sort(
-    (a, b) =>
+    ({ section: a }, { section: b }) =>
       a.docRelPath.localeCompare(b.docRelPath) ||
       (a.startLine ?? Number.MAX_SAFE_INTEGER) - (b.startLine ?? Number.MAX_SAFE_INTEGER),
   );
+}
+
+/** A changed target's response row: its identity, a historical stamp's cause, and its kind's cause. */
+function changedTargetOf(target: DocDriftTarget, stampedHash: string): DocDriftChangedTarget {
+  if (target.kind === "directory") {
+    // A directory's hash is its membership: whatever the stamp's origin, membership is what moved.
+    return {
+      kind: "directory",
+      relPath: target.relPath,
+      ...historicalCause(stampedHash),
+      cause: "directory membership changed",
+    };
+  }
+  const changed = { ...changedTargetIdentity(target), ...historicalCause(stampedHash) };
+  // A surface hash is the type's own and its direct members' headers (bd tea-rags-mcp-bwilt.2).
+  return target.kind === "surface" ? { ...changed, cause: "member surface changed" } : changed;
+}
+
+/**
+ * The page's sections with each directory and surface target's snapshot diff
+ * (bd tea-rags-mcp-bwilt.2, spec §3). Snapshots are read for the page's hashes
+ * only; a tree hash's lines come from the tree. A target either of whose
+ * snapshots is missing keeps its row as it was.
+ */
+async function withSnapshotDiffs(
+  graphDb: CollectionGraphHandle["graphDb"],
+  page: readonly PlacedDocDriftSection[],
+  treeSnapshots: readonly DocTargetSnapshot[],
+): Promise<DocDriftSection[]> {
+  const pairs = page.flatMap(({ snapshotPairs }) => [...snapshotPairs.values()]);
+  if (pairs.length === 0) return page.map(({ section }) => section);
+  const lines = new Map(treeSnapshots.map((snapshot) => [snapshot.hash, snapshot.lines]));
+  const unread = [...new Set(pairs.flatMap((pair) => [pair.stampedHash, pair.currentHash]))].filter(
+    (hash) => !lines.has(hash),
+  );
+  if (unread.length > 0) {
+    for (const snapshot of await graphDb.readDocTargetSnapshots(unread)) lines.set(snapshot.hash, snapshot.lines);
+  }
+  return page.map(({ section, snapshotPairs }) => {
+    if (snapshotPairs.size === 0) return section;
+    const changedTargets = section.changedTargets.map((target) => {
+      const pair = snapshotPairs.get(target);
+      const stamped = pair && lines.get(pair.stampedHash);
+      const current = pair && lines.get(pair.currentHash);
+      if (pair === undefined || stamped === undefined || current === undefined) return target;
+      return { ...target, diff: diffDocTargetSnapshots(stamped, current, pair.kind) };
+    });
+    return { ...section, changedTargets };
+  });
 }
 
 /** The cause fields of a historical first stamp (spec decision 5); none for an ordinary stamp. */
@@ -363,7 +430,18 @@ function sectionRange(
   const heading = JSON.stringify(row.headingPath);
   const sameHeading = edges.filter((e) => e.docRelPath === row.docRelPath && JSON.stringify(e.headingPath) === heading);
   const changed = new Set(row.changedTargets.map((t) => t.targetKey));
-  const citing = sameHeading.filter((e) => edgeTargetKeys(e).some((key) => changed.has(key)));
+  // A stored link edge has no line range (it rides in memory only): a lines key matches the link to its file.
+  const anchoredFiles = new Set(
+    row.changedTargets.flatMap(({ targetKey }) => {
+      const target = decodeDocTargetKey(targetKey);
+      return target?.kind === "lines" ? [target.relPath] : [];
+    }),
+  );
+  const citing = sameHeading.filter(
+    (e) =>
+      edgeTargetKeys(e).some((key) => changed.has(key)) ||
+      (e.targetSymbolId === null && anchoredFiles.has(e.targetRelPath)),
+  );
   if (citing.length === 0) return undefined;
   const starts = [...new Set(sameHeading.map((e) => e.sectionStart))].sort((a, b) => a - b);
   const byOrdinal = citing.find((e) => e.sectionStart === starts[row.sectionOrdinal]);
@@ -374,11 +452,17 @@ function sectionRange(
 /**
  * The target keys a stored edge can stand for. A stored row carries no kind,
  * so a symbol-less edge matches both the file and the directory key of its
- * path (bd tea-rags-mcp-bwilt); the empty path has no directory key.
+ * path (bd tea-rags-mcp-bwilt); the empty path has no directory key. A symbol
+ * edge matches both the symbol and the surface key of its definition (bd
+ * tea-rags-mcp-bwilt.2).
  */
 function edgeTargetKeys(edge: DocReferenceEdgeRow): string[] {
   if (edge.targetSymbolId !== null) {
-    return [encodeDocTargetKey({ kind: "symbol", relPath: edge.targetRelPath, symbolId: edge.targetSymbolId })];
+    const definition = { relPath: edge.targetRelPath, symbolId: edge.targetSymbolId };
+    return [
+      encodeDocTargetKey({ kind: "symbol", ...definition }),
+      encodeDocTargetKey({ kind: "surface", ...definition }),
+    ];
   }
   const fileKey = encodeDocTargetKey({ kind: "file", relPath: edge.targetRelPath });
   if (edge.targetRelPath === "") return [fileKey];
@@ -388,31 +472,39 @@ function edgeTargetKeys(edge: DocReferenceEdgeRow): string[] {
 /**
  * The tree hashes of the acknowledged stamps' targets the tree delta touches
  * (bd tea-rags-mcp-31pvm). A target the tree no longer holds refuses the
- * call, naming every section citing one.
+ * call, naming every section citing one. The snapshots of the directory and
+ * surface hashes among them ride along, so the ack writes each stamp with its
+ * snapshot (bd tea-rags-mcp-bwilt.2).
  */
 async function treeTargetHashOverrides(
   graphDb: CollectionGraphHandle["graphDb"],
   acked: readonly DocSectionTargetStamp[],
   tree: DocTargetTreeView,
-): Promise<DocTargetHashRow[]> {
-  const hashes = await treeTargetHashesOf(graphDb, [...new Set(acked.map((stamp) => stamp.targetKey))], tree);
+): Promise<{ overrides: DocTargetHashRow[]; snapshots: DocTargetSnapshot[] }> {
+  const { hashes, snapshots } = await treeTargetHashesOf(
+    graphDb,
+    [...new Set(acked.map((stamp) => stamp.targetKey))],
+    tree,
+  );
   const gone = acked.filter((stamp) => hashes.get(stamp.targetKey)?.kind === "gone");
   if (gone.length > 0) throw goneTargetsError(gone);
-  return [...hashes].flatMap(([targetKey, hash]) =>
+  const overrides = [...hashes].flatMap(([targetKey, hash]) =>
     hash.kind === "hash" ? [{ targetKey, targetHash: hash.hash }] : [],
   );
+  return { overrides, snapshots };
 }
 
 /**
  * The tree hash of every target in `targetKeys` the tree delta touches, by
  * key; an untouched target is absent. The index's file set and definitions
- * are read only when a cited directory is touched.
+ * are read only when a cited directory is touched. The snapshots of the
+ * directory and surface hashes it computed come with them.
  */
 async function treeTargetHashesOf(
   graphDb: CollectionGraphHandle["graphDb"],
   targetKeys: readonly string[],
   tree: DocTargetTreeView,
-): Promise<Map<string, TreeDocTargetHash>> {
+): Promise<TreeDocTargetHashes> {
   const targets = targetKeys.map(decodeDocTargetKey).filter((target) => target !== null);
   const directories = targets.filter((target) => target.kind === "directory").map((target) => target.relPath);
   const cited = new Set(targets.filter((target) => target.kind !== "directory").map((target) => target.relPath));
@@ -431,7 +523,7 @@ async function treeTargetHashesOf(
   const [indexSymbols, contentHashes, docFiles] = directoryTouched
     ? await Promise.all([graphDb.listAllSymbols(), graphDb.listFileContentHashes(), graphDb.storedDocReferenceFiles()])
     : [[], [], []];
-  return treeDocTargetHashes({
+  return treeDocTargetHashesWithSnapshots({
     targetKeys,
     indexSymbols,
     indexFilePaths: [...contentHashes, ...docFiles].map((row) => row.relPath),

@@ -11,10 +11,18 @@
  * left out unless `includeArchive` is set.
  */
 
-import type { DocBrokenReferenceGroup, UnlinkedDocRow } from "../../../contracts/types/codegraph-storage.js";
+import type {
+  DocBrokenReferenceGroup,
+  DocTargetSnapshotDiff,
+  UnlinkedDocRow,
+} from "../../../contracts/types/codegraph-storage.js";
 import type { EmptyAnswerExplanation } from "../../../contracts/types/empty-answer.js";
 
-export type { DocBrokenReferenceGroup, UnlinkedDocRow } from "../../../contracts/types/codegraph-storage.js";
+export type {
+  DocBrokenReferenceGroup,
+  DocTargetSnapshotDiff,
+  UnlinkedDocRow,
+} from "../../../contracts/types/codegraph-storage.js";
 
 /** A kind of doc drift `review_docs` lists. */
 export type DocDriftKind = "dirty" | "broken" | "unlinked";
@@ -62,8 +70,11 @@ export interface DocDriftSection {
  * `cause: "directory membership changed"` — a file or type declaration was
  * added to it or removed from it (bd tea-rags-mcp-bwilt). A `surface` target
  * (a type-like definition's own header plus its direct members' headers)
- * carries `symbolId`; a `lines` target (a line-anchored link) carries the
- * anchored `startLine`/`endLine` (bd tea-rags-mcp-bwilt.2).
+ * carries `symbolId` and `cause: "member surface changed"`; a `lines` target
+ * (a line-anchored link) carries the anchored `startLine`/`endLine` (bd
+ * tea-rags-mcp-bwilt.2). A directory or surface target whose stamped and
+ * current hashes both have a stored snapshot carries `diff`: what moved
+ * between them. A file, symbol or lines target never does.
  */
 export interface DocDriftChangedTarget {
   kind: "symbol" | "file" | "directory" | "surface" | "lines";
@@ -72,11 +83,13 @@ export interface DocDriftChangedTarget {
   /** A `lines` target's 1-based inclusive anchored range. */
   startLine?: number;
   endLine?: number;
-  cause?: "target changed after section was written" | "directory membership changed";
+  cause?: "target changed after section was written" | "directory membership changed" | "member surface changed";
   targetCommit?: string;
   /** Absent when the target change is uncommitted. */
   targetCommitDate?: string;
   sectionDate?: string;
+  /** A directory or surface target's snapshot diff; absent when either snapshot is missing. */
+  diff?: DocTargetSnapshotDiff;
 }
 
 /** One kind's page: `truncated` when the page is short of `total`. */

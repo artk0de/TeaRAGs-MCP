@@ -65,8 +65,11 @@ export {
   type DocTargetHashWrite,
 } from "./target-body-hash.js";
 export { decodeDocTargetKey, encodeDocTargetKey, type DocDriftTarget } from "./target-key.js";
+export { diffDocTargetSnapshots } from "./snapshot-diff.js";
 export {
   treeDocTargetHashes,
+  treeDocTargetHashesWithSnapshots,
+  type TreeDocTargetHashes,
   type DocTargetTreeDelta,
   type TreeDocTargetHash,
   type TreeDocTargetHashesInput,
