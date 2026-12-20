@@ -363,7 +363,7 @@ describe("DocReferenceBuilder — revision 8 stamps directory targets on an acke
     const outcome = await build();
 
     expect(outcome).toMatchObject({ status: "built", historyBaseline: "git" });
-    expect((await db.readDocReferenceMeta())?.revision).toBe(8);
+    expect((await db.readDocReferenceMeta())?.revision).toBe(9);
     expect(await dirtyHeadings()).toEqual({
       Dir: [{ kind: "directory", history: { targetCommit: sha, targetTime: T2, sectionTime: T1 } }],
     });

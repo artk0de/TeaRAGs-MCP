@@ -663,3 +663,26 @@ describe("docReferencesSectionProvider — directory membership (bd tea-rags-mcp
     ]);
   });
 });
+
+describe("docReferencesSectionProvider — interface member mentions (bd tea-rags-mcp-n2qwk)", () => {
+  it("reads the owner's tree text, so a declared member of an edited doc is not newly broken and a typo is", async () => {
+    const result = await run(
+      makeContext({
+        files: ["docs/guide.md"],
+        treeText: {
+          "docs/guide.md": "# Doc\n\nRead `CallRef.dispatch`, not `CallRef.dispatchh`.\n",
+          "src/call-ref.ts": "export interface CallRef {\n  member: string;\n  dispatch?: DispatchRef;\n}\n",
+        },
+        splitter: ONE_SECTION_SPLITTER,
+        graphDb: fakeGraphDb({
+          symbols: [symbol("CallRef", "src/call-ref.ts", 1, 4)],
+          files: ["src/call-ref.ts"],
+          docFiles: ["docs/guide.md"],
+        }),
+      }),
+    );
+    expect(result.brokenIntroduced.map((row) => [row.kind, row.mention, row.cause])).toEqual([
+      ["symbol", "CallRef.dispatchh", "docEdited"],
+    ]);
+  });
+});

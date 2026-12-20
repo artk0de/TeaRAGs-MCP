@@ -178,6 +178,7 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
         symbols,
         filePaths: fileContentHashes.keys(),
         ...(pathExists ? { pathExists: (relPath: string) => pathExists(projectRoot, relPath) } : {}),
+        readFile: (relPath: string) => this.deps.readProjectFile(projectRoot, relPath),
         onResolutionKey: recorder.hear,
       }));
     const digests = new Map<string, string>();

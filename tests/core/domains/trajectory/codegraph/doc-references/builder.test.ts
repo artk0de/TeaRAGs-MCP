@@ -646,3 +646,50 @@ describe("DocReferenceBuilder — lifecycle (bd tea-rags-mcp-onfsj)", () => {
     });
   });
 });
+
+describe("DocReferenceBuilder — interface member mentions (bd tea-rags-mcp-n2qwk)", () => {
+  const CALL_REF: SymbolDefinition = {
+    relPath: "src/core/contracts/types/call-ref.ts",
+    symbolId: "CallRef",
+    fqName: "CallRef",
+    shortName: "CallRef",
+    scope: [],
+    startLine: 1,
+    endLine: 4,
+  };
+  const files: Record<string, string> = {
+    "docs/guide.md": "`CallRef.dispatch` is read; `CallRef.dispatchh` is a typo.",
+    "src/core/contracts/types/call-ref.ts":
+      "export interface CallRef {\n  member: string;\n  dispatch?: DispatchRef;\n}\n",
+  };
+
+  it("reads the owner's body through readProjectFile under the run's project root and records the member key", async () => {
+    const graph = new FakeDocGraph();
+    graph.symbols = [CALL_REF];
+    const reads: [string, string][] = [];
+    const builder = new DocReferenceBuilder({
+      splitter: new WholeFileSplitter(),
+      readProjectFile: (projectRoot, relPath) => {
+        reads.push([projectRoot, relPath]);
+        return files[relPath];
+      },
+    });
+    const hashes = new Map([
+      ["docs/guide.md", "g1"],
+      ["src/core/contracts/types/call-ref.ts", "c1"],
+    ]);
+
+    await builder.onCollectionComplete({ projectRoot: "/repo", graphDb: graph.asGraphDb(), fileContentHashes: hashes });
+
+    const write = graph.files.get("docs/guide.md");
+    expect(write?.broken.map((row) => row.mention)).toEqual(["CallRef.dispatchh"]);
+    expect(write?.edges.map((edge) => [edge.mention, edge.targetSymbolId])).toEqual([
+      ["CallRef.dispatch", "CallRef"],
+      ["CallRef.dispatchh", "CallRef"],
+    ]);
+    expect(reads).toContainEqual(["/repo", "src/core/contracts/types/call-ref.ts"]);
+    expect(write?.resolutionKeys?.map((row) => row.resolutionKey)).toContain(
+      "member\u0000CallRef\u0000src/core/contracts/types/call-ref.ts\u0000dispatch",
+    );
+  });
+});

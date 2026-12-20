@@ -1,4 +1,5 @@
 export { DOC_ARCHIVE_GLOBS, isArchiveDoc } from "./archive.js";
+export { declaresMember } from "./member-declaration.js";
 export {
   acceptDocReference,
   docLocalityRoot,

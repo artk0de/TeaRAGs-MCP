@@ -63,10 +63,14 @@ function answerOf(resolver: DocReferenceResolver, kind: DocResolutionKeyKind, ar
       return files.dirsEndingWith?.(argument) ?? [];
     case "name":
       return files.filesNamed?.(argument) ?? [];
+    case "member": {
+      const [ownerSymbolId = "", ownerRelPath = "", member = ""] = argument.split("\u0000");
+      return [resolver.declaresMember?.(ownerSymbolId, ownerRelPath, member) === true ? "1" : "0"];
+    }
   }
 }
 
-const KINDS = new Set<string>(["id", "short", "file", "dir", "tail", "dirTail", "name", "code"]);
+const KINDS = new Set<string>(["id", "short", "file", "dir", "tail", "dirTail", "name", "code", "member"]);
 
 /**
  * The digest of `key`'s current answer. Order-free: every consumer of a list

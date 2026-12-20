@@ -471,7 +471,15 @@ async function reextractChangedDocs(
     for (const relPath of docs) notJudged.push({ relPath, reason: SPLITTER_UNAVAILABLE });
     return { broken: [], docs: 0 };
   }
-  const resolver = await treeResolver(graphDb, liveFiles, deleted, definitions, symbols, context.treePathExists);
+  const resolver = await treeResolver(
+    graphDb,
+    liveFiles,
+    deleted,
+    definitions,
+    symbols,
+    context.treePathExists,
+    context.readTreeFileText,
+  );
   const texts = new Map<string, string>();
   for (const relPath of docs) {
     const text = context.readTreeFileText?.(relPath);
@@ -548,6 +556,9 @@ async function treeResolver(
   definitions: readonly SymbolDefinition[],
   symbols: SymbolChangeSets,
   pathExists: ((relPath: string) => boolean) | undefined,
+  // bd tea-rags-mcp-n2qwk: the hook reads an owner's body to accept `Owner.member`; without it here,
+  // every such mention in an edited doc would read as newly broken against the stored rows.
+  readFile: ((relPath: string) => string | undefined) | undefined,
 ): Promise<DocReferenceResolver> {
   const [contentHashes, docFiles] = await Promise.all([
     graphDb.listFileContentHashes(),
@@ -569,5 +580,6 @@ async function treeResolver(
     symbols: [...kept, ...symbols.declared],
     filePaths,
     ...(pathExists ? { pathExists } : {}),
+    ...(readFile ? { readFile } : {}),
   });
 }

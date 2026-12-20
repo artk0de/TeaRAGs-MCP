@@ -16,6 +16,7 @@ import {
   routeIndexPage,
   siteRootPages,
 } from "./link-readings.js";
+import { declaresMember, definitionBodyText } from "./member-declaration.js";
 import { isBuiltinTypeName, type LinkMention, type SymbolMentionShape } from "./mention-extraction.js";
 
 /** Depth of the directory prefix two repo paths share. */
@@ -455,6 +456,13 @@ export interface DocReferenceResolver {
   hasCodeUnder: (dir: string) => boolean;
   /** Whether a repo-relative path (file or directory) exists on disk; absent = a missed path is broken. */
   pathExists?: (repoRelPath: string) => boolean;
+  /**
+   * Whether the definition of `ownerSymbolId` in `ownerRelPath` declares
+   * `member` in its own lines (bd tea-rags-mcp-n2qwk) — an interface or type
+   * property and a class field have no symbol row, so `Owner.member` resolves
+   * only its owner. Heard as a `member` key. Absent without a file reader.
+   */
+  declaresMember?: (ownerSymbolId: string, ownerRelPath: string, member: string) => boolean;
 }
 
 export interface DocReferenceResolverInput {
@@ -473,6 +481,12 @@ export interface DocReferenceResolverInput {
    * set, as a {@link docResolutionKey} (bd tea-rags-mcp-2ni6t). `pathExists`
    * is the disk, not graph state, and is never heard.
    */
+  /**
+   * One code file's text (bd tea-rags-mcp-n2qwk), the builder's injected
+   * reader. Given, the resolver answers {@link DocReferenceResolver.declaresMember};
+   * absent, a member with no symbol row of its own stays broken, as before.
+   */
+  readFile?: (relPath: string) => string | undefined;
   onResolutionKey?: (key: string) => void;
 }
 
@@ -480,9 +494,11 @@ export interface DocReferenceResolverInput {
  * The lookups a doc resolution reads, one kind per question asked of the graph
  * state (bd tea-rags-mcp-2ni6t): symbol definitions by exact id or short name,
  * file / directory existence, the files or directories a path tail ends,
- * the files carrying a basename, and whether code lies under a directory.
+ * the files carrying a basename, whether code lies under a directory, and
+ * whether an owner's body declares a member (`member`, argument
+ * `<owner id> NUL <owner file> NUL <member>`, bd tea-rags-mcp-n2qwk).
  */
-export type DocResolutionKeyKind = "id" | "short" | "file" | "dir" | "tail" | "dirTail" | "name" | "code";
+export type DocResolutionKeyKind = "id" | "short" | "file" | "dir" | "tail" | "dirTail" | "name" | "code" | "member";
 
 /** A lookup's key: its kind and argument, NUL-separated. */
 export function docResolutionKey(kind: DocResolutionKeyKind, argument: string): string {
@@ -513,6 +529,41 @@ function keyedRepoFileSet(files: RepoFileSet, hear: (key: string) => void): Repo
   };
 }
 
+/** A `member` key's argument: owner id, owner file and member, NUL-separated. */
+export function memberKeyArgument(ownerSymbolId: string, ownerRelPath: string, member: string): string {
+  return [ownerSymbolId, ownerRelPath, member].join("\u0000");
+}
+
+/**
+ * `declaresMember` over the symbol table's definition ranges and the injected
+ * reader, each file read once per resolver. An owner with no definition in
+ * that file, or a file that cannot be read, declares nothing.
+ */
+function memberDeclarationLookup(
+  symbols: readonly DocSymbolEntry[],
+  readFile: (relPath: string) => string | undefined,
+): (ownerSymbolId: string, ownerRelPath: string, member: string) => boolean {
+  const texts = new Map<string, string | undefined>();
+  const textOf = (relPath: string): string | undefined => {
+    if (!texts.has(relPath)) texts.set(relPath, readFile(relPath));
+    return texts.get(relPath);
+  };
+  let definitions: Map<string, DocSymbolEntry> | undefined;
+  return (ownerSymbolId, ownerRelPath, member) => {
+    if (definitions === undefined) {
+      definitions = new Map();
+      for (const row of symbols) {
+        const key = memberKeyArgument(row.symbolId, row.relPath, "");
+        if (row.isSchemaColumn !== true && !definitions.has(key)) definitions.set(key, row);
+      }
+    }
+    const owner = definitions.get(memberKeyArgument(ownerSymbolId, ownerRelPath, ""));
+    const text = owner === undefined ? undefined : textOf(ownerRelPath);
+    if (owner === undefined || text === undefined) return false;
+    return declaresMember(definitionBodyText(text, owner.startLine, owner.endLine), member);
+  };
+}
+
 export function createDocReferenceResolver(input: DocReferenceResolverInput): DocReferenceResolver {
   const symbols = [...input.symbols];
   const codeFiles = new Set(symbols.filter((s) => s.isSchemaColumn !== true).map((s) => s.relPath));
@@ -523,10 +574,19 @@ export function createDocReferenceResolver(input: DocReferenceResolverInput): Do
   const files = createRepoFileSet(new Set([...input.filePaths, ...codeFiles]));
   const hear = input.onResolutionKey;
   const hasCodeUnder = (dir: string): boolean => codeDirs.has(dir);
+  const declares = input.readFile ? memberDeclarationLookup(symbols, input.readFile) : undefined;
   return {
     files: hear ? keyedRepoFileSet(files, hear) : files,
     symbols: new SymbolMentionIndex(symbols, hear),
     hasCodeUnder: hear ? heardLookup(hear, "code", hasCodeUnder) : hasCodeUnder,
     ...(input.pathExists ? { pathExists: input.pathExists } : {}),
+    ...(declares
+      ? {
+          declaresMember: (ownerSymbolId: string, ownerRelPath: string, member: string): boolean => {
+            hear?.(docResolutionKey("member", memberKeyArgument(ownerSymbolId, ownerRelPath, member)));
+            return declares(ownerSymbolId, ownerRelPath, member);
+          },
+        }
+      : {}),
   };
 }

@@ -11,6 +11,7 @@ import type {
 } from "../../../../contracts/types/codegraph-storage.js";
 import type { DocSection } from "../../../../contracts/types/doc-section-splitter.js";
 import { acceptDocReference } from "./acceptance.js";
+import { mentionedMember } from "./member-declaration.js";
 import { extractLinkMentions, extractSymbolMentions, type SymbolMentionShape } from "./mention-extraction.js";
 import {
   linkTargetExists,
@@ -18,6 +19,7 @@ import {
   resolveLinkTarget,
   type DocReferenceResolver,
   type LinkTargetMatch,
+  type SymbolMentionResolution,
 } from "./mention-resolution.js";
 
 /**
@@ -25,8 +27,30 @@ import {
  * 8 (bd tea-rags-mcp-bwilt): a directory link now stamps a directory target, so
  * every doc re-extracts once and each new directory key is first-stamped from
  * git history while the section's other stamps and acks carry over.
+ * 9 (bd tea-rags-mcp-n2qwk): a member mention its owner's body declares is no
+ * longer broken, so every doc re-extracts once to drop those broken rows.
  */
-export const DOC_REFERENCE_REVISION = 8;
+export const DOC_REFERENCE_REVISION = 9;
+
+/**
+ * bd tea-rags-mcp-n2qwk: an `Owner.member` mention whose member has no symbol
+ * row — an interface / type property, a class field — while its owner resolved
+ * uniquely is a reference to the owner, not a broken one, when the owner's own
+ * lines declare the member (`DocReferenceResolver#declaresMember`, heard as a
+ * `member` key). The owner edge was already stored; only the broken row goes.
+ * A body edit that drops the member moves no symbol row, so it surfaces as the
+ * owner edge's drift, not as a broken row, until the doc re-extracts.
+ */
+function ownerDeclaresMentionedMember(
+  verdict: SymbolMentionResolution | null,
+  mention: string,
+  resolver: DocReferenceResolver,
+): boolean {
+  if (verdict?.matchedPart !== "owner" || verdict.resolution === "ambiguous") return false;
+  const member = mentionedMember(mention);
+  if (member === null || resolver.declaresMember === undefined) return false;
+  return resolver.declaresMember(verdict.target, verdict.targetPath, member);
+}
 
 /**
  * An accepted edge as stamping sees it (bd tea-rags-mcp-bwilt): the stored row
@@ -135,7 +159,8 @@ export function extractSectionReferences(section: DocSection, resolver: DocRefer
     if (
       QUALIFIED_SHAPES.has(mention.shape) &&
       verdict?.matchedPart !== "full" &&
-      resolver.symbols.containerResolves(mention.mention)
+      resolver.symbols.containerResolves(mention.mention) &&
+      !ownerDeclaresMentionedMember(verdict, mention.mention, resolver)
     ) {
       addBroken("symbol", mention.raw);
     }

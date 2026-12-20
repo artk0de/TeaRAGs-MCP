@@ -509,19 +509,25 @@
   from the resolver's lookups during extraction, so a lookup that bypasses
   `DocReferenceResolver` — reading the symbol list or file set directly — is
   invisible to the delta and the differential test
-  (`doc-references/builder-incremental.test.ts`) is what catches it. A link is
-  read along `linkReadings` (the doc's directory, each ancestor nearest first,
-  then the root — so a site route `/x` finds the `x.md` under `website/docs/`),
-  and a miss is broken only when `isAnchoredPath` finds its first directory
-  under one of those bases through the resolver's file set; otherwise
-  `resolveLinkTarget` answers `unanchored` (an example path of another project:
-  no edge, no broken row). A stored doc missing from the map and the children's
-  list is deleted ONLY when `runCoversCorpus` or `fileContentHashesComplete` is
-  true — the latter is the coordinator's claim that the map is the working-tree
-  scan, which an incremental or early-return run's repair pass carries; no map ⇒
-  nothing processed, nothing touched; an unreadable listed child doc is skipped
-  and keeps its row. Why: a recompute with no sync leg carries a synthetic map
-  of its selected scope, and deleting on it would wipe docs the run never looked
+  (`doc-references/builder-incremental.test.ts`) is what catches it. One key
+  reads code TEXT, not graph state: `Owner.member` whose member has no symbol
+  row (an interface property, a class field) is not broken when `declaresMember`
+  (doc-references/member-declaration.ts) finds it declared in the owner's lines
+  (bd tea-rags-mcp-n2qwk). The fingerprint does not see a body edit, so a member
+  dropped from an owner surfaces as that owner edge's drift, not as a broken
+  row, until the doc re-extracts. A link is read along `linkReadings` (the doc's
+  directory, each ancestor nearest first, then the root — so a site route `/x`
+  finds the `x.md` under `website/docs/`), and a miss is broken only when
+  `isAnchoredPath` finds its first directory under one of those bases through
+  the resolver's file set; otherwise `resolveLinkTarget` answers `unanchored`
+  (an example path of another project: no edge, no broken row). A stored doc
+  missing from the map and the children's list is deleted ONLY when
+  `runCoversCorpus` or `fileContentHashesComplete` is true — the latter is the
+  coordinator's claim that the map is the working-tree scan, which an
+  incremental or early-return run's repair pass carries; no map ⇒ nothing
+  processed, nothing touched; an unreadable listed child doc is skipped and
+  keeps its row. Why: a recompute with no sync leg carries a synthetic map of
+  its selected scope, and deleting on it would wipe docs the run never looked
   at. Sections come from the injected `DocSectionSplitter` and file text from
   the injected reader — this domain imports neither the chunker nor the
   filesystem. The `cg_doc_*` tables carry no secondary index (per-file
