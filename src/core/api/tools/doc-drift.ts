@@ -51,11 +51,18 @@ const AcknowledgeDocSectionsInputSchema = z.object({
       z.object({
         docRelPath: z.string().min(1),
         headingPath: z.array(z.string()),
-        ordinal: z.number().int().min(0).optional().describe("From review_docs; omitted = every same-heading section."),
+        ordinal: z
+          .number()
+          .int()
+          .min(0)
+          .optional()
+          .describe("From review_docs or review_changes docReferences row; omitted = every same-heading section."),
       }),
     )
     .min(1)
-    .describe("Sections from review_docs dirty rows; an unknown one refuses the whole call."),
+    .describe(
+      "Sections from review_docs dirty rows or review_changes docReferences rows; unknown one refuses the call.",
+    ),
 });
 
 export function registerDocDriftTools(server: McpServer, deps: { app: App; register: RegisterToolFn }): void {
