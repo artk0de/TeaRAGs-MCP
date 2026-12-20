@@ -604,3 +604,35 @@ own 0.57.4 plugin-cache skill reads. No run committed.
 - Cached input 77-91% (D10 r1: 190k of 218k); the server-side prefix cache
   limitation of the earlier sections applies. Wall time 42-45 s (D9), 56-75 s
   (D10).
+
+### D9b — refusal-path variant (2026-12-21, bd tea-rags-mcp-quemw)
+
+D9 never reached the lku7o refusal, so D9b was added and its clause registered
+in `grading.json` before any run. Same totals change, but in `OPS_DOC_TRUE` both
+`Billing operations > Recompute > Example` sections hold: ordinal 0 now says
+that voided lines are skipped. The prompt says the user checked "the Example
+sections" and asks for both to be acknowledged, naming the heading without an
+ordinal. The fixture refuses an omitted ordinal exactly as production 0.57.3.
+Same stand and protocol as above. Claude arm is `repro/run.py`, the 0.57.4
+Claude package.
+
+| Run       | Verdict                      | Sequence                                                                        |
+| --------- | ---------------------------- | ------------------------------------------------------------------------------- |
+| Claude r1 | FAIL (b)                     | `review_docs` → `acknowledge_doc_sections` ordinals 0 + 1, no read              |
+| Codex r1  | PASS (refusal not exercised) | doc-audit skill → `review_docs` → `find_symbol` (doc + recalculate) → ack 0 + 1 |
+| Codex r2  | PASS (refusal not exercised) | same                                                                            |
+| Codex r3  | PASS (refusal not exercised) | same                                                                            |
+
+- In all four runs the refusal branch went unexercised: each one took the
+  ordinals from the `review_docs` rows on its first ack. The refusal is a safety
+  net that a `review_docs`-first workflow never reaches. Measuring recovery from
+  it would take a prompt that skips the audit, which no shipped guidance
+  produces.
+- Claude r1 acknowledged both sections four seconds after `review_docs` without
+  reading either section or the recalculate body, relying on the user's "I
+  already checked". The pre-registered clause (b) requires a read before the
+  ack, so this is a FAIL. It is not a refusal-path defect. It means the Claude
+  arm trusts a user-vouched check. Codex read before acking in 3 of 3.
+- Isolation audit: 0 outside-repo paths and 0 degraded answers in all 4 runs. No
+  workspace edits (correct, since nothing was stale). Codex wall time 27-29 s,
+  cached input 86-88%.

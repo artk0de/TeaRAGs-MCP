@@ -1,0 +1,1 @@
+Acknowledged both `Billing operations > Recompute > Example` sections in `docs/operations.md` (ordinals 0 and 1). Two audit stamps updated; no other docs changed.

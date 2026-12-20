@@ -1,0 +1,13 @@
+{
+  "case": "D9b-ack-both-same-heading",
+  "run": "r3",
+  "rc": 0,
+  "wall_seconds": 28.8,
+  "model": "gpt-6.1-sol",
+  "effort": "medium",
+  "cwd": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/quemw/work/D9b-ack-both-same-heading-r3-20261221-051251/workspace",
+  "codex_home": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/quemw/work/D9b-ack-both-same-heading-r3-20261221-051251/codex-home",
+  "rollouts": [
+    "rollout-2026-12-21T00-12-54-01a2954c-dd5f-7ea3-ba5e-22178a5e5d9a.jsonl"
+  ]
+}

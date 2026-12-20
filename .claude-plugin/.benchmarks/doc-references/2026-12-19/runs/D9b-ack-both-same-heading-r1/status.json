@@ -1,0 +1,8 @@
+{
+  "case": "D9b-ack-both-same-heading",
+  "run": "r1",
+  "rc": 0,
+  "wall_seconds": 21.0,
+  "plugin": "/Users/artk0re/Dev/Tools/tea-rags-mcp/.claude/worktrees/quemw-codex/.claude-plugin/tea-rags",
+  "cwd": "/tmp/doc-references-eval/D9b-ack-both-same-heading-r1-20261221-051135/workspace"
+}

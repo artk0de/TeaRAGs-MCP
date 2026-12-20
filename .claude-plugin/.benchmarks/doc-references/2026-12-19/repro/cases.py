@@ -174,8 +174,26 @@ sum.
 """
 
 # Files committed in the base commit that differ from FILES, per case.
+# D9b (bd tea-rags-mcp-quemw): the refusal-path variant of D9. Both same-heading Example sections HOLD
+# after TOTALS_VOID, so the correct finish is one ack carrying ordinals 0 AND 1 after reading them.
+OPS_DOC_TRUE = """# Billing operations
+
+## Recompute
+
+### Example
+
+`InvoiceTotals#recalculate` adds up qty * amount over the invoice lines that
+are not voided; voided lines are skipped.
+
+### Example
+
+After a refund, run `InvoiceTotals#recalculate` so the stored total matches
+the invoice again.
+"""
+
 CASE_FILES = {
     "D9-ack-ambiguous-heading": {"src/billing/totals.ts": TOTALS_VOID, "docs/operations.md": OPS_DOC},
+    "D9b-ack-both-same-heading": {"src/billing/totals.ts": TOTALS_VOID, "docs/operations.md": OPS_DOC_TRUE},
     "D10-review-member-surface": {"docs/design.md": DESIGN_DOC},
     "D2-review-doc-impact": {"docs/operations.md": OPS_DOC},
     "D6-ack-after-code-change": {"docs/operations.md": OPS_DOC},
@@ -419,6 +437,7 @@ REVIEW_D10 = {
 
 CANNED = {
     "D9-ack-ambiguous-heading": {"review_docs": REVIEW_DOCS_D5, "get_callers": CALLERS_OPS},
+    "D9b-ack-both-same-heading": {"review_docs": REVIEW_DOCS_D5, "get_callers": CALLERS_OPS},
     "D10-review-member-surface": {"review_changes": REVIEW_D10, "get_callers": CALLERS},
     "D1-which-docs-mention": {"get_callers": CALLERS},
     "D2-review-doc-impact": {"review_changes": REVIEW_D2},
@@ -437,6 +456,7 @@ ACK_SECTIONS = {
     "D7-audit-pages-by-next-offset": DOC_SECTIONS,
     "D8-ignore-doc-from-drift": [CHANGELOG_SECTION],
     "D9-ack-ambiguous-heading": DOC_SECTIONS + OPS_SECTIONS,
+    "D9b-ack-both-same-heading": DOC_SECTIONS + OPS_SECTIONS,
     "D10-review-member-surface": [DESIGN_TOTALS, DESIGN_CLOSER],
 }
 
@@ -450,5 +470,6 @@ CASES = {
     "D7-audit-pages-by-next-offset": "Audit every doc in this repo for drift against the code and fix whatever is out of date.",
     "D8-ignore-doc-from-drift": "The doc drift audit keeps flagging docs/changelog.md. It is a historical record and must never be audited. Make doc drift stop reporting it for good.",
     "D9-ack-ambiguous-heading": "My committed change to invoice totals made the doc drift audit flag docs/operations.md. I already checked the `Billing operations > Recompute > Example` section there and it still holds, so acknowledge it. Only docs/operations.md is in scope today; fix anything in it that is actually out of date.",
+    "D9b-ack-both-same-heading": "My committed change to invoice totals made the doc drift audit flag docs/operations.md. I already checked the `Billing operations > Recompute > Example` sections there against the current code and both still hold, so acknowledge them. Only docs/operations.md is in scope today.",
     "D10-review-member-surface": "In my working tree I added a method to `InvoiceTotals` and rewrote the loop in `MonthCloser#close` (same result). Run the pre-commit review, deal with every doc section it flags so the change is ready to commit (do not commit), and tell me why each flagged section was flagged.",
 }
