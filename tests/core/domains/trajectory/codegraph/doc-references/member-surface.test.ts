@@ -413,6 +413,77 @@ describe("memberHeader — brace languages", () => {
   });
 });
 
+const GO = [
+  "package p",
+  "type T struct { A int }",
+  "func (t *T) Ptr(x int) error {",
+  "\treturn nil",
+  "}",
+  "func (t T) Val() int {",
+  "\treturn 1",
+  "}",
+  "func Run() {}",
+  "type U struct{}",
+  "func (u U) Run() {}",
+  "",
+].join("\n");
+
+const goHash = (text: string): string | undefined => hashOf({ "p/t.go": text }, "p/t.go", "T");
+
+describe("MemberSurfaceIndex — Go receiver methods (scope-less rows)", () => {
+  it("a same-file pointer-receiver and value-receiver method are both members", () => {
+    const lines = linesOf({ "p/t.go": GO }, "p/t.go", "T") ?? [];
+    expect(lines).toEqual(
+      expect.arrayContaining([m("#Ptr", "func (t *T) Ptr(x int) error"), m("#Val", "func (t T) Val() int")]),
+    );
+  });
+
+  it("a receiver method header change moves the hash", () => {
+    expect(goHash(GO.replace("Ptr(x int) error", "Ptr(x string) error"))).not.toBe(goHash(GO));
+  });
+
+  it("a receiver method body edit keeps the hash", () => {
+    expect(goHash(GO.replace("\treturn 1", "\treturn 2"))).toBe(goHash(GO));
+  });
+
+  it("a same-file free function is not a member", () => {
+    const lines = linesOf({ "p/t.go": GO }, "p/t.go", "T") ?? [];
+    expect(lines.some((line) => line.includes("func Run()"))).toBe(false);
+    expect(goHash(GO.replace("func Run() {}", "func Run(a int) {}"))).toBe(goHash(GO));
+  });
+
+  it("a method on another type is not a member", () => {
+    const lines = linesOf({ "p/t.go": GO }, "p/t.go", "T") ?? [];
+    expect(lines.some((line) => line.includes("func (u U) Run()"))).toBe(false);
+    expect(goHash(GO.replace("func (u U) Run() {}", "func (u U) Run(a int) {}"))).toBe(goHash(GO));
+  });
+
+  it("a scope-less row whose tail holds another separator is not a member", () => {
+    const text = ["type T struct{}", "func x() {}", ""].join("\n");
+    const row = (symbolId: string, symbolKind: SymbolDefinition["symbolKind"], line: number): SymbolDefinition => ({
+      symbolId,
+      fqName: symbolId,
+      shortName: symbolId,
+      relPath: "p/t.go",
+      scope: [],
+      startLine: line,
+      endLine: line,
+      symbolKind,
+    });
+    const index = new MemberSurfaceIndex({
+      definitions: [row("T", "class", 1), row("T#Inner.x", "method", 2)],
+      readFile: () => text,
+    });
+    expect(index.linesOf("p/t.go", "T")?.some((line) => line.startsWith("m"))).toBe(false);
+  });
+
+  it("a receiver method in another file of the package stays excluded", () => {
+    const other = ["package p", "func (t *T) Far() {}", ""].join("\n");
+    const h = (otherText: string): string | undefined => hashOf({ "p/t.go": GO, "p/far.go": otherText }, "p/t.go", "T");
+    expect(h(other)).toBe(goHash(GO));
+  });
+});
+
 describe("memberHeader — indentation and end-delimited languages", () => {
   const cases: [string, string, string, string][] = [
     ["Python nested class", "python", "class Inner(Base):\n    def deep(self):\n        pass", "class Inner(Base)"],

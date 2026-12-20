@@ -13,6 +13,7 @@
  * The hash is a sha256 over those lines sorted by UTF-16 code unit. A member
  * body edit does not move it; a header, the member set, a field or a property
  * line does. A member in another file is never part of the surface.
+ * Limitation: a Go receiver method in another file of the package is excluded.
  *
  * No walker records where a body starts, so the header is lexed from the
  * member's text (`memberHeader`). Pure: the caller hands in the symbol rows
@@ -56,6 +57,9 @@ const SURFACE_KINDS: ReadonlySet<SymbolDefinitionKind> = new Set([
 
 /** A header running past this many lines is replaced by the whole member text. */
 const HEADER_LINE_CAP = 40;
+
+/** What may join a type's fqName to a member's name in a symbolId: the method forms plus the scope separators. */
+const MEMBER_ID_SEPARATORS = ["#", ...SCOPE_SEPARATORS] as const;
 
 /** Languages whose header ends at a depth-0 line end (or Python's `:`) instead of a body brace. */
 const LINE_HEADER_LANGUAGES: ReadonlySet<string> = new Set(["python", "ruby", "elixir"]);
@@ -248,9 +252,18 @@ function isSurfaceKind(def: SymbolDefinition): boolean {
   return def.symbolKind !== undefined && SURFACE_KINDS.has(def.symbolKind);
 }
 
-/** Exact scope equality, never a prefix: a nested type's members belong to the nested type. */
+/**
+ * Exact scope equality, never a prefix: a nested type's members belong to the
+ * nested type. A scope-less row is a member when its symbolId is `fqName`, one
+ * separator and a tail holding none — the walker encodes a Go receiver there.
+ */
 function isDirectMember(def: SymbolDefinition, fqName: string): boolean {
-  return def.scope.length > 0 && SCOPE_SEPARATORS.some((separator) => def.scope.join(separator) === fqName);
+  if (def.scope.length > 0) return SCOPE_SEPARATORS.some((separator) => def.scope.join(separator) === fqName);
+  return MEMBER_ID_SEPARATORS.some((separator) => {
+    if (!def.symbolId.startsWith(fqName + separator)) return false;
+    const tail = def.symbolId.slice(fqName.length + separator.length);
+    return tail !== "" && MEMBER_ID_SEPARATORS.every((other) => !tail.includes(other));
+  });
 }
 
 function byStartLine(a: SymbolDefinition, b: SymbolDefinition): number {
