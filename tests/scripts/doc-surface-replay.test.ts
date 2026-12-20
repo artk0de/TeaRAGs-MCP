@@ -1,0 +1,181 @@
+/**
+ * Offline replay gate for the member surface (bd tea-rags-mcp-bwilt.2.8): over
+ * a fixture git history, the tree-sitter oracle (member set, member headers,
+ * residual text, comments excluded) against the surface hash, counted into a
+ * confusion matrix per type kind, with the old body hash beside it.
+ */
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve, sep } from "node:path";
+
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import {
+  oracleSurfaceOf,
+  replayDocSurface,
+  typeKeysOfTree,
+  type DocSurfaceReplayReport,
+} from "../../scripts/doc-surface-replay.js";
+import { LanguageFactory } from "../../src/core/domains/language/index.js";
+import { collectSymbols } from "../../src/core/domains/language/kernel/collect-symbols.js";
+import { DefaultSymbolIdComposer } from "../../src/core/domains/language/kernel/symbol-id.js";
+
+const TMP_BASE = realpathSync(tmpdir());
+
+const deps = {
+  languageFactory: await LanguageFactory.preloaded(),
+  collectSymbols,
+  composer: new DefaultSymbolIdComposer(),
+};
+
+function gitIn(cwd: string, args: string[]): string {
+  if (!resolve(cwd).startsWith(TMP_BASE + sep)) {
+    throw new Error(`doc-surface-replay.test: refusing git "${args[0]}" in non-temp cwd: ${cwd}`);
+  }
+  return execFileSync("git", args, {
+    cwd,
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      GIT_AUTHOR_NAME: "Test",
+      GIT_AUTHOR_EMAIL: "t@example.com",
+      GIT_COMMITTER_NAME: "Test",
+      GIT_COMMITTER_EMAIL: "t@example.com",
+    },
+  });
+}
+
+function commit(dir: string, text: string, message: string): void {
+  writeFileSync(join(dir, "src", "svc.ts"), text);
+  gitIn(dir, ["add", "-A"]);
+  gitIn(dir, ["commit", "-q", "-m", message]);
+}
+
+const version = (fooSignature: string, fooBody: string, shapeExtra: string, comment: string): string =>
+  [
+    "export class Svc {",
+    `  ${comment}`,
+    `  ${fooSignature} {`,
+    `    ${fooBody}`,
+    "  }",
+    "}",
+    "",
+    "export interface Shape {",
+    "  a: string;",
+    ...(shapeExtra === "" ? [] : [`  ${shapeExtra}`]),
+    "}",
+    "",
+  ].join("\n");
+
+describe("replayDocSurface", () => {
+  let repo: string;
+  let report: DocSurfaceReplayReport;
+
+  beforeAll(() => {
+    repo = mkdtempSync(join(TMP_BASE, "doc-surface-replay-"));
+    gitIn(repo, ["init", "-q"]);
+    mkdirSync(join(repo, "src"));
+    commit(repo, version("foo(a: string): void", "return;", "", "// note"), "seed");
+    // 1 → 2: body-only edit — the body hash moves, the surface and the oracle do not.
+    commit(repo, version("foo(a: string): void", "console.log(a);", "", "// note"), "body");
+    // 2 → 3: signature edit — oracle and surface both see it on Svc.
+    commit(repo, version("foo(a: number): void", "console.log(a);", "", "// note"), "signature");
+    // 3 → 4: a property added to Shape — oracle and surface see it on Shape.
+    commit(repo, version("foo(a: number): void", "console.log(a);", "b: number;", "// note"), "property");
+    // 4 → 5: a comment between members — the surface moves, the oracle excludes comments.
+    commit(repo, version("foo(a: number): void", "console.log(a);", "b: number;", "// renamed note"), "comment");
+    report = replayDocSurface({
+      repoRoot: repo,
+      keys: [
+        { relPath: "src/svc.ts", symbolId: "Svc" },
+        { relPath: "src/svc.ts", symbolId: "Shape" },
+      ],
+      commits: 50,
+      deps,
+    });
+  });
+
+  afterAll(() => {
+    rmSync(repo, { recursive: true, force: true });
+  });
+
+  it("counts the class confusion matrix over consecutive file versions", () => {
+    expect(report.byKind.class).toMatchObject({
+      pairs: 4,
+      oracleAndSurface: 1,
+      oracleOnly: 0,
+      surfaceOnly: 1,
+      neither: 2,
+      bodyMoved: 3,
+      bodyMovedSurfaceStill: 1,
+    });
+  });
+
+  it("counts the interface confusion matrix", () => {
+    expect(report.byKind.interface).toMatchObject({
+      pairs: 4,
+      oracleAndSurface: 1,
+      oracleOnly: 0,
+      surfaceOnly: 0,
+      neither: 3,
+      bodyMoved: 1,
+      bodyMovedSurfaceStill: 0,
+    });
+  });
+
+  it("reports recall 1 and precision over the oracle positives, with no misses", () => {
+    expect(report.totals.recall).toBe(1);
+    expect(report.totals.precision).toBeCloseTo(2 / 3);
+    expect(report.misses).toEqual([]);
+  });
+});
+
+describe("oracleSurfaceOf", () => {
+  const relPath = "src/svc.ts";
+  const oracle = (text: string, symbolId: string): string[] | undefined =>
+    oracleSurfaceOf(deps, relPath, text, symbolId)?.lines;
+
+  it("keeps a body edit out and a header edit in", () => {
+    const base = "class A {\n  f(x: number) {\n    return 1;\n  }\n}\n";
+    const body = "class A {\n  f(x: number) {\n    return 2;\n  }\n}\n";
+    const header = "class A {\n  f(x: string) {\n    return 1;\n  }\n}\n";
+    expect(oracle(body, "A")).toEqual(oracle(base, "A"));
+    expect(oracle(header, "A")).not.toEqual(oracle(base, "A"));
+  });
+
+  it("strips an arrow-function field body but keeps its parameters", () => {
+    const base = "class A {\n  h = (a: number) => a + 1;\n}\n";
+    expect(oracle("class A {\n  h = (a: number) => a + 2;\n}\n", "A")).toEqual(oracle(base, "A"));
+    expect(oracle("class A {\n  h = (a: string) => a + 1;\n}\n", "A")).not.toEqual(oracle(base, "A"));
+  });
+
+  it("sees a member added or removed", () => {
+    const base = "class A {\n  f() {}\n}\n";
+    expect(oracle("class A {\n  f() {}\n  g() {}\n}\n", "A")).not.toEqual(oracle(base, "A"));
+  });
+
+  it("answers undefined for a symbol with no type-kind definition", () => {
+    expect(oracle("function f() {}\n", "f")).toBeUndefined();
+  });
+});
+
+describe("typeKeysOfTree", () => {
+  it("lists every type-kind definition of the tracked code files", () => {
+    const repo = mkdtempSync(join(TMP_BASE, "doc-surface-keys-"));
+    try {
+      gitIn(repo, ["init", "-q"]);
+      mkdirSync(join(repo, "src"));
+      writeFileSync(
+        join(repo, "src", "a.ts"),
+        "export class A {}\nexport function f() {}\nexport interface I {\n  a: 1;\n}\n",
+      );
+      writeFileSync(join(repo, "README.md"), "# readme\n");
+      gitIn(repo, ["add", "-A"]);
+      gitIn(repo, ["commit", "-q", "-m", "seed"]);
+      expect(typeKeysOfTree(repo, deps).map((key) => key.symbolId)).toEqual(["A", "I"]);
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+});
