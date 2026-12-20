@@ -27,6 +27,8 @@ export interface DocSectionStamperInput {
   isFileTarget: (relPath: string) => boolean;
   /** Absent → a new section is stamped with the current hashes. */
   baseline?: DocHistoricalBaseline;
+  /** The surface recipe migration (bd tea-rags-mcp-lfj89): a key's hash under the previous recipe. */
+  previousRecipeHashOf?: (targetKey: string) => string | undefined;
 }
 
 export class DocSectionStamper {
@@ -34,7 +36,7 @@ export class DocSectionStamper {
 
   /** Every doc's full stamp set, by doc path. */
   async stamp(docs: readonly DocStampInput[]): Promise<Map<string, DocSectionTargetStamp[]>> {
-    const { targets, isFileTarget, baseline } = this.input;
+    const { targets, isFileTarget, baseline, previousRecipeHashOf } = this.input;
     const hashOf = (targetKey: string) => targets.hashOf(targetKey);
     const prepared = docs.map((doc) => {
       // bd tea-rags-mcp-bwilt.2: a type mention keys its member surface, by the kind of its current definition.
@@ -64,13 +66,20 @@ export class DocSectionStamper {
     for (const { doc, sectionTargets, sectionOf } of prepared) {
       stamps.set(
         doc.relPath,
-        stampDocSections(doc.relPath, sectionTargets, doc.previous, hashOf, (target, targetKey, currentHash) => {
-          const section = sectionOf.get(target);
-          if (!section) return currentHash;
-          return (
-            decided.get(DocHistoricalBaseline.candidateKey(doc.relPath, section.startLine, targetKey)) ?? currentHash
-          );
-        }),
+        stampDocSections(
+          doc.relPath,
+          sectionTargets,
+          doc.previous,
+          hashOf,
+          (target, targetKey, currentHash) => {
+            const section = sectionOf.get(target);
+            if (!section) return currentHash;
+            return (
+              decided.get(DocHistoricalBaseline.candidateKey(doc.relPath, section.startLine, targetKey)) ?? currentHash
+            );
+          },
+          previousRecipeHashOf,
+        ),
       );
     }
     return stamps;

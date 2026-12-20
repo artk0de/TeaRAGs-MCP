@@ -89,7 +89,8 @@ it unchanged instead of reading unseen files as deletions.
 
 A mention of a class, interface, enum, type alias or module stamps a **surface
 target** (`kind: "surface"`, with `symbolId`): the type's own text with each
-direct member reduced to its header. A changed signature, an added or removed
+direct member reduced to its header, and a member the language declares private
+left out. A changed signature, an added or removed
 member, a field or a property makes the section dirty with
 `cause: "member surface changed"`; an edit inside a member's body does not. A
 link to a file with a line anchor (`#L10-L20`, `#L10`) stamps a **lines target**

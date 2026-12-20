@@ -187,6 +187,13 @@ function nodeOfDefinition(root: Parser.SyntaxNode, def: SymbolDefinition): Parse
   return named ?? candidates[0];
 }
 
+/** The length of the `;` terminator right after a member node, on the same line; 0 when none follows. */
+function memberTerminatorLength(node: Parser.SyntaxNode): number {
+  const next = node.nextSibling;
+  if (next?.type !== ";" || next.startPosition.row !== node.endPosition.row) return 0;
+  return next.endIndex - node.endIndex;
+}
+
 function nameOfNode(node: Parser.SyntaxNode): string | undefined {
   const name = node.childForFieldName("name");
   if (name) return name.text;
@@ -310,14 +317,18 @@ export function oracleSurfaceOf(
     const count = (seen.get(member.symbolId) ?? 0) + 1;
     seen.set(member.symbolId, count);
     const key = count === 1 ? member.symbolId : `${member.symbolId}~${count}`;
+    // bd tea-rags-mcp-lfj89: a member the walker recorded private is cut from the residual and gets no line.
+    const surfaced = member.visibility !== "private";
     if (node === undefined) {
       fallbacks++;
       const span = lineSpan(offsets, text, member);
       memberSpans.push(span);
-      lines.push(["m", key, collapse(text.slice(span[0], span[1]))].join(SEPARATOR));
+      if (surfaced) lines.push(["m", key, collapse(text.slice(span[0], span[1]))].join(SEPARATOR));
       continue;
     }
-    if (!coversType(node)) memberSpans.push([node.startIndex, node.endIndex]);
+    // A field's `;` is a sibling token in the class body, not part of the field node: it goes with the member.
+    if (!coversType(node)) memberSpans.push([node.startIndex, node.endIndex + memberTerminatorLength(node)]);
+    if (!surfaced) continue;
     const header = keptText(text, node.startIndex, headerEnd(node), [
       ...commentRanges(node),
       ...rubyLayoutRanges(relPath, node),

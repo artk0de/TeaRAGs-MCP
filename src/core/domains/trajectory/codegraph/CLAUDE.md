@@ -566,13 +566,14 @@
   Two key kinds narrow what a stamp watches (bd tea-rags-mcp-bwilt.2). A
   definition `isMemberSurfaceKind` accepts is cited by a `surface` key, hashed
   over `MemberSurfaceIndex#linesOf`: the type's own text with every direct
-  member reduced to its header, so a member-body edit keeps the section clean
-  and a signature, member-set, field or property change dirties it. A
-  line-anchored link is cited by a `lines` key, hashed over the innermost
-  definitions covering the range (`coveringSymbolsOf`), else the whole file. Two
-  exceptions take an unchanged section's key with no stored stamp. A directory
-  key (bd tea-rags-mcp-bwilt) is always baselined, dated by the newest file
-  added to or deleted from the directory. A surface or lines key is decided by
+  member reduced to its header and a member whose row records `private` cut out
+  (bd tea-rags-mcp-lfj89), so a member-body edit keeps the section clean and a
+  signature, member-set, field or property change dirties it. A line-anchored
+  link is cited by a `lines` key, hashed over the innermost definitions covering
+  the range (`coveringSymbolsOf`), else the whole file. Two exceptions take an
+  unchanged section's key with no stored stamp. A directory key (bd
+  tea-rags-mcp-bwilt) is always baselined, dated by the newest file added to or
+  deleted from the directory. A surface or lines key is decided by
   `stampDocSections` from the section's stamp of the key it replaced — the
   symbol key of the same definition, the file key of the same file — three ways:
   that stamp equals the replaced key's current hash → stamped current, the ack

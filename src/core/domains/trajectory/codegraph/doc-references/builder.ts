@@ -70,7 +70,11 @@ import { fileContentHash } from "../../../../primitives/ids/index.js";
 import { DocHistoricalBaseline, type DocHistoryBaselineStatus } from "./historical-baseline.js";
 import { createDocReferenceResolver, type DocReferenceResolver } from "./mention-resolution.js";
 import { DocResolutionKeyRecorder, resolutionKeyDigest } from "./resolution-keys.js";
-import { DOC_REFERENCE_REVISION, extractSectionReferences } from "./section-references.js";
+import {
+  DOC_REFERENCE_REVISION,
+  extractSectionReferences,
+  PRIVATE_MEMBER_SURFACE_REVISION,
+} from "./section-references.js";
 import { DocSectionStamper, type DocStampInput } from "./section-stamper.js";
 import { DOC_FILE, DocTargetHashes, isDocDriftFileTarget } from "./target-body-hash.js";
 import { collectUncitedDocTargets } from "./uncited-doc-targets.js";
@@ -173,6 +177,9 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
       docFilePaths: listedChildFiles,
     });
     targets.refreshChangedFiles();
+    // bd tea-rags-mcp-lfj89: private members left the surface; an older index rehashes every surface key once.
+    const migratesSurfaceRecipe = meta !== undefined && meta.revision < PRIVATE_MEMBER_SURFACE_REVISION;
+    if (migratesSurfaceRecipe) targets.refreshSurfaceKeys();
     targets.refreshDirectories();
     // bd tea-rags-mcp-bwilt.2: snapshots are written on absence, so an unmoved hash gains one too.
     const snapshots = new DocTargetSnapshotWriter(new Set(storedSnapshotHashes));
@@ -222,6 +229,9 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
       targets,
       isFileTarget: (relPath) => isDocDriftFileTarget(relPath, (path) => fileContentHashes.has(path)),
       ...(baseline ? { baseline } : {}),
+      ...(migratesSurfaceRecipe
+        ? { previousRecipeHashOf: (targetKey: string) => targets.previousRecipeSurfaceHashOf(targetKey) }
+        : {}),
     });
     for (let at = 0; at < dirty.length; at += this.writeBatchSize) {
       const chunk = dirty.slice(at, at + this.writeBatchSize);

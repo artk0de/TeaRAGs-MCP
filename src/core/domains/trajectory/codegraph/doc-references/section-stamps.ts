@@ -28,6 +28,10 @@
  *     replaced — the symbol key of the same definition, the file key of the
  *     same file. Clean (equal to that key's current hash) → the current hash,
  *     so an ack survives; dirty, a sentinel or no stamp → `firstStampOf`.
+ *   - Section text unchanged, a carried stamp equal to the key's
+ *     `previousRecipeHashOf` (bd tea-rags-mcp-lfj89: the surface hash before
+ *     private members left it) → the current hash: clean under the old recipe
+ *     stays clean, an ack survives. Any other carried stamp is kept as is.
  *   - A target the section no longer cites loses its stamp; a newly cited one
  *     is stamped with its current hash; one with no current hash gets none.
  */
@@ -153,7 +157,8 @@ export function docSectionTargets(
  * The stamp rows of `docRelPath` after its re-extraction into `sections`,
  * from its `previous` stamps and the current target hashes (`hashOf`); a
  * section with no previous row — and an unchanged section's unstamped
- * directory target — is first-stamped through `firstStampOf`.
+ * directory target — is first-stamped through `firstStampOf`. A carried
+ * stamp equal to `previousRecipeHashOf` of its key moves to the current hash.
  */
 export function stampDocSections(
   docRelPath: string,
@@ -161,6 +166,7 @@ export function stampDocSections(
   previous: readonly DocSectionTargetStamp[],
   hashOf: (targetKey: string) => string | undefined,
   firstStampOf?: (section: DocSectionTargets, targetKey: string, currentHash: string) => string,
+  previousRecipeHashOf?: (targetKey: string) => string | undefined,
 ): DocSectionTargetStamp[] {
   const stored = new Map<string, { sectionTextHash: string; byTarget: Map<string, DocSectionTargetStamp> }>();
   for (const stamp of previous) {
@@ -182,7 +188,9 @@ export function stampDocSections(
       const stampedHash = hashOf(targetKey);
       const kept = carried?.get(targetKey);
       if (kept) {
-        stamps.push({ ...kept, docRelPath });
+        const cleanUnderPreviousRecipe =
+          stampedHash !== undefined && kept.stampedHash === previousRecipeHashOf?.(targetKey);
+        stamps.push(cleanUnderPreviousRecipe ? { ...kept, docRelPath, stampedHash } : { ...kept, docRelPath });
         continue;
       }
       if (stampedHash === undefined) continue;

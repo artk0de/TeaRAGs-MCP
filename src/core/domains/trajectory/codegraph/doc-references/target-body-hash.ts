@@ -105,6 +105,7 @@ export class DocTargetHashes {
   private definitionsByFile: Map<string, SymbolDefinition[]> | undefined;
   private membership: DirectoryMembershipIndex | undefined;
   private surfaces: MemberSurfaceIndex | undefined;
+  private previousRecipeSurfaces: MemberSurfaceIndex | undefined;
 
   constructor(private readonly input: DocTargetHashesInput) {
     this.current = new Map(input.stored);
@@ -153,6 +154,38 @@ export class DocTargetHashes {
       if (hash === undefined || hash === null) this.remove(key);
       else this.set(key, hash);
     }
+  }
+
+  /**
+   * Recompute every stored surface key, its file changed or not — the recipe
+   * migration (bd tea-rags-mcp-lfj89): a surface hash that moved without its
+   * code moving would otherwise stay stored under the old recipe until the
+   * file next changes. An unreadable file keeps its stored hash.
+   */
+  refreshSurfaceKeys(): void {
+    for (const key of this.input.stored.keys()) {
+      if (decodeDocTargetKey(key)?.kind !== "surface") continue;
+      const hash = this.compute(key);
+      if (hash === undefined) this.remove(key);
+      else if (hash !== null) this.set(key, hash);
+    }
+  }
+
+  /**
+   * The revision-11 hash of a surface key — private members still counted —
+   * over the current code; `undefined` for any other key and for a surface
+   * with no type-kind definition left. Read only by the stamp migration.
+   */
+  previousRecipeSurfaceHashOf(key: string): string | undefined {
+    const target = decodeDocTargetKey(key);
+    if (target?.kind !== "surface" || this.isGone(target.relPath)) return undefined;
+    this.previousRecipeSurfaces ??= new MemberSurfaceIndex({
+      definitions: this.input.symbols,
+      readFile: (relPath) => this.textOf(relPath),
+      includesPrivateMembers: true,
+    });
+    const lines = this.previousRecipeSurfaces.linesOf(target.relPath, target.symbolId);
+    return lines === undefined ? undefined : memberSurfaceHash(lines);
   }
 
   /** The current hash of `key`, hashing a target new to the table; `undefined` when it has none. */

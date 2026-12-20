@@ -13,6 +13,14 @@
  * The hash is a sha256 over those lines sorted by UTF-16 code unit. A member
  * body edit does not move it; a header, the member set, a field or a property
  * line does. A member in another file is never part of the surface.
+ *
+ * A direct member whose row records `visibility: "private"` (bd
+ * tea-rags-mcp-lfj89) has no `m` line, and its range is still cut from the
+ * residual together with the comment block directly above it, so its header,
+ * body and doc comment never reach the hash: no outside reader can
+ * depend on it. Protected and public members stay. Which declarations read as
+ * private is the walker's (`SymbolDefinition.visibility`); a row with no
+ * recorded visibility is kept.
  * Limitation: a Go receiver method in another file of the package is excluded.
  *
  * No walker records where a body starts, so the header is lexed from the
@@ -28,6 +36,11 @@ export interface MemberSurfaceInput {
   /** All rows of the file(s) concerned. */
   definitions: readonly SymbolDefinition[];
   readFile: (relPath: string) => string | undefined;
+  /**
+   * The revision-11 recipe: private members keep their `m` line. Only the
+   * stamp migration reads it, to tell a stamp that was clean under that recipe.
+   */
+  includesPrivateMembers?: boolean;
 }
 
 type SurfaceLineRange = { startLine: number; endLine: number };
@@ -271,6 +284,18 @@ function isDirectMember(def: SymbolDefinition, fqName: string): boolean {
   });
 }
 
+/** A source line holding only a comment: `#` in the line-header languages, `//`, `/*` or a `*` continuation elsewhere. */
+function isCommentLine(line: string, language: string): boolean {
+  const trimmed = line.trimStart();
+  if (LINE_HEADER_LANGUAGES.has(language)) return trimmed.startsWith("#");
+  return trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*");
+}
+
+/** A member the surface leaves out: its walker recorded it private (bd tea-rags-mcp-lfj89). */
+function isPrivateMember(def: SymbolDefinition): boolean {
+  return def.visibility === "private";
+}
+
 function byStartLine(a: SymbolDefinition, b: SymbolDefinition): number {
   return (a.startLine ?? Number.MAX_SAFE_INTEGER) - (b.startLine ?? Number.MAX_SAFE_INTEGER);
 }
@@ -325,6 +350,7 @@ export class MemberSurfaceIndex {
     const fileLines = text.split("\n");
     const { fqName } = types[0];
     const members = defs.filter((def) => !types.includes(def) && isDirectMember(def, fqName)).sort(byStartLine);
+    const language = headerLanguageOf(relPath);
 
     const replaced = new Set<number>();
     for (const member of members) {
@@ -332,14 +358,21 @@ export class MemberSurfaceIndex {
       if (startLine === undefined || endLine === undefined) continue;
       // A member sharing the type's first line (an implicit constructor, a
       // one-line class) leaves those lines in the residual text.
-      const inside = types.some(
+      const container = types.find(
         (type) =>
           type.startLine !== undefined &&
           type.endLine !== undefined &&
           startLine > type.startLine &&
           endLine <= type.endLine,
       );
-      if (inside) for (let line = startLine; line <= endLine; line++) replaced.add(line);
+      if (container?.startLine === undefined) continue;
+      for (let line = startLine; line <= endLine; line++) replaced.add(line);
+      if (this.input.includesPrivateMembers === true || !isPrivateMember(member)) continue;
+      // A private member's own comment block, directly above it, leaves with it.
+      for (let line = startLine - 1; line > container.startLine; line--) {
+        if (replaced.has(line) || !isCommentLine(fileLines[line - 1] ?? "", language)) break;
+        replaced.add(line);
+      }
     }
 
     const lines: string[] = [];
@@ -359,9 +392,10 @@ export class MemberSurfaceIndex {
       }
     }
 
-    const language = headerLanguageOf(relPath);
     const seenKeys = new Map<string, number>();
-    for (const member of members) {
+    const surfaceMembers =
+      this.input.includesPrivateMembers === true ? members : members.filter((member) => !isPrivateMember(member));
+    for (const member of surfaceMembers) {
       const tail = member.symbolId.startsWith(fqName) ? member.symbolId.slice(fqName.length) : member.symbolId;
       const seen = (seenKeys.get(tail) ?? 0) + 1;
       seenKeys.set(tail, seen);

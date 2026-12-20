@@ -38,8 +38,14 @@ import {
  * surface / lines key of an unchanged section stamps current when the symbol /
  * file key it replaces was stamped clean (its ack survives), else it goes to
  * the historical baseline.
+ * 12 (bd tea-rags-mcp-lfj89): a member the walker records private leaves the
+ * member surface, so every stored surface key is rehashed once and a carried
+ * surface stamp that was clean under the revision-11 recipe stamps current.
  */
-export const DOC_REFERENCE_REVISION = 11;
+export const DOC_REFERENCE_REVISION = 12;
+
+/** The first revision whose member surface leaves private members out; an index below it migrates its surface stamps. */
+export const PRIVATE_MEMBER_SURFACE_REVISION = 12;
 
 /**
  * bd tea-rags-mcp-n2qwk: an `Owner.member` mention whose member has no symbol
