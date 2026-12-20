@@ -726,8 +726,13 @@ export class DaemonGraphDbClient implements GraphDbClient {
     return this.docReferences.listDocTargetHashes(keys);
   }
 
-  async acknowledgeDocSections(sections: readonly DocSectionLocator[]): Promise<DocSectionAcknowledgement> {
-    return this.docReferences.acknowledgeDocSections(sections);
+  // The working tree's hashes ride along (bd tea-rags-mcp-31pvm): a narrower signature here
+  // still satisfies the store interface, and dropped them on the way to the daemon.
+  async acknowledgeDocSections(
+    sections: readonly DocSectionLocator[],
+    targetHashOverrides?: readonly DocTargetHashRow[],
+  ): Promise<DocSectionAcknowledgement> {
+    return this.docReferences.acknowledgeDocSections(sections, targetHashOverrides);
   }
 
   async listDirtyDocSections(filter: DocDriftPageFilter): Promise<DocReferencePage<DirtyDocSectionRow>> {
