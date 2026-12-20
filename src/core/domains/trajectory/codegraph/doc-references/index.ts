@@ -43,6 +43,7 @@ export {
 } from "./section-references.js";
 export { docSectionOrdinals, docSectionTargets, stampDocSections, type DocSectionTargets } from "./section-stamps.js";
 export { directoryMembershipHash } from "./directory-membership.js";
+export { coveringSymbolsOf, parseLineAnchor, type DocLineRange } from "./line-anchor.js";
 export {
   DocHistoricalBaseline,
   type DocHistoryBaselineStatus,
