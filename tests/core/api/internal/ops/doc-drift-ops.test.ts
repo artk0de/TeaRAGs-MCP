@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DuckDbGraphClient } from "../../../../../src/core/adapters/duckdb/client.js";
 import type { GraphDbClientPool } from "../../../../../src/core/adapters/duckdb/pool.js";
 import { DocDriftQuery, type DocDriftQueryDeps } from "../../../../../src/core/api/internal/ops/doc-drift-ops.js";
+import { MarkdownDocSectionSplitter } from "../../../../../src/core/api/internal/ops/markdown-doc-section-splitter.js";
 import { docReferencesSectionProvider } from "../../../../../src/core/api/internal/ops/review-sections/doc-references-section.js";
 import type { ReviewSectionContext } from "../../../../../src/core/api/internal/ops/review-sections/index.js";
 import type { DocReferencesSectionPayload } from "../../../../../src/core/api/public/dto/review.js";
@@ -1051,5 +1052,197 @@ describe("DocDriftQuery — an omitted ordinal on a shared heading is refused (b
     expect(treeRead).toBe(false);
     expect(await stampsOf()).toEqual(untouched);
     expect(await db.listDocTargetSnapshotHashes()).toEqual([]);
+  });
+});
+
+describe("DocDriftQuery — review_docs over a tree that edited the doc (bd tea-rags-mcp-jlt9n)", () => {
+  const DOC = "docs/guide.md";
+  // Long enough that the chunker keeps each heading its own section at this chunk size.
+  const PAD =
+    " The guide keeps this paragraph long enough that the chunker treats it as its own section rather than folding it into a neighbour.";
+  const INDEXED = [
+    "# Guide",
+    "",
+    "## Usage",
+    "",
+    `Call \`Foo#bar\` to start.${PAD}`,
+    "",
+    "## Other",
+    "",
+    `See [x](../src/x.ts) for the rest.${PAD}`,
+    "",
+    "## Broken",
+    "",
+    `Read \`Gone#call\` first.${PAD}`,
+    "",
+  ].join("\n");
+  const splitter = new MarkdownDocSectionSplitter({ maxChunkSize: 250 });
+  let dir: string;
+  let db: DuckDbGraphClient;
+  let pool: Pick<GraphDbClientPool, "acquireReader" | "hasDatabase">;
+  const addr = { collection: "code_t" };
+
+  const treeOf =
+    (files: Record<string, string | null>): DocDriftQueryDeps["readDocTargetTree"] =>
+    async () => ({
+      changedPaths: new Set(Object.keys(files).filter((relPath) => files[relPath] !== null)),
+      deletedPaths: new Set(Object.keys(files).filter((relPath) => files[relPath] === null)),
+      readFile: async (relPath) => files[relPath] ?? undefined,
+      definitionsOf: () => [],
+    });
+  const queryWith = (readDocTargetTree?: DocDriftQueryDeps["readDocTargetTree"]) =>
+    new DocDriftQuery({
+      pool,
+      collectionRegistry: registry,
+      docSectionSplitter: splitter,
+      ...(readDocTargetTree ? { readDocTargetTree } : {}),
+    });
+  const edited = (from: string, to: string): string => INDEXED.replace(from, to);
+  const headingsOf = (rows: readonly { headingPath: string[] }[] | undefined) =>
+    (rows ?? []).map((r) => r.headingPath.join(">"));
+
+  beforeEach(async () => {
+    dir = mkdtempSync(join(tmpdir(), "doc-drift-tree-edit-"));
+    db = new DuckDbGraphClient({ path: join(dir, "g.duckdb") });
+    await db.init();
+    await runMigrations(db, DATABASE_MIGRATIONS);
+    const handleDb = Object.assign(Object.create(db) as DuckDbGraphClient, { close: async () => undefined });
+    pool = {
+      acquireReader: async () => ({ graphDb: handleDb }),
+      hasDatabase: () => true,
+    } as unknown as Pick<GraphDbClientPool, "acquireReader" | "hasDatabase">;
+    // The stamps carry the section text hashes the index extraction computes.
+    const sections = await splitter.split(DOC, INDEXED);
+    const targets = docSectionTargets(
+      sections.map((section) => ({ section, edges: [] })),
+      () => false,
+    );
+    const textHashOf = (heading: string) =>
+      targets.find((t) => t.headingPath.join(">") === heading)?.sectionTextHash ?? "missing";
+    const dirtyStamp = (heading: string, key: string): DocSectionTargetStamp => ({
+      docRelPath: DOC,
+      headingPath: heading.split(">"),
+      sectionOrdinal: 0,
+      sectionTextHash: textHashOf(heading),
+      targetKey: key,
+      stampedHash: "old",
+    });
+    await db.replaceDocReferenceFiles([
+      {
+        file: { relPath: DOC, contentHash: fileContentHash(INDEXED) },
+        edges: [
+          edge(DOC, ["Guide", "Usage"], 3, 6, { symbolId: "Foo#bar", relPath: "src/foo.ts" }),
+          edge(DOC, ["Guide", "Other"], 7, 10, { symbolId: null, relPath: "src/x.ts" }),
+        ],
+        broken: [
+          {
+            docRelPath: DOC,
+            sectionStart: 11,
+            sectionEnd: 14,
+            headingPath: ["Guide", "Broken"],
+            kind: "symbol",
+            mention: "Gone#call",
+          },
+        ],
+        sectionStamps: [dirtyStamp("Guide>Usage", SYM), dirtyStamp("Guide>Other", FILE)],
+      },
+    ]);
+    await db.replaceDocTargetHashes(
+      [
+        { targetKey: SYM, targetHash: "new" },
+        { targetKey: FILE, targetHash: "index-file" },
+      ],
+      [],
+    );
+  });
+
+  afterEach(async () => {
+    await db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("the index view lists both dirty sections and the broken mention", async () => {
+    const report = await queryWith().reviewDocs({ ...addr, kinds: ["dirty", "broken"] });
+    expect(headingsOf(report.dirty?.rows)).toEqual(["Guide>Usage", "Guide>Other"]);
+    expect(report.broken?.total).toBe(1);
+  });
+
+  it("an edited dirty section is pending, not dirty; an unedited one in the same doc stays dirty", async () => {
+    const tree = treeOf({ [DOC]: edited("to start.", "to start, then `Foo#baz`.") });
+    const report = await queryWith(tree).reviewDocs({ ...addr, kinds: ["dirty"] });
+    expect(headingsOf(report.dirty?.rows)).toEqual(["Guide>Other"]);
+    expect(report.dirty?.total).toBe(1);
+    expect(report.dirty?.pendingEdited).toBe(1);
+  });
+
+  it("a heading the tree renamed takes its old section out of the dirty list", async () => {
+    const tree = treeOf({ [DOC]: edited("## Usage", "## Getting started") });
+    const report = await queryWith(tree).reviewDocs({ ...addr, kinds: ["dirty"] });
+    expect(headingsOf(report.dirty?.rows)).toEqual(["Guide>Other"]);
+    expect(report.dirty?.pendingEdited).toBe(1);
+  });
+
+  it("a broken mention the tree fixed is not listed as broken", async () => {
+    const tree = treeOf({ [DOC]: edited("`Gone#call`", "`Foo#bar`") });
+    const report = await queryWith(tree).reviewDocs({ ...addr, kinds: ["broken"] });
+    expect(report.broken?.rows).toEqual([]);
+    expect(report.broken?.total).toBe(0);
+    expect(report.broken?.pendingEdited).toBe(1);
+  });
+
+  it("a broken mention the tree's edit kept stays broken", async () => {
+    const tree = treeOf({ [DOC]: edited("first.", "before anything else.") });
+    const report = await queryWith(tree).reviewDocs({ ...addr, kinds: ["broken"] });
+    expect(report.broken?.total).toBe(1);
+    expect(report.broken?.pendingEdited).toBeUndefined();
+  });
+
+  it("a doc the tree deleted lists none of its sections", async () => {
+    const report = await queryWith(treeOf({ [DOC]: null })).reviewDocs({ ...addr, kinds: ["dirty", "broken"] });
+    expect(report.dirty?.rows).toEqual([]);
+    expect(report.dirty?.pendingEdited).toBe(2);
+    expect(report.broken?.rows).toEqual([]);
+    expect(report.broken?.pendingEdited).toBe(1);
+  });
+
+  it("a tree that leaves the doc as indexed answers what it answered before (no pendingEdited)", async () => {
+    const before = new DocDriftQuery({
+      pool,
+      collectionRegistry: registry,
+      readDocTargetTree: treeOf({ [DOC]: INDEXED, "src/other.ts": "x" }),
+    });
+    const after = queryWith(treeOf({ [DOC]: INDEXED, "src/other.ts": "x" }));
+    expect(JSON.stringify(await after.reviewDocs(addr))).toBe(JSON.stringify(await before.reviewDocs(addr)));
+  });
+
+  it("no tree delta answers byte-identically to the query without a splitter", async () => {
+    const plain = new DocDriftQuery({ pool, collectionRegistry: registry });
+    const expected = JSON.stringify(await plain.reviewDocs(addr));
+    expect(JSON.stringify(await queryWith().reviewDocs(addr))).toBe(expected);
+    expect(JSON.stringify(await queryWith(treeOf({})).reviewDocs(addr))).toBe(expected);
+    expect(JSON.stringify(await queryWith(async () => undefined).reviewDocs(addr))).toBe(expected);
+    // A measured tree that reads the doc as indexed (the overlay serves untouched files from the checkout).
+    const untouched: DocDriftQueryDeps["readDocTargetTree"] = async () => ({
+      changedPaths: new Set(),
+      deletedPaths: new Set(),
+      readFile: async (relPath) => (relPath === DOC ? INDEXED : undefined),
+      definitionsOf: () => [],
+    });
+    expect(JSON.stringify(await queryWith(untouched).reviewDocs(addr))).toBe(expected);
+  });
+
+  it("a doc a docs child admits is read from the tree even when this collection's delta is empty", async () => {
+    // The overlay routes the delta per collection: the edited doc is no changed path of the main one.
+    const routedAway: DocDriftQueryDeps["readDocTargetTree"] = async () => ({
+      changedPaths: new Set(),
+      deletedPaths: new Set(),
+      readFile: async (relPath) => (relPath === DOC ? edited("to start.", "to start, then `Foo#baz`.") : undefined),
+      definitionsOf: () => [],
+    });
+    const report = await queryWith(routedAway).reviewDocs({ ...addr, kinds: ["dirty", "broken"] });
+    expect(headingsOf(report.dirty?.rows)).toEqual(["Guide>Other"]);
+    expect(report.dirty?.pendingEdited).toBe(1);
+    expect(report.broken?.total).toBe(1);
+    expect(report.broken?.pendingEdited).toBeUndefined();
   });
 });

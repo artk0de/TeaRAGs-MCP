@@ -151,6 +151,7 @@ import type {
 } from "../core/contracts/types/codegraph.js";
 import type { PhysicalCollectionName } from "../core/contracts/types/collection-identity.js";
 import type { EmbeddingConfig } from "../core/contracts/types/config.js";
+import type { DocSectionSplitter } from "../core/contracts/types/doc-section-splitter.js";
 import type { EmbeddingStampHealthReader } from "../core/contracts/types/embedding-stamp-health.js";
 import type { IndexRunDaemonGuard } from "../core/contracts/types/enrichment-executor.js";
 import type { LanguageFactoryDescriptor, RustCallSiteSourceConfig } from "../core/contracts/types/language.js";
@@ -1689,6 +1690,11 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
     workingTreeOverlay,
     indexExists,
     historyAnchor,
+    // The sections the index cut (bd tea-rags-mcp-jlt9n); no ingest section → none.
+    docSectionSplitter:
+      zodConfig.ingest?.chunkSize === undefined
+        ? undefined
+        : new MarkdownDocSectionSplitter({ maxChunkSize: zodConfig.ingest.chunkSize }),
   });
 
   const statsCache = new StatsCache(config.paths.snapshots);
@@ -2116,6 +2122,7 @@ function createCodegraphOpsSection(deps: {
   workingTreeOverlay: WorkingTreeOverlay;
   indexExists: (collectionName: string) => Promise<boolean>;
   historyAnchor: IndexHistoryAnchorResolver;
+  docSectionSplitter: DocSectionSplitter | undefined;
 }): CodegraphOpsSection {
   const {
     codegraphContext,
@@ -2126,6 +2133,7 @@ function createCodegraphOpsSection(deps: {
     workingTreeOverlay,
     indexExists,
     historyAnchor,
+    docSectionSplitter,
   } = deps;
   // TracePathOps bridges the codegraph adjacency (DuckDB pool) and the explore
   // reranker. It is built here — not inside wireCodegraph — because `reranker`
@@ -2179,6 +2187,7 @@ function createCodegraphOpsSection(deps: {
           collectSymbols,
           composer: new DefaultSymbolIdComposer(),
         }),
+        ...(docSectionSplitter === undefined ? {} : { docSectionSplitter }),
       })
     : undefined;
   return { tracePathOps, ontologyReportOps, docDriftQuery };

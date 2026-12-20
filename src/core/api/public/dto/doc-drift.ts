@@ -99,6 +99,12 @@ export interface DocDriftPage<Row> {
   truncated: boolean;
   /** Set when `truncated`: the offset of the first withheld row — the next page's `offset`. */
   nextOffset?: number;
+  /**
+   * Tree view only: rows left out because the working tree edited their doc
+   * section (or fixed the mention) after the index — pending the next index.
+   * Absent when none.
+   */
+  pendingEdited?: number;
 }
 
 export interface DocDriftReport {

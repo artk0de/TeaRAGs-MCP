@@ -27,6 +27,7 @@ import type {
 import type { SymbolDefinition } from "../../../contracts/types/codegraph.js";
 import type { PhysicalCollectionName } from "../../../contracts/types/collection-identity.js";
 import type { CollectionScope } from "../../../contracts/types/collection-route.js";
+import type { DocSectionSplitter } from "../../../contracts/types/doc-section-splitter.js";
 import type { DocDriftIgnoreLookup } from "../../../contracts/types/project-config.js";
 import type { RegistryLookup } from "../../../contracts/types/registry.js";
 import type { WorkingTree } from "../../../contracts/types/working-tree.js";
@@ -61,6 +62,7 @@ import type {
 } from "../../public/dto/doc-drift.js";
 import { AmbiguousDocSectionsError, InvalidParameterError } from "../../public/errors.js";
 import { resolveIndexedWorkingTree, type IndexExistenceCheck } from "../collection-resolver.js";
+import { sectionKeyOf, TreeEditedDocSections } from "./doc-drift-tree-edits.js";
 import { SubCollectionGraphOps } from "./sub-collection-graph-ops.js";
 
 /** Rows per kind when the request names no limit. */
@@ -85,6 +87,12 @@ export interface DocDriftQueryDeps {
    * the index hashes are stamped.
    */
   readDocTargetTree?: (workingTree: WorkingTree, project: string | undefined) => Promise<DocTargetTreeView | undefined>;
+  /**
+   * The index's doc section splitter (bd tea-rags-mcp-jlt9n): in the tree view
+   * a doc the tree edited is re-split, and a stored dirty or broken section the
+   * edit overtook reads as pending the next index. Absent → not re-split.
+   */
+  docSectionSplitter?: DocSectionSplitter;
 }
 
 /** The working tree an acknowledgement reads, against its index. */
@@ -125,10 +133,11 @@ export class DocDriftQuery {
       offset: req.offset ?? 0,
     };
     // bd tea-rags-mcp-6yrab: a tree that departs from the index reads its delta's targets at the tree's hashes.
-    const tree =
+    const treeView =
       kinds.has("dirty") || kinds.has("broken")
-        ? nonEmptyTree(await this.deps.readDocTargetTree?.(workingTree, req.project))
+        ? await this.deps.readDocTargetTree?.(workingTree, req.project)
         : undefined;
+    const tree = nonEmptyTree(treeView);
     const report = await this.withGraph(collectionName, async ({ graphDb }) => {
       const answer: DocDriftReport = {};
       const stamps = tree === undefined ? [] : await graphDb.storedDocSectionStamps();
@@ -138,22 +147,32 @@ export class DocDriftQuery {
           : await treeTargetHashesOf(graphDb, [...new Set(stamps.map((stamp) => stamp.targetKey))], tree);
       const hashes = treeHashes?.hashes;
       const inScope = docPathScope(filter);
+      // bd tea-rags-mcp-jlt9n: a section the tree's doc edit overtook is pending the next index.
+      // Read from the tree, not its delta: a docs child's doc never shows in this collection's delta.
+      const edits =
+        treeView === undefined
+          ? undefined
+          : TreeEditedDocSections.over(treeView, this.deps.docSectionSplitter, graphDb);
       if (kinds.has("dirty")) {
         const all = await graphDb.listDirtyDocSections({ ...filter, limit: UNBOUNDED, offset: 0 });
         const rows = hashes === undefined ? all.rows : treeDirtySections(all.rows, stamps, hashes, inScope);
-        const sections = await placeDirtySections(graphDb, rows);
+        const kept = (await edits?.keepDirty(rows)) ?? { rows, pendingEdited: 0 };
+        const sections = await placeDirtySections(graphDb, kept.rows);
         const page = sections.slice(filter.offset, filter.offset + filter.limit);
         const diffed = await withSnapshotDiffs(graphDb, page, treeHashes?.snapshots ?? []);
-        answer.dirty = pageOf(diffed, sections.length, filter);
+        answer.dirty = withPendingEdited(pageOf(diffed, sections.length, filter), kept.pendingEdited);
       }
       if (kinds.has("broken")) {
-        if (hashes === undefined) {
+        if (hashes === undefined && edits === undefined) {
           const page = await graphDb.listStoredBrokenDocReferences(filter);
           answer.broken = pageOf(page.rows, page.total, filter);
         } else {
           const stored = await graphDb.listStoredBrokenDocReferences({ ...filter, limit: UNBOUNDED, offset: 0 });
-          const groups = await treeBrokenGroups(graphDb, stored.rows, stamps, hashes, inScope);
-          answer.broken = pageOf(groups.slice(filter.offset, filter.offset + filter.limit), groups.length, filter);
+          const groups =
+            hashes === undefined ? stored.rows : await treeBrokenGroups(graphDb, stored.rows, stamps, hashes, inScope);
+          const kept = (await edits?.keepBroken(groups)) ?? { rows: groups, pendingEdited: 0 };
+          const page = pageOf(kept.rows.slice(filter.offset, filter.offset + filter.limit), kept.rows.length, filter);
+          answer.broken = withPendingEdited(page, kept.pendingEdited);
         }
       }
       if (kinds.has("unlinked")) {
@@ -284,6 +303,11 @@ function ignoredScopesFilter(scopes: readonly CollectionScope[]): Pick<DocDriftP
 function pageOf<Row>(rows: Row[], total: number, filter: DocDriftPageFilter): DocDriftPage<Row> {
   const truncated = filter.offset + rows.length < total;
   return { rows, total, truncated, ...(truncated && { nextOffset: filter.offset + rows.length }) };
+}
+
+/** A page with the rows the tree's doc edits took out; none → the page as it was. */
+function withPendingEdited<Row>(page: DocDriftPage<Row>, pendingEdited: number): DocDriftPage<Row> {
+  return pendingEdited > 0 ? { ...page, pendingEdited } : page;
 }
 
 function emptyReport(kinds: ReadonlySet<DocDriftKind>): DocDriftReport {
@@ -541,9 +565,6 @@ async function treeTargetHashesOf(
 function nonEmptyTree(tree: DocTargetTreeView | undefined): DocTargetTreeView | undefined {
   return tree !== undefined && (tree.changedPaths.size > 0 || tree.deletedPaths.size > 0) ? tree : undefined;
 }
-
-const sectionKeyOf = (row: Pick<DocSectionTargetStamp, "docRelPath" | "headingPath" | "sectionOrdinal">): string =>
-  `${row.docRelPath}\u0000${JSON.stringify(row.headingPath)}\u0000${row.sectionOrdinal}`;
 
 /**
  * The dirty sections as the tree has them (bd tea-rags-mcp-6yrab): a stamp
