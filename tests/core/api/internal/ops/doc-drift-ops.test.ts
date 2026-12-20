@@ -553,3 +553,126 @@ describe("DocDriftQuery — acknowledging against the request's working tree (bd
     expect(await stampOf(DIR)).toBe(expected);
   });
 });
+
+describe("DocDriftQuery — review_docs over the request's working tree (bd tea-rags-mcp-6yrab)", () => {
+  const FOO = "src/foo.ts";
+  const OLD = ["export class Foo {", "  bar() { return 1; }", "}", ""].join("\n");
+  const NEW = ["// moved down", "export class Foo {", "  bar() { return 2; }", "}", ""].join("\n");
+  const BAR = encodeDocTargetKey({ kind: "symbol", relPath: FOO, symbolId: "Foo#bar" });
+  const DOC = "docs/guide.md";
+  const fooBar = (startLine: number, endLine: number): SymbolDefinition => ({
+    symbolId: "Foo#bar",
+    fqName: "Foo#bar",
+    shortName: "bar",
+    relPath: FOO,
+    scope: [],
+    symbolKind: "class",
+    startLine,
+    endLine,
+  });
+  let dir: string;
+  let db: DuckDbGraphClient;
+  let pool: Pick<GraphDbClientPool, "acquireReader" | "hasDatabase">;
+  const addr = { collection: "code_t" };
+
+  const treeOf =
+    (files: Record<string, string | null>, defs: SymbolDefinition[] = []): DocDriftQueryDeps["readDocTargetTree"] =>
+    async () => ({
+      changedPaths: new Set(Object.keys(files).filter((relPath) => files[relPath] !== null)),
+      deletedPaths: new Set(Object.keys(files).filter((relPath) => files[relPath] === null)),
+      readFile: async (relPath) => files[relPath] ?? undefined,
+      definitionsOf: (relPath) => defs.filter((d) => d.relPath === relPath),
+    });
+  const queryWith = (readDocTargetTree?: DocDriftQueryDeps["readDocTargetTree"]) =>
+    new DocDriftQuery({ pool, collectionRegistry: registry, ...(readDocTargetTree ? { readDocTargetTree } : {}) });
+  const dirtyHeadings = async (query: DocDriftQuery) =>
+    ((await query.reviewDocs({ ...addr, kinds: ["dirty"] })).dirty?.rows ?? []).map((r) => r.headingPath);
+
+  beforeEach(async () => {
+    dir = mkdtempSync(join(tmpdir(), "doc-drift-tree-review-"));
+    db = new DuckDbGraphClient({ path: join(dir, "g.duckdb") });
+    await db.init();
+    await runMigrations(db, DATABASE_MIGRATIONS);
+    const handleDb = Object.assign(Object.create(db) as DuckDbGraphClient, { close: async () => undefined });
+    pool = {
+      acquireReader: async () => ({ graphDb: handleDb }),
+      hasDatabase: () => true,
+    } as unknown as Pick<GraphDbClientPool, "acquireReader" | "hasDatabase">;
+    const indexHash = symbolBodyHash(OLD, [{ startLine: 1, endLine: 3 }]);
+    await db.replaceDocReferenceFiles([
+      {
+        file: { relPath: DOC, contentHash: "g" },
+        edges: [
+          edge(DOC, ["Guide", "Usage"], 10, 20, { symbolId: "Foo#bar", relPath: FOO }),
+          edge(DOC, ["Guide", "Other"], 50, 60, { symbolId: null, relPath: "src/x.ts" }),
+        ],
+        broken: [],
+        sectionStamps: [
+          // Clean in the index: stamped with the index hash.
+          stamp(DOC, ["Guide", "Usage"], 0, BAR, indexHash),
+          stamp(DOC, ["Guide", "Other"], 0, FILE, "old"),
+        ],
+      },
+    ]);
+    await db.replaceDocTargetHashes(
+      [
+        { targetKey: BAR, targetHash: indexHash },
+        { targetKey: FILE, targetHash: "index-file" },
+      ],
+      [],
+    );
+  });
+
+  afterEach(async () => {
+    await db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("reads a section whose target the tree changed as dirty, against the tree hash", async () => {
+    const query = queryWith(treeOf({ [FOO]: NEW }, [fooBar(2, 4)]));
+    const report = await query.reviewDocs({ ...addr, kinds: ["dirty"] });
+    const usage = report.dirty?.rows.find((r) => r.headingPath.join(">") === "Guide>Usage");
+    expect(usage?.changedTargets).toEqual([{ kind: "symbol", relPath: FOO, symbolId: "Foo#bar" }]);
+    expect(usage?.startLine).toBe(10);
+    expect(await dirtyHeadings(queryWith())).toEqual([["Guide", "Other"]]);
+  });
+
+  it("an ack made in the tree reads clean in that tree's view and dirty in the main view", async () => {
+    const tree = treeOf({ [FOO]: NEW }, [fooBar(2, 4)]);
+    await queryWith(tree).acknowledgeDocSections({
+      ...addr,
+      sections: [{ docRelPath: DOC, headingPath: ["Guide", "Usage"] }],
+    });
+    expect(await dirtyHeadings(queryWith(tree))).toEqual([["Guide", "Other"]]);
+    expect(await dirtyHeadings(queryWith())).toContainEqual(["Guide", "Usage"]);
+  });
+
+  it("a target the tree deleted reads broken in the tree view, never dirty", async () => {
+    const query = queryWith(treeOf({ [FOO]: null }));
+    const report = await query.reviewDocs({ ...addr, kinds: ["dirty", "broken"] });
+    expect(report.dirty?.rows.map((r) => r.headingPath)).toEqual([["Guide", "Other"]]);
+    expect(report.broken?.rows).toEqual([
+      {
+        docRelPath: DOC,
+        references: [
+          {
+            docRelPath: DOC,
+            sectionStart: 10,
+            sectionEnd: 20,
+            headingPath: ["Guide", "Usage"],
+            kind: "symbol",
+            mention: "Foo#bar",
+          },
+        ],
+      },
+    ]);
+    const main = await queryWith().reviewDocs({ ...addr, kinds: ["broken"] });
+    expect(main.broken?.rows).toEqual([]);
+  });
+
+  it("a tree with no delta answers exactly what the main view answers", async () => {
+    const main = await queryWith().reviewDocs(addr);
+    expect(await queryWith(treeOf({})).reviewDocs(addr)).toEqual(main);
+    expect(await queryWith(async () => undefined).reviewDocs(addr)).toEqual(main);
+  });
+});

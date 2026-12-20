@@ -12,9 +12,11 @@
  * same-heading sections citing it are told apart by ordinal.
  */
 
+import { docPathScope } from "../../../adapters/duckdb/doc-reference-store.js";
 import type { CollectionGraphHandle, GraphDbClientPool } from "../../../adapters/duckdb/pool.js";
 import type {
   DirtyDocSectionRow,
+  DocBrokenReferenceGroup,
   DocDriftPageFilter,
   DocReferenceEdgeRow,
   DocSectionLocator,
@@ -34,6 +36,7 @@ import {
   DOC_ARCHIVE_GLOBS,
   encodeDocTargetKey,
   treeDocTargetHashes,
+  type TreeDocTargetHash,
 } from "../../../domains/trajectory/codegraph/doc-references/index.js";
 import {
   extractFileInMemory,
@@ -104,7 +107,8 @@ export class DocDriftQuery {
 
   /** The requested kinds' pages; a docs child with no graph names main instead (bd tea-rags-mcp-8q6st). */
   async reviewDocs(req: ReviewDocsRequest): Promise<DocDriftReport> {
-    const collectionName = await this.collectionOf(req);
+    const workingTree = await resolveIndexedWorkingTree(this.deps.collectionRegistry, req, this.deps.indexExists);
+    const { collectionName } = workingTree.baseIndex;
     const kinds = new Set(req.kinds ?? ALL_KINDS);
     const missingGraph = await this.subCollections.explainMissingGraph(collectionName);
     if (missingGraph) return { empty: missingGraph };
@@ -115,16 +119,34 @@ export class DocDriftQuery {
       limit: req.limit ?? DOC_DRIFT_DEFAULT_LIMIT,
       offset: req.offset ?? 0,
     };
+    // bd tea-rags-mcp-6yrab: a tree that departs from the index reads its delta's targets at the tree's hashes.
+    const tree =
+      kinds.has("dirty") || kinds.has("broken")
+        ? nonEmptyTree(await this.deps.readDocTargetTree?.(workingTree, req.project))
+        : undefined;
     const report = await this.withGraph(collectionName, async ({ graphDb }) => {
       const answer: DocDriftReport = {};
+      const stamps = tree === undefined ? [] : await graphDb.storedDocSectionStamps();
+      const hashes =
+        tree === undefined
+          ? undefined
+          : await treeTargetHashesOf(graphDb, [...new Set(stamps.map((stamp) => stamp.targetKey))], tree);
+      const inScope = docPathScope(filter);
       if (kinds.has("dirty")) {
         const all = await graphDb.listDirtyDocSections({ ...filter, limit: UNBOUNDED, offset: 0 });
-        const sections = await placeDirtySections(graphDb, all.rows);
+        const rows = hashes === undefined ? all.rows : treeDirtySections(all.rows, stamps, hashes, inScope);
+        const sections = await placeDirtySections(graphDb, rows);
         answer.dirty = pageOf(sections.slice(filter.offset, filter.offset + filter.limit), sections.length, filter);
       }
       if (kinds.has("broken")) {
-        const page = await graphDb.listStoredBrokenDocReferences(filter);
-        answer.broken = pageOf(page.rows, page.total, filter);
+        if (hashes === undefined) {
+          const page = await graphDb.listStoredBrokenDocReferences(filter);
+          answer.broken = pageOf(page.rows, page.total, filter);
+        } else {
+          const stored = await graphDb.listStoredBrokenDocReferences({ ...filter, limit: UNBOUNDED, offset: 0 });
+          const groups = await treeBrokenGroups(graphDb, stored.rows, stamps, hashes, inScope);
+          answer.broken = pageOf(groups.slice(filter.offset, filter.offset + filter.limit), groups.length, filter);
+        }
       }
       if (kinds.has("unlinked")) {
         const page = await graphDb.listUnlinkedDocs(filter);
@@ -179,11 +201,6 @@ export class DocDriftQuery {
         ...(s.ordinal === undefined ? {} : { sectionOrdinal: s.ordinal }),
       })),
     );
-  }
-
-  private async collectionOf(req: ReviewDocsRequest | AcknowledgeDocSectionsRequest): Promise<string> {
-    const workingTree = await resolveIndexedWorkingTree(this.deps.collectionRegistry, req, this.deps.indexExists);
-    return workingTree.baseIndex.collectionName;
   }
 
   /** `read` over the collection's graph; undefined when the collection has no graph database at all. */
@@ -361,16 +378,32 @@ function edgeTargetKeys(edge: DocReferenceEdgeRow): string[] {
 
 /**
  * The tree hashes of the acknowledged stamps' targets the tree delta touches
- * (bd tea-rags-mcp-31pvm). The index's file set and definitions are read only
- * when a cited directory is touched. A target the tree no longer holds
- * refuses the call, naming every section citing one.
+ * (bd tea-rags-mcp-31pvm). A target the tree no longer holds refuses the
+ * call, naming every section citing one.
  */
 async function treeTargetHashOverrides(
   graphDb: CollectionGraphHandle["graphDb"],
   acked: readonly DocSectionTargetStamp[],
   tree: DocTargetTreeView,
 ): Promise<DocTargetHashRow[]> {
-  const targetKeys = [...new Set(acked.map((stamp) => stamp.targetKey))];
+  const hashes = await treeTargetHashesOf(graphDb, [...new Set(acked.map((stamp) => stamp.targetKey))], tree);
+  const gone = acked.filter((stamp) => hashes.get(stamp.targetKey)?.kind === "gone");
+  if (gone.length > 0) throw goneTargetsError(gone);
+  return [...hashes].flatMap(([targetKey, hash]) =>
+    hash.kind === "hash" ? [{ targetKey, targetHash: hash.hash }] : [],
+  );
+}
+
+/**
+ * The tree hash of every target in `targetKeys` the tree delta touches, by
+ * key; an untouched target is absent. The index's file set and definitions
+ * are read only when a cited directory is touched.
+ */
+async function treeTargetHashesOf(
+  graphDb: CollectionGraphHandle["graphDb"],
+  targetKeys: readonly string[],
+  tree: DocTargetTreeView,
+): Promise<Map<string, TreeDocTargetHash>> {
   const targets = targetKeys.map(decodeDocTargetKey).filter((target) => target !== null);
   const directories = targets.filter((target) => target.kind === "directory").map((target) => target.relPath);
   const cited = new Set(targets.filter((target) => target.kind !== "directory").map((target) => target.relPath));
@@ -389,18 +422,108 @@ async function treeTargetHashOverrides(
   const [indexSymbols, contentHashes, docFiles] = directoryTouched
     ? await Promise.all([graphDb.listAllSymbols(), graphDb.listFileContentHashes(), graphDb.storedDocReferenceFiles()])
     : [[], [], []];
-  const hashes = treeDocTargetHashes({
+  return treeDocTargetHashes({
     targetKeys,
     indexSymbols,
     indexFilePaths: [...contentHashes, ...docFiles].map((row) => row.relPath),
     tree: { changed, deleted },
   });
-  const gone = acked.filter((stamp) => hashes.get(stamp.targetKey)?.kind === "gone");
-  if (gone.length > 0) throw goneTargetsError(gone);
-  return [...hashes].flatMap(([targetKey, hash]) =>
-    hash.kind === "hash" ? [{ targetKey, targetHash: hash.hash }] : [],
-  );
 }
+
+/** The tree's departure from the index, or undefined when it departs in nothing. */
+function nonEmptyTree(tree: DocTargetTreeView | undefined): DocTargetTreeView | undefined {
+  return tree !== undefined && (tree.changedPaths.size > 0 || tree.deletedPaths.size > 0) ? tree : undefined;
+}
+
+const sectionKeyOf = (row: Pick<DocSectionTargetStamp, "docRelPath" | "headingPath" | "sectionOrdinal">): string =>
+  `${row.docRelPath}\u0000${JSON.stringify(row.headingPath)}\u0000${row.sectionOrdinal}`;
+
+/**
+ * The dirty sections as the tree has them (bd tea-rags-mcp-6yrab): a stamp
+ * whose target the tree delta touches is compared with the TREE hash — what
+ * an acknowledgement from the tree stamped, and what the next index computes
+ * — every other stamp keeps the index's verdict. A target the tree no longer
+ * holds has no current hash: its section is broken, never dirty.
+ */
+function treeDirtySections(
+  indexRows: readonly DirtyDocSectionRow[],
+  stamps: readonly DocSectionTargetStamp[],
+  hashes: ReadonlyMap<string, TreeDocTargetHash>,
+  inScope: (docRelPath: string) => boolean,
+): DirtyDocSectionRow[] {
+  const sections = new Map<string, DirtyDocSectionRow>();
+  for (const row of indexRows) {
+    const changedTargets = row.changedTargets.filter((target) => !hashes.has(target.targetKey));
+    sections.set(sectionKeyOf(row), { ...row, changedTargets });
+  }
+  for (const stamp of stamps) {
+    const hash = hashes.get(stamp.targetKey);
+    if (hash?.kind !== "hash" || hash.hash === stamp.stampedHash || !inScope(stamp.docRelPath)) continue;
+    const key = sectionKeyOf(stamp);
+    const { docRelPath, headingPath, sectionOrdinal } = stamp;
+    const row = sections.get(key) ?? { docRelPath, headingPath, sectionOrdinal, changedTargets: [] };
+    row.changedTargets.push({ targetKey: stamp.targetKey, stampedHash: stamp.stampedHash, currentHash: hash.hash });
+    sections.set(key, row);
+  }
+  return [...sections.values()]
+    .filter((row) => row.changedTargets.length > 0)
+    .map((row) => ({ ...row, changedTargets: row.changedTargets.sort((a, b) => compare(a.targetKey, b.targetKey)) }))
+    .sort(
+      (a, b) =>
+        compare(a.docRelPath, b.docRelPath) ||
+        compare(JSON.stringify(a.headingPath), JSON.stringify(b.headingPath)) ||
+        a.sectionOrdinal - b.sectionOrdinal,
+    );
+}
+
+/**
+ * The stored broken references plus, as the tree has them (bd
+ * tea-rags-mcp-6yrab), every stored edge whose target the tree no longer
+ * holds — what the next index records broken for it.
+ */
+async function treeBrokenGroups(
+  graphDb: CollectionGraphHandle["graphDb"],
+  stored: readonly DocBrokenReferenceGroup[],
+  stamps: readonly DocSectionTargetStamp[],
+  hashes: ReadonlyMap<string, TreeDocTargetHash>,
+  inScope: (docRelPath: string) => boolean,
+): Promise<DocBrokenReferenceGroup[]> {
+  const gone = new Set([...hashes].flatMap(([targetKey, hash]) => (hash.kind === "gone" ? [targetKey] : [])));
+  const docRelPaths = [
+    ...new Set(stamps.filter((s) => gone.has(s.targetKey) && inScope(s.docRelPath)).map((s) => s.docRelPath)),
+  ];
+  if (docRelPaths.length === 0) return [...stored];
+  const edges = await graphDb.docReferenceEdgesOf({ docRelPaths, limit: UNBOUNDED });
+  const byDoc = new Map(stored.map((group) => [group.docRelPath, [...group.references]]));
+  for (const edge of edges.rows) {
+    if (!edgeTargetKeys(edge).some((key) => gone.has(key))) continue;
+    const references = byDoc.get(edge.docRelPath) ?? [];
+    references.push({
+      docRelPath: edge.docRelPath,
+      sectionStart: edge.sectionStart,
+      sectionEnd: edge.sectionEnd,
+      headingPath: [...edge.headingPath],
+      kind: edge.kind,
+      mention: edge.mention,
+    });
+    byDoc.set(edge.docRelPath, references);
+  }
+  return [...byDoc]
+    .sort(([a], [b]) => compare(a, b))
+    .map(([docRelPath, references]) => ({
+      docRelPath,
+      references: references.sort(
+        (a, b) =>
+          a.sectionStart - b.sectionStart ||
+          a.sectionEnd - b.sectionEnd ||
+          compare(a.kind, b.kind) ||
+          compare(a.mention, b.mention),
+      ),
+    }));
+}
+
+/** Code-unit order — the order the store's SQL reads answer in. */
+const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 function goneTargetsError(gone: readonly DocSectionTargetStamp[]): InvalidParameterError {
   const named = gone.map((stamp) => {

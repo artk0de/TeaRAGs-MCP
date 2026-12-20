@@ -160,7 +160,7 @@ function fromStampRow(r: CgDocSectionStampsRow): DocSectionTargetStamp {
  * `pathPattern` matcher every tool shares), by no `excludeGlobs` entry and by
  * no `ignoredScopes` route (the project's docDrift.ignore).
  */
-function docPathScope(filter: DocDriftPageFilter): PathPatternMatcher {
+export function docPathScope(filter: DocDriftPageFilter): PathPatternMatcher {
   const pathMatcher = compilePathPatternMatcher(filter.pathPattern);
   const excluded = [
     ...filter.excludeGlobs
