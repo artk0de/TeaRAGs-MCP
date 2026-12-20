@@ -63,6 +63,6 @@ describe("073 clears doc section stamps so every section re-stamps through histo
   });
 
   it("ships with doc-reference revision 8, so every doc re-extracts and re-stamps", () => {
-    expect(DOC_REFERENCE_REVISION).toBe(9);
+    expect(DOC_REFERENCE_REVISION).toBe(10);
   });
 });

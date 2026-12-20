@@ -443,9 +443,15 @@ export class MarkdownChunker {
     return windows;
   }
 
+  /**
+   * Plain heading text a reader sees: text and inline-code values (the span's
+   * text, without backticks — bd tea-rags-mcp-7m6lf), emphasis and link labels
+   * through their children. Dropping inline code collapsed sibling headings
+   * like `Recipe \`x\`` into one `Recipe ` path.
+   */
   private extractText(node: Content): string {
-    if (node.type === "text") {
-      return (node as { type: "text"; value: string }).value;
+    if (node.type === "text" || node.type === "inlineCode") {
+      return node.value;
     }
     if ("children" in node && Array.isArray(node.children)) {
       return node.children.map((child: Content) => this.extractText(child)).join("");

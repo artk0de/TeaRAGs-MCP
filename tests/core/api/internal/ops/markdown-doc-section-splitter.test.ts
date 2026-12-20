@@ -162,3 +162,24 @@ describe("MarkdownDocSectionSplitter — extraction precision (bd tea-rags-mcp-a
     expect(usage?.headingPath).toEqual(["Guide", "Usage", "Details"]);
   });
 });
+
+describe("MarkdownDocSectionSplitter — inline code in headings (bd tea-rags-mcp-7m6lf)", () => {
+  it("agrees with the chunker: sibling `Recipe x` sections get distinct heading paths", async () => {
+    const recipes = ["tests-at-risk", "fixture-lookup", "test-flakiness"];
+    const body = (name: string): string =>
+      `The ${name} recipe body explains when to run it, what to read first and what to return. `.repeat(6);
+    const doc = [
+      "# Skill",
+      "",
+      "Intro paragraph that is long enough to stand as its own section of this skill document.",
+      "",
+      "## Recipe routing",
+      "",
+      ...recipes.flatMap((name) => [`### Recipe \`${name}\``, "", body(name), ""]),
+    ].join("\n");
+    const sections = await new MarkdownDocSectionSplitter({ maxChunkSize: 700 }).split("SKILL.md", doc);
+    const leaves = sections.map((s) => s.headingPath.at(-1));
+    for (const name of recipes) expect(leaves).toContain(`Recipe ${name}`);
+    expect(leaves).not.toContain("Recipe ");
+  });
+});

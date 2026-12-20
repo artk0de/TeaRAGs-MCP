@@ -125,6 +125,9 @@ export const sharedVersions: LanguageSupportVersions = {
   // `describe … do`, plus the tail of a setup that skips blank lines or child
   // scopes. Unscoped: Rake namespaces and inline test blocks (Rust
   // `#[cfg(test)]`, Vitest in-source) run the same kernel outside test files.
+  // Same chunking 7, bd tea-rags-mcp-7m6lf: markdown heading text keeps its
+  // inline code spans (`### Recipe \`x\`` → `Recipe x`, was `Recipe `), so
+  // only markdown chunks whose headings carry inline code move.
   chunking: 7,
   // walker 3: release v1.44.2 shipped shared walker 2 and a release cycle gets
   // ONE bump, so the branch-local 3..5 collapse into 3. Same walker 3, bd

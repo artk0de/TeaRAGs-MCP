@@ -2,7 +2,7 @@
   "*": {
     "chunking": {
       "version": 7,
-      "digest": "sha256:6faedc7287c91114d07f8dafb93e3611a301f82ef65d2bbc07d4e88a42f55fbd"
+      "digest": "sha256:fd8930375a3464c9a135b14f320e9176043b43a13705131966f38fc3210dbd7c"
     },
     "walker": {
       "version": 15,

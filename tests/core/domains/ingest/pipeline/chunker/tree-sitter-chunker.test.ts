@@ -3595,7 +3595,7 @@ class DataProcessor {
       expect(section!.metadata.name).toBe("Install Node.js First");
     });
 
-    it("should handle headings with inline code (inline code value is not extracted)", async () => {
+    it("should handle headings with inline code (inline code value is extracted, bd tea-rags-mcp-7m6lf)", async () => {
       const code = [
         "# Using the `chunk` Method",
         "",
@@ -3604,13 +3604,12 @@ class DataProcessor {
 
       const chunks = await chunker.chunk(code, "doc.md", "markdown");
 
-      // inlineCode nodes have value but no children and type != "text",
-      // so MarkdownChunker's extractText returns "" for them.
-      // The heading name will contain the surrounding text but not the code value.
+      // inlineCode nodes carry their span text as `value`; MarkdownChunker's
+      // extractText keeps it, without the backticks.
       expect(chunks.length).toBeGreaterThan(0);
       const section = chunks.find((c) => c.metadata.name?.includes("Using the"));
       expect(section).toBeDefined();
-      expect(section!.metadata.name).toBe("Using the  Method");
+      expect(section!.metadata.name).toBe("Using the chunk Method");
     });
 
     it("should extract text from headings with strong emphasis", async () => {

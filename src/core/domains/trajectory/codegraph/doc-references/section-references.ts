@@ -29,8 +29,11 @@ import {
  * git history while the section's other stamps and acks carry over.
  * 9 (bd tea-rags-mcp-n2qwk): a member mention its owner's body declares is no
  * longer broken, so every doc re-extracts once to drop those broken rows.
+ * 10 (bd tea-rags-mcp-7m6lf): a heading's inline code stays in its section's
+ * headingPath (`Recipe x`, was `Recipe `), so every doc re-extracts once; the
+ * sections under such headings get new keys and their acks reset.
  */
-export const DOC_REFERENCE_REVISION = 9;
+export const DOC_REFERENCE_REVISION = 10;
 
 /**
  * bd tea-rags-mcp-n2qwk: an `Owner.member` mention whose member has no symbol

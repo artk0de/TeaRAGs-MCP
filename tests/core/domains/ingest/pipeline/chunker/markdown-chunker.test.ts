@@ -1187,3 +1187,68 @@ describe("MarkdownChunker — small h1/h2 sections share a chunk (bd tea-rags-mc
     }
   });
 });
+
+describe("MarkdownChunker — heading text keeps inline code (bd tea-rags-mcp-7m6lf)", () => {
+  const recipes = ["tests-at-risk", "fixture-lookup", "regression-archaeology", "test-flakiness", "spec-extraction"];
+  const body = (name: string): string =>
+    `The ${name} recipe body explains when to run it, what to read first and what to return. `.repeat(6);
+  const doc = [
+    "# Skill",
+    "",
+    "Intro paragraph that is long enough to stand as its own section of this skill document.",
+    "",
+    "## Recipe routing",
+    "",
+    ...recipes.flatMap((name) => [`### Recipe \`${name}\``, "", body(name), ""]),
+  ].join("\n");
+
+  it("keeps the inline code span text, without backticks, in the heading name and headingPath", async () => {
+    const chunks = await new MarkdownChunker({ maxChunkSize: 700 }).chunk(doc, "SKILL.md", "markdown");
+    const names = chunks.map((c) => c.metadata.name);
+    for (const name of recipes) expect(names).toContain(`Recipe ${name}`);
+    const leafTexts = chunks.map((c) => c.metadata.headingPath?.at(-1)?.text);
+    expect(leafTexts).not.toContain("Recipe ");
+  });
+
+  it("gives five sibling `Recipe x` headings five distinct heading paths", async () => {
+    const chunks = await new MarkdownChunker({ maxChunkSize: 700 }).chunk(doc, "SKILL.md", "markdown");
+    const recipeChunks = chunks.filter(
+      (c) => c.metadata.name?.startsWith("Recipe") && !c.metadata.name.includes("routing"),
+    );
+    expect(recipeChunks).toHaveLength(5);
+    const paths = recipeChunks.map((c) => JSON.stringify(c.metadata.headingPath?.map((h) => h.text)));
+    expect(new Set(paths).size).toBe(5);
+    expect(new Set(recipeChunks.map((c) => c.metadata.symbolId)).size).toBe(5);
+  });
+
+  it("keeps emphasis and link text in heading text alongside inline code", async () => {
+    const md = [
+      "# Title",
+      "",
+      "Intro paragraph that is long enough to stand as its own section of this document.",
+      "",
+      "## Use **bold** and [the link](./x.md) with `code`",
+      "",
+      "Section body that is long enough to stand as its own section of this document, really.",
+    ].join("\n");
+    const chunks = await new MarkdownChunker(defaultConfig).chunk(md, "doc.md", "markdown");
+    const texts = chunks.flatMap((c) => (c.metadata.headingPath ?? []).map((h) => h.text));
+    expect(texts).toContain("Use bold and the link with code");
+  });
+
+  it("leaves a heading without inline code unchanged (negative control)", async () => {
+    const md = [
+      "# Plain Title",
+      "",
+      "Intro paragraph that is long enough to stand as its own section of this document.",
+      "",
+      "## Step 0 — Preflight",
+      "",
+      "Section body that is long enough to stand as its own section of this document, really.",
+    ].join("\n");
+    const chunks = await new MarkdownChunker(defaultConfig).chunk(md, "doc.md", "markdown");
+    const texts = chunks.flatMap((c) => (c.metadata.headingPath ?? []).map((h) => h.text));
+    expect(texts).toContain("Plain Title");
+    expect(texts).toContain("Step 0 — Preflight");
+  });
+});
