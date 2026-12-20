@@ -492,7 +492,12 @@ export class ExploreOps {
     });
   }
 
-  async findSymbol(pastedRequest: FindSymbolRequest): Promise<ExploreResponse> {
+  /**
+   * `scope` is internal (not a request field): the federated caller's
+   * request-wide reads — index probe, tree measurement, literal match — made
+   * once across the family's targets (bd tea-rags-mcp-zfchm).
+   */
+  async findSymbol(pastedRequest: FindSymbolRequest, scope?: ExploreRequestScope): Promise<ExploreResponse> {
     // An outline line pasted verbatim keeps its ` (visibility)` / ` L12-40`
     // suffix: the address is the id in front of it (bd tea-rags-mcp-9f0yn.1).
     const request: FindSymbolRequest = {
@@ -507,10 +512,12 @@ export class ExploreOps {
       request.path,
       request.project,
       { nameOnly: true },
+      scope,
     );
     if (request.contains !== undefined && this.literalMatcher) {
       const ctx = withHistoryClock(buildFindSymbolContext(request, collectionName), historyAnchorSec);
-      return this.findContainingMembers(request, request.contains, this.literalMatcher, ctx, treeRoot, workingTreeView);
+      const matcher = scope ? scopedLiteralMatcher(this.literalMatcher, scope) : this.literalMatcher;
+      return this.findContainingMembers(request, request.contains, matcher, ctx, treeRoot, workingTreeView);
     }
     if (request.symbol !== undefined && isMigrationCorpusAddress(request.symbol)) {
       return this.findMigrationSymbol(request, request.symbol, migrationCollectionName(collectionName));
@@ -1268,8 +1275,15 @@ export class ExploreOps {
     path?: string,
     project?: string,
     guardOptions?: EmbeddingModelGuardCallOptions,
+    scope?: ExploreRequestScope,
   ): Promise<ResolvedExploreTarget> {
-    const { modelGuard, ...resolved } = await this.resolveTarget(collection, path, project, !guardOptions?.nameOnly);
+    const { modelGuard, ...resolved } = await this.resolveTarget(
+      collection,
+      path,
+      project,
+      !guardOptions?.nameOnly,
+      scope,
+    );
     await modelGuard?.ensureMatch(resolved.collectionName, guardOptions);
     return resolved;
   }
@@ -1786,4 +1800,9 @@ function inRequestOrder<T>(symbols: readonly string[], items: readonly T[], requ
     .map((item, i) => ({ item, i }))
     .sort((a, b) => rankOf(a.item) - rankOf(b.item) || a.i - b.i)
     .map(({ item }) => item);
+}
+
+/** `matcher` answering through the request scope: the family's targets grep one tree once. */
+function scopedLiteralMatcher(matcher: LiteralMatcher, scope: ExploreRequestScope): LiteralMatcher {
+  return { match: async (request) => scope.literalMatchOf(request, async (shared) => matcher.match(shared)) };
 }

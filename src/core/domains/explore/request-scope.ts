@@ -10,6 +10,7 @@
  * request sees the index and tree as they are then.
  */
 
+import type { LiteralMatchOutcome, LiteralMatchRequest } from "../../contracts/types/literal-match.js";
 import { WorkingTreeMeasurements } from "./working-tree/overlay.js";
 
 export class ExploreRequestScope {
@@ -30,6 +31,30 @@ export class ExploreRequestScope {
       });
     }
     return exists;
+  }
+
+  /**
+   * Literal matches by request (bd tea-rags-mcp-zfchm): every collection of a
+   * project family reads ONE tree, so a federated `contains:` greps it once. A
+   * failed match is forgotten, so the next call matches again.
+   */
+  private readonly literalMatches = new Map<string, Promise<LiteralMatchOutcome>>();
+
+  /** The outcome of `request`, matched once per request by `match`. */
+  async literalMatchOf(
+    request: LiteralMatchRequest,
+    match: (request: LiteralMatchRequest) => Promise<LiteralMatchOutcome>,
+  ): Promise<LiteralMatchOutcome> {
+    const key = literalMatchKeyOf(request);
+    let outcome = this.literalMatches.get(key);
+    if (outcome === undefined) {
+      outcome = match(request);
+      this.literalMatches.set(key, outcome);
+      outcome.catch(() => {
+        if (this.literalMatches.get(key) === outcome) this.literalMatches.delete(key);
+      });
+    }
+    return outcome;
   }
 
   /**
@@ -60,4 +85,17 @@ export class ExploreRequestScope {
     });
     return embedding;
   }
+}
+
+/** Every field of a literal match request, in one fixed order: two equal requests share one key. */
+function literalMatchKeyOf(request: LiteralMatchRequest): string {
+  return JSON.stringify([
+    request.root,
+    request.literals,
+    request.ignoreCase,
+    request.pathPattern ?? null,
+    request.maxHits,
+    request.untrackedPaths ?? null,
+    request.withLineText ?? false,
+  ]);
 }

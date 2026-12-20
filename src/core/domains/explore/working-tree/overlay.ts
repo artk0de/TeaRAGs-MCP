@@ -32,7 +32,12 @@ import type { ChunkerConfig } from "../../../types.js";
 import type { ScrollChunk } from "../chunk-grouping/types.js";
 import type { WorkingTreeChunkLayer, WorkingTreeChunkLayerRead } from "./chunk-layer.js";
 import type { WorkingTreeContentHashes } from "./content-hashes.js";
-import { WORKING_TREE_REINDEX_REMEDY, type WorkingTreeDelta, type WorkingTreeDeltaReader } from "./delta.js";
+import {
+  WORKING_TREE_REINDEX_REMEDY,
+  type WorkingTreeDelta,
+  type WorkingTreeDeltaRead,
+  type WorkingTreeDeltaReader,
+} from "./delta.js";
 import type { WorkingTreeDenseVectorReader, WorkingTreeDenseVectorSource } from "./dense-floor.js";
 import { relativePathOf } from "./substitute.js";
 import type { WorkingTreeDeltaWarmer, WorkingTreeDeltaWarmState } from "./warmer.js";
@@ -362,6 +367,27 @@ export class WorkingTreeMeasurements {
     }
     return measurement;
   }
+
+  /**
+   * Delta reads by tree, indexed commit and alias (bd tea-rags-mcp-zfchm): a project
+   * family's collections are indexed from one tree, so the request reads its
+   * delta once and each collection's route narrows that read. `read` never
+   * rejects for git trouble (a degraded read is a value).
+   */
+  private readonly deltaReads = new Map<string, Promise<WorkingTreeDeltaRead>>();
+
+  /** The delta read of `key`, made by `read` on its first ask; a rejected read is forgotten. */
+  async deltaReadOf(key: string, read: () => Promise<WorkingTreeDeltaRead>): Promise<WorkingTreeDeltaRead> {
+    let delta = this.deltaReads.get(key);
+    if (delta === undefined) {
+      delta = read();
+      this.deltaReads.set(key, delta);
+      delta.catch(() => {
+        if (this.deltaReads.get(key) === delta) this.deltaReads.delete(key);
+      });
+    }
+    return delta;
+  }
 }
 
 export class WorkingTreeOverlay {
@@ -382,7 +408,9 @@ export class WorkingTreeOverlay {
   ): Promise<WorkingTreeView> {
     if (tree.root !== "") this.remember(tree, alias);
     const measured = measurements
-      ? await measurements.measurementOf(measurementKeyOf(tree, alias), async () => this.measure(tree, alias))
+      ? await measurements.measurementOf(measurementKeyOf(tree, alias), async () =>
+          this.measure(tree, alias, measurements),
+        )
       : await this.measure(tree, alias);
     // A shared measurement hands its degraded view to every ask: each answer
     // stamps its own marker, never a sibling's.
@@ -515,7 +543,11 @@ export class WorkingTreeOverlay {
    * index-only files, with the marker's counts. Never throws: anything that
    * cannot be measured is a degraded view.
    */
-  private async measure(tree: WorkingTree, alias: string | undefined): Promise<WorkingTreeMeasurement> {
+  private async measure(
+    tree: WorkingTree,
+    alias: string | undefined,
+    measurements?: WorkingTreeMeasurements,
+  ): Promise<WorkingTreeMeasurement> {
     const { collectionName } = tree.baseIndex;
     const entry = this.deps.registry.get(collectionName) ?? undefined;
     const indexedCommit = entry?.git?.indexedCommit ? entry.git.indexedCommit : null;
@@ -552,7 +584,11 @@ export class WorkingTreeOverlay {
       const admits = await this.deps.createFileFilter(tree.root);
       const route = this.deps.collectionRoute?.(collectionName);
       const accepts = routedFileFilter(admits, route);
-      const read = await this.deps.deltaReader.read(tree.root, indexedCommit, admits);
+      const readDelta = async () => this.deps.deltaReader.read(tree.root, indexedCommit, admits);
+      // One request's collections of one tree share the read in flight (bd tea-rags-mcp-zfchm).
+      const read = measurements
+        ? await measurements.deltaReadOf(JSON.stringify([tree.root, indexedCommit, alias ?? ""]), readDelta)
+        : await readDelta();
       if (read.kind === "degraded") return degraded(read.reason, read.remedy);
       const delta = routedDelta(read.delta, route);
       const dirtyAtIndex = dirtyAtIndexTime(entry?.git);

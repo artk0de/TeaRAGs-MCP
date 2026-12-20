@@ -6,7 +6,9 @@
  * Every target runs through the single-collection ExploreOps pipeline, one
  * AFTER the other: ExploreOps loads a collection's stats into ONE shared
  * Reranker slot that its filter compiler and rerank read back, so two targets
- * in flight would score against each other's stats. The targets of one call
+ * in flight would score against each other's stats. A find_symbol `contains:`
+ * never reranks, so its targets run together (bd tea-rags-mcp-zfchm) and share
+ * the scope's literal match. The targets of one call
  * share an ExploreRequestScope, so the query is embedded once per embedding
  * identity. Rows merge by RRF ({@link mergeFederatedLists}) and carry their
  * provenance; a failing target becomes a `degraded` entry with its original
@@ -24,6 +26,7 @@ import {
   pruneTargetsByType,
   type FederatedRankedList,
 } from "../../../domains/explore/index.js";
+import { Semaphore } from "../../../primitives/concurrency/index.js";
 import type { CollectionRouteMatcher } from "../../../primitives/paths/index.js";
 import type {
   CollectionIdentifier,
@@ -52,7 +55,52 @@ const DEFAULT_SEARCH_LIMIT = 10;
 /** find_symbol rows a call returns when it names no `limit` (as `buildFindSymbolContext`). */
 const DEFAULT_FIND_SYMBOL_LIMIT = 50;
 
-type TargetRun<Request> = (request: Request, scope: ExploreRequestScope) => Promise<ExploreResponse>;
+type TargetRun<Request> = (
+  request: Request,
+  scope: ExploreRequestScope,
+  target: FederatedSearchTarget,
+) => Promise<ExploreResponse>;
+
+/** One target's answer to a federated call. */
+interface TargetAnswer {
+  target: FederatedSearchTarget;
+  response: ExploreResponse;
+}
+
+/**
+ * What a federated find_symbol reuses: the caller's request scope, and a
+ * target it already read (an owner probe) — that target is not read again.
+ */
+interface FederatedFindSymbolReads {
+  scope?: ExploreRequestScope;
+  answered?: TargetAnswer;
+}
+
+/**
+ * Target reads a contains fan-out runs at once (bd tea-rags-mcp-zfchm): a
+ * project family is main plus a handful of children, each read a few Qdrant
+ * scrolls and one shared tree measurement.
+ */
+const FEDERATED_CONTAINS_CONCURRENCY = 4;
+
+/** Each target's read, `concurrency` at a time, settled in target order. */
+async function settledInTargetOrder(
+  targets: readonly FederatedSearchTarget[],
+  read: (target: FederatedSearchTarget) => Promise<ExploreResponse>,
+  concurrency: number,
+): Promise<PromiseSettledResult<ExploreResponse>[]> {
+  const slots = new Semaphore(concurrency);
+  return Promise.allSettled(
+    targets.map(async (target) => {
+      const release = await slots.acquire();
+      try {
+        return await read(target);
+      } finally {
+        release();
+      }
+    }),
+  );
+}
 
 export class FederatedExploreOps {
   constructor(
@@ -80,22 +128,27 @@ export class FederatedExploreOps {
     family: readonly FederatedSearchTarget[],
     singleRequest: FindSymbolRequest,
   ): Promise<ExploreResponse> {
-    const acrossFamily = async () => this.findSymbol(request, { targets: family, degraded: [] });
+    // One scope for the owner probe and the family pass: the tree is measured once.
+    const scope = new ExploreRequestScope();
+    const acrossFamily = async (answered?: TargetAnswer) =>
+      this.findSymbol(request, { targets: family, degraded: [] }, { scope, ...(answered ? { answered } : {}) });
     const { relativePath } = request;
     if (relativePath === undefined) return acrossFamily();
     const owner = this.ownerOf(family, relativePath);
     if (owner === undefined) return acrossFamily();
+    const ownedByMain = owner.collection === MAIN_COLLECTION_NAME;
     let response: ExploreResponse;
     try {
-      response =
-        owner.collection === MAIN_COLLECTION_NAME
-          ? await this.explore.findSymbol(singleRequest)
-          : await this.findSymbol(request, { targets: [owner], degraded: [] });
+      response = ownedByMain
+        ? await this.explore.findSymbol(singleRequest, scope)
+        : await this.findSymbol(request, { targets: [owner], degraded: [] }, { scope });
     } catch {
       // The owner's failure is reported by the family read as its `degraded` entry.
       return acrossFamily();
     }
-    return answersAddressAlone(response) ? response : acrossFamily();
+    if (answersAddressAlone(response)) return response;
+    // Main's probe IS main's answer in the family read: a directory is not read twice.
+    return acrossFamily(ownedByMain ? { target: owner, response } : undefined);
   }
 
   /** The family member whose route owns `relativePath`: the first child admitting it, else main; undefined without a route. */
@@ -129,11 +182,24 @@ export class FederatedExploreOps {
   async findSymbol(
     request: WithCollectionSelector<FindSymbolRequest>,
     federation: FederatedExploreTargets,
+    reads: FederatedFindSymbolReads = {},
   ): Promise<ExploreResponse> {
-    const limit =
-      request.limit ?? (request.contains !== undefined ? CONTAINS_DEFAULT_LIMIT : DEFAULT_FIND_SYMBOL_LIMIT);
+    const contains = request.contains !== undefined;
+    const limit = request.limit ?? (contains ? CONTAINS_DEFAULT_LIMIT : DEFAULT_FIND_SYMBOL_LIMIT);
+    const { answered } = reads;
     // find_symbol embeds nothing: rows without a score merge by position.
-    return this.federate(request, federation, limit, async (target) => this.explore.findSymbol(target));
+    return this.federate(
+      request,
+      federation,
+      limit,
+      async (targetRequest, scope, target) =>
+        target === answered?.target ? answered.response : this.explore.findSymbol(targetRequest, scope),
+      {
+        ...(reads.scope ? { scope: reads.scope } : {}),
+        // A contains read never reranks, so it holds no Reranker stats slot: its targets run together.
+        concurrency: contains ? FEDERATED_CONTAINS_CONCURRENCY : 1,
+      },
+    );
   }
 
   private async federate<Request extends CollectionIdentifier>(
@@ -141,6 +207,7 @@ export class FederatedExploreOps {
     federation: FederatedExploreTargets,
     limit: number,
     run: TargetRun<Request>,
+    options: { scope?: ExploreRequestScope; concurrency?: number } = {},
   ): Promise<ExploreResponse> {
     const scoped = request as WithCollectionSelector<Request> & {
       testFile?: "only" | "exclude" | "include";
@@ -153,20 +220,26 @@ export class FederatedExploreOps {
         request as Parameters<FederatedExplorePipeline["impliesProductionFilter"]>[0],
       ),
     });
-    const scope = new ExploreRequestScope();
-    const answered: { target: FederatedSearchTarget; response: ExploreResponse }[] = [];
+    const scope = options.scope ?? new ExploreRequestScope();
+    const answered: TargetAnswer[] = [];
     const degraded: FederatedTargetDegradation[] = [...federation.degraded];
     // The pipeline throws typed errors (`.claude/rules/typed-errors.md`); the first one is rethrown as is.
     let firstError: Error | undefined;
-    for (const target of kept) {
-      // Serial by contract: see the module header (shared Reranker stats slot).
-      try {
-        answered.push({ target, response: await run(targetRequest(request, target), scope) });
-      } catch (error) {
-        firstError ??= error as Error;
-        degraded.push({ project: target.project, collection: target.collection, error: errorSummaryOf(error) });
+    // Serial unless the caller says otherwise: see the module header (shared Reranker stats slot).
+    const outcomes = await settledInTargetOrder(
+      kept,
+      async (target) => run(targetRequest(request, target), scope, target),
+      options.concurrency ?? 1,
+    );
+    outcomes.forEach((outcome, i) => {
+      const target = kept[i];
+      if (outcome.status === "fulfilled") {
+        answered.push({ target, response: outcome.value });
+        return;
       }
-    }
+      firstError ??= outcome.reason as Error;
+      degraded.push({ project: target.project, collection: target.collection, error: errorSummaryOf(outcome.reason) });
+    });
     if (answered.length === 0 && firstError !== undefined) throw firstError;
     return mergedResponse(answered, limit, { skipped, degraded });
   }
