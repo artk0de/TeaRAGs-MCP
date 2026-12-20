@@ -219,6 +219,14 @@ export interface ReviewSectionContext extends ReviewSectionBuildContext {
   diffRequest: DiffScopeRequest;
   /** The project's docDrift.ignore scopes of the collection: `docReferences` lists no doc they route. Absent → none. */
   docDriftIgnoredScopes?: readonly CollectionScope[];
+  /**
+   * Whether a file is a doc link target (bd tea-rags-mcp-qlyqw): the files of
+   * the collection whose graph builds the doc references. A docs child's files
+   * are in that graph's doc set but never its link-target set
+   * (`DocReferenceBuilder`), so the tree re-extraction leaves them out too.
+   * Absent → the project has no sub-collection; every file is one.
+   */
+  admitsDocLinkTarget?: (relPath: string) => boolean;
 }
 
 /** One diff-scoped report provider. */

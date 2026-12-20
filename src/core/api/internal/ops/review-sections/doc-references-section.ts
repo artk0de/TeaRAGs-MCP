@@ -518,6 +518,7 @@ async function reextractChangedDocs(
     symbols,
     context.treePathExists,
     context.readTreeFileText,
+    context.admitsDocLinkTarget,
   );
   const texts = new Map<string, string>();
   for (const relPath of docs) {
@@ -601,6 +602,8 @@ async function treeResolver(
   // bd tea-rags-mcp-n2qwk: the hook reads an owner's body to accept `Owner.member`; without it here,
   // every such mention in an edited doc would read as newly broken against the stored rows.
   readFile: ((relPath: string) => string | undefined) | undefined,
+  // bd tea-rags-mcp-qlyqw: the index links only to its own collection's files; a docs child's are no target.
+  admitsLinkTarget: ((relPath: string) => boolean) | undefined,
 ): Promise<DocReferenceResolver> {
   const [contentHashes, docFiles] = await Promise.all([
     graphDb.listFileContentHashes(),
@@ -617,7 +620,7 @@ async function treeResolver(
     ...contentHashes.map((row) => row.relPath),
     ...docFiles.map((row) => row.relPath),
     ...liveFiles,
-  ].filter((relPath) => !deleted.has(relPath));
+  ].filter((relPath) => !deleted.has(relPath) && (admitsLinkTarget?.(relPath) ?? true));
   return createDocReferenceResolver({
     symbols: [...kept, ...symbols.declared],
     filePaths,

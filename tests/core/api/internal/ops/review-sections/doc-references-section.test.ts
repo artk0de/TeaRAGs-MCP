@@ -763,3 +763,49 @@ describe("docReferencesSectionProvider — section ordinals (bd tea-rags-mcp-lg9
     ]);
   });
 });
+
+describe("docReferencesSectionProvider — a docs child's files are no link target (bd tea-rags-mcp-qlyqw)", () => {
+  // Modelled on plugins/tea-rags/skills/data-driven-generation/references/step-7-verify.md § Fix-at-write
+  // loop: a docs child owns plugins/**/*.md, so the index's link-target set (the main collection's
+  // files, DocReferenceBuilder) holds no plugins/p/repair directory and leaves `repair/x.md` unanchored.
+  const DOC = "plugins/p/skills/s/references/step-7-verify.md";
+  const TEXT = [
+    "# Step 7",
+    "",
+    "Load exactly `<plugin root>/repair/<family>.md`; incompleteChange → `silentCoupling.md`;",
+    "`repair/architecture.md` / `repair/incompleteChange.md` do NOT exist.",
+    "",
+  ].join("\n");
+  const graphDb = (): ReviewGraphDb =>
+    fakeGraphDb({
+      files: ["src/foo.ts"],
+      docFiles: [DOC, "plugins/p/repair/silentCoupling.md", "plugins/p/repair/cycles.md", "docs/guide.md"],
+    });
+  const mainAdmits = (relPath: string): boolean => !relPath.startsWith("plugins/");
+
+  it("reports no brokenIntroduced for a child doc's mention the index leaves unanchored", async () => {
+    const result = await run({
+      ...makeContext({ files: [DOC], treeText: { [DOC]: TEXT }, splitter: ONE_SECTION_SPLITTER, graphDb: graphDb() }),
+      admitsDocLinkTarget: mainAdmits,
+    });
+    expect(result.brokenIntroduced).toEqual([]);
+    expect(result.counts.reextractedDocs).toBe(1);
+  });
+
+  it("still reports a genuinely new broken link the edit adds", async () => {
+    const edited = `${TEXT}See [gen](../../../../../src/nope.ts) and \`docs/missing.md\`.\n`;
+    const result = await run({
+      ...makeContext({
+        files: [DOC],
+        treeText: { [DOC]: edited },
+        splitter: ONE_SECTION_SPLITTER,
+        graphDb: graphDb(),
+      }),
+      admitsDocLinkTarget: mainAdmits,
+    });
+    expect(result.brokenIntroduced.map((row) => [row.kind, row.mention, row.cause])).toEqual([
+      ["link", "../../../../../src/nope.ts", "docEdited"],
+      ["link", "docs/missing.md", "docEdited"],
+    ]);
+  });
+});

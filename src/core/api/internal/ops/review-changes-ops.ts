@@ -275,7 +275,12 @@ export class ReviewChangesOps {
         req,
         sectionProviders,
         { ...workingTree, baseIndex: { ...workingTree.baseIndex, collectionName: graphCollectionName } },
-        { scope: narrowDiffScope(scope, owner.admits), collection: graphCollectionName },
+        {
+          scope: narrowDiffScope(scope, owner.admits),
+          collection: graphCollectionName,
+          // bd tea-rags-mcp-qlyqw: a graph's doc links target only the files of its own collection.
+          admitsDocLinkTarget: owners.find((graph) => graph.collectionName === graphCollectionName)?.admits,
+        },
       );
     // A child without a graph of its own (a docs child, usually run with
     // codegraph off) has its markdown's doc references in the PARENT's graph
@@ -354,7 +359,11 @@ export class ReviewChangesOps {
     req: ReviewChangesRequest,
     providers: readonly (typeof REVIEW_SECTION_PROVIDERS)[number][],
     workingTree: WorkingTree,
-    owned?: { scope: DiffScopeRead; collection: string },
+    owned?: {
+      scope: DiffScopeRead;
+      collection: string;
+      admitsDocLinkTarget: ((relPath: string) => boolean) | undefined;
+    },
   ): Promise<ReviewChangesResult> {
     const { collectionName } = workingTree.baseIndex;
     const addressing = { project: req.project, collection: owned?.collection ?? req.collection, path: req.path };
@@ -491,6 +500,7 @@ export class ReviewChangesOps {
             ...(this.deps.docDriftIgnoreLookup
               ? { docDriftIgnoredScopes: this.deps.docDriftIgnoreLookup(collectionName) }
               : {}),
+            ...(owned?.admitsDocLinkTarget ? { admitsDocLinkTarget: owned.admitsDocLinkTarget } : {}),
           });
           // Spread AFTER `built: true`: a provider that fails at run time may
           // answer its own `{ built: false, reason }`, and that verdict wins.
