@@ -559,28 +559,41 @@
   Only the absence of a row routes there — an edited section stamps current
   hashes — and an unchanged section carries a sentinel like any stamp, so it
   stays dirty until an edit or an acknowledgement. Clearing the stamp table
-  (migration 073) is therefore what re-runs the baseline over every doc. Two
+  (migration 073) is therefore what re-runs the baseline over every doc.
+
+  Two key kinds narrow what a stamp watches (bd tea-rags-mcp-bwilt.2). A
+  definition `isMemberSurfaceKind` accepts is cited by a `surface` key, hashed
+  over `MemberSurfaceIndex#linesOf`: the type's own text with every direct
+  member reduced to its header, so a member-body edit keeps the section clean
+  and a signature, member-set, field or property change dirties it. A
+  line-anchored link is cited by a `lines` key, hashed over the innermost
+  definitions covering the range (`coveringSymbolsOf`), else the whole file. Two
   exceptions take an unchanged section's key with no stored stamp. A directory
-  target (bd tea-rags-mcp-bwilt) is always baselined, dated by the newest file
-  added to or deleted from the directory. A surface or lines key (bd
-  tea-rags-mcp-bwilt.2) is decided by `stampDocSections` from the stamp of the
-  key it replaced — the symbol key of the same definition, the file key of the
-  same file: stamped clean there → current hash, the ack survives; dirty, a
-  sentinel or none → baselined. Either way the section's other stamps and acks
-  carry over, so a new key kind needs no second table wipe. A directory key's
-  hash is a membership hash over the whole file map, so
+  key (bd tea-rags-mcp-bwilt) is always baselined, dated by the newest file
+  added to or deleted from the directory. A surface or lines key is decided by
+  `stampDocSections` from the section's stamp of the key it replaced — the
+  symbol key of the same definition, the file key of the same file — three ways:
+  that stamp equals the replaced key's current hash → stamped current, the ack
+  survives; it differs or is a sentinel → baselined; there is none → baselined.
+  The section's other stamps and acks carry over, so a new key kind needs a
+  revision bump and no second table wipe.
+
+  A directory key's hash is a membership hash over the whole file map, so
   `DocTargetHashes#refreshDirectories` recomputes it only when the map is
   complete (`fileContentHashesComplete` or `runCoversCorpus`), and
   `DocReferenceBuilder#onCollectionComplete` calls it before the fresh early
   return; a partial incremental map would read missing files as deletions and
-  flap every directory key. Snapshots of directory and surface hashes are
-  written on ABSENCE from `cg_doc_target_snapshots`, not on the hash moving
-  (`DocTargetHashes#backfillSnapshots` on a complete map), and always before the
-  hashes, which go before the stamps: a crash leaves a collectable orphan, never
-  a stamped hash with no snapshot. `collectUncitedDocTargets` runs last, on a
-  complete map only, on the built and the fresh path; a partial map or a thrown
-  write never reaches it, because a key the partial run could not judge would
-  read as uncited.
+  flap every directory key. The directory and surface hashes keep the lines they
+  hash in `cg_doc_target_snapshots`, keyed by hash, so `review_docs` can diff
+  the stamped lines against the current ones. A snapshot is written on its
+  hash's ABSENCE from the table, not on the hash moving
+  (`DocTargetHashes#backfillSnapshots` on a complete map), and in a fixed order:
+  snapshots, then target hashes, then stamps — a crash leaves a collectable
+  orphan, never a stamped hash with no snapshot. `collectUncitedDocTargets`
+  (uncited target hashes, and snapshots neither a stamp nor a target hash
+  references) runs last, on a complete map only, on the built and the fresh
+  path; a partial map or a thrown write never reaches it, because a key the
+  partial run could not judge would read as uncited.
 
 - **Co-change counts per author burst, never per session union.** A bundle is
   one commit; `bundleCochangeCommits` tags it with its burst (one author

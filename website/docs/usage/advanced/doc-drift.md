@@ -87,6 +87,15 @@ directly in the directory. Its hash is recomputed only when the run carries the
 complete file map of the corpus, so a run limited to part of the project leaves
 it unchanged instead of reading unseen files as deletions.
 
+A mention of a class, interface, enum, type alias or module stamps a **surface
+target** (`kind: "surface"`, with `symbolId`): the type's own text with each
+direct member reduced to its header. A changed signature, an added or removed
+member, a field or a property makes the section dirty with
+`cause: "member surface changed"`; an edit inside a member's body does not. A
+link to a file with a line anchor (`#L10-L20`, `#L10`) stamps a **lines target**
+(`kind: "lines"`, with `startLine` and `endLine`), hashed over the innermost
+definitions covering those lines, or over the whole file when none covers them.
+
 ### `review_docs`
 
 Lists stored doc drift from the codegraph, one page per kind:
@@ -108,6 +117,13 @@ Lists stored doc drift from the codegraph, one page per kind:
 Each kind returns `{ rows, total, truncated }`. When `truncated` is true,
 `nextOffset` is the `offset` of the next page for that kind. Paging one kind
 does not require re-reading the others: pass `kinds` to fetch just the one.
+
+A changed directory or surface target carries a `diff` of what moved since the
+section was stamped: `added`, `removed` and `changed` lists (file and
+declaration names for a directory; member headers and type lines for a
+surface), each capped at 20 entries, with `truncated: true` when one was cut.
+`diff` is absent when either side's snapshot is missing, and file, symbol and
+lines targets never carry it.
 
 **Archive docs** are plans, specs and benchmark records that describe a past
 state on purpose. They are left out unless `includeArchive: true`. The built-in
