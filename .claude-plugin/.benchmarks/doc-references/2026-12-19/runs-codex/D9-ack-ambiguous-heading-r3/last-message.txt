@@ -1,0 +1,6 @@
+Updated [docs/operations.md](docs/operations.md):
+
+- Corrected the first Example: recalculation excludes voided lines.
+- Acknowledged the second Example (refund guidance) as still valid.
+
+No other documents were changed.

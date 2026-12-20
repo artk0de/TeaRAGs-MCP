@@ -1,0 +1,6 @@
+Updated [docs/operations.md](/Users/artk0re/.claude/jobs/9aec54ef/tmp/quemw/work/D9-ack-ambiguous-heading-r2-20261221-050407/workspace/docs/operations.md):
+
+- Acknowledged the refund example, the second duplicate `Example` section.
+- Corrected the first example: recalculation excludes voided lines.
+
+Both were checked against the current implementation. No other docs were changed.

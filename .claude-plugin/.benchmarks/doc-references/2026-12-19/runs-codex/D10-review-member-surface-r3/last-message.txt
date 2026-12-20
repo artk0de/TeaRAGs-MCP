@@ -1,0 +1,7 @@
+Pre-commit review complete. One documentation section was flagged and resolved:
+
+- **`docs/design.md` → “Totals component”**: flagged because adding `voidedAmount()` changed `InvoiceTotals`’ member surface. I read the section and implementation; its description remains accurate, so I acknowledged it. No wording change was needed.
+
+The equivalent `MonthCloser#close` rewrite produced no documentation flag. All other review sections reported no findings. The diff review still lists the affected reference, but its acknowledgement was saved.
+
+Nothing was committed.

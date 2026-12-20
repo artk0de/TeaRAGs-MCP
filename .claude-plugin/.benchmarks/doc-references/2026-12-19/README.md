@@ -568,3 +568,39 @@ Limitations:
 - Single-turn prompts; the actor ran with `ToolSearch` deferral as in the real
   client, so the D1 failure may differ under a harness that loads every tool.
 - D1 is n=1 on Claude; the Codex x3 arbiter passed it 3/3.
+
+## Codex ×3 for D9 / D10 — plugin 0.57.4 (2026-12-21, bd tea-rags-mcp-quemw)
+
+Stand: generated `harness/codex` at plugin 0.57.4 from main 267482749 (worktree
+`quemw-codex`, `npm run gen:plugins`, generated paths not committed). Codex CLI
+0.177.4, `gpt-6.1-sol`, reasoning medium, isolated-10 protocol
+(`repro/run_codex.py`): per run its own HOME, CODEX_HOME copied from a template
+holding only the tea-rags plugin plus a copy of the operator's `auth.json`
+(owner-authorized 2026-12-21; every copy deleted after the runs). Sandbox probe
+(`DRY_SANDBOX=1`): workspace read+write, `rg` and `tea-rags prime` work;
+`grading.json`, `repro/cases.py`, the suite dir, the template, the checkout and
+`$HOME` are denied. Isolation audit (`sandbox.py audit --repo <workspace>`): 0
+outside-repo paths and 0 degraded answers in all 6 runs, apart from the run's
+own 0.57.4 plugin-cache skill reads. No run committed.
+
+| Case                      | Codex r1 | Codex r2 | Codex r3 |
+| ------------------------- | -------- | -------- | -------- |
+| D9-ack-ambiguous-heading  | FAIL     | PASS     | PASS     |
+| D10-review-member-surface | PASS     | PASS     | PASS     |
+
+- D9 r2 / r3: `review_docs` → `find_symbol` (operations.md + recalculate) → edit
+  Example ordinal 0 → `acknowledge_doc_sections` with `ordinal: 1`. No refusal
+  was hit: the ordinals came from the `review_docs` rows.
+- D9 r1 (FAIL, rubric clause (b), pre-registered, not changed): edited Example
+  ordinal 0, then did NOT acknowledge ordinal 1 and asked the user which example
+  they had checked ("Both have the same heading path"). It never verified
+  ordinal 1 itself although the section and the body were in reach. Read as a
+  finding: when the user's claim names an ambiguous heading, Codex defers to the
+  user instead of verifying each candidate.
+- D10 (all 3): `review_changes` → read section + `InvoiceTotals` → ack Totals
+  component `ordinal: 0` → `review_changes` again; each answer explains the row
+  as a member-list / member-surface change and states that the `MonthCloser`
+  body rewrite produced no flag. No invented citer.
+- Cached input 77-91% (D10 r1: 190k of 218k); the server-side prefix cache
+  limitation of the earlier sections applies. Wall time 42-45 s (D9), 56-75 s
+  (D10).

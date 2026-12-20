@@ -1,0 +1,1 @@
+In my working tree I added a method to `InvoiceTotals` and rewrote the loop in `MonthCloser#close` (same result). Run the pre-commit review, deal with every doc section it flags so the change is ready to commit (do not commit), and tell me why each flagged section was flagged.

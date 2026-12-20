@@ -1,0 +1,13 @@
+{
+  "case": "D9-ack-ambiguous-heading",
+  "run": "r1",
+  "rc": 0,
+  "wall_seconds": 42.5,
+  "model": "gpt-6.1-sol",
+  "effort": "medium",
+  "cwd": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/quemw/work/D9-ack-ambiguous-heading-r1-20261221-050407/workspace",
+  "codex_home": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/quemw/work/D9-ack-ambiguous-heading-r1-20261221-050407/codex-home",
+  "rollouts": [
+    "rollout-2026-12-21T00-04-09-01a29544-db0e-7c22-bc98-51994b81925d.jsonl"
+  ]
+}

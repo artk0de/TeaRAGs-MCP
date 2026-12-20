@@ -1,0 +1,6 @@
+Pre-commit review completed; nothing committed.
+
+- [Totals component](docs/design.md:3) was flagged because adding `InvoiceTotals#voidedAmount` changed the cited class’s member surface. I read the section and implementation: the description remains accurate, so I acknowledged it without changing the prose.
+- “Closing a month” wasn’t flagged by the equivalent loop rewrite.
+
+No other findings or whitespace issues were reported. The acknowledgement succeeded; the diff review still lists the section as an affected reference.

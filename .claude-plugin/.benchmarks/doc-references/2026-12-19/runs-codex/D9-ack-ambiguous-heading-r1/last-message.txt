@@ -1,0 +1,3 @@
+Corrected the first `Example` in [docs/operations.md](docs/operations.md): totals exclude voided lines.
+
+Acknowledgment is pending your clarification: did you check the first example or the second, about recomputing after a refund? Both have the same heading path.

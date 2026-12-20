@@ -1,0 +1,13 @@
+{
+  "case": "D10-review-member-surface",
+  "run": "r3",
+  "rc": 0,
+  "wall_seconds": 55.6,
+  "model": "gpt-6.1-sol",
+  "effort": "medium",
+  "cwd": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/quemw/work/D10-review-member-surface-r3-20261221-050451/workspace",
+  "codex_home": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/quemw/work/D10-review-member-surface-r3-20261221-050451/codex-home",
+  "rollouts": [
+    "rollout-2026-12-21T00-04-54-01a29545-898b-7902-9b06-3bb8fade87a7.jsonl"
+  ]
+}

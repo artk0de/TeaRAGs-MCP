@@ -1,0 +1,6 @@
+Pre-commit review completed; nothing committed.
+
+- [Totals component](docs/design.md:3) was flagged because adding `InvoiceTotals#voidedAmount` changed the cited class’s member list. Its description remains accurate, so I read the section and implementation, then acknowledged it. No text edit was needed.
+- The `MonthCloser#close` loop rewrite produced no documentation flag.
+
+No other review findings; `git diff --check` passed. The repeated review still lists the affected section, but its acknowledgement succeeded.

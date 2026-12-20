@@ -1,0 +1,26 @@
+diff --git a/src/billing/closer.ts b/src/billing/closer.ts
+index 112c0dc..08d2067 100644
+--- a/src/billing/closer.ts
++++ b/src/billing/closer.ts
+@@ -1,5 +1,7 @@
+ export class MonthCloser {
+   close(invoices: Invoice[]): number {
+-    return invoices.map((i) => new InvoiceTotals(i.lines).recalculate()).reduce((a, b) => a + b, 0);
++    let sum = 0;
++    for (const i of invoices) sum += new InvoiceTotals(i.lines).recalculate();
++    return sum;
+   }
+ }
+diff --git a/src/billing/totals.ts b/src/billing/totals.ts
+index 85ca355..85958df 100644
+--- a/src/billing/totals.ts
++++ b/src/billing/totals.ts
+@@ -8,4 +8,8 @@ export class InvoiceTotals {
+   subtotal(): number {
+     return this.lines.reduce((acc, l) => acc + l.amount, 0);
+   }
++
++  voidedAmount(): number {
++    return this.lines.filter((l) => l.voided).reduce((acc, l) => acc + l.amount * l.qty, 0);
++  }
+ }
