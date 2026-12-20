@@ -160,6 +160,40 @@ describe("oracleSurfaceOf", () => {
   });
 });
 
+describe("oracleSurfaceOf — an empty Ruby body has no body field", () => {
+  const rubyOracle = (text: string): string[] | undefined => oracleSurfaceOf(deps, "src/svc.rb", text, "Svc")?.lines;
+
+  it("ignores `class Base; end` against `class Base` + newline + `end`", () => {
+    const inline = "class Svc\n  class Base; end\n  def keep(a)\n    a\n  end\nend\n";
+    const multiline = "class Svc\n  class Base\n  end\n  def keep(a)\n    a\n  end\nend\n";
+    expect(rubyOracle(multiline)).toEqual(rubyOracle(inline));
+  });
+
+  it("ignores `def close` + newline + `end` against `def close; end`", () => {
+    const multiline = "class Svc\n  def close\n  end\nend\n";
+    const inline = "class Svc\n  def close; end\nend\n";
+    expect(rubyOracle(inline)).toEqual(rubyOracle(multiline));
+  });
+
+  it("ignores an empty method gaining a body line", () => {
+    const empty = "class Svc\n  def title\n  end\nend\n";
+    const filled = "class Svc\n  def title\n    @title\n  end\nend\n";
+    expect(rubyOracle(filled)).toEqual(rubyOracle(empty));
+  });
+
+  it("sees a parameter added to an empty method", () => {
+    const base = "class Svc\n  def close; end\nend\n";
+    const changed = "class Svc\n  def close(x); end\nend\n";
+    expect(rubyOracle(changed)).not.toEqual(rubyOracle(base));
+  });
+
+  it("sees a new empty method added to the class", () => {
+    const base = "class Svc\n  def close; end\nend\n";
+    const added = "class Svc\n  def close; end\n  def extra; end\nend\n";
+    expect(rubyOracle(added)).not.toEqual(rubyOracle(base));
+  });
+});
+
 describe("typeKeysOfTree", () => {
   it("lists every type-kind definition of the tracked code files", () => {
     const repo = mkdtempSync(join(TMP_BASE, "doc-surface-keys-"));

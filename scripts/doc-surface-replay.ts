@@ -221,6 +221,23 @@ function commentRanges(node: Parser.SyntaxNode): [number, number][] {
   return ranges;
 }
 
+/**
+ * Ruby gives an empty class/module/method no `body` field, so its header runs
+ * to the node end. The closing `end` keyword and the `;` separators are layout,
+ * never surface: `class A; end`, `class A` + `end`, and `def f` + a body all
+ * share one header. Brace languages carry neither token, so they are left alone.
+ */
+function rubyLayoutRanges(relPath: string, node: Parser.SyntaxNode): [number, number][] {
+  if (!relPath.endsWith(".rb")) return [];
+  const ranges: [number, number][] = [];
+  for (const child of node.children) {
+    if (child.type === ";") ranges.push([child.startIndex, child.endIndex]);
+  }
+  const last = node.children[node.children.length - 1];
+  if (last?.type === "end") ranges.push([last.startIndex, last.endIndex]);
+  return ranges;
+}
+
 function lineOffsets(text: string): number[] {
   const offsets = [0];
   for (let index = 0; index < text.length; index++) if (text[index] === "\n") offsets.push(index + 1);
@@ -301,7 +318,10 @@ export function oracleSurfaceOf(
       continue;
     }
     if (!coversType(node)) memberSpans.push([node.startIndex, node.endIndex]);
-    const header = keptText(text, node.startIndex, headerEnd(node), commentRanges(node));
+    const header = keptText(text, node.startIndex, headerEnd(node), [
+      ...commentRanges(node),
+      ...rubyLayoutRanges(relPath, node),
+    ]);
     lines.push(["m", key, collapse(header)].join(SEPARATOR));
   }
 
