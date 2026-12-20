@@ -13,20 +13,49 @@
  *   - directory target: `directory\u0000<relPath>` (bd tea-rags-mcp-bwilt) —
  *     the directory's direct-level membership (`directory-membership.ts`).
  *     `relPath` is never empty and carries no trailing slash.
+ *   - surface target: `surface\u0000<relPath>\u0000<symbolId>` (bd
+ *     tea-rags-mcp-bwilt.2) — a type-like definition's surface: its own header
+ *     plus the headers of its direct members, not their bodies.
+ *   - lines target: `lines\u0000<relPath>\u0000<start>-<end>` (bd
+ *     tea-rags-mcp-bwilt.2) — a line-anchored link (`#L40`, `#L40-58`); a
+ *     single line encodes as `40-40`. Both ends are 1-based and `end >= start`.
  *
  * `relPath` is project-relative POSIX. Stable: the key is a pure function of
- * the target, never of a line range, so a line shift keeps every key.
+ * the target. Only a lines key names a line range, and that range is the doc's
+ * literal anchor, so it stays stable while the doc text is unchanged; every
+ * other key keeps through a line shift.
  */
 
 /** What a target key names. */
 export type DocDriftTarget =
   | { kind: "symbol"; relPath: string; symbolId: string }
   | { kind: "file"; relPath: string }
-  | { kind: "directory"; relPath: string };
+  | { kind: "directory"; relPath: string }
+  | { kind: "surface"; relPath: string; symbolId: string }
+  | { kind: "lines"; relPath: string; startLine: number; endLine: number };
 
 const SEPARATOR = "\u0000";
 
-/** The stable key of `target`. Throws on an empty or slash-terminated directory path — a caller bug. */
+/** Canonical decimal ends only — no leading zero — so a decoded key re-encodes to itself. */
+const LINE_RANGE_PATTERN = /^([1-9]\d*)-([1-9]\d*)$/u;
+
+function isValidLineRange(startLine: number, endLine: number): boolean {
+  return Number.isInteger(startLine) && Number.isInteger(endLine) && startLine >= 1 && endLine >= startLine;
+}
+
+/** `<start>-<end>` of a lines key; `null` when it is not a valid 1-based, ordered range. */
+function decodeLineRange(range: string): { startLine: number; endLine: number } | null {
+  const match = LINE_RANGE_PATTERN.exec(range);
+  if (!match) return null;
+  const startLine = Number(match[1]);
+  const endLine = Number(match[2]);
+  return isValidLineRange(startLine, endLine) ? { startLine, endLine } : null;
+}
+
+/**
+ * The stable key of `target`. Throws on an empty or slash-terminated directory
+ * path, and on a lines range below 1, inverted or fractional — caller bugs.
+ */
 export function encodeDocTargetKey(target: DocDriftTarget): string {
   switch (target.kind) {
     case "symbol":
@@ -39,6 +68,15 @@ export function encodeDocTargetKey(target: DocDriftTarget): string {
         throw new Error(`directory target key: relPath must not end in a trailing slash: ${target.relPath}`);
       }
       return ["directory", target.relPath].join(SEPARATOR);
+    case "surface":
+      return ["surface", target.relPath, target.symbolId].join(SEPARATOR);
+    case "lines":
+      if (!isValidLineRange(target.startLine, target.endLine)) {
+        throw new Error(
+          `lines target key: range must be 1-based integers with end >= start: ${target.startLine}-${target.endLine}`,
+        );
+      }
+      return ["lines", target.relPath, `${target.startLine}-${target.endLine}`].join(SEPARATOR);
   }
 }
 
@@ -51,6 +89,13 @@ export function decodeDocTargetKey(key: string): DocDriftTarget | null {
   }
   if (parts[0] === "symbol" && parts.length === 3 && parts[1] !== "" && parts[2] !== "") {
     return { kind: "symbol", relPath: parts[1], symbolId: parts[2] };
+  }
+  if (parts[0] === "surface" && parts.length === 3 && parts[1] !== "" && parts[2] !== "") {
+    return { kind: "surface", relPath: parts[1], symbolId: parts[2] };
+  }
+  if (parts[0] === "lines" && parts.length === 3 && parts[1] !== "") {
+    const range = decodeLineRange(parts[2]);
+    return range ? { kind: "lines", relPath: parts[1], ...range } : null;
   }
   return null;
 }

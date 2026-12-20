@@ -313,6 +313,40 @@ describe("DocDriftQuery (bd tea-rags-mcp-ltqx3)", () => {
 
     expect(report.dirty?.rows.find((r) => r.docRelPath === doc)).toMatchObject({ startLine: 3, endLine: 7 });
   });
+
+  it("reports changed surface and lines targets under their own kinds (bd tea-rags-mcp-bwilt.2)", async () => {
+    const surfaceKey = encodeDocTargetKey({ kind: "surface", relPath: "src/foo.ts", symbolId: "Foo" });
+    const linesKey = encodeDocTargetKey({ kind: "lines", relPath: "src/x.ts", startLine: 40, endLine: 58 });
+    const doc = "docs/shapes.md";
+    await db.replaceDocReferenceFiles([
+      {
+        file: { relPath: doc, contentHash: "s" },
+        edges: [edge(doc, ["Shapes"], 1, 5, { symbolId: "Foo", relPath: "src/foo.ts" })],
+        broken: [],
+        sectionStamps: [
+          stamp(doc, ["Shapes"], 0, surfaceKey, "old-surface"),
+          stamp(doc, ["Shapes"], 0, linesKey, "old-lines"),
+        ],
+      },
+    ]);
+    await db.replaceDocTargetHashes(
+      [
+        { targetKey: surfaceKey, targetHash: "new-surface" },
+        { targetKey: linesKey, targetHash: "new-lines" },
+      ],
+      [],
+    );
+
+    const report = await query.reviewDocs({ ...addr, kinds: ["dirty"] });
+
+    expect(report.dirty?.rows.find((r) => r.docRelPath === doc)?.changedTargets).toEqual(
+      expect.arrayContaining([
+        { kind: "surface", relPath: "src/foo.ts", symbolId: "Foo" },
+        { kind: "lines", relPath: "src/x.ts", startLine: 40, endLine: 58 },
+      ]),
+    );
+    expect(report.dirty?.rows.find((r) => r.docRelPath === doc)?.changedTargets).toHaveLength(2);
+  });
 });
 
 describe("DocDriftQuery — a docs child without a graph (bd tea-rags-mcp-8q6st)", () => {

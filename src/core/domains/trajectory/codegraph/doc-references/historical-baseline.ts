@@ -17,6 +17,7 @@
  */
 import type { DocCommit, DocHistory } from "../../../../contracts/types/doc-history.js";
 import { historicalFirstStamp } from "./historical-stamp.js";
+import type { DocDriftTarget } from "./target-key.js";
 
 /** One cited target of a section that has no stored stamp. */
 export interface FirstStampCandidate {
@@ -29,8 +30,10 @@ export interface FirstStampCandidate {
    * What the key names. A directory is dated by its membership history
    * (`DocHistory#lastMembershipChangeByDirectory`), a symbol or file by its
    * file's newest commit. Absent → symbol or file, as before directory targets.
+   * A surface or lines target is dated like a symbol or file: by its file's
+   * newest commit, narrowed by `symbolRanges` when the caller supplies them.
    */
-  targetKind?: "symbol" | "file" | "directory";
+  targetKind?: DocDriftTarget["kind"];
   targetRelPath: string;
   /** A symbol target's 1-based inclusive definition ranges; absent for a file target. */
   symbolRanges?: readonly { startLine: number; endLine: number }[];

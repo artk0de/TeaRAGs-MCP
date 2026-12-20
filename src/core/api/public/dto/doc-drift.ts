@@ -60,12 +60,18 @@ export interface DocDriftSection {
  * `uncommitted`) and the two dates (`YYYY-MM-DD`, UTC). A `directory` target
  * (a cited directory, `relPath` without a trailing slash) always carries
  * `cause: "directory membership changed"` — a file or type declaration was
- * added to it or removed from it (bd tea-rags-mcp-bwilt).
+ * added to it or removed from it (bd tea-rags-mcp-bwilt). A `surface` target
+ * (a type-like definition's own header plus its direct members' headers)
+ * carries `symbolId`; a `lines` target (a line-anchored link) carries the
+ * anchored `startLine`/`endLine` (bd tea-rags-mcp-bwilt.2).
  */
 export interface DocDriftChangedTarget {
-  kind: "symbol" | "file" | "directory";
+  kind: "symbol" | "file" | "directory" | "surface" | "lines";
   relPath: string;
   symbolId?: string;
+  /** A `lines` target's 1-based inclusive anchored range. */
+  startLine?: number;
+  endLine?: number;
   cause?: "target changed after section was written" | "directory membership changed";
   targetCommit?: string;
   /** Absent when the target change is uncommitted. */

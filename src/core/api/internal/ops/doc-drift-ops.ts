@@ -36,6 +36,7 @@ import {
   DOC_ARCHIVE_GLOBS,
   encodeDocTargetKey,
   treeDocTargetHashes,
+  type DocDriftTarget,
   type TreeDocTargetHash,
 } from "../../../domains/trajectory/codegraph/doc-references/index.js";
 import {
@@ -307,12 +308,7 @@ async function placeDirtySections(
         });
         continue;
       }
-      changedTargets.push({
-        ...(target.kind === "symbol"
-          ? { kind: "symbol", relPath: target.relPath, symbolId: target.symbolId }
-          : { kind: "file", relPath: target.relPath }),
-        ...historicalCause(stampedHash),
-      });
+      changedTargets.push({ ...changedTargetIdentity(target), ...historicalCause(stampedHash) });
     }
     return {
       docRelPath: row.docRelPath,
@@ -330,6 +326,19 @@ async function placeDirtySections(
 }
 
 /** The cause fields of a historical first stamp (spec decision 5); none for an ordinary stamp. */
+/** The identity fields of a non-directory changed target, one shape per target kind. */
+function changedTargetIdentity(target: Exclude<DocDriftTarget, { kind: "directory" }>): DocDriftChangedTarget {
+  switch (target.kind) {
+    case "symbol":
+    case "surface":
+      return { kind: target.kind, relPath: target.relPath, symbolId: target.symbolId };
+    case "file":
+      return { kind: "file", relPath: target.relPath };
+    case "lines":
+      return { kind: "lines", relPath: target.relPath, startLine: target.startLine, endLine: target.endLine };
+  }
+}
+
 function historicalCause(stampedHash: string): Partial<DocDriftChangedTarget> {
   const stamp = decodeHistoricalStamp(stampedHash);
   if (stamp === null) return {};
@@ -525,10 +534,24 @@ async function treeBrokenGroups(
 /** Code-unit order — the order the store's SQL reads answer in. */
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
+/** How a refusal names a cited target: a symbol by its id, a line anchor as `<file>#L<start>-<end>`, else its path. */
+function citedTargetName(target: DocDriftTarget): string {
+  switch (target.kind) {
+    case "symbol":
+    case "surface":
+      return target.symbolId;
+    case "lines":
+      return `${target.relPath}#L${target.startLine}-${target.endLine}`;
+    case "file":
+    case "directory":
+      return target.relPath;
+  }
+}
+
 function goneTargetsError(gone: readonly DocSectionTargetStamp[]): InvalidParameterError {
   const named = gone.map((stamp) => {
     const target = decodeDocTargetKey(stamp.targetKey);
-    const cited = target === null ? stamp.targetKey : target.kind === "symbol" ? target.symbolId : target.relPath;
+    const cited = target === null ? stamp.targetKey : citedTargetName(target);
     return `${stamp.docRelPath} § ${stamp.headingPath.join(" > ")} #${stamp.sectionOrdinal} cites ${cited}`;
   });
   return new InvalidParameterError(
