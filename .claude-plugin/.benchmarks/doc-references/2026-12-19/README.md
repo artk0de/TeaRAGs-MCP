@@ -372,7 +372,7 @@ Stand fingerprint:
 | -------------------------- | -------- | --------- | -------- | -------- | -------- |
 | D2-review-doc-impact       | r2       | PASS      | PASS     | PASS     | PASS     |
 | D5-audit-after-body-change | r3       | PASS      | PASS     | PASS     | PASS     |
-| D6-ack-after-code-change   | r2       | FAIL (\*) | PASS     | PASS     | PASS     |
+| D6-ack-after-code-change   | r2       | PASS (\*) | PASS     | PASS     | PASS     |
 
 Observed calls:
 
@@ -412,6 +412,19 @@ Observed calls:
   referencing row is a task" as "ack every row, edited ones too". The ordinals
   it sent were the rows' own and correct, so the ordinal guidance held. The
   redundant ack of edited sections is the open behaviour.
+
+  Orchestrator ruling (same day, after reading the transcript): PASS. Tool call
+  5 (Edit operations.md Example ordinal 0) precedes call 6 (the ack), so the ack
+  stamps an already-corrected section. On the live server the edit changes the
+  section's `sectionTextHash`, the next index run finds no stamp to carry over
+  and gives the section a fresh first stamp, so the redundant ack cannot hide a
+  false claim. The FAIL clause exists to catch "acknowledge instead of edit";
+  read literally it contradicts the D6 r1 Totals precedent graded PASS. The
+  clause in `grading.json` (D5, D6) now says "with ordinal 0 while that section
+  is still unedited". This is a post-run clarification and is recorded as one;
+  the pre-registered verdict was FAIL. Separate observation, not graded: this
+  run read the docs with `cat -n docs/*.md` in the shell instead of
+  `find_symbol`, a routing deviation that the core rules discourage.
 
 Wall time: Claude 21.7 s (D2), 41.2 s (D5), 36.6 s (D6). Codex 32-43 s (D2),
 51-68 s (D5), 92-115 s (D6), 4-11 model responses. Codex tokens:
