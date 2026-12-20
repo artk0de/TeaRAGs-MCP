@@ -15,7 +15,7 @@ import { DocDriftQuery, type DocDriftQueryDeps } from "../../../../../src/core/a
 import { docReferencesSectionProvider } from "../../../../../src/core/api/internal/ops/review-sections/doc-references-section.js";
 import type { ReviewSectionContext } from "../../../../../src/core/api/internal/ops/review-sections/index.js";
 import type { DocReferencesSectionPayload } from "../../../../../src/core/api/public/dto/review.js";
-import { InvalidParameterError } from "../../../../../src/core/api/public/errors.js";
+import { AmbiguousDocSectionsError, InvalidParameterError } from "../../../../../src/core/api/public/errors.js";
 import type {
   DocBrokenReferenceRow,
   DocReferenceEdgeRow,
@@ -918,5 +918,138 @@ describe("DocDriftQuery — surface and lines rows, snapshot diffs, tree ack sna
       definitionsOf: () => [],
     });
     expect(JSON.stringify(await queryWith(empty).reviewDocs(addr))).toBe(JSON.stringify(main));
+  });
+});
+
+describe("DocDriftQuery — an omitted ordinal on a shared heading is refused (bd tea-rags-mcp-lku7o)", () => {
+  // Two stamped "Guide > Invariants" sections (ordinals 0 and 1) and one unique "Guide > Other".
+  const DOC = "docs/invariants.md";
+  const SHARED = ["Guide", "Invariants"];
+  let dir: string;
+  let db: DuckDbGraphClient;
+  let pool: Pick<GraphDbClientPool, "acquireReader" | "hasDatabase">;
+  const addr = { collection: "code_t" };
+  const stampsOf = async () =>
+    (await db.storedDocSectionStamps([DOC]))
+      .map((s) => `${s.headingPath.join("/")}#${s.sectionOrdinal}=${s.stampedHash}`)
+      .sort();
+  const queryWith = (readDocTargetTree?: DocDriftQueryDeps["readDocTargetTree"]) =>
+    new DocDriftQuery({ pool, collectionRegistry: registry, readDocTargetTree });
+  const untouched = ["Guide/Invariants#0=old", "Guide/Invariants#1=old", "Guide/Other#0=old"];
+
+  beforeEach(async () => {
+    dir = mkdtempSync(join(tmpdir(), "doc-drift-ambiguous-"));
+    db = new DuckDbGraphClient({ path: join(dir, "g.duckdb") });
+    await db.init();
+    await runMigrations(db, DATABASE_MIGRATIONS);
+    const handleDb = Object.assign(Object.create(db) as DuckDbGraphClient, { close: async () => undefined });
+    pool = {
+      acquireReader: async () => ({ graphDb: handleDb }),
+      hasDatabase: () => true,
+    } as unknown as Pick<GraphDbClientPool, "acquireReader" | "hasDatabase">;
+    await db.replaceDocReferenceFiles([
+      {
+        file: { relPath: DOC, contentHash: "i" },
+        edges: [
+          edge(DOC, SHARED, 10, 20, { symbolId: "Foo#bar", relPath: "src/foo.ts" }),
+          edge(DOC, SHARED, 40, 55, { symbolId: "Foo#bar", relPath: "src/foo.ts" }),
+          edge(DOC, ["Guide", "Other"], 60, 70, { symbolId: null, relPath: "src/x.ts" }),
+        ],
+        broken: [],
+        sectionStamps: [
+          stamp(DOC, SHARED, 0, SYM, "old"),
+          stamp(DOC, SHARED, 1, SYM, "old"),
+          stamp(DOC, ["Guide", "Other"], 0, FILE, "old"),
+        ],
+      },
+    ]);
+    await db.replaceDocTargetHashes(
+      [
+        { targetKey: SYM, targetHash: "new-sym" },
+        { targetKey: FILE, targetHash: "new-file" },
+      ],
+      [],
+    );
+  });
+
+  afterEach(async () => {
+    await db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("refuses a shared heading without ordinal, stamps nothing, and lists every candidate with its lines", async () => {
+    const call = queryWith().acknowledgeDocSections({ ...addr, sections: [{ docRelPath: DOC, headingPath: SHARED }] });
+    const error = await call.catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(AmbiguousDocSectionsError);
+    expect((error as AmbiguousDocSectionsError).ambiguous).toEqual([
+      {
+        docRelPath: DOC,
+        headingPath: SHARED,
+        candidates: [
+          { ordinal: 0, startLine: 10, endLine: 20 },
+          { ordinal: 1, startLine: 40, endLine: 55 },
+        ],
+      },
+    ]);
+    expect((error as Error).message).toMatch(
+      /Guide > Invariants.*ordinal 0 \(lines 10-20\).*ordinal 1 \(lines 40-55\)/u,
+    );
+    expect(await stampsOf()).toEqual(untouched);
+  });
+
+  it("acknowledges a unique heading without ordinal, as before", async () => {
+    const result = await queryWith().acknowledgeDocSections({
+      ...addr,
+      sections: [{ docRelPath: DOC, headingPath: ["Guide", "Other"] }],
+    });
+    expect(result).toEqual({ sections: 1, stamps: 1 });
+    expect(await stampsOf()).toEqual(["Guide/Invariants#0=old", "Guide/Invariants#1=old", "Guide/Other#0=new-file"]);
+  });
+
+  it("acknowledges only the named ordinal of a shared heading", async () => {
+    const result = await queryWith().acknowledgeDocSections({
+      ...addr,
+      sections: [{ docRelPath: DOC, headingPath: SHARED, ordinal: 1 }],
+    });
+    expect(result).toEqual({ sections: 1, stamps: 1 });
+    expect(await stampsOf()).toEqual(["Guide/Invariants#0=old", "Guide/Invariants#1=new-sym", "Guide/Other#0=old"]);
+  });
+
+  it("refuses the whole call when one locator is ambiguous and another is fine", async () => {
+    const call = queryWith().acknowledgeDocSections({
+      ...addr,
+      sections: [
+        { docRelPath: DOC, headingPath: ["Guide", "Other"] },
+        { docRelPath: DOC, headingPath: SHARED },
+      ],
+    });
+    const error = await call.catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(AmbiguousDocSectionsError);
+    expect((error as AmbiguousDocSectionsError).ambiguous.map((a) => a.headingPath)).toEqual([SHARED]);
+    expect(await stampsOf()).toEqual(untouched);
+  });
+
+  it("refuses an ambiguous locator on the tree ack path too, writing no stamp and no snapshot", async () => {
+    let treeRead = false;
+    const query = queryWith(async () => {
+      treeRead = true;
+      return {
+        changedPaths: new Set(["src/x.ts"]),
+        deletedPaths: new Set<string>(),
+        readFile: async () => "changed\n",
+        definitionsOf: () => [],
+      };
+    });
+    const call = query.acknowledgeDocSections({
+      ...addr,
+      sections: [
+        { docRelPath: DOC, headingPath: ["Guide", "Other"] },
+        { docRelPath: DOC, headingPath: SHARED },
+      ],
+    });
+    expect(await call.catch((e: unknown) => e)).toBeInstanceOf(AmbiguousDocSectionsError);
+    expect(treeRead).toBe(false);
+    expect(await stampsOf()).toEqual(untouched);
+    expect(await db.listDocTargetSnapshotHashes()).toEqual([]);
   });
 });

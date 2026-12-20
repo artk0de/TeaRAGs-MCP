@@ -56,7 +56,9 @@ const AcknowledgeDocSectionsInputSchema = z.object({
           .int()
           .min(0)
           .optional()
-          .describe("From review_docs or review_changes docReferences row; omitted = every same-heading section."),
+          .describe(
+            "From review_docs or review_changes docReferences row; omit only on a unique heading — shared one refuses, listing ordinals.",
+          ),
       }),
     )
     .min(1)

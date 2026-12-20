@@ -130,10 +130,13 @@ still holds, mark it current:
 }
 ```
 
-Pass `docRelPath`, `headingPath` and `ordinal` from a `review_docs` dirty row;
-an omitted `ordinal` acknowledges every section with that heading path. The
-call re-stamps each section with the targets' current hashes and returns
-`{ sections, stamps }`. An unknown section refuses the whole call.
+Pass `docRelPath`, `headingPath` and `ordinal` from a `review_docs` dirty row.
+`ordinal` may be omitted only when the heading path names a single section; if
+several sections share it, the whole call is refused with
+`INPUT_AMBIGUOUS_DOC_SECTION`, and the error lists each candidate ordinal with
+its line range so you can read the right one and retry. The call re-stamps each
+section with the targets' current hashes and returns `{ sections, stamps }`. An
+unknown section also refuses the whole call. A refused call writes nothing.
 
 Editing a section also acknowledges it: when the section's own text changes on
 the next index run, every target it cites is stamped with its current hash. Fix

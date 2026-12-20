@@ -171,6 +171,7 @@ export type {
   // Doc drift audit (review_docs, acknowledge_doc_sections)
   AcknowledgeDocSectionsRequest,
   AcknowledgeDocSectionsResult,
+  AmbiguousDocSection,
   DocBrokenReferenceGroup,
   DocDriftChangedTarget,
   DocDriftKind,

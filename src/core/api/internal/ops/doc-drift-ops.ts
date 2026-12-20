@@ -51,6 +51,7 @@ import { resolvePhysicalCollection } from "../../../primitives/ids/index.js";
 import type {
   AcknowledgeDocSectionsRequest,
   AcknowledgeDocSectionsResult,
+  AmbiguousDocSection,
   DocDriftChangedTarget,
   DocDriftKind,
   DocDriftPage,
@@ -58,7 +59,7 @@ import type {
   DocDriftSection,
   ReviewDocsRequest,
 } from "../../public/dto/doc-drift.js";
-import { InvalidParameterError } from "../../public/errors.js";
+import { AmbiguousDocSectionsError, InvalidParameterError } from "../../public/errors.js";
 import { resolveIndexedWorkingTree, type IndexExistenceCheck } from "../collection-resolver.js";
 import { SubCollectionGraphOps } from "./sub-collection-graph-ops.js";
 
@@ -169,9 +170,10 @@ export class DocDriftQuery {
    * working tree has them (bd tea-rags-mcp-31pvm): a target the tree changed
    * is stamped with the hash the next index will compute from the tree, any
    * other with the index's. Every locator is checked against the stored
-   * stamps first; one naming no section, or a section citing a target the
-   * tree no longer holds, refuses the whole call, so a refused call writes
-   * nothing.
+   * stamps first; one naming no section, one omitting the ordinal of a
+   * heading path several stamped sections share (bd tea-rags-mcp-lku7o), or a
+   * section citing a target the tree no longer holds, refuses the whole call,
+   * so a refused call writes nothing.
    */
   async acknowledgeDocSections(req: AcknowledgeDocSectionsRequest): Promise<AcknowledgeDocSectionsResult> {
     const workingTree = await resolveIndexedWorkingTree(this.deps.collectionRegistry, req, this.deps.indexExists);
@@ -185,6 +187,8 @@ export class DocDriftQuery {
       const stamps = await graphDb.storedDocSectionStamps([...new Set(locators.map((l) => l.docRelPath))]);
       const unknown = locators.filter((locator) => !stamps.some((stamp) => locates(locator, stamp)));
       if (unknown.length > 0) throw unknownSectionsError(unknown);
+      const ambiguous = await ambiguousDocSections(graphDb, locators, stamps);
+      if (ambiguous.length > 0) throw new AmbiguousDocSectionsError(ambiguous);
       const acked = stamps.filter((stamp) => locators.some((locator) => locates(locator, stamp)));
       const tree = await this.deps.readDocTargetTree?.(workingTree, req.project);
       const { overrides, snapshots } =
@@ -424,7 +428,9 @@ function historicalCause(stampedHash: string): Partial<DocDriftChangedTarget> {
  * position among the heading's sections is the ordinal, else the first.
  */
 function sectionRange(
-  row: DirtyDocSectionRow,
+  row: Pick<DirtyDocSectionRow, "docRelPath" | "headingPath" | "sectionOrdinal"> & {
+    changedTargets: readonly { targetKey: string }[];
+  },
   edges: readonly DocReferenceEdgeRow[],
 ): { startLine: number; endLine: number } | undefined {
   const heading = JSON.stringify(row.headingPath);
@@ -650,6 +656,40 @@ function goneTargetsError(gone: readonly DocSectionTargetStamp[]): InvalidParame
     "sections",
     `the working tree no longer holds a cited target, nothing acknowledged — edit the section instead: ${named.join("; ")}`,
   );
+}
+
+/**
+ * The locators that omit the ordinal while their heading path names more than
+ * one stamped section (bd tea-rags-mcp-lku7o), each with every candidate
+ * ordinal placed by the doc's edges the way `review_docs` places a dirty row.
+ * Edges are read only when some locator is ambiguous.
+ */
+async function ambiguousDocSections(
+  graphDb: CollectionGraphHandle["graphDb"],
+  sections: readonly DocSectionLocator[],
+  stamps: readonly DocSectionTargetStamp[],
+): Promise<AmbiguousDocSection[]> {
+  const shared = sections.flatMap((locator) => {
+    if (locator.sectionOrdinal !== undefined) return [];
+    const byOrdinal = new Map<number, DocSectionTargetStamp[]>();
+    for (const stamp of stamps.filter((s) => locates(locator, s))) {
+      byOrdinal.set(stamp.sectionOrdinal, [...(byOrdinal.get(stamp.sectionOrdinal) ?? []), stamp]);
+    }
+    return byOrdinal.size > 1 ? [{ locator, byOrdinal }] : [];
+  });
+  if (shared.length === 0) return [];
+  const docRelPaths = [...new Set(shared.map(({ locator }) => locator.docRelPath))];
+  const edges = (await graphDb.docReferenceEdgesOf({ docRelPaths, limit: UNBOUNDED })).rows;
+  return shared.map(({ locator, byOrdinal }) => ({
+    docRelPath: locator.docRelPath,
+    headingPath: locator.headingPath,
+    candidates: [...byOrdinal.entries()]
+      .sort(([a], [b]) => a - b)
+      .map(([ordinal, cited]) => ({
+        ordinal,
+        ...(sectionRange({ ...locator, sectionOrdinal: ordinal, changedTargets: cited }, edges) ?? {}),
+      })),
+  }));
 }
 
 function locates(locator: DocSectionLocator, stamp: DocSectionTargetStamp): boolean {

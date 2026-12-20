@@ -118,3 +118,14 @@ export interface AcknowledgeDocSectionsResult {
   sections: number;
   stamps: number;
 }
+
+/**
+ * A locator without `ordinal` whose heading path names more than one stored
+ * section (bd tea-rags-mcp-lku7o): the sections it could mean, each with the
+ * ordinal to retry with and its line range when the doc's edges place it.
+ */
+export interface AmbiguousDocSection {
+  docRelPath: string;
+  headingPath: string[];
+  candidates: { ordinal: number; startLine?: number; endLine?: number }[];
+}

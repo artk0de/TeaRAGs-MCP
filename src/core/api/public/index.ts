@@ -153,6 +153,7 @@ export type {
   // Doc drift audit DTOs (review_docs, acknowledge_doc_sections)
   AcknowledgeDocSectionsRequest,
   AcknowledgeDocSectionsResult,
+  AmbiguousDocSection,
   DocDriftKind,
   DocDriftReport,
   ReviewDocsRequest,
@@ -194,6 +195,7 @@ export {
   SubmoduleNotIndexedError,
   InvalidDocumentMetadataSchemaError,
   DocumentMetadataSchemaViolationError,
+  AmbiguousDocSectionsError,
   UnknownArchitectureComponentError,
   UnknownRestructureComponentError,
   UnknownRestructureEdgeError,

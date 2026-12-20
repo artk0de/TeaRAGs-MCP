@@ -4,6 +4,7 @@
 
 import { CONTAINS_MIN_LITERAL_LENGTH } from "../../contracts/types/literal-match.js";
 import { TeaRagsError } from "../../primitives/errors/index.js";
+import type { AmbiguousDocSection } from "./dto/doc-drift.js";
 
 /**
  * Input validation error codes. Local strict union — used by InputValidationError
@@ -27,6 +28,7 @@ export type InputErrorCode =
   | "INPUT_PATH_IN_UNINDEXED_SUBMODULE"
   | "INPUT_INVALID_DOCUMENT_METADATA_SCHEMA"
   | "INPUT_DOCUMENT_METADATA_SCHEMA_VIOLATION"
+  | "INPUT_AMBIGUOUS_DOC_SECTION"
   | "INPUT_UNKNOWN_ARCHITECTURE_COMPONENT"
   | "INPUT_UNKNOWN_RESTRUCTURE_COMPONENT"
   | "INPUT_UNKNOWN_RESTRUCTURE_FILE"
@@ -463,6 +465,31 @@ export class DocumentMetadataSchemaViolationError extends InputValidationError {
       hint: "Fix the listed metadata fields and resend the whole batch. get_collection_info shows the collection schema.",
     });
     this.violations = violations;
+  }
+}
+
+/**
+ * Thrown by `acknowledge_doc_sections` when a section locator omits `ordinal`
+ * and its heading path names more than one stored section (bd
+ * tea-rags-mcp-lku7o). The call is all-or-nothing: nothing is stamped.
+ * `ambiguous` lists, per such locator, the candidate ordinals with their lines.
+ */
+export class AmbiguousDocSectionsError extends InputValidationError {
+  readonly ambiguous: AmbiguousDocSection[];
+
+  constructor(ambiguous: AmbiguousDocSection[]) {
+    const named = ambiguous.map(
+      (a) =>
+        `${a.docRelPath} § ${a.headingPath.join(" > ")}: ${a.candidates
+          .map((c) => `ordinal ${c.ordinal}${c.startLine === undefined ? "" : ` (lines ${c.startLine}-${c.endLine})`}`)
+          .join(", ")}`,
+    );
+    super({
+      code: "INPUT_AMBIGUOUS_DOC_SECTION",
+      message: `ambiguous doc sections, nothing acknowledged: ${named.join("; ")}`,
+      hint: "Read the candidate sections and resend the call with `ordinal` on each ambiguous locator.",
+    });
+    this.ambiguous = ambiguous;
   }
 }
 
