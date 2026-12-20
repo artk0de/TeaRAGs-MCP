@@ -41,7 +41,8 @@ export {
   type DocSectionReferenceEdge,
   type DocSectionReferences,
 } from "./section-references.js";
-export { docSectionTargets, stampDocSections, type DocSectionTargets } from "./section-stamps.js";
+export { docSectionOrdinals, docSectionTargets, stampDocSections, type DocSectionTargets } from "./section-stamps.js";
+export { directoryMembershipHash } from "./directory-membership.js";
 export {
   DocHistoricalBaseline,
   type DocHistoryBaselineStatus,
@@ -62,6 +63,12 @@ export {
   type DocTargetHashWrite,
 } from "./target-body-hash.js";
 export { decodeDocTargetKey, encodeDocTargetKey, type DocDriftTarget } from "./target-key.js";
+export {
+  treeDocTargetHashes,
+  type DocTargetTreeDelta,
+  type TreeDocTargetHash,
+  type TreeDocTargetHashesInput,
+} from "./tree-target-hashes.js";
 export {
   createDocReferenceHooks,
   DocReferenceBuilder,

@@ -371,6 +371,13 @@ export interface DocReferencingSectionRow {
   headingPath: string[];
   startLine: number;
   endLine: number;
+  /**
+   * The section's stored ordinal among the doc's sections with the same
+   * heading path — the `ordinal` `review_docs` rows carry and
+   * `acknowledge_doc_sections` takes (bd tea-rags-mcp-lg9o5). Absent when the
+   * doc's tree text is not the text the index stored.
+   */
+  ordinal?: number;
   /** The mention as the doc spells it. */
   mention: string;
   /** The referenced symbol id, or the referenced file for a link. */
@@ -399,6 +406,8 @@ export interface DocBrokenIntroducedRow {
   headingPath: string[];
   startLine: number;
   endLine: number;
+  /** The section's ordinal among same-heading sections, as its row was read (see {@link DocReferencingSectionRow.ordinal}). */
+  ordinal?: number;
   kind: DocReferenceKind;
   mention: string;
   cause: DocBrokenIntroducedCause;

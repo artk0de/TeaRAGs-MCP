@@ -274,7 +274,10 @@ const DAEMON_OP_COMMAND_DEFINITIONS: DaemonOpCommandDefinitions = {
   replaceDocTargetHashes: write(async (graphDb, p) => graphDb.replaceDocTargetHashes(p.rows, p.removedKeys)),
   // A write that answers with its outcome instead of the `null` ack: the
   // command reports how many sections and stamps it acknowledged.
-  acknowledgeDocSections: { access: "write", run: async (graphDb, p) => graphDb.acknowledgeDocSections(p.sections) },
+  acknowledgeDocSections: {
+    access: "write",
+    run: async (graphDb, p) => graphDb.acknowledgeDocSections(p.sections, p.targetHashOverrides),
+  },
   checkpoint: write(async (graphDb) => graphDb.checkpoint()),
   rebuildEdgeFileTargetIndex: write(async (graphDb) => graphDb.rebuildEdgeFileTargetIndex()),
   recordRunStats: write(async (graphDb, p) => graphDb.recordRunStats(p.rows)),

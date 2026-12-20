@@ -2083,8 +2083,15 @@ export interface CodegraphDocReferenceStore {
   replaceDocTargetHashes: (rows: readonly DocTargetHashRow[], removedKeys: readonly string[]) => Promise<void>;
   /** The current target hashes, all or of the named keys. */
   listDocTargetHashes: (keys?: readonly string[]) => Promise<DocTargetHashRow[]>;
-  /** Rewrite the named sections' stamps from the current target hashes. */
-  acknowledgeDocSections: (sections: readonly DocSectionLocator[]) => Promise<DocSectionAcknowledgement>;
+  /**
+   * Rewrite the named sections' stamps from the current target hashes; a key
+   * in `targetHashOverrides` is stamped with that hash instead (the working
+   * tree's, bd tea-rags-mcp-31pvm).
+   */
+  acknowledgeDocSections: (
+    sections: readonly DocSectionLocator[],
+    targetHashOverrides?: readonly DocTargetHashRow[],
+  ) => Promise<DocSectionAcknowledgement>;
   /** Sections with a stamp differing from its target's current hash; a target with no hash is not dirty. */
   listDirtyDocSections: (filter: DocDriftPageFilter) => Promise<DocReferencePage<DirtyDocSectionRow>>;
   /** Stored broken references grouped by doc; `total` counts docs. */

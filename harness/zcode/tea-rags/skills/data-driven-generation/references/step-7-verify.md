@@ -63,8 +63,9 @@ hallucinated name; the sweep only spends tokens. Verify what they miss:
      (`addedEdgeVerdicts`) → triage below.
    - **docReferences** — each `referencing` row (archive plans/specs already
      dropped) = a doc section citing code you changed: edit it in this change,
-     or `acknowledge_doc_sections` after checking it still holds.
-     `brokenIntroduced` → fix or remove the citation.
+     or `acknowledge_doc_sections` after checking it still holds, with the row's
+     `{docRelPath, headingPath, ordinal}` (review_docs rows carry `ordinal`
+     too). `brokenIntroduced` → fix or remove the citation.
    - **Pass** = ALL: (i) every architecture finding with `preExisting` not true
      and every `change.nonLocal` entry (= `change.introducedCount`) repaired per
      `repair/<family>.md`, or accepted false positive with QUOTED evidence

@@ -388,21 +388,30 @@ export class DuckDbDocReferenceStore implements CodegraphDocReferenceStore {
    * Rewrite each named section's stamps with its targets' current hashes, in
    * one transaction. A stamp whose target has no current hash keeps its stamp;
    * a locator naming no stamped section is reported `unknown`, not touched.
+   * A key in `targetHashOverrides` is stamped with its override, whatever the
+   * current hash (bd tea-rags-mcp-31pvm).
    */
-  async acknowledgeDocSections(sections: readonly DocSectionLocator[]): Promise<DocSectionAcknowledgement> {
+  async acknowledgeDocSections(
+    sections: readonly DocSectionLocator[],
+    targetHashOverrides: readonly DocTargetHashRow[] = [],
+  ): Promise<DocSectionAcknowledgement> {
     const outcome: DocSectionAcknowledgement = { sections: 0, stamps: 0, unknown: [] };
+    const overrides = new Map(targetHashOverrides.map((row) => [row.targetKey, row.targetHash]));
+    const overridden = [...overrides.keys()];
+    const notOverridden = overridden.length === 0 ? "" : ` AND s.target_key NOT IN (${placeholders(overridden)})`;
     await this.session.transaction(async () => {
       for (const locator of sections) {
         const ordinalScope = locator.sectionOrdinal === undefined ? "" : " AND s.section_ordinal = ?";
         const scope = `s.doc_rel_path = ? AND s.heading_path = ?${ordinalScope}`;
         const params: unknown[] = [locator.docRelPath, JSON.stringify(locator.headingPath)];
         if (locator.sectionOrdinal !== undefined) params.push(locator.sectionOrdinal);
+        const overriddenStamps = overridden.length === 0 ? "" : ` OR s.target_key IN (${placeholders(overridden)})`;
         const [found] = await this.session.queryAll<{ sections: number; stamps: number }>(
           `SELECT CAST(count(DISTINCT s.section_ordinal) AS INTEGER) AS sections,
-                  CAST(count(t.target_key) AS INTEGER) AS stamps
+                  CAST(count(CASE WHEN t.target_key IS NOT NULL${overriddenStamps} THEN 1 END) AS INTEGER) AS stamps
              FROM cg_doc_section_stamps s LEFT JOIN cg_doc_target_hashes t ON t.target_key = s.target_key
             WHERE ${scope}`,
-          params,
+          [...overridden, ...params],
         );
         if (Number(found?.sections ?? 0) === 0) {
           outcome.unknown.push(locator);
@@ -410,9 +419,15 @@ export class DuckDbDocReferenceStore implements CodegraphDocReferenceStore {
         }
         await this.session.run(
           `UPDATE cg_doc_section_stamps AS s SET stamped_hash = t.target_hash
-             FROM cg_doc_target_hashes AS t WHERE t.target_key = s.target_key AND ${scope}`,
-          params,
+             FROM cg_doc_target_hashes AS t WHERE t.target_key = s.target_key AND ${scope}${notOverridden}`,
+          [...params, ...overridden],
         );
+        for (const [targetKey, targetHash] of overrides) {
+          await this.session.run(
+            `UPDATE cg_doc_section_stamps AS s SET stamped_hash = ? WHERE s.target_key = ? AND ${scope}`,
+            [targetHash, targetKey, ...params],
+          );
+        }
         outcome.sections += Number(found?.sections ?? 0);
         outcome.stamps += Number(found?.stamps ?? 0);
       }

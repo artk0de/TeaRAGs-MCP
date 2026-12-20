@@ -163,6 +163,7 @@ export {
   extractFileInMemory,
   type InMemoryExtractionContext,
   type InMemoryExtractionDeps,
+  symbolDefinitionsOf,
 } from "./symbols/index.js";
 export { buildCodegraphExclusionFilter } from "./exclusion/index.js";
 export type { CodegraphExclusionOptions } from "./exclusion/index.js";

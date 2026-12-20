@@ -46,6 +46,21 @@ const sectionId = (headingPath: readonly string[], sectionOrdinal: number): stri
   `${JSON.stringify(headingPath)}\u0000${sectionOrdinal}`;
 
 /**
+ * Each section's ordinal among the doc's sections with the same heading path,
+ * in doc order — the section identity a stamp carries. The one rule: stamping
+ * and every reader that names a section's ordinal go through it.
+ */
+export function docSectionOrdinals(sections: readonly Pick<DocSection, "headingPath">[]): number[] {
+  const seen = new Map<string, number>();
+  return sections.map((section) => {
+    const headingKey = JSON.stringify(section.headingPath);
+    const ordinal = seen.get(headingKey) ?? 0;
+    seen.set(headingKey, ordinal + 1);
+    return ordinal;
+  });
+}
+
+/**
  * A doc's sections, in doc order, with their accepted edges → the stamping
  * input: the ordinal among same-heading sections, the text hash, and the cited
  * drift targets. A symbol edge cites its definition; a directory link edge
@@ -56,11 +71,9 @@ export function docSectionTargets(
   sections: readonly { section: DocSection; edges: readonly DocSectionReferenceEdge[] }[],
   isFileTarget: (relPath: string) => boolean,
 ): DocSectionTargets[] {
-  const seen = new Map<string, number>();
-  return sections.map(({ section, edges }) => {
-    const headingKey = JSON.stringify(section.headingPath);
-    const sectionOrdinal = seen.get(headingKey) ?? 0;
-    seen.set(headingKey, sectionOrdinal + 1);
+  const ordinals = docSectionOrdinals(sections.map(({ section }) => section));
+  return sections.map(({ section, edges }, at) => {
+    const sectionOrdinal = ordinals[at] ?? 0;
     const targetKeys: string[] = [];
     for (const edge of edges) {
       if (edge.targetSymbolId !== null) {

@@ -218,7 +218,8 @@ Default false; rank_chunks default true (analytics — false to include code).
   out unless includeArchive. Page a kind with `truncated: true` from its
   `nextOffset`, never `offset + limit` (budget-trimmed pages). Read the section
   against its targets, then edit the doc (an edit re-stamps it) or call
-  acknowledge_doc_sections with the same {docRelPath, headingPath, ordinal}; one
+  acknowledge_doc_sections with the same {docRelPath, headingPath, ordinal}
+  (review_docs and review_changes docReferences rows both carry ordinal); one
   unknown section refuses the whole call, nothing written. A docs sub-collection
   answers `empty {reason: notBuilt, inCollection: main}`.
 

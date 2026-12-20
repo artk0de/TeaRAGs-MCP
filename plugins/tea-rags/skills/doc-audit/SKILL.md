@@ -60,8 +60,9 @@ target bodies; it claims "section still holds".
      acknowledge_doc_sections(project, path, sections: [{docRelPath, headingPath, ordinal}])
      ```
 
-     `headingPath` + `ordinal` copied verbatim from `review_docs` row. Error
-     (unknown section) → nothing written; re-list, never guess a heading.
+     `headingPath` + `ordinal` copied verbatim from the `review_docs` row (or a
+     `review_changes` `docReferences.referencing` row — both carry `ordinal`).
+     Error (unknown section) → nothing written; re-list, never guess a heading.
 
 4. **Broken refs** — `broken` row: fix citation to the current symbol/path
    (`find_symbol(metaOnly: true)` confirms it exists) or remove the mention.

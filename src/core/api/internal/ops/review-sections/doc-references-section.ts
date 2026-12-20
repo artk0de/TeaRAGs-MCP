@@ -32,11 +32,13 @@ import type {
 } from "../../../../contracts/types/codegraph.js";
 import {
   createDocReferenceResolver,
+  docSectionOrdinals,
   extractSectionReferences,
   isArchiveDoc,
   type DocReferenceResolver,
   type DocSymbolEntry,
 } from "../../../../domains/trajectory/codegraph/doc-references/index.js";
+import { fileContentHash } from "../../../../primitives/ids/index.js";
 import { compileCollectionScope } from "../../../../primitives/paths/index.js";
 import type {
   DocBrokenIntroducedRow,
@@ -114,6 +116,7 @@ export const docReferencesSectionProvider: ReviewSectionProvider = {
       symbolChanges,
       scope.renamedFrom,
     );
+    await placeStoredOrdinals(context, graphDb, referencing.rows);
     const notJudged: ReviewSectionNotJudgedEntry[] = [];
     const reextracted = await reextractChangedDocs(
       context,
@@ -145,6 +148,7 @@ export const docReferencesSectionProvider: ReviewSectionProvider = {
         headingPath: row.headingPath,
         startLine: row.startLine,
         endLine: row.endLine,
+        ...(row.ordinal === undefined ? {} : { ordinal: row.ordinal }),
         kind: row.kind,
         mention: row.mention,
         cause: "targetRemoved",
@@ -414,6 +418,41 @@ async function readReferencing(
 }
 
 /**
+ * Each row's stored section ordinal (bd tea-rags-mcp-lg9o5), set in place.
+ * Stored edges carry a section's lines, not its ordinal, and the ordinal
+ * counts every same-heading section — one citing nothing included — so it is
+ * re-derived the way the stamping assigned it: the doc split again and counted
+ * by {@link docSectionOrdinals}. Only from the very text the index stored (the
+ * tree text's content hash equals the stored doc hash); another text's
+ * ordinals may name another section, so its rows carry none.
+ */
+async function placeStoredOrdinals(
+  context: ReviewSectionContext,
+  graphDb: ReviewDocReferenceGraphDb,
+  rows: ReferencingRead[],
+): Promise<void> {
+  const splitter = context.docSectionSplitter;
+  if (rows.length === 0 || splitter === undefined || context.readTreeFileText === undefined) return;
+  const storedHashes = new Map((await graphDb.storedDocReferenceFiles()).map((row) => [row.relPath, row.contentHash]));
+  const sectionKey = (headingPath: readonly string[], startLine: number): string =>
+    `${JSON.stringify(headingPath)}\u0000${startLine}`;
+  for (const docRelPath of new Set(rows.map((row) => row.docRelPath))) {
+    const text = context.readTreeFileText(docRelPath);
+    if (text === undefined || fileContentHash(text) !== storedHashes.get(docRelPath)) continue;
+    const sections = await splitter.split(docRelPath, text);
+    const ordinals = docSectionOrdinals(sections);
+    const byKey = new Map(
+      sections.map((section, at) => [sectionKey(section.headingPath, section.startLine), ordinals[at]]),
+    );
+    for (const row of rows) {
+      if (row.docRelPath !== docRelPath) continue;
+      const ordinal = byKey.get(sectionKey(row.headingPath, row.startLine));
+      if (ordinal !== undefined) row.ordinal = ordinal;
+    }
+  }
+}
+
+/**
  * The directories whose membership the change moves (bd tea-rags-mcp-bwilt):
  * the parent of every file it adds (live, but not in the index) or deletes,
  * and both parents of every file it renames or moves (`renamedFrom`: new path
@@ -491,7 +530,9 @@ async function reextractChangedDocs(
   for (const [relPath, text] of texts) {
     const stored = await graphDb.docBrokenReferences({ docRelPaths: [relPath], limit: READ_LIMIT });
     const known = new Set([...stored.rows.map(brokenKey), ...(resolved.get(relPath) ?? [])]);
-    for (const section of await splitter.split(relPath, text)) {
+    const sections = await splitter.split(relPath, text);
+    const ordinals = docSectionOrdinals(sections);
+    for (const [at, section] of sections.entries()) {
       for (const row of extractSectionReferences(section, resolver).broken) {
         if (known.has(brokenKey(row))) continue;
         broken.push({
@@ -499,6 +540,7 @@ async function reextractChangedDocs(
           headingPath: row.headingPath,
           startLine: row.sectionStart,
           endLine: row.sectionEnd,
+          ...(ordinals[at] === undefined ? {} : { ordinal: ordinals[at] }),
           kind: row.kind,
           mention: row.mention,
           cause: "docEdited",

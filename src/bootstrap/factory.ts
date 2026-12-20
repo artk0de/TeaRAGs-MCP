@@ -125,6 +125,7 @@ import {
   WorkingTreeContentHashes,
   WorkingTreeDeltaWarmer,
   WorkingTreeDenseVectorSource,
+  workingTreeDocTargetTree,
   WorkingTreeGraphCache,
   WorkingTreeGraphProcessBuilder,
   WorkingTreeOverlay,
@@ -2170,6 +2171,14 @@ function createCodegraphOpsSection(deps: {
         resolveActiveCollection,
         indexExists,
         docDriftIgnoreLookup: createDocDriftIgnoreLookup(collectionRegistry),
+        // An acknowledgement stamps a target the tree changed with the tree's
+        // hash (bd tea-rags-mcp-31pvm): the overlay review_changes reads, and
+        // the extraction trio the index path walks files with.
+        readDocTargetTree: workingTreeDocTargetTree(workingTreeOverlay, {
+          languageFactory: composition.languageFactory,
+          collectSymbols,
+          composer: new DefaultSymbolIdComposer(),
+        }),
       })
     : undefined;
   return { tracePathOps, ontologyReportOps, docDriftQuery };

@@ -11,20 +11,29 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { DuckDbGraphClient } from "../../../../../src/core/adapters/duckdb/client.js";
 import type { GraphDbClientPool } from "../../../../../src/core/adapters/duckdb/pool.js";
-import { DocDriftQuery } from "../../../../../src/core/api/internal/ops/doc-drift-ops.js";
+import { DocDriftQuery, type DocDriftQueryDeps } from "../../../../../src/core/api/internal/ops/doc-drift-ops.js";
+import { docReferencesSectionProvider } from "../../../../../src/core/api/internal/ops/review-sections/doc-references-section.js";
+import type { ReviewSectionContext } from "../../../../../src/core/api/internal/ops/review-sections/index.js";
+import type { DocReferencesSectionPayload } from "../../../../../src/core/api/public/dto/review.js";
 import { InvalidParameterError } from "../../../../../src/core/api/public/errors.js";
 import type {
   DocBrokenReferenceRow,
   DocReferenceEdgeRow,
   DocSectionTargetStamp,
 } from "../../../../../src/core/contracts/types/codegraph-storage.js";
+import type { SymbolDefinition } from "../../../../../src/core/contracts/types/codegraph.js";
 import type { CollectionEntry, RegistryLookup } from "../../../../../src/core/contracts/types/registry.js";
 import { DATABASE_MIGRATIONS } from "../../../../../src/core/domains/maintenance/migration/database/migrations/index.js";
 import { runMigrations } from "../../../../../src/core/domains/maintenance/migration/database/runner.js";
 import {
+  directoryMembershipHash,
+  docSectionTargets,
   encodeDocTargetKey,
   encodeHistoricalStamp,
+  stampDocSections,
+  symbolBodyHash,
 } from "../../../../../src/core/domains/trajectory/codegraph/doc-references/index.js";
+import { fileContentHash } from "../../../../../src/core/primitives/ids/index.js";
 
 const SYM = encodeDocTargetKey({ kind: "symbol", relPath: "src/foo.ts", symbolId: "Foo#bar" });
 const FILE = encodeDocTargetKey({ kind: "file", relPath: "src/x.ts" });
@@ -325,5 +334,222 @@ describe("DocDriftQuery — a docs child without a graph (bd tea-rags-mcp-8q6st)
       collection: "code_child",
     });
     expect(report.empty).toMatchObject({ reason: "notBuilt", inCollection: "main" });
+  });
+});
+
+describe("DocDriftQuery — a review_changes row's fields acknowledge its section (bd tea-rags-mcp-lg9o5)", () => {
+  const DOC = "docs/steps.md";
+  // Two "Steps" sections; only the second cites src/x.ts, so its stored ordinal is 1.
+  const TEXT = ["## Steps", "intro", "## Steps", "see src/x.ts", ""].join("\n");
+  const splitter = {
+    split: async (relPath: string, content: string) => {
+      const lines = content.split("\n");
+      return [
+        { relPath, headingPath: ["Steps"], startLine: 1, endLine: 2, text: lines.slice(0, 2).join("\n") },
+        { relPath, headingPath: ["Steps"], startLine: 3, endLine: 5, text: lines.slice(2).join("\n") },
+      ];
+    },
+  };
+  let dir: string;
+  let db: DuckDbGraphClient;
+  let query: DocDriftQuery;
+
+  beforeEach(async () => {
+    dir = mkdtempSync(join(tmpdir(), "doc-drift-roundtrip-"));
+    db = new DuckDbGraphClient({ path: join(dir, "g.duckdb") });
+    await db.init();
+    await runMigrations(db, DATABASE_MIGRATIONS);
+    const handleDb = Object.assign(Object.create(db) as DuckDbGraphClient, { close: async () => undefined });
+    const pool = {
+      acquireReader: async () => ({ graphDb: handleDb }),
+      hasDatabase: () => true,
+    } as unknown as Pick<GraphDbClientPool, "acquireReader" | "hasDatabase">;
+    query = new DocDriftQuery({ pool, collectionRegistry: registry });
+    const sections = await splitter.split(DOC, TEXT);
+    const citing = edge(DOC, ["Steps"], 3, 5, { symbolId: null, relPath: "src/x.ts" });
+    const targets = docSectionTargets(
+      sections.map((section) => ({ section, edges: section.startLine === 3 ? [citing] : [] })),
+      () => true,
+    );
+    await db.replaceDocReferenceFiles([
+      {
+        file: { relPath: DOC, contentHash: fileContentHash(TEXT) },
+        edges: [citing],
+        broken: [],
+        sectionStamps: stampDocSections(DOC, targets, [], () => "old"),
+      },
+    ]);
+    await db.replaceDocTargetHashes([{ targetKey: FILE, targetHash: "new-file" }], []);
+  });
+
+  afterEach(async () => {
+    await db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("acknowledges with {docRelPath, headingPath, ordinal} copied from the referencing row", async () => {
+    const context = {
+      scope: {
+        workTree: "/w",
+        base: "HEAD",
+        mergeBase: "mb",
+        notices: [],
+        changedFiles: 1,
+        wholeFiles: 0,
+        files: ["src/x.ts"],
+        touchedFiles: new Set(["src/x.ts"]),
+        addedRanges: new Map(),
+        nonProduction: new Set(),
+      },
+      graphDb: db,
+      readTreeFileText: (relPath: string) => (relPath === DOC ? TEXT : undefined),
+      docSectionSplitter: splitter,
+      addressing: {},
+      collectionName: "c",
+      windowMonths: 6,
+      diffRequest: {},
+    } as unknown as ReviewSectionContext;
+    const payload = (await docReferencesSectionProvider.run(context)) as DocReferencesSectionPayload;
+    const [row] = payload.referencing;
+    expect(row).toMatchObject({ docRelPath: DOC, headingPath: ["Steps"], ordinal: 1 });
+    const result = await query.acknowledgeDocSections({
+      collection: "code_t",
+      sections: [{ docRelPath: row.docRelPath, headingPath: row.headingPath, ordinal: row.ordinal }],
+    });
+    expect(result).toEqual({ sections: 1, stamps: 1 });
+    const report = await query.reviewDocs({ collection: "code_t", kinds: ["dirty"] });
+    expect(report.dirty?.total).toBe(0);
+  });
+});
+
+describe("DocDriftQuery — acknowledging against the request's working tree (bd tea-rags-mcp-31pvm)", () => {
+  const FOO = "src/foo.ts";
+  const OLD = ["export class Foo {", "  bar() { return 1; }", "}", ""].join("\n");
+  const NEW = ["// moved down", "export class Foo {", "  bar() { return 2; }", "}", ""].join("\n");
+  const BAR = encodeDocTargetKey({ kind: "symbol", relPath: FOO, symbolId: "Foo#bar" });
+  const DIR = encodeDocTargetKey({ kind: "directory", relPath: "pkg" });
+  const DOC = "docs/guide.md";
+  const def = (symbolId: string, relPath: string, startLine: number, endLine: number): SymbolDefinition => ({
+    symbolId,
+    fqName: symbolId,
+    shortName: symbolId.split("#").at(-1) ?? symbolId,
+    relPath,
+    scope: [],
+    symbolKind: "class",
+    startLine,
+    endLine,
+  });
+  let dir: string;
+  let db: DuckDbGraphClient;
+  let pool: Pick<GraphDbClientPool, "acquireReader" | "hasDatabase">;
+  const addr = { collection: "code_t" };
+
+  /** A tree view over `files` (relPath → text, null = deleted) whose walked definitions are `defs`. */
+  const treeOf =
+    (files: Record<string, string | null>, defs: SymbolDefinition[] = []): DocDriftQueryDeps["readDocTargetTree"] =>
+    async () => ({
+      changedPaths: new Set(Object.keys(files).filter((relPath) => files[relPath] !== null)),
+      deletedPaths: new Set(Object.keys(files).filter((relPath) => files[relPath] === null)),
+      readFile: async (relPath) => files[relPath] ?? undefined,
+      definitionsOf: (relPath) => defs.filter((d) => d.relPath === relPath),
+    });
+  const queryWith = (readDocTargetTree: DocDriftQueryDeps["readDocTargetTree"]) =>
+    new DocDriftQuery({ pool, collectionRegistry: registry, readDocTargetTree });
+  const stampOf = async (key: string) =>
+    (await db.storedDocSectionStamps([DOC])).find((s) => s.targetKey === key)?.stampedHash;
+
+  beforeEach(async () => {
+    dir = mkdtempSync(join(tmpdir(), "doc-drift-tree-"));
+    db = new DuckDbGraphClient({ path: join(dir, "g.duckdb") });
+    await db.init();
+    await runMigrations(db, DATABASE_MIGRATIONS);
+    const handleDb = Object.assign(Object.create(db) as DuckDbGraphClient, { close: async () => undefined });
+    pool = {
+      acquireReader: async () => ({ graphDb: handleDb }),
+      hasDatabase: () => true,
+    } as unknown as Pick<GraphDbClientPool, "acquireReader" | "hasDatabase">;
+    await db.replaceDocReferenceFiles([
+      {
+        file: { relPath: DOC, contentHash: "g" },
+        edges: [
+          edge(DOC, ["Guide", "Usage"], 10, 20, { symbolId: "Foo#bar", relPath: FOO }),
+          edge(DOC, ["Guide", "Layout"], 30, 40, { symbolId: null, relPath: "pkg" }),
+          edge(DOC, ["Guide", "Other"], 50, 60, { symbolId: null, relPath: "src/x.ts" }),
+        ],
+        broken: [],
+        sectionStamps: [
+          stamp(DOC, ["Guide", "Usage"], 0, BAR, "old"),
+          stamp(DOC, ["Guide", "Layout"], 0, DIR, "old-members"),
+          stamp(DOC, ["Guide", "Other"], 0, FILE, "old"),
+        ],
+      },
+    ]);
+    await db.replaceDocTargetHashes(
+      [
+        { targetKey: BAR, targetHash: symbolBodyHash(OLD, [{ startLine: 1, endLine: 3 }]) },
+        { targetKey: DIR, targetHash: "index-members" },
+        { targetKey: FILE, targetHash: "index-file" },
+      ],
+      [],
+    );
+  });
+
+  afterEach(async () => {
+    await db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("stamps a symbol the tree edited with its tree body hash, which the next index leaves clean", async () => {
+    const query = queryWith(treeOf({ [FOO]: NEW }, [def("Foo#bar", FOO, 2, 4)]));
+    await query.acknowledgeDocSections({ ...addr, sections: [{ docRelPath: DOC, headingPath: ["Guide", "Usage"] }] });
+    const treeHash = symbolBodyHash(NEW, [{ startLine: 2, endLine: 4 }]);
+    expect(await stampOf(BAR)).toBe(treeHash);
+    // The next index re-hashes the target from the same text: the section stays clean.
+    await db.replaceDocTargetHashes([{ targetKey: BAR, targetHash: treeHash }], []);
+    const report = await query.reviewDocs({ ...addr, kinds: ["dirty"] });
+    expect(report.dirty?.rows.map((r) => r.headingPath)).not.toContainEqual(["Guide", "Usage"]);
+  });
+
+  it("keeps the index hash for a target the tree delta does not touch", async () => {
+    const query = queryWith(treeOf({ [FOO]: NEW }, [def("Foo#bar", FOO, 2, 4)]));
+    await query.acknowledgeDocSections({ ...addr, sections: [{ docRelPath: DOC, headingPath: ["Guide", "Other"] }] });
+    expect(await stampOf(FILE)).toBe("index-file");
+  });
+
+  it("refuses a section whose target the tree deleted, naming it, and writes nothing", async () => {
+    const query = queryWith(treeOf({ [FOO]: null }));
+    const call = query.acknowledgeDocSections({
+      ...addr,
+      sections: [
+        { docRelPath: DOC, headingPath: ["Guide", "Other"] },
+        { docRelPath: DOC, headingPath: ["Guide", "Usage"] },
+      ],
+    });
+    await expect(call).rejects.toThrow(InvalidParameterError);
+    await expect(call).rejects.toThrow(/Guide > Usage.*Foo#bar/u);
+    expect(await stampOf(FILE)).toBe("old");
+    expect(await stampOf(BAR)).toBe("old");
+  });
+
+  it("refuses a section citing a symbol the tree no longer defines", async () => {
+    const query = queryWith(treeOf({ [FOO]: NEW }, []));
+    const call = query.acknowledgeDocSections({
+      ...addr,
+      sections: [{ docRelPath: DOC, headingPath: ["Guide", "Usage"] }],
+    });
+    await expect(call).rejects.toThrow(InvalidParameterError);
+    expect(await stampOf(BAR)).toBe("old");
+  });
+
+  it("stamps a directory the tree adds a file to with the tree's membership hash", async () => {
+    const added = def("Fresh", "pkg/fresh.ts", 1, 1);
+    const query = queryWith(treeOf({ "pkg/fresh.ts": "export class Fresh {}\n" }, [added]));
+    await query.acknowledgeDocSections({ ...addr, sections: [{ docRelPath: DOC, headingPath: ["Guide", "Layout"] }] });
+    const expected = directoryMembershipHash("pkg", {
+      filePaths: [DOC, "pkg/fresh.ts"],
+      symbols: [added],
+      isDocFile: (relPath) => relPath.endsWith(".md"),
+    });
+    expect(await stampOf(DIR)).toBe(expected);
   });
 });

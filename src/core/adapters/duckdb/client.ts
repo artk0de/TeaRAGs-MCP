@@ -795,8 +795,11 @@ export class DuckDbGraphClient implements GraphDbClient {
     return this.docReferences.listDocTargetHashes(keys);
   }
 
-  async acknowledgeDocSections(sections: readonly DocSectionLocator[]): Promise<DocSectionAcknowledgement> {
-    return this.docReferences.acknowledgeDocSections(sections);
+  async acknowledgeDocSections(
+    sections: readonly DocSectionLocator[],
+    targetHashOverrides?: readonly DocTargetHashRow[],
+  ): Promise<DocSectionAcknowledgement> {
+    return this.docReferences.acknowledgeDocSections(sections, targetHashOverrides);
   }
 
   async listDirtyDocSections(filter: DocDriftPageFilter): Promise<DocReferencePage<DirtyDocSectionRow>> {

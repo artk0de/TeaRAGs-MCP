@@ -19,17 +19,27 @@ import type {
   DocReferenceEdgeRow,
   DocSectionLocator,
   DocSectionTargetStamp,
+  DocTargetHashRow,
 } from "../../../contracts/types/codegraph-storage.js";
+import type { SymbolDefinition } from "../../../contracts/types/codegraph.js";
 import type { PhysicalCollectionName } from "../../../contracts/types/collection-identity.js";
 import type { CollectionScope } from "../../../contracts/types/collection-route.js";
 import type { DocDriftIgnoreLookup } from "../../../contracts/types/project-config.js";
 import type { RegistryLookup } from "../../../contracts/types/registry.js";
+import type { WorkingTree } from "../../../contracts/types/working-tree.js";
+import type { WorkingTreeOverlay } from "../../../domains/explore/index.js";
 import {
   decodeDocTargetKey,
   decodeHistoricalStamp,
   DOC_ARCHIVE_GLOBS,
   encodeDocTargetKey,
+  treeDocTargetHashes,
 } from "../../../domains/trajectory/codegraph/doc-references/index.js";
+import {
+  extractFileInMemory,
+  symbolDefinitionsOf,
+  type InMemoryExtractionDeps,
+} from "../../../domains/trajectory/codegraph/index.js";
 import { resolvePhysicalCollection } from "../../../primitives/ids/index.js";
 import type {
   AcknowledgeDocSectionsRequest,
@@ -60,6 +70,24 @@ export interface DocDriftQueryDeps {
   indexExists?: IndexExistenceCheck;
   /** The project's docDrift.ignore scopes of a collection — left out even with `includeArchive`. Absent → none. */
   docDriftIgnoreLookup?: DocDriftIgnoreLookup;
+  /**
+   * The request's working tree as it departs from the index (bd
+   * tea-rags-mcp-31pvm) — what an acknowledgement stamps a cited target the
+   * tree changed with. Absent, or `undefined` for a tree it cannot measure →
+   * the index hashes are stamped.
+   */
+  readDocTargetTree?: (workingTree: WorkingTree, project: string | undefined) => Promise<DocTargetTreeView | undefined>;
+}
+
+/** The working tree an acknowledgement reads, against its index. */
+export interface DocTargetTreeView {
+  /** Files the tree holds with other content than the index: modified or added. */
+  changedPaths: ReadonlySet<string>;
+  deletedPaths: ReadonlySet<string>;
+  /** A file's text as the tree has it; undefined when the tree cannot yield it. */
+  readFile: (relPath: string) => Promise<string | undefined>;
+  /** The definitions the index walk would store for `text` as the file at `relPath`. */
+  definitionsOf: (relPath: string, text: string) => readonly SymbolDefinition[];
 }
 
 export class DocDriftQuery {
@@ -108,12 +136,17 @@ export class DocDriftQuery {
   }
 
   /**
-   * Re-stamp the named sections with their targets' current hashes. Every
-   * locator is checked against the stored stamps first; one naming no section
-   * refuses the whole call, so a refused call writes nothing.
+   * Re-stamp the named sections with their targets' hashes as the request's
+   * working tree has them (bd tea-rags-mcp-31pvm): a target the tree changed
+   * is stamped with the hash the next index will compute from the tree, any
+   * other with the index's. Every locator is checked against the stored
+   * stamps first; one naming no section, or a section citing a target the
+   * tree no longer holds, refuses the whole call, so a refused call writes
+   * nothing.
    */
   async acknowledgeDocSections(req: AcknowledgeDocSectionsRequest): Promise<AcknowledgeDocSectionsResult> {
-    const collectionName = await this.collectionOf(req);
+    const workingTree = await resolveIndexedWorkingTree(this.deps.collectionRegistry, req, this.deps.indexExists);
+    const { collectionName } = workingTree.baseIndex;
     const locators: DocSectionLocator[] = req.sections.map((s) => ({
       docRelPath: s.docRelPath,
       headingPath: s.headingPath,
@@ -123,7 +156,10 @@ export class DocDriftQuery {
       const stamps = await graphDb.storedDocSectionStamps([...new Set(locators.map((l) => l.docRelPath))]);
       const unknown = locators.filter((locator) => !stamps.some((stamp) => locates(locator, stamp)));
       if (unknown.length > 0) throw unknownSectionsError(unknown);
-      return graphDb.acknowledgeDocSections(locators);
+      const acked = stamps.filter((stamp) => locators.some((locator) => locates(locator, stamp)));
+      const tree = await this.deps.readDocTargetTree?.(workingTree, req.project);
+      const overrides = tree === undefined ? [] : await treeTargetHashOverrides(graphDb, acked, tree);
+      return graphDb.acknowledgeDocSections(locators, overrides);
     });
     if (outcome === undefined) throw unknownSectionsError(locators);
     return { sections: outcome.sections, stamps: outcome.stamps };
@@ -177,6 +213,38 @@ export class DocDriftQuery {
       ? this.deps.resolveActiveCollection(collectionName).catch(() => resolvePhysicalCollection(collectionName, []))
       : resolvePhysicalCollection(collectionName, []);
   }
+}
+
+/**
+ * The acknowledgement's tree read (bd tea-rags-mcp-31pvm): the SAME
+ * working-tree overlay `review_changes` measures the request's tree with, and
+ * a changed file walked by the extraction the index path runs
+ * (`extractFileInMemory` → `symbolDefinitionsOf`), so a definition's line
+ * range is the one the next index stores. The overlay's re-read and its
+ * index-served files are both changed — what the answer serves does not move
+ * what the tree holds. A degraded view measures nothing: undefined.
+ */
+export function workingTreeDocTargetTree(
+  overlay: Pick<WorkingTreeOverlay, "view">,
+  extraction: InMemoryExtractionDeps,
+): NonNullable<DocDriftQueryDeps["readDocTargetTree"]> {
+  return async (workingTree, project) => {
+    const view = await overlay.view(workingTree, project);
+    const { readTreeFile } = view;
+    if (view.marker.degraded !== undefined || readTreeFile === undefined) return undefined;
+    const changedPaths = new Set(
+      [...view.touchedPaths, ...(view.indexServedPaths ?? [])].filter((relPath) => !view.deletedPaths.has(relPath)),
+    );
+    return {
+      changedPaths,
+      deletedPaths: view.deletedPaths,
+      readFile: readTreeFile,
+      definitionsOf: (relPath, text) => {
+        const extracted = extractFileInMemory(extraction, relPath, text);
+        return extracted === null ? [] : symbolDefinitionsOf(extracted);
+      },
+    };
+  };
 }
 
 /** The filter's `ignoredScopes`, present only when the project declares one — no declaration, no change in the read. */
@@ -289,6 +357,61 @@ function edgeTargetKeys(edge: DocReferenceEdgeRow): string[] {
   const fileKey = encodeDocTargetKey({ kind: "file", relPath: edge.targetRelPath });
   if (edge.targetRelPath === "") return [fileKey];
   return [fileKey, encodeDocTargetKey({ kind: "directory", relPath: edge.targetRelPath })];
+}
+
+/**
+ * The tree hashes of the acknowledged stamps' targets the tree delta touches
+ * (bd tea-rags-mcp-31pvm). The index's file set and definitions are read only
+ * when a cited directory is touched. A target the tree no longer holds
+ * refuses the call, naming every section citing one.
+ */
+async function treeTargetHashOverrides(
+  graphDb: CollectionGraphHandle["graphDb"],
+  acked: readonly DocSectionTargetStamp[],
+  tree: DocTargetTreeView,
+): Promise<DocTargetHashRow[]> {
+  const targetKeys = [...new Set(acked.map((stamp) => stamp.targetKey))];
+  const targets = targetKeys.map(decodeDocTargetKey).filter((target) => target !== null);
+  const directories = targets.filter((target) => target.kind === "directory").map((target) => target.relPath);
+  const cited = new Set(targets.filter((target) => target.kind !== "directory").map((target) => target.relPath));
+  const under = (relPath: string): boolean => directories.some((dir) => dir === "" || relPath.startsWith(`${dir}/`));
+  const read = [...tree.changedPaths].filter((relPath) => cited.has(relPath) || under(relPath));
+  const changed = new Map<string, { text: string; symbols: readonly SymbolDefinition[] }>();
+  const deleted = new Set(tree.deletedPaths);
+  for (const relPath of read) {
+    const text = await tree.readFile(relPath);
+    // A changed file the tree cannot yield is not there to stamp against.
+    if (text === undefined) deleted.add(relPath);
+    else changed.set(relPath, { text, symbols: tree.definitionsOf(relPath, text) });
+  }
+  // A directory's membership hash spans the index's whole file map; read it only when the delta moves one.
+  const directoryTouched = [...changed.keys(), ...deleted].some(under);
+  const [indexSymbols, contentHashes, docFiles] = directoryTouched
+    ? await Promise.all([graphDb.listAllSymbols(), graphDb.listFileContentHashes(), graphDb.storedDocReferenceFiles()])
+    : [[], [], []];
+  const hashes = treeDocTargetHashes({
+    targetKeys,
+    indexSymbols,
+    indexFilePaths: [...contentHashes, ...docFiles].map((row) => row.relPath),
+    tree: { changed, deleted },
+  });
+  const gone = acked.filter((stamp) => hashes.get(stamp.targetKey)?.kind === "gone");
+  if (gone.length > 0) throw goneTargetsError(gone);
+  return [...hashes].flatMap(([targetKey, hash]) =>
+    hash.kind === "hash" ? [{ targetKey, targetHash: hash.hash }] : [],
+  );
+}
+
+function goneTargetsError(gone: readonly DocSectionTargetStamp[]): InvalidParameterError {
+  const named = gone.map((stamp) => {
+    const target = decodeDocTargetKey(stamp.targetKey);
+    const cited = target === null ? stamp.targetKey : target.kind === "symbol" ? target.symbolId : target.relPath;
+    return `${stamp.docRelPath} § ${stamp.headingPath.join(" > ")} #${stamp.sectionOrdinal} cites ${cited}`;
+  });
+  return new InvalidParameterError(
+    "sections",
+    `the working tree no longer holds a cited target, nothing acknowledged — edit the section instead: ${named.join("; ")}`,
+  );
 }
 
 function locates(locator: DocSectionLocator, stamp: DocSectionTargetStamp): boolean {

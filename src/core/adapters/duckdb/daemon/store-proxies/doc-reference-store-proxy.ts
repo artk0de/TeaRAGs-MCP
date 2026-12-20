@@ -107,8 +107,16 @@ export class DaemonDocReferenceStoreProxy implements CodegraphDocReferenceStore 
     return (await this.ops.call("listDocTargetHashes", keys ? { keys: [...keys] } : {})) as DocTargetHashRow[];
   }
 
-  async acknowledgeDocSections(sections: readonly DocSectionLocator[]): Promise<DocSectionAcknowledgement> {
-    return (await this.ops.call("acknowledgeDocSections", { sections: [...sections] })) as DocSectionAcknowledgement;
+  async acknowledgeDocSections(
+    sections: readonly DocSectionLocator[],
+    targetHashOverrides?: readonly DocTargetHashRow[],
+  ): Promise<DocSectionAcknowledgement> {
+    return (await this.ops.call("acknowledgeDocSections", {
+      sections: [...sections],
+      ...(targetHashOverrides && targetHashOverrides.length > 0
+        ? { targetHashOverrides: [...targetHashOverrides] }
+        : {}),
+    })) as DocSectionAcknowledgement;
   }
 
   async listDirtyDocSections(filter: DocDriftPageFilter): Promise<DocReferencePage<DirtyDocSectionRow>> {

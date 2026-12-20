@@ -489,7 +489,7 @@ export interface DaemonOpParamsMap {
   docReferenceSummary: NoDaemonOpParams;
   docReferenceEdgesOf: { docRelPaths: RelPath[]; limit: number };
   replaceDocTargetHashes: { rows: DocTargetHashRow[]; removedKeys: string[] };
-  acknowledgeDocSections: { sections: DocSectionLocator[] };
+  acknowledgeDocSections: { sections: DocSectionLocator[]; targetHashOverrides?: DocTargetHashRow[] };
   storedDocSectionStamps: { docRelPaths?: RelPath[] };
   listDocTargetHashes: { keys?: string[] };
   listDirtyDocSections: { filter: DocDriftPageFilter };

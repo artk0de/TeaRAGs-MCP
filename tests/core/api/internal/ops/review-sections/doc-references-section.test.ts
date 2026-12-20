@@ -28,6 +28,7 @@ import type {
   DocSection,
   DocSectionSplitter,
 } from "../../../../../../src/core/contracts/types/doc-section-splitter.js";
+import { fileContentHash } from "../../../../../../src/core/primitives/ids/index.js";
 
 const BUILT_SUMMARY: DocReferenceSummary = { docFiles: 3, edges: 10, broken: 1, brokenDocFiles: 1 };
 
@@ -683,6 +684,82 @@ describe("docReferencesSectionProvider — interface member mentions (bd tea-rag
     );
     expect(result.brokenIntroduced.map((row) => [row.kind, row.mention, row.cause])).toEqual([
       ["symbol", "CallRef.dispatchh", "docEdited"],
+    ]);
+  });
+});
+
+describe("docReferencesSectionProvider — section ordinals (bd tea-rags-mcp-lg9o5)", () => {
+  /** Splits on `## ` headings: each section is titled ["Doc", <heading>] and runs to the next heading. */
+  const HEADING_SPLITTER: DocSectionSplitter = {
+    split: async (relPath, content): Promise<DocSection[]> => {
+      const lines = content.split("\n");
+      const starts = lines.flatMap((line, at) => (line.startsWith("## ") ? [at] : []));
+      return starts.map((start, i) => {
+        const end = (starts[i + 1] ?? lines.length) - 1;
+        return {
+          relPath,
+          headingPath: ["Doc", lines[start]?.slice(3) ?? ""],
+          startLine: start + 1,
+          endLine: end + 1,
+          text: lines.slice(start, end + 1).join("\n"),
+        };
+      });
+    },
+  };
+  const DOC = "docs/guide.md";
+  // Two sections share the heading "Steps"; the first cites nothing, so no stored edge places it.
+  const TEXT = ["## Steps", "intro", "## Usage", "see Foo#bar", "## Steps", "see Foo#bar", ""].join("\n");
+  const storedAs = (graphDb: ReviewGraphDb, text: string): ReviewGraphDb =>
+    Object.assign(graphDb, {
+      storedDocReferenceFiles: vi.fn(async () => [{ relPath: DOC, contentHash: fileContentHash(text) }]),
+    });
+  const changedFoo = {
+    files: ["src/foo.ts"],
+    addedRanges: { "src/foo.ts": [{ start: 12, end: 12 }] },
+    treeRows: { "src/foo.ts": [{ symbolId: "Foo#bar", startLine: 10, endLine: 20 }] },
+  };
+  const citingEdges = [
+    edge({ docRelPath: DOC, headingPath: ["Doc", "Usage"], sectionStart: 3, sectionEnd: 4 }),
+    edge({ docRelPath: DOC, headingPath: ["Doc", "Steps"], sectionStart: 5, sectionEnd: 7 }),
+  ];
+
+  it("carries the stored ordinal among same-heading sections — 0 and past 0", async () => {
+    const graphDb = storedAs(
+      fakeGraphDb({ edges: citingEdges, symbols: [symbol("Foo#bar", "src/foo.ts", 10, 20)] }),
+      TEXT,
+    );
+    const result = await run(
+      makeContext({ ...changedFoo, treeText: { [DOC]: TEXT }, splitter: HEADING_SPLITTER, graphDb }),
+    );
+    expect(result.referencing.map((row) => [row.headingPath, row.startLine, row.ordinal])).toEqual([
+      [["Doc", "Usage"], 3, 0],
+      [["Doc", "Steps"], 5, 1],
+    ]);
+  });
+
+  it("names no ordinal for a doc whose tree text is not the text the index stored", async () => {
+    const graphDb = storedAs(
+      fakeGraphDb({ edges: citingEdges, symbols: [symbol("Foo#bar", "src/foo.ts", 10, 20)] }),
+      `${TEXT}more\n`,
+    );
+    const result = await run(
+      makeContext({ ...changedFoo, treeText: { [DOC]: TEXT }, splitter: HEADING_SPLITTER, graphDb }),
+    );
+    expect(result.referencing.map((row) => row.ordinal)).toEqual([undefined, undefined]);
+  });
+
+  it("gives a re-extracted doc's broken mention the ordinal the extractor assigns", async () => {
+    const edited = ["## Steps", "intro", "## Steps", "see src/nope.ts", ""].join("\n");
+    const result = await run(
+      makeContext({
+        files: [DOC],
+        treeText: { [DOC]: edited },
+        splitter: HEADING_SPLITTER,
+        graphDb: fakeGraphDb({ files: ["src/foo.ts"] }),
+      }),
+    );
+    expect(result.brokenIntroduced.map((row) => [row.headingPath, row.mention, row.ordinal])).toEqual([
+      [["Doc", "Steps"], "src/nope.ts", 1],
     ]);
   });
 });
