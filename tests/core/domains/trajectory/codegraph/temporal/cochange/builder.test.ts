@@ -105,6 +105,11 @@ function fakeGraphDb(initial: TemporalCochangeBuildMeta | null = null) {
       listDirtyDocSections: vi.fn(async () => ({ rows: [], total: 0 })),
       listStoredBrokenDocReferences: vi.fn(async () => ({ rows: [], total: 0 })),
       listUnlinkedDocs: vi.fn(async () => ({ rows: [], total: 0 })),
+      acknowledgeDocSectionsWithSnapshots: vi.fn(async () => ({ sections: 0, stamps: 0, unknown: [] })),
+      writeDocTargetSnapshots: vi.fn(async () => undefined),
+      readDocTargetSnapshots: vi.fn(async () => []),
+      listDocTargetSnapshotHashes: vi.fn(async () => []),
+      deleteUncitedDocTargets: vi.fn(async () => ({ targetHashes: 0, snapshots: 0 })),
     },
     writes,
   };

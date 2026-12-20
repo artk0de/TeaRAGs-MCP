@@ -15,6 +15,8 @@ import type {
   DocSectionLocator,
   DocSectionTargetStamp,
   DocTargetHashRow,
+  DocTargetSnapshot,
+  UncitedDocTargetDeletion,
   UnlinkedDocRow,
 } from "../../../../contracts/types/codegraph.js";
 import type { DaemonOpCaller } from "../op-channel.js";
@@ -117,6 +119,39 @@ export class DaemonDocReferenceStoreProxy implements CodegraphDocReferenceStore 
         ? { targetHashOverrides: [...targetHashOverrides] }
         : {}),
     })) as DocSectionAcknowledgement;
+  }
+
+  // A new op, not a new param on `acknowledgeDocSections` (bd tea-rags-mcp-31pvm):
+  // the handshake matches op names only, so an older daemon lacking it is refused
+  // instead of silently dropping the snapshots.
+  async acknowledgeDocSectionsWithSnapshots(
+    sections: readonly DocSectionLocator[],
+    targetHashOverrides: readonly DocTargetHashRow[],
+    snapshots: readonly DocTargetSnapshot[],
+  ): Promise<DocSectionAcknowledgement> {
+    return (await this.ops.call("acknowledgeDocSectionsWithSnapshots", {
+      sections: [...sections],
+      targetHashOverrides: [...targetHashOverrides],
+      snapshots: snapshots.map((s) => ({ hash: s.hash, lines: [...s.lines] })),
+    })) as DocSectionAcknowledgement;
+  }
+
+  async writeDocTargetSnapshots(snapshots: readonly DocTargetSnapshot[]): Promise<void> {
+    await this.ops.call("writeDocTargetSnapshots", {
+      snapshots: snapshots.map((s) => ({ hash: s.hash, lines: [...s.lines] })),
+    });
+  }
+
+  async readDocTargetSnapshots(hashes: readonly string[]): Promise<DocTargetSnapshot[]> {
+    return (await this.ops.call("readDocTargetSnapshots", { hashes: [...hashes] })) as DocTargetSnapshot[];
+  }
+
+  async listDocTargetSnapshotHashes(): Promise<string[]> {
+    return (await this.ops.call("listDocTargetSnapshotHashes", {})) as string[];
+  }
+
+  async deleteUncitedDocTargets(): Promise<UncitedDocTargetDeletion> {
+    return (await this.ops.call("deleteUncitedDocTargets", {})) as UncitedDocTargetDeletion;
   }
 
   async listDirtyDocSections(filter: DocDriftPageFilter): Promise<DocReferencePage<DirtyDocSectionRow>> {

@@ -18,6 +18,7 @@ import type {
   DocReferenceMeta,
   DocSectionLocator,
   DocTargetHashRow,
+  DocTargetSnapshot,
   FieldAccessReplaceEntry,
   FileResolveStatsWrite,
   FileScopedSymbolRef,
@@ -149,6 +150,11 @@ export const DAEMON_OPS = [
   // REQUIRED: an older daemon is restarted at handshake.
   "replaceDocTargetHashes",
   "acknowledgeDocSections",
+  // Doc target snapshots and GC (bd tea-rags-mcp-bwilt.2). New op names, never
+  // new params on old ops (31pvm): the handshake matches names only.
+  "acknowledgeDocSectionsWithSnapshots",
+  "writeDocTargetSnapshots",
+  "deleteUncitedDocTargets",
   // ── reads (the daemon owns the sole DuckDB connection, so all reads route
   //    through its own RW connection instead of a conflicting cross-process
   //    READ_ONLY attach) ──
@@ -299,6 +305,10 @@ export const DAEMON_OPS = [
   "listDirtyDocSections",
   "listStoredBrokenDocReferences",
   "listUnlinkedDocs",
+  // Doc target snapshots (bd tea-rags-mcp-bwilt.2). REQUIRED: an older daemon's
+  // empty answer would read as "no snapshot", so every diff would vanish.
+  "readDocTargetSnapshots",
+  "listDocTargetSnapshotHashes",
 ] as const;
 
 export type DaemonOp = (typeof DAEMON_OPS)[number];
@@ -495,6 +505,15 @@ export interface DaemonOpParamsMap {
   listDirtyDocSections: { filter: DocDriftPageFilter };
   listStoredBrokenDocReferences: { filter: DocDriftPageFilter };
   listUnlinkedDocs: { filter: DocDriftPageFilter };
+  acknowledgeDocSectionsWithSnapshots: {
+    sections: DocSectionLocator[];
+    targetHashOverrides: DocTargetHashRow[];
+    snapshots: DocTargetSnapshot[];
+  };
+  writeDocTargetSnapshots: { snapshots: DocTargetSnapshot[] };
+  deleteUncitedDocTargets: NoDaemonOpParams;
+  readDocTargetSnapshots: { hashes: string[] };
+  listDocTargetSnapshotHashes: NoDaemonOpParams;
 }
 
 /** Compile-time guard: `DaemonOpParamsMap` has exactly the `DaemonOp` keys. */

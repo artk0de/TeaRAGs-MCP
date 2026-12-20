@@ -71,6 +71,7 @@ import type {
   DocSectionLocator,
   DocSectionTargetStamp,
   DocTargetHashRow,
+  DocTargetSnapshot,
   EdgeKindCount,
   FieldAccessReplaceEntry,
   FileDependencyGraph,
@@ -136,6 +137,7 @@ import type {
   TypeDeclarationReplaceEntry,
   TypeNameQuery,
   TypeNameRow,
+  UncitedDocTargetDeletion,
   UnlinkedDocRow,
 } from "../../contracts/types/codegraph.js";
 import { DuckDbDocReferenceStore } from "./doc-reference-store.js";
@@ -800,6 +802,30 @@ export class DuckDbGraphClient implements GraphDbClient {
     targetHashOverrides?: readonly DocTargetHashRow[],
   ): Promise<DocSectionAcknowledgement> {
     return this.docReferences.acknowledgeDocSections(sections, targetHashOverrides);
+  }
+
+  async acknowledgeDocSectionsWithSnapshots(
+    sections: readonly DocSectionLocator[],
+    targetHashOverrides: readonly DocTargetHashRow[],
+    snapshots: readonly DocTargetSnapshot[],
+  ): Promise<DocSectionAcknowledgement> {
+    return this.docReferences.acknowledgeDocSectionsWithSnapshots(sections, targetHashOverrides, snapshots);
+  }
+
+  async writeDocTargetSnapshots(snapshots: readonly DocTargetSnapshot[]): Promise<void> {
+    return this.docReferences.writeDocTargetSnapshots(snapshots);
+  }
+
+  async readDocTargetSnapshots(hashes: readonly string[]): Promise<DocTargetSnapshot[]> {
+    return this.docReferences.readDocTargetSnapshots(hashes);
+  }
+
+  async listDocTargetSnapshotHashes(): Promise<string[]> {
+    return this.docReferences.listDocTargetSnapshotHashes();
+  }
+
+  async deleteUncitedDocTargets(): Promise<UncitedDocTargetDeletion> {
+    return this.docReferences.deleteUncitedDocTargets();
   }
 
   async listDirtyDocSections(filter: DocDriftPageFilter): Promise<DocReferencePage<DirtyDocSectionRow>> {

@@ -27,6 +27,7 @@ import type {
   DocSectionLocator,
   DocSectionTargetStamp,
   DocTargetHashRow,
+  DocTargetSnapshot,
   EdgeKindCount,
   FieldAccessReplaceEntry,
   FileDependencyGraph,
@@ -92,6 +93,7 @@ import type {
   TypeDeclarationReplaceEntry,
   TypeNameQuery,
   TypeNameRow,
+  UncitedDocTargetDeletion,
   UnlinkedDocRow,
 } from "../../../contracts/types/codegraph.js";
 import type { PhysicalCollectionName } from "../../../contracts/types/collection-identity.js";
@@ -733,6 +735,32 @@ export class DaemonGraphDbClient implements GraphDbClient {
     targetHashOverrides?: readonly DocTargetHashRow[],
   ): Promise<DocSectionAcknowledgement> {
     return this.docReferences.acknowledgeDocSections(sections, targetHashOverrides);
+  }
+
+  // Every parameter is forwarded (bd tea-rags-mcp-31pvm): the snapshots ride the
+  // same op as the stamps, so the daemon writes both in one transaction.
+  async acknowledgeDocSectionsWithSnapshots(
+    sections: readonly DocSectionLocator[],
+    targetHashOverrides: readonly DocTargetHashRow[],
+    snapshots: readonly DocTargetSnapshot[],
+  ): Promise<DocSectionAcknowledgement> {
+    return this.docReferences.acknowledgeDocSectionsWithSnapshots(sections, targetHashOverrides, snapshots);
+  }
+
+  async writeDocTargetSnapshots(snapshots: readonly DocTargetSnapshot[]): Promise<void> {
+    return this.docReferences.writeDocTargetSnapshots(snapshots);
+  }
+
+  async readDocTargetSnapshots(hashes: readonly string[]): Promise<DocTargetSnapshot[]> {
+    return this.docReferences.readDocTargetSnapshots(hashes);
+  }
+
+  async listDocTargetSnapshotHashes(): Promise<string[]> {
+    return this.docReferences.listDocTargetSnapshotHashes();
+  }
+
+  async deleteUncitedDocTargets(): Promise<UncitedDocTargetDeletion> {
+    return this.docReferences.deleteUncitedDocTargets();
   }
 
   async listDirtyDocSections(filter: DocDriftPageFilter): Promise<DocReferencePage<DirtyDocSectionRow>> {

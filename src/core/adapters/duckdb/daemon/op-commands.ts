@@ -278,6 +278,15 @@ const DAEMON_OP_COMMAND_DEFINITIONS: DaemonOpCommandDefinitions = {
     access: "write",
     run: async (graphDb, p) => graphDb.acknowledgeDocSections(p.sections, p.targetHashOverrides),
   },
+  // Doc target snapshots (bd tea-rags-mcp-bwilt.2). The transactional ack and
+  // the GC answer with their outcome instead of the `null` ack.
+  acknowledgeDocSectionsWithSnapshots: {
+    access: "write",
+    run: async (graphDb, p) =>
+      graphDb.acknowledgeDocSectionsWithSnapshots(p.sections, p.targetHashOverrides, p.snapshots),
+  },
+  writeDocTargetSnapshots: write(async (graphDb, p) => graphDb.writeDocTargetSnapshots(p.snapshots)),
+  deleteUncitedDocTargets: { access: "write", run: async (graphDb) => graphDb.deleteUncitedDocTargets() },
   checkpoint: write(async (graphDb) => graphDb.checkpoint()),
   rebuildEdgeFileTargetIndex: write(async (graphDb) => graphDb.rebuildEdgeFileTargetIndex()),
   recordRunStats: write(async (graphDb, p) => graphDb.recordRunStats(p.rows)),
@@ -421,6 +430,8 @@ const DAEMON_OP_COMMAND_DEFINITIONS: DaemonOpCommandDefinitions = {
   listDirtyDocSections: read(async (graphDb, p) => graphDb.listDirtyDocSections(p.filter)),
   listStoredBrokenDocReferences: read(async (graphDb, p) => graphDb.listStoredBrokenDocReferences(p.filter)),
   listUnlinkedDocs: read(async (graphDb, p) => graphDb.listUnlinkedDocs(p.filter)),
+  readDocTargetSnapshots: read(async (graphDb, p) => graphDb.readDocTargetSnapshots(p.hashes)),
+  listDocTargetSnapshotHashes: read(async (graphDb) => graphDb.listDocTargetSnapshotHashes()),
   // Map cannot JSON-serialise — emit entries; the client rebuilds the Map.
   getSymbolLineRangesBulk: read(async (graphDb, p) => [
     ...(await graphDb.getSymbolLineRangesBulk(p.relPaths)).entries(),

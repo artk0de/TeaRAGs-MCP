@@ -35,6 +35,8 @@ import type {
   DocSectionLocator,
   DocSectionTargetStamp,
   DocTargetHashRow,
+  DocTargetSnapshot,
+  UncitedDocTargetDeletion,
   UnlinkedDocRow,
 } from "../../contracts/types/codegraph.js";
 import {
@@ -83,6 +85,38 @@ const STAMP_ORDER = "doc_rel_path, heading_path, section_ordinal, target_key";
 /** Stable page order: doc file, then section, then the remaining columns as tie-breakers. */
 const EDGE_ORDER = "doc_rel_path, section_start, section_end, kind, mention, target_rel_path, target_symbol_id";
 const BROKEN_ORDER = "doc_rel_path, section_start, section_end, kind, mention";
+
+/** Snapshots per multi-row anti-join `INSERT`. */
+const SNAPSHOT_INSERT_CHUNK = 200;
+
+/**
+ * The separator of a doc drift target key (`target-key.ts` owns the format:
+ * `symbol\0<relPath>\0<symbolId>`, `file\0<relPath>`, …). The GC binds it as a
+ * parameter, never as `chr(0)` in the SQL text (spec §4 rev 3, C2).
+ */
+const DOC_TARGET_KEY_SEPARATOR = String.fromCharCode(0);
+
+/**
+ * The target keys the doc-target GC keeps (spec §4 rev 3), reconstructed from
+ * columns, never from keys: every stamp's `target_key`; for a symbol edge its
+ * `symbol` and `surface` keys; for a link edge both `file` and, with a
+ * non-empty path, `directory` (`cg_doc_edges` stores no dir flag — the
+ * superset `edgeTargetKeys` builds); and the `file` baseline of every path a
+ * retained symbol, surface or lines key names, which `refreshChangedFiles`
+ * compares against. Lines keys are kept by stamps alone. Each `?` is
+ * {@link DOC_TARGET_KEY_SEPARATOR}.
+ */
+const RETAINED_TARGET_KEYS = `
+  SELECT target_key FROM cg_doc_section_stamps
+  UNION SELECT 'symbol' || ? || target_rel_path || ? || target_symbol_id FROM cg_doc_edges WHERE target_symbol_id IS NOT NULL
+  UNION SELECT 'surface' || ? || target_rel_path || ? || target_symbol_id FROM cg_doc_edges WHERE target_symbol_id IS NOT NULL
+  UNION SELECT 'file' || ? || target_rel_path FROM cg_doc_edges
+  UNION SELECT 'directory' || ? || target_rel_path FROM cg_doc_edges WHERE target_symbol_id IS NULL AND target_rel_path <> ''
+  UNION SELECT 'file' || ? || split_part(target_key, ?, 2) FROM cg_doc_section_stamps
+         WHERE split_part(target_key, ?, 1) IN ('symbol', 'surface', 'lines')`;
+
+/** The `?` count of {@link RETAINED_TARGET_KEYS}. */
+const RETAINED_TARGET_KEY_SEPARATORS = 9;
 
 /** Raw `cg_doc_broken` row as read back. */
 interface CgDocBrokenRow {
@@ -384,6 +418,50 @@ export class DuckDbDocReferenceStore implements CodegraphDocReferenceStore {
     return rows.map((r) => ({ targetKey: r.target_key, targetHash: r.target_hash }));
   }
 
+  /** Insert the snapshots whose hash is not stored yet, in one transaction; a stored hash keeps its lines. */
+  async writeDocTargetSnapshots(snapshots: readonly DocTargetSnapshot[]): Promise<void> {
+    if (snapshots.length === 0) return;
+    await this.session.transaction(async () => this.insertAbsentSnapshots(snapshots));
+  }
+
+  /** The stored snapshots of the named hashes, by hash; an unknown hash is absent. */
+  async readDocTargetSnapshots(hashes: readonly string[]): Promise<DocTargetSnapshot[]> {
+    if (hashes.length === 0) return [];
+    const rows = await this.session.queryAll<{ hash: string; lines: string[] }>(
+      `SELECT hash, lines FROM cg_doc_target_snapshots WHERE hash IN (${placeholders(hashes)}) ORDER BY hash`,
+      [...hashes],
+    );
+    return rows.map((r) => ({ hash: r.hash, lines: [...r.lines] }));
+  }
+
+  /** Every stored snapshot hash, in order — the hash column only. */
+  async listDocTargetSnapshotHashes(): Promise<string[]> {
+    const rows = await this.session.queryAll<{ hash: string }>(
+      "SELECT hash FROM cg_doc_target_snapshots ORDER BY hash",
+    );
+    return rows.map((r) => r.hash);
+  }
+
+  /**
+   * The doc-target GC (spec §4 rev 3), two set-based DELETEs in one transaction:
+   * target hashes no stamp cites and no stored edge reconstructs (see
+   * {@link RETAINED_TARGET_KEYS}), then snapshots no stamp and no retained
+   * target hash points at. A second run deletes nothing.
+   */
+  async deleteUncitedDocTargets(): Promise<UncitedDocTargetDeletion> {
+    const keyParams = Array.from({ length: RETAINED_TARGET_KEY_SEPARATORS }, () => DOC_TARGET_KEY_SEPARATOR);
+    const uncitedTargets = `FROM cg_doc_target_hashes WHERE target_key NOT IN (${RETAINED_TARGET_KEYS})`;
+    const unreferencedSnapshots = `FROM cg_doc_target_snapshots WHERE hash NOT IN (
+        SELECT stamped_hash FROM cg_doc_section_stamps UNION SELECT target_hash FROM cg_doc_target_hashes)`;
+    return this.session.transaction(async () => {
+      const targetHashes = await this.count(`SELECT CAST(count(*) AS INTEGER) AS n ${uncitedTargets}`, keyParams);
+      if (targetHashes > 0) await this.session.run(`DELETE ${uncitedTargets}`, keyParams);
+      const snapshots = await this.count(`SELECT CAST(count(*) AS INTEGER) AS n ${unreferencedSnapshots}`, []);
+      if (snapshots > 0) await this.session.run(`DELETE ${unreferencedSnapshots}`, []);
+      return { targetHashes, snapshots };
+    });
+  }
+
   /**
    * Rewrite each named section's stamps with its targets' current hashes, in
    * one transaction. A stamp whose target has no current hash keeps its stamp;
@@ -395,11 +473,27 @@ export class DuckDbDocReferenceStore implements CodegraphDocReferenceStore {
     sections: readonly DocSectionLocator[],
     targetHashOverrides: readonly DocTargetHashRow[] = [],
   ): Promise<DocSectionAcknowledgement> {
+    return this.acknowledgeDocSectionsWithSnapshots(sections, targetHashOverrides, []);
+  }
+
+  /**
+   * {@link acknowledgeDocSections} that also writes the snapshots of the hashes
+   * it stamps, in the SAME transaction (bd tea-rags-mcp-bwilt.2, spec §4 race):
+   * a tree ack's snapshot is cited by its stamp alone, so the GC must see the
+   * snapshot and the stamp together or neither. Snapshots go first, so a failed
+   * stamp write rolls both back.
+   */
+  async acknowledgeDocSectionsWithSnapshots(
+    sections: readonly DocSectionLocator[],
+    targetHashOverrides: readonly DocTargetHashRow[],
+    snapshots: readonly DocTargetSnapshot[],
+  ): Promise<DocSectionAcknowledgement> {
     const outcome: DocSectionAcknowledgement = { sections: 0, stamps: 0, unknown: [] };
     const overrides = new Map(targetHashOverrides.map((row) => [row.targetKey, row.targetHash]));
     const overridden = [...overrides.keys()];
     const notOverridden = overridden.length === 0 ? "" : ` AND s.target_key NOT IN (${placeholders(overridden)})`;
     await this.session.transaction(async () => {
+      await this.insertAbsentSnapshots(snapshots);
       for (const locator of sections) {
         const ordinalScope = locator.sectionOrdinal === undefined ? "" : " AND s.section_ordinal = ?";
         const scope = `s.doc_rel_path = ? AND s.heading_path = ?${ordinalScope}`;
@@ -496,6 +590,30 @@ export class DuckDbDocReferenceStore implements CodegraphDocReferenceStore {
       rows.filter((r) => inScope(r.rel_path)).map((r) => ({ docRelPath: r.rel_path })),
       filter,
     );
+  }
+
+  /**
+   * The anti-join insert behind every snapshot write: a hash already stored,
+   * or named twice in `snapshots`, keeps its first lines. Runs inside the
+   * caller's transaction. Lines ride as JSON text (the session binds
+   * primitives only) and are cast to `VARCHAR[]` in SQL.
+   */
+  private async insertAbsentSnapshots(snapshots: readonly DocTargetSnapshot[]): Promise<void> {
+    const firstByHash = new Map<string, readonly string[]>();
+    for (const snapshot of snapshots) {
+      if (!firstByHash.has(snapshot.hash)) firstByHash.set(snapshot.hash, snapshot.lines);
+    }
+    const rows = [...firstByHash];
+    for (let i = 0; i < rows.length; i += SNAPSHOT_INSERT_CHUNK) {
+      const chunk = rows.slice(i, i + SNAPSHOT_INSERT_CHUNK);
+      await this.session.run(
+        `INSERT INTO cg_doc_target_snapshots (hash, lines)
+           SELECT v.hash, CAST(CAST(v.lines AS JSON) AS VARCHAR[])
+             FROM (VALUES ${chunk.map(() => "(?, ?)").join(", ")}) AS v(hash, lines)
+            WHERE NOT EXISTS (SELECT 1 FROM cg_doc_target_snapshots s WHERE s.hash = v.hash)`,
+        chunk.flatMap(([hash, lines]) => [hash, JSON.stringify(lines)]),
+      );
+    }
   }
 
   /** The edge and broken rows of the named doc files — the keyless half of a replace. */

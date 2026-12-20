@@ -1986,6 +1986,21 @@ export interface DocTargetHashRow {
   targetHash: string;
 }
 
+/**
+ * The lines behind one directory or surface target hash, content-addressed by
+ * that hash (bd tea-rags-mcp-bwilt.2): written once, never updated.
+ */
+export interface DocTargetSnapshot {
+  hash: string;
+  lines: readonly string[];
+}
+
+/** What one doc-target GC deleted: uncited target hash rows and unreferenced snapshots. */
+export interface UncitedDocTargetDeletion {
+  targetHashes: number;
+  snapshots: number;
+}
+
 /** Names a doc section; no ordinal = every ordinal of the heading path. */
 export interface DocSectionLocator {
   docRelPath: string;
@@ -2092,6 +2107,26 @@ export interface CodegraphDocReferenceStore {
     sections: readonly DocSectionLocator[],
     targetHashOverrides?: readonly DocTargetHashRow[],
   ) => Promise<DocSectionAcknowledgement>;
+  /**
+   * {@link acknowledgeDocSections} plus the snapshots of the hashes it stamps,
+   * in ONE transaction (bd tea-rags-mcp-bwilt.2): the GC sees both or neither.
+   */
+  acknowledgeDocSectionsWithSnapshots: (
+    sections: readonly DocSectionLocator[],
+    targetHashOverrides: readonly DocTargetHashRow[],
+    snapshots: readonly DocTargetSnapshot[],
+  ) => Promise<DocSectionAcknowledgement>;
+  /** Insert the snapshots whose hash is not stored yet; a stored hash keeps its lines. */
+  writeDocTargetSnapshots: (snapshots: readonly DocTargetSnapshot[]) => Promise<void>;
+  /** The stored snapshots of the named hashes; an unknown hash is absent. */
+  readDocTargetSnapshots: (hashes: readonly string[]) => Promise<DocTargetSnapshot[]>;
+  /** Every stored snapshot hash, in order. */
+  listDocTargetSnapshotHashes: () => Promise<string[]>;
+  /**
+   * Delete the target hashes no stamp or stored edge cites and the snapshots
+   * no stamp or retained target hash points at (spec §4 rev 3).
+   */
+  deleteUncitedDocTargets: () => Promise<UncitedDocTargetDeletion>;
   /** Sections with a stamp differing from its target's current hash; a target with no hash is not dirty. */
   listDirtyDocSections: (filter: DocDriftPageFilter) => Promise<DocReferencePage<DirtyDocSectionRow>>;
   /** Stored broken references grouped by doc; `total` counts docs. */
