@@ -142,7 +142,7 @@ export interface SymbolSearchInput {
 }
 
 export class SymbolSearchStrategy extends BaseExploreStrategy {
-  readonly type = "symbol" as unknown as "vector" | "hybrid" | "scroll-rank" | "similar";
+  readonly type = "symbol" as const;
 
   /** find_symbol answers for the working tree: delta rows replace base rows of delta files. */
   protected override readonly hasChunkFloor = true;

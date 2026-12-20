@@ -62,7 +62,7 @@ export interface FileOutlineInput {
 }
 
 export class FileOutlineStrategy extends BaseExploreStrategy {
-  readonly type = "outline" as unknown as "vector" | "hybrid" | "scroll-rank" | "similar";
+  readonly type = "outline" as const;
 
   /** The outline is the working tree's: delta rows replace the base rows of a delta file. */
   protected override readonly hasChunkFloor = true;

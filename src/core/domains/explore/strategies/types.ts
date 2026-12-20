@@ -60,7 +60,7 @@ export interface ExploreContext {
 export type { ExploreResult };
 
 export interface ExploreStrategy {
-  readonly type: "vector" | "hybrid" | "scroll-rank" | "similar";
+  readonly type: "vector" | "hybrid" | "scroll-rank" | "similar" | "symbol" | "outline";
   execute: (ctx: ExploreContext) => Promise<ExploreResult[]>;
 }
 

@@ -345,7 +345,7 @@ Adding new concrete strategy class:
    needed, `applyDefaults` / `postProcess`.
 2. **Extend the `type` union** in `strategies/types.ts`:
    ```typescript
-   readonly type: "vector" | "hybrid" | "scroll-rank" | "similar" | "symbol";
+   readonly type: "vector" | "hybrid" | "scroll-rank" | "similar" | "symbol" | "outline";
    ```
    Do NOT cast (`as unknown as`) to sidestep the union — silent widening hides
    new type from factory's exhaustiveness check.

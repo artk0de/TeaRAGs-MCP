@@ -69,7 +69,7 @@ function requestedPageSize(limit: number | undefined): number {
 }
 
 export abstract class BaseExploreStrategy implements ExploreStrategy {
-  abstract readonly type: "vector" | "hybrid" | "scroll-rank" | "similar";
+  abstract readonly type: ExploreStrategy["type"];
 
   /** Payload keys a `level: "file"` hit keeps, derived once from payloadSignals. */
   private readonly fileScope: FileScope;
