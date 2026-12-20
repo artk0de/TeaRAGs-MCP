@@ -250,7 +250,7 @@ Unit tests go under `tests/core/domains/trajectory/coverage/`:
 - Preset tests — direct instantiation, verify weights + overlayMask
 - Provider tests — mock the external system (fs, HTTP), verify `buildFileSignals` / `buildChunkSignals` outputs
 
-Integration tests live under `tests/core/domains/ingest/enrichment/`:
+Integration tests live under `tests/core/domains/ingest/pipeline/enrichment/`:
 
 - End-to-end enrichment pipeline with mocked provider returning fixed signals
 - Verify signals land in Qdrant payload under `coverage.*`

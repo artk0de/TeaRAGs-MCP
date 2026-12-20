@@ -20,14 +20,20 @@ commit — tens of thousands per index) go through **persistent**
 **per embedding batch** (`buildChunkSignals` per batch). Fresh reader per batch
 re-opens pack each batch — on large repo (taxdome) per-batch pack-open dominated
 (~minutes wall). So `ChunkPhase` opens **one run-scoped reader** (injected
-`BlobReaderFactory` = `createCatFileBatch`, wired in `IngestFacade`), threads it
-via `ChunkSignalOptions.blobReader` → `buildChunkChurnMap` → `walkCommits`,
-closes it **once at `drain()`** (end of run's chunk work). Injected reader →
+`BlobReaderFactory`, built in `bootstrap/factory.ts` from the
+`GIT_ADAPTER`-selected adapter's `createBlobBatchReader` — `createCatFileBatch`
+for git-cli — and passed through `IngestFacade`), threads it via
+`ChunkSignalOptions.blobReader` → `buildChunkChurnMap` → `walkCommits`, closes
+it **once at `drain()`** (end of run's chunk work). Injected reader →
 `walkCommits` reuses, does NOT close — **caller** owns lifecycle. No injected
 reader (recovery / one-off paths, tests) → `walkCommits` spawns+closes own
 per-call reader (default above). Pack opened **once per run** not per batch,
 same cat-file memory-safety. Run-scoped reader still respects "no idle process":
-closed at `drain()`, never cached across runs.
+closed at `drain()`, never cached across runs. The off-thread churn walk
+(`ChunkSignalOptions.churnWalkThread`, `git/infra/churn-walk/worker.ts`) follows
+the same rule inside its worker: one lazily spawned reader per `repoRoot`
+(`resolveWalkBlobReader`), reused across that worker's walks, closed on the
+`close` envelope at `drain()`.
 
 **Never** for bulk reads:
 

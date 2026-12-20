@@ -122,8 +122,9 @@ Associate a short alias with an absolute project path.
 }
 ```
 
-- `collectionName` — collection the alias now points at (deterministic from
-  `path`).
+- `collectionName` — collection the alias now points at: the collection of the
+  registry entry that already claims `path` (e.g. after a relocation), else the
+  one derived deterministically from `path`.
 - `alreadyIndexed` — `true` if the underlying collection already contains
   chunks. `false` for fresh registrations on never-indexed paths.
 
@@ -136,7 +137,7 @@ Associate a short alias with an absolute project path.
 }
 ```
 
-**Errors** (all mapped to HTTP 400 — `InputValidationError` subclasses):
+**Errors** (`InputValidationError` subclasses, HTTP 400 unless noted):
 
 - `ProjectNameInvalidError` (`INPUT_PROJECT_NAME_INVALID`) — name empty,
   longer than 64 chars, or fails the regex.
@@ -146,6 +147,10 @@ Associate a short alias with an absolute project path.
   entry already owns this name. The infra layer raises
   `RegistryNameConflictError` (`INFRA_REGISTRY_NAME_CONFLICT`) as a
   defensive backstop if a caller bypasses the api-layer pre-check.
+- `ProjectPathAlreadyRegisteredError` (`INPUT_PROJECT_PATH_ALREADY_REGISTERED`,
+  HTTP 409) — the name belongs to a stale entry (its path is gone) and
+  re-pointing it at `path` would give a directory that another entry already
+  claims a second entry. Use that entry's alias, or unregister it first.
 
 ### `list_projects`
 

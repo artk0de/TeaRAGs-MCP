@@ -151,23 +151,29 @@ Hooks should be **additive**. If your hook breaks existing chunking for a common
 
 ## Custom Chunker (Not via Tree-sitter)
 
-If you need a non-AST chunker — e.g. for a binary format, a DSL with a dedicated parser, or specialized logic — implement `BaseChunker` directly. Follow the `MarkdownChunker` template (uses remark instead of tree-sitter):
+If you need a non-AST chunker — e.g. a document format or a DSL with a dedicated parser — you do not replace the engine. `TreeSitterChunker#chunkWithTree` skips tree-sitter for any language whose `chunkerHooks.isDocumentation` is set, and then:
+
+- if the language also declares `chunkerHooks.sectionSplitter` (a `DocumentSectionSplitter` from `src/core/contracts/types/chunker.ts`), the engine maps the sections it returns onto documentation `block` chunks — YAML (`src/core/domains/language/yaml/`) is the model;
+- otherwise the file goes to the remark-based `MarkdownChunker`.
+
+So a new document format is a section splitter on its language provider:
 
 ```ts
-// src/core/domains/ingest/pipeline/chunker/myformat-chunker.ts
-export class MyFormatChunker extends BaseChunker {
-  supportsLanguage(lang: string): boolean {
-    return lang === "myformat";
-  }
-
-  async chunk(input: ChunkInput): Promise<Chunk[]> {
-    const ast = myParser(input.content);
-    return this.walkAst(ast);
-  }
-}
+// src/core/domains/language/myformat/section-splitter.ts
+export const myFormatSectionSplitter: DocumentSectionSplitter = {
+  split(code, { maxChunkSize }) {
+    const sections = myParser(code); // never throw: cut an unparseable file into windows
+    return sections.map((s) => ({
+      content: s.text,
+      startLine: s.startLine, // 1-based, inclusive
+      endLine: s.endLine,
+      headingPath: s.headingPath,
+    }));
+  },
+};
 ```
 
-Register the language in `LANGUAGE_DEFINITIONS` with `skipTreeSitter: true` so the tree-sitter path is bypassed (Markdown is registered this way), and route it to your chunker where the chunk pipeline selects chunkers (`src/core/domains/ingest/pipeline/chunker/`).
+Register the language in `LANGUAGE_DEFINITIONS` with `isDocumentation: true` and `skipTreeSitter: true` (Markdown is registered this way), and set `isDocumentation` + `sectionSplitter` on its `chunkerHooks`. A whole new top-level chunker implements `CodeChunker` (`src/core/domains/ingest/pipeline/chunker/base.ts`: `chunk(code, filePath, language)`, `supportsLanguage`, `getStrategyName`); `CharacterChunker` is the smallest implementation.
 
 ## Naming Conventions
 
