@@ -37,7 +37,10 @@ export class DocSectionStamper {
     const { targets, isFileTarget, baseline } = this.input;
     const hashOf = (targetKey: string) => targets.hashOf(targetKey);
     const prepared = docs.map((doc) => {
-      const sectionTargets = docSectionTargets(doc.sections, isFileTarget);
+      // bd tea-rags-mcp-bwilt.2: a type mention keys its member surface, by the kind of its current definition.
+      const sectionTargets = docSectionTargets(doc.sections, isFileTarget, (relPath, symbolId) =>
+        targets.symbolKindOf(relPath, symbolId),
+      );
       const sectionOf = new Map<DocSectionTargets, DocSection>(
         sectionTargets.map((target, at) => [target, doc.sections[at]?.section] as [DocSectionTargets, DocSection]),
       );

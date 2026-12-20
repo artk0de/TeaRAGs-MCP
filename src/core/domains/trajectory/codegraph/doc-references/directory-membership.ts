@@ -90,6 +90,12 @@ export class DirectoryMembershipIndex {
 
   /** The membership hash of `dir`; `undefined` when no known file lies at any depth below it. */
   hashOf(dir: string): string | undefined {
+    const lines = this.linesOf(dir);
+    return lines === undefined ? undefined : fileContentHash(lines.join("\n"));
+  }
+
+  /** The membership lines of `dir` that {@link hashOf} hashes, sorted by UTF-16 code unit — a snapshot's lines. */
+  linesOf(dir: string): string[] | undefined {
     const entries = this.directories.get(dir);
     if (entries === undefined) return undefined;
     const lines: string[] = [];
@@ -99,7 +105,7 @@ export class DirectoryMembershipIndex {
       for (const fqName of entities ?? []) lines.push(["e", name, fqName].join(SEPARATOR));
     }
     for (const name of entries.subdirs) lines.push(["d", name].join(SEPARATOR));
-    return fileContentHash(lines.sort(compareCodeUnits).join("\n"));
+    return lines.sort(compareCodeUnits);
   }
 
   private addFile(relPath: string): void {

@@ -248,8 +248,13 @@ export function memberSurfaceHash(lines: readonly string[]): string {
   return fileContentHash(lines.join("\n"));
 }
 
+/** Whether a mention of a definition of `kind` drifts on its member surface; an unknown kind never does. */
+export function isMemberSurfaceKind(kind: SymbolDefinitionKind | undefined): boolean {
+  return kind !== undefined && SURFACE_KINDS.has(kind);
+}
+
 function isSurfaceKind(def: SymbolDefinition): boolean {
-  return def.symbolKind !== undefined && SURFACE_KINDS.has(def.symbolKind);
+  return isMemberSurfaceKind(def.symbolKind);
 }
 
 /**

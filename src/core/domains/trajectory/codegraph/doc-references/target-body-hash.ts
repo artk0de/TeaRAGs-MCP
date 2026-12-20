@@ -15,6 +15,15 @@
  *   - A directory target (bd tea-rags-mcp-bwilt) hashes its direct-level
  *     membership (`directory-membership.ts`), and only on a complete file map:
  *     a partial map keeps the stored hash, and a first citation on it gets none.
+ *   - A surface target (bd tea-rags-mcp-bwilt.2) hashes a type's member
+ *     surface (`member-surface.ts`). When no definition of the id is a type
+ *     kind any more, it hashes the symbol body instead, until the doc next
+ *     re-extracts and cites a symbol key.
+ *   - A lines target hashes the bodies of the innermost definitions covering
+ *     its range (`coveringSymbolsOf`), at hash time; the file's content hash
+ *     when nothing covers it or the range runs past the file's last line.
+ *   - Every directory and surface hash computed leaves its snapshot lines in
+ *     {@link DocTargetHashes#takeSnapshots}, so `review_docs` can diff them.
  *
  * Incremental by a per-file baseline: every file holding a stored symbol key
  * also holds its file key, whose stored hash is the content hash the keys were
@@ -26,10 +35,16 @@
  * A completion that changed no tracked file and cites no new target pends
  * nothing.
  */
-import type { DocTargetHashRow, SymbolLineRange } from "../../../../contracts/types/codegraph-storage.js";
-import type { SymbolDefinition } from "../../../../contracts/types/codegraph.js";
+import type {
+  DocTargetHashRow,
+  DocTargetSnapshot,
+  SymbolLineRange,
+} from "../../../../contracts/types/codegraph-storage.js";
+import type { SymbolDefinition, SymbolDefinitionKind } from "../../../../contracts/types/codegraph.js";
 import { fileContentHash } from "../../../../primitives/ids/index.js";
 import { DirectoryMembershipIndex } from "./directory-membership.js";
+import { coveringSymbolsOf, type DocLineRange } from "./line-anchor.js";
+import { isMemberSurfaceKind, memberSurfaceHash, MemberSurfaceIndex } from "./member-surface.js";
 import { decodeDocTargetKey, encodeDocTargetKey } from "./target-key.js";
 
 /** Doc files: never a drift target (spec decision 3). The one copy the doc-references domain reads. */
@@ -85,8 +100,11 @@ export class DocTargetHashes {
   private readonly pendingRows = new Map<string, string>();
   private readonly pendingRemoved = new Set<string>();
   private readonly fileTexts = new Map<string, string | undefined>();
+  private readonly pendingSnapshots = new Map<string, readonly string[]>();
   private definitionsByKey: Map<string, SymbolDefinition[]> | undefined;
+  private definitionsByFile: Map<string, SymbolDefinition[]> | undefined;
   private membership: DirectoryMembershipIndex | undefined;
+  private surfaces: MemberSurfaceIndex | undefined;
 
   constructor(private readonly input: DocTargetHashesInput) {
     this.current = new Map(input.stored);
@@ -157,19 +175,43 @@ export class DocTargetHashes {
   }
 
   /**
-   * The line ranges a symbol target's hash covers; `undefined` for a file
-   * target, an unknown symbol, or one hashed as its whole file (a definition
-   * without lines).
+   * The line ranges a target's hash covers, what the historical baseline
+   * blames: a symbol's definition ranges; a surface's header, residual and
+   * member header lines (spec §7), or its body ranges after a kind change; a
+   * lines key's covering ranges. `undefined` for a file or directory target,
+   * an unknown symbol, and anything hashed as its whole file.
    */
   definitionRanges(key: string): DefinitionLines[] | undefined {
     const target = decodeDocTargetKey(key);
-    if (target?.kind !== "symbol") return undefined;
-    const ranges: DefinitionLines[] = [];
-    for (const { startLine, endLine } of this.definitionsOf(key)) {
-      if (startLine === undefined || endLine === undefined) return undefined;
-      ranges.push({ startLine, endLine });
+    if (target === null) return undefined;
+    switch (target.kind) {
+      case "symbol":
+        return this.bodyRangesOf(key);
+      case "surface": {
+        const { relPath, symbolId } = target;
+        if (this.surfaceIndex().linesOf(relPath, symbolId) !== undefined) {
+          return this.surfaceIndex().rangesOf(relPath, symbolId);
+        }
+        return this.bodyRangesOf(encodeDocTargetKey({ kind: "symbol", relPath, symbolId }));
+      }
+      case "lines": {
+        const covering = this.coveringOf(target.relPath, target);
+        return covering === null || covering === undefined || covering.length === 0 ? undefined : covering;
+      }
+      case "file":
+      case "directory":
+        return undefined;
     }
-    return ranges.length > 0 ? ranges : undefined;
+  }
+
+  /**
+   * The definition kind a mention of (relPath, symbolId) is keyed by (spec
+   * §2): a member-surface kind when any definition under that id is one, else
+   * the first definition's kind; `undefined` when unknown.
+   */
+  symbolKindOf(relPath: string, symbolId: string): SymbolDefinitionKind | undefined {
+    const definitions = this.definitionsOf(encodeDocTargetKey({ kind: "symbol", relPath, symbolId }));
+    return definitions.find((def) => isMemberSurfaceKind(def.symbolKind))?.symbolKind ?? definitions[0]?.symbolKind;
   }
 
   /** The writes pending since the last take; a second take returns only what came after. */
@@ -184,6 +226,17 @@ export class DocTargetHashes {
   }
 
   /**
+   * The snapshot lines of every directory and surface hash computed since the
+   * last take, one per hash, in computation order; a second take returns only
+   * what came after. A file, symbol or lines hash has no snapshot.
+   */
+  takeSnapshots(): DocTargetSnapshot[] {
+    const snapshots = [...this.pendingSnapshots].map(([hash, lines]) => ({ hash, lines }));
+    this.pendingSnapshots.clear();
+    return snapshots;
+  }
+
+  /**
    * The key's hash now: `undefined` = the target does not exist (or, for a
    * directory, the map is incomplete), `null` = its file cannot be read.
    */
@@ -191,10 +244,39 @@ export class DocTargetHashes {
     const target = decodeDocTargetKey(key);
     if (target === null) return undefined;
     if (target.kind === "directory") {
-      return this.input.fileContentHashesComplete ? this.directoryIndex().hashOf(target.relPath) : undefined;
+      if (!this.input.fileContentHashesComplete) return undefined;
+      return this.snapshotted(
+        this.directoryIndex().hashOf(target.relPath),
+        this.directoryIndex().linesOf(target.relPath),
+      );
     }
     if (this.isGone(target.relPath)) return undefined;
-    if (target.kind === "file") return this.contentHashOf(target.relPath) ?? null;
+    switch (target.kind) {
+      case "file":
+        return this.contentHashOf(target.relPath) ?? null;
+      case "surface": {
+        const { relPath, symbolId } = target;
+        const lines = this.surfaceIndex().linesOf(relPath, symbolId);
+        // No type-kind definition left (or an unreadable file): the body hash, as the symbol key would read it.
+        if (lines === undefined) return this.bodyHashOf(encodeDocTargetKey({ kind: "symbol", relPath, symbolId }));
+        return this.snapshotted(memberSurfaceHash(lines), lines);
+      }
+      case "lines": {
+        const covering = this.coveringOf(target.relPath, target);
+        if (covering === null) return null;
+        if (covering === undefined || covering.length === 0) return this.contentHashOf(target.relPath) ?? null;
+        const text = this.textOf(target.relPath);
+        return text === undefined ? null : symbolBodyHash(text, covering);
+      }
+      case "symbol":
+        return this.bodyHashOf(key);
+    }
+  }
+
+  /** A symbol key's body hash: `undefined` = not defined, `null` = unreadable, the file hash for an unranged definition. */
+  private bodyHashOf(key: string): string | undefined | null {
+    const target = decodeDocTargetKey(key);
+    if (target === null) return undefined;
     const definitions = this.definitionsOf(key);
     if (definitions.length === 0) return undefined;
     const ranges: DefinitionLines[] = [];
@@ -204,6 +286,61 @@ export class DocTargetHashes {
     }
     const text = this.textOf(target.relPath);
     return text === undefined ? null : symbolBodyHash(text, ranges);
+  }
+
+  /** A symbol key's definition ranges; `undefined` when unknown or any definition lacks lines. */
+  private bodyRangesOf(key: string): DefinitionLines[] | undefined {
+    const ranges: DefinitionLines[] = [];
+    for (const { startLine, endLine } of this.definitionsOf(key)) {
+      if (startLine === undefined || endLine === undefined) return undefined;
+      ranges.push({ startLine, endLine });
+    }
+    return ranges.length > 0 ? ranges : undefined;
+  }
+
+  /**
+   * The ranges of the innermost definitions of `relPath` covering `range`:
+   * `null` = the file cannot be read, `undefined` = the range runs past the
+   * file's last line (wholly or partly), `[]` = nothing covers it. Both of the
+   * last two hash as the file (spec §5).
+   */
+  private coveringOf(relPath: string, range: DocLineRange): DefinitionLines[] | undefined | null {
+    const text = this.textOf(relPath);
+    if (text === undefined) return null;
+    const lines = text.split("\n");
+    const lastLine = text.endsWith("\n") ? lines.length - 1 : lines.length;
+    if (range.endLine > lastLine) return undefined;
+    return coveringSymbolsOf(this.definitionsOfFile(relPath), range).flatMap(({ startLine, endLine }) =>
+      startLine === undefined || endLine === undefined ? [] : [{ startLine, endLine }],
+    );
+  }
+
+  /** Records `lines` as the snapshot of `hash`; passes the hash through. */
+  private snapshotted(hash: string | undefined, lines: readonly string[] | undefined): string | undefined {
+    if (hash !== undefined && lines !== undefined) this.pendingSnapshots.set(hash, lines);
+    return hash;
+  }
+
+  /** Member surfaces over the symbol rows, read through the shared file-text cache; built on first use. */
+  private surfaceIndex(): MemberSurfaceIndex {
+    this.surfaces ??= new MemberSurfaceIndex({
+      definitions: this.input.symbols,
+      readFile: (relPath) => this.textOf(relPath),
+    });
+    return this.surfaces;
+  }
+
+  private definitionsOfFile(relPath: string): SymbolDefinition[] {
+    if (!this.definitionsByFile) {
+      this.definitionsByFile = new Map();
+      for (const def of this.input.symbols) {
+        if (def.isSchemaColumn === true) continue;
+        const defs = this.definitionsByFile.get(def.relPath) ?? [];
+        defs.push(def);
+        this.definitionsByFile.set(def.relPath, defs);
+      }
+    }
+    return this.definitionsByFile.get(relPath) ?? [];
   }
 
   /** Membership over the run's files, the docs sub-collection and the symbol rows' files; built on first use. */

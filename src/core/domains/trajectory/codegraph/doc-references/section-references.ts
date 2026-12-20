@@ -11,6 +11,7 @@ import type {
 } from "../../../../contracts/types/codegraph-storage.js";
 import type { DocSection } from "../../../../contracts/types/doc-section-splitter.js";
 import { acceptDocReference } from "./acceptance.js";
+import { parseLineAnchor, type DocLineRange } from "./line-anchor.js";
 import { mentionedMember } from "./member-declaration.js";
 import { extractLinkMentions, extractSymbolMentions, type SymbolMentionShape } from "./mention-extraction.js";
 import {
@@ -32,8 +33,13 @@ import {
  * 10 (bd tea-rags-mcp-7m6lf): a heading's inline code stays in its section's
  * headingPath (`Recipe x`, was `Recipe `), so every doc re-extracts once; the
  * sections under such headings get new keys and their acks reset.
+ * 11 (bd tea-rags-mcp-bwilt.2): a type mention now stamps its member surface
+ * and a line-anchored link its lines, so every doc re-extracts once; each new
+ * surface / lines key of an unchanged section stamps current when the symbol /
+ * file key it replaces was stamped clean (its ack survives), else it goes to
+ * the historical baseline.
  */
-export const DOC_REFERENCE_REVISION = 10;
+export const DOC_REFERENCE_REVISION = 11;
 
 /**
  * bd tea-rags-mcp-n2qwk: an `Owner.member` mention whose member has no symbol
@@ -94,9 +100,13 @@ function narrowOwnerByMember(
  * `docSectionTargets` keys it as a directory without guessing from path
  * prefixes. In memory only — `cg_doc_edges` stores the bare row, and file and
  * doc links keep exactly that shape.
+ * bd tea-rags-mcp-bwilt.2: `lineRange` is the parsed line anchor of a file
+ * link (`#L40-58`), so `docSectionTargets` keys it as a lines target — also
+ * in memory only.
  */
 export interface DocSectionReferenceEdge extends DocReferenceEdgeRow {
   targetKind?: "dir";
+  lineRange?: DocLineRange;
 }
 
 export interface DocSectionReferences {
@@ -110,6 +120,12 @@ const LINK_RESOLUTION: Record<LinkTargetMatch, DocReferenceResolution> = {
   "unique-suffix": "unique-name",
   "ambiguous-suffix": "ambiguous",
 };
+
+/** A file link's parsed line anchor (spec §5), spread onto its edge; a directory link never has one. */
+function lineRangeOf(targetKind: string, anchor: string | null): { lineRange?: DocLineRange } {
+  const lineRange = targetKind === "dir" ? undefined : parseLineAnchor(anchor);
+  return lineRange ? { lineRange } : {};
+}
 
 /** A link target that looks like a repo path: it has a directory part or a file extension. */
 const PATH_SHAPED_TARGET = /\/|\.[A-Za-z0-9]{1,8}$/u;
@@ -187,6 +203,7 @@ export function extractSectionReferences(section: DocSection, resolver: DocRefer
       targetRelPath: verdict.path,
       resolution,
       ...(verdict.targetKind === "dir" ? { targetKind: "dir" as const } : {}),
+      ...lineRangeOf(verdict.targetKind, verdict.anchor),
     });
   }
 

@@ -559,12 +559,16 @@
   Only the absence of a row routes there — an edited section stamps current
   hashes — and an unchanged section carries a sentinel like any stamp, so it
   stays dirty until an edit or an acknowledgement. Clearing the stamp table
-  (migration 073) is therefore what re-runs the baseline over every doc. The one
-  exception is a directory target (bd tea-rags-mcp-bwilt): an unchanged
-  section's directory key with no stored stamp is baselined too, dated by the
-  newest file added to or deleted from the directory, while its other stamps and
-  acks carry over — so adding directory targets needs no second table wipe. A
-  directory key's hash is a membership hash over the whole file map, so
+  (migration 073) is therefore what re-runs the baseline over every doc. Two
+  exceptions take an unchanged section's key with no stored stamp. A directory
+  target (bd tea-rags-mcp-bwilt) is always baselined, dated by the newest file
+  added to or deleted from the directory. A surface or lines key (bd
+  tea-rags-mcp-bwilt.2) is decided by `stampDocSections` from the stamp of the
+  key it replaced — the symbol key of the same definition, the file key of the
+  same file: stamped clean there → current hash, the ack survives; dirty, a
+  sentinel or none → baselined. Either way the section's other stamps and acks
+  carry over, so a new key kind needs no second table wipe. A directory key's
+  hash is a membership hash over the whole file map, so
   `DocTargetHashes#refreshDirectories` recomputes it only when the map is
   complete (`fileContentHashesComplete` or `runCoversCorpus`), and
   `DocReferenceBuilder#onCollectionComplete` calls it before the fresh early
