@@ -1,0 +1,24 @@
+tea-rags collections
+
+Manage a project's sub-collections (list | suggest | add | update | remove).
+
+Commands:
+  tea-rags collections list <project>       Declared and registered
+                                            sub-collections of a project, with
+                                            their state
+  tea-rags collections suggest <project>    Propose sub-collections from the
+                                            project's admitted files (read-only)
+  tea-rags collections add <project>        Declare a sub-collection in
+  <name>                                    .tea-rags/collections.yml (does not
+                                            index)
+  tea-rags collections update <project>     Replace fields of a declared
+  <name>                                    sub-collection;
+                                            --include/--exclude/--env replace
+                                            the whole list (does not index)
+  tea-rags collections remove <project>     Drop a sub-collection's declaration
+  <name>                                    and purge its index (--keep-data
+                                            leaves the index as an orphan)
+
+Options:
+  --version  Show version number                                       [boolean]
+  --help     Show help                                                 [boolean]

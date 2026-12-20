@@ -1,0 +1,13 @@
+{
+  "case": 16,
+  "run": "r1",
+  "rc": 0,
+  "wall_seconds": 24.5,
+  "model": "gpt-6.1-sol",
+  "effort": "medium",
+  "cwd": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case16-r1-20261220-183609/shop",
+  "codex_home": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case16-r1-20261220-183609/codex-home",
+  "rollouts": [
+    "rollout-2026-12-20T13-36-12-01a29305-ef12-7973-99c1-b2f5d3217c3a.jsonl"
+  ]
+}

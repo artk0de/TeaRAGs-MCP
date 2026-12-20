@@ -1,0 +1,14 @@
+tea-rags collections remove <project> <name>
+
+Drop a sub-collection's declaration and purge its index (--keep-data leaves the
+index as an orphan)
+
+Positionals:
+  project  Project alias or path                             [string] [required]
+  name     Collection name                                   [string] [required]
+
+Options:
+  --version    Show version number                                     [boolean]
+  --help       Show help                                               [boolean]
+  --keep-data  Edit collections.yml only              [boolean] [default: false]
+  --json       Output as JSON                         [boolean] [default: false]

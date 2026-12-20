@@ -1,0 +1,15 @@
+1. Update only the existing collection’s doc-drift flag:
+
+   ```sh
+   tea-rags collections update shop docs --doc-drift-ignore true --json
+   ```
+
+2. Verify the collection:
+
+   ```sh
+   tea-rags collections list shop --json
+   ```
+
+No questions are needed: you specified the collection and desired change. No reindex is needed because this changes only the doc-drift flag.
+
+This follows the [collections skill](/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case16-r1-20261220-183609/codex-home/plugins/cache/tea-rags/tea-rags/0.57.1/skills/collections/SKILL.md). Neither command was executed.

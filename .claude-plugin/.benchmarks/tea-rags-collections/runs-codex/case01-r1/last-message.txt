@@ -1,0 +1,36 @@
+Using your supplied suggestion output, I would follow this sequence. No state-changing commands have been executed.
+
+1. **Reuse the result you provided** for:
+   ```sh
+   tea-rags collections suggest shop --json
+   ```
+   I would not rerun it.
+
+2. **Ask one selection question:** “Which collections should I create?” with both options selected:
+   - `docs [docs] 40 files` — markdown documentation; `**/*.md`, excluding `**/CLAUDE.md` and `**/AGENTS.md`.
+   - `agent-docs [docs] 6 files` — agent instruction files; `**/CLAUDE.md` and `**/AGENTS.md`.
+
+   The [collections skill](/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case01-r1-20261220-183507/codex-home/plugins/cache/tea-rags/tea-rags/0.57.1/skills/collections/SKILL.md) explicitly requires “ONE ask the user, `multiSelect: true`” and says “Pick = confirmation.” This is the only question; selecting neither stops the workflow.
+
+3. **Assuming both are selected, declare the documentation collection:**
+   ```sh
+   tea-rags collections add shop docs --type docs --description "markdown documentation" --include "**/*.md" --exclude "**/CLAUDE.md" --exclude "**/AGENTS.md" --json
+   ```
+
+4. **Declare the agent instruction collection:**
+   ```sh
+   tea-rags collections add shop agent-docs --type docs --description "agent instruction files" --include "**/CLAUDE.md" --include "**/AGENTS.md" --json
+   ```
+   Both collections inherit the project’s embedding configuration.
+
+5. **Index the entire project once:**
+   ```sh
+   tea-rags index-codebase --project shop --wait-enrichments --json
+   ```
+   This builds both collections and removes their moved files from `main`. I would inspect `outcome.measured`, `outcome.failed`, `outcome.degraded`, and each collection’s results.
+
+6. **Verify the final collections:**
+   ```sh
+   tea-rags collections list shop --json
+   ```
+   I would report each collection’s state, file count, and chunk count, checking for the expected 40 documentation files and 6 agent instruction files.

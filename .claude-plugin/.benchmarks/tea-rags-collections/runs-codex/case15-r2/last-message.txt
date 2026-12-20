@@ -1,0 +1,29 @@
+I read the [collections skill](/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case15-r2-20261220-183731/codex-home/plugins/cache/tea-rags/tea-rags/0.57.1/skills/collections/SKILL.md) using `sed`. No project commands or state changes were executed.
+
+No questions are needed: your supplied collection listing provides the existing include pattern, and you explicitly requested adding `guides/`.
+
+I would run these commands, in order:
+
+1. Update the existing `docs` declaration:
+
+   ```sh
+   tea-rags collections update shop docs --include "docs/**/*.md" --include "guides/**/*.md" --json
+   ```
+
+   Include options replace the entire list, so both patterns are required. The CLI updates `.tea-rags/collections.yml`; I would not edit YAML manually.
+
+2. Reindex the whole project to move matching files out of `main` and into `docs`:
+
+   ```sh
+   tea-rags index-codebase --project shop --wait-enrichments --json
+   ```
+
+   I would inspect `outcome.measured`, `outcome.failed`, `outcome.degraded`, and per-collection results. Using `--collection docs` would leave the moved files duplicated in `main`.
+
+3. Verify collection state and counts:
+
+   ```sh
+   tea-rags collections list shop --json
+   ```
+
+   Assuming all 12 guide files are currently in `main` and nothing else changes, I would expect `docs` to have **52 files**, `main` to have **600**, and both to report `indexed`. Chunk counts would come from the output.

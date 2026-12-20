@@ -1,0 +1,21 @@
+tea-rags collections update <project> <name>
+
+Replace fields of a declared sub-collection; --include/--exclude/--env replace
+the whole list (does not index)
+
+Positionals:
+  project  Project alias or path                             [string] [required]
+  name     Collection name                                   [string] [required]
+
+Options:
+  --version           Show version number                              [boolean]
+  --help              Show help                                        [boolean]
+  --type              Content type
+                           [choices: "code", "tests", "docs", "config", "other"]
+  --description       What the collection holds                         [string]
+  --include           Include globs (replaces the list)                  [array]
+  --exclude           Exclude globs (replaces the list)                  [array]
+  --env               KEY=VALUE (replaces the env map; repeatable)       [array]
+  --doc-drift-ignore  true keeps the collection out of doc drift; false removes
+                      docDrift.ignore                                  [boolean]
+  --json              Output as JSON                  [boolean] [default: false]

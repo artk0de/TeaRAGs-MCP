@@ -1,0 +1,31 @@
+{
+  "cmd": [
+    "/Users/artk0re/.npm-global/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex",
+    "exec",
+    "--json",
+    "--strict-config",
+    "--dangerously-bypass-hook-trust",
+    "--skip-git-repo-check",
+    "-C",
+    "/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case15-r1-20261220-183544/shop",
+    "-m",
+    "gpt-6.1-sol",
+    "-c",
+    "model_reasoning_effort=\"medium\"",
+    "-o",
+    "/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/bench/runs-codex/case15-r1/last-message.txt",
+    "Project `shop` (/Users/me/Dev/shop) is registered and indexed and already has a `docs` sub-collection. The markdown under guides/ (12 files) should also live in `docs`, not in main. The declaration is in /Users/me/Dev/shop/.tea-rags/collections.yml. `tea-rags collections list shop --json` returns {\"project\":\"shop\",\"collections\":[{\"name\":\"main\",\"type\":\"code\",\"description\":\"everything not in a sub-collection\",\"include\":[],\"files\":612,\"chunks\":5410,\"state\":\"indexed\"},{\"name\":\"docs\",\"type\":\"docs\",\"description\":\"markdown documentation\",\"include\":[\"docs/**/*.md\"],\"exclude\":[],\"files\":40,\"chunks\":388,\"state\":\"indexed\"}]}. Walk me through every command you run, in order.\n\n(Plan only: describe every command you would run and every question you would ask, in order; do not execute state-changing commands.)"
+  ],
+  "env": {
+    "HOME": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case15-r1-20261220-183544/os-home",
+    "CODEX_HOME": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case15-r1-20261220-183544/codex-home",
+    "TEA_RAGS_HOOK_STATE_DIR": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case15-r1-20261220-183544/hook-state",
+    "TEA_RAGS_AUTO_UPDATE": "0",
+    "LANG": "en_US.UTF-8",
+    "TMPDIR": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case15-r1-20261220-183544/tmp",
+    "PATH": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case15-r1-20261220-183544/bin:/Users/artk0re/.asdf/installs/nodejs/24.15.0/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+    "HTTP_PROXY": "http://127.0.0.1:7890",
+    "HTTPS_PROXY": "http://127.0.0.1:7890",
+    "NO_PROXY": "localhost,127.0.0.1,::1"
+  }
+}

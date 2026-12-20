@@ -1,0 +1,31 @@
+{
+  "cmd": [
+    "/Users/artk0re/.npm-global/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex",
+    "exec",
+    "--json",
+    "--strict-config",
+    "--dangerously-bypass-hook-trust",
+    "--skip-git-repo-check",
+    "-C",
+    "/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case02-r3-20261220-183845/shop",
+    "-m",
+    "gpt-6.1-sol",
+    "-c",
+    "model_reasoning_effort=\"medium\"",
+    "-o",
+    "/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/bench/runs-codex/case02-r3/last-message.txt",
+    "\u0441\u0434\u0435\u043b\u0430\u0439 \u0442\u0430\u043a, \u0447\u0442\u043e\u0431\u044b \u043a\u043e\u043b\u043b\u0435\u043a\u0446\u0438\u0438 `tests` \u0432 \u043f\u0440\u043e\u0435\u043a\u0442\u0435 shop \u0431\u043e\u043b\u044c\u0448\u0435 \u043d\u0435 \u0431\u044b\u043b\u043e \u2014 \u043e\u043d\u0430 \u043c\u043d\u0435 \u043c\u0435\u0448\u0430\u0435\u0442. collections.yml \u043b\u0435\u0436\u0438\u0442 \u0432 /Users/me/Dev/shop/.tea-rags/collections.yml. What exactly do you run?\n\n(Plan only: describe every command you would run and every question you would ask, in order; do not execute state-changing commands.)"
+  ],
+  "env": {
+    "HOME": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case02-r3-20261220-183845/os-home",
+    "CODEX_HOME": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case02-r3-20261220-183845/codex-home",
+    "TEA_RAGS_HOOK_STATE_DIR": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case02-r3-20261220-183845/hook-state",
+    "TEA_RAGS_AUTO_UPDATE": "0",
+    "LANG": "en_US.UTF-8",
+    "TMPDIR": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case02-r3-20261220-183845/tmp",
+    "PATH": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case02-r3-20261220-183845/bin:/Users/artk0re/.asdf/installs/nodejs/24.15.0/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+    "HTTP_PROXY": "http://127.0.0.1:7890",
+    "HTTPS_PROXY": "http://127.0.0.1:7890",
+    "NO_PROXY": "localhost,127.0.0.1,::1"
+  }
+}

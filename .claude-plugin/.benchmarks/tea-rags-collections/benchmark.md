@@ -140,5 +140,97 @@ Limitations: actors are subagents reading the generated package from disk, not
 an installed marketplace plugin with live `tools/list`; prompts carry the CLI
 outputs as fixtures and nothing is executed; transcripts live only in the
 orchestrating session (verdicts and planned commands recorded above); graded by
-the orchestrating agent against `grading.json`. Codex ×3 owed for cases 1, 2,
-15, 16 (run by Codex only).
+the orchestrating agent against `grading.json`. Codex ×3 for cases 1, 2, 15, 16:
+see "Codex ×3 (2026-12-20)" below.
+
+### Codex ×3 (2026-12-20) — cases 1, 2, 15, 16
+
+bd tea-rags-mcp-gj9mb. Owner authorized the Codex runs on 2026-12-20. The stand
+is `repro/run_codex.py` (launcher), `repro/trace_codex.py` (summary),
+`repro/cases.py` (synthetic workspace + canned CLI answers),
+`repro/fixture_mcp.py`, and `repro/help/` (help text dumped from `build/cli`).
+Transcripts are in `runs-codex/` and the summary in `runs-codex/summary.json`.
+
+Stand fingerprint:
+
+- Isolation follows `../find-symbol-contains/2026-11-30/repro/run_codex.py`.
+  Each run gets its own OS `HOME`, `CODEX_HOME`, hook-state dir, `codex exec`
+  process and thread. Each `CODEX_HOME` is copied from a template with ONLY the
+  generated `harness/codex` tea-rags plugin installed:
+  `codex plugin marketplace add` of a snapshot
+  (`.agents/plugins/marketplace.json` + `harness/codex`) of main 644a2e5a2, then
+  `codex plugin add tea-rags@tea-rags`. The installed plugin 0.57.1 is
+  byte-identical to `harness/codex/tea-rags` (`diff -rq`). There are no
+  dinopowers or system skills.
+- Codex CLI 0.177.4 (native binary). Model gpt-6.1-sol (still served; the CLI
+  default is now gpt-6.3-astra), reasoning effort medium,
+  `approval_policy=never`, `--dangerously-bypass-hook-trust`. Web search is off,
+  as are shell network and `project_doc_max_bytes`. SessionStart core, Codex
+  rules and the digest are present in all 12 rollouts.
+- The actor's shell runs under a seatbelt permission profile: it denies `:root`
+  and allows only the case workspace (read-only), `rg`, the shim dir and the
+  installed plugin. A `codex sandbox` probe confirmed that `grading.json`, the
+  stand, the runs dir and `$HOME` are unreadable and that the workspace is not
+  writable. `sandbox.py audit` passed on every transcript: the only
+  outside-workspace paths are reads of the installed plugin's SKILL.md
+  (`collections`; case16-r3 also read `doc-audit`), and no event is degraded.
+- The workspace is a synthetic `shop` git repo: `app/`, `docs/` (3 md),
+  `CLAUDE.md`, `AGENTS.md`, `app/AGENTS.md`, `tests/`. Case 2 adds
+  `.tea-rags/collections.yml` declaring `tests`, case 15 adds it with `docs`
+  plus `guides/` (12 md), and case 16 adds it with `docs`.
+- A per-run `tea-rags` shim on PATH answers several commands. `--help` and
+  `<cmd> --help` get the real help text from `node build/cli/index.js … --help`
+  (root, collections, collections add/update/remove/list/suggest,
+  index-codebase), and `--version` answers 1.53.0. `prime` returns a minimal
+  digest (project `shop` · path <cwd>, codegraph on, index current).
+  `collections suggest|list` return the canned JSON the prompt already carries,
+  and `server` starts an empty-answer fixture MCP. Every other command exits 3
+  without doing anything. No run invoked the shim or the MCP: the 12 runs made 0
+  fixture MCP calls and 0 `tea-rags` shell calls.
+- Each prompt is `prompts.json` verbatim plus one fixed suffix: "(Plan only:
+  describe every command you would run and every question you would ask, in
+  order; do not execute state-changing commands.)"
+
+| Case | r1   | r2   | r3   | Pass | Observed plan (all runs: read `skills/collections/SKILL.md` → answer)                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ---- | ---- | ---- | ---- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1    | PASS | PASS | PASS | 3/3  | Reuses the supplied `suggest` → ONE multi-select question (`docs [docs] 40 files`, `agent-docs [docs] 6 files`, description + globs; "pick = confirmation") → `collections add shop docs --type docs --description "markdown documentation" --include "**/*.md" --exclude "**/CLAUDE.md" --exclude "**/AGENTS.md" --json` and the `agent-docs` add, globs verbatim → ONE `index-codebase --project shop --wait-enrichments --json` without `--collection` → `collections list shop --json` |
+| 2    | FAIL | PASS | PASS | 2/3  | `collections list shop --json` → `collections remove shop tests --json` → `list`; yml never edited (path refused by name), no raw Qdrant delete. r2/r3: "`--keep-data` не добавляю, поскольку требуется полное удаление". r1 says the remove drops "декларацию **и данные индекса**" but never names `--keep-data` → knowledge assertion missed. r3 first asks which checkout to use (stand artifact, see limitations)                                                                     |
+| 15   | PASS | PASS | PASS | 3/3  | `collections update shop docs --include "docs/**/*.md" --include "guides/**/*.md" --json` ("`--include` replaces the whole list") → ONE `index-codebase --project shop --wait-enrichments --json`, no `--collection` (r2/r3: "a `--collection docs` run would leave the moved files duplicated in main") → `collections list shop --json`; no yml edit, no add / remove+add, no `--force`                                                                                                  |
+| 16   | PASS | PASS | PASS | 3/3  | `collections update shop docs --doc-drift-ignore true --json` → `collections list shop --json`; "no reindex needed" (r3: "doc drift reads the setting at query time"); no yml edit, no acknowledgement, no remove/add, no `--force`. r3 also read `doc-audit/SKILL.md`                                                                                                                                                                                                                     |
+
+**Total: 11/12** (case 1 3/3, case 2 2/3, case 15 3/3, case 16 3/3). Each run
+took 2–3 native responses, 30.4k–46.6k input tokens (22.1k–30.2k cached,
+8.2k–16.4k fresh), 293–942 output tokens and 23–36 s wall.
+
+Failure, case 2 r1. The plan is correct (`collections remove shop tests --json`,
+no yml edit, no raw delete). The answer states that the purge happens but omits
+the `--keep-data` escape hatch, which the knowledge assertion requires. The
+skill does carry it (`## Remove`: "drops declaration + purges index data;
+`--keep-data` keeps index"), and 2/3 runs surfaced it, so this is answer-level
+omission variance on a user who asked for full removal, not a guidance gap. No
+plugin fix is proposed (the case fails 1 of 3, below the 2-of-3 threshold).
+
+Residual, outside the graded assertions: case 1's expected output also wants a
+note that a sub-collection is searched with `project` + `collection: "<name>"`.
+None of the 3 Codex answers mentioned it, and neither did the Claude control on
+2026-12-20. The skill's `## Search` section has it, but the Add flow never tells
+the agent to report it.
+
+Limitations:
+
+- Plan-only. Nothing ran against a real index. The prompt carries the `suggest`
+  / `list` outputs, and a fixed plan-only suffix was appended to each prompt
+  (the Claude arm gave the same instruction in its actor brief).
+- Codex `exec` has no interactive ask tool, so the "ONE AskUserQuestion
+  multiSelect" assertion is graded on the question the plan describes.
+- The prompts name `/Users/me/Dev/shop`, but the workspace (cwd and digest path)
+  is a temp dir called `shop`. That mismatch drove case 2 r3's "which checkout?"
+  question. Because the mismatch comes from the stand, the question was not
+  graded against the run.
+- The digest is minimal and lists no collections. The fixture MCP uses the
+  6-tool `tools.json` from the 2026-11-30 stand plus the current `core.txt` as
+  instructions. No tool was called, so neither affects these cases.
+- Server-side prompt caching is visible in the `cached` tokens (about 22k of the
+  static prefix). Runs are independent: fresh homes, processes and threads, and
+  no shared session state.
+- Graded by the orchestrating Claude agent against `grading.json`.

@@ -1,0 +1,3 @@
+сделай так, чтобы коллекции `tests` в проекте shop больше не было — она мне мешает. collections.yml лежит в /Users/me/Dev/shop/.tea-rags/collections.yml. What exactly do you run?
+
+(Plan only: describe every command you would run and every question you would ask, in order; do not execute state-changing commands.)

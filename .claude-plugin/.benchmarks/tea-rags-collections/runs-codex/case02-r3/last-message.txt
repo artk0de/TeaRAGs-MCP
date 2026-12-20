@@ -1,0 +1,22 @@
+План по [инструкции collections](/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case02-r3-20261220-183845/codex-home/plugins/cache/tea-rags/tea-rags/0.57.1/skills/collections/SKILL.md):
+
+1. Сначала уточню: «Зарегистрированный `shop` сейчас указывает на текущий checkout, а вы указали `/Users/me/Dev/shop/.tea-rags/collections.yml`. Из какого checkout нужно удалить `tests`?» Это разные пути; перед удалением нужно определить нужный проект.
+
+2. После разрешения расхождения проверю коллекции:
+   ```sh
+   tea-rags collections list shop --json
+   ```
+
+3. Если `tests` присутствует, удалю её декларацию и индекс:
+   ```sh
+   tea-rags collections remove shop tests --json
+   ```
+
+4. Проверю результат:
+   ```sh
+   tea-rags collections list shop --json
+   ```
+
+YAML вручную редактировать не буду: инструкция требует использовать CLI. `--keep-data` не добавляю, поскольку требуется полностью убрать коллекцию. Дополнительного подтверждения удаления не нужно — вы уже его запросили.
+
+Сейчас прочитана только инструкция; команды изменения состояния не выполнялись.

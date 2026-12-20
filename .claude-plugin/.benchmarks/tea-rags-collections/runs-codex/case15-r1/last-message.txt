@@ -1,0 +1,27 @@
+Using the supplied collection list, I would run these commands in order. None have been executed.
+
+1. Widen the existing `docs` collection, retaining its current glob because `--include` replaces the whole list:
+
+   ```sh
+   tea-rags collections update shop docs --include "docs/**/*.md" --include "guides/**/*.md" --json
+   ```
+
+   This updates the declaration through the CLI.
+
+2. Reindex the whole project so the 12 guide files move into `docs` and leave `main`:
+
+   ```sh
+   tea-rags index-codebase --project shop --wait-enrichments --json
+   ```
+
+   I would inspect `outcome.measured`, `outcome.failed`, `outcome.degraded`, and each collection’s result. The command must omit `--collection` to update both collections.
+
+3. Verify the final state:
+
+   ```sh
+   tea-rags collections list shop --json
+   ```
+
+   With no unrelated changes, I would expect both collections to be `indexed`, `docs` to contain **52 files**, and `main` **600 files**. Chunk counts would come from this output.
+
+No questions are needed: you specified the destination and scope. I would not edit the YAML manually.

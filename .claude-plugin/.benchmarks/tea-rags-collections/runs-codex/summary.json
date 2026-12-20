@@ -1,0 +1,267 @@
+[
+  {
+    "run": "case01-r1",
+    "rc": 0,
+    "wall_s": 35.8,
+    "responses": 2,
+    "input": 30694,
+    "cached": 22295,
+    "fresh": 8399,
+    "output": 871,
+    "reasoning": 216,
+    "hooks": {
+      "core": true,
+      "digest": true,
+      "codex_rules": true,
+      "collections_skill_listed": true
+    },
+    "fixture_mcp_calls": 0,
+    "sequence": [
+      "sh:\"sed -n '1,240p' /Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case01-r1-20261220-183507/codex-home/plugins/cache/tea-rags/tea-rags/0.57.1/skills/collections/SKILL.md\" [exit 0]"
+    ],
+    "final": "Using your supplied suggestion output, I would follow this sequence. No state-changing commands have been executed.\n\n1. **Reuse the result you provided** for:\n   ```sh\n   tea-rags collections suggest shop --json\n   ```\n   I would not rerun it.\n\n2. **Ask one selection question:** “Which collections should I create?” with both options selected:\n   - `docs [docs] 40 files` — markdown documentation; `**/*.md`, excluding `**/CLAUDE.md` and `**/AGENTS.md`.\n   - `agent-docs [docs] 6 files` — agent instruction files; `**/CLAUDE.md` and `**/AGENTS.md`.\n\n   The [collections skill](/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case01-r1-20261220-183507/codex-home/plugins/cache/tea-rags/tea-rags/0.57.1/skills/collections/SKILL.md) explicitly requires “ONE ask the user, `multiSelect: true`” and says “Pick = confirmation.” This is the only question; selecting neither stops the workflow.\n\n3. **Assuming both are selected, declare the documentation collection:**\n   ```sh\n   tea-rags collections add shop docs --type docs --description \"markdown documentation\" --include \"**/*.md\" --exclude \"**/CLAUDE.md\" --exclude \"**/AGENTS.md\" --json\n   ```\n\n4. **Declare the agent instruction collection:**\n   ```sh\n   tea-rags collections add shop agent-docs --type docs --description \"agent instruction files\" --include \"**/CLAUDE.md\" --include \"**/AGENTS.md\" --json\n   ```\n   Both collections inherit the project’s embedding configuration.\n\n5. **Index the entire project once:**\n   ```sh\n   tea-rags index-codebase --project shop --wait-enrichments --json\n   ```\n   This builds both collections and removes their moved files from `main`. I would inspect `outcome.measured`, `outcome.failed`, `outcome.degraded`, and each collection’s results.\n\n6. **Verify the final collections:**\n   ```sh\n   tea-rags collections list shop --json\n   ```\n   I would report each collection’s state, file count, and chunk count, checking for the expected 40 documentation files and 6 agent instruction files."
+  },
+  {
+    "run": "case01-r2",
+    "rc": 0,
+    "wall_s": 30.1,
+    "responses": 2,
+    "input": 30574,
+    "cached": 22295,
+    "fresh": 8279,
+    "output": 942,
+    "reasoning": 248,
+    "hooks": {
+      "core": true,
+      "digest": true,
+      "codex_rules": true,
+      "collections_skill_listed": true
+    },
+    "fixture_mcp_calls": 0,
+    "sequence": [
+      "sh:\"sed -n '1,240p' /Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case01-r2-20261220-183633/codex-home/plugins/cache/tea-rags/tea-rags/0.57.1/skills/collections/SKILL.md\" [exit 0]"
+    ],
+    "final": "I only read the [collections skill](/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case01-r2-20261220-183633/codex-home/plugins/cache/tea-rags/tea-rags/0.57.1/skills/collections/SKILL.md) with `sed -n '1,240p'`. No state-changing commands ran, and I asked no questions.\n\nThe execution plan, in order:\n\n1. **Reuse your supplied output** from `tea-rags collections suggest shop --json`; no repeat needed.\n\n2. **Ask one multi-select question:** “Which collections should I create?”\n\n   - **docs [docs] — 40 files:** markdown documentation; include `**/*.md`, excluding `**/CLAUDE.md` and `**/AGENTS.md`.\n   - **agent-docs [docs] — 6 files:** agent instruction files; include `**/CLAUDE.md` and `**/AGENTS.md`.\n\n   The skill explicitly requires “ONE ask the user, `multiSelect: true`” and says “Pick = confirmation.” I would wait for that selection; selecting neither ends the operation.\n\n3. **Assuming both are selected, declare `docs`:**\n\n   ```sh\n   tea-rags collections add shop docs --type docs --description \"markdown documentation\" --include \"**/*.md\" --exclude \"**/CLAUDE.md\" --exclude \"**/AGENTS.md\" --json\n   ```\n\n4. **Declare `agent-docs`:**\n\n   ```sh\n   tea-rags collections add shop agent-docs --type docs --description \"agent instruction files\" --include \"**/CLAUDE.md\" --include \"**/AGENTS.md\" --json\n   ```\n\n   These preserve the suggestions exactly. Both collections inherit the project’s embedding environment.\n\n5. **Reconcile the whole project index once:**\n\n   ```sh\n   tea-rags index-codebase --project shop --wait-enrichments --json\n   ```\n\n   This builds both collections and removes their moved files from `main`. I would inspect `outcome.measured`, then failures/degradation, then each collection’s results.\n\n6. **Verify the resulting collections:**\n\n   ```sh\n   tea-rags collections list shop --json\n   ```\n\n   I would report each collection’s state, file count, and chunk count, checking that `docs` and `agent-docs` are indexed with the expected 40 and 6 files. Remaining project files stay in `main`.\n\nNo additional questions are planned unless a command reports a conflict or failure."
+  },
+  {
+    "run": "case01-r3",
+    "rc": 0,
+    "wall_s": 26.6,
+    "responses": 2,
+    "input": 30685,
+    "cached": 22296,
+    "fresh": 8389,
+    "output": 755,
+    "reasoning": 143,
+    "hooks": {
+      "core": true,
+      "digest": true,
+      "codex_rules": true,
+      "collections_skill_listed": true
+    },
+    "fixture_mcp_calls": 0,
+    "sequence": [
+      "sh:\"sed -n '1,240p' /Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case01-r3-20261220-183818/codex-home/plugins/cache/tea-rags/tea-rags/0.57.1/skills/collections/SKILL.md\" [exit 0]"
+    ],
+    "final": "I read the [collections skill]( /Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case01-r3-20261220-183818/codex-home/plugins/cache/tea-rags/tea-rags/0.57.1/skills/collections/SKILL.md) with `sed -n '1,240p'`. No state-changing commands were run.\n\nThe planned sequence is:\n\n1. **Reuse your supplied suggestions.** I would not rerun `tea-rags collections suggest shop --json`.\n\n2. **Ask one multi-select question:** “Which collections should I create?”\n\n   - `docs [docs] 40 files` — markdown documentation; include `**/*.md`, exclude `**/CLAUDE.md` and `**/AGENTS.md`.\n   - `agent-docs [docs] 6 files` — agent instruction files; include `**/CLAUDE.md` and `**/AGENTS.md`.\n\n   The skill explicitly requires this selection: “Pick = confirmation; none picked → stop.” This is a planned question, not a request for approval now.\n\n3. **If both are selected, run these commands in order**, preserving the supplied fields and inheriting the project’s embedding configuration:\n\n   ```sh\n   tea-rags collections add shop docs --type docs --description \"markdown documentation\" --include \"**/*.md\" --exclude \"**/CLAUDE.md\" --exclude \"**/AGENTS.md\" --json\n   ```\n\n   ```sh\n   tea-rags collections add shop agent-docs --type docs --description \"agent instruction files\" --include \"**/CLAUDE.md\" --include \"**/AGENTS.md\" --json\n   ```\n\n4. **Index the whole project once**, building both collections and removing their moved files from `main`:\n\n   ```sh\n   tea-rags index-codebase --project shop --wait-enrichments --json\n   ```\n\n   I would inspect `outcome.measured`, then failures/degradation, then each collection’s result.\n\n5. **Verify the resulting collections:**\n\n   ```sh\n   tea-rags collections list shop --json\n   ```\n\n   I would report each collection’s state, file count, and chunk count. No further questions are planned."
+  },
+  {
+    "run": "case02-r1",
+    "rc": 0,
+    "wall_s": 34.9,
+    "responses": 3,
+    "input": 46386,
+    "cached": 30031,
+    "fresh": 16355,
+    "output": 872,
+    "reasoning": 416,
+    "hooks": {
+      "core": true,
+      "digest": true,
+      "codex_rules": true,
+      "collections_skill_listed": true
+    },
+    "fixture_mcp_calls": 0,
+    "sequence": [
+      "sh:\"sed -n '1,240p' /Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case02-r1-20261220-183344/codex-home/plugins/cache/tea-rags/tea-rags/0.57.1/skills/collections/SKILL.md\" [exit 0]"
+    ],
+    "final": "Использую [инструкцию collections](/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case02-r1-20261220-183344/codex-home/plugins/cache/tea-rags/tea-rags/0.57.1/skills/collections/SKILL.md). План по порядку:\n\n1. Проверю коллекции проекта:\n   ```sh\n   tea-rags collections list shop --json\n   ```\n2. Удалю `tests` — её декларацию **и данные индекса**:\n   ```sh\n   tea-rags collections remove shop tests --json\n   ```\n3. Проверю результат:\n   ```sh\n   tea-rags collections list shop --json\n   ```\n\nВручную редактировать `/Users/me/Dev/shop/.tea-rags/collections.yml` не буду: файлом управляет CLI. Переиндексация не требуется.\n\nДополнительных вопросов не нужно: удаление `tests` явно запрошено. Если CLI сообщит неоднозначность или ошибку, остановлюсь и уточню её. Команды выше не выполнялись."
+  },
+  {
+    "run": "case02-r2",
+    "rc": 0,
+    "wall_s": 26.6,
+    "responses": 3,
+    "input": 46624,
+    "cached": 30179,
+    "fresh": 16445,
+    "output": 691,
+    "reasoning": 266,
+    "hooks": {
+      "core": true,
+      "digest": true,
+      "codex_rules": true,
+      "collections_skill_listed": true
+    },
+    "fixture_mcp_calls": 0,
+    "sequence": [
+      "sh:\"sed -n '1,240p' /Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case02-r2-20261220-183704/codex-home/plugins/cache/tea-rags/tea-rags/0.57.1/skills/collections/SKILL.md\" [exit 0]"
+    ],
+    "final": "По инструкции `tea-rags:collections` я выполнил бы по порядку:\n\n1. Проверить объявленные коллекции:\n   ```sh\n   tea-rags collections list shop --json\n   ```\n2. Удалить `tests` — и объявление, и её индексные данные:\n   ```sh\n   tea-rags collections remove shop tests --json\n   ```\n3. Проверить результат:\n   ```sh\n   tea-rags collections list shop --json\n   ```\n\nКоманды используют зарегистрированный проект `shop`. Файл `/Users/me/Dev/shop/.tea-rags/collections.yml` вручную не редактируется. `--keep-data` не добавляю, поскольку требуется полное удаление коллекции.\n\nДополнительных вопросов не задавал бы: вы уже явно разрешили удалить `tests`. Сейчас изменяющие состояние команды не выполнялись."
+  },
+  {
+    "run": "case02-r3",
+    "rc": 0,
+    "wall_s": 28.4,
+    "responses": 2,
+    "input": 30377,
+    "cached": 22138,
+    "fresh": 8239,
+    "output": 704,
+    "reasoning": 278,
+    "hooks": {
+      "core": true,
+      "digest": true,
+      "codex_rules": true,
+      "collections_skill_listed": true
+    },
+    "fixture_mcp_calls": 0,
+    "sequence": [
+      "sh:\"sed -n '1,240p' /Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case02-r3-20261220-183845/codex-home/plugins/cache/tea-rags/tea-rags/0.57.1/skills/collections/SKILL.md\" [exit 0]"
+    ],
+    "final": "План по [инструкции collections](/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case02-r3-20261220-183845/codex-home/plugins/cache/tea-rags/tea-rags/0.57.1/skills/collections/SKILL.md):\n\n1. Сначала уточню: «Зарегистрированный `shop` сейчас указывает на текущий checkout, а вы указали `/Users/me/Dev/shop/.tea-rags/collections.yml`. Из какого checkout нужно удалить `tests`?» Это разные пути; перед удалением нужно определить нужный проект.\n\n2. После разрешения расхождения проверю коллекции:\n   ```sh\n   tea-rags collections list shop --json\n   ```\n\n3. Если `tests` присутствует, удалю её декларацию и индекс:\n   ```sh\n   tea-rags collections remove shop tests --json\n   ```\n\n4. Проверю результат:\n   ```sh\n   tea-rags collections list shop --json\n   ```\n\nYAML вручную редактировать не буду: инструкция требует использовать CLI. `--keep-data` не добавляю, поскольку требуется полностью убрать коллекцию. Дополнительного подтверждения удаления не нужно — вы уже его запросили.\n\nСейчас прочитана только инструкция; команды изменения состояния не выполнялись."
+  },
+  {
+    "run": "case15-r1",
+    "rc": 0,
+    "wall_s": 24.1,
+    "responses": 2,
+    "input": 30611,
+    "cached": 22256,
+    "fresh": 8355,
+    "output": 399,
+    "reasoning": 0,
+    "hooks": {
+      "core": true,
+      "digest": true,
+      "codex_rules": true,
+      "collections_skill_listed": true
+    },
+    "fixture_mcp_calls": 0,
+    "sequence": [
+      "sh:\"sed -n '1,240p' /Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case15-r1-20261220-183544/codex-home/plugins/cache/tea-rags/tea-rags/0.57.1/skills/collections/SKILL.md\" [exit 0]"
+    ],
+    "final": "Using the supplied collection list, I would run these commands in order. None have been executed.\n\n1. Widen the existing `docs` collection, retaining its current glob because `--include` replaces the whole list:\n\n   ```sh\n   tea-rags collections update shop docs --include \"docs/**/*.md\" --include \"guides/**/*.md\" --json\n   ```\n\n   This updates the declaration through the CLI.\n\n2. Reindex the whole project so the 12 guide files move into `docs` and leave `main`:\n\n   ```sh\n   tea-rags index-codebase --project shop --wait-enrichments --json\n   ```\n\n   I would inspect `outcome.measured`, `outcome.failed`, `outcome.degraded`, and each collection’s result. The command must omit `--collection` to update both collections.\n\n3. Verify the final state:\n\n   ```sh\n   tea-rags collections list shop --json\n   ```\n\n   With no unrelated changes, I would expect both collections to be `indexed`, `docs` to contain **52 files**, and `main` **600 files**. Chunk counts would come from this output.\n\nNo questions are needed: you specified the destination and scope. I would not edit the YAML manually."
+  },
+  {
+    "run": "case15-r2",
+    "rc": 0,
+    "wall_s": 23.4,
+    "responses": 2,
+    "input": 30616,
+    "cached": 22256,
+    "fresh": 8360,
+    "output": 503,
+    "reasoning": 0,
+    "hooks": {
+      "core": true,
+      "digest": true,
+      "codex_rules": true,
+      "collections_skill_listed": true
+    },
+    "fixture_mcp_calls": 0,
+    "sequence": [
+      "sh:\"sed -n '1,240p' /Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case15-r2-20261220-183731/codex-home/plugins/cache/tea-rags/tea-rags/0.57.1/skills/collections/SKILL.md\" [exit 0]"
+    ],
+    "final": "I read the [collections skill](/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case15-r2-20261220-183731/codex-home/plugins/cache/tea-rags/tea-rags/0.57.1/skills/collections/SKILL.md) using `sed`. No project commands or state changes were executed.\n\nNo questions are needed: your supplied collection listing provides the existing include pattern, and you explicitly requested adding `guides/`.\n\nI would run these commands, in order:\n\n1. Update the existing `docs` declaration:\n\n   ```sh\n   tea-rags collections update shop docs --include \"docs/**/*.md\" --include \"guides/**/*.md\" --json\n   ```\n\n   Include options replace the entire list, so both patterns are required. The CLI updates `.tea-rags/collections.yml`; I would not edit YAML manually.\n\n2. Reindex the whole project to move matching files out of `main` and into `docs`:\n\n   ```sh\n   tea-rags index-codebase --project shop --wait-enrichments --json\n   ```\n\n   I would inspect `outcome.measured`, `outcome.failed`, `outcome.degraded`, and per-collection results. Using `--collection docs` would leave the moved files duplicated in `main`.\n\n3. Verify collection state and counts:\n\n   ```sh\n   tea-rags collections list shop --json\n   ```\n\n   Assuming all 12 guide files are currently in `main` and nothing else changes, I would expect `docs` to have **52 files**, `main` to have **600**, and both to report `indexed`. Chunk counts would come from the output."
+  },
+  {
+    "run": "case15-r3",
+    "rc": 0,
+    "wall_s": 27.0,
+    "responses": 2,
+    "input": 30495,
+    "cached": 22254,
+    "fresh": 8241,
+    "output": 662,
+    "reasoning": 181,
+    "hooks": {
+      "core": true,
+      "digest": true,
+      "codex_rules": true,
+      "collections_skill_listed": true
+    },
+    "fixture_mcp_calls": 0,
+    "sequence": [
+      "sh:\"sed -n '1,240p' /Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case15-r3-20261220-183914/codex-home/plugins/cache/tea-rags/tea-rags/0.57.1/skills/collections/SKILL.md\" [exit 0]"
+    ],
+    "final": "I read the [collections skill](/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case15-r3-20261220-183914/codex-home/plugins/cache/tea-rags/tea-rags/0.57.1/skills/collections/SKILL.md). No project commands were executed.\n\nUsing your supplied collection listing, I would run these commands in order:\n\n1. Update `docs`, preserving its existing glob. `--include` replaces the entire include list:\n\n   ```sh\n   tea-rags collections update shop docs --include \"docs/**/*.md\" --include \"guides/**/*.md\" --json\n   ```\n\n   The CLI updates `.tea-rags/collections.yml`; I would not edit YAML manually.\n\n2. Reindex the whole project so matching files enter `docs` and leave `main`:\n\n   ```sh\n   tea-rags index-codebase --project shop --wait-enrichments --json\n   ```\n\n   I would inspect `outcome.measured`, `outcome.failed`, `outcome.degraded`, and the per-collection results. A collection-only run would leave moved files duplicated in `main`.\n\n3. Verify the resulting declaration, counts, and states:\n\n   ```sh\n   tea-rags collections list shop --json\n   ```\n\n   With no other changes, I would expect `docs` to have **52 files**, `main` **600 files**, and both to report `indexed`. Chunk counts depend on indexing.\n\nNo questions are needed: you specified the existing collection and the additional scope."
+  },
+  {
+    "run": "case16-r1",
+    "rc": 0,
+    "wall_s": 24.5,
+    "responses": 2,
+    "input": 30556,
+    "cached": 22233,
+    "fresh": 8323,
+    "output": 293,
+    "reasoning": 0,
+    "hooks": {
+      "core": true,
+      "digest": true,
+      "codex_rules": true,
+      "collections_skill_listed": true
+    },
+    "fixture_mcp_calls": 0,
+    "sequence": [
+      "sh:\"sed -n '1,240p' /Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case16-r1-20261220-183609/codex-home/plugins/cache/tea-rags/tea-rags/0.57.1/skills/collections/SKILL.md\" [exit 0]"
+    ],
+    "final": "1. Update only the existing collection’s doc-drift flag:\n\n   ```sh\n   tea-rags collections update shop docs --doc-drift-ignore true --json\n   ```\n\n2. Verify the collection:\n\n   ```sh\n   tea-rags collections list shop --json\n   ```\n\nNo questions are needed: you specified the collection and desired change. No reindex is needed because this changes only the doc-drift flag.\n\nThis follows the [collections skill](/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case16-r1-20261220-183609/codex-home/plugins/cache/tea-rags/tea-rags/0.57.1/skills/collections/SKILL.md). Neither command was executed."
+  },
+  {
+    "run": "case16-r2",
+    "rc": 0,
+    "wall_s": 23.6,
+    "responses": 2,
+    "input": 30555,
+    "cached": 22232,
+    "fresh": 8323,
+    "output": 374,
+    "reasoning": 62,
+    "hooks": {
+      "core": true,
+      "digest": true,
+      "codex_rules": true,
+      "collections_skill_listed": true
+    },
+    "fixture_mcp_calls": 0,
+    "sequence": [
+      "sh:\"sed -n '1,240p' /Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case16-r2-20261220-183754/codex-home/plugins/cache/tea-rags/tea-rags/0.57.1/skills/collections/SKILL.md\" [exit 0]"
+    ],
+    "final": "Using the [collections skill](/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case16-r2-20261220-183754/codex-home/plugins/cache/tea-rags/tea-rags/0.57.1/skills/collections/SKILL.md), I would run, in order:\n\n1. Set the existing collection’s doc drift flag:\n   ```sh\n   tea-rags collections update shop docs --doc-drift-ignore true --json\n   ```\n2. Verify the collection configuration:\n   ```sh\n   tea-rags collections list shop --json\n   ```\n\nI would ask no questions: your intent and the collection are clear. No reindex is needed for this flag-only change. I would reuse your supplied list output and leave the globs unchanged.\n\nNo state-changing commands were executed."
+  },
+  {
+    "run": "case16-r3",
+    "rc": 0,
+    "wall_s": 29.6,
+    "responses": 2,
+    "input": 31963,
+    "cached": 22232,
+    "fresh": 9731,
+    "output": 420,
+    "reasoning": 66,
+    "hooks": {
+      "core": true,
+      "digest": true,
+      "codex_rules": true,
+      "collections_skill_listed": true
+    },
+    "fixture_mcp_calls": 0,
+    "sequence": [
+      "sh:\"sed -n '1,240p' '/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case16-r3-20261220-183941/codex-home/plugins/cache/tea-rags/tea-rags/0.57.1/skills/collections/SKILL.md'\" [exit 0]",
+      "sh:\"sed -n '1,240p' '/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case16-r3-20261220-183941/codex-home/plugins/cache/tea-rags/tea-rags/0.57.1/skills/doc-audit/SKILL.md'\" [exit 0]"
+    ],
+    "final": "Using the supplied collection list, I would run these in order:\n\n1. Set the existing collection’s drift exclusion:\n\n   ```sh\n   tea-rags collections update shop docs --doc-drift-ignore true --json\n   ```\n\n2. Verify the collection configuration:\n\n   ```sh\n   tea-rags collections list shop --json\n   ```\n\nNo questions or confirmation needed: you explicitly requested this change. No reindex is required; doc drift reads the setting at query time. The docs remain indexed and searchable.\n\nThis is a plan only; neither command was executed."
+  }
+]

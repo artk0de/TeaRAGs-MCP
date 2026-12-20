@@ -1,0 +1,74 @@
+tea-rags index-codebase [path]
+
+Index a codebase with live embedding + per-provider enrichment progress.
+
+Positionals:
+  path  Project path to index. Optional if --project is given (defaults to cwd).
+                                                                        [string]
+
+Options:
+  --version            Show version number                             [boolean]
+  --help               Show help                                       [boolean]
+  --project            Project alias from the registry. Resolves --path from the
+                       registered entry.                                [string]
+  --name               Register the path under <alias> in the project registry,
+                       then index. Use for the first index of a new project.
+                                                                        [string]
+  --wait-enrichments   Stay until every enrichment provider finishes (full
+                       per-provider bars). Default: detach after embeddings with
+                       an ETA.                        [boolean] [default: false]
+  --force              Force a full re-index from scratch into a new collection
+                       (zero downtime, alias swaps at the end). With any of
+                       --languages, --test-file, --path-pattern,
+                       --file-extension or --files it is a SCOPED force instead:
+                       only the selected indexed files are re-chunked and
+                       re-embedded, in place on the live collection, and every
+                       other point stays as it is.    [boolean] [default: false]
+  --force-enrichments  Rebuild the enrichment layer across the WHOLE index
+                       without re-embedding. Syncs the working tree
+                       incrementally first, then recomputes the selected
+                       providers. Value is required — comma-separated provider
+                       keys or `all` (e.g. all, git, codegraph,
+                       codegraph.symbols). Use this to validate a new signal,
+                       walker, or resolver; use --force only when chunking,
+                       parsing, or the vectors themselves changed. Implies
+                       --wait-enrichments: the recompute IS the enrichment, so
+                       detaching would return before it finished.       [string]
+  --resolve-residual   After codegraph enrichment, ask this model about the call
+                       sites static resolution left ambiguous or dynamic, and
+                       add its confident answers as model edges. Verdicts are
+                       cached across runs, and later runs without the flag
+                       re-apply them with no model call. Needs
+                       CODEGRAPH_RESIDUAL_KEV_URL. An unreachable model skips
+                       the pass; indexing still succeeds.
+                                                       [string] [choices: "kev"]
+  --languages          Restrict the run to these languages — comma-separated
+                       (e.g. typescript,ruby). With --force-enrichments it
+                       narrows the recompute to points of those languages; with
+                       --force it re-chunks the files of those languages in
+                       place (a scoped force) and leaves every other language's
+                       points untouched. Not valid on a plain incremental run,
+                       whose scope is already the set of changed files. [string]
+  --test-file          Scoped --force: re-chunk only test files (only) or
+                       everything but them (exclude), by the same classification
+                       as the search testFile filter.
+                                           [string] [choices: "only", "exclude"]
+  --path-pattern       Scoped --force: re-chunk indexed files matching this
+                       picomatch pattern (leading ! negates), e.g. 'spec/**'.
+                       Same matcher as the search pathPattern.          [string]
+  --file-extension     Scoped --force: re-chunk files with these extensions,
+                       comma-separated (e.g. .rb,.rake).                [string]
+  --files              Scoped --force: re-chunk exactly these project-relative
+                       files, comma-separated.                          [string]
+  --collection         Index only this sub-collection of the project, as
+                       declared in collections.yml; 'main' is the project's own
+                       collection. Repeat the flag for several. Omit to index
+                       main and every sub-collection.                    [array]
+  --worktree-seed      First index only: when another working tree of the same
+                       git repository is already indexed with the same model and
+                       settings, clone its index and embed only the files that
+                       differ. Pass --no-worktree-seed to index from scratch.
+                                                       [boolean] [default: true]
+  --json               Emit a single JSON object to stdout at finish instead of
+                       human-readable output. Intended for agent/script
+                       consumers.                     [boolean] [default: false]

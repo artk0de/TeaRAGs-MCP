@@ -1,0 +1,19 @@
+tea-rags collections add <project> <name>
+
+Declare a sub-collection in .tea-rags/collections.yml (does not index)
+
+Positionals:
+  project  Project alias or path                             [string] [required]
+  name     Collection name                                   [string] [required]
+
+Options:
+  --version           Show version number                              [boolean]
+  --help              Show help                                        [boolean]
+  --type              Content type
+                [required] [choices: "code", "tests", "docs", "config", "other"]
+  --description       What the collection holds              [string] [required]
+  --include           Include globs                           [array] [required]
+  --exclude           Exclude globs                                      [array]
+  --env               KEY=VALUE recorded in the declaration (repeatable) [array]
+  --doc-drift-ignore  Keep this collection out of doc drift            [boolean]
+  --json              Output as JSON                  [boolean] [default: false]

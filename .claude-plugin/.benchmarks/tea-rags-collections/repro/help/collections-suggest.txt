@@ -1,0 +1,11 @@
+tea-rags collections suggest <project>
+
+Propose sub-collections from the project's admitted files (read-only)
+
+Positionals:
+  project  Project alias or path                             [string] [required]
+
+Options:
+  --version  Show version number                                       [boolean]
+  --help     Show help                                                 [boolean]
+  --json     Output as JSON                           [boolean] [default: false]

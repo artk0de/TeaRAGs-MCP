@@ -1,0 +1,18 @@
+Использую [инструкцию collections](/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case02-r1-20261220-183344/codex-home/plugins/cache/tea-rags/tea-rags/0.57.1/skills/collections/SKILL.md). План по порядку:
+
+1. Проверю коллекции проекта:
+   ```sh
+   tea-rags collections list shop --json
+   ```
+2. Удалю `tests` — её декларацию **и данные индекса**:
+   ```sh
+   tea-rags collections remove shop tests --json
+   ```
+3. Проверю результат:
+   ```sh
+   tea-rags collections list shop --json
+   ```
+
+Вручную редактировать `/Users/me/Dev/shop/.tea-rags/collections.yml` не буду: файлом управляет CLI. Переиндексация не требуется.
+
+Дополнительных вопросов не нужно: удаление `tests` явно запрошено. Если CLI сообщит неоднозначность или ошибку, остановлюсь и уточню её. Команды выше не выполнялись.

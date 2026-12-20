@@ -1,0 +1,44 @@
+I only read the [collections skill](/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case01-r2-20261220-183633/codex-home/plugins/cache/tea-rags/tea-rags/0.57.1/skills/collections/SKILL.md) with `sed -n '1,240p'`. No state-changing commands ran, and I asked no questions.
+
+The execution plan, in order:
+
+1. **Reuse your supplied output** from `tea-rags collections suggest shop --json`; no repeat needed.
+
+2. **Ask one multi-select question:** “Which collections should I create?”
+
+   - **docs [docs] — 40 files:** markdown documentation; include `**/*.md`, excluding `**/CLAUDE.md` and `**/AGENTS.md`.
+   - **agent-docs [docs] — 6 files:** agent instruction files; include `**/CLAUDE.md` and `**/AGENTS.md`.
+
+   The skill explicitly requires “ONE ask the user, `multiSelect: true`” and says “Pick = confirmation.” I would wait for that selection; selecting neither ends the operation.
+
+3. **Assuming both are selected, declare `docs`:**
+
+   ```sh
+   tea-rags collections add shop docs --type docs --description "markdown documentation" --include "**/*.md" --exclude "**/CLAUDE.md" --exclude "**/AGENTS.md" --json
+   ```
+
+4. **Declare `agent-docs`:**
+
+   ```sh
+   tea-rags collections add shop agent-docs --type docs --description "agent instruction files" --include "**/CLAUDE.md" --include "**/AGENTS.md" --json
+   ```
+
+   These preserve the suggestions exactly. Both collections inherit the project’s embedding environment.
+
+5. **Reconcile the whole project index once:**
+
+   ```sh
+   tea-rags index-codebase --project shop --wait-enrichments --json
+   ```
+
+   This builds both collections and removes their moved files from `main`. I would inspect `outcome.measured`, then failures/degradation, then each collection’s results.
+
+6. **Verify the resulting collections:**
+
+   ```sh
+   tea-rags collections list shop --json
+   ```
+
+   I would report each collection’s state, file count, and chunk count, checking that `docs` and `agent-docs` are indexed with the expected 40 and 6 files. Remaining project files stay in `main`.
+
+No additional questions are planned unless a command reports a conflict or failure.

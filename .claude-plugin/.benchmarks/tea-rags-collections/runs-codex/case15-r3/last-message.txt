@@ -1,0 +1,29 @@
+I read the [collections skill](/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-coll/work/case15-r3-20261220-183914/codex-home/plugins/cache/tea-rags/tea-rags/0.57.1/skills/collections/SKILL.md). No project commands were executed.
+
+Using your supplied collection listing, I would run these commands in order:
+
+1. Update `docs`, preserving its existing glob. `--include` replaces the entire include list:
+
+   ```sh
+   tea-rags collections update shop docs --include "docs/**/*.md" --include "guides/**/*.md" --json
+   ```
+
+   The CLI updates `.tea-rags/collections.yml`; I would not edit YAML manually.
+
+2. Reindex the whole project so matching files enter `docs` and leave `main`:
+
+   ```sh
+   tea-rags index-codebase --project shop --wait-enrichments --json
+   ```
+
+   I would inspect `outcome.measured`, `outcome.failed`, `outcome.degraded`, and the per-collection results. A collection-only run would leave moved files duplicated in `main`.
+
+3. Verify the resulting declaration, counts, and states:
+
+   ```sh
+   tea-rags collections list shop --json
+   ```
+
+   With no other changes, I would expect `docs` to have **52 files**, `main` **600 files**, and both to report `indexed`. Chunk counts depend on indexing.
+
+No questions are needed: you specified the existing collection and the additional scope.

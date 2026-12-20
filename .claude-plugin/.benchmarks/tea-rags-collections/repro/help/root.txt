@@ -1,0 +1,59 @@
+tea-rags <command>
+
+Commands:
+  tea-rags server                      Start the MCP server
+  tea-rags call [tool] [params]        Invoke an MCP tool in-process on the
+                                       current build (live validation of the
+                                       tool surface)
+  tea-rags resource [uri]              Read MCP resource in-process (tea-rags://
+                                       docs, schemas, project data)
+  tea-rags tune [subcommand]           Auto-tune performance parameters for your
+                                       hardware
+  tea-rags prime [path]                Emit the project digest
+                                       (tea-rags://project/<alias>/digest) for
+                                       SessionStart context.
+  tea-rags update                      Check for a newer tea-rags version,
+                                       install it via npm and bring the tea-rags
+                                       plugins of Claude Code, Codex and Cursor
+                                       to the installed release.
+  tea-rags project                     Query a single registered project (exist,
+                                       indexed)
+  tea-rags projects                    Manage registered projects (register |
+                                       set-env | unset-env | list | unregister |
+                                       info | orphans | prune). Defaults to
+                                       list.
+  tea-rags collections                 Manage a project's sub-collections (list
+                                       | suggest | add | update | remove).
+  tea-rags init [path]                 Write the project config dir .tea-rags/
+                                       (config.yml, config.local.yml,
+                                       collections.yml) from the registry stamp
+  tea-rags worktree                    Manage per-worktree index clones (create
+                                       | list | remove | info). Defaults to
+                                       list.
+  tea-rags doctor [path]               Print infrastructure + registry health
+                                       summary
+  tea-rags qdrant                      Operate on the project's Qdrant
+                                       collection (recover)
+  tea-rags index-codebase [path]       Index a codebase with live embedding +
+                                       per-provider enrichment progress.
+  tea-rags resolve-codegraph-residual  Ask a model about the call sites
+                                       codegraph left ambiguous or dynamic in
+                                       the current index, and add its confident
+                                       answers as model edges. Cached verdicts
+                                       are reused.
+  tea-rags llama-server                Helpers for the llama-server embedding
+                                       provider (fetch-model, choose-model,
+                                       command, install, start, ensure, stop,
+                                       status, models, autostart)
+  tea-rags rustc-driver                Prebuilt rustc call-site driver for the
+                                       Rust codegraph (install, status)
+  tea-rags auto-update <action>        Keep a project's index fresh on its
+                                       target branch
+                                       (enable/disable/status/run).
+  tea-rags completion                  Print the shell completion script
+                                       (bash/zsh). Eval its output in your rc
+                                       file.
+
+Options:
+  --version  Show version number                                       [boolean]
+  --help     Show help                                                 [boolean]
