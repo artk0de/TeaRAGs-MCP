@@ -396,3 +396,107 @@ describe("ReviewChangesOps — docs sub-collection doc references (bd tea-rags-m
     expect(result.review.collections?.map((entry) => entry.collection)).toEqual(["handbook", "kid"]);
   });
 });
+
+describe("ReviewChangesOps — a docs child's files are no doc link target (bd tea-rags-mcp-qlyqw)", () => {
+  // The parent graph's stored doc files include the docs child's own markdown, which would make
+  // handbook/repair a known directory: the re-extracted doc's `repair/architecture.md` would then
+  // anchor there and read as a new broken link. reviewOwningCollections hands the section the
+  // parent's admits as admitsDocLinkTarget, so the child's files are no link target.
+  const DOC_FILE = "handbook/skills/s/guide.md";
+  const DOC_TEXT = "# Guide\n\nLoad `repair/<family>.md`; `repair/architecture.md` does NOT exist.\n";
+  let dir: string;
+  let repo: string;
+
+  beforeEach(() => {
+    dir = realpathSync(
+      copyGitRepoTemplate(
+        "review-changes-collections:docs-child-link-targets",
+        (root) => {
+          const built = join(root, "repo");
+          mkdirSync(join(built, "src"), { recursive: true });
+          mkdirSync(join(built, "handbook/skills/s"), { recursive: true });
+          mkdirSync(join(built, "handbook/repair"), { recursive: true });
+          git(built, "init", "-q", "-b", "main");
+          git(built, "config", "maintenance.auto", "false");
+          writeFileSync(join(built, MAIN_FILE), "export function a(): void {}\n");
+          writeFileSync(join(built, DOC_FILE), "# Guide\n\nLoad `repair/<family>.md`.\n");
+          writeFileSync(join(built, "handbook/repair/cycles.md"), "# Cycles\n");
+          git(built, "add", "-A");
+          git(built, "commit", "-q", "-m", "init");
+        },
+        { prefix: "review-changes-docs-child-links-", refreshIndex: false },
+      ).root,
+    );
+    repo = join(dir, "repo");
+    writeFileSync(join(repo, DOC_FILE), DOC_TEXT);
+  });
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("re-extracts the docs child's changed doc without reporting the child-anchored mention broken", async () => {
+    const page = <Row>(rows: Row[]) => ({ rows, total: rows.length });
+    const parentGraph = {
+      ...graphOf(MAIN_FILE),
+      docReferencesToSymbols: vi.fn(async () => page([])),
+      docReferencesToFiles: vi.fn(async () => page([])),
+      docBrokenReferences: vi.fn(async () => page([])),
+      docReferenceEdgesOf: vi.fn(async () => page([])),
+      docReferenceSummary: vi.fn(async () => ({ docFiles: 2, edges: 0, broken: 0, brokenDocFiles: 0 })),
+      storedDocReferenceFiles: vi.fn(async () =>
+        [DOC_FILE, "handbook/repair/cycles.md"].map((relPath) => ({ relPath, contentHash: "h" })),
+      ),
+      listAllSymbols: vi.fn(async () => []),
+      listFileContentHashes: vi.fn(async () => [{ relPath: MAIN_FILE, contentHash: "h" }]),
+    };
+    const parent = { collectionName: "code_main", path: repo, name: "proj" } as CollectionEntry;
+    const handbook = {
+      collectionName: "code_hb",
+      path: repo,
+      name: null,
+      parent: "code_main",
+      childName: "handbook",
+      collectionType: "docs",
+    } as unknown as CollectionEntry;
+    const entries = [parent, handbook];
+    const registry = {
+      get: (name: string) => entries.find((entry) => entry.collectionName === name) ?? null,
+      list: () => entries,
+      findByName: (name: string) => (name === "proj" ? parent : null),
+      findByPath: () => null,
+    } as unknown as CollectionRegistry;
+    const ops = new ReviewChangesOps({
+      pool: {
+        acquireReader: vi.fn(async (name: string) => {
+          if (name !== "code_main") throw new Error(`no codegraph database for ${name}`);
+          return { graphDb: parentGraph, symbolTable: {} };
+        }),
+        hasDatabase: vi.fn((name: string) => name === "code_main"),
+      } as unknown as ReviewChangesOpsDeps["pool"],
+      collectionRegistry: registry,
+      lexiconOps: lexiconOpsStub(),
+      windowMonths: 6,
+      collectionRoute: (collectionName) => {
+        if (collectionName === "code_hb") return (relPath) => relPath.startsWith("handbook/");
+        if (collectionName === "code_main") return (relPath) => !relPath.startsWith("handbook/");
+        return undefined;
+      },
+      docSectionSplitter: {
+        split: async (relPath, content) => [
+          { relPath, headingPath: ["Guide"], startLine: 1, endLine: content.split("\n").length, text: content },
+        ],
+      },
+      readTreeFileText: (root, relPath) => (relPath === DOC_FILE ? DOC_TEXT : undefined),
+    });
+
+    const result = await ops.reviewChanges({ project: "proj", path: repo, sections: ["docReferences"] });
+
+    const section = result.review.sections.docReferences as
+      | { built: boolean; brokenIntroduced?: unknown[]; counts?: { reextractedDocs: number } }
+      | undefined;
+    expect(section?.built).toBe(true);
+    expect(section?.counts?.reextractedDocs).toBe(1);
+    expect(section?.brokenIntroduced).toEqual([]);
+  });
+});

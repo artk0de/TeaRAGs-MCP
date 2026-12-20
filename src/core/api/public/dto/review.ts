@@ -388,9 +388,11 @@ export interface DocReferencingSectionRow {
   /**
    * Set when the section cites a directory (`target`) the change adds a file
    * to or deletes one from — its membership changed, not a cited file (bd
-   * tea-rags-mcp-bwilt).
+   * tea-rags-mcp-bwilt). `"member surface"`: the section cites a type whose
+   * member surface the change moved — a member header, the member set — not
+   * only a member body (bd tea-rags-mcp-bwilt.2).
    */
-  via?: "directory membership";
+  via?: "directory membership" | "member surface";
 }
 
 /**

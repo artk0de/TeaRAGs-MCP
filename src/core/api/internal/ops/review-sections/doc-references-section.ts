@@ -10,7 +10,10 @@
  *   in the reviewed files, or indexed in a file the change deleted (the shared
  *   `readReviewChangeEdges` overlay names those). A section citing the
  *   directory of a file the change adds or deletes is listed too, `via:
- *   "directory membership"` (bd tea-rags-mcp-bwilt).
+ *   "directory membership"` (bd tea-rags-mcp-bwilt). A cited type (class,
+ *   interface, enum, type alias, module) is judged on its member surface
+ *   (`judgeMemberSurfaces`): a member-body edit drops its citers, a header or
+ *   member-set change lists them `via: "member surface"` (bd tea-rags-mcp-bwilt.2).
  * - `brokenIntroduced` — mentions broken after the change and not broken in
  *   the index: a changed doc re-extracted from the tree with the SAME
  *   extraction the hook stores (`extractSectionReferences`) against the index
@@ -47,6 +50,7 @@ import type {
   DocReferencingSectionRow,
   ReviewSectionNotJudgedEntry,
 } from "../../../public/dto/review.js";
+import { citedSymbolIds, judgeMemberSurfaces, type MemberSurfaceVerdicts } from "./member-surface-changes.js";
 import type {
   ReviewDocReferenceGraphDb,
   ReviewSectionContext,
@@ -107,6 +111,7 @@ export const docReferencesSectionProvider: ReviewSectionProvider = {
     const definitions = await graphDb.listAllSymbols();
     const treeRows = await readTreeRows(context, liveFiles);
     const symbolChanges = classifySymbols(context, definitions, treeRows, liveFiles, deleted);
+    const surfaces = await judgeMemberSurfaces(context, definitions, liveFiles, symbolChanges.removed);
 
     const referencing = await readReferencing(
       graphDb,
@@ -114,6 +119,7 @@ export const docReferencesSectionProvider: ReviewSectionProvider = {
       liveFiles,
       deleted,
       symbolChanges,
+      surfaces,
       scope.renamedFrom,
     );
     await placeStoredOrdinals(context, graphDb, referencing.rows);
@@ -367,9 +373,10 @@ async function readReferencing(
   liveFiles: readonly string[],
   deleted: ReadonlySet<string>,
   symbols: SymbolChangeSets,
+  surfaces: MemberSurfaceVerdicts,
   renamedFrom: ReadonlyMap<string, string> | undefined,
 ): Promise<{ rows: ReferencingRead[]; total: number }> {
-  const symbolIds = [...symbols.removed, ...symbols.changed];
+  const symbolIds = citedSymbolIds(symbols.changed, symbols.removed, surfaces);
   const targetFiles = [...liveFiles, ...deleted];
   const symbolPage =
     symbolIds.length === 0 ? { rows: [], total: 0 } : await graphDb.docReferencesToSymbols(symbolIds, READ_LIMIT);
@@ -397,7 +404,9 @@ async function readReferencing(
   };
   for (const row of symbolPage.rows) {
     if (row.targetSymbolId === null) continue;
-    add(toRow(row, symbols.removed.has(row.targetSymbolId) ? "removed" : "changed"));
+    if (symbols.removed.has(row.targetSymbolId)) add(toRow(row, "removed"));
+    else if (!surfaces.surfaceChanged.has(row.targetSymbolId)) add(toRow(row, "changed"));
+    else add({ ...toRow(row, "changed"), via: "member surface" });
   }
   // A file page also answers the symbol edges INTO the file; only its links are file-level references.
   for (const row of filePage.rows) {

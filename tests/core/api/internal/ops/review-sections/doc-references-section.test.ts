@@ -28,6 +28,19 @@ import type {
   DocSection,
   DocSectionSplitter,
 } from "../../../../../../src/core/contracts/types/doc-section-splitter.js";
+import {
+  collectSymbols,
+  DefaultSymbolIdComposer,
+  LanguageFactory,
+} from "../../../../../../src/core/domains/language/index.js";
+import {
+  encodeDocTargetKey,
+  treeDocTargetHashes,
+} from "../../../../../../src/core/domains/trajectory/codegraph/doc-references/index.js";
+import {
+  extractFileInMemory,
+  symbolDefinitionsOf,
+} from "../../../../../../src/core/domains/trajectory/codegraph/index.js";
 import { fileContentHash } from "../../../../../../src/core/primitives/ids/index.js";
 
 const BUILT_SUMMARY: DocReferenceSummary = { docFiles: 3, edges: 10, broken: 1, brokenDocFiles: 1 };
@@ -807,5 +820,162 @@ describe("docReferencesSectionProvider — a docs child's files are no link targ
       ["link", "../../../../../src/nope.ts", "docEdited"],
       ["link", "docs/missing.md", "docEdited"],
     ]);
+  });
+});
+
+describe("docReferencesSectionProvider — member surface citers (bd tea-rags-mcp-bwilt.2 T7)", () => {
+  // The index and the tree are walked with the production extraction, and the stored surface hash is the
+  // one the index computes (treeDocTargetHashes over the base text), so header vs body is decided by the
+  // member surface (MemberSurfaceIndex), never by a lexer of the test's own.
+  const REL = "src/shape.ts";
+  type Extraction = NonNullable<ReviewSectionContext["reviewEdgeExtraction"]>;
+  const extractionDeps = async (): Promise<Extraction> => ({
+    languageFactory: await LanguageFactory.preloaded({}),
+    collectSymbols,
+    composer: new DefaultSymbolIdComposer(),
+  });
+
+  function walk(extraction: Extraction, text: string, relPath = REL): SymbolDefinition[] {
+    const extracted = extractFileInMemory(extraction, relPath, text);
+    return extracted === null ? [] : symbolDefinitionsOf(extracted);
+  }
+
+  function idOf(definitions: readonly SymbolDefinition[], shortName: string): string {
+    const found = definitions.find((definition) => definition.shortName === shortName);
+    if (found === undefined) throw new Error(`fixture declares no ${shortName}`);
+    return found.symbolId;
+  }
+
+  /** Runs the section over a base → tree edit, every cited id with one doc edge, the index's surface hashes stored. */
+  async function surfaceCase(options: {
+    relPath?: string;
+    base: string;
+    tree: string;
+    added: { start: number; end: number }[];
+    cited: (definitions: readonly SymbolDefinition[]) => string[];
+  }): Promise<{ result: DocReferencesSectionPayload; cited: string[] }> {
+    const extraction = await extractionDeps();
+    const relPath = options.relPath ?? REL;
+    const indexDefinitions = walk(extraction, options.base, relPath);
+    const treeDefinitions = walk(extraction, options.tree, relPath);
+    const cited = options.cited(indexDefinitions);
+    const surfaceKeys = cited.map((symbolId) => encodeDocTargetKey({ kind: "surface", relPath, symbolId }));
+    const stored = treeDocTargetHashes({
+      targetKeys: surfaceKeys,
+      indexSymbols: [],
+      indexFilePaths: [],
+      tree: { changed: new Map([[relPath, { text: options.base, symbols: indexDefinitions }]]), deleted: new Set() },
+    });
+    const storedRows = [...stored].flatMap(([targetKey, hash]) =>
+      hash.kind === "hash" ? [{ targetKey, targetHash: hash.hash }] : [],
+    );
+    const graphDb = {
+      ...fakeGraphDb({
+        edges: cited.map((symbolId) => edge({ mention: symbolId, targetSymbolId: symbolId, targetRelPath: relPath })),
+        symbols: indexDefinitions,
+      }),
+      listDocTargetHashes: vi.fn(async (keys?: readonly string[]) =>
+        storedRows.filter((row) => keys?.includes(row.targetKey) ?? true),
+      ),
+    } as unknown as ReviewGraphDb;
+    const context: ReviewSectionContext = {
+      ...makeContext({
+        files: [relPath],
+        addedRanges: { [relPath]: options.added },
+        treeRows: {
+          [relPath]: treeDefinitions.map(({ symbolId, startLine, endLine }) => ({ symbolId, startLine, endLine })),
+        },
+        treeText: { [relPath]: options.tree },
+        graphDb,
+      }),
+      reviewEdgeExtraction: extraction,
+    };
+    return { result: await run(context), cited };
+  }
+
+  const BASE = [
+    "export class Shape {",
+    "  run(a: string): number {",
+    "    return a.length;",
+    "  }",
+    "  stop(): void {}",
+    "}",
+    "",
+  ].join("\n");
+  const typeAndMethod = (definitions: readonly SymbolDefinition[]): string[] => [
+    idOf(definitions, "Shape"),
+    idOf(definitions, "run"),
+  ];
+  const rowsOf = (result: DocReferencesSectionPayload): unknown[][] =>
+    result.referencing.map((row) => [row.target, row.change, row.via]);
+
+  it("lists the type's citers via member surface when the change edits a member header", async () => {
+    const tree = BASE.replace("run(a: string): number {", "run(a: string, b = 1): number {");
+    const { result, cited } = await surfaceCase({
+      base: BASE,
+      tree,
+      added: [{ start: 2, end: 2 }],
+      cited: typeAndMethod,
+    });
+    const [type, method] = cited;
+    expect(rowsOf(result)).toEqual(
+      expect.arrayContaining([
+        [type, "changed", "member surface"],
+        [method, "changed", undefined],
+      ]),
+    );
+  });
+
+  it("lists the type's citers via member surface when the change adds a member", async () => {
+    const tree = BASE.replace("  stop(): void {}\n", "  stop(): void {}\n  pause(): void {}\n");
+    const { result, cited } = await surfaceCase({
+      base: BASE,
+      tree,
+      added: [{ start: 6, end: 6 }],
+      cited: typeAndMethod,
+    });
+    const [type] = cited;
+    expect(rowsOf(result)).toEqual([[type, "changed", "member surface"]]);
+  });
+
+  it("does not list the type's citers for a body-only edit, while the method's citers stay", async () => {
+    const tree = BASE.replace("return a.length;", "return a.length + 1;");
+    const { result, cited } = await surfaceCase({
+      base: BASE,
+      tree,
+      added: [{ start: 3, end: 3 }],
+      cited: typeAndMethod,
+    });
+    const [, method] = cited;
+    expect(rowsOf(result)).toEqual([[method, "changed", undefined]]);
+  });
+
+  it("does not list the type's citers for a whitespace-only reflow of a member header", async () => {
+    const tree = BASE.replace("  run(a: string): number {", "    run(a:   string):  number {");
+    const { result, cited } = await surfaceCase({
+      base: BASE,
+      tree,
+      added: [{ start: 2, end: 2 }],
+      cited: typeAndMethod,
+    });
+    const [type, method] = cited;
+    expect(result.referencing.map((row) => row.target)).not.toContain(type);
+    expect(rowsOf(result)).toEqual([[method, "changed", undefined]]);
+  });
+
+  it("a nested type's member change lists only the nested type's citers, not the outer's", async () => {
+    // Ruby: a class nested in a module, the TypeScript walker records no namespace.
+    const base = ["module Outer", "  class Inner", "    def m", "      1", "    end", "  end", "end", ""].join("\n");
+    const tree = base.replace("    def m\n", "    def m(x)\n");
+    const { result, cited } = await surfaceCase({
+      relPath: "lib/outer.rb",
+      base,
+      tree,
+      added: [{ start: 3, end: 3 }],
+      cited: (definitions) => [idOf(definitions, "Outer"), idOf(definitions, "Inner")],
+    });
+    const [outer, inner] = cited;
+    expect(result.referencing.map((row) => row.target)).not.toContain(outer);
+    expect(rowsOf(result)).toEqual([[inner, "changed", "member surface"]]);
   });
 });

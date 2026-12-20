@@ -38,7 +38,10 @@ import type { ReviewEdgeExtractionDeps } from "../review-edge-overlay.js";
  */
 export type ReviewGraphDb = Pick<GraphDbClient, "readTemporalCochangeGraph" | "readTemporalSymbolCommits"> &
   ArchitectureReportGraphDb &
-  Partial<ReviewDocReferenceGraphDb>;
+  Partial<ReviewDocReferenceGraphDb> &
+  // The stored doc target hashes (bd tea-rags-mcp-bwilt.2 T7): the `docReferences` section's member
+  // surface verdicts; a reader without them keeps the body-overlap behaviour.
+  Partial<Pick<GraphDbClient, "listDocTargetHashes">>;
 
 /**
  * The `docReferences` section's reads (bd tea-rags-mcp-kv08a): the stored doc
