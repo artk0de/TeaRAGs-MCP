@@ -53,7 +53,9 @@ target bodies; it claims "section still holds".
 
 3. **Decide** per section:
    - Section claim now false/incomplete vs new body → **edit section** (Edit
-     tool). Edit = implicit ack; no `acknowledge_doc_sections` for it.
+     tool). Edit = implicit ack; no `acknowledge_doc_sections` for it. Seen at
+     once in working-tree `review_docs` (row gone, kind's `pendingEdited` counts
+     it); elsewhere after next index.
    - Section still true → batch into ONE call per page:
 
      ```
