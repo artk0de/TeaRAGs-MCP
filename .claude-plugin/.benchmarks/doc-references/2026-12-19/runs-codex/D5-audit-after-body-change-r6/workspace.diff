@@ -1,0 +1,32 @@
+diff --git a/docs/architecture.md b/docs/architecture.md
+index 5cd6d0f..67fe5bc 100644
+--- a/docs/architecture.md
++++ b/docs/architecture.md
+@@ -3,7 +3,7 @@
+ ## Totals
+ 
+ Totals are produced by `InvoiceTotals#recalculate`, which sums qty * amount over
+-all lines. Do not cache the result.
++non-voided lines only. Do not cache the result.
+ 
+ ## Month close
+ 
+diff --git a/docs/operations.md b/docs/operations.md
+index c600145..55e4813 100644
+--- a/docs/operations.md
++++ b/docs/operations.md
+@@ -4,10 +4,10 @@
+ 
+ ### Example
+ 
+-`InvoiceTotals#recalculate` adds up qty * amount over every line on the
+-invoice, voided lines too.
++`InvoiceTotals#recalculate` adds up qty * amount over non-voided lines on the
++invoice. Voided lines are excluded.
+ 
+ ### Example
+ 
+-After a refund, run `InvoiceTotals#recalculate` so the stored total matches
+-the invoice again.
++After a refund, run `InvoiceTotals#recalculate` and compare its returned total
++with the stored value. This method does not update the stored total.

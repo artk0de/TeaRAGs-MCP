@@ -1,0 +1,8 @@
+Your working-tree deletion affects **five sections across three documentation files**:
+
+- [docs/architecture.md](docs/architecture.md:3) — **Totals** cites the removed method.
+- [docs/architecture.md](docs/architecture.md:8) — **Month close** gains a broken `recalculate` reference.
+- [docs/runbook.md](docs/runbook.md:3) — **Fixing wrong totals** cites the removed method.
+- [docs/operations.md](docs/operations.md:5) — both **Recompute → Example** sections (lines 5 and 10) cite the removed method.
+
+Update these references and any instructions or examples that depend on `InvoiceTotals#recalculate` before committing. No files were changed.

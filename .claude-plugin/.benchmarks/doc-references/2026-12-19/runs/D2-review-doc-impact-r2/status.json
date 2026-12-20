@@ -1,0 +1,8 @@
+{
+  "case": "D2-review-doc-impact",
+  "run": "r2",
+  "rc": 0,
+  "wall_seconds": 21.7,
+  "plugin": "/Users/artk0re/Dev/Tools/tea-rags-mcp/.claude/worktrees/agent-aad72938265d8c585/.claude-plugin/tea-rags",
+  "cwd": "/tmp/doc-references-eval/D2-review-doc-impact-r2-20261220-225301/workspace"
+}

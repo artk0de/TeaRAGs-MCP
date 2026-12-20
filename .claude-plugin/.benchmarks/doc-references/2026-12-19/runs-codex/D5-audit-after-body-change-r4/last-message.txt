@@ -1,0 +1,5 @@
+Found five flagged sections and no broken references.
+
+Updated [architecture.md](docs/architecture.md:5) and [operations.md](docs/operations.md:7) to state that totals exclude voided lines.
+
+Verified and acknowledged the other three sections as still accurate. `git diff --check` passed.

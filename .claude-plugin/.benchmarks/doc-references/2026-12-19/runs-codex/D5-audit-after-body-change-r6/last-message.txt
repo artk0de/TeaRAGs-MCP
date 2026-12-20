@@ -1,0 +1,6 @@
+Found five flagged sections and no broken references. Fixed three sections:
+
+- [Architecture docs](docs/architecture.md): totals exclude voided lines.
+- [Operations docs](docs/operations.md): corrected the calculation example and clarified that `recalculate` returns a total without saving it.
+
+Reviewed and acknowledged the runbook and month-close sections as still accurate. `git diff --check` passed.

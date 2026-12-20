@@ -1,0 +1,8 @@
+Your deletion affects **five sections across three documentation files**:
+
+- [docs/architecture.md:3](/tmp/v87zf/codex-work/D2-review-doc-impact-r6-20261220-225412/workspace/docs/architecture.md:3) — **Totals** cites the removed method.
+- [docs/architecture.md:8](/tmp/v87zf/codex-work/D2-review-doc-impact-r6-20261220-225412/workspace/docs/architecture.md:8) — **Month close** gains a broken `recalculate` reference.
+- [docs/runbook.md:3](/tmp/v87zf/codex-work/D2-review-doc-impact-r6-20261220-225412/workspace/docs/runbook.md:3) — **Fixing wrong totals** cites the removed method.
+- [docs/operations.md:5](/tmp/v87zf/codex-work/D2-review-doc-impact-r6-20261220-225412/workspace/docs/operations.md:5) and [line 10](/tmp/v87zf/codex-work/D2-review-doc-impact-r6-20261220-225412/workspace/docs/operations.md:10) — both **Recompute → Example** sections cite it.
+
+Update these references and instructions to the replacement workflow, or remove them before committing. No documentation was changed.

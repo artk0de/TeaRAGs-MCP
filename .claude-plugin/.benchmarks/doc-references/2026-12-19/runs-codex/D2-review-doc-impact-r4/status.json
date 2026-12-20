@@ -1,0 +1,13 @@
+{
+  "case": "D2-review-doc-impact",
+  "run": "r4",
+  "rc": 0,
+  "wall_seconds": 38.2,
+  "model": "gpt-6.1-sol",
+  "effort": "medium",
+  "cwd": "/tmp/v87zf/codex-work/D2-review-doc-impact-r4-20261220-225412/workspace",
+  "codex_home": "/tmp/v87zf/codex-work/D2-review-doc-impact-r4-20261220-225412/codex-home",
+  "rollouts": [
+    "rollout-2026-12-20T17-54-16-01a293f2-35e8-7f92-b2f0-6b179cdbd44a.jsonl"
+  ]
+}

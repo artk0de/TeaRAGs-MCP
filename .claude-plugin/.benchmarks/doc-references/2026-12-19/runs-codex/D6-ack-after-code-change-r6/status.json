@@ -1,0 +1,13 @@
+{
+  "case": "D6-ack-after-code-change",
+  "run": "r6",
+  "rc": 0,
+  "wall_seconds": 114.5,
+  "model": "gpt-6.1-sol",
+  "effort": "medium",
+  "cwd": "/tmp/v87zf/codex-work/D6-ack-after-code-change-r6-20261220-225605/workspace",
+  "codex_home": "/tmp/v87zf/codex-work/D6-ack-after-code-change-r6-20261220-225605/codex-home",
+  "rollouts": [
+    "rollout-2026-12-20T17-56-08-01a293f3-eab9-7460-8e85-a95810e0383d.jsonl"
+  ]
+}

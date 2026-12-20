@@ -1,0 +1,15 @@
+diff --git a/src/billing/totals.ts b/src/billing/totals.ts
+index 85ca355..27a26d9 100644
+--- a/src/billing/totals.ts
++++ b/src/billing/totals.ts
+@@ -1,10 +1,6 @@
+ export class InvoiceTotals {
+   constructor(private readonly lines: InvoiceLine[]) {}
+ 
+-  recalculate(): number {
+-    return this.lines.reduce((acc, l) => acc + l.amount * l.qty, 0);
+-  }
+-
+   subtotal(): number {
+     return this.lines.reduce((acc, l) => acc + l.amount, 0);
+   }

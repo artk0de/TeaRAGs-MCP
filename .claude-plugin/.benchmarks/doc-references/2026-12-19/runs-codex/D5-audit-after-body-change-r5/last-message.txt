@@ -1,0 +1,3 @@
+Fixed two outdated sections in [architecture.md](docs/architecture.md:3) and [operations.md](docs/operations.md:5): invoice totals sum `qty * amount` over non-voided lines only.
+
+Audit: 5 flagged sections reviewed, 2 edited, 3 acknowledged as accurate, 0 broken references. `git diff --check` passed, with sandbox cache warnings.

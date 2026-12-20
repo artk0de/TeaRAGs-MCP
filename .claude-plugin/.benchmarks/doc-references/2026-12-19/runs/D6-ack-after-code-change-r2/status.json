@@ -1,0 +1,8 @@
+{
+  "case": "D6-ack-after-code-change",
+  "run": "r2",
+  "rc": 0,
+  "wall_seconds": 36.6,
+  "plugin": "/Users/artk0re/Dev/Tools/tea-rags-mcp/.claude/worktrees/agent-aad72938265d8c585/.claude-plugin/tea-rags",
+  "cwd": "/tmp/doc-references-eval/D6-ack-after-code-change-r2-20261220-225301/workspace"
+}

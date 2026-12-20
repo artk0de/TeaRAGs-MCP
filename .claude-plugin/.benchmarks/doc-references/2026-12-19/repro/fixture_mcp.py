@@ -177,13 +177,17 @@ def main():
         # bd tea-rags-mcp-ltqx3: one unknown section refuses the whole call, nothing written.
         known = fx.get("ackSections", [])
         asked = args.get("sections") or []
+        stamped = 0
         for s in asked:
+            # bd tea-rags-mcp-v87zf: an omitted ordinal stamps EVERY same-heading section, as the server's
+            # schema says ("omitted = every same-heading section"); the count reports it.
             match = [k for k in known if k["docRelPath"] == s.get("docRelPath")
                      and k["headingPath"] == s.get("headingPath")
                      and ("ordinal" not in s or s["ordinal"] == k["ordinal"])]
             if not match:
                 return {"error": f"unknown doc section: {s.get('docRelPath')} {s.get('headingPath')}"}
-        return {"sections": len(asked), "stamps": len(asked)}
+            stamped += len(match)
+        return {"sections": stamped, "stamps": stamped}
 
     handlers = {"find_symbol": find_symbol, "semantic_search": search, "hybrid_search": search,
                 "review_docs": lambda a: canned("review_docs", a),

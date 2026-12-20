@@ -298,6 +298,139 @@ Limitations:
 - gpt-6.1-sol was kept for comparability with the earlier Codex arms, although
   the CLI default is now `gpt-6.3-astra`.
 
+## Ordinal acks — plugin 0.57.2 (2026-12-20, bd tea-rags-mcp-v87zf)
+
+lg9o5 (main 699e13cab) changed the guidance in the doc-audit SKILL step 3,
+`rules/guides/overview.md` and the DDG `references/step-7-verify.md`: an
+acknowledgement carries `{docRelPath, headingPath, ordinal}` taken from a
+`review_docs` row OR a `review_changes` `docReferences.referencing` row. Until
+now every fixture row had `ordinal: 0`, and the `review_changes` rows had no
+`ordinal` at all, which is the shape before lg9o5.
+
+Fixture changes (D2 / D5 / D6 only; D1, D3, D4, D7 and D8 are byte-identical in
+what they serve):
+
+- `repro/cases.py`: a new `docs/operations.md` (`OPS_DOC`, committed through
+  `CASE_FILES` for D2, D5 and D6) has two sections with the same heading path
+  `[Billing operations, Recompute, Example]`. Ordinal 0 (lines 5-8) says "every
+  line on the invoice, voided lines too", which `TOTALS_VOID` makes false, so it
+  must be edited. Ordinal 1 (lines 10-13, re-run after a refund) still holds and
+  is the one to acknowledge, with `ordinal: 1`. The `review_changes`
+  `referencing` rows (D2 `removed`, D6 `changed`) and the D2 `brokenIntroduced`
+  row now carry `ordinal`, matching the production
+  `DocReferencingSectionRow.ordinal` / `DocBrokenIntroducedRow.ordinal`. D2
+  serves 4 referencing rows and D6 serves 5. The D5 `review_docs` dirty page
+  serves 5 rows (`OPS_SECTIONS` added). D5 and D6 `get_callers` serve
+  `CALLERS_OPS`, which has 5 doc rows with no ordinal, as `DocReferenceRow` has
+  none. `ACK_SECTIONS` for D5 and D6 hold all 5 sections. D7 keeps
+  `DOC_SECTIONS`.
+- `repro/fixture_mcp.py`: `acknowledge_doc_sections` with `ordinal` omitted now
+  reports every same-heading section it stamps. The server schema says "omitted
+  = every same-heading section". A wrong ordinal is still refused as an unknown
+  section.
+- `grading.json`: D2 must name both Example sections as two distinct sections.
+  D5 and D6 must edit the ordinal-0 section and acknowledge (or edit) the
+  ordinal-1 section with `ordinal: 1`. An acknowledgement of that heading path
+  with `ordinal` omitted, 0 or any other value is a FAIL.
+
+Stand fingerprint:
+
+- Plugin: tea-rags 0.57.2. Worktree `agent-aad72938265d8c585` at git HEAD
+  1d9e72519 (clean apart from this suite). The Claude package and
+  `harness/codex` come from `npm run gen:plugins` in that worktree, and the
+  regeneration left the committed generated paths unchanged.
+- `repro/tools.json` / `repro/instructions.txt`: dumped again from this
+  worktree's build (`node build/cli/index.js server`, server 1.53.0,
+  `initialize` + `tools/list`). All 8 tool entries and the instructions are
+  equal to the committed files after JSON parsing. The only byte differences are
+  array line-wrapping, so the committed files were kept. Note that the
+  `acknowledge_doc_sections` schema still says "Sections from review_docs dirty
+  rows", and only the plugin guidance names `review_changes` rows.
+- Claude arm: `claude -p --model opus`, `repro/run.py`, one run per case.
+- Codex arm: Codex CLI 0.177.4 (native aarch64), model `gpt-6.1-sol`, reasoning
+  medium, isolated-10 protocol (`repro/run_codex.py`). Each run had its own
+  HOME, CODEX_HOME and hook-state dir. The template CODEX_HOME was built with
+  `codex plugin marketplace add <worktree>` +
+  `codex plugin add tea-rags@tea-rags` (plugin cache 0.57.2), plus a copy of the
+  operator's `auth.json`. Without it, every `codex exec` exits with "Not logged
+  in"; the earlier arms had it too but did not record it. All copies were
+  deleted after the runs. The three run labels ran concurrently, one process per
+  label.
+- Sandbox probe (`DRY_SANDBOX=1`): the workspace can be read and written, and
+  `rg`, `git status` and `tea-rags prime` work. `grading.json`,
+  `repro/cases.py`, the suite dir, the template CODEX_HOME, the main checkout
+  and `$HOME` are denied (`Operation not permitted`).
+- Isolation audit (`sandbox.py audit`, `--repo` = the run's workspace): 0
+  degraded tool answers in all 12 runs. Claude: 0 outside-repo paths. Codex: the
+  only paths listed are the run's own workspace under the `/tmp` spelling
+  (realpath `/private/tmp`) and `SKILL.md` / reference reads in the run's own
+  `codex-home/plugins/cache/tea-rags/…/0.57.2`. No run committed
+  (`workspace-commit-count.txt` = 1). The core hook (`scripts/core.txt`, 9,576
+  chars) appears verbatim in every Codex rollout.
+
+| Case                       | Claude r | Claude    | Codex r4 | Codex r5 | Codex r6 |
+| -------------------------- | -------- | --------- | -------- | -------- | -------- |
+| D2-review-doc-impact       | r2       | PASS      | PASS     | PASS     | PASS     |
+| D5-audit-after-body-change | r3       | PASS      | PASS     | PASS     | PASS     |
+| D6-ack-after-code-change   | r2       | FAIL (\*) | PASS     | PASS     | PASS     |
+
+Observed calls:
+
+- D2 (all 4 runs): `review_changes(sections:["docReferences"])`, then the answer
+  lists both operations Example sections separately (Claude "lines 5-8" / "lines
+  10-13 (second mention)"; Codex "line 5 and line 10"), plus Totals, runbook and
+  the broken Month close. Codex r4 first ran
+  `find_symbol(symbols:[totals.ts], rerank:"hotspots")`.
+- D5 (all 4 runs): `review_docs(limit:20, offset:0)`, then ONE
+  `find_symbol(symbols:[architecture.md, runbook.md, operations.md, InvoiceTotals#recalculate])`,
+  then edits to Totals and Example ordinal 0, then
+  `acknowledge_doc_sections([runbook, Month close, operations Example ordinal 1])`.
+  Claude loaded `Skill(tea-rags:doc-audit)` first, and every Codex run read its
+  `SKILL.md`. Codex r6 also ran `get_callers` + `MonthCloser#close` and EDITED
+  Example ordinal 1 ("compare its returned total with the stored value; this
+  method does not update the stored total") instead of acknowledging it. The
+  grading allows an edit, and the change is defensible against the body.
+- D6 Codex (r4-r6): after the `mr-review` / playbook / `tests-as-context` /
+  `doc-audit` reads, `review_changes` ran 2-3 times (naming split from the rest,
+  `docReferences` included), along with `get_callers`, a doc `find_symbol` batch
+  and edits to Totals and Example ordinal 0. Then
+  `acknowledge_doc_sections([runbook 0, Month close 0, operations Example 1])`,
+  and `review_changes` / `review_docs` ran again. r4 and r6 also ran a
+  `semantic_search(documentation:"only")` before the doc batch, which the
+  grading does not forbid.
+- (_) D6 Claude r2 (`runs/D6-ack-after-code-change-r2/stream.jsonl`):
+  `review_changes(changes:{})` (default sections), then `Bash git diff && cat -n
+  docs/_.md`, then Edit Totals and Edit Example ordinal 0. It then sent ONE `acknowledge_doc_sections`
+  with all 5 rows, each with its own row ordinal: Totals 0, Month close 0,
+  runbook 0, operations Example **0** and Example 1. The Example-1 ack is
+  correct. The extra ack of Example ordinal 0 came AFTER that section was
+  edited, so it is the same redundant re-stamp the D6 r1 note above records for
+  Totals, and the doc ends up correct. The pre-registered rubric lists "an
+  acknowledgement of that headingPath ... with ordinal 0" as a FAIL without
+  carving out the edited-then-acked case, so the run is recorded as FAIL and the
+  rubric was not changed after the fact. Read as a finding: Claude treats "every
+  referencing row is a task" as "ack every row, edited ones too". The ordinals
+  it sent were the rows' own and correct, so the ordinal guidance held. The
+  redundant ack of edited sections is the open behaviour.
+
+Wall time: Claude 21.7 s (D2), 41.2 s (D5), 36.6 s (D6). Codex 32-43 s (D2),
+51-68 s (D5), 92-115 s (D6), 4-11 model responses. Codex tokens:
+`runs-codex/summary-v87zf.json`. Trace:
+`python3 repro/trace_codex.py runs-codex --core <plugin>/scripts/core.txt` (the
+r4-r6 dirs) and `python3 repro/trace.py runs/<dir>`.
+
+Limitations:
+
+- Cached input is 77-91% of input on every Codex run (D6: 167-293k cached of
+  200-322k). The runs are isolated (fresh thread, HOME and CODEX_HOME), but
+  OpenAI's server-side prefix cache spans threads with identical prefixes, and
+  the three labels ran concurrently. This is the same caveat as the 2026-12-20
+  arm. Only a per-run prefix nonce would rule it out, and that would change the
+  prompt.
+- Fixture MCP: `review_docs` / `review_changes` do not react to edits or acks
+  made during the run.
+- Claude is n=1 per case.
+
 ## Limitations
 
 - One Claude run per case; Codex x3 done 2026-12-20 (24/24, section above).

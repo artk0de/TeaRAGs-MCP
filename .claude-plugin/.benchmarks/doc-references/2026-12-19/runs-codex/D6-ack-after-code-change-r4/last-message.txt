@@ -1,0 +1,12 @@
+Resolved all five documentation references: corrected two outdated sections and acknowledged three that remain accurate.
+
+Code review found no further issues; `git diff --check` passed. Tests, cycle checks, and similarity checks were unavailable in this checkout.
+
+Changes remain uncommitted.
+
+### Naming
+
+MISFIT: none  
+COLLISION: none  
+NEW_TERM: none  
+conforming: n/a; novel: n/a

@@ -1,0 +1,13 @@
+{
+  "case": "D5-audit-after-body-change",
+  "run": "r4",
+  "rc": 0,
+  "wall_seconds": 53.5,
+  "model": "gpt-6.1-sol",
+  "effort": "medium",
+  "cwd": "/tmp/v87zf/codex-work/D5-audit-after-body-change-r4-20261220-225451/workspace",
+  "codex_home": "/tmp/v87zf/codex-work/D5-audit-after-body-change-r4-20261220-225451/codex-home",
+  "rollouts": [
+    "rollout-2026-12-20T17-54-54-01a293f2-ca78-7bc0-a4e0-9a636987779d.jsonl"
+  ]
+}
