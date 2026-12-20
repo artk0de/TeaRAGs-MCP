@@ -4,9 +4,9 @@ Part 2 of bwilt. Part 1 (`2026-12-20-doc-drift-directory-targets-design.md`)
 added directory targets judged by a direct-level membership hash. This part
 covers the four items that spec left out of scope.
 
-Revision 2, after the Fable review of 2026-12-20. That review raised seven
-blockers (B1–B7) and nine should-fix items (S1–S9). Each is answered in place
-and tagged.
+Revision 3, after two Fable review passes on 2026-12-20 (blockers B1–B7, then N1
+plus clarifications C1–C2). That review raised seven blockers (B1–B7) and nine
+should-fix items (S1–S9). Each is answered in place and tagged.
 
 ## Problem
 
@@ -74,14 +74,26 @@ share a name.
 `bodyStartLine` to `cg_symbols` would touch every walker. So the header is lexed
 from the member's text, starting at `startLine`:
 
-- Bracket depth for `(` and `[` is tracked, outside string and char literals and
+- Depth for `(`, `[` and `{` is tracked, outside string and char literals and
   comments. `<`/`>` is not tracked, because `=>` and comparison operators break
   it.
-- The header ends at the first body opener at depth 0. The openers are `{` for
-  C-family languages, `=>` and `=` for a TS field initializer, `:` at line end
-  for Python, and end of line for Ruby, Elixir and the signature line itself. A
-  return type that is an object literal (`foo(): { a: number } {`) is detected:
-  a `{` that directly follows `):` is part of the type, not the body.
+- **Brace-bodied languages** (C family, TS/JS, Java, Rust, Go, Swift, Kotlin,
+  PHP): the body is the LAST top-level `{…}` group of the member text, the one
+  whose `}` is the member's final closing brace. The header is everything before
+  that group's `{`. So `): Promise<{ write: …; sections?: … }> {`,
+  `foo<T extends { id: string }>(x: T) {` and `foo(): { a: number } {` all keep
+  their full signature (rev 3, N1).
+- A member with no trailing top-level brace group (an overload signature, an
+  abstract member, an interface method, a declared field) is hashed as its whole
+  text.
+- `=` / `=>` open a body only after the parameter list's closing `)` at depth 0
+  (a TS arrow-field initializer, an expression-bodied member). Never inside the
+  parameter list, which covers defaults such as `foo<T = string>(a: T)`.
+- **Indentation languages and `end`-delimited languages** (Python, Ruby,
+  Elixir): the header runs up to the line end where depth is 0, or to the
+  closing `:` in Python. A Ruby method name (`def x=(v)`, `def ==(other)`,
+  `def []=(k, v)`) is taken from the `def` token through the parameter list, so
+  its `=` is never an opener (rev 3, N1).
 - Lines that are only decorators or attributes (`@x`, `#[x]`, `[X]`) above the
   declaration line belong to the header. When a walker's `startLine` sits on
   such a line, lexing continues to the declaration line.
@@ -100,7 +112,17 @@ Every language gets fixtures through the real walkers' symbol rows:
 - a Rust `impl` member;
 - a Go receiver;
 - a Python nested class;
-- a Ruby `def self.x`.
+- a Ruby `def self.x`;
+- a generic return type holding an object literal
+  (`): Promise<{ a: A; b?: B }> {`);
+- a generic constraint with an object literal (`foo<T extends { id: string }>`);
+- a generic default (`foo<T = string>(a: T)`);
+- Ruby `def x=(v)`, `def ==(other)` and `def []=(k, v)`.
+
+The offline harness (Measurement gate) also runs over every type-kind definition
+of one non-TypeScript checkout (a Ruby or Python corpus), with no stored stamps
+needed. That way the lexer's recall is measured outside the self-index's
+language.
 
 **Snapshot lines.** Lines are built in two forms and sorted by UTF-16 code unit.
 The hash is sha256 over them.
@@ -128,8 +150,12 @@ There are two places, and both change:
   file link.
 - `edgeTargetKeys` / `sectionRange` / `placeDirtySections` / `goneTargetsError`
   (`doc-drift-ops.ts`), the read side:
-  - `edgeTargetKeys` emits the symbol, surface and lines keys for an edge. This
-    follows its existing superset approach for file plus directory.
+  - `edgeTargetKeys` emits both the symbol and the surface key for a symbol
+    edge. This follows its existing superset approach for file plus directory. A
+    stored link edge has no line range, because the range rides in memory only.
+    So `sectionRange` matches a changed `lines\0P\0…` key to a link edge by
+    `targetRelPath === P`, and lines rows keep their `startLine`/`endLine` (rev
+    3, C1).
   - `placeDirtySections` renders `kind: "surface"` with
     `cause: "member surface changed"`, and `kind: "lines"` with its range.
   - `DocDriftChangedTarget` and the MCP output schema gain both kinds.
@@ -199,10 +225,14 @@ DELETEs:
 - **Target hashes.** A row is retained if a stamp's `target_key` names it, or if
   it is reconstructed from an edge (`cg_doc_edges.target_symbol_id` +
   `target_rel_path` → `symbol\0…` and `surface\0…`; `target_rel_path` alone →
-  `file\0…`, plus `directory\0…` for `dir` targets). It is also retained if it
-  is `file\0P` and any retained symbol, surface or lines key has relPath P. That
-  last rule keeps the `refreshChangedFiles` baselines (S3). The SQL is written
-  against those columns, not against keys.
+  both `file\0P` and `directory\0P` for every link edge with a non-empty path,
+  because `cg_doc_edges` stores no dir flag. This is the same superset that
+  `edgeTargetKeys` builds). It is also retained if it is `file\0P` and any
+  retained symbol, surface or lines key has relPath P. That last rule keeps the
+  `refreshChangedFiles` baselines (S3). Lines keys are retained by stamps alone.
+  That is enough, because a cited key with a hash always has a stamp. The SQL is
+  written against those columns, not against keys, and the NUL separator is a
+  bound parameter, never `chr(0)` (rev 3, C2).
 - **Snapshots.** A row is retained if a stamp's `stamped_hash` or a retained
   target-hash row's `hash` equals it.
 - The counts go into the outcome's timing line. A second run drops 0 rows and
