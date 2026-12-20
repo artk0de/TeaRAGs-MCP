@@ -573,7 +573,14 @@
   complete (`fileContentHashesComplete` or `runCoversCorpus`), and
   `DocReferenceBuilder#onCollectionComplete` calls it before the fresh early
   return; a partial incremental map would read missing files as deletions and
-  flap every directory key.
+  flap every directory key. Snapshots of directory and surface hashes are
+  written on ABSENCE from `cg_doc_target_snapshots`, not on the hash moving
+  (`DocTargetHashes#backfillSnapshots` on a complete map), and always before the
+  hashes, which go before the stamps: a crash leaves a collectable orphan, never
+  a stamped hash with no snapshot. `collectUncitedDocTargets` runs last, on a
+  complete map only, on the built and the fresh path; a partial map or a thrown
+  write never reaches it, because a key the partial run could not judge would
+  read as uncited.
 
 - **Co-change counts per author burst, never per session union.** A bundle is
   one commit; `bundleCochangeCommits` tags it with its burst (one author

@@ -38,6 +38,13 @@
  * stamp takes its first stamp from git history (`historical-baseline.ts`), so
  * drift that predates its first build still shows.
  *
+ * Snapshots and GC (bd tea-rags-mcp-bwilt.2, spec §3–4): the lines behind
+ * every directory and surface hash are written when the snapshot table lacks
+ * them — on a complete map that includes unmoved hashes, so an older index
+ * gains them without a force — always before the hashes, which go before the
+ * stamps. Uncited targets are collected last, on a complete map only, on the
+ * built and the fresh path alike; a run that throws never reaches it.
+ *
  * Reads the symbol graph, writes only its own tables. Best-effort like every
  * completion hook: a throw reaches the provider's hook runner, which logs it.
  */
@@ -51,6 +58,8 @@ import type {
   DocReferenceEdgeRow,
   DocReferenceFileWrite,
   DocSectionTargetStamp,
+  DocTargetSnapshot,
+  UncitedDocTargetDeletion,
 } from "../../../../contracts/types/codegraph-storage.js";
 import type { SymbolDefinition } from "../../../../contracts/types/codegraph.js";
 import type { DocHistoryOpener } from "../../../../contracts/types/doc-history.js";
@@ -64,6 +73,7 @@ import { DocResolutionKeyRecorder, resolutionKeyDigest } from "./resolution-keys
 import { DOC_REFERENCE_REVISION, extractSectionReferences } from "./section-references.js";
 import { DocSectionStamper, type DocStampInput } from "./section-stamper.js";
 import { DOC_FILE, DocTargetHashes, isDocDriftFileTarget } from "./target-body-hash.js";
+import { collectUncitedDocTargets } from "./uncited-doc-targets.js";
 
 /** Doc files per `replaceDocReferenceFiles` transaction. */
 const DEFAULT_WRITE_BATCH_SIZE = 200;
@@ -132,11 +142,12 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
     const listedChildFiles = subCollectionDocFiles ?? [];
     const subCollectionDocs = this.hashSubCollectionDocs(projectRoot, listedChildFiles);
     const docs = [...fileContentHashes, ...subCollectionDocs].filter(([relPath]) => DOC_FILE.test(relPath));
-    const [meta, symbols, stored, storedTargetHashes] = await Promise.all([
+    const [meta, symbols, stored, storedTargetHashes, storedSnapshotHashes] = await Promise.all([
       graphDb.readDocReferenceMeta(),
       graphDb.listAllSymbols(),
       graphDb.storedDocReferenceFiles(),
       graphDb.listDocTargetHashes(),
+      graphDb.listDocTargetSnapshotHashes(),
     ]);
     const symbolFingerprint = this.fingerprint(symbols, fileContentHashes);
     const fullRebuild = meta?.revision !== DOC_REFERENCE_REVISION;
@@ -163,9 +174,18 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
     });
     targets.refreshChangedFiles();
     targets.refreshDirectories();
+    // bd tea-rags-mcp-bwilt.2: snapshots are written on absence, so an unmoved hash gains one too.
+    const snapshots = new DocTargetSnapshotWriter(new Set(storedSnapshotHashes));
+    if (mapComplete) targets.backfillSnapshots(snapshots.stored);
     if (!fullRebuild && !fingerprintMoved && contentDirty.length === 0 && deleted.length === 0) {
-      await this.writeTargetHashes(graphDb, targets);
-      this.emitTiming({ status: "fresh", docsScanned: docs.length, totalMs: this.now() - t0 });
+      await this.writeTargetHashes(graphDb, targets, snapshots);
+      const uncited = mapComplete ? await collectUncitedDocTargets(graphDb) : undefined;
+      this.emitTiming({
+        status: "fresh",
+        docsScanned: docs.length,
+        ...snapshots.timingFields(uncited),
+        totalMs: this.now() - t0,
+      });
       return { status: "fresh", docsScanned: docs.length };
     }
 
@@ -232,16 +252,18 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
         const docStamps = stamps.get(write.file.relPath);
         if (docStamps) write.sectionStamps = docStamps;
       }
-      await this.writeTargetHashes(graphDb, targets);
+      await this.writeTargetHashes(graphDb, targets, snapshots);
       await graphDb.replaceDocReferenceFiles(writes);
     }
-    await this.writeTargetHashes(graphDb, targets);
+    await this.writeTargetHashes(graphDb, targets, snapshots);
     if (deleted.length > 0) await graphDb.deleteDocReferenceFiles(deleted.map((row) => row.relPath));
     await graphDb.writeDocReferenceMeta({
       revision: DOC_REFERENCE_REVISION,
       symbolFingerprint,
       builtAt: new Date(this.now()).toISOString(),
     });
+    // Last, on a complete map only: every stamp of the run is written, so "uncited" is final.
+    const uncited = mapComplete ? await collectUncitedDocTargets(graphDb) : undefined;
 
     const outcome = {
       status: "built" as const,
@@ -253,7 +275,13 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
       broken,
       ...(baseline && baseline.status !== "unused" ? { historyBaseline: baseline.status } : {}),
     };
-    this.emitTiming({ ...outcome, fingerprintMoved, docsKeyDirty: keyDirty.size, totalMs: this.now() - t0 });
+    this.emitTiming({
+      ...outcome,
+      fingerprintMoved,
+      docsKeyDirty: keyDirty.size,
+      ...snapshots.timingFields(uncited),
+      totalMs: this.now() - t0,
+    });
     return outcome;
   }
 
@@ -324,11 +352,17 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
     return { write, sections: extracted };
   }
 
-  /** Persist the target hashes moved since the last write; nothing moved → no call. */
+  /**
+   * Persist the snapshots computed since the last write, then the target hashes
+   * moved since it (bd tea-rags-mcp-bwilt.2, spec §3: a crash leaves a
+   * collectable orphan, never a hash without its snapshot); nothing → no call.
+   */
   private async writeTargetHashes(
     graphDb: CodegraphCollectionCompletionContext["graphDb"],
     targets: DocTargetHashes,
+    snapshots: DocTargetSnapshotWriter,
   ): Promise<void> {
+    await snapshots.write(graphDb, targets.takeSnapshots());
     const { rows, removedKeys } = targets.takeWrite();
     if (rows.length > 0 || removedKeys.length > 0) await graphDb.replaceDocTargetHashes(rows, removedKeys);
   }
@@ -357,6 +391,32 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
     if (!isDebug()) return;
     if (this.deps.phaseLog) this.deps.phaseLog.phase("DOC_REFERENCES", fields);
     else console.error(`[Codegraph] PHASE: DOC_REFERENCES ${JSON.stringify(fields)}`);
+  }
+}
+
+/**
+ * One completion's snapshot writes (bd tea-rags-mcp-bwilt.2): only snapshots
+ * the table lacks, each once per run, counted for the timing record.
+ */
+class DocTargetSnapshotWriter {
+  private written = 0;
+
+  constructor(readonly stored: Set<string>) {}
+
+  async write(graphDb: CodegraphCollectionCompletionContext["graphDb"], taken: DocTargetSnapshot[]): Promise<void> {
+    const absent = taken.filter((snapshot) => !this.stored.has(snapshot.hash));
+    if (absent.length === 0) return;
+    await graphDb.writeDocTargetSnapshots(absent);
+    for (const snapshot of absent) this.stored.add(snapshot.hash);
+    this.written += absent.length;
+  }
+
+  /** The timing record's snapshot and GC fields; no GC counts when the run collected nothing. */
+  timingFields(uncited: UncitedDocTargetDeletion | undefined): Record<string, number> {
+    return {
+      snapshotsWritten: this.written,
+      ...(uncited ? { uncitedTargetHashes: uncited.targetHashes, uncitedSnapshots: uncited.snapshots } : {}),
+    };
   }
 }
 

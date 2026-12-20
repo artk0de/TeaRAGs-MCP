@@ -67,6 +67,10 @@ class InMemoryDocGraph {
         for (const key of removedKeys) this.targetHashes.delete(key);
         for (const row of rows) this.targetHashes.set(row.targetKey, row.targetHash);
       },
+      // bd tea-rags-mcp-bwilt.2: the snapshot table and the uncited-target GC, out of this suite's scope.
+      listDocTargetSnapshotHashes: async () => [],
+      writeDocTargetSnapshots: async () => {},
+      deleteUncitedDocTargets: async () => ({ targetHashes: 0, snapshots: 0 }),
     } as unknown as CodegraphCollectionCompletionContext["graphDb"];
   }
 

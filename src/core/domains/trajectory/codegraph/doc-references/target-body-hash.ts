@@ -237,6 +237,28 @@ export class DocTargetHashes {
   }
 
   /**
+   * Leave in {@link takeSnapshots} the lines of every current directory and
+   * surface hash that `storedSnapshotHashes` lacks, moved or not (spec §3 B6:
+   * written on absence, so an index built before the snapshot table gains
+   * them). A hash already pending is not recomputed. A stored hash the current
+   * code no longer produces leaves no snapshot and keeps its row: the file
+   * baseline, not this pass, decides when a key is rehashed.
+   */
+  backfillSnapshots(storedSnapshotHashes: ReadonlySet<string>): void {
+    for (const [key, hash] of this.current) {
+      if (storedSnapshotHashes.has(hash) || this.pendingSnapshots.has(hash)) continue;
+      const kind = decodeDocTargetKey(key)?.kind;
+      if (kind !== "directory" && kind !== "surface") continue;
+      const pendingBefore = this.pendingSnapshots.size;
+      const recomputed = this.compute(key);
+      // Drop only the snapshot this compute added: one another key left pending stays.
+      if (recomputed !== hash && typeof recomputed === "string" && this.pendingSnapshots.size > pendingBefore) {
+        this.pendingSnapshots.delete(recomputed);
+      }
+    }
+  }
+
+  /**
    * The key's hash now: `undefined` = the target does not exist (or, for a
    * directory, the map is incomplete), `null` = its file cannot be read.
    */

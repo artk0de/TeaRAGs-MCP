@@ -33,6 +33,7 @@ import {
   DOC_REFERENCE_REVISION,
   DocReferenceBuilder,
 } from "../../../../../../src/core/domains/trajectory/codegraph/doc-references/index.js";
+import { setDebug } from "../../../../../../src/core/primitives/diagnostics/index.js";
 
 const CHARGE: SymbolDefinition = {
   relPath: "app/billing/charge.rb",
@@ -52,6 +53,9 @@ class FakeDocGraph {
     { relPath: "app/billing/charge.rb", contentHash: "c1" },
   ];
   symbols: SymbolDefinition[] = [CHARGE];
+  // bd tea-rags-mcp-bwilt.2: content-addressed target snapshots and the uncited-target GC.
+  snapshots = new Map<string, readonly string[]>();
+  uncitedDeletion = { targetHashes: 0, snapshots: 0 };
   replaceCalls: string[][] = [];
   deleteCalls: string[][] = [];
   listAllSymbolsCalls = 0;
@@ -95,6 +99,11 @@ class FakeDocGraph {
         for (const key of removedKeys) this.targetHashes.delete(key);
         for (const row of rows) this.targetHashes.set(row.targetKey, row.targetHash);
       },
+      writeDocTargetSnapshots: async (snapshots: readonly { hash: string; lines: readonly string[] }[]) => {
+        for (const s of snapshots) if (!this.snapshots.has(s.hash)) this.snapshots.set(s.hash, s.lines);
+      },
+      listDocTargetSnapshotHashes: async () => [...this.snapshots.keys()].sort(),
+      deleteUncitedDocTargets: async () => this.uncitedDeletion,
     } as unknown as CodegraphCollectionCompletionContext["graphDb"];
   }
 }
@@ -691,5 +700,206 @@ describe("DocReferenceBuilder — interface member mentions (bd tea-rags-mcp-n2q
     expect(write?.resolutionKeys?.map((row) => row.resolutionKey)).toContain(
       "member\u0000CallRef\u0000src/core/contracts/types/call-ref.ts\u0000dispatch",
     );
+  });
+});
+
+/**
+ * Target snapshots and the uncited-target GC (bd tea-rags-mcp-bwilt.2, spec §3
+ * B6, §4): snapshots are written on ABSENCE from the snapshot table (so an
+ * index built before migration 075 gains them without a force), before the
+ * target hashes, which go before the stamps; the GC runs only on a complete
+ * map, on the built and the fresh path, and never after a failed write.
+ */
+describe("DocReferenceBuilder — target snapshots and uncited GC (bd tea-rags-mcp-bwilt.2)", () => {
+  const CHARGE_RB = [
+    "module Billing",
+    "  class Charge",
+    "    def perform(amount)",
+    "      amount",
+    "    end",
+    "  end",
+    "end",
+    "",
+  ].join("\n");
+  const CHARGE_CLASS: SymbolDefinition = {
+    relPath: "app/billing/charge.rb",
+    symbolId: "Billing::Charge",
+    fqName: "Billing::Charge",
+    shortName: "Charge",
+    scope: ["Billing"],
+    startLine: 2,
+    endLine: 6,
+    symbolKind: "class",
+  };
+  const PERFORM: SymbolDefinition = { ...CHARGE, startLine: 3, endLine: 5, symbolKind: "method" };
+  const SURFACE_KEY = "surface\u0000app/billing/charge.rb\u0000Billing::Charge";
+  const DIRECTORY_KEY = "directory\u0000src/core";
+  const SNAPSHOT_FILES: Record<string, string> = {
+    "docs/guide.md": "The `Billing::Charge` class; see [core](../src/core/).",
+    "app/billing/charge.rb": CHARGE_RB,
+  };
+
+  /** A doc citing one type (a surface key) and one directory (a directory key). */
+  function snapshotSetup() {
+    const fixture = setup({ ...SNAPSHOT_FILES });
+    fixture.graph.symbols = [CHARGE_CLASS, PERFORM];
+    return fixture;
+  }
+
+  /** The graph DB with every call's method name appended to `log`, in call order. */
+  const logged = (graphDb: CodegraphCollectionCompletionContext["graphDb"], log: string[]) =>
+    new Proxy(graphDb, {
+      get(target, prop, receiver) {
+        const value: unknown = Reflect.get(target, prop, receiver);
+        if (typeof value !== "function") return value;
+        return async (...args: unknown[]) => {
+          log.push(String(prop));
+          return (value as (...a: unknown[]) => unknown).apply(target, args);
+        };
+      },
+    });
+
+  it("writes the snapshot of every directory and surface hash it stamps", async () => {
+    const { graph, run } = snapshotSetup();
+    await run({ runCoversCorpus: true });
+
+    const surface = graph.targetHashes.get(SURFACE_KEY);
+    const directory = graph.targetHashes.get(DIRECTORY_KEY);
+    expect(surface).toBeDefined();
+    expect(directory).toBeDefined();
+    expect([...graph.snapshots.keys()].sort()).toEqual([surface, directory].sort());
+  });
+
+  it("writes snapshots before target hashes, and target hashes before the stamps", async () => {
+    const { graph, run } = snapshotSetup();
+    const log: string[] = [];
+    await run({ runCoversCorpus: true, graphDb: logged(graph.asGraphDb(), log) });
+
+    const snapshots = log.indexOf("writeDocTargetSnapshots");
+    const hashes = log.indexOf("replaceDocTargetHashes");
+    const stamps = log.indexOf("replaceDocReferenceFiles");
+    expect(snapshots).toBeGreaterThanOrEqual(0);
+    expect(snapshots).toBeLessThan(hashes);
+    expect(hashes).toBeLessThan(stamps);
+  });
+
+  it("backfills the snapshot of an unchanged surface hash that has none (an index built before 075)", async () => {
+    const { graph, run } = snapshotSetup();
+    await run({ runCoversCorpus: true });
+    graph.snapshots.clear();
+    const log: string[] = [];
+
+    const outcome = await run({ fileContentHashesComplete: true, graphDb: logged(graph.asGraphDb(), log) });
+
+    expect(outcome.status).toBe("fresh");
+    expect(log).not.toContain("replaceDocTargetHashes");
+    expect(graph.snapshots.has(graph.targetHashes.get(SURFACE_KEY) ?? "")).toBe(true);
+    expect(graph.snapshots.has(graph.targetHashes.get(DIRECTORY_KEY) ?? "")).toBe(true);
+  });
+
+  it("near miss: a partial map backfills no unchanged surface hash", async () => {
+    const { graph, run } = snapshotSetup();
+    await run({ runCoversCorpus: true });
+    graph.snapshots.clear();
+
+    await run();
+
+    expect(graph.snapshots.size).toBe(0);
+  });
+
+  it("collects uncited targets on a complete map, after the meta row, on the built path", async () => {
+    const { graph, run } = snapshotSetup();
+    const log: string[] = [];
+    await run({ runCoversCorpus: true, graphDb: logged(graph.asGraphDb(), log) });
+
+    expect(log.filter((name) => name === "deleteUncitedDocTargets")).toHaveLength(1);
+    expect(log.at(-1)).toBe("deleteUncitedDocTargets");
+    expect(log.indexOf("writeDocReferenceMeta")).toBeLessThan(log.indexOf("deleteUncitedDocTargets"));
+  });
+
+  it("collects uncited targets on the fresh path too, as its last call", async () => {
+    const { graph, run } = snapshotSetup();
+    await run({ runCoversCorpus: true });
+    const log: string[] = [];
+
+    const outcome = await run({ fileContentHashesComplete: true, graphDb: logged(graph.asGraphDb(), log) });
+
+    expect(outcome.status).toBe("fresh");
+    expect(log.at(-1)).toBe("deleteUncitedDocTargets");
+  });
+
+  it("near miss: a partial map never collects, on the built, fresh or skipped path", async () => {
+    const { graph, run } = snapshotSetup();
+    const log: string[] = [];
+    const graphDb = logged(graph.asGraphDb(), log);
+
+    expect((await run({ graphDb })).status).toBe("built");
+    expect((await run({ graphDb })).status).toBe("fresh");
+    expect((await run({ graphDb, fileContentHashes: undefined })).status).toBe("skipped");
+
+    expect(log).not.toContain("deleteUncitedDocTargets");
+  });
+
+  it("near miss: a complete run whose doc write fails never collects", async () => {
+    const { graph, run } = snapshotSetup();
+    const log: string[] = [];
+    const graphDb = logged(graph.asGraphDb(), log);
+    const failing = new Proxy(graphDb, {
+      get(target, prop, receiver) {
+        if (prop === "replaceDocReferenceFiles") return async () => Promise.reject(new Error("disk full"));
+        return Reflect.get(target, prop, receiver) as unknown;
+      },
+    });
+
+    await expect(run({ runCoversCorpus: true, graphDb: failing })).rejects.toThrow("disk full");
+
+    expect(log).not.toContain("deleteUncitedDocTargets");
+  });
+
+  it("a second unchanged complete run writes no snapshot and no target hash", async () => {
+    const { graph, run } = snapshotSetup();
+    await run({ runCoversCorpus: true });
+    const log: string[] = [];
+
+    const outcome = await run({ runCoversCorpus: true, graphDb: logged(graph.asGraphDb(), log) });
+
+    expect(outcome.status).toBe("fresh");
+    expect(log).not.toContain("writeDocTargetSnapshots");
+    expect(log).not.toContain("replaceDocTargetHashes");
+  });
+
+  it("reports the snapshots written and the GC counts in its timing record", async () => {
+    setDebug(true);
+    const records: Record<string, unknown>[] = [];
+    const graph = new FakeDocGraph();
+    graph.symbols = [CHARGE_CLASS, PERFORM];
+    graph.uncitedDeletion = { targetHashes: 2, snapshots: 3 };
+    const builder = new DocReferenceBuilder({
+      splitter: new WholeFileSplitter(),
+      readProjectFile: (_root, relPath) => SNAPSHOT_FILES[relPath],
+      phaseLog: { phase: (_name, data) => records.push(data) },
+    });
+    const context = {
+      projectRoot: "/repo",
+      graphDb: graph.asGraphDb(),
+      fileContentHashes: new Map([
+        ["docs/guide.md", "g1"],
+        ["src/core/x.ts", "x1"],
+        ["app/billing/charge.rb", "c1"],
+      ]),
+    };
+
+    await builder.onCollectionComplete({ ...context, runCoversCorpus: true });
+    await builder.onCollectionComplete(context);
+
+    expect(records[0]).toMatchObject({
+      status: "built",
+      snapshotsWritten: 2,
+      uncitedTargetHashes: 2,
+      uncitedSnapshots: 3,
+    });
+    // A partial map runs no GC: its record carries no GC counts.
+    expect(records[1]).toMatchObject({ status: "fresh", snapshotsWritten: 0 });
+    expect(records[1]).not.toHaveProperty("uncitedTargetHashes");
   });
 });

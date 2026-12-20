@@ -109,6 +109,8 @@ describe("PipelinePhaseLog — collection-completion hooks", () => {
       storedDocSectionStamps: async () => [],
       listDocTargetHashes: async () => [],
       replaceDocTargetHashes: async () => {},
+      // bd tea-rags-mcp-bwilt.2: the target snapshot table.
+      listDocTargetSnapshotHashes: async () => [],
     } as unknown as CodegraphCollectionCompletionContext["graphDb"];
 
     await hook.onCollectionComplete({
