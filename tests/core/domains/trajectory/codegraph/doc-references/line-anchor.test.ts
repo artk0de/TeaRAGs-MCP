@@ -68,11 +68,12 @@ describe("parseLineAnchor", () => {
 });
 
 describe("coveringSymbolsOf", () => {
-  // class Svc L10-60 { a() L12-20; b() L22-30; class Inner L35-55 { c() L40-50 } }; free() L70-80
+  // class Svc L10-60 { a() L12-20; b() L21-30 (adjacent to a); gap L31-34; class Inner L35-55 { c() L40-50 } };
+  // free() L70-80
   const definitions = [
     def("Svc", 10, 60, "class"),
     def("Svc#a", 12, 20, "method"),
-    def("Svc#b", 22, 30, "method"),
+    def("Svc#b", 21, 30, "method"),
     def("Svc.Inner", 35, 55, "class"),
     def("Svc.Inner#c", 40, 50, "method"),
     def("free", 70, 80, "function"),
@@ -82,12 +83,36 @@ describe("coveringSymbolsOf", () => {
     expect(ids(coveringSymbolsOf(definitions, { startLine: 14, endLine: 16 }))).toEqual(["Svc#a"]);
   });
 
-  it("covers a range spanning two methods with both", () => {
+  it("covers a range spanning two adjacent methods with both, dropping the class", () => {
     expect(ids(coveringSymbolsOf(definitions, { startLine: 18, endLine: 25 }))).toEqual(["Svc#a", "Svc#b"]);
   });
 
   it("covers a range in a class gap with the class", () => {
-    expect(ids(coveringSymbolsOf(definitions, { startLine: 21, endLine: 21 }))).toEqual(["Svc"]);
+    expect(ids(coveringSymbolsOf(definitions, { startLine: 32, endLine: 32 }))).toEqual(["Svc"]);
+  });
+
+  it("keeps the class beside a method when the range also touches a class-gap line", () => {
+    expect(ids(coveringSymbolsOf(definitions, { startLine: 28, endLine: 33 }))).toEqual(["Svc", "Svc#b"]);
+    // header lines of the class before its first method
+    expect(ids(coveringSymbolsOf(definitions, { startLine: 10, endLine: 13 }))).toEqual(["Svc", "Svc#a"]);
+  });
+
+  it("keeps a nested class beside its method when the range touches the nested-class gap", () => {
+    expect(ids(coveringSymbolsOf(definitions, { startLine: 38, endLine: 42 }))).toEqual(["Svc.Inner", "Svc.Inner#c"]);
+  });
+
+  it("keeps the outer class and drops a nested class its own method fully covers", () => {
+    // class Outer L1-20 { gap L1-4; class Nested L5-15 { m() L5-12 } }
+    const nested = [def("Outer", 1, 20, "class"), def("Outer.Nested", 5, 15, "class"), def("Outer.Nested#m", 5, 12)];
+    expect(ids(coveringSymbolsOf(nested, { startLine: 3, endLine: 8 }))).toEqual(["Outer", "Outer.Nested#m"]);
+  });
+
+  it("keeps outer class, nested class and method when each level has an uncovered line", () => {
+    expect(ids(coveringSymbolsOf(definitions, { startLine: 33, endLine: 41 }))).toEqual([
+      "Svc",
+      "Svc.Inner",
+      "Svc.Inner#c",
+    ]);
   });
 
   it("chooses the innermost method of a nested class", () => {

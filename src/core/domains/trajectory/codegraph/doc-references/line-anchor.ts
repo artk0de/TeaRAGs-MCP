@@ -54,19 +54,40 @@ function compareDefinitions(a: LinedDefinition, b: LinedDefinition): number {
   return a.symbolId > b.symbolId ? 1 : 0;
 }
 
+/** Whether `spans` together cover every line of `target`. */
+function coversEveryLine(spans: readonly DocLineRange[], target: DocLineRange): boolean {
+  let next = target.startLine;
+  for (const span of [...spans].sort((a, b) => a.startLine - b.startLine)) {
+    if (span.startLine > next) return false;
+    next = Math.max(next, span.endLine + 1);
+    if (next > target.endLine) return true;
+  }
+  return next > target.endLine;
+}
+
 /**
- * The innermost definitions whose range intersects `range`: an intersecting
- * definition is dropped when another intersecting one lies strictly within it,
- * so a method wins over its class and a class gap falls to the class. Sorted by
- * start line. `[]` — the file-hash fallback — when nothing intersects, which
- * includes a range past every definition. Definitions without a line range
- * cannot cover anything and are skipped.
+ * The innermost definitions whose range intersects `range`. An intersecting
+ * definition is dropped only when every line of its part of the range lies in
+ * some intersecting definition strictly within it; otherwise it is kept beside
+ * its inner hits. So a range inside a method answers the method, a range in a
+ * class gap answers the class, and a range touching both a gap line (a field)
+ * and a method answers both — an edit to either drifts the doc. Sorted by start
+ * line. `[]` — the file-hash fallback — when nothing intersects, which includes
+ * a range past every definition. Definitions without a line range cannot cover
+ * anything and are skipped.
  */
 export function coveringSymbolsOf(definitions: readonly SymbolDefinition[], range: DocLineRange): SymbolDefinition[] {
   const intersecting = definitions
     .filter(hasLines)
     .filter((def) => def.startLine <= range.endLine && def.endLine >= range.startLine);
   return intersecting
-    .filter((outer) => !intersecting.some((inner) => strictlyWithin(inner, outer)))
+    .filter((outer) => {
+      const part = {
+        startLine: Math.max(outer.startLine, range.startLine),
+        endLine: Math.min(outer.endLine, range.endLine),
+      };
+      const innerHits = intersecting.filter((inner) => strictlyWithin(inner, outer));
+      return !coversEveryLine(innerHits, part);
+    })
     .sort(compareDefinitions);
 }
