@@ -7,17 +7,13 @@ import type { DocSection } from "../../../../../../src/core/contracts/types/doc-
 import {
   createDocReferenceResolver,
   declaresMember,
+  definitionBodyText,
+  DocResolutionKeyRecorder,
   extractSectionReferences,
+  mentionedMember,
+  resolutionKeyDigest,
   type DocSymbolEntry,
 } from "../../../../../../src/core/domains/trajectory/codegraph/doc-references/index.js";
-import {
-  definitionBodyText,
-  mentionedMember,
-} from "../../../../../../src/core/domains/trajectory/codegraph/doc-references/member-declaration.js";
-import {
-  DocResolutionKeyRecorder,
-  resolutionKeyDigest,
-} from "../../../../../../src/core/domains/trajectory/codegraph/doc-references/resolution-keys.js";
 
 /**
  * bd tea-rags-mcp-n2qwk: a doc mention of an interface / type FIELD
@@ -305,6 +301,53 @@ describe("extractSectionReferences — interface members (n2qwk)", () => {
   });
 });
 
+describe("extractSectionReferences — an owner id defined in several files (n2qwk)", () => {
+  const CONTRACT = "src/core/contracts/types/codegraph-extraction.ts";
+  const ALIAS = "src/core/domains/trajectory/codegraph/symbols/resolution-runner.ts";
+  const OTHER = "src/core/domains/language/go/call-ref.ts";
+  const files = new Map<string, string>([
+    [CONTRACT, "export interface CallRef {\n  member: string;\n  dispatch?: DispatchRef;\n}\n"],
+    [ALIAS, 'import x from "y";\ntype CallRef = ChunkExtraction["calls"][number];\n'],
+    [OTHER, "export interface CallRef {\n  dispatch?: GoDispatch;\n}\n"],
+    ["src/a/box.ts", "export class Box {\n  size = 1;\n}\n"],
+    ["src/b/box.ts", "export class Box {\n  size = 2;\n}\n"],
+  ]);
+  const entry = (symbolId: string, relPath: string, startLine: number, endLine: number): DocSymbolEntry => ({
+    symbolId,
+    shortName: symbolId.split(/::|\.|#/u).pop() ?? symbolId,
+    relPath,
+    startLine,
+    endLine,
+  });
+  const refsOf = (symbols: DocSymbolEntry[], text: string, readFile?: (relPath: string) => string | undefined) =>
+    extractSectionReferences(
+      section("docs/navigator.md", text),
+      createDocReferenceResolver({ symbols, filePaths: [], ...(readFile ? { readFile } : {}) }),
+    );
+  const reader = (relPath: string) => files.get(relPath);
+
+  it("narrows to the one definition whose lines declare the member: an edge to it, nothing broken", () => {
+    const symbols = [entry("CallRef", CONTRACT, 1, 4), entry("CallRef", ALIAS, 2, 2)];
+    const { edges, broken } = refsOf(symbols, "`CallRef.dispatch`", reader);
+    expect(broken).toEqual([]);
+    expect(edges.map((edge) => [edge.targetSymbolId, edge.targetRelPath, edge.resolution])).toEqual([
+      ["CallRef", CONTRACT, "unique-name"],
+    ]);
+  });
+
+  it("leaves the verdict as it was when no definition, or several, declare the member", () => {
+    const one = [entry("CallRef", CONTRACT, 1, 4), entry("CallRef", ALIAS, 2, 2)];
+    expect(refsOf(one, "`CallRef.dispatchh`", reader)).toEqual(refsOf(one, "`CallRef.dispatchh`"));
+    const two = [...one, entry("CallRef", OTHER, 1, 3)];
+    expect(refsOf(two, "`CallRef.dispatch`", reader)).toEqual(refsOf(two, "`CallRef.dispatch`"));
+  });
+
+  it("leaves owners of different ids sharing a short name to the ambiguous gates", () => {
+    const symbols = [entry("A::Box", "src/a/box.ts", 1, 3), entry("B::Box", "src/b/box.ts", 1, 3)];
+    expect(refsOf(symbols, "`Box.size`", reader)).toEqual(refsOf(symbols, "`Box.size`"));
+  });
+});
+
 describe("extractSectionReferences — interface members over the real repo (n2qwk)", () => {
   const repoRoot = resolvePath(__dirname, "../../../../../..");
   const read = (relPath: string): string | undefined => {
@@ -322,6 +365,12 @@ describe("extractSectionReferences — interface members over the real repo (n2q
     expect(start, `${name} in ${relPath}`).toBeGreaterThanOrEqual(0);
     return { symbolId: name, shortName: name, relPath, startLine: start + 1, endLine: end + 1 };
   };
+  /** A one-line `type <name> = …;` alias. */
+  const aliasEntry = (name: string, relPath: string): DocSymbolEntry => {
+    const at = (read(relPath) ?? "").split("\n").findIndex((line) => line.startsWith(`type ${name} = `));
+    expect(at, `${name} alias in ${relPath}`).toBeGreaterThanOrEqual(0);
+    return { symbolId: name, shortName: name, relPath, startLine: at + 1, endLine: at + 1 };
+  };
 
   it("resolves the python navigator's contract-field mentions; a typo of one stays broken", () => {
     const docRelPath = "src/core/domains/language/python/CLAUDE.md";
@@ -332,6 +381,8 @@ describe("extractSectionReferences — interface members over the real repo (n2q
         interfaceEntry("FileExtraction", "src/core/contracts/types/codegraph-extraction.ts"),
         interfaceEntry("LocalBinding", "src/core/contracts/types/codegraph-local-binding.ts"),
         interfaceEntry("LanguageProvider", "src/core/contracts/types/language.ts"),
+        // The file-local alias that makes `CallRef` ambiguous in the real symbol table.
+        aliasEntry("CallRef", "src/core/domains/trajectory/codegraph/symbols/resolution-runner.ts"),
       ],
       filePaths: [],
       readFile: read,

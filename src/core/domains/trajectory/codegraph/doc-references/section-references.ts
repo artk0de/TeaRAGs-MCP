@@ -53,6 +53,39 @@ function ownerDeclaresMentionedMember(
 }
 
 /**
+ * bd tea-rags-mcp-n2qwk: an owner-only verdict that is ambiguous because ONE
+ * owner id is defined in several files (`CallRef` the contract interface and a
+ * file-local `type CallRef = …` alias) narrows to the single definition whose
+ * lines declare the member — the member picks the owner. Any other verdict,
+ * owners of different ids, and zero or several declaring definitions come back
+ * unchanged, so the ambiguous gates still decide them.
+ */
+function narrowOwnerByMember(
+  verdict: SymbolMentionResolution | null,
+  mention: string,
+  resolver: DocReferenceResolver,
+): SymbolMentionResolution | null {
+  if (verdict?.matchedPart !== "owner" || verdict.resolution !== "ambiguous") return verdict;
+  const member = mentionedMember(mention);
+  const { declaresMember } = resolver;
+  if (member === null || declaresMember === undefined) return verdict;
+  const definitions = resolver.symbols.definitionsWithId(verdict.target) ?? [];
+  if (definitions.length !== verdict.candidates) return verdict;
+  const declaring = definitions.filter((row) => declaresMember(row.symbolId, row.relPath, member));
+  const [only] = declaring;
+  if (declaring.length !== 1 || only === undefined) return verdict;
+  return {
+    ...verdict,
+    resolution: "unique-name",
+    candidates: 1,
+    targetPath: only.relPath,
+    targetLine: only.startLine ?? 0,
+    candidateSample: [only.symbolId],
+    candidatePaths: [only.relPath],
+  };
+}
+
+/**
  * An accepted edge as stamping sees it (bd tea-rags-mcp-bwilt): the stored row
  * plus `targetKind: "dir"` on a link the resolver read as a directory, so
  * `docSectionTargets` keys it as a directory without guessing from path
@@ -155,7 +188,11 @@ export function extractSectionReferences(section: DocSection, resolver: DocRefer
   }
 
   for (const mention of extractSymbolMentions(section.text)) {
-    const verdict = resolver.symbols.resolve(mention.mention, mention.shape, docRelPath);
+    const verdict = narrowOwnerByMember(
+      resolver.symbols.resolve(mention.mention, mention.shape, docRelPath),
+      mention.mention,
+      resolver,
+    );
     if (
       QUALIFIED_SHAPES.has(mention.shape) &&
       verdict?.matchedPart !== "full" &&
