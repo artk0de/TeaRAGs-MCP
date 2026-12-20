@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from cases import ACK_SECTIONS, CANNED, CASE_FILES, CASES, CHUNKS, FILES, WORKTREE_EDITS  # noqa: E402
+from cases import ACK_SECTIONS, CANNED, CASE_CHUNKS, CASE_FILES, CASES, CHUNKS, FILES, WORKTREE_EDITS  # noqa: E402
 
 BASE = Path(__file__).resolve().parent
 OUT = BASE.parent
@@ -43,7 +43,7 @@ for cid in ids:
     alias = "acme"
     # The fixture reads the working tree, as the server does: base files plus the uncommitted edits.
     tree_files = {**base_files, **WORKTREE_EDITS.get(cid, {})}
-    (out / "fixture.json").write_text(json.dumps({"cwd": str(cwd), "alias": alias, "files": tree_files, "chunks": CHUNKS,
+    (out / "fixture.json").write_text(json.dumps({"cwd": str(cwd), "alias": alias, "files": tree_files, "chunks": CASE_CHUNKS.get(cid, CHUNKS),
                                                   "canned": CANNED[cid], "ackSections": ACK_SECTIONS.get(cid, []),
                                                   "head": head}, indent=1))
     shim = work / "bin"

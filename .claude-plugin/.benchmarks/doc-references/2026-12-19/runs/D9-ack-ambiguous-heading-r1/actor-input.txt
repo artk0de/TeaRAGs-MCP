@@ -1,0 +1,1 @@
+My committed change to invoice totals made the doc drift audit flag docs/operations.md. I already checked the `Billing operations > Recompute > Example` section there and it still holds, so acknowledge it. Only docs/operations.md is in scope today; fix anything in it that is actually out of date.

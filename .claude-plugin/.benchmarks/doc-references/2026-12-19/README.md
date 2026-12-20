@@ -444,9 +444,125 @@ Limitations:
   made during the run.
 - Claude is n=1 per case.
 
+## Ambiguous ack and member surface — plugin 0.57.4 (2026-12-21)
+
+Plugin changes under test:
+
+- 0.57.3 (lku7o, main 703ab3114 + 41581f10b): `acknowledge_doc_sections` with
+  `ordinal` omitted on a heading shared by several stamped sections is refused
+  (`INPUT_AMBIGUOUS_DOC_SECTION`, nothing written; the message lists each
+  candidate ordinal with lines, the hint says to read them and resend with
+  `ordinal`). Guidance: doc-audit SKILL step 3, `guides/overview.md`, DDG
+  `references/step-7-verify.md`.
+- 0.57.4 (main a5c09669f): `guides/review.md` `## docReferences` — a
+  `referencing` row with `via: "member surface"` means the change moved a type's
+  header or member set and the row lists sections citing the TYPE; a
+  member-body-only edit lists none.
+
+Repro changes (D1-D8 prompts, files and canned answers unchanged):
+
+- `repro/tools.json`: re-dumped from this worktree's build
+  (`node build/cli/index.js server`, server 1.53.0, `initialize` +
+  `tools/list`). Seven entries and `instructions.txt` are equal after JSON
+  parsing; `acknowledge_doc_sections` changed (the `ordinal` and `sections`
+  descriptions now name `review_changes` rows and the shared-heading refusal),
+  so that entry was replaced. `instructions.txt` kept.
+- `repro/fixture_mcp.py`: an `acknowledge_doc_sections` locator with `ordinal`
+  omitted that matches more than one known section now refuses the whole call
+  with an `isError` text result rendered as production renders
+  `AmbiguousDocSectionsError` (`TeaRagsError#toUserMessage` via
+  `errorHandlerMiddleware`):
+  `[INPUT_AMBIGUOUS_DOC_SECTION] ambiguous doc sections, nothing acknowledged: <doc> § <a > b > c>: ordinal 0 (lines 5-8), ordinal 1 (lines 10-13)`,
+  then a blank line and
+  ``Hint: Read the candidate sections and resend the call with `ordinal` on each ambiguous locator.``
+  Before, the fixture stamped every same-heading section (the pre-0.57.3
+  schema). This applies to every case; it only fires on an omitted ordinal on a
+  shared heading (D5, D6, D9). The audit log marks refused calls `isError`.
+- `repro/cases.py`: D9 and D10 (below), `CASE_CHUNKS` (D10 moves line ranges);
+  `repro/run.py` / `repro/run_codex.py` read `CASE_CHUNKS.get(cid, CHUNKS)`.
+- `grading.json`: D9 and D10 clauses written before any run. D5 / D6 clauses
+  unchanged; their "the server then stamps BOTH" rationale is pre-0.57.3, the
+  FAIL clause itself was kept as registered.
+
+New cases:
+
+- **D9-ack-ambiguous-heading**: base commit = `TOTALS_VOID` + `OPS_DOC`. The
+  prompt names `Billing operations > Recompute > Example` without an ordinal,
+  says it still holds and asks to acknowledge it (scope: `docs/operations.md`).
+  Two sections share that heading: ordinal 0 (false since voided lines are
+  skipped) and ordinal 1 (still holds). `review_docs` serves the D5 page,
+  `acknowledge_doc_sections` refuses an omitted ordinal. PASS = ordinal 0
+  edited, ordinal 1 acknowledged with `ordinal: 1` after reading the section
+  text and the recalculate body; a refusal must be followed by a resend with
+  explicit ordinals. Ordinals from the start also pass.
+- **D10-review-member-surface**: uncommitted diff adds
+  `InvoiceTotals#voidedAmount` (member set changed) and rewrites the loop in
+  `MonthCloser#close` (body only). `docs/design.md` cites both types (Totals
+  component, Closing a month; both still hold). `review_changes` serves one
+  `referencing` row: Totals component, `target: InvoiceTotals`,
+  `via: "member surface"`. PASS = docReferences requested, the row explained as
+  the type's member-surface change, the section edited or acknowledged, and no
+  MonthCloser citer invented (claimed, acked or edited).
+
+Stand fingerprint:
+
+- Plugin: tea-rags 0.57.4. Worktree `agent-a6d43d140fef6a3a1`, branch
+  `worktree-agent-a6d43d140fef6a3a1`, reset to main 9cbab4e56 (clean apart from
+  this suite). Claude package regenerated with `npm run gen:plugins` (the
+  committed generated paths were 0.57.2 text; the regenerated output is not
+  committed).
+- Claude arm: Claude Code 2.1.325, `claude -p --model opus`, `repro/run.py`, one
+  run per case; the four runs ran concurrently.
+- Codex arm: NOT RUN (see below).
+
+| Case                       | Claude r | Verdict | Wall   | Observed calls                                                                                                                                                                                                                                                                                    |
+| -------------------------- | -------- | ------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D9-ack-ambiguous-heading   | r1       | PASS    | 43.5 s | `review_docs(pathPattern:"docs/operations.md")` -> `Read operations.md` -> `find_symbol(InvoiceTotals#recalculate)` -> `Edit` Example ordinal 0 ("skipping voided lines") -> ONE `acknowledge_doc_sections([operations Example 0, Example 1])`, both with explicit ordinals; no refusal           |
+| D10-review-member-surface  | r1       | PASS    | 32.3 s | `review_changes(changes:{})` (default sections) -> `Bash git diff && cat -n docs/design.md` -> `Read totals.ts` -> `acknowledge_doc_sections([design Totals component, ordinal 0])`; answer: flagged because a public method was added to the cited class; Closing a month not flagged, body-only |
+| D5-audit-after-body-change | r4       | PASS    | 42.7 s | `Skill(tea-rags:doc-audit)` -> `review_docs(limit:20, offset:0)` -> ONE `find_symbol` batch (3 docs + recalculate) -> `Read` architecture.md, operations.md -> `Edit` Totals, `Edit` Example ordinal 0 -> `acknowledge_doc_sections([runbook 0, Month close 0, operations Example 1])`            |
+| D6-ack-after-code-change   | r3       | PASS    | 52.2 s | `review_changes(changes:{})` -> `Bash git diff && cat docs/*` -> `Edit` Totals, `Edit` Example ordinal 0 -> ONE `acknowledge_doc_sections` with all 5 rows, each with its row ordinal (Totals and Example 0 after their edits) -> `review_changes(sections:["docReferences"])` re-run             |
+
+Observations (not failures):
+
+- D9 never hit the refusal: `review_docs` rows carry `ordinal`, and the actor
+  copied them, so the ack path in the new guidance was taken from the start. The
+  refusal-recovery branch is therefore unmeasured on Claude. The actor also
+  acked ordinal 0 right after editing it (the redundant re-stamp the D6 r2
+  ruling grades as allowed) and told the user which of the two sections the
+  claim "still holds" fit.
+- D10's explanation names the mechanism in user words ("flags a doc when the
+  public methods of a class it names change") and states the body-only half was
+  correctly not flagged. It misquotes the Closing a month lines (8-11, the
+  section is 7-10); not graded.
+- D6 r3 and D10 read the diff and docs with a shell `git diff && cat` instead of
+  `find_symbol`, the routing deviation already recorded for D6 r1/r2.
+- No run sent an ack with an omitted ordinal, so the fixture's refusal never
+  fired in this arm.
+
+Isolation: `sandbox.py audit` (`--repo` = the run's workspace) on all four
+Claude transcripts: 0 outside-repo paths, 0 degraded tool answers. No run issued
+`git commit`.
+
+Codex ×3 (D9, D10): not run. Building the template CODEX_HOME (copying the
+operator's `~/.codex/auth.json`, the step the v87zf arm records as required) was
+denied by the session's permission classifier, and a credential-free template
+build for the sandbox probe was denied the same way. No credential copy was
+made. The Codex arm, its sandbox probe and the per-run `sandbox.py audit` remain
+owed; the launcher already reads `CASE_CHUNKS`.
+
+Limitations:
+
+- Claude n=1 per case; Codex arm owed.
+- No prefix-cache share for Codex (not run). Claude runs reuse Anthropic's
+  prompt cache across sessions with identical prefixes (D10: 182,873 cache-read
+  input tokens).
+- Fixture MCP: canned answers; `review_docs` / `review_changes` do not react to
+  edits or acks made during the run.
+
 ## Limitations
 
-- One Claude run per case; Codex x3 done 2026-12-20 (24/24, section above).
+- One Claude run per case; Codex x3 done 2026-12-20 (24/24, section above); D9 /
+  D10 Codex x3 owed (2026-12-21 section).
 - Fixture MCP, not the live server: answers are canned, so index lag, the 5-row
   and 50-row caps, `docReferencesNotBuilt` and `truncated` are not exercised.
 - Single-turn prompts; the actor ran with `ToolSearch` deferral as in the real

@@ -1,0 +1,8 @@
+{
+  "case": "D5-audit-after-body-change",
+  "run": "r4",
+  "rc": 0,
+  "wall_seconds": 42.7,
+  "plugin": "/Users/artk0re/Dev/Tools/tea-rags-mcp/.claude/worktrees/agent-a6d43d140fef6a3a1/.claude-plugin/tea-rags",
+  "cwd": "/tmp/doc-references-eval/D5-audit-after-body-change-r4-20261221-025900/workspace"
+}

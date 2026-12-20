@@ -177,16 +177,27 @@ def main():
         # bd tea-rags-mcp-ltqx3: one unknown section refuses the whole call, nothing written.
         known = fx.get("ackSections", [])
         asked = args.get("sections") or []
-        stamped = 0
+        stamped, ambiguous = 0, []
         for s in asked:
-            # bd tea-rags-mcp-v87zf: an omitted ordinal stamps EVERY same-heading section, as the server's
-            # schema says ("omitted = every same-heading section"); the count reports it.
             match = [k for k in known if k["docRelPath"] == s.get("docRelPath")
                      and k["headingPath"] == s.get("headingPath")
                      and ("ordinal" not in s or s["ordinal"] == k["ordinal"])]
             if not match:
                 return {"error": f"unknown doc section: {s.get('docRelPath')} {s.get('headingPath')}"}
+            if "ordinal" not in s and len(match) > 1:
+                ambiguous.append((s, match))
             stamped += len(match)
+        if ambiguous:
+            # Plugin 0.57.3 (lku7o): an omitted ordinal on a heading shared by several sections refuses the WHOLE
+            # call, nothing written — AmbiguousDocSectionsError, rendered by errorHandlerMiddleware via
+            # TeaRagsError#toUserMessage as an isError text result.
+            named = "; ".join(
+                f"{s['docRelPath']} § {' > '.join(s['headingPath'])}: "
+                + ", ".join(f"ordinal {k['ordinal']} (lines {k['startLine']}-{k['endLine']})" for k in match)
+                for s, match in ambiguous)
+            return {"__isError__": f"[INPUT_AMBIGUOUS_DOC_SECTION] ambiguous doc sections, nothing acknowledged: "
+                                   f"{named}\n\nHint: Read the candidate sections and resend the call with "
+                                   f"`ordinal` on each ambiguous locator."}
         return {"sections": stamped, "stamps": stamped}
 
     handlers = {"find_symbol": find_symbol, "semantic_search": search, "hybrid_search": search,
@@ -211,8 +222,13 @@ def main():
             name, args = req["params"]["name"], req["params"].get("arguments") or {}
             out = handlers.get(name, lambda a: {"error": "unsupported in fixture"})(args)
             with open(opts.audit, "a") as fh:
-                fh.write(json.dumps({"t": time.time(), "tool": name, "args": args}) + "\n")
-            result = {"content": [{"type": "text", "text": json.dumps(out)}]}
+                refused = isinstance(out, dict) and "__isError__" in out
+                fh.write(json.dumps({"t": time.time(), "tool": name, "args": args,
+                                     **({"isError": True} if refused else {})}) + "\n")
+            if isinstance(out, dict) and "__isError__" in out:
+                result = {"content": [{"type": "text", "text": out["__isError__"]}], "isError": True}
+            else:
+                result = {"content": [{"type": "text", "text": json.dumps(out)}]}
         else:
             result = {}
         print(json.dumps({"jsonrpc": "2.0", "id": req["id"], "result": result}), flush=True)

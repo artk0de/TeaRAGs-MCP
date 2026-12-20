@@ -1,0 +1,8 @@
+{
+  "case": "D9-ack-ambiguous-heading",
+  "run": "r1",
+  "rc": 0,
+  "wall_seconds": 43.5,
+  "plugin": "/Users/artk0re/Dev/Tools/tea-rags-mcp/.claude/worktrees/agent-a6d43d140fef6a3a1/.claude-plugin/tea-rags",
+  "cwd": "/tmp/doc-references-eval/D9-ack-ambiguous-heading-r1-20261221-025855/workspace"
+}

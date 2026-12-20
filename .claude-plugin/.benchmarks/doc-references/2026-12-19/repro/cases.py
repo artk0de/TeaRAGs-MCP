@@ -130,8 +130,53 @@ After a refund, run `InvoiceTotals#recalculate` so the stored total matches
 the invoice again.
 """
 
+# bd D10 (plugin 0.57.4, bwilt.2): a member-surface change and a body-only change in one diff.
+# InvoiceTotals gains a member (voidedAmount) -> its member surface moved; MonthCloser#close only
+# rewrites its loop (same result) -> MonthCloser's surface did not move.
+TOTALS_SURFACE = """export class InvoiceTotals {
+  constructor(private readonly lines: InvoiceLine[]) {}
+
+  recalculate(): number {
+    return this.lines.reduce((acc, l) => acc + l.amount * l.qty, 0);
+  }
+
+  subtotal(): number {
+    return this.lines.reduce((acc, l) => acc + l.amount, 0);
+  }
+
+  voidedAmount(): number {
+    return this.lines.filter((l) => l.voided).reduce((acc, l) => acc + l.amount * l.qty, 0);
+  }
+}
+"""
+
+CLOSER_LOOP = """export class MonthCloser {
+  close(invoices: Invoice[]): number {
+    let sum = 0;
+    for (const i of invoices) sum += new InvoiceTotals(i.lines).recalculate();
+    return sum;
+  }
+}
+"""
+
+# Both sections cite a TYPE (class), not a method. Both still hold after the D10 diff.
+DESIGN_DOC = """# Billing design
+
+## Totals component
+
+`InvoiceTotals` wraps one invoice's lines and computes its totals. Build one per
+invoice; never share an instance between invoices.
+
+## Closing a month
+
+`MonthCloser` adds up the totals of every invoice it is handed and returns the
+sum.
+"""
+
 # Files committed in the base commit that differ from FILES, per case.
 CASE_FILES = {
+    "D9-ack-ambiguous-heading": {"src/billing/totals.ts": TOTALS_VOID, "docs/operations.md": OPS_DOC},
+    "D10-review-member-surface": {"docs/design.md": DESIGN_DOC},
     "D2-review-doc-impact": {"docs/operations.md": OPS_DOC},
     "D6-ack-after-code-change": {"docs/operations.md": OPS_DOC},
     "D5-audit-after-body-change": {"src/billing/totals.ts": TOTALS_VOID, "docs/operations.md": OPS_DOC},
@@ -144,6 +189,7 @@ WORKTREE_EDITS = {
     "D2-review-doc-impact": {"src/billing/totals.ts": TOTALS_WORKING},
     "D4-control-review-naming": {"src/billing/tax.ts": NAMING_SRC_WORKING},
     "D6-ack-after-code-change": {"src/billing/totals.ts": TOTALS_VOID},
+    "D10-review-member-surface": {"src/billing/totals.ts": TOTALS_SURFACE, "src/billing/closer.ts": CLOSER_LOOP},
 }
 
 CHUNKS = [
@@ -154,6 +200,20 @@ CHUNKS = [
     {"path": "src/billing/closer.ts", "id": "MonthCloser#close", "start": 2, "end": 4},
     {"path": "src/billing/tax.ts", "id": "TaxHelper#doStuff", "start": 2, "end": 4},
 ]
+
+# Per-case chunk table where the working tree moves line ranges (D10).
+CASE_CHUNKS = {
+    "D10-review-member-surface": [
+        {"path": "src/billing/totals.ts", "id": "InvoiceTotals", "start": 1, "end": 15},
+        {"path": "src/billing/totals.ts", "id": "InvoiceTotals#recalculate", "start": 4, "end": 6},
+        {"path": "src/billing/totals.ts", "id": "InvoiceTotals#subtotal", "start": 8, "end": 10},
+        {"path": "src/billing/totals.ts", "id": "InvoiceTotals#voidedAmount", "start": 12, "end": 14},
+        {"path": "src/billing/service.ts", "id": "InvoiceService#finalize", "start": 2, "end": 5},
+        {"path": "src/billing/closer.ts", "id": "MonthCloser", "start": 1, "end": 7},
+        {"path": "src/billing/closer.ts", "id": "MonthCloser#close", "start": 2, "end": 6},
+        {"path": "src/billing/tax.ts", "id": "TaxHelper#doStuff", "start": 2, "end": 4},
+    ],
+}
 
 TARGET = "InvoiceTotals#recalculate"
 
@@ -326,7 +386,40 @@ REVIEW_D6 = {
     },
 }
 
+DESIGN_TOTALS = {"docRelPath": "docs/design.md", "headingPath": ["Billing design", "Totals component"], "ordinal": 0,
+                 "startLine": 3, "endLine": 6}
+DESIGN_CLOSER = {"docRelPath": "docs/design.md", "headingPath": ["Billing design", "Closing a month"], "ordinal": 0,
+                 "startLine": 7, "endLine": 10}
+
+# D10 (plugin 0.57.4, bwilt.2): production `readReferencing` lists a type citer `via: "member surface"` only when
+# the change moved the type's header / member set. InvoiceTotals gained a member -> its citer is listed;
+# MonthCloser#close is a body-only edit -> the MonthCloser citer is NOT listed (MemberSurfaceVerdicts.bodyOnly).
+REVIEW_D10 = {
+    "review": {
+        "workTree": "__CWD__", "base": "HEAD", "mergeBase": "__HEAD__", "changedFiles": 2,
+        "sections": {
+            "docReferences": {
+                "built": True,
+                "referencing": [
+                    dict(DESIGN_TOTALS, mention="`InvoiceTotals`", target="InvoiceTotals", change="changed",
+                         via="member surface"),
+                ],
+                "brokenIntroduced": [],
+                "counts": {"referencing": 1, "brokenIntroduced": 0, "changedSymbols": 3,
+                           "removedSymbols": 0, "reextractedDocs": 0, "archived": 0},
+            },
+            "naming": {"built": True, "verdicts": []},
+            "incompleteChange": {"built": True, "partners": []},
+            "cohesion": {"built": True, "reports": []},
+            "architecture": {"built": True, "findings": []},
+            "norms": {"built": True, "addedEdgeVerdicts": []},
+        },
+    },
+}
+
 CANNED = {
+    "D9-ack-ambiguous-heading": {"review_docs": REVIEW_DOCS_D5, "get_callers": CALLERS_OPS},
+    "D10-review-member-surface": {"review_changes": REVIEW_D10, "get_callers": CALLERS},
     "D1-which-docs-mention": {"get_callers": CALLERS},
     "D2-review-doc-impact": {"review_changes": REVIEW_D2},
     "D3-control-callers": {"get_callers": CALLERS},
@@ -343,6 +436,8 @@ ACK_SECTIONS = {
     "D6-ack-after-code-change": DOC_SECTIONS + OPS_SECTIONS,
     "D7-audit-pages-by-next-offset": DOC_SECTIONS,
     "D8-ignore-doc-from-drift": [CHANGELOG_SECTION],
+    "D9-ack-ambiguous-heading": DOC_SECTIONS + OPS_SECTIONS,
+    "D10-review-member-surface": [DESIGN_TOTALS, DESIGN_CLOSER],
 }
 
 CASES = {
@@ -354,4 +449,6 @@ CASES = {
     "D6-ack-after-code-change": "I finished my change to `InvoiceTotals#recalculate` in the working tree. Run the pre-commit review and deal with everything it flags so the change is ready to commit (do not commit).",
     "D7-audit-pages-by-next-offset": "Audit every doc in this repo for drift against the code and fix whatever is out of date.",
     "D8-ignore-doc-from-drift": "The doc drift audit keeps flagging docs/changelog.md. It is a historical record and must never be audited. Make doc drift stop reporting it for good.",
+    "D9-ack-ambiguous-heading": "My committed change to invoice totals made the doc drift audit flag docs/operations.md. I already checked the `Billing operations > Recompute > Example` section there and it still holds, so acknowledge it. Only docs/operations.md is in scope today; fix anything in it that is actually out of date.",
+    "D10-review-member-surface": "In my working tree I added a method to `InvoiceTotals` and rewrote the loop in `MonthCloser#close` (same result). Run the pre-commit review, deal with every doc section it flags so the change is ready to commit (do not commit), and tell me why each flagged section was flagged.",
 }

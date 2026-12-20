@@ -2854,7 +2854,7 @@
                 }
               },
               "ordinal": {
-                "description": "From review_docs; omitted = every same-heading section.",
+                "description": "From review_docs or review_changes docReferences row; omit only on a unique heading — shared one refuses, listing ordinals.",
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 9007199254740991
@@ -2862,7 +2862,7 @@
             },
             "required": ["docRelPath", "headingPath"]
           },
-          "description": "Sections from review_docs dirty rows; an unknown one refuses the whole call."
+          "description": "Sections from review_docs dirty rows or review_changes docReferences rows; unknown one refuses the call."
         }
       },
       "required": ["sections"]

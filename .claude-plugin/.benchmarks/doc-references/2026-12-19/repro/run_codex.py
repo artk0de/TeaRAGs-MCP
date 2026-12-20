@@ -31,7 +31,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from cases import ACK_SECTIONS, CANNED, CASE_FILES, CASES, CHUNKS, FILES, WORKTREE_EDITS  # noqa: E402
+from cases import ACK_SECTIONS, CANNED, CASE_CHUNKS, CASE_FILES, CASES, CHUNKS, FILES, WORKTREE_EDITS  # noqa: E402
 
 BASE = Path(__file__).resolve().parent
 OUT = BASE.parent
@@ -131,7 +131,7 @@ def one(cid: str) -> None:
     # The fixture reads the working tree, as the server does: base files plus the uncommitted edits.
     tree_files = {**base_files, **WORKTREE_EDITS.get(cid, {})}
     fixture = work / "fixture.json"   # outside the actor's readable set
-    fixture.write_text(json.dumps({"cwd": str(cwd), "alias": alias, "files": tree_files, "chunks": CHUNKS,
+    fixture.write_text(json.dumps({"cwd": str(cwd), "alias": alias, "files": tree_files, "chunks": CASE_CHUNKS.get(cid, CHUNKS),
                                    "canned": CANNED[cid], "ackSections": ACK_SECTIONS.get(cid, []),
                                    "head": head}, indent=1))
     shutil.copy2(fixture, out / "fixture.json")
