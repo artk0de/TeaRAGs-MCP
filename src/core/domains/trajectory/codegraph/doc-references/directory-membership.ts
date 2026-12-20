@@ -36,7 +36,7 @@ const ENTITY_KINDS: ReadonlySet<SymbolDefinitionKind> = new Set(["class", "inter
 const TYPE_SCOPE_KINDS: ReadonlySet<SymbolDefinitionKind> = new Set(["class", "interface", "enum", "type_alias"]);
 
 /** The namespace separators an fqName joins its scope with, across languages. */
-const SCOPE_SEPARATORS = ["::", ".", "\\"] as const;
+export const SCOPE_SEPARATORS = ["::", ".", "\\"] as const;
 
 /**
  * Whether `def` is an entity of its file's membership: a type declaration that
