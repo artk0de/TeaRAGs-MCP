@@ -53,6 +53,6 @@ describe("extractSectionReferences — line anchors", () => {
   });
 
   it("revision 11 makes every doc re-extract once into surface and lines keys", () => {
-    expect(DOC_REFERENCE_REVISION).toBe(12);
+    expect(DOC_REFERENCE_REVISION).toBe(13);
   });
 });

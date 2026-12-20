@@ -21,6 +21,18 @@ qualified name whose container resolves but whose member does not. A bare
 identifier that matches nothing, an external URL or a bare file name is never
 reported as broken.
 
+A path written inline in prose (`lib/legacy/client.ts`, or an autolink like
+`<lib/legacy/>`) has to clear a stricter bar than a markdown link, because
+docs are full of illustrative paths. It is broken only when it looks like a
+path (it has a `/` or a known file extension), carries no placeholder syntax
+(`*`, `?`, `<`, `>`, `{`, `}`, `...`), and git history once tracked it. For a
+directory, history must have tracked some file under it. A deleted or moved
+file still shows up as broken. A placeholder nobody ever committed, such as the
+layout of a tutorial's example app, or a dotted field path
+(`workingTree.project`) does not. When git history cannot be read (no repository, a shallow clone),
+every such path counts as broken, as it did before. A markdown link
+(`[text](path)`) is judged without history: a missing target is always broken.
+
 Extraction runs in the codegraph pass of the main collection. It also covers the
 markdown of [docs sub-collections](./collections.md), which usually run without
 codegraph of their own. Docs only exist in the graph after an index run with

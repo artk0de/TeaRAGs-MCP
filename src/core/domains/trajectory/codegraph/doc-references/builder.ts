@@ -62,13 +62,14 @@ import type {
   UncitedDocTargetDeletion,
 } from "../../../../contracts/types/codegraph-storage.js";
 import type { SymbolDefinition } from "../../../../contracts/types/codegraph.js";
-import type { DocHistoryOpener } from "../../../../contracts/types/doc-history.js";
+import type { DocHistory, DocHistoryOpener } from "../../../../contracts/types/doc-history.js";
 import type { DocSection, DocSectionSplitter } from "../../../../contracts/types/doc-section-splitter.js";
 import type { PipelinePhaseLog } from "../../../../contracts/types/pipeline-phase-log.js";
 import { isDebug } from "../../../../primitives/diagnostics/index.js";
 import { fileContentHash } from "../../../../primitives/ids/index.js";
 import { DocHistoricalBaseline, type DocHistoryBaselineStatus } from "./historical-baseline.js";
 import { createDocReferenceResolver, type DocReferenceResolver } from "./mention-resolution.js";
+import { everTrackedPaths } from "./path-mention.js";
 import { DocResolutionKeyRecorder, resolutionKeyDigest } from "./resolution-keys.js";
 import {
   DOC_REFERENCE_REVISION,
@@ -197,7 +198,13 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
     }
 
     const recorder = new DocResolutionKeyRecorder();
-    const { pathExists } = this.deps;
+    const { pathExists, history } = this.deps;
+    // One history per build, shared by the ever-tracked set and the historical baseline.
+    let openedHistory: Promise<DocHistory | undefined> | undefined;
+    const openHistory = history ? async () => (openedHistory ??= history(projectRoot)) : undefined;
+    // bd tea-rags-mcp-ze483: one history pass per build, only when something resolves.
+    const everTracked =
+      openHistory && (contentDirty.length > 0 || fingerprintMoved) ? await this.everTrackedOf(openHistory) : undefined;
     // Built on first use: a deletion-only run resolves nothing.
     let resolver: DocReferenceResolver | undefined;
     const resolverNow = (): DocReferenceResolver =>
@@ -205,6 +212,7 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
         symbols,
         filePaths: fileContentHashes.keys(),
         ...(pathExists ? { pathExists: (relPath: string) => pathExists(projectRoot, relPath) } : {}),
+        ...(everTracked ? { everTracked } : {}),
         readFile: (relPath: string) => this.deps.readProjectFile(projectRoot, relPath),
         onResolutionKey: recorder.hear,
       }));
@@ -223,8 +231,7 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
 
     let edges = 0;
     let broken = 0;
-    const { history } = this.deps;
-    const baseline = history ? new DocHistoricalBaseline(async () => history(projectRoot)) : undefined;
+    const baseline = openHistory ? new DocHistoricalBaseline(openHistory) : undefined;
     const stamper = new DocSectionStamper({
       targets,
       isFileTarget: (relPath) => isDocDriftFileTarget(relPath, (path) => fileContentHashes.has(path)),
@@ -311,6 +318,23 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
       if (content !== undefined) hashed.push([relPath, fileContentHash(content)]);
     }
     return hashed;
+  }
+
+  /**
+   * The ever-tracked predicate of the project's git history (bd
+   * tea-rags-mcp-ze483), from the one `lastCommitByPath` pass the historical
+   * baseline shares. No history, or a pass that fails → `undefined`: dead
+   * inline paths keep the defensive "broken" verdict.
+   */
+  private async everTrackedOf(
+    openHistory: () => Promise<DocHistory | undefined>,
+  ): Promise<((repoRelPath: string) => boolean) | undefined> {
+    try {
+      const opened = await openHistory();
+      return opened ? everTrackedPaths(await opened.lastCommitByPath()) : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   /**

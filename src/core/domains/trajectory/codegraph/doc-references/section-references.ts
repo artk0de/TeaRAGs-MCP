@@ -22,6 +22,7 @@ import {
   type LinkTargetMatch,
   type SymbolMentionResolution,
 } from "./mention-resolution.js";
+import { isBrokenPathMention } from "./path-mention.js";
 
 /**
  * Bump when extraction, resolution or acceptance changes what a doc section yields.
@@ -41,8 +42,12 @@ import {
  * 12 (bd tea-rags-mcp-lfj89): a member the walker records private leaves the
  * member surface, so every stored surface key is rehashed once and a carried
  * surface stamp that was clean under the revision-11 recipe stamps current.
+ * 13 (bd tea-rags-mcp-ze483): a dead inline path or scheme-less autolink is
+ * broken only when it is path-shaped, carries no placeholder syntax and git
+ * history once tracked it (`isBrokenPathMention`), so every doc re-extracts
+ * once to drop the never-tracked rows.
  */
-export const DOC_REFERENCE_REVISION = 12;
+export const DOC_REFERENCE_REVISION = 13;
 
 /** The first revision whose member surface leaves private members out; an index below it migrates its surface stamps. */
 export const PRIVATE_MEMBER_SURFACE_REVISION = 12;
@@ -142,7 +147,8 @@ const QUALIFIED_SHAPES = new Set<SymbolMentionShape>(["qualified", "member"]);
  * Extract, resolve and gate every mention of one section. An edge is a mention
  * that resolved and passed {@link acceptDocReference}; a self-link to the
  * section's own file is no edge. A broken reference is a path-shaped link that
- * resolved to nothing and does not exist on disk (`resolver.pathExists`), or a
+ * resolved to nothing and does not exist on disk (`resolver.pathExists`) — an
+ * inline path or autolink also once tracked in git ({@link isBrokenPathMention}) — or a
  * qualified symbol mention whose member did not resolve while its container is
  * an in-project symbol (`SymbolMentionIndex#containerResolves`). Never broken:
  * a bare identifier or a bare file name (too noisy), an abbreviated path
@@ -181,7 +187,13 @@ export function extractSectionReferences(section: DocSection, resolver: DocRefer
     if (verdict.status !== "resolved") {
       // External URLs, anchor-only links, ambiguous abbreviations and bare file names are never broken.
       const pathShaped = link.form === "path" || PATH_SHAPED_TARGET.test(link.target);
-      if (verdict.status === "dead" && pathShaped && !fileName && !existsOnDisk(link.target)) {
+      if (
+        verdict.status === "dead" &&
+        pathShaped &&
+        !fileName &&
+        !existsOnDisk(link.target) &&
+        (link.form === "markdown" || isBrokenPathMention(docRelPath, link.target, link.raw, resolver.everTracked))
+      ) {
         addBroken("link", link.raw);
       }
       continue;

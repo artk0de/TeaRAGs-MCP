@@ -34,6 +34,7 @@ import {
   memberSurfaceHash,
   MemberSurfaceIndex,
 } from "../../../../../../src/core/domains/trajectory/codegraph/doc-references/member-surface.js";
+import { DOC_REFERENCE_REVISION } from "../../../../../../src/core/domains/trajectory/codegraph/doc-references/section-references.js";
 import {
   stampDocSections,
   type DocSectionTargets,
@@ -245,5 +246,14 @@ describe("DocReferenceBuilder — a revision-11 index upgrades without dirtying 
     await run();
     expect(graph.targetHashes.get(SURFACE)).toBe(NEW);
     expect(surfaceStampOf(graph)).toBe("stale-hash");
+  });
+
+  it("near miss: an index already at revision 12 re-extracts without the surface recipe migration (bd tea-rags-mcp-ze483)", async () => {
+    const { graph, run } = await revision11Index(OLD);
+    if (graph.meta) graph.meta = { ...graph.meta, revision: 12 };
+    await run();
+    expect(graph.meta?.revision).toBe(DOC_REFERENCE_REVISION);
+    expect(graph.targetHashes.get(SURFACE)).toBe(OLD);
+    expect(surfaceStampOf(graph)).toBe(OLD);
   });
 });

@@ -67,10 +67,15 @@ function answerOf(resolver: DocReferenceResolver, kind: DocResolutionKeyKind, ar
       const [ownerSymbolId = "", ownerRelPath = "", member = ""] = argument.split("\u0000");
       return [resolver.declaresMember?.(ownerSymbolId, ownerRelPath, member) === true ? "1" : "0"];
     }
+    case "tracked": {
+      // History unavailable answers its own value: the stored rows were read with the "broken" default.
+      const tracked = resolver.everTracked?.(argument);
+      return [tracked === undefined ? "?" : tracked ? "1" : "0"];
+    }
   }
 }
 
-const KINDS = new Set<string>(["id", "short", "file", "dir", "tail", "dirTail", "name", "code", "member"]);
+const KINDS = new Set<string>(["id", "short", "file", "dir", "tail", "dirTail", "name", "code", "member", "tracked"]);
 
 /**
  * The digest of `key`'s current answer. Order-free: every consumer of a list

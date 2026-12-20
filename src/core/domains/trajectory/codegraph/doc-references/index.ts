@@ -1,5 +1,6 @@
 export { DOC_ARCHIVE_GLOBS, isArchiveDoc } from "./archive.js";
 export { declaresMember, definitionBodyText, mentionedMember } from "./member-declaration.js";
+export { everTrackedPaths, isBrokenPathMention } from "./path-mention.js";
 export { DocResolutionKeyRecorder, resolutionKeyDigest } from "./resolution-keys.js";
 export {
   acceptDocReference,

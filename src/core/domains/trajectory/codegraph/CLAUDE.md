@@ -523,8 +523,13 @@
   route `/x` finds the `x.md` under `website/docs/`), and a miss is broken only
   when `isAnchoredPath` finds its first directory under one of those bases
   through the resolver's file set; otherwise `resolveLinkTarget` answers
-  `unanchored` (an example path of another project: no edge, no broken row). A
-  stored doc missing from the map and the children's list is deleted ONLY when
+  `unanchored` (an example path of another project: no edge, no broken row). An
+  INLINE path or scheme-less autolink clears one more bar, `isBrokenPathMention`
+  (doc-references/path-mention.ts, bd tea-rags-mcp-ze483): git history must have
+  tracked one of its readings, read from the ONE `DocHistory#lastCommitByPath`
+  pass the baseline also uses and heard as a `tracked` key; no readable history
+  keeps it broken, and a markdown link never consults history. A stored doc
+  missing from the map and the children's list is deleted ONLY when
   `runCoversCorpus` or `fileContentHashesComplete` is true — the latter is the
   coordinator's claim that the map is the working-tree scan, which an
   incremental or early-return run's repair pass carries; no map ⇒ nothing

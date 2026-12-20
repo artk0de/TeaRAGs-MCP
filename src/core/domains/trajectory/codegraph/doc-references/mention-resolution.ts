@@ -463,6 +463,13 @@ export interface DocReferenceResolver {
    * only its owner. Heard as a `member` key. Absent without a file reader.
    */
   declaresMember?: (ownerSymbolId: string, ownerRelPath: string, member: string) => boolean;
+  /**
+   * Whether git history ever tracked a repo-relative path — a file, or a
+   * directory some tracked file lay under (bd tea-rags-mcp-ze483). Heard as a
+   * `tracked` key. Absent when history is unavailable: a dead inline path then
+   * stays broken.
+   */
+  everTracked?: (repoRelPath: string) => boolean;
 }
 
 export interface DocReferenceResolverInput {
@@ -487,6 +494,13 @@ export interface DocReferenceResolverInput {
    * absent, a member with no symbol row of its own stays broken, as before.
    */
   readFile?: (relPath: string) => string | undefined;
+  /**
+   * The ever-tracked path set of git history (bd tea-rags-mcp-ze483), built
+   * once per doc build. Given, the resolver answers
+   * {@link DocReferenceResolver.everTracked}; absent, every dead inline path
+   * stays broken, as before.
+   */
+  everTracked?: (repoRelPath: string) => boolean;
   onResolutionKey?: (key: string) => void;
 }
 
@@ -498,7 +512,17 @@ export interface DocReferenceResolverInput {
  * whether an owner's body declares a member (`member`, argument
  * `<owner id> NUL <owner file> NUL <member>`, bd tea-rags-mcp-n2qwk).
  */
-export type DocResolutionKeyKind = "id" | "short" | "file" | "dir" | "tail" | "dirTail" | "name" | "code" | "member";
+export type DocResolutionKeyKind =
+  | "id"
+  | "short"
+  | "file"
+  | "dir"
+  | "tail"
+  | "dirTail"
+  | "name"
+  | "code"
+  | "member"
+  | "tracked";
 
 /** A lookup's key: its kind and argument, NUL-separated. */
 export function docResolutionKey(kind: DocResolutionKeyKind, argument: string): string {
@@ -580,6 +604,9 @@ export function createDocReferenceResolver(input: DocReferenceResolverInput): Do
     symbols: new SymbolMentionIndex(symbols, hear),
     hasCodeUnder: hear ? heardLookup(hear, "code", hasCodeUnder) : hasCodeUnder,
     ...(input.pathExists ? { pathExists: input.pathExists } : {}),
+    ...(input.everTracked
+      ? { everTracked: hear ? heardLookup(hear, "tracked", input.everTracked) : input.everTracked }
+      : {}),
     ...(declares
       ? {
           declaresMember: (ownerSymbolId: string, ownerRelPath: string, member: string): boolean => {
