@@ -2648,6 +2648,8 @@ function createExploreSection(deps: {
           docSectionSplitter: new MarkdownDocSectionSplitter({ maxChunkSize: zodConfig.ingest.chunkSize }),
           // ...and checks a missed link target on disk, as the hook does.
           treePathExists,
+          // ...and judges a dead inline path by git history, as the hook does (bd tea-rags-mcp-ze483).
+          docHistory: openGitDocHistory,
           // ...and lists no doc the project's docDrift.ignore declares.
           docDriftIgnoreLookup: createDocDriftIgnoreLookup(collectionRegistry),
         })

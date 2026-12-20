@@ -14,6 +14,7 @@
 import type { GitFileMaintenanceSignals } from "../../../../contracts/types/architecture-report.js";
 import type { GraphDbClient, RelPath, TemporalCochangeGraph } from "../../../../contracts/types/codegraph.js";
 import type { CollectionScope } from "../../../../contracts/types/collection-route.js";
+import type { DocHistory } from "../../../../contracts/types/doc-history.js";
 import type { DocSectionSplitter } from "../../../../contracts/types/doc-section-splitter.js";
 import type { ReviewEdgeOverlay } from "../../../../domains/trajectory/codegraph/symbols/index.js";
 import type { ReviewSectionId } from "../../../public/dto/review.js";
@@ -175,6 +176,13 @@ export interface ReviewSectionBuildContext {
    * unindexed path is not broken. Absent → every path outside the index is.
    */
   treePathExists?: (relPath: string) => boolean;
+  /**
+   * The reviewed tree's git history (bd tea-rags-mcp-ze483), bound to the
+   * review's work tree — a changed doc's dead inline path is broken only when
+   * history once tracked it, as the index judges it. Opened only when a changed
+   * doc has such a mention. Absent or `undefined` → every such path is broken.
+   */
+  openTreeHistory?: () => Promise<DocHistory | undefined>;
 }
 
 /** One working-tree chunk row, as a review section reads it: its id, test flag, module specifiers and lines. */

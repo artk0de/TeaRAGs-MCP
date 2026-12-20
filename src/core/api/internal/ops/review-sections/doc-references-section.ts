@@ -33,9 +33,12 @@ import type {
   DocReferenceEdgeRow,
   SymbolDefinition,
 } from "../../../../contracts/types/codegraph.js";
+import type { DocHistory } from "../../../../contracts/types/doc-history.js";
+import type { DocSection } from "../../../../contracts/types/doc-section-splitter.js";
 import {
   createDocReferenceResolver,
   docSectionOrdinals,
+  everTrackedPaths,
   extractSectionReferences,
   isArchiveDoc,
   type DocReferenceResolver,
@@ -519,6 +522,12 @@ async function reextractChangedDocs(
     for (const relPath of docs) notJudged.push({ relPath, reason: SPLITTER_UNAVAILABLE });
     return { broken: [], docs: 0 };
   }
+  // bd tea-rags-mcp-ze483: a dead inline path asks history; until it is read the answer is "tracked" (broken).
+  let historyAsked = false;
+  let everTracked = (_relPath: string): boolean => {
+    historyAsked = true;
+    return true;
+  };
   const resolver = await treeResolver(
     graphDb,
     liveFiles,
@@ -528,6 +537,7 @@ async function reextractChangedDocs(
     context.treePathExists,
     context.readTreeFileText,
     context.admitsDocLinkTarget,
+    context.openTreeHistory ? (relPath) => everTracked(relPath) : undefined,
   );
   const texts = new Map<string, string>();
   for (const relPath of docs) {
@@ -535,12 +545,17 @@ async function reextractChangedDocs(
     if (text === undefined) notJudged.push({ relPath, reason: DOC_TEXT_UNAVAILABLE });
     else texts.set(relPath, text);
   }
+  const sectionsByDoc = new Map<string, DocSection[]>();
+  for (const [relPath, text] of texts) sectionsByDoc.set(relPath, await splitter.split(relPath, text));
+  if (context.openTreeHistory) {
+    for (const section of [...sectionsByDoc.values()].flat()) extractSectionReferences(section, resolver);
+    if (historyAsked) everTracked = (await treeEverTracked(context.openTreeHistory)) ?? (() => true);
+  }
   const resolved = await readResolvedMentions(graphDb, [...texts.keys()], deleted, symbols, notJudged);
   const broken: DocBrokenIntroducedRow[] = [];
-  for (const [relPath, text] of texts) {
+  for (const [relPath, sections] of sectionsByDoc) {
     const stored = await graphDb.docBrokenReferences({ docRelPaths: [relPath], limit: READ_LIMIT });
     const known = new Set([...stored.rows.map(brokenKey), ...(resolved.get(relPath) ?? [])]);
-    const sections = await splitter.split(relPath, text);
     const ordinals = docSectionOrdinals(sections);
     for (const [at, section] of sections.entries()) {
       for (const row of extractSectionReferences(section, resolver).broken) {
@@ -613,6 +628,8 @@ async function treeResolver(
   readFile: ((relPath: string) => string | undefined) | undefined,
   // bd tea-rags-mcp-qlyqw: the index links only to its own collection's files; a docs child's are no target.
   admitsLinkTarget: ((relPath: string) => boolean) | undefined,
+  // bd tea-rags-mcp-ze483: the ever-tracked answer the hook judges a dead inline path by.
+  everTracked: ((relPath: string) => boolean) | undefined,
 ): Promise<DocReferenceResolver> {
   const [contentHashes, docFiles] = await Promise.all([
     graphDb.listFileContentHashes(),
@@ -635,5 +652,18 @@ async function treeResolver(
     filePaths,
     ...(pathExists ? { pathExists } : {}),
     ...(readFile ? { readFile } : {}),
+    ...(everTracked ? { everTracked } : {}),
   });
+}
+
+/** The tree's ever-tracked predicate from one history pass; unreadable history → `undefined` (every dead inline path broken). */
+async function treeEverTracked(
+  openTreeHistory: () => Promise<DocHistory | undefined>,
+): Promise<((relPath: string) => boolean) | undefined> {
+  try {
+    const history = await openTreeHistory();
+    return history ? everTrackedPaths(await history.lastCommitByPath()) : undefined;
+  } catch {
+    return undefined;
+  }
 }

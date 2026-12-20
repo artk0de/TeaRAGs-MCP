@@ -24,6 +24,7 @@ import { withSharedWorkTreeListings } from "../../../adapters/filesystem/depende
 import type { GitFileMaintenanceSignals } from "../../../contracts/types/architecture-report.js";
 import type { RelPath } from "../../../contracts/types/codegraph.js";
 import type { PhysicalCollectionName } from "../../../contracts/types/collection-identity.js";
+import type { DocHistory, DocHistoryOpener } from "../../../contracts/types/doc-history.js";
 import type { DocSectionSplitter } from "../../../contracts/types/doc-section-splitter.js";
 import type { DocDriftIgnoreLookup } from "../../../contracts/types/project-config.js";
 import type { RegistryLookup } from "../../../contracts/types/registry.js";
@@ -191,6 +192,12 @@ export interface ReviewChangesOpsDeps {
    * changed doc's link outside the index is broken.
    */
   treePathExists?: (root: string, relPath: RelPath) => boolean;
+  /**
+   * The git history of a tree (bd tea-rags-mcp-ze483), bound to the review's
+   * work tree before a section sees it — `docReferences` judges a changed
+   * doc's dead inline path by it. Absent → every such path is broken.
+   */
+  docHistory?: DocHistoryOpener;
   /**
    * The project's docDrift.ignore scopes of a collection — `docReferences`
    * lists no doc they route. Absent → none.
@@ -430,7 +437,9 @@ export class ReviewChangesOps {
         readDeclaredTestDependencies === undefined || workTree === undefined
           ? undefined
           : () => readDeclaredTestDependencies(workTree);
-      const { readTreeFileText, treePathExists } = this.deps;
+      const { readTreeFileText, treePathExists, docHistory } = this.deps;
+      // bd tea-rags-mcp-ze483: one history pass per review, opened on first ask.
+      let treeHistory: Promise<DocHistory | undefined> | undefined;
       const treeFileText: TreeFileTextLookup | undefined =
         readTreeFileText === undefined || workTree === undefined
           ? undefined
@@ -476,6 +485,9 @@ export class ReviewChangesOps {
         ...(treePathExists === undefined || workTree === undefined
           ? {}
           : { treePathExists: (relPath: string) => treePathExists(workTree, relPath) }),
+        ...(docHistory === undefined || workTree === undefined
+          ? {}
+          : { openTreeHistory: async () => (treeHistory ??= docHistory(workTree)) }),
       };
       // The sections are independent reads of one snapshot, so they run
       // together; the envelope lists them in the requested order whatever
