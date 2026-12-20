@@ -31,6 +31,8 @@ export { listCommitsSince, readPathCommitsSince, type PathCommitsSince } from ".
 export { parseNumstatChangedPath } from "./git/git-cli/parsers.js";
 export {
   readAddedLineRangesOfFiles,
+  readHeadFileText,
+  readLinguistGeneratedPaths,
   readStatusPorcelain,
   readWorkingTreeChanges,
   readRenamedFrom,

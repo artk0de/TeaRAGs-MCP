@@ -36,6 +36,8 @@ import { createRustcDriverPresenceProbe } from "../core/adapters/rustc-driver/pr
 import {
   GitGrepLiteralMatcher,
   openGitDocHistory,
+  readHeadFileText,
+  readLinguistGeneratedPaths,
   reapGitChildProcesses,
   VcsAdapterFactory,
 } from "../core/adapters/vcs/index.js";
@@ -2182,11 +2184,16 @@ function createCodegraphOpsSection(deps: {
         // An acknowledgement stamps a target the tree changed with the tree's
         // hash (bd tea-rags-mcp-31pvm): the overlay review_changes reads, and
         // the extraction trio the index path walks files with.
-        readDocTargetTree: workingTreeDocTargetTree(workingTreeOverlay, {
-          languageFactory: composition.languageFactory,
-          collectSymbols,
-          composer: new DefaultSymbolIdComposer(),
-        }),
+        readDocTargetTree: workingTreeDocTargetTree(
+          workingTreeOverlay,
+          {
+            languageFactory: composition.languageFactory,
+            collectSymbols,
+            composer: new DefaultSymbolIdComposer(),
+          },
+          // A build-regenerated file reads its committed text (bd tea-rags-mcp-rjoki).
+          { generatedPaths: readLinguistGeneratedPaths, readCommittedText: readHeadFileText },
+        ),
         ...(docSectionSplitter === undefined ? {} : { docSectionSplitter }),
       })
     : undefined;

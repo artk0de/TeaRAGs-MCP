@@ -10,13 +10,15 @@ tests/core/domains/language/capability/version-pins.json merge=version-pins
 # ours on conflict, regenerated inside the merge commit
 # (scripts/git/register-merge-drivers.sh + scripts/git/merge-generated.sh).
 # .claude-plugin/marketplace.json is hand-kept and stays out of this list.
-.claude-plugin/tea-rags/** merge=tea-rags-generated
-.claude-plugin/dinopowers/** merge=tea-rags-generated
-.claude-plugin/tea-rags-setup/** merge=tea-rags-generated
-.agents/plugins/marketplace.json merge=tea-rags-generated
-.cursor-plugin/marketplace.json merge=tea-rags-generated
-harness/** merge=tea-rags-generated
-src/mcp/resources/generated/** merge=tea-rags-generated
+# linguist-generated: doc acks and review_docs read these at their committed
+# hash, never a build-regenerated working copy (bd tea-rags-mcp-rjoki).
+.claude-plugin/tea-rags/** merge=tea-rags-generated linguist-generated
+.claude-plugin/dinopowers/** merge=tea-rags-generated linguist-generated
+.claude-plugin/tea-rags-setup/** merge=tea-rags-generated linguist-generated
+.agents/plugins/marketplace.json merge=tea-rags-generated linguist-generated
+.cursor-plugin/marketplace.json merge=tea-rags-generated linguist-generated
+harness/** merge=tea-rags-generated linguist-generated
+src/mcp/resources/generated/** merge=tea-rags-generated linguist-generated
 
 # rustc driver crate: cargo verifies every vendored file's sha256 against its
 # .cargo-checksum.json under `cargo build --locked`, and the driver's sourceHash

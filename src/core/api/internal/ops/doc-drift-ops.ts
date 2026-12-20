@@ -264,6 +264,18 @@ export class DocDriftQuery {
 }
 
 /**
+ * The committed side of a tree's linguist-generated files (bd
+ * tea-rags-mcp-rjoki): which delta paths carry the git attribute — ONE batched
+ * read per delta, rejecting when git cannot answer — and a file's text at
+ * HEAD, undefined when HEAD does not hold it. Paths are relative to the tree
+ * `root`.
+ */
+export interface LinguistGeneratedTreeFiles {
+  generatedPaths: (root: string, relPaths: readonly string[]) => Promise<ReadonlySet<string>>;
+  readCommittedText: (root: string, relPath: string) => Promise<string | undefined>;
+}
+
+/**
  * The acknowledgement's tree read (bd tea-rags-mcp-31pvm): the SAME
  * working-tree overlay `review_changes` measures the request's tree with, and
  * a changed file walked by the extraction the index path runs
@@ -271,22 +283,39 @@ export class DocDriftQuery {
  * range is the one the next index stores. The overlay's re-read and its
  * index-served files are both changed — what the answer serves does not move
  * what the tree holds. A degraded view measures nothing: undefined.
+ *
+ * A linguist-generated file in the delta reads its COMMITTED text (bd
+ * tea-rags-mcp-rjoki): a build regenerates it in place, so neither its tree
+ * copy nor an index taken over a regenerated copy is what a doc cites. One
+ * HEAD does not hold reads the tree. No `generatedFiles`, or a failed
+ * attribute read → the delta as the overlay measured it.
  */
 export function workingTreeDocTargetTree(
   overlay: Pick<WorkingTreeOverlay, "view">,
   extraction: InMemoryExtractionDeps,
+  generatedFiles?: LinguistGeneratedTreeFiles,
 ): NonNullable<DocDriftQueryDeps["readDocTargetTree"]> {
   return async (workingTree, project) => {
     const view = await overlay.view(workingTree, project);
     const { readTreeFile } = view;
     if (view.marker.degraded !== undefined || readTreeFile === undefined) return undefined;
-    const changedPaths = new Set(
-      [...view.touchedPaths, ...(view.indexServedPaths ?? [])].filter((relPath) => !view.deletedPaths.has(relPath)),
-    );
+    const delta = [...new Set([...view.touchedPaths, ...(view.indexServedPaths ?? []), ...view.deletedPaths])];
+    const generated =
+      generatedFiles === undefined || delta.length === 0
+        ? new Set<string>()
+        : await generatedFiles.generatedPaths(workingTree.root, delta).catch(() => new Set<string>());
+    const changedPaths = new Set(delta.filter((relPath) => generated.has(relPath) || !view.deletedPaths.has(relPath)));
+    const deletedPaths = new Set([...view.deletedPaths].filter((relPath) => !generated.has(relPath)));
+    const readFile =
+      generatedFiles === undefined || generated.size === 0
+        ? readTreeFile
+        : async (relPath: string): Promise<string | undefined> =>
+            (generated.has(relPath) ? await generatedFiles.readCommittedText(workingTree.root, relPath) : undefined) ??
+            readTreeFile(relPath);
     return {
       changedPaths,
-      deletedPaths: view.deletedPaths,
-      readFile: readTreeFile,
+      deletedPaths,
+      readFile,
       definitionsOf: (relPath, text) => {
         const extracted = extractFileInMemory(extraction, relPath, text);
         return extracted === null ? [] : symbolDefinitionsOf(extracted);

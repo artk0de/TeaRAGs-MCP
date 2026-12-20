@@ -11,9 +11,49 @@ import { join } from "node:path";
 
 import { buildGitChildProcessEnv, resolveGitExecutable } from "../git-executable.js";
 import { readRepoGitDir, rebaseGitPathsOntoRoot } from "../repo-git-state.js";
+import { readBlobAsString } from "./cat-file.js";
 import { BULK_LOG_STALL_FLOOR_MS, TREE_LISTING_STALL_MS } from "./exec.js";
 import { splitNulTerminated } from "./parsers.js";
 import { execWithStallGuard } from "./stall-guard-exec.js";
+
+/**
+ * Paths among `paths` (relative to `repoRoot`) that carry the standard
+ * `linguist-generated` git attribute set or `true` — files a build
+ * regenerates (bd tea-rags-mcp-rjoki). ONE `git check-attr -z` spawn for all
+ * of them; `=false`, unset and unspecified are not generated. Rejects when git
+ * cannot answer (no repository, spawn failure) — the caller owns the fallback.
+ */
+export async function readLinguistGeneratedPaths(
+  repoRoot: string,
+  paths: readonly string[],
+  timeoutMs = TREE_LISTING_STALL_MS,
+): Promise<Set<string>> {
+  if (paths.length === 0) return new Set();
+  const out = await execWithStallGuard(
+    resolveGitExecutable(),
+    ["check-attr", "-z", "linguist-generated", "--", ...paths],
+    { cwd: repoRoot, stallTimeoutMs: timeoutMs },
+  );
+  // -z output: <path> NUL <attribute> NUL <info> NUL, per path.
+  const fields = splitNulTerminated(out);
+  const generated = new Set<string>();
+  for (let i = 0; i + 2 < fields.length; i += 3) {
+    const info = fields[i + 2];
+    if (info === "set" || info === "true") generated.add(fields[i]);
+  }
+  return generated;
+}
+
+/**
+ * `relPath`'s text at HEAD, the path relative to `repoRoot` (which may sit
+ * below the git toplevel); undefined when HEAD does not hold it or git cannot
+ * answer. A one-off read per file (bd tea-rags-mcp-rjoki): callers read the
+ * few cited generated files, never a bulk walk.
+ */
+export async function readHeadFileText(repoRoot: string, relPath: string): Promise<string | undefined> {
+  const text = await readBlobAsString(repoRoot, "HEAD", `./${relPath}`);
+  return text === "" ? undefined : text;
+}
 
 /**
  * Every path `commitOid`'s tree tracks, repo-relative, as git spells it
