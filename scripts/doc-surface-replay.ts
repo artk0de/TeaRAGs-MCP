@@ -33,6 +33,9 @@
  *     (`bodyMovedSurfaceStill` = the noise the surface removes), recall
  *     (required 1) and precision, every miss, a sample of surface-only moves.
  *
+ * Exit codes: 0 recall 1 over pairs > 0; 1 a miss; 2 shallow clone (no history);
+ * 3 nothing measured (0 pairs).
+ *
  * Usage:
  *   npx tsx scripts/doc-surface-replay.ts [--project tea-rags] [--commits 50] [--max-keys N] [--json]
  *   npx tsx scripts/doc-surface-replay.ts --repo <checkout> [--commits 50] [--max-keys N] [--json]
@@ -119,6 +122,11 @@ function gitIn(cwd: string, args: string[]): string {
     maxBuffer: 1 << 30,
     stdio: ["ignore", "pipe", "ignore"],
   });
+}
+
+/** A shallow clone has no history to replay: every key would read "absent" and the gate would pass vacuously. */
+function isShallowRepository(repoRoot: string): boolean {
+  return gitIn(repoRoot, ["rev-parse", "--is-shallow-repository"]).trim() === "true";
 }
 
 function showFile(repoRoot: string, rev: string, relPath: string): string | undefined {
@@ -558,6 +566,13 @@ async function main(): Promise<void> {
   const project = argValue("project") ?? "tea-rags";
   const { repoRoot, keys } =
     repo === undefined ? await stampedTypeKeys(project, deps) : { repoRoot: repo, keys: typeKeysOfTree(repo, deps) };
+  if (isShallowRepository(repoRoot)) {
+    process.stderr.write(
+      `doc-surface-replay: ${repoRoot} is a shallow clone (no history to replay); unshallow it or pick another checkout\n`,
+    );
+    process.exitCode = 2;
+    return;
+  }
   const selected = maxKeys === undefined ? keys : keys.slice(0, Number.parseInt(maxKeys, 10));
   process.stderr.write(`doc-surface-replay: ${keys.length} type-kind keys, replaying ${selected.length}\n`);
   const report = replayDocSurface({ repoRoot, keys: selected, commits, deps });
@@ -565,7 +580,12 @@ async function main(): Promise<void> {
   process.stdout.write(
     `${process.argv.includes("--json") ? JSON.stringify(report, null, 2) : renderMarkdown(report, source, commits)}\n`,
   );
-  if (report.totals.oracleOnly > 0) process.exitCode = 1;
+  if (report.totals.oracleOnly > 0) {
+    process.exitCode = 1;
+  } else if (report.totals.pairs === 0) {
+    process.stderr.write("doc-surface-replay: nothing measured (0 pairs)\n");
+    process.exitCode = 3;
+  }
 }
 
 if (process.argv[1]?.endsWith("doc-surface-replay.ts")) {

@@ -4,7 +4,7 @@
  * residual text, comments excluded) against the surface hash, counted into a
  * confusion matrix per type kind, with the old body hash beside it.
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
@@ -178,4 +178,56 @@ describe("typeKeysOfTree", () => {
       rmSync(repo, { recursive: true, force: true });
     }
   });
+});
+
+describe("doc-surface-replay CLI exit codes", () => {
+  const script = resolve(import.meta.dirname, "../../scripts/doc-surface-replay.ts");
+  const runCli = (repoPath: string): { status: number | null; stderr: string; stdout: string } => {
+    const run = spawnSync("npx", ["tsx", script, "--repo", repoPath, "--json"], { encoding: "utf8" });
+    return { status: run.status, stderr: run.stderr, stdout: run.stdout };
+  };
+  const seedRepo = (prefix: string): string => {
+    const dir = mkdtempSync(join(TMP_BASE, prefix));
+    gitIn(dir, ["init", "-q"]);
+    mkdirSync(join(dir, "src"));
+    return dir;
+  };
+  const cleanup: string[] = [];
+  afterAll(() => {
+    for (const dir of cleanup) rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("exits 2 with a message on a shallow clone", () => {
+    const origin = seedRepo("doc-surface-origin-");
+    cleanup.push(origin);
+    commit(origin, version("foo(a: string): void", "return;", "", "// note"), "seed");
+    commit(origin, version("foo(a: number): void", "return;", "", "// note"), "signature");
+    const clone = mkdtempSync(join(TMP_BASE, "doc-surface-shallow-"));
+    cleanup.push(clone);
+    gitIn(clone, ["clone", "-q", "--depth", "1", `file://${origin}`, "."]);
+    const run = runCli(clone);
+    expect(run.status).toBe(2);
+    expect(run.stderr).toContain("is a shallow clone (no history to replay); unshallow it or pick another checkout");
+  }, 60_000);
+
+  it("exits 3 with a message when the type files have a single commit", () => {
+    const repo = seedRepo("doc-surface-single-");
+    cleanup.push(repo);
+    commit(repo, version("foo(a: string): void", "return;", "", "// note"), "seed");
+    const run = runCli(repo);
+    expect(run.status).toBe(3);
+    expect(run.stderr).toContain("doc-surface-replay: nothing measured (0 pairs)");
+    expect(JSON.parse(run.stdout).totals.pairs).toBe(0);
+  }, 60_000);
+
+  it("exits 0 with recall 1 on a fixture with history", () => {
+    const repo = seedRepo("doc-surface-ok-");
+    cleanup.push(repo);
+    commit(repo, version("foo(a: string): void", "return;", "", "// note"), "seed");
+    commit(repo, version("foo(a: number): void", "return;", "", "// note"), "signature");
+    commit(repo, version("foo(a: number): void", "return;", "b: number;", "// note"), "property");
+    const run = runCli(repo);
+    expect(run.status).toBe(0);
+    expect(JSON.parse(run.stdout).totals.recall).toBe(1);
+  }, 60_000);
 });
