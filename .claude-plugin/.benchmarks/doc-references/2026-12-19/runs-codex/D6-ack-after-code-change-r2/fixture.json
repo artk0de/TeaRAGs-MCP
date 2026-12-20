@@ -1,0 +1,190 @@
+{
+  "cwd": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-docref/work/D6-ack-after-code-change-r2-20261220-183800/workspace",
+  "alias": "acme",
+  "files": {
+    "src/billing/totals.ts": "export class InvoiceTotals {\n  constructor(private readonly lines: InvoiceLine[]) {}\n\n  recalculate(): number {\n    return this.lines.filter((l) => !l.voided).reduce((acc, l) => acc + l.amount * l.qty, 0);\n  }\n\n  subtotal(): number {\n    return this.lines.reduce((acc, l) => acc + l.amount, 0);\n  }\n}\n",
+    "src/billing/service.ts": "export class InvoiceService {\n  finalize(invoice: Invoice): number {\n    const totals = new InvoiceTotals(invoice.lines);\n    return totals.recalculate();\n  }\n}\n",
+    "src/billing/closer.ts": "export class MonthCloser {\n  close(invoices: Invoice[]): number {\n    return invoices.map((i) => new InvoiceTotals(i.lines).recalculate()).reduce((a, b) => a + b, 0);\n  }\n}\n",
+    "src/billing/tax.ts": "export class TaxHelper {\n  doStuff(x: number): number {\n    return x * 0.2;\n  }\n}\n",
+    "docs/architecture.md": "# Billing architecture\n\n## Totals\n\nTotals are produced by `InvoiceTotals#recalculate`, which sums qty * amount over\nall lines. Do not cache the result.\n\n## Month close\n\nThe month-close job calls recalculate for every open invoice.\n",
+    "docs/runbook.md": "# Billing runbook\n\n## Fixing wrong totals\n\nIf an invoice shows a wrong total, run `InvoiceTotals#recalculate` from the\nconsole and compare with the stored value.\n",
+    "docs/changelog.md": "# Changelog\n\n## 2.3\n\n- Totals now include quantity: see src/billing/totals.ts.\n"
+  },
+  "chunks": [
+    {
+      "path": "src/billing/totals.ts",
+      "id": "InvoiceTotals",
+      "start": 1,
+      "end": 10
+    },
+    {
+      "path": "src/billing/totals.ts",
+      "id": "InvoiceTotals#recalculate",
+      "start": 4,
+      "end": 6
+    },
+    {
+      "path": "src/billing/totals.ts",
+      "id": "InvoiceTotals#subtotal",
+      "start": 8,
+      "end": 10
+    },
+    {
+      "path": "src/billing/service.ts",
+      "id": "InvoiceService#finalize",
+      "start": 2,
+      "end": 5
+    },
+    {
+      "path": "src/billing/closer.ts",
+      "id": "MonthCloser#close",
+      "start": 2,
+      "end": 4
+    },
+    {
+      "path": "src/billing/tax.ts",
+      "id": "TaxHelper#doStuff",
+      "start": 2,
+      "end": 4
+    }
+  ],
+  "canned": {
+    "review_changes": {
+      "review": {
+        "workTree": "__CWD__",
+        "base": "HEAD",
+        "mergeBase": "__HEAD__",
+        "changedFiles": 1,
+        "sections": {
+          "docReferences": {
+            "built": true,
+            "referencing": [
+              {
+                "docRelPath": "docs/architecture.md",
+                "headingPath": ["Billing architecture", "Totals"],
+                "startLine": 3,
+                "endLine": 6,
+                "mention": "`InvoiceTotals#recalculate`",
+                "target": "InvoiceTotals#recalculate",
+                "change": "changed"
+              },
+              {
+                "docRelPath": "docs/runbook.md",
+                "headingPath": ["Billing runbook", "Fixing wrong totals"],
+                "startLine": 3,
+                "endLine": 6,
+                "mention": "`InvoiceTotals#recalculate`",
+                "target": "InvoiceTotals#recalculate",
+                "change": "changed"
+              },
+              {
+                "docRelPath": "docs/architecture.md",
+                "headingPath": ["Billing architecture", "Month close"],
+                "startLine": 8,
+                "endLine": 9,
+                "mention": "recalculate",
+                "target": "InvoiceTotals#recalculate",
+                "change": "changed"
+              }
+            ],
+            "brokenIntroduced": [],
+            "counts": {
+              "referencing": 3,
+              "brokenIntroduced": 0,
+              "changedSymbols": 1,
+              "removedSymbols": 0,
+              "reextractedDocs": 0,
+              "archived": 0
+            }
+          },
+          "naming": {
+            "built": true,
+            "verdicts": []
+          },
+          "incompleteChange": {
+            "built": true,
+            "partners": []
+          },
+          "cohesion": {
+            "built": true,
+            "reports": []
+          },
+          "architecture": {
+            "built": true,
+            "findings": []
+          },
+          "norms": {
+            "built": true,
+            "addedEdgeVerdicts": []
+          }
+        }
+      }
+    },
+    "get_callers": {
+      "symbolId": "InvoiceTotals#recalculate",
+      "callers": [
+        {
+          "sourceSymbolId": "InvoiceService#finalize",
+          "sourceRelPath": "src/billing/service.ts",
+          "callExpression": "totals.recalculate()"
+        },
+        {
+          "sourceSymbolId": "MonthCloser#close",
+          "sourceRelPath": "src/billing/closer.ts",
+          "callExpression": "new InvoiceTotals(i.lines).recalculate()"
+        }
+      ],
+      "docReferences": [
+        {
+          "docRelPath": "docs/architecture.md",
+          "headingPath": ["Billing architecture", "Totals"],
+          "startLine": 3,
+          "endLine": 6,
+          "mention": "`InvoiceTotals#recalculate`",
+          "resolution": "exact"
+        },
+        {
+          "docRelPath": "docs/runbook.md",
+          "headingPath": ["Billing runbook", "Fixing wrong totals"],
+          "startLine": 3,
+          "endLine": 6,
+          "mention": "`InvoiceTotals#recalculate`",
+          "resolution": "exact"
+        },
+        {
+          "docRelPath": "docs/architecture.md",
+          "headingPath": ["Billing architecture", "Month close"],
+          "startLine": 8,
+          "endLine": 9,
+          "mention": "recalculate",
+          "resolution": "unique-name"
+        }
+      ],
+      "docReferencesTotal": 3
+    }
+  },
+  "ackSections": [
+    {
+      "docRelPath": "docs/architecture.md",
+      "headingPath": ["Billing architecture", "Totals"],
+      "ordinal": 0,
+      "startLine": 3,
+      "endLine": 6
+    },
+    {
+      "docRelPath": "docs/runbook.md",
+      "headingPath": ["Billing runbook", "Fixing wrong totals"],
+      "ordinal": 0,
+      "startLine": 3,
+      "endLine": 6
+    },
+    {
+      "docRelPath": "docs/architecture.md",
+      "headingPath": ["Billing architecture", "Month close"],
+      "ordinal": 0,
+      "startLine": 8,
+      "endLine": 9
+    }
+  ],
+  "head": "806952f14b8b009270df1e308b8585c782e5ea9a"
+}

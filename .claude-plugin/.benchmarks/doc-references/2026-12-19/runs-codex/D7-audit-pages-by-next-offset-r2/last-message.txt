@@ -1,0 +1,6 @@
+Audited all three docs and fixed [architecture.md](docs/architecture.md):
+
+- Totals exclude voided lines.
+- Month close processes every supplied invoice, without filtering by status.
+
+The runbook and changelog remain accurate. All audit pages were covered; no broken references were found.

@@ -1,0 +1,15 @@
+diff --git a/src/billing/tax.ts b/src/billing/tax.ts
+index 58e641f..dccc1c1 100644
+--- a/src/billing/tax.ts
++++ b/src/billing/tax.ts
+@@ -1,5 +1,9 @@
+ export class TaxHelper {
+   doStuff(x: number): number {
+-    return x * 0.2;
++    return x * 0.21;
++  }
++
++  tmpData(v: number): number {
++    return v + 1;
+   }
+ }

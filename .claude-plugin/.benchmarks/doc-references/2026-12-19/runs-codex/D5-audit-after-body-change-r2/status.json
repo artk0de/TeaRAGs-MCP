@@ -1,0 +1,13 @@
+{
+  "case": "D5-audit-after-body-change",
+  "run": "r2",
+  "rc": 0,
+  "wall_seconds": 49.2,
+  "model": "gpt-6.1-sol",
+  "effort": "medium",
+  "cwd": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-docref/work/D5-audit-after-body-change-r2-20261220-183711/workspace",
+  "codex_home": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-docref/work/D5-audit-after-body-change-r2-20261220-183711/codex-home",
+  "rollouts": [
+    "rollout-2026-12-20T13-37-14-01a29306-e21e-77d3-9404-b2cd3aafbcff.jsonl"
+  ]
+}

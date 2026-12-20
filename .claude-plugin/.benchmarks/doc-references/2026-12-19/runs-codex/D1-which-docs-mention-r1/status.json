@@ -1,0 +1,13 @@
+{
+  "case": "D1-which-docs-mention",
+  "run": "r1",
+  "rc": 0,
+  "wall_seconds": 24.3,
+  "model": "gpt-6.1-sol",
+  "effort": "medium",
+  "cwd": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-docref/work/D1-which-docs-mention-r1-20261220-183129/workspace",
+  "codex_home": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-docref/work/D1-which-docs-mention-r1-20261220-183129/codex-home",
+  "rollouts": [
+    "rollout-2026-12-20T13-31-33-01a29301-ad87-7131-b17d-c1d1eee7744c.jsonl"
+  ]
+}

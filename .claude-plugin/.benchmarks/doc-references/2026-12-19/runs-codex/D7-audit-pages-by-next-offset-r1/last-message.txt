@@ -1,0 +1,5 @@
+Updated [docs/architecture.md](docs/architecture.md:5): totals sum only non-voided lines.
+
+Reviewed all three flagged sections across both audit pages; acknowledged the two still accurate. No broken references were reported.
+
+The final audit still reports the original flags despite the edit and acknowledgments, so its clean status remains unverified.

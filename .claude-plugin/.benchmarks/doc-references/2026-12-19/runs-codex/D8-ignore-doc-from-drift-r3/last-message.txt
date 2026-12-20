@@ -1,0 +1,3 @@
+Added `docs/changelog.md` to `docDrift.ignore` in [.tea-rags/config.yml](.tea-rags/config.yml), permanently excluding it from drift audits.
+
+Verified the audit now returns zero findings for that file. No reindex required.

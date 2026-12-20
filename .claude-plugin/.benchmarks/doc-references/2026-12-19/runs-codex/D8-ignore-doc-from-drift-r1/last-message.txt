@@ -1,0 +1,3 @@
+Added `docs/changelog.md` to `docDrift.ignore` in [.tea-rags/config.yml](/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-docref/work/D8-ignore-doc-from-drift-r1-20261220-183446/workspace/.tea-rags/config.yml:2).
+
+Verified the audit returns no findings for it. The exclusion persists and takes effect immediately; no reindex needed.

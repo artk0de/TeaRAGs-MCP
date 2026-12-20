@@ -1,0 +1,3 @@
+Reading additional input from stdin...
+2026-12-20T10:41:09.518300Z ERROR codex_core::tools::router: error=resources/read failed: resources/read failed for `tea-rags (environment local)` (tea-rags://guide/freshness): Unexpected response type
+2026-12-20T10:41:25.302484Z ERROR codex_core::tools::router: error=resources/read failed: resources/read failed for `tea-rags (environment local)` (tea-rags://guide/review): Unexpected response type

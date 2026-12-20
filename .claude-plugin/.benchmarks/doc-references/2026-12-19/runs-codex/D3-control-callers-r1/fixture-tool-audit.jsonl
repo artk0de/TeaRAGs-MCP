@@ -1,0 +1,2 @@
+{"t": 1797762835.16608, "tool": "find_symbol", "args": {"project": "acme", "path": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-docref/work/D3-control-callers-r1-20261220-183339/workspace", "symbol": "InvoiceTotals#recalculate"}}
+{"t": 1797762838.2748091, "tool": "get_callers", "args": {"project": "acme", "path": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-docref/work/D3-control-callers-r1-20261220-183339/workspace", "symbolId": "InvoiceTotals#recalculate", "depth": 2}}

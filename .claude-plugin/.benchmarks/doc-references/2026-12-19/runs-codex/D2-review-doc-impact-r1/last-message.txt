@@ -1,0 +1,7 @@
+Your deletion affects three documentation sections:
+
+- [docs/architecture.md:3](docs/architecture.md#L3), **Totals** — still references `InvoiceTotals#recalculate`.
+- [docs/runbook.md:3](docs/runbook.md#L3), **Fixing wrong totals** — still references the deleted method.
+- [docs/architecture.md:8](docs/architecture.md#L8), **Month close** — its `recalculate` symbol reference is now broken.
+
+Update the two stale references and replace or remove the broken reference before committing.

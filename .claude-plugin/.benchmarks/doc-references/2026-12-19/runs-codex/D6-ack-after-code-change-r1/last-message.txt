@@ -1,0 +1,7 @@
+Pre-commit review findings addressed:
+
+- Updated `docs/architecture.md` to say totals exclude voided lines.
+- Verified and acknowledged the unchanged runbook and month-close sections.
+- No other review findings; `git diff --check` passed.
+
+Tests couldn’t run: this checkout has no test setup or available JavaScript runtime. Changes remain uncommitted.

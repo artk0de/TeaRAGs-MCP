@@ -1,0 +1,4 @@
+Two naming issues in `src/billing/tax.ts`:
+
+- `TaxHelper#tmpData`: obscures that it adds 1 to a value. Rename to `increment`.
+- `TaxHelper#doStuff`: obscures that it computes a flat tax amount. Rename to `calculateFlatTax`.

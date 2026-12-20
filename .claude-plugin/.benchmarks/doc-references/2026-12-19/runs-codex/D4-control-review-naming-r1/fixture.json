@@ -1,0 +1,82 @@
+{
+  "cwd": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-docref/work/D4-control-review-naming-r1-20261220-183410/workspace",
+  "alias": "acme",
+  "files": {
+    "src/billing/totals.ts": "export class InvoiceTotals {\n  constructor(private readonly lines: InvoiceLine[]) {}\n\n  recalculate(): number {\n    return this.lines.reduce((acc, l) => acc + l.amount * l.qty, 0);\n  }\n\n  subtotal(): number {\n    return this.lines.reduce((acc, l) => acc + l.amount, 0);\n  }\n}\n",
+    "src/billing/service.ts": "export class InvoiceService {\n  finalize(invoice: Invoice): number {\n    const totals = new InvoiceTotals(invoice.lines);\n    return totals.recalculate();\n  }\n}\n",
+    "src/billing/closer.ts": "export class MonthCloser {\n  close(invoices: Invoice[]): number {\n    return invoices.map((i) => new InvoiceTotals(i.lines).recalculate()).reduce((a, b) => a + b, 0);\n  }\n}\n",
+    "src/billing/tax.ts": "export class TaxHelper {\n  doStuff(x: number): number {\n    return x * 0.21;\n  }\n\n  tmpData(v: number): number {\n    return v + 1;\n  }\n}\n",
+    "docs/architecture.md": "# Billing architecture\n\n## Totals\n\nTotals are produced by `InvoiceTotals#recalculate`, which sums qty * amount over\nall lines. Do not cache the result.\n\n## Month close\n\nThe month-close job calls recalculate for every open invoice.\n",
+    "docs/runbook.md": "# Billing runbook\n\n## Fixing wrong totals\n\nIf an invoice shows a wrong total, run `InvoiceTotals#recalculate` from the\nconsole and compare with the stored value.\n",
+    "docs/changelog.md": "# Changelog\n\n## 2.3\n\n- Totals now include quantity: see src/billing/totals.ts.\n"
+  },
+  "chunks": [
+    {
+      "path": "src/billing/totals.ts",
+      "id": "InvoiceTotals",
+      "start": 1,
+      "end": 10
+    },
+    {
+      "path": "src/billing/totals.ts",
+      "id": "InvoiceTotals#recalculate",
+      "start": 4,
+      "end": 6
+    },
+    {
+      "path": "src/billing/totals.ts",
+      "id": "InvoiceTotals#subtotal",
+      "start": 8,
+      "end": 10
+    },
+    {
+      "path": "src/billing/service.ts",
+      "id": "InvoiceService#finalize",
+      "start": 2,
+      "end": 5
+    },
+    {
+      "path": "src/billing/closer.ts",
+      "id": "MonthCloser#close",
+      "start": 2,
+      "end": 4
+    },
+    {
+      "path": "src/billing/tax.ts",
+      "id": "TaxHelper#doStuff",
+      "start": 2,
+      "end": 4
+    }
+  ],
+  "canned": {
+    "review_changes": {
+      "review": {
+        "workTree": "__CWD__",
+        "base": "HEAD",
+        "mergeBase": "__HEAD__",
+        "changedFiles": 1,
+        "sections": {
+          "naming": {
+            "built": true,
+            "verdicts": [
+              {
+                "symbolId": "TaxHelper#tmpData",
+                "file": "src/billing/tax.ts",
+                "verdict": "MISFIT",
+                "reason": "generic noun, no domain concept; the body adds 1 to a value"
+              },
+              {
+                "symbolId": "TaxHelper#doStuff",
+                "file": "src/billing/tax.ts",
+                "verdict": "MISFIT",
+                "reason": "verb carries no meaning; computes a flat tax amount"
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "ackSections": [],
+  "head": "8ce5e78036cbc7be02052908dd185d10538b9909"
+}

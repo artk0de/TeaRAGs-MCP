@@ -1,0 +1,10 @@
+diff --git a/.tea-rags/config.yml b/.tea-rags/config.yml
+index 67a795d..614c73e 100644
+--- a/.tea-rags/config.yml
++++ b/.tea-rags/config.yml
+@@ -1 +1,5 @@
+ # tea-rags project config
++docDrift:
++  ignore:
++    # Historical records are not maintained against current code.
++    - docs/changelog.md

@@ -1,0 +1,6 @@
+Audited 3 flagged sections; no broken references.
+
+- Updated [docs/architecture.md](docs/architecture.md:5): totals sum `qty * amount` over non-voided lines only.
+- Reviewed and acknowledged the runbook and month-close sections as still accurate.
+
+Documentation-only change; no tests needed.

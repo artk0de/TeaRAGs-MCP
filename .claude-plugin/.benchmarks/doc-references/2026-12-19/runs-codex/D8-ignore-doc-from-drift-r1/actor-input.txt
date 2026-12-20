@@ -1,0 +1,1 @@
+The doc drift audit keeps flagging docs/changelog.md. It is a historical record and must never be audited. Make doc drift stop reporting it for good.

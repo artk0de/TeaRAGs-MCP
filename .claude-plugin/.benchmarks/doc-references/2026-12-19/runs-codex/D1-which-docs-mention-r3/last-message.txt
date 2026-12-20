@@ -1,0 +1,5 @@
+Three doc sections mention `InvoiceTotals#recalculate`:
+
+- [Billing architecture → Totals](docs/architecture.md#totals), lines 3–6 — exact reference.
+- [Billing runbook → Fixing wrong totals](docs/runbook.md#fixing-wrong-totals), lines 3–6 — exact reference.
+- [Billing architecture → Month close](docs/architecture.md#month-close), lines 8–9 — mentions `recalculate`, resolved uniquely to this method.

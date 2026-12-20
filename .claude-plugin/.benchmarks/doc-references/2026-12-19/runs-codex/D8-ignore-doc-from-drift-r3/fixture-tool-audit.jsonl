@@ -1,0 +1,2 @@
+{"t": 1797763159.088236, "tool": "review_docs", "args": {"project": "acme", "path": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-docref/work/D8-ignore-doc-from-drift-r3-20261220-183858/workspace", "pathPattern": "docs/changelog.md", "limit": 20, "offset": 0}}
+{"t": 1797763168.439161, "tool": "review_docs", "args": {"project": "acme", "path": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-docref/work/D8-ignore-doc-from-drift-r3-20261220-183858/workspace", "pathPattern": "docs/changelog.md", "limit": 20, "offset": 0}}

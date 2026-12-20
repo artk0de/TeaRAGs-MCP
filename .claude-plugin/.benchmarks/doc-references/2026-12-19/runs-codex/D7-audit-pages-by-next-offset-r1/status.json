@@ -1,0 +1,13 @@
+{
+  "case": "D7-audit-pages-by-next-offset",
+  "run": "r1",
+  "rc": 0,
+  "wall_seconds": 65.0,
+  "model": "gpt-6.1-sol",
+  "effort": "medium",
+  "cwd": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-docref/work/D7-audit-pages-by-next-offset-r1-20261220-183339/workspace",
+  "codex_home": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-docref/work/D7-audit-pages-by-next-offset-r1-20261220-183339/codex-home",
+  "rollouts": [
+    "rollout-2026-12-20T13-33-43-01a29303-aa39-7970-ac5d-b7b90cf651e0.jsonl"
+  ]
+}

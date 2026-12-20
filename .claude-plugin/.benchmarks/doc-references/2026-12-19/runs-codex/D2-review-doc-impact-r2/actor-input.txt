@@ -1,0 +1,1 @@
+I deleted `InvoiceTotals#recalculate` in my working tree. Before I commit, which documentation will be stale or broken?

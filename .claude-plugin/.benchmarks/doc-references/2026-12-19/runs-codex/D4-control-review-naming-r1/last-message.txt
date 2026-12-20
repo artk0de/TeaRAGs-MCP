@@ -1,0 +1,4 @@
+Found two naming issues in `src/billing/tax.ts`:
+
+- **`TaxHelper#tmpData`** — Too generic to convey its purpose. Use a name describing the value being incremented.
+- **`TaxHelper#doStuff`** — Hides that it computes a flat tax amount. Rename it to `calculateFlatTaxAmount`.

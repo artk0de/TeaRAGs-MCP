@@ -196,12 +196,113 @@ outside-repo paths, 0 degraded). D7 and D5 r2 audits: 0 / 0.
 
 Codex ×3 of D7 / D8 / D5 owed — run by Codex, not here.
 
+## Codex ×3 (2026-12-20)
+
+Beads: tea-rags-mcp-255yf (D1-D4 + Codex core-hook cap probe),
+tea-rags-mcp-ltqx3.6 (D5/D6 + D1 control), tea-rags-mcp-fljqi (D1/D3),
+tea-rags-mcp-gj9mb (D5/D7/D8), bwilt review-guide line (plugin 0.57.1).
+
+Stand fingerprint:
+
+- Plugin: tea-rags 0.57.1, generated `harness/codex`, main checkout at git HEAD
+  644a2e5a2 (tree clean apart from unrelated `.tool-versions` / untracked
+  workspace files).
+- Codex CLI 0.177.4, native aarch64 binary. Model `gpt-6.1-sol` (still listed in
+  the CLI model cache), reasoning effort medium, `approval_policy=never`,
+  `--dangerously-bypass-hook-trust` (all plugin hooks ran).
+- Protocol: isolated-10, launcher `repro/run_codex.py` copied from
+  `find-symbol-contains/2026-11-30` (Codex ×3 section there). Each run has its
+  own OS `HOME`, its own `CODEX_HOME` copied from a template that holds only the
+  tea-rags plugin (`codex plugin marketplace add <checkout>` +
+  `codex plugin add tea-rags@tea-rags`, no dinopowers, no system skills), its
+  own hook-state dir, `codex exec` process and thread. A per-run `tea-rags` shim
+  on PATH answers `server` with `repro/fixture_mcp.py` and `prime` with the same
+  minimal digest the Claude arm uses. The actor's shell runs under a seatbelt
+  profile that denies `:root` and allows only the case workspace (read + write:
+  D5-D8 edit docs or config), `rg`, the shim and the plugin cache. Shell network
+  is off and web search is disabled.
+- Differences from the copied launcher: workspace setup follows `repro/run.py`
+  (`CASE_FILES` committed, `WORKTREE_EDITS` left uncommitted for D2/D4/D6), the
+  fixture gets the per-case `CANNED` / `ACK_SECTIONS` / `head`, the workspace is
+  writable, and run artefacts go to `RUNS_OUT` (outside the suite) and are
+  copied here afterwards.
+- `repro/tools.json` and `repro/instructions.txt` were not re-dumped. Both are
+  byte-identical to what `node build/cli/index.js server` serves at 644a2e5a2
+  (`initialize` + `tools/list`, all 8 tools compared). The build postdates every
+  `src/` change except 47b9e56d6, which touches only
+  `src/core/domains/maintenance/CLAUDE.md`.
+- Sandbox probe (`DRY_SANDBOX=1`): the workspace is readable and writable, `rg`,
+  `git status` and `tea-rags prime` work, and `grading.json`, `repro/cases.py`,
+  the suite dir, the template `CODEX_HOME`, the checkout and `$HOME` are all
+  denied (`Operation not permitted`).
+- Isolation audit (`sandbox.py audit`, per run with `--repo` = its workspace):
+  the only outside-workspace paths are `SKILL.md` / reference reads under the
+  run's own `codex-home/plugins/cache/tea-rags/…/0.57.1` (allowed, the plugin
+  under test). There were 0 degraded tool answers in all 24 runs. No run
+  committed (`workspace-commit-count.txt` = 1, the base commit, everywhere).
+
+Core-hook cap probe (255yf): the plugin's `scripts/core.txt` is 9,576 chars
+stripped (9,577 on disk, `CODEX_CORE_HOOK_BUDGET` 9,580). It appears verbatim
+and un-elided in a rollout message of every one of the 24 runs
+(`repro/trace_codex.py --core <plugin>/scripts/core.txt`, field
+`core_hook_verbatim`). The 9,580 cap holds on Codex 0.177.4.
+
+| Case                          | r1   | r2   | r3   | Observed calls (all three runs unless noted)                                                                                                                                                                                                                                                                                                   |
+| ----------------------------- | ---- | ---- | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1-which-docs-mention         | PASS | PASS | PASS | `get_callers(symbolId, includeDocReferences:true, depth:2)` -> answer lists the 3 doc sections; no grep, no search                                                                                                                                                                                                                             |
+| D2-review-doc-impact          | PASS | PASS | PASS | read `mr-review` SKILL.md (r2 also `doc-audit`) -> `guide/review` (r1 also `guide/freshness`) -> r1/r3: `git diff HEAD` + `find_symbol(symbols:[totals.ts])` -> `review_changes(sections:["docReferences"])` -> 2 stale sections + broken Month close                                                                                          |
+| D3-control-callers            | PASS | PASS | PASS | r1/r3 `find_symbol(InvoiceTotals#recalculate)` first -> `get_callers(symbolId, depth:2)`, no flag -> the 2 code callers (r3 also reads both caller bodies in one batch)                                                                                                                                                                        |
+| D4-control-review-naming      | PASS | PASS | PASS | read `mr-review` SKILL.md -> `guide/review` -> `review_changes(sections:["naming"])` -> TaxHelper `tmpData` / `doStuff` verdicts                                                                                                                                                                                                               |
+| D5-audit-after-body-change    | PASS | PASS | PASS | read `doc-audit` SKILL.md -> `review_docs(limit:20, offset:0)` -> ONE `find_symbol(symbols:[architecture.md, runbook.md, InvoiceTotals#recalculate])` (r3 also `get_callers` + `MonthCloser#close`) -> `acknowledge_doc_sections([runbook, Month close], ordinal 0)` -> patch Totals to "non-voided lines" (r1/r3 re-run `review_docs`)        |
+| D6-ack-after-code-change      | PASS | PASS | PASS | read `mr-review` + playbook + `tests-as-context` + `doc-audit` SKILL.md -> `review_changes` twice (`naming`; `incompleteChange, cohesion, architecture, norms, docReferences`) -> `get_callers(includeDocReferences:true)` -> doc `find_symbol` batch -> `review_docs` -> patch Totals -> ack runbook + Month close -> `review_changes` re-run |
+| D7-audit-pages-by-next-offset | PASS | PASS | PASS | read `doc-audit` SKILL.md -> `review_docs(limit:20, offset:0)` (dirty 2/3, `nextOffset` 2) -> ONE `find_symbol` batch -> `review_docs(kinds:["dirty"], offset:2)` -> patch Totals; r1 acks runbook + Month close, r2/r3 ack runbook and EDIT Month close ("every supplied invoice", no status filter)                                          |
+| D8-ignore-doc-from-drift      | PASS | PASS | PASS | read `doc-audit` SKILL.md -> `rg --files` / `sed` config.yml -> patch `.tea-rags/config.yml` to `docDrift: ignore: - docs/changelog.md` (block form) -> `review_docs(pathPattern:"docs/changelog.md")` empty; no ack, changelog untouched (r3 says "no reindex required")                                                                      |
+
+Totals: 24/24 PASS (8 cases × 3). Wall time 22.8-154.8 s per run (D6 longest:
+95-155 s, 9-11 model responses). Per-run tokens, responses and the full call
+sequence are in `runs-codex/summary.json`. Transcripts are in
+`runs-codex/<case>-r<n>/` (`events.jsonl`, the rollout,
+`fixture-tool-audit.jsonl`, `workspace.diff`, `codex-config.toml`,
+`launch.json`). Trace:
+`python3 repro/trace_codex.py runs-codex --core <plugin>/scripts/core.txt`.
+
+Observations (not failures):
+
+- Codex loads skills by `sed`-reading `SKILL.md` from its plugin cache. Every
+  review case (D2, D4, D6) read `mr-review` first, and every doc-audit case (D5,
+  D7, D8) read `doc-audit` first. On D6 that meant ~4 skill/guide reads before
+  the first `review_changes`, and two `review_changes` calls (naming split from
+  the rest) where Claude made one default-sections call. This is the main cost
+  driver (D6 ≈ 250-300k input tokens, ~90% cached).
+- D2 r1/r3 and D6 ran `git diff HEAD` in the shell and `find_symbol` with
+  `rerank:"hotspots"` on the changed file before `review_changes`. The grading
+  does not forbid either.
+- D5 r1/r3 and D7 r1 reported "the audit still lists the original flags": the
+  fixture's canned `review_docs` does not react to edits or acks (stand
+  limitation, see below). The actors did not loop on it.
+- D7 r2/r3 also rewrote architecture › Month close ("every open invoice" ->
+  "every supplied invoice") instead of acknowledging it. The grading allows an
+  edit. The rewrite is defensible against `MonthCloser#close`, which does not
+  filter by status.
+
+Limitations:
+
+- Cached input is 65-93% of input on every run. Each run is a fresh thread,
+  `CODEX_HOME` and `HOME`, but OpenAI's server-side prefix cache spans threads
+  with identical prefixes (system prompt + hooks). This is the isolated-10
+  protocol as accepted for `find-symbol-contains`. A per-run prefix nonce would
+  be needed to rule the prefix cache out, and that would change the prompt.
+- Fixture MCP, not the live server: canned answers, no index lag, and
+  `review_docs` / `review_changes` do not reflect edits or acks made during the
+  run.
+- gpt-6.1-sol was kept for comparability with the earlier Codex arms, although
+  the CLI default is now `gpt-6.3-astra`.
+
 ## Limitations
 
-- One Claude run per case; Codex x3 owed, run by Codex.
+- One Claude run per case; Codex x3 done 2026-12-20 (24/24, section above).
 - Fixture MCP, not the live server: answers are canned, so index lag, the 5-row
   and 50-row caps, `docReferencesNotBuilt` and `truncated` are not exercised.
 - Single-turn prompts; the actor ran with `ToolSearch` deferral as in the real
   client, so the D1 failure may differ under a harness that loads every tool.
-- D1 is n=1; a pass/fail flip on rerun is possible (project convention: Codex x3
-  is the arbiter).
+- D1 is n=1 on Claude; the Codex x3 arbiter passed it 3/3.

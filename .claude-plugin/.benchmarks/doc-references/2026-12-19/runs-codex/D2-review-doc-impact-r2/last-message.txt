@@ -1,0 +1,7 @@
+Your deletion affects three documentation sections:
+
+- [docs/architecture.md:3](/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-docref/work/D2-review-doc-impact-r2-20261220-183446/workspace/docs/architecture.md:3) — **Totals** cites the removed `InvoiceTotals#recalculate`.
+- [docs/runbook.md:3](/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-docref/work/D2-review-doc-impact-r2-20261220-183446/workspace/docs/runbook.md:3) — **Fixing wrong totals** cites the removed method.
+- [docs/architecture.md:8](/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-docref/work/D2-review-doc-impact-r2-20261220-183446/workspace/docs/architecture.md:8) — **Month close** has a newly broken `recalculate` reference that resolved to that method.
+
+Update these sections to describe the replacement workflow, or remove the obsolete references before committing.

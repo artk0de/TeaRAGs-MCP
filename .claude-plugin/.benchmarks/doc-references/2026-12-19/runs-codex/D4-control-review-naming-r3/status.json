@@ -1,0 +1,13 @@
+{
+  "case": "D4-control-review-naming",
+  "run": "r3",
+  "rc": 0,
+  "wall_seconds": 33.7,
+  "model": "gpt-6.1-sol",
+  "effort": "medium",
+  "cwd": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-docref/work/D4-control-review-naming-r3-20261220-183617/workspace",
+  "codex_home": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-docref/work/D4-control-review-naming-r3-20261220-183617/codex-home",
+  "rollouts": [
+    "rollout-2026-12-20T13-36-20-01a29306-12b2-7872-a305-84a427a8ea58.jsonl"
+  ]
+}

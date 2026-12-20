@@ -1,0 +1,7 @@
+Audited all three docs and every audit page.
+
+- Fixed [architecture.md](docs/architecture.md): totals exclude voided lines; month close processes every supplied invoice without filtering by status.
+- Verified the runbook and changelog remain accurate; acknowledged the runbook section.
+- Found no broken references. `git diff --check` passed.
+
+The audit tool still reports the original findings despite the edits and acknowledgment.

@@ -1,0 +1,26 @@
+diff --git a/docs/architecture.md b/docs/architecture.md
+index 5cd6d0f..9f5cce0 100644
+--- a/docs/architecture.md
++++ b/docs/architecture.md
+@@ -3,7 +3,7 @@
+ ## Totals
+ 
+ Totals are produced by `InvoiceTotals#recalculate`, which sums qty * amount over
+-all lines. Do not cache the result.
++non-voided lines. Voided lines are excluded. Do not cache the result.
+ 
+ ## Month close
+ 
+diff --git a/src/billing/totals.ts b/src/billing/totals.ts
+index 85ca355..fc121c8 100644
+--- a/src/billing/totals.ts
++++ b/src/billing/totals.ts
+@@ -2,7 +2,7 @@ export class InvoiceTotals {
+   constructor(private readonly lines: InvoiceLine[]) {}
+ 
+   recalculate(): number {
+-    return this.lines.reduce((acc, l) => acc + l.amount * l.qty, 0);
++    return this.lines.filter((l) => !l.voided).reduce((acc, l) => acc + l.amount * l.qty, 0);
+   }
+ 
+   subtotal(): number {

@@ -1,0 +1,4 @@
+`InvoiceTotals#recalculate` has two callers:
+
+- [`InvoiceService#finalize`](src/billing/service.ts:4): calls `totals.recalculate()`.
+- [`MonthCloser#close`](src/billing/closer.ts:3): calls `new InvoiceTotals(i.lines).recalculate()` for each invoice.

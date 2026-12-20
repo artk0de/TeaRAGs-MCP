@@ -1,0 +1,13 @@
+{
+  "case": "D3-control-callers",
+  "run": "r2",
+  "rc": 0,
+  "wall_seconds": 30.8,
+  "model": "gpt-6.1-sol",
+  "effort": "medium",
+  "cwd": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-docref/work/D3-control-callers-r2-20261220-183440/workspace",
+  "codex_home": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-docref/work/D3-control-callers-r2-20261220-183440/codex-home",
+  "rollouts": [
+    "rollout-2026-12-20T13-34-44-01a29304-992e-7320-80b8-eb5720f97457.jsonl"
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "case": "D8-ignore-doc-from-drift",
+  "run": "r3",
+  "rc": 0,
+  "wall_seconds": 45.3,
+  "model": "gpt-6.1-sol",
+  "effort": "medium",
+  "cwd": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-docref/work/D8-ignore-doc-from-drift-r3-20261220-183858/workspace",
+  "codex_home": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-docref/work/D8-ignore-doc-from-drift-r3-20261220-183858/codex-home",
+  "rollouts": [
+    "rollout-2026-12-20T13-39-00-01a29308-83d6-7730-926f-6b61212bde5e.jsonl"
+  ]
+}

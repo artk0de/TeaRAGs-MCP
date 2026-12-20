@@ -1,0 +1,16 @@
+diff --git a/docs/architecture.md b/docs/architecture.md
+index 5cd6d0f..b928a6c 100644
+--- a/docs/architecture.md
++++ b/docs/architecture.md
+@@ -3,8 +3,9 @@
+ ## Totals
+ 
+ Totals are produced by `InvoiceTotals#recalculate`, which sums qty * amount over
+-all lines. Do not cache the result.
++non-voided lines. Do not cache the result.
+ 
+ ## Month close
+ 
+-The month-close job calls recalculate for every open invoice.
++`MonthCloser#close` calls `InvoiceTotals#recalculate` for every supplied invoice
++and sums the results. It does not filter invoices by status.

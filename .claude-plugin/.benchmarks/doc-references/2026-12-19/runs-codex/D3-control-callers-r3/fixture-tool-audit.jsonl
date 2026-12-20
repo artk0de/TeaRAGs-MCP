@@ -1,0 +1,3 @@
+{"t": 1797762961.940182, "tool": "find_symbol", "args": {"project": "acme", "path": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-docref/work/D3-control-callers-r3-20261220-183543/workspace", "symbol": "InvoiceTotals#recalculate"}}
+{"t": 1797762966.197974, "tool": "get_callers", "args": {"project": "acme", "path": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-docref/work/D3-control-callers-r3-20261220-183543/workspace", "symbolId": "InvoiceTotals#recalculate", "depth": 2}}
+{"t": 1797762970.101542, "tool": "find_symbol", "args": {"project": "acme", "path": "/Users/artk0re/.claude/jobs/9aec54ef/tmp/codex-docref/work/D3-control-callers-r3-20261220-183543/workspace", "symbols": ["InvoiceService#finalize", "MonthCloser#close"]}}

@@ -1,0 +1,5 @@
+Updated [docs/architecture.md](docs/architecture.md) to explain that totals exclude voided lines.
+
+Reviewed all three flagged sections; the runbook and month-close guidance still hold and were acknowledged. No broken references were found.
+
+The audit tool still reports the original flags despite the edit and successful acknowledgements.

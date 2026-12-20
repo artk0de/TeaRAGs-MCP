@@ -1,0 +1,5 @@
+Fixed [docs/architecture.md](docs/architecture.md): totals now explicitly include only non-voided lines.
+
+Reviewed all 3 flagged sections; the runbook and month-close descriptions still hold and were acknowledged. No broken references were found.
+
+The audit tool still reports the same flags after the updates, so its status hasn’t cleared.
