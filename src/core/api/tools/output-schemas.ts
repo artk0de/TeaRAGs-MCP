@@ -150,6 +150,7 @@ export const SearchResultOutputSchema = {
       changedFiles: z.number().optional(),
       deletedFiles: z.number().optional(),
       project: z.string().optional(),
+      collection: z.string().optional(),
       degraded: z.object({ reason: z.string(), remedy: z.string() }).optional(),
       indexOnlyFiles: z.number().optional(),
       pendingFiles: z.number().optional(),
@@ -161,6 +162,7 @@ export const SearchResultOutputSchema = {
     .optional()
     .describe(
       "Tree read vs index commit. project = registry alias of the answering index (pass it as project next call); " +
+        "collection = its sub-collection (pass beside project); " +
         "absent (call had project + path = tree) or tree + project only = every row current; changedFiles / deletedFiles appear only beside a field below (rows without treeState are current); " +
         "degraded = run remedy; indexOnlyFiles = changed non-code files whose rows are the index's (treeState); " +
         "pendingFiles = changed code files still warming, answered from the index this call (treeState); " +

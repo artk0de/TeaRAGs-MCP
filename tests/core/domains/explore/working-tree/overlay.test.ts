@@ -221,6 +221,56 @@ describe("WorkingTreeOverlay", { timeout: 60_000 }, () => {
     });
   });
 
+  // bd tea-rags-mcp-glhrl: a sub-collection child has no alias of its own; a
+  // caller reaches it as the parent's project plus the child's collection.
+  describe("a sub-collection child's address", () => {
+    const CHILD = `${COLLECTION}__docs`;
+
+    const recordChild = (git: Omit<RegistryGitState, "indexedBranch">): void => {
+      record({ indexedCommit, indexedDirty: false });
+      registry.record({
+        collectionName: CHILD,
+        path: fixture.mainRoot,
+        parent: COLLECTION,
+        childName: "docs",
+        embeddingModel: "m",
+        embeddingDimensions: 1,
+        qdrantUrl: "u",
+        indexedAt: "t",
+        teaRagsVersion: "v",
+        chunksCount: 0,
+        git: { indexedBranch: "main", ...git },
+      });
+    };
+    const childTree = (): WorkingTree => ({ root: tree, baseIndex: { collectionName: CHILD, root: fixture.mainRoot } });
+
+    it("should name the parent's alias and the child's collection on a path-only request", async () => {
+      recordChild({ indexedCommit, indexedDirty: false });
+
+      const view = await overlayWith().view(childTree(), undefined);
+
+      expect(view.marker).toMatchObject({ project: "proj", collection: "docs" });
+    });
+
+    it("should render the remedy against the parent's project and the child's collection", async () => {
+      recordChild({ indexedCommit, indexedDirty: true });
+
+      const pathOnly = await overlayWith().view(childTree(), undefined);
+      const addressed = await overlayWith().view(childTree(), "proj");
+
+      expect(pathOnly.marker.degraded?.remedy).toBe("tea-rags index-codebase --project proj --collection docs");
+      expect(addressed.marker.degraded?.remedy).toBe("tea-rags index-codebase --project proj --collection docs");
+    });
+
+    it("should carry no collection for the parent's own index", async () => {
+      recordChild({ indexedCommit, indexedDirty: false });
+
+      const view = await overlayWith().view(workingTree(), undefined);
+
+      expect(view.marker).not.toHaveProperty("collection");
+    });
+  });
+
   describe("an index built from a dirty tree (live P1-1)", () => {
     it("should touch a file that was dirty at index time though the tree matches the indexed commit again", async () => {
       record({ indexedCommit, indexedDirty: true, indexedDirtyPaths: ["src/keep.ts"] });

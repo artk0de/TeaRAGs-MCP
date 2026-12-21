@@ -314,6 +314,32 @@ export interface CollectionEntry {
 }
 
 /**
+ * How a caller addresses a registry entry next: the `project` alias to pass
+ * and, for a sub-collection child, the `collection` beside it (CLI
+ * `--project <project> --collection <collection>`, MCP `project` +
+ * `collection`). Each field is absent when nothing names it.
+ */
+export interface RegistryEntryAddress {
+  project?: string;
+  collection?: string;
+}
+
+/**
+ * The address of `entry` (bd tea-rags-mcp-glhrl). A child carries no `name` of
+ * its own — it is reached through its parent's alias plus its declared
+ * `childName` (its collection name when it declares none); a top-level entry
+ * through its own alias. `lookup` resolves the parent by collection name.
+ */
+export function registryEntryAddressOf(
+  entry: Pick<CollectionEntry, "collectionName" | "name" | "parent" | "childName">,
+  lookup: (collectionName: string) => Pick<CollectionEntry, "name"> | null | undefined,
+): RegistryEntryAddress {
+  if (typeof entry.parent !== "string") return entry.name ? { project: entry.name } : {};
+  const project = lookup(entry.parent)?.name;
+  return { ...(project ? { project } : {}), collection: entry.childName ?? entry.collectionName };
+}
+
+/**
  * Partial entry used when registry.record() is invoked from the pipeline.
  * `name` and `autoUpdate` are sticky and managed exclusively via setName() /
  * setAutoUpdate().

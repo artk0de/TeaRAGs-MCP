@@ -210,3 +210,35 @@ describe("the one command a language-version drift carries", () => {
     expect(command).not.toContain("--force-enrichments");
   });
 });
+
+// bd tea-rags-mcp-glhrl: a sub-collection child is addressed as its parent's
+// alias plus `--collection <childName>` — the child has no alias of its own.
+describe("the command a sub-collection child's drift carries", () => {
+  it("names the parent's project and the child's collection on every remedy", () => {
+    expect(renderIndexDriftRemedy({ kind: "incremental" }, "proj", "docs")).toBe(
+      "Run: tea-rags index-codebase --project proj --collection docs",
+    );
+    expect(renderIndexDriftRemedy(recompute(["git"], null), "proj", "docs")).toBe(
+      "Run: tea-rags index-codebase --project proj --collection docs --force-enrichments git",
+    );
+    expect(
+      renderIndexDriftRemedy(
+        { kind: "force", then: { trajectories: new Set(["git"]), languages: null } },
+        "proj",
+        "docs",
+      ),
+    ).toBe(
+      "Run: tea-rags index-codebase --project proj --collection docs --force\n" +
+        "Then: tea-rags index-codebase --project proj --collection docs --force-enrichments git",
+    );
+  });
+
+  it("keeps the collection when the parent has no alias", () => {
+    expect(renderIndexDriftRemedy({ kind: "incremental" }, undefined, "docs")).toBe(
+      "Run: tea-rags index-codebase --project <alias> --collection docs",
+    );
+    expect(renderIndexDriftRemedy({ kind: "force" }, undefined, "docs")).toBe(
+      "Run: tea-rags index-codebase --collection docs --force",
+    );
+  });
+});

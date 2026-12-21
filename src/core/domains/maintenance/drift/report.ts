@@ -10,15 +10,20 @@
  */
 
 import { hashCollectionForPath } from "../../../adapters/filesystem/path-canonicalization.js";
-import type { PathCollectionResolver } from "../../../contracts/types/registry.js";
+import type { PathCollectionResolver, RegistryEntryAddress } from "../../../contracts/types/registry.js";
 import type { IndexDriftAxis, IndexDriftFinding, IndexDriftMonitor } from "./monitor.js";
 import { foldIndexDriftRemedies, renderIndexDriftRemedy, type IndexDriftRemedy } from "./remedy.js";
 
 export interface IndexDriftReport {
   findings: readonly IndexDriftFinding[];
   remedy: IndexDriftRemedy;
-  /** Registry name of the collection, when one is registered — fills `--project`. */
+  /**
+   * Registry name of the collection, when one is registered — fills
+   * `--project`. For a sub-collection child it is the PARENT's alias.
+   */
   projectAlias?: string;
+  /** A sub-collection child's declared name — fills `--collection` (bd tea-rags-mcp-glhrl). */
+  collection?: string;
 }
 
 /**
@@ -49,7 +54,13 @@ export class IndexDriftReporter {
 
   constructor(
     private readonly monitors: readonly IndexDriftMonitor[],
-    private readonly resolveAlias: (collectionName: string) => string | undefined = () => undefined,
+    /**
+     * The address a remedy names: a bare alias, or the registry address
+     * (`registryEntryAddressOf`) — a child's is its parent's alias plus its
+     * collection.
+     */
+    private readonly resolveAlias: (collectionName: string) => string | RegistryEntryAddress | undefined = () =>
+      undefined,
     /**
      * The path → collection rule a SEARCH resolves by, injected because it
      * consults the project registry and this domain may not reach the api layer
@@ -63,11 +74,14 @@ export class IndexDriftReporter {
   checkByCollectionName(collectionName: string): IndexDriftReport | null {
     const findings = this.monitors.flatMap((monitor) => monitor.check(collectionName));
     if (findings.length === 0) return null;
-    const projectAlias = this.resolveAlias(collectionName);
+    const resolved = this.resolveAlias(collectionName);
+    const { project: projectAlias, collection } =
+      typeof resolved === "string" ? { project: resolved } : (resolved ?? {});
     return {
       findings,
       remedy: foldIndexDriftRemedies(findings.map((f) => f.remedy)),
       ...(projectAlias ? { projectAlias } : {}),
+      ...(collection ? { collection } : {}),
     };
   }
 
@@ -164,6 +178,6 @@ export function formatIndexDriftReport(report: IndexDriftReport): string {
       );
     }
   }
-  lines.push(renderIndexDriftRemedy(report.remedy, report.projectAlias));
+  lines.push(renderIndexDriftRemedy(report.remedy, report.projectAlias, report.collection));
   return lines.join("\n");
 }

@@ -386,3 +386,28 @@ describe("formatConsumedIndexDriftReport", () => {
     );
   });
 });
+
+// bd tea-rags-mcp-glhrl: a child's drift names the parent's project and the
+// child's collection, not the child's (absent) alias.
+describe("IndexDriftReporter — sub-collection child address", () => {
+  it("fills --project and --collection from an address the resolver returns", () => {
+    const report = new IndexDriftReporter([fixed([keyFinding])], () => ({
+      project: "proj",
+      collection: "docs",
+    })).checkByCollectionName("code_abc__docs");
+
+    expect(report).toMatchObject({ projectAlias: "proj", collection: "docs" });
+    expect(formatIndexDriftReport(report!)).toContain(
+      "Run: tea-rags index-codebase --project proj --collection docs --force-enrichments git",
+    );
+  });
+
+  it("carries no collection for a top-level project's address", () => {
+    const report = new IndexDriftReporter([fixed([keyFinding])], () => ({ project: "proj" })).checkByCollectionName(
+      "code_abc",
+    );
+
+    expect(report).not.toHaveProperty("collection");
+    expect(report?.projectAlias).toBe("proj");
+  });
+});
