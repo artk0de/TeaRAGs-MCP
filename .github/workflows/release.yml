@@ -94,6 +94,10 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.RELEASE_TOKEN }}
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          # @semantic-release/git's push runs the husky pre-push hook, which is
+          # the project-wide type-aware `npm run lint` (~6.6 GB RSS); the
+          # runner's default ~4 GB heap OOMs it — same limit as ci.yml's Lint.
+          NODE_OPTIONS: --max-old-space-size=8192
         run: npx semantic-release
 
   deploy-docs:
