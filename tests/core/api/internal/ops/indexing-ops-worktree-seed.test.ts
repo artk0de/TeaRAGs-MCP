@@ -10,17 +10,22 @@
  * sibling's, so it is rebuilt as the run's background enrichment.
  */
 
-import { resolve } from "node:path";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { IndexingOps, type IndexingOpsDeps } from "../../../../../src/core/api/internal/ops/indexing-ops.js";
-import type {
-  WorktreeSeedAttempt,
-  WorktreeSeedRequest,
+import {
+  WorktreeSeedOps,
+  type WorktreeSeedAttempt,
+  type WorktreeSeedRequest,
 } from "../../../../../src/core/api/internal/ops/worktree-seed-ops.js";
 import type { LanguageCodeVersions } from "../../../../../src/core/contracts/types/language.js";
 import { IndexingAlreadyInProgressError } from "../../../../../src/core/domains/ingest/errors/index.js";
+import { CollectionRegistry } from "../../../../../src/core/domains/maintenance/registry/collection-registry.js";
 import type { ChangeStats } from "../../../../../src/core/types.js";
 
 const TARGET = resolve("/repo/wt");
@@ -497,5 +502,204 @@ describe("IndexingOps — a seeded first index is a worktree index (qc6y6)", () 
 
     await expect(ops.run(TARGET)).rejects.toThrow("embedding endpoint down");
     expect(recordWorktreeProvenance).not.toHaveBeenCalled();
+  });
+});
+
+describe("IndexingOps — an unseeded first index of a linked worktree is a worktree index too (npjz5)", () => {
+  function withProvenance(h: Harness): ReturnType<typeof vi.fn> {
+    const recordWorktreeProvenance = vi.fn();
+    h.deps.worktreeSeed = { seed: h.seed, recordWorktreeProvenance };
+    return recordWorktreeProvenance;
+  }
+
+  const rejectsEverySibling = async (): Promise<WorktreeSeedAttempt> =>
+    Promise.resolve({
+      status: "skipped",
+      reason: "no-compatible-sibling",
+      rejected: [
+        {
+          collectionName: "code_main",
+          project: "main",
+          path: SIBLING,
+          reason: "language-versions" as const,
+          detail: "typescript chunker 7 vs 8",
+        },
+      ],
+    } as const);
+
+  it("asks for provenance once the from-scratch run recorded the parent, with no seed source to name", async () => {
+    const h = harness(rejectsEverySibling);
+    const recordWorktreeProvenance = withProvenance(h);
+    await new IndexingOps(h.deps).run(TARGET);
+
+    expect(recordWorktreeProvenance).toHaveBeenCalledTimes(1);
+    expect(recordWorktreeProvenance).toHaveBeenCalledWith({ targetPath: TARGET, targetCollection: "code_wt" });
+    const fullIndexOrder = vi.mocked(h.deps.indexing.indexCodebase).mock.invocationCallOrder[0];
+    expect(recordWorktreeProvenance.mock.invocationCallOrder[0]).toBeGreaterThan(fullIndexOrder);
+  });
+
+  it("asks for provenance when the caller opted out of seeding", async () => {
+    const h = harness(seedsSibling);
+    const recordWorktreeProvenance = withProvenance(h);
+    await new IndexingOps(h.deps).run(TARGET, { seedFromWorktree: false });
+
+    expect(recordWorktreeProvenance).toHaveBeenCalledWith({ targetPath: TARGET, targetCollection: "code_wt" });
+  });
+
+  it("asks for no provenance on a sub-collection child's first index", async () => {
+    const h = harness(rejectsEverySibling);
+    const recordWorktreeProvenance = withProvenance(h);
+    await new IndexingOps(h.deps).run(TARGET, {
+      collectionRun: {
+        targetCollection: "code_wt__tests" as never,
+        route: { kind: "child", scope: { include: ["tests/**"], exclude: [] } },
+        registryExtras: { parent: "code_wt", childName: "tests" },
+      },
+    });
+
+    expect(recordWorktreeProvenance).not.toHaveBeenCalled();
+  });
+
+  it("asks for provenance after an incremental run too — a leaked unstamped entry is backfilled", async () => {
+    const h = harness(rejectsEverySibling);
+    h.existing.add("code_wt");
+    const recordWorktreeProvenance = withProvenance(h);
+    await new IndexingOps(h.deps).run(TARGET);
+
+    expect(recordWorktreeProvenance).toHaveBeenCalledWith({ targetPath: TARGET, targetCollection: "code_wt" });
+    const reindexOrder = vi.mocked(h.deps.reindex.reindexChanges).mock.invocationCallOrder[0];
+    expect(recordWorktreeProvenance.mock.invocationCallOrder[0]).toBeGreaterThan(reindexOrder);
+  });
+
+  it("asks for provenance after a forced reindex", async () => {
+    const h = harness(rejectsEverySibling);
+    const recordWorktreeProvenance = withProvenance(h);
+    await new IndexingOps(h.deps).run(TARGET, { forceReindex: true });
+
+    expect(recordWorktreeProvenance).toHaveBeenCalledWith({ targetPath: TARGET, targetCollection: "code_wt" });
+    const fullIndexOrder = vi.mocked(h.deps.indexing.indexCodebase).mock.invocationCallOrder[0];
+    expect(recordWorktreeProvenance.mock.invocationCallOrder[0]).toBeGreaterThan(fullIndexOrder);
+  });
+
+  it("asks for no provenance on a sub-collection child's incremental run", async () => {
+    const h = harness(rejectsEverySibling);
+    h.existing.add("code_wt__tests");
+    const recordWorktreeProvenance = withProvenance(h);
+    await new IndexingOps(h.deps).run(TARGET, {
+      collectionRun: {
+        targetCollection: "code_wt__tests" as never,
+        route: { kind: "child", scope: { include: ["tests/**"], exclude: [] } },
+        registryExtras: { parent: "code_wt", childName: "tests" },
+      },
+    });
+
+    expect(recordWorktreeProvenance).not.toHaveBeenCalled();
+  });
+});
+
+describe("IndexingOps — every completed parent run of a linked worktree carries provenance (npjz5, real git)", () => {
+  let root: string;
+  let mainCheckout: string;
+  let linkedWorktree: string;
+  let dataDir: string;
+  let registry: CollectionRegistry;
+
+  const collectionFor = (path: string): string => (path === mainCheckout ? "code_main" : "code_wt");
+
+  function git(args: string[], cwd: string): void {
+    execFileSync("git", args, { cwd, stdio: "pipe" });
+  }
+
+  function recordEntry(collectionName: string, path: string): void {
+    registry.record({
+      collectionName,
+      path,
+      embeddingModel: "nomic",
+      embeddingDimensions: 768,
+      qdrantUrl: "http://q",
+      indexedAt: "2026-12-01T00:00:00Z",
+      teaRagsVersion: "1.0.0",
+      chunksCount: 3,
+    });
+  }
+
+  function realSeedHarness(): Harness {
+    const h = harness(rejectsNothing, {
+      resolveCollectionForPath: async (path) => Promise.resolve(collectionFor(path)),
+    });
+    h.deps.worktreeSeed = new WorktreeSeedOps({
+      registry,
+      qdrant: { collectionExists: vi.fn(async () => true) } as never,
+      statsCache: { load: vi.fn(() => null) },
+      footprintFactory: { build: vi.fn() },
+      snapshotDir: join(dataDir, "snapshots"),
+    });
+    return h;
+  }
+
+  const rejectsNothing = async (): Promise<WorktreeSeedAttempt> =>
+    Promise.resolve({ status: "skipped", reason: "no-sibling", rejected: [] } as const);
+
+  beforeAll(() => {
+    root = realpathSync(mkdtempSync(join(tmpdir(), "indexing-ops-worktree-provenance-")));
+    mainCheckout = join(root, "main");
+    linkedWorktree = join(root, "feature-x");
+    mkdirSync(mainCheckout, { recursive: true });
+    git(["init", "-b", "master"], mainCheckout);
+    git(["config", "user.email", "test@example.com"], mainCheckout);
+    git(["config", "user.name", "Test"], mainCheckout);
+    writeFileSync(join(mainCheckout, "a.ts"), "export const a = 1;\n");
+    git(["add", "-A"], mainCheckout);
+    git(["commit", "-m", "first"], mainCheckout);
+    git(["worktree", "add", "--detach", linkedWorktree, "HEAD"], mainCheckout);
+  }, 60000);
+
+  afterAll(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  beforeEach(() => {
+    dataDir = mkdtempSync(join(tmpdir(), "indexing-ops-worktree-provenance-data-"));
+    registry = new CollectionRegistry(dataDir);
+    recordEntry("code_main", mainCheckout);
+    recordEntry("code_wt", linkedWorktree);
+  });
+
+  afterEach(() => {
+    rmSync(dataDir, { recursive: true, force: true });
+  });
+
+  it("stamps an unstamped linked worktree on a forced reindex", async () => {
+    const h = realSeedHarness();
+    await new IndexingOps(h.deps).run(linkedWorktree, { forceReindex: true });
+
+    expect(registry.get("code_wt")).toMatchObject({ worktreeOf: "code_main", worktreeName: "feature-x" });
+  });
+
+  it("stamps an unstamped linked worktree on an incremental run", async () => {
+    const h = realSeedHarness();
+    h.existing.add("code_wt");
+    await new IndexingOps(h.deps).run(linkedWorktree);
+
+    expect(registry.get("code_wt")).toMatchObject({ worktreeOf: "code_main", worktreeName: "feature-x" });
+  });
+
+  it("leaves provenance an entry already carries untouched", async () => {
+    recordEntry("code_other", join(root, "elsewhere"));
+    registry.setWorktreeProvenance("code_wt", "code_other", "feature-x");
+    const h = realSeedHarness();
+    h.existing.add("code_wt");
+    await new IndexingOps(h.deps).run(linkedWorktree);
+
+    expect(registry.get("code_wt")).toMatchObject({ worktreeOf: "code_other", worktreeName: "feature-x" });
+  });
+
+  it("never stamps the main checkout's incremental run", async () => {
+    const h = realSeedHarness();
+    h.existing.add("code_main");
+    await new IndexingOps(h.deps).run(mainCheckout);
+
+    expect(registry.get("code_main")).not.toHaveProperty("worktreeOf");
+    expect(registry.listWorktrees()).toEqual([]);
   });
 });

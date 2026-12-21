@@ -61,25 +61,46 @@ export interface WorktreeSeedSourceStamps {
 }
 
 /**
- * The worktree name a seeded index of `targetPath` is registered under — its
+ * The worktree name a first index of `targetPath` is registered under — its
  * directory name, which is what a `worktree create` clone's name reads as for a
  * worktree directory — or `undefined` when the path is no LINKED worktree (bd
- * tea-rags-mcp-qc6y6). The main checkout is the case that matters: its `.git`
- * IS the common dir, it can be seeded from a sibling worktree like any other
- * tree, and `worktree remove` must never reach it. A plain directory and a
- * submodule (whose admin dir has no `commondir`) echo back from
+ * tea-rags-mcp-qc6y6). Seeded or not, a linked worktree's first index carries
+ * the name (bd tea-rags-mcp-npjz5). The main checkout is the case that matters:
+ * its `.git` IS the common dir, it can be seeded from a sibling worktree like
+ * any other tree, and `worktree remove` must never reach it. A plain directory
+ * and a submodule (whose admin dir has no `commondir`) echo back from
  * `resolveGitCommonDir` and are no worktree either.
  */
-export function seededWorktreeName(targetPath: string): string | undefined {
-  const commonDir = resolveGitCommonDir(targetPath);
-  if (commonDir === targetPath) return undefined;
+export function linkedWorktreeName(targetPath: string): string | undefined {
+  return gitCheckoutKind(targetPath) === "linked-worktree" ? basename(targetPath) : undefined;
+}
+
+/**
+ * The sibling a linked worktree's first index is recorded as a worktree OF when
+ * nothing seeded it (bd tea-rags-mcp-npjz5): the main checkout's parent entry
+ * when the registry has one, else the newest other parent entry of the same
+ * repository. `undefined` when the repository has no registered sibling — there
+ * is nothing to name, and the index stays an ordinary project.
+ */
+export function findWorktreeProvenanceSource(
+  registry: { list: () => CollectionEntry[] },
+  target: { path: string; collectionName: string },
+): CollectionEntry | undefined {
+  const siblings = findWorktreeSeedCandidates(registry, target);
+  return siblings.find((e) => gitCheckoutKind(e.path) === "main-checkout") ?? siblings[0];
+}
+
+/** A path's place in its repository: the main checkout, a linked worktree, or neither. */
+function gitCheckoutKind(path: string): "main-checkout" | "linked-worktree" | undefined {
+  const commonDir = resolveGitCommonDir(path);
+  if (commonDir === path) return undefined;
   let ownDotGit: string;
   try {
-    ownDotGit = join(realpathSync(targetPath), ".git");
+    ownDotGit = join(realpathSync(path), ".git");
   } catch {
     return undefined;
   }
-  return commonDir === ownDotGit ? undefined : basename(targetPath);
+  return commonDir === ownDotGit ? "main-checkout" : "linked-worktree";
 }
 
 /**

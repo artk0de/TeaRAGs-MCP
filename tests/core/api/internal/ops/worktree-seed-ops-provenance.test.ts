@@ -15,7 +15,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { WorktreeSeedOps } from "../../../../../src/core/api/internal/ops/worktree-seed-ops.js";
 import type { WorktreeSeedSourceRef } from "../../../../../src/core/contracts/types/worktree.js";
 import { CollectionRegistry } from "../../../../../src/core/domains/maintenance/registry/collection-registry.js";
-import { seededWorktreeName } from "../../../../../src/core/domains/maintenance/worktree/worktree-seed-source.js";
+import { linkedWorktreeName } from "../../../../../src/core/domains/maintenance/worktree/worktree-seed-source.js";
 
 const TEST_TIMEOUT = 60000;
 
@@ -49,17 +49,17 @@ describe("worktree provenance of a seeded index", () => {
     rmSync(root, { recursive: true, force: true });
   });
 
-  describe("seededWorktreeName", () => {
+  describe("linkedWorktreeName", () => {
     it("names a linked worktree by its directory, the way a clone's worktree name reads", () => {
-      expect(seededWorktreeName(linkedWorktree)).toBe("feature-x");
+      expect(linkedWorktreeName(linkedWorktree)).toBe("feature-x");
     });
 
     it("answers undefined for the main checkout — its .git is the common dir, it is no worktree", () => {
-      expect(seededWorktreeName(mainCheckout)).toBeUndefined();
+      expect(linkedWorktreeName(mainCheckout)).toBeUndefined();
     });
 
     it("answers undefined for a directory outside any repository", () => {
-      expect(seededWorktreeName(plainDir)).toBeUndefined();
+      expect(linkedWorktreeName(plainDir)).toBeUndefined();
     });
   });
 
@@ -73,14 +73,20 @@ describe("worktree provenance of a seeded index", () => {
       path,
     });
 
-    function recordEntry(collectionName: string, path: string): void {
+    function recordEntry(
+      collectionName: string,
+      path: string,
+      extras: { indexedAt?: string; parent?: string; childName?: string } = {},
+    ): void {
       registry.record({
         collectionName,
         path,
+        ...(extras.parent !== undefined ? { parent: extras.parent } : {}),
+        ...(extras.childName !== undefined ? { childName: extras.childName } : {}),
         embeddingModel: "nomic",
         embeddingDimensions: 768,
         qdrantUrl: "http://q",
-        indexedAt: "2026-12-01T00:00:00Z",
+        indexedAt: extras.indexedAt ?? "2026-12-01T00:00:00Z",
         teaRagsVersion: "1.0.0",
         chunksCount: 3,
       });
@@ -157,6 +163,66 @@ describe("worktree provenance of a seeded index", () => {
         });
       }).not.toThrow();
       expect(registry.listWorktrees()).toEqual([]);
+    });
+    describe("a first index that nothing seeded (bd tea-rags-mcp-npjz5)", () => {
+      let otherWorktree: string;
+
+      beforeAll(() => {
+        otherWorktree = join(root, "feature-y");
+        git(["worktree", "add", "--detach", otherWorktree, "HEAD"], mainCheckout);
+      }, TEST_TIMEOUT);
+
+      it("stamps the linked worktree a worktree of the main checkout's parent entry; its children stay unnamed", () => {
+        recordEntry("code_wt_y", otherWorktree, { indexedAt: "2026-12-10T00:00:00Z" });
+        recordEntry("code_wt", linkedWorktree);
+        recordEntry("code_wt__tests", linkedWorktree, { parent: "code_wt", childName: "tests" });
+
+        ops().recordWorktreeProvenance({ targetPath: linkedWorktree, targetCollection: "code_wt" });
+
+        expect(registry.get("code_wt")).toMatchObject({ worktreeOf: "code_main", worktreeName: "feature-x" });
+        expect(registry.get("code_wt__tests")).not.toHaveProperty("worktreeOf");
+        expect(registry.get("code_wt__tests")).not.toHaveProperty("worktreeName");
+      });
+
+      it("falls back to the newest same-repository sibling when the main checkout has no entry", () => {
+        registry.remove("code_main");
+        recordEntry("code_wt_y_old", otherWorktree, { indexedAt: "2026-11-01T00:00:00Z" });
+        recordEntry("code_wt_y", otherWorktree, { indexedAt: "2026-12-10T00:00:00Z" });
+        recordEntry("code_wt", linkedWorktree);
+
+        ops().recordWorktreeProvenance({ targetPath: linkedWorktree, targetCollection: "code_wt" });
+
+        expect(registry.get("code_wt")).toMatchObject({ worktreeOf: "code_wt_y", worktreeName: "feature-x" });
+      });
+
+      it("never stamps the main checkout's own first index", () => {
+        recordEntry("code_wt", linkedWorktree);
+
+        ops().recordWorktreeProvenance({ targetPath: mainCheckout, targetCollection: "code_main" });
+
+        expect(registry.get("code_main")).not.toHaveProperty("worktreeOf");
+        expect(registry.listWorktrees()).toEqual([]);
+      });
+
+      it("stamps nothing when the repository has no registered sibling at all", () => {
+        registry.remove("code_main");
+        recordEntry("code_wt", linkedWorktree);
+
+        ops().recordWorktreeProvenance({ targetPath: linkedWorktree, targetCollection: "code_wt" });
+
+        expect(registry.get("code_wt")).not.toHaveProperty("worktreeOf");
+        expect(registry.listWorktrees()).toEqual([]);
+      });
+
+      it("never overwrites provenance an entry already carries", () => {
+        recordEntry("code_wt_y", otherWorktree, { indexedAt: "2026-12-10T00:00:00Z" });
+        recordEntry("code_wt", linkedWorktree);
+        registry.setWorktreeProvenance("code_wt", "code_wt_y", "feature-x");
+
+        ops().recordWorktreeProvenance({ targetPath: linkedWorktree, targetCollection: "code_wt" });
+
+        expect(registry.get("code_wt")).toMatchObject({ worktreeOf: "code_wt_y", worktreeName: "feature-x" });
+      });
     });
   });
 });
