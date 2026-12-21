@@ -593,6 +593,17 @@ export class IndexingOps {
     }
     const rechunk = rechunkSelectorOf(options);
     if (rechunk) return this.scopedRechunk(target, rechunk, progressCallback);
+    const stats = await this.indexTree(target, options, progressCallback);
+    await this.recordWorktreeProvenance(target, stats);
+    return stats;
+  }
+
+  /** An incremental, a (seeded) first index, or a forced reindex — whichever the tree's state calls for. */
+  private async indexTree(
+    target: IndexRunTarget,
+    options: IndexOptions | undefined,
+    progressCallback: ProgressCallback | undefined,
+  ): Promise<IndexStats> {
     let worktreeSeed: WorktreeSeedReport | undefined;
     if (!options?.forceReindex) {
       const incremental = await this.tryIncrementalIndex(target, progressCallback);
@@ -623,23 +634,27 @@ export class IndexingOps {
       if (physicalCollectionName) await this.codegraphPool.removeCollection(physicalCollectionName);
     }
     const stats = await this.fullIndex(target, options, progressCallback);
-    if (!worktreeSeed) return stats;
-    await this.recordUnseededWorktreeProvenance(target);
-    return { ...stats, worktreeSeed };
+    return worktreeSeed ? { ...stats, worktreeSeed } : stats;
   }
 
   /**
-   * An ordinary first index the seed skipped is still a worktree index when its
-   * tree is a linked worktree (bd tea-rags-mcp-npjz5): the run has recorded the
-   * PARENT entry, so it is stamped like a seeded one, naming the sibling
-   * `WorktreeSeedOps` picks. A child stays unnamed under its parent.
+   * Every completed run of a PARENT collection whose tree is a linked worktree
+   * leaves it a worktree index (bd tea-rags-mcp-qc6y6, npjz5), however the run
+   * started — seeded or ordinary first index, forced reindex, incremental — so
+   * an entry that leaked unstamped is backfilled by its next run. Called after
+   * the run recorded the entry; `WorktreeSeedOps#recordWorktreeProvenance` owns
+   * the guards (linked worktree, entry unstamped, name free) and, unless a seed
+   * names its source, which sibling the worktree is OF. A child stays unnamed
+   * under its parent.
    */
-  private async recordUnseededWorktreeProvenance(target: IndexRunTarget): Promise<void> {
+  private async recordWorktreeProvenance(target: IndexRunTarget, stats: IndexStats): Promise<void> {
     if (!this.worktreeSeed?.recordWorktreeProvenance) return;
     if (target.collectionRun?.registryExtras?.childName !== undefined) return;
+    const seed = stats.worktreeSeed;
     this.worktreeSeed.recordWorktreeProvenance({
       targetPath: await validatePath(target.path),
       targetCollection: target.collectionName,
+      ...(seed?.status === "seeded" ? { source: seed.source } : {}),
     });
   }
 
@@ -1591,15 +1606,6 @@ export class IndexingOps {
       };
     }
 
-    // The incremental has recorded the entry, so the seeded PARENT can now be
-    // stamped a worktree index like a clone; a child stays unnamed under it.
-    if (targetChildName === undefined) {
-      this.worktreeSeed.recordWorktreeProvenance?.({
-        targetPath: absolutePath,
-        targetCollection: aliasCollectionName,
-        source: attempt.source,
-      });
-    }
     const gitRefresh = this.settleWorktreeSeed(path, absolutePath, aliasCollectionName, pending);
     return { stats: { ...stats, worktreeSeed: seededWorktreeReport(attempt, stats, gitRefresh) } };
   }

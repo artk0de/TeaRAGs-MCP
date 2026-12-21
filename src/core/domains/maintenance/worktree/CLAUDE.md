@@ -51,22 +51,24 @@
   (`api/internal/ops/worktree-seed-ops.ts`, bd tea-rags-mcp-k8gac) runs the same
   `cloneCollectionFootprint` as `create` but writes no registry entry: the
   incremental run `IndexingOps#trySeedFromWorktree` starts over the clone
-  records it, and only then `WorktreeSeedOps#recordWorktreeProvenance` stamps
-  the seeded PARENT `worktreeOf` = the source collection and `worktreeName` =
-  `linkedWorktreeName` (`worktree-seed-source.ts`). A first index the seed
-  SKIPPED (every candidate rejected, seeding disabled, a restricted run) is
-  stamped the same way once `IndexingOps#runClaimed`'s from-scratch run has
-  recorded the parent, `worktreeOf` = `findWorktreeProvenanceSource` — the main
+  records it. The stamp itself does not depend on how a run started: after EVERY
+  completed parent run — seeded or ordinary first index, forced reindex,
+  incremental — `IndexingOps#recordWorktreeProvenance` asks
+  `WorktreeSeedOps#recordWorktreeProvenance` to stamp an unstamped linked
+  worktree `worktreeOf` + `worktreeName` = `linkedWorktreeName`
+  (`worktree-seed-source.ts`), so an entry that leaked unstamped is backfilled
+  by its next run (bd tea-rags-mcp-npjz5). `worktreeOf` is the seed's source
+  when one seeded the run, else `findWorktreeProvenanceSource` — the main
   checkout's parent entry, else the newest same-repository one; a repository
-  with no registered sibling stays unstamped (bd tea-rags-mcp-npjz5). A forced
-  reindex asks for no stamp. Its children stay unnamed, as clone children do,
-  and `remove` reaches them through `childrenOf`. No stamp when the target is no
-  LINKED worktree — the main checkout seeded from a sibling worktree is the case
-  that matters, `worktree remove` must never reach it — nor when another
-  worktree index already holds the name, since `findWorktree` answers the first
-  match. A `create` clone likewise inherits its source's run stamps
-  (`routingFingerprint`, `filesCount`, `git`), parent and children alike: the
-  points are the source's at its `indexedCommit`. Why: an unstamped seeded
+  with no registered sibling stays unstamped. An `--force-enrichments` recompute
+  or a scoped rechunk asks for no stamp. Children stay unnamed, as clone
+  children do, and `remove` reaches them through `childrenOf`. No stamp when the
+  target is no LINKED worktree — the main checkout seeded from a sibling
+  worktree is the case that matters, `worktree remove` must never reach it — nor
+  when another worktree index already holds the name, since `findWorktree`
+  answers the first match. A `create` clone likewise inherits its source's run
+  stamps (`routingFingerprint`, `filesCount`, `git`), parent and children alike:
+  the points are the source's at its `indexedCommit`. Why: an unstamped seeded
   alias, its children and their artifacts outlived `git worktree remove`,
   because `worktree list` / `worktree remove` and the cleanup hook see only
   `worktreeOf` (bd tea-rags-mcp-qc6y6); a clone without the run stamps read

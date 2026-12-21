@@ -166,8 +166,8 @@ export class WorktreeSeedOps {
    * Stamp a first-indexed parent as a worktree of a sibling, the way
    * `WorktreeProvisioner#create` stamps a clone (bd tea-rags-mcp-qc6y6). Called
    * once the first run has recorded the entry — over a seed, `source` is the
-   * sibling it was seeded from; over an ordinary first index (every candidate
-   * rejected, seeding disabled, a restricted run) `source` is omitted and
+   * sibling it was seeded from; over any other completed parent run (an
+   * unseeded first index, a forced reindex, an incremental) `source` is omitted and
    * `findWorktreeProvenanceSource` names the sibling (bd tea-rags-mcp-npjz5). A
    * worktree index is the same kind of thing however it was born: unstamped,
    * an alias, its children and their artifacts outlived `git worktree remove`,
