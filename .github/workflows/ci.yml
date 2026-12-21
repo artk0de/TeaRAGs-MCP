@@ -52,6 +52,10 @@ jobs:
         run: npm ci
 
       - name: Lint
+        # Type-aware ESLint over src/ + tests/ peaks at ~6.6 GB RSS (measured
+        # 2026-12-22); the runner's default ~4 GB heap OOMs (exit 134).
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
         run: npm run lint -- --quiet
 
       - name: Type check
