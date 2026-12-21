@@ -100,6 +100,8 @@ export class DocTargetHashes {
   private readonly pendingRows = new Map<string, string>();
   private readonly pendingRemoved = new Set<string>();
   private readonly fileTexts = new Map<string, string | undefined>();
+  /** Content hashes of the files read at their committed text, overriding the run's (bd tea-rags-mcp-yvicp). */
+  private readonly committedHashes = new Map<string, string>();
   private readonly pendingSnapshots = new Map<string, readonly string[]>();
   private definitionsByKey: Map<string, SymbolDefinition[]> | undefined;
   private definitionsByFile: Map<string, SymbolDefinition[]> | undefined;
@@ -109,6 +111,19 @@ export class DocTargetHashes {
 
   constructor(private readonly input: DocTargetHashesInput) {
     this.current = new Map(input.stored);
+  }
+
+  /**
+   * Read these files at the given (committed) text from now on — content hash
+   * and every body, surface and line hash alike (bd tea-rags-mcp-yvicp): a
+   * linguist-generated file's working copy is a build's output, not what a doc
+   * cites. Adopt a file before any of its targets is hashed.
+   */
+  adoptCommittedTexts(texts: ReadonlyMap<string, string>): void {
+    for (const [relPath, text] of texts) {
+      this.fileTexts.set(relPath, text);
+      this.committedHashes.set(relPath, fileContentHash(text));
+    }
   }
 
   /** Recompute the stored keys of every file whose content moved since they were hashed. */
@@ -414,6 +429,8 @@ export class DocTargetHashes {
 
   /** The run's content hash of `relPath`; hashed from disk only when the run has none. */
   private contentHashOf(relPath: string): string | undefined {
+    const committedHash = this.committedHashes.get(relPath);
+    if (committedHash !== undefined) return committedHash;
     const runHash = this.input.fileContentHashes.get(relPath);
     if (runHash !== undefined && runHash !== "") return runHash;
     const text = this.textOf(relPath);

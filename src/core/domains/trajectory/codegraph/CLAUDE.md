@@ -555,13 +555,18 @@
   re-extraction caused by a symbol delta or an edit elsewhere in the doc keeps
   an unchanged section's stamps and never clears its drift. `DocTargetHashes`
   refreshes the target hashes BEFORE stamping, or a new or edited section is
-  stamped against a stale hash and reads dirty at once. A removed target has no
-  current hash: its section is broken, never dirty. A change to what a stamp
-  means needs a `DOC_REFERENCE_REVISION` bump, so stored docs re-stamp once. A
-  section with NO stored row takes its first stamp from git history, not from
-  the current code (`DocHistoricalBaseline`, through the injected
-  `DocHistoryOpener` port): a target newer than the section's text gets the
-  sentinel `encodeHistoricalStamp` writes, which no real hash equals, so the
+  stamped against a stale hash and reads dirty at once. A linguist-generated
+  target file is hashed at its HEAD text, not the run's working-copy hash
+  (`DocTargetHashes#adoptCommittedTexts`, through the injected
+  `LinguistGeneratedFiles` port the tree view reads too, bd tea-rags-mcp-yvicp):
+  a build regenerates it in place, and an index taken over that copy disagrees
+  with every tree ack. Adopt a file before any of its keys is hashed. A removed
+  target has no current hash: its section is broken, never dirty. A change to
+  what a stamp means needs a `DOC_REFERENCE_REVISION` bump, so stored docs
+  re-stamp once. A section with NO stored row takes its first stamp from git
+  history, not from the current code (`DocHistoricalBaseline`, through the
+  injected `DocHistoryOpener` port): a target newer than the section's text gets
+  the sentinel `encodeHistoricalStamp` writes, which no real hash equals, so the
   section is dirty at once and `review_docs` names the cause by decoding it.
   Only the absence of a row routes there — an edited section stamps current
   hashes — and an unchanged section carries a sentinel like any stamp, so it

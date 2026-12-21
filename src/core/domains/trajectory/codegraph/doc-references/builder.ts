@@ -64,6 +64,7 @@ import type {
 import type { SymbolDefinition } from "../../../../contracts/types/codegraph.js";
 import type { DocHistory, DocHistoryOpener } from "../../../../contracts/types/doc-history.js";
 import type { DocSection, DocSectionSplitter } from "../../../../contracts/types/doc-section-splitter.js";
+import type { LinguistGeneratedFiles } from "../../../../contracts/types/linguist-generated-files.js";
 import type { PipelinePhaseLog } from "../../../../contracts/types/pipeline-phase-log.js";
 import { isDebug } from "../../../../primitives/diagnostics/index.js";
 import { fileContentHash } from "../../../../primitives/ids/index.js";
@@ -78,6 +79,7 @@ import {
 } from "./section-references.js";
 import { DocSectionStamper, type DocStampInput } from "./section-stamper.js";
 import { DOC_FILE, DocTargetHashes, isDocDriftFileTarget } from "./target-body-hash.js";
+import { decodeDocTargetKey } from "./target-key.js";
 import { collectUncitedDocTargets } from "./uncited-doc-targets.js";
 
 /** Doc files per `replaceDocReferenceFiles` transaction. */
@@ -100,6 +102,13 @@ export interface DocReferenceBuilderDeps {
    * Absent → new sections are stamped from the current code.
    */
   history?: DocHistoryOpener;
+  /**
+   * The committed text of linguist-generated files (bootstrap, over the git
+   * CLI): the target hashes read such a file at HEAD, as the tree view does
+   * (bd tea-rags-mcp-yvicp). Absent, or a failed attribute read → the run's
+   * hashes and the working copy, as before.
+   */
+  generatedFiles?: LinguistGeneratedFiles;
   now?: () => number;
   writeBatchSize?: number;
   /** bd tea-rags-mcp-msbg7 — where the timing record goes; absent ⇒ stderr. */
@@ -177,6 +186,19 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
       isDocFile: (relPath) => DOC_FILE.test(relPath),
       docFilePaths: listedChildFiles,
     });
+    // bd tea-rags-mcp-yvicp: a generated file's targets hash at HEAD; adopted before anything is hashed.
+    const generatedChecked = new Set<string>();
+    targets.adoptCommittedTexts(
+      await this.committedTextsOf(
+        projectRoot,
+        storedTargetHashes.map((row) => {
+          const target = decodeDocTargetKey(row.targetKey);
+          // A directory has no text of its own.
+          return target === null || target.kind === "directory" ? undefined : target.relPath;
+        }),
+        generatedChecked,
+      ),
+    );
     targets.refreshChangedFiles();
     // bd tea-rags-mcp-lfj89: private members left the surface; an older index rehashes every surface key once.
     const migratesSurfaceRecipe = meta !== undefined && meta.revision < PRIVATE_MEMBER_SURFACE_REVISION;
@@ -264,6 +286,14 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
         writes.push(write);
         if (sections) extractedDocs.push({ relPath, sections, previous: previous.get(relPath) ?? [] });
       }
+      // A target first cited in this batch is read at HEAD too, before the stamper hashes it.
+      targets.adoptCommittedTexts(
+        await this.committedTextsOf(
+          projectRoot,
+          writes.flatMap((write) => write.edges.map((edge) => edge.targetRelPath)),
+          generatedChecked,
+        ),
+      );
       const stamps = await stamper.stamp(extractedDocs);
       for (const write of writes) {
         const docStamps = stamps.get(write.file.relPath);
@@ -318,6 +348,42 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
       if (content !== undefined) hashed.push([relPath, fileContentHash(content)]);
     }
     return hashed;
+  }
+
+  /**
+   * The committed text of each linguist-generated file among `relPaths` not
+   * yet in `checked` (bd tea-rags-mcp-yvicp): ONE attribute read for them, one
+   * HEAD read per generated file. A generated file HEAD lacks keeps its
+   * working copy; no port, or an attribute read that fails → nothing, the
+   * run's hashes stand. Doc files are never targets read here.
+   */
+  private async committedTextsOf(
+    projectRoot: string,
+    relPaths: Iterable<string | undefined>,
+    checked: Set<string>,
+  ): Promise<Map<string, string>> {
+    const committed = new Map<string, string>();
+    const { generatedFiles } = this.deps;
+    if (!generatedFiles) return committed;
+    const unchecked: string[] = [];
+    for (const relPath of relPaths) {
+      if (relPath === undefined || checked.has(relPath) || DOC_FILE.test(relPath)) continue;
+      checked.add(relPath);
+      unchecked.push(relPath);
+    }
+    if (unchecked.length === 0) return committed;
+    let generated: ReadonlySet<string>;
+    try {
+      generated = await generatedFiles.generatedPaths(projectRoot, unchecked);
+    } catch {
+      return committed;
+    }
+    for (const relPath of unchecked) {
+      if (!generated.has(relPath)) continue;
+      const text = await generatedFiles.readCommittedText(projectRoot, relPath).catch(() => undefined);
+      if (text !== undefined) committed.set(relPath, text);
+    }
+    return committed;
   }
 
   /**

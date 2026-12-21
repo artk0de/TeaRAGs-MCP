@@ -28,6 +28,7 @@ import type { SymbolDefinition } from "../../../contracts/types/codegraph.js";
 import type { PhysicalCollectionName } from "../../../contracts/types/collection-identity.js";
 import type { CollectionScope } from "../../../contracts/types/collection-route.js";
 import type { DocSectionSplitter } from "../../../contracts/types/doc-section-splitter.js";
+import type { LinguistGeneratedFiles } from "../../../contracts/types/linguist-generated-files.js";
 import type { DocDriftIgnoreLookup } from "../../../contracts/types/project-config.js";
 import type { RegistryLookup } from "../../../contracts/types/registry.js";
 import type { WorkingTree } from "../../../contracts/types/working-tree.js";
@@ -265,15 +266,11 @@ export class DocDriftQuery {
 
 /**
  * The committed side of a tree's linguist-generated files (bd
- * tea-rags-mcp-rjoki): which delta paths carry the git attribute — ONE batched
- * read per delta, rejecting when git cannot answer — and a file's text at
- * HEAD, undefined when HEAD does not hold it. Paths are relative to the tree
- * `root`.
+ * tea-rags-mcp-rjoki) — the port the index's doc-target hashing reads too (bd
+ * tea-rags-mcp-yvicp), so both views judge one text. Asked once per delta;
+ * paths are relative to the tree `root`.
  */
-export interface LinguistGeneratedTreeFiles {
-  generatedPaths: (root: string, relPaths: readonly string[]) => Promise<ReadonlySet<string>>;
-  readCommittedText: (root: string, relPath: string) => Promise<string | undefined>;
-}
+export type LinguistGeneratedTreeFiles = LinguistGeneratedFiles;
 
 /**
  * The acknowledgement's tree read (bd tea-rags-mcp-31pvm): the SAME

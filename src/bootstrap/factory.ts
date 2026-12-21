@@ -990,6 +990,8 @@ export function wireCodegraph(
           pathExists: treePathExists,
           // bd tea-rags-mcp-ltqx3 — a new section's first stamp comes from git history.
           history: openGitDocHistory,
+          // bd tea-rags-mcp-yvicp — a build-regenerated file's targets hash at HEAD, as the tree view reads them.
+          generatedFiles: { generatedPaths: readLinguistGeneratedPaths, readCommittedText: readHeadFileText },
         };
 
   const { codegraphWorkerConfig, workerDescriptor } = buildCodegraphWorkerDescriptor({
