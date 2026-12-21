@@ -185,6 +185,16 @@ export class WorktreeProvisioner {
       indexedAt: sourceEntry.indexedAt,
       teaRagsVersion: sourceEntry.teaRagsVersion,
       chunksCount: sourceEntry.chunksCount,
+      // The run stamps describe the points, and the clone's points ARE the
+      // source's at the source's `indexedCommit`, dirty content included — so
+      // the source's git block (dirty paths and all) is the truth about the
+      // clone, as it is for a seeded index after its first run (bd
+      // tea-rags-mcp-wusnw). Without them a fresh clone reported
+      // `routingChanged` against an identical config, the working-tree
+      // overlay degraded on "no indexedCommit stamp" and commit drift stayed
+      // silent until the first reindex. A fresh clone has no prior entry, so
+      // `record()` stickiness does not apply; the next run overwrites them.
+      ...runStampsOf(sourceEntry),
     });
     registry.setName(targetAliasCollectionName, alias);
     registry.setWorktreeProvenance(targetAliasCollectionName, sourceEntry.collectionName, input.name);
@@ -343,11 +353,25 @@ export class WorktreeProvisioner {
       scope: entry.scope,
       description: entry.description,
       collectionType: entry.collectionType,
-      ...(entry.routingFingerprint !== undefined ? { routingFingerprint: entry.routingFingerprint } : {}),
+      // Its source child's run stamps, for the same reason as the parent's.
+      ...runStampsOf(entry),
     });
     if (entry.languageVersions) registry.stampLanguageVersions(childClone.target.logicalName, entry.languageVersions);
     if (entry.trajectoryVersions) {
       registry.stampTrajectoryVersions(childClone.target.logicalName, entry.trajectoryVersions);
     }
   }
+}
+
+/**
+ * The run stamps of a source entry a clone of its points inherits: the routing
+ * fingerprint, the routed file count and the git state the points represent.
+ * Each is carried only when the source has it.
+ */
+function runStampsOf(entry: CollectionEntry): Pick<CollectionEntry, "routingFingerprint" | "filesCount" | "git"> {
+  return {
+    ...(entry.routingFingerprint !== undefined ? { routingFingerprint: entry.routingFingerprint } : {}),
+    ...(entry.filesCount !== undefined ? { filesCount: entry.filesCount } : {}),
+    ...(entry.git !== undefined ? { git: structuredClone(entry.git) } : {}),
+  };
 }
