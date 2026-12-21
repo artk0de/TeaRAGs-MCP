@@ -548,6 +548,7 @@ The right column shows what runs under the hood.
 | _"What in this merge request should I look at first?"_        | `/tea-rags:mr-review` — risk signals over the diff, callers of every change |
 | _"Whose code is this, and where is the bus factor one?"_      | `ownership` · `fragileSilo` filter                                          |
 | _"Which old security-critical code is overdue for an audit?"_ | `securityAudit` · `securityPaths` filter                                    |
+| _"Which docs went stale after this refactor?"_                | `/tea-rags:doc-audit` · `review_docs`, then `acknowledge_doc_sections`      |
 
 </details>
 
@@ -563,10 +564,20 @@ The right column shows what runs under the hood.
   bug-fix rate, ownership and age with fan-in, PageRank and transitive impact
   (`proven`, `hotspots`, `techDebt`, `blastRadius`, `criticalPath`, …), plus 12
   filter presets
-- 🧭 **Federated search** — one ranked answer across a project's
-  sub-collections, several projects, several working trees or a saved project
-  group (`semantic_search`, `hybrid_search`, `find_symbol`; Reciprocal Rank
-  Fusion with per-row provenance) — see
+- 🗂️ **Project config & sub-collections** — a committed `.tea-rags/` directory
+  carries the project's index settings (`config.yml`, a gitignored
+  `config.local.yml`, `.contextignore`); `collections.yml` splits one project
+  into sub-collections (docs, tests, backend / frontend), each with its own
+  globs and env, and one index run updates them all. A `docs` collection skips
+  the call graph and, on a managed llama-server pool, embeds with a multilingual
+  prose model. `tea-rags collections suggest` proposes a split; `add`, `update`,
+  `remove` and `list` manage it; `tea-rags init` writes the directory — see
+  [Project config](https://artk0de.github.io/TeaRAGs-MCP/config/project-config-dir)
+- 🧭 **Federated search** — one ranked answer across a project's sub-collections
+  (`collection: ["docs", "tests"]` or `collection: "*"`), several projects
+  (`project: [...]`), several working trees or a saved project group
+  (`register_group`) — in `semantic_search`, `hybrid_search` and `find_symbol`,
+  merged by Reciprocal Rank Fusion with per-row provenance — see
   [Federated search](https://artk0de.github.io/TeaRAGs-MCP/usage/advanced/federated-search/)
 - 🕸️ **Call graph** — callers, callees, cycles and A→B paths (`get_callers`,
   `get_callees`, `find_cycles`, `trace_path`) with resolution depth varying by
@@ -579,6 +590,14 @@ The right column shows what runs under the hood.
   off the project vocabulary, co-change partners the change left untouched,
   per-file cohesion, and new edges that break architecture boundaries
   (`review_changes`)
+- 📄 **Doc drift** — the index remembers what the code a doc section cites
+  looked like when the section was written. `review_docs` lists the sections
+  whose cited symbols, files, type surfaces, line ranges or directories have
+  changed since, plus broken references; `acknowledge_doc_sections` re-stamps a
+  section once it is checked; `get_callers` with `includeDocReferences` names
+  the docs that cite a symbol, and `review_changes` the docs a diff makes stale
+  — see
+  [Doc drift](https://artk0de.github.io/TeaRAGs-MCP/usage/advanced/doc-drift)
 - 🧠 **Agent skills** — the plugin routes tasks to relevant tools and presets;
   15 ready-made workflows (`explore`, `bug-hunt`, `risk-assessment`,
   `data-driven-generation`, `mr-review`, …) plus
@@ -590,9 +609,15 @@ The right column shows what runs under the hood.
   with the laptop as an automatic fallback (see
   [Embedding providers](#embedding-providers)) — with OpenAI, Cohere and Voyage
   optional
+- 🦙 **Managed llama-server pools** — with no provider configured, TeaRAGs picks
+  one at startup and, when neither a local llama-server nor Ollama serves the
+  model, installs the llama.cpp binary and the GGUF itself, starts a pool that
+  sleeps when idle, and keeps it current (`tea-rags llama-server`) — see
+  [llama-server](https://artk0de.github.io/TeaRAGs-MCP/config/providers/llama-server#managed-pools-zero-config)
 - 🔄 **Incremental updates & worktree support** — incremental reindex,
-  auto-update on a target branch, per-worktree index clones, and a drift report
-  that names the exact command to run
+  auto-update on a target branch, per-worktree index clones (the first index of
+  a new worktree is seeded from its sibling's index), and a drift report that
+  names the exact command to run
 - 🏢 **Built for enterprise monorepos** — AST chunking for 12 languages,
   parallel pipelines, validated on a 3.5M-line production monolith
 
@@ -600,13 +625,13 @@ The right column shows what runs under the hood.
 
 ### 💻 System requirements
 
-|                | Requirement                                                                                             |
-| -------------- | ------------------------------------------------------------------------------------------------------- |
-| **OS**         | macOS (arm64, x64) · Linux (x64, arm64) · Windows (x64)                                                 |
-| **Node.js**    | 22+ supported, 24+ recommended                                                                          |
-| **git**        | Required — churn, ownership and bug-fix signals come from the repository's history                      |
-| **Embeddings** | [Ollama](https://ollama.com) with the code-embedding model (322 MB), or an OpenAI, Cohere or Voyage key |
-| **Disk**       | 66 MB for the Qdrant binary, plus the per-project indexes below                                         |
+|                | Requirement                                                                                                                                                  |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **OS**         | macOS (arm64, x64) · Linux (x64, arm64) · Windows (x64)                                                                                                      |
+| **Node.js**    | 22+ supported, 24+ recommended                                                                                                                               |
+| **git**        | Required — churn, ownership and bug-fix signals come from the repository's history                                                                           |
+| **Embeddings** | [Ollama](https://ollama.com) with the code-embedding model (322 MB), a managed llama-server pool TeaRAGs installs itself, or an OpenAI, Cohere or Voyage key |
+| **Disk**       | 66 MB for the Qdrant binary, plus the per-project indexes below                                                                                              |
 
 Disk taken by real indexes (turbo quantization, dense + sparse vectors):
 
@@ -991,16 +1016,19 @@ decides how much of the tooling on top of the MCP server you get.
 
 ### Embedding providers
 
-Set `EMBEDDING_PROVIDER`; `EMBEDDING_MODEL` overrides the default model.
+Set `EMBEDDING_PROVIDER`; `EMBEDDING_MODEL` overrides the default model. With
+`EMBEDDING_PROVIDER` unset, TeaRAGs auto-detects: a llama-server on
+`http://localhost:8080` that serves the model, else a local Ollama that lists
+it, else a managed llama-server pool.
 
-| Provider             | `EMBEDDING_PROVIDER` | Where it runs           | Default model                                      | Needs                                                     |
-| -------------------- | -------------------- | ----------------------- | -------------------------------------------------- | --------------------------------------------------------- |
-| **Ollama** (default) | `ollama`             | Local                   | `unclemusclez/jina-embeddings-v2-base-code:latest` | A running Ollama                                          |
-| **llama-server**     | `llama-server`       | Local / LAN GPU host    | `unclemusclez/jina-embeddings-v2-base-code:latest` | A running llama-server per GPU; recommended for 3M+ lines |
-| **ONNX** (beta)      | `onnx`               | Local, built-in runtime | `jinaai/jina-embeddings-v2-base-code-fp16`         | Nothing                                                   |
-| **OpenAI**           | `openai`             | Cloud                   | `text-embedding-3-small`                           | `OPENAI_API_KEY`                                          |
-| **Cohere**           | `cohere`             | Cloud                   | `embed-english-v3.0`                               | `COHERE_API_KEY`                                          |
-| **Voyage**           | `voyage`             | Cloud                   | `voyage-2`                                         | `VOYAGE_API_KEY`                                          |
+| Provider         | `EMBEDDING_PROVIDER` | Where it runs           | Default model                                      | Needs                                                                                 |
+| ---------------- | -------------------- | ----------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| **Ollama**       | `ollama`             | Local                   | `unclemusclez/jina-embeddings-v2-base-code:latest` | A running Ollama                                                                      |
+| **llama-server** | `llama-server`       | Local / LAN GPU host    | `unclemusclez/jina-embeddings-v2-base-code:latest` | Nothing in managed mode, or a running llama-server per GPU; recommended for 3M+ lines |
+| **ONNX** (beta)  | `onnx`               | Local, built-in runtime | `jinaai/jina-embeddings-v2-base-code-fp16`         | Nothing                                                                               |
+| **OpenAI**       | `openai`             | Cloud                   | `text-embedding-3-small`                           | `OPENAI_API_KEY`                                                                      |
+| **Cohere**       | `cohere`             | Cloud                   | `embed-english-v3.0`                               | `COHERE_API_KEY`                                                                      |
+| **Voyage**       | `voyage`             | Cloud                   | `voyage-2`                                         | `VOYAGE_API_KEY`                                                                      |
 
 Throughput per provider and how to choose:
 [Embedding Providers](https://artk0de.github.io/TeaRAGs-MCP/config/providers/).
@@ -1045,19 +1073,22 @@ the method and all tables:
 
 ## ⌨️ CLI
 
-| Command                   | What it does                                                        |
-| ------------------------- | ------------------------------------------------------------------- |
-| `tea-rags index-codebase` | Index or incrementally update a codebase, with live progress        |
-| `tea-rags prime`          | Markdown digest of index state, drift and signal thresholds         |
-| `tea-rags projects`       | Manage the project registry: `register`, `list`, `info`, `prune`, … |
-| `tea-rags auto-update`    | Keep a project's index fresh on its target branch                   |
-| `tea-rags worktree`       | Per-worktree index clones for parallel branches                     |
-| `tea-rags doctor`         | Infrastructure and registry health                                  |
-| `tea-rags qdrant recover` | Recover a failed Qdrant optimizer without restarting the daemon     |
-| `tea-rags tune`           | Auto-tune performance parameters for your hardware                  |
-| `tea-rags update`         | Check for and install a newer version                               |
-| `tea-rags server`         | Start the MCP server                                                |
-| `tea-rags call`           | Run one MCP tool in-process — check the tool surface from a shell   |
+| Command                   | What it does                                                                  |
+| ------------------------- | ----------------------------------------------------------------------------- |
+| `tea-rags index-codebase` | Index or incrementally update a codebase, with live progress                  |
+| `tea-rags prime`          | Markdown digest of index state, drift and signal thresholds                   |
+| `tea-rags projects`       | Manage the project registry: `register`, `list`, `info`, `groups`, `prune`, … |
+| `tea-rags init`           | Write a project's `.tea-rags/` config from its registry stamp or current env  |
+| `tea-rags collections`    | Manage sub-collections: `suggest`, `add`, `update`, `remove`, `list`          |
+| `tea-rags auto-update`    | Keep a project's index fresh on its target branch                             |
+| `tea-rags worktree`       | Per-worktree index clones for parallel branches                               |
+| `tea-rags doctor`         | Infrastructure and registry health                                            |
+| `tea-rags qdrant recover` | Recover a failed Qdrant optimizer without restarting the daemon               |
+| `tea-rags llama-server`   | Managed embedding pools: `ensure`, `status`, `models`, `autostart`            |
+| `tea-rags tune`           | Auto-tune performance parameters for your hardware                            |
+| `tea-rags update`         | Check for and install a newer version                                         |
+| `tea-rags server`         | Start the MCP server                                                          |
+| `tea-rags call`           | Run one MCP tool in-process — check the tool surface from a shell             |
 
 ## 🙋 FAQ
 
@@ -1070,7 +1101,8 @@ graph. Any agent that speaks MCP can use it. See
 **Does it need the cloud?** No. Qdrant and DuckDB run embedded under
 `~/.tea-rags`, and the default embeddings come from a local Ollama (or the
 built-in ONNX runtime), so code never leaves your machine. The network is used
-to download the Qdrant binary on first run and for a cached npm version check in
+to download the Qdrant binary on first run (and the llama.cpp binary and GGUF
+when a managed llama-server pool is used) and for a cached npm version check in
 `tea-rags prime`. OpenAI, Cohere and Voyage are opt-in.
 
 **How big a repository can it handle?** The largest measured index is a
