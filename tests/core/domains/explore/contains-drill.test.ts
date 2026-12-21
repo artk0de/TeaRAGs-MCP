@@ -308,7 +308,7 @@ describe("ContainsDrill", () => {
 
       const answer = await new ContainsDrill(qdrantHolding(INDEX), matcher, collectionRoute).execute(input, ctx());
 
-      expect(collectionRoute).toHaveBeenCalledWith("code_x");
+      expect(collectionRoute).toHaveBeenCalledWith("code_x", "/tree");
       expect(answer.rows.map((r) => r.id)).toEqual(["a1"]);
       expect(answer.contains).toEqual({ totalHits: 1, totalMembers: 1, truncated: false, uncovered: [] });
     });

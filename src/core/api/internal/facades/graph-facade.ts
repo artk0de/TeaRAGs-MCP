@@ -660,11 +660,14 @@ export class GraphFacade {
     target?: GraphTarget,
   ): Promise<T> {
     if (!this.subCollections.anySubCollections()) return answer;
-    const { collectionName } = resolveWorkingTree(this.deps.collectionRegistry, req).baseIndex;
+    const workingTree = resolveWorkingTree(this.deps.collectionRegistry, req);
+    const { collectionName } = workingTree.baseIndex;
     // A child with no graph answered from the no-graph fallback: say why and name main (bd tea-rags-mcp-8q6st).
     const missingGraph = await this.subCollections.explainMissingGraph(collectionName);
     if (missingGraph) return { ...answer, empty: missingGraph };
-    const empty = target ? await this.subCollections.explainEmpty(answer.empty, collectionName, target) : answer.empty;
+    const empty = target
+      ? await this.subCollections.explainEmpty(answer.empty, collectionName, target, workingTree.root || undefined)
+      : answer.empty;
     const explained = empty === answer.empty || empty === undefined ? answer : { ...answer, empty };
     return withSubCollectionLowerBound(this.deps.collectionRegistry, collectionName, explained);
   }

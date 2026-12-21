@@ -178,7 +178,7 @@ export interface ExploreOpsDeps {
    * The sub-collection route of a collection (bd tea-rags-mcp-vuv1h): `contains:`
    * keeps only the hits it admits. Absent, or undefined for a collection → every hit.
    */
-  collectionRoute?: (collectionName: string) => CollectionRouteMatcher | undefined;
+  collectionRoute?: (collectionName: string, treeRoot?: string) => CollectionRouteMatcher | undefined;
 }
 
 /**
@@ -300,7 +300,7 @@ export class ExploreOps {
   private readonly workingTreeOverlay?: Pick<WorkingTreeOverlay, "view">;
   private readonly historyAnchor?: Pick<IndexHistoryAnchorResolver, "anchorSecOf">;
   private readonly literalMatcher?: LiteralMatcher;
-  private readonly collectionRoute?: (collectionName: string) => CollectionRouteMatcher | undefined;
+  private readonly collectionRoute?: (collectionName: string, treeRoot?: string) => CollectionRouteMatcher | undefined;
 
   constructor(deps: ExploreOpsDeps) {
     this.qdrant = deps.qdrant;

@@ -212,7 +212,7 @@ describe("ExploreFacade.findSymbol contains", () => {
 
       const response = await explore.findSymbol({ collection: "code_x", contains: "needle" });
 
-      expect(collectionRoute).toHaveBeenCalledWith("code_x");
+      expect(collectionRoute).toHaveBeenCalledWith("code_x", "/tree");
       expect(response.contains).toEqual({ totalHits: 1, totalMembers: 1, truncated: false, uncovered: [] });
     });
   });

@@ -37,19 +37,21 @@ export interface ReviewCollectionOwner {
  *
  * A child the project's collections.yml no longer declares (an orphan) owns
  * nothing (bd tea-rags-mcp-8q6st B3): indexing routes its files to main, so
- * the review does too — the same rule `orphanCollections` reports by.
+ * the review does too — the same rule `orphanCollections` reports by, judged
+ * by the reviewed tree's own declarations (`treeRoot`, bd tea-rags-mcp-duzh1).
  */
 export function reviewCollectionOwners(
   registry: RegistryLookup,
   collectionRoute: (collectionName: string) => CollectionRouteMatcher | undefined,
   addressedCollectionName: string,
   declaredCollectionsOf?: DeclaredCollectionsReader,
+  treeRoot?: string,
 ): ReviewCollectionOwner[] | undefined {
   const entry = registry.get(addressedCollectionName);
   if (!entry) return undefined;
   const parentName = entry.parent ?? addressedCollectionName;
   const parent = entry.parent === undefined ? entry : registry.get(parentName);
-  const isOrphan = parent ? orphanPredicateOf(parent, declaredCollectionsOf) : () => false;
+  const isOrphan = parent ? orphanPredicateOf(parent, declaredCollectionsOf, treeRoot) : () => false;
   const children = childEntriesOf(registry.list(), parentName).filter((child) => !isOrphan(child));
   if (children.length === 0) return undefined;
   const childRoutes = children.flatMap((child) => {

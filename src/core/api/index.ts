@@ -134,7 +134,8 @@ export type { PathCollectionResolver } from "./internal/collection-resolver.js";
 // Path→collection resolution and the worktree query helpers moved off the
 // public barrel (bd tea-rags-mcp-89k7k.22): runtime logic, reached by cli
 // through this assembly surface.
-export { resolveBaseIndexEntry, resolveCollection } from "./internal/collection-resolver.js";
+export { orphanPredicateOf, resolveBaseIndexEntry, resolveCollection } from "./internal/collection-resolver.js";
+export type { DeclaredCollectionsReader } from "./internal/collection-resolver.js";
 export { listWorktreeInfos, toWorktreeInfo, worktreeInfoForPath } from "./internal/ops/worktree-ops.js";
 export { readPayloadFileCommitCounts } from "./internal/infra/payload-file-commit-count-reader.js";
 export { readPayloadSymbolIsTest } from "./internal/infra/payload-symbol-is-test-reader.js";

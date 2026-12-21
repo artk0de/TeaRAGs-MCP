@@ -250,6 +250,7 @@ export class ReviewChangesOps {
             collectionRoute,
             workingTree.baseIndex.collectionName,
             this.deps.declaredCollectionsOf,
+            workingTree.root || undefined,
           );
     const result = await withSharedWorkTreeListings(async () =>
       owners === undefined

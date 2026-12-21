@@ -70,7 +70,10 @@ export class ContainsDrill {
   constructor(
     private readonly qdrant: ContainsQdrant,
     private readonly matcher: LiteralMatcher,
-    private readonly collectionRoute?: (collectionName: string) => CollectionRouteMatcher | undefined,
+    private readonly collectionRoute?: (
+      collectionName: string,
+      treeRoot?: string,
+    ) => CollectionRouteMatcher | undefined,
   ) {}
 
   async execute(input: ContainsDrillInput, ctx: ExploreContext): Promise<ContainsDrillAnswer> {
@@ -86,7 +89,7 @@ export class ContainsDrill {
       ...(untrackedPaths.length > 0 ? { untrackedPaths } : {}),
     };
     const outcome = await this.matcher.match(request);
-    const route = this.collectionRoute?.(ctx.collectionName);
+    const route = this.collectionRoute?.(ctx.collectionName, input.root);
     const distinct = distinctHits(outcome.hits);
     const matched = route ? distinct.filter((hit) => route(hit.relativePath)) : distinct;
     const files = [...new Set(matched.map((hit) => hit.relativePath))];

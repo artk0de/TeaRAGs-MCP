@@ -471,7 +471,7 @@ async function readIndexStatus(
       : undefined;
   const status = subCollection
     ? await readSubCollectionStatus(indexPath, subCollection, deps, ingest)
-    : await readProjectStatus(indexPath, deps, ingest, collection);
+    : await readProjectStatus(indexPath, deps, ingest, collection, path);
   if (!target) return status;
   return { ...status, indexPath, ...(target.workingTree ? { workingTree: target.workingTree } : {}) };
 }
@@ -501,11 +501,14 @@ async function readProjectStatus(
   deps: AppDeps,
   ingest: IngestFacade,
   collection?: string | string[],
+  treePath: string = indexPath,
 ): Promise<IndexStatus> {
   const facadeForPath = await statusReadFacade(async () => deps.ingestForPath?.(indexPath) ?? ingest, ingest);
   const own = await facadeForPath.getIndexStatus(indexPath);
+  // The catalog is read at the caller's tree (bd tea-rags-mcp-gigc2): a linked
+  // worktree reports its family by its own collections config.
   const subCollections =
-    own.status === "indexed" ? await deps.projectCollectionsStatusOps?.statusOf(indexPath, collection) : undefined;
+    own.status === "indexed" ? await deps.projectCollectionsStatusOps?.statusOf(treePath, collection) : undefined;
   return subCollections ? { ...own, subCollections } : own;
 }
 

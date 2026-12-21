@@ -60,7 +60,7 @@ export function resolveCollection(
 ): { collectionName: string; path?: string } {
   if (input.collection) {
     if (input.collection === ALL_COLLECTIONS_SELECTOR) throw new CollectionListNotSupportedError("This call");
-    const parent = addressedProjectEntry(registry, input);
+    const parent = familyOfCollectionName(registry, input, input.collection)?.parent ?? null;
     // A project that declares no sub-collection keeps the pre-collections
     // meaning: the name is a raw Qdrant collection (spec §6, additive).
     if (!parent || (input.collection !== MAIN_COLLECTION_NAME && childrenOfParent(registry, parent).length === 0)) {
@@ -134,15 +134,80 @@ export function resolveCollection(
 }
 
 /**
- * The registered project entry `project` (by alias) or `path` (exact) names —
- * the parent a sub-collection name is read against. Null when neither is given
- * or nothing is registered there: the `collection` then keeps its raw
- * Qdrant-name meaning (spec §6, "Part 3 is additive").
+ * The collection family a request addresses: the registered parent its
+ * sub-collection names are read against, and the root of the tree the request
+ * reads that family in.
  */
-function addressedProjectEntry(registry: RegistryLookup, input: ResolveInput): CollectionEntry | null {
-  if (input.project !== undefined) return registry?.findByName?.(input.project) ?? null;
-  if (input.path !== undefined) return registry?.findByPath?.(resolve(input.path)) ?? null;
-  return null;
+export interface CollectionFamily {
+  parent: CollectionEntry;
+  /**
+   * The addressed tree's counterpart of `parent.path` — a linked worktree's
+   * root for a request made there, `parent.path` for one made at the parent.
+   * Computed on first read: a caller that only needs the parent pays no git.
+   */
+  readonly root: string;
+}
+
+/**
+ * The ONE owner of "which family does this request address" (bd
+ * tea-rags-mcp-duzh1): `project` → the entry of that alias; `path` → the entry
+ * registered at it, else the base index `resolveWorkingTree` reaches through
+ * the same-repository chain — so a linked worktree or a subdirectory addresses
+ * the main checkout's family exactly as a read there resolves its index. Null
+ * when neither is given or nothing is registered there: a `collection` then
+ * keeps its raw Qdrant-name meaning (spec §6, "Part 3 is additive"). A path
+ * that does not exist keeps the exact lookup only — it has no tree to resolve.
+ */
+export function resolveCollectionFamily(
+  registry: RegistryLookup,
+  address: { project?: string; path?: string },
+): CollectionFamily | null {
+  if (address.project !== undefined) {
+    const parent = registry?.findByName?.(address.project) ?? null;
+    if (!parent) return null;
+    const treePath = address.path;
+    if (treePath === undefined) return { parent, root: parent.path };
+    let root: string | undefined;
+    return {
+      parent,
+      get root() {
+        root ??= requireSameRepositoryTree(address, treePath, parent.path || undefined);
+        return root;
+      },
+    };
+  }
+  if (address.path === undefined) return null;
+  const requestPath = resolve(address.path);
+  const registered = registry?.findByPath?.(requestPath);
+  if (registered) return { parent: registered, root: registered.path };
+  if (!existsSync(requestPath)) return null;
+  const workingTree = resolveWorkingTree(registry, { path: address.path });
+  const parent = registry?.get?.(workingTree.baseIndex.collectionName) ?? null;
+  return parent && !isChildEntry(parent) ? { parent, root: workingTree.root } : null;
+}
+
+/**
+ * The family ONE collection name is read against. A raw Qdrant name never
+ * needed a family, so an address the working-tree chain cannot settle — a
+ * repository indexed under several projects, an unindexed submodule — leaves
+ * it passing through as before (null). Only a name that needs the family —
+ * `main`, or the declared name of some registered child — surfaces the error.
+ */
+function familyOfCollectionName(
+  registry: RegistryLookup,
+  address: { project?: string; path?: string },
+  name: string,
+): CollectionFamily | null {
+  try {
+    return resolveCollectionFamily(registry, address);
+  } catch (error) {
+    if (!(error instanceof InvalidParameterError || error instanceof SubmoduleNotIndexedError)) throw error;
+    const needsFamily =
+      name === MAIN_COLLECTION_NAME ||
+      (registry?.list?.() ?? []).some((entry) => isChildEntry(entry) && entry.childName === name);
+    if (needsFamily) throw error;
+    return null;
+  }
 }
 
 /**
@@ -285,11 +350,13 @@ function pathListSearchTargets(
   const named = project === undefined ? undefined : registry?.findByName?.(project);
   if (project !== undefined && !named) throw new ProjectNotRegisteredError(project, registeredAliases(registry));
   const targets = paths.flatMap((workingTreePath) => {
-    const entry = named ?? resolveBaseIndexEntry(registry, workingTreePath);
-    if (!entry) {
+    const family = resolveCollectionFamily(registry, { project, path: workingTreePath });
+    if (!family) {
       throw new InvalidParameterError("path", `no registered project at '${workingTreePath}' — a path list needs one`);
     }
-    return projectSearchTargets(registry, entry, collection, false, declaredCollectionsOf).map((target) => ({
+    const orphanRoot = declaredCollectionsOf ? family.root : undefined;
+    const targets = projectSearchTargets(registry, family.parent, collection, false, declaredCollectionsOf, orphanRoot);
+    return targets.map((target) => ({
       ...target,
       workingTreePath,
     }));
@@ -326,19 +393,19 @@ function singleProjectSearchTargets(
   if (project === undefined && path === undefined) {
     throw new InvalidParameterError("collection", "a list or * needs project, path or group");
   }
-  const parent = addressedProjectEntry(registry, { project, path });
-  if (!parent) {
+  const family = resolveCollectionFamily(registry, { project, path });
+  if (!family) {
     if (project !== undefined) throw new ProjectNotRegisteredError(project, registeredAliases(registry));
     throw new InvalidParameterError("path", `no registered project at '${path}' — a list or * needs one`);
   }
+  const orphanRoot = declaredCollectionsOf ? family.root : undefined;
   return {
     kind: "federated",
-    targets: projectSearchTargets(registry, parent, collection, true, declaredCollectionsOf),
+    targets: projectSearchTargets(registry, family.parent, collection, true, declaredCollectionsOf, orphanRoot),
     degraded: [],
   };
 }
 
-/** The orphan target `name` addresses next to `address`, or undefined when it is no registered orphan. */
 /**
  * The collections an exact-address read (find_symbol) spans when the request
  * names ONE project or path and no `collection`: main first, then the declared
@@ -356,12 +423,24 @@ export function addressFamilyTargets(
   const projects = addressListOf("project", input.project);
   const paths = addressListOf("path", input.path);
   if ((projects?.length ?? 0) > 1 || (paths?.length ?? 0) > 1) return undefined;
-  const parent = addressedProjectEntry(registry, { project: projects?.[0], path: paths?.[0] });
-  if (!parent || parent.parent !== undefined) return undefined;
-  const family = projectSearchTargets(registry, parent, ALL_COLLECTIONS_SELECTOR, false, declaredCollectionsOf);
-  return family.length > 1 ? family : undefined;
+  const family = resolveCollectionFamily(registry, { project: projects?.[0], path: paths?.[0] });
+  if (!family || family.parent.parent !== undefined) return undefined;
+  const orphanRoot = declaredCollectionsOf ? family.root : undefined;
+  const targets = projectSearchTargets(
+    registry,
+    family.parent,
+    ALL_COLLECTIONS_SELECTOR,
+    false,
+    declaredCollectionsOf,
+    orphanRoot,
+  );
+  return targets.length > 1 ? targets : undefined;
 }
 
+/**
+ * The orphan target `name` addresses next to `address`, or undefined when it is
+ * no registered orphan — judged by the addressed tree's declarations.
+ */
 function namedOrphanTargetOf(
   registry: RegistryLookup,
   address: { project?: string; path?: string },
@@ -369,10 +448,11 @@ function namedOrphanTargetOf(
   declaredCollectionsOf: DeclaredCollectionsReader | undefined,
 ): FederatedSearchTarget | undefined {
   if (declaredCollectionsOf === undefined || name === MAIN_COLLECTION_NAME) return undefined;
-  const parent = addressedProjectEntry(registry, address);
-  if (!parent) return undefined;
+  const family = familyOfCollectionName(registry, address, name);
+  if (!family) return undefined;
+  const { parent } = family;
   const child = childrenOfParent(registry, parent).find((entry) => entry.childName === name);
-  if (!child || !orphanPredicateOf(parent, declaredCollectionsOf)(child)) return undefined;
+  if (!child || !orphanPredicateOf(parent, declaredCollectionsOf, family.root)(child)) return undefined;
   return { ...searchTargetOf(parent, child, true), orphan: true };
 }
 
@@ -412,9 +492,10 @@ function projectSearchTargets(
   collection: CollectionSelector | undefined,
   requireDeclared: boolean,
   declaredCollectionsOf?: DeclaredCollectionsReader,
+  treeRoot?: string,
 ): FederatedSearchTarget[] {
   if (collection === undefined) return [searchTargetOf(parent, parent, false)];
-  const isOrphan = orphanPredicateOf(parent, declaredCollectionsOf);
+  const isOrphan = orphanPredicateOf(parent, declaredCollectionsOf, treeRoot);
   if (collection === ALL_COLLECTIONS_SELECTOR) {
     // An orphan receives no files any more — they route to main — so `*` and
     // the type-pruned fan-out built on it leave it out (bd tea-rags-mcp-bp46g.7).
@@ -451,13 +532,17 @@ export type DeclaredCollectionsReader = (root: string) => ReadonlySet<string> | 
 /**
  * Whether a registered child of `parent` is an orphan — registered but no longer
  * declared, the rule `ProjectCollectionsStatusOps#statusOf` reports orphans by.
+ * The declarations read are `treeRoot`'s — the addressed tree's counterpart of
+ * `parent.path` (`CollectionFamily#root`) — so a linked worktree judges by its
+ * own collections config, as status does; omitted → the parent's own root.
  * No reader, or an unreadable declaration → nothing is an orphan.
  */
 export function orphanPredicateOf(
   parent: CollectionEntry,
   declaredCollectionsOf: DeclaredCollectionsReader | undefined,
+  treeRoot: string = parent.path,
 ): (entry: CollectionEntry) => boolean {
-  const declared = declaredCollectionsOf?.(parent.path);
+  const declared = declaredCollectionsOf?.(treeRoot);
   if (declared === undefined) return () => false;
   return (entry) =>
     entry.parent === parent.collectionName && entry.childName !== undefined && !declared.has(entry.childName);

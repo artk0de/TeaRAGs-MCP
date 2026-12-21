@@ -12,7 +12,7 @@ import type { CollectionRouteMatcher } from "../../../primitives/paths/index.js"
 import { siblingCollectionTargetsOf } from "../collection-resolver.js";
 
 /** The sub-collection route of one collection — `createWorkingTreeCollectionRoute`, injected by the bootstrap. */
-export type SubCollectionRoute = (collectionName: string) => CollectionRouteMatcher | undefined;
+export type SubCollectionRoute = (collectionName: string, treeRoot?: string) => CollectionRouteMatcher | undefined;
 
 /** The file a collection's graph defines a symbol in; undefined when that graph does not hold it. */
 export type GraphSymbolFileReader = (collectionName: string, symbolId: SymbolId) => Promise<RelPath | undefined>;
@@ -100,15 +100,17 @@ export class SubCollectionGraphOps {
    * The empty answer of `collectionName`, naming the sibling whose route admits
    * the target: `reason` kept, `inCollection` added, the message says what to
    * pass. Unchanged when no route is wired, the reason is not a missing target,
-   * or no sibling admits it.
+   * or no sibling admits it. `treeRoot` = the addressed tree, whose collections
+   * config decides which children are orphans (main's remainder takes theirs).
    */
   async explainEmpty(
     empty: EmptyAnswerExplanation | undefined,
     collectionName: string,
     target: SubCollectionGraphTarget,
+    treeRoot?: string,
   ): Promise<EmptyAnswerExplanation | undefined> {
     if (!empty || !this.route || !HOLDING_SUB_COLLECTION_REASONS.has(empty.reason)) return empty;
-    const holder = await this.holdingSibling(collectionName, target);
+    const holder = await this.holdingSibling(collectionName, target, treeRoot);
     if (!holder) return empty;
     return {
       ...empty,
@@ -117,9 +119,13 @@ export class SubCollectionGraphOps {
     };
   }
 
-  private async holdingSibling(collectionName: string, target: SubCollectionGraphTarget): Promise<string | undefined> {
+  private async holdingSibling(
+    collectionName: string,
+    target: SubCollectionGraphTarget,
+    treeRoot: string | undefined,
+  ): Promise<string | undefined> {
     for (const sibling of siblingCollectionTargetsOf(this.registry, collectionName)) {
-      const admits = this.route?.(sibling.collectionName);
+      const admits = this.route?.(sibling.collectionName, treeRoot);
       if (!admits) continue;
       const relPath =
         target.kind === "file"

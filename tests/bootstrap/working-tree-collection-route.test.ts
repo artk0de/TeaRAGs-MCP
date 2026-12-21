@@ -37,3 +37,40 @@ describe("createWorkingTreeCollectionRoute (bd a9b3)", () => {
     expect(routeOf("code_unknown")).toBeUndefined();
   });
 });
+
+describe("createWorkingTreeCollectionRoute — orphan children (bd tea-rags-mcp-8pozk)", () => {
+  const ROOT = "/repo/p";
+  const parent = { collectionName: "code_p", path: ROOT } as unknown as CollectionEntry;
+  const declaredChild = { ...CHILD, path: ROOT };
+  const orphan = {
+    collectionName: "code_p__old",
+    path: ROOT,
+    parent: "code_p",
+    childName: "old",
+    scope: { include: ["docs/**"], exclude: [] },
+  } as unknown as CollectionEntry;
+  const family = {
+    get: (name: string) => [parent, declaredChild, orphan].find((e) => e.collectionName === name) ?? null,
+    childrenOf: (name: string) => (name === "code_p" ? [declaredChild, orphan] : []),
+  };
+  /** collections.yml declares `agent-docs` only; `old` was dropped from it. */
+  const declaredCollectionsOf = (root: string): ReadonlySet<string> | undefined =>
+    root === ROOT ? new Set(["agent-docs"]) : undefined;
+
+  it("main's remainder takes back an orphan's files — indexing and review route them to main", () => {
+    const route = createWorkingTreeCollectionRoute(family, declaredCollectionsOf)("code_p");
+    expect(route?.("docs/guide.md")).toBe(true);
+    expect(route?.("src/CLAUDE.md")).toBe(false);
+    expect(route?.("src/a.ts")).toBe(true);
+  });
+
+  it("a parent whose only children are orphans has no route — it owns everything", () => {
+    const onlyOrphan = { ...family, childrenOf: (name: string) => (name === "code_p" ? [orphan] : []) };
+    expect(createWorkingTreeCollectionRoute(onlyOrphan, declaredCollectionsOf)("code_p")).toBeUndefined();
+  });
+
+  it("without a declaration reader every registered child's scope is subtracted (pin)", () => {
+    const route = createWorkingTreeCollectionRoute(family)("code_p");
+    expect(route?.("docs/guide.md")).toBe(false);
+  });
+});
