@@ -3,7 +3,13 @@
  * files to (bd tea-rags-mcp-a9b3): a child admits its own scope, a parent with
  * children the remainder of their scopes, anything else everything. Read from
  * the registry at view time, so a glob edit takes effect with the next index.
+ *
+ * The remainder subtracts only the children collections.yml still declares (bd
+ * tea-rags-mcp-8pozk): an orphan's files route to main at index time
+ * (`mainRouteOf`) and in review (`reviewCollectionOwners`), so main's overlay
+ * and contains hits keep them too — by the same `orphanPredicateOf`.
  */
+import { orphanPredicateOf, type DeclaredCollectionsReader } from "../core/api/index.js";
 import type { CollectionEntry } from "../core/contracts/types/registry.js";
 import { compileCollectionRoute, type CollectionRouteMatcher } from "../core/primitives/paths/index.js";
 
@@ -12,8 +18,10 @@ export interface WorkingTreeCollectionRouteRegistryDeps {
   childrenOf: (parentCollectionName: string) => CollectionEntry[];
 }
 
+/** `declaredCollectionsOf` omitted → every registered child counts as declared. */
 export function createWorkingTreeCollectionRoute(
   registry: WorkingTreeCollectionRouteRegistryDeps,
+  declaredCollectionsOf?: DeclaredCollectionsReader,
 ): (collectionName: string) => CollectionRouteMatcher | undefined {
   return (collectionName) => {
     const entry = registry.get(collectionName);
@@ -21,7 +29,10 @@ export function createWorkingTreeCollectionRoute(
     if (entry.parent !== undefined) {
       return entry.scope ? compileCollectionRoute({ kind: "child", scope: entry.scope }) : undefined;
     }
-    const childScopes = registry.childrenOf(collectionName).flatMap((child) => (child.scope ? [child.scope] : []));
+    const isOrphan = orphanPredicateOf(entry, declaredCollectionsOf);
+    const childScopes = registry
+      .childrenOf(collectionName)
+      .flatMap((child) => (child.scope && !isOrphan(child) ? [child.scope] : []));
     return childScopes.length > 0 ? compileCollectionRoute({ kind: "remainder", childScopes }) : undefined;
   };
 }

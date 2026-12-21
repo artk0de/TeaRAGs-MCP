@@ -1031,7 +1031,7 @@ export function wireCodegraph(
     resolveActiveCollection,
     rustcDriverPresence,
     // An empty graph answer names the sub-collection whose route holds the target (bd tea-rags-mcp-bp46g.3).
-    collectionRoute: createWorkingTreeCollectionRoute(collectionRegistry),
+    collectionRoute: createWorkingTreeCollectionRoute(collectionRegistry, readDeclaredCollectionNames),
     ...(readImportSpecifiers ? { readImportSpecifiers } : {}),
     ...(readFileCommitCounts ? { readFileCommitCounts } : {}),
     ...(readFileMaintenanceSignals ? { readFileMaintenanceSignals } : {}),
@@ -2022,7 +2022,7 @@ function createWorkingTreeSection(deps: WorkingTreeSectionDeps): WorkingTreeSect
     deltaReader: createWorkingTreeDeltaReader(workingTreeChangeClock ? { changeClock: workingTreeChangeClock } : {}),
     createFileFilter: workingTreeFileFilter,
     // A sub-collection's view holds only the changed files its route admits (bd a9b3).
-    collectionRoute: createWorkingTreeCollectionRoute(collectionRegistry),
+    collectionRoute: createWorkingTreeCollectionRoute(collectionRegistry, readDeclaredCollectionNames),
     createPathExclusionReader: createWorkingTreePathExclusionReader(config.ingestCode),
     // Only AST-chunked changed files are re-read; the rest answer from the index.
     admitsToDelta: createWorkingTreeDeltaAdmission(),
@@ -2558,7 +2558,7 @@ function createExploreSection(deps: {
     // find_symbol `contains:` — absent matcher refuses it (bd tea-rags-mcp-d0z7b.6).
     literalMatcher: new GitGrepLiteralMatcher(),
     // A contains hit belongs to the one collection whose route admits its path (bd tea-rags-mcp-vuv1h).
-    collectionRoute: createWorkingTreeCollectionRoute(collectionRegistry),
+    collectionRoute: createWorkingTreeCollectionRoute(collectionRegistry, readDeclaredCollectionNames),
   });
   // NamingLexiconOps (bd tea-rags-mcp-4p3sb.12) reads cg_identifiers through the
   // same pool as TracePathOps, under the same codegraphContext guard, and runs
@@ -2640,7 +2640,7 @@ function createExploreSection(deps: {
           readTreeFileText,
           // Each changed file is judged against the collection whose route
           // admits it — the overlay's and contains drill's route (bd tea-rags-mcp-bp46g.1).
-          collectionRoute: createWorkingTreeCollectionRoute(collectionRegistry),
+          collectionRoute: createWorkingTreeCollectionRoute(collectionRegistry, readDeclaredCollectionNames),
           // ...except a child collections.yml no longer declares: indexing
           // routes its files to main, so the review does (bd tea-rags-mcp-8q6st).
           declaredCollectionsOf: readDeclaredCollectionNames,
