@@ -51,12 +51,34 @@ import {
 import {
   checkWorktreeSeedCompatibility,
   findWorktreeSeedCandidates,
+  seededWorktreeName,
   type WorktreeSeedBuildIdentity,
 } from "../../../domains/maintenance/worktree/index.js";
 import { versionedPhysicalCollectionName } from "../../../primitives/ids/index.js";
 
+/**
+ * The registry reads and the one write the seed performs. The provenance trio
+ * is optional so a list-only registry still seeds; without it a seeded index
+ * stays an ordinary project.
+ */
+export interface WorktreeSeedRegistry {
+  list: () => CollectionEntry[];
+  get?: (collectionName: string) => CollectionEntry | null;
+  findWorktree?: (name: string) => CollectionEntry | null;
+  setWorktreeProvenance?: (collectionName: string, worktreeOf: string, worktreeName: string) => void;
+}
+
+/** What `WorktreeSeedOps#recordWorktreeProvenance` stamps: the seeded parent and the sibling it came from. */
+export interface WorktreeSeedProvenanceRequest {
+  /** The seeded tree's absolute path. */
+  targetPath: string;
+  /** The seeded PARENT collection — a sub-collection child stays unnamed under it. */
+  targetCollection: string;
+  source: WorktreeSeedSourceRef;
+}
+
 export interface WorktreeSeedOpsDeps {
-  registry: { list: () => CollectionEntry[] };
+  registry: WorktreeSeedRegistry;
   qdrant: Pick<QdrantCollectionCatalog, "collectionExists"> & Pick<QdrantPointReader, "getPoint"> & QdrantAliasAccess;
   statsCache: Pick<StatsCache, "load">;
   footprintFactory: Pick<CollectionFootprintFactory, "build">;
@@ -136,6 +158,34 @@ export class WorktreeSeedOps {
       rejected.push({ ...sourceRefOf(candidate), ...outcome });
     }
     return { status: "skipped", reason: "no-compatible-sibling", rejected };
+  }
+
+  /**
+   * Stamp a seeded parent as a worktree of the sibling it was seeded from, the
+   * way `WorktreeProvisioner#create` stamps a clone (bd tea-rags-mcp-qc6y6).
+   * Called once the run over the seed has recorded the entry. A worktree index
+   * is the same kind of thing however it was born: unstamped, a seeded alias,
+   * its children and their artifacts outlived `git worktree remove`, because
+   * `worktree list` / `worktree remove` — and the cleanup hook sweeping through
+   * them — see only entries with `worktreeOf`. Children stay unnamed, as clone
+   * children do: `#remove` reaches them through `childrenOf`.
+   *
+   * No stamp when the target is no linked worktree (the main checkout seeded
+   * from a sibling worktree above all — `seededWorktreeName`), when the entry is
+   * absent or already carries provenance, or when another worktree index holds
+   * the name: `worktree remove <name>` takes the first match, so a duplicate
+   * could tear down the wrong index.
+   */
+  recordWorktreeProvenance(request: WorktreeSeedProvenanceRequest): void {
+    const { registry } = this.deps;
+    if (!registry.get || !registry.findWorktree || !registry.setWorktreeProvenance) return;
+    const worktreeName = seededWorktreeName(request.targetPath);
+    if (worktreeName === undefined) return;
+    const entry = registry.get(request.targetCollection);
+    if (!entry || entry.worktreeOf !== undefined) return;
+    const holder = registry.findWorktree(worktreeName);
+    if (holder && holder.collectionName !== request.targetCollection) return;
+    registry.setWorktreeProvenance(request.targetCollection, request.source.collectionName, worktreeName);
   }
 
   /** The source's snapshot file count once its footprint is cloned, or why it was refused. */

@@ -24,6 +24,7 @@ import { SkippedFileStore } from "../../../src/core/domains/ingest/sync/skipped-
 import { ShardedSnapshotManager } from "../../../src/core/domains/ingest/sync/snapshot/sharded-snapshot.js";
 import { CollectionFootprintFactory } from "../../../src/core/domains/maintenance/footprint/factory.js";
 import { CollectionRegistry } from "../../../src/core/domains/maintenance/registry/collection-registry.js";
+import { WorktreeProvisioner } from "../../../src/core/domains/maintenance/worktree/worktree-provisioner.js";
 import { resolveCollectionName } from "../../../src/core/primitives/ids/collection-identity.js";
 import {
   defaultTestConfig,
@@ -179,6 +180,8 @@ describe("IngestFacade — first index of a git worktree seeded from its indexed
   let qdrant: SnapshottingQdrant;
   let embeddings: TaggingEmbeddingProvider;
   let ingest: IngestFacade;
+  let registry: CollectionRegistry;
+  let footprintFactory: CollectionFootprintFactory;
 
   beforeEach(async () => {
     root = realpathSync(mkdtempSync(join(tmpdir(), "ingest-worktree-seed-")));
@@ -199,8 +202,18 @@ describe("IngestFacade — first index of a git worktree seeded from its indexed
 
     qdrant = new SnapshottingQdrant();
     embeddings = new TaggingEmbeddingProvider();
-    const registry = new CollectionRegistry(dataDir);
+    registry = new CollectionRegistry(dataDir);
     const statsCache = new StatsCache(snapshotDir);
+    footprintFactory = new CollectionFootprintFactory({
+      qdrant,
+      pool: { cloneDatabase: vi.fn(), removeCollection: vi.fn(), listCollectionDbNames: vi.fn(() => []) },
+      statsCache,
+      snapshotBaseDir: snapshotDir,
+      snapshotStoreFactory: (baseDir, logicalName) => new ShardedSnapshotManager(baseDir, logicalName),
+      quarantineStoreFactory: (baseDir, logicalName) => new QuarantineStore(baseDir, logicalName),
+      skippedFileStoreFactory: (baseDir, logicalName) => new SkippedFileStore(baseDir, logicalName),
+      indexingLockStoreFactory: () => ({ removeIfStale: async () => Promise.resolve({ status: "absent" as const }) }),
+    });
     ingest = new IngestFacade({
       qdrant: qdrant as never,
       embeddings,
@@ -210,16 +223,7 @@ describe("IngestFacade — first index of a git worktree seeded from its indexed
       collectionRegistry: registry,
       statsCache,
       allPayloadSignals: [],
-      footprintFactory: new CollectionFootprintFactory({
-        qdrant,
-        pool: { cloneDatabase: vi.fn(), removeCollection: vi.fn(), listCollectionDbNames: vi.fn(() => []) },
-        statsCache,
-        snapshotBaseDir: snapshotDir,
-        snapshotStoreFactory: (baseDir, logicalName) => new ShardedSnapshotManager(baseDir, logicalName),
-        quarantineStoreFactory: (baseDir, logicalName) => new QuarantineStore(baseDir, logicalName),
-        skippedFileStoreFactory: (baseDir, logicalName) => new SkippedFileStore(baseDir, logicalName),
-        indexingLockStoreFactory: () => ({ removeIfStale: async () => Promise.resolve({ status: "absent" as const }) }),
-      }),
+      footprintFactory,
     });
 
     // The sibling: an ordinary first index of the main checkout, settled.
@@ -294,6 +298,36 @@ describe("IngestFacade — first index of a git worktree seeded from its indexed
     const again = await ingest.indexCodebase(worktree);
     expect(again.worktreeSeed).toBeUndefined();
     expect(again.changeDetails).toMatchObject({ filesAdded: 0, filesModified: 0, filesDeleted: 0 });
+  }, 120_000);
+
+  it("registers the seeded index as a worktree of its sibling, which worktree remove tears down after git removed the tree (qc6y6)", async () => {
+    const siblingCollection = resolveCollectionName(mainCheckout);
+    const seededCollection = resolveCollectionName(worktree);
+
+    await ingest.indexCodebase(worktree);
+    await ingest.whenEnrichmentComplete();
+
+    // The main checkout is no worktree; the seeded tree is, under its sibling.
+    expect(registry.listWorktrees().map((e) => [e.collectionName, e.worktreeOf, e.worktreeName])).toEqual([
+      [seededCollection, siblingCollection, "feature"],
+    ]);
+
+    // The cleanup hook's order: git removes the tree first, then `worktree remove <name>`.
+    git(["worktree", "remove", "--force", worktree], mainCheckout);
+    const provisioner = new WorktreeProvisioner({
+      registry,
+      qdrant,
+      footprint: footprintFactory,
+      dataDir,
+    });
+    await provisioner.remove({ name: "feature", force: false, keepGit: false });
+
+    expect(registry.get(seededCollection)).toBeNull();
+    expect(registry.listWorktrees()).toEqual([]);
+    expect(await qdrant.collectionExists(seededCollection)).toBe(false);
+    // The sibling it was seeded from is untouched.
+    expect(registry.get(siblingCollection)).not.toBeNull();
+    expect(qdrant.pointsOf(siblingCollection).length).toBeGreaterThan(0);
   }, 120_000);
 
   it("indexes the worktree from scratch when the caller opts out", async () => {

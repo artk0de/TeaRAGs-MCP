@@ -96,6 +96,10 @@ import { bindLanguagePresencePorts } from "./language-presence-ports.js";
 import { skippedCalibrationReport, skippedResidualReport, type ResidualResolvePort } from "./residual-resolve-port.js";
 import type { WorktreeSeedAttempt, WorktreeSeedOps, WorktreeSeedSourceRelease } from "./worktree-seed-ops.js";
 
+/** The seed surface a run drives: the clone, then — over a seeded parent — its worktree provenance. */
+export type WorktreeSeedPort = Pick<WorktreeSeedOps, "seed"> &
+  Partial<Pick<WorktreeSeedOps, "recordWorktreeProvenance">>;
+
 type ModelInfo = { model: string; contextLength: number; dimensions: number };
 
 /** Conservative chars-per-token estimate (2 is safe for both code and prose). */
@@ -257,9 +261,10 @@ export interface IndexingOpsDeps {
   /**
    * Seeds a first index from a registered sibling working tree of the same
    * repository (bd tea-rags-mcp-k8gac). Omitted → every first index is an
-   * ordinary one.
+   * ordinary one. `recordWorktreeProvenance` omitted → a seeded parent stays an
+   * ordinary project instead of a worktree index (bd tea-rags-mcp-qc6y6).
    */
-  worktreeSeed?: Pick<WorktreeSeedOps, "seed">;
+  worktreeSeed?: WorktreeSeedPort;
   /**
    * The env snapshot this slice's runs record into the registry — what the seed
    * gate compares a sibling's stamp against. Omitted → that axis is not compared.
@@ -408,7 +413,7 @@ export class IndexingOps {
   private readonly indexingLock?: CollectionIndexingLockPort;
   /** Lock files this process's operations hold, keyed like `indexingCollections`. */
   private readonly heldIndexingLocks = new Map<string, HeldCollectionIndexingLockPort>();
-  private readonly worktreeSeed?: Pick<WorktreeSeedOps, "seed">;
+  private readonly worktreeSeed?: WorktreeSeedPort;
   private readonly envSnapshot?: Record<string, string>;
   private readonly processBuildFingerprint: ProcessBuildFingerprintSource;
   /**
@@ -1569,6 +1574,15 @@ export class IndexingOps {
       };
     }
 
+    // The incremental has recorded the entry, so the seeded PARENT can now be
+    // stamped a worktree index like a clone; a child stays unnamed under it.
+    if (targetChildName === undefined) {
+      this.worktreeSeed.recordWorktreeProvenance?.({
+        targetPath: absolutePath,
+        targetCollection: aliasCollectionName,
+        source: attempt.source,
+      });
+    }
     const gitRefresh = this.settleWorktreeSeed(path, absolutePath, aliasCollectionName, pending);
     return { stats: { ...stats, worktreeSeed: seededWorktreeReport(attempt, stats, gitRefresh) } };
   }

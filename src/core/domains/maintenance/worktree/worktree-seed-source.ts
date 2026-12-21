@@ -24,6 +24,9 @@
  * needs live reads the api layer owns (`WorktreeSeedOps`).
  */
 
+import { realpathSync } from "node:fs";
+import { basename, join } from "node:path";
+
 import { resolveGitCommonDir } from "../../../adapters/vcs/index.js";
 import type { LanguageCodeVersions } from "../../../contracts/types/language.js";
 import type { CollectionEntry } from "../../../contracts/types/registry.js";
@@ -55,6 +58,28 @@ export interface WorktreeSeedBuildIdentity {
 export interface WorktreeSeedSourceStamps {
   entry: CollectionEntry;
   stats: { payloadFieldKeys?: string[]; distributions?: { language?: Record<string, number> } } | null;
+}
+
+/**
+ * The worktree name a seeded index of `targetPath` is registered under — its
+ * directory name, which is what a `worktree create` clone's name reads as for a
+ * worktree directory — or `undefined` when the path is no LINKED worktree (bd
+ * tea-rags-mcp-qc6y6). The main checkout is the case that matters: its `.git`
+ * IS the common dir, it can be seeded from a sibling worktree like any other
+ * tree, and `worktree remove` must never reach it. A plain directory and a
+ * submodule (whose admin dir has no `commondir`) echo back from
+ * `resolveGitCommonDir` and are no worktree either.
+ */
+export function seededWorktreeName(targetPath: string): string | undefined {
+  const commonDir = resolveGitCommonDir(targetPath);
+  if (commonDir === targetPath) return undefined;
+  let ownDotGit: string;
+  try {
+    ownDotGit = join(realpathSync(targetPath), ".git");
+  } catch {
+    return undefined;
+  }
+  return commonDir === ownDotGit ? undefined : basename(targetPath);
 }
 
 /**
