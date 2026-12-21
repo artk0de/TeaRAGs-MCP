@@ -15,7 +15,12 @@ import type { CollectionRegistry } from "../../../domains/maintenance/registry/i
 import { collectionRoutingFingerprint } from "../../../primitives/paths/index.js";
 import type { ProjectCollectionsStatus } from "../../public/dto/registry.js";
 import { UnknownSubCollectionError } from "../../public/errors.js";
-import { resolveBaseIndexEntry, resolveCollection } from "../collection-resolver.js";
+import {
+  resolveBaseIndexEntry,
+  resolveCollection,
+  resolveCollectionFamily,
+  type CollectionFamily,
+} from "../collection-resolver.js";
 import {
   childRouteOf,
   declaredIdentityDrift,
@@ -61,9 +66,13 @@ export class ProjectCollectionsStatusOps {
    * collections: their rows, and a routing flag judged over them only.
    */
   async statusOf(path: string, collection?: string | string[]): Promise<ProjectCollectionsStatus | null> {
-    const root = validatePathSync(path);
-    const parent = this.deps.registry.findByPath(root);
-    if (!parent) return null;
+    const family = this.familyOf(validatePathSync(path));
+    if (!family) return null;
+    // A linked worktree reports against ITS OWN collections config (bd
+    // tea-rags-mcp-gigc2): that is the file a user edits in that checkout, and
+    // the stamps then answer "does indexing this tree as declared HERE still
+    // match the index" — the main checkout's config may differ until a merge.
+    const { parent, root } = family;
     const config = this.deps.readCollections(root);
     const registered = this.deps.registry.childrenOf(parent.collectionName);
     if (registered.length === 0 && config.collections.length === 0) return null;
@@ -106,6 +115,18 @@ export class ProjectCollectionsStatusOps {
       orphans,
       routingChanged: mainChanged || children.some((child) => child.routingChanged),
     };
+  }
+
+  /**
+   * The family `root` addresses — through the working-tree chain every read
+   * shares (`resolveCollectionFamily`) when the full registry lookup is wired,
+   * so a linked worktree or a subdirectory reaches the main checkout's parent.
+   * Without it only a path registered exactly addresses a family.
+   */
+  private familyOf(root: string): CollectionFamily | null {
+    if (this.deps.registryLookup) return resolveCollectionFamily(this.deps.registryLookup, { path: root });
+    const parent = this.deps.registry.findByPath(root);
+    return parent ? { parent, root } : null;
   }
 
   /**

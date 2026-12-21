@@ -735,6 +735,22 @@ describe("createApp — getIndexStatus of a named sub-collection (k40h7)", () =>
     expect(status).toMatchObject({ collectionName: "code_p", subCollections: { alias: "proj" } });
   });
 
+  it("a linked worktree's catalog is read at the tree, its status at the base index (gigc2)", async () => {
+    const { deps, projectCollectionsStatusOps } = childDeps();
+    vi.mocked(deps.ingest.getIndexStatus).mockResolvedValue({ status: "indexed", collectionName: "code_p" } as never);
+    const workingTreeIndexOf = vi.fn(async (path: string) => (path === "/wt" ? { indexPath: "/repo" } : undefined));
+    const linkedApp = createApp({
+      ...deps,
+      projectCollectionsStatusOps,
+      workingTreeIndexOf,
+    } as unknown as AppDeps);
+
+    await linkedApp.getIndexStatus("/wt");
+
+    expect(deps.ingest.getIndexStatus).toHaveBeenCalledWith("/repo");
+    expect(projectCollectionsStatusOps.statusOf).toHaveBeenCalledWith("/wt", undefined);
+  });
+
   it("'*' answers the list-not-supported error, not an unknown sub-collection", async () => {
     const { app } = childDeps();
     await expect(app.getIndexStatus("/repo", { collection: "*" })).rejects.toMatchObject({
