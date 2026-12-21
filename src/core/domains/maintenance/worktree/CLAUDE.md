@@ -46,12 +46,26 @@
   bumps the version, so an assumed `_v1` would sweep the wrong physical
   collection.
 
-- **A first index seeded from a sibling worktree is an ORDINARY project, not a
-  clone.** `WorktreeSeedOps` (`api/internal/ops/worktree-seed-ops.ts`, bd
-  tea-rags-mcp-k8gac) runs the same `cloneCollectionFootprint` as `create`, but
-  writes no registry entry, no project name and no `worktreeOf`: the incremental
-  run `IndexingOps#trySeedFromWorktree` starts over the clone records the entry,
-  and `worktree remove` must keep refusing it. A sub-collection child target
+- **A worktree index is the same kind of thing however it was born — clone or
+  seed — and a child always follows its parent.** `WorktreeSeedOps`
+  (`api/internal/ops/worktree-seed-ops.ts`, bd tea-rags-mcp-k8gac) runs the same
+  `cloneCollectionFootprint` as `create` but writes no registry entry: the
+  incremental run `IndexingOps#trySeedFromWorktree` starts over the clone
+  records it, and only then `WorktreeSeedOps#recordWorktreeProvenance` stamps
+  the seeded PARENT `worktreeOf` = the source collection and `worktreeName` =
+  `seededWorktreeName` (`worktree-seed-source.ts`). Its children stay unnamed,
+  as clone children do, and `remove` reaches them through `childrenOf`. No stamp
+  when the target is no LINKED worktree — the main checkout seeded from a
+  sibling worktree is the case that matters, `worktree remove` must never reach
+  it — nor when another worktree index already holds the name, since
+  `findWorktree` answers the first match. A `create` clone likewise inherits its
+  source's run stamps (`routingFingerprint`, `filesCount`, `git`), parent and
+  children alike: the points are the source's at its `indexedCommit`. Why: an
+  unstamped seeded alias, its children and their artifacts outlived
+  `git worktree remove`, because `worktree list` / `worktree remove` and the
+  cleanup hook see only `worktreeOf` (bd tea-rags-mcp-qc6y6); a clone without
+  the run stamps read `routingChanged` and a degraded working-tree overlay until
+  its first reindex (bd tea-rags-mcp-wusnw). A sub-collection child target
   (`targetChildName` of `WorktreeSeedRequest`) seeds only from the siblings'
   child of that declared name, never from their parent. Which sibling may seed
   is `checkWorktreeSeedCompatibility` (`worktree-seed-source.ts`) — a pure

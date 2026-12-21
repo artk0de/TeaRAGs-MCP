@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
 import { validatePathSync } from "../../../adapters/filesystem/path-canonicalization.js";
@@ -279,7 +280,15 @@ export class WorktreeProvisioner {
     registry.remove(entry.collectionName);
 
     if (!input.keepGit && sourceRepoRoot && entry.path) {
-      this.removeGitWorktree(sourceRepoRoot, entry.path, input.force);
+      try {
+        this.removeGitWorktree(sourceRepoRoot, entry.path, input.force);
+      } catch (error) {
+        // A tree already gone from disk had nothing left for git to remove —
+        // the cleanup hook's sweep runs exactly then, after `git worktree
+        // remove`, and git's "is not a working tree" would fail a teardown
+        // that just succeeded. A tree still on disk is a real failure.
+        if (existsSync(entry.path)) throw error;
+      }
     }
 
     return { removed: true };

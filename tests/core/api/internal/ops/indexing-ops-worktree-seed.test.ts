@@ -446,3 +446,56 @@ describe("IndexingOps — first index seeded from a sibling worktree", () => {
     });
   });
 });
+
+describe("IndexingOps — a seeded first index is a worktree index (qc6y6)", () => {
+  function withProvenance(h: Harness): ReturnType<typeof vi.fn> {
+    const recordWorktreeProvenance = vi.fn();
+    h.deps.worktreeSeed = { seed: h.seed, recordWorktreeProvenance };
+    return recordWorktreeProvenance;
+  }
+
+  it("asks the seed to stamp worktree provenance once the run over the seeded parent recorded it", async () => {
+    const h = harness(seedsSibling);
+    const recordWorktreeProvenance = withProvenance(h);
+    await new IndexingOps(h.deps).run(TARGET);
+
+    expect(recordWorktreeProvenance).toHaveBeenCalledTimes(1);
+    expect(recordWorktreeProvenance).toHaveBeenCalledWith({
+      targetPath: TARGET,
+      targetCollection: "code_wt",
+      source: SEEDED.source,
+    });
+    // After the incremental recorded the entry: provenance needs it to exist.
+    const reindexOrder = vi.mocked(h.deps.reindex.reindexChanges).mock.invocationCallOrder[0];
+    expect(recordWorktreeProvenance.mock.invocationCallOrder[0]).toBeGreaterThan(reindexOrder);
+  });
+
+  it("stamps no provenance on a seeded sub-collection child — the parent is the worktree unit", async () => {
+    const h = harness(seedsSibling);
+    const recordWorktreeProvenance = withProvenance(h);
+    await new IndexingOps(h.deps).run(TARGET, {
+      collectionRun: {
+        targetCollection: "code_wt__tests" as never,
+        route: { kind: "child", scope: { include: ["tests/**"], exclude: [] } },
+        registryExtras: { parent: "code_wt", childName: "tests" },
+      },
+    });
+
+    expect(recordWorktreeProvenance).not.toHaveBeenCalled();
+  });
+
+  it("stamps no provenance when the run over the seed fails", async () => {
+    const h = harness(seedsSibling, {
+      reindex: { reindexChanges: vi.fn().mockRejectedValue(new Error("embedding endpoint down")) } as never,
+    });
+    const recordWorktreeProvenance = withProvenance(h);
+    const ops = new IndexingOps(h.deps);
+    vi.spyOn(ops, "clear").mockImplementation(async () => {
+      h.existing.clear();
+      return Promise.resolve();
+    });
+
+    await expect(ops.run(TARGET)).rejects.toThrow("embedding endpoint down");
+    expect(recordWorktreeProvenance).not.toHaveBeenCalled();
+  });
+});

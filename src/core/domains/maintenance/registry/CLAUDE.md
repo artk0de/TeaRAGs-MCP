@@ -23,7 +23,8 @@
   silently clearing the reindex hint it exists to raise. `worktreeOf` /
   `worktreeName` are kept only when the caller omits `worktreeOf` and the
   existing entry has it — the only writer is
-  `CollectionRegistry#setWorktreeProvenance`, once at clone time, and
+  `CollectionRegistry#setWorktreeProvenance`, once per worktree index (at clone
+  time, or after a seed's first run), and
   `BaseIndexingPipeline#recordRegistryEntry` (`domains/ingest/pipeline/base.ts`)
   never passes them. Why: the prescribed lifecycle indexes a clone right after
   `worktree create`; before the pair was sticky that first run wiped it,
@@ -240,5 +241,5 @@
 
 - `.claude/rules/domain-boundaries.md` — why the registry lives here, not in the
   foundation.
-- `../worktree/CLAUDE.md` — the provisioner is the only writer of `worktreeOf` /
-  `worktreeName`.
+- `../worktree/CLAUDE.md` — who writes `worktreeOf` / `worktreeName`: the
+  provisioner for a clone, the seed for a seeded index.
