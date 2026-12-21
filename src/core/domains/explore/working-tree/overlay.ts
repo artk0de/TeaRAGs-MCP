@@ -231,7 +231,7 @@ export interface WorkingTreeOverlayDeps {
    * declines belongs to another collection and is not this view's. Absent, or
    * undefined for a collection → every admitted file is the view's.
    */
-  collectionRoute?: (collectionName: string) => ((relativePath: string) => boolean) | undefined;
+  collectionRoute?: (collectionName: string, treeRoot?: string) => ((relativePath: string) => boolean) | undefined;
   /**
    * Why ingest leaves a path under `root` out (`FileScanner#exclusionOf`);
    * undefined from the reader = admitted. Absent → views carry no
@@ -582,7 +582,7 @@ export class WorkingTreeOverlay {
       // from it: it reads with the tree's filter, and the collection's route
       // narrows the read afterwards — never inside it.
       const admits = await this.deps.createFileFilter(tree.root);
-      const route = this.deps.collectionRoute?.(collectionName);
+      const route = this.deps.collectionRoute?.(collectionName, tree.root);
       const accepts = routedFileFilter(admits, route);
       const readDelta = async () => this.deps.deltaReader.read(tree.root, indexedCommit, admits);
       // One request's collections of one tree share the read in flight (bd tea-rags-mcp-zfchm).

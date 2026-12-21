@@ -72,8 +72,8 @@ describe("collection family of a linked worktree (duzh1)", { timeout: 60_000 }, 
     record("code_main__old", { parent: "code_main", childName: "old" });
   }
 
-  const declaredCollectionsOf = (root: string): ReadonlySet<string> | undefined =>
-    root === fixture.mainRoot ? new Set(["docs"]) : undefined;
+  /** Every checkout carries the same tracked collections config: `docs` only. */
+  const declaredCollectionsOf = (): ReadonlySet<string> | undefined => new Set(["docs"]);
 
   function targetsOf(input: SearchTargetInput) {
     const resolution = resolveSearchTargets(registry, NO_GROUPS, input, declaredCollectionsOf);

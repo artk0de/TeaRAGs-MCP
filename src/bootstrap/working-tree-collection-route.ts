@@ -18,18 +18,23 @@ export interface WorkingTreeCollectionRouteRegistryDeps {
   childrenOf: (parentCollectionName: string) => CollectionEntry[];
 }
 
-/** `declaredCollectionsOf` omitted → every registered child counts as declared. */
+/**
+ * `declaredCollectionsOf` omitted → every registered child counts as declared.
+ * The route takes the addressed tree's root: orphans are judged by THAT tree's
+ * collections config (`orphanPredicateOf`), as federation, status and review
+ * judge them; omitted → the parent's own root.
+ */
 export function createWorkingTreeCollectionRoute(
   registry: WorkingTreeCollectionRouteRegistryDeps,
   declaredCollectionsOf?: DeclaredCollectionsReader,
-): (collectionName: string) => CollectionRouteMatcher | undefined {
-  return (collectionName) => {
+): (collectionName: string, treeRoot?: string) => CollectionRouteMatcher | undefined {
+  return (collectionName, treeRoot) => {
     const entry = registry.get(collectionName);
     if (!entry) return undefined;
     if (entry.parent !== undefined) {
       return entry.scope ? compileCollectionRoute({ kind: "child", scope: entry.scope }) : undefined;
     }
-    const isOrphan = orphanPredicateOf(entry, declaredCollectionsOf);
+    const isOrphan = orphanPredicateOf(entry, declaredCollectionsOf, treeRoot);
     const childScopes = registry
       .childrenOf(collectionName)
       .flatMap((child) => (child.scope && !isOrphan(child) ? [child.scope] : []));

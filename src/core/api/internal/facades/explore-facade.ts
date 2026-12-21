@@ -109,7 +109,7 @@ export interface ExploreFacadeDeps {
   /** find_symbol `contains:` matcher (bd tea-rags-mcp-d0z7b.6); absent → contains: is refused. */
   literalMatcher?: LiteralMatcher;
   /** The sub-collection route `contains:` narrows its hits to (bd tea-rags-mcp-vuv1h), threaded through to ExploreOps. */
-  collectionRoute?: (collectionName: string) => CollectionRouteMatcher | undefined;
+  collectionRoute?: (collectionName: string, treeRoot?: string) => CollectionRouteMatcher | undefined;
 }
 
 export class ExploreFacade {
