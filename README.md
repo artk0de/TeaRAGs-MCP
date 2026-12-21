@@ -599,7 +599,7 @@ The right column shows what runs under the hood.
   — see
   [Doc drift](https://artk0de.github.io/TeaRAGs-MCP/usage/advanced/doc-drift)
 - 🧠 **Agent skills** — the plugin routes tasks to relevant tools and presets;
-  15 ready-made workflows (`explore`, `bug-hunt`, `risk-assessment`,
+  12 ready-made workflows (`explore`, `bug-hunt`, `risk-assessment`,
   `data-driven-generation`, `mr-review`, …) plus
   [`dinopowers`](https://artk0de.github.io/TeaRAGs-MCP/usage/skills/#dinopowers--wrappers-over-superpowers),
   10 wrappers that feed index signals into
