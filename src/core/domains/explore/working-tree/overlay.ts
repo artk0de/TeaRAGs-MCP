@@ -13,7 +13,11 @@ import { promises as fs } from "node:fs";
 import { join, resolve, sep } from "node:path";
 
 import { findGitToplevel, readRepoGitState } from "../../../adapters/vcs/index.js";
-import type { CollectionEntry, RegistryGitState } from "../../../contracts/types/registry.js";
+import {
+  registryEntryAddressOf,
+  type CollectionEntry,
+  type RegistryGitState,
+} from "../../../contracts/types/registry.js";
 import {
   WORKING_TREE_ANSWER_BUDGET_MS,
   WORKING_TREE_WARM_WAIT_MS,
@@ -551,6 +555,9 @@ export class WorkingTreeOverlay {
     const { collectionName } = tree.baseIndex;
     const entry = this.deps.registry.get(collectionName) ?? undefined;
     const indexedCommit = entry?.git?.indexedCommit ? entry.git.indexedCommit : null;
+    // A sub-collection child has no alias: it answers under its parent's plus
+    // its own collection (bd tea-rags-mcp-glhrl).
+    const address = entry ? registryEntryAddressOf(entry, (name) => this.deps.registry.get(name)) : {};
     const marker: WorkingTreeMarker = {
       tree: tree.root,
       indexedCommit,
@@ -559,10 +566,14 @@ export class WorkingTreeOverlay {
       changedFiles: 0,
       deletedFiles: 0,
       floors: [],
-      ...(entry?.name ? { project: entry.name } : {}),
+      ...(address.project ? { project: address.project } : {}),
+      ...(address.collection ? { collection: address.collection } : {}),
     };
+    // `{alias}` stands after `--project` in every remedy, so a child's value
+    // carries its `--collection` flag along.
+    const projectFlags = `${alias ?? address.project ?? entry?.parent ?? collectionName}${address.collection ? ` --collection ${address.collection}` : ""}`;
     const fill = (template: string): string =>
-      template.replaceAll("{alias}", alias ?? entry?.name ?? collectionName).replaceAll("{tree}", tree.root);
+      template.replaceAll("{alias}", projectFlags).replaceAll("{tree}", tree.root);
     const degraded = (reason: string, remedy: string): WorkingTreeMeasurement => ({
       kind: "degraded",
       view: {

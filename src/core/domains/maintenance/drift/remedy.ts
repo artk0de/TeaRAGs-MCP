@@ -90,19 +90,23 @@ function combineOptional(
 /**
  * One exact command. `--project` is filled in when the alias is known; an
  * incremental run needs a target, so it keeps a visible placeholder when it is
- * not, while recompute / force fall back to the CLI's cwd resolution.
+ * not, while recompute / force fall back to the CLI's cwd resolution. A
+ * sub-collection child has no alias of its own: `projectAlias` is its parent's
+ * and `collection` its declared name, rendered as `--collection` right after
+ * `--project` (bd tea-rags-mcp-glhrl).
  *
  * The plain full reindex is deliberately NEVER narrowed by language: it builds
  * a new collection. A scoped force (`--force` plus file filters) re-chunks its
  * selection in place instead, so there `--languages` is safe and is the point.
  */
-export function renderIndexDriftRemedy(remedy: IndexDriftRemedy, projectAlias?: string): string {
-  const project = projectAlias ? ` --project ${projectAlias}` : "";
+export function renderIndexDriftRemedy(remedy: IndexDriftRemedy, projectAlias?: string, collection?: string): string {
+  const collectionFlag = collection ? ` --collection ${collection}` : "";
+  const project = `${projectAlias ? ` --project ${projectAlias}` : ""}${collectionFlag}`;
   switch (remedy.kind) {
     case "none":
       return "No action required.";
     case "incremental":
-      return `Run: tea-rags index-codebase --project ${projectAlias ?? "<alias>"}`;
+      return `Run: tea-rags index-codebase --project ${projectAlias ?? "<alias>"}${collectionFlag}`;
     case "force": {
       const run = `Run: tea-rags index-codebase${project} --force${remedy.selector ? renderRechunkFlags(remedy.selector) : ""}`;
       return remedy.then ? `${run}\nThen: ${renderRecomputeCommand(remedy.then, project)}` : run;

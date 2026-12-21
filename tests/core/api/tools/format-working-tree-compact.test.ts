@@ -163,3 +163,25 @@ describe("formatWorkingTreeMarker — clean marker", () => {
     expect(formatWorkingTreeMarker(clean)).toBe("workingTree: /repo/wt · project proj");
   });
 });
+
+// bd tea-rags-mcp-glhrl: a sub-collection child's index answers under the
+// parent's project — the marker names the child's collection beside it.
+describe("working-tree marker of a sub-collection child", () => {
+  const child: WorkingTreeMarker = { ...clean, collection: "docs" };
+
+  it("should keep the collection beside the project on a clean marker", () => {
+    expect(compactWorkingTreeMarker(child)).toStrictEqual({ tree: "/repo/wt", project: "proj", collection: "docs" });
+  });
+
+  it("should keep the collection on a lagging marker", () => {
+    expect(compactWorkingTreeMarker({ ...child, pendingFiles: 1 })).toMatchObject({
+      project: "proj",
+      collection: "docs",
+      pendingFiles: 1,
+    });
+  });
+
+  it("should render the collection after the project", () => {
+    expect(formatWorkingTreeMarker(child)).toBe("workingTree: /repo/wt · project proj · collection docs");
+  });
+});

@@ -35,8 +35,10 @@
 - **`--project` comes from the reporter.** `renderIndexDriftRemedy` fills it
   from the `projectAlias` of `IndexDriftReport`, which the reporter resolves
   through the `resolveAlias` callback the composition root passes it
-  (`collectionRegistry.get(name)?.name`). Rendering a command inside a monitor
-  is a defect.
+  (`registryEntryAddressOf`, `contracts/types/registry.ts`). A sub-collection
+  child has no alias: the callback returns its parent's alias plus its
+  `collection`, rendered as `--collection` — the child's own name in `--project`
+  is the defect. Rendering a command inside a monitor is a defect.
 - **`EnvDriftMonitor` never reads `process.env`.** Its second constructor
   argument is the effective-env resolver the composition root builds (outer
   env > stored registry env > code default, the same replay

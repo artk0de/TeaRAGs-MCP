@@ -53,9 +53,16 @@ export interface WorkingTreeMarker {
    * Registry alias of the index that answered (bd tea-rags-mcp-iqx9x) — the
    * `project` a caller that addressed the tree by path alone passes next. A
    * linked worktree names its base repository's alias. Absent when the index
-   * has no registered alias (a raw collection or an unregistered path).
+   * has no registered alias (a raw collection or an unregistered path). A
+   * sub-collection child names its PARENT's alias, beside `collection`.
    */
   project?: string;
+  /**
+   * The sub-collection that answered, when it is a child (bd
+   * tea-rags-mcp-glhrl) — the `collection` a caller passes next beside
+   * `project`. Absent for a project's own (`main`) collection.
+   */
+  collection?: string;
   degraded?: { reason: string; remedy: string };
   /**
    * Changed files the overlay does not re-read — ingest chunks them without an

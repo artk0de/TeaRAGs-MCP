@@ -80,7 +80,11 @@ function isCurrentWorkingTreeMarker(marker: WorkingTreeMarker): boolean {
  */
 export function compactWorkingTreeMarker(marker: WorkingTreeMarker): CompactWorkingTreeMarker {
   if (isCurrentWorkingTreeMarker(marker)) {
-    return { tree: marker.tree, ...(marker.project !== undefined && { project: marker.project }) };
+    return {
+      tree: marker.tree,
+      ...(marker.project !== undefined && { project: marker.project }),
+      ...(marker.collection !== undefined && { collection: marker.collection }),
+    };
   }
   const {
     tree,
@@ -273,7 +277,7 @@ export function sanitizeRerank(
  * change counts for `get_index_status`, whose question IS that distance.
  */
 export function formatWorkingTreeMarker(marker: WorkingTreeMarker, options: { showDistance?: boolean } = {}): string {
-  const project = marker.project ? ` · project ${marker.project}` : "";
+  const project = `${marker.project ? ` · project ${marker.project}` : ""}${marker.collection ? ` · collection ${marker.collection}` : ""}`;
   if (!options.showDistance && isCurrentWorkingTreeMarker(marker)) return `workingTree: ${marker.tree}${project}`;
   const treeGraph = marker.treeGraphUnavailable ? ` · tree graph unavailable: ${marker.treeGraphUnavailable}` : "";
   const dense = marker.denseUnavailable ? ` · dense unavailable: ${marker.denseUnavailable.reason}` : "";

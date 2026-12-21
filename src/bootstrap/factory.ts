@@ -159,6 +159,7 @@ import type { IndexRunDaemonGuard } from "../core/contracts/types/enrichment-exe
 import type { LanguageFactoryDescriptor, RustCallSiteSourceConfig } from "../core/contracts/types/language.js";
 import type { DocDriftIgnoreLookup } from "../core/contracts/types/project-config.js";
 import type { WorkerEnrichmentDescriptor } from "../core/contracts/types/provider.js";
+import { registryEntryAddressOf } from "../core/contracts/types/registry.js";
 import type { PayloadKeyOwner } from "../core/contracts/types/trajectory.js";
 import type { WorkingTree } from "../core/contracts/types/working-tree.js";
 import { setDebug } from "../core/primitives/diagnostics/index.js";
@@ -2301,7 +2302,12 @@ function createIndexDriftReporter(deps: {
       envDriftMonitor,
       commitDriftMonitor,
     ],
-    (collectionName) => collectionRegistry.get(collectionName)?.name ?? undefined,
+    // A sub-collection child has no alias: its remedy names the parent's plus
+    // `--collection <childName>` (bd tea-rags-mcp-glhrl).
+    (collectionName) => {
+      const entry = collectionRegistry.get(collectionName);
+      return entry ? registryEntryAddressOf(entry, (name) => collectionRegistry.get(name)) : undefined;
+    },
     createPathCollectionResolver(collectionRegistry),
   );
   return driftReporter;
