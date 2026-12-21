@@ -623,7 +623,24 @@ export class IndexingOps {
       if (physicalCollectionName) await this.codegraphPool.removeCollection(physicalCollectionName);
     }
     const stats = await this.fullIndex(target, options, progressCallback);
-    return worktreeSeed ? { ...stats, worktreeSeed } : stats;
+    if (!worktreeSeed) return stats;
+    await this.recordUnseededWorktreeProvenance(target);
+    return { ...stats, worktreeSeed };
+  }
+
+  /**
+   * An ordinary first index the seed skipped is still a worktree index when its
+   * tree is a linked worktree (bd tea-rags-mcp-npjz5): the run has recorded the
+   * PARENT entry, so it is stamped like a seeded one, naming the sibling
+   * `WorktreeSeedOps` picks. A child stays unnamed under its parent.
+   */
+  private async recordUnseededWorktreeProvenance(target: IndexRunTarget): Promise<void> {
+    if (!this.worktreeSeed?.recordWorktreeProvenance) return;
+    if (target.collectionRun?.registryExtras?.childName !== undefined) return;
+    this.worktreeSeed.recordWorktreeProvenance({
+      targetPath: await validatePath(target.path),
+      targetCollection: target.collectionName,
+    });
   }
 
   /**

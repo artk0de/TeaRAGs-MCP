@@ -499,3 +499,68 @@ describe("IndexingOps — a seeded first index is a worktree index (qc6y6)", () 
     expect(recordWorktreeProvenance).not.toHaveBeenCalled();
   });
 });
+
+describe("IndexingOps — an unseeded first index of a linked worktree is a worktree index too (npjz5)", () => {
+  function withProvenance(h: Harness): ReturnType<typeof vi.fn> {
+    const recordWorktreeProvenance = vi.fn();
+    h.deps.worktreeSeed = { seed: h.seed, recordWorktreeProvenance };
+    return recordWorktreeProvenance;
+  }
+
+  const rejectsEverySibling = async (): Promise<WorktreeSeedAttempt> =>
+    Promise.resolve({
+      status: "skipped",
+      reason: "no-compatible-sibling",
+      rejected: [
+        {
+          collectionName: "code_main",
+          project: "main",
+          path: SIBLING,
+          reason: "language-versions" as const,
+          detail: "typescript chunker 7 vs 8",
+        },
+      ],
+    } as const);
+
+  it("asks for provenance once the from-scratch run recorded the parent, with no seed source to name", async () => {
+    const h = harness(rejectsEverySibling);
+    const recordWorktreeProvenance = withProvenance(h);
+    await new IndexingOps(h.deps).run(TARGET);
+
+    expect(recordWorktreeProvenance).toHaveBeenCalledTimes(1);
+    expect(recordWorktreeProvenance).toHaveBeenCalledWith({ targetPath: TARGET, targetCollection: "code_wt" });
+    const fullIndexOrder = vi.mocked(h.deps.indexing.indexCodebase).mock.invocationCallOrder[0];
+    expect(recordWorktreeProvenance.mock.invocationCallOrder[0]).toBeGreaterThan(fullIndexOrder);
+  });
+
+  it("asks for provenance when the caller opted out of seeding", async () => {
+    const h = harness(seedsSibling);
+    const recordWorktreeProvenance = withProvenance(h);
+    await new IndexingOps(h.deps).run(TARGET, { seedFromWorktree: false });
+
+    expect(recordWorktreeProvenance).toHaveBeenCalledWith({ targetPath: TARGET, targetCollection: "code_wt" });
+  });
+
+  it("asks for no provenance on a sub-collection child's first index", async () => {
+    const h = harness(rejectsEverySibling);
+    const recordWorktreeProvenance = withProvenance(h);
+    await new IndexingOps(h.deps).run(TARGET, {
+      collectionRun: {
+        targetCollection: "code_wt__tests" as never,
+        route: { kind: "child", scope: { include: ["tests/**"], exclude: [] } },
+        registryExtras: { parent: "code_wt", childName: "tests" },
+      },
+    });
+
+    expect(recordWorktreeProvenance).not.toHaveBeenCalled();
+  });
+
+  it("asks for no provenance on a later incremental run", async () => {
+    const h = harness(rejectsEverySibling);
+    h.existing.add("code_wt");
+    const recordWorktreeProvenance = withProvenance(h);
+    await new IndexingOps(h.deps).run(TARGET);
+
+    expect(recordWorktreeProvenance).not.toHaveBeenCalled();
+  });
+});
