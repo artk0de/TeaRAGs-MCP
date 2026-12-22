@@ -10,11 +10,8 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import {
-  resolveCollection,
-  resolveSearchTargets,
-  resolveWorkingTree,
-} from "../../../../src/core/api/internal/collection-resolver.js";
+import { resolveCollection, resolveWorkingTree } from "../../../../src/core/api/internal/collection-resolver.js";
+import { resolveSearchTargets } from "../../../../src/core/api/internal/search-target-resolver.js";
 import {
   CollectionListNotSupportedError,
   InvalidParameterError,

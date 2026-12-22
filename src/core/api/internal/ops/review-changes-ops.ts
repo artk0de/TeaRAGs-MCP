@@ -39,11 +39,8 @@ import type {
   ReviewSectionResult,
 } from "../../public/dto/review.js";
 import { InvalidParameterError } from "../../public/errors.js";
-import {
-  resolveIndexedWorkingTree,
-  type DeclaredCollectionsReader,
-  type IndexExistenceCheck,
-} from "../collection-resolver.js";
+import { resolveIndexedWorkingTree, type IndexExistenceCheck } from "../collection-resolver.js";
+import type { DeclaredCollectionsReader } from "../search-target-resolver.js";
 import {
   readProductionArchitectureGraph,
   type DeclaredTestDependencyLookup,
