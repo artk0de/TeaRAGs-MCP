@@ -349,7 +349,7 @@ export interface ChildCollectionEnvResolution {
  * Identity rule: a child whose resolved `EMBEDDING_MODEL` differs from its
  * parent's inherits none of the parent's model-bound settings
  * (`EMBEDDING_MODEL_BOUND_KEYS`: endpoints with their `OLLAMA_*` spellings,
- * pooling, prefixes) — from the parent stamp, the parent config, or an ambient
+ * dimensions, pooling, prefixes) — from the parent stamp, the parent config, or an ambient
  * env serving another model. Each describes one model. Only the declaration and
  * the child's own stamp may name one; with no endpoint, the managed
  * llama-server provider pools the child's model on first embed.
