@@ -5,312 +5,72 @@ sidebar_position: 99
 
 ## [1.54.0](https://github.com/artk0de/TeaRAGs-MCP/compare/v1.53.0...v1.54.0) (2026-12-22)
 
-### ⚠ BREAKING CHANGES
+### 🔎 Search & ranking
 
-* **drift:** acknowledge_doc_sections no longer acks every section of a
-shared heading when ordinal is omitted; it refuses the whole call and lists
-the candidate ordinals. Pass ordinal from the review_docs row.
+* Federated search: `semantic_search`, `hybrid_search` and `find_symbol` search several sub-collections, every collection (`collection: "*"`), a project group, or ad-hoc lists of projects and paths in one call, with merged and de-duplicated results
+* `find_symbol` reads a file or doc from whichever sub-collection holds it, instead of answering that the path is unknown
+* `get_index_metrics` reports the stats of a single sub-collection, and the agent digest warns that a search without `collection` reads only `main`
 
-Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;
-* **ingest:** a `!` negation in .contextignore, .contextignore.local or
-.tea-rags/.contextignore no longer re-includes a file that git ignores
-(.gitignore, nested .gitignore, info/exclude, global excludes). Files under
-nested .gitignore rules are now excluded from the index.
+### 🧠 Code intelligence
 
-Why: scanner.ts is a deep-silo ingest admission point; every consumer of
-the ignore verdict must see both layers or chunker and codegraph diverge.
+* Docs that cite your code are now tracked: `get_callers` lists the docs mentioning a symbol or file, `review_changes` reports the doc mentions a diff breaks, and `prime` / `get_index_status` summarise how many docs still point at missing code — including docs held in a separate docs sub-collection
+* **Breaking:** `get_callers` no longer returns doc references by default; pass `includeDocReferences: true` to get them
+* Doc drift audit: `review_docs` lists the doc sections whose cited code changed since they were last checked, with paged results and working-tree awareness, and `acknowledge_doc_sections` marks a section as reviewed; sections never checked before are judged against git history, so old drift shows up on the first run
+* Doc drift follows more than symbols: a doc citing a directory drifts when files are added to or removed from it, a doc citing line ranges drifts when those lines change, and a doc citing a type drifts when any of its members change (***Go*** receiver methods included); `review_docs` shows what changed in each target
+* **Breaking:** `acknowledge_doc_sections` refuses a heading shared by several sections unless you pass `ordinal`, and lists the candidate ordinals instead of acknowledging all of them; take `ordinal` from the `review_docs` row
+* Projects can exclude docs from drift checks with `docDrift.ignore` globs in `.tea-rags/config.yml`, or a whole sub-collection via `tea-rags collections add|update --doc-drift-ignore`
 
-Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;
-* **mcp:** get_callers no longer returns docReferences /
-docReferencesTotal by default. Callers that read doc references from
-get_callers must pass includeDocReferences: true.
+### ⚡ Indexing & performance
 
-Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;
-* **config:** an env value (shell export before `tea-rags index-codebase`,
-or the MCP server's spawn env) no longer overrides a project's registry stamp
-for index-shaping settings unless the run rebuilds the index (`--force` /
-`forceReindex`, or the project's first index). Put per-project settings in
-`&lt;project&gt;/.tea-rags/config.yml` (`tea-rags init` writes it from the registry).
+* Managed llama-server embeddings: **TeaRAGs** installs the pinned llama-server build, downloads the model, sizes and starts a pool of instances that sleep when idle, and heals dead instances; with no embedding setup at all it picks llama-server, **Ollama** or a managed pool automatically
+* **Breaking:** `EMBEDDING_PROVIDER=llama-server` without `EMBEDDING_BASE_URL` uses `http://localhost:8080` only when it serves `EMBEDDING_MODEL`; otherwise **TeaRAGs** starts a managed pool. Set `EMBEDDING_BASE_URL` to keep a server running another model
+* **Breaking:** the **MCP** server warms only the managed pools that registered projects use; a zero-config server no longer downloads and starts a pool at startup, it provisions on the first embed (or run `tea-rags llama-server ensure`)
+* Docs sub-collections embed with granite-embedding-311m-multilingual-r2 by default, a model suited to prose rather than code
+* **Breaking:** git-ignored files are never indexed, nested `.gitignore` files are honoured, and a `!` rule in `.contextignore` can no longer re-include a file git ignores
 
-Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;
-* **bootstrap:** a zero-config MCP server no longer downloads and starts the ambient
-model's pool at startup; it provisions on the first embed, or run
-`tea-rags llama-server ensure`.
+### 🛠 CLI & workflow
 
-Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;
-* **embedding:** EMBEDDING_PROVIDER=llama-server without EMBEDDING_BASE_URL now
-uses http://localhost:8080 only when it serves EMBEDDING_MODEL; otherwise
-tea-rags starts a managed pool. Set EMBEDDING_BASE_URL to keep a server with
-another model.
+* Sub-collections: carve a project into separately indexed collections in `.tea-rags/collections.yml` (docs, agent files, plans), each with its own globs, type and embedding model; one `index-codebase` run indexes main and every sub-collection, and `get_index_status`, `list_projects`, `prime`, `clear_index`, unregister, purge and **worktree** commands all cover them
+* `tea-rags collections suggest|add|update|remove|list` proposes and edits sub-collection declarations from the CLI, keeping comments in `collections.yml` intact
+* `tea-rags projects groups` lists project groups (`--json` for scripts)
+* Per-project config lives in `&lt;project&gt;/.tea-rags/config.yml` with a `.local` overlay and its own `.tea-rags/.contextignore`; `tea-rags init` writes it from the settings the project was indexed with
+* **Breaking:** a shell or **MCP**-server env value no longer overrides a project's indexed settings unless the run rebuilds the index (`--force` / `forceReindex`, or the first index); put per-project settings in `.tea-rags/config.yml`
+* `tea-rags llama-server ensure`, `models list|pull|add|rm|usage` and `autostart enable|disable|status` manage embedding pools: warm them for one or all projects, see which model each project uses, import a local GGUF, and start pools at login
 
-Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;
+### 🧩 Agent plugin
 
-### Plugin
+* Agents route doc-drift questions to `review_docs`, and the new `doc-audit` skill walks a doc audit end to end with paging and acknowledgement guidance
+* New `collections` skill and a Collections step in the setup wizard carve a project into sub-collections; agents route searches to the right collection and use `project[]` / `path[]` lists for multi-project search
+* The **TeaRAGs** and `dinopowers` plugins ship as Qwen Code extensions
+* The `executing-plans` guard and `data-driven-generation` no longer treat your own single-author code as a risk that needs someone else's review
 
-* **plugin:** ack guidance says ordinal is required on a shared heading (lku7o) ([41581f1](https://github.com/artk0de/TeaRAGs-MCP/commit/41581f10b59b02e0ca25e0bceabe6ebcc54a27c3))
-* **plugin:** an edit to a dirty doc section shows at once in the tree view (jlt9n) ([56c3e67](https://github.com/artk0de/TeaRAGs-MCP/commit/56c3e674a1748a47bd43956aa3a6376ade96d834))
-* **plugin:** collections update, doc-audit nextOffset paging, doc drift fixes (gj9mb) ([73b775e](https://github.com/artk0de/TeaRAGs-MCP/commit/73b775e5c9e27a3b6f49552457bed3fe958db394))
-* **plugin:** doc drift routing, doc-audit skill, D5/D6 evals (ltqx3) ([3c3576b](https://github.com/artk0de/TeaRAGs-MCP/commit/3c3576bfc655002a7d58c852bc21a5333cccc714))
-* **plugin:** owner's own silo never gates the executing-plans guard or DDG (jf3y3) ([f02bc9f](https://github.com/artk0de/TeaRAGs-MCP/commit/f02bc9f6ccc22b8e2341e96ba5519c25a39c5401))
-* **plugin:** review guide names directory membership rows (bwilt) ([1ce0c49](https://github.com/artk0de/TeaRAGs-MCP/commit/1ce0c491e9c7f723dc510a3eef9f61f6b715ab77))
-* **plugin:** review guide names via "member surface" for type citers (bwilt.2) ([a5c0966](https://github.com/artk0de/TeaRAGs-MCP/commit/a5c09669f2bca86ab327da0d3fe8c44c17d5e26b))
+### 📚 Documentation
 
-### Features
+* **README:** doc drift, sub-collections, managed llama-server pools, the new CLI commands, and the plugin's 12 user-invocable workflows
+* **Docusaurus:** new doc drift page covering doc references, `review_docs`, `acknowledge_doc_sections` and the Qwen Code extensions
+* **Docusaurus:** sub-collections, the `collections` CLI, federated search and project groups
+* **Docusaurus:** managed llama-server pools, provider auto-detect, the model manager, and a guide to build an embedding GGUF and import it
+* **Docusaurus:** operations, usage, architecture and extending pages and the error-code reference refreshed against current behaviour; Kev residual resolution marked experimental
 
-* **adapters:** doc reference store, migration 070, daemon wiring (kv08a T1) ([7dd812a](https://github.com/artk0de/TeaRAGs-MCP/commit/7dd812a320959d44c47ca35d54837eca07caf27b))
-* **api:** doc reference summary in status and digest (kv08a T6) ([53e817a](https://github.com/artk0de/TeaRAGs-MCP/commit/53e817a2f593012ad483a472433a45a60d3d56b6))
-* **api:** federated search takes project or path lists as an ad-hoc group (xjw2c) ([8820e4b](https://github.com/artk0de/TeaRAGs-MCP/commit/8820e4b5cd7f2d39e960c50f339322e763fdc108))
-* **api:** get_callers docReferences block (kv08a T5) ([8886107](https://github.com/artk0de/TeaRAGs-MCP/commit/88861074770663507eaefc5c6f81143c2ba045e1)), closes [GraphFacade#readCallers](https://github.com/artk0de/GraphFacade/issues/readCallers)
-* **api:** get_index_metrics reads one sub-collection's stats (0unfu) ([132f0b4](https://github.com/artk0de/TeaRAGs-MCP/commit/132f0b4819b65ff37831389a7541f432901afb52))
-* **api:** project groups — registry section, register_group/unregister_group, list_projects (a9b3) ([eec0598](https://github.com/artk0de/TeaRAGs-MCP/commit/eec05981c2e71b191dbd3e044917c0ca4cdb30cc)), closes [ProjectRegistryOps#registerGroup](https://github.com/artk0de/ProjectRegistryOps/issues/registerGroup)
-* **api:** resolve-codegraph-residual --collection runs on a sub-collection (bp46g.10) ([9bd8bcb](https://github.com/artk0de/TeaRAGs-MCP/commit/9bd8bcb3f3ca40a0e29f8220696213f7028a1377)), closes [ExploreOps#subCollectionOf](https://github.com/artk0de/ExploreOps/issues/subCollectionOf) [IndexingOps#resolveResidual](https://github.com/artk0de/IndexingOps/issues/resolveResidual)
-* **api:** review_changes docReferences section (kv08a T4) ([6b02cb7](https://github.com/artk0de/TeaRAGs-MCP/commit/6b02cb7769393f57aea03c547a96c8fe69a6d252))
-* **api:** sub-collection addressing — child names, lists, *, group targets (a9b3) ([c90621b](https://github.com/artk0de/TeaRAGs-MCP/commit/c90621b06c63cb0f07c15a3591af8b99149e3afa))
-* **bootstrap:** MCP start warms only registered projects' managed pools, not ambient (lfs8e.8) ([e49024f](https://github.com/artk0de/TeaRAGs-MCP/commit/e49024fcf9f591a564515e869441346ca4bcfb45)), closes [LlamaServerEmbeddings#revivePeers](https://github.com/artk0de/LlamaServerEmbeddings/issues/revivePeers)
-* **bootstrap:** wire the llama-server pool dispatcher and start managed pools eagerly (lfs8e.8) ([713d651](https://github.com/artk0de/TeaRAGs-MCP/commit/713d65195f7ac2524c9120aeb6c4ab1ab2973697))
-* **cli:** collections add and update take --doc-drift-ignore ([045e019](https://github.com/artk0de/TeaRAGs-MCP/commit/045e019af4506ddd2c10c8f0d770bba6022e7e2f))
-* **cli:** llama-server autostart agent for the pool dispatcher (lfs8e.10) ([0e74ec3](https://github.com/artk0de/TeaRAGs-MCP/commit/0e74ec319a267ed256305e9f08f776002d597746))
-* **cli:** llama-server ensure warms managed pools for one or all projects (lfs8e.9) ([82f61dc](https://github.com/artk0de/TeaRAGs-MCP/commit/82f61dcd1cd0a3941a0c12550d074b50594198a9))
-* **cli:** llama-server model manager and per-project model usage (lfs8e.14) ([022b42e](https://github.com/artk0de/TeaRAGs-MCP/commit/022b42ec6261a999d6bd8d0f186cb57c3593e043))
-* **cli:** tea-rags collections suggest|add|remove|list (ghdvs) ([f018eae](https://github.com/artk0de/TeaRAGs-MCP/commit/f018eae12fe34706aa903389df238f199bf70a47)), closes [AppContext#scanProject](https://github.com/artk0de/AppContext/issues/scanProject) [ProjectIngestFactory#forPath](https://github.com/artk0de/ProjectIngestFactory/issues/forPath) [IngestFacade#scanProject](https://github.com/artk0de/IngestFacade/issues/scanProject) [CollectionsYamlEditor#add](https://github.com/artk0de/CollectionsYamlEditor/issues/add)
-* **cli:** tea-rags collections update replaces a declaration's fields ([7476fe3](https://github.com/artk0de/TeaRAGs-MCP/commit/7476fe355bc93a098d8d11442933cd813aa8c517)), closes [ProjectConfigDir#readCollections](https://github.com/artk0de/ProjectConfigDir/issues/readCollections)
-* **cli:** tea-rags projects groups lists project groups (v7yya) ([e90099b](https://github.com/artk0de/TeaRAGs-MCP/commit/e90099b720b8808aa505136b20979efe1c15b3bd))
-* **config:** collection suggester over the admitted file set (ghdvs) ([8fad683](https://github.com/artk0de/TeaRAGs-MCP/commit/8fad68353cda2a961d80aaed5858d883996f34e7))
-* **config:** comment-preserving collections.yml editor (ghdvs) ([88b652f](https://github.com/artk0de/TeaRAGs-MCP/commit/88b652f2ad24dde544ce23992b5bd178bde0f013))
-* **config:** index runs keep the stamp outside a rebuild; project config outranks both (fl2q.1.4) ([6e8afce](https://github.com/artk0de/TeaRAGs-MCP/commit/6e8afce00bbf60c3cedc05514456f51c3d7c9afc))
-* **config:** parse and validate .tea-rags/collections.yml (fl2q.2.1) ([6793c3f](https://github.com/artk0de/TeaRAGs-MCP/commit/6793c3f91e7ac1c87c3483c6b44d126db2bc17eb))
-* **config:** ProjectConfigDir reads .tea-rags/&lt;name&gt;.yml with a .local overlay (fl2q.1.1) ([be17d59](https://github.com/artk0de/TeaRAGs-MCP/commit/be17d59b3d5a4c7dc1a0d9e7245829ba48f771db))
-* **config:** registry child entries for sub-collections (fl2q.2.3) ([cb20a20](https://github.com/artk0de/TeaRAGs-MCP/commit/cb20a2007ddf721d457ce77a53ffcc0625088483))
-* **config:** run-mode precedence with a project-config layer and identity drift (fl2q.1.2) ([234927e](https://github.com/artk0de/TeaRAGs-MCP/commit/234927e5cc4af88d1babeee8db5ceb7763227846))
-* **config:** sub-collection env chain and ingest facade (fl2q.2.5) ([eaaea3c](https://github.com/artk0de/TeaRAGs-MCP/commit/eaaea3c7cbb57574385a49a97ad5255fa6dda506)), closes [ProjectIngestFactory#forCollection](https://github.com/artk0de/ProjectIngestFactory/issues/forCollection)
-* **config:** tea-rags init writes .tea-rags/ from the registry stamp (fl2q.1.6) ([ba2d934](https://github.com/artk0de/TeaRAGs-MCP/commit/ba2d9349ffab06f5777370dfe31c76814f087ac6)), closes [ProjectConfigOps#init](https://github.com/artk0de/ProjectConfigOps/issues/init)
-* **config:** unregister, purge and worktree sagas cascade to sub-collections (fl2q.2.8) ([f4c4c3e](https://github.com/artk0de/TeaRAGs-MCP/commit/f4c4c3e0ba4e1ebc1dde25c0bc62c427f2a64f03))
-* **contracts:** doc reference store and section splitter contracts (kv08a) ([0ef615e](https://github.com/artk0de/TeaRAGs-MCP/commit/0ef615e1a5e418ac48b6af8249b32fdf673be76b))
-* **contracts:** federated search targets and project group lookup (a9b3) ([ccbe136](https://github.com/artk0de/TeaRAGs-MCP/commit/ccbe13659a77d48a72fe612da4a944728f5b8c67))
-* **drift:** a new directory target is first-stamped from git history (bwilt) ([9cb41be](https://github.com/artk0de/TeaRAGs-MCP/commit/9cb41be24bb93cdb029a3e7637fcfe48a365fcd2)), closes [DocHistoricalBaseline#firstStamp](https://github.com/artk0de/DocHistoricalBaseline/issues/firstStamp) [DocHistory#lastMembershipChangeByDirectory](https://github.com/artk0de/DocHistory/issues/lastMembershipChangeByDirectory)
-* **drift:** acknowledge_doc_sections refuses an ambiguous heading without ordinal (lku7o) ([703ab31](https://github.com/artk0de/TeaRAGs-MCP/commit/703ab3114f8d3a12df9b65e46d370fe00308cbd8)), closes [DocDriftQuery#acknowledgeDocSections](https://github.com/artk0de/DocDriftQuery/issues/acknowledgeDocSections)
-* **drift:** directory doc references stamp a directory target (bwilt) ([2f74135](https://github.com/artk0de/TeaRAGs-MCP/commit/2f7413513a9c29e3b27b00181578ca8c0c45394f))
-* **drift:** directory membership hash and directory target key (bwilt) ([f3788d7](https://github.com/artk0de/TeaRAGs-MCP/commit/f3788d76f69e2f685d33a523a6f4c9979198e680))
-* **drift:** directory targets recompute on a complete file map only (bwilt) ([33679df](https://github.com/artk0de/TeaRAGs-MCP/commit/33679dff56ca8c56e0f96498f19a0b8c36818427))
-* **drift:** doc history reports the last membership change per directory (bwilt) ([5b4b492](https://github.com/artk0de/TeaRAGs-MCP/commit/5b4b492342460bdd001abe6f59a75a6a02668a7c))
-* **drift:** doc target snapshot backfill and uncited key GC (bwilt.2) ([dee2590](https://github.com/artk0de/TeaRAGs-MCP/commit/dee259046ffaf4c6ad843131331c616cd137cf24)), closes [DocTargetHashes#backfillSnapshots](https://github.com/artk0de/DocTargetHashes/issues/backfillSnapshots)
-* **drift:** doc target snapshot store, migration 075, daemon ops (bwilt.2) ([07dcf26](https://github.com/artk0de/TeaRAGs-MCP/commit/07dcf2696a4c37a6d6bcacd75985c9311fe5ad6a))
-* **drift:** let a project mark docs as ignored by doc drift (docDrift.ignore) ([6369c1a](https://github.com/artk0de/TeaRAGs-MCP/commit/6369c1ae65a6583875895c911dae708bd7b34467)), closes [ProjectConfigDir#readDocDrift](https://github.com/artk0de/ProjectConfigDir/issues/readDocDrift)
-* **drift:** line anchor parsing and covering symbols (bwilt.2) ([87124e5](https://github.com/artk0de/TeaRAGs-MCP/commit/87124e52863e74f5f3bb1b9dc5932fb7129aa3ed))
-* **drift:** member surface hash for type mentions (bwilt.2) ([e9de5cc](https://github.com/artk0de/TeaRAGs-MCP/commit/e9de5ccf9e5478e05127886e8de39b3dbe102989))
-* **drift:** review_docs and review_changes report directory targets (bwilt) ([60a82d5](https://github.com/artk0de/TeaRAGs-MCP/commit/60a82d5c18e7fd60f6291523613045220b4748cc))
-* **drift:** review_docs shows what changed in directory and surface targets (bwilt.2) ([871a108](https://github.com/artk0de/TeaRAGs-MCP/commit/871a108b2d2d7762d753e942f8241f267150f9cc))
-* **drift:** stamp a doc section's first stamp from git history ([46ffb49](https://github.com/artk0de/TeaRAGs-MCP/commit/46ffb4939454360666fda9850054f982882471a2))
-* **drift:** surface and lines doc drift target keys (bwilt.2) ([8a32f25](https://github.com/artk0de/TeaRAGs-MCP/commit/8a32f253e797a251df14bec0dbaa9cc221a3e735))
-* **drift:** surface and lines targets stamped, revision 11 (bwilt.2) ([ed93766](https://github.com/artk0de/TeaRAGs-MCP/commit/ed93766979294008df2b54aa6bf448ce07095ffe)), closes [DocTargetHashes#compute](https://github.com/artk0de/DocTargetHashes/issues/compute) [MemberSurfaceIndex#linesOf](https://github.com/artk0de/MemberSurfaceIndex/issues/linesOf)
-* **embedding:** auto-detect the embedding provider when none is configured (lfs8e.7) ([f3eb3ea](https://github.com/artk0de/TeaRAGs-MCP/commit/f3eb3ea11c4b5f36e379983cb2ec11667e4cb6e1))
-* **embedding:** granite-embedding-311m-multilingual-r2 in the catalog, default for docs collections ([fd5b535](https://github.com/artk0de/TeaRAGs-MCP/commit/fd5b535a7c2c8f6cdfed8fe9d1c6767a5d486e21)), closes [ProjectCollectionsIndexOps#runChild](https://github.com/artk0de/ProjectCollectionsIndexOps/issues/runChild)
-* **embedding:** import a local GGUF under a model reference for managed llama-server pools (egwkx) ([f305fbb](https://github.com/artk0de/TeaRAGs-MCP/commit/f305fbb8b955bf5a6f04bb1c0c456da39242ba85))
-* **embedding:** keep the managed llama-server build current (lfs8e.13) ([34df14e](https://github.com/artk0de/TeaRAGs-MCP/commit/34df14e4ae25233f5f510bea2cdcae1d837528c3)), closes [LlamaServerPools#restart](https://github.com/artk0de/LlamaServerPools/issues/restart)
-* **embedding:** llama-server bench cache and per-model pool lock (tea-rags-mcp-lfs8e.4) ([604775f](https://github.com/artk0de/TeaRAGs-MCP/commit/604775fc2fce906f9228cda1b51acfb715709f9c))
-* **embedding:** llama-server pool dispatcher ensures a running pool per model (lfs8e.5) ([60163dc](https://github.com/artk0de/TeaRAGs-MCP/commit/60163dce60d92ac926555dbb74d9300be9da0fc0)), closes [LlamaServerPoolDispatcher#ensurePool](https://github.com/artk0de/LlamaServerPoolDispatcher/issues/ensurePool)
-* **embedding:** managed llama-server mode resolves endpoints from the pool dispatcher (lfs8e.6) ([c08a60d](https://github.com/artk0de/TeaRAGs-MCP/commit/c08a60d044d683c934ca4de21a834f6dbd912882)), closes [EmbeddingEndpointPool#replacePeers](https://github.com/artk0de/EmbeddingEndpointPool/issues/replacePeers)
-* **embedding:** pool launch args sleep when idle and start from provisioned GGUF (lfs8e.2) ([8eb2012](https://github.com/artk0de/TeaRAGs-MCP/commit/8eb20122ebcdff7347c6db767b6c4d18e74b640b))
-* **embedding:** provision llama-server binary and GGUF for a model reference (lfs8e.3) ([6ead2e1](https://github.com/artk0de/TeaRAGs-MCP/commit/6ead2e1f0f8f71a4b424345e0c11d71be579534d))
-* **explore:** federated RRF merge, dedup and type pruning (a9b3) ([6339ab8](https://github.com/artk0de/TeaRAGs-MCP/commit/6339ab8be6e36f4c9945a0437eebda913b3eedc1))
-* **explore:** federated search over sub-collections and groups (a9b3) ([1ba57d6](https://github.com/artk0de/TeaRAGs-MCP/commit/1ba57d6f281f657407285947665bc6b03c70cfb9)), closes [ExploreOps#impliesProductionFilter](https://github.com/artk0de/ExploreOps/issues/impliesProductionFilter)
-* **harness:** Qwen Code extension packages, generator and eval record (kau8w) ([bf3766b](https://github.com/artk0de/TeaRAGs-MCP/commit/bf3766b4908d3e27d84a9e468d6083e07024a64a))
-* **ingest:** .tea-rags/.contextignore layer outranks root ignore files (fl2q.1.3) ([6828aec](https://github.com/artk0de/TeaRAGs-MCP/commit/6828aec9a3965194ec3b1d6f86a6ce7eeac31838)), closes [FileScanner#loadIgnorePatterns](https://github.com/artk0de/FileScanner/issues/loadIgnorePatterns)
-* **ingest:** collection route matcher and routing fingerprint (fl2q.2.2) ([4a55beb](https://github.com/artk0de/TeaRAGs-MCP/commit/4a55beb9a4c94eb00fb8cf60e4ead6465508bad7))
-* **ingest:** index runs take a collection route and target (fl2q.2.4) ([f91e9ec](https://github.com/artk0de/TeaRAGs-MCP/commit/f91e9ecc7eefb7a54cc7db2637880aef2027d4b0)), closes [FileScanner#accepts](https://github.com/artk0de/FileScanner/issues/accepts) [FileScanner#admissionDigest](https://github.com/artk0de/FileScanner/issues/admissionDigest)
-* **ingest:** one project run indexes main and every sub-collection (fl2q.2.7) ([278b8fc](https://github.com/artk0de/TeaRAGs-MCP/commit/278b8fc2193b0187ab418f92cd00217fc119120c))
-* **mcp:** agent digest tells a search without collection reads main only (1gc6b) ([0c55a97](https://github.com/artk0de/TeaRAGs-MCP/commit/0c55a97d103f0df29e0074811d60fc6438a42a43))
-* **mcp:** collection catalog in list_projects, prime and get_index_status (fl2q.2.9) ([5ce871a](https://github.com/artk0de/TeaRAGs-MCP/commit/5ce871a9a3bc067676b17d81c19790f8c4f0aadb)), closes [IngestFacade#admissionDigest](https://github.com/artk0de/IngestFacade/issues/admissionDigest)
-* **mcp:** collection lists on index_codebase and get_index_status (a9b3) ([f406463](https://github.com/artk0de/TeaRAGs-MCP/commit/f40646347cff368738611d980e9a79ab29852db8))
-* **mcp:** get_callers returns doc references only with includeDocReferences (fljqi) ([3b296d9](https://github.com/artk0de/TeaRAGs-MCP/commit/3b296d9cbbcfde2dde211b2f0b1279f8f31be84e)), closes [GraphFacade#readCallers](https://github.com/artk0de/GraphFacade/issues/readCallers)
-* **mcp:** index_codebase and index-codebase take a sub-collection name (fl2q.2.10) ([d255eb3](https://github.com/artk0de/TeaRAGs-MCP/commit/d255eb370e2679a563e93f10817b5588d4586d1a))
-* **mcp:** review_docs and acknowledge_doc_sections — doc drift audit (ltqx3) ([32340ce](https://github.com/artk0de/TeaRAGs-MCP/commit/32340ce8bea97a64de8f7d468a9c06c9a8701471)), closes [SubCollectionGraphOps#explainMissingGraph](https://github.com/artk0de/SubCollectionGraphOps/issues/explainMissingGraph)
-* **plugins:** tea-rags:collections skill + wizard Collections step (ghdvs) ([496de4c](https://github.com/artk0de/TeaRAGs-MCP/commit/496de4c7610246d787b408aa20d8930c3069cfe7))
-* **scripts:** upstream issue upsert supersedes an issue with older versions (kle2m) ([9b19639](https://github.com/artk0de/TeaRAGs-MCP/commit/9b19639781de5776f18b77f60642518acda58d87))
-* **scripts:** upstream watcher tracks the rustc_plugin crate on crates.io (kle2m) ([4015f88](https://github.com/artk0de/TeaRAGs-MCP/commit/4015f88072fcf71fe614552f49649b78eb8870ca))
-* **scripts:** weekly upstream-version report for pinned external dependencies (kle2m) ([8577364](https://github.com/artk0de/TeaRAGs-MCP/commit/8577364604eb71e209cbaf60bd14a6235571fa20))
-* **signals:** top-dir stats and collection catalog formatters (fl2q.2.6) ([d45a81a](https://github.com/artk0de/TeaRAGs-MCP/commit/d45a81ab1617282a34f03fbbf89408ddf236fe50)), closes [StatsCache#load](https://github.com/artk0de/StatsCache/issues/load)
-* **trajectory:** doc drift storage — section target stamps and target hashes (ltqx3) ([a678b34](https://github.com/artk0de/TeaRAGs-MCP/commit/a678b344cf254de89f40cbe74fc60877bf595f3c))
-* **trajectory:** doc reference completion hook (kv08a T3) ([8abdcfd](https://github.com/artk0de/TeaRAGs-MCP/commit/8abdcfdff8dffcd81e8c1f0dfa820175e3020c90))
-* **trajectory:** doc reference extraction, resolution and acceptance core (kv08a T2) ([c76d6a5](https://github.com/artk0de/TeaRAGs-MCP/commit/c76d6a5f0e1f2fe0f6943d04ed0a562ff685b6b7))
-* **trajectory:** doc references cover docs sub-collections (u7z8h) ([d13ee0f](https://github.com/artk0de/TeaRAGs-MCP/commit/d13ee0fc7cee6a6214cbcb8a70abd57a496a52b2)), closes [ProjectCollectionsIndexOps#runMain](https://github.com/artk0de/ProjectCollectionsIndexOps/issues/runMain)
-* **trajectory:** doc sections stamp cited target bodies (ltqx3) ([1e65435](https://github.com/artk0de/TeaRAGs-MCP/commit/1e65435f8babf92778b80e056bcd427c32d1fd73))
+### 🩹 Fixes
 
-### Improvements
+* `worktree list` and `worktree remove` now see every **worktree** index, seeded or not, and a fresh **worktree** clone no longer reports that its routing changed
+* `doctor --footprints --fix` no longer marks the migration-scope collections of registered projects for deletion
+* `review_changes` judges architecture changes against the merge-base and the post-diff dependency graph, ending false introduced and resolved findings
+* ***Markdown*** headings containing inline code keep that text, so sibling headings no longer collide in search results
+* Oversized test setup chunks that get split report correct line ranges
+* A project's ignore file can re-include paths excluded by the default ignore patterns
+* The CLI prints errors as a message and hint instead of a usage block and stack trace, and a broken project setting no longer stops `call` from running
+* Codegraph phase timings reach the pipeline log under `DEBUG=1`
+* A completed first index no longer leaves an empty resume directory behind
 
-* **api:** docs collections declare CODEGRAPH_ENABLED=false by default (bp46g.11) ([c568ec0](https://github.com/artk0de/TeaRAGs-MCP/commit/c568ec09e0aa99c0f3a87f25fd93bb5aec9d8be9))
-* **api:** graph answers flag code/tests sibling sub-collections as a lower bound (bp46g.12) ([17c3617](https://github.com/artk0de/TeaRAGs-MCP/commit/17c3617fbc4d3377aa721d977f11ab6bb06f3b15))
-* **api:** graph empty answers name the sub-collection holding the target (bp46g.3) ([eed6f60](https://github.com/artk0de/TeaRAGs-MCP/commit/eed6f60cd9f9919d328f7180778032ca828d42b5))
-* **api:** index status shows an unparseable collection embedding stamp (csprg) ([7c0ad28](https://github.com/artk0de/TeaRAGs-MCP/commit/7c0ad28faea14c413d433cd88d48c506ab210288))
-* **api:** trace_path flags code/tests sibling sub-collections as a lower bound (bp46g.12) ([e5f317a](https://github.com/artk0de/TeaRAGs-MCP/commit/e5f317a45cc7afca849827284904f497d5f27b6f))
-* **drift:** broken doc references require a path once tracked in git (ze483) ([0cdfcec](https://github.com/artk0de/TeaRAGs-MCP/commit/0cdfcec36e0f20c5962437bb66cc0e35123820d5)), closes [DocHistory#lastCommitByPath](https://github.com/artk0de/DocHistory/issues/lastCommitByPath)
-* **drift:** doc reference revision 8 stamps directory targets (bwilt) ([e8ac029](https://github.com/artk0de/TeaRAGs-MCP/commit/e8ac029cc5bf00765621b3f27ffa7d1a428ad883))
-* **drift:** private members leave the member surface (lfj89) ([c740f20](https://github.com/artk0de/TeaRAGs-MCP/commit/c740f207753aeb02539d5ee523f890bbf382a177)), closes [#field](https://github.com/artk0de/TeaRAGs-MCP/issues/field) [DocTargetHashes#refreshSurfaceKeys](https://github.com/artk0de/DocTargetHashes/issues/refreshSurfaceKeys)
-* **drift:** review_changes lists type citers on member surface changes (bwilt.2) ([35d83f4](https://github.com/artk0de/TeaRAGs-MCP/commit/35d83f42c4e1361bdde695ef5a38505e5964b6bd)), closes [Class#method](https://github.com/artk0de/Class/issues/method) [ReviewChangesOps#reviewOwningCollections](https://github.com/artk0de/ReviewChangesOps/issues/reviewOwningCollections)
-* **drift:** review_docs in a tree treats an edited section as pending (jlt9n) ([b0e64dc](https://github.com/artk0de/TeaRAGs-MCP/commit/b0e64dc60781bf17bd3875e9221525907fb53fe0))
-* **ingest:** a failed completion hook surfaces in the run outcome (n6n3c) ([548cc40](https://github.com/artk0de/TeaRAGs-MCP/commit/548cc40fb6e5a3ac12aefd5cdf8e1ef8aaec1188)), closes [EnrichmentCoordinator#completeCollectionOf](https://github.com/artk0de/EnrichmentCoordinator/issues/completeCollectionOf) [EnrichmentMarkerStore#markCollectionCompletionDegraded](https://github.com/artk0de/EnrichmentMarkerStore/issues/markCollectionCompletionDegraded)
-* **mcp:** compress docs-citing routing row, raise Codex core cap (kv08a) ([2b98896](https://github.com/artk0de/TeaRAGs-MCP/commit/2b9889637afb4643726ba5d22e1d5557476e1246))
-* **mcp:** route "which docs mention X" to get_callers docReferences (kv08a) ([b8b76ec](https://github.com/artk0de/TeaRAGs-MCP/commit/b8b76ec090345ff371a48314da5dcf2405d026ad))
-* **plugins:** collections skill indexes once without --collection (ghdvs) ([177e08f](https://github.com/artk0de/TeaRAGs-MCP/commit/177e08fbcfcf63c28f7fe3f339deda307b7eabb7))
-* **trajectory:** doc reference revision 5 stamps existing docs once (ltqx3) ([7c78651](https://github.com/artk0de/TeaRAGs-MCP/commit/7c786518330b82f533ea31b470f554ad6307af33))
+### 🔧 Environment Variables
 
-### Bug Fixes
-
-* **api:** a path list takes one project as the index of every tree (xjw2c) ([6cb24cc](https://github.com/artk0de/TeaRAGs-MCP/commit/6cb24cc1c65157d39817c70f8ea2bb74d7da2886))
-* **api:** ambient working tree treats group as explicit addressing (a9b3) ([b130fad](https://github.com/artk0de/TeaRAGs-MCP/commit/b130fad4b9b69f8d41cd65a3e366b58fe9fcb577))
-* **api:** clear_index cascades to the project's sub-collections (bp46g.6) ([c690813](https://github.com/artk0de/TeaRAGs-MCP/commit/c690813bef5848d9c09935cdcb10db50ecff1cff)), closes [IndexingOps#clear](https://github.com/artk0de/IndexingOps/issues/clear)
-* **api:** collection family of a linked worktree resolves through the working tree (duzh1) ([8b2e111](https://github.com/artk0de/TeaRAGs-MCP/commit/8b2e111df66b41b607f22bbfa5639383b53b1f9e))
-* **api:** docs sub-collection read and review paths (8q6st) ([7d21adb](https://github.com/artk0de/TeaRAGs-MCP/commit/7d21adb29bdf30b5b5bf3f3a185429e24565e696))
-* **api:** docs-only collection run refreshes the parent's doc references (j4osh) ([cac3e47](https://github.com/artk0de/TeaRAGs-MCP/commit/cac3e47651dd8af6b026d80b2cfcbab3fc46035c)), closes [ProjectCollectionsIndexOps#run](https://github.com/artk0de/ProjectCollectionsIndexOps/issues/run) [ParallelFileSynchronizer#getSnapshotFileHashes](https://github.com/artk0de/ParallelFileSynchronizer/issues/getSnapshotFileHashes) [EnrichmentCoordinator#runStoredCollectionCompletion](https://github.com/artk0de/EnrichmentCoordinator/issues/runStoredCollectionCompletion)
-* **api:** federated * skips orphan sub-collections, named orphans flag rows (bp46g.7) ([ce7b720](https://github.com/artk0de/TeaRAGs-MCP/commit/ce7b7201e07349d90a20eb983c1874838f4063f7)), closes [ProjectConfigDir#readCollections](https://github.com/artk0de/ProjectConfigDir/issues/readCollections)
-* **api:** get_index_status reports a linked worktree's sub-collections (gigc2) ([7e72238](https://github.com/artk0de/TeaRAGs-MCP/commit/7e722381c3d104c5207d460c44d1cb5e9d9fbfce)), closes [ProjectCollectionsStatusOps#statusOf](https://github.com/artk0de/ProjectCollectionsStatusOps/issues/statusOf)
-* **api:** get_index_status reports a named sub-collection's own index (k40h7) ([0983480](https://github.com/artk0de/TeaRAGs-MCP/commit/09834801b51b7ae2ef901fa03c64558fba2f6bb0)), closes [ExploreOps#subCollectionOf](https://github.com/artk0de/ExploreOps/issues/subCollectionOf)
-* **api:** index status probes the collection's own embedding provider (ay678) ([acb24d8](https://github.com/artk0de/TeaRAGs-MCP/commit/acb24d860355b710c2dc1e36d1062f52b3daadf1)), closes [IndexingOps#getStatus](https://github.com/artk0de/IndexingOps/issues/getStatus) [RegistryCollectionEmbeddingsResolver#forCollection](https://github.com/artk0de/RegistryCollectionEmbeddingsResolver/issues/forCollection)
-* **api:** one orphan answer per addressed tree; raw names pass unsettled paths (duzh1) ([bc5b53d](https://github.com/artk0de/TeaRAGs-MCP/commit/bc5b53d5ff0078b280301752e1a2943a98580481)), closes [CollectionFamily#root](https://github.com/artk0de/CollectionFamily/issues/root) [WorkingTreeOverlay#measure](https://github.com/artk0de/WorkingTreeOverlay/issues/measure)
-* **api:** review change block judges its base at the merge-base, not the index (8ieb8) ([1311979](https://github.com/artk0de/TeaRAGs-MCP/commit/1311979580ba126b78a36b37bd3c806c580c9d2b))
-* **api:** review docReferences ignores mentions the index resolved (kv08a T8) ([d48b8e5](https://github.com/artk0de/TeaRAGs-MCP/commit/d48b8e5c7c9d39926090be8dc42ba9dd7c621693)), closes [CodegraphDocReferenceStore#docReferenceEdgesOf](https://github.com/artk0de/CodegraphDocReferenceStore/issues/docReferenceEdgesOf)
-* **api:** review_changes judges each changed file against its own collection (bp46g.1) ([a61fae1](https://github.com/artk0de/TeaRAGs-MCP/commit/a61fae1d8f5372a7c2660271c041a01f74420f90))
-* **api:** review_changes keeps split classes and nested functions present (mn0tv) ([8c15ebe](https://github.com/artk0de/TeaRAGs-MCP/commit/8c15ebef0718899458967bdd5a6f97bcdca175ef)), closes [ReviewChangesOps#requestedProviders](https://github.com/artk0de/ReviewChangesOps/issues/requestedProviders)
-* **api:** stableDependencies diff judges post-diff fans, not the index's (umliz) ([461c31d](https://github.com/artk0de/TeaRAGs-MCP/commit/461c31d27773024227880542bf4d3b1eee344f8d))
-* **bootstrap:** auto-detect the embedding provider for registry projects leaving it unset (lfs8e.8) ([34dff84](https://github.com/artk0de/TeaRAGs-MCP/commit/34dff848e9d7a933e5c18681da30a5dd8c63c892))
-* **bootstrap:** main's working-tree route keeps an orphan child's files (8pozk) ([0be7c8f](https://github.com/artk0de/TeaRAGs-MCP/commit/0be7c8f9a8efcc09151ece6c9ddaf2ca79f9acd6))
-* **bootstrap:** start managed llama-server pools eagerly only in the MCP server, not one-shot CLI ([0966b50](https://github.com/artk0de/TeaRAGs-MCP/commit/0966b50c88305e2d2dcdf2f875790a2c4182339d))
-* **chunker:** a split setup chunk's parts span the rows they hold (tea-rags-mcp-adt4d) ([7b5a8e3](https://github.com/artk0de/TeaRAGs-MCP/commit/7b5a8e34b7772079c6a534b894a6e670ea4a7a0a))
-* **chunker:** markdown heading text keeps inline code (7m6lf) ([091a45e](https://github.com/artk0de/TeaRAGs-MCP/commit/091a45ef8efca56e6d34a1f56c60339f446df759)), closes [MarkdownChunker#extractText](https://github.com/artk0de/MarkdownChunker/issues/extractText)
-* **cli:** a broken target stamp no longer kills call; config errors name the field (ov19c) ([498d841](https://github.com/artk0de/TeaRAGs-MCP/commit/498d8417dbe1b5af0708c668830445627aa0ca77))
-* **cli:** print typed errors as message and hint instead of usage and a stack trace ([46ed988](https://github.com/artk0de/TeaRAGs-MCP/commit/46ed9888a44703151f71c2c4db61e6db9596c32d))
-* **config:** main is an entry of the collections map, not a top-level key (fl2q.2.1) ([a32c22d](https://github.com/artk0de/TeaRAGs-MCP/commit/a32c22dcdcf7c721daa1dbef4bc9ec3ca8cc0160))
-* **drift:** address a sub-collection child as parent project plus --collection (glhrl) ([d4fae14](https://github.com/artk0de/TeaRAGs-MCP/commit/d4fae140d92523f080ec18fbd687b6b71cf94c7f))
-* **drift:** an ambiguous member owner narrows to the definition declaring it (n2qwk) ([b44f4c4](https://github.com/artk0de/TeaRAGs-MCP/commit/b44f4c4bdd22d7ca9acaff150b87a7bec0009ecd))
-* **drift:** doc history lists working-tree changes on a scratch index ([c0ba651](https://github.com/artk0de/TeaRAGs-MCP/commit/c0ba651b129157e7f09b4ebd9b0f564b9f2cd6af))
-* **drift:** doc mentions of interface members resolve to the owning type (n2qwk) ([0a3452f](https://github.com/artk0de/TeaRAGs-MCP/commit/0a3452ff8deb65a0b98be5d4e5c343f23a9a3d83)), closes [DocReferenceResolver#declaresMember](https://github.com/artk0de/DocReferenceResolver/issues/declaresMember)
-* **drift:** doc rows carry the section ordinal; acks stamp the tree's hash (lg9o5, 31pvm) ([699e13c](https://github.com/artk0de/TeaRAGs-MCP/commit/699e13cabc3f10f4f3f9326aa2b07813a9a6905e))
-* **drift:** footprint census keeps a registered owner's _migrations companion (2ji26) ([5846181](https://github.com/artk0de/TeaRAGs-MCP/commit/58461814dde9860400e59238b722c0466672cd6c)), closes [CollectionFootprintPurger#purge](https://github.com/artk0de/CollectionFootprintPurger/issues/purge)
-* **drift:** Go receiver methods join their type's member surface (bwilt.2) ([ca48bea](https://github.com/artk0de/TeaRAGs-MCP/commit/ca48beae5b56d8ad86f3414b49b33fb3287b9403)), closes [T#Run](https://github.com/artk0de/T/issues/Run)
-* **drift:** index-time doc targets read linguist-generated files at HEAD (yvicp) ([b5a845f](https://github.com/artk0de/TeaRAGs-MCP/commit/b5a845f99f030606ae17cd8e4329d2e9dd00802e))
-* **drift:** keep a container whose gap lines a line anchor covers (bwilt.2) ([390bf1e](https://github.com/artk0de/TeaRAGs-MCP/commit/390bf1e830a595034e59aaae512c74aa954f460a))
-* **drift:** review_changes directory lookup covers renames (bwilt) ([bfe4169](https://github.com/artk0de/TeaRAGs-MCP/commit/bfe416984086ecb40b4104de99f1f0528f201e72))
-* **drift:** review_changes doc references judge inline paths by git history too (ze483) ([128f716](https://github.com/artk0de/TeaRAGs-MCP/commit/128f7161c7d45d6a8f2fb503193e3f67bd9a2ff4))
-* **drift:** review_docs in a working tree reads tree hashes for its delta (6yrab) ([e358872](https://github.com/artk0de/TeaRAGs-MCP/commit/e3588728c12698f7e0d29eaa30cc402ba1b1c2d7)), closes [DocDriftQuery#reviewDocs](https://github.com/artk0de/DocDriftQuery/issues/reviewDocs) [#0](https://github.com/artk0de/TeaRAGs-MCP/issues/0)
-* **drift:** review_docs marks budget-trimmed pages truncated and pages without gaps ([f655ebb](https://github.com/artk0de/TeaRAGs-MCP/commit/f655ebb6f5bbd0de104feab012710ddb34bf9b3c))
-* **drift:** review_docs section range matches directory targets (bwilt) ([3ede14f](https://github.com/artk0de/TeaRAGs-MCP/commit/3ede14fce20b2b326ba458c5c1fe21f5586606d3))
-* **drift:** the daemon client forwards an ack's working-tree hashes (31pvm) ([28f493f](https://github.com/artk0de/TeaRAGs-MCP/commit/28f493faba6b0077684e396b29af2e248d5f8140)), closes [DaemonGraphDbClient#acknowledgeDocSections](https://github.com/artk0de/DaemonGraphDbClient/issues/acknowledgeDocSections)
-* **drift:** tree re-extraction agrees with the index on broken links (qlyqw) ([1d9e725](https://github.com/artk0de/TeaRAGs-MCP/commit/1d9e7251997a6ce32cd876e4704d102f76f12427)), closes [ReviewChangesOps#reviewOwningCollections](https://github.com/artk0de/ReviewChangesOps/issues/reviewOwningCollections)
-* **drift:** working-tree doc targets skip linguist-generated files (rjoki) ([0cf7021](https://github.com/artk0de/TeaRAGs-MCP/commit/0cf70219d9941554383de7bbebdd53ea05c2f302))
-* **embedding:** a cached Ollama GGUF provisions without the registry (a36zg) ([f3a2336](https://github.com/artk0de/TeaRAGs-MCP/commit/f3a2336ed739d87203ead8b07596d90408b39bbc)), closes [LlamaServerPoolProvisioner#provisionGguf](https://github.com/artk0de/LlamaServerPoolProvisioner/issues/provisionGguf)
-* **embedding:** a local import of a catalog id keeps the catalog window (egwkx) ([58b8353](https://github.com/artk0de/TeaRAGs-MCP/commit/58b8353abfa0cbbe26a5e0a2defa3e1ab523418d))
-* **embedding:** explicit managed llama-server marker beats an ambient endpoint (t1f10) ([822c8ee](https://github.com/artk0de/TeaRAGs-MCP/commit/822c8ee96f4cc4dcc6d0b8d0c0c9cb53cc83e278))
-* **embedding:** LLAMA_SERVER_MANAGED precedence — composed env, stamp-owned marker (irq65) ([8c6ddaf](https://github.com/artk0de/TeaRAGs-MCP/commit/8c6ddafdd1a9f6be168b8c27638fa3a543d7a1ae)), closes [ProjectRegistryOps#editEnv](https://github.com/artk0de/ProjectRegistryOps/issues/editEnv)
-* **embedding:** managed llama-server pool endpoints are never persisted as the base URL (lfs8e.16) ([5327862](https://github.com/artk0de/TeaRAGs-MCP/commit/5327862e7f397428d3f077bc32390c960e12a50d)), closes [LlamaServerEmbeddings#adoptManagedEndpoints](https://github.com/artk0de/LlamaServerEmbeddings/issues/adoptManagedEndpoints) [BaseIndexingPipeline#recordRegistryEntry](https://github.com/artk0de/BaseIndexingPipeline/issues/recordRegistryEntry) [ProjectRegistryOps#tryEnrichFromQdrant](https://github.com/artk0de/ProjectRegistryOps/issues/tryEnrichFromQdrant) [EmbeddingProvider#getPrimaryBaseUrl](https://github.com/artk0de/EmbeddingProvider/issues/getPrimaryBaseUrl)
-* **embedding:** managed pool restarts its dead instances while peers still answer (yu6le) ([5a1fe0d](https://github.com/artk0de/TeaRAGs-MCP/commit/5a1fe0d2481f621f211270de85b2295d036399b1)), closes [LlamaServerPoolDispatcher#ensureUnshared](https://github.com/artk0de/LlamaServerPoolDispatcher/issues/ensureUnshared)
-* **embedding:** managed read path waits out a short pool phase instead of failing at once (lfs8e.15) ([ceba9bf](https://github.com/artk0de/TeaRAGs-MCP/commit/ceba9bf7808241a10305b6843b656c51c9a8d5f9)), closes [LlamaServerEmbeddings#awaitManagedEndpoints](https://github.com/artk0de/LlamaServerEmbeddings/issues/awaitManagedEndpoints)
-* **embedding:** surface stamp errors, re-probe auto-detect, evict stale bindings (qveqf) ([452e015](https://github.com/artk0de/TeaRAGs-MCP/commit/452e015512fc683cdfdd41dadb0e6231264e0cca))
-* **explore:** a contains drill keeps only the hits its collection's route admits (vuv1h) ([02f4816](https://github.com/artk0de/TeaRAGs-MCP/commit/02f4816b24fc0fc1a813a87d863bb44191694181))
-* **explore:** a federated contains answer sums every target's hits (xjw2c) ([513da14](https://github.com/artk0de/TeaRAGs-MCP/commit/513da14469fda32d0bd36782691339874e80cac3))
-* **explore:** find_symbol reads route to the sub-collection that owns the address ([442d3c8](https://github.com/artk0de/TeaRAGs-MCP/commit/442d3c8b820435c70c50ff9fd8e3d2b2f180389b))
-* **explore:** route the working-tree delta after the shared per-tree read (a9b3) ([35f515b](https://github.com/artk0de/TeaRAGs-MCP/commit/35f515bf919e7a53b190b8539696bf5aad872400))
-* **explore:** type pruning never skips main (a9b3) ([04f196d](https://github.com/artk0de/TeaRAGs-MCP/commit/04f196db91469769002c5b896e80a348e42de0aa))
-* **explore:** working-tree overlay honours sub-collection routes (a9b3) ([356c58f](https://github.com/artk0de/TeaRAGs-MCP/commit/356c58fd97e14006d74ab60f2042f269c30d5e76))
-* **factory:** a facade built for an env with codegraph off gets no codegraph (fl2q.2.12) ([4964eea](https://github.com/artk0de/TeaRAGs-MCP/commit/4964eea7307a5dd06604303593e5fc7d992cd206))
-* **ingest:** a completed first index leaves no &lt;alias&gt;.resume behind (x25us) ([42f1138](https://github.com/artk0de/TeaRAGs-MCP/commit/42f11380aa07b09a8b6872fbaf9a171e62506104)), closes [FirstIndexResumeStore#discard](https://github.com/artk0de/FirstIndexResumeStore/issues/discard) [SnapshotArtifact#remove](https://github.com/artk0de/SnapshotArtifact/issues/remove)
-* **ingest:** a sub-collection's identity drift reaches the index result, status and prime (bp46g.2) ([27e7b41](https://github.com/artk0de/TeaRAGs-MCP/commit/27e7b4104a88b46bb795b0827b9549ee95a80fce)), closes [ProjectIngestFactory#forCollection](https://github.com/artk0de/ProjectIngestFactory/issues/forCollection)
-* **ingest:** a worker dispatch without paths refuses instead of walking past the git floor ([ccf1b8d](https://github.com/artk0de/TeaRAGs-MCP/commit/ccf1b8d68054735b2bfaff1d93fd6739fbe7aee6))
-* **ingest:** git-ignored files are never indexed; nested .gitignore honoured ([7fd1a63](https://github.com/artk0de/TeaRAGs-MCP/commit/7fd1a63213eb4d56bfd62b6408cacd42fd8b84bf)), closes [FileScanner#getIgnoreFilter](https://github.com/artk0de/FileScanner/issues/getIgnoreFilter) [CodegraphFileExtractor#discover](https://github.com/artk0de/CodegraphFileExtractor/issues/discover)
-* **ingest:** project ignore files can re-include the default ignore patterns ([900cdb5](https://github.com/artk0de/TeaRAGs-MCP/commit/900cdb51d98f075a49542b6abc66b2d3ed37bd3e)), closes [FileScanner#loadIgnorePatterns](https://github.com/artk0de/FileScanner/issues/loadIgnorePatterns)
-* **ingest:** project-wide --force-enrichments skips sub-collections without the provider (y7swm) ([24d7396](https://github.com/artk0de/TeaRAGs-MCP/commit/24d739669ca2f09ced9dec7ce263de858a4ecbc6))
-* **ingest:** sub-collection outcome reports the collection's total chunks (fl2q.2.12) ([66f5541](https://github.com/artk0de/TeaRAGs-MCP/commit/66f554148bde61a1b980df0a4c55bd4942bf87ce))
-* **ingest:** sub-collection project scan admits by the project's own env (fl2q.2.7) ([0646054](https://github.com/artk0de/TeaRAGs-MCP/commit/06460546eaf10f7510bb3649c7b1ca16e44aba6f)), closes [BaseIndexingPipeline#scanProject](https://github.com/artk0de/BaseIndexingPipeline/issues/scanProject)
-* **mcp:** acknowledge_doc_sections schema names review_changes rows as a source (eok90) ([4fb2630](https://github.com/artk0de/TeaRAGs-MCP/commit/4fb263089f00045a5acca1107363f6bca38a2002))
-* **mcp:** codegraph tools refuse an address list with the single-collection message (bp46g.4) ([77c2d92](https://github.com/artk0de/TeaRAGs-MCP/commit/77c2d9203ad685a76d58f13e89e4a37283a7f33d))
-* **mcp:** digest collection hint covers code-type children and graph tools (bp46g.5) ([a8711cc](https://github.com/artk0de/TeaRAGs-MCP/commit/a8711cc08f41e2fa3b4396c1c2d909619cca501f))
-* **mcp:** prime and digest report orphan sub-collections and routing changes (bp46g.8) ([be92047](https://github.com/artk0de/TeaRAGs-MCP/commit/be92047d14eacfa8a24c1678d00d30e96d3b1246))
-* **mcp:** review_docs includeArchive hint names every archive glob (gj9mb) ([28a29f0](https://github.com/artk0de/TeaRAGs-MCP/commit/28a29f09130a91ce07a0d007a0681ed78d067f38))
-* **migration:** drop the legacy doc-edge indexes the pre-edit 070 left behind (4o7k9) ([d86e39c](https://github.com/artk0de/TeaRAGs-MCP/commit/d86e39c72959b5d234e328eaa0045e28d3a74670))
-* **scripts:** doc-surface-replay refuses a shallow clone and an empty measurement (0czjr) ([9cbab4e](https://github.com/artk0de/TeaRAGs-MCP/commit/9cbab4e56546fb25f71744e6a97d8662fcfd76e4))
-* **scripts:** replay oracle strips end and ; from an empty Ruby body (rzsv8) ([91b7125](https://github.com/artk0de/TeaRAGs-MCP/commit/91b7125239fe1b07b2206b8ba3104816619c6862))
-* **scripts:** upstream watcher reads llama.cpp's newest b&lt;N&gt; build, not semver latest (kle2m) ([f131439](https://github.com/artk0de/TeaRAGs-MCP/commit/f1314396b67be8e6693351b160261dc562925b5a))
-* **trajectory:** codegraph PHASE records reach the pipeline log (msbg7) ([70c3c2a](https://github.com/artk0de/TeaRAGs-MCP/commit/70c3c2a8b147469339f9c36d8a606925857b2b9d)), closes [DebugLogger#exportSession](https://github.com/artk0de/DebugLogger/issues/exportSession) [#adoptSession](https://github.com/artk0de/TeaRAGs-MCP/issues/adoptSession)
-* **trajectory:** doc reference broken-detection precision (kv08a T7) ([e3193a5](https://github.com/artk0de/TeaRAGs-MCP/commit/e3193a52e60e4f64f44831f07ef0b45545ca87a0)), closes [SymbolMentionIndex#containerResolves](https://github.com/artk0de/SymbolMentionIndex/issues/containerResolves)
-* **trajectory:** doc reference precision — tags, fences, outside-root, comments, tiny docs (ac9l0) ([e13640f](https://github.com/artk0de/TeaRAGs-MCP/commit/e13640fb0f5343323cd84c51a4d9a255dc454a12))
-* **trajectory:** doc reference short-name precision (bbkic) ([6088023](https://github.com/artk0de/TeaRAGs-MCP/commit/608802334c06ee457d46b7a76c0f183138549038))
-* **trajectory:** doc references — symbol fingerprint, incremental deletion, unreadable docs (onfsj) ([2db349b](https://github.com/artk0de/TeaRAGs-MCP/commit/2db349b14d78923b7a5e287e81dc4b58b8fb3180))
-* **trajectory:** doc references resolve site routes and ancestor paths, ignore example paths ([1d179bf](https://github.com/artk0de/TeaRAGs-MCP/commit/1d179bfc5d5634e9b9b4660ab5ee110803e2c472))
-* **worktree:** a clone inherits its source's routing, file-count and git stamps (wusnw) ([47b2e54](https://github.com/artk0de/TeaRAGs-MCP/commit/47b2e54a4a67c76bef770214c1476fac6a635ee4)), closes [WorktreeProvisioner#create](https://github.com/artk0de/WorktreeProvisioner/issues/create) [#recordChildClone](https://github.com/artk0de/TeaRAGs-MCP/issues/recordChildClone)
-* **worktree:** a seeded first index is a worktree index that worktree remove tears down (qc6y6) ([371201e](https://github.com/artk0de/TeaRAGs-MCP/commit/371201e8f0af508852beb008b358f43c1839ca0d)), closes [WorktreeSeedOps#recordWorktreeProvenance](https://github.com/artk0de/WorktreeSeedOps/issues/recordWorktreeProvenance) [WorktreeProvisioner#remove](https://github.com/artk0de/WorktreeProvisioner/issues/remove)
-* **worktree:** an unseeded first index of a linked worktree is a worktree index (npjz5) ([d706c64](https://github.com/artk0de/TeaRAGs-MCP/commit/d706c64327531fc0faf3e5024f5038ed946888a8)), closes [WorktreeSeedOps#recordWorktreeProvenance](https://github.com/artk0de/WorktreeSeedOps/issues/recordWorktreeProvenance)
-* **worktree:** every completed parent run of a linked worktree stamps provenance (npjz5) ([d3965be](https://github.com/artk0de/TeaRAGs-MCP/commit/d3965be82d5fec301ecb602399ce073be04e1ee3)), closes [IndexingOps#runClaimed](https://github.com/artk0de/IndexingOps/issues/runClaimed) [WorktreeSeedOps#recordWorktreeProvenance](https://github.com/artk0de/WorktreeSeedOps/issues/recordWorktreeProvenance)
-* **worktree:** every completed run stamps a linked worktree's provenance (npjz5) ([c425670](https://github.com/artk0de/TeaRAGs-MCP/commit/c425670d028103b2dd0ef705561a96a90209ce05))
-
-### Performance Improvements
-
-* **explore:** find_symbol contains fans out to sub-collections in parallel (zfchm) ([eb22648](https://github.com/artk0de/TeaRAGs-MCP/commit/eb226483ee37198d72a2e5382b1b4c2a03998ca7)), closes [ExploreOps#findSymbol](https://github.com/artk0de/ExploreOps/issues/findSymbol)
-* **trajectory:** doc references re-extract only docs a symbol delta touches (2ni6t) ([9b4134d](https://github.com/artk0de/TeaRAGs-MCP/commit/9b4134d62a7df90ceb645c548d1e11cbbaca9e93)), closes [SymbolMentionIndex#definitionsWithId](https://github.com/artk0de/SymbolMentionIndex/issues/definitionsWithId) [#definitionsWithShortName](https://github.com/artk0de/TeaRAGs-MCP/issues/definitionsWithShortName)
-
-### Documentation
-
-* **config:** collections get description + type, catalog in list_projects, shared caches (fl2q) ([67119ef](https://github.com/artk0de/TeaRAGs-MCP/commit/67119ef3e7d70a4d3d5d3f5859e210b1b9ce7301)), closes [FileScanner#accepts](https://github.com/artk0de/FileScanner/issues/accepts)
-* **config:** collections.yml template shows required description + type (fl2q.1.6) ([938cc92](https://github.com/artk0de/TeaRAGs-MCP/commit/938cc92493bcc5d8d4f2e577c66339c15e8c6ef3))
-* **config:** composite rerank presets live in api/internal/composite-presets ([b5dde68](https://github.com/artk0de/TeaRAGs-MCP/commit/b5dde689b0577baaab7f5b978a8cd705a4f6f4f1))
-* **config:** part-1 plan for .tea-rags/ config dir; spec adds collections wizard (fl2q.1) ([a0c9a73](https://github.com/artk0de/TeaRAGs-MCP/commit/a0c9a736e12dcb550e250126913d3b214bfe7193))
-* **config:** project config dir, run-mode precedence, tea-rags init (fl2q.1.7) ([b13be78](https://github.com/artk0de/TeaRAGs-MCP/commit/b13be788368a09a195ccbd8f3beedf7503659bb3))
-* **config:** project config dir, sub-collections, federated search design (fl2q, a9b3) ([4f798c8](https://github.com/artk0de/TeaRAGs-MCP/commit/4f798c8c1fef1f063ca45b1f0087610b62778b0e))
-* **config:** refresh stale rule and skill docs against current code ([0a8aa0f](https://github.com/artk0de/TeaRAGs-MCP/commit/0a8aa0f50e6f52552d329e547e3865411bbabd5d)), closes [LanguageFactory#build](https://github.com/artk0de/LanguageFactory/issues/build) [preload/#create](https://github.com/preload/TeaRAGs-MCP/issues/create)
-* **config:** refresh stale rule docs against current code (pass 2) ([32d5800](https://github.com/artk0de/TeaRAGs-MCP/commit/32d580026f19d4d50207afa21781da8d2158cbb6)), closes [TSCallResolver#targetsExternalImport](https://github.com/artk0de/TSCallResolver/issues/targetsExternalImport) [ExploreOps#ensureStats](https://github.com/artk0de/ExploreOps/issues/ensureStats)
-* **config:** refresh stale rules and project skills against current code ([f33cfdc](https://github.com/artk0de/TeaRAGs-MCP/commit/f33cfdc247e9adab9d23b73f735d51e1ff3faf83)), closes [TrajectoryRegistry#getAllEnrichmentProviders](https://github.com/artk0de/TrajectoryRegistry/issues/getAllEnrichmentProviders)
-* **config:** settle doc drift after bwilt.2 (audit A) ([2674827](https://github.com/artk0de/TeaRAGs-MCP/commit/267482749d2010e3ff3fd3e1cd780c73949cd62f))
-* **config:** settle doc drift from the 12-20 changes ([1f523cc](https://github.com/artk0de/TeaRAGs-MCP/commit/1f523cc92269b952c6e7af6c4f447936e28a1df0))
-* **config:** sub-collections — schema, routing, lifecycle, catalog (fl2q.2.11) ([76bbfa6](https://github.com/artk0de/TeaRAGs-MCP/commit/76bbfa61f754d9b289924e766c8ae5df51b10d0e))
-* **config:** sub-collections plan + shared route and content-type contracts (fl2q.2) ([0ff1a0b](https://github.com/artk0de/TeaRAGs-MCP/commit/0ff1a0b0579fa6d26d2c742bb9a326fa3518fa31))
-* **docs:** move docs/specs into docs/superpowers/specs ([c7a985d](https://github.com/artk0de/TeaRAGs-MCP/commit/c7a985d8d39f61c056fb775ef23ccbed8ba96291))
-* **docs:** refresh stale README, vectorization and find-similar docs against current code ([567dab8](https://github.com/artk0de/TeaRAGs-MCP/commit/567dab882e584024e02650c6eafd84a989f94e26))
-* **drift:** bwilt.2 implementation plan ([f1fca63](https://github.com/artk0de/TeaRAGs-MCP/commit/f1fca638543d959e7a03d9e43647f0097da06246))
-* **drift:** bwilt.2 spec revision 2 after Fable review ([cf83872](https://github.com/artk0de/TeaRAGs-MCP/commit/cf838725fe36dd36e7c96d3aa5548d83ed141133))
-* **drift:** bwilt.2 spec revision 3 - header lexer and read-side clarifications ([2687ec9](https://github.com/artk0de/TeaRAGs-MCP/commit/2687ec983c9ae0f950378cb32c76a905a986633b))
-* **drift:** directory drift targets design (bwilt part 1) ([80cdf5b](https://github.com/artk0de/TeaRAGs-MCP/commit/80cdf5b03da069d6e671da9102e6ec541dfeffd5))
-* **drift:** directory drift targets implementation plan (bwilt) ([cc1a320](https://github.com/artk0de/TeaRAGs-MCP/commit/cc1a32009f8bf958ecc360178ab5fedfe01e2b09))
-* **drift:** directory drift targets spec revised after review (bwilt) ([7316aa8](https://github.com/artk0de/TeaRAGs-MCP/commit/7316aa8ef187df1ef11abbb989c020096c2e93b3))
-* **drift:** navigator and website for surface targets and snapshots (bwilt.2) ([fd79ef2](https://github.com/artk0de/TeaRAGs-MCP/commit/fd79ef20e6f36f0134154ec6075bb6594147b442))
-* **drift:** settle doc drift after the bwilt directory targets (bwilt) ([47b9e56](https://github.com/artk0de/TeaRAGs-MCP/commit/47b9e56d65b571456944c29a9adb5ba7b8dd2a17))
-* **drift:** spec for surface targets, snapshots, line anchors and GC (bwilt.2) ([3922ba1](https://github.com/artk0de/TeaRAGs-MCP/commit/3922ba11b28ae09afd29223932897bdda8553597))
-* **embedding:** llama-server pool dispatcher design ([d40273f](https://github.com/artk0de/TeaRAGs-MCP/commit/d40273fa8afa5ccbe6819fce02ced7cd365bd6a9))
-* **embedding:** llama-server pool dispatcher implementation plan ([f026d85](https://github.com/artk0de/TeaRAGs-MCP/commit/f026d85e1a801b2a84e1a5e2966510d4420a6855))
-* **evals:** swe-bench-lite results dir is written at run time (bwilt) ([644a2e5](https://github.com/artk0de/TeaRAGs-MCP/commit/644a2e5a210e6eb70c595685d314dccb134ca2a5))
-* **ingest:** refresh stale ingest, explore and qdrant navigator docs against current code ([e296449](https://github.com/artk0de/TeaRAGs-MCP/commit/e296449f5ce2809324a080a8da54c94e49fa5767)), closes [Invariants#1](https://github.com/artk0de/Invariants/issues/1) [Mechanics#1](https://github.com/artk0de/Mechanics/issues/1) [ExploreOps#embedQuery](https://github.com/artk0de/ExploreOps/issues/embedQuery) [WorktreeSeedOps#cloneClaimed](https://github.com/artk0de/WorktreeSeedOps/issues/cloneClaimed) [Invariants#5](https://github.com/artk0de/Invariants/issues/5) [Gotchas#0](https://github.com/artk0de/Gotchas/issues/0) [Invariants#0](https://github.com/artk0de/Invariants/issues/0) [Boundaries#1](https://github.com/artk0de/Boundaries/issues/1) [Boundaries#1](https://github.com/artk0de/Boundaries/issues/1) [Invariants#2](https://github.com/artk0de/Invariants/issues/2) [Mechanics#4-5](https://github.com/artk0de/Mechanics/issues/4-5) [Mechanics#1-2](https://github.com/artk0de/Mechanics/issues/1-2) [Invariants#1](https://github.com/artk0de/Invariants/issues/1)
-* **language:** refresh stale language docs against current code ([a2a9b89](https://github.com/artk0de/TeaRAGs-MCP/commit/a2a9b898bb0c80d8ee1e7d6e168c7721e9fc6d8b)), closes [CodegraphFileExtractor#parse](https://github.com/artk0de/CodegraphFileExtractor/issues/parse) [ConeTypeLocator#isRuntimeDispatchClass](https://github.com/artk0de/ConeTypeLocator/issues/isRuntimeDispatchClass) [CodegraphRunState#extractedFilesByLanguage](https://github.com/artk0de/CodegraphRunState/issues/extractedFilesByLanguage)
-* **language:** refresh stale python and ruby navigators against current code ([6c1504a](https://github.com/artk0de/TeaRAGs-MCP/commit/6c1504ac72e9296c7e1ff2ee9adfb81b428affa6))
-* **language:** state the TS chain ordering argument that holds ([1bbdafc](https://github.com/artk0de/TeaRAGs-MCP/commit/1bbdafccb61dedb0fddd5a3ba70d8e7bc334cdb7))
-* **maintenance:** refresh stale maintenance navigator docs against current code ([965821b](https://github.com/artk0de/TeaRAGs-MCP/commit/965821b3a1d5e5be446892adee3064dcceaf7cee)), closes [Synchronizer#computeFileMetadata](https://github.com/artk0de/Synchronizer/issues/computeFileMetadata) [FileSynchronizer#computeFileMetadata](https://github.com/artk0de/FileSynchronizer/issues/computeFileMetadata)
-* **plugins:** guide multi-project search via project[] / path[] lists (xjw2c) ([1be468a](https://github.com/artk0de/TeaRAGs-MCP/commit/1be468a32b068096108f1fcfa7a937afb84fe95e))
-* **plugins:** route code and graph calls to code-type sub-collections (bp46g.5) ([b046a91](https://github.com/artk0de/TeaRAGs-MCP/commit/b046a9102fb35dfe35a06a6ca5b0d8875e8e272a))
-* **plugins:** route searches to a carved-out collection from the digest catalog (1gc6b) ([1ddca39](https://github.com/artk0de/TeaRAGs-MCP/commit/1ddca394f252010c1a65b20c78c2464e194bcd03))
-* **readme:** add doc drift, sub-collections, managed llama-server pools and new CLI commands ([7d07768](https://github.com/artk0de/TeaRAGs-MCP/commit/7d07768170a8c013b82014472ddc468e2020c564))
-* **readme:** count the plugin's 12 user-invocable workflows ([172fa5c](https://github.com/artk0de/TeaRAGs-MCP/commit/172fa5c1912a7f7f13c5249edc989603f3b735f4))
-* **research:** kv08a doc references live validation record ([1efc05f](https://github.com/artk0de/TeaRAGs-MCP/commit/1efc05fe0ffde91ebeaba6a8bf94d121d0940f70))
-* **research:** kv08a.1 spike report — doc-to-code yield, precision, PPR expansion ([6e082b3](https://github.com/artk0de/TeaRAGs-MCP/commit/6e082b37c37b3983e0ad2483e9bcfeae9b03ec2a))
-* **trajectory:** doc drift design and plan (ltqx3) ([ae9c853](https://github.com/artk0de/TeaRAGs-MCP/commit/ae9c8535413b224a1a5059dde274af3972f2e20a))
-* **trajectory:** re-verify codegraph navigator after a blanket ack (lku7o) ([aa90df8](https://github.com/artk0de/TeaRAGs-MCP/commit/aa90df86704c3e8ba8101e3ca97884d455d1c18e))
-* **trajectory:** refresh stale trajectory navigator docs against current code ([4f8e36f](https://github.com/artk0de/TeaRAGs-MCP/commit/4f8e36f806b722b8315403d7b9e36845d063d67b)), closes [seal/#absorb](https://github.com/seal/TeaRAGs-MCP/issues/absorb) [seal/#absorb](https://github.com/seal/TeaRAGs-MCP/issues/absorb) [ArchitectureReportOps#build](https://github.com/artk0de/ArchitectureReportOps/issues/build) [RunState#seal](https://github.com/artk0de/RunState/issues/seal) [RunState#absorb](https://github.com/artk0de/RunState/issues/absorb)
-* **website:** collections CLI, federated search, groups (a9b3, ghdvs) ([b352ae1](https://github.com/artk0de/TeaRAGs-MCP/commit/b352ae13ca5262c19cd9f743c3a7c8e3caa538c5))
-* **website:** doc drift page states broken-mention rules and the prime line exactly ([af5765a](https://github.com/artk0de/TeaRAGs-MCP/commit/af5765aebd0528889ef3833a627c8ec0db29e735))
-* **website:** document doc drift tools and the Qwen Code extensions ([9c5a867](https://github.com/artk0de/TeaRAGs-MCP/commit/9c5a867262c9bde67dd5b1dda38d1b19c910771d))
-* **website:** drop the Kev residual-resolution docs, mark the feature experimental ([ea2cd30](https://github.com/artk0de/TeaRAGs-MCP/commit/ea2cd30237c26574f5e2d696fc2d7ee8518412b8))
-* **website:** federated search page, README feature bullet and cross-links (xjw2c) ([282ab6e](https://github.com/artk0de/TeaRAGs-MCP/commit/282ab6eb772715977fdb5c0fd9963dc9e2ab0524))
-* **website:** guide to build an embedding GGUF and import it with models add (pgbml) ([8c41293](https://github.com/artk0de/TeaRAGs-MCP/commit/8c412931302e977d611711d0048de546ec101b37))
-* **website:** llama-server managed pools, auto-detect and model manager (lfs8e.11) ([05147a5](https://github.com/artk0de/TeaRAGs-MCP/commit/05147a5dd7434dfe0043b5e71ecd3013f8a8c043))
-* **website:** MCP startup warms only registered projects' managed pools (lfs8e.8) ([942881d](https://github.com/artk0de/TeaRAGs-MCP/commit/942881d4c7faa20bc70d8135447ce521abf479b8))
-* **website:** point the INFRA_KEV_* codes at the experimental Kev page ([925b24f](https://github.com/artk0de/TeaRAGs-MCP/commit/925b24f4ba58e218a93e45ef6c9b6b1a84a69f78))
-* **website:** README federated-search link ends with a slash like its siblings (xjw2c) ([9895a44](https://github.com/artk0de/TeaRAGs-MCP/commit/9895a4499ed706d6effb40e3b55d55642ddd8b3f))
-* **website:** refresh stale architecture and extending docs against current code ([ae847d5](https://github.com/artk0de/TeaRAGs-MCP/commit/ae847d5bd7589f865d6743bfde6ee473d0417b85))
-* **website:** refresh stale operations and usage docs against current code ([e54437f](https://github.com/artk0de/TeaRAGs-MCP/commit/e54437f293f7458a726416fb67644ecdd714c46c))
-* **website:** sub-collection docs match collections.yml and per-collection graphs (bp46g.9) ([733baf8](https://github.com/artk0de/TeaRAGs-MCP/commit/733baf878f42c8d49f517b59a16ec22ffe5a09af))
-* **website:** sync the error-code reference with the typed error classes ([f024ed1](https://github.com/artk0de/TeaRAGs-MCP/commit/f024ed18231ff31ea5f4a6235b5d310c4c55cfc9))
-
-### Code Refactoring
-
-* **config:** read paths resolve the project env in live mode; drop AmbientEnvRole (fl2q.1.5) ([e3c7c55](https://github.com/artk0de/TeaRAGs-MCP/commit/e3c7c554b136f58ab43606584d6547100d9b10ab))
-* **embedding:** drop the duplicate GGUF context-length parser (lfs8e.2) ([59fd947](https://github.com/artk0de/TeaRAGs-MCP/commit/59fd947b18e4c10d60273c8c8c71c98e65d16992))
-* **embedding:** move llama-server binary resolution into install/ to break the root knot ([356247e](https://github.com/artk0de/TeaRAGs-MCP/commit/356247ed3e83fbb351b71182e304c6e31ed70f59))
-* **explore:** SymbolSearchStrategy joins the strategy type union (mmgbz) ([c226ced](https://github.com/artk0de/TeaRAGs-MCP/commit/c226ced8f646f39e196e58040c44859ed9f7a1dc))
+* `EMBEDDING_PROVIDER` · Left unset, **TeaRAGs** now auto-detects the provider: llama-server on the default URL if it serves the model, then **Ollama**, else a managed llama-server pool · default: `unset (auto-detect)` (changed)
+* `EMBEDDING_BASE_URL` · With llama-server and no base URL, **TeaRAGs** uses http://localhost:8080 only when it serves EMBEDDING_MODEL, otherwise it starts a managed pool; set it to keep a server running another model · default: `unset` (changed)
+* `LLAMA_SERVER_MANAGED` · Pin a project to a managed llama-server pool so an ambient embedding endpoint never takes over its queries · default: `unset (false)` (new)
+* `LLAMA_SERVER_INSTANCES` · Managed llama-server pool size: auto or an integer of at least 2 · default: `auto` (new)
+* `LLAMA_SERVER_IDLE_SECONDS` · Idle seconds before a managed llama-server instance sleeps; -1 disables sleeping · default: `300` (new)
 
 ## [1.53.0](https://github.com/artk0de/TeaRAGs-MCP/compare/v1.52.1...v1.53.0) (2026-12-11)
 
