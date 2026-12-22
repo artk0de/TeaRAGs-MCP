@@ -35,8 +35,10 @@ formatting. Take first matching branch.
 ├─ Which tests cover the behaviour I change → /tea-rags:tests-as-context
 ├─ Review a diff / MR ("what does my change break") → `review_changes(changes:{base})`
 │   sections: naming | incompleteChange | cohesion | architecture | norms |
-│   docReferences — default all;
+│   docReferences | recipeTriggers — omit `sections` = all registered;
 │   unknown = error; absent section = not asked; NOT a search tool, never discovery
+├─ Record / change a project rule for writing code → /tea-rags:write-recipe
+│   (looking one up before writing code → `find_recipe`)
 ├─ Pick rerank preset / custom weights, filter shape → sections below
 └─ No skill matches → guide `tool-choice`
 ```
