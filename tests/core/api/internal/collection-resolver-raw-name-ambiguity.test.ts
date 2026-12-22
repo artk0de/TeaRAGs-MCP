@@ -16,7 +16,8 @@ import {
   prebuildGitWorkingTreeFixture,
   type GitWorkingTreeFixture,
 } from "../../__helpers__/git-working-tree-fixture.js";
-import { resolveCollection, resolveSearchTargets } from "../../../../src/core/api/internal/collection-resolver.js";
+import { resolveCollection } from "../../../../src/core/api/internal/collection-resolver.js";
+import { resolveSearchTargets } from "../../../../src/core/api/internal/search-target-resolver.js";
 import { InvalidParameterError, SubmoduleNotIndexedError } from "../../../../src/core/api/public/errors.js";
 import type { ProjectGroupLookup, RecordEntryInput } from "../../../../src/core/contracts/types/registry.js";
 import { CollectionRegistry } from "../../../../src/core/domains/maintenance/registry/index.js";

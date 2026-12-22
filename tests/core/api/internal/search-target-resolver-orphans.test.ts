@@ -8,7 +8,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { resolveSearchTargets } from "../../../../src/core/api/internal/collection-resolver.js";
+import { resolveSearchTargets } from "../../../../src/core/api/internal/search-target-resolver.js";
 import type {
   CollectionEntry,
   ProjectGroupLookup,

@@ -54,16 +54,16 @@ import {
   InvalidParameterError,
 } from "../../public/errors.js";
 import type { CollectionEmbeddingsResolver } from "../collection-embeddings.js";
+import type { IndexHistoryAnchorResolver } from "../infra/index-history-anchor.js";
+import { ExploreOps } from "../ops/explore-ops.js";
+import { FederatedExploreOps } from "../ops/federated-explore-ops.js";
 import {
   addressFamilyTargets,
   resolveSearchTargets,
   type DeclaredCollectionsReader,
   type SearchTargetInput,
   type SearchTargetResolution,
-} from "../collection-resolver.js";
-import type { IndexHistoryAnchorResolver } from "../infra/index-history-anchor.js";
-import { ExploreOps } from "../ops/explore-ops.js";
-import { FederatedExploreOps } from "../ops/federated-explore-ops.js";
+} from "../search-target-resolver.js";
 
 /** A server wired without project groups: every `group` is unknown. */
 const NO_PROJECT_GROUPS: ProjectGroupLookup = { groupMembers: () => null, groupNames: () => [] };

@@ -16,12 +16,11 @@ import {
   prebuildGitWorkingTreeFixture,
   type GitWorkingTreeFixture,
 } from "../../__helpers__/git-working-tree-fixture.js";
+import { resolveCollection, resolveCollectionFamily } from "../../../../src/core/api/internal/collection-resolver.js";
 import {
-  resolveCollection,
-  resolveCollectionFamily,
   resolveSearchTargets,
   type SearchTargetInput,
-} from "../../../../src/core/api/internal/collection-resolver.js";
+} from "../../../../src/core/api/internal/search-target-resolver.js";
 import type { ProjectGroupLookup, RecordEntryInput } from "../../../../src/core/contracts/types/registry.js";
 import { CollectionRegistry } from "../../../../src/core/domains/maintenance/registry/index.js";
 

@@ -9,7 +9,7 @@ import type { EmptyAnswerExplanation } from "../../../contracts/types/empty-answ
 import { MAIN_COLLECTION_NAME, type CollectionContentType } from "../../../contracts/types/project-config.js";
 import type { RegistryLookup } from "../../../contracts/types/registry.js";
 import type { CollectionRouteMatcher } from "../../../primitives/paths/index.js";
-import { siblingCollectionTargetsOf } from "../collection-resolver.js";
+import { siblingCollectionTargetsOf } from "../search-target-resolver.js";
 
 /** The sub-collection route of one collection — `createWorkingTreeCollectionRoute`, injected by the bootstrap. */
 export type SubCollectionRoute = (collectionName: string, treeRoot?: string) => CollectionRouteMatcher | undefined;
