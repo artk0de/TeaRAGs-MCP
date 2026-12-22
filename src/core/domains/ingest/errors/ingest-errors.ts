@@ -28,6 +28,7 @@ export type IngestErrorCode =
   | "INGEST_PAYLOAD_TOO_LARGE"
   | "INGEST_FILE_PARSE_FAILED"
   | "INGEST_FILE_READ_FAILED"
+  | "INGEST_RECIPE_FORMAT_INVALID"
   | "INGEST_WORKER_TIMEOUT"
   | "INGEST_SEED_MARKER_UNREADABLE"
   | "INGEST_SEED_MARKER_UNCONFIRMED";
@@ -317,6 +318,29 @@ export class FileReadError extends QuarantinableIngestError {
       hint: "File quarantined; it will be retried automatically on the next index pass.",
       cause,
     });
+  }
+}
+
+/**
+ * A recipe file breaks the recipe format (bd tea-rags-mcp-hyp8y): `field` is
+ * the frontmatter key at fault, or `file` / `frontmatter` for the whole, and
+ * `reason` says what is wrong with it. A verdict on the content, so it is
+ * deliberately NOT a {@link QuarantinableIngestError}: the same bytes fail the
+ * same way on every pass, and only an edit of the file can change the answer.
+ */
+export class RecipeFormatError extends IngestError {
+  readonly field: string;
+  readonly reason: string;
+
+  constructor(relativePath: string, field: string, reason: string, cause?: Error) {
+    super({
+      code: "INGEST_RECIPE_FORMAT_INVALID",
+      message: `Invalid recipe "${relativePath}": ${field} ${reason}`,
+      hint: "Fix the recipe file. It is skipped, not retried, until its content changes.",
+      cause,
+    });
+    this.field = field;
+    this.reason = reason;
   }
 }
 
