@@ -165,7 +165,8 @@ and versioned like any other.
 **The `main` entry.** `main` is the project's own collection, the one every
 project has. Declaring it is optional and may carry `description` and `type`
 only: no globs and no `env`. Without it, the description is `everything not in a
-sub-collection` and the type is `code`.
+sub-collection` and the type is `code`. Type `recipes` is refused here: recipes
+are always a sub-collection.
 
 ### `collections.local.yml`
 

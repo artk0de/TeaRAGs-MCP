@@ -165,6 +165,8 @@ collections:
 - `include` defaults to `**/recipes/**/*.md` for this type. Set it to narrow or
   move the set of files.
 - Codegraph is off for a recipes collection.
+- `main` cannot have this type: `type: recipes` under `main` is a configuration
+  error.
 - A project may declare several of them, for example one per team or per package.
 
 Then index:
