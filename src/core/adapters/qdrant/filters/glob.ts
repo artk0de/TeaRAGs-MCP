@@ -131,7 +131,7 @@ function extractTextQuery(pattern: string): string {
  * "{a,b}" → ["a", "b"]  (top-level)
  * "no/braces" → ["no/braces"]  (passthrough)
  */
-function expandBraces(pattern: string): string[] {
+export function expandBraces(pattern: string): string[] {
   const openIdx = pattern.indexOf("{");
   if (openIdx === -1) return [pattern];
 
