@@ -506,6 +506,7 @@ function outcomeOf(
     status: stats.status,
     filesRouted: stats.filesRouted ?? stats.filesScanned,
     chunksCount: totalChunks ?? stats.chunksCreated,
+    ...(stats.rejectedRecipeFiles ? { rejectedRecipeFiles: stats.rejectedRecipeFiles } : {}),
   };
 }
 

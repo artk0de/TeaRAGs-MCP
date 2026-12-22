@@ -69,6 +69,7 @@ import {
 } from "../../../domains/ingest/pipeline/indexing-marker.js";
 import { pipelineLog } from "../../../domains/ingest/pipeline/infra/debug-log/index.js";
 import { StatusModule } from "../../../domains/ingest/pipeline/status-module.js";
+import { SkippedFileStore } from "../../../domains/ingest/sync/index.js";
 import { advanceChunkSetStamp } from "../../../domains/maintenance/drift/index.js";
 import type { CollectionFootprintPurger } from "../../../domains/maintenance/footprint/index.js";
 import { childEntriesOf } from "../../../domains/maintenance/registry/index.js";
@@ -520,7 +521,12 @@ export class IndexingOps {
     const startedAtMs = Date.now();
     try {
       const ranStats = await this.runClaimed(target, options, progressCallback, enrichmentProgress);
-      const stats = await this.withRustcDriverStatus(ranStats, collectionName, startedAtMs);
+      const rejectedRecipeFiles = await new SkippedFileStore(this.snapshotDir, collectionName).rejectedRecipeFiles();
+      const stats = await this.withRustcDriverStatus(
+        rejectedRecipeFiles ? { ...ranStats, rejectedRecipeFiles } : ranStats,
+        collectionName,
+        startedAtMs,
+      );
       heldUntilEnrichmentSettles = true;
       const release = this.releaseCollectionWhenEnrichmentSettles(
         collectionName,
@@ -2087,7 +2093,13 @@ export class IndexingOps {
   async resolveChunkerConfig(collectionName: string): Promise<ChunkerConfig> {
     const modelInfo = (await this.readMarkerModelInfo(collectionName)) ?? (await this.resolveModelInfo());
     const chunkSize = this.resolveEffectiveChunkSize(modelInfo);
-    return { chunkSize, chunkOverlap: this.config.chunkOverlap, maxChunkSize: chunkSize };
+    const { chunkOverlap, collectionContentType } = this.config;
+    return {
+      chunkSize,
+      chunkOverlap,
+      maxChunkSize: chunkSize,
+      ...(collectionContentType ? { collectionContentType } : {}),
+    };
   }
 
   /**

@@ -47,6 +47,7 @@ import {
 import { createHookContext, type ChunkingHook, type HookContext } from "./hooks/types.js";
 import type { LanguageConfig } from "./language-config/index.js";
 import { MarkdownChunker } from "./markdown-chunker.js";
+import { RecipeChunker } from "./recipe/recipe-chunker.js";
 import { SymbolIdDisambiguator } from "./symbol-id-disambiguator.js";
 
 /**
@@ -167,6 +168,8 @@ export class TreeSitterChunker implements CodeChunker {
   /** Splits an oversized symbol on statement boundaries (bd tea-rags-mcp-y5vx4). */
   private readonly symbolSplitter: AstSymbolSplitter;
   private readonly markdownChunker: MarkdownChunker;
+  /** Present for a collection of type `recipes` only, where it takes markdown from `markdownChunker`. */
+  private readonly recipeChunker?: RecipeChunker;
   /** Track loading promises to avoid duplicate loads */
   private readonly loadingPromises: Map<string, Promise<LanguageConfig | null>> = new Map();
 
@@ -344,6 +347,7 @@ export class TreeSitterChunker implements CodeChunker {
     this.fallbackChunker = new CharacterChunker(config);
     this.symbolSplitter = new AstSymbolSplitter(config.maxChunkSize);
     this.markdownChunker = new MarkdownChunker({ maxChunkSize: this.config.chunkSize }, this.fallbackChunker);
+    if (config.collectionContentType === "recipes") this.recipeChunker = new RecipeChunker(config.projectRoot);
     // NO parser initialization here - lazy load on demand!
   }
 
@@ -563,6 +567,9 @@ export class TreeSitterChunker implements CodeChunker {
       };
     }
     if (provider?.chunkerHooks?.isDocumentation) {
+      // One chunk per recipe, whatever its size: neither the size cap nor the
+      // file coverage pass may cut it or add to it (bd tea-rags-mcp-hyp8y).
+      if (this.recipeChunker) return { chunks: this.recipeChunker.chunk(code, filePath, language), tree: null };
       return {
         chunks: this.documentationCoveringFile(
           this.enforceMaxChunkSize(await this.markdownChunker.chunk(code, filePath, language)),
