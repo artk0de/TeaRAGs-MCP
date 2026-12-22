@@ -411,7 +411,7 @@ function signalValuesDescriptor(
  * For p in [0, 100], computes the index as (p/100) * (n-1),
  * then interpolates between the two adjacent values.
  */
-function percentile(sorted: number[], p: number): number {
+export function percentile(sorted: number[], p: number): number {
   if (sorted.length === 0) return 0;
   const idx = (p / 100) * (sorted.length - 1);
   const lower = Math.floor(idx);
