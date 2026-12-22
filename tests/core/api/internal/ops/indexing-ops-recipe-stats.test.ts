@@ -18,8 +18,23 @@ import {
   computeRecipeCalibration,
   recipeNullScores,
 } from "../../../../../src/core/domains/ingest/infra/recipe-calibration.js";
+import { resolveCollectionName } from "../../../../../src/core/primitives/ids/collection-identity.js";
+import type { ChangeStats } from "../../../../../src/core/types.js";
 
 const COLLECTION = "code_recipes";
+
+const NOTHING_CHANGED: ChangeStats = {
+  filesAdded: 0,
+  filesModified: 0,
+  filesDeleted: 0,
+  filesNewlyIgnored: 0,
+  filesNewlyUnignored: 0,
+  filesRetried: 0,
+  chunksAdded: 0,
+  chunksDeleted: 0,
+  durationMs: 5,
+  status: "completed",
+};
 
 interface ScrollOptions {
   with_payload: boolean;
@@ -66,6 +81,7 @@ class RecordingEmbedder {
 
   readonly provider = {
     ...this.side(this.documentTexts),
+    embed: vi.fn().mockResolvedValue([0]),
     getModel: () => this.model,
     resolveModelInfo: vi.fn(),
     forQueries: () => ({ ...this.side(this.queryTexts), getModel: () => this.model }),
@@ -119,6 +135,8 @@ describe("IndexingOps — stats of a recipes collection", () => {
       qdrant: {
         collectionExists: vi.fn().mockResolvedValue(true),
         aliases: { listAliases: vi.fn().mockResolvedValue([]) },
+        getPoint: vi.fn().mockResolvedValue(null),
+        getPointOrThrow: vi.fn().mockResolvedValue(null),
         client: { scroll },
         async *scrollWithVectors(name: string) {
           yield (await scroll(name, { with_payload: true, with_vector: true })).points;
@@ -128,8 +146,13 @@ describe("IndexingOps — stats of a recipes collection", () => {
       embeddingIdentity,
       config: { chunkSize: 1000, userSetChunkSize: false, collectionContentType: contentType },
       indexing: {},
-      reindex: {},
-      enrichment: {},
+      reindex: { reindexChanges: vi.fn().mockResolvedValue(NOTHING_CHANGED) },
+      enrichment: {
+        setEnrichmentProgress: vi.fn(),
+        whenComplete: vi.fn().mockResolvedValue(undefined),
+        whenCompletionsSettled: vi.fn().mockResolvedValue(undefined),
+        runRecovery: vi.fn().mockResolvedValue(undefined),
+      },
       snapshotDir: dir,
       statsCache,
       allPayloadSignals: [{ key: "language", type: "string", description: "lang" }],
@@ -206,6 +229,19 @@ describe("IndexingOps — stats of a recipes collection", () => {
 
       expect(embedder.batchSizes).toHaveLength(1);
       expect(statsCache.load(COLLECTION)?.recipes).toEqual(first);
+    });
+
+    it("an incremental run with no changed file keeps both and embeds nothing", async () => {
+      const collection = resolveCollectionName(process.cwd());
+      await opsFor().refreshStatsByCollection(collection);
+      const first = statsCache.load(collection);
+      const writes = vi.spyOn(statsCache, "save");
+      await opsFor().run(process.cwd());
+
+      expect(writes).toHaveBeenCalled();
+      expect(first?.recipes?.calibration).toBeDefined();
+      expect(statsCache.load(collection)?.recipes).toEqual(first?.recipes);
+      expect(embedder.batchSizes).toHaveLength(1);
     });
 
     it("embeds once for two refreshes that overlap", async () => {

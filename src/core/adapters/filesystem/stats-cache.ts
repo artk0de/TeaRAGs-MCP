@@ -26,8 +26,9 @@ interface StatsFileContentV7 {
    * than up to date — see `StatsContractDriftMonitor`.
    */
   samplingContract?: Record<string, string>;
-  /** Recipes collections only. */
+  /** Written for a `recipes` collection only; optional, so its absence never invalidates a file. */
   recipes?: RecipeCollectionStats;
+  /** What `recipes.calibration` was computed from. */
   recipeCalibrationDigest?: string;
 }
 

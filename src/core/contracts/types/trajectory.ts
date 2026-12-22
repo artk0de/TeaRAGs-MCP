@@ -560,7 +560,7 @@ export interface CollectionSignalStats {
    * is not "no drift" — it is "unstamped", and the drift monitor says so.
    */
   samplingContract?: Record<string, string>;
-  /** Thresholds and area tags of a recipes collection; absent for every other type. */
+  /** What an index run of a `recipes` collection adds; absent for every other type. */
   recipes?: RecipeCollectionStats;
   /** Digest of what `recipes.calibration` was computed from; present exactly when that is. */
   recipeCalibrationDigest?: string;

@@ -61,6 +61,8 @@ Git enrichment is the second-most expensive operation. `GitEnrichmentCache` (`sr
 
 `StatsCache` (`src/core/adapters/filesystem/stats-cache.ts`) holds per-collection percentile thresholds used for signal labels (`low`/`typical`/`high`/`extreme`). Scoped by `(language, signal, source|test)`.
 
+The file of a `recipes` collection may also hold that collection's two [similarity thresholds](/usage/advanced/recipes#thresholds) and the area and tags of its recipes. A file without the thresholds stays valid, and the collection answers uncalibrated. Only an index run computes them, so deleting the file leaves the collection uncalibrated until the next run.
+
 **Lifecycle:**
 
 1. Computed lazily on first search that asks for labels
@@ -69,8 +71,6 @@ Git enrichment is the second-most expensive operation. `GitEnrichmentCache` (`sr
    - Enrichment finishes for a collection (indexing / reindex)
    - Schema drift detected
    - `IndexingOps#refreshStatsByCollection` is called explicitly
-
-For a collection of type `recipes` the file also holds the similarity thresholds of `find_recipe` and the area and tags of each recipe. Only an index run computes these: after the file is deleted, `find_recipe` answers without thresholds until the next run.
 
 Cost of a miss: a scroll over all points per signal — roughly 1s for a typical codebase, seconds-to-minutes for very large ones.
 

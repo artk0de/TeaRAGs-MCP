@@ -76,6 +76,7 @@ import type { OntologyReportOps } from "./ops/ontology-report-ops.js";
 import { declaredIdentityDrift, type ProjectCollectionsIndexOps } from "./ops/project-collections-index-ops.js";
 import type { ProjectCollectionsStatusOps, SubCollectionIndexTarget } from "./ops/project-collections-status-ops.js";
 import type { ProjectRegistryOps } from "./ops/project-registry-ops.js";
+import type { RecipeOps } from "./ops/recipe-ops.js";
 import { reviewSectionIds as reviewSectionIdsValue } from "./ops/review-sections/index.js";
 import type { TracePathOps } from "./ops/trace-path-ops.js";
 
@@ -175,6 +176,8 @@ export interface AppDeps {
   namingLexiconOps?: NamingLexiconOps;
   /** Optional — present when codegraph is wired (built in bootstrap alongside graphFacade). */
   ontologyReportOps?: OntologyReportOps;
+  /** Built in bootstrap, which reads the declared collections; absent (bare deps) → no recipes collection is known. */
+  recipeOps?: Pick<RecipeOps, "findRecipe">;
   /** Optional — present when codegraph is wired; absent → empty audit, refused acknowledgement. */
   docDriftQuery?: DocDriftQuery;
   /**
@@ -274,6 +277,8 @@ export function createApp(deps: AppDeps): App {
     searchCode: async (req) => facades.explore.searchCode(req),
     findSimilar: async (req) => facades.explore.findSimilar(req),
     findSymbol: async (req) => facades.explore.findSymbol(req),
+    findRecipe: async (req) =>
+      deps.recipeOps ? deps.recipeOps.findRecipe(req) : { match: "none", recipes: [], reason: "noRecipeCollections" },
 
     // -- Indexing — delegate to IngestFacade. The index run resolves its facade
     // per path so the project's registry env governs it. Status does too: its
