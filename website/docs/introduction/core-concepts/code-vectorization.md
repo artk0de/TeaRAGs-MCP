@@ -54,7 +54,8 @@ Chunks are converted to vectors using your configured embedding provider:
 
 | Provider                 | Type  | Privacy                               | Best For                      |
 | ------------------------ | ----- | ------------------------------------- | ----------------------------- |
-| **Ollama** (recommended) | Local | Full — code never leaves your machine | Production, privacy-sensitive |
+| **llama-server** (recommended) | Local | Full — code never leaves your machine | Performance — fastest local option |
+| **Ollama** | Local | Full — code never leaves your machine | Simplest setup, privacy-sensitive |
 | **OpenAI**               | Cloud | API                                   | Quick setup                   |
 | **Cohere**               | Cloud | API                                   | General text                  |
 | **Voyage AI**            | Cloud | API                                   | Code-specialized models       |

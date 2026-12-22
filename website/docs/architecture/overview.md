@@ -139,7 +139,7 @@ flowchart LR
 | Service | Role | Details |
 |---------|------|---------|
 | **Qdrant** | Vector database | Dense vectors (768–3072 dim), sparse vectors (BM25 for hybrid search), payload (23 raw git signals — 13 file + 10 chunk — plus static structural signals and file metadata). Cosine similarity search at scale |
-| **Embedding Service** | Text → vector conversion | **Ollama** (local, recommended: `jina-embeddings-v2-base-code`), **OpenAI** (`text-embedding-3-small/large`), **Cohere** (`embed-english-v3.0`), **Voyage AI** (`voyage-code-2`) |
+| **Embedding Service** | Text → vector conversion | **llama-server** (local, recommended for performance), **Ollama** (local, simplest; default model `jina-embeddings-v2-base-code`), **OpenAI** (`text-embedding-3-small/large`), **Cohere** (`embed-english-v3.0`), **Voyage AI** (`voyage-code-2`) |
 
 ### 4. Data Sources
 

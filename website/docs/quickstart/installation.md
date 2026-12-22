@@ -168,18 +168,27 @@ export PATH=~/.npm-global/bin:$PATH
 
 ### B.3. Pick an Embedding Provider
 
-For a local setup without Ollama, `tea-rags llama-server install` and
-`tea-rags llama-server start --model <id> --instances auto` give you a managed
-pool; see [llama-server](../config/providers/llama-server.md#managed-local-pools).
+**Recommended: llama-server, for performance.** Register the server in Step B.4
+with `-e LLAMA_SERVER_MANAGED=true`: TeaRAGs then installs the llama.cpp binary
+and the model on first use and runs the pool itself, measured at about 3×
+Ollama's throughput on a discrete GPU and 1.7× on Apple Silicon
+([benchmarks](../config/providers/llama-server-benchmarks.md)); see
+[managed pools](../config/providers/llama-server.md#managed-pools-zero-config).
+**Ollama** stays the simplest option: one app to install.
 
-| Provider                  | When to use                                                              | Install                                                      |
-| ------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------ |
-| **Ollama** (recommended)  | macOS (Apple Silicon), Linux/WSL + NVIDIA/AMD, any CPU host              | see below                                                    |
-| **ONNX** (built-in, beta) | Windows (DirectML GPU), small projects (≤100k LOC), no external process  | nothing to install — pass `-e EMBEDDING_PROVIDER=onnx`       |
-| **OpenAI**                | Cloud preferred, no local GPU                                            | no local install — set `OPENAI_API_KEY`                      |
-| **Cohere / Voyage AI**    | Cloud, code-tuned models                                                 | no local install — set `COHERE_API_KEY` / `VOYAGE_API_KEY`   |
+With no provider set, TeaRAGs
+[detects one](../config/providers/llama-server.md#zero-config-provider-choice): a
+local llama-server, then Ollama, then a managed pool.
 
-Platform-specific recommendations (from the setup plugin):
+| Provider                              | When to use                                                              | Install                                                                      |
+| ------------------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| **llama-server** (recommended)        | Best throughput on any GPU or Apple Silicon; large codebases             | nothing to install — pass `-e LLAMA_SERVER_MANAGED=true` |
+| **Ollama** (simplest)                 | One-app setup: macOS (Apple Silicon), Linux/WSL + NVIDIA/AMD, any CPU host | see below                                                                    |
+| **ONNX** (built-in, beta)             | Windows (DirectML GPU), small projects (≤100k LOC), no external process  | nothing to install — pass `-e EMBEDDING_PROVIDER=onnx`                       |
+| **OpenAI**                            | Cloud preferred, no local GPU                                            | no local install — set `OPENAI_API_KEY`                                      |
+| **Cohere / Voyage AI**                | Cloud, code-tuned models                                                 | no local install — set `COHERE_API_KEY` / `VOYAGE_API_KEY`                   |
+
+If you choose Ollama or ONNX instead, by platform:
 
 | Platform              | GPU            | LOC    | Recommended                               |
 | --------------------- | -------------- | ------ | ----------------------------------------- |
@@ -248,7 +257,13 @@ No local install. At Step B.4, register with the provider and key:
 For Claude Code — env vars are `claude mcp add` flags, so they go **before** `--`:
 
 ```bash
-# Ollama (defaults — Qdrant embedded, Ollama on localhost:11434)
+# llama-server, managed by TeaRAGs (recommended)
+claude mcp add tea-rags -s user \
+  -e LLAMA_SERVER_MANAGED=true \
+  -e EMBEDDING_MODEL=nomic-ai/CodeRankEmbed \
+  -- tea-rags
+
+# Auto-detect — uses Ollama on localhost:11434 when it lists the default model
 claude mcp add tea-rags -s user -- tea-rags
 
 # ONNX

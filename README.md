@@ -43,8 +43,26 @@ changes for review. Fully local by default; cloud embeddings are optional.
 
 ## 🚀 Quick Start
 
-We recommend Node.js 24+. With Node.js and [Ollama](https://ollama.com)
-installed:
+We recommend Node.js 24+. Two ways to run embeddings locally:
+
+**⚡ Recommended — llama-server, for performance.** TeaRAGs installs a pinned
+llama.cpp build, downloads the code-embedding model and runs a pool of instances
+that sleeps when idle. Measured at about 3× Ollama's throughput on a discrete
+GPU and 1.7× on Apple Silicon
+([benchmarks](https://artk0de.github.io/TeaRAGs-MCP/config/providers/llama-server-benchmarks)).
+
+```bash
+npm install -g tea-rags
+LLAMA_SERVER_MANAGED=true EMBEDDING_MODEL=nomic-ai/CodeRankEmbed \
+  tea-rags index-codebase /path/to/repo --name myrepo
+tea-rags prime /path/to/repo
+```
+
+The first index records both settings for the project, so later runs need only
+`--project myrepo`.
+
+**🦙 Simplest — Ollama.** One app to install, nothing to manage. With
+[Ollama](https://ollama.com) installed:
 
 ```bash
 npm install -g tea-rags
@@ -613,8 +631,8 @@ The right column shows what runs under the hood.
   10 wrappers that feed index signals into
   [`superpowers`](https://github.com/obra/superpowers)
 - 🔒 **Fully local by default** — embedded Qdrant and DuckDB, no Docker;
-  embeddings through Ollama — on the laptop or on any machine in your network,
-  with the laptop as an automatic fallback (see
+  embeddings through a llama-server pool or Ollama — on the laptop or on any
+  machine in your network, with the laptop as an automatic fallback (see
   [Embedding providers](#embedding-providers)) — with OpenAI, Cohere and Voyage
   optional
 - 🦙 **Managed llama-server pools** — with no provider configured, TeaRAGs picks
@@ -633,13 +651,13 @@ The right column shows what runs under the hood.
 
 ### 💻 System requirements
 
-|                | Requirement                                                                                                                                                  |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **OS**         | macOS (arm64, x64) · Linux (x64, arm64) · Windows (x64)                                                                                                      |
-| **Node.js**    | 22+ supported, 24+ recommended                                                                                                                               |
-| **git**        | Required — churn, ownership and bug-fix signals come from the repository's history                                                                           |
-| **Embeddings** | [Ollama](https://ollama.com) with the code-embedding model (322 MB), a managed llama-server pool TeaRAGs installs itself, or an OpenAI, Cohere or Voyage key |
-| **Disk**       | 66 MB for the Qdrant binary, plus the per-project indexes below                                                                                              |
+|                | Requirement                                                                                                                                                                |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **OS**         | macOS (arm64, x64) · Linux (x64, arm64) · Windows (x64)                                                                                                                    |
+| **Node.js**    | 22+ supported, 24+ recommended                                                                                                                                             |
+| **git**        | Required — churn, ownership and bug-fix signals come from the repository's history                                                                                         |
+| **Embeddings** | A managed llama-server pool TeaRAGs installs itself (recommended), [Ollama](https://ollama.com) with the code-embedding model (322 MB), or an OpenAI, Cohere or Voyage key |
+| **Disk**       | 66 MB for the Qdrant binary, plus the per-project indexes below                                                                                                            |
 
 Disk taken by real indexes (turbo quantization, dense + sparse vectors):
 
@@ -651,7 +669,8 @@ Disk taken by real indexes (turbo quantization, dense + sparse vectors):
 These are measured examples, not a sizing formula. Storage depends on chunk
 count, embedding dimensions, quantization, and graph density.
 
-Pull the code-embedding model:
+A managed llama-server pool needs no separate step: the first index installs it
+(see [Quick Start](#-quick-start)). For Ollama, pull the code-embedding model:
 
 ```bash
 ollama pull unclemusclez/jina-embeddings-v2-base-code:latest
@@ -862,7 +881,7 @@ flowchart LR
         DuckDB[(🦆 DuckDB<br/>embedded · call graph)]
     end
 
-    Embeddings[✨ Embeddings<br/>Ollama · OpenAI · Cohere · Voyage]
+    Embeddings[✨ Embeddings<br/>llama-server · Ollama · OpenAI · Cohere · Voyage]
     Repo[📁 Your repo<br/>code + git history]
 
     User <--> Agent
@@ -897,10 +916,11 @@ keep filling in behind it.
 
 ¹ Ollama on a LAN mini-PC with an AMD RX 7800M eGPU (ROCm), measured 2026-09-27.
 Ollama 0.34.4 (auto-updated from 0.24.0 that day) embeds one chunk per GPU pass
-through a single llama-server slot, which keeps the GPU about 55% busy — expect
-roughly a quarter to a third faster once that is fixed. Direct support for the
-[llama.cpp](https://github.com/ggml-org/llama.cpp) server, as an alternative to
-Ollama, is coming soon.
+through a single llama-server slot, which keeps the GPU about 55% busy. The
+[llama-server](https://artk0de.github.io/TeaRAGs-MCP/config/providers/llama-server)
+provider removes that ceiling: several instances per GPU, measured at about 3×
+Ollama's throughput on the same host
+([benchmarks](https://artk0de.github.io/TeaRAGs-MCP/config/providers/llama-server-benchmarks)).
 
 For scale: in January 2026, on the smaller monolith of the time, the server
 TeaRAGs was forked from needed 4–10 hours for a full index and 40+ minutes to
@@ -1029,14 +1049,14 @@ Set `EMBEDDING_PROVIDER`; `EMBEDDING_MODEL` overrides the default model. With
 `http://localhost:8080` that serves the model, else a local Ollama that lists
 it, else a managed llama-server pool.
 
-| Provider         | `EMBEDDING_PROVIDER` | Where it runs           | Default model                                      | Needs                                                                                 |
-| ---------------- | -------------------- | ----------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| **Ollama**       | `ollama`             | Local                   | `unclemusclez/jina-embeddings-v2-base-code:latest` | A running Ollama                                                                      |
-| **llama-server** | `llama-server`       | Local / LAN GPU host    | `unclemusclez/jina-embeddings-v2-base-code:latest` | Nothing in managed mode, or a running llama-server per GPU; recommended for 3M+ lines |
-| **ONNX** (beta)  | `onnx`               | Local, built-in runtime | `jinaai/jina-embeddings-v2-base-code-fp16`         | Nothing                                                                               |
-| **OpenAI**       | `openai`             | Cloud                   | `text-embedding-3-small`                           | `OPENAI_API_KEY`                                                                      |
-| **Cohere**       | `cohere`             | Cloud                   | `embed-english-v3.0`                               | `COHERE_API_KEY`                                                                      |
-| **Voyage**       | `voyage`             | Cloud                   | `voyage-2`                                         | `VOYAGE_API_KEY`                                                                      |
+| Provider                       | `EMBEDDING_PROVIDER` | Where it runs           | Default model                                      | Needs                                                                                                           |
+| ------------------------------ | -------------------- | ----------------------- | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| **llama-server** (recommended) | `llama-server`       | Local / LAN GPU host    | `unclemusclez/jina-embeddings-v2-base-code:latest` | Nothing in managed mode, or a running llama-server per GPU; ~3× Ollama on a discrete GPU, 1.7× on Apple Silicon |
+| **Ollama** (simplest)          | `ollama`             | Local                   | `unclemusclez/jina-embeddings-v2-base-code:latest` | A running Ollama                                                                                                |
+| **ONNX** (beta)                | `onnx`               | Local, built-in runtime | `jinaai/jina-embeddings-v2-base-code-fp16`         | Nothing                                                                                                         |
+| **OpenAI**                     | `openai`             | Cloud                   | `text-embedding-3-small`                           | `OPENAI_API_KEY`                                                                                                |
+| **Cohere**                     | `cohere`             | Cloud                   | `embed-english-v3.0`                               | `COHERE_API_KEY`                                                                                                |
+| **Voyage**                     | `voyage`             | Cloud                   | `voyage-2`                                         | `VOYAGE_API_KEY`                                                                                                |
 
 Throughput per provider and how to choose:
 [Embedding Providers](https://artk0de.github.io/TeaRAGs-MCP/config/providers/).
@@ -1107,10 +1127,10 @@ graph. Any agent that speaks MCP can use it. See
 [Compared to other tools](#-compared-to-other-tools).
 
 **Does it need the cloud?** No. Qdrant and DuckDB run embedded under
-`~/.tea-rags`, and the default embeddings come from a local Ollama (or the
-built-in ONNX runtime), so code never leaves your machine. The network is used
-to download the Qdrant binary on first run (and the llama.cpp binary and GGUF
-when a managed llama-server pool is used) and for a cached npm version check in
+`~/.tea-rags`, and embeddings come from a local llama-server pool, Ollama or the
+built-in ONNX runtime, so code never leaves your machine. The network is used to
+download the Qdrant binary on first run (and the llama.cpp binary and GGUF when
+a managed llama-server pool is used) and for a cached npm version check in
 `tea-rags prime`. OpenAI, Cohere and Voyage are opt-in.
 
 **How big a repository can it handle?** The largest measured index is a

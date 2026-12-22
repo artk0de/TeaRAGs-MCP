@@ -12,8 +12,8 @@ TeaRAGs supports six embedding providers — from zero-config local inference to
 | Provider | Type | Price | Scale* | Key Feature |
 |----------|------|-------|--------|-------------|
 | [**ONNX**](./onnx) | Local | 🟢 Free | ~700k LoC | Zero-config, built-in runtime, adaptive GPU batching |
-| [**Ollama**](./ollama) | Local | 🟢 Free | ~8M+ LoC (depends on hardware) | **Default.** GPU acceleration, 100+ models |
-| [**llama-server**](./llama-server) | Local / LAN | 🟢 Free | Recommended for 3M+ LoC | ~2× Ollama on the same GPU, several GPUs as peers |
+| [**llama-server**](./llama-server) | Local / LAN | 🟢 Free | Any size — fastest local option | **Recommended for performance.** ~3× Ollama on a discrete GPU, 1.7× on Apple Silicon ([benchmarks](./llama-server-benchmarks)); pools TeaRAGs installs and runs itself; several GPUs as peers |
+| [**Ollama**](./ollama) | Local | 🟢 Free | ~8M+ LoC (depends on hardware) | **Simplest to run.** One app, GPU acceleration, 100+ models |
 | [**OpenAI**](./openai) | Cloud | 🟡 Pay-per-use ($0.02/1M tokens) | ~800k–8M LoC (depends on API tier) | Highest quality, easy setup |
 | [**Cohere**](./cohere) | Cloud | 🟡 Pay-per-use ($0.10/1M tokens) | ~1M LoC | Multilingual support |
 | [**Voyage**](./voyage) | Cloud | 🟡 Pay-per-use ($0.12/1M tokens) | ~2.4M LoC | Code-specialized models |
@@ -24,9 +24,9 @@ TeaRAGs supports six embedding providers — from zero-config local inference to
 
 **Want zero setup?** Start with [ONNX](./onnx) — no external services, no API keys, works out of the box. Best for small-to-medium projects.
 
-**Have a GPU?** Use [Ollama](./ollama) — free, private, and handles millions of lines of code. The default choice for serious local development.
+**Have a GPU or Apple Silicon?** Use a [managed llama-server pool](./llama-server#managed-pools-zero-config) — TeaRAGs installs the binary and the model itself. [Ollama](./ollama) is the one-app alternative: free, private, and handles millions of lines of code.
 
-**Large project and a GPU host?** For 3M+ indexed lines, run [llama-server](./llama-server) on the GPU host — two or three instances per discrete GPU, with a local llama-server as the fallback. It embeds about three times as fast as Ollama on the same host (measured 3.4× on an RX 7800M plus Arc iGPU), at the cost of setting up llama.cpp builds yourself. See the [multi-GPU guide](./llama-server-multi-gpu) and [measured configurations](./llama-server-benchmarks).
+**Large project and a GPU host?** For 3M+ indexed lines, run [llama-server](./llama-server) on the GPU host — two or three instances per discrete GPU, with a local llama-server as the fallback. It embeds about three times as fast as Ollama on the same host (measured 3.4× on an RX 7800M plus Arc iGPU). See the [multi-GPU guide](./llama-server-multi-gpu) and [measured configurations](./llama-server-benchmarks).
 
 **Need cloud scale or quality?** Pick [OpenAI](./openai) for the best embedding quality and familiar API. Consider [Voyage](./voyage) if your codebase is code-heavy — their models are trained specifically on source code. Choose [Cohere](./cohere) if you need multilingual embeddings.
 
@@ -41,7 +41,7 @@ All providers share these tuning variables:
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `EMBEDDING_PROVIDER` | Provider name: `onnx`, `ollama`, `llama-server`, `openai`, `cohere`, `voyage` | `ollama` |
+| `EMBEDDING_PROVIDER` | Provider name: `onnx`, `ollama`, `llama-server`, `openai`, `cohere`, `voyage` | Unset: [auto-detect](./llama-server#zero-config-provider-choice) |
 | `EMBEDDING_MODEL` | Model name (provider-specific) | Provider default |
 | `EMBEDDING_DIMENSIONS` | Vector width. Ollama and ONNX report it at startup; other providers fall back to a built-in model table. Set it to pin the value. | Resolved |
 | `EMBEDDING_TUNE_BATCH_SIZE` | Texts per embedding batch | **Provider-specific** (see below) |
