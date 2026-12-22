@@ -9,6 +9,8 @@
  * boundary.
  */
 
+import type { CollectionContentType } from "./project-config.js";
+
 /**
  * A directory recognised by what it holds rather than by its name: the
  * directory is pruned, subtree included, when EVERY one of `entries` exists in
@@ -36,6 +38,9 @@ export interface IngestIgnoreContribution {
 
 /** Config for indexing pipelines (BaseIndexingPipeline, IndexPipeline, ReindexPipeline). */
 export interface IngestCodeConfig {
+  /** Declared content type of the collection this config indexes; see `ChunkerConfig.collectionContentType`. */
+  collectionContentType?: CollectionContentType;
+
   // Chunking
   chunkSize: number;
   chunkOverlap: number;

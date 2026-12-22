@@ -13,6 +13,7 @@ import { MAIN_COLLECTION_NAME, type CollectionsConfig } from "../../../contracts
 import type { CollectionEntry, RegistryLookup } from "../../../contracts/types/registry.js";
 import type { CollectionRegistry } from "../../../domains/maintenance/registry/index.js";
 import { collectionRoutingFingerprint } from "../../../primitives/paths/index.js";
+import type { RejectedRecipeFile } from "../../../types.js";
 import type { ProjectCollectionsStatus } from "../../public/dto/registry.js";
 import { UnknownSubCollectionError } from "../../public/errors.js";
 import {
@@ -55,6 +56,11 @@ export interface ProjectCollectionsStatusOpsDeps {
    * Omitted → no child row carries drift.
    */
   identityDriftForCollection?: ProjectCollectionsIndexOpsDeps["identityDriftForCollection"];
+  /**
+   * Recipe files a collection rejected, with their reasons, by logical alias (bd
+   * tea-rags-mcp-hyp8y); undefined when none. Omitted → no child row carries them.
+   */
+  rejectedRecipeFilesOf?: (collectionName: string) => Promise<RejectedRecipeFile[] | undefined>;
 }
 
 export class ProjectCollectionsStatusOps {
@@ -99,12 +105,14 @@ export class ProjectCollectionsStatusOps {
           { mode: "live" },
         ),
       );
+      const rejectedRecipeFiles = await this.deps.rejectedRecipeFilesOf?.(child.collectionName);
       children.push({
         name,
         ...(child.filesCount !== undefined ? { filesCount: child.filesCount } : {}),
         indexedAt: child.indexedAt,
         routingChanged: child.routingFingerprint !== stampOf(childRouteOf(declaration)),
         ...(envDrift ? { envDrift } : {}),
+        ...(rejectedRecipeFiles ? { rejectedRecipeFiles } : {}),
       });
     }
     const mainChanged =

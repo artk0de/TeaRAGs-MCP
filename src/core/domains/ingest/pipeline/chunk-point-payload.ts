@@ -50,6 +50,7 @@ export function toChunkPointInput(chunk: CodeChunk, imports: readonly string[]):
       moduleMethodCount: chunk.metadata.moduleMethodCount,
       headingPath: chunk.metadata.headingPath,
       navigation: chunk.metadata.navigation,
+      ...(chunk.metadata.recipe && { recipe: chunk.metadata.recipe }),
       ...Object.fromEntries(TEST_CHUNK_LINK_METADATA_KEYS.map((key) => [key, chunk.metadata[key]])),
       // One entry per module (bd tea-rags-mcp-sjxy9): collectors emit a
       // specifier per import statement, and imports-as-count consumers count

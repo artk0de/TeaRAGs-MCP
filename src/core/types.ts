@@ -18,8 +18,10 @@ import type { EmbeddingStampHealth } from "./contracts/types/embedding-stamp-hea
 import type { EnrichmentHealthMap } from "./contracts/types/enrichment.js";
 import type { IngestIgnoreContribution } from "./contracts/types/ingest-config.js";
 import type { LlamaServerPoolHealth } from "./contracts/types/llama-server-pool-health.js";
+import type { CollectionContentType } from "./contracts/types/project-config.js";
 import type { ProviderRunMetrics } from "./contracts/types/provider.js";
 import type { RechunkTestFileScope } from "./contracts/types/rechunk.js";
+import type { RecipePayload } from "./contracts/types/recipe.js";
 import type { EmbeddingProducerStarvation, EmbeddingThroughputOptimum } from "./contracts/types/registry.js";
 import type { WorktreeSeedReport } from "./contracts/types/worktree.js";
 
@@ -80,6 +82,12 @@ export interface ChunkerConfig {
    * Undefined → no walk → every vocabulary active. bd tea-rags-mcp-w205u.1.
    */
   projectRoot?: string;
+  /**
+   * What the run's collection declares to hold. `recipes` cuts a markdown file
+   * into exactly one chunk (`RecipeChunker`, bd tea-rags-mcp-hyp8y); absent and
+   * every other type chunk by the file's language alone.
+   */
+  collectionContentType?: CollectionContentType;
 }
 
 export interface IndexOptions {
@@ -175,6 +183,11 @@ export interface IndexStats {
    * (bd tea-rags-mcp-muj77).
    */
   runtimeSkippedFiles?: number;
+  /**
+   * Recipe files of this collection that break the recipe format and hold no
+   * point — the whole collection's, not only this run's. Omitted when none.
+   */
+  rejectedRecipeFiles?: RejectedRecipeFile[];
   /** How the rustc call-site driver settled for this run (bd s3i8m T9); rendered as one line. */
   rustcDriver?: RustcDriverStatus;
 }
@@ -579,7 +592,20 @@ export interface CodegraphResolveKindRow {
  * Why a file deterministically produced NO points. The same content yields the
  * same verdict on every pass, so these are never retried (unlike quarantine).
  */
-export type DeterministicSkipReason = "secretsGate" | "compiled" | "emptyFile";
+export type DeterministicSkipReason = "secretsGate" | "compiled" | "emptyFile" | "recipeFormat";
+
+/** The rule of the recipe format a file breaks (bd tea-rags-mcp-hyp8y); `${field} ${reason}` reads as a sentence. */
+export interface RecipeFormatViolation {
+  /** Frontmatter key at fault, or `file` / `frontmatter` for the whole. */
+  field: string;
+  reason: string;
+}
+
+/** A recipe file its collection rejected, and why. */
+export interface RejectedRecipeFile extends RecipeFormatViolation {
+  /** Project-relative. */
+  path: string;
+}
 
 /**
  * A file dropped by a NON-quarantinable run-time failure (an `IngestError` /
@@ -645,6 +671,8 @@ export interface IndexStatus {
    * attaches one.
    */
   skippedFiles?: SkippedFilesSummary;
+  /** Recipe files the collection rejected, by path order. Omitted when none. */
+  rejectedRecipeFiles?: RejectedRecipeFile[];
   /**
    * Snapshot-vs-points consistency probe: files the snapshot says are indexed
    * that hold no points. Omitted when none, or when the persisted stats predate
@@ -865,6 +893,9 @@ export interface CodeChunk {
 
     /** Heading breadcrumb path for documentation chunks. Internal — stripped from API responses. */
     headingPath?: { depth: number; text: string }[];
+
+    /** The parsed recipe of a recipes collection's single chunk (bd tea-rags-mcp-hyp8y). */
+    recipe?: RecipePayload;
 
     /** Navigation links to adjacent chunks in the same file. */
     navigation?: { prevSymbolId?: string; nextSymbolId?: string };

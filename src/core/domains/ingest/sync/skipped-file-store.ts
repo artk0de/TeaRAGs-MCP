@@ -2,7 +2,13 @@ import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import { join } from "node:path";
 
-import type { DeterministicSkipReason, SkippedFileReason, SkippedFilesSummary } from "../../../types.js";
+import type {
+  DeterministicSkipReason,
+  RecipeFormatViolation,
+  RejectedRecipeFile,
+  SkippedFileReason,
+  SkippedFilesSummary,
+} from "../../../types.js";
 
 /*
  * Reasons (`SkippedFileReason`, declared beside the status DTO).
@@ -11,6 +17,7 @@ import type { DeterministicSkipReason, SkippedFileReason, SkippedFilesSummary } 
  * - `secretsGate` — credential-looking content in a non-test file.
  * - `compiled` — a compiled JS bundle that slipped past the path ignores.
  * - `emptyFile` — blank (whitespace-only) content, so no chunk exists.
+ * - `recipeFormat` — a file of a recipes collection that breaks the recipe format.
  * Retryable (`RuntimeSkipReason`, bd muj77):
  * - `runtimeError` — a non-quarantinable failure (IngestError / InfraError).
  *   The pipelines keep the path out of the snapshot, so the next pass retries it.
@@ -21,6 +28,8 @@ export interface SkippedFileEntry {
   reason: SkippedFileReason;
   /** sha256 of the content a deterministic verdict was taken on (`fileContentHash`); absent on a runtime skip. */
   contentHash?: string;
+  /** What a `recipeFormat` skip found wrong. */
+  recipeFormatViolation?: RecipeFormatViolation;
   /** Short error class of a runtime skip (`WorkerTimeoutError`). */
   errorClass?: string;
   /** Set on a runtime skip: the next pass re-ingests the path. */
@@ -93,10 +102,40 @@ export class SkippedFileStore {
     return this.pathsWhere((skippedFileEntry) => skippedFileEntry.retryable === true);
   }
 
-  /** Record (or overwrite) one deterministically skipped path. */
-  async record(path: string, reason: DeterministicSkipReason, contentHash: string): Promise<void> {
+  /** Rejected recipe files with their field and reason, by path order; undefined when none. */
+  async rejectedRecipeFiles(): Promise<RejectedRecipeFile[] | undefined> {
+    const rejected: RejectedRecipeFile[] = [];
+    for (const [path, { recipeFormatViolation }] of await this.load()) {
+      if (recipeFormatViolation) rejected.push({ path, ...recipeFormatViolation });
+    }
+    return rejected.length > 0 ? rejected.sort((a, b) => (a.path < b.path ? -1 : 1)) : undefined;
+  }
+
+  /** Record (or overwrite) one deterministically skipped path; a rejected recipe goes to {@link recordRejectedRecipe}. */
+  async record(
+    path: string,
+    reason: Exclude<DeterministicSkipReason, "recipeFormat">,
+    contentHash: string,
+  ): Promise<void> {
     await this.mutate((entries) => {
       entries.set(path, { reason, contentHash, recordedAt: new Date().toISOString() });
+      return true;
+    });
+  }
+
+  /** Record (or overwrite) one recipe file that breaks the recipe format. */
+  async recordRejectedRecipe(
+    path: string,
+    recipeFormatViolation: RecipeFormatViolation,
+    contentHash: string,
+  ): Promise<void> {
+    await this.mutate((entries) => {
+      entries.set(path, {
+        reason: "recipeFormat",
+        contentHash,
+        recipeFormatViolation,
+        recordedAt: new Date().toISOString(),
+      });
       return true;
     });
   }

@@ -16,7 +16,7 @@
  */
 
 import type { FileExtraction } from "../../../../../contracts/types/codegraph.js";
-import type { CodeChunk } from "../../../../../types.js";
+import type { CodeChunk, RecipeFormatViolation } from "../../../../../types.js";
 
 export interface WorkerRequest {
   filePath: string;
@@ -37,5 +37,11 @@ export interface WorkerResponse {
    *  present iff the language declares an import reader and the parse
    *  produced a tree. Absent → the ingest side runs its regex harvest. */
   imports?: string[];
+  /**
+   * bd tea-rags-mcp-hyp8y — the file breaks the recipe format. Sent as data and
+   * not as `error`: crossing to the parent keeps only an error's message, and
+   * the pool rebuilds a `RecipeFormatError` from this instead.
+   */
+  recipeFormatViolation?: RecipeFormatViolation;
   error?: string;
 }
