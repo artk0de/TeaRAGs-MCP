@@ -267,7 +267,7 @@ Pass `project` (or `path`) together with `collection: "<name>"`:
 | `"main"`                 | the project's parent collection                            |
 | `"agent-docs"`           | the declared child named `agent-docs`                      |
 | `["main", "agent-docs"]` | a list: those collections, searched together               |
-| `"*"`                    | the parent plus every registered child                     |
+| `"*"`                    | the parent plus every registered child except `recipes`    |
 
 ```json
 { "project": "shop-backend", "collection": ["main", "agent-docs"], "query": "retry policy" }
