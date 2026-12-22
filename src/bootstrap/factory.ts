@@ -101,6 +101,7 @@ import {
   readPayloadImportSpecifiers,
   readPayloadSymbolIsTest,
   readPayloadSymbolSignatures,
+  RecipeOps,
   registerAllTools,
   RequestScopedFileFactsReader,
   RESIDUAL_MODELS,
@@ -157,7 +158,7 @@ import type { DocSectionSplitter } from "../core/contracts/types/doc-section-spl
 import type { EmbeddingStampHealthReader } from "../core/contracts/types/embedding-stamp-health.js";
 import type { IndexRunDaemonGuard } from "../core/contracts/types/enrichment-executor.js";
 import type { LanguageFactoryDescriptor, RustCallSiteSourceConfig } from "../core/contracts/types/language.js";
-import type { DocDriftIgnoreLookup } from "../core/contracts/types/project-config.js";
+import type { CollectionDeclaration, DocDriftIgnoreLookup } from "../core/contracts/types/project-config.js";
 import type { WorkerEnrichmentDescriptor } from "../core/contracts/types/provider.js";
 import { registryEntryAddressOf } from "../core/contracts/types/registry.js";
 import type { PayloadKeyOwner } from "../core/contracts/types/trajectory.js";
@@ -1401,8 +1402,14 @@ function createDocDriftIgnoreLookup(registry: Pick<CollectionRegistry, "get">): 
 }
 
 function readDeclaredCollectionNames(root: string): ReadonlySet<string> | undefined {
+  const declarations = readCollectionDeclarations(root);
+  return declarations && new Set(declarations.map((declaration) => declaration.name));
+}
+
+/** `root`'s collections.yml declarations; undefined when they cannot be read. */
+function readCollectionDeclarations(root: string): readonly CollectionDeclaration[] | undefined {
   try {
-    return new Set(new ProjectConfigDir(root).readCollections().collections.map((declaration) => declaration.name));
+    return new ProjectConfigDir(root).readCollections().collections;
   } catch {
     return undefined;
   }
@@ -1802,6 +1809,14 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
     reviewFacade,
     ontologyReportOps,
     docDriftQuery,
+    recipeOps: new RecipeOps({
+      qdrant: infra.qdrant,
+      registry: collectionRegistry,
+      declarationsOf: readCollectionDeclarations,
+      indexExists,
+      embeddings: collectionEmbeddings,
+      statsCache,
+    }),
     codegraphPool: codegraphContext?.pool,
     registeredProviderKeys: new Set(composition.registry.getRegisteredKeys()),
   });

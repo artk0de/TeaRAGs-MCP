@@ -42,6 +42,8 @@ import type {
   FindCoChangedResult,
   FindCyclesRequest,
   FindCyclesResponse,
+  FindRecipeRequest,
+  FindRecipeResult,
   FindSimilarRequest,
   FindSymbolRequest,
   GetArchitecturePlannedEdgesResponse,
@@ -93,6 +95,8 @@ export interface App {
   searchCode: (request: ExploreCodeRequest) => Promise<ExploreResponse>;
   findSimilar: (request: FindSimilarRequest) => Promise<ExploreResponse>;
   findSymbol: (request: FindSymbolRequest) => Promise<ExploreResponse>;
+  /** The project's rule for a task (bd tea-rags-mcp-hyp8y.1.8, → internal/ops/recipe-ops). */
+  findRecipe: (request: FindRecipeRequest) => Promise<FindRecipeResult>;
 
   // -- Indexing (→ internal/facades/ingest-facade.ts) --
   indexCodebase: (
