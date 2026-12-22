@@ -103,8 +103,12 @@ Every recipe covers part of the tree:
 
 The area is a filter, not a ranking boost. When the agent names the file it is
 about to change, a recipe whose area does not cover it is not a candidate,
-however similar the wording. Between two candidates in the same
-[zone](#response), the one with the narrower area ranks first.
+however similar the wording. When two candidates rank [equally](#thresholds), the
+one with the narrower area comes first.
+
+A directory is covered when the area holds files at or below it, so a task on
+`src/core` also sees the recipes of `src/core/adapters/**`. A path counts as a
+directory when it ends in `/` or its last segment has no extension.
 
 ## Invalid files
 
@@ -217,7 +221,7 @@ The agent calls it before writing code for a task the project may have rules for
 | `relativePath`    | The file or directory the agent is about to change                                                     |
 | `tag`             | List the recipes carrying this tag; no embedding is involved                                           |
 | `limit`           | Default 3                                                                                              |
-| `collection`      | A recipes collection name or a list of names. Default: every collection of type `recipes` in the project |
+| `collection`      | A recipes collection name or a list of names. Default: every collection of type `recipes` in the project. `*` and collections of another type are refused |
 | `project`, `path` | Project addressing, as in every other tool                                                             |
 
 ### Response
@@ -248,6 +252,13 @@ The agent calls it before writing code for a task the project may have rules for
 - A single confident recipe carries its `body`, so the common case costs one
   call. Several confident recipes, and `possible` ones, come without bodies; the
   agent reads the one it picks with `find_symbol(relativePath:)`.
+- A confident answer holds confident recipes only; `possible` ones are not mixed
+  in.
+- A `tag` request without `intent` scores nothing, so its `match` is `possible`,
+  narrower areas first. `limit` applies to it too: raise it to list every recipe
+  of a tag.
+- The body is read from the working tree the request names. If the file is not
+  there, the recipe comes without `body`.
 - When the answer is not confident, the response also carries `tags`: the tags
   available for the given `relativePath`, so the agent can retry with `tag`.
 - `match: none` carries a `reason`:
@@ -255,8 +266,8 @@ The agent calls it before writing code for a task the project may have rules for
 | `reason`              | Meaning                                                   |
 | --------------------- | --------------------------------------------------------- |
 | `noRecipeCollections` | The project declares no recipes collection (not an error) |
-| `belowThreshold`      | Nothing is similar enough to the intent                   |
-| `outOfArea`           | The area of the candidates does not cover `relativePath`  |
+| `belowThreshold`      | Nothing is similar enough to the intent, or no recipe carries the `tag` |
+| `outOfArea`           | A recipe would have answered, but its area does not cover `relativePath` |
 
 ### Thresholds
 
@@ -267,15 +278,19 @@ reaches on a recipe that is not its own. The lower threshold separates `none`
 from `possible`, the upper one `possible` from `confident`.
 
 A collection with **fewer than 8 recipes** has too little data for this. It
-answers `possible` at best and marks the response `calibrated: false`.
+answers `possible` at best and marks the response `calibrated: false`. Nothing
+separates `possible` from `none` there: every recipe whose area fits is a
+candidate, ordered by similarity and cut by `limit`. A fixed similarity floor
+would fit one embedding model only.
 
 The way the thresholds are derived was tuned on a synthetic set of recipes, so
 expect to judge the behaviour on your own.
 
 With several recipes collections, each one classifies its own candidates with its
 own thresholds. The merged list is ordered by zone first, then by the position of
-a candidate between its collection's thresholds; raw scores of different
-collections are never compared.
+a candidate between its collection's thresholds, then by the narrower area; raw
+scores of different collections are never compared. Recipes of an uncalibrated
+collection come after the calibrated `possible` ones.
 
 ### Errors
 
