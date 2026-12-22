@@ -14,7 +14,9 @@
  *      (`WorkingTreeView#readTouchedBasePoints`) — then fetched by id with
  *      their content and vector;
  *   2. the working-tree chunk store, beside the file's rows (same entry, same
- *      retention), keyed by the chunk content's sha256 and the model;
+ *      retention), keyed by the chunk content's sha256 and the vector model:
+ *      the model's name plus the settings that change its vectors
+ *      ({@link vectorModelOf});
  *   3. the embedding provider the base index was built with.
  *
  * Only changed chunk content is ever embedded, and one content once per
@@ -74,8 +76,8 @@ export interface WorkingTreeDenseVectorRequest {
   readTouchedBasePoints?: WorkingTreeTouchedBasePointsReader;
 }
 
-/** What the dense floor needs of a provider: one batch call and the model its vectors belong to. */
-export type WorkingTreeDenseEmbeddings = Pick<EmbeddingProvider, "embedBatch" | "getModel">;
+/** What the dense floor needs of a provider: one batch call and the model and settings its vectors belong to. */
+export type WorkingTreeDenseEmbeddings = Pick<EmbeddingProvider, "embedBatch" | "getModel" | "vectorSettings">;
 
 export interface WorkingTreeDenseVectorSourceDeps {
   /** The process provider — used for every base index when `embeddingsForCollection` is absent. */
@@ -116,6 +118,12 @@ const STORED_RECORD_BYTES = 16 * 1024 * 1024;
 const vectorBytes = (vector: readonly number[]): number => vector.length * 8;
 const DEFAULT_BATCH_SIZE = 64;
 
+/** The name kept vectors are filed under: the bare model name unless the provider has vector settings. */
+const vectorModelOf = (embeddings: WorkingTreeDenseEmbeddings): string =>
+  embeddings.vectorSettings === undefined
+    ? embeddings.getModel()
+    : `${embeddings.getModel()} ${embeddings.vectorSettings}`;
+
 const contentOf = (row: ScrollChunk): string => (typeof row.payload.content === "string" ? row.payload.content : "");
 const sha256 = (text: string): string => createHash("sha256").update(text).digest("hex");
 const lineOf = (payload: Record<string, unknown> | undefined, key: "startLine" | "endLine"): number | undefined => {
@@ -150,7 +158,7 @@ interface DenseWarmState {
 }
 
 export class WorkingTreeDenseVectorSource {
-  /** Vector by `model \0 content sha256`, bounded by {@link vectorBytes}. */
+  /** Vector by `vector model \0 content sha256`, bounded by {@link vectorBytes}. */
   private readonly memory: WorkingTreePassCache<readonly number[]>;
   /** `entry \0 content sha256` of every vector a store entry is known to hold — never written to it again. */
   private readonly stored = new WorkingTreePassCache<true>(STORED_RECORD_BYTES);
@@ -196,7 +204,7 @@ export class WorkingTreeDenseVectorSource {
     pass: DenseWarmPass,
   ): Promise<void> {
     const embeddings = (await this.deps.embeddingsForCollection?.(request.collectionName)) ?? this.deps.embeddings;
-    const model = embeddings.getModel();
+    const model = vectorModelOf(embeddings);
     const memoryKey = (row: WantedRow): string => `${model}\0${row.contentSha256}`;
     const settle = (row: WantedRow, vector: readonly number[]): void => {
       state.vectors.set(row.id, vector);

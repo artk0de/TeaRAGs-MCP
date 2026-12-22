@@ -145,9 +145,17 @@ function productionDispatcherBuilder(
     });
 }
 
+/** The value of `EmbeddingProvider#vectorSettings` under `config`. */
+function configuredVectorSettings({ pooling, documentPrefix, dimensions }: EmbeddingConfig): string | undefined {
+  if (!pooling && !documentPrefix && !dimensions) return undefined;
+  return JSON.stringify({ pooling, documentPrefix, dimensions });
+}
+
 export class EmbeddingProviderFactory {
   static create(config: EmbeddingConfig, paths?: EmbeddingPaths): EmbeddingProvider {
     const provider = EmbeddingProviderFactory.createUnprefixed(config, paths);
+    const vectorSettings = configuredVectorSettings(config);
+    if (vectorSettings !== undefined) provider.vectorSettings = vectorSettings;
     return withTextPrefixes(provider, { query: config.queryPrefix, document: config.documentPrefix });
   }
 
