@@ -78,8 +78,6 @@ Limits and rules of the format:
 - The whole file is at most **150 lines and 9000 characters**. That is the size
   up to which `find_symbol` returns a file as full text, so a recipe is always
   read whole in one call.
-- `when` holds 1 to 5 lines.
-- Every trigger is at least 3 characters.
 - Unknown frontmatter keys are ignored.
 - Tags are normalized to lower snake case: `Rate Limit`, `rate-limit` and
   `rateLimit` all become `rate_limit`. There is no tag list to maintain; the
@@ -112,10 +110,12 @@ directory when it ends in `/` or its last segment has no extension.
 
 ## Invalid files
 
-A file breaks the format when `when` or `what` is missing, `when` has more than
-five lines, `check` appears without `triggers`, a trigger is shorter than three
-characters, `strength` is not `must` or `should`, or the file is over the size
-limit.
+A file breaks the format when the frontmatter block is missing or is not a YAML
+map, `when` or `what` is missing, `when` has more than five lines, `what` or a
+`when` line spans several lines, `check` appears without `triggers`, a trigger is
+shorter than three characters, `strength` is not `must` or `should`, `paths` is
+an empty list, a tag has no letter or digit, a field has the wrong type or an
+empty value, or the file is over the size limit.
 
 Such a file is rejected with `RecipeFormatError`, which names the field and the
 reason:
@@ -221,7 +221,7 @@ The agent calls it before writing code for a task the project may have rules for
 | ----------------- | ------------------------------------------------------------------------------------------------------ |
 | `intent`          | What the agent is about to do, in task words. Required unless `tag` is given                           |
 | `relativePath`    | The file or directory the agent is about to change                                                     |
-| `tag`             | List the recipes carrying this tag; no embedding is involved                                           |
+| `tag`             | Only recipes carrying this tag. Without `intent` it lists them and no embedding is involved            |
 | `limit`           | Default 3                                                                                              |
 | `collection`      | A recipes collection name or a list of names. Default: every collection of type `recipes` in the project. `*` and collections of another type are refused |
 | `project`, `path` | Project addressing, as in every other tool                                                             |
@@ -261,7 +261,8 @@ The agent calls it before writing code for a task the project may have rules for
   of a tag.
 - The body is read from the working tree the request names. If the file is not
   there, the recipe comes without `body`.
-- When the answer is not confident, the response also carries `tags`: the tags
+- When the answer is not confident and the project has a recipes collection, the
+  response also carries `tags`: the tags
   available for the given `relativePath`, so the agent can retry with `tag`.
 - `match: none` carries a `reason`:
 
@@ -347,7 +348,9 @@ file after the change. A moved file is judged on the lines the move changed, an
 untracked one on all of its lines, and recipe files themselves are skipped.
 
 The section needs no embedding and no codegraph data, and it covers files of
-every collection in the project, docs included. A declared recipes collection
+every collection in the project, docs included. The tool itself is another
+matter: `review_changes`, and with it `recipeTriggers`, is not offered over MCP
+when codegraph is disabled for the server (`CODEGRAPH_ENABLED=false`). A declared recipes collection
 that was never indexed answers `built: false` with the reason, while the other
 sections still answer. In a project without a recipes collection the default
 answer does not list the section; asking for it by name answers `built: false`.
@@ -355,7 +358,7 @@ answer does not list the section; asking for it by name answers `built: false`.
 ## Embedding model
 
 A recipes collection does not follow the
-[code model rules](/config/embedding-model-choice). It defaults to
+[code model rules](/config/embedding-model-choice). Its default model is
 [`ibm-granite/granite-embedding-english-r2`](https://huggingface.co/ibm-granite/granite-embedding-english-r2):
 768 dimensions, an 8192-token window, CLS pooling, no query or document prefix.
 
@@ -364,16 +367,22 @@ The default model is English-only. Write recipes in English, or override the
 model for the collection.
 :::
 
-The runtime is chosen once, when the collection is declared, and written into the
+`tea-rags collections add`, and the command `collections suggest` prints, choose
+the runtime once, when the collection is declared, and write it into the
 declaration's `env`:
 
 | Project provider                        | Written to `env`          | Served by                            |
 | --------------------------------------- | ------------------------- | ------------------------------------ |
 | `llama-server`                          | `EMBEDDING_MODEL`         | the managed llama-server pool        |
-| Any other (Ollama, OpenAI, Voyage, Cohere) | `EMBEDDING_PROVIDER=onnx` | the ONNX build of the same model     |
+| Any other (Ollama, OpenAI, Voyage, Cohere) | `EMBEDDING_PROVIDER=onnx` and `EMBEDDING_MODEL` | the ONNX build of the same model     |
 
 The fallback to ONNX means a recipes collection does not depend on which models
 your project's provider hosts. Values you wrote by hand are never overwritten.
+
+A declaration you write into `collections.yml` by hand gets nothing written. It
+takes the default model only when the project runs the managed llama-server.
+With any other provider it keeps the project's model, so declare the collection
+with `collections add` or set the two keys yourself.
 
 ### Overriding the model
 
@@ -399,8 +408,10 @@ collections:
 | `EMBEDDING_DOCUMENT_PREFIX` | Text prepended to a recipe's text before embedding |
 
 A model from the TeaRAGs catalog needs none of the three; they are for a model the
-catalog does not know. With ONNX, the pooling of a catalog model wins over
-`EMBEDDING_POOLING`, and a model with neither uses `mean`.
+catalog does not know. Only the ONNX provider reads `EMBEDDING_POOLING`:
+llama-server and Ollama pool as the served model file says. With ONNX, the
+pooling of a catalog model wins over the key, and a model with neither uses
+`mean`.
 
 Changing the model of an indexed collection needs a rebuild:
 
