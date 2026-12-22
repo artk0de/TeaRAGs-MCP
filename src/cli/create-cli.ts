@@ -13,6 +13,7 @@ import { primeCommand } from "./commands/prime.js";
 import { projectCommand } from "./commands/project.js";
 import { projectsCommand } from "./commands/projects.js";
 import { qdrantCommand } from "./commands/qdrant.js";
+import { recipesCommand } from "./commands/recipes.js";
 import { resolveCodegraphResidualCommand } from "./commands/resolve-codegraph-residual.js";
 import { resourceCommand } from "./commands/resource.js";
 import { rustcDriverCommand } from "./commands/rustc-driver.js";
@@ -39,6 +40,7 @@ export function createCli(argv?: string[]): ReturnType<typeof yargs> {
     .command(projectCommand)
     .command(projectsCommand)
     .command(collectionsCommand)
+    .command(recipesCommand)
     .command(initCommand)
     .command(worktreeCommand)
     .command(doctorCommand)

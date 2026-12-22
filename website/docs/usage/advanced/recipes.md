@@ -131,8 +131,20 @@ tea-rags recipes validate recipes/retry.md
 tea-rags recipes validate src/core/adapters/recipes
 ```
 
-It runs the indexer's own validator. A valid file exits `0`; an invalid one
-prints the path, the field and the reason and exits `1`.
+It runs the indexer's own validator and needs no index, Qdrant, embedding server
+or config, so it also checks a draft outside any project.
+
+- A file is validated wherever it lies. A directory validates every `*.md` under
+  a `recipes/` directory at or below it (every `*.md` when the directory is
+  itself named `recipes` or inside one), skipping `node_modules` and dot
+  directories. It does not read the collection's `include` globs.
+- A valid file prints `ok <path>` with the area and tags the indexer will store.
+  The area is derived from the path relative to the git root, or to the current
+  directory outside a repository; a file outside both gets the whole project.
+- An invalid file prints `<path>: <field>: <reason>`. A summary line counts both.
+- Exit code `0` when everything is valid; `1` when a file is invalid, the path
+  does not exist or a directory holds no recipe.
+- `--json` prints `{ valid, results: [{ path, ok, field?, reason?, recipe? }] }`.
 
 Every markdown file matched by the collection is parsed as a recipe, so a
 `README.md` inside `recipes/` is rejected like any other file without `when` and

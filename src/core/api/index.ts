@@ -124,6 +124,7 @@ export type { ResidualResolutionConfig } from "./internal/ops/residual-resolutio
 export { RESIDUAL_MODELS } from "../domains/trajectory/codegraph/residual/residual-model-provider-factory.js";
 export { calibrationAccuracy } from "../domains/trajectory/codegraph/residual/residual-calibration.js";
 export type { ResidualCalibrationReport } from "../domains/trajectory/codegraph/residual/residual-calibration.js";
+export { validateRecipeSource, type RecipeValidationResult } from "./internal/ops/recipe-validation.js";
 export { ReviewChangesOps } from "./internal/ops/review-changes-ops.js";
 export type { ReviewChangesOpsDeps } from "./internal/ops/review-changes-ops.js";
 export { MarkdownDocSectionSplitter } from "./internal/ops/markdown-doc-section-splitter.js";
