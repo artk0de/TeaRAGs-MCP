@@ -393,3 +393,19 @@ describe("resolveChildCollectionEnv — the docs collection's default model", ()
     expect(resolved.identityDrift).toEqual([]);
   });
 });
+
+describe("resolveChildCollectionEnv — a hand-written recipes declaration without env (hyp8y.1.4)", () => {
+  it("embeds with the recipes model under the managed llama-server pool", () => {
+    const resolved = resolveChildCollectionEnv({
+      child: undefined,
+      collectionType: "recipes",
+      declarationEnv: {},
+      parentProjectConfig: undefined,
+      parentStamp: entry({ embeddingBaseUrl: undefined, env: { LLAMA_SERVER_MANAGED: "true" } }),
+      ambient: {},
+      mode: "rebuild",
+    });
+
+    expect(resolved.env.EMBEDDING_MODEL).toBe("ibm-granite/granite-embedding-english-r2");
+  });
+});

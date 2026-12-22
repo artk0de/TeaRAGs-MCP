@@ -22,6 +22,8 @@ const MUNINN_ID = "brokkai/Muninn-small";
 const JINA_ID = "jinaai/jina-embeddings-v2-base-code";
 const GRANITE_NAME = "granite-embedding-311m-multilingual-r2";
 const GRANITE_ID = `ibm-granite/${GRANITE_NAME}`;
+const GRANITE_ENGLISH_NAME = "granite-embedding-english-r2";
+const GRANITE_ENGLISH_ID = `ibm-granite/${GRANITE_ENGLISH_NAME}`;
 
 /** The chosen model and the human-readable rule that chose it. */
 export interface EmbeddingModelChoice {
@@ -74,15 +76,24 @@ export function selectEmbeddingModelForLanguages(
 
 /**
  * The model a collection's content type alone decides: a docs collection is
- * prose, which code models embed poorly, so it takes the text model. Other
+ * prose, which code models embed poorly, so it takes the text model; a recipes
+ * collection takes the English one, measured best on recipe intents. Other
  * types answer undefined — their model follows their language shares.
  */
 export function collectionTypeEmbeddingModel(
   type: CollectionContentType,
   catalog: readonly EmbeddingModelCatalogEntry[] = EMBEDDING_MODEL_CATALOG,
 ): EmbeddingModelChoice | undefined {
-  if (type !== "docs") return undefined;
-  return { model: requireEntry(catalog, GRANITE_ID), rule: `docs collection → ${GRANITE_NAME} (text model)` };
+  if (type === "docs") {
+    return { model: requireEntry(catalog, GRANITE_ID), rule: `docs collection → ${GRANITE_NAME} (text model)` };
+  }
+  if (type === "recipes") {
+    return {
+      model: requireEntry(catalog, GRANITE_ENGLISH_ID),
+      rule: `recipes collection → ${GRANITE_ENGLISH_NAME} (English text model)`,
+    };
+  }
+  return undefined;
 }
 
 /** A collection's model: its type's default when the type decides one, else the language-share rule. */

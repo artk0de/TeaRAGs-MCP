@@ -23,11 +23,26 @@ export interface EmbeddingModelGgufPin {
   bytes: number;
 }
 
+/** The ONNX build of a catalog model, loaded by the `onnx` provider. */
+export interface EmbeddingModelOnnxBuild {
+  repo: string;
+  /** Path inside the repo; its `_<dtype>` suffix names the quantization. */
+  file: string;
+}
+
 export interface EmbeddingModelCatalogEntry {
   /** Hugging Face model id — the EMBEDDING_MODEL value. */
   id: string;
   /** `null` = no published GGUF yet; the model cannot be fetched. */
   gguf: EmbeddingModelGgufPin | null;
+  /** Absent = no ONNX build was measured for this model. */
+  onnx?: EmbeddingModelOnnxBuild;
+  /**
+   * How token vectors become one vector, for a runtime that does not read it
+   * from the weights: llama-server takes it from the GGUF metadata, the ONNX
+   * worker has to be told. Absent = the entry states none.
+   */
+  pooling?: "mean" | "cls";
   dimensions: number;
   /** Tokens per llama-server slot. */
   window: number;
@@ -133,10 +148,37 @@ export const EMBEDDING_MODEL_CATALOG: readonly EmbeddingModelCatalogEntry[] = [
     window: 8192,
     trainedLanguages: [],
   },
+  {
+    // The model recipes collections embed with (model-choice
+    // `collectionTypeEmbeddingModel`): a ModernBERT encoder, English only, no
+    // query/document prefix. Like the multilingual entry, the GGUF's metadata
+    // sets CLS pooling (`modern-bert.pooling_type = 2`), so llama-server needs
+    // no --pooling flag. The ONNX file is the measured fp16 build.
+    // No programming languages: no language-share rule ever selects it.
+    id: "ibm-granite/granite-embedding-english-r2",
+    gguf: {
+      repo: "mradermacher/granite-embedding-english-r2-GGUF",
+      file: "granite-embedding-english-r2.Q8_0.gguf",
+      revision: "0b0294d75be1ecfaea0ed5464b7c1cd3e2c15538",
+      sha256: "373ac6269efc6d96993a482d0d8c739e66d28551e5e2d57e56810242f8ba1d6f",
+      bytes: 160208704,
+    },
+    onnx: { repo: "onnx-community/granite-embedding-english-r2-ONNX", file: "onnx/model_fp16.onnx" },
+    pooling: "cls",
+    dimensions: 768,
+    window: 8192,
+    trainedLanguages: [],
+  },
 ];
 
 export function catalogEntryFor(id: string): EmbeddingModelCatalogEntry | undefined {
   return EMBEDDING_MODEL_CATALOG.find((entry) => entry.id === id);
+}
+
+/** The EMBEDDING_MODEL value the `onnx` provider loads a build by: `<repo>-<dtype>`, or the repo for an unquantized file. */
+export function onnxEmbeddingModelName({ repo, file }: EmbeddingModelOnnxBuild): string {
+  const dtype = /_([a-z0-9]+)\.onnx$/.exec(file)?.[1];
+  return dtype === undefined ? repo : `${repo}-${dtype}`;
 }
 
 /** The pinned `resolve/<revision>` download of a GGUF, verified against its LFS sha256. */

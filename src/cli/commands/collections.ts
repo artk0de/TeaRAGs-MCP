@@ -12,7 +12,9 @@ import type { Argv, CommandModule } from "yargs";
 
 import {
   CollectionsYamlEditor,
+  overlayOnto,
   ProjectConfigDir,
+  resolveProjectEnv,
   suggestCollections,
   withCollectionEnvDefaults,
   type CollectionRegistry,
@@ -112,6 +114,12 @@ function resolveProject(registry: CollectionRegistry, project: string): ProjectA
   const root = realpathSync(absolute);
   const parent = registry.findByPath(root) ?? registry.findByPath(absolute);
   return { root, alias: parent?.name ?? root, parent };
+}
+
+/** The env the project resolves to when it is indexed from this shell: its stamp and project config applied. */
+function resolvedProjectEnv({ root, parent }: ProjectAddress): Record<string, string> {
+  const { overlay } = resolveProjectEnv(parent, process.env, "live", new ProjectConfigDir(root).readEnv());
+  return overlayOnto(process.env, overlay);
 }
 
 function fail(verb: string, err: unknown): void {
@@ -218,7 +226,7 @@ export async function runCollectionsSuggest(
       writeJson({ suggestions });
       return;
     }
-    printSuggestions(address.alias, suggestions);
+    printSuggestions(address, suggestions);
   } catch (err) {
     fail("suggest", err);
   }
@@ -248,7 +256,7 @@ function countLines(file: string): number {
   }
 }
 
-function printSuggestions(alias: string, suggestions: CollectionSuggestion[]): void {
+function printSuggestions(address: ProjectAddress, suggestions: CollectionSuggestion[]): void {
   const c = createColorizer();
   if (suggestions.length === 0) {
     process.stdout.write(`${c.dim("No sub-collection to suggest.")}\n`);
@@ -260,11 +268,11 @@ function printSuggestions(alias: string, suggestions: CollectionSuggestion[]): v
     if (s.exclude.length > 0) process.stdout.write(`  ${c.dim("exclude:".padEnd(9))} ${s.exclude.join(" ")}\n`);
     process.stdout.write(`  ${c.dim("model:".padEnd(9))} ${s.model} ${c.dim(`(${s.rule})`)}\n`);
     const globs = (flag: string, values: string[]): string => values.map((v) => ` --${flag} '${v}'`).join("");
-    const envFlags = Object.entries(withCollectionEnvDefaults(s.type, {}))
+    const envFlags = Object.entries(withCollectionEnvDefaults(s.type, {}, () => resolvedProjectEnv(address)))
       .map(([key, value]) => ` --env ${key}=${value}`)
       .join("");
     process.stdout.write(
-      `  ${c.dim("add:".padEnd(9))} tea-rags collections add ${alias} ${s.name} --type ${s.type} --description '${s.description}'${globs("include", s.include)}${globs("exclude", s.exclude)}${envFlags}\n`,
+      `  ${c.dim("add:".padEnd(9))} tea-rags collections add ${address.alias} ${s.name} --type ${s.type} --description '${s.description}'${globs("include", s.include)}${globs("exclude", s.exclude)}${envFlags}\n`,
     );
   }
 }
@@ -273,8 +281,11 @@ export function runCollectionsAdd(args: CollectionsAddArgs): void {
   try {
     const { registry } = newOps();
     const address = resolveProject(registry, args.project);
-    // A docs collection declares codegraph off unless --env sets it (bd tea-rags-mcp-bp46g.11).
-    const env = withCollectionEnvDefaults(args.type, args.env ? parseEnvAssignments(args.env) : {});
+    // A docs collection declares codegraph off unless --env sets it (bd tea-rags-mcp-bp46g.11);
+    // a recipes collection declares the runtime of its embedding model.
+    const env = withCollectionEnvDefaults(args.type, args.env ? parseEnvAssignments(args.env) : {}, () =>
+      resolvedProjectEnv(address),
+    );
     const result = new CollectionsYamlEditor(address.root).add({
       name: args.name,
       description: args.description,
