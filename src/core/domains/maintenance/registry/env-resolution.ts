@@ -354,7 +354,7 @@ export interface ChildCollectionEnvResolution {
  * managed llama-server provider pools the child's model on first embed.
  *
  * Type default: a child whose `collectionType` decides a model
- * (`collectionTypeEmbeddingModel` — docs → the text model) and whose
+ * (`collectionTypeEmbeddingModel`, e.g. docs → the text model) and whose
  * declaration names no embedding identity gets that model on a rebuild (a first
  * index included) — only under the managed llama-server pool, the one provider
  * that can serve any catalog model. A live run holds the stamp as always.

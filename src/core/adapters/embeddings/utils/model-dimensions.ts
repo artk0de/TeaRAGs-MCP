@@ -59,9 +59,12 @@ const MODEL_DIMENSIONS: Record<string, number> = {
   "Qodo/Qodo-Embed-1-1.5B": 1536,
   "nomic-ai/nomic-embed-code": 3584,
   "ibm-granite/granite-embedding-311m-multilingual-r2": 768,
+  // Not measured live yet: the GGUF's own `modern-bert.embedding_length`.
+  "ibm-granite/granite-embedding-english-r2": 768,
 
   // ── HuggingFace / ONNX ──
   "jinaai/jina-embeddings-v2-base-code": 768,
+  "onnx-community/granite-embedding-english-r2-ONNX": 768,
   "nomic-ai/nomic-embed-text-v1.5": 768,
   "Xenova/all-MiniLM-L6-v2": 384,
   "Xenova/bge-base-en-v1.5": 768,

@@ -10,7 +10,16 @@
  * through `compileCollectionScope`, the matcher the indexer routes by.
  */
 
-import { selectEmbeddingModelForCollection } from "../../../adapters/embeddings/model-choice.js";
+import { onnxEmbeddingModelName } from "../../../adapters/embeddings/model-catalog.js";
+import {
+  collectionTypeEmbeddingModel,
+  selectEmbeddingModelForCollection,
+} from "../../../adapters/embeddings/model-choice.js";
+import {
+  isLlamaServerManagedMarkerValue,
+  layerEmbeddingEndpointKey,
+  LLAMA_SERVER_MANAGED_KEY,
+} from "../../../contracts/llama-server-marker.js";
 import type { CollectionScope } from "../../../contracts/types/collection-route.js";
 import {
   MAIN_COLLECTION_NAME,
@@ -51,13 +60,45 @@ export interface CollectionSuggestion {
  * tea-rags-mcp-bp46g.11): a `docs` collection has no call graph to build, so it
  * declares `CODEGRAPH_ENABLED: "false"` unless `env` already sets the key. The
  * one rule `collections add` and the suggest proposals' add commands apply.
+ *
+ * `projectEnv` yields the env the project itself resolves to; only a `recipes`
+ * collection reads it, to declare the runtime of its model
+ * (`recipesEmbeddingEnv`). Omitted → no embedding default is declared.
  */
 export function withCollectionEnvDefaults(
   type: CollectionContentType,
   env: Readonly<Record<string, string>>,
+  projectEnv?: () => Readonly<Record<string, string | undefined>>,
 ): Record<string, string> {
+  if (type === "recipes" && projectEnv) return { ...recipesEmbeddingEnv(env, projectEnv), ...env };
   if (type !== "docs" || "CODEGRAPH_ENABLED" in env) return { ...env };
   return { ...env, CODEGRAPH_ENABLED: "false" };
+}
+
+/**
+ * The embedding keys a `recipes` declaration gets beside the ones in `env`
+ * (hyp8y.1.4): under llama-server the managed pool serves the type's model;
+ * any other provider may not host it, so the collection runs the ONNX build.
+ *
+ * A provider or marker in `env` decides the runtime over the project's. None is
+ * added beside a model or an endpoint the user named, nor beside a provider
+ * that serves neither build: the user's binding stands as written.
+ */
+function recipesEmbeddingEnv(
+  env: Readonly<Record<string, string>>,
+  projectEnv: () => Readonly<Record<string, string | undefined>>,
+): Record<string, string> {
+  const model = collectionTypeEmbeddingModel("recipes")?.model;
+  if (!model || env.EMBEDDING_MODEL || layerEmbeddingEndpointKey(env) !== undefined) return {};
+  const declaresRuntime =
+    Boolean(env.EMBEDDING_PROVIDER) || isLlamaServerManagedMarkerValue(env[LLAMA_SERVER_MANAGED_KEY]);
+  if (runsLlamaServer(declaresRuntime ? env : projectEnv())) return { EMBEDDING_MODEL: model.id };
+  if (!model.onnx || (declaresRuntime && env.EMBEDDING_PROVIDER !== "onnx")) return {};
+  return { EMBEDDING_PROVIDER: "onnx", EMBEDDING_MODEL: onnxEmbeddingModelName(model.onnx) };
+}
+
+function runsLlamaServer(env: Readonly<Record<string, string | undefined>>): boolean {
+  return env.EMBEDDING_PROVIDER === "llama-server" || isLlamaServerManagedMarkerValue(env[LLAMA_SERVER_MANAGED_KEY]);
 }
 
 export interface SuggestInputFile {
