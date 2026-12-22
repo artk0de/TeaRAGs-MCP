@@ -46,6 +46,7 @@ const REVIEW_CHANGES_ROWS: ResponseRowsPolicy = {
     "review.sections.norms.addedEdgeVerdicts",
     "review.sections.docReferences.referencing",
     "review.sections.docReferences.brokenIntroduced",
+    "review.sections.recipeTriggers.rows",
   ],
   narrowing: ["files", "sections"],
 };
@@ -59,7 +60,7 @@ const REVIEW_CHANGES_DESCRIPTION =
   "naming = verdicts on every declaration the change adds — the complete list; never hand-list a diff's " +
   "names into get_naming_lexicon. Reads every changed file, untracked included; changes.base (default HEAD) " +
   "→ its merge-base with HEAD = what THIS branch changed; path beside project = linked worktree. " +
-  "sections = allowlist, default all; unknown id = error; not requested = omitted; substrate missing = " +
+  "sections = allowlist, default all that apply; unknown id = error; not requested = omitted; substrate missing = " +
   "built:false+reason. Read tea-rags://guide/review to interpret the answer.";
 
 const reviewChangesInputShape = (sectionIds: readonly [ReviewSectionId, ...ReviewSectionId[]]) => ({
@@ -77,7 +78,9 @@ const reviewChangesInputShape = (sectionIds: readonly [ReviewSectionId, ...Revie
     .array(z.enum(sectionIds))
     .min(1)
     .optional()
-    .describe("Section allowlist, default all registered. Unknown id = error; not requested = omitted."),
+    .describe(
+      "Section allowlist, default all registered (recipeTriggers: only with a recipes collection). Unknown id = error; not requested = omitted.",
+    ),
 });
 
 export function registerReviewChangesTool(server: McpServer, deps: { app: App; register: RegisterToolFn }): void {

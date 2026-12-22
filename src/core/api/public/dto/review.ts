@@ -20,6 +20,7 @@ import type {
 } from "../../../contracts/types/architecture-report.js";
 import type { DocReferenceKind } from "../../../contracts/types/codegraph-storage.js";
 import type { DiffDetectorFinding, DiffDetectorStatus } from "../../../contracts/types/diff-detector-finding.js";
+import type { RecipeStrength } from "../../../contracts/types/recipe.js";
 import type { TemporalCohesionReport } from "../../../domains/trajectory/codegraph/temporal/index.js";
 import type { CollectionRef } from "./explore.js";
 import type { NamingReviewResult } from "./naming-lexicon.js";
@@ -30,7 +31,14 @@ import type { WorkingTreeMarker } from "./working-tree.js";
  * from the live provider registry (`reviewSectionIds`) — so the two lists stay
  * in step by construction, not by hand.
  */
-export type ReviewSectionId = "naming" | "incompleteChange" | "cohesion" | "architecture" | "norms" | "docReferences";
+export type ReviewSectionId =
+  | "naming"
+  | "incompleteChange"
+  | "cohesion"
+  | "architecture"
+  | "norms"
+  | "docReferences"
+  | "recipeTriggers";
 
 /** The change to review: the base to diff against, or an explicit list of files. */
 export interface ReviewChangesRequest extends CollectionRef {
@@ -43,7 +51,8 @@ export interface ReviewChangesRequest extends CollectionRef {
   /** Review these files only, against `changes.base` the same way; a listed file with no diff is reviewed whole. */
   files?: string[];
   /**
-   * ALLOWLIST of section ids, default every registered section. Allowlist
+   * ALLOWLIST of section ids, default every registered section —
+   * `recipeTriggers` only for a project with a recipes collection. Allowlist
    * only — no exclude form; "all but X" is spelled out. Unknown id = error.
    */
   sections?: ReviewSectionId[];
@@ -448,6 +457,39 @@ export interface DocReferencesSectionPayload {
 
 export type DocReferencesSectionResult = ReviewSectionEnvelope & DocReferencesSectionPayload;
 
+/**
+ * What a trigger literal says about the recipe: `unchecked` — the recipe's
+ * `check` literal is absent from the file after the change; `unverifiable` —
+ * the recipe declares no `check`. A trigger whose `check` is present is no row.
+ */
+export type RecipeTriggerKind = "unchecked" | "unverifiable";
+
+/** One trigger of one recipe in one changed file, at the first added line holding it. */
+export interface RecipeTriggerRow {
+  relativePath: string;
+  /** 1-based, in the file after the change. */
+  line: number;
+  trigger: string;
+  kind: RecipeTriggerKind;
+  /** The recipe file. */
+  recipe: string;
+  /** The recipe's rule in one sentence. */
+  what: string;
+  strength: RecipeStrength;
+}
+
+/**
+ * `recipeTriggers` payload (bd tea-rags-mcp-hyp8y.1.10): the project recipes
+ * the added lines suggest. A literal match is a hint, never a violation. The
+ * section judges the whole change at once, so its rows carry no `collection`.
+ */
+export interface RecipeTriggersSectionPayload {
+  /** `must` before `should`, then by path and line. */
+  rows: readonly RecipeTriggerRow[];
+}
+
+export type RecipeTriggersSectionResult = ReviewSectionEnvelope & RecipeTriggersSectionPayload;
+
 /** One section's answer: the envelope plus that section's own payload fields. */
 export type ReviewSectionResult =
   | NamingSectionResult
@@ -456,6 +498,7 @@ export type ReviewSectionResult =
   | ArchitectureSectionResult
   | NormsSectionResult
   | DocReferencesSectionResult
+  | RecipeTriggersSectionResult
   | ReviewSectionEnvelope;
 
 /** One sub-collection's share of a whole-project review (bd tea-rags-mcp-bp46g.1). */
@@ -492,7 +535,8 @@ export interface ReviewChangesReviewBlock {
    * A whole-project review of a project with sub-collections (bd
    * tea-rags-mcp-bp46g.1): each changed file was judged against the collection
    * that owns it, one review per collection, merged into `sections` — every
-   * merged finding row carries `collection`. Absent on a project without
+   * merged finding row carries `collection`, `recipeTriggers` rows aside.
+   * Absent on a project without
    * sub-collections and on a review addressed to one `collection`.
    */
   collections?: ReviewCollectionChangedFiles[];

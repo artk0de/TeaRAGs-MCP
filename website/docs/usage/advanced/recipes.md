@@ -333,7 +333,16 @@ the added lines of the diff:
 
 A trigger whose `check` literal is present produces no row. Each row holds
 `relativePath`, `line`, `trigger`, `kind`, `recipe`, `what` and `strength`, with
-`must` rows before `should`. The section needs no embedding.
+`must` rows before `should`, then by path and line. A recipe gives one row per
+file and trigger, at the first added line that holds it; `line` counts in the
+file after the change. A moved file is judged on the lines the move changed, an
+untracked one on all of its lines, and recipe files themselves are skipped.
+
+The section needs no embedding and no codegraph data, and it covers files of
+every collection in the project, docs included. A declared recipes collection
+that was never indexed answers `built: false` with the reason, while the other
+sections still answer. In a project without a recipes collection the default
+answer does not list the section; asking for it by name answers `built: false`.
 
 ## Embedding model
 

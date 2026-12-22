@@ -18,6 +18,7 @@ import type { DocHistory } from "../../../../contracts/types/doc-history.js";
 import type { DocSectionSplitter } from "../../../../contracts/types/doc-section-splitter.js";
 import type { ReviewEdgeOverlay } from "../../../../domains/trajectory/codegraph/symbols/index.js";
 import type { ReviewSectionId } from "../../../public/dto/review.js";
+import type { IndexedRecipe } from "../../infra/payload-recipe-reader.js";
 import type {
   DeclaredTestDependencyLookup,
   IndexedFileImportLookup,
@@ -65,6 +66,16 @@ export type ReviewDocReferenceGraphDb = Pick<
 
 /** The naming lexicon operations, as a review section needs them. */
 export type ReviewNamingLexicon = Pick<NamingLexiconOps, "getNamingLexicon">;
+
+/** One collection of type `recipes` the reviewed project has, declared or registered. */
+export interface ReviewRecipeCollection {
+  /** The child name collections.yml declares it by. */
+  name: string;
+  /** The collection its recipes are read from; absent → declared and never indexed. */
+  collectionName?: string;
+  /** Whether the collection indexes the path: such a file is a recipe, not code a recipe governs. */
+  admits: (relPath: string) => boolean;
+}
 
 /**
  * What a section needs to DECIDE whether it can build. Assembled once per
@@ -183,6 +194,14 @@ export interface ReviewSectionBuildContext {
    * doc has such a mention. Absent or `undefined` → every such path is broken.
    */
   openTreeHistory?: () => Promise<DocHistory | undefined>;
+  /**
+   * Every collection of type `recipes` the project has (bd
+   * tea-rags-mcp-hyp8y.1.10), whichever collection the review addresses. Absent
+   * or empty → the project has none.
+   */
+  recipeCollections?: readonly ReviewRecipeCollection[];
+  /** One recipes collection's points, read by scroll: no embedding call. Absent (unit wiring) → `recipeTriggers` is not built. */
+  readRecipes?: (collectionName: string) => Promise<readonly IndexedRecipe[]>;
 }
 
 /** One working-tree chunk row, as a review section reads it: its id, test flag, module specifiers and lines. */
@@ -256,6 +275,26 @@ export interface ReviewSectionProvider {
    * = no rows are read for this review's sake.
    */
   readonly consumesReviewChangeEdges?: boolean;
+  /**
+   * This section reads nothing of the codegraph (bd tea-rags-mcp-hyp8y.1.10):
+   * it answers on a server that runs without one, where every other section is
+   * not built, and a review of such sections alone opens no graph reader.
+   * Absent = codegraph-bound.
+   */
+  readonly answersWithoutCodegraph?: boolean;
+  /**
+   * This section judges the change as one, whichever collection owns each file
+   * (bd tea-rags-mcp-hyp8y.1.10): on a project with sub-collections it runs once
+   * over the whole scope, outside the per-owner partition, so its rows are
+   * neither repeated nor reordered by the merge and carry no owner tag. Absent
+   * = one run per owning collection.
+   */
+  readonly judgesWholeChange?: boolean;
+  /**
+   * Whether a review that names no `sections` runs this one for the project;
+   * declined → the answer does not list it. Absent = always.
+   */
+  readonly isInDefaultSet?: (project: Pick<ReviewSectionBuildContext, "recipeCollections">) => boolean;
   /**
    * Decide from the build context; `{ built: false, reason }` when the
    * substrate is missing. Never throws, never reads.

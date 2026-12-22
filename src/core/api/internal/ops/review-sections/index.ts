@@ -14,11 +14,13 @@ import { docReferencesSectionProvider } from "./doc-references-section.js";
 import { incompleteChangeSectionProvider } from "./incomplete-change-section.js";
 import { namingSectionProvider } from "./naming-section.js";
 import { normsSectionProvider } from "./norms-section.js";
+import { recipeTriggersSectionProvider } from "./recipe-triggers-section.js";
 import type {
   ReviewChangeEdges,
   ReviewDocReferenceGraphDb,
   ReviewGraphDb,
   ReviewNamingLexicon,
+  ReviewRecipeCollection,
   ReviewSectionBuildContext,
   ReviewSectionContext,
   ReviewSectionProvider,
@@ -26,11 +28,13 @@ import type {
   ReviewTreeChunkRow,
 } from "./review-section-provider.js";
 
+export type { IndexedRecipe } from "../../infra/payload-recipe-reader.js";
 export type {
   ReviewChangeEdges,
   ReviewDocReferenceGraphDb,
   ReviewGraphDb,
   ReviewNamingLexicon,
+  ReviewRecipeCollection,
   ReviewSectionBuildContext,
   ReviewSectionContext,
   ReviewSectionProvider,
@@ -45,6 +49,7 @@ export {
   incompleteChangeSectionProvider,
   namingSectionProvider,
   normsSectionProvider,
+  recipeTriggersSectionProvider,
 };
 
 /** Every registered section, in the order a default-all review lists them (they run concurrently). */
@@ -55,6 +60,7 @@ export const REVIEW_SECTION_PROVIDERS: readonly ReviewSectionProvider[] = [
   architectureSectionProvider,
   normsSectionProvider,
   docReferencesSectionProvider,
+  recipeTriggersSectionProvider,
 ];
 
 /**
