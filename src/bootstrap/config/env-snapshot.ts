@@ -86,6 +86,9 @@ export function buildRegistryEnvSnapshot(
   put("EMBEDDING_PROVIDER", embedding.provider);
   put("EMBEDDING_DIMENSIONS", embedding.dimensions);
   put("EMBEDDING_DEVICE", embedding.device);
+  put("EMBEDDING_POOLING", embedding.pooling);
+  put("EMBEDDING_QUERY_PREFIX", embedding.queryPrefix);
+  put("EMBEDDING_DOCUMENT_PREFIX", embedding.documentPrefix);
   put("OLLAMA_LEGACY_API", embedding.ollamaLegacyApi);
   put("OLLAMA_NUM_GPU", embedding.ollamaNumGpu);
   put("OLLAMA_QUANTIZATION", embedding.ollamaQuantization);

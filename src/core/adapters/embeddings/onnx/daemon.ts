@@ -13,7 +13,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 
+import type { EmbeddingPooling } from "../../../contracts/types/config.js";
 import { ensureUnixSocketDir, removeUnixSocketAlias } from "../../filesystem/unix-socket-path.js";
+import { onnxModelPooling } from "../model-catalog.js";
 import { BatchSizeController } from "./batch-size-controller.js";
 import { DEFAULT_GPU_BATCH_SIZE } from "./constants.js";
 import { parseLine, serialize, type DaemonRequest, type DaemonResponse } from "./daemon-types.js";
@@ -48,6 +50,8 @@ interface WorkerLike extends EventEmitter {
 /** How one model load ended, as seen by the connects waiting on it. */
 type ModelLoadOutcome = { ok: true } | { ok: false; message: string };
 
+type OnnxConnectRequest = Extract<DaemonRequest, { type: "connect" }>;
+
 interface ClientState {
   socket: Socket;
   connected: boolean; // has sent "connect" message
@@ -67,6 +71,7 @@ export class OnnxDaemon {
   // Model state
   private loadedModel = "";
   private loadedDevice = "";
+  private loadedPooling: EmbeddingPooling = "mean";
   private workerReady = false;
   /** Settles once per model load: `ok` on "ready", the failure otherwise. An
    *  outcome rather than a rejection, so a load that fails with no connect
@@ -229,7 +234,7 @@ export class OnnxDaemon {
 
     switch (msg.type) {
       case "connect":
-        await this.handleConnect(socket, state, msg.model, msg.device, msg.cacheDir);
+        await this.handleConnect(socket, state, msg);
         break;
 
       case "embed":
@@ -272,10 +277,9 @@ export class OnnxDaemon {
   private async handleConnect(
     socket: Socket,
     state: ClientState,
-    model: string,
-    device: string,
-    cacheDir?: string,
+    { model, device, cacheDir, pooling: configuredPooling }: OnnxConnectRequest,
   ): Promise<void> {
+    const pooling = onnxModelPooling(model, configuredPooling);
     // If a model is already loaded, reject mismatched model
     if (this.loadedModel && this.loadedModel !== model) {
       this.send(socket, {
@@ -285,11 +289,21 @@ export class OnnxDaemon {
       return;
     }
 
+    // Clients key the socket by model and pooling, so this only guards a client that derived it otherwise
+    if (this.loadedModel && this.loadedPooling !== pooling) {
+      this.send(socket, {
+        type: "error",
+        message: `Model mismatch: daemon has "${this.loadedModel}" loaded with ${this.loadedPooling} pooling, requested ${pooling}`,
+      });
+      return;
+    }
+
     // Spawn worker if not yet created
     if (!this.worker) {
       const worker = this.spawnWorker();
       this.loadedModel = model;
       this.loadedDevice = device;
+      this.loadedPooling = pooling;
 
       // Create ready promise
       this.workerReadyPromise = new Promise<ModelLoadOutcome>((resolve) => {
@@ -297,7 +311,7 @@ export class OnnxDaemon {
       });
 
       // Send init to worker
-      worker.postMessage({ type: "init", model, cacheDir, device });
+      worker.postMessage({ type: "init", model, cacheDir, device, pooling });
     }
 
     // Wait for worker to be ready

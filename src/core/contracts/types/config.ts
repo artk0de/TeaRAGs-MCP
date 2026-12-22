@@ -34,6 +34,9 @@ export interface EmbeddingTuneConfig {
 /** The embedding backends tea-rags can talk to. */
 export type EmbeddingProviderType = "openai" | "cohere" | "voyage" | "ollama" | "onnx" | "llama-server";
 
+/** How token vectors become one vector. */
+export type EmbeddingPooling = "mean" | "cls";
+
 export interface EmbeddingConfig {
   /**
    * EMBEDDING_PROVIDER. Undefined when the operator left it unset: the
@@ -45,6 +48,12 @@ export interface EmbeddingConfig {
   model?: string;
   dimensions?: number;
   device: string;
+  /** EMBEDDING_POOLING: for a model whose catalog entry states no pooling. Read by the ONNX provider. */
+  pooling?: EmbeddingPooling;
+  /** EMBEDDING_QUERY_PREFIX: put before a search query ahead of embedding. */
+  queryPrefix?: string;
+  /** EMBEDDING_DOCUMENT_PREFIX: put before an indexed text ahead of embedding. */
+  documentPrefix?: string;
   baseUrl?: string;
   fallbackBaseUrl?: string;
   ollamaLegacyApi: boolean;

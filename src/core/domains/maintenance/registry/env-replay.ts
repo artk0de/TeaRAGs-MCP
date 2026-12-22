@@ -183,6 +183,18 @@ export const EMBEDDING_IDENTITY_KEYS: ReadonlySet<string> = new Set(["EMBEDDING_
 export const EMBEDDING_ENDPOINT_KEYS: ReadonlySet<string> = new Set(["EMBEDDING_BASE_URL", "EMBEDDING_FALLBACK_URL"]);
 
 /**
+ * Every group that belongs to ONE model: where it is served, how its token
+ * vectors are pooled, the prefixes it was trained with. A sub-collection on
+ * another model inherits none of them.
+ */
+export const EMBEDDING_MODEL_BOUND_KEYS: ReadonlySet<string> = new Set([
+  ...EMBEDDING_ENDPOINT_KEYS,
+  "EMBEDDING_POOLING",
+  "EMBEDDING_QUERY_PREFIX",
+  "EMBEDDING_DOCUMENT_PREFIX",
+]);
+
+/**
  * A key (any spelling) of the embedding BINDING — provider, endpoints, the
  * LLAMA_SERVER_MANAGED marker. The query side re-resolves a project's binding
  * from the registry on its next request (the registry watcher), so an edit of
