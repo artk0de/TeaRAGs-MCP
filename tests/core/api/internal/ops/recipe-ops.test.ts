@@ -5,6 +5,8 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { EmbeddingProvider } from "../../../../../src/core/adapters/embeddings/base.js";
+import { withTextPrefixes } from "../../../../../src/core/adapters/embeddings/prefixed-provider.js";
 import { RecipeOps, type RecipeCollectionDeclaration } from "../../../../../src/core/api/internal/ops/recipe-ops.js";
 import type { RecipeCalibration, RecipePayload } from "../../../../../src/core/contracts/types/recipe.js";
 import type { CollectionEntry } from "../../../../../src/core/contracts/types/registry.js";
@@ -228,6 +230,19 @@ describe("RecipeOps#findRecipe", () => {
     ]);
     expect(embed).toHaveBeenCalledTimes(2);
     expect(forCollection).not.toHaveBeenCalledWith("code_p__guides", expect.anything());
+  });
+
+  it("embeds the intent on the provider's query side, with its query prefix", async () => {
+    declare("recipes", "recipes");
+    const embeddings = withTextPrefixes({ embed } as unknown as EmbeddingProvider, {
+      query: "query: ",
+      document: "passage: ",
+    });
+    forCollection.mockResolvedValue({ embeddings, modelGuard: { ensureMatch } });
+
+    await ops().findRecipe({ project: "p", intent: "retry a call" });
+
+    expect(embed.mock.calls.map(([text]) => text)).toEqual(["query: retry a call"]);
   });
 
   it("a tag request lists recipes with no embedding, so it answers while the provider is down", async () => {

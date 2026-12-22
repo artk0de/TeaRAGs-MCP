@@ -150,6 +150,12 @@ export type {
   GetOntologyReportRequest,
   GetOntologyReportResponse,
   OntologyReportSectionName,
+  // Project rules DTOs (find_recipe)
+  FindRecipeRequest,
+  FindRecipeResult,
+  NoRecipeReason,
+  RecipeAnswer,
+  RecipeMatch,
   // Doc drift audit DTOs (review_docs, acknowledge_doc_sections)
   AcknowledgeDocSectionsRequest,
   AcknowledgeDocSectionsResult,
