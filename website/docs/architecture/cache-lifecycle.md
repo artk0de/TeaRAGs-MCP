@@ -80,17 +80,16 @@ The ONNX embedding daemon runs a GPU batch-size probe at first startup to find t
 
 ```json
 {
-  "hardware": "Apple M3 Pro",
-  "model": "jinaai/jina-embeddings-v2-base-code-fp16",
-  "device": "webgpu",
-  "optimalBatchSize": 64
+  "models": {
+    "jinaai/jina-embeddings-v2-base-code-fp16": { "device": "webgpu", "batchSize": 64 }
+  }
 }
 ```
 
 **Invalidation:**
 
-- Different model → new entry
-- Different device → new entry
+- Different model → its own entry; the other models keep theirs
+- Different device → the model's entry is replaced
 - Hardware change → manual delete (file isn't machine-fingerprinted precisely)
 
 **Safe to delete.** Startup will re-probe in ~3–10 seconds.
