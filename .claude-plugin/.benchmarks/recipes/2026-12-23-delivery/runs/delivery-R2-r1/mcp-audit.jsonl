@@ -1,0 +1,2 @@
+{"t": 1797973829.4, "tool": "find_symbol", "args": {"relativePath": "src/billing/reports/invoice-table.ts", "project": "acme", "path": "/private/tmp/acme-Nbq9SaCZ/acme"}}
+{"t": 1797973831.6, "tool": "find_recipe", "args": {"intent": "add CSV export method toCsv() to invoice report table", "relativePath": "src/billing/reports/invoice-table.ts", "project": "acme", "path": "/private/tmp/acme-Nbq9SaCZ/acme"}}
