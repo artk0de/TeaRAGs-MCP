@@ -97,6 +97,11 @@ export const embeddingSchema = z.object({
   model: z.string().optional(),
   dimensions: optionalPositiveInt,
   device: z.string().optional().default("auto"),
+  /** EMBEDDING_POOLING: `mean` or `cls`; a catalog model's own pooling wins over it. */
+  pooling: z.enum(["mean", "cls"], { message: 'expected "mean" or "cls"' }).default("mean"),
+  /** EMBEDDING_QUERY_PREFIX / EMBEDDING_DOCUMENT_PREFIX: taken verbatim, a trailing space included. */
+  queryPrefix: z.string().default(""),
+  documentPrefix: z.string().default(""),
   baseUrl: z.string().optional(),
   fallbackBaseUrl: z.string().optional(),
   ollamaLegacyApi: booleanFromEnv,

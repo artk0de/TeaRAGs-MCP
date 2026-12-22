@@ -11,6 +11,8 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { parentPort } from "node:worker_threads";
 
+import type { EmbeddingPooling } from "../../../contracts/types/config.js";
+import { onnxModelPooling } from "../model-catalog.js";
 import { DEFAULT_GPU_BATCH_SIZE, PROBE_BATCH_SIZES, PROBE_PRESSURE_THRESHOLD } from "./constants.js";
 import { detectDevice, graphOptimizationLevelFor } from "./device.js";
 import { OnnxPackageMissingError } from "./errors.js";
@@ -37,7 +39,11 @@ function parseModelSpec(model: string): { baseModel: string; dtype: Dtype | unde
   return { baseModel: model, dtype: undefined };
 }
 
+type OnnxInitRequest = Extract<WorkerRequest, { type: "init" }>;
+
 let extractor: Pipeline | null = null;
+/** Decided once per model load; warm-up, probe and every embed pool alike. */
+let embedOptions: { pooling: EmbeddingPooling; normalize: true } = { pooling: "mean", normalize: true };
 
 const port = parentPort;
 
@@ -154,7 +160,7 @@ async function runProbe(pipeline: Pipeline, model: string, device: string): Prom
     const texts = Array.from({ length: bs }, (_, i) => probeTexts[i % probeTexts.length]);
     try {
       const start = performance.now();
-      await pipeline(texts, { pooling: "mean", normalize: true });
+      await pipeline(texts, embedOptions);
       const elapsed = performance.now() - start;
       const msPerText = elapsed / bs;
 
@@ -180,7 +186,8 @@ async function runProbe(pipeline: Pipeline, model: string, device: string): Prom
   post({ type: "calibrated", batchSize: calibratedSize });
 }
 
-async function handleInit(model: string, cacheDir?: string, device?: string): Promise<void> {
+async function handleInit({ model, cacheDir, device, pooling }: OnnxInitRequest): Promise<void> {
+  embedOptions = { pooling: onnxModelPooling(model, pooling), normalize: true };
   const { baseModel, dtype } = parseModelSpec(model);
   const resolvedDevice = detectDevice(device);
 
@@ -216,7 +223,7 @@ async function handleInit(model: string, cacheDir?: string, device?: string): Pr
 
     // Warm-up: prime GPU caches and JIT before accepting real work
     try {
-      await extractor(["warm-up"], { pooling: "mean", normalize: true });
+      await extractor(["warm-up"], embedOptions);
       post({ type: "log", level: "info", message: "[ONNX] Warm-up complete." });
     } catch {
       // non-fatal
@@ -246,7 +253,7 @@ async function handleEmbed(id: number, texts: string[]): Promise<void> {
 
   try {
     const start = performance.now();
-    const output = await extractor(texts, { pooling: "mean", normalize: true });
+    const output = await extractor(texts, embedOptions);
     const durationMs = Math.round(performance.now() - start);
     post({ type: "result", id, embeddings: output.tolist(), durationMs });
   } catch (error: unknown) {
@@ -258,7 +265,7 @@ async function handleEmbed(id: number, texts: string[]): Promise<void> {
 port?.on("message", (msg: WorkerRequest) => {
   switch (msg.type) {
     case "init":
-      void handleInit(msg.model, msg.cacheDir, msg.device);
+      void handleInit(msg);
       break;
     case "embed":
       embedQueue = embedQueue.then(async () => handleEmbed(msg.id, msg.texts));

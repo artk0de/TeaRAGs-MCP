@@ -22,7 +22,8 @@ export function modelsDir(): string {
 }
 
 /**
- * The ONNX daemon socket. Kept within the platform's unix socket path bound by
+ * The ONNX daemon socket shared by every model in earlier builds; a daemon now
+ * listens on its model's own path (`onnxDaemonPaths`), same guard. Kept within the platform's unix socket path bound by
  * the guard the codegraph daemon uses (bd tea-rags-mcp-64j9p): a long
  * TEA_RAGS_DATA_DIR moves it under a short per-user tmp alias of the app-data
  * dir, which the daemon creates before `listen` (`OnnxDaemon` `socketHomeDir`).

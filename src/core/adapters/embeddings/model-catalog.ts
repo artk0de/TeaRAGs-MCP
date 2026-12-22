@@ -9,6 +9,7 @@
  * (`/api/models/<repo>/revision/main?blobs=true`), never typed from a card.
  */
 
+import type { EmbeddingPooling } from "../../contracts/types/config.js";
 import { downloadVerifiedFile, type NativeAssetDeps, type VerifiedFileSource } from "../native-assets/index.js";
 import { EmbeddingModelNotPublishedError } from "./errors.js";
 
@@ -42,7 +43,7 @@ export interface EmbeddingModelCatalogEntry {
    * from the weights: llama-server takes it from the GGUF metadata, the ONNX
    * worker has to be told. Absent = the entry states none.
    */
-  pooling?: "mean" | "cls";
+  pooling?: EmbeddingPooling;
   dimensions: number;
   /** Tokens per llama-server slot. */
   window: number;
@@ -179,6 +180,18 @@ export function catalogEntryFor(id: string): EmbeddingModelCatalogEntry | undefi
 export function onnxEmbeddingModelName({ repo, file }: EmbeddingModelOnnxBuild): string {
   const dtype = /_([a-z0-9]+)\.onnx$/.exec(file)?.[1];
   return dtype === undefined ? repo : `${repo}-${dtype}`;
+}
+
+/**
+ * How the `onnx` provider pools `model`: what the catalog states, else the
+ * configured EMBEDDING_POOLING, else mean. `model` is an EMBEDDING_MODEL value,
+ * so an entry is found by its id or by its ONNX repo at any quantization.
+ */
+export function onnxModelPooling(model: string, configured?: EmbeddingPooling): EmbeddingPooling {
+  const entry = EMBEDDING_MODEL_CATALOG.find(
+    ({ id, onnx }) => id === model || (onnx && (model === onnx.repo || model.startsWith(`${onnx.repo}-`))),
+  );
+  return entry?.pooling ?? configured ?? "mean";
 }
 
 /** The pinned `resolve/<revision>` download of a GGUF, verified against its LFS sha256. */

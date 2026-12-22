@@ -91,7 +91,7 @@ export class AcmeEmbeddings implements EmbeddingProvider {
 
 ### 2. Register in the factory
 
-Edit `src/core/adapters/embeddings/factory.ts` → `EmbeddingProviderFactory.create`:
+Edit `src/core/adapters/embeddings/factory.ts` → `EmbeddingProviderFactory.createUnprefixed`. `EmbeddingProviderFactory.create` wraps its result with the configured query and document prefixes, so an adapter never handles them:
 
 ```ts
 case "acme":
