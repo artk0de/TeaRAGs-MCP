@@ -315,4 +315,8 @@ export const FindSymbolOutputSchema = {
     .describe(
       "contains: counts before paging; truncated = hit cap reached, narrow pathPattern; uncovered = lines outside chunks (config/DSL), lineTexts[i] = text of lines[i]; lines past lineTexts → default code read tool.",
     ),
+  recipes: z
+    .object({ tags: z.array(z.string()), tool: z.literal("find_recipe") })
+    .optional()
+    .describe("Tags of project rules covering the files read; before writing there → find_recipe."),
 };
