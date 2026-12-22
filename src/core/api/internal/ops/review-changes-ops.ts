@@ -53,6 +53,7 @@ import {
 import { readOnce } from "./architecture-report-ops.js";
 import { narrowDiffScope, readDiffScope, readTreeLag, type DiffScopeRead } from "./diff-scope-reader.js";
 import {
+  docLinkTargetAdmission,
   mergeCollectionReviews,
   reviewCollectionOwners,
   withSectionFromReview,
@@ -286,8 +287,7 @@ export class ReviewChangesOps {
         {
           scope: narrowDiffScope(scope, owner.admits),
           collection: graphCollectionName,
-          // bd tea-rags-mcp-qlyqw: a graph's doc links target only the files of its own collection.
-          admitsDocLinkTarget: owners.find((graph) => graph.collectionName === graphCollectionName)?.admits,
+          admitsDocLinkTarget: docLinkTargetAdmission(owners, graphCollectionName),
         },
       );
     // A child without a graph of its own (a docs child, usually run with

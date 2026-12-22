@@ -25,10 +25,12 @@
  * Docs sub-collections (bd tea-rags-mcp-u7z8h) join the doc set: a docs-type
  * child usually runs with codegraph off, so the caller that knows the project's
  * children lists their files (`subCollectionDocFiles`) and this hook hashes
- * their markdown from disk. Their rows live in this (the parent's) DB; they
- * never join the link-target set or the fingerprint, so a project without such
- * a child builds exactly as before. A listed file that cannot be read is
- * skipped and keeps its stored row.
+ * their markdown from disk. Their rows live in this (the parent's) DB. Every
+ * listed file is a link target and part of the fingerprint like the parent's
+ * own files (bd tea-rags-mcp-ymf05), so a doc linking a child's doc gets its
+ * edge, and removing that doc re-extracts the docs linking it; a project
+ * without such a child builds exactly as before. A listed file that cannot be
+ * read is skipped and keeps its stored row.
  *
  * Doc drift (bd tea-rags-mcp-ltqx3): every completion first brings the
  * cited targets' hashes up to date (`target-body-hash.ts` — only files whose
@@ -163,7 +165,8 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
       graphDb.listDocTargetHashes(),
       graphDb.listDocTargetSnapshotHashes(),
     ]);
-    const symbolFingerprint = this.fingerprint(symbols, fileContentHashes);
+    const linkTargetPaths = new Set([...fileContentHashes.keys(), ...listedChildFiles]);
+    const symbolFingerprint = this.fingerprint(symbols, linkTargetPaths);
     const fullRebuild = meta?.revision !== DOC_REFERENCE_REVISION;
     const fingerprintMoved = !fullRebuild && meta.symbolFingerprint !== symbolFingerprint;
     const storedHashes = new Map(stored.map((row) => [row.relPath, row.contentHash]));
@@ -173,9 +176,8 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
     );
     // A file a complete map or the children's list still names is not gone,
     // readable or not — an unreadable child doc keeps its row.
-    const known = new Set([...fileContentHashes.keys(), ...listedChildFiles]);
     const mapComplete = runCoversCorpus === true || fileContentHashesComplete === true;
-    const deleted = mapComplete ? stored.filter((row) => !known.has(row.relPath)) : [];
+    const deleted = mapComplete ? stored.filter((row) => !linkTargetPaths.has(row.relPath)) : [];
     // bd tea-rags-mcp-ltqx3: target hashes move before any section is stamped against them.
     const targets = new DocTargetHashes({
       stored: new Map(storedTargetHashes.map((row) => [row.targetKey, row.targetHash])),
@@ -232,7 +234,7 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
     const resolverNow = (): DocReferenceResolver =>
       (resolver ??= createDocReferenceResolver({
         symbols,
-        filePaths: fileContentHashes.keys(),
+        filePaths: linkTargetPaths,
         ...(pathExists ? { pathExists: (relPath: string) => pathExists(projectRoot, relPath) } : {}),
         ...(everTracked ? { everTracked } : {}),
         readFile: (relPath: string) => this.deps.readProjectFile(projectRoot, relPath),
@@ -475,11 +477,11 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
    * never into a stored row, so a code edit that moves no symbol leaves the
    * fingerprint, and every stored doc, as it was.
    */
-  private fingerprint(symbols: readonly SymbolDefinition[], fileContentHashes: ReadonlyMap<string, string>): string {
+  private fingerprint(symbols: readonly SymbolDefinition[], linkTargetPaths: ReadonlySet<string>): string {
     const rows = new Set(
       symbols.map((s) => [s.symbolId, s.shortName, s.relPath, s.isSchemaColumn === true ? "1" : ""].join("\u0000")),
     );
-    const files = [...fileContentHashes.keys()].sort();
+    const files = [...linkTargetPaths].sort();
     return createHash("sha256")
       .update(JSON.stringify({ symbols: [...rows].sort(), files }))
       .digest("hex")

@@ -131,7 +131,10 @@ export class SubCollectionGraphOps {
         target.kind === "file"
           ? target.relativePath
           : await this.readSymbolFile(sibling.collectionName, target.symbolId);
-      if (relPath !== undefined && admits(relPath)) return sibling.collection;
+      if (relPath === undefined || !admits(relPath)) continue;
+      // A graphless sibling would only name main back (`explainMissingGraph`, bd tea-rags-mcp-ymf05).
+      if (this.hasGraphDatabase && !(await this.hasGraphDatabase(sibling.collectionName))) continue;
+      return sibling.collection;
     }
     return undefined;
   }

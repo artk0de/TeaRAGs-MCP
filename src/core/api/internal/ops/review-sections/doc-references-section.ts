@@ -626,7 +626,7 @@ async function treeResolver(
   // bd tea-rags-mcp-n2qwk: the hook reads an owner's body to accept `Owner.member`; without it here,
   // every such mention in an edited doc would read as newly broken against the stored rows.
   readFile: ((relPath: string) => string | undefined) | undefined,
-  // bd tea-rags-mcp-qlyqw: the index links only to its own collection's files; a docs child's are no target.
+  // bd tea-rags-mcp-qlyqw: the files the index links to — `docLinkTargetAdmission`.
   admitsLinkTarget: ((relPath: string) => boolean) | undefined,
   // bd tea-rags-mcp-ze483: the ever-tracked answer the hook judges a dead inline path by.
   everTracked: ((relPath: string) => boolean) | undefined,

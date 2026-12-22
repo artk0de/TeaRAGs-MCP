@@ -18,6 +18,7 @@ import {
   ReviewChangesOps,
   type ReviewChangesOpsDeps,
 } from "../../../../../src/core/api/internal/ops/review-changes-ops.js";
+import type { DocHistory } from "../../../../../src/core/contracts/types/doc-history.js";
 import type { CollectionEntry } from "../../../../../src/core/contracts/types/registry.js";
 import type { CollectionRegistry } from "../../../../../src/core/domains/maintenance/registry/index.js";
 
@@ -397,13 +398,14 @@ describe("ReviewChangesOps — docs sub-collection doc references (bd tea-rags-m
   });
 });
 
-describe("ReviewChangesOps — a docs child's files are no doc link target (bd tea-rags-mcp-qlyqw)", () => {
-  // The parent graph's stored doc files include the docs child's own markdown, which would make
-  // handbook/repair a known directory: the re-extracted doc's `repair/architecture.md` would then
-  // anchor there and read as a new broken link. reviewOwningCollections hands the section the
-  // parent's admits as admitsDocLinkTarget, so the child's files are no link target.
+describe("ReviewChangesOps — a docs child's files are doc link targets (bd tea-rags-mcp-qlyqw, ymf05)", () => {
+  // The index resolves links against the parent's files plus its docs children's (DocReferenceBuilder),
+  // so handbook/repair is a known directory and `repair/architecture.md` anchors there. It is not
+  // broken because git never tracked it, as the index judges it — hence the history dep below.
+  // The review must reach the same verdicts as the index on the same text.
   const DOC_FILE = "handbook/skills/s/guide.md";
-  const DOC_TEXT = "# Guide\n\nLoad `repair/<family>.md`; `repair/architecture.md` does NOT exist.\n";
+  const DOC_TEXT =
+    "# Guide\n\nLoad `repair/<family>.md`; `repair/architecture.md` does NOT exist, `repair/retired.md` once did.\n";
   let dir: string;
   let repo: string;
 
@@ -435,7 +437,7 @@ describe("ReviewChangesOps — a docs child's files are no doc link target (bd t
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it("re-extracts the docs child's changed doc without reporting the child-anchored mention broken", async () => {
+  it("reports a mention anchored in the docs child broken only when git once tracked it", async () => {
     const page = <Row>(rows: Row[]) => ({ rows, total: rows.length });
     const parentGraph = {
       ...graphOf(MAIN_FILE),
@@ -488,15 +490,19 @@ describe("ReviewChangesOps — a docs child's files are no doc link target (bd t
         ],
       },
       readTreeFileText: (root, relPath) => (relPath === DOC_FILE ? DOC_TEXT : undefined),
+      docHistory: async () =>
+        ({
+          lastCommitByPath: async () => new Map([["handbook/repair/retired.md", { sha: "r1", time: 1 }]]),
+        }) as unknown as DocHistory,
     });
 
     const result = await ops.reviewChanges({ project: "proj", path: repo, sections: ["docReferences"] });
 
     const section = result.review.sections.docReferences as
-      | { built: boolean; brokenIntroduced?: unknown[]; counts?: { reextractedDocs: number } }
+      | { built: boolean; brokenIntroduced?: { mention: string }[]; counts?: { reextractedDocs: number } }
       | undefined;
     expect(section?.built).toBe(true);
     expect(section?.counts?.reextractedDocs).toBe(1);
-    expect(section?.brokenIntroduced).toEqual([]);
+    expect(section?.brokenIntroduced?.map((row) => row.mention)).toEqual(["repair/retired.md"]);
   });
 });

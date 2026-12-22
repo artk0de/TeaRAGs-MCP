@@ -409,14 +409,71 @@ describe("DocReferenceBuilder — docs sub-collection files (bd tea-rags-mcp-u7z
     expect([...withEmptyList.graph.files.entries()]).toEqual([...withoutList.graph.files.entries()]);
   });
 
-  it("sub-collection docs never widen the link-target set or the fingerprint", async () => {
-    const withoutList = setup();
-    const withChild = childSetup();
+  // bd tea-rags-mcp-ymf05: the children's files are link targets like the parent's own.
+  describe("as link targets (bd tea-rags-mcp-ymf05)", () => {
+    const SIBLING_DOC = "handbook/refunds.md";
+    const BOTH = [CHILD_DOC, SIBLING_DOC];
 
-    await withoutList.run();
-    await withChild.run({ subCollectionDocFiles: [CHILD_DOC] });
+    function linkSetup() {
+      const docs: Record<string, string> = {
+        "docs/guide.md": "See [billing](../handbook/billing.md).",
+        "docs/other.mdx": "Nothing to see.",
+        [CHILD_DOC]: "See [refunds](./refunds.md) and `Billing::Charge#perform`.",
+        [SIBLING_DOC]: "Refunds.",
+      };
+      return setup(docs);
+    }
 
-    expect(withChild.graph.meta?.symbolFingerprint).toBe(withoutList.graph.meta?.symbolFingerprint);
+    const targetsOf = (graph: FakeDocGraph, relPath: string) =>
+      graph.files.get(relPath)?.edges.map((edge) => edge.targetSymbolId ?? edge.targetRelPath);
+
+    it("stores an edge from a parent doc and from a sibling doc to a sub-collection doc", async () => {
+      const { graph, run } = linkSetup();
+
+      await run({ subCollectionDocFiles: BOTH });
+
+      expect(targetsOf(graph, "docs/guide.md")).toEqual([CHILD_DOC]);
+      expect(targetsOf(graph, CHILD_DOC)).toEqual([SIBLING_DOC, "Billing::Charge#perform"]);
+    });
+
+    it("a removed sub-collection doc turns the unchanged docs linking it broken on the next run", async () => {
+      const { graph, run, docs } = linkSetup();
+      await run({ subCollectionDocFiles: BOTH, fileContentHashesComplete: true });
+      graph.replaceCalls = [];
+
+      delete docs[SIBLING_DOC];
+      const outcome = await run({ subCollectionDocFiles: [CHILD_DOC], fileContentHashesComplete: true });
+
+      expect(outcome).toMatchObject({ status: "built", fullRebuild: false, docsRebuilt: 1, docsDeleted: 1 });
+      expect(graph.replaceCalls).toEqual([[CHILD_DOC]]);
+      expect(graph.files.get(CHILD_DOC)?.broken.map((row) => row.mention)).toEqual(["./refunds.md"]);
+    });
+
+    it("an added sub-collection doc resolves the link that was broken without it", async () => {
+      const { graph, run } = linkSetup();
+      await run({ subCollectionDocFiles: [CHILD_DOC] });
+      expect(graph.files.get(CHILD_DOC)?.broken.map((row) => row.mention)).toEqual(["./refunds.md"]);
+
+      await run({ subCollectionDocFiles: BOTH });
+
+      expect(graph.files.get(CHILD_DOC)?.broken).toEqual([]);
+      expect(targetsOf(graph, CHILD_DOC)).toContain(SIBLING_DOC);
+    });
+
+    it("the listing order of the sub-collection files does not move the fingerprint", async () => {
+      const { run } = linkSetup();
+      await run({ subCollectionDocFiles: BOTH });
+
+      expect(await run({ subCollectionDocFiles: [...BOTH].reverse() })).toMatchObject({ status: "fresh" });
+    });
+
+    it("a linked doc is still no drift target: its edit stamps nothing", async () => {
+      const { graph, run } = linkSetup();
+
+      await run({ subCollectionDocFiles: BOTH });
+
+      expect(graph.files.get("docs/guide.md")?.sectionStamps ?? []).toEqual([]);
+    });
   });
 });
 
@@ -648,9 +705,13 @@ describe("DocReferenceBuilder — lifecycle (bd tea-rags-mcp-onfsj)", () => {
       await run();
       graph.replaceCalls = [];
 
+      // Newly listed, it is a new link target (ymf05): the key delta runs once and re-extracts nothing.
       const outcome = await run({ subCollectionDocFiles: ["handbook/missing.md"] });
+      const next = await run({ subCollectionDocFiles: ["handbook/missing.md"] });
 
-      expect(outcome.status).toBe("fresh");
+      expect(outcome).toMatchObject({ status: "built", docsRebuilt: 0 });
+      expect(next.status).toBe("fresh");
+      expect(graph.replaceCalls).toEqual([]);
       expect(graph.files.has("handbook/missing.md")).toBe(false);
     });
   });

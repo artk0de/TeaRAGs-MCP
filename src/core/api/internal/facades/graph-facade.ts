@@ -567,10 +567,12 @@ export class GraphFacade {
         req,
         async (handle) => {
           const answer = await this.fileImports.importers(handle.graphDb, target.relativePath, limit, req.offset);
-          return {
-            ...answer,
-            ...(req.includeDocReferences ? await fileDocReferencesField(handle.graphDb, answer.relativePath) : {}),
-          };
+          if (!req.includeDocReferences) return answer;
+          const docs = await fileDocReferencesField(handle.graphDb, answer.relativePath);
+          if (docs.docReferences === undefined) return answer;
+          // A doc file is no graph node, but its citers answer the question (bd tea-rags-mcp-ymf05).
+          const { empty: _empty, message: _message, ...importers } = answer;
+          return { ...importers, ...docs };
         },
         FileImportOps.emptyImporters(target.relativePath),
       );

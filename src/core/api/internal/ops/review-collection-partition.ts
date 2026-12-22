@@ -26,6 +26,25 @@ export interface ReviewCollectionOwner {
   /** The name a caller addresses it by: `main` for the parent, the child's declared name otherwise. */
   label: string;
   admits: (relPath: string) => boolean;
+  /** A docs-type child: its files join the parent graph's doc references. */
+  isDocsChild: boolean;
+}
+
+/**
+ * The files a doc link resolves to in `graphCollectionName`'s graph (bd
+ * tea-rags-mcp-qlyqw, ymf05): its own, and for the parent's graph every docs
+ * child's too — the link-target set `DocReferenceBuilder` indexes with.
+ * Undefined when the graph belongs to none of the owners.
+ */
+export function docLinkTargetAdmission(
+  owners: readonly ReviewCollectionOwner[],
+  graphCollectionName: string,
+): ((relPath: string) => boolean) | undefined {
+  const graphOwner = owners.find((owner) => owner.collectionName === graphCollectionName);
+  if (graphOwner === undefined) return undefined;
+  if (graphOwner !== owners[0]) return graphOwner.admits;
+  const docsChildren = owners.filter((owner) => owner.isDocsChild);
+  return (relPath) => graphOwner.admits(relPath) || docsChildren.some((child) => child.admits(relPath));
 }
 
 /**
@@ -57,15 +76,28 @@ export function reviewCollectionOwners(
   const childRoutes = children.flatMap((child) => {
     const route = collectionRoute(child.collectionName);
     return route
-      ? [{ collectionName: child.collectionName, label: child.childName ?? child.collectionName, route }]
+      ? [
+          {
+            collectionName: child.collectionName,
+            label: child.childName ?? child.collectionName,
+            isDocsChild: child.collectionType === "docs",
+            route,
+          },
+        ]
       : [];
   });
   const firstClaim = (relPath: string) => childRoutes.findIndex(({ route }) => route(relPath));
   return [
-    { collectionName: parentName, label: MAIN_COLLECTION_NAME, admits: (relPath) => firstClaim(relPath) === -1 },
-    ...childRoutes.map(({ collectionName, label }, index) => ({
+    {
+      collectionName: parentName,
+      label: MAIN_COLLECTION_NAME,
+      admits: (relPath) => firstClaim(relPath) === -1,
+      isDocsChild: false,
+    },
+    ...childRoutes.map(({ collectionName, label, isDocsChild }, index) => ({
       collectionName,
       label,
+      isDocsChild,
       admits: (relPath: string) => firstClaim(relPath) === index,
     })),
   ];

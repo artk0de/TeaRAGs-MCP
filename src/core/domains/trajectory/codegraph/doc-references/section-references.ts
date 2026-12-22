@@ -46,8 +46,10 @@ import { isBrokenPathMention } from "./path-mention.js";
  * broken only when it is path-shaped, carries no placeholder syntax and git
  * history once tracked it (`isBrokenPathMention`), so every doc re-extracts
  * once to drop the never-tracked rows.
+ * 14 (bd tea-rags-mcp-ymf05): a docs sub-collection's files are link targets,
+ * so every doc re-extracts once to gain its edges into them.
  */
-export const DOC_REFERENCE_REVISION = 13;
+export const DOC_REFERENCE_REVISION = 14;
 
 /** The first revision whose member surface leaves private members out; an index below it migrates its surface stamps. */
 export const PRIVATE_MEMBER_SURFACE_REVISION = 12;

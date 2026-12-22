@@ -231,10 +231,9 @@ export interface ReviewSectionContext extends ReviewSectionBuildContext {
   /** The project's docDrift.ignore scopes of the collection: `docReferences` lists no doc they route. Absent → none. */
   docDriftIgnoredScopes?: readonly CollectionScope[];
   /**
-   * Whether a file is a doc link target (bd tea-rags-mcp-qlyqw): the files of
-   * the collection whose graph builds the doc references. A docs child's files
-   * are in that graph's doc set but never its link-target set
-   * (`DocReferenceBuilder`), so the tree re-extraction leaves them out too.
+   * Whether a file is a doc link target (bd tea-rags-mcp-qlyqw): a file the
+   * graph that builds the doc references indexed links against
+   * (`docLinkTargetAdmission`), so the tree re-extraction resolves as the index did.
    * Absent → the project has no sub-collection; every file is one.
    */
   admitsDocLinkTarget?: (relPath: string) => boolean;

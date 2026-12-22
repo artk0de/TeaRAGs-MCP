@@ -499,8 +499,10 @@
   tea-rags-mcp-kv08a) is a second completion hook: its current side is the
   context's `fileContentHashes` (the run's hashes the coordinator passes
   through) plus the markdown of `subCollectionDocFiles` hashed from disk (a docs
-  sub-collection's files, which never join the link-target set or the
-  fingerprint, bd tea-rags-mcp-u7z8h), its stored side `cg_doc_files`. A doc
+  sub-collection's files, bd tea-rags-mcp-u7z8h — link targets and fingerprint
+  members like the parent's own, bd tea-rags-mcp-ymf05), its stored side
+  `cg_doc_files`. `docLinkTargetAdmission` (review*changes) admits the same set;
+  change both together or the review reports links the index holds. A doc
   re-extracts when its hash moved; every doc re-extracts when `cg_doc_meta` is
   missing or carries another `DOC_REFERENCE_REVISION`. The fingerprint — the
   symbol-row fields a stored row is resolved from (id, short name, file,
@@ -538,12 +540,10 @@
   its selected scope, and deleting on it would wipe docs the run never looked
   at. Sections come from the injected `DocSectionSplitter` and file text from
   the injected reader — this domain imports neither the chunker nor the
-  filesystem. The `cg_doc_*` tables carry no secondary index (per-file
-  delete+insert churn drifted a non-unique ART index, bd tea-rags-mcp-m7png);
-  DBs migrated before 070 was edited carried four such indexes until
-  `074-cg-drop-legacy-doc-indexes` dropped them, because an applied migration is
-  never edited — only a new ledger migration changes an existing DB (bd
-  tea-rags-mcp-4o7k9).
+  filesystem. The
+  `cg_doc*\*`tables carry no secondary index (per-file delete+insert churn drifted a non-unique ART index, bd tea-rags-mcp-m7png); DBs migrated before 070 was edited carried four such indexes until`074-cg-drop-legacy-doc-indexes`
+  dropped them, because an applied migration is never edited — only a new ledger
+  migration changes an existing DB (bd tea-rags-mcp-4o7k9).
 
 - **Doc drift stamps are written only by extraction, and a write without them
   erases them.** A section's stamps (`cg_doc_section_stamps`, bd

@@ -104,6 +104,20 @@ describe("GraphFacade — a sub-collection without a codegraph names main (bd te
     expect(res.empty).toMatchObject({ reason: "notBuilt", inCollection: "main" });
   });
 
+  // bd tea-rags-mcp-ymf05: main named the docs child, which has no graph and names main back.
+  it("main never sends a file read to a child that has no graph", async () => {
+    const res = await facade().getCallers({ collection: PARENT, relativePath: "handbook/guide.md" });
+
+    expect(res.empty?.reason).toBe("unknownFile");
+    expect(res.empty).not.toHaveProperty("inCollection");
+  });
+
+  it("main still names a child that has a graph", async () => {
+    const res = await facade().getCallers({ collection: PARENT, relativePath: "web/app.ts" });
+
+    expect(res.empty).toMatchObject({ reason: "unknownFile", inCollection: "web" });
+  });
+
   it("a code child with its own graph keeps its own empty answer", async () => {
     const res = await facade().getCallers({ collection: WEB, symbolId: "Missing#run" });
 

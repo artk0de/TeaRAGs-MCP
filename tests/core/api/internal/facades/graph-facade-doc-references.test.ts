@@ -176,6 +176,39 @@ describe("GraphFacade#getCallers — docReferences block (kv08a T5)", () => {
     expect(res).toMatchObject({ docReferencesTotal: 8 });
   });
 
+  // bd tea-rags-mcp-ymf05: a markdown file is no graph node, yet doc sections link it.
+  it("a file the graph does not walk but docs link answers its doc sections without an empty verdict", async () => {
+    const db = graphDb([docEdge("docs/index.md", 5, { relPath: "docs/guide.md" }, "guide.md")]);
+    db.getFileImporters.mockResolvedValue({ fileKnown: false, edges: [] });
+
+    const res = await facadeOver(db).getCallers({
+      collection: "c",
+      relativePath: "docs/guide.md",
+      includeDocReferences: true,
+    });
+
+    expect(res).toMatchObject({
+      importers: [],
+      docReferences: [{ docRelPath: "docs/index.md" }],
+      docReferencesTotal: 1,
+    });
+    expect(res).not.toHaveProperty("empty");
+    expect(res).not.toHaveProperty("message");
+  });
+
+  it("a file neither the graph nor any doc knows keeps the unknownFile verdict", async () => {
+    const db = graphDb();
+    db.getFileImporters.mockResolvedValue({ fileKnown: false, edges: [] });
+
+    const res = await facadeOver(db).getCallers({
+      collection: "c",
+      relativePath: "docs/none.md",
+      includeDocReferences: true,
+    });
+
+    expect(res.empty?.reason).toBe("unknownFile");
+  });
+
   it("a doc read failure (no doc tables) omits the block and the callers answer stands", async () => {
     const db = graphDb();
     db.docReferencesToSymbols.mockRejectedValue(new Error("Table cg_doc_edges does not exist"));
