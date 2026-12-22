@@ -23,7 +23,13 @@ export { splitFragmentBase } from "./chunk-grouping/index.js";
 export { computeSearchConfidence } from "./confidence.js";
 export { FEDERATED_RRF_K, mergeFederatedLists, pruneTargetsByType } from "./federation/index.js";
 export type { FederatedRankedList, FederatedRow, TypePruningRequest } from "./federation/index.js";
-export { mergeZonedRecipes, recipeBodyOf, recipeCoversPath, zoneRecipes } from "./recipes/index.js";
+export {
+  mergeZonedRecipes,
+  recipeBodyOf,
+  recipeCoversPath,
+  recipeTagsByFrequency,
+  zoneRecipes,
+} from "./recipes/index.js";
 export type { RecipeCandidate, RecipeZone, ZonedRecipe } from "./recipes/index.js";
 export type { SearchConfidence, SearchConfidenceInput } from "./confidence.js";
 export {

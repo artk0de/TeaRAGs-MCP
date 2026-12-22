@@ -259,6 +259,12 @@ export interface PresetFilterNotice {
 // Search response types
 // ---------------------------------------------------------------------------
 
+/** The project rules a read should be checked against: their tags, and the tool that answers them. */
+export interface RecipeTagLine {
+  tags: string[];
+  tool: "find_recipe";
+}
+
 export interface ExploreResponse {
   results: SearchResult[];
   /** Effective signal level used for scoring and grouping. Present when level was explicitly resolved. */
@@ -369,6 +375,12 @@ export interface ExploreResponse {
    * `missing` with the single-mode message (bd tea-rags-mcp-7dcty.2).
    */
   table?: RailsTableState;
+  /**
+   * find_symbol only (bd tea-rags-mcp-hyp8y.1.9): tags of the project's recipes
+   * whose area covers a file this answer read, most frequent first. Absent
+   * when no recipe covers one, and when the files read are recipes themselves.
+   */
+  recipes?: RecipeTagLine;
 }
 
 // ---------------------------------------------------------------------------

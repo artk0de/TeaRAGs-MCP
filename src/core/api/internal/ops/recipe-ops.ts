@@ -23,6 +23,7 @@ import {
   mergeZonedRecipes,
   recipeBodyOf,
   recipeCoversPath,
+  recipeTagsByFrequency,
   zoneRecipes,
   type RecipeCandidate,
   type ZonedRecipe,
@@ -106,7 +107,9 @@ export class RecipeOps {
       recipes: best.slice(0, limit).map(answerOf),
       ...(best.length === 0 ? { reason: outOfArea ? "outOfArea" : "belowThreshold" } : {}),
       ...(intent && perCollection.some(({ calibrated }) => !calibrated) ? { calibrated: false } : {}),
-      tags: tagsByFrequency(perCollection.flatMap(({ recipes }) => recipes.filter(inArea))),
+      tags: recipeTagsByFrequency(
+        perCollection.flatMap(({ recipes }) => recipes.filter(inArea)).map(({ recipe }) => recipe),
+      ),
     };
   }
 
@@ -228,12 +231,6 @@ function carriesTag(tag: string | undefined): (candidate: RecipeCandidate) => bo
 /** One target per collection: a child named twice, or by its raw name too, is read once. */
 function distinctCollections(targets: readonly FederatedSearchTarget[]): FederatedSearchTarget[] {
   return [...new Map(targets.map((target) => [target.collectionName, target])).values()];
-}
-
-function tagsByFrequency(candidates: readonly RecipeCandidate[]): string[] {
-  const counts = new Map<string, number>();
-  for (const tag of candidates.flatMap(({ recipe }) => recipe.tags)) counts.set(tag, (counts.get(tag) ?? 0) + 1);
-  return [...counts].sort(([a, m], [b, n]) => n - m || a.localeCompare(b)).map(([tag]) => tag);
 }
 
 function answerOf({ relativePath, collection, recipe }: ZonedRecipe): RecipeAnswer {

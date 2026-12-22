@@ -316,7 +316,8 @@ project with a recipes collection, the response gains one field:
 The tags are those of the recipes whose area covers the files read, including
 project-wide recipes: at most 12, most frequent first. The line comes from data
 stored at index time, with no vector query and no embedding call.
-`semantic_search` and `hybrid_search` do not carry it.
+The field is absent when no recipe covers the files read, and when those files
+are recipes themselves. `semantic_search` and `hybrid_search` do not carry it.
 
 ### `recipeTriggers` in `review_changes`
 
