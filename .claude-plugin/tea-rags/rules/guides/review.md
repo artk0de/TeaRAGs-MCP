@@ -145,7 +145,10 @@ doc references.
   the doc is in the change too — re-read it before editing.
   `via: "directory membership"` = the change adds, deletes or renames a file
   directly in a directory the section cites; `review_docs` reports the same
-  drift as a changed target with `kind: "directory"`.
+  drift as a changed target with `kind: "directory"`. `via: "member surface"` =
+  the change edits a type's header or member set (signature, member added or
+  removed, field, property); the row lists the sections citing the TYPE. A
+  member-body-only edit lists none — the type's surface did not move.
 - `brokenIntroduced` = mentions broken after the change and not broken in the
   index. `cause: docEdited` = a changed doc re-extracted from the tree names a
   path or qualified symbol that resolves to nothing; `cause: targetRemoved` = a

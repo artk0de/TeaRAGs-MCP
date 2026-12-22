@@ -52,7 +52,9 @@ target bodies; it claims "section still holds".
 
 3. **Decide** per section:
    - Section claim now false/incomplete vs new body → **edit section** (Edit
-     tool). Edit = implicit ack; no `acknowledge_doc_sections` for it.
+     tool). Edit = implicit ack; no `acknowledge_doc_sections` for it. Seen at
+     once in working-tree `review_docs` (row gone, kind's `pendingEdited` counts
+     it); elsewhere after next index.
    - Section still true → batch into ONE call per page:
 
      ```
@@ -62,6 +64,8 @@ target bodies; it claims "section still holds".
      `headingPath` + `ordinal` copied verbatim from the `review_docs` row (or a
      `review_changes` `docReferences.referencing` row — both carry `ordinal`).
      Error (unknown section) → nothing written; re-list, never guess a heading.
+     Error (ambiguous: ordinal omitted, heading shared) → nothing written; it
+     lists candidate ordinals + lines — read each, resend with `ordinal`.
 
 4. **Broken refs** — `broken` row: fix citation to the current symbol/path
    (`find_symbol(metaOnly: true)` confirms it exists) or remove the mention.
