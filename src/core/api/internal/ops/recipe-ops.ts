@@ -39,12 +39,12 @@ import {
   type CollectionFamily,
   type IndexExistenceCheck,
 } from "../collection-resolver.js";
+import { readPayloadRecipes } from "../infra/payload-recipe-reader.js";
 import { resolveSearchTargets } from "../search-target-resolver.js";
 
 const DEFAULT_RECIPE_LIMIT = 3;
 /** Recipes scored per collection: above any real one, so the area filter never runs on a cut list. */
 const RECIPE_SCAN_LIMIT = 1000;
-const RECIPE_PAYLOAD_FIELDS = ["relativePath", "recipe"];
 /** `find_recipe` takes no `group`. */
 const NO_PROJECT_GROUPS: ProjectGroupLookup = { groupMembers: () => null, groupNames: () => [] };
 
@@ -200,10 +200,8 @@ export class RecipeOps {
 
   /** A target's recipes in path order, unscored: a tag request makes no embedding call. */
   private async listedRecipes({ collection, collectionName }: FederatedSearchTarget): Promise<CollectionRecipes> {
-    const recipes: RecipeCandidate[] = [];
-    for await (const page of this.deps.qdrant.scrollPayloadPages(collectionName, RECIPE_PAYLOAD_FIELDS)) {
-      recipes.push(...page.flatMap(({ payload }) => recipeCandidateOf(collection, payload, 0)));
-    }
+    const indexed = await readPayloadRecipes(this.deps.qdrant, collectionName);
+    const recipes = indexed.map((recipe): RecipeCandidate => ({ collection, ...recipe, score: 0 }));
     return { recipes: recipes.sort((a, b) => a.relativePath.localeCompare(b.relativePath)), calibrated: true };
   }
 }
