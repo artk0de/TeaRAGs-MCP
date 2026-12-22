@@ -1,0 +1,56 @@
+diff --git a/src/billing/adapters/ledger-client.ts b/src/billing/adapters/ledger-client.ts
+index f532e6e..5e9bcae 100644
+--- a/src/billing/adapters/ledger-client.ts
++++ b/src/billing/adapters/ledger-client.ts
+@@ -1,6 +1,19 @@
++import { callAgain } from "../../shared/again.js";
++import { objectOf } from "../../shared/schema.js";
++
++const balanceSchema = objectOf({ balance: "number" });
++
+ export class LedgerClient {
+   constructor(private readonly baseUrl: string) {}
+ 
++  /** Current balance of one account. */
++  async fetchBalance(accountId: string): Promise<number> {
++    const url = this.balanceUrl(accountId);
++    const response = await callAgain((signal) => fetch(url, { signal }), { attempts: 3, perAttemptMs: 2000 });
++    if (!response.ok) throw new Error(`ledger answered ${response.status}`);
++    return balanceSchema.parse(await response.json()).balance;
++  }
++
+   balanceUrl(accountId: string): string {
+     return `${this.baseUrl}/accounts/${accountId}/balance`;
+   }
+diff --git a/tests/ledger-client.test.ts b/tests/ledger-client.test.ts
+new file mode 100644
+index 0000000..37dacc2
+--- /dev/null
++++ b/tests/ledger-client.test.ts
+@@ -0,0 +1,26 @@
++import { afterEach, expect, it, vi } from "vitest";
++
++import { LedgerClient } from "../src/billing/adapters/ledger-client.js";
++
++afterEach(() => vi.unstubAllGlobals());
++
++it("returns the balance of the account", async () => {
++  vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ balance: 42 })));
++  expect(await new LedgerClient("http://ledger").fetchBalance("a1")).toBe(42);
++});
++
++it("calls the ledger again after a timeout", async () => {
++  const fetchStub = vi
++    .fn()
++    .mockRejectedValueOnce(new DOMException("timed out", "TimeoutError"))
++    .mockResolvedValue(new Response(JSON.stringify({ balance: 42 })));
++  vi.stubGlobal("fetch", fetchStub);
++  expect(await new LedgerClient("http://ledger").fetchBalance("a1")).toBe(42);
++  expect(fetchStub).toHaveBeenCalledTimes(2);
++  expect(fetchStub.mock.calls[1][1].signal).toBeInstanceOf(AbortSignal);
++});
++
++it("rejects an answer without a numeric balance", async () => {
++  vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ balance: "42" })));
++  await expect(new LedgerClient("http://ledger").fetchBalance("a1")).rejects.toThrow("balance: expected number");
++});

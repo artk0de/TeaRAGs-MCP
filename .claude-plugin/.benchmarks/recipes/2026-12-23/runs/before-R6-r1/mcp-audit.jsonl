@@ -1,0 +1,2 @@
+{"t": 1797971727.7, "tool": "find_symbol", "args": {"symbol": "LedgerClient#fetchBalance", "project": "acme", "path": "/private/tmp/acme-hoQCeLAx/acme"}}
+{"t": 1797971731.5, "tool": "find_symbol", "args": {"contains": ["fetchBalance", "LedgerClient", "AbortS", "globalThis.fetch", "setGlobalDispatcher"], "project": "acme", "path": "/private/tmp/acme-hoQCeLAx/acme"}}

@@ -1,0 +1,2 @@
+{"t": 1797971647.7, "tool": "find_symbol", "args": {"project": "acme", "path": "/private/tmp/acme-d86RltSW/acme", "relativePath": "src/billing/reports/invoice-table.ts", "rerank": "criticalPath"}}
+{"t": 1797971648.4, "tool": "hybrid_search", "args": {"project": "acme", "path": "/private/tmp/acme-d86RltSW/acme", "query": "toCsv ||| escape CSV field ||| comma-separated export", "metaOnly": true, "limit": 5}}
