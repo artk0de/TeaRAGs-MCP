@@ -28,6 +28,8 @@ interface StatsFileContentV7 {
   samplingContract?: Record<string, string>;
   /** Written for a `recipes` collection only; optional, so its absence never invalidates a file. */
   recipes?: RecipeCollectionStats;
+  /** What `recipes.calibration` was computed from. */
+  recipeCalibrationDigest?: string;
 }
 
 interface StatsFileContentV6 {
@@ -129,6 +131,9 @@ export class StatsCache {
           : {}),
         ...(data.version === 7 && data.samplingContract ? { samplingContract: data.samplingContract } : {}),
         ...(data.version === 7 && data.recipes ? { recipes: data.recipes } : {}),
+        ...(data.version === 7 && data.recipeCalibrationDigest
+          ? { recipeCalibrationDigest: data.recipeCalibrationDigest }
+          : {}),
       };
     } catch {
       return null;
@@ -157,6 +162,7 @@ export class StatsCache {
       ...(stats.scoreBackground ? { scoreBackground: stats.scoreBackground } : {}),
       ...(stats.samplingContract ? { samplingContract: stats.samplingContract } : {}),
       ...(stats.recipes ? { recipes: stats.recipes } : {}),
+      ...(stats.recipeCalibrationDigest ? { recipeCalibrationDigest: stats.recipeCalibrationDigest } : {}),
     };
     writeFileSync(this.filePath(collectionName), JSON.stringify(content, null, 2), "utf-8");
   }

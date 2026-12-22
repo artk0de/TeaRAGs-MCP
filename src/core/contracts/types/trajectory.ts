@@ -562,6 +562,8 @@ export interface CollectionSignalStats {
   samplingContract?: Record<string, string>;
   /** What an index run of a `recipes` collection adds; absent for every other type. */
   recipes?: RecipeCollectionStats;
+  /** Digest of what `recipes.calibration` was computed from; present exactly when that is. */
+  recipeCalibrationDigest?: string;
 }
 
 /** Context passed to DerivedSignalDescriptor.extract() for adaptive normalization. */

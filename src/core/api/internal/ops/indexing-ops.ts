@@ -45,6 +45,7 @@ import {
   computeCollectionStats,
   isCollectionIndexingInFlight,
   parseMarkerPayload,
+  RecipeStatsBuilder,
   type CollectionIndexingLockPort,
   type HeldCollectionIndexingLockPort,
   type WorktreeSeedPending,
@@ -122,6 +123,8 @@ const SCORE_BACKGROUND_SAMPLE = 1200;
 export interface IndexingOpsDeps {
   qdrant: QdrantManager;
   embeddings: EmbeddingProvider;
+  /** Identity of the config `embeddings` was built from; see `RecipeStatsBuilder`. */
+  embeddingIdentity?: string;
   config: IngestCodeConfig;
   indexing: IndexPipeline;
   reindex: ReindexPipeline;
@@ -368,6 +371,8 @@ export class IndexingOps {
   private readonly enrichment: EnrichmentCoordinator;
   private readonly snapshotDir: string;
   private readonly statsCache?: StatsCache;
+  /** Set only for a collection of type `recipes`. */
+  private readonly recipeStatsBuilder?: RecipeStatsBuilder;
   private readonly allPayloadSignals?: PayloadSignalDescriptor[];
   private readonly statsAccumulators: readonly StatsAccumulatorDescriptor[];
   private readonly reranker?: RerankerPort;
@@ -434,6 +439,7 @@ export class IndexingOps {
     this.enrichment = deps.enrichment;
     this.snapshotDir = deps.snapshotDir;
     this.statsCache = deps.statsCache;
+    if (deps.config.collectionContentType === "recipes") this.recipeStatsBuilder = new RecipeStatsBuilder(deps);
     this.allPayloadSignals = deps.allPayloadSignals;
     this.statsAccumulators = deps.statsAccumulators ?? [];
     this.reranker = deps.reranker;
@@ -1295,6 +1301,12 @@ export class IndexingOps {
       if (scoreBackground) stats.scoreBackground = scoreBackground;
       const payloadFieldKeys = payloadFieldKeysOf(this.allPayloadSignals);
       const cacheKey = await this.resolveAliasForCache(collectionName);
+      if (this.recipeStatsBuilder) {
+        Object.assign(
+          stats,
+          await this.recipeStatsBuilder.build(collectionName, points, this.statsCache.load(cacheKey)),
+        );
+      }
       this.statsCache.save(cacheKey, stats, payloadFieldKeys);
       this.reranker?.invalidateStats();
     } catch (error) {

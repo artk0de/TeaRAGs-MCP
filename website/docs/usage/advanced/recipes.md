@@ -283,6 +283,11 @@ separates `possible` from `none` there: every recipe whose area fits is a
 candidate, ordered by similarity and cut by `limit`. A fixed similarity floor
 would fit one embedding model only.
 
+A run that changed neither the recipes nor the embedding settings keeps the
+thresholds it has. If the embedding provider is unavailable when they have to be
+computed again, the old ones are dropped and the collection answers as one
+without thresholds until the next index run.
+
 The way the thresholds are derived was tuned on a synthetic set of recipes, so
 expect to judge the behaviour on your own.
 

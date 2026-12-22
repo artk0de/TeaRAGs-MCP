@@ -11,7 +11,7 @@ import { cosine } from "../../../primitives/math/index.js";
 import { percentile } from "./collection-stats.js";
 
 /** Under this many recipes the null distribution is too thin to place a threshold on. */
-const MIN_CALIBRATED_RECIPES = 8;
+export const MIN_CALIBRATED_RECIPES = 8;
 
 /**
  * Chance that at least one unrelated recipe of the collection reaches
