@@ -149,8 +149,8 @@ collections:
 | Field         | Type                                              | Default | Meaning                                                                                    |
 | ------------- | ------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------ |
 | `description` | string                                            | none    | Required, non-empty. What the collection holds; agents pick collections by it              |
-| `type`        | `code` \| `tests` \| `docs` \| `config` \| `other` | none    | Required. The kind of content the collection holds                                         |
-| `include`     | list of glob                                      | none    | Required, non-empty. Picomatch globs relative to the project root                          |
+| `type`        | `code` \| `tests` \| `docs` \| `config` \| `recipes` \| `other` | none    | Required. The kind of content the collection holds. [`recipes`](/usage/advanced/recipes) has its own chunking and model |
+| `include`     | list of glob                                      | none    | Required, non-empty (`recipes` defaults to `**/recipes/**/*.md`). Picomatch globs relative to the project root |
 | `exclude`     | list of glob                                      | empty   | Removes files the `include` globs matched                                                  |
 | `env`         | map                                               | empty   | Canonical registry keys, validated like `config.yml` (no secrets, no unknown keys)        |
 
@@ -220,7 +220,12 @@ own pool. With an external provider, put the endpoint of a differing model in
 `collections.local.yml`.
 
 Git and codegraph enrichments follow the same chain. A documentation collection
-turns codegraph off with `CODEGRAPH_ENABLED: "false"` in its `env`.
+turns codegraph off with `CODEGRAPH_ENABLED: "false"` in its `env`; a `recipes`
+collection has it off by default.
+
+A [`recipes`](/usage/advanced/recipes#embedding-model) collection also has its
+own default embedding model, and accepts `EMBEDDING_POOLING`,
+`EMBEDDING_QUERY_PREFIX` and `EMBEDDING_DOCUMENT_PREFIX` in `env`.
 
 ### Lifecycle
 
@@ -310,7 +315,8 @@ tea-rags collections remove <alias> <name> [--keep-data]
     language present;
   - a backend / frontend split: one collection per top-level directory that
     holds at least 20% of the code lines, when two or more such directories
-    have different majority languages (60% or more of their code lines each).
+    have different majority languages (60% or more of their code lines each);
+  - `recipes`: when a `recipes/` directory exists.
 
   Each proposal carries a type, an include set, a suggested embedding model and
   the reason for it. A proposal whose name or include set matches a declared

@@ -5,7 +5,7 @@ sidebar_position: 1
 
 # MCP Tools Atlas
 
-TeaRAGs exposes **20 MCP tools** grouped into 7 categories. Most user workflows
+TeaRAGs exposes its MCP tools in the categories below. Most user workflows
 run through [Skills](/usage/skills/) which compose these tools automatically.
 Use this page when you want to build a custom workflow or understand what each
 tool does.
@@ -143,6 +143,28 @@ setup. See [How Chunking Works](/usage/indexing-repositories#how-chunking-works)
 
 **When to use:** you already know the symbol name. Instant (scroll, not vector).
 Still applies rerank overlay with git signals.
+
+**Recipe tags.** In a project with a [recipes collection](./recipes), a read also
+carries `recipes: { tags, tool: "find_recipe" }`: the concepts the project has
+rules for in the files read, at most 12.
+
+## Recipes
+
+| Tool | Purpose |
+| ---- | ------- |
+| `find_recipe` | The project's rule for the task in front of the agent: `intent`, optional `relativePath` or `tag`. Answers `confident`, `possible` or `none` |
+
+```json
+{
+  "project": "tea-rags",
+  "intent": "retry a request that timed out",
+  "relativePath": "src/core/adapters"
+}
+```
+
+**When to use:** before writing code for a task the project may have rules for.
+See [Recipes](./recipes) for the file format and the response. The CLI command
+`tea-rags recipes validate <path>` checks recipe files.
 
 ## Index Operations
 
