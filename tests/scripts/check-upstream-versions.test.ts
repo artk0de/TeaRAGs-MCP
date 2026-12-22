@@ -467,13 +467,30 @@ const ROWS: UpstreamReportRow[] = [
 ];
 
 describe("renderUpstreamReport", () => {
-  it("renders the fixed column table with one line per row, escaping pipes", () => {
-    const lines = renderUpstreamReport(ROWS).split("\n");
+  it("renders one table line per dependency with a new version, escaping pipes", () => {
+    const lines = renderUpstreamReport([{ ...ROWS[0], breakingRisk: "storage | format" }, ROWS[1], ROWS[2]]).split(
+      "\n",
+    );
     expect(lines).toContain("| dependency | pinned | latest | released at | update | breaking risk |");
     expect(lines).toContain("| --- | --- | --- | --- | --- | --- |");
-    expect(lines).toContain("| Qdrant server | 1.18.2 | 1.19.0 | 2026-12-10 | minor | storage format |");
-    expect(lines).toContain("| es-git | 0.7.0 | 0.7.0 | 2026-01-01 | none | git API |");
-    expect(lines).toContain("| llama.cpp | b12032 | lookup failed: HTTP 500 | — | none | server flags \\| /props |");
+    expect(lines).toContain("| Qdrant server | 1.18.2 | 1.19.0 | 2026-12-10 | minor | storage \\| format |");
+    expect(lines.filter((line) => line.startsWith("|"))).toHaveLength(3);
+  });
+
+  it("leaves a dependency without a new version out of the report", () => {
+    expect(renderUpstreamReport(ROWS)).not.toContain("es-git");
+  });
+
+  it("lists failed lookups below the table instead of as table rows", () => {
+    const lines = renderUpstreamReport(ROWS).split("\n");
+    expect(lines).toContain("- llama.cpp (pinned b12032): lookup failed: HTTP 500");
+    expect(renderUpstreamReport([ROWS[0]])).not.toContain("Failed lookups");
+  });
+
+  it("renders no table when nothing has a new version", () => {
+    const text = renderUpstreamReport([ROWS[1]]);
+    expect(text).not.toContain("| dependency |");
+    expect(text).toContain("0 updates available · 0 lookups failed · 1 pin watched");
   });
 
   it("summarises updates and failed lookups above the table", () => {
