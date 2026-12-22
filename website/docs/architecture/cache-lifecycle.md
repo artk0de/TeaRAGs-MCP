@@ -61,6 +61,8 @@ Git enrichment is the second-most expensive operation. `GitEnrichmentCache` (`sr
 
 `StatsCache` (`src/core/adapters/filesystem/stats-cache.ts`) holds per-collection percentile thresholds used for signal labels (`low`/`typical`/`high`/`extreme`). Scoped by `(language, signal, source|test)`.
 
+The file of a `recipes` collection may also hold that collection's two [similarity thresholds](/usage/advanced/recipes#thresholds); a file without them stays valid, and the collection answers uncalibrated.
+
 **Lifecycle:**
 
 1. Computed lazily on first search that asks for labels

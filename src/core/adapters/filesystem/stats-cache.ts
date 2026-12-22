@@ -1,6 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import type { RecipeCollectionStats } from "../../contracts/types/recipe.js";
 import type {
   CollectionSignalStats,
   Distributions,
@@ -25,6 +26,8 @@ interface StatsFileContentV7 {
    * than up to date — see `StatsContractDriftMonitor`.
    */
   samplingContract?: Record<string, string>;
+  /** Written for a `recipes` collection only; optional, so its absence never invalidates a file. */
+  recipes?: RecipeCollectionStats;
 }
 
 interface StatsFileContentV6 {
@@ -125,6 +128,7 @@ export class StatsCache {
           ? { scoreBackground: data.scoreBackground }
           : {}),
         ...(data.version === 7 && data.samplingContract ? { samplingContract: data.samplingContract } : {}),
+        ...(data.version === 7 && data.recipes ? { recipes: data.recipes } : {}),
       };
     } catch {
       return null;
@@ -152,6 +156,7 @@ export class StatsCache {
       payloadFieldKeys,
       ...(stats.scoreBackground ? { scoreBackground: stats.scoreBackground } : {}),
       ...(stats.samplingContract ? { samplingContract: stats.samplingContract } : {}),
+      ...(stats.recipes ? { recipes: stats.recipes } : {}),
     };
     writeFileSync(this.filePath(collectionName), JSON.stringify(content, null, 2), "utf-8");
   }
