@@ -26,6 +26,7 @@ import type { CollectionScope } from "../../contracts/types/collection-route.js"
 import {
   COLLECTION_CONTENT_TYPES,
   DEFAULT_MAIN_COLLECTION_DESCRIPTION,
+  DEFAULT_RECIPES_INCLUDE,
   MAIN_COLLECTION_NAME,
   type CollectionContentType,
   type CollectionDeclaration,
@@ -34,6 +35,7 @@ import {
   type ProjectConfigEnv,
   type ProjectConfigSource,
 } from "../../contracts/types/project-config.js";
+import { childScopeAmong } from "../../primitives/paths/index.js";
 import { ProjectConfigError } from "./project-config-errors.js";
 
 export const PROJECT_CONFIG_DIR_NAME = ".tea-rags";
@@ -153,16 +155,16 @@ export class ProjectConfigDir {
 
   /**
    * The scopes doc drift ignores: the config.yml `docDrift.ignore` globs as one
-   * scope, then each `docDrift.ignore: true` sub-collection's route. Throws `ProjectConfigError`.
+   * scope, then each `docDrift.ignore: true` sub-collection's route — a recipe
+   * file it yields to a recipes sibling is not ignored with it. Throws `ProjectConfigError`.
    */
   readDocDriftIgnoreScopes(): CollectionScope[] {
     const { ignore } = this.readDocDrift();
-    const ignoringCollections = this.readCollections().collections.filter(
-      (declaration) => declaration.docDrift?.ignore === true,
-    );
+    const { collections } = this.readCollections();
+    const ignoringCollections = collections.filter((declaration) => declaration.docDrift?.ignore === true);
     return [
       ...(ignore.length > 0 ? [{ include: ignore, exclude: [] }] : []),
-      ...ignoringCollections.map(({ include, exclude }) => ({ include, exclude })),
+      ...ignoringCollections.map((declaration) => childScopeAmong(declaration, collections)),
     ];
   }
 
@@ -183,11 +185,13 @@ export class ProjectConfigDir {
       throw new ProjectConfigError(path, `${name}: invalid collection name — 1–32 chars of [a-z0-9-], not "*" or v<N>`);
     }
     if (!isMap(raw)) throw new ProjectConfigError(path, `${name}: must be a map`);
+    const type = requireType(path, `${name}.type`, raw.type);
+    const include = raw.include === undefined && type === "recipes" ? [...DEFAULT_RECIPES_INCLUDE] : raw.include;
     return {
       name,
       description: requireText(path, `${name}.description`, raw.description),
-      type: requireType(path, `${name}.type`, raw.type),
-      include: requireGlobs(path, `${name}.include`, raw.include, true),
+      type,
+      include: requireGlobs(path, `${name}.include`, include, true),
       exclude: raw.exclude === undefined ? [] : requireGlobs(path, `${name}.exclude`, raw.exclude, false),
       env: raw.env === undefined ? {} : this.validateEnvMap(path, raw.env),
       ...(raw.docDrift === undefined ? {} : { docDrift: parseCollectionDocDrift(path, name, raw.docDrift) }),

@@ -135,8 +135,20 @@ tea-rags recipes validate recipes/retry.md
 tea-rags recipes validate src/core/adapters/recipes
 ```
 
-It runs the indexer's own validator. A valid file exits `0`; an invalid one
-prints the path, the field and the reason and exits `1`.
+It runs the indexer's own validator and needs no index, Qdrant, embedding server
+or config, so it also checks a draft outside any project.
+
+- A file is validated wherever it lies. A directory validates every `*.md` under
+  a `recipes/` directory at or below it (every `*.md` when the directory is
+  itself named `recipes` or inside one), skipping `node_modules` and dot
+  directories. It does not read the collection's `include` globs.
+- A valid file prints `ok <path>` with the area and tags the indexer will store.
+  The area is derived from the path relative to the git root, or to the current
+  directory outside a repository; a file outside both gets the whole project.
+- An invalid file prints `<path>: <field>: <reason>`. A summary line counts both.
+- Exit code `0` when everything is valid; `1` when a file is invalid, the path
+  does not exist or a directory holds no recipe.
+- `--json` prints `{ valid, results: [{ path, ok, field?, reason?, recipe? }] }`.
 
 Every markdown file matched by the collection is parsed as a recipe, so a
 `README.md` inside `recipes/` is rejected like any other file without `when` and
@@ -174,16 +186,21 @@ General search does not return recipes:
 
 - a call without `collection` reads `main` only, and files of a sub-collection
   are not part of `main`;
-- `collection: "*"` skips collections of type `recipes`.
+- `collection: "*"` skips collections of type `recipes`;
+- `find_symbol` with `contains` skips them too. An exact path or symbol id
+  still finds a recipe.
 
 Naming the collection still works: `collection: "recipes"` searches it with any
 search tool.
 
 :::note Overlapping globs
-A file can belong to several sub-collections. If another collection includes all
-markdown (`**/*.md`), it indexes your recipe files too, and they appear in its
-results as ordinary documents. Add `**/recipes/**` to that collection's
-`exclude`.
+A file can belong to several sub-collections, but a recipe file belongs only to
+its recipes collection. If another collection includes all markdown
+(`**/*.md`), it leaves your recipe files out; you do not need to add them to its
+`exclude`. When you add a recipes collection to a project that is already
+indexed, `get_index_status` reports `routingChanged` for the other collections.
+Run `tea-rags index-codebase` without `--collection` once to remove the copies
+they hold.
 :::
 
 ## `find_recipe`

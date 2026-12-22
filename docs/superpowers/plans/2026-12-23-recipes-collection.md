@@ -94,7 +94,10 @@ later task imports these names.
 
 - [ ] Run the resolver tests green as the baseline.
 - [ ] Move `SearchTargetInput` through `searchTargetOf` verbatim; retarget
-      importers; import `CollectionNotFoundError` from the `explore` facade.
+      importers; `CollectionNotFoundError` keeps its import from
+      `explore/errors`: the `explore` facade grows the `prime` startup closure
+      from 113 to 223 modules and adds a `stableDependencies` finding (measured
+      in this task).
 - [ ] Move the tests with only import paths changed; run them green.
 - [ ] Review gate, commit.
 

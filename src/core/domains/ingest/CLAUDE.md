@@ -28,12 +28,12 @@ pipeline, operations and enrichment halves each carry their own.
 - **`skipped.json` sits beside `quarantine.json` for the same reason, and its
   deterministic entries are NEVER a retry list.** `SkippedFileStore`
   (`sync/skipped-file-store.ts`) records the deliberate no-points verdicts —
-  secrets gate, compiled bundle, blank content (`DeterministicSkipReason`) —
-  written from `SourceFileIngestor#ingest` with the content hash, cleared there
-  when the path next ingests with chunks, pruned by
-  `ReindexPipeline#detectChangesAndRetries` for deleted / newly ignored paths,
-  and wiped on a forced rebuild (`IndexPipeline#openRunSkippedFileStore`) and by
-  `StatusModule#clearIndex`. `SkippedFileStore#paths` is the set a
+  secrets gate, compiled bundle, blank content, a rejected recipe
+  (`DeterministicSkipReason`) — written from `SourceFileIngestor#ingest` with
+  the content hash, cleared there when the path next ingests with chunks, pruned
+  by `ReindexPipeline#detectChangesAndRetries` for deleted / newly ignored
+  paths, and wiped on a forced rebuild (`IndexPipeline#openRunSkippedFileStore`)
+  and by `StatusModule#clearIndex`. `SkippedFileStore#paths` is the set a
   snapshot-vs-points consistency check subtracts before calling a file lost (bd
   muj77). Why: folding these into the quarantine would retry every secrets-gated
   file on every pass for a verdict that is a pure function of its content;
@@ -75,11 +75,17 @@ pipeline, operations and enrichment halves each carry their own.
   then the content verdicts `secrets` — never for a test file — and `compiled`
   from `sourceContentSkipReason`; `SourceFileIngestor#ingest`,
   `SourceFileIngestor#preParseSkipReason`) are not failures and never reach
-  either classifier. Why: the read/parse side quarantines by DEFAULT — its only
-  guard is the `InfraError` / `IngestError` exclusion, so widening that catch
-  (or narrowing the exclusion) starts permanently quarantining files a transient
-  FS or infra hiccup touched. And treating "Qdrant 413 on upsert" as a live
-  quarantine path sends an agent hunting for a classifier that does not exist.
+  either classifier. A `RecipeFormatError` never reaches them either, although
+  it IS an `IngestError` thrown by the parse: `SourceFileIngestor#ingest`
+  catches it first and records the deterministic skip `recipeFormat` with its
+  field and reason (`SkippedFileStore#recordRejectedRecipe`); falling through to
+  `SourceFileIngestor#recordFailure` would make it a retryable `runtimeError`
+  and re-parse the same bad bytes on every pass. Why: the read/parse side
+  quarantines by DEFAULT — its only guard is the `InfraError` / `IngestError`
+  exclusion, so widening that catch (or narrowing the exclusion) starts
+  permanently quarantining files a transient FS or infra hiccup touched. And
+  treating "Qdrant 413 on upsert" as a live quarantine path sends an agent
+  hunting for a classifier that does not exist.
 
 ## See also
 

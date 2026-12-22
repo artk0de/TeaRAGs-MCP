@@ -22,7 +22,7 @@ export interface FileIngestRecord {
   /** Parse duration in ms. 0 if skipped before parsing. */
   parseMs: number;
   skipped?: boolean;
-  skipReason?: "secrets" | "chunk-limit" | "error" | "delete-failed" | "quarantined" | "compiled";
+  skipReason?: "secrets" | "chunk-limit" | "error" | "delete-failed" | "quarantined" | "compiled" | "recipe-format";
 }
 
 /**

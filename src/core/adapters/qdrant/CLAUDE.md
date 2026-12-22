@@ -117,6 +117,13 @@
   `contracts/constants.ts` says why.** The marker point id is
   `INDEXING_METADATA_ID` (`contracts/constants.ts`).
 
+- **The canary is also what holds an index to its pooling and document prefix.**
+  It is embedded through `EmbeddingProvider#embed`, the document side, so a
+  changed `EMBEDDING_POOLING` or `EMBEDDING_DOCUMENT_PREFIX` moves the vector
+  under an unchanged model name. A query prefix never reaches it
+  (`queryEmbeddingProvider`). Embedding the canary on the query side would
+  silently drop that check.
+
 - **The guard's answer to a width difference is `0`, not NaN.**
   `EmbeddingModelGuard#compareCanary` compares the two lengths before calling
   `cosine` and scores a mismatch as zero, which then fails the threshold. That

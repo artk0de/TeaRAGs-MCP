@@ -7,7 +7,8 @@
  * compared against the marker; the weights are compared through a canary vector
  * — a fixed text embedded once at marker creation and re-embedded on every
  * later check. Same name, different vectors means the stored index was built by
- * a model that no longer exists.
+ * a model that no longer exists, or under another pooling or document prefix:
+ * the canary is embedded as a document, so it carries both.
  *
  * Caches the per-collection verdict in memory (one Qdrant read and one canary
  * embed per collection per MCP server lifetime). Backfills legacy collections
@@ -107,9 +108,11 @@ interface EmbeddingModelCheckSettlement extends Pick<EmbeddingModelCheckOutcome,
  * EMBEDDING_MODEL back at the stored name, which is already the configured one.
  */
 const CANARY_MISMATCH_HINT =
-  `The collection was built by a different build of the same model name — a republished tag.\n` +
+  `The collection was built by a different build of the same model name — a republished tag — ` +
+  `or under another EMBEDDING_POOLING or EMBEDDING_DOCUMENT_PREFIX.\n` +
   `1. Rebuild with the model you have now: tea-rags index-codebase --project <alias> --force\n` +
-  `2. Or restore the weights the index was built with (pin a version tag instead of ":latest")`;
+  `2. Or restore the weights the index was built with (pin a version tag instead of ":latest"), ` +
+  `or the pooling and document prefix it was built under`;
 
 /**
  * Does the outage a check saw concern a caller that embeds next? Yes when the

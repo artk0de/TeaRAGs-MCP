@@ -39,11 +39,11 @@ hallucinated name; the sweep only spends tokens. Verify what they miss:
    `/tests-as-context` `tests-at-risk` on the changed file now, then those
    scenarios. Baseline was "unpinned" → note behavior unpinned, proceed.
 4. **GATE — `review_changes` before EVERY commit** (codegraph on): ONE
-   `review_changes(changes: {}, sections: ["naming", "incompleteChange", "cohesion", "architecture", "norms", "docReferences"])`
-   (`{}` = the uncommitted edit about to be committed; every commit passes the
-   gate → branch covered by construction), then the fix-at-write loop below.
-   Gate fails → no commit, no "done". Edits left uncommitted at hand-back → run
-   it once more.
+   `review_changes(project, path, changes: {})` — no `sections`: omitted = every
+   registered section, a list would silently drop a newer one (`{}` = the
+   uncommitted edit about to be committed; every commit passes the gate → branch
+   covered by construction), then the fix-at-write loop below. Gate fails → no
+   commit, no "done". Edits left uncommitted at hand-back → run it once more.
    - **naming** — GENERATE writes names Step 5 never judged (helpers, locals,
      constants, types); the section judges every name the added lines declare vs
      HEAD. Resolve each verdict in the answer now, concrete: `MISFIT` → name the
@@ -67,6 +67,18 @@ hallucinated name; the sweep only spends tokens. Verify what they miss:
      `{docRelPath, headingPath, ordinal}` (review_docs rows carry `ordinal` too;
      never drop it — omitted on a shared heading refuses the call).
      `brokenIntroduced` → fix or remove the citation.
+   - **recipeTriggers** (project with a recipes collection) — an added line
+     holds a trigger literal of a recipe covering the file. Per row, `must`
+     first, one `RECIPE-TRIGGER` line; rows naming the same recipe → one read
+     (`find_symbol(relativePath: <recipe>)`, body held from Step 1b → no read):
+     - `unchecked` (its `check` literal is absent from the file) → apply the
+       recipe, or `does not apply: <reason>` citing the code on that line.
+       Trigger text alone, "existing style", "small change" ≠ reason.
+     - `unverifiable` (no `check`) → read the recipe, compare the code, state
+       `followed: <evidence>` | `applied: <edit>` | `does not apply: <reason>`.
+
+     Applied → re-run like any repair. Row without a line = gate not passed.
+
    - **Pass** = ALL: (i) every architecture finding with `preExisting` not true
      and every `change.nonLocal` entry (= `change.introducedCount`) repaired per
      `repair/<family>.md`, or accepted false positive with QUOTED evidence

@@ -44,8 +44,8 @@ import {
 import {
   ambientIdentityDrift,
   applyProjectConfigEnv,
-  EMBEDDING_ENDPOINT_KEYS,
   EMBEDDING_IDENTITY_KEYS,
+  EMBEDDING_MODEL_BOUND_KEYS,
   firstSetValue,
   outerEnvForProjectStamp,
   replayRegistryEnv,
@@ -347,17 +347,23 @@ export interface ChildCollectionEnvResolution {
  * the parent's config or the env declares but the parent does not use.
  *
  * Identity rule: a child whose resolved `EMBEDDING_MODEL` differs from its
- * parent's inherits none of the parent's endpoints (`EMBEDDING_ENDPOINT_KEYS`
- * with their `OLLAMA_*` spellings) — from the parent stamp, the parent config,
- * or an ambient env serving another model. An endpoint serves one model. Only
- * the declaration and the child's own stamp may name one; with none, the
- * managed llama-server provider pools the child's model on first embed.
+ * parent's inherits none of the parent's model-bound settings
+ * (`EMBEDDING_MODEL_BOUND_KEYS`: endpoints with their `OLLAMA_*` spellings,
+ * pooling, prefixes) — from the parent stamp, the parent config, or an ambient
+ * env serving another model. Each describes one model. Only the declaration and
+ * the child's own stamp may name one; with no endpoint, the managed
+ * llama-server provider pools the child's model on first embed.
  *
  * Type default: a child whose `collectionType` decides a model
- * (`collectionTypeEmbeddingModel` — docs → the text model) and whose
+ * (`collectionTypeEmbeddingModel`, e.g. docs → the text model) and whose
  * declaration names no embedding identity gets that model on a rebuild (a first
  * index included) — only under the managed llama-server pool, the one provider
  * that can serve any catalog model. A live run holds the stamp as always.
+ *
+ * Codegraph of a `recipes` collection is off unless its declaration sets the
+ * flag, whatever its parent, the ambient env or its own stamp say: a recipe has
+ * no call graph (hyp8y.1.2). A `docs` collection inherits the flag instead —
+ * `collections add` writes it off into the declaration.
  *
  * Throws whatever `resolveProjectEnv` throws.
  */
@@ -374,7 +380,7 @@ export function resolveChildCollectionEnv(input: ChildCollectionEnvInput): Child
   // The ambient env this run lets in: an ambient endpoint serving a model other
   // than the child's is dropped with the parent's below.
   let outer = ambient;
-  let declarationEnv = declared;
+  let declarationEnv = collectionType === "recipes" ? { CODEGRAPH_ENABLED: "false", ...declared } : declared;
   let resolved = resolveProjectEnv(child ?? parentStamp, outer, childMode, layered(inherited, declarationEnv));
   const typeModel = collectionType === undefined ? undefined : collectionTypeEmbeddingModel(collectionType);
   if (
@@ -388,9 +394,9 @@ export function resolveChildCollectionEnv(input: ChildCollectionEnvInput): Child
   }
   const childModel = embeddingModelOf(overlayOnto(outer, resolved.overlay));
   if (childModel !== embeddingModelOf(parentEnv)) {
-    if (embeddingModelOf(ambient) !== childModel) outer = withoutEmbeddingEndpoints(ambient);
-    const stamp = child ?? stampWithoutEmbeddingEndpoints(parentStamp);
-    const config = { env: withoutEmbeddingEndpoints(inherited.env), sourceOf: inherited.sourceOf };
+    if (embeddingModelOf(ambient) !== childModel) outer = withoutModelBoundEnv(ambient);
+    const stamp = child ?? stampWithoutModelBoundEnv(parentStamp);
+    const config = { env: withoutModelBoundEnv(inherited.env), sourceOf: inherited.sourceOf };
     resolved = resolveProjectEnv(stamp, outer, childMode, layered(config, declarationEnv));
   }
 
@@ -403,13 +409,13 @@ export function resolveChildCollectionEnv(input: ChildCollectionEnvInput): Child
   return { overlay, env: overlayOnto(outer, overlay), identityDrift };
 }
 
-/** `config` with its identity and endpoint groups replaced by the values the parent's run resolved. */
+/** `config` with its identity and model-bound groups replaced by the values the parent's run resolved. */
 function withParentIdentity(config: ProjectConfigEnv | undefined, parentEnv: Record<string, string>): ProjectConfigEnv {
   const env = { ...config?.env };
   // The marker travels with the binding it decides, and a group the parent's
   // run cleared (an ambient endpoint under its marker) stays cleared for the
   // child instead of re-entering from the ambient env (bd tea-rags-mcp-irq65).
-  for (const key of [...EMBEDDING_IDENTITY_KEYS, ...EMBEDDING_ENDPOINT_KEYS, LLAMA_SERVER_MANAGED_KEY]) {
+  for (const key of [...EMBEDDING_IDENTITY_KEYS, ...EMBEDDING_MODEL_BOUND_KEYS, LLAMA_SERVER_MANAGED_KEY]) {
     const members = registryEnvGroupMembers(key);
     for (const member of members) delete env[member];
     const value = firstSetValue(parentEnv, members);
@@ -441,20 +447,20 @@ function layered(config: ProjectConfigEnv, declarationEnv: Record<string, string
 const embeddingModelOf = (env: Readonly<Record<string, string | undefined>>): string | undefined =>
   firstSetValue(env, registryEnvGroupMembers("EMBEDDING_MODEL"));
 
-const isEmbeddingEndpointKey = (key: string): boolean =>
-  registryEnvGroupMembers(key).some((member) => EMBEDDING_ENDPOINT_KEYS.has(member));
+const isModelBoundEmbeddingKey = (key: string): boolean =>
+  registryEnvGroupMembers(key).some((member) => EMBEDDING_MODEL_BOUND_KEYS.has(member));
 
-function withoutEmbeddingEndpoints<T extends string | undefined>(env: Record<string, T>): Record<string, T> {
-  return Object.fromEntries(Object.entries(env).filter(([key]) => !isEmbeddingEndpointKey(key)));
+function withoutModelBoundEnv<T extends string | undefined>(env: Record<string, T>): Record<string, T> {
+  return Object.fromEntries(Object.entries(env).filter(([key]) => !isModelBoundEmbeddingKey(key)));
 }
 
-function stampWithoutEmbeddingEndpoints(entry: CollectionEntry): CollectionEntry {
+function stampWithoutModelBoundEnv(entry: CollectionEntry): CollectionEntry {
   return {
     ...entry,
     embeddingBaseUrl: undefined,
     embeddingFallbackUrl: undefined,
-    env: entry.env && withoutEmbeddingEndpoints(entry.env),
-    tuning: entry.tuning && withoutEmbeddingEndpoints(entry.tuning),
+    env: entry.env && withoutModelBoundEnv(entry.env),
+    tuning: entry.tuning && withoutModelBoundEnv(entry.tuning),
   };
 }
 

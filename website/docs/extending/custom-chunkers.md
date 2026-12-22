@@ -17,6 +17,7 @@ The chunker is picked per file, based on the file extension → `LANGUAGE_MAP` �
 |---------|-----------|-------------|
 | `TreeSitterChunker` | Language has entry in `LANGUAGE_DEFINITIONS` with `chunkableTypes` | AST-aware — functions, classes, methods |
 | `MarkdownChunker` | `isDocumentation: true` + `skipTreeSitter: true` (remark-based) | Heading hierarchy |
+| `RecipeChunker` | Markdown of a sub-collection declared with `type: recipes`, instead of `MarkdownChunker` | One chunk per file |
 | `CharacterChunker` | Fallback for everything else | Fixed character windows |
 
 Source: `src/core/domains/ingest/pipeline/chunker/language-config/config.ts` (`LANGUAGE_DEFINITIONS`, `LANGUAGE_MAP`).
@@ -154,7 +155,7 @@ Hooks should be **additive**. If your hook breaks existing chunking for a common
 If you need a non-AST chunker — e.g. a document format or a DSL with a dedicated parser — you do not replace the engine. `TreeSitterChunker#chunkWithTree` skips tree-sitter for any language whose `chunkerHooks.isDocumentation` is set, and then:
 
 - if the language also declares `chunkerHooks.sectionSplitter` (a `DocumentSectionSplitter` from `src/core/contracts/types/chunker.ts`), the engine maps the sections it returns onto documentation `block` chunks — YAML (`src/core/domains/language/yaml/`) is the model;
-- otherwise the file goes to the remark-based `MarkdownChunker`.
+- otherwise the file goes to the remark-based `MarkdownChunker`, or to `RecipeChunker` in a sub-collection of type `recipes`.
 
 So a new document format is a section splitter on its language provider:
 

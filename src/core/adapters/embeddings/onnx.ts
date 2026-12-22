@@ -4,8 +4,10 @@ import { createConnection, type Socket } from "node:net";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import type { EmbeddingPooling } from "../../contracts/types/config.js";
 import { isPidAlive } from "../process-tree/pid-liveness.js";
 import type { EmbeddingProvider, EmbeddingResult } from "./base.js";
+import { onnxModelPooling } from "./model-catalog.js";
 import { parseLine, serialize, type DaemonRequest, type DaemonResponse } from "./onnx/daemon-types.js";
 import { OnnxInferenceError, OnnxModelLoadError } from "./onnx/errors.js";
 import { OnnxHandshakeGate } from "./onnx/handshake-gate.js";
@@ -39,6 +41,7 @@ export class OnnxEmbeddings implements EmbeddingProvider {
   private readonly dimensionsPinned: boolean;
   private readonly cacheDir: string | undefined;
   private readonly device: string;
+  private readonly pooling: EmbeddingPooling;
   private readonly socketPath: string;
   private readonly pidFile: string | undefined;
   /** Dir the socket belongs to; handed to a spawned daemon so it can make the socket's tmp alias (64j9p). */
@@ -71,12 +74,14 @@ export class OnnxEmbeddings implements EmbeddingProvider {
     pidFile?: string,
     spawnTimeoutMs = 30_000,
     socketHomeDir?: string,
+    pooling?: EmbeddingPooling,
   ) {
     this.model = model;
     this.dimensionsPinned = dimensions !== undefined && dimensions > 0;
     this.dimensions = resolveStartingDimensions(model, dimensions, DEFAULT_ONNX_DIMENSIONS);
     this.cacheDir = cacheDir;
     this.device = device;
+    this.pooling = onnxModelPooling(model, pooling);
     this.socketPath = socketPath;
     this.pidFile = pidFile;
     this.spawnTimeoutMs = spawnTimeoutMs;
@@ -228,6 +233,7 @@ export class OnnxEmbeddings implements EmbeddingProvider {
         type: "connect",
         model: this.model,
         device: this.device,
+        pooling: this.pooling,
         ...(this.cacheDir ? { cacheDir: this.cacheDir } : {}),
       };
       socket.write(serialize(req));

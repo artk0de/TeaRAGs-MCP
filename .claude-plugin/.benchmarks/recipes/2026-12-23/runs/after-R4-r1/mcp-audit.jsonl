@@ -1,0 +1,8 @@
+{"t": 1797971685.9, "tool": "semantic_search", "args": {"project": "acme", "path": "/private/tmp/acme-QnvkZV69/acme", "query": "page through list endpoint results with the shared cursor helper", "rerank": "proven", "limit": 5}}
+{"t": 1797971687.8, "tool": "find_symbol", "args": {"project": "acme", "path": "/private/tmp/acme-QnvkZV69/acme", "relativePath": "src/api/lists"}}
+{"t": 1797971688.3, "tool": "get_callers", "args": {"project": "acme", "path": "/private/tmp/acme-QnvkZV69/acme", "symbolId": "readByCursor"}}
+{"t": 1797971703.2, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-QnvkZV69/acme", "intent": "adding a new list endpoint"}}
+{"t": 1797971703.7, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-QnvkZV69/acme", "intent": "returning every record of a collection from the API"}}
+{"t": 1797971704.4, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-QnvkZV69/acme", "intent": "paginating through results from a store or data source"}}
+{"t": 1797971704.8, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-QnvkZV69/acme", "intent": "changing how an existing list endpoint fetches its rows"}}
+{"t": 1797971709.5, "tool": "index_codebase", "args": {"project": "acme"}}

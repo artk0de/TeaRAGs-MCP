@@ -1,6 +1,8 @@
+import type { EmbeddingPooling } from "../../../contracts/types/config.js";
+
 /** Client → Daemon */
 export type DaemonRequest =
-  | { type: "connect"; model: string; device: string; cacheDir?: string }
+  | { type: "connect"; model: string; device: string; cacheDir?: string; pooling?: EmbeddingPooling }
   | { type: "embed"; id: number; texts: string[] }
   | { type: "heartbeat" }
   | { type: "disconnect" }

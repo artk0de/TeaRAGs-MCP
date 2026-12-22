@@ -98,3 +98,36 @@ describe("selectEmbeddingModelForCollection", () => {
     expect(collectionTypeEmbeddingModel("tests")).toBeUndefined();
   });
 });
+
+describe("recipes collections (hyp8y.1.4)", () => {
+  const GRANITE_ENGLISH = "ibm-granite/granite-embedding-english-r2";
+
+  it("embeds a recipes collection with the English granite model, whatever its language shares", () => {
+    const choice = selectEmbeddingModelForCollection("recipes", { ruby: 1 });
+
+    expect(choice.model.id).toBe(GRANITE_ENGLISH);
+    expect(choice.rule).toBe("recipes collection → granite-embedding-english-r2 (English text model)");
+  });
+
+  it("leaves the model of every code and docs collection as it was without the entry", () => {
+    const catalogBefore = EMBEDDING_MODEL_CATALOG.filter((entry) => entry.id !== GRANITE_ENGLISH);
+    expect(catalogBefore).toHaveLength(EMBEDDING_MODEL_CATALOG.length - 1);
+    const languages = [...new Set(EMBEDDING_MODEL_CATALOG.flatMap((entry) => entry.trainedLanguages))];
+    const shareSets: Record<string, number>[] = [
+      {},
+      { markdown: 1 },
+      { elixir: 1 },
+      { ruby: 0.05, typescript: 0.95 },
+      { typescript: 0.79, elixir: 0.21 },
+      ...languages.map((language) => ({ [language]: 1 })),
+    ];
+
+    for (const type of ["code", "tests", "docs", "config", "other"] as const) {
+      for (const shares of shareSets) {
+        const choice = selectEmbeddingModelForCollection(type, shares);
+        expect(choice).toEqual(selectEmbeddingModelForCollection(type, shares, catalogBefore));
+        expect(choice.model.id).not.toBe(GRANITE_ENGLISH);
+      }
+    }
+  });
+});

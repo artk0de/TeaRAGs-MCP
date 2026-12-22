@@ -1,0 +1,44 @@
+diff --git a/src/api/lists/recipes/cursor-pagination-for-list-endpoints.md b/src/api/lists/recipes/cursor-pagination-for-list-endpoints.md
+new file mode 100644
+index 0000000..3dfbbd9
+--- /dev/null
++++ b/src/api/lists/recipes/cursor-pagination-for-list-endpoints.md
+@@ -0,0 +1,38 @@
++---
++when:
++  - adding a new list endpoint
++  - returning every record of a collection from the API
++  - paginating through results from a store or data source
++  - changing how an existing list endpoint fetches its rows
++what: List endpoints page through results with the shared cursor helper readByCursor, never with an offset loop.
++triggers:
++  - "offset"
++check: "readByCursor("
++tags: [pagination]
++strength: must
++---
++
++# Cursor pagination for list endpoints
++
++1. Import the helper from `src/shared/cursor.ts`.
++2. Pass it a loader that takes `cursor?: string` and returns `CursorPage<T>`
++   (`{ items: T[]; next?: string }`).
++3. Forward `cursor` to the store call, along with the page size.
++
++Example (`src/api/lists/orders.ts`):
++
++```ts
++import { readByCursor } from "../../shared/cursor.js";
++import { loadOrders } from "./store.js";
++
++export const listOrders = () => readByCursor((cursor) => loadOrders({ cursor, size: 100 }));
++```
++
++## Don't
++
++- Don't write `for` / `while` loops that advance an `offset` or page number.
++- Don't collect pages by hand; `readByCursor` follows `next` until it is absent.
++
++## Verify
++
++The endpoint calls `readByCursor(` and contains no `offset`.

@@ -25,18 +25,25 @@ registered → `/tea-rags:index` first (registers), then back here.
 
 1. `tea-rags collections suggest <alias> --json` →
    `{ suggestions: [{ name, description, type, include, exclude, files, model, rule }] }`.
+   `recipes/` directory in the project, no declared collection of type `recipes`
+   → always offer one: proposal of type `recipes`; suggest gave none → own
+   option `recipes [recipes]`, description `Project rules for code generation`.
 2. ONE `AskUserQuestion`, `multiSelect: true`, option per proposal: label
    `<name> [<type>] <files> files`, description `<description> — <include>`.
    Over 4 proposals → same call, second question w/ rest. Pick = confirmation;
    none picked → stop.
    - Empty + user named the set ("CLAUDE.md files", "e2e tests") → no question;
      one `add` from their words (glob of named files; type `docs` / `tests` /
-     `code` / `config` / `other`).
+     `code` / `config` / `recipes` / `other`).
    - Empty + nothing named → say "no collection proposed", stop.
 3. Per pick, proposal fields verbatim, globs quoted:
    `tea-rags collections add <alias> <name> --type <type> --description "<description>" --include "<glob>"… [--exclude "<glob>"…]`.
    No `--env` unless user asks (collection inherits project embedding env).
-   `--doc-drift-ignore` only when user wants it out of doc drift.
+   `--doc-drift-ignore` only when user wants it out of doc drift. Type
+   `recipes`: `--include` may be omitted (default `**/recipes/**/*.md`); another
+   picked or declared collection whose globs cover those files (`**/*.md`) →
+   `--exclude "**/recipes/**"` on it. Recipe text itself →
+   `tea-rags:write-recipe`.
 4. ONE run, no `--collection` — builds new collections AND drops moved files
    from main (a `--collection <name>` run leaves them duplicated in main):
    `tea-rags index-codebase --project <alias> --wait-enrichments --json`. Read
@@ -66,8 +73,8 @@ them. Never `delete_collection` / `clear_index` on raw Qdrant name.
 ## Search
 
 `project` + `collection: "<name>"`; several `collection: ["docs", "tests"]`;
-main + all `collection: "*"`. `collection` w/o `project` / `path` = raw Qdrant
-name.
+main + all `collection: "*"` (skips type `recipes` — by name only, or
+`find_recipe`). `collection` w/o `project` / `path` = raw Qdrant name.
 
 Several projects in one search (`semantic_search`, `hybrid_search`,
 `find_symbol` only): `project: ["a", "b"]` — each read on its registered

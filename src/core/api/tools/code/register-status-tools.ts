@@ -19,6 +19,7 @@ import {
 import {
   formatCollectionIdentityDriftLines,
   formatOrphanCollectionLine,
+  formatRejectedRecipeFileLines,
   formatRoutingChangedLine,
 } from "../../public/project-format.js";
 import { formatMcpResponse, formatMcpText, formatWorkingTreeMarker } from "../format.js";
@@ -78,7 +79,16 @@ export function registerStatusTools(server: McpServer, deps: { app: App; registe
         return formatMcpText(text);
       }
 
-      const { enrichment, infraHealth, skippedFiles, indexHoles, subCollections, envDrift, ...rest } = status;
+      const {
+        enrichment,
+        infraHealth,
+        skippedFiles,
+        rejectedRecipeFiles,
+        indexHoles,
+        subCollections,
+        envDrift,
+        ...rest
+      } = status;
       const response: Record<string, unknown> = { ...rest };
       if (enrichment) {
         response.enrichment = enrichment;
@@ -97,6 +107,11 @@ export function registerStatusTools(server: McpServer, deps: { app: App; registe
 
       // Deliberate no-points files ride as one line, never a JSON block.
       if (skippedFiles && skippedFiles.count > 0) text += `\n\n${formatSkippedFilesLine(skippedFiles)}`;
+      // The recipe files behind that count, each with what to fix (bd tea-rags-mcp-hyp8y).
+      if (rejectedRecipeFiles) {
+        const name = typeof collection === "string" ? collection : (status.collectionName ?? path);
+        text += `\n\n${formatRejectedRecipeFileLines(name, rejectedRecipeFiles).join("\n")}`;
+      }
       // Snapshot files without points (bd tea-rags-mcp-muj77): one line, no paths.
       if (indexHoles && indexHoles.count > 0) text += `\n\n${formatIndexHolesLine(indexHoles.count)}`;
 
@@ -175,6 +190,7 @@ function formatSubCollections(report: ProjectCollectionsStatus): string {
     if (child.routingChanged) parts.push("routing changed");
     lines.push(parts.join(" · "));
     lines.push(...formatCollectionIdentityDriftLines(child.name, child.envDrift, { project: report.alias, path: "" }));
+    lines.push(...formatRejectedRecipeFileLines(child.name, child.rejectedRecipeFiles));
   }
   for (const orphan of report.orphans) {
     lines.push(formatOrphanCollectionLine(orphan, report.alias));

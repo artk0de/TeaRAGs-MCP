@@ -1,0 +1,51 @@
+diff --git a/.tea-rags/recipes/cursor-pagination.md b/.tea-rags/recipes/cursor-pagination.md
+new file mode 100644
+index 0000000..9603cac
+--- /dev/null
++++ b/.tea-rags/recipes/cursor-pagination.md
+@@ -0,0 +1,45 @@
++---
++name: cursor-pagination
++description: List endpoints page through results with readByCursor, never an offset loop
++whenToUse: Adding or changing a list endpoint in src/api/lists, or writing any loop that fetches results page by page
++tags: [pagination, http]
++paths: ["src/api/lists/**"]
++---
++
++# Page list endpoints with the cursor helper
++
++Every list endpoint in `src/api/lists` pages through results with `readByCursor`
++from `src/shared/cursor.ts`. Do not write your own paging loop.
++
++## Do
++
++As in `src/api/lists/orders.ts`:
++
++```ts
++import { readByCursor } from "../../shared/cursor.js";
++import { loadOrders } from "./store.js";
++
++export const listOrders = () => readByCursor((cursor) => loadOrders({ cursor, size: 100 }));
++```
++
++The loader takes `cursor?: string` (undefined on the first call) and returns
++`{ items, next? }`. Leave `next` unset on the last page.
++
++## Don't
++
++```ts
++const all = [];
++for (let offset = 0; ; offset += 100) {
++  const rows = await loadOrders({ offset, size: 100 });
++  all.push(...rows);
++  if (rows.length < 100) break;
++}
++```
++
++If a data source only supports offsets, give it cursor support in its loader
++layer. Do not loop over offsets in the endpoint.
++
++## Check
++
++- The endpoint calls `readByCursor`.
++- It has no `offset` or page-number variable and no `for` / `while` around the loader.

@@ -25,7 +25,7 @@ Local embedding provider using ONNX Runtime via `@huggingface/transformers`. Zer
 - **WebGPU acceleration** — auto-detects Metal (macOS), D3D12 (Windows), Vulkan (Linux)
 - **CPU fallback** — works everywhere, even without a GPU
 - **HuggingFace models** — any ONNX-compatible model from HuggingFace Hub
-- **Persistent daemon** — model loads once, stays warm across indexing runs
+- **Persistent daemon** — one per model: it loads the model once and stays warm across indexing runs, so a project and a collection on another ONNX model run side by side
 - **Adaptive GPU batching** — calibration probe auto-detects optimal batch size at startup
 
 ## Setup

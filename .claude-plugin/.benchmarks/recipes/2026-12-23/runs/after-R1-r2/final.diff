@@ -1,0 +1,24 @@
+diff --git a/src/billing/adapters/ledger-client.ts b/src/billing/adapters/ledger-client.ts
+index d501f0e..1f2050a 100644
+--- a/src/billing/adapters/ledger-client.ts
++++ b/src/billing/adapters/ledger-client.ts
+@@ -1,9 +1,16 @@
++import { callAgain } from "../../shared/again.js";
++
+ export class LedgerClient {
+   constructor(private readonly baseUrl: string) {}
+ 
+   async fetchBalance(accountId: string): Promise<number> {
+-    const response = await fetch(`${this.baseUrl}/accounts/${accountId}/balance`);
+-    const body = (await response.json()) as { balance: number };
+-    return body.balance;
++    return callAgain(
++      async (signal) => {
++        const response = await fetch(`${this.baseUrl}/accounts/${accountId}/balance`, { signal });
++        const body = (await response.json()) as { balance: number };
++        return body.balance;
++      },
++      { attempts: 3, perAttemptMs: 5000 },
++    );
+   }
+ }

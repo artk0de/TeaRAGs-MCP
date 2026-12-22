@@ -4,6 +4,7 @@ import {
   catalogEntryFor,
   EMBEDDING_MODEL_CATALOG,
   huggingFaceGgufSource,
+  onnxEmbeddingModelName,
 } from "../../../../src/core/adapters/embeddings/model-catalog.js";
 import { getModelDimensions } from "../../../../src/core/adapters/embeddings/utils/model-dimensions.js";
 
@@ -12,6 +13,7 @@ describe("EMBEDDING_MODEL_CATALOG", () => {
     expect(EMBEDDING_MODEL_CATALOG.map((entry) => entry.id).sort()).toEqual([
       "brokkai/Muninn-small",
       "ibm-granite/granite-embedding-311m-multilingual-r2",
+      "ibm-granite/granite-embedding-english-r2",
       "jinaai/jina-embeddings-v2-base-code",
       "nomic-ai/CodeRankEmbed",
     ]);
@@ -101,5 +103,41 @@ describe("huggingFaceGgufSource", () => {
       sha256: "666db8df27c88570cdc07adca28646260038b8ca65354911d57b936ebf56efaa",
       fileName: "coderankembed-q8_0.gguf",
     });
+  });
+});
+
+describe("granite-embedding-english-r2, the model recipes collections embed with", () => {
+  const entry = catalogEntryFor("ibm-granite/granite-embedding-english-r2");
+
+  it("pins the Q8 GGUF, the ONNX fp16 build and CLS pooling", () => {
+    expect(entry).toEqual({
+      id: "ibm-granite/granite-embedding-english-r2",
+      gguf: {
+        repo: "mradermacher/granite-embedding-english-r2-GGUF",
+        file: "granite-embedding-english-r2.Q8_0.gguf",
+        revision: "0b0294d75be1ecfaea0ed5464b7c1cd3e2c15538",
+        sha256: "373ac6269efc6d96993a482d0d8c739e66d28551e5e2d57e56810242f8ba1d6f",
+        bytes: 160208704,
+      },
+      onnx: { repo: "onnx-community/granite-embedding-english-r2-ONNX", file: "onnx/model_fp16.onnx" },
+      pooling: "cls",
+      dimensions: 768,
+      window: 8192,
+      trainedLanguages: [],
+    });
+  });
+
+  it("names the ONNX build as an EMBEDDING_MODEL value with its dtype suffix", () => {
+    expect(onnxEmbeddingModelName({ repo: "org/model-ONNX", file: "onnx/model_fp16.onnx" })).toBe(
+      "org/model-ONNX-fp16",
+    );
+  });
+
+  it("names an unquantized ONNX build by its repository alone", () => {
+    expect(onnxEmbeddingModelName({ repo: "org/model-ONNX", file: "onnx/model.onnx" })).toBe("org/model-ONNX");
+  });
+
+  it("the ONNX build resolves to the entry's dimensions", () => {
+    expect(getModelDimensions("onnx-community/granite-embedding-english-r2-ONNX-fp16")).toBe(768);
   });
 });

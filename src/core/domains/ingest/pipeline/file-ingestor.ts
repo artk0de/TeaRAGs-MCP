@@ -16,6 +16,7 @@ import { promises as fs } from "node:fs";
 
 import { fileContentHash } from "../../../primitives/ids/index.js";
 import type { CodeChunk, DeterministicSkipReason } from "../../../types.js";
+import { RecipeFormatError } from "../errors/index.js";
 import { classifyQuarantinable } from "../sync/index.js";
 import type { ChunkPipeline } from "./chunk-pipeline.js";
 import { toChunkPointInput } from "./chunk-point-payload.js";
@@ -32,11 +33,14 @@ import { pipelineLog, type FileIngestRecord } from "./infra/debug-log/index.js";
 /** Reasons a file is dropped BEFORE it is parsed — cheapest gates first. */
 type PreParseSkipReason = Extract<FileIngestRecord["skipReason"], "delete-failed" | "secrets" | "compiled">;
 
+/** Deterministic skips that carry no detail; a rejected recipe records its own (`#recordRejectedRecipe`). */
+type RecordedSkipReason = Exclude<DeterministicSkipReason, "recipeFormat">;
+
 /**
  * Pre-parse skips that are a function of content alone, under their persisted
  * name. `delete-failed` is absent: it is a run-state barrier, not a verdict.
  */
-const DETERMINISTIC_SKIP_REASONS: Partial<Record<PreParseSkipReason, DeterministicSkipReason>> = {
+const DETERMINISTIC_SKIP_REASONS: Partial<Record<PreParseSkipReason, RecordedSkipReason>> = {
   secrets: "secretsGate",
   compiled: "compiled",
 };
@@ -70,11 +74,12 @@ export class SourceFileIngestor {
     // even when failure happens before assignment.
     let relativePath = filePath;
     let language = "unknown";
+    let code: string | undefined;
     try {
       // Computed before readFile so the error/quarantine path keys the file
       // by its relative path even when the read itself fails.
       relativePath = filePath.startsWith(basePath) ? filePath.slice(basePath.length + 1) : filePath;
-      const code = await fs.readFile(filePath, "utf-8");
+      code = await fs.readFile(filePath, "utf-8");
       const bytes = Buffer.byteLength(code, "utf8");
       language = detectLanguage(filePath);
 
@@ -137,10 +142,7 @@ export class SourceFileIngestor {
       }
 
       result.filesProcessed++;
-      // A previously-quarantined file that now succeeds is un-quarantined.
-      if (options.quarantineStore && options.quarantinedRetry?.has(relativePath)) {
-        await options.quarantineStore.clear(relativePath);
-      }
+      await this.leaveQuarantine(relativePath);
       // Blank content is the one deterministic skip the chunker decides: no
       // chunk, nothing to store. Any chunk at all clears a stale skip record.
       if (chunksToAdd.length === 0 && code.trim() === "") {
@@ -151,6 +153,10 @@ export class SourceFileIngestor {
       callbacks?.onFileProcessed?.(filePath, chunksToAdd.length);
       this.report({ path: relativePath, language, bytes, chunks: chunksToAdd.length, parseMs });
     } catch (error) {
+      if (error instanceof RecipeFormatError && code !== undefined) {
+        await this.recordRejectedRecipe(relativePath, language, code, error);
+        return;
+      }
       await this.recordFailure(filePath, relativePath, language, error);
     }
   }
@@ -267,12 +273,42 @@ export class SourceFileIngestor {
   }
 
   /** Persist a deliberate no-points verdict so a snapshot-vs-points check reads it as a skip, not a loss. */
-  private async recordDeterministicSkip(
-    relativePath: string,
-    reason: DeterministicSkipReason,
-    code: string,
-  ): Promise<void> {
+  private async recordDeterministicSkip(relativePath: string, reason: RecordedSkipReason, code: string): Promise<void> {
     await this.deps.options.skippedFileStore?.record(relativePath, reason, fileContentHash(code));
+  }
+
+  /**
+   * A file that breaks the recipe format is a verdict on its content (bd
+   * tea-rags-mcp-hyp8y): recorded with the field and reason, never retried until
+   * it changes — so it leaves the quarantine too. The run reports it from the
+   * record (`IndexStats.rejectedRecipeFiles`), not as an error. Its previous
+   * point is already gone: a modified file's points are deleted before it is
+   * re-ingested.
+   */
+  private async recordRejectedRecipe(
+    relativePath: string,
+    language: string,
+    code: string,
+    { field, reason }: RecipeFormatError,
+  ): Promise<void> {
+    const { skippedFileStore } = this.deps.options;
+    await skippedFileStore?.recordRejectedRecipe(relativePath, { field, reason }, fileContentHash(code));
+    await this.leaveQuarantine(relativePath);
+    this.report({
+      path: relativePath,
+      language,
+      bytes: Buffer.byteLength(code, "utf8"),
+      chunks: 0,
+      parseMs: 0,
+      skipped: true,
+      skipReason: "recipe-format",
+    });
+  }
+
+  /** A quarantined file this pass retried and got an answer for is un-quarantined. */
+  private async leaveQuarantine(relativePath: string): Promise<void> {
+    const { quarantineStore, quarantinedRetry } = this.deps.options;
+    if (quarantineStore && quarantinedRetry?.has(relativePath)) await quarantineStore.clear(relativePath);
   }
 
   private report(record: FileIngestRecord): void {

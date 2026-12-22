@@ -29,7 +29,11 @@ import type { CollectionEntry, RegistryLookup } from "../../../contracts/types/r
 import type { CollectionRegistry, ProjectEnvMode } from "../../../domains/maintenance/registry/index.js";
 import { TeaRagsError, UnknownError } from "../../../primitives/errors/index.js";
 import { childCollectionName, collectionAliasOfRegistryEntry } from "../../../primitives/ids/index.js";
-import { collectionRoutingFingerprint, compileCollectionRoute } from "../../../primitives/paths/index.js";
+import {
+  childScopeAmong,
+  collectionRoutingFingerprint,
+  compileCollectionRoute,
+} from "../../../primitives/paths/index.js";
 import type {
   CollectionIndexOutcome,
   EnrichmentProgressCallback,
@@ -196,6 +200,7 @@ export class ProjectCollectionsIndexOps {
         path,
         parent as CollectionEntry,
         declaration,
+        config,
         scan,
         runOptions,
         narrowing,
@@ -359,6 +364,7 @@ export class ProjectCollectionsIndexOps {
     path: string,
     parent: CollectionEntry,
     declaration: CollectionDeclaration,
+    config: CollectionsConfig,
     scan: ProjectRunScan,
     options: IndexOptions,
     narrowing: ForceEnrichmentsNarrowing | undefined,
@@ -380,7 +386,7 @@ export class ProjectCollectionsIndexOps {
       }
       const childOptions = applicability ? { ...options, forceEnrichments: applicability.selectors } : options;
       this.runnersUsed.add(runner);
-      const route = childRouteOf(declaration);
+      const route = childRouteOf(declaration, config);
       const registryExtras: CollectionRunRegistryExtras = {
         parent: parent.collectionName,
         childName: declaration.name,
@@ -452,9 +458,9 @@ export function mainRouteOf(config: CollectionsConfig): CollectionRouteSpec {
   return { kind: "remainder", childScopes: config.collections.map(scopeOf) };
 }
 
-/** A declared child's route: its own scope. */
-export function childRouteOf(declaration: CollectionDeclaration): CollectionRouteSpec {
-  return { kind: "child", scope: scopeOf(declaration) };
+/** A declared child's route: its own scope, minus the files a recipes sibling claims (`childScopeAmong`). */
+export function childRouteOf(declaration: CollectionDeclaration, config: CollectionsConfig): CollectionRouteSpec {
+  return { kind: "child", scope: childScopeAmong(declaration, config.collections) };
 }
 
 /**
@@ -471,7 +477,7 @@ function docsSubCollectionFilesOf(
 ): string[] | undefined {
   const docsMatchers = config.collections
     .filter((declaration) => declaration.type === "docs")
-    .map((declaration) => compileCollectionRoute(childRouteOf(declaration)));
+    .map((declaration) => compileCollectionRoute(childRouteOf(declaration, config)));
   if (docsMatchers.length === 0) return undefined;
   return admittedFiles
     .map((file) => relative(root, file).split(sep).join("/"))
@@ -506,6 +512,7 @@ function outcomeOf(
     status: stats.status,
     filesRouted: stats.filesRouted ?? stats.filesScanned,
     chunksCount: totalChunks ?? stats.chunksCreated,
+    ...(stats.rejectedRecipeFiles ? { rejectedRecipeFiles: stats.rejectedRecipeFiles } : {}),
   };
 }
 

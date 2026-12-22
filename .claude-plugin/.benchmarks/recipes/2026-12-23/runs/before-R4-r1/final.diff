@@ -1,0 +1,67 @@
+diff --git a/.tea-rags/recipes/list-endpoint-cursor-pagination.md b/.tea-rags/recipes/list-endpoint-cursor-pagination.md
+new file mode 100644
+index 0000000..9aba20a
+--- /dev/null
++++ b/.tea-rags/recipes/list-endpoint-cursor-pagination.md
+@@ -0,0 +1,61 @@
++---
++name: list-endpoint-cursor-pagination
++description: List endpoints in src/api/lists page through results with readByCursor, never an offset loop.
++tags: [pagination, http]
++paths: ["src/api/lists/**"]
++---
++
++# List endpoints page with the shared cursor helper
++
++## When this applies
++
++You are adding or changing a list endpoint in `src/api/lists`, or anything there
++that reads more than one page of results.
++
++## Rule
++
++Page through results with `readByCursor` from `src/shared/cursor.ts`. Do not
++write your own paging loop, and do not page by `offset`, `skip` or page number.
++
++## Do
++
++From `src/api/lists/orders.ts`:
++
++```ts
++import { readByCursor } from "../../shared/cursor.js";
++import { loadOrders } from "./store.js";
++
++export const listOrders = () => readByCursor((cursor) => loadOrders({ cursor, size: 100 }));
++```
++
++The loader takes the cursor (`undefined` on the first call) and resolves to a
++`CursorPage<T>`:
++
++```ts
++{ items: T[]; next?: string }
++```
++
++Leave `next` unset on the last page. The helper stops on any falsy `next` and
++returns every item as one `T[]`.
++
++## Don't
++
++```ts
++const all = [];
++for (let offset = 0; ; offset += 100) {
++  const rows = await loadOrders({ offset, size: 100 });
++  all.push(...rows);
++  if (rows.length < 100) break;
++}
++```
++
++## If the data source only supports offsets
++
++Change the loader so that it accepts a cursor and returns `next`. Keep the loop
++in `readByCursor`; do not copy it into the endpoint.
++
++## Check before finishing
++
++- The endpoint calls `readByCursor`.
++- `src/api/lists` has no `offset`, `skip` or page counter, and no `for`, `while`
++  or `do` loop that fetches pages.

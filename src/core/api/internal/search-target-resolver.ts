@@ -50,7 +50,8 @@ export type SearchTargetResolution =
 
 /**
  * Resolve a search request's targets (bd tea-rags-mcp-a9b3, spec §6). A list,
- * `*` or a `group` is federated: `*` = main + every registered child and a
+ * `*` or a `group` is federated: `*` = main + every registered child but the
+ * recipes ones (read by `find_recipe` or by name, hyp8y.1.2) and a
  * group without `collection` = each member's main (both `explicit: false`, the
  * type-prunable ones); named collections are `explicit: true`. A group member
  * lacking a named collection is skipped; a member no longer registered is a
@@ -200,11 +201,12 @@ function singleProjectSearchTargets(
  * children (orphans excluded) — an address is read where it lives, unlike a
  * search, which stays on main (spec §6 Addressing). Undefined for an explicit
  * `collection`, a group, a project / path list, or a project without
- * sub-collections: the single-collection read stands unchanged.
+ * sub-collections: the single-collection read stands unchanged. A recipes child
+ * is part of the family for an address, not for a `contains` text search.
  */
 export function addressFamilyTargets(
   registry: RegistryLookup,
-  input: SearchTargetInput,
+  input: SearchTargetInput & { contains?: string | readonly string[] },
   declaredCollectionsOf?: DeclaredCollectionsReader,
 ): FederatedSearchTarget[] | undefined {
   if (input.collection !== undefined || input.group !== undefined) return undefined;
@@ -214,14 +216,11 @@ export function addressFamilyTargets(
   const family = resolveCollectionFamily(registry, { project: projects?.[0], path: paths?.[0] });
   if (!family || family.parent.parent !== undefined) return undefined;
   const orphanRoot = declaredCollectionsOf ? family.root : undefined;
-  const targets = projectSearchTargets(
-    registry,
-    family.parent,
-    ALL_COLLECTIONS_SELECTOR,
-    false,
-    declaredCollectionsOf,
-    orphanRoot,
-  );
+  const isOrphan = orphanPredicateOf(family.parent, declaredCollectionsOf, orphanRoot);
+  const targets =
+    input.contains === undefined
+      ? familyTargetsOf(registry, family.parent, isOrphan)
+      : generalSearchTargetsOf(registry, family.parent, isOrphan);
   return targets.length > 1 ? targets : undefined;
 }
 
@@ -264,14 +263,41 @@ export function siblingCollectionTargetsOf(registry: RegistryLookup, collectionN
   const entry = registry?.get?.(collectionName);
   const parent = entry ? registry.get(entry.parent ?? entry.collectionName) : null;
   if (!parent) return [];
-  return projectSearchTargets(registry, parent, ALL_COLLECTIONS_SELECTOR, false).filter(
-    (target) => target.collectionName !== collectionName,
+  return familyTargetsOf(registry, parent, () => false).filter((target) => target.collectionName !== collectionName);
+}
+
+/**
+ * Main and every child of `parent` but the orphans: one receives no files any
+ * more — they route to main (bd tea-rags-mcp-bp46g.7).
+ */
+function familyTargetsOf(
+  registry: RegistryLookup,
+  parent: CollectionEntry,
+  isOrphan: (entry: CollectionEntry) => boolean,
+): FederatedSearchTarget[] {
+  return [parent, ...childrenOfParent(registry, parent).filter((child) => !isOrphan(child))].map((entry) =>
+    searchTargetOf(parent, entry, false),
   );
 }
 
 /**
- * One project's targets for a selector. `undefined` → main only; `*` → main +
- * every child; names → those names, which must be declared when
+ * The family a search without a collection name spans, `*` and the type-pruned
+ * fan-out built on it: a recipe answers an intent through `find_recipe`, never
+ * as a document among general results. Main stays whatever its declared type.
+ */
+function generalSearchTargetsOf(
+  registry: RegistryLookup,
+  parent: CollectionEntry,
+  isOrphan: (entry: CollectionEntry) => boolean,
+): FederatedSearchTarget[] {
+  return familyTargetsOf(registry, parent, isOrphan).filter(
+    ({ collection, type }) => collection === MAIN_COLLECTION_NAME || type !== "recipes",
+  );
+}
+
+/**
+ * One project's targets for a selector. `undefined` → main only; `*` →
+ * {@link generalSearchTargetsOf}; names → those names, which must be declared when
  * `requireDeclared`; otherwise (a group member) an undeclared one is skipped (spec §6).
  */
 function projectSearchTargets(
@@ -284,13 +310,7 @@ function projectSearchTargets(
 ): FederatedSearchTarget[] {
   if (collection === undefined) return [searchTargetOf(parent, parent, false)];
   const isOrphan = orphanPredicateOf(parent, declaredCollectionsOf, treeRoot);
-  if (collection === ALL_COLLECTIONS_SELECTOR) {
-    // An orphan receives no files any more — they route to main — so `*` and
-    // the type-pruned fan-out built on it leave it out (bd tea-rags-mcp-bp46g.7).
-    return [parent, ...childrenOfParent(registry, parent).filter((child) => !isOrphan(child))].map((entry) =>
-      searchTargetOf(parent, entry, false),
-    );
-  }
+  if (collection === ALL_COLLECTIONS_SELECTOR) return generalSearchTargetsOf(registry, parent, isOrphan);
   const names = typeof collection === "string" ? [collection] : collection;
   const targets: FederatedSearchTarget[] = [];
   const pushNamed = (entry: CollectionEntry): void => {

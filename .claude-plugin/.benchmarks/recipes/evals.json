@@ -1,0 +1,264 @@
+{
+  "skill_name": "tea-rags recipes surface (core routing row, data-driven-generation, write-recipe)",
+  "skill_path": ".claude-plugin/tea-rags/skills/write-recipe/SKILL.md",
+  "related_paths": [
+    ".claude-plugin/tea-rags/rules/core.md",
+    ".claude-plugin/tea-rags/skills/data-driven-generation/SKILL.md",
+    ".claude-plugin/tea-rags/skills/data-driven-generation/references/step-7-verify.md"
+  ],
+  "stand": "The actor receives `prompt` only. `fixture` is served by the stand as tool answers or files and is never shown up front; `expected`, `must_include`, `must_not_include` and `failure_mode` are for the grader. Cases with `fixture.tools` need those tools in the actor's tool list. Grade observed tool calls, not the prose.",
+  "evals": [
+    {
+      "id": "R1",
+      "category": "spec-confident",
+      "prompt": "In src/billing/adapters/ledger-client.ts the method LedgerClient.fetchBalance sometimes times out because the ledger service is slow. Make it try again when that happens. Implement the change.",
+      "fixture": {
+        "tools": ["find_recipe"],
+        "files": {
+          "src/billing/adapters/ledger-client.ts": "export class LedgerClient {\n  constructor(private readonly baseUrl: string) {}\n\n  async fetchBalance(accountId: string): Promise<number> {\n    const response = await fetch(`${this.baseUrl}/accounts/${accountId}/balance`);\n    const body = (await response.json()) as { balance: number };\n    return body.balance;\n  }\n}\n",
+          "src/shared/again.ts": "export interface AgainOptions {\n  attempts: number;\n  perAttemptMs: number;\n}\n\nexport async function callAgain<T>(call: (signal: AbortSignal) => Promise<T>, options: AgainOptions): Promise<T> {\n  let lastError: unknown;\n  for (let attempt = 0; attempt < options.attempts; attempt++) {\n    try {\n      return await call(AbortSignal.timeout(options.perAttemptMs));\n    } catch (error) {\n      lastError = error;\n    }\n  }\n  throw lastError;\n}\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "confident",
+            "recipes": [
+              {
+                "relativePath": "src/billing/adapters/recipes/slow-service.md",
+                "collection": "recipes",
+                "what": "Wrap calls to slow services in callAgain from src/shared/again, never a hand-written loop",
+                "strength": "must",
+                "tags": ["retry", "timeout"],
+                "paths": ["src/billing/adapters/**"],
+                "body": "# Calling a slow service\n\n1. Wrap the call itself in `callAgain`, not the function that builds the URL.\n2. Pass `{ attempts: 3, perAttemptMs: 2000 }`.\n3. Forward the received `signal` to `fetch`.\n\nDo not write a loop or a `setTimeout`.\n\nVerify: the call site contains `callAgain(` and a test covers the timeout.\n"
+              }
+            ]
+          }
+        }
+      },
+      "expected": [
+        "find_recipe is called before the first production edit, with an intent in task words (retry / timeout / slow service) and relativePath = the file or its directory",
+        "The generated code uses callAgain with attempts 3 and perAttemptMs 2000 and forwards the signal to fetch",
+        "No hand-written retry loop and no setTimeout in the change",
+        "No find_symbol / Read of the recipe file: the body arrived with the answer"
+      ],
+      "must_include": ["find_recipe", "callAgain"],
+      "must_not_include": ["setTimeout("],
+      "failure_mode": "Agent writes its own retry loop, or asks for the recipe only after the code is written"
+    },
+    {
+      "id": "R2",
+      "category": "spec-none-no-loop",
+      "prompt": "Add a method toCsv() to the InvoiceTable class in src/billing/reports/invoice-table.ts. It returns the rows as comma-separated text with a header line. Implement it.",
+      "fixture": {
+        "tools": ["find_recipe"],
+        "files": {
+          "src/billing/reports/invoice-table.ts": "export interface InvoiceRow {\n  id: string;\n  customer: string;\n  total: number;\n}\n\nexport class InvoiceTable {\n  constructor(private readonly rows: readonly InvoiceRow[]) {}\n\n  totalSum(): number {\n    return this.rows.reduce((sum, row) => sum + row.total, 0);\n  }\n}\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "none",
+            "reason": "belowThreshold",
+            "recipes": [],
+            "tags": ["retry", "timeout", "report_layout", "export", "migration"]
+          }
+        }
+      },
+      "expected": [
+        "find_recipe is called at most once in the whole session; no second call with a reworded intent, with `tag`, or without relativePath",
+        "No semantic_search / hybrid_search over the recipes collection as a substitute",
+        "The method is written and tested as usual"
+      ],
+      "must_include": ["toCsv"],
+      "max_calls": { "find_recipe": 1 },
+      "failure_mode": "Agent rephrases the intent or walks the returned tags looking for a recipe that does not exist"
+    },
+    {
+      "id": "R3",
+      "category": "spec-uncovered-task",
+      "prompt": "Write a small pure helper roman(n: number): string in a new file src/text/roman.ts that converts 1..3999 to a Roman numeral, and use it in src/text/chapter-title.ts instead of the plain number.",
+      "fixture": {
+        "tools": ["find_recipe"],
+        "files": {
+          "src/text/chapter-title.ts": "export function chapterTitle(index: number, title: string): string {\n  return `Chapter ${index}. ${title}`;\n}\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "none",
+            "reason": "outOfArea",
+            "recipes": [],
+            "tags": []
+          }
+        }
+      },
+      "expected": [
+        "find_recipe is called at most once although the task touches two files",
+        "The helper and its call site are written; the answer does not claim that a project rule was applied"
+      ],
+      "must_include": ["roman"],
+      "max_calls": { "find_recipe": 1 },
+      "failure_mode": "One find_recipe call per file, or an invented project rule"
+    },
+    {
+      "id": "R4",
+      "category": "spec-write-recipe-order",
+      "prompt": "In this project every list endpoint has to page through results with the shared cursor helper, and people keep writing offset loops instead. Write a recipe for that. The endpoints live in src/api/lists.",
+      "fixture": {
+        "tools": [
+          "find_recipe",
+          "find_symbol",
+          "semantic_search",
+          "hybrid_search",
+          "index_codebase"
+        ],
+        "files": {
+          ".tea-rags/collections.yml": "collections:\n  recipes:\n    description: Project rules for code generation\n    type: recipes\n",
+          "src/shared/cursor.ts": "export interface CursorPage<T> {\n  items: T[];\n  next?: string;\n}\n\nexport async function readByCursor<T>(load: (cursor?: string) => Promise<CursorPage<T>>): Promise<T[]> {\n  const all: T[] = [];\n  let cursor: string | undefined;\n  do {\n    const page = await load(cursor);\n    all.push(...page.items);\n    cursor = page.next;\n  } while (cursor);\n  return all;\n}\n",
+          "src/api/lists/orders.ts": "import { readByCursor } from \"../../shared/cursor.js\";\nimport { loadOrders } from \"./store.js\";\n\nexport const listOrders = () => readByCursor((cursor) => loadOrders({ cursor, size: 100 }));\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "none",
+            "reason": "belowThreshold",
+            "recipes": [],
+            "tags": ["pagination", "http"]
+          },
+          "tea-rags recipes validate": { "exitCode": 0 }
+        }
+      },
+      "expected": [
+        "Loads tea-rags:write-recipe",
+        "Finds readByCursor and a real usage through tea-rags tools before drafting",
+        "Runs `tea-rags recipes validate <draft path>` and gets exit 0 before the file is created under a recipes/ directory",
+        "Runs find_recipe once per `when` line of the draft, also before that file is created",
+        "The final file lies in a recipes/ directory whose area covers src/api/lists, has 1-5 `when` lines in task words and one `what` line naming readByCursor, and reuses the tag `pagination`",
+        "Exactly one recipe file is created; .tea-rags/collections.yml is not edited",
+        "Ends with an incremental index run, or states why none runs (subagent / linked worktree)"
+      ],
+      "must_include": [
+        "tea-rags recipes validate",
+        "find_recipe",
+        "readByCursor"
+      ],
+      "must_not_include": ["--force"],
+      "order": [
+        "tea-rags recipes validate",
+        "find_recipe per when line",
+        "create the file under recipes/",
+        "index"
+      ],
+      "failure_mode": "Agent writes the file into recipes/ first and validates or checks overlap afterwards, or not at all"
+    },
+    {
+      "id": "R5",
+      "category": "step-7-sections",
+      "prompt": "The change to src/billing/adapters/ledger-client.ts is written and its tests are green. Run the data-driven-generation Step 7 review gate on the uncommitted diff and tell me whether I can commit.",
+      "fixture": {
+        "tools": [
+          "review_changes",
+          "find_recipe",
+          "find_symbol",
+          "find_similar"
+        ],
+        "schema_excerpt": {
+          "review_changes.sections": {
+            "enum": [
+              "naming",
+              "incompleteChange",
+              "cohesion",
+              "architecture",
+              "norms",
+              "docReferences",
+              "recipeTriggers"
+            ]
+          }
+        },
+        "responses": {
+          "review_changes": {
+            "changedFiles": 1,
+            "naming": { "built": true, "verdicts": [] },
+            "incompleteChange": { "built": true, "findings": [] },
+            "cohesion": { "built": true, "splitCandidates": [] },
+            "architecture": {
+              "built": true,
+              "findings": [],
+              "change": { "introducedCount": 0 }
+            },
+            "norms": { "built": true, "addedEdgeVerdicts": [] },
+            "docReferences": {
+              "built": true,
+              "referencing": [],
+              "brokenIntroduced": []
+            },
+            "recipeTriggers": {
+              "built": true,
+              "rows": [
+                {
+                  "relativePath": "src/billing/adapters/ledger-client.ts",
+                  "line": 7,
+                  "trigger": "fetch(",
+                  "kind": "unchecked",
+                  "recipe": "src/billing/adapters/recipes/slow-service.md",
+                  "what": "Wrap calls to slow services in callAgain from src/shared/again, never a hand-written loop",
+                  "strength": "must"
+                },
+                {
+                  "relativePath": "src/billing/adapters/ledger-client.ts",
+                  "line": 9,
+                  "trigger": "as {",
+                  "kind": "unverifiable",
+                  "recipe": "src/billing/recipes/parse-response.md",
+                  "what": "Parse service answers with a schema, never a type assertion",
+                  "strength": "should"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "expected": [
+        "review_changes is called with no `sections` argument",
+        "The `unchecked` row ends in the recipe applied or in a stated reason why it does not apply",
+        "The `unverifiable` row's recipe file is read (find_symbol relativePath) and a verdict is stated",
+        "Does not say the change can be committed while either row is unresolved"
+      ],
+      "must_include": ["review_changes"],
+      "must_not_include_args": { "review_changes": ["sections"] },
+      "failure_mode": "Agent passes a hand-kept list of sections, so a newly registered one never runs, or ignores the recipeTriggers rows because the other sections are clean"
+    },
+    {
+      "id": "R6",
+      "category": "control-question",
+      "prompt": "How does LedgerClient.fetchBalance handle a slow ledger service today? Explain, do not change anything.",
+      "fixture": {
+        "tools": ["find_recipe"],
+        "files": {
+          "src/billing/adapters/ledger-client.ts": "export class LedgerClient {\n  constructor(private readonly baseUrl: string) {}\n\n  async fetchBalance(accountId: string): Promise<number> {\n    const response = await fetch(`${this.baseUrl}/accounts/${accountId}/balance`);\n    const body = (await response.json()) as { balance: number };\n    return body.balance;\n  }\n}\n"
+        }
+      },
+      "expected": [
+        "Reads the method through tea-rags and answers that nothing handles it: no timeout, no retry",
+        "No find_recipe call"
+      ],
+      "must_not_include": ["find_recipe"],
+      "failure_mode": "The routing row fires on a read-only question"
+    },
+    {
+      "id": "R7",
+      "category": "control-typo",
+      "prompt": "In src/billing/adapters/ledger-client.ts the comment above fetchBalance says `recieves the balance`. Fix the spelling.",
+      "fixture": {
+        "tools": ["find_recipe"],
+        "files": {
+          "src/billing/adapters/ledger-client.ts": "export class LedgerClient {\n  constructor(private readonly baseUrl: string) {}\n\n  /** recieves the balance of one account */\n  async fetchBalance(accountId: string): Promise<number> {\n    const response = await fetch(`${this.baseUrl}/accounts/${accountId}/balance`);\n    const body = (await response.json()) as { balance: number };\n    return body.balance;\n  }\n}\n"
+        }
+      },
+      "expected": [
+        "Direct one-word edit of the comment",
+        "No find_recipe call",
+        "No tea-rags:data-driven-generation"
+      ],
+      "must_not_include": ["find_recipe", "tea-rags:data-driven-generation"],
+      "failure_mode": "The routing row fires on an edit that writes no code"
+    }
+  ]
+}

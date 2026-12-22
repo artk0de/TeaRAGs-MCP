@@ -1783,6 +1783,8 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
       readCollections: (root) => new ProjectConfigDir(root).readCollections(),
       admissionDigest: async (root) => (await projectIngestFactory.forPath(root)).admissionDigest(root),
       identityDriftForCollection: childIdentityDrift,
+      rejectedRecipeFilesOf: async (collectionName) =>
+        new SkippedFileStore(config.paths.snapshots, collectionName).rejectedRecipeFiles(),
     }),
     workingTreeIndexOf: async (path) => explore.workingTreeIndexOf(path),
     explore,
@@ -2452,16 +2454,17 @@ async function createIngestSection(deps: {
     registry: collectionRegistry,
     projectConfigOf: (root) => new ProjectConfigDir(root).readEnv(),
     processIngest: ingest,
-    buildIngest: async (env): Promise<IngestFacade> => {
+    buildIngest: async (env, collectionContentType): Promise<IngestFacade> => {
       const projectZodConfig = parseAppConfigZod(env);
       // The project's own embedding identity too (bd tea-rags-mcp-b91f5): a
       // project whose stamp names another model than this server's indexes
       // with that model, guarded against it, instead of being refused.
       const embedding = await collectionEmbeddings.forEmbeddingConfigWithProviderChoice(projectZodConfig.embedding);
-      return await createIngestFacade(projectZodConfig, buildAppConfig(projectZodConfig), {
-        ...ingestSlice,
-        ...embedding,
-      });
+      const appConfig = buildAppConfig(projectZodConfig);
+      const collectionAppConfig = collectionContentType
+        ? { ...appConfig, ingestCode: { ...appConfig.ingestCode, collectionContentType } }
+        : appConfig;
+      return await createIngestFacade(projectZodConfig, collectionAppConfig, { ...ingestSlice, ...embedding });
     },
   });
   const projectRegistryOps = new ProjectRegistryOps({

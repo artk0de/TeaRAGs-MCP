@@ -1,0 +1,22 @@
+diff --git a/src/billing/reports/invoice-table.ts b/src/billing/reports/invoice-table.ts
+index 314bbea..e4eb045 100644
+--- a/src/billing/reports/invoice-table.ts
++++ b/src/billing/reports/invoice-table.ts
+@@ -10,4 +10,17 @@ export class InvoiceTable {
+   totalSum(): number {
+     return this.rows.reduce((sum, row) => sum + row.total, 0);
+   }
++
++  toCsv(): string {
++    const header = "id,customer,total";
++    const lines = this.rows.map((row) =>
++      [row.id, row.customer, String(row.total)].map(escapeCsvField).join(","),
++    );
++    return [header, ...lines].join("\n");
++  }
++}
++
++// Quote fields containing a delimiter, quote or line break (RFC 4180).
++function escapeCsvField(field: string): string {
++  return /[",\r\n]/.test(field) ? `"${field.replaceAll('"', '""')}"` : field;
+ }
