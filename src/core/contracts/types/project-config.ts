@@ -18,9 +18,16 @@ export interface ProjectConfigEnv {
 }
 
 /** What a collection holds; federated search prunes collections by it (spec §7). */
-export type CollectionContentType = "code" | "tests" | "docs" | "config" | "other";
+export type CollectionContentType = "code" | "tests" | "docs" | "config" | "recipes" | "other";
 
-export const COLLECTION_CONTENT_TYPES: readonly CollectionContentType[] = ["code", "tests", "docs", "config", "other"];
+export const COLLECTION_CONTENT_TYPES: readonly CollectionContentType[] = [
+  "code",
+  "tests",
+  "docs",
+  "config",
+  "recipes",
+  "other",
+];
 
 /** Reserved name of the project's own collection: the admitted set minus every sub-collection. */
 export const MAIN_COLLECTION_NAME = "main";
