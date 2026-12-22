@@ -103,7 +103,7 @@ export class ProjectCollectionsStatusOps {
         name,
         ...(child.filesCount !== undefined ? { filesCount: child.filesCount } : {}),
         indexedAt: child.indexedAt,
-        routingChanged: child.routingFingerprint !== stampOf(childRouteOf(declaration)),
+        routingChanged: child.routingFingerprint !== stampOf(childRouteOf(declaration, config)),
         ...(envDrift ? { envDrift } : {}),
       });
     }

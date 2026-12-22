@@ -29,6 +29,9 @@ export const COLLECTION_CONTENT_TYPES: readonly CollectionContentType[] = [
   "other",
 ];
 
+/** `include` of a `recipes` declaration that writes none; every other type must write one. */
+export const DEFAULT_RECIPES_INCLUDE: readonly string[] = ["**/recipes/**/*.md"];
+
 /** Reserved name of the project's own collection: the admitted set minus every sub-collection. */
 export const MAIN_COLLECTION_NAME = "main";
 
@@ -40,7 +43,7 @@ export interface CollectionDeclaration {
   name: string;
   description: string;
   type: CollectionContentType;
-  /** Picomatch globs relative to the root; non-empty. */
+  /** Picomatch globs relative to the root; non-empty (`DEFAULT_RECIPES_INCLUDE` for a recipes one that writes none). */
   include: string[];
   /** `[]` when absent. */
   exclude: string[];
@@ -48,6 +51,11 @@ export interface CollectionDeclaration {
   env: Record<string, string>;
   /** `docDrift.ignore: true` → doc drift ignores every doc this collection routes. Absent → not ignored. */
   docDrift?: { ignore: boolean };
+}
+
+/** A sub-collection's declared scope with the content type that decides who wins a shared file. */
+export interface TypedCollectionScope extends CollectionScope {
+  type?: CollectionContentType;
 }
 
 export interface CollectionsConfig {

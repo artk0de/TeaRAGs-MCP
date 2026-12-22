@@ -22,6 +22,7 @@ import {
 } from "../../core/api/index.js";
 import {
   COLLECTION_CONTENT_TYPES,
+  DEFAULT_RECIPES_INCLUDE,
   MAIN_COLLECTION_NAME,
   type CollectionContentType,
   type CollectionEntry,
@@ -50,7 +51,8 @@ interface CollectionsAddArgs {
   name: string;
   type: CollectionContentType;
   description: string;
-  include: string[];
+  /** Omitted → the recipes type's default globs; any other type needs it. */
+  include?: string[];
   exclude?: string[];
   /** Repeatable `--env KEY=VALUE`, recorded in the declaration. */
   env?: string[];
@@ -281,8 +283,8 @@ export function runCollectionsAdd(args: CollectionsAddArgs): void {
   try {
     const { registry } = newOps();
     const address = resolveProject(registry, args.project);
-    // A docs collection declares codegraph off unless --env sets it (bd tea-rags-mcp-bp46g.11);
-    // a recipes collection declares the runtime of its embedding model.
+    // A docs or recipes collection declares codegraph off unless --env sets it (bd tea-rags-mcp-bp46g.11);
+    // a recipes collection also declares the runtime of its embedding model.
     const env = withCollectionEnvDefaults(args.type, args.env ? parseEnvAssignments(args.env) : {}, () =>
       resolvedProjectEnv(address),
     );
@@ -290,7 +292,7 @@ export function runCollectionsAdd(args: CollectionsAddArgs): void {
       name: args.name,
       description: args.description,
       type: args.type,
-      include: args.include,
+      ...(args.include ? { include: args.include } : {}),
       ...(args.exclude ? { exclude: args.exclude } : {}),
       ...(Object.keys(env).length > 0 ? { env } : {}),
       ...(args.docDriftIgnore === true ? { docDriftIgnore: true } : {}),
@@ -425,7 +427,11 @@ export const collectionsCommand: CommandModule = {
             .positional("name", { type: "string", demandOption: true, describe: "Collection name" })
             .option("type", { choices: COLLECTION_CONTENT_TYPES, demandOption: true, describe: "Content type" })
             .option("description", { type: "string", demandOption: true, describe: "What the collection holds" })
-            .option("include", { type: "array", string: true, demandOption: true, describe: "Include globs" })
+            .option("include", {
+              type: "array",
+              string: true,
+              describe: `Include globs (required; --type recipes defaults to ${DEFAULT_RECIPES_INCLUDE.join(" ")})`,
+            })
             .option("exclude", { type: "array", string: true, describe: "Exclude globs" })
             .option("env", {
               type: "array",
@@ -433,14 +439,18 @@ export const collectionsCommand: CommandModule = {
               describe: "KEY=VALUE recorded in the declaration (repeatable)",
             })
             .option("doc-drift-ignore", { type: "boolean", describe: "Keep this collection out of doc drift" })
-            .option("json", { type: "boolean", default: false, describe: "Output as JSON" }),
+            .option("json", { type: "boolean", default: false, describe: "Output as JSON" })
+            .check(({ type, include }) => {
+              if (include === undefined && type !== "recipes") throw new Error("Missing required argument: include");
+              return true;
+            }),
         (argv) => {
           runCollectionsAdd({
             project: argv.project,
             name: argv.name,
             type: argv.type,
             description: argv.description,
-            include: argv.include,
+            ...(argv.include ? { include: argv.include } : {}),
             ...(argv.exclude ? { exclude: argv.exclude } : {}),
             ...(argv.env ? { env: argv.env } : {}),
             ...(argv.docDriftIgnore !== undefined ? { docDriftIgnore: argv.docDriftIgnore } : {}),
