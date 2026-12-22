@@ -39,6 +39,16 @@ const DIGEST_COLLECTION_MAX_CHARS = 800;
 export const DIGEST_COLLECTION_ADDRESSING_HINT =
   'collections — a call without `collection` reads `main` only; question about what another one holds (code included) → `collection: "<name>"` (graph tools too), unsure where → `"*"`';
 
+/** The same legend for a project with a recipes collection, which `"*"` leaves out (hyp8y spec). */
+export const DIGEST_COLLECTION_ADDRESSING_HINT_SKIPPING_RECIPES = `${DIGEST_COLLECTION_ADDRESSING_HINT} (skips recipes)`;
+
+/**
+ * Follows the catalog of a project with a recipes collection (bd tea-rags-mcp-hyp8y.1.9). It lives in
+ * the digest, not in core rules, so only projects holding recipes pay for it.
+ */
+export const DIGEST_RECIPE_LOOKUP_HINT =
+  "before writing code → ONE `find_recipe(intent: <task, own words>, relativePath: <target>)`; `match: none` → write, no 2nd search";
+
 /**
  * The agent-facing digest (`tea-rags://project/<alias>/digest`, SessionStart
  * hooks via `tea-rags prime --agent`; bd tea-rags-mcp-nknkg.1): addressing,
@@ -69,9 +79,17 @@ export function formatAgentDigest(
     lines.push(...formatAgentFreshnessLines({ ...data, status: data.status }, alias, now));
   }
   if (data.collections && data.collections.length > 0) {
-    lines.push(DIGEST_COLLECTION_ADDRESSING_HINT, formatDigestCollectionLines(data.collections));
+    lines.push(...formatDigestCollectionSection(data.collections));
   }
   return `${lines.join("\n")}\n`;
+}
+
+/** The legend and the catalog; a recipes collection adds the recipe lookup line under them. */
+function formatDigestCollectionSection(rows: NonNullable<ProjectDigestData["collections"]>): string[] {
+  const catalog = formatDigestCollectionLines(rows);
+  return rows.some(({ type }) => type === "recipes")
+    ? [DIGEST_COLLECTION_ADDRESSING_HINT_SKIPPING_RECIPES, catalog, DIGEST_RECIPE_LOOKUP_HINT]
+    : [DIGEST_COLLECTION_ADDRESSING_HINT, catalog];
 }
 
 /** `<name> [<type>] — <description> · <files> files · <model>` per collection, capped with the more-tail. */
