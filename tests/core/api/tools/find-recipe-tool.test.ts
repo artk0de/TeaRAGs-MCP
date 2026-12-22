@@ -1,0 +1,56 @@
+/** `find_recipe` MCP tool (bd tea-rags-mcp-hyp8y.1.8): schema contract, forwarding, registration with the full set. */
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { describe, expect, it, vi } from "vitest";
+
+import { createApp, type App, type AppDeps } from "../../../../src/core/api/index.js";
+import { registerFindRecipeTool } from "../../../../src/core/api/tools/find-recipe.js";
+
+interface RegisteredTool {
+  config: {
+    inputSchema: { safeParse: (input: unknown) => { success: boolean; data?: unknown } };
+    annotations: Record<string, boolean>;
+  };
+  handler: (args: Record<string, unknown>) => Promise<{ content: { text: string }[] }>;
+}
+
+function registerTool(findRecipe = vi.fn()): RegisteredTool {
+  const register = vi.fn();
+  registerFindRecipeTool({} as McpServer, { app: { findRecipe } as unknown as App, register });
+  const [, name, config, handler] = register.mock.calls[0];
+  expect(name).toBe("find_recipe");
+  return { config, handler };
+}
+
+describe("find_recipe tool", () => {
+  it("is read-only and takes one project, a collection name or a list", () => {
+    const { config } = registerTool();
+    expect(config.annotations).toMatchObject({ readOnlyHint: true });
+    expect(config.inputSchema.safeParse({ project: "p", intent: "x", collection: ["a", "b"] }).success).toBe(true);
+    expect(config.inputSchema.safeParse({ project: "p", tag: "x", collection: "a", limit: 5 }).data).toMatchObject({
+      limit: 5,
+    });
+    expect(config.inputSchema.safeParse({ project: ["p", "q"], intent: "x" }).success).toBe(false);
+    expect(config.inputSchema.safeParse({ project: "p", intent: "x", limit: 0 }).success).toBe(false);
+  });
+
+  it("forwards the request and answers the result as JSON", async () => {
+    const result = { match: "none", recipes: [], reason: "noRecipeCollections" };
+    const findRecipe = vi.fn().mockResolvedValue(result);
+    const response = await registerTool(findRecipe).handler({ project: "p", intent: "x" });
+    expect(findRecipe).toHaveBeenCalledWith({ project: "p", intent: "x" });
+    expect(JSON.parse(response.content[0].text)).toEqual(result);
+  });
+});
+
+describe("App.findRecipe", () => {
+  it("delegates to the recipe ops", async () => {
+    const findRecipe = vi.fn().mockResolvedValue({ match: "none", recipes: [] });
+    const app = createApp({
+      collectionOps: {},
+      documentOps: {},
+      recipeOps: { findRecipe },
+    } as unknown as AppDeps);
+    await app.findRecipe({ project: "p", intent: "x" });
+    expect(findRecipe).toHaveBeenCalledWith({ project: "p", intent: "x" });
+  });
+});
