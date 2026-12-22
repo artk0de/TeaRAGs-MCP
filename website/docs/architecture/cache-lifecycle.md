@@ -70,6 +70,8 @@ Git enrichment is the second-most expensive operation. `GitEnrichmentCache` (`sr
    - Schema drift detected
    - `IndexingOps#refreshStatsByCollection` is called explicitly
 
+For a collection of type `recipes` the file also holds the similarity thresholds of `find_recipe` and the area and tags of each recipe. Only an index run computes these: after the file is deleted, `find_recipe` answers without thresholds until the next run.
+
 Cost of a miss: a scroll over all points per signal — roughly 1s for a typical codebase, seconds-to-minutes for very large ones.
 
 **Safe to delete** the stats file — percentiles are re-computed from Qdrant, which holds the underlying data. A recompute always writes under the collection's public alias, so `get_index_metrics` reads the same file.

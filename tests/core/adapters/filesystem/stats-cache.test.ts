@@ -300,4 +300,28 @@ describe("StatsCache", () => {
       expect(loaded!.scoreBackground).toBeUndefined();
     });
   });
+
+  describe("recipes (thresholds and area tags of a recipes collection)", () => {
+    const recipes = {
+      calibration: { possible: 0.4, confident: 0.6, recipeCount: 9 },
+      areaTags: [{ paths: ["src/api/**"], tags: ["retry"] }],
+    };
+
+    it("round-trips the recipe stats and the digest of their inputs, also through clone", () => {
+      cache.save("recipes", makeStats({ recipes, recipeCalibrationDigest: "abc" }));
+      cache.clone("recipes", "recipes-worktree");
+
+      for (const collection of ["recipes", "recipes-worktree"]) {
+        expect(cache.load(collection)).toMatchObject({ recipes, recipeCalibrationDigest: "abc" });
+      }
+    });
+
+    it("writes neither key for a collection without recipe stats", () => {
+      cache.save("code", makeStats());
+
+      const loaded = cache.load("code");
+      expect(loaded).not.toHaveProperty("recipes");
+      expect(loaded).not.toHaveProperty("recipeCalibrationDigest");
+    });
+  });
 });

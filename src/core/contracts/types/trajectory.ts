@@ -4,6 +4,7 @@
 
 import type { FilterPresetDef } from "./filter-preset.js";
 import type { EnrichmentProvider, FilterDescriptor, FilterLevel } from "./provider.js";
+import type { RecipeCollectionStats } from "./recipe.js";
 import type { DerivedSignalDescriptor, RerankPreset, SignalLevel } from "./reranker.js";
 import type { StatsAccumulatorDescriptor } from "./stats-accumulator.js";
 
@@ -559,6 +560,10 @@ export interface CollectionSignalStats {
    * is not "no drift" — it is "unstamped", and the drift monitor says so.
    */
   samplingContract?: Record<string, string>;
+  /** Thresholds and area tags of a recipes collection; absent for every other type. */
+  recipes?: RecipeCollectionStats;
+  /** Digest of what `recipes.calibration` was computed from; present exactly when that is. */
+  recipeCalibrationDigest?: string;
 }
 
 /** Context passed to DerivedSignalDescriptor.extract() for adaptive normalization. */

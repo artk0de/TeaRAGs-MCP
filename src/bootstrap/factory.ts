@@ -199,6 +199,7 @@ import {
 import { embeddingPathsOf, processLlamaServerPoolRuntime } from "./llama-server-pool-runtime.js";
 import { ProjectIngestFactory } from "./project-ingest-factory.js";
 import {
+  embeddingIdentityOf,
   RegistryCollectionEmbeddingsResolver,
   type PreparedCollectionEmbeddingBinding,
 } from "./registry-collection-embeddings-resolver.js";
@@ -1480,6 +1481,7 @@ export async function createIngestFacade(
       : {}),
     qdrant: shared.qdrant,
     embeddings: shared.embeddings,
+    embeddingIdentity: embeddingIdentityOf(zodConfig.embedding),
     config: withLanguageIgnoreContributions(config.ingestCode),
     // kc93 + w2dlu: run-scoped blob reader from the GIT_ADAPTER-selected
     // adapter; es-git selection fail-louds here on first git blob read.

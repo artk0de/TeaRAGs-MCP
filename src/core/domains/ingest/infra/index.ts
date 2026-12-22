@@ -36,3 +36,4 @@ export { computeCollectionStats, MIN_LANGUAGE_SHARE, validateSignalDependencies 
 export { HeartbeatGuard, type HeartbeatOptions } from "./heartbeat-guard.js";
 export { OptimizerLifecycle } from "./optimizer-lifecycle.js";
 export { StatsRecomputeService } from "./stats-recompute.js";
+export { RecipeStatsBuilder } from "./recipe-stats-builder.js";

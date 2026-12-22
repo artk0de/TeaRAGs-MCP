@@ -269,6 +269,11 @@ from `possible`, the upper one `possible` from `confident`.
 A collection with **fewer than 8 recipes** has too little data for this. It
 answers `possible` at best and marks the response `calibrated: false`.
 
+A run that changed neither the recipes nor the embedding settings keeps the
+thresholds it has. If the embedding provider is unavailable when they have to be
+computed again, the old ones are dropped and the collection answers as one
+without thresholds until the next index run.
+
 The way the thresholds are derived was tuned on a synthetic set of recipes, so
 expect to judge the behaviour on your own.
 
