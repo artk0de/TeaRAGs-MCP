@@ -18,8 +18,8 @@ import {
   READ_PATH_EMBEDDING_RECOVERY_WAIT_MS,
   type EmbeddingProvider,
 } from "../../../adapters/embeddings/base.js";
-import type { QdrantManager } from "../../../adapters/qdrant/client.js";
 import { denseVectorOf } from "../../../adapters/qdrant/dense-vector.js";
+import type { QdrantPointReader } from "../../../adapters/qdrant/ports.js";
 import type { RecipeAreaTags, RecipeCalibration, RecipePayload } from "../../../contracts/types/recipe.js";
 import type { CollectionSignalStats } from "../../../contracts/types/trajectory.js";
 import { computeRecipeCalibration, MIN_CALIBRATED_RECIPES, recipeNullScores } from "./recipe-calibration.js";
@@ -31,7 +31,7 @@ const WHEN_LINE_BATCH_SIZE = 96;
 export type RecipeSignalStats = Pick<CollectionSignalStats, "recipes" | "recipeCalibrationDigest">;
 
 export interface RecipeStatsBuilderDeps {
-  qdrant: Pick<QdrantManager, "scrollWithVectors">;
+  qdrant: Pick<QdrantPointReader, "scrollWithVectors">;
   embeddings: EmbeddingProvider;
   /** Changes with every embedding setting that can move a query vector; absent → the model name stands alone. */
   embeddingIdentity?: string;
