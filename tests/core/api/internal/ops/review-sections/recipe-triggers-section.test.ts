@@ -87,8 +87,7 @@ describe("recipeTriggers — port contract", () => {
     expect(inDefaultSet?.({ recipeCollections: [collection("recipes")] })).toBe(true);
   });
 
-  it("answers without a codegraph and judges the change as one", () => {
-    expect(recipeTriggersSectionProvider.answersWithoutCodegraph).toBe(true);
+  it("judges the change as one", () => {
     expect(recipeTriggersSectionProvider.judgesWholeChange).toBe(true);
   });
 

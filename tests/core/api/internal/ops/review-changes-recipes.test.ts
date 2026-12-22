@@ -1,8 +1,8 @@
 /**
  * `recipeTriggers` through the review orchestration (bd tea-rags-mcp-hyp8y.1.10):
- * when the default set lists it, how it answers on a server without a codegraph,
- * and that the per-owner partition neither repeats nor drops its rows. Real git,
- * so moved, deleted and untracked files are read as production reads them.
+ * when the default set lists it, and that the per-owner partition neither
+ * repeats nor drops its rows. Real git, so moved, deleted and untracked files
+ * are read as production reads them.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -108,11 +108,10 @@ describe("ReviewChangesOps — recipeTriggers (bd tea-rags-mcp-hyp8y.1.10)", () 
     options: {
       children?: Child[];
       declared?: Child[] | "unreadable";
-      codegraph?: boolean;
       indexed?: (collectionName: string) => boolean;
     } = {},
   ) {
-    const { children = [], codegraph = true, indexed = () => true } = options;
+    const { children = [], indexed = () => true } = options;
     const parent = { collectionName: "code_main", path: repo, name: "proj" } as CollectionEntry;
     const entries = [
       parent,
@@ -135,7 +134,8 @@ describe("ReviewChangesOps — recipeTriggers (bd tea-rags-mcp-hyp8y.1.10)", () 
       throw new Error("no database");
     });
     const ops = new ReviewChangesOps({
-      ...(codegraph ? { pool: { acquireReader, hasDatabase: () => false }, lexiconOps: lexiconOpsStub() } : {}),
+      pool: { acquireReader, hasDatabase: () => false },
+      lexiconOps: lexiconOpsStub(),
       collectionRegistry: {
         get: (name: string) => entries.find((entry) => entry.collectionName === name) ?? null,
         list: () => entries,
@@ -166,7 +166,7 @@ describe("ReviewChangesOps — recipeTriggers (bd tea-rags-mcp-hyp8y.1.10)", () 
         existsSync(join(root, relPath)) ? readFileSync(join(root, relPath), "utf8") : undefined,
       treePathExists: (root: string, relPath: string) => existsSync(join(root, relPath)),
     });
-    return { ops, readRecipes, acquireReader };
+    return { ops, readRecipes };
   }
 
   const triggersOf = (result: ReviewChangesResult) =>
@@ -232,33 +232,6 @@ describe("ReviewChangesOps — recipeTriggers (bd tea-rags-mcp-hyp8y.1.10)", () 
     it("a registered collection the project no longer declares is not read", async () => {
       const result = await setup({ children: ["recipes"], declared: [] }).ops.reviewChanges(request);
       expect(result.review.sections).not.toHaveProperty("recipeTriggers");
-    });
-  });
-
-  describe("without a codegraph", () => {
-    it("answers recipeTriggers and the envelope; every other section is not built", async () => {
-      write(CODE, "fetch(url);\n");
-      const result = await setup({ children: ["recipes"], codegraph: false }).ops.reviewChanges(request);
-      expect(triggersOf(result).rows.map(({ recipe }) => recipe)).toEqual([RECIPE, STYLE.relativePath]);
-      expect(result.review.changedFiles).toBe(1);
-      const { recipeTriggers: _judged, ...others } = result.review.sections;
-      expect(Object.keys(others)).toHaveLength(6);
-      for (const section of Object.values(others)) {
-        expect(section).toEqual({ built: false, reason: expect.stringContaining("codegraph not wired") });
-      }
-    });
-
-    it("a project without recipes keeps the empty answer byte for byte", async () => {
-      const result = await setup({ codegraph: false }).ops.reviewChanges(request);
-      expect(JSON.stringify(result)).toBe(JSON.stringify(ReviewChangesOps.empty(request)));
-      expect(result.review.sections).not.toHaveProperty("recipeTriggers");
-    });
-
-    it("the section alone opens no graph reader on a server that has one", async () => {
-      write(CODE, "fetch(url);\n");
-      const { ops, acquireReader } = setup({ children: ["recipes"] });
-      await ops.reviewChanges({ ...request, sections: ["recipeTriggers"] });
-      expect(acquireReader).not.toHaveBeenCalled();
     });
   });
 

@@ -276,13 +276,6 @@ export interface ReviewSectionProvider {
    */
   readonly consumesReviewChangeEdges?: boolean;
   /**
-   * This section reads nothing of the codegraph (bd tea-rags-mcp-hyp8y.1.10):
-   * it answers on a server that runs without one, where every other section is
-   * not built, and a review of such sections alone opens no graph reader.
-   * Absent = codegraph-bound.
-   */
-  readonly answersWithoutCodegraph?: boolean;
-  /**
    * This section judges the change as one, whichever collection owns each file
    * (bd tea-rags-mcp-hyp8y.1.10): on a project with sub-collections it runs once
    * over the whole scope, outside the per-owner partition, so its rows are

@@ -29,7 +29,6 @@ type RecipeTriggersAnswer = Partial<RecipeTriggersSectionPayload> & Partial<Revi
 
 export const recipeTriggersSectionProvider: ReviewSectionProvider = {
   id: "recipeTriggers",
-  answersWithoutCodegraph: true,
   judgesWholeChange: true,
 
   isInDefaultSet: ({ recipeCollections = [] }) => recipeCollections.length > 0,

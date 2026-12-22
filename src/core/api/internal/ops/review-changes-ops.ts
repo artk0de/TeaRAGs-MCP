@@ -16,10 +16,6 @@
  * — a lock or a corrupt file must not pass for a clean one. The one reader is
  * closed after every section has answered.
  *
- * A server without a codegraph (no `pool`, no `lexiconOps`) still reviews with
- * the sections that declare `answersWithoutCodegraph`; when a request selects
- * none of them the answer is `ReviewChangesOps.empty` (bd tea-rags-mcp-hyp8y.1.10).
- *
  * Sections run sequentially — naming is the slow one; fine for v1.
  */
 
@@ -82,10 +78,9 @@ export interface ReviewChangesOpsDeps {
   /**
    * The reader's whole-graph reads — the symbol rows, the file and co-change
    * graphs — are held across reviews by the pool itself, per database write
-   * stamp (bd tea-rags-mcp-lnor0, `withStampKeyedGraphReads`). Absent with
-   * `lexiconOps` → the server runs without a codegraph.
+   * stamp (bd tea-rags-mcp-lnor0, `withStampKeyedGraphReads`).
    */
-  pool?: Pick<GraphDbClientPool, "acquireReader" | "hasDatabase">;
+  pool: Pick<GraphDbClientPool, "acquireReader" | "hasDatabase">;
   collectionRegistry: RegistryLookup;
   /**
    * Resolve an addressed collection name to the ACTIVE underlying collection
@@ -95,7 +90,7 @@ export interface ReviewChangesOpsDeps {
    */
   resolveActiveCollection?: (collectionName: string) => Promise<PhysicalCollectionName>;
   /** The naming lexicon the `naming` section forwards to — the SAME instance the endpoint uses. */
-  lexiconOps?: ReviewNamingLexicon;
+  lexiconOps: ReviewNamingLexicon;
   /**
    * The working-tree edge extraction trio the `architecture` section walks
    * changed files with — the same wires `createNamingReviewExtractor` uses,
@@ -232,7 +227,7 @@ export class ReviewChangesOps {
   static empty(request: ReviewChangesRequest): ReviewChangesResult {
     const sections: Partial<Record<ReviewSectionId, ReviewSectionResult>> = {};
     for (const id of request.sections ?? defaultProviders([]).map((provider) => provider.id)) {
-      sections[id] = { built: false, reason: CODEGRAPH_NOT_WIRED };
+      sections[id] = { built: false, reason: "codegraph not wired — no review substrate" };
     }
     return {
       review: {
@@ -256,9 +251,6 @@ export class ReviewChangesOps {
       workingTree.root || undefined,
     );
     const providers = requested ?? defaultProviders(recipeCollections);
-    if (!this.isCodegraphWired() && !providers.some((provider) => provider.answersWithoutCodegraph)) {
-      return ReviewChangesOps.empty(req);
-    }
     // Every read answer carries the marker (bd tea-rags-mcp-xi2r9, live probe P2-4).
     // `indexLag` inside the review block stays until the marker supersedes it.
     const view = this.deps.workingTreeOverlay?.view(workingTree, req.project);
@@ -426,9 +418,7 @@ export class ReviewChangesOps {
     const workTree = workingTree.root || undefined;
     // The graph reader opens, and the index's symbol rows are read, while the
     // diff is read (bd tea-rags-mcp-nehn5): the rows do not depend on the diff.
-    const reader = providers.every((provider) => provider.answersWithoutCodegraph)
-      ? Promise.resolve({ handle: undefined })
-      : this.acquireGraphReader(collectionName);
+    const reader = this.acquireGraphReader(collectionName);
     const symbolRows = providers.some((provider) => provider.consumesReviewChangeEdges)
       ? reader.then(async ({ handle }) => readIndexedSymbolRows(handle?.graphDb))
       : undefined;
@@ -552,9 +542,6 @@ export class ReviewChangesOps {
       // one then fails the review with the first failure in requested order.
       const settled = await Promise.allSettled(
         providers.map(async (provider): Promise<ReviewSectionResult> => {
-          if (!provider.answersWithoutCodegraph && !this.isCodegraphWired()) {
-            return { built: false, reason: CODEGRAPH_NOT_WIRED };
-          }
           const verdict = provider.isBuilt(buildContext);
           if (!verdict.built) {
             return { built: false, ...(verdict.reason !== undefined ? { reason: verdict.reason } : {}) };
@@ -615,24 +602,17 @@ export class ReviewChangesOps {
     });
   }
 
-  /** Whether this server runs the codegraph every section but the `answersWithoutCodegraph` ones reads. */
-  private isCodegraphWired(): boolean {
-    return this.deps.pool !== undefined && this.deps.lexiconOps !== undefined;
-  }
-
   /**
    * One read handle on the addressed collection's graph, or `undefined` when
    * the collection has no codegraph database at all. A database that exists
    * but cannot be read rethrows — see the module docblock.
    */
   private async acquireGraphReader(collectionName: string): Promise<{ handle: CollectionGraphHandle | undefined }> {
-    const { pool } = this.deps;
-    if (pool === undefined) return { handle: undefined };
     const activePhysicalCollectionName = await this.activePhysicalCollectionOf(collectionName);
     try {
-      return { handle: await pool.acquireReader(activePhysicalCollectionName) };
+      return { handle: await this.deps.pool.acquireReader(activePhysicalCollectionName) };
     } catch (error) {
-      if (pool.hasDatabase(activePhysicalCollectionName)) throw error;
+      if (this.deps.pool.hasDatabase(activePhysicalCollectionName)) throw error;
       return { handle: undefined };
     }
   }
@@ -656,13 +636,11 @@ export class ReviewChangesOps {
   private async judgesDocReferencesInParent(owner: ReviewCollectionOwner, parentName: string): Promise<boolean> {
     if (owner.collectionName === parentName) return false;
     if (this.deps.collectionRegistry.get(owner.collectionName)?.collectionType === "docs") return true;
-    return !this.deps.pool?.hasDatabase(await this.activePhysicalCollectionOf(owner.collectionName));
+    return !this.deps.pool.hasDatabase(await this.activePhysicalCollectionOf(owner.collectionName));
   }
 }
 
 const DOC_REFERENCES_SECTION_ID: ReviewSectionId = "docReferences";
-
-const CODEGRAPH_NOT_WIRED = "codegraph not wired — no review substrate";
 
 /** What a review that names no `sections` runs, in registry order. */
 function defaultProviders(recipeCollections: readonly ReviewRecipeCollection[]): readonly ReviewSectionProvider[] {

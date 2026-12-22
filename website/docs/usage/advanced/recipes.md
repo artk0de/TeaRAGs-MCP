@@ -348,9 +348,7 @@ file after the change. A moved file is judged on the lines the move changed, an
 untracked one on all of its lines, and recipe files themselves are skipped.
 
 The section needs no embedding and no codegraph data, and it covers files of
-every collection in the project, docs included. The tool itself is another
-matter: `review_changes`, and with it `recipeTriggers`, is not offered over MCP
-when codegraph is disabled for the server (`CODEGRAPH_ENABLED=false`). A declared recipes collection
+every collection in the project, docs included. A declared recipes collection
 that was never indexed answers `built: false` with the reason, while the other
 sections still answer. In a project without a recipes collection the default
 answer does not list the section; asking for it by name answers `built: false`.
