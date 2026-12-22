@@ -89,6 +89,13 @@ export interface EmbeddingProvider {
   forQueries?: () => EmbeddingProvider;
   getDimensions: () => number;
   getModel: () => string;
+  /**
+   * The configured settings, besides the model, that change the document-side
+   * vectors: pooling, document prefix, dimensions. Whoever keeps vectors keyed
+   * by model adds it to the key. Absent when none is configured. Set by
+   * `EmbeddingProviderFactory.create`.
+   */
+  vectorSettings?: string;
   /** Lightweight health check — returns true if provider is reachable. */
   checkHealth: () => Promise<boolean>;
   /** Provider identifier (e.g. "ollama", "onnx", "openai"). */

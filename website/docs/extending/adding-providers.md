@@ -32,7 +32,7 @@ interface EmbeddingProvider {
 
 Required methods: `embed`, `embedBatch`, `getDimensions`, `getModel`, `checkHealth`, `getProviderName`.
 
-Optional: `getBaseUrl` (for remote APIs), `resolveModelInfo` (for model-aware sizing), and the primary/fallback endpoint hooks that only multi-endpoint providers (Ollama, llama-server) implement — a simple cloud adapter skips them. `embed` and `embedBatch` accept an optional `EmbeddingCallOptions` argument; a cloud adapter may ignore it.
+Optional: `getBaseUrl` (for remote APIs), `resolveModelInfo` (for model-aware sizing), and the primary/fallback endpoint hooks that only multi-endpoint providers (Ollama, llama-server) implement — a simple cloud adapter skips them. `vectorSettings` is filled in by `EmbeddingProviderFactory.create`; an adapter does not implement it. `embed` and `embedBatch` accept an optional `EmbeddingCallOptions` argument; a cloud adapter may ignore it.
 
 ## Implementation Checklist
 

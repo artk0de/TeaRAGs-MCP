@@ -79,7 +79,10 @@ export class OnnxDaemon {
   private workerReadyPromise: Promise<ModelLoadOutcome> | null = null;
   private workerReadySettle: ((outcome: ModelLoadOutcome) => void) | null = null;
 
-  // Pending embed callbacks: id → (response) => void
+  // Pending embed callbacks: worker request id → (response) => void. The id is the
+  // daemon's own, one per call to the worker: a client's id is unique on its
+  // connection only (every client counts from 0) and goes no further than its reply.
+  private nextWorkerRequestId = 0;
   private readonly pendingEmbeds = new Map<number, (resp: WorkerResponse) => void>();
 
   // Idle timer
@@ -342,7 +345,8 @@ export class OnnxDaemon {
   // -------------------------------------------------------------------------
 
   /** Send embed request to worker and wait for response */
-  private async embedViaWorker(worker: WorkerLike, id: number, texts: string[]): Promise<WorkerResponse> {
+  private async embedViaWorker(worker: WorkerLike, texts: string[]): Promise<WorkerResponse> {
+    const id = this.nextWorkerRequestId++;
     return new Promise<WorkerResponse>((resolve) => {
       this.pendingEmbeds.set(id, resolve);
       worker.postMessage({ type: "embed", id, texts });
@@ -360,7 +364,7 @@ export class OnnxDaemon {
 
     // Fast path: single batch fits in GPU limit
     if (texts.length <= batchSize) {
-      const resp = await this.embedViaWorker(worker, id, texts);
+      const resp = await this.embedViaWorker(worker, texts);
       if (resp.type === "result") {
         this.batchController?.report(resp.durationMs, texts.length);
         this.send(socket, { type: "result", id, embeddings: resp.embeddings });
@@ -374,8 +378,7 @@ export class OnnxDaemon {
     const allEmbeddings: number[][] = [];
     for (let offset = 0; offset < texts.length; offset += batchSize) {
       const subTexts = texts.slice(offset, offset + batchSize);
-      const subId = id * 10000 + offset; // unique sub-id to avoid collision with pending map
-      const resp = await this.embedViaWorker(worker, subId, subTexts);
+      const resp = await this.embedViaWorker(worker, subTexts);
 
       if (resp.type === "error") {
         this.send(socket, { type: "error", message: resp.message });

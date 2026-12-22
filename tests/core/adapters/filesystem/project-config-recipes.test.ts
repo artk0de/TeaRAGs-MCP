@@ -98,3 +98,18 @@ describe("ProjectConfigDir#readDocDriftIgnoreScopes — beside a recipes collect
     ]);
   });
 });
+
+describe("collections.yml — the main collection", () => {
+  const mainOf = (type: string) => virtualProject(`collections:\n  main:\n    type: ${type}\n`).dir;
+
+  it("rejects type recipes: recipes are a sub-collection", () => {
+    const read = () => mainOf("recipes").readCollections();
+
+    expect(read).toThrow(ProjectConfigError);
+    expect(read).toThrow(/main\.type: recipes must be a sub-collection/);
+  });
+
+  it.each(OTHER_TYPES)("accepts type %s", (type) => {
+    expect(mainOf(type).readCollections().main.type).toBe(type);
+  });
+});

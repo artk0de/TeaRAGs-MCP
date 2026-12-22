@@ -7,7 +7,7 @@
  * Uses WebGPU device (Metal on macOS, D3D12 on Windows, Vulkan on Linux).
  */
 
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { parentPort } from "node:worker_threads";
 
@@ -102,32 +102,51 @@ function calibrationCachePath(): string | null {
   return dataDir ? `${dataDir}/onnx-calibration.json` : null;
 }
 
-interface CalibrationCache {
-  model: string;
+interface ModelCalibration {
   device: string;
   batchSize: number;
 }
 
-function readCalibrationCache(model: string, device: string): number | null {
-  const path = calibrationCachePath();
-  if (!path) return null;
+const isModelCalibration = (value: unknown): value is ModelCalibration => {
+  const entry = value as Partial<ModelCalibration> | null | undefined;
+  return typeof entry?.device === "string" && typeof entry.batchSize === "number";
+};
+
+/** Every model's calibration in the file. A file of an older build holds one model, unwrapped. */
+function readModelCalibrations(path: string): Map<string, ModelCalibration> {
   try {
-    const data = JSON.parse(readFileSync(path, "utf-8")) as CalibrationCache;
-    if (data.model === model && data.device === device) {
-      return data.batchSize;
-    }
+    const parsed = JSON.parse(readFileSync(path, "utf-8")) as { models?: unknown; model?: unknown } | null;
+    const models = typeof parsed?.model === "string" ? { [parsed.model]: parsed } : parsed?.models;
+    return new Map(
+      Object.entries(models ?? {}).flatMap(([model, entry]: [string, unknown]) =>
+        isModelCalibration(entry) ? [[model, { device: entry.device, batchSize: entry.batchSize }] as const] : [],
+      ),
+    );
   } catch {
     // no cache or invalid
+    return new Map();
   }
-  return null;
 }
 
+function readCalibrationCache(model: string, device: string): number | null {
+  const path = calibrationCachePath();
+  const calibration = path === null ? undefined : readModelCalibrations(path).get(model);
+  return calibration?.device === device ? calibration.batchSize : null;
+}
+
+/**
+ * Adds the model's entry to the ones on disk. tmp + rename: each model has its
+ * own daemon, and another one may be reading the file.
+ */
 function writeCalibrationCache(model: string, device: string, batchSize: number): void {
   const path = calibrationCachePath();
   if (!path) return;
+  const tmp = `${path}.tmp-${process.pid}`;
   try {
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, JSON.stringify({ model, device, batchSize }), "utf-8");
+    const models = readModelCalibrations(path).set(model, { device, batchSize });
+    writeFileSync(tmp, JSON.stringify({ models: Object.fromEntries(models) }), "utf-8");
+    renameSync(tmp, path);
   } catch {
     // non-fatal
   }

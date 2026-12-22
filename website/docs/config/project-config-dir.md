@@ -165,7 +165,8 @@ and versioned like any other.
 **The `main` entry.** `main` is the project's own collection, the one every
 project has. Declaring it is optional and may carry `description` and `type`
 only: no globs and no `env`. Without it, the description is `everything not in a
-sub-collection` and the type is `code`.
+sub-collection` and the type is `code`. Type `recipes` is refused here: recipes
+are always a sub-collection.
 
 ### `collections.local.yml`
 
@@ -213,8 +214,8 @@ For a sub-collection, highest precedence first:
 Identity rule. A collection that has no index yet and declares no embedding
 identity key (`EMBEDDING_MODEL` and its aliases) takes the parent's model and
 endpoints. A collection whose model differs from the parent's does not inherit
-the parent's embedding endpoints; an ambient endpoint that serves another model
-is dropped with them. With the managed llama-server provider, the first embed of
+the parent's embedding endpoints, `EMBEDDING_DIMENSIONS`, pooling or prefixes;
+ambient values set for another model are dropped with them. With the managed llama-server provider, the first embed of
 a collection pulls up a pool for that collection's model, so each model gets its
 own pool. With an external provider, put the endpoint of a differing model in
 `collections.local.yml`.

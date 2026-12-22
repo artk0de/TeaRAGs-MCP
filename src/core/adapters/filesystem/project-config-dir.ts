@@ -177,6 +177,13 @@ export class ProjectConfigDir {
     }
     if (raw.description !== undefined) main.description = requireText(path, "main.description", raw.description);
     if (raw.type !== undefined) main.type = requireType(path, "main.type", raw.type);
+    // Main is always chunked as code and markdown; only a sub-collection is parsed as recipes.
+    if (main.type === "recipes") {
+      throw new ProjectConfigError(
+        path,
+        "main.type: recipes must be a sub-collection — declare one under collections with type: recipes",
+      );
+    }
     return main;
   }
 
