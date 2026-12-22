@@ -356,6 +356,7 @@ export type { EmbeddingIdentityDriftTarget } from "../../contracts/embedding-ide
 export type { EmbeddingIdentityDrift, ProjectConfigEnv } from "../../contracts/types/project-config.js";
 export {
   COLLECTION_CONTENT_TYPES,
+  DEFAULT_RECIPES_INCLUDE,
   MAIN_COLLECTION_NAME,
   type CollectionContentType,
   type CollectionsConfig,

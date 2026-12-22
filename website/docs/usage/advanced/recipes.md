@@ -182,16 +182,21 @@ General search does not return recipes:
 
 - a call without `collection` reads `main` only, and files of a sub-collection
   are not part of `main`;
-- `collection: "*"` skips collections of type `recipes`.
+- `collection: "*"` skips collections of type `recipes`;
+- `find_symbol` with `contains` skips them too. An exact path or symbol id
+  still finds a recipe.
 
 Naming the collection still works: `collection: "recipes"` searches it with any
 search tool.
 
 :::note Overlapping globs
-A file can belong to several sub-collections. If another collection includes all
-markdown (`**/*.md`), it indexes your recipe files too, and they appear in its
-results as ordinary documents. Add `**/recipes/**` to that collection's
-`exclude`.
+A file can belong to several sub-collections, but a recipe file belongs only to
+its recipes collection. If another collection includes all markdown
+(`**/*.md`), it leaves your recipe files out; you do not need to add them to its
+`exclude`. When you add a recipes collection to a project that is already
+indexed, `get_index_status` reports `routingChanged` for the other collections.
+Run `tea-rags index-codebase` without `--collection` once to remove the copies
+they hold.
 :::
 
 ## `find_recipe`

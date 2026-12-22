@@ -359,6 +359,11 @@ export interface ChildCollectionEnvResolution {
  * index included) — only under the managed llama-server pool, the one provider
  * that can serve any catalog model. A live run holds the stamp as always.
  *
+ * Codegraph of a `recipes` collection is off unless its declaration sets the
+ * flag, whatever its parent, the ambient env or its own stamp say: a recipe has
+ * no call graph (hyp8y.1.2). A `docs` collection inherits the flag instead —
+ * `collections add` writes it off into the declaration.
+ *
  * Throws whatever `resolveProjectEnv` throws.
  */
 export function resolveChildCollectionEnv(input: ChildCollectionEnvInput): ChildCollectionEnvResolution {
@@ -374,7 +379,7 @@ export function resolveChildCollectionEnv(input: ChildCollectionEnvInput): Child
   // The ambient env this run lets in: an ambient endpoint serving a model other
   // than the child's is dropped with the parent's below.
   let outer = ambient;
-  let declarationEnv = declared;
+  let declarationEnv = collectionType === "recipes" ? { CODEGRAPH_ENABLED: "false", ...declared } : declared;
   let resolved = resolveProjectEnv(child ?? parentStamp, outer, childMode, layered(inherited, declarationEnv));
   const typeModel = collectionType === undefined ? undefined : collectionTypeEmbeddingModel(collectionType);
   if (
