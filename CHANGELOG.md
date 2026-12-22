@@ -1,3 +1,10 @@
+## [1.54.1](https://github.com/artk0de/TeaRAGs-MCP/compare/v1.54.0...v1.54.1) (2026-12-22)
+
+### Documentation
+
+- **website:** quote angle-bracket placeholders the MDX build read as JSX
+  ([91b7c35](https://github.com/artk0de/TeaRAGs-MCP/commit/91b7c35b28c10b027260d6e52916cff49c94d29f))
+
 ## [1.54.0](https://github.com/artk0de/TeaRAGs-MCP/compare/v1.53.0...v1.54.0) (2026-12-22)
 
 ### 🔎 Search & ranking
