@@ -183,7 +183,7 @@ export interface AppDeps {
   /**
    * The diff-scoped review facade (bd tea-rags-mcp-89k7k.1.4). Built in
    * bootstrap beside `namingLexiconOps` — the review's naming section shares
-   * that instance — and present only when codegraph is wired. Absent →
+   * that instance — with or without codegraph. Absent (bare deps) →
    * `App.reviewChanges` answers the not-built envelope
    * (`emptyReviewChangesResult`).
    */

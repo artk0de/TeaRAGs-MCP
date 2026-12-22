@@ -150,6 +150,7 @@ export { readPayloadFileCommitCounts } from "./internal/infra/payload-file-commi
 export { readPayloadSymbolIsTest } from "./internal/infra/payload-symbol-is-test-reader.js";
 export { readPayloadSymbolSignatures } from "./internal/infra/payload-symbol-signature-reader.js";
 export { readPayloadFileMaintenanceSignals } from "./internal/infra/payload-file-maintenance-signal-reader.js";
+export { readPayloadRecipes } from "./internal/infra/payload-recipe-reader.js";
 export { RequestScopedFileFactsReader } from "./internal/infra/payload-file-facts-reader.js";
 export {
   readPayloadImportSpecifiers,

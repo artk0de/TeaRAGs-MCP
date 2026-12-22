@@ -99,6 +99,7 @@ import {
   QuarantineStore,
   readPayloadFileCommitCounts,
   readPayloadImportSpecifiers,
+  readPayloadRecipes,
   readPayloadSymbolIsTest,
   readPayloadSymbolSignatures,
   RecipeOps,
@@ -2506,7 +2507,7 @@ async function createIngestSection(deps: {
 interface ExploreSection {
   explore: ExploreFacade;
   namingLexiconOps: NamingLexiconOps | undefined;
-  reviewFacade: ReviewFacade | undefined;
+  reviewFacade: ReviewFacade;
 }
 
 /**
@@ -2612,84 +2613,82 @@ function createExploreSection(deps: {
   // lexicon so its naming section SHARES that instance — one wiring, not a
   // second lexicon. The cohesion window is the temporal walk's own (the git
   // trajectory's chunkMaxAgeMonths — the same number wireCodegraph hands the
-  // temporal co-change config). Absent → App.reviewChanges answers the
-  // not-built envelope.
+  // temporal co-change config). Built without a codegraph too: its sections
+  // then answer not built, and recipeTriggers still judges the change.
   //
   // The maintenance readings and the indexed-file imports both reduce every
   // payload point to one row per file, so a review reads them from ONE scroll
   // (bd tea-rags-mcp-i2zr8): the reader shares a scan per collection while a request
   // window (review or architecture report) is open and drops it when it ends.
-  const reviewChangesOps =
-    codegraphContext && namingLexiconOps
-      ? new ReviewChangesOps({
-          pool: codegraphContext.pool,
-          collectionRegistry,
-          resolveActiveCollection,
-          lexiconOps: namingLexiconOps,
-          // The `architecture` section's working-tree walks run on the same
-          // extraction trio the naming review extractor and the index path
-          // use (languageFactory + collectSymbols + composer), so walk
-          // semantics cannot drift between them.
-          reviewEdgeExtraction: {
-            languageFactory: composition.languageFactory,
-            collectSymbols,
-            // A fresh composer, the same choice `createNamingReviewExtractor`
-            // makes: the mapper is stateless, and this wiring sits outside
-            // `wireCodegraph`'s single-instance scope.
-            composer: new DefaultSymbolIdComposer(),
-          },
-          windowMonths: zodConfig.trajectoryGit.chunkMaxAgeMonths,
-          workingTreeOverlay,
-          // incompleteChange reads the touched tests' subjects and imports from
-          // the reviewed tree — the overlay's own chunk layer (bd
-          // tea-rags-mcp-89k7k.34).
-          readTreeChunks: readWorkingTreeFileChunks,
-          // A `files`-less review admits untracked paths by the ingest rule the
-          // overlay measures the tree with (bd tea-rags-mcp-9f0yn.10).
-          createFileFilter: workingTreeFileFilter,
-          indexExists,
-          // The architecture section's asset-import rescue reads the SAME
-          // payload specifiers the whole-repo report's second silent-coupling
-          // pass reads (bd tea-rags-mcp-2wsnt) — one reader, two consumers.
-          readImportSpecifiers: async (collectionName, relPaths) =>
-            readPayloadImportSpecifiers(infra.qdrant, collectionName, relPaths),
-          // The architecture section ranks its findings by the SAME
-          // maintenance readings the whole-repo report ranks by (bd
-          // tea-rags-mcp-r8hme.20).
-          readFileMaintenanceSignals: async (collectionName) =>
-            requestFileFacts.readFileMaintenanceSignals(collectionName),
-          // Test support is excluded from the production graph through the
-          // SAME indexed-file import read the whole-repo report uses (bd
-          // tea-rags-mcp-89k7k.35.3).
-          readIndexedFileImports: async (collectionName) => requestFileFacts.readIndexedFileImports(collectionName),
-          readDeclaredTestDependencies: readTreeDeclaredTestDependencies,
-          readTreeFileText,
-          // Each changed file is judged against the collection whose route
-          // admits it — the overlay's and contains drill's route (bd tea-rags-mcp-bp46g.1).
-          collectionRoute: createWorkingTreeCollectionRoute(collectionRegistry, readDeclaredCollectionNames),
-          // ...except a child collections.yml no longer declares: indexing
-          // routes its files to main, so the review does (bd tea-rags-mcp-8q6st).
-          declaredCollectionsOf: readDeclaredCollectionNames,
-          // docReferences re-extracts a changed doc with the section boundaries
-          // the index stored: the production markdown chunker at the ingest
-          // chunk size (bd tea-rags-mcp-kv08a).
-          docSectionSplitter: new MarkdownDocSectionSplitter({ maxChunkSize: zodConfig.ingest.chunkSize }),
-          // ...and checks a missed link target on disk, as the hook does.
-          treePathExists,
-          // ...and judges a dead inline path by git history, as the hook does (bd tea-rags-mcp-ze483).
-          docHistory: openGitDocHistory,
-          // ...and lists no doc the project's docDrift.ignore declares.
-          docDriftIgnoreLookup: createDocDriftIgnoreLookup(collectionRegistry),
-        })
-      : undefined;
-  const reviewFacade = reviewChangesOps
-    ? new ReviewFacade({
-        ops: {
-          reviewChanges: async (request) =>
-            requestFileFacts.withinRequest(async () => reviewChangesOps.reviewChanges(request)),
-        },
-      })
-    : undefined;
+  const reviewChangesOps = new ReviewChangesOps({
+    pool: codegraphContext?.pool,
+    collectionRegistry,
+    resolveActiveCollection,
+    lexiconOps: namingLexiconOps,
+    // The `architecture` section's working-tree walks run on the same
+    // extraction trio the naming review extractor and the index path
+    // use (languageFactory + collectSymbols + composer), so walk
+    // semantics cannot drift between them.
+    reviewEdgeExtraction: {
+      languageFactory: composition.languageFactory,
+      collectSymbols,
+      // A fresh composer, the same choice `createNamingReviewExtractor`
+      // makes: the mapper is stateless, and this wiring sits outside
+      // `wireCodegraph`'s single-instance scope.
+      composer: new DefaultSymbolIdComposer(),
+    },
+    windowMonths: zodConfig.trajectoryGit.chunkMaxAgeMonths,
+    workingTreeOverlay,
+    // incompleteChange reads the touched tests' subjects and imports from
+    // the reviewed tree — the overlay's own chunk layer (bd
+    // tea-rags-mcp-89k7k.34).
+    readTreeChunks: readWorkingTreeFileChunks,
+    // A `files`-less review admits untracked paths by the ingest rule the
+    // overlay measures the tree with (bd tea-rags-mcp-9f0yn.10).
+    createFileFilter: workingTreeFileFilter,
+    indexExists,
+    // The architecture section's asset-import rescue reads the SAME
+    // payload specifiers the whole-repo report's second silent-coupling
+    // pass reads (bd tea-rags-mcp-2wsnt) — one reader, two consumers.
+    readImportSpecifiers: async (collectionName, relPaths) =>
+      readPayloadImportSpecifiers(infra.qdrant, collectionName, relPaths),
+    // The architecture section ranks its findings by the SAME
+    // maintenance readings the whole-repo report ranks by (bd
+    // tea-rags-mcp-r8hme.20).
+    readFileMaintenanceSignals: async (collectionName) => requestFileFacts.readFileMaintenanceSignals(collectionName),
+    // Test support is excluded from the production graph through the
+    // SAME indexed-file import read the whole-repo report uses (bd
+    // tea-rags-mcp-89k7k.35.3).
+    readIndexedFileImports: async (collectionName) => requestFileFacts.readIndexedFileImports(collectionName),
+    readDeclaredTestDependencies: readTreeDeclaredTestDependencies,
+    readTreeFileText,
+    // Each changed file is judged against the collection whose route
+    // admits it — the overlay's and contains drill's route (bd tea-rags-mcp-bp46g.1).
+    collectionRoute: createWorkingTreeCollectionRoute(collectionRegistry, readDeclaredCollectionNames),
+    // ...except a child collections.yml no longer declares: indexing
+    // routes its files to main, so the review does (bd tea-rags-mcp-8q6st).
+    declaredCollectionsOf: readDeclaredCollectionNames,
+    // docReferences re-extracts a changed doc with the section boundaries
+    // the index stored: the production markdown chunker at the ingest
+    // chunk size (bd tea-rags-mcp-kv08a).
+    docSectionSplitter: new MarkdownDocSectionSplitter({ maxChunkSize: zodConfig.ingest.chunkSize }),
+    // ...and checks a missed link target on disk, as the hook does.
+    treePathExists,
+    // ...and judges a dead inline path by git history, as the hook does (bd tea-rags-mcp-ze483).
+    docHistory: openGitDocHistory,
+    // ...and lists no doc the project's docDrift.ignore declares.
+    docDriftIgnoreLookup: createDocDriftIgnoreLookup(collectionRegistry),
+    // recipeTriggers finds the project's recipes collections by the tree's
+    // own declarations and reads their payloads, with no embedding.
+    collectionDeclarationsOf: readCollectionDeclarations,
+    readRecipes: async (collectionName) => readPayloadRecipes(infra.qdrant, collectionName),
+  });
+  const reviewFacade = new ReviewFacade({
+    ops: {
+      reviewChanges: async (request) =>
+        requestFileFacts.withinRequest(async () => reviewChangesOps.reviewChanges(request)),
+    },
+  });
   return { explore, namingLexiconOps, reviewFacade };
 }
 
