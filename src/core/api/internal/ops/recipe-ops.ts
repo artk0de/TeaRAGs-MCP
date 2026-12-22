@@ -10,7 +10,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { READ_PATH_EMBEDDING_RECOVERY_WAIT_MS } from "../../../adapters/embeddings/base.js";
+import { queryEmbeddingProvider, READ_PATH_EMBEDDING_RECOVERY_WAIT_MS } from "../../../adapters/embeddings/base.js";
 import type { StatsCache } from "../../../adapters/filesystem/stats-cache.js";
 import type { QdrantPointReader, QdrantSearchReader } from "../../../adapters/qdrant/ports.js";
 import { ALL_COLLECTIONS_SELECTOR, type FederatedSearchTarget } from "../../../contracts/types/federated-search.js";
@@ -180,9 +180,8 @@ export class RecipeOps {
         const { embeddings, modelGuard, identityKey } = await this.deps.embeddings.forCollection(collectionName);
         const callOptions = { maxRecoveryWaitMs: READ_PATH_EMBEDDING_RECOVERY_WAIT_MS };
         await modelGuard.ensureMatch(collectionName, { failOnProviderOutage: true, ...callOptions });
-        // `embed` is the provider's query side: the call every search embeds its query with.
         const { embedding } = await scope.queryEmbeddingOf(identityKey ?? embeddings, intent, async () =>
-          embeddings.embed(intent, callOptions),
+          queryEmbeddingProvider(embeddings).embed(intent, callOptions),
         );
         const hits = await this.deps.qdrant.search(collectionName, embedding, RECIPE_SCAN_LIMIT);
         const recipes = hits.flatMap(({ payload, score }) => recipeCandidateOf(collection, payload, score));
