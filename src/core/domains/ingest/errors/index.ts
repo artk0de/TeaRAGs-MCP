@@ -28,6 +28,7 @@ export {
   PipelineNotStartedError,
   QdrantPayloadTooLargeError,
   QuarantinableIngestError,
+  RecipeFormatError,
   ReindexFailedError,
   SnapshotCorruptedError,
   SnapshotMissingError,
