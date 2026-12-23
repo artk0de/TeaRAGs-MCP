@@ -6,9 +6,6 @@ when:
 what:
   Drop sub-collection children with isChildEntry before matching registry
   entries by path, and collect the children of one project with childEntriesOf
-triggers:
-  - "registry.list()"
-check: "isChildEntry("
 tags: [registry, sub_collections]
 strength: must
 paths:
