@@ -41,6 +41,18 @@ afterEach(() => {
 });
 
 describe("CollectionIdleEvictionTracker", () => {
+  it("polls until the pool closed everything, then never again", async () => {
+    const { tracker, released } = trackerOver([a]);
+    tracker.start();
+    tracker.stampUse(a);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(released).toEqual([a]);
+
+    tracker.clear();
+
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("releases a collection idle past idleMs and keeps a fresh one", async () => {
     const { tracker, released } = trackerOver([a, b]);
     tracker.stampUse(a);
