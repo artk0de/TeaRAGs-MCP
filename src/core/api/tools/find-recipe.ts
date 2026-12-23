@@ -18,7 +18,10 @@ const FindRecipeInputSchema = z.object({
     .union([z.string(), z.array(z.string()).min(1)])
     .optional()
     .describe("Recipes collection name or list; default every recipes collection."),
-  intent: z.string().optional().describe("What you are about to do, in task words. Required unless tag."),
+  intent: z
+    .string()
+    .optional()
+    .describe("What you will change in relativePath, not the whole task, in task words. Required unless tag."),
   tag: z.string().optional().describe("List recipes with this tag, no embedding; with intent = search within it."),
   relativePath: z
     .string()
@@ -38,7 +41,7 @@ export function registerFindRecipeTool(server: McpServer, deps: { app: App; regi
     {
       title: "Find Recipe",
       description:
-        "Project rule for the task you are about to code. With relativePath: up to 10 rules of that file, best first; " +
+        "Project rule for the change you are about to code, one call per folder. With relativePath: up to 10 rules of that file, best first; " +
         "keep the ONE whose situation really arises in your task (a shared topic is not enough) or none, " +
         "read it with find_symbol(relativePath). match: confident = the first most likely governs, its body is included; " +
         "possible = choose; none = no rule (reason), code as usual.",

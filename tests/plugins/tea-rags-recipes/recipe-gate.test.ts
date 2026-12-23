@@ -141,6 +141,7 @@ describe.each(HARNESSES)("recipe-gate --harness %s", (harness) => {
     expect(run.reason).toContain('relativePath: "src/app/a.ts"');
     expect(run.reason).toContain(`path: "${root}"`);
     expect(run.reason).toMatch(/intent: "<[^>]*English[^>]*>"/);
+    expect(run.reason).toMatch(/intent: "<[^>]*this folder[^>]*not the whole task[^>]*>"/);
     expect(run.reason).toMatch(/repeat the (same )?edit/i);
     if (harness === "codex") {
       expect(run).toMatchObject({ status: 2, stdout: "" });
@@ -177,12 +178,13 @@ describe.each(HARNESSES)("recipe-gate --harness %s", (harness) => {
     expect((await edit(harness, "src/app/deep/b.ts")).denied).toBe(true);
   });
 
-  it("a find_recipe call covers the folder of its file and everything below, not a sibling", async () => {
+  it("a find_recipe call covers the folder of its file, not one below it and not a sibling", async () => {
     const seen = await lookup(harness, { relativePath: "src/app/a.ts" });
 
     expect(seen).toMatchObject({ status: 0, denied: false, stdout: harness === "cursor" ? "{}" : "" });
     expect((await edit(harness, "src/app/a.ts")).denied).toBe(false);
-    expect((await edit(harness, "src/app/deep/b.ts")).denied).toBe(false);
+    expect((await edit(harness, "src/app/new.ts")).denied).toBe(false);
+    expect((await edit(harness, "src/app/deep/b.ts")).denied).toBe(true);
     expect((await edit(harness, "src/other/c.ts")).denied).toBe(true);
   });
 
@@ -252,6 +254,14 @@ describe("recipe-gate — paths", () => {
     expect((await edit("claude", "src/app/a.ts")).denied).toBe(false);
     expect((await edit("claude", "src/fresh/other.ts")).denied).toBe(false);
     expect((await edit("claude", "bin/launcher")).denied).toBe(false);
+  });
+
+  it("a lookup of a folder high in the tree leaves the folders below it to their own lookups", async () => {
+    await lookup("claude", { relativePath: "src" });
+
+    expect((await edit("claude", "src/top.ts")).denied).toBe(false);
+    expect((await edit("claude", "src/app/a.ts")).denied).toBe(true);
+    expect((await edit("claude", "src/other/c.ts")).denied).toBe(true);
   });
 
   it("resolves relativePath from the project root when path or cwd is a folder inside it", async () => {

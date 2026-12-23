@@ -247,7 +247,9 @@ they hold.
 
 ## `find_recipe`
 
-The agent calls it before writing code for a task the project may have rules for.
+The agent calls it for each folder it changes, right before the first edit there.
+`intent` says what changes in that folder, not what the whole task is: the text
+of the other steps pushes the right rule down the list.
 
 ```json
 {
@@ -259,7 +261,7 @@ The agent calls it before writing code for a task the project may have rules for
 
 | Parameter         | Meaning                                                                                                |
 | ----------------- | ------------------------------------------------------------------------------------------------------ |
-| `intent`          | What the agent is about to do, in task words. Required unless `tag` is given                           |
+| `intent`          | What the agent changes at `relativePath`, in task words. Required unless `tag` is given                |
 | `relativePath`    | The file or directory the agent is about to change. With it, the answer lists the rules of that file    |
 | `tag`             | Only recipes carrying this tag. Without `intent` it lists them and no embedding is involved            |
 | `mode`            | `create` or `edit`: leaves out the rules for the other kind of change. Default: read off `relativePath` |
@@ -534,8 +536,9 @@ repeats the edit.
   left out rules for the other kind of change, that kind can be denied once more
   in the same folder. A file the agent created itself stays a new file, however
   often the agent edits it.
-- A call with `relativePath` covers its folder and everything below it. A call
-  without `relativePath` covers nothing.
+- A call with `relativePath` covers the files of its folder. A folder below it
+  needs a call of its own, because the answer is ranked by what the agent says
+  it changes there. A call without `relativePath` covers nothing.
 - The hook is silent in a project whose `.tea-rags/collections.yml` declares no
   collection of type `recipes`.
 - It never stops an edit of Markdown or plain text (`.md`, `.mdx`, `.txt`), of a

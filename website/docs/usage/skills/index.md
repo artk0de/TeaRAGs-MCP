@@ -168,7 +168,8 @@ Prerequisite: area context (files, pathPattern, overlay labels) must already
 exist in the conversation. If missing, `explore` is invoked first to gather it.
 
 Before it picks a template, the skill calls
-[`find_recipe`](/usage/advanced/recipes) for the project's own rule on the task.
+[`find_recipe`](/usage/advanced/recipes) for the project's own rules, once per
+folder it changes and with what it changes there.
 
 ## Review
 

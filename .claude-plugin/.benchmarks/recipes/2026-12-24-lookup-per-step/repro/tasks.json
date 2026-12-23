@@ -1,0 +1,202 @@
+[
+  [
+    {
+      "text": "A fresh database lacks my new table: I wrote the SQL file but it never gets executed.",
+      "expected": "add-graph-table-migration",
+      "also": [],
+      "path": "src/core/domains/maintenance/migration/database/runner.ts"
+    },
+    {
+      "text": "Looking up a project by its folder sometimes returns its docs-only part and not the project itself.",
+      "expected": "skip-sub-collection-entries",
+      "also": [],
+      "path": "src/core/api/internal/ops/worktree-ops.ts"
+    },
+    {
+      "text": "Work out whether an earlier backfill reached every stored entry or some still lack the new field.",
+      "expected": "find-points-missing-a-key",
+      "also": [],
+      "path": "src/core/domains/maintenance/migration/schema_migrations"
+    }
+  ],
+  [
+    {
+      "text": "Several files are silently absent from the index; the log has nothing and status calls everything complete.",
+      "expected": "skip-a-file",
+      "also": [],
+      "path": "src/core/domains/ingest/pipeline/file-processor.ts"
+    },
+    {
+      "text": "At the end of enrichment, count the entries still lacking data and set the final health from that.",
+      "expected": "read-after-queued-writes",
+      "also": ["confirm-waited-write"],
+      "path": "src/core/domains/ingest/pipeline/enrichment"
+    },
+    {
+      "text": "After a second index on the same server, inheritance answers are still those of the first one.",
+      "expected": "memoize-within-run",
+      "also": [],
+      "path": "src/core/domains/language/typescript/resolver"
+    }
+  ],
+  [
+    {
+      "text": "Big files pull the \"typical\" commit count up since they are counted once for each of their pieces.",
+      "expected": "sample-signal-population",
+      "also": [],
+      "path": "src/core/domains/trajectory/git/payload-signals.ts"
+    },
+    {
+      "text": "Files named conftest.py should be treated as tests everywhere, in search as well as in the graph.",
+      "expected": "recognize-test-code",
+      "also": [],
+      "path": "src/core/domains/language/python/test-files.ts"
+    },
+    {
+      "text": "Hits from a language with just three files show a number without a grade; should we borrow the grade from the whole project?",
+      "expected": "resolve-overlay-label",
+      "also": [],
+      "path": "src/core/domains/explore/label-resolver.ts"
+    }
+  ],
+  [
+    {
+      "text": "My fix to the Codex version of the skill was gone after the next release.",
+      "expected": "change-plugin-content",
+      "also": [],
+      "path": "harness"
+    },
+    {
+      "text": "Constants declared between two methods can't be found by search; those lines seem to belong to nothing in the index.",
+      "expected": "keep-every-row",
+      "also": ["write-chunking-hook"],
+      "path": "src/core/domains/ingest/pipeline/chunker/container-remainder.ts"
+    },
+    {
+      "text": "Agents should be able to ask for the list of stale branches; add a new tool for that to the server.",
+      "expected": "add-mcp-tool-handler",
+      "also": [],
+      "path": "src/core/api/tools"
+    }
+  ],
+  [
+    {
+      "text": "Downloading the binary can fail on a bad checksum. What do I raise there?",
+      "expected": "throw-typed-error",
+      "also": [],
+      "path": "src/core/adapters/native-assets"
+    },
+    {
+      "text": "No commits in the time window, so what do I put for the average days between commits?",
+      "expected": "omit-unmeasured-value",
+      "also": ["omit-optional-signal"],
+      "path": "src/core/domains/trajectory/git/types.ts"
+    },
+    {
+      "text": "I need to delete old doc links and store new ones so that either both happen or neither does.",
+      "expected": "group-writes-in-transaction",
+      "also": [],
+      "path": "src/core/adapters/duckdb/doc-reference-store.ts"
+    }
+  ],
+  [
+    {
+      "text": "Calls on objects created by a factory function aren't linked in Python. Add handling for that case.",
+      "expected": "insert-resolution-strategy",
+      "also": [],
+      "path": "src/core/domains/language/python/resolver"
+    },
+    {
+      "text": "Inside a sandbox we decide that the running helper has died and start a second one.",
+      "expected": "check-process-is-alive",
+      "also": [],
+      "path": "src/core/adapters/process-tree"
+    },
+    {
+      "text": "Support skipping the first N results in the find similar search mode.",
+      "expected": "page-after-ranking",
+      "also": [],
+      "path": "src/core/domains/explore/strategies/similar.ts"
+    }
+  ],
+  [
+    {
+      "text": "To link user.save I have to find out what user holds at that spot in the method.",
+      "expected": "read-variable-type-at-line",
+      "also": [],
+      "path": "src/core/domains/language/ruby/resolver"
+    },
+    {
+      "text": "Users only see \"fetch failed\" when the Ollama box is off. Tell them what is actually wrong.",
+      "expected": "explain-connection-failure",
+      "also": [],
+      "path": "src/core/adapters/embeddings/ollama.ts"
+    },
+    {
+      "text": "Save documentation links and their stamps so that either both land in the graph database or neither does.",
+      "expected": "group-writes-in-transaction",
+      "also": [],
+      "path": "src/core/adapters/duckdb/doc-reference-store.ts"
+    }
+  ],
+  [
+    {
+      "text": "Delete a file's points, then immediately count what remains; make this reliable when the vector database is slow to respond.",
+      "expected": "confirm-waited-write",
+      "also": [],
+      "path": "src/core/adapters/qdrant/point-store.ts"
+    },
+    {
+      "text": "Commit count in results is sometimes a number and sometimes an object holding \"high\"; clients choke on it.",
+      "expected": "keep-overlay-off-payload",
+      "also": [],
+      "path": "src/core/domains/explore/post-process.ts"
+    },
+    {
+      "text": "From inside a sandbox we conclude the database daemon is gone and start a second one, though it is running.",
+      "expected": "check-process-is-alive",
+      "also": [],
+      "path": "src/core/adapters/qdrant/embedded/daemon-discovery.ts"
+    }
+  ],
+  [
+    {
+      "text": "The function \"main\" shows 80 callers because all functions of that name in the repository were added up.",
+      "expected": "key-by-file-and-symbol",
+      "also": [],
+      "path": "src/core/domains/trajectory/codegraph/symbols"
+    },
+    {
+      "text": "One tool returns raw exceptions in its own ad-hoc shape while all the others give a uniform error. Bring it in line.",
+      "expected": "add-mcp-tool-handler",
+      "also": [],
+      "path": "src/core/api/tools"
+    },
+    {
+      "text": "Work out which source file \"import com.acme.Foo\" refers to, or whether it is a third-party library.",
+      "expected": "map-import-to-file",
+      "also": [],
+      "path": "src/core/domains/language/java/resolver"
+    }
+  ],
+  [
+    {
+      "text": "After a one-file update the project's resolved call percentage jumps from 85 to 100.",
+      "expected": "write-totals-from-partial-run",
+      "also": [],
+      "path": "src/core/domains/trajectory/codegraph/symbols/run-finalize.ts"
+    },
+    {
+      "text": "Saving edges got three times slower after someone tried to make symbol lookups faster at the database level. What's the right call here?",
+      "expected": "index-graph-table",
+      "also": [],
+      "path": "src/core/domains/maintenance/migration/database"
+    },
+    {
+      "text": "Agents pass a branch option to semantic search, it is accepted, and it has no effect on the results at all.",
+      "expected": "add-tool-parameter",
+      "also": [],
+      "path": "src/core/api/tools/schemas.ts"
+    }
+  ]
+]

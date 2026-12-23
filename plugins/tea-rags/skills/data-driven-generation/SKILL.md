@@ -182,9 +182,10 @@ before Step 2. Strategy named, file not loaded = Step 1 not done.
 ### Step 1b: RECIPE — all modes
 
 `find_recipe` absent from your tools → skip, print nothing. Else ONE call per
-folder the task edits (hotfix included; refactor / move exempt) — a call for a
-folder covers everything below it:
-`find_recipe(project, path, intent: "<the task in its own words>", relativePath: <target file or dir>, mode: <Step 0 CREATE of a new file → "create"; EXTEND / MODIFY → "edit">)`.
+folder the task edits, when work on THAT folder starts — never all folders up
+front (hotfix included; refactor / move exempt). A call covers the files of its
+folder, not the folders below:
+`find_recipe(project, path, intent: "<what you change in this folder, in task words — not the whole task>", relativePath: <target file or dir>, mode: <Step 0 CREATE of a new file → "create"; EXTEND / MODIFY → "edit">)`.
 Answer for this task and folder already here → reuse, no call.
 
 The answer = up to 10 rules of that file, best first; YOU choose. Read every

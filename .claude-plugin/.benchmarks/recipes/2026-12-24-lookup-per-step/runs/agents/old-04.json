@@ -1,0 +1,47 @@
+{
+  "arm": "old",
+  "task": 4,
+  "rc": 0,
+  "wall": 15.3,
+  "calls": [
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "My fix to the Codex version of the skill was gone after the next release.",
+      "relativePath": "harness"
+    },
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "Agents should be able to ask for the list of stale branches; add a new tool for that to the server.",
+      "relativePath": "src/core/api/tools"
+    },
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "Constants declared between two methods can't be found by search; those lines seem to belong to nothing in the index.",
+      "relativePath": "src/core/domains/ingest/pipeline/chunker/container-remainder.ts"
+    }
+  ],
+  "answerChars": 6748,
+  "rows": [
+    {
+      "path": "harness",
+      "expected": "change-plugin-content",
+      "chosen": "recipes/plugins/change-plugin-content.md",
+      "listed": true,
+      "right": true
+    },
+    {
+      "path": "src/core/domains/ingest/pipeline/chunker/container-remainder.ts",
+      "expected": "keep-every-row",
+      "chosen": "recipes/ingest/chunking/keep-every-row.md",
+      "listed": true,
+      "right": true
+    },
+    {
+      "path": "src/core/api/tools",
+      "expected": "add-mcp-tool-handler",
+      "chosen": "recipes/api/tools/add-mcp-tool-handler.md",
+      "listed": true,
+      "right": true
+    }
+  ]
+}

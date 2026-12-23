@@ -1,0 +1,47 @@
+{
+  "arm": "new",
+  "task": 2,
+  "rc": 0,
+  "wall": 21.0,
+  "calls": [
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "at the end of enrichment, count the entries still lacking data and set the final health status from that count",
+      "relativePath": "src/core/domains/ingest/pipeline/enrichment"
+    },
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "files are silently absent from the index with nothing in the log; handle file processing failures so they are not lost silently",
+      "relativePath": "src/core/domains/ingest/pipeline/file-processor.ts"
+    },
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "after a second index run on the same long-lived server, inheritance resolution still returns answers from the first run; fix stale cached state",
+      "relativePath": "src/core/domains/language/typescript/resolver"
+    }
+  ],
+  "answerChars": 10040,
+  "rows": [
+    {
+      "path": "src/core/domains/ingest/pipeline/file-processor.ts",
+      "expected": "skip-a-file",
+      "chosen": "recipes/ingest/pipeline/skip-a-file.md",
+      "listed": true,
+      "right": true
+    },
+    {
+      "path": "src/core/domains/ingest/pipeline/enrichment",
+      "expected": "read-after-queued-writes",
+      "chosen": "recipes/adapters/qdrant/find-points-missing-a-key.md",
+      "listed": true,
+      "right": false
+    },
+    {
+      "path": "src/core/domains/language/typescript/resolver",
+      "expected": "memoize-within-run",
+      "chosen": "recipes/language/memoize-within-run.md",
+      "listed": true,
+      "right": true
+    }
+  ]
+}

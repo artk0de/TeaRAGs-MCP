@@ -1424,7 +1424,7 @@
   {
     "name": "find_recipe",
     "title": "Find Recipe",
-    "description": "Project rule for the task you are about to code. With relativePath: up to 10 rules of that file, best first; keep the ONE whose situation really arises in your task (a shared topic is not enough) or none, read it with find_symbol(relativePath). match: confident = the first most likely governs, its body is included; possible = choose; none = no rule (reason), code as usual.",
+    "description": "Project rule for the change you are about to code, one call per folder. With relativePath: up to 10 rules of that file, best first; keep the ONE whose situation really arises in your task (a shared topic is not enough) or none, read it with find_symbol(relativePath). match: confident = the first most likely governs, its body is included; possible = choose; none = no rule (reason), code as usual.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -1454,7 +1454,7 @@
           "type": "string"
         },
         "intent": {
-          "description": "What you are about to do, in task words. Required unless tag.",
+          "description": "What you will change in relativePath, not the whole task, in task words. Required unless tag.",
           "type": "string"
         },
         "tag": {

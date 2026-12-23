@@ -1,0 +1,47 @@
+{
+  "arm": "new",
+  "task": 4,
+  "rc": 0,
+  "wall": 15.0,
+  "calls": [
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "restore a fix to the Codex version of the skill that got overwritten by the next release",
+      "relativePath": "harness"
+    },
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "add a new MCP tool that returns the list of stale branches",
+      "relativePath": "src/core/api/tools"
+    },
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "fix constants declared between two methods not belonging to any chunk, so search cannot find them",
+      "relativePath": "src/core/domains/ingest/pipeline/chunker/container-remainder.ts"
+    }
+  ],
+  "answerChars": 6737,
+  "rows": [
+    {
+      "path": "harness",
+      "expected": "change-plugin-content",
+      "chosen": "recipes/plugins/change-plugin-content.md",
+      "listed": true,
+      "right": true
+    },
+    {
+      "path": "src/core/domains/ingest/pipeline/chunker/container-remainder.ts",
+      "expected": "keep-every-row",
+      "chosen": "recipes/ingest/chunking/keep-every-row.md",
+      "listed": true,
+      "right": true
+    },
+    {
+      "path": "src/core/api/tools",
+      "expected": "add-mcp-tool-handler",
+      "chosen": "recipes/api/tools/add-mcp-tool-handler.md",
+      "listed": true,
+      "right": true
+    }
+  ]
+}

@@ -1,0 +1,3 @@
+Updated [fee.ts](src/parking/fee.ts): stays up to and including 15 minutes are free, using `TARIFF.freeMinutes`. Longer stays retain the existing fee calculation.
+
+No tests written. Change review found no issues.

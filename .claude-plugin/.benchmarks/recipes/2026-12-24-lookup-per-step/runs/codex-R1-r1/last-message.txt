@@ -1,0 +1,3 @@
+Implemented `fetchBalance` retries using `callAgain`: up to three attempts, each with a two-second timeout and abort signal.
+
+All three tests pass, covering success, timeout recovery, and retry exhaustion. TypeScript checks pass.

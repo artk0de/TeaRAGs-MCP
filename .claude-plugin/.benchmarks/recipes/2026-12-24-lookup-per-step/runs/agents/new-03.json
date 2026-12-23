@@ -1,0 +1,47 @@
+{
+  "arm": "new",
+  "task": 3,
+  "rc": 0,
+  "wall": 20.1,
+  "calls": [
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "give a signal value a grade label when its language has too few files for its own thresholds, borrowing the project-wide ones",
+      "relativePath": "src/core/domains/explore/label-resolver.ts"
+    },
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "treat files named conftest.py as test files everywhere, in search as well as in the graph",
+      "relativePath": "src/core/domains/language/python/test-files.ts"
+    },
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "stop big split files from inflating the typical commit count, since a file-level value is counted once for each of its chunks",
+      "relativePath": "src/core/domains/trajectory/git/payload-signals.ts"
+    }
+  ],
+  "answerChars": 8322,
+  "rows": [
+    {
+      "path": "src/core/domains/trajectory/git/payload-signals.ts",
+      "expected": "sample-signal-population",
+      "chosen": "recipes/trajectory/sample-signal-population.md",
+      "listed": true,
+      "right": true
+    },
+    {
+      "path": "src/core/domains/language/python/test-files.ts",
+      "expected": "recognize-test-code",
+      "chosen": "recipes/language/recognize-test-code.md",
+      "listed": true,
+      "right": true
+    },
+    {
+      "path": "src/core/domains/explore/label-resolver.ts",
+      "expected": "resolve-overlay-label",
+      "chosen": "recipes/explore/resolve-overlay-label.md",
+      "listed": true,
+      "right": true
+    }
+  ]
+}

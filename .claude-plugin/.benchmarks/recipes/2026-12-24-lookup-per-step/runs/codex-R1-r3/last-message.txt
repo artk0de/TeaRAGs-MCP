@@ -1,0 +1,3 @@
+Implemented retries in `LedgerClient.fetchBalance` using `callAgain`: up to three attempts, each with a two-second timeout and an abort signal passed to `fetch`.
+
+Added tests for recovery after a timeout and failure after three attempts. Both tests and TypeScript checks pass.

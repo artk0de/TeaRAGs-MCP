@@ -4,10 +4,11 @@
 // project rule under `recipes/`; nothing but this hook reminds an agent that a rule may govern its edit.
 //
 // Events (all on this one script, `--harness claude|codex|cursor|zcode|qwen`, default claude):
-//   before an edit    → deny when no folder from the file up to the project root is covered and the
-//                       file's own folder was not denied yet. The repeated edit passes, call or no call.
-//   find_recipe ran   → its relativePath folder is covered, with everything below. No relativePath, or a
-//                       failed call → nothing.
+//   before an edit    → deny when the file's own folder is neither covered nor denied yet. The repeated
+//                       edit passes, call or no call.
+//   find_recipe ran   → its relativePath folder is covered, the folders below it are not: the answer is
+//                       ranked by one step of the task, and the step in another folder needs other rules.
+//                       No relativePath, or a failed call → nothing.
 //   kind of change    → `create` = the target does not exist yet (or this agent created it), else `edit`.
 //                       An answer with `appliedMode` withheld rules for the other kind, so it covers only
 //                       its own; the other kind in that folder is denied once more. Without it: both.
@@ -53,13 +54,8 @@ const TEA_RAGS_TOOL = /^mcp__.*tea[-_]?rags.*__(find_recipe|review_changes)$/i;
 const BARE_TOOL = /^(?:MCP:)?(find_recipe|review_changes)$/;
 const TEA_RAGS_SERVER = /tea[-_]?rags/i;
 
-/** Whether a folder looked up for `kind` holds `file`: the file's own path, its folder, or one above up to `root`. */
-function isCovered(state, { file, root }, kind) {
-  for (let at = file; ; at = dirname(at)) {
-    if (state.has(`covered-${kind}`, at)) return true;
-    if (at === root || dirname(at) === at) return false;
-  }
-}
+/** Whether `file` was looked up for `kind`: its folder, or its own path when that has no extension to tell it from one. */
+const isCovered = (state, { file }, kind) => [file, dirname(file)].some((at) => state.has(`covered-${kind}`, at));
 
 /** The find_recipe argument that differs per file. */
 const lookupArguments = ({ rel, kind }) => `relativePath: ${JSON.stringify(rel)}, mode: "${kind}"`;
@@ -91,7 +87,7 @@ function denyReason(state, files) {
   const more =
     uncovered.length > 1
       ? ` This patch edits ${uncovered.length} files in folders without a lookup: call it for the first, ` +
-        `${otherKind ? `once more with ${lookupArguments(otherKind)}, ` : ""}and again for a file another rule may govern.`
+        `${otherKind ? `once more with ${lookupArguments(otherKind)}, ` : ""}and again for each other folder with what you change there.`
       : "";
   const missing = first.halfCovered
     ? `the lookup for the folder of ${first.rel} was for ${first.kind === "edit" ? "new files; rules for changing an existing file" : "existing files; rules for adding a new file"} were left out. `
@@ -99,7 +95,7 @@ function denyReason(state, files) {
   return (
     `This project keeps rules for writing code as recipes, and ${missing}` +
     `Call find_recipe(project: "<alias>", path: ${JSON.stringify(first.root)}, ` +
-    `intent: "<the task, in English, in your own words>", ${lookupArguments(first)}), ` +
+    `intent: "<what you change in this folder, not the whole task, in English, in your own words>", ${lookupArguments(first)}), ` +
     "keep the ONE rule that governs this edit, or none when none does, then repeat the edit — " +
     `it will not be blocked again.${more}`
   );

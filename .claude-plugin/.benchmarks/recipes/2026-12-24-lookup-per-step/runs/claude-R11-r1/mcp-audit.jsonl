@@ -1,0 +1,3 @@
+{"t": 1798058057.9, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-svqyOU6L/acme", "relativePath": "src/parking/fee.ts", "intent": "make short parking stays free in fee calculation"}}
+{"t": 1798058060.1, "tool": "find_symbol", "args": {"project": "acme", "path": "/private/tmp/acme-svqyOU6L/acme", "collection": "recipes", "relativePath": "recipes/parking/read-tariff.md"}}
+{"t": 1798058066.8, "tool": "hook:review_changes", "args": {}, "rows": 0}

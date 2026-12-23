@@ -1,0 +1,47 @@
+{
+  "arm": "new",
+  "task": 10,
+  "rc": 0,
+  "wall": 14.8,
+  "calls": [
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "fix a branch option that agents pass to semantic search, which is accepted by the schema but has no effect on results",
+      "relativePath": "src/core/api/tools/schemas.ts"
+    },
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "speed up symbol lookups at the database level after an added change made saving edges three times slower",
+      "relativePath": "src/core/domains/maintenance/migration/database"
+    },
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "fix resolved call percentage jumping from 85 to 100 after a one-file incremental update",
+      "relativePath": "src/core/domains/trajectory/codegraph/symbols/run-finalize.ts"
+    }
+  ],
+  "answerChars": 10300,
+  "rows": [
+    {
+      "path": "src/core/domains/trajectory/codegraph/symbols/run-finalize.ts",
+      "expected": "write-totals-from-partial-run",
+      "chosen": "recipes/trajectory/codegraph/write-totals-from-partial-run.md",
+      "listed": true,
+      "right": true
+    },
+    {
+      "path": "src/core/domains/maintenance/migration/database",
+      "expected": "index-graph-table",
+      "chosen": "recipes/adapters/duckdb/index-graph-table.md",
+      "listed": true,
+      "right": true
+    },
+    {
+      "path": "src/core/api/tools/schemas.ts",
+      "expected": "add-tool-parameter",
+      "chosen": "recipes/api/tools/add-tool-parameter.md",
+      "listed": true,
+      "right": true
+    }
+  ]
+}

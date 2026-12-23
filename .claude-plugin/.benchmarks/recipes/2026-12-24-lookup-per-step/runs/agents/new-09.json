@@ -1,0 +1,47 @@
+{
+  "arm": "new",
+  "task": 9,
+  "rc": 0,
+  "wall": 22.0,
+  "calls": [
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "make a tool that returns raw exceptions in an ad-hoc shape return the uniform error like the other tools",
+      "relativePath": "src/core/api/tools"
+    },
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "work out which source file a Java import like com.acme.Foo refers to, or whether it is a third-party library",
+      "relativePath": "src/core/domains/language/java/resolver"
+    },
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "stop callers of same-named functions like main being added up together, so a symbol shows only its own callers",
+      "relativePath": "src/core/domains/trajectory/codegraph/symbols"
+    }
+  ],
+  "answerChars": 9071,
+  "rows": [
+    {
+      "path": "src/core/domains/trajectory/codegraph/symbols",
+      "expected": "key-by-file-and-symbol",
+      "chosen": "recipes/trajectory/codegraph/key-by-file-and-symbol.md",
+      "listed": true,
+      "right": true
+    },
+    {
+      "path": "src/core/api/tools",
+      "expected": "add-mcp-tool-handler",
+      "chosen": "recipes/api/tools/add-mcp-tool-handler.md",
+      "listed": true,
+      "right": true
+    },
+    {
+      "path": "src/core/domains/language/java/resolver",
+      "expected": "map-import-to-file",
+      "chosen": "recipes/language/map-import-to-file.md",
+      "listed": true,
+      "right": true
+    }
+  ]
+}

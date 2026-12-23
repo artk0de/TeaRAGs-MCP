@@ -1,0 +1,6 @@
+Implemented both changes:
+
+- `refundFor` returns `Math.floor(minutesLeft / 60) * 150`.
+- `feeFor` returns zero for stays up to 15 minutes.
+
+Also exported `refundFor` and bumped `REVISION` to 5, as required by project recipes. No tests written. `git diff --check` passed.

@@ -29,8 +29,9 @@ and repeats the edit.
   a lookup left out rules of the other kind, the folder can be denied once more:
   the agent looked up the rules for a new file and then changes an existing one,
   or the other way round. A file the agent created itself stays a new file.
-- A call with `relativePath` covers its folder and everything below it. A call
-  without `relativePath` covers nothing.
+- A call with `relativePath` covers the files of its folder. A folder below it
+  needs a call of its own, because the answer is ranked by what the agent says
+  it changes there. A call without `relativePath` covers nothing.
 - Silent in a project whose `.tea-rags/collections.yml` declares no collection
   of type `recipes`.
 - Never for `.md`, `.mdx` and `.txt` files, for files under `recipes/`, `.git`

@@ -1,0 +1,47 @@
+{
+  "arm": "old",
+  "task": 5,
+  "rc": 0,
+  "wall": 15.1,
+  "calls": [
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "I need to delete old doc links and store new ones so that either both happen or neither does.",
+      "relativePath": "src/core/adapters/duckdb/doc-reference-store.ts"
+    },
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "Downloading the binary can fail on a bad checksum. What do I raise there?",
+      "relativePath": "src/core/adapters/native-assets"
+    },
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "No commits in the time window, so what do I put for the average days between commits?",
+      "relativePath": "src/core/domains/trajectory/git/types.ts"
+    }
+  ],
+  "answerChars": 8241,
+  "rows": [
+    {
+      "path": "src/core/adapters/native-assets",
+      "expected": "throw-typed-error",
+      "chosen": "recipes/errors/throw-typed-error.md",
+      "listed": true,
+      "right": true
+    },
+    {
+      "path": "src/core/domains/trajectory/git/types.ts",
+      "expected": "omit-unmeasured-value",
+      "chosen": "recipes/trajectory/omit-optional-signal.md",
+      "listed": true,
+      "right": true
+    },
+    {
+      "path": "src/core/adapters/duckdb/doc-reference-store.ts",
+      "expected": "group-writes-in-transaction",
+      "chosen": "recipes/adapters/duckdb/replace-rows-of-a-file.md",
+      "listed": false,
+      "right": false
+    }
+  ]
+}

@@ -644,3 +644,13 @@ source file is covered by 23 rules at the median, and the right rule already
 stands among the ten listed in 476 of 480 blind tasks. A chosen rule is binding;
 an agent that departs from it says why. A `strength` key left in a file is
 ignored like any other unknown key.
+
+**Amendment 7, 2026-12-24.** A lookup is made per folder, when work on that
+folder starts, and `intent` names the change in that folder instead of the whole
+task. In 160 tasks put together from three unrelated blind ones, the right rule
+was among the ten listed for 99.2% of the steps asked this way, for 91.3% asked
+with the text of the whole task, and for 40.6% when one lookup served all three.
+The first-edit hook follows: a lookup covers the files of its folder and no
+longer the folders below it. Agents already worked this way: in ten such tasks
+on Claude the old text and the new one led to the right rule equally often (29
+and 28 of 30). The text now says what they do.
