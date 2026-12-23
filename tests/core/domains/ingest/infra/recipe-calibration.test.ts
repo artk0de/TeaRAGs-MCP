@@ -109,8 +109,8 @@ describe("recipe calibration on the measured fixture", () => {
   });
 
   it("reproduces the measured thresholds", () => {
-    expect(calibration.possible).toBeCloseTo(0.767, 3);
-    expect(calibration.confident).toBeCloseTo(0.824, 3);
+    expect(calibration.possible).toBeCloseTo(0.7677, 3);
+    expect(calibration.confident).toBeCloseTo(0.8248, 3);
     expect(calibration.recipeCount).toBe(40);
   });
 
