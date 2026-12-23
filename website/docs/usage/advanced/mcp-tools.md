@@ -253,6 +253,9 @@ resource takes the same selector:
 Deletes the entire collection. Irreversible. Use before changing embedding
 model/dimensions, or to free space on an abandoned project.
 
+Refuses with `INGEST_INDEXING_IN_PROGRESS`, and deletes nothing, while the project
+or one of its sub-collections is being indexed or enriched.
+
 ## Doc Drift
 
 Available when codegraph is enabled. See

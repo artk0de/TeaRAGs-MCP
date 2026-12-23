@@ -101,8 +101,8 @@
   },
   "swift": {
     "chunking": {
-      "version": 4,
-      "digest": "sha256:0ea8f796eb068b7ea0e1d8bac365b74ecd15ff0e7fc7dfb163e36c8d8db7c9b4"
+      "version": 5,
+      "digest": "sha256:1e9534d5c74ae0dc9a44b762c0d4993a0945edf389c6f5d4c049dbe7621a54a3"
     },
     "walker": {
       "version": 9,

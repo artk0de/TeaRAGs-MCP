@@ -1219,10 +1219,38 @@ export class IndexingOps {
     }
   }
 
-  /** Drop all indexed data for a codebase and invalidate the model-guard cache. */
+  /**
+   * Drop all indexed data for a codebase and invalidate the model-guard cache.
+   *
+   * Holds the claim an index run holds, on the project and on every
+   * sub-collection (bd tea-rags-mcp-4k9m0): the clear deletes each `<name>_v<N>`
+   * generation, and one of them may be the build a live run is filling. Any
+   * refusal comes before the first delete, so a refused clear drops nothing.
+   */
   async clear(path: string): Promise<void> {
     const aliasCollectionName = await this.resolveCollectionForPath(path);
-    this.modelGuard?.invalidate(aliasCollectionName);
+    const children = this.childCollectionsOf(aliasCollectionName);
+    const claimedCollections = new Set<string>();
+    try {
+      for (const name of [aliasCollectionName, ...children.map((child) => child.collectionName)]) {
+        if (!(await this.tryClaimCollection(name, "clear-index"))) throw new IndexingAlreadyInProgressError(path);
+        claimedCollections.add(name);
+      }
+      this.modelGuard?.invalidate(aliasCollectionName);
+      await this.clearClaimed(path, aliasCollectionName, children, claimedCollections);
+    } finally {
+      // Not stamped as settled: that instant discounts the markers of this
+      // process's own finished run, and a clear writes none.
+      for (const name of claimedCollections) await this.abandonClaim(name);
+    }
+  }
+
+  private async clearClaimed(
+    path: string,
+    aliasCollectionName: string,
+    children: CollectionEntry[],
+    claimedCollections: Set<string>,
+  ): Promise<void> {
     await this.status.clearIndex(path);
     // Drop the codegraph databases once Qdrant has released the collection.
     // Order matters: Qdrant first — if it fails, keeping the databases is safe
@@ -1239,20 +1267,31 @@ export class IndexingOps {
         await this.codegraphPool.removeCollection(physicalCollectionName);
       }
     }
-    await this.clearChildCollections(aliasCollectionName);
+    await this.clearChildCollections(children, claimedCollections);
+  }
+
+  /** The sub-collections `clear` drops with the project; none without the purger that drops them. */
+  private childCollectionsOf(parentCollectionName: string): CollectionEntry[] {
+    if (!this.childFootprintPurger || !this.childCollectionRegistry) return [];
+    return childEntriesOf(this.childCollectionRegistry.list(), parentCollectionName);
   }
 
   /**
    * A project's sub-collections go with it (bd tea-rags-mcp-bp46g.6): each
    * child is purged through the footprint saga — Qdrant generations, codegraph
    * databases, per-collection stores — and its registry entry dropped, as
-   * `collections remove` does for one child.
+   * `collections remove` does for one child. A child's claim is given back right
+   * before its purge: the saga owns the lock file as an artifact and refuses to
+   * remove one a live process holds — this process included. It also leaves the
+   * claimed set, so a run admitted on the child meanwhile keeps its own claim.
    */
-  private async clearChildCollections(parentCollectionName: string): Promise<void> {
+  private async clearChildCollections(children: CollectionEntry[], claimedCollections: Set<string>): Promise<void> {
     const purger = this.childFootprintPurger;
     const registry = this.childCollectionRegistry;
     if (!purger || !registry) return;
-    for (const child of childEntriesOf(registry.list(), parentCollectionName)) {
+    for (const child of children) {
+      claimedCollections.delete(child.collectionName);
+      await this.abandonClaim(child.collectionName);
       await purger.purge({ logicalName: child.collectionName, ...(child.path ? { path: child.path } : {}) });
       registry.remove(child.collectionName);
     }
