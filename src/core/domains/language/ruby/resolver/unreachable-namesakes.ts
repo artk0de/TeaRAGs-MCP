@@ -18,6 +18,7 @@
  * live on a module blocks the claim.
  */
 import type { CallContext, SymbolDefinitionKind } from "../../../../contracts/types/codegraph.js";
+import { RunScopedMemo } from "../../kernel/index.js";
 import { ACTIVE_RECORD_QUERY_INTERFACE, RAILS_UNTYPED_RECEIVER_MEMBERS } from "../dsl/index.js";
 import {
   isRubyBracketLiteral,
@@ -49,7 +50,7 @@ const REOPENED_RUNTIME_OWNERS: ReadonlySet<string> = new Set([
   "ActiveRecord::Base",
 ]);
 
-const modelHierarchyByAncestors = new WeakMap<Readonly<Record<string, readonly string[]>>, ReadonlySet<string>>();
+const modelHierarchyByAncestors = new RunScopedMemo<Readonly<Record<string, readonly string[]>>, ReadonlySet<string>>();
 
 function reachesModelBase(
   name: string,
@@ -75,8 +76,11 @@ function collectAncestors(
 
 /** Every model and every ancestor of one (its concerns, `ApplicationRecord`), by full name and last segment —
  * a last-segment match errs toward blocking, the precision side. */
-function modelHierarchy(ancestors: Readonly<Record<string, readonly string[]>>): ReadonlySet<string> {
-  const cached = modelHierarchyByAncestors.get(ancestors);
+function modelHierarchy(
+  ancestors: Readonly<Record<string, readonly string[]>>,
+  runScope: CallContext["runScope"],
+): ReadonlySet<string> {
+  const cached = modelHierarchyByAncestors.get(runScope, ancestors);
   if (cached !== undefined) return cached;
   const members = new Set<string>(ACTIVE_RECORD_QUERY_INTERFACE.modelBaseClasses);
   for (const name of Object.keys(ancestors)) {
@@ -88,7 +92,7 @@ function modelHierarchy(ancestors: Readonly<Record<string, readonly string[]>>):
     // `ActiveRecord::Base` stays whole: its last segment would claim every `Foo::Base`.
     if (!ACTIVE_RECORD_QUERY_INTERFACE.modelBaseClasses.has(name)) names.add(lastConstantSegment(name));
   }
-  modelHierarchyByAncestors.set(ancestors, names);
+  modelHierarchyByAncestors.set(runScope, ancestors, names);
   return names;
 }
 
@@ -144,7 +148,7 @@ export function railsReachableOverrides(member: string, ctx: CallContext): strin
   if (!RAILS_UNTYPED_RECEIVER_MEMBERS.has(member) || !railsVocabularyActive(ctx)) return null;
   const ancestors = ctx.classAncestors;
   if (ancestors === undefined) return null;
-  const hierarchy = modelHierarchy(ancestors);
+  const hierarchy = modelHierarchy(ancestors, ctx.runScope);
   const open = reachesUnreadMixin(hierarchy, ctx);
   const reachable = instanceNamesakes(member, ctx).filter(
     ({ owner }) =>

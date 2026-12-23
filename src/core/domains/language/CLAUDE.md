@@ -366,10 +366,11 @@
   identity only moved the problem, because `absorb` and `seal` mutate those
   objects in place. A context built outside a codegraph run carries no scope and
   falls under `DETACHED_RESOLVE_RUN_SCOPE`: the entry lives as long as the memo.
-  `tests/core/domains/language/run-scoped-cache-keys.test.ts` fails on a
-  table-keyed or bare-object-keyed map under `domains/language`, and the fix is
-  this class, never a guard exception. The `runScope` lifetime itself is owned
-  by `../trajectory/codegraph/CLAUDE.md`.
+  `tests/core/domains/language/run-scoped-cache-keys.test.ts` fails on a map
+  keyed by a table, a bare object or a run map (`Readonly<Record<string, …>>`)
+  under `domains/language`, and the fix is this class, never a guard exception.
+  The `runScope` lifetime itself is owned by
+  `../trajectory/codegraph/CLAUDE.md`.
 - **`TSProgramCache` lives on `TSCallResolver`, refreshed by an mtime re-stat
   per `acquire`; `reset()` has NO caller in `src`.** Why: auditing for a
   run-boundary discard finds nothing and invites a spurious `reset()`.

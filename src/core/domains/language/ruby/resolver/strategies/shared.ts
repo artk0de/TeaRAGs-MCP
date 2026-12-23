@@ -22,6 +22,7 @@ import {
 } from "../../../../../contracts/types/codegraph.js";
 import {
   nearestScopedTypeName,
+  RunScopedMemo,
   splitReceiverHops,
   stripCallArgs,
   type LexicalScopeTypePorts,
@@ -189,14 +190,14 @@ export function receiverChainTailMember(receiver: string): string | null {
  * answer may live one level down — an override a rescued error's subclasses
  * declare, an attachment declared on a subtype of the class a caller typed.
  * Names are the ancestry record's own spelling (the raw source text), and the
- * index is built once per ancestry record.
+ * index is built once per run.
  */
-const SUBTYPES_BY_ANCESTRY = new WeakMap<Readonly<Record<string, readonly string[]>>, Map<string, string[]>>();
+const SUBTYPES_BY_ANCESTRY = new RunScopedMemo<Readonly<Record<string, readonly string[]>>, Map<string, string[]>>();
 
 export function projectSubtypesOf(name: string, ctx: CallContext): readonly string[] {
   const ancestry = ctx.classAncestors;
   if (ancestry === undefined) return [];
-  let index = SUBTYPES_BY_ANCESTRY.get(ancestry);
+  let index = SUBTYPES_BY_ANCESTRY.get(ctx.runScope, ancestry);
   if (index === undefined) {
     index = new Map();
     for (const klass of Object.keys(ancestry)) {
@@ -209,7 +210,7 @@ export function projectSubtypesOf(name: string, ctx: CallContext): readonly stri
         else below.push(klass);
       }
     }
-    SUBTYPES_BY_ANCESTRY.set(ancestry, index);
+    SUBTYPES_BY_ANCESTRY.set(ctx.runScope, ancestry, index);
   }
   return index.get(lastConstantSegment(name)) ?? [];
 }

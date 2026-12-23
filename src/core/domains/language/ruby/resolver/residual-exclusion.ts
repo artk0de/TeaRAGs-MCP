@@ -6,6 +6,7 @@
 import type { GlobalSymbolTable } from "../../../../contracts/types/codegraph-symbols.js";
 import type { CallContext, CallRef, ResidualExclusionRule } from "../../../../contracts/types/codegraph.js";
 import type { RubyTypeRef } from "../../../../contracts/types/language.js";
+import { RunScopedMemo } from "../../kernel/index.js";
 import { RAILS_RESIDUAL_FRAMEWORK_MEMBERS } from "../dsl/index.js";
 import { camelizeModelName } from "../walker/association-types.js";
 import {
@@ -35,9 +36,9 @@ const AR_TIMESTAMP_COLUMNS: ReadonlySet<string> = new Set(["created_at", "update
  */
 type TailShape = "relation" | "attachment" | "external" | "mixed";
 
-const tailShapesByTable = new WeakMap<
+const tailShapesMemo = new RunScopedMemo<
   GlobalSymbolTable,
-  WeakMap<Readonly<Record<string, RubyTypeRef>>, Map<string, TailShape>>
+  { returns: Readonly<Record<string, RubyTypeRef>>; shapes: Map<string, TailShape> }
 >();
 
 /** No Ruby declaration carries the class's last segment — `File`, a gem's `Quickbooks::Model::Payment`. */
@@ -57,24 +58,17 @@ function agree(seen: TailShape | undefined, shape: TailShape): TailShape {
   return seen === "external" ? shape : "mixed";
 }
 
-/** Method short name → the shape all its return facts agree on; built once per run map. */
-function tailShapes(
-  returns: Readonly<Record<string, RubyTypeRef>>,
-  symbolTable: GlobalSymbolTable,
-): Map<string, TailShape> {
-  let byReturns = tailShapesByTable.get(symbolTable);
-  if (byReturns === undefined) {
-    byReturns = new WeakMap();
-    tailShapesByTable.set(symbolTable, byReturns);
-  }
-  const cached = byReturns.get(returns);
-  if (cached !== undefined) return cached;
+/** Method short name → the shape all its return facts agree on; built once per run. */
+function tailShapes(returns: Readonly<Record<string, RubyTypeRef>>, ctx: CallContext): Map<string, TailShape> {
+  const { runScope, symbolTable } = ctx;
+  const cached = tailShapesMemo.get(runScope, symbolTable);
+  if (cached?.returns === returns) return cached.shapes;
   const shapes = new Map<string, TailShape>();
   for (const [key, type] of Object.entries(returns)) {
     const short = key.slice(Math.max(key.lastIndexOf("#"), key.lastIndexOf(".")) + 1);
     shapes.set(short, agree(shapes.get(short), shapeOf(type, symbolTable)));
   }
-  byReturns.set(returns, shapes);
+  tailShapesMemo.set(runScope, symbolTable, { returns, shapes });
   return shapes;
 }
 
@@ -105,7 +99,7 @@ function isFrameworkMember(call: CallRef, receiver: string, ctx: CallContext): b
   if (relationMember && receiverLooksLikeArRelationChain(receiver)) return true;
   const tail = RECEIVER_TAIL.exec(receiver)?.[1];
   if (tail === undefined || ctx.structuredReturnTypes === undefined) return false;
-  const shape = tailShapes(ctx.structuredReturnTypes, ctx.symbolTable).get(tail);
+  const shape = tailShapes(ctx.structuredReturnTypes, ctx).get(tail);
   return (relationMember && shape === "relation") || (attachmentMember && shape === "attachment");
 }
 

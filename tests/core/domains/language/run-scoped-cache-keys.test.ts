@@ -13,7 +13,7 @@
  *
  * The run's identity is now explicit — `CallContext.runScope` — and caches go
  * through `RunScopedMemo` (`kernel/run-scoped-memo.ts`). This scan forbids the
- * two identity-keyed declarations that bypass it.
+ * identity-keyed declarations that bypass it.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -22,8 +22,13 @@ import { describe, expect, it } from "vitest";
 
 const LANGUAGE_ROOT = "src/core/domains/language";
 
-/** A Map / WeakMap / Set / WeakSet whose KEY type is the symbol table or a bare `object`. */
-const IDENTITY_KEYED_CACHE = /\b(?:WeakMap|Map|WeakSet|Set)<\s*(?:GlobalSymbolTable|object)\b/;
+/**
+ * A Map / WeakMap / Set / WeakSet whose KEY type is the symbol table, a bare
+ * `object` or a run map (`Readonly<Record<string, …>>`). Global, and read over
+ * the whole file: prettier breaks a long key type onto its own line.
+ */
+const IDENTITY_KEYED_CACHE =
+  /\b(?:WeakMap|Map|WeakSet|Set)<\s*(?:(?:GlobalSymbolTable|object)\b|Readonly<\s*Record<\s*string\b)/g;
 
 function sourceFiles(dir: string): string[] {
   const out: string[] = [];
@@ -37,21 +42,23 @@ function sourceFiles(dir: string): string[] {
 
 describe("domains/language caches are keyed by run scope, not by object identity", () => {
   it("recognises the forbidden shapes (the scan cannot pass on a broken pattern)", () => {
-    expect(IDENTITY_KEYED_CACHE.test("new WeakMap<GlobalSymbolTable, Memo>()")).toBe(true);
-    expect(IDENTITY_KEYED_CACHE.test("new WeakMap<object, Memo>()")).toBe(true);
-    expect(IDENTITY_KEYED_CACHE.test("new Map< GlobalSymbolTable, Memo>()")).toBe(true);
-    expect(IDENTITY_KEYED_CACHE.test("new WeakMap<ResolveRunScope, WeakMap<K, V>>()")).toBe(false);
-    expect(IDENTITY_KEYED_CACHE.test("new WeakMap<objectLike, V>()")).toBe(false);
+    const recognised = (source: string): boolean => source.search(IDENTITY_KEYED_CACHE) !== -1;
+    expect(recognised("new WeakMap<GlobalSymbolTable, Memo>()")).toBe(true);
+    expect(recognised("new WeakMap<object, Memo>()")).toBe(true);
+    expect(recognised("new Map< GlobalSymbolTable, Memo>()")).toBe(true);
+    expect(recognised("new WeakMap<\n  GlobalSymbolTable,\n  Memo\n>()")).toBe(true);
+    expect(recognised("new WeakMap<Readonly<Record<string, readonly string[]>>, Memo>()")).toBe(true);
+    expect(recognised("new WeakMap<ResolveRunScope, WeakMap<K, V>>()")).toBe(false);
+    expect(recognised("new WeakMap<objectLike, V>()")).toBe(false);
   });
 
-  it("finds no GlobalSymbolTable- or object-keyed cache under domains/language", () => {
+  it("finds no cache keyed by the symbol table, a bare object or a run map under domains/language", () => {
     const offenders: string[] = [];
     for (const file of sourceFiles(LANGUAGE_ROOT)) {
-      readFileSync(file, "utf8")
-        .split("\n")
-        .forEach((line, index) => {
-          if (IDENTITY_KEYED_CACHE.test(line)) offenders.push(`${file}:${index + 1}: ${line.trim()}`);
-        });
+      const source = readFileSync(file, "utf8");
+      for (const match of source.matchAll(IDENTITY_KEYED_CACHE)) {
+        offenders.push(`${file}:${source.slice(0, match.index).split("\n").length}: ${match[0]}`);
+      }
     }
     expect(offenders).toEqual([]);
   });
