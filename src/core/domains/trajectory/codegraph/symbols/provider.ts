@@ -1082,6 +1082,7 @@ export class CodegraphEnrichmentProvider implements EnrichmentProvider {
       this.buildIdentifierRows(extraction),
       buildTypeDeclarationRows(extraction),
       buildFieldAccessRows(extraction),
+      extraction.envVariableReads ?? [],
     );
   };
 

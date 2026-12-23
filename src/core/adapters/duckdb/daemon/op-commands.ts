@@ -309,6 +309,9 @@ const DAEMON_OP_COMMAND_DEFINITIONS: DaemonOpCommandDefinitions = {
   replaceTypeDeclarationsBulk: write(async (graphDb, p) => graphDb.replaceTypeDeclarationsBulk(p.entries)),
   // bd tea-rags-mcp-zy6hx — the per-file field-access edges.
   replaceFieldAccessesBulk: write(async (graphDb, p) => graphDb.replaceFieldAccessesBulk(p.entries)),
+  // bd tea-rags-mcp-rgogz — the per-file env variable reads and the sample names.
+  replaceEnvVariableReadsBulk: write(async (graphDb, p) => graphDb.replaceEnvVariableReadsBulk(p.entries)),
+  replaceEnvSampleNames: write(async (graphDb, p) => graphDb.replaceEnvSampleNames(p.rows)),
 
   // ── full-proxy reads (the daemon owns the sole DuckDB connection, so
   //    every read routes through its own RW connection) ──
@@ -410,6 +413,10 @@ const DAEMON_OP_COMMAND_DEFINITIONS: DaemonOpCommandDefinitions = {
   // Field-access edges per method / per file (bd tea-rags-mcp-zy6hx).
   readFieldAccessesBySymbols: read(async (graphDb, p) => graphDb.readFieldAccessesBySymbols(p.symbolIds)),
   readFieldAccessesByFiles: read(async (graphDb, p) => graphDb.readFieldAccessesByFiles(p.relPaths)),
+  // Env variable reads, their coverage and the sample names (bd tea-rags-mcp-rgogz).
+  listEnvVariableReads: read(async (graphDb) => graphDb.listEnvVariableReads()),
+  getEnvVariableReadCoverage: read(async (graphDb) => graphDb.getEnvVariableReadCoverage()),
+  listEnvSampleNames: read(async (graphDb) => graphDb.listEnvSampleNames()),
   // Doc references (bd tea-rags-mcp-kv08a). Plain JSON rows; an absent meta row
   // crosses the wire as null, which the proxy reads back as undefined.
   storedDocReferenceFiles: read(async (graphDb) => graphDb.storedDocReferenceFiles()),

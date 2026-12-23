@@ -63,7 +63,10 @@ export const capability: LanguageCapability = {
   // the one project class answering both (`FluentBitSet`, an exact edge at
   // confidence 1). On commons-lang 17 such edges leave.
   // Recompute: `--force-enrichments codegraph --languages java`.
-  versions: { chunking: 1, walker: 5, codegraphSchema: 2 },
+  // walker 6 (bd tea-rags-mcp-rgogz): the walk publishes `envVariableReads`; a
+  // walker-5 index holds no env read of a java file.
+  // Recompute: `--force-enrichments codegraph --languages java`.
+  versions: { chunking: 1, walker: 6, codegraphSchema: 2 },
   // Google Java Style / Oracle conventions: classes and interfaces
   // UpperCamelCase, methods / parameters / locals / non-constant fields
   // lowerCamelCase, `static final` constants CONSTANT_CASE. A package name is

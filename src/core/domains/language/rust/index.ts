@@ -73,7 +73,13 @@ import { RUST_DECLARED_TEST_FILES } from "./declared-test-files.js";
 import { fileIsInlineTestOnly, isInlineTestNode } from "./inline-tests.js";
 import { rustKernel } from "./kernel.js";
 import { RustCallResolver } from "./resolver/index.js";
-import { extractFromRustFile, RUST_EXTRACTION_PASSES, rustNameOf, type RustExtractInput } from "./walker/index.js";
+import {
+  extractFromRustFile,
+  isChildProcessEnvironmentWrite,
+  RUST_EXTRACTION_PASSES,
+  rustNameOf,
+  type RustExtractInput,
+} from "./walker/index.js";
 
 /**
  * Chunk-boundary config for Rust — mirrors the chunker slice of the legacy
@@ -168,6 +174,7 @@ export class RustLanguage implements LanguageProvider {
     nameOf: (node) => rustNameOf(node),
     // Facet passes folded in after the monolith — see ./walker/passes.ts.
     passes: RUST_EXTRACTION_PASSES,
+    envVariableAccessVeto: isChildProcessEnvironmentWrite,
     // `#[cfg(test)]` items, `#[test]`-family fns and `#![cfg(test)]` files stay out of the graph.
     inlineTests: { isInlineTestNode, fileIsInlineTestOnly },
   });

@@ -61,7 +61,13 @@ import { resolveRubyInstantiationSite } from "./instantiation-site-lookup.js";
 import { rubyKernel } from "./kernel.js";
 import { RubyCallResolver } from "./resolver/index.js";
 import { RAILS_SCHEMA_COLUMN_ACCESSORS } from "./schema/index.js";
-import { extractFromRubyFile, rbNameOf, RUBY_EXTRACTION_PASSES, type RubyExtractInput } from "./walker/index.js";
+import {
+  extractFromRubyFile,
+  isRackEnvironmentAccess,
+  rbNameOf,
+  RUBY_EXTRACTION_PASSES,
+  type RubyExtractInput,
+} from "./walker/index.js";
 
 /**
  * Chunk-boundary config for Ruby — mirrors the chunker slice of the legacy
@@ -133,6 +139,7 @@ export class RubyLanguage implements LanguageProvider {
     // are gated to the gems THIS project declares. undefined -> FULL catalogue.
     nameOf: (node, declaredDependencies) => rbNameOf(node, catalogueFor(declaredDependencies)),
     passes: RUBY_EXTRACTION_PASSES,
+    envVariableAccessVeto: isRackEnvironmentAccess,
   });
   readonly resolver: LanguageSymbolResolver;
   /**

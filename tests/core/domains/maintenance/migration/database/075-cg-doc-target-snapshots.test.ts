@@ -58,7 +58,7 @@ describe("075 creates cg_doc_target_snapshots", () => {
 
     const outcome = await runMigrations(db, DATABASE_MIGRATIONS);
 
-    expect(outcome.applied).toEqual([MIGRATION]);
+    expect(outcome.applied).toEqual([MIGRATION, "076-cg-env-variables.sql"]);
     expect(await columns()).toEqual([
       { column_name: "hash", data_type: "VARCHAR" },
       { column_name: "lines", data_type: "VARCHAR[]" },

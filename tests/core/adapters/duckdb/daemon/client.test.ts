@@ -1079,6 +1079,42 @@ describe("DaemonGraphDbClient — type-name rows op (bd tea-rags-mcp-vi0wx)", ()
   });
 });
 
+describe("DaemonGraphDbClient — env variable ops (bd tea-rags-mcp-rgogz)", () => {
+  it("proxies both writes and the three reads through the daemon socket", async () => {
+    dir = mkdtempSync(join(tmpdir(), "cgc-"));
+    const socketPath = join(dir, "d.sock");
+    const row = { name: "APP_PORT", isAlias: false, line: 4, expression: "process.env.APP_PORT" };
+    const sampleRows = [{ relPath: ".env.example", name: "APP_PORT" }];
+    const answers: Record<string, unknown> = {
+      listEnvVariableReads: [{ relPath: "src/port.ts", ...row }],
+      listEnvSampleNames: sampleRows,
+      getEnvVariableReadCoverage: { trackedFiles: 2, coveredFiles: 1 },
+    };
+    const seen: DaemonRequest[] = [];
+    await echoServer(socketPath, (r) => {
+      seen.push(r);
+      return answers[r.op] ?? null;
+    });
+
+    const client = new DaemonGraphDbClient(socketPath, fixturePhysicalCollectionName("code_x_v1"));
+    await client.init();
+    const entries = [{ relPath: "src/port.ts", rows: [row] }];
+    await client.replaceEnvVariableReadsBulk(entries);
+    await client.replaceEnvSampleNames(sampleRows);
+    const reads = await client.listEnvVariableReads();
+    const names = await client.listEnvSampleNames();
+    const coverage = await client.getEnvVariableReadCoverage();
+    await client.close();
+
+    const params = (op: string) => seen.find((r) => r.op === op)?.params;
+    expect(params("replaceEnvVariableReadsBulk")).toEqual({ collection: "code_x_v1", entries });
+    expect(params("replaceEnvSampleNames")).toEqual({ collection: "code_x_v1", rows: sampleRows });
+    expect(reads).toEqual(answers.listEnvVariableReads);
+    expect(names).toEqual(answers.listEnvSampleNames);
+    expect(coverage).toEqual(answers.getEnvVariableReadCoverage);
+  });
+});
+
 describe("DaemonGraphDbClient — cg_symbols_edges_field ops (bd tea-rags-mcp-zy6hx)", () => {
   it("proxies the field-access write and both reads through the daemon socket", async () => {
     dir = mkdtempSync(join(tmpdir(), "cgc-"));

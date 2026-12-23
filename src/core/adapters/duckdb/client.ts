@@ -31,6 +31,7 @@
  * | `DuckDbTypeNameStore`        | `CodegraphIdentifierStore` slice | type-level `cg_symbols` rows + their ancestors  |
  * | `DuckDbOntologyReportStore`  | `CodegraphOntologyReportStore`   | `cg_identifiers` ontology audit reads           |
  * | `DuckDbFieldAccessStore`     | `CodegraphFieldAccessStore`      | `cg_symbols_edges_field` (field-access edges)   |
+ * | `DuckDbEnvVariableStore`     | `CodegraphEnvVariableStore`      | `cg_env_*` (env variable reads, sample names)   |
  * | `DuckDbResidualEdgeStore`    | `CodegraphResidualEdgeStore`     | residual call sites + model method edges        |
  * | `DuckDbResidualCalibrationStore` | `CodegraphResidualCalibrationStore` | per-repo Kev accept thresholds       |
  * | `DuckDbDocReferenceStore`    | `CodegraphDocReferenceStore`     | `cg_doc_files` / `_edges` / `_broken` / `_meta` |
@@ -73,6 +74,9 @@ import type {
   DocTargetHashRow,
   DocTargetSnapshot,
   EdgeKindCount,
+  EnvSampleNameRow,
+  EnvVariableReadCoverage,
+  EnvVariableReadReplaceEntry,
   FieldAccessReplaceEntry,
   FileDependencyGraph,
   FileGraphMetrics,
@@ -123,6 +127,7 @@ import type {
   ResolveRunStatsRow,
   ScopedCalleeTarget,
   StaticSiteSampleRow,
+  StoredEnvVariableRead,
   StoredFieldAccessRow,
   SymbolChunkIdJoinEntry,
   SymbolChunkLocation,
@@ -141,6 +146,7 @@ import type {
   UnlinkedDocRow,
 } from "../../contracts/types/codegraph.js";
 import { DuckDbDocReferenceStore } from "./doc-reference-store.js";
+import { DuckDbEnvVariableStore } from "./env-variable-store.js";
 import { DuckDbFieldAccessStore } from "./field-access-store.js";
 import { DuckDbFileGraphStore } from "./file-graph-store.js";
 import { DuckDbFileMetricsReader } from "./file-metrics-reader.js";
@@ -190,6 +196,7 @@ export class DuckDbGraphClient implements GraphDbClient {
   private readonly ontology: DuckDbOntologyReportStore;
   private readonly typeNames: DuckDbTypeNameStore;
   private readonly fieldAccesses: DuckDbFieldAccessStore;
+  private readonly envVariables: DuckDbEnvVariableStore;
   private readonly residualEdges: DuckDbResidualEdgeStore;
   private readonly residualCalibration: DuckDbResidualCalibrationStore;
   private readonly docReferences: DuckDbDocReferenceStore;
@@ -212,6 +219,7 @@ export class DuckDbGraphClient implements GraphDbClient {
     this.ontology = new DuckDbOntologyReportStore(this.session);
     this.typeNames = new DuckDbTypeNameStore(this.session);
     this.fieldAccesses = new DuckDbFieldAccessStore(this.session);
+    this.envVariables = new DuckDbEnvVariableStore(this.session);
     this.residualEdges = new DuckDbResidualEdgeStore(this.session, this.maintenance);
     this.residualCalibration = new DuckDbResidualCalibrationStore(this.session);
     this.docReferences = new DuckDbDocReferenceStore(this.session);
@@ -406,6 +414,28 @@ export class DuckDbGraphClient implements GraphDbClient {
 
   async readFieldAccessesByFiles(relPaths: readonly RelPath[]): Promise<StoredFieldAccessRow[]> {
     return this.fieldAccesses.readFieldAccessesByFiles(relPaths);
+  }
+
+  // ── Env variables ──
+
+  async replaceEnvVariableReadsBulk(entries: readonly EnvVariableReadReplaceEntry[]): Promise<void> {
+    return this.envVariables.replaceEnvVariableReadsBulk(entries);
+  }
+
+  async listEnvVariableReads(): Promise<StoredEnvVariableRead[]> {
+    return this.envVariables.listEnvVariableReads();
+  }
+
+  async getEnvVariableReadCoverage(): Promise<EnvVariableReadCoverage> {
+    return this.envVariables.getEnvVariableReadCoverage();
+  }
+
+  async replaceEnvSampleNames(rows: readonly EnvSampleNameRow[]): Promise<void> {
+    return this.envVariables.replaceEnvSampleNames(rows);
+  }
+
+  async listEnvSampleNames(): Promise<EnvSampleNameRow[]> {
+    return this.envVariables.listEnvSampleNames();
   }
 
   // ── Identifier declarations (naming lexicon) ──

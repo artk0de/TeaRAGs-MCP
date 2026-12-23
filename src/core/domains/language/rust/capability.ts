@@ -203,7 +203,10 @@ export const capability: LanguageCapability = {
   //   constructor arms agree, and `*self` in an impl, and keeps the head of a
   //   declared return whose arguments it cannot spell or are the fn's own
   //   generics (`-> Res<(u8, u8)>`, `fn map<U>(..) -> Res<U>`).
-  versions: { chunking: 5, walker: 12, codegraphSchema: 2 },
+  // walker 13 (bd tea-rags-mcp-rgogz): the walk publishes `envVariableReads`; a
+  // walker-12 index holds no env read of a rust file.
+  // Recompute: `--force-enrichments codegraph --languages rust`.
+  versions: { chunking: 5, walker: 13, codegraphSchema: 2 },
   // Rust API Guidelines (RFC 430): types and traits UpperCamelCase, modules,
   // functions, methods, locals and fields snake_case, `const` / `static`
   // SCREAMING_SNAKE_CASE.

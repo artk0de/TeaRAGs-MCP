@@ -30,6 +30,8 @@
 
 import type {
   BulkSymbolUpsertEntry,
+  EnvVariableReadFact,
+  EnvVariableReadReplaceEntry,
   FieldAccessReplaceEntry,
   FieldAccessRow,
   GraphDbClient,
@@ -52,8 +54,9 @@ export type GraphDbResolver = (physicalCollectionName?: PhysicalCollectionName) 
 /**
  * One buffered file: its symbol defs and, when the caller built them, its
  * `cg_identifiers` rows (bd tea-rags-mcp-4p3sb.9), `cg_type_declarations`
- * rows (bd tea-rags-mcp-vi0wx) and `cg_symbols_edges_field` rows (bd
- * tea-rags-mcp-zy6hx). `undefined` means "this caller does not write them" and
+ * rows (bd tea-rags-mcp-vi0wx), `cg_symbols_edges_field` rows (bd
+ * tea-rags-mcp-zy6hx) and `cg_env_variable_reads` rows (bd
+ * tea-rags-mcp-rgogz). `undefined` means "this caller does not write them" and
  * leaves the file's rows alone; `[]` means "the file declares nothing" and
  * clears them.
  */
@@ -61,6 +64,7 @@ interface SymbolNodeFlushEntry extends BulkSymbolUpsertEntry {
   identifiers?: IdentifierRow[];
   typeDeclarations?: TypeDeclarationRow[];
   fieldAccesses?: FieldAccessRow[];
+  envVariableReads?: readonly EnvVariableReadFact[];
 }
 
 export class SymbolNodeFlushQueue {
@@ -90,8 +94,9 @@ export class SymbolNodeFlushQueue {
    * share. Appends to the per-collection buffer and enqueues a flush at the
    * cadence. Order-independent: `upsertSymbolsBulk` is last-wins per relPath.
    * `identifiers` rides the same entry into `replaceIdentifiersBulk`, and
-   * `typeDeclarations` into `replaceTypeDeclarationsBulk` and `fieldAccesses`
-   * into `replaceFieldAccessesBulk`, also last-wins per relPath.
+   * `typeDeclarations` into `replaceTypeDeclarationsBulk`, `fieldAccesses` into
+   * `replaceFieldAccessesBulk` and `envVariableReads` into
+   * `replaceEnvVariableReadsBulk`, also last-wins per relPath.
    */
   buffer(
     relPath: BulkSymbolUpsertEntry["relPath"],
@@ -101,6 +106,7 @@ export class SymbolNodeFlushQueue {
     identifiers?: IdentifierRow[],
     typeDeclarations?: TypeDeclarationRow[],
     fieldAccesses?: FieldAccessRow[],
+    envVariableReads?: readonly EnvVariableReadFact[],
   ): void {
     const buf = this.pending.get(key) ?? [];
     buf.push({
@@ -109,6 +115,7 @@ export class SymbolNodeFlushQueue {
       ...(identifiers === undefined ? {} : { identifiers }),
       ...(typeDeclarations === undefined ? {} : { typeDeclarations }),
       ...(fieldAccesses === undefined ? {} : { fieldAccesses }),
+      ...(envVariableReads === undefined ? {} : { envVariableReads }),
     });
     this.pending.set(key, buf);
     if (buf.length >= this.flushFiles) this.chainFlush(buf.splice(0, buf.length), key, physicalCollectionName);
@@ -210,10 +217,11 @@ export class SymbolNodeFlushQueue {
    * batch's identifier rows through `replaceIdentifiersBulk` for every file
    * buffered WITH identifiers — an empty list included, so a file that lost its
    * declarations is cleared — then the type-declaration rows through
-   * `replaceTypeDeclarationsBulk` and the field-access rows through
-   * `replaceFieldAccessesBulk` under the same rule. Records the flushed relPaths per collection
-   * (once-per-file invariant + honest cumulative count) and emits a DEBUG-gated
-   * flush log.
+   * `replaceTypeDeclarationsBulk`, the field-access rows through
+   * `replaceFieldAccessesBulk` and the env variable reads through
+   * `replaceEnvVariableReadsBulk` under the same rule. Records the flushed
+   * relPaths per collection (once-per-file invariant + honest cumulative count)
+   * and emits a DEBUG-gated flush log.
    */
   private async flushBatch(
     batch: SymbolNodeFlushEntry[],
@@ -240,6 +248,13 @@ export class SymbolNodeFlushQueue {
       if (e.fieldAccesses !== undefined) fieldAccessEntries.push({ relPath: e.relPath, rows: e.fieldAccesses });
     }
     if (fieldAccessEntries.length > 0) await graphDb.replaceFieldAccessesBulk(fieldAccessEntries);
+    const envVariableReadEntries: EnvVariableReadReplaceEntry[] = [];
+    for (const e of batch) {
+      if (e.envVariableReads !== undefined) {
+        envVariableReadEntries.push({ relPath: e.relPath, rows: e.envVariableReads });
+      }
+    }
+    if (envVariableReadEntries.length > 0) await graphDb.replaceEnvVariableReadsBulk(envVariableReadEntries);
     const flushed = this.flushedFiles.get(key) ?? new Set<string>();
     for (const e of batch) flushed.add(e.relPath);
     this.flushedFiles.set(key, flushed);

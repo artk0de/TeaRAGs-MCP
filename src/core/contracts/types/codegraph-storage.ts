@@ -13,6 +13,7 @@
 
 import type { RustcDriverStatusRecord } from "../rustc-driver-status.js";
 import type {
+  EnvVariableReadFact,
   FieldAccessKind,
   FieldAccessOwnerKind,
   IdentifierBoundCallee,
@@ -203,6 +204,36 @@ export interface FieldAccessRow {
   accessCount: number;
   /** The smallest 1-based line among them. */
   firstLine: number;
+}
+
+/** One file's env variable reads, as consumed by `GraphDbClient.replaceEnvVariableReadsBulk` (bd tea-rags-mcp-rgogz). */
+export interface EnvVariableReadReplaceEntry {
+  relPath: RelPath;
+  rows: readonly EnvVariableReadFact[];
+}
+
+/** An env variable read with the file it was written for. */
+export interface StoredEnvVariableRead extends EnvVariableReadFact {
+  readonly relPath: RelPath;
+}
+
+/**
+ * How much of the graph had its env variable reads collected. A file walked
+ * before the feature existed is tracked but not covered, so
+ * `coveredFiles < trackedFiles` means the read inventory is incomplete and an
+ * absent name is not evidence that the code does not read it.
+ */
+export interface EnvVariableReadCoverage {
+  /** Files the graph holds (`cg_symbols_files`). */
+  readonly trackedFiles: number;
+  /** Tracked files whose reads were collected, a file with none included. */
+  readonly coveredFiles: number;
+}
+
+/** One name an env sample file (`.env.example`) declares. */
+export interface EnvSampleNameRow {
+  relPath: RelPath;
+  name: string;
 }
 
 /** One file's field-access rows, as consumed by `GraphDbClient.replaceFieldAccessesBulk`. */
@@ -1738,6 +1769,27 @@ export interface CodegraphIdentifierStore {
 }
 
 /**
+ * Env variable reads (`cg_env_variable_reads`) and the names env sample files
+ * declare (`cg_env_sample_names`), bd tea-rags-mcp-rgogz. Part of
+ * {@link GraphDbClient}.
+ */
+export interface CodegraphEnvVariableStore {
+  /**
+   * Per-file replace, the {@link CodegraphFieldAccessStore.replaceFieldAccessesBulk}
+   * contract. Every file an entry names counts as covered from then on.
+   */
+  replaceEnvVariableReadsBulk: (entries: readonly EnvVariableReadReplaceEntry[]) => Promise<void>;
+  /** Every stored read, ordered by name, file, line. */
+  listEnvVariableReads: () => Promise<StoredEnvVariableRead[]>;
+  /** Whether {@link listEnvVariableReads} speaks for every file the graph holds. */
+  getEnvVariableReadCoverage: () => Promise<EnvVariableReadCoverage>;
+  /** Make `cg_env_sample_names` EQUAL `rows`. */
+  replaceEnvSampleNames: (rows: readonly EnvSampleNameRow[]) => Promise<void>;
+  /** Every stored sample name, ordered by name, file. */
+  listEnvSampleNames: () => Promise<EnvSampleNameRow[]>;
+}
+
+/**
  * Field-access edges (`cg_symbols_edges_field`, bd tea-rags-mcp-zy6hx): which
  * method reads or writes which field. Part of {@link GraphDbClient}.
  */
@@ -2159,6 +2211,7 @@ export interface GraphDbClient
     CodegraphResidualEdgeStore,
     CodegraphResidualCalibrationStore,
     CodegraphIdentifierStore,
+    CodegraphEnvVariableStore,
     CodegraphFieldAccessStore,
     CodegraphOntologyReportStore,
     CodegraphTemporalStore,

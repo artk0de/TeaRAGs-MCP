@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { DuckDbDocReferenceStore } from "../../../../src/core/adapters/duckdb/doc-reference-store.js";
+import { DuckDbEnvVariableStore } from "../../../../src/core/adapters/duckdb/env-variable-store.js";
 import { DuckDbFieldAccessStore } from "../../../../src/core/adapters/duckdb/field-access-store.js";
 import { DuckDbFileGraphStore } from "../../../../src/core/adapters/duckdb/file-graph-store.js";
 import { DuckDbFileMetricsReader } from "../../../../src/core/adapters/duckdb/file-metrics-reader.js";
@@ -34,6 +35,7 @@ import { DuckDbTemporalSymbolCommitStore } from "../../../../src/core/adapters/d
 import { DuckDbTypeNameStore } from "../../../../src/core/adapters/duckdb/type-name-store.js";
 import type {
   CodegraphDocReferenceStore,
+  CodegraphEnvVariableStore,
   CodegraphFieldAccessStore,
   CodegraphGraphAnalyticsStore,
   CodegraphGraphReadStore,
@@ -83,6 +85,7 @@ describe("DuckDB stores answer the codegraph storage sub-interfaces", () => {
         "replaceTypeDeclarationsBulk" | "readTypeNameRows"
       >,
       ontology: new DuckDbOntologyReportStore(session) satisfies CodegraphOntologyReportStore,
+      envVariables: new DuckDbEnvVariableStore(session) satisfies CodegraphEnvVariableStore,
       fieldAccesses: new DuckDbFieldAccessStore(session) satisfies CodegraphFieldAccessStore,
       docReferences: new DuckDbDocReferenceStore(session) satisfies CodegraphDocReferenceStore,
       fileMetrics: new DuckDbFileMetricsReader(session) satisfies Pick<

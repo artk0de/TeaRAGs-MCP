@@ -497,8 +497,8 @@
   per-path existence memo on the same resolver — and the resolver instance, one
   per `repoRoot`, is what bounds both lifetimes, NOT `reset()`.
 
-- **An extraction pass never re-slices a native walker, and with no passes the
-  composed walker returns the monolith's own object.**
+- **An extraction pass never re-slices a native walker, and with no passes and
+  no env variable read the composed walker returns the monolith's own object.**
   `kernel/extraction-passes.ts` runs `<lang>/walker/walker.ts` first, then the
   language's `<LANG>_EXTRACTION_PASSES` (`<lang>/walker/passes.ts`, in array
   order), folding each pass's `Partial<FileExtraction>` in through
