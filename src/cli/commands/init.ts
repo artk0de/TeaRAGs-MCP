@@ -16,10 +16,12 @@ import type { Argv, CommandModule } from "yargs";
 import { resolveRegistryEnvCodeDefaults } from "../../bootstrap/config/index.js";
 import { buildEffectiveIndexEnvSnapshot } from "../../bootstrap/effective-index-env-snapshot.js";
 import {
+  buildGitChildProcessEnv,
   collectionHoldsCodegraphData,
   CollectionRegistry,
   ProjectConfigOps,
   resolveDomainEnvCodeDefaults,
+  resolveGitExecutable,
   type ProjectConfigInitDeps,
   type ProjectConfigInitResult,
 } from "../../core/api/index.js";
@@ -57,14 +59,22 @@ function nodeInitDeps(): ProjectConfigInitDeps {
     git: {
       isTracked: (root, rel) => {
         try {
-          execFileSync("git", ["ls-files", "--error-unmatch", "--", rel], { cwd: root, stdio: "ignore" });
+          execFileSync(resolveGitExecutable(), ["ls-files", "--error-unmatch", "--", rel], {
+            cwd: root,
+            env: buildGitChildProcessEnv(),
+            stdio: "ignore",
+          });
           return true;
         } catch {
           return false;
         }
       },
       mv: (root, from, to) => {
-        execFileSync("git", ["mv", "--", from, to], { cwd: root, stdio: "ignore" });
+        execFileSync(resolveGitExecutable(), ["mv", "--", from, to], {
+          cwd: root,
+          env: buildGitChildProcessEnv(),
+          stdio: "ignore",
+        });
       },
     },
   };
