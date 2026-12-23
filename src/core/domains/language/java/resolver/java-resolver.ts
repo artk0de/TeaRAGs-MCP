@@ -42,17 +42,18 @@ import type { SymbolResolutionStrategy } from "../../../../contracts/types/langu
 import { resolveImportFileEdges, resolveViaChain } from "../../kernel/index.js";
 import { JavaImportFileMapper } from "./java-import-file-mapper.js";
 import { javaDeclaredReceiverType } from "./java-receiver-type-ports.js";
+import { lookupJavaSymbols } from "./java-symbol-lookup.js";
 import {
   JavaEnclosingBareCallSymbolResolutionStrategy,
   JavaFieldTypeSymbolResolutionStrategy,
   JavaGlobalShortNameSymbolResolutionStrategy,
+  javaImportMatchesReceiver,
   JavaImportReceiverSymbolResolutionStrategy,
   JavaLocalBindingSymbolResolutionStrategy,
   JavaThisMemberSymbolResolutionStrategy,
   mapJavaImportToFile,
   type ResolverConfig,
 } from "./strategies/index.js";
-import { javaImportMatchesReceiver } from "./strategies/java-import-receiver.js";
 
 export { mapJavaImportToFile };
 
@@ -111,6 +112,6 @@ export class JavaCallResolver implements CallResolver {
     const declared = javaDeclaredReceiverType({ ...call, receiver }, ctx);
     if (declared === undefined) return false;
     const typeName = declared.replace(/<.*$/, "").replace(/\[\]$/, "").trim();
-    return typeName !== "" && ctx.symbolTable.lookup(typeName).length === 0;
+    return typeName !== "" && lookupJavaSymbols(ctx, typeName).length === 0;
   }
 }

@@ -24,7 +24,11 @@ export const capability: LanguageCapability = {
       receiver: new Set(["class", "interface", "enum", "function", "method"]),
     },
   },
-  versions: { chunking: 1, walker: 1, codegraphSchema: 2 },
+  // walker 2: bd tea-rags-mcp-329tb. A typed receiver's member is looked up in
+  // the JVM family only, so `repo.save()` no longer lands on (or is declined
+  // because of) another language's `Repo#save`; Java targets are kept.
+  // Recompute: `--force-enrichments codegraph --languages kotlin`.
+  versions: { chunking: 1, walker: 2, codegraphSchema: 2 },
   naming: {
     casing: {
       type: ["pascal"],

@@ -2,6 +2,7 @@ import { CONTINUE, resolved } from "../../../../../contracts/resolution.js";
 import type { CallContext, CallRef, SymbolResolutionTarget } from "../../../../../contracts/types/codegraph.js";
 import type { SymbolResolutionOutcome, SymbolResolutionStrategy } from "../../../../../contracts/types/language.js";
 import { DefaultSymbolIdComposer } from "../../../kernel/index.js";
+import { lookupObjcSymbols } from "../objc-symbol-lookup.js";
 
 /**
  * Same-class instance message. `[self foo]` and `[self foo:x]` inside an
@@ -39,7 +40,7 @@ function lookupSameFileInstanceMethod(member: string, ctx: CallContext): SymbolR
   const enclosing = ctx.callerScope[ctx.callerScope.length - 1];
   if (enclosing === undefined) return null;
   const fqName = COMPOSER.compose(enclosing, member, { methodKind: "instance" });
-  const hit = ctx.symbolTable.lookup(fqName).find((def) => def.relPath === ctx.callerFile);
+  const hit = lookupObjcSymbols(ctx, fqName).find((def) => def.relPath === ctx.callerFile);
   if (!hit) return null;
   return { targetRelPath: hit.relPath, targetSymbolId: hit.symbolId };
 }

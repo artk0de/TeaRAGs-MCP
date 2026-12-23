@@ -1,13 +1,13 @@
 import { CONTINUE, resolved } from "../../../../../contracts/resolution.js";
 import { pickSingleCandidate, type CallContext, type CallRef } from "../../../../../contracts/types/codegraph.js";
 import type { SymbolResolutionOutcome, SymbolResolutionStrategy } from "../../../../../contracts/types/language.js";
-import { capability } from "../../capability.js";
+import { lookupBashSymbolsByShortName } from "../bash-symbol-lookup.js";
 import { mapBashSourceToFile, type ResolverConfig } from "./shared.js";
 
 /**
  * Global short-name lookup for bare Bash function calls. Bash functions are
  * global within the sourced file set, so a bare call (`do_thing`) resolves by
- * short-name across every known file:
+ * short-name across every known Bash file (`bash-symbol-lookup.ts`):
  *
  *   - Unique match → resolve it (strict mode keeps the N=1 guarantee; legacy
  *     `first` mode takes any candidate via `pickSingleCandidate`).
@@ -26,9 +26,7 @@ export class BashGlobalShortNameSymbolResolutionStrategy implements SymbolResolu
   constructor(private readonly cfg: ResolverConfig) {}
 
   attempt(call: CallRef, ctx: CallContext): SymbolResolutionOutcome {
-    const fallback = ctx.symbolTable.lookupByShortName(call.member, {
-      kinds: capability.codegraph.symbolKindRoles.callee,
-    });
+    const fallback = lookupBashSymbolsByShortName(ctx, call.member, { role: "callee" });
     const unique = pickSingleCandidate(fallback, this.cfg.mode);
     if (unique) {
       return resolved({ targetRelPath: unique.relPath, targetSymbolId: unique.symbolId });
