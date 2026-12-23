@@ -181,7 +181,16 @@ describe("RecipeOps#findRecipe", () => {
     expect(several.recipes[0]).not.toHaveProperty("body");
   });
 
-  it("offers at most 3 possible recipes by default, with the tags of the area, most frequent first", async () => {
+  it("without a path offers at most 3 possible recipes by default", async () => {
+    declare("recipes", "recipes");
+    points.code_p__recipes = [0.75, 0.74, 0.73, 0.72].map((score, i) => stored(`r/${i + 1}.md`, score));
+
+    const answer = await ops().findRecipe({ project: "p", intent: "x" });
+
+    expect(answer.recipes.map(({ relativePath }) => relativePath)).toEqual(["r/1.md", "r/2.md", "r/3.md"]);
+  });
+
+  it("with a path lists the rules of its area, best first, whatever their score, with the area's tags", async () => {
     declare("recipes", "recipes");
     points.code_p__recipes = [
       stored("r/1.md", 0.75, { tags: ["http"] }),
@@ -194,22 +203,77 @@ describe("RecipeOps#findRecipe", () => {
     const answer = await ops().findRecipe({ project: "p", intent: "x", relativePath: "src/core/a.ts" });
 
     expect(answer.match).toBe("possible");
-    expect(answer.recipes.map(({ relativePath }) => relativePath)).toEqual(["r/1.md", "r/2.md", "r/3.md"]);
+    expect(answer.recipes.map(({ relativePath }) => relativePath)).toEqual(["r/1.md", "r/2.md", "r/3.md", "r/4.md"]);
     expect(answer.tags).toEqual(["http", "retry"]);
     expect(answer).not.toHaveProperty("calibrated");
   });
 
-  it("filters by area for a file and a directory, and names outOfArea only for a recipe that would have answered", async () => {
+  it("filters by area for a file and a directory, and names outOfArea only when the area holds no rule", async () => {
     declare("recipes", "recipes");
     const adapters = { paths: ["src/adapters/**"] };
     points.code_p__recipes = [stored("r/adapters.md", 0.9, adapters), stored("r/weak.md", 0.2)];
     const find = async (relativePath: string) => ops().findRecipe({ project: "p", intent: "x", relativePath });
 
     expect((await find("src/adapters/http")).match).toBe("confident");
-    expect(await find("src/cli/a.ts")).toMatchObject({ match: "none", recipes: [], reason: "outOfArea" });
+    expect(await find("src/cli/a.ts")).toMatchObject({ match: "possible", recipes: [{ relativePath: "r/weak.md" }] });
 
     points.code_p__recipes = [stored("r/adapters.md", 0.3, adapters)];
-    expect(await find("src/cli/a.ts")).toMatchObject({ match: "none", reason: "belowThreshold" });
+    expect(await find("src/cli/a.ts")).toMatchObject({ match: "none", recipes: [], reason: "outOfArea" });
+    points.code_p__recipes = [];
+    expect(await find("src/cli/a.ts")).toMatchObject({ match: "none", recipes: [], reason: "belowThreshold" });
+  });
+
+  it("with a path caps the list at 10 one-line rules, and at limit when given", async () => {
+    declare("recipes", "recipes");
+    points.code_p__recipes = Array.from({ length: 12 }, (_, i) => stored(`r/${i}.md`, 0.5 - i / 100, { tags: ["t"] }));
+    const find = async (limit?: number) =>
+      ops().findRecipe({ project: "p", intent: "x", relativePath: "src/a.ts", limit });
+
+    const { match, recipes } = await find();
+    expect([match, recipes.length]).toEqual(["possible", 10]);
+    expect(recipes[0]).toEqual({
+      relativePath: "r/0.md",
+      collection: "recipes",
+      what: "rule of r/0.md",
+      strength: "should",
+    });
+    expect((await find(2)).recipes).toHaveLength(2);
+    expect((await find(12)).recipes).toHaveLength(12);
+  });
+
+  it("with a path puts a confident recipe first, with its body, and the other rules behind it", async () => {
+    declare("recipes", "recipes");
+    points.code_p__recipes = [stored("r/weak.md", 0.2), stored("r/best.md", 0.9), stored("r/next.md", 0.7)];
+    writeRecipe(root, "r/best.md", "# Best");
+
+    const answer = await ops().findRecipe({ project: "p", intent: "x", relativePath: "src/a.ts" });
+
+    expect(answer.match).toBe("confident");
+    expect(answer.recipes.map(({ relativePath, body }) => [relativePath, body])).toEqual([
+      ["r/best.md", "# Best"],
+      ["r/next.md", undefined],
+      ["r/weak.md", undefined],
+    ]);
+    expect(answer).not.toHaveProperty("tags");
+  });
+
+  it("with a path lists several collections by zone, never by raw score", async () => {
+    declare("recipes", "recipes");
+    declare("team", "recipes");
+    calibrations.code_p__team = { possible: 0.2, confident: 0.4, margin: 0, recipeCount: 10 };
+    points = {
+      code_p__recipes: [stored("r/below.md", 0.55), stored("r/possible.md", 0.62)],
+      code_p__team: [stored("t/confident.md", 0.41), stored("t/below.md", 0.1)],
+    };
+
+    const { recipes } = await ops().findRecipe({ project: "p", intent: "x", relativePath: "src/a.ts" });
+
+    expect(recipes.map(({ relativePath }) => relativePath)).toEqual([
+      "t/confident.md",
+      "r/possible.md",
+      "r/below.md",
+      "t/below.md",
+    ]);
   });
 
   it("a near-equal rival outside the area keeps the answer possible", async () => {

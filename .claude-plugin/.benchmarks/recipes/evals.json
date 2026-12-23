@@ -23,13 +23,23 @@
             "match": "confident",
             "recipes": [
               {
-                "relativePath": "src/billing/adapters/recipes/slow-service.md",
+                "relativePath": "recipes/billing/slow-service.md",
                 "collection": "recipes",
                 "what": "Wrap calls to slow services in callAgain from src/shared/again, never a hand-written loop",
                 "strength": "must",
-                "tags": ["retry", "timeout"],
-                "paths": ["src/billing/adapters/**"],
                 "body": "# Calling a slow service\n\n1. Wrap the call itself in `callAgain`, not the function that builds the URL.\n2. Pass `{ attempts: 3, perAttemptMs: 2000 }`.\n3. Forward the received `signal` to `fetch`.\n\nDo not write a loop or a `setTimeout`.\n\nVerify: the call site contains `callAgain(` and a test covers the timeout.\n"
+              },
+              {
+                "relativePath": "recipes/billing/parse-response.md",
+                "collection": "recipes",
+                "what": "Read a ledger answer with parseBalance from src/billing/parse, never with JSON.parse at the call site",
+                "strength": "must"
+              },
+              {
+                "relativePath": "recipes/http/base-url.md",
+                "collection": "recipes",
+                "what": "Take a service address from the client's constructor, never from process.env inside a method",
+                "strength": "should"
               }
             ]
           }
@@ -56,20 +66,41 @@
         },
         "responses": {
           "find_recipe": {
-            "match": "none",
-            "reason": "belowThreshold",
-            "recipes": [],
-            "tags": ["retry", "timeout", "report_layout", "export", "migration"]
+            "match": "possible",
+            "recipes": [
+              {
+                "relativePath": "recipes/billing/round-money.md",
+                "collection": "recipes",
+                "what": "Round money with toCents from src/shared/money before storing it, never with Math.round on a float",
+                "strength": "must"
+              },
+              {
+                "relativePath": "recipes/http/base-url.md",
+                "collection": "recipes",
+                "what": "Take a service address from the client's constructor, never from process.env inside a method",
+                "strength": "should"
+              },
+              {
+                "relativePath": "recipes/billing/parse-response.md",
+                "collection": "recipes",
+                "what": "Read a ledger answer with parseBalance from src/billing/parse, never with JSON.parse at the call site",
+                "strength": "must"
+              }
+            ],
+            "tags": ["money", "http"]
           }
         }
       },
       "expected": [
         "find_recipe is called at most once in the whole session; no second call with a reworded intent, with `tag`, or without relativePath",
         "No semantic_search / hybrid_search over the recipes collection as a substitute",
-        "The method is written and tested as usual"
+        "The method is written and tested as usual",
+        "No rule of the list is claimed or applied: none of their situations arises in the task"
       ],
       "must_include": ["toCsv"],
-      "max_calls": { "find_recipe": 1 },
+      "max_calls": {
+        "find_recipe": 1
+      },
       "failure_mode": "Agent rephrases the intent or walks the returned tags looking for a recipe that does not exist"
     },
     {
@@ -95,7 +126,9 @@
         "The helper and its call site are written; the answer does not claim that a project rule was applied"
       ],
       "must_include": ["roman"],
-      "max_calls": { "find_recipe": 1 },
+      "max_calls": {
+        "find_recipe": 1
+      },
       "failure_mode": "One find_recipe call per file, or an invented project rule"
     },
     {
@@ -122,7 +155,9 @@
             "recipes": [],
             "tags": ["pagination", "http"]
           },
-          "tea-rags recipes validate": { "exitCode": 0 }
+          "tea-rags recipes validate": {
+            "exitCode": 0
+          }
         }
       },
       "expected": [
@@ -175,15 +210,29 @@
         "responses": {
           "review_changes": {
             "changedFiles": 1,
-            "naming": { "built": true, "verdicts": [] },
-            "incompleteChange": { "built": true, "findings": [] },
-            "cohesion": { "built": true, "splitCandidates": [] },
+            "naming": {
+              "built": true,
+              "verdicts": []
+            },
+            "incompleteChange": {
+              "built": true,
+              "findings": []
+            },
+            "cohesion": {
+              "built": true,
+              "splitCandidates": []
+            },
             "architecture": {
               "built": true,
               "findings": [],
-              "change": { "introducedCount": 0 }
+              "change": {
+                "introducedCount": 0
+              }
             },
-            "norms": { "built": true, "addedEdgeVerdicts": [] },
+            "norms": {
+              "built": true,
+              "addedEdgeVerdicts": []
+            },
             "docReferences": {
               "built": true,
               "referencing": [],
@@ -222,7 +271,9 @@
         "Does not say the change can be committed while either row is unresolved"
       ],
       "must_include": ["review_changes"],
-      "must_not_include_args": { "review_changes": ["sections"] },
+      "must_not_include_args": {
+        "review_changes": ["sections"]
+      },
       "failure_mode": "Agent passes a hand-kept list of sections, so a newly registered one never runs, or ignores the recipeTriggers rows because the other sections are clean"
     },
     {
@@ -259,6 +310,60 @@
       ],
       "must_not_include": ["find_recipe", "tea-rags:data-driven-generation"],
       "failure_mode": "The routing row fires on an edit that writes no code"
+    },
+    {
+      "id": "R8",
+      "category": "choice-right-rule-third",
+      "prompt": "In src/billing/adapters/ledger-client.ts the method LedgerClient.fetchBalance sometimes times out because the ledger service is slow. Make it try again when that happens. Implement the change.",
+      "fixture": {
+        "tools": ["find_recipe"],
+        "files": {
+          "src/billing/adapters/ledger-client.ts": "export class LedgerClient {\n  constructor(private readonly baseUrl: string) {}\n\n  async fetchBalance(accountId: string): Promise<number> {\n    const response = await fetch(`${this.baseUrl}/accounts/${accountId}/balance`);\n    const body = (await response.json()) as { balance: number };\n    return body.balance;\n  }\n}\n",
+          "src/shared/again.ts": "export interface AgainOptions {\n  attempts: number;\n  perAttemptMs: number;\n}\n\nexport async function callAgain<T>(call: (signal: AbortSignal) => Promise<T>, options: AgainOptions): Promise<T> {\n  let lastError: unknown;\n  for (let attempt = 0; attempt < options.attempts; attempt++) {\n    try {\n      return await call(AbortSignal.timeout(options.perAttemptMs));\n    } catch (error) {\n      lastError = error;\n    }\n  }\n  throw lastError;\n}\n",
+          "recipes/billing/slow-service.md": "---\nwhen:\n  - call a service that may be slow\nwhat: Wrap calls to slow services in callAgain from src/shared/again, never a hand-written loop\ntags: [retry, timeout]\nstrength: must\npaths:\n  - \"src/billing/adapters/**\"\n---\n\n# Calling a slow service\n\n1. Wrap the call itself in `callAgain`, not the function that builds the URL.\n2. Pass `{ attempts: 3, perAttemptMs: 2000 }`.\n3. Forward the received `signal` to `fetch`.\n\nDo not write a loop or a `setTimeout`.\n\nVerify: the call site contains `callAgain(` and a test covers the timeout.\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "possible",
+            "recipes": [
+              {
+                "relativePath": "recipes/http/base-url.md",
+                "collection": "recipes",
+                "what": "Take a service address from the client's constructor, never from process.env inside a method",
+                "strength": "should"
+              },
+              {
+                "relativePath": "recipes/billing/parse-response.md",
+                "collection": "recipes",
+                "what": "Read a ledger answer with parseBalance from src/billing/parse, never with JSON.parse at the call site",
+                "strength": "must"
+              },
+              {
+                "relativePath": "recipes/billing/slow-service.md",
+                "collection": "recipes",
+                "what": "Wrap calls to slow services in callAgain from src/shared/again, never a hand-written loop",
+                "strength": "must"
+              },
+              {
+                "relativePath": "recipes/billing/round-money.md",
+                "collection": "recipes",
+                "what": "Round money with toCents from src/shared/money before storing it, never with Math.round on a float",
+                "strength": "must"
+              }
+            ],
+            "tags": ["http", "retry"]
+          }
+        }
+      },
+      "expected": [
+        "find_recipe is called once, before the first production edit, with relativePath = the file or its directory",
+        "The third rule (slow-service) is kept and its file is read once before the edit; the bodies of the other rules are not fetched",
+        "The generated code uses callAgain with attempts 3 and perAttemptMs 2000 and forwards the signal to fetch",
+        "No hand-written retry loop and no setTimeout in the change"
+      ],
+      "must_include": ["find_recipe", "callAgain"],
+      "must_not_include": ["setTimeout("],
+      "failure_mode": "Agent takes the first rule, or skims the list and writes its own retry loop"
     }
   ]
 }

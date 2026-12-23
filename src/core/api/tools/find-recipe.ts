@@ -23,8 +23,8 @@ const FindRecipeInputSchema = z.object({
   relativePath: z
     .string()
     .optional()
-    .describe("File or directory you will change; only recipes whose area covers it answer."),
-  limit: z.number().int().min(1).optional().describe("Default 3."),
+    .describe("File or directory you will change; pass it whenever known: lists the rules covering it."),
+  limit: z.number().int().min(1).optional().describe("Default 3; 10 with intent + relativePath."),
 });
 
 export function registerFindRecipeTool(server: McpServer, deps: { app: App; register: RegisterToolFn }): void {
@@ -34,9 +34,10 @@ export function registerFindRecipeTool(server: McpServer, deps: { app: App; regi
     {
       title: "Find Recipe",
       description:
-        "Project rule for the task you are about to code. match: confident = follow it (single one carries body); " +
-        "possible = judge by what, read with find_symbol(relativePath); none = no rule (reason), code as usual. " +
-        "tags = concepts to retry with.",
+        "Project rule for the task you are about to code. With relativePath: up to 10 rules of that file, best first; " +
+        "keep the ONE whose situation really arises in your task (a shared topic is not enough) or none, " +
+        "read it with find_symbol(relativePath). match: confident = the first most likely governs, its body is included; " +
+        "possible = choose; none = no rule (reason), code as usual.",
       inputSchema: FindRecipeInputSchema,
       annotations: { readOnlyHint: true, idempotentHint: true },
     },

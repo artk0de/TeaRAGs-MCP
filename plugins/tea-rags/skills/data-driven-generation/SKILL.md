@@ -186,15 +186,19 @@ task (hotfix included; refactor / move exempt), however many files it touches:
 `find_recipe(project, path, intent: "<the task in its own words>", relativePath: <target file or dir>)`.
 Answer for this task already here → reuse, no call.
 
-| `match`     | Do                                                                                                                          |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `confident` | body = rule for Step 6. `must` → binding, beats template and strategy; `should` → follow, deviate only with a stated reason |
-| `possible`  | `what` fits this task → `find_symbol(relativePath: <recipe>)`, then as `confident`; none fits → go on                       |
-| `none`      | go on. No reworded intent, no `tag` walk, no search instead                                                                 |
+The answer = up to 10 rules of that file, best first; YOU choose. Read every
+`what`, keep the ONE whose situation really arises in this task — ignoring it
+would make the change wrong. Shared topic, word or area ≠ governs. None does →
+none, the usual case for many tasks.
 
-Several `confident` come without bodies → ONE
-`find_symbol(symbols: [<recipe paths>])`. Helper a recipe names passes the Step
-4 gate. Tool error → one line, go on.
+| Kept                     | Do                                                                                                                               |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| rule with `body` (first) | body = rule for Step 6. `must` → binding, beats template and strategy; `should` → follow, deviate only with a stated reason      |
+| rule without `body`      | `find_symbol(relativePath: <recipe>)`, then as above — also when `match: confident` puts another rule first but this one governs |
+| none / `match: none`     | go on. No reworded intent, no `tag` walk, no search instead                                                                      |
+
+Print `RECIPE <path> — <situation in this task>` or `RECIPE none`. Helper a
+recipe names passes the Step 4 gate. Tool error → one line, go on.
 
 ### Step 2: TEMPLATE — CREATE / EXTEND
 

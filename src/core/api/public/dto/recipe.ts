@@ -11,9 +11,9 @@ export interface FindRecipeRequest {
   intent?: string;
   /** Lists the recipes carrying the tag, or narrows an intent to them. */
   tag?: string;
-  /** File or directory about to change: only recipes whose area covers it answer. */
+  /** File or directory about to change. With `intent` the answer lists the rules of its area for the agent to choose from. */
   relativePath?: string;
-  /** Default 3. */
+  /** Default 3; 10 with `intent` and `relativePath`. */
   limit?: number;
 }
 
@@ -27,15 +27,19 @@ export interface RecipeAnswer {
   collection: string;
   what: string;
   strength: RecipeStrength;
-  tags: string[];
-  paths: string[];
-  /** The file after its frontmatter; only on a single confident recipe whose file the tree holds. */
+  /** Absent, like `paths`, on the list for a `relativePath`: every rule there covers it. */
+  tags?: string[];
+  paths?: string[];
+  /** The file after its frontmatter; only on the first recipe, when it alone is confident and the tree holds its file. */
   body?: string;
 }
 
 export interface FindRecipeResult {
   match: RecipeMatch;
-  /** Recipes of the best zone only: a confident answer is not mixed with possible ones. */
+  /**
+   * With `intent` and `relativePath`: the rules of that area, best first, whatever
+   * their score; `match` speaks of the first. Otherwise the best zone's recipes only.
+   */
   recipes: RecipeAnswer[];
   /** Why nothing answered; only with `match: "none"`. */
   reason?: NoRecipeReason;

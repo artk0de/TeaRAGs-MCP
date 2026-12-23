@@ -402,6 +402,24 @@ The constants were chosen after sets A and B had both been scored, so B (58 and
   cache. Stats without them or without `margin` read as uncalibrated, and a
   recipe without stored lines is `possible` at best.
 
+**Amendment 2, 2026-12-23.** A request with `intent` and `relativePath` is
+answered with a list, not by the thresholds: the 10 best recipes of the area,
+one `what` line each, best first. The agent keeps one or none. The thresholds
+keep deciding `match` and the order across collections, and still gate a request
+without a path.
+
+Measured on blind set D (240 matched intents and 60 unrelated ones, each with a
+file), criterion written down before the set existed:
+
+| Set D, with a file                    | Right recipe       | Unrelated tasks given a rule |
+| ------------------------------------- | ------------------ | ---------------------------- |
+| thresholds, three lines offered       | 198 of 240 offered | 5 of 60                      |
+| softer lower threshold (rate 0.9999)  | 207 of 240 offered | 12 of 60                     |
+| list of 10, a model keeps at most one | 237 of 240 kept    | 0 of 60                      |
+
+The judges were four fresh Sonnet sessions that only chose rules. How carefully
+an agent in the middle of a task reads the list is a separate measurement.
+
 ### Several collections
 
 By default the intent goes to every recipes collection of the project. It is

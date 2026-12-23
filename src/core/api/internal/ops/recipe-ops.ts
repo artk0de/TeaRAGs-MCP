@@ -44,6 +44,12 @@ import { readPayloadRecipes } from "../infra/payload-recipe-reader.js";
 import { resolveSearchTargets } from "../search-target-resolver.js";
 
 const DEFAULT_RECIPE_LIMIT = 3;
+/**
+ * Rules listed for a named file. The right one is among the area's ten best in
+ * 99 % of blind intents, and first in 71 %: similarity finds the topic, the
+ * agent tells which rule its task really meets.
+ */
+const DEFAULT_AREA_RULE_LIMIT = 10;
 /** Recipes scored per collection: above any real one, so the area filter never runs on a cut list. */
 const RECIPE_SCAN_LIMIT = 1000;
 /** `find_recipe` takes no `group`. */
@@ -66,7 +72,7 @@ export interface RecipeOpsDeps {
 /** One collection's recipes, before the area filter. */
 interface CollectionRecipes {
   recipes: readonly RecipeCandidate[];
-  /** The recipes that reached `possible`; absent for a tag listing, which scores nothing. */
+  /** The recipes that reached `possible`, or all of them for an area's list; absent for a tag listing, which scores nothing. */
   zoned?: ZonedRecipe[];
   calibrated: boolean;
 }
@@ -77,7 +83,9 @@ export class RecipeOps {
   async findRecipe(request: FindRecipeRequest): Promise<FindRecipeResult> {
     const intent = request.intent?.trim();
     const tag = request.tag === undefined ? undefined : normalizeRecipeTag(request.tag);
-    const limit = request.limit ?? DEFAULT_RECIPE_LIMIT;
+    // The agent chooses among the rules of the file it names, so no threshold hides one.
+    const listsArea = Boolean(intent) && request.relativePath !== undefined;
+    const limit = request.limit ?? (listsArea ? DEFAULT_AREA_RULE_LIMIT : DEFAULT_RECIPE_LIMIT);
     if (!intent && !tag) throw new InvalidParameterError("intent", "intent or tag is required");
     if (!Number.isInteger(limit) || limit < 1) {
       throw new InvalidParameterError("limit", `takes 1 or more, got ${limit}`);
@@ -88,7 +96,7 @@ export class RecipeOps {
     if (targets.length === 0) return { match: "none", recipes: [], reason: "noRecipeCollections" };
 
     const perCollection = intent
-      ? await this.scoredRecipes(targets, intent, tag)
+      ? await this.scoredRecipes(targets, intent, tag, listsArea)
       : await Promise.all(targets.map(async (target) => this.listedRecipes(target)));
     const inArea = areaFilterOf(request.relativePath);
     const reached = intent
@@ -96,16 +104,20 @@ export class RecipeOps {
       : perCollection.map(({ recipes }) => zoneRecipes(recipes.filter(carriesTag(tag)), undefined));
     const answered = mergeZonedRecipes(reached.map((recipes) => recipes.filter(inArea)));
 
-    const best = answered.filter(({ zone }) => zone === answered[0].zone);
+    const best = listsArea ? answered : answered.filter(({ zone }) => zone === answered[0].zone);
+    const recipes = best.slice(0, limit).map(listsArea ? ruleOf : answerOf);
     if (best[0]?.zone === "confident") {
-      const recipes = best.slice(0, limit).map(answerOf);
-      const body = best.length === 1 ? await readRecipeBody(family.root, recipes[0].relativePath) : undefined;
-      return { match: "confident", recipes: body === undefined ? recipes : [{ ...recipes[0], body }] };
+      const single = best[1]?.zone !== "confident";
+      const body = single ? await readRecipeBody(family.root, recipes[0].relativePath) : undefined;
+      return {
+        match: "confident",
+        recipes: body === undefined ? recipes : [{ ...recipes[0], body }, ...recipes.slice(1)],
+      };
     }
     const outOfArea = best.length === 0 && reached.some((recipes) => recipes.length > 0);
     return {
       match: best.length > 0 ? "possible" : "none",
-      recipes: best.slice(0, limit).map(answerOf),
+      recipes,
       ...(best.length === 0 ? { reason: outOfArea ? "outOfArea" : "belowThreshold" } : {}),
       ...(intent && perCollection.some(({ calibrated }) => !calibrated) ? { calibrated: false } : {}),
       tags: recipeTagsByFrequency(
@@ -177,6 +189,7 @@ export class RecipeOps {
     targets: readonly FederatedSearchTarget[],
     intent: string,
     tag: string | undefined,
+    keepRest: boolean,
   ): Promise<CollectionRecipes[]> {
     const scope = new ExploreRequestScope();
     return Promise.all(
@@ -195,7 +208,7 @@ export class RecipeOps {
         );
         return {
           recipes,
-          zoned: zoneRecipes(recipes, calibration).filter(carriesTag(tag)),
+          zoned: zoneRecipes(recipes, calibration, { keepRest }).filter(carriesTag(tag)),
           calibrated: calibration !== undefined,
         };
       }),
@@ -237,6 +250,11 @@ function distinctCollections(targets: readonly FederatedSearchTarget[]): Federat
 function answerOf({ relativePath, collection, recipe }: ZonedRecipe): RecipeAnswer {
   const { what, strength, tags, paths } = recipe;
   return { relativePath, collection, what, strength, tags, paths };
+}
+
+/** One line of an area's list: what the agent chooses by. The area and tags are the request's own. */
+function ruleOf({ relativePath, collection, recipe }: ZonedRecipe): RecipeAnswer {
+  return { relativePath, collection, what: recipe.what, strength: recipe.strength };
 }
 
 /** The recipe's body as the addressed tree holds it; undefined when the tree does not yield the file. */

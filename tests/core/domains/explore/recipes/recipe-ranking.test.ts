@@ -35,6 +35,19 @@ describe("zoneRecipes", () => {
     expect(zonesOf(scored, CALIBRATION)).toEqual(["a:confident", "b:possible", "c:possible"]);
   });
 
+  it("keeps the rest behind, on the same scale, when asked to", () => {
+    const zoned = zoneRecipes([candidate("a", 0.7), candidate("b", 0.5), candidate("c", 0.4)], CALIBRATION, {
+      keepRest: true,
+    });
+
+    expect(zoned.map(({ relativePath, zone }) => `${relativePath}:${zone}`)).toEqual([
+      "a:possible",
+      "b:rest",
+      "c:rest",
+    ]);
+    expect(mergeZonedRecipes([[...zoned].reverse()]).map(({ relativePath }) => relativePath)).toEqual(["a", "b", "c"]);
+  });
+
   it("answers possible at best without a calibration, whatever the score", () => {
     expect(zonesOf([candidate("a", 0.99), candidate("b", 0.1)])).toEqual(["a:possible", "b:possible"]);
   });

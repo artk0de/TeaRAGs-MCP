@@ -1,5 +1,5 @@
 import { recipeAreaDepth } from "./recipe-area.js";
-import type { ZonedRecipe } from "./recipe-zones.js";
+import type { RecipeZone, ZonedRecipe } from "./recipe-zones.js";
 
 /**
  * One ranked list of several collections' zoned recipes: `confident` first,
@@ -18,6 +18,8 @@ export function mergeZonedRecipes(perCollection: readonly (readonly ZonedRecipe[
     );
 }
 
+const ZONE_ORDER: readonly RecipeZone[] = ["confident", "possible", "rest"];
+
 function zoneRank({ zone }: ZonedRecipe): number {
-  return zone === "confident" ? 0 : 1;
+  return ZONE_ORDER.indexOf(zone);
 }

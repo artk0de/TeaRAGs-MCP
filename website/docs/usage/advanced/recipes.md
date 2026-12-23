@@ -225,9 +225,9 @@ The agent calls it before writing code for a task the project may have rules for
 | Parameter         | Meaning                                                                                                |
 | ----------------- | ------------------------------------------------------------------------------------------------------ |
 | `intent`          | What the agent is about to do, in task words. Required unless `tag` is given                           |
-| `relativePath`    | The file or directory the agent is about to change                                                     |
+| `relativePath`    | The file or directory the agent is about to change. With it, the answer lists the rules of that file    |
 | `tag`             | Only recipes carrying this tag. Without `intent` it lists them and no embedding is involved            |
-| `limit`           | Default 3                                                                                              |
+| `limit`           | Default 3; 10 with both `intent` and `relativePath`                                                    |
 | `collection`      | A recipes collection name or a list of names. Default: every collection of type `recipes` in the project. `*` and collections of another type are refused |
 | `project`, `path` | Project addressing, as in every other tool                                                             |
 
@@ -242,26 +242,41 @@ The agent calls it before writing code for a task the project may have rules for
       "collection": "recipes",
       "what": "Wrap outbound calls in withRetry from primitives/retry, never a hand-written loop",
       "strength": "must",
-      "tags": ["retry", "timeout", "http"],
-      "paths": ["src/core/adapters/**"],
       "body": "# Retrying outbound calls\n..."
+    },
+    {
+      "relativePath": "recipes/http/connection-failure.md",
+      "collection": "recipes",
+      "what": "Turn a refused connection into a typed error that names the server",
+      "strength": "should"
     }
   ]
 }
 ```
 
+With `intent` and `relativePath` the answer is a list: up to 10 rules whose area
+covers the file, best first, whatever their score. The agent reads the `what`
+lines and keeps the one whose situation really arises in its task, or none.
+Similarity is good at finding the topic and poor at telling which rule of that
+topic applies. On 240 unseen task descriptions the right recipe was among the
+first ten in 99% and came first in 71%. A model choosing from the ten lines
+picked it in 98.8%, and picked nothing on all 60 unrelated tasks.
+
+Without `relativePath` only recipes that pass the [thresholds](#thresholds) are
+returned, with their `tags` and `paths`.
+
 | `match`     | Meaning                                                              |
 | ----------- | -------------------------------------------------------------------- |
-| `confident` | The recipe applies and is delivered                                  |
-| `possible`  | A candidate offered with its `what` line; the agent decides          |
+| `confident` | The first recipe most likely applies and is delivered                |
+| `possible`  | Candidates offered by their `what` lines; the agent decides          |
 | `none`      | No recipe for this task. Write the code as usual, do not search again |
 
 - A single confident recipe carries its `body`, so the common case costs one
   call. A collection has at most one confident recipe, so several of them come
   from several collections. Those, and `possible` ones, come without bodies; the
   agent reads the one it picks with `find_symbol(relativePath:)`.
-- A confident answer holds confident recipes only; `possible` ones are not mixed
-  in.
+- Without `relativePath` a confident answer holds confident recipes only;
+  `possible` ones are not mixed in.
 - A `tag` request without `intent` scores nothing, so its `match` is `possible`,
   narrower areas first. `limit` applies to it too: raise it to list every recipe
   of a tag.
@@ -275,8 +290,8 @@ The agent calls it before writing code for a task the project may have rules for
 | `reason`              | Meaning                                                   |
 | --------------------- | --------------------------------------------------------- |
 | `noRecipeCollections` | The project declares no recipes collection (not an error) |
-| `belowThreshold`      | Nothing is similar enough to the intent, or no recipe carries the `tag` |
-| `outOfArea`           | A recipe would have answered, but its area does not cover `relativePath` |
+| `belowThreshold`      | Without `relativePath`: nothing is similar enough to the intent, or no recipe carries the `tag` |
+| `outOfArea`           | No recipe covers `relativePath`                           |
 
 ### Score
 
