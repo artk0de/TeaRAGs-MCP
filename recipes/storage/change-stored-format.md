@@ -34,4 +34,11 @@ paths:
 
 A field that appears only on newly indexed points needs no migration.
 
+A new build changes the code that reads the payload, not the stored points, and
+an incremental run rewrites changed files only. So new code may read `undefined`
+on an old index with every test green. To see a new `git.*` or `codegraph.*`
+value on your own index, rebuild that layer with `--force-enrichments <keys>`,
+which embeds nothing. `--force` is for new chunk boundaries or embeddings. Both
+rewrite a shared index: ask the owner first.
+
 Full rule: `.claude/rules/migrations.md`.
