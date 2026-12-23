@@ -1,0 +1,31 @@
+---
+when:
+  - add a metric that is a percentage or a share of commits
+  - a rate computed from two or three observations ranks too high
+  - make a statistical value less trusted when there is little data behind it
+what:
+  Declare stats.confidence on the payload signal descriptor; do not write a
+  threshold into the derived signal
+tags: [signal, rerank]
+strength: must
+---
+
+# A ratio or aggregate signal
+
+```ts
+stats: {
+  labels: { p50: "healthy", p75: "concerning", p95: "critical" },
+  confidence: {
+    support: "commitCount",
+    score: { threshold: 10, adaptivePercentile: 25 },
+    label: { rules: [{ whenSupportAtOrBelow: "p10", fallback: 5, ceiling: "healthy" }] },
+  },
+},
+```
+
+`support` is the sibling signal that counts the observations. The ranking and
+the label read the same declaration, so they cannot disagree.
+
+Example: `git.file.bugFixRate` in
+`src/core/domains/trajectory/git/payload-signals.ts`. Full rule:
+`.claude/rules/signal-confidence.md`.
