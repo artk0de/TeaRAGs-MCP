@@ -80,8 +80,22 @@ export function effectiveRecoveryWaitMs(configuredMs: number, options?: Embeddin
 export interface EmbeddingProvider {
   embed: (text: string, options?: EmbeddingCallOptions) => Promise<EmbeddingResult>;
   embedBatch: (texts: string[], options?: EmbeddingCallOptions) => Promise<EmbeddingResult[]>;
+  /**
+   * The same provider for the query side of a search. `embed` / `embedBatch`
+   * are the document side: indexed text, and everything compared as if it were
+   * (the model guard's canary, a find_similar code block). Present only when a
+   * query or document prefix is configured; read through `queryEmbeddingProvider`.
+   */
+  forQueries?: () => EmbeddingProvider;
   getDimensions: () => number;
   getModel: () => string;
+  /**
+   * The configured settings, besides the model, that change the document-side
+   * vectors: pooling, document prefix, dimensions. Whoever keeps vectors keyed
+   * by model adds it to the key. Absent when none is configured. Set by
+   * `EmbeddingProviderFactory.create`.
+   */
+  vectorSettings?: string;
   /** Lightweight health check — returns true if provider is reachable. */
   checkHealth: () => Promise<boolean>;
   /** Provider identifier (e.g. "ollama", "onnx", "openai"). */
@@ -226,4 +240,13 @@ export function configuredEmbeddingBaseUrl(
   provider: Pick<EmbeddingProvider, "getBaseUrl" | "getPrimaryBaseUrl">,
 ): string | undefined {
   return provider.getPrimaryBaseUrl !== undefined ? provider.getPrimaryBaseUrl() : provider.getBaseUrl?.();
+}
+
+/**
+ * The provider that embeds search queries. A model trained with separate query
+ * and document prefixes needs the two sides told apart; every other provider
+ * embeds both alike and is returned as is.
+ */
+export function queryEmbeddingProvider(embeddings: EmbeddingProvider): EmbeddingProvider {
+  return embeddings.forQueries?.() ?? embeddings;
 }

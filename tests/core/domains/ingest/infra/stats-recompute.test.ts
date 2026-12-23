@@ -9,8 +9,13 @@
  * (collection, signal), failure modes degrade gracefully.
  */
 
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { describe, expect, it, vi } from "vitest";
 
+import { StatsCache } from "../../../../../src/core/adapters/filesystem/stats-cache.js";
 import type {
   CollectionSignalStats,
   PayloadSignalDescriptor,
@@ -551,5 +556,36 @@ describe("StatsRecomputeService.ensureCoverage", () => {
 
     expect(qdrant.client.scroll).not.toHaveBeenCalled();
     expect(statsCache.save).not.toHaveBeenCalled();
+  });
+});
+
+describe("StatsRecomputeService — a recipes collection's stats", () => {
+  it("keeps the thresholds, the area tags and their digest in the file it rewrites", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "stats-recompute-"));
+    try {
+      const statsCache = new StatsCache(dir);
+      const recipes = {
+        calibration: { possible: 0.4, confident: 0.6, recipeCount: 9 },
+        areaTags: [{ paths: ["src/api/**"], tags: ["retry"] }],
+      };
+      const signal: SignalStats = { count: 3, min: 1, max: 3, mean: 2, stddev: 1, percentiles: {} };
+      statsCache.save("recipes", {
+        ...makeStats([["git.file.commitCount", signal]]),
+        recipes,
+        recipeCalibrationDigest: "abc",
+      });
+      const service = new StatsRecomputeService(
+        makeQdrant([1, 2, 3].map((commitCount) => ({ git: { file: { commitCount } } }))),
+        statsCache,
+      );
+
+      await service.ensureCoverage("recipes", statsCache.load("recipes")!, [bugFixFileDescriptor]);
+
+      const rewritten = statsCache.load("recipes");
+      expect(Object.keys(rewritten?.perSignal.get("git.file.commitCount")?.percentiles ?? {})).not.toHaveLength(0);
+      expect(rewritten).toMatchObject({ recipes, recipeCalibrationDigest: "abc" });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

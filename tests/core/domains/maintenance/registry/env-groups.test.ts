@@ -214,7 +214,9 @@ describe("RegistryEnvGroup.consequence", () => {
     expect(classified).toEqual([
       "chunk-set CODE_TEST_PATHS",
       "chunk-set EMBEDDING_DIMENSIONS",
+      "chunk-set EMBEDDING_DOCUMENT_PREFIX",
       "chunk-set EMBEDDING_MODEL",
+      "chunk-set EMBEDDING_POOLING",
       "chunk-set EMBEDDING_PROVIDER",
       "chunk-set INGEST_CHUNK_OVERLAP",
       "chunk-set INGEST_CHUNK_SIZE",

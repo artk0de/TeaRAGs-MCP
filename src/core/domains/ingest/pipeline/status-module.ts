@@ -46,6 +46,7 @@ import type {
   EdgeKindBreakdown,
   IndexHolesSummary,
   IndexStatus,
+  RejectedRecipeFile,
   SkippedFilesSummary,
 } from "../../../types.js";
 import {
@@ -866,6 +867,12 @@ export class StatusModule {
     return new SkippedFileStore(this.snapshotDir, reportedName).summarize();
   }
 
+  /** Recipe files `collectionName` (logical alias) rejected, with field and reason; undefined when none. */
+  private async readRejectedRecipeFiles(collectionName: string): Promise<RejectedRecipeFile[] | undefined> {
+    if (!this.snapshotDir) return undefined;
+    return new SkippedFileStore(this.snapshotDir, collectionName).rejectedRecipeFiles();
+  }
+
   /**
    * Snapshot-vs-points consistency probe (bd tea-rags-mcp-muj77): files the
    * snapshot lists as indexed that hold no points and are neither a
@@ -1002,6 +1009,7 @@ export class StatusModule {
     if (marker?.indexingComplete) {
       const filesCount = this.readFileCount(reportedName);
       const quarantine = await this.loadQuarantineSummary(reportedName);
+      const rejectedRecipeFiles = await this.readRejectedRecipeFiles(reportedName);
       return {
         isIndexed: true,
         status: "indexed",
@@ -1016,6 +1024,7 @@ export class StatusModule {
         ...(await this.readCodegraphReport(sourceCollection, indexedPath)),
         quarantine,
         skippedFiles: await this.loadSkippedFilesSummary(reportedName),
+        ...(rejectedRecipeFiles ? { rejectedRecipeFiles } : {}),
         indexHoles: await this.probeIndexHoles(reportedName, filesCount ?? 0, quarantine?.count ?? 0),
       };
     }

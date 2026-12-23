@@ -1,0 +1,1133 @@
+{
+  "recipes": [
+    {
+      "id": "http-retry-backoff",
+      "when": [
+        "calling a third-party HTTP endpoint that sometimes times out or returns 503",
+        "a remote API request fails with a transient network error"
+      ],
+      "what": "Retry idempotent requests with exponential backoff and jitter, and stop after a fixed number of attempts."
+    },
+    {
+      "id": "job-dead-letter",
+      "when": [
+        "a background job crashed halfway and must run again later",
+        "a queue worker keeps failing on the same message"
+      ],
+      "what": "Re-enqueue the failed job with a delay and move it to a dead-letter queue after the attempt limit."
+    },
+    {
+      "id": "cache-invalidate-on-write",
+      "when": [
+        "a cached record is served with old values after an update",
+        "adding a cache in front of data that users can edit"
+      ],
+      "what": "Delete the cache key in the same code path that commits the write; never rely on expiry alone."
+    },
+    {
+      "id": "cache-stampede",
+      "when": [
+        "many requests recompute the same expensive value when a cache entry expires",
+        "a popular cache key goes cold under heavy traffic"
+      ],
+      "what": "Let one caller recompute behind a per-key lock while the others wait or read the stale value."
+    },
+    {
+      "id": "cursor-pagination",
+      "when": [
+        "listing a big table page by page in an endpoint",
+        "deep pages with a large offset become slow or skip rows"
+      ],
+      "what": "Page by a unique sort key with a cursor taken from the last row, not by offset and limit."
+    },
+    {
+      "id": "stream-large-export",
+      "when": [
+        "producing a file from millions of rows",
+        "loading a whole result set or upload into memory crashes the process"
+      ],
+      "what": "Read and write in a stream with backpressure so memory stays constant whatever the input size."
+    },
+    {
+      "id": "validate-config-at-startup",
+      "when": [
+        "reading settings from environment variables",
+        "a service starts fine and fails hours later on a missing setting"
+      ],
+      "what": "Parse and validate all configuration once at boot and refuse to start with a list of the invalid keys."
+    },
+    {
+      "id": "feature-flag-rollout",
+      "when": [
+        "shipping risky behaviour that may have to be switched off quickly",
+        "releasing a change to a small share of users first"
+      ],
+      "what": "Put the new path behind a flag that defaults to off, and delete the flag after full rollout."
+    },
+    {
+      "id": "inject-clock",
+      "when": [
+        "testing code that depends on the current date or on elapsed time",
+        "a test passes today and breaks at midnight or at month end"
+      ],
+      "what": "Pass a clock into the code and freeze it in tests; do not call the system time directly."
+    },
+    {
+      "id": "await-condition-in-tests",
+      "when": [
+        "a test of asynchronous code passes locally and fails randomly in CI",
+        "a test uses a fixed sleep to wait for a result"
+      ],
+      "what": "Wait for an observable condition with a timeout instead of sleeping for a fixed duration."
+    },
+    {
+      "id": "expand-contract-migration",
+      "when": [
+        "renaming or dropping a database column while the application is running",
+        "changing a table schema without downtime"
+      ],
+      "what": "Add the new shape first, deploy code that writes both, switch reads, then remove the old shape."
+    },
+    {
+      "id": "backfill-in-batches",
+      "when": [
+        "filling a new column for every existing row",
+        "updating millions of records in one statement locks the table"
+      ],
+      "what": "Update rows in small keyed batches with a pause between them, and make the script resumable."
+    },
+    {
+      "id": "redact-secrets-in-logs",
+      "when": [
+        "logging request headers, payloads or connection strings",
+        "a password or access token shows up in log output"
+      ],
+      "what": "Pass log fields through one redaction list that masks credentials before anything is written."
+    },
+    {
+      "id": "secrets-in-vault",
+      "when": [
+        "a service needs an API key or a database password",
+        "a credential was committed to the repository"
+      ],
+      "what": "Keep credentials in the secret manager, load them at runtime, and rotate any that leaked."
+    },
+    {
+      "id": "optimistic-locking",
+      "when": [
+        "two users edit the same record and the later save wipes the earlier one",
+        "concurrent updates of one row lose data"
+      ],
+      "what": "Store a version number, include it in the update condition, and report a conflict when no row matches."
+    },
+    {
+      "id": "idempotency-key",
+      "when": [
+        "a client may submit the same payment or order twice",
+        "a webhook is delivered more than once"
+      ],
+      "what": "Record a unique request key with the result and return the stored result when the key repeats."
+    },
+    {
+      "id": "eager-load-associations",
+      "when": [
+        "a page issues one query per item in a list",
+        "a loop reads a related record for each parent"
+      ],
+      "what": "Load the related records for the whole list in one query before the loop starts."
+    },
+    {
+      "id": "index-for-slow-query",
+      "when": [
+        "a single query filters a large table and takes seconds",
+        "the query plan shows a full table scan"
+      ],
+      "what": "Add an index that matches the filter and sort columns, then confirm it with the query plan."
+    },
+    {
+      "id": "atomic-file-write",
+      "when": [
+        "saving state to disk where a crash could leave a half-written file",
+        "a reader sees a truncated JSON file"
+      ],
+      "what": "Write to a temporary file in the same directory, flush it, then rename it over the target."
+    },
+    {
+      "id": "cross-process-lock",
+      "when": [
+        "two processes may run the same maintenance task at once",
+        "several instances of a tool modify one shared directory"
+      ],
+      "what": "Take an exclusive lock file with an owner id and a stale timeout before touching the shared state."
+    },
+    {
+      "id": "path-traversal-guard",
+      "when": [
+        "building a file path from a name supplied by a user",
+        "serving downloads or unpacking archives"
+      ],
+      "what": "Resolve the final path and reject it unless it stays inside the allowed base directory."
+    },
+    {
+      "id": "no-shell-interpolation",
+      "when": [
+        "running an external program with arguments that come from input",
+        "a command line is assembled by string concatenation"
+      ],
+      "what": "Pass the arguments as an array without a shell so that input can never be parsed as a command."
+    },
+    {
+      "id": "typed-domain-errors",
+      "when": [
+        "callers inspect an error message to decide what to do",
+        "a function throws a plain generic error"
+      ],
+      "what": "Throw a named error class with a stable code and keep the original error as its cause."
+    },
+    {
+      "id": "deprecate-before-removal",
+      "when": [
+        "removing or changing a public endpoint or option that others use",
+        "a new version of an interface is incompatible with the old one"
+      ],
+      "what": "Keep the old form working with a deprecation warning for one release, and document the replacement."
+    },
+    {
+      "id": "graceful-shutdown",
+      "when": [
+        "a deploy or restart kills requests that are in progress",
+        "a process receives a termination signal"
+      ],
+      "what": "Stop accepting new work, finish what is running within a deadline, close connections, then exit."
+    },
+    {
+      "id": "readiness-probe",
+      "when": [
+        "traffic reaches an instance before it is able to serve",
+        "the orchestrator needs to know if a container is healthy"
+      ],
+      "what": "Expose separate liveness and readiness endpoints, and report ready only when dependencies answer."
+    },
+    {
+      "id": "outbound-rate-limit",
+      "when": [
+        "a provider answers 429 because we send requests too fast",
+        "calling an API that has a quota per minute"
+      ],
+      "what": "Throttle calls through a shared token bucket and respect the delay the provider asks for."
+    },
+    {
+      "id": "store-utc",
+      "when": [
+        "saving timestamps for users in different countries",
+        "dates shift by some hours between server and browser"
+      ],
+      "what": "Store instants in UTC and convert to the local zone only when displaying them."
+    },
+    {
+      "id": "money-as-integers",
+      "when": [
+        "calculating prices, taxes or discounts",
+        "totals are off by one cent after rounding"
+      ],
+      "what": "Represent amounts as integer minor units with a currency code, and round once at a defined step."
+    },
+    {
+      "id": "correlation-id",
+      "when": [
+        "following one user request across several services",
+        "log lines from different components cannot be tied together"
+      ],
+      "what": "Generate a request id at the edge, forward it in every call, and attach it to each log line."
+    },
+    {
+      "id": "cpu-work-off-main-thread",
+      "when": [
+        "heavy parsing or hashing freezes the server for other requests",
+        "a long computation blocks the event loop"
+      ],
+      "what": "Move the computation to a worker pool and keep the main thread for input and output only."
+    },
+    {
+      "id": "bounded-concurrency",
+      "when": [
+        "starting an async operation for every element of a big array",
+        "too many open connections or file handles at the same time"
+      ],
+      "what": "Run the operations through a limiter with a fixed number in flight."
+    },
+    {
+      "id": "break-import-cycle",
+      "when": [
+        "two modules import each other",
+        "an imported value is undefined at load time"
+      ],
+      "what": "Move the shared types or functions to a third module that both sides can depend on."
+    },
+    {
+      "id": "extract-shared-helper",
+      "when": [
+        "the same block of logic appears in several places",
+        "copying a function from another file and changing one line"
+      ],
+      "what": "Extract one helper with a parameter for the difference once a third copy would appear."
+    },
+    {
+      "id": "regression-test-first",
+      "when": [
+        "fixing a reported bug",
+        "a defect that was already fixed has come back"
+      ],
+      "what": "Write a test that reproduces the defect and fails, then change the code until it passes."
+    },
+    {
+      "id": "small-snapshots",
+      "when": [
+        "asserting on large generated output",
+        "snapshot files change in every pull request and nobody reads them"
+      ],
+      "what": "Assert on the few fields that matter and keep snapshots short enough to review by eye."
+    },
+    {
+      "id": "upgrade-one-dependency",
+      "when": ["bumping library versions", "a package update broke the build"],
+      "what": "Upgrade one package at a time, read its changelog, and commit the lock file with the change."
+    },
+    {
+      "id": "rename-with-callers",
+      "when": [
+        "renaming or changing the signature of a widely used function",
+        "finding everything that depends on a symbol before editing it"
+      ],
+      "what": "List every caller first, update them in the same commit, and let the type checker confirm the result."
+    },
+    {
+      "id": "normalize-unicode",
+      "when": [
+        "comparing or searching names typed by people",
+        "two strings look identical and are not equal"
+      ],
+      "what": "Normalize both sides to one Unicode form and fold the case before comparing."
+    },
+    {
+      "id": "validate-input-at-boundary",
+      "when": [
+        "accepting a JSON body from an external client",
+        "unknown or malformed fields reach the business logic"
+      ],
+      "what": "Parse the input with a schema at the entry point and pass only the typed result further in."
+    }
+  ],
+  "intents": [
+    {
+      "text": "The weather provider's gateway drops maybe one in fifty of our lookups; make fetchForecast survive that",
+      "lang": "en",
+      "expectedRecipeId": "http-retry-backoff",
+      "set": "v1"
+    },
+    {
+      "text": "Sidekiq task that renders invoices died on one malformed record and now blocks everything behind it",
+      "lang": "en",
+      "expectedRecipeId": "job-dead-letter",
+      "set": "v1"
+    },
+    {
+      "text": "After changing the profile name, the header still shows the previous one for ten minutes",
+      "lang": "en",
+      "expectedRecipeId": "cache-invalidate-on-write",
+      "set": "v1"
+    },
+    {
+      "text": "Every hour when the homepage ranking expires in Redis, the database gets hammered by hundreds of identical computations",
+      "lang": "en",
+      "expectedRecipeId": "cache-stampede",
+      "set": "v1"
+    },
+    {
+      "text": "GET /orders?page=9000 takes twelve seconds, rework how the endpoint walks through results",
+      "lang": "en",
+      "expectedRecipeId": "cursor-pagination",
+      "set": "v1"
+    },
+    {
+      "text": "The CSV report for our biggest tenant gets the container OOM-killed",
+      "lang": "en",
+      "expectedRecipeId": "stream-large-export",
+      "set": "v1"
+    },
+    {
+      "text": "We only discovered in production that SMTP_HOST was unset, when the first email went out",
+      "lang": "en",
+      "expectedRecipeId": "validate-config-at-startup",
+      "set": "v1"
+    },
+    {
+      "text": "I want to turn on the rewritten checkout for 5% of customers and be able to revert in seconds",
+      "lang": "en",
+      "expectedRecipeId": "feature-flag-rollout",
+      "set": "v1"
+    },
+    {
+      "text": "Spec for subscription expiry goes red on the 31st of every month",
+      "lang": "en",
+      "expectedRecipeId": "inject-clock",
+      "set": "v1"
+    },
+    {
+      "text": "The websocket spec is flaky on the build server, someone put setTimeout 500 in there",
+      "lang": "en",
+      "expectedRecipeId": "await-condition-in-tests",
+      "set": "v1"
+    },
+    {
+      "text": "Split users.full_name into first and last name with zero interruption for live traffic",
+      "lang": "en",
+      "expectedRecipeId": "expand-contract-migration",
+      "set": "v1"
+    },
+    {
+      "text": "We just added orders.region and all 80M old orders need a value computed for it",
+      "lang": "en",
+      "expectedRecipeId": "backfill-in-batches",
+      "set": "v1"
+    },
+    {
+      "text": "Bearer tokens are visible in Kibana because we print whole requests",
+      "lang": "en",
+      "expectedRecipeId": "redact-secrets-in-logs",
+      "set": "v1"
+    },
+    {
+      "text": "Where should I put the Stripe private key for the new billing worker?",
+      "lang": "en",
+      "expectedRecipeId": "secrets-in-vault",
+      "set": "v1"
+    },
+    {
+      "text": "Two managers had the same deal card open and one overwrote the other's comment",
+      "lang": "en",
+      "expectedRecipeId": "optimistic-locking",
+      "set": "v1"
+    },
+    {
+      "text": "Customer double-clicked Pay and got charged two times",
+      "lang": "en",
+      "expectedRecipeId": "idempotency-key",
+      "set": "v1"
+    },
+    {
+      "text": "Rendering 200 posts fires 200 separate SELECTs for authors",
+      "lang": "en",
+      "expectedRecipeId": "eager-load-associations",
+      "set": "v1"
+    },
+    {
+      "text": "Looking up invoices by customer_id and status takes four seconds on the production database",
+      "lang": "en",
+      "expectedRecipeId": "index-for-slow-query",
+      "set": "v1"
+    },
+    {
+      "text": "Power loss during save left settings.json cut off in the middle",
+      "lang": "en",
+      "expectedRecipeId": "atomic-file-write",
+      "set": "v1"
+    },
+    {
+      "text": "Cron started the cleanup script while yesterday's run was still going and they trampled each other",
+      "lang": "en",
+      "expectedRecipeId": "cross-process-lock",
+      "set": "v1"
+    },
+    {
+      "text": "The attachment route takes ?file= and someone requested ../../etc/passwd",
+      "lang": "en",
+      "expectedRecipeId": "path-traversal-guard",
+      "set": "v1"
+    },
+    {
+      "text": "We call ffmpeg via exec with the uploaded filename glued into the string",
+      "lang": "en",
+      "expectedRecipeId": "no-shell-interpolation",
+      "set": "v1"
+    },
+    {
+      "text": "The controller does err.message.includes('not found') to pick the status code",
+      "lang": "en",
+      "expectedRecipeId": "typed-domain-errors",
+      "set": "v1"
+    },
+    {
+      "text": "We want to get rid of the /v1/search route but partners still hit it",
+      "lang": "en",
+      "expectedRecipeId": "deprecate-before-removal",
+      "set": "v1"
+    },
+    {
+      "text": "During each rollout a few customers get 502 because pods die mid-response",
+      "lang": "en",
+      "expectedRecipeId": "graceful-shutdown",
+      "set": "v1"
+    },
+    {
+      "text": "GitHub started rejecting our sync because we burn through the hourly allowance",
+      "lang": "en",
+      "expectedRecipeId": "outbound-rate-limit",
+      "set": "v1"
+    },
+    {
+      "text": "Invoice sum doesn't match its lines, 0.1 + 0.2 style discrepancy",
+      "lang": "en",
+      "expectedRecipeId": "money-as-integers",
+      "set": "v1"
+    },
+    {
+      "text": "A checkout touches five microservices and I can't reconstruct what happened from the logs",
+      "lang": "en",
+      "expectedRecipeId": "correlation-id",
+      "set": "v1"
+    },
+    {
+      "text": "While one client uploads a 200 MB XML, everybody else's requests hang in our Node server",
+      "lang": "en",
+      "expectedRecipeId": "cpu-work-off-main-thread",
+      "set": "v1"
+    },
+    {
+      "text": "Promise.all over 20k URLs dies with EMFILE",
+      "lang": "en",
+      "expectedRecipeId": "bounded-concurrency",
+      "set": "v1"
+    },
+    {
+      "text": "Center the confirmation dialog vertically on small screens",
+      "lang": "en",
+      "expectedRecipeId": null,
+      "set": "v1",
+      "noMatch": "far"
+    },
+    {
+      "text": "Pick a colour palette for the quarterly sales dashboard",
+      "lang": "en",
+      "expectedRecipeId": null,
+      "set": "v1",
+      "noMatch": "far"
+    },
+    {
+      "text": "Write release notes for the marketing blog",
+      "lang": "en",
+      "expectedRecipeId": null,
+      "set": "v1",
+      "noMatch": "far"
+    },
+    {
+      "text": "Set up kerning for the new logo font on the landing page",
+      "lang": "en",
+      "expectedRecipeId": null,
+      "set": "v1",
+      "noMatch": "far"
+    },
+    {
+      "text": "Implement Dijkstra's shortest path for the map screen",
+      "lang": "en",
+      "expectedRecipeId": null,
+      "set": "v1",
+      "noMatch": "far"
+    },
+    {
+      "text": "Make the geocoding client tolerate short upstream outages",
+      "lang": "en",
+      "expectedRecipeId": "http-retry-backoff",
+      "set": "v2",
+      "style": "agent"
+    },
+    {
+      "text": "Our call to the exchange-rate service occasionally hits a gateway timeout and the whole import aborts",
+      "lang": "en",
+      "expectedRecipeId": "http-retry-backoff",
+      "set": "v2",
+      "style": "direct"
+    },
+    {
+      "text": "Handle poison messages in the email consumer so they stop blocking the rest of the queue",
+      "lang": "en",
+      "expectedRecipeId": "job-dead-letter",
+      "set": "v2",
+      "style": "direct"
+    },
+    {
+      "text": "The thumbnail worker has been choking on the same upload since Tuesday and nobody noticed",
+      "lang": "en",
+      "expectedRecipeId": "job-dead-letter",
+      "set": "v2",
+      "style": "oblique"
+    },
+    {
+      "text": "Put Redis in front of the product details lookup; admins edit products all day",
+      "lang": "en",
+      "expectedRecipeId": "cache-invalidate-on-write",
+      "set": "v2",
+      "style": "agent"
+    },
+    {
+      "text": "Stale price is returned from Redis after the admin changes it",
+      "lang": "en",
+      "expectedRecipeId": "cache-invalidate-on-write",
+      "set": "v2",
+      "style": "direct"
+    },
+    {
+      "text": "Prevent a thundering herd when the trending list key runs out of TTL",
+      "lang": "en",
+      "expectedRecipeId": "cache-stampede",
+      "set": "v2",
+      "style": "direct"
+    },
+    {
+      "text": "At exactly noon Postgres CPU jumps to 100% for a minute, right when the leaderboard TTL runs out",
+      "lang": "en",
+      "expectedRecipeId": "cache-stampede",
+      "set": "v2",
+      "style": "oblique"
+    },
+    {
+      "text": "Add an endpoint that returns the audit log 50 entries at a time",
+      "lang": "en",
+      "expectedRecipeId": "cursor-pagination",
+      "set": "v2",
+      "style": "agent"
+    },
+    {
+      "text": "Scrolling far down the activity feed, customers see some entries twice and never see others",
+      "lang": "en",
+      "expectedRecipeId": "cursor-pagination",
+      "set": "v2",
+      "style": "oblique"
+    },
+    {
+      "text": "Implement the full transaction history download as CSV",
+      "lang": "en",
+      "expectedRecipeId": "stream-large-export",
+      "set": "v2",
+      "style": "agent"
+    },
+    {
+      "text": "Node heap runs out while we parse a 3 GB uploaded log file",
+      "lang": "en",
+      "expectedRecipeId": "stream-large-export",
+      "set": "v2",
+      "style": "direct"
+    },
+    {
+      "text": "Write unit tests for the trial-period countdown",
+      "lang": "en",
+      "expectedRecipeId": "inject-clock",
+      "set": "v2",
+      "style": "agent"
+    },
+    {
+      "text": "The birthday discount check was green all week and went red this morning, nobody touched it",
+      "lang": "en",
+      "expectedRecipeId": "inject-clock",
+      "set": "v2",
+      "style": "oblique"
+    },
+    {
+      "text": "Flaky integration test: it sleeps two seconds and then checks that the message arrived",
+      "lang": "en",
+      "expectedRecipeId": "await-condition-in-tests",
+      "set": "v2",
+      "style": "direct"
+    },
+    {
+      "text": "Write a test that the search index picks up a newly created document",
+      "lang": "en",
+      "expectedRecipeId": "await-condition-in-tests",
+      "set": "v2",
+      "style": "agent"
+    },
+    {
+      "text": "Rename the column users.mail to users.email",
+      "lang": "en",
+      "expectedRecipeId": "expand-contract-migration",
+      "set": "v2",
+      "style": "agent"
+    },
+    {
+      "text": "Last time we altered the orders table, the old pods threw errors until the rollout ended",
+      "lang": "en",
+      "expectedRecipeId": "expand-contract-migration",
+      "set": "v2",
+      "style": "oblique"
+    },
+    {
+      "text": "Populate the new slug field for all existing articles",
+      "lang": "en",
+      "expectedRecipeId": "backfill-in-batches",
+      "set": "v2",
+      "style": "agent"
+    },
+    {
+      "text": "The UPDATE that sets currency on every payment holds locks for twenty minutes and blocks checkout",
+      "lang": "en",
+      "expectedRecipeId": "backfill-in-batches",
+      "set": "v2",
+      "style": "direct"
+    },
+    {
+      "text": "Add debug output of the outgoing request to the payment client",
+      "lang": "en",
+      "expectedRecipeId": "redact-secrets-in-logs",
+      "set": "v2",
+      "style": "agent"
+    },
+    {
+      "text": "Support pasted a trace into the ticket and the customer's session cookie was right there",
+      "lang": "en",
+      "expectedRecipeId": "redact-secrets-in-logs",
+      "set": "v2",
+      "style": "oblique"
+    },
+    {
+      "text": "Someone pushed the AWS access key to GitHub in a .env file",
+      "lang": "en",
+      "expectedRecipeId": "secrets-in-vault",
+      "set": "v2",
+      "style": "direct"
+    },
+    {
+      "text": "Wire the SendGrid credentials into the notification service",
+      "lang": "en",
+      "expectedRecipeId": "secrets-in-vault",
+      "set": "v2",
+      "style": "agent"
+    },
+    {
+      "text": "Detect conflicting edits when two people save the same document",
+      "lang": "en",
+      "expectedRecipeId": "optimistic-locking",
+      "set": "v2",
+      "style": "direct"
+    },
+    {
+      "text": "The warehouse clerk fixed the quantity, then the accountant pressed Save and the fix was gone",
+      "lang": "en",
+      "expectedRecipeId": "optimistic-locking",
+      "set": "v2",
+      "style": "oblique"
+    },
+    {
+      "text": "Implement the handler for Stripe payment_succeeded webhooks",
+      "lang": "en",
+      "expectedRecipeId": "idempotency-key",
+      "set": "v2",
+      "style": "agent"
+    },
+    {
+      "text": "The phone lost signal while ordering, the app sent it again, and two pizzas arrived",
+      "lang": "en",
+      "expectedRecipeId": "idempotency-key",
+      "set": "v2",
+      "style": "oblique"
+    },
+    {
+      "text": "Fix the N+1 on the project list where every row fetches its owner",
+      "lang": "en",
+      "expectedRecipeId": "eager-load-associations",
+      "set": "v2",
+      "style": "direct"
+    },
+    {
+      "text": "The team page was instant with three members and takes six seconds with three hundred",
+      "lang": "en",
+      "expectedRecipeId": "eager-load-associations",
+      "set": "v2",
+      "style": "oblique"
+    },
+    {
+      "text": "Speed up the lookup of shipments by tracking number",
+      "lang": "en",
+      "expectedRecipeId": "index-for-slow-query",
+      "set": "v2",
+      "style": "agent"
+    },
+    {
+      "text": "EXPLAIN says Seq Scan on events for our WHERE account_id = ? ORDER BY created_at",
+      "lang": "en",
+      "expectedRecipeId": "index-for-slow-query",
+      "set": "v2",
+      "style": "direct"
+    },
+    {
+      "text": "Persist the scheduler state to state.json on every tick",
+      "lang": "en",
+      "expectedRecipeId": "atomic-file-write",
+      "set": "v2",
+      "style": "agent"
+    },
+    {
+      "text": "The config file is sometimes half empty when another program opens it during a save",
+      "lang": "en",
+      "expectedRecipeId": "atomic-file-write",
+      "set": "v2",
+      "style": "direct"
+    },
+    {
+      "text": "Make sure only one copy of the nightly sync script runs at any moment",
+      "lang": "en",
+      "expectedRecipeId": "cross-process-lock",
+      "set": "v2",
+      "style": "direct"
+    },
+    {
+      "text": "I opened the CLI in two terminals and the index folder ended up corrupted",
+      "lang": "en",
+      "expectedRecipeId": "cross-process-lock",
+      "set": "v2",
+      "style": "oblique"
+    },
+    {
+      "text": "Add a route that sends back an uploaded document by its filename",
+      "lang": "en",
+      "expectedRecipeId": "path-traversal-guard",
+      "set": "v2",
+      "style": "agent"
+    },
+    {
+      "text": "A pentester uploaded a zip and one of its entries landed in our cron folder",
+      "lang": "en",
+      "expectedRecipeId": "path-traversal-guard",
+      "set": "v2",
+      "style": "oblique"
+    },
+    {
+      "text": "Invoke git clone with the repository URL the customer typed in",
+      "lang": "en",
+      "expectedRecipeId": "no-shell-interpolation",
+      "set": "v2",
+      "style": "agent"
+    },
+    {
+      "text": "Close the command injection hole in the ImageMagick wrapper",
+      "lang": "en",
+      "expectedRecipeId": "no-shell-interpolation",
+      "set": "v2",
+      "style": "direct"
+    },
+    {
+      "text": "Add DATABASE_URL and SMTP_PORT options to the mailer service",
+      "lang": "en",
+      "expectedRecipeId": "validate-config-at-startup",
+      "set": "v2",
+      "style": "agent"
+    },
+    {
+      "text": "Ship the new pricing engine dark and enable it for internal staff only",
+      "lang": "en",
+      "expectedRecipeId": "feature-flag-rollout",
+      "set": "v2",
+      "style": "agent"
+    },
+    {
+      "text": "The API layer cannot tell \"user missing\" from \"database down\" because both are just new Error(...)",
+      "lang": "en",
+      "expectedRecipeId": "typed-domain-errors",
+      "set": "v2",
+      "style": "direct"
+    },
+    {
+      "text": "Drop the --legacy-output option from our published CLI",
+      "lang": "en",
+      "expectedRecipeId": "deprecate-before-removal",
+      "set": "v2",
+      "style": "agent"
+    },
+    {
+      "text": "Handle SIGTERM in the API server so in-flight responses complete",
+      "lang": "en",
+      "expectedRecipeId": "graceful-shutdown",
+      "set": "v2",
+      "style": "direct"
+    },
+    {
+      "text": "The Shopify sync keeps getting Too Many Requests",
+      "lang": "en",
+      "expectedRecipeId": "outbound-rate-limit",
+      "set": "v2",
+      "style": "direct"
+    },
+    {
+      "text": "Implement VAT computation for the shopping cart",
+      "lang": "en",
+      "expectedRecipeId": "money-as-integers",
+      "set": "v2",
+      "style": "agent"
+    },
+    {
+      "text": "Trace a single call through the gateway, auth and billing services",
+      "lang": "en",
+      "expectedRecipeId": "correlation-id",
+      "set": "v2",
+      "style": "direct"
+    },
+    {
+      "text": "Whenever somebody generates a big PDF, the health check times out and the chat stops responding",
+      "lang": "en",
+      "expectedRecipeId": "cpu-work-off-main-thread",
+      "set": "v2",
+      "style": "oblique"
+    },
+    {
+      "text": "Download all 5,000 avatars from the old CDN in parallel",
+      "lang": "en",
+      "expectedRecipeId": "bounded-concurrency",
+      "set": "v2",
+      "style": "agent"
+    },
+    {
+      "text": "Add health check routes for Kubernetes",
+      "lang": "en",
+      "expectedRecipeId": "readiness-probe",
+      "set": "v2",
+      "style": "direct"
+    },
+    {
+      "text": "For the first twenty seconds after a new pod comes up, users get errors because it is still connecting to Postgres",
+      "lang": "en",
+      "expectedRecipeId": "readiness-probe",
+      "set": "v2",
+      "style": "oblique"
+    },
+    {
+      "text": "Add a scheduled_at field to the meeting model",
+      "lang": "en",
+      "expectedRecipeId": "store-utc",
+      "set": "v2",
+      "style": "agent"
+    },
+    {
+      "text": "A colleague in Tokyo sees the deadline on Tuesday, I see Monday",
+      "lang": "en",
+      "expectedRecipeId": "store-utc",
+      "set": "v2",
+      "style": "oblique"
+    },
+    {
+      "text": "Resolve the circular dependency between user.ts and team.ts",
+      "lang": "en",
+      "expectedRecipeId": "break-import-cycle",
+      "set": "v2",
+      "style": "direct"
+    },
+    {
+      "text": "The base class is undefined when the subclass file runs, but only if I start from index.ts",
+      "lang": "en",
+      "expectedRecipeId": "break-import-cycle",
+      "set": "v2",
+      "style": "oblique"
+    },
+    {
+      "text": "The same address formatting code is pasted into the invoice, label and receipt modules",
+      "lang": "en",
+      "expectedRecipeId": "extract-shared-helper",
+      "set": "v2",
+      "style": "direct"
+    },
+    {
+      "text": "We changed the discount rule and forgot that four other files do their own version of it",
+      "lang": "en",
+      "expectedRecipeId": "extract-shared-helper",
+      "set": "v2",
+      "style": "oblique"
+    },
+    {
+      "text": "Fix issue #482: the parser drops the last line when there is no trailing newline",
+      "lang": "en",
+      "expectedRecipeId": "regression-test-first",
+      "set": "v2",
+      "style": "agent"
+    },
+    {
+      "text": "We closed this ticket in March and here it is again",
+      "lang": "en",
+      "expectedRecipeId": "regression-test-first",
+      "set": "v2",
+      "style": "oblique"
+    },
+    {
+      "text": "Our Jest .snap files are thousands of lines long and everyone just runs -u",
+      "lang": "en",
+      "expectedRecipeId": "small-snapshots",
+      "set": "v2",
+      "style": "direct"
+    },
+    {
+      "text": "Write a test for the HTML the invoice renderer outputs",
+      "lang": "en",
+      "expectedRecipeId": "small-snapshots",
+      "set": "v2",
+      "style": "agent"
+    },
+    {
+      "text": "Bring all npm packages in the repo to their latest versions",
+      "lang": "en",
+      "expectedRecipeId": "upgrade-one-dependency",
+      "set": "v2",
+      "style": "agent"
+    },
+    {
+      "text": "I ran npm update on everything on Friday and now I have no idea which one made webpack fail",
+      "lang": "en",
+      "expectedRecipeId": "upgrade-one-dependency",
+      "set": "v2",
+      "style": "oblique"
+    },
+    {
+      "text": "Add a required tenantId argument to loadAccount",
+      "lang": "en",
+      "expectedRecipeId": "rename-with-callers",
+      "set": "v2",
+      "style": "agent"
+    },
+    {
+      "text": "Find all usages of formatDate before I change what it returns",
+      "lang": "en",
+      "expectedRecipeId": "rename-with-callers",
+      "set": "v2",
+      "style": "direct"
+    },
+    {
+      "text": "Searching for José finds only some of the customers with that name",
+      "lang": "en",
+      "expectedRecipeId": "normalize-unicode",
+      "set": "v2",
+      "style": "direct"
+    },
+    {
+      "text": "The uniqueness check let the same surname in twice; on screen I cannot tell them apart",
+      "lang": "en",
+      "expectedRecipeId": "normalize-unicode",
+      "set": "v2",
+      "style": "oblique"
+    },
+    {
+      "text": "Reject POST /orders bodies with missing or extra properties",
+      "lang": "en",
+      "expectedRecipeId": "validate-input-at-boundary",
+      "set": "v2",
+      "style": "direct"
+    },
+    {
+      "text": "Someone sent the quantity as the word \"three\" and it blew up deep inside the pricing code",
+      "lang": "en",
+      "expectedRecipeId": "validate-input-at-boundary",
+      "set": "v2",
+      "style": "oblique"
+    },
+    {
+      "text": "Add Google sign-in to the admin panel",
+      "lang": "en",
+      "expectedRecipeId": null,
+      "set": "v2",
+      "noMatch": "near"
+    },
+    {
+      "text": "Write a Dockerfile for the ingestion service",
+      "lang": "en",
+      "expectedRecipeId": null,
+      "set": "v2",
+      "noMatch": "near"
+    },
+    {
+      "text": "Add full-text search with typo tolerance to the help centre",
+      "lang": "en",
+      "expectedRecipeId": null,
+      "set": "v2",
+      "noMatch": "near"
+    },
+    {
+      "text": "Set up a GitHub Actions workflow that runs the linter on pull requests",
+      "lang": "en",
+      "expectedRecipeId": null,
+      "set": "v2",
+      "noMatch": "near"
+    },
+    {
+      "text": "Generate TypeScript types from our OpenAPI specification",
+      "lang": "en",
+      "expectedRecipeId": null,
+      "set": "v2",
+      "noMatch": "near"
+    },
+    {
+      "text": "Implement role-based permissions for the project settings page",
+      "lang": "en",
+      "expectedRecipeId": null,
+      "set": "v2",
+      "noMatch": "near"
+    },
+    {
+      "text": "Send a push notification when a shipment is delivered",
+      "lang": "en",
+      "expectedRecipeId": null,
+      "set": "v2",
+      "noMatch": "near"
+    },
+    {
+      "text": "Convert the order state handling into a finite state machine",
+      "lang": "en",
+      "expectedRecipeId": null,
+      "set": "v2",
+      "noMatch": "near"
+    },
+    {
+      "text": "Migrate the frontend build from webpack to Vite",
+      "lang": "en",
+      "expectedRecipeId": null,
+      "set": "v2",
+      "noMatch": "near"
+    },
+    {
+      "text": "Implement a trie for autocomplete suggestions",
+      "lang": "en",
+      "expectedRecipeId": null,
+      "set": "v2",
+      "noMatch": "near"
+    },
+    {
+      "text": "Expose Prometheus metrics for queue length",
+      "lang": "en",
+      "expectedRecipeId": null,
+      "set": "v2",
+      "noMatch": "near"
+    },
+    {
+      "text": "Add soft delete to the customer model",
+      "lang": "en",
+      "expectedRecipeId": null,
+      "set": "v2",
+      "noMatch": "near"
+    },
+    {
+      "text": "Draw an SVG icon for the empty inbox state",
+      "lang": "en",
+      "expectedRecipeId": null,
+      "set": "v2",
+      "noMatch": "far"
+    },
+    {
+      "text": "Translate the onboarding emails into Portuguese",
+      "lang": "en",
+      "expectedRecipeId": null,
+      "set": "v2",
+      "noMatch": "far"
+    },
+    {
+      "text": "Prepare slides for the quarterly all-hands meeting",
+      "lang": "en",
+      "expectedRecipeId": null,
+      "set": "v2",
+      "noMatch": "far"
+    }
+  ]
+}

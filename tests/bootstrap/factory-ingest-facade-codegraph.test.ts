@@ -89,3 +89,21 @@ describe("createIngestFacade — codegraph follows the facade's own env", () => 
     expect(deps.indexRunDaemonGuard).toBe(indexRunDaemonGuard);
   });
 });
+
+describe("createIngestFacade — the embedding identity recipe thresholds are kept for", () => {
+  const identityFor = async (env: Record<string, string>) => (await buildFor(env)).embeddingIdentity;
+
+  it("is the same for the same env", async () => {
+    expect(await identityFor({})).toEqual(expect.any(String));
+    expect(await identityFor({})).toBe(await identityFor({}));
+  });
+
+  it.each<Record<string, string>>([
+    { EMBEDDING_MODEL: "another-model" },
+    { EMBEDDING_QUERY_PREFIX: "query: " },
+    { EMBEDDING_DOCUMENT_PREFIX: "passage: " },
+    { EMBEDDING_POOLING: "cls" },
+  ])("changes with %o", async (env) => {
+    expect(await identityFor(env)).not.toBe(await identityFor({}));
+  });
+});

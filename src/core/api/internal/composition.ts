@@ -570,7 +570,7 @@ export function emptyCochangeResult(request: FindCoChangedRequest): FindCoChange
 }
 
 /**
- * The review answer for a server with no codegraph wiring: every requested
+ * The review answer of an App built without a review facade: every requested
  * section not built, envelope zeroed — `ReviewChangesOps.empty`, surfaced by
  * the composition root for the same reason as `emptyArchitectureReport`.
  */

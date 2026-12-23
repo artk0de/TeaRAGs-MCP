@@ -117,6 +117,13 @@
   `contracts/constants.ts` says why.** The marker point id is
   `INDEXING_METADATA_ID` (`contracts/constants.ts`).
 
+- **The canary is also what holds an index to its pooling and document prefix.**
+  It is embedded through `EmbeddingProvider#embed`, the document side, so a
+  changed `EMBEDDING_POOLING` or `EMBEDDING_DOCUMENT_PREFIX` moves the vector
+  under an unchanged model name. A query prefix never reaches it
+  (`queryEmbeddingProvider`). Embedding the canary on the query side would
+  silently drop that check.
+
 - **The guard's answer to a width difference is `0`, not NaN.**
   `EmbeddingModelGuard#compareCanary` compares the two lengths before calling
   `cosine` and scores a mismatch as zero, which then fails the threshold. That
@@ -124,17 +131,17 @@
   docblock in `primitives/math/vector-math.ts` — the contract lives there, and
   the guard is one of the two callers it names.
 
-- **Entry points and what each costs.** `ensureMatch` — five call sites:
+- **Entry points and what each costs.** `ensureMatch` — six call sites:
   `ExploreOps#embedQuery` (the search path), `ExploreOps#resolveAndGuard`,
-  `DocumentOps#add`, `IndexingOps#tryIncrementalIndex`,
-  `WorktreeSeedOps#cloneClaimed`, cache-served after the first.
-  `invalidate(collectionName)` — one caller, `IndexingOps#clear` (clear index).
-  `invalidateAll()` — the failover hook only. Everything else is served from
-  `this.cache`, so the steady-state cost is one Qdrant read plus one canary
-  embed per collection per process. A `nameOnly` call (a tool that embeds
-  nothing) never embeds and never caches: it answers from a cached verdict, or
-  reads the marker's name — one Qdrant read per call until an embedding caller
-  has cached the full verdict.
+  `RecipeOps#scoredRecipes`, `DocumentOps#add`,
+  `IndexingOps#tryIncrementalIndex`, `WorktreeSeedOps#cloneClaimed`,
+  cache-served after the first. `invalidate(collectionName)` — one caller,
+  `IndexingOps#clear` (clear index). `invalidateAll()` — the failover hook only.
+  Everything else is served from `this.cache`, so the steady-state cost is one
+  Qdrant read plus one canary embed per collection per process. A `nameOnly`
+  call (a tool that embeds nothing) never embeds and never caches: it answers
+  from a cached verdict, or reads the marker's name — one Qdrant read per call
+  until an embedding caller has cached the full verdict.
 
 - **Exact matching on the `text`-indexed payload keys goes through
   `filters/text-indexed-exact.ts`** (lands in D1). Every key in

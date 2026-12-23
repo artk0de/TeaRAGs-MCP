@@ -99,8 +99,10 @@ import {
   QuarantineStore,
   readPayloadFileCommitCounts,
   readPayloadImportSpecifiers,
+  readPayloadRecipes,
   readPayloadSymbolIsTest,
   readPayloadSymbolSignatures,
+  RecipeOps,
   registerAllTools,
   RequestScopedFileFactsReader,
   RESIDUAL_MODELS,
@@ -157,7 +159,7 @@ import type { DocSectionSplitter } from "../core/contracts/types/doc-section-spl
 import type { EmbeddingStampHealthReader } from "../core/contracts/types/embedding-stamp-health.js";
 import type { IndexRunDaemonGuard } from "../core/contracts/types/enrichment-executor.js";
 import type { LanguageFactoryDescriptor, RustCallSiteSourceConfig } from "../core/contracts/types/language.js";
-import type { DocDriftIgnoreLookup } from "../core/contracts/types/project-config.js";
+import type { CollectionDeclaration, DocDriftIgnoreLookup } from "../core/contracts/types/project-config.js";
 import type { WorkerEnrichmentDescriptor } from "../core/contracts/types/provider.js";
 import { registryEntryAddressOf } from "../core/contracts/types/registry.js";
 import type { PayloadKeyOwner } from "../core/contracts/types/trajectory.js";
@@ -199,6 +201,7 @@ import {
 import { embeddingPathsOf, processLlamaServerPoolRuntime } from "./llama-server-pool-runtime.js";
 import { ProjectIngestFactory } from "./project-ingest-factory.js";
 import {
+  embeddingIdentityOf,
   RegistryCollectionEmbeddingsResolver,
   type PreparedCollectionEmbeddingBinding,
 } from "./registry-collection-embeddings-resolver.js";
@@ -1401,8 +1404,14 @@ function createDocDriftIgnoreLookup(registry: Pick<CollectionRegistry, "get">): 
 }
 
 function readDeclaredCollectionNames(root: string): ReadonlySet<string> | undefined {
+  const declarations = readCollectionDeclarations(root);
+  return declarations && new Set(declarations.map((declaration) => declaration.name));
+}
+
+/** `root`'s collections.yml declarations; undefined when they cannot be read. */
+function readCollectionDeclarations(root: string): readonly CollectionDeclaration[] | undefined {
   try {
-    return new Set(new ProjectConfigDir(root).readCollections().collections.map((declaration) => declaration.name));
+    return new ProjectConfigDir(root).readCollections().collections;
   } catch {
     return undefined;
   }
@@ -1480,6 +1489,7 @@ export async function createIngestFacade(
       : {}),
     qdrant: shared.qdrant,
     embeddings: shared.embeddings,
+    embeddingIdentity: embeddingIdentityOf(zodConfig.embedding),
     config: withLanguageIgnoreContributions(config.ingestCode),
     // kc93 + w2dlu: run-scoped blob reader from the GIT_ADAPTER-selected
     // adapter; es-git selection fail-louds here on first git blob read.
@@ -1783,6 +1793,8 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
       readCollections: (root) => new ProjectConfigDir(root).readCollections(),
       admissionDigest: async (root) => (await projectIngestFactory.forPath(root)).admissionDigest(root),
       identityDriftForCollection: childIdentityDrift,
+      rejectedRecipeFilesOf: async (collectionName) =>
+        new SkippedFileStore(config.paths.snapshots, collectionName).rejectedRecipeFiles(),
     }),
     workingTreeIndexOf: async (path) => explore.workingTreeIndexOf(path),
     explore,
@@ -1800,6 +1812,14 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
     reviewFacade,
     ontologyReportOps,
     docDriftQuery,
+    recipeOps: new RecipeOps({
+      qdrant: infra.qdrant,
+      registry: collectionRegistry,
+      declarationsOf: readCollectionDeclarations,
+      indexExists,
+      embeddings: collectionEmbeddings,
+      statsCache,
+    }),
     codegraphPool: codegraphContext?.pool,
     registeredProviderKeys: new Set(composition.registry.getRegisteredKeys()),
   });
@@ -2452,16 +2472,17 @@ async function createIngestSection(deps: {
     registry: collectionRegistry,
     projectConfigOf: (root) => new ProjectConfigDir(root).readEnv(),
     processIngest: ingest,
-    buildIngest: async (env): Promise<IngestFacade> => {
+    buildIngest: async (env, collectionContentType): Promise<IngestFacade> => {
       const projectZodConfig = parseAppConfigZod(env);
       // The project's own embedding identity too (bd tea-rags-mcp-b91f5): a
       // project whose stamp names another model than this server's indexes
       // with that model, guarded against it, instead of being refused.
       const embedding = await collectionEmbeddings.forEmbeddingConfigWithProviderChoice(projectZodConfig.embedding);
-      return await createIngestFacade(projectZodConfig, buildAppConfig(projectZodConfig), {
-        ...ingestSlice,
-        ...embedding,
-      });
+      const appConfig = buildAppConfig(projectZodConfig);
+      const collectionAppConfig = collectionContentType
+        ? { ...appConfig, ingestCode: { ...appConfig.ingestCode, collectionContentType } }
+        : appConfig;
+      return await createIngestFacade(projectZodConfig, collectionAppConfig, { ...ingestSlice, ...embedding });
     },
   });
   const projectRegistryOps = new ProjectRegistryOps({
@@ -2660,6 +2681,10 @@ function createExploreSection(deps: {
           docHistory: openGitDocHistory,
           // ...and lists no doc the project's docDrift.ignore declares.
           docDriftIgnoreLookup: createDocDriftIgnoreLookup(collectionRegistry),
+          // recipeTriggers finds the project's recipes collections by the tree's
+          // own declarations and reads their payloads, with no embedding.
+          collectionDeclarationsOf: readCollectionDeclarations,
+          readRecipes: async (collectionName) => readPayloadRecipes(infra.qdrant, collectionName),
         })
       : undefined;
   const reviewFacade = reviewChangesOps

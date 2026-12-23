@@ -13,7 +13,7 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { resolveSearchTargets } from "../../../../src/core/api/internal/collection-resolver.js";
+import { resolveSearchTargets } from "../../../../src/core/api/internal/search-target-resolver.js";
 import { InvalidParameterError, ProjectNotRegisteredError } from "../../../../src/core/api/public/errors.js";
 import type {
   CollectionEntry,

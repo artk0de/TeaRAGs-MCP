@@ -45,6 +45,7 @@ import type {
   SymbolIdComposer,
 } from "../../../../../contracts/types/language.js";
 import type { ChunkerConfig } from "../../../../../types.js";
+import { RecipeFormatError } from "../../../errors/index.js";
 import { applyWorkerDebug, createWorkerRuntime } from "../../infra/worker-dispatch/index.js";
 import { TreeSitterChunker } from "../tree-sitter.js";
 import { extractFromChunkerParse, type ChunkerEngine } from "./cross-pass-extraction.js";
@@ -141,6 +142,14 @@ runtime.onRequest((request) => {
         ...(imports ? { imports } : {}),
       } satisfies WorkerResponse);
     } catch (error) {
+      if (error instanceof RecipeFormatError) {
+        runtime.respond({
+          filePath: request.filePath,
+          chunks: [],
+          recipeFormatViolation: { field: error.field, reason: error.reason },
+        } satisfies WorkerResponse);
+        return;
+      }
       runtime.respond({
         filePath: request.filePath,
         chunks: [],

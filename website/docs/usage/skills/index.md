@@ -165,6 +165,19 @@ automatically.
 Prerequisite: area context (files, pathPattern, overlay labels) must already
 exist in the conversation. If missing, `explore` is invoked first to gather it.
 
+Before it picks a template, the skill calls
+[`find_recipe`](/usage/advanced/recipes) for the project's own rule on the task.
+
+### `/tea-rags:write-recipe`
+
+**Writes or revises one [recipe](/usage/advanced/recipes) per pass.** It finds
+the canonical helper and a proven example, drafts the frontmatter reusing the
+collection's tags, validates it with `tea-rags recipes validate`, runs
+`find_recipe` on each `when` line so that an existing recipe is revised instead
+of duplicated, places the file in the right `recipes/` directory and indexes it.
+A project without a recipes collection gets one declared through the
+`tea-rags:collections` skill.
+
 ## Review
 
 ### `/tea-rags:mr-review [MR/PR URL]`

@@ -30,6 +30,7 @@ export { reapGitChildProcesses, trackGitChildProcess } from "./git/git-cli/git-c
 export { listCommitsSince, readPathCommitsSince, type PathCommitsSince } from "./git/git-cli/history.js";
 export { parseNumstatChangedPath } from "./git/git-cli/parsers.js";
 export {
+  readAddedLineRangesAcrossMove,
   readAddedLineRangesOfFiles,
   readHeadFileText,
   readLinguistGeneratedPaths,

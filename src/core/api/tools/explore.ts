@@ -111,6 +111,7 @@ const FIND_SYMBOL_ROWS: ResponseRowsPolicy = {
     const { offset: _offset, ...rest } = args;
     return { ...rest, symbols };
   },
+  uncounted: ["recipes"],
   narrowing: SEARCH_NARROWING,
 };
 
@@ -151,6 +152,7 @@ function formatStructuredResult(
       ...(response.table && { table: response.table }),
       ...(response.skipped && { skipped: response.skipped }),
       ...(response.degraded && { degraded: response.degraded }),
+      ...(response.recipes && { recipes: response.recipes }),
     },
     // A degraded ranking is said in text too: a reader of the text channel
     // would otherwise take a BM25-only answer for a hybrid one.

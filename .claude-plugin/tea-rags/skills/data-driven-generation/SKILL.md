@@ -88,6 +88,7 @@ Ambiguous → ask which mode (one question, genuine ambiguity only).
 | Step        | CREATE                         | EXTEND                         | MODIFY                                      |
 | ----------- | ------------------------------ | ------------------------------ | ------------------------------------------- |
 | 1 STRATEGY  | area labels                    | container labels               | symbol's own labels                         |
+| 1b RECIPE   | run                            | run                            | run                                         |
 | 2 TEMPLATE  | run                            | run                            | skip                                        |
 | 3 PLACEMENT | run                            | fixed = container; guard fires | skip                                        |
 | 4 REUSE     | run                            | run                            | run — for introduced logic                  |
@@ -170,6 +171,23 @@ Confidence low → CONSERVATIVE leaning STANDARD (CONSERVATIVE's hard rule needs
 **Load strategy (MANDATORY, name the file):** custom `strategy-<mode>` skill →
 use it; else READ `strategies/<mode>.md` (DEFENSIVE → `strategies/defensive.md`)
 before Step 2. Strategy named, file not loaded = Step 1 not done.
+
+### Step 1b: RECIPE — all modes
+
+`find_recipe` absent from your tools → skip, print nothing. Else ONE call per
+task (hotfix included; refactor / move exempt), however many files it touches:
+`find_recipe(project, path, intent: "<the task in its own words>", relativePath: <target file or dir>)`.
+Answer for this task already here → reuse, no call.
+
+| `match`     | Do                                                                                                                          |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `confident` | body = rule for Step 6. `must` → binding, beats template and strategy; `should` → follow, deviate only with a stated reason |
+| `possible`  | `what` fits this task → `find_symbol(relativePath: <recipe>)`, then as `confident`; none fits → go on                       |
+| `none`      | go on. No reworded intent, no `tag` walk, no search instead                                                                 |
+
+Several `confident` come without bodies → ONE
+`find_symbol(symbols: [<recipe paths>])`. Helper a recipe names passes the Step
+4 gate. Tool error → one line, go on.
 
 ### Step 2: TEMPLATE — CREATE / EXTEND
 
@@ -365,6 +383,7 @@ INTRODUCED <family> <edge|symbol> — repair: <concrete operation>      (per non
 FALSE-POSITIVE <family> <edge> — counter-evidence: <quoted hunk | find_symbol absence> — issue <id | [planned; not run] filing call>   (per accepted false positive, replaces its INTRODUCED line)
 REMEDY-APPLIED <family> <edge|symbol> — preExisting, server remedy applied: <remedy operation>   (per preExisting WITH remedy — never optional)
 REPORT-ONLY <family> <edge|symbol> — preExisting, left unchanged — bead: <suggested title naming the finding>   (per preExisting, no remedy)
+RECIPE-TRIGGER <relativePath>:<line> <recipe> → applied: <edit> | followed: <evidence> | does not apply: <reason>   (per recipeTriggers row)
 PARTNER <path> — edited in this diff: <contract it depends on> | not touched because <checkable reason citing a symbol>   (per incompleteChange / silentCoupling partner, after find_symbol inspects it; several → ONE symbols=[…])
 PARTNER <manifest path> — version manifest: known noise per repair/silentCoupling.md (detector drops manifests; bump follows the versioning rule), no coupling edit   (per plugin.json / package.json / lockfile partner)
 GATE review_changes: introduced=<INTRODUCED lines>, partial=<true|false>
@@ -414,13 +433,15 @@ Checks:
    rest. Not `get_callers`, not existence sweep, not `dangerous`.
 2. N-th-way `find_similar` (`positiveCode` = generated code) — every mode.
 3. MODIFY: `tests-at-risk` scenarios + 6a pins re-run green.
-4. **GATE `review_changes` before EVERY commit** — ONE call, ALL six sections
-   `["naming","incompleteChange","cohesion","architecture","norms","docReferences"]`;
-   a wrapper prescribing fewer never narrows it. Base `changes: {}` or
+4. **GATE `review_changes` before EVERY commit** — ONE call, NO `sections`
+   argument (omitted = every registered section, new ones too); a wrapper
+   prescribing some never narrows it. Base `changes: {}` or
    `git merge-base HEAD main`. Triage, repair files, rounds, partial: the
    reference. Each `docReferences.referencing` row = a task in this change: edit
    that doc section, or `acknowledge_doc_sections` once it is checked to still
-   hold.
+   hold. Each `recipeTriggers` row = one `RECIPE-TRIGGER` line before commit:
+   `unchecked` → apply the recipe or state why it does not apply; `unverifiable`
+   → read the recipe, state the verdict.
 
 Gate fails → no commit, no "done". **No gate line = task not done.**
 

@@ -393,3 +393,78 @@ describe("resolveChildCollectionEnv — the docs collection's default model", ()
     expect(resolved.identityDrift).toEqual([]);
   });
 });
+
+describe("resolveChildCollectionEnv — a hand-written recipes declaration without env (hyp8y.1.4)", () => {
+  it("embeds with the recipes model under the managed llama-server pool", () => {
+    const resolved = resolveChildCollectionEnv({
+      child: undefined,
+      collectionType: "recipes",
+      declarationEnv: {},
+      parentProjectConfig: undefined,
+      parentStamp: entry({ embeddingBaseUrl: undefined, env: { LLAMA_SERVER_MANAGED: "true" } }),
+      ambient: {},
+      mode: "rebuild",
+    });
+
+    expect(resolved.env.EMBEDDING_MODEL).toBe("ibm-granite/granite-embedding-english-r2");
+  });
+});
+
+describe("resolveChildCollectionEnv — the parent's pinned dimensions", () => {
+  const pinned = { EMBEDDING_DIMENSIONS: "1024" };
+  const resolveChild = (over: Partial<Parameters<typeof resolveChildCollectionEnv>[0]>) =>
+    resolveChildCollectionEnv({
+      child: undefined,
+      declarationEnv: { EMBEDDING_MODEL: "model-recipes" },
+      parentProjectConfig: undefined,
+      parentStamp,
+      ambient: {},
+      mode: "rebuild",
+      ...over,
+    }).env;
+
+  it.each([
+    ["the parent's stamp", { parentStamp: entry({ env: pinned }) }],
+    ["the parent's config", { parentProjectConfig: config(pinned) }],
+    ["an ambient env serving another model", { ambient: { EMBEDDING_MODEL: "model-parent", ...pinned } }],
+  ])("are not taken from %s by a child on another model", (_source, over) => {
+    const env = resolveChild(over);
+
+    expect(env.EMBEDDING_MODEL).toBe("model-recipes");
+    expect(env).not.toHaveProperty("EMBEDDING_DIMENSIONS");
+  });
+
+  it("are not taken by a managed recipes child on its type's default model", () => {
+    const env = resolveChild({
+      collectionType: "recipes",
+      declarationEnv: {},
+      parentStamp: entry({ embeddingBaseUrl: undefined, env: { LLAMA_SERVER_MANAGED: "true", ...pinned } }),
+    });
+
+    expect(env.EMBEDDING_MODEL).toBe("ibm-granite/granite-embedding-english-r2");
+    expect(env).not.toHaveProperty("EMBEDDING_DIMENSIONS");
+  });
+
+  it("keep the value the child's own declaration names", () => {
+    const env = resolveChild({
+      declarationEnv: { EMBEDDING_MODEL: "model-recipes", EMBEDDING_DIMENSIONS: "512" },
+      parentStamp: entry({ env: pinned }),
+    });
+
+    expect(env.EMBEDDING_DIMENSIONS).toBe("512");
+  });
+
+  it("keep the value a live child's own stamp recorded", () => {
+    const env = resolveChild({
+      child: childEntry({ embeddingModel: "model-recipes", env: { EMBEDDING_DIMENSIONS: "512" } }),
+      parentStamp: entry({ env: pinned }),
+      mode: "live",
+    });
+
+    expect(env.EMBEDDING_DIMENSIONS).toBe("512");
+  });
+
+  it("reach a child on the parent's model", () => {
+    expect(resolveChild({ declarationEnv: {}, parentStamp: entry({ env: pinned }) })).toMatchObject(pinned);
+  });
+});

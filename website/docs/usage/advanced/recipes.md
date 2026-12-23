@@ -1,0 +1,431 @@
+---
+title: Recipes
+sidebar_position: 6.3
+---
+
+# Recipes
+
+A **recipe** is one short markdown file that states a project rule for one
+situation: which helper to use, the steps, what not to do, and how to check the
+result. The agent says what it is about to do, and `find_recipe` answers with the
+rule or says that the project has none.
+
+Code search returns examples of how something was done, good and bad alike. It
+does not return the rule.
+
+## When to write one
+
+Write a recipe when a task has a right way in your project that the code alone
+does not tell:
+
+- a canonical helper that new code must use instead of writing its own (retries,
+  outbound HTTP, pagination);
+- something a particular kind of change must never do (a migration, a public API
+  change);
+- a sequence of steps that is easy to leave half done.
+
+Keep one situation per file. Recipes live under a `recipes/` directory, either at
+the repository root or next to the code they govern.
+
+## File format
+
+The frontmatter is what gets indexed and what the agent sees first. The body is
+what the agent reads when the recipe applies.
+
+```markdown
+---
+when:
+  - retry a request that timed out
+  - call an external service that may be slow
+what:
+  Wrap outbound calls in withRetry from primitives/retry, never a hand-written
+  loop
+triggers:
+  - "fetch("
+  - "setTimeout("
+check: withRetry(
+tags: [retry, timeout, http]
+strength: must
+paths:
+  - "src/core/adapters/**"
+---
+
+# Retrying outbound calls
+
+Use `withRetry` from `primitives/retry`.
+
+1. Wrap the call itself, not the function that builds the request.
+2. Pass the timeout of the service as the per-attempt limit.
+
+Do not write a `for` loop with `setTimeout`, and do not retry a request that is
+not idempotent.
+
+Verify: the call site contains `withRetry(`, and a test covers the timeout.
+```
+
+| Field      | Required                 | Shape                                      | Meaning                                                               |
+| ---------- | ------------------------ | ------------------------------------------ | --------------------------------------------------------------------- |
+| `when`     | yes                      | 1–5 lines                                  | The situation in the words of a task, not of the solution             |
+| `what`     | yes                      | one line                                   | The rule in one sentence                                              |
+| `triggers` | no                       | list of literals, each 3 characters or more | Code fragments whose appearance in a diff suggests the recipe applies |
+| `check`    | no, only with `triggers` | one literal                                | Code fragment proving the recipe was followed                         |
+| `tags`     | no                       | list                                       | Concepts the recipe belongs to                                        |
+| `strength` | no                       | `must` or `should` (default `should`)      | How binding the rule is                                               |
+| `paths`    | no                       | list of picomatch globs                    | Area override, same convention as Claude Code rule files              |
+
+Limits and rules of the format:
+
+- The whole file is at most **150 lines and 9000 characters**. That is the size
+  up to which `find_symbol` returns a file as full text, so a recipe is always
+  read whole in one call.
+- Unknown frontmatter keys are ignored.
+- Tags are normalized to lower snake case: `Rate Limit`, `rate-limit` and
+  `rateLimit` all become `rate_limit`. There is no tag list to maintain; the
+  tags of a collection are the ones its recipes carry.
+
+The embedded text of a recipe is its `when` lines followed by `what`, one per
+line. The body is not embedded. It is read from the file when needed.
+
+## The area of a recipe
+
+Every recipe covers part of the tree:
+
+- with `paths`, the area is those globs;
+- without `paths`, it is the subtree of the directory that holds the nearest
+  `recipes/` directory.
+
+| Recipe file                             | Area                   |
+| --------------------------------------- | ---------------------- |
+| `src/core/adapters/recipes/retry.md`    | `src/core/adapters/**` |
+| `recipes/commit-message.md`             | the whole project      |
+
+The area is a filter, not a ranking boost. When the agent names the file it is
+about to change, a recipe whose area does not cover it is not a candidate,
+however similar the wording. When two candidates rank [equally](#thresholds), the
+one with the narrower area comes first.
+
+A directory is covered when the area holds files at or below it, so a task on
+`src/core` also sees the recipes of `src/core/adapters/**`. A path counts as a
+directory when it ends in `/` or its last segment has no extension.
+
+## Invalid files
+
+A file breaks the format when the frontmatter block is missing or is not a YAML
+map, `when` or `what` is missing, `when` has more than five lines, `what` or a
+`when` line spans several lines, `check` appears without `triggers`, a trigger is
+shorter than three characters, `strength` is not `must` or `should`, `paths` is
+an empty list, a tag has no letter or digit, a field has the wrong type or an
+empty value, or the file is over the size limit.
+
+Such a file is rejected with `RecipeFormatError`, which names the field and the
+reason:
+
+- the file is recorded as skipped for its collection and is not retried until it
+  changes;
+- the previously indexed recipe for that file is removed, so a recipe that no
+  longer validates stops answering;
+- the run continues with the other files and collections;
+- the index result and `get_index_status` list the rejected files per collection,
+  with their reasons.
+
+Check a file or a whole directory before indexing:
+
+```bash
+tea-rags recipes validate recipes/retry.md
+tea-rags recipes validate src/core/adapters/recipes
+```
+
+It runs the indexer's own validator and needs no index, Qdrant, embedding server
+or config, so it also checks a draft outside any project.
+
+- A file is validated wherever it lies. A directory validates every `*.md` under
+  a `recipes/` directory at or below it (every `*.md` when the directory is
+  itself named `recipes` or inside one), skipping `node_modules` and dot
+  directories. It does not read the collection's `include` globs.
+- A valid file prints `ok <path>` with the area and tags the indexer will store.
+  The area is derived from the path relative to the git root, or to the current
+  directory outside a repository; a file outside both gets the whole project.
+- An invalid file prints `<path>: <field>: <reason>`. A summary line counts both.
+- Exit code `0` when everything is valid; `1` when a file is invalid, the path
+  does not exist or a directory holds no recipe.
+- `--json` prints `{ valid, results: [{ path, ok, field?, reason?, recipe? }] }`.
+
+Every markdown file matched by the collection is parsed as a recipe, so a
+`README.md` inside `recipes/` is rejected like any other file without `when` and
+`what`.
+
+## Declaring the collection
+
+Recipes are a [sub-collection](./collections) of type `recipes`, declared in
+[`.tea-rags/collections.yml`](/config/project-config-dir#collectionsyml-sub-collections):
+
+```yaml
+collections:
+  recipes:
+    description: Project rules for code generation
+    type: recipes
+```
+
+- `include` defaults to `**/recipes/**/*.md` for this type. Set it to narrow or
+  move the set of files.
+- Codegraph is off for a recipes collection.
+- `main` cannot have this type: `type: recipes` under `main` is a configuration
+  error.
+- A project may declare several of them, for example one per team or per package.
+
+Then index:
+
+```bash
+tea-rags index-codebase --project <alias>
+```
+
+`tea-rags collections suggest <alias>` proposes a recipes collection when the
+project has a `recipes/` directory.
+
+### Recipes and general search
+
+General search does not return recipes:
+
+- a call without `collection` reads `main` only, and files of a sub-collection
+  are not part of `main`;
+- `collection: "*"` skips collections of type `recipes`;
+- `find_symbol` with `contains` skips them too. An exact path or symbol id
+  still finds a recipe.
+
+Naming the collection still works: `collection: "recipes"` searches it with any
+search tool.
+
+:::note Overlapping globs
+A file can belong to several sub-collections, but a recipe file belongs only to
+its recipes collection. If another collection includes all markdown
+(`**/*.md`), it leaves your recipe files out; you do not need to add them to its
+`exclude`. When you add a recipes collection to a project that is already
+indexed, `get_index_status` reports `routingChanged` for the other collections.
+Run `tea-rags index-codebase` without `--collection` once to remove the copies
+they hold.
+:::
+
+## `find_recipe`
+
+The agent calls it before writing code for a task the project may have rules for.
+
+```json
+{
+  "project": "tea-rags",
+  "intent": "retry a request to an embedding server that timed out",
+  "relativePath": "src/core/adapters/embeddings"
+}
+```
+
+| Parameter         | Meaning                                                                                                |
+| ----------------- | ------------------------------------------------------------------------------------------------------ |
+| `intent`          | What the agent is about to do, in task words. Required unless `tag` is given                           |
+| `relativePath`    | The file or directory the agent is about to change                                                     |
+| `tag`             | Only recipes carrying this tag. Without `intent` it lists them and no embedding is involved            |
+| `limit`           | Default 3                                                                                              |
+| `collection`      | A recipes collection name or a list of names. Default: every collection of type `recipes` in the project. `*` and collections of another type are refused |
+| `project`, `path` | Project addressing, as in every other tool                                                             |
+
+### Response
+
+```json
+{
+  "match": "confident",
+  "recipes": [
+    {
+      "relativePath": "src/core/adapters/recipes/retry.md",
+      "collection": "recipes",
+      "what": "Wrap outbound calls in withRetry from primitives/retry, never a hand-written loop",
+      "strength": "must",
+      "tags": ["retry", "timeout", "http"],
+      "paths": ["src/core/adapters/**"],
+      "body": "# Retrying outbound calls\n..."
+    }
+  ]
+}
+```
+
+| `match`     | Meaning                                                              |
+| ----------- | -------------------------------------------------------------------- |
+| `confident` | The recipe applies and is delivered                                  |
+| `possible`  | A candidate offered with its `what` line; the agent decides          |
+| `none`      | No recipe for this task. Write the code as usual, do not search again |
+
+- A single confident recipe carries its `body`, so the common case costs one
+  call. Several confident recipes, and `possible` ones, come without bodies; the
+  agent reads the one it picks with `find_symbol(relativePath:)`.
+- A confident answer holds confident recipes only; `possible` ones are not mixed
+  in.
+- A `tag` request without `intent` scores nothing, so its `match` is `possible`,
+  narrower areas first. `limit` applies to it too: raise it to list every recipe
+  of a tag.
+- The body is read from the working tree the request names. If the file is not
+  there, the recipe comes without `body`.
+- When the answer is not confident and the project has a recipes collection, the
+  response also carries `tags`: the tags
+  available for the given `relativePath`, so the agent can retry with `tag`.
+- `match: none` carries a `reason`:
+
+| `reason`              | Meaning                                                   |
+| --------------------- | --------------------------------------------------------- |
+| `noRecipeCollections` | The project declares no recipes collection (not an error) |
+| `belowThreshold`      | Nothing is similar enough to the intent, or no recipe carries the `tag` |
+| `outOfArea`           | A recipe would have answered, but its area does not cover `relativePath` |
+
+### Thresholds
+
+Each recipes collection gets two similarity thresholds, computed on every index
+run from the collection itself, with no labelled data. Every `when` line is
+scored against every *other* recipe, which gives the scores a well-formed intent
+reaches on a recipe that is not its own. The lower threshold separates `none`
+from `possible`, the upper one `possible` from `confident`.
+
+A collection with **fewer than 8 recipes** has too little data for this. It
+answers `possible` at best and marks the response `calibrated: false`. Nothing
+separates `possible` from `none` there: every recipe whose area fits is a
+candidate, ordered by similarity and cut by `limit`. A fixed similarity floor
+would fit one embedding model only.
+
+A run that changed neither the recipes nor the embedding settings keeps the
+thresholds it has. If the embedding provider is unavailable when they have to be
+computed again, the old ones are dropped and the collection answers as one
+without thresholds until the next index run.
+
+The way the thresholds are derived was tuned on a synthetic set of recipes, so
+expect to judge the behaviour on your own.
+
+With several recipes collections, each one classifies its own candidates with its
+own thresholds. The merged list is ordered by zone first, then by the position of
+a candidate between its collection's thresholds, then by the narrower area; raw
+scores of different collections are never compared. Recipes of an uncalibrated
+collection come after the calibrated `possible` ones.
+
+### Errors
+
+A collection that is declared but not indexed yet raises the not-indexed error
+and names the collection. If the embedding provider is unavailable, an `intent`
+request fails with the same error general search raises, while a `tag` request
+still works.
+
+## Rules delivered without a query
+
+An agent cannot ask about a concept it does not know exists, so two channels need
+no intent.
+
+### Tag line on `find_symbol`
+
+When [`find_symbol`](./mcp-tools#find_symbol) reads a file or a symbol in a
+project with a recipes collection, the response gains one field:
+
+```json
+"recipes": { "tags": ["retry", "timeout", "migration"], "tool": "find_recipe" }
+```
+
+The tags are those of the recipes whose area covers the files read, including
+project-wide recipes: at most 12, most frequent first. The line comes from data
+stored at index time, with no vector query and no embedding call.
+The field is absent when no recipe covers the files read, and when those files
+are recipes themselves. `semantic_search` and `hybrid_search` do not carry it.
+
+### `recipeTriggers` in `review_changes`
+
+[`review_changes`](./codegraph-enrichments#reviewing-a-change) has a
+`recipeTriggers` section, part of the default set for a project with a recipes
+collection. For each changed file it takes the recipes whose area covers the file
+and that declare `triggers`, and reports a row when a trigger literal occurs in
+the added lines of the diff:
+
+| `kind`         | Condition                                                                        |
+| -------------- | -------------------------------------------------------------------------------- |
+| `unchecked`    | The recipe has `check`, and its literal is absent from the file after the change |
+| `unverifiable` | The recipe has no `check`                                                        |
+
+A trigger whose `check` literal is present produces no row. Each row holds
+`relativePath`, `line`, `trigger`, `kind`, `recipe`, `what` and `strength`, with
+`must` rows before `should`, then by path and line. A recipe gives one row per
+file and trigger, at the first added line that holds it; `line` counts in the
+file after the change. A moved file is judged on the lines the move changed, an
+untracked one on all of its lines, and recipe files themselves are skipped.
+
+The section needs no embedding and no codegraph data, and it covers files of
+every collection in the project, docs included. A declared recipes collection
+that was never indexed answers `built: false` with the reason, while the other
+sections still answer. In a project without a recipes collection the default
+answer does not list the section; asking for it by name answers `built: false`.
+
+## Embedding model
+
+A recipes collection does not follow the
+[code model rules](/config/embedding-model-choice). Its default model is
+[`ibm-granite/granite-embedding-english-r2`](https://huggingface.co/ibm-granite/granite-embedding-english-r2):
+768 dimensions, an 8192-token window, CLS pooling, no query or document prefix.
+
+:::caution Known limitation: English only
+The default model is English-only. Write recipes in English, or override the
+model for the collection.
+:::
+
+`tea-rags collections add`, and the command `collections suggest` prints, choose
+the runtime once, when the collection is declared, and write it into the
+declaration's `env`:
+
+| Project provider                        | Written to `env`          | Served by                            |
+| --------------------------------------- | ------------------------- | ------------------------------------ |
+| `llama-server`                          | `EMBEDDING_MODEL`         | the managed llama-server pool        |
+| Any other (Ollama, OpenAI, Voyage, Cohere) | `EMBEDDING_PROVIDER=onnx` and `EMBEDDING_MODEL` | the ONNX build of the same model     |
+
+The fallback to ONNX means a recipes collection does not depend on which models
+your project's provider hosts. Values you wrote by hand are never overwritten.
+
+A declaration you write into `collections.yml` by hand gets nothing written. It
+takes the default model only when the project runs the managed llama-server.
+With any other provider it keeps the project's model, so declare the collection
+with `collections add` or set the two keys yourself.
+
+### Overriding the model
+
+Set the keys in the collection's `env`, in `collections.yml` or per machine in
+[`collections.local.yml`](/config/project-config-dir#collectionslocalyml):
+
+```yaml
+collections:
+  recipes:
+    description: Project rules for code generation
+    type: recipes
+    env:
+      EMBEDDING_MODEL: <model id>
+      EMBEDDING_POOLING: cls
+      EMBEDDING_QUERY_PREFIX: "query: "
+      EMBEDDING_DOCUMENT_PREFIX: "passage: "
+```
+
+| Key                         | Meaning                                            |
+| --------------------------- | -------------------------------------------------- |
+| `EMBEDDING_POOLING`         | `mean` or `cls`                                    |
+| `EMBEDDING_QUERY_PREFIX`    | Text prepended to an intent before embedding       |
+| `EMBEDDING_DOCUMENT_PREFIX` | Text prepended to a recipe's text before embedding |
+
+A model from the TeaRAGs catalog needs none of the three; they are for a model the
+catalog does not know. Only the ONNX provider reads `EMBEDDING_POOLING`:
+llama-server and Ollama pool as the served model file says. With ONNX, the
+pooling of a catalog model wins over the key, and a model with neither uses
+`mean`.
+
+Changing the model of an indexed collection needs a rebuild:
+
+```bash
+tea-rags index-codebase --project <alias> --collection recipes --force
+```
+
+## Writing recipes with the agent
+
+The [`/tea-rags:write-recipe`](/usage/skills/) skill writes or revises one recipe
+per pass: it finds the canonical helper, drafts the frontmatter reusing existing
+tags, validates the file, checks with `find_recipe` that no other recipe already
+answers the same situation, and indexes it.
+
+## See Also
+
+- [Collections](./collections): sub-collections
+- [Project config directory](/config/project-config-dir): `collections.yml`
+- [MCP Tools Atlas](./mcp-tools): all tools

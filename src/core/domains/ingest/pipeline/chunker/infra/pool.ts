@@ -17,6 +17,7 @@ import type { FileExtraction } from "../../../../../contracts/types/codegraph.js
 import { isDebug } from "../../../../../primitives/diagnostics/index.js";
 import { compiledModuleDir } from "../../../../../primitives/paths/index.js";
 import type { ChunkerConfig, CodeChunk } from "../../../../../types.js";
+import { RecipeFormatError } from "../../../errors/index.js";
 import { ProcessTransport, WorkerDispatchPool } from "../../infra/worker-dispatch/index.js";
 import type { WorkerRequest, WorkerResponse } from "./worker-protocol.js";
 
@@ -116,6 +117,8 @@ export class ChunkerPool {
    * language walker on the SAME parse and returns a codegraph `FileExtraction`
    * (yl9tv) — surfaced here on the result for the file-processor to tee into the
    * codegraph spill, eliminating the provider's main-thread re-parse.
+   *
+   * Throws `RecipeFormatError` for a file a recipes collection rejects.
    */
   async processFile(
     filePath: string,
@@ -124,6 +127,10 @@ export class ChunkerPool {
     emitExtraction = false,
   ): Promise<FileChunkResult> {
     const response = await this.pool.dispatch({ filePath, code, language, emitExtraction });
+    if (response.recipeFormatViolation) {
+      const { field, reason } = response.recipeFormatViolation;
+      throw new RecipeFormatError(response.filePath, field, reason);
+    }
     // WorkerDispatchPool already rejects on `response.error`; here we only narrow the
     // wire shape (`WorkerResponse`) to the public contract (`FileChunkResult`).
     return {

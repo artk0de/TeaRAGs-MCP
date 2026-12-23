@@ -45,6 +45,7 @@ import {
   computeCollectionStats,
   isCollectionIndexingInFlight,
   parseMarkerPayload,
+  RecipeStatsBuilder,
   type CollectionIndexingLockPort,
   type HeldCollectionIndexingLockPort,
   type WorktreeSeedPending,
@@ -69,6 +70,7 @@ import {
 } from "../../../domains/ingest/pipeline/indexing-marker.js";
 import { pipelineLog } from "../../../domains/ingest/pipeline/infra/debug-log/index.js";
 import { StatusModule } from "../../../domains/ingest/pipeline/status-module.js";
+import { SkippedFileStore } from "../../../domains/ingest/sync/index.js";
 import { advanceChunkSetStamp } from "../../../domains/maintenance/drift/index.js";
 import type { CollectionFootprintPurger } from "../../../domains/maintenance/footprint/index.js";
 import { childEntriesOf } from "../../../domains/maintenance/registry/index.js";
@@ -121,6 +123,8 @@ const SCORE_BACKGROUND_SAMPLE = 1200;
 export interface IndexingOpsDeps {
   qdrant: QdrantManager;
   embeddings: EmbeddingProvider;
+  /** Identity of the config `embeddings` was built from; see `RecipeStatsBuilder`. */
+  embeddingIdentity?: string;
   config: IngestCodeConfig;
   indexing: IndexPipeline;
   reindex: ReindexPipeline;
@@ -367,6 +371,8 @@ export class IndexingOps {
   private readonly enrichment: EnrichmentCoordinator;
   private readonly snapshotDir: string;
   private readonly statsCache?: StatsCache;
+  /** Set only for a collection of type `recipes`. */
+  private readonly recipeStatsBuilder?: RecipeStatsBuilder;
   private readonly allPayloadSignals?: PayloadSignalDescriptor[];
   private readonly statsAccumulators: readonly StatsAccumulatorDescriptor[];
   private readonly reranker?: RerankerPort;
@@ -433,6 +439,7 @@ export class IndexingOps {
     this.enrichment = deps.enrichment;
     this.snapshotDir = deps.snapshotDir;
     this.statsCache = deps.statsCache;
+    if (deps.config.collectionContentType === "recipes") this.recipeStatsBuilder = new RecipeStatsBuilder(deps);
     this.allPayloadSignals = deps.allPayloadSignals;
     this.statsAccumulators = deps.statsAccumulators ?? [];
     this.reranker = deps.reranker;
@@ -520,7 +527,12 @@ export class IndexingOps {
     const startedAtMs = Date.now();
     try {
       const ranStats = await this.runClaimed(target, options, progressCallback, enrichmentProgress);
-      const stats = await this.withRustcDriverStatus(ranStats, collectionName, startedAtMs);
+      const rejectedRecipeFiles = await new SkippedFileStore(this.snapshotDir, collectionName).rejectedRecipeFiles();
+      const stats = await this.withRustcDriverStatus(
+        rejectedRecipeFiles ? { ...ranStats, rejectedRecipeFiles } : ranStats,
+        collectionName,
+        startedAtMs,
+      );
       heldUntilEnrichmentSettles = true;
       const release = this.releaseCollectionWhenEnrichmentSettles(
         collectionName,
@@ -1289,6 +1301,12 @@ export class IndexingOps {
       if (scoreBackground) stats.scoreBackground = scoreBackground;
       const payloadFieldKeys = payloadFieldKeysOf(this.allPayloadSignals);
       const cacheKey = await this.resolveAliasForCache(collectionName);
+      if (this.recipeStatsBuilder) {
+        Object.assign(
+          stats,
+          await this.recipeStatsBuilder.build(collectionName, points, this.statsCache.load(cacheKey)),
+        );
+      }
       this.statsCache.save(cacheKey, stats, payloadFieldKeys);
       this.reranker?.invalidateStats();
     } catch (error) {
@@ -2087,7 +2105,13 @@ export class IndexingOps {
   async resolveChunkerConfig(collectionName: string): Promise<ChunkerConfig> {
     const modelInfo = (await this.readMarkerModelInfo(collectionName)) ?? (await this.resolveModelInfo());
     const chunkSize = this.resolveEffectiveChunkSize(modelInfo);
-    return { chunkSize, chunkOverlap: this.config.chunkOverlap, maxChunkSize: chunkSize };
+    const { chunkOverlap, collectionContentType } = this.config;
+    return {
+      chunkSize,
+      chunkOverlap,
+      maxChunkSize: chunkSize,
+      ...(collectionContentType ? { collectionContentType } : {}),
+    };
   }
 
   /**

@@ -11,6 +11,7 @@ import {
   type EmbeddingIdentityDrift,
 } from "../../contracts/types/project-config.js";
 import type { CollectionEntry } from "../../contracts/types/registry.js";
+import type { RejectedRecipeFile } from "../../types.js";
 import type { CollectionIndexOutcome } from "./dto/ingest.js";
 
 export { formatIndexHolesLine } from "../../contracts/index-holes.js";
@@ -41,6 +42,25 @@ export function formatCollectionIdentityDriftLines(
   target: Omit<EmbeddingIdentityDriftTarget, "collection">,
 ): string[] {
   return (drift ?? []).map((d) => `${collection}: ${formatEmbeddingIdentityDriftLine(d, { ...target, collection })}`);
+}
+
+/** Rejected recipe files printed per collection; the rest are counted. */
+const REJECTED_RECIPE_LINES_MAX = 20;
+
+/**
+ * One line per recipe file a collection rejected, with the field and reason (bd
+ * tea-rags-mcp-hyp8y). The index result, get_index_status and the CLI report
+ * print the same lines; none rejected → no line.
+ */
+export function formatRejectedRecipeFileLines(
+  collection: string,
+  rejectedRecipeFiles: readonly RejectedRecipeFile[] = [],
+): string[] {
+  const lines = rejectedRecipeFiles
+    .slice(0, REJECTED_RECIPE_LINES_MAX)
+    .map(({ path, field, reason }) => `${collection}: rejected ${path} — ${field} ${reason}`);
+  const more = rejectedRecipeFiles.length - lines.length;
+  return more > 0 ? [...lines, `${collection}: +${more} more rejected`] : lines;
 }
 
 /** A registered sub-collection the project no longer declares: reported, never indexed or deleted. */

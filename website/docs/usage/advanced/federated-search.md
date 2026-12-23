@@ -23,7 +23,8 @@ There are four ways to address several indexes:
 Sub-collections are declared in `.tea-rags/collections.yml` with the
 `tea-rags collections` CLI (see [Collections](./collections) and
 [Project config directory](/config/project-config-dir)). Name the ones you want,
-or use `"*"` for the main collection plus every sub-collection:
+or use `"*"` for the main collection plus every sub-collection. `"*"` skips
+collections of type [`recipes`](./recipes); name one to search it:
 
 ```json
 { "project": "shop-backend", "collection": ["docs", "tests"], "query": "payment retry" }
@@ -40,7 +41,7 @@ Each project is read against its own registered checkout. An unregistered alias
 is an error. `collection` controls what is read in each project:
 
 - omitted: each project's main collection
-- `"*"`: every collection of each project
+- `"*"`: every collection of each project, except `recipes` collections
 - names: only projects that declare those collections; the others are skipped
 
 ## Several working trees

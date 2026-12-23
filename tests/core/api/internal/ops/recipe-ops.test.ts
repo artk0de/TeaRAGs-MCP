@@ -1,0 +1,350 @@
+/** find_recipe (bd tea-rags-mcp-hyp8y.1.8): targets, zones across collections, area, tags, body. */
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { EmbeddingProvider } from "../../../../../src/core/adapters/embeddings/base.js";
+import { withTextPrefixes } from "../../../../../src/core/adapters/embeddings/prefixed-provider.js";
+import { RecipeOps, type RecipeCollectionDeclaration } from "../../../../../src/core/api/internal/ops/recipe-ops.js";
+import type { RecipeCalibration, RecipePayload } from "../../../../../src/core/contracts/types/recipe.js";
+import type { CollectionEntry } from "../../../../../src/core/contracts/types/registry.js";
+
+interface StoredRecipe {
+  relativePath: string;
+  score: number;
+  recipe: RecipePayload;
+}
+
+const CALIBRATION: RecipeCalibration = { possible: 0.6, confident: 0.8, recipeCount: 10 };
+
+function stored(relativePath: string, score: number, recipe: Partial<RecipePayload> = {}): StoredRecipe {
+  return {
+    relativePath,
+    score,
+    recipe: {
+      when: ["w"],
+      what: `rule of ${relativePath}`,
+      triggers: [],
+      tags: [],
+      strength: "should",
+      paths: ["**"],
+      ...recipe,
+    },
+  };
+}
+
+describe("RecipeOps#findRecipe", () => {
+  let root: string;
+  let entries: CollectionEntry[];
+  let declarations: RecipeCollectionDeclaration[] | undefined;
+  let points: Record<string, StoredRecipe[]>;
+  let calibrations: Record<string, RecipeCalibration | undefined>;
+  let identities: Record<string, string>;
+  const embed = vi.fn(async (_text: string) => ({ embedding: [1], dimensions: 1 }));
+  const ensureMatch = vi.fn(async () => undefined);
+  const forCollection = vi.fn();
+
+  function declare(name: string, type: "recipes" | "docs", indexed = true): void {
+    declarations?.push({ name, type });
+    if (!indexed) return;
+    entries.push({
+      collectionName: `code_p__${name}`,
+      name: null,
+      path: root,
+      parent: "code_p",
+      childName: name,
+      collectionType: type,
+    } as unknown as CollectionEntry);
+  }
+
+  function ops(): RecipeOps {
+    const registry = {
+      list: () => entries,
+      get: (name: string) => entries.find((entry) => entry.collectionName === name) ?? null,
+      findByName: (name: string) => entries.find((entry) => entry.name === name) ?? null,
+      findByPath: (path: string) => entries.find((entry) => entry.path === path && !entry.parent) ?? null,
+    };
+    return new RecipeOps({
+      qdrant: {
+        search: async (collection: string) =>
+          (points[collection] ?? []).map(({ relativePath, score, recipe }) => ({
+            id: relativePath,
+            score,
+            payload: { relativePath, recipe },
+          })),
+        async *scrollPayloadPages(collection: string) {
+          yield (points[collection] ?? []).map(({ relativePath, recipe }) => ({
+            id: relativePath,
+            payload: { relativePath, recipe },
+          }));
+          yield [{ id: "marker", payload: {} }];
+        },
+      },
+      registry,
+      declarationsOf: () => declarations,
+      indexExists: async (name) => name in points,
+      embeddings: { forCollection },
+      statsCache: {
+        load: (name) => {
+          const calibration = calibrations[name];
+          return calibration ? ({ recipes: { calibration, areaTags: [] } } as never) : null;
+        },
+      },
+    });
+  }
+
+  beforeEach(() => {
+    root = realpathSync(mkdtempSync(join(tmpdir(), "find-recipe-")));
+    entries = [{ collectionName: "code_p", name: "p", path: root } as unknown as CollectionEntry];
+    declarations = [];
+    points = { code_p__recipes: [] };
+    calibrations = { code_p__recipes: CALIBRATION };
+    identities = {};
+    embed.mockReset().mockImplementation(async () => ({ embedding: [1], dimensions: 1 }));
+    ensureMatch.mockClear();
+    forCollection.mockReset().mockImplementation(async (name: string) => ({
+      embeddings: { embed },
+      modelGuard: { ensureMatch },
+      identityKey: identities[name] ?? "granite",
+    }));
+  });
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  const writeRecipe = (dir: string, relativePath: string, body: string): void => {
+    mkdirSync(join(dir, relativePath, ".."), { recursive: true });
+    writeFileSync(join(dir, relativePath), `---\nwhat: x\n---\n${body}\n`);
+  };
+
+  it("refuses a request with neither intent nor tag, and one with an unusable limit", async () => {
+    await expect(ops().findRecipe({ project: "p" })).rejects.toMatchObject({ code: "INPUT_INVALID_PARAMETER" });
+    await expect(ops().findRecipe({ project: "p", intent: "  " })).rejects.toMatchObject({
+      code: "INPUT_INVALID_PARAMETER",
+    });
+    await expect(ops().findRecipe({ project: "p", intent: "x", limit: 0 })).rejects.toMatchObject({
+      code: "INPUT_INVALID_PARAMETER",
+    });
+  });
+
+  it("delivers a single confident recipe with its body, alone", async () => {
+    declare("recipes", "recipes");
+    points.code_p__recipes = [
+      stored("recipes/retry.md", 0.9, { tags: ["retry"], strength: "must" }),
+      stored("recipes/http.md", 0.7),
+    ];
+    writeRecipe(root, "recipes/retry.md", "# Retrying");
+
+    expect(await ops().findRecipe({ project: "p", intent: "retry a call" })).toEqual({
+      match: "confident",
+      recipes: [
+        {
+          relativePath: "recipes/retry.md",
+          collection: "recipes",
+          what: "rule of recipes/retry.md",
+          strength: "must",
+          tags: ["retry"],
+          paths: ["**"],
+          body: "# Retrying",
+        },
+      ],
+    });
+  });
+
+  it("omits the body when the file is missing, and with several confident recipes even at limit 1", async () => {
+    declare("recipes", "recipes");
+    points.code_p__recipes = [stored("recipes/a.md", 0.9)];
+    const missing = await ops().findRecipe({ project: "p", intent: "x" });
+    expect(missing.match).toBe("confident");
+    expect(missing.recipes[0]).not.toHaveProperty("body");
+
+    points.code_p__recipes.push(stored("recipes/b.md", 0.85));
+    writeRecipe(root, "recipes/a.md", "# A");
+    const several = await ops().findRecipe({ project: "p", intent: "x", limit: 1 });
+    expect(several.recipes.map(({ relativePath }) => relativePath)).toEqual(["recipes/a.md"]);
+    expect(several.recipes[0]).not.toHaveProperty("body");
+  });
+
+  it("offers at most 3 possible recipes by default, with the tags of the area, most frequent first", async () => {
+    declare("recipes", "recipes");
+    points.code_p__recipes = [
+      stored("r/1.md", 0.75, { tags: ["http"] }),
+      stored("r/2.md", 0.74, { tags: ["retry", "http"] }),
+      stored("r/3.md", 0.73),
+      stored("r/4.md", 0.72),
+      stored("r/cli.md", 0.1, { tags: ["cli"], paths: ["src/cli/**"] }),
+    ];
+
+    const answer = await ops().findRecipe({ project: "p", intent: "x", relativePath: "src/core/a.ts" });
+
+    expect(answer.match).toBe("possible");
+    expect(answer.recipes.map(({ relativePath }) => relativePath)).toEqual(["r/1.md", "r/2.md", "r/3.md"]);
+    expect(answer.tags).toEqual(["http", "retry"]);
+    expect(answer).not.toHaveProperty("calibrated");
+  });
+
+  it("filters by area for a file and a directory, and names outOfArea only for a recipe that would have answered", async () => {
+    declare("recipes", "recipes");
+    const adapters = { paths: ["src/adapters/**"] };
+    points.code_p__recipes = [stored("r/adapters.md", 0.9, adapters), stored("r/weak.md", 0.2)];
+    const find = async (relativePath: string) => ops().findRecipe({ project: "p", intent: "x", relativePath });
+
+    expect((await find("src/adapters/http")).match).toBe("confident");
+    expect(await find("src/cli/a.ts")).toMatchObject({ match: "none", recipes: [], reason: "outOfArea" });
+
+    points.code_p__recipes = [stored("r/adapters.md", 0.3, adapters)];
+    expect(await find("src/cli/a.ts")).toMatchObject({ match: "none", reason: "belowThreshold" });
+  });
+
+  it("an uncalibrated collection answers possible at best and says so", async () => {
+    declare("recipes", "recipes");
+    calibrations = {};
+    points.code_p__recipes = [stored("r/a.md", 0.99)];
+
+    expect(await ops().findRecipe({ project: "p", intent: "x" })).toMatchObject({
+      match: "possible",
+      calibrated: false,
+    });
+  });
+
+  it("searches every recipes collection, each by its own thresholds, embedding once per model identity", async () => {
+    declare("recipes", "recipes");
+    declare("team", "recipes");
+    declare("other-model", "recipes");
+    declare("guides", "docs");
+    identities["code_p__other-model"] = "other";
+    calibrations.code_p__team = { possible: 0.2, confident: 0.4, recipeCount: 10 };
+    calibrations["code_p__other-model"] = CALIBRATION;
+    points = {
+      code_p__recipes: [stored("r/high-raw.md", 0.79)],
+      code_p__team: [stored("t/confident.md", 0.41)],
+      "code_p__other-model": [],
+    };
+
+    const answer = await ops().findRecipe({ project: "p", intent: "x" });
+
+    expect(answer.recipes.map(({ relativePath, collection }) => [relativePath, collection])).toEqual([
+      ["t/confident.md", "team"],
+    ]);
+    expect(embed).toHaveBeenCalledTimes(2);
+    expect(forCollection).not.toHaveBeenCalledWith("code_p__guides", expect.anything());
+  });
+
+  it("embeds the intent on the provider's query side, with its query prefix", async () => {
+    declare("recipes", "recipes");
+    const embeddings = withTextPrefixes({ embed } as unknown as EmbeddingProvider, {
+      query: "query: ",
+      document: "passage: ",
+    });
+    forCollection.mockResolvedValue({ embeddings, modelGuard: { ensureMatch } });
+
+    await ops().findRecipe({ project: "p", intent: "retry a call" });
+
+    expect(embed.mock.calls.map(([text]) => text)).toEqual(["query: retry a call"]);
+  });
+
+  it("a tag request lists recipes with no embedding, so it answers while the provider is down", async () => {
+    declare("recipes", "recipes");
+    points.code_p__recipes = [
+      stored("r/wide.md", 0, { tags: ["rate_limit"] }),
+      stored("r/narrow.md", 0, { tags: ["rate_limit"], paths: ["src/core/**"] }),
+      stored("r/other.md", 0, { tags: ["cli"] }),
+    ];
+    forCollection.mockRejectedValue(new Error("provider down"));
+
+    const answer = await ops().findRecipe({ project: "p", tag: "Rate Limit", relativePath: "src/core/a.ts" });
+
+    expect(answer.match).toBe("possible");
+    expect(answer.recipes.map(({ relativePath }) => relativePath)).toEqual(["r/narrow.md", "r/wide.md"]);
+    expect(embed).not.toHaveBeenCalled();
+    expect(await ops().findRecipe({ project: "p", tag: "absent" })).toMatchObject({
+      match: "none",
+      reason: "belowThreshold",
+      tags: ["rate_limit", "cli"],
+    });
+  });
+
+  it("intent and tag together search within the tag", async () => {
+    declare("recipes", "recipes");
+    points.code_p__recipes = [stored("r/a.md", 0.9), stored("r/b.md", 0.7, { tags: ["retry"] })];
+
+    const answer = await ops().findRecipe({ project: "p", intent: "x", tag: "retry" });
+
+    expect(answer).toMatchObject({ match: "possible", recipes: [{ relativePath: "r/b.md" }] });
+  });
+
+  it("propagates the provider's own error for an intent", async () => {
+    declare("recipes", "recipes");
+    const outage = new Error("unavailable");
+    embed.mockRejectedValue(outage);
+    await expect(ops().findRecipe({ project: "p", intent: "x" })).rejects.toBe(outage);
+  });
+
+  it("answers noRecipeCollections when the project has none", async () => {
+    declare("guides", "docs");
+    expect(await ops().findRecipe({ project: "p", intent: "x" })).toEqual({
+      match: "none",
+      recipes: [],
+      reason: "noRecipeCollections",
+    });
+  });
+
+  it("refuses a declared but unindexed collection, naming it", async () => {
+    declare("rules", "recipes", false);
+    const refusal = { code: "EXPLORE_COLLECTION_NOT_FOUND", message: expect.stringContaining('"rules"') };
+    await expect(ops().findRecipe({ project: "p", intent: "x" })).rejects.toMatchObject(refusal);
+    await expect(ops().findRecipe({ project: "p", tag: "x", collection: "rules" })).rejects.toMatchObject(refusal);
+
+    // Registered, its index gone.
+    declarations = [];
+    declare("rules", "recipes");
+    await expect(ops().findRecipe({ project: "p", intent: "x" })).rejects.toMatchObject(refusal);
+  });
+
+  it("reads the named collections only; another type, * and an unknown name are typed errors", async () => {
+    declare("recipes", "recipes");
+    declare("team", "recipes");
+    declare("guides", "docs");
+    points.code_p__team = [stored("t/a.md", 0.9)];
+    calibrations.code_p__team = CALIBRATION;
+    const find = async (collection: string | string[]) => ops().findRecipe({ project: "p", intent: "x", collection });
+
+    expect((await find("team")).recipes[0].collection).toBe("team");
+    expect((await find(["recipes", "team"])).match).toBe("confident");
+    await expect(find("guides")).rejects.toMatchObject({
+      code: "INPUT_INVALID_PARAMETER",
+      message: expect.stringContaining("guides"),
+    });
+    await expect(find("main")).rejects.toMatchObject({ code: "INPUT_INVALID_PARAMETER" });
+    await expect(find("*")).rejects.toMatchObject({ code: "INPUT_INVALID_PARAMETER" });
+    await expect(find("nope")).rejects.toMatchObject({ code: "INPUT_UNKNOWN_SUB_COLLECTION" });
+  });
+
+  it("falls back to the registered recipes children when collections.yml is unreadable, and skips an orphan otherwise", async () => {
+    declare("recipes", "recipes");
+    points.code_p__recipes = [stored("r/a.md", 0.9)];
+    declarations = undefined;
+    expect((await ops().findRecipe({ project: "p", intent: "x" })).match).toBe("confident");
+    declarations = [];
+    expect((await ops().findRecipe({ project: "p", intent: "x" })).reason).toBe("noRecipeCollections");
+  });
+
+  it("reads by path alone and by a raw collection name; an unregistered project or path is refused", async () => {
+    declare("recipes", "recipes");
+    points.code_p__recipes = [stored("r/a.md", 0.9)];
+
+    expect((await ops().findRecipe({ path: root, intent: "x" })).match).toBe("confident");
+    expect((await ops().findRecipe({ collection: "code_p__recipes", intent: "x" })).match).toBe("confident");
+    await expect(ops().findRecipe({ project: "q", intent: "x" })).rejects.toMatchObject({
+      code: "INPUT_PROJECT_NOT_REGISTERED",
+    });
+    await expect(ops().findRecipe({ intent: "x" })).rejects.toMatchObject({ code: "INPUT_COLLECTION_NOT_PROVIDED" });
+    const stranger = realpathSync(mkdtempSync(join(tmpdir(), "find-recipe-stranger-")));
+    await expect(ops().findRecipe({ path: stranger, intent: "x" })).rejects.toMatchObject({
+      code: "EXPLORE_COLLECTION_NOT_FOUND",
+    });
+    rmSync(stranger, { recursive: true, force: true });
+  });
+});

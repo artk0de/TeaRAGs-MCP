@@ -483,6 +483,27 @@ const GIT_PATH_ESCAPES: Readonly<Record<string, number>> = {
   "\\": 92,
 };
 
+/**
+ * The line ranges `relPath` holds beyond `fromRelPath` as committed at `base`
+ * (bd tea-rags-mcp-hyp8y.1.10): a moved file's own edits. The other readers run
+ * with `--no-renames`, where a moved file is added whole. The committed blob is
+ * diffed against the file on disk, so the move may be staged or untracked.
+ */
+export async function readAddedLineRangesAcrossMove(
+  repoRoot: string,
+  base: string,
+  fromRelPath: string,
+  relPath: string,
+  timeoutMs = TREE_LISTING_STALL_MS,
+): Promise<AddedLineRange[]> {
+  const diff = await execWorktreeDiffOnScratchIndex(
+    repoRoot,
+    ["--literal-pathspecs", "diff", "--no-ext-diff", "--no-color", "-U0", `${base}:${fromRelPath}`, "--", relPath],
+    { stallTimeoutMs: timeoutMs },
+  );
+  return parseAddedHunkRanges(diff);
+}
+
 /** Git's C-style path quoting reversed: named escapes and `\ooo` octal bytes, decoded as UTF-8. */
 function unquoteGitPath(body: string): string {
   const bytes: number[] = [];

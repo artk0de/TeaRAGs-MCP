@@ -5,6 +5,7 @@
 import type { EmptyAnswerExplanation } from "../../../contracts/types/empty-answer.js";
 import type { CollectionContentType, EmbeddingIdentityDrift } from "../../../contracts/types/project-config.js";
 import type { ProjectInfo, ProjectListingRow } from "../../../contracts/types/registry.js";
+import type { RejectedRecipeFile } from "../../../types.js";
 
 /**
  * `list_projects` request — `project` narrows the answer to that one alias;
@@ -87,6 +88,8 @@ export interface ProjectCollectionsStatus {
     routingChanged: boolean;
     /** Embedding identity the child's next incremental run keeps against its declaration (bd tea-rags-mcp-bp46g.2). */
     envDrift?: EmbeddingIdentityDrift[];
+    /** Recipe files this collection rejected, with their reasons (bd tea-rags-mcp-hyp8y); absent when none. */
+    rejectedRecipeFiles?: RejectedRecipeFile[];
   }[];
   orphans: string[];
   routingChanged: boolean;

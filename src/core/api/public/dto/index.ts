@@ -168,6 +168,15 @@ export type {
 } from "./ontology.js";
 
 export type {
+  // Project rules (find_recipe)
+  FindRecipeRequest,
+  FindRecipeResult,
+  NoRecipeReason,
+  RecipeAnswer,
+  RecipeMatch,
+} from "./recipe.js";
+
+export type {
   // Doc drift audit (review_docs, acknowledge_doc_sections)
   AcknowledgeDocSectionsRequest,
   AcknowledgeDocSectionsResult,
@@ -198,6 +207,10 @@ export type {
   IncompleteChangeSectionPayload,
   IncompleteChangeSectionResult,
   NamingSectionResult,
+  RecipeTriggerKind,
+  RecipeTriggerRow,
+  RecipeTriggersSectionPayload,
+  RecipeTriggersSectionResult,
   ReviewChangesRequest,
   ReviewChangesResult,
   ReviewChangesReviewBlock,

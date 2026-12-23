@@ -383,8 +383,8 @@ one call. It is registered only when codegraph is enabled.
   reviewed whole.
 - `path` next to `project` points the review at a linked worktree of the same
   repository — `project` picks the index, `path` the tree.
-- `sections` is an allowlist; the default is every section. An unknown id is an
-  error. A section you did not ask for is absent from the answer, and a section
+- `sections` is an allowlist; the default is every section, `recipeTriggers`
+  only in a project with a recipes collection. An unknown id is an error. A section you did not ask for is absent from the answer, and a section
   whose data is missing answers `built: false` with a `reason` — absence never
   means "nothing found".
 
@@ -436,6 +436,11 @@ when the index was built at another commit than the tree's `HEAD`, `notices`
   the same set the layering report lists as `summary.layering.foundation`), `compositionRoot` (an SDP finding on a component
   that assembles the application) and `entryPoint` (a main-sequence shift on a
   cli or mcp entry component, which belongs at the unstable end).
+- **`recipeTriggers`** — added lines that hold a trigger literal of a project
+  [recipe](./recipes#recipetriggers-in-review_changes) covering the file:
+  `unchecked` when the recipe's `check` literal is absent from the file,
+  `unverifiable` when it declares none. In the default set only for a project
+  with a recipes collection.
 
 **Reviewing a diff** (the `naming` section). `changes: {}` reviews the working tree against `HEAD`,
 untracked files included; `changes: { base }` reviews a branch. The base is

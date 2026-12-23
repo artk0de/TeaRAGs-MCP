@@ -10,6 +10,7 @@
 export { compilePathPatternMatcher, pathPatternLiteralPrefix, type PathPatternMatcher } from "./path-pattern.js";
 
 export {
+  childScopeAmong,
   collectionMembership,
   collectionRoutingFingerprint,
   compileCollectionRoute,

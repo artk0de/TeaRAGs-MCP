@@ -65,7 +65,7 @@ Inline param hints short; full semantics here.
 - Several projects / trees in ONE search — semantic_search, hybrid_search, find_symbol only:
   `project: ["a","b"]` → each alias read against its own registered checkout; unknown alias → error.
   `path: ["/tree/a","/tree/b"]` → each path its own working tree (uncommitted edits overlaid), resolves its project.
-  `collection` omitted → each project's main; `"*"` → all collections of each; names → only projects declaring them.
+  `collection` omitted → each project's main; `"*"` → all but recipes of each; names → only projects declaring them.
   `project[]` excludes `path`; `path[]` + one `project` → trees of that project, `path[]` alone → each resolves its own;
   `group` excludes both; a one-element list = the scalar.
   Pick: several registered projects → `project: [..]` (even when one is your cwd); several working trees you edit

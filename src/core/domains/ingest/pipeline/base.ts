@@ -641,6 +641,7 @@ export abstract class BaseIndexingPipeline {
       // m99j1.1.8). The ROOT travels, not the parsed set: the walk
       // needs the worker's own LanguageFactory to recognise a manifest.
       projectRoot,
+      ...(this.config.collectionContentType ? { collectionContentType: this.config.collectionContentType } : {}),
     });
   }
 

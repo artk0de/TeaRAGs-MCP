@@ -1,0 +1,2 @@
+{"t": 1797971804.2, "tool": "find_symbol", "args": {"project": "acme", "path": "/private/tmp/acme-GAs7L9WK/acme", "relativePath": "src/billing/adapters/ledger-client.ts"}}
+{"t": 1797971804.3, "tool": "get_callers", "args": {"project": "acme", "path": "/private/tmp/acme-GAs7L9WK/acme", "symbolId": "LedgerClient#fetchBalance", "depth": 2}}

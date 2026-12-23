@@ -1,0 +1,48 @@
+/**
+ * Recipe contract (bd tea-rags-mcp-hyp8y): one markdown file of a collection of
+ * type `recipes` is one recipe — a project rule keyed by the situation it
+ * applies to. Ingest writes these shapes; search, `find_symbol` and
+ * `review_changes` read them.
+ */
+
+export type RecipeStrength = "must" | "should";
+
+/** Payload key `recipe` of a recipe's single point. */
+export interface RecipePayload {
+  /** 1–5 lines: the situation in the words of a task. */
+  when: string[];
+  /** The rule in one sentence. */
+  what: string;
+  /** Code literals whose appearance in a diff suggests the recipe applies; `[]` when none. */
+  triggers: string[];
+  /** Code literal proving the recipe was followed; only with `triggers`. */
+  check?: string;
+  /** Lower snake case; `[]` when none. */
+  tags: string[];
+  strength: RecipeStrength;
+  /** Picomatch globs of the area, already resolved: declared, or derived from the file location. Never empty. */
+  paths: string[];
+}
+
+/** Similarity thresholds of one recipes collection, taken from its own null distribution. */
+export interface RecipeCalibration {
+  /** Below it a recipe is not returned (spec T1). */
+  possible: number;
+  /** From it a recipe is delivered as the answer (spec T2). */
+  confident: number;
+  /** Recipes the thresholds were computed over. */
+  recipeCount: number;
+}
+
+/** One recipe's area and tags: the read path's tag line is built from these alone. */
+export interface RecipeAreaTags {
+  paths: string[];
+  tags: string[];
+}
+
+/** What an index run of a recipes collection stores in its stats cache. */
+export interface RecipeCollectionStats {
+  /** Absent → too few recipes for a usable null distribution. */
+  calibration?: RecipeCalibration;
+  areaTags: RecipeAreaTags[];
+}

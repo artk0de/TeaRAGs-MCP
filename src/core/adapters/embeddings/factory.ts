@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { effectiveEmbeddingProvider } from "../../contracts/embedding-provider.js";
 import type { EmbeddingConfig } from "../../contracts/types/config.js";
@@ -23,15 +23,23 @@ import {
   LlamaServerEmbeddings,
   type LlamaServerEmbeddingsDeps,
 } from "./llama-server/provider.js";
+import { onnxModelPooling } from "./model-catalog.js";
 import { DEFAULT_OLLAMA_EMBEDDING_MODEL, OllamaEmbeddings } from "./ollama.js";
 import { DEFAULT_ONNX_MODEL, OnnxEmbeddings } from "./onnx.js";
+import { onnxDaemonPaths } from "./onnx/daemon-paths.js";
 import { OpenAIEmbeddings } from "./openai.js";
+import { withTextPrefixes } from "./prefixed-provider.js";
 import { VoyageEmbeddings } from "./voyage.js";
 
 export type { EmbeddingProviderType } from "../../contracts/types/config.js";
 
 export interface EmbeddingPaths {
   models: string;
+  /**
+   * The ONNX daemon files of builds that ran one daemon for every model. The
+   * factory keys its daemons by model (`onnxDaemonPaths`) under `dataDir`, or
+   * under this pid file's dir when no `dataDir` is given.
+   */
   daemonSocket: string;
   daemonPid: string;
   /** Cross-process endpoint-down verdict file (llama-server); absent → no verdicts are shared. */
@@ -137,8 +145,21 @@ function productionDispatcherBuilder(
     });
 }
 
+/** The value of `EmbeddingProvider#vectorSettings` under `config`. */
+function configuredVectorSettings({ pooling, documentPrefix, dimensions }: EmbeddingConfig): string | undefined {
+  if (!pooling && !documentPrefix && !dimensions) return undefined;
+  return JSON.stringify({ pooling, documentPrefix, dimensions });
+}
+
 export class EmbeddingProviderFactory {
   static create(config: EmbeddingConfig, paths?: EmbeddingPaths): EmbeddingProvider {
+    const provider = EmbeddingProviderFactory.createUnprefixed(config, paths);
+    const vectorSettings = configuredVectorSettings(config);
+    if (vectorSettings !== undefined) provider.vectorSettings = vectorSettings;
+    return withTextPrefixes(provider, { query: config.queryPrefix, document: config.documentPrefix });
+  }
+
+  private static createUnprefixed(config: EmbeddingConfig, paths?: EmbeddingPaths): EmbeddingProvider {
     const { model, dimensions, baseUrl, tune } = config;
     const provider = effectiveEmbeddingProvider(config);
 
@@ -226,16 +247,20 @@ export class EmbeddingProviderFactory {
         );
 
       case "onnx": {
-        const resolved = paths ?? fallbackPaths();
+        const { models, dataDir, daemonPid } = paths ?? fallbackPaths();
+        const onnxModel = model || DEFAULT_ONNX_MODEL;
+        const pooling = onnxModelPooling(onnxModel, config.pooling);
+        const daemon = onnxDaemonPaths(dataDir ?? dirname(daemonPid), onnxModel, pooling);
         return new OnnxEmbeddings(
-          model || DEFAULT_ONNX_MODEL,
+          onnxModel,
           dimensions,
-          resolved.models,
+          models,
           config.device,
-          resolved.daemonSocket,
-          resolved.daemonPid,
+          daemon.socketPath,
+          daemon.pidFile,
           undefined,
-          resolved.dataDir,
+          daemon.homeDir,
+          pooling,
         );
       }
 

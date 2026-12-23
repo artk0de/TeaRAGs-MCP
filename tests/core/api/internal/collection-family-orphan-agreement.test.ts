@@ -18,9 +18,9 @@ import {
   type GitWorkingTreeFixture,
 } from "../../__helpers__/git-working-tree-fixture.js";
 import { createWorkingTreeCollectionRoute } from "../../../../src/bootstrap/working-tree-collection-route.js";
-import { resolveSearchTargets } from "../../../../src/core/api/internal/collection-resolver.js";
 import { ProjectCollectionsStatusOps } from "../../../../src/core/api/internal/ops/project-collections-status-ops.js";
 import { reviewCollectionOwners } from "../../../../src/core/api/internal/ops/review-collection-partition.js";
+import { resolveSearchTargets } from "../../../../src/core/api/internal/search-target-resolver.js";
 import type { CollectionsConfig } from "../../../../src/core/contracts/types/project-config.js";
 import type { ProjectGroupLookup, RecordEntryInput } from "../../../../src/core/contracts/types/registry.js";
 import { CollectionRegistry } from "../../../../src/core/domains/maintenance/registry/index.js";

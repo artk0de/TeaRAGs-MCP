@@ -53,6 +53,9 @@ settings follow the environment in every mode.
 | `EMBEDDING_BASE_URL`     | Custom API URL. llama-server accepts a comma-separated list: every URL is a peer that shares the load (one llama-server per GPU) | Provider-specific (llama-server: `http://localhost:8080`) |
 | `EMBEDDING_FALLBACK_URL` | Fallback endpoint(s) used while the primary is unreachable. Ollama: a fallback Ollama. llama-server: comma-separated llama-server URLs, typically a local one serving the same GGUF — never Ollama | -        |
 | `EMBEDDING_DIMENSIONS`   | Vector width. Ollama and ONNX report it at startup; other providers fall back to a built-in model table. Set it to pin the value. | Resolved |
+| `EMBEDDING_POOLING`      | `mean` or `cls`, for a model the catalog does not know. Read by the ONNX provider; a catalog model's own pooling wins. Changing it on an indexed project needs a full rebuild. See [Recipes](/usage/advanced/recipes#overriding-the-model) | `mean` |
+| `EMBEDDING_QUERY_PREFIX` | Text prepended to a query before embedding | -  |
+| `EMBEDDING_DOCUMENT_PREFIX` | Text prepended to an indexed text before embedding. Changing it on an indexed project needs a full rebuild; until then the model guard refuses the index | - |
 | `OPENAI_API_KEY`         | OpenAI API key                                           | -                              |
 | `COHERE_API_KEY`         | Cohere API key                                           | -                              |
 | `VOYAGE_API_KEY`         | Voyage AI API key                                        | -                              |

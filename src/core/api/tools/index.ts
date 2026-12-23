@@ -14,6 +14,7 @@ import { registerCollectionTools } from "./collection.js";
 import { registerDocDriftTools } from "./doc-drift.js";
 import { registerDocumentTools } from "./document.js";
 import { registerSearchTools } from "./explore.js";
+import { registerFindRecipeTool } from "./find-recipe.js";
 import { registerProjectTools } from "./list-projects.js";
 import { registerLocateTool } from "./locate/index.js";
 import type { AmbientWorkingTree } from "./middleware/ambient-working-tree.js";
@@ -52,6 +53,7 @@ export function registerAllTools(server: McpServer, deps: ToolDependencies): voi
     register,
     ...(deps.autoUpdate !== undefined ? { autoUpdate: deps.autoUpdate } : {}),
   });
+  registerFindRecipeTool(server, { app: deps.app, register });
   registerCodeTools(server, { app: deps.app, schemaBuilder: deps.schemaBuilder, register });
   registerCodegraphTools(server, { app: deps.app, schemaBuilder: deps.schemaBuilder, register });
   registerReviewChangesTool(server, { app: deps.app, register });
