@@ -7,7 +7,6 @@ import {
   copyIconAssets,
   DINOPOWERS_NAME,
   DINOPOWERS_SRC,
-  FIND_RECIPE_TOOL_MATCHER,
   formatPackage,
   formatRootFile,
   HARNESS_PACKAGES,
@@ -18,7 +17,9 @@ import {
   PLUGIN_SRC,
   readManifest,
   readSkills,
-  recipeGateCommand,
+  RECIPE_ANSWER_TOOL_MATCHER,
+  RECIPE_CHECK_TIMEOUT,
+  recipeHookCommand,
   RECIPES_NAME,
   RECIPES_SRC,
   selectSkills,
@@ -769,7 +770,8 @@ ${core}
 - \`tea-rags-recipes/\` — skills that write, collect and audit recipes (project rules for writing code, found through
   \`find_recipe\`), plus \`hooks/hooks.json\`: PreToolUse (\`apply_patch\`, also sent through the shell) \`scripts/recipe-gate.mjs --harness codex\` —
   exit 2 once per folder when the agent edits it without a \`find_recipe\` call; the repeated edit passes. PostToolUse
-  records the call. Silent without a \`type: recipes\` collection. Checked on
+  records the call and a \`review_changes\`; Stop and SubagentStop →
+  \`scripts/recipe-check.mjs\`: rows of the section \`recipeTriggers\` on the agent's own edits send it back once. Silent without a \`type: recipes\` collection. Checked on
   codex-cli 0.179.0: the denied patch never reaches the disk and the reason reaches the model.
 
 ## Install
@@ -909,7 +911,7 @@ const SKILL_PACKAGE_DIALECT: SkillPackageDialect = {
   text: (md, names) => toHarnessText(md, CODEX_DIALECT, names),
 };
 
-/** `tea-rags-setup/**`, `tea-rags-recipes/**`: skills as `$<s>`, scripts verbatim, no MCP; recipes adds the edit gate. */
+/** `tea-rags-setup/**`, `tea-rags-recipes/**`: skills as `$<s>`, scripts verbatim, no MCP; recipes adds its hooks. */
 function renderCodexSkillPackages(root: string, teaRagsSkills: ReadonlySet<string>): Map<string, string> {
   const render = (name: string, hooks?: Record<string, unknown>): Map<string, string> =>
     renderSkillPackage(
@@ -931,12 +933,20 @@ function renderCodexSkillPackages(root: string, teaRagsSkills: ReadonlySet<strin
       teaRagsSkills,
     );
   const gate = (statusMessage: string) => [
-    { type: "command", command: recipeGateCommand(PLUGIN_ROOT_VAR, "codex"), timeout: 5, statusMessage },
+    { type: "command", command: recipeHookCommand("recipe-gate", PLUGIN_ROOT_VAR, "codex"), timeout: 5, statusMessage },
+  ];
+  const check = [
+    {
+      type: "command",
+      command: recipeHookCommand("recipe-check", PLUGIN_ROOT_VAR, "codex"),
+      timeout: RECIPE_CHECK_TIMEOUT,
+      statusMessage: "TeaRAGs Recipes: check the edits against the recipes",
+    },
   ];
   return new Map([
     ...render(SETUP_NAME),
     ...render(RECIPES_NAME, {
-      description: "Recipe lookup before the first edit in a folder",
+      description: "Recipe lookup before the first edit in a folder, broken recipes shown at the end of a turn",
       hooks: {
         PreToolUse: [
           {
@@ -944,7 +954,9 @@ function renderCodexSkillPackages(root: string, teaRagsSkills: ReadonlySet<strin
             hooks: gate("TeaRAGs Recipes: check the recipe lookup"),
           },
         ],
-        PostToolUse: [{ matcher: FIND_RECIPE_TOOL_MATCHER, hooks: gate("TeaRAGs Recipes: remember the lookup") }],
+        PostToolUse: [{ matcher: RECIPE_ANSWER_TOOL_MATCHER, hooks: gate("TeaRAGs Recipes: remember the answer") }],
+        Stop: [{ hooks: check }],
+        SubagentStop: [{ hooks: check }],
       },
     }),
   ]);

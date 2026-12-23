@@ -71,7 +71,7 @@ describe.each([
     render: renderCodexHarness,
     manifest: ".codex-plugin/plugin.json",
     rootVar: "PLUGIN_ROOT",
-    events: { edit: "PreToolUse", lookup: "PostToolUse" },
+    events: { edit: "PreToolUse", lookup: "PostToolUse", stop: ["Stop", "SubagentStop"] },
     edits: ["apply_patch", "Edit", "Write", "Bash", "shell", "exec_command"],
     mention: "$write-recipe",
     core: "$explore",
@@ -81,7 +81,7 @@ describe.each([
     render: renderCursorHarness,
     manifest: ".cursor-plugin/plugin.json",
     rootVar: "CURSOR_PLUGIN_ROOT",
-    events: { edit: "preToolUse", lookup: "afterMCPExecution" },
+    events: { edit: "preToolUse", lookup: "afterMCPExecution", stop: ["stop"] },
     edits: ["Write"],
     mention: "/write-recipe",
     core: "/explore",
@@ -91,7 +91,8 @@ describe.each([
     render: renderZcodeHarness,
     manifest: ".zcode-plugin/plugin.json",
     rootVar: "CLAUDE_PLUGIN_ROOT",
-    events: { edit: "PreToolUse", lookup: "PostToolUse" },
+    // ZCode has no hook for the end of a subagent.
+    events: { edit: "PreToolUse", lookup: "PostToolUse", stop: ["Stop"] },
     edits: CLAUDE_EDITS,
     mention: "tea-rags-recipes:write-recipe",
     core: "tea-rags:explore",
@@ -101,7 +102,7 @@ describe.each([
     render: renderQwenHarness,
     manifest: "qwen-extension.json",
     rootVar: "CLAUDE_PLUGIN_ROOT",
-    events: { edit: "PreToolUse", lookup: "PostToolUse" },
+    events: { edit: "PreToolUse", lookup: "PostToolUse", stop: ["Stop", "SubagentStop"] },
     edits: ["edit", "write_file", "notebook_edit"],
     mention: "tea-rags-recipes:write-recipe",
     core: "tea-rags:explore",
@@ -121,24 +122,27 @@ describe.each([
     });
   });
 
-  it("ships every source skill under its own name, and the gate verbatim", () => {
+  it("ships every source skill under its own name, and the hook scripts verbatim", () => {
     for (const skill of SKILLS) {
       const content = rendered.get(`tea-rags-recipes/skills/${skill}/SKILL.md`) ?? "";
       expect(parseFrontmatter(content).fields.name, skill).toBe(skill);
       expect(content, skill).not.toContain("codex-description");
     }
-    expect(rendered.get("tea-rags-recipes/scripts/recipe-gate.mjs")).toBe(
-      readFileSync(join(SOURCE, "scripts/recipe-gate.mjs"), "utf8"),
-    );
+    for (const script of ["recipe-gate.mjs", "recipe-check.mjs", "recipe-hook.mjs"]) {
+      expect(rendered.get(`tea-rags-recipes/scripts/${script}`), script).toBe(
+        readFileSync(join(SOURCE, "scripts", script), "utf8"),
+      );
+    }
   });
 
-  it("wires the gate on the harness's edit tools and on the find_recipe result, nothing else", () => {
+  it("wires the gate on edits and on the two tool results it reads, the check on the end of a turn, nothing else", () => {
     const hooks = hookCommands(rendered.get("tea-rags-recipes/hooks/hooks.json") ?? '{"hooks":{}}');
 
-    expect(Object.keys(hooks).sort()).toEqual([events.edit, events.lookup].sort());
-    for (const entries of Object.values(hooks)) {
+    expect(Object.keys(hooks).sort()).toEqual([events.edit, events.lookup, ...events.stop].sort());
+    for (const [event, entries] of Object.entries(hooks)) {
+      const script = events.stop.includes(event) ? "recipe-check" : "recipe-gate";
       expect(entries).toHaveLength(1);
-      expect(entries[0].command).toBe(`node "\${${rootVar}}/scripts/recipe-gate.mjs" --harness ${harness}`);
+      expect(entries[0].command).toBe(`node "\${${rootVar}}/scripts/${script}.mjs" --harness ${harness}`);
     }
     const editMatcher = new RegExp(hooks[events.edit][0].matcher ?? "(?!)");
     for (const tool of edits) expect(editMatcher.test(tool), tool).toBe(true);
@@ -152,6 +156,7 @@ describe.each([
       "mcp__tea_rags__find_recipe",
       "mcp__TeaRAGs__find_recipe",
       "mcp__plugin_tea-rags_tea-rags__find_recipe",
+      "mcp__tea-rags__review_changes",
     ]) {
       expect(lookupMatcher.test(tool), tool).toBe(true);
     }

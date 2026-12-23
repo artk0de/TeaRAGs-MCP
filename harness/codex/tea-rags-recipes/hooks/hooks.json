@@ -1,5 +1,5 @@
 {
-  "description": "Recipe lookup before the first edit in a folder",
+  "description": "Recipe lookup before the first edit in a folder, broken recipes shown at the end of a turn",
   "hooks": {
     "PreToolUse": [
       {
@@ -16,13 +16,37 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "^mcp__.*[Tt][Ee][Aa][-_]?[Rr][Aa][Gg][Ss].*__find_recipe$",
+        "matcher": "^mcp__.*[Tt][Ee][Aa][-_]?[Rr][Aa][Gg][Ss].*__(find_recipe|review_changes)$",
         "hooks": [
           {
             "type": "command",
             "command": "node \"${PLUGIN_ROOT}/scripts/recipe-gate.mjs\" --harness codex",
             "timeout": 5,
-            "statusMessage": "TeaRAGs Recipes: remember the lookup"
+            "statusMessage": "TeaRAGs Recipes: remember the answer"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/scripts/recipe-check.mjs\" --harness codex",
+            "timeout": 20,
+            "statusMessage": "TeaRAGs Recipes: check the edits against the recipes"
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/scripts/recipe-check.mjs\" --harness codex",
+            "timeout": 20,
+            "statusMessage": "TeaRAGs Recipes: check the edits against the recipes"
           }
         ]
       }

@@ -8,7 +8,6 @@ import {
   DINOPOWERS_NAME,
   DINOPOWERS_SRC,
   DISPLAY_NAMES,
-  FIND_RECIPE_TOOL_MATCHER,
   formatPackage,
   HARNESS_PACKAGES,
   internalDescription,
@@ -19,7 +18,9 @@ import {
   PLUGINS_DIR,
   readManifest,
   readSkills,
-  recipeGateCommand,
+  RECIPE_ANSWER_TOOL_MATCHER,
+  RECIPE_CHECK_TIMEOUT,
+  recipeHookCommand,
   RECIPES_NAME,
   RECIPES_SRC,
   selectSkills,
@@ -431,7 +432,7 @@ function renderZcodeDinopowers(root: string, teaRagsSkills: ReadonlySet<string>)
   return { version: manifest.version, files, skills };
 }
 
-/** `tea-rags-setup/**`, `tea-rags-recipes/**`: skills plus Node scripts, no MCP; recipes adds the edit gate. */
+/** `tea-rags-setup/**`, `tea-rags-recipes/**`: skills plus Node scripts, no MCP; recipes adds its hooks. */
 function renderZcodeSkillPackages(root: string, teaRagsSkills: ReadonlySet<string>): Map<string, string> {
   const dialect: SkillPackageDialect = { skill: toZcodeSkill, text: zcodeText };
   const render = (name: string, hooks?: Record<string, unknown>): Map<string, string> =>
@@ -447,17 +448,25 @@ function renderZcodeSkillPackages(root: string, teaRagsSkills: ReadonlySet<strin
       teaRagsSkills,
     );
   const gate = (statusMessage: string): HookSpec[] => [
-    { command: recipeGateCommand(PLUGIN_ROOT_VAR, "zcode"), timeout: 5, statusMessage },
+    { command: recipeHookCommand("recipe-gate", PLUGIN_ROOT_VAR, "zcode"), timeout: 5, statusMessage },
+  ];
+  const check: HookSpec[] = [
+    {
+      command: recipeHookCommand("recipe-check", PLUGIN_ROOT_VAR, "zcode"),
+      timeout: RECIPE_CHECK_TIMEOUT,
+      statusMessage: "TeaRAGs Recipes: check the edits against the recipes",
+    },
   ];
   return new Map([
     ...render(SETUP_NAME),
     ...render(RECIPES_NAME, {
-      description: "Recipe lookup before the first edit in a folder",
+      description: "Recipe lookup before the first edit in a folder, broken recipes shown at the end of a turn",
       hooks: {
         PreToolUse: [
           hookEntry("^(Edit|Write|MultiEdit|NotebookEdit)$", gate("TeaRAGs Recipes: check the recipe lookup")),
         ],
-        PostToolUse: [hookEntry(FIND_RECIPE_TOOL_MATCHER, gate("TeaRAGs Recipes: remember the lookup"))],
+        PostToolUse: [hookEntry(RECIPE_ANSWER_TOOL_MATCHER, gate("TeaRAGs Recipes: remember the answer"))],
+        Stop: [hookEntry(undefined, check)],
       },
     }),
   ]);
@@ -511,7 +520,8 @@ directory, then install \`tea-rags\` (and \`dinopowers\`, \`tea-rags-setup\`, \`
 - \`tea-rags-recipes/\` — skills that write, collect and audit recipes (project rules for writing code, found through
   \`find_recipe\`), plus \`hooks/hooks.json\`: PreToolUse (\`Edit|Write|MultiEdit|NotebookEdit\`) \`scripts/recipe-gate.mjs --harness zcode\` —
   \`permissionDecision: "deny"\` once per folder when the agent edits it without a \`find_recipe\` call; the repeated
-  edit passes; PostToolUse records the call. Silent without a \`type: recipes\` collection. No MCP.
+  edit passes; PostToolUse records the call and a \`review_changes\`; Stop →
+  \`scripts/recipe-check.mjs\`: rows of the section \`recipeTriggers\` on the agent's own edits send it back once. Silent without a \`type: recipes\` collection. No MCP.
 
 ${core}
 

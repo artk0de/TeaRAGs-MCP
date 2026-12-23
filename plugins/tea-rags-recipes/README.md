@@ -1,8 +1,9 @@
 # tea-rags-recipes
 
 A recipe is one short markdown file in `recipes/` that states a project rule for
-one situation. This plugin helps you find, write and check recipes, and makes
-the agent look them up before it edits code.
+one situation. This plugin helps you find, write and check recipes, makes the
+agent look them up before it edits code, and shows it the rules its change looks
+like breaking.
 
 ## What it holds
 
@@ -12,10 +13,11 @@ the agent look them up before it edits code.
 | `tea-rags-recipes:write-recipe`    | Writes or revises one recipe per pass, with format check, overlap check and indexing                  |
 | `tea-rags-recipes:audit-recipes`   | Gives every recipe a verdict, `KEEP`, `FIX`, `MERGE` or `RETIRE`. Removes a file only after you agree |
 | `scripts/recipe-gate.mjs`          | Hook. Denies the first edit in a folder when the agent has not called `find_recipe` for it            |
+| `scripts/recipe-check.mjs`         | Hook. At the end of a turn sends the agent back once when its edits look like breaking a recipe       |
 
 `find_recipe` belongs to the TeaRAGs MCP server and works without this plugin.
 
-## The hook
+## Before an edit
 
 Before a file edit it checks whether this agent has called `find_recipe` for the
 folder of that file. If not, the edit is denied once, with the call to make in
@@ -35,14 +37,37 @@ and repeats the edit.
   or `node_modules`, or for files outside the project.
 - Any error inside the hook lets the edit through.
 
-The hook has been checked in Claude Code, Codex, ZCode and Qwen Code. In Cursor
-it has not been seen running in a live session yet.
-
 It watches the edit tools of the client. A file written by a shell command
 (`cat > file`, `sed -i`) passes, except a patch that Codex sends through the
 shell.
 
-To turn the hook off, disable the plugin. It has no other switch.
+## At the end of a turn
+
+A recipe may carry `triggers`, code that suggests its situation, and `check`,
+code that proves the rule was followed. When the agent is about to finish, the
+hook asks `review_changes` for its section `recipeTriggers` over the uncommitted
+change. A trigger on an added line with the `check` missing from that file sends
+the agent back once, with the file, the line and the rule. The agent follows the
+rule or says why it does not apply here.
+
+- Only files the agent itself edited count, and each recipe is shown once per
+  file.
+- No call is made for a turn without edits, or when the agent has already read
+  the section in a `review_changes` of its own.
+- Recipes without `check` never send the agent back. Most rules have none: they
+  cannot be told from a line of code.
+- Work committed before the turn ends is not looked at.
+- The call takes a second or two. Without a `tea-rags` binary, or when the call
+  fails, the turn ends as usual.
+
+## Clients
+
+Both hooks have been checked in Codex, ZCode and Qwen Code, the first one in
+Claude Code too. In Cursor neither has been seen running in a live session yet.
+ZCode has no event for the end of a subagent, so there only the main agent is
+checked at the end.
+
+To turn the hooks off, disable the plugin. It has no other switch.
 
 ## Install
 

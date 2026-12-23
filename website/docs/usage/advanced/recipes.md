@@ -523,11 +523,11 @@ still true.
 
 The plugin is optional. `find_recipe`, `tea-rags recipes validate`, the
 `recipeTriggers` section and the recipe step of `data-driven-generation` work
-without it. The plugin adds the three skills above and one hook.
+without it. The plugin adds the three skills above and two hooks.
 
-### The hook
+### Before an edit
 
-An agent can forget to ask for the rules. The hook checks this before a file
+An agent can forget to ask for the rules. This hook checks this before a file
 edit: has this agent already called `find_recipe` for the folder of that file?
 If not, the edit is denied once, and the reason tells the agent which call to
 make. The agent makes the call, keeps the one rule that applies or none, and
@@ -548,11 +548,29 @@ repeats the edit.
   project.
 - If anything goes wrong inside the hook, the edit goes through.
 
-:::note Clients
-The hook has been checked in Claude Code, Codex, ZCode and Qwen Code. It ships
-for Cursor too, but it has not been seen running in a live Cursor session yet.
+### At the end of a turn
 
-It watches the edit tools of the client. A file written by a shell command
+An agent can also read a rule and still write the code the old way. When the
+agent is about to finish, the second hook asks `review_changes` for the section
+[`recipeTriggers`](#recipetriggers-in-review_changes) over the uncommitted
+change. A row of kind `unchecked` on a file the agent edited sends it back once,
+with the file, the line and the rule. The agent follows the rule or says why it
+does not apply here, and the turn ends.
+
+- Each recipe is shown once per file and agent.
+- No call is made for a turn without edits, or when the agent has already read
+  the section in a `review_changes` of its own.
+- Recipes without `check` never send the agent back.
+- Work committed before the turn ends is not looked at.
+- If the call fails, the turn ends as usual.
+
+:::note Clients
+Both hooks have been checked in Codex, ZCode and Qwen Code, the first one in
+Claude Code too. They ship for Cursor, but have not been seen running in a live
+Cursor session yet. ZCode has no event for the end of a subagent, so there only
+the main agent is checked at the end.
+
+The first hook watches the edit tools of the client. A file written by a shell command
 (`cat > file`, `sed -i`) passes, except a patch that Codex sends through the
 shell.
 :::

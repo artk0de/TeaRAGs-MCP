@@ -11,7 +11,7 @@ costs one model turn.
 
 | Recipes                         | Commits              | Recipes with triggers | `unchecked` rows | `unverifiable` rows | Commits with an `unchecked` row |
 | ------------------------------- | -------------------- | --------------------- | ---------------- | ------------------- | ------------------------------- |
-| before this pass                | last 800             | 23                    | 20 or more       | 25                  | 20 (2.5 %)                      |
+| before this pass                | last 800             | 23                    | 20               | 25                  | 20 (2.5 %)                      |
 | after                           | last 800             | 42                    | 27               | 0                   | 22 (2.8 %)                      |
 | after                           | last 3000            | 42                    | 163              | 0                   | 133 (4.4 %)                     |
 | after, commits not used to tune | the 1670 before them | 42                    | 193              | 0                   | 126 (7.5 %)                     |

@@ -1,7 +1,7 @@
 {
   "name": "tea-rags-recipes",
-  "description": "Project rules for code generation: write, collect and audit recipes, and make the agent look them up before its first edit in a folder",
-  "version": "0.2.0",
+  "description": "Project rules for code generation: write, collect and audit recipes, make the agent look them up before its first edit in a folder, and show it the rules its change looks like breaking",
+  "version": "0.3.0",
   "author": {
     "name": "artk0de"
   },
@@ -27,12 +27,34 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "^mcp__.*tea-rags.*__find_recipe$",
+        "matcher": "^mcp__.*tea-rags.*__(find_recipe|review_changes)$",
         "hooks": [
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/recipe-gate.mjs\" --harness claude",
             "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/recipe-check.mjs\" --harness claude",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/recipe-check.mjs\" --harness claude",
+            "timeout": 20
           }
         ]
       }

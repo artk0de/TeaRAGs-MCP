@@ -185,16 +185,23 @@ export function linkedPluginFiles(pluginRoot: string, seeds: string[]): string[]
   return [...found].sort();
 }
 
-/** The recipe gate of the recipes package, run by `node` with the harness named. */
-export function recipeGateCommand(pluginRootVar: string, harness: string): string {
-  return `node "${pluginRootVar}/scripts/recipe-gate.mjs" --harness ${harness}`;
+/** A hook of the recipes package, run by `node` with the harness named: the gate before edits, the check at a turn's end. */
+export function recipeHookCommand(
+  script: "recipe-gate" | "recipe-check",
+  pluginRootVar: string,
+  harness: string,
+): string {
+  return `node "${pluginRootVar}/scripts/${script}.mjs" --harness ${harness}`;
 }
 
+/** Seconds the end-of-turn check may take: its `review_changes` call stops itself at 15. */
+export const RECIPE_CHECK_TIMEOUT = 20;
+
 /**
- * Tool names of `find_recipe` at PostToolUse: the server as named, Codex code mode's `mcp__tea_rags__`,
+ * Tool names of `find_recipe` and `review_changes` at PostToolUse: the server as named, Codex code mode's `mcp__tea_rags__`,
  * the display spelling a manually added server may carry, a plugin prefix.
  */
-export const FIND_RECIPE_TOOL_MATCHER = "^mcp__.*[Tt][Ee][Aa][-_]?[Rr][Aa][Gg][Ss].*__find_recipe$";
+export const RECIPE_ANSWER_TOOL_MATCHER = "^mcp__.*[Tt][Ee][Aa][-_]?[Rr][Aa][Gg][Ss].*__(find_recipe|review_changes)$";
 
 /** Pretty-printed JSON with a trailing newline. */
 export function json(value: unknown): string {

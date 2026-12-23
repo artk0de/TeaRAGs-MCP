@@ -17,7 +17,8 @@ import {
   PLUGIN_SRC,
   readManifest,
   readSkills,
-  recipeGateCommand,
+  RECIPE_CHECK_TIMEOUT,
+  recipeHookCommand,
   RECIPES_NAME,
   RECIPES_SRC,
   selectSkills,
@@ -314,7 +315,7 @@ function renderCursorDinopowers(root: string, teaRagsSkills: ReadonlySet<string>
   return files;
 }
 
-/** `tea-rags-setup/**`, `tea-rags-recipes/**`: skills as `/<s>`, scripts verbatim, no MCP; recipes adds the edit gate. */
+/** `tea-rags-setup/**`, `tea-rags-recipes/**`: skills as `/<s>`, scripts verbatim, no MCP; recipes adds its hooks. */
 function renderCursorSkillPackages(root: string, teaRagsSkills: ReadonlySet<string>): Map<string, string> {
   const dialect: SkillPackageDialect = { skill: toCursorSkill, text: cursorText };
   const render = (name: string, hooks?: Record<string, unknown>): Map<string, string> =>
@@ -336,7 +337,8 @@ function renderCursorSkillPackages(root: string, teaRagsSkills: ReadonlySet<stri
       },
       teaRagsSkills,
     );
-  const command = recipeGateCommand(PLUGIN_ROOT_VAR, "cursor");
+  const command = recipeHookCommand("recipe-gate", PLUGIN_ROOT_VAR, "cursor");
+  const checkCommand = recipeHookCommand("recipe-check", PLUGIN_ROOT_VAR, "cursor");
   return new Map([
     ...render(SETUP_NAME),
     ...render(RECIPES_NAME, {
@@ -344,6 +346,7 @@ function renderCursorSkillPackages(root: string, teaRagsSkills: ReadonlySet<stri
       hooks: {
         preToolUse: [{ matcher: "Write", command, timeout: 5 }],
         afterMCPExecution: [{ command, timeout: 5 }],
+        stop: [{ command: checkCommand, timeout: RECIPE_CHECK_TIMEOUT }],
       },
     }),
   ]);
@@ -402,7 +405,8 @@ Try an edit locally with \`npm run gen:plugins\`; the release regenerates this p
 - \`tea-rags-recipes/\` — skills that write, collect and audit recipes (project rules for writing code, found through
   \`find_recipe\`), plus \`hooks/hooks.json\`: \`preToolUse\` (\`Write\`) → \`node scripts/recipe-gate.mjs --harness cursor\` —
   \`permission: "deny"\` once per folder when the agent edits it without a \`find_recipe\` call; the repeated edit passes;
-  \`afterMCPExecution\` records the call. Silent without a \`type: recipes\` collection. No MCP server.
+  \`afterMCPExecution\` records the call and a \`review_changes\`; \`stop\` → \`scripts/recipe-check.mjs\`: rows of the section
+  \`recipeTriggers\` on the agent's own edits come back once as \`followup_message\`. Silent without a \`type: recipes\` collection. No MCP server.
 - \`tea-rags/repair/\`, \`tea-rags/references/\` — plugin files the skills link to. \`rules/references/\` moves to
   \`references/\` (links rewritten) so \`rules/\` holds rule files only.
 ${core}

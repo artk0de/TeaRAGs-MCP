@@ -13,6 +13,12 @@
         "command": "node \"${CURSOR_PLUGIN_ROOT}/scripts/recipe-gate.mjs\" --harness cursor",
         "timeout": 5
       }
+    ],
+    "stop": [
+      {
+        "command": "node \"${CURSOR_PLUGIN_ROOT}/scripts/recipe-check.mjs\" --harness cursor",
+        "timeout": 20
+      }
     ]
   }
 }

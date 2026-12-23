@@ -625,3 +625,12 @@ a renamed one included.
   denied once more in that folder. A file the agent created stays `create`.
 - The tag line on read responses ignores the mode: a read does not know what
   change will follow.
+
+**Amendment 5, 2026-12-24.** A second hook of the plugin, `recipe-check.mjs`,
+runs when an agent ends its turn. It has no verdict of its own: it calls
+`review_changes` for the section `recipeTriggers` over the uncommitted change
+and sends the agent back once for `unchecked` rows on files the agent edited. An
+earlier idea, to look for the `check` of every recipe the agent had been listed,
+was dropped: a list holds up to ten recipes, the agent picks one, and the other
+nine would raise false reminders. Replayed over the last 800 commits, the pairs
+in use then fired in 20, about half of them real breaches.

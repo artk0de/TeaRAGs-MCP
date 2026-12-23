@@ -108,6 +108,7 @@ http
         model: j.model,
         tools: n === 0 ? names(tools).join(",") : tools.length,
         send: step?.label ?? "final",
+        reminded: b.includes("may break a rule of this project"),
         as: step?.name,
       });
       const id = `c${n}_${Date.now()}`;

@@ -76,8 +76,15 @@ paths:
   wins; most fit in 40 lines.
 - Rule needs something that may be missing (no tests, no helper in that
   language) → say what to do then, in one line.
-- `triggers` literals ≥ 3 chars, taken from real code; `check` only with
-  `triggers`. No honest literal → drop both.
+- `triggers` = the MISTAKE's own spelling (`process.kill(pid, 0)`), ≥ 3 chars,
+  from real code; `check` = the helper as a correct call site writes it
+  (`isPidAlive(`). Trigger on an added line + no `check` in that file = the
+  agent is stopped once at the end of its turn, so a false hit costs a turn.
+  Plain substring: comments and imports match too. Mistake structural (place,
+  order, something missing) or spelled like ordinary code → drop both; most
+  recipes have none.
+- Trigger drafted → look at what it already hits: Grep tool, the literal over
+  the area. Most hits legal → longer literal, or drop both.
 - `strength: must` = breaking it is a defect; else `should` (default).
 - `mode` = the ONLY kind of change the rule makes sense for: `create` = adding a
   new file, `edit` = changing an existing one (a new function in it, a rename
