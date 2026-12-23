@@ -91,6 +91,8 @@ export interface DiffScopeRead {
    * Absent when the change moved nothing.
    */
   renamedFrom?: ReadonlyMap<string, string>;
+  /** The files the change creates, in the path space of `files`; a moved one is not among them. Absent when none. */
+  addedFiles?: ReadonlySet<string>;
 }
 
 /** The evidence corpus's lag behind the tree an answer is about. */
@@ -165,6 +167,11 @@ export async function readDiffScope(workTree: string | undefined, req: DiffScope
   const renamedFrom = await gitRead(base, async () =>
     readRenamedFrom(toplevel, prefix, mergeBase, changes.untracked, changed, deleted),
   );
+  const addedFiles = new Set(
+    rebaseGitPathsOntoRoot(changes.added ?? [], prefix).filter(
+      (relPath) => !renamedFrom.has(relPath) && !outsideSourceSet.has(relPath),
+    ),
+  );
   return {
     workTree,
     base,
@@ -181,6 +188,7 @@ export async function readDiffScope(workTree: string | undefined, req: DiffScope
     nonProduction,
     diffCommits,
     ...(renamedFrom.size > 0 ? { renamedFrom } : {}),
+    ...(addedFiles.size > 0 ? { addedFiles } : {}),
   };
 }
 

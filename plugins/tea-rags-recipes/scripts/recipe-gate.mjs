@@ -8,6 +8,9 @@
 //                       file's own folder was not denied yet. The repeated edit passes, call or no call.
 //   find_recipe ran   → its relativePath folder is covered, with everything below. No relativePath, or a
 //                       failed call → nothing.
+//   kind of change    → `create` = the target does not exist yet (or this agent created it), else `edit`.
+//                       An answer with `appliedMode` withheld rules for the other kind, so it covers only
+//                       its own; the other kind in that folder is denied once more. Without it: both.
 //   claude, zcode  PreToolUse Edit | Write | MultiEdit | NotebookEdit; deny = permissionDecision JSON
 //   qwen           PreToolUse edit | write_file | notebook_edit; the same JSON
 //   codex          PreToolUse apply_patch, paths from the patch text; deny = exit 2, reason on stderr.
@@ -20,8 +23,8 @@
 // collection, and always for Markdown / plain text, `recipes/`, `.git` and `node_modules`.
 //
 // State: $TEA_RAGS_HOOK_STATE_DIR (default: the plugin-data dir, else $TMPDIR/tea-rags-hooks), one
-// directory `recipe-gate-<harness>-<session>[~<agent>]` of empty marker files: `covered-<hash>`,
-// `denied-<hash>`. A marker is created with O_EXCL, so of two simultaneous hook processes one denies.
+// directory `recipe-gate-<harness>-<session>[~<agent>]` of empty marker files: `covered-<kind>-<hash>`,
+// `denied[-<kind>]-<hash>`, `created-<hash>`. A marker is created with O_EXCL, so of two simultaneous hook processes one denies.
 // ≤ MAX_MARKERS per agent (past it: silent); directories idle for 7 days go when a new one is created.
 //
 // Fail open, always: unreadable input, no session id, unwritable state — the edit proceeds.
@@ -39,6 +42,7 @@ import {
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 const STATE_PREFIX = "recipe-gate-";
+const CHANGE_KINDS = ["create", "edit"];
 const MAX_MARKERS = 1024;
 const IDLE_STATE_MS = 7 * 24 * 3600 * 1000;
 const COLLECTIONS_FILE = join(".tea-rags", "collections.yml");
@@ -108,23 +112,26 @@ function pathInside(root, path) {
 }
 
 /**
- * Files an edit writes, as the harness names them. A Codex patch: added, updated and move-target files; a Codex
- * shell command counts only when it carries a patch.
+ * Files an edit writes, as `{ path, kind }` in the harness's own spelling; `kind` only where the edit states it, as a
+ * Codex patch does. A patch: added, updated and move-target files; a Codex shell command counts only when it carries one.
  */
-function editedPaths(harness, tool, input) {
+function editedFiles(harness, tool, input) {
   if (harness !== "codex") {
     const path = text(input.file_path) ?? text(input.absolute_path) ?? text(input.notebook_path);
-    return path ? [path] : [];
+    return path ? [{ path }] : [];
   }
   const raw = input.command ?? input.patch ?? input.input;
   const patch = Array.isArray(raw) ? raw.join("\n") : text(raw);
   if (CODEX_SHELL_TOOLS.has(tool) && !/^\*\*\* Begin Patch\s*$/m.test(patch ?? "")) return [];
-  if (!patch) return text(input.file_path) ? [input.file_path] : [];
-  return [...patch.matchAll(/^\*\*\* (?:Add File|Update File|Move to): (.+?)\s*$/gm)].map((match) => match[1]);
+  if (!patch) return text(input.file_path) ? [{ path: input.file_path }] : [];
+  return [...patch.matchAll(/^\*\*\* (Add File|Update File|Move to): (.+?)\s*$/gm)].map(([, action, path]) => ({
+    path,
+    kind: action === "Add File" ? "create" : "edit",
+  }));
 }
 
-/** `{ file, root, rel }` when recipes may govern the file, else null. */
-function gatedFile(path, cwd) {
+/** `{ file, root, rel, kind }` when recipes may govern the file, else null. */
+function gatedFile({ path, kind }, cwd) {
   if (PROSE_FILE.test(path) || (!isAbsolute(path) && !cwd)) return null;
   const file = canonicalPath(resolve(cwd ?? sep, path));
   const root = projectRootAbove(dirname(file));
@@ -133,7 +140,7 @@ function gatedFile(path, cwd) {
   if (!rel) return null;
   const segments = rel.split(sep);
   if (segments[0] === "recipes" || segments.includes(".git") || segments.includes("node_modules")) return null;
-  return { file, root, rel };
+  return { file, root, rel, kind: kind ?? (existsSync(file) ? "edit" : "create") };
 }
 
 /** Marker files of one agent in one session. */
@@ -181,29 +188,50 @@ class GateState {
   }
 }
 
-/** Whether a looked-up folder holds `file`: the file's own path, its folder, or one above up to `root`. */
-function isCovered(state, file, root) {
+/** Whether a folder looked up for `kind` holds `file`: the file's own path, its folder, or one above up to `root`. */
+function isCovered(state, { file, root }, kind) {
   for (let at = file; ; at = dirname(at)) {
-    if (state.has("covered", at)) return true;
+    if (state.has(`covered-${kind}`, at)) return true;
     if (at === root || dirname(at) === at) return false;
   }
 }
 
-/** Denies once: the reason naming the first uncovered file, or null when every folder is covered or was denied. */
+/** The find_recipe argument that differs per file. */
+const lookupArguments = ({ rel, kind }) => `relativePath: ${JSON.stringify(rel)}, mode: "${kind}"`;
+
+/**
+ * Denies once: the reason naming the first uncovered file, or null when every folder is covered or was denied. A folder
+ * looked up for the other kind only is denied once for this kind, whatever was denied in it before.
+ */
 function denyReason(state, files) {
-  const gated = files.filter(({ file, root }) => declaresRecipes(root) && !isCovered(state, file, root));
-  const folders = new Set(gated.map(({ file }) => dirname(file)).filter((folder) => state.claim("denied", folder)));
-  const uncovered = gated.filter(({ file }) => folders.has(dirname(file)));
-  if (!uncovered.length) return null;
-  const [{ root, rel }] = uncovered;
+  const governed = files
+    .filter(({ root }) => declaresRecipes(root))
+    .map((entry) => ({ ...entry, kind: state.has("created", entry.file) ? "create" : entry.kind }));
+  const gated = governed
+    .filter((entry) => !isCovered(state, entry, entry.kind))
+    .map((entry) => ({ ...entry, halfCovered: CHANGE_KINDS.some((kind) => isCovered(state, entry, kind)) }));
+  const denialOf = ({ file, kind, halfCovered }) => [halfCovered ? `denied-${kind}` : "denied", dirname(file)];
+  const denials = new Map(gated.map((entry) => [denialOf(entry).join("\0"), denialOf(entry)]));
+  const claimed = new Set([...denials].filter(([, denial]) => state.claim(...denial)).map(([key]) => key));
+  const uncovered = gated.filter((entry) => claimed.has(denialOf(entry).join("\0")));
+  if (!uncovered.length) {
+    for (const { file, kind } of governed) if (kind === "create" && !existsSync(file)) state.claim("created", file);
+    return null;
+  }
+  const [first] = uncovered;
+  const otherKind = uncovered.find(({ kind }) => kind !== first.kind);
   const more =
     uncovered.length > 1
-      ? ` This patch edits ${uncovered.length} files in folders without a lookup: call it for the first, and again for a file another rule may govern.`
+      ? ` This patch edits ${uncovered.length} files in folders without a lookup: call it for the first, ` +
+        `${otherKind ? `once more with ${lookupArguments(otherKind)}, ` : ""}and again for a file another rule may govern.`
       : "";
+  const missing = first.halfCovered
+    ? `the lookup for the folder of ${first.rel} was for ${first.kind === "edit" ? "new files; rules for changing an existing file" : "existing files; rules for adding a new file"} were left out. `
+    : `none was looked up for the folder of ${first.rel}. `;
   return (
-    `This project keeps rules for writing code as recipes, and none was looked up for the folder of ${rel}. ` +
-    `Call find_recipe(project: "<alias>", path: ${JSON.stringify(root)}, ` +
-    `intent: "<the task, in English, in your own words>", relativePath: ${JSON.stringify(rel)}), ` +
+    `This project keeps rules for writing code as recipes, and ${missing}` +
+    `Call find_recipe(project: "<alias>", path: ${JSON.stringify(first.root)}, ` +
+    `intent: "<the task, in English, in your own words>", ${lookupArguments(first)}), ` +
     "keep the ONE rule that governs this edit, or none when none does, then repeat the edit — " +
     `it will not be blocked again.${more}`
   );
@@ -216,6 +244,16 @@ function failedResult(result) {
   return (
     Boolean(value.isError || value.is_error || value.error || value.success === false) || failedResult(value.output)
   );
+}
+
+/**
+ * Kinds of change a find_recipe answer covers: the one it names as `appliedMode`, else both. The answer is searched as
+ * text, since each harness wraps the tool's JSON in its own layers of JSON strings.
+ */
+function coveredKinds(result) {
+  const answer = typeof result === "string" ? result : (JSON.stringify(result) ?? "");
+  const applied = /\\*"appliedMode\\*"\s*:\s*\\*"(create|edit)\\*"/.exec(answer)?.[1];
+  return applied ? [applied] : CHANGE_KINDS;
 }
 
 /** Folder (or not yet existing path) a find_recipe call asked about, or null. */
@@ -244,16 +282,19 @@ function runGate(harness, payload, stateDir) {
 
   if (event === "pretooluse") {
     if (!EDIT_TOOLS[harness].has(tool)) return null;
-    const files = editedPaths(harness, tool, input).map((path) => gatedFile(path, cwd));
+    const files = editedFiles(harness, tool, input).map((edited) => gatedFile(edited, cwd));
     return denyReason(state, files.filter(Boolean));
   }
   if (event === "posttooluse" || event === "aftermcpexecution") {
     const named =
       FIND_RECIPE_TOOL.test(tool) ||
       (/^(MCP:)?find_recipe$/.test(tool) && TEA_RAGS_SERVER.test(String(payload.mcp_server_name ?? "")));
-    if (!named || failedResult(payload.result_json ?? payload.tool_response)) return null;
+    const result = payload.result_json ?? payload.tool_response;
+    if (!named || failedResult(result)) return null;
     const folder = lookedUpPath(input, cwd);
-    if (folder && !state.has("covered", folder)) state.claim("covered", folder);
+    for (const kind of folder ? coveredKinds(result) : []) {
+      if (!state.has(`covered-${kind}`, folder)) state.claim(`covered-${kind}`, folder);
+    }
   }
   return null;
 }

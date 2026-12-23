@@ -7,7 +7,7 @@
 
 import { parse } from "yaml";
 
-import type { RecipePayload, RecipeStrength } from "../../../../../contracts/types/recipe.js";
+import type { RecipeMode, RecipePayload, RecipeStrength } from "../../../../../contracts/types/recipe.js";
 import { FULL_TEXT_MAX_CHARS, FULL_TEXT_MAX_LINES } from "../../../../../contracts/types/symbol-batch.js";
 import { RecipeFormatError } from "../../../errors/index.js";
 
@@ -38,6 +38,8 @@ export function parseRecipe(source: string, relativePath: string): ParsedRecipe 
     throw frontmatter.invalid("check", "is allowed only together with triggers");
   }
 
+  const mode = readMode(frontmatter);
+
   return {
     payload: {
       when,
@@ -46,6 +48,7 @@ export function parseRecipe(source: string, relativePath: string): ParsedRecipe 
       ...(check !== undefined && { check }),
       tags: readTags(frontmatter),
       strength: readStrength(frontmatter),
+      ...(mode !== undefined && { mode }),
       paths: readPaths(frontmatter),
     },
     embeddingText: [...when, what].join("\n"),
@@ -199,6 +202,14 @@ function readStrength(frontmatter: RecipeFrontmatter): RecipeStrength {
   if (strength === undefined) return "should";
   if (strength !== "must" && strength !== "should") throw frontmatter.invalid("strength", "must be must or should");
   return strength;
+}
+
+/** `all`, the default, restricts nothing and reads as undefined. */
+function readMode(frontmatter: RecipeFrontmatter): RecipeMode | undefined {
+  const mode = frontmatter.value("mode");
+  if (mode === undefined || mode === "all") return undefined;
+  if (mode !== "create" && mode !== "edit") throw frontmatter.invalid("mode", "must be create, edit or all");
+  return mode;
 }
 
 /** Where the file lies says nothing: a recipe without `paths` covers the whole project. */

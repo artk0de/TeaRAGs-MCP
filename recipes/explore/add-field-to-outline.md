@@ -11,6 +11,7 @@ what:
   DocChunkGrouper; merged answers never copy the chunk payload as a whole
 tags: [search, payload]
 strength: must
+mode: edit
 paths:
   - "src/core/domains/explore/**"
   - "src/core/domains/trajectory/**"

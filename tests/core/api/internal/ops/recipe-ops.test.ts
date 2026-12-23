@@ -276,6 +276,79 @@ describe("RecipeOps#findRecipe", () => {
     ]);
   });
 
+  describe("mode", () => {
+    const listed = (answer: { recipes: { relativePath: string }[] }) =>
+      answer.recipes.map(({ relativePath }) => relativePath);
+
+    beforeEach(() => {
+      declare("recipes", "recipes");
+      points.code_p__recipes = [
+        stored("r/create.md", 0.75, { mode: "create", tags: ["t"] }),
+        stored("r/edit.md", 0.74, { mode: "edit", tags: ["t"] }),
+        stored("r/any.md", 0.73, { tags: ["t"] }),
+      ];
+      mkdirSync(join(root, "src"), { recursive: true });
+      writeFileSync(join(root, "src/old.ts"), "x");
+    });
+
+    it("takes it from the named file: absent from the tree = create, present = edit", async () => {
+      const find = async (relativePath: string) => ops().findRecipe({ project: "p", intent: "x", relativePath });
+
+      const created = await find("src/new.ts");
+      expect(listed(created)).toEqual(["r/create.md", "r/any.md"]);
+      expect(created.appliedMode).toBe("create");
+      const edited = await find("./src/old.ts");
+      expect(listed(edited)).toEqual(["r/edit.md", "r/any.md"]);
+      expect(edited.appliedMode).toBe("edit");
+    });
+
+    it("keeps every rule when the kind of change is unknown: a directory or no path", async () => {
+      const find = async (relativePath?: string) =>
+        ops().findRecipe({ project: "p", intent: "x", relativePath, limit: 10 });
+
+      for (const path of ["src", "src/fresh", "src/fresh/", undefined]) {
+        const answer = await find(path);
+        expect(listed(answer)).toHaveLength(3);
+        expect(answer).not.toHaveProperty("appliedMode");
+      }
+    });
+
+    it("a given mode wins over the file, and narrows a request without a path and a tag listing", async () => {
+      const given = await ops().findRecipe({ project: "p", intent: "x", relativePath: "src/old.ts", mode: "create" });
+      expect(listed(given)).toEqual(["r/create.md", "r/any.md"]);
+      expect(listed(await ops().findRecipe({ project: "p", intent: "x", mode: "edit" }))).toEqual([
+        "r/edit.md",
+        "r/any.md",
+      ]);
+      const tagged = await ops().findRecipe({ project: "p", tag: "t", mode: "edit" });
+      expect(listed(tagged)).toEqual(["r/edit.md", "r/any.md"]);
+      expect(tagged.appliedMode).toBe("edit");
+    });
+
+    it("names the mode only when it withheld a rule of the area", async () => {
+      points.code_p__recipes = [
+        stored("r/any.md", 0.73),
+        stored("r/elsewhere.md", 0.7, { mode: "edit", paths: ["lib/**"] }),
+      ];
+      const answer = await ops().findRecipe({ project: "p", intent: "x", relativePath: "src/new.ts" });
+      expect(answer).not.toHaveProperty("appliedMode");
+    });
+
+    it("tells an area whose rules are all for the other mode from an area without rules", async () => {
+      points.code_p__recipes = [stored("r/edit.md", 0.74, { mode: "edit", paths: ["src/**"], tags: ["t"] })];
+      const find = async (relativePath: string) => ops().findRecipe({ project: "p", intent: "x", relativePath });
+
+      expect(await find("src/new.ts")).toEqual({
+        match: "none",
+        recipes: [],
+        reason: "otherMode",
+        appliedMode: "create",
+        tags: [],
+      });
+      expect(await find("lib/new.ts")).toMatchObject({ match: "none", reason: "outOfArea" });
+    });
+  });
+
   it("a near-equal rival outside the area keeps the answer possible", async () => {
     declare("recipes", "recipes");
     calibrations.code_p__recipes = { ...CALIBRATION, margin: 0.1 };

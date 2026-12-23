@@ -73,6 +73,7 @@ Verify: the call site contains `withRetry(`, and a test covers the timeout.
 | `check`    | no, only with `triggers` | one literal                                | Code fragment proving the recipe was followed                         |
 | `tags`     | no                       | list                                       | Concepts the recipe belongs to                                        |
 | `strength` | no                       | `must` or `should` (default `should`)      | How binding the rule is                                               |
+| `mode`     | no                       | `create`, `edit` or `all` (default `all`)  | The kind of change the rule is for: a new file, an existing one, or both |
 | `paths`    | no                       | list of picomatch globs                    | Area override, same convention as Claude Code rule files              |
 
 Limits and rules of the format:
@@ -130,12 +131,29 @@ A directory is covered when the area holds files at or below it, so a task on
 `src/core` also sees the recipes of `src/core/adapters/**`. A path counts as a
 directory when it ends in `/` or its last segment has no extension.
 
+## The kind of change
+
+Most rules hold whether the agent adds a file or changes one. When a rule makes
+sense for one of the two only, say so with `mode`:
+
+- `create`: the change adds a new file;
+- `edit`: the change modifies a file that already exists. A new function in an
+  existing file and a renamed file are both edits.
+
+Leave `mode` out when in doubt. A recipe with the wrong `mode` stays hidden from
+half the tasks it was written for.
+
+`find_recipe` reads the kind of change off `relativePath`: a file that exists in
+the working tree is an edit, a missing one is a new file, and a directory leaves
+the kind open, so nothing is filtered. The `mode` parameter overrides this.
+
 ## Invalid files
 
 A file breaks the format when the frontmatter block is missing or is not a YAML
 map, `when` or `what` is missing, `when` has more than five lines, `what` or a
 `when` line spans several lines, `check` appears without `triggers`, a trigger is
-shorter than three characters, `strength` is not `must` or `should`, `paths` is
+shorter than three characters, `strength` is not `must` or `should`,
+`mode` is not `create`, `edit` or `all`, `paths` is
 an empty list, a tag has no letter or digit, a field has the wrong type or an
 empty value, or the file is over the size limit.
 
@@ -247,6 +265,7 @@ The agent calls it before writing code for a task the project may have rules for
 | `intent`          | What the agent is about to do, in task words. Required unless `tag` is given                           |
 | `relativePath`    | The file or directory the agent is about to change. With it, the answer lists the rules of that file    |
 | `tag`             | Only recipes carrying this tag. Without `intent` it lists them and no embedding is involved            |
+| `mode`            | `create` or `edit`: leaves out the rules for the other kind of change. Default: read off `relativePath` |
 | `limit`           | Default 3; 10 with both `intent` and `relativePath`                                                    |
 | `collection`      | A recipes collection name or a list of names. Default: every collection of type `recipes` in the project. `*` and collections of another type are refused |
 | `project`, `path` | Project addressing, as in every other tool                                                             |
@@ -305,6 +324,9 @@ returned, with their `tags` and `paths`.
 - When the answer is not confident and the project has a recipes collection, the
   response also carries `tags`: the tags
   available for the given `relativePath`, so the agent can retry with `tag`.
+- `appliedMode` is present only when rules covering `relativePath` were left out
+  because they are for the other [kind of change](#the-kind-of-change). It names
+  the kind the answer is for.
 - `match: none` carries a `reason`:
 
 | `reason`              | Meaning                                                   |
@@ -312,6 +334,7 @@ returned, with their `tags` and `paths`.
 | `noRecipeCollections` | The project declares no recipes collection (not an error) |
 | `belowThreshold`      | Without `relativePath`: nothing is similar enough to the intent, or no recipe carries the `tag` |
 | `outOfArea`           | No recipe covers `relativePath`                           |
+| `otherMode`           | Recipes cover `relativePath`, all of them for the other kind of change |
 
 ### Score
 
@@ -395,8 +418,9 @@ are recipes themselves. `semantic_search` and `hybrid_search` do not carry it.
 
 [`review_changes`](./codegraph-enrichments#reviewing-a-change) has a
 `recipeTriggers` section, part of the default set for a project with a recipes
-collection. For each changed file it takes the recipes whose area covers the file
-and that declare `triggers`, and reports a row when a trigger literal occurs in
+collection. For each changed file it takes the recipes whose area covers the file,
+whose `mode` fits (`create` for a file the diff adds, `edit` for any other) and
+that declare `triggers`, and reports a row when a trigger literal occurs in
 the added lines of the diff:
 
 | `kind`         | Condition                                                                        |
@@ -509,8 +533,12 @@ If not, the edit is denied once, and the reason tells the agent which call to
 make. The agent makes the call, keeps the one rule that applies or none, and
 repeats the edit.
 
-- An edit is denied at most once per folder and agent. The repeated edit passes
-  even when the agent made no call.
+- An edit is denied once per folder and agent. The repeated edit passes even when
+  the agent made no call.
+- The call named in the reason carries the `mode` of the edit. When the answer
+  left out rules for the other kind of change, that kind can be denied once more
+  in the same folder. A file the agent created itself stays a new file, however
+  often the agent edits it.
 - A call with `relativePath` covers its folder and everything below it. A call
   without `relativePath` covers nothing.
 - The hook is silent in a project whose `.tea-rags/collections.yml` declares no

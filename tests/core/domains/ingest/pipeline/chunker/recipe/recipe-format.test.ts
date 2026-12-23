@@ -265,6 +265,21 @@ describe("parseRecipe", () => {
     });
   });
 
+  describe("mode", () => {
+    it.each(["create", "edit"])("keeps %s", (mode) => {
+      expect(payloadOf(recipe(...REQUIRED, `mode: ${mode}`)).mode).toBe(mode);
+    });
+
+    it("reads all as no restriction, the same as an absent mode", () => {
+      expect(payloadOf(recipe(...REQUIRED, "mode: all"))).toEqual(payloadOf(recipe(...REQUIRED)));
+      expect(payloadOf(recipe(...REQUIRED))).not.toHaveProperty("mode");
+    });
+
+    it.each(["update", "Create", "true", "[edit]"])("rejects %s", (mode) => {
+      expectRejected(recipe(...REQUIRED, `mode: ${mode}`), "mode", /create, edit or all/);
+    });
+  });
+
   describe("tags", () => {
     it("normalises and deduplicates in order", () => {
       const line = "tags: [Rate Limit, http, rate-limit, rateLimit, HTTP]";

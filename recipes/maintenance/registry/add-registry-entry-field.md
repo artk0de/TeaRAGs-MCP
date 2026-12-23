@@ -11,6 +11,7 @@ what:
   the pipeline to pass it
 tags: [registry, stored_format]
 strength: must
+mode: edit
 paths:
   - "src/core/domains/maintenance/registry/**"
 ---

@@ -25,8 +25,10 @@ export { FEDERATED_RRF_K, mergeFederatedLists, pruneTargetsByType } from "./fede
 export type { FederatedRankedList, FederatedRow, TypePruningRequest } from "./federation/index.js";
 export {
   mergeZonedRecipes,
+  namesDirectory,
   recipeBodyOf,
   recipeCoversPath,
+  recipeFitsMode,
   recipeTagsByFrequency,
   scoreRecipes,
   zoneRecipes,

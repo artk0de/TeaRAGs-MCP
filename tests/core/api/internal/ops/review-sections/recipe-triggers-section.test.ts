@@ -167,6 +167,26 @@ describe("recipeTriggers — rows", () => {
     expect(result.rows).toEqual([]);
   });
 
+  it("skips a recipe for the other kind of change: added file = create, changed or moved = edit", async () => {
+    const recipes = {
+      recipes: [
+        recipe("docs/recipes/create.md", { mode: "create" }),
+        recipe("docs/recipes/edit.md", { mode: "edit" }),
+        recipe("docs/recipes/any.md"),
+      ],
+    };
+    const reported = async (addedFiles?: string[]) => {
+      const context = contextOf({ ...ONE_CALL, recipes });
+      if (addedFiles) (context.scope as { addedFiles?: ReadonlySet<string> }).addedFiles = new Set(addedFiles);
+      const { rows } = (await recipeTriggersSectionProvider.run(context)) as RecipeTriggersSectionResult;
+      return (rows ?? []).map((row) => row.recipe);
+    };
+
+    expect(await reported([CLIENT])).toEqual(["docs/recipes/any.md", "docs/recipes/create.md"]);
+    expect(await reported([])).toEqual(["docs/recipes/any.md", "docs/recipes/edit.md"]);
+    expect(await reported()).toEqual(["docs/recipes/any.md", "docs/recipes/edit.md"]);
+  });
+
   it("lists must before should, then by path and line", async () => {
     const other = "src/a.ts";
     const result = await run({

@@ -138,6 +138,28 @@ describe("readDiffScope", { timeout: 60_000 }, () => {
     for (const relPath of read.files) expect(read.touchedFiles.has(relPath)).toBe(true);
   });
 
+  it("addedFiles names the files the change creates: untracked, staged and committed, never a moved one", async () => {
+    git(repo, "add", "-A");
+    git(repo, "commit", "-q", "-m", "clean base");
+    writeFileSync(join(repo, "src/old-name.ts"), "export const one = 1;\nexport const two = 2;\n");
+    git(repo, "add", "-A");
+    git(repo, "commit", "-q", "-m", "base");
+    const base = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repo, encoding: "utf8" }).trim();
+    writeFileSync(join(repo, "src/committed.ts"), "export const c = 1;\n");
+    git(repo, "add", "-A");
+    git(repo, "commit", "-q", "-m", "new file");
+    git(repo, "mv", "src/old-name.ts", "src/new-name.ts");
+    writeFileSync(join(repo, "src/staged.ts"), "export const s = 1;\n");
+    git(repo, "add", "src/staged.ts");
+    writeFileSync(join(repo, "src/untracked.ts"), "export const u = 1;\n");
+    writeFileSync(join(repo, CHANGED), "export const changed = 1;\n");
+
+    const read = await readDiffScope(repo, { base });
+    expect([...(read.addedFiles ?? [])].sort()).toEqual(["src/committed.ts", "src/staged.ts", "src/untracked.ts"]);
+    expect(read.files).toContain(CHANGED);
+    expect(read.renamedFrom?.get("src/new-name.ts")).toBe("src/old-name.ts");
+  });
+
   // bd tea-rags-mcp-89k7k.1.9 dropped the zero-added-lines file first when the
   // cap bit; uncapped, a diff over 200 files reads it like any other.
   it("a diff over 200 files reads the file with zero added lines too", async () => {

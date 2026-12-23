@@ -1,4 +1,4 @@
-export { recipeCoversPath } from "./recipe-area.js";
+export { namesDirectory, recipeCoversPath, recipeFitsMode } from "./recipe-area.js";
 export { recipeBodyOf } from "./recipe-body.js";
 export { mergeZonedRecipes } from "./recipe-merge.js";
 export { scoreRecipes } from "./recipe-scoring.js";

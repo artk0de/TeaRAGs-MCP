@@ -600,3 +600,28 @@ turns the behaviour on by installing the plugin and declaring a recipes
 collection. `find_symbol` answers a recipe file with its full text; until this
 date it answered with the table of contents, so a listed rule without a body
 could not be read.
+
+**Amendment 4, 2026-12-24.** Recipes get an optional `mode`: `create`, `edit` or
+`all`, default `all`. The unit is the file, so the mode is known without
+judgement: a file the change adds is `create`, any other changed file is `edit`,
+a renamed one included.
+
+- The payload carries `mode` only for `create` and `edit`. A point without it
+  reads as `all`, so collections indexed earlier stay valid. The mode is not
+  part of the embedded text.
+- `find_recipe` takes `mode`. Without it the kind is read off `relativePath` in
+  the addressed tree: present = `edit`, missing = `create`, a directory = no
+  filter. Recipes for the other kind are withheld after scoring, like those
+  outside the area: they still count as rivals for the lead a confident recipe
+  needs. At an equal position and area, a recipe that names its mode comes
+  before one for either kind.
+- `appliedMode` in the answer names the kind, and only when a recipe of the area
+  was withheld. `reason: otherMode` separates an area whose recipes are all for
+  the other kind from an area without recipes.
+- `recipeTriggers` skips a recipe whose mode does not fit the file.
+- The hook puts the mode of the edit into the call it asks for. An answer
+  without `appliedMode` covers both kinds, so a project that never uses `mode`
+  sees no extra denial. An answer with it covers one kind, and the other can be
+  denied once more in that folder. A file the agent created stays `create`.
+- The tag line on read responses ignores the mode: a read does not know what
+  change will follow.

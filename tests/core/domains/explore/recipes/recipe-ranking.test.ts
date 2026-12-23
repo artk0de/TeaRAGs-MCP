@@ -123,6 +123,15 @@ describe("mergeZonedRecipes", () => {
     expect(order(high, own)).toEqual(["low-confident", "low-possible", "high-possible"]);
   });
 
+  it("at an equal position and area puts a recipe that names its mode before one for either kind", () => {
+    const named = candidate("named", 0.7);
+    const zoned = zoneRecipes(
+      [candidate("either", 0.7), { ...named, recipe: { ...named.recipe, mode: "edit" as const } }],
+      CALIBRATION,
+    );
+    expect(order(zoned)).toEqual(["named", "either"]);
+  });
+
   it("puts a recipe demoted by the margin behind another collection's confident one, first within its own", () => {
     const demoted = zoneRecipes([candidate("second", 0.98), candidate("demoted", 0.99), candidate("third", 0.7)], {
       ...CALIBRATION,

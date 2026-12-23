@@ -57,6 +57,7 @@ triggers:
 check: "<code literal proving it was followed>"
 tags: [<existing tag first>]
 strength: <must | should>
+mode: <create | edit>
 paths:
   - "<glob of the area>"
 ---
@@ -79,6 +80,10 @@ paths:
 - `triggers` literals ≥ 3 chars, taken from real code; `check` only with
   `triggers`. No honest literal → drop both.
 - `strength: must` = breaking it is a defect; else `should` (default).
+- `mode` = the ONLY kind of change the rule makes sense for: `create` = adding a
+  new file, `edit` = changing an existing one (a new function in it, a rename
+  too). Makes sense for both, or unsure → drop the key. A wrong `mode` hides the
+  recipe from half its tasks.
 - `paths` = the files the rule governs, always written; rule for the whole
   project → drop the key. The file's own location never sets the area.
 - Tags: reuse Step 1 tags, new one only for a new concept.
@@ -121,7 +126,8 @@ twin may sit in another area):
 4. Result lists rejected files → yours among them → Step 3.
 5. Indexed → probe with words NOT in the file: 2 tasks the rule governs, 1 near
    task it does not →
-   `find_recipe(intent: <task>, relativePath: <file of the area>)` each. Print
+   `find_recipe(intent: <task>, relativePath: <file of the area>)` each (recipe
+   has `mode` → pass the same `mode`). Print
    `PROBE <task> → listed: <yes | no>, I would pick: <this | other | none>`.
    Governed task not listed or another picked → fix `when` / `what`; near task
    picks this → narrow `what`. Then index again.

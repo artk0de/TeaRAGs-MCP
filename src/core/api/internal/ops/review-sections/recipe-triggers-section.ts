@@ -1,15 +1,15 @@
 /**
  * The `recipeTriggers` review section (bd tea-rags-mcp-hyp8y.1.10): the project
  * recipes the change may have to follow. A recipe is reported when its area
- * covers a changed file and one of its `triggers` literals stands on a line the
- * change added; a `check` literal anywhere in the file proves it was followed.
+ * covers a changed file, its `mode` fits what the change does to that file, and
+ * one of its `triggers` literals stands on a line the change added; a `check` literal anywhere in the file proves it was followed.
  *
  * Recipe payloads come by scroll and the lines from the reviewed tree, so the
  * section needs neither an embedding nor the codegraph. A match is a hint for
  * the reader of the recipe, never a verdict.
  */
 
-import { recipeCoversPath } from "../../../../domains/explore/index.js";
+import { recipeCoversPath, recipeFitsMode } from "../../../../domains/explore/index.js";
 import type {
   RecipeTriggerRow,
   RecipeTriggersSectionPayload,
@@ -49,7 +49,10 @@ export const recipeTriggersSectionProvider: ReviewSectionProvider = {
     const notJudged: ReviewSectionNotJudgedEntry[] = [];
     for (const relPath of scope.files) {
       if (recipeCollections.some(({ admits }) => admits(relPath))) continue;
-      const covering = recipes.filter(({ recipe }) => recipeCoversPath(recipe.paths, relPath));
+      const mode = scope.addedFiles?.has(relPath) ? "create" : "edit";
+      const covering = recipes.filter(
+        ({ recipe }) => recipeFitsMode(recipe, mode) && recipeCoversPath(recipe.paths, relPath),
+      );
       if (covering.length === 0) continue;
       const text = context.readTreeFileText?.(relPath);
       if (text === undefined) {

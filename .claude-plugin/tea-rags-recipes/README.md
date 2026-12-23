@@ -22,8 +22,11 @@ folder of that file. If not, the edit is denied once, with the call to make in
 the reason. The agent makes the call, keeps the one rule that applies or none,
 and repeats the edit.
 
-- At most one deny per folder and agent. The repeated edit passes even without a
-  call.
+- One deny per folder and agent. The repeated edit passes even without a call.
+- A recipe may hold only for new files or only for existing ones (`mode`). When
+  a lookup left out rules of the other kind, the folder can be denied once more:
+  the agent looked up the rules for a new file and then changes an existing one,
+  or the other way round. A file the agent created itself stays a new file.
 - A call with `relativePath` covers its folder and everything below it. A call
   without `relativePath` covers nothing.
 - Silent in a project whose `.tea-rags/collections.yml` declares no collection

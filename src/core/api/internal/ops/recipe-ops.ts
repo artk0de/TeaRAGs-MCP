@@ -7,22 +7,24 @@
  * the filter dropped. Scores are zoned per collection and merged by zone, never compared raw.
  */
 
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { readFile, stat } from "node:fs/promises";
+import { join, resolve } from "node:path";
 
 import { queryEmbeddingProvider, READ_PATH_EMBEDDING_RECOVERY_WAIT_MS } from "../../../adapters/embeddings/base.js";
 import type { StatsCache } from "../../../adapters/filesystem/stats-cache.js";
 import type { QdrantPointReader, QdrantSearchReader } from "../../../adapters/qdrant/ports.js";
 import { ALL_COLLECTIONS_SELECTOR, type FederatedSearchTarget } from "../../../contracts/types/federated-search.js";
 import { MAIN_COLLECTION_NAME, type CollectionDeclaration } from "../../../contracts/types/project-config.js";
-import type { RecipePayload } from "../../../contracts/types/recipe.js";
+import type { RecipeMode, RecipePayload } from "../../../contracts/types/recipe.js";
 import type { ProjectGroupLookup, RegistryLookup } from "../../../contracts/types/registry.js";
 import {
   CollectionNotFoundError,
   ExploreRequestScope,
   mergeZonedRecipes,
+  namesDirectory,
   recipeBodyOf,
   recipeCoversPath,
+  recipeFitsMode,
   recipeTagsByFrequency,
   scoreRecipes,
   zoneRecipes,
@@ -30,7 +32,7 @@ import {
   type ZonedRecipe,
 } from "../../../domains/explore/index.js";
 import { normalizeRecipeTag } from "../../../domains/ingest/pipeline/chunker/recipe/recipe-format.js";
-import type { FindRecipeRequest, FindRecipeResult, RecipeAnswer } from "../../public/dto/recipe.js";
+import type { FindRecipeRequest, FindRecipeResult, NoRecipeReason, RecipeAnswer } from "../../public/dto/recipe.js";
 import { InvalidParameterError, SubCollectionDisabledError } from "../../public/errors.js";
 import type { CollectionEmbeddingsResolver } from "../collection-embeddings.js";
 import {
@@ -100,10 +102,14 @@ export class RecipeOps {
       ? await this.scoredRecipes(targets, intent, tag, listsArea)
       : await Promise.all(targets.map(async (target) => this.listedRecipes(target)));
     const inArea = areaFilterOf(request.relativePath);
+    const mode = request.mode ?? (await changeModeOf(family.root, request.relativePath));
+    const fits = ({ recipe }: RecipeCandidate): boolean => recipeFitsMode(recipe, mode);
     const reached = intent
       ? perCollection.map(({ zoned }) => zoned ?? [])
       : perCollection.map(({ recipes }) => zoneRecipes(recipes.filter(carriesTag(tag)), undefined));
-    const answered = mergeZonedRecipes(reached.map((recipes) => recipes.filter(inArea)));
+    const covering = mergeZonedRecipes(reached.map((recipes) => recipes.filter(inArea)));
+    const answered = covering.filter(fits);
+    const withheld = answered.length < covering.length ? { appliedMode: mode } : {};
 
     const best = listsArea ? answered : answered.filter(({ zone }) => zone === answered[0].zone);
     const recipes = best.slice(0, limit).map(listsArea ? ruleOf : answerOf);
@@ -113,16 +119,21 @@ export class RecipeOps {
       return {
         match: "confident",
         recipes: body === undefined ? recipes : [{ ...recipes[0], body }, ...recipes.slice(1)],
+        ...withheld,
       };
     }
-    const outOfArea = best.length === 0 && reached.some((recipes) => recipes.length > 0);
+    const noRecipeReason = (): NoRecipeReason => {
+      if (covering.length > 0) return "otherMode";
+      return reached.some((recipes) => recipes.length > 0) ? "outOfArea" : "belowThreshold";
+    };
     return {
       match: best.length > 0 ? "possible" : "none",
       recipes,
-      ...(best.length === 0 ? { reason: outOfArea ? "outOfArea" : "belowThreshold" } : {}),
+      ...(best.length === 0 ? { reason: noRecipeReason() } : {}),
+      ...withheld,
       ...(intent && perCollection.some(({ calibrated }) => !calibrated) ? { calibrated: false } : {}),
       tags: recipeTagsByFrequency(
-        perCollection.flatMap(({ recipes }) => recipes.filter(inArea)).map(({ recipe }) => recipe),
+        perCollection.flatMap(({ recipes }) => recipes.filter(inArea).filter(fits)).map(({ recipe }) => recipe),
       ),
     };
   }
@@ -242,6 +253,18 @@ function recipeCandidateOf(
 
 function areaFilterOf(relativePath: string | undefined): (candidate: RecipeCandidate) => boolean {
   return ({ recipe }) => relativePath === undefined || recipeCoversPath(recipe.paths, relativePath);
+}
+
+/**
+ * The kind of change a named file stands for: `edit` when the tree holds it,
+ * `create` when the tree lacks it. Undefined when that is unknown: no path, or a
+ * directory.
+ */
+async function changeModeOf(root: string, relativePath: string | undefined): Promise<RecipeMode | undefined> {
+  if (relativePath === undefined) return undefined;
+  const target = await stat(resolve(root, relativePath)).catch(() => undefined);
+  if (target) return target.isDirectory() ? undefined : "edit";
+  return namesDirectory(relativePath) ? undefined : "create";
 }
 
 function carriesTag(tag: string | undefined): (candidate: RecipeCandidate) => boolean {

@@ -141,6 +141,8 @@ export async function listChangedFiles(
 /** The working tree against a commit, repo-relative: what reads differently and what is gone. */
 export interface WorkingTreeNameStatus {
   changed: string[];
+  /** The files among `changed` the commit lacks, untracked ones included; a move's target is one. Absent when none. */
+  added?: string[];
   deleted: string[];
   /** The untracked, non-ignored files among `changed`. */
   untracked: string[];
@@ -150,7 +152,7 @@ export interface WorkingTreeNameStatus {
  * The working tree against `commit` (staged, unstaged and committed-since alike):
  * `git diff --name-status --no-renames <commit>` — a `D` entry is deleted, every
  * other status changed, so a move reads as its source deleted and its target
- * changed — plus every untracked, non-ignored file as changed. Both lists sorted.
+ * changed — plus every untracked, non-ignored file as changed. Every list sorted.
  * An unknown commit or a path outside a repository rejects.
  */
 export async function readWorkingTreeChanges(
@@ -167,13 +169,20 @@ export async function readWorkingTreeChanges(
     listUntrackedFiles(repoRoot, [], timeoutMs),
   ]);
   const changed = new Set(untracked);
+  const added = new Set(untracked);
   const deleted: string[] = [];
   const fields = splitNulTerminated(nameStatus);
   for (let i = 0; i + 1 < fields.length; i += 2) {
     if (fields[i] === "D") deleted.push(fields[i + 1]);
     else changed.add(fields[i + 1]);
+    if (fields[i] === "A") added.add(fields[i + 1]);
   }
-  return { changed: [...changed].sort(), deleted: deleted.sort(), untracked: [...untracked].sort() };
+  return {
+    changed: [...changed].sort(),
+    ...(added.size > 0 ? { added: [...added].sort() } : {}),
+    deleted: deleted.sort(),
+    untracked: [...untracked].sort(),
+  };
 }
 
 /** One move git detected between a commit and the working tree, repo-relative. */

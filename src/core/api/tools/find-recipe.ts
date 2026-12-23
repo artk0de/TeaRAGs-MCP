@@ -24,6 +24,10 @@ const FindRecipeInputSchema = z.object({
     .string()
     .optional()
     .describe("File or directory you will change; pass it whenever known: lists the rules covering it."),
+  mode: z
+    .enum(["create", "edit"])
+    .optional()
+    .describe("New file or existing one; default: whether relativePath exists. Rules for the other kind are withheld."),
   limit: z.number().int().min(1).optional().describe("Default 3; 10 with intent + relativePath."),
 });
 

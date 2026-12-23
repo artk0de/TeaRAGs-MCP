@@ -1,6 +1,6 @@
 {
   "name": "tea-rags-recipes",
   "displayName": "TeaRAGs Recipes",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Project rules for code generation: write, collect and audit recipes, and make the agent look them up before its first edit in a folder"
 }

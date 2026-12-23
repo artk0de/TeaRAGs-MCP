@@ -3,7 +3,17 @@
  * in a folder nobody looked recipes up for is denied once, everything else passes.
  */
 import { spawn } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, utimesSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -297,6 +307,109 @@ describe("recipe-gate — paths", () => {
     expect((await run("claude", "Write", { file_path: "src/app/a.ts" }, "w")).denied).toBe(true);
     expect((await run("qwen", "edit", { absolute_path: file }, "q")).denied).toBe(true);
     expect((await run("claude", "Read", { file_path: file }, "r")).denied).toBe(false);
+  });
+});
+
+describe.each(HARNESSES)("recipe-gate --harness %s — the kind of change", (harness) => {
+  const answered = async (relativePath: string, appliedMode?: string, args: Payload = {}): Promise<GateRun> => {
+    const payload = lookupPayload(harness, { relativePath, ...args });
+    const result = {
+      content: [
+        { type: "text", text: JSON.stringify({ match: "possible", recipes: [], ...(appliedMode && { appliedMode }) }) },
+      ],
+    };
+    if (harness === "cursor") payload.result_json = JSON.stringify(result);
+    else payload.tool_response = harness === "qwen" ? { output: JSON.stringify(result) } : result;
+    return runGate(harness, JSON.stringify(payload));
+  };
+
+  it("the call to make names the kind of the edit", async () => {
+    expect((await edit(harness, "src/app/a.ts")).reason).toContain('mode: "edit"');
+    if (harness !== "codex") expect((await edit(harness, "src/other/new.ts")).reason).toContain('mode: "create"');
+  });
+
+  it("an answer that withheld no rule covers both kinds", async () => {
+    await answered("src/app/new.ts", undefined, { mode: "create" });
+    expect((await edit(harness, "src/app/a.ts")).denied).toBe(false);
+  });
+
+  it("an answer that withheld the rules of the other kind leaves that kind to one more denial", async () => {
+    await answered("src/app/new.ts", "create");
+    const other = await edit(harness, "src/app/a.ts");
+    expect(other.denied).toBe(true);
+    expect(other.reason).toContain('mode: "edit"');
+    expect(other.reason).toMatch(/new files/);
+    expect((await edit(harness, "src/app/a.ts")).denied).toBe(false);
+
+    await answered("src/other/c.ts", "edit");
+    expect((await edit(harness, "src/other/c.ts")).denied).toBe(false);
+  });
+
+  it("two lookups, one per kind, cover the folder; a folder denied without any lookup is not denied again", async () => {
+    await answered("src/app/new.ts", "create");
+    await answered("src/app/a.ts", "edit");
+    expect((await edit(harness, "src/app/a.ts")).denied).toBe(false);
+
+    expect((await edit(harness, "src/other/c.ts")).denied).toBe(true);
+    if (harness !== "codex") expect((await edit(harness, "src/other/new.ts")).denied).toBe(false);
+  });
+});
+
+describe("recipe-gate — files the agent created", () => {
+  const created = (text: string): Payload => ({ content: [{ type: "text", text }] });
+  const lookedUpToCreate = async (harness: Harness, relativePath: string): Promise<GateRun> =>
+    runGate(
+      harness,
+      JSON.stringify({
+        ...lookupPayload(harness, { relativePath }),
+        tool_response: created('{"match":"possible","recipes":[],"appliedMode":"create"}'),
+      }),
+    );
+
+  it("keeps no state in a project without a recipes collection", async () => {
+    writeFixture(root, ".tea-rags/collections.yml", "collections:\n  docs:\n    type: docs\n");
+    expect((await edit("claude", "src/app/new.ts")).denied).toBe(false);
+    expect(existsSync(state)).toBe(false);
+  });
+
+  it("goes on editing a file it created under the create rules", async () => {
+    await lookedUpToCreate("claude", "src/app/new.ts");
+    expect((await edit("claude", "src/app/new.ts")).denied).toBe(false);
+    writeFixture(root, "src/app/new.ts", "n");
+    expect((await edit("claude", "src/app/new.ts")).denied).toBe(false);
+    expect((await edit("claude", "src/app/a.ts")).denied).toBe(true);
+  });
+
+  it("a Codex patch: Add File creates, Update File and Move to edit; both kinds make one denial naming both", async () => {
+    const patch = async (...lines: string[]): Promise<GateRun> =>
+      runGate(
+        "codex",
+        JSON.stringify({
+          ...editPayload("codex", []),
+          tool_input: { command: ["*** Begin Patch", ...lines, "*** End Patch"].join("\n") },
+        }),
+      );
+    const add = "*** Add File: src/app/new.ts";
+    const update = "*** Update File: src/app/a.ts";
+    const moved = ["*** Update File: src/app/a.ts", "*** Move to: src/app/moved.ts"];
+
+    await lookedUpToCreate("codex", "src/app/new.ts");
+    expect((await patch(add, "+n")).denied).toBe(false);
+    const both = await patch(
+      "*** Add File: src/other/new.ts",
+      "+n",
+      "*** Update File: src/other/c.ts",
+      "@@",
+      "-c",
+      "+d",
+    );
+    expect(both.denied).toBe(true);
+    expect(both.reason).toContain('mode: "create"');
+    expect(both.reason).toContain('mode: "edit"');
+    const move = await patch(...moved);
+    expect(move.denied).toBe(true);
+    expect(move.reason).toContain('mode: "edit"');
+    expect((await patch(update, "@@", "-a", "+b")).denied).toBe(false);
   });
 });
 

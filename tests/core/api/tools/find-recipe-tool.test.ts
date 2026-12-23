@@ -33,6 +33,12 @@ describe("find_recipe tool", () => {
     expect(config.inputSchema.safeParse({ project: "p", intent: "x", limit: 0 }).success).toBe(false);
   });
 
+  it("takes create or edit as mode", () => {
+    const { inputSchema } = registerTool().config;
+    expect(inputSchema.safeParse({ project: "p", intent: "x", mode: "create" }).data).toMatchObject({ mode: "create" });
+    expect(inputSchema.safeParse({ project: "p", intent: "x", mode: "all" }).success).toBe(false);
+  });
+
   it("forwards the request and answers the result as JSON", async () => {
     const result = { match: "none", recipes: [], reason: "noRecipeCollections" };
     const findRecipe = vi.fn().mockResolvedValue(result);
