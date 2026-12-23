@@ -6,15 +6,11 @@
   Qdrant.** `BaseExploreStrategy#applyDefaults` inflates the fetch to
   `(requestedLimit + offset) * multiplier` (floor 20); `#postProcess` slices
   `offset` then `limit` after the rerank call. The caller thus sees a page of
-  the RERANKED order. `SimilarSearchStrategy` forwards `offset: ctx.offset` to
-  `qdrant.query` (`SimilarSearchStrategy#executeExplore`) AND inherits the base
-  slice, so find_similar applies it twice — that is the standing
-  counter-example, not the pattern to copy. Under the working-tree dense floor,
-  or with an exact `pathPattern`, it sends no `offset` (the page merges with the
-  tree's rows, or is narrowed client-side, before the base slice). Why:
-  server-side paging would page Qdrant's pre-rerank order, making page 2 of a
-  reranked search meaningless. Pushing `offset` down is the instinct a new
-  strategy must resist.
+  the RERANKED order. Why: server-side paging would page Qdrant's pre-rerank
+  order, making page 2 of a reranked search meaningless, and the inherited slice
+  would then skip the same rows a second time — find_similar did exactly that
+  (tea-rags-mcp-945lt). Pushing `offset` down is the instinct a new strategy
+  must resist.
 - **`postProcess` receives the ORIGINAL context, not what `applyDefaults`
   returned.** `BaseExploreStrategy#execute` does
   `applyDefaults(ctx) → executeExplore(prepared) → postProcess(rawResults, ctx)`.

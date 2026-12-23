@@ -32,8 +32,7 @@ import type {
 } from "../../../adapters/qdrant/ports.js";
 import type { PayloadSignalDescriptor } from "../../../contracts/types/trajectory.js";
 import { compilePathPatternMatcher } from "../../../primitives/paths/index.js";
-import { FileLevelGrouper } from "../chunk-grouping/index.js";
-import type { ScrollChunk } from "../chunk-grouping/types.js";
+import { FileLevelGrouper, type ScrollChunk } from "../chunk-grouping/index.js";
 import { ChunkNotFoundError } from "../errors/index.js";
 import type { RerankerPort } from "../reranker-port.js";
 import { recommendWorkingTreeScore, type WorkingTreeDenseVectors } from "../working-tree/dense-floor.js";
@@ -133,13 +132,10 @@ export class SimilarSearchStrategy extends BaseExploreStrategy {
     const requestFilter = this.buildFilter(ctx.filter, this.input.fileExtensions);
     const filter = floor ? await this.excludeWorkingTreeBase(ctx, floor.view, requestFilter) : requestFilter;
 
-    // 6. Call Qdrant query (overfetch for file-level dedup). An exact pathPattern
-    //    narrows the page client-side, so a server offset would skip SUPERSET
-    //    points the exact filter never saw — the base slices it off exact matches.
-    //    Under the dense floor the page is merged with the tree's rows before
-    //    the base slices `offset`, so the server must not skip it as well.
+    // 6. Call Qdrant query (overfetch for file-level dedup). No `offset` goes
+    //    out: `ctx.limit` already covers the skipped rows and the base slices
+    //    them off the final order, so a server offset would skip them twice.
     const fetchLimit = ctx.level === "file" ? ctx.limit * 3 : ctx.limit;
-    const offset = compilePathPatternMatcher(ctx.pathPattern) || floor ? undefined : ctx.offset;
     const results = await fetchPathPatternMatches(
       ctx.pathPattern,
       { fetchLimit, fetchUnit: "chunk", target: ctx.limit, targetUnit: ctx.level === "file" ? "file" : "chunk" },
@@ -150,7 +146,6 @@ export class SimilarSearchStrategy extends BaseExploreStrategy {
             negative: negative.length > 0 ? negative : undefined,
             strategy: this.input.strategy ?? "best_score",
             limit,
-            offset,
             filter,
           });
         } catch (error) {

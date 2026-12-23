@@ -75,6 +75,59 @@ describe("SimilarSearchStrategy", () => {
     expect(results).toHaveLength(1);
   });
 
+  describe("pages under a reader that honours limit and offset (tea-rags-mcp-945lt)", () => {
+    const ranked = Array.from({ length: 60 }, (_, i) => ({
+      id: `r${i}`,
+      score: 1 - i * 0.01,
+      payload: { relativePath: `src/f${i}.ts` },
+    }));
+
+    function createPagingQdrant(): QdrantManager {
+      return {
+        query: vi.fn(async (_collection: string, options: { limit?: number; offset?: number }) => {
+          const start = options.offset ?? 0;
+          return ranked.slice(start, start + (options.limit ?? ranked.length));
+        }),
+        scrollBySymbolIds: vi.fn().mockResolvedValue([]),
+      } as unknown as QdrantManager;
+    }
+
+    it.each([{ level: "chunk" as const }, { level: "file" as const }])(
+      "returns consecutive $level pages without skipping a row",
+      async ({ level }) => {
+        const strategy = createStrategy({ qdrant: createPagingQdrant() });
+        const pages = [];
+        for (const offset of [0, 5, 10]) {
+          pages.push(...(await strategy.execute({ collectionName: "col", limit: 5, offset, level })));
+        }
+        expect(pages.map((row) => row.id)).toEqual(ranked.slice(0, 15).map((row) => row.id));
+      },
+    );
+
+    it("reranks one pool for every page, so a page is a slice of the reranked order", async () => {
+      const rerank = vi.fn(async (rows: unknown[]) => [...rows].reverse());
+      const strategy = new SimilarSearchStrategy(
+        createPagingQdrant(),
+        { rerank } as unknown as Reranker,
+        [],
+        [],
+        createMockEmbeddings(),
+        { positiveIds: ["uuid-1"] },
+      );
+
+      const page = await strategy.execute({ collectionName: "col", limit: 5, offset: 5, rerank: "techDebt" });
+
+      const pool = rerank.mock.calls[0][0] as { id: string }[];
+      expect(pool[0].id).toBe("r0");
+      expect(page.map((row) => row.id)).toEqual(
+        [...pool]
+          .reverse()
+          .slice(5, 10)
+          .map((row) => row.id),
+      );
+    });
+  });
+
   it("passes positiveIds directly to qdrant.query", async () => {
     const qdrant = createMockQdrant([{ id: "r1", score: 0.9, payload: { relativePath: "a.ts" } }]);
     const strategy = createStrategy({ qdrant, positiveIds: ["uuid-1", "uuid-2"] });
