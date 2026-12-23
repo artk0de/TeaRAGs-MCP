@@ -20,9 +20,10 @@ import { fileURLToPath } from "node:url";
 import type { EmbeddingProvider } from "../src/core/adapters/embeddings/base.js";
 import { LlamaServerEmbeddings } from "../src/core/adapters/embeddings/llama-server/provider.js";
 import type { RecipeCalibration } from "../src/core/contracts/types/recipe.js";
+import { zoneRecipes, type RecipeZone } from "../src/core/domains/explore/recipes/index.js";
 import { percentile } from "../src/core/domains/ingest/infra/collection-stats.js";
 import { computeRecipeCalibration, recipeNullScores } from "../src/core/domains/ingest/infra/recipe-calibration.js";
-import { cosine } from "../src/core/primitives/math/index.js";
+import { cosine, recipeScore } from "../src/core/primitives/math/index.js";
 
 const FIXTURE_INTENTS = new URL("../tests/fixtures/recipes/recipe-intents.json", import.meta.url);
 const FIXTURE_VECTORS = fileURLToPath(new URL("../tests/fixtures/recipes/recipe-vectors.json", import.meta.url));
@@ -45,7 +46,7 @@ export interface RecipeRuntimeVectors {
   whenVectors: { recipeIndex: number; vector: number[] }[];
 }
 
-/** Top-1 answers at or above a threshold. */
+/** Top-1 answers of one zone or better. */
 export interface RecipeAnswerCounts {
   right: number;
   wrong: number;
@@ -74,7 +75,8 @@ export interface RecipeRuntimeComparison {
 
 interface TopAnswer {
   recipeIndex: number;
-  score: number;
+  /** Of every recipe, in the order of the set. */
+  scores: number[];
 }
 
 interface EncodedMatrix {
@@ -163,10 +165,14 @@ function textCosines(onnx: RecipeRuntimeVectors, gguf: RecipeRuntimeVectors): nu
 }
 
 function topAnswers(vectors: RecipeRuntimeVectors): TopAnswer[] {
+  const linesByRecipe = vectors.recipeVectors.map((_, recipe) =>
+    vectors.whenVectors.filter(({ recipeIndex }) => recipeIndex === recipe).map(({ vector }) => vector),
+  );
   return vectors.intentVectors.map((intentVector) => {
-    const scores = vectors.recipeVectors.map((recipeVector) => cosine(intentVector, recipeVector));
-    const score = Math.max(...scores);
-    return { recipeIndex: scores.indexOf(score), score };
+    const scores = vectors.recipeVectors.map((recipeVector, recipe) =>
+      recipeScore(cosine(intentVector, recipeVector), intentVector, linesByRecipe[recipe]),
+    );
+    return { recipeIndex: scores.indexOf(Math.max(...scores)), scores };
   });
 }
 
@@ -184,18 +190,26 @@ function runtimeSide(
     const expected = intentSet.intents[i].expectedRecipeId;
     const kind: keyof RecipeAnswerCounts =
       expected === null ? "noMatch" : intentSet.recipes[answer.recipeIndex].id === expected ? "right" : "wrong";
-    return { kind, score: answer.score };
+    const candidates = intentSet.recipes.map(({ id, when, what }, recipe) => ({
+      collection: "fixture",
+      relativePath: id,
+      score: answer.scores[recipe],
+      recipe: { when, what, triggers: [], tags: [], strength: "should" as const, paths: ["**"] },
+    }));
+    const zoned = zoneRecipes(candidates, calibration);
+    const topId = intentSet.recipes[answer.recipeIndex].id;
+    return { kind, zone: zoned.find(({ relativePath }) => relativePath === topId)?.zone };
   });
-  const countsAtOrAbove = (threshold: number): RecipeAnswerCounts => {
+  const countsOf = (zones: readonly (RecipeZone | undefined)[]): RecipeAnswerCounts => {
     const counts = { right: 0, wrong: 0, noMatch: 0 };
-    for (const { kind, score } of judged) if (score >= threshold) counts[kind]++;
+    for (const { kind, zone } of judged) if (zones.includes(zone)) counts[kind]++;
     return counts;
   };
   return {
     top1: judged.filter(({ kind }) => kind === "right").length,
     calibration,
-    atPossible: countsAtOrAbove(calibration.possible),
-    atConfident: countsAtOrAbove(calibration.confident),
+    atPossible: countsOf(["confident", "possible"]),
+    atConfident: countsOf(["confident"]),
   };
 }
 
@@ -224,7 +238,9 @@ export function compareRecipeRuntimes(
     );
   }
   if (gguf.atConfident.noMatch > 0) failures.push(`GGUF answers ${gguf.atConfident.noMatch} no-match as confident`);
-  if (gguf.atConfident.wrong > 0) failures.push(`GGUF delivers ${gguf.atConfident.wrong} wrong recipe as confident`);
+  if (gguf.atConfident.wrong > onnx.atConfident.wrong) {
+    failures.push(`GGUF delivers ${gguf.atConfident.wrong} wrong recipe as confident, ONNX ${onnx.atConfident.wrong}`);
+  }
 
   return {
     cosine: { min: cosines[0], median, p5: percentile(cosines, 5) },

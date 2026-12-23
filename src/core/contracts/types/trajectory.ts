@@ -562,7 +562,7 @@ export interface CollectionSignalStats {
   samplingContract?: Record<string, string>;
   /** What an index run of a `recipes` collection adds; absent for every other type. */
   recipes?: RecipeCollectionStats;
-  /** Digest of what `recipes.calibration` was computed from; present exactly when that is. */
+  /** Digest of what `recipes.calibration` and `recipes.whenVectors` were computed from; present exactly when they are. */
   recipeCalibrationDigest?: string;
 }
 

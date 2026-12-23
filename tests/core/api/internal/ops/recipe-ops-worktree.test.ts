@@ -7,6 +7,7 @@ import {
 } from "../../../__helpers__/git-working-tree-fixture.js";
 import { RecipeOps } from "../../../../../src/core/api/internal/ops/recipe-ops.js";
 import type { CollectionEntry } from "../../../../../src/core/contracts/types/registry.js";
+import { encodeVector } from "../../../../../src/core/primitives/math/index.js";
 
 let fixture: GitWorkingTreeFixture | undefined;
 afterEach(() => fixture?.cleanup());
@@ -64,7 +65,13 @@ it("reads the body from the addressed worktree, by project + path and by path al
     },
     statsCache: {
       load: () =>
-        ({ recipes: { calibration: { possible: 0.6, confident: 0.8, recipeCount: 9 }, areaTags: [] } }) as never,
+        ({
+          recipes: {
+            calibration: { possible: 0.6, confident: 0.8, margin: 0, recipeCount: 9 },
+            whenVectors: { [RECIPE]: [encodeVector([1])] },
+            areaTags: [],
+          },
+        }) as never,
     },
   });
   const bodyAt = async (address: { project?: string; path?: string }) =>

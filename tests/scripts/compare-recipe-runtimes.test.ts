@@ -83,7 +83,8 @@ describe("compareRecipeRuntimes", () => {
     expect(comparison.verdict).toBe("DISAGREE");
     expect(comparison.differingTop1).toBe(80);
     expect(comparison.gguf.top1).toBe(0);
-    expect(comparison.gguf.atConfident.wrong).toBe(80);
+    // The recipes' own lines contradict the moved documents, so no answer is confident.
+    expect(comparison.gguf.atConfident.wrong).toBe(0);
   });
 
   it("disagrees when the runtime's vectors are noisy", () => {

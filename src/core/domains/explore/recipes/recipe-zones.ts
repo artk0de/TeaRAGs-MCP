@@ -12,31 +12,48 @@ export interface RecipeCandidate {
   collection: string;
   relativePath: string;
   recipe: RecipePayload;
-  /** Cosine similarity with the intent. */
+  /** Similarity with the intent; `scoreRecipes` puts it on the scale of the collection's thresholds. */
   score: number;
+  /** Set when a calibrated collection holds no `when` vectors of the recipe: the score is its document's alone. */
+  documentOnly?: boolean;
 }
 
 export type RecipeZone = "confident" | "possible";
 
 export interface ZonedRecipe extends RecipeCandidate {
   zone: RecipeZone;
-  /** Where the score stands on its collection's scale: 0 at the lower threshold, 1 at the upper one. */
+  /**
+   * Where the score stands on its collection's scale: 0 at the lower threshold,
+   * 1 at the upper one. A `possible` recipe reaches 1 or more when only its lead
+   * over the second best falls short.
+   */
   position: number;
 }
 
-/** One collection's candidates in the zones its thresholds put them in; those below `possible` are dropped. */
+/**
+ * One collection's candidates in the zones its thresholds put them in; those
+ * below `possible` are dropped. Takes every recipe of the collection, before any
+ * area or tag filter: a rival the request filters out still shows the intent to
+ * be ambiguous. At most one recipe is `confident` — the best one, when it leads
+ * every other by the margin.
+ */
 export function zoneRecipes(
   candidates: readonly RecipeCandidate[],
   calibration: RecipeCalibration | undefined,
 ): ZonedRecipe[] {
   if (calibration === undefined) return uncalibratedZones(candidates);
-  const { possible, confident } = calibration;
+  const { possible, confident, margin } = calibration;
+  const [best = 0, second = -Infinity] = candidates.map(({ score }) => score).sort((a, b) => b - a);
+  const bestLeads = best > second && best - second >= margin;
   const span = confident - possible;
   return candidates
     .filter(({ score }) => score >= possible)
     .map((candidate) => ({
       ...candidate,
-      zone: candidate.score >= confident ? "confident" : "possible",
+      zone:
+        bestLeads && candidate.score === best && candidate.score >= confident && !candidate.documentOnly
+          ? "confident"
+          : "possible",
       position: span > 0 ? (candidate.score - possible) / span : 1,
     }));
 }

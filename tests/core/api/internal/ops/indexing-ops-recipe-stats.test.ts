@@ -19,6 +19,7 @@ import {
   recipeNullScores,
 } from "../../../../../src/core/domains/ingest/infra/recipe-calibration.js";
 import { resolveCollectionName } from "../../../../../src/core/primitives/ids/collection-identity.js";
+import { decodeVector } from "../../../../../src/core/primitives/math/index.js";
 import type { ChangeStats } from "../../../../../src/core/types.js";
 
 const COLLECTION = "code_recipes";
@@ -42,13 +43,14 @@ interface ScrollOptions {
 }
 
 interface StoredRecipe {
-  payload: { recipe: RecipePayload };
+  payload: { relativePath: string; recipe: RecipePayload };
   vector: number[];
 }
 
 function recipePoint(index: number, overrides: Partial<RecipePayload> = {}): StoredRecipe {
   return {
     payload: {
+      relativePath: `recipes/${index}.md`,
       recipe: {
         when: [`situation ${index} a`, `situation ${index} b`],
         what: `rule ${index}`,
@@ -177,6 +179,18 @@ describe("IndexingOps — stats of a recipes collection", () => {
     expect(statsCache.load(COLLECTION)?.recipes?.calibration).toEqual(expected);
   });
 
+  it("stores the vectors of every recipe's own when lines beside the thresholds", async () => {
+    await opsFor().refreshStatsByCollection(COLLECTION);
+
+    const { whenVectors = {} } = statsCache.load(COLLECTION)?.recipes ?? {};
+    expect(Object.keys(whenVectors)).toEqual(recipePoints(10).map(({ payload }) => payload.relativePath));
+    for (const { payload } of recipePoints(10)) {
+      expect(whenVectors[payload.relativePath].map(decodeVector)).toEqual(
+        payload.recipe.when.map((line) => vectorOf(line).map(Math.fround)),
+      );
+    }
+  });
+
   it("embeds the when lines on the query side, without waiting out a provider outage", async () => {
     await opsFor().refreshStatsByCollection(COLLECTION);
 
@@ -231,6 +245,27 @@ describe("IndexingOps — stats of a recipes collection", () => {
       expect(statsCache.load(COLLECTION)?.recipes).toEqual(first);
     });
 
+    it("computes again what a run stored without line vectors, under the same digest", async () => {
+      await opsFor().refreshStatsByCollection(COLLECTION);
+      const full = statsCache.load(COLLECTION);
+      if (!full?.recipes) throw new Error("the first refresh must store recipe stats");
+      const { whenVectors: _dropped, ...recipes } = full.recipes;
+      statsCache.save(COLLECTION, { ...full, recipes }, full.payloadFieldKeys);
+      await opsFor().refreshStatsByCollection(COLLECTION);
+
+      expect(embedder.batchSizes).toHaveLength(2);
+      expect(statsCache.load(COLLECTION)?.recipes).toEqual(full.recipes);
+    });
+
+    it("stores no vectors when the thresholds are dropped", async () => {
+      await opsFor().refreshStatsByCollection(COLLECTION);
+      points[0] = recipePoint(0, { when: ["another situation"] });
+      embedder.failure = new Error("provider down");
+      await opsFor().refreshStatsByCollection(COLLECTION);
+
+      expect(statsCache.load(COLLECTION)?.recipes).not.toHaveProperty("whenVectors");
+    });
+
     it("an incremental run with no changed file keeps both and embeds nothing", async () => {
       const collection = resolveCollectionName(process.cwd());
       await opsFor().refreshStatsByCollection(collection);
@@ -255,6 +290,10 @@ describe("IndexingOps — stats of a recipes collection", () => {
     it.each([
       ["a when line", () => (points[0] = recipePoint(0, { when: ["another situation"] }) as never)],
       ["the stored document vectors", () => (points[0].vector = [0, 1, 0])],
+      [
+        "the path a recipe is stored under",
+        () => ((points[0].payload as { relativePath: string }).relativePath = "moved.md"),
+      ],
       ["the model name", () => (embedder.model = "bge")],
     ])("recomputes after a change of %s", async (_, change) => {
       await opsFor().refreshStatsByCollection(COLLECTION);

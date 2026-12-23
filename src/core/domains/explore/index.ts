@@ -28,6 +28,7 @@ export {
   recipeBodyOf,
   recipeCoversPath,
   recipeTagsByFrequency,
+  scoreRecipes,
   zoneRecipes,
 } from "./recipes/index.js";
 export type { RecipeCandidate, RecipeZone, ZonedRecipe } from "./recipes/index.js";

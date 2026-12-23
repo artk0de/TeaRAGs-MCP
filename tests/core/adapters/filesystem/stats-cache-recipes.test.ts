@@ -10,7 +10,7 @@ import type { RecipeCollectionStats } from "../../../../src/core/contracts/types
 import type { CollectionSignalStats } from "../../../../src/core/contracts/types/trajectory.js";
 
 const RECIPES: RecipeCollectionStats = {
-  calibration: { possible: 0.767, confident: 0.824, recipeCount: 40 },
+  calibration: { possible: 0.767, confident: 0.824, margin: 0.1, recipeCount: 40 },
   areaTags: [{ paths: ["src/core/adapters/**"], tags: ["retry"] }],
 };
 

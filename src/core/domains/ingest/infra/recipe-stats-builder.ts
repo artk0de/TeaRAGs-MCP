@@ -1,12 +1,13 @@
 /**
  * Stats of one recipes collection, built by the stats refresh of an index run
  * (bd tea-rags-mcp-hyp8y): the area tags of its recipes, and the similarity
- * thresholds `find_recipe` classifies an intent with.
+ * thresholds `find_recipe` classifies an intent with, together with the vectors
+ * of the `when` lines, which it scores the intent against.
  *
  * The refresh fires more than once per run, and an unchanged run fires it too,
- * so the thresholds are kept under a digest of everything they were computed
- * from: the `when` lines, the stored document vectors, the model and the
- * embedding identity. The vectors alone cover a changed model, pooling or
+ * so both are kept under a digest of everything they were computed from: the
+ * calibration rule, the recipes' paths, their `when` lines and stored document
+ * vectors, the model and the embedding identity. The vectors alone cover a changed model, pooling or
  * document prefix, whatever the config says; the query prefix leaves them
  * untouched, which is why the identity is part of it.
  */
@@ -20,9 +21,16 @@ import {
 } from "../../../adapters/embeddings/base.js";
 import { denseVectorOf } from "../../../adapters/qdrant/dense-vector.js";
 import type { QdrantPointReader } from "../../../adapters/qdrant/ports.js";
-import type { RecipeAreaTags, RecipeCalibration, RecipePayload } from "../../../contracts/types/recipe.js";
+import { recipeScoreScaleOf, type RecipeScoreScale } from "../../../contracts/recipe-score-scale.js";
+import type { RecipeAreaTags, RecipePayload } from "../../../contracts/types/recipe.js";
 import type { CollectionSignalStats } from "../../../contracts/types/trajectory.js";
-import { computeRecipeCalibration, MIN_CALIBRATED_RECIPES, recipeNullScores } from "./recipe-calibration.js";
+import { encodeVector } from "../../../primitives/math/index.js";
+import {
+  computeRecipeCalibration,
+  MIN_CALIBRATED_RECIPES,
+  RECIPE_CALIBRATION_RULE,
+  recipeNullScores,
+} from "./recipe-calibration.js";
 
 /** `when` lines per embedding call — 96 texts is the smallest per-request cap among the providers (Cohere). */
 const WHEN_LINE_BATCH_SIZE = 96;
@@ -38,20 +46,21 @@ export interface RecipeStatsBuilderDeps {
 }
 
 interface IndexedRecipe {
+  relativePath: string;
   when: string[];
   vector: number[];
 }
 
 export class RecipeStatsBuilder {
   /** The latest computation, shared by refreshes that overlap. */
-  private latest?: { digest: string; calibration: Promise<RecipeCalibration | undefined> };
+  private latest?: { digest: string; scale: Promise<RecipeScoreScale | undefined> };
 
   constructor(private readonly deps: RecipeStatsBuilderDeps) {}
 
   /**
    * `persisted` — the stats this collection's cache holds now. Its thresholds
-   * are returned only while their digest still matches; thresholds that cannot
-   * be computed are left out, never carried over from another state.
+   * and line vectors are returned only while their digest still matches; what
+   * cannot be computed is left out, never carried over from another state.
    */
   async build(
     collectionName: string,
@@ -67,10 +76,10 @@ export class RecipeStatsBuilder {
     try {
       const indexed = await this.readRecipes(collectionName);
       const digest = this.digestOf(indexed);
-      const calibration =
-        (persisted?.recipeCalibrationDigest === digest ? persisted.recipes?.calibration : undefined) ??
+      const scale =
+        (persisted?.recipeCalibrationDigest === digest ? recipeScoreScaleOf(persisted.recipes) : undefined) ??
         (await this.calibrateOnce(digest, indexed));
-      if (calibration) return { recipes: { calibration, areaTags }, recipeCalibrationDigest: digest };
+      if (scale) return { recipes: { ...scale, areaTags }, recipeCalibrationDigest: digest };
       console.error(`[StatsCache] No recipe thresholds for ${collectionName}: its scores are not comparable`);
     } catch (error) {
       console.error(`[StatsCache] Failed to compute the recipe thresholds of ${collectionName}:`, error);
@@ -84,26 +93,30 @@ export class RecipeStatsBuilder {
       for (const point of page) {
         const recipe = recipeOf(point.payload);
         const vector = denseVectorOf(point.vector);
-        if (recipe && vector) indexed.push({ when: recipe.when, vector });
+        const { relativePath } = point.payload;
+        if (recipe && vector && typeof relativePath === "string") {
+          indexed.push({ relativePath, when: recipe.when, vector });
+        }
       }
     }
     return indexed;
   }
 
   private digestOf(recipes: readonly IndexedRecipe[]): string {
-    const inputs = [this.deps.embeddingIdentity ?? null, this.deps.embeddings.getModel(), recipes];
+    const { embeddingIdentity = null, embeddings } = this.deps;
+    const inputs = [RECIPE_CALIBRATION_RULE, embeddingIdentity, embeddings.getModel(), recipes];
     return createHash("sha256").update(JSON.stringify(inputs)).digest("hex");
   }
 
   private async calibrateOnce(
     digest: string,
     recipes: readonly IndexedRecipe[],
-  ): Promise<RecipeCalibration | undefined> {
-    if (this.latest?.digest === digest) return this.latest.calibration;
-    const latest = { digest, calibration: this.calibrate(recipes) };
+  ): Promise<RecipeScoreScale | undefined> {
+    if (this.latest?.digest === digest) return this.latest.scale;
+    const latest = { digest, scale: this.calibrate(recipes) };
     this.latest = latest;
     try {
-      return await latest.calibration;
+      return await latest.scale;
     } catch (error) {
       // Not remembered: the next refresh tries the provider again.
       if (this.latest === latest) this.latest = undefined;
@@ -111,15 +124,23 @@ export class RecipeStatsBuilder {
     }
   }
 
-  private async calibrate(recipes: readonly IndexedRecipe[]): Promise<RecipeCalibration | undefined> {
+  private async calibrate(recipes: readonly IndexedRecipe[]): Promise<RecipeScoreScale | undefined> {
     const lines = recipes.flatMap(({ when }, recipeIndex) => when.map((text) => ({ recipeIndex, text })));
     const vectors = await this.embedAsQueries(lines.map(({ text }) => text));
+    const lineVectors = lines.map(({ recipeIndex }, i) => ({ recipeIndex, vector: vectors[i] ?? [] }));
     const nullScores = recipeNullScores(
-      lines.map(({ recipeIndex }, i) => ({ recipeIndex, vector: vectors[i] ?? [] })),
+      lineVectors,
       recipes.map(({ vector }) => vector),
     );
     // A width mismatch scores NaN, which would sort into an arbitrary threshold.
-    return nullScores.every(Number.isFinite) ? computeRecipeCalibration(nullScores, recipes.length) : undefined;
+    if (!nullScores.flat().every(Number.isFinite)) return undefined;
+    const calibration = computeRecipeCalibration(nullScores, recipes.length);
+    if (!calibration) return undefined;
+    const whenVectors: RecipeScoreScale["whenVectors"] = {};
+    for (const { recipeIndex, vector } of lineVectors) {
+      (whenVectors[recipes[recipeIndex].relativePath] ??= []).push(encodeVector(vector));
+    }
+    return { calibration, whenVectors };
   }
 
   /**
