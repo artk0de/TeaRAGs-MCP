@@ -15,6 +15,11 @@ describe("extractEnvVariableMentions", () => {
     ).toEqual(["POOL_SIZE", "POOL_TTL"]);
   });
 
+  it("reads a span spelling the name as a shell reference", () => {
+    const spans = ["$POOL_A", `\${POOL_B}`, `\${POOL_C:-7}`, `\${POOL_NO`, "$POOL_"].map((span) => `\`${span}\``);
+    expect(extractEnvVariableMentions(spans.join(", "))).toEqual(["POOL_A", "POOL_B", "POOL_C"]);
+  });
+
   it("ignores prefixes, commands, mixed case and comparisons", () => {
     expect(extractEnvVariableMentions("`POOL_`, `POOL_*`, `npm run POOL_A`, `Pool_A`, `POOL_B == 1`, `AB`")).toEqual(
       [],

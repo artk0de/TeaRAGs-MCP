@@ -1,7 +1,8 @@
 /**
  * Env variable names a doc section cites (bd tea-rags-mcp-rgogz): a backtick
- * span holding exactly one name (`QDRANT_URL`, `QDRANT_URL=http://…`), and the
- * assignment lines of a fenced block (`X=`, `export X=`, `X:`, a JSON `"X":`).
+ * span holding exactly one name (`QDRANT_URL`, `QDRANT_URL=http://…`,
+ * `$QDRANT_URL`), and the assignment lines of a fenced block (`X=`,
+ * `export X=`, `X:`, a JSON `"X":`).
  * A command with several words before the name, prose, and a name ending in `_`
  * (a prefix, not a name) cite none. Pure.
  */
@@ -12,6 +13,8 @@ import { BACKTICK_SPAN, HTML_COMMENT, mask } from "./mention-extraction.js";
 /** An env variable's spelling — the one the read facts are collected under — minus a trailing `_`. */
 const NAME = "[A-Z][A-Z0-9_]+[A-Z0-9]";
 const NAME_SPAN = new RegExp(`^(${NAME})(?:=(?!=).*)?$`, "u");
+/** The whole span is a shell reference: `$X`, `${X}`, `${X:-default}`. */
+const SHELL_REFERENCE_SPAN = new RegExp(`^\\$(?:(${NAME})|\\{(${NAME})(?::?[-=?+][^}]*)?\\})$`, "u");
 /** `X:` / `"X":` at the line's start, a list dash allowed. */
 const KEY_LINE = new RegExp(`^\\s*(?:-\\s+)?(["']?)(${NAME})\\1\\s*:(?![:=])`, "u");
 /** A quoted key anywhere in the line: a one-line `{ "env": { "X": "1" } }`. */
@@ -28,6 +31,12 @@ export function isChangelogDoc(docRelPath: string): boolean {
   return (
     CHANGELOG_NAME.test(posix.basename(docRelPath)) || segments.slice(0, -1).some((dir) => CHANGELOG_DIR.test(dir))
   );
+}
+
+/** The one name a backtick span spells, bare, assigned or as a shell reference. */
+function spanName(span: string): string | undefined {
+  const reference = SHELL_REFERENCE_SPAN.exec(span);
+  return NAME_SPAN.exec(span)?.[1] ?? reference?.[1] ?? reference?.[2];
 }
 
 /** The names one line of fenced code assigns. */
@@ -56,7 +65,7 @@ export function extractEnvVariableMentions(text: string, fencedText = ""): strin
     }
     if (fence === undefined) {
       for (const [, span = ""] of line.matchAll(BACKTICK_SPAN)) {
-        const name = NAME_SPAN.exec(span.trim())?.[1];
+        const name = spanName(span.trim());
         if (name !== undefined) names.add(name);
       }
       continue;
