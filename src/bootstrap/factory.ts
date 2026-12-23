@@ -35,6 +35,7 @@ import type { EmbeddingModelGuardPort } from "../core/adapters/qdrant/ports.js";
 import { createRustcDriverPresenceProbe } from "../core/adapters/rustc-driver/presence-probe.js";
 import {
   GitGrepLiteralMatcher,
+  gitTrackedEnvNames,
   openGitDocHistory,
   readHeadFileText,
   readLinguistGeneratedPaths,
@@ -992,6 +993,8 @@ export function wireCodegraph(
           // bd tea-rags-mcp-ltqx3 — a new section's first stamp comes from git history.
           history: openGitDocHistory,
           // bd tea-rags-mcp-yvicp — a build-regenerated file's targets hash at HEAD, as the tree view reads them.
+          // bd tea-rags-mcp-rgogz — a documented env name is broken only when no tracked file spells it.
+          trackedEnvNames: gitTrackedEnvNames,
           generatedFiles: { generatedPaths: readLinguistGeneratedPaths, readCommittedText: readHeadFileText },
         };
 

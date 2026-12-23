@@ -77,13 +77,19 @@ export interface DocDriftSection {
  * between them. A file, symbol or lines target never does.
  */
 export interface DocDriftChangedTarget {
-  kind: "symbol" | "file" | "directory" | "surface" | "lines";
+  kind: "symbol" | "file" | "directory" | "surface" | "lines" | "env";
   relPath: string;
+  /** An `env` target's variable; its `relPath` is one file reading it, the first by path. */
+  envName?: string;
   symbolId?: string;
   /** A `lines` target's 1-based inclusive anchored range. */
   startLine?: number;
   endLine?: number;
-  cause?: "target changed after section was written" | "directory membership changed" | "member surface changed";
+  cause?:
+    | "target changed after section was written"
+    | "directory membership changed"
+    | "member surface changed"
+    | "env variable read changed";
   targetCommit?: string;
   /** Absent when the target change is uncommitted. */
   targetCommitDate?: string;

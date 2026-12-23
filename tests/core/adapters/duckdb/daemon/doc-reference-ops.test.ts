@@ -76,6 +76,8 @@ describe("doc reference ops", () => {
     await proxy.docBrokenReferences({ docRelPaths: ["docs/a.md"], limit: 7 });
     await proxy.docReferenceSummary();
     await proxy.docReferenceEdgesOf({ docRelPaths: ["docs/a.md"], limit: 8 });
+    await proxy.docReferencesMentioning(["POOL_SIZE"]);
+    await proxy.storedDocResolutionKeys("env");
 
     expect(calls).toEqual([
       ["replaceDocReferenceFiles", { writes: [WRITE] }],
@@ -88,6 +90,8 @@ describe("doc reference ops", () => {
       ["docBrokenReferences", { docRelPaths: ["docs/a.md"], limit: 7 }],
       ["docReferenceSummary", {}],
       ["docReferenceEdgesOf", { docRelPaths: ["docs/a.md"], limit: 8 }],
+      ["docReferencesMentioning", { mentions: ["POOL_SIZE"] }],
+      ["storedDocResolutionKeys", { kind: "env" }],
     ]);
   });
 

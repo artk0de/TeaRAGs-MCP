@@ -43,6 +43,9 @@ export interface CodegraphCollectionCompletionContext {
     | "storedTemporalSymbolCommitFilePaths"
     | "deleteTemporalSymbolCommitFiles"
     | "listAllSymbols"
+    | "listEnvVariableReads"
+    | "getEnvVariableReadCoverage"
+    | "replaceEnvSampleNames"
     | "listFileContentHashes"
   > &
     CodegraphDocReferenceStore;

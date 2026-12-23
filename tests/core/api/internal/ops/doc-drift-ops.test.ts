@@ -623,6 +623,42 @@ describe("DocDriftQuery — review_docs over the request's working tree (bd tea-
   const dirtyHeadings = async (query: DocDriftQuery) =>
     ((await query.reviewDocs({ ...addr, kinds: ["dirty"] })).dirty?.rows ?? []).map((r) => r.headingPath);
 
+  it("names a drifted env variable with a file reading it, and a tree edit there neither adds nor drops it", async () => {
+    const envKey = (name: string) => encodeDocTargetKey({ kind: "env", name });
+    const envEdge = (name: string, start: number): DocReferenceEdgeRow => ({
+      ...edge("docs/env.md", ["Env"], start, start + 5, { symbolId: null, relPath: FOO }),
+      kind: "env",
+      mention: name,
+    });
+    await db.replaceDocReferenceFiles([
+      {
+        file: { relPath: "docs/env.md", contentHash: "e" },
+        edges: [envEdge("POOL_SIZE", 3), envEdge("POOL_TTL", 3)],
+        broken: [],
+        sectionStamps: [
+          stamp("docs/env.md", ["Env"], 0, envKey("POOL_SIZE"), "old"),
+          stamp("docs/env.md", ["Env"], 0, envKey("POOL_TTL"), "same"),
+        ],
+      },
+    ]);
+    await db.replaceDocTargetHashes(
+      [
+        { targetKey: envKey("POOL_SIZE"), targetHash: "new" },
+        { targetKey: envKey("POOL_TTL"), targetHash: "same" },
+      ],
+      [],
+    );
+    for (const tree of [undefined, treeOf({ [FOO]: NEW }), treeOf({ [FOO]: null })]) {
+      const report = await queryWith(tree).reviewDocs({ ...addr, kinds: ["dirty", "broken"] });
+      expect(report.dirty?.rows.find((row) => row.docRelPath === "docs/env.md")).toMatchObject({
+        startLine: 3,
+        endLine: 8,
+        changedTargets: [{ kind: "env", envName: "POOL_SIZE", relPath: FOO, cause: "env variable read changed" }],
+      });
+      expect(report.broken?.rows.filter((row) => row.docRelPath === "docs/env.md")).toEqual([]);
+    }
+  });
+
   beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), "doc-drift-tree-review-"));
     db = new DuckDbGraphClient({ path: join(dir, "g.duckdb") });

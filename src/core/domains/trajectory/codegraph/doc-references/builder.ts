@@ -47,6 +47,13 @@
  * stamps. Uncited targets are collected last, on a complete map only, on the
  * built and the fresh path alike; a run that throws never reaches it.
  *
+ * Env variables (bd tea-rags-mcp-rgogz): a documented name is judged against
+ * the stored reads and, once per completion, the tracked text
+ * (`env-variable-inventory.ts`). Neither is part of the symbol fingerprint, so
+ * every completion replays the stored `env` keys on their own and re-extracts
+ * the docs whose verdict moved. The lookup precedes extraction, so a doc about
+ * to re-extract offers every env-shaped word of its text.
+ *
  * Reads the symbol graph, writes only its own tables. Best-effort like every
  * completion hook: a throw reaches the provider's hook runner, which logs it.
  */
@@ -68,12 +75,16 @@ import type { DocHistory, DocHistoryOpener } from "../../../../contracts/types/d
 import type { DocSection, DocSectionSplitter } from "../../../../contracts/types/doc-section-splitter.js";
 import type { LinguistGeneratedFiles } from "../../../../contracts/types/linguist-generated-files.js";
 import type { PipelinePhaseLog } from "../../../../contracts/types/pipeline-phase-log.js";
+import type { TrackedEnvNames } from "../../../../contracts/types/tracked-env-names.js";
 import { isDebug } from "../../../../primitives/diagnostics/index.js";
 import { fileContentHash } from "../../../../primitives/ids/index.js";
+import { envSampleNamesOf } from "./env-sample-names.js";
+import { judgeEnvVariableNames, readEnvVariableInventory, type EnvVariableVerdicts } from "./env-variable-inventory.js";
+import { envShapedWords } from "./env-variable-mentions.js";
 import { DocHistoricalBaseline, type DocHistoryBaselineStatus } from "./historical-baseline.js";
 import { createDocReferenceResolver, type DocReferenceResolver } from "./mention-resolution.js";
 import { everTrackedPaths } from "./path-mention.js";
-import { DocResolutionKeyRecorder, resolutionKeyDigest } from "./resolution-keys.js";
+import { DocResolutionKeyRecorder, envVerdictDigest, resolutionKeyDigest } from "./resolution-keys.js";
 import {
   DOC_REFERENCE_REVISION,
   extractSectionReferences,
@@ -111,10 +122,23 @@ export interface DocReferenceBuilderDeps {
    * hashes and the working copy, as before.
    */
   generatedFiles?: LinguistGeneratedFiles;
+  /**
+   * What tracked files say of env names (bootstrap, over the git CLI; bd
+   * tea-rags-mcp-rgogz). Absent, or a call that fails → no env name is broken
+   * and the stored sample names stand.
+   */
+  trackedEnvNames?: TrackedEnvNames;
   now?: () => number;
   writeBatchSize?: number;
   /** bd tea-rags-mcp-msbg7 — where the timing record goes; absent ⇒ stderr. */
   phaseLog?: PipelinePhaseLog;
+}
+
+/** One stored `env` resolution key, decoded. */
+interface StoredEnvKey {
+  docRelPath: string;
+  name: string;
+  answerDigest: string;
 }
 
 export type DocReferenceBuildOutcome =
@@ -158,12 +182,14 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
     const listedChildFiles = subCollectionDocFiles ?? [];
     const subCollectionDocs = this.hashSubCollectionDocs(projectRoot, listedChildFiles);
     const docs = [...fileContentHashes, ...subCollectionDocs].filter(([relPath]) => DOC_FILE.test(relPath));
-    const [meta, symbols, stored, storedTargetHashes, storedSnapshotHashes] = await Promise.all([
+    await this.storeEnvSampleNames(projectRoot, graphDb);
+    const [meta, symbols, stored, storedTargetHashes, storedSnapshotHashes, envInventory] = await Promise.all([
       graphDb.readDocReferenceMeta(),
       graphDb.listAllSymbols(),
       graphDb.storedDocReferenceFiles(),
       graphDb.listDocTargetHashes(),
       graphDb.listDocTargetSnapshotHashes(),
+      readEnvVariableInventory(graphDb),
     ]);
     const linkTargetPaths = new Set([...fileContentHashes.keys(), ...listedChildFiles]);
     const symbolFingerprint = this.fingerprint(symbols, linkTargetPaths);
@@ -187,6 +213,7 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
       readFile: (relPath) => this.deps.readProjectFile(projectRoot, relPath),
       isDocFile: (relPath) => DOC_FILE.test(relPath),
       docFilePaths: listedChildFiles,
+      ...(envInventory?.complete ? { envHashOf: (name: string) => envInventory.expressionHashOf(name) } : {}),
     });
     // bd tea-rags-mcp-yvicp: a generated file's targets hash at HEAD; adopted before anything is hashed.
     const generatedChecked = new Set<string>();
@@ -195,8 +222,8 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
         projectRoot,
         storedTargetHashes.map((row) => {
           const target = decodeDocTargetKey(row.targetKey);
-          // A directory has no text of its own.
-          return target === null || target.kind === "directory" ? undefined : target.relPath;
+          // Neither a directory nor an env variable has a text of its own.
+          return target === null || target.kind === "directory" || target.kind === "env" ? undefined : target.relPath;
         }),
         generatedChecked,
       ),
@@ -206,10 +233,25 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
     const migratesSurfaceRecipe = meta !== undefined && meta.revision < PRIVATE_MEMBER_SURFACE_REVISION;
     if (migratesSurfaceRecipe) targets.refreshSurfaceKeys();
     targets.refreshDirectories();
+    targets.refreshEnvKeys();
     // bd tea-rags-mcp-bwilt.2: snapshots are written on absence, so an unmoved hash gains one too.
     const snapshots = new DocTargetSnapshotWriter(new Set(storedSnapshotHashes));
     if (mapComplete) targets.backfillSnapshots(snapshots.stored);
-    if (!fullRebuild && !fingerprintMoved && contentDirty.length === 0 && deleted.length === 0) {
+    const storedEnvKeys = fullRebuild || envInventory === undefined ? [] : await this.storedEnvKeys(graphDb);
+    const envVerdicts =
+      envInventory &&
+      (await judgeEnvVariableNames(
+        envInventory,
+        [...storedEnvKeys.map((row) => row.name), ...this.envWordsOf(projectRoot, contentDirty)],
+        this.deps.trackedEnvNames,
+        projectRoot,
+      ));
+    const docPaths = new Set(docs.map(([relPath]) => relPath));
+    const envDirty = this.docsWithMovedEnvVerdicts(
+      storedEnvKeys.filter((row) => docPaths.has(row.docRelPath)),
+      envVerdicts,
+    );
+    if (!fullRebuild && !fingerprintMoved && contentDirty.length === 0 && deleted.length === 0 && envDirty.size === 0) {
       await this.writeTargetHashes(graphDb, targets, snapshots);
       const uncited = mapComplete ? await collectUncitedDocTargets(graphDb) : undefined;
       this.emitTiming({
@@ -228,7 +270,9 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
     const openHistory = history ? async () => (openedHistory ??= history(projectRoot)) : undefined;
     // bd tea-rags-mcp-ze483: one history pass per build, only when something resolves.
     const everTracked =
-      openHistory && (contentDirty.length > 0 || fingerprintMoved) ? await this.everTrackedOf(openHistory) : undefined;
+      openHistory && (contentDirty.length > 0 || fingerprintMoved || envDirty.size > 0)
+        ? await this.everTrackedOf(openHistory)
+        : undefined;
     // Built on first use: a deletion-only run resolves nothing.
     let resolver: DocReferenceResolver | undefined;
     const resolverNow = (): DocReferenceResolver =>
@@ -238,6 +282,7 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
         ...(pathExists ? { pathExists: (relPath: string) => pathExists(projectRoot, relPath) } : {}),
         ...(everTracked ? { everTracked } : {}),
         readFile: (relPath: string) => this.deps.readProjectFile(projectRoot, relPath),
+        envVerdict: (name: string) => envVerdicts?.verdictOf(name) ?? { status: "ignored" },
         onResolutionKey: recorder.hear,
       }));
     const digests = new Map<string, string>();
@@ -251,7 +296,7 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
     };
     const keyDirty = fingerprintMoved ? await this.docsWithMovedKeys(graphDb, digestOf) : new Set<string>();
     const contentDirtySet = new Set(contentDirty);
-    const dirty = docs.filter((doc) => contentDirtySet.has(doc) || keyDirty.has(doc[0]));
+    const dirty = docs.filter((doc) => contentDirtySet.has(doc) || keyDirty.has(doc[0]) || envDirty.has(doc[0]));
 
     let edges = 0;
     let broken = 0;
@@ -292,7 +337,7 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
       targets.adoptCommittedTexts(
         await this.committedTextsOf(
           projectRoot,
-          writes.flatMap((write) => write.edges.map((edge) => edge.targetRelPath)),
+          writes.flatMap((write) => write.edges.flatMap((edge) => (edge.kind === "env" ? [] : [edge.targetRelPath]))),
           generatedChecked,
         ),
       );
@@ -328,6 +373,7 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
       ...outcome,
       fingerprintMoved,
       docsKeyDirty: keyDirty.size,
+      docsEnvDirty: envDirty.size,
       ...snapshots.timingFields(uncited),
       totalMs: this.now() - t0,
     });
@@ -422,6 +468,50 @@ export class DocReferenceBuilder implements CodegraphCollectionCompletionHook {
       if (!moved.has(row.docRelPath) && digestOf(row.resolutionKey) !== row.answerDigest) moved.add(row.docRelPath);
     }
     return moved;
+  }
+
+  /** The stored docs' `env` keys, by name (bd tea-rags-mcp-rgogz). */
+  private async storedEnvKeys(graphDb: CodegraphCollectionCompletionContext["graphDb"]): Promise<StoredEnvKey[]> {
+    return (await graphDb.storedDocResolutionKeys("env")).flatMap(({ docRelPath, resolutionKey, answerDigest }) => {
+      const [kind, name] = resolutionKey.split("\u0000");
+      return kind === "env" && name ? [{ docRelPath, name, answerDigest }] : [];
+    });
+  }
+
+  /** Every env-shaped word of the docs about to re-extract; an unreadable doc offers none. */
+  private envWordsOf(projectRoot: string, docs: readonly [string, string][]): string[] {
+    return docs.flatMap(([relPath]) => envShapedWords(this.deps.readProjectFile(projectRoot, relPath) ?? ""));
+  }
+
+  /** The stored docs citing an env name whose verdict moved: a read added or removed, or tracked text. */
+  private docsWithMovedEnvVerdicts(
+    storedKeys: readonly StoredEnvKey[],
+    verdicts: EnvVariableVerdicts | undefined,
+  ): Set<string> {
+    if (!verdicts) return new Set();
+    return new Set(
+      storedKeys
+        .filter(({ name, answerDigest }) => envVerdictDigest(verdicts.verdictOf(name)) !== answerDigest)
+        .map(({ docRelPath }) => docRelPath),
+    );
+  }
+
+  /**
+   * Bring the stored env sample names to the tracked sample files (bd
+   * tea-rags-mcp-rgogz). They are usually unindexed, so no hash says they
+   * moved: read every completion, written by the store only on a difference.
+   */
+  private async storeEnvSampleNames(
+    projectRoot: string,
+    graphDb: CodegraphCollectionCompletionContext["graphDb"],
+  ): Promise<void> {
+    const { trackedEnvNames, readProjectFile } = this.deps;
+    if (!trackedEnvNames) return;
+    const files = await trackedEnvNames.sampleFiles(projectRoot).catch(() => undefined);
+    if (files === undefined) return;
+    await graphDb.replaceEnvSampleNames(
+      files.flatMap((relPath) => envSampleNamesOf(relPath, readProjectFile(projectRoot, relPath) ?? "")),
+    );
   }
 
   /**

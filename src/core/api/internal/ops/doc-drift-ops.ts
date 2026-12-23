@@ -40,6 +40,7 @@ import {
   DOC_ARCHIVE_GLOBS,
   encodeDocTargetKey,
   treeDocTargetHashesWithSnapshots,
+  type DocDriftPathTarget,
   type DocDriftTarget,
   type TreeDocTargetHash,
   type TreeDocTargetHashes,
@@ -373,7 +374,7 @@ async function placeDirtySections(
     for (const { targetKey, stampedHash, currentHash } of row.changedTargets) {
       const target = decodeDocTargetKey(targetKey);
       if (target === null) continue;
-      const changed = changedTargetOf(target, stampedHash);
+      const changed = changedTargetOf(target, stampedHash, (name) => envReadingFile(edges.rows, row.docRelPath, name));
       changedTargets.push(changed);
       // A historical sentinel names no hash a snapshot was written under.
       const diffable = target.kind === "directory" || target.kind === "surface";
@@ -397,8 +398,26 @@ async function placeDirtySections(
   );
 }
 
+/** The file an env edge of `docRelPath` names as reading `envName`; `""` when the doc no longer has that edge. */
+function envReadingFile(edges: readonly DocReferenceEdgeRow[], docRelPath: string, envName: string): string {
+  const edge = edges.find((e) => e.docRelPath === docRelPath && e.kind === "env" && e.mention === envName);
+  return edge?.targetRelPath ?? "";
+}
+
 /** A changed target's response row: its identity, a historical stamp's cause, and its kind's cause. */
-function changedTargetOf(target: DocDriftTarget, stampedHash: string): DocDriftChangedTarget {
+function changedTargetOf(
+  target: DocDriftTarget,
+  stampedHash: string,
+  readingFileOf: (envName: string) => string,
+): DocDriftChangedTarget {
+  if (target.kind === "env") {
+    return {
+      kind: "env",
+      relPath: readingFileOf(target.name),
+      envName: target.name,
+      cause: "env variable read changed",
+    };
+  }
   if (target.kind === "directory") {
     // A directory's hash is its membership: whatever the stamp's origin, membership is what moved.
     return {
@@ -448,7 +467,7 @@ async function withSnapshotDiffs(
 
 /** The cause fields of a historical first stamp (spec decision 5); none for an ordinary stamp. */
 /** The identity fields of a non-directory changed target, one shape per target kind. */
-function changedTargetIdentity(target: Exclude<DocDriftTarget, { kind: "directory" }>): DocDriftChangedTarget {
+function changedTargetIdentity(target: Exclude<DocDriftPathTarget, { kind: "directory" }>): DocDriftChangedTarget {
   switch (target.kind) {
     case "symbol":
     case "surface":
@@ -495,8 +514,7 @@ function sectionRange(
   );
   const citing = sameHeading.filter(
     (e) =>
-      edgeTargetKeys(e).some((key) => changed.has(key)) ||
-      (e.targetSymbolId === null && anchoredFiles.has(e.targetRelPath)),
+      edgeTargetKeys(e).some((key) => changed.has(key)) || (e.kind === "link" && anchoredFiles.has(e.targetRelPath)),
   );
   if (citing.length === 0) return undefined;
   const starts = [...new Set(sameHeading.map((e) => e.sectionStart))].sort((a, b) => a - b);
@@ -511,8 +529,11 @@ function sectionRange(
  * path (bd tea-rags-mcp-bwilt); the empty path has no directory key. A symbol
  * edge matches both the symbol and the surface key of its definition (bd
  * tea-rags-mcp-bwilt.2).
+ * An env edge stands for its variable alone, never its
+ * reading file (bd tea-rags-mcp-rgogz).
  */
 function edgeTargetKeys(edge: DocReferenceEdgeRow): string[] {
+  if (edge.kind === "env") return [encodeDocTargetKey({ kind: "env", name: edge.mention })];
   if (edge.targetSymbolId !== null) {
     const definition = { relPath: edge.targetRelPath, symbolId: edge.targetSymbolId };
     return [
@@ -561,7 +582,9 @@ async function treeTargetHashesOf(
   targetKeys: readonly string[],
   tree: DocTargetTreeView,
 ): Promise<TreeDocTargetHashes> {
-  const targets = targetKeys.map(decodeDocTargetKey).filter((target) => target !== null);
+  const targets = targetKeys
+    .map(decodeDocTargetKey)
+    .filter((target): target is DocDriftPathTarget => target !== null && target.kind !== "env");
   const directories = targets.filter((target) => target.kind === "directory").map((target) => target.relPath);
   const cited = new Set(targets.filter((target) => target.kind !== "directory").map((target) => target.relPath));
   const under = (relPath: string): boolean => directories.some((dir) => dir === "" || relPath.startsWith(`${dir}/`));
@@ -687,6 +710,8 @@ function citedTargetName(target: DocDriftTarget): string {
       return target.symbolId;
     case "lines":
       return `${target.relPath}#L${target.startLine}-${target.endLine}`;
+    case "env":
+      return target.name;
     case "file":
     case "directory":
       return target.relPath;

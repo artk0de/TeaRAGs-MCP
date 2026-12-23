@@ -130,6 +130,23 @@ describe("DuckDbGraphClient — doc target snapshots (bd tea-rags-mcp-bwilt.2)",
     });
   });
 
+  it("collects an env hash no doc cites and keeps a cited one, stamped or not, without its reading file's", async () => {
+    await db.replaceDocReferenceFiles([
+      {
+        file: { relPath: "docs/env.md", contentHash: "e" },
+        edges: [{ ...linkEdge("docs/env.md", "src/env.ts"), kind: "env", mention: "POOL_SIZE" }],
+        broken: [],
+      },
+    ]);
+    const cited = "env\u0000POOL_SIZE";
+    await db.replaceDocTargetHashes(
+      [cited, "env\u0000POOL_GONE", fileKey("src/env.ts")].map((targetKey) => ({ targetKey, targetHash: "h" })),
+      [],
+    );
+    await db.deleteUncitedDocTargets();
+    expect((await db.listDocTargetHashes()).map((row) => row.targetKey)).toEqual([cited]);
+  });
+
   describe("deleteUncitedDocTargets", () => {
     beforeEach(async () => {
       await db.replaceDocReferenceFiles([

@@ -308,6 +308,7 @@ export const DAEMON_OPS = [
   "readDocReferenceMeta",
   "docReferencesToSymbols",
   "docReferencesToFiles",
+  "docReferencesMentioning",
   "docBrokenReferences",
   "docReferenceSummary",
   "docReferenceEdgesOf",
@@ -509,10 +510,11 @@ export interface DaemonOpParamsMap {
   deleteDocReferenceFiles: { relPaths: RelPath[] };
   writeDocReferenceMeta: { meta: DocReferenceMeta };
   storedDocReferenceFiles: NoDaemonOpParams;
-  storedDocResolutionKeys: NoDaemonOpParams;
+  storedDocResolutionKeys: { kind?: string };
   readDocReferenceMeta: NoDaemonOpParams;
   docReferencesToSymbols: { symbolIds: SymbolId[]; limit: number };
   docReferencesToFiles: { relPaths: RelPath[]; limit: number };
+  docReferencesMentioning: { mentions: string[] };
   docBrokenReferences: { docRelPaths?: RelPath[]; limit: number };
   docReferenceSummary: NoDaemonOpParams;
   docReferenceEdgesOf: { docRelPaths: RelPath[]; limit: number };

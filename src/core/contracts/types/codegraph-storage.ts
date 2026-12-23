@@ -1945,7 +1945,12 @@ export interface CodegraphResidualCalibrationStore {
  * by the `DocReferenceBuilder` collection-completion hook and replaced per doc
  * file. Design: docs/superpowers/specs/2026-12-19-doc-references-design.md.
  */
-export type DocReferenceKind = "link" | "symbol";
+/**
+ * `env` (bd tea-rags-mcp-rgogz): the mention is an env variable name. Its edge
+ * is about the NAME: `targetRelPath` is one file reading it (the first by path),
+ * carried for display, so no read by target file answers it.
+ */
+export type DocReferenceKind = "link" | "symbol" | "env";
 export type DocReferenceResolution = "exact" | "unique-name" | "ambiguous";
 
 export interface DocReferenceFileRow {
@@ -1960,7 +1965,7 @@ export interface DocReferenceEdgeRow {
   headingPath: string[];
   kind: DocReferenceKind;
   mention: string;
-  /** null for a link to a file (or dir) target. */
+  /** null for a link to a file (or dir) target and for an env variable. */
   targetSymbolId: string | null;
   targetRelPath: string;
   resolution: DocReferenceResolution;
@@ -2141,14 +2146,17 @@ export interface CodegraphDocReferenceStore {
   deleteDocReferenceFiles: (relPaths: readonly string[]) => Promise<void>;
   storedDocReferenceFiles: () => Promise<DocReferenceFileRow[]>;
   /** Every stored doc's resolution keys (bd tea-rags-mcp-2ni6t). */
-  storedDocResolutionKeys: () => Promise<DocResolutionKeyRow[]>;
+  storedDocResolutionKeys: (kind?: string) => Promise<DocResolutionKeyRow[]>;
   readDocReferenceMeta: () => Promise<DocReferenceMeta | undefined>;
   writeDocReferenceMeta: (meta: DocReferenceMeta) => Promise<void>;
   docReferencesToSymbols: (
     symbolIds: readonly string[],
     limit: number,
   ) => Promise<DocReferencePage<DocReferenceEdgeRow>>;
+  /** Edges whose target is one of the files or directories; never an `env` edge, which targets a name. */
   docReferencesToFiles: (relPaths: readonly string[], limit: number) => Promise<DocReferencePage<DocReferenceEdgeRow>>;
+  /** Every edge of any kind spelled exactly as one of `mentions`, ordered by doc (bd tea-rags-mcp-rgogz). */
+  docReferencesMentioning: (mentions: readonly string[]) => Promise<DocReferenceEdgeRow[]>;
   docBrokenReferences: (filter: {
     docRelPaths?: readonly string[];
     limit: number;

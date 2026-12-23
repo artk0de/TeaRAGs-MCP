@@ -187,7 +187,8 @@ describe("DocReferenceBuilder — historical first stamp (bd tea-rags-mcp-ltqx3)
         row.changedTargets.map((t) => {
           const target = decodeDocTargetKey(t.targetKey);
           return {
-            target: target?.kind === "symbol" ? target.symbolId : target?.relPath,
+            target:
+              target?.kind === "symbol" ? target.symbolId : target?.kind === "env" ? target.name : target?.relPath,
             history: decodeHistoricalStamp(t.stampedHash),
           };
         }),
@@ -363,7 +364,7 @@ describe("DocReferenceBuilder — revision 8 stamps directory targets on an acke
     const outcome = await build();
 
     expect(outcome).toMatchObject({ status: "built", historyBaseline: "git" });
-    expect((await db.readDocReferenceMeta())?.revision).toBe(14);
+    expect((await db.readDocReferenceMeta())?.revision).toBe(15);
     expect(await dirtyHeadings()).toEqual({
       Dir: [{ kind: "directory", history: { targetCommit: sha, targetTime: T2, sectionTime: T1 } }],
     });

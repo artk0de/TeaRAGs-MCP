@@ -22,6 +22,10 @@
  *   - A lines target hashes the bodies of the innermost definitions covering
  *     its range (`coveringSymbolsOf`), at hash time; the file's content hash
  *     when nothing covers it or the range runs past the file's last line.
+ *   - An env target (bd tea-rags-mcp-rgogz) hashes the expressions reading the
+ *     variable (`EnvVariableInventory#expressionHashOf`), only when the read
+ *     inventory speaks for every file: a partial one keeps the stored hash and
+ *     gives a first citation none.
  *   - Every directory and surface hash computed leaves its snapshot lines in
  *     {@link DocTargetHashes#takeSnapshots}, so `review_docs` can diff them.
  *
@@ -86,6 +90,8 @@ export interface DocTargetHashesInput {
   isDocFile?: (relPath: string) => boolean;
   /** The docs sub-collection's files, outside `fileContentHashes` but members of their directories. */
   docFilePaths?: Iterable<string>;
+  /** An env variable's hash, `undefined` when nothing reads it. Absent → the reads are partial or unknown. */
+  envHashOf?: (name: string) => string | undefined;
 }
 
 /** The rows a completion writes through `replaceDocTargetHashes`. */
@@ -131,8 +137,8 @@ export class DocTargetHashes {
     const keysByFile = new Map<string, string[]>();
     for (const key of this.input.stored.keys()) {
       const target = decodeDocTargetKey(key);
-      // A directory key is not a file's: `refreshDirectories` owns it.
-      if (target === null || target.kind === "directory") continue;
+      // Neither a directory nor an env key is a file's: `refreshDirectories` and `refreshEnvKeys` own them.
+      if (target === null || target.kind === "directory" || target.kind === "env") continue;
       const keys = keysByFile.get(target.relPath) ?? [];
       keys.push(key);
       keysByFile.set(target.relPath, keys);
@@ -167,6 +173,18 @@ export class DocTargetHashes {
       if (decodeDocTargetKey(key)?.kind !== "directory") continue;
       const hash = this.compute(key);
       if (hash === undefined || hash === null) this.remove(key);
+      else this.set(key, hash);
+    }
+  }
+
+  /** Recompute every stored env key; one nothing reads any more loses it. Partial reads leave them stored. */
+  refreshEnvKeys(): void {
+    if (this.input.envHashOf === undefined) return;
+    for (const key of this.input.stored.keys()) {
+      const target = decodeDocTargetKey(key);
+      if (target?.kind !== "env") continue;
+      const hash = this.input.envHashOf(target.name);
+      if (hash === undefined) this.remove(key);
       else this.set(key, hash);
     }
   }
@@ -212,8 +230,8 @@ export class DocTargetHashes {
     const hash = this.compute(key);
     if (hash === undefined || hash === null) return undefined;
     this.set(key, hash);
-    // A directory has no content of its own, so no file baseline rides with it.
-    if (target.kind === "directory") return hash;
+    // Neither a directory nor an env variable has a file of its own, so no file baseline rides with it.
+    if (target.kind === "directory" || target.kind === "env") return hash;
     const fileKey = encodeDocTargetKey({ kind: "file", relPath: target.relPath });
     if (!this.current.has(fileKey)) {
       const contentHash = this.contentHashOf(target.relPath);
@@ -248,6 +266,7 @@ export class DocTargetHashes {
       }
       case "file":
       case "directory":
+      case "env":
         return undefined;
     }
   }
@@ -313,6 +332,7 @@ export class DocTargetHashes {
   private compute(key: string): string | undefined | null {
     const target = decodeDocTargetKey(key);
     if (target === null) return undefined;
+    if (target.kind === "env") return this.input.envHashOf?.(target.name);
     if (target.kind === "directory") {
       if (!this.input.fileContentHashesComplete) return undefined;
       return this.snapshotted(
@@ -346,7 +366,7 @@ export class DocTargetHashes {
   /** A symbol key's body hash: `undefined` = not defined, `null` = unreadable, the file hash for an unranged definition. */
   private bodyHashOf(key: string): string | undefined | null {
     const target = decodeDocTargetKey(key);
-    if (target === null) return undefined;
+    if (target === null || target.kind === "env") return undefined;
     const definitions = this.definitionsOf(key);
     if (definitions.length === 0) return undefined;
     const ranges: DefinitionLines[] = [];

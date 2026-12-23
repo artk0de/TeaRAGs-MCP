@@ -420,10 +420,11 @@ const DAEMON_OP_COMMAND_DEFINITIONS: DaemonOpCommandDefinitions = {
   // Doc references (bd tea-rags-mcp-kv08a). Plain JSON rows; an absent meta row
   // crosses the wire as null, which the proxy reads back as undefined.
   storedDocReferenceFiles: read(async (graphDb) => graphDb.storedDocReferenceFiles()),
-  storedDocResolutionKeys: read(async (graphDb) => graphDb.storedDocResolutionKeys()),
+  storedDocResolutionKeys: read(async (graphDb, p) => graphDb.storedDocResolutionKeys(p.kind)),
   readDocReferenceMeta: read(async (graphDb) => (await graphDb.readDocReferenceMeta()) ?? null),
   docReferencesToSymbols: read(async (graphDb, p) => graphDb.docReferencesToSymbols(p.symbolIds, p.limit)),
   docReferencesToFiles: read(async (graphDb, p) => graphDb.docReferencesToFiles(p.relPaths, p.limit)),
+  docReferencesMentioning: read(async (graphDb, p) => graphDb.docReferencesMentioning(p.mentions)),
   docBrokenReferences: read(async (graphDb, p) =>
     graphDb.docBrokenReferences({ ...(p.docRelPaths ? { docRelPaths: p.docRelPaths } : {}), limit: p.limit }),
   ),

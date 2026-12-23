@@ -1,4 +1,11 @@
 export { DOC_ARCHIVE_GLOBS, isArchiveDoc } from "./archive.js";
+export { extractEnvVariableMentions, isChangelogDoc } from "./env-variable-mentions.js";
+export {
+  readUndocumentedEnvVariables,
+  type UndocumentedEnvVariable,
+  type UndocumentedEnvVariableRead,
+  type UndocumentedEnvVariableReport,
+} from "./undocumented-env-variables.js";
 export { declaresMember, definitionBodyText, mentionedMember } from "./member-declaration.js";
 export { everTrackedPaths, isBrokenPathMention } from "./path-mention.js";
 export { DocResolutionKeyRecorder, resolutionKeyDigest } from "./resolution-keys.js";
@@ -71,7 +78,7 @@ export {
   type DocTargetHashesInput,
   type DocTargetHashWrite,
 } from "./target-body-hash.js";
-export { decodeDocTargetKey, encodeDocTargetKey, type DocDriftTarget } from "./target-key.js";
+export { decodeDocTargetKey, encodeDocTargetKey, type DocDriftPathTarget, type DocDriftTarget } from "./target-key.js";
 export { diffDocTargetSnapshots } from "./snapshot-diff.js";
 export {
   treeDocTargetHashes,

@@ -699,8 +699,8 @@ export class DaemonGraphDbClient implements GraphDbClient {
     return this.docReferences.storedDocReferenceFiles();
   }
 
-  async storedDocResolutionKeys(): Promise<DocResolutionKeyRow[]> {
-    return this.docReferences.storedDocResolutionKeys();
+  async storedDocResolutionKeys(kind?: string): Promise<DocResolutionKeyRow[]> {
+    return this.docReferences.storedDocResolutionKeys(kind);
   }
 
   async readDocReferenceMeta(): Promise<DocReferenceMeta | undefined> {
@@ -723,6 +723,10 @@ export class DaemonGraphDbClient implements GraphDbClient {
     limit: number,
   ): Promise<DocReferencePage<DocReferenceEdgeRow>> {
     return this.docReferences.docReferencesToFiles(relPaths, limit);
+  }
+
+  async docReferencesMentioning(mentions: readonly string[]): Promise<DocReferenceEdgeRow[]> {
+    return this.docReferences.docReferencesMentioning(mentions);
   }
 
   async docBrokenReferences(filter: {
