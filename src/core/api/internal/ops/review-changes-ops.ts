@@ -28,6 +28,7 @@ import type { DocHistory, DocHistoryOpener } from "../../../contracts/types/doc-
 import type { DocSectionSplitter } from "../../../contracts/types/doc-section-splitter.js";
 import type { DocDriftIgnoreLookup } from "../../../contracts/types/project-config.js";
 import type { RegistryLookup } from "../../../contracts/types/registry.js";
+import type { TrackedEnvNames } from "../../../contracts/types/tracked-env-names.js";
 import type { WorkingTree } from "../../../contracts/types/working-tree.js";
 import type { WorkingTreeOverlay } from "../../../domains/explore/index.js";
 import { resolvePhysicalCollection } from "../../../primitives/ids/index.js";
@@ -200,6 +201,8 @@ export interface ReviewChangesOpsDeps {
    * doc's dead inline path by it. Absent → every such path is broken.
    */
   docHistory?: DocHistoryOpener;
+  /** What a tree's tracked files say of env variable names (bd tea-rags-mcp-rgogz). Absent → no cited env name is broken. */
+  trackedEnvNames?: TrackedEnvNames;
   /**
    * The project's docDrift.ignore scopes of a collection — `docReferences`
    * lists no doc they route. Absent → none.
@@ -529,6 +532,7 @@ export class ReviewChangesOps {
         ...(docHistory === undefined || workTree === undefined
           ? {}
           : { openTreeHistory: async () => (treeHistory ??= docHistory(workTree)) }),
+        ...(this.deps.trackedEnvNames === undefined ? {} : { trackedEnvNames: this.deps.trackedEnvNames }),
         recipeCollections,
         ...(this.deps.readRecipes === undefined ? {} : { readRecipes: this.deps.readRecipes }),
       };

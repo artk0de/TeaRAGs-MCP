@@ -85,6 +85,20 @@ describe("review_docs schema and handler", () => {
   });
 });
 
+describe("review_docs undocumentedEnv kind (bd tea-rags-mcp-rgogz)", () => {
+  it("accepts the kind, names it in the hint, and lets the budget trim its rows", () => {
+    const { config } = registerAll().tools.get("review_docs")!;
+    const schema = config.inputSchema as unknown as {
+      safeParse: (value: unknown) => { success: boolean };
+      shape: { kinds: { description?: string } };
+    };
+    expect(schema.safeParse({ project: "p", kinds: ["undocumentedEnv"] }).success).toBe(true);
+    expect(schema.shape.kinds.description).toContain("undocumentedEnv");
+    const { responseRows } = config as unknown as { responseRows: ResponseRowsPolicy };
+    expect(responseRows.rows).toContain("undocumentedEnv.rows");
+  });
+});
+
 describe("review_docs response budget (bd tea-rags-mcp-e5eh5)", () => {
   type Row = { id: string; content: string };
   type Page = { rows: Row[]; total: number; truncated: boolean; nextOffset?: number };

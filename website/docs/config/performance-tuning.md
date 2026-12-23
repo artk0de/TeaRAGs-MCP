@@ -494,7 +494,7 @@ QDRANT_DELETE_CONCURRENCY=12
 **Why these values:**
 - `BATCH_SIZE=512` + `CONCURRENCY=1`: GPU-bound workload, concurrency adds overhead
 - `QDRANT_BATCH_ORDERING=weak`: Local Qdrant doesn't need strong ordering
-- `FLUSH_INTERVAL_MS=100`: Fast flushes for local SSD
+- `QDRANT_FLUSH_INTERVAL_MS=100`: Fast flushes for local SSD
 
 ### ⭐ Remote GPU + Local Qdrant (AMD 7800M)
 
@@ -530,7 +530,7 @@ QDRANT_DELETE_CONCURRENCY=12
 **Why these values:**
 - `BATCH_SIZE=256` + `CONCURRENCY=4`: Balance between hiding latency and avoiding queue buildup
 - `QDRANT_BATCH_ORDERING=weak`: Reduce round-trips over network
-- `FLUSH_INTERVAL_MS=500`: Larger flush windows amortize network latency
+- `QDRANT_FLUSH_INTERVAL_MS=500`: Larger flush windows amortize network latency
 - Storage bottlenecked by network (1810 ch/s vs 6966 for local)
 
 </details>

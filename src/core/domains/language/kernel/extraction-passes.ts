@@ -22,6 +22,7 @@
 import type { AstNode } from "../../../contracts/types/ast.js";
 import type { FileExtraction } from "../../../contracts/types/codegraph.js";
 import type { ExtractionPass, LanguageWalker, WalkContext, WalkInput } from "../../../contracts/types/language.js";
+import { collectEnvVariableReads, type EnvVariableAccessVeto } from "./env-variable-reads.js";
 import { pruneInlineTestSubtrees, type InlineTestRecognizers } from "./inline-test-pruning.js";
 import { mergeExtraction } from "./merge-extraction.js";
 
@@ -99,12 +100,19 @@ export interface ExtractionWalkerParts {
    * walked exactly as given.
    */
   inlineTests?: InlineTestRecognizers;
+  /**
+   * The language's own exceptions to the shared env-read rule
+   * (`env-variable-reads.ts`): an access it answers `true` for is no read of
+   * the process environment. Absent, the shared rule stands alone.
+   */
+  envVariableAccessVeto?: EnvVariableAccessVeto;
 }
 
 /**
  * Build the `LanguageWalker` a provider exposes: the native walk, then the
- * passes. With no passes the native result is returned directly and no
- * `WalkContext` is even allocated — the zero-pass path costs nothing per file.
+ * passes, then the env reads every language gets (bd tea-rags-mcp-rgogz). With
+ * no passes and no env read the native result is returned directly, BY IDENTITY,
+ * and no `WalkContext` is even allocated.
  */
 export function composeExtractionWalker(parts: ExtractionWalkerParts): LanguageWalker {
   const walker: LanguageWalker = {
@@ -114,8 +122,12 @@ export function composeExtractionWalker(parts: ExtractionWalkerParts): LanguageW
         return { relPath: given.relPath, language: given.language, imports: [], chunks: [], fileScope: [] };
       }
       const native = parts.walk(input);
-      if (parts.passes.length === 0) return native;
-      return runExtractionPasses(native, parts.passes, input.tree.rootNode, toWalkContext(input));
+      const extraction =
+        parts.passes.length === 0
+          ? native
+          : runExtractionPasses(native, parts.passes, input.tree.rootNode, toWalkContext(input));
+      const envVariableReads = collectEnvVariableReads(() => input.tree.rootNode, input, parts.envVariableAccessVeto);
+      return envVariableReads.length === 0 ? extraction : mergeExtraction(extraction, { envVariableReads });
     },
     nameOf: parts.nameOf,
   };

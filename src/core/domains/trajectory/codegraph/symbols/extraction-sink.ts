@@ -311,6 +311,7 @@ async function persistOwnedPass1State(
       deps.buildIdentifierRows(extraction),
       buildTypeDeclarationRows(extraction),
       buildFieldAccessRows(extraction),
+      extraction.envVariableReads ?? [],
     );
   }
   deps.indexChunkSymbolsByLine(physicalCollectionName, extraction);

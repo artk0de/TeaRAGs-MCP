@@ -69,6 +69,8 @@ export const capability: LanguageCapability = {
   // Same walker 6, bd tea-rags-mcp-329tb.1: an import of a Kotlin class maps to
   // the Kotlin file declaring it instead of leaving the project, and a call
   // whose only namesake is outside the JVM family is no longer a miss.
+  // walker 6 (bd tea-rags-mcp-rgogz): the walk publishes `envVariableReads`; a
+  // walker-5 index holds no env read of a java file.
   // Recompute: `--force-enrichments codegraph --languages java`.
   versions: { chunking: 1, walker: 6, codegraphSchema: 2 },
   // Google Java Style / Oracle conventions: classes and interfaces

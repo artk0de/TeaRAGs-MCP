@@ -316,7 +316,10 @@ export const capability: LanguageCapability = {
   // walker 45 (bd tea-rags-mcp-m99j1.2.6): call-result bindings mark a block-taking right-hand side.
   // walker 46 (bd tea-rags-mcp-m99j1.2.5): classes built by Class.new and registered with const_set are declared.
   // walker 47 (bd tea-rags-mcp-m99j1.2.4): relation single-record reader chains are new walker output.
-  versions: { chunking: 4, walker: 47, codegraphSchema: 2 },
+  // walker 48 (bd tea-rags-mcp-rgogz): the walk publishes `envVariableReads`; a
+  // walker-47 index holds no env read of a ruby file.
+  // Recompute: `--force-enrichments codegraph --languages ruby`.
+  versions: { chunking: 4, walker: 48, codegraphSchema: 2 },
   // Ruby Style Guide: classes and modules CamelCase, methods and variables
   // snake_case, constants SCREAMING_SNAKE — though a constant naming a class or
   // module value is CamelCase, so pascal is accepted there too.

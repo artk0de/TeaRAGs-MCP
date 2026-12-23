@@ -19,6 +19,8 @@ import type {
   DocSectionLocator,
   DocTargetHashRow,
   DocTargetSnapshot,
+  EnvSampleNameRow,
+  EnvVariableReadReplaceEntry,
   FieldAccessReplaceEntry,
   FileResolveStatsWrite,
   FileScopedSymbolRef,
@@ -141,6 +143,11 @@ export const DAEMON_OPS = [
   // Per-file replace of the field-access edges (bd tea-rags-mcp-zy6hx).
   // REQUIRED: an older daemon is restarted at handshake.
   "replaceFieldAccessesBulk",
+  // Per-file replace of the env variable reads, and the env sample names as a
+  // whole (bd tea-rags-mcp-rgogz). REQUIRED: an older daemon is restarted at
+  // handshake.
+  "replaceEnvVariableReadsBulk",
+  "replaceEnvSampleNames",
   // Per-doc-file replace of the doc references and their build meta (bd
   // tea-rags-mcp-kv08a). REQUIRED: an older daemon is restarted at handshake.
   "replaceDocReferenceFiles",
@@ -283,6 +290,12 @@ export const DAEMON_OPS = [
   // an older daemon's empty answer would read as methods touching no field.
   "readFieldAccessesBySymbols",
   "readFieldAccessesByFiles",
+  // Env variable reads, their file coverage and the sample names (bd
+  // tea-rags-mcp-rgogz). REQUIRED: an older daemon's empty answer would read as
+  // code reading no env variable.
+  "listEnvVariableReads",
+  "getEnvVariableReadCoverage",
+  "listEnvSampleNames",
   // ── class hierarchy (bd tea-rags-mcp-f10y) ──
   "getSupertypes",
   "getSubtypes",
@@ -295,6 +308,7 @@ export const DAEMON_OPS = [
   "readDocReferenceMeta",
   "docReferencesToSymbols",
   "docReferencesToFiles",
+  "docReferencesMentioning",
   "docBrokenReferences",
   "docReferenceSummary",
   "docReferenceEdgesOf",
@@ -414,6 +428,8 @@ export interface DaemonOpParamsMap {
   replaceIdentifiersBulk: { entries: IdentifierReplaceEntry[] };
   replaceTypeDeclarationsBulk: { entries: TypeDeclarationReplaceEntry[] };
   replaceFieldAccessesBulk: { entries: FieldAccessReplaceEntry[] };
+  replaceEnvVariableReadsBulk: { entries: EnvVariableReadReplaceEntry[] };
+  replaceEnvSampleNames: { rows: EnvSampleNameRow[] };
   // ── reads ──
   exportSnapshot: { targetPath: string };
   getFanIn: { relPath: RelPath };
@@ -483,6 +499,9 @@ export interface DaemonOpParamsMap {
   readTypeNameRows: { query: TypeNameQuery };
   readFieldAccessesBySymbols: { symbolIds: SymbolId[] };
   readFieldAccessesByFiles: { relPaths: RelPath[] };
+  listEnvVariableReads: NoDaemonOpParams;
+  getEnvVariableReadCoverage: NoDaemonOpParams;
+  listEnvSampleNames: NoDaemonOpParams;
   getSupertypes: { fqName: string };
   getSubtypes: { fqName: string };
   getTransitiveSubtypes: { fqName: string };
@@ -491,10 +510,11 @@ export interface DaemonOpParamsMap {
   deleteDocReferenceFiles: { relPaths: RelPath[] };
   writeDocReferenceMeta: { meta: DocReferenceMeta };
   storedDocReferenceFiles: NoDaemonOpParams;
-  storedDocResolutionKeys: NoDaemonOpParams;
+  storedDocResolutionKeys: { kind?: string };
   readDocReferenceMeta: NoDaemonOpParams;
   docReferencesToSymbols: { symbolIds: SymbolId[]; limit: number };
   docReferencesToFiles: { relPaths: RelPath[]; limit: number };
+  docReferencesMentioning: { mentions: string[] };
   docBrokenReferences: { docRelPaths?: RelPath[]; limit: number };
   docReferenceSummary: NoDaemonOpParams;
   docReferenceEdgesOf: { docRelPaths: RelPath[]; limit: number };

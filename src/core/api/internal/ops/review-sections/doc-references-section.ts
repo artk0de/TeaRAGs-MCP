@@ -20,6 +20,10 @@
  *   symbols adjusted by the change, and every stored edge whose target the
  *   change removes.
  *
+ * - `undocumentedEnv` — env variables the change starts reading that the
+ *   working tree documents nowhere (`judgeEnvVariableChanges`, bd
+ *   tea-rags-mcp-rgogz).
+ *
  * Absence: no doc reference ever built (`docFiles === 0`) leaves every changed
  * file `notJudged` (`docReferencesNotBuilt`) — "no doc references this" is
  * never inferred from an empty table. A changed doc with no splitter wired, or
@@ -53,6 +57,7 @@ import type {
   DocReferencingSectionRow,
   ReviewSectionNotJudgedEntry,
 } from "../../../public/dto/review.js";
+import { judgeEnvVariableChanges } from "./env-variable-changes.js";
 import { citedSymbolIds, judgeMemberSurfaces, type MemberSurfaceVerdicts } from "./member-surface-changes.js";
 import type {
   ReviewDocReferenceGraphDb,
@@ -126,7 +131,8 @@ export const docReferencesSectionProvider: ReviewSectionProvider = {
       scope.renamedFrom,
     );
     await placeStoredOrdinals(context, graphDb, referencing.rows);
-    const notJudged: ReviewSectionNotJudgedEntry[] = [];
+    const env = await judgeEnvVariableChanges(context, context.graphDb ?? {}, liveFiles, deleted);
+    const notJudged: ReviewSectionNotJudgedEntry[] = [...env.notJudged];
     const reextracted = await reextractChangedDocs(
       context,
       graphDb,
@@ -134,6 +140,7 @@ export const docReferencesSectionProvider: ReviewSectionProvider = {
       deleted,
       definitions,
       symbolChanges,
+      env.envVerdict,
       notJudged,
     );
     // Archive docs are dated records, not guidance (spec decision 1): counted, never listed.
@@ -168,13 +175,20 @@ export const docReferencesSectionProvider: ReviewSectionProvider = {
     const broken = live([...reextracted.broken.filter((row) => !removedKeys.has(docBrokenKey(row))), ...removedBroken]);
     const keptReferencing = liveReferencing.slice(0, ROW_CAP).map(({ kind: _kind, ...row }) => row);
     const keptBroken = broken.slice(0, ROW_CAP);
-    const truncated = referencingTotal - keptReferencing.length + (broken.length - keptBroken.length);
+    const undocumentedEnv = env.undocumented.slice(0, ROW_CAP);
+    const truncated =
+      referencingTotal -
+      keptReferencing.length +
+      (broken.length - keptBroken.length) +
+      (env.undocumented.length - undocumentedEnv.length);
     return {
       referencing: keptReferencing,
       brokenIntroduced: keptBroken,
+      undocumentedEnv,
       counts: {
         referencing: referencingTotal,
         brokenIntroduced: broken.length,
+        undocumentedEnv: env.undocumented.length,
         changedSymbols: symbolChanges.changed.size,
         removedSymbols: symbolChanges.removed.size,
         reextractedDocs: reextracted.docs,
@@ -208,9 +222,11 @@ function emptyPayload(): DocReferencesSectionPayload {
   return {
     referencing: [],
     brokenIntroduced: [],
+    undocumentedEnv: [],
     counts: {
       referencing: 0,
       brokenIntroduced: 0,
+      undocumentedEnv: 0,
       changedSymbols: 0,
       removedSymbols: 0,
       reextractedDocs: 0,
@@ -513,6 +529,7 @@ async function reextractChangedDocs(
   deleted: ReadonlySet<string>,
   definitions: readonly SymbolDefinition[],
   symbols: SymbolChangeSets,
+  envVerdict: DocReferenceResolver["envVerdict"],
   notJudged: ReviewSectionNotJudgedEntry[],
 ): Promise<{ broken: DocBrokenIntroducedRow[]; docs: number }> {
   const docs = liveFiles.filter((relPath) => MARKDOWN_FILE.test(relPath));
@@ -538,6 +555,7 @@ async function reextractChangedDocs(
     context.readTreeFileText,
     context.admitsDocLinkTarget,
     context.openTreeHistory ? (relPath) => everTracked(relPath) : undefined,
+    envVerdict,
   );
   const texts = new Map<string, string>();
   for (const relPath of docs) {
@@ -599,6 +617,8 @@ async function readResolvedMentions(
   if (docRelPaths.length === 0) return resolved;
   const page = await graphDb.docReferenceEdgesOf({ docRelPaths, limit: EDGE_READ_LIMIT });
   for (const row of page.rows) {
+    // An env name is judged by the tree's reads, never by the one file its edge names.
+    if (row.kind === "env") continue;
     const removed =
       deleted.has(row.targetRelPath) || (row.targetSymbolId !== null && symbols.removed.has(row.targetSymbolId));
     if (removed) continue;
@@ -630,6 +650,7 @@ async function treeResolver(
   admitsLinkTarget: ((relPath: string) => boolean) | undefined,
   // bd tea-rags-mcp-ze483: the ever-tracked answer the hook judges a dead inline path by.
   everTracked: ((relPath: string) => boolean) | undefined,
+  envVerdict: DocReferenceResolver["envVerdict"],
 ): Promise<DocReferenceResolver> {
   const [contentHashes, docFiles] = await Promise.all([
     graphDb.listFileContentHashes(),
@@ -653,6 +674,7 @@ async function treeResolver(
     ...(pathExists ? { pathExists } : {}),
     ...(readFile ? { readFile } : {}),
     ...(everTracked ? { everTracked } : {}),
+    ...(envVerdict ? { envVerdict } : {}),
   });
 }
 

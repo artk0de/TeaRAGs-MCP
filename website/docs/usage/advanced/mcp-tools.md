@@ -263,7 +263,7 @@ Available when codegraph is enabled. See
 
 | Tool | Purpose |
 | ---- | ------- |
-| `review_docs` | Doc sections whose cited code changed (`dirty`), `broken` references and `unlinked` docs, paged per kind |
+| `review_docs` | Doc sections whose cited code changed (`dirty`), `broken` references, `unlinked` docs and [undocumented env variables](./doc-drift.md#env-variables) (`undocumentedEnv`), paged per kind |
 | `acknowledge_doc_sections` | Mark sections from a `review_docs` dirty row as current |
 
 ## Collection Management

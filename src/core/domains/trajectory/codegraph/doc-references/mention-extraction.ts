@@ -58,12 +58,12 @@ export interface SymbolMention {
 const IDENTIFIER = "[A-Za-z_][A-Za-z0-9_]*";
 /** An identifier expression: segments joined by `::`, `.` or `#`, the last may end in `?`/`!`/`=`. */
 const IDENTIFIER_EXPR = new RegExp(`^(?:::)?${IDENTIFIER}(?:(?:::|\\.|#)${IDENTIFIER})*[?!]?`, "u");
-const BACKTICK_SPAN = /`([^`\n]+)`/gu;
+export const BACKTICK_SPAN = /`([^`\n]+)`/gu;
 const MARKDOWN_LINK = /!?\[[^\]\n]*\]\(([^)\s]*)(?:\s+"[^"]*")?\)/gu;
 const AUTOLINK = /<([^<>\s]+)>/gu;
 const WEB_URL = /\b(?:https?|ftp|mailto):[^\s)>\]]+/gu;
 /** `<!-- … -->`: hidden from the rendered page, so nothing in it is a reference (bd tea-rags-mcp-ac9l0). */
-const HTML_COMMENT = /<!--[\s\S]*?(?:-->|$)/gu;
+export const HTML_COMMENT = /<!--[\s\S]*?(?:-->|$)/gu;
 /** `x@y.z` inside `<…>` is an email address, never a repo path. */
 const EMAIL_ADDRESS = /^[^\s@/:]+@[^\s@/:]+\.[A-Za-z]{2,}$/u;
 const HAS_FILE_EXTENSION = /\.[A-Za-z0-9]{1,8}$/u;
@@ -205,7 +205,7 @@ function classify(expr: string): { mention: string; shape: SymbolMentionShape } 
 }
 
 /** Replace every match with spaces so offsets of the rest stay put. */
-function mask(text: string, pattern: RegExp): string {
+export function mask(text: string, pattern: RegExp): string {
   return text.replace(pattern, (match) => " ".repeat(match.length));
 }
 

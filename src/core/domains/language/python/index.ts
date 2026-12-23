@@ -61,6 +61,7 @@ import { createPythonKnownTargetCalleeLocator, PythonCallResolver } from "./reso
 import { isPythonSourcePath } from "./vocabulary/source-extensions.js";
 import {
   extractFromPythonFile,
+  isWsgiEnvironmentAccess,
   pyNameOf,
   PYTHON_EXTRACTION_PASSES,
   pythonInertFileExtraction,
@@ -128,6 +129,7 @@ export class PythonLanguage implements LanguageProvider {
       walk: (input) => extractFromPythonFile(input),
       nameOf: (node) => pyNameOf(node),
       passes: PYTHON_EXTRACTION_PASSES,
+      envVariableAccessVeto: isWsgiEnvironmentAccess,
       // Every channel the Python walker emits is rooted in one of these: chunks and
       // the type channels in a def or a class, `calls` (decorators included) in a
       // `call`, `imports` / `moduleReexports` in one of the three import forms.

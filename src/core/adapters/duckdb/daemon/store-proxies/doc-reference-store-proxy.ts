@@ -37,8 +37,11 @@ export class DaemonDocReferenceStoreProxy implements CodegraphDocReferenceStore 
     return (await this.ops.call("storedDocReferenceFiles", {})) as DocReferenceFileRow[];
   }
 
-  async storedDocResolutionKeys(): Promise<DocResolutionKeyRow[]> {
-    return (await this.ops.call("storedDocResolutionKeys", {})) as DocResolutionKeyRow[];
+  async storedDocResolutionKeys(kind?: string): Promise<DocResolutionKeyRow[]> {
+    return (await this.ops.call(
+      "storedDocResolutionKeys",
+      kind === undefined ? {} : { kind },
+    )) as DocResolutionKeyRow[];
   }
 
   async readDocReferenceMeta(): Promise<DocReferenceMeta | undefined> {
@@ -68,6 +71,10 @@ export class DaemonDocReferenceStoreProxy implements CodegraphDocReferenceStore 
       relPaths: [...relPaths],
       limit,
     })) as DocReferencePage<DocReferenceEdgeRow>;
+  }
+
+  async docReferencesMentioning(mentions: readonly string[]): Promise<DocReferenceEdgeRow[]> {
+    return (await this.ops.call("docReferencesMentioning", { mentions: [...mentions] })) as DocReferenceEdgeRow[];
   }
 
   async docBrokenReferences(filter: {

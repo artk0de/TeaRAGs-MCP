@@ -718,7 +718,10 @@ export const capability: LanguageCapability = {
   // declarations, comments and sub-floor scopes no scenario chunk carries join
   // the suite's `test_setup` chunk, and a sub-floor example joins its
   // neighbour when an oversized leaf is split. Only *Spec files change.
-  versions: { chunking: 5, walker: 9, codegraphSchema: 2 },
+  // walker 10 (bd tea-rags-mcp-rgogz): the walk publishes `envVariableReads`; a
+  // walker-9 index holds no env read of a swift file.
+  // Recompute: `--force-enrichments codegraph --languages swift`.
+  versions: { chunking: 5, walker: 10, codegraphSchema: 2 },
   // Swift API Design Guidelines: types and protocols UpperCamelCase, everything
   // else lowerCamelCase — constants included (no SCREAMING_SNAKE). A module is
   // named like a type (`Alamofire`, `Foundation`).

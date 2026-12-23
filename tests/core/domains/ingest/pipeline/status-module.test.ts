@@ -357,6 +357,40 @@ describe("StatusModule", () => {
         expect(seen).toEqual([scopes, scopes]);
       });
 
+      it("carries the undocumented env counts, and keeps the summary when they cannot be read", async () => {
+        await createTestFile(codebaseDir, "calc.ts", "export function run(): number {\n  return 1;\n}\n");
+        await ingest.indexCodebase(codebaseDir);
+        const graphDb = {
+          getRunStats: async () => [],
+          getEdgeKindDistribution: async () => [],
+          listDirtyDocSections: async () => ({ rows: [], total: 0 }),
+          listStoredBrokenDocReferences: async () => ({ rows: [], total: 0 }),
+          close: async () => undefined,
+        };
+        const answering = {
+          ...graphDb,
+          getEnvVariableReadCoverage: async () => ({ trackedFiles: 1, coveredFiles: 1 }),
+          readDocReferenceMeta: async () => ({ revision: 1000, symbolFingerprint: "f", builtAt: "t" }),
+          listEnvVariableReads: async () => [
+            { name: "POOL_SIZE", isAlias: false, relPath: "calc.ts", line: 1, expression: "e" },
+          ],
+          listEnvSampleNames: async () => [],
+          docReferencesMentioning: async () => [],
+        };
+        const statusModule = (ingest as any).indexingOps.status;
+        const readWith = async (db: object) => {
+          statusModule.codegraphPool = {
+            listCollectionDbNames: () => ["code_cg_v1"],
+            acquireReader: async () => ({ graphDb: db }),
+          };
+          return (await ingest.getIndexStatus(codebaseDir)).docDrift;
+        };
+
+        const clean = { dirtySections: 0, brokenReferences: 0, docs: 0 };
+        expect(await readWith(answering)).toEqual({ ...clean, undocumentedEnvVariables: { reported: 1, total: 1 } });
+        expect(await readWith(graphDb)).toEqual(clean);
+      });
+
       // bd tea-rags-mcp-hjbow.9 — a driver installed after the last codegraph
       // run is reported at read time, without an index run.
       it("reports installed-pending with the recompute hint when the driver appeared after the run", async () => {

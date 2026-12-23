@@ -11,9 +11,9 @@ import type { WalkContext } from "../../../../../src/core/contracts/types/langua
 import {
   createIdentifierDeclarationFacetPass,
   fieldRule,
-  innermostChunkSymbolId,
   type IdentifierDeclarationSyntax,
 } from "../../../../../src/core/domains/language/kernel/identifier-declarations.js";
+import { innermostChunkSymbolId } from "../../../../../src/core/domains/language/kernel/innermost-chunk.js";
 
 const syntax: IdentifierDeclarationSyntax = {
   rules: [

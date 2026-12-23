@@ -46,7 +46,7 @@ row; tools `mcp__tea-rags__*`):
   `git log`/`blame`/`-S`/`show`:
   `semantic_search(query: <X>, rerank: "bugHunt")`
 - docs citing symbol/file X → `get_callers(includeDocReferences:true)`, no grep
-- stale/out-of-date docs, doc drift → `review_docs`
+- stale docs, drift, undocumented env → `review_docs`
 - behaviour/intent: no name, or concept words/synonyms/spellings (even as `a|b`;
   an alternation of known exact identifiers is the usages row below, never here)
   → ONE `semantic_search(query: "a ||| b ||| c", metaOnly:true, limit:5)` (≤5

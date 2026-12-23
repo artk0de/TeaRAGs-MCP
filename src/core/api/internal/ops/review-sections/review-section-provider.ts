@@ -12,10 +12,12 @@
  */
 
 import type { GitFileMaintenanceSignals } from "../../../../contracts/types/architecture-report.js";
+import type { EnvVariableReadFact } from "../../../../contracts/types/codegraph-extraction.js";
 import type { GraphDbClient, RelPath, TemporalCochangeGraph } from "../../../../contracts/types/codegraph.js";
 import type { CollectionScope } from "../../../../contracts/types/collection-route.js";
 import type { DocHistory } from "../../../../contracts/types/doc-history.js";
 import type { DocSectionSplitter } from "../../../../contracts/types/doc-section-splitter.js";
+import type { TrackedEnvNames } from "../../../../contracts/types/tracked-env-names.js";
 import type { ReviewEdgeOverlay } from "../../../../domains/trajectory/codegraph/symbols/index.js";
 import type { ReviewSectionId } from "../../../public/dto/review.js";
 import type { IndexedRecipe } from "../../infra/payload-recipe-reader.js";
@@ -43,7 +45,20 @@ export type ReviewGraphDb = Pick<GraphDbClient, "readTemporalCochangeGraph" | "r
   Partial<ReviewDocReferenceGraphDb> &
   // The stored doc target hashes (bd tea-rags-mcp-bwilt.2 T7): the `docReferences` section's member
   // surface verdicts; a reader without them keeps the body-overlap behaviour.
-  Partial<Pick<GraphDbClient, "listDocTargetHashes">>;
+  Partial<Pick<GraphDbClient, "listDocTargetHashes">> &
+  // The env variable inventory and the env names stored docs cite (bd tea-rags-mcp-rgogz); a reader
+  // without them leaves the change's env variables not judged.
+  Partial<
+    Pick<
+      GraphDbClient,
+      | "listEnvVariableReads"
+      | "getEnvVariableReadCoverage"
+      | "listEnvSampleNames"
+      | "readDocReferenceMeta"
+      | "docReferencesMentioning"
+      | "storedDocResolutionKeys"
+    >
+  >;
 
 /**
  * The `docReferences` section's reads (bd tea-rags-mcp-kv08a): the stored doc
@@ -195,6 +210,12 @@ export interface ReviewSectionBuildContext {
    */
   openTreeHistory?: () => Promise<DocHistory | undefined>;
   /**
+   * What the tree's tracked files say of env variable names (bd
+   * tea-rags-mcp-rgogz), asked with the review's work tree. Absent → no env
+   * name is broken, and env samples answer from the index.
+   */
+  trackedEnvNames?: TrackedEnvNames;
+  /**
    * Every collection of type `recipes` the project has (bd
    * tea-rags-mcp-hyp8y.1.10), whichever collection the review addresses. Absent
    * or empty → the project has none.
@@ -232,6 +253,15 @@ export interface ReviewChangeEdges {
    * diff base could not be read.
    */
   baseOverlay?: ReviewEdgeOverlay;
+  /** The env variable reads of the files both walks covered (bd tea-rags-mcp-rgogz). */
+  envVariableReads?: ReviewEnvVariableReads;
+}
+
+/** Env variable reads per scope file, by tree path; a file a side could not walk has no entry there. */
+export interface ReviewEnvVariableReads {
+  tree: ReadonlyMap<string, readonly EnvVariableReadFact[]>;
+  /** Absent when the diff base could not be read. A file the change creates holds none. */
+  base?: ReadonlyMap<string, readonly EnvVariableReadFact[]>;
 }
 
 /** What a section needs to ANSWER, once it has decided it can build. */

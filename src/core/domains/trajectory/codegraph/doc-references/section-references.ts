@@ -11,6 +11,7 @@ import type {
 } from "../../../../contracts/types/codegraph-storage.js";
 import type { DocSection } from "../../../../contracts/types/doc-section-splitter.js";
 import { acceptDocReference } from "./acceptance.js";
+import { extractEnvVariableMentions, isChangelogDoc } from "./env-variable-mentions.js";
 import { parseLineAnchor, type DocLineRange } from "./line-anchor.js";
 import { mentionedMember } from "./member-declaration.js";
 import { extractLinkMentions, extractSymbolMentions, type SymbolMentionShape } from "./mention-extraction.js";
@@ -48,8 +49,14 @@ import { isBrokenPathMention } from "./path-mention.js";
  * once to drop the never-tracked rows.
  * 14 (bd tea-rags-mcp-ymf05): a docs sub-collection's files are link targets,
  * so every doc re-extracts once to gain its edges into them.
+ * 15 (bd tea-rags-mcp-rgogz): an env variable name is a reference, so every
+ * doc re-extracts once to gain its `env` edges and broken rows. A section's
+ * other stamps and acks carry over; its new env keys stamp current.
  */
-export const DOC_REFERENCE_REVISION = 14;
+export const DOC_REFERENCE_REVISION = 15;
+
+/** The first revision whose docs carry `env` edges; below it a missing edge says nothing about a name. */
+export const ENV_REFERENCE_REVISION = 15;
 
 /** The first revision whose member surface leaves private members out; an index below it migrates its surface stamps. */
 export const PRIVATE_MEMBER_SURFACE_REVISION = 12;
@@ -156,7 +163,10 @@ const QUALIFIED_SHAPES = new Set<SymbolMentionShape>(["qualified", "member"]);
  * a bare identifier or a bare file name (too noisy), an abbreviated path
  * several files or directories end in, external URLs and anchor-only links,
  * a link whose every reading escapes the project root, and a resolved mention
- * the gates reject. Both lists are deduplicated and
+ * the gates reject. An env variable name (`envVerdict`) is an `env` edge when
+ * the code reads it and a broken `env` reference when nothing defines it; it
+ * passes no gate, naming no file or symbol, and stands beside the symbol edge
+ * of a constant spelled the same. Both lists are deduplicated and
  * keep first-mention order, links before symbols.
  */
 export function extractSectionReferences(section: DocSection, resolver: DocReferenceResolver): DocSectionReferences {
@@ -265,6 +275,25 @@ export function extractSectionReferences(section: DocSection, resolver: DocRefer
       targetRelPath: verdict.targetPath,
       resolution: verdict.resolution,
     });
+  }
+
+  const { envVerdict } = resolver;
+  if (envVerdict !== undefined && !isChangelogDoc(docRelPath)) {
+    for (const name of extractEnvVariableMentions(section.text, section.fencedText)) {
+      const verdict = envVerdict(name);
+      if (verdict.status === "read") {
+        addEdge({
+          kind: "env",
+          mention: name,
+          targetSymbolId: null,
+          targetRelPath: verdict.targetRelPath,
+          resolution: "exact",
+        });
+      } else if (verdict.status === "broken" && resolver.symbols.definitionsWithShortName(name) === undefined) {
+        // An indexed constant of that name defines it, whatever the tracked text answered.
+        addBroken("env", name);
+      }
+    }
   }
 
   return { edges: [...edges.values()], broken: [...broken.values()] };

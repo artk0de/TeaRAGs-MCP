@@ -51,6 +51,14 @@ export {
   lookupEcmascriptSymbolsByShortName,
   withEcmascriptSymbolKindRoles,
 } from "./ecmascript-symbol-lookup.js";
+export {
+  collectEnvVariableReads,
+  isEnvVariableName,
+  toEnvVariableReadFact,
+  type EnvVariableAccess,
+  type EnvVariableAccessVeto,
+} from "./env-variable-reads.js";
+export { innermostChunkSymbolId } from "./innermost-chunk.js";
 export { ExternalCallClassifier } from "./external-classifier.js";
 export {
   declaredVisibilityFacetPass,
@@ -101,7 +109,6 @@ export {
   createIdentifierDeclarationFacetPass,
   elementOfCollection,
   fieldRule,
-  innermostChunkSymbolId,
   type DeclaredIdentifierSite,
   type IdentifierDeclarationField,
   type IdentifierDeclarationRule,

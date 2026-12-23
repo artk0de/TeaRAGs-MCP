@@ -53,7 +53,10 @@ export const capability: LanguageCapability = {
   // row for a multi-value func, which `functionReturnTypes` omits.
   // walker 5: release v1.44.2 shipped walker 4 and a release cycle gets ONE
   // walker bump, so every branch-local number above collapses into 5.
-  versions: { chunking: 1, walker: 6, codegraphSchema: 2 },
+  // walker 7 (bd tea-rags-mcp-rgogz): the walk publishes `envVariableReads`; a
+  // walker-6 index holds no env read of a go file.
+  // Recompute: `--force-enrichments codegraph --languages go`.
+  versions: { chunking: 1, walker: 7, codegraphSchema: 2 },
   // Effective Go: MixedCaps everywhere, never underscores. The first letter's
   // case is Go's EXPORT marker, not a style choice, so every package-level role
   // (type, method, field, constant) accepts both — canonical by role: types

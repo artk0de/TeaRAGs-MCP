@@ -104,16 +104,13 @@ Only affected chunks are updated, making re-indexing fast.
 
 ### Environment Variables
 
-| Variable                   | Description                      | Default |
-| -------------------------- | -------------------------------- | ------- |
-| `CODE_CHUNK_SIZE`          | Maximum chunk size in characters | 2500    |
-| `CODE_CHUNK_OVERLAP`       | Overlap between chunks           | 300     |
-| `CODE_ENABLE_AST`          | Use AST-aware chunking           | true    |
-| `CODE_BATCH_SIZE`          | Chunks per embedding batch       | 100     |
-| `CODE_CUSTOM_EXTENSIONS`   | Additional file extensions       | -       |
-| `CODE_CUSTOM_IGNORE`       | Additional ignore patterns       | -       |
-| `CODE_DEFAULT_LIMIT`       | Default search result count      | 5       |
-| `CODE_ENABLE_GIT_METADATA` | Enable git blame enrichment      | false   |
+| Variable                    | Description                      | Default           |
+| --------------------------- | -------------------------------- | ----------------- |
+| `INGEST_CHUNK_SIZE`         | Maximum chunk size in characters | 2500              |
+| `INGEST_CHUNK_OVERLAP`      | Overlap between chunks           | 300               |
+| `INGEST_ENABLE_AST`         | Use AST-aware chunking           | true              |
+| `EMBEDDING_TUNE_BATCH_SIZE` | Chunks per embedding batch       | Provider-specific |
+| `TRAJECTORY_GIT_ENABLED`    | Enable git enrichment            | true              |
 
 ### File Filtering
 
@@ -160,8 +157,8 @@ Changes take effect on the next (re)index.
 #### Custom Extensions
 
 ```bash
-# Add non-standard file types
-export CODE_CUSTOM_EXTENSIONS=".proto,.graphql,.prisma"
+# Add non-standard file types: the `extensions` parameter of index_codebase
+index_codebase extensions=[".proto", ".graphql", ".prisma"]
 ```
 
 ## Search Features

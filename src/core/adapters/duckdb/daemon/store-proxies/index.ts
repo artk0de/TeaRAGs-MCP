@@ -5,6 +5,7 @@
  */
 export { DaemonGraphAnalyticsStoreProxy, UnsupportedDaemonReadError } from "./graph-analytics-store-proxy.js";
 export { DaemonDocReferenceStoreProxy } from "./doc-reference-store-proxy.js";
+export { DaemonEnvVariableStoreProxy } from "./env-variable-store-proxy.js";
 export { DaemonFieldAccessStoreProxy } from "./field-access-store-proxy.js";
 export { DaemonGraphReadStoreProxy } from "./graph-read-store-proxy.js";
 export { DaemonIdentifierStoreProxy } from "./identifier-store-proxy.js";

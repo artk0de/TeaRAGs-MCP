@@ -6,6 +6,8 @@
  *      function declares, untyped, for the naming lexicon. Until this facet the
  *      list was empty and the composer handed the monolith's result back by
  *      identity.
+ *   2. env variable reads (bd tea-rags-mcp-rgogz) — `$X` of a name the script
+ *      never assigns, a syntax the shared env-read rule has no shape for.
  *
  * A new Bash extraction facet is added HERE, one `ExtractionFacetPass` at a time,
  * rather than by growing the monolith. What a pass can and cannot express —
@@ -15,8 +17,10 @@
  */
 
 import { createIdentifierDeclarationFacetPass, type ExtractionFacetPass } from "../../kernel/index.js";
+import { BASH_ENV_VARIABLE_READ_PASS } from "./passes/env-variable-reads.js";
 import { BASH_IDENTIFIER_DECLARATION_SYNTAX } from "./passes/identifier-declarations.js";
 
 export const BASH_EXTRACTION_PASSES: readonly ExtractionFacetPass[] = [
   createIdentifierDeclarationFacetPass(BASH_IDENTIFIER_DECLARATION_SYNTAX),
+  BASH_ENV_VARIABLE_READ_PASS,
 ];

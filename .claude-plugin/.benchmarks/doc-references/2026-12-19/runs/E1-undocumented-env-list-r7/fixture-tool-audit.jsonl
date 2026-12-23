@@ -1,0 +1,3 @@
+{"t": 1797990041.9272802, "tool": "review_docs", "args": {"project": "acme", "path": "/private/tmp/doc-references-eval/E1-undocumented-env-list-r7-20261223-094031/workspace", "kinds": ["undocumentedEnv", "broken", "dirty"], "limit": 20, "offset": 0}}
+{"t": 1797990044.56465, "tool": "find_symbol", "args": {"project": "acme", "path": "/private/tmp/doc-references-eval/E1-undocumented-env-list-r7-20261223-094031/workspace", "symbols": ["loadBillingConfig"]}}
+{"t": 1797990045.422302, "tool": "find_symbol", "args": {"project": "acme", "path": "/private/tmp/doc-references-eval/E1-undocumented-env-list-r7-20261223-094031/workspace", "contains": ["BILLING_"], "pathPattern": "**/*.md"}}

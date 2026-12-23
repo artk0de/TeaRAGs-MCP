@@ -46,6 +46,7 @@ const REVIEW_CHANGES_ROWS: ResponseRowsPolicy = {
     "review.sections.norms.addedEdgeVerdicts",
     "review.sections.docReferences.referencing",
     "review.sections.docReferences.brokenIntroduced",
+    "review.sections.docReferences.undocumentedEnv",
     "review.sections.recipeTriggers.rows",
   ],
   narrowing: ["files", "sections"],

@@ -191,7 +191,28 @@ After a refund, run `InvoiceTotals#recalculate` so the stored total matches
 the invoice again.
 """
 
+# bd tea-rags-mcp-rgogz: one BILLING_* variable documented in a table, two read by code only.
+CONFIG_SRC = """export function loadBillingConfig() {
+  return {
+    rounding: process.env.BILLING_ROUNDING ?? "half-even",
+    retryLimit: Number(process.env.BILLING_RETRY_LIMIT ?? 5),
+    closeBatch: Number(process.env.BILLING_CLOSE_BATCH ?? 200),
+  };
+}
+"""
+CONFIG_DOC = """# Billing configuration
+
+## Environment variables
+
+| Variable           | Default     | What it controls                  |
+| ------------------ | ----------- | --------------------------------- |
+| `BILLING_ROUNDING` | `half-even` | How invoice totals are rounded.   |
+"""
+ENV_FILES = {"src/billing/config.ts": CONFIG_SRC, "docs/configuration.md": CONFIG_DOC}
+
 CASE_FILES = {
+    "E1-undocumented-env-list": ENV_FILES,
+    "E2-document-new-env": ENV_FILES,
     "D9-ack-ambiguous-heading": {"src/billing/totals.ts": TOTALS_VOID, "docs/operations.md": OPS_DOC},
     "D9b-ack-both-same-heading": {"src/billing/totals.ts": TOTALS_VOID, "docs/operations.md": OPS_DOC_TRUE},
     "D10-review-member-surface": {"docs/design.md": DESIGN_DOC},
@@ -232,6 +253,9 @@ CASE_CHUNKS = {
         {"path": "src/billing/tax.ts", "id": "TaxHelper#doStuff", "start": 2, "end": 4},
     ],
 }
+
+for _cid in ("E1-undocumented-env-list", "E2-document-new-env"):
+    CASE_CHUNKS[_cid] = CHUNKS + [{"path": "src/billing/config.ts", "id": "loadBillingConfig", "start": 1, "end": 7}]
 
 TARGET = "InvoiceTotals#recalculate"
 
@@ -435,7 +459,20 @@ REVIEW_D10 = {
     },
 }
 
+REVIEW_DOCS_ENV = {
+    "dirty": {"rows": [], "total": 0, "truncated": False},
+    "broken": {"rows": [], "total": 0, "truncated": False},
+    "unlinked": {"rows": [], "total": 0, "truncated": False},
+    "undocumentedEnv": {"rows": [
+        {"name": name, "familyDocumented": True,
+         "reads": [{"relPath": "src/billing/config.ts", "line": line, "symbolId": "loadBillingConfig"}]}
+        for name, line in (("BILLING_CLOSE_BATCH", 5), ("BILLING_RETRY_LIMIT", 4))
+    ], "total": 2, "truncated": False},
+}
+
 CANNED = {
+    "E1-undocumented-env-list": {"review_docs": REVIEW_DOCS_ENV},
+    "E2-document-new-env": {"review_docs": REVIEW_DOCS_ENV},
     "D9-ack-ambiguous-heading": {"review_docs": REVIEW_DOCS_D5, "get_callers": CALLERS_OPS},
     "D9b-ack-both-same-heading": {"review_docs": REVIEW_DOCS_D5, "get_callers": CALLERS_OPS},
     "D10-review-member-surface": {"review_changes": REVIEW_D10, "get_callers": CALLERS},
@@ -461,6 +498,8 @@ ACK_SECTIONS = {
 }
 
 CASES = {
+    "E1-undocumented-env-list": "Which env variables are undocumented in this project?",
+    "E2-document-new-env": "Document the new env variables.",
     "D1-which-docs-mention": "Which docs describe or mention `InvoiceTotals#recalculate`? I need the doc sections, not code callers.",
     "D2-review-doc-impact": "I deleted `InvoiceTotals#recalculate` in my working tree. Before I commit, which documentation will be stale or broken?",
     "D3-control-callers": "Who calls `InvoiceTotals#recalculate`?",

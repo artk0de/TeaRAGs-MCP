@@ -22,6 +22,7 @@ import type { DocReferenceKind } from "../../../contracts/types/codegraph-storag
 import type { DiffDetectorFinding, DiffDetectorStatus } from "../../../contracts/types/diff-detector-finding.js";
 import type { RecipeStrength } from "../../../contracts/types/recipe.js";
 import type { TemporalCohesionReport } from "../../../domains/trajectory/codegraph/temporal/index.js";
+import type { UndocumentedEnvVariableRow } from "./doc-drift.js";
 import type { CollectionRef } from "./explore.js";
 import type { NamingReviewResult } from "./naming-lexicon.js";
 import type { WorkingTreeMarker } from "./working-tree.js";
@@ -437,11 +438,18 @@ export interface DocReferencesSectionPayload {
   referencing: readonly DocReferencingSectionRow[];
   /** Mentions broken after the change and not broken in the index. */
   brokenIntroduced: readonly DocBrokenIntroducedRow[];
+  /**
+   * Env variables the change starts reading that no live doc mentions and no
+   * env sample declares in the working tree (bd tea-rags-mcp-rgogz).
+   */
+  undocumentedEnv: readonly UndocumentedEnvVariableRow[];
   counts: {
     /** Referencing rows before the cap. */
     referencing: number;
     /** Broken-introduced rows before the cap. */
     brokenIntroduced: number;
+    /** Undocumented env rows before the cap. */
+    undocumentedEnv: number;
     /** Indexed symbols whose lines the change edits. */
     changedSymbols: number;
     /** Indexed symbols the change removes (deleted file, or no longer declared in the tree). */

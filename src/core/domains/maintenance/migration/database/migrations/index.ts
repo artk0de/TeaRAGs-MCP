@@ -79,6 +79,7 @@ import { SQL_072_CG_DOC_DRIFT_STAMPS } from "./072-cg-doc-drift-stamps.js";
 import { SQL_073_CG_DOC_STAMPS_HISTORICAL_RESET } from "./073-cg-doc-stamps-historical-reset.js";
 import { SQL_074_CG_DROP_LEGACY_DOC_INDEXES } from "./074-cg-drop-legacy-doc-indexes.js";
 import { SQL_075_CG_DOC_TARGET_SNAPSHOTS } from "./075-cg-doc-target-snapshots.js";
+import { SQL_076_CG_ENV_VARIABLES } from "./076-cg-env-variables.js";
 
 export type { DatabaseMigration } from "../runner.js";
 
@@ -163,4 +164,5 @@ export const DATABASE_MIGRATIONS: DatabaseMigration[] = [
   { filename: "073-cg-doc-stamps-historical-reset.sql", sql: SQL_073_CG_DOC_STAMPS_HISTORICAL_RESET },
   { filename: "074-cg-drop-legacy-doc-indexes.sql", sql: SQL_074_CG_DROP_LEGACY_DOC_INDEXES },
   { filename: "075-cg-doc-target-snapshots.sql", sql: SQL_075_CG_DOC_TARGET_SNAPSHOTS },
+  { filename: "076-cg-env-variables.sql", sql: SQL_076_CG_ENV_VARIABLES },
 ];

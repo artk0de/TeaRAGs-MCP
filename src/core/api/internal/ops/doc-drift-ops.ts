@@ -39,10 +39,13 @@ import {
   diffDocTargetSnapshots,
   DOC_ARCHIVE_GLOBS,
   encodeDocTargetKey,
+  readUndocumentedEnvVariables,
   treeDocTargetHashesWithSnapshots,
+  type DocDriftPathTarget,
   type DocDriftTarget,
   type TreeDocTargetHash,
   type TreeDocTargetHashes,
+  type UndocumentedEnvVariableReport,
 } from "../../../domains/trajectory/codegraph/doc-references/index.js";
 import {
   extractFileInMemory,
@@ -60,15 +63,17 @@ import type {
   DocDriftReport,
   DocDriftSection,
   ReviewDocsRequest,
+  UndocumentedEnvPage,
 } from "../../public/dto/doc-drift.js";
 import { AmbiguousDocSectionsError, InvalidParameterError } from "../../public/errors.js";
 import { resolveIndexedWorkingTree, type IndexExistenceCheck } from "../collection-resolver.js";
 import { sectionKeyOf, TreeEditedDocSections } from "./doc-drift-tree-edits.js";
 import { SubCollectionGraphOps } from "./sub-collection-graph-ops.js";
+import { undocumentedEnvRowOf } from "./undocumented-env-row.js";
 
 /** Rows per kind when the request names no limit. */
 export const DOC_DRIFT_DEFAULT_LIMIT = 20;
-const ALL_KINDS: readonly DocDriftKind[] = ["dirty", "broken", "unlinked"];
+const ALL_KINDS: readonly DocDriftKind[] = ["dirty", "broken", "unlinked", "undocumentedEnv"];
 /** Every dirty row is read before paging: the response sorts by line, which the store cannot. */
 const UNBOUNDED = Number.MAX_SAFE_INTEGER;
 
@@ -179,6 +184,9 @@ export class DocDriftQuery {
       if (kinds.has("unlinked")) {
         const page = await graphDb.listUnlinkedDocs(filter);
         answer.unlinked = pageOf(page.rows, page.total, filter);
+      }
+      if (kinds.has("undocumentedEnv")) {
+        answer.undocumentedEnv = undocumentedEnvPageOf(await readUndocumentedEnvVariables(graphDb), filter);
       }
       return answer;
     });
@@ -342,6 +350,22 @@ function emptyReport(kinds: ReadonlySet<DocDriftKind>): DocDriftReport {
     ...(kinds.has("dirty") ? { dirty: none } : {}),
     ...(kinds.has("broken") ? { broken: none } : {}),
     ...(kinds.has("unlinked") ? { unlinked: none } : {}),
+    ...(kinds.has("undocumentedEnv") ? { undocumentedEnv: { ...none, notBuilt: true as const } } : {}),
+  };
+}
+
+/** The `undocumentedEnv` page: `pathPattern` keeps the reads of matching files, a row without one is left out. */
+function undocumentedEnvPageOf(report: UndocumentedEnvVariableReport, filter: DocDriftPageFilter): UndocumentedEnvPage {
+  if (!report.built) return { ...pageOf([], 0, filter), notBuilt: true };
+  // The stores' own glob rule, over the reading file: the archive and ignored scopes route docs, not code.
+  const isReadIn = docPathScope({ ...filter, excludeGlobs: [], ignoredScopes: [] });
+  const rows = report.rows
+    .map((row) => ({ ...row, reads: row.reads.filter((read) => isReadIn(read.relPath)) }))
+    .filter((row) => row.reads.length > 0);
+  const { coveredFiles, trackedFiles } = report.coverage;
+  return {
+    ...pageOf(rows.slice(filter.offset, filter.offset + filter.limit).map(undocumentedEnvRowOf), rows.length, filter),
+    ...(coveredFiles < trackedFiles ? { coveredFiles, trackedFiles } : {}),
   };
 }
 
@@ -373,7 +397,7 @@ async function placeDirtySections(
     for (const { targetKey, stampedHash, currentHash } of row.changedTargets) {
       const target = decodeDocTargetKey(targetKey);
       if (target === null) continue;
-      const changed = changedTargetOf(target, stampedHash);
+      const changed = changedTargetOf(target, stampedHash, (name) => envReadingFile(edges.rows, row.docRelPath, name));
       changedTargets.push(changed);
       // A historical sentinel names no hash a snapshot was written under.
       const diffable = target.kind === "directory" || target.kind === "surface";
@@ -397,8 +421,26 @@ async function placeDirtySections(
   );
 }
 
+/** The file an env edge of `docRelPath` names as reading `envName`; `""` when the doc no longer has that edge. */
+function envReadingFile(edges: readonly DocReferenceEdgeRow[], docRelPath: string, envName: string): string {
+  const edge = edges.find((e) => e.docRelPath === docRelPath && e.kind === "env" && e.mention === envName);
+  return edge?.targetRelPath ?? "";
+}
+
 /** A changed target's response row: its identity, a historical stamp's cause, and its kind's cause. */
-function changedTargetOf(target: DocDriftTarget, stampedHash: string): DocDriftChangedTarget {
+function changedTargetOf(
+  target: DocDriftTarget,
+  stampedHash: string,
+  readingFileOf: (envName: string) => string,
+): DocDriftChangedTarget {
+  if (target.kind === "env") {
+    return {
+      kind: "env",
+      relPath: readingFileOf(target.name),
+      envName: target.name,
+      cause: "env variable read changed",
+    };
+  }
   if (target.kind === "directory") {
     // A directory's hash is its membership: whatever the stamp's origin, membership is what moved.
     return {
@@ -448,7 +490,7 @@ async function withSnapshotDiffs(
 
 /** The cause fields of a historical first stamp (spec decision 5); none for an ordinary stamp. */
 /** The identity fields of a non-directory changed target, one shape per target kind. */
-function changedTargetIdentity(target: Exclude<DocDriftTarget, { kind: "directory" }>): DocDriftChangedTarget {
+function changedTargetIdentity(target: Exclude<DocDriftPathTarget, { kind: "directory" }>): DocDriftChangedTarget {
   switch (target.kind) {
     case "symbol":
     case "surface":
@@ -495,8 +537,7 @@ function sectionRange(
   );
   const citing = sameHeading.filter(
     (e) =>
-      edgeTargetKeys(e).some((key) => changed.has(key)) ||
-      (e.targetSymbolId === null && anchoredFiles.has(e.targetRelPath)),
+      edgeTargetKeys(e).some((key) => changed.has(key)) || (e.kind === "link" && anchoredFiles.has(e.targetRelPath)),
   );
   if (citing.length === 0) return undefined;
   const starts = [...new Set(sameHeading.map((e) => e.sectionStart))].sort((a, b) => a - b);
@@ -511,8 +552,11 @@ function sectionRange(
  * path (bd tea-rags-mcp-bwilt); the empty path has no directory key. A symbol
  * edge matches both the symbol and the surface key of its definition (bd
  * tea-rags-mcp-bwilt.2).
+ * An env edge stands for its variable alone, never its
+ * reading file (bd tea-rags-mcp-rgogz).
  */
 function edgeTargetKeys(edge: DocReferenceEdgeRow): string[] {
+  if (edge.kind === "env") return [encodeDocTargetKey({ kind: "env", name: edge.mention })];
   if (edge.targetSymbolId !== null) {
     const definition = { relPath: edge.targetRelPath, symbolId: edge.targetSymbolId };
     return [
@@ -561,7 +605,9 @@ async function treeTargetHashesOf(
   targetKeys: readonly string[],
   tree: DocTargetTreeView,
 ): Promise<TreeDocTargetHashes> {
-  const targets = targetKeys.map(decodeDocTargetKey).filter((target) => target !== null);
+  const targets = targetKeys
+    .map(decodeDocTargetKey)
+    .filter((target): target is DocDriftPathTarget => target !== null && target.kind !== "env");
   const directories = targets.filter((target) => target.kind === "directory").map((target) => target.relPath);
   const cited = new Set(targets.filter((target) => target.kind !== "directory").map((target) => target.relPath));
   const under = (relPath: string): boolean => directories.some((dir) => dir === "" || relPath.startsWith(`${dir}/`));
@@ -687,6 +733,8 @@ function citedTargetName(target: DocDriftTarget): string {
       return target.symbolId;
     case "lines":
       return `${target.relPath}#L${target.startLine}-${target.endLine}`;
+    case "env":
+      return target.name;
     case "file":
     case "directory":
       return target.relPath;

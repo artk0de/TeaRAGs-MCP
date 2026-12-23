@@ -151,7 +151,7 @@ If CHUNK_CHURN_FAILED appears or CHUNK_CHURN_COMPLETE missing:
 
 - **Diagnosis**: Chunk-level git analysis timed out or crashed
 - **Fix**: Increase `GIT_CHUNK_TIMEOUT_MS` (default 120s), reduce
-  `GIT_CHUNK_MAX_AGE_MONTHS`, or set `GIT_CHUNK_ENABLED=false` for very large
+  `GIT_CHUNK_MAX_AGE_MONTHS`, or lower `GIT_CHUNK_MAX_FILE_LINES` for very large
   repos
 - **Note**: Large repos (>20k files) may need 5-10min for chunk churn
 
@@ -219,11 +219,10 @@ Format report as:
 | `EMBEDDING_BATCH_SIZE`        | 1024    | Chunks per embed call          |
 | `CHUNKER_POOL_SIZE`           | 4       | Tree-sitter parser workers     |
 | `FILE_PROCESSING_CONCURRENCY` | 50      | Parallel file readers          |
-| `CODE_ENABLE_GIT_METADATA`    | false   | Enable git enrichment          |
+| `CODE_ENABLE_GIT_METADATA`    | true    | Enable git enrichment          |
 | `GIT_LOG_MAX_AGE_MONTHS`      | 12      | Git history window             |
 | `GIT_LOG_TIMEOUT_MS`          | 60000   | Git log prefetch timeout       |
-| `GIT_CHUNK_ENABLED`           | true    | Enable chunk-level churn       |
 | `GIT_CHUNK_TIMEOUT_MS`        | 120000  | Chunk churn timeout            |
 | `GIT_CHUNK_MAX_AGE_MONTHS`    | 6       | Chunk churn history window     |
 | `GIT_CHUNK_CONCURRENCY`       | 10      | Chunk churn pathspec batches   |
-| `GIT_CHUNK_MAX_FILE_LINES`    | 10000   | Skip huge files in chunk churn |
+| `GIT_CHUNK_MAX_FILE_LINES`    | 5000    | Skip huge files in chunk churn |

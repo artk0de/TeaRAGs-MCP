@@ -101,7 +101,8 @@ const DOC_TARGET_KEY_SEPARATOR = String.fromCharCode(0);
  * columns, never from keys: every stamp's `target_key`; for a symbol edge its
  * `symbol` and `surface` keys; for a link edge both `file` and, with a
  * non-empty path, `directory` (`cg_doc_edges` stores no dir flag — the
- * superset `edgeTargetKeys` builds); and the `file` baseline of every path a
+ * superset `edgeTargetKeys` builds); for an env edge its `env` key, never its
+ * reading file, which it does not cite; and the `file` baseline of every path a
  * retained symbol, surface or lines key names, which `refreshChangedFiles`
  * compares against. Lines keys are kept by stamps alone. Each `?` is
  * {@link DOC_TARGET_KEY_SEPARATOR}.
@@ -110,13 +111,14 @@ const RETAINED_TARGET_KEYS = `
   SELECT target_key FROM cg_doc_section_stamps
   UNION SELECT 'symbol' || ? || target_rel_path || ? || target_symbol_id FROM cg_doc_edges WHERE target_symbol_id IS NOT NULL
   UNION SELECT 'surface' || ? || target_rel_path || ? || target_symbol_id FROM cg_doc_edges WHERE target_symbol_id IS NOT NULL
-  UNION SELECT 'file' || ? || target_rel_path FROM cg_doc_edges
-  UNION SELECT 'directory' || ? || target_rel_path FROM cg_doc_edges WHERE target_symbol_id IS NULL AND target_rel_path <> ''
+  UNION SELECT 'file' || ? || target_rel_path FROM cg_doc_edges WHERE kind <> 'env'
+  UNION SELECT 'directory' || ? || target_rel_path FROM cg_doc_edges WHERE target_symbol_id IS NULL AND target_rel_path <> '' AND kind <> 'env'
+  UNION SELECT 'env' || ? || mention FROM cg_doc_edges WHERE kind = 'env'
   UNION SELECT 'file' || ? || split_part(target_key, ?, 2) FROM cg_doc_section_stamps
          WHERE split_part(target_key, ?, 1) IN ('symbol', 'surface', 'lines')`;
 
 /** The `?` count of {@link RETAINED_TARGET_KEYS}. */
-const RETAINED_TARGET_KEY_SEPARATORS = 9;
+const RETAINED_TARGET_KEY_SEPARATORS = 10;
 
 /** Raw `cg_doc_broken` row as read back. */
 interface CgDocBrokenRow {
@@ -284,10 +286,12 @@ export class DuckDbDocReferenceStore implements CodegraphDocReferenceStore {
     return rows.map((r) => ({ relPath: r.rel_path, contentHash: r.content_hash }));
   }
 
-  /** Every stored doc's resolution keys (bd tea-rags-mcp-2ni6t), unordered. */
-  async storedDocResolutionKeys(): Promise<DocResolutionKeyRow[]> {
+  /** Every stored doc's resolution keys (bd tea-rags-mcp-2ni6t), all or of one key kind, unordered. */
+  async storedDocResolutionKeys(kind?: string): Promise<DocResolutionKeyRow[]> {
     const rows = await this.session.queryAll<{ doc_rel_path: string; resolution_key: string; answer_digest: string }>(
-      "SELECT doc_rel_path, resolution_key, answer_digest FROM cg_doc_resolution_keys",
+      `SELECT doc_rel_path, resolution_key, answer_digest FROM cg_doc_resolution_keys
+        ${kind === undefined ? "" : "WHERE starts_with(resolution_key, ?)"}`,
+      kind === undefined ? [] : [kind + DOC_TARGET_KEY_SEPARATOR],
     );
     return rows.map((r) => ({
       docRelPath: r.doc_rel_path,
@@ -329,7 +333,16 @@ export class DuckDbDocReferenceStore implements CodegraphDocReferenceStore {
     relPaths: readonly string[],
     limit: number,
   ): Promise<DocReferencePage<DocReferenceEdgeRow>> {
-    return this.edgePage("target_rel_path", relPaths, limit);
+    return this.edgePage("target_rel_path", relPaths, limit, "AND kind <> 'env'");
+  }
+
+  async docReferencesMentioning(mentions: readonly string[]): Promise<DocReferenceEdgeRow[]> {
+    if (mentions.length === 0) return [];
+    const rows = await this.session.queryAll<CgDocEdgesRow>(
+      `SELECT ${EDGE_COLUMNS.join(", ")} FROM cg_doc_edges WHERE mention IN (${placeholders(mentions)}) ORDER BY ${EDGE_ORDER}`,
+      [...mentions],
+    );
+    return rows.map(fromEdgeRow);
   }
 
   async docBrokenReferences(filter: {
@@ -630,9 +643,10 @@ export class DuckDbDocReferenceStore implements CodegraphDocReferenceStore {
     column: "target_symbol_id" | "target_rel_path" | "doc_rel_path",
     values: readonly string[],
     limit: number,
+    condition = "",
   ): Promise<DocReferencePage<DocReferenceEdgeRow>> {
     if (values.length === 0) return { rows: [], total: 0 };
-    const where = `WHERE ${column} IN (${placeholders(values)})`;
+    const where = `WHERE ${column} IN (${placeholders(values)}) ${condition}`;
     const total = await this.count(`SELECT CAST(count(*) AS INTEGER) AS n FROM cg_doc_edges ${where}`, [...values]);
     const rows = await this.session.queryAll<CgDocEdgesRow>(
       `SELECT ${EDGE_COLUMNS.join(", ")} FROM cg_doc_edges ${where} ORDER BY ${EDGE_ORDER} LIMIT ?`,

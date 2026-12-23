@@ -213,18 +213,23 @@ Default false; rank_chunks default true (analytics — false to include code).
   headingPath, ordinal, startLine/endLine, changedTargets {kind, relPath,
   symbolId?}) whose cited code changed since it was written or acknowledged;
   `broken` = stored unresolved refs grouped by doc (`total` counts docs);
-  `unlinked` = docs with no code edge. Archive
-  (`docs/superpowers/{plans,specs}/**`, `.claude-plugin/.benchmarks/**`) left
-  out unless includeArchive. Page a kind with `truncated: true` from its
-  `nextOffset`, never `offset + limit` (budget-trimmed pages). Read the section
-  against its targets, then edit the doc (an edit re-stamps it at the next
-  index; the working-tree view drops an edited section or fixed mention at once,
-  counted in the kind's `pendingEdited`) or call acknowledge_doc_sections with
-  the same {docRelPath, headingPath, ordinal} (review_docs and review_changes
-  docReferences rows both carry ordinal); one unknown section, or ordinal
-  omitted on a heading several sections share, refuses the whole call, nothing
-  written — the shared case lists candidate ordinals + lines, retry with one. A
-  docs sub-collection answers `empty {reason: notBuilt, inCollection: main}`.
+  `unlinked` = docs with no code edge; `undocumentedEnv` = env variables the
+  code reads that no doc or env sample names ({name, familyDocumented?, reads,
+  readsTotal?}; `pathPattern` filters by the READING file; `notBuilt` = index
+  predates env reads, not "all documented"). `kind: "env"` marks a `broken` row
+  (documented name nothing spells) or a `dirty` target (`envName`, read or
+  inline default changed). Archive (`docs/superpowers/{plans,specs}/**`,
+  `.claude-plugin/.benchmarks/**`) left out unless includeArchive. Page a kind
+  with `truncated: true` from its `nextOffset`, never `offset + limit`
+  (budget-trimmed pages). Read the section against its targets, then edit the
+  doc (an edit re-stamps it at the next index; the working-tree view drops an
+  edited section or fixed mention at once, counted in the kind's
+  `pendingEdited`) or call acknowledge_doc_sections with the same {docRelPath,
+  headingPath, ordinal} (review_docs and review_changes docReferences rows both
+  carry ordinal); one unknown section, or ordinal omitted on a heading several
+  sections share, refuses the whole call, nothing written — the shared case
+  lists candidate ordinals + lines, retry with one. A docs sub-collection
+  answers `empty {reason: notBuilt, inCollection: main}`.
 
 ### Indexing / collections
 

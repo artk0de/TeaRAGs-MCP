@@ -117,7 +117,10 @@ export const capability: LanguageCapability = {
   // or manager keeps its queryset class, and Django's own relation of a model
   // resolves on the queryset the model's manager carries; a walker-11 index
   // holds residual rows and namesake edges for those calls.
-  versions: { chunking: 1, walker: 12, codegraphSchema: 2 },
+  // walker 13 (bd tea-rags-mcp-rgogz): the walk publishes `envVariableReads`; a
+  // walker-12 index holds no env read of a python file.
+  // Recompute: `--force-enrichments codegraph --languages python`.
+  versions: { chunking: 1, walker: 13, codegraphSchema: 2 },
   // PEP 8: classes CapWords, modules short lowercase (underscores allowed),
   // functions, methods, variables and attributes snake_case, module-level
   // constants SCREAMING_SNAKE.

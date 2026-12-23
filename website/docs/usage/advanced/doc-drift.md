@@ -61,11 +61,57 @@ This is the right call for "which docs mention X".
   removes (removed targets first);
 - `brokenIntroduced` — mentions that resolve in the index but break after the
   change (including a removed target, with its `cause`);
+- `undocumentedEnv` — env variables the change adds without documenting them;
 - `counts` — totals before the cap (each list shows at most 50), plus
   `changedSymbols`, `removedSymbols`, `reextractedDocs` and `archived`.
 
 Changed markdown files are re-extracted from the working tree, so a doc edited
 in the same change is judged by its new text.
+
+## Env variables
+
+An env variable name is a reference target too. A doc **mentions** one with a
+backtick span holding exactly that name (`DATABASE_URL`, or
+`DATABASE_URL=value`), or with an assignment line in a fenced block (`X=`,
+`export X=`, `X:`). Changelogs yield no mentions.
+
+**What counts as a read.** A name matching `^[A-Z][A-Z0-9_]{2,}$` is read when
+it is a literal argument, index or property under a call or object with an env
+word in its chain (`env`, `envs`, `environ`, `environment`, `getenv`,
+`envvar`): `ENV.fetch("DATABASE_URL")` (Ruby), `process.env.DATABASE_URL` or
+`const { DATABASE_URL } = process.env` (TypeScript, JavaScript),
+`os.environ["DATABASE_URL"]` (Python), `os.Getenv("DATABASE_URL")` (Go),
+`System.getenv("DATABASE_URL")` (Java, Kotlin), `env!("DATABASE_URL")` or
+`std::env::var("DATABASE_URL")` (Rust), `getenv("DATABASE_URL")` (PHP, C-family)
+and `ProcessInfo.processInfo.environment["DATABASE_URL"]` (Swift). In shell,
+`$X` and `${X:-default}` count for names the script does not assign itself. In
+`env("NEW", "OLD")`, `NEW` is the read and `OLD` an alias. A Rack or HTTP
+`request.env` is not the process environment.
+
+A documented name falls into one of four verdicts, in this order:
+
+1. The code reads it (aliases included): the section gets an `env` reference.
+2. Some tracked non-doc file, tests included, still spells it: ignored.
+3. The code reads at least two names of its family (the first `_` segment):
+   **broken**, with `kind: "env"`.
+4. Otherwise ignored. Without git, step 3 never applies.
+
+A read name is **undocumented** when no live doc mentions it and no env sample
+file (`.env.example`, `.env.sample`, `.env.template`, `.env.*.sample`,
+`*.env.example`) declares it. Operating system and toolchain names (`PATH`,
+`HOME`, `CARGO_*` and the like) are left out. A section that cites a name is
+dirty when the read expression changes, an inline default included; moving a
+read to another file does not count.
+
+Known limits:
+
+- A name built at runtime (`ENV["#{prefix}_URL"]`) is not read.
+- A documented name that survives only in a comment or a test is not reported
+  stale.
+- A variable of another program that shares a family with yours can read as
+  stale.
+- A mention in any live doc counts as documentation, agent files such as
+  `CLAUDE.md` included.
 
 ## Doc drift
 
@@ -118,11 +164,12 @@ Lists stored doc drift from the codegraph, one page per kind:
 | `dirty`    | A section whose cited code changed since it was written or acknowledged. Each row names the changed targets and the section's lines |
 | `broken`   | Stored references that resolve to nothing, grouped by doc          |
 | `unlinked` | Docs with no edge to any code                                      |
+| `undocumentedEnv` | [Env variables](#env-variables) the code reads and no doc or env sample names |
 
 | Parameter        | Effect                                                                     |
 | ---------------- | -------------------------------------------------------------------------- |
-| `kinds`          | Subset of `dirty`, `broken`, `unlinked`; default all three                 |
-| `pathPattern`    | Glob over the doc path                                                     |
+| `kinds`          | Subset of `dirty`, `broken`, `unlinked`, `undocumentedEnv`; default all four |
+| `pathPattern`    | Glob over the doc path; for `undocumentedEnv`, over the reading file       |
 | `includeArchive` | Include archive docs; default `false`                                      |
 | `limit`          | Rows per kind, 1–200; default 20                                           |
 | `offset`         | Rows to skip                                                               |
@@ -130,6 +177,16 @@ Lists stored doc drift from the codegraph, one page per kind:
 Each kind returns `{ rows, total, truncated }`. When `truncated` is true,
 `nextOffset` is the `offset` of the next page for that kind. Paging one kind
 does not require re-reading the others: pass `kinds` to fetch just the one.
+
+An `undocumentedEnv` row is `{ name, familyDocumented?, reads, readsTotal? }`,
+with up to three `reads` of `{ relPath, line, symbolId? }`. Rows whose family
+already has a documented member come first. `notBuilt: true` means the index
+predates env reads, not that everything is documented: rebuild with
+`tea-rags index-codebase --force-enrichments codegraph`. When coverage is
+partial, the page adds `coveredFiles` and `trackedFiles`.
+
+For env variables, a `broken` row has `kind: "env"`, and a `dirty` row's changed
+target has `kind: "env"`, an `envName` and `cause: "env variable read changed"`.
 
 A changed directory or surface target carries a `diff` of what moved since the
 section was stamped: `added`, `removed` and `changed` lists (file and
@@ -174,8 +231,9 @@ the prose, reindex, and the section is clean; no separate call is needed.
 ### Where drift shows up
 
 `tea-rags prime` prints a one-line summary when live docs have drift, for example
-`doc drift: 3 dirty sections, 2 broken refs in 4 docs — review_docs`. The
-counts exclude archive docs, and the line is absent when every count is zero.
+`doc drift: 3 dirty sections, 2 broken refs in 4 docs — review_docs`. It also
+appends `N undocumented env variables`. The counts exclude archive docs, and the
+line is absent when every count is zero.
 
 ## Ignoring docs
 

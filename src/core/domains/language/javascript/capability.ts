@@ -94,7 +94,10 @@ export const capability: LanguageCapability = {
   // Same walker 5, bd tea-rags-mcp-p1w1c: the shared ECMAScript field-access
   // pass publishes `fieldAccesses` (`cg_symbols_edges_field`) for JS classes.
   // Recompute: `--force-enrichments codegraph --languages javascript`.
-  versions: { chunking: 4, walker: 6, codegraphSchema: 2 },
+  // walker 7 (bd tea-rags-mcp-rgogz): the walk publishes `envVariableReads`; a
+  // walker-6 index holds no env read of a javascript file.
+  // Recompute: `--force-enrichments codegraph --languages javascript`.
+  versions: { chunking: 4, walker: 7, codegraphSchema: 2 },
   // Google JavaScript Style Guide — the same convention as TypeScript:
   // classes UpperCamelCase, functions / methods / parameters / locals /
   // properties lowerCamelCase, a module binding lowerCamelCase or

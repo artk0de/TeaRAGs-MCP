@@ -18,6 +18,8 @@ export interface StallGuardOptions {
   cwd: string;
   /** Kill the child after this long with NO stdout activity (ms). */
   stallTimeoutMs: number;
+  /** Non-zero exit codes that are an answer, not a failure (`git grep` exits 1 on no match). */
+  answerExitCodes?: readonly number[];
   /**
    * The child's base environment; absent → the parent's. Either way the git
    * child env contract is applied on top (bd tea-rags-mcp-s5kpv).
@@ -26,7 +28,7 @@ export interface StallGuardOptions {
 }
 
 export async function execWithStallGuard(command: string, args: string[], options: StallGuardOptions): Promise<string> {
-  const { cwd, stallTimeoutMs, env } = options;
+  const { cwd, stallTimeoutMs, env, answerExitCodes = [] } = options;
   return new Promise<string>((resolve, reject) => {
     // Every child of this guard is git: optional locks off (bd tea-rags-mcp-s5kpv).
     const child = spawn(command, args, { cwd, stdio: ["ignore", "pipe", "pipe"], env: buildGitChildProcessEnv(env) });
@@ -66,7 +68,7 @@ export async function execWithStallGuard(command: string, args: string[], option
         );
         return;
       }
-      if (code !== 0) {
+      if (code !== 0 && !(code !== null && answerExitCodes.includes(code))) {
         const stderr = Buffer.concat(stderrChunks).toString("utf8").trim();
         reject(
           new Error(
