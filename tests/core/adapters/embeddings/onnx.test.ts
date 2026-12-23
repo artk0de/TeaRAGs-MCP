@@ -726,4 +726,34 @@ describe("OnnxEmbeddings (raw server edge cases)", () => {
 
     await provider.terminate();
   });
+
+  it("should keep a daemon message intact when a multi-byte character is cut between two socket chunks", async () => {
+    server = createServer((socket) => {
+      let buf = "";
+      socket.on("data", (data) => {
+        buf += data.toString();
+        const lines = buf.split("\n");
+        buf = lines.pop() ?? "";
+        for (const line of lines) {
+          const msg = JSON.parse(line);
+          if (msg.type === "connect") {
+            socket.write(`${JSON.stringify({ type: "connected", model: msg.model, clients: 1 })}\n`);
+          } else if (msg.type === "embed") {
+            const frame = Buffer.from(`${JSON.stringify({ type: "error", id: msg.id, message: "нет памяти" })}\n`);
+            const insideFirstLetter = frame.indexOf(Buffer.from("н")) + 1;
+            socket.write(frame.subarray(0, insideFirstLetter));
+            setTimeout(() => socket.write(frame.subarray(insideFirstLetter)), 50);
+          }
+        }
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(rawSocketPath, resolve));
+
+    const provider = new OnnxEmbeddings("test-model", 3, undefined, "cpu", rawSocketPath);
+
+    const failure = await provider.embed("test").catch((error: unknown) => error);
+    await provider.terminate();
+
+    expect(failure).toMatchObject({ message: expect.stringContaining("нет памяти") });
+  });
 });

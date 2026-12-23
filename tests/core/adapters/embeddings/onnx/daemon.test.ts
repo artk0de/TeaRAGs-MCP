@@ -255,6 +255,39 @@ describe("OnnxDaemon", () => {
     await client.close();
   });
 
+  it("should hand the worker a text whose multi-byte character was cut between two socket chunks", async () => {
+    const embedded: string[] = [];
+    class RecordingWorker extends MockWorker {
+      override postMessage(msg: WorkerRequest): void {
+        if (msg.type === "embed") embedded.push(...msg.texts);
+        super.postMessage(msg);
+      }
+    }
+    daemon = new OnnxDaemon({
+      socketPath,
+      pidFile,
+      idleTimeoutMs: 30_000,
+      heartbeatTimeoutMs: 45_000,
+      workerFactory: () => new RecordingWorker(),
+    });
+    await daemon.start();
+
+    const client = createPersistentClient(socketPath);
+    client.send({ type: "connect", model: "test-model", device: "cpu" });
+    await client.waitForResponse();
+
+    const frame = Buffer.from(serialize({ type: "embed", id: 1, texts: ["привет"] }));
+    const insideFirstLetter = frame.indexOf(Buffer.from("п")) + 1;
+    client.socket.write(frame.subarray(0, insideFirstLetter));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    client.socket.write(frame.subarray(insideFirstLetter));
+    await client.waitForResponse();
+
+    expect(embedded).toEqual(["привет"]);
+
+    await client.close();
+  });
+
   it("should reject connect with mismatched model", async () => {
     daemon = new OnnxDaemon({
       socketPath,

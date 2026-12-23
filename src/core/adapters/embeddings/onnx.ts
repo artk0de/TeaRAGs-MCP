@@ -224,7 +224,7 @@ export class OnnxEmbeddings implements EmbeddingProvider {
     });
 
     socket.on("data", (data) => {
-      splitter.feed(data.toString());
+      splitter.feed(data);
     });
 
     // Once TCP connection is established, send connect message
