@@ -138,11 +138,8 @@ export class FileOutlineStrategy extends BaseExploreStrategy {
 
     // Chunk floor (bd tea-rags-mcp-xi2r9.3): a changed file is outlined from the
     // tree, a deleted one comes back empty — never the index's stale version.
-    const scrolled = await this.substituteFromWorkingTree(
-      await this.qdrant.scrollFiltered(ctx.collectionName, { must }, FILE_SCROLL_LIMIT),
-      ctx,
-      (row) => this.matchesOutlineScroll(row),
-    );
+    const indexed = await this.qdrant.scrollFiltered(ctx.collectionName, { must }, FILE_SCROLL_LIMIT);
+    const scrolled = await this.substituteFromWorkingTree(indexed, ctx, (row) => this.matchesOutlineScroll(row));
 
     // Second gate on the same invariant: `CodeChunkGrouper.groupFile` labels the
     // merged outline with the FIRST chunk's path, so a single foreign chunk
@@ -153,7 +150,13 @@ export class FileOutlineStrategy extends BaseExploreStrategy {
     if (chunks.length === 0) return this.outlineDirectory(ctx);
 
     const isDoc = chunks.some((c) => c.payload.isDocumentation);
-    if (isDoc) return [DocChunkGrouper.group(chunks)];
+    if (isDoc) {
+      const toc = DocChunkGrouper.group(chunks);
+      // A recipe is read whole (epic tea-rags-mcp-hyp8y): find_recipe lists rules by one line and the agent
+      // opens the chosen one here. The index row says so — a row chunked from the tree carries no recipe payload.
+      const isRecipe = indexed.some((c) => c.payload.recipe !== undefined);
+      return [isRecipe && !ctx.metaOnly ? await this.fullTextOrOutline(toc, ctx) : toc];
+    }
     // Member lines carry declared visibility (bd tea-rags-mcp-sqqkz); metaOnly
     // strips the outline text, so there is nothing to decorate.
     const outline = await renderWithDeclaredVisibility(
