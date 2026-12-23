@@ -10,6 +10,8 @@ tags: [qdrant, status]
 strength: must
 paths:
   - "src/core/domains/**"
+  - "src/core/adapters/qdrant/**"
+  - "src/cli/**"
   - "src/core/api/internal/**"
 ---
 

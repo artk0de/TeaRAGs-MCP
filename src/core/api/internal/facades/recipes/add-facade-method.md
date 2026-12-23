@@ -10,8 +10,7 @@ what:
 tags: [facade, layering]
 strength: should
 paths:
-  - "src/core/api/internal/facades/explore-facade.ts"
-  - "src/core/api/internal/facades/ingest-facade.ts"
+  - "src/core/api/internal/facades/**"
   - "src/core/api/internal/ops/**"
 ---
 

@@ -13,6 +13,7 @@ tags: [filter, tests, search]
 strength: must
 paths:
   - "src/core/domains/trajectory/**"
+  - "src/core/domains/explore/**"
   - "src/core/api/internal/**"
 ---
 

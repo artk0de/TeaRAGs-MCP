@@ -15,6 +15,7 @@ strength: must
 paths:
   - "src/core/api/**"
   - "src/bootstrap/**"
+  - "src/cli/**"
   - "src/core/domains/ingest/pipeline/**"
   - "src/core/domains/maintenance/**"
 ---
