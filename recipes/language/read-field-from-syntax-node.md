@@ -3,6 +3,8 @@ when:
   - extract a type or a name from a syntax node of a new grammar
   - extraction works in unit tests but produces nothing on a real index
   - upgrade a tree-sitter grammar package
+  - extract parameter or return types of functions from the parse tree
+  - a field lookup on a syntax node returns null only during real indexing
 what:
   Test every new node read on the materialized tree the pipeline walks, and read
   by position when the grammar loses the field name there

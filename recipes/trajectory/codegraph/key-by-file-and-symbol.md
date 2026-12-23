@@ -3,6 +3,9 @@ when:
   - group or join call edges per method
   - two functions with the same name in different files show the same fan-in
   - a small main function ranks among the most connected ones
+  - query the most called functions from the call graph with SQL
+  - every script's main function reports hundreds of callers, though there are
+    many mains
 what:
   Identify a method by file and symbol id together, with fileScopedSymbolKey in
   code and rel_path plus symbol_id in SQL, never by the symbol id alone

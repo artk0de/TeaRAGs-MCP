@@ -3,6 +3,8 @@ when:
   - leave a file out of the index on purpose because of its content
   - a file that failed once is never indexed again
   - handle an error while one file is read, parsed or stored
+  - stop indexing files detected as minified bundles or mostly base64 data
+  - a file is missing from search and neither status nor logs say why
 what:
   Record every file that ends without chunks (recordDeterministicSkip for a
   verdict on its content, SourceFileIngestor#recordFailure for an error), never

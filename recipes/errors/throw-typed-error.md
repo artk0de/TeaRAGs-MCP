@@ -3,6 +3,8 @@ when:
   - report a failure to the caller from core code
   - raise an exception when an external service or a user input is wrong
   - signal that a request cannot be served
+  - users see an unknown error code and no hint when a file is missing
+  - clients get a generic something went wrong message without a code or hint
 what:
   Throw a concrete class of the TeaRagsError hierarchy, never a plain Error; put
   the raw error in cause

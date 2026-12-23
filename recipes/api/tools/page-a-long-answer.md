@@ -3,6 +3,8 @@ when:
   - return a long list from a tool that has limit and offset
   - an agent stops reading because the answer says it is complete
   - a tool answer is too large for the client
+  - let the agent fetch a list of thousands of rows over several calls
+  - asking for the next page returns nothing although rows were cut for size
 what:
   Pass a ResponseRowsPolicy with offsetContinuation and offsetPageMarker to
   deps.register, never cut rows in the handler or set truncated from limit alone

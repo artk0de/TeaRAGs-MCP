@@ -3,6 +3,8 @@ when:
   - only one process on the machine may do this at a time
   - two servers start at once and both try to create the same thing
   - after a crash every later run believes that another one is still working
+  - let only one of several CLI sessions download the model at a time
+  - two terminals started together each spawn their own server
 what:
   Take an exclusive lock file with the holder's pid in it, using DaemonLock, and
   take over a lock whose holder is dead; never use a plain existence check

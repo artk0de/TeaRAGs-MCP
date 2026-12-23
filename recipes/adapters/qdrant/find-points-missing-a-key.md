@@ -3,6 +3,9 @@ when:
   - count the points that do not have some payload field yet
   - find what is left to process by the absence of a value
   - the number of unprocessed points stays above zero although all are done
+  - backfill a new payload field onto every stored point that lacks it
+  - backfill finished, yet thousands of chunks still come back as lacking the
+    field
 what:
   Decide by counting the points that HAVE the key; use is_empty or must_not only
   to pick candidates, then check the live payload of each before writing

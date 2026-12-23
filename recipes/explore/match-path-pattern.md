@@ -3,6 +3,8 @@ when:
   - a search limited to one file returns chunks of its neighbours
   - a negated path glob is ignored
   - restrict a new query to the files a glob names
+  - a glob meant for one folder also returns files from deeply nested folders
+  - a new listing query must honour the user's file location glob exactly
 what:
   Treat the Qdrant path condition as a superset and narrow it with
   fetchPathPatternMatches or compilePathPatternMatcher, never trust the

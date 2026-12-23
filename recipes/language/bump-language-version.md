@@ -4,6 +4,9 @@ when:
   - the version pin test is red after editing only a comment in a language
     directory
   - existing users should be told to reindex after a parser change
+  - improve how a language splits classes or links calls, so existing users get
+    it
+  - a resolver fix is merged but existing indexes still show the old edges
 what:
   Bump the version axis whose output moved, chunking or walker, then run npm run
   pin:lang-versions in the same commit; for identical output only re-pin and say

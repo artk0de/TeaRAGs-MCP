@@ -3,6 +3,8 @@ when:
   - give a worker thread or a child process something it needs
   - code works in the main thread and fails or behaves differently in the pool
   - a global flag or a registry set at startup is empty inside a worker
+  - make the background parsing process respect a new user option
+  - a debug flag set in the main thread has no effect in the pool
 what:
   Put plain cloneable data into the worker's init payload or request and rebuild
   live objects inside; module state set in the parent never reaches a worker

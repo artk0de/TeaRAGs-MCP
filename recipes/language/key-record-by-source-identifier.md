@@ -4,6 +4,9 @@ when:
     source code
   - indexing crashes with push is not a function on one particular file
   - merge per-name maps from several extracted files
+  - collect return types per method name into an object that gets serialized
+    later
+  - a file drops out of the graph because it has a method called toString
 what:
   Create such an object with createIdentifierRecord and read it with
   identifierEntry; never use a plain {} for names that come from source code

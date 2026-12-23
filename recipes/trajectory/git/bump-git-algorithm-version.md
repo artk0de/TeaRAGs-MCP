@@ -3,6 +3,9 @@ when:
   - change how commit counts, authors or churn are computed
   - fix a wrong value in the stored commit statistics
   - existing indexes keep old numbers after a metric was corrected
+  - fix how merges or bug-fix commits are detected, for existing users too
+  - old and newly edited files carry churn computed by different formulas after
+    upgrading
 what:
   Raise GIT_TRAJECTORY_ALGORITHM_VERSION once per release when the same history
   now writes different git.* values

@@ -3,6 +3,8 @@ when:
   - add a named ranking for search results
   - a new ranking returns the same order as plain similarity
   - offer an existing ranking in one more search tool
+  - add a new rerank mode that agents can pick for code review
+  - results with my preset are ordered exactly like plain search, with no error
 what:
   List "semantic_search" in the preset's tools and use exact derived signal
   names as weight keys; a miss on either ranks by similarity without an error

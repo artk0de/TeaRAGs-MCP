@@ -3,6 +3,8 @@ when:
   - attribute a commit to the functions it touched
   - a method nobody edited shows commits of its neighbour
   - map diff hunks to line ranges
+  - work out which functions a given commit modified from its patch
+  - short methods next to a frequently edited one inherit its churn
 what:
   Diff with context 0 and test overlap with changedRowsInRange, never use the
   hunk span of a default diff

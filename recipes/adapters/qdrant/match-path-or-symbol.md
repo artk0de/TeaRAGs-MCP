@@ -4,6 +4,7 @@ when:
   - select or delete the points that belong to a list of files
   - look up chunks by an exact symbol name
   - a filter by file path takes seconds on a big collection
+  - looking up one method by its id takes seconds on a large collection
 what:
   Build exact conditions on relativePath and symbolId with
   exactMatchOnTextIndexed or anyOfOnTextIndexed, never with a bare match.value

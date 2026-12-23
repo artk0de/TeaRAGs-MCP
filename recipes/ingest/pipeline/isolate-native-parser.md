@@ -3,6 +3,8 @@ when:
   - parse source files in parallel
   - the same file gives a different tree or call count from run to run
   - speed up chunking by adding workers
+  - parse many files at the same time on all cores to chunk faster
+  - node crashes with a segfault at random when we parse in threads
 what:
   Run tree-sitter parsing in forked processes through ProcessTransport, never in
   several worker_threads of one process

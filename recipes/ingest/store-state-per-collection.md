@@ -3,6 +3,9 @@ when:
   - save a small file with facts about a project between index runs
   - a file written during indexing is gone when the run ends
   - after an index was cleared, the new one starts with old state
+  - remember between runs which files of a project timed out in the parser
+  - after clearing the index, an old cached summary shows up for the fresh
+    project
 what:
   Write it as `<collection>.<name>.json` beside the snapshot directory, never
   inside it, and drop it in StatusModule#clearIndex and on a forced rebuild

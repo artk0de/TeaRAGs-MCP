@@ -3,6 +3,8 @@ when:
   - add a normalized value that rankings can weigh
   - a ranking factor is always zero or always at its maximum
   - combine the file's and the chunk's number into one score
+  - write a ranking factor mixing fan-in of a function with its commit count
+  - my derived score is scaled the same on every repo, whatever the data is
 what:
   List every payload field the extractor reads in sources with its file. or
   chunk. prefix, never a bare field name

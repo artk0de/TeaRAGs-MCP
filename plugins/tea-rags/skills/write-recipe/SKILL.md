@@ -39,7 +39,9 @@ Every tea-rags call: `project=<alias>` + `path=<your working directory>`.
 - Two competing helpers → show both, ask which is canonical. Never pick alone.
 - Keep tags seen: `recipes.tags` on `find_symbol` answers.
 
-Revising → `find_symbol(relativePath: <recipe file>)` too.
+Revising → `find_symbol(relativePath: <recipe file>)` too. Small edit, one
+observed failure behind it (rule not found / not picked / not followed); never
+rewrite the whole file.
 
 ## Step 2 — Draft, outside the tree
 
@@ -48,8 +50,12 @@ Write to `<new temp dir>/recipes/<slug>.md`:
 ```markdown
 ---
 when:
-  - <situation in words of a task, before the solution is known>
-what: <the rule in one sentence, naming the helper>
+  - <change to make, in words of a task, before the solution is known>
+  - <the same change, other words>
+  - <trouble seen when the rule is broken>
+  - <another trouble, everyday words>
+  - <one more wording of either kind>
+what: <the rule in one sentence, naming the helper; the main thing not to do>
 triggers:
   - "<code literal whose appearance in a diff suggests the recipe>"
 check: "<code literal proving it was followed>"
@@ -64,8 +70,16 @@ paths:
 <steps, helper + import path, example from Step 1, don'ts, how to verify>
 ```
 
-- `when` 1–5 lines, each another wording of the SAME situation; helper name
-  belongs in `what`, not here.
+- `when` = 5 lines (format allows 1–5), each another wording of the SAME
+  situation: ≥ 2 changes to make, ≥ 2 troubles seen. Real ticket / chat wording
+  first, invented last. Helper name belongs in `what`, not here. Line fits a
+  neighbour rule equally well → reword or drop it.
+- `what` = the line an agent picks by, among ~10 rules of the same area: must
+  tell THIS rule from its neighbours without the body.
+- Body: rule, ONE example, don'ts, one-sentence why, how to verify. Shorter
+  wins; most fit in 40 lines.
+- Rule needs something that may be missing (no tests, no helper in that
+  language) → say what to do then, in one line.
 - `triggers` literals ≥ 3 chars, taken from real code; `check` only with
   `triggers`. No honest literal → drop both.
 - `strength: must` = breaking it is a defect; else `should` (default).
@@ -90,6 +104,8 @@ twin may sit in another area):
 | ------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | `confident`, another recipe                 | revise THAT recipe: discard draft, copy its file into the temp dir, merge the rule, back to Step 3 |
 | `possible`                                  | compare its `what`: same rule → as `confident`; else keep the draft                                |
+| two rules, one situation, both needed       | merge into ONE file with one joint example; "X beats Y" notes do not work                          |
+| two rules, near situations                  | keep both; each `what` names its own side of the boundary                                          |
 | the recipe being revised                    | expected                                                                                           |
 | `none`                                      | keep; `tags` in the answer → prefer them over a new synonym, tags changed → Step 3 again           |
 | `reason: noRecipeCollections` / tool absent | read `what` of files already under `recipes/` by hand; same rule → revise it                       |
@@ -107,8 +123,15 @@ twin may sit in another area):
    or linked worktree → no index; print
    `recipe written, not indexed — index after merge`.
 4. Result lists rejected files → yours among them → Step 3.
+5. Indexed → probe with words NOT in the file: 2 tasks the rule governs, 1 near
+   task it does not →
+   `find_recipe(intent: <task>, relativePath: <file of the area>)` each. Print
+   `PROBE <task> → listed: <yes | no>, I would pick: <this | other | none>`.
+   Governed task not listed or another picked → fix `when` / `what`; near task
+   picks this → narrow `what`. Then index again.
 
-Report: path, `what`, area, new or revised, indexed or not.
+Report: path, `what`, area, new or revised, indexed or not, the three `PROBE`
+lines (not indexed → `PROBE owed after merge`).
 
 ## Do NOT
 
@@ -116,4 +139,7 @@ Report: path, `what`, area, new or revised, indexed or not.
 - Add a second recipe beside a `confident` hit, "slightly different" included.
 - Put two situations in one file, or a changelog / README under `recipes/`
   (parsed as a recipe, rejected).
+- Give one recipe more `when` lines than its neighbours: best line scores, so it
+  wins on count, not fit. Neighbours still at three → print
+  `neighbours at <n> lines — raise them all to 5`, raise only when asked.
 - Hand-edit `.tea-rags/collections.yml`.

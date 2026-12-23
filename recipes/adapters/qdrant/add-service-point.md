@@ -3,6 +3,9 @@ when:
   - keep some metadata of a collection inside the collection itself
   - store a marker point that is not a chunk of code
   - count or read back only the real chunks of a collection
+  - a new metadata record shows up as a search hit with no content
+  - search on a tiny project returns our internal bookkeeping entry among
+    results
 what:
   Give a non-chunk point a _type listed in SERVICE_POINT_TYPES and a zero vector
   as wide as the collection; exclude it with servicePointExclusions, never by id

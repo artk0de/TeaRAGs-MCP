@@ -4,6 +4,9 @@ when:
   - a run ends as degraded although every point turns out to be stamped a minute
     later
   - decide the final status of a run from what the database holds
+  - verify at the end of enrichment that every chunk got its data
+  - index reports chunks without signals, a minute later the same check finds
+    none
 what:
   Drain queued writes with EnrichmentMarkerStore#awaitQueuedPayloadWrites before
   the read and decide nothing when it answers timedOut

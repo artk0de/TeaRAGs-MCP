@@ -3,6 +3,9 @@ when:
   - add a counter, a map or a timer to the enrichment phase
   - the duration or the count of a run includes numbers of earlier runs
   - two index runs overlap and one reports the other's results
+  - collect or count something during enrichment and print it when the run ends
+  - two projects indexing at once see each other's counters in the enrichment
+    summary
 what:
   Keep mutable run data in the RunState that
   EnrichmentCoordinator#createRunState allocates and reach it by the run handle,

@@ -3,6 +3,8 @@ when:
   - declare the output schema of a tool
   - a client rejects a tool answer that looks fine
   - change the fields a search result carries
+  - describe the response shape of a tool so that clients can validate it
+  - client says structured content does not match although all unit tests pass
 what:
   Mirror the contract type the tool returns and test the schema by parsing a
   real result, never a fixture written in the shape you expect

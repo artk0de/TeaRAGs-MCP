@@ -3,6 +3,8 @@ when:
   - add a table or a column to the code graph database
   - a new SQL migration passes in tests and does nothing in production
   - write a schema change for DuckDB
+  - create a new table in DuckDB for data the call graph collects
+  - '"table does not exist" in production although tests see the new table'
 what:
   Write the migration as a .ts string, register it in DATABASE_MIGRATIONS and
   generate its .sql twin with npm run gen:migration-sql, never write the .sql by

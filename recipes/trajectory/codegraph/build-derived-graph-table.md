@@ -4,6 +4,9 @@ when:
     changed together
   - the enrichment worker runs out of memory at the end of a run
   - add data that lives only in the graph database and not on search points
+  - precompute which tests or files relate to each other once the graph is ready
+  - memory peaks at the end of indexing when extra statistics run over
+    everything
 what:
   Build it in a CodegraphCollectionCompletionHook, which runs after the worker
   has released its memory; add neither work to finalizeSignals nor an enrichment

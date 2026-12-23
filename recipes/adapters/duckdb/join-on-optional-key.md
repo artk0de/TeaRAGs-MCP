@@ -3,6 +3,8 @@ when:
   - join two graph tables only for some rows of the left one
   - a query over the graph takes seconds although both tables are moderate
   - add one more condition to a LEFT JOIN
+  - attach target details to graph rows of one kind only, keeping the others
+  - the plan of a graph outer join shows a nested loop on a large repository
 what:
   Fold a condition on the left table into the join key with CASE WHEN; never put
   it into ON as a separate predicate

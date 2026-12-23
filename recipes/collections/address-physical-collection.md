@@ -3,6 +3,10 @@ when:
   - open the graph database of a project
   - the graph is empty although indexing has just succeeded
   - pass a collection name on to storage or to a worker
+  - graph queries return nothing after a forced reindex although search still
+    works
+  - a function takes a collection name and writes to the old version during a
+    rebuild
 what:
   Resolve the alias once with resolvePhysicalCollection and pass the
   PhysicalCollectionName on; never cast a string to it or hand the alias to

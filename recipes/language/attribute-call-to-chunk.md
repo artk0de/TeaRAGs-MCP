@@ -3,6 +3,9 @@ when:
   - decide which method a call inside nested classes or functions belongs to
   - a class appears as a caller next to its own method for the same call
   - callers of a function are counted twice
+  - a new language walker has to pick the caller when functions are nested
+  - an outer function or class shows all the callees of everything nested inside
+    it
 what:
   Give each call to the innermost definition with assignCallsToInnermostChunks;
   never collect every definition whose lines contain the call

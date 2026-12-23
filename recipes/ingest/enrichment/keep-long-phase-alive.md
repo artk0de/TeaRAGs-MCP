@@ -4,6 +4,8 @@ when:
     anything
   - status says the run is stalled while it is still computing
   - wait for a slow external process during enrichment
+  - a big repository run is flagged as stalled while only crunching in memory
+  - add a slow final analysis to enrichment that writes nothing until the end
 what:
   Keep the run's heartbeat going during a silent step, as
   CompletionRunner#keptAlive does; the applier's onApply covers only steps that

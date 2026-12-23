@@ -3,6 +3,8 @@ when:
   - add a graph table that stores a file path or a method
   - callers or callees list a method that was deleted weeks ago
   - code is renamed or starts to be ignored and its old data remains
+  - store per-symbol or per-file facts in a new graph database table
+  - deleted functions still show among callees until a full rebuild
 what:
   Give a new cg_* table a delete path for each way its source can vanish -
   symbol removed, file removed, file newly excluded - and pass an empty list for

@@ -3,6 +3,8 @@ when:
   - write a script that measures or replays what the indexer does
   - an offline measurement disagrees with a real index run
   - a benchmark needs the same pipeline as the product
+  - write a benchmark script for the chunking or call resolution step
+  - the script reports a higher resolution rate than a real index does
 what:
   Build the measured part with the factory production uses, imported from src/,
   never from a copy of its list of steps in the script

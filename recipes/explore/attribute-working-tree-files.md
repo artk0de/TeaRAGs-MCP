@@ -3,6 +3,9 @@ when:
   - serve edited or untracked files in answers from the index
   - the same match is reported once per collection of a project
   - read the checkout on disk for a project split into several collections
+  - a docs-only collection reports changed source files that it does not even
+    contain
+  - count locally modified files per project part in the index status
 what:
   Filter files read from the checkout by the collection's collectionRoute before
   counting or returning them, never give every changed file to every collection

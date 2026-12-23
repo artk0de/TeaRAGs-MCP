@@ -3,6 +3,8 @@ when:
   - keep test code out of search results or rankings
   - fixtures and test helpers rank as production code
   - decide from a stored chunk whether it is a test
+  - hide specs from a report of dead or most changed code
+  - a condition keeping only non-test code now returns an empty page
 what:
   Use TEST_EXCLUSION_FILTER_CONDITIONS or an isTest must_not preset condition,
   never match isTest = false or list path globs

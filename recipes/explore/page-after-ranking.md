@@ -3,6 +3,8 @@ when:
   - add a new kind of search with limit and offset
   - page two of a reranked search repeats or skips results
   - fetch the next page of ranked chunks from the vector database
+  - page two starts with items that score higher than some on page one
+  - a new search kind must return results 21 to 40 under any ranking
 what:
   Slice offset and limit in postProcess after reranking, never send offset to
   Qdrant from a search strategy

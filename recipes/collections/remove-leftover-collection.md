@@ -3,6 +3,9 @@ when:
   - delete or report indexes that no project uses any more
   - clean up old versions of a collection after a rebuild
   - an index run in another session lost its half-built collection
+  - a cleanup command deleted an index that another terminal was still
+    rebuilding
+  - drop the outdated version after a rebuild and leave the project itself alone
 what:
   Ask isCollectionBuildInFlight before calling a collection abandoned, and
   remove an old generation of a live project with purgeGeneration, never with

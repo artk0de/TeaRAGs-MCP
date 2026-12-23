@@ -3,6 +3,8 @@ when:
   - count how many people changed a file
   - one person appears as two contributors
   - group commits by who made them
+  - add a metric of distinct contributors per function or directory
+  - a file shows two owners although one developer committed from two machines
 what:
   Key authors with authorIdentityKey or tallyAuthors from git/history, never by
   the author name

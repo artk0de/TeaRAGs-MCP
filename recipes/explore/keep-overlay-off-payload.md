@@ -3,6 +3,8 @@ when:
   - show severity labels in an answer that carries no code
   - trim the metadata returned with each search hit
   - a stored number arrives as an object with value and label
+  - attach low or high wording to the git numbers returned with each hit
+  - asked for one field in the output, got an object instead of the number
 what:
   Carry labels on rankingOverlay beside the payload and return payload values
   raw, never merge the overlay into git or codegraph fields

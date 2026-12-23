@@ -3,6 +3,9 @@ when:
   - read or write points of a vector collection from a domain class
   - give a class access to the vector database
   - pass the database client into a new collaborator
+  - a unit test builds a huge fake database client to call one method
+  - mocking the vector database for a small class takes dozens of stubbed
+    methods
 what:
   Type the dependency as Pick<> of a role interface from
   adapters/qdrant/ports.ts, never as QdrantManager

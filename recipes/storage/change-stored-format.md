@@ -3,6 +3,8 @@ when:
   - add a field to something already saved on disk or in the database
   - rename or drop a payload key of existing points
   - change the shape of a snapshot, a cache file or a table
+  - rename a field in what we save with each indexed chunk
+  - after upgrading, people's old indexes break unless rebuilt from scratch
 what:
   Ship a migration in the matching pipeline together with the format change;
   asking users to reindex is not one

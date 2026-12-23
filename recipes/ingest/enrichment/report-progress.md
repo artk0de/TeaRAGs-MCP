@@ -3,6 +3,8 @@ when:
   - show how far an index run has got
   - the progress bar jumps, passes 100 percent or shows zero of zero
   - add a progress bar for a new indexing phase
+  - show how far enrichment has got while updating only a few files
+  - progress goes far above 100 percent and then resets during chunk enrichment
 what:
   Report a cumulative value against the total this run will really process, both
   in one unit (files for file level, chunks for chunk level)

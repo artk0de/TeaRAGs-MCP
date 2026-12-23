@@ -3,6 +3,9 @@ when:
   - find the file that an import statement refers to
   - the graph has edges to files that do not exist in the project
   - a package import is taken for a project file or the other way round
+  - support path aliases or package imports so file dependencies point to the
+    right source
+  - a library import named like a local folder creates a bogus file dependency
 what:
   Answer through the language's ImportFileMapper with project, external or
   unknown, and check files in the symbol table instead of on disk

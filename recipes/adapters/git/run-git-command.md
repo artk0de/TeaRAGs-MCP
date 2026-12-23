@@ -3,6 +3,8 @@ when:
   - call git and read its output
   - a git command on a large repository is killed by its timeout
   - the user cannot commit because index.lock is left behind
+  - get the list of tags or branches that contain a commit
+  - child git processes keep running after the server has stopped
 what:
   Run git through execFileAsync or execWithStallGuard with
   resolveGitExecutable(), never spawn "git" directly or limit the total time of

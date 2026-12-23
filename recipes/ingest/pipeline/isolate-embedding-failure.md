@@ -3,6 +3,9 @@ when:
   - one text is too long for the embedding model and the whole batch fails
   - handle an error returned for a batch of texts
   - filter out chunks the model would refuse
+  - a single bad chunk makes Ollama answer 400 and the whole batch is lost
+  - indexing aborts with input length exceeds context length, can we just cap
+    the text
 what:
   Let classifyEmbeddingQuarantinable judge the error and bisect the batch with
   isolateEmbeddingFailures; never add a character limit or resend texts one by

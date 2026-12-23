@@ -3,6 +3,8 @@ when:
   - a signal in the results shows a bare number and no word next to it
   - test files get a severity label computed from production code
   - pick percentile bands for a language with few chunks
+  - label metric values for a language that has very few files in the project
+  - a config file is marked extreme churn by thresholds taken from source code
 what:
   Leave the bare number when the point's own language and scope have no stats,
   never fall back to global or source-scope percentiles

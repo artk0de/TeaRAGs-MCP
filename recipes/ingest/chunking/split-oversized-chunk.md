@@ -3,6 +3,8 @@ when:
   - a function is too long for one chunk
   - half of a long method comes back without its class or its signature
   - split long content into several chunks
+  - a huge function or switch statement gets truncated when it is embedded
+  - make sure a whole object emitted by a chunking hook fits the model
 what:
   Leave the cut to AstSymbolSplitter or enforceMaxChunkSize and size hook output
   with bodyChunkContentBudget, never compare with maxChunkSize or number the

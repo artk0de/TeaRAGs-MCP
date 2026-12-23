@@ -3,6 +3,8 @@ when:
   - add a field to the JSON output of a command
   - a script reads a run as successful although part of it was never checked
   - report the outcome of work that continues in the background
+  - our CI script thinks everything passed although no results were ever checked
+  - a section vanishes from the status output and consumers take that as healthy
 what:
   Emit the outcome key in every run and say explicitly that nothing was
   measured, never leave the key out or answer with an empty list of failures

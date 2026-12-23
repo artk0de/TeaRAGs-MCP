@@ -3,6 +3,10 @@ when:
   - calls of a gem or a library macro are counted as unresolved
   - make the code graph understand methods that a framework generates
   - names of one framework affect projects that do not use it
+  - teach the code graph the methods that a concern or decorator of a library
+    defines
+  - calls like perform_async count as unresolved because we know nothing about
+    that library
 what:
   Describe the framework as data in one vocabulary module gated by activatedBy
   and register it in the language's list; never add its names to a condition in

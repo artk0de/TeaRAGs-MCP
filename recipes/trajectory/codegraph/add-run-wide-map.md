@@ -3,6 +3,10 @@ when:
   - resolution needs a fact declared in another file of the project
   - calls resolve right after a full run and wrong after a small incremental one
   - pass a new kind of extracted data from the first pass to the resolvers
+  - a language resolver needs every declaration of one kind from the whole
+    project
+  - full index links calls right, incremental update loses facts from files not
+    parsed
 what:
   Register a new run-wide map in RUN_GLOBAL_MAP_PERSISTENCE, split it by
   language family when its key is a bare name, and hand it to resolvers through

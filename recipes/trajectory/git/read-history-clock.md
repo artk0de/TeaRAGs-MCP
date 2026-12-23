@@ -3,6 +3,8 @@ when:
   - compute a date window for reading commits
   - an index of an old snapshot reports everything as dormant
   - pass the current time into scoring or commit statistics
+  - count commits of the last thirty or ninety days in a git reader
+  - on an old benchmark checkout nothing counts as changed in the last month
 what:
   Take now from the history anchor (historyWindowSince, historyNowSec,
   historyClockRerankOption), never from Date.now()

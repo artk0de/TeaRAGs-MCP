@@ -3,6 +3,9 @@ when:
   - make a signal source skip some files, such as generated or very large ones
   - the same chunks are reported as not enriched on every run
   - change which files get history or graph signals
+  - stop computing git history or graph signals for auto-generated or vendored
+    files
+  - each incremental run re-enriches the same points that we ignore on purpose
 what:
   Decide in the provider's shouldEnrich and record the decline as skippedAs
   through enrichmentSkipReason and applySkipStamps; never skip a point silently

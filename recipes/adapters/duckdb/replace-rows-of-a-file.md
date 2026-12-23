@@ -3,6 +3,9 @@ when:
   - save the new rows of a file that was indexed before
   - update the graph after one source file changed
   - the graph database process dies with a duplicate key error
+  - indexing a changed file again fails with a duplicate primary key on commit
+  - persist what a re-parsed file contains into the graph, replacing what it
+    held
 what:
   Write the difference with applyScopedRowDiff, or replaceFileScopedRows for a
   table without a key; never DELETE the file's rows and INSERT them again

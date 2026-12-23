@@ -4,6 +4,9 @@ when:
   - a call on a library object is linked to an unrelated class of the project
   - only one method in the whole project has this name, is that enough to link
     the call
+  - improve call resolution recall for obj.save() when the type of obj is
+    unknown
+  - callers of our get or save method include hundreds of plain library calls
 what:
   Return no edge when nothing proves the receiver's type; never link a call with
   a receiver on the strength of a matching method name alone

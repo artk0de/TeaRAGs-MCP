@@ -3,6 +3,8 @@ when:
   - write a test that proves something is fast or runs in batches
   - a performance test fails only when the machine is busy
   - assert how long an operation waited
+  - add a regression test proving inserts are now batched
+  - a test on elapsed seconds goes red on loaded CI runners
 what:
   Assert a count of calls or an injected clock and keep throughput numbers in
   benchmarks/, never compare elapsed wall time in the test suite

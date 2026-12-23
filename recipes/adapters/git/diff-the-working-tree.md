@@ -3,6 +3,8 @@ when:
   - find out which files the user changed and has not committed
   - compare the files on disk with a commit
   - list the added lines of an uncommitted edit
+  - brand new files are missing from the patch of uncommitted changes we show
+  - users hit index.lock on their own commit while we diff their changes
 what:
   Run git diff against the working tree through execWorktreeDiffOnScratchIndex,
   never on the user's own index

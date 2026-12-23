@@ -3,6 +3,10 @@ when:
   - run a command with the settings a project was last indexed with
   - a project indexes slowly because of limits saved on another machine
   - restore the environment stored for a registered project
+  - indexing a registered project picks up my shell's chunk size instead of its
+    own
+  - a new command for any registered project must behave as that project was
+    configured
 what:
   Replay a stored project environment through replayableRegistryEnv and the
   resolver around it, never apply entry.env to the process as it is

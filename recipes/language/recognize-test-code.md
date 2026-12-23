@@ -3,6 +3,9 @@ when:
   - tell test code from production code that shares its file
   - helpers used only by tests show up in the production call graph
   - support the test framework or test file naming of a language
+  - treat in-file test blocks as tests in search, chunks and the call graph
+  - spec helper files show up as production code in ranking and dead-code
+    results
 what:
   Put the decision in the language's inline-tests.ts for a node and
   test-files.ts for a path, and let the chunker, the filter and the walker read

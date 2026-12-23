@@ -3,6 +3,9 @@ when:
   - add a new environment variable that changes how a project is indexed
   - a configuration option works from the shell but is lost in later runs
   - rename an environment key and keep the old spelling working
+  - make a hardcoded limit such as the parser process count configurable through
+    env
+  - a new variable works on the first index but later runs forget it
 what:
   Declare the key in the REGISTRY_ENV_GROUP_TABLE of registry-env-groups.ts with
   its consequence, then read it in config/parse.ts and emit it in

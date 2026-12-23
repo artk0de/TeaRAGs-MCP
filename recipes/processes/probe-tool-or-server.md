@@ -3,6 +3,8 @@ when:
   - check at startup that an external program or server works
   - choose between two candidates by trying the first one
   - a healthy service is reported as unavailable while the machine is busy
+  - detect whether an installed binary is usable, else go without it
+  - on a loaded machine we drop to the slow fallback until restart
 what:
   Treat a probe timeout as "no answer yet" and retry it with a longer window;
   switch to the fallback only after an explicit failure

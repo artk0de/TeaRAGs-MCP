@@ -3,6 +3,10 @@ when:
   - read the content of many files at an older commit
   - walk the history and look at file versions
   - load blobs from the repository in a loop
+  - loading old file versions takes minutes and spawns thousands of git
+    processes
+  - the chunk history step crawls while the machine fills with short-lived git
+    processes
 what:
   Read through one createCatFileBatch reader and close it at the end, never one
   git process per object

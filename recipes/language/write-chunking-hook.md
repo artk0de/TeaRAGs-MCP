@@ -4,6 +4,7 @@ when:
   - lines of a class are in no search chunk at all
   - a comment above a method is lost or repeated in two chunks
   - a chunking step never runs although it is registered
+  - group the declarations of a model or component into one chunk each
 what:
   Write bodyChunks and set skipChildren only in the hook that owns the whole
   container, size groups with bodyChunkContentBudget, and leave the remaining

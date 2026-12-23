@@ -88,6 +88,26 @@ Limits and rules of the format:
 The embedded text of a recipe is its `when` lines followed by `what`, one per
 line. The body is not embedded. It is read from the file when needed.
 
+### Writing lines that are found and picked
+
+The format accepts one to five `when` lines. Write five. On this project's own
+120 recipes, going from three lines to five moved the right recipe to the first
+place in 80 % of 240 unseen tasks instead of 70 %.
+
+- At least two lines name a change to make, at least two name the trouble seen
+  when the rule is broken. Wording from real tickets works better than invented
+  wording.
+- No line names the helper. The author of a task does not know it yet.
+- `what` is the line the agent chooses by, among about ten rules of the same
+  area. It names the helper and the main thing not to do.
+- The body stays short: the rule, one example, what not to do, one sentence of
+  reason, how to verify. When the rule needs something a project may lack, such
+  as tests, say what to do then.
+- Two rules that are both needed in one situation belong in one file with one
+  joint example. A note that one rule beats the other does not help.
+- Give all recipes of a collection the same number of lines. A recipe is scored
+  by its best line, so a recipe with more lines gets more chances.
+
 ## The area of a recipe
 
 Every recipe covers part of the tree:

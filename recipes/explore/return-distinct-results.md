@@ -3,6 +3,8 @@ when:
   - a ranked list has fewer rows than the requested limit
   - a few big files take every place in the top ten
   - return one row per file or per symbol instead of per chunk
+  - add an option to return at most one hit per file
+  - every class should show up at most once and the page still be full
 what:
   Size the candidate pool in distinct groups and collapse with groupByTop before
   slicing to limit, never drop duplicates after the slice

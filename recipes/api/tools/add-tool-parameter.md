@@ -3,6 +3,8 @@ when:
   - add a parameter to an existing MCP tool
   - agents pass a filter and the answer ignores it
   - write the description of a tool argument
+  - let callers of semantic search narrow results by a new optional argument
+  - results come back identical with or without an argument the tool promises
 what:
   Expose only parameters the query path applies (typed filters come from
   SchemaBuilder#filterParamNames) and describe each in at most 20 words with

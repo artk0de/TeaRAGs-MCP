@@ -5,6 +5,8 @@ when:
   - a Ruby call is linked to a TypeScript function that happens to share its
     name
   - calls stop resolving only in repositories that mix several languages
+  - fall back to searching by short name when a constant is not found
+  - in a polyglot repo a Python call is linked to a JavaScript function
 what:
   Look a name up through the calling language's own filtered helper
   (lookupRubySymbolsByShortName and its siblings), never directly on the shared

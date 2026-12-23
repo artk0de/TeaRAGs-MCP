@@ -3,6 +3,8 @@ when:
   - write a test that needs a real git repository
   - a git test passes alone and times out in the full suite
   - set up commits, renames or a linked worktree for a test
+  - git-based tests are slow because each case builds history from scratch
+  - cover rename detection or blame of uncommitted edits against actual commits
 what:
   Build the repository once with copyGitRepoTemplate or
   prebuildGitWorkingTreeFixture and give each test a copy, never run git init

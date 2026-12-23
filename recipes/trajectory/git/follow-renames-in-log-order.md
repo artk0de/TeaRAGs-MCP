@@ -3,6 +3,8 @@ when:
   - collect the commit history of a set of files
   - a file moved to another directory shows a single commit
   - add up lines changed per file from the git log
+  - compute commit count or first author per file across moves
+  - after moving a folder all its files look brand new, one commit each
 what:
   Query through sliceCommitsFollowingRenames and fold with resolveHeadPaths or
   aggregateFileChurnFollowingRenames, never key commits by the path they

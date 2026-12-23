@@ -4,6 +4,9 @@ when:
   - a new implementation of an interface is missing from callers that did not
     change
   - an incremental run and a full rebuild give different edges
+  - make call resolution read a parent class or field types declared elsewhere
+  - after adding a subclass override, calls in untouched files still go to the
+    parent
 what:
   Record what a call's resolution read from other files and re-resolve the
   unchanged callers when that answer moves; do not rely on the changed files

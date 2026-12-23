@@ -3,6 +3,9 @@ when:
   - one long method comes back as several fragments
   - group or count chunks by the symbol they belong to
   - an outline lists the same function many times
+  - count how many results each function contributes, treating huge functions as
+    one
+  - one huge method takes half the rows of my listing, each a different slice
 what:
   Fold the parts of an oversized symbol with splitFragmentBase before grouping
   by symbolId, never group on the raw id or cut it with a regex

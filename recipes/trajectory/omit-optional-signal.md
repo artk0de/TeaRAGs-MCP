@@ -3,6 +3,8 @@ when:
   - leave a value out of a signal overlay because there is no data for it
   - an old number stays on a chunk after signals were recomputed
   - make a field of the per-file or per-chunk signals optional
+  - make a git metric disappear from chunks where it no longer applies
+  - old task ids stay on a point after a recompute should have cleared them
 what:
   List a key an overlay may leave out in the provider's optionalOverlayKeys so
   that a rewrite deletes it; omitting or setting undefined keeps the old value

@@ -3,6 +3,9 @@ when:
   - tell the user why a model server cannot be reached
   - an error message says only "fetch failed"
   - tell a server that is down from one that answered with an error
+  - improve the message shown when the embedding or vector server is unreachable
+  - status shows only fetch failed while the system had blocked the local
+    network
 what:
   Take the reason from describeConnectFailure and the class from
   isConnectClassFailure; never show error.message of fetch or test its text

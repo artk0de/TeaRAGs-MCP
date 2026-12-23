@@ -3,6 +3,8 @@ when:
   - warn the user that the index was built with an older version or setting
   - detect that stored data no longer matches what the current build produces
   - the status shows two different reindex commands for one project
+  - tell users what to run after an upgrade changes how data is built
+  - search quietly returns outdated results after upgrading and nothing says so
 what:
   Add an IndexDriftMonitor and hand it to IndexDriftReporter, never print a
   warning or a reindex command of your own

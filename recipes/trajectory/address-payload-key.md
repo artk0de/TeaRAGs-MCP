@@ -3,6 +3,9 @@ when:
   - filter or sort by a stored metric
   - a filter on a graph metric returns nothing although the value is there
   - add a search parameter that narrows results by a payload value
+  - add a search filter by minimal number of callers or fan-out
+  - filtering by a graph metric gives an empty page although hits carry that
+    number
 what:
   Build the payload path with toPhysicalPayloadKey or codegraphSymbolsPayloadKey
   and declare the parameter as a FilterDescriptor, never type a codegraph path

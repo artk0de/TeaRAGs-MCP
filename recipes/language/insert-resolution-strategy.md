@@ -3,6 +3,9 @@ when:
   - teach call resolution a new case that it misses today
   - reorder the steps that decide where a call goes
   - the resolve rate went up but some edges that used to be right are gone
+  - handle calls through destructured imports or factory return values without
+    breaking working ones
+  - my new resolver heuristic raised the success percentage, can I merge it
 what:
   Add a resolution strategy that answers only where the chain was silent or
   wrong, choose its position on purpose, and judge it by the edges lost, never

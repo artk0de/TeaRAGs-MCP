@@ -3,6 +3,9 @@ when:
   - check whether a child node is the one already found through a field
   - skip a certain node while walking its parent's children
   - an extraction test fails once in many runs with no code change
+  - skip syntax nodes already visited while traversing or climbing the parse
+    tree
+  - a check for whether this child is the function body is never true
 what:
   Compare syntax nodes with isSameAstNode; never with ===, includes or a Set of
   nodes

@@ -3,6 +3,8 @@ when:
   - fix a mistake in an earlier schema migration
   - old databases still have an index that new ones do not
   - rename or tidy up an existing migration file
+  - change the schema script that shipped in the last release
+  - fresh databases are fine but upgraded ones still have the wrong column
 what:
   Add a new migration that repairs the result, never edit or rename one that has
   already run anywhere

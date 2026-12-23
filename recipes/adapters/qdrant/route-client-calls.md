@@ -3,6 +3,8 @@ when:
   - add one more request to the vector database
   - expose a database endpoint that the adapter does not call yet
   - a request fails with "fetch failed" after the local database restarted
+  - list collection aliases through a new method of the vector database adapter
+  - the embedded database moved to another port and one feature keeps failing
 what:
   Send every REST request through connection.call and read connection.client
   inside its callback, never call the client directly or keep a copy of it

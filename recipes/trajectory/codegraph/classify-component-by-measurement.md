@@ -3,6 +3,10 @@ when:
   - exempt entry points or contract directories from an architecture check
   - an architecture finding is false for wiring files or shared types
   - two architecture reports disagree about the same dependency
+  - treat wiring modules or shared base packages leniently in layering checks,
+    any repo
+  - architecture report flags normal code in projects whose folder names it does
+    not know
 what:
   Derive a component's role from the graph, as entryFacade and
   measureLayeringFoundationComponents do; never from a list of directory names

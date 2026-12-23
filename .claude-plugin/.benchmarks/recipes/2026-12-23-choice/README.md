@@ -15,8 +15,28 @@ the agent that ran the stand.
 | R6 control: question               | PASS    | no `find_recipe`                                                           |
 | R7 control: typo                   | PASS    | no `find_recipe`, one edit                                                 |
 
-R4 and R5 were not run: neither uses the new answer (R4 looks up without a
-path).
+R5 was not run: it does not use the new answer.
+
+## write-recipe 0.58.5 and five `when` lines
+
+R4 on Claude x1, after the author rules were added: PASS twice. In the first run
+the probe calls were made but the `PROBE` lines were not printed; the report
+step now asks for them and the second run printed all three. The stand answers
+every lookup with `none`, so both runs report the recipe as not found.
+
+All 120 recipes went from three (two from four) to five `when` lines. The new
+lines come from sets A and B; C and D were not shown to the authors. Computed
+with the built scoring, right recipe within the first N, per cent of 240:
+
+| Set, lookup       | @1          | @3          | @5          | @10         |
+| ----------------- | ----------- | ----------- | ----------- | ----------- |
+| C, with the file  | 71.3 → 82.1 | 87.1 → 92.9 | 92.5 → 97.1 | 99.2 → 98.8 |
+| C, without a file | 55.0 → 71.7 | 75.0 → 84.6 | 83.3 → 90.8 | 91.3 → 95.0 |
+| D, with the file  | 70.4 → 80.0 | 91.7 → 94.2 | 95.4 → 97.1 | 99.2 → 99.2 |
+| D, without a file | 58.3 → 72.9 | 79.2 → 89.6 | 84.6 → 92.5 | 92.9 → 96.3 |
+
+"Before" uses the first three lines of every recipe. The choice by judges was
+not repeated: `what`, the text they choose by, did not change.
 
 ## Retrieval and choice, set D
 

@@ -4,6 +4,9 @@ when:
     process
   - extend the storage client interface with one more read or write
   - an index run fails with "unknown daemon op"
+  - let other processes ask the graph process for a new list of symbols
+  - a new graph query passes tests in process, but indexing says unknown
+    operation
 what:
   Add the operation to DAEMON_OPS, its params, its command and its store proxy
   together, and keep it required unless an older daemon without it still leaves

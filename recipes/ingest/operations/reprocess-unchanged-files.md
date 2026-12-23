@@ -3,6 +3,9 @@ when:
   - index files again although their content did not change
   - a rule outside the file decides how it is chunked, and that rule moved
   - repair files whose chunks are missing
+  - force previously failed files through indexing again although nobody touched
+    them
+  - a file whose chunks got lost never comes back because its hash matches
 what:
   Mark the paths stale with ParallelFileSynchronizer#invalidateEntries before
   change detection, never carry them in a separate list

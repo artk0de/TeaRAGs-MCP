@@ -3,6 +3,8 @@ when:
   - work out which index belongs to a directory the caller passed
   - a project that was moved or opened through a symlink looks unindexed
   - derive the collection name from a project path
+  - after moving the project folder it is reported as not indexed
+  - a new command takes a directory argument and must find the index for it
 what:
   Resolve the path through the registry with resolveCollection or an injected
   PathCollectionResolver, never hash the path yourself with

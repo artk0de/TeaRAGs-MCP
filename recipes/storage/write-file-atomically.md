@@ -3,6 +3,8 @@ when:
   - save a cache, a snapshot or a state file as JSON
   - a file is read by one process while another one writes it
   - a saved file is empty or cut off after the process was killed
+  - persist the list of known projects while other sessions may be reading it
+  - a JSON file is half written after a crash and fails to parse
 what:
   Write to a uniquely named temporary file in the same directory and rename it
   over the target, never write the target in place

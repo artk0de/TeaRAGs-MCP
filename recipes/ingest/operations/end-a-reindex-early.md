@@ -3,6 +3,8 @@ when:
   - add a shortcut to the incremental run when there is little to do
   - deleted files still show up in results that cover the whole project
   - return from a reindex before the enrichment run starts
+  - skip the rest of indexing when nothing has changed since last time
+  - status stays indexing forever after a run that had nothing to do
 what:
   Before returning, run completeCollectionUnlessFinalized and then sealRun; a
   run without changed files still owes both

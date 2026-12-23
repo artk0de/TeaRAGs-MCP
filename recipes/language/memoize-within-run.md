@@ -3,6 +3,8 @@ when:
   - the same class hierarchy or name is computed again for thousands of calls
   - add a cache to a resolver
   - the second index run in one process gives answers from the first
+  - computing the ancestors of a class for every call is slow, keep results
+  - second index in one server process links calls to a class deleted in between
 what:
   Hold resolver caches in a RunScopedMemo keyed by ctx.runScope, never in a
   WeakMap keyed by the symbol table or a run map

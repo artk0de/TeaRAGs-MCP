@@ -3,6 +3,8 @@ when:
   - connect to the vector database a registered project was indexed into
   - a command for an older project tries a dead local port
   - tell whether a project uses the bundled database or an external server
+  - a project is listed as unreachable although the bundled database is running
+  - group registered projects by the server that holds their vectors
 what:
   Read the backend of a registry entry through resolveRegistryQdrantBackend and
   write it through registryQdrantBackendFields, never compare qdrantUrl or trust

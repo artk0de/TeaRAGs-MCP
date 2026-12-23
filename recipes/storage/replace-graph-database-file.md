@@ -3,6 +3,8 @@ when:
   - delete or copy the graph database of a collection
   - clean up everything that belongs to a removed collection
   - the call graph is empty after the index was cleared and built again
+  - seed a new worktree with the main checkout's graph data on disk
+  - a copied graph database is missing the most recent edges
 what:
   Remove or copy a graph database through GraphDbClientPool (removeCollection,
   cloneDatabase), never unlink or copy the .duckdb file directly

@@ -3,6 +3,9 @@ when:
   - percentiles of a rate ignore everything that measured zero
   - every band of a signal collapses onto the same threshold
   - most units hold one extreme value that says what they are, not how much
+  - add a per-chunk count that is zero for most of the code
+  - lowest band of a rate starts well above zero, as if clean files never
+    existed
 what:
   State on the descriptor what special values mean, with
   stats.zeroIsValidObservation for a measured 0 and stats.structuralAtoms for a

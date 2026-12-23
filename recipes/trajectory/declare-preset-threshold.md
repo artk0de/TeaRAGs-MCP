@@ -3,6 +3,9 @@ when:
   - add a named filter such as risky or legacy code
   - a filter cuts at the same hard-coded number in every project
   - restrict search to the top quarter of files by some metric
+  - add a ready-made filter for heavily churned code that adapts to each project
+  - my new filter preset matches nothing on small projects and everything on
+    large ones
 what:
   Write the threshold as percentile plus fallback on a raw signal and declare
   that percentile on the signal's descriptor

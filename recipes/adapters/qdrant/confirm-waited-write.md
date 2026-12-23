@@ -3,6 +3,8 @@ when:
   - write to the vector database and read the result right after
   - make sure points or payload are saved before the next step starts
   - a read after a write returns old data on a large collection
+  - bulk update points, then verify them at once before flipping a done flag
+  - the upsert resolved after a minute, but the points are missing on scroll
 what:
   Before reading what you just wrote to Qdrant, check the status of the waited
   write and wait out wait_timeout through awaitWriteBarrier; a resolved promise

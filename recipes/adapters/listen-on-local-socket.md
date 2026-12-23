@@ -3,6 +3,8 @@ when:
   - start a background process that other processes talk to on this machine
   - choose where a daemon puts its socket
   - listen fails with EINVAL when the home directory path is long
+  - let a new helper process accept requests from local programs without TCP
+  - the background daemon never starts under a deeply nested data directory
 what:
   Derive the socket path with boundedUnixSocketPath and create its directory
   with ensureUnixSocketDir, never join a directory and a .sock name yourself

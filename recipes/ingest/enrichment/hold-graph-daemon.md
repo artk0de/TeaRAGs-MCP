@@ -3,6 +3,8 @@ when:
   - send graph work to a worker outside the normal run
   - the worker reports that no daemon is available for the collection
   - add a repair or recovery pass before the run begins
+  - add a maintenance command that parses files in workers and writes graph data
+  - a recovery step gets connection refused from the graph process only on CI
 what:
   Hold daemonGuard.begin for the whole span of a worker dispatch that runs
   outside a run and release it in finally; a worker can only connect to a

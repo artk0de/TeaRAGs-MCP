@@ -4,6 +4,10 @@ when:
   - search in one project works and in another returns nonsense or a model
     mismatch
   - check whether the embedding service of a project is alive
+  - searching a second project fails with a vector dimension mismatch although
+    it indexed fine
+  - add an operation that embeds user text against whichever project the caller
+    names
 what:
   Take the embedding provider from the collection's own binding
   (collectionEmbeddings.forCollection), never from the provider the server

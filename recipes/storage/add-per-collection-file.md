@@ -3,6 +3,8 @@ when:
   - keep a new file or cache on disk for every indexed project
   - data of a deleted project stays in the application directory
   - a copied worktree index lacks some of the original's data
+  - keep a separate small database or cache on disk for each project
+  - removing a project leaves one of our files behind on disk
 what:
   Give every per-collection store a CollectionArtifact and list it in
   CollectionFootprintFactory#build, so that clone, purge and teardown handle it

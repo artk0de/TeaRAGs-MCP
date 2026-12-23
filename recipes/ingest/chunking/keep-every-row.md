@@ -3,6 +3,8 @@ when:
   - drop a chunk because it is too small to be useful
   - text search finds a line that semantic search never returns
   - change how a class or a file is cut into pieces
+  - comments and constants between two functions cannot be found by any search
+  - stop emitting tiny two-line pieces as separate chunks
 what:
   Give every non-blank row exactly one owning chunk and hand rows no child takes
   to the remainder planner; a fragment under the size floor merges, it is not

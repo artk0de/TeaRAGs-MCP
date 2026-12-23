@@ -3,6 +3,8 @@ when:
   - write enrichment output for a file or method that was skipped
   - a file with no commits is reported as healthy or brand new
   - stop storing a field that earlier runs wrote
+  - compute a ratio or average for chunks with too few commits to measure
+  - files never analyzed show zero bug fix rate and look perfectly healthy
 what:
   Leave a value that was not measured out of the overlay and declare it optional
   in types.ts, never store 0 for it

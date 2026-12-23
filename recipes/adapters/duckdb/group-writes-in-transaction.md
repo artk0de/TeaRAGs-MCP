@@ -3,6 +3,8 @@ when:
   - several statements must land in the graph database together or not at all
   - add a store method that changes graph tables
   - run a schema or maintenance statement while other clients write
+  - random transaction already open errors when two graph stores write at once
+  - a graph write hangs with no error when one save calls another midway
 what:
   Put writes into session.transaction, and a single statement or DDL into
   session.serialize; never send BEGIN or a bare write through exec or run

@@ -3,6 +3,8 @@ when:
   - write the handler of a new MCP tool
   - expose an App method to agents as a tool
   - return data from a tool to the client
+  - errors from one tool reach the agent as raw stack traces
+  - one tool's answer has no banner and looks unlike the other tools' answers
 what:
   Register through deps.register and answer with formatMcpResponse; the handler
   holds no try/catch and no logic
