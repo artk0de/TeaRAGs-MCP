@@ -118,6 +118,7 @@ export {
 // The project-config reader: cli index commands read a project's
 // `.tea-rags/config.yml` before they fork or run (bd tea-rags-mcp-fl2q.1.4).
 export { ProjectConfigDir } from "../adapters/filesystem/project-config-dir.js";
+export { buildGitChildProcessEnv, resolveGitExecutable } from "../adapters/vcs/index.js";
 export {
   CollectionsYamlEditor,
   type CollectionDeclarationInput,

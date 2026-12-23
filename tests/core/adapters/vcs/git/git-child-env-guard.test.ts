@@ -144,6 +144,66 @@ describe("git child env guard (bd tea-rags-mcp-s5kpv)", () => {
 });
 
 /**
+ * The guard above recognises a spawn by `resolveGitExecutable()`, so one that
+ * names git by a literal is invisible to it (bd tea-rags-mcp-2y9wk) — and runs
+ * neither the chosen binary nor the env contract. Such a literal is therefore
+ * an offence in itself, given straight to a spawn or through a constant.
+ */
+const COMMAND_RUNNERS: ReadonlySet<string> = new Set([
+  ...CHILD_PROCESS_PRIMITIVES,
+  ...Object.keys(GIT_SPAWN_HELPERS),
+  "exec",
+  "execSync",
+  "fork",
+]);
+
+/** `git`, a path ending in it, or a shell line starting with either. */
+const GIT_COMMAND_LITERAL = /^(?:\S*\/)?git(?:\s|$)/;
+
+function isGitCommandLiteral(node: ts.Node | undefined): boolean {
+  if (node === undefined) return false;
+  if (ts.isStringLiteralLike(node)) return GIT_COMMAND_LITERAL.test(node.text);
+  return ts.isTemplateExpression(node) && GIT_COMMAND_LITERAL.test(node.head.text);
+}
+
+function findLiteralGitSpawnSites(sourceFile: ts.SourceFile): string[] {
+  const literalLocals = new Set<string>();
+  walk(sourceFile, (node) => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && isGitCommandLiteral(node.initializer)) {
+      literalLocals.add(node.name.text);
+    }
+  });
+  const locations: string[] = [];
+  walk(sourceFile, (node) => {
+    if (!ts.isCallExpression(node) || !COMMAND_RUNNERS.has(calleeName(node))) return;
+    const command = node.arguments[0];
+    const named = command !== undefined && ts.isIdentifier(command) && literalLocals.has(command.text);
+    if (!named && !isGitCommandLiteral(command)) return;
+    const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart());
+    locations.push(`${relative(ROOT, sourceFile.fileName)}:${String(line + 1)}`);
+  });
+  return locations;
+}
+
+describe("literal git command guard (bd tea-rags-mcp-2y9wk)", () => {
+  it.each([
+    ["a literal", 'execFileSync("git", ["status"])', 1],
+    ["a path to git", 'spawn("/usr/bin/git", ["status"])', 1],
+    ["a constant", 'const GIT = "git"; spawnSync(GIT, ["status"])', 1],
+    ["a shell line", `execSync(\`git show \${ref}\`)`, 1],
+    ["the resolver", 'execFileSync(resolveGitExecutable(), ["status"])', 0],
+    ["another program", 'spawn("gitk", [])', 0],
+  ])("recognises %s", (_label, code, count) => {
+    const sourceFile = ts.createSourceFile(join(SRC, "sample.ts"), code, ts.ScriptTarget.Latest, true);
+    expect(findLiteralGitSpawnSites(sourceFile)).toHaveLength(count);
+  });
+
+  it("no spawn in src names git by a literal", () => {
+    expect(listSourceFiles(SRC).flatMap((path) => findLiteralGitSpawnSites(parse(path)))).toEqual([]);
+  });
+});
+
+/**
  * Porcelain `git diff` against the working tree ignores `GIT_OPTIONAL_LOCKS=0`
  * and writes refreshed stat info into the index, so every worktree diff runs on
  * a scratch copy of the index through ONE helper (bd tea-rags-mcp-s5kpv).

@@ -13,6 +13,8 @@ import { promises as fs } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 
+import { buildGitChildProcessEnv, resolveGitExecutable } from "../../../adapters/vcs/index.js";
+
 /** `core.excludesfile` when set, otherwise the XDG default git ignore file. */
 export function globalGitIgnorePath(
   env: NodeJS.ProcessEnv = process.env,
@@ -32,8 +34,9 @@ export function globalGitIgnorePath(
 /** `git config --global --get core.excludesfile`, or null when unset or git is missing. */
 export function readGlobalExcludesFileSetting(): string | null {
   try {
-    const out = execFileSync("git", ["config", "--global", "--get", "core.excludesfile"], {
+    const out = execFileSync(resolveGitExecutable(), ["config", "--global", "--get", "core.excludesfile"], {
       encoding: "utf-8",
+      env: buildGitChildProcessEnv(),
       stdio: ["ignore", "pipe", "ignore"],
     }).trim();
     return out.length > 0 ? out : null;

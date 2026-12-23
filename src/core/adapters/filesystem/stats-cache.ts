@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import type { RecipeCollectionStats } from "../../contracts/types/recipe.js";
@@ -9,6 +9,7 @@ import type {
   ScoreBackground,
   SignalStats,
 } from "../../contracts/types/trajectory.js";
+import { writeFileAtomicSync } from "./atomic-file-write.js";
 
 interface StatsFileContentV7 {
   version: 7;
@@ -164,14 +165,14 @@ export class StatsCache {
       ...(stats.recipes ? { recipes: stats.recipes } : {}),
       ...(stats.recipeCalibrationDigest ? { recipeCalibrationDigest: stats.recipeCalibrationDigest } : {}),
     };
-    writeFileSync(this.filePath(collectionName), JSON.stringify(content, null, 2), "utf-8");
+    writeFileAtomicSync(this.filePath(collectionName), JSON.stringify(content, null, 2));
   }
 
   /** Copy the stats file from sourceCollection to targetCollection. No-op if source is absent. */
   clone(sourceCollection: string, targetCollection: string): void {
     const from = this.filePath(sourceCollection);
     if (!existsSync(from)) return;
-    copyFileSync(from, this.filePath(targetCollection));
+    writeFileAtomicSync(this.filePath(targetCollection), readFileSync(from));
   }
 
   /** Invalidate (delete) cache file. */

@@ -1,5 +1,6 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 
+import { writeFileAtomicSync } from "../../filesystem/atomic-file-write.js";
 import { isPidAlive } from "../../process-tree/pid-liveness.js";
 
 /**
@@ -55,7 +56,7 @@ function readLiveRefs(refsFile: string, isAlive: HolderLiveness): DaemonRefs {
 
 function writeDaemonRefs(refsFile: string, refs: DaemonRefs): number {
   const count = liveCount(refs);
-  writeFileSync(refsFile, [String(count), ...refs.holders.map(String)].join("\n"), "utf-8");
+  writeFileAtomicSync(refsFile, [String(count), ...refs.holders.map(String)].join("\n"));
   return count;
 }
 

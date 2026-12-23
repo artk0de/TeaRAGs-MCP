@@ -202,7 +202,7 @@ export class OnnxDaemon {
     });
 
     socket.on("data", (data) => {
-      splitter.feed(data.toString());
+      splitter.feed(data);
     });
 
     socket.on("close", () => {
