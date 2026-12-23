@@ -59,7 +59,6 @@ describe("parseRecipe", () => {
         '  - "setTimeout("',
         "check: withRetry(",
         "tags: [retry, timeout, http]",
-        "strength: must",
         "paths:",
         '  - "src/core/adapters/**"',
         "---",
@@ -75,7 +74,6 @@ describe("parseRecipe", () => {
           triggers: ["fetch(", "setTimeout("],
           check: "withRetry(",
           tags: ["retry", "timeout", "http"],
-          strength: "must",
           paths: ["src/core/adapters/**"],
         },
         embeddingText: [
@@ -93,14 +91,13 @@ describe("parseRecipe", () => {
         what: "Use withRetry",
         triggers: [],
         tags: [],
-        strength: "should",
         paths: ["**"],
       });
       expect(payload).not.toHaveProperty("check");
     });
 
     it("ignores unknown frontmatter keys", () => {
-      const payload = payloadOf(recipe(...REQUIRED, "owner: platform", "related: [a, b]"));
+      const payload = payloadOf(recipe(...REQUIRED, "owner: platform", "related: [a, b]", "strength: must"));
       expect(payload).toEqual(payloadOf(recipe(...REQUIRED)));
     });
 
@@ -252,16 +249,6 @@ describe("parseRecipe", () => {
       ["that is a list", ["triggers: [fetch(]", "check: [withRetry(]"], /string/],
     ])("rejects check %s", (_label, lines, reason) => {
       expectRejected(recipe(...REQUIRED, ...lines), "check", reason);
-    });
-  });
-
-  describe("strength", () => {
-    it.each(["must", "should"])("accepts %s", (strength) => {
-      expect(payloadOf(recipe(...REQUIRED, `strength: ${strength}`)).strength).toBe(strength);
-    });
-
-    it.each(["may", "Must", "true", "[must]"])("rejects %s", (strength) => {
-      expectRejected(recipe(...REQUIRED, `strength: ${strength}`), "strength", /must or should/);
     });
   });
 

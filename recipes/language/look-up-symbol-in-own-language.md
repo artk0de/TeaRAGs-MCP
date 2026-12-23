@@ -18,7 +18,6 @@ triggers:
   - "symbolTable.lookupByShortName(name).length"
 check: "SymbolsByShortName("
 tags: [language, call_graph, resolver]
-strength: must
 paths:
   - "src/core/domains/language/**"
 ---

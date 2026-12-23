@@ -12,7 +12,6 @@ what:
   language family when its key is a bare name, and hand it to resolvers through
   resolverInputChannels
 tags: [call_graph, incremental, language]
-strength: must
 paths:
   - "src/core/domains/trajectory/codegraph/symbols/**"
 ---

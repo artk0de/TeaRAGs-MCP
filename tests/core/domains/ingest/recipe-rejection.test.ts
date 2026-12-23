@@ -98,7 +98,6 @@ describe("rejected recipe files", () => {
           what: "Use the structured logger",
           triggers: [],
           tags: [],
-          strength: "should",
           paths: expect.any(Array),
         },
       }),

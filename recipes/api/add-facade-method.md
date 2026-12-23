@@ -10,7 +10,6 @@ what:
   pipeline into an Ops class and the search or aggregation into a strategy or
   query
 tags: [facade, layering]
-strength: should
 paths:
   - "src/core/api/internal/facades/**"
   - "src/core/api/internal/ops/**"

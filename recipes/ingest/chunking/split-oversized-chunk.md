@@ -15,7 +15,6 @@ triggers:
   - "length <= ctx.config.maxChunkSize"
 check: "bodyChunkContentBudget("
 tags: [chunker, symbol_id]
-strength: must
 paths:
   - "src/core/domains/ingest/pipeline/chunker/**"
   - "src/core/domains/language/*/chunking/**"

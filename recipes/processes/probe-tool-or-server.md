@@ -9,7 +9,6 @@ what:
   Treat a probe timeout as "no answer yet" and retry it with a longer window;
   switch to the fallback only after an explicit failure
 tags: [error_handling, performance]
-strength: must
 paths:
   - "src/core/adapters/**"
   - "src/core/api/internal/**"

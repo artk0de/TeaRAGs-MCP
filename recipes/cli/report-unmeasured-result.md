@@ -9,7 +9,6 @@ what:
   Emit the outcome key in every run and say explicitly that nothing was
   measured, never leave the key out or answer with an empty list of failures
 tags: [cli_output]
-strength: must
 paths:
   - "src/cli/**"
 ---

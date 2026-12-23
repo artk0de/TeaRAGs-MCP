@@ -11,7 +11,6 @@ what:
   inside it, drop it in StatusModule#clearIndex and on a forced rebuild, and
   give it a CollectionArtifact
 tags: [storage, snapshot, lifecycle]
-strength: must
 paths:
   - "src/core/domains/ingest/**"
 ---

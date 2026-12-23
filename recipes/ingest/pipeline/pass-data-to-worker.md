@@ -9,7 +9,6 @@ what:
   Put plain cloneable data into the worker's init payload or request and rebuild
   live objects inside; module state set in the parent never reaches a worker
 tags: [worker, concurrency, dependency_injection]
-strength: must
 paths:
   - "src/core/domains/ingest/pipeline/**"
 ---

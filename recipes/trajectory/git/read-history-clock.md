@@ -14,7 +14,6 @@ triggers:
   - "new Date(Date.now() - "
 check: "historyAnchorSec"
 tags: [git, time]
-strength: must
 paths:
   - "src/core/domains/trajectory/git/**"
   - "src/core/domains/explore/**"

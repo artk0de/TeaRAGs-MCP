@@ -10,7 +10,6 @@ what:
   verdict on its content, SourceFileIngestor#recordFailure for an error), never
   just return
 tags: [ingest, quarantine, error_handling]
-strength: must
 paths:
   - "src/core/domains/ingest/pipeline/**"
 ---

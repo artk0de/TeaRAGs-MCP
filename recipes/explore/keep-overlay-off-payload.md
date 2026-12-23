@@ -9,7 +9,6 @@ what:
   Carry labels on rankingOverlay beside the payload and return payload values
   raw, never merge the overlay into git or codegraph fields
 tags: [search, payload, rerank]
-strength: must
 paths:
   - "src/core/domains/explore/**"
   - "src/core/api/internal/ops/**"

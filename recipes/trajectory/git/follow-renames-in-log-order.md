@@ -13,7 +13,6 @@ triggers:
   - "await adapter.readCommitFileNumstatForPaths("
 check: "sliceCommitsFollowingRenames("
 tags: [git, rename]
-strength: must
 paths:
   - "src/core/domains/trajectory/git/**"
 ---

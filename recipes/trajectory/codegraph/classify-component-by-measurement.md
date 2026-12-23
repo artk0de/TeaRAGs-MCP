@@ -14,7 +14,6 @@ triggers:
   - '"contracts"'
 check: "measureLayeringFoundationComponents"
 tags: [call_graph, architecture]
-strength: must
 paths:
   - "src/core/domains/trajectory/codegraph/symbols/boundary-diagnostics/**"
   - "src/core/domains/trajectory/codegraph/component-geometry/**"

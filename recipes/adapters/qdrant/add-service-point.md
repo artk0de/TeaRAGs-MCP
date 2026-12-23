@@ -9,7 +9,6 @@ what:
   Give a non-chunk point a _type listed in SERVICE_POINT_TYPES and a zero vector
   as wide as the collection, never a vector sized by the embedding model
 tags: [qdrant, storage]
-strength: must
 paths:
   - "src/core/adapters/qdrant/**"
   - "src/core/domains/**"

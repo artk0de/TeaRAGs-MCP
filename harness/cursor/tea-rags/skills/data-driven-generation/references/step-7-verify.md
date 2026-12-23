@@ -69,8 +69,8 @@ hallucinated name; the sweep only spends tokens. Verify what they miss:
      `brokenIntroduced` → fix or remove the citation; `undocumentedEnv` →
      document each variable in this change (`/doc-audit` step 5).
    - **recipeTriggers** (project with a recipes collection) — an added line
-     holds a trigger literal of a recipe covering the file. Per row, `must`
-     first, one `RECIPE-TRIGGER` line; rows naming the same recipe → one read
+     holds a trigger literal of a recipe covering the file. Per row one
+     `RECIPE-TRIGGER` line; rows naming the same recipe → one read
      (`find_symbol(relativePath: <recipe>)`, body held from Step 1b → no read):
      - `unchecked` (its `check` literal is absent from the file) → apply the
        recipe, or `does not apply: <reason>` citing the code on that line.

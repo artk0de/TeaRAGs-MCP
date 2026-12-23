@@ -9,7 +9,6 @@ what:
   Register through deps.register and answer with formatMcpResponse; the handler
   holds no try/catch and no logic
 tags: [mcp_tool, error_handling]
-strength: must
 paths:
   - "src/core/api/tools/**"
 ---

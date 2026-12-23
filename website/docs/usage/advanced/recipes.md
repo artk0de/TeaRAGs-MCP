@@ -47,7 +47,6 @@ triggers:
   - "setTimeout("
 check: withRetry(
 tags: [retry, timeout, http]
-strength: must
 paths:
   - "src/core/adapters/**"
 ---
@@ -72,7 +71,6 @@ Verify: the call site contains `withRetry(`, and a test covers the timeout.
 | `triggers` | no                       | list of literals, each 3 characters or more | Code fragments whose appearance in a diff suggests the recipe applies |
 | `check`    | no, only with `triggers` | one literal                                | Code fragment proving the recipe was followed                         |
 | `tags`     | no                       | list                                       | Concepts the recipe belongs to                                        |
-| `strength` | no                       | `must` or `should` (default `should`)      | How binding the rule is                                               |
 | `mode`     | no                       | `create`, `edit` or `all` (default `all`)  | The kind of change the rule is for: a new file, an existing one, or both |
 | `paths`    | no                       | list of picomatch globs                    | Area override, same convention as Claude Code rule files              |
 
@@ -152,8 +150,7 @@ the kind open, so nothing is filtered. The `mode` parameter overrides this.
 A file breaks the format when the frontmatter block is missing or is not a YAML
 map, `when` or `what` is missing, `when` has more than five lines, `what` or a
 `when` line spans several lines, `check` appears without `triggers`, a trigger is
-shorter than three characters, `strength` is not `must` or `should`,
-`mode` is not `create`, `edit` or `all`, `paths` is
+shorter than three characters, `mode` is not `create`, `edit` or `all`, `paths` is
 an empty list, a tag has no letter or digit, a field has the wrong type or an
 empty value, or the file is over the size limit.
 
@@ -280,14 +277,12 @@ The agent calls it before writing code for a task the project may have rules for
       "relativePath": "recipes/http/retry.md",
       "collection": "recipes",
       "what": "Wrap outbound calls in withRetry from primitives/retry, never a hand-written loop",
-      "strength": "must",
       "body": "# Retrying outbound calls\n..."
     },
     {
       "relativePath": "recipes/http/connection-failure.md",
       "collection": "recipes",
-      "what": "Turn a refused connection into a typed error that names the server",
-      "strength": "should"
+      "what": "Turn a refused connection into a typed error that names the server"
     }
   ]
 }
@@ -429,8 +424,8 @@ the added lines of the diff:
 | `unverifiable` | The recipe has no `check`                                                        |
 
 A trigger whose `check` literal is present produces no row. Each row holds
-`relativePath`, `line`, `trigger`, `kind`, `recipe`, `what` and `strength`, with
-`must` rows before `should`, then by path and line. A recipe gives one row per
+`relativePath`, `line`, `trigger`, `kind`, `recipe` and `what`, ordered by
+path and line. A recipe gives one row per
 file and trigger, at the first added line that holds it; `line` counts in the
 file after the change. A moved file is judged on the lines the move changed, an
 untracked one on all of its lines, and recipe files themselves are skipped.

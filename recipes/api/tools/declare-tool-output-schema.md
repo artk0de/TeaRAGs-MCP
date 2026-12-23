@@ -9,7 +9,6 @@ what:
   Mirror the contract type the tool returns and test the schema by parsing a
   real result, never a fixture written in the shape you expect
 tags: [mcp_tool, tool_schema, testing]
-strength: must
 paths:
   - "src/core/api/tools/**"
 ---

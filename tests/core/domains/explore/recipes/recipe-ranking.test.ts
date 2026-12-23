@@ -22,7 +22,7 @@ function candidate(relativePath: string, score: number, paths = ["**"], collecti
     collection,
     relativePath,
     score,
-    recipe: { when: ["w"], what: relativePath, triggers: [], tags: [], strength: "should", paths },
+    recipe: { when: ["w"], what: relativePath, triggers: [], tags: [], paths },
   };
 }
 

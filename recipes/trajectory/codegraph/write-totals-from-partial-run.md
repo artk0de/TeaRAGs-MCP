@@ -9,7 +9,6 @@ what:
   Replace project-wide numbers or delete by absence only when the run states
   that it covered everything; otherwise store per file and add up when reading
 tags: [call_graph, incremental, storage]
-strength: must
 paths:
   - "src/core/domains/trajectory/codegraph/**"
 ---

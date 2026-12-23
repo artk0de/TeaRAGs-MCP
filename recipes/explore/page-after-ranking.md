@@ -9,7 +9,6 @@ what:
   Slice offset and limit in postProcess after reranking, never send offset to
   Qdrant from a search strategy
 tags: [search, pagination]
-strength: must
 paths:
   - "src/core/domains/explore/strategies/**"
 ---

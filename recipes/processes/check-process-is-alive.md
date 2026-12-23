@@ -12,7 +12,6 @@ triggers:
   - "process.kill(pid, 0)"
 check: "isPidAlive("
 tags: [daemon, process]
-strength: must
 paths:
   - "src/core/**"
 ---

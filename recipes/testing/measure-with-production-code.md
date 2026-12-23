@@ -13,7 +13,6 @@ triggers:
   - 'from "../../build/'
 check: "/src/"
 tags: [scripts, measurement]
-strength: must
 paths:
   - "scripts/**/*.ts"
   - "benchmarks/**"

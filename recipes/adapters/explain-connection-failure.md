@@ -15,7 +15,6 @@ triggers:
   - 'includes("ECONNREFUSED")'
 check: "isConnectClassFailure("
 tags: [error_handling, embedding]
-strength: should
 paths:
   - "src/core/adapters/embeddings/**"
   - "src/core/adapters/llama-server/**"

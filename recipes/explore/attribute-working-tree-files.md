@@ -10,7 +10,6 @@ what:
   Filter files read from the checkout by the collection's collectionRoute before
   counting or returning them, never give every changed file to every collection
 tags: [working-tree, collections, search]
-strength: must
 paths:
   - "src/core/domains/explore/**"
   - "src/core/api/internal/**"

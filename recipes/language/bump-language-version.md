@@ -12,7 +12,6 @@ what:
   pin:lang-versions in the same commit; for identical output only re-pin and say
   why
 tags: [language, versioning, index_drift]
-strength: must
 paths:
   - "src/core/domains/language/**"
 ---

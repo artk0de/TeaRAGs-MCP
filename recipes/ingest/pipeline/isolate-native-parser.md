@@ -9,7 +9,6 @@ what:
   Run tree-sitter parsing in forked processes through ProcessTransport, never in
   several worker_threads of one process
 tags: [worker, tree_sitter, concurrency]
-strength: must
 paths:
   - "src/core/domains/ingest/pipeline/**"
 ---

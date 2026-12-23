@@ -10,7 +10,6 @@ what:
   Decide by counting the points that HAVE the key; use is_empty or must_not only
   to pick candidates, then check the live payload of each before writing
 tags: [qdrant, storage]
-strength: must
 paths:
   - "src/core/adapters/qdrant/**"
   - "src/core/domains/ingest/**"

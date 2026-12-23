@@ -11,7 +11,6 @@ what:
   EnrichmentCoordinator#createRunState allocates and reach it by the run handle,
   never as a coordinator field or through currentRun
 tags: [enrichment, concurrency, run_state]
-strength: must
 paths:
   - "src/core/domains/ingest/pipeline/enrichment/**"
 ---

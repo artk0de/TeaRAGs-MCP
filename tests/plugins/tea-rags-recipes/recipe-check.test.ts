@@ -23,7 +23,6 @@ interface TriggerRow {
   kind: "unchecked" | "unverifiable";
   recipe: string;
   what: string;
-  strength: string;
 }
 
 let base: string;
@@ -37,13 +36,12 @@ const row = (relativePath: string, overrides: Partial<TriggerRow> = {}): Trigger
   kind: "unchecked",
   recipe: "recipes/http/retry.md",
   what: "Wrap outbound calls in withRetry",
-  strength: "must",
   ...overrides,
 });
 
 /** The stub answers every `call review_changes` with these rows, and logs its arguments. */
 function answerWith(rows: TriggerRow[], shape: "rows" | "table" = "rows"): void {
-  const columns = ["relativePath", "line", "trigger", "kind", "recipe", "what", "strength"] as const;
+  const columns = ["relativePath", "line", "trigger", "kind", "recipe", "what"] as const;
   const table = { columns, rows: rows.map((entry) => columns.map((column) => entry[column])) };
   const section = { built: true, rows: shape === "rows" ? rows : table };
   writeFixture(base, "answer.json", JSON.stringify({ review: { sections: { recipeTriggers: section } } }));

@@ -10,7 +10,6 @@ what:
   status of the waited write and wait out wait_timeout through
   awaitWriteBarrier; a resolved promise does not prove that the write is applied
 tags: [qdrant, storage]
-strength: must
 paths:
   - "src/core/adapters/qdrant/**"
   - "src/core/domains/ingest/**"

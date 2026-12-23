@@ -9,7 +9,6 @@ what:
   Add a new migration that repairs the result, never edit or rename one that has
   already run anywhere
 tags: [migration, duckdb]
-strength: must
 paths:
   - "src/core/domains/maintenance/migration/database/migrations/**"
 ---

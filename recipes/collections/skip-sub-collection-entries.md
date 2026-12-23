@@ -10,7 +10,6 @@ what:
   entries and collect the children of one project with childEntriesOf; never
   loop to find the entry of one path
 tags: [registry, sub_collections]
-strength: must
 paths:
   - "src/core/api/internal/**"
   - "src/core/domains/maintenance/**"

@@ -12,7 +12,6 @@ triggers:
   - 'key: "isTest", match'
 check: "TEST_EXCLUSION_FILTER_CONDITIONS"
 tags: [filter, tests, search]
-strength: must
 paths:
   - "src/core/domains/trajectory/**"
   - "src/core/domains/explore/**"

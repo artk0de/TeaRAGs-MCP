@@ -162,7 +162,6 @@ describe("tea-rags recipes validate", () => {
             what: "Wrap outbound calls in withRetry",
             triggers: [],
             tags: ["retry", "timeout"],
-            strength: "should",
             paths: ["**"],
           },
         },

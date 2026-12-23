@@ -12,7 +12,6 @@ triggers:
   - "connection.client."
 check: "connection.call("
 tags: [qdrant, error_handling]
-strength: must
 paths:
   - "src/core/adapters/qdrant/**"
 ---

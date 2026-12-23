@@ -10,7 +10,6 @@ what:
   symbol removed, file removed, file newly excluded - and pass an empty list for
   a file that declares nothing
 tags: [call_graph, duckdb, incremental]
-strength: must
 paths:
   - "src/core/domains/trajectory/codegraph/**"
   - "src/core/adapters/duckdb/**"

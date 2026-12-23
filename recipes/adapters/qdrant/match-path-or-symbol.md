@@ -17,7 +17,6 @@ triggers:
   - 'key: "parentSymbolId", match: { value'
 check: "OnTextIndexed("
 tags: [qdrant, search, performance]
-strength: must
 paths:
   - "src/core/adapters/qdrant/**"
   - "src/core/domains/**"

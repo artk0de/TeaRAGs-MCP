@@ -10,7 +10,6 @@ what:
   SchemaBuilder#filterParamNames) and describe each in at most 20 words with
   limits interpolated from code constants
 tags: [mcp_tool, tool_schema]
-strength: must
 paths:
   - "src/core/api/tools/**"
 ---

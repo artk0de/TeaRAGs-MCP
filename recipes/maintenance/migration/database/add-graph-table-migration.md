@@ -10,7 +10,6 @@ what:
   generate its .sql twin with npm run gen:migration-sql, never write the .sql by
   hand
 tags: [migration, duckdb]
-strength: must
 paths:
   - "src/core/domains/maintenance/migration/database/**"
 ---

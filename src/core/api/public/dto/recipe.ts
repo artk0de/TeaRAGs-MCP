@@ -1,6 +1,6 @@
 /** `find_recipe`: the project's rule for the task an agent is about to do (bd tea-rags-mcp-hyp8y.1.8). */
 
-import type { RecipeMode, RecipeStrength } from "../../../contracts/types/recipe.js";
+import type { RecipeMode } from "../../../contracts/types/recipe.js";
 
 export interface FindRecipeRequest {
   project?: string;
@@ -32,7 +32,6 @@ export interface RecipeAnswer {
   relativePath: string;
   collection: string;
   what: string;
-  strength: RecipeStrength;
   /** Absent, like `paths`, on the list for a `relativePath`: every rule there covers it. */
   tags?: string[];
   paths?: string[];

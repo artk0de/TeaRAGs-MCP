@@ -11,7 +11,6 @@ what:
   stats.zeroIsValidObservation for a measured 0 and stats.structuralAtoms for a
   class value; the sampler drops zeros by default
 tags: [signal, stats]
-strength: must
 paths:
   - "src/core/domains/trajectory/**"
 ---

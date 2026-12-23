@@ -5,8 +5,6 @@
  * `review_changes` read them.
  */
 
-export type RecipeStrength = "must" | "should";
-
 /** The kind of change by its file: `create` adds the file, `edit` changes one that exists, a moved one included. */
 export type RecipeMode = "create" | "edit";
 
@@ -22,7 +20,6 @@ export interface RecipePayload {
   check?: string;
   /** Lower snake case; `[]` when none. */
   tags: string[];
-  strength: RecipeStrength;
   /** The only kind of change the recipe governs; absent → either (`mode: all`, the default). */
   mode?: RecipeMode;
   /** Picomatch globs of the area, `**` when the file declares none. Never empty. */

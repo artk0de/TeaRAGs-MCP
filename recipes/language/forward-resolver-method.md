@@ -11,7 +11,6 @@ what:
   <lang>/index.ts, because the pipeline reads the facade and never the resolver
   class
 tags: [language, call_graph, resolver]
-strength: must
 paths:
   - "src/core/domains/language/*/index.ts"
   - "src/core/domains/language/*/resolver/**"

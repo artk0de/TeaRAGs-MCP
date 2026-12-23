@@ -194,7 +194,7 @@ function runtimeSide(
       collection: "fixture",
       relativePath: id,
       score: answer.scores[recipe],
-      recipe: { when, what, triggers: [], tags: [], strength: "should" as const, paths: ["**"] },
+      recipe: { when, what, triggers: [], tags: [], paths: ["**"] },
     }));
     const zoned = zoneRecipes(candidates, calibration);
     const topId = intentSet.recipes[answer.recipeIndex].id;

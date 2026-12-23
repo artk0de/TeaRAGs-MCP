@@ -12,7 +12,6 @@ what:
   CodegraphCollectionCompletionHook, which runs after the worker has released
   its memory; add neither work to finalizeSignals nor an enrichment provider
 tags: [call_graph, enrichment, memory]
-strength: must
 paths:
   - "src/core/domains/trajectory/codegraph/**"
 ---

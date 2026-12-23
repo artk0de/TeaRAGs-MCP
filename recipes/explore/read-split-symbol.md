@@ -14,7 +14,6 @@ triggers:
   - '#part(\d'
 check: "splitFragmentBase"
 tags: [search, symbol-id]
-strength: must
 paths:
   - "src/core/domains/explore/**"
 ---

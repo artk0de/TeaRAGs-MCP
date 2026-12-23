@@ -10,7 +10,6 @@ what:
   prebuildGitWorkingTreeFixture and give each test a copy, never run git init
   and commits in beforeEach
 tags: [testing, git]
-strength: should
 paths:
   - "tests/**/*.test.ts"
 ---

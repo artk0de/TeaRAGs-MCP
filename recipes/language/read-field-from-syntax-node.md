@@ -9,7 +9,6 @@ what:
   Test every new node read on the materialized tree the pipeline walks, and read
   by position when the grammar loses the field name there
 tags: [language, tree_sitter, walker]
-strength: must
 paths:
   - "src/core/domains/language/*/walker/**"
   - "src/core/domains/language/*/chunking/**"

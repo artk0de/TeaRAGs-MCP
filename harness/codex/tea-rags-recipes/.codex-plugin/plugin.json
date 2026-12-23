@@ -1,6 +1,6 @@
 {
   "name": "tea-rags-recipes",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Project rules for code generation: write, collect and audit recipes, make the agent look them up before its first edit in a folder, and show it the rules its change looks like breaking",
   "skills": "./skills/",
   "hooks": "./hooks/hooks.json",

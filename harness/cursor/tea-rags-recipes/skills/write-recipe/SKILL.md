@@ -54,7 +54,6 @@ triggers:
   - "<code literal whose appearance in a diff suggests the recipe>"
 check: "<code literal proving it was followed>"
 tags: [<existing tag first>]
-strength: <must | should>
 mode: <create | edit>
 paths:
   - "<glob of the area>"
@@ -84,7 +83,6 @@ paths:
   recipes have none.
 - Trigger drafted → look at what it already hits: Grep tool, the literal over
   the area. Most hits legal → longer literal, or drop both.
-- `strength: must` = breaking it is a defect; else `should` (default).
 - `mode` = the ONLY kind of change the rule makes sense for: `create` = adding a
   new file, `edit` = changing an existing one (a new function in it, a rename
   too). Makes sense for both, or unsure → drop the key. A wrong `mode` hides the

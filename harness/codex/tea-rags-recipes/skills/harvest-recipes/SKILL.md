@@ -71,19 +71,17 @@ Candidate survives only when ALL hold; first miss drops it:
 - Recipe exists, says it differently or outdated → not a candidate; line
   `EXISTS <recipe path> — <difference> → $audit-recipes`.
 - Two candidates, one situation → one row.
-- Over 10 left → keep `must` first, then more places of evidence.
-
-`strength`: `must` = breaking it was a defect (fix commit) or an instruction
-says never / always; else `should`.
+- Over 10 left → keep rules whose breach needed a fix commit first, then more
+  places of evidence.
 
 ## Step 3 — Answer, then ask
 
 ```
 CANDIDATES <n> (scope: <area | whole project>)
 
-| # | Rule | Area | Evidence | Strength |
-| - | ---- | ---- | -------- | -------- |
-| 1 | <right way, naming the helper; the main thing not to do> | <glob>[, <glob>] | right: <file> <symbol>; wrong: <file> <symbol> [<commit>] \| forbidden by <instruction file> | <must \| should> |
+| # | Rule | Area | Evidence |
+| - | ---- | ---- | -------- |
+| 1 | <right way, naming the helper; the main thing not to do> | <glob>[, <glob>] | right: <file> <symbol>; wrong: <file> <symbol> [<commit>] \| forbidden by <instruction file> |
 
 DROPPED <rule> — <test that failed>        (≤ 5 lines, near misses only)
 NOT SCANNED <source or area> — <reason>    (nothing left out → NOT SCANNED none)
@@ -95,8 +93,8 @@ Which should I write? Numbers, "all" or "none".
   no question.
 - Subagent / nobody to ask → table is the result; stop.
 
-Wait for the answer. Chosen → `$write-recipe` with rule, area, evidence,
-strength of ONE row; next row only after that pass has reported.
+Wait for the answer. Chosen → `$write-recipe` with rule, area, evidence of ONE
+row; next row only after that pass has reported.
 
 ## Do NOT
 

@@ -10,7 +10,6 @@ what:
   container, give every row of it to a chunk because no remainder follows, and
   size groups with bodyChunkContentBudget
 tags: [chunking, language]
-strength: must
 paths:
   - "src/core/domains/language/*/chunking/**"
   - "src/core/domains/ingest/pipeline/chunker/hooks/**"

@@ -11,7 +11,6 @@ what:
   remove an old generation of a live project with purgeGeneration, never with
   purge
 tags: [footprint, concurrency]
-strength: must
 paths:
   - "src/core/api/internal/ops/**"
   - "src/core/domains/maintenance/footprint/**"

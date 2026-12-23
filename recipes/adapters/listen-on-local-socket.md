@@ -12,7 +12,6 @@ triggers:
   - '.sock")'
 check: "boundedUnixSocketPath("
 tags: [daemon, paths]
-strength: must
 paths:
   - "src/core/adapters/**"
   - "src/bootstrap/**"

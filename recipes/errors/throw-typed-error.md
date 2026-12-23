@@ -9,7 +9,6 @@ what:
   Throw a concrete class of the TeaRagsError hierarchy, never a plain Error; put
   the raw error in cause
 tags: [error_handling]
-strength: must
 paths:
   - "src/core/**"
   - "src/bootstrap/**"

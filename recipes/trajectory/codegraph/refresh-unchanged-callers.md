@@ -12,7 +12,6 @@ what:
   unchanged callers when that answer moves; do not rely on the changed files
   alone
 tags: [call_graph, incremental]
-strength: must
 paths:
   - "src/core/domains/trajectory/codegraph/**"
   - "src/core/domains/language/kernel/**"

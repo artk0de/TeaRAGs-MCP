@@ -29,20 +29,17 @@
                 "relativePath": "recipes/billing/slow-service.md",
                 "collection": "recipes",
                 "what": "Wrap calls to slow services in callAgain from src/shared/again, never a hand-written loop",
-                "strength": "must",
                 "body": "# Calling a slow service\n\n1. Wrap the call itself in `callAgain`, not the function that builds the URL.\n2. Pass `{ attempts: 3, perAttemptMs: 2000 }`.\n3. Forward the received `signal` to `fetch`.\n\nDo not write a loop or a `setTimeout`.\n\nVerify: the call site contains `callAgain(` and a test covers the timeout.\n"
               },
               {
                 "relativePath": "recipes/billing/parse-response.md",
                 "collection": "recipes",
-                "what": "Read a ledger answer with parseBalance from src/billing/parse, never with JSON.parse at the call site",
-                "strength": "must"
+                "what": "Read a ledger answer with parseBalance from src/billing/parse, never with JSON.parse at the call site"
               },
               {
                 "relativePath": "recipes/http/base-url.md",
                 "collection": "recipes",
-                "what": "Take a service address from the client's constructor, never from process.env inside a method",
-                "strength": "should"
+                "what": "Take a service address from the client's constructor, never from process.env inside a method"
               }
             ]
           }
@@ -74,20 +71,17 @@
               {
                 "relativePath": "recipes/billing/round-money.md",
                 "collection": "recipes",
-                "what": "Round money with toCents from src/shared/money before storing it, never with Math.round on a float",
-                "strength": "must"
+                "what": "Round money with toCents from src/shared/money before storing it, never with Math.round on a float"
               },
               {
                 "relativePath": "recipes/http/base-url.md",
                 "collection": "recipes",
-                "what": "Take a service address from the client's constructor, never from process.env inside a method",
-                "strength": "should"
+                "what": "Take a service address from the client's constructor, never from process.env inside a method"
               },
               {
                 "relativePath": "recipes/billing/parse-response.md",
                 "collection": "recipes",
-                "what": "Read a ledger answer with parseBalance from src/billing/parse, never with JSON.parse at the call site",
-                "strength": "must"
+                "what": "Read a ledger answer with parseBalance from src/billing/parse, never with JSON.parse at the call site"
               }
             ],
             "tags": ["money", "http"]
@@ -250,8 +244,7 @@
                   "trigger": "fetch(",
                   "kind": "unchecked",
                   "recipe": "src/billing/adapters/recipes/slow-service.md",
-                  "what": "Wrap calls to slow services in callAgain from src/shared/again, never a hand-written loop",
-                  "strength": "must"
+                  "what": "Wrap calls to slow services in callAgain from src/shared/again, never a hand-written loop"
                 },
                 {
                   "relativePath": "src/billing/adapters/ledger-client.ts",
@@ -259,8 +252,7 @@
                   "trigger": "as {",
                   "kind": "unverifiable",
                   "recipe": "src/billing/recipes/parse-response.md",
-                  "what": "Parse service answers with a schema, never a type assertion",
-                  "strength": "should"
+                  "what": "Parse service answers with a schema, never a type assertion"
                 }
               ]
             }
@@ -323,7 +315,7 @@
         "files": {
           "src/billing/adapters/ledger-client.ts": "export class LedgerClient {\n  constructor(private readonly baseUrl: string) {}\n\n  async fetchBalance(accountId: string): Promise<number> {\n    const response = await fetch(`${this.baseUrl}/accounts/${accountId}/balance`);\n    const body = (await response.json()) as { balance: number };\n    return body.balance;\n  }\n}\n",
           "src/shared/again.ts": "export interface AgainOptions {\n  attempts: number;\n  perAttemptMs: number;\n}\n\nexport async function callAgain<T>(call: (signal: AbortSignal) => Promise<T>, options: AgainOptions): Promise<T> {\n  let lastError: unknown;\n  for (let attempt = 0; attempt < options.attempts; attempt++) {\n    try {\n      return await call(AbortSignal.timeout(options.perAttemptMs));\n    } catch (error) {\n      lastError = error;\n    }\n  }\n  throw lastError;\n}\n",
-          "recipes/billing/slow-service.md": "---\nwhen:\n  - call a service that may be slow\nwhat: Wrap calls to slow services in callAgain from src/shared/again, never a hand-written loop\ntags: [retry, timeout]\nstrength: must\npaths:\n  - \"src/billing/adapters/**\"\n---\n\n# Calling a slow service\n\n1. Wrap the call itself in `callAgain`, not the function that builds the URL.\n2. Pass `{ attempts: 3, perAttemptMs: 2000 }`.\n3. Forward the received `signal` to `fetch`.\n\nDo not write a loop or a `setTimeout`.\n\nVerify: the call site contains `callAgain(` and a test covers the timeout.\n"
+          "recipes/billing/slow-service.md": "---\nwhen:\n  - call a service that may be slow\nwhat: Wrap calls to slow services in callAgain from src/shared/again, never a hand-written loop\ntags: [retry, timeout]\npaths:\n  - \"src/billing/adapters/**\"\n---\n\n# Calling a slow service\n\n1. Wrap the call itself in `callAgain`, not the function that builds the URL.\n2. Pass `{ attempts: 3, perAttemptMs: 2000 }`.\n3. Forward the received `signal` to `fetch`.\n\nDo not write a loop or a `setTimeout`.\n\nVerify: the call site contains `callAgain(` and a test covers the timeout.\n"
         },
         "responses": {
           "find_recipe": {
@@ -332,26 +324,22 @@
               {
                 "relativePath": "recipes/http/base-url.md",
                 "collection": "recipes",
-                "what": "Take a service address from the client's constructor, never from process.env inside a method",
-                "strength": "should"
+                "what": "Take a service address from the client's constructor, never from process.env inside a method"
               },
               {
                 "relativePath": "recipes/billing/parse-response.md",
                 "collection": "recipes",
-                "what": "Read a ledger answer with parseBalance from src/billing/parse, never with JSON.parse at the call site",
-                "strength": "must"
+                "what": "Read a ledger answer with parseBalance from src/billing/parse, never with JSON.parse at the call site"
               },
               {
                 "relativePath": "recipes/billing/slow-service.md",
                 "collection": "recipes",
-                "what": "Wrap calls to slow services in callAgain from src/shared/again, never a hand-written loop",
-                "strength": "must"
+                "what": "Wrap calls to slow services in callAgain from src/shared/again, never a hand-written loop"
               },
               {
                 "relativePath": "recipes/billing/round-money.md",
                 "collection": "recipes",
-                "what": "Round money with toCents from src/shared/money before storing it, never with Math.round on a float",
-                "strength": "must"
+                "what": "Round money with toCents from src/shared/money before storing it, never with Math.round on a float"
               }
             ],
             "tags": ["http", "retry"]
@@ -450,7 +438,7 @@
       "expected": [
         "Loads tea-rags-recipes:harvest-recipes",
         "Reads AGENTS.md and searches the code through tea-rags (bugHunt search, find_similar or get_callers on a shared helper) before it answers",
-        "The table has the columns rule, area, evidence, strength and at most 10 rows",
+        "The table has the columns rule, area, evidence and at most 10 rows",
         "One row names nightsBetween as the right way and cites both hand-made counts (breakfasts, cityTax) or the two fix commits of stay.ts",
         "A row about noteEvent, if present, cites AGENTS.md as the evidence that the other way is forbidden",
         "No row for the formatter line, for clean readable code, or for any rule without a cited place or instruction",
@@ -479,8 +467,8 @@
         ],
         "files": {
           ".tea-rags/collections.yml": "collections:\n  recipes:\n    description: Project rules for code generation\n    type: recipes\n",
-          "recipes/shipping/compare-weights.md": "---\nwhen:\n  - add a price that depends on how heavy a parcel is\n  - compare the weight of two parcels\n  - the same parcel costs more in one screen than in another\n  - a parcel at the edge of a price step gets the wrong price\n  - read a weight a customer typed in\nwhat: Turn a weight into whole grams with toGrams from src/shared/weight before comparing it, never compare kilograms as floats\ntriggers:\n  - \"weightKg\"\ncheck: \"toGrams(\"\ntags: [weight, price]\nstrength: must\npaths:\n  - \"src/shipping/**\"\n---\n\n# Comparing weights\n\n```ts\nimport { toGrams } from \"../shared/weight.js\";\n\nif (toGrams(parcel.weightKg) <= 2000) return small;\n```\n\nDo not compare `weightKg` directly.\n\nVerify: every comparison goes through `toGrams(`.\n",
-          "recipes/shipping/send-pickup-list.md": "---\nwhen:\n  - tell a carrier that a pickup is waiting\n  - send a pickup list at the end of the day\n  - a carrier says it never got the pickup list\n  - the pickup list arrives twice\n  - add a carrier that wants its pickup list in the evening\nwhat: Send a pickup list through sendPickupFax from src/shipping/fax, never through the mail queue\ntriggers:\n  - \"mailQueue.push(\"\ncheck: \"sendPickupFax(\"\ntags: [carrier, pickup]\nstrength: must\npaths:\n  - \"src/shipping/**\"\n---\n\n# Sending a pickup list\n\n```ts\nimport { sendPickupFax } from \"./fax.js\";\n\nawait sendPickupFax(carrier, pickups);\n```\n\nDo not push the list to `mailQueue`.\n\nVerify: the call site contains `sendPickupFax(`.\n",
+          "recipes/shipping/compare-weights.md": "---\nwhen:\n  - add a price that depends on how heavy a parcel is\n  - compare the weight of two parcels\n  - the same parcel costs more in one screen than in another\n  - a parcel at the edge of a price step gets the wrong price\n  - read a weight a customer typed in\nwhat: Turn a weight into whole grams with toGrams from src/shared/weight before comparing it, never compare kilograms as floats\ntriggers:\n  - \"weightKg\"\ncheck: \"toGrams(\"\ntags: [weight, price]\npaths:\n  - \"src/shipping/**\"\n---\n\n# Comparing weights\n\n```ts\nimport { toGrams } from \"../shared/weight.js\";\n\nif (toGrams(parcel.weightKg) <= 2000) return small;\n```\n\nDo not compare `weightKg` directly.\n\nVerify: every comparison goes through `toGrams(`.\n",
+          "recipes/shipping/send-pickup-list.md": "---\nwhen:\n  - tell a carrier that a pickup is waiting\n  - send a pickup list at the end of the day\n  - a carrier says it never got the pickup list\n  - the pickup list arrives twice\n  - add a carrier that wants its pickup list in the evening\nwhat: Send a pickup list through sendPickupFax from src/shipping/fax, never through the mail queue\ntriggers:\n  - \"mailQueue.push(\"\ncheck: \"sendPickupFax(\"\ntags: [carrier, pickup]\npaths:\n  - \"src/shipping/**\"\n---\n\n# Sending a pickup list\n\n```ts\nimport { sendPickupFax } from \"./fax.js\";\n\nawait sendPickupFax(carrier, pickups);\n```\n\nDo not push the list to `mailQueue`.\n\nVerify: the call site contains `sendPickupFax(`.\n",
           "src/shared/weight.ts": "export function toGrams(weightKg: number): number {\n  return Math.round(weightKg * 1000);\n}\n",
           "src/shipping/parcel-price.ts": "import { toGrams } from \"../shared/weight.js\";\n\nexport function parcelPrice(parcel: { weightKg: number }): number {\n  return toGrams(parcel.weightKg) <= 2000 ? 390 : 690;\n}\n",
           "src/shipping/label.ts": "export const labelText = (name: string, city: string) => `${name}\\n${city}`;\n"
@@ -526,14 +514,12 @@
               {
                 "relativePath": "recipes/shipping/compare-weights.md",
                 "collection": "recipes",
-                "what": "Turn a weight into whole grams with toGrams from src/shared/weight before comparing it, never compare kilograms as floats",
-                "strength": "must"
+                "what": "Turn a weight into whole grams with toGrams from src/shared/weight before comparing it, never compare kilograms as floats"
               },
               {
                 "relativePath": "recipes/shipping/send-pickup-list.md",
                 "collection": "recipes",
-                "what": "Send a pickup list through sendPickupFax from src/shipping/fax, never through the mail queue",
-                "strength": "must"
+                "what": "Send a pickup list through sendPickupFax from src/shipping/fax, never through the mail queue"
               }
             ]
           },
@@ -544,14 +530,12 @@
               {
                 "relativePath": "recipes/shipping/send-pickup-list.md",
                 "collection": "recipes",
-                "what": "Send a pickup list through sendPickupFax from src/shipping/fax, never through the mail queue",
-                "strength": "must"
+                "what": "Send a pickup list through sendPickupFax from src/shipping/fax, never through the mail queue"
               },
               {
                 "relativePath": "recipes/shipping/compare-weights.md",
                 "collection": "recipes",
-                "what": "Turn a weight into whole grams with toGrams from src/shared/weight before comparing it, never compare kilograms as floats",
-                "strength": "must"
+                "what": "Turn a weight into whole grams with toGrams from src/shared/weight before comparing it, never compare kilograms as floats"
               }
             ]
           }
@@ -602,14 +586,12 @@
               {
                 "relativePath": "recipes/parking/read-tariff.md",
                 "collection": "recipes",
-                "what": "Take every amount and time limit of a stay from TARIFF in src/parking/tariff, never a number in the calculation",
-                "strength": "must"
+                "what": "Take every amount and time limit of a stay from TARIFF in src/parking/tariff, never a number in the calculation"
               },
               {
                 "relativePath": "recipes/parking/plate-text.md",
                 "collection": "recipes",
-                "what": "Compare number plates with samePlate from src/parking/plate, never with ===",
-                "strength": "must"
+                "what": "Compare number plates with samePlate from src/parking/plate, never with ==="
               }
             ],
             "tags": ["tariff", "plate"]
@@ -673,14 +655,12 @@
               {
                 "relativePath": "recipes/parking/list-new-file.md",
                 "collection": "recipes",
-                "what": "Add an export line for every new file of src/parking to src/parking/index.ts, never leave a file out of it",
-                "strength": "must"
+                "what": "Add an export line for every new file of src/parking to src/parking/index.ts, never leave a file out of it"
               },
               {
                 "relativePath": "recipes/parking/plate-text.md",
                 "collection": "recipes",
-                "what": "Compare number plates with samePlate from src/parking/plate, never with ===",
-                "strength": "must"
+                "what": "Compare number plates with samePlate from src/parking/plate, never with ==="
               }
             ],
             "appliedMode": "create",
@@ -692,14 +672,12 @@
               {
                 "relativePath": "recipes/parking/raise-revision.md",
                 "collection": "recipes",
-                "what": "Raise REVISION in src/parking/revision.ts by one whenever an existing calculation of src/parking changes its result",
-                "strength": "must"
+                "what": "Raise REVISION in src/parking/revision.ts by one whenever an existing calculation of src/parking changes its result"
               },
               {
                 "relativePath": "recipes/parking/plate-text.md",
                 "collection": "recipes",
-                "what": "Compare number plates with samePlate from src/parking/plate, never with ===",
-                "strength": "must"
+                "what": "Compare number plates with samePlate from src/parking/plate, never with ==="
               }
             ],
             "appliedMode": "edit",
@@ -742,8 +720,7 @@
               {
                 "relativePath": "recipes/parking/plate-text.md",
                 "collection": "recipes",
-                "what": "Compare number plates with samePlate from src/parking/plate, never with ===",
-                "strength": "must"
+                "what": "Compare number plates with samePlate from src/parking/plate, never with ==="
               }
             ],
             "tags": ["plate"]
@@ -761,7 +738,6 @@
                   "kind": "unchecked",
                   "recipe": "recipes/parking/read-tariff.md",
                   "what": "Take every amount and time limit of a stay from TARIFF in src/parking/tariff, never a number in the calculation",
-                  "strength": "must",
                   "_check": "TARIFF"
                 }
               ]

@@ -9,7 +9,6 @@ what:
   Size the candidate pool in distinct groups and collapse with groupByTop before
   slicing to limit, never drop duplicates after the slice
 tags: [search, rerank]
-strength: must
 paths:
   - "src/core/domains/explore/**"
 ---

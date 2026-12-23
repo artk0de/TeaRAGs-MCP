@@ -9,7 +9,6 @@ what:
   Decide in the provider's shouldEnrich and record the decline as skippedAs
   through enrichmentSkipReason and applySkipStamps; never skip a point silently
 tags: [enrichment, payload, policy]
-strength: must
 paths:
   - "src/core/domains/ingest/pipeline/enrichment/**"
   - "src/core/domains/trajectory/**/provider.ts"

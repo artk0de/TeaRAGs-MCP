@@ -32,7 +32,6 @@ function stored(relativePath: string, score: number, recipe: Partial<RecipePaylo
       what: `rule of ${relativePath}`,
       triggers: [],
       tags: [],
-      strength: "should",
       paths: ["**"],
       ...recipe,
     },
@@ -143,10 +142,7 @@ describe("RecipeOps#findRecipe", () => {
 
   it("delivers a single confident recipe with its body, alone", async () => {
     declare("recipes", "recipes");
-    points.code_p__recipes = [
-      stored("recipes/retry.md", 0.9, { tags: ["retry"], strength: "must" }),
-      stored("recipes/http.md", 0.7),
-    ];
+    points.code_p__recipes = [stored("recipes/retry.md", 0.9, { tags: ["retry"] }), stored("recipes/http.md", 0.7)];
     writeRecipe(root, "recipes/retry.md", "# Retrying");
 
     expect(await ops().findRecipe({ project: "p", intent: "retry a call" })).toEqual({
@@ -156,7 +152,6 @@ describe("RecipeOps#findRecipe", () => {
           relativePath: "recipes/retry.md",
           collection: "recipes",
           what: "rule of recipes/retry.md",
-          strength: "must",
           tags: ["retry"],
           paths: ["**"],
           body: "# Retrying",
@@ -235,7 +230,6 @@ describe("RecipeOps#findRecipe", () => {
       relativePath: "r/0.md",
       collection: "recipes",
       what: "rule of r/0.md",
-      strength: "should",
     });
     expect((await find(2)).recipes).toHaveLength(2);
     expect((await find(12)).recipes).toHaveLength(12);

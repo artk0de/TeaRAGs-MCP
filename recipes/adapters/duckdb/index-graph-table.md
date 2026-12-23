@@ -10,7 +10,6 @@ what:
   a measurement on a large project pays for it; prefer one set-based query over
   many lookups
 tags: [duckdb, performance, migration]
-strength: should
 paths:
   - "src/core/adapters/duckdb/**"
   - "src/core/domains/maintenance/migration/database/**"

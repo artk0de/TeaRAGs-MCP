@@ -10,7 +10,6 @@ what:
   Declare stats.confidence on the payload signal descriptor; do not write a
   threshold into the derived signal
 tags: [signal, rerank]
-strength: must
 paths:
   - "src/core/domains/trajectory/**"
 ---

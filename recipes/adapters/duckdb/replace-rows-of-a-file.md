@@ -13,7 +13,6 @@ triggers:
   - 'rel_path = ?", ['
 check: "ScopedRow"
 tags: [duckdb, storage, codegraph]
-strength: must
 paths:
   - "src/core/adapters/duckdb/**"
 ---

@@ -15,7 +15,6 @@ triggers:
   - "Path}.tmp`"
 check: "writeFileAtomicSync("
 tags: [storage, concurrency]
-strength: must
 paths:
   - "src/core/**"
 ---

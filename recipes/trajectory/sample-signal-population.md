@@ -9,7 +9,6 @@ what:
   Declare stats.dedupeByFile on a file-level signal and stats.chunkTypeFilter on
   a method-level one, because percentiles run over chunks
 tags: [signal, stats]
-strength: must
 paths:
   - "src/core/domains/trajectory/**"
 ---

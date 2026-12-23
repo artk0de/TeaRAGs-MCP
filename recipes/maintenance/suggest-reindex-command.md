@@ -14,7 +14,6 @@ triggers:
   - "--project ${collectionName"
 check: "registryEntryAddressOf("
 tags: [registry, sub_collections, cli_output]
-strength: must
 paths:
   - "src/bootstrap/**"
   - "src/core/domains/maintenance/drift/**"

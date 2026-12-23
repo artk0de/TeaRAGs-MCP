@@ -9,7 +9,6 @@ what:
   Leave the bare number when the point's own language and scope have no stats,
   never fall back to global or source-scope percentiles
 tags: [signal, stats, rerank]
-strength: must
 paths:
   - "src/core/domains/explore/**"
 ---

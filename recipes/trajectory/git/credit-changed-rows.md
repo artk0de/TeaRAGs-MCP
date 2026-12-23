@@ -12,7 +12,6 @@ triggers:
   - "structuredPatch("
 check: "context: 0"
 tags: [git, diff]
-strength: must
 paths:
   - "src/core/domains/trajectory/git/**"
 ---

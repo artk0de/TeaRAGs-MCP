@@ -9,7 +9,6 @@ what:
   Fold a condition on the left table into the join key with CASE WHEN; never put
   it into ON as a separate predicate
 tags: [duckdb, performance]
-strength: should
 paths:
   - "src/core/adapters/duckdb/**"
 ---

@@ -10,7 +10,6 @@ what:
   and the request's clock (ctx.now or nowSec), never read the stored ageDays
   stamp
 tags: [signal, git, filter]
-strength: must
 paths:
   - "src/core/domains/trajectory/**"
   - "src/core/api/internal/**"

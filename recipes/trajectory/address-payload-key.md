@@ -14,7 +14,6 @@ triggers:
   - '"codegraph.symbols.'
 check: "PayloadKey("
 tags: [filter, payload, search]
-strength: must
 paths:
   - "src/core/domains/trajectory/**"
   - "src/core/domains/explore/**"

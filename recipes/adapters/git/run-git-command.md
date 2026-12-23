@@ -13,7 +13,6 @@ triggers:
   - '("git", ['
 check: "resolveGitExecutable("
 tags: [git, process, performance]
-strength: must
 paths:
   - "src/core/**"
 ---

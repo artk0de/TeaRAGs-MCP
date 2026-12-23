@@ -17,7 +17,6 @@ triggers:
   - "as PhysicalCollectionName,"
 check: "resolvePhysicalCollection("
 tags: [qdrant, codegraph, collection]
-strength: must
 paths:
   - src/core/domains/ingest/**
   - src/core/domains/trajectory/codegraph/**

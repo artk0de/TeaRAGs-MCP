@@ -10,7 +10,6 @@ what:
   Write the threshold as percentile plus fallback on a raw signal and declare
   that percentile on the signal's descriptor
 tags: [filter, stats, signal]
-strength: must
 paths:
   - "src/core/domains/trajectory/**"
 ---

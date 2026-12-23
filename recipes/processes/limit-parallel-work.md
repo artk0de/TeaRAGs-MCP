@@ -9,7 +9,6 @@ what:
   Bound concurrency with Semaphore from primitives/concurrency, never a
   hand-written queue or counter
 tags: [concurrency, performance]
-strength: should
 paths:
   - "src/core/**"
 ---

@@ -26,7 +26,7 @@ _LEDGER_TEST = ('import { afterEach, expect, it, vi } from "vitest";\n\nimport {
                 '  vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ balance: 42 })));\n'
                 '  expect(await new LedgerClient("http://ledger").fetchBalance("a1")).toBe(42);\n});\n')
 _PARSE_RECIPE = ("---\nwhen:\n  - reading the JSON answer of another service\nwhat: Parse service answers with a schema, never a type assertion\n"
-                 'triggers:\n  - "as {"\ntags: [parsing]\nstrength: should\npaths:\n  - "src/billing/**"\n---\n\n'
+                 'triggers:\n  - "as {"\ntags: [parsing]\npaths:\n  - "src/billing/**"\n---\n\n'
                  "# Parsing a service answer\n\n1. Describe the answer with `objectOf` from `src/shared/schema.ts`.\n"
                  "2. Call `schema.parse(await response.json())` and use its result.\n\nDo not write `as { ... }` on parsed JSON.\n")
 _SCHEMA = ("type Kind = \"string\" | \"number\" | \"boolean\";\ntype KindType = { string: string; number: number; boolean: boolean };\n\n"
@@ -54,7 +54,7 @@ TAG_LINE = {
 def slow_recipe(r1):
     r = r1["fixture"]["responses"]["find_recipe"]["recipes"][0]
     return ("---\nwhen:\n  - a call to a slow service times out\nwhat: " + r["what"] + '\ntriggers:\n  - "fetch("\ncheck: "callAgain("\n'
-            "tags: [retry, timeout]\nstrength: must\npaths:\n  - \"src/billing/adapters/**\"\n---\n\n" + r["body"])
+            "tags: [retry, timeout]\npaths:\n  - \"src/billing/adapters/**\"\n---\n\n" + r["body"])
 
 
 def extra(cid, evals):

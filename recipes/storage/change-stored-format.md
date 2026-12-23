@@ -10,7 +10,6 @@ what:
   shape or key names, never a request to reindex; a corrected value under the
   same key needs a version bump instead
 tags: [migration, storage]
-strength: must
 paths:
   - "src/core/domains/maintenance/**"
   - "src/core/domains/ingest/**"

@@ -634,3 +634,13 @@ earlier idea, to look for the `check` of every recipe the agent had been listed,
 was dropped: a list holds up to ten recipes, the agent picks one, and the other
 nine would raise false reminders. Replayed over the last 800 commits, the pairs
 in use then fired in 20, about half of them real breaches.
+
+**Amendment 6, 2026-12-24.** The field `strength` (`must`, `should`) is removed;
+the sections above still show it. 111 of the 118 recipes said `must`, so it told
+an agent nothing. It never changed what `find_recipe` returns, only the order of
+`recipeTriggers` rows. The owner had meant something else by `must`: a rule that
+is always listed for its path, whatever the task. That was not built either. A
+source file is covered by 23 rules at the median, and the right rule already
+stands among the ten listed in 476 of 480 blind tasks. A chosen rule is binding;
+an agent that departs from it says why. A `strength` key left in a file is
+ignored like any other unknown key.

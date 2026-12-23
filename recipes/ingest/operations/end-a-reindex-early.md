@@ -9,7 +9,6 @@ what:
   Before returning, run completeCollectionUnlessFinalized and then sealRun; a
   run without changed files still owes both
 tags: [incremental, reindex, lifecycle]
-strength: must
 paths:
   - "src/core/domains/ingest/operations/**"
 ---

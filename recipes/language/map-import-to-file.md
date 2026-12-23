@@ -10,7 +10,6 @@ what:
   Answer through the language's ImportFileMapper with project, external or
   unknown, and check files in the symbol table instead of on disk
 tags: [language, imports, call_graph]
-strength: must
 paths:
   - "src/core/domains/language/*/resolver/**"
   - "src/core/domains/language/kernel/**"

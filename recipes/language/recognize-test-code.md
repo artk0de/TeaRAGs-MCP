@@ -11,7 +11,6 @@ what:
   test-files.ts for a path, and let the chunker, the filter and the walker read
   that one answer
 tags: [language, tests, chunking]
-strength: must
 paths:
   - "src/core/domains/language/**"
 ---

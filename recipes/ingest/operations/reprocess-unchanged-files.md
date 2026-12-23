@@ -10,7 +10,6 @@ what:
   Mark the paths stale with ParallelFileSynchronizer#invalidateEntries before
   change detection, never carry them in a separate list
 tags: [incremental, snapshot, reindex]
-strength: must
 paths:
   - "src/core/domains/ingest/operations/**"
   - "src/core/domains/ingest/sync/**"

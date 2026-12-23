@@ -35,13 +35,12 @@ const RETRY: IndexedRecipe = {
     what: "Retry remote calls",
     triggers: ["fetch("],
     tags: [],
-    strength: "must",
     paths: ["**"],
   },
 };
 const STYLE: IndexedRecipe = {
   relativePath: "docs/recipes/style.md",
-  recipe: { ...RETRY.recipe, what: "Name the request", strength: "should", paths: ["src/**"] },
+  recipe: { ...RETRY.recipe, what: "Name the request", paths: ["src/**"] },
 };
 
 function git(root: string, ...args: string[]): string {
@@ -236,7 +235,7 @@ describe("ReviewChangesOps — recipeTriggers (bd tea-rags-mcp-hyp8y.1.10)", () 
   });
 
   describe("over the owner partition", () => {
-    it("judges code and docs files once each, must first across owners, untagged", async () => {
+    it("judges code and docs files once each, by path across owners, untagged", async () => {
       write(CODE, "fetch(url);\n");
       write(GUIDE, "# Guide\nfetch(url)\n");
       write(RECIPE, "# Retry\nfetch(url)\n");
@@ -245,9 +244,9 @@ describe("ReviewChangesOps — recipeTriggers (bd tea-rags-mcp-hyp8y.1.10)", () 
       const result = await ops.reviewChanges(request);
 
       expect(triggersOf(result).rows).toEqual([
-        expect.objectContaining({ strength: "must", relativePath: GUIDE, line: 2 }),
-        expect.objectContaining({ strength: "must", relativePath: CODE, line: 1 }),
-        expect.objectContaining({ strength: "should", relativePath: CODE, line: 1 }),
+        expect.objectContaining({ relativePath: GUIDE, line: 2 }),
+        expect.objectContaining({ relativePath: CODE, line: 1, recipe: RECIPE }),
+        expect.objectContaining({ relativePath: CODE, line: 1, recipe: "docs/recipes/style.md" }),
       ]);
       expect(triggersOf(result).rows[0]).not.toHaveProperty("collection");
       expect(result.review.collections?.map(({ collection }) => collection)).toEqual(["main", "docs", "recipes"]);
@@ -304,8 +303,8 @@ describe("ReviewChangesOps — recipeTriggers (bd tea-rags-mcp-hyp8y.1.10)", () 
 
       write(moved, `${readFileSync(join(repo, moved), "utf8")}fetch(added);\n`);
       expect(await rowsOf()).toEqual([
-        expect.objectContaining({ relativePath: moved, line: 14, strength: "must" }),
-        expect.objectContaining({ relativePath: moved, line: 14, strength: "should" }),
+        expect.objectContaining({ relativePath: moved, line: 14, recipe: RECIPE }),
+        expect.objectContaining({ relativePath: moved, line: 14, recipe: "docs/recipes/style.md" }),
       ]);
     });
   });

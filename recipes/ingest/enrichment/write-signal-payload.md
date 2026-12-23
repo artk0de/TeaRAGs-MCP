@@ -14,7 +14,6 @@ triggers:
   - "batchSetPayload(collectionName"
 check: "batchSetPayloadWithRetry("
 tags: [payload, enrichment, qdrant]
-strength: must
 paths:
   - "src/core/domains/ingest/pipeline/enrichment/**"
 ---

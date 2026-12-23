@@ -13,7 +13,6 @@ triggers:
   - 'session.run("BEGIN'
 check: "session.transaction("
 tags: [duckdb, storage, concurrency]
-strength: must
 paths:
   - "src/core/adapters/duckdb/**"
 ---

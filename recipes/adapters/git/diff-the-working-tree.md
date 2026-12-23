@@ -12,7 +12,6 @@ triggers:
   - '"diff",'
 check: "execWorktreeDiffOnScratchIndex("
 tags: [git, working_tree]
-strength: must
 paths:
   - "src/core/adapters/vcs/git/**"
 ---

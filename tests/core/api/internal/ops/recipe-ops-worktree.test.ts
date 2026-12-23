@@ -37,7 +37,7 @@ it("reads the body from the addressed worktree, by project + path and by path al
   const declarationRoots: string[] = [];
   const payload = {
     relativePath: RECIPE,
-    recipe: { when: ["w"], what: "x", triggers: [], tags: [], strength: "must", paths: ["**"] },
+    recipe: { when: ["w"], what: "x", triggers: [], tags: [], paths: ["**"] },
   };
   const ops = new RecipeOps({
     qdrant: {

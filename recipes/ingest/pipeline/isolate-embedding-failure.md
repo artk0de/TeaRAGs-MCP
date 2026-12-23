@@ -11,7 +11,6 @@ what:
   isolateEmbeddingFailures; never add a character limit or resend texts one by
   one
 tags: [embedding, quarantine, error_handling]
-strength: must
 paths:
   - "src/core/domains/ingest/pipeline/**"
 ---

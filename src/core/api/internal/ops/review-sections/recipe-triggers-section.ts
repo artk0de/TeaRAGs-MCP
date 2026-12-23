@@ -64,7 +64,7 @@ export const recipeTriggersSectionProvider: ReviewSectionProvider = {
       rows.push(...covering.flatMap((covered) => triggerRowsOf(covered, relPath, text, addedLines)));
     }
     return {
-      rows: rows.sort(byStrengthThenPlace),
+      rows: rows.sort(byPlace),
       ...(notJudged.length > 0 ? { notJudged } : {}),
       ...(gaps.length > 0 ? { reason: `not built for ${gaps.join("; ")}` } : {}),
     };
@@ -120,20 +120,19 @@ function triggerRowsOf(
   text: string,
   addedLines: readonly { line: number; content: string }[],
 ): RecipeTriggerRow[] {
-  const { check, what, strength } = recipe;
+  const { check, what } = recipe;
   if (check !== undefined && text.includes(check)) return [];
   return [...new Set(recipe.triggers)].flatMap((trigger) => {
     const first = addedLines.find(({ content }) => content.includes(trigger));
     if (first === undefined) return [];
     const kind = check === undefined ? "unverifiable" : "unchecked";
-    return [{ relativePath: relPath, line: first.line, trigger, kind, recipe: recipePath, what, strength }];
+    return [{ relativePath: relPath, line: first.line, trigger, kind, recipe: recipePath, what }];
   });
 }
 
-/** `must` first, then path and line; recipe and trigger only make the order total. */
-function byStrengthThenPlace(a: RecipeTriggerRow, b: RecipeTriggerRow): number {
+/** Path, then line; recipe and trigger only make the order total. */
+function byPlace(a: RecipeTriggerRow, b: RecipeTriggerRow): number {
   return (
-    Number(b.strength === "must") - Number(a.strength === "must") ||
     a.relativePath.localeCompare(b.relativePath) ||
     a.line - b.line ||
     a.recipe.localeCompare(b.recipe) ||

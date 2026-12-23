@@ -14,7 +14,6 @@ triggers:
   - "WeakMap<Readonly<Record<string"
 check: "RunScopedMemo"
 tags: [language, cache, resolver]
-strength: must
 paths:
   - "src/core/domains/language/**"
 ---

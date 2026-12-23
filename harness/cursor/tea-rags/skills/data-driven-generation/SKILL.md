@@ -191,7 +191,7 @@ none, the usual case for many tasks.
 
 | Kept                     | Do                                                                                                                               |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| rule with `body` (first) | body = rule for Step 6. `must` → binding, beats template and strategy; `should` → follow, deviate only with a stated reason      |
+| rule with `body` (first) | body = rule for Step 6: binding, beats template and strategy; deviate only with a stated reason                                  |
 | rule without `body`      | `find_symbol(relativePath: <recipe>)`, then as above — also when `match: confident` puts another rule first but this one governs |
 | none / `match: none`     | go on. No reworded intent, no `tag` walk, no search instead                                                                      |
 

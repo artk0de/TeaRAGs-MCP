@@ -9,7 +9,6 @@ what:
   Give every per-collection store a CollectionArtifact and list it in
   CollectionFootprintFactory#build, so that clone, purge and teardown handle it
 tags: [footprint, storage]
-strength: must
 paths:
   - "src/core/domains/maintenance/footprint/**"
   - "src/core/adapters/duckdb/**"

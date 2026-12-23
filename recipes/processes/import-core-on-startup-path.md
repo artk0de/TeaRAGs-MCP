@@ -12,7 +12,6 @@ triggers:
   - "core/api/internal/"
 check: "core/api/entry-points/"
 tags: [startup, layering]
-strength: must
 paths:
   - "src/bootstrap/**"
   - "src/cli/prime/**"

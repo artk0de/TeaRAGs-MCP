@@ -11,7 +11,6 @@ what:
   Decide instance or class level with classifyMethod from
   primitives/ids/symbolid; the chunker and the walker both read it
 tags: [symbol_id, language]
-strength: must
 paths:
   - "src/core/domains/language/**"
   - "src/core/domains/ingest/pipeline/chunker/**"

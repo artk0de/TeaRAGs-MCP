@@ -9,7 +9,6 @@ what:
   List every payload field the extractor reads in sources with its file. or
   chunk. prefix, never a bare field name
 tags: [signal, rerank]
-strength: must
 paths:
   - "src/core/domains/trajectory/**"
 ---

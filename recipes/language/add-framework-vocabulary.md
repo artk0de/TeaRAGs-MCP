@@ -12,7 +12,6 @@ what:
   and register it in the language's list; never add its names to a condition in
   a resolver
 tags: [language, resolver, framework]
-strength: must
 paths:
   - "src/core/domains/language/*/dsl/**"
   - "src/core/domains/language/*/vocabulary/**"

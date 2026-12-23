@@ -16,7 +16,6 @@ triggers:
   - "resolveCollectionName(absolutePath)"
 check: "resolveCollection("
 tags: [registry, addressing]
-strength: must
 paths:
   - "src/core/api/**"
   - "src/bootstrap/**"

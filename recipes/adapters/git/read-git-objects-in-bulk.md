@@ -15,7 +15,6 @@ triggers:
   - '"show",'
 check: "createCatFileBatch("
 tags: [git, performance]
-strength: must
 paths:
   - "src/core/adapters/vcs/git/**"
   - "src/core/domains/trajectory/git/**"

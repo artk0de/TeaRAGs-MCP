@@ -9,7 +9,6 @@ what:
   Edit under plugins/<name>/ and raise the version in its
   .claude-plugin/plugin.json in the same commit, never edit a generated package
 tags: [plugin, versioning]
-strength: must
 paths:
   - "plugins/**"
   - "harness/**"

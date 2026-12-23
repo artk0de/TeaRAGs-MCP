@@ -5,7 +5,7 @@
       "name": "tea-rags",
       "displayName": "TeaRAGs",
       "source": "./tea-rags",
-      "version": "0.59.2",
+      "version": "0.59.3",
       "description": "Data-driven code generation strategies powered by TeaRAGs git signals",
       "category": "developer-tools",
       "icon": "https://raw.githubusercontent.com/artk0de/TeaRAGs-MCP/main/assets/icons/tea-rags.png"
@@ -32,7 +32,7 @@
       "name": "tea-rags-recipes",
       "displayName": "TeaRAGs Recipes",
       "source": "./tea-rags-recipes",
-      "version": "0.3.1",
+      "version": "0.3.2",
       "description": "Project rules for code generation: write, collect and audit recipes, make the agent look them up before its first edit in a folder, and show it the rules its change looks like breaking",
       "category": "developer-tools",
       "icon": "https://raw.githubusercontent.com/artk0de/TeaRAGs-MCP/main/assets/icons/tea-rags-recipes.png"

@@ -10,7 +10,6 @@ what:
   Add the field by hand to every payload literal in CodeChunkGrouper and
   DocChunkGrouper; merged answers never copy the chunk payload as a whole
 tags: [search, payload]
-strength: must
 mode: edit
 paths:
   - "src/core/domains/explore/**"

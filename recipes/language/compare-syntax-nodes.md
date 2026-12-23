@@ -10,7 +10,6 @@ what:
   Compare syntax nodes with isSameAstNode; never with ===, includes or a Set of
   nodes
 tags: [language, tree_sitter, walker]
-strength: must
 paths:
   - "src/core/domains/language/**"
   - "src/core/domains/ingest/pipeline/chunker/**"

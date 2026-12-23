@@ -9,7 +9,6 @@ what:
   Store the promise before the first await, drop it when it rejects, and key it
   by what makes it stale; never store only the finished value
 tags: [concurrency, performance]
-strength: must
 paths:
   - "src/core/**"
 ---

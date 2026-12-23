@@ -13,7 +13,6 @@ triggers:
   - "points_count - 1"
 check: "chunkPointsFilter("
 tags: [qdrant, status]
-strength: must
 paths:
   - "src/core/domains/**"
   - "src/core/adapters/qdrant/**"

@@ -12,7 +12,6 @@ what:
   together, and keep it required unless an older daemon without it still leaves
   the answer correct
 tags: [duckdb, codegraph]
-strength: must
 paths:
   - "src/core/adapters/duckdb/**"
 ---

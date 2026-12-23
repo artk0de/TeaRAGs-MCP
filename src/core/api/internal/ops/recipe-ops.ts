@@ -277,13 +277,13 @@ function distinctCollections(targets: readonly FederatedSearchTarget[]): Federat
 }
 
 function answerOf({ relativePath, collection, recipe }: ZonedRecipe): RecipeAnswer {
-  const { what, strength, tags, paths } = recipe;
-  return { relativePath, collection, what, strength, tags, paths };
+  const { what, tags, paths } = recipe;
+  return { relativePath, collection, what, tags, paths };
 }
 
 /** One line of an area's list: what the agent chooses by. The area and tags are the request's own. */
 function ruleOf({ relativePath, collection, recipe }: ZonedRecipe): RecipeAnswer {
-  return { relativePath, collection, what: recipe.what, strength: recipe.strength };
+  return { relativePath, collection, what: recipe.what };
 }
 
 /** The recipe's body as the addressed tree holds it; undefined when the tree does not yield the file. */

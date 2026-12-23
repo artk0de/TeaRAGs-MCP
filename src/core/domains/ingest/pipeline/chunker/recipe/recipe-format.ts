@@ -7,7 +7,7 @@
 
 import { parse } from "yaml";
 
-import type { RecipeMode, RecipePayload, RecipeStrength } from "../../../../../contracts/types/recipe.js";
+import type { RecipeMode, RecipePayload } from "../../../../../contracts/types/recipe.js";
 import { FULL_TEXT_MAX_CHARS, FULL_TEXT_MAX_LINES } from "../../../../../contracts/types/symbol-batch.js";
 import { RecipeFormatError } from "../../../errors/index.js";
 
@@ -47,7 +47,6 @@ export function parseRecipe(source: string, relativePath: string): ParsedRecipe 
       triggers,
       ...(check !== undefined && { check }),
       tags: readTags(frontmatter),
-      strength: readStrength(frontmatter),
       ...(mode !== undefined && { mode }),
       paths: readPaths(frontmatter),
     },
@@ -195,13 +194,6 @@ function readTags(frontmatter: RecipeFrontmatter): string[] {
     return normalized;
   });
   return [...new Set(tags)];
-}
-
-function readStrength(frontmatter: RecipeFrontmatter): RecipeStrength {
-  const strength = frontmatter.value("strength");
-  if (strength === undefined) return "should";
-  if (strength !== "must" && strength !== "should") throw frontmatter.invalid("strength", "must be must or should");
-  return strength;
 }
 
 /** `all`, the default, restricts nothing and reads as undefined. */

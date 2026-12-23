@@ -15,7 +15,6 @@ triggers:
   - "ymbolId}`"
 check: "fileScopedSymbolKey("
 tags: [call_graph, symbol_id, duckdb]
-strength: must
 paths:
   - "src/core/domains/trajectory/codegraph/**"
   - "src/core/adapters/duckdb/**"

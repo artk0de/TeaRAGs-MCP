@@ -14,7 +14,6 @@ triggers:
   - "replayRegistryEnv(entry"
 check: "replayableRegistryEnv("
 tags: [registry, configuration]
-strength: must
 paths:
   - "src/cli/**"
   - "src/bootstrap/**"

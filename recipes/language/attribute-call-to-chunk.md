@@ -14,7 +14,6 @@ triggers:
   - "call.startLine >= chunk.startLine"
 check: "assignCallsToInnermostChunks("
 tags: [language, walker, call_graph]
-strength: must
 paths:
   - "src/core/domains/language/*/walker/**"
   - "src/core/domains/language/kernel/**"

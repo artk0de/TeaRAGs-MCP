@@ -9,7 +9,6 @@ what:
   Add an IndexDriftMonitor and hand it to IndexDriftReporter, never print a
   warning or a reindex command of your own
 tags: [index_drift]
-strength: must
 paths:
   - "src/core/domains/maintenance/drift/**"
   - "src/bootstrap/factory.ts"

@@ -11,7 +11,6 @@ what:
   wrong, choose its position on purpose, and judge it by the edges lost, never
   by the rate alone
 tags: [language, call_graph, resolver]
-strength: must
 paths:
   - "src/core/domains/language/**"
 ---

@@ -9,7 +9,6 @@ what:
   Pass a ResponseRowsPolicy with offsetContinuation and offsetPageMarker to
   deps.register, never cut rows in the handler or set truncated from limit alone
 tags: [mcp_tool, response_size]
-strength: must
 paths:
   - "src/core/api/tools/**"
 ---

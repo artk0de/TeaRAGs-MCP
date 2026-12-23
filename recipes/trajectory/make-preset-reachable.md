@@ -12,7 +12,6 @@ triggers:
   - "implements RerankPreset"
 check: '"semantic_search"'
 tags: [rerank, search]
-strength: must
 paths:
   - "src/core/domains/trajectory/**"
   - "src/core/api/internal/composite-presets/**"

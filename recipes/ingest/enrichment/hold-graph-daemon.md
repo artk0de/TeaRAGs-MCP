@@ -10,7 +10,6 @@ what:
   outside a run and release it in finally; a worker can only connect to a
   daemon, not start one
 tags: [codegraph, worker, lifecycle]
-strength: must
 paths:
   - "src/core/domains/ingest/pipeline/enrichment/**"
 ---

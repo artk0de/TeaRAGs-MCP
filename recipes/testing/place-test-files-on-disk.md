@@ -9,7 +9,6 @@ what:
   Write test files into a directory of their own from mkdtemp, or lint text at a
   virtual path, never into src/ or a fixed path under the working directory
 tags: [testing, concurrency]
-strength: must
 paths:
   - "tests/**/*.test.ts"
 ---

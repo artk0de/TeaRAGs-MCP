@@ -10,7 +10,6 @@ what:
   provider's optionalOverlayKeys so that a rewrite deletes the old one; never
   store 0 or undefined for it
 tags: [payload, enrichment, signal]
-strength: must
 paths:
   - "src/core/domains/trajectory/**"
   - "src/core/domains/ingest/pipeline/enrichment/**"

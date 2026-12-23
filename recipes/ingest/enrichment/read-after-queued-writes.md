@@ -11,7 +11,6 @@ what:
   Drain queued writes with EnrichmentMarkerStore#awaitQueuedPayloadWrites before
   the read and decide nothing when it answers timedOut
 tags: [qdrant, enrichment, consistency]
-strength: must
 paths:
   - "src/core/domains/ingest/pipeline/enrichment/**"
 ---

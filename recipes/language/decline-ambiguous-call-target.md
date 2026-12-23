@@ -11,7 +11,6 @@ what:
   Return no edge when nothing proves the receiver's type; never link a call with
   a receiver on the strength of a matching method name alone
 tags: [language, call_graph, resolver]
-strength: must
 paths:
   - "src/core/domains/language/**"
 ---

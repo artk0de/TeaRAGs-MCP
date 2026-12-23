@@ -11,7 +11,6 @@ what:
   CompletionRunner#keptAlive does; the applier's onApply covers only steps that
   write
 tags: [enrichment, liveness, status]
-strength: must
 paths:
   - "src/core/domains/ingest/pipeline/enrichment/**"
 ---

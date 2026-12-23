@@ -56,7 +56,6 @@ function recipePoint(index: number, overrides: Partial<RecipePayload> = {}): Sto
         what: `rule ${index}`,
         triggers: [],
         tags: [`tag_${index}`],
-        strength: "must",
         paths: [`src/area${index}/**`],
         ...overrides,
       },

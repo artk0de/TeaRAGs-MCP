@@ -13,7 +13,6 @@ triggers:
   - "localBindings?.["
 check: "resolveLocalBinding"
 tags: [language, call_graph, types]
-strength: must
 paths:
   - "src/core/domains/language/**"
 ---

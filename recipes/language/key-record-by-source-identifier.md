@@ -18,7 +18,6 @@ triggers:
   - "CallResultBinding[]> = {}"
 check: "createIdentifierRecord"
 tags: [language, call_graph, walker]
-strength: must
 paths:
   - "src/core/domains/language/**"
   - "src/core/domains/trajectory/codegraph/**"

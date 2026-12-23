@@ -14,7 +14,6 @@ triggers:
   - "picomatch("
 check: "compilePathPatternMatcher("
 tags: [search, filter, paths]
-strength: must
 paths:
   - "src/core/domains/explore/**"
   - "src/core/api/internal/ops/**"

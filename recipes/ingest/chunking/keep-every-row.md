@@ -10,7 +10,6 @@ what:
   to the remainder planner; a fragment under the size floor merges, it is not
   dropped
 tags: [chunker, coverage]
-strength: must
 paths:
   - "src/core/domains/ingest/pipeline/chunker/**"
   - "src/core/domains/language/*/chunking/**"

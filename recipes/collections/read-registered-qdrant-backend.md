@@ -17,7 +17,6 @@ triggers:
   - "entry.qdrantEmbedded ==="
 check: "resolveRegistryQdrantBackend("
 tags: [registry, qdrant]
-strength: must
 paths:
   - "src/core/domains/maintenance/**"
   - "src/core/api/**"

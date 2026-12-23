@@ -12,7 +12,6 @@ triggers:
   - "data.toString()"
 check: "FrameDecoder"
 tags: [daemon, performance]
-strength: must
 paths:
   - "src/core/adapters/**"
 ---

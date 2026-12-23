@@ -72,7 +72,6 @@ describe("recipes collection — TreeSitterChunker", () => {
         what: "Use withRetry instead of your own loop",
         triggers: ["axios"],
         tags: ["rate_limit"],
-        strength: "should",
         paths: ["**"],
       },
     });

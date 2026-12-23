@@ -100,8 +100,8 @@ of code.
 | itself not returned                        | not findable → `FIX when`; not indexed yet → say so           |
 
 `noRecipeCollections` / tool absent → item 1 only, print
-`TWINS by reading only — find_recipe not available`. Weaker = `should` before
-`must`, then fewer callers of its helper, then narrower area.
+`TWINS by reading only — find_recipe not available`. Weaker = fewer callers of
+its helper, then narrower area.
 
 ## Verdict
 

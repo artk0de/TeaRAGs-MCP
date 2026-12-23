@@ -9,7 +9,6 @@ what:
   Take an exclusive lock file with the holder's pid in it, using DaemonLock, and
   take over a lock whose holder is dead; never use a plain existence check
 tags: [process, concurrency, daemon]
-strength: must
 paths:
   - "src/core/**"
 ---

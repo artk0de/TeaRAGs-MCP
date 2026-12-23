@@ -9,7 +9,6 @@ what:
   Report a cumulative value against the total this run will really process, both
   in one unit (files for file level, chunks for chunk level)
 tags: [progress, enrichment]
-strength: should
 paths:
   - "src/core/domains/ingest/**"
 ---

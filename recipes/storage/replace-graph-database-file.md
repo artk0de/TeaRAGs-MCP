@@ -9,7 +9,6 @@ what:
   Remove or copy a graph database through GraphDbClientPool (removeCollection,
   cloneDatabase), never unlink or copy the .duckdb file directly
 tags: [duckdb, storage, codegraph]
-strength: must
 paths:
   - "src/core/adapters/duckdb/**"
   - "src/core/domains/maintenance/**"

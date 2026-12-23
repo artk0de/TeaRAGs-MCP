@@ -9,7 +9,6 @@ what:
   Delete a leftover only after its recorded owner process is dead; never empty a
   shared directory when an object is constructed or a process starts
 tags: [storage, process, concurrency]
-strength: must
 paths:
   - "src/core/**"
 ---

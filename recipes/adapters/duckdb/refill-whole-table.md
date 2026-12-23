@@ -13,7 +13,6 @@ triggers:
   - "CREATE OR REPLACE TABLE"
 check: "recreateEmptyTable("
 tags: [duckdb, storage, performance]
-strength: must
 paths:
   - "src/core/adapters/duckdb/**"
 ---

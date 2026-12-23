@@ -10,7 +10,6 @@ what:
   Raise GIT_TRAJECTORY_ALGORITHM_VERSION once per release when the same history
   now writes different git.* values
 tags: [git, versioning, storage]
-strength: must
 paths:
   - "src/core/domains/trajectory/git/**"
 ---

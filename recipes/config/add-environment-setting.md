@@ -11,7 +11,6 @@ what:
   its consequence, then read it in config/parse.ts and emit it in
   config/env-snapshot.ts
 tags: [configuration, registry]
-strength: must
 paths:
   - "src/bootstrap/config/**"
   - "src/core/contracts/registry-env-groups.ts"

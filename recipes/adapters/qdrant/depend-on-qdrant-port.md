@@ -13,7 +13,6 @@ triggers:
   - 'adapters/qdrant/client.js"'
 check: "qdrant/ports.js"
 tags: [qdrant, dependency_injection]
-strength: must
 paths:
   - "src/core/domains/**"
   - "src/core/api/internal/**"

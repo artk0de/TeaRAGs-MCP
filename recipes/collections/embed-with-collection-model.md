@@ -15,7 +15,6 @@ triggers:
   - "mbeddings.embed("
 check: "queryEmbeddingProvider("
 tags: [embedding, registry, search]
-strength: must
 paths:
   - "src/core/api/internal/**"
   - "src/core/domains/explore/**"

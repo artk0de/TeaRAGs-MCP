@@ -15,7 +15,6 @@ triggers:
   - "elapsedMs).toBeLessThan("
 check: "nowMs"
 tags: [testing, performance]
-strength: must
 paths:
   - "tests/**/*.test.ts"
 ---

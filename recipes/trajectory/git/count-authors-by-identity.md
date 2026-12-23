@@ -13,7 +13,6 @@ triggers:
   - ".add(commit.author)"
 check: "authorIdentityKey"
 tags: [git, ownership]
-strength: must
 paths:
   - "src/core/domains/trajectory/git/**"
   - "src/core/domains/trajectory/codegraph/temporal/**"

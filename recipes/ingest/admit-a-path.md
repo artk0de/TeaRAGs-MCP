@@ -9,7 +9,6 @@ what:
   Ask the scanner's combined filter from FileScanner#getIgnoreFilter, never read
   .gitignore or test one ignore layer yourself
 tags: [ignore, scanner, git]
-strength: must
 paths:
   - "src/core/domains/ingest/**"
   - "src/core/domains/trajectory/**"
