@@ -37,6 +37,22 @@ describe("DuckDbGraphClient fault paths", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
+  it("a transaction the engine already ended reports its own failure, not the failed rollback", async () => {
+    const session = new DuckDbGraphSession({ path: join(dir, "ended.duckdb") });
+    await session.open();
+    try {
+      await expect(
+        session.transaction(async () => {
+          await session.exec("ROLLBACK");
+          throw new Error("commit failed: file too large");
+        }),
+      ).rejects.toThrow("commit failed: file too large");
+      expect(await session.transaction(async () => "next")).toBe("next");
+    } finally {
+      await session.close();
+    }
+  });
+
   it("a READ_ONLY session reports compaction as unsupported and leaves the file alone", async () => {
     await db.close();
     const reader = new DuckDbGraphClient({ path, accessMode: "READ_ONLY" });

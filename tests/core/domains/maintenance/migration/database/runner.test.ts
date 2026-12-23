@@ -127,6 +127,25 @@ describe("runMigrations", () => {
       expect(order).toEqual(["002 sees first_table=1", "002 sees third_table=0"]);
     });
 
+    it("reports the migration's own failure when the engine already ended the transaction", async () => {
+      const migrations: DatabaseMigration[] = [
+        {
+          filename: "001-ended.ts",
+          run: async (c) => {
+            await c.exec("ROLLBACK");
+            throw new Error("commit failed: file too large");
+          },
+        },
+      ];
+      const client = new DuckDbGraphClient({ path: dbPath });
+      await client.init();
+      try {
+        await expect(runMigrations(client, migrations)).rejects.toThrow("commit failed: file too large");
+      } finally {
+        await client.close();
+      }
+    });
+
     it("rolls back a throwing procedural migration and leaves it unrecorded", async () => {
       const migrations: DatabaseMigration[] = [
         { filename: "001-first.sql", sql: "CREATE TABLE first_table (id INTEGER);" },

@@ -436,7 +436,8 @@ export class DuckDbGraphSession {
         await this.exec("COMMIT");
         return result;
       } catch (err) {
-        await this.exec("ROLLBACK");
+        // A failed COMMIT ends the transaction, so ROLLBACK fails too: `err` is the cause to report.
+        await this.exec("ROLLBACK").catch(() => undefined);
         throw err;
       }
     });

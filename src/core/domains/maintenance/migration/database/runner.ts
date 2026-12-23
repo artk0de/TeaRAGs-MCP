@@ -93,7 +93,8 @@ export async function runMigrations(
       await client.exec("COMMIT");
       result.applied.push(filename);
     } catch (err) {
-      await client.exec("ROLLBACK");
+      // A failed COMMIT ends the transaction, so ROLLBACK fails too: `err` is the cause to report.
+      await client.exec("ROLLBACK").catch(() => undefined);
       throw err;
     }
   }
