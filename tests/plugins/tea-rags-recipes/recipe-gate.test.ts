@@ -330,6 +330,28 @@ describe("recipe-gate — Codex patches", () => {
     expect((await patchRun({ input: patch("*** Add File: a/new.ts", "+x") }, "3")).denied).toBe(true);
     expect((await patchRun({ command: patch("*** Delete File: src/app/a.ts") }, "4")).denied).toBe(false);
   });
+
+  it("reads a patch sent through the shell tool; any other shell command passes", async () => {
+    const shellRun = async (command: string, tool_name = "Bash") =>
+      runGate(
+        "codex",
+        JSON.stringify({
+          hook_event_name: "PreToolUse",
+          tool_name,
+          tool_input: { command },
+          session_id: "s1",
+          cwd: root,
+        }),
+      );
+    const heredoc = "apply_patch <<'EOF'\n*** Begin Patch\n*** Add File: a/new.ts\n+x\n*** End Patch\nEOF";
+
+    expect((await shellRun("grep -rn '*** Update File: src/app/a.ts' logs")).denied).toBe(false);
+    expect((await shellRun("cat src/app/a.ts")).denied).toBe(false);
+    const first = await shellRun(heredoc);
+    expect(first).toMatchObject({ status: 2, denied: true });
+    expect(first.reason).toContain('relativePath: "a/new.ts"');
+    expect((await shellRun(heredoc)).denied).toBe(false);
+  });
 });
 
 describe("recipe-gate — state", () => {

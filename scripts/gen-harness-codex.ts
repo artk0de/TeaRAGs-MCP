@@ -767,10 +767,10 @@ ${core}
 - \`tea-rags-setup/\` — the \`$install\` and \`$tune\` skills plus the Node helpers they run (\`scripts/*.mjs\`);
   manifest \`skills\` only (no hooks, no MCP server).
 - \`tea-rags-recipes/\` — skills that write, collect and audit recipes (project rules for writing code, found through
-  \`find_recipe\`), plus \`hooks/hooks.json\`: PreToolUse (\`apply_patch\`) \`scripts/recipe-gate.mjs --harness codex\` —
+  \`find_recipe\`), plus \`hooks/hooks.json\`: PreToolUse (\`apply_patch\`, also sent through the shell) \`scripts/recipe-gate.mjs --harness codex\` —
   exit 2 once per folder when the agent edits it without a \`find_recipe\` call; the repeated edit passes. PostToolUse
-  records the call. Silent without a \`type: recipes\` collection. UNVERIFIED live: an open upstream issue reports
-  that Codex may not enforce a PreToolUse deny for \`apply_patch\`; the edit then proceeds and the reason is lost.
+  records the call. Silent without a \`type: recipes\` collection. Checked on
+  codex-cli 0.179.0: the denied patch never reaches the disk and the reason reaches the model.
 
 ## Install
 
@@ -939,7 +939,10 @@ function renderCodexSkillPackages(root: string, teaRagsSkills: ReadonlySet<strin
       description: "Recipe lookup before the first edit in a folder",
       hooks: {
         PreToolUse: [
-          { matcher: "^(apply_patch|Edit|Write)$", hooks: gate("TeaRAGs Recipes: check the recipe lookup") },
+          {
+            matcher: "^(apply_patch|Edit|Write|Bash|shell|exec_command)$",
+            hooks: gate("TeaRAGs Recipes: check the recipe lookup"),
+          },
         ],
         PostToolUse: [{ matcher: FIND_RECIPE_TOOL_MATCHER, hooks: gate("TeaRAGs Recipes: remember the lookup") }],
       },

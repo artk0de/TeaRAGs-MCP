@@ -32,7 +32,12 @@ and repeats the edit.
   or `node_modules`, or for files outside the project.
 - Any error inside the hook lets the edit through.
 
-On Codex and Cursor the hook has not been seen running in a live session yet.
+The hook has been checked in Claude Code, Codex, ZCode and Qwen Code. In Cursor
+it has not been seen running in a live session yet.
+
+It watches the edit tools of the client. A file written by a shell command
+(`cat > file`, `sed -i`) passes, except a patch that Codex sends through the
+shell.
 
 To turn the hook off, disable the plugin. It has no other switch.
 

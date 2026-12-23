@@ -10,7 +10,8 @@
 //                       failed call → nothing.
 //   claude, zcode  PreToolUse Edit | Write | MultiEdit | NotebookEdit; deny = permissionDecision JSON
 //   qwen           PreToolUse edit | write_file | notebook_edit; the same JSON
-//   codex          PreToolUse apply_patch, paths from the patch text; deny = exit 2, reason on stderr
+//   codex          PreToolUse apply_patch, paths from the patch text; deny = exit 2, reason on stderr.
+//                  A model without the apply_patch tool sends the patch through the shell (tool Bash).
 //   cursor         preToolUse Write; deny = {"permission":"deny",…}. The lookup arrives at
 //                  afterMCPExecution. Cursor blocks a permission hook whose stdout is not schema-valid
 //                  JSON, so every Cursor exit prints JSON.
@@ -43,11 +44,12 @@ const IDLE_STATE_MS = 7 * 24 * 3600 * 1000;
 const COLLECTIONS_FILE = join(".tea-rags", "collections.yml");
 const PROSE_FILE = /\.(md|mdx|txt)$/i;
 const CLAUDE_EDIT_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
+const CODEX_SHELL_TOOLS = new Set(["Bash", "shell", "exec_command"]);
 const EDIT_TOOLS = {
   claude: CLAUDE_EDIT_TOOLS,
   zcode: CLAUDE_EDIT_TOOLS,
   qwen: new Set(["edit", "write_file", "notebook_edit"]),
-  codex: new Set(["apply_patch", "Edit", "Write"]),
+  codex: new Set(["apply_patch", "Edit", "Write", ...CODEX_SHELL_TOOLS]),
   cursor: new Set(["Write"]),
 };
 // `mcp__tea-rags__`, Codex code mode's `mcp__tea_rags__`, ZCode's display spelling, a plugin prefix.
@@ -105,14 +107,18 @@ function pathInside(root, path) {
   return rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel) ? null : rel;
 }
 
-/** Files an edit writes, as the harness names them. A Codex patch: added, updated and move-target files. */
-function editedPaths(harness, input) {
+/**
+ * Files an edit writes, as the harness names them. A Codex patch: added, updated and move-target files; a Codex
+ * shell command counts only when it carries a patch.
+ */
+function editedPaths(harness, tool, input) {
   if (harness !== "codex") {
     const path = text(input.file_path) ?? text(input.absolute_path) ?? text(input.notebook_path);
     return path ? [path] : [];
   }
   const raw = input.command ?? input.patch ?? input.input;
   const patch = Array.isArray(raw) ? raw.join("\n") : text(raw);
+  if (CODEX_SHELL_TOOLS.has(tool) && !/^\*\*\* Begin Patch\s*$/m.test(patch ?? "")) return [];
   if (!patch) return text(input.file_path) ? [input.file_path] : [];
   return [...patch.matchAll(/^\*\*\* (?:Add File|Update File|Move to): (.+?)\s*$/gm)].map((match) => match[1]);
 }
@@ -238,7 +244,7 @@ function runGate(harness, payload, stateDir) {
 
   if (event === "pretooluse") {
     if (!EDIT_TOOLS[harness].has(tool)) return null;
-    const files = editedPaths(harness, input).map((path) => gatedFile(path, cwd));
+    const files = editedPaths(harness, tool, input).map((path) => gatedFile(path, cwd));
     return denyReason(state, files.filter(Boolean));
   }
   if (event === "posttooluse" || event === "aftermcpexecution") {

@@ -520,9 +520,13 @@ repeats the edit.
   project.
 - If anything goes wrong inside the hook, the edit goes through.
 
-:::note Codex and Cursor
-The hook ships for Codex and Cursor too, but it has not been seen running in a
-live session of either yet.
+:::note Clients
+The hook has been checked in Claude Code, Codex, ZCode and Qwen Code. It ships
+for Cursor too, but it has not been seen running in a live Cursor session yet.
+
+It watches the edit tools of the client. A file written by a shell command
+(`cat > file`, `sed -i`) passes, except a patch that Codex sends through the
+shell.
 :::
 
 ### Installing it

@@ -72,7 +72,7 @@ describe.each([
     manifest: ".codex-plugin/plugin.json",
     rootVar: "PLUGIN_ROOT",
     events: { edit: "PreToolUse", lookup: "PostToolUse" },
-    edits: ["apply_patch", "Edit", "Write"],
+    edits: ["apply_patch", "Edit", "Write", "Bash", "shell", "exec_command"],
     mention: "$write-recipe",
     core: "$explore",
   },
@@ -142,7 +142,9 @@ describe.each([
     }
     const editMatcher = new RegExp(hooks[events.edit][0].matcher ?? "(?!)");
     for (const tool of edits) expect(editMatcher.test(tool), tool).toBe(true);
-    for (const tool of ["Read", "read_file", "Bash", "shell"]) expect(editMatcher.test(tool), tool).toBe(false);
+    // Codex alone: a model without the apply_patch tool sends its patch through the shell.
+    const readOnly = ["Read", "read_file", "Bash", "shell"].filter((tool) => !edits.includes(tool));
+    for (const tool of readOnly) expect(editMatcher.test(tool), tool).toBe(false);
     if (harness === "cursor") return;
     const lookupMatcher = new RegExp(hooks[events.lookup][0].matcher ?? "(?!)");
     for (const tool of [

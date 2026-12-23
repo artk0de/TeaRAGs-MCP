@@ -26,8 +26,6 @@ about it. The price of the test folder: the agent composes the test file twice.
 
 ## Limitations
 
-Claude x1 per case. The hook has run live in Claude Code only: Codex, Cursor,
-ZCode and Qwen Code are covered by tests with their payload shapes, and Codex
-may not enforce a deny for `apply_patch` (openai/codex issue 27833). Cases are
-small projects with one or two rules; the effect in long sessions is not
+Claude x1 per case. The other clients are in `../2026-12-24-harnesses`. Cases
+are small projects with one or two rules; the effect in long sessions is not
 measured.

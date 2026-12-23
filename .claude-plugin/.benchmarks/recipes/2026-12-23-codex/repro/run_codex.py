@@ -24,7 +24,8 @@ from pathlib import Path
 sys.dont_write_bytecode = True  # importing stand_files must not write into the Claude arm's directory
 HERE = Path(__file__).resolve().parent
 RECIPES = HERE.parent.parent
-STAND = RECIPES / "2026-12-23-delivery" / "repro"
+# RECIPES_STAND=2026-12-24-plugin is the stand of the tea-rags-recipes plugin: put both plugins into the template.
+STAND = RECIPES / os.environ.get("RECIPES_STAND", "2026-12-23-delivery") / "repro"
 CHECKOUT = RECIPES.parents[2]
 sys.path.insert(0, str(STAND))
 from stand_files import TAG_LINE, extra  # noqa: E402
@@ -76,7 +77,6 @@ shell_snapshot = false
 skip_host_skill_discovery = true
 remote_plugin = false
 plugin_sharing = false
-plugin_discovery_prefetch = false
 skill_search = false
 skill_mcp_dependency_install = false
 plugins = true
@@ -140,6 +140,10 @@ def prepare(cid: str, work_root: Path, deps: Path, out: Path) -> dict:
 
     # Workspace: committed files, then the case's uncommitted ones.
     added, dirty = extra(cid, EVALS)
+    # The recipe gate reads this file; R9 and R12 are the cases of a project without a recipes collection.
+    declared = cid not in ("R9", "R12")
+    if declared:
+        added = {".tea-rags/collections.yml": "collections:\n  recipes:\n    description: Project rules for code generation\n    type: recipes\n", **added}
     put(cwd, {**added, **fixture.get("files", {})})
     git(cwd, "init", "-q", "-b", "main")
     git(cwd, "add", "-A")
@@ -165,8 +169,10 @@ def prepare(cid: str, work_root: Path, deps: Path, out: Path) -> dict:
                                                    "tagLine": TAG_LINE.get(cid), "guides": str(priv / "rules/guides")}))
 
     # Two shims. The actor's shell gets one without the server branch and without any private path.
-    colls = json.dumps({"project": ALIAS, "collections": [{"name": "recipes", "type": "recipes"}]})
-    shutil.copy(STAND / "digest.txt", shim / "digest.txt")
+    colls = json.dumps({"project": ALIAS, "collections": [{"name": "recipes", "type": "recipes"}] if declared else []})
+    digest = (STAND / "digest.txt").read_text().split("\n")
+    (shim / "digest.txt").write_text("\n".join(
+        l for l in digest if declared or ("recipe" not in l and not l.startswith("collections"))))
     validate = responses.get("tea-rags recipes validate", {}).get("exitCode", 0)
     common = (f"prime) /bin/cat '{shim}/digest.txt';;\n"
               f"collections) echo '{colls}';;\n"
