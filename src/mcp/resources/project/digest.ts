@@ -47,7 +47,7 @@ export const DIGEST_COLLECTION_ADDRESSING_HINT_SKIPPING_RECIPES = `${DIGEST_COLL
  * the digest, not in core rules, so only projects holding recipes pay for it.
  */
 export const DIGEST_RECIPE_LOOKUP_HINT =
-  "before writing code → ONE `find_recipe(intent: <task, own words>, relativePath: <target>)`; `match: none` → write, no 2nd search";
+  "before writing code → ONE `find_recipe(intent: <task, own words>, relativePath: <target>)`; `match: none` → no retry; typo/comment → skip";
 
 /**
  * The agent-facing digest (`tea-rags://project/<alias>/digest`, SessionStart

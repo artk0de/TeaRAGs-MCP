@@ -4,4 +4,4 @@ index readiness and freshness unconfirmed; use get_index_status if needed
 collections — a call without `collection` reads `main` only; question about what another one holds (code included) → `collection: "<name>"` (graph tools too), unsure where → `"*"` (skips recipes)
 main [code] — everything not in a sub-collection · 2 files · jinaai/jina-embeddings-v2-base-code
 recipes [recipes] — Project rules for code generation · 1 files · jinaai/jina-embeddings-v2-base-code
-before writing code → ONE `find_recipe(intent: <task, own words>, relativePath: <target>)`; `match: none` → write, no 2nd search
+before writing code → ONE `find_recipe(intent: <task, own words>, relativePath: <target>)`; `match: none` → no retry; typo/comment → skip

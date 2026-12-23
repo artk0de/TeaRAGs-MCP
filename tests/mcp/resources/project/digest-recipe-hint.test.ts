@@ -65,6 +65,10 @@ describe("formatAgentDigest — recipe lookup hint (hyp8y.1.9)", () => {
     expect(lines).not.toContain(DIGEST_COLLECTION_ADDRESSING_HINT);
   });
 
+  it("excuses an edit that changes no behaviour, which no project rule covers", () => {
+    expect(DIGEST_RECIPE_LOOKUP_HINT).toContain("typo/comment → skip");
+  });
+
   it("tells the call, its arguments and what a miss means", () => {
     expect(DIGEST_RECIPE_LOOKUP_HINT).toContain("before writing code → ONE `find_recipe(");
     expect(DIGEST_RECIPE_LOOKUP_HINT).toContain("relativePath: <target>");

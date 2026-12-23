@@ -1357,7 +1357,7 @@
   {
     "name": "review_changes",
     "title": "Review Changes",
-    "description": "Review one working-tree change: every diff-scoped report in one call, sections keyed by id. naming = verdicts on every declaration the change adds — the complete list; never hand-list a diff's names into get_naming_lexicon. Reads every changed file, untracked included; changes.base (default HEAD) → its merge-base with HEAD = what THIS branch changed; path beside project = linked worktree. sections = allowlist, default all; unknown id = error; not requested = omitted; substrate missing = built:false+reason. Read tea-rags://guide/review to interpret the answer.",
+    "description": "Review one working-tree change: every diff-scoped report in one call, sections keyed by id. naming = verdicts on every declaration the change adds — the complete list; never hand-list a diff's names into get_naming_lexicon. Reads every changed file, untracked included; changes.base (default HEAD) → its merge-base with HEAD = what THIS branch changed; path beside project = linked worktree. sections = allowlist, default all that apply; unknown id = error; not requested = omitted; substrate missing = built:false+reason. Read tea-rags://guide/review to interpret the answer.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -1395,7 +1395,7 @@
           }
         },
         "sections": {
-          "description": "Section allowlist, default all registered. Unknown id = error; not requested = omitted.",
+          "description": "Section allowlist, default all registered (recipeTriggers: only with a recipes collection). Unknown id = error; not requested = omitted.",
           "minItems": 1,
           "type": "array",
           "items": {
@@ -1406,7 +1406,8 @@
               "cohesion",
               "architecture",
               "norms",
-              "docReferences"
+              "docReferences",
+              "recipeTriggers"
             ]
           }
         }

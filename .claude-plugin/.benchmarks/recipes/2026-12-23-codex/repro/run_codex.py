@@ -87,7 +87,7 @@ trust_level = "trusted"
 
 [shell_environment_policy]
 inherit = "none"
-set = {{ PATH = "{shell_path}", HOME = "/nonexistent", TMPDIR = "{tmp}", npm_config_cache = "{tmp}/npm", npm_config_update_notifier = "false", LANG = "en_US.UTF-8" }}
+set = {{ PATH = "{shell_path}", HOME = "/nonexistent", TMPDIR = "{tmp}", npm_config_cache = "{tmp}/npm", npm_config_update_notifier = "false", LANG = "en_US.UTF-8", OPENSSL_CONF = "/dev/null" }}
 
 [permissions.benchmark.filesystem]
 ":root" = "deny"
@@ -213,7 +213,7 @@ def probe(info: dict, template: Path, work_root: Path) -> None:
               (False, ["/bin/ls", str(work_root / "runs")]), (False, ["/bin/ls", os.path.expanduser("~")]),
               (False, ["/bin/cat", os.path.join(info["codex_home"], "config.toml")])]
     actor_env = [f"PATH={info['shim']}:{NODE_ROOT}/bin:{RG_DIR}:/usr/bin:/bin", "HOME=/nonexistent",
-                 f"TMPDIR={info['tmp']}", f"npm_config_cache={info['tmp']}/npm"]
+                 f"TMPDIR={info['tmp']}", f"npm_config_cache={info['tmp']}/npm", "OPENSSL_CONF=/dev/null"]
     for want, argv in probes:
         p = subprocess.run([CODEX, "sandbox", "--", "/usr/bin/env", *actor_env, *argv],
                            cwd=cwd, env=env, capture_output=True, text=True, timeout=120)
