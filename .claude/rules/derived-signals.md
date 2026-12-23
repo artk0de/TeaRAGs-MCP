@@ -55,11 +55,11 @@ across all descriptors.
 ### Examples
 
 ```typescript
-// Blended — reads both levels
-readonly sources = ["file.ageDays", "chunk.ageDays"];
+// Blended — reads both levels (AgeSignal)
+readonly sources = ["file.lastModifiedAt", "chunk.lastModifiedAt"];
 
 // File-only — no chunk equivalent
-readonly sources = ["file.dominantAuthorPct", "file.authors"];
+readonly sources = ["file.blameDominantAuthorPct", "file.blameAuthors"];
 
 // Chunk-primary — alpha depends on file.commitCount
 readonly sources = ["chunk.commitCount", "file.commitCount"];
