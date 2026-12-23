@@ -10,10 +10,11 @@ the affected plugin's source `plugin.json`.** `npm run gen:plugins` copies it
 into every generated package (`.claude-plugin/<name>/`, `harness/**`); generated
 packages carry no version of their own.
 
-Three plugins:
+Four plugins:
 
 - **tea-rags**: `plugins/tea-rags/.claude-plugin/plugin.json`
 - **tea-rags-setup**: `plugins/tea-rags-setup/.claude-plugin/plugin.json`
+- **tea-rags-recipes**: `plugins/tea-rags-recipes/.claude-plugin/plugin.json`
 - **dinopowers**: `plugins/dinopowers/.claude-plugin/plugin.json`
 
 Rules:
@@ -26,6 +27,7 @@ Check before committing:
 ```bash
 git diff --cached --name-only | grep '^plugins/tea-rags/'
 git diff --cached --name-only | grep '^plugins/tea-rags-setup/'
+git diff --cached --name-only | grep '^plugins/tea-rags-recipes/'
 git diff --cached --name-only | grep '^plugins/dinopowers/'
 ```
 

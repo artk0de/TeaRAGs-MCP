@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      {
+        "matcher": "Write",
+        "command": "node \"${CURSOR_PLUGIN_ROOT}/scripts/recipe-gate.mjs\" --harness cursor",
+        "timeout": 5
+      }
+    ],
+    "afterMCPExecution": [
+      {
+        "command": "node \"${CURSOR_PLUGIN_ROOT}/scripts/recipe-gate.mjs\" --harness cursor",
+        "timeout": 5
+      }
+    ]
+  }
+}

@@ -495,6 +495,7 @@ describe("renderCursorHarness — dinopowers package", () => {
       { name: "tea-rags", source: "./harness/cursor/tea-rags" },
       { name: "dinopowers", source: "./harness/cursor/dinopowers" },
       { name: "tea-rags-setup", source: "./harness/cursor/tea-rags-setup" },
+      { name: "tea-rags-recipes", source: "./harness/cursor/tea-rags-recipes" },
     ]);
   });
 });

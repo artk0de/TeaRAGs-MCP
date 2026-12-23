@@ -42,7 +42,9 @@ registered → `tea-rags:index` first (registers), then back here.
    `--doc-drift-ignore` only when user wants it out of doc drift. Type
    `recipes`: `--include` may be omitted (default `recipes/**/*.md`); another
    picked or declared collection whose globs cover those files (`**/*.md`) →
-   `--exclude "recipes/**"` on it. Recipe text itself → `tea-rags:write-recipe`.
+   `--exclude "recipes/**"` on it. Recipe text itself →
+   `tea-rags-recipes:write-recipe`; not installed → name the plugin to install:
+   `tea-rags-recipes`.
 4. ONE run, no `--collection` — builds new collections AND drops moved files
    from main (a `--collection <name>` run leaves them duplicated in main):
    `tea-rags index-codebase --project <alias> --wait-enrichments --json`. Read

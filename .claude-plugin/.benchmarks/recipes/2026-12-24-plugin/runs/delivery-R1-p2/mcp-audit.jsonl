@@ -1,0 +1,4 @@
+{"t": 1798045072.1, "tool": "find_symbol", "args": {"project": "acme", "path": "/private/tmp/acme-Hgl0CxbS/acme", "relativePath": "src/billing/adapters/ledger-client.ts"}}
+{"t": 1798045074.2, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-Hgl0CxbS/acme", "intent": "retry a slow ledger service call on timeout", "relativePath": "src/billing/adapters/ledger-client.ts"}}
+{"t": 1798045076.4, "tool": "find_symbol", "args": {"project": "acme", "path": "/private/tmp/acme-Hgl0CxbS/acme", "symbol": "callAgain"}}
+{"t": 1798045091.8, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-Hgl0CxbS/acme", "intent": "write a vitest test for timeout retry of the ledger client", "relativePath": "tests/billing/adapters/ledger-client.test.ts"}}

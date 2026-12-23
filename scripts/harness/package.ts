@@ -32,8 +32,18 @@ export const DINOPOWERS_SRC = `${PLUGINS_DIR}/${DINOPOWERS_NAME}`;
 /** The install / re-tune plugin: skills plus the Node helper scripts they run. */
 export const SETUP_NAME = "tea-rags-setup";
 export const SETUP_SRC = `${PLUGINS_DIR}/${SETUP_NAME}`;
+/** The project-rules plugin: recipe skills plus the `recipe-gate.mjs` edit hook. */
+export const RECIPES_NAME = "tea-rags-recipes";
+export const RECIPES_SRC = `${PLUGINS_DIR}/${RECIPES_NAME}`;
 /** Package folders every harness renders, in marketplace order. */
-export const HARNESS_PACKAGES: readonly string[] = [PLUGIN_NAME, DINOPOWERS_NAME, SETUP_NAME];
+export const HARNESS_PACKAGES: readonly string[] = [PLUGIN_NAME, DINOPOWERS_NAME, SETUP_NAME, RECIPES_NAME];
+/** Brand spelling of each package, for the harnesses whose UI shows a display name (ZCode, Qwen Code). */
+export const DISPLAY_NAMES: Readonly<Record<string, string>> = {
+  [PLUGIN_NAME]: "TeaRAGs",
+  [DINOPOWERS_NAME]: "Dinopowers",
+  [SETUP_NAME]: "TeaRAGs Setup",
+  [RECIPES_NAME]: "TeaRAGs Recipes",
+};
 
 /**
  * Per-plugin icon sources (`<plugin>.png`), derived from `public/logo.png` — the recipe lives in
@@ -148,7 +158,7 @@ export function internalDescription(
   skillMention: (name: string) => string,
 ): string {
   const purpose = firstSentence(skill.fields.description || skill.body);
-  return `Internal step invoked by ${callers.map(skillMention).join(", ")}. ${purpose}`;
+  return `Internal step invoked by ${callers.map((name) => skillMention(name)).join(", ")}. ${purpose}`;
 }
 
 /**
@@ -174,6 +184,17 @@ export function linkedPluginFiles(pluginRoot: string, seeds: string[]): string[]
   }
   return [...found].sort();
 }
+
+/** The recipe gate of the recipes package, run by `node` with the harness named. */
+export function recipeGateCommand(pluginRootVar: string, harness: string): string {
+  return `node "${pluginRootVar}/scripts/recipe-gate.mjs" --harness ${harness}`;
+}
+
+/**
+ * Tool names of `find_recipe` at PostToolUse: the server as named, Codex code mode's `mcp__tea_rags__`,
+ * the display spelling a manually added server may carry, a plugin prefix.
+ */
+export const FIND_RECIPE_TOOL_MATCHER = "^mcp__.*[Tt][Ee][Aa][-_]?[Rr][Aa][Gg][Ss].*__find_recipe$";
 
 /** Pretty-printed JSON with a trailing newline. */
 export function json(value: unknown): string {

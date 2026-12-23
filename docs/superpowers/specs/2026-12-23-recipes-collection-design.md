@@ -588,3 +588,15 @@ These are numbers the plan produces, not design questions:
 - agreement of the GGUF and ONNX builds of the default model;
 - behaviour of the thresholds on a collection of real, hand-written recipes,
   since the fixture is synthetic and agent-written.
+
+**Amendment 3, 2026-12-24.** Recipes get their own plugin, `tea-rags-recipes`,
+for all five harnesses: `write-recipe` moves there, `harvest-recipes` finds
+rules worth recording, `audit-recipes` finds stale ones, and the hook
+`recipe-gate.mjs` denies an agent's first edit in a folder until it has called
+`find_recipe` for it. The deny comes once per folder and agent; the repeated
+edit passes. The hook asks for the call instead of searching itself, because the
+user's prompt is often not English and often says only "continue". A project
+turns the behaviour on by installing the plugin and declaring a recipes
+collection. `find_symbol` answers a recipe file with its full text; until this
+date it answered with the table of contents, so a listed rule without a body
+could not be read.

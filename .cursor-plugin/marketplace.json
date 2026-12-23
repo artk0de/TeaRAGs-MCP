@@ -15,6 +15,10 @@
     {
       "name": "tea-rags-setup",
       "source": "./harness/cursor/tea-rags-setup"
+    },
+    {
+      "name": "tea-rags-recipes",
+      "source": "./harness/cursor/tea-rags-recipes"
     }
   ]
 }

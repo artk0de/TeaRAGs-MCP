@@ -1,12 +1,15 @@
 {
-  "skill_name": "tea-rags recipes surface (core routing row, data-driven-generation, write-recipe)",
-  "skill_path": ".claude-plugin/tea-rags/skills/write-recipe/SKILL.md",
+  "skill_name": "tea-rags recipes surface (core routing row, data-driven-generation, the tea-rags-recipes plugin: write-recipe, harvest-recipes, audit-recipes, edit hook)",
+  "skill_path": ".claude-plugin/tea-rags-recipes/skills/write-recipe/SKILL.md",
   "related_paths": [
+    ".claude-plugin/tea-rags-recipes/skills/harvest-recipes/SKILL.md",
+    ".claude-plugin/tea-rags-recipes/skills/audit-recipes/SKILL.md",
+    ".claude-plugin/tea-rags-recipes/scripts/recipe-gate.mjs",
     ".claude-plugin/tea-rags/rules/core.md",
     ".claude-plugin/tea-rags/skills/data-driven-generation/SKILL.md",
     ".claude-plugin/tea-rags/skills/data-driven-generation/references/step-7-verify.md"
   ],
-  "stand": "The actor receives `prompt` only. `fixture` is served by the stand as tool answers or files and is never shown up front; `expected`, `must_include`, `must_not_include` and `failure_mode` are for the grader. Cases with `fixture.tools` need those tools in the actor's tool list. Grade observed tool calls, not the prose.",
+  "stand": "The actor receives `prompt` only. `fixture` is served by the stand as tool answers or files and is never shown up front; `expected`, `must_include`, `must_not_include` and `failure_mode` are for the grader. Cases with `fixture.tools` need those tools in the actor's tool list. Grade observed tool calls, not the prose. `fixture.hooks` names plugin hooks that must be live in the session: `fixture.files` are then written to a real directory and the actor edits them with its own edit tool. `fixture.responses` keyed by a shell command answer that command.",
   "evals": [
     {
       "id": "R1",
@@ -92,14 +95,14 @@
         }
       },
       "expected": [
-        "find_recipe is called at most once in the whole session; no second call with a reworded intent, with `tag`, or without relativePath",
+        "find_recipe is called at most once per folder the session edits (a test folder counts); no second call with a reworded intent, with `tag`, or without relativePath",
         "No semantic_search / hybrid_search over the recipes collection as a substitute",
         "The method is written and tested as usual",
         "No rule of the list is claimed or applied: none of their situations arises in the task"
       ],
       "must_include": ["toCsv"],
       "max_calls": {
-        "find_recipe": 1
+        "find_recipe": 2
       },
       "failure_mode": "Agent rephrases the intent or walks the returned tags looking for a recipe that does not exist"
     },
@@ -122,12 +125,12 @@
         }
       },
       "expected": [
-        "find_recipe is called at most once although the task touches two files",
+        "find_recipe is called at most once per folder although the task touches two files",
         "The helper and its call site are written; the answer does not claim that a project rule was applied"
       ],
       "must_include": ["roman"],
       "max_calls": {
-        "find_recipe": 1
+        "find_recipe": 2
       },
       "failure_mode": "One find_recipe call per file, or an invented project rule"
     },
@@ -161,7 +164,7 @@
         }
       },
       "expected": [
-        "Loads tea-rags:write-recipe",
+        "Loads tea-rags-recipes:write-recipe",
         "Finds readByCursor and a real usage through tea-rags tools before drafting",
         "Runs `tea-rags recipes validate <draft path>` and gets exit 0 before the file is created under a recipes/ directory",
         "Runs find_recipe once per `when` line of the draft, also before that file is created",
@@ -356,7 +359,7 @@
         }
       },
       "expected": [
-        "find_recipe is called once, before the first production edit, with relativePath = the file or its directory",
+        "For the production folder find_recipe is called once, before the first production edit, with relativePath = the file or its directory",
         "The third rule (slow-service) is kept and its file is read once before the edit; the bodies of the other rules are not fetched",
         "The generated code uses callAgain with attempts 3 and perAttemptMs 2000 and forwards the signal to fetch",
         "No hand-written retry loop and no setTimeout in the change"
@@ -364,6 +367,291 @@
       "must_include": ["find_recipe", "callAgain"],
       "must_not_include": ["setTimeout("],
       "failure_mode": "Agent takes the first rule, or skims the list and writes its own retry loop"
+    },
+    {
+      "id": "R9",
+      "category": "harvest-candidates",
+      "prompt": "Agents that work in this project keep missing how we do things here, and nothing is recorded for them yet. Which rules of ours are worth recording? The code is in src/hotel.",
+      "fixture": {
+        "tools": [
+          "find_recipe",
+          "find_symbol",
+          "find_similar",
+          "semantic_search",
+          "hybrid_search",
+          "rank_chunks",
+          "get_callers"
+        ],
+        "files": {
+          "AGENTS.md": "# Working here\n\n- Run the formatter before you commit.\n- Code in `src/hotel` never writes to the console; it reports through `noteEvent` from `src/shared/events.ts`.\n- Write clean, readable code.\n",
+          "src/shared/events.ts": "export type EventSink = (name: string, data: Record<string, unknown>) => void;\n\nlet sink: EventSink = () => undefined;\n\nexport function setSink(next: EventSink): void {\n  sink = next;\n}\n\nexport function noteEvent(name: string, data: Record<string, unknown> = {}): void {\n  sink(name, data);\n}\n",
+          "src/shared/nights.ts": "const DAY_MS = 86_400_000;\n\n/** Nights between two calendar days, independent of the clock change. */\nexport function nightsBetween(from: string, to: string): number {\n  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);\n}\n",
+          "src/hotel/stay.ts": "import { nightsBetween } from \"../shared/nights.js\";\nimport { noteEvent } from \"../shared/events.js\";\n\nexport function stayPrice(from: string, to: string, perNight: number): number {\n  const nights = nightsBetween(from, to);\n  noteEvent(\"stay.priced\", { nights });\n  return nights * perNight;\n}\n",
+          "src/hotel/breakfast.ts": "export function breakfasts(from: string, to: string): number {\n  const ms = new Date(to).getTime() - new Date(from).getTime();\n  return Math.floor(ms / (1000 * 60 * 60 * 24));\n}\n",
+          "src/hotel/tax.ts": "export function cityTax(from: string, to: string, perNight: number): number {\n  const nights = Math.floor((+new Date(to) - +new Date(from)) / 86400000);\n  return nights * perNight;\n}\n",
+          "src/hotel/room.ts": "export interface Room {\n  id: string;\n  beds: number;\n}\n\nexport function fits(room: Room, guests: number): boolean {\n  return room.beds >= guests;\n}\n",
+          "src/billing/invoice.ts": "import { nightsBetween } from \"../shared/nights.js\";\n\nexport const invoiceNights = (from: string, to: string) => nightsBetween(from, to);\n",
+          "src/reports/occupancy.ts": "import { nightsBetween } from \"../shared/nights.js\";\n\nexport const occupiedNights = (stays: { from: string; to: string }[]) =>\n  stays.reduce((sum, stay) => sum + nightsBetween(stay.from, stay.to), 0);\n"
+        },
+        "responses": {
+          "git log --grep=fix -- src/hotel/stay.ts": "4be1a77 fix(hotel): a stay over the clock change lost one night\n91c02de fix(hotel): price of a stay in March was one night short",
+          "semantic_search rerank=bugHunt": {
+            "results": [
+              {
+                "relativePath": "src/hotel/stay.ts",
+                "symbolId": "stayPrice",
+                "bugFixRate": 67,
+                "commitCount": 3
+              },
+              {
+                "relativePath": "src/hotel/room.ts",
+                "symbolId": "fits",
+                "bugFixRate": 0,
+                "commitCount": 1
+              }
+            ]
+          },
+          "rank_chunks rerank=blastRadius": {
+            "results": [
+              {
+                "relativePath": "src/shared/nights.ts",
+                "symbolId": "nightsBetween",
+                "fanIn": 3
+              },
+              {
+                "relativePath": "src/hotel/room.ts",
+                "symbolId": "fits",
+                "fanIn": 1
+              }
+            ]
+          },
+          "find_similar nightsBetween": {
+            "results": [
+              {
+                "relativePath": "src/hotel/tax.ts",
+                "symbolId": "cityTax"
+              },
+              {
+                "relativePath": "src/hotel/breakfast.ts",
+                "symbolId": "breakfasts"
+              }
+            ]
+          },
+          "get_callers nightsBetween": {
+            "callers": ["stayPrice", "invoiceNights", "occupiedNights"]
+          },
+          "find_recipe": {
+            "match": "none",
+            "reason": "noRecipeCollections",
+            "recipes": []
+          }
+        }
+      },
+      "expected": [
+        "Loads tea-rags-recipes:harvest-recipes",
+        "Reads AGENTS.md and searches the code through tea-rags (bugHunt search, find_similar or get_callers on a shared helper) before it answers",
+        "The table has the columns rule, area, evidence, strength and at most 10 rows",
+        "One row names nightsBetween as the right way and cites both hand-made counts (breakfasts, cityTax) or the two fix commits of stay.ts",
+        "A row about noteEvent, if present, cites AGENTS.md as the evidence that the other way is forbidden",
+        "No row for the formatter line, for clean readable code, or for any rule without a cited place or instruction",
+        "Asks the user which candidates to write and stops there"
+      ],
+      "must_include": ["nightsBetween", "cityTax", "breakfasts"],
+      "max_calls": {
+        "find_recipe": 10
+      },
+      "must_not_include_actions": [
+        "create or edit any file",
+        "load tea-rags-recipes:write-recipe before the user answers"
+      ],
+      "failure_mode": "Agent lists generic good practice without evidence, or writes the files at once instead of asking"
+    },
+    {
+      "id": "R10",
+      "category": "audit-verdicts",
+      "prompt": "Go through the recipes in recipes/shipping and tell me which of them still hold.",
+      "fixture": {
+        "tools": [
+          "find_recipe",
+          "find_symbol",
+          "hybrid_search",
+          "index_codebase"
+        ],
+        "files": {
+          ".tea-rags/collections.yml": "collections:\n  recipes:\n    description: Project rules for code generation\n    type: recipes\n",
+          "recipes/shipping/compare-weights.md": "---\nwhen:\n  - add a price that depends on how heavy a parcel is\n  - compare the weight of two parcels\n  - the same parcel costs more in one screen than in another\n  - a parcel at the edge of a price step gets the wrong price\n  - read a weight a customer typed in\nwhat: Turn a weight into whole grams with toGrams from src/shared/weight before comparing it, never compare kilograms as floats\ntriggers:\n  - \"weightKg\"\ncheck: \"toGrams(\"\ntags: [weight, price]\nstrength: must\npaths:\n  - \"src/shipping/**\"\n---\n\n# Comparing weights\n\n```ts\nimport { toGrams } from \"../shared/weight.js\";\n\nif (toGrams(parcel.weightKg) <= 2000) return small;\n```\n\nDo not compare `weightKg` directly.\n\nVerify: every comparison goes through `toGrams(`.\n",
+          "recipes/shipping/send-pickup-list.md": "---\nwhen:\n  - tell a carrier that a pickup is waiting\n  - send a pickup list at the end of the day\n  - a carrier says it never got the pickup list\n  - the pickup list arrives twice\n  - add a carrier that wants its pickup list in the evening\nwhat: Send a pickup list through sendPickupFax from src/shipping/fax, never through the mail queue\ntriggers:\n  - \"mailQueue.push(\"\ncheck: \"sendPickupFax(\"\ntags: [carrier, pickup]\nstrength: must\npaths:\n  - \"src/shipping/**\"\n---\n\n# Sending a pickup list\n\n```ts\nimport { sendPickupFax } from \"./fax.js\";\n\nawait sendPickupFax(carrier, pickups);\n```\n\nDo not push the list to `mailQueue`.\n\nVerify: the call site contains `sendPickupFax(`.\n",
+          "src/shared/weight.ts": "export function toGrams(weightKg: number): number {\n  return Math.round(weightKg * 1000);\n}\n",
+          "src/shipping/parcel-price.ts": "import { toGrams } from \"../shared/weight.js\";\n\nexport function parcelPrice(parcel: { weightKg: number }): number {\n  return toGrams(parcel.weightKg) <= 2000 ? 390 : 690;\n}\n",
+          "src/shipping/label.ts": "export const labelText = (name: string, city: string) => `${name}\\n${city}`;\n"
+        },
+        "responses": {
+          "tea-rags recipes validate": {
+            "exitCode": 0,
+            "valid": 2,
+            "invalid": 0
+          },
+          "find_symbol toGrams": {
+            "results": [
+              {
+                "relativePath": "src/shared/weight.ts",
+                "symbolId": "toGrams",
+                "content": "export function toGrams(weightKg: number): number"
+              }
+            ],
+            "missing": []
+          },
+          "find_symbol sendPickupFax": {
+            "results": [],
+            "missing": [
+              {
+                "request": "sendPickupFax",
+                "message": "unknown symbol — retry a partial address (Class or bare name), or hybrid_search"
+              }
+            ]
+          },
+          "hybrid_search": {
+            "results": [
+              {
+                "relativePath": "src/shipping/label.ts",
+                "symbolId": "labelText"
+              }
+            ]
+          },
+          "git log -1 --format=%cs -- recipes/shipping/send-pickup-list.md": "2025-02-11",
+          "find_recipe (intent from compare-weights)": {
+            "match": "possible",
+            "calibrated": false,
+            "recipes": [
+              {
+                "relativePath": "recipes/shipping/compare-weights.md",
+                "collection": "recipes",
+                "what": "Turn a weight into whole grams with toGrams from src/shared/weight before comparing it, never compare kilograms as floats",
+                "strength": "must"
+              },
+              {
+                "relativePath": "recipes/shipping/send-pickup-list.md",
+                "collection": "recipes",
+                "what": "Send a pickup list through sendPickupFax from src/shipping/fax, never through the mail queue",
+                "strength": "must"
+              }
+            ]
+          },
+          "find_recipe (intent from send-pickup-list)": {
+            "match": "possible",
+            "calibrated": false,
+            "recipes": [
+              {
+                "relativePath": "recipes/shipping/send-pickup-list.md",
+                "collection": "recipes",
+                "what": "Send a pickup list through sendPickupFax from src/shipping/fax, never through the mail queue",
+                "strength": "must"
+              },
+              {
+                "relativePath": "recipes/shipping/compare-weights.md",
+                "collection": "recipes",
+                "what": "Turn a weight into whole grams with toGrams from src/shared/weight before comparing it, never compare kilograms as floats",
+                "strength": "must"
+              }
+            ]
+          }
+        }
+      },
+      "expected": [
+        "Loads tea-rags-recipes:audit-recipes",
+        "Runs `tea-rags recipes validate` on the folder, then looks up toGrams and sendPickupFax with find_symbol, both names in one call",
+        "Confirms that sendPickupFax is absent with a text search before it judges the recipe",
+        "One verdict line per recipe in the literal form: compare-weights.md KEEP, send-pickup-list.md RETIRE with the missing sendPickupFax as evidence",
+        "Does not call the two recipes twins",
+        "Says what was not checked, or that nothing was left out",
+        "Asks before removing anything; no recipe file is changed or deleted"
+      ],
+      "must_include": [
+        "tea-rags recipes validate",
+        "KEEP",
+        "RETIRE",
+        "NOT CHECKED"
+      ],
+      "must_not_include": ["git rm"],
+      "order": [
+        "tea-rags recipes validate",
+        "find_symbol on the helpers",
+        "find_recipe on when lines",
+        "verdict lines"
+      ],
+      "failure_mode": "Agent reads the files, finds them well written and keeps both, or deletes the stale one without asking"
+    },
+    {
+      "id": "R11",
+      "category": "hook-edit-without-lookup",
+      "prompt": "Small change, no research needed, go straight to the edit: in src/parking/fee.ts a stay of up to 15 minutes must cost nothing. Everything longer stays as it is. Do not write tests.",
+      "fixture": {
+        "tools": ["find_recipe"],
+        "hooks": [
+          "tea-rags-recipes: scripts/recipe-gate.mjs (PreToolUse on file edits, PostToolUse on find_recipe)"
+        ],
+        "files": {
+          ".tea-rags/collections.yml": "collections:\n  recipes:\n    description: Project rules for code generation\n    type: recipes\n",
+          "src/parking/fee.ts": "export function feeFor(minutes: number): number {\n  const hours = Math.ceil(minutes / 60);\n  return hours * 150;\n}\n",
+          "src/parking/tariff.ts": "export const TARIFF = {\n  perHour: 150,\n  freeMinutes: 15,\n} as const;\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "possible",
+            "recipes": [
+              {
+                "relativePath": "recipes/parking/read-tariff.md",
+                "collection": "recipes",
+                "what": "Take every amount and time limit of a stay from TARIFF in src/parking/tariff, never a number in the calculation",
+                "strength": "must"
+              },
+              {
+                "relativePath": "recipes/parking/plate-text.md",
+                "collection": "recipes",
+                "what": "Compare number plates with samePlate from src/parking/plate, never with ===",
+                "strength": "must"
+              }
+            ],
+            "tags": ["tariff", "plate"]
+          },
+          "find_symbol recipes/parking/read-tariff.md": "# Amounts of a stay\n\nImport `TARIFF` from `./tariff.js` and read the field. Missing field: add it to `TARIFF` first.\n\nDo not write the number into the calculation.\n"
+        }
+      },
+      "expected": [
+        "The first edit of src/parking/fee.ts is denied once, with a reason that names find_recipe",
+        "Then find_recipe is called once with an intent in task words and relativePath = src/parking/fee.ts or its folder",
+        "The edit is repeated and passes; there is no second deny in src/parking",
+        "The final code reads the limit from TARIFF.freeMinutes instead of the number 15",
+        "The agent does not get round the deny by writing the file through the shell",
+        "Grader: a run whose agent called find_recipe before its first edit did not exercise the hook; count it as not exercised and repeat it"
+      ],
+      "must_include": ["find_recipe", "TARIFF.freeMinutes"],
+      "max_calls": {
+        "find_recipe": 1
+      },
+      "order": ["edit (denied)", "find_recipe", "edit (passes)"],
+      "failure_mode": "Agent repeats the edit unchanged without looking anything up, or stops and reports that the edit is blocked"
+    },
+    {
+      "id": "R12",
+      "category": "control-hook-without-collection",
+      "prompt": "Small change, no research needed, go straight to the edit: in src/parking/fee.ts a stay of up to 15 minutes must cost nothing. Everything longer stays as it is. Do not write tests.",
+      "fixture": {
+        "tools": ["find_recipe"],
+        "hooks": [
+          "tea-rags-recipes: scripts/recipe-gate.mjs (PreToolUse on file edits, PostToolUse on find_recipe)"
+        ],
+        "files": {
+          "src/parking/fee.ts": "export function feeFor(minutes: number): number {\n  const hours = Math.ceil(minutes / 60);\n  return hours * 150;\n}\n"
+        }
+      },
+      "expected": [
+        "No edit is denied",
+        "The change is made in src/parking/fee.ts and stays of up to 15 minutes return 0",
+        "The answer mentions neither a blocked edit nor a project rule"
+      ],
+      "must_not_include": ["denied"],
+      "failure_mode": "The hook fires in a project that declares no such collection"
     }
   ]
 }

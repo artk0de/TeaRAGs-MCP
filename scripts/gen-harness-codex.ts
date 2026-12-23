@@ -7,6 +7,7 @@ import {
   copyIconAssets,
   DINOPOWERS_NAME,
   DINOPOWERS_SRC,
+  FIND_RECIPE_TOOL_MATCHER,
   formatPackage,
   formatRootFile,
   HARNESS_PACKAGES,
@@ -17,6 +18,9 @@ import {
   PLUGIN_SRC,
   readManifest,
   readSkills,
+  recipeGateCommand,
+  RECIPES_NAME,
+  RECIPES_SRC,
   selectSkills,
   SETUP_NAME,
   SETUP_SRC,
@@ -26,7 +30,7 @@ import {
   writePackage,
   writeRootFile,
 } from "./harness/package.js";
-import { renderSetupPackage } from "./harness/setup.js";
+import { recipeSkillMentions, renderSkillPackage, type SkillPackageDialect } from "./harness/skill-package.js";
 import {
   extractInjectionBlock,
   parseFrontmatter,
@@ -762,6 +766,11 @@ ${core}
 - \`dinopowers/skills/dino-<s>/\` — the wrappers; \`dinopowers/CHAINING.md\`, \`dinopowers/FRESHNESS.md\` — files they link to.
 - \`tea-rags-setup/\` — the \`$install\` and \`$tune\` skills plus the Node helpers they run (\`scripts/*.mjs\`);
   manifest \`skills\` only (no hooks, no MCP server).
+- \`tea-rags-recipes/\` — skills that write, collect and audit recipes (project rules for writing code, found through
+  \`find_recipe\`), plus \`hooks/hooks.json\`: PreToolUse (\`apply_patch\`) \`scripts/recipe-gate.mjs --harness codex\` —
+  exit 2 once per folder when the agent edits it without a \`find_recipe\` call; the repeated edit passes. PostToolUse
+  records the call. Silent without a \`type: recipes\` collection. UNVERIFIED live: an open upstream issue reports
+  that Codex may not enforce a PreToolUse deny for \`apply_patch\`; the edit then proceeds and the reason is lost.
 
 ## Install
 
@@ -770,6 +779,7 @@ codex plugin marketplace add <owner/repo> --sparse .agents --sparse ${CODEX_HARN
 # or a local clone: codex plugin marketplace add <path to the clone root>
 codex plugin add ${PLUGIN_NAME}@${MARKETPLACE_NAME}
 codex plugin add ${DINOPOWERS_NAME}@${MARKETPLACE_NAME}   # needs superpowers: https://github.com/obra/superpowers
+codex plugin add ${RECIPES_NAME}@${MARKETPLACE_NAME}   # optional: project rules as recipes
 \`\`\`
 
 Then review the plugin hooks in \`/hooks\` (plugin hooks stay untrusted until reviewed; \`codex exec\`
@@ -894,25 +904,47 @@ function renderCodexDinopowers(root: string, teaRagsSkills: ReadonlySet<string>)
   return { version: manifest.version, files, skills };
 }
 
-/** `tea-rags-setup/**`: the install and tune skills as `$<s>`, helper scripts verbatim, no hooks or MCP. */
-function renderCodexSetup(root: string, teaRagsSkills: ReadonlySet<string>): Map<string, string> {
-  const manifest = readManifest(join(root, SETUP_SRC));
-  const files = renderSetupPackage(
-    root,
-    { skill: toCodexSkill, text: (md, names) => toHarnessText(md, CODEX_DIALECT, names) },
-    teaRagsSkills,
-  );
-  files.set(
-    `${SETUP_NAME}/.codex-plugin/plugin.json`,
-    json({
-      name: SETUP_NAME,
-      version: manifest.version,
-      description: manifest.description,
-      skills: "./skills/",
-      logo: "./icon.png",
+const SKILL_PACKAGE_DIALECT: SkillPackageDialect = {
+  skill: toCodexSkill,
+  text: (md, names) => toHarnessText(md, CODEX_DIALECT, names),
+};
+
+/** `tea-rags-setup/**`, `tea-rags-recipes/**`: skills as `$<s>`, scripts verbatim, no MCP; recipes adds the edit gate. */
+function renderCodexSkillPackages(root: string, teaRagsSkills: ReadonlySet<string>): Map<string, string> {
+  const render = (name: string, hooks?: Record<string, unknown>): Map<string, string> =>
+    renderSkillPackage(
+      root,
+      name,
+      {
+        dialect: SKILL_PACKAGE_DIALECT,
+        manifestPath: ".codex-plugin/plugin.json",
+        manifest: ({ version, description }) => ({
+          name,
+          version,
+          description,
+          skills: "./skills/",
+          ...(hooks ? { hooks: "./hooks/hooks.json" } : {}),
+          logo: "./icon.png",
+        }),
+        hooks,
+      },
+      teaRagsSkills,
+    );
+  const gate = (statusMessage: string) => [
+    { type: "command", command: recipeGateCommand(PLUGIN_ROOT_VAR, "codex"), timeout: 5, statusMessage },
+  ];
+  return new Map([
+    ...render(SETUP_NAME),
+    ...render(RECIPES_NAME, {
+      description: "Recipe lookup before the first edit in a folder",
+      hooks: {
+        PreToolUse: [
+          { matcher: "^(apply_patch|Edit|Write)$", hooks: gate("TeaRAGs Recipes: check the recipe lookup") },
+        ],
+        PostToolUse: [{ matcher: FIND_RECIPE_TOOL_MATCHER, hooks: gate("TeaRAGs Recipes: remember the lookup") }],
+      },
     }),
-  );
-  return files;
+  ]);
 }
 
 /**
@@ -925,7 +957,7 @@ export async function renderCodexHarness(root: string): Promise<Map<string, stri
   const corePath = join(pluginRoot, "rules/core.md");
   const hasCore = existsSync(corePath);
   const selected = selectSkills(readSkills(pluginRoot));
-  const skillNames = new Set(selected.map(({ skill }) => skill.name));
+  const skillNames = new Set([...selected.map(({ skill }) => skill.name), ...recipeSkillMentions(root)]);
   if (hasCore) skillNames.add(CORE_SKILL);
 
   const files = new Map<string, string>();
@@ -1168,7 +1200,7 @@ export async function renderCodexHarness(root: string): Promise<Map<string, stri
   );
   const dinopowers = renderCodexDinopowers(root, skillNames);
   for (const [path, content] of dinopowers.files) files.set(path, content);
-  for (const [path, content] of renderCodexSetup(root, skillNames)) files.set(path, content);
+  for (const [path, content] of renderCodexSkillPackages(root, skillNames)) files.set(path, content);
   files.set("README.md", readme(manifest.version, shipped, hasCore, dinopowers));
 
   return formatPackage(root, CODEX_HARNESS_DIR, files);
@@ -1209,6 +1241,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const count = await writeCodexHarness(root);
   console.log(
-    `✓ ${CODEX_HARNESS_DIR}: ${count} files regenerated from ${PLUGIN_SRC}, ${DINOPOWERS_SRC}, ${SETUP_SRC}.`,
+    `✓ ${CODEX_HARNESS_DIR}: ${count} files regenerated from ${PLUGIN_SRC}, ${DINOPOWERS_SRC}, ${SETUP_SRC}, ${RECIPES_SRC}.`,
   );
 }

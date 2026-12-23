@@ -156,11 +156,13 @@ describe("renderZcodeHarness", () => {
       "tea-rags",
       "dinopowers",
       "tea-rags-setup",
+      "tea-rags-recipes",
     ]);
     const displayNames: Record<string, string> = {
       "tea-rags": "TeaRAGs",
       dinopowers: "Dinopowers",
       "tea-rags-setup": "TeaRAGs Setup",
+      "tea-rags-recipes": "TeaRAGs Recipes",
     };
     for (const plugin of marketplace.plugins) {
       expect(rendered.has(`${plugin.source.replace(/^\.\//, "")}/.zcode-plugin/plugin.json`), plugin.source).toBe(true);

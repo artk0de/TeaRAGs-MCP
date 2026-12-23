@@ -483,10 +483,73 @@ tea-rags index-codebase --project <alias> --collection recipes --force
 
 ## Writing recipes with the agent
 
-The [`/tea-rags:write-recipe`](/usage/skills/) skill writes or revises one recipe
-per pass: it finds the canonical helper, drafts the frontmatter reusing existing
-tags, validates the file, checks with `find_recipe` that no other recipe already
-answers the same situation, and indexes it.
+Three skills of the [`tea-rags-recipes` plugin](#the-tea-rags-recipes-plugin)
+cover the life of a collection:
+
+| Skill             | What it does                                                                                                                                                                                                                                   |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `harvest-recipes` | Looks for rules worth recording in written instructions, in code fixed several times for one reason and in hand-made copies of shared helpers. It shows at most 10 candidates with evidence and asks which to write. It writes nothing itself |
+| `write-recipe`    | Writes or revises one recipe per pass: finds the canonical helper, drafts the frontmatter reusing existing tags, validates the file, checks with `find_recipe` that no other recipe answers the same situation, and indexes it              |
+| `audit-recipes`   | Checks the recipes you have and gives each one a verdict: `KEEP`, `FIX`, `MERGE` or `RETIRE`, with evidence. It removes a file only after you agree                                                                                           |
+
+Audit a collection from time to time. Agents follow a rule whether or not it is
+still true.
+
+## The `tea-rags-recipes` plugin
+
+The plugin is optional. `find_recipe`, `tea-rags recipes validate`, the
+`recipeTriggers` section and the recipe step of `data-driven-generation` work
+without it. The plugin adds the three skills above and one hook.
+
+### The hook
+
+An agent can forget to ask for the rules. The hook checks this before a file
+edit: has this agent already called `find_recipe` for the folder of that file?
+If not, the edit is denied once, and the reason tells the agent which call to
+make. The agent makes the call, keeps the one rule that applies or none, and
+repeats the edit.
+
+- An edit is denied at most once per folder and agent. The repeated edit passes
+  even when the agent made no call.
+- A call with `relativePath` covers its folder and everything below it. A call
+  without `relativePath` covers nothing.
+- The hook is silent in a project whose `.tea-rags/collections.yml` declares no
+  collection of type `recipes`.
+- It never stops an edit of Markdown or plain text (`.md`, `.mdx`, `.txt`), of a
+  file under `recipes/`, `.git` or `node_modules`, or of a file outside the
+  project.
+- If anything goes wrong inside the hook, the edit goes through.
+
+:::note Codex and Cursor
+The hook ships for Codex and Cursor too, but it has not been seen running in a
+live session of either yet.
+:::
+
+### Installing it
+
+Install `tea-rags` first. The marketplace is the one `tea-rags` came from.
+
+```text
+# Claude Code
+/plugin install tea-rags-recipes@tea-rags
+```
+
+```bash
+# Codex CLI (then open /hooks once and trust the hook)
+codex plugin add tea-rags-recipes@tea-rags
+
+# Cursor (then Reload Window)
+cp -R <path to the clone>/harness/cursor/tea-rags-recipes ~/.cursor/plugins/local/tea-rags-recipes
+
+# ZCode
+zcode plugins install tea-rags-recipes@tea-rags
+
+# Qwen Code
+qwen extensions link "$(npm root -g)/tea-rags/harness/qwen/tea-rags-recipes"
+```
+
+The hook has no switch of its own. To turn it off, disable the plugin; its three
+skills go with it.
 
 ## See Also
 

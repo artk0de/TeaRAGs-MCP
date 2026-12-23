@@ -25,6 +25,12 @@
       "keywords": ["setup", "installation", "wizard"]
     },
     {
+      "name": "tea-rags-recipes",
+      "source": "./.claude-plugin/tea-rags-recipes",
+      "description": "Project rules for code generation: write, collect and audit recipes, and make the agent look them up before its first edit in a folder",
+      "keywords": ["recipes", "project-rules", "code-generation", "hooks"]
+    },
+    {
       "name": "dinopowers",
       "source": "./.claude-plugin/dinopowers",
       "description": "Wrapper skills over superpowers:* that inject tea-rags signals (risk, ownership, churn, impact) into brainstorming, planning, execution, debugging, and review flows",

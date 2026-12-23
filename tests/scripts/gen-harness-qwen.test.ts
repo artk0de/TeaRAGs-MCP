@@ -112,6 +112,7 @@ describe("renderQwenHarness", () => {
 
     expect(manifests.map(([path]) => path).sort()).toEqual([
       "dinopowers/qwen-extension.json",
+      "tea-rags-recipes/qwen-extension.json",
       "tea-rags-setup/qwen-extension.json",
       "tea-rags/qwen-extension.json",
     ]);

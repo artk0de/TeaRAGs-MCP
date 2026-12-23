@@ -182,9 +182,10 @@ before Step 2. Strategy named, file not loaded = Step 1 not done.
 ### Step 1b: RECIPE — all modes
 
 `find_recipe` absent from your tools → skip, print nothing. Else ONE call per
-task (hotfix included; refactor / move exempt), however many files it touches:
+folder the task edits (hotfix included; refactor / move exempt) — a call for a
+folder covers everything below it:
 `find_recipe(project, path, intent: "<the task in its own words>", relativePath: <target file or dir>)`.
-Answer for this task already here → reuse, no call.
+Answer for this task and folder already here → reuse, no call.
 
 The answer = up to 10 rules of that file, best first; YOU choose. Read every
 `what`, keep the ONE whose situation really arises in this task — ignoring it

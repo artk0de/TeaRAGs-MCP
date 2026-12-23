@@ -1,0 +1,31 @@
+{
+  "description": "Recipe lookup before the first edit in a folder",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^(edit|write_file|notebook_edit)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/recipe-gate.mjs\" --harness qwen",
+            "timeout": 5,
+            "statusMessage": "TeaRAGs Recipes: check the recipe lookup"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^mcp__.*[Tt][Ee][Aa][-_]?[Rr][Aa][Gg][Ss].*__find_recipe$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/recipe-gate.mjs\" --harness qwen",
+            "timeout": 5,
+            "statusMessage": "TeaRAGs Recipes: remember the lookup"
+          }
+        ]
+      }
+    ]
+  }
+}

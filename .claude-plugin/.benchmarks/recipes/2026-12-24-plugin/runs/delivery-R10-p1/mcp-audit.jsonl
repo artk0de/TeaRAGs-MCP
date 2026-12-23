@@ -1,0 +1,7 @@
+{"t": 1798044853.5, "tool": "find_symbol", "args": {"project": "acme", "path": "/private/tmp/acme-mgFa3Hub/acme", "collection": "*", "symbols": ["recipes/shipping/compare-weights.md", "recipes/shipping/send-pickup-list.md"]}}
+{"t": 1798044854.3, "tool": "find_symbol", "args": {"project": "acme", "path": "/private/tmp/acme-mgFa3Hub/acme", "symbols": ["toGrams", "sendPickupFax", "mailQueue", "src/shared/weight.ts", "src/shipping/label.ts", "src/shipping/parcel-price.ts"]}}
+{"t": 1798044859.0, "tool": "hybrid_search", "args": {"project": "acme", "path": "/private/tmp/acme-mgFa3Hub/acme", "query": "sendPickupFax send a pickup list to a carrier", "metaOnly": true, "limit": 5}}
+{"t": 1798044859.6, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-mgFa3Hub/acme", "intent": "add a price that depends on how heavy a parcel is"}}
+{"t": 1798044860.3, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-mgFa3Hub/acme", "intent": "a parcel at the edge of a price step gets the wrong price"}}
+{"t": 1798044860.9, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-mgFa3Hub/acme", "intent": "tell a carrier that a pickup is waiting"}}
+{"t": 1798044861.3, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-mgFa3Hub/acme", "intent": "a carrier says it never got the pickup list"}}

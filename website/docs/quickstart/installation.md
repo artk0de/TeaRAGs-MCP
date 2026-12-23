@@ -64,16 +64,21 @@ This plugin is Claude Code-specific and ships the skills
 (`/tea-rags:explore`, `/tea-rags:bug-hunt`, `/tea-rags:index`, …). Other MCP
 clients can talk to the `tea-rags` server directly without this plugin.
 
+Optional: `/plugin install tea-rags-recipes@tea-rags` adds the skills and the
+hook for [project recipes](/usage/advanced/recipes#the-tea-rags-recipes-plugin).
+That page has the install lines for the other clients too.
+
 Restart Claude Code so it loads the new skills.
 
 **Qwen Code.** The repository ships Qwen Code extensions under
 `harness/qwen/`, one folder per extension (`tea-rags`, `tea-rags-setup` and the
-optional `dinopowers`). With `tea-rags` installed globally, link them:
+optional `tea-rags-recipes` and `dinopowers`). With `tea-rags` installed globally, link them:
 
 ```bash
 qwen extensions link "$(npm root -g)/tea-rags/harness/qwen/tea-rags"
 qwen extensions link "$(npm root -g)/tea-rags/harness/qwen/tea-rags-setup"
-qwen extensions link "$(npm root -g)/tea-rags/harness/qwen/dinopowers"   # optional
+qwen extensions link "$(npm root -g)/tea-rags/harness/qwen/tea-rags-recipes"   # optional
+qwen extensions link "$(npm root -g)/tea-rags/harness/qwen/dinopowers"         # optional
 ```
 
 The link prompt shows what each extension adds (the `tea-rags server` MCP entry,
@@ -308,6 +313,7 @@ Once the MCP server is registered, install the skills plugin to get
 ```
 /plugin marketplace add artk0de/TeaRAGs-MCP
 /plugin install tea-rags@tea-rags
+/plugin install tea-rags-recipes@tea-rags   # optional: project recipes
 ```
 
 ## Languages

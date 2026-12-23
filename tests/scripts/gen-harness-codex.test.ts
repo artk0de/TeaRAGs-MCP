@@ -700,7 +700,7 @@ describe("renderCodexHarness", () => {
     expect(skills.map(([path]) => path).join()).not.toMatch(/dinopowers|writing-plans|executing-plans/);
   });
 
-  it.each(["tea-rags", "dinopowers"])(
+  it.each(["tea-rags", "dinopowers", "tea-rags-recipes"])(
     "keeps every %s skill description within what Codex shows unclipped",
     async (pkg) => {
       const rendered = await renderCodexHarness(ROOT);
@@ -1071,6 +1071,7 @@ describe("renderCodexHarness — dinopowers package", () => {
       "./harness/codex/tea-rags",
       "./harness/codex/dinopowers",
       "./harness/codex/tea-rags-setup",
+      "./harness/codex/tea-rags-recipes",
     ]);
   });
 });

@@ -14,6 +14,7 @@ tests/core/domains/language/capability/version-pins.json merge=version-pins
 # hash, never a build-regenerated working copy (bd tea-rags-mcp-rjoki).
 .claude-plugin/tea-rags/** merge=tea-rags-generated linguist-generated
 .claude-plugin/dinopowers/** merge=tea-rags-generated linguist-generated
+.claude-plugin/tea-rags-recipes/** merge=tea-rags-generated linguist-generated
 .claude-plugin/tea-rags-setup/** merge=tea-rags-generated linguist-generated
 .agents/plugins/marketplace.json merge=tea-rags-generated linguist-generated
 .cursor-plugin/marketplace.json merge=tea-rags-generated linguist-generated

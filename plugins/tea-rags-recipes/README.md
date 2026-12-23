@@ -1,0 +1,52 @@
+# tea-rags-recipes
+
+A recipe is one short markdown file in `recipes/` that states a project rule for
+one situation. This plugin helps you find, write and check recipes, and makes
+the agent look them up before it edits code.
+
+## What it holds
+
+| Part                               | What it does                                                                                          |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `tea-rags-recipes:harvest-recipes` | Finds rules worth recording. Shows at most 10 candidates with evidence, asks which to write           |
+| `tea-rags-recipes:write-recipe`    | Writes or revises one recipe per pass, with format check, overlap check and indexing                  |
+| `tea-rags-recipes:audit-recipes`   | Gives every recipe a verdict, `KEEP`, `FIX`, `MERGE` or `RETIRE`. Removes a file only after you agree |
+| `scripts/recipe-gate.mjs`          | Hook. Denies the first edit in a folder when the agent has not called `find_recipe` for it            |
+
+`find_recipe` belongs to the TeaRAGs MCP server and works without this plugin.
+
+## The hook
+
+Before a file edit it checks whether this agent has called `find_recipe` for the
+folder of that file. If not, the edit is denied once, with the call to make in
+the reason. The agent makes the call, keeps the one rule that applies or none,
+and repeats the edit.
+
+- At most one deny per folder and agent. The repeated edit passes even without a
+  call.
+- A call with `relativePath` covers its folder and everything below it. A call
+  without `relativePath` covers nothing.
+- Silent in a project whose `.tea-rags/collections.yml` declares no collection
+  of type `recipes`.
+- Never for `.md`, `.mdx` and `.txt` files, for files under `recipes/`, `.git`
+  or `node_modules`, or for files outside the project.
+- Any error inside the hook lets the edit through.
+
+On Codex and Cursor the hook has not been seen running in a live session yet.
+
+To turn the hook off, disable the plugin. It has no other switch.
+
+## Install
+
+The plugin needs `tea-rags` and lives in the same marketplace.
+
+| Client      | Command                                                                                                  |
+| ----------- | -------------------------------------------------------------------------------------------------------- |
+| Claude Code | `/plugin install tea-rags-recipes@tea-rags`                                                              |
+| Codex CLI   | `codex plugin add tea-rags-recipes@tea-rags`, then trust the hook in `/hooks`                            |
+| Cursor      | `cp -R <path to the clone>/harness/cursor/tea-rags-recipes ~/.cursor/plugins/local/`, then Reload Window |
+| ZCode       | `zcode plugins install tea-rags-recipes@tea-rags`                                                        |
+| Qwen Code   | `qwen extensions link "$(npm root -g)/tea-rags/harness/qwen/tea-rags-recipes"`                           |
+
+The file format and the tool are described on the
+[recipes page](https://artk0de.github.io/TeaRAGs-MCP/usage/advanced/recipes).
