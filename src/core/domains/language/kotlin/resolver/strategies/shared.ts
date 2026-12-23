@@ -5,7 +5,7 @@ import {
   type SymbolResolutionTarget,
 } from "../../../../../contracts/types/codegraph.js";
 import type { NominalTypeRef } from "../../../kernel/index.js";
-import { capability } from "../../capability.js";
+import { lookupKotlinSymbols } from "../kotlin-symbol-lookup.js";
 
 export interface ResolverConfig {
   mode: AmbiguousResolveMode;
@@ -24,16 +24,15 @@ export function lookupKotlinSameFileMember(
 ): SymbolResolutionTarget | null {
   if (scope.length === 0 || member.length === 0) return null;
   const owner = scope.join(".");
-  const kinds = capability.codegraph.symbolKindRoles.callee;
   for (const symbolId of [`${owner}#${member}`, `${owner}.${member}`]) {
-    const hit = ctx.symbolTable.lookup(symbolId, { kinds }).find((def) => def.relPath === ctx.callerFile);
+    const hit = lookupKotlinSymbols(ctx, symbolId, { role: "callee" }).find((def) => def.relPath === ctx.callerFile);
     if (hit) return { targetRelPath: hit.relPath, targetSymbolId: hit.symbolId };
   }
   return null;
 }
 
 /**
- * `Type#member` then `Type.member` anywhere in the index. A miss is null —
+ * `Type#member` then `Type.member` anywhere in the JVM sources. A miss is null —
  * an unknown or not-yet-indexed type does not become a fabricated target.
  * Two definitions of the same id stay unresolved under `strict`.
  */
@@ -44,13 +43,12 @@ export function lookupKotlinTypeMember(
   mode: AmbiguousResolveMode,
 ): SymbolResolutionTarget | null {
   if (type.name.length === 0 || member.length === 0) return null;
-  const kinds = capability.codegraph.symbolKindRoles.callee;
   const spellings =
     type.form === "class"
       ? [`${type.name}.${member}`, `${type.name}#${member}`]
       : [`${type.name}#${member}`, `${type.name}.${member}`];
   for (const symbolId of spellings) {
-    const hit = pickSingleCandidate(ctx.symbolTable.lookup(symbolId, { kinds }), mode);
+    const hit = pickSingleCandidate(lookupKotlinSymbols(ctx, symbolId, { role: "callee" }), mode);
     if (hit) return { targetRelPath: hit.relPath, targetSymbolId: hit.symbolId };
   }
   return null;

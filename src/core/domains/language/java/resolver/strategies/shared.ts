@@ -16,6 +16,7 @@ import {
   type SymbolResolutionTarget,
 } from "../../../../../contracts/types/codegraph.js";
 import { DefaultSymbolIdComposer, type NominalTypeRef } from "../../../kernel/index.js";
+import { lookupJavaSymbols } from "../java-symbol-lookup.js";
 
 export interface ResolverConfig {
   mode: AmbiguousResolveMode;
@@ -32,7 +33,7 @@ export function resolveJavaTypeMember(
 ): SymbolResolutionTarget {
   const methodKind = type.form === "class" ? "static" : "instance";
   const fqName = JAVA_SYMBOL_ID_COMPOSER.compose(type.name, member, { methodKind });
-  const hit = pickSingleCandidate(ctx.symbolTable.lookup(fqName), mode);
+  const hit = pickSingleCandidate(lookupJavaSymbols(ctx, fqName), mode);
   if (hit) return { targetRelPath: hit.relPath, targetSymbolId: hit.symbolId };
   return { targetRelPath: type.name, targetSymbolId: fqName };
 }
@@ -64,10 +65,10 @@ export function resolveByLocalType(
   ctx: CallContext,
   mode: AmbiguousResolveMode,
 ): SymbolResolutionTarget {
-  const instanceCandidates = ctx.symbolTable.lookup(`${typeName}#${member}`);
+  const instanceCandidates = lookupJavaSymbols(ctx, `${typeName}#${member}`);
   const instanceHit = pickSingleCandidate(instanceCandidates, mode);
   if (instanceHit) return { targetRelPath: instanceHit.relPath, targetSymbolId: instanceHit.symbolId };
-  const staticCandidates = ctx.symbolTable.lookup(`${typeName}.${member}`);
+  const staticCandidates = lookupJavaSymbols(ctx, `${typeName}.${member}`);
   const staticHit = pickSingleCandidate(staticCandidates, mode);
   if (staticHit) return { targetRelPath: staticHit.relPath, targetSymbolId: staticHit.symbolId };
   // External / not-yet-indexed type — record the type-qualified target.
@@ -86,10 +87,10 @@ export function resolveByLocalType(
 export function lookupEnclosingMember(member: string, ctx: CallContext): SymbolResolutionTarget | null {
   const enclosing = ctx.callerScope[ctx.callerScope.length - 1];
   const instanceFq = `${enclosing}#${member}`;
-  const instanceHit = ctx.symbolTable.lookup(instanceFq).find((def) => def.relPath === ctx.callerFile);
+  const instanceHit = lookupJavaSymbols(ctx, instanceFq).find((def) => def.relPath === ctx.callerFile);
   if (instanceHit) return { targetRelPath: instanceHit.relPath, targetSymbolId: instanceHit.symbolId };
   const staticFq = `${enclosing}.${member}`;
-  const staticHit = ctx.symbolTable.lookup(staticFq).find((def) => def.relPath === ctx.callerFile);
+  const staticHit = lookupJavaSymbols(ctx, staticFq).find((def) => def.relPath === ctx.callerFile);
   if (staticHit) return { targetRelPath: staticHit.relPath, targetSymbolId: staticHit.symbolId };
   return null;
 }

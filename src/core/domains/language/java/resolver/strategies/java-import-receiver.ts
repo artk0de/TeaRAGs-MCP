@@ -5,8 +5,8 @@ import type {
   SymbolResolutionOutcome,
   SymbolResolutionStrategy,
 } from "../../../../../contracts/types/language.js";
-import { capability } from "../../capability.js";
 import { JavaImportFileMapper, mapJavaImportToFile } from "../java-import-file-mapper.js";
+import { lookupJavaSymbolsByShortName } from "../java-symbol-lookup.js";
 import type { ResolverConfig } from "./shared.js";
 
 export { mapJavaImportToFile };
@@ -117,9 +117,9 @@ export class JavaImportReceiverSymbolResolutionStrategy implements SymbolResolut
       // pre-mapper answer, per the `ImportFileTarget` contract.
       const targetFile = mapped.kind === "project" ? mapped.relPath : mapJavaImportToFile(match.importText);
       if (targetFile) {
-        const candidates = ctx.symbolTable
-          .lookupByShortName(call.member, { kinds: capability.codegraph.symbolKindRoles.callee })
-          .filter((def) => def.relPath === targetFile || def.relPath.endsWith(`/${targetFile}`));
+        const candidates = lookupJavaSymbolsByShortName(ctx, call.member, { role: "callee" }).filter(
+          (def) => def.relPath === targetFile || def.relPath.endsWith(`/${targetFile}`),
+        );
         const target = pickSingleCandidate(candidates, this.cfg.mode);
         if (target) return resolved({ targetRelPath: target.relPath, targetSymbolId: target.symbolId });
         return resolved({ targetRelPath: targetFile, targetSymbolId: null });
@@ -134,9 +134,9 @@ export class JavaImportReceiverSymbolResolutionStrategy implements SymbolResolut
     // (scope=[StringUtils] != "Character"), `cs.charAt` against
     // `StrBuilder#charAt` (scope=[StrBuilder] != "cs"), `random().nextBytes()`
     // against `RandomUtils.nextBytes` (scope=[RandomUtils] != "random()").
-    const filteredByScope = ctx.symbolTable
-      .lookupByShortName(call.member, { kinds: capability.codegraph.symbolKindRoles.callee })
-      .filter((def) => def.scope[def.scope.length - 1] === receiver);
+    const filteredByScope = lookupJavaSymbolsByShortName(ctx, call.member, { role: "callee" }).filter(
+      (def) => def.scope[def.scope.length - 1] === receiver,
+    );
     const target = pickSingleCandidate(filteredByScope, this.cfg.mode);
     if (target) return resolved({ targetRelPath: target.relPath, targetSymbolId: target.symbolId });
     // bd tea-rags-mcp — java.lang implicit static-call resolution. The receiver

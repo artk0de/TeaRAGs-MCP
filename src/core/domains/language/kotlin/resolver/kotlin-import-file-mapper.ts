@@ -11,6 +11,7 @@
 
 import type { CallContext, RelPath } from "../../../../contracts/types/codegraph.js";
 import type { ImportFileMapper, ImportFileTarget } from "../../../../contracts/types/language.js";
+import { lookupKotlinSymbolsByShortName } from "./kotlin-symbol-lookup.js";
 
 const UNKNOWN: ImportFileTarget = { kind: "unknown" };
 const EXTENSIONS = [".kt", ".kts"] as const;
@@ -47,7 +48,7 @@ export class KotlinImportFileMapper implements ImportFileMapper {
       if (ctx.symbolTable.hasFile(relPath)) files.add(relPath);
     }
     const suffixes = EXTENSIONS.map((ext) => `/${parsed.pathNoExt}${ext}`);
-    for (const def of ctx.symbolTable.lookupByShortName(parsed.className)) {
+    for (const def of lookupKotlinSymbolsByShortName(ctx, parsed.className)) {
       if (suffixes.some((suffix) => def.relPath.endsWith(suffix))) files.add(def.relPath);
     }
     if (files.size === 1) return { kind: "project", relPath: [...files][0] };

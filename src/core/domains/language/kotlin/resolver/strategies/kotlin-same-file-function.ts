@@ -1,7 +1,7 @@
 import { CONTINUE, resolved } from "../../../../../contracts/resolution.js";
 import type { CallContext, CallRef } from "../../../../../contracts/types/codegraph.js";
 import type { SymbolResolutionOutcome, SymbolResolutionStrategy } from "../../../../../contracts/types/language.js";
-import { capability } from "../../capability.js";
+import { lookupKotlinSymbols } from "../kotlin-symbol-lookup.js";
 import type { ResolverConfig } from "./shared.js";
 
 /**
@@ -21,10 +21,9 @@ export class KotlinSameFileFunctionSymbolResolutionStrategy implements SymbolRes
 
   attempt(call: CallRef, ctx: CallContext): SymbolResolutionOutcome {
     if (call.receiver !== null) return CONTINUE;
-    const kinds = capability.codegraph.symbolKindRoles.callee;
-    const hit = ctx.symbolTable
-      .lookup(call.member, { kinds })
-      .find((def) => def.relPath === ctx.callerFile && def.scope.length === 0 && def.symbolId === call.member);
+    const hit = lookupKotlinSymbols(ctx, call.member, { role: "callee" }).find(
+      (def) => def.relPath === ctx.callerFile && def.scope.length === 0 && def.symbolId === call.member,
+    );
     return hit ? resolved({ targetRelPath: hit.relPath, targetSymbolId: hit.symbolId }) : CONTINUE;
   }
 }

@@ -567,7 +567,10 @@ describe("seeded support versions", () => {
         // java 5: bd tea-rags-mcp-h7xrd — a receiver a declaration types to a
         // class outside the project makes the unresolved call external, so the
         // residual closure stops narrowing it to a project namesake.
-        ["java", 5],
+        // java 6 / kotlin 2 / bash 3: bd tea-rags-mcp-329tb — resolver lookups
+        // see their own language (Java and Kotlin: the JVM family) only.
+        ["java", 6],
+        ["kotlin", 2],
         // rust 11: bd tea-rags-mcp-s3i8m.2 (macro symbolKind) + 2g2og.24 slice 1
         // (tuple and nested-arg struct fields recorded) + s3i8m.3 (primitive /
         // str / slice annotations bind) + sjego (workspace crate names, imported
@@ -577,7 +580,7 @@ describe("seeded support versions", () => {
         // nested-checkout or gitignored go.mod.
         ["go", 6],
         ["swift", 9],
-        ["bash", 2],
+        ["bash", 3],
         // C function names follow their declarator rather than parameter identifiers.
         ["objc", 2],
       ]);

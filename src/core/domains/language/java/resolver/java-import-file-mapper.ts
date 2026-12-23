@@ -26,6 +26,7 @@
 
 import type { CallContext, RelPath } from "../../../../contracts/types/codegraph.js";
 import type { ImportFileMapper, ImportFileTarget } from "../../../../contracts/types/language.js";
+import { lookupJavaSymbolsByShortName } from "./java-symbol-lookup.js";
 
 const EXTERNAL: ImportFileTarget = { kind: "external" };
 const UNKNOWN: ImportFileTarget = { kind: "unknown" };
@@ -65,7 +66,7 @@ export class JavaImportFileMapper implements ImportFileMapper {
     const className = synthesised.slice(synthesised.lastIndexOf("/") + 1, -".java".length);
     const suffix = `/${synthesised}`;
     const files = new Set<RelPath>();
-    for (const def of ctx.symbolTable.lookupByShortName(className)) {
+    for (const def of lookupJavaSymbolsByShortName(ctx, className)) {
       if (def.relPath.endsWith(suffix)) files.add(def.relPath);
     }
     if (files.size === 1) return { kind: "project", relPath: [...files][0] };
