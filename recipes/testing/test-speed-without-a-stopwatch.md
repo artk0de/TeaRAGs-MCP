@@ -9,8 +9,7 @@ what:
   Assert a count of calls or an injected clock and keep throughput numbers in
   benchmarks/, never compare elapsed wall time in the test suite
 triggers:
-  - "Date.now() - started).toBeLessThan("
-  - "Date.now() - startedAt).toBeLessThan("
+  - regex: 'Date\.now\(\) - \w+\)\.toBeLessThan\('
   - "elapsed).toBeLessThan("
   - "elapsedMs).toBeLessThan("
 check: "nowMs"

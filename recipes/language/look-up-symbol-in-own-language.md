@@ -13,9 +13,7 @@ what:
   symbol table
 triggers:
   - "symbolTable.lookupByShortName(call.member, {"
-  - "symbolTable.lookupByShortName(call.member).length"
-  - "symbolTable.lookupByShortName(member).length"
-  - "symbolTable.lookupByShortName(name).length"
+  - regex: 'symbolTable\.lookupByShortName\([\w.]+\)\.length'
 check: "SymbolsByShortName("
 tags: [language, call_graph, resolver]
 paths:

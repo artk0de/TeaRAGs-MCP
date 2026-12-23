@@ -7,9 +7,15 @@
 
 import { parse } from "yaml";
 
-import type { RecipeMode, RecipePayload } from "../../../../../contracts/types/recipe.js";
+import type {
+  RecipeMode,
+  RecipePayload,
+  RecipeTrigger,
+  RecipeTriggerPattern,
+} from "../../../../../contracts/types/recipe.js";
 import { FULL_TEXT_MAX_CHARS, FULL_TEXT_MAX_LINES } from "../../../../../contracts/types/symbol-batch.js";
 import { RecipeFormatError } from "../../../errors/index.js";
+import { findTriggerPatternDefect } from "./trigger-pattern.js";
 
 export interface ParsedRecipe {
   payload: RecipePayload;
@@ -21,6 +27,7 @@ const WHEN_MAX_LINES = 5;
 /** A shorter literal turns up in nearly any diff. */
 const TRIGGER_MIN_LENGTH = 3;
 const WHOLE_PROJECT = "**";
+const LIST_OF_STRINGS = "must be a list of strings; quote an entry YAML reads as another type";
 
 /** From a fence on the first line up to the nearest line that is a fence again. */
 const FRONTMATTER = /^---[ \t]*\r?\n((?:[\s\S]*?\r?\n)??)---[ \t]*(?:\r?\n|$)/;
@@ -94,15 +101,23 @@ class RecipeFrontmatter {
     return this.nonEmptyList(field);
   }
 
-  /** A list that may be empty; absent reads as empty. */
+  /** A list of strings that may be empty; absent reads as empty. */
   list(field: string): string[] {
+    return this.entries(field).map((entry) => this.listedText(field, entry));
+  }
+
+  /** The entries of a list, whatever they are; absent reads as empty. */
+  entries(field: string): unknown[] {
     const declared = this.values[field];
     const value = declared === undefined ? [] : declared;
-    if (!Array.isArray(value) || !value.every((entry) => typeof entry === "string")) {
-      throw this.invalid(field, "must be a list of strings; quote an entry YAML reads as another type");
-    }
-    if (value.some((entry) => entry.trim() === "")) throw this.invalid(field, "has an empty entry");
+    if (!Array.isArray(value)) throw this.invalid(field, LIST_OF_STRINGS);
     return value;
+  }
+
+  listedText(field: string, entry: unknown): string {
+    if (typeof entry !== "string") throw this.invalid(field, LIST_OF_STRINGS);
+    if (entry.trim() === "") throw this.invalid(field, "has an empty entry");
+    return entry;
   }
 
   nonEmptyList(field: string): string[] {
@@ -178,13 +193,34 @@ function readWhen(frontmatter: RecipeFrontmatter): string[] {
   return when.map((line) => frontmatter.singleLine("when", line));
 }
 
-function readTriggers(frontmatter: RecipeFrontmatter): string[] {
-  const triggers = frontmatter.list("triggers");
-  const tooShort = triggers.find((trigger) => trigger.length < TRIGGER_MIN_LENGTH);
-  if (tooShort !== undefined) {
-    throw frontmatter.invalid("triggers", `entry "${tooShort}" is shorter than ${TRIGGER_MIN_LENGTH} characters`);
+function readTriggers(frontmatter: RecipeFrontmatter): RecipeTrigger[] {
+  return frontmatter
+    .entries("triggers")
+    .map((entry) =>
+      typeof entry === "object" && entry !== null
+        ? readTriggerPattern(frontmatter, entry)
+        : readTriggerLiteral(frontmatter, entry),
+    );
+}
+
+function readTriggerLiteral(frontmatter: RecipeFrontmatter, entry: unknown): string {
+  const literal = frontmatter.listedText("triggers", entry);
+  if (literal.length < TRIGGER_MIN_LENGTH) {
+    throw frontmatter.invalid("triggers", `entry "${literal}" is shorter than ${TRIGGER_MIN_LENGTH} characters`);
   }
-  return triggers;
+  return literal;
+}
+
+/** `- regex: '<pattern>'`; any other key would be a wish the matcher does not know. */
+function readTriggerPattern(frontmatter: RecipeFrontmatter, entry: object): RecipeTriggerPattern {
+  if (Object.keys(entry).join() !== "regex") {
+    throw frontmatter.invalid("triggers", "a mapping in the list must hold the single key `regex`");
+  }
+  const { regex } = entry as { regex: unknown };
+  if (typeof regex !== "string") throw frontmatter.invalid("triggers", "`regex` must be a string");
+  const defect = findTriggerPatternDefect(regex);
+  if (defect !== undefined) throw frontmatter.invalid("triggers", `pattern "${regex}" ${defect}`);
+  return { regex };
 }
 
 function readTags(frontmatter: RecipeFrontmatter): string[] {

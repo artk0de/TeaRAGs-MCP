@@ -465,7 +465,7 @@ export interface DocReferencesSectionPayload {
 export type DocReferencesSectionResult = ReviewSectionEnvelope & DocReferencesSectionPayload;
 
 /**
- * What a trigger literal says about the recipe: `unchecked` — the recipe's
+ * What a trigger says about the recipe: `unchecked` — the recipe's
  * `check` literal is absent from the file after the change; `unverifiable` —
  * the recipe declares no `check`. A trigger whose `check` is present is no row.
  */
@@ -476,6 +476,7 @@ export interface RecipeTriggerRow {
   relativePath: string;
   /** 1-based, in the file after the change. */
   line: number;
+  /** The code literal; `regex: <pattern>` for a trigger the recipe declares as a pattern. */
   trigger: string;
   kind: RecipeTriggerKind;
   /** The recipe file. */
@@ -486,11 +487,11 @@ export interface RecipeTriggerRow {
 
 /**
  * `recipeTriggers` payload (bd tea-rags-mcp-hyp8y.1.10): the project recipes
- * the added lines suggest. A literal match is a hint, never a violation. The
+ * the added lines suggest. A match is a hint, never a violation. The
  * section judges the whole change at once, so its rows carry no `collection`.
  */
 export interface RecipeTriggersSectionPayload {
-  /** `must` before `should`, then by path and line. */
+  /** By path, then line. */
   rows: readonly RecipeTriggerRow[];
 }
 

@@ -3,4 +3,5 @@ export { recipeBodyOf } from "./recipe-body.js";
 export { mergeZonedRecipes } from "./recipe-merge.js";
 export { scoreRecipes } from "./recipe-scoring.js";
 export { recipeTagsByFrequency } from "./recipe-tags.js";
+export { describeRecipeTrigger, recipeTriggerMatcher } from "./recipe-trigger.js";
 export { zoneRecipes, type RecipeCandidate, type RecipeZone, type ZonedRecipe } from "./recipe-zones.js";

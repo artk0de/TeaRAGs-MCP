@@ -686,3 +686,29 @@ lookups on the machine, and `harvest-recipes` reads them as one more source.
   shows one right way. An entry is a question, not evidence. Overlap checks of
   `harvest-recipes` and `write-recipe` name no `relativePath` and land in the
   same list, so an entry without a path counts only beside one that has it.
+
+**Amendment 9, 2026-12-24.** A trigger may be a pattern: a list item that is a
+mapping with the single key `regex`. A plain string stays a fixed string, and
+`check` is never a pattern.
+
+- The payload keeps the entry as the file has it, `{ regex }` beside strings.
+  Recipes indexed before hold strings only and read as before, so no collection
+  needs a new index. A recipe that switches to a pattern is an edited file and
+  comes in with the next incremental run.
+- A pattern is tested per added line, case-sensitive, without flags. A row shows
+  it as `regex: <source>`, the way the recipe writes it. `/source/` was not used
+  because it reads like a path.
+- JavaScript backtracks, so the parser accepts only patterns whose cost it can
+  bound: 200 characters, 3 literal characters in every match, no lookaround and
+  no backreference, no quantifier or alternative inside a quantified group, 2
+  unbounded repeats, 4 ways through alternatives, optional parts and counted
+  repeats. The matcher tests the first 200 characters of a line. The slowest
+  accepted pattern found took 0.4 s on a line built against it the first time
+  and under 0.1 s after V8 had compiled it.
+- An unescaped `$` is refused. The end of a cut line is not its real end, and in
+  code the character is nearly always the one of `${name}`, which must be
+  escaped.
+- Replayed over the whole history, 4 recipes gained 9 true rows and no false one
+  (`.claude-plugin/.benchmarks/recipes/2026-12-24-regex-triggers`). For the
+  triggers that raised the question, `process.kill(pid, 0)` among them, a
+  pattern found nothing the string had not, so they stay strings.

@@ -436,7 +436,7 @@ when the index was built at another commit than the tree's `HEAD`, `notices`
   the same set the layering report lists as `summary.layering.foundation`), `compositionRoot` (an SDP finding on a component
   that assembles the application) and `entryPoint` (a main-sequence shift on a
   cli or mcp entry component, which belongs at the unstable end).
-- **`recipeTriggers`** — added lines that hold a trigger literal of a project
+- **`recipeTriggers`** — added lines that hold a trigger of a project
   [recipe](./recipes#recipetriggers-in-review_changes) covering the file:
   `unchecked` when the recipe's `check` literal is absent from the file,
   `unverifiable` when it declares none. In the default set only for a project

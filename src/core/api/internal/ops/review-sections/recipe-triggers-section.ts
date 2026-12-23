@@ -2,14 +2,20 @@
  * The `recipeTriggers` review section (bd tea-rags-mcp-hyp8y.1.10): the project
  * recipes the change may have to follow. A recipe is reported when its area
  * covers a changed file, its `mode` fits what the change does to that file, and
- * one of its `triggers` literals stands on a line the change added; a `check` literal anywhere in the file proves it was followed.
+ * one of its `triggers` stands on a line the change added; a `check` literal
+ * anywhere in the file proves it was followed.
  *
  * Recipe payloads come by scroll and the lines from the reviewed tree, so the
  * section needs neither an embedding nor the codegraph. A match is a hint for
  * the reader of the recipe, never a verdict.
  */
 
-import { recipeCoversPath, recipeFitsMode } from "../../../../domains/explore/index.js";
+import {
+  describeRecipeTrigger,
+  recipeCoversPath,
+  recipeFitsMode,
+  recipeTriggerMatcher,
+} from "../../../../domains/explore/index.js";
 import type {
   RecipeTriggerRow,
   RecipeTriggersSectionPayload,
@@ -113,7 +119,7 @@ async function readAddedLines(
     .filter(({ line }) => ranges.some(({ start, end }) => line >= start && line <= end));
 }
 
-/** One row per trigger of the recipe that an added line holds; none when the file carries the recipe's `check`. */
+/** One row per trigger of the recipe that an added line matches; none when the file carries the recipe's `check`. */
 function triggerRowsOf(
   { relativePath: recipePath, recipe }: IndexedRecipe,
   relPath: string,
@@ -122,8 +128,10 @@ function triggerRowsOf(
 ): RecipeTriggerRow[] {
   const { check, what } = recipe;
   if (check !== undefined && text.includes(check)) return [];
-  return [...new Set(recipe.triggers)].flatMap((trigger) => {
-    const first = addedLines.find(({ content }) => content.includes(trigger));
+  const triggersByName = new Map(recipe.triggers.map((trigger) => [describeRecipeTrigger(trigger), trigger]));
+  return [...triggersByName].flatMap(([trigger, declared]) => {
+    const matches = recipeTriggerMatcher(declared);
+    const first = addedLines.find(({ content }) => matches(content));
     if (first === undefined) return [];
     const kind = check === undefined ? "unverifiable" : "unchecked";
     return [{ relativePath: relPath, line: first.line, trigger, kind, recipe: recipePath, what }];

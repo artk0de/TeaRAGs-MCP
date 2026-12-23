@@ -8,14 +8,22 @@
 /** The kind of change by its file: `create` adds the file, `edit` changes one that exists, a moved one included. */
 export type RecipeMode = "create" | "edit";
 
+/** A trigger whose text varies, e.g. by a variable name: matched as a regular expression without flags. */
+export interface RecipeTriggerPattern {
+  regex: string;
+}
+
+/** A plain string is a code literal, whatever characters it holds. */
+export type RecipeTrigger = string | RecipeTriggerPattern;
+
 /** Payload key `recipe` of a recipe's single point. */
 export interface RecipePayload {
   /** 1–5 lines: the situation in the words of a task. */
   when: string[];
   /** The rule in one sentence. */
   what: string;
-  /** Code literals whose appearance in a diff suggests the recipe applies; `[]` when none. */
-  triggers: string[];
+  /** Code whose appearance in a diff suggests the recipe applies; `[]` when none. */
+  triggers: RecipeTrigger[];
   /** Code literal proving the recipe was followed; only with `triggers`. */
   check?: string;
   /** Lower snake case; `[]` when none. */

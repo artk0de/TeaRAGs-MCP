@@ -26,10 +26,12 @@ export type { FederatedRankedList, FederatedRow, TypePruningRequest } from "./fe
 export {
   mergeZonedRecipes,
   namesDirectory,
+  describeRecipeTrigger,
   recipeBodyOf,
   recipeCoversPath,
   recipeFitsMode,
   recipeTagsByFrequency,
+  recipeTriggerMatcher,
   scoreRecipes,
   zoneRecipes,
 } from "./recipes/index.js";

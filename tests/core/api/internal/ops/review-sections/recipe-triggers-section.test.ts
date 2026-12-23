@@ -224,6 +224,31 @@ describe("recipeTriggers — rows", () => {
   });
 });
 
+describe("recipeTriggers — a trigger pattern", () => {
+  const KILL = { regex: "process\\.kill\\([^,]+, 0\\)" };
+  const probe = async (line: string, triggers: RecipePayload["triggers"]) =>
+    run({
+      texts: { [CLIENT]: `process.kill(old.pid, 0);\n${line}\n` },
+      added: { [CLIENT]: [{ start: 2, end: 2 }] },
+      recipes: { recipes: [recipe(RETRY, { triggers })] },
+    });
+
+  it("matches whatever the variable is called, on added lines only, and shows the pattern as the recipe writes it", async () => {
+    const hit = await probe("  process.kill(record.pid, 0);", [KILL]);
+    expect(hit.rows).toMatchObject([{ line: 2, trigger: "regex: process\\.kill\\([^,]+, 0\\)" }]);
+    expect((await probe("process.kill(record.pid, 9);", [KILL])).rows).toEqual([]);
+  });
+
+  it("is case-sensitive", async () => {
+    expect((await probe("PROCESS.KILL(pid, 0)", [KILL])).rows).toEqual([]);
+  });
+
+  it("gives one row for a pattern written twice, and one more for a literal on the same line", async () => {
+    const { rows } = await probe("process.kill(pid, 0)", [KILL, { ...KILL }, "process.kill(pid, 0)"]);
+    expect(rows.map(({ trigger }) => trigger)).toEqual(["process.kill(pid, 0)", "regex: process\\.kill\\([^,]+, 0\\)"]);
+  });
+});
+
 describe("recipeTriggers — several collections", () => {
   it("reads every collection; a recipe two of them index makes one row", async () => {
     const shared = recipe(RETRY);

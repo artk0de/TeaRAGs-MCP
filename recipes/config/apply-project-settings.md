@@ -11,7 +11,7 @@ what:
   Replay a stored project environment through replayableRegistryEnv and the
   resolver around it, never apply entry.env to the process as it is
 triggers:
-  - "replayRegistryEnv(entry"
+  - regex: 'replayRegistryEnv\(\w*[eE]ntry'
 check: "replayableRegistryEnv("
 tags: [registry, configuration]
 paths:

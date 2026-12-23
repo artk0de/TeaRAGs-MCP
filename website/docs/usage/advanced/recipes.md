@@ -68,7 +68,7 @@ Verify: the call site contains `withRetry(`, and a test covers the timeout.
 | ---------- | ------------------------ | ------------------------------------------ | --------------------------------------------------------------------- |
 | `when`     | yes                      | 1–5 lines                                  | The situation in the words of a task, not of the solution             |
 | `what`     | yes                      | one line                                   | The rule in one sentence                                              |
-| `triggers` | no                       | list of literals, each 3 characters or more | Code fragments whose appearance in a diff suggests the recipe applies |
+| `triggers` | no                       | list of literals of 3 characters or more, or [patterns](#a-trigger-as-a-pattern) | Code fragments whose appearance in a diff suggests the recipe applies |
 | `check`    | no, only with `triggers` | one literal                                | Code fragment proving the recipe was followed                         |
 | `tags`     | no                       | list                                       | Concepts the recipe belongs to                                        |
 | `mode`     | no                       | `create`, `edit` or `all` (default `all`)  | The kind of change the rule is for: a new file, an existing one, or both |
@@ -145,12 +145,45 @@ half the tasks it was written for.
 the working tree is an edit, a missing one is a new file, and a directory leaves
 the kind open, so nothing is filtered. The `mode` parameter overrides this.
 
+## A trigger as a pattern
+
+A plain trigger is a fixed string, whatever characters it holds. It misses the
+same code with another variable name: `process.kill(pid, 0)` does not find
+`process.kill(record.pid, 0)`. Where a name varies, write the trigger as a
+mapping with the single key `regex`:
+
+```yaml
+triggers:
+  - "fetch("
+  - regex: 'process\.kill\([^,]+, 0\)'
+```
+
+Prefer a plain string where one is enough. Quote a pattern with single quotes, so
+that YAML keeps the backslashes. `check` is always a fixed string.
+
+A pattern is a JavaScript regular expression. It is tested on each added line
+separately, case-sensitive and without flags, and sees the first 200 characters
+of the line. Its form is limited so that no line can make it slow:
+
+- at most 200 characters long;
+- every match holds at least 3 literal characters, white space not counted;
+- no lookaround, no backreference, groups only as `(...)` and `(?:...)`;
+- escapes: `\d`, `\w`, `\s`, their upper-case forms, `\b`, `\B`, `\t`, and a
+  backslash before a punctuation mark. Write `\$` for a dollar sign; the end of a
+  line cannot be matched;
+- a group with a quantifier after it holds no quantifier and no `|` inside:
+  `(?:Ms)?` is fine, `(\w+\.)+` is not;
+- at most 2 unbounded repeats (`*`, `+`, `{n,}`);
+- at most 4 ways to branch. The numbers multiply: `a|b` counts 2, `x?` counts 2,
+  `x{3}` counts 3. Give further alternatives as separate triggers.
+
 ## Invalid files
 
 A file breaks the format when the frontmatter block is missing or is not a YAML
 map, `when` or `what` is missing, `when` has more than five lines, `what` or a
 `when` line spans several lines, `check` appears without `triggers`, a trigger is
-shorter than three characters, `mode` is not `create`, `edit` or `all`, `paths` is
+shorter than three characters, a trigger mapping has a key other than `regex` or a
+pattern outside the [limits](#a-trigger-as-a-pattern), `mode` is not `create`, `edit` or `all`, `paths` is
 an empty list, a tag has no letter or digit, a field has the wrong type or an
 empty value, or the file is over the size limit.
 
@@ -447,8 +480,8 @@ are recipes themselves. `semantic_search` and `hybrid_search` do not carry it.
 `recipeTriggers` section, part of the default set for a project with a recipes
 collection. For each changed file it takes the recipes whose area covers the file,
 whose `mode` fits (`create` for a file the diff adds, `edit` for any other) and
-that declare `triggers`, and reports a row when a trigger literal occurs in
-the added lines of the diff:
+that declare `triggers`, and reports a row when a trigger occurs in the added
+lines of the diff:
 
 | `kind`         | Condition                                                                        |
 | -------------- | -------------------------------------------------------------------------------- |
@@ -459,7 +492,8 @@ A trigger whose `check` literal is present produces no row. Each row holds
 `relativePath`, `line`, `trigger`, `kind`, `recipe` and `what`, ordered by
 path and line. A recipe gives one row per
 file and trigger, at the first added line that holds it; `line` counts in the
-file after the change. A moved file is judged on the lines the move changed, an
+file after the change. `trigger` is the literal, or `regex: <pattern>` for a
+pattern. A moved file is judged on the lines the move changed, an
 untracked one on all of its lines, and recipe files themselves are skipped.
 
 The section needs no embedding and no codegraph data, and it covers files of

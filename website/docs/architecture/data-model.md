@@ -54,7 +54,7 @@ Written only when relevant — absent for chunks where they don't apply:
 | `imports` | string[] | Code chunks with file-level imports | File-level imports inherited by every chunk of the file |
 | `headingPath` | `{depth, text}[]` | Doc chunks | Ancestor headings of the section that opened this chunk, that heading, then every sibling section merged into the chunk (used by `documentationRelevance` preset and the doc TOC) |
 | `navigation` | `{prevSymbolId?, nextSymbolId?}` | Chunks with adjacent symbols | Enables chunk-to-chunk navigation without re-reading the file |
-| `recipe` | `{when, what, triggers, check?, tags, mode?, paths}` | The one chunk of a file in a sub-collection of type `recipes` | The parsed recipe; `content` holds the `when` lines and `what`, the body stays in the file |
+| `recipe` | `{when, what, triggers, check?, tags, mode?, paths}` | The one chunk of a file in a sub-collection of type `recipes` | The parsed recipe; an entry of `triggers` is a string, or `{regex}` for a pattern. `content` holds the `when` lines and `what`, the body stays in the file |
 | `memberSymbolIds` | string[] | Packed test chunks with more than one member | The ids the chunk answers `find_symbol` for, in source order: grouped examples of one scope, or the scopes whose setup shares a `test_setup` chunk. The chunk's own `symbolId` is the first member's. Text-indexed |
 | `memberLineRanges` | `{start, end}[]` | Packed example chunks | Each member example's own line range, aligned with `memberSymbolIds` |
 | `scopeLineRanges` | `{start, end}[]` | `test_setup` chunks | The whole line span of each member scope. An example inherits every setup member whose span contains its start line — read at hydration, never filtered on |

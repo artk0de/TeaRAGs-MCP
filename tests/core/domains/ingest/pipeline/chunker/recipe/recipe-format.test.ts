@@ -250,6 +250,43 @@ describe("parseRecipe", () => {
     ])("rejects check %s", (_label, lines, reason) => {
       expectRejected(recipe(...REQUIRED, ...lines), "check", reason);
     });
+
+    it("rejects a check written as a pattern: it stays a literal", () => {
+      expectRejected(recipe(...REQUIRED, "triggers: [fetch(]", "check:", "  regex: withRetry"), "check", /string/);
+    });
+  });
+
+  describe("a trigger pattern", () => {
+    it("keeps the pattern beside plain triggers, in the order of the file", () => {
+      const lines = ["triggers:", "  - fetch(", "  - regex: 'process\\.kill\\([^,]+, 0\\)'"];
+      expect(payloadOf(recipe(...REQUIRED, ...lines)).triggers).toEqual([
+        "fetch(",
+        { regex: "process\\.kill\\([^,]+, 0\\)" },
+      ]);
+    });
+
+    it("keeps a plain string a literal, however much it looks like a pattern", () => {
+      expect(payloadOf(recipe(...REQUIRED, "triggers: ['(a+)+$', 'regex: abc']")).triggers).toEqual([
+        "(a+)+$",
+        "regex: abc",
+      ]);
+    });
+
+    it("allows check beside a pattern alone", () => {
+      const lines = ["triggers:", "  - regex: 'fetch\\w*\\('", "check: withRetry("];
+      expect(payloadOf(recipe(...REQUIRED, ...lines)).check).toBe("withRetry(");
+    });
+
+    it.each([
+      ["another key", ["  - pattern: abc"], /single key `regex`/],
+      ["a second key", ["  - regex: abc", "    flags: i"], /single key `regex`/],
+      ["no key", ["  - {}"], /single key `regex`/],
+      ["a number", ["  - regex: 123"], /`regex` must be a string/],
+      ["a list", ["  - regex: [abc]"], /`regex` must be a string/],
+      ["an unsafe pattern", ["  - regex: 'x(a+)+y'"], /"x\(a\+\)\+y".*group/],
+    ])("rejects a mapping with %s", (_label, entry, reason) => {
+      expectRejected(recipe(...REQUIRED, "triggers:", ...entry), "triggers", reason);
+    });
   });
 
   describe("mode", () => {
