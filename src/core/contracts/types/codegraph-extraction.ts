@@ -495,6 +495,13 @@ export interface FileExtraction {
    * local (see {@link FieldAccessOwnerKind}).
    */
   fieldAccesses?: readonly FieldAccessFact[];
+  /**
+   * Every env variable read the file makes, one fact per read site and key, in
+   * source order (bd tea-rags-mcp-rgogz). Collected by the kernel pass every
+   * composed walker runs. Undefined when the file reads none. Plain array (NOT
+   * Map) for NDJSON-spill round-trip.
+   */
+  envVariableReads?: readonly EnvVariableReadFact[];
 }
 
 /**
@@ -515,6 +522,26 @@ export type FieldAccessOwnerKind = "self" | "class" | "param" | "unknown";
  * is an access the pass cannot classify.
  */
 export type FieldAccessKind = "read" | "write" | "unknown";
+
+/** One env variable read site (`FileExtraction.envVariableReads`). */
+export interface EnvVariableReadFact {
+  /** The variable name as the source spells it. */
+  readonly name: string;
+  /**
+   * True for a key after the first of one read (`env("NEW", "OLD")`): the code
+   * still accepts the name, but documents owe the reader only the first one.
+   */
+  readonly isAlias: boolean;
+  /** 1-based source line of the key. */
+  readonly line: number;
+  /** The symbol whose range encloses the read; absent at file scope. */
+  readonly symbolId?: string;
+  /**
+   * The whitespace-collapsed read, widened to the fallback expression it is the
+   * left side of, so an inline default is part of it. At most 200 characters.
+   */
+  readonly expression: string;
+}
 
 /** One field access site (`FileExtraction.fieldAccesses`). */
 export interface FieldAccessFact {

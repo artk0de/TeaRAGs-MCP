@@ -66,7 +66,8 @@ hallucinated name; the sweep only spends tokens. Verify what they miss:
      or `acknowledge_doc_sections` after checking it still holds, with the row's
      `{docRelPath, headingPath, ordinal}` (review_docs rows carry `ordinal` too;
      never drop it — omitted on a shared heading refuses the call).
-     `brokenIntroduced` → fix or remove the citation.
+     `brokenIntroduced` → fix or remove the citation; `undocumentedEnv` →
+     document each variable in this change (`tea-rags:doc-audit` step 5).
    - **recipeTriggers** (project with a recipes collection) — an added line
      holds a trigger literal of a recipe covering the file. Per row, `must`
      first, one `RECIPE-TRIGGER` line; rows naming the same recipe → one read

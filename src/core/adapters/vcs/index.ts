@@ -29,6 +29,7 @@ export { openGitDocHistory } from "./git/git-cli/doc-history.js";
 export { reapGitChildProcesses, trackGitChildProcess } from "./git/git-cli/git-child-process-registry.js";
 export { listCommitsSince, readPathCommitsSince, type PathCommitsSince } from "./git/git-cli/history.js";
 export { parseNumstatChangedPath } from "./git/git-cli/parsers.js";
+export { gitTrackedEnvNames } from "./git/git-cli/tracked-env-names.js";
 export {
   readAddedLineRangesAcrossMove,
   readAddedLineRangesOfFiles,

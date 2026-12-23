@@ -1,9 +1,9 @@
 /**
  * The per-file replace of a keyless `cg_*` table whose rows a file's own walk
- * writes (`cg_identifiers`, `cg_symbols_edges_field`): make the table EQUAL
- * each entry's rows for every file the entries name, in one transaction,
- * last-wins per file, an entry with no rows clearing its file, a file no entry
- * names untouched.
+ * writes (`cg_identifiers`, `cg_symbols_edges_field`, `cg_env_variable_reads`):
+ * make the table EQUAL each entry's rows for every file the entries name, in one
+ * transaction, last-wins per file, an entry with no rows clearing its file, a
+ * file no entry names untouched.
  *
  * The unit of change is the FILE, and a file whose row multiset did not move is
  * left physically untouched — a recompute re-walks every file, and rewriting the

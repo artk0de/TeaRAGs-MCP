@@ -29,6 +29,9 @@ import type {
   DocTargetHashRow,
   DocTargetSnapshot,
   EdgeKindCount,
+  EnvSampleNameRow,
+  EnvVariableReadCoverage,
+  EnvVariableReadReplaceEntry,
   FieldAccessReplaceEntry,
   FileDependencyGraph,
   FileGraphMetrics,
@@ -79,6 +82,7 @@ import type {
   ResolveRunStatsRow,
   ScopedCalleeTarget,
   StaticSiteSampleRow,
+  StoredEnvVariableRead,
   StoredFieldAccessRow,
   SymbolChunkIdJoinEntry,
   SymbolChunkLocation,
@@ -102,6 +106,7 @@ import { DaemonOpChannel } from "./op-channel.js";
 import type { DaemonHandshakeResult } from "./protocol.js";
 import {
   DaemonDocReferenceStoreProxy,
+  DaemonEnvVariableStoreProxy,
   DaemonFieldAccessStoreProxy,
   DaemonGraphAnalyticsStoreProxy,
   DaemonGraphReadStoreProxy,
@@ -151,6 +156,7 @@ export class DaemonGraphDbClient implements GraphDbClient {
   private readonly analytics: DaemonGraphAnalyticsStoreProxy;
   private readonly identifiers: DaemonIdentifierStoreProxy;
   private readonly fieldAccesses: DaemonFieldAccessStoreProxy;
+  private readonly envVariables: DaemonEnvVariableStoreProxy;
   private readonly ontology: DaemonOntologyReportStoreProxy;
   private readonly temporal: DaemonTemporalStoreProxy;
   private readonly residualEdges: DaemonResidualEdgeStoreProxy;
@@ -165,6 +171,7 @@ export class DaemonGraphDbClient implements GraphDbClient {
     this.analytics = new DaemonGraphAnalyticsStoreProxy(this.channel);
     this.identifiers = new DaemonIdentifierStoreProxy(this.channel);
     this.fieldAccesses = new DaemonFieldAccessStoreProxy(this.channel);
+    this.envVariables = new DaemonEnvVariableStoreProxy(this.channel);
     this.ontology = new DaemonOntologyReportStoreProxy(this.channel);
     this.temporal = new DaemonTemporalStoreProxy(this.channel);
     this.residualEdges = new DaemonResidualEdgeStoreProxy(this.channel);
@@ -318,6 +325,26 @@ export class DaemonGraphDbClient implements GraphDbClient {
 
   async readFieldAccessesByFiles(relPaths: readonly RelPath[]): Promise<StoredFieldAccessRow[]> {
     return this.fieldAccesses.readFieldAccessesByFiles(relPaths);
+  }
+
+  async replaceEnvVariableReadsBulk(entries: readonly EnvVariableReadReplaceEntry[]): Promise<void> {
+    return this.envVariables.replaceEnvVariableReadsBulk(entries);
+  }
+
+  async listEnvVariableReads(): Promise<StoredEnvVariableRead[]> {
+    return this.envVariables.listEnvVariableReads();
+  }
+
+  async getEnvVariableReadCoverage(): Promise<EnvVariableReadCoverage> {
+    return this.envVariables.getEnvVariableReadCoverage();
+  }
+
+  async replaceEnvSampleNames(rows: readonly EnvSampleNameRow[]): Promise<void> {
+    return this.envVariables.replaceEnvSampleNames(rows);
+  }
+
+  async listEnvSampleNames(): Promise<EnvSampleNameRow[]> {
+    return this.envVariables.listEnvSampleNames();
   }
 
   async replaceIdentifiersBulk(entries: readonly IdentifierReplaceEntry[]): Promise<void> {
@@ -672,8 +699,8 @@ export class DaemonGraphDbClient implements GraphDbClient {
     return this.docReferences.storedDocReferenceFiles();
   }
 
-  async storedDocResolutionKeys(): Promise<DocResolutionKeyRow[]> {
-    return this.docReferences.storedDocResolutionKeys();
+  async storedDocResolutionKeys(kind?: string): Promise<DocResolutionKeyRow[]> {
+    return this.docReferences.storedDocResolutionKeys(kind);
   }
 
   async readDocReferenceMeta(): Promise<DocReferenceMeta | undefined> {
@@ -696,6 +723,10 @@ export class DaemonGraphDbClient implements GraphDbClient {
     limit: number,
   ): Promise<DocReferencePage<DocReferenceEdgeRow>> {
     return this.docReferences.docReferencesToFiles(relPaths, limit);
+  }
+
+  async docReferencesMentioning(mentions: readonly string[]): Promise<DocReferenceEdgeRow[]> {
+    return this.docReferences.docReferencesMentioning(mentions);
   }
 
   async docBrokenReferences(filter: {

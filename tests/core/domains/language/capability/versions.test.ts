@@ -107,7 +107,9 @@ describe("resolveLanguageCodeVersions", () => {
     // chunks; a below-floor remainder rides in its nearest chunk.
     // chunking 7: bd tea-rags-mcp-adt4d — a split setup chunk's parts take the
     // line span of the rows they hold.
-    expect(resolved.get(SHARED_LANGUAGE)).toEqual({ chunking: 7, walker: 15, codegraphSchema: 2 });
+    // walker 16: bd tea-rags-mcp-rgogz — every composed walker collects env
+    // variable reads.
+    expect(resolved.get(SHARED_LANGUAGE)).toEqual({ chunking: 7, walker: 16, codegraphSchema: 2 });
     // `*` parses nothing of its own, so there is no grammar package to read —
     // and borrowing one language's would make the axis a lie for every other.
     expect(resolved.get(SHARED_LANGUAGE)?.grammar).toBeUndefined();
@@ -117,7 +119,7 @@ describe("resolveLanguageCodeVersions", () => {
     const stamp = resolveLanguageCodeVersions(factory.capabilities(), () => undefined).get(SHARED_LANGUAGE);
     if (stamp) stamp.walker = 99;
 
-    expect(resolveLanguageCodeVersions(factory.capabilities(), () => undefined).get(SHARED_LANGUAGE)?.walker).toBe(15);
+    expect(resolveLanguageCodeVersions(factory.capabilities(), () => undefined).get(SHARED_LANGUAGE)?.walker).toBe(16);
   });
 });
 
@@ -557,29 +559,33 @@ describe("seeded support versions", () => {
       // ruby 44: bd tea-rags-mcp-m99j1.2.5 — classes built by Class.new and registered
       // with const_set are declared, so an index built by walker 43 lacks them.
       const WALKER_BUMPED = new Map([
-        ["typescript", 17],
-        ["javascript", 6],
-        ["python", 12],
+        // Every language with a walker, last bump: bd tea-rags-mcp-rgogz — the walk
+        // publishes `envVariableReads`, which no earlier index holds.
+        ["typescript", 18],
+        ["javascript", 7],
+        ["python", 13],
         // ruby 44-47: bd tea-rags-mcp-m99j1.3 (type-tested receivers), m99j1.2.6
         // (block-taking call results), m99j1.2.5 (const_set classes), m99j1.2.4
         // (relation single-record reader chains).
-        ["ruby", 47],
+        ["ruby", 48],
         // java 5: bd tea-rags-mcp-h7xrd — a receiver a declaration types to a
         // class outside the project makes the unresolved call external, so the
         // residual closure stops narrowing it to a project namesake.
-        ["java", 5],
+        ["java", 6],
         // rust 11: bd tea-rags-mcp-s3i8m.2 (macro symbolKind) + 2g2og.24 slice 1
         // (tuple and nested-arg struct fields recorded) + s3i8m.3 (primitive /
         // str / slice annotations bind) + sjego (workspace crate names, imported
         // type aliases) — one bump for the release.
-        ["rust", 12],
+        ["rust", 13],
         // go 6: bd tea-rags-mcp-uqkn5 — the module map no longer reads a
         // nested-checkout or gitignored go.mod.
-        ["go", 6],
-        ["swift", 9],
-        ["bash", 2],
+        ["go", 7],
+        ["swift", 10],
+        ["bash", 3],
         // C function names follow their declarator rather than parameter identifiers.
-        ["objc", 2],
+        ["objc", 3],
+        ["php", 2],
+        ["kotlin", 2],
       ]);
       const expectedWalker = WALKER_BUMPED.get(language) ?? 1;
       // javascript chunking 2: bd tea-rags-mcp-1etj8 composed the test-scope

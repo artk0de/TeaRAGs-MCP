@@ -714,7 +714,10 @@ export const capability: LanguageCapability = {
   // walker 9 (bd tea-rags-mcp-44cpv, c-1=a): a type whose members are only
   // initializers, stored and computed properties — an error struct, a value
   // object — leaves the type-abstractness census.
-  versions: { chunking: 4, walker: 9, codegraphSchema: 2 },
+  // walker 10 (bd tea-rags-mcp-rgogz): the walk publishes `envVariableReads`; a
+  // walker-9 index holds no env read of a swift file.
+  // Recompute: `--force-enrichments codegraph --languages swift`.
+  versions: { chunking: 4, walker: 10, codegraphSchema: 2 },
   // Swift API Design Guidelines: types and protocols UpperCamelCase, everything
   // else lowerCamelCase — constants included (no SCREAMING_SNAKE). A module is
   // named like a type (`Alamofire`, `Foundation`).

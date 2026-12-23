@@ -38,6 +38,27 @@ describe("formatDocDriftLine (bd tea-rags-mcp-ltqx3, u7u5o)", () => {
   });
 });
 
+describe("formatDocDriftLine — undocumented env variables (bd tea-rags-mcp-rgogz)", () => {
+  const clean = { dirtySections: 0, brokenReferences: 0, docs: 0 };
+
+  it("appends the count, and the total when it is larger", () => {
+    const drift = { dirtySections: 4, brokenReferences: 3, docs: 2 };
+    expect(formatDocDriftLine({ ...drift, undocumentedEnvVariables: { reported: 5, total: 5 } })).toBe(
+      "doc drift: 4 dirty sections, 3 broken refs in 2 docs, 5 undocumented env variables — review_docs",
+    );
+    expect(formatDocDriftLine({ ...drift, undocumentedEnvVariables: { reported: 5, total: 40 } })).toBe(
+      "doc drift: 4 dirty sections, 3 broken refs in 2 docs, 5 undocumented env variables (40 in all) — review_docs",
+    );
+  });
+
+  it("is a line of its own when nothing else drifted, and none when no name is reported", () => {
+    expect(formatDocDriftLine({ ...clean, undocumentedEnvVariables: { reported: 2, total: 2 } })).toContain(
+      "2 undocumented env variables",
+    );
+    expect(formatDocDriftLine({ ...clean, undocumentedEnvVariables: { reported: 0, total: 9 } })).toBeUndefined();
+  });
+});
+
 describe("formatFullDigest — doc drift line", () => {
   it("renders the live-doc line", () => {
     expect(formatFullDigest(data({ dirtySections: 1, brokenReferences: 0, docs: 1 }), NOW)).toContain(

@@ -114,6 +114,8 @@ export function docSectionOrdinals(sections: readonly Pick<DocSection, "headingP
  * bd tea-rags-mcp-bwilt.2: a symbol edge whose definition `symbolKindOf`
  * names a type kind cites its member surface instead (an unknown kind keeps
  * the symbol key), and a file link carrying a line anchor cites its lines.
+ * bd tea-rags-mcp-rgogz: an env edge cites its variable by name, never the
+ * file it happens to be read in.
  */
 export function docSectionTargets(
   sections: readonly { section: DocSection; edges: readonly DocSectionReferenceEdge[] }[],
@@ -125,7 +127,9 @@ export function docSectionTargets(
     const sectionOrdinal = ordinals[at] ?? 0;
     const targetKeys: string[] = [];
     for (const edge of edges) {
-      if (edge.targetSymbolId !== null) {
+      if (edge.kind === "env") {
+        targetKeys.push(encodeDocTargetKey({ kind: "env", name: edge.mention }));
+      } else if (edge.targetSymbolId !== null) {
         const surface = isMemberSurfaceKind(symbolKindOf?.(edge.targetRelPath, edge.targetSymbolId));
         targetKeys.push(
           encodeDocTargetKey({

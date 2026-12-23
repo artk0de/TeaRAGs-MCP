@@ -183,3 +183,48 @@ describe("MarkdownDocSectionSplitter — inline code in headings (bd tea-rags-mc
     expect(leaves).not.toContain("Recipe ");
   });
 });
+
+describe("MarkdownDocSectionSplitter — fenced code of a section (bd tea-rags-mcp-rgogz)", () => {
+  const FENCE = "```";
+  const guide = (filler: string): string =>
+    [
+      "# Guide",
+      "",
+      filler,
+      "",
+      "## Shell",
+      "",
+      filler,
+      "",
+      `${FENCE}bash`,
+      "export POOL_SIZE=1",
+      FENCE,
+      "",
+      "## Client",
+      "",
+      filler,
+      "",
+      `${FENCE}json`,
+      '{ "env": { "POOL_TTL": "1" } }',
+      FENCE,
+    ].join("\n");
+
+  it("hands each section its own fences beside a text that stays prose", async () => {
+    const filler = "Prose long enough for the section to stand on its own in the index of this guide. ".repeat(6);
+    const sections = await new MarkdownDocSectionSplitter({ maxChunkSize: 700 }).split("docs/guide.md", guide(filler));
+    const fencedOf = (heading: string): string | undefined =>
+      sections.find((s) => s.headingPath.at(-1) === heading)?.fencedText;
+    expect(fencedOf("Shell")).toContain("export POOL_SIZE=1");
+    expect(fencedOf("Shell")).not.toContain("POOL_TTL");
+    expect(fencedOf("Client")).toContain("POOL_TTL");
+    expect(sections.every((s) => !s.text.includes("POOL_"))).toBe(true);
+    expect(sections[0]).not.toHaveProperty("fencedText");
+  });
+
+  it("keeps the fences of a document under the size floor", async () => {
+    const [section] = await new MarkdownDocSectionSplitter({ maxChunkSize: 700 }).split("docs/a.md", guide("x"));
+    expect(section.fencedText).toContain("export POOL_SIZE=1");
+    expect(section.fencedText).toContain("POOL_TTL");
+    expect(section.text).not.toContain("POOL_");
+  });
+});

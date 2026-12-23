@@ -13,6 +13,7 @@
 
 import type { RustcDriverStatusRecord } from "../rustc-driver-status.js";
 import type {
+  EnvVariableReadFact,
   FieldAccessKind,
   FieldAccessOwnerKind,
   IdentifierBoundCallee,
@@ -203,6 +204,36 @@ export interface FieldAccessRow {
   accessCount: number;
   /** The smallest 1-based line among them. */
   firstLine: number;
+}
+
+/** One file's env variable reads, as consumed by `GraphDbClient.replaceEnvVariableReadsBulk` (bd tea-rags-mcp-rgogz). */
+export interface EnvVariableReadReplaceEntry {
+  relPath: RelPath;
+  rows: readonly EnvVariableReadFact[];
+}
+
+/** An env variable read with the file it was written for. */
+export interface StoredEnvVariableRead extends EnvVariableReadFact {
+  readonly relPath: RelPath;
+}
+
+/**
+ * How much of the graph had its env variable reads collected. A file walked
+ * before the feature existed is tracked but not covered, so
+ * `coveredFiles < trackedFiles` means the read inventory is incomplete and an
+ * absent name is not evidence that the code does not read it.
+ */
+export interface EnvVariableReadCoverage {
+  /** Files the graph holds (`cg_symbols_files`). */
+  readonly trackedFiles: number;
+  /** Tracked files whose reads were collected, a file with none included. */
+  readonly coveredFiles: number;
+}
+
+/** One name an env sample file (`.env.example`) declares. */
+export interface EnvSampleNameRow {
+  relPath: RelPath;
+  name: string;
 }
 
 /** One file's field-access rows, as consumed by `GraphDbClient.replaceFieldAccessesBulk`. */
@@ -1738,6 +1769,27 @@ export interface CodegraphIdentifierStore {
 }
 
 /**
+ * Env variable reads (`cg_env_variable_reads`) and the names env sample files
+ * declare (`cg_env_sample_names`), bd tea-rags-mcp-rgogz. Part of
+ * {@link GraphDbClient}.
+ */
+export interface CodegraphEnvVariableStore {
+  /**
+   * Per-file replace, the {@link CodegraphFieldAccessStore.replaceFieldAccessesBulk}
+   * contract. Every file an entry names counts as covered from then on.
+   */
+  replaceEnvVariableReadsBulk: (entries: readonly EnvVariableReadReplaceEntry[]) => Promise<void>;
+  /** Every stored read, ordered by name, file, line. */
+  listEnvVariableReads: () => Promise<StoredEnvVariableRead[]>;
+  /** Whether {@link listEnvVariableReads} speaks for every file the graph holds. */
+  getEnvVariableReadCoverage: () => Promise<EnvVariableReadCoverage>;
+  /** Make `cg_env_sample_names` EQUAL `rows`. */
+  replaceEnvSampleNames: (rows: readonly EnvSampleNameRow[]) => Promise<void>;
+  /** Every stored sample name, ordered by name, file. */
+  listEnvSampleNames: () => Promise<EnvSampleNameRow[]>;
+}
+
+/**
  * Field-access edges (`cg_symbols_edges_field`, bd tea-rags-mcp-zy6hx): which
  * method reads or writes which field. Part of {@link GraphDbClient}.
  */
@@ -1893,7 +1945,12 @@ export interface CodegraphResidualCalibrationStore {
  * by the `DocReferenceBuilder` collection-completion hook and replaced per doc
  * file. Design: docs/superpowers/specs/2026-12-19-doc-references-design.md.
  */
-export type DocReferenceKind = "link" | "symbol";
+/**
+ * `env` (bd tea-rags-mcp-rgogz): the mention is an env variable name. Its edge
+ * is about the NAME: `targetRelPath` is one file reading it (the first by path),
+ * carried for display, so no read by target file answers it.
+ */
+export type DocReferenceKind = "link" | "symbol" | "env";
 export type DocReferenceResolution = "exact" | "unique-name" | "ambiguous";
 
 export interface DocReferenceFileRow {
@@ -1908,7 +1965,7 @@ export interface DocReferenceEdgeRow {
   headingPath: string[];
   kind: DocReferenceKind;
   mention: string;
-  /** null for a link to a file (or dir) target. */
+  /** null for a link to a file (or dir) target and for an env variable. */
   targetSymbolId: string | null;
   targetRelPath: string;
   resolution: DocReferenceResolution;
@@ -1944,6 +2001,15 @@ export interface DocDriftSummary {
   brokenReferences: number;
   /** Distinct docs holding a dirty section or a broken reference. */
   docs: number;
+  /** Absent → the index holds no env variable reads to judge. */
+  undocumentedEnvVariables?: UndocumentedEnvVariableCounts;
+}
+
+/** Env variables the code reads and no live doc or env sample names (bd tea-rags-mcp-rgogz). */
+export interface UndocumentedEnvVariableCounts {
+  /** Those of a family some doc covers; every one when no family is documented. */
+  reported: number;
+  total: number;
 }
 
 /**
@@ -2089,14 +2155,17 @@ export interface CodegraphDocReferenceStore {
   deleteDocReferenceFiles: (relPaths: readonly string[]) => Promise<void>;
   storedDocReferenceFiles: () => Promise<DocReferenceFileRow[]>;
   /** Every stored doc's resolution keys (bd tea-rags-mcp-2ni6t). */
-  storedDocResolutionKeys: () => Promise<DocResolutionKeyRow[]>;
+  storedDocResolutionKeys: (kind?: string) => Promise<DocResolutionKeyRow[]>;
   readDocReferenceMeta: () => Promise<DocReferenceMeta | undefined>;
   writeDocReferenceMeta: (meta: DocReferenceMeta) => Promise<void>;
   docReferencesToSymbols: (
     symbolIds: readonly string[],
     limit: number,
   ) => Promise<DocReferencePage<DocReferenceEdgeRow>>;
+  /** Edges whose target is one of the files or directories; never an `env` edge, which targets a name. */
   docReferencesToFiles: (relPaths: readonly string[], limit: number) => Promise<DocReferencePage<DocReferenceEdgeRow>>;
+  /** Every edge of any kind spelled exactly as one of `mentions`, ordered by doc (bd tea-rags-mcp-rgogz). */
+  docReferencesMentioning: (mentions: readonly string[]) => Promise<DocReferenceEdgeRow[]>;
   docBrokenReferences: (filter: {
     docRelPaths?: readonly string[];
     limit: number;
@@ -2159,6 +2228,7 @@ export interface GraphDbClient
     CodegraphResidualEdgeStore,
     CodegraphResidualCalibrationStore,
     CodegraphIdentifierStore,
+    CodegraphEnvVariableStore,
     CodegraphFieldAccessStore,
     CodegraphOntologyReportStore,
     CodegraphTemporalStore,

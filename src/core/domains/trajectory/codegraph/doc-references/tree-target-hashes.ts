@@ -56,7 +56,8 @@ export function treeDocTargetHashesWithSnapshots(input: TreeDocTargetHashesInput
   const deltaPaths = [...tree.changed.keys(), ...tree.deleted];
   const touched = input.targetKeys.filter((key) => {
     const target = decodeDocTargetKey(key);
-    if (target === null) return false;
+    // An env variable is read from anywhere and the delta carries no reads: the index's hash stands.
+    if (target === null || target.kind === "env") return false;
     if (target.kind !== "directory") return tree.changed.has(target.relPath) || tree.deleted.has(target.relPath);
     return deltaPaths.some((relPath) => target.relPath === "" || relPath.startsWith(`${target.relPath}/`));
   });

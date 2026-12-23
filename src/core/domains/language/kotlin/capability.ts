@@ -24,7 +24,10 @@ export const capability: LanguageCapability = {
       receiver: new Set(["class", "interface", "enum", "function", "method"]),
     },
   },
-  versions: { chunking: 1, walker: 1, codegraphSchema: 2 },
+  // walker 2 (bd tea-rags-mcp-rgogz): the walk publishes `envVariableReads`; a
+  // walker-1 index holds no env read of a kotlin file.
+  // Recompute: `--force-enrichments codegraph --languages kotlin`.
+  versions: { chunking: 1, walker: 2, codegraphSchema: 2 },
   naming: {
     casing: {
       type: ["pascal"],

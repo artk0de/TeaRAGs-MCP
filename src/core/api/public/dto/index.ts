@@ -188,6 +188,8 @@ export type {
   DocDriftReport,
   DocDriftSection,
   ReviewDocsRequest,
+  UndocumentedEnvPage,
+  UndocumentedEnvVariableRow,
   UnlinkedDocRow,
 } from "./doc-drift.js";
 

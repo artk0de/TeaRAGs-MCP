@@ -6,6 +6,8 @@
  * Two passes of the pure `stampDocSections`: the first only records which
  * (section, target) pairs need a first stamp, the baseline decides them, the
  * second writes the rows with those decisions.
+ * An env target (bd tea-rags-mcp-rgogz) is no candidate: its hash spans every
+ * file reading the name, and blaming one of them would date the wrong change.
  */
 import type { DocReferenceEdgeRow, DocSectionTargetStamp } from "../../../../contracts/types/codegraph-storage.js";
 import type { DocSection } from "../../../../contracts/types/doc-section-splitter.js";
@@ -55,7 +57,10 @@ export class DocSectionStamper {
       for (const { doc, sectionTargets, sectionOf } of prepared) {
         stampDocSections(doc.relPath, sectionTargets, doc.previous, hashOf, (target, targetKey, currentHash) => {
           const section = sectionOf.get(target);
-          if (section) candidates.push(this.candidate(doc.relPath, section, targetKey, currentHash));
+          // bd tea-rags-mcp-rgogz: an env variable has no path to date in history; it stamps current.
+          if (section && decodeDocTargetKey(targetKey)?.kind !== "env") {
+            candidates.push(this.candidate(doc.relPath, section, targetKey, currentHash));
+          }
           return currentHash;
         });
       }
@@ -99,7 +104,7 @@ export class DocSectionStamper {
       endLine: section.endLine,
       targetKey,
       ...(target ? { targetKind: target.kind } : {}),
-      targetRelPath: target?.relPath ?? "",
+      targetRelPath: target === null || target.kind === "env" ? "" : target.relPath,
       ...(symbolRanges ? { symbolRanges } : {}),
       currentHash,
     };

@@ -203,7 +203,10 @@ export const capability: LanguageCapability = {
   // ancestor is a project interface carries its `ancestorSymbolId` instead of
   // null (tea-rags self-index: 0 → 502 of 526). Recompute:
   // `--force-enrichments codegraph --languages typescript`.
-  versions: { chunking: 4, walker: 17, codegraphSchema: 2 },
+  // walker 18 (bd tea-rags-mcp-rgogz): the walk publishes `envVariableReads`; a
+  // walker-17 index holds no env read of a typescript file.
+  // Recompute: `--force-enrichments codegraph --languages typescript`.
+  versions: { chunking: 4, walker: 18, codegraphSchema: 2 },
   // Google TypeScript Style Guide: classes, interfaces, types and enums
   // UpperCamelCase; functions, methods, parameters, locals and properties
   // lowerCamelCase; a namespace-like module binding lowerCamelCase or

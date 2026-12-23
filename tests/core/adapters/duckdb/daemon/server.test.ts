@@ -1344,6 +1344,40 @@ describe("CodegraphDaemonServer.handle — type-name rows", () => {
   });
 });
 
+// bd tea-rags-mcp-rgogz: env variable reads and sample names cross the daemon.
+describe("CodegraphDaemonServer.handle — env variable ops", () => {
+  it("writes through the governed write path and reads back what the in-process store answers", async () => {
+    const { server, pool } = makeServer();
+    const c = fixturePhysicalCollectionName("code_env_variables_v1");
+    expect((await server.handle({ id: 1, op: "handshake", params: { collection: c } })).ok).toBe(true);
+    const row = { name: "APP_PORT", isAlias: false, line: 4, expression: "process.env.APP_PORT" };
+    const sampleRows = [{ relPath: ".env.example", name: "APP_PORT" }];
+
+    const writes = [
+      await server.handle({
+        id: 2,
+        op: "replaceEnvVariableReadsBulk",
+        params: { collection: c, entries: [{ relPath: "src/port.ts", rows: [row] }] },
+      }),
+      await server.handle({ id: 3, op: "replaceEnvSampleNames", params: { collection: c, rows: sampleRows } }),
+    ];
+    const reads = await server.handle({ id: 4, op: "listEnvVariableReads", params: { collection: c } });
+    const names = await server.handle({ id: 5, op: "listEnvSampleNames", params: { collection: c } });
+    const coverage = await server.handle({ id: 6, op: "getEnvVariableReadCoverage", params: { collection: c } });
+
+    expect(writes.map((w) => w.ok)).toEqual([true, true]);
+    expect(DAEMON_OP_COMMANDS.replaceEnvVariableReadsBulk.access).toBe("write");
+    expect(DAEMON_OP_COMMANDS.replaceEnvSampleNames.access).toBe("write");
+    expect(DAEMON_OP_COMMANDS.listEnvVariableReads.access).toBe("read");
+    expect(DAEMON_OP_COMMANDS.listEnvSampleNames.access).toBe("read");
+    expect(DAEMON_OP_COMMANDS.getEnvVariableReadCoverage.access).toBe("read");
+    expect((reads as { result: unknown }).result).toEqual([{ relPath: "src/port.ts", ...row }]);
+    expect((names as { result: unknown }).result).toEqual(sampleRows);
+    expect((coverage as { result: unknown }).result).toEqual({ trackedFiles: 0, coveredFiles: 0 });
+    await pool.closeAll();
+  });
+});
+
 // bd tea-rags-mcp-zy6hx: the field-access edges are written and read through the daemon.
 describe("CodegraphDaemonServer.handle — cg_symbols_edges_field ops", () => {
   it("writes through the governed write path and reads back what the in-process store answers", async () => {

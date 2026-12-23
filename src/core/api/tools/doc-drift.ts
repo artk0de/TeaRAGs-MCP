@@ -22,7 +22,7 @@ import type { RegisterToolFn } from "./middleware/error-handler.js";
 import { offsetContinuation, offsetPageMarker, type ResponseRowsPolicy } from "./response-budget.js";
 
 const REVIEW_DOCS_ROWS: ResponseRowsPolicy = {
-  rows: ["dirty.rows", "broken.rows", "unlinked.rows"],
+  rows: ["dirty.rows", "broken.rows", "unlinked.rows", "undocumentedEnv.rows"],
   continuation: offsetContinuation(),
   pageMarker: offsetPageMarker(),
   narrowing: ["kinds", "pathPattern", "limit"],
@@ -31,11 +31,14 @@ const REVIEW_DOCS_ROWS: ResponseRowsPolicy = {
 const ReviewDocsInputSchema = z.object({
   ...collectionPathFields(),
   kinds: z
-    .array(z.enum(["dirty", "broken", "unlinked"]))
+    .array(z.enum(["dirty", "broken", "unlinked", "undocumentedEnv"]))
     .min(1)
     .optional()
-    .describe("Default all: dirty = cited code changed, broken = unresolved refs, unlinked = no code edge."),
-  pathPattern: z.string().optional().describe("Glob over the doc path."),
+    .describe(
+      "Default all: dirty = cited code changed, broken = unresolved refs, unlinked = no code edge, " +
+        "undocumentedEnv = undocumented reads.",
+    ),
+  pathPattern: z.string().optional().describe("Glob over the doc path (undocumentedEnv: the reading file)."),
   includeArchive: z
     .boolean()
     .optional()
@@ -77,7 +80,7 @@ export function registerDocDriftTools(server: McpServer, deps: { app: App; regis
       title: "Review Docs",
       description:
         "Doc drift audit from the codegraph: dirty doc sections (cited code changed since written or " +
-        "acknowledged), stored broken references, docs linking no code. Per kind {rows,total,truncated}; truncated → next page at its nextOffset.",
+        "acknowledged), stored broken references, docs linking no code, undocumented env variables. Per kind {rows,total,truncated}; truncated → next page at its nextOffset.",
       inputSchema: ReviewDocsInputSchema,
       annotations: { readOnlyHint: true, idempotentHint: true },
       responseRows: REVIEW_DOCS_ROWS,

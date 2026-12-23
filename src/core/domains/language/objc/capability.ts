@@ -20,7 +20,10 @@ export const capability: LanguageCapability = {
       receiver: new Set(["class", "interface", "function", "method"]),
     },
   },
-  versions: { chunking: 1, walker: 2, codegraphSchema: 2 },
+  // walker 3 (bd tea-rags-mcp-rgogz): the walk publishes `envVariableReads`; a
+  // walker-2 index holds no env read of a objc file.
+  // Recompute: `--force-enrichments codegraph --languages objc`.
+  versions: { chunking: 1, walker: 3, codegraphSchema: 2 },
   naming: {
     casing: {
       type: ["pascal"],

@@ -149,6 +149,8 @@ doc references.
   the change edits a type's header or member set (signature, member added or
   removed, field, property); the row lists the sections citing the TYPE. A
   member-body-only edit lists none — the type's surface did not move.
+- `undocumentedEnv` = env variables the diff adds without documenting them; add
+  each to the doc covering its family (`tea-rags:doc-audit` env rules).
 - `brokenIntroduced` = mentions broken after the change and not broken in the
   index. `cause: docEdited` = a changed doc re-extracted from the tree names a
   path or qualified symbol that resolves to nothing; `cause: targetRemoved` = a

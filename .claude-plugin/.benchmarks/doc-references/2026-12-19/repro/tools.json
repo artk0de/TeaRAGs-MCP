@@ -4,7 +4,6 @@
     "title": "Semantic Search",
     "description": "Analytical search. Return structured JSON; signals via rerank or fields. Agentic workflows: analytics, reports, downstream processing.\n\nExamples: tea-rags://guide/search-examples\nParams: tea-rags://guide/overview",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "collection": {
@@ -293,16 +292,10 @@
           "type": "boolean"
         }
       },
-      "required": ["query"]
-    },
-    "annotations": {
-      "readOnlyHint": true
-    },
-    "execution": {
-      "taskSupport": "forbidden"
+      "required": ["query"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
     },
     "outputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "banner": {
@@ -467,7 +460,7 @@
           "additionalProperties": false
         },
         "workingTree": {
-          "description": "Tree read vs index commit. project = registry alias of the answering index (pass it as project next call); absent (call had project + path = tree) or tree + project only = every row current; changedFiles / deletedFiles appear only beside a field below (rows without treeState are current); degraded = run remedy; indexOnlyFiles = changed non-code files whose rows are the index's (treeState); pendingFiles = changed code files still warming, answered from the index this call (treeState); unparsed = changed files the tree's rows lack; treeGraphUnavailable = why graph signals are the index's; denseUnavailable = why some tree rows ranked without vectors (absent from dense ranking); gitUnavailable = how many changed-file rows still lack git signals (computing; re-call later).",
+          "description": "Tree read vs index commit. project = registry alias of the answering index (pass it as project next call); collection = its sub-collection (pass beside project); absent (call had project + path = tree) or tree + project only = every row current; changedFiles / deletedFiles appear only beside a field below (rows without treeState are current); degraded = run remedy; indexOnlyFiles = changed non-code files whose rows are the index's (treeState); pendingFiles = changed code files still warming, answered from the index this call (treeState); unparsed = changed files the tree's rows lack; treeGraphUnavailable = why graph signals are the index's; denseUnavailable = why some tree rows ranked without vectors (absent from dense ranking); gitUnavailable = how many changed-file rows still lack git signals (computing; re-call later).",
           "type": "object",
           "properties": {
             "tree": {
@@ -480,6 +473,9 @@
               "type": "number"
             },
             "project": {
+              "type": "string"
+            },
+            "collection": {
               "type": "string"
             },
             "degraded": {
@@ -863,7 +859,14 @@
         }
       },
       "required": ["results"],
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "execution": {
+      "taskSupport": "forbidden"
     }
   },
   {
@@ -871,7 +874,6 @@
     "title": "Hybrid Search",
     "description": "Semantic + BM25 keyword search. Use when query has exact symbols, identifiers, or markers (TODO, FIXME, specific names). Collection must be created enableHybrid=true.\n\nExamples: tea-rags://guide/search-examples\nParams: tea-rags://guide/overview",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "collection": {
@@ -1160,7 +1162,575 @@
           "type": "boolean"
         }
       },
-      "required": ["query"]
+      "required": ["query"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "banner": {
+          "description": "First key when present: next-step imperative — follow it.",
+          "type": "string"
+        },
+        "results": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "columns": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "rows": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "items": {}
+                  }
+                }
+              },
+              "required": ["columns", "rows"],
+              "additionalProperties": false,
+              "description": "One row per result; cell i belongs to columns[i]. Dotted column = payload path (payload.relativePath, rankingOverlay.chunk.bugFixRate.label). null = absent; a column null in every row is omitted. Columns: [id, score], payload.* (raw values; content omitted when metaOnly), rankingOverlay.{file,chunk}.* (labels), treeState (modified|deleted: index copy of a file your tree changed, may be stale)."
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "Chunk ID (search tools: only with fields; find_symbol: only without symbolId)",
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ]
+                  },
+                  "score": {
+                    "description": "Relevance score (search tools: only with fields; find_symbol: omitted when 1)",
+                    "type": "number"
+                  },
+                  "payload": {
+                    "type": "object",
+                    "properties": {},
+                    "additionalProperties": {},
+                    "description": "Chunk payload: relativePath, startLine, endLine, language, chunkType, symbolId, name, content (omitted when metaOnly=true), trajectory signals under git.{file,chunk}.* / codegraph.*, plus find_symbol's chunkCount / mergedChunkIds. Raw values only — labels live on rankingOverlay. imports = count unless includeImports=true; floats at 2 significant digits."
+                  },
+                  "rankingOverlay": {
+                    "description": "Explains scoring signals",
+                    "type": "object",
+                    "properties": {
+                      "preset": {
+                        "description": "Rerank preset used",
+                        "type": "string"
+                      },
+                      "file": {
+                        "description": "File-level signals keyed by bare field name: {value,label} when labelled, else the raw value",
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      },
+                      "chunk": {
+                        "description": "Chunk-level signals keyed by bare field name: {value,label} when labelled, else the raw value",
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "treeState": {
+                    "description": "Index row of a file your working tree changed or deleted; content may be stale",
+                    "type": "string",
+                    "enum": ["modified", "deleted"]
+                  },
+                  "project": {
+                    "description": "Federated: project alias that answered",
+                    "type": "string"
+                  },
+                  "collection": {
+                    "description": "Federated: collection that answered (main = project's own)",
+                    "type": "string"
+                  },
+                  "collections": {
+                    "description": "Federated: every collection holding this row",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "orphan": {
+                    "description": "Federated: answering collection is undeclared in collections.yml; its files now route to main",
+                    "type": "boolean",
+                    "const": true
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          ],
+          "description": "Two or more results: the table. Zero or one: a plain list of result records."
+        },
+        "level": {
+          "description": "Effective signal level used for scoring",
+          "type": "string",
+          "enum": ["chunk", "file"]
+        },
+        "confidence": {
+          "description": "Match quality, collection-relative. low = query likely has no match in project. Advisory — never filters results. semantic_search / find_similar only; absent on hybrid_search, rank_chunks, find_symbol, and on indexes with no measured scale (reindex fills it).",
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": "number",
+              "description": "0-1: score magnitude vs this collection's own similarity scale + path clustering"
+            },
+            "label": {
+              "type": "string",
+              "description": "high | medium | low"
+            }
+          },
+          "required": ["value", "label"],
+          "additionalProperties": false
+        },
+        "fieldsWarning": {
+          "description": "A path you passed in `fields` matched NO result, so its payloads came back without it. Names the path and, where the returned payloads carry the same leaf elsewhere, the paths that would have matched (e.g. git.commitCount → git.file.commitCount). Also legitimate when the index simply lacks that enrichment.",
+          "type": "string"
+        },
+        "presetFilterNotice": {
+          "description": "A rerank preset's DEFAULT filter narrowed this result set and you did not write it. Most presets default to production (no tests / docs / block chunks), so a thin or empty answer may be the default, not the corpus. Re-run with the named clearWith param to see the excluded population. Absent whenever you passed your own 'filter'.",
+          "type": "object",
+          "properties": {
+            "preset": {
+              "type": "string",
+              "description": "Rerank preset whose DEFAULT filter applied"
+            },
+            "by": {
+              "type": "string",
+              "description": "Filter-preset name(s) and the payload keys they constrain, e.g. 'coreLogic (chunkType, isTest, codegraph.symbols.file.skippedAs)'"
+            },
+            "clearWith": {
+              "type": "string",
+              "description": "Search param that clears the default — always 'filter: {}'"
+            },
+            "excluded": {
+              "description": "Candidates the default removed, when the count was free",
+              "type": "number"
+            }
+          },
+          "required": ["preset", "by", "clearWith"],
+          "additionalProperties": false
+        },
+        "workingTree": {
+          "description": "Tree read vs index commit. project = registry alias of the answering index (pass it as project next call); collection = its sub-collection (pass beside project); absent (call had project + path = tree) or tree + project only = every row current; changedFiles / deletedFiles appear only beside a field below (rows without treeState are current); degraded = run remedy; indexOnlyFiles = changed non-code files whose rows are the index's (treeState); pendingFiles = changed code files still warming, answered from the index this call (treeState); unparsed = changed files the tree's rows lack; treeGraphUnavailable = why graph signals are the index's; denseUnavailable = why some tree rows ranked without vectors (absent from dense ranking); gitUnavailable = how many changed-file rows still lack git signals (computing; re-call later).",
+          "type": "object",
+          "properties": {
+            "tree": {
+              "type": "string"
+            },
+            "changedFiles": {
+              "type": "number"
+            },
+            "deletedFiles": {
+              "type": "number"
+            },
+            "project": {
+              "type": "string"
+            },
+            "collection": {
+              "type": "string"
+            },
+            "degraded": {
+              "type": "object",
+              "properties": {
+                "reason": {
+                  "type": "string"
+                },
+                "remedy": {
+                  "type": "string"
+                }
+              },
+              "required": ["reason", "remedy"],
+              "additionalProperties": false
+            },
+            "indexOnlyFiles": {
+              "type": "number"
+            },
+            "pendingFiles": {
+              "type": "number"
+            },
+            "unparsed": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "treeGraphUnavailable": {
+              "type": "string"
+            },
+            "denseUnavailable": {
+              "type": "object",
+              "properties": {
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": ["reason"],
+              "additionalProperties": false
+            },
+            "gitUnavailable": {
+              "type": "object",
+              "properties": {
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": ["reason"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["tree"],
+          "additionalProperties": false
+        },
+        "denseUnavailable": {
+          "description": "hybrid_search only: embedding provider down, so results are ranked by BM25 alone (exact names still match; no semantic ranking). reason = the provider's error.",
+          "type": "object",
+          "properties": {
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": ["reason"],
+          "additionalProperties": false
+        },
+        "codegraphWarning": {
+          "description": "Optional codegraph lookup skipped — codegraph unreachable from this server (stale daemon build, build skew, daemon down, lock held). Names error code + remedy; results may miss collapsed symbols. Surface to user.",
+          "type": "string"
+        },
+        "empty": {
+          "description": "Empty results only — why + ≤5 alternatives. hybrid_search / semantic_search: pathPatternMatchesNothing (suggestions = nearest existing prefix), filteredOut (what to drop, filter: {}), noMatch. find_symbol: unknownSymbol (single symbol; suggestions = the real id: other #/. separator, #partN parent, same short name; batch misses stay in missing[]), ambiguous (partial path, several ids = suggestions), unknownPath (suggestions = nearest paths), noSymbols (no symbol chunks: default code read tool), table:<name>: noTableOperations (no migration names it) / notBuilt (no migration corpus). Act on it; empty with reason ≠ grep needed.",
+          "type": "object",
+          "properties": {
+            "reason": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "suggestions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": ["reason", "message"],
+          "additionalProperties": false
+        },
+        "missing": {
+          "description": "find_symbol symbols only: addresses nothing answered; ambiguous → qualify with Class# or pathPattern; unknown path → suggestions = nearest paths.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "request": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "treeState": {
+                "type": "string",
+                "enum": ["modified", "deleted"]
+              },
+              "suggestions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": ["request", "message"],
+            "additionalProperties": false
+          }
+        },
+        "batchNotice": {
+          "description": "find_symbol symbols: a path outlined, not read, or a dir refused; contains: bodies cut to first line.",
+          "type": "string"
+        },
+        "directory": {
+          "description": "find_symbol directory path: results = its files (relativePath, language, symbols); subdirs one level down.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "directory"
+            },
+            "dir": {
+              "type": "string"
+            },
+            "subdirs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "dir": {
+                    "type": "string"
+                  },
+                  "fileCount": {
+                    "type": "number"
+                  }
+                },
+                "required": ["dir", "fileCount"],
+                "additionalProperties": false
+              }
+            },
+            "total": {
+              "type": "number"
+            },
+            "truncated": {
+              "type": "boolean"
+            }
+          },
+          "required": ["kind", "dir", "subdirs", "total", "truncated"],
+          "additionalProperties": false
+        },
+        "table": {
+          "description": "find_symbol table:<name>: current state from change/up migrations in version order (down ignored). origin/provenance = migration:<id>, drill via find_symbol. unfolded = ops not applied (raw SQL, unknown).",
+          "type": "object",
+          "properties": {
+            "table": {
+              "type": "string"
+            },
+            "columns": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "type": "string"
+                  },
+                  "origin": {
+                    "type": "string"
+                  },
+                  "renamedFrom": {
+                    "type": "string"
+                  }
+                },
+                "required": ["name", "origin"],
+                "additionalProperties": false
+              }
+            },
+            "indexes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "columns": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "unique": {
+                    "type": "boolean"
+                  },
+                  "origin": {
+                    "type": "string"
+                  },
+                  "renamedFrom": {
+                    "type": "string"
+                  },
+                  "where": {
+                    "type": "string"
+                  }
+                },
+                "required": ["columns", "unique", "origin"],
+                "additionalProperties": false
+              }
+            },
+            "foreignKeys": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "toTable": {
+                    "type": "string"
+                  },
+                  "column": {
+                    "type": "string"
+                  },
+                  "origin": {
+                    "type": "string"
+                  },
+                  "onDelete": {
+                    "type": "string"
+                  },
+                  "onUpdate": {
+                    "type": "string"
+                  }
+                },
+                "required": ["toTable", "column", "origin"],
+                "additionalProperties": false
+              }
+            },
+            "dropped": {
+              "type": "object",
+              "properties": {
+                "origin": {
+                  "type": "string"
+                },
+                "renamedTo": {
+                  "type": "string"
+                }
+              },
+              "required": ["origin"],
+              "additionalProperties": false
+            },
+            "unfolded": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "symbolId": {
+                    "type": "string"
+                  },
+                  "operation": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": ["symbolId", "operation", "reason"],
+                "additionalProperties": false
+              }
+            },
+            "provenance": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "table",
+            "columns",
+            "indexes",
+            "foreignKeys",
+            "unfolded",
+            "provenance"
+          ],
+          "additionalProperties": false
+        },
+        "skipped": {
+          "description": "Federated: collections pruned by type before searching; name one in collection to search it.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "project": {
+                "type": "string"
+              },
+              "collection": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": ["project", "collection", "type", "reason"],
+            "additionalProperties": false
+          }
+        },
+        "degraded": {
+          "description": "Federated: collections that failed (original error); results come from the rest.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "project": {
+                "type": "string"
+              },
+              "collection": {
+                "type": "string"
+              },
+              "error": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                },
+                "required": ["code", "message"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["project", "collection", "error"],
+            "additionalProperties": false
+          }
+        },
+        "truncated": {
+          "description": "Over the response budget: tail rows dropped whole. next = same call for the rest — run verbatim.",
+          "type": "object",
+          "properties": {
+            "returned": {
+              "type": "number"
+            },
+            "omitted": {
+              "type": "number"
+            },
+            "next": {
+              "type": "object",
+              "properties": {
+                "tool": {
+                  "type": "string"
+                },
+                "args": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                },
+                "why": {
+                  "type": "string"
+                }
+              },
+              "required": ["tool", "args", "why"],
+              "additionalProperties": false
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": ["returned", "omitted"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["results"],
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false
     },
     "annotations": {
       "readOnlyHint": true
@@ -1170,570 +1740,6 @@
     },
     "_meta": {
       "anthropic/alwaysLoad": true
-    },
-    "outputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "type": "object",
-      "properties": {
-        "banner": {
-          "description": "First key when present: next-step imperative — follow it.",
-          "type": "string"
-        },
-        "results": {
-          "anyOf": [
-            {
-              "type": "object",
-              "properties": {
-                "columns": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                "rows": {
-                  "type": "array",
-                  "items": {
-                    "type": "array",
-                    "items": {}
-                  }
-                }
-              },
-              "required": ["columns", "rows"],
-              "additionalProperties": false,
-              "description": "One row per result; cell i belongs to columns[i]. Dotted column = payload path (payload.relativePath, rankingOverlay.chunk.bugFixRate.label). null = absent; a column null in every row is omitted. Columns: [id, score], payload.* (raw values; content omitted when metaOnly), rankingOverlay.{file,chunk}.* (labels), treeState (modified|deleted: index copy of a file your tree changed, may be stale)."
-            },
-            {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "description": "Chunk ID (search tools: only with fields; find_symbol: only without symbolId)",
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "number"
-                      }
-                    ]
-                  },
-                  "score": {
-                    "description": "Relevance score (search tools: only with fields; find_symbol: omitted when 1)",
-                    "type": "number"
-                  },
-                  "payload": {
-                    "type": "object",
-                    "properties": {},
-                    "additionalProperties": {},
-                    "description": "Chunk payload: relativePath, startLine, endLine, language, chunkType, symbolId, name, content (omitted when metaOnly=true), trajectory signals under git.{file,chunk}.* / codegraph.*, plus find_symbol's chunkCount / mergedChunkIds. Raw values only — labels live on rankingOverlay. imports = count unless includeImports=true; floats at 2 significant digits."
-                  },
-                  "rankingOverlay": {
-                    "description": "Explains scoring signals",
-                    "type": "object",
-                    "properties": {
-                      "preset": {
-                        "description": "Rerank preset used",
-                        "type": "string"
-                      },
-                      "file": {
-                        "description": "File-level signals keyed by bare field name: {value,label} when labelled, else the raw value",
-                        "type": "object",
-                        "propertyNames": {
-                          "type": "string"
-                        },
-                        "additionalProperties": {}
-                      },
-                      "chunk": {
-                        "description": "Chunk-level signals keyed by bare field name: {value,label} when labelled, else the raw value",
-                        "type": "object",
-                        "propertyNames": {
-                          "type": "string"
-                        },
-                        "additionalProperties": {}
-                      }
-                    },
-                    "additionalProperties": false
-                  },
-                  "treeState": {
-                    "description": "Index row of a file your working tree changed or deleted; content may be stale",
-                    "type": "string",
-                    "enum": ["modified", "deleted"]
-                  },
-                  "project": {
-                    "description": "Federated: project alias that answered",
-                    "type": "string"
-                  },
-                  "collection": {
-                    "description": "Federated: collection that answered (main = project's own)",
-                    "type": "string"
-                  },
-                  "collections": {
-                    "description": "Federated: every collection holding this row",
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    }
-                  },
-                  "orphan": {
-                    "description": "Federated: answering collection is undeclared in collections.yml; its files now route to main",
-                    "type": "boolean",
-                    "const": true
-                  }
-                },
-                "additionalProperties": false
-              }
-            }
-          ],
-          "description": "Two or more results: the table. Zero or one: a plain list of result records."
-        },
-        "level": {
-          "description": "Effective signal level used for scoring",
-          "type": "string",
-          "enum": ["chunk", "file"]
-        },
-        "confidence": {
-          "description": "Match quality, collection-relative. low = query likely has no match in project. Advisory — never filters results. semantic_search / find_similar only; absent on hybrid_search, rank_chunks, find_symbol, and on indexes with no measured scale (reindex fills it).",
-          "type": "object",
-          "properties": {
-            "value": {
-              "type": "number",
-              "description": "0-1: score magnitude vs this collection's own similarity scale + path clustering"
-            },
-            "label": {
-              "type": "string",
-              "description": "high | medium | low"
-            }
-          },
-          "required": ["value", "label"],
-          "additionalProperties": false
-        },
-        "fieldsWarning": {
-          "description": "A path you passed in `fields` matched NO result, so its payloads came back without it. Names the path and, where the returned payloads carry the same leaf elsewhere, the paths that would have matched (e.g. git.commitCount → git.file.commitCount). Also legitimate when the index simply lacks that enrichment.",
-          "type": "string"
-        },
-        "presetFilterNotice": {
-          "description": "A rerank preset's DEFAULT filter narrowed this result set and you did not write it. Most presets default to production (no tests / docs / block chunks), so a thin or empty answer may be the default, not the corpus. Re-run with the named clearWith param to see the excluded population. Absent whenever you passed your own 'filter'.",
-          "type": "object",
-          "properties": {
-            "preset": {
-              "type": "string",
-              "description": "Rerank preset whose DEFAULT filter applied"
-            },
-            "by": {
-              "type": "string",
-              "description": "Filter-preset name(s) and the payload keys they constrain, e.g. 'coreLogic (chunkType, isTest, codegraph.symbols.file.skippedAs)'"
-            },
-            "clearWith": {
-              "type": "string",
-              "description": "Search param that clears the default — always 'filter: {}'"
-            },
-            "excluded": {
-              "description": "Candidates the default removed, when the count was free",
-              "type": "number"
-            }
-          },
-          "required": ["preset", "by", "clearWith"],
-          "additionalProperties": false
-        },
-        "workingTree": {
-          "description": "Tree read vs index commit. project = registry alias of the answering index (pass it as project next call); absent (call had project + path = tree) or tree + project only = every row current; changedFiles / deletedFiles appear only beside a field below (rows without treeState are current); degraded = run remedy; indexOnlyFiles = changed non-code files whose rows are the index's (treeState); pendingFiles = changed code files still warming, answered from the index this call (treeState); unparsed = changed files the tree's rows lack; treeGraphUnavailable = why graph signals are the index's; denseUnavailable = why some tree rows ranked without vectors (absent from dense ranking); gitUnavailable = how many changed-file rows still lack git signals (computing; re-call later).",
-          "type": "object",
-          "properties": {
-            "tree": {
-              "type": "string"
-            },
-            "changedFiles": {
-              "type": "number"
-            },
-            "deletedFiles": {
-              "type": "number"
-            },
-            "project": {
-              "type": "string"
-            },
-            "degraded": {
-              "type": "object",
-              "properties": {
-                "reason": {
-                  "type": "string"
-                },
-                "remedy": {
-                  "type": "string"
-                }
-              },
-              "required": ["reason", "remedy"],
-              "additionalProperties": false
-            },
-            "indexOnlyFiles": {
-              "type": "number"
-            },
-            "pendingFiles": {
-              "type": "number"
-            },
-            "unparsed": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "treeGraphUnavailable": {
-              "type": "string"
-            },
-            "denseUnavailable": {
-              "type": "object",
-              "properties": {
-                "reason": {
-                  "type": "string"
-                }
-              },
-              "required": ["reason"],
-              "additionalProperties": false
-            },
-            "gitUnavailable": {
-              "type": "object",
-              "properties": {
-                "reason": {
-                  "type": "string"
-                }
-              },
-              "required": ["reason"],
-              "additionalProperties": false
-            }
-          },
-          "required": ["tree"],
-          "additionalProperties": false
-        },
-        "denseUnavailable": {
-          "description": "hybrid_search only: embedding provider down, so results are ranked by BM25 alone (exact names still match; no semantic ranking). reason = the provider's error.",
-          "type": "object",
-          "properties": {
-            "reason": {
-              "type": "string"
-            }
-          },
-          "required": ["reason"],
-          "additionalProperties": false
-        },
-        "codegraphWarning": {
-          "description": "Optional codegraph lookup skipped — codegraph unreachable from this server (stale daemon build, build skew, daemon down, lock held). Names error code + remedy; results may miss collapsed symbols. Surface to user.",
-          "type": "string"
-        },
-        "empty": {
-          "description": "Empty results only — why + ≤5 alternatives. hybrid_search / semantic_search: pathPatternMatchesNothing (suggestions = nearest existing prefix), filteredOut (what to drop, filter: {}), noMatch. find_symbol: unknownSymbol (single symbol; suggestions = the real id: other #/. separator, #partN parent, same short name; batch misses stay in missing[]), ambiguous (partial path, several ids = suggestions), unknownPath (suggestions = nearest paths), noSymbols (no symbol chunks: default code read tool), table:<name>: noTableOperations (no migration names it) / notBuilt (no migration corpus). Act on it; empty with reason ≠ grep needed.",
-          "type": "object",
-          "properties": {
-            "reason": {
-              "type": "string"
-            },
-            "message": {
-              "type": "string"
-            },
-            "suggestions": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          },
-          "required": ["reason", "message"],
-          "additionalProperties": false
-        },
-        "missing": {
-          "description": "find_symbol symbols only: addresses nothing answered; ambiguous → qualify with Class# or pathPattern; unknown path → suggestions = nearest paths.",
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "request": {
-                "type": "string"
-              },
-              "message": {
-                "type": "string"
-              },
-              "treeState": {
-                "type": "string",
-                "enum": ["modified", "deleted"]
-              },
-              "suggestions": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              }
-            },
-            "required": ["request", "message"],
-            "additionalProperties": false
-          }
-        },
-        "batchNotice": {
-          "description": "find_symbol symbols: a path outlined, not read, or a dir refused; contains: bodies cut to first line.",
-          "type": "string"
-        },
-        "directory": {
-          "description": "find_symbol directory path: results = its files (relativePath, language, symbols); subdirs one level down.",
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "const": "directory"
-            },
-            "dir": {
-              "type": "string"
-            },
-            "subdirs": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "dir": {
-                    "type": "string"
-                  },
-                  "fileCount": {
-                    "type": "number"
-                  }
-                },
-                "required": ["dir", "fileCount"],
-                "additionalProperties": false
-              }
-            },
-            "total": {
-              "type": "number"
-            },
-            "truncated": {
-              "type": "boolean"
-            }
-          },
-          "required": ["kind", "dir", "subdirs", "total", "truncated"],
-          "additionalProperties": false
-        },
-        "table": {
-          "description": "find_symbol table:<name>: current state from change/up migrations in version order (down ignored). origin/provenance = migration:<id>, drill via find_symbol. unfolded = ops not applied (raw SQL, unknown).",
-          "type": "object",
-          "properties": {
-            "table": {
-              "type": "string"
-            },
-            "columns": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "name": {
-                    "type": "string"
-                  },
-                  "type": {
-                    "type": "string"
-                  },
-                  "origin": {
-                    "type": "string"
-                  },
-                  "renamedFrom": {
-                    "type": "string"
-                  }
-                },
-                "required": ["name", "origin"],
-                "additionalProperties": false
-              }
-            },
-            "indexes": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "name": {
-                    "type": "string"
-                  },
-                  "columns": {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    }
-                  },
-                  "unique": {
-                    "type": "boolean"
-                  },
-                  "origin": {
-                    "type": "string"
-                  },
-                  "renamedFrom": {
-                    "type": "string"
-                  },
-                  "where": {
-                    "type": "string"
-                  }
-                },
-                "required": ["columns", "unique", "origin"],
-                "additionalProperties": false
-              }
-            },
-            "foreignKeys": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "toTable": {
-                    "type": "string"
-                  },
-                  "column": {
-                    "type": "string"
-                  },
-                  "origin": {
-                    "type": "string"
-                  },
-                  "onDelete": {
-                    "type": "string"
-                  },
-                  "onUpdate": {
-                    "type": "string"
-                  }
-                },
-                "required": ["toTable", "column", "origin"],
-                "additionalProperties": false
-              }
-            },
-            "dropped": {
-              "type": "object",
-              "properties": {
-                "origin": {
-                  "type": "string"
-                },
-                "renamedTo": {
-                  "type": "string"
-                }
-              },
-              "required": ["origin"],
-              "additionalProperties": false
-            },
-            "unfolded": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "symbolId": {
-                    "type": "string"
-                  },
-                  "operation": {
-                    "type": "string"
-                  },
-                  "reason": {
-                    "type": "string"
-                  }
-                },
-                "required": ["symbolId", "operation", "reason"],
-                "additionalProperties": false
-              }
-            },
-            "provenance": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          },
-          "required": [
-            "table",
-            "columns",
-            "indexes",
-            "foreignKeys",
-            "unfolded",
-            "provenance"
-          ],
-          "additionalProperties": false
-        },
-        "skipped": {
-          "description": "Federated: collections pruned by type before searching; name one in collection to search it.",
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "project": {
-                "type": "string"
-              },
-              "collection": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string"
-              },
-              "reason": {
-                "type": "string"
-              }
-            },
-            "required": ["project", "collection", "type", "reason"],
-            "additionalProperties": false
-          }
-        },
-        "degraded": {
-          "description": "Federated: collections that failed (original error); results come from the rest.",
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "project": {
-                "type": "string"
-              },
-              "collection": {
-                "type": "string"
-              },
-              "error": {
-                "type": "object",
-                "properties": {
-                  "code": {
-                    "type": "string"
-                  },
-                  "message": {
-                    "type": "string"
-                  }
-                },
-                "required": ["code", "message"],
-                "additionalProperties": false
-              }
-            },
-            "required": ["project", "collection", "error"],
-            "additionalProperties": false
-          }
-        },
-        "truncated": {
-          "description": "Over the response budget: tail rows dropped whole. next = same call for the rest — run verbatim.",
-          "type": "object",
-          "properties": {
-            "returned": {
-              "type": "number"
-            },
-            "omitted": {
-              "type": "number"
-            },
-            "next": {
-              "type": "object",
-              "properties": {
-                "tool": {
-                  "type": "string"
-                },
-                "args": {
-                  "type": "object",
-                  "propertyNames": {
-                    "type": "string"
-                  },
-                  "additionalProperties": {}
-                },
-                "why": {
-                  "type": "string"
-                }
-              },
-              "required": ["tool", "args", "why"],
-              "additionalProperties": false
-            },
-            "message": {
-              "type": "string"
-            }
-          },
-          "required": ["returned", "omitted"],
-          "additionalProperties": false
-        }
-      },
-      "required": ["results"],
-      "additionalProperties": false
     }
   },
   {
@@ -1741,7 +1747,6 @@
     "title": "Find Symbol",
     "description": "Direct lookup by name or path, no embedding. symbol: method → body; class → member outline + header (consts, DSL; ≤6000 chars inlined); doc:<hash>, table:<name>, migration:<id> resolve too. relativePath: file ≤150 lines or ≤9000 chars → full text, else outline; doc → TOC; dir → listing. symbols: 1-20 ids / paths in one call (full text until 24000 chars, then outline). contains: 1-5 literals → enclosing members + hitLines (grep+read in one call). Outline lines are addresses: drill via find_symbol(symbol: '<id>'), never Read the file. Member line e.g. 'Class#helper (private) L40-58'; a pasted suffix is tolerated. Lines N–M / a grep -n hit → the ids whose ranges cover them, one find_symbol(symbols:[…]); never Read offset/limit. Partial names match ('B::C' → 'A::B::C').\n\nParams: tea-rags://guide/overview",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "symbol": {
@@ -1915,19 +1920,10 @@
           "description": "Pagination offset.",
           "type": "number"
         }
-      }
-    },
-    "annotations": {
-      "readOnlyHint": true
-    },
-    "execution": {
-      "taskSupport": "forbidden"
-    },
-    "_meta": {
-      "anthropic/alwaysLoad": true
+      },
+      "$schema": "http://json-schema.org/draft-07/schema#"
     },
     "outputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "banner": {
@@ -2122,7 +2118,7 @@
           "additionalProperties": false
         },
         "workingTree": {
-          "description": "Tree read vs index commit. project = registry alias of the answering index (pass it as project next call); absent (call had project + path = tree) or tree + project only = every row current; changedFiles / deletedFiles appear only beside a field below (rows without treeState are current); degraded = run remedy; indexOnlyFiles = changed non-code files whose rows are the index's (treeState); pendingFiles = changed code files still warming, answered from the index this call (treeState); unparsed = changed files the tree's rows lack; treeGraphUnavailable = why graph signals are the index's; denseUnavailable = why some tree rows ranked without vectors (absent from dense ranking); gitUnavailable = how many changed-file rows still lack git signals (computing; re-call later).",
+          "description": "Tree read vs index commit. project = registry alias of the answering index (pass it as project next call); collection = its sub-collection (pass beside project); absent (call had project + path = tree) or tree + project only = every row current; changedFiles / deletedFiles appear only beside a field below (rows without treeState are current); degraded = run remedy; indexOnlyFiles = changed non-code files whose rows are the index's (treeState); pendingFiles = changed code files still warming, answered from the index this call (treeState); unparsed = changed files the tree's rows lack; treeGraphUnavailable = why graph signals are the index's; denseUnavailable = why some tree rows ranked without vectors (absent from dense ranking); gitUnavailable = how many changed-file rows still lack git signals (computing; re-call later).",
           "type": "object",
           "properties": {
             "tree": {
@@ -2135,6 +2131,9 @@
               "type": "number"
             },
             "project": {
+              "type": "string"
+            },
+            "collection": {
               "type": "string"
             },
             "degraded": {
@@ -2563,10 +2562,38 @@
           },
           "required": ["totalHits", "totalMembers", "truncated", "uncovered"],
           "additionalProperties": false
+        },
+        "recipes": {
+          "description": "Tags of project rules covering the files read; before writing there → find_recipe.",
+          "type": "object",
+          "properties": {
+            "tags": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "tool": {
+              "type": "string",
+              "const": "find_recipe"
+            }
+          },
+          "required": ["tags", "tool"],
+          "additionalProperties": false
         }
       },
       "required": ["results"],
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    },
+    "_meta": {
+      "anthropic/alwaysLoad": true
     }
   },
   {
@@ -2574,7 +2601,6 @@
     "title": "Get Callers",
     "description": "Return symbols that invoke given symbolId. Backed by codegraph DuckDB. Host-class id with no node of its own (Account.suspended, member defined in an included module or superclass) → answered via first definer up hierarchy in MRO order; resolvedSymbolId names the id queried. Class/module id → also its direct members' edges: row member = member reached (#run, .call), one row per caller+member (callee: member+target); memberRollup {members, internalCallers|internalCallees} counts edges between its own members, not listed. Top-level visibility = queried symbol's declared level; each caller carries its own (private|protected|public; absent = unknown). Pass includeAmbiguous:true to also list ambiguous dispatch sites (member-matched, MAY reach target among candidateCount candidates; not materialized as edges). Pass includeDocReferences:true to attach docReferences (≤5 doc sections citing target) + docReferencesTotal; default answer carries none. Entries with origin:'model' come from residual resolution: probabilistic (carry model, p), not compiler truth. File scope: pass relativePath instead of symbolId → {relativePath, importers[], total} — files that import it, each {relativePath, importText, callWeight, modelCallWeight?, origin?}, heaviest callWeight first; origin:'model' = only a model call links them; unknown file → empty importers + message. depth 2–3 → BFS tree rows (parent = row the edge leaves; seen = listed earlier, not re-expanded; external = unresolved sites); a cut page's truncated.next = next page, run as given. Wrong separator (Foo.bar for instance member), or the queried form has no edges and the other has → other form answered, named in resolvedSymbolId. Empty answer carries empty {reason, message, suggestions?}: unknownSymbol (no node; suggestions = ids with same short name), testChunk (id is an indexed test chunk; tests are not graph nodes), noEdges (node, no edges; message flags lower bound when language resolve rate < 0.9), unknownFile, treeOnly (only in your tree, its graph not ready: find_symbol); empty.inCollection = sub-collection holding the target, pass it as collection. treeGraphUnavailable → rows whose file your tree changed carry treeState; queriedTreeState = the queried one's. notices[] = answer stands but is a lower bound (Rust edges static-only: rustc driver did not index; edges into the named code/tests sub-collections not in this graph).",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
@@ -2624,7 +2650,8 @@
           "description": "Also attach docReferences: doc sections citing target (≤5) + docReferencesTotal. Default false — no doc rows.",
           "type": "boolean"
         }
-      }
+      },
+      "$schema": "http://json-schema.org/draft-07/schema#"
     },
     "annotations": {
       "readOnlyHint": true,
@@ -2639,7 +2666,6 @@
     "title": "Get Callees",
     "description": "Return symbols invoked by given symbolId. Backed by codegraph DuckDB. Host-class id with no node of its own (Account.suspended, member defined in an included module or superclass) → answered via first definer up hierarchy in MRO order; resolvedSymbolId names the id queried. Class/module id → also its direct members' edges: row member = member reached (#run, .call), one row per caller+member (callee: member+target); memberRollup {members, internalCallers|internalCallees} counts edges between its own members, not listed. Each callee carries the target's declared visibility (private|protected|public; absent = unknown). Calls whose target symbol the resolver could not pin are not rows: unresolved = their count, unresolvedCalls = up to 5 distinct call expressions. One row per target symbol; count = call sites folded in. Entries with origin:'model' come from residual resolution: probabilistic (carry model, p), not compiler truth. File scope: pass relativePath instead of symbolId → {relativePath, imports[], total} — files it imports, each {relativePath, importText, callWeight, modelCallWeight?, origin?}, heaviest callWeight first; origin:'model' = only a model call links them; unknown file → empty imports + message. depth 2–3 → BFS tree rows (parent = row the edge leaves; seen = listed earlier, not re-expanded; external = unresolved sites); a cut page's truncated.next = next page, run as given. Wrong separator (Foo.bar for instance member), or the queried form has no edges and the other has → other form answered, named in resolvedSymbolId. Empty answer carries empty {reason, message, suggestions?}: unknownSymbol (no node; suggestions = ids with same short name), testChunk (id is an indexed test chunk; tests are not graph nodes), noEdges (node, no edges; message flags lower bound when language resolve rate < 0.9), unknownFile, treeOnly (only in your tree, its graph not ready: find_symbol); empty.inCollection = sub-collection holding the target, pass it as collection. treeGraphUnavailable → rows whose file your tree changed carry treeState; queriedTreeState = the queried one's. notices[] = answer stands but is a lower bound (Rust edges static-only: rustc driver did not index; edges into the named code/tests sub-collections not in this graph).",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
@@ -2681,7 +2707,8 @@
           "minimum": 1,
           "maximum": 3
         }
-      }
+      },
+      "$schema": "http://json-schema.org/draft-07/schema#"
     },
     "annotations": {
       "readOnlyHint": true,
@@ -2694,9 +2721,8 @@
   {
     "name": "review_changes",
     "title": "Review Changes",
-    "description": "Review one working-tree change: every diff-scoped report in one call, sections keyed by id. naming = verdicts on every declaration the change adds — the complete list; never hand-list a diff's names into get_naming_lexicon. Reads every changed file, untracked included; changes.base (default HEAD) → its merge-base with HEAD = what THIS branch changed; path beside project = linked worktree. sections = allowlist, default all; unknown id = error; not requested = omitted; substrate missing = built:false+reason. Read tea-rags://guide/review to interpret the answer.",
+    "description": "Review one working-tree change: every diff-scoped report in one call, sections keyed by id. naming = verdicts on every declaration the change adds — the complete list; never hand-list a diff's names into get_naming_lexicon. Reads every changed file, untracked included; changes.base (default HEAD) → its merge-base with HEAD = what THIS branch changed; path beside project = linked worktree. sections = allowlist, default all that apply; unknown id = error; not requested = omitted; substrate missing = built:false+reason. Read tea-rags://guide/review to interpret the answer.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
@@ -2732,7 +2758,7 @@
           }
         },
         "sections": {
-          "description": "Section allowlist, default all registered. Unknown id = error; not requested = omitted.",
+          "description": "Section allowlist, default all registered (recipeTriggers: only with a recipes collection). Unknown id = error; not requested = omitted.",
           "minItems": 1,
           "type": "array",
           "items": {
@@ -2743,11 +2769,13 @@
               "cohesion",
               "architecture",
               "norms",
-              "docReferences"
+              "docReferences",
+              "recipeTriggers"
             ]
           }
         }
-      }
+      },
+      "$schema": "http://json-schema.org/draft-07/schema#"
     },
     "annotations": {
       "readOnlyHint": true,
@@ -2760,9 +2788,8 @@
   {
     "name": "review_docs",
     "title": "Review Docs",
-    "description": "Doc drift audit from the codegraph: dirty doc sections (cited code changed since written or acknowledged), stored broken references, docs linking no code. Per kind {rows,total,truncated}; truncated → next page at its nextOffset.",
+    "description": "Doc drift audit from the codegraph: dirty doc sections (cited code changed since written or acknowledged), stored broken references, docs linking no code, undocumented env variables. Per kind {rows,total,truncated}; truncated → next page at its nextOffset.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
@@ -2779,16 +2806,16 @@
           "type": "string"
         },
         "kinds": {
-          "description": "Default all: dirty = cited code changed, broken = unresolved refs, unlinked = no code edge.",
+          "description": "Default all: dirty = cited code changed, broken = unresolved refs, unlinked = no code edge, undocumentedEnv = undocumented reads.",
           "minItems": 1,
           "type": "array",
           "items": {
             "type": "string",
-            "enum": ["dirty", "broken", "unlinked"]
+            "enum": ["dirty", "broken", "unlinked", "undocumentedEnv"]
           }
         },
         "pathPattern": {
-          "description": "Glob over the doc path.",
+          "description": "Glob over the doc path (undocumentedEnv: the reading file).",
           "type": "string"
         },
         "includeArchive": {
@@ -2806,7 +2833,8 @@
           "minimum": 0,
           "maximum": 9007199254740991
         }
-      }
+      },
+      "$schema": "http://json-schema.org/draft-07/schema#"
     },
     "annotations": {
       "readOnlyHint": true,
@@ -2821,7 +2849,6 @@
     "title": "Acknowledge Doc Sections",
     "description": "Mark doc sections current after checking them against their cited code: re-stamps each with the targets' current hashes. Returns {sections, stamps}.",
     "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
@@ -2865,12 +2892,13 @@
           "description": "Sections from review_docs dirty rows or review_changes docReferences rows; unknown one refuses the call."
         }
       },
-      "required": ["sections"]
+      "required": ["sections"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
     },
     "annotations": {
       "readOnlyHint": false,
-      "idempotentHint": true,
-      "destructiveHint": false
+      "destructiveHint": false,
+      "idempotentHint": true
     },
     "execution": {
       "taskSupport": "forbidden"

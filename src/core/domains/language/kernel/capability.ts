@@ -168,7 +168,9 @@ export const sharedVersions: LanguageSupportVersions = {
   // 12: association reference scope persists beside its canonical spelling until materialization (nlgnr).
   // 13: extraction merges retain explicit association declaration provenance (nlgnr).
   // walker 15: lone include hosts redirect only explicit delegated members (bd spei3).
-  walker: 15,
+  // walker 16: every composed walker collects env variable reads into
+  // `envVariableReads` (bd rgogz). The languages bump their own walker too.
+  walker: 16,
   codegraphSchema: 2,
 };
 

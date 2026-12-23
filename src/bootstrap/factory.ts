@@ -35,6 +35,7 @@ import type { EmbeddingModelGuardPort } from "../core/adapters/qdrant/ports.js";
 import { createRustcDriverPresenceProbe } from "../core/adapters/rustc-driver/presence-probe.js";
 import {
   GitGrepLiteralMatcher,
+  gitTrackedEnvNames,
   openGitDocHistory,
   readHeadFileText,
   readLinguistGeneratedPaths,
@@ -995,6 +996,8 @@ export function wireCodegraph(
           // bd tea-rags-mcp-ltqx3 — a new section's first stamp comes from git history.
           history: openGitDocHistory,
           // bd tea-rags-mcp-yvicp — a build-regenerated file's targets hash at HEAD, as the tree view reads them.
+          // bd tea-rags-mcp-rgogz — a documented env name is broken only when no tracked file spells it.
+          trackedEnvNames: gitTrackedEnvNames,
           generatedFiles: { generatedPaths: readLinguistGeneratedPaths, readCommittedText: readHeadFileText },
         };
 
@@ -2679,6 +2682,8 @@ function createExploreSection(deps: {
           treePathExists,
           // ...and judges a dead inline path by git history, as the hook does (bd tea-rags-mcp-ze483).
           docHistory: openGitDocHistory,
+          // ...and a cited env name by the tree's tracked text (bd tea-rags-mcp-rgogz).
+          trackedEnvNames: gitTrackedEnvNames,
           // ...and lists no doc the project's docDrift.ignore declares.
           docDriftIgnoreLookup: createDocDriftIgnoreLookup(collectionRegistry),
           // recipeTriggers finds the project's recipes collections by the tree's

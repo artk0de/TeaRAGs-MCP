@@ -15,6 +15,7 @@
  */
 import { createHash } from "node:crypto";
 
+import type { EnvVariableVerdict } from "./env-variable-inventory.js";
 import type { DocReferenceResolver, DocResolutionKeyKind, DocSymbolEntry } from "./mention-resolution.js";
 
 /** Collects the keys one doc's extraction hears; inert outside {@link DocResolutionKeyRecorder#capture}. */
@@ -42,6 +43,12 @@ export class DocResolutionKeyRecorder {
 
 const definitionsAnswer = (entries: readonly DocSymbolEntry[] | undefined): string[] =>
   (entries ?? []).map((entry) => `${entry.symbolId}\u0000${entry.relPath}`);
+
+/** An env verdict's answer; no verdict (reads unavailable) reads like `ignored`, which stores the same rows. */
+const envAnswer = (verdict: EnvVariableVerdict | undefined): string[] =>
+  verdict?.status === "read"
+    ? ["read", verdict.targetRelPath, verdict.inventoryComplete ? "complete" : "partial"]
+    : [verdict?.status ?? "ignored"];
 
 /** The answer `resolver` gives to `key` now, as the list of values a resolution can read from it. */
 function answerOf(resolver: DocReferenceResolver, kind: DocResolutionKeyKind, argument: string): string[] {
@@ -72,10 +79,24 @@ function answerOf(resolver: DocReferenceResolver, kind: DocResolutionKeyKind, ar
       const tracked = resolver.everTracked?.(argument);
       return [tracked === undefined ? "?" : tracked ? "1" : "0"];
     }
+    case "env":
+      return envAnswer(resolver.envVerdict?.(argument));
   }
 }
 
-const KINDS = new Set<string>(["id", "short", "file", "dir", "tail", "dirTail", "name", "code", "member", "tracked"]);
+const KINDS = new Set<string>([
+  "id",
+  "short",
+  "file",
+  "dir",
+  "tail",
+  "dirTail",
+  "name",
+  "code",
+  "member",
+  "tracked",
+  "env",
+]);
 
 /**
  * The digest of `key`'s current answer. Order-free: every consumer of a list
@@ -87,7 +108,16 @@ export function resolutionKeyDigest(resolver: DocReferenceResolver, key: string)
   const at = key.indexOf("\u0000");
   const kind = key.slice(0, at);
   if (at < 0 || !KINDS.has(kind)) return "";
-  // Copied before sorting: the file set hands out its own index arrays.
-  const answer = [...answerOf(resolver, kind as DocResolutionKeyKind, key.slice(at + 1))].sort();
-  return createHash("sha256").update(answer.join("\n")).digest("hex").slice(0, 16);
+  return answerDigest(answerOf(resolver, kind as DocResolutionKeyKind, key.slice(at + 1)));
+}
+
+/** The digest of an `env` key answered `verdict`, for a completion that builds no resolver. */
+export const envVerdictDigest = (verdict: EnvVariableVerdict): string => answerDigest(envAnswer(verdict));
+
+/** Copied before sorting: the file set hands out its own index arrays. */
+function answerDigest(answer: readonly string[]): string {
+  return createHash("sha256")
+    .update([...answer].sort().join("\n"))
+    .digest("hex")
+    .slice(0, 16);
 }

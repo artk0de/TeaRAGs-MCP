@@ -190,8 +190,10 @@ const CALLER_PARAM_OBSERVATION_VALUES = ["observations"] as const;
  *   language, so a deleted file's calls must stop counting); the declared
  *   identifiers (bd tea-rags-mcp-4p3sb.8 — or the naming lexicon keeps counting
  *   names from a file that is gone); the type declarations (bd
- *   tea-rags-mcp-vi0wx — or type roles keep counting its types); and the file
- *   row itself.
+ *   tea-rags-mcp-vi0wx — or type roles keep counting its types); the env
+ *   variable reads, their coverage mark and the sample names (bd
+ *   tea-rags-mcp-rgogz — or a gone file keeps a name in the read inventory);
+ *   and the file row itself.
  */
 export const REMOVED_FILE_EDGE_TABLES = [
   "cg_symbols_edges_method",
@@ -214,6 +216,9 @@ export const REMOVED_FILE_REL_PATH_TABLES = [
   "cg_file_resolve_stats",
   "cg_identifiers",
   "cg_type_declarations",
+  "cg_env_variable_reads",
+  "cg_env_variable_read_files",
+  "cg_env_sample_names",
   "cg_symbols_files",
 ] as const;
 /**

@@ -34,9 +34,10 @@ export class MarkdownDocSectionSplitter implements DocSectionSplitter {
 
   async split(relPath: string, content: string): Promise<DocSection[]> {
     const chunks = await this.chunker.chunk(content, relPath, "markdown");
-    if (chunks.length === 0) return wholeDocumentSection(relPath, content);
-    const fencedLines = fencedLineNumbers(content.split("\n"));
-    return chunks
+    const lines = content.split("\n");
+    if (chunks.length === 0) return withFencedText(wholeDocumentSection(relPath, content), lines);
+    const fencedLines = fencedLineNumbers(lines);
+    const sections = chunks
       .filter((chunk) => chunk.metadata.language === "markdown" && !isCodeBlockChunk(chunk, fencedLines))
       .map((chunk) => ({
         relPath,
@@ -45,6 +46,7 @@ export class MarkdownDocSectionSplitter implements DocSectionSplitter {
         endLine: chunk.endLine,
         text: stripBreadcrumb(chunk.content),
       }));
+    return withFencedText(sections, lines);
   }
 }
 
@@ -56,6 +58,30 @@ export class MarkdownDocSectionSplitter implements DocSectionSplitter {
 function isCodeBlockChunk(markdownChunk: MarkdownChunk, fencedLines: ReadonlySet<number>): boolean {
   const { name } = markdownChunk.metadata;
   return name !== undefined && CODE_BLOCK_CHUNK_NAME.test(name) && fencedLines.has(markdownChunk.startLine);
+}
+
+/**
+ * Give every fenced block to the section it opens in: the last one starting at
+ * or above it, the first section for a block above them all. Sections of one
+ * split table or list may share a start line; the last of them takes the block.
+ */
+function withFencedText(sections: DocSection[], lines: readonly string[]): DocSection[] {
+  if (sections.length === 0) return sections;
+  const inside = fencedLineNumbers(lines);
+  const byStart = [...sections].sort((a, b) => a.startLine - b.startLine);
+  const fenced = new Map<DocSection, string[]>();
+  lines.forEach((line, index) => {
+    const lineNumber = index + 1;
+    if (!inside.has(lineNumber)) return;
+    const owner = byStart.findLast((section) => section.startLine <= lineNumber) ?? byStart[0];
+    const block = fenced.get(owner) ?? [];
+    block.push(line);
+    fenced.set(owner, block);
+  });
+  return sections.map((section) => {
+    const block = fenced.get(section);
+    return block === undefined ? section : { ...section, fencedText: block.join("\n") };
+  });
 }
 
 /** 1-based lines strictly between a fence opener and its closer. */

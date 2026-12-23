@@ -25,7 +25,11 @@ import {
   type RustcDriverStatusRecord,
 } from "../../../contracts/rustc-driver-status.js";
 import type { GraphDbClientPoolPort } from "../../../contracts/types/codegraph-pool.js";
-import type { DocDriftSummary, DocReferenceSummary } from "../../../contracts/types/codegraph-storage.js";
+import type {
+  DocDriftSummary,
+  DocReferenceSummary,
+  UndocumentedEnvVariableCounts,
+} from "../../../contracts/types/codegraph-storage.js";
 import type {
   EdgeKindCount,
   GraphDbClient,
@@ -63,6 +67,11 @@ import { migrationCollectionName } from "./migration-files.js";
 // the same number to decide whether a half-built collection may be reclaimed,
 // and the two must not drift. Status keeps its own undated-marker handling
 // below — an undated marker reads as live here, dead there, on purpose.
+
+/** Counts a graph's undocumented env variables; undefined when it holds no env reads to judge. */
+export type UndocumentedEnvVariableCounter = (
+  graphDb: GraphDbClient,
+) => Promise<UndocumentedEnvVariableCounts | undefined>;
 
 /** Running tally aggregated from `cg_run_stats` rows (per language or per kind). */
 interface ResolveTally {
@@ -313,9 +322,10 @@ async function readRustcDriverStatusSafely(
  * tables), so status never breaks on it.
  */
 async function readDocDriftSummarySafely(
-  graphDb: Pick<GraphDbClient, "listDirtyDocSections" | "listStoredBrokenDocReferences">,
+  graphDb: GraphDbClient,
   excludeGlobs: readonly string[],
   ignoredScopesOf: () => readonly CollectionScope[],
+  countUndocumentedEnv: UndocumentedEnvVariableCounter | undefined,
 ): Promise<DocDriftSummary | undefined> {
   try {
     // Inside the try: an unreadable project config drops the line, never the status.
@@ -326,15 +336,18 @@ async function readDocDriftSummarySafely(
       limit: Number.MAX_SAFE_INTEGER,
       offset: 0,
     };
-    const [dirty, broken] = await Promise.all([
+    const [dirty, broken, undocumentedEnvVariables] = await Promise.all([
       graphDb.listDirtyDocSections(filter),
       graphDb.listStoredBrokenDocReferences(filter),
+      // On its own: a graph without the env tables still answers the doc counts.
+      countUndocumentedEnv?.(graphDb).catch(() => undefined),
     ]);
     const docs = new Set([...dirty.rows.map((r) => r.docRelPath), ...broken.rows.map((g) => g.docRelPath)]);
     return {
       dirtySections: dirty.total,
       brokenReferences: broken.rows.reduce((sum, group) => sum + group.references.length, 0),
       docs: docs.size,
+      ...(undocumentedEnvVariables === undefined ? {} : { undocumentedEnvVariables }),
     };
   } catch {
     return undefined;
@@ -627,6 +640,12 @@ export class StatusModule {
      * summary counts no doc they route. Absent → none.
      */
     private readonly docDriftIgnoreLookup?: DocDriftIgnoreLookup,
+    /**
+     * Counts the env variables the code reads and no doc names — the
+     * doc-reference trajectory's rule, supplied by IndexingOps like the archive
+     * globs (bd tea-rags-mcp-rgogz). Absent → the summary carries no such count.
+     */
+    private readonly countUndocumentedEnv?: UndocumentedEnvVariableCounter,
   ) {}
 
   /**
@@ -658,7 +677,12 @@ export class StatusModule {
         readModelResolvedSites(graphDb, this.residualThresholds),
         readRustcDriverStatusSafely(graphDb),
         readDocReferenceSummarySafely(graphDb),
-        readDocDriftSummarySafely(graphDb, this.docArchiveGlobs, () => this.docDriftIgnoreLookup?.(collection) ?? []),
+        readDocDriftSummarySafely(
+          graphDb,
+          this.docArchiveGlobs,
+          () => this.docDriftIgnoreLookup?.(collection) ?? [],
+          this.countUndocumentedEnv,
+        ),
       ]);
       const codegraphResolve = summarizeCodegraphResolve(runStatsRows, edgeCounts, {
         counts: modelCounts,

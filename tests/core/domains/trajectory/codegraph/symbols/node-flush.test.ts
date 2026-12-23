@@ -12,6 +12,8 @@ import { describe, expect, it } from "vitest";
 
 import type {
   BulkSymbolUpsertEntry,
+  EnvVariableReadFact,
+  EnvVariableReadReplaceEntry,
   FieldAccessReplaceEntry,
   FieldAccessRow,
   GraphDbClient,
@@ -270,5 +272,46 @@ describe("SymbolNodeFlushQueue — type-declaration rows", () => {
     await queue.flushRemainder("coll");
 
     expect(calls).toBe(0);
+  });
+});
+
+describe("SymbolNodeFlushQueue — env variable reads (bd tea-rags-mcp-rgogz)", () => {
+  it("hands buffered env reads over last, an empty list included, and skips a file buffered without any", async () => {
+    const envRead: EnvVariableReadFact = {
+      name: "APP_PORT",
+      isAlias: false,
+      line: 3,
+      expression: "process.env.APP_PORT",
+    };
+    const order: string[] = [];
+    const replaced: EnvVariableReadReplaceEntry[][] = [];
+    const queue = new SymbolNodeFlushQueue(
+      makeResolver({
+        upsertSymbolsBulk: async () => {
+          order.push("symbols");
+        },
+        replaceFieldAccessesBulk: async () => {
+          order.push("fieldAccesses");
+        },
+        replaceEnvVariableReadsBulk: async (entries: readonly EnvVariableReadReplaceEntry[]) => {
+          order.push("envVariableReads");
+          replaced.push([...entries]);
+        },
+      }),
+      1000,
+    );
+    queue.buffer("src/port.ts", [], "coll", undefined, undefined, undefined, [], [envRead]);
+    queue.buffer("src/empty.ts", [], "coll", undefined, undefined, undefined, [], []);
+    queue.buffer("src/unwalked.ts", [], "coll");
+
+    await queue.flushRemainder("coll");
+
+    expect(order).toEqual(["symbols", "fieldAccesses", "envVariableReads"]);
+    expect(replaced).toEqual([
+      [
+        { relPath: "src/port.ts", rows: [envRead] },
+        { relPath: "src/empty.ts", rows: [] },
+      ],
+    ]);
   });
 });

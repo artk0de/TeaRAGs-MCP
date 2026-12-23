@@ -8,6 +8,7 @@ import { posix } from "node:path";
 
 import type { DocReferenceResolution } from "../../../../contracts/types/codegraph-storage.js";
 import type { SymbolDefinition } from "../../../../contracts/types/codegraph-symbols.js";
+import type { EnvVariableVerdict } from "./env-variable-inventory.js";
 import {
   isAnchoredPath,
   isSiteRoot,
@@ -470,6 +471,11 @@ export interface DocReferenceResolver {
    * stays broken.
    */
   everTracked?: (repoRelPath: string) => boolean;
+  /**
+   * What a documented env variable name resolves to (bd tea-rags-mcp-rgogz).
+   * Heard as an `env` key. Absent → env names are no reference.
+   */
+  envVerdict?: (name: string) => EnvVariableVerdict;
 }
 
 export interface DocReferenceResolverInput {
@@ -501,6 +507,8 @@ export interface DocReferenceResolverInput {
    * stays broken, as before.
    */
   everTracked?: (repoRelPath: string) => boolean;
+  /** {@link DocReferenceResolver.envVerdict}; absent, env names are no reference. */
+  envVerdict?: (name: string) => EnvVariableVerdict;
   onResolutionKey?: (key: string) => void;
 }
 
@@ -522,7 +530,8 @@ export type DocResolutionKeyKind =
   | "name"
   | "code"
   | "member"
-  | "tracked";
+  | "tracked"
+  | "env";
 
 /** A lookup's key: its kind and argument, NUL-separated. */
 export function docResolutionKey(kind: DocResolutionKeyKind, argument: string): string {
@@ -607,6 +616,7 @@ export function createDocReferenceResolver(input: DocReferenceResolverInput): Do
     ...(input.everTracked
       ? { everTracked: hear ? heardLookup(hear, "tracked", input.everTracked) : input.everTracked }
       : {}),
+    ...(input.envVerdict ? { envVerdict: hear ? heardLookup(hear, "env", input.envVerdict) : input.envVerdict } : {}),
     ...(declares
       ? {
           declaresMember: (ownerSymbolId: string, ownerRelPath: string, member: string): boolean => {
