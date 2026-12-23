@@ -373,7 +373,9 @@ state how things are done in your project. It holds three skills and a hook.
 
 **Finds rules worth recording.** For a project with few or no recipes. The skill
 reads your written instructions, code that was fixed several times for the same
-reason, and places that do by hand what a shared helper already does. A rule
+reason, places that do by hand what a shared helper already does, and
+[lookups that found no sure rule](../advanced/recipes#lookups-without-a-sure-rule).
+A rule
 becomes a candidate only when the right way exists in the code, the wrong way
 was really written or is forbidden in writing, the neighbouring code would not
 show it, and no recipe says it yet. You get a table of at most 10 candidates

@@ -26,6 +26,23 @@ export interface RecipePayload {
   paths: string[];
 }
 
+/**
+ * One `find_recipe` lookup the project had no sure rule for, kept on this
+ * machine as a hint where a recipe may be missing (bd tea-rags-mcp-hyp8y.5).
+ */
+export interface RecipeMiss {
+  intent: string;
+  /** The file or directory named, from the root of the tree; absent when none inside the tree was. */
+  relativePath?: string;
+  /** The kind of change; absent when unknown. */
+  mode?: RecipeMode;
+  match: "none" | "possible";
+  /** ISO date of the lookup. */
+  recordedAt: string;
+  /** relativePath of the first recipe listed; only with `possible`. */
+  firstRecipe?: string;
+}
+
 /** Similarity thresholds of one recipes collection, taken from its own null distribution. */
 export interface RecipeCalibration {
   /** Below it a recipe is not returned (spec T1). */

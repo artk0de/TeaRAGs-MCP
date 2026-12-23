@@ -333,6 +333,36 @@ returned, with their `tags` and `paths`.
 | `outOfArea`           | No recipe covers `relativePath`                           |
 | `otherMode`           | Recipes cover `relativePath`, all of them for the other kind of change |
 
+### Lookups without a sure rule
+
+A lookup with an `intent` that ends in `none` or `possible` may point at a rule
+nobody has written down. TeaRAGs keeps such lookups, so you can see where rules
+are missing:
+
+```bash
+tea-rags recipes misses --project my-app
+tea-rags recipes misses --path . --limit 20 --json
+```
+
+- The list starts with the newest entry. An entry holds the intent, the
+  `relativePath` and the kind of change when they are known, the `match`, the
+  date and, for `possible`, the first recipe that was listed.
+- Not kept: `confident` answers, `tag` requests without an intent, and lookups
+  in a project without a recipes collection.
+- `possible` does not mean the agent found nothing. It may have taken a rule
+  from the list, and the server cannot tell.
+- The same intent for the same path replaces its older entry. The newest 500
+  entries stay.
+- The list is one file on your machine,
+  `~/.tea-rags/snapshots/<collection>.recipe-misses.jsonl`. It holds no code and
+  is not sent anywhere. Lookups from a linked worktree go to the list of its
+  main project. Removing the project's index removes the file.
+- `--json` prints `{ project, total, misses: [{ intent, relativePath?, mode?,
+  match, recordedAt, firstRecipe? }] }`.
+
+The skill `harvest-recipes` reads this list as one of its
+[sources](#writing-recipes-with-the-agent).
+
 ### Score
 
 The score of a recipe is the mean of two similarities with the intent: that of
@@ -509,7 +539,7 @@ cover the life of a collection:
 
 | Skill             | What it does                                                                                                                                                                                                                                   |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `harvest-recipes` | Looks for rules worth recording in written instructions, in code fixed several times for one reason and in hand-made copies of shared helpers. It shows at most 10 candidates with evidence and asks which to write. It writes nothing itself |
+| `harvest-recipes` | Looks for rules worth recording in written instructions, in code fixed several times for one reason, in hand-made copies of shared helpers and in [lookups without a sure rule](#lookups-without-a-sure-rule). It shows at most 10 candidates with evidence and asks which to write. It writes nothing itself |
 | `write-recipe`    | Writes or revises one recipe per pass: finds the canonical helper, drafts the frontmatter reusing existing tags, validates the file, checks with `find_recipe` that no other recipe answers the same situation, and indexes it              |
 | `audit-recipes`   | Checks the recipes you have and gives each one a verdict: `KEEP`, `FIX`, `MERGE` or `RETIRE`, with evidence. It removes a file only after you agree                                                                                           |
 

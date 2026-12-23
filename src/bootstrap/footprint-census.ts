@@ -73,7 +73,7 @@ function sizeOf(path: string): number {
  */
 const STORE_FILE = new RegExp(
   "^(.+?)(\\.checkpoint\\.json(?:\\.tmp)?|\\.json\\.backup|\\.stats\\.json|\\.quarantine\\.json|" +
-    "\\.skipped\\.json|\\.indexing\\.lock|\\.recovery-complete|\\.json)(?:\\.tmp\\.\\d+)?$",
+    "\\.skipped\\.json|\\.recipe-misses\\.jsonl|\\.indexing\\.lock|\\.recovery-complete|\\.json)(?:\\.tmp\\.\\d+)?$",
 );
 
 /** An interrupted write: the sharded swap dir `<logical>.tmp.<ts>` or the legacy `<logical>.json.tmp.<ts>.<rand>`. */

@@ -103,6 +103,7 @@ import {
   readPayloadRecipes,
   readPayloadSymbolIsTest,
   readPayloadSymbolSignatures,
+  RecipeMissStore,
   RecipeOps,
   registerAllTools,
   RequestScopedFileFactsReader,
@@ -1812,6 +1813,7 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
       indexExists,
       embeddings: collectionEmbeddings,
       statsCache,
+      misses: new RecipeMissStore(config.paths.snapshots),
     }),
     codegraphPool: codegraphContext?.pool,
     registeredProviderKeys: new Set(composition.registry.getRegisteredKeys()),
@@ -2416,6 +2418,7 @@ async function createIngestSection(deps: {
       removeIfStale: async () => new CollectionIndexingLock({ lockDir: baseDir }).removeIfStale(logicalName),
     }),
     residualVerdictFile: (logicalName) => ResidualVerdictStore.pathFor(residualVerdictRootDir, logicalName),
+    recipeMissFile: (logicalName) => RecipeMissStore.pathFor(config.paths.snapshots, logicalName),
   });
 
   const ingestSlice: IngestSliceDeps = {

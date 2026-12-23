@@ -33,6 +33,7 @@ import {
   CollectionFootprintPurger,
   CollectionIndexingLock,
   QuarantineStore,
+  RecipeMissStore,
   ShardedSnapshotManager,
   SkippedFileStore,
   type CodegraphDaemonLiveness,
@@ -111,6 +112,7 @@ export function createCollectionFootprintPurger(deps: FootprintPurgeDeps): Colle
       removeIfStale: async () => new CollectionIndexingLock({ lockDir: baseDir }).removeIfStale(logicalName),
     }),
     residualVerdictFile: (logicalName) => ResidualVerdictStore.pathFor(deps.appDataDir, logicalName),
+    recipeMissFile: (logicalName) => RecipeMissStore.pathFor(snapshotBaseDir, logicalName),
   });
   return new CollectionFootprintPurger({
     qdrant: deps.qdrant,

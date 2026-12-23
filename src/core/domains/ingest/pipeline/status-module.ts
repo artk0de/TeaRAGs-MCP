@@ -12,6 +12,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { hashCollectionForPath, validatePath } from "../../../adapters/filesystem/path-canonicalization.js";
+import { RecipeMissStore } from "../../../adapters/filesystem/recipe-miss-store.js";
 import { StatsCache } from "../../../adapters/filesystem/stats-cache.js";
 import type { QdrantManager } from "../../../adapters/qdrant/client.js";
 import { SchemaMetadataPointStore } from "../../../adapters/qdrant/schema-metadata-point.js";
@@ -857,12 +858,13 @@ export class StatusModule {
       const dir = this.snapshotDir ?? join(process.env.TEA_RAGS_DATA_DIR ?? join(homedir(), ".tea-rags"), "snapshots");
       const synchronizer = new ParallelFileSynchronizer(absolutePath, aliasCollectionName, dir);
       await synchronizer.deleteSnapshot();
-      // The quarantine, skip record and stats caches live as siblings of the
+      // The quarantine, skip record, stats and recipe-miss files live as siblings of the
       // snapshot dir, so the snapshot delete above does not reach them — drop
       // them explicitly.
       await new QuarantineStore(dir, aliasCollectionName).clearAll();
       await new SkippedFileStore(dir, aliasCollectionName).clearAll();
       new StatsCache(dir).invalidate(aliasCollectionName);
+      new RecipeMissStore(dir).clear(aliasCollectionName);
     } catch (_error) {
       // Ignore snapshot deletion errors
     }

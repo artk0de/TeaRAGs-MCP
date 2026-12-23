@@ -654,3 +654,35 @@ The first-edit hook follows: a lookup covers the files of its folder and no
 longer the folders below it. Agents already worked this way: in ten such tasks
 on Claude the old text and the new one led to the right rule equally often (29
 and 28 of 30). The text now says what they do.
+
+**Amendment 8, 2026-12-24.** A lookup that found no sure rule used to leave no
+trace, although it may show where a rule is missing. The server now keeps such
+lookups on the machine, and `harvest-recipes` reads them as one more source.
+
+- Kept: a lookup with an `intent` answered `none` or `possible` in a project
+  that has an indexed recipes collection. Not kept: `confident`, a `tag` request
+  without an intent, `noRecipeCollections` and errors.
+- `possible` is kept although the agent may have taken a rule from the list. The
+  server cannot know. The skill decides by comparing the entry with the current
+  rules.
+- An entry holds the intent, `relativePath`, the kind of change, `match`, the
+  date and, for `possible`, the first recipe listed. No code, no user or host
+  data. A path outside the tree is left out, because it would name a place on
+  the machine.
+- One JSONL file per project collection, `<collection>.recipe-misses.jsonl`,
+  lies beside the snapshots. The same intent for the same path replaces the
+  older entry, and the newest 500 stay. The file is replaced by a rename, so two
+  servers writing at once may lose an entry but cannot tear the file. No lock is
+  taken: a lost hint costs less than a lookup that waits.
+- Broken lines are skipped. A failed read or write never fails a lookup.
+- The file is a footprint artifact with the logical name. `clear_index` and
+  `projects unregister --purge` remove it. A worktree clone does not copy it,
+  and lookups made in a linked worktree go to the project it was cloned from: a
+  worktree is short-lived, its missing rules are the project's.
+- Reading: `tea-rags recipes misses`, with `--project` or `--path`, `--limit`
+  and `--json`. There is no MCP tool, because an agent needs the list only while
+  harvesting, and no environment variable.
+- The skill makes a candidate only when a situation comes back and the code
+  shows one right way. An entry is a question, not evidence. Overlap checks of
+  `harvest-recipes` and `write-recipe` name no `relativePath` and land in the
+  same list, so an entry without a path counts only beside one that has it.

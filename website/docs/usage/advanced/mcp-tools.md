@@ -164,7 +164,8 @@ rules for in the files read, at most 12.
 
 **When to use:** before writing code for a task the project may have rules for.
 See [Recipes](./recipes) for the file format and the response. The CLI command
-`tea-rags recipes validate <path>` checks recipe files.
+`tea-rags recipes validate <path>` checks recipe files, and
+`tea-rags recipes misses` lists the lookups that found no sure rule.
 
 ## Index Operations
 

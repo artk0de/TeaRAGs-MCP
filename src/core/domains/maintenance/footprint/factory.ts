@@ -13,6 +13,7 @@ import { CodegraphArtifact } from "./codegraph-artifact.js";
 import { IndexingLockArtifact } from "./indexing-lock-artifact.js";
 import { QdrantArtifact, type QdrantArtifactSurface } from "./qdrant-artifact.js";
 import { QuarantineArtifact } from "./quarantine-artifact.js";
+import { RecipeMissesArtifact } from "./recipe-misses-artifact.js";
 import { ResidualVerdictsArtifact } from "./residual-verdicts-artifact.js";
 import { SkippedFilesArtifact } from "./skipped-files-artifact.js";
 import { SnapshotArtifact } from "./snapshot-artifact.js";
@@ -34,6 +35,8 @@ export interface FootprintDeps {
   indexingLockStoreFactory: IndexingLockArtifactStoreFactory;
   /** Verdict-store file of a logical collection; absent → the artifact is not registered. */
   residualVerdictFile?: (logicalName: string) => string;
+  /** Recipe-miss file of a logical collection; absent → the artifact is not registered. */
+  recipeMissFile?: (logicalName: string) => string;
 }
 
 export class CollectionFootprintFactory implements CollectionFootprintPort {
@@ -66,6 +69,7 @@ export class CollectionFootprintFactory implements CollectionFootprintPort {
       skippedFileStoreFactory,
       indexingLockStoreFactory,
       residualVerdictFile,
+      recipeMissFile,
     } = this.deps;
     // Order = clone order; rollback / remove walk it in reverse.
     const artifacts: CollectionArtifact[] = [
@@ -77,6 +81,7 @@ export class CollectionFootprintFactory implements CollectionFootprintPort {
       new SkippedFilesArtifact(snapshotBaseDir, skippedFileStoreFactory),
       new IndexingLockArtifact(snapshotBaseDir, indexingLockStoreFactory),
       ...(residualVerdictFile === undefined ? [] : [new ResidualVerdictsArtifact(residualVerdictFile)]),
+      ...(recipeMissFile === undefined ? [] : [new RecipeMissesArtifact(recipeMissFile)]),
     ];
     return { context: { source, target }, artifacts };
   }

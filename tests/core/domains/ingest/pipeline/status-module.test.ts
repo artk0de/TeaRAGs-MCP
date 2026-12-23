@@ -1434,6 +1434,18 @@ describe("StatusModule", () => {
 
       await expect(fs.access(skippedPath)).rejects.toThrow();
     });
+
+    it("removes the recorded recipe misses on clear", async () => {
+      await createTestFile(codebaseDir, "test.ts", "export const c = 2;\nconsole.log('misses cleanup');");
+      await ingest.indexCodebase(codebaseDir);
+      const { collectionName } = await ingest.getIndexStatus(codebaseDir);
+      const missesPath = join(process.env.TEA_RAGS_DATA_DIR!, "snapshots", `${collectionName}.recipe-misses.jsonl`);
+      await fs.writeFile(missesPath, "");
+
+      await ingest.clearIndex(codebaseDir);
+
+      await expect(fs.access(missesPath)).rejects.toThrow();
+    });
   });
 
   describe("codegraphResolve — byLanguage breakdown", () => {

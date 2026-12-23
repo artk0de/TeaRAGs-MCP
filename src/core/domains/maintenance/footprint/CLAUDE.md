@@ -10,13 +10,14 @@
   (`ArtifactAddressing`, `artifact.ts`). Qdrant points and the codegraph DuckDB
   file are `"physical"` (the versioned `_vN`, so one exists PER GENERATION); the
   file-hash snapshot, the stats cache, the quarantine store, the skip record,
-  the indexing lock and the residual verdict store are `"logical"` (the stable
-  alias, one per collection, surviving a version bump). A new artifact picks its
-  side in that field, not by convention. Why: getting it wrong diverges silently
-  rather than erroring — the measured case is the shadow-DuckDB defect (bd
-  6goqa), told in full by `../../ingest/operations/CLAUDE.md` — and the field is
-  what lets `CollectionFootprintPurger` sweep every generation without
-  re-encoding the split as a list of artifact ids somewhere else.
+  the indexing lock, the residual verdict store and the `find_recipe` miss log
+  are `"logical"` (the stable alias, one per collection, surviving a version
+  bump). A new artifact picks its side in that field, not by convention. Why:
+  getting it wrong diverges silently rather than erroring — the measured case is
+  the shadow-DuckDB defect (bd 6goqa), told in full by
+  `../../ingest/operations/CLAUDE.md` — and the field is what lets
+  `CollectionFootprintPurger` sweep every generation without re-encoding the
+  split as a list of artifact ids somewhere else.
 
 ## Mechanics
 
@@ -46,9 +47,9 @@
   run can address the clone — the worktree seed rides its pending debt there
   (`../worktree/CLAUDE.md`); it needs no compensation of its own, since it lives
   on the collection this artifact's `remove` deletes. Every other artifact in
-  the factory array clones by file/store copy, except the indexing lock, which
-  copies nothing. A cold `cp -r` of the collection directory was rejected: the
-  embedded Qdrant daemon is refcounted and shared across sessions
+  the factory array clones by file/store copy, except the artifacts whose
+  `clone` is a documented no-op. A cold `cp -r` of the collection directory was
+  rejected: the embedded Qdrant daemon is refcounted and shared across sessions
   (`adapters/qdrant/embedded/daemon.ts`) and does not hot-rescan its storage
   dir, so picking up a copied collection needs a daemon restart that tears down
   every parallel worktree session — and copying mmap'd segments mid-write is

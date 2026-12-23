@@ -2,7 +2,8 @@
  * `tea-rags recipes validate <path>` — checks recipe files by the indexer's own
  * rules before they are indexed (bd tea-rags-mcp-hyp8y). Reads files only: no
  * index, Qdrant, embedding server or config, so it works on an unconfigured
- * machine and on a draft outside any project.
+ * machine and on a draft outside any project. `recipes misses` lives in
+ * `recipes-misses.ts`.
  */
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -12,6 +13,7 @@ import type { Argv, CommandModule } from "yargs";
 
 import { unmatchedRecipePathsIn, validateRecipeSource, type RecipeValidationResult } from "../../core/api/index.js";
 import { createColorizer } from "../infra/color.js";
+import { runRecipesMisses } from "./recipes-misses.js";
 
 interface RecipesValidateArgs {
   /** A recipe file, or a directory holding `recipes/` directories. */
@@ -116,7 +118,7 @@ export function runRecipesValidate(args: RecipesValidateArgs): void {
 
 export const recipesCommand: CommandModule = {
   command: "recipes",
-  describe: "Check a project's recipe files",
+  describe: "Check a project's recipe files and list the lookups they left without a sure rule",
   builder: (yargs: Argv): Argv =>
     yargs
       .command(
@@ -128,6 +130,19 @@ export const recipesCommand: CommandModule = {
             .option("json", { type: "boolean", describe: "Print the results as JSON" }),
         (argv) => {
           runRecipesValidate(argv);
+        },
+      )
+      .command(
+        "misses",
+        "List the find_recipe lookups the project had no sure rule for, newest first",
+        (y) =>
+          y
+            .option("project", { type: "string", describe: "Project alias" })
+            .option("path", { type: "string", describe: "Project directory (default: the current one)" })
+            .option("limit", { type: "number", describe: "Entries to print (default: all)" })
+            .option("json", { type: "boolean", describe: "Print the entries as JSON" }),
+        (argv) => {
+          runRecipesMisses(argv);
         },
       )
       .demandCommand(1, "Please specify a recipes subcommand."),

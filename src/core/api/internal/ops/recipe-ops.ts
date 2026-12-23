@@ -8,14 +8,15 @@
  */
 
 import { readFile, stat } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import { queryEmbeddingProvider, READ_PATH_EMBEDDING_RECOVERY_WAIT_MS } from "../../../adapters/embeddings/base.js";
+import type { RecipeMissStore } from "../../../adapters/filesystem/recipe-miss-store.js";
 import type { StatsCache } from "../../../adapters/filesystem/stats-cache.js";
 import type { QdrantPointReader, QdrantSearchReader } from "../../../adapters/qdrant/ports.js";
 import { ALL_COLLECTIONS_SELECTOR, type FederatedSearchTarget } from "../../../contracts/types/federated-search.js";
 import { MAIN_COLLECTION_NAME, type CollectionDeclaration } from "../../../contracts/types/project-config.js";
-import type { RecipeMode, RecipePayload } from "../../../contracts/types/recipe.js";
+import type { RecipeMiss, RecipeMode, RecipePayload } from "../../../contracts/types/recipe.js";
 import type { ProjectGroupLookup, RegistryLookup } from "../../../contracts/types/registry.js";
 import {
   CollectionNotFoundError,
@@ -38,13 +39,13 @@ import type { CollectionEmbeddingsResolver } from "../collection-embeddings.js";
 import {
   childrenOfParent,
   projectAliasOf,
-  resolveCollectionFamily,
-  resolveWorkingTree,
+  requireCollectionFamily,
   type CollectionFamily,
   type IndexExistenceCheck,
 } from "../collection-resolver.js";
 import { readPayloadRecipes } from "../infra/payload-recipe-reader.js";
 import { resolveSearchTargets } from "../search-target-resolver.js";
+import { recipeMissOwnerOf } from "./recipe-miss-ops.js";
 
 const DEFAULT_RECIPE_LIMIT = 3;
 /**
@@ -70,6 +71,8 @@ export interface RecipeOpsDeps {
   /** The provider each collection was embedded with, so an intent meets vectors of its own model. */
   embeddings: CollectionEmbeddingsResolver;
   statsCache: Pick<StatsCache, "load">;
+  /** Keeps the lookups without a sure rule on this machine; absent → none is kept. */
+  misses?: Pick<RecipeMissStore, "record">;
 }
 
 /** One collection's recipes, before the area filter. */
@@ -126,8 +129,19 @@ export class RecipeOps {
       if (covering.length > 0) return "otherMode";
       return reached.some((recipes) => recipes.length > 0) ? "outOfArea" : "belowThreshold";
     };
+    const match = best.length > 0 ? "possible" : "none";
+    if (intent) {
+      this.recordMiss(family, {
+        intent,
+        relativePath: treeRelativePathOf(family.root, request.relativePath),
+        mode,
+        match,
+        recordedAt: new Date().toISOString(),
+        firstRecipe: recipes[0]?.relativePath,
+      });
+    }
     return {
-      match: best.length > 0 ? "possible" : "none",
+      match,
       recipes,
       ...(best.length === 0 ? { reason: noRecipeReason() } : {}),
       ...withheld,
@@ -138,6 +152,16 @@ export class RecipeOps {
     };
   }
 
+  /** Keeps the lookup for the project of the tree; the answer never depends on whether that worked. */
+  private recordMiss({ parent }: CollectionFamily, miss: RecipeMiss): void {
+    const { misses, registry } = this.deps;
+    try {
+      misses?.record(recipeMissOwnerOf(registry, parent).collectionName, miss);
+    } catch {
+      // A hint for later, not worth a failed lookup.
+    }
+  }
+
   /** The project whose recipes the request reads, at the addressed tree; refusals are the other read tools' own. */
   private familyOf({ project, path, collection }: FindRecipeRequest): CollectionFamily {
     const { registry } = this.deps;
@@ -145,11 +169,7 @@ export class RecipeOps {
     const [rawName] = project === undefined && path === undefined ? [collection].flat() : [];
     const parentName = rawName === undefined ? undefined : registry.get(rawName)?.parent;
     const parentPath = parentName === undefined ? undefined : registry.get(parentName)?.path;
-    const address = { project, path: path ?? parentPath };
-    const { baseIndex } = resolveWorkingTree(registry, address);
-    const family = resolveCollectionFamily(registry, address);
-    if (!family) throw new CollectionNotFoundError(baseIndex.collectionName);
-    return family;
+    return requireCollectionFamily(registry, { project, path: path ?? parentPath });
   }
 
   /** The recipes collections to read, each indexed: the named ones, else every enabled one the project has. */
@@ -265,6 +285,13 @@ async function changeModeOf(root: string, relativePath: string | undefined): Pro
   const target = await stat(resolve(root, relativePath)).catch(() => undefined);
   if (target) return target.isDirectory() ? undefined : "edit";
   return namesDirectory(relativePath) ? undefined : "create";
+}
+
+/** The path from the tree's root; undefined for one outside the tree, which would name a place on this machine. */
+function treeRelativePathOf(root: string, path: string | undefined): string | undefined {
+  if (path === undefined) return undefined;
+  const rel = relative(root, resolve(root, path));
+  return rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel) ? undefined : rel || ".";
 }
 
 function carriesTag(tag: string | undefined): (candidate: RecipeCandidate) => boolean {
