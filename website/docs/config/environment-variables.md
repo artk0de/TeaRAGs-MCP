@@ -40,6 +40,7 @@ settings follow the environment in every mode.
 | `QDRANT_API_KEY`               | API key for Qdrant authentication                                                                                                                                                                               | -                            |
 | `QDRANT_EMBEDDED_STORAGE_PATH` | Override embedded Qdrant storage location                                                                                                                                                                       | `~/.tea-rags/qdrant/storage` |
 | `QDRANT_TURBO_QUANT`           | Enable Qdrant 1.18 TurboQuant 8x dense quantization (rescored at search time, ~baseline recall). Applied to new and existing collections at startup — no reindex.                                                | `true`                       |
+| `QDRANT_QUANTIZATION_SCALAR`   | Enable Qdrant scalar quantization of dense vectors | `false` |
 | `QDRANT_MAX_RESIDENT_MEMORY_PERCENT` | Reject memory-consuming writes when resident RAM exceeds N% (1-100). Strict-mode OOM guard applied to new and existing collections at startup — no reindex. Unset = off.                                    | unset                        |
 | `QDRANT_SEARCH_MAX_BATCHSIZE`  | Cap batch-search query size (strict mode). Unset = no cap.                                                                                                                                                      | unset                        |
 | `QDRANT_LOW_MEMORY`            | Force the embedded daemon to keep storage on disk to minimize RAM (slower, OOM-safe). Takes effect on the next daemon start.                                                                                     | `false`                      |
@@ -67,6 +68,7 @@ settings follow the environment in every mode.
 | `EMBEDDING_AUTO_PULL`    | Ollama only: pull the configured model over `/api/pull` at startup when the server reports it missing. `false` restores the manual `ollama pull` | `true` |
 | `OLLAMA_LEGACY_API`      | Use legacy single-request Ollama API                     | `false`                        |
 | `OLLAMA_NUM_GPU`         | Ollama GPU count (`0` = CPU only)                        | `999`                          |
+| `OLLAMA_QUANTIZATION`    | Ollama only: run a quantized copy of the embedding model, created on the server: `off`, `q8_0`, `q5_K_M`, `q4_K_M` or `turbo` (= `q4_K_M`) | `off` |
 
 ## Ingest
 
@@ -108,6 +110,7 @@ recorded value wins in a live run, the environment wins in a rebuild
 | `TRAJECTORY_GIT_LOG_MAX_AGE_MONTHS`    | Git log depth for file-level signals (months)        | `12`     |
 | `TRAJECTORY_GIT_LOG_TIMEOUT_MS`        | Timeout for `git log --numstat` (ms)                 | `60000`  |
 | `TRAJECTORY_GIT_CHUNK_CONCURRENCY`     | Parallel files for chunk-level churn analysis        | `10`     |
+| `TRAJECTORY_GIT_BLAME_POOL_SIZE` | Parallel `git blame` processes of the file phase | CPU-dependent |
 | `TRAJECTORY_GIT_CHUNK_MAX_AGE_MONTHS`  | Git log depth for chunk-level churn (months)         | `6`      |
 | `TRAJECTORY_GIT_CHUNK_TIMEOUT_MS`      | Timeout for chunk churn CLI pathspec (ms)            | `120000` |
 | `TRAJECTORY_GIT_CHUNK_MAX_FILE_LINES`  | Skip chunk churn for files > N lines                 | `5000`   |
@@ -146,6 +149,7 @@ project and replayed on later runs. See
 | `CODEGRAPH_ENABLED`                 | Enable codegraph family (graph signals + `get_callers`/`get_callees`/`find_cycles` tools) | `true`     |
 | `CODEGRAPH_DB_PATH`                 | Override graph-DB root dir (per-project `.duckdb` files live under it)        | data dir   |
 | `CODEGRAPH_DB_MEMORY_LIMIT`         | Per-project DuckDB RAM ceiling before spilling to temp dir                    | `2GB`      |
+| `CODEGRAPH_DB_MEMORY_LIMIT_MAX` | Ceiling the codegraph daemon may raise that limit to during a bulk write; a value below `CODEGRAPH_DB_MEMORY_LIMIT` is clamped to it | `4GB` |
 | `CODEGRAPH_DB_THREADS`              | DuckDB worker threads per project                                            | `2`        |
 | `CODEGRAPH_CUSTOM_EXCLUDE`          | Comma-separated `.gitignore`-shaped patterns to exclude from the graph        | _(empty)_  |
 | `CODEGRAPH_AMBIGUOUS_RESOLVE_MODE`  | Short-name call resolution: `strict` (drop ambiguous) or `first` (pick first) | `strict`   |
@@ -236,6 +240,8 @@ bounds are used and where the settled values are reported.
 | `EMBEDDING_TUNE_FAILOVER_CONSECUTIVE_FAILURES` | Ollama (needs `EMBEDDING_FALLBACK_URL`): consecutive failed embed calls on the primary (transport error, timeout, 5xx, malformed response; never a 4xx input error) before switching to the fallback while the primary still answers its health check. The 60s recovery cooldown and background probe decide the way back. `0` disables. llama-server: consecutive failures after which one endpoint is taken out (a refused connection takes it out at once); a 30s `/health` probe re-admits it | `3` |
 | `EMBEDDING_TUNE_UNAVAILABLE_RETRY_MAX_WAIT_MS` | Ollama and llama-server: how long to keep retrying, with backoff, while no endpoint is reachable before the index aborts. `0` aborts on the first connection failure | `240000` |
 | `EMBEDDING_TUNE_UNAVAILABLE_RETRY_BASE_DELAY_MS` | First backoff step of that wait (ms); exponential, capped at 30s | `2000` |
+| `EMBEDDING_TUNE_HEALTH_CHECK_RETRY_ATTEMPTS` | Attempts of the embedding health probe that runs before indexing | `3` |
+| `EMBEDDING_TUNE_HEALTH_CHECK_RETRY_DELAY_MS` | Pause between those attempts (ms) | `250` |
 
 ### Ingest Tune
 
@@ -244,6 +250,8 @@ bounds are used and where the settled values are reported.
 | `INGEST_TUNE_CHUNKER_POOL_SIZE` | Worker threads for parallel AST parsing | `4`     |
 | `INGEST_TUNE_FILE_CONCURRENCY`  | Parallel file read + chunk dispatch     | `50`    |
 | `INGEST_TUNE_IO_CONCURRENCY`    | Max parallel file I/O during cache sync | `50`    |
+| `INGEST_TUNE_ENRICHMENT_POOL_SIZE` | Worker threads for enrichment (git, codegraph) | `4` |
+| `INGEST_TUNE_ENRICHMENT_FILES_PER_THREAD` | Files a run needs per codegraph extraction thread before another one starts | `400` |
 
 ## Data Directories
 
@@ -252,6 +260,8 @@ The server stores data in `$TEA_RAGS_DATA_DIR` (default `~/.tea-rags/`).
 | Variable            | Description                                       | Default        |
 | ------------------- | ------------------------------------------------- | -------------- |
 | `TEA_RAGS_DATA_DIR` | Root directory for all per-machine tea-rags state | `~/.tea-rags/` |
+| `TEA_RAGS_GENERATED_PATTERNS` | Comma-separated `.gitignore`-shaped globs of generated files, added to the built-in set | _(empty)_ |
+| `TEA_RAGS_MINIFIED_LINE_THRESHOLD` | Line length from which a file counts as minified; a positive integer | `50000` |
 
 Layout under the data directory:
 

@@ -11,8 +11,6 @@ import type {
 import type { TrackedEnvNames } from "../../../../contracts/types/tracked-env-names.js";
 import { fileContentHash } from "../../../../primitives/ids/index.js";
 
-/** Names one tracked-text lookup asks for. Past it a name reads as accounted for: never broken unasked. */
-const TRACKED_LOOKUP_LIMIT = 2000;
 /** Distinct names a family needs before an unknown sibling is called broken. */
 const FAMILY_MIN_NAMES = 2;
 
@@ -117,10 +115,7 @@ export async function judgeEnvVariableNames(
   trackedEnvNames: TrackedEnvNames | undefined,
   projectRoot: string,
 ): Promise<EnvVariableVerdicts> {
-  const candidates = [...new Set(citedNames)]
-    .filter((name) => inventory.isUnreadFamilyMember(name))
-    .sort()
-    .slice(0, TRACKED_LOOKUP_LIMIT);
+  const candidates = [...new Set(citedNames)].filter((name) => inventory.isUnreadFamilyMember(name)).sort();
   if (trackedEnvNames === undefined || candidates.length === 0) return new EnvVariableVerdicts(inventory, new Set());
   try {
     const accounted = await trackedEnvNames.accountedFor(projectRoot, candidates);

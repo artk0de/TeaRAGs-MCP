@@ -43,6 +43,12 @@ describe("gitTrackedEnvNames", () => {
     ).toEqual(["POOL_CI", "POOL_SIZE", "POOL_TESTED", "POOL_TTL"]);
   });
 
+  it("answers for thousands of names in one call", async () => {
+    const names = Array.from({ length: 2000 }, (_, at) => `POOL_SECTION_${at}_LONG_ENOUGH_TO_FILL_A_PATTERN`);
+    track({ "a.ts": `x("${names[0]}", "${names[1999]}")` });
+    expect(await accounted(...names)).toEqual([names[0], names[1999]].sort());
+  });
+
   it("does not let a tracked record export keep a name alive", async () => {
     track({ ".beads/issues.jsonl": '{"title":"POOL_GONE is documented but dead"}' });
     expect(await accounted("POOL_GONE")).toEqual([]);

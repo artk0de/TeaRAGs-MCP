@@ -110,6 +110,8 @@ Known limits:
   stale.
 - A variable of another program that shares a family with yours can read as
   stale.
+- A mention in any live doc counts as documentation, agent files such as
+  `CLAUDE.md` included.
 
 ## Doc drift
 
