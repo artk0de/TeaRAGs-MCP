@@ -16,6 +16,7 @@ import {
   formatCollectionIndexOutcomeLine,
   formatOrphanCollectionLine,
   formatRejectedRecipeFileLines,
+  formatUnmatchedRecipePathLines,
 } from "../../public/project-format.js";
 import { formatEnrichmentStatus } from "../formatters/enrichment.js";
 import type { RegisterToolFn } from "../middleware/error-handler.js";
@@ -154,6 +155,7 @@ export function registerIndexTools(server: McpServer, deps: { app: App; register
           // A child's kept identity, with its scoped remedy (bd tea-rags-mcp-bp46g.2).
           ...formatCollectionIdentityDriftLines(c.collection, c.envDrift, { project, path }),
           ...formatRejectedRecipeFileLines(c.collection, c.rejectedRecipeFiles),
+          ...formatUnmatchedRecipePathLines(c.collection, c.unmatchedRecipePaths),
         ]),
         ...(stats.orphanCollections ?? []).map((name) => formatOrphanCollectionLine(name, project ?? path)),
       ];

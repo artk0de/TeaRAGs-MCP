@@ -24,8 +24,10 @@ does not tell:
   change);
 - a sequence of steps that is easy to leave half done.
 
-Keep one situation per file. Recipes live under a `recipes/` directory, either at
-the repository root or next to the code they govern.
+Keep one situation per file. All recipes live in one directory, `recipes/` at the
+project root, not next to the code they govern. Inside it the layout is yours: by
+domain (`recipes/ingest/pipeline/batching.md`), by kind of rule, nested to any
+depth. A subdirectory has no meaning for the tool.
 
 ## File format
 
@@ -91,13 +93,13 @@ line. The body is not embedded. It is read from the file when needed.
 Every recipe covers part of the tree:
 
 - with `paths`, the area is those globs;
-- without `paths`, it is the subtree of the directory that holds the nearest
-  `recipes/` directory.
+- without `paths`, it is the whole project.
 
-| Recipe file                             | Area                   |
-| --------------------------------------- | ---------------------- |
-| `src/core/adapters/recipes/retry.md`    | `src/core/adapters/**` |
-| `recipes/commit-message.md`             | the whole project      |
+Where the recipe file lies never decides what it applies to.
+
+A glob in `paths` that names no file of the project is reported as a warning by
+`tea-rags recipes validate` and by the index run. The recipe is still indexed:
+the rule may be written before the code it governs.
 
 The area is a filter, not a ranking boost. When the agent names the file it is
 about to change, a recipe whose area does not cover it is not a candidate,
@@ -132,7 +134,7 @@ Check a file or a whole directory before indexing:
 
 ```bash
 tea-rags recipes validate recipes/retry.md
-tea-rags recipes validate src/core/adapters/recipes
+tea-rags recipes validate recipes/ingest
 ```
 
 It runs the indexer's own validator and needs no index, Qdrant, embedding server
@@ -143,12 +145,14 @@ or config, so it also checks a draft outside any project.
   itself named `recipes` or inside one), skipping `node_modules` and dot
   directories. It does not read the collection's `include` globs.
 - A valid file prints `ok <path>` with the area and tags the indexer will store.
-  The area is derived from the path relative to the git root, or to the current
-  directory outside a repository; a file outside both gets the whole project.
+- A `paths` glob that names no file prints a `warning:` line under it and does
+  not change the exit code. The globs are read against the file's git repository,
+  or against the current project for a draft outside any repository.
 - An invalid file prints `<path>: <field>: <reason>`. A summary line counts both.
 - Exit code `0` when everything is valid; `1` when a file is invalid, the path
   does not exist or a directory holds no recipe.
-- `--json` prints `{ valid, results: [{ path, ok, field?, reason?, recipe? }] }`.
+- `--json` prints `{ valid, results: [{ path, ok, field?, reason?, recipe?,
+  unmatchedPaths? }] }`.
 
 Every markdown file matched by the collection is parsed as a recipe, so a
 `README.md` inside `recipes/` is rejected like any other file without `when` and
@@ -166,12 +170,13 @@ collections:
     type: recipes
 ```
 
-- `include` defaults to `**/recipes/**/*.md` for this type. Set it to narrow or
-  move the set of files.
+- `include` defaults to `recipes/**/*.md` for this type, anchored at the project
+  root. Set it to keep the recipes elsewhere.
 - Codegraph is off for a recipes collection.
 - `main` cannot have this type: `type: recipes` under `main` is a configuration
   error.
-- A project may declare several of them, for example one per team or per package.
+- A project may declare several of them, for example one per team or per
+  package (`include: [packages/billing/recipes/**/*.md]`).
 
 Then index:
 
@@ -180,7 +185,7 @@ tea-rags index-codebase --project <alias>
 ```
 
 `tea-rags collections suggest <alias>` proposes a recipes collection when the
-project has a `recipes/` directory.
+project has a `recipes/` directory at its root.
 
 ### Recipes and general search
 
@@ -233,7 +238,7 @@ The agent calls it before writing code for a task the project may have rules for
   "match": "confident",
   "recipes": [
     {
-      "relativePath": "src/core/adapters/recipes/retry.md",
+      "relativePath": "recipes/http/retry.md",
       "collection": "recipes",
       "what": "Wrap outbound calls in withRetry from primitives/retry, never a hand-written loop",
       "strength": "must",

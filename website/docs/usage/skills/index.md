@@ -174,7 +174,7 @@ Before it picks a template, the skill calls
 the canonical helper and a proven example, drafts the frontmatter reusing the
 collection's tags, validates it with `tea-rags recipes validate`, runs
 `find_recipe` on each `when` line so that an existing recipe is revised instead
-of duplicated, places the file in the right `recipes/` directory and indexes it.
+of duplicated, places the file under the project's `recipes/` directory and indexes it.
 A project without a recipes collection gets one declared through the
 `tea-rags:collections` skill.
 

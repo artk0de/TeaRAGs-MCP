@@ -34,6 +34,7 @@ import {
   collectionRoutingFingerprint,
   compileCollectionRoute,
 } from "../../../primitives/paths/index.js";
+import type { UnmatchedRecipePath } from "../../../types.js";
 import type {
   CollectionIndexOutcome,
   EnrichmentProgressCallback,
@@ -110,6 +111,11 @@ export interface ProjectCollectionsIndexOpsDeps {
     },
     run?: { mode?: ProjectEnvMode },
   ) => EmbeddingIdentityDrift[];
+  /**
+   * `paths` globs of an indexed recipes collection that name no project file (bd
+   * tea-rags-mcp-hyp8y); undefined when none. Omitted → no outcome carries them.
+   */
+  unmatchedRecipePathsOf?: (root: string, collectionName: string) => Promise<UnmatchedRecipePath[] | undefined>;
 }
 
 interface ProjectRunScan {
@@ -402,7 +408,15 @@ export class ProjectCollectionsIndexOps {
         enrichmentProgress,
       );
       const outcome = this.outcomeOf(declaration.name, targetCollection, stats);
-      return { outcome: envDrift ? { ...outcome, envDrift } : outcome, stats };
+      const unmatchedRecipePaths = await this.unmatchedRecipePathsOf(parent.path, declaration, targetCollection);
+      return {
+        outcome: {
+          ...outcome,
+          ...(envDrift ? { envDrift } : {}),
+          ...(unmatchedRecipePaths ? { unmatchedRecipePaths } : {}),
+        },
+        stats,
+      };
     } catch (error) {
       const typed = error instanceof TeaRagsError ? error : new UnknownError(error);
       return {
@@ -414,6 +428,21 @@ export class ProjectCollectionsIndexOps {
           error: { code: typed.code, message: typed.message },
         },
       };
+    }
+  }
+
+  /** A warning read after the run, so a failure to read it leaves the finished run as it is. */
+  private async unmatchedRecipePathsOf(
+    root: string,
+    { type }: CollectionDeclaration,
+    collectionName: string,
+  ): Promise<UnmatchedRecipePath[] | undefined> {
+    if (type !== "recipes") return undefined;
+    try {
+      return await this.deps.unmatchedRecipePathsOf?.(root, collectionName);
+    } catch (error) {
+      console.error(`[Collections] Failed to check the recipe paths of ${collectionName}:`, error);
+      return undefined;
     }
   }
 }

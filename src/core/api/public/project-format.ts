@@ -11,7 +11,7 @@ import {
   type EmbeddingIdentityDrift,
 } from "../../contracts/types/project-config.js";
 import type { CollectionEntry } from "../../contracts/types/registry.js";
-import type { RejectedRecipeFile } from "../../types.js";
+import type { RejectedRecipeFile, UnmatchedRecipePath } from "../../types.js";
 import type { CollectionIndexOutcome } from "./dto/ingest.js";
 
 export { formatIndexHolesLine } from "../../contracts/index-holes.js";
@@ -44,8 +44,8 @@ export function formatCollectionIdentityDriftLines(
   return (drift ?? []).map((d) => `${collection}: ${formatEmbeddingIdentityDriftLine(d, { ...target, collection })}`);
 }
 
-/** Rejected recipe files printed per collection; the rest are counted. */
-const REJECTED_RECIPE_LINES_MAX = 20;
+/** Recipe files printed per collection and per kind of report; the rest are counted. */
+const RECIPE_LINES_MAX = 20;
 
 /**
  * One line per recipe file a collection rejected, with the field and reason (bd
@@ -57,10 +57,22 @@ export function formatRejectedRecipeFileLines(
   rejectedRecipeFiles: readonly RejectedRecipeFile[] = [],
 ): string[] {
   const lines = rejectedRecipeFiles
-    .slice(0, REJECTED_RECIPE_LINES_MAX)
+    .slice(0, RECIPE_LINES_MAX)
     .map(({ path, field, reason }) => `${collection}: rejected ${path} — ${field} ${reason}`);
   const more = rejectedRecipeFiles.length - lines.length;
   return more > 0 ? [...lines, `${collection}: +${more} more rejected`] : lines;
+}
+
+/** One line per `paths` glob of a collection's recipes that names no project file (bd tea-rags-mcp-hyp8y). */
+export function formatUnmatchedRecipePathLines(
+  collection: string,
+  unmatchedRecipePaths: readonly UnmatchedRecipePath[] = [],
+): string[] {
+  const lines = unmatchedRecipePaths
+    .slice(0, RECIPE_LINES_MAX)
+    .map(({ path, glob }) => `${collection}: warning ${path} — paths glob "${glob}" matches no file`);
+  const more = unmatchedRecipePaths.length - lines.length;
+  return more > 0 ? [...lines, `${collection}: +${more} more warnings`] : lines;
 }
 
 /** A registered sub-collection the project no longer declares: reported, never indexed or deleted. */

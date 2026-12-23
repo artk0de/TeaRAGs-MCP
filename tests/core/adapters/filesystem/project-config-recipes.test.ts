@@ -17,7 +17,7 @@ import { COLLECTION_CONTENT_TYPES } from "../../../../src/core/contracts/types/p
 
 const ROOT = "/virtual/project";
 const PATH = join(ROOT, PROJECT_CONFIG_DIR_NAME, "collections.yml");
-const RECIPES_INCLUDE = ["**/recipes/**/*.md"];
+const RECIPES_INCLUDE = ["recipes/**/*.md"];
 const OTHER_TYPES = COLLECTION_CONTENT_TYPES.filter((type) => type !== "recipes");
 
 function virtualProject(initial: string | null = null) {
@@ -65,7 +65,7 @@ describe("CollectionsYamlEditor#add — include omitted", () => {
 
     editor.add({ name: "rules", description: "Project rules", type: "recipes" });
 
-    expect(file.text).toContain("**/recipes/**/*.md");
+    expect(file.text).toContain("- recipes/**/*.md");
     expect(dir.readCollections().collections[0].include).toEqual(RECIPES_INCLUDE);
   });
 

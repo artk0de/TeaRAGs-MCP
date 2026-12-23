@@ -124,6 +124,7 @@ import {
   StatsContractDriftMonitor,
   TracePathOps,
   TrajectoryVersionDriftMonitor,
+  unmatchedRecipePathsIn,
   WorkerPoolEnrichmentExecutor,
   WORKING_TREE_GRAPH_BUILD_TIMEOUT_MS,
   WorkingTreeChangeClock,
@@ -1789,6 +1790,13 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
       ingestForMain: async (path, runOptions) => projectIngestFactory.forPath(path, runOptions),
       ingestForCollection: async (child, runOptions) => projectIngestFactory.forCollection(child, runOptions),
       identityDriftForCollection: childIdentityDrift,
+      unmatchedRecipePathsOf: async (root, collectionName) => {
+        const recipes = await readPayloadRecipes(infra.qdrant, collectionName);
+        return unmatchedRecipePathsIn(
+          root,
+          recipes.map(({ relativePath, recipe }) => ({ relativePath, paths: recipe.paths })),
+        );
+      },
     }),
     projectCollectionsStatusOps: new ProjectCollectionsStatusOps({
       registry: collectionRegistry,

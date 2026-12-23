@@ -62,8 +62,8 @@ paths:
 - `triggers` literals ≥ 3 chars, taken from real code; `check` only with
   `triggers`. No honest literal → drop both.
 - `strength: must` = breaking it is a defect; else `should` (default).
-- `paths` only when area ≠ the directory that will hold `recipes/` (Step 5);
-  else drop the key.
+- `paths` = the files the rule governs, always written; rule for the whole
+  project → drop the key. The file's own location never sets the area.
 - Tags: reuse Step 1 tags, new one only for a new concept.
 - File ≤ 150 lines, ≤ 9000 chars. English (default model is English-only).
 
@@ -71,6 +71,8 @@ paths:
 
 `tea-rags recipes validate <draft path>` → exit 0. Exit 1 prints field + reason
 → fix that field, run again. Never judge the format by eye.
+`warning: paths: "<glob>" matches no file` → mistyped or moved: fix it; code not
+written yet: keep it, say so.
 
 ## Step 4 — Overlap
 
@@ -83,13 +85,15 @@ twin may sit in another area):
 | `possible`                                  | compare its `what`: same rule → as `confident`; else keep the draft                                |
 | the recipe being revised                    | expected                                                                                           |
 | `none`                                      | keep; `tags` in the answer → prefer them over a new synonym, tags changed → Step 3 again           |
-| `reason: noRecipeCollections` / tool absent | read `what` of files already under `**/recipes/` by hand; same rule → revise it                    |
+| `reason: noRecipeCollections` / tool absent | read `what` of files already under `recipes/` by hand; same rule → revise it                       |
 
 ## Step 5 — Place, index
 
-1. Move the validated draft to `<area dir>/recipes/<slug>.md` — the nearest
-   directory covering all its code; whole project → root `recipes/`. Revised →
-   its old path.
+1. Move the validated draft to `recipes/<topic>/<slug>.md` — the ONE `recipes/`
+   directory at the project root, never beside the code. Topic = an existing
+   subdirectory that fits (`ls recipes`), else a new one named by domain.
+   Collection declared with another `include` → the directory that names.
+   Revised → its old path.
 2. No collection of type `recipes` (`tea-rags collections list <alias> --json`)
    → `tea-rags:collections` declares it and indexes; done, skip 3.
 3. Incremental index: `index_codebase(project=<alias>)`, no `--force`. Subagent

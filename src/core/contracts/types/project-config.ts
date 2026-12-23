@@ -30,7 +30,7 @@ export const COLLECTION_CONTENT_TYPES: readonly CollectionContentType[] = [
 ];
 
 /** `include` of a `recipes` declaration that writes none; every other type must write one. */
-export const DEFAULT_RECIPES_INCLUDE: readonly string[] = ["**/recipes/**/*.md"];
+export const DEFAULT_RECIPES_INCLUDE: readonly string[] = ["recipes/**/*.md"];
 
 /** Reserved name of the project's own collection: the admitted set minus every sub-collection. */
 export const MAIN_COLLECTION_NAME = "main";

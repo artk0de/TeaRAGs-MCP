@@ -13,13 +13,13 @@ const guides = Array.from({ length: 10 }, (_, i) => `docs/guide-${i}.md`);
 
 describe("suggestCollections — recipes", () => {
   it("proposes one for a recipes directory holding markdown", () => {
-    const [proposal, ...rest] = suggestCollections(files("packages/api/recipes/retry.md", "src/a.ts"), []);
+    const [proposal, ...rest] = suggestCollections(files("recipes/api/retry.md", "src/a.ts"), []);
 
     expect(rest).toEqual([]);
     expect(proposal).toMatchObject({
       name: "recipes",
       type: "recipes",
-      include: ["**/recipes/**/*.md"],
+      include: ["recipes/**/*.md"],
       exclude: [],
       files: 1,
       model: "ibm-granite/granite-embedding-english-r2",
@@ -31,8 +31,12 @@ describe("suggestCollections — recipes", () => {
     expect(suggestCollections(files("src/recipes/soup.ts"), [])).toEqual([]);
   });
 
+  it("proposes none for a recipes directory below the root", () => {
+    expect(suggestCollections(files("packages/api/recipes/retry.md"), [])).toEqual([]);
+  });
+
   it("counts a recipe file for the recipes proposal only", () => {
-    const proposals = suggestCollections(files(...guides, "docs/recipes/retry.md"), []);
+    const proposals = suggestCollections(files(...guides, "recipes/retry.md"), []);
 
     expect(proposals.map(({ name, files: routed }) => [name, routed])).toEqual([
       ["docs", 10],

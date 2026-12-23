@@ -16,7 +16,7 @@ import type {
   CollectionsConfig,
 } from "../../../../../src/core/contracts/types/project-config.js";
 import type { CollectionEntry } from "../../../../../src/core/contracts/types/registry.js";
-import type { RejectedRecipeFile } from "../../../../../src/core/types.js";
+import type { RejectedRecipeFile, UnmatchedRecipePath } from "../../../../../src/core/types.js";
 
 const ROOT = "/tmp/tea-rags-fake-project-hyp8y16";
 const MAIN = "code_fakehyp8";
@@ -80,6 +80,41 @@ describe("rejected recipe files per collection", () => {
       ["recipes", rejected],
     ]);
     expect(collections?.[1]).not.toHaveProperty("rejectedRecipeFiles");
+  });
+
+  it("the index result carries the paths globs naming no file, read after a recipes run only", async () => {
+    const unmatched: UnmatchedRecipePath[] = [{ path: "recipes/a.md", glob: "src/gone/**" }];
+    const asked: string[][] = [];
+    const ops = new ProjectCollectionsIndexOps({
+      registry,
+      readCollections: () => config,
+      ingestForMain: async () => runner(),
+      ingestForCollection: async () => runner(),
+      unmatchedRecipePathsOf: async (root, collectionName) => {
+        asked.push([root, collectionName]);
+        return unmatched;
+      },
+    });
+
+    const { collections } = await ops.run(ROOT);
+
+    expect(collections?.map((c) => c.unmatchedRecipePaths)).toEqual([undefined, undefined, unmatched]);
+    expect(asked).toEqual([[ROOT, `${MAIN}__recipes`]]);
+  });
+
+  it("a failed glob check leaves the finished run completed", async () => {
+    const ops = new ProjectCollectionsIndexOps({
+      registry,
+      readCollections: () => config,
+      ingestForMain: async () => runner(),
+      ingestForCollection: async () => runner(),
+      unmatchedRecipePathsOf: async () => Promise.reject(new Error("qdrant is gone")),
+    });
+
+    const { collections } = await ops.run(ROOT);
+
+    expect(collections?.at(-1)).toMatchObject({ collection: "recipes", status: "completed" });
+    expect(collections?.at(-1)).not.toHaveProperty("unmatchedRecipePaths");
   });
 
   it("the project status carries them on the recipes collection's row only", async () => {

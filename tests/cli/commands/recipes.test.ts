@@ -65,7 +65,7 @@ describe("tea-rags recipes validate", () => {
 
     runRecipesValidate({ path: file });
 
-    expect(output()).toContain(`ok ${file}  area: src/core/adapters/**  tags: retry, timeout\n`);
+    expect(output()).toContain(`ok ${file}  area: **  tags: retry, timeout\n`);
     expect(output()).toContain("1 valid, 0 invalid\n");
     expect(process.exitCode).toBeUndefined();
   });
@@ -87,15 +87,6 @@ describe("tea-rags recipes validate", () => {
 
     expect(output()).toContain(`ok ${file}  area: **  tags: retry, timeout\n`);
     expect(process.exitCode).toBeUndefined();
-  });
-
-  it("derives the area from the enclosing git root, not the current directory", () => {
-    mkdirSync(join(base, "repo", ".git"), { recursive: true });
-    const file = write("repo/packages/api/recipes/retry.md", VALID);
-
-    runRecipesValidate({ path: file });
-
-    expect(output()).toContain("area: packages/api/**");
   });
 
   it("validates a draft outside the current directory and any repository as project-wide", () => {
@@ -120,7 +111,7 @@ describe("tea-rags recipes validate", () => {
 
     runRecipesValidate({ path: join(base, "project") });
 
-    expect(output()).toContain(`ok ${root}  area: project/**`);
+    expect(output()).toContain(`ok ${root}  area: **`);
     expect(output()).toContain(`${nested}: what: is required\n`);
     expect(output()).toContain("1 valid, 1 invalid\n");
     expect(process.exitCode).toBe(1);
@@ -179,6 +170,48 @@ describe("tea-rags recipes validate", () => {
       ],
     });
     expect(process.exitCode).toBe(1);
+  });
+
+  describe("a paths glob that names no file", () => {
+    const withPaths = (...globs: string[]): string =>
+      VALID.replace("tags:", `paths:\n${globs.map((glob) => `  - "${glob}"\n`).join("")}tags:`);
+
+    it("warns and still passes the recipe", () => {
+      write("src/a.ts", "");
+      const file = write("recipes/retry.md", withPaths("src/**", "src/gone/**"));
+
+      runRecipesValidate({ path: file });
+
+      expect(output()).toContain(`ok ${file}  area: src/**, src/gone/**`);
+      expect(output()).toContain('  warning: paths: "src/gone/**" matches no file of the project\n');
+      expect(output()).not.toContain('"src/**" matches');
+      expect(output()).toContain("1 valid, 0 invalid\n");
+      expect(process.exitCode).toBeUndefined();
+    });
+
+    it("is judged against the recipe's repository, not the current directory", () => {
+      mkdirSync(join(base, "repo", ".git"), { recursive: true });
+      write("repo/lib/a.ts", "");
+      write("src/a.ts", "");
+      const file = write("repo/recipes/retry.md", withPaths("lib/**", "src/**"));
+
+      runRecipesValidate({ path: file, json: true });
+
+      expect(JSON.parse(output())).toMatchObject({ valid: true, results: [{ unmatchedPaths: ["src/**"] }] });
+    });
+
+    it("is judged against the current project for a draft outside any repository", () => {
+      const project = join(base, "project");
+      mkdirSync(join(project, ".git"), { recursive: true });
+      write("project/src/a.ts", "");
+      mkdirSync(join(project, "sub"));
+      vi.spyOn(process, "cwd").mockReturnValue(join(project, "sub"));
+      const file = write("drafts/recipes/retry.md", withPaths("src/**", "drafts/**"));
+
+      runRecipesValidate({ path: file, json: true });
+
+      expect(JSON.parse(output())).toMatchObject({ results: [{ ok: true, unmatchedPaths: ["drafts/**"] }] });
+    });
   });
 
   it("is registered as `recipes validate <path>`", async () => {

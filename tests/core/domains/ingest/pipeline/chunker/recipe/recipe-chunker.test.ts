@@ -73,7 +73,7 @@ describe("recipes collection — TreeSitterChunker", () => {
         triggers: ["axios"],
         tags: ["rate_limit"],
         strength: "should",
-        paths: ["src/http/**"],
+        paths: ["**"],
       },
     });
   });
@@ -126,7 +126,7 @@ describe("recipes collection — forked chunker worker", () => {
     const { chunks } = await pool.processFile(FILE, RECIPE, "markdown");
 
     expect(chunks.map((c) => c.content)).toEqual([EMBEDDED]);
-    expect(chunks[0].metadata.recipe?.paths).toEqual(["src/http/**"]);
+    expect(chunks[0].metadata.recipe?.paths).toEqual(["**"]);
   });
 
   it("rejects an invalid recipe with a RecipeFormatError naming the field and the reason, then goes on", async () => {

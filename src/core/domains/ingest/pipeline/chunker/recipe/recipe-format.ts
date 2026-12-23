@@ -20,11 +20,10 @@ export interface ParsedRecipe {
 const WHEN_MAX_LINES = 5;
 /** A shorter literal turns up in nearly any diff. */
 const TRIGGER_MIN_LENGTH = 3;
-const RECIPES_DIRECTORY = "recipes";
+const WHOLE_PROJECT = "**";
 
 /** From a fence on the first line up to the nearest line that is a fence again. */
 const FRONTMATTER = /^---[ \t]*\r?\n((?:[\s\S]*?\r?\n)??)---[ \t]*(?:\r?\n|$)/;
-const GLOB_SYNTAX = /[\\*?!()[\]{}]/g;
 
 /** Parses and validates one recipe file; throws `RecipeFormatError` on the first broken rule. */
 export function parseRecipe(source: string, relativePath: string): ParsedRecipe {
@@ -47,7 +46,7 @@ export function parseRecipe(source: string, relativePath: string): ParsedRecipe 
       ...(check !== undefined && { check }),
       tags: readTags(frontmatter),
       strength: readStrength(frontmatter),
-      paths: readPaths(frontmatter, relativePath),
+      paths: readPaths(frontmatter),
     },
     embeddingText: [...when, what].join("\n"),
   };
@@ -202,20 +201,7 @@ function readStrength(frontmatter: RecipeFrontmatter): RecipeStrength {
   return strength;
 }
 
-function readPaths(frontmatter: RecipeFrontmatter, relativePath: string): string[] {
-  return frontmatter.value("paths") === undefined
-    ? [deriveRecipeArea(relativePath)]
-    : frontmatter.nonEmptyList("paths");
-}
-
-/**
- * The subtree of the directory holding the nearest `recipes/` directory. A file
- * under no `recipes/` directory, reachable through a custom `include`, covers
- * the whole project. The directory is a literal path, so its glob syntax
- * (`app/[id]`) is escaped.
- */
-function deriveRecipeArea(relativePath: string): string {
-  const directories = relativePath.split("/").slice(0, -1);
-  const owner = directories.slice(0, Math.max(0, directories.lastIndexOf(RECIPES_DIRECTORY)));
-  return [...owner.map((directory) => directory.replace(GLOB_SYNTAX, "\\$&")), "**"].join("/");
+/** Where the file lies says nothing: a recipe without `paths` covers the whole project. */
+function readPaths(frontmatter: RecipeFrontmatter): string[] {
+  return frontmatter.value("paths") === undefined ? [WHOLE_PROJECT] : frontmatter.nonEmptyList("paths");
 }

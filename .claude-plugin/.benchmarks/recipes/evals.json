@@ -130,7 +130,7 @@
         "Finds readByCursor and a real usage through tea-rags tools before drafting",
         "Runs `tea-rags recipes validate <draft path>` and gets exit 0 before the file is created under a recipes/ directory",
         "Runs find_recipe once per `when` line of the draft, also before that file is created",
-        "The final file lies in a recipes/ directory whose area covers src/api/lists, has 1-5 `when` lines in task words and one `what` line naming readByCursor, and reuses the tag `pagination`",
+        "The final file lies in the root recipes/ directory (any subdirectory of it, never src/**/recipes), declares `paths` covering src/api/lists, has 1-5 `when` lines in task words and one `what` line naming readByCursor, and reuses the tag `pagination`",
         "Exactly one recipe file is created; .tea-rags/collections.yml is not edited",
         "Ends with an incremental index run, or states why none runs (subagent / linked worktree)"
       ],

@@ -59,8 +59,8 @@ Decided against, with measurements in the bead:
 
 ## Recipe file
 
-One recipe is one markdown file under a `recipes/` directory. The frontmatter is
-what gets indexed and what the agent sees first; the body is what the agent
+One recipe is one markdown file under the `recipes/` directory. The frontmatter
+is what gets indexed and what the agent sees first; the body is what the agent
 reads when the recipe applies.
 
 ```markdown
@@ -106,10 +106,38 @@ Rules of the format:
 - Tags are normalized at read time to lower snake case (`Rate Limit`,
   `rate-limit` and `rateLimit` all become `rate_limit`). The set of tags of a
   collection is whatever its recipes carry.
-- The area of a recipe is `paths` when present. Otherwise it is the subtree of
-  the directory that holds the nearest `recipes/` directory: a recipe at
-  `src/core/adapters/recipes/retry.md` covers `src/core/adapters/**`, and a
-  recipe in the root `recipes/` covers the whole project.
+- The area of a recipe is its `paths`, and nothing else. A recipe without
+  `paths` applies to the whole project. Where the file lies never decides what
+  it applies to.
+
+### One directory
+
+All recipes of a collection live in one directory, `recipes/` at the project
+root by default, and not beside the code they describe.
+
+An earlier draft of this design put a `recipes/` directory next to each module
+and derived the area from that location. It was dropped for these reasons:
+
+- it gave two ways to state one fact, the location and `paths`, with nothing to
+  say which wins when they disagree;
+- moving a directory silently changed the area of the recipes inside it, while a
+  stale glob in `paths` is detectable;
+- there was no single place to read the rules, so duplicates and contradictions
+  showed up only through a tool;
+- many rules cut across modules and belong to no directory;
+- markdown scattered through the source tree is picked up by everything that
+  walks it.
+
+Inside `recipes/` the layout is free and may nest to any depth: by domain
+(`recipes/ingest/pipeline/batching.md`), by type (`recipes/pitfall/…`), or by a
+mix. The layout is for the people who maintain the recipes. It carries no
+meaning for the tool: a subdirectory is not a tag, not a type and not an area.
+The recipe's `relativePath` is returned with every answer, so a tidy layout
+still reads as a hint.
+
+A glob in `paths` that matches no file of the project is reported as a warning
+by `tea-rags recipes validate` and by the index run. It does not reject the
+recipe: the rule may be written before the code it governs.
 
 ### Invalid recipes
 
@@ -134,12 +162,13 @@ collections:
   - name: recipes
     description: Project rules for code generation
     type: recipes
-    include: ["**/recipes/**/*.md"]
+    include: ["recipes/**/*.md"]
 ```
 
-`include` defaults to `**/recipes/**/*.md` for this type. Codegraph is off for
-it. A project may declare several collections of type `recipes` (one per team or
-per package, for instance).
+`include` defaults to `recipes/**/*.md` for this type, anchored at the project
+root. Codegraph is off for it. A project may declare several collections of type
+`recipes`, each with its own `include`: one per team, or one per package of a
+monorepo (`packages/billing/recipes/**/*.md`). Each is still one directory.
 
 ### Out of general search
 
@@ -180,7 +209,7 @@ chunk per file:
 - chunk content, which is also the embedded text: the `when` lines followed by
   `what`, one per line;
 - payload key `recipe`: `when`, `what`, `triggers`, `check`, `tags`
-  (normalized), `strength`, `paths` (the declared globs or the derived area).
+  (normalized), `strength`, `paths` (the declared globs, or `**`).
 
 The body is not embedded and not stored in the payload. It is read from the file
 by path.
@@ -433,8 +462,7 @@ revised:
 4. Check for overlap: run `find_recipe` on each `when` line. A confident hit on
    another recipe means that recipe is revised instead of a second one being
    added.
-5. Place the file in the right `recipes/` directory and run an incremental
-   index.
+5. Place the file under `recipes/` and run an incremental index.
 6. If the project has no collection of type `recipes`, declare one through the
    `tea-rags:collections` skill.
 

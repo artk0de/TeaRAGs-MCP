@@ -10,7 +10,6 @@ import {
   parseRecipe,
 } from "../../../../../../../src/core/domains/ingest/pipeline/chunker/recipe/recipe-format.js";
 import { classifyQuarantinable } from "../../../../../../../src/core/domains/ingest/sync/quarantine-classifier.js";
-import { compileGlobMatcher } from "../../../../../../../src/core/primitives/paths/path-pattern.js";
 
 const PATH = "src/core/adapters/recipes/retry.md";
 
@@ -95,7 +94,7 @@ describe("parseRecipe", () => {
         triggers: [],
         tags: [],
         strength: "should",
-        paths: ["src/core/adapters/**"],
+        paths: ["**"],
       });
       expect(payload).not.toHaveProperty("check");
     });
@@ -282,26 +281,10 @@ describe("parseRecipe", () => {
   });
 
   describe("area", () => {
-    it.each([
-      ["src/a/recipes/x.md", "src/a/**"],
-      ["recipes/x.md", "**"],
-      ["src/a/recipes/http/x.md", "src/a/**"],
-      ["a/recipes/b/recipes/x.md", "a/recipes/b/**"],
-      ["src/my-recipes/recipes/x.md", "src/my-recipes/**"],
-      // Reachable through a custom `include`: no `recipes/` directory, no narrower area.
-      ["docs/rules/x.md", "**"],
-      ["docs/recipes.md", "**"],
-    ])("derives the area of %s as %s", (path, area) => {
-      expect(payloadOf(recipe(...REQUIRED), path).paths).toEqual([area]);
-    });
-
-    it.each(["app/[id]", "app/(shop)", "app/{draft}", "app/!old"])(
-      "derives a glob that reads the directory %s literally",
-      (directory) => {
-        const [area] = payloadOf(recipe(...REQUIRED), `${directory}/recipes/x.md`).paths;
-        const isInArea = compileGlobMatcher(area);
-        expect(isInArea(`${directory}/page.ts`)).toBe(true);
-        expect(isInArea("app/i/page.ts")).toBe(false);
+    it.each(["recipes/x.md", "recipes/http/x.md", "src/a/recipes/x.md", "docs/rules/x.md"])(
+      "covers the whole project without paths, wherever the file lies: %s",
+      (path) => {
+        expect(payloadOf(recipe(...REQUIRED), path).paths).toEqual(["**"]);
       },
     );
 

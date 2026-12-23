@@ -10,7 +10,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 
 import type { Argv, CommandModule } from "yargs";
 
-import { validateRecipeSource, type RecipeValidationResult } from "../../core/api/index.js";
+import { unmatchedRecipePathsIn, validateRecipeSource, type RecipeValidationResult } from "../../core/api/index.js";
 import { createColorizer } from "../infra/color.js";
 
 interface RecipesValidateArgs {
@@ -20,7 +20,10 @@ interface RecipesValidateArgs {
 }
 
 /** One validated file, or the given path itself when it offers nothing to validate. */
-type RecipeFileResult = { path: string } & RecipeValidationResult;
+type RecipeFileResult = { path: string } & RecipeValidationResult & {
+    /** `paths` globs naming no file of the project: a warning, the recipe stays valid. */
+    unmatchedPaths?: string[];
+  };
 
 const RECIPES_DIRECTORY = "recipes";
 
@@ -31,15 +34,10 @@ function findEnclosingGitRoot(directory: string): string | undefined {
   return parent === directory ? undefined : findEnclosingGitRoot(parent);
 }
 
-/**
- * The path the area is derived from: relative to the git root, else to the
- * current directory. A file outside both belongs to no project, so only its
- * name is left and its area is the whole project.
- */
-function projectRelativePath(absolutePath: string): string {
-  const base = findEnclosingGitRoot(dirname(absolutePath)) ?? process.cwd();
-  const segments = relative(base, absolutePath).split(sep);
-  return segments[0] === ".." ? segments[segments.length - 1] : segments.join("/");
+/** The project a recipe's `paths` are read against: its own repository, else the one around the current directory. */
+function projectRootOf(recipeFile: string): string {
+  const cwd = process.cwd();
+  return findEnclosingGitRoot(dirname(recipeFile)) ?? findEnclosingGitRoot(cwd) ?? cwd;
 }
 
 /** Every `*.md` below `directory` that is under a `recipes/` directory, dot directories and node_modules aside. */
@@ -71,7 +69,12 @@ function validateRecipeFile(path: string): RecipeFileResult {
   } catch (error) {
     return { path, ok: false, field: "file", reason: `cannot be read: ${(error as Error).message}` };
   }
-  return { path, ...validateRecipeSource(source, projectRelativePath(absolutePath)) };
+  const verdict = validateRecipeSource(source, path);
+  if (!verdict.ok) return { path, ...verdict };
+  const unmatched = unmatchedRecipePathsIn(projectRootOf(absolutePath), [
+    { relativePath: path, paths: verdict.recipe.paths },
+  ]);
+  return { path, ...verdict, ...(unmatched && { unmatchedPaths: unmatched.map(({ glob }) => glob) }) };
 }
 
 function validateRecipePath(path: string): RecipeFileResult[] {
@@ -92,6 +95,9 @@ function writeReport(results: readonly RecipeFileResult[]): void {
       const { paths, tags } = result.recipe;
       const facts = `area: ${paths.join(", ")}  tags: ${tags.join(", ") || "none"}`;
       process.stdout.write(`${c.ok("ok")} ${result.path}  ${c.dim(facts)}\n`);
+      for (const glob of result.unmatchedPaths ?? []) {
+        process.stdout.write(`  ${c.warn(`warning: paths: "${glob}" matches no file of the project`)}\n`);
+      }
     } else {
       process.stdout.write(`${result.path}: ${c.alert(`${result.field}: ${result.reason}`)}\n`);
     }

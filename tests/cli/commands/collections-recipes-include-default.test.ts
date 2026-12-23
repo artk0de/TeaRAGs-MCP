@@ -41,7 +41,7 @@ describe("collections add without --include", () => {
 
     expect(process.exitCode).toBeUndefined();
     const [rules] = new ProjectConfigDir(repo).readCollections().collections;
-    expect(rules).toMatchObject({ type: "recipes", include: ["**/recipes/**/*.md"] });
+    expect(rules).toMatchObject({ type: "recipes", include: ["recipes/**/*.md"] });
     expect(rules.env.CODEGRAPH_ENABLED).toBe("false");
   });
 

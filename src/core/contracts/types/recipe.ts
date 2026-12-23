@@ -20,7 +20,7 @@ export interface RecipePayload {
   /** Lower snake case; `[]` when none. */
   tags: string[];
   strength: RecipeStrength;
-  /** Picomatch globs of the area, already resolved: declared, or derived from the file location. Never empty. */
+  /** Picomatch globs of the area, `**` when the file declares none. Never empty. */
   paths: string[];
 }
 
