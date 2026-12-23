@@ -17,6 +17,11 @@ like breaking.
 
 `find_recipe` belongs to the TeaRAGs MCP server and works without this plugin.
 
+`harvest-recipes` reads the project's instructions, its fix history, copies of
+shared helpers, review remarks you give it, and the lookups that found no sure
+rule. The server keeps those lookups on your machine;
+`tea-rags recipes misses --project <alias>` prints them.
+
 ## Before an edit
 
 Before a file edit it checks whether this agent has called `find_recipe` for the

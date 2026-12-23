@@ -24,7 +24,7 @@ Every tea-rags call: `project=<alias>` + `path=<your working directory>`. Scope
 = area the user named, else whole project (say so). Budget: ≤ 40 tool calls in
 all; per-source caps below. Cap hit → next source, name it under `NOT SCANNED`.
 
-## Step 1 — Collect, four sources
+## Step 1 — Collect, five sources
 
 **A. Written instructions** (≤ 6 calls)
 
@@ -58,6 +58,24 @@ all; per-source caps below. Cap hit → next source, name it under `NOT SCANNED`
 
 **D. Review remarks** — only text the user gave (paste, file, PR link). None →
 skip. Never fetch reviews unasked.
+
+**E. Lookups without a sure rule** (≤ 8 calls)
+
+1. `tea-rags recipes misses --project <alias> --limit 100 --json` — intents
+   `find_recipe` answered `none` or `possible`, newest first. Command absent or
+   `total: 0` → `NOT SCANNED lookups — <reason>`, go on.
+2. Group entries of one situation, whatever the wording. Keep groups of ≥ 2, ≤ 5
+   largest. Entry without `relativePath` = maybe a check of an earlier harvest
+   or write-recipe → counts only beside one that has it.
+3. Group holds a `possible` entry → repeat its
+   `find_recipe(intent, relativePath)`; a returned `what` governs the situation
+   → drop the group.
+4. Group left → ONE
+   `semantic_search(query: <situation>, metaOnly: true, limit: 5)`. Code shows
+   one right way → candidate, Step 2 like any other. None or several ways →
+   drop.
+
+An entry = a question somebody asked, never evidence. Do not cite it as one.
 
 ## Step 2 — Filter
 
