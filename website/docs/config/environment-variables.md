@@ -73,7 +73,6 @@ settings follow the environment in every mode.
 | `INGEST_CHUNK_OVERLAP`        | Overlap between chunks in characters          | `300`   |
 | `INGEST_ENABLE_AST`           | Enable AST-aware chunking (tree-sitter)       | `true`  |
 | `INGEST_ENABLE_HYBRID`        | Enable hybrid search (dense + sparse vectors) | `true`  |
-| `INGEST_DEFAULT_SEARCH_LIMIT` | Default search result limit                   | `5`     |
 
 ## VCS Adapter
 

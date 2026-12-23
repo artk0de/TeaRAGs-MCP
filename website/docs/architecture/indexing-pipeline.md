@@ -124,7 +124,7 @@ This separation means users get working search within seconds even on fresh inde
 | Chunking | Worker pool | `INGEST_TUNE_CHUNKER_POOL_SIZE` |
 | Embedding | Provider batches + concurrency, both adapted per run | `EMBEDDING_TUNE_BATCH_SIZE` (ceiling), `EMBEDDING_TUNE_MIN_BATCH_SIZE` (floor), `INGEST_PIPELINE_CONCURRENCY` (hard ceiling; unset: 8), `EMBEDDING_TUNE_STATIC` |
 | File-level concurrency | `BaseIndexingPipeline` | `INGEST_TUNE_FILE_CONCURRENCY` |
-| Qdrant upserts | Async batch queue | `INGEST_BATCH_SIZE` |
+| Qdrant upserts | Async batch queue | `QDRANT_TUNE_UPSERT_BATCH_SIZE` |
 | Git enrichment | Chunk-level worker pool | `TRAJECTORY_GIT_CHUNK_CONCURRENCY` |
 
 See [Performance Tuning](/config/performance-tuning) for recommended values per hardware profile.
