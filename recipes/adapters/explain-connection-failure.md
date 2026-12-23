@@ -9,6 +9,11 @@ when:
 what:
   Take the reason from describeConnectFailure and the class from
   isConnectClassFailure; never show error.message of fetch or test its text
+triggers:
+  - 'includes("fetch failed")'
+  - 'message === "fetch failed"'
+  - 'includes("ECONNREFUSED")'
+check: "isConnectClassFailure("
 tags: [error_handling, embedding]
 strength: should
 paths:

@@ -9,6 +9,9 @@ when:
 what:
   Read a variable's type with resolveLocalBindingType and the line of the call;
   never take the first or last entry of localBindings yourself
+triggers:
+  - "localBindings?.["
+check: "resolveLocalBinding"
 tags: [language, call_graph, types]
 strength: must
 paths:

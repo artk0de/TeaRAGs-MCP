@@ -9,6 +9,10 @@ what:
   Treat the Qdrant path condition as a superset and narrow it with
   fetchPathPatternMatches or compilePathPatternMatcher, never trust the
   pre-filter alone
+triggers:
+  - 'from "picomatch"'
+  - "picomatch("
+check: "compilePathPatternMatcher("
 tags: [search, filter, paths]
 strength: must
 paths:

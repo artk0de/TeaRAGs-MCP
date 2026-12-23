@@ -12,7 +12,9 @@ what:
   PhysicalCollectionName on; never cast a string to it or hand the alias to
   storage
 triggers:
-  - "as PhysicalCollectionName"
+  - "as PhysicalCollectionName;"
+  - "as PhysicalCollectionName)"
+  - "as PhysicalCollectionName,"
 check: "resolvePhysicalCollection("
 tags: [qdrant, codegraph, collection]
 strength: must

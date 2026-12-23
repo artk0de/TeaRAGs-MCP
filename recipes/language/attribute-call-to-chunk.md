@@ -9,6 +9,10 @@ when:
 what:
   Give each call to the innermost definition with assignCallsToInnermostChunks;
   never collect every definition whose lines contain the call
+triggers:
+  - "cr.startLine >= c.startLine"
+  - "call.startLine >= chunk.startLine"
+check: "assignCallsToInnermostChunks("
 tags: [language, walker, call_graph]
 strength: must
 paths:

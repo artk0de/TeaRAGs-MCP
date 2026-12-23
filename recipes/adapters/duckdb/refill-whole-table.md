@@ -9,6 +9,9 @@ when:
 what:
   Empty a table that is rewritten as a whole with session.recreateEmptyTable
   inside the transaction of the refill, never with DELETE FROM without WHERE
+triggers:
+  - "CREATE OR REPLACE TABLE"
+check: "recreateEmptyTable("
 tags: [duckdb, storage, performance]
 strength: must
 paths:

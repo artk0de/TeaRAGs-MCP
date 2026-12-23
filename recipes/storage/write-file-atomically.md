@@ -8,6 +8,12 @@ when:
 what:
   Write to a uniquely named temporary file in the same directory and rename it
   over the target, never write the target in place
+triggers:
+  - "${target}.tmp`"
+  - "${path}.tmp`"
+  - "${file}.tmp`"
+  - "Path}.tmp`"
+check: "writeFileAtomicSync("
 tags: [storage, concurrency]
 strength: must
 paths:

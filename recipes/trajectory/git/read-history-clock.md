@@ -8,6 +8,11 @@ when:
 what:
   Take now from the history anchor (historyWindowSince, historyNowSec,
   historyClockRerankOption), never from Date.now()
+triggers:
+  - "nowSec = Date.now()"
+  - "nowSec = Math.floor(Date.now()"
+  - "new Date(Date.now() - "
+check: "historyAnchorSec"
 tags: [git, time]
 strength: must
 paths:

@@ -11,9 +11,9 @@ what:
   Read through one createCatFileBatch reader and close it at the end, never one
   git process per object
 triggers:
-  - "cat-file"
-  - "git show"
-check: "createCatFileBatch"
+  - '"cat-file"'
+  - '"show",'
+check: "createCatFileBatch("
 tags: [git, performance]
 strength: must
 paths:

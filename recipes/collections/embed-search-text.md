@@ -10,7 +10,7 @@ what:
   Wrap the provider in queryEmbeddingProvider before embedding a query, so the
   model's query prefix applies
 triggers:
-  - ".embed("
+  - "mbeddings.embed("
 check: "queryEmbeddingProvider("
 tags: [embedding, search]
 strength: must

@@ -10,7 +10,7 @@ what:
   Type the dependency as Pick<> of a role interface from
   adapters/qdrant/ports.ts, never as QdrantManager
 triggers:
-  - "QdrantManager"
+  - 'adapters/qdrant/client.js"'
 check: "qdrant/ports.js"
 tags: [qdrant, dependency_injection]
 strength: must

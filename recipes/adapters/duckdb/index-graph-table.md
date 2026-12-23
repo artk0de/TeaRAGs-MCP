@@ -9,8 +9,6 @@ what:
   Do not add a secondary index to a graph table that is rewritten by file unless
   a measurement on a large project pays for it; prefer one set-based query over
   many lookups
-triggers:
-  - "CREATE INDEX"
 tags: [duckdb, performance, migration]
 strength: should
 paths:

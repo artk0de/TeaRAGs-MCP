@@ -10,7 +10,11 @@ what:
   write it through registryQdrantBackendFields, never compare qdrantUrl or trust
   qdrantEmbedded inline
 triggers:
-  - "entry.qdrantUrl"
+  - "entry.qdrantUrl ==="
+  - "entry.qdrantUrl !=="
+  - "entry.qdrantEmbedded ?"
+  - "entry.qdrantEmbedded)"
+  - "entry.qdrantEmbedded ==="
 check: "resolveRegistryQdrantBackend("
 tags: [registry, qdrant]
 strength: must

@@ -9,9 +9,6 @@ what:
   Before reading what you just wrote to Qdrant, check the status of the waited
   write and wait out wait_timeout through awaitWriteBarrier; a resolved promise
   does not prove that the write is applied
-triggers:
-  - "wait: true"
-check: "UpdateStatus"
 tags: [qdrant, storage]
 strength: must
 paths:

@@ -10,6 +10,9 @@ when:
 what:
   Derive a component's role from the graph, as entryFacade and
   measureLayeringFoundationComponents do; never from a list of directory names
+triggers:
+  - '"contracts"'
+check: "measureLayeringFoundationComponents"
 tags: [call_graph, architecture]
 strength: must
 paths:

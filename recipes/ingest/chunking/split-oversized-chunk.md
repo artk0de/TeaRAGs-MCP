@@ -9,6 +9,11 @@ what:
   Leave the cut to AstSymbolSplitter or enforceMaxChunkSize and size hook output
   with bodyChunkContentBudget, never compare with maxChunkSize or number the
   parts yourself
+triggers:
+  - "length > config.maxChunkSize"
+  - "length > ctx.config.maxChunkSize"
+  - "length <= ctx.config.maxChunkSize"
+check: "bodyChunkContentBudget("
 tags: [chunker, symbol_id]
 strength: must
 paths:

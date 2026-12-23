@@ -8,6 +8,11 @@ when:
 what:
   Hold resolver caches in a RunScopedMemo keyed by ctx.runScope, never in a
   WeakMap keyed by the symbol table or a run map
+triggers:
+  - "WeakMap<GlobalSymbolTable"
+  - "WeakMap<object"
+  - "WeakMap<Readonly<Record<string"
+check: "RunScopedMemo"
 tags: [language, cache, resolver]
 strength: must
 paths:

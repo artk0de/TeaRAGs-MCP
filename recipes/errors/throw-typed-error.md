@@ -8,8 +8,6 @@ when:
 what:
   Throw a concrete class of the TeaRagsError hierarchy, never a plain Error; put
   the raw error in cause
-triggers:
-  - "throw new Error("
 tags: [error_handling]
 strength: must
 paths:

@@ -8,6 +8,9 @@ when:
 what:
   Import it through a narrow entry point in src/core/api/entry-points/, never
   through the core/api barrel or from api/internal
+triggers:
+  - "core/api/internal/"
+check: "core/api/entry-points/"
 tags: [startup, layering]
 strength: must
 paths:

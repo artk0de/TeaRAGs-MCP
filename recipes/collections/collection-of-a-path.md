@@ -10,7 +10,10 @@ what:
   PathCollectionResolver, never hash the path yourself with
   resolveCollectionName
 triggers:
-  - "resolveCollectionName("
+  - "resolveCollectionName(await validatePath("
+  - "resolveCollectionName(request.path"
+  - "resolveCollectionName(path)"
+  - "resolveCollectionName(absolutePath)"
 check: "resolveCollection("
 tags: [registry, addressing]
 strength: must

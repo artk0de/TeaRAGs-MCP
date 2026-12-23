@@ -9,6 +9,9 @@ what:
   Query through sliceCommitsFollowingRenames and fold with resolveHeadPaths or
   aggregateFileChurnFollowingRenames, never key commits by the path they
   recorded
+triggers:
+  - "await adapter.readCommitFileNumstatForPaths("
+check: "sliceCommitsFollowingRenames("
 tags: [git, rename]
 strength: must
 paths:

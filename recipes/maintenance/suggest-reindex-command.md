@@ -8,6 +8,9 @@ when:
 what:
   Build the project and collection arguments with registryEntryAddressOf, never
   put collectionName into --project
+triggers:
+  - "--project ${collectionName"
+check: "registryEntryAddressOf("
 tags: [registry, sub_collections, cli_output]
 strength: must
 paths:

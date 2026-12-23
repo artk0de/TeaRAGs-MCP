@@ -9,7 +9,7 @@ what:
   Use TEST_EXCLUSION_FILTER_CONDITIONS or an isTest must_not preset condition,
   never match isTest = false or list path globs
 triggers:
-  - 'key: "isTest"'
+  - 'key: "isTest", match'
 check: "TEST_EXCLUSION_FILTER_CONDITIONS"
 tags: [filter, tests, search]
 strength: must

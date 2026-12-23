@@ -11,6 +11,12 @@ what:
   Look a name up through the calling language's own filtered helper
   (lookupRubySymbolsByShortName and its siblings), never directly on the shared
   symbol table
+triggers:
+  - "symbolTable.lookupByShortName(call.member, {"
+  - "symbolTable.lookupByShortName(call.member).length"
+  - "symbolTable.lookupByShortName(member).length"
+  - "symbolTable.lookupByShortName(name).length"
+check: "SymbolsByShortName("
 tags: [language, call_graph, resolver]
 strength: must
 paths:

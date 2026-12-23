@@ -9,6 +9,11 @@ when:
 what:
   Identify a method by file and symbol id together, with fileScopedSymbolKey in
   code and rel_path plus symbol_id in SQL, never by the symbol id alone
+triggers:
+  - 'GROUP BY target_symbol_id"'
+  - 'GROUP BY source_symbol_id"'
+  - "ymbolId}`"
+check: "fileScopedSymbolKey("
 tags: [call_graph, symbol_id, duckdb]
 strength: must
 paths:

@@ -9,6 +9,9 @@ when:
 what:
   Write the difference with applyScopedRowDiff, or replaceFileScopedRows for a
   table without a key; never DELETE the file's rows and INSERT them again
+triggers:
+  - 'rel_path = ?", ['
+check: "ScopedRow"
 tags: [duckdb, storage, codegraph]
 strength: must
 paths:

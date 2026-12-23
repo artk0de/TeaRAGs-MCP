@@ -9,6 +9,13 @@ what:
   Build exact conditions on relativePath and symbolId with
   exactMatchOnTextIndexed or anyOfOnTextIndexed, never with a bare match.value
   or match.any
+triggers:
+  - 'key: "relativePath", match: { value'
+  - 'key: "relativePath", match: { any'
+  - 'key: "symbolId", match: { value'
+  - 'key: "symbolId", match: { any'
+  - 'key: "parentSymbolId", match: { value'
+check: "OnTextIndexed("
 tags: [qdrant, search, performance]
 strength: must
 paths:

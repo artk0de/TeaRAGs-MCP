@@ -8,6 +8,10 @@ when:
 what:
   Exclude the service points with chunkPointsFilter or servicePointExclusions
   from adapters/qdrant/service-points; never subtract one
+triggers:
+  - "ointsCount - 1"
+  - "points_count - 1"
+check: "chunkPointsFilter("
 tags: [qdrant, status]
 strength: must
 paths:

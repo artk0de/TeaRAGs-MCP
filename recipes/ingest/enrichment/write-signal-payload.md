@@ -11,7 +11,7 @@ what:
   batchSetPayloadWithRetry and handle its `false`, never as a write at the
   payload root
 triggers:
-  - "batchSetPayload("
+  - "batchSetPayload(collectionName"
 check: "batchSetPayloadWithRetry("
 tags: [payload, enrichment, qdrant]
 strength: must

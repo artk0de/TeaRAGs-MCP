@@ -10,6 +10,9 @@ what:
   Build the payload path with toPhysicalPayloadKey or codegraphSymbolsPayloadKey
   and declare the parameter as a FilterDescriptor, never type a codegraph path
   by hand
+triggers:
+  - '"codegraph.symbols.'
+check: "PayloadKey("
 tags: [filter, payload, search]
 strength: must
 paths:

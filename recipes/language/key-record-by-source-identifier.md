@@ -10,6 +10,13 @@ when:
 what:
   Create such an object with createIdentifierRecord and read it with
   identifierEntry; never use a plain {} for names that come from source code
+triggers:
+  - "Record<string, string> = {}"
+  - "Record<string, string[]> = {}"
+  - "Record<string, readonly string[]> = {}"
+  - "LocalBinding[]> = {}"
+  - "CallResultBinding[]> = {}"
+check: "createIdentifierRecord"
 tags: [language, call_graph, walker]
 strength: must
 paths:

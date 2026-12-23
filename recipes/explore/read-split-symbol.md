@@ -10,7 +10,8 @@ what:
   Fold the parts of an oversized symbol with splitFragmentBase before grouping
   by symbolId, never group on the raw id or cut it with a regex
 triggers:
-  - "#part"
+  - '#part\d'
+  - '#part(\d'
 check: "splitFragmentBase"
 tags: [search, symbol-id]
 strength: must

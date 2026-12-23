@@ -8,6 +8,10 @@ when:
 what:
   Key authors with authorIdentityKey or tallyAuthors from git/history, never by
   the author name
+triggers:
+  - ".map((c) => c.author)"
+  - ".add(commit.author)"
+check: "authorIdentityKey"
 tags: [git, ownership]
 strength: must
 paths:

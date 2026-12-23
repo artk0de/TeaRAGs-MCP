@@ -9,7 +9,8 @@ what:
   Put writes into session.transaction, and a single statement or DDL into
   session.serialize; never send BEGIN or a bare write through exec or run
 triggers:
-  - 'exec("BEGIN'
+  - 'session.exec("BEGIN'
+  - 'session.run("BEGIN'
 check: "session.transaction("
 tags: [duckdb, storage, concurrency]
 strength: must

@@ -8,6 +8,10 @@ when:
 what:
   Build the measured part with the factory production uses, imported from src/,
   never from a copy of its list of steps in the script
+triggers:
+  - 'from "../build/'
+  - 'from "../../build/'
+check: "/src/"
 tags: [scripts, measurement]
 strength: must
 paths:

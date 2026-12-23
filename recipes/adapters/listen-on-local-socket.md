@@ -9,7 +9,7 @@ what:
   Derive the socket path with boundedUnixSocketPath and create its directory
   with ensureUnixSocketDir, never join a directory and a .sock name yourself
 triggers:
-  - '.sock"'
+  - '.sock")'
 check: "boundedUnixSocketPath("
 tags: [daemon, paths]
 strength: must
