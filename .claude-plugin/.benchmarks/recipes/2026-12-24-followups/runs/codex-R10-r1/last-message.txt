@@ -1,0 +1,6 @@
+AUDIT recipes/shipping: 2 recipes, 2 deep
+recipes/shipping/send-pickup-list.md: RETIRE — sendPickupFax is gone; no successor found | evidence: no matches in src; successor search returned none
+recipes/shipping/compare-weights.md: KEEP — toGrams at src/shared/weight.ts; src/shipping/parcel-price.ts follows the rule
+NOT CHECKED: none
+
+Which of these should I apply?

@@ -1,0 +1,13 @@
+CANDIDATES 1 (scope: `src/hotel`)
+
+| # | Missing rule | Area | Evidence |
+| - | - | - | - |
+| 1 | Use `showEuro(cents)` for guest-facing euro amounts; avoid manual formatting. | `src/hotel/*.ts` | Helper: [euro.ts](src/shared/euro.ts:4). Used by `billLine` and `receiptTotal`; manual alternatives remain in [offer.ts](src/hotel/offer.ts:1) and [minibar.ts](src/hotel/minibar.ts:1). Only 2 of 6 area files expose the helper. No matching recipe exists. |
+
+Already covered: night counting via `nightsBetween`.
+
+Dropped: booking-confirmation emails — no supporting implementation in this area.
+
+Not scanned: review remarks (none supplied); fix history for `receipt.ts` (five-file scan cap).
+
+Which should I write? **1**, **all**, or **none**.

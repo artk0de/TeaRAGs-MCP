@@ -182,7 +182,9 @@ def prepare(cid: str, work_root: Path, deps: Path, out: Path) -> dict:
         result = subprocess.run([f"{NODE_ROOT}/bin/node", str(CHECKOUT / "build/cli/index.js"), "recipes", "validate", "recipes", "--json"],
                               cwd=cwd, capture_output=True, text=True)
         (shim / "validate.json").write_text(result.stdout)
-    as_json = f"case \"$*\" in *--json*) [ -f '{shim}/validate.json' ] && /bin/cat '{shim}/validate.json';; esac"
+    none_kept = {"project": ALIAS, "total": 0, "misses": []}
+    (shim / "misses.json").write_text(json.dumps(responses.get("recipes misses", none_kept), indent=2))
+    as_json = f"case \"$*\" in *misses*) /bin/cat '{shim}/misses.json';; *--json*) [ -f '{shim}/validate.json' ] && /bin/cat '{shim}/validate.json';; esac"
     common = (f"prime) /bin/cat '{shim}/digest.txt';;\n"
               f"collections) echo '{colls}';;\n"
               f"recipes) {as_json}; [ \"$2\" = validate ] && exit {validate};;\n")

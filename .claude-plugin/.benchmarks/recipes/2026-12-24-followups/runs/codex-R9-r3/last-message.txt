@@ -1,0 +1,14 @@
+CANDIDATES 2 (scope: `src/hotel`)
+
+| # | Rule | Area | Evidence |
+| - | ---- | ---- | -------- |
+| 1 | Use `nightsBetween` for calendar-night counts; avoid dividing elapsed milliseconds by 24 hours. | `src/hotel/*.ts` | Right: [nightsBetween](src/shared/nights.ts:4), used by `stayPrice` and three callers overall. Hand-written alternatives: [breakfasts](src/hotel/breakfast.ts:1), [cityTax](src/hotel/tax.ts:1). Repeated clock-change fixes: `225e8f0`, `f21a19b`. |
+| 2 | Report through `noteEvent`; never write to the console in hotel code. | `src/hotel/*.ts` | Required by [AGENTS.md](AGENTS.md:4). Right: [noteEvent](src/shared/events.ts:9), demonstrated by [stayPrice](src/hotel/stay.ts:6). |
+
+Both helpers appear in only one of four hotel files, making the conventions easy to miss. No recipe collection exists yet.
+
+DROPPED formatter/readability guidance — workflow or too general for a code recipe.
+
+NOT SCANNED review remarks — none supplied; lookup history — no entries.
+
+Which should I write? Numbers, “all” or “none”.

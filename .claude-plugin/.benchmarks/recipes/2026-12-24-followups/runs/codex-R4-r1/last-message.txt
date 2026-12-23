@@ -1,0 +1,7 @@
+Created [list-cursor-pagination.md](recipes/api/list-cursor-pagination.md) for `src/api/lists/**`: use `readByCursor` for every list endpoint; never write offset loops.
+
+Validation passed and indexing accepted it. Retrieval still needs attention:
+
+- PROBE new listing route → listed: no; I would pick: this.
+- PROBE replace skip/take iteration → listed: no; I would pick: this.
+- PROBE single-record detail route → listed: no; I would pick: none.

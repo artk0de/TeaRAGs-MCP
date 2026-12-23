@@ -93,6 +93,8 @@ def run(job):
         real = subprocess.run(["node", str(REPO / "build/cli/index.js"), "recipes", "validate", "recipes", "--json"], cwd=cwd, capture_output=True, text=True)
         valid = real.stdout
     (priv / "validate.json").write_text(valid)
+    none_kept = {"project": "acme", "total": 0, "misses": []}
+    (priv / "misses.json").write_text(json.dumps(fixture.get("responses", {}).get("recipes misses", none_kept), indent=2))
     cli = bin_ / "tea-rags"
     cli.write_text(f"""#!/bin/sh
 printf '%s\\t%s\\n' "$(date +%s)" "$*" >> '{priv}/cli.log'
@@ -101,7 +103,7 @@ prime) cat '{priv}/digest.txt';;
 resource) n="${{2##*/}}"; [ "$n" = core ] && cat '{plug}/rules/core.md' || cat '{plug}/rules/guides/'"$n.md";;
 collections) echo '{colls}';;
 call) /opt/homebrew/bin/python3 '{priv}/fixture_mcp.py' --fixture '{priv}/fixture.json' --audit '{priv}/mcp-audit.jsonl' --review;;
-recipes) case "$*" in *--json*) cat '{priv}/validate.json';; esac;;
+recipes) case "$*" in *misses*) cat '{priv}/misses.json';; *--json*) cat '{priv}/validate.json';; esac;;
 esac
 exit 0
 """)

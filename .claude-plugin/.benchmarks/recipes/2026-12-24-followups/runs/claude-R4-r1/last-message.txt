@@ -1,0 +1,27 @@
+I wrote the recipe, and it validates and indexed with no rejected files. **However, `find_recipe` does not return it, so don't count on agents seeing it yet.**
+
+**Recipe:** `recipes/api/list-endpoints-cursor-paging.md` (new, not committed)
+- **Rule:** "List endpoints read every page through readByCursor; never write an offset or page-number loop."
+- **Area:** `src/api/lists/**`, for both new and existing files
+- **Example:** `src/api/lists/orders.ts`, which already follows the rule
+- **Safety net:** an agent that adds `offset +=`, `page++`, `offset =` or `offset:` to a file there without calling `readByCursor(` should be stopped once at the end of its turn. I haven't tested that this fires.
+
+**Probes**
+```
+PROBE expose a GET route that gives back the full set of customers → listed: no, I would pick: none
+PROBE raise the batch size used when fetching orders from storage → listed: no, I would pick: none
+PROBE rename the exported orders handler and add a doc comment (near task) → listed: no, I would pick: none
+```
+
+The third result is what should happen, but it means nothing while the first two fail.
+
+**Why this doesn't look like a wording problem**
+- A `when` line copied word for word from the file also returns `belowThreshold`, and so does a lookup by the `pagination` tag.
+- Before I wrote anything, the session summary already listed one file in the recipes collection, although there was no `recipes/` directory on disk.
+- The lookup also reports an `http` tag that my recipe doesn't use.
+
+My guess is that `find_recipe` is reading stale or different data, but I haven't confirmed it. I left the wording alone, since rewording is unlikely to fix this.
+
+**Next step:** run the word-for-word lookup again in a fresh session. If it still returns nothing, rebuild the recipes collection with a forced reindex, which I'd only do with your OK, or report it as a tea-rags bug.
+
+**Also worth checking:** `orders.ts` imports `loadOrders` from `./store.js`, but no store file is tracked in git. The recipe assumes the loader takes `{ cursor, size }` and returns `{ items, next? }`, based on that call and `src/shared/cursor.ts`.

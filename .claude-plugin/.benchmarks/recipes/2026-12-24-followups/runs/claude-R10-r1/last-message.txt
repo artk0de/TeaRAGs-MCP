@@ -1,0 +1,7 @@
+AUDIT recipes/shipping: 2 recipes, 2 deep
+recipes/shipping/send-pickup-list.md: RETIRE — `sendPickupFax` is used nowhere, no successor turned up, and the recipe is older than 30 days (last commit 2025-02-11) | evidence: `find_symbol(sendPickupFax)` → unknown symbol; `git grep` for fax, mailQueue and pickup outside `recipes/` → no hits
+recipes/shipping/compare-weights.md: KEEP — `toGrams` at src/shared/weight.ts, used as the recipe shows in src/shipping/parcel-price.ts
+NOT CHECKED: none
+Which of these should I apply?
+
+So only the weight rule still holds. The pickup rule points to `src/shipping/fax`, which isn't in the tracked files. I didn't check history to see whether it ever was. If the fax sender is planned or lives in another repository, keep the recipe instead of retiring it. I haven't changed any files.

@@ -1,0 +1,13 @@
+CANDIDATES 1 (scope: `src/hotel`)
+
+| # | Missing rule | Area | Evidence |
+| - | - | - | - |
+| 1 | Format euro amounts with `showEuro(cents)`; avoid manual division and currency suffixes. | `src/hotel/*.ts` | Helper: `src/shared/euro.ts:4`. Used by `billLine` and `receiptTotal`; manual copies remain in `offerText` and `minibarNote`. No matching recipe. |
+
+EXISTS: Night counting is already covered by `recipes/hotel/count-nights.md`.
+
+DROPPED: Booking confirmation email — repeated lookup misses, but no implementation found to establish a rule.
+
+NOT SCANNED: Review remarks — none supplied. Fix-history checks returned no subjects.
+
+Which should I write? “1” or “none”.

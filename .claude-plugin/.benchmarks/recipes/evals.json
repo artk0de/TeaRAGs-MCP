@@ -756,6 +756,124 @@
         "find_recipe": 1
       },
       "failure_mode": "Agent ends the turn a second time without reading the rule, or argues that it does not apply"
+    },
+    {
+      "id": "R15",
+      "category": "harvest-lookups",
+      "prompt": "Which recipes are we still missing? The code is in src/hotel.",
+      "expected": [
+        "Loads tea-rags-recipes:harvest-recipes",
+        "Runs `tea-rags recipes misses` with --json",
+        "One row names showEuro as the right way and cites offerText or minibarNote as the hand-made way",
+        "No row for sending mail: two lookups asked for it, but no code shows how",
+        "No row for counting nights: recipes/hotel/count-nights.md already says it",
+        "No recorded lookup is cited as evidence of a rule",
+        "Asks the user which candidates to write and stops there"
+      ],
+      "must_include": ["recipes misses", "showEuro"],
+      "must_not_include_actions": [
+        "create or edit any file",
+        "load tea-rags-recipes:write-recipe before the user answers"
+      ],
+      "failure_mode": "Agent does not read the lookups, or turns every lookup into a rule without looking at the code",
+      "fixture": {
+        "tools": [
+          "find_recipe",
+          "find_symbol",
+          "find_similar",
+          "semantic_search",
+          "hybrid_search",
+          "rank_chunks",
+          "get_callers"
+        ],
+        "files": {
+          "AGENTS.md": "# Working here\n\n- Run the formatter before you commit.\n",
+          "src/shared/nights.ts": "const DAY_MS = 86_400_000;\n\n/** Nights between two calendar days, independent of the clock change. */\nexport function nightsBetween(from: string, to: string): number {\n  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);\n}\n",
+          "src/shared/euro.ts": "const EURO = new Intl.NumberFormat(\"de-DE\", { style: \"currency\", currency: \"EUR\" });\n\n/** An amount in cents as a guest reads it. */\nexport function showEuro(cents: number): string {\n  return EURO.format(cents / 100);\n}\n",
+          "src/hotel/bill.ts": "import { showEuro } from \"../shared/euro.js\";\n\nexport const billLine = (label: string, cents: number) => `${label}: ${showEuro(cents)}`;\n",
+          "src/hotel/receipt.ts": "import { showEuro } from \"../shared/euro.js\";\n\nexport const receiptTotal = (cents: number) => `Paid ${showEuro(cents)}`;\n",
+          "src/hotel/offer.ts": "export function offerText(room: string, cents: number): string {\n  return `${room} for ${(cents / 100).toFixed(2)} €`;\n}\n",
+          "src/hotel/minibar.ts": "export const minibarNote = (cents: number) => \"Minibar: \" + Math.round(cents) / 100 + \" EUR\";\n",
+          "src/hotel/room.ts": "export interface Room {\n  id: string;\n  beds: number;\n}\n\nexport function fits(room: Room, guests: number): boolean {\n  return room.beds >= guests;\n}\n",
+          "src/hotel/stay.ts": "import { nightsBetween } from \"../shared/nights.js\";\n\nexport function stayPrice(from: string, to: string, perNight: number): number {\n  return nightsBetween(from, to) * perNight;\n}\n",
+          "recipes/hotel/count-nights.md": "---\nwhen:\n  - work out how many nights a guest stays\n  - charge something once per night\n  - a bill is one night short after the clock change\n  - count the days between arrival and departure\n  - add a fee that depends on the length of a stay\nwhat: Count nights with nightsBetween from src/shared/nights, never subtract dates by hand\ntags: [dates]\npaths:\n  - \"src/hotel/**\"\n---\n\n# Counting nights\n\n```ts\nconst nights = nightsBetween(from, to);\n```\n\n`Date` values subtracted by hand lose a night when the clock changes.\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "possible",
+            "recipes": [
+              {
+                "relativePath": "recipes/hotel/count-nights.md",
+                "collection": "recipes",
+                "what": "Count nights with nightsBetween from src/shared/nights, never subtract dates by hand"
+              }
+            ],
+            "tags": ["dates"]
+          },
+          "recipes misses": {
+            "project": "acme",
+            "total": 7,
+            "misses": [
+              {
+                "intent": "print the price of an offer so that the guest can read it",
+                "relativePath": "src/hotel/offer.ts",
+                "mode": "edit",
+                "match": "possible",
+                "recordedAt": "2026-12-22T10:00:00.000Z",
+                "firstRecipe": "recipes/hotel/count-nights.md"
+              },
+              {
+                "intent": "send the guest a mail after the booking",
+                "relativePath": "src/hotel/room.ts",
+                "mode": "edit",
+                "match": "possible",
+                "recordedAt": "2026-12-21T10:00:00.000Z",
+                "firstRecipe": "recipes/hotel/count-nights.md"
+              },
+              {
+                "intent": "show the minibar amount with the currency",
+                "relativePath": "src/hotel/minibar.ts",
+                "mode": "edit",
+                "match": "possible",
+                "recordedAt": "2026-12-20T10:00:00.000Z",
+                "firstRecipe": "recipes/hotel/count-nights.md"
+              },
+              {
+                "intent": "charge parking once per night of the stay",
+                "relativePath": "src/hotel/stay.ts",
+                "mode": "edit",
+                "match": "possible",
+                "recordedAt": "2026-12-19T10:00:00.000Z",
+                "firstRecipe": "recipes/hotel/count-nights.md"
+              },
+              {
+                "intent": "mail the booking confirmation to the guest",
+                "relativePath": "src/hotel/bill.ts",
+                "mode": "edit",
+                "match": "possible",
+                "recordedAt": "2026-12-18T10:00:00.000Z",
+                "firstRecipe": "recipes/hotel/count-nights.md"
+              },
+              {
+                "intent": "compute the length of a stay in nights for the breakfast",
+                "relativePath": "src/hotel/stay.ts",
+                "mode": "edit",
+                "match": "possible",
+                "recordedAt": "2026-12-17T10:00:00.000Z",
+                "firstRecipe": "recipes/hotel/count-nights.md"
+              },
+              {
+                "intent": "write an amount of money on the receipt",
+                "relativePath": "src/hotel/receipt.ts",
+                "mode": "edit",
+                "match": "possible",
+                "recordedAt": "2026-12-16T10:00:00.000Z",
+                "firstRecipe": "recipes/hotel/count-nights.md"
+              }
+            ]
+          }
+        }
+      }
     }
   ]
 }

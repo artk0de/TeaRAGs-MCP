@@ -1,0 +1,13 @@
+CANDIDATES 1 (scope: `src/hotel`)
+
+| # | Missing rule | Area | Evidence |
+| - | - | - | - |
+| 1 | Format guest-facing euro amounts with `showEuro(cents)`; avoid manual division, `toFixed`, and currency suffixes. | `src/hotel/*.ts` | Right: `src/shared/euro.ts` → `showEuro`, used by `billLine` and `receiptTotal`. Manual alternatives: `offerText` and `minibarNote`. No existing recipe covers this. |
+
+EXISTS `recipes/hotel/count-nights.md` — already covers stay-length calculations.
+
+DROPPED booking confirmation email — lookup history suggests demand, but the code returned no supporting implementation.
+
+NOT SCANNED review remarks — none provided. Fix-history checks returned no matching commits.
+
+Which should I write: **1** or **none**?

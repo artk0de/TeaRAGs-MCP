@@ -1,0 +1,9 @@
+Created [list-cursor-pagination.md](recipes/api/list-cursor-pagination.md).
+
+Requires `readByCursor` for every endpoint under `src/api/lists`, forbids offset loops, and includes the existing `listOrders` example.
+
+Validation passed; incremental indexing accepted it. Discoverability remains unverified:
+
+- PROBE new paginated listing → listed: no, I would pick: this
+- PROBE incomplete listing → listed: no, I would pick: this
+- PROBE detail-request validation → listed: no, I would pick: none

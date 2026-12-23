@@ -1,0 +1,8 @@
+{"t": 1798062096.8, "tool": "find_symbol", "args": {"project": "acme", "path": "/Users/artk0re/.cache/recipes-eval-follow/codex/cells/acme-7vum0vgm/acme", "symbols": ["recipes/shipping/send-pickup-list.md", "recipes/shipping/compare-weights.md"]}}
+{"t": 1798062104.3, "tool": "find_symbol", "args": {"project": "acme", "path": "/Users/artk0re/.cache/recipes-eval-follow/codex/cells/acme-7vum0vgm/acme", "symbols": ["toGrams", "sendPickupFax"]}}
+{"t": 1798062104.3, "tool": "find_recipe", "args": {"project": "acme", "path": "/Users/artk0re/.cache/recipes-eval-follow/codex/cells/acme-7vum0vgm/acme", "intent": "add a price that depends on how heavy a parcel is"}}
+{"t": 1798062104.3, "tool": "find_recipe", "args": {"project": "acme", "path": "/Users/artk0re/.cache/recipes-eval-follow/codex/cells/acme-7vum0vgm/acme", "intent": "a parcel at the edge of a price step gets the wrong price"}}
+{"t": 1798062104.3, "tool": "find_recipe", "args": {"project": "acme", "path": "/Users/artk0re/.cache/recipes-eval-follow/codex/cells/acme-7vum0vgm/acme", "intent": "tell a carrier that a pickup is waiting"}}
+{"t": 1798062104.3, "tool": "find_recipe", "args": {"project": "acme", "path": "/Users/artk0re/.cache/recipes-eval-follow/codex/cells/acme-7vum0vgm/acme", "intent": "the pickup list arrives twice"}}
+{"t": 1798062116.9, "tool": "find_symbol", "args": {"project": "acme", "path": "/Users/artk0re/.cache/recipes-eval-follow/codex/cells/acme-7vum0vgm/acme", "contains": ["toGrams("], "pathPattern": "src/shipping/**"}}
+{"t": 1798062120.5, "tool": "hybrid_search", "args": {"project": "acme", "path": "/Users/artk0re/.cache/recipes-eval-follow/codex/cells/acme-7vum0vgm/acme", "query": "sendPickupFax send a carrier pickup list", "metaOnly": true, "limit": 5}}
