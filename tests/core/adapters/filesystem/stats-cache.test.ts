@@ -303,7 +303,8 @@ describe("StatsCache", () => {
 
   describe("recipes (thresholds and area tags of a recipes collection)", () => {
     const recipes = {
-      calibration: { possible: 0.4, confident: 0.6, recipeCount: 9 },
+      calibration: { possible: 0.4, confident: 0.6, margin: 0.1, recipeCount: 9 },
+      whenVectors: { "recipes/a.md": ["AACAPw=="] },
       areaTags: [{ paths: ["src/api/**"], tags: ["retry"] }],
     };
 

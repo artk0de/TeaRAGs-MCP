@@ -345,6 +345,24 @@ every index run of the collection and on a model change. A collection with fewer
 than 8 recipes has no usable null distribution: it answers `possible` at best
 and marks the response `calibrated: false`.
 
+**Amendment, 2026-12-23** (`tea-rags-mcp-hyp8y.2`). `T2` alone no longer decides
+`confident`. Measured on 280 blind intents over 120 recipes; on the held-out set
+the rule above gives 58 right and 21 wrong confident answers, the one below 66
+and 6.
+
+- The score is the mean of the intent's cosine with the document vector and its
+  largest cosine with one of the recipe's own `when` lines, embedded as queries.
+  The null distribution uses the same score.
+- `T1` keeps the family-wise rate 0.99, `T2` takes 0.50.
+- `margin` is the 0.80 quantile, over all `when` lines, of the gap between a
+  line's best and second best score. A recipe is `confident` when it reaches
+  `T2` and leads every other recipe of its collection by `margin`, counted
+  before the area and `tag` filters. A collection has at most one confident
+  recipe.
+- The vectors of the `when` lines are stored beside the thresholds in the stats
+  cache. Stats without them or without `margin` read as uncalibrated, and a
+  recipe without stored lines is `possible` at best.
+
 ### Several collections
 
 By default the intent goes to every recipes collection of the project. It is

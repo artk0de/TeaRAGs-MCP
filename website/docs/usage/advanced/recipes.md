@@ -252,7 +252,8 @@ The agent calls it before writing code for a task the project may have rules for
 | `none`      | No recipe for this task. Write the code as usual, do not search again |
 
 - A single confident recipe carries its `body`, so the common case costs one
-  call. Several confident recipes, and `possible` ones, come without bodies; the
+  call. A collection has at most one confident recipe, so several of them come
+  from several collections. Those, and `possible` ones, come without bodies; the
   agent reads the one it picks with `find_symbol(relativePath:)`.
 - A confident answer holds confident recipes only; `possible` ones are not mixed
   in.
@@ -272,13 +273,35 @@ The agent calls it before writing code for a task the project may have rules for
 | `belowThreshold`      | Nothing is similar enough to the intent, or no recipe carries the `tag` |
 | `outOfArea`           | A recipe would have answered, but its area does not cover `relativePath` |
 
+### Score
+
+The score of a recipe is the mean of two similarities with the intent: that of
+the whole recipe (its `when` lines and `what` together), and that of the closest
+single `when` line. One line that names the task well therefore counts, even when
+the other lines describe different situations.
+
 ### Thresholds
 
-Each recipes collection gets two similarity thresholds, computed on every index
-run from the collection itself, with no labelled data. Every `when` line is
-scored against every *other* recipe, which gives the scores a well-formed intent
-reaches on a recipe that is not its own. The lower threshold separates `none`
-from `possible`, the upper one `possible` from `confident`.
+Each recipes collection gets two similarity thresholds and a margin, computed on
+every index run from the collection itself, with no labelled data. Every `when`
+line is scored against every *other* recipe, which gives the scores a
+well-formed intent reaches on a recipe that is not its own. The lower threshold
+separates `none` from `possible`. The margin comes from the same scores: it is
+the gap between the best and the second best that four lines out of five stay
+under.
+
+A recipe is `confident` when both hold:
+
+- its score reaches the upper threshold;
+- it leads every other recipe of its collection by at least the margin.
+
+The second condition looks at the whole collection, before `relativePath` and
+`tag` are applied. When two recipes fit an intent almost equally well, the answer
+is `possible` even if one of them is outside the area: the intent does not say
+clearly enough which rule it is about.
+
+A recipe added to the index after the thresholds were computed is `possible` at
+best until the next index run computes them again.
 
 A collection with **fewer than 8 recipes** has too little data for this. It
 answers `possible` at best and marks the response `calibrated: false`. Nothing
@@ -287,16 +310,17 @@ candidate, ordered by similarity and cut by `limit`. A fixed similarity floor
 would fit one embedding model only.
 
 A run that changed neither the recipes nor the embedding settings keeps the
-thresholds it has. If the embedding provider is unavailable when they have to be
+thresholds it has. Thresholds stored by a version that computes them differently
+count as missing until the next index run. If the embedding provider is unavailable when they have to be
 computed again, the old ones are dropped and the collection answers as one
 without thresholds until the next index run.
 
-The way the thresholds are derived was tuned on a synthetic set of recipes, so
+The constants behind the thresholds were measured on one set of 120 recipes, so
 expect to judge the behaviour on your own.
 
 With several recipes collections, each one classifies its own candidates with its
 own thresholds. The merged list is ordered by zone first, then by the position of
-a candidate between its collection's thresholds, then by the narrower area; raw
+a candidate on its collection's thresholds, then by the narrower area; raw
 scores of different collections are never compared. Recipes of an uncalibrated
 collection come after the calibrated `possible` ones.
 

@@ -28,8 +28,10 @@ export interface RecipePayload {
 export interface RecipeCalibration {
   /** Below it a recipe is not returned (spec T1). */
   possible: number;
-  /** From it a recipe is delivered as the answer (spec T2). */
+  /** From it the best recipe is delivered as the answer, when it also leads by `margin` (spec T2). */
   confident: number;
+  /** Lead over every other recipe of the collection that a confident one needs. */
+  margin: number;
   /** Recipes the thresholds were computed over. */
   recipeCount: number;
 }
@@ -44,5 +46,10 @@ export interface RecipeAreaTags {
 export interface RecipeCollectionStats {
   /** Absent → too few recipes for a usable null distribution. */
   calibration?: RecipeCalibration;
+  /**
+   * Query-side vectors of each recipe's own `when` lines, base64 Float32, by
+   * recipe relativePath. Present exactly when `calibration` is.
+   */
+  whenVectors?: Record<string, string[]>;
   areaTags: RecipeAreaTags[];
 }

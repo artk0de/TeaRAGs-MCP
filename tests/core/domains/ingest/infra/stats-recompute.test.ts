@@ -565,7 +565,7 @@ describe("StatsRecomputeService — a recipes collection's stats", () => {
     try {
       const statsCache = new StatsCache(dir);
       const recipes = {
-        calibration: { possible: 0.4, confident: 0.6, recipeCount: 9 },
+        calibration: { possible: 0.4, confident: 0.6, margin: 0.1, recipeCount: 9 },
         areaTags: [{ paths: ["src/api/**"], tags: ["retry"] }],
       };
       const signal: SignalStats = { count: 3, min: 1, max: 3, mean: 2, stddev: 1, percentiles: {} };

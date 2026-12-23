@@ -10,6 +10,7 @@ import { withTextPrefixes } from "../../../../../src/core/adapters/embeddings/pr
 import { RecipeOps, type RecipeCollectionDeclaration } from "../../../../../src/core/api/internal/ops/recipe-ops.js";
 import type { RecipeCalibration, RecipePayload } from "../../../../../src/core/contracts/types/recipe.js";
 import type { CollectionEntry } from "../../../../../src/core/contracts/types/registry.js";
+import { encodeVector } from "../../../../../src/core/primitives/math/index.js";
 
 interface StoredRecipe {
   relativePath: string;
@@ -17,7 +18,10 @@ interface StoredRecipe {
   recipe: RecipePayload;
 }
 
-const CALIBRATION: RecipeCalibration = { possible: 0.6, confident: 0.8, recipeCount: 10 };
+/** A line whose cosine with the embedded intent `[1, 0]` is `score`, so both halves of a recipe's score agree. */
+const lineScoring = (score: number): string => encodeVector([score, Math.sqrt(1 - score * score)]);
+
+const CALIBRATION: RecipeCalibration = { possible: 0.6, confident: 0.8, margin: 0, recipeCount: 10 };
 
 function stored(relativePath: string, score: number, recipe: Partial<RecipePayload> = {}): StoredRecipe {
   return {
@@ -41,8 +45,10 @@ describe("RecipeOps#findRecipe", () => {
   let declarations: RecipeCollectionDeclaration[] | undefined;
   let points: Record<string, StoredRecipe[]>;
   let calibrations: Record<string, RecipeCalibration | undefined>;
+  /** Stored lines of a collection; absent → one line per point, agreeing with its document score. */
+  let linesByPath: Record<string, Record<string, string[]> | undefined>;
   let identities: Record<string, string>;
-  const embed = vi.fn(async (_text: string) => ({ embedding: [1], dimensions: 1 }));
+  const embed = vi.fn(async (_text: string) => ({ embedding: [1, 0], dimensions: 2 }));
   const ensureMatch = vi.fn(async () => undefined);
   const forCollection = vi.fn();
 
@@ -89,7 +95,12 @@ describe("RecipeOps#findRecipe", () => {
       statsCache: {
         load: (name) => {
           const calibration = calibrations[name];
-          return calibration ? ({ recipes: { calibration, areaTags: [] } } as never) : null;
+          const whenVectors =
+            linesByPath[name] ??
+            Object.fromEntries(
+              (points[name] ?? []).map(({ relativePath, score }) => [relativePath, [lineScoring(score)]]),
+            );
+          return calibration ? ({ recipes: { calibration, whenVectors, areaTags: [] } } as never) : null;
         },
       },
     });
@@ -101,8 +112,9 @@ describe("RecipeOps#findRecipe", () => {
     declarations = [];
     points = { code_p__recipes: [] };
     calibrations = { code_p__recipes: CALIBRATION };
+    linesByPath = {};
     identities = {};
-    embed.mockReset().mockImplementation(async () => ({ embedding: [1], dimensions: 1 }));
+    embed.mockReset().mockImplementation(async () => ({ embedding: [1, 0], dimensions: 2 }));
     ensureMatch.mockClear();
     forCollection.mockReset().mockImplementation(async (name: string) => ({
       embeddings: { embed },
@@ -160,7 +172,9 @@ describe("RecipeOps#findRecipe", () => {
     expect(missing.match).toBe("confident");
     expect(missing.recipes[0]).not.toHaveProperty("body");
 
-    points.code_p__recipes.push(stored("recipes/b.md", 0.85));
+    declare("team", "recipes");
+    points.code_p__team = [stored("recipes/b.md", 0.85)];
+    calibrations.code_p__team = CALIBRATION;
     writeRecipe(root, "recipes/a.md", "# A");
     const several = await ops().findRecipe({ project: "p", intent: "x", limit: 1 });
     expect(several.recipes.map(({ relativePath }) => relativePath)).toEqual(["recipes/a.md"]);
@@ -198,6 +212,60 @@ describe("RecipeOps#findRecipe", () => {
     expect(await find("src/cli/a.ts")).toMatchObject({ match: "none", reason: "belowThreshold" });
   });
 
+  it("a near-equal rival outside the area keeps the answer possible", async () => {
+    declare("recipes", "recipes");
+    calibrations.code_p__recipes = { ...CALIBRATION, margin: 0.1 };
+    points.code_p__recipes = [stored("r/core.md", 0.9), stored("r/cli.md", 0.88, { paths: ["src/cli/**"] })];
+    const find = async () => ops().findRecipe({ project: "p", intent: "x", relativePath: "src/core/a.ts" });
+
+    expect(await find()).toMatchObject({ match: "possible", recipes: [{ relativePath: "r/core.md" }] });
+    points.code_p__recipes[1].score = 0.75;
+    expect(await find()).toMatchObject({ match: "confident", recipes: [{ relativePath: "r/core.md" }] });
+  });
+
+  it("a stronger rival without the tag keeps the answer possible", async () => {
+    declare("recipes", "recipes");
+    points.code_p__recipes = [stored("r/a.md", 0.95), stored("r/b.md", 0.9, { tags: ["retry"] })];
+
+    expect(await ops().findRecipe({ project: "p", intent: "x", tag: "retry" })).toMatchObject({
+      match: "possible",
+      recipes: [{ relativePath: "r/b.md" }],
+    });
+  });
+
+  it("scores a recipe by its document and by the best of its own when lines", async () => {
+    declare("recipes", "recipes");
+    points.code_p__recipes = [stored("r/a.md", 0.7), stored("r/b.md", 0.72)];
+    linesByPath.code_p__recipes = { "r/a.md": [lineScoring(0), lineScoring(1)], "r/b.md": [lineScoring(0.5)] };
+
+    // a: (0.7 + 1) / 2 = 0.85; b: (0.72 + 0.5) / 2 = 0.61
+    expect(await ops().findRecipe({ project: "p", intent: "x" })).toMatchObject({
+      match: "confident",
+      recipes: [{ relativePath: "r/a.md" }],
+    });
+  });
+
+  it("offers a recipe indexed after the thresholds as possible at best", async () => {
+    declare("recipes", "recipes");
+    points.code_p__recipes = [stored("r/new.md", 0.95), stored("r/a.md", 0.5)];
+    linesByPath.code_p__recipes = { "r/a.md": [lineScoring(0.5)] };
+
+    const answer = await ops().findRecipe({ project: "p", intent: "x" });
+    expect(answer).toMatchObject({ match: "possible", recipes: [{ relativePath: "r/new.md" }] });
+    expect(answer).not.toHaveProperty("calibrated");
+  });
+
+  it("reads thresholds persisted without margin as none", async () => {
+    declare("recipes", "recipes");
+    calibrations.code_p__recipes = { possible: 0.6, confident: 0.8, recipeCount: 10 } as RecipeCalibration;
+    points.code_p__recipes = [stored("r/a.md", 0.99)];
+
+    expect(await ops().findRecipe({ project: "p", intent: "x" })).toMatchObject({
+      match: "possible",
+      calibrated: false,
+    });
+  });
+
   it("an uncalibrated collection answers possible at best and says so", async () => {
     declare("recipes", "recipes");
     calibrations = {};
@@ -215,7 +283,7 @@ describe("RecipeOps#findRecipe", () => {
     declare("other-model", "recipes");
     declare("guides", "docs");
     identities["code_p__other-model"] = "other";
-    calibrations.code_p__team = { possible: 0.2, confident: 0.4, recipeCount: 10 };
+    calibrations.code_p__team = { possible: 0.2, confident: 0.4, margin: 0, recipeCount: 10 };
     calibrations["code_p__other-model"] = CALIBRATION;
     points = {
       code_p__recipes: [stored("r/high-raw.md", 0.79)],

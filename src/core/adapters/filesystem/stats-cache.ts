@@ -28,7 +28,7 @@ interface StatsFileContentV7 {
   samplingContract?: Record<string, string>;
   /** Written for a `recipes` collection only; optional, so its absence never invalidates a file. */
   recipes?: RecipeCollectionStats;
-  /** What `recipes.calibration` was computed from. */
+  /** What `recipes.calibration` and `recipes.whenVectors` were computed from. */
   recipeCalibrationDigest?: string;
 }
 

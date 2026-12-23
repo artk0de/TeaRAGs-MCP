@@ -3,8 +3,8 @@
  * rule for the task an agent is about to do. Target resolution is the search
  * tools' own; everything after it differs. Every recipe of a collection is
  * read, not a top-k, because the area filter runs on globs Qdrant cannot
- * evaluate and `outOfArea` needs the recipes the filter dropped. Scores are
- * zoned per collection and merged by zone, never compared raw.
+ * evaluate and `outOfArea` and the lead of a confident recipe need the recipes
+ * the filter dropped. Scores are zoned per collection and merged by zone, never compared raw.
  */
 
 import { readFile } from "node:fs/promises";
@@ -24,6 +24,7 @@ import {
   recipeBodyOf,
   recipeCoversPath,
   recipeTagsByFrequency,
+  scoreRecipes,
   zoneRecipes,
   type RecipeCandidate,
   type ZonedRecipe,
@@ -64,7 +65,7 @@ export interface RecipeOpsDeps {
 
 /** One collection's recipes, before the area filter. */
 interface CollectionRecipes {
-  recipes: RecipeCandidate[];
+  recipes: readonly RecipeCandidate[];
   /** The recipes that reached `possible`; absent for a tag listing, which scores nothing. */
   zoned?: ZonedRecipe[];
   calibrated: boolean;
@@ -187,11 +188,14 @@ export class RecipeOps {
           queryEmbeddingProvider(embeddings).embed(intent, callOptions),
         );
         const hits = await this.deps.qdrant.search(collectionName, embedding, RECIPE_SCAN_LIMIT);
-        const recipes = hits.flatMap(({ payload, score }) => recipeCandidateOf(collection, payload, score));
-        const calibration = this.deps.statsCache.load(collectionName)?.recipes?.calibration;
+        const { recipes, calibration } = scoreRecipes(
+          hits.flatMap(({ payload, score }) => recipeCandidateOf(collection, payload, score)),
+          embedding,
+          this.deps.statsCache.load(collectionName)?.recipes,
+        );
         return {
           recipes,
-          zoned: zoneRecipes(recipes.filter(carriesTag(tag)), calibration),
+          zoned: zoneRecipes(recipes, calibration).filter(carriesTag(tag)),
           calibrated: calibration !== undefined,
         };
       }),

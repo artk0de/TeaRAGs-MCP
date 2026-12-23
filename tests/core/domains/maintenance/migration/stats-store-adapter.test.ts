@@ -277,7 +277,7 @@ describe("StatsStoreAdapter", () => {
     it("carries the recipe stats across — their thresholds come from embeddings, not payload", async () => {
       writeSample({ "git.file.bugFixRate": 26552 }, 2453);
       const recipes = {
-        calibration: { possible: 0.4, confident: 0.6, recipeCount: 9 },
+        calibration: { possible: 0.4, confident: 0.6, margin: 0.1, recipeCount: 9 },
         areaTags: [{ paths: ["src/api/**"], tags: ["retry"] }],
       };
       cache.save(COLLECTION, { ...cache.load(COLLECTION)!, recipes, recipeCalibrationDigest: "abc" });

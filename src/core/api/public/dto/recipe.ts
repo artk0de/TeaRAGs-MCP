@@ -17,7 +17,7 @@ export interface FindRecipeRequest {
   limit?: number;
 }
 
-/** `confident`: the recipe applies. `possible`: offered, the agent decides; a tag listing is always this. */
+/** `confident`: the recipe applies and no other of its collection comes close. `possible`: offered, the agent decides; a tag listing is always this. */
 export type RecipeMatch = "confident" | "possible" | "none";
 
 export type NoRecipeReason = "noRecipeCollections" | "belowThreshold" | "outOfArea";
