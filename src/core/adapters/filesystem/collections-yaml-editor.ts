@@ -7,7 +7,7 @@
  * an invalid edit leaves the file untouched. `collections.local.yml` is never written.
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 
 import { isMap, isScalar, parseDocument, type Document } from "yaml";
 
@@ -16,6 +16,7 @@ import {
   MAIN_COLLECTION_NAME,
   type CollectionContentType,
 } from "../../contracts/types/project-config.js";
+import { writeFileAtomicSync } from "./atomic-file-write.js";
 import { ProjectConfigDir, type ProjectConfigDirFs } from "./project-config-dir.js";
 import { ProjectConfigError } from "./project-config-errors.js";
 
@@ -51,9 +52,7 @@ export interface CollectionsYamlEditorFs extends ProjectConfigDirFs {
 
 const nodeFs: CollectionsYamlEditorFs = {
   readFile: (path) => (existsSync(path) ? readFileSync(path, "utf-8") : null),
-  writeFile: (path, text) => {
-    writeFileSync(path, text, "utf-8");
-  },
+  writeFile: writeFileAtomicSync,
   mkdir: (path) => {
     mkdirSync(path, { recursive: true });
   },
