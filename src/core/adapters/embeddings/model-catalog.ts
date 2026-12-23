@@ -183,6 +183,16 @@ export function onnxEmbeddingModelName({ repo, file }: EmbeddingModelOnnxBuild):
 }
 
 /**
+ * The build the `onnx` provider loads for an EMBEDDING_MODEL value. A catalog id
+ * may keep its ONNX files in another repository, and a committed collections.yml
+ * names one model for every provider; any other value is loaded as written.
+ */
+export function onnxModelBuildName(model: string): string {
+  const build = catalogEntryFor(model)?.onnx;
+  return build === undefined ? model : onnxEmbeddingModelName(build);
+}
+
+/**
  * How the `onnx` provider pools `model`: what the catalog states, else the
  * configured EMBEDDING_POOLING, else mean. `model` is an EMBEDDING_MODEL value,
  * so an entry is found by its id or by its ONNX repo at any quantization.

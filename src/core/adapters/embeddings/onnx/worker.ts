@@ -12,7 +12,7 @@ import { dirname } from "node:path";
 import { parentPort } from "node:worker_threads";
 
 import type { EmbeddingPooling } from "../../../contracts/types/config.js";
-import { onnxModelPooling } from "../model-catalog.js";
+import { onnxModelBuildName, onnxModelPooling } from "../model-catalog.js";
 import { DEFAULT_GPU_BATCH_SIZE, PROBE_BATCH_SIZES, PROBE_PRESSURE_THRESHOLD } from "./constants.js";
 import { detectDevice, graphOptimizationLevelFor } from "./device.js";
 import { OnnxPackageMissingError } from "./errors.js";
@@ -207,7 +207,7 @@ async function runProbe(pipeline: Pipeline, model: string, device: string): Prom
 
 async function handleInit({ model, cacheDir, device, pooling }: OnnxInitRequest): Promise<void> {
   embedOptions = { pooling: onnxModelPooling(model, pooling), normalize: true };
-  const { baseModel, dtype } = parseModelSpec(model);
+  const { baseModel, dtype } = parseModelSpec(onnxModelBuildName(model));
   const resolvedDevice = detectDevice(device);
 
   try {
