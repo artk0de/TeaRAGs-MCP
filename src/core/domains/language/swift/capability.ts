@@ -714,7 +714,11 @@ export const capability: LanguageCapability = {
   // walker 9 (bd tea-rags-mcp-44cpv, c-1=a): a type whose members are only
   // initializers, stored and computed properties — an error struct, a value
   // object — leaves the type-abstractness census.
-  versions: { chunking: 4, walker: 9, codegraphSchema: 2 },
+  // chunking 5 (bd tea-rags-mcp-4k9m0): a claimed Quick suite loses no row —
+  // declarations, comments and sub-floor scopes no scenario chunk carries join
+  // the suite's `test_setup` chunk, and a sub-floor example joins its
+  // neighbour when an oversized leaf is split. Only *Spec files change.
+  versions: { chunking: 5, walker: 9, codegraphSchema: 2 },
   // Swift API Design Guidelines: types and protocols UpperCamelCase, everything
   // else lowerCamelCase — constants included (no SCREAMING_SNAKE). A module is
   // named like a type (`Alamofire`, `Foundation`).

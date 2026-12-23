@@ -594,6 +594,8 @@ describe("seeded support versions", () => {
       // swift chunking 3 added the Quick scope chunker; chunking 4 is the
       // grammar bump to 0.7.3 — files 0.7.1 failed to parse now split at real
       // symbol boundaries, so the chunk set moves.
+      // swift chunking 5: bd tea-rags-mcp-4k9m0 — a claimed Quick suite's
+      // uncarried rows join its `test_setup` chunk, new chunk ids for *Spec files.
       // bash chunking 2: bd tea-rags-mcp-lyo4p — a top-level `command` chunk no
       // longer takes its callee's name as its symbolId, so an index built by
       // chunking 1 holds statement blocks claiming the id of the function they
@@ -622,7 +624,7 @@ describe("seeded support versions", () => {
       const CHUNKING_BUMPED = new Map([
         ["typescript", 4],
         ["javascript", 4],
-        ["swift", 4],
+        ["swift", 5],
         ["bash", 2],
         ["ruby", 4],
         ["rust", 5],

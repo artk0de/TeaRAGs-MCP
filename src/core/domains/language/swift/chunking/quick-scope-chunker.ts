@@ -37,8 +37,9 @@
  * The consequence is `ctx.skipChildren`, which suppresses EVERY member of the
  * suite, not just the one holding the DSL — the engine has no per-child drop
  * lever. So the claim also has to account for the rest of the type body, which
- * `suiteResidueChunk` does: one `test_setup` chunk carrying the header rows and
- * every member that is not a `spec()`, left un-symbolId'd so the engine names
+ * `suiteResidueChunk` does: one `test_setup` chunk carrying the header rows,
+ * every member that is not a `spec()`, and every row of a `spec()` no scope
+ * chunk carries (bd tea-rags-mcp-4k9m0) — left un-symbolId'd so the engine names
  * it after the class exactly as it names the type-level chunk of an unclaimed
  * container. Nothing in the file stops being searchable; what a Quick suite
  * gives up is per-member addressability for its static helpers, which Quick 7's
@@ -109,7 +110,10 @@ export interface QuickTestScope {
   otherLines: QuickSetupLine[];
 }
 
-/** Chunks shorter than this carry no searchable context — the engine's floor. */
+/**
+ * A scope chunk shorter than this carries no searchable context of its own —
+ * the engine's floor. Its rows are not dropped: the suite residue carries them.
+ */
 const MIN_CHUNK_CONTENT_LENGTH = 50;
 
 // ── AST helpers ──────────────────────────────────────────────────────
@@ -172,6 +176,14 @@ function lastCoveredRow(node: AstNode, codeLines: string[]): number {
   const { row, column } = node.endPosition;
   const tail = codeLines[row]?.slice(0, column) ?? "";
   return tail.trim().length === 0 ? row - 1 : row;
+}
+
+/** The body a scope's node opens: `spec()`'s function body, or a DSL call's trailing closure. */
+function scopeBodyOf(scopeNode: AstNode): AstNode | null {
+  const functionBody = scopeNode.namedChildren.find((c) => c.type === "function_body");
+  if (functionBody) return functionBody;
+  const suffix = scopeNode.namedChildren.find((c) => c.type === "call_suffix");
+  return suffix?.namedChildren.find((c) => c.type === "lambda_literal") ?? null;
 }
 
 /** Mark every row a node covers as claimed. */
@@ -249,6 +261,32 @@ export function buildQuickScopeTree(methodNode: AstNode, code: string): QuickTes
 
 // ── Core: produceQuickScopeChunks ────────────────────────────────────
 
+/** What one `spec()` method produced: its chunks, and the 0-based rows their content carries. */
+interface QuickScopeEmission {
+  chunks: BodyChunkResult[];
+  carriedRows: Set<number>;
+}
+
+function carrySetup(scope: QuickTestScope, carriedRows: Set<number>): void {
+  for (const { text, sourceLine } of scope.setupLines) {
+    const rowCount = text.split("\n").length;
+    for (let row = sourceLine - 1; row < sourceLine - 1 + rowCount; row++) carriedRows.add(row);
+  }
+}
+
+function carryExamples(examples: QuickItBlock[], carriedRows: Set<number>): void {
+  for (const { startLine, endLine } of examples) {
+    for (let row = startLine - 1; row < endLine; row++) carriedRows.add(row);
+  }
+}
+
+/** Every row a scope's own setup, examples and loose statements cover — no child scope's. */
+function carryOwnRows(scope: QuickTestScope, carriedRows: Set<number>): void {
+  carrySetup(scope, carriedRows);
+  carryExamples(scope.ownItBlocks, carriedRows);
+  for (const { sourceLine } of scope.otherLines) carriedRows.add(sourceLine - 1);
+}
+
 /** The 1-based range a scope's OWN lines cover — never an ancestor's. */
 function ownLineRange(scope: QuickTestScope): { startLine: number; endLine: number } {
   const lines = [
@@ -282,25 +320,35 @@ function scopeChunk(
 
 /**
  * One chunk per example, each carrying the shared setup — the oversized-leaf
- * split. Every part keeps the leaf's `symbolId`; only the line range narrows.
+ * split. Every part keeps the leaf's `symbolId`; only the line range narrows. An
+ * example still under the floor with the setup joins the one after it, the last
+ * ones the part before them, so none is left out. No part at all when the whole
+ * leaf stays under the floor.
  */
 function splitOversizedLeaf(scope: QuickTestScope, topLevelName: string, sharedParts: string[]): BodyChunkResult[] {
   const sharedSetup = sharedParts.join("\n").trim();
-  const results: BodyChunkResult[] = [];
-  for (const itBlock of scope.ownItBlocks) {
-    const content = (sharedSetup ? `${sharedSetup}\n${itBlock.text}` : itBlock.text).trim();
-    if (content.length < MIN_CHUNK_CONTENT_LENGTH) continue;
-    results.push({
-      content,
-      startLine: itBlock.startLine,
-      endLine: itBlock.endLine,
-      chunkType: "test",
-      symbolId: `${topLevelName}.${scope.name}`,
-      name: scope.name,
-      parentSymbolId: topLevelName,
-    });
+  const contentOf = (examples: QuickItBlock[]): string =>
+    [...(sharedSetup ? [sharedSetup] : []), ...examples.map((e) => e.text)].join("\n").trim();
+
+  const parts: QuickItBlock[][] = [];
+  let pendingExamples: QuickItBlock[] = [];
+  for (const example of scope.ownItBlocks) {
+    pendingExamples.push(example);
+    if (contentOf(pendingExamples).length < MIN_CHUNK_CONTENT_LENGTH) continue;
+    parts.push(pendingExamples);
+    pendingExamples = [];
   }
-  return results;
+  parts.at(-1)?.push(...pendingExamples);
+
+  return parts.map((examples) => ({
+    content: contentOf(examples),
+    startLine: examples[0].startLine,
+    endLine: examples[examples.length - 1].endLine,
+    chunkType: "test",
+    symbolId: `${topLevelName}.${scope.name}`,
+    name: scope.name,
+    parentSymbolId: topLevelName,
+  }));
 }
 
 function setupTexts(scopes: QuickTestScope[]): string[] {
@@ -318,19 +366,23 @@ function walkScope(
   ancestors: QuickTestScope[],
   topLevelName: string,
   config: { maxChunkSize: number },
-  results: BodyChunkResult[],
+  emission: QuickScopeEmission,
 ): void {
+  const { chunks, carriedRows } = emission;
   const ownSetup = scope.setupLines.map((s) => s.text);
   const otherParts = scope.otherLines.map((o) => o.text);
   const itParts = scope.ownItBlocks.map((b) => b.text);
 
   if (!scope.isLeaf) {
     for (const child of scope.children) {
-      walkScope(child, [...ancestors, scope], topLevelName, config, results);
+      walkScope(child, [...ancestors, scope], topLevelName, config, emission);
     }
     if (itParts.length > 0) {
       const chunk = scopeChunk(scope, topLevelName, "test_setup", [...ownSetup, ...otherParts, ...itParts]);
-      if (chunk) results.push(chunk);
+      if (chunk) {
+        chunks.push(chunk);
+        carryOwnRows(scope, carriedRows);
+      }
     }
     return;
   }
@@ -338,7 +390,10 @@ function walkScope(
   if (itParts.length === 0) {
     if (ownSetup.length === 0 && otherParts.length === 0) return;
     const chunk = scopeChunk(scope, topLevelName, "test_setup", [...ownSetup, ...otherParts]);
-    if (chunk) results.push(chunk);
+    if (chunk) {
+      chunks.push(chunk);
+      carryOwnRows(scope, carriedRows);
+    }
     return;
   }
 
@@ -349,13 +404,16 @@ function walkScope(
   const content = [...setupParts, ...otherParts, ...itParts].join("\n").trim();
   if (content.length < MIN_CHUNK_CONTENT_LENGTH) return;
 
-  if (content.length > config.maxChunkSize && scope.ownItBlocks.length > 1) {
-    results.push(...splitOversizedLeaf(scope, topLevelName, [...setupParts, ...otherParts]));
-    return;
+  const leafChunks =
+    content.length > config.maxChunkSize && scope.ownItBlocks.length > 1
+      ? splitOversizedLeaf(scope, topLevelName, [...setupParts, ...otherParts])
+      : [scopeChunk(scope, topLevelName, "test", [...setupParts, ...otherParts, ...itParts])];
+  for (const chunk of leafChunks) {
+    if (!chunk) continue;
+    chunks.push(chunk);
+    for (const ancestor of ancestors) carrySetup(ancestor, carriedRows);
+    carryOwnRows(scope, carriedRows);
   }
-
-  const chunk = scopeChunk(scope, topLevelName, "test", [...setupParts, ...otherParts, ...itParts]);
-  if (chunk) results.push(chunk);
 }
 
 /**
@@ -373,10 +431,19 @@ export function produceQuickScopeChunks(
   code: string,
   config: { maxChunkSize: number },
 ): BodyChunkResult[] {
-  const results: BodyChunkResult[] = [];
+  return emitQuickScopeChunks(rootScope, suiteName, code, config).chunks;
+}
+
+function emitQuickScopeChunks(
+  rootScope: QuickTestScope,
+  suiteName: string,
+  code: string,
+  config: { maxChunkSize: number },
+): QuickScopeEmission {
+  const emission: QuickScopeEmission = { chunks: [], carriedRows: new Set() };
 
   for (const child of rootScope.children) {
-    walkScope(child, [rootScope], topLevelNameOf(child, code), config, results);
+    walkScope(child, [rootScope], topLevelNameOf(child, code), config, emission);
   }
 
   if (rootScope.ownItBlocks.length > 0) {
@@ -385,44 +452,90 @@ export function produceQuickScopeChunks(
       ...rootScope.otherLines.map((o) => o.text),
       ...rootScope.ownItBlocks.map((b) => b.text),
     ]);
-    if (chunk) results.push(chunk);
+    if (chunk) {
+      emission.chunks.push(chunk);
+      carryOwnRows(rootScope, emission.carriedRows);
+    }
   }
 
-  return results;
+  return emission;
 }
 
 // ── The type body the claim would otherwise swallow ──────────────────
 
 /**
- * Everything in the suite's body that is NOT a `spec()` method, as one
- * `test_setup` chunk — stored fixtures, static helpers, nested types.
+ * The rows of one scope tree no scope chunk carries (bd tea-rags-mcp-4k9m0): the
+ * declarations of a scope whose examples all sit in child scopes, a scope whose
+ * content fell under the floor, a comment outside the body's statements.
+ *
+ * A scope's scaffolding — the rows up to its opening brace, and its closing one —
+ * is not lost text while the scope's content is in a chunk: the name rides that
+ * chunk's `symbolId`. A leaf with no content in any chunk has no such chunk, so
+ * its scaffolding stays with the rows it names.
+ */
+function uncarriedRows(scope: QuickTestScope, carriedRows: Set<number>, codeLines: string[]): number[] {
+  const ownContentRows = new Set<number>();
+  carryOwnRows(scope, ownContentRows);
+  const childRows = new Set<number>();
+  for (const child of scope.children) claimRows(child.node, childRows);
+
+  const body = scopeBodyOf(scope.node);
+  const firstRow = scope.node.startPosition.row;
+  const lastRow = scope.node.endPosition.row;
+  const isScaffolding = (row: number): boolean =>
+    body !== null && !ownContentRows.has(row) && (row <= body.startPosition.row || row === lastRow);
+
+  const contentRows: number[] = [];
+  const scaffoldingRows: number[] = [];
+  for (let row = firstRow; row <= lastRow; row++) {
+    if (carriedRows.has(row) || childRows.has(row) || !codeLines[row]?.trim()) continue;
+    (isScaffolding(row) ? scaffoldingRows : contentRows).push(row);
+  }
+
+  const isUnnamedLeaf = scope.isLeaf && contentRows.length > 0 && ![...ownContentRows].some((r) => carriedRows.has(r));
+  return [
+    ...contentRows,
+    ...(isUnnamedLeaf ? scaffoldingRows : []),
+    ...scope.children.flatMap((child) => uncarriedRows(child, carriedRows, codeLines)),
+  ];
+}
+
+/**
+ * Everything in the suite's body no scope chunk carries, as one `test_setup`
+ * chunk — stored fixtures, static helpers, nested types, and the
+ * `uncarriedSpecRows` of its `spec()` methods.
  *
  * Not the engine's container remainder: that one excludes every extracted
  * member, which is correct when the members are emitted separately and wrong
- * here, where `skipChildren` means they are not. No `symbolId` is set, so the
- * engine names this chunk after the class exactly as it names the remainder.
+ * here, where `skipChildren` means they are not. For the same reason it has no
+ * size floor: a short residue has no other chunk to land in. No `symbolId` is
+ * set, so the engine names this chunk after the class exactly as it names the
+ * remainder.
  */
-function suiteResidueChunk(ctx: HookContext, specMethods: AstNode[]): BodyChunkResult | null {
+function suiteResidueChunk(
+  ctx: HookContext,
+  specMethods: AstNode[],
+  uncarriedSpecRows: number[],
+): BodyChunkResult | null {
   const body = ctx.containerNode.childForFieldName("body");
   if (!body) return null;
 
   const claimed = new Set<number>();
   for (const method of specMethods) claimRows(method, claimed);
+  for (const row of uncarriedSpecRows) claimed.delete(row);
 
   const rows: number[] = [];
   for (let row = body.startPosition.row + 1; row <= lastCoveredRow(body, ctx.codeLines) - 1; row++) {
     if (claimed.has(row)) continue;
     if (ctx.codeLines[row]?.trim().length) rows.push(row);
   }
-
-  const content = rows
-    .map((row) => ctx.codeLines[row])
-    .join("\n")
-    .trimEnd();
-  if (content.length < MIN_CHUNK_CONTENT_LENGTH) return null;
+  if (rows.length === 0) return null;
 
   return {
-    content,
+    content: rows
+      .map((row) => ctx.codeLines[row])
+      .join("\n")
+      .trimEnd(),
     startLine: rows[0] + 1,
     endLine: rows[rows.length - 1] + 1,
     chunkType: "test_setup",
@@ -469,12 +582,18 @@ export const swiftQuickScopeChunkerHook: ChunkingHook = {
     if (specMethods.length === 0) return;
 
     const suiteName = ctx.containerNode.childForFieldName("name")?.text ?? "";
-    const scopeChunks = specMethods.flatMap((method) =>
-      produceQuickScopeChunks(buildQuickScopeTree(method, ctx.code), suiteName, ctx.code, ctx.config),
-    );
+    const scopeChunks: BodyChunkResult[] = [];
+    const uncarriedSpecRows: number[] = [];
+    for (const method of specMethods) {
+      const rootScope = buildQuickScopeTree(method, ctx.code);
+      const { chunks, carriedRows } = emitQuickScopeChunks(rootScope, suiteName, ctx.code, ctx.config);
+      scopeChunks.push(...chunks);
+      uncarriedSpecRows.push(...uncarriedRows(rootScope, carriedRows, ctx.codeLines));
+    }
+    // Unclaimed: the engine then chunks `spec()` as a plain method, whole.
     if (scopeChunks.length === 0) return;
 
-    const residue = suiteResidueChunk(ctx, specMethods);
+    const residue = suiteResidueChunk(ctx, specMethods, uncarriedSpecRows);
     ctx.bodyChunks = residue ? [residue, ...scopeChunks] : scopeChunks;
     ctx.skipChildren = true;
   },
