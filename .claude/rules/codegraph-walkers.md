@@ -15,14 +15,16 @@ returns `FileExtraction`. Every `src/core/domains/language/<lang>/walker/` holds
 the same four top-level files: `walker.ts` (the native `extractFrom<Lang>File`
 monolith), `name-of.ts`, `index.ts`, and `passes.ts` — the ordered
 `<LANG>_EXTRACTION_PASSES` list that `composeExtractionWalker`
-(`kernel/extraction-passes.ts`) folds in after the monolith. Facet-pass modules
-live under `walker/passes/`. Any other helper of the monolith (e.g.
-`symbol-kind.ts`) sits beside `walker.ts`, and Ruby groups two families in
-`walker/structured/` and `walker/type-sources/`, plus a `walker/shared/` leaf
-module (input type, AST helpers, container vocabularies, behind its own
-`index.ts` barrel) both the monolith and its type-sources import, so the
-type-sources never import back into `walker/` and the walker never imports
-`resolver/`. Companion **resolver** translates extracted imports + call
+(`kernel/extraction-passes.ts`) folds in after the monolith.
+`composeExtractionWalker` also runs the env read collector
+(`collectEnvVariableReads`), so a walker registers nothing for
+`envVariableReads`. Facet-pass modules live under `walker/passes/`. Any other
+helper of the monolith (e.g. `symbol-kind.ts`) sits beside `walker.ts`, and Ruby
+groups two families in `walker/structured/` and `walker/type-sources/`, plus a
+`walker/shared/` leaf module (input type, AST helpers, container vocabularies,
+behind its own `index.ts` barrel) both the monolith and its type-sources import,
+so the type-sources never import back into `walker/` and the walker never
+imports `resolver/`. Companion **resolver** translates extracted imports + call
 receivers into graph edges; lives at
 `src/core/domains/language/<lang>/resolver/` (entry `<lang>-resolver.ts`, e.g.
 `ruby/resolver/ruby-resolver.ts`; TypeScript's is `ts-resolver.ts`).

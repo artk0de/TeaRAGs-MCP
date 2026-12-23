@@ -39,11 +39,13 @@ import {
   diffDocTargetSnapshots,
   DOC_ARCHIVE_GLOBS,
   encodeDocTargetKey,
+  readUndocumentedEnvVariables,
   treeDocTargetHashesWithSnapshots,
   type DocDriftPathTarget,
   type DocDriftTarget,
   type TreeDocTargetHash,
   type TreeDocTargetHashes,
+  type UndocumentedEnvVariableReport,
 } from "../../../domains/trajectory/codegraph/doc-references/index.js";
 import {
   extractFileInMemory,
@@ -61,15 +63,17 @@ import type {
   DocDriftReport,
   DocDriftSection,
   ReviewDocsRequest,
+  UndocumentedEnvPage,
 } from "../../public/dto/doc-drift.js";
 import { AmbiguousDocSectionsError, InvalidParameterError } from "../../public/errors.js";
 import { resolveIndexedWorkingTree, type IndexExistenceCheck } from "../collection-resolver.js";
 import { sectionKeyOf, TreeEditedDocSections } from "./doc-drift-tree-edits.js";
 import { SubCollectionGraphOps } from "./sub-collection-graph-ops.js";
+import { undocumentedEnvRowOf } from "./undocumented-env-row.js";
 
 /** Rows per kind when the request names no limit. */
 export const DOC_DRIFT_DEFAULT_LIMIT = 20;
-const ALL_KINDS: readonly DocDriftKind[] = ["dirty", "broken", "unlinked"];
+const ALL_KINDS: readonly DocDriftKind[] = ["dirty", "broken", "unlinked", "undocumentedEnv"];
 /** Every dirty row is read before paging: the response sorts by line, which the store cannot. */
 const UNBOUNDED = Number.MAX_SAFE_INTEGER;
 
@@ -180,6 +184,9 @@ export class DocDriftQuery {
       if (kinds.has("unlinked")) {
         const page = await graphDb.listUnlinkedDocs(filter);
         answer.unlinked = pageOf(page.rows, page.total, filter);
+      }
+      if (kinds.has("undocumentedEnv")) {
+        answer.undocumentedEnv = undocumentedEnvPageOf(await readUndocumentedEnvVariables(graphDb), filter);
       }
       return answer;
     });
@@ -343,6 +350,22 @@ function emptyReport(kinds: ReadonlySet<DocDriftKind>): DocDriftReport {
     ...(kinds.has("dirty") ? { dirty: none } : {}),
     ...(kinds.has("broken") ? { broken: none } : {}),
     ...(kinds.has("unlinked") ? { unlinked: none } : {}),
+    ...(kinds.has("undocumentedEnv") ? { undocumentedEnv: { ...none, notBuilt: true as const } } : {}),
+  };
+}
+
+/** The `undocumentedEnv` page: `pathPattern` keeps the reads of matching files, a row without one is left out. */
+function undocumentedEnvPageOf(report: UndocumentedEnvVariableReport, filter: DocDriftPageFilter): UndocumentedEnvPage {
+  if (!report.built) return { ...pageOf([], 0, filter), notBuilt: true };
+  // The stores' own glob rule, over the reading file: the archive and ignored scopes route docs, not code.
+  const isReadIn = docPathScope({ ...filter, excludeGlobs: [], ignoredScopes: [] });
+  const rows = report.rows
+    .map((row) => ({ ...row, reads: row.reads.filter((read) => isReadIn(read.relPath)) }))
+    .filter((row) => row.reads.length > 0);
+  const { coveredFiles, trackedFiles } = report.coverage;
+  return {
+    ...pageOf(rows.slice(filter.offset, filter.offset + filter.limit).map(undocumentedEnvRowOf), rows.length, filter),
+    ...(coveredFiles < trackedFiles ? { coveredFiles, trackedFiles } : {}),
   };
 }
 

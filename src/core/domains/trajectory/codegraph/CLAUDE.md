@@ -544,6 +544,17 @@
   `cg_doc*\*`tables carry no secondary index (per-file delete+insert churn drifted a non-unique ART index, bd tea-rags-mcp-m7png); DBs migrated before 070 was edited carried four such indexes until`074-cg-drop-legacy-doc-indexes`
   dropped them, because an applied migration is never edited — only a new ledger
   migration changes an existing DB (bd tea-rags-mcp-4o7k9).
+- **An env variable is a doc target with no location** (bd tea-rags-mcp-rgogz).
+  Its resolution key is `env` + NUL + name, answered by `EnvVariableInventory`'s
+  verdict. Reads and tracked text are outside the symbol fingerprint, so
+  `DocReferenceBuilder` replays the stored `env` keys on every completion;
+  gating that replay on the fingerprint would freeze verdicts.
+  `EnvVariableInventory#expressionHashOf` hashes the sorted unique read
+  expressions only — a file or a line in the hash would turn a moved read into
+  drift. An env edge's `target_rel_path` is a file that READS the name, not one
+  the doc cites, so `DuckDbDocReferenceStore#docReferencesToFiles` (and the file
+  and directory arms of the target GC) skip `kind = 'env'`; a new by-file reader
+  of `cg_doc_edges` must do the same.
 
 - **Doc drift stamps are written only by extraction, and a write without them
   erases them.** A section's stamps (`cg_doc_section_stamps`, bd

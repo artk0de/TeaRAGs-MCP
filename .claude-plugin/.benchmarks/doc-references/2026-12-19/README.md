@@ -636,3 +636,22 @@ Claude package.
 - Isolation audit: 0 outside-repo paths and 0 degraded answers in all 4 runs. No
   workspace edits (correct, since nothing was stale). Codex wall time 27-29 s,
   cached input 86-88%.
+
+## E1 / E2 — env variable drift (bd tea-rags-mcp-rgogz, plugin 0.58.2) — NOT RUN
+
+Plugin changes under test: `tea-rags:doc-audit` env flow (description triggers,
+`undocumentedEnv`, `kind: "env"` rows, adding rows to the family's table), the
+core routing row "stale docs, drift, undocumented env → `review_docs`",
+`guide/overview` and `guide/review`, DDG Step 7.
+
+E1 lists undocumented variables, E2 documents them. Control: D5 (doc drift audit
+with no env rows). Before running, re-dump `repro/tools.json` (`review_docs`
+with `undocumentedEnv`) and `repro/instructions.txt` from a build of this tree,
+as in the D5 / D6 section, and `npm run gen:plugins`. Then:
+
+```bash
+python3 .claude-plugin/.benchmarks/doc-references/2026-12-19/repro/run.py \
+  E1-undocumented-env-list,E2-document-new-env,D5-audit-after-body-change r7
+```
+
+Codex: `repro/run_codex.py <template> <work_root> <case ids> <label>`.

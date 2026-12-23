@@ -10,6 +10,8 @@ import type {
   CodegraphDocReferenceStore,
   CodegraphEnvVariableStore,
   EnvVariableReadCoverage,
+  StoredEnvVariableRead,
+  UndocumentedEnvVariableCounts,
 } from "../../../../contracts/types/codegraph-storage.js";
 import { isArchiveDoc } from "./archive.js";
 import { envVariableFamilyOf } from "./env-variable-inventory.js";
@@ -29,12 +31,33 @@ export interface UndocumentedEnvVariable {
   reads: UndocumentedEnvVariableRead[];
 }
 
-export interface UndocumentedEnvVariableReport {
+/** The undocumented names of a set of reads, and whether any family has a documented member at all. */
+export interface UndocumentedEnvVariableList {
+  rows: UndocumentedEnvVariable[];
+  /** Holds even when every name of the documented families is documented, so no row carries `familyDocumented`. */
+  anyFamilyDocumented: boolean;
+}
+
+export interface UndocumentedEnvVariableReport extends UndocumentedEnvVariableList {
   /** False → the reads, or the docs' env edges, were never collected: `rows` is empty and says nothing. */
   built: boolean;
   /** `coveredFiles < trackedFiles` → rows are true but may be missing some. */
   coverage: EnvVariableReadCoverage;
-  rows: UndocumentedEnvVariable[];
+}
+
+/** Whether the graph holds env reads AND docs indexed for them; without either an absent row says nothing. */
+export async function readEnvVariableInventoryStatus(
+  graphDb: Pick<
+    CodegraphEnvVariableStore & CodegraphDocReferenceStore,
+    "getEnvVariableReadCoverage" | "readDocReferenceMeta"
+  >,
+): Promise<Pick<UndocumentedEnvVariableReport, "built" | "coverage">> {
+  const [coverage, meta] = await Promise.all([graphDb.getEnvVariableReadCoverage(), graphDb.readDocReferenceMeta()]);
+  // Env edges an older revision never stored would make every name read undocumented.
+  return {
+    built: coverage.coveredFiles > 0 && meta !== undefined && meta.revision >= ENV_REFERENCE_REVISION,
+    coverage,
+  };
 }
 
 export async function readUndocumentedEnvVariables(
@@ -47,11 +70,8 @@ export async function readUndocumentedEnvVariables(
     | "docReferencesMentioning"
   >,
 ): Promise<UndocumentedEnvVariableReport> {
-  const [coverage, meta] = await Promise.all([graphDb.getEnvVariableReadCoverage(), graphDb.readDocReferenceMeta()]);
-  // Env edges an older revision never stored would make every name read undocumented.
-  if (coverage.coveredFiles === 0 || meta === undefined || meta.revision < ENV_REFERENCE_REVISION) {
-    return { built: false, coverage, rows: [] };
-  }
+  const { built, coverage } = await readEnvVariableInventoryStatus(graphDb);
+  if (!built) return { built, coverage, rows: [], anyFamilyDocumented: false };
   const [reads, samples] = await Promise.all([graphDb.listEnvVariableReads(), graphDb.listEnvSampleNames()]);
   const names = [...new Set(reads.map((read) => read.name))];
   const citing = await graphDb.docReferencesMentioning(names);
@@ -59,8 +79,17 @@ export async function readUndocumentedEnvVariables(
     ...samples.map((row) => row.name),
     ...citing.filter((edge) => edge.kind !== "link" && !isArchiveDoc(edge.docRelPath)).map((edge) => edge.mention),
   ]);
-  const documentedFamilies = new Set(names.filter((name) => documented.has(name)).map(envVariableFamilyOf));
+  return { built, coverage, ...undocumentedEnvVariablesIn(reads, documented) };
+}
 
+/** The names of `reads` outside `documented`: documented families first, then the most widely read. Pure. */
+export function undocumentedEnvVariablesIn(
+  reads: readonly StoredEnvVariableRead[],
+  documented: ReadonlySet<string>,
+): UndocumentedEnvVariableList {
+  const documentedFamilies = new Set(
+    reads.flatMap(({ name }) => (documented.has(name) ? (envVariableFamilyOf(name) ?? []) : [])),
+  );
   const rows = new Map<string, UndocumentedEnvVariable>();
   for (const { name, isAlias, relPath, line, symbolId } of reads) {
     if (isAlias || documented.has(name) || isPlatformEnvName(name)) continue;
@@ -75,8 +104,7 @@ export async function readUndocumentedEnvVariables(
   }
   const readingFiles = (row: UndocumentedEnvVariable): number => new Set(row.reads.map((read) => read.relPath)).size;
   return {
-    built: true,
-    coverage,
+    anyFamilyDocumented: documentedFamilies.size > 0,
     rows: [...rows.values()].sort(
       (a, b) =>
         Number(b.familyDocumented) - Number(a.familyDocumented) ||
@@ -84,4 +112,20 @@ export async function readUndocumentedEnvVariables(
         (a.name < b.name ? -1 : 1),
     ),
   };
+}
+
+/**
+ * The report's counts for a one-line digest; undefined when it is not built.
+ * A project that documents some family forgot that family's missing names, while
+ * its scripts' private knobs would drown the digest — so only the former are
+ * `reported`. One documenting no family at all reports every name.
+ */
+export function countUndocumentedEnvVariables({
+  built,
+  rows,
+  anyFamilyDocumented,
+}: UndocumentedEnvVariableReport): UndocumentedEnvVariableCounts | undefined {
+  if (!built) return undefined;
+  const reported = anyFamilyDocumented ? rows.filter((row) => row.familyDocumented) : rows;
+  return { reported: reported.length, total: rows.length };
 }

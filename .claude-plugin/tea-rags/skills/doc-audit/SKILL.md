@@ -2,10 +2,11 @@
 name: doc-audit
 description: >-
   Audit docs against the code they cite — sections whose cited code changed
-  since last check, broken references. Triggers on "audit docs", "check
-  documentation is up to date", "are the docs still accurate", "stale docs",
-  "doc drift", "drop a doc from drift", "проверь документацию на актуальность",
-  "устарела ли документация". NOT "which docs cite / mention X" (→ get_callers
+  since last check, broken references, undocumented or stale env variables.
+  Triggers on "audit docs", "are the docs up to date", "stale docs", "doc
+  drift", "drop a doc from drift", "which env variables are undocumented",
+  "document the new env vars", "проверь документацию на актуальность", "устарела
+  ли документация". NOT "which docs cite X" (→ get_callers
   includeDocReferences), NOT a diff review (→ review_changes).
 argument-hint: "[pathPattern]"
 ---
@@ -13,8 +14,9 @@ argument-hint: "[pathPattern]"
 # Doc audit
 
 Doc section = stamped against bodies of code it cites. Cited body changed after
-stamp → section **dirty**. Mention resolving to nothing → **broken**. Audit
-closes both, one section at a time.
+stamp → section **dirty**. Mention resolving to nothing → **broken**. Env
+variable read by code, named by no doc → **undocumentedEnv**. Audit closes all
+three.
 
 ## Iron Rule
 
@@ -24,7 +26,9 @@ target bodies; it claims "section still holds".
 
 ## Loop
 
-1. **List** — ONE call, default kinds (`dirty`, `broken`, `unlinked`):
+1. **List** — ONE call, default kinds (`dirty`, `broken`, `unlinked`,
+   `undocumentedEnv`); env-only ask →
+   `kinds: ["undocumentedEnv", "broken", "dirty"]`:
 
    ```
    review_docs(project, path, pathPattern?, limit: 20, offset: 0)
@@ -37,7 +41,10 @@ target bodies; it claims "section still holds".
    reindex), or for a whole collection
    `tea-rags collections update <alias> <name> --doc-drift-ignore true` (website
    `/usage/advanced/doc-drift`) — never ack it away. Zero rows every kind →
-   report "docs current", stop.
+   report "docs current", stop. `undocumentedEnv.notBuilt` ≠ zero: the index
+   predates env reads → say so and offer the user-gated
+   `tea-rags index-codebase --force-enrichments codegraph`. `coveredFiles` <
+   `trackedFiles` → report the gap.
 
 2. **Read** — per dirty row, ONE batch: doc + every `changedTargets` entry
    (`symbolId`, else `relPath`):
@@ -49,7 +56,9 @@ target bodies; it claims "section still holds".
    Small doc → full text; large doc → TOC with `doc:<hash>` per heading → ONE
    `find_symbol(symbol: "doc:<hash>")` of row's `headingPath`. Never Read/grep
    the doc. Target returns no body (removed) → section must drop or retarget the
-   mention.
+   mention. `kind: "env"` target (read expression or inline default changed) →
+   `find_symbol(contains: [<envName>])`, check the documented default against
+   it.
 
 3. **Decide** per section:
    - Section claim now false/incomplete vs new body → **edit section** (Edit
@@ -70,22 +79,39 @@ target bodies; it claims "section still holds".
 
 4. **Broken refs** — `broken` row: fix citation to the current symbol/path
    (`find_symbol(metaOnly: true)` confirms it exists) or remove the mention.
-   `unlinked` = report-only.
+   `unlinked` = report-only. `kind: "env"` = documented name no code or other
+   non-doc file spells: find the replacement
+   (`find_symbol(contains: [<family prefix>])`; alias list `env("NEW", "OLD")`)
+   and rename; nothing replaced it → remove the row. Another program's variable
+   (`OLLAMA_HOST`) → leave it, say so.
 
-5. **Next page** — per kind with `truncated: true`: same `review_docs` call,
+5. **Undocumented env** — `familyDocumented` rows first:
+   - Where: the doc already documenting the family
+     (`find_symbol(contains: ["<FAMILY>_"], pathPattern: "**/*.md")`), a row in
+     that table's own columns and order.
+   - What: description and default from the read site body — ONE
+     `find_symbol(symbols: [<reads[].symbolId | relPath>])`. No default in code
+     → say none; never invent one.
+   - No doc documents any env → propose ONE location, ask once.
+   - Internal / debug-only knobs and secrets → list to the user, don't write.
+     Never copy a secret VALUE.
+
+6. **Next page** — per kind with `truncated: true`: same `review_docs` call,
    `kinds: [<that kind>]`, `offset: <that kind's nextOffset>` — never
    `offset += limit`: a budget-trimmed page keeps fewer than `limit` rows, so
-   `+= limit` skips the withheld ones. Back to step 2. Stop when no kind
-   truncated.
+   `+= limit` skips the withheld ones. Back to that kind's step. Stop when no
+   kind truncated.
 
 ## Output
 
 ```
-DOC-AUDIT <dirty total> dirty, <broken total> broken
+DOC-AUDIT <dirty total> dirty, <broken total> broken, <env total | not built> undocumented env
 EDITED <docRelPath> › <headingPath> — <what changed, citing target>
 ACKED <docRelPath> › <headingPath> — still holds: <one-line why>
 FIXED-REF <docRelPath> › <headingPath> — <old mention> → <new | removed>
 UNLINKED <docRelPath> › <headingPath> (report-only)
+ENV-ADDED <docRelPath> › <headingPath> — <NAME>, default <value | none> from <relPath:line>
+ENV-LEFT <NAME> — <other program | internal | secret | location not chosen>
 ```
 
 ## Red Flags — STOP
@@ -96,5 +122,6 @@ UNLINKED <docRelPath> › <headingPath> (report-only)
   `get_callers(includeDocReferences: true)`
 - Mid-change commit gate → `review_changes` `docReferences`, not this skill
 - Stopped at page 1 while `truncated` → step 5
+- Default or description written without reading the read site → step 5
 - Paged by `offset += limit` → withheld rows skipped; use the kind's
   `nextOffset`

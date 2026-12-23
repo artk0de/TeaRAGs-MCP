@@ -1,8 +1,15 @@
 export { DOC_ARCHIVE_GLOBS, isArchiveDoc } from "./archive.js";
 export { extractEnvVariableMentions, isChangelogDoc } from "./env-variable-mentions.js";
+export { EnvVariableInventory, judgeEnvVariableNames, type EnvVariableVerdict } from "./env-variable-inventory.js";
+export { envSampleNamesOf } from "./env-sample-names.js";
+export { isPlatformEnvName } from "./platform-env-names.js";
 export {
+  countUndocumentedEnvVariables,
+  readEnvVariableInventoryStatus,
   readUndocumentedEnvVariables,
+  undocumentedEnvVariablesIn,
   type UndocumentedEnvVariable,
+  type UndocumentedEnvVariableList,
   type UndocumentedEnvVariableRead,
   type UndocumentedEnvVariableReport,
 } from "./undocumented-env-variables.js";

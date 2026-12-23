@@ -33,6 +33,7 @@ import {
   readEnclosingRepoGitState,
 } from "../../../../adapters/vcs/index.js";
 import { exposedReexportNames } from "../../../../contracts/reexport-bindings.js";
+import type { EnvVariableReadFact } from "../../../../contracts/types/codegraph-extraction.js";
 import type {
   FileDependencyEdge,
   FileDependencyGraphFile,
@@ -394,6 +395,7 @@ export async function readDiffBaseEdges(
   const targetsBySource = new Map<string, Set<string>>();
   const edgesBySource = new Map<string, ReviewFileEdgeRead["edges"]>();
   const reexportSurfaceBySource = new Map<string, ReadonlySet<string>>();
+  const envVariableReads = new Map<string, readonly EnvVariableReadFact[]>();
   const baseTexts = new Map<string, { basePath: string; text: string }>();
   const blobs = createCatFileBatch(toplevel);
   const readBaseBlob = async (basePath: string): Promise<string> =>
@@ -405,6 +407,7 @@ export async function readDiffBaseEdges(
       const walked = extractReviewFile(extraction, basePath, text, context);
       if (!isWalkedReviewFile(walked)) continue;
       reexportSurfaceBySource.set(relPath, reexportSurfaceOf(walked));
+      envVariableReads.set(relPath, walked.envVariableReads ?? []);
       const read = resolveReviewFileEdges(extraction, scope.workTree, walked, context);
       if (read.skip !== undefined) continue;
       targetsBySource.set(relPath, new Set(read.edges.map((edge) => edge.targetRelPath)));
@@ -423,12 +426,15 @@ export async function readDiffBaseEdges(
       reexportSurfaceAtBase: (relPath) => reexportSurfaceBySource.get(relPath),
     },
     overlay: mergeBaseEdgeOverlay({ targetsBySource, edgesBySource, baseTexts, renamedFrom: scope.renamedFrom }),
+    envVariableReads,
   };
 }
 
 /** The diff base's side of the change: the detectors' target reader, and the same reads as an edge overlay. */
 interface DiffBaseEdgeRead {
   reader: DiffDetectorBaseEdgeReader;
+  /** The env variables each scope file read at the merge-base, by its tree path. */
+  envVariableReads: ReadonlyMap<string, readonly EnvVariableReadFact[]>;
   /** The scope files' merge-base edges, keyed in the index's (base) path space. */
   overlay: ReviewEdgeOverlay;
 }
@@ -603,6 +609,10 @@ export async function readReviewChangeEdges(
     overlay: new ReviewEdgeOverlay(reads, { deleted }),
     baseEdges: base?.reader,
     ...(base !== undefined ? { baseOverlay: base.overlay } : {}),
+    envVariableReads: {
+      tree: new Map(treeExtractions.map((read) => [read.relPath, read.envVariableReads ?? []])),
+      ...(base !== undefined ? { base: base.envVariableReads } : {}),
+    },
   };
 }
 

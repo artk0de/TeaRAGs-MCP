@@ -15,6 +15,7 @@ import { DocDriftQuery, type DocDriftQueryDeps } from "../../../../../src/core/a
 import { MarkdownDocSectionSplitter } from "../../../../../src/core/api/internal/ops/markdown-doc-section-splitter.js";
 import { docReferencesSectionProvider } from "../../../../../src/core/api/internal/ops/review-sections/doc-references-section.js";
 import type { ReviewSectionContext } from "../../../../../src/core/api/internal/ops/review-sections/index.js";
+import type { DocDriftKind } from "../../../../../src/core/api/public/dto/doc-drift.js";
 import type { DocReferencesSectionPayload } from "../../../../../src/core/api/public/dto/review.js";
 import { AmbiguousDocSectionsError, InvalidParameterError } from "../../../../../src/core/api/public/errors.js";
 import type {
@@ -22,12 +23,13 @@ import type {
   DocReferenceEdgeRow,
   DocSectionTargetStamp,
 } from "../../../../../src/core/contracts/types/codegraph-storage.js";
-import type { SymbolDefinition } from "../../../../../src/core/contracts/types/codegraph.js";
+import type { EnvVariableReadFact, SymbolDefinition } from "../../../../../src/core/contracts/types/codegraph.js";
 import type { CollectionEntry, RegistryLookup } from "../../../../../src/core/contracts/types/registry.js";
 import { DATABASE_MIGRATIONS } from "../../../../../src/core/domains/maintenance/migration/database/migrations/index.js";
 import { runMigrations } from "../../../../../src/core/domains/maintenance/migration/database/runner.js";
 import {
   directoryMembershipHash,
+  DOC_REFERENCE_REVISION,
   docSectionTargets,
   encodeDocTargetKey,
   encodeHistoricalStamp,
@@ -171,6 +173,91 @@ describe("DocDriftQuery (bd tea-rags-mcp-ltqx3)", () => {
   it("answers only the requested kinds", async () => {
     const report = await query.reviewDocs({ ...addr, kinds: ["broken"] });
     expect(Object.keys(report)).toEqual(["broken"]);
+  });
+
+  describe("undocumentedEnv (bd tea-rags-mcp-rgogz)", () => {
+    const envRead = (name: string, line = 1): EnvVariableReadFact => ({
+      name,
+      isAlias: false,
+      line,
+      expression: `process.env.${name}`,
+    });
+    const track = async (...relPaths: string[]) => {
+      for (const relPath of relPaths) {
+        await db.upsertFile({ relPath, language: "typescript" }, { fileEdges: [], methodEdges: [] });
+      }
+    };
+    const buildReads = async () => {
+      await track("src/a.ts", "src/b.ts", "scripts/c.ts");
+      await db.replaceEnvVariableReadsBulk([
+        { relPath: "src/a.ts", rows: [envRead("POOL_SIZE", 4), envRead("POOL_TTL", 5), envRead("POOL_TTL", 9)] },
+        { relPath: "src/b.ts", rows: [{ ...envRead("POOL_TTL", 2), symbolId: "open" }, envRead("POOL_TTL", 3)] },
+        { relPath: "scripts/c.ts", rows: [envRead("KNOB")] },
+      ]);
+      await db.replaceEnvSampleNames([{ relPath: ".env.example", name: "POOL_SIZE" }]);
+      await db.writeDocReferenceMeta({ revision: DOC_REFERENCE_REVISION, symbolFingerprint: "f", builtAt: "t" });
+    };
+
+    it("says notBuilt, never an empty all-documented page, for an index without env reads", async () => {
+      expect((await query.reviewDocs(addr)).undocumentedEnv).toEqual({
+        rows: [],
+        total: 0,
+        truncated: false,
+        notBuilt: true,
+      });
+      expect(DocDriftQuery.empty({}).undocumentedEnv).toMatchObject({ total: 0, notBuilt: true });
+    });
+
+    it("lists names with at most three reads, forgotten siblings first", async () => {
+      await buildReads();
+      expect((await query.reviewDocs(addr)).undocumentedEnv).toEqual({
+        rows: [
+          {
+            name: "POOL_TTL",
+            familyDocumented: true,
+            reads: [
+              { relPath: "src/a.ts", line: 5 },
+              { relPath: "src/a.ts", line: 9 },
+              { relPath: "src/b.ts", line: 2, symbolId: "open" },
+            ],
+            readsTotal: 4,
+          },
+          { name: "KNOB", reads: [{ relPath: "scripts/c.ts", line: 1 }] },
+        ],
+        total: 2,
+        truncated: false,
+      });
+    });
+
+    it("pathPattern filters by the reading file; limit and offset page", async () => {
+      await buildReads();
+      const kinds: DocDriftKind[] = ["undocumentedEnv"];
+      const scoped = await query.reviewDocs({ ...addr, kinds, pathPattern: "src/b.ts" });
+      expect(scoped.undocumentedEnv?.rows).toEqual([
+        {
+          name: "POOL_TTL",
+          familyDocumented: true,
+          reads: [
+            { relPath: "src/b.ts", line: 2, symbolId: "open" },
+            { relPath: "src/b.ts", line: 3 },
+          ],
+        },
+      ]);
+      const first = await query.reviewDocs({ ...addr, kinds, limit: 1 });
+      expect(first.undocumentedEnv).toMatchObject({ total: 2, truncated: true, nextOffset: 1 });
+      const second = await query.reviewDocs({ ...addr, kinds, limit: 1, offset: 1 });
+      expect(second.undocumentedEnv?.rows.map((row) => row.name)).toEqual(["KNOB"]);
+    });
+
+    it("names the coverage while some files' reads are not collected", async () => {
+      await buildReads();
+      await track("src/late.ts");
+      expect((await query.reviewDocs(addr)).undocumentedEnv).toMatchObject({
+        total: 2,
+        coveredFiles: 3,
+        trackedFiles: 4,
+      });
+    });
   });
 
   it("adds each dirty section's line range, decodes its changed targets, sorts by doc then line", async () => {

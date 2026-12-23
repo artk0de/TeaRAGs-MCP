@@ -15,6 +15,7 @@ import type { EnvVariableReadFact, SymbolDefinition } from "../../../../../../sr
 import { DATABASE_MIGRATIONS } from "../../../../../../src/core/domains/maintenance/migration/database/migrations/index.js";
 import { runMigrations } from "../../../../../../src/core/domains/maintenance/migration/database/runner.js";
 import {
+  countUndocumentedEnvVariables,
   DocReferenceBuilder,
   readUndocumentedEnvVariables,
   type DocReferenceBuilderDeps,
@@ -257,6 +258,27 @@ describe("DocReferenceBuilder env variables (bd tea-rags-mcp-rgogz)", () => {
       await db.replaceEnvVariableReadsBulk([{ relPath: CONFIG, rows: [read("POOL_LIMIT"), read("POOL_TTL")] }]);
       await build();
       expect((await readUndocumentedEnvVariables(db)).rows.map((row) => row.name)).toEqual(["POOL_TTL"]);
+    });
+
+    it("counts only documented families once one exists, every row while none does", async () => {
+      await db.replaceEnvVariableReadsBulk([
+        { relPath: CONFIG, rows: [read("POOL_SIZE"), read("POOL_TTL"), read("KNOB_A"), read("KNOB_B")] },
+      ]);
+      await build();
+      expect(countUndocumentedEnvVariables(await readUndocumentedEnvVariables(db))).toEqual({ reported: 1, total: 3 });
+
+      // The forgotten sibling is documented: the private knobs do not take its place.
+      docs[GUIDE] = "# Guide\n\n`POOL_SIZE` and `POOL_TTL`.\n";
+      await build();
+      expect(countUndocumentedEnvVariables(await readUndocumentedEnvVariables(db))).toEqual({ reported: 0, total: 2 });
+
+      docs[GUIDE] = "# Guide\n\nPlain.\n";
+      await build();
+      expect(countUndocumentedEnvVariables(await readUndocumentedEnvVariables(db))).toEqual({ reported: 4, total: 4 });
+    });
+
+    it("counts nothing while the inventory is not built", async () => {
+      expect(countUndocumentedEnvVariables(await readUndocumentedEnvVariables(db))).toBeUndefined();
     });
 
     it("answers not built, with no rows, before the reads or the env edges exist", async () => {

@@ -75,14 +75,17 @@ export function formatOrphanCollectionsLine(names: readonly string[], alias: str
 
 /**
  * Live-doc drift on one line — prime's digest form (bd tea-rags-mcp-ltqx3,
- * u7u5o: it names `review_docs`, the tool that lists stored drift); undefined
- * when every count is zero.
+ * u7u5o: it names `review_docs`, the tool that lists stored drift), plus the
+ * undocumented env variables when any is reported; undefined when every count
+ * is zero.
  */
 export function formatDocDriftLine(summary: DocDriftSummary | undefined): string | undefined {
   if (summary === undefined) return undefined;
   const { dirtySections, brokenReferences, docs } = summary;
-  if (dirtySections <= 0 && brokenReferences <= 0 && docs <= 0) return undefined;
-  return `doc drift: ${dirtySections} dirty sections, ${brokenReferences} broken refs in ${docs} docs — review_docs`;
+  const { reported, total } = summary.undocumentedEnvVariables ?? { reported: 0, total: 0 };
+  if (dirtySections <= 0 && brokenReferences <= 0 && docs <= 0 && reported <= 0) return undefined;
+  const env = `, ${reported} undocumented env variables${total === reported ? "" : ` (${total} in all)`}`;
+  return `doc drift: ${dirtySections} dirty sections, ${brokenReferences} broken refs in ${docs} docs${reported > 0 ? env : ""} — review_docs`;
 }
 
 /** A routing stamp differs from the current declarations: the project's reindex re-routes it. */

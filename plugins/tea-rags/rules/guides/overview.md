@@ -148,7 +148,11 @@ Default false; rank_chunks default true (analytics — false to include code).
 - trace_path fromPath / toPath: top-level symbols share bare ids; omitted → trace from all, candidates as namesakes.
 - review_docs: stored doc drift. `dirty` row = one section (docRelPath, headingPath, ordinal, startLine/endLine,
   changedTargets {kind, relPath, symbolId?}) whose cited code changed since it was written or acknowledged;
-  `broken` = stored unresolved refs grouped by doc (`total` counts docs); `unlinked` = docs with no code edge.
+  `broken` = stored unresolved refs grouped by doc (`total` counts docs); `unlinked` = docs with no code edge;
+  `undocumentedEnv` = env variables the code reads that no doc or env sample names ({name, familyDocumented?,
+  reads, readsTotal?}; `pathPattern` filters by the READING file; `notBuilt` = index predates env reads, not "all
+  documented"). `kind: "env"` marks a `broken` row (documented name nothing spells) or a `dirty` target
+  (`envName`, read or inline default changed).
   Archive (`docs/superpowers/{plans,specs}/**`, `.claude-plugin/.benchmarks/**`) left out unless includeArchive.
   Page a kind with `truncated: true` from its `nextOffset`, never `offset + limit` (budget-trimmed pages). Read the section against its
   targets, then edit the doc (an edit re-stamps it at the next index; the working-tree view drops an edited

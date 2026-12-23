@@ -2001,6 +2001,15 @@ export interface DocDriftSummary {
   brokenReferences: number;
   /** Distinct docs holding a dirty section or a broken reference. */
   docs: number;
+  /** Absent → the index holds no env variable reads to judge. */
+  undocumentedEnvVariables?: UndocumentedEnvVariableCounts;
+}
+
+/** Env variables the code reads and no live doc or env sample names (bd tea-rags-mcp-rgogz). */
+export interface UndocumentedEnvVariableCounts {
+  /** Those of a family some doc covers; every one when no family is documented. */
+  reported: number;
+  total: number;
 }
 
 /**

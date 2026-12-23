@@ -5,7 +5,9 @@
  * - `dirty` — doc sections whose cited code changed since the section was
  *   last written or acknowledged, one row per section;
  * - `broken` — stored broken references, grouped by doc;
- * - `unlinked` — docs with no edge to code.
+ * - `unlinked` — docs with no edge to code;
+ * - `undocumentedEnv` — env variables the code reads and no live doc or env
+ *   sample names (bd tea-rags-mcp-rgogz), one row per variable.
  *
  * Archive docs (`DOC_ARCHIVE_GLOBS`: plans, specs, plugin benchmark records) are
  * left out unless `includeArchive` is set.
@@ -25,7 +27,7 @@ export type {
 } from "../../../contracts/types/codegraph-storage.js";
 
 /** A kind of doc drift `review_docs` lists. */
-export type DocDriftKind = "dirty" | "broken" | "unlinked";
+export type DocDriftKind = "dirty" | "broken" | "unlinked" | "undocumentedEnv";
 
 interface DocDriftAddressing {
   /** Project alias from the collection registry — RECOMMENDED. */
@@ -37,9 +39,9 @@ interface DocDriftAddressing {
 }
 
 export interface ReviewDocsRequest extends DocDriftAddressing {
-  /** Kinds to list; default all three. */
+  /** Kinds to list; default all. */
   kinds?: DocDriftKind[];
-  /** Glob over the doc path. */
+  /** Glob over the doc path; over the reading file for `undocumentedEnv`. */
   pathPattern?: string;
   /** Include archive docs; default false. */
   includeArchive?: boolean;
@@ -113,11 +115,31 @@ export interface DocDriftPage<Row> {
   pendingEdited?: number;
 }
 
+/** An env variable the code reads and no live doc or env sample names (bd tea-rags-mcp-rgogz). */
+export interface UndocumentedEnvVariableRow {
+  name: string;
+  /** Another name of its family (`POOL_*`) is documented: this one was likely forgotten. Such rows come first. */
+  familyDocumented?: true;
+  /** Where the code reads it, at most 3. */
+  reads: { relPath: string; line: number; symbolId?: string }[];
+  /** Every read site; set when `reads` is short of them. */
+  readsTotal?: number;
+}
+
+export interface UndocumentedEnvPage extends DocDriftPage<UndocumentedEnvVariableRow> {
+  /** The index holds no env variable reads yet: the empty page says nothing about the docs. */
+  notBuilt?: true;
+  /** Set together while some files' reads are not collected: the rows are true but may be missing some. */
+  coveredFiles?: number;
+  trackedFiles?: number;
+}
+
 export interface DocDriftReport {
   dirty?: DocDriftPage<DocDriftSection>;
   /** `total` counts docs. */
   broken?: DocDriftPage<DocBrokenReferenceGroup>;
   unlinked?: DocDriftPage<UnlinkedDocRow>;
+  undocumentedEnv?: UndocumentedEnvPage;
   /** The addressed collection holds no doc drift of its own (a docs child) — names where it lives. */
   empty?: EmptyAnswerExplanation;
 }
