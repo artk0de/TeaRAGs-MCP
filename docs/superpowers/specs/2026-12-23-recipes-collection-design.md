@@ -375,9 +375,19 @@ than 8 recipes has no usable null distribution: it answers `possible` at best
 and marks the response `calibrated: false`.
 
 **Amendment, 2026-12-23** (`tea-rags-mcp-hyp8y.2`). `T2` alone no longer decides
-`confident`. Measured on 280 blind intents over 120 recipes; on the held-out set
-the rule above gives 58 right and 21 wrong confident answers, the one below 66
-and 6.
+`confident`. Measured over 120 recipes on blind set C: 240 matched intents and
+40 unrelated ones, written after the rule, its constants and the recipes were
+frozen, and run once.
+
+| Set C, confident answers                   | Right | Wrong | On unrelated intents |
+| ------------------------------------------ | ----- | ----- | -------------------- |
+| rule above, no path (computed)             | 56    | 22    | 0                    |
+| rule below, no path (live)                 | 57    | 5     | 0                    |
+| rule above, with `relativePath` (computed) | 56    | 12    | 0                    |
+| rule below, with `relativePath` (live)     | 57    | 3     | 0                    |
+
+The constants were chosen after sets A and B had both been scored, so B (58 and
+21 before, 66 and 6 after, no path) is not held-out evidence.
 
 - The score is the mean of the intent's cosine with the document vector and its
   largest cosine with one of the recipe's own `when` lines, embedded as queries.
