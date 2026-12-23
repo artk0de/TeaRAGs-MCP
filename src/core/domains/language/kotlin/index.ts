@@ -46,6 +46,8 @@ export class KotlinLanguage implements LanguageProvider {
       resolve: (call: CallRef, ctx: CallContext): SymbolResolutionTarget | null => callResolver.resolve(call, ctx),
       resolveDispatch: (call: CallRef, ctx: CallContext): DispatchFanoutOutcome =>
         callResolver.resolveDispatch?.(call, ctx) ?? emptyDispatchFanout(),
+      hasInProjectDefinition: (call: CallRef, ctx: CallContext): boolean =>
+        callResolver.hasInProjectDefinition?.(call, ctx) ?? false,
       resolveFileEdges: (extraction: FileExtraction, ctx: CallContext): GraphEdges["fileEdges"] =>
         callResolver.resolveFileEdges?.(extraction, ctx) ?? [],
     };

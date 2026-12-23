@@ -6,7 +6,7 @@
     },
     "walker": {
       "version": 15,
-      "digest": "sha256:dd8e17bc2425487e4161062c9071ef6632e7523e3ca64057edc1eb59086d5917"
+      "digest": "sha256:31d0f0104945a724f1ef4050696bf55eca0d404ee744cc3012fe30a838286319"
     }
   },
   "bash": {
@@ -16,7 +16,7 @@
     },
     "walker": {
       "version": 3,
-      "digest": "sha256:8a8e5c63200f7d619738e116dab6470714cba993e7750d436943c08221275e30"
+      "digest": "sha256:d0c9d4427df1e43fac9ceb3d9291c5360b1e38332007e5e057899c15a926bcbc"
     }
   },
   "go": {
@@ -32,7 +32,7 @@
   "java": {
     "walker": {
       "version": 6,
-      "digest": "sha256:ce53a4817d9c9ae97309e3a52f58133a19cb74d7ee71ab99ec7caad20bf0df6b"
+      "digest": "sha256:be69a3a6a97f0b9295ce7c19e072df46984746e97b8dff43c66713eae9b564a8"
     }
   },
   "javascript": {
@@ -48,7 +48,7 @@
   "kotlin": {
     "walker": {
       "version": 2,
-      "digest": "sha256:809057e3297ffeda694fb58b2c828a7b8572e4bc3e58768b9b74390b1d61ea10"
+      "digest": "sha256:1b006e0ceeb4fd8ef86c6932948c29399cddb1b0dbeb9f29401f94e28254cff2"
     }
   },
   "markdown": {
