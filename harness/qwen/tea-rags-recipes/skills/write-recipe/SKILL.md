@@ -82,7 +82,9 @@ paths:
   Plain substring: comments and imports match too. Mistake structural (place,
   order, something missing) or spelled like ordinary code → drop both; most
   recipes have none.
-- Trigger drafted → look at what it already hits: Grep tool, the literal over
+- Plain string first. Only a name varies (`process.kill(record.pid, 0)`) →
+  `- regex: 'process\.kill\([^,]+, 0\)'`, single-quoted. `check` stays plain.
+- Trigger drafted → look at what it already hits: Grep tool, the trigger over
   the area. Most hits legal → longer literal, or drop both.
 - `mode` = the ONLY kind of change the rule makes sense for: `create` = adding a
   new file, `edit` = changing an existing one (a new function in it, a rename

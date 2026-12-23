@@ -45,7 +45,7 @@ Batch = 10 recipes; print its verdicts before the next one.
    filter `.path`; no `jq` → parse the same JSON with `node`):
 
    ```bash
-   tea-rags recipes validate <dir> --json | jq -r '.results[] | [.path, .ok, ((.recipe.when // [])|length), ((.recipe.triggers // [])|join(" ¦ ")), (.recipe.check // ""), ((.recipe.paths // [])|join(" ")), ((.unmatchedPaths // [])|join(" ")), (.recipe.what // "\(.field): \(.reason)")] | @tsv'
+   tea-rags recipes validate <dir> --json | jq -r '.results[] | [.path, .ok, ((.recipe.when // [])|length), ((.recipe.triggers // [])|map(if type == "object" then "regex: " + .regex else . end)|join(" ¦ ")), (.recipe.check // ""), ((.recipe.paths // [])|join(" ")), ((.unmatchedPaths // [])|join(" ")), (.recipe.what // "\(.field): \(.reason)")] | @tsv'
    ```
 
    `ok` false → `FIX <field>`. Unmatched globs: all of them → code moved or
@@ -59,8 +59,9 @@ Batch = 10 recipes; print its verdicts before the next one.
    dead or nobody follows it, Step 2 decides.
 4. Area size first: `git ls-files -- ':(glob)<glob>'… | wc -l`. Under 10 files →
    no trigger verdict: one hit is already a large share. 10 or more → each
-   trigger, command of item 3: in over a third of the files → `FIX triggers`,
-   too common: every diff raises it. 0 hits = fine, the wrong way is absent.
+   trigger, command of item 3 (`regex: …` → `-lP`, not `-lF`): in over a third
+   of the files → `FIX triggers`, too common: every diff raises it. 0 hits =
+   fine, the wrong way is absent.
 
 3 and 4 for many recipes → one shell loop, one line per recipe.
 
