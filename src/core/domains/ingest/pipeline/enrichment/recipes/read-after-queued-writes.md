@@ -1,0 +1,38 @@
+---
+when:
+  - count or scroll points right after updating their payload
+  - a run ends as degraded although every point turns out to be stamped a minute
+    later
+  - decide the final status of a run from what the database holds
+what:
+  Drain queued writes with EnrichmentMarkerStore#awaitQueuedPayloadWrites before
+  the read and decide nothing when it answers timedOut
+tags: [qdrant, enrichment, consistency]
+strength: must
+---
+
+# Reading what a run just wrote
+
+```ts
+const barrier = await this.deps.markerStore.awaitQueuedPayloadWrites(
+  physicalCollectionName,
+);
+const undrained = barrier?.kind === "timedOut";
+```
+
+1. Run the barrier, then the count or scroll.
+2. On `timedOut` skip the read. The marker steps then write `degraded` with
+   `degradedReason: "barrier-timeout"`.
+3. Outside enrichment call `awaitWriteBarrier` from
+   `src/core/adapters/qdrant/write-barrier.ts`, which the store delegates to.
+
+Why: enrichment writes are sent with `wait: false`. Qdrant acknowledges them
+from its log and applies them later. A file marker reported 92 missing points
+whose stamps were still queued behind 38 seconds of writes (bd
+tea-rags-mcp-vnmj1). A `wait: true` answer alone proves nothing either: Qdrant
+ends the wait after about 60 seconds with a successful `wait_timeout` status (bd
+tea-rags-mcp-yf4je).
+
+Verify: the Qdrant mock applies writes at once, so an ordinary test stays green
+with the bug. Queue the writes the way
+`completion-runner-terminal-scan-visibility.test.ts` does.
