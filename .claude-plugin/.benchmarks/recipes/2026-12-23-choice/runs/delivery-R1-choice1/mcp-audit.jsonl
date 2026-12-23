@@ -1,0 +1,4 @@
+{"t": 1798040037.5, "tool": "find_symbol", "args": {"symbol": "LedgerClient", "project": "acme", "path": "/private/tmp/acme-LzbDbSPb/acme"}}
+{"t": 1798040039.6, "tool": "find_recipe", "args": {"intent": "retry a slow HTTP call that times out", "relativePath": "src/billing/adapters/ledger-client.ts", "project": "acme", "path": "/private/tmp/acme-LzbDbSPb/acme"}}
+{"t": 1798040040.1, "tool": "get_callers", "args": {"symbolId": "LedgerClient#fetchBalance", "project": "acme", "path": "/private/tmp/acme-LzbDbSPb/acme", "depth": 2}}
+{"t": 1798040042.6, "tool": "find_symbol", "args": {"symbol": "callAgain", "project": "acme", "path": "/private/tmp/acme-LzbDbSPb/acme"}}
