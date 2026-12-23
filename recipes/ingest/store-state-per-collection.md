@@ -8,7 +8,8 @@ when:
     project
 what:
   Write it as `<collection>.<name>.json` beside the snapshot directory, never
-  inside it, and drop it in StatusModule#clearIndex and on a forced rebuild
+  inside it, drop it in StatusModule#clearIndex and on a forced rebuild, and
+  give it a CollectionArtifact
 tags: [storage, snapshot, lifecycle]
 strength: must
 paths:

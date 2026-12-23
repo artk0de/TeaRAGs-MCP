@@ -2,7 +2,7 @@
 when:
   - tell how many chunks a collection holds
   - two commands report chunk counts that differ by one or two
-  - scroll over all chunks of a project
+  - scroll over the real chunks of a project without internal records
   - status reports two more chunks than search can actually find
   - compute the average chunks per file, starting from the total
 what:

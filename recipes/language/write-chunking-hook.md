@@ -7,8 +7,8 @@ when:
   - group the declarations of a model or component into one chunk each
 what:
   Write bodyChunks and set skipChildren only in the hook that owns the whole
-  container, size groups with bodyChunkContentBudget, and leave the remaining
-  rows to the engine
+  container, give every row of it to a chunk because no remainder follows, and
+  size groups with bodyChunkContentBudget
 tags: [chunking, language]
 strength: must
 paths:
@@ -30,8 +30,9 @@ after it do not run.
    that is too small into its neighbour; do not drop it (xiki8).
 4. The size limit is `bodyChunkContentBudget(ctx.config)`, not `maxChunkSize`:
    it leaves room for the header the engine puts on top.
-5. Do not emit a chunk only to keep the rest of a class or module searchable.
-   The engine emits one remainder with the uncovered rows.
+5. A hook that does not claim the container emits no chunk to keep the rest
+   searchable: the engine emits one remainder with the uncovered rows. After a
+   hook that claims, the engine emits none.
 6. Several chunks with one symbol id are intended. Do not make the ids unique.
 
 Wrong row accounting loses code without an error: the file is indexed, only the

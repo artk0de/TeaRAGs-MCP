@@ -3,11 +3,12 @@ when:
   - loop over all registered projects and match them by path or repository
   - a project with separate collections for docs or tests shows up twice
   - find sibling checkouts of the same repository in the registry
-  - looking up a project by its folder sometimes returns its docs part instead
+  - a loop over all projects picks a project's docs part instead of the project
   - wipe a project together with all the parts it was carved into
 what:
-  Drop sub-collection children with isChildEntry before matching registry
-  entries by path, and collect the children of one project with childEntriesOf
+  Drop sub-collection children with isChildEntry in a loop over all registry
+  entries and collect the children of one project with childEntriesOf; never
+  loop to find the entry of one path
 tags: [registry, sub_collections]
 strength: must
 paths:

@@ -8,9 +8,9 @@ when:
   - memory peaks at the end of indexing when extra statistics run over
     everything
 what:
-  Build it in a CodegraphCollectionCompletionHook, which runs after the worker
-  has released its memory; add neither work to finalizeSignals nor an enrichment
-  provider
+  Build a table computed from the finished graph in a
+  CodegraphCollectionCompletionHook, which runs after the worker has released
+  its memory; add neither work to finalizeSignals nor an enrichment provider
 tags: [call_graph, enrichment, memory]
 strength: must
 paths:

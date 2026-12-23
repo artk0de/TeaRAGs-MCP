@@ -2,7 +2,7 @@
 when:
   - find out if the process whose pid is in a file still runs
   - decide whether a background server must be started again
-  - a second copy of a server starts although the first one works
+  - a second copy of a server starts although the first has run for hours
   - verify a recorded pid still belongs to a running server before reusing it
   - inside a sandbox a running daemon is taken for dead
 what:

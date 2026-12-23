@@ -4,18 +4,20 @@ when:
   - search in one project works and in another returns nonsense or a model
     mismatch
   - check whether the embedding service of a project is alive
-  - searching a second project fails with a vector dimension mismatch although
-    it indexed fine
-  - add an operation that embeds user text against whichever project the caller
-    names
+  - turn a search phrase into a vector and compare it with indexed chunks
+  - a new lookup ranks much worse than plain search for the same words
 what:
-  Take the embedding provider from the collection's own binding
-  (collectionEmbeddings.forCollection), never from the provider the server
-  process started with
-tags: [embedding, registry]
+  Take the provider from the collection's own binding
+  (collectionEmbeddings.forCollection), never from the server process, and wrap
+  it in queryEmbeddingProvider before embedding a query
+triggers:
+  - "mbeddings.embed("
+check: "queryEmbeddingProvider("
+tags: [embedding, registry, search]
 strength: must
 paths:
   - "src/core/api/internal/**"
+  - "src/core/domains/explore/**"
 ---
 
 # Embeddings belong to the collection
@@ -43,7 +45,19 @@ steps use `target.embeddings` and `target.modelGuard`.
 
 `this.embeddings` is only the fallback for a composition without the resolver.
 
-Before embedding a query, wrap the provider you got in `queryEmbeddingProvider`.
+## A query
+
+```ts
+const { embedding } = await queryEmbeddingProvider(embeddings).embed(
+  text,
+  READ_PATH_EMBED,
+);
+```
+
+A provider embeds documents by default. Some models need another prefix for a
+query; without the wrapper the vectors are still valid, only the ranking is
+quietly worse. Text that is stored (chunks, recipes) goes through the plain
+provider.
 
 ## Why
 

@@ -1,7 +1,8 @@
 ---
 when:
   - store one more value per project in the registry
-  - a setting saved for a project is gone after the next index run
+  - a note or link a command stored for a project is gone after the next index
+    run
   - keep something a command wrote about a project between runs
   - remember a user description or note on each registered project
   - a value set from the CLI disappears from the project list after reindexing

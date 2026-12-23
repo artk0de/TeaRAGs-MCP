@@ -12,8 +12,6 @@ tags: [footprint, storage]
 strength: must
 paths:
   - "src/core/domains/maintenance/footprint/**"
-  - "src/core/domains/ingest/infra/**"
-  - "src/core/domains/ingest/sync/**"
   - "src/core/adapters/duckdb/**"
   - "src/core/adapters/filesystem/**"
 ---

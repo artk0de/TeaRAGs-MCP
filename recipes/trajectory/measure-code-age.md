@@ -6,8 +6,9 @@ when:
   - add a signal or report that favours long untouched legacy code
   - a file not edited for a year still says it is days old
 what:
-  Derive age from lastModifiedAt at query time with the age-derivation helpers,
-  never read the stored ageDays stamp
+  Derive age from lastModifiedAt at query time with the age-derivation helpers
+  and the request's clock (ctx.now or nowSec), never read the stored ageDays
+  stamp
 tags: [signal, git, filter]
 strength: must
 paths:

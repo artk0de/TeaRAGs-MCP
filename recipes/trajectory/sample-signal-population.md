@@ -38,6 +38,11 @@ and the label looks plausible.
 Naming one chunk type, `"function"`, also removes the test-scope bucket: tests
 then keep a bare number. Use the constant when both scopes need a label.
 
+The same `stats` block needs two more answers for a new signal:
+
+- a rate or a share: `confidence`, with the signal that counts observations;
+- a measured 0: `zeroIsValidObservation`, or the sampler drops it.
+
 The same percentiles feed filter presets and the bounds of the reranker, so a
 wrong population changes the ranking, not only the words.
 

@@ -3,11 +3,12 @@ when:
   - leave a value out of a signal overlay because there is no data for it
   - an old number stays on a chunk after signals were recomputed
   - make a field of the per-file or per-chunk signals optional
-  - make a git metric disappear from chunks where it no longer applies
-  - old task ids stay on a point after a recompute should have cleared them
+  - a file with no commits is reported as healthy or brand new
+  - compute a ratio or average for chunks with too few commits to measure
 what:
-  List a key an overlay may leave out in the provider's optionalOverlayKeys so
-  that a rewrite deletes it; omitting or setting undefined keeps the old value
+  Leave a value that was not measured out of the overlay and list its key in the
+  provider's optionalOverlayKeys so that a rewrite deletes the old one; never
+  store 0 or undefined for it
 tags: [payload, enrichment, signal]
 strength: must
 paths:
@@ -16,6 +17,9 @@ paths:
 ---
 
 # A signal without a value
+
+`commitCount: 0` is a fact: the window was read and held no commit. A rate or an
+age over no commits is not a fact, so it is left out.
 
 Git derives the list from the overlay type, so a forgotten field does not
 compile (`src/core/domains/trajectory/git/types.ts`):
@@ -43,7 +47,8 @@ them: it writes without the collector.
 Why: a scoped payload write merges. A key the new overlay does not name keeps
 the value of an earlier run, and `undefined` never reaches the wire. 286 chunks
 carried `lastModifiedAt: 0` beside an age of 13 to 37 days (bd
-tea-rags-mcp-9mwny).
+tea-rags-mcp-9mwny). And 0 of 0 commits read as a healthy bug-fix rate and
+passed `battleTested` (bd tea-rags-mcp-i6tkc).
 
 Verify: enrich a point with the value, enrich again without it, read the
 payload. See `stale-optional-overlay-keys.integration.test.ts`.

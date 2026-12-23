@@ -1,7 +1,7 @@
 ---
 when:
   - delete or copy the graph database of a collection
-  - clean up everything that belongs to a removed collection
+  - remove the call graph on disk together with a deleted collection
   - the call graph is empty after the index was cleared and built again
   - seed a new worktree with the main checkout's graph data on disk
   - a copied graph database is missing the most recent edges

@@ -25,7 +25,8 @@ const barrier = await this.deps.markerStore.awaitQueuedPayloadWrites(
 const undrained = barrier?.kind === "timedOut";
 ```
 
-1. Run the barrier, then the count or scroll.
+1. Run the barrier, then the count or scroll. Count the points that HAVE the
+   key: old versions still match "key is missing" after the queue is empty.
 2. On `timedOut` skip the read. The marker steps then write `degraded` with
    `degradedReason: "barrier-timeout"`.
 3. Outside enrichment call `awaitWriteBarrier` from

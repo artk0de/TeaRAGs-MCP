@@ -2,14 +2,12 @@
 when:
   - keep some metadata of a collection inside the collection itself
   - store a marker point that is not a chunk of code
-  - count or read back only the real chunks of a collection
+  - choose the vector for a stored record that nobody should find by search
   - a new metadata record shows up as a search hit with no content
-  - search on a tiny project returns our internal bookkeeping entry among
-    results
+  - writing an internal record is refused because its vector has a wrong size
 what:
   Give a non-chunk point a _type listed in SERVICE_POINT_TYPES and a zero vector
-  as wide as the collection; exclude it with servicePointExclusions, never by id
-  or by subtracting one
+  as wide as the collection, never a vector sized by the embedding model
 tags: [qdrant, storage]
 strength: must
 paths:

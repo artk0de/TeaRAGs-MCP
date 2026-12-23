@@ -31,6 +31,9 @@ stats: {
 `support` is the sibling signal that counts the observations. The ranking and
 the label read the same declaration, so they cannot disagree.
 
+Also decide the population (`dedupeByFile`, `chunkTypeFilter`) and what 0 means
+(`zeroIsValidObservation`).
+
 Example: `git.file.bugFixRate` in
 `src/core/domains/trajectory/git/payload-signals.ts`. Full rule:
 `.claude/rules/signal-confidence.md`.

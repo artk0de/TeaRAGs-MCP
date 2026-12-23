@@ -24,6 +24,9 @@ until the optimizer removes it. A condition on a MISSING value (`is_empty`, a
 match under `must_not`) also admits those old versions. A condition on a PRESENT
 value (`match`, `must_not is_empty`) does not.
 
+First wait for queued writes with `awaitWriteBarrier`; inside enrichment use
+`EnrichmentMarkerStore#awaitQueuedPayloadWrites`.
+
 So count both presences and subtract:
 
 - all points that have the base key;

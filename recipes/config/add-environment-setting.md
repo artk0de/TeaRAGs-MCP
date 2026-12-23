@@ -1,7 +1,7 @@
 ---
 when:
   - add a new environment variable that changes how a project is indexed
-  - a configuration option works from the shell but is lost in later runs
+  - an environment variable works from the shell but is lost in later runs
   - rename an environment key and keep the old spelling working
   - make a hardcoded limit such as the parser process count configurable through
     env

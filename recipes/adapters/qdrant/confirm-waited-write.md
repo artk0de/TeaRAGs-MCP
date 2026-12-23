@@ -6,9 +6,9 @@ when:
   - bulk update points, then verify them at once before flipping a done flag
   - the upsert resolved after a minute, but the points are missing on scroll
 what:
-  Before reading what you just wrote to Qdrant, check the status of the waited
-  write and wait out wait_timeout through awaitWriteBarrier; a resolved promise
-  does not prove that the write is applied
+  Before reading what you just wrote to Qdrant outside enrichment, check the
+  status of the waited write and wait out wait_timeout through
+  awaitWriteBarrier; a resolved promise does not prove that the write is applied
 tags: [qdrant, storage]
 strength: must
 paths:

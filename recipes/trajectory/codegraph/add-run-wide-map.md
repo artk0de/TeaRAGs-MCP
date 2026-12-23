@@ -1,7 +1,7 @@
 ---
 when:
   - resolution needs a fact declared in another file of the project
-  - calls resolve right after a full run and wrong after a small incremental one
+  - calls in the edited file itself resolve wrong after a small incremental run
   - pass a new kind of extracted data from the first pass to the resolvers
   - a language resolver needs every declaration of one kind from the whole
     project

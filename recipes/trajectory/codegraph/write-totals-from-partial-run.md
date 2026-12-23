@@ -1,6 +1,6 @@
 ---
 when:
-  - save a statistic of the whole project at the end of an index run
+  - save a project-wide number that the index run itself counted
   - numbers for a language collapse after indexing one changed file
   - remove stored rows for files that the current run did not mention
   - store project-wide counts or shares per language after each indexing run

@@ -4,10 +4,12 @@ when:
   - a suggested command fails because the project name is unknown
   - build a hint that names the project and its collection
   - put the exact command for refreshing this project into an error message
+    outside the staleness report
   - a copied command fails with unknown project and shows a code_ hash as name
 what:
   Build the project and collection arguments with registryEntryAddressOf, never
-  put collectionName into --project
+  put collectionName into --project; a drift monitor returns a remedy and builds
+  no command
 triggers:
   - "--project ${collectionName"
 check: "registryEntryAddressOf("

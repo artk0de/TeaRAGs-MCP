@@ -2,7 +2,7 @@
 when:
   - drop a chunk because it is too small to be useful
   - text search finds a line that semantic search never returns
-  - change how a class or a file is cut into pieces
+  - change which rows the chunking engine leaves for the rest of a class or file
   - comments and constants between two functions cannot be found by any search
   - stop emitting tiny two-line pieces as separate chunks
 what:

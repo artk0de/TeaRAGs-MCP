@@ -2,7 +2,7 @@
 when:
   - a ranked list has fewer rows than the requested limit
   - a few big files take every place in the top ten
-  - return one row per file or per symbol instead of per chunk
+  - return one row per file or per class instead of per chunk
   - add an option to return at most one hit per file
   - every class should show up at most once and the page still be full
 what:
@@ -27,6 +27,9 @@ does both halves:
 1. `scrollDistinctGroups` widens each ordered scroll until it holds enough
    distinct groups, or the source runs out.
 2. `groupByTop` keeps the best chunk per group, then `limit` counts groups.
+
+`groupByTop` compares the raw value. For one row per method fold `#partN` with
+`splitFragmentBase` first, or each part counts as its own group.
 
 A larger overfetch factor does not replace step 1. Chunks of one file, and parts
 of one method, share their score and sit side by side in the order, so any fixed

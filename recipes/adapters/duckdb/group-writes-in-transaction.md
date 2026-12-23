@@ -1,7 +1,7 @@
 ---
 when:
   - several statements must land in the graph database together or not at all
-  - add a store method that changes graph tables
+  - change two graph tables in one store method
   - run a schema or maintenance statement while other clients write
   - random transaction already open errors when two graph stores write at once
   - a graph write hangs with no error when one save calls another midway
@@ -25,10 +25,13 @@ inside a transaction that somebody else has open.
 
 ```ts
 return this.session.transaction(async () => {
-  await this.session.run("DELETE FROM cg_t WHERE rel_path = ?", [relPath]);
+  await this.session.recreateEmptyTable("cg_t");
   await this.session.insertBatched("cg_t", columns, rows);
 });
 ```
+
+Rows of single files are written as a difference with `applyScopedRowDiff`,
+never with DELETE and INSERT.
 
 One statement without a transaction:
 
