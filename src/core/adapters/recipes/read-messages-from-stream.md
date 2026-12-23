@@ -24,8 +24,9 @@ socket.on("data", (chunk: Buffer) => {
 });
 ```
 
-When the stream belongs only to you, `stream.setEncoding("utf8")` solves the
-first problem too: Node then keeps the incomplete character for you.
+The ONNX daemon does the same for lines with `LineSplitter`. When the stream
+belongs only to you, `stream.setEncoding("utf8")` solves the first problem too:
+Node then keeps the incomplete character for you.
 
 - A chunk can end in the middle of a character. `chunk.toString()` turns both
   halves into replacement characters.

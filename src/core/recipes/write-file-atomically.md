@@ -14,7 +14,17 @@ paths:
 
 # Saving a state file
 
-From `src/core/domains/explore/working-tree/file-writer.ts`:
+For a small file written synchronously there is a helper:
+
+```ts
+import { writeFileAtomicSync } from "../adapters/filesystem/atomic-file-write.js";
+
+writeFileAtomicSync(target, JSON.stringify(state));
+```
+
+It keeps the permissions, writes through a symlink and refuses a read-only
+target. For an asynchronous write follow
+`src/core/domains/explore/working-tree/file-writer.ts`:
 
 ```ts
 const temp = `${target}.${String(process.pid)}.${randomBytes(4).toString("hex")}.tmp`;
@@ -36,8 +46,7 @@ try {
   the log first and the database last.
 - A directory works the same way: fill a staging directory, check it, rename it.
 
-There is no shared helper in the core; follow the example. Inside
-`explore/working-tree` use `createWorkingTreeFileWriter`.
+Inside `explore/working-tree` use `createWorkingTreeFileWriter`.
 
 ## Why
 
