@@ -126,8 +126,8 @@ Ambiguous → ask which mode (one question, genuine ambiguity only).
   explore.
 - **REUSE never skipped in any mode** — shared infra exists even when the
   feature is new.
-- **RED never skipped** except a named `test-first` exception (no-tests language
-  / config-docs only), stated in one line. Hotfix included.
+- **RED never skipped** except a named `test-first` exception (no test runner /
+  config-docs only), stated in one line. Hotfix included.
 - **VERIFY never skipped. Ever.**
 
 ## Workflow
