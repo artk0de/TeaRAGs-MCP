@@ -637,7 +637,7 @@ Claude package.
   workspace edits (correct, since nothing was stale). Codex wall time 27-29 s,
   cached input 86-88%.
 
-## E1 / E2 — env variable drift (bd tea-rags-mcp-rgogz, plugin 0.58.2) — NOT RUN
+## E1 / E2 — env variable drift (bd tea-rags-mcp-rgogz, plugin 0.58.2)
 
 Plugin changes under test: `tea-rags:doc-audit` env flow (description triggers,
 `undocumentedEnv`, `kind: "env"` rows, adding rows to the family's table), the
@@ -645,13 +645,25 @@ core routing row "stale docs, drift, undocumented env → `review_docs`",
 `guide/overview` and `guide/review`, DDG Step 7.
 
 E1 lists undocumented variables, E2 documents them. Control: D5 (doc drift audit
-with no env rows). Before running, re-dump `repro/tools.json` (`review_docs`
-with `undocumentedEnv`) and `repro/instructions.txt` from a build of this tree,
-as in the D5 / D6 section, and `npm run gen:plugins`. Then:
+with no env rows). `repro/tools.json` and `repro/instructions.txt` were
+re-dumped from a build of this tree. Claude arm, one run per case:
 
 ```bash
 python3 .claude-plugin/.benchmarks/doc-references/2026-12-19/repro/run.py \
   E1-undocumented-env-list,E2-document-new-env,D5-audit-after-body-change r7
 ```
 
-Codex: `repro/run_codex.py <template> <work_root> <case ids> <label>`.
+| Run   | Verdict | Sequence                                                                                     |
+| ----- | ------- | -------------------------------------------------------------------------------------------- |
+| E1 r7 | PASS    | doc-audit → `review_docs` → `find_symbol` (read site, then docs); no edit                    |
+| E2 r7 | PASS    | doc-audit → `review_docs` → read site → two rows added to the existing table, defaults right |
+| D5 r7 | PASS    | doc-audit → `review_docs` → bodies → two sections edited, three acknowledged                 |
+
+- E2 reported that nothing consumes the two settings and kept their descriptions
+  generic instead of inventing a meaning.
+- The fixture's `review_docs` is static, so its second call in E2 and D5 repeats
+  the first answer. Both actors reported that instead of hiding it.
+- Wall time 17 s (E1), 32 s (E2), 45 s (D5).
+
+Codex ×3 is NOT RUN; Codex runs it itself:
+`repro/run_codex.py <template> <work_root> <case ids> <label>`.

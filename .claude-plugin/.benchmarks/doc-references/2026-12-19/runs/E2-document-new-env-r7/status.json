@@ -1,0 +1,8 @@
+{
+  "case": "E2-document-new-env",
+  "run": "r7",
+  "rc": 0,
+  "wall_seconds": 32.0,
+  "plugin": "/Users/artk0re/Dev/Tools/tea-rags-mcp/.claude/worktrees/env-doc-drift/.claude-plugin/tea-rags",
+  "cwd": "/tmp/doc-references-eval/E2-document-new-env-r7-20261223-094031/workspace"
+}

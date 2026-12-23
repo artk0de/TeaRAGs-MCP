@@ -1,0 +1,8 @@
+{
+  "case": "E1-undocumented-env-list",
+  "run": "r7",
+  "rc": 0,
+  "wall_seconds": 17.2,
+  "plugin": "/Users/artk0re/Dev/Tools/tea-rags-mcp/.claude/worktrees/env-doc-drift/.claude-plugin/tea-rags",
+  "cwd": "/tmp/doc-references-eval/E1-undocumented-env-list-r7-20261223-094031/workspace"
+}

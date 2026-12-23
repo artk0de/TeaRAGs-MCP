@@ -1,0 +1,6 @@
+{"t": 1797990041.942629, "tool": "review_docs", "args": {"project": "acme", "path": "/private/tmp/doc-references-eval/E2-document-new-env-r7-20261223-094031/workspace", "kinds": ["undocumentedEnv", "broken", "dirty"], "limit": 20, "offset": 0}}
+{"t": 1797990044.753175, "tool": "find_symbol", "args": {"project": "acme", "path": "/private/tmp/doc-references-eval/E2-document-new-env-r7-20261223-094031/workspace", "symbols": ["loadBillingConfig"]}}
+{"t": 1797990045.21575, "tool": "find_symbol", "args": {"project": "acme", "path": "/private/tmp/doc-references-eval/E2-document-new-env-r7-20261223-094031/workspace", "contains": ["BILLING_"], "pathPattern": "**/*.md"}}
+{"t": 1797990046.002808, "tool": "find_symbol", "args": {"project": "acme", "path": "/private/tmp/doc-references-eval/E2-document-new-env-r7-20261223-094031/workspace", "contains": ["loadBillingConfig", "retryLimit", "closeBatch"]}}
+{"t": 1797990053.760075, "tool": "find_symbol", "args": {"project": "acme", "path": "/private/tmp/doc-references-eval/E2-document-new-env-r7-20261223-094031/workspace", "relativePath": "src/billing/closer.ts"}}
+{"t": 1797990058.7968068, "tool": "review_docs", "args": {"project": "acme", "path": "/private/tmp/doc-references-eval/E2-document-new-env-r7-20261223-094031/workspace", "kinds": ["undocumentedEnv", "broken", "dirty"]}}
