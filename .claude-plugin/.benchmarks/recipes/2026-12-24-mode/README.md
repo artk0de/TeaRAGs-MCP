@@ -27,7 +27,7 @@ answer for the hook, computed from the live files.
 
 `repro/scripts/listed-rank.mjs` asks the built server for every task of sets C
 and D (`repro/intents`): 480 tasks with a rule and 100 without. Two scratch
-projects held only the recipes, before (`ec9d288e2`) and after the 21 overlap
+projects held only the recipes, before (`ec9d288e2`) and after the 22 overlap
 edits. A lookup with a task and a file lists 10 rules.
 
 | Right rule within         | Before  | After   |
