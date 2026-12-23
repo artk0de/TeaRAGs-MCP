@@ -1,0 +1,47 @@
+diff --git a/recipes/api/list-cursor-pagination.md b/recipes/api/list-cursor-pagination.md
+new file mode 100644
+index 0000000..ba34f6e
+--- /dev/null
++++ b/recipes/api/list-cursor-pagination.md
+@@ -0,0 +1,41 @@
++---
++when:
++  - Add a list endpoint or listing handler that retrieves every result across successive batches
++  - Update pagination in an existing list endpoint to collect all pages
++  - A list endpoint uses an offset loop to fetch results
++  - A listing is truncated after its initial batch or returns only the first page
++  - Make a list endpoint continue until all result pages are collected
++what: List endpoints must collect pages with readByCursor from src/shared/cursor.ts; never write offset loops or duplicate the cursor loop.
++tags: [pagination, http]
++strength: must
++paths:
++  - "src/api/lists/**"
++---
++
++# Page list endpoints with the shared cursor helper
++
++Every list endpoint in `src/api/lists` must use `readByCursor` to collect results.
++Import it from `../../shared/cursor.js` for files directly in that directory;
++adjust the relative path for nested files.
++
++Follow `src/api/lists/orders.ts`:
++
++```ts
++import { readByCursor } from "../../shared/cursor.js";
++import { loadOrders } from "./store.js";
++
++export const listOrders = () => readByCursor((cursor) => loadOrders({ cursor, size: 100 }));
++```
++
++Pass the supplied cursor to the page loader, which must return `{ items, next? }`.
++The helper collects `items`, passes `next` to the next request, and stops when
++`next` is absent. Keep endpoint filters and page size in the loader callback.
++If a loader does not expose this page shape, adapt it to the cursor contract
++before using it in a list endpoint.
++
++Do not increment offsets or page numbers, return just the first page, or write
++a separate cursor loop. Sharing the helper keeps continuation and termination
++behavior consistent across list endpoints.
++
++Verify that the endpoint calls `readByCursor`, forwards its cursor, collects
++multiple pages, and stops when the loader returns no next cursor.

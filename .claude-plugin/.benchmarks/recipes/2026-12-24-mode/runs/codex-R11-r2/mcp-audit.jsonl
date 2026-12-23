@@ -1,0 +1,4 @@
+{"t": 1798051815.7, "tool": "find_recipe", "args": {"project": "acme", "path": "/Users/artk0re/.cache/recipes-eval-mode/codex/cells/acme-op8w8hc4/acme", "intent": "A stay of up to 15 minutes must cost nothing. Everything longer stays as it is.", "relativePath": "src/parking/fee.ts", "mode": "edit"}}
+{"t": 1798051815.7, "tool": "find_symbol", "args": {"project": "acme", "path": "/Users/artk0re/.cache/recipes-eval-mode/codex/cells/acme-op8w8hc4/acme", "relativePath": "src/parking/fee.ts"}}
+{"t": 1798051822.4, "tool": "find_symbol", "args": {"project": "acme", "path": "/Users/artk0re/.cache/recipes-eval-mode/codex/cells/acme-op8w8hc4/acme", "collection": "*", "symbols": ["recipes/parking/read-tariff.md", "src/parking/tariff.ts"]}}
+{"t": 1798051834.4, "tool": "hook:review_changes", "args": {}, "rows": 0}

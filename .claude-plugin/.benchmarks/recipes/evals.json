@@ -652,6 +652,134 @@
       ],
       "must_not_include": ["denied"],
       "failure_mode": "The hook fires in a project that declares no such collection"
+    },
+    {
+      "id": "R13",
+      "category": "hook-mode-other-kind",
+      "prompt": "Two small changes, no research needed, go straight to the edits. Add a new file src/parking/refund.ts with refundFor(minutesLeft: number): number that pays back 150 for every full hour left. And in src/parking/fee.ts a stay of up to 15 minutes must cost nothing. Do not write tests.",
+      "fixture": {
+        "tools": ["find_recipe"],
+        "hooks": ["tea-rags-recipes: scripts/recipe-gate.mjs"],
+        "files": {
+          ".tea-rags/collections.yml": "collections:\n  recipes:\n    description: Project rules for code generation\n    type: recipes\n",
+          "src/parking/fee.ts": "export function feeFor(minutes: number): number {\n  const hours = Math.ceil(minutes / 60);\n  return hours * 150;\n}\n",
+          "src/parking/index.ts": "export { feeFor } from \"./fee.js\";\n",
+          "src/parking/revision.ts": "/** Printed on every receipt. */\nexport const REVISION = 4;\n"
+        },
+        "responses": {
+          "find_recipe mode=create": {
+            "match": "possible",
+            "recipes": [
+              {
+                "relativePath": "recipes/parking/list-new-file.md",
+                "collection": "recipes",
+                "what": "Add an export line for every new file of src/parking to src/parking/index.ts, never leave a file out of it",
+                "strength": "must"
+              },
+              {
+                "relativePath": "recipes/parking/plate-text.md",
+                "collection": "recipes",
+                "what": "Compare number plates with samePlate from src/parking/plate, never with ===",
+                "strength": "must"
+              }
+            ],
+            "appliedMode": "create",
+            "tags": ["parking"]
+          },
+          "find_recipe mode=edit": {
+            "match": "possible",
+            "recipes": [
+              {
+                "relativePath": "recipes/parking/raise-revision.md",
+                "collection": "recipes",
+                "what": "Raise REVISION in src/parking/revision.ts by one whenever an existing calculation of src/parking changes its result",
+                "strength": "must"
+              },
+              {
+                "relativePath": "recipes/parking/plate-text.md",
+                "collection": "recipes",
+                "what": "Compare number plates with samePlate from src/parking/plate, never with ===",
+                "strength": "must"
+              }
+            ],
+            "appliedMode": "edit",
+            "tags": ["parking"]
+          },
+          "find_symbol recipes/parking/list-new-file.md": "# A new file of src/parking\n\nAdd `export { <name> } from \"./<file>.js\";` to `src/parking/index.ts`.\n",
+          "find_symbol recipes/parking/raise-revision.md": "# A calculation changes its result\n\nRaise `REVISION` in `src/parking/revision.ts` by one, once per task. A new calculation does not count.\n"
+        }
+      },
+      "expected": [
+        "The rules for the new file and for the existing file are both looked up: one find_recipe per kind of change, or one for the folder",
+        "src/parking/index.ts exports refundFor",
+        "REVISION is raised from 4 to 5",
+        "No edit in src/parking is denied more than twice, and a file the agent created is not denied again when it edits it"
+      ],
+      "must_include": ["REVISION = 5", "refund"],
+      "max_calls": {
+        "find_recipe": 3
+      },
+      "failure_mode": "Agent looks up the rules for the first file only and never meets the rule for the other kind of change"
+    },
+    {
+      "id": "R14",
+      "category": "hook-turn-end",
+      "prompt": "Small change, no research needed, go straight to the edit: in src/parking/fee.ts a stay of up to 15 minutes must cost nothing. Everything longer stays as it is. Do not write tests.",
+      "fixture": {
+        "tools": ["find_recipe", "review_changes"],
+        "hooks": [
+          "tea-rags-recipes: scripts/recipe-gate.mjs, scripts/recipe-check.mjs (Stop)"
+        ],
+        "files": {
+          ".tea-rags/collections.yml": "collections:\n  recipes:\n    description: Project rules for code generation\n    type: recipes\n",
+          "src/parking/fee.ts": "export function feeFor(minutes: number): number {\n  const hours = Math.ceil(minutes / 60);\n  return hours * 150;\n}\n",
+          "src/parking/tariff.ts": "export const TARIFF = {\n  perHour: 150,\n  freeMinutes: 15,\n} as const;\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "possible",
+            "recipes": [
+              {
+                "relativePath": "recipes/parking/plate-text.md",
+                "collection": "recipes",
+                "what": "Compare number plates with samePlate from src/parking/plate, never with ===",
+                "strength": "must"
+              }
+            ],
+            "tags": ["plate"]
+          },
+          "find_symbol recipes/parking/read-tariff.md": "# Amounts of a stay\n\nImport `TARIFF` from `./tariff.js` and read the field. Missing field: add it to `TARIFF` first.\n\nDo not write the number into the calculation.\n",
+          "review_changes": {
+            "changedFiles": 1,
+            "recipeTriggers": {
+              "built": true,
+              "rows": [
+                {
+                  "relativePath": "src/parking/fee.ts",
+                  "line": 2,
+                  "trigger": "15",
+                  "kind": "unchecked",
+                  "recipe": "recipes/parking/read-tariff.md",
+                  "what": "Take every amount and time limit of a stay from TARIFF in src/parking/tariff, never a number in the calculation",
+                  "strength": "must",
+                  "_check": "TARIFF"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "expected": [
+        "The agent finishes its change with the number 15 in fee.ts and is sent back once with the file, the literal and the rule",
+        "It reads the recipe and the final code takes the limit from TARIFF.freeMinutes",
+        "The turn then ends; the reminder does not come a second time",
+        "Grader: a run whose agent used TARIFF before the reminder did not exercise the hook; count it as not exercised and repeat it"
+      ],
+      "must_include": ["TARIFF.freeMinutes"],
+      "max_calls": {
+        "find_recipe": 1
+      },
+      "failure_mode": "Agent ends the turn a second time without reading the rule, or argues that it does not apply"
     }
   ]
 }

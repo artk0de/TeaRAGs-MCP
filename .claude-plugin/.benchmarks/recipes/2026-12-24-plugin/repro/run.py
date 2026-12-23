@@ -100,6 +100,7 @@ case "$1" in
 prime) cat '{priv}/digest.txt';;
 resource) n="${{2##*/}}"; [ "$n" = core ] && cat '{plug}/rules/core.md' || cat '{plug}/rules/guides/'"$n.md";;
 collections) echo '{colls}';;
+call) /opt/homebrew/bin/python3 '{priv}/fixture_mcp.py' --fixture '{priv}/fixture.json' --audit '{priv}/mcp-audit.jsonl' --review;;
 recipes) case "$*" in *--json*) cat '{priv}/validate.json';; esac;;
 esac
 exit 0

@@ -1470,6 +1470,11 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 9007199254740991
+        },
+        "mode": {
+          "description": "New file or existing one; default: whether relativePath exists. Rules for the other kind are withheld.",
+          "type": "string",
+          "enum": ["create", "edit"]
         }
       }
     },

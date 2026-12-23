@@ -190,7 +190,8 @@ def prepare(cid: str, work_root: Path, deps: Path, out: Path) -> dict:
     server = f"server) exec {PY} '{priv}/fixture_mcp.py' --fixture '{priv}/fixture.json' --audit '{priv}/audit.jsonl';;\n"
     resource = (f"resource) n=\"${{2##*/}}\"; [ \"$n\" = core ] && /bin/cat '{priv}/rules/core.md' "
                 f"|| /bin/cat '{priv}/rules/guides/'\"$n.md\";;\n")
-    write_shim(priv / "bin/tea-rags", server + resource + common)
+    review = f"call) exec {PY} '{priv}/fixture_mcp.py' --fixture '{priv}/fixture.json' --audit '{priv}/audit.jsonl' --review;;\n"
+    write_shim(priv / "bin/tea-rags", server + review + resource + common)
 
     env = {"HOME": str(osh), "CODEX_HOME": str(home), "TEA_RAGS_HOOK_STATE_DIR": str(hook_state),
            "TEA_RAGS_AUTO_UPDATE": "0", "LANG": "en_US.UTF-8", "TMPDIR": str(cell / "codex-tmp"),

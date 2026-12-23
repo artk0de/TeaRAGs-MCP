@@ -4,7 +4,8 @@ when:
   - search in one project works and in another returns nonsense or a model
     mismatch
   - check whether the embedding service of a project is alive
-  - turn a search phrase into a vector and compare it with indexed chunks
+  - add an operation that embeds user text and searches whichever project the
+    caller names
   - a new lookup ranks much worse than plain search for the same words
 what:
   Take the provider from the collection's own binding

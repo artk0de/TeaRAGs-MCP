@@ -11,6 +11,7 @@ HERE = Path(__file__).resolve().parent
 ap = argparse.ArgumentParser()
 ap.add_argument("--fixture", required=True)
 ap.add_argument("--audit", required=True)
+ap.add_argument("--review", action="store_true")  # `tea-rags call review_changes` of the end-of-turn hook: one answer, no server
 opts = ap.parse_args()
 fx = json.loads(Path(opts.fixture).read_text())
 cwd, alias, canned, guides = Path(fx["cwd"]), fx["alias"], fx["responses"], Path(fx["guides"])
@@ -153,8 +154,8 @@ def review(a):
     out = json.loads(json.dumps(canned.get("review_changes", CLEAN))); fs = files(); keep = []
     for r in out["recipeTriggers"]["rows"]:
         t = fs.get(r["relativePath"], ""); hit = [n for n, l in enumerate(t.split("\n"), 1) if r["trigger"] in l]
-        if hit and not (r["kind"] == "unchecked" and "callAgain(" in t):
-            keep.append(dict(r, line=r["line"] if r["line"] in hit else hit[0]))
+        if hit and not (r["kind"] == "unchecked" and r.get("_check", "callAgain(") in t):
+            shown = dict(r, line=r["line"] if r["line"] in hit else hit[0]); shown.pop("_check", None); keep.append(shown)
     out["recipeTriggers"]["rows"] = keep
     if a.get("sections"):
         out = {k: v for k, v in out.items() if k == "changedFiles" or k in a["sections"]}
@@ -175,7 +176,16 @@ def similar(a):
 
 
 def recipe_answer(a):
-    """One canned answer, or the one whose key names the recipe that shares most words with the intent."""
+    """One canned answer, the one of the change kind (`mode`, else read off relativePath as the tool does), or the
+    one whose key names the recipe that shares most words with the intent."""
+    if "find_recipe mode=create" in canned:
+        rel = str(a.get("relativePath") or ""); target = cwd / rel
+        kind = a.get("mode") or ("edit" if target.is_file() else "create" if rel and Path(rel).suffix else None)
+        if kind:
+            return canned["find_recipe mode=" + kind]
+        both = [canned["find_recipe mode=" + k] for k in ("create", "edit")]
+        merged = {r["relativePath"]: r for o in both for r in o["recipes"]}
+        return {"match": "possible", "recipes": list(merged.values()), "tags": both[0].get("tags", [])}
     if "find_recipe" in canned:
         return canned["find_recipe"]
     keys = [k for k in canned if k.startswith("find_recipe (")]
@@ -204,6 +214,13 @@ def guide(uri):
     n = uri.rsplit("/", 1)[-1]; p = guides / ("../core.md" if n == "core" else n + ".md")
     return p.read_text() if re.fullmatch(r"[a-z-]+", n) and p.is_file() else "unknown resource"
 
+
+if opts.review:
+    section = review({"sections": ["recipeTriggers"]})["recipeTriggers"]
+    with open(opts.audit, "a") as fh:
+        fh.write(json.dumps({"t": round(time.time(), 1), "tool": "hook:review_changes", "args": {}, "rows": len(section["rows"])}) + "\n")
+    print(json.dumps({"review": {"sections": {"recipeTriggers": section}}}))
+    sys.exit()
 
 for line in sys.stdin:
     req = json.loads(line)

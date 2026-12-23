@@ -1,0 +1,1802 @@
+[
+  {
+    "text": "The graph client needs a new query listing symbols nobody references, and it must also work when a separate process owns the database.",
+    "expected": "add-daemon-operation",
+    "also": [],
+    "path": "src/core/adapters/duckdb/client.ts"
+  },
+  {
+    "text": "My new graph read works in process, but over the socket it comes back as an empty object or an unknown request.",
+    "expected": "add-daemon-operation",
+    "also": [],
+    "path": "src/core/adapters/duckdb/daemon/store-proxies/graph-read-store-proxy.ts"
+  },
+  {
+    "text": "Two stores save their rows at the same moment and one of them fails because somebody else's half-finished changes got rolled back.",
+    "expected": "group-writes-in-transaction",
+    "also": [],
+    "path": "src/core/adapters/duckdb/run-stats-store.ts"
+  },
+  {
+    "text": "Save documentation links and their stamps so that either both land in the graph database or neither does.",
+    "expected": "group-writes-in-transaction",
+    "also": [],
+    "path": "src/core/adapters/duckdb/doc-reference-store.ts"
+  },
+  {
+    "text": "Lookups of call edges by target file feel slow, thinking of adding an index on that column in the graph database.",
+    "expected": "index-graph-table",
+    "also": [],
+    "path": "src/core/domains/maintenance/migration/database/migrations/index.ts"
+  },
+  {
+    "text": "Reading callers runs one select per method, thousands per run; what is the right way to make this quick?",
+    "expected": "index-graph-table",
+    "also": [],
+    "path": "src/core/adapters/duckdb/method-edge-reader.ts"
+  },
+  {
+    "text": "A left join of edges with symbols takes minutes once I restrict it to rows whose target is filled in.",
+    "expected": "join-on-optional-key",
+    "also": [],
+    "path": "src/core/adapters/duckdb/file-graph-store.ts"
+  },
+  {
+    "text": "Extend the ontology report query: only class rows should look up a parent, all other rows must stay with an empty parent.",
+    "expected": "join-on-optional-key",
+    "also": [],
+    "path": "src/core/adapters/duckdb/ontology-report-store.ts"
+  },
+  {
+    "text": "Every run recomputes all dependency cycles, so clear the cycles table and store the new set.",
+    "expected": "refill-whole-table",
+    "also": [],
+    "path": "src/core/adapters/duckdb/graph-analytics-store.ts"
+  },
+  {
+    "text": "The graph database keeps growing on disk because the co-change pairs are wiped and inserted afresh on each run.",
+    "expected": "refill-whole-table",
+    "also": [],
+    "path": "src/core/adapters/duckdb/temporal-cochange-store.ts"
+  },
+  {
+    "text": "When a source file is walked again, its stored field accesses should be updated to what the file contains now.",
+    "expected": "replace-rows-of-a-file",
+    "also": [],
+    "path": "src/core/adapters/duckdb/field-access-store.ts"
+  },
+  {
+    "text": "Re-indexing one barely changed file rewrites all its symbol rows, and the database file swells after a few hundred edits.",
+    "expected": "replace-rows-of-a-file",
+    "also": [],
+    "path": "src/core/adapters/duckdb/symbol-file-store.ts"
+  },
+  {
+    "text": "When the embedding server is off, users only see \"fetch failed\"; they should learn that the port refused them.",
+    "expected": "explain-connection-failure",
+    "also": [],
+    "path": "src/core/adapters/embeddings/openai.ts"
+  },
+  {
+    "text": "The pool marks a server as down even if it merely answered slowly; tell unreachable apart from busy.",
+    "expected": "explain-connection-failure",
+    "also": [],
+    "path": "src/core/adapters/embeddings/endpoint-pool.ts"
+  },
+  {
+    "text": "People get \"index.lock exists\" when they commit while our server is computing their uncommitted changes.",
+    "expected": "diff-the-working-tree",
+    "also": [],
+    "path": "src/core/adapters/vcs/git/git-cli/working-tree.ts"
+  },
+  {
+    "text": "Add a call that returns changed line ranges of files the developer has edited but not committed yet.",
+    "expected": "diff-the-working-tree",
+    "also": [],
+    "path": "src/core/adapters/vcs/git/git-cli/adapter.ts"
+  },
+  {
+    "text": "Fetching old versions of forty thousand files from history takes twenty minutes, most of it launching git over and over.",
+    "expected": "read-git-objects-in-bulk",
+    "also": [],
+    "path": "src/core/domains/trajectory/git/infra/chunk-reader.ts"
+  },
+  {
+    "text": "For each commit in the window, load the contents of every touched file before and after the change.",
+    "expected": "read-git-objects-in-bulk",
+    "also": [],
+    "path": "src/core/domains/trajectory/git/infra/file-reader.ts"
+  },
+  {
+    "text": "Add a method that lists all tags with their dates by calling the git binary.",
+    "expected": "run-git-command",
+    "also": [],
+    "path": "src/core/adapters/vcs/git/git-cli/history.ts"
+  },
+  {
+    "text": "On a huge monorepo reading the log gets killed after two minutes although output was still arriving.",
+    "expected": "run-git-command",
+    "also": [],
+    "path": "src/core/adapters/vcs/git/git-cli/doc-history.ts"
+  },
+  {
+    "text": "The helper daemon refuses to start for users whose home directory path is very long, bind says invalid argument.",
+    "expected": "listen-on-local-socket",
+    "also": [],
+    "path": "src/core/adapters/kev/kev-session-client.ts"
+  },
+  {
+    "text": "A new background process should accept local connections from the server; decide where its endpoint file goes.",
+    "expected": "listen-on-local-socket",
+    "also": [],
+    "path": "src/bootstrap/codegraph-daemon-restart.ts"
+  },
+  {
+    "text": "I want to keep a small record with index settings inside the Qdrant collection itself, next to the code chunks.",
+    "expected": "add-service-point",
+    "also": [],
+    "path": "src/core/adapters/qdrant/schema-metadata-point.ts"
+  },
+  {
+    "text": "After we began storing a bookkeeping entry in the vector collection, it turns up in search answers as a hit without text.",
+    "expected": "add-service-point",
+    "also": [],
+    "path": "src/core/adapters/qdrant/service-points.ts"
+  },
+  {
+    "text": "Under heavy load the indexing marker is written with wait on, yet reading it straight back returns the previous value.",
+    "expected": "confirm-waited-write",
+    "also": [],
+    "path": "src/core/domains/ingest/pipeline/indexing-marker.ts"
+  },
+  {
+    "text": "Delete a file's points, then immediately count what remains; make this reliable when the vector database is slow to respond.",
+    "expected": "confirm-waited-write",
+    "also": [],
+    "path": "src/core/adapters/qdrant/point-store.ts"
+  },
+  {
+    "text": "Status claims 1202 chunks for a project that has 1200; the internal records are being counted too.",
+    "expected": "count-chunks",
+    "also": ["add-service-point"],
+    "path": "src/core/domains/ingest/pipeline/status-module.ts"
+  },
+  {
+    "text": "Show in the project list how many pieces of code each project has in the vector store.",
+    "expected": "count-chunks",
+    "also": [],
+    "path": "src/core/api/internal/ops/project-registry-ops.ts"
+  },
+  {
+    "text": "The ranking class takes the entire vector database client in its constructor though it only scrolls; tests need a huge mock.",
+    "expected": "depend-on-qdrant-port",
+    "also": [],
+    "path": "src/core/domains/explore/rank-module.ts"
+  },
+  {
+    "text": "A new domain service has to read points and nothing else; what type should its constructor argument have?",
+    "expected": "depend-on-qdrant-port",
+    "also": [],
+    "path": "src/core/domains/maintenance/freshness/freshness-check.ts"
+  },
+  {
+    "text": "Recovery reports thousands of chunks without git data right after the data was written to all of them.",
+    "expected": "find-points-missing-a-key",
+    "also": [],
+    "path": "src/core/domains/ingest/pipeline/enrichment/recovery.ts"
+  },
+  {
+    "text": "Work out whether every stored point already got the new payload field, so the backfill can be declared finished.",
+    "expected": "find-points-missing-a-key",
+    "also": [],
+    "path": "src/core/adapters/qdrant/relative-path-exact-backfill.ts"
+  },
+  {
+    "text": "Fetching the chunks of one known file from the vector store takes seconds on a big collection, as if it scans everything.",
+    "expected": "match-path-or-symbol",
+    "also": [],
+    "path": "src/core/adapters/qdrant/scroll.ts"
+  },
+  {
+    "text": "Build a condition that returns exactly the points of three given method names, not similar ones.",
+    "expected": "match-path-or-symbol",
+    "also": [],
+    "path": "src/core/domains/explore/symbol-resolve.ts"
+  },
+  {
+    "text": "After the embedded vector database restarted on another port, listing collections keeps failing until the server is restarted.",
+    "expected": "route-client-calls",
+    "also": [],
+    "path": "src/core/adapters/qdrant/collection-admin.ts"
+  },
+  {
+    "text": "Add a function that asks the Qdrant server for the size of a snapshot over its HTTP interface.",
+    "expected": "route-client-calls",
+    "also": [],
+    "path": "src/core/adapters/qdrant/snapshots.ts"
+  },
+  {
+    "text": "Cyrillic identifiers sometimes arrive broken from the background process, only when the reply is large.",
+    "expected": "read-messages-from-stream",
+    "also": [],
+    "path": "src/core/adapters/duckdb/daemon/frame-decoder.ts"
+  },
+  {
+    "text": "Parse newline separated JSON replies arriving over a pipe; big answers currently eat more and more CPU as they grow.",
+    "expected": "read-messages-from-stream",
+    "also": [],
+    "path": "src/core/adapters/embeddings/onnx/daemon.ts"
+  },
+  {
+    "text": "Expose a new capability through the core: the list of chunks changed this week, ranked. Which class should hold the work?",
+    "expected": "add-facade-method",
+    "also": [],
+    "path": "src/core/api/internal/facades/explore-facade.ts"
+  },
+  {
+    "text": "The ingest entry class has grown past a thousand lines because each new operation puts all its steps right there.",
+    "expected": "add-facade-method",
+    "also": [],
+    "path": "src/core/api/internal/facades/ingest-facade.ts"
+  },
+  {
+    "text": "Let agents ask over MCP which groups of projects exist; there is no tool for that yet.",
+    "expected": "add-mcp-tool-handler",
+    "also": [],
+    "path": "src/core/api/tools/list-projects.ts"
+  },
+  {
+    "text": "One of our tools returns a raw stack trace to the agent when it fails, the others give a neat message.",
+    "expected": "add-mcp-tool-handler",
+    "also": [],
+    "path": "src/core/api/tools/collection.ts"
+  },
+  {
+    "text": "Agents pass a branch option to semantic search, it is accepted, and it has no effect on the results at all.",
+    "expected": "add-tool-parameter",
+    "also": [],
+    "path": "src/core/api/tools/schemas.ts"
+  },
+  {
+    "text": "Callers of the cycle finder want to say how many files a loop must have at least.",
+    "expected": "add-tool-parameter",
+    "also": [],
+    "path": "src/core/api/tools/codegraph.ts"
+  },
+  {
+    "text": "A client rejects our answer because the real result has a table where the published structure promises a list.",
+    "expected": "declare-tool-output-schema",
+    "also": [],
+    "path": "src/core/api/tools/output-schemas.ts"
+  },
+  {
+    "text": "Publish the structure of what the review tool returns so clients can validate it.",
+    "expected": "declare-tool-output-schema",
+    "also": [],
+    "path": "src/core/api/tools/review-changes.ts"
+  },
+  {
+    "text": "When the drift list is too large it gets chopped, and the agent has no idea how to fetch the remainder.",
+    "expected": "page-a-long-answer",
+    "also": [],
+    "path": "src/core/api/tools/doc-drift.ts"
+  },
+  {
+    "text": "Agents keep asking for a next page that does not exist, since the tool says there is more whenever the page is full.",
+    "expected": "page-a-long-answer",
+    "also": [],
+    "path": "src/core/api/tools/response-budget.ts"
+  },
+  {
+    "text": "Machine readable output shows zero failures although the run left enrichment in the background and never looked at it.",
+    "expected": "report-unmeasured-result",
+    "also": [],
+    "path": "src/cli/index-progress/status-format.ts"
+  },
+  {
+    "text": "The JSON of the index command should say what happened to language server resolution, also when that step was skipped.",
+    "expected": "report-unmeasured-result",
+    "also": [],
+    "path": "src/cli/commands/index-codebase.ts"
+  },
+  {
+    "text": "After a full rebuild the call graph looks empty: we open the database under the project's name and not the current version's.",
+    "expected": "address-physical-collection",
+    "also": [],
+    "path": "src/core/adapters/duckdb/pool.ts"
+  },
+  {
+    "text": "A new step of the reindex talks to the graph workers; which of the collection's two names do I hand them?",
+    "expected": "address-physical-collection",
+    "also": [],
+    "path": "src/core/domains/ingest/operations/reindexing.ts"
+  },
+  {
+    "text": "A project that was moved to another folder is reported as not indexed even though its data is still there.",
+    "expected": "collection-of-a-path",
+    "also": [],
+    "path": "src/cli/commands/project-indexed.ts"
+  },
+  {
+    "text": "Given just the directory the user is in, find out which index belongs to it.",
+    "expected": "collection-of-a-path",
+    "also": [],
+    "path": "src/core/domains/ingest/pipeline/status-module.ts"
+  },
+  {
+    "text": "Turn the user's question into a vector before comparing it with stored rules.",
+    "expected": "embed-search-text",
+    "also": [],
+    "path": "src/core/api/internal/ops/recipe-ops.ts"
+  },
+  {
+    "text": "With the nomic model, results are noticeably worse in our app than in its published benchmark; questions and documents are encoded alike.",
+    "expected": "embed-search-text",
+    "also": [],
+    "path": "src/core/api/internal/ops/federated-explore-ops.ts"
+  },
+  {
+    "text": "Searching a second project fails with a vector size mismatch, because it was indexed with another model than the current one.",
+    "expected": "embed-with-collection-model",
+    "also": [],
+    "path": "src/core/api/internal/ops/explore-ops.ts"
+  },
+  {
+    "text": "A new operation compares fresh text with chunks of any registered project, and projects may use different embedding servers.",
+    "expected": "embed-with-collection-model",
+    "also": [],
+    "path": "src/core/api/internal/ops/naming-lexicon-ops.ts"
+  },
+  {
+    "text": "The project list claims half the projects live on another database, only because the bundled one started on a new port.",
+    "expected": "read-registered-qdrant-backend",
+    "also": [],
+    "path": "src/cli/commands/projects.ts"
+  },
+  {
+    "text": "Group known projects by the vector database they are stored in, bundled or external.",
+    "expected": "read-registered-qdrant-backend",
+    "also": [],
+    "path": "src/core/domains/maintenance/footprint/census.ts"
+  },
+  {
+    "text": "Cleanup deleted the half-built new version of a project while another terminal was still doing its full reindex.",
+    "expected": "remove-leftover-collection",
+    "also": [],
+    "path": "src/core/api/internal/ops/project-registry-ops.ts"
+  },
+  {
+    "text": "Teach doctor to delete index versions that no project points to any more.",
+    "expected": "remove-leftover-collection",
+    "also": [],
+    "path": "src/cli/commands/doctor-footprints.ts"
+  },
+  {
+    "text": "Looking up a project by its folder sometimes returns its docs-only part and not the project itself.",
+    "expected": "skip-sub-collection-entries",
+    "also": [],
+    "path": "src/core/api/internal/ops/worktree-ops.ts"
+  },
+  {
+    "text": "Find all worktrees of the same repository among known projects; repositories with separate docs indexes show up twice.",
+    "expected": "skip-sub-collection-entries",
+    "also": [],
+    "path": "src/core/domains/maintenance/registry/collection-registry.ts"
+  },
+  {
+    "text": "Let users turn off comment chunks with a variable, and warn them if the index was built with another value.",
+    "expected": "add-environment-setting",
+    "also": [],
+    "path": "src/bootstrap/config/schemas.ts"
+  },
+  {
+    "text": "Make the maximum number of commits per file configurable from the shell.",
+    "expected": "add-environment-setting",
+    "also": [],
+    "path": "src/bootstrap/config/parse.ts"
+  },
+  {
+    "text": "Running doctor for another project takes over that project's saved variables, including the home directory, and then breaks ours.",
+    "expected": "apply-project-settings",
+    "also": [],
+    "path": "src/cli/commands/doctor.ts"
+  },
+  {
+    "text": "An incremental update from a clean shell should use the same model and options the project was first indexed with.",
+    "expected": "apply-project-settings",
+    "also": [],
+    "path": "src/core/domains/maintenance/registry/env-resolution.ts"
+  },
+  {
+    "text": "When the requested worktree does not exist the agent sees \"internal error\" without any advice what to do.",
+    "expected": "throw-typed-error",
+    "also": [],
+    "path": "src/core/api/internal/ops/worktree-ops.ts"
+  },
+  {
+    "text": "Reading a missing file should fail with a clear code and hint for the user, and keep the original cause.",
+    "expected": "throw-typed-error",
+    "also": [],
+    "path": "src/core/adapters/filesystem/tree-file-text.ts"
+  },
+  {
+    "text": "Class outlines should also show the visibility of the type; single methods already have it but it is missing in the merged result.",
+    "expected": "add-field-to-outline",
+    "also": [],
+    "path": "src/core/domains/explore/chunk-grouping/code.ts"
+  },
+  {
+    "text": "The new language tag is stored for documentation chunks, yet the table of contents answer never contains it.",
+    "expected": "add-field-to-outline",
+    "also": [],
+    "path": "src/core/domains/explore/chunk-grouping/doc.ts"
+  },
+  {
+    "text": "Text search inside the docs part of a project also returns hits from source files that belong to the main part.",
+    "expected": "attribute-working-tree-files",
+    "also": [],
+    "path": "src/core/domains/explore/contains-drill.ts"
+  },
+  {
+    "text": "Status of each part of a split project lists all uncommitted files, so every part looks out of date.",
+    "expected": "attribute-working-tree-files",
+    "also": [],
+    "path": "src/core/api/internal/ops/project-collections-status-ops.ts"
+  },
+  {
+    "text": "A client reads the commit count from a hit and gets an object with value and label where it expects a number.",
+    "expected": "keep-overlay-off-payload",
+    "also": [],
+    "path": "src/core/domains/explore/post-process.ts"
+  },
+  {
+    "text": "Show the human readable grade such as high or low together with each hit's numbers in the answer.",
+    "expected": "keep-overlay-off-payload",
+    "also": [],
+    "path": "src/core/api/internal/ops/explore-ops.ts"
+  },
+  {
+    "text": "Searching with a glob for one exact file also returns its neighbours from the same folder.",
+    "expected": "match-path-pattern",
+    "also": [],
+    "path": "src/core/domains/explore/strategies/path-pattern-fill.ts"
+  },
+  {
+    "text": "Gather all chunks whose file fits a wildcard given by the user, and fill the page completely.",
+    "expected": "match-path-pattern",
+    "also": [],
+    "path": "src/core/api/internal/ops/collection-suggest-ops.ts"
+  },
+  {
+    "text": "The second page of ranked chunks repeats some hits of the first page and leaves out others.",
+    "expected": "page-after-ranking",
+    "also": [],
+    "path": "src/core/domains/explore/strategies/scroll-rank.ts"
+  },
+  {
+    "text": "Support skipping the first N results in the find similar search mode.",
+    "expected": "page-after-ranking",
+    "also": [],
+    "path": "src/core/domains/explore/strategies/similar.ts"
+  },
+  {
+    "text": "A very long method is listed four times in the class outline, each time with a number at the end.",
+    "expected": "read-split-symbol",
+    "also": [],
+    "path": "src/core/domains/explore/chunk-grouping/split-fragment.ts"
+  },
+  {
+    "text": "Asking for a huge function should return its complete body, though it was stored as several pieces.",
+    "expected": "read-split-symbol",
+    "also": [],
+    "path": "src/core/domains/explore/symbol-resolve.ts"
+  },
+  {
+    "text": "Hits from a language with just three files show a number without a grade; should we borrow the grade from the whole project?",
+    "expected": "resolve-overlay-label",
+    "also": [],
+    "path": "src/core/domains/explore/label-resolver.ts"
+  },
+  {
+    "text": "A test method was graded \"extreme\" for commits by comparing it with production code.",
+    "expected": "resolve-overlay-label",
+    "also": [],
+    "path": "src/core/domains/explore/reranker.ts"
+  },
+  {
+    "text": "Asked for ten files by churn, got three, because the rest were further chunks of the same files.",
+    "expected": "return-distinct-results",
+    "also": [],
+    "path": "src/core/domains/explore/rank-module.ts"
+  },
+  {
+    "text": "Rank whole classes instead of chunks and still fill the requested number of rows.",
+    "expected": "return-distinct-results",
+    "also": [],
+    "path": "src/core/domains/explore/strategies/scroll-rank.ts"
+  },
+  {
+    "text": "The call graph contains generated files that the user excluded in the project's ignore file.",
+    "expected": "admit-a-path",
+    "also": [],
+    "path": "src/core/domains/trajectory/codegraph/working-tree/tree-graph-walk.ts"
+  },
+  {
+    "text": "Tell the editor hook whether a given file would be indexed at all.",
+    "expected": "admit-a-path",
+    "also": [],
+    "path": "src/core/api/internal/ops/indexed-file-query.ts"
+  },
+  {
+    "text": "Constants declared between two methods of a class cannot be found by search, they are in no chunk at all.",
+    "expected": "keep-every-row",
+    "also": [],
+    "path": "src/core/domains/ingest/pipeline/chunker/container-remainder.ts"
+  },
+  {
+    "text": "The chunker throws away pieces shorter than fifty characters; those lines have to remain searchable.",
+    "expected": "keep-every-row",
+    "also": [],
+    "path": "src/core/domains/language/ruby/chunking/class-body-chunker.ts"
+  },
+  {
+    "text": "A function of two thousand lines goes over the embedding limit and must be divided somewhere sensible.",
+    "expected": "split-oversized-chunk",
+    "also": [],
+    "path": "src/core/domains/ingest/pipeline/chunker/ast-symbol-splitter.ts"
+  },
+  {
+    "text": "My scope chunks for long describe blocks come out larger than allowed, and the ids of their pieces collide.",
+    "expected": "split-oversized-chunk",
+    "also": [],
+    "path": "src/core/domains/language/typescript/chunking/test-scope-chunker.ts"
+  },
+  {
+    "text": "The recovery pass at startup fails with connection refused on the graph socket, while normal index runs work.",
+    "expected": "hold-graph-daemon",
+    "also": [],
+    "path": "src/core/domains/ingest/pipeline/enrichment/recovery.ts"
+  },
+  {
+    "text": "Add a repair pass that sends work to the enrichment workers before any index run has begun.",
+    "expected": "hold-graph-daemon",
+    "also": [],
+    "path": "src/core/domains/ingest/pipeline/enrichment/codegraph-payload-heal.ts"
+  },
+  {
+    "text": "While edges are resolved for ten minutes, another session decides the run has died and starts recovery.",
+    "expected": "keep-long-phase-alive",
+    "also": [],
+    "path": "src/core/domains/ingest/pipeline/enrichment/completion-runner.ts"
+  },
+  {
+    "text": "I am adding a final stage that only computes for several minutes; status must not call the run stalled meanwhile.",
+    "expected": "keep-long-phase-alive",
+    "also": [],
+    "path": "src/core/domains/ingest/pipeline/enrichment/coordinator.ts"
+  },
+  {
+    "text": "Two projects indexed at once in one server mix up their enrichment counters.",
+    "expected": "keep-run-state-per-run",
+    "also": [],
+    "path": "src/core/domains/ingest/pipeline/enrichment/coordinator.ts"
+  },
+  {
+    "text": "Count how many files each enrichment pass retried, starting from zero for every index operation.",
+    "expected": "keep-run-state-per-run",
+    "also": [],
+    "path": "src/core/domains/ingest/pipeline/enrichment/file-phase.ts"
+  },
+  {
+    "text": "Each index run tries again to add git data to vendored files that we never want to enrich.",
+    "expected": "mark-declined-points",
+    "also": [],
+    "path": "src/core/domains/ingest/pipeline/enrichment/policy.ts"
+  },
+  {
+    "text": "Leave generated code out of git enrichment, and let status show it as intentionally left out, not missing.",
+    "expected": "mark-declined-points",
+    "also": [],
+    "path": "src/core/domains/trajectory/git/provider.ts"
+  },
+  {
+    "text": "Right after enrichment ends, the count of unfinished chunks is far too high; a minute later it is zero.",
+    "expected": "read-after-queued-writes",
+    "also": ["confirm-waited-write"],
+    "path": "src/core/domains/ingest/pipeline/enrichment/marker-store.ts"
+  },
+  {
+    "text": "At the end of the enrichment phase count the enriched chunks and decide whether the result is healthy or degraded.",
+    "expected": "read-after-queued-writes",
+    "also": [],
+    "path": "src/core/domains/ingest/pipeline/enrichment/completion-runner.ts"
+  },
+  {
+    "text": "The enrichment bar jumps to 300 percent on an incremental run, or stays at two percent and then finishes.",
+    "expected": "report-progress",
+    "also": [],
+    "path": "src/core/domains/ingest/pipeline/enrichment/coordinator.ts"
+  },
+  {
+    "text": "Show the user how far the deletion of old chunks has come during a reindex.",
+    "expected": "report-progress",
+    "also": [],
+    "path": "src/core/domains/ingest/operations/reindexing.ts"
+  },
+  {
+    "text": "Saving the graph numbers of a chunk erased the git numbers stored on the same point.",
+    "expected": "write-signal-payload",
+    "also": [],
+    "path": "src/core/domains/ingest/pipeline/enrichment/batch-write.ts"
+  },
+  {
+    "text": "The enrichment step should store three computed numbers for each file onto its points.",
+    "expected": "write-signal-payload",
+    "also": [],
+    "path": "src/core/domains/ingest/pipeline/enrichment/applier.ts"
+  },
+  {
+    "text": "If nothing changed since last time, leave the reindex right away without doing the full pipeline.",
+    "expected": "end-a-reindex-early",
+    "also": [],
+    "path": "src/core/domains/ingest/operations/reindexing.ts"
+  },
+  {
+    "text": "After an update with no edited files the status keeps saying \"indexing in progress\" and the last commit is not recorded.",
+    "expected": "end-a-reindex-early",
+    "also": [],
+    "path": "src/core/domains/ingest/operations/CLAUDE.md"
+  },
+  {
+    "text": "The Swift chunker improved, so all Swift files must be chunked again on the next run although nobody edited them.",
+    "expected": "reprocess-unchanged-files",
+    "also": ["bump-language-version"],
+    "path": "src/core/domains/ingest/operations/rechunk-work-set.ts"
+  },
+  {
+    "text": "Files whose chunks went missing from the vector store should be picked up by the following incremental update.",
+    "expected": "reprocess-unchanged-files",
+    "also": [],
+    "path": "src/core/domains/ingest/sync/parallel-synchronizer.ts"
+  },
+  {
+    "text": "One text the model refuses makes all 64 texts sent with it disappear from the index.",
+    "expected": "isolate-embedding-failure",
+    "also": [],
+    "path": "src/core/domains/ingest/pipeline/chunk-pipeline.ts"
+  },
+  {
+    "text": "A chunk exceeds the model's context and the server answers 400; keep the rest of the batch and note the bad one.",
+    "expected": "isolate-embedding-failure",
+    "also": [],
+    "path": "src/core/domains/ingest/pipeline/chunk-pipeline.ts"
+  },
+  {
+    "text": "Parsing the same file twice in parallel sometimes gives different chunks, or crashes the whole server.",
+    "expected": "isolate-native-parser",
+    "also": [],
+    "path": "src/core/domains/ingest/pipeline/chunker/infra/pool.ts"
+  },
+  {
+    "text": "Speed up chunking by running it on all cores; are threads good enough for that?",
+    "expected": "isolate-native-parser",
+    "also": [],
+    "path": "src/core/domains/ingest/pipeline/infra/worker-dispatch/thread-transport.ts"
+  },
+  {
+    "text": "The debug switch is on in the main process, but code in the pool's threads behaves as if it were off.",
+    "expected": "pass-data-to-worker",
+    "also": [],
+    "path": "src/core/domains/ingest/pipeline/enrichment/infra/worker.ts"
+  },
+  {
+    "text": "The chunker children need the project's ignore settings and a language object; sending the object fails to clone.",
+    "expected": "pass-data-to-worker",
+    "also": [],
+    "path": "src/core/domains/ingest/pipeline/chunker/infra/worker-protocol.ts"
+  },
+  {
+    "text": "Minified bundles should not be chunked, and the user must be able to see which ones were left out.",
+    "expected": "skip-a-file",
+    "also": [],
+    "path": "src/core/domains/ingest/pipeline/file-ingestor.ts"
+  },
+  {
+    "text": "Several files are silently absent from the index; the log has nothing and status calls everything complete.",
+    "expected": "skip-a-file",
+    "also": [],
+    "path": "src/core/domains/ingest/pipeline/file-processor.ts"
+  },
+  {
+    "text": "Remember between runs which files of a project were too slow to parse.",
+    "expected": "store-state-per-collection",
+    "also": ["add-per-collection-file"],
+    "path": "src/core/domains/ingest/sync/skipped-file-store.ts"
+  },
+  {
+    "text": "After the index is cleared, the old list of failing files is still there and those files are left out again.",
+    "expected": "store-state-per-collection",
+    "also": ["add-per-collection-file"],
+    "path": "src/core/domains/ingest/sync/quarantine-store.ts"
+  },
+  {
+    "text": "Teach the Ruby graph about the methods that the Shrine upload gem adds to models.",
+    "expected": "add-framework-vocabulary",
+    "also": [],
+    "path": "src/core/domains/language/ruby/dsl/catalogue.ts"
+  },
+  {
+    "text": "Calls into Celery task helpers count as unresolved in Python projects that use it.",
+    "expected": "add-framework-vocabulary",
+    "also": [],
+    "path": "src/core/domains/language/python/vocabulary/frameworks/index.ts"
+  },
+  {
+    "text": "A class appears to call everything its methods call, so each call is counted twice in the graph.",
+    "expected": "attribute-call-to-chunk",
+    "also": [],
+    "path": "src/core/domains/language/kernel/assign-calls-to-chunks.ts"
+  },
+  {
+    "text": "In the Go walker, record for every call which function it was made from, closures included.",
+    "expected": "attribute-call-to-chunk",
+    "also": [],
+    "path": "src/core/domains/language/go/walker/walker.ts"
+  },
+  {
+    "text": "I changed which receiver types the Python walker extracts; how will people with an existing index get the new edges?",
+    "expected": "bump-language-version",
+    "also": [],
+    "path": "src/core/domains/language/python/capability.ts"
+  },
+  {
+    "text": "The commit check complains that Ruby sources changed without anything recorded, though I only renamed a private helper.",
+    "expected": "bump-language-version",
+    "also": [],
+    "path": "src/core/domains/language/ruby/capability.ts"
+  },
+  {
+    "text": "A static method has a dot in search results but a hash in the call graph, so the two never meet.",
+    "expected": "classify-method-kind",
+    "also": [],
+    "path": "src/core/domains/language/typescript/walker/name-of.ts"
+  },
+  {
+    "text": "For a newly supported language, decide which functions belong to the type itself and which to its objects.",
+    "expected": "classify-method-kind",
+    "also": [],
+    "path": "src/core/domains/language/go/walker/name-of.ts"
+  },
+  {
+    "text": "A Ruby walker test fails about once in fifteen runs: the check whether a call is its parent's receiver gives different answers.",
+    "expected": "compare-syntax-nodes",
+    "also": [],
+    "path": "src/core/domains/language/ruby/walker/bare-call-detection.ts"
+  },
+  {
+    "text": "Check whether the identifier I am visiting is the left side of the enclosing assignment.",
+    "expected": "compare-syntax-nodes",
+    "also": [],
+    "path": "src/core/domains/language/python/walker/passes/python-iteration-facts.ts"
+  },
+  {
+    "text": "Calls like client.fetch on an unknown object get linked to the only fetch method in our project, which is wrong.",
+    "expected": "decline-ambiguous-call-target",
+    "also": [],
+    "path": "src/core/domains/language/ruby/resolver/strategies/ruby-unbound-receiver-types.ts"
+  },
+  {
+    "text": "To raise the share of resolved Go calls, may we link a call to the one method in the repo with that name?",
+    "expected": "decline-ambiguous-call-target",
+    "also": [],
+    "path": "src/core/domains/language/go/resolver/strategies"
+  },
+  {
+    "text": "I added an optional capability to the Python resolver, its unit test is green, but index runs behave as before.",
+    "expected": "forward-resolver-method",
+    "also": [],
+    "path": "src/core/domains/language/python/index.ts"
+  },
+  {
+    "text": "Let the Go resolver say whether a name is defined anywhere in the project, so the runner can use that answer.",
+    "expected": "forward-resolver-method",
+    "also": [],
+    "path": "src/core/domains/language/go/resolver/go-resolver.ts"
+  },
+  {
+    "text": "Add a step that resolves calls through destructured hook results in TypeScript; where in the sequence does it go?",
+    "expected": "insert-resolution-strategy",
+    "also": [],
+    "path": "src/core/domains/language/typescript/resolver/ts-symbol-resolution-chain.ts"
+  },
+  {
+    "text": "My new Ruby lookup raised the resolved percentage, yet a few calls that used to point at the right method now point elsewhere.",
+    "expected": "insert-resolution-strategy",
+    "also": [],
+    "path": "src/core/domains/language/ruby/resolver/ruby-resolver.ts"
+  },
+  {
+    "text": "A JavaScript file with a method called toString drops out of the graph with \"push is not a function\".",
+    "expected": "key-record-by-source-identifier",
+    "also": [],
+    "path": "src/core/domains/language/javascript/walker/walker.ts"
+  },
+  {
+    "text": "Collect the assigned types per variable name of a file into a lookup object.",
+    "expected": "key-record-by-source-identifier",
+    "also": [],
+    "path": "src/core/domains/trajectory/codegraph/symbols/pass1-aggregates.ts"
+  },
+  {
+    "text": "In a repo with Ruby and Python, a Python call was linked to a Ruby method of the same name.",
+    "expected": "look-up-symbol-in-own-language",
+    "also": [],
+    "path": "src/core/domains/language/python/resolver/strategies/short-name-lookup.ts"
+  },
+  {
+    "text": "From a Go call site, get all definitions with a given short name out of the project's symbols.",
+    "expected": "look-up-symbol-in-own-language",
+    "also": [],
+    "path": "src/core/domains/language/go/resolver/go-resolver.ts"
+  },
+  {
+    "text": "Python imports of a package's __init__ should lead to the right project file in the dependency graph.",
+    "expected": "map-import-to-file",
+    "also": [],
+    "path": "src/core/domains/language/python/resolver/strategies/python-import-file-mapper.ts"
+  },
+  {
+    "text": "Third-party packages show up as unresolved dependencies, we cannot tell them from imports we failed to locate.",
+    "expected": "map-import-to-file",
+    "also": [],
+    "path": "src/core/domains/language/typescript/resolver/program/ts-path-mapper.ts"
+  },
+  {
+    "text": "Looking up subclasses repeats the same work thousands of times per index run, remember the answers.",
+    "expected": "memoize-within-run",
+    "also": [],
+    "path": "src/core/domains/language/ruby/resolver/strategies/ruby-cone-type-locator.ts"
+  },
+  {
+    "text": "After a second index in the same server, Python calls still resolve to a parent class that was deleted.",
+    "expected": "memoize-within-run",
+    "also": [],
+    "path": "src/core/domains/language/python/resolver/strategies/mro.ts"
+  },
+  {
+    "text": "My walker finds the condition in unit tests, but during real indexing that same child comes back as null.",
+    "expected": "read-field-from-syntax-node",
+    "also": [],
+    "path": "src/core/domains/language/ruby/walker/modifier-conditions.ts"
+  },
+  {
+    "text": "Extract the default value from a TypeScript parameter by asking the parsed tree for its named child.",
+    "expected": "read-field-from-syntax-node",
+    "also": [],
+    "path": "src/core/domains/language/typescript/walker/walker.ts"
+  },
+  {
+    "text": "A variable is assigned a User first and an Account later; calls between the two go to Account.",
+    "expected": "read-variable-type-at-line",
+    "also": [],
+    "path": "src/core/domains/language/ruby/resolver/strategies/ruby-local-type.ts"
+  },
+  {
+    "text": "In the Python resolver, find out what class the object before the dot has at this particular call.",
+    "expected": "read-variable-type-at-line",
+    "also": [],
+    "path": "src/core/domains/language/python/resolver/strategies/python-local-binding.ts"
+  },
+  {
+    "text": "Files named conftest.py should be treated as tests everywhere, in search as well as in the graph.",
+    "expected": "recognize-test-code",
+    "also": [],
+    "path": "src/core/domains/language/python/test-files.ts"
+  },
+  {
+    "text": "Blocks under import.meta.vitest inside production files are ranked as ordinary code.",
+    "expected": "recognize-test-code",
+    "also": [],
+    "path": "src/core/domains/language/typescript/inline-tests.ts"
+  },
+  {
+    "text": "Give Ruby Sinatra route blocks chunks of their own, instead of leaving them in one large class chunk.",
+    "expected": "write-chunking-hook",
+    "also": [],
+    "path": "src/core/domains/language/ruby/chunking/index.ts"
+  },
+  {
+    "text": "Since my new step in the TypeScript chunking list, ordinary class bodies are no longer divided into methods.",
+    "expected": "write-chunking-hook",
+    "also": ["keep-every-row"],
+    "path": "src/core/domains/language/typescript/chunking/comment-capture.ts"
+  },
+  {
+    "text": "Tell users their index is outdated when the ignore rules have changed since it was built.",
+    "expected": "report-stale-index",
+    "also": [],
+    "path": "src/core/domains/maintenance/drift/index.ts"
+  },
+  {
+    "text": "Two places print their own \"please reindex\" message and give the user contradicting commands.",
+    "expected": "report-stale-index",
+    "also": ["suggest-reindex-command"],
+    "path": "src/bootstrap/factory.ts"
+  },
+  {
+    "text": "The symbols table in the graph database needs an extra nullable column for the return type.",
+    "expected": "add-graph-table-migration",
+    "also": [],
+    "path": "src/core/domains/maintenance/migration/database/migrations/index.ts"
+  },
+  {
+    "text": "A fresh database lacks my new table: I wrote the SQL file but it never gets executed.",
+    "expected": "add-graph-table-migration",
+    "also": [],
+    "path": "src/core/domains/maintenance/migration/database/runner.ts"
+  },
+  {
+    "text": "The doc references table went out last month with a wrong primary key. Can I just fix the create statement?",
+    "expected": "correct-released-migration",
+    "also": [],
+    "path": "src/core/domains/maintenance/migration/database/migrations/070-cg-doc-references.ts"
+  },
+  {
+    "text": "Two migrations have confusing file names, and one creates a column of the wrong type; users already have both applied.",
+    "expected": "correct-released-migration",
+    "also": [],
+    "path": "src/core/domains/maintenance/migration/database/migrations/index.ts"
+  },
+  {
+    "text": "The note that a user attaches to a project disappears from the project list after the next index run.",
+    "expected": "add-registry-entry-field",
+    "also": [],
+    "path": "src/core/domains/maintenance/registry/collection-registry.ts"
+  },
+  {
+    "text": "Remember for each project the date when it was last tuned by the tune command.",
+    "expected": "add-registry-entry-field",
+    "also": [],
+    "path": "src/core/domains/maintenance/registry/registry-file.ts"
+  },
+  {
+    "text": "The status hint tells people to run an index command, but the name in it is the internal code_ab12 and the CLI rejects it.",
+    "expected": "suggest-reindex-command",
+    "also": [],
+    "path": "src/core/api/internal/ops/project-collections-status-ops.ts"
+  },
+  {
+    "text": "Print a ready-to-paste update command for the docs part of a project when it lags behind.",
+    "expected": "suggest-reindex-command",
+    "also": [],
+    "path": "src/core/domains/explore/working-tree/overlay.ts"
+  },
+  {
+    "text": "Reword a step in the explore skill, agents keep misunderstanding it.",
+    "expected": "change-plugin-content",
+    "also": [],
+    "path": "plugins/tea-rags/skills"
+  },
+  {
+    "text": "I fixed a rule text in the Codex package and the next release put the old text back.",
+    "expected": "change-plugin-content",
+    "also": [],
+    "path": "harness"
+  },
+  {
+    "text": "From inside a sandbox we conclude the database daemon is gone and start a second one, though it is running.",
+    "expected": "check-process-is-alive",
+    "also": [],
+    "path": "src/core/adapters/qdrant/embedded/daemon-discovery.ts"
+  },
+  {
+    "text": "Find out whether the program with this recorded process number still exists.",
+    "expected": "check-process-is-alive",
+    "also": [],
+    "path": "src/core/domains/ingest/infra/enrichment-run-liveness.ts"
+  },
+  {
+    "text": "The session start digest takes two seconds, nearly all of it loading modules it does not need.",
+    "expected": "import-core-on-startup-path",
+    "also": [],
+    "path": "src/cli/prime/run-prime.ts"
+  },
+  {
+    "text": "The small command behind the editor hook needs one function from the core; where do I get it from?",
+    "expected": "import-core-on-startup-path",
+    "also": [],
+    "path": "src/bootstrap/indexed-file.ts"
+  },
+  {
+    "text": "Reading five hundred files at once with Promise.all runs out of file descriptors.",
+    "expected": "limit-parallel-work",
+    "also": [],
+    "path": "src/core/api/internal/ops/architecture-graph-facts.ts"
+  },
+  {
+    "text": "When searching thirty projects together, send only a few requests at the same moment.",
+    "expected": "limit-parallel-work",
+    "also": [],
+    "path": "src/core/domains/explore/federation/index.ts"
+  },
+  {
+    "text": "Two terminals opened together both download the model and spoil each other's file.",
+    "expected": "lock-between-processes",
+    "also": ["write-file-atomically"],
+    "path": "src/core/adapters/embeddings/onnx/daemon.ts"
+  },
+  {
+    "text": "After a crash nobody can start the vector database any more, because a leftover marker says someone is already starting it.",
+    "expected": "lock-between-processes",
+    "also": [],
+    "path": "src/core/adapters/qdrant/embedded/daemon.ts"
+  },
+  {
+    "text": "On a loaded machine we decide that llama-server is not installed, just because its version output took three seconds.",
+    "expected": "probe-tool-or-server",
+    "also": [],
+    "path": "src/core/adapters/llama-server/install/binary.ts"
+  },
+  {
+    "text": "Check at startup if cargo is available and otherwise go on without compiler based resolution.",
+    "expected": "probe-tool-or-server",
+    "also": [],
+    "path": "src/core/adapters/rustc-driver/presence-probe.ts"
+  },
+  {
+    "text": "Eight files ask for the repository's history at the same time, and the log is read eight times.",
+    "expected": "share-one-expensive-load",
+    "also": [],
+    "path": "src/core/domains/trajectory/git/infra/file-churn-discovery.ts"
+  },
+  {
+    "text": "One failed read of the statistics makes every later request fail until the server restarts.",
+    "expected": "share-one-expensive-load",
+    "also": [],
+    "path": "src/core/adapters/filesystem/stats-cache.ts"
+  },
+  {
+    "text": "Each project now gets its own usage history on disk; it should follow the project when it is copied or removed.",
+    "expected": "add-per-collection-file",
+    "also": ["store-state-per-collection"],
+    "path": "src/core/domains/maintenance/footprint/index.ts"
+  },
+  {
+    "text": "A worktree index made from its sibling lacks the calibration file, and deleting a project leaves that file behind.",
+    "expected": "add-per-collection-file",
+    "also": [],
+    "path": "src/core/domains/maintenance/footprint/clone-saga.ts"
+  },
+  {
+    "text": "File snapshots should store the size as a number and not as text, and people already have old ones.",
+    "expected": "change-stored-format",
+    "also": [],
+    "path": "src/core/domains/ingest/sync/snapshot/sharded-snapshot.ts"
+  },
+  {
+    "text": "I renamed a payload field on the points; searches on existing indexes now return it empty.",
+    "expected": "change-stored-format",
+    "also": [],
+    "path": "src/core/domains/ingest/pipeline/chunk-point-payload.ts"
+  },
+  {
+    "text": "Copying a project's call graph for a new worktree gives a database without the latest edges.",
+    "expected": "replace-graph-database-file",
+    "also": [],
+    "path": "src/core/domains/maintenance/footprint/codegraph-artifact.ts"
+  },
+  {
+    "text": "When a project is dropped, its graph database should vanish from disk even if a background process has it open.",
+    "expected": "replace-graph-database-file",
+    "also": [],
+    "path": "src/core/api/internal/ops/worktree-ops.ts"
+  },
+  {
+    "text": "Temporary files from crashed runs fill up the disk, clear them out when the server comes up.",
+    "expected": "sweep-leftover-files",
+    "also": [],
+    "path": "src/core/adapters/duckdb/spill-files.ts"
+  },
+  {
+    "text": "Starting a second session removed the temp files of a run that was still going in the first.",
+    "expected": "sweep-leftover-files",
+    "also": [],
+    "path": "src/core/domains/ingest/pipeline/infra/debug-log/pipeline-log-sink.ts"
+  },
+  {
+    "text": "The statistics file is sometimes half written, and the next start fails to parse the JSON.",
+    "expected": "write-file-atomically",
+    "also": [],
+    "path": "src/core/adapters/filesystem/stats-cache.ts"
+  },
+  {
+    "text": "Save the computed hashes to disk while other sessions may be reading the same file.",
+    "expected": "write-file-atomically",
+    "also": [],
+    "path": "src/core/domains/explore/working-tree/content-hashes.ts"
+  },
+  {
+    "text": "Our script says 92 percent of Ruby calls resolve, a real index run says 85; it lists the lookup steps itself.",
+    "expected": "measure-with-production-code",
+    "also": [],
+    "path": "scripts/codegraph-chain-tally.ts"
+  },
+  {
+    "text": "Write a benchmark of the chunker on a large repository that tells us what users will really get.",
+    "expected": "measure-with-production-code",
+    "also": [],
+    "path": "benchmarks"
+  },
+  {
+    "text": "The scanner test needs a few sample source files to read.",
+    "expected": "place-test-files-on-disk",
+    "also": [],
+    "path": "tests/core/domains/ingest/pipeline"
+  },
+  {
+    "text": "Tests running side by side fail now and then, since one of them drops a sample file into the source folder.",
+    "expected": "place-test-files-on-disk",
+    "also": [],
+    "path": "tests/eslint-layer-guard.test.ts"
+  },
+  {
+    "text": "A test expects the bulk insert to finish within 200 ms and turns red on the busy CI machine.",
+    "expected": "test-speed-without-a-stopwatch",
+    "also": [],
+    "path": "tests/core/adapters/duckdb/client-batched-edge-writes.test.ts"
+  },
+  {
+    "text": "Prove with a test that the new batching is faster than writing rows one by one.",
+    "expected": "test-speed-without-a-stopwatch",
+    "also": [],
+    "path": "tests/core/domains/ingest/pipeline"
+  },
+  {
+    "text": "The history suite takes a minute because every case creates a repository and makes the same ten commits.",
+    "expected": "test-with-real-git-repository",
+    "also": [],
+    "path": "tests/core/domains/trajectory/git/provider.test.ts"
+  },
+  {
+    "text": "Test the blame reader against actual commits, with several cases starting from the same history.",
+    "expected": "test-with-real-git-repository",
+    "also": [],
+    "path": "tests/core/adapters/vcs/git/adapter.test.ts"
+  },
+  {
+    "text": "Filtering by number of callers always gives an empty result, though the hits clearly show that number.",
+    "expected": "address-payload-key",
+    "also": [],
+    "path": "src/core/domains/trajectory/codegraph/symbols/filters.ts"
+  },
+  {
+    "text": "Order a scroll by the graph's fan-in value straight in the vector store.",
+    "expected": "address-payload-key",
+    "also": [],
+    "path": "src/core/domains/explore/rank-module.ts"
+  },
+  {
+    "text": "The resolver should know the return type of every function in the project, collected while files are walked.",
+    "expected": "add-run-wide-map",
+    "also": [],
+    "path": "src/core/domains/trajectory/codegraph/symbols/run-state.ts"
+  },
+  {
+    "text": "After editing one file, its calls resolve worse than in a full build, since facts from the untouched files are absent.",
+    "expected": "add-run-wide-map",
+    "also": [],
+    "path": "src/core/domains/trajectory/codegraph/symbols/run-global-map-registry.ts"
+  },
+  {
+    "text": "Precompute which modules tend to fail together from the finished graph and store it as a table.",
+    "expected": "build-derived-graph-table",
+    "also": [],
+    "path": "src/core/domains/trajectory/codegraph/factory.ts"
+  },
+  {
+    "text": "Building the clusters at the end of graph resolution makes the worker run out of memory.",
+    "expected": "build-derived-graph-table",
+    "also": [],
+    "path": "src/core/domains/trajectory/codegraph/symbols/run-finalize.ts"
+  },
+  {
+    "text": "The layering report calls a shared base folder a violation in customer repos, as it only knows our own folder names.",
+    "expected": "classify-component-by-measurement",
+    "also": [],
+    "path": "src/core/domains/trajectory/codegraph/symbols/boundary-diagnostics/layer-map.ts"
+  },
+  {
+    "text": "The architecture report should not blame the startup module for depending on everything; how do we spot that module?",
+    "expected": "classify-component-by-measurement",
+    "also": [],
+    "path": "src/core/api/internal/ops/architecture-report/layering-findings.ts"
+  },
+  {
+    "text": "Every main function in the repo shows the same number of callers, namely the sum of all of them.",
+    "expected": "key-by-file-and-symbol",
+    "also": [],
+    "path": "src/core/domains/trajectory/codegraph/symbols/chunk-signal-pass.ts"
+  },
+  {
+    "text": "Group call edges per target method and return the count for each.",
+    "expected": "key-by-file-and-symbol",
+    "also": [],
+    "path": "src/core/adapters/duckdb/graph-analytics-store.ts"
+  },
+  {
+    "text": "I moved a method to another class; callers in files I did not touch still point to the old place after the update.",
+    "expected": "refresh-unchanged-callers",
+    "also": [],
+    "path": "src/core/domains/trajectory/codegraph/symbols/resolution-runner.ts"
+  },
+  {
+    "text": "A call's target now depends on a type declared in a different file, and incremental runs have to notice when that type changes.",
+    "expected": "refresh-unchanged-callers",
+    "also": [],
+    "path": "src/core/domains/trajectory/codegraph/symbols/provider.ts"
+  },
+  {
+    "text": "The report on unused fields lists fields of classes that were deleted weeks ago.",
+    "expected": "remove-rows-of-deleted-code",
+    "also": [],
+    "path": "src/core/adapters/duckdb/field-access-store.ts"
+  },
+  {
+    "text": "I am adding a graph table with one row per event handler; what about handlers whose file goes away?",
+    "expected": "remove-rows-of-deleted-code",
+    "also": [],
+    "path": "src/core/domains/trajectory/codegraph/symbols/identifier-rows.ts"
+  },
+  {
+    "text": "After a one-file update the project's resolved call percentage jumps from 85 to 100.",
+    "expected": "write-totals-from-partial-run",
+    "also": [],
+    "path": "src/core/domains/trajectory/codegraph/symbols/run-finalize.ts"
+  },
+  {
+    "text": "Store the number of external calls for the entire project at the end of each index run, small updates included.",
+    "expected": "write-totals-from-partial-run",
+    "also": [],
+    "path": "src/core/domains/trajectory/codegraph/symbols/graph-finalizer.ts"
+  },
+  {
+    "text": "Most files never had a bug fix, but the percentiles look as if every file had at least one.",
+    "expected": "decide-what-zero-means",
+    "also": [],
+    "path": "src/core/domains/trajectory/git/payload-signals.ts"
+  },
+  {
+    "text": "The new graph number can be 0 for a real leaf function; should such functions take part in the statistics?",
+    "expected": "decide-what-zero-means",
+    "also": [],
+    "path": "src/core/domains/trajectory/codegraph/symbols/payload-signals.ts"
+  },
+  {
+    "text": "Add a ready-made search filter that keeps only files with unusually many commits for this project.",
+    "expected": "declare-preset-threshold",
+    "also": [],
+    "path": "src/core/domains/trajectory/git/filter-presets/panic-zone.ts"
+  },
+  {
+    "text": "The ready-made filter for hub files uses a fixed limit of 20, which selects nothing in small repositories.",
+    "expected": "declare-preset-threshold",
+    "also": [],
+    "path": "src/core/domains/trajectory/filter-presets/compiler.ts"
+  },
+  {
+    "text": "A file with one commit, which was a fix, ranks as the buggiest file with one hundred percent.",
+    "expected": "declare-ratio-signal",
+    "also": [],
+    "path": "src/core/domains/trajectory/git/payload-signals.ts"
+  },
+  {
+    "text": "Add the share of a method's callers that are tests; with two callers this number should weigh little.",
+    "expected": "declare-ratio-signal",
+    "also": [],
+    "path": "src/core/domains/trajectory/codegraph/symbols/payload-signals.ts"
+  },
+  {
+    "text": "The normalised churn uses the same upper limit in every project and ignores the collection's own percentiles.",
+    "expected": "declare-signal-sources",
+    "also": [],
+    "path": "src/core/domains/trajectory/git/rerank/derived-signals/churn.ts"
+  },
+  {
+    "text": "Write a new ranking component that combines the commit count of the file with that of the chunk.",
+    "expected": "declare-signal-sources",
+    "also": [],
+    "path": "src/core/domains/trajectory/git/rerank/derived-signals/volatility.ts"
+  },
+  {
+    "text": "Asking for non-test code only returns an empty page.",
+    "expected": "exclude-tests-from-query",
+    "also": [],
+    "path": "src/core/domains/trajectory/static/filter-presets/production.ts"
+  },
+  {
+    "text": "The duplicate finder should compare production methods and leave specs out of the scroll.",
+    "expected": "exclude-tests-from-query",
+    "also": [],
+    "path": "src/core/api/internal/infra/payload-symbol-signature-reader.ts"
+  },
+  {
+    "text": "We now ignore merge commits when computing bug fix rate; old and new numbers sit side by side after an incremental update.",
+    "expected": "bump-git-algorithm-version",
+    "also": [],
+    "path": "src/core/domains/trajectory/git/infra/metrics/file-assembler.ts"
+  },
+  {
+    "text": "I fixed how commits are grouped into sessions, and existing indexes should be told to recompute their git data.",
+    "expected": "bump-git-algorithm-version",
+    "also": [],
+    "path": "src/core/domains/trajectory/git/history/sessions.ts"
+  },
+  {
+    "text": "One developer appears twice in the ownership numbers because she commits with two spellings of her name.",
+    "expected": "count-authors-by-identity",
+    "also": [],
+    "path": "src/core/domains/trajectory/git/stats/author-counts.ts"
+  },
+  {
+    "text": "Compute how many different people changed a file during the last month.",
+    "expected": "count-authors-by-identity",
+    "also": [],
+    "path": "src/core/domains/trajectory/git/infra/metrics/extractors.ts"
+  },
+  {
+    "text": "A tiny getter gets a commit credited each time the method right above it is edited.",
+    "expected": "credit-changed-rows",
+    "also": [],
+    "path": "src/core/domains/trajectory/git/infra/churn-walk/worker.ts"
+  },
+  {
+    "text": "Determine which methods a given commit really modified, from the line numbers in its patch.",
+    "expected": "credit-changed-rows",
+    "also": [],
+    "path": "src/core/domains/trajectory/git/infra/symbol-commit-sets.ts"
+  },
+  {
+    "text": "A file loses all its earlier commits as soon as somebody moves it to another folder.",
+    "expected": "follow-renames-in-log-order",
+    "also": [],
+    "path": "src/core/domains/trajectory/git/infra/file-churn-discovery.ts"
+  },
+  {
+    "text": "Sum up commits per file over a year in which half of the directories were renamed.",
+    "expected": "follow-renames-in-log-order",
+    "also": [],
+    "path": "src/core/domains/trajectory/git/infra/git-log-reader.ts"
+  },
+  {
+    "text": "Chunks without any commit in the window show an average age of zero days and rank as brand new.",
+    "expected": "omit-unmeasured-value",
+    "also": [],
+    "path": "src/core/domains/trajectory/git/infra/assemble-overlays.ts"
+  },
+  {
+    "text": "Add the median time between commits per chunk; for chunks with a single commit there is no such number.",
+    "expected": "omit-unmeasured-value",
+    "also": ["omit-optional-signal"],
+    "path": "src/core/domains/trajectory/git/types.ts"
+  },
+  {
+    "text": "In a repo checked out at an old release, the last six months contain no commits at all.",
+    "expected": "read-history-clock",
+    "also": [],
+    "path": "src/core/domains/trajectory/git/infra/walk-commits.ts"
+  },
+  {
+    "text": "The \"changed within N days\" condition should give the same answer today and next year on a frozen benchmark repository.",
+    "expected": "read-history-clock",
+    "also": [],
+    "path": "src/core/domains/trajectory/git/filters.ts"
+  },
+  {
+    "text": "My new ranking mode is offered to agents, but its order is identical to plain similarity.",
+    "expected": "make-preset-reachable",
+    "also": [],
+    "path": "src/core/domains/trajectory/git/rerank/presets/hotspots.ts"
+  },
+  {
+    "text": "Create a named ranking that puts old, single-owner, widely used code on top.",
+    "expected": "make-preset-reachable",
+    "also": [],
+    "path": "src/core/api/internal/composite-presets/index.ts"
+  },
+  {
+    "text": "A file untouched since spring still shows an age of twelve days, the value from the day it was indexed.",
+    "expected": "measure-code-age",
+    "also": [],
+    "path": "src/core/domains/trajectory/git/rerank/derived-signals/age.ts"
+  },
+  {
+    "text": "The maintenance summary must state how many days ago each file was last modified.",
+    "expected": "measure-code-age",
+    "also": [],
+    "path": "src/core/api/internal/infra/payload-file-maintenance-signal-reader.ts"
+  },
+  {
+    "text": "A chunk keeps last year's bug fix rate forever, although the new computation gives no value for it any more.",
+    "expected": "omit-optional-signal",
+    "also": [],
+    "path": "src/core/domains/trajectory/git/provider.ts"
+  },
+  {
+    "text": "A signal may now be absent on some chunks, and re-enriching has to clear what an earlier run stored there.",
+    "expected": "omit-optional-signal",
+    "also": [],
+    "path": "src/core/domains/ingest/pipeline/enrichment/omitted-overlay-keys.ts"
+  },
+  {
+    "text": "Percentiles of the per-file commit count lean towards long files, since each of their chunks is counted.",
+    "expected": "sample-signal-population",
+    "also": [],
+    "path": "src/core/domains/trajectory/git/payload-signals.ts"
+  },
+  {
+    "text": "A new number exists only for methods, yet its typical values are computed over comments and top-level blocks as well.",
+    "expected": "sample-signal-population",
+    "also": [],
+    "path": "src/core/domains/trajectory/codegraph/symbols/payload-signals.ts"
+  },
+  {
+    "text": "Secondary text is unreadable on light terminal backgrounds, use a darker shade of grey.",
+    "expected": null,
+    "also": [],
+    "path": "src/cli/infra/color.ts"
+  },
+  {
+    "text": "The version comparison should accept a leading v, as in v1.55.0.",
+    "expected": null,
+    "also": [],
+    "path": "src/cli/update-check/semver.ts"
+  },
+  {
+    "text": "Shell completion does not offer the subcommands of the worktree command after pressing tab.",
+    "expected": null,
+    "also": [],
+    "path": "src/cli/completion.ts"
+  },
+  {
+    "text": "Columns of the project listing go out of line when an alias contains wide Unicode characters.",
+    "expected": null,
+    "also": [],
+    "path": "src/cli/commands/projects-format.ts"
+  },
+  {
+    "text": "Progress bars wrap onto a second line in narrow terminals; shorten the phase label to fit the window.",
+    "expected": null,
+    "also": [],
+    "path": "src/cli/index-progress/renderer.ts"
+  },
+  {
+    "text": "Show a link to the changelog under the notice that a newer version is out.",
+    "expected": null,
+    "also": [],
+    "path": "src/cli/update-check/format.ts"
+  },
+  {
+    "text": "Round the throughput figures in the tuning summary to one decimal place.",
+    "expected": null,
+    "also": [],
+    "path": "src/cli/commands/tune-format.ts"
+  },
+  {
+    "text": "Sort the disk usage table printed by doctor by size, largest first.",
+    "expected": null,
+    "also": [],
+    "path": "src/cli/commands/doctor-footprints.ts"
+  },
+  {
+    "text": "Reorder the closing hints of the init command so the next steps are listed in the order people do them.",
+    "expected": null,
+    "also": [],
+    "path": "src/cli/commands/init.ts"
+  },
+  {
+    "text": "Group the digits of large numbers in the session digest, 1234567 is hard to read.",
+    "expected": null,
+    "also": [],
+    "path": "src/cli/prime/format.ts"
+  },
+  {
+    "text": "Add usage examples to the help text of the index command.",
+    "expected": null,
+    "also": [],
+    "path": "src/cli/create-cli.ts"
+  },
+  {
+    "text": "Print a single summary line after syncing the plugins to all clients instead of one line per client.",
+    "expected": null,
+    "also": [],
+    "path": "src/cli/plugin-sync/index.ts"
+  },
+  {
+    "text": "For a mistyped tool name in the call command, suggest the closest existing one.",
+    "expected": null,
+    "also": [],
+    "path": "src/cli/call/tool-name-cache.ts"
+  },
+  {
+    "text": "Prompt placeholders with spaces inside the braces are not substituted.",
+    "expected": null,
+    "also": [],
+    "path": "src/mcp/prompts/template.ts"
+  },
+  {
+    "text": "Return the MCP prompts in alphabetical order so that client menus stay the same between starts.",
+    "expected": null,
+    "also": [],
+    "path": "src/mcp/prompts/loader.ts"
+  },
+  {
+    "text": "The HTTP server should answer 413 to request bodies above ten megabytes.",
+    "expected": null,
+    "also": [],
+    "path": "src/bootstrap/transport/http.ts"
+  },
+  {
+    "text": "Start each line of the auto-update log with an ISO timestamp.",
+    "expected": null,
+    "also": [],
+    "path": "src/bootstrap/auto-update/updater-log.ts"
+  },
+  {
+    "text": "Let callers of page rank favour a chosen set of start nodes.",
+    "expected": null,
+    "also": [],
+    "path": "src/core/primitives/graph/page-rank.ts"
+  },
+  {
+    "text": "List groups of mutually dependent nodes in a stable order that does not depend on the order edges were added.",
+    "expected": null,
+    "also": [],
+    "path": "src/core/primitives/graph/tarjan-scc.ts"
+  },
+  {
+    "text": "Finding the split point of a histogram returns nonsense if all input values are equal.",
+    "expected": null,
+    "also": [],
+    "path": "src/core/primitives/graph/otsu-split.ts"
+  },
+  {
+    "text": "Add a two-sided variant of the binomial significance test next to the one-sided one.",
+    "expected": null,
+    "also": [],
+    "path": "src/core/primitives/math/statistics/binomial.ts"
+  },
+  {
+    "text": "Return the adjusted p-values too, not only which hypotheses were accepted.",
+    "expected": null,
+    "also": [],
+    "path": "src/core/primitives/math/statistics/benjamini-hochberg.ts"
+  },
+  {
+    "text": "Add a reproducible shuffle of an array to the seeded random generator.",
+    "expected": null,
+    "also": [],
+    "path": "src/core/primitives/math/statistics/seeded-random.ts"
+  },
+  {
+    "text": "Cosine similarity of two long float arrays is hot in the profile, make the loop cheaper.",
+    "expected": null,
+    "also": [],
+    "path": "src/core/primitives/math/vector-math.ts"
+  },
+  {
+    "text": "Expose hit and miss counts of the size-limited cache so the debug log can show them.",
+    "expected": null,
+    "also": [],
+    "path": "src/core/primitives/collections/byte-bounded-lru.ts"
+  },
+  {
+    "text": "An argument that contains a single quote is escaped wrongly in the commands we print.",
+    "expected": null,
+    "also": [],
+    "path": "src/core/contracts/shell-quote.ts"
+  },
+  {
+    "text": "Allow a weight per list when merging ranked results by reciprocal rank.",
+    "expected": null,
+    "also": [],
+    "path": "src/core/domains/explore/federation/rrf-merge.ts"
+  },
+  {
+    "text": "Treat oauth2 and k8s as single words when identifiers are split up for naming review.",
+    "expected": null,
+    "also": [],
+    "path": "src/core/domains/explore/naming-lexicon/casing.ts"
+  },
+  {
+    "text": "In naming review, treat fetch and load as one family of verbs.",
+    "expected": null,
+    "also": [],
+    "path": "src/core/domains/explore/naming-lexicon/method-verb-groups.ts"
+  },
+  {
+    "text": "Naming review should stop calling a name vague when only two types carry it.",
+    "expected": null,
+    "also": [],
+    "path": "src/core/domains/explore/naming-lexicon/generic-names.ts"
+  },
+  {
+    "text": "If one query holds several phrasings, ignore those that repeat another one except for letter case.",
+    "expected": null,
+    "also": [],
+    "path": "src/core/domains/explore/query-variants.ts"
+  },
+  {
+    "text": "If a symbol is not found, offer the three names with the smallest edit distance.",
+    "expected": null,
+    "also": [],
+    "path": "src/core/domains/explore/symbol-miss.ts"
+  },
+  {
+    "text": "Compare the tags of project rules without regard to upper and lower case.",
+    "expected": null,
+    "also": [],
+    "path": "src/core/domains/explore/recipes/recipe-tags.ts"
+  },
+  {
+    "text": "Count folders named sso and saml as security relevant in the ready-made path filter.",
+    "expected": null,
+    "also": [],
+    "path": "src/core/domains/trajectory/static/filter-presets/security-paths.ts"
+  },
+  {
+    "text": "When several routes connect two methods, return the shortest chain first.",
+    "expected": null,
+    "also": [],
+    "path": "src/core/domains/trajectory/codegraph/symbols/path-tracing/path-tracer.ts"
+  },
+  {
+    "text": "Order the branches of a call tree by where the calls stand in the source.",
+    "expected": null,
+    "also": [],
+    "path": "src/core/domains/trajectory/codegraph/symbols/call-tree/call-tree-builder.ts"
+  },
+  {
+    "text": "List the twenty slowest files in the debug log instead of ten.",
+    "expected": null,
+    "also": [],
+    "path": "src/core/domains/ingest/pipeline/infra/debug-log/slow-file-tracker.ts"
+  },
+  {
+    "text": "The batch size tuner backs off too hard after one slow batch, look at the median of the last five.",
+    "expected": null,
+    "also": [],
+    "path": "src/core/domains/ingest/pipeline/embedding-throughput-tuner.ts"
+  },
+  {
+    "text": "The generated language table in the README should be sorted by level of support, then by name.",
+    "expected": null,
+    "also": [],
+    "path": "src/core/domains/language/capability/readme.ts"
+  },
+  {
+    "text": "Add the new Qwen embedding model with its dimensions and context length to the list of known models.",
+    "expected": null,
+    "also": [],
+    "path": "src/core/adapters/embeddings/model-catalog.ts"
+  },
+  {
+    "text": "Add random jitter to the pause between retries after the embedding API answers 429.",
+    "expected": null,
+    "also": [],
+    "path": "src/core/adapters/embeddings/retry.ts"
+  },
+  {
+    "text": "Pass the requested output dimension in the body sent to Voyage.",
+    "expected": null,
+    "also": [],
+    "path": "src/core/adapters/embeddings/voyage.ts"
+  },
+  {
+    "text": "Recognise Q6_K as a quantization suffix of Ollama model names.",
+    "expected": null,
+    "also": [],
+    "path": "src/core/adapters/embeddings/ollama/model-quantization.ts"
+  },
+  {
+    "text": "Read the context length from the header of model files that use the gemma architecture key.",
+    "expected": null,
+    "also": [],
+    "path": "src/core/adapters/embeddings/llama-server/gguf-metadata.ts"
+  },
+  {
+    "text": "Let the llama-server installer choose the SYCL build for Intel graphics on Linux.",
+    "expected": null,
+    "also": [],
+    "path": "src/core/adapters/llama-server/install/gpu-backend.ts"
+  },
+  {
+    "text": "Accept published checksums written in upper case hex when comparing a downloaded archive.",
+    "expected": null,
+    "also": [],
+    "path": "src/core/adapters/native-assets/verified-download.ts"
+  },
+  {
+    "text": "New sub-collections are appended to the user's YAML with an indent of two although the file uses four.",
+    "expected": null,
+    "also": [],
+    "path": "src/core/adapters/filesystem/collections-yaml-editor.ts"
+  },
+  {
+    "text": "Parse version 4 of the Cargo.lock file, whose source lines are encoded differently.",
+    "expected": null,
+    "also": [],
+    "path": "src/core/adapters/rust-signatures/cargo-lock.ts"
+  },
+  {
+    "text": "Print percentages in the architecture report without trailing zeros.",
+    "expected": null,
+    "also": [],
+    "path": "src/core/api/internal/ops/architecture-report/architecture-report-value-format.ts"
+  },
+  {
+    "text": "Put breaking changes at the top of every release section in the generated changelog.",
+    "expected": null,
+    "also": [],
+    "path": "scripts/lib/render-changelog.js"
+  },
+  {
+    "text": "Leave draft posts out of the exported blog data.",
+    "expected": null,
+    "also": [],
+    "path": "scripts/blog-posts-to-json.js"
+  },
+  {
+    "text": "The fish completion installer should print the location where it put the file.",
+    "expected": null,
+    "also": [],
+    "path": "scripts/install-fish-completion.js"
+  },
+  {
+    "text": "The pre-commit check for zero bytes should ignore staged images and fonts.",
+    "expected": null,
+    "also": [],
+    "path": "scripts/check-staged-nul-bytes.ts"
+  },
+  {
+    "text": "Inline code on the documentation site has too little contrast in dark mode.",
+    "expected": null,
+    "also": [],
+    "path": "website/src/css/custom.css"
+  },
+  {
+    "text": "Add a link to the GitHub releases page to the header of the documentation site.",
+    "expected": null,
+    "also": [],
+    "path": "website/docusaurus.config.ts"
+  },
+  {
+    "text": "Move the troubleshooting page to the top of the operations section in the site navigation.",
+    "expected": null,
+    "also": [],
+    "path": "website/sidebars.ts"
+  },
+  {
+    "text": "Add a section for Windows users to the quickstart guide.",
+    "expected": null,
+    "also": [],
+    "path": "website/docs/quickstart/15-minute-guide.md"
+  },
+  {
+    "text": "The guard on navigator files should also reject citations written like file.ts#L120.",
+    "expected": null,
+    "also": [],
+    "path": "tests/navigator-code-references.test.ts"
+  },
+  {
+    "text": "Forbid default exports across the source tree with a lint rule.",
+    "expected": null,
+    "also": [],
+    "path": "eslint.config.js"
+  },
+  {
+    "text": "Run the test job on Windows as well and upload the test report as an artifact.",
+    "expected": null,
+    "also": [],
+    "path": ".github/workflows/ci.yml"
+  }
+]

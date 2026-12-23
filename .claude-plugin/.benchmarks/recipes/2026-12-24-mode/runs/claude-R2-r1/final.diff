@@ -1,0 +1,57 @@
+diff --git a/src/billing/reports/invoice-table.ts b/src/billing/reports/invoice-table.ts
+index 314bbea..138887a 100644
+--- a/src/billing/reports/invoice-table.ts
++++ b/src/billing/reports/invoice-table.ts
+@@ -4,9 +4,19 @@ export interface InvoiceRow {
+   total: number;
+ }
+ 
++function quoteCsvField(field: string): string {
++  return /[",\r\n]/.test(field) ? `"${field.replaceAll('"', '""')}"` : field;
++}
++
+ export class InvoiceTable {
+   constructor(private readonly rows: readonly InvoiceRow[]) {}
+ 
++  toCsv(): string {
++    const header = ["id", "customer", "total"];
++    const records = this.rows.map((row) => [row.id, row.customer, String(row.total)]);
++    return [header, ...records].map((fields) => fields.map(quoteCsvField).join(",")).join("\n");
++  }
++
+   totalSum(): number {
+     return this.rows.reduce((sum, row) => sum + row.total, 0);
+   }
+diff --git a/tests/billing/reports/invoice-table.test.ts b/tests/billing/reports/invoice-table.test.ts
+new file mode 100644
+index 0000000..5a60109
+--- /dev/null
++++ b/tests/billing/reports/invoice-table.test.ts
+@@ -0,0 +1,27 @@
++import { describe, expect, it } from "vitest";
++
++import { InvoiceTable } from "../../../src/billing/reports/invoice-table.js";
++
++describe("InvoiceTable#toCsv", () => {
++  it("returns a header line followed by one line per row", () => {
++    const table = new InvoiceTable([
++      { id: "INV-1", customer: "Globex", total: 100 },
++      { id: "INV-2", customer: "Initech", total: 25.5 },
++    ]);
++
++    expect(table.toCsv()).toBe("id,customer,total\nINV-1,Globex,100\nINV-2,Initech,25.5");
++  });
++
++  it("returns only the header line when there are no rows", () => {
++    expect(new InvoiceTable([]).toCsv()).toBe("id,customer,total");
++  });
++
++  it("quotes fields containing commas, quotes or line breaks", () => {
++    const table = new InvoiceTable([
++      { id: "INV-1", customer: 'Acme, "The" Co', total: 1 },
++      { id: "INV-2", customer: "Line\r\nBreak", total: 2 },
++    ]);
++
++    expect(table.toCsv()).toBe('id,customer,total\nINV-1,"Acme, ""The"" Co",1\nINV-2,"Line\r\nBreak",2');
++  });
++});
