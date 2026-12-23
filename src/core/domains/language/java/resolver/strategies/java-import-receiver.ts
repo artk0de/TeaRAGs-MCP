@@ -5,7 +5,7 @@ import type {
   SymbolResolutionOutcome,
   SymbolResolutionStrategy,
 } from "../../../../../contracts/types/language.js";
-import { JavaImportFileMapper, mapJavaImportToFile } from "../java-import-file-mapper.js";
+import { javaImportedClassFiles, JavaImportFileMapper, mapJavaImportToFile } from "../java-import-file-mapper.js";
 import { lookupJavaSymbolsByShortName } from "../java-symbol-lookup.js";
 import type { ResolverConfig } from "./shared.js";
 
@@ -113,12 +113,18 @@ export class JavaImportReceiverSymbolResolutionStrategy implements SymbolResolut
       // tea-rags-mcp-vfmfg). `JavaCallResolver#targetsExternalImport` counts it
       // out of the recall denominator.
       if (mapped.kind === "external") return DROP;
+      // Several Kotlin files and no `.java` one: the synthesised `.java` path
+      // names none of them, so there is no file to fall back to.
+      if (mapped.kind === "unknown" && declaredOnlyInKotlin(match.importText, ctx)) return DROP;
       // `unknown` (an empty table, one class under two source roots) keeps the
       // pre-mapper answer, per the `ImportFileTarget` contract.
       const targetFile = mapped.kind === "project" ? mapped.relPath : mapJavaImportToFile(match.importText);
       if (targetFile) {
         const candidates = lookupJavaSymbolsByShortName(ctx, call.member, { role: "callee" }).filter(
-          (def) => def.relPath === targetFile || def.relPath.endsWith(`/${targetFile}`),
+          (def) =>
+            (def.relPath === targetFile || def.relPath.endsWith(`/${targetFile}`)) &&
+            // A Kotlin file may declare several classes; only the imported one's member is the callee.
+            (def.relPath.endsWith(".java") || def.scope[def.scope.length - 1] === receiver),
         );
         const target = pickSingleCandidate(candidates, this.cfg.mode);
         if (target) return resolved({ targetRelPath: target.relPath, targetSymbolId: target.symbolId });
@@ -156,6 +162,12 @@ export class JavaImportReceiverSymbolResolutionStrategy implements SymbolResolut
     // to the bare-call / global short-name passes (false-positive guard).
     return DROP;
   }
+}
+
+/** Whether the imported class has declaring files and none of them is a `.java` file. */
+function declaredOnlyInKotlin(importText: string, ctx: CallContext): boolean {
+  const files = javaImportedClassFiles(importText, ctx);
+  return files.length > 0 && !files.some((relPath) => relPath.endsWith(".java"));
 }
 
 export function javaImportMatchesReceiver(importText: string, receiver: string): boolean {

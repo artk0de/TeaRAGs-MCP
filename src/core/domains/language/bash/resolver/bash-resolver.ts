@@ -23,6 +23,7 @@ import {
 } from "../../../../contracts/types/codegraph.js";
 import type { SymbolResolutionStrategy } from "../../../../contracts/types/language.js";
 import { resolveViaChain } from "../../kernel/index.js";
+import { lookupBashSymbolsByShortName } from "./bash-symbol-lookup.js";
 import {
   BashGlobalShortNameSymbolResolutionStrategy,
   mapBashSourceToFile,
@@ -42,5 +43,15 @@ export class BashCallResolver implements CallResolver {
 
   resolve(call: CallRef, ctx: CallContext): SymbolResolutionTarget | null {
     return resolveViaChain(this.strategies, call, ctx);
+  }
+
+  /**
+   * Whether a Bash file declares the member — the miss classifier's denominator
+   * question (bd tea-rags-mcp-329tb.1). The chain lands on Bash files only, so a
+   * namesake a `.ts` / `.py` file declares is no edge this call can have; the
+   * runner's unfiltered fallback charged it as a miss.
+   */
+  hasInProjectDefinition(call: CallRef, ctx: CallContext): boolean {
+    return lookupBashSymbolsByShortName(ctx, call.member, { role: "callee" }).length > 0;
   }
 }

@@ -30,6 +30,7 @@ import {
 import type { SymbolResolutionStrategy } from "../../../../contracts/types/language.js";
 import { resolveImportFileEdges, resolveViaChain } from "../../kernel/index.js";
 import { KotlinImportFileMapper } from "./kotlin-import-file-mapper.js";
+import { lookupKotlinSymbolsByShortName } from "./kotlin-symbol-lookup.js";
 import {
   KotlinEnclosingBareCallSymbolResolutionStrategy,
   KotlinSameFileFunctionSymbolResolutionStrategy,
@@ -59,5 +60,15 @@ export class KotlinCallResolver implements CallResolver {
 
   resolveFileEdges(extraction: FileExtraction, ctx: CallContext): GraphEdges["fileEdges"] {
     return resolveImportFileEdges(extraction, this.importFileMapper, ctx);
+  }
+
+  /**
+   * Whether a JVM file declares the member — the miss classifier's denominator
+   * question (bd tea-rags-mcp-329tb.1). The chain lands on Java and Kotlin files
+   * only, so a namesake a `.ts` / `.py` file declares is no edge this call can
+   * have; the runner's unfiltered fallback charged it as a miss.
+   */
+  hasInProjectDefinition(call: CallRef, ctx: CallContext): boolean {
+    return lookupKotlinSymbolsByShortName(ctx, call.member, { role: "callee" }).length > 0;
   }
 }

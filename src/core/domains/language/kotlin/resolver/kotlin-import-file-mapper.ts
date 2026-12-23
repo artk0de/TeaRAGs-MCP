@@ -3,7 +3,9 @@
  *
  * `com.acme.Repo` and `com.acme.Repo.save` synthesise `com/acme/Repo.kt` (and
  * `.kts`) relative to a source root. The symbol table decides whether a
- * project file ends in that path — never the disk. A wildcard, a class-less
+ * project file ends in that path — never the disk. When none does, the type may
+ * be Java's, or live in a Kotlin file of another name: the JVM files declaring
+ * it in that package answer (`jvmFilesDeclaringType`). A wildcard, a class-less
  * import, an empty table, two matching files, or a name the index does not
  * hold is `unknown`. An import that is not in the index does not become
  * `external`.
@@ -11,6 +13,7 @@
 
 import type { CallContext, RelPath } from "../../../../contracts/types/codegraph.js";
 import type { ImportFileMapper, ImportFileTarget } from "../../../../contracts/types/language.js";
+import { jvmFilesDeclaringType } from "../../kernel/index.js";
 import { lookupKotlinSymbolsByShortName } from "./kotlin-symbol-lookup.js";
 
 const UNKNOWN: ImportFileTarget = { kind: "unknown" };
@@ -48,10 +51,12 @@ export class KotlinImportFileMapper implements ImportFileMapper {
       if (ctx.symbolTable.hasFile(relPath)) files.add(relPath);
     }
     const suffixes = EXTENSIONS.map((ext) => `/${parsed.pathNoExt}${ext}`);
-    for (const def of lookupKotlinSymbolsByShortName(ctx, parsed.className)) {
+    const definitions = lookupKotlinSymbolsByShortName(ctx, parsed.className);
+    for (const def of definitions) {
       if (suffixes.some((suffix) => def.relPath.endsWith(suffix))) files.add(def.relPath);
     }
-    if (files.size === 1) return { kind: "project", relPath: [...files][0] };
-    return UNKNOWN;
+    // Same-named Kotlin files first, so a Java namesake never makes them ambiguous.
+    const candidates = files.size > 0 ? [...files] : jvmFilesDeclaringType(parsed.pathNoExt, definitions);
+    return candidates.length === 1 ? { kind: "project", relPath: candidates[0] } : UNKNOWN;
   }
 }

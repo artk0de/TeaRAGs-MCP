@@ -31,7 +31,8 @@ export const capability: LanguageCapability = {
   // walker bump, so every branch-local number above collapses into 2.
   // walker 3: bd tea-rags-mcp-329tb. A command is looked up among Bash functions
   // only, so it no longer lands on (or is declined because of) another
-  // language's function of that name.
+  // language's function of that name. Same walker 3, bd tea-rags-mcp-329tb.1:
+  // nor is it a miss when only another language declares the name.
   // Recompute: `--force-enrichments codegraph --languages bash`.
   versions: { chunking: 2, walker: 3, codegraphSchema: 2 },
   // Google Shell Style Guide: functions and variables lower snake_case,

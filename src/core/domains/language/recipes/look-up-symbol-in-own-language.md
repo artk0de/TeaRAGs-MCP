@@ -47,8 +47,5 @@ Filtering the resolver does not filter the miss count: answer
 `hasInProjectDefinition` in your language too, or the namesake is still charged
 as a miss.
 
-The `globalShortName` strategies of Java, Kotlin and Objective-C still look up
-without a filter. Do not copy them.
-
 Verify with a resolver test whose symbol table also holds a namesake from
 another language.

@@ -66,6 +66,9 @@ export const capability: LanguageCapability = {
   // walker 6: bd tea-rags-mcp-329tb. Every resolver lookup is restricted to the
   // JVM family, so a call no longer lands on (or is declined because of) a
   // TypeScript / Python / Swift namesake; Java and Kotlin targets are kept.
+  // Same walker 6, bd tea-rags-mcp-329tb.1: an import of a Kotlin class maps to
+  // the Kotlin file declaring it instead of leaving the project, and a call
+  // whose only namesake is outside the JVM family is no longer a miss.
   // Recompute: `--force-enrichments codegraph --languages java`.
   versions: { chunking: 1, walker: 6, codegraphSchema: 2 },
   // Google Java Style / Oracle conventions: classes and interfaces

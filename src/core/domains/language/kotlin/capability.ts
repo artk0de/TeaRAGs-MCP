@@ -27,6 +27,9 @@ export const capability: LanguageCapability = {
   // walker 2: bd tea-rags-mcp-329tb. A typed receiver's member is looked up in
   // the JVM family only, so `repo.save()` no longer lands on (or is declined
   // because of) another language's `Repo#save`; Java targets are kept.
+  // Same walker 2, bd tea-rags-mcp-329tb.1: an import maps to a Java file, or to
+  // a Kotlin file of another name, and a call whose only namesake is outside
+  // the JVM family is no longer a miss.
   // Recompute: `--force-enrichments codegraph --languages kotlin`.
   versions: { chunking: 1, walker: 2, codegraphSchema: 2 },
   naming: {

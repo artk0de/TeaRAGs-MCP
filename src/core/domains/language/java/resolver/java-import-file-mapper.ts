@@ -17,6 +17,10 @@
  * synthesised one — `src/main/java/com/app/Objects.java` does not answer
  * `java.util.Objects`.
  *
+ * A class no `.java` file answers may be Kotlin's (bd tea-rags-mcp-329tb.1):
+ * then the Kotlin files declaring it in that package are the candidates
+ * (`jvmFilesDeclaringType`).
+ *
  *   - one such file  → `project`
  *   - none, table populated → `external`: a fully-qualified import the index
  *     holds no file for leaves the project
@@ -26,6 +30,7 @@
 
 import type { CallContext, RelPath } from "../../../../contracts/types/codegraph.js";
 import type { ImportFileMapper, ImportFileTarget } from "../../../../contracts/types/language.js";
+import { jvmFilesDeclaringType } from "../../kernel/index.js";
 import { lookupJavaSymbolsByShortName } from "./java-symbol-lookup.js";
 
 const EXTERNAL: ImportFileTarget = { kind: "external" };
@@ -57,19 +62,29 @@ export function mapJavaImportToFile(importText: string): string | null {
   return `${pathSegments.join("/")}.java`;
 }
 
+/**
+ * The project files holding the class an import names: the `.java` files of
+ * that path, else the Kotlin files declaring it. Java first, so a Kotlin
+ * namesake never makes a Java answer ambiguous.
+ */
+export function javaImportedClassFiles(importText: string, ctx: CallContext): RelPath[] {
+  const synthesised = mapJavaImportToFile(importText);
+  if (synthesised === null) return [];
+  if (ctx.symbolTable.hasFile(synthesised)) return [synthesised];
+  const importedPath = synthesised.slice(0, -".java".length);
+  const className = importedPath.slice(importedPath.lastIndexOf("/") + 1);
+  const definitions = lookupJavaSymbolsByShortName(ctx, className);
+  const suffix = `/${synthesised}`;
+  const javaFiles = new Set(definitions.map((def) => def.relPath).filter((relPath) => relPath.endsWith(suffix)));
+  return javaFiles.size > 0 ? [...javaFiles] : jvmFilesDeclaringType(importedPath, definitions);
+}
+
 export class JavaImportFileMapper implements ImportFileMapper {
   mapImportToFile(importText: string, _fromFile: RelPath, ctx: CallContext): ImportFileTarget {
-    const synthesised = mapJavaImportToFile(importText);
-    if (synthesised === null) return UNKNOWN;
+    if (mapJavaImportToFile(importText) === null) return UNKNOWN;
     if (ctx.symbolTable.size() === 0) return UNKNOWN;
-    if (ctx.symbolTable.hasFile(synthesised)) return { kind: "project", relPath: synthesised };
-    const className = synthesised.slice(synthesised.lastIndexOf("/") + 1, -".java".length);
-    const suffix = `/${synthesised}`;
-    const files = new Set<RelPath>();
-    for (const def of lookupJavaSymbolsByShortName(ctx, className)) {
-      if (def.relPath.endsWith(suffix)) files.add(def.relPath);
-    }
-    if (files.size === 1) return { kind: "project", relPath: [...files][0] };
-    return files.size === 0 ? EXTERNAL : UNKNOWN;
+    const files = javaImportedClassFiles(importText, ctx);
+    if (files.length === 1) return { kind: "project", relPath: files[0] };
+    return files.length === 0 ? EXTERNAL : UNKNOWN;
   }
 }
