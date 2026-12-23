@@ -1,0 +1,54 @@
+---
+when:
+  - several statements must land in the graph database together or not at all
+  - add a store method that changes graph tables
+  - run a schema or maintenance statement while other clients write
+what:
+  Put writes into session.transaction, and a single statement or DDL into
+  session.serialize; never send BEGIN or a bare write through exec or run
+triggers:
+  - 'exec("BEGIN'
+check: "session.transaction("
+tags: [duckdb, storage, concurrency]
+strength: must
+---
+
+# Writing to the graph database
+
+All clients of a collection share one connection, so an unqueued statement lands
+inside a transaction that somebody else has open.
+
+```ts
+return this.session.transaction(async () => {
+  await this.session.run("DELETE FROM cg_t WHERE rel_path = ?", [relPath]);
+  await this.session.insertBatched("cg_t", columns, rows);
+});
+```
+
+One statement without a transaction:
+
+```ts
+await this.session.serialize(async () => this.session.exec(sql));
+```
+
+## Do not nest
+
+`transaction` and `serialize` share one queue. Inside a body call only `run`,
+`exec`, `queryAll`, `insertBatched`, `applyScopedRowDiff` and similar. A second
+`transaction` inside waits for the first, which waits for it: the write hangs
+with no error. Before you call another store's method there, check that it does
+not open its own transaction.
+
+Values always go through `?` parameters. Table and column names are literals of
+the adapter.
+
+## Why
+
+An index rebuild ran through `exec` and could be executed in the middle of
+another client's transaction (bd tea-rags-mcp-du7xz, fixed in `86e3b792e`). In
+one process it never showed, because the callers there wait for their writes.
+
+## Verify
+
+Hold a transaction open and start the new write, as
+`tests/core/adapters/duckdb/edge-index-rebuild-serialized.test.ts` does.
