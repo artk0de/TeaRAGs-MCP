@@ -1,7 +1,7 @@
 ---
 when:
   - open the graph database of a project
-  - data written by an incremental run is not visible to the graph tools
+  - the graph is empty although indexing has just succeeded
   - pass a collection name on to storage or to a worker
 what:
   Resolve the alias once with resolvePhysicalCollection and pass the
@@ -12,6 +12,12 @@ triggers:
 check: "resolvePhysicalCollection("
 tags: [qdrant, codegraph, collection]
 strength: must
+paths:
+  - src/core/domains/ingest/**
+  - src/core/domains/trajectory/codegraph/**
+  - src/core/domains/maintenance/**
+  - src/core/adapters/duckdb/**
+  - src/core/api/internal/**
 ---
 
 # Alias or physical name
@@ -33,6 +39,9 @@ const target = resolvePhysicalCollection(
   `ReindexPipeline#prepareReindexContext` does, and pass the typed value down. A
   bare `string` parameter loses the check.
 - `resolvePhysicalCollection(name, [])` is only for a name known to be concrete.
+
+During a full reindex the target version differs from the one the alias points
+at. Write to the target, not to what the alias resolves to.
 
 Why: Qdrant accepts both names, so a mix-up works there. The codegraph pool
 opened `<alias>.duckdb`, a file no reader looks at. 7 of 44 projects wrote graph

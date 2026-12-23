@@ -40,6 +40,12 @@ Then remove by scope (`CollectionFootprintPurger`):
 - `purge(logicalName)` for a project that goes away. It takes every version and
   the alias target, so calling it for a stale version deletes the live index.
 
+Inside ingestion the two ready operations already ask the question:
+`cleanupOrphanedVersions` (`infra/alias-cleanup.ts`) for leftovers of a project,
+`claimVersionedCollection` (`infra/collection-build-lease.ts`) for the number of
+a new version. A run may delete the version it has just replaced itself, after
+`switchAlias`.
+
 `<collection>_migrations` next to a live collection is part of it, not garbage
 (bd tea-rags-mcp-2ji26).
 
