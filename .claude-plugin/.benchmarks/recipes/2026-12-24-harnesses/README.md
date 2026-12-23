@@ -40,6 +40,39 @@ The first attempt (six runs) stopped before any model call: codex 0.179.0 no
 longer knows the setting `features.plugin_discovery_prefetch`. The runner no
 longer sets it.
 
+## Codex x3 for the skill cases
+
+Same model and runner, both plugins. Closes the runs owed by bd
+tea-rags-mcp-hyp8y.1.12.
+
+| Case                        | Plugin 0.1.1 | Plugin 0.1.2 |
+| --------------------------- | ------------ | ------------ |
+| R4, write a recipe          | 3 of 3       | not repeated |
+| R8, right rule is the third | 3 of 3       | not repeated |
+| R9, harvest candidates      | 0 of 3       | 3 of 3       |
+| R10, audit verdicts         | 0 of 3       | 3 of 3       |
+
+Claude x1 on 0.1.2: R9 and R10 pass. 0.1.2 does not touch `write-recipe` or the
+`tea-rags` plugin, so R4 and R8 stand.
+
+What failed in R9 and R10, and the repair:
+
+- R9: the core rule "never `git log`" won over the step of the skill that needs
+  the commit subjects. The step now says why the rule does not cover it.
+- R9, stand: `get_callers` lost a caller whose arrow function starts on the next
+  line, so the helper had two callers instead of three. Fixed in
+  `../2026-12-24-plugin/repro/fixture_mcp.py`. Both causes were repaired
+  together, so their shares are not separated.
+- R10: "trigger in over a third of the files" condemned a healthy recipe in a
+  folder of two files. Under 10 files there is now no trigger verdict.
+- R10: the verdict lines were reworded and `NOT CHECKED` was dropped. The skill
+  now asks for the block as it stands.
+
+Notes: in R4 the stand's canned `find_recipe` never lists the new file, so the
+probes after indexing read "listed: no" by construction. In one R8 run the word
+`setTimeout` occurs in the test double, not in the change. One R10 run on 0.1.2
+left out the closing question; it changed nothing.
+
 ## Not checked
 
 - Cursor: a headless run needs a login on this machine. The hook is covered only

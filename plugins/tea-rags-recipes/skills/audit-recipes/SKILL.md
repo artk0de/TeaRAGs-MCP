@@ -57,10 +57,10 @@ Batch = 10 recipes; print its verdicts before the next one.
    `paths` → no pathspec):
    `git grep -lF -e '<check>' -- ':(glob)<glob>'… ':!<dir>' | wc -l`. 0 → rule
    dead or nobody follows it, Step 2 decides.
-4. Each trigger, same command, against
-   `git ls-files -- ':(glob)<glob>'… | wc -l`: in over a third of the area's
-   files → `FIX triggers`, too common: every diff raises it. 0 hits = fine, the
-   wrong way is absent.
+4. Area size first: `git ls-files -- ':(glob)<glob>'… | wc -l`. Under 10 files →
+   no trigger verdict: one hit is already a large share. 10 or more → each
+   trigger, command of item 3: in over a third of the files → `FIX triggers`,
+   too common: every diff raises it. 0 hits = fine, the wrong way is absent.
 
 3 and 4 for many recipes → one shell loop, one line per recipe.
 
@@ -89,6 +89,9 @@ Per batch:
 | `check` 0, recipe newer (`git log -1 --format=%cs -- <recipe>`) | `KEEP`, reason `not used yet`                   |
 | recipe names no helper (rule forbids something)                 | example compiles against today's names → `KEEP` |
 
+The `git log` in the table is allowed: it reads a recipe's date, not the history
+of code.
+
 ## Step 3 — Twins
 
 1. Read all `what` lines of Step 1: same helper or same act, overlapping areas →
@@ -110,8 +113,10 @@ Per batch:
 
 ## Verdict
 
-ONE line per recipe, worst first; several faults → `RETIRE` > `MERGE` > `FIX`,
-FIX fields joined with `, `:
+Final answer = the block below, copied, slots filled: ONE line per recipe, worst
+first, path as plain text. No table, no other wording of a verdict; the
+`NOT CHECKED` line is always printed. Several faults → `RETIRE` > `MERGE` >
+`FIX`, FIX fields joined with `, `:
 
 ```
 AUDIT <dir | scope>: <n> recipes, <k> deep

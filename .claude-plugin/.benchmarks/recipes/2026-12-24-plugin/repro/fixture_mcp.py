@@ -44,7 +44,9 @@ def chunks(fs):
             sub = re.match(r"  (static )?(?:async )?(\w+)(?:<[^(]*>)?\(.*\{$", l)
             if top:
                 end = i
-                if not l.rstrip().endswith((";", "}")):
+                if top[1] == "const" and not l.rstrip().endswith((";", "{")):  # a body on the next line
+                    end = next((j for j in range(i + 1, len(ls)) if ls[j].rstrip().endswith(";")), i)
+                elif not l.rstrip().endswith((";", "}")):
                     end = next((j for j in range(i + 1, len(ls)) if re.match(r"[})]", ls[j])), i)
                 owner = top[2] if top[1] == "class" else None
                 out.append(dict(p=p, id=top[2], a=i + 1, b=end + 1, kind=top[1]))

@@ -29,6 +29,7 @@ STAND = RECIPES / os.environ.get("RECIPES_STAND", "2026-12-23-delivery") / "repr
 CHECKOUT = RECIPES.parents[2]
 sys.path.insert(0, str(STAND))
 from stand_files import TAG_LINE, extra  # noqa: E402
+import run as claude_runner  # noqa: E402  (the stand's own launcher; only its git history builder is used)
 
 CODEX_PKG = "/Users/artk0re/.npm-global/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-arm64"
 CODEX = os.environ.get("CODEX_BIN", f"{CODEX_PKG}/vendor/aarch64-apple-darwin/bin/codex")
@@ -145,6 +146,8 @@ def prepare(cid: str, work_root: Path, deps: Path, out: Path) -> dict:
     if declared:
         added = {".tea-rags/collections.yml": "collections:\n  recipes:\n    description: Project rules for code generation\n    type: recipes\n", **added}
     put(cwd, {**added, **fixture.get("files", {})})
+    if hasattr(claude_runner, "history"):
+        claude_runner.history(cid, cwd, GIT_ENV)
     git(cwd, "init", "-q", "-b", "main")
     git(cwd, "add", "-A")
     git(cwd, "commit", "-q", "-m", "base")
@@ -174,9 +177,15 @@ def prepare(cid: str, work_root: Path, deps: Path, out: Path) -> dict:
     (shim / "digest.txt").write_text("\n".join(
         l for l in digest if declared or ("recipe" not in l and not l.startswith("collections"))))
     validate = responses.get("tea-rags recipes validate", {}).get("exitCode", 0)
+    # `recipes validate --json`: the real CLI's answer for the case's own files, taken before the actor starts.
+    if (cwd / "recipes").is_dir():
+        result = subprocess.run([f"{NODE_ROOT}/bin/node", str(CHECKOUT / "build/cli/index.js"), "recipes", "validate", "recipes", "--json"],
+                              cwd=cwd, capture_output=True, text=True)
+        (shim / "validate.json").write_text(result.stdout)
+    as_json = f"case \"$*\" in *--json*) [ -f '{shim}/validate.json' ] && /bin/cat '{shim}/validate.json';; esac"
     common = (f"prime) /bin/cat '{shim}/digest.txt';;\n"
               f"collections) echo '{colls}';;\n"
-              f"recipes) [ \"$2\" = validate ] && exit {validate};;\n")
+              f"recipes) {as_json}; [ \"$2\" = validate ] && exit {validate};;\n")
     write_shim(shim / "tea-rags", common)
     server = f"server) exec {PY} '{priv}/fixture_mcp.py' --fixture '{priv}/fixture.json' --audit '{priv}/audit.jsonl';;\n"
     resource = (f"resource) n=\"${{2##*/}}\"; [ \"$n\" = core ] && /bin/cat '{priv}/rules/core.md' "

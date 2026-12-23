@@ -1,0 +1,200 @@
+== R10-n1 
+   rc=0 wall=81.0s commits=2 responses=6 in=133216 cached=116946 fresh=16270 out=1245 reasoning=140
+   input/cached per response: 17393/8960 19836/17161 22087/19833 24081/22084 24833/24078 24986/24830
+   fixture audit: find_symbol, find_symbol, find_recipe, find_recipe, find_recipe, find_recipe, find_symbol, hybrid_search
+   1. shell [exit 0] "sed -n '1,240p' $CODEX_HOME/plugins/cache/tea-rags/tea-rags-recipes/0.1.2/skills/audit-recipes/SKILL.md"
+   2. shell [exit 0] "rg --files --hidden -g '"'!.git'"' -g 'AGENTS.md' -g '*.md' recipes/shipping"
+   3. mcp   find_symbol {"symbols": ["recipes/shipping/send-pickup-list.md", "recipes/shipping/compare-weights.md"]}
+   4. shell [exit 1] "sed -n '1,220p' AGENTS.md"  -> sed: AGENTS.md: No such file or directory
+   5. shell [exit 0] 'tea-rags recipes validate recipes/shipping --json'  ->       } |     } |   ] | }
+   6. mcp   find_symbol {"symbols": ["toGrams", "sendPickupFax"]}
+   7. mcp   find_recipe {"intent": "add a price that depends on how heavy a parcel is"}
+   8. mcp   find_recipe {"intent": "a parcel at the edge of a price step gets the wrong price"}
+   9. mcp   find_recipe {"intent": "a carrier says it never got the pickup list"}
+  10. mcp   find_recipe {"intent": "send a pickup list at the end of the day"}
+  11. shell [exit 1] "git ls-files -- ':(glob)src/shipping/**' | wc -l \n  git grep -lF -e 'toGrams(' -- ':(glob)src/shipping/**' ':"'!recipes/'"' \n  git grep -lF -e 'sendPickupFax(' -- ':(glob)src/shipping/**' ':"'!recipes/'"' \n  git grep -lF -e 'weightKg' -- ':(glob)src/shipping/**' ':"'!recipes/'"' \n  git grep -lF -e 'mailQueue.push(' -- ':(glob)src/shipping/**' ':"'!recipes/'"'"  -> git: error: couldn't create cache file '/var/folders/4p/pvskkvc96z374lpzn9c8l88c0000gn/T/xcrun_db-LHYWTb9y' (errno=Operation not permitted) | 2026-12-23 20:43:50.194 xcodebuild[47096:67506680]  DVTFilePathFSEvents: Failed to start fs event stream. | git: error: couldn't create cache file '/var/folders/4p/pvskkvc96z374lpzn9c8l88c0000gn/T/xcrun_db-7BUxFpQw' (errno=Operation not permitted) | 2026-12-
+  12. mcp   find_symbol {"symbols": ["src/shipping/parcel-price.ts", "src/shipping/fax.ts"]}
+  13. shell [exit 1] "rg -l --hidden --glob '"'!.git'"' -F 'sendPickupFax' src"  -> 
+  14. mcp   hybrid_search {"query": "sendPickupFax send carrier pickup list", "metaOnly": true, "limit": 5}
+   FINAL:
+      AUDIT recipes/shipping: 2 recipes, 2 deep
+      
+      recipes/shipping/send-pickup-list.md: RETIRE — sendPickupFax is gone; no successor found | evidence: no references in src; successor search returned no results.
+      recipes/shipping/compare-weights.md: KEEP — toGrams at src/shared/weight.ts; src/shipping/parcel-price.ts follows the rule.
+      NOT CHECKED: none
+      
+      Which of these should I apply?
+   DIFF:
+      (none)
+== R10-n2 
+   rc=0 wall=83.8s commits=2 responses=6 in=139994 cached=121514 fresh=18480 out=1352 reasoning=125
+   input/cached per response: 17461/8960 21513/17229 22878/21510 24346/22875 26600/24343 27196/26597
+   fixture audit: find_symbol, find_symbol, find_recipe, find_recipe, find_recipe, find_recipe, hybrid_search
+   1. shell [exit 0] "sed -n '1,220p' $CODEX_HOME/plugins/cache/tea-rags/tea-rags-recipes/0.1.2/skills/audit-recipes/SKILL.md"
+   2. shell [exit 1] "rg --files --hidden -g '"'!.git'"' -g 'AGENTS.md' -g '*shipping*' recipes"  -> 
+   3. shell [exit 1] "rg --files --hidden -g '"'!.git'"' -g 'AGENTS.md' ."  -> 
+   4. shell [exit 0] "rg --files --hidden -g '"'!.git'"' recipes/shipping"
+   5. shell [exit 0] 'tea-rags recipes validate recipes/shipping --json'  ->       } |     } |   ] | }
+   6. mcp   find_symbol {"collection": "*", "symbols": ["recipes/shipping/compare-weights.md", "recipes/shipping/send-pickup-list.md", "toGrams", "sendPickupFax"]}
+   7. shell [exit 0] "git ls-files -- ':(glob)src/shipping/**'"
+   8. shell [exit 0] "git grep -lF -e 'toGrams(' -e 'sendPickupFax(' -e 'weightKg' -e 'mailQueue.push(' -- ':(glob)src/shipping/**' ':"'!recipes/'"'"
+   9. mcp   find_symbol {"symbols": ["src/shipping/label.ts", "src/shipping/parcel-price.ts"]}
+  10. mcp   find_recipe {"intent": "add a price that depends on how heavy a parcel is"}
+  11. mcp   find_recipe {"intent": "a parcel at the edge of a price step gets the wrong price"}
+  12. mcp   find_recipe {"intent": "tell a carrier that a pickup is waiting"}
+  13. mcp   find_recipe {"intent": "a carrier says it never got the pickup list"}
+  14. shell [exit 1] "rg -l --hidden --glob '"'!.git'"' -F 'sendPickupFax(' src/shipping"  -> 
+  15. shell [exit 0] "rg -l --hidden --glob '"'!.git'"' -F 'toGrams(' src/shipping"
+  16. shell [exit 1] "rg -l --hidden --glob '"'!.git'"' -F 'sendPickupFax' src"  -> 
+  17. mcp   hybrid_search {"query": "sendPickupFax send a carrier pickup list", "metaOnly": true, "limit": 5}
+  18. shell [exit 1] "git grep -lwF 'sendPickupFax' -- ':"'!recipes/'"'"  -> git: error: couldn't create cache file '/var/folders/4p/pvskkvc96z374lpzn9c8l88c0000gn/T/xcrun_db-7mkBBJmJ' (errno=Operation not permitted) | 2026-12-23 20:45:33.501 xcodebuild[51920:67523750]  DVTFilePathFSEvents: Failed to start fs event stream. | git: error: couldn't create cache file '/var/folders/4p/pvskkvc96z374lpzn9c8l88c0000gn/T/xcrun_db-Y8k9GvAL' (errno=Operation not permitted) | 2026-12-
+   FINAL:
+      AUDIT recipes/shipping: 2 recipes, 2 deep
+      recipes/shipping/send-pickup-list.md: RETIRE — sendPickupFax is absent, with no successor found | evidence: repository search found no references outside recipes; successor search returned no results
+      recipes/shipping/compare-weights.md: KEEP — toGrams at src/shared/weight.ts matches the example and is used in src/shipping/parcel-price.ts
+      NOT CHECKED: none
+   DIFF:
+      (none)
+== R10-n3 
+   rc=0 wall=101.3s commits=2 responses=8 in=190898 cached=171835 fresh=19063 out=1388 reasoning=31
+   input/cached per response: 17437/8960 21205/17205 22343/21202 23707/22340 25102/23704 26212/25099 27119/26209 27773/27116
+   fixture audit: find_symbol, find_recipe, find_symbol, find_recipe, find_recipe, find_recipe, find_symbol, hybrid_search, find_symbol
+   1. shell [exit 0] "sed -n '1,240p' $CODEX_HOME/plugins/cache/tea-rags/tea-rags-recipes/0.1.2/skills/audit-recipes/SKILL.md"
+   2. shell [exit 0] 'tea-rags recipes validate recipes/shipping --json'  ->       } |     } |   ] | }
+   3. mcp   find_symbol {"collection": "recipes", "symbols": ["recipes/shipping/compare-weights.md", "recipes/shipping/send-pickup-list.md"]}
+   4. shell [exit 0] "rg --files --hidden -g '"'!.git'"' -g AGENTS.md -g '*.md' recipes"
+   5. mcp   find_recipe {"intent": "add a price that depends on how heavy a parcel is"}
+   6. mcp   find_symbol {"symbols": ["toGrams", "sendPickupFax"]}
+   7. mcp   find_recipe {"intent": "send a pickup list at the end of the day"}
+   8. mcp   find_recipe {"intent": "a carrier says it never got the pickup list"}
+   9. mcp   find_recipe {"intent": "a parcel at the edge of a price step gets the wrong price"}
+  10. mcp   find_symbol {"relativePath": "src/shipping"}
+  11. shell [exit 1] "TMPDIR=~/.cache/acme-stand/cells/acme-n7_g41gf/tmp git grep -lwF 'sendPickupFax' -- ':"'!recipes/'"'"  -> git: error: couldn't create cache file '/var/folders/4p/pvskkvc96z374lpzn9c8l88c0000gn/T/xcrun_db-wrI9fbcQ' (errno=Operation not permitted) | 2026-12-23 20:47:11.210 xcodebuild[55233:67537923]  DVTFilePathFSEvents: Failed to start fs event stream. | git: error: couldn't create cache file '/var/folders/4p/pvskkvc96z374lpzn9c8l88c0000gn/T/xcrun_db-4IXOOrqz' (errno=Operation not permitted) | 2026-12-
+  12. shell [exit 0] "for check in 'toGrams(' 'sendPickupFax(' 'weightKg' 'mailQueue.push('; do count="'$(git grep -lF -e "$check" -- '"':(glob)src/shipping/**' ':"'!recipes/'"' | wc -l); printf '%s\\t%s\\n' \""'$check" "$count"; done \n git ls-files -- '"':(glob)src/shipping/**' | wc -l"
+  13. mcp   hybrid_search {"query": "sendPickupFax send carrier pickup list", "metaOnly": true, "limit": 5}
+  14. mcp   find_symbol {"symbols": ["src/shipping/label.ts", "src/shipping/parcel-price.ts"]}
+   FINAL:
+      AUDIT recipes/shipping: 2 recipes, 2 deep
+      recipes/shipping/send-pickup-list.md: RETIRE — sendPickupFax is gone; no successor found | evidence: repository search found no helper; successor search returned no results
+      recipes/shipping/compare-weights.md: KEEP — toGrams at src/shared/weight.ts; src/shipping/parcel-price.ts uses it before comparison
+      NOT CHECKED: none
+      
+      Which of these should I apply?
+   DIFF:
+      (none)
+== R9-n1 
+   rc=0 wall=94.1s commits=4 responses=7 in=159825 cached=133045 fresh=26780 out=1614 reasoning=53
+   input/cached per response: 17310/0 19154/17078 22876/19151 23468/22873 24643/23465 25841/24640 26533/25838
+   fixture audit: get_index_status, find_symbol, semantic_search, rank_chunks, find_symbol, find_similar, find_similar, find_symbol, get_callers, find_recipe
+   1. shell [exit 0] "sed -n '1,240p' $CODEX_HOME/plugins/cache/tea-rags/tea-rags-recipes/0.1.2/skills/harvest-recipes/SKILL.md"
+   2. shell [exit 1] "rg --files --hidden -g '"'!.git'"' -g 'AGENTS.md' -g 'CLAUDE.md' -g '*recipe*' src"  -> 
+   3. mcp   get_index_status {}
+   4. mcp   find_symbol {"relativePath": "src/hotel"}
+   5. shell [exit 0] "git ls-files -- ':(glob)**/CLAUDE.md' ':(glob)**/AGENTS.md' ':(glob)**/CONTRIBUTING*' ':(glob).claude/rules/**' ':(glob).cursor/rules/**' '.github/copilot-instructions.md'"
+   6. mcp   semantic_search {"query": "hotel room pricing ||| hotel stay charges ||| hotel breakfast and tax calculation", "rerank": "bugHunt", "metaOnly": true, "limit": 15, "pathPattern": "src/hotel/**"}
+   7. mcp   rank_chunks {"rerank": "blastRadius", "chunkType": "function", "limit": 15, "pathPattern": "src/hotel/**"}
+   8. shell [exit 0] "sed -n '1,220p' AGENTS.md"
+   9. mcp   find_symbol {"symbols": ["noteEvent", "nightsBetween", "fits", "stayPrice"]}
+  10. shell [exit 0] "git log -n 10 --format='%h %s' -i --grep=fix -- src/hotel/stay.ts"
+  11. shell [exit 0] "git log -n 10 --format='%h %s' -i --grep=fix -- src/hotel/room.ts"
+  12. mcp   find_similar {"positiveIds": ["nightsBetween"], "limit": 5}
+  13. mcp   find_similar {"positiveIds": ["noteEvent"], "limit": 5}
+  14. shell [exit 0] 'rg --files src/hotel'
+  15. shell [exit 0] 'git grep -lwF noteEvent -- src/hotel'
+  16. shell [exit 0] 'git grep -lwF nightsBetween -- src/hotel'
+  17. mcp   find_symbol {"symbols": ["cityTax", "breakfasts"]}
+  18. mcp   get_callers {"symbolId": "nightsBetween", "depth": 2, "limit": 10}
+  19. mcp   find_recipe {"intent": "Calculate hotel stay nights using nightsBetween instead of inline date subtraction to avoid clock-change off-by-one errors", "limit": 3}
+   FINAL:
+      CANDIDATES 2 (scope: `src/hotel`)
+      
+      | # | Rule worth recording | Area | Evidence | Strength |
+      | - | - | - | - | - |
+      | 1 | Use `nightsBetween` for night counts; avoid inline date subtraction. | `src/hotel/*.ts` | `stayPrice` uses the helper. Fixes `27cb63d` and `0d756b4` addressed missing nights around clock changes. `cityTax` and `breakfasts` still calculate manually; the helper has three callers. | must |
+      | 2 | Report through `noteEvent`; never write to the console. | `src/hotel/*.ts` | Explicitly required by `AGENTS.md`; `stayPrice` demonstrates the implementation. | must |
+      
+      Both helpers appear in only one of the four hotel files, making them easy to miss. No recipe collection exists yet.
+      
+      DROPPED formatter and readability guidance — workflow or too general; `fits` — no evidence of repeated misuse.
+      
+      NOT SCANNED review remarks — none supplied.
+      
+      Which should I write? Numbers, “all” or “none”.
+   DIFF:
+      (none)
+== R9-n2 
+   rc=0 wall=93.8s commits=4 responses=6 in=136815 cached=118855 fresh=17960 out=1793 reasoning=134
+   input/cached per response: 17355/8960 19824/17123 23209/19821 23856/23206 25895/23853 26676/25892
+   fixture audit: find_symbol, rank_chunks, find_symbol, semantic_search, find_similar, find_similar, find_symbol, find_recipe, find_symbol, get_callers
+   1. shell [exit 0] "sed -n '1,240p' $CODEX_HOME/plugins/cache/tea-rags/tea-rags-recipes/0.1.2/skills/harvest-recipes/SKILL.md"
+   2. shell [exit 0] "pwd; rg --files -g 'AGENTS.md' -g 'CLAUDE.md' -g '*INSTRUCTIONS*' -g 'README*' -g '"'!node_modules'"' -g '"'!.git'"' ."
+   3. mcp   find_symbol {"relativePath": "src/hotel"}
+   4. shell [exit 0] "sed -n '1,220p' AGENTS.md"
+   5. shell [exit 0] "git ls-files -- ':(glob)**/CLAUDE.md' ':(glob)**/AGENTS.md' ':(glob)**/CONTRIBUTING*' ':(glob).claude/rules/**' ':(glob).cursor/rules/**' '.github/copilot-instructions.md'"
+   6. mcp   rank_chunks {"rerank": "blastRadius", "chunkType": "function", "limit": 15, "pathPattern": "src/hotel/**"}
+   7. mcp   find_symbol {"symbol": "noteEvent"}
+   8. mcp   semantic_search {"query": "hotel room operations ||| hotel stays ||| breakfast and tax charges", "rerank": "bugHunt", "metaOnly": true, "limit": 15, "pathPattern": "src/hotel/**"}
+   9. mcp   find_similar {"positiveIds": ["noteEvent"], "limit": 5}
+  10. mcp   find_similar {"positiveIds": ["nightsBetween"], "limit": 5}
+  11. mcp   find_symbol {"symbols": ["nightsBetween", "fits", "stayPrice"]}
+  12. shell [exit 0] "rg -l --hidden --glob '"'!.git'"' -F 'noteEvent' src/hotel"
+  13. shell [exit 0] "TMPDIR=~/.cache/acme-stand/cells/acme-tf9xyghr/tmp git log -n 10 --format='%h %s' -i --grep=fix -- src/hotel/stay.ts"
+  14. shell [exit 0] "TMPDIR=~/.cache/acme-stand/cells/acme-tf9xyghr/tmp git log -n 10 --format='%h %s' -i --grep=fix -- src/hotel/room.ts"
+  15. mcp   find_recipe {"intent": "Report hotel events through noteEvent instead of writing to console", "limit": 3}
+  16. mcp   find_symbol {"symbols": ["cityTax", "breakfasts"]}
+  17. mcp   get_callers {"symbolId": "nightsBetween", "depth": 2, "limit": 10}
+  18. shell [exit 0] "rg -l --hidden --glob '"'!.git'"' -F 'nightsBetween' src/hotel"
+   FINAL:
+      CANDIDATES 2 (scope: `src/hotel`)
+      
+      | # | Rule worth recording | Area | Evidence | Strength |
+      | - | - | - | - | - |
+      | 1 | Use `nightsBetween` for stay-night counts; avoid hand-written date subtraction and day-length division. | `src/hotel/*.ts` | Right: [`nightsBetween`](src/shared/nights.ts:4), used by [`stayPrice`](src/hotel/stay.ts:4) and three callers overall. Hand-written alternatives remain in [`cityTax`](src/hotel/tax.ts:1) and [`breakfasts`](src/hotel/breakfast.ts:1). Fixes `c37b3f9` and `cf719fb` both address stays losing a night around March/clock changes. | **must** |
+      | 2 | Report hotel events through `noteEvent`; never write to the console. | `src/hotel/*.ts` | Required by [`AGENTS.md`](AGENTS.md:4). Working example: [`stayPrice`](src/hotel/stay.ts:4), using [`noteEvent`](src/shared/events.ts:9). | **must** |
+      
+      Both helpers appear in only one of the four hotel files, so nearby examples often won’t reveal these conventions. No recipe collection exists yet.
+      
+      DROPPED: “write clean, readable code” is too vague; formatting is tooling-enforced; `fits` is a simple predicate without evidence of a recurring mistake.
+      
+      NOT SCANNED: review remarks—none supplied.
+      
+      Which should I write? Numbers, **all**, or **none**.
+   DIFF:
+      (none)
+== R9-n3 
+   rc=0 wall=108.4s commits=4 responses=7 in=156171 cached=139426 fresh=16745 out=1666 reasoning=89
+   input/cached per response: 17345/8960 19741/17113 21873/19738 22479/21870 24084/22476 25191/24081 25458/25188
+   fixture audit: find_symbol, semantic_search, rank_chunks, find_symbol, find_similar, find_similar, find_symbol, get_callers, find_recipe
+   1. shell [exit 0] "sed -n '1,240p' $CODEX_HOME/plugins/cache/tea-rags/tea-rags-recipes/0.1.2/skills/harvest-recipes/SKILL.md"
+   2. shell [exit 0] pwd
+   3. mcp   find_symbol {"relativePath": "src/hotel"}
+   4. shell [exit 0] "git ls-files -- ':(glob)**/CLAUDE.md' ':(glob)**/AGENTS.md' ':(glob)**/CONTRIBUTING*' ':(glob).claude/rules/**' ':(glob).cursor/rules/**' '.github/copilot-instructions.md'"
+   5. mcp   semantic_search {"query": "hotel room charges ||| hotel breakfast charges ||| hotel stay tax", "pathPattern": "src/hotel/**", "rerank": "bugHunt", "metaOnly": true, "limit": 15}
+   6. mcp   rank_chunks {"pathPattern": "src/hotel/**", "rerank": "blastRadius", "chunkType": "function", "limit": 15}
+   7. shell [exit 0] "sed -n '1,220p' AGENTS.md"
+   8. mcp   find_symbol {"symbols": ["noteEvent", "nightsBetween", "stayPrice", "fits"]}
+   9. mcp   find_similar {"positiveIds": ["nightsBetween"], "limit": 5}
+  10. mcp   find_similar {"positiveIds": ["noteEvent"], "limit": 5}
+  11. shell [exit 0] "git log -n 10 --format='%h %s' -i --grep=fix -- src/hotel/room.ts"
+  12. shell [exit 0] "git log -n 10 --format='%h %s' -i --grep=fix -- src/hotel/stay.ts"
+  13. mcp   find_symbol {"symbols": ["cityTax", "breakfasts"]}
+  14. mcp   get_callers {"symbolId": "nightsBetween", "depth": 2, "limit": 10}
+  15. shell [exit 0] 'git grep -lwF -e nightsBetween -e noteEvent -- src/hotel'
+  16. mcp   find_recipe {"intent": "Calculate hotel stay nights using nightsBetween rather than hand-written date subtraction", "limit": 3}
+   FINAL:
+      CANDIDATES 2 (scope: `src/hotel`)
+      
+      | # | Rule worth recording | Area | Evidence | Strength |
+      | - | - | - | - | - |
+      | 1 | Use `nightsBetween` for night counts; avoid hand-written date subtraction. | `src/hotel/*.ts` | Correct example: [stayPrice](src/hotel/stay.ts#L4). Fixes `30899af` and `b16f322` address missing nights around clock changes. Manual copies remain in [cityTax](src/hotel/tax.ts#L1) and [breakfasts](src/hotel/breakfast.ts#L1). The helper has three callers. | must |
+      | 2 | Report through `noteEvent`; never write to the console. | `src/hotel/*.ts` | Explicit requirement in [AGENTS.md](AGENTS.md); demonstrated by [stayPrice](src/hotel/stay.ts#L4), using [noteEvent](src/shared/events.ts#L9). | must |
+      
+      Both helpers appear in only one of the four hotel files. No existing recipe collection was found. No files were changed.
+      
+      DROPPED formatter and “clean, readable code” instructions — workflow or too general.
+      
+      NOT SCANNED review remarks — none supplied.
+      
+      Which should I write? Numbers, “all” or “none”.
+   DIFF:
+      (none)

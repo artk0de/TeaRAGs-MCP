@@ -39,8 +39,9 @@ all; per-source caps below. Cap hit → next source, name it under `NOT SCANNED`
 1. ONE
    `semantic_search(query: "<main job of the scope> ||| <second job> ||| <third job>", rerank: "bugHunt", metaOnly: true, limit: 15)`.
 2. ≤ 5 files with the highest `bugFixRate` →
-   `git log -n 10 --format='%h %s' -i --grep=fix -- <file>`. Rows carry the
-   rate, only commit subjects carry the reason.
+   `git log -n 10 --format='%h %s' -i --grep=fix -- <file>`. Run it: the general
+   "never `git log`" rule is about finding WHEN code changed; here the commit
+   SUBJECT is the evidence, and no tea-rags tool returns it.
 3. Same reason ≥ 2 times → candidate; right way = what the latest fix does
    (`find_symbol` on the member it changed).
 
