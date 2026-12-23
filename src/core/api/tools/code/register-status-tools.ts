@@ -187,6 +187,7 @@ function formatSubCollections(report: ProjectCollectionsStatus): string {
     const parts = [child.name];
     if (child.filesCount !== undefined) parts.push(`${child.filesCount} files`);
     parts.push(`indexed ${child.indexedAt}`);
+    if (child.disabled) parts.push("disabled (enabled: false) — not indexed, not searched");
     if (child.routingChanged) parts.push("routing changed");
     lines.push(parts.join(" · "));
     lines.push(...formatCollectionIdentityDriftLines(child.name, child.envDrift, { project: report.alias, path: "" }));

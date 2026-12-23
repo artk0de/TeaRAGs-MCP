@@ -54,11 +54,16 @@ export async function loadProjectDigestData(
     throw metricsResult.reason instanceof Error ? metricsResult.reason : new Error(String(metricsResult.reason));
   }
   const metrics = metricsResult.status === "fulfilled" ? metricsResult.value : null;
+  // The catalog names what a search can read; a disabled collection is refused there.
+  const disabled = new Set(
+    status.value.subCollections?.children.filter((child) => child.disabled).map((child) => child.name),
+  );
+  const searched = children.filter((child) => child.childName === undefined || !disabled.has(child.childName));
   return {
     path,
     projectName: entry.name ?? null,
     registry: entry,
-    ...(children.length > 0 ? { collections: collectionCatalogRowsOf(entry, children) } : {}),
+    ...(searched.length > 0 ? { collections: collectionCatalogRowsOf(entry, searched) } : {}),
     status: status.value,
     metrics,
     languageCapabilities: app.resolveLanguageCapabilities(Object.keys(metrics?.distributions?.language ?? {})),

@@ -2,7 +2,7 @@
  * `.tea-rags/collections.yml` parsing and validation (bd tea-rags-mcp-fl2q.2.1):
  * sub-collection declarations keyed by name, a reserved `main` entry limited to
  * description + type, env under the same rules as `config.yml`, and a local
- * overlay that may override `env` only.
+ * overlay (its own rules: project-config-collections-local.test.ts).
  */
 import { join } from "node:path";
 
@@ -184,7 +184,7 @@ describe("ProjectConfigDir#readCollections", () => {
     expect(secret.message).toContain("OPENAI_API_KEY: secrets are never read from project config");
   });
 
-  it("lets collections.local.yml override env per key but nothing else", () => {
+  it("lets collections.local.yml override env per key but not redraw the collection", () => {
     const base = [...DOCS, "    env:", '      EMBEDDING_MODEL: "base"', '      CODEGRAPH_ENABLED: "true"'].join("\n");
     const local = ["collections:", "  docs:", "    env:", '      EMBEDDING_MODEL: "local"'].join("\n");
 
@@ -195,7 +195,7 @@ describe("ProjectConfigDir#readCollections", () => {
     const error = captureError(() =>
       configDir({ "collections.yml": base, "collections.local.yml": bad }).readCollections(),
     );
-    expect(error.message).toContain("docs.include: only env may be set in collections.local.yml");
+    expect(error.message).toContain("docs.include: only env and enabled may be set in collections.local.yml");
   });
 
   it("accepts a flow-style include list (YAML is YAML)", () => {

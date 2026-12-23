@@ -93,7 +93,10 @@ interface CollectionListRow {
   files?: number;
   chunks?: number;
   indexedAt?: string;
-  state: "indexed" | "declared" | "orphan";
+  /** `disabled` = switched off by `enabled: false`; its index data, if any, is kept. */
+  state: "indexed" | "declared" | "disabled" | "orphan";
+  /** Declared by collections.local.yml: this machine only. */
+  localOnly?: true;
 }
 
 /** A project addressed by alias or path: its root, the name to print, and its main entry when registered. */
@@ -149,9 +152,10 @@ export function runCollectionsList(args: CollectionsListArgs): void {
     process.stdout.write(`${c.ok(`Collections of '${address.alias}'`)} ${c.dim(`(${address.root})`)}\n`);
     for (const row of rows) {
       const counts = row.chunks !== undefined ? `${row.files ?? "?"} files, ${row.chunks} chunks` : "not indexed";
-      const paint = row.state === "orphan" ? c.warn : row.state === "declared" ? c.dim : (s: string) => s;
+      const paint = row.state === "orphan" ? c.warn : row.state === "indexed" ? (s: string) => s : c.dim;
+      const local = row.localOnly ? c.dim("  (local)") : "";
       process.stdout.write(
-        `  ${paint(row.name.padEnd(16))} ${row.state.padEnd(9)} ${row.type.padEnd(7)} ${counts}${row.include.length > 0 ? c.dim(`  ${row.include.join(" ")}`) : ""}\n`,
+        `  ${paint(row.name.padEnd(16))} ${row.state.padEnd(9)} ${row.type.padEnd(7)} ${counts}${row.include.length > 0 ? c.dim(`  ${row.include.join(" ")}`) : ""}${local}\n`,
       );
     }
     if (rows.some((row) => row.state === "orphan")) {
@@ -192,7 +196,8 @@ function listRows(registry: CollectionRegistry, address: ProjectAddress): Collec
       description: declaration.description,
       include: declaration.include,
       ...(child ? indexed(child) : {}),
-      state: child ? "indexed" : "declared",
+      state: declaration.enabled === false ? "disabled" : child ? "indexed" : "declared",
+      ...(declaration.localOnly ? { localOnly: true } : {}),
     });
   }
   const declared = new Set(config.collections.map((declaration) => declaration.name));
@@ -343,7 +348,14 @@ export async function runCollectionsRemove(args: CollectionsRemoveArgs, qdrant?:
     const { registry } = newOps();
     const address = resolveProject(registry, args.project);
     const config = new ProjectConfigDir(address.root).readCollections();
-    const isDeclared = config.collections.some((declaration) => declaration.name === args.name);
+    const declaration = config.collections.find(({ name }) => name === args.name);
+    const isDeclared = declaration !== undefined;
+    if (declaration?.localOnly) {
+      // Purging now would leave the declaration behind, and the next run would rebuild the index.
+      throw new Error(
+        `'${args.name}' is declared in collections.local.yml, which this command never edits — delete the entry there, then run it again to purge the index`,
+      );
+    }
     const child = address.parent ? registry.findChild(address.parent.collectionName, args.name) : undefined;
     if (!isDeclared && !child) {
       const names = config.collections.map((declaration) => declaration.name);

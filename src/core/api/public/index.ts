@@ -189,6 +189,7 @@ export {
   MissingArgumentError,
   InvalidParameterError,
   ProjectNotRegisteredError,
+  SubCollectionDisabledError,
   UnknownSubCollectionError,
   CollectionListNotSupportedError,
   ProjectNameNotUniqueError,

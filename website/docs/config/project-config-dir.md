@@ -16,7 +16,7 @@ an index run does. For a path with no registry entry yet (first index,
   config.yml              # committed: how this project is indexed
   config.local.yml        # gitignored: this machine's backends
   collections.yml         # committed: sub-collection declarations
-  collections.local.yml   # gitignored: per-machine env overrides of collections
+  collections.local.yml   # gitignored: this machine's collections and overrides
   .contextignore          # committed
   .contextignore.local    # gitignored
 ```
@@ -154,6 +154,8 @@ collections:
 | `exclude`     | list of glob                                      | empty   | Removes files the `include` globs matched                                                  |
 | `env`         | map                                               | empty   | Canonical registry keys, validated like `config.yml` (no secrets, no unknown keys)        |
 
+| `enabled`     | boolean                                           | `true`  | `false` switches the collection off, see [Disabling a collection](#disabling-a-collection) |
+
 The top level holds a single key, `collections`; any other key is rejected.
 
 **Names.** 1–32 characters of `[a-z0-9-]`. `*` is reserved, and so is any name
@@ -170,19 +172,58 @@ are always a sub-collection.
 
 ### `collections.local.yml`
 
-A gitignored per-machine overlay. It may set `env` for a declared collection
-and nothing else, so a machine-specific endpoint (an external provider's
-`EMBEDDING_BASE_URL`) stays out of version control without forking the
-committed declaration. A `main` entry, or any other field, in
-`collections.local.yml` is rejected with
-`<name>.<field>: only env may be set in collections.local.yml`.
+A gitignored per-machine overlay with two uses:
+
+- **Override a collection `collections.yml` declares.** Only `env` and `enabled`
+  may be set, so a machine can change the model, the endpoint or switch the
+  collection off without forking the committed declaration. Any other field is
+  rejected with an error naming it.
+- **Declare a collection of your own.** A name `collections.yml` does not
+  declare is a full declaration with every field of the table above. It exists
+  on this machine only. Files it matches leave `main`; a file another
+  collection matches too belongs to both.
 
 ```yaml
 collections:
-  agent-docs:
+  agent-docs:            # declared in collections.yml: env and enabled only
     env:
-      EMBEDDING_BASE_URL: http://localhost:11434
+      EMBEDDING_MODEL: ibm-granite/granite-embedding-english-r2
+  specs:
+    enabled: false
+  scratch:               # this machine's own collection
+    description: My working notes
+    type: docs
+    include:
+      - "notes/**/*.md"
 ```
+
+A model changed for a collection that already has an index takes effect on a
+rebuild: `tea-rags index-codebase --project <alias> --collection <name> --force`.
+Until then the run keeps the indexed model and prints a drift warning. A `main`
+entry is rejected here; set the model of `main` in `config.local.yml`.
+
+A linked git worktree that has no `collections.local.yml` reads the one in the
+main checkout. Its own file, once present, replaces that one entirely.
+
+`tea-rags collections` never writes this file. `collections list` marks its
+collections as local, and `collections remove` refuses them: delete the entry
+first, then run `remove` to purge the index.
+
+### Disabling a collection
+
+`enabled: false` works in both files, and the local value wins either way: a
+team can commit a collection switched off, and one machine can turn it on with
+`enabled: true`. A disabled collection:
+
+- is not indexed: a project run reports it as `skipped`, and
+  `index_codebase(project, collection: "x")` is refused with
+  `INPUT_SUB_COLLECTION_DISABLED`;
+- keeps its files: they are not moved to `main`;
+- keeps its existing index data on disk, but no search, `find_recipe` call or
+  collection catalog uses it. Naming it in a search is refused with the same error.
+
+Enable it again and the next incremental run catches up on the changes made
+meanwhile.
 
 ### Routing
 

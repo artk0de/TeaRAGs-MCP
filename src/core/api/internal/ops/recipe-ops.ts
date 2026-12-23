@@ -31,10 +31,11 @@ import {
 } from "../../../domains/explore/index.js";
 import { normalizeRecipeTag } from "../../../domains/ingest/pipeline/chunker/recipe/recipe-format.js";
 import type { FindRecipeRequest, FindRecipeResult, RecipeAnswer } from "../../public/dto/recipe.js";
-import { InvalidParameterError } from "../../public/errors.js";
+import { InvalidParameterError, SubCollectionDisabledError } from "../../public/errors.js";
 import type { CollectionEmbeddingsResolver } from "../collection-embeddings.js";
 import {
   childrenOfParent,
+  projectAliasOf,
   resolveCollectionFamily,
   resolveWorkingTree,
   type CollectionFamily,
@@ -56,7 +57,7 @@ const RECIPE_SCAN_LIMIT = 1000;
 const NO_PROJECT_GROUPS: ProjectGroupLookup = { groupMembers: () => null, groupNames: () => [] };
 
 /** What `find_recipe` reads of one collections.yml declaration. */
-export type RecipeCollectionDeclaration = Pick<CollectionDeclaration, "name" | "type">;
+export type RecipeCollectionDeclaration = Pick<CollectionDeclaration, "name" | "type" | "enabled">;
 
 export interface RecipeOpsDeps {
   qdrant: Pick<QdrantSearchReader, "search"> & Pick<QdrantPointReader, "scrollPayloadPages">;
@@ -140,7 +141,7 @@ export class RecipeOps {
     return family;
   }
 
-  /** The recipes collections to read, each indexed: the named ones, else every one the project has. */
+  /** The recipes collections to read, each indexed: the named ones, else every enabled one the project has. */
   private async recipeTargets(
     { parent, root }: CollectionFamily,
     { project, path, collection }: FindRecipeRequest,
@@ -153,9 +154,14 @@ export class RecipeOps {
     if (names?.includes(ALL_COLLECTIONS_SELECTOR)) {
       throw new InvalidParameterError("collection", "omit it to search every recipes collection; * is not accepted");
     }
+    const disabledName = declarations?.find(({ name, enabled }) => enabled === false && names?.includes(name))?.name;
+    if (disabledName !== undefined) throw new SubCollectionDisabledError(projectAliasOf(parent), disabledName);
     const requested =
       names ??
-      (declarations ?? registered.map(({ childName, collectionType }) => ({ name: childName, type: collectionType })))
+      (
+        declarations?.filter(({ enabled }) => enabled !== false) ??
+        registered.map(({ childName, collectionType }) => ({ name: childName, type: collectionType }))
+      )
         .filter(({ type }) => type === "recipes")
         .flatMap(({ name }) => name ?? []);
     if (requested.length === 0) return [];
