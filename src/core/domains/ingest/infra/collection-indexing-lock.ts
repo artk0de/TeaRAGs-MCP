@@ -34,6 +34,7 @@ import { link, mkdir, open, rename, unlink, type FileHandle } from "node:fs/prom
 import { hostname as osHostname } from "node:os";
 import { join } from "node:path";
 
+import { isPidAlive } from "../../../adapters/process-tree/pid-liveness.js";
 import type { IndexingLockRemovalOutcome } from "../../../contracts/types/footprint.js";
 import { isDebug } from "../../../primitives/diagnostics/index.js";
 import { IndexingLockUnavailableError } from "../errors/index.js";
@@ -111,7 +112,7 @@ export class CollectionIndexingLock implements CollectionIndexingLockPort {
     this.now = options.now ?? Date.now;
     this.pid = options.pid ?? process.pid;
     this.hostname = options.hostname ?? osHostname();
-    this.isProcessAlive = options.isProcessAlive ?? isProcessAliveOnThisHost;
+    this.isProcessAlive = options.isProcessAlive ?? isPidAlive;
     this.heartbeatIntervalMs = options.heartbeatIntervalMs ?? INDEXING_HEARTBEAT_INTERVAL_MS;
   }
 
@@ -413,16 +414,6 @@ function parseLockRecord(raw: string): IndexingLockRecord | undefined {
 function heldLive(record: IndexingLockRecord | undefined): IndexingLockRemovalOutcome {
   if (!record) return { status: "held-live" };
   return { status: "held-live", holder: { pid: record.pid, hostname: record.hostname, operation: record.operation } };
-}
-
-/** `kill(pid, 0)` delivers nothing; ESRCH means no such process, EPERM means it exists under another user. */
-function isProcessAliveOnThisHost(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return errorCode(error) !== "ESRCH";
-  }
 }
 
 function errorCode(error: unknown): string | undefined {

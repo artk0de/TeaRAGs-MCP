@@ -32,6 +32,7 @@ import { linkSync, mkdirSync, readFileSync, rmdirSync, statSync, unlinkSync, wri
 import { basename, dirname, join } from "node:path";
 
 import { InfraError } from "../errors.js";
+import { isPidAlive } from "../process-tree/pid-liveness.js";
 
 /** Suffix of the lock record beside a database file. */
 export const DATABASE_FILE_ADVISORY_LOCK_SUFFIX = ".tea-rags-lock";
@@ -103,7 +104,7 @@ export function acquireDatabaseFileAdvisoryLock(dbPath: string): DatabaseFileAdv
     const record = readRecord(lockPath);
     if (record.kind === "missing") continue;
     if (record.kind === "pid" && record.pid === process.pid) return register(lockPath, false);
-    if (record.kind === "pid" && isProcessAlive(record.pid)) {
+    if (record.kind === "pid" && isPidAlive(record.pid)) {
       holderPid = record.pid;
       break;
     }
@@ -167,16 +168,6 @@ function readRecord(lockPath: string): LockRecordReading {
     // Falls through: a record that does not parse names no holder.
   }
   return { kind: "unreadable", raw };
-}
-
-function isProcessAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err) {
-    // EPERM: alive, owned by another user.
-    return (err as NodeJS.ErrnoException).code === "EPERM";
-  }
 }
 
 /**
