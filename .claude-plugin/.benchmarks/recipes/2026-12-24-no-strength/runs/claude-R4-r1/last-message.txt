@@ -1,0 +1,24 @@
+I wrote the recipe at `recipes/api/page-list-endpoints-by-cursor.md` and indexed it, but **I couldn't confirm that agents will actually be offered it**: every recipe lookup came back empty.
+
+**The rule:** "Page list endpoints with `readByCursor` from `src/shared/cursor.ts`; never write your own offset, page-number or cursor loop."
+
+- **Area:** `src/api/lists/**`, for both new and existing files.
+- **Example:** it uses `listOrders` in `src/api/lists/orders.ts`, the helper's one caller.
+- **Automatic check:** adding `offset +=` or `page++` to a file that doesn't call `readByCursor(` stops the agent once to reconsider. A loop written another way, such as `skip += size`, won't be caught.
+- **Status:** it's a new, uncommitted file. It passed validation and indexing rejected nothing.
+
+**Lookup results**
+
+```
+PROBE expose all customers through a new API listing → listed: no, I would pick: none
+PROBE orders screen is missing older entries once there are more than a hundred → listed: no, I would pick: none
+PROBE add a filter by order status to the orders listing (near task) → listed: no, I would pick: none
+```
+
+The first two should have found it. A lookup using one of the recipe's own "when" lines word for word also returned nothing (`belowThreshold`), as did listing by the `pagination` tag. The file is in the index, so I suspect the lookup itself rather than the wording, and I didn't reword the recipe to chase it. Rerun a probe once indexing has settled; if it's still empty, it's worth reporting as a tea-rags bug.
+
+The `pagination` and `http` tags were already reported before I wrote anything, although there was no `recipes/` folder in your checkout. The index may hold an older recipe from somewhere else.
+
+**Two things about the code**
+- `readByCursor` collects every page into one array. That fits "read everything", but an endpoint that returns one page at a time to its client would need a different rule.
+- `orders.ts` imports `loadOrders` from `./store.js`, but I found no store file in `src/api/lists`.

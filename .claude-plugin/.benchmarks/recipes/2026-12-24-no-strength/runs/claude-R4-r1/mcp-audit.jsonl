@@ -1,0 +1,18 @@
+{"t": 1798057174.9, "tool": "find_symbol", "args": {"project": "acme", "path": "/private/tmp/acme-9SaKXApR/acme", "relativePath": "src/api/lists"}}
+{"t": 1798057178.3, "tool": "find_symbol", "args": {"project": "acme", "path": "/private/tmp/acme-9SaKXApR/acme", "symbols": ["src/shared/cursor.ts", "src/api/lists/orders.ts", ".tea-rags/collections.yml"]}}
+{"t": 1798057178.4, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-9SaKXApR/acme", "intent": "add a list endpoint that returns results page by page"}}
+{"t": 1798057182.1, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-9SaKXApR/acme", "tag": "pagination"}}
+{"t": 1798057183.3, "tool": "get_callers", "args": {"project": "acme", "path": "/private/tmp/acme-9SaKXApR/acme", "symbolId": "readByCursor"}}
+{"t": 1798057194.6, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-9SaKXApR/acme", "intent": "add an endpoint that returns a list of records"}}
+{"t": 1798057195.1, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-9SaKXApR/acme", "intent": "change how a list endpoint fetches all its results page by page"}}
+{"t": 1798057195.7, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-9SaKXApR/acme", "intent": "fetch every page from a store or backend for a listing"}}
+{"t": 1798057196.3, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-9SaKXApR/acme", "intent": "a list response has skipped or duplicated rows between pages"}}
+{"t": 1798057197.0, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-9SaKXApR/acme", "intent": "a list endpoint returns only the first page of results"}}
+{"t": 1798057199.7, "tool": "index_codebase", "args": {"project": "acme"}}
+{"t": 1798057201.8, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-9SaKXApR/acme", "intent": "expose all customers through a new API listing", "relativePath": "src/api/lists/customers.ts"}}
+{"t": 1798057202.7, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-9SaKXApR/acme", "intent": "orders screen is missing older entries once there are more than a hundred", "relativePath": "src/api/lists/orders.ts"}}
+{"t": 1798057203.3, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-9SaKXApR/acme", "intent": "add a filter by order status to the orders listing", "relativePath": "src/api/lists/orders.ts"}}
+{"t": 1798057207.3, "tool": "find_symbol", "args": {"project": "acme", "path": "/private/tmp/acme-9SaKXApR/acme", "collection": "recipes", "relativePath": "recipes/api/page-list-endpoints-by-cursor.md"}}
+{"t": 1798057207.8, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-9SaKXApR/acme", "intent": "add an endpoint that returns a list of records", "relativePath": "src/api/lists/orders.ts"}}
+{"t": 1798057211.7, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-9SaKXApR/acme", "tag": "pagination"}}
+{"t": 1798057213.4, "tool": "get_index_status", "args": {"project": "acme", "path": "/private/tmp/acme-9SaKXApR/acme"}}

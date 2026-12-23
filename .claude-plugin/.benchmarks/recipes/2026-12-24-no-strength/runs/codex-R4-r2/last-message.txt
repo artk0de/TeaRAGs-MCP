@@ -1,0 +1,7 @@
+Created [list-cursor-pagination.md](recipes/api/list-cursor-pagination.md) for `src/api/lists/**`: use `readByCursor` for every list endpoint; no offset loops or duplicated cursor iteration.
+
+Validated and indexed without rejection. Retrieval still failed after a wording revision:
+
+- PROBE customer enumeration → listed: no; I would pick: this
+- PROBE missing later records → listed: no; I would pick: this
+- PROBE response field ordering → listed: no; I would pick: none

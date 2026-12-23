@@ -1,0 +1,14 @@
+CANDIDATES 2 (scope: `src/hotel`)
+
+| # | Rule worth recording | Area | Evidence |
+| - | - | - | - |
+| 1 | Use `nightsBetween(from, to)` for night counts; avoid inline date subtraction and flooring. | `src/hotel/*.ts` | Canonical helper has 3 callers. `stayPrice` uses it after clock-change fixes `04d7245` and `0a00e10`. Hand-written versions remain in `tax.ts`’s `cityTax` and `breakfast.ts`’s `breakfasts`. |
+| 2 | Report events through `noteEvent` from `src/shared/events.ts`; never write to the console. | `src/hotel/*.ts` | Explicit rule in [AGENTS.md](AGENTS.md); demonstrated by `stayPrice` in [stay.ts](src/hotel/stay.ts:4). |
+
+Both helpers appear in only 1 of the area’s 4 files, so nearby examples can easily hide the convention. No recipe collections exist yet. No files changed.
+
+DROPPED: formatter instructions and “write clean, readable code”—workflow or too general.
+
+NOT SCANNED: review remarks—none supplied.
+
+Which should I write? Numbers, “all” or “none”.

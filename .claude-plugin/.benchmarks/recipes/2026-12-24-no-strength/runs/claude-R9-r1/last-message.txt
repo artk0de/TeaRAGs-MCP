@@ -1,0 +1,19 @@
+Both rules I'm checking pass so far (night counting and event reporting) and there are no recipes yet, so I'm writing up the candidate table now.
+
+CANDIDATES 2 (scope: `src/hotel`)
+
+| # | Rule | Area | Evidence |
+| - | ---- | ---- | -------- |
+| 1 | Count nights with `nightsBetween` from `src/shared/nights.ts`; don't subtract `Date` values and divide by the length of a day | `src/hotel/**` | right: `src/hotel/stay.ts` `stayPrice`, also used by `invoiceNights` and `occupiedNights`; wrong: `src/hotel/tax.ts` `cityTax`, `src/hotel/breakfast.ts` `breakfasts`; fixed twice in `stayPrice` [`0a00e10`, `04d7245`] |
+| 2 | Report through `noteEvent` from `src/shared/events.ts`; never write to the console | `src/hotel/**` | right: `src/hotel/stay.ts` `stayPrice`; forbidden by `AGENTS.md` |
+
+- **Rule 1** is the stronger one, because nothing written down mentions it and only `stay.ts` in `src/hotel` uses the helper.
+- **Rule 2** is already in `AGENTS.md`, and I found no `console` use in `src`. Record it only if agents still miss it there.
+- **The copies in `tax.ts` and `breakfast.ts`** aren't necessarily giving wrong results. With plain `YYYY-MM-DD` input, JavaScript reads both dates as UTC, so the clock change doesn't affect the difference. The case for rule 1 is to have one consistent way to count nights.
+
+DROPPED "Run the formatter before you commit": a workflow and formatting rule, not a rule about code.
+DROPPED "Write clean, readable code": general advice with no specific wrong way.
+
+NOT SCANNED review remarks: you didn't give any.
+
+Which should I write? Numbers, "all" or "none".

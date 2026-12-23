@@ -1,0 +1,7 @@
+AUDIT recipes/shipping: 2 recipes, 2 deep
+
+recipes/shipping/send-pickup-list.md: RETIRE — sendPickupFax is absent from src; no successor found | evidence: source search returned no matches; successor search returned no results.
+
+recipes/shipping/compare-weights.md: KEEP — toGrams at src/shared/weight.ts still converts kilograms to integer grams; src/shipping/parcel-price.ts uses it exactly as prescribed.
+
+NOT CHECKED: none

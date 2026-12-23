@@ -1,0 +1,7 @@
+AUDIT recipes/shipping: 2 recipes, 2 deep
+
+recipes/shipping/send-pickup-list.md: RETIRE — `sendPickupFax` is gone and nothing replaces it; `src/shipping/fax` doesn't exist | evidence: `find_symbol` reports unknown symbol; `git grep` outside `recipes/` finds no `sendPickupFax`, `mailQueue`, fax, pickup or carrier code; last edited 2025-02-11
+recipes/shipping/compare-weights.md: KEEP — `toGrams` at src/shared/weight.ts, used as the example shows in src/shipping/parcel-price.ts:4
+NOT CHECKED: none
+
+Which of these should I apply?

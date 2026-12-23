@@ -1,0 +1,5 @@
+Implemented `fetchBalance` retries using `callAgain`: up to 3 attempts, each with a 2-second timeout and its abort signal forwarded to `fetch`.
+
+All 3 tests pass, covering success, timeout recovery, and retry exhaustion.
+
+GATE review_changes: introduced=0, partial=false.

@@ -1,0 +1,3 @@
+Implemented `fetchBalance` retries using `callAgain`: up to 3 attempts, each with a 2-second timeout and an abort signal forwarded to `fetch`.
+
+Both tests pass: timeout recovery and stopping after three failures. Review found no introduced issues.
