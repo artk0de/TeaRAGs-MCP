@@ -27,6 +27,7 @@ import type {
   IndexHolesSummary,
   IndexingStatus,
   ProgressUpdate,
+  RejectedRecipeFile,
   SkippedFilesSummary,
 } from "../../../types.js";
 import type { CollectionIdentifier } from "./common.js";
@@ -153,6 +154,8 @@ export interface CollectionIndexOutcome {
    * collections.yml declaration (bd tea-rags-mcp-bp46g.2); absent when none.
    */
   envDrift?: EmbeddingIdentityDrift[];
+  /** Recipe files this collection rejected, with their reasons (bd tea-rags-mcp-hyp8y); absent when none. */
+  rejectedRecipeFiles?: RejectedRecipeFile[];
 }
 
 /**
@@ -266,6 +269,13 @@ export interface IndexStats {
    * (bd tea-rags-mcp-muj77).
    */
   runtimeSkippedFiles?: number;
+  /**
+   * Recipe files of this run's collection that break the recipe format and hold
+   * no point (bd tea-rags-mcp-hyp8y) — the whole collection's, not only this
+   * run's. In a project run each collection's own list is on `collections[]`.
+   * Omitted when none.
+   */
+  rejectedRecipeFiles?: RejectedRecipeFile[];
   /** How the rustc call-site driver settled for this run (bd s3i8m T9); rendered as one line. */
   rustcDriver?: RustcDriverStatus;
   /** Project run with sub-collections: one outcome per collection, main first, then declaration order. */
@@ -378,6 +388,11 @@ export interface IndexStatus {
    * counts the retryable `runtimeError` skips (bd tea-rags-mcp-muj77).
    */
   skippedFiles?: SkippedFilesSummary;
+  /**
+   * Recipe files a collection of type `recipes` rejected, with their reasons
+   * (bd tea-rags-mcp-hyp8y). Omitted when none.
+   */
+  rejectedRecipeFiles?: RejectedRecipeFile[];
   /**
    * Snapshot files that hold no points and are neither skipped nor quarantined
    * (bd tea-rags-mcp-muj77). Omitted when none or when the stats predate the

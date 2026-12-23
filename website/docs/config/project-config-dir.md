@@ -149,8 +149,8 @@ collections:
 | Field         | Type                                              | Default | Meaning                                                                                    |
 | ------------- | ------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------ |
 | `description` | string                                            | none    | Required, non-empty. What the collection holds; agents pick collections by it              |
-| `type`        | `code` \| `tests` \| `docs` \| `config` \| `other` | none    | Required. The kind of content the collection holds                                         |
-| `include`     | list of glob                                      | none    | Required, non-empty. Picomatch globs relative to the project root                          |
+| `type`        | `code` \| `tests` \| `docs` \| `config` \| `recipes` \| `other` | none    | Required. The kind of content the collection holds. [`recipes`](/usage/advanced/recipes) has its own chunking and model |
+| `include`     | list of glob                                      | none    | Required, non-empty (`recipes` defaults to `**/recipes/**/*.md`). Picomatch globs relative to the project root |
 | `exclude`     | list of glob                                      | empty   | Removes files the `include` globs matched                                                  |
 | `env`         | map                                               | empty   | Canonical registry keys, validated like `config.yml` (no secrets, no unknown keys)        |
 
@@ -165,7 +165,8 @@ and versioned like any other.
 **The `main` entry.** `main` is the project's own collection, the one every
 project has. Declaring it is optional and may carry `description` and `type`
 only: no globs and no `env`. Without it, the description is `everything not in a
-sub-collection` and the type is `code`.
+sub-collection` and the type is `code`. Type `recipes` is refused here: recipes
+are always a sub-collection.
 
 ### `collections.local.yml`
 
@@ -213,14 +214,19 @@ For a sub-collection, highest precedence first:
 Identity rule. A collection that has no index yet and declares no embedding
 identity key (`EMBEDDING_MODEL` and its aliases) takes the parent's model and
 endpoints. A collection whose model differs from the parent's does not inherit
-the parent's embedding endpoints; an ambient endpoint that serves another model
-is dropped with them. With the managed llama-server provider, the first embed of
+the parent's embedding endpoints, `EMBEDDING_DIMENSIONS`, pooling or prefixes;
+ambient values set for another model are dropped with them. With the managed llama-server provider, the first embed of
 a collection pulls up a pool for that collection's model, so each model gets its
 own pool. With an external provider, put the endpoint of a differing model in
 `collections.local.yml`.
 
 Git and codegraph enrichments follow the same chain. A documentation collection
-turns codegraph off with `CODEGRAPH_ENABLED: "false"` in its `env`.
+turns codegraph off with `CODEGRAPH_ENABLED: "false"` in its `env`; a `recipes`
+collection has it off by default.
+
+A [`recipes`](/usage/advanced/recipes#embedding-model) collection also has its
+own default embedding model, and accepts `EMBEDDING_POOLING`,
+`EMBEDDING_QUERY_PREFIX` and `EMBEDDING_DOCUMENT_PREFIX` in `env`.
 
 ### Lifecycle
 
@@ -310,7 +316,8 @@ tea-rags collections remove <alias> <name> [--keep-data]
     language present;
   - a backend / frontend split: one collection per top-level directory that
     holds at least 20% of the code lines, when two or more such directories
-    have different majority languages (60% or more of their code lines each).
+    have different majority languages (60% or more of their code lines each);
+  - `recipes`: when a `recipes/` directory exists.
 
   Each proposal carries a type, an include set, a suggested embedding model and
   the reason for it. A proposal whose name or include set matches a declared

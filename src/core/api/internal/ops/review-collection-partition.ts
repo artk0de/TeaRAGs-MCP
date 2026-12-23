@@ -16,7 +16,7 @@ import type {
   ReviewSectionId,
   ReviewSectionResult,
 } from "../../public/dto/review.js";
-import { orphanPredicateOf, type DeclaredCollectionsReader } from "../collection-resolver.js";
+import { orphanPredicateOf, type DeclaredCollectionsReader } from "../search-target-resolver.js";
 import type { DiffScopeRead } from "./diff-scope-reader.js";
 
 /** One collection of a project's family and the changed files it owns. */

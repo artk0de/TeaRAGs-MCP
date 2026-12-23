@@ -108,6 +108,12 @@ Sub-collections are useful when:
 Address one part with `project` + `collection: "payments"`, or search all of
 them at once with `collection: "*"` (see [Federated search](./federated-search)).
 
+### Recipes collections
+
+A sub-collection of type `recipes` holds short project rules that the agent asks
+for with `find_recipe`. It is chunked one file per point, and `collection: "*"`
+does not reach it. See [Recipes](./recipes).
+
 ### Keeping a collection out of doc drift
 
 A sub-collection that holds dated records rather than guidance (research notes,

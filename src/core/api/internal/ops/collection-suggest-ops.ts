@@ -1,7 +1,7 @@
 /**
  * Collection suggester (bd tea-rags-mcp-ghdvs.2, spec §9 "suggest"): proposes
  * sub-collections for a project from its admitted file set — Markdown docs,
- * agent instruction files, tests, and a backend/frontend split — each with the
+ * agent instruction files, recipes, tests, and a backend/frontend split — each with the
  * embedding model its own code-line shares select.
  *
  * Pure and deterministic: the caller (the `tea-rags collections suggest` CLI)
@@ -10,21 +10,34 @@
  * through `compileCollectionScope`, the matcher the indexer routes by.
  */
 
-import { selectEmbeddingModelForCollection } from "../../../adapters/embeddings/model-choice.js";
+import { onnxEmbeddingModelName } from "../../../adapters/embeddings/model-catalog.js";
+import {
+  collectionTypeEmbeddingModel,
+  selectEmbeddingModelForCollection,
+} from "../../../adapters/embeddings/model-choice.js";
+import {
+  isLlamaServerManagedMarkerValue,
+  layerEmbeddingEndpointKey,
+  LLAMA_SERVER_MANAGED_KEY,
+} from "../../../contracts/llama-server-marker.js";
 import type { CollectionScope } from "../../../contracts/types/collection-route.js";
 import {
+  DEFAULT_RECIPES_INCLUDE,
   MAIN_COLLECTION_NAME,
   type CollectionContentType,
   type CollectionDeclaration,
+  type TypedCollectionScope,
 } from "../../../contracts/types/project-config.js";
 import { detectLanguage } from "../../../domains/ingest/pipeline/chunker/language-config/index.js";
 import { languageTestFileConventions } from "../../../domains/language/index.js";
-import { compileCollectionScope, testPathPatterns } from "../../../primitives/paths/index.js";
+import { childScopeAmong, compileCollectionScope, testPathPatterns } from "../../../primitives/paths/index.js";
 
 /** `docs` is proposed at this many non-agent Markdown files. */
 export const SUGGEST_MIN_DOC_FILES = 10;
 /** `agent-docs` is proposed at this many `CLAUDE.md` / `AGENTS.md` files. */
 export const SUGGEST_MIN_AGENT_FILES = 2;
+/** `recipes` is proposed at this many Markdown files under a `recipes/` directory. */
+export const SUGGEST_MIN_RECIPE_FILES = 1;
 /** `tests` is proposed at this many test files. */
 export const SUGGEST_MIN_TEST_FILES = 20;
 /** A top-level dir joins the split when it holds this share of all code lines. */
@@ -48,16 +61,50 @@ export interface CollectionSuggestion {
 
 /**
  * A declaration's env with the defaults its content type implies (bd
- * tea-rags-mcp-bp46g.11): a `docs` collection has no call graph to build, so it
- * declares `CODEGRAPH_ENABLED: "false"` unless `env` already sets the key. The
+ * tea-rags-mcp-bp46g.11): a `docs` or `recipes` collection has no call graph to
+ * build, so it declares `CODEGRAPH_ENABLED: "false"` unless `env` already sets the key. The
  * one rule `collections add` and the suggest proposals' add commands apply.
+ *
+ * `projectEnv` yields the env the project itself resolves to; only a `recipes`
+ * collection reads it, to declare the runtime of its model
+ * (`recipesEmbeddingEnv`). Omitted → no embedding default is declared.
  */
 export function withCollectionEnvDefaults(
   type: CollectionContentType,
   env: Readonly<Record<string, string>>,
+  projectEnv?: () => Readonly<Record<string, string | undefined>>,
 ): Record<string, string> {
-  if (type !== "docs" || "CODEGRAPH_ENABLED" in env) return { ...env };
-  return { ...env, CODEGRAPH_ENABLED: "false" };
+  return {
+    ...(type === "recipes" && projectEnv ? recipesEmbeddingEnv(env, projectEnv) : {}),
+    ...(type === "docs" || type === "recipes" ? { CODEGRAPH_ENABLED: "false" } : {}),
+    ...env,
+  };
+}
+
+/**
+ * The embedding keys a `recipes` declaration gets beside the ones in `env`
+ * (hyp8y.1.4): under llama-server the managed pool serves the type's model;
+ * any other provider may not host it, so the collection runs the ONNX build.
+ *
+ * A provider or marker in `env` decides the runtime over the project's. None is
+ * added beside a model or an endpoint the user named, nor beside a provider
+ * that serves neither build: the user's binding stands as written.
+ */
+function recipesEmbeddingEnv(
+  env: Readonly<Record<string, string>>,
+  projectEnv: () => Readonly<Record<string, string | undefined>>,
+): Record<string, string> {
+  const model = collectionTypeEmbeddingModel("recipes")?.model;
+  if (!model || env.EMBEDDING_MODEL || layerEmbeddingEndpointKey(env) !== undefined) return {};
+  const declaresRuntime =
+    Boolean(env.EMBEDDING_PROVIDER) || isLlamaServerManagedMarkerValue(env[LLAMA_SERVER_MANAGED_KEY]);
+  if (runsLlamaServer(declaresRuntime ? env : projectEnv())) return { EMBEDDING_MODEL: model.id };
+  if (!model.onnx || (declaresRuntime && env.EMBEDDING_PROVIDER !== "onnx")) return {};
+  return { EMBEDDING_PROVIDER: "onnx", EMBEDDING_MODEL: onnxEmbeddingModelName(model.onnx) };
+}
+
+function runsLlamaServer(env: Readonly<Record<string, string | undefined>>): boolean {
+  return env.EMBEDDING_PROVIDER === "llama-server" || isLlamaServerManagedMarkerValue(env[LLAMA_SERVER_MANAGED_KEY]);
 }
 
 export interface SuggestInputFile {
@@ -68,6 +115,7 @@ export interface SuggestInputFile {
 const AGENT_DOC_GLOBS = ["**/CLAUDE.md", "**/AGENTS.md"];
 const DOC_SCOPE: CollectionScope = { include: ["**/*.md"], exclude: AGENT_DOC_GLOBS };
 const AGENT_DOC_SCOPE: CollectionScope = { include: AGENT_DOC_GLOBS, exclude: [] };
+const RECIPES_SCOPE: CollectionScope = { include: [...DEFAULT_RECIPES_INCLUDE], exclude: [] };
 const NON_CODE_LANGUAGES = new Set(["markdown", "unknown"]);
 const COLLECTION_NAME = /^[a-z0-9-]{1,32}$/;
 const VERSION_NAME = /^v\d+$/;
@@ -107,6 +155,16 @@ export function suggestCollections(
     },
     {
       draft: {
+        name: "recipes",
+        description: "project rules for code generation, served by find_recipe",
+        type: "recipes",
+        scope: RECIPES_SCOPE,
+        shares: { markdown: 1 },
+      },
+      minFiles: SUGGEST_MIN_RECIPE_FILES,
+    },
+    {
+      draft: {
         name: "tests",
         description: "test files",
         type: "tests",
@@ -118,10 +176,20 @@ export function suggestCollections(
     ...splitDrafts(code).map((draft) => ({ draft, minFiles: 1 })),
   ];
 
+  // A proposal's files are counted as the index would route them: beside the
+  // recipes collection already declared, or the one proposed with it.
+  const siblings: TypedCollectionScope[] = [
+    ...declared,
+    ...drafts.filter(({ draft }) => !isDeclared(draft, declared)).map(({ draft }) => typedScopeOf(draft)),
+  ];
   const named = new Set<string>();
   return drafts
     .filter(({ draft }) => !named.has(draft.name) && named.add(draft.name))
-    .map(({ draft, minFiles }) => ({ draft, minFiles, files: countRouted(classified, draft.scope) }))
+    .map(({ draft, minFiles }) => ({
+      draft,
+      minFiles,
+      files: countRouted(classified, childScopeAmong(typedScopeOf(draft), siblings)),
+    }))
     .filter(({ files: routed, minFiles }) => routed >= minFiles)
     .filter(({ draft }) => !isDeclared(draft, declared))
     .map(({ draft, files: routed }) => toSuggestion(draft, routed))
@@ -204,6 +272,10 @@ function collectionNameFor(dir: string): string | null {
     .replace(/-$/, "");
   if (!COLLECTION_NAME.test(name) || VERSION_NAME.test(name) || name === MAIN_COLLECTION_NAME) return null;
   return name;
+}
+
+function typedScopeOf({ type, scope }: ProposalDraft): TypedCollectionScope {
+  return { ...scope, type };
 }
 
 function countRouted(files: readonly ClassifiedFile[], scope: CollectionScope): number {

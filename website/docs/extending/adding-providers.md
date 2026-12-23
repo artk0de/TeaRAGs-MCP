@@ -32,7 +32,7 @@ interface EmbeddingProvider {
 
 Required methods: `embed`, `embedBatch`, `getDimensions`, `getModel`, `checkHealth`, `getProviderName`.
 
-Optional: `getBaseUrl` (for remote APIs), `resolveModelInfo` (for model-aware sizing), and the primary/fallback endpoint hooks that only multi-endpoint providers (Ollama, llama-server) implement — a simple cloud adapter skips them. `embed` and `embedBatch` accept an optional `EmbeddingCallOptions` argument; a cloud adapter may ignore it.
+Optional: `getBaseUrl` (for remote APIs), `resolveModelInfo` (for model-aware sizing), and the primary/fallback endpoint hooks that only multi-endpoint providers (Ollama, llama-server) implement — a simple cloud adapter skips them. `forQueries` and `vectorSettings` are filled in by `EmbeddingProviderFactory.create`; an adapter implements neither. `embed` and `embedBatch` accept an optional `EmbeddingCallOptions` argument; a cloud adapter may ignore it.
 
 ## Implementation Checklist
 
@@ -91,7 +91,7 @@ export class AcmeEmbeddings implements EmbeddingProvider {
 
 ### 2. Register in the factory
 
-Edit `src/core/adapters/embeddings/factory.ts` → `EmbeddingProviderFactory.create`:
+Edit `src/core/adapters/embeddings/factory.ts` → `EmbeddingProviderFactory.createUnprefixed`. `EmbeddingProviderFactory.create` wraps its result with the configured query and document prefixes, so an adapter never handles them:
 
 ```ts
 case "acme":

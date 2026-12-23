@@ -100,9 +100,13 @@ export interface ProjectIngestFactoryDeps {
   /**
    * Builds an IngestFacade from a fully-resolved env map. May be async: the
    * per-project composition preloads the lazy language provider modules
-   * (bd tea-rags-mcp-zkd96).
+   * (bd tea-rags-mcp-zkd96). `contentType` is given for a collection whose type
+   * decides how its files are chunked.
    */
-  buildIngest: (env: Record<string, string>) => IngestFacade | Promise<IngestFacade>;
+  buildIngest: (
+    env: Record<string, string>,
+    contentType?: CollectionContentType,
+  ) => IngestFacade | Promise<IngestFacade>;
   /** Env this process was started with. Read only — never mutated. */
   ambientEnv?: NodeJS.ProcessEnv;
   /**
@@ -139,7 +143,10 @@ export class ProjectIngestFactory {
    * (omitted → its first index, a rebuild), `child.parent` the parent's, whose
    * project config is read from its path. Same env-keyed memo as `forPath`, so
    * a child resolving to its parent's env shares the parent's facade. `mode`
-   * omitted → `live`. A broken parent project config rejects.
+   * omitted → `live`. A broken parent project config rejects. A recipes child
+   * gets a facade of its own whatever its env: its files are chunked by the
+   * collection's type (bd tea-rags-mcp-hyp8y). `collectionType` omitted → the
+   * type the child's entry is stamped with.
    */
   async forCollection(
     child: {
@@ -151,7 +158,8 @@ export class ProjectIngestFactory {
     runOptions: IndexRunEnvOptions = {},
   ): Promise<IngestFacade> {
     const { overlay, env } = this.childResolutionFor(child, runOptions);
-    return this.facadeFor(overlay, env);
+    const contentType = child.collectionType ?? child.entry?.collectionType;
+    return this.facadeFor(overlay, env, contentType === "recipes" ? contentType : undefined);
   }
 
   /**
@@ -232,16 +240,23 @@ export class ProjectIngestFactory {
     return resolveIndexRunEnv(this.deps, { path }, this.deps.ambientEnv ?? process.env, options);
   }
 
-  /** The memoised facade of a resolved env; the process facade when `overlay` is empty. */
-  private async facadeFor(overlay: Record<string, string>, env: Record<string, string>): Promise<IngestFacade> {
+  /**
+   * The memoised facade of a resolved env; the process facade when `overlay` is
+   * empty. A `contentType` is part of the identity: the process facade has none.
+   */
+  private async facadeFor(
+    overlay: Record<string, string>,
+    env: Record<string, string>,
+    contentType?: CollectionContentType,
+  ): Promise<IngestFacade> {
     // The overlay holds only what differs from the ambient env, so an empty
     // one means this run's resolved config IS the process config.
-    if (Object.keys(overlay).length === 0) return this.deps.processIngest;
+    if (contentType === undefined && Object.keys(overlay).length === 0) return this.deps.processIngest;
 
-    const key = fingerprint(overlay);
+    const key = `${contentType ?? ""}${fingerprint(overlay)}`;
     const cached = this.byEnv.get(key);
     if (cached) return cached;
-    const built = await this.deps.buildIngest(env);
+    const built = await (contentType ? this.deps.buildIngest(env, contentType) : this.deps.buildIngest(env));
     this.byEnv.set(key, built);
     return built;
   }

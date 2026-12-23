@@ -375,6 +375,7 @@ describe("App interface", () => {
       searchCode: true,
       findSimilar: true,
       findSymbol: true,
+      findRecipe: true,
       indexCodebase: true,
       getIndexStatus: true,
       clearIndex: true,
@@ -417,7 +418,7 @@ describe("App interface", () => {
       createPathCollectionResolver: true,
       hasProvider: true,
     };
-    expect(Object.keys(_methods)).toHaveLength(47);
+    expect(Object.keys(_methods)).toHaveLength(48);
   });
 
   it("method return types are Promises (except getSchemaDescriptors)", () => {

@@ -18,6 +18,7 @@ import {
   gitPathPrefix,
   listCommitsSince,
   listRepoWorkTrees,
+  readAddedLineRangesAcrossMove,
   readAddedLineRangesOfFiles,
   readEnclosingRepoGitState,
   readMergeBase,
@@ -207,6 +208,28 @@ export function narrowDiffScope(scope: DiffScopeRead, admits: (relPath: string) 
     nonProduction: new Set([...scope.nonProduction].filter((relPath) => admits(relPath))),
     ...(renamedFrom !== undefined && renamedFrom.size > 0 ? { renamedFrom } : {}),
   };
+}
+
+/**
+ * The lines a moved file of a read change adds to the file it moved from (bd
+ * tea-rags-mcp-hyp8y.1.10). `addedRanges` holds a moved file as added whole;
+ * `movedFrom` is its `renamedFrom` entry.
+ */
+export async function readMovedFileAddedRanges(
+  scope: Pick<DiffScopeRead, "workTree" | "base" | "mergeBase">,
+  movedFrom: string,
+  relPath: string,
+): Promise<AddedLineRange[]> {
+  const toplevel = findGitToplevel(scope.workTree) ?? scope.workTree;
+  const prefix = gitPathPrefix(toplevel, scope.workTree);
+  return gitRead(scope.base, async () =>
+    readAddedLineRangesAcrossMove(
+      toplevel,
+      scope.mergeBase,
+      gitPathFromRoot(movedFrom, prefix),
+      gitPathFromRoot(relPath, prefix),
+    ),
+  );
 }
 
 /**

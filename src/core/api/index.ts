@@ -27,6 +27,12 @@ export type {
   ExploreResponse,
   SignalDescriptor,
   PresetDescriptors,
+  // Project rules DTOs (find_recipe)
+  FindRecipeRequest,
+  FindRecipeResult,
+  NoRecipeReason,
+  RecipeAnswer,
+  RecipeMatch,
   // Ingest DTOs
   IndexOptions,
   IndexStats,
@@ -92,6 +98,7 @@ export type { DocumentOps } from "./internal/ops/document-ops.js";
 export { DocDriftQuery, workingTreeDocTargetTree } from "./internal/ops/doc-drift-ops.js";
 export { NamingLexiconOps } from "./internal/ops/naming-lexicon-ops.js";
 export { OntologyReportOps, ontologyLanguageProfiles } from "./internal/ops/ontology-report-ops.js";
+export { RecipeOps } from "./internal/ops/recipe-ops.js";
 export { ProjectCollectionsIndexOps } from "./internal/ops/project-collections-index-ops.js";
 export { ProjectCollectionsStatusOps } from "./internal/ops/project-collections-status-ops.js";
 export { ProjectRegistryOps } from "./internal/ops/project-registry-ops.js";
@@ -124,6 +131,7 @@ export type { ResidualResolutionConfig } from "./internal/ops/residual-resolutio
 export { RESIDUAL_MODELS } from "../domains/trajectory/codegraph/residual/residual-model-provider-factory.js";
 export { calibrationAccuracy } from "../domains/trajectory/codegraph/residual/residual-calibration.js";
 export type { ResidualCalibrationReport } from "../domains/trajectory/codegraph/residual/residual-calibration.js";
+export { validateRecipeSource, type RecipeValidationResult } from "./internal/ops/recipe-validation.js";
 export { ReviewChangesOps } from "./internal/ops/review-changes-ops.js";
 export type { ReviewChangesOpsDeps } from "./internal/ops/review-changes-ops.js";
 export { MarkdownDocSectionSplitter } from "./internal/ops/markdown-doc-section-splitter.js";
@@ -134,13 +142,15 @@ export type { PathCollectionResolver } from "./internal/collection-resolver.js";
 // Path→collection resolution and the worktree query helpers moved off the
 // public barrel (bd tea-rags-mcp-89k7k.22): runtime logic, reached by cli
 // through this assembly surface.
-export { orphanPredicateOf, resolveBaseIndexEntry, resolveCollection } from "./internal/collection-resolver.js";
-export type { DeclaredCollectionsReader } from "./internal/collection-resolver.js";
+export { resolveBaseIndexEntry, resolveCollection } from "./internal/collection-resolver.js";
+export { orphanPredicateOf } from "./internal/search-target-resolver.js";
+export type { DeclaredCollectionsReader } from "./internal/search-target-resolver.js";
 export { listWorktreeInfos, toWorktreeInfo, worktreeInfoForPath } from "./internal/ops/worktree-ops.js";
 export { readPayloadFileCommitCounts } from "./internal/infra/payload-file-commit-count-reader.js";
 export { readPayloadSymbolIsTest } from "./internal/infra/payload-symbol-is-test-reader.js";
 export { readPayloadSymbolSignatures } from "./internal/infra/payload-symbol-signature-reader.js";
 export { readPayloadFileMaintenanceSignals } from "./internal/infra/payload-file-maintenance-signal-reader.js";
+export { readPayloadRecipes } from "./internal/infra/payload-recipe-reader.js";
 export { RequestScopedFileFactsReader } from "./internal/infra/payload-file-facts-reader.js";
 export {
   readPayloadImportSpecifiers,

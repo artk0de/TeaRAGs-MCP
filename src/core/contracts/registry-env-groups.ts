@@ -37,6 +37,14 @@ const REGISTRY_ENV_GROUP_TABLE = [
   { canonical: "EMBEDDING_PROVIDER", aliases: [], consequence: "chunk-set" },
   { canonical: "EMBEDDING_DIMENSIONS", aliases: [], consequence: "chunk-set" },
   { canonical: "EMBEDDING_DEVICE", aliases: [], consequence: "runtime" },
+  // Pooling and the document prefix move the vectors, so they class like the
+  // model. A stamp that recorded no value makes no claim here; the model guard
+  // covers that case: its canary is embedded as a document, so a change is
+  // refused like changed weights.
+  { canonical: "EMBEDDING_POOLING", aliases: [], consequence: "chunk-set" },
+  { canonical: "EMBEDDING_DOCUMENT_PREFIX", aliases: [], consequence: "chunk-set" },
+  // Shapes the query vector only; nothing indexed depends on it.
+  { canonical: "EMBEDDING_QUERY_PREFIX", aliases: [], consequence: "runtime" },
   { canonical: "OLLAMA_LEGACY_API", aliases: [], consequence: "runtime" },
   { canonical: "OLLAMA_NUM_GPU", aliases: [], consequence: "runtime" },
   // Whether a missing model is fetched before embedding — never which vectors.

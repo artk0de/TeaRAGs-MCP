@@ -39,11 +39,8 @@ import type {
   ReviewSectionResult,
 } from "../../public/dto/review.js";
 import { InvalidParameterError } from "../../public/errors.js";
-import {
-  resolveIndexedWorkingTree,
-  type DeclaredCollectionsReader,
-  type IndexExistenceCheck,
-} from "../collection-resolver.js";
+import { resolveIndexedWorkingTree, type IndexExistenceCheck } from "../collection-resolver.js";
+import type { DeclaredCollectionsReader } from "../search-target-resolver.js";
 import {
   readProductionArchitectureGraph,
   type DeclaredTestDependencyLookup,
@@ -61,14 +58,18 @@ import {
 } from "./review-collection-partition.js";
 import type { ReviewEdgeExtractionDeps } from "./review-edge-overlay.js";
 import { hoistNotJudgedFiles } from "./review-not-judged-files.js";
+import { resolveReviewRecipeCollections, type CollectionDeclarationsReader } from "./review-recipe-collections.js";
 import {
   readReviewChangeEdges,
   REVIEW_SECTION_PROVIDERS,
   reviewSectionIds,
+  type IndexedRecipe,
   type ReviewChangeEdges,
   type ReviewGraphDb,
   type ReviewNamingLexicon,
+  type ReviewRecipeCollection,
   type ReviewSectionBuildContext,
+  type ReviewSectionProvider,
   type ReviewTreeChunkRow,
 } from "./review-sections/index.js";
 import { readIndexedSymbolRows, type IndexedSymbolRowsRead } from "./review-symbol-table.js";
@@ -204,6 +205,14 @@ export interface ReviewChangesOpsDeps {
    * lists no doc they route. Absent → none.
    */
   docDriftIgnoreLookup?: DocDriftIgnoreLookup;
+  /**
+   * The sub-collections a tree root's collections.yml declares, with their
+   * types (bd tea-rags-mcp-hyp8y.1.10) — which of them hold recipes. Absent, or
+   * an unreadable declaration → the registered children say it.
+   */
+  collectionDeclarationsOf?: CollectionDeclarationsReader;
+  /** One recipes collection's points by scroll, for the `recipeTriggers` section. Absent → it is not built. */
+  readRecipes?: (collectionName: string) => Promise<readonly IndexedRecipe[]>;
 }
 
 export class ReviewChangesOps {
@@ -212,11 +221,12 @@ export class ReviewChangesOps {
   /**
    * The codegraph-off fallback: no reader, no registry reads — every requested
    * section not built, envelope zeroed. Honest empty for "this server has no
-   * review substrate", never a fake clean review.
+   * review substrate", never a fake clean review. It knows no project, so its
+   * default set is the one of a project without recipes.
    */
   static empty(request: ReviewChangesRequest): ReviewChangesResult {
     const sections: Partial<Record<ReviewSectionId, ReviewSectionResult>> = {};
-    for (const id of request.sections ?? reviewSectionIds) {
+    for (const id of request.sections ?? defaultProviders([]).map((provider) => provider.id)) {
       sections[id] = { built: false, reason: "codegraph not wired — no review substrate" };
     }
     return {
@@ -231,10 +241,16 @@ export class ReviewChangesOps {
   }
 
   async reviewChanges(req: ReviewChangesRequest): Promise<ReviewChangesResult> {
-    const providers = this.requestedProviders(req.sections);
+    const requested = req.sections === undefined ? undefined : this.requestedProviders(req.sections);
     // One addressing rule (bd tea-rags-mcp-xi2r9): index reads address the base index, git
     // reads the tree the caller stands in — `path` alone at a linked worktree reaches both.
     const workingTree = await resolveIndexedWorkingTree(this.deps.collectionRegistry, req, this.deps.indexExists);
+    const recipeCollections = await resolveReviewRecipeCollections(
+      { ...this.deps, registry: this.deps.collectionRegistry },
+      workingTree.baseIndex.collectionName,
+      workingTree.root || undefined,
+    );
+    const providers = requested ?? defaultProviders(recipeCollections);
     // Every read answer carries the marker (bd tea-rags-mcp-xi2r9, live probe P2-4).
     // `indexLag` inside the review block stays until the marker supersedes it.
     const view = this.deps.workingTreeOverlay?.view(workingTree, req.project);
@@ -255,8 +271,8 @@ export class ReviewChangesOps {
           );
     const result = await withSharedWorkTreeListings(async () =>
       owners === undefined
-        ? this.reviewWorkingTree(req, providers, workingTree)
-        : this.reviewOwningCollections(req, providers, workingTree, owners),
+        ? this.reviewWorkingTree(req, providers, workingTree, recipeCollections)
+        : this.reviewOwningCollections(req, providers, workingTree, owners, recipeCollections),
     );
     return view ? { ...result, workingTree: (await view).marker } : result;
   }
@@ -266,24 +282,29 @@ export class ReviewChangesOps {
    * read once and each changed file judged against the collection that owns
    * it. No `collection` → one review per owning collection, merged; an
    * explicit `collection` → that collection's files only, the rest named in
-   * `filesInOtherCollections`.
+   * `filesInOtherCollections`. A section that judges the whole change runs
+   * once, over everything this review judges.
    */
   private async reviewOwningCollections(
     req: ReviewChangesRequest,
-    providers: readonly (typeof REVIEW_SECTION_PROVIDERS)[number][],
+    requested: readonly ReviewSectionProvider[],
     workingTree: WorkingTree,
     owners: readonly ReviewCollectionOwner[],
+    recipeCollections: readonly ReviewRecipeCollection[],
   ): Promise<ReviewChangesResult> {
+    const providers = requested.filter((provider) => !provider.judgesWholeChange);
+    const order = requested.map((provider) => provider.id);
     const scope = await this.readReviewScope(workingTree.root || undefined, req);
     const reviewAgainst = async (
       owner: ReviewCollectionOwner,
       graphCollectionName: string,
-      sectionProviders: readonly (typeof REVIEW_SECTION_PROVIDERS)[number][],
+      sectionProviders: readonly ReviewSectionProvider[],
     ) =>
       this.reviewWorkingTree(
         req,
         sectionProviders,
         { ...workingTree, baseIndex: { ...workingTree.baseIndex, collectionName: graphCollectionName } },
+        recipeCollections,
         {
           scope: narrowDiffScope(scope, owner.admits),
           collection: graphCollectionName,
@@ -305,24 +326,42 @@ export class ReviewChangesOps {
         rest.length > 0 ? reviewAgainst(owner, owner.collectionName, rest) : undefined,
         reviewAgainst(owner, parentName, [docReferences]),
       ]);
-      return own === undefined
-        ? docs
-        : withSectionFromReview(
-            own,
-            docs,
-            DOC_REFERENCES_SECTION_ID,
-            providers.map((provider) => provider.id),
-          );
+      return own === undefined ? docs : withSectionFromReview(own, docs, DOC_REFERENCES_SECTION_ID, order);
+    };
+    const withWholeChangeSections = async (
+      partitioned: Promise<ReviewChangesResult>,
+      judged: DiffScopeRead,
+    ): Promise<ReviewChangesResult> => {
+      const collection = workingTree.baseIndex.collectionName;
+      const [result, answers] = await Promise.all([
+        partitioned,
+        Promise.all(
+          requested
+            .filter((provider) => provider.judgesWholeChange)
+            .map(async (provider) => ({
+              id: provider.id,
+              review: await this.reviewWorkingTree(req, [provider], workingTree, recipeCollections, {
+                scope: judged,
+                collection,
+                admitsDocLinkTarget: undefined,
+              }),
+            })),
+        ),
+      ]);
+      return answers.reduce((merged, { id, review }) => withSectionFromReview(merged, review, id, order), result);
     };
     if (req.collection === undefined) {
       const owning = owners.filter((owner) => scope.files.some((relPath) => owner.admits(relPath)));
-      const parts = await Promise.all(
+      const parts = Promise.all(
         (owning.length > 0 ? owning : owners.slice(0, 1)).map(async (owner) => ({
           label: owner.label,
           result: await reviewOwner(owner),
         })),
       );
-      return mergeCollectionReviews(parts, scope);
+      return withWholeChangeSections(
+        parts.then((reviews) => mergeCollectionReviews(reviews, scope)),
+        scope,
+      );
     }
     const addressed = workingTree.baseIndex.collectionName;
     const own = owners.find((owner) => owner.collectionName === addressed) ?? owners[0];
@@ -330,7 +369,7 @@ export class ReviewChangesOps {
       const relPaths = owner === own ? [] : scope.files.filter((relPath) => owner.admits(relPath));
       return relPaths.length > 0 ? [{ collection: owner.label, relPaths }] : [];
     });
-    const result = await reviewOwner(own);
+    const result = await withWholeChangeSections(reviewOwner(own), narrowDiffScope(scope, own.admits));
     const notices = [
       ...scope.notices,
       ...(elsewhere.length > 0 ? [filesInOtherCollectionsNotice(own.label, elsewhere)] : []),
@@ -365,8 +404,9 @@ export class ReviewChangesOps {
 
   private async reviewWorkingTree(
     req: ReviewChangesRequest,
-    providers: readonly (typeof REVIEW_SECTION_PROVIDERS)[number][],
+    providers: readonly ReviewSectionProvider[],
     workingTree: WorkingTree,
+    recipeCollections: readonly ReviewRecipeCollection[],
     owned?: {
       scope: DiffScopeRead;
       collection: string;
@@ -489,6 +529,8 @@ export class ReviewChangesOps {
         ...(docHistory === undefined || workTree === undefined
           ? {}
           : { openTreeHistory: async () => (treeHistory ??= docHistory(workTree)) }),
+        recipeCollections,
+        ...(this.deps.readRecipes === undefined ? {} : { readRecipes: this.deps.readRecipes }),
       };
       // The sections are independent reads of one snapshot, so they run
       // together; the envelope lists them in the requested order whatever
@@ -545,10 +587,7 @@ export class ReviewChangesOps {
   }
 
   /** The requested providers, in registry order; an unregistered id fails loud naming it and the registered set. */
-  private requestedProviders(
-    sections: ReviewSectionId[] | undefined,
-  ): readonly (typeof REVIEW_SECTION_PROVIDERS)[number][] {
-    if (sections === undefined) return REVIEW_SECTION_PROVIDERS;
+  private requestedProviders(sections: readonly ReviewSectionId[]): readonly ReviewSectionProvider[] {
     const byId = new Map(REVIEW_SECTION_PROVIDERS.map((provider) => [provider.id, provider]));
     const unknown = sections.filter((id) => !byId.has(id));
     if (unknown.length > 0) {
@@ -602,6 +641,11 @@ export class ReviewChangesOps {
 }
 
 const DOC_REFERENCES_SECTION_ID: ReviewSectionId = "docReferences";
+
+/** What a review that names no `sections` runs, in registry order. */
+function defaultProviders(recipeCollections: readonly ReviewRecipeCollection[]): readonly ReviewSectionProvider[] {
+  return REVIEW_SECTION_PROVIDERS.filter((provider) => provider.isInDefaultSet?.({ recipeCollections }) ?? true);
+}
 
 /** What a review that read no symbol rows resolves against. */
 const NO_SYMBOL_ROWS: Promise<IndexedSymbolRowsRead> = Promise.resolve({

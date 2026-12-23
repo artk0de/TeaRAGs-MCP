@@ -31,6 +31,7 @@ export { listCommitsSince, readPathCommitsSince, type PathCommitsSince } from ".
 export { parseNumstatChangedPath } from "./git/git-cli/parsers.js";
 export { gitTrackedEnvNames } from "./git/git-cli/tracked-env-names.js";
 export {
+  readAddedLineRangesAcrossMove,
   readAddedLineRangesOfFiles,
   readHeadFileText,
   readLinguistGeneratedPaths,

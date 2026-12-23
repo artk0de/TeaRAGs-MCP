@@ -150,6 +150,12 @@ export type {
   GetOntologyReportRequest,
   GetOntologyReportResponse,
   OntologyReportSectionName,
+  // Project rules DTOs (find_recipe)
+  FindRecipeRequest,
+  FindRecipeResult,
+  NoRecipeReason,
+  RecipeAnswer,
+  RecipeMatch,
   // Doc drift audit DTOs (review_docs, acknowledge_doc_sections)
   AcknowledgeDocSectionsRequest,
   AcknowledgeDocSectionsResult,
@@ -356,6 +362,7 @@ export type { EmbeddingIdentityDriftTarget } from "../../contracts/embedding-ide
 export type { EmbeddingIdentityDrift, ProjectConfigEnv } from "../../contracts/types/project-config.js";
 export {
   COLLECTION_CONTENT_TYPES,
+  DEFAULT_RECIPES_INCLUDE,
   MAIN_COLLECTION_NAME,
   type CollectionContentType,
   type CollectionsConfig,

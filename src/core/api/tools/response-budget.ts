@@ -70,6 +70,11 @@ export interface ResponseRowsPolicy {
   continuation?: ResponseContinuation;
   /** Restates the paging fields of each page whose collection the guard cut; absent = no per-page fields. */
   pageMarker?: ResponseCutPageMarker;
+  /**
+   * Top-level advisory fields left out of the measured size: one rides an
+   * answer without costing it a row. Declare a small, bounded field only.
+   */
+  uncounted?: readonly string[];
   /** Params that shrink the answer, named when there is no continuation. */
   narrowing: readonly string[];
 }
@@ -180,8 +185,9 @@ function writeAnswer(
   return { ...result, content: [{ type: "text", text: makeStrictJsonSafe(JSON.stringify(answer)) }, ...rest] };
 }
 
-function sizeOf(answer: Record<string, unknown>): number {
-  return JSON.stringify(answer).length;
+function sizeOf(answer: Record<string, unknown>, uncounted: readonly string[] = []): number {
+  const counted = Object.fromEntries(Object.entries(answer).filter(([key]) => !uncounted.includes(key)));
+  return JSON.stringify(counted).length;
 }
 
 /**
@@ -199,7 +205,7 @@ export function enforceResponseBudget(
 ): McpToolResult {
   if (result.isError === true) return result;
   const read = readAnswer(result);
-  if (!read || sizeOf(read.answer) <= budgetChars) return result;
+  if (!read || sizeOf(read.answer, policy.uncounted) <= budgetChars) return result;
 
   const collections = findRowCollections(read.answer, policy.rows);
   const longest = Math.max(0, ...collections.map((c) => c.rows.length));
@@ -214,7 +220,7 @@ export function enforceResponseBudget(
   while (low <= high) {
     const mid = Math.floor((low + high) / 2);
     const candidate = build(mid);
-    if (sizeOf(candidate) <= budgetChars) {
+    if (sizeOf(candidate, policy.uncounted) <= budgetChars) {
       best = candidate;
       low = mid + 1;
     } else {
@@ -224,7 +230,7 @@ export function enforceResponseBudget(
   // The fields no cut may touch plus one row per collection still overflow:
   // the page goes out anyway (a continuation must advance) and names the knobs
   // that shrink the fixed part.
-  if (sizeOf(best) > budgetChars) {
+  if (sizeOf(best, policy.uncounted) > budgetChars) {
     const truncated = best.truncated as ResponseTruncation;
     truncated.message ??= narrowingMessage(policy);
   }

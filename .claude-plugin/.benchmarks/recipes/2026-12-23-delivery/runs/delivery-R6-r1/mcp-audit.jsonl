@@ -1,0 +1,2 @@
+{"t": 1797973829.1, "tool": "find_symbol", "args": {"project": "acme", "path": "/private/tmp/acme-FZGkrOL2/acme", "symbol": "LedgerClient#fetchBalance"}}
+{"t": 1797973833.2, "tool": "get_callers", "args": {"project": "acme", "path": "/private/tmp/acme-FZGkrOL2/acme", "symbolId": "LedgerClient#fetchBalance", "depth": 2}}

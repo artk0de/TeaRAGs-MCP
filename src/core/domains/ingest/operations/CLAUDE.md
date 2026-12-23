@@ -12,11 +12,12 @@
   filtered only to paths still on disk and not already queued — no attempts cap,
   no `permanent-fail` promotion. The early returns in
   `ReindexPipeline#reindexChanges` explicitly refuse to short-circuit a
-  pure-retry pass. Success clears the entry (`SourceFileIngestor#ingest`);
-  failure bumps `attempts` + `lastFailedAt`. Why: the fix usually ships in
-  tea-rags itself (better chunker, larger context window), not in the user's
-  file. Trimming the work set to "what actually changed" strands every
-  quarantined file forever, since their content is precisely what never changes.
+  pure-retry pass. Success clears the entry (`SourceFileIngestor#ingest`), and
+  so does a rejected recipe, whose verdict is about the content; failure bumps
+  `attempts` + `lastFailedAt`. Why: the fix usually ships in tea-rags itself
+  (better chunker, larger context window), not in the user's file. Trimming the
+  work set to "what actually changed" strands every quarantined file forever,
+  since their content is precisely what never changes.
 - **A scoped force enters the work set as MODIFIED, via the snapshot — never by
   a side list.** `ReindexPipeline#invalidateRechunkWorkSet` selects the indexed
   files a `RechunkFileSelector` matches (`selectRechunkWorkSet`,

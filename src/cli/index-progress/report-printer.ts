@@ -14,6 +14,7 @@ import {
   formatCollectionIdentityDriftLines,
   formatCollectionIndexOutcomeLine,
   formatOrphanCollectionLine,
+  formatRejectedRecipeFileLines,
 } from "../../core/api/public/project-format.js";
 import type { Colorizer } from "../infra/color.js";
 import type { EnrichmentOutcome, WorkerMessage } from "./ipc-protocol.js";
@@ -73,6 +74,9 @@ export class IndexRunReportPrinter {
       // The model collections.yml declares that the run kept the stamp against (bd tea-rags-mcp-bp46g.2).
       for (const driftLine of formatCollectionIdentityDriftLines(c.collection, c.envDrift, target)) {
         out(colors.warn(driftLine));
+      }
+      for (const rejectedLine of formatRejectedRecipeFileLines(c.collection, c.rejectedRecipeFiles)) {
+        out(colors.warn(rejectedLine));
       }
     }
     const alias = this.opts.projectName ?? this.opts.path ?? "<alias>";

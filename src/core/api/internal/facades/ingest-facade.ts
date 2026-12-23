@@ -80,6 +80,8 @@ type ModelInfo = { model: string; contextLength: number; dimensions: number };
 export interface IngestFacadeDeps {
   qdrant: QdrantManager;
   embeddings: EmbeddingProvider;
+  /** Identity of the config `embeddings` was built from — what stored recipe thresholds are valid for. */
+  embeddingIdentity?: string;
   config: IngestCodeConfig;
   trajectoryConfig: TrajectoryIngestConfig;
   statsCache?: StatsCache;
@@ -238,6 +240,7 @@ export class IngestFacade {
     this.indexingOps = new IndexingOps({
       qdrant: deps.qdrant,
       embeddings: deps.embeddings,
+      ...(deps.embeddingIdentity !== undefined ? { embeddingIdentity: deps.embeddingIdentity } : {}),
       config: deps.config,
       indexing,
       reindex,

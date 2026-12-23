@@ -14,6 +14,7 @@
 import { resolve } from "node:path";
 
 import {
+  queryEmbeddingProvider,
   READ_PATH_EMBEDDING_RECOVERY_WAIT_MS,
   type EmbeddingCallOptions,
   type EmbeddingProvider,
@@ -441,7 +442,7 @@ export class ExploreOps {
       request.project,
       { failOnProviderOutage: true, ...READ_PATH_EMBED },
     );
-    const { embedding } = await embeddings.embed(request.query, READ_PATH_EMBED);
+    const { embedding } = await queryEmbeddingProvider(embeddings).embed(request.query, READ_PATH_EMBED);
     // search_code returns chunk rows and has no `level` param: it SCORES at chunk
     // level, never at the preset's `signalLevel` (the default of the list-ranking
     // tools). Typed filters keep their own default scope (no level override).
@@ -1088,13 +1089,13 @@ export class ExploreOps {
       await modelGuard?.ensureMatch(target.collectionName, { failOnProviderOutage: true, ...READ_PATH_EMBED });
       if (variants.length === 1) {
         const { embedding } = await this.embedOncePerScope(target, scope, query, async () =>
-          target.embeddings.embed(query, READ_PATH_EMBED),
+          queryEmbeddingProvider(target.embeddings).embed(query, READ_PATH_EMBED),
         );
         return { target, query, embedding };
       }
       // Every variant in ONE provider call.
       const embedded = await this.embedOncePerScope(target, scope, query, async () =>
-        target.embeddings.embedBatch(variants, READ_PATH_EMBED),
+        queryEmbeddingProvider(target.embeddings).embedBatch(variants, READ_PATH_EMBED),
       );
       const queryVariants = variants.map((text, i) => ({ query: text, embedding: embedded[i]?.embedding }));
       return { target, query, embedding: queryVariants[0]?.embedding, queryVariants };

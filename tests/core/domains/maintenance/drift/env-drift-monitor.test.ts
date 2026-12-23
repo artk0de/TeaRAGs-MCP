@@ -294,3 +294,25 @@ describe("EnvDriftMonitor", () => {
     });
   });
 });
+
+describe("EnvDriftMonitor — pooling and text prefixes (hyp8y.1.5)", () => {
+  const checkMove = (stored: Record<string, string>, effective: Record<string, string>) =>
+    new EnvDriftMonitor(registryWith(stored), () => effective, NO_RUNNING_FLAGS).check("c");
+
+  it.each([
+    ["EMBEDDING_POOLING", "mean", "cls"],
+    ["EMBEDDING_DOCUMENT_PREFIX", "passage: ", "document: "],
+  ])("routes a changed %s to the full reindex: it moves every vector", (subject, indexed, current) => {
+    expect(checkMove({ [subject]: indexed }, { [subject]: current })).toEqual([
+      { axis: "env", subject, indexed, current, remedy: { kind: "force" } },
+    ]);
+  });
+
+  it("reports nothing for a project that sets neither key", () => {
+    expect(checkMove({ EMBEDDING_PROVIDER: "onnx" }, { EMBEDDING_PROVIDER: "onnx" })).toEqual([]);
+  });
+
+  it("reports nothing for a changed query prefix: no indexed vector depends on it", () => {
+    expect(checkMove({ EMBEDDING_QUERY_PREFIX: "query: " }, { EMBEDDING_QUERY_PREFIX: "search: " })).toEqual([]);
+  });
+});

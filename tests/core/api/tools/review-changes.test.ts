@@ -214,3 +214,17 @@ describe("review_changes response budget", () => {
     expect(answer.review.changedFiles).toBe(400);
   });
 });
+
+// bd tea-rags-mcp-hyp8y.1.10
+describe("review_changes recipeTriggers", () => {
+  it("the sections param says the default depends on a recipes collection", () => {
+    const { inputSchema } = registered()!.config;
+    const { sections } = (inputSchema as unknown as { shape: Record<string, { description?: string }> }).shape;
+    expect(sections.description).toMatch(/recipeTriggers: only with a recipes collection/);
+  });
+
+  it("its rows are trimmed by the response budget", () => {
+    const policy = (registered()!.config as { responseRows?: ResponseRowsPolicy }).responseRows;
+    expect(policy?.rows).toContain("review.sections.recipeTriggers.rows");
+  });
+});

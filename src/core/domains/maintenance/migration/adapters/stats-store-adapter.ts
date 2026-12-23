@@ -113,6 +113,10 @@ export class StatsStoreAdapter implements StatsStore {
       // sample, and v6 has already run by the time v7 does (StatsMigrator
       // reports the older gap first) so it is present whenever it can be.
       if (existing.scoreBackground) rebuilt.scoreBackground = existing.scoreBackground;
+      // Same for the recipe stats: the thresholds come from embeddings, and the
+      // digest beside them lets the next refresh judge whether they still hold.
+      if (existing.recipes) rebuilt.recipes = existing.recipes;
+      if (existing.recipeCalibrationDigest) rebuilt.recipeCalibrationDigest = existing.recipeCalibrationDigest;
 
       // The payload-key stamp belongs to the run that wrote the payload, and
       // drift compares it against the descriptors of whichever process is

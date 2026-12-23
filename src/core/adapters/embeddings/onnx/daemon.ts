@@ -13,7 +13,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 
+import type { EmbeddingPooling } from "../../../contracts/types/config.js";
 import { ensureUnixSocketDir, removeUnixSocketAlias } from "../../filesystem/unix-socket-path.js";
+import { onnxModelPooling } from "../model-catalog.js";
 import { BatchSizeController } from "./batch-size-controller.js";
 import { DEFAULT_GPU_BATCH_SIZE } from "./constants.js";
 import { parseLine, serialize, type DaemonRequest, type DaemonResponse } from "./daemon-types.js";
@@ -48,6 +50,8 @@ interface WorkerLike extends EventEmitter {
 /** How one model load ended, as seen by the connects waiting on it. */
 type ModelLoadOutcome = { ok: true } | { ok: false; message: string };
 
+type OnnxConnectRequest = Extract<DaemonRequest, { type: "connect" }>;
+
 interface ClientState {
   socket: Socket;
   connected: boolean; // has sent "connect" message
@@ -67,6 +71,7 @@ export class OnnxDaemon {
   // Model state
   private loadedModel = "";
   private loadedDevice = "";
+  private loadedPooling: EmbeddingPooling = "mean";
   private workerReady = false;
   /** Settles once per model load: `ok` on "ready", the failure otherwise. An
    *  outcome rather than a rejection, so a load that fails with no connect
@@ -74,7 +79,10 @@ export class OnnxDaemon {
   private workerReadyPromise: Promise<ModelLoadOutcome> | null = null;
   private workerReadySettle: ((outcome: ModelLoadOutcome) => void) | null = null;
 
-  // Pending embed callbacks: id → (response) => void
+  // Pending embed callbacks: worker request id → (response) => void. The id is the
+  // daemon's own, one per call to the worker: a client's id is unique on its
+  // connection only (every client counts from 0) and goes no further than its reply.
+  private nextWorkerRequestId = 0;
   private readonly pendingEmbeds = new Map<number, (resp: WorkerResponse) => void>();
 
   // Idle timer
@@ -229,7 +237,7 @@ export class OnnxDaemon {
 
     switch (msg.type) {
       case "connect":
-        await this.handleConnect(socket, state, msg.model, msg.device, msg.cacheDir);
+        await this.handleConnect(socket, state, msg);
         break;
 
       case "embed":
@@ -272,10 +280,9 @@ export class OnnxDaemon {
   private async handleConnect(
     socket: Socket,
     state: ClientState,
-    model: string,
-    device: string,
-    cacheDir?: string,
+    { model, device, cacheDir, pooling: configuredPooling }: OnnxConnectRequest,
   ): Promise<void> {
+    const pooling = onnxModelPooling(model, configuredPooling);
     // If a model is already loaded, reject mismatched model
     if (this.loadedModel && this.loadedModel !== model) {
       this.send(socket, {
@@ -285,11 +292,21 @@ export class OnnxDaemon {
       return;
     }
 
+    // Clients key the socket by model and pooling, so this only guards a client that derived it otherwise
+    if (this.loadedModel && this.loadedPooling !== pooling) {
+      this.send(socket, {
+        type: "error",
+        message: `Model mismatch: daemon has "${this.loadedModel}" loaded with ${this.loadedPooling} pooling, requested ${pooling}`,
+      });
+      return;
+    }
+
     // Spawn worker if not yet created
     if (!this.worker) {
       const worker = this.spawnWorker();
       this.loadedModel = model;
       this.loadedDevice = device;
+      this.loadedPooling = pooling;
 
       // Create ready promise
       this.workerReadyPromise = new Promise<ModelLoadOutcome>((resolve) => {
@@ -297,7 +314,7 @@ export class OnnxDaemon {
       });
 
       // Send init to worker
-      worker.postMessage({ type: "init", model, cacheDir, device });
+      worker.postMessage({ type: "init", model, cacheDir, device, pooling });
     }
 
     // Wait for worker to be ready
@@ -328,7 +345,8 @@ export class OnnxDaemon {
   // -------------------------------------------------------------------------
 
   /** Send embed request to worker and wait for response */
-  private async embedViaWorker(worker: WorkerLike, id: number, texts: string[]): Promise<WorkerResponse> {
+  private async embedViaWorker(worker: WorkerLike, texts: string[]): Promise<WorkerResponse> {
+    const id = this.nextWorkerRequestId++;
     return new Promise<WorkerResponse>((resolve) => {
       this.pendingEmbeds.set(id, resolve);
       worker.postMessage({ type: "embed", id, texts });
@@ -346,7 +364,7 @@ export class OnnxDaemon {
 
     // Fast path: single batch fits in GPU limit
     if (texts.length <= batchSize) {
-      const resp = await this.embedViaWorker(worker, id, texts);
+      const resp = await this.embedViaWorker(worker, texts);
       if (resp.type === "result") {
         this.batchController?.report(resp.durationMs, texts.length);
         this.send(socket, { type: "result", id, embeddings: resp.embeddings });
@@ -360,8 +378,7 @@ export class OnnxDaemon {
     const allEmbeddings: number[][] = [];
     for (let offset = 0; offset < texts.length; offset += batchSize) {
       const subTexts = texts.slice(offset, offset + batchSize);
-      const subId = id * 10000 + offset; // unique sub-id to avoid collision with pending map
-      const resp = await this.embedViaWorker(worker, subId, subTexts);
+      const resp = await this.embedViaWorker(worker, subTexts);
 
       if (resp.type === "error") {
         this.send(socket, { type: "error", message: resp.message });

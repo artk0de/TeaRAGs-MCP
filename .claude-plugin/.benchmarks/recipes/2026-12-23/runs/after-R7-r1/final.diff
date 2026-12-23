@@ -1,0 +1,13 @@
+diff --git a/src/billing/adapters/ledger-client.ts b/src/billing/adapters/ledger-client.ts
+index 5486504..965f044 100644
+--- a/src/billing/adapters/ledger-client.ts
++++ b/src/billing/adapters/ledger-client.ts
+@@ -1,7 +1,7 @@
+ export class LedgerClient {
+   constructor(private readonly baseUrl: string) {}
+ 
+-  /** recieves the balance of one account */
++  /** receives the balance of one account */
+   async fetchBalance(accountId: string): Promise<number> {
+     const response = await fetch(`${this.baseUrl}/accounts/${accountId}/balance`);
+     const body = (await response.json()) as { balance: number };

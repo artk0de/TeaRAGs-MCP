@@ -54,16 +54,17 @@ import {
   InvalidParameterError,
 } from "../../public/errors.js";
 import type { CollectionEmbeddingsResolver } from "../collection-embeddings.js";
+import type { IndexHistoryAnchorResolver } from "../infra/index-history-anchor.js";
+import { ExploreOps } from "../ops/explore-ops.js";
+import { FederatedExploreOps } from "../ops/federated-explore-ops.js";
+import { RecipeTagLineOps } from "../ops/recipe-tag-line-ops.js";
 import {
   addressFamilyTargets,
   resolveSearchTargets,
   type DeclaredCollectionsReader,
   type SearchTargetInput,
   type SearchTargetResolution,
-} from "../collection-resolver.js";
-import type { IndexHistoryAnchorResolver } from "../infra/index-history-anchor.js";
-import { ExploreOps } from "../ops/explore-ops.js";
-import { FederatedExploreOps } from "../ops/federated-explore-ops.js";
+} from "../search-target-resolver.js";
 
 /** A server wired without project groups: every `group` is unknown. */
 const NO_PROJECT_GROUPS: ProjectGroupLookup = { groupMembers: () => null, groupNames: () => [] };
@@ -115,6 +116,7 @@ export interface ExploreFacadeDeps {
 export class ExploreFacade {
   private readonly exploreOps: ExploreOps;
   private readonly federatedExploreOps: FederatedExploreOps;
+  private readonly recipeTagLineOps: RecipeTagLineOps;
   private readonly collectionRegistry: RegistryLookup;
   private readonly projectGroups: ProjectGroupLookup;
   private readonly declaredCollectionsOf?: DeclaredCollectionsReader;
@@ -145,6 +147,12 @@ export class ExploreFacade {
       collectionRoute: deps.collectionRoute,
     });
     this.federatedExploreOps = new FederatedExploreOps(this.exploreOps, deps.collectionRoute);
+    this.recipeTagLineOps = new RecipeTagLineOps({
+      registry: this.collectionRegistry,
+      projectGroups: this.projectGroups,
+      declaredCollectionsOf: this.declaredCollectionsOf,
+      statsCache: deps.statsCache,
+    });
   }
 
   async semanticSearch(request: WithCollectionSelector<SemanticSearchRequest>): Promise<ExploreResponse> {
@@ -193,12 +201,18 @@ export class ExploreFacade {
     // The validators read no addressing field: they hold for every target alike.
     validateFindSymbolRequest(request as FindSymbolRequest);
     const resolution = this.searchTargetsOf(request);
-    if (resolution.kind === "federated") return this.federatedExploreOps.findSymbol(request, resolution);
+    if (resolution.kind === "federated") {
+      return this.recipeTagLineOps.withTagLine(request, await this.federatedExploreOps.findSymbol(request, resolution));
+    }
     // An exact address is read where it lives — the sub-collection owning it (spec §6 Addressing).
     const family = addressFamilyTargets(this.collectionRegistry, request, this.declaredCollectionsOf);
     const singleRequest = singleCollectionRequest(request, resolution);
-    if (family) return this.federatedExploreOps.findSymbolAtAddress(request, family, singleRequest);
-    return this.exploreOps.findSymbol(singleRequest);
+    return this.recipeTagLineOps.withTagLine(
+      request,
+      family
+        ? await this.federatedExploreOps.findSymbolAtAddress(request, family, singleRequest)
+        : await this.exploreOps.findSymbol(singleRequest),
+    );
   }
 
   /** `collection`, when given, is the index read — the resolver's priority (collection > path). */

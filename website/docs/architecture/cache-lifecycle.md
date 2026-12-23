@@ -61,6 +61,8 @@ Git enrichment is the second-most expensive operation. `GitEnrichmentCache` (`sr
 
 `StatsCache` (`src/core/adapters/filesystem/stats-cache.ts`) holds per-collection percentile thresholds used for signal labels (`low`/`typical`/`high`/`extreme`). Scoped by `(language, signal, source|test)`.
 
+The file of a `recipes` collection may also hold that collection's two [similarity thresholds](/usage/advanced/recipes#thresholds) and the area and tags of its recipes. A file without the thresholds stays valid, and the collection answers uncalibrated. Only an index run computes them, so deleting the file leaves the collection uncalibrated until the next run.
+
 **Lifecycle:**
 
 1. Computed lazily on first search that asks for labels
@@ -80,17 +82,16 @@ The ONNX embedding daemon runs a GPU batch-size probe at first startup to find t
 
 ```json
 {
-  "hardware": "Apple M3 Pro",
-  "model": "jinaai/jina-embeddings-v2-base-code-fp16",
-  "device": "webgpu",
-  "optimalBatchSize": 64
+  "models": {
+    "jinaai/jina-embeddings-v2-base-code-fp16": { "device": "webgpu", "batchSize": 64 }
+  }
 }
 ```
 
 **Invalidation:**
 
-- Different model → new entry
-- Different device → new entry
+- Different model → its own entry; the other models keep theirs
+- Different device → the model's entry is replaced
 - Hardware change → manual delete (file isn't machine-fingerprinted precisely)
 
 **Safe to delete.** Startup will re-probe in ~3–10 seconds.

@@ -230,6 +230,15 @@ parent's, it inherits none of the parent's endpoints. `tea-rags collections
 suggest` shows this model and rule for docs proposals. To pick another model,
 set `EMBEDDING_MODEL` in the collection's `env`.
 
+## Recipe collections
+
+A [`type: recipes`](/usage/advanced/recipes) sub-collection defaults to
+`ibm-granite/granite-embedding-english-r2` (768 dimensions, 8192 tokens, CLS
+pooling, no prefixes). Under llama-server the managed pool serves it; with any
+other provider the collection embeds it through ONNX. The model is English-only.
+See [Recipes: embedding model](/usage/advanced/recipes#embedding-model) for the
+override.
+
 ## Switching models
 
 - **A model switch needs a full `--force` reindex** of the project. The vectors

@@ -353,7 +353,7 @@ export class RegistryCollectionEmbeddingsResolver implements CollectionEmbedding
 }
 
 /** Order-independent identity of a parsed embedding config. */
-function embeddingIdentityOf(config: EmbeddingConfig): string {
+export function embeddingIdentityOf(config: EmbeddingConfig): string {
   return JSON.stringify(sortKeys(config));
 }
 

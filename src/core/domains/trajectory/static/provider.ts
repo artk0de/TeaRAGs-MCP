@@ -3,6 +3,7 @@ import { extname, relative } from "node:path";
 import { RELATIVE_PATH_EXACT_KEY } from "../../../contracts/relative-path-exact.js";
 import { TEST_CHUNK_TYPES } from "../../../contracts/types/chunker.js";
 import type { PayloadBuilder } from "../../../contracts/types/provider.js";
+import type { RecipePayload } from "../../../contracts/types/recipe.js";
 import { detectTestFile } from "./test-detection.js";
 
 export class StaticPayloadBuilder implements PayloadBuilder {
@@ -59,6 +60,11 @@ export class StaticPayloadBuilder implements PayloadBuilder {
     // find_symbol answers one member with that member's lines.
     const memberLineRanges = m.memberLineRanges as { start: number; end: number }[] | undefined;
     if (memberLineRanges?.length) payload.memberLineRanges = memberLineRanges;
+    // One recipe per point of a recipes collection (bd tea-rags-mcp-hyp8y). Not
+    // a payload signal descriptor: descriptors are the whole build's, so one
+    // for this key would report schema drift on every index without recipes.
+    const recipe = m.recipe as RecipePayload | undefined;
+    if (recipe) payload.recipe = recipe;
     if (methodLines) {
       payload.methodLines = methodLines;
     }

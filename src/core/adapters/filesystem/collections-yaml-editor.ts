@@ -11,7 +11,11 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 import { isMap, isScalar, parseDocument, type Document } from "yaml";
 
-import { MAIN_COLLECTION_NAME, type CollectionContentType } from "../../contracts/types/project-config.js";
+import {
+  DEFAULT_RECIPES_INCLUDE,
+  MAIN_COLLECTION_NAME,
+  type CollectionContentType,
+} from "../../contracts/types/project-config.js";
 import { ProjectConfigDir, type ProjectConfigDirFs } from "./project-config-dir.js";
 import { ProjectConfigError } from "./project-config-errors.js";
 
@@ -19,7 +23,8 @@ export interface CollectionDeclarationInput {
   name: string;
   description: string;
   type: CollectionContentType;
-  include: string[];
+  /** Omitted → `DEFAULT_RECIPES_INCLUDE` is written for a recipes collection; any other type is rejected. */
+  include?: string[];
   exclude?: string[];
   env?: Record<string, string>;
   /** `true` writes `docDrift: { ignore: true }`; absent writes nothing. */
@@ -170,7 +175,12 @@ export class CollectionsYamlEditor {
 }
 
 function toRawDeclaration(decl: CollectionDeclarationInput): Record<string, unknown> {
-  const raw: Record<string, unknown> = { description: decl.description, type: decl.type, include: decl.include };
+  const include = decl.include ?? (decl.type === "recipes" ? DEFAULT_RECIPES_INCLUDE : undefined);
+  const raw: Record<string, unknown> = {
+    description: decl.description,
+    type: decl.type,
+    ...(include ? { include: [...include] } : {}),
+  };
   if (decl.exclude !== undefined && decl.exclude.length > 0) raw.exclude = decl.exclude;
   if (decl.env !== undefined && Object.keys(decl.env).length > 0) raw.env = decl.env;
   if (decl.docDriftIgnore === true) raw.docDrift = { ignore: true };
