@@ -11,6 +11,16 @@ import { isPidAlive } from "../../process-tree/pid-liveness.js";
  */
 export const STALE_LOCK_GRACE_MS = 60_000;
 
+/** Pause between attempts of a bounded wait; a refs update holds the lock for well under this. */
+const LOCK_RETRY_INTERVAL_MS = 5;
+
+/**
+ * Failed attempts in a row with no lock file present that mean it cannot be
+ * created here (read-only or missing directory). A holder that released
+ * between the attempt and the look accounts for one, not for several.
+ */
+const UNCREATABLE_LOCK_ATTEMPTS = 3;
+
 /**
  * Exclusive file lock for daemon lifecycle operations.
  * Uses O_CREAT | O_EXCL (wx) for atomic lock acquisition.
@@ -46,6 +56,24 @@ export class DaemonLock {
     }
     const stolen = this.tryCreate(lockPath);
     return stolen === null ? null : { fd: stolen };
+  }
+
+  /**
+   * `acquire`, retried for up to `waitMs` while another process holds the lock.
+   * Blocks the thread: it serves refs updates, one of which runs in a process
+   * exit hook. Null at once when waiting cannot help — this instance holds the
+   * lock itself, or the lock file cannot be created.
+   */
+  acquireWithin(lockPath: string, waitMs: number): { fd: number } | null {
+    const deadline = Date.now() + waitMs;
+    let absentAttempts = 0;
+    for (;;) {
+      const lock = this.acquire(lockPath);
+      if (lock || [...this.activeLocks.values()].includes(lockPath)) return lock;
+      absentAttempts = this.isHeld(lockPath) ? 0 : absentAttempts + 1;
+      if (absentAttempts >= UNCREATABLE_LOCK_ATTEMPTS || Date.now() >= deadline) return null;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, LOCK_RETRY_INTERVAL_MS);
+    }
   }
 
   /**

@@ -35,6 +35,12 @@ const READINESS_TIMEOUT_MS = 300_000;
 const READINESS_POLL_INTERVAL_MS = 200;
 const IDLE_SHUTDOWN_MS = 30_000;
 const SPAWN_GRACE_MS = 500;
+/**
+ * How long a refs update waits for another process to finish its own. Covers a
+ * spawner, which keeps the lock through SPAWN_GRACE_MS after the pid file that
+ * lets others attach appears.
+ */
+const REFS_LOCK_WAIT_MS = 3 * SPAWN_GRACE_MS;
 
 export { EMBEDDED_MARKER, isPidAlive };
 
@@ -257,30 +263,40 @@ function readRefs(paths: DaemonPaths): number {
 }
 
 /**
+ * Run a refs read-modify-write under the daemon lock, so it cannot overwrite
+ * one another process is in the middle of (bd tea-rags-mcp-2y9wk).
+ *
+ * It still runs without the lock when `acquireWithin` yields none: a cold spawn
+ * in this process already holds it, and past the wait an update that may race
+ * beats one that is certainly lost — a skipped attach leaves the daemon to be
+ * stopped under this process.
+ */
+function updateRefs<T>(paths: DaemonPaths, update: () => T): T {
+  const lock = daemonLock.acquireWithin(paths.lockFile, REFS_LOCK_WAIT_MS);
+  try {
+    return update();
+  } finally {
+    if (lock) daemonLock.release(lock.fd);
+  }
+}
+
+/**
  * Record this process as a holder; the live count, or undefined when the refs
  * file may not be written (a sandbox that reads the daemon dir but not writes
  * it). An unrecorded attach still serves — and its release must then detach
  * nothing, or it would take another holder's ref (bd tea-rags-mcp-hdl65).
  */
 function incrementRefs(paths: DaemonPaths): number | undefined {
-  const lock = daemonLock.acquire(paths.lockFile);
   try {
-    return attachDaemonRef(paths.refsFile);
+    return updateRefs(paths, () => attachDaemonRef(paths.refsFile));
   } catch (error) {
     console.error(`[tea-rags] Qdrant ref not recorded (${(error as Error).message}); attaching without one`);
     return undefined;
-  } finally {
-    if (lock) daemonLock.release(lock.fd);
   }
 }
 
 function decrementRefs(paths: DaemonPaths): number {
-  const lock = daemonLock.acquire(paths.lockFile);
-  try {
-    return detachDaemonRef(paths.refsFile);
-  } finally {
-    if (lock) daemonLock.release(lock.fd);
-  }
+  return updateRefs(paths, () => detachDaemonRef(paths.refsFile));
 }
 
 function cleanupDaemonFiles(paths: DaemonPaths): void {
