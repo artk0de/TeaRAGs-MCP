@@ -126,6 +126,17 @@ describe("DocReferenceBuilder env variables (bd tea-rags-mcp-rgogz)", () => {
     expect(await broken()).toEqual([["env", "POOL_GONE"]]);
   });
 
+  it.each([
+    ["a document under the section floor", ""],
+    ["a sectioned document", "Prose long enough for this section to stand on its own in the index. ".repeat(12)],
+  ])("reads the fences of %s for env assignments, never for symbols", async (_label, filler) => {
+    docs[GUIDE] =
+      `# Guide\n\n${filler}\n\n## Shell\n\n${filler} x\n\n\`\`\`bash\nPOOL_SIZE=1 run\nexport POOL_GONE=2\nopenPool()\n\`\`\`\n`;
+    await build();
+    expect(await edges()).toEqual([["env", "POOL_SIZE", CONFIG]]);
+    expect(await broken()).toEqual([["env", "POOL_GONE"]]);
+  });
+
   it("asks git once, for the unread names of a known family only", async () => {
     docs[OTHER] = "# Other\n\n`UNKNOWN_NAME`, `POOL_TTL`.\n";
     await build();

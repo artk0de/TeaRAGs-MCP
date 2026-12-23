@@ -21,6 +21,11 @@ describe("extractEnvVariableMentions", () => {
     );
   });
 
+  it("reads the keys of a one-line JSON object in a fence", () => {
+    const config = `{ "env": { "POOL_A": "1", "POOL_B": "2" }, "x": "POOL_NO" }`;
+    expect(extractEnvVariableMentions([`${FENCE}json`, config, FENCE].join("\n"))).toEqual(["POOL_A", "POOL_B"]);
+  });
+
   it("reads assignment lines of a fence and nothing else in it", () => {
     const text = [
       `${FENCE}bash`,

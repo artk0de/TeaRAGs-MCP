@@ -279,7 +279,7 @@ export function extractSectionReferences(section: DocSection, resolver: DocRefer
 
   const { envVerdict } = resolver;
   if (envVerdict !== undefined && !isChangelogDoc(docRelPath)) {
-    for (const name of extractEnvVariableMentions(section.text)) {
+    for (const name of extractEnvVariableMentions(section.text, section.fencedText)) {
       const verdict = envVerdict(name);
       if (verdict.status === "read") {
         addEdge({

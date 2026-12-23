@@ -14,6 +14,8 @@ const NAME = "[A-Z][A-Z0-9_]+[A-Z0-9]";
 const NAME_SPAN = new RegExp(`^(${NAME})(?:=(?!=).*)?$`, "u");
 /** `X:` / `"X":` at the line's start, a list dash allowed. */
 const KEY_LINE = new RegExp(`^\\s*(?:-\\s+)?(["']?)(${NAME})\\1\\s*:(?![:=])`, "u");
+/** A quoted key anywhere in the line: a one-line `{ "env": { "X": "1" } }`. */
+const QUOTED_KEY = new RegExp(`(["'])(${NAME})\\1\\s*:`, "gu");
 /** `X=` at the line's start or after a space, so `A=1 B=2 cmd` and `docker run -e X=1` count. */
 const ASSIGNMENT = new RegExp(`(?<![^\\s"'#])(${NAME})=(?!=)`, "gu");
 const FENCE = /^\s*(`{3,}|~{3,})/u;
@@ -28,11 +30,25 @@ export function isChangelogDoc(docRelPath: string): boolean {
   );
 }
 
-/** The distinct env variable names `sectionText` cites, in reading order. */
-export function extractEnvVariableMentions(sectionText: string): string[] {
+/** The names one line of fenced code assigns. */
+function assignedNames(line: string): string[] {
+  const key = KEY_LINE.exec(line)?.[2];
+  return [
+    ...(key === undefined ? [] : [key]),
+    ...[...line.matchAll(QUOTED_KEY)].map(([, , name = ""]) => name),
+    ...[...line.matchAll(ASSIGNMENT)].map(([, name = ""]) => name),
+  ];
+}
+
+/**
+ * The distinct env variable names a text cites, in reading order. `text` may
+ * hold its fences (a whole document) or not (a `DocSection`, which carries them
+ * apart as `fencedText`).
+ */
+export function extractEnvVariableMentions(text: string, fencedText = ""): string[] {
   const names = new Set<string>();
   let fence: string | undefined;
-  for (const line of mask(sectionText, HTML_COMMENT).split("\n")) {
+  for (const line of mask(text, HTML_COMMENT).split("\n")) {
     const marker = FENCE.exec(line)?.[1];
     if (fence === undefined && marker !== undefined) {
       fence = marker;
@@ -49,10 +65,9 @@ export function extractEnvVariableMentions(sectionText: string): string[] {
       fence = undefined;
       continue;
     }
-    const key = KEY_LINE.exec(line)?.[2];
-    if (key !== undefined) names.add(key);
-    for (const [, name = ""] of line.matchAll(ASSIGNMENT)) names.add(name);
+    for (const name of assignedNames(line)) names.add(name);
   }
+  for (const name of fencedText.split("\n").flatMap(assignedNames)) names.add(name);
   return [...names];
 }
 

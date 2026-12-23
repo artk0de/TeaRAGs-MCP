@@ -10,6 +10,12 @@ export interface DocSection {
   startLine: number;
   endLine: number;
   text: string;
+  /**
+   * The section's fenced code, without the fence lines (bd
+   * tea-rags-mcp-rgogz). Absent when it has none. Kept apart from `text`: only
+   * env assignments are read there, a code identifier in a fence cites nothing.
+   */
+  fencedText?: string;
 }
 
 export interface DocSectionSplitter {
