@@ -60,6 +60,7 @@ import {
   formatCollectionCatalogLine,
   formatCollectionCatalogMore,
 } from "../../public/project-format.js";
+import { searchExclusionPredicateOf, type DeclaredCollectionsReader } from "../search-target-resolver.js";
 
 /** A registry entry reduced to the compact `list_projects` fields; absent fields stay absent. */
 /** The project alias contract — also what a group name must satisfy. */
@@ -126,6 +127,8 @@ export interface ProjectRegistryOpsDeps {
   validateEnvValue?: (key: string, value: string) => void;
   /** A collection's persisted stats distributions (StatsCache), null when none — the catalog card reads it. */
   readDistributions?: (collectionName: string) => Distributions | null;
+  /** The collections a project root declares — the catalog leaves out those no search reads. Omitted → every child is listed. */
+  declaredCollectionsOf?: DeclaredCollectionsReader;
 }
 
 /** `list_projects` collections block budget (spec §4 "Collection catalog for agents"). */
@@ -513,9 +516,11 @@ export class ProjectRegistryOps {
     };
   }
 
-  /** The collections block: one row per collection, `main` included, sorted by files, capped. */
+  /** The collections block: one row per collection a search reads, `main` included, sorted by files, capped. */
   private collectionCatalog(parent: CollectionEntry, children: CollectionEntry[]): string {
-    const lines = collectionCatalogRowsOf(parent, children).map((row) => formatCollectionCatalogLine(row));
+    const isLeftOut = searchExclusionPredicateOf(parent, this.deps.declaredCollectionsOf);
+    const searched = children.filter((child) => !isLeftOut(child));
+    const lines = collectionCatalogRowsOf(parent, searched).map((row) => formatCollectionCatalogLine(row));
     return formatCappedLines(lines, { maxChars: COLLECTION_CATALOG_MAX_CHARS, more: formatCollectionCatalogMore });
   }
 

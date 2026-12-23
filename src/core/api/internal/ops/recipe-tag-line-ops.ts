@@ -23,7 +23,7 @@ import {
   resolveCollectionFamily,
   type CollectionFamily,
 } from "../collection-resolver.js";
-import { orphanPredicateOf, type DeclaredCollectionsReader } from "../search-target-resolver.js";
+import { searchExclusionPredicateOf, type DeclaredCollectionsReader } from "../search-target-resolver.js";
 
 const TAG_LINE_LIMIT = 12;
 
@@ -85,8 +85,8 @@ export class RecipeTagLineOps {
           .map(({ relativePath }) => relativePath),
       );
       if (paths.size === 0) continue;
-      const isOrphan = orphanPredicateOf(parent, this.deps.declaredCollectionsOf, root);
-      for (const { collectionName } of recipesCollections.filter((child) => !isOrphan(child))) {
+      const isLeftOut = searchExclusionPredicateOf(parent, this.deps.declaredCollectionsOf, root);
+      for (const { collectionName } of recipesCollections.filter((child) => !isLeftOut(child))) {
         for (const recipe of this.areaTagsOf(collectionName, statsCache)) {
           if ([...paths].some((path) => recipeCoversPath(recipe.paths, path))) covering.add(recipe);
         }

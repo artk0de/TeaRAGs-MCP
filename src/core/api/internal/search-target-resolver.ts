@@ -10,6 +10,7 @@ import {
   ALL_COLLECTIONS_SELECTOR,
   type AddressListSelector,
   type CollectionSelector,
+  type DeclaredCollections,
   type FederatedSearchTarget,
   type FederatedTargetDegradation,
 } from "../../contracts/types/federated-search.js";
@@ -21,7 +22,7 @@ import type {
   ResolveInput,
 } from "../../contracts/types/registry.js";
 import { isChildEntry } from "../../domains/maintenance/registry/index.js";
-import { InvalidParameterError, ProjectNotRegisteredError } from "../public/errors.js";
+import { InvalidParameterError, ProjectNotRegisteredError, SubCollectionDisabledError } from "../public/errors.js";
 import {
   childrenOfParent,
   familyOfCollectionName,
@@ -173,6 +174,7 @@ function singleProjectSearchTargets(
   const { project, path, collection } = input;
   if (collection === undefined) return { kind: "single", input: { project, path, collection } };
   if (isSingleCollectionName(collection)) {
+    assertCollectionEnabled(registry, { project, path }, collection, declaredCollectionsOf);
     // A named orphan still resolves (read it before purging), as a one-target
     // federation so its rows carry `orphan: true` (bd tea-rags-mcp-bp46g.7).
     const orphan = namedOrphanTargetOf(registry, { project, path }, collection, declaredCollectionsOf);
@@ -198,7 +200,7 @@ function singleProjectSearchTargets(
 /**
  * The collections an exact-address read (find_symbol) spans when the request
  * names ONE project or path and no `collection`: main first, then the declared
- * children (orphans excluded) — an address is read where it lives, unlike a
+ * children (orphans and disabled ones excluded) — an address is read where it lives, unlike a
  * search, which stays on main (spec §6 Addressing). Undefined for an explicit
  * `collection`, a group, a project / path list, or a project without
  * sub-collections: the single-collection read stands unchanged. A recipes child
@@ -216,11 +218,11 @@ export function addressFamilyTargets(
   const family = resolveCollectionFamily(registry, { project: projects?.[0], path: paths?.[0] });
   if (!family || family.parent.parent !== undefined) return undefined;
   const orphanRoot = declaredCollectionsOf ? family.root : undefined;
-  const isOrphan = orphanPredicateOf(family.parent, declaredCollectionsOf, orphanRoot);
+  const isLeftOut = searchExclusionPredicateOf(family.parent, declaredCollectionsOf, orphanRoot);
   const targets =
     input.contains === undefined
-      ? familyTargetsOf(registry, family.parent, isOrphan)
-      : generalSearchTargetsOf(registry, family.parent, isOrphan);
+      ? familyTargetsOf(registry, family.parent, isLeftOut)
+      : generalSearchTargetsOf(registry, family.parent, isLeftOut);
   return targets.length > 1 ? targets : undefined;
 }
 
@@ -241,6 +243,20 @@ function namedOrphanTargetOf(
   const child = childrenOfParent(registry, parent).find((entry) => entry.childName === name);
   if (!child || !orphanPredicateOf(parent, declaredCollectionsOf, family.root)(child)) return undefined;
   return { ...searchTargetOf(parent, child, true), orphan: true };
+}
+
+/** Refuse a search naming a collection the addressed tree switches off, indexed before or not. */
+function assertCollectionEnabled(
+  registry: RegistryLookup,
+  address: { project?: string; path?: string },
+  name: string,
+  declaredCollectionsOf: DeclaredCollectionsReader | undefined,
+): void {
+  if (declaredCollectionsOf === undefined || name === MAIN_COLLECTION_NAME) return;
+  const family = familyOfCollectionName(registry, address, name);
+  if (family && declaredCollectionsOf(family.root)?.isDisabled?.(name)) {
+    throw new SubCollectionDisabledError(projectAliasOf(family.parent), name);
+  }
 }
 
 function isSingleCollectionName(collection: CollectionSelector): collection is string {
@@ -267,15 +283,15 @@ export function siblingCollectionTargetsOf(registry: RegistryLookup, collectionN
 }
 
 /**
- * Main and every child of `parent` but the orphans: one receives no files any
- * more — they route to main (bd tea-rags-mcp-bp46g.7).
+ * Main and every child of `parent` but those left out
+ * ({@link searchExclusionPredicateOf}).
  */
 function familyTargetsOf(
   registry: RegistryLookup,
   parent: CollectionEntry,
-  isOrphan: (entry: CollectionEntry) => boolean,
+  isLeftOut: (entry: CollectionEntry) => boolean,
 ): FederatedSearchTarget[] {
-  return [parent, ...childrenOfParent(registry, parent).filter((child) => !isOrphan(child))].map((entry) =>
+  return [parent, ...childrenOfParent(registry, parent).filter((child) => !isLeftOut(child))].map((entry) =>
     searchTargetOf(parent, entry, false),
   );
 }
@@ -288,9 +304,9 @@ function familyTargetsOf(
 function generalSearchTargetsOf(
   registry: RegistryLookup,
   parent: CollectionEntry,
-  isOrphan: (entry: CollectionEntry) => boolean,
+  isLeftOut: (entry: CollectionEntry) => boolean,
 ): FederatedSearchTarget[] {
-  return familyTargetsOf(registry, parent, isOrphan).filter(
+  return familyTargetsOf(registry, parent, isLeftOut).filter(
     ({ collection, type }) => collection === MAIN_COLLECTION_NAME || type !== "recipes",
   );
 }
@@ -299,6 +315,7 @@ function generalSearchTargetsOf(
  * One project's targets for a selector. `undefined` → main only; `*` →
  * {@link generalSearchTargetsOf}; names → those names, which must be declared when
  * `requireDeclared`; otherwise (a group member) an undeclared one is skipped (spec §6).
+ * A disabled one is refused or skipped by the same flag.
  */
 function projectSearchTargets(
   registry: RegistryLookup,
@@ -309,8 +326,15 @@ function projectSearchTargets(
   treeRoot?: string,
 ): FederatedSearchTarget[] {
   if (collection === undefined) return [searchTargetOf(parent, parent, false)];
+  if (collection === ALL_COLLECTIONS_SELECTOR) {
+    return generalSearchTargetsOf(
+      registry,
+      parent,
+      searchExclusionPredicateOf(parent, declaredCollectionsOf, treeRoot),
+    );
+  }
   const isOrphan = orphanPredicateOf(parent, declaredCollectionsOf, treeRoot);
-  if (collection === ALL_COLLECTIONS_SELECTOR) return generalSearchTargetsOf(registry, parent, isOrphan);
+  const declaredCollections = declaredCollectionsOf?.(treeRoot ?? parent.path);
   const names = typeof collection === "string" ? [collection] : collection;
   const targets: FederatedSearchTarget[] = [];
   const pushNamed = (entry: CollectionEntry): void => {
@@ -318,6 +342,10 @@ function projectSearchTargets(
     targets.push(isOrphan(entry) ? { ...target, orphan: true } : target);
   };
   for (const name of names) {
+    if (declaredCollections?.isDisabled?.(name)) {
+      if (requireDeclared) throw new SubCollectionDisabledError(projectAliasOf(parent), name);
+      continue;
+    }
     if (requireDeclared) {
       pushNamed(subCollectionEntry(registry, parent, name));
       continue;
@@ -332,10 +360,29 @@ function projectSearchTargets(
 }
 
 /**
- * Reads the sub-collection names a project root's collections.yml declares;
- * undefined when the root's declaration cannot be read (every child counts as declared).
+ * Reads the sub-collections a project root's collections config declares;
+ * undefined when the root's declaration cannot be read (every child counts as declared and enabled).
  */
-export type DeclaredCollectionsReader = (root: string) => ReadonlySet<string> | undefined;
+export type DeclaredCollectionsReader = (root: string) => DeclaredCollections | undefined;
+
+/**
+ * Whether a search without a collection name leaves a registered child of
+ * `parent` out: an orphan, whose files route to main (bd tea-rags-mcp-bp46g.7),
+ * or a disabled one, whose index no run updates (bd tea-rags-mcp-qcd28).
+ */
+export function searchExclusionPredicateOf(
+  parent: CollectionEntry,
+  declaredCollectionsOf: DeclaredCollectionsReader | undefined,
+  treeRoot: string = parent.path,
+): (entry: CollectionEntry) => boolean {
+  const isOrphan = orphanPredicateOf(parent, declaredCollectionsOf, treeRoot);
+  const declared = declaredCollectionsOf?.(treeRoot);
+  return (entry) =>
+    isOrphan(entry) ||
+    (entry.parent === parent.collectionName &&
+      entry.childName !== undefined &&
+      declared?.isDisabled?.(entry.childName) === true);
+}
 
 /**
  * Whether a registered child of `parent` is an orphan — registered but no longer

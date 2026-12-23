@@ -37,7 +37,7 @@ export const MAIN_COLLECTION_NAME = "main";
 
 export const DEFAULT_MAIN_COLLECTION_DESCRIPTION = "everything not in a sub-collection";
 
-/** One validated sub-collection of `collections.yml`. */
+/** One validated sub-collection of `collections.yml` or, when `localOnly`, of `collections.local.yml`. */
 export interface CollectionDeclaration {
   /** Validated, never "main". */
   name: string;
@@ -51,6 +51,14 @@ export interface CollectionDeclaration {
   env: Record<string, string>;
   /** `docDrift.ignore: true` → doc drift ignores every doc this collection routes. Absent → not ignored. */
   docDrift?: { ignore: boolean };
+  /**
+   * `false` → declared but switched off: its files stay routed to it (never to
+   * main), no run indexes them and no search reads its kept index. Absent →
+   * enabled. `collections.local.yml` wins over `collections.yml`.
+   */
+  enabled?: false;
+  /** Declared by `collections.local.yml` alone: this machine's own collection. Absent → committed. */
+  localOnly?: true;
 }
 
 /** A sub-collection's declared scope with the content type that decides who wins a shared file. */

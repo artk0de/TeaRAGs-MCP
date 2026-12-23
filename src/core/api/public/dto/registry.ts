@@ -86,6 +86,8 @@ export interface ProjectCollectionsStatus {
     filesCount?: number;
     indexedAt: string;
     routingChanged: boolean;
+    /** Switched off by the collections config: index kept, not updated, not searched. Absent → enabled. */
+    disabled?: true;
     /** Embedding identity the child's next incremental run keeps against its declaration (bd tea-rags-mcp-bp46g.2). */
     envDrift?: EmbeddingIdentityDrift[];
     /** Recipe files this collection rejected, with their reasons (bd tea-rags-mcp-hyp8y); absent when none. */
