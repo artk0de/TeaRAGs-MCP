@@ -62,9 +62,11 @@ def figures(stream):
         now["held"] += TURN_HELD in line
         message = x.get("message") if isinstance(x.get("message"), dict) else {}
         usage = message.get("usage") or {}
-        if x.get("type") == "assistant" and usage and message.get("id") not in seen:
+        if x.get("type") == "assistant" and any(usage.get(k) for k in ("input_tokens", "cache_read_input_tokens")) and message.get("id") not in seen:
             seen.add(message.get("id"))
             read, write, fresh = usage.get("cache_read_input_tokens") or 0, usage.get("cache_creation_input_tokens") or 0, usage.get("input_tokens") or 0
+            # Qwen Code counts cached tokens into input_tokens and splits one answer into messages, the first ones with empty usage.
+            fresh -= read if "total_tokens" in usage else 0
             context = read + write + fresh
             now["modelCalls"] += 1
             for key, value in (("input", fresh), ("cacheRead", read), ("cacheWrite", write)):
