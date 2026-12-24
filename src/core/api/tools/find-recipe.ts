@@ -31,7 +31,12 @@ const FindRecipeInputSchema = z.object({
     .enum(["create", "edit"])
     .optional()
     .describe("New file or existing one; default: whether relativePath exists. Rules for the other kind are withheld."),
-  limit: z.number().int().min(1).optional().describe("Default 3; 10 with intent + relativePath."),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .optional()
+    .describe("Default 3. Omit with relativePath: an explicit limit leaves the component's own rules out."),
 });
 
 export function registerFindRecipeTool(server: McpServer, deps: { app: App; register: RegisterToolFn }): void {
@@ -41,10 +46,11 @@ export function registerFindRecipeTool(server: McpServer, deps: { app: App; regi
     {
       title: "Find Recipe",
       description:
-        "Project rule for the change you are about to code, one call per folder. With relativePath: up to 10 rules of that file, best first; " +
-        "keep the ONE whose situation really arises in your task (a shared topic is not enough) or none, " +
-        "read it with find_symbol(relativePath). match: confident = the first most likely governs, its body is included; " +
-        "possible = choose; none = no rule (reason), code as usual.",
+        "Project rules for the change you are about to code, one call per folder. With relativePath: rules of that file, " +
+        "nearest to the intent first, then those of the component itself. `when` decides: any one of its lines true of your change = the rule is obligatory, " +
+        "even when the task does not mention its subject; a shared topic alone is not. Keep EVERY such rule, or none; read them in ONE " +
+        "find_symbol(symbols: [<paths>]). match: confident = the first most likely governs, its body is included; " +
+        "possible = choose; none = no rule (reason). None kept → code as usual, no second call by tag or other words.",
       inputSchema: FindRecipeInputSchema,
       annotations: { readOnlyHint: true, idempotentHint: true },
     },

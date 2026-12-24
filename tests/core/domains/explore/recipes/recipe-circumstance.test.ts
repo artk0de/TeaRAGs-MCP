@@ -72,7 +72,7 @@ describe("rankRecipesByCircumstance", () => {
     expect(ranked.map(({ relativePath }) => relativePath)).toEqual(["wide.md", "once.md"]);
   });
 
-  it("lets the folder that names the component best decide, and keeps the line closest to it", () => {
+  it("lets the folder that names the component best decide", () => {
     const rule = candidate("a.md", ["round money", "a service is created"]);
     const rival = candidate("b.md", ["x"]);
 
@@ -85,7 +85,7 @@ describe("rankRecipesByCircumstance", () => {
       statsOf({ "a.md": [encodeVector([0.6, 0.8]), LIFECYCLE], "b.md": [encodeVector([0.5, 0.866])] }),
     );
 
-    expect(ranked[0]).toMatchObject({ relativePath: "a.md", closestWhen: "a service is created" });
+    expect(ranked.map(({ relativePath }) => relativePath)).toEqual(["a.md", "b.md"]);
   });
 
   it("ranks nothing without a circumstance, without thresholds, or for a recipe without stored lines", () => {

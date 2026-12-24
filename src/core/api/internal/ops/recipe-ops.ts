@@ -348,9 +348,13 @@ function answerOf({ relativePath, collection, recipe }: ZonedRecipe): RecipeAnsw
   return { relativePath, collection, what, tags, paths };
 }
 
-/** One line of an area's list: what the agent chooses by. The area and tags are the request's own. */
-function ruleOf({ relativePath, collection, recipe, closestWhen }: RecipeCandidate): RecipeAnswer {
-  return { relativePath, collection, what: recipe.what, ...(closestWhen !== undefined && { when: closestWhen }) };
+/**
+ * One row of an area's list. The agent chooses by `when`, so it gets every line:
+ * the one line nearest to the request is often about another kind of change, and
+ * agents then rightly turned an obligatory rule down.
+ */
+function ruleOf({ relativePath, collection, recipe }: RecipeCandidate): RecipeAnswer {
+  return { relativePath, collection, what: recipe.what, when: recipe.when };
 }
 
 function isSameRecipe(a: RecipeCandidate, b: RecipeCandidate): boolean {

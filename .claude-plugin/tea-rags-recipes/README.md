@@ -26,8 +26,8 @@ rule. The server keeps those lookups on your machine;
 
 Before a file edit it checks whether this agent has called `find_recipe` for the
 folder of that file. If not, the edit is denied once, with the call to make in
-the reason. The agent makes the call, keeps the one rule that applies or none,
-and repeats the edit.
+the reason. The agent makes the call, keeps every rule that applies or none, and
+repeats the edit.
 
 - One deny per folder and agent. The repeated edit passes even without a call.
 - A recipe may hold only for new files or only for existing ones (`mode`). When

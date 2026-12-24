@@ -46,11 +46,9 @@ Write to `<new temp dir>/recipes/<slug>.md`:
 ```markdown
 ---
 when:
-  - <change to make, in words of a task, before the solution is known>
-  - <the same change, other words>
-  - <trouble seen when the rule is broken>
-  - <another trouble, everyday words>
-  - <one more wording of either kind>
+  - <circumstance in which the rule is obligatory, known before any code exists>
+  - <another circumstance, or the same one in other words>
+  - …five lines, by kind of rule: table below
 what: <the rule in one sentence, naming the helper; the main thing not to do>
 triggers:
   - "<code literal whose appearance in a diff suggests the recipe>"
@@ -66,12 +64,36 @@ paths:
 <steps, helper + import path, example from Step 1, don'ts, how to verify>
 ```
 
-- `when` = 5 lines (format allows 1–5), each another wording of the SAME
-  situation: ≥ 2 changes to make, ≥ 2 troubles seen. Real ticket / chat wording
-  first, invented last. Helper name belongs in `what`, not here. Line fits a
-  neighbour rule equally well → reword or drop it.
-- `what` = the line an agent picks by, among ~10 rules of the same area: must
-  tell THIS rule from its neighbours without the body.
+- `when` = 5 lines (format allows 1–5): WHEN the rule must be applied, never
+  how. Test per line: could the author of the task say it, who has not seen the
+  code and does not know the rule exists? No → out. Decide the kind first:
+  - COMPONENT = binds a kind of component whatever the change is about
+    (structure, naming, decomposition, tests of a service). EVERY line = an
+    event in the component's life, naming the component as its folder does. Go
+    through: created · gets more behaviour · its business rules change or a bug
+    in it is fixed · a step or branch is removed · restructured inside ·
+    renamed, moved, split. Obligatory there → a line; not → left out, reason in
+    the report. Without "created" or "gets more behaviour" only with a reason.
+  - SITUATION = how to do one technical thing (retry a request, store a file per
+    collection). ≥ 2 changes to make in words of a ticket, ≥ 2 defects seen from
+    OUTSIDE that are a task by themselves ("orders are charged twice").
+
+  Out in both kinds: steps of the solution ("split the operation into steps"),
+  the helper's name, the architecture wanted, bad code ("one method mixes
+  steps"). They belong in `what` and the body.
+
+- COMPONENT, obligatory at EVERY such event → the plain event ("an existing
+  service gets more behaviour"). A narrowed one ("a service gets a new input")
+  makes agents drop the rule in all other cases: they keep a rule only when one
+  of its lines is true of their change.
+- COMPONENT: fewer than five circumstances → reword one, never add a symptom. A
+  single line off the subject costs the rule its place: it is found by the mean
+  of its lines. Neighbour rules having the same circumstances is right: they are
+  all needed at once.
+- SITUATION: line fits a neighbour rule equally well → reword or drop it.
+- `what` = the line an agent picks by, among ~20 rules of the same area: must
+  tell THIS rule from its neighbours without the body. COMPONENT → name its
+  aspect (structure, naming, errors).
 - Body: rule, ONE example, don'ts, one-sentence why, how to verify. Shorter
   wins; most fit in 40 lines.
 - Rule needs something that may be missing (no tests, no helper in that
@@ -106,13 +128,14 @@ written yet: keep it, say so.
 ## Step 4 — Overlap
 
 `find_recipe(intent: <when line>)` for EACH `when` line, no `relativePath` (a
-twin may sit in another area):
+twin may sit in another area). COMPONENT → also once with `intent: <what>`: its
+`when` lines are shared by design and tell nothing about twins. A twin = the
+same RULE, never the same circumstance:
 
 | Answer                                      | Do                                                                                                 |
 | ------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `confident`, another recipe                 | revise THAT recipe: discard draft, copy its file into the temp dir, merge the rule, back to Step 3 |
-| `possible`                                  | compare its `what`: same rule → as `confident`; else keep the draft                                |
-| two rules, one situation, both needed       | merge into ONE file with one joint example; "X beats Y" notes do not work                          |
+| another recipe, its `what` = the same rule  | revise THAT recipe: discard draft, copy its file into the temp dir, merge the rule, back to Step 3 |
+| other rule, same circumstance, both needed  | keep both files; each `what` names its own aspect; rules that contradict → settle it with the user |
 | two rules, near situations                  | keep both; each `what` names its own side of the boundary                                          |
 | the recipe being revised                    | expected                                                                                           |
 | `none`                                      | keep; `tags` in the answer → prefer them over a new synonym, tags changed → Step 3 again           |
@@ -135,19 +158,25 @@ twin may sit in another area):
    task it does not →
    `find_recipe(intent: <task>, relativePath: <file of the area>)` each (recipe
    has `mode` → pass the same `mode`). Print
-   `PROBE <task> → listed: <yes | no>, I would pick: <this | other | none>`.
-   Governed task not listed or another picked → fix `when` / `what`; near task
-   picks this → narrow `what`. Then index again.
+   `PROBE <task> → listed: <yes | no>, I would pick: <this, others too | others | none>`.
+   Governed task not listed or this not picked → fix `when` / `what`; near task
+   picks this → narrow `what`. Then index again. COMPONENT → the 2 governed
+   tasks = one that creates the component, one that extends it, told by their
+   subject alone; the neighbour COMPONENT rules must be in the same list,
+   missing one → name it in the report.
 
-Report: path, `what`, area, new or revised, indexed or not, the three `PROBE`
-lines (not indexed → `PROBE owed after merge`).
+Report: path, kind (COMPONENT / SITUATION), circumstances left out and why,
+`what`, area, new or revised, indexed or not, the three `PROBE` lines (not
+indexed → `PROBE owed after merge`).
 
 ## Do NOT
 
 - Write into `recipes/` "to validate it there" — an index run may pick it up.
-- Add a second recipe beside a `confident` hit, "slightly different" included.
-- Put two situations in one file, or a changelog / README under `recipes/`
-  (parsed as a recipe, rejected).
+- Add a second recipe for a rule that has one, "slightly different" included.
+- Put two rules in one file, or a changelog / README under `recipes/` (parsed as
+  a recipe, rejected).
+- Turn a SITUATION rule into a COMPONENT one to have it listed more often: with
+  over 12 COMPONENT rules on one file some fall off its list.
 - Give one recipe more `when` lines than its neighbours: best line scores, so it
   wins on count, not fit. Neighbours still at three → print
   `neighbours at <n> lines — raise them all to 5`, raise only when asked.

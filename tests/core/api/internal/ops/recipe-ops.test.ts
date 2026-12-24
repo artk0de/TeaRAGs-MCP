@@ -232,7 +232,7 @@ describe("RecipeOps#findRecipe", () => {
       relativePath: "r/0.md",
       collection: "recipes",
       what: "rule of r/0.md",
-      when: "w",
+      when: ["w"],
     });
     expect((await find(2)).recipes).toHaveLength(2);
     expect((await find(12)).recipes).toHaveLength(12);
@@ -243,19 +243,25 @@ describe("RecipeOps#findRecipe", () => {
     function crowdedArea(count: number, wide: Partial<RecipePayload> = {}): void {
       declare("recipes", "recipes");
       const near = Array.from({ length: count }, (_, i) => stored(`r/${i}.md`, 0.5 - i / 100));
-      points.code_p__recipes = [...near, stored("r/wide.md", 0, { when: ["a service is created"], ...wide })];
+      points.code_p__recipes = [
+        ...near,
+        stored("r/wide.md", 0, { when: ["a service is created", "a service is renamed"], ...wide }),
+      ];
     }
     const find = async (request: { relativePath?: string; limit?: number; tag?: string } = {}) =>
       ops().findRecipe({ project: "p", intent: "x", relativePath: "app/services/refund.rb", ...request });
     const pathsOf = ({ recipes }: { recipes: { relativePath: string }[] }) => recipes.map((r) => r.relativePath);
 
-    it("adds one the intent does not reach behind the list, with the when line it answers", async () => {
+    it("adds one the intent does not reach behind the list, with all of its when lines", async () => {
       crowdedArea(25);
 
       const answer = await find();
 
       expect(pathsOf(answer).slice(0, 10)).toEqual(Array.from({ length: 10 }, (_, i) => `r/${i}.md`));
-      expect(answer.recipes[10]).toMatchObject({ relativePath: "r/wide.md", when: "a service is created" });
+      expect(answer.recipes[10]).toMatchObject({
+        relativePath: "r/wide.md",
+        when: ["a service is created", "a service is renamed"],
+      });
       expect(embedBatch).toHaveBeenCalledExactlyOnceWith(["a new app", "a new service"], expect.anything());
     });
 

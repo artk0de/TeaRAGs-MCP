@@ -169,7 +169,8 @@ exist in the conversation. If missing, `explore` is invoked first to gather it.
 
 Before it picks a template, the skill calls
 [`find_recipe`](/usage/advanced/recipes) for the project's own rules, once per
-folder it changes and with what it changes there.
+folder it changes and with what it changes there. It keeps every rule whose
+`when` is true of the change.
 
 ## Review
 
@@ -394,8 +395,8 @@ collection gets one declared through the `tea-rags:collections` skill.
 
 **Finds stale, duplicated and unfindable recipes.** It checks the format and the
 globs, whether the helpers a recipe names still exist and are called as its
-example shows, whether anyone follows the rule, and whether two recipes answer
-one situation. Each recipe gets one line: `KEEP`, `FIX`, `MERGE` or `RETIRE`,
+example shows, whether anyone follows the rule, whether `when` really says when
+the rule must be applied, and whether two recipes state one rule. Each recipe gets one line: `KEEP`, `FIX`, `MERGE` or `RETIRE`,
 with evidence. A large collection is audited in batches, and the answer names
 what was not checked.
 

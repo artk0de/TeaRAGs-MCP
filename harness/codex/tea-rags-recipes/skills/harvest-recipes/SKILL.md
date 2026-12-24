@@ -88,7 +88,8 @@ Candidate survives only when ALL hold; first miss drops it:
   `recipes/`; no such directory → passes.
 - Recipe exists, says it differently or outdated → not a candidate; line
   `EXISTS <recipe path> — <difference> → $audit-recipes`.
-- Two candidates, one situation → one row.
+- Two candidates, one RULE → one row. Two rules needed in one situation
+  (structure and naming of a new service) → two rows.
 - Over 10 left → keep rules whose breach needed a fix commit first, then more
   places of evidence.
 
@@ -97,22 +98,25 @@ Candidate survives only when ALL hold; first miss drops it:
 ```
 CANDIDATES <n> (scope: <area | whole project>)
 
-| # | Rule | Area | Evidence |
-| - | ---- | ---- | -------- |
-| 1 | <right way, naming the helper; the main thing not to do> | <glob>[, <glob>] | right: <file> <symbol>; wrong: <file> <symbol> [<commit>] \| forbidden by <instruction file> |
+| # | Rule | Obligatory when | Area | Evidence |
+| - | ---- | --------------- | ---- | -------- |
+| 1 | <right way, naming the helper; the main thing not to do> | <circumstances known before coding> | <glob>[, <glob>] | right: <file> <symbol>; wrong: <file> <symbol> [<commit>] \| forbidden by <instruction file> |
 
 DROPPED <rule> — <test that failed>        (≤ 5 lines, near misses only)
 NOT SCANNED <source or area> — <reason>    (nothing left out → NOT SCANNED none)
 Which should I write? Numbers, "all" or "none".
 ```
 
+- `Obligatory when` = events of the task, never signs of bad code. Rule binds a
+  kind of component whatever the change is about → name the component's events:
+  a new one, more behaviour, a fix, a step removed, restructured, renamed.
 - `Area` = globs of the files the rule governs, each naming ≥ 1 file.
 - 0 candidates → `CANDIDATES 0 (scope: <…>)`, `DROPPED` + `NOT SCANNED` lines,
   no question.
 - Subagent / nobody to ask → table is the result; stop.
 
-Wait for the answer. Chosen → `$write-recipe` with rule, area, evidence of ONE
-row; next row only after that pass has reported.
+Wait for the answer. Chosen → `$write-recipe` with rule, circumstances, area,
+evidence of ONE row; next row only after that pass has reported.
 
 ## Do NOT
 

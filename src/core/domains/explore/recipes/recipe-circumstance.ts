@@ -43,17 +43,13 @@ export function rankRecipesByCircumstance(
   if (!scale || circumstanceVectors.length === 0) return [];
   return candidates
     .flatMap((candidate) => {
-      const { relativePath, recipe } = candidate;
+      const { relativePath } = candidate;
       const lines = Object.hasOwn(scale.whenVectors, relativePath)
         ? scale.whenVectors[relativePath].map(decodeVector)
         : [];
       if (lines.length === 0) return [];
-      const [best] = circumstanceVectors
-        .map((vector) => lines.map((line) => cosine(vector, line)))
-        .map((similarities) => ({ similarities, score: meanOf(similarities) }))
-        .sort((a, b) => b.score - a.score);
-      const closest = best.similarities.indexOf(Math.max(...best.similarities));
-      return [{ ...candidate, score: best.score, closestWhen: recipe.when.at(closest) }];
+      const score = Math.max(...circumstanceVectors.map((vector) => meanOf(lines.map((line) => cosine(vector, line)))));
+      return [{ ...candidate, score }];
     })
     .sort((a, b) => b.score - a.score);
 }

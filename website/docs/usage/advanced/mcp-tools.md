@@ -152,7 +152,7 @@ rules for in the files read, at most 12.
 
 | Tool | Purpose |
 | ---- | ------- |
-| `find_recipe` | The project's rule for the task in front of the agent: `intent`, optional `relativePath` or `tag`. Answers `confident`, `possible` or `none` |
+| `find_recipe` | The project's rules for the change in front of the agent: `intent`, optional `relativePath` or `tag`. With `relativePath` also the rules every such component must follow, new or changed. Answers `confident`, `possible` or `none` |
 
 ```json
 {

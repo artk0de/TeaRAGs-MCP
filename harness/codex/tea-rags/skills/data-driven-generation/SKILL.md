@@ -178,19 +178,22 @@ folder, not the folders below:
 `find_recipe(project, path, intent: "<what you change in this folder, in task words — not the whole task>", relativePath: <target file or dir>, mode: <Step 0 CREATE of a new file → "create"; EXTEND / MODIFY → "edit">)`.
 Answer for this task and folder already here → reuse, no call.
 
-The answer = up to 10 rules of that file, best first; YOU choose. Read every
-`what`, keep the ONE whose situation really arises in this task — ignoring it
-would make the change wrong. Shared topic, word or area ≠ governs. None does →
-none, the usual case for many tasks.
+The answer = rules of that file: nearest to the intent first, then those of the
+component itself. YOU choose, row by row, by `when` alone: is ANY of its lines
+true of this change? True → obligatory, keep it, also when the task never
+mentions its subject — a new service needs its structure, naming and error rules
+at once. `what` says how, it is no reason to drop a rule. Shared topic, word or
+area without a true line ≠ governs. No row has one → none, usual for many tasks.
+No `limit`: it cuts the component's rules off.
 
-| Kept                     | Do                                                                                                                               |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| rule with `body` (first) | body = rule for Step 6: binding, beats template and strategy; deviate only with a stated reason                                  |
-| rule without `body`      | `find_symbol(relativePath: <recipe>)`, then as above — also when `match: confident` puts another rule first but this one governs |
-| none / `match: none`     | go on. No reworded intent, no `tag` walk, no search instead                                                                      |
+| Kept                     | Do                                                                                                                           |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| rule with `body` (first) | body = rule for Step 6: binding, beats template and strategy; deviate only with a stated reason                              |
+| rules without `body`     | ONE `find_symbol(symbols: [<recipe>, …])` for all kept, then as above — also when `match: confident` puts another rule first |
+| none / `match: none`     | go on. No reworded intent, no `tag` walk, no search instead                                                                  |
 
-Print `RECIPE <path> — <situation in this task>` or `RECIPE none`. Helper a
-recipe names passes the Step 4 gate. Tool error → one line, go on.
+Print per rule `RECIPE <path> — <situation in this task>`, or `RECIPE none`.
+Helper a recipe names passes the Step 4 gate. Tool error → one line, go on.
 
 ### Step 2: TEMPLATE — CREATE / EXTEND
 

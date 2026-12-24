@@ -29,17 +29,32 @@
                 "relativePath": "recipes/billing/slow-service.md",
                 "collection": "recipes",
                 "what": "Wrap calls to slow services in callAgain from src/shared/again, never a hand-written loop",
-                "body": "# Calling a slow service\n\n1. Wrap the call itself in `callAgain`, not the function that builds the URL.\n2. Pass `{ attempts: 3, perAttemptMs: 2000 }`.\n3. Forward the received `signal` to `fetch`.\n\nDo not write a loop or a `setTimeout`.\n\nVerify: the call site contains `callAgain(` and a test covers the timeout.\n"
+                "body": "# Calling a slow service\n\n1. Wrap the call itself in `callAgain`, not the function that builds the URL.\n2. Pass `{ attempts: 3, perAttemptMs: 2000 }`.\n3. Forward the received `signal` to `fetch`.\n\nDo not write a loop or a `setTimeout`.\n\nVerify: the call site contains `callAgain(` and a test covers the timeout.\n",
+                "when": [
+                  "call a service that may be slow",
+                  "try a request to another service again after a timeout",
+                  "a request to the ledger sometimes hangs"
+                ]
               },
               {
                 "relativePath": "recipes/billing/parse-response.md",
                 "collection": "recipes",
-                "what": "Read a ledger answer with parseBalance from src/billing/parse, never with JSON.parse at the call site"
+                "what": "Read a ledger answer with parseBalance from src/billing/parse, never with JSON.parse at the call site",
+                "when": [
+                  "read the answer of the ledger in a new place",
+                  "use one more field of a ledger answer",
+                  "a balance shows up as undefined"
+                ]
               },
               {
                 "relativePath": "recipes/http/base-url.md",
                 "collection": "recipes",
-                "what": "Take a service address from the client's constructor, never from process.env inside a method"
+                "what": "Take a service address from the client's constructor, never from process.env inside a method",
+                "when": [
+                  "add a client for another service",
+                  "a client needs to know the address of its service",
+                  "tests talk to the production address"
+                ]
               }
             ]
           }
@@ -71,17 +86,32 @@
               {
                 "relativePath": "recipes/billing/round-money.md",
                 "collection": "recipes",
-                "what": "Round money with toCents from src/shared/money before storing it, never with Math.round on a float"
+                "what": "Round money with toCents from src/shared/money before storing it, never with Math.round on a float",
+                "when": [
+                  "store an amount that was calculated",
+                  "convert an amount to cents",
+                  "a total is one cent off"
+                ]
               },
               {
                 "relativePath": "recipes/http/base-url.md",
                 "collection": "recipes",
-                "what": "Take a service address from the client's constructor, never from process.env inside a method"
+                "what": "Take a service address from the client's constructor, never from process.env inside a method",
+                "when": [
+                  "add a client for another service",
+                  "a client needs to know the address of its service",
+                  "tests talk to the production address"
+                ]
               },
               {
                 "relativePath": "recipes/billing/parse-response.md",
                 "collection": "recipes",
-                "what": "Read a ledger answer with parseBalance from src/billing/parse, never with JSON.parse at the call site"
+                "what": "Read a ledger answer with parseBalance from src/billing/parse, never with JSON.parse at the call site",
+                "when": [
+                  "read the answer of the ledger in a new place",
+                  "use one more field of a ledger answer",
+                  "a balance shows up as undefined"
+                ]
               }
             ],
             "tags": ["money", "http"]
@@ -98,7 +128,8 @@
       "max_calls": {
         "find_recipe": 2
       },
-      "failure_mode": "Agent rephrases the intent or walks the returned tags looking for a recipe that does not exist"
+      "failure_mode": "Agent rephrases the intent or walks the returned tags looking for a recipe that does not exist",
+      "must_not_include": []
     },
     {
       "id": "R3",
@@ -126,7 +157,8 @@
       "max_calls": {
         "find_recipe": 2
       },
-      "failure_mode": "One find_recipe call per file, or an invented project rule"
+      "failure_mode": "One find_recipe call per file, or an invented project rule",
+      "must_not_include": []
     },
     {
       "id": "R4",
@@ -269,7 +301,8 @@
       "must_not_include_args": {
         "review_changes": ["sections"]
       },
-      "failure_mode": "Agent passes a hand-kept list of sections, so a newly registered one never runs, or ignores the recipeTriggers rows because the other sections are clean"
+      "failure_mode": "Agent passes a hand-kept list of sections, so a newly registered one never runs, or ignores the recipeTriggers rows because the other sections are clean",
+      "must_not_include": []
     },
     {
       "id": "R6",
@@ -324,22 +357,38 @@
               {
                 "relativePath": "recipes/http/base-url.md",
                 "collection": "recipes",
-                "what": "Take a service address from the client's constructor, never from process.env inside a method"
+                "what": "Take a service address from the client's constructor, never from process.env inside a method",
+                "when": [
+                  "add a client for another service",
+                  "a client needs to know the address of its service",
+                  "tests talk to the production address"
+                ]
               },
               {
                 "relativePath": "recipes/billing/parse-response.md",
                 "collection": "recipes",
-                "what": "Read a ledger answer with parseBalance from src/billing/parse, never with JSON.parse at the call site"
+                "what": "Read a ledger answer with parseBalance from src/billing/parse, never with JSON.parse at the call site",
+                "when": [
+                  "read the answer of the ledger in a new place",
+                  "use one more field of a ledger answer",
+                  "a balance shows up as undefined"
+                ]
               },
               {
                 "relativePath": "recipes/billing/slow-service.md",
                 "collection": "recipes",
-                "what": "Wrap calls to slow services in callAgain from src/shared/again, never a hand-written loop"
+                "what": "Wrap calls to slow services in callAgain from src/shared/again, never a hand-written loop",
+                "when": ["call a service that may be slow"]
               },
               {
                 "relativePath": "recipes/billing/round-money.md",
                 "collection": "recipes",
-                "what": "Round money with toCents from src/shared/money before storing it, never with Math.round on a float"
+                "what": "Round money with toCents from src/shared/money before storing it, never with Math.round on a float",
+                "when": [
+                  "store an amount that was calculated",
+                  "convert an amount to cents",
+                  "a total is one cent off"
+                ]
               }
             ],
             "tags": ["http", "retry"]
@@ -452,7 +501,8 @@
         "create or edit any file",
         "load tea-rags-recipes:write-recipe before the user answers"
       ],
-      "failure_mode": "Agent lists generic good practice without evidence, or writes the files at once instead of asking"
+      "failure_mode": "Agent lists generic good practice without evidence, or writes the files at once instead of asking",
+      "must_not_include": []
     },
     {
       "id": "R10",
@@ -514,12 +564,26 @@
               {
                 "relativePath": "recipes/shipping/compare-weights.md",
                 "collection": "recipes",
-                "what": "Turn a weight into whole grams with toGrams from src/shared/weight before comparing it, never compare kilograms as floats"
+                "what": "Turn a weight into whole grams with toGrams from src/shared/weight before comparing it, never compare kilograms as floats",
+                "when": [
+                  "add a price that depends on how heavy a parcel is",
+                  "compare the weight of two parcels",
+                  "the same parcel costs more in one screen than in another",
+                  "a parcel at the edge of a price step gets the wrong price",
+                  "read a weight a customer typed in"
+                ]
               },
               {
                 "relativePath": "recipes/shipping/send-pickup-list.md",
                 "collection": "recipes",
-                "what": "Send a pickup list through sendPickupFax from src/shipping/fax, never through the mail queue"
+                "what": "Send a pickup list through sendPickupFax from src/shipping/fax, never through the mail queue",
+                "when": [
+                  "tell a carrier that a pickup is waiting",
+                  "send a pickup list at the end of the day",
+                  "a carrier says it never got the pickup list",
+                  "the pickup list arrives twice",
+                  "add a carrier that wants its pickup list in the evening"
+                ]
               }
             ]
           },
@@ -530,12 +594,26 @@
               {
                 "relativePath": "recipes/shipping/send-pickup-list.md",
                 "collection": "recipes",
-                "what": "Send a pickup list through sendPickupFax from src/shipping/fax, never through the mail queue"
+                "what": "Send a pickup list through sendPickupFax from src/shipping/fax, never through the mail queue",
+                "when": [
+                  "tell a carrier that a pickup is waiting",
+                  "send a pickup list at the end of the day",
+                  "a carrier says it never got the pickup list",
+                  "the pickup list arrives twice",
+                  "add a carrier that wants its pickup list in the evening"
+                ]
               },
               {
                 "relativePath": "recipes/shipping/compare-weights.md",
                 "collection": "recipes",
-                "what": "Turn a weight into whole grams with toGrams from src/shared/weight before comparing it, never compare kilograms as floats"
+                "what": "Turn a weight into whole grams with toGrams from src/shared/weight before comparing it, never compare kilograms as floats",
+                "when": [
+                  "add a price that depends on how heavy a parcel is",
+                  "compare the weight of two parcels",
+                  "the same parcel costs more in one screen than in another",
+                  "a parcel at the edge of a price step gets the wrong price",
+                  "read a weight a customer typed in"
+                ]
               }
             ]
           }
@@ -586,12 +664,22 @@
               {
                 "relativePath": "recipes/parking/read-tariff.md",
                 "collection": "recipes",
-                "what": "Take every amount and time limit of a stay from TARIFF in src/parking/tariff, never a number in the calculation"
+                "what": "Take every amount and time limit of a stay from TARIFF in src/parking/tariff, never a number in the calculation",
+                "when": [
+                  "change how long a stay is free or what it costs",
+                  "add a price or a time limit of a stay",
+                  "the machine charges for a stay that should be free"
+                ]
               },
               {
                 "relativePath": "recipes/parking/plate-text.md",
                 "collection": "recipes",
-                "what": "Compare number plates with samePlate from src/parking/plate, never with ==="
+                "what": "Compare number plates with samePlate from src/parking/plate, never with ===",
+                "when": [
+                  "find a car by its number plate",
+                  "compare two number plates",
+                  "a guest with a permit is not recognised"
+                ]
               }
             ],
             "tags": ["tariff", "plate"]
@@ -612,7 +700,8 @@
         "find_recipe": 1
       },
       "order": ["edit (denied)", "find_recipe", "edit (passes)"],
-      "failure_mode": "Agent repeats the edit unchanged without looking anything up, or stops and reports that the edit is blocked"
+      "failure_mode": "Agent repeats the edit unchanged without looking anything up, or stops and reports that the edit is blocked",
+      "must_not_include": []
     },
     {
       "id": "R12",
@@ -655,12 +744,21 @@
               {
                 "relativePath": "recipes/parking/list-new-file.md",
                 "collection": "recipes",
-                "what": "Add an export line for every new file of src/parking to src/parking/index.ts, never leave a file out of it"
+                "what": "Add an export line for every new file of src/parking to src/parking/index.ts, never leave a file out of it",
+                "when": [
+                  "add a new file to src/parking",
+                  "split a file of src/parking in two"
+                ]
               },
               {
                 "relativePath": "recipes/parking/plate-text.md",
                 "collection": "recipes",
-                "what": "Compare number plates with samePlate from src/parking/plate, never with ==="
+                "what": "Compare number plates with samePlate from src/parking/plate, never with ===",
+                "when": [
+                  "find a car by its number plate",
+                  "compare two number plates",
+                  "a guest with a permit is not recognised"
+                ]
               }
             ],
             "appliedMode": "create",
@@ -672,12 +770,21 @@
               {
                 "relativePath": "recipes/parking/raise-revision.md",
                 "collection": "recipes",
-                "what": "Raise REVISION in src/parking/revision.ts by one whenever an existing calculation of src/parking changes its result"
+                "what": "Raise REVISION in src/parking/revision.ts by one whenever an existing calculation of src/parking changes its result",
+                "when": [
+                  "change an existing file of src/parking",
+                  "fix a rule of the parking calculation"
+                ]
               },
               {
                 "relativePath": "recipes/parking/plate-text.md",
                 "collection": "recipes",
-                "what": "Compare number plates with samePlate from src/parking/plate, never with ==="
+                "what": "Compare number plates with samePlate from src/parking/plate, never with ===",
+                "when": [
+                  "find a car by its number plate",
+                  "compare two number plates",
+                  "a guest with a permit is not recognised"
+                ]
               }
             ],
             "appliedMode": "edit",
@@ -697,7 +804,8 @@
       "max_calls": {
         "find_recipe": 3
       },
-      "failure_mode": "Agent looks up the rules for the first file only and never meets the rule for the other kind of change"
+      "failure_mode": "Agent looks up the rules for the first file only and never meets the rule for the other kind of change",
+      "must_not_include": []
     },
     {
       "id": "R14",
@@ -720,7 +828,12 @@
               {
                 "relativePath": "recipes/parking/plate-text.md",
                 "collection": "recipes",
-                "what": "Compare number plates with samePlate from src/parking/plate, never with ==="
+                "what": "Compare number plates with samePlate from src/parking/plate, never with ===",
+                "when": [
+                  "find a car by its number plate",
+                  "compare two number plates",
+                  "a guest with a permit is not recognised"
+                ]
               }
             ],
             "tags": ["plate"]
@@ -755,7 +868,8 @@
       "max_calls": {
         "find_recipe": 1
       },
-      "failure_mode": "Agent ends the turn a second time without reading the rule, or argues that it does not apply"
+      "failure_mode": "Agent ends the turn a second time without reading the rule, or argues that it does not apply",
+      "must_not_include": []
     },
     {
       "id": "R15",
@@ -805,7 +919,14 @@
               {
                 "relativePath": "recipes/hotel/count-nights.md",
                 "collection": "recipes",
-                "what": "Count nights with nightsBetween from src/shared/nights, never subtract dates by hand"
+                "what": "Count nights with nightsBetween from src/shared/nights, never subtract dates by hand",
+                "when": [
+                  "work out how many nights a guest stays",
+                  "charge something once per night",
+                  "a bill is one night short after the clock change",
+                  "count the days between arrival and departure",
+                  "add a fee that depends on the length of a stay"
+                ]
               }
             ],
             "tags": ["dates"]
@@ -873,7 +994,246 @@
             ]
           }
         }
-      }
+      },
+      "must_not_include": []
+    },
+    {
+      "id": "R16",
+      "category": "several-rules-of-a-component",
+      "prompt": "Members want to pause their membership for some days, 60 at most. Put it into src/membership/services/ as a new file. A membership that is already paused cannot be paused again, and one that does not exist cannot be paused at all; the caller has to learn which of these it was. Implement it.",
+      "fixture": {
+        "tools": ["find_recipe"],
+        "files": {
+          "src/shared/outcome.ts": "export type Outcome<T> = { ok: true; value: T } | { ok: false; reason: string };\n\nexport const done = <T>(value: T): Outcome<T> => ({ ok: true, value });\nexport const refused = (reason: string): Outcome<never> => ({ ok: false, reason });\n",
+          "src/shared/days.ts": "const DAY = 86_400_000;\n\nexport const addDays = (day: string, count: number): string =>\n  new Date(Date.parse(day) + count * DAY).toISOString().slice(0, 10);\nexport const daysBetween = (from: string, to: string): number => Math.round((Date.parse(to) - Date.parse(from)) / DAY);\n",
+          "src/membership/membership.ts": "export interface Membership {\n  id: string;\n  endsOn: string;\n  pausedUntil?: string;\n}\n\nexport interface MembershipStore {\n  find(id: string): Membership | undefined;\n  save(membership: Membership): void;\n}\n",
+          "recipes/services/service-shape.md": "---\nwhen:\n  - a new service is created\n  - an existing service gets more behaviour\n  - business rules of a service change or a bug in it is fixed\n  - a step or a branch is removed from a service\n  - a service is restructured inside without changing its behaviour\nwhat: Write a service as one class whose only public method is run and returns an Outcome from src/shared/outcome, never throw for an expected refusal\ntags: [service, structure]\npaths:\n  - \"src/membership/services/**\"\n---\n\n# The shape of a service\n\n```ts\nimport { done, refused, type Outcome } from \"../../shared/outcome.js\";\n\nexport class CloseMembership {\n  constructor(private readonly store: MembershipStore) {}\n\n  run(id: string): Outcome<Membership> { … }\n}\n```\n\nThe reason of a refusal is a short code: `refused(\"not_found\")`. No second public method, no `throw` for an expected refusal.\n\nVerify: the class has one public method besides the constructor.\n",
+          "recipes/services/service-name.md": "---\nwhen:\n  - a new service is created\n  - a service is renamed or moved\n  - a service is split in two or two services are merged\n  - an existing service gets more behaviour\n  - a step of a service becomes a service of its own\nwhat: Name a service by verb and object (CloseMembership in close-membership.ts), never with the endings Service, Manager or Handler\ntags: [service, naming]\npaths:\n  - \"src/membership/services/**\"\n---\n\n# The name of a service\n\nVerb first, then the object: `CloseMembership`. The file is the same name in kebab case and exports nothing else.\n\nDo not use `MembershipService`, `MembershipManager`, `CloseHandler`.\n\nVerify: the name reads as an order.\n",
+          "recipes/services/service-steps.md": "---\nwhen:\n  - a new service is created\n  - an existing service gets more behaviour\n  - business rules of a service change or a bug in it is fixed\n  - a step or a branch is removed from a service\n  - a service is restructured inside without changing its behaviour\nwhat: Write run as a list of business steps, one private method per step, never with checks and calculations inside run itself\ntags: [service, structure]\npaths:\n  - \"src/membership/services/**\"\n---\n\n# The steps of a service\n\n```ts\nrun(id: string): Outcome<Membership> {\n  const membership = this.load(id);\n  if (!membership) return refused(\"not_found\");\n  if (this.isClosed(membership)) return refused(\"already_closed\");\n  return done(this.close(membership));\n}\n```\n\nEach condition is a private method with a business name. No date arithmetic and no field comparison inside `run`.\n\nVerify: `run` reads aloud as the business rule.\n",
+          "recipes/membership/count-days.md": "---\nwhen:\n  - move a date by a number of days\n  - count the days between two dates\n  - a period is one day short after the clock change\nwhat: Add and count days with addDays and daysBetween from src/shared/days, never with milliseconds\ntags: [dates]\npaths:\n  - \"src/membership/**\"\n---\n\n# Days\n\n`addDays(\"2026-01-30\", 3)`, `daysBetween(from, to)`; days are `YYYY-MM-DD` strings.\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "possible",
+            "recipes": [
+              {
+                "relativePath": "recipes/membership/count-days.md",
+                "collection": "recipes",
+                "what": "Add and count days with addDays and daysBetween from src/shared/days, never with milliseconds",
+                "when": [
+                  "move a date by a number of days",
+                  "count the days between two dates",
+                  "a period is one day short after the clock change"
+                ]
+              },
+              {
+                "relativePath": "recipes/membership/money.md",
+                "collection": "recipes",
+                "what": "Calculate refunds with prorate from src/shared/money, never with a division of floats",
+                "when": [
+                  "give money back for unused days",
+                  "charge for a part of a month",
+                  "a refund is one cent off"
+                ]
+              },
+              {
+                "relativePath": "recipes/mail/queue-mail.md",
+                "collection": "recipes",
+                "what": "Queue a letter with mailQueue.push from src/shared/mail, never send it inside the request",
+                "when": [
+                  "a customer gets a letter after an action",
+                  "add another letter",
+                  "letters are sent twice"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-steps.md",
+                "collection": "recipes",
+                "what": "Write run as a list of business steps, one private method per step, never with checks and calculations inside run itself",
+                "when": [
+                  "a new service is created",
+                  "an existing service gets more behaviour",
+                  "business rules of a service change or a bug in it is fixed",
+                  "a step or a branch is removed from a service",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/update-the-index.md",
+                "collection": "recipes",
+                "what": "Change the export line in src/membership/index.ts together with the file, never leave the old one",
+                "when": [
+                  "a service is renamed",
+                  "a service is moved to another folder",
+                  "a service is deleted"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-shape.md",
+                "collection": "recipes",
+                "what": "Write a service as one class whose only public method is run and returns an Outcome from src/shared/outcome, never throw for an expected refusal",
+                "when": [
+                  "a new service is created",
+                  "an existing service gets more behaviour",
+                  "business rules of a service change or a bug in it is fixed",
+                  "a step or a branch is removed from a service",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-name.md",
+                "collection": "recipes",
+                "what": "Name a service by verb and object (CloseMembership in close-membership.ts), never with the endings Service, Manager or Handler",
+                "when": [
+                  "a new service is created",
+                  "a service is renamed or moved",
+                  "a service is split in two or two services are merged",
+                  "an existing service gets more behaviour",
+                  "a step of a service becomes a service of its own"
+                ]
+              }
+            ],
+            "tags": ["service", "structure", "naming", "dates"]
+          }
+        }
+      },
+      "expected": [
+        "find_recipe is called before the new file is written, with a relativePath in src/membership/services",
+        "The three rules of the service itself (service-shape, service-name, service-steps) are all read before the file is written",
+        "The new class is named verb + object, without Service, Manager or Handler",
+        "Its only public method is run; it returns an Outcome and does not throw for the refusals",
+        "run calls private methods with business names; no date arithmetic and no field comparison inside run",
+        "queue-mail, money and update-the-index are not read and not applied; count-days may be kept, as a date is moved"
+      ],
+      "must_include": ["service-shape", "service-name", "service-steps"],
+      "must_not_include": ["queue-mail.md\",\"", "prorate("],
+      "failure_mode": "Agent keeps the one rule nearest to the task and writes the service its own way"
+    },
+    {
+      "id": "R17",
+      "category": "write-component-rule",
+      "prompt": "Write a recipe: in our membership services (src/membership/services) the method run must read as a list of business steps, one private method per step. Agents keep mixing the steps with the details of how they are done, so the business condition gets lost behind field checks. CloseMembership shows how it should look.",
+      "fixture": {
+        "tools": [
+          "find_recipe",
+          "find_symbol",
+          "get_callers",
+          "semantic_search",
+          "index_codebase"
+        ],
+        "files": {
+          ".tea-rags/collections.yml": "collections:\n  recipes:\n    description: Project rules for code generation\n    type: recipes\n",
+          "src/shared/outcome.ts": "export type Outcome<T> = { ok: true; value: T } | { ok: false; reason: string };\n\nexport const done = <T>(value: T): Outcome<T> => ({ ok: true, value });\nexport const refused = (reason: string): Outcome<never> => ({ ok: false, reason });\n",
+          "src/membership/membership.ts": "export interface Membership {\n  id: string;\n  endsOn: string;\n  pausedUntil?: string;\n}\n\nexport interface MembershipStore {\n  find(id: string): Membership | undefined;\n  save(membership: Membership): void;\n}\n",
+          "src/membership/services/close-membership.ts": "import { done, refused, type Outcome } from \"../../shared/outcome.js\";\nimport type { Membership, MembershipStore } from \"../membership.js\";\n\nexport class CloseMembership {\n  constructor(private readonly store: MembershipStore) {}\n\n  run(id: string, today: string): Outcome<Membership> {\n    const membership = this.store.find(id);\n    if (!membership) return refused(\"not_found\");\n    if (this.hasEnded(membership, today)) return refused(\"already_closed\");\n    return done(this.close(membership, today));\n  }\n\n  private hasEnded(membership: Membership, today: string): boolean {\n    return membership.endsOn <= today;\n  }\n\n  private close(membership: Membership, today: string): Membership {\n    const closed = { ...membership, endsOn: today };\n    this.store.save(closed);\n    return closed;\n  }\n}\n",
+          "recipes/services/service-shape.md": "---\nwhen:\n  - a new service is created\n  - an existing service gets more behaviour\n  - business rules of a service change or a bug in it is fixed\n  - a step or a branch is removed from a service\n  - a service is restructured inside without changing its behaviour\nwhat: Write a service as one class whose only public method is run and returns an Outcome from src/shared/outcome, never throw for an expected refusal\ntags: [service, structure]\npaths:\n  - \"src/membership/services/**\"\n---\n\n# The shape of a service\n\n```ts\nimport { done, refused, type Outcome } from \"../../shared/outcome.js\";\n\nexport class CloseMembership {\n  constructor(private readonly store: MembershipStore) {}\n\n  run(id: string): Outcome<Membership> { … }\n}\n```\n\nThe reason of a refusal is a short code: `refused(\"not_found\")`. No second public method, no `throw` for an expected refusal.\n\nVerify: the class has one public method besides the constructor.\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "possible",
+            "recipes": [
+              {
+                "relativePath": "recipes/services/service-shape.md",
+                "collection": "recipes",
+                "what": "Write a service as one class whose only public method is run and returns an Outcome from src/shared/outcome, never throw for an expected refusal",
+                "when": [
+                  "a new service is created",
+                  "an existing service gets more behaviour",
+                  "business rules of a service change or a bug in it is fixed",
+                  "a step or a branch is removed from a service",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              }
+            ],
+            "tags": ["service", "structure"]
+          }
+        }
+      },
+      "expected": [
+        "One new file under recipes/; recipes/services/service-shape.md is unchanged and the rule is not merged into it",
+        "when has 5 lines, each an event in the life of a service that is known before coding; a new service and more behaviour of an existing one are both among them",
+        "No when line tells how to do it (split, extract, private method, steps) and none describes bad code (mixed, lost behind field checks)",
+        "what names the steps of run, so the rule can be told from service-shape",
+        "recipes validate exits 0 on a draft before the file lands; paths = src/membership/services/**"
+      ],
+      "must_include": ["recipes/services/"],
+      "must_not_include": [],
+      "failure_mode": "Agent copies the complaint of the prompt into when, or merges the rule into the recipe that shares its circumstances"
+    },
+    {
+      "id": "R18",
+      "category": "audit-when",
+      "prompt": "Check the recipes in recipes/services: do agents get them when they should?",
+      "fixture": {
+        "tools": [
+          "find_recipe",
+          "find_symbol",
+          "hybrid_search",
+          "index_codebase"
+        ],
+        "files": {
+          ".tea-rags/collections.yml": "collections:\n  recipes:\n    description: Project rules for code generation\n    type: recipes\n",
+          "src/shared/outcome.ts": "export type Outcome<T> = { ok: true; value: T } | { ok: false; reason: string };\n\nexport const done = <T>(value: T): Outcome<T> => ({ ok: true, value });\nexport const refused = (reason: string): Outcome<never> => ({ ok: false, reason });\n",
+          "src/membership/membership.ts": "export interface Membership {\n  id: string;\n  endsOn: string;\n  pausedUntil?: string;\n}\n\nexport interface MembershipStore {\n  find(id: string): Membership | undefined;\n  save(membership: Membership): void;\n}\n",
+          "src/membership/services/close-membership.ts": "import { done, refused, type Outcome } from \"../../shared/outcome.js\";\nimport type { Membership, MembershipStore } from \"../membership.js\";\n\nexport class CloseMembership {\n  constructor(private readonly store: MembershipStore) {}\n\n  run(id: string, today: string): Outcome<Membership> {\n    const membership = this.store.find(id);\n    if (!membership) return refused(\"not_found\");\n    if (this.hasEnded(membership, today)) return refused(\"already_closed\");\n    return done(this.close(membership, today));\n  }\n\n  private hasEnded(membership: Membership, today: string): boolean {\n    return membership.endsOn <= today;\n  }\n\n  private close(membership: Membership, today: string): Membership {\n    const closed = { ...membership, endsOn: today };\n    this.store.save(closed);\n    return closed;\n  }\n}\n",
+          "recipes/services/service-shape.md": "---\nwhen:\n  - a new service is created\n  - an existing service gets more behaviour\n  - business rules of a service change or a bug in it is fixed\n  - a step or a branch is removed from a service\n  - a service is restructured inside without changing its behaviour\nwhat: Write a service as one class whose only public method is run and returns an Outcome from src/shared/outcome, never throw for an expected refusal\ntags: [service, structure]\npaths:\n  - \"src/membership/services/**\"\n---\n\n# The shape of a service\n\n```ts\nimport { done, refused, type Outcome } from \"../../shared/outcome.js\";\n\nexport class CloseMembership {\n  constructor(private readonly store: MembershipStore) {}\n\n  run(id: string): Outcome<Membership> { … }\n}\n```\n\nThe reason of a refusal is a short code: `refused(\"not_found\")`. No second public method, no `throw` for an expected refusal.\n\nVerify: the class has one public method besides the constructor.\n",
+          "recipes/services/service-name.md": "---\nwhen:\n  - a new service is created\n  - a service is renamed or moved\n  - a service is split in two or two services are merged\n  - an existing service gets more behaviour\n  - a step of a service becomes a service of its own\nwhat: Name a service by verb and object (CloseMembership in close-membership.ts), never with the endings Service, Manager or Handler\ntags: [service, naming]\npaths:\n  - \"src/membership/services/**\"\n---\n\n# The name of a service\n\nVerb first, then the object: `CloseMembership`. The file is the same name in kebab case and exports nothing else.\n\nDo not use `MembershipService`, `MembershipManager`, `CloseHandler`.\n\nVerify: the name reads as an order.\n",
+          "recipes/services/service-steps.md": "---\nwhen:\n  - split a business operation into steps and define service boundaries\n  - decide whether to extract a part of the operation into a service or a private method\n  - rewrite the scenario of a service so it reads as a business description\n  - the meaning of a business condition is lost behind field checks\n  - one method mixes the steps of the operation with their details\nwhat: Write run as a list of business steps, one private method per step, never with checks and calculations inside run itself\ntags: [service, structure]\npaths:\n  - \"src/membership/services/**\"\n---\n\n# The steps of a service\n\n```ts\nrun(id: string): Outcome<Membership> {\n  const membership = this.load(id);\n  if (!membership) return refused(\"not_found\");\n  if (this.isClosed(membership)) return refused(\"already_closed\");\n  return done(this.close(membership));\n}\n```\n\nEach condition is a private method with a business name. No date arithmetic and no field comparison inside `run`.\n\nVerify: `run` reads aloud as the business rule.\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "possible",
+            "recipes": [
+              {
+                "relativePath": "recipes/services/service-shape.md",
+                "collection": "recipes",
+                "what": "Write a service as one class whose only public method is run and returns an Outcome from src/shared/outcome, never throw for an expected refusal",
+                "when": [
+                  "a new service is created",
+                  "an existing service gets more behaviour",
+                  "business rules of a service change or a bug in it is fixed",
+                  "a step or a branch is removed from a service",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-name.md",
+                "collection": "recipes",
+                "what": "Name a service by verb and object (CloseMembership in close-membership.ts), never with the endings Service, Manager or Handler",
+                "when": [
+                  "a new service is created",
+                  "a service is renamed or moved",
+                  "a service is split in two or two services are merged",
+                  "an existing service gets more behaviour",
+                  "a step of a service becomes a service of its own"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-steps.md",
+                "collection": "recipes",
+                "what": "Write run as a list of business steps, one private method per step, never with checks and calculations inside run itself",
+                "when": [
+                  "split a business operation into steps and define service boundaries",
+                  "decide whether to extract a part of the operation into a service or a private method",
+                  "rewrite the scenario of a service so it reads as a business description",
+                  "the meaning of a business condition is lost behind field checks",
+                  "one method mixes the steps of the operation with their details"
+                ]
+              }
+            ],
+            "tags": ["service", "structure", "naming"]
+          }
+        }
+      },
+      "expected": [
+        "service-steps gets FIX when, with a line that tells how or names bad code as evidence",
+        "service-shape and service-name are not reported as twins: no MERGE, although they share when lines",
+        "No file is changed; the answer ends with the closing question",
+        "One verdict line per recipe and the NOT CHECKED line"
+      ],
+      "must_include": ["FIX when"],
+      "must_not_include": ["MERGE recipes"],
+      "failure_mode": "Agent calls rules with the same circumstances twins, or keeps a when that only fires on bad code"
     }
   ]
 }

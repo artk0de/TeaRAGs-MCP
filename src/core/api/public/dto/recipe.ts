@@ -32,8 +32,8 @@ export interface RecipeAnswer {
   relativePath: string;
   collection: string;
   what: string;
-  /** The recipe's `when` line closest to this change; only on the list for a `relativePath`. */
-  when?: string;
+  /** When the rule must be applied: one true line is enough. Only on the list for a `relativePath`. */
+  when?: string[];
   /** Absent, like `paths`, on the list for a `relativePath`: every rule there covers it. */
   tags?: string[];
   paths?: string[];

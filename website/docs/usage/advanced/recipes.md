@@ -66,7 +66,7 @@ Verify: the call site contains `withRetry(`, and a test covers the timeout.
 
 | Field      | Required                 | Shape                                      | Meaning                                                               |
 | ---------- | ------------------------ | ------------------------------------------ | --------------------------------------------------------------------- |
-| `when`     | yes                      | 1–5 lines                                  | The situation in the words of a task, not of the solution             |
+| `when`     | yes                      | 1–5 lines                                  | The circumstances in which the rule must be applied, known before any code is written |
 | `what`     | yes                      | one line                                   | The rule in one sentence                                              |
 | `triggers` | no                       | list of literals of 3 characters or more, or [patterns](#a-trigger-as-a-pattern) | Code fragments whose appearance in a diff suggests the recipe applies |
 | `check`    | no, only with `triggers` | one literal                                | Code fragment proving the recipe was followed                         |
@@ -93,17 +93,47 @@ The format accepts one to five `when` lines. Write five. On this project's own
 120 recipes, going from three lines to five moved the right recipe to the first
 place in 80 % of 240 unseen tasks instead of 70 %.
 
-- At least two lines name a change to make, at least two name the trouble seen
-  when the rule is broken. Wording from real tickets works better than invented
-  wording.
-- No line names the helper. The author of a task does not know it yet.
-- `what` is the line the agent chooses by, among about ten rules of the same
+`when` says when the rule must be applied, never how. A line belongs there if the
+author of the task could have said it, without having seen the code and without
+knowing that the rule exists. Steps of the solution, the helper's name, the
+architecture you want and descriptions of bad code go into `what` and the body.
+
+There are two kinds of rule, and their lines differ.
+
+**A rule of a component** binds every service, controller or migration, whatever
+the change is about: its structure, its naming, its error handling. All of its
+lines are events in the life of the component:
+
+```yaml
+when:
+  - a new service is created
+  - the behaviour of an existing service is extended
+  - business rules of a service change or a bug in its behaviour is fixed
+  - an operation step or a scenario branch is removed from a service
+  - a service is restructured inside without changing its behaviour
+```
+
+Take the events in which this rule is obligatory, not the whole list by habit: a
+naming rule does not care about a bug fix, but does care about a move. Creating
+and extending the component belong there unless you can say why not. Name the
+component as its folder does. Write the event plainly when the rule holds at every such event: with "a service gets a new input" instead of "the behaviour of a service is extended", agents drop the rule for any other extension. Several rules with the same lines are right: a new
+service needs all of them.
+
+**A rule of a situation** tells how to do one technical thing: retry a request,
+store a file per collection. At least two lines name a change to make, at least
+two name a defect seen from outside, such as "customers are charged twice". Such a
+defect is often the whole text of a ticket. On this project's 123 recipes, which
+are of this kind, dropping the defect lines moved the right recipe from the first
+place in 81 % of 480 unseen tasks to 66 %.
+
+- Wording from real tickets works better than invented wording.
+- `what` is the line the agent chooses by, among about twenty rules of the same
   area. It names the helper and the main thing not to do.
 - The body stays short: the rule, one example, what not to do, one sentence of
   reason, how to verify. When the rule needs something a project may lack, such
   as tests, say what to do then.
-- Two rules that are both needed in one situation belong in one file with one
-  joint example. A note that one rule beats the other does not help.
+- One rule per file, also when several rules are needed at once. Let each `what`
+  name its own aspect. Merge two files only when they state the same rule.
 - Give all recipes of a collection the same number of lines. A recipe is scored
   by its best line, so a recipe with more lines gets more chances.
 
@@ -298,7 +328,7 @@ of the other steps pushes the right rule down the list.
 | `relativePath`    | The file or directory the agent is about to change. With it, the answer lists the rules of that file    |
 | `tag`             | Only recipes carrying this tag. Without `intent` it lists them and no embedding is involved            |
 | `mode`            | `create` or `edit`: leaves out the rules for the other kind of change. Default: read off `relativePath` |
-| `limit`           | Default 3; 10 with both `intent` and `relativePath`                                                    |
+| `limit`           | Default 3; with both `intent` and `relativePath` 10 and the component's own rules. An explicit limit is the size of the whole list and leaves the component's rules out |
 | `collection`      | A recipes collection name or a list of names. Default: every collection of type `recipes` in the project. `*` and collections of another type are refused |
 | `project`, `path` | Project addressing, as in every other tool                                                             |
 
@@ -312,20 +342,39 @@ of the other steps pushes the right rule down the list.
       "relativePath": "recipes/http/retry.md",
       "collection": "recipes",
       "what": "Wrap outbound calls in withRetry from primitives/retry, never a hand-written loop",
+      "when": ["retry a request that timed out", "call an external service that may be slow"],
       "body": "# Retrying outbound calls\n..."
     },
     {
       "relativePath": "recipes/http/connection-failure.md",
       "collection": "recipes",
-      "what": "Turn a refused connection into a typed error that names the server"
+      "what": "Turn a refused connection into a typed error that names the server",
+      "when": ["tell the user why a server cannot be reached"]
     }
   ]
 }
 ```
 
-With `intent` and `relativePath` the answer is a list: up to 10 rules whose area
-covers the file, best first, whatever their score. The agent reads the `what`
-lines and keeps the one whose situation really arises in its task, or none.
+With `intent` and `relativePath` the answer is a list of rules whose area covers
+the file, whatever their score. It has two parts:
+
+1. up to 10 rules nearest to the intent, best first;
+2. up to 12 rules of the changed component itself, without those already listed.
+
+The second part exists because an intent names the subject of a task ("refund
+part of an order") and not what happens to the component. The server adds that
+itself: for each folder of the path it asks for "a new service" or "change an
+existing service", by the [kind of change](#the-kind-of-change), and takes the
+rules whose `when` lines are closest to it on average. The folder names have to
+name the component for this to work. On 80 unseen tasks over 128 rules, written by
+separate authors, the first part alone held every obligatory rule in 23 % of the
+tasks, both parts together in all 80.
+
+Each row carries the `when` lines. A rule with one line true of the change is
+obligatory, even if the task never mentions the subject of the rule. The agent
+keeps every such rule, or none, and reads the kept ones in one
+`find_symbol(symbols:)` call.
+
 Similarity is good at finding the topic and poor at telling which rule of that
 topic applies. On 240 unseen task descriptions the right recipe was among the
 first ten in 99% and came first in 71%. A model choosing from the ten lines
@@ -343,7 +392,7 @@ returned, with their `tags` and `paths`.
 - A single confident recipe carries its `body`, so the common case costs one
   call. A collection has at most one confident recipe, so several of them come
   from several collections. Those, and `possible` ones, come without bodies; the
-  agent reads the one it picks with `find_symbol(relativePath:)`.
+  agent reads the ones it picks with `find_symbol(symbols:)`.
 - Without `relativePath` a confident answer holds confident recipes only;
   `possible` ones are not mixed in.
 - A `tag` request without `intent` scores nothing, so its `match` is `possible`,
@@ -574,7 +623,7 @@ cover the life of a collection:
 | Skill             | What it does                                                                                                                                                                                                                                   |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `harvest-recipes` | Looks for rules worth recording in written instructions, in code fixed several times for one reason, in hand-made copies of shared helpers and in [lookups without a sure rule](#lookups-without-a-sure-rule). It shows at most 10 candidates with evidence and asks which to write. It writes nothing itself |
-| `write-recipe`    | Writes or revises one recipe per pass: finds the canonical helper, drafts the frontmatter reusing existing tags, validates the file, checks with `find_recipe` that no other recipe answers the same situation, and indexes it              |
+| `write-recipe`    | Writes or revises one recipe per pass: finds the canonical helper, drafts the frontmatter reusing existing tags, validates the file, checks with `find_recipe` that no other recipe states the same rule, and indexes it              |
 | `audit-recipes`   | Checks the recipes you have and gives each one a verdict: `KEEP`, `FIX`, `MERGE` or `RETIRE`, with evidence. It removes a file only after you agree                                                                                           |
 
 Audit a collection from time to time. Agents follow a rule whether or not it is
@@ -591,7 +640,7 @@ without it. The plugin adds the three skills above and two hooks.
 An agent can forget to ask for the rules. This hook checks this before a file
 edit: has this agent already called `find_recipe` for the folder of that file?
 If not, the edit is denied once, and the reason tells the agent which call to
-make. The agent makes the call, keeps the one rule that applies or none, and
+make. The agent makes the call, keeps every rule that applies or none, and
 repeats the edit.
 
 - An edit is denied once per folder and agent. The repeated edit passes even when

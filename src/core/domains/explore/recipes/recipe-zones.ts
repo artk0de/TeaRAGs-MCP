@@ -16,8 +16,6 @@ export interface RecipeCandidate {
   score: number;
   /** Set when a calibrated collection holds no `when` vectors of the recipe: the score is its document's alone. */
   documentOnly?: boolean;
-  /** The recipe's `when` line closest to what was asked; absent when the collection stores no line vectors of it. */
-  closestWhen?: string;
 }
 
 /** `rest`: below the lower threshold — listed only for a reader that chooses by the rules themselves. */

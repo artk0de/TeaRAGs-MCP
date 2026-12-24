@@ -43,8 +43,7 @@ Batch = 10 recipes; print its verdicts before the next one.
    `ok` false → `FIX <field>`. Unmatched globs: all of them → code moved or
    gone, Step 2 decides; some → `FIX paths`.
 
-2. `when` lines ≠ 5 → `FIX when`: best line scores, so uneven counts skew what
-   is found.
+2. `when` lines ≠ 5 → `FIX when`: uneven counts skew what is found.
 3. `check` in the area (each `paths` glob = one pathspec, `{a,b}` expanded; no
    `paths` → no pathspec):
    `git grep -lF -e '<check>' -- ':(glob)<glob>'… ':!<dir>' | wc -l`. 0 → rule
@@ -57,7 +56,19 @@ Batch = 10 recipes; print its verdicts before the next one.
 
 3 and 4 for many recipes → one shell loop, one line per recipe.
 
-## Step 2 — Does the code still say so
+## Step 2 — Does `when` say when, does the code still say so
+
+`when` of each recipe in the batch, by the kinds of `write-recipe` Step 2
+(COMPONENT = binds a component whatever the change is about; SITUATION = how to
+do one technical thing). First hit per line → `FIX when`, line quoted as
+evidence:
+
+- tells how: a step of the solution, a helper, the architecture wanted;
+- names bad code or a broken rule, not a defect seen from outside;
+- COMPONENT: any defect line; no line for creating it, or none for extending it,
+  though the rule holds then.
+
+SITUATION with outside defects among its lines = right, never `FIX when` for it.
 
 Per batch:
 
@@ -89,16 +100,21 @@ of code.
 
 1. Read all `what` lines of Step 1: same helper or same act, overlapping areas →
    pair.
-2. Per recipe of the batch: two of its `when` lines (one change to make, one
-   trouble seen) → `find_recipe(intent: <line>)` each, no `relativePath`; send
-   them together. Pair from 1 → all its `when` lines.
+2. Per recipe of the batch, no `relativePath`, sent together: SITUATION → two of
+   its `when` lines (one change to make, one defect) as `find_recipe(intent:)`;
+   COMPONENT → its `what` as the intent: the `when` lines are shared by design.
+   Pair from 1 → all lines of both.
 
-| Answer                                     | Read as                                                       |
-| ------------------------------------------ | ------------------------------------------------------------- |
-| `confident`, itself alone                  | no twin                                                       |
-| another recipe, its `what` = same rule     | twin → `MERGE` on the weaker, `KEEP` / `FIX` on the other     |
-| another recipe, other rule, same situation | both needed at once → `MERGE`; else `FIX what`, name its side |
-| itself not returned                        | not findable → `FIX when`; not indexed yet → say so           |
+| Answer                                  | Read as                                                   |
+| --------------------------------------- | --------------------------------------------------------- |
+| `confident`, itself alone               | no twin                                                   |
+| another recipe, its `what` = same rule  | twin → `MERGE` on the weaker, `KEEP` / `FIX` on the other |
+| another recipe, other rule, same `when` | no twin; `what` does not name its aspect → `FIX what`     |
+| itself not returned                     | not findable → `FIX when`; not indexed yet → say so       |
+
+3. More than 12 COMPONENT recipes covering one area → print
+   `CROWDED <glob>: <n>`: some never reach the agent. Say which bind only one
+   technical situation and could become SITUATION rules.
 
 `noRecipeCollections` / tool absent → item 1 only, print
 `TWINS by reading only — find_recipe not available`. Weaker = fewer callers of
@@ -117,6 +133,7 @@ AUDIT <dir | scope>: <n> recipes, <k> deep
 <recipe path>: FIX <field>[, <field>] — <reason> | evidence: <file, symbol or command result>
 <recipe path>: MERGE <other recipe path> — <reason> | evidence: <when line> → <answer>
 <recipe path>: RETIRE — <reason> | evidence: <file, symbol or command result>
+CROWDED <glob>: <n> COMPONENT recipes       (only when over 12)
 NOT CHECKED: <n> recipes — <steps skipped> — <folders>     (none → NOT CHECKED: none)
 Which of these should I apply?
 ```
