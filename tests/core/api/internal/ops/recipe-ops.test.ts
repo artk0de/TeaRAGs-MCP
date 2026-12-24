@@ -221,6 +221,39 @@ describe("RecipeOps#findRecipe", () => {
     expect(await find("src/cli/a.ts")).toMatchObject({ match: "none", recipes: [], reason: "belowThreshold" });
   });
 
+  describe("a file named relative to the folder in `path`", () => {
+    const listed = async (path: string, relativePath: string): Promise<string[]> => {
+      const { recipes } = await ops().findRecipe({ project: "p", path, relativePath, intent: "x" });
+      return recipes.map((recipe) => recipe.relativePath);
+    };
+    beforeEach(() => {
+      declare("recipes", "recipes");
+      points.code_p__recipes = [
+        stored("handler.md", 0.9, { paths: ["src/orders/handlers/**"] }),
+        stored("web.md", 0.9, { paths: ["web/**"] }),
+      ];
+      mkdirSync(join(root, ".git")); // a folder of the tree is told by its checkout
+      mkdirSync(join(root, "src/orders/handlers"), { recursive: true });
+      mkdirSync(join(root, "web"));
+      writeFileSync(join(root, "src/orders/handlers/cancel.ts"), "");
+    });
+
+    it("gets the rules of its real place, whether it exists or is about to", async () => {
+      const folder = join(root, "src/orders/handlers");
+      expect(await listed(folder, "cancel.ts")).toEqual(["handler.md"]);
+      expect(await listed(folder, "refund.ts")).toEqual(["handler.md"]);
+      expect(await listed(join(root, "src"), "orders/handlers/cancel.ts")).toEqual(["handler.md"]);
+    });
+
+    it("keeps a path written from the root of the tree", async () => {
+      const folder = join(root, "src/orders/handlers");
+      expect(await listed(folder, "src/orders/handlers/cancel.ts")).toEqual(["handler.md"]);
+      expect(await listed(folder, "src/orders/handlers/refund.ts")).toEqual(["handler.md"]);
+      expect(await listed(folder, "web/index.ts")).toEqual(["web.md"]);
+      expect(await listed(root, "web/index.ts")).toEqual(["web.md"]);
+    });
+  });
+
   it("with a path lists 10 one-line rules by the intent, or as many as limit says", async () => {
     declare("recipes", "recipes");
     points.code_p__recipes = Array.from({ length: 12 }, (_, i) => stored(`r/${i}.md`, 0.5 - i / 100, { tags: ["t"] }));

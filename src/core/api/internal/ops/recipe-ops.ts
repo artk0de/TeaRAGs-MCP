@@ -8,7 +8,7 @@
  */
 
 import { readFile, stat } from "node:fs/promises";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import { queryEmbeddingProvider, READ_PATH_EMBEDDING_RECOVERY_WAIT_MS } from "../../../adapters/embeddings/base.js";
 import type { RecipeMissStore } from "../../../adapters/filesystem/recipe-miss-store.js";
@@ -117,9 +117,10 @@ export class RecipeOps {
     }
 
     const family = this.familyOf(request);
-    const mode = request.mode ?? (await changeModeOf(family.root, request.relativePath));
+    const relativePath = await rootRelativePathOf(family.root, request);
+    const mode = request.mode ?? (await changeModeOf(family.root, relativePath));
     // An explicit limit is the size of the whole list.
-    const changedPath = treeRelativePathOf(family.root, request.relativePath);
+    const changedPath = treeRelativePathOf(family.root, relativePath);
     const circumstances =
       listsArea && request.limit === undefined && changedPath !== undefined
         ? changeCircumstancesOf(changedPath, mode)
@@ -130,7 +131,7 @@ export class RecipeOps {
     const perCollection = intent
       ? await this.scoredRecipes(targets, { intent, tag, keepRest: listsArea, circumstances })
       : await Promise.all(targets.map(async (target) => this.listedRecipes(target)));
-    const inArea = areaFilterOf(request.relativePath);
+    const inArea = areaFilterOf(relativePath);
     const fits = ({ recipe }: RecipeCandidate): boolean => recipeFitsMode(recipe, mode);
     const reached = intent
       ? perCollection.map(({ zoned }) => zoned ?? [])
@@ -325,6 +326,29 @@ async function changeModeOf(root: string, relativePath: string | undefined): Pro
   const target = await stat(resolve(root, relativePath)).catch(() => undefined);
   if (target) return target.isDirectory() ? undefined : "edit";
   return namesDirectory(relativePath) ? undefined : "create";
+}
+
+/**
+ * The named file from the tree's root. An agent working in a folder may pass that
+ * folder as `path` and name the file from there; read as a path from the root it
+ * lies in no rule's area, and the answer would be a false "no rule".
+ */
+async function rootRelativePathOf(
+  root: string,
+  { path, relativePath }: Pick<FindRecipeRequest, "path" | "relativePath">,
+): Promise<string | undefined> {
+  // A relative `path` counts from the working directory, as it does for finding the tree.
+  const folder = path === undefined ? undefined : treeRelativePathOf(root, resolve(path));
+  if (relativePath === undefined || folder === undefined || folder === ".") return relativePath;
+  const fromRoot = treeRelativePathOf(root, relativePath);
+  if (fromRoot === undefined || isAbsolute(relativePath) || fromRoot.startsWith(`${folder}${sep}`)) return relativePath;
+  // A new file is told by its folder; the root itself proves nothing for a bare name.
+  const known = dirname(fromRoot) === "." ? fromRoot : dirname(fromRoot);
+  const exists = await stat(join(root, known)).then(
+    () => true,
+    () => false,
+  );
+  return exists ? relativePath : join(folder, relativePath);
 }
 
 /** The path from the tree's root; undefined for one outside the tree, which would name a place on this machine. */
