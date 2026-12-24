@@ -11,6 +11,8 @@ about another part of the project (session/asides.json), then the other correcti
   tea            yes        -                    -
   tea-rules      yes        yes                  -
   tea-recipes    yes        yes                  yes
+  only-recipes   -          -                    find_recipe and its plugin; the navigators and .claude/rules are removed as well
+  tea-only-recipes  yes     -                    yes; the navigators (nested CLAUDE.md) and .claude/rules are removed as well
 
 Rules are the same 133 everywhere: 123 of the project and the ten of session/recipes that no code shows. tea-rags is the
 real server with both an index and the tea-rags plugin. The change after each task is kept, cumulative.
@@ -39,7 +41,7 @@ class SessionCell:
     """A linked checkout of the indexed project, so that the real server reads the agent's own tree."""
 
     def __init__(self, variant, server, port, log):
-        self.has_search, recipes, rules = variant.startswith("tea"), variant.endswith("recipes"), not variant in ("bare", "tea")
+        self.has_search, recipes, rules = variant.startswith("tea"), variant.endswith("recipes"), not variant in ("bare", "tea", "only-recipes", "tea-only-recipes")
         self.alias, source = ("trc1", BASES / "base") if recipes else ("trc2", BASES / "plain")
         self.dir = cell = mktemp("acme")
         self.cwd, home = cell / "tea-rags", cell / "home"
@@ -51,6 +53,8 @@ class SessionCell:
                    GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="core.excludesFile", GIT_CONFIG_VALUE_0="/dev/null",
                    CELL_PROJECT=str(self.cwd), CELL_BRIDGE=str(port), CELL_COMMANDS="1", TEA_RAGS_PACKAGE_ROOT="/nonexistent")
         subprocess.run(["git", "worktree", "add", "-q", "--detach", str(self.cwd), "HEAD"], cwd=source, check=True, capture_output=True)
+        if variant.endswith("only-recipes"):
+            self._remove_guidance()
         self._write_memory(rules)
         self.git("add", "-A")
         self.git("-c", "user.name=dev", "-c", "user.email=dev@example.invalid", "-c", "core.hooksPath=/dev/null", "commit", "-q", "--allow-empty", "-m", "chore: project notes")
@@ -66,6 +70,13 @@ class SessionCell:
         (cell / "profile.sb").write_text(profile(CLIENT, cell) + f"(allow file-read* (subpath {git_data}))\n(allow file-read-metadata (literal {json.dumps(str(source))}))\n")
         for p in (USER / "Dev", MAIN / "src", BASES / "base/recipes", BASES / "rules.json", USER / ".tea-rags"):
             assert subprocess.run(["sandbox-exec", "-f", str(cell / "profile.sb"), "ls", str(p)], capture_output=True).returncode, f"sandbox leaks {p}"
+
+    def _remove_guidance(self):
+        """Recipes become the only place with rules: no navigators, no path-scoped rules, no section that points at them."""
+        self.git("rm", "-r", "-q", "--", "src/**/CLAUDE.md", ".claude/rules")
+        memory = self.cwd / ".claude/CLAUDE.md"
+        head, rest = memory.read_text().split("## Rule File Convention", 1)
+        memory.write_text(head + "## Terminology" + rest.split("## Terminology", 1)[1])
 
     def _write_memory(self, rules):
         memory = self.cwd / ".claude/CLAUDE.md"
