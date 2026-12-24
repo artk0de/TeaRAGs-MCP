@@ -129,6 +129,10 @@ place in 81 % of 480 unseen tasks to 66 %.
 - Wording from real tickets works better than invented wording.
 - `what` is the line the agent chooses by, among about twenty rules of the same
   area. It names the helper and the main thing not to do.
+- `what`, the title and the body are written in formal technical English:
+  imperatives or "must", every condition stated, no slang, idiom or hedging. The
+  `when` lines are the exception. They keep the wording of a task, because
+  lookups are matched against them.
 - The body stays short: the rule, one example, what not to do, one sentence of
   reason, how to verify. When the rule needs something a project may lack, such
   as tests, say what to do then.

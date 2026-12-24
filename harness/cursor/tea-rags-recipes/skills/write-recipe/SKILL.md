@@ -62,6 +62,18 @@ paths:
 <steps, helper + import path, example from Step 1, don'ts, how to verify>
 ```
 
+**Formal language — mandatory.** `what`, title and body: the most formal
+technical English possible, however casual the request was.
+
+- Requirement = imperative, `must` or `must not`; every condition stated; exact
+  identifiers; one term per concept.
+- Banned: contractions, slang, idiom, metaphor, jokes, "you" / "we", hedges
+  ("usually", "try to", "should"), filler and judgement ("just", "simply",
+  "nasty").
+- `when` alone is exempt: it is matched against task wording. SITUATION lines
+  keep the words of the ticket, COMPONENT lines name plain events (below). Code,
+  literals and quoted output stay verbatim.
+
 - `when` = 5 lines (format allows 1–5): WHEN the rule must be applied, never
   how. Test per line: could the author of the task say it, who has not seen the
   code and does not know the rule exists? No → out. Decide the kind first:
@@ -117,6 +129,9 @@ paths:
 - File ≤ 150 lines, ≤ 9000 chars. English (default model is English-only).
 
 ## Step 3 — Validate
+
+Reread `what`, title, body against **Formal language**; rewrite each sentence
+that breaks it. The validator does not check language.
 
 `tea-rags recipes validate <draft path>` → exit 0. Exit 1 prints field + reason
 → fix that field, run again. Never judge the format by eye.
