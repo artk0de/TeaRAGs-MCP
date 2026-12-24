@@ -1,0 +1,13 @@
+import { expect, it } from "vitest";
+
+import { ProjectLabels } from "../../../src/core/domains/maintenance/registry/project-labels.js";
+
+it("lets a listener read the label that is about to be replaced", () => {
+  const labels = new ProjectLabels();
+  const seen: (string | undefined)[] = [];
+  labels.onChange((project) => seen.push(labels.labelOf(project)));
+  labels.set("web", "beta");
+  labels.set("web", "stable");
+  labels.remove("web");
+  expect(seen).toEqual([undefined, "beta", "stable"]);
+});

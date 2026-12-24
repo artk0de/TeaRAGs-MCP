@@ -1,0 +1,31 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { afterEach, beforeEach, expect, it } from "vitest";
+
+import { SubmoduleConfigError } from "../../../src/core/adapters/vcs/errors.js";
+import { readSubmodulePaths } from "../../../src/core/adapters/vcs/git/submodules.js";
+
+let root: string;
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), "submodules-"));
+});
+afterEach(async () => rm(root, { recursive: true, force: true }));
+
+it("returns nothing without a .gitmodules file", async () => {
+  expect(await readSubmodulePaths(root)).toEqual([]);
+});
+
+it("returns the path of each submodule", async () => {
+  await writeFile(
+    join(root, ".gitmodules"),
+    '[submodule "a"]\n\tpath = vendor/a\n\turl = ../a.git\n[submodule "b"]\n\turl = ../b.git\n\tpath = vendor/b\n',
+  );
+  expect(await readSubmodulePaths(root)).toEqual(["vendor/a", "vendor/b"]);
+});
+
+it("throws SubmoduleConfigError for a submodule without a path", async () => {
+  await writeFile(join(root, ".gitmodules"), '[submodule "a"]\n\turl = ../a.git\n');
+  await expect(readSubmodulePaths(root)).rejects.toBeInstanceOf(SubmoduleConfigError);
+});

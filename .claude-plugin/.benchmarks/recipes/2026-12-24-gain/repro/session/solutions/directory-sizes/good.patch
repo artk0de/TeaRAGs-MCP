@@ -1,0 +1,30 @@
+diff --git a/src/core/domains/maintenance/footprint/directory-sizes.ts b/src/core/domains/maintenance/footprint/directory-sizes.ts
+new file mode 100644
+index 0000000..557e07b
+--- /dev/null
++++ b/src/core/domains/maintenance/footprint/directory-sizes.ts
+@@ -0,0 +1,24 @@
++export class DirectorySizes {
++  private readonly sizes = new Map<string, Promise<number>>();
++  private hits = 0;
++  private misses = 0;
++
++  constructor(private readonly measure: (path: string) => Promise<number>) {}
++
++  async sizeOf(path: string): Promise<number> {
++    const known = this.sizes.get(path);
++    if (known !== undefined) {
++      this.hits += 1;
++      return known;
++    }
++    this.misses += 1;
++    const size = this.measure(path);
++    this.sizes.set(path, size);
++    size.catch(() => this.sizes.delete(path));
++    return size;
++  }
++
++  counters(): { hits: number; misses: number } {
++    return { hits: this.hits, misses: this.misses };
++  }
++}

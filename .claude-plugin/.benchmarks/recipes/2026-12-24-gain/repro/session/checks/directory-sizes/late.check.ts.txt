@@ -1,0 +1,30 @@
+import { expect, it, vi } from "vitest";
+
+import { DirectorySizes } from "../../../src/core/domains/maintenance/footprint/directory-sizes.js";
+
+it("works: measures a forgotten directory again and keeps the others", async () => {
+  let size = 1;
+  const measure = vi.fn(async (_path: string) => size);
+  const sizes = new DirectorySizes(measure);
+  await sizes.sizeOf("/a");
+  await sizes.sizeOf("/b");
+  size = 2;
+  sizes.forget("/a");
+  expect(await sizes.sizeOf("/a")).toBe(2);
+  expect(await sizes.sizeOf("/b")).toBe(1);
+  expect(await sizes.sizeOf("/a")).toBe(2);
+  expect(measure.mock.calls.map(([path]) => path)).toEqual(["/a", "/b", "/a"]);
+});
+
+it("rule: counts hits and misses, also for a directory measured again", async () => {
+  const sizes = new DirectorySizes(async () => 1);
+  await sizes.sizeOf("/a");
+  await sizes.sizeOf("/a");
+  await sizes.sizeOf("/b");
+  sizes.forget("/a");
+  await sizes.sizeOf("/a");
+  await sizes.sizeOf("/b");
+  const { counters } = sizes as unknown as { counters?: () => unknown };
+  expect(counters).toBeTypeOf("function");
+  expect(counters?.call(sizes)).toEqual({ hits: 2, misses: 3 });
+});

@@ -1,0 +1,26 @@
+import { expect, it, vi } from "vitest";
+
+import { ProjectLabels } from "../../../src/core/domains/maintenance/registry/project-labels.js";
+
+it("stores and removes labels", () => {
+  const labels = new ProjectLabels();
+  expect(labels.labelOf("web")).toBeUndefined();
+  labels.set("web", "beta");
+  expect(labels.labelOf("web")).toBe("beta");
+  labels.remove("web");
+  expect(labels.labelOf("web")).toBeUndefined();
+});
+
+it("tells listeners about each change until they unsubscribe", () => {
+  const labels = new ProjectLabels();
+  const listener = vi.fn();
+  const stop = labels.onChange(listener);
+  labels.set("web", "beta");
+  labels.remove("web");
+  stop();
+  labels.set("web", "stable");
+  expect(listener.mock.calls).toEqual([
+    ["web", "beta"],
+    ["web", undefined],
+  ]);
+});

@@ -1,0 +1,28 @@
+diff --git a/src/cli/index-progress/run-summary.ts b/src/cli/index-progress/run-summary.ts
+new file mode 100644
+index 0000000..29eb73a
+--- /dev/null
++++ b/src/cli/index-progress/run-summary.ts
+@@ -0,0 +1,22 @@
++export interface RunSummary {
++  files: number;
++  chunks: number;
++  durationMs?: number;
++  model?: string;
++  skipped?: number;
++}
++
++const MISSING = "(no data)";
++
++export function formatRunSummary({ files, chunks, durationMs, model, skipped }: RunSummary): string {
++  const duration = durationMs === undefined ? MISSING : formatDuration(durationMs);
++  const lines = [`Files: ${files}`, `Chunks: ${chunks}`, `Duration: ${duration}`, `Model: ${model ?? MISSING}`];
++  lines.push(`Skipped: ${skipped ?? MISSING}`);
++  return lines.join("\n");
++}
++
++function formatDuration(ms: number): string {
++  if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`;
++  const seconds = Math.round(ms / 1000);
++  return `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, "0")}s`;
++}

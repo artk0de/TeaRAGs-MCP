@@ -1,0 +1,14 @@
+import { expect, it } from "vitest";
+
+import { probeTeiServer } from "../../../src/core/adapters/embeddings/tei-probe.js";
+
+it("names the purpose of every request in a header", async () => {
+  const purposes: (string | null)[] = [];
+  const fetchImpl = (async (input, init) => {
+    purposes.push(new Request(input, init).headers.get("x-tea-rags-purpose"));
+    return Response.json({ model_id: "m" });
+  }) as typeof fetch;
+  await probeTeiServer("http://tei.test", fetchImpl);
+  expect(purposes.length).toBeGreaterThan(0);
+  expect(new Set(purposes)).toEqual(new Set(["probe"]));
+});

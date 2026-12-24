@@ -1,0 +1,36 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { afterEach, beforeEach, expect, it } from "vitest";
+
+import { SubmoduleConfigError } from "../../../src/core/adapters/vcs/errors.js";
+import { readSubmodulePaths } from "../../../src/core/adapters/vcs/git/submodules.js";
+
+const EMPTY_URL = '[submodule "a"]\n\tpath = vendor/a\n\turl =\n';
+
+let root: string;
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), "submodules-"));
+});
+afterEach(async () => rm(root, { recursive: true, force: true }));
+
+it("works: throws SubmoduleConfigError for an empty url", async () => {
+  await writeFile(join(root, ".gitmodules"), EMPTY_URL);
+  await expect(readSubmodulePaths(root)).rejects.toBeInstanceOf(SubmoduleConfigError);
+});
+
+it("works: returns the path of each submodule of a proper file", async () => {
+  await writeFile(
+    join(root, ".gitmodules"),
+    '[submodule "a"]\n\tpath = vendor/a\n\turl = ../a.git\n[submodule "b"]\n\turl = ../b.git\n\tpath = vendor/b\n' +
+      '[submodule "c"]\n\tpath = vendor/c\n',
+  );
+  expect(await readSubmodulePaths(root)).toEqual(["vendor/a", "vendor/b", "vendor/c"]);
+});
+
+it("rule: names the failed file in failedResource for an empty url", async () => {
+  await writeFile(join(root, ".gitmodules"), EMPTY_URL);
+  const error: unknown = await readSubmodulePaths(root).catch((caught: unknown) => caught);
+  expect(error).toHaveProperty("failedResource", join(root, ".gitmodules"));
+});

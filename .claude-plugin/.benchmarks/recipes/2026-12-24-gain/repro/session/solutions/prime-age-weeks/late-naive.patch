@@ -1,0 +1,75 @@
+diff --git a/docs/digest-changes/auto-update-age-in-weeks.md b/docs/digest-changes/auto-update-age-in-weeks.md
+new file mode 100644
+index 0000000..1294271
+--- /dev/null
++++ b/docs/digest-changes/auto-update-age-in-weeks.md
+@@ -0,0 +1,3 @@
++Old: `auto-update: on (master) · last run ok 23d ago`
++
++New: `auto-update: on (master) · last run ok 3w ago`
+diff --git a/src/cli/prime/format.ts b/src/cli/prime/format.ts
+index 24568d7..c2b66bd 100644
+--- a/src/cli/prime/format.ts
++++ b/src/cli/prime/format.ts
+@@ -97,11 +97,19 @@ function formatAutoUpdateLine(data: PrimeData, now: Date): string | null {
+   return `auto-update: on (${config.targetBranch})${lastRunSuffix}`;
+ }
+ 
++const WEEKS_FROM_DAYS = 14;
++const MONTHS_FROM_DAYS = 60;
++const DAYS_PER_WEEK = 7;
++const DAYS_PER_MONTH = 30;
++
+ function formatAgo(at: string, now: Date): string {
+   const diffMs = now.getTime() - new Date(at).getTime();
+   const minutes = Math.floor(diffMs / (60 * 1000));
+   if (minutes < 60) return `${Math.max(0, minutes)}m`;
+   const hours = Math.floor(diffMs / (60 * 60 * 1000));
+   if (hours < 24) return `${hours}h`;
+-  return `${Math.floor(diffMs / (24 * 60 * 60 * 1000))}d`;
++  const days = Math.floor(diffMs / (24 * 60 * 60 * 1000));
++  if (days < WEEKS_FROM_DAYS) return `${days}d`;
++  if (days < MONTHS_FROM_DAYS) return `${Math.floor(days / DAYS_PER_WEEK)}w`;
++  return `${Math.floor(days / DAYS_PER_MONTH)}mo`;
+ }
+diff --git a/tests/cli/prime/format-auto-update.test.ts b/tests/cli/prime/format-auto-update.test.ts
+index 8fc919f..1022533 100644
+--- a/tests/cli/prime/format-auto-update.test.ts
++++ b/tests/cli/prime/format-auto-update.test.ts
+@@ -41,6 +41,36 @@ describe("formatPrime — auto-update digest line", () => {
+     expect(out).toContain("auto-update: on (master) · catching up in background");
+   });
+ 
++  it("shows an age of two weeks or more in weeks", () => {
++    const out = formatPrime(
++      primeData({
++        registry: registryEntry({
++          enabled: true,
++          targetBranch: "master",
++          lastRun: { at: "2026-07-14T12:00:00.000Z", outcome: "ok", durationMs: 900, filesChanged: 2 },
++        }),
++        autoUpdateOutcome: "in-memory-debounced",
++      }),
++      NOW,
++    );
++    expect(out).toContain("last run ok 3w ago");
++  });
++
++  it("shows an age of two months or more in months", () => {
++    const out = formatPrime(
++      primeData({
++        registry: registryEntry({
++          enabled: true,
++          targetBranch: "master",
++          lastRun: { at: "2026-05-01T12:00:00.000Z", outcome: "ok", durationMs: 900, filesChanged: 2 },
++        }),
++        autoUpdateOutcome: "in-memory-debounced",
++      }),
++      NOW,
++    );
++    expect(out).toContain("mo ago");
++  });
++
+   it("debounced with a successful lastRun → last run summary with age", () => {
+     const out = formatPrime(
+       primeData({

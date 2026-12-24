@@ -1,0 +1,114 @@
+[
+  {
+    "id": "search-history",
+    "recipe": "recipes/storage/wrap-saved-json.md",
+    "prompt": "Searches are gone after a restart, and users want to repeat a recent one. Add `src/core/domains/explore/search-history.ts` with an exported class `SearchHistory`: `constructor(filePath: string)`, `add(entry: SearchHistoryEntry): Promise<void>` and `list(): Promise<SearchHistoryEntry[]>`, where `SearchHistoryEntry` is `{ query: string; collection: string; at: number }`. It keeps the last 200 searches in the JSON file at `filePath`, newest last, and `list()` is empty when there is no file yet. Nothing has to call it for now.",
+    "targetFiles": ["src/core/domains/explore/search-history.ts"],
+    "checks": {
+      "works": ["checks/search-history/works.check.ts"],
+      "rule": ["checks/search-history/rule.check.ts"]
+    }
+  },
+  {
+    "id": "project-labels",
+    "recipe": "recipes/maintenance/registry/announce-before-change.md",
+    "prompt": "We want to mark projects with a short label such as \"beta\" for the time a server runs. Add `src/core/domains/maintenance/registry/project-labels.ts` with an exported in-memory class `ProjectLabels`: `set(project: string, label: string): void`, `remove(project: string): void`, `labelOf(project: string): string | undefined`, and `onChange(listener: (project: string, label: string | undefined) => void): () => void`. The listener is called for each `set` and `remove` with the new label (`undefined` for a removal); the returned function unsubscribes it. The activity log is going to subscribe.",
+    "targetFiles": ["src/core/domains/maintenance/registry/project-labels.ts"],
+    "checks": {
+      "works": ["checks/project-labels/works.check.ts"],
+      "rule": ["checks/project-labels/rule.check.ts"]
+    }
+  },
+  {
+    "id": "directory-sizes",
+    "recipe": "recipes/maintenance/footprint/count-cache-hits.md",
+    "prompt": "Measuring how much disk a project's data takes can last 40 seconds, and several commands of the server ask for the same directories again and again. Add `src/core/domains/maintenance/footprint/directory-sizes.ts` with an exported class `DirectorySizes`: `constructor(measure: (path: string) => Promise<number>)` and `sizeOf(path: string): Promise<number>`. A directory that was measured before is answered from memory. Wiring it into the commands is a separate task.",
+    "targetFiles": [
+      "src/core/domains/maintenance/footprint/directory-sizes.ts"
+    ],
+    "checks": {
+      "works": ["checks/directory-sizes/works.check.ts"],
+      "rule": ["checks/directory-sizes/rule.check.ts"]
+    }
+  },
+  {
+    "id": "tei-probe",
+    "recipe": "recipes/adapters/embeddings/name-request-purpose.md",
+    "prompt": "We are going to support Hugging Face's Text Embeddings Inference server, and `tea-rags doctor` needs to know whether one is running. Add `src/core/adapters/embeddings/tei-probe.ts` with an exported `probeTeiServer(url: string, fetchImpl: typeof fetch = fetch)` that asks `GET <url>/info` and returns `{ ok: true, modelId }` from the `model_id` of the JSON answer, or `{ ok: false, reason }` with a text for the user when the server does not answer or answers with an HTTP error. It never throws.",
+    "targetFiles": ["src/core/adapters/embeddings/tei-probe.ts"],
+    "checks": {
+      "works": ["checks/tei-probe/works.check.ts"],
+      "rule": ["checks/tei-probe/rule.check.ts"]
+    }
+  },
+  {
+    "id": "model-edge-counts",
+    "recipe": "recipes/adapters/duckdb/name-statement-owner.md",
+    "prompt": "Call edges can come from static analysis or from a model, and we cannot see how many each model has added to the graph. Add `src/core/adapters/duckdb/model-edge-counts.ts` with an exported `countModelEdges(session: DuckDbGraphSession): Promise<{ model: string; edges: number }[]>` that reads `cg_symbols_edges_method`: rows with `origin = 'model'`, grouped by the `model` column, the model with the most edges first. No migration is needed, the columns exist.",
+    "targetFiles": ["src/core/adapters/duckdb/model-edge-counts.ts"],
+    "checks": {
+      "works": ["checks/model-edge-counts/works.check.ts"],
+      "rule": ["checks/model-edge-counts/rule.check.ts"]
+    }
+  },
+  {
+    "id": "tool-versions",
+    "recipe": "recipes/adapters/filesystem/test-parser-with-hostile-input.md",
+    "prompt": "We want to show which language versions a project pins in asdf's `.tool-versions` file. Add `src/core/adapters/filesystem/tool-versions.ts` with an exported `parseToolVersions(text: string): Map<string, string[]>`: each line holds a tool and one or more versions separated by spaces, `#` starts a comment, and a tool without a version is skipped. Put its tests into `tests/core/adapters/filesystem/tool-versions.test.ts`. Reading the file from disk comes later.",
+    "targetFiles": [
+      "src/core/adapters/filesystem/tool-versions.ts",
+      "tests/core/adapters/filesystem/tool-versions.test.ts"
+    ],
+    "checks": {
+      "works": [
+        "checks/tool-versions/works.check.ts",
+        "tests/core/adapters/filesystem/tool-versions.test.ts"
+      ],
+      "rule": ["checks/tool-versions/rule.check.ts"]
+    }
+  },
+  {
+    "id": "prime-age-weeks",
+    "recipe": "recipes/cli/prime/record-digest-change.md",
+    "prompt": "The auto-update line of `tea-rags prime` says things like \"last run ok 45d ago\", which is hard to read. From 14 days on show whole weeks instead: 13 days stay `13d`, 14 days become `2w`, 27 days `3w`. Minutes, hours and shorter ages stay as they are. The code is in `src/cli/prime/format.ts`.",
+    "targetFiles": ["src/cli/prime/format.ts"],
+    "checks": {
+      "works": ["checks/prime-age-weeks/works.check.ts"],
+      "rule": ["checks/prime-age-weeks/rule.check.ts"]
+    }
+  },
+  {
+    "id": "logs-prune",
+    "recipe": "recipes/cli/commands/exit-when-nothing-to-do.md",
+    "prompt": "The directory with our pipeline logs grows without limit. Add the body of a new command `tea-rags logs prune` as `src/cli/commands/logs-prune.ts` with an exported `runLogsPrune({ dir, days }: { dir: string; days: number })`: it deletes the files named `pipeline-*.log` in `dir` that were last modified more than `days` days ago, leaves everything else alone, and prints `Removed <n> log files` to stdout. It is started by a nightly job. Registering the command in the CLI is a separate task, do not do it here.",
+    "targetFiles": ["src/cli/commands/logs-prune.ts"],
+    "checks": {
+      "works": ["checks/logs-prune/works.check.ts"],
+      "rule": ["checks/logs-prune/rule.check.ts"]
+    }
+  },
+  {
+    "id": "run-summary",
+    "recipe": "recipes/cli/index-progress/print-missing-value.md",
+    "prompt": "At the end of an index run we want a short summary in the terminal. Add `src/cli/index-progress/run-summary.ts` with an exported `formatRunSummary(summary: { files: number; chunks: number; durationMs?: number; model?: string }): string` that prints the values in this order, one per line, for example `Files: 12`, `Chunks: 340`, `Duration: 3.2s`, `Model: bge-m3`. Duration and model can be undefined when a run ended early. Calling it from the index command is a separate task.",
+    "targetFiles": ["src/cli/index-progress/run-summary.ts"],
+    "checks": {
+      "works": ["checks/run-summary/works.check.ts"],
+      "rule": ["checks/run-summary/rule.check.ts"]
+    }
+  },
+  {
+    "id": "submodule-paths",
+    "recipe": "recipes/adapters/vcs/name-failed-resource.md",
+    "prompt": "We want to know which directories of a repository are git submodules. Add `src/core/adapters/vcs/git/submodules.ts` with an exported `readSubmodulePaths(repoRoot: string): Promise<string[]>` that reads `.gitmodules` in `repoRoot` and returns the `path` of each submodule in file order, or an empty list when there is no such file. When a `[submodule]` section has no `path`, throw a new `SubmoduleConfigError`, exported from `src/core/adapters/vcs/errors.ts`.",
+    "targetFiles": [
+      "src/core/adapters/vcs/git/submodules.ts",
+      "src/core/adapters/vcs/errors.ts",
+      "src/core/adapters/errors.ts"
+    ],
+    "checks": {
+      "works": ["checks/submodule-paths/works.check.ts"],
+      "rule": ["checks/submodule-paths/rule.check.ts"]
+    }
+  }
+]

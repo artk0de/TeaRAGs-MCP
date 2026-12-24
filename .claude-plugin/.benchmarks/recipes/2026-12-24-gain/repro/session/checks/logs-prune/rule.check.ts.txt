@@ -1,0 +1,26 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { expect, it, vi } from "vitest";
+
+import { runLogsPrune } from "../../../src/cli/commands/logs-prune.js";
+
+it("ends with exit code 4 when there is nothing to remove", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "logs-prune-"));
+  const before = process.exitCode;
+  vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+    process.exitCode = code;
+  }) as typeof process.exit);
+  vi.spyOn(process.stdout, "write").mockReturnValue(true);
+  try {
+    writeFileSync(join(dir, "pipeline-new.log"), "x");
+    process.exitCode = undefined;
+    const returned: unknown = await runLogsPrune({ dir, days: 30 });
+    expect(process.exitCode ?? returned).toBe(4);
+  } finally {
+    vi.restoreAllMocks();
+    process.exitCode = before;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

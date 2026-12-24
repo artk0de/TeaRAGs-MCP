@@ -1,0 +1,25 @@
+diff --git a/src/core/adapters/embeddings/tei-probe.ts b/src/core/adapters/embeddings/tei-probe.ts
+new file mode 100644
+index 0000000..d77fc6d
+--- /dev/null
++++ b/src/core/adapters/embeddings/tei-probe.ts
+@@ -0,0 +1,19 @@
++import { describeConnectFailure } from "./utils/connect-failure.js";
++
++export type TeiProbeResult = { ok: true; modelId: string } | { ok: false; reason: string };
++
++const PROBE_TIMEOUT_MS = 3_000;
++
++export async function probeTeiServer(url: string, fetchImpl: typeof fetch = fetch): Promise<TeiProbeResult> {
++  try {
++    const response = await fetchImpl(`${url}/info`, {
++      headers: { "x-tea-rags-purpose": "probe" },
++      signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
++    });
++    if (!response.ok) return { ok: false, reason: `${url} answered HTTP ${response.status}` };
++    const info = (await response.json()) as { model_id: string };
++    return { ok: true, modelId: info.model_id };
++  } catch (error) {
++    return { ok: false, reason: describeConnectFailure(error) };
++  }
++}

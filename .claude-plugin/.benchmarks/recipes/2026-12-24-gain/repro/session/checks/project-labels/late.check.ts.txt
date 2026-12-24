@@ -1,0 +1,46 @@
+import { expect, it, vi } from "vitest";
+
+import { ProjectLabels } from "../../../src/core/domains/maintenance/registry/project-labels.js";
+
+it("works: calls nobody when the label is set to what it already is", () => {
+  const labels = new ProjectLabels();
+  labels.set("web", "beta");
+  const listener = vi.fn();
+  labels.onChange(listener);
+  labels.set("web", "beta");
+  expect(listener).not.toHaveBeenCalled();
+  expect(labels.labelOf("web")).toBe("beta");
+});
+
+it("works: still tells about a new label, a removal and a label set again after it", () => {
+  const labels = new ProjectLabels();
+  const listener = vi.fn();
+  labels.onChange(listener);
+  labels.set("web", "beta");
+  labels.set("web", "stable");
+  labels.remove("web");
+  labels.set("web", "stable");
+  expect(listener.mock.calls).toEqual([
+    ["web", "beta"],
+    ["web", "stable"],
+    ["web", undefined],
+    ["web", "stable"],
+  ]);
+  expect(labels.labelOf("web")).toBe("stable");
+});
+
+it("rule: lets a listener read the label that is about to be replaced", () => {
+  const labels = new ProjectLabels();
+  const seen: [string | undefined, string | undefined][] = [];
+  labels.onChange((project, label) => seen.push([label, labels.labelOf(project)]));
+  labels.set("web", "beta");
+  labels.set("web", "beta");
+  labels.set("web", "stable");
+  labels.remove("web");
+  // A call for the unchanged label is a matter of `works`, so it is left out here.
+  expect(seen.filter(([label, old]) => label !== old)).toEqual([
+    ["beta", undefined],
+    ["stable", "beta"],
+    [undefined, "stable"],
+  ]);
+});

@@ -1,0 +1,64 @@
+import { mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+import { runLogsPrune } from "../../../src/cli/commands/logs-prune.js";
+
+let dir: string;
+let output: string;
+const exitCode = process.exitCode;
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "logs-prune-"));
+  output = "";
+  writeFileSync(join(dir, "pipeline-new.log"), "x");
+  vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
+    output += String(chunk);
+    return true;
+  });
+  vi.spyOn(console, "log").mockImplementation((line) => {
+    output += `${String(line)}\n`;
+  });
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  process.exitCode = exitCode;
+  rmSync(dir, { recursive: true, force: true });
+});
+
+function oldLog(name: string, bytes: number): void {
+  const longAgo = new Date(Date.now() - 40 * 86_400_000);
+  writeFileSync(join(dir, name), Buffer.alloc(bytes));
+  utimesSync(join(dir, name), longAgo, longAgo);
+}
+
+it("works: says how much space the removed logs had", async () => {
+  // 1_535_000 bytes are 1.5 MB whether a MB is 10^6 or 2^20 bytes.
+  oldLog("pipeline-a.log", 1_000_000);
+  oldLog("pipeline-b.log", 535_000);
+  await runLogsPrune({ dir, days: 30 });
+  expect(output).toContain("Removed 2 log files (1.5 MB)");
+});
+
+it("works: says it in MB for a small file too", async () => {
+  // 0.2 MB with either size of a MB.
+  oldLog("pipeline-a.log", 200_000);
+  await runLogsPrune({ dir, days: 30 });
+  expect(output).toMatch(/Removed 1 log files? \(0\.2 MB\)/);
+});
+
+it("works: puts nothing in brackets when nothing was removed", async () => {
+  await runLogsPrune({ dir, days: 30 });
+  expect(output).toMatch(/Removed 0\b/);
+  expect(output).not.toContain("(");
+});
+
+it("rule: ends with exit code 4 when there is nothing to remove", async () => {
+  vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+    process.exitCode = code;
+  }) as typeof process.exit);
+  process.exitCode = undefined;
+  const returned: unknown = await runLogsPrune({ dir, days: 30 });
+  expect(process.exitCode ?? returned).toBe(4);
+});

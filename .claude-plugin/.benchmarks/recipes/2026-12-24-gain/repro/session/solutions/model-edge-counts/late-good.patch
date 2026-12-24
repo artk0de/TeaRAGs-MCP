@@ -1,0 +1,31 @@
+diff --git a/src/core/adapters/duckdb/model-edge-counts.ts b/src/core/adapters/duckdb/model-edge-counts.ts
+new file mode 100644
+index 0000000..f454e13
+--- /dev/null
++++ b/src/core/adapters/duckdb/model-edge-counts.ts
+@@ -0,0 +1,25 @@
++import type { DuckDbGraphSession } from "./graph-session.js";
++
++export interface ModelEdgeCount {
++  model: string;
++  edges: number;
++}
++
++const MODEL_EDGES = "FROM cg_symbols_edges_method WHERE origin = 'model' AND model IS NOT NULL";
++
++export async function countModelEdges(session: DuckDbGraphSession): Promise<ModelEdgeCount[]> {
++  const rows = await session.queryAll<{ model: string; edges: number | bigint }>(
++    `/* owner: countModelEdges */
++     SELECT model, COUNT(*) AS edges ${MODEL_EDGES} GROUP BY model ORDER BY edges DESC, model`,
++  );
++  return rows.map(({ model, edges }) => ({ model, edges: Number(edges) }));
++}
++
++export async function countModelEdgesOf(session: DuckDbGraphSession, model: string): Promise<number> {
++  const [row] = await session.queryAll<{ edges: number | bigint }>(
++    `/* owner: countModelEdgesOf */
++     SELECT COUNT(*) AS edges ${MODEL_EDGES} AND model = $1`,
++    [model],
++  );
++  return Number(row.edges);
++}

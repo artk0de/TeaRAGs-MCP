@@ -1,0 +1,35 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { afterEach, beforeEach, expect, it } from "vitest";
+
+import { SearchHistory } from "../../../src/core/domains/explore/search-history.js";
+
+let dir: string;
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), "search-history-"));
+});
+afterEach(async () => rm(dir, { recursive: true, force: true }));
+
+it("is empty before the first search", async () => {
+  expect(await new SearchHistory(join(dir, "search-history.json")).list()).toEqual([]);
+});
+
+it("returns the saved searches after a restart, newest last", async () => {
+  const file = join(dir, "search-history.json");
+  const first = { query: "a", collection: "c", at: 1 };
+  const second = { query: "b", collection: "c", at: 2 };
+  const history = new SearchHistory(file);
+  await history.add(first);
+  await history.add(second);
+  expect(await new SearchHistory(file).list()).toEqual([first, second]);
+});
+
+it("keeps the last 200", async () => {
+  const history = new SearchHistory(join(dir, "search-history.json"));
+  for (let at = 0; at < 203; at++) await history.add({ query: "q", collection: "c", at });
+  const entries = await history.list();
+  expect(entries).toHaveLength(200);
+  expect(entries[0].at).toBe(3);
+});

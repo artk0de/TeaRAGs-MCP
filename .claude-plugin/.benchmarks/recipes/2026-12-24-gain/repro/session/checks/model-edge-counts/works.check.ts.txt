@@ -1,0 +1,13 @@
+import { expect, it } from "vitest";
+
+import { countModelEdges } from "../../../src/core/adapters/duckdb/model-edge-counts.js";
+import { withModelEdges } from "./graph-session.js";
+
+it("counts the edges of each model, most first", async () => {
+  await withModelEdges(async (session) => {
+    expect(await countModelEdges(session)).toEqual([
+      { model: "b", edges: 2 },
+      { model: "a", edges: 1 },
+    ]);
+  });
+});
