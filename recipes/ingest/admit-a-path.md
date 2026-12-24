@@ -1,6 +1,6 @@
 ---
 when:
-  - decide whether a file belongs to the index
+  - decide by path or ignore file whether something belongs to the index
   - ignored files appear in the results or in the graph
   - walk the project tree for another purpose than indexing
   - the file watcher reacts to changes in folders excluded by a nested gitignore

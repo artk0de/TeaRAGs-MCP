@@ -2,8 +2,9 @@
 when:
   - decide which method a call inside nested classes or functions belongs to
   - a class appears as a caller next to its own method for the same call
-  - callers of a function are counted twice
-  - a new language walker has to pick the caller when functions are nested
+  - record one more fact found in a function body, such as the type of a
+    variable
+  - collect the calls of a new programming language for the code graph
   - an outer function or class shows all the callees of everything nested inside
     it
 what:

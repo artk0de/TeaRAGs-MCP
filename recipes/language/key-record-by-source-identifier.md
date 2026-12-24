@@ -1,11 +1,10 @@
 ---
 when:
-  - collect values in an object keyed by variable, method or class names from
-    source code
+  - record one more fact per variable, method or class name found in source code
   - indexing crashes with push is not a function on one particular file
-  - merge per-name maps from several extracted files
-  - collect return types per method name into an object that gets serialized
-    later
+  - combine what several source files declare about the same class or method
+    name
+  - collect return types of methods or types of fields for the call graph
   - a file drops out of the graph because it has a method called toString
 what:
   Create such an object with createIdentifierRecord and read it with

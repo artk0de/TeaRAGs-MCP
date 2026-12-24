@@ -2,9 +2,9 @@
 when:
   - a payload field is missing from a class, file or document outline
   - a stored value shows up in search results but not when the symbol is opened
-  - expose a new group of payload values on merged chunks
-  - show the decorators of each member when a symbol lookup prints a class
-    outline
+  - show one more stored value in the outline of a class, a file or a document
+  - store a new group of values with each chunk and show it for a whole class or
+    file too
   - a value on every single chunk hit disappears from the whole file summary
 what:
   Add the field by hand to every payload literal in CodeChunkGrouper and

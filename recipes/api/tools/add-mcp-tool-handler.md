@@ -1,8 +1,8 @@
 ---
 when:
-  - write the handler of a new MCP tool
+  - add a new MCP tool
   - expose an App method to agents as a tool
-  - return data from a tool to the client
+  - change what an existing MCP tool does or answers
   - errors from one tool reach the agent as raw stack traces
   - one tool's answer has no banner and looks unlike the other tools' answers
 what:

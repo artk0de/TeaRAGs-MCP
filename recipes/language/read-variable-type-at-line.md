@@ -5,7 +5,8 @@ when:
     wrong class
   - a block variable leaks its type to code after the block
   - use the declared class of a local variable to pick a call target
-  - calls above a reassignment are linked to the class assigned below them
+  - recognize one more way a local variable gets its type, such as a loop or a
+    pattern
 what:
   Read a variable's type with resolveLocalBindingType and the line of the call;
   never take the first or last entry of localBindings yourself

@@ -1,9 +1,9 @@
 ---
 when:
-  - a test has to write source files or a database to disk
+  - a test has to write files or a database to disk
   - unrelated tests fail when the whole suite runs in parallel
   - check a lint rule or a scanner against sample code
-  - test a custom lint rule against a bad sample file
+  - test code that creates files in the current working directory
   - a scanner test sometimes finds a mystery file under src
 what:
   Write test files into a directory of their own from mkdtemp, or lint text at a

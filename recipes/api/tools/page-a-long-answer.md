@@ -1,6 +1,6 @@
 ---
 when:
-  - return a long list from a tool that has limit and offset
+  - return a list that can grow long from an MCP tool
   - an agent stops reading because the answer says it is complete
   - a tool answer is too large for the client
   - let the agent fetch a list of thousands of rows over several calls

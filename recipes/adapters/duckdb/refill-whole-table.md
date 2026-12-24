@@ -1,7 +1,7 @@
 ---
 when:
   - recompute a whole table of the graph database on every run
-  - clear a table before writing the new content
+  - throw away all graph data of one kind and build it anew
   - the graph database file keeps growing although the row count does not
   - store freshly computed page ranks of all symbols in place of the old ones
   - every reindex leaves the .duckdb file bigger although the code did not

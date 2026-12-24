@@ -4,7 +4,7 @@ when:
   - a note or link a command stored for a project is gone after the next index
     run
   - keep something a command wrote about a project between runs
-  - remember a user description or note on each registered project
+  - add a setting to the declaration of a docs or tests collection of a project
   - a value set from the CLI disappears from the project list after reindexing
 what:
   Add a field written outside the index pipeline to the values

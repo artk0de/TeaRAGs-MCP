@@ -4,7 +4,7 @@ when:
   - thresholds are skewed by files that have many chunks
   - a method metric is graded against imports and constant blocks
   - add low, typical and high stats for a new per-file or per-function number
-  - one huge generated file pulls up the high threshold for the whole project
+  - test functions show a metric as a bare number without low or high label
 what:
   Declare stats.dedupeByFile on a file-level signal and stats.chunkTypeFilter on
   a method-level one, because percentiles run over chunks

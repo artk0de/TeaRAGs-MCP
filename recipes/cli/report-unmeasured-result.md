@@ -1,9 +1,10 @@
 ---
 when:
-  - add a field to the JSON output of a command
+  - report in the output of a command whether its work succeeded or failed
   - a script reads a run as successful although part of it was never checked
   - report the outcome of work that continues in the background
-  - our CI script thinks everything passed although no results were ever checked
+  - let a command skip a part of its work or go on when a service does not
+    answer
   - a section vanishes from the status output and consumers take that as healthy
 what:
   Emit the outcome key in every run and say explicitly that nothing was

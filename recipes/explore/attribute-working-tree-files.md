@@ -2,7 +2,7 @@
 when:
   - serve edited or untracked files in answers from the index
   - the same match is reported once per collection of a project
-  - read the checkout on disk for a project split into several collections
+  - search or list the files on disk instead of what the index has stored
   - a docs-only collection reports changed source files that it does not even
     contain
   - count locally modified files per project part in the index status

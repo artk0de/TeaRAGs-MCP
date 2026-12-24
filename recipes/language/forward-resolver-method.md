@@ -1,11 +1,12 @@
 ---
 when:
-  - implement one more optional method of the call resolver for a language
+  - give one language a call graph ability that other languages already have
   - resolver unit tests pass, but the real index does not change
   - file-level import edges are missing for one language only
   - add an optional capability to a call resolver that the graph pipeline should
     use
-  - indexing behaves as if my new resolver method did not exist
+  - count library calls of one language as external instead of missed, as others
+    do
 what:
   Forward every optional resolver method from the language facade in
   <lang>/index.ts, because the pipeline reads the facade and never the resolver

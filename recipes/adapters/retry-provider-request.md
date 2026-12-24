@@ -1,7 +1,7 @@
 ---
 when:
-  - add a cloud embedding provider that limits the number of requests
-  - send a request to the embedding API again after a 429 answer
+  - add a cloud embedding provider
+  - repeat an embedding request that the API answered with a temporary error
   - indexing stops at the first "too many requests" answer
   - respect the waiting time the embedding API sends back
   - one answer without vectors is not asked for a second time

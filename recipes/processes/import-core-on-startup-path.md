@@ -1,9 +1,9 @@
 ---
 when:
   - use a core class from a hook or a command that must start fast
-  - a session start hook became slow after a new import
-  - bootstrap needs something from the inside of the core API
-  - call one function from core in a tiny script run on each prompt
+  - the session start hook takes longer than it did in the last version
+  - add a worker process or an update check that uses a part of the core
+  - print one more fact about the project at session start or on each prompt
   - a short CLI command takes seconds just to load modules
 what:
   Import it through a narrow entry point in src/core/api/entry-points/, never

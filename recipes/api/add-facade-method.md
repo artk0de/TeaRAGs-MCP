@@ -1,10 +1,11 @@
 ---
 when:
   - add an operation to the search or index API of the core
-  - a facade method grows past a few lines
-  - decide where the logic behind a new App method goes
-  - expose a hotspot summary by directory from the core API
-  - explore-facade.ts keeps growing private async steps with every new feature
+  - an existing search or index operation of the core API gets more behaviour
+  - the rules of a search or index operation of the core API change or a bug in
+    it is fixed
+  - a new facade is created in the core API
+  - a facade of the core API is split or restructured inside
 what:
   Let the ExploreFacade or IngestFacade method validate and delegate; put the
   pipeline into an Ops class and the search or aggregation into a strategy or

@@ -1,7 +1,7 @@
 ---
 when:
   - send more chunks into the running indexing pipeline
-  - write many points during indexing without one request per point
+  - store many new chunks during indexing without one request for each
   - part of the files is missing from the index though the run succeeded
   - a slow embedding server makes the index lose data
   - change how a file's chunks are handed over for embedding

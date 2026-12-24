@@ -1,10 +1,10 @@
 ---
 when:
   - split the body of a class or a test block into chunks in a special way
-  - lines of a class are in no search chunk at all
+  - fields between two methods cannot be found by search in one language only
   - a comment above a method is lost or repeated in two chunks
-  - a chunking step never runs although it is registered
-  - group the declarations of a model or component into one chunk each
+  - the special chunking of a class or test block has no effect for one language
+  - keep comments, decorators or annotations together with the method below them
 what:
   Write bodyChunks and set skipChildren only in the hook that owns the whole
   container, give every row of it to a chunk because no remainder follows, and

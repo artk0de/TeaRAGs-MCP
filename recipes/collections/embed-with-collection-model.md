@@ -1,6 +1,7 @@
 ---
 when:
-  - choose which embedding service an operation on a project's index should use
+  - compute embeddings for text that is stored in or compared with a project's
+    index
   - search in one project works and in another returns nonsense or a model
     mismatch
   - check whether the embedding service of a project is alive

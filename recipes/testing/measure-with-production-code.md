@@ -2,7 +2,7 @@
 when:
   - write a script that measures or replays what the indexer does
   - an offline measurement disagrees with a real index run
-  - a benchmark needs the same pipeline as the product
+  - compare two variants of a product step offline, without a full index run
   - write a benchmark script for the chunking or call resolution step
   - the script reports a higher resolution rate than a real index does
 what:

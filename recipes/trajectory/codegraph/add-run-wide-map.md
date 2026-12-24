@@ -2,7 +2,7 @@
 when:
   - resolution needs a fact declared in another file of the project
   - calls in the edited file itself resolve wrong after a small incremental run
-  - pass a new kind of extracted data from the first pass to the resolvers
+  - a call is linked to a class of the same name written in another language
   - a language resolver needs every declaration of one kind from the whole
     project
   - full index links calls right, incremental update loses facts from files not

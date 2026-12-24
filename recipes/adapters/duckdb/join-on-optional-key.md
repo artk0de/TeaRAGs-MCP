@@ -1,8 +1,8 @@
 ---
 when:
   - join two graph tables only for some rows of the left one
-  - a query over the graph takes seconds although both tables are moderate
-  - add one more condition to a LEFT JOIN
+  - a graph query became slow once it attached optional details to its rows
+  - look up a second graph table only for rows that lack a value of their own
   - attach target details to graph rows of one kind only, keeping the others
   - the plan of a graph outer join shows a nested loop on a large repository
 what:

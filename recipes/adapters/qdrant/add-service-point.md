@@ -2,7 +2,7 @@
 when:
   - keep some metadata of a collection inside the collection itself
   - store a marker point that is not a chunk of code
-  - choose the vector for a stored record that nobody should find by search
+  - store a record about the whole index next to its chunks
   - a new metadata record shows up as a search hit with no content
   - writing an internal record is refused because its vector has a wrong size
 what:

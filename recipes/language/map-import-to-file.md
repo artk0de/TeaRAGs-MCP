@@ -5,7 +5,8 @@ when:
   - a package import is taken for a project file or the other way round
   - support path aliases or package imports so file dependencies point to the
     right source
-  - a library import named like a local folder creates a bogus file dependency
+  - an import with a file extension or an alias has no dependency on the file it
+    names
 what:
   Answer through the language's ImportFileMapper with project, external or
   unknown, and check files in the symbol table instead of on disk

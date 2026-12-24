@@ -5,8 +5,8 @@ when:
   - names of one framework affect projects that do not use it
   - teach the code graph the methods that a concern or decorator of a library
     defines
-  - calls like perform_async count as unresolved because we know nothing about
-    that library
+  - add missing methods or macros of a library that the code graph already
+    supports
 what:
   Describe the framework as data in one vocabulary module gated by activatedBy
   and register it in the language's list; never add its names to a condition in

@@ -3,7 +3,7 @@ when:
   - change the text of a skill, a rule or a hook script of a plugin
   - an edit to a skill disappears after the next build or release
   - ship new guidance to the agents that use the plugin
-  - reword a skill that is shipped to users of the coding agent
+  - add, rename or remove a skill, a rule or a hook of a plugin
   - users with auto-update never receive the corrected rule file
 what:
   Edit under plugins/<name>/ and raise the version in its

@@ -4,7 +4,8 @@ when:
   - half of a long method comes back without its class or its signature
   - split long content into several chunks
   - a huge function or switch statement gets truncated when it is embedded
-  - make sure a whole object emitted by a chunking hook fits the model
+  - put a whole object or several small declarations into one chunk that still
+    fits the embedding model
 what:
   Leave the cut to AstSymbolSplitter or enforceMaxChunkSize and size hook output
   with bodyChunkContentBudget, never compare with maxChunkSize or number the

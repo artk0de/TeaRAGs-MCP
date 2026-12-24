@@ -1,8 +1,9 @@
 ---
 when:
   - read or write points of a vector collection from a domain class
-  - give a class access to the vector database
-  - pass the database client into a new collaborator
+  - add a search, a report or an indexing step that reads or writes stored
+    chunks
+  - an existing class needs one more operation of the vector database
   - a unit test builds a huge fake database client to call one method
   - mocking the vector database for a small class takes dozens of stubbed
     methods

@@ -2,9 +2,9 @@
 when:
   - attribute a commit to the functions it touched
   - a method nobody edited shows commits of its neighbour
-  - map diff hunks to line ranges
+  - tell which functions the uncommitted edits of a file touched
   - work out which functions a given commit modified from its patch
-  - short methods next to a frequently edited one inherit its churn
+  - after a file is renamed every function in it gets the commit of the rename
 what:
   Diff with context 0 and test overlap with changedRowsInRange, never use the
   hunk span of a default diff

@@ -4,7 +4,7 @@ when:
   - a performance test fails only when the machine is busy
   - assert how long an operation waited
   - add a regression test proving inserts are now batched
-  - a test on elapsed seconds goes red on loaded CI runners
+  - a test of parallel steps hangs when they finish in another order
 what:
   Assert a count of calls or an injected clock and keep throughput numbers in
   benchmarks/, never compare elapsed wall time in the test suite

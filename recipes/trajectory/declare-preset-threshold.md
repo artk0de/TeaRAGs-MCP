@@ -3,7 +3,8 @@ when:
   - add a named filter such as risky or legacy code
   - a filter cuts at the same hard-coded number in every project
   - restrict search to the top quarter of files by some metric
-  - add a ready-made filter for heavily churned code that adapts to each project
+  - change which files an existing ready-made filter such as legacy or risky
+    code lets through
   - my new filter preset matches nothing on small projects and everything on
     large ones
 what:

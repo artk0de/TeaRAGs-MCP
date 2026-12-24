@@ -4,7 +4,7 @@ when:
   - decide whether a new graph table needs an index
   - old rows survive a delete that should have matched them
   - incremental graph writes got much slower after an index was added for reads
-  - lookup of graph edges by target name feels slow, thinking of another index
+  - drop or rebuild an index of the graph database
 what:
   Do not add a secondary index to a graph table that is rewritten by file unless
   a measurement on a large project pays for it; prefer one set-based query over

@@ -1,10 +1,10 @@
 ---
 when:
   - cache the result of a slow async computation
-  - many parallel callers need the same data at the first use
+  - many parallel callers need the same slow result or the same service started
   - memory grows because the same heavy command runs several times at once
   - keep concurrent tool calls from recomputing the same project-wide list
-  - ten parallel requests each trigger the same slow discovery at startup
+  - a failed or outdated result is served from memory until the server restarts
 what:
   Store the promise before the first await, drop it when it rejects, and key it
   by what makes it stale; never store only the finished value

@@ -4,9 +4,9 @@ when:
   - support methods of a new programming language
   - a method shows up under two different identifiers in search and in the call
     graph
-  - decide whether a member is static when building its symbol name
-  - find_symbol shows Foo.bar while the call graph has Foo#bar for the same
-    method
+  - treat one more form of declaration as a static method, such as a companion
+    object member
+  - a static method is listed as Foo#bar, as if it were an instance method
 what:
   Decide instance or class level with classifyMethod from
   primitives/ids/symbolid; the chunker and the walker both read it

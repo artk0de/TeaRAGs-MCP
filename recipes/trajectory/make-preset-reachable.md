@@ -3,8 +3,9 @@ when:
   - add a named ranking for search results
   - a new ranking returns the same order as plain similarity
   - offer an existing ranking in one more search tool
-  - add a new rerank mode that agents can pick for code review
-  - results with my preset are ordered exactly like plain search, with no error
+  - change what an existing ranking weighs, for example add churn to it
+  - a ranking starts to return tests or other code it used to leave out once the
+    call graph is switched on
 what:
   List "semantic_search" in the preset's tools and use exact derived signal
   names as weight keys; a miss on either ranks by similarity without an error

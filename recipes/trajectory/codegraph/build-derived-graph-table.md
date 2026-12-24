@@ -3,7 +3,8 @@ when:
   - compute an extra table from the finished code graph, such as pairs of files
     changed together
   - the enrichment worker runs out of memory at the end of a run
-  - add data that lives only in the graph database and not on search points
+  - indexing an unchanged project still spends time recomputing which files are
+    related
   - precompute which tests or files relate to each other once the graph is ready
   - memory peaks at the end of indexing when extra statistics run over
     everything

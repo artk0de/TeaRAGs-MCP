@@ -1,10 +1,11 @@
 ---
 when:
   - add a metric that is a percentage or a share of commits
-  - a rate computed from two or three observations ranks too high
+  - a rate computed from two or three observations ranks too high or is labelled
+    critical
   - make a statistical value less trusted when there is little data behind it
-  - add a percentage-of-commits metric that should not be trusted on tiny
-    samples
+  - add an average, a spread or another statistic computed from few or many
+    observations
   - a file with one commit, a fix, ranks as the buggiest in the repo
 what:
   Declare stats.confidence on the payload signal descriptor; do not write a

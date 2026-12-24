@@ -4,8 +4,8 @@ when:
   - after a second pass the numbers of the first pass are gone from the points
   - write results for a whole file onto every chunk of that file
   - save a new per-function metric from a provider onto existing points
-  - file-level git numbers disappeared from points when chunk-level ones were
-    saved
+  - some chunks stay without signals after a failed write, yet the run reports
+    success
 what:
   Write bare inner keys under a scoped `key` of `<provider>.<level>` through
   batchSetPayloadWithRetry and handle its `false`, never as a write at the

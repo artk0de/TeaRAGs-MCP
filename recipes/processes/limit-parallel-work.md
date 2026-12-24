@@ -2,9 +2,9 @@
 when:
   - run many async operations without starting all of them at once
   - cap how many requests are in flight
-  - process a long list in parallel with an upper bound
-  - fetch hundreds of items but only a handful at once
-  - Promise.all over thousands of files fails with EMFILE, too many open files
+  - speed up a task that handles hundreds of files or requests one after another
+  - one call on a long list starts so many processes that the machine hangs
+  - a run over thousands of files fails with EMFILE, too many open files
 what:
   Bound concurrency with Semaphore from primitives/concurrency, never a
   hand-written queue or counter

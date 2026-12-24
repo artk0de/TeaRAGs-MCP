@@ -1,11 +1,12 @@
 ---
 when:
-  - group or join call edges per method
+  - compute or store a value for each function, method or class, such as its
+    number of callers
   - two functions with the same name in different files show the same fan-in
   - a small main function ranks among the most connected ones
   - query the most called functions from the call graph with SQL
-  - every script's main function reports hundreds of callers, though there are
-    many mains
+  - asking for the callers of a method mixes in callers of other methods with
+    the same name
 what:
   Identify a method by file and symbol id together, with fileScopedSymbolKey in
   code and rel_path plus symbol_id in SQL, never by the symbol id alone

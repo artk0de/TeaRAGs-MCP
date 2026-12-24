@@ -1,6 +1,6 @@
 ---
 when:
-  - count or scroll points right after updating their payload
+  - read signals back in the same enrichment run that has just stored them
   - a run ends as degraded although every point turns out to be stamped a minute
     later
   - decide the final status of a run from what the database holds

@@ -1,8 +1,9 @@
 ---
 when:
   - add a shortcut to the incremental run when there is little to do
-  - deleted files still show up in results that cover the whole project
-  - return from a reindex before the enrichment run starts
+  - after a run that only removed files, they still show up in project-wide
+    results
+  - give a run in which files were only deleted a faster path
   - skip the rest of indexing when nothing has changed since last time
   - status stays indexing forever after a run that had nothing to do
 what:

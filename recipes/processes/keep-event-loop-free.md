@@ -1,9 +1,9 @@
 ---
 when:
-  - compute something over all points or all files in one synchronous pass
+  - compute something over all points or all files of a large project
   - a request fails with a reset connection right after a heavy calculation
   - a timeout fires although the server had answered in time
-  - add a long loop over a large project to the indexing process
+  - add a calculation that keeps the CPU busy for seconds to indexing or search
   - health checks fail only while one CPU core is fully busy
 what:
   Break a synchronous pass that can take seconds into groups with a setImmediate

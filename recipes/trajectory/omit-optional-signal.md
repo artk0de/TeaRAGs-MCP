@@ -1,10 +1,11 @@
 ---
 when:
-  - leave a value out of a signal overlay because there is no data for it
+  - show no value instead of zero for files where there was nothing to measure
   - an old number stays on a chunk after signals were recomputed
-  - make a field of the per-file or per-chunk signals optional
+  - add a per-file or per-function metric that some files have no data for
   - a file with no commits is reported as healthy or brand new
-  - compute a ratio or average for chunks with too few commits to measure
+  - compute a rate or an age for files and chunks that may have no commits at
+    all
 what:
   Leave a value that was not measured out of the overlay and list its key in the
   provider's optionalOverlayKeys so that a rewrite deletes the old one; never

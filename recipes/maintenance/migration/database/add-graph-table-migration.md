@@ -3,7 +3,7 @@ when:
   - add a table or a column to the code graph database
   - a new SQL migration passes in tests and does nothing in production
   - write a schema change for DuckDB
-  - create a new table in DuckDB for data the call graph collects
+  - convert or clean up rows already stored in the code graph database
   - '"table does not exist" in production although tests see the new table'
 what:
   Write the migration as a .ts string, register it in DATABASE_MIGRATIONS and

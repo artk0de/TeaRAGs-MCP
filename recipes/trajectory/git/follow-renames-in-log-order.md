@@ -4,7 +4,8 @@ when:
   - a file moved to another directory shows a single commit
   - add up lines changed per file from the git log
   - compute commit count or first author per file across moves
-  - after moving a folder all its files look brand new, one commit each
+  - a new file at a path used before shows the history of the file that moved
+    away
 what:
   Query through sliceCommitsFollowingRenames and fold with resolveHeadPaths or
   aggregateFileChurnFollowingRenames, never key commits by the path they

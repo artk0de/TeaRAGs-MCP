@@ -1,6 +1,6 @@
 ---
 when:
-  - add a counter, a map or a timer to the enrichment phase
+  - remember something from one step of an enrichment run to a later one
   - the duration or the count of a run includes numbers of earlier runs
   - two index runs overlap and one reports the other's results
   - collect or count something during enrichment and print it when the run ends

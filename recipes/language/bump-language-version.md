@@ -1,12 +1,13 @@
 ---
 when:
-  - finish a change to a walker, a resolver or a chunking hook
-  - the version pin test is red after editing only a comment in a language
-    directory
-  - existing users should be told to reindex after a parser change
-  - improve how a language splits classes or links calls, so existing users get
-    it
-  - a resolver fix is merged but existing indexes still show the old edges
+  - the parsing, chunking or call resolution of a language gets more behaviour
+  - code or comments of a language are edited, moved or renamed with the same
+    output
+  - support for a new programming language is added
+  - a step of a language's walker, call resolver or chunking hooks is removed or
+    reordered
+  - a bug in how a language is parsed, chunked or linked in the code graph is
+    fixed
 what:
   Bump the version axis whose output moved, chunking or walker, then run npm run
   pin:lang-versions in the same commit; for identical output only re-pin and say
@@ -14,6 +15,12 @@ what:
 tags: [language, versioning, index_drift]
 paths:
   - "src/core/domains/language/**"
+  - "src/core/domains/ingest/pipeline/chunker/**"
+  - "src/core/domains/trajectory/codegraph/hierarchy-view/**"
+  - "src/core/domains/trajectory/codegraph/inherited-member-definer.ts"
+  - "src/core/domains/trajectory/codegraph/symbols/{resolution-runner,import-channels,inheritance-edges,self-dispatch-discovery}.ts"
+  - "src/core/primitives/ids/symbolid/**"
+  - "src/core/adapters/tree-sitter/materialize.ts"
 ---
 
 # The version of a language's output

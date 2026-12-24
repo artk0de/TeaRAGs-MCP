@@ -1,12 +1,11 @@
 ---
 when:
-  - open the graph database of a project
+  - read, write or delete the data stored for a project's index
   - the graph is empty although indexing has just succeeded
-  - pass a collection name on to storage or to a worker
+  - add a step to indexing that stores data for the index being built
   - graph queries return nothing after a forced reindex although search still
     works
-  - a function takes a collection name and writes to the old version during a
-    rebuild
+  - data computed during a full reindex ends up in the old version of the index
 what:
   Resolve the alias once with resolvePhysicalCollection and pass the
   PhysicalCollectionName on; never cast a string to it or hand the alias to

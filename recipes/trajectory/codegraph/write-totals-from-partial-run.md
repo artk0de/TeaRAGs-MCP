@@ -4,7 +4,7 @@ when:
   - numbers for a language collapse after indexing one changed file
   - remove stored rows for files that the current run did not mention
   - store project-wide counts or shares per language after each indexing run
-  - resolve rate for a language fell to zero after updating one markdown file
+  - recomputing a few files wipes the stored data of all the other files
 what:
   Replace project-wide numbers or delete by absence only when the run states
   that it covered everything; otherwise store per file and add up when reading

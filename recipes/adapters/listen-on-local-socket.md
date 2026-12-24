@@ -1,9 +1,9 @@
 ---
 when:
-  - start a background process that other processes talk to on this machine
+  - add a daemon of our own that several programs on this machine share
   - choose where a daemon puts its socket
   - listen fails with EINVAL when the home directory path is long
-  - let a new helper process accept requests from local programs without TCP
+  - connect one more program to a daemon of ours that is already running
   - the background daemon never starts under a deeply nested data directory
 what:
   Derive the socket path with boundedUnixSocketPath and create its directory

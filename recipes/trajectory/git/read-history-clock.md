@@ -2,7 +2,7 @@
 when:
   - compute a date window for reading commits
   - an index of an old snapshot reports everything as dormant
-  - pass the current time into scoring or commit statistics
+  - count the days up to now in a score, a filter or a commit statistic
   - count commits of the last thirty or ninety days in a git reader
   - on an old benchmark checkout nothing counts as changed in the last month
 what:

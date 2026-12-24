@@ -2,11 +2,11 @@
 when:
   - a new graph database method must work when the database lives in another
     process
-  - extend the storage client interface with one more read or write
+  - read or save something in the graph database that it has no query for yet
   - an index run fails with "unknown daemon op"
   - let other processes ask the graph process for a new list of symbols
-  - a new graph query passes tests in process, but indexing says unknown
-    operation
+  - a new graph query works in tests, but the running daemon returns an empty
+    result
 what:
   Add the operation to DAEMON_OPS, its params, its command and its store proxy
   together, and keep it required unless an older daemon without it still leaves

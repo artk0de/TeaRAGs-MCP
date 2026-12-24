@@ -5,7 +5,8 @@ when:
   - the resolve rate went up but some edges that used to be right are gone
   - handle calls through destructured imports or factory return values without
     breaking working ones
-  - my new resolver heuristic raised the success percentage, can I merge it
+  - a call goes to a method of the same file instead of the imported function of
+    that name
 what:
   Add a resolution strategy that answers only where the chain was silent or
   wrong, choose its position on purpose, and judge it by the edges lost, never

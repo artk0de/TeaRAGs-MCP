@@ -1,10 +1,9 @@
 ---
 when:
   - index files again although their content did not change
-  - a rule outside the file decides how it is chunked, and that rule moved
+  - after a project setting changed, files nobody edited keep their old chunks
   - repair files whose chunks are missing
-  - force previously failed files through indexing again although nobody touched
-    them
+  - rebuild the chunks of selected files or folders only, edited or not
   - a file whose chunks got lost never comes back because its hash matches
 what:
   Mark the paths stale with ParallelFileSynchronizer#invalidateEntries before

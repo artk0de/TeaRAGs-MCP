@@ -1,6 +1,7 @@
 ---
 when:
-  - change how commit counts, authors or churn are computed
+  - change how commit counts, authors, churn or any other stored git metric is
+    computed
   - fix a wrong value in the stored commit statistics
   - existing indexes keep old numbers after a metric was corrected
   - fix how merges or bug-fix commits are detected, for existing users too

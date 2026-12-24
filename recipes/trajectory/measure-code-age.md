@@ -4,7 +4,8 @@ when:
   - code untouched for months is reported as recent
   - show how many days ago a file was last committed
   - add a signal or report that favours long untouched legacy code
-  - a file not edited for a year still says it is days old
+  - a search limited to code changed this week returns files untouched for
+    months
 what:
   Derive age from lastModifiedAt at query time with the age-derivation helpers
   and the request's clock (ctx.now or nowSec), never read the stored ageDays

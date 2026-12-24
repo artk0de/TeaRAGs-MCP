@@ -1,6 +1,6 @@
 ---
 when:
-  - send graph work to a worker outside the normal run
+  - rebuild or repair call graph data outside a normal index run
   - the worker reports that no daemon is available for the collection
   - add a repair or recovery pass before the run begins
   - add a maintenance command that parses files in workers and writes graph data

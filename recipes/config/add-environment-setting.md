@@ -5,7 +5,8 @@ when:
   - rename an environment key and keep the old spelling working
   - make a hardcoded limit such as the parser process count configurable through
     env
-  - a new variable works on the first index but later runs forget it
+  - changing an environment variable asks for a reindex that is not needed or
+    never asks for one that is
 what:
   Declare the key in the REGISTRY_ENV_GROUP_TABLE of registry-env-groups.ts with
   its consequence, then read it in config/parse.ts and emit it in

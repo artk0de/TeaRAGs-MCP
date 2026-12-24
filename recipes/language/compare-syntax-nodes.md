@@ -1,11 +1,13 @@
 ---
 when:
-  - check whether a child node is the one already found through a field
-  - skip a certain node while walking its parent's children
+  - handle a syntax node by its role in the parent, such as receiver, condition
+    or body
+  - collect the uses of a name from source code without counting its own
+    declaration
   - an extraction test fails once in many runs with no code change
-  - skip syntax nodes already visited while traversing or climbing the parse
-    tree
-  - a check for whether this child is the function body is never true
+  - tell the parts of one statement apart, such as the assigned name from the
+    value
+  - a declared name turns up among the used ones although it should be left out
 what:
   Compare syntax nodes with isSameAstNode; never with ===, includes or a Set of
   nodes

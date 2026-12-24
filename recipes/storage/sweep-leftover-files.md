@@ -3,7 +3,7 @@ when:
   - clean a directory of temporary files at startup
   - remove what a crashed run left on disk
   - files of a running job disappear when a second process starts
-  - delete temporary spill files that crashed runs piled up
+  - write temporary files that a crash may leave behind in a shared directory
   - a second indexer deletes the temp data of the one already running
 what:
   Delete a leftover only after its recorded owner process is dead; never empty a

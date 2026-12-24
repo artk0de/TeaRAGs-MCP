@@ -2,7 +2,8 @@
 when:
   - a signal in the results shows a bare number and no word next to it
   - test files get a severity label computed from production code
-  - pick percentile bands for a language with few chunks
+  - change which word, such as low or extreme, a metric value in the results
+    gets
   - label metric values for a language that has very few files in the project
   - a config file is marked extreme churn by thresholds taken from source code
 what:

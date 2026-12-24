@@ -2,8 +2,8 @@
 when:
   - work out which index belongs to a directory the caller passed
   - a project that was moved or opened through a symlink looks unindexed
-  - derive the collection name from a project path
-  - after moving the project folder it is reported as not indexed
+  - let an existing operation accept a project folder instead of a project name
+  - indexing a project after its folder was moved starts again from zero
   - a new command takes a directory argument and must find the index for it
 what:
   Resolve the path through the registry with resolveCollection or an injected

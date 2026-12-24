@@ -1,10 +1,12 @@
 ---
 when:
-  - loop over all registered projects and match them by path or repository
+  - go through all registered projects to list, count, compare or match them
   - a project with separate collections for docs or tests shows up twice
   - find sibling checkouts of the same repository in the registry
-  - a loop over all projects picks a project's docs part instead of the project
-  - wipe a project together with all the parts it was carved into
+  - a command run for a project works on its docs collection instead of the
+    project
+  - clear, copy or delete a project together with all the parts it was carved
+    into
 what:
   Drop sub-collection children with isChildEntry in a loop over all registry
   entries and collect the children of one project with childEntriesOf; never

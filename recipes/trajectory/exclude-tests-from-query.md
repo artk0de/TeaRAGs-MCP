@@ -2,7 +2,7 @@
 when:
   - keep test code out of search results or rankings
   - fixtures and test helpers rank as production code
-  - decide from a stored chunk whether it is a test
+  - tell test code from production code in search results or a report
   - hide specs from a report of dead or most changed code
   - a condition keeping only non-test code now returns an empty page
 what:

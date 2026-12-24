@@ -2,8 +2,9 @@
 when:
   - give every snapshot or cache file already on disk a field it lacks
   - rename or drop a payload key of existing points
-  - change the shape of a snapshot, a cache file or a table
-  - rename a field in what we save with each indexed chunk
+  - change the shape of a snapshot, a cache file, a table or the vector
+    collection
+  - a renamed value is empty in projects indexed before the release
   - after upgrading, people's old indexes break unless rebuilt from scratch
 what:
   Ship a migration in the matching pipeline together with a change of the stored

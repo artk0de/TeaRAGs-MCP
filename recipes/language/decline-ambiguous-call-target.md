@@ -2,8 +2,7 @@
 when:
   - a method call on a variable of unknown type has to point somewhere
   - a call on a library object is linked to an unrelated class of the project
-  - only one method in the whole project has this name, is that enough to link
-    the call
+  - link method calls on objects for a new programming language
   - improve call resolution recall for obj.save() when the type of obj is
     unknown
   - callers of our get or save method include hundreds of plain library calls

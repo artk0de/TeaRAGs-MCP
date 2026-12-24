@@ -3,8 +3,8 @@ when:
   - receive JSON messages over a socket, one per line
   - split the output of another process into lines
   - non-English text arrives broken from a background process
-  - handle newline-delimited replies of a child process, some of them very large
-  - Cyrillic identifiers sometimes come through the daemon as question marks
+  - read text that another process sends through a socket or pipe while it runs
+  - a very large answer of a background process takes many seconds to read
 what:
   Decode a byte stream with one StringDecoder per connection and scan each chunk
   once, as DaemonFrameDecoder does; never call toString() on a single chunk

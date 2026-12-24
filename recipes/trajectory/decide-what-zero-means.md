@@ -1,8 +1,9 @@
 ---
 when:
-  - percentiles of a rate ignore everything that measured zero
+  - a file at the worst possible value of a rate is still labelled healthy
   - every band of a signal collapses onto the same threshold
-  - most units hold one extreme value that says what they are, not how much
+  - add low, typical and high labels to a number that is zero or at its maximum
+    for many files
   - add a per-chunk count that is zero for most of the code
   - lowest band of a rate starts well above zero, as if clean files never
     existed

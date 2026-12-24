@@ -1,8 +1,8 @@
 ---
 when:
-  - add a parameter to an existing MCP tool
+  - add a parameter to a new or existing MCP tool
   - agents pass a filter and the answer ignores it
-  - write the description of a tool argument
+  - change the description, default or limit of a tool argument
   - let callers of semantic search narrow results by a new optional argument
   - results come back identical with or without an argument the tool promises
 what:

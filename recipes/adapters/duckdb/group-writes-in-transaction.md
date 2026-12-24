@@ -1,7 +1,7 @@
 ---
 when:
   - several statements must land in the graph database together or not at all
-  - change two graph tables in one store method
+  - add a new write to the graph database
   - run a schema or maintenance statement while other clients write
   - random transaction already open errors when two graph stores write at once
   - a graph write hangs with no error when one save calls another midway

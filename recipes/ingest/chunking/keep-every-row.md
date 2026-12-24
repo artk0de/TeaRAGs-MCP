@@ -1,10 +1,10 @@
 ---
 when:
-  - drop a chunk because it is too small to be useful
+  - drop or merge chunks that are too small to be useful
   - text search finds a line that semantic search never returns
-  - change which rows the chunking engine leaves for the rest of a class or file
+  - change which lines of a class or file end up in which chunk
   - comments and constants between two functions cannot be found by any search
-  - stop emitting tiny two-line pieces as separate chunks
+  - give constants, fields or another kind of code chunks of their own
 what:
   Give every non-blank row exactly one owning chunk and hand rows no child takes
   to the remainder planner; a fragment under the size floor merges, it is not
