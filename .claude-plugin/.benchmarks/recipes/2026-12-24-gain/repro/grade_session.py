@@ -74,7 +74,9 @@ def figures(stream):
             now["contextStart"] = now["contextStart"] or context
             now["contextEnd"] = context
         if x.get("type") == "result":
-            now["output"] += (x.get("usage") or {}).get("output_tokens") or 0
+            told = x.get("usage") or {}
+            # Qwen Code reports the output of the session so far, Claude Code that of the turn.
+            now["output"] += (told.get("output_tokens") or 0) - (sum(s["output"] for s in steps[:-1]) if "total_tokens" in told else 0)
         for c in message.get("content") if isinstance(message.get("content"), list) else []:
             if c.get("type") == "tool_use":
                 name = c["input"].get("name", "") if c["name"] == "tool_call" else c["name"]

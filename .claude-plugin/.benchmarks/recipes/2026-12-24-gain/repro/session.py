@@ -114,7 +114,7 @@ class SessionCell:
         index = {"GIT_INDEX_FILE": str(self.dir / "snapshot.index")}
         self.git("read-tree", self.base, **index)
         self.git("add", "-A", "--", ":/", ":(top,exclude)node_modules", **index)
-        return self.git("diff", "--cached", self.base, **index)
+        return self.git("diff", "--binary", "--cached", self.base, **index)
 
 
 def turns_of(tasks):
