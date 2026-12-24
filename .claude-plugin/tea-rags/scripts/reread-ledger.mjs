@@ -68,6 +68,8 @@
 // O(1) lookup, ≤ 16 merged ranges per file, ≤ 512 tracked files per session. An
 // entry remembers the file's mtime + size; a file changed since is never noted.
 //
+// `--source-looks <cwd>` answers search-drift.sh instead of a hook event: what one shell command looks at.
+//
 // Fail open, always: unparsable input, no session id, unwritable state — exit 0,
 // no output.
 import { execFileSync } from "node:child_process";
@@ -91,7 +93,7 @@ const MAX_NAMED_IDS = 8;
 // find_symbol returns a file of at most this many lines as full text (mirrors FULL_TEXT_MAX_LINES in
 // src/core/contracts/types/symbol-batch.ts): a whole-file nudge for such a file gains nothing.
 const FULL_TEXT_MAX_LINES = 150;
-// search-drift.sh thresholds: a streak of 3 concept searches, one deny per 120 s. Reads never count.
+// search-drift.sh thresholds: a streak of 3 looks (`sourceLooks`), one deny per 120 s.
 const DRIFT_SEARCH_STREAK = 3;
 const DRIFT_COOLDOWN_SEC = 120;
 const DRIFT_JUST_DENIED_SEC = 5;
@@ -1203,31 +1205,136 @@ function ledgerLines(input, { stateDir, harness, lineCount, indexedLookup, outli
   return lines;
 }
 
+const TEXT_SEARCHES = new Set(["grep", "egrep", "fgrep", "rg", "ag", "ack"]);
+/** Search options whose value is the next word. */
+const SEARCH_VALUE_OPTION = /^(-[ABCmdDtTfM]|--(after-context|before-context|context|max-count|type|type-not|file))$/;
+const SCOPE_OPTION = /^(--include|--glob|--iglob|-g)$/;
+
+/** The command without heredoc bodies: their lines are data, not commands. */
+function withoutHeredocBodies(command) {
+  return command.replace(/<<-?[ \t]*(['"]?)(\w+)\1([^\n]*)\n(?:[\s\S]*?\n)?[ \t]*\2(?=[ \t]*(?:\n|$))/g, "$3");
+}
+
+/** Pattern, operands and file globs of a text search `words` runs; null when it runs none. */
+function textSearch(words) {
+  let name = baseName(words[0].word);
+  let i = 1;
+  if (name === "git" && words[1]?.word === "grep") {
+    name = "git grep";
+    i = 2;
+  } else if (!TEXT_SEARCHES.has(name)) return null;
+  const search = {
+    patterns: [],
+    operands: [],
+    globs: [],
+    fixed: name === "fgrep",
+    recursive: !/^[ef]?grep$/.test(name),
+  };
+  let explicitPattern = false;
+  let optionsEnded = false;
+  for (; i < words.length; i++) {
+    const { word } = words[i];
+    const scope = /^(?:--include|--glob|--iglob)=(.+)$/.exec(word);
+    if (optionsEnded || !word.startsWith("-") || word === "-") search.operands.push(words[i]);
+    else if (word === "--") optionsEnded = true;
+    else if (word === "--fixed-strings") search.fixed = true;
+    else if (word === "--recursive") search.recursive = true;
+    else if (scope) search.globs.push(scope[1]);
+    else if (SCOPE_OPTION.test(word)) search.globs.push(words[++i]?.word ?? "");
+    else if (word.startsWith("--regexp=")) {
+      explicitPattern = true;
+      search.patterns.push(word.slice("--regexp=".length));
+    } else if (word === "--regexp" || /^-[A-Za-z]*e$/.test(word)) {
+      explicitPattern = true;
+      search.patterns.push(words[++i]?.word ?? "");
+      if (/[rR]/.test(word) && word !== "--regexp") search.recursive = true;
+      if (word !== "--regexp" && word.includes("F")) search.fixed = true;
+    } else if (SEARCH_VALUE_OPTION.test(word)) i++;
+    else if (/^-[A-Za-z]/.test(word)) {
+      if (word.includes("F")) search.fixed = true;
+      if (/[rR]/.test(word)) search.recursive = true;
+    }
+  }
+  if (!explicitPattern) {
+    const pattern = search.operands.shift();
+    if (pattern) search.patterns.push(pattern.word);
+  }
+  return search;
+}
+
+/** Command substitutions inside a stage's words: each runs a command of its own. */
+function substitutedCommands(words) {
+  return words
+    .filter((w) => w.dynamic)
+    .flatMap(({ word }) => [/\$\(([\s\S]+)\)/.exec(word)?.[1], /`([^`]+)`/.exec(word)?.[1]])
+    .filter(Boolean);
+}
+
 /**
- * Whether a shell command is a concept search the way search-drift.sh counts one: grep / egrep /
- * fgrep / rg / ag / ack / git grep starting a command, with an alternation (`a|b`, `a\|b`, two -e)
- * and no -F, not scoped to a standard-zone path (the cwd prefix stripped first).
+ * What one shell command looks at, each part of a chain judged by itself (bd tea-rags-mcp-wo9v9):
+ * `conceptSearches` — text searches over source with an alternation (`a|b`, `a\|b`, two -e) and no
+ * -F; `chainedReads` — source files printed by cat / sed -n / head / tail / nl beside any text
+ * search over source in the same command, else [] (a read alone is never drift, bd
+ * tea-rags-mcp-nxg76). Source = inside the checkout and not a standard-zone.ere path; one zone
+ * operand exempts neither the part's other operands nor the other parts. A piped-into grep, a
+ * path held in a variable and a heredoc body are not looks. Which reads are indexed is the caller's
+ * question. No zone pattern → no looks.
  */
-function conceptShellSearch(command, cwd) {
-  const searchStart =
-    /(^|[;&(`]|\|\||\$\()\s*(([A-Za-z_]\w*=\S*|sudo|command|env)\s+)*(grep|egrep|fgrep|rg|ag|ack|git\s+grep)(\s|$)/;
-  if (!searchStart.test(command)) return false;
-  if (/(^|\s)(-[A-Za-z]*F[A-Za-z]*|--fixed-strings)(\s|$)/.test(command)) return false;
-  const alternation =
-    command.includes("\\|") || /'[^']*\|[^']*'|"[^"]*\|[^"]*"/.test(command) || /(^|\s)-e\s.*\s-e\s/.test(command);
-  if (!alternation) return false;
+export function sourceLooks(command, cwd) {
   const zone = standardZonePattern();
-  if (!zone) return false;
-  return !zone.test(cwd ? command.replaceAll(`${cwd}/`, "") : command);
+  const looks = { conceptSearches: 0, chainedReads: [] };
+  if (!zone) return looks;
+  const root = cwd || "/";
+  const isSource = (path) => {
+    const shown = relative(root, path);
+    return !shown.startsWith("..") && !zone.test(shown) && !zone.test(`${shown}/`);
+  };
+  const isVariable = (w) => w.dynamic && /[$`]/.test(w.word);
+  const reads = new Set();
+  let sourceSearches = 0;
+  const judge = (text, startDir) => {
+    let dir = startDir;
+    for (const pipeline of shellPipelines(withoutHeredocBodies(text))) {
+      for (const stage of pipeline) for (const inner of substitutedCommands(stage.words)) judge(inner, dir);
+      const words = commandWords(pipeline[0]);
+      if (!words.length) continue;
+      if (words[0].word === "cd") {
+        if (words[1] && !isVariable(words[1])) dir = resolve(dir, words[1].word);
+        continue;
+      }
+      const search = textSearch(words);
+      if (search) {
+        if (!search.operands.length && !search.recursive) continue; // reads stdin
+        const paths = search.operands.filter((w) => !isVariable(w)).map((w) => resolve(dir, w.word));
+        if (!search.operands.length) paths.push(dir);
+        if (!paths.some(isSource) || (search.globs.length && search.globs.every((glob) => zone.test(glob)))) continue;
+        sourceSearches++;
+        const alternation = search.patterns.length > 1 || search.patterns.some((pattern) => pattern.includes("|"));
+        if (alternation && !search.fixed) looks.conceptSearches++;
+        continue;
+      }
+      if (pipeline.some((s) => s.redirects.some((r) => r.op.startsWith(">") && r.target.word !== "/dev/null"))) {
+        continue;
+      }
+      for (const { word } of stageReads(words)) {
+        if (word.dynamic || word.word === "-") continue;
+        const path = resolve(dir, word.word);
+        if (isSource(path)) reads.add(path);
+      }
+    }
+  };
+  judge(command, root);
+  if (sourceSearches) looks.chainedReads = [...reads];
+  return looks;
 }
 
 /**
  * Whether search-drift.sh may deny this same shell call as a concept search: it runs beside this
  * hook on the same PreToolUse and its deny is the steering that call gets, so the nudge stays out
- * of it. Reads are never denied (bd tea-rags-mcp-nxg76), so only a command that is both a ledger
- * read and a concept search can collide. Reads search-drift's per-session state
- * ("<searches> 0 0 <last deny epoch>") either before its update — this call would be search 3,
- * cooldown over — or after it: a deny just written. Errs toward silence: a counter already bumped
+ * of it. A read alone is never denied (bd tea-rags-mcp-nxg76), so only a command that both reads and
+ * searches can collide. Reads search-drift's per-session state ("<looks> 0 0 <last deny epoch>")
+ * either before its update — this call would reach look 3, cooldown over; a chained read is taken
+ * as indexed — or after it: a deny just written. Errs toward silence: a counter already bumped
  * by this call can only suppress a nudge, never let one through beside a deny.
  */
 function driftSearchDenyMayFire(stateDir, harness, sid, command, cwd) {
@@ -1247,8 +1354,10 @@ function driftSearchDenyMayFire(stateDir, harness, sid, command, cwd) {
   if (lastDeny > 0 && now - lastDeny < DRIFT_JUST_DENIED_SEC) return true;
   // Written after this process started: search-drift already counted this call and allowed it.
   if (writtenMs >= Date.now() - process.uptime() * 1000) return false;
-  if (typeof command !== "string" || !conceptShellSearch(command, cwd)) return false;
-  return searches + 1 >= DRIFT_SEARCH_STREAK && now - lastDeny >= DRIFT_COOLDOWN_SEC;
+  if (typeof command !== "string") return false;
+  const { conceptSearches, chainedReads } = sourceLooks(command, cwd);
+  const looks = conceptSearches + (chainedReads.length ? 1 : 0);
+  return looks > 0 && searches + looks >= DRIFT_SEARCH_STREAK && now - lastDeny >= DRIFT_COOLDOWN_SEC;
 }
 
 /** The zone pattern search-drift.sh reads (standard-zone.ere beside this script) as a RegExp; null when absent. */
@@ -1615,7 +1724,16 @@ function pruneIdleLedgers(stateDir) {
   }
 }
 
+/** `--source-looks <cwd>`, a shell command on stdin → {@link sourceLooks} as JSON: search-drift.sh's question. */
+function printSourceLooks(cwd) {
+  process.stdout.write(`${JSON.stringify(sourceLooks(readFileSync(0, "utf8"), cwd))}\n`);
+}
+
 function main() {
+  if (process.argv[2] === "--source-looks") {
+    printSourceLooks(process.argv[3]);
+    return;
+  }
   const flag = process.argv.indexOf("--harness");
   const harness = flag >= 0 && HARNESSES.has(process.argv[flag + 1]) ? process.argv[flag + 1] : "claude";
   const stateDir =

@@ -493,8 +493,8 @@ them independently — there is no directory marketplace under \`harness/qwen/\`
   SessionStart \`session-rules.sh\` (core rules as \`additionalContext\`), \`session-digest.sh\` (\`tea-rags prime\`
   + the stale-build warning), the read-ledger reset; UserPromptSubmit \`turn-routing.sh --harness qwen\`,
   \`search-drift.sh --harness qwen\` and the ledger; PreToolUse (\`grep_search|run_shell_command\`)
-  \`search-drift.sh\` — \`permissionDecision: "deny"\` once after 3 concept-shaped text searches with no
-  tea-rags call (one deny per 120 s; reads never denied); PreToolUse (\`read_file|run_shell_command\` |
+  \`search-drift.sh\` — \`permissionDecision: "deny"\` once after 3 looks at source by text search (an
+  alternation, or a source read chained with a search) with no tea-rags call (one deny per 120 s; reads alone never denied); PreToolUse (\`read_file|run_shell_command\` |
   \`mcp__*tea-rags*__find_symbol\`) and PostToolUse the ledger; PostToolUse (\`run_shell_command\`)
   \`cleanup-clone.sh\`; PreToolUse (\`agent|task\`) \`subagent-context.sh\` — the subagent search block
   (alias line resolved from the hook stdin's \`cwd\` + \`subagent-block.txt\`) prepended to the dispatch

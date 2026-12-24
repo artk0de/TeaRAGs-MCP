@@ -354,13 +354,13 @@ for order in drift-first ledger-first; do
   [ "$denies" = 0 ] && [ "$drift_said" = 0 ] && [ "$third" = 1 ] && [ "$nudges" = 6 ]
   note $? "$order: a read streak is never denied, search-drift says nothing, the ledger nudges read 3 and every turn (denies=$denies drift=$drift_said nudges=$nudges)"
 done
-# A search deny still wins: a Bash call that is a ledger read (nl) AND a concept search is never
+# A search deny still wins: a Bash call that chains a ledger read (nl) and a text search — one look — is never
 # nudged on the call search-drift denies, whichever hook runs first.
 for order in drift-first ledger-first; do
   overlap=0 denies=0 nudges=0
   for i in 1 2 3 4 5 6; do
     run "{\"hook_event_name\":\"UserPromptSubmit\",\"session_id\":\"dn-$order\",\"prompt\":\"p\"}"
-    both_hooks "dn-$order" "$order" "$(event PreToolUse "dn-$order" Bash "$(bash_in "nl big.ts && rg -n 'retry|backoff' src")")"
+    both_hooks "dn-$order" "$order" "$(event PreToolUse "dn-$order" Bash "$(bash_in "nl big.ts && rg -n retry src")")"
     [ "$DENY" = 1 ] && [ "$NUDGED" = 1 ] && overlap=$((overlap + 1))
     denies=$((denies + DENY)); nudges=$((nudges + NUDGED))
   done

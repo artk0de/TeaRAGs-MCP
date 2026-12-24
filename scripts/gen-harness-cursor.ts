@@ -382,9 +382,9 @@ Try an edit locally with \`npm run gen:plugins\`; the release regenerates this p
   verbatim). No \`preCompact\` hook: observational only. No read deny: core routes config, DSL, migrations and specs to
   the Read tool (bd tea-rags-mcp-nxg76).
   Shared with Claude and Codex, shipped verbatim (\`--harness cursor\`): \`preToolUse\` (\`Shell|Grep\`) →
-  \`scripts/search-drift.sh\` — \`permission: "deny"\` once after 3 concept-shaped text searches (an alternation) with no
-  tea-rags call (one deny per 120 s; literal searches and config / spec / migration paths are neutral; reads are never
-  denied), reset by \`afterMCPExecution\` from server \`tea-rags\`; \`preToolUse\` (\`Shell|Read\`) +
+  \`scripts/search-drift.sh\` — \`permission: "deny"\` once after 3 looks at source by text search (an alternation, or a
+  source read chained with a search; each part of a chain judged by itself) with no tea-rags call (one deny per 120 s;
+  literal searches and config / spec / migration paths are neutral; reads alone are never denied), reset by \`afterMCPExecution\` from server \`tea-rags\`; \`preToolUse\` (\`Shell|Read\`) +
   \`postToolUse\` + \`afterMCPExecution\` + \`beforeSubmitPrompt\` → \`node scripts/reread-ledger.mjs\` — read steering:
   a raw read of indexed source gets one \`find_symbol(relativePath:)\` nudge per file per turn, a re-read of lines
   already returned (shell reads, tea-rags bodies) one note, both as \`additional_context\` on \`{"permission":"allow"}\`

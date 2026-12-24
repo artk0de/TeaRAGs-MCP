@@ -1,0 +1,48 @@
+{
+  "client": "claude",
+  "variant": "tea",
+  "order": "forward",
+  "cell": "/private/tmp/acme-gW8ehC2o",
+  "steps": [
+    {
+      "position": 1,
+      "task": "search-history",
+      "kind": "task",
+      "end": "success",
+      "wall": 107,
+      "costUsd": 1.0516786
+    },
+    {
+      "position": 2,
+      "task": "project-labels",
+      "kind": "task",
+      "end": "success",
+      "wall": 92,
+      "costUsd": 1.7799979999999997
+    },
+    {
+      "position": 3,
+      "task": "directory-sizes",
+      "kind": "task",
+      "end": "success",
+      "wall": 54,
+      "costUsd": 2.1743548
+    },
+    {
+      "position": 4,
+      "task": "tei-probe",
+      "kind": "task",
+      "end": "success",
+      "wall": 182,
+      "costUsd": 2.8270931999999993
+    },
+    {
+      "position": 5,
+      "task": "model-edge-counts",
+      "kind": "task",
+      "end": "success",
+      "wall": 74,
+      "costUsd": 3.4721347999999996
+    }
+  ]
+}

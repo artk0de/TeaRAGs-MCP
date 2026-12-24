@@ -503,9 +503,9 @@ directory, then install \`tea-rags\` (and \`dinopowers\`, \`tea-rags-setup\`, \`
   output is wrapped), then \`session-digest.sh\` (\`tea-rags prime\` + the stale-build warning), then the
   read-ledger reset; UserPromptSubmit \`turn-routing.sh --harness zcode\`, \`search-drift.sh --harness zcode\`
   and the ledger (per-turn routing re-inject, drift counter reset, read steering);
-  PreToolUse (\`Grep|Bash\`) \`search-drift.sh\` — \`permissionDecision: "deny"\` once after 3 concept-shaped
-  text searches with no tea-rags call (one deny per 120 s; literal searches and config / spec / migration
-  paths neutral; reads never denied); PreToolUse (\`Read|Bash\` | \`mcp__*tea-rags*__find_symbol\`) and
+  PreToolUse (\`Grep|Bash\`) \`search-drift.sh\` — \`permissionDecision: "deny"\` once after 3 looks at
+  source by text search (an alternation, or a source read chained with a search) with no tea-rags call (one
+  deny per 120 s; literal searches and config / spec / migration paths neutral; reads alone never denied); PreToolUse (\`Read|Bash\` | \`mcp__*tea-rags*__find_symbol\`) and
   PostToolUse the ledger; PostToolUse (\`Bash\`) \`cleanup-clone.sh\` (worktree-clone cleanup, side effect
   only); PreToolUse (\`Agent|Task\`) \`subagent-context.sh\` — **ZCode has no SubagentStart event**, and a
   PreToolUse additionalContext reaches the parent, not the subagent, so the subagent search block

@@ -744,9 +744,9 @@ Rendered from \`plugins/**/skills/**\`, \`plugins/tea-rags/rules/core.md\`,
   SubagentStart \`\${PLUGIN_ROOT}/scripts/subagent-block.sh\` (\`hookSpecificOutput.additionalContext\`).
   PreToolUse (\`${SHELL_TOOL_MATCHER}\`) \`\${PLUGIN_ROOT}/scripts/one-file-read.sh\` — exit 2 for a shell command that prints
   two or more \`.md\` files (one file per command keeps a skill's output contract in view); then
-  \`\${PLUGIN_ROOT}/scripts/search-drift.sh --harness codex\` — exit 2 once after 3 concept-shaped text searches
-  (an alternation) with no tea-rags call (one deny per 120 s); literal searches and config / spec / migration paths
-  are neutral; reset by PostToolUse (\`${TEA_RAGS_MCP_TOOL_MATCHER}\`). Reads are never denied (bd
+  \`\${PLUGIN_ROOT}/scripts/search-drift.sh --harness codex\` — exit 2 once after 3 looks at source by text search
+  (an alternation, or a source read chained with a search; each part of a chain judged by itself) with no tea-rags
+  call (one deny per 120 s); literal searches and config / spec / migration paths are neutral; reset by PostToolUse (\`${TEA_RAGS_MCP_TOOL_MATCHER}\`). Reads alone are never denied (bd
   tea-rags-mcp-nxg76); then \`node \${PLUGIN_ROOT}/scripts/reread-ledger.mjs --harness codex\` — read steering as
   \`hookSpecificOutput.additionalContext\`: a shell read of indexed source gets one \`find_symbol(relativePath:)\`
   nudge per file per turn (a slice under 80% of the file names the outline ids whose \`L<a>-<b>\` covers it as a

@@ -57,8 +57,8 @@ export const ICON_ASSETS_DIR = "assets/icons";
  * Hook scripts every harness ships verbatim from `plugins/tea-rags/scripts/` (bd tea-rags-mcp-nknkg.2):
  * one implementation for Claude Code, Codex and Cursor, the harness picked by `--harness`.
  * `turn-routing.sh` re-injects the routing lines each user turn; `search-drift.sh` denies once after
- * a streak of concept-shaped text searches with no tea-rags call (literal searches and config / spec /
- * migration paths are neutral; reads are never denied, bd tea-rags-mcp-nxg76). `reread-ledger.mjs` owns
+ * a streak of looks at source by text search with no tea-rags call (a chained command is judged part by part;
+ * literal searches and config / spec / migration paths are neutral; reads alone are never denied, bd tea-rags-mcp-nxg76). `reread-ledger.mjs` owns
  * read steering: the re-read note and the find_symbol nudge for raw reads of indexed source.
  * `standard-zone.ere` is the zone pattern both read from beside them.
  */

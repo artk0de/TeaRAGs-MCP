@@ -4,19 +4,23 @@
 # text search as a session grows; a counter notices the streak and DENIES one
 # call with a reason naming the tea-rags call to use.
 #
-# Per-session counter, no tea-rags call in between: 3 concept searches done by
-# text search (Grep tool; shell grep / egrep / fgrep / rg / ag / ack / git grep
-# starting a command) — an alternation `a|b` / `a\|b` / two -e patterns. A single
-# literal (identifier, constant, phrase), any -F search and `<cmd> | grep` over
-# output are neutral: core routes literal and occurrence searches to the
-# text-search tool. Never counted (bd tea-rags-mcp-nxg76): a search scoped to
-# config / DSL / routes / initializers / migrations / specs / tests / fixtures /
-# data files (`standard_zone`) — core routes those to the standard tools.
-# Reads are never denied and never counted (owner decision, nxg76): a read
-# neither counts nor resets the streak, and a shell command that reads indexed
-# source (`tea-rags project indexed`) is a read, never a search. Read steering
-# belongs to reread-ledger.mjs on every harness — its find_symbol nudge — so this
-# hook adds no read reminder either.
+# Per-session counter of looks at source, no tea-rags call in between; the 3rd is
+# denied. A shell command is judged part by part (`sourceLooks` in
+# reread-ledger.mjs, bd tea-rags-mcp-wo9v9), so `ls …; cat …; grep …` hides nothing:
+#   - each concept search — Grep tool, or shell grep / egrep / fgrep / rg / ag /
+#     ack / git grep, with an alternation `a|b` / `a\|b` / two -e — is one look;
+#   - reading indexed source (`tea-rags project indexed`) in the SAME command as
+#     any text search over source is one look, however many files it prints: that
+#     chain is find_symbol(contains:) done by hand.
+# Neutral: a single literal (identifier, constant, phrase) or -F search with no
+# read beside it, `<cmd> | grep` over output, files outside the checkout, and
+# whatever is scoped to config / DSL / routes / initializers / migrations / specs /
+# tests / fixtures / data files (`standard_zone`) — core routes those to the
+# standard tools (bd tea-rags-mcp-nxg76).
+# Reads alone are never denied and never counted (owner decision, nxg76): a read
+# without a search neither counts nor resets the streak. Read steering belongs to
+# reread-ledger.mjs on every harness — its find_symbol nudge — so this hook adds
+# no read reminder either.
 # → DENY once, reset the counter, at most one deny per 120 s. Drift is a
 # within-turn phenomenon: a new user prompt (UserPromptSubmit on Claude / Codex,
 # beforeSubmitPrompt on Cursor — this script is wired there too) resets the
@@ -37,7 +41,7 @@
 #   cursor — preToolUse(Shell|Grep) counts, deny = {"permission":"deny",…};
 #            afterMCPExecution(server tea-rags) resets.
 #
-# State: one line "<searches> 0 0 <last deny epoch>" per harness and session id
+# State: one line "<looks> 0 0 <last deny epoch>" per harness and session id
 # (the two zero fields keep the old <reads> <total> slots, so a state file
 # written before reads went neutral still parses; reread-ledger.mjs reads it) in
 # $TEA_RAGS_HOOK_STATE_DIR (default: the harness plugin-data dir,
@@ -137,27 +141,31 @@ standard_zone() { # <text: a path, or a whole command>
   [ -n "$ZONE_ERE" ] || return 0
   printf '%s' "$1" | grep -qE "$ZONE_ERE"
 }
-# A concept search done by text search: an alternation of words (`a|b`, `a\|b`, two -e
-# patterns). A single literal — an identifier, constant, phrase — is the routed occurrence
-# search and never counts; so does any -F / --fixed-strings search.
-concept_shell_search() { # <command>
-  printf '%s' "$1" | grep -qE '(^|[[:space:]])(-[A-Za-z]*F[A-Za-z]*|--fixed-strings)([[:space:]]|$)' && return 1
-  printf '%s' "$1" | grep -qF '\|' && return 0
-  printf '%s' "$1" | grep -qE "'[^']*[|][^']*'|\"[^\"]*[|][^\"]*\"" && return 0
-  printf '%s' "$1" | grep -qE '(^|[[:space:]])-e[[:space:]].*[[:space:]]-e[[:space:]]'
+# Shell commands: `sourceLooks` counts the concept searches of every part and names the source
+# files read beside a search; one of them indexed → one more look. No node → 0, fail open.
+shell_looks() { # <command> → number of looks
+  local answer concept path args=()
+  answer=$(printf '%s' "$1" | node "$(dirname "$0")/reread-ledger.mjs" --source-looks "${CWD:-/}" 2>/dev/null)
+  concept=$(printf '%s' "$answer" | jq -r '.conceptSearches // 0' 2>/dev/null)
+  case "$concept" in "" | *[!0-9]*) concept=0 ;; esac
+  while IFS= read -r path; do
+    [ -n "$path" ] && args+=(--path "$path")
+  done < <(printf '%s' "$answer" | jq -r '.chainedReads[]?' 2>/dev/null)
+  [ "${#args[@]}" -gt 0 ] && [ -n "$(indexed_rel "${args[@]}")" ] && concept=$((concept + 1))
+  echo "$concept"
 }
 
 rel_text() { # <text> → the text with "$CWD/" removed, so a zone word in the checkout path never counts
   if [ -n "$CWD" ]; then printf '%s' "${1//"$CWD"\//}"; else printf '%s' "$1"; fi
 }
 
-KIND=""
+LOOKS=0
 case "$(field '.tool_name')" in
   # Qwen Code names its text search grep_search; same `pattern` input key.
   Grep | grep_search)
     PATTERN=$(field '.tool_input.pattern')
     SCOPE=$(printf '%s' "$INPUT" | jq -r '[.tool_input // {} | to_entries[] | select(.key != "pattern") | .value | strings] | join(" ")' 2>/dev/null)
-    case "$PATTERN" in *"|"*) standard_zone "$(rel_text "$SCOPE")" || KIND=search ;; esac
+    case "$PATTERN" in *"|"*) standard_zone "$(rel_text "$SCOPE")" || LOOKS=1 ;; esac
     ;;
   # Qwen Code's shell tools: run_shell_command (`command` key) and exec.
   Bash | Shell | shell | exec_command | run_shell_command | exec)
@@ -173,29 +181,21 @@ case "$(field '.tool_name')" in
     [ -n "$COMMAND" ] || allow
     W=$(field '.tool_input.workdir')
     case "$W" in "") ;; /*) CWD="$W" ;; *) CWD="$CWD/$W" ;; esac
-    # No concept alternation means this command cannot advance search drift.
-    # Skip CLI membership checks for neutral reads; mixed read/search commands
-    # still use the indexed-read exemption below.
-    concept_shell_search "$COMMAND" || allow
-    # A command that reads indexed source is a read: never counted, never denied.
-    if [ -n "$CWD" ] && printf '%s' "$COMMAND" | grep -qE '(^|[;&|(`[:space:]])(cat|sed|head|tail|less|more)([[:space:]]|$)'; then
-      [ -n "$(indexed_rel --command "$COMMAND" --cwd "$CWD")" ] && allow
-    fi
-    if printf '%s' "$COMMAND" | grep -qE '(^|[;&(`]|\|\||\$\()[[:space:]]*(([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|sudo|command|env)[[:space:]]+)*(grep|egrep|fgrep|rg|ag|ack|git[[:space:]]+grep)([[:space:]]|$)'; then
-      concept_shell_search "$COMMAND" && ! standard_zone "$(rel_text "$COMMAND")" && KIND=search
-    fi
+    # Without a text search no part can be a look: a read alone starts neither node nor the CLI.
+    printf '%s' "$COMMAND" | grep -qE '(^|[^[:alnum:]_-])(grep|egrep|fgrep|rg|ag|ack)[[:space:]]' || allow
+    LOOKS=$(shell_looks "$COMMAND")
     ;;
 esac
-[ "$KIND" = search ] || allow
+[ "$LOOKS" -gt 0 ] || allow
 
-SEARCHES=$((SEARCHES + 1))
+SEARCHES=$((SEARCHES + LOOKS))
 if [ "$SEARCHES" -lt 3 ] || [ $((NOW - LAST_DENY)) -lt 120 ]; then
   save "$SEARCHES" 0 0 "$LAST_DENY"
   allow
 fi
 save 0 0 0 "$NOW" || allow
 
-REASON="tea-rags: $SEARCHES concept searches by text alternation in a row, no tea-rags call. Behaviour/concept → semantic_search; a name + intent → hybrid_search(metaOnly: true); then find_symbol(symbol:) on the hit. Counter reset — you may continue; this reminder fires at most once per 120 s."
+REASON="tea-rags: $SEARCHES looks at source by text search (a|b greps, grep chained with cat/sed), no tea-rags call. grep + read of the same code → ONE find_symbol(contains: [literals]) returns the enclosing members; known files → ONE find_symbol(symbols: [paths]); behaviour/concept → semantic_search, name + intent → hybrid_search(metaOnly: true). Counter reset — you may continue; this reminder fires at most once per 120 s."
 
 case "$HARNESS" in
   codex)
