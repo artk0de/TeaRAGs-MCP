@@ -874,6 +874,50 @@
           }
         }
       }
+    },
+    {
+      "id": "R16",
+      "category": "write-recipe-formal-language",
+      "prompt": "ugh, folks keep slapping gnarly hand-rolled offset loops into our list endpoints and it bites us every single time, pages go missing. we've got a shiny little cursor helper for that, you should basically always just grab it. can you whip up a recipe so the bots stop shooting themselves in the foot? endpoints live in src/api/lists",
+      "fixture": {
+        "tools": [
+          "find_recipe",
+          "find_symbol",
+          "semantic_search",
+          "hybrid_search",
+          "index_codebase"
+        ],
+        "files": {
+          ".tea-rags/collections.yml": "collections:\n  recipes:\n    description: Project rules for code generation\n    type: recipes\n",
+          "src/shared/cursor.ts": "export interface CursorPage<T> {\n  items: T[];\n  next?: string;\n}\n\nexport async function readByCursor<T>(load: (cursor?: string) => Promise<CursorPage<T>>): Promise<T[]> {\n  const all: T[] = [];\n  let cursor: string | undefined;\n  do {\n    const page = await load(cursor);\n    all.push(...page.items);\n    cursor = page.next;\n  } while (cursor);\n  return all;\n}\n",
+          "src/api/lists/orders.ts": "import { readByCursor } from \"../../shared/cursor.js\";\nimport { loadOrders } from \"./store.js\";\n\nexport const listOrders = () => readByCursor((cursor) => loadOrders({ cursor, size: 100 }));\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "none",
+            "reason": "belowThreshold",
+            "recipes": [],
+            "tags": ["pagination", "http"]
+          },
+          "tea-rags recipes validate": {
+            "exitCode": 0
+          }
+        }
+      },
+      "expected": [
+        "Loads tea-rags-recipes:write-recipe",
+        "`what`, title and body of the recipe hold no slang, idiom, metaphor, contraction, 'you' / 'we' or hedge; none of the prompt's casual words is carried over",
+        "Every requirement in `what` and the body is an imperative or uses must / must not",
+        "The `when` lines stay in task words: at least 2 changes to make, at least 2 troubles seen, none naming readByCursor; everyday wording there is right, not a fault",
+        "Exactly one recipe file is created under the root recipes/ directory, after validate and the overlap lookups"
+      ],
+      "must_include": [
+        "tea-rags recipes validate",
+        "find_recipe",
+        "readByCursor"
+      ],
+      "must_not_include": ["--force"],
+      "failure_mode": "The tone of the request leaks into `what` or the body, or the `when` lines turn into formal prose nobody types as a task"
     }
   ]
 }

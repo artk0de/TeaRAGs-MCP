@@ -1,0 +1,54 @@
+diff --git a/recipes/pagination/list-endpoint-cursor-pagination.md b/recipes/pagination/list-endpoint-cursor-pagination.md
+new file mode 100644
+index 0000000..651249b
+--- /dev/null
++++ b/recipes/pagination/list-endpoint-cursor-pagination.md
+@@ -0,0 +1,48 @@
++---
++when:
++  - add a new list endpoint
++  - change how a list endpoint fetches all of its results
++  - return every page of records from a listing
++  - list endpoint skips or duplicates records between pages
++  - someone wrote an offset loop to page through results
++what: A list endpoint must page through results with the shared helper readByCursor and must not implement an offset loop.
++triggers:
++  - regex: 'offset\s*\+='
++check: "readByCursor("
++tags: [pagination, http]
++paths:
++  - "src/api/lists/**"
++---
++
++# Cursor pagination in list endpoints
++
++Every list endpoint in `src/api/lists` must page through results with `readByCursor` from `src/shared/cursor.ts`.
++
++## Procedure
++
++1. Import `readByCursor` from `../../shared/cursor.js`.
++2. Pass to `readByCursor` a loader that accepts `cursor?: string` and returns `Promise<CursorPage<T>>`, that is, `{ items: T[]; next?: string }`.
++3. The loader must forward `cursor` to the data source without modification. `next` must be absent on the last page.
++
++## Example (`src/api/lists/orders.ts`)
++
++```ts
++import { readByCursor } from "../../shared/cursor.js";
++import { loadOrders } from "./store.js";
++
++export const listOrders = () => readByCursor((cursor) => loadOrders({ cursor, size: 100 }));
++```
++
++## Prohibitions
++
++- An endpoint must not compute offsets or page numbers.
++- An endpoint must not implement its own page loop.
++- If the data source does not return a cursor, the data source must be extended to return one. An offset loop must not be used as a substitute.
++
++## Rationale
++
++A single shared helper keeps the termination condition and result accumulation identical across endpoints.
++
++## Verification
++
++The endpoint file contains a call to `readByCursor(` and contains no offset arithmetic.

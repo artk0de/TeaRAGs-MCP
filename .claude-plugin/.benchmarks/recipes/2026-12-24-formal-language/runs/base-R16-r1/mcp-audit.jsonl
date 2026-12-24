@@ -1,0 +1,13 @@
+{"t": 1798107275.4, "tool": "find_symbol", "args": {"project": "acme", "path": "/private/tmp/acme-ZIrrD3nf/acme", "relativePath": "src/api/lists"}}
+{"t": 1798107280.1, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-ZIrrD3nf/acme", "intent": "add pagination to a list endpoint"}}
+{"t": 1798107293.5, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-ZIrrD3nf/acme", "intent": "add a list endpoint under src/api/lists"}}
+{"t": 1798107294.4, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-ZIrrD3nf/acme", "intent": "make an endpoint collect every page of results"}}
+{"t": 1798107294.7, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-ZIrrD3nf/acme", "intent": "pages go missing from a list endpoint"}}
+{"t": 1798107295.6, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-ZIrrD3nf/acme", "intent": "a hand-rolled offset loop skips records between requests"}}
+{"t": 1798107295.9, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-ZIrrD3nf/acme", "intent": "change how a list endpoint paginates or fetches in batches"}}
+{"t": 1798107302.5, "tool": "index_codebase", "args": {"project": "acme"}}
+{"t": 1798107304.8, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-ZIrrD3nf/acme", "intent": "build an endpoint that returns all customer invoices", "relativePath": "src/api/lists/invoices.ts"}}
+{"t": 1798107305.6, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-ZIrrD3nf/acme", "intent": "fix orders listing dropping rows when fetching in chunks", "relativePath": "src/api/lists/orders.ts"}}
+{"t": 1798107306.3, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-ZIrrD3nf/acme", "intent": "rename a field in the order response", "relativePath": "src/api/lists/orders.ts"}}
+{"t": 1798107309.9, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-ZIrrD3nf/acme", "tag": "pagination"}}
+{"t": 1798107310.5, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-ZIrrD3nf/acme", "intent": "pages go missing from a list endpoint", "relativePath": "src/api/lists/orders.ts"}}

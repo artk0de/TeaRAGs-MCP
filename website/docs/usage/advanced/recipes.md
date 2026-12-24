@@ -99,6 +99,10 @@ place in 80 % of 240 unseen tasks instead of 70 %.
 - No line names the helper. The author of a task does not know it yet.
 - `what` is the line the agent chooses by, among about ten rules of the same
   area. It names the helper and the main thing not to do.
+- `what`, the title and the body are written in formal technical English:
+  imperatives or "must", every condition stated, no slang, idiom or hedging. The
+  `when` lines are the exception. They keep the wording of a task, because
+  lookups are matched against them.
 - The body stays short: the rule, one example, what not to do, one sentence of
   reason, how to verify. When the rule needs something a project may lack, such
   as tests, say what to do then.
