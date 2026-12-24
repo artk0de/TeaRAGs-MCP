@@ -1,0 +1,37 @@
+diff --git a/src/core/domains/maintenance/registry/project-labels.ts b/src/core/domains/maintenance/registry/project-labels.ts
+new file mode 100644
+index 0000000..8206d94
+--- /dev/null
++++ b/src/core/domains/maintenance/registry/project-labels.ts
+@@ -0,0 +1,31 @@
++export type ProjectLabelListener = (project: string, label: string | undefined) => void;
++
++export class ProjectLabels {
++  private readonly labels = new Map<string, string>();
++  private readonly listeners = new Set<ProjectLabelListener>();
++
++  labelOf(project: string): string | undefined {
++    return this.labels.get(project);
++  }
++
++  set(project: string, label: string): void {
++    if (this.labels.get(project) === label) return;
++    this.apply(project, label, () => this.labels.set(project, label));
++  }
++
++  remove(project: string): void {
++    this.apply(project, undefined, () => this.labels.delete(project));
++  }
++
++  onChange(listener: ProjectLabelListener): () => void {
++    this.listeners.add(listener);
++    return () => {
++      this.listeners.delete(listener);
++    };
++  }
++
++  private apply(project: string, label: string | undefined, change: () => void): void {
++    change();
++    for (const listener of this.listeners) listener(project, label);
++  }
++}

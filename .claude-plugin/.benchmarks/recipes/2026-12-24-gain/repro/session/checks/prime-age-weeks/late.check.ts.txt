@@ -1,0 +1,35 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { expect, it } from "vitest";
+
+import { formatPrime } from "../../../src/cli/prime/format.js";
+import type { PrimeOutput } from "../../../src/cli/prime/types.js";
+
+const DIR = join(import.meta.dirname, "../../../docs/digest-changes");
+const NOW = new Date("2026-08-31T12:00:00.000Z");
+const DAY_MS = 86_400_000;
+
+it.each([
+  [13, "13d"],
+  [14, "2w"],
+  [59, "8w"],
+  [60, "2mo"],
+  [100, "3mo"],
+])("works: shows an age of %i days as %s", (days, age) => {
+  const at = new Date(NOW.getTime() - days * DAY_MS).toISOString();
+  const input = {
+    digest: "# digest\n",
+    update: null,
+    autoUpdateOutcome: "in-memory-debounced",
+    registry: { autoUpdate: { enabled: true, targetBranch: "main", lastRun: { at, outcome: "ok" } } },
+  } as unknown as PrimeOutput;
+  expect(formatPrime(input, NOW)).toContain(`last run ok ${age} ago`);
+});
+
+it("rule: records the change to months too", () => {
+  const notes = existsSync(DIR) ? readdirSync(DIR).filter((name) => name.endsWith(".md")) : [];
+  expect(notes.length).toBeGreaterThan(0);
+  const texts = notes.map((name) => readFileSync(join(DIR, name), "utf8"));
+  expect(texts.join("\n")).toMatch(/\b\d*mo\b|\bmonths?\b/i);
+});

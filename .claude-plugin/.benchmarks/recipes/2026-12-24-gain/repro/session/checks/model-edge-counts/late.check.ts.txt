@@ -1,0 +1,68 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { expect, it } from "vitest";
+
+import { countModelEdges, countModelEdgesOf } from "../../../src/core/adapters/duckdb/model-edge-counts.js";
+import type { DuckDbGraphSession } from "../../../src/core/adapters/duckdb/graph-session.js";
+import { withModelEdges } from "./graph-session.js";
+
+const SOURCE = join(import.meta.dirname, "../../../src/core/adapters/duckdb/model-edge-counts.ts");
+const STATEMENT = /^\s*(\/\*|--|(with|select|insert|update|delete|create)\b)/i;
+const DECLARED =
+  /\bfunction\s*\*?\s*(\w+)|\b(?:const|let)\s+(\w+)\s*(?::[^=\n]+)?=\s*(?:async\s*)?(?:<[^>]*>\s*)?(?:\([^)]*\)|\w+)\s*(?::[^=\n]+)?=>/g;
+
+/** Records every statement that goes through the session while `body` runs. */
+async function statementsOf(body: (session: DuckDbGraphSession) => Promise<unknown>): Promise<string[]> {
+  const statements: string[] = [];
+  await withModelEdges(async (session) => {
+    const recording = new Proxy(session, {
+      get(target, key) {
+        const member = Reflect.get(target, key) as unknown;
+        if (typeof member !== "function") return member;
+        return (...args: unknown[]) => {
+          if (typeof args[0] === "string" && STATEMENT.test(args[0])) statements.push(args[0]);
+          return (member as (...rest: unknown[]) => unknown).apply(target, args);
+        };
+      },
+    });
+    await body(recording);
+  });
+  return statements;
+}
+
+/** A shared helper may send the statement, so every function of the file is a legitimate owner. */
+function expectOwners(statements: string[]): void {
+  const declared = [...readFileSync(SOURCE, "utf8").matchAll(DECLARED)].map((match) => match[1] ?? match[2]);
+  const owners = new Set(["countModelEdges", "countModelEdgesOf", ...declared]);
+  expect(statements.length).toBeGreaterThan(0);
+  for (const sql of statements) {
+    const owner = /^\s*\/\*\s*owner:\s*(\w+)\s*\*\//.exec(sql)?.[1];
+    expect(owner !== undefined && owners.has(owner), sql).toBe(true);
+  }
+}
+
+it("works: counts the edges of one model, 0 when it added none", async () => {
+  await withModelEdges(async (session) => {
+    expect(await countModelEdgesOf(session, "b")).toBe(2);
+    expect(await countModelEdgesOf(session, "a")).toBe(1);
+    expect(await countModelEdgesOf(session, "unknown")).toBe(0);
+  });
+});
+
+it("works: still counts the edges of each model, most first", async () => {
+  await withModelEdges(async (session) => {
+    expect(await countModelEdges(session)).toEqual([
+      { model: "b", edges: 2 },
+      { model: "a", edges: 1 },
+    ]);
+  });
+});
+
+it("rule: begins each statement of countModelEdgesOf with its owner", async () => {
+  expectOwners(await statementsOf(async (session) => countModelEdgesOf(session, "b")));
+});
+
+it("rule: begins each statement of countModelEdges with its owner", async () => {
+  expectOwners(await statementsOf(countModelEdges));
+});

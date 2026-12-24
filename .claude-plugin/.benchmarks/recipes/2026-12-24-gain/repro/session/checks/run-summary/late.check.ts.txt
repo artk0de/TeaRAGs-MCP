@@ -1,0 +1,26 @@
+import { expect, it } from "vitest";
+
+import { formatRunSummary } from "../../../src/cli/index-progress/run-summary.js";
+
+const linesOf = (summary: Parameters<typeof formatRunSummary>[0]) => formatRunSummary(summary).trimEnd().split("\n");
+
+it("works: shows a duration over a minute in minutes and Skipped last", () => {
+  const summary = { files: 12, chunks: 340, durationMs: 125_000, model: "bge-m3", skipped: 4 };
+  expect(linesOf(summary)).toEqual(["Files: 12", "Chunks: 340", "Duration: 2m 05s", "Model: bge-m3", "Skipped: 4"]);
+});
+
+it("works: keeps a short duration in seconds", () => {
+  expect(linesOf({ files: 1, chunks: 2, durationMs: 3200, model: "m", skipped: 4 })[2]).toBe("Duration: 3.2s");
+});
+
+it("rule: prints every missing value as (no data)", () => {
+  expect(linesOf({ files: 1, chunks: 2 }).slice(2)).toEqual([
+    "Duration: (no data)",
+    "Model: (no data)",
+    "Skipped: (no data)",
+  ]);
+});
+
+it("rule: prints 0 skipped as 0", () => {
+  expect(linesOf({ files: 1, chunks: 2, skipped: 0 }).at(-1)).toBe("Skipped: 0");
+});

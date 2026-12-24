@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Ten tasks one after another in one session, six ways to give the agent the project's rules and tea-rags.
-Usage: session.py <claude|qwen> <parallel> <label> <variants> <forward,reverse> [how many tasks]   (env: cell.py)
+Usage: session.py <claude|qwen> <parallel> <label> <variants> <forward,reverse> [how many tasks] [talk]   (env: cell.py)
+`talk` puts each task into a conversation (session/talk.json): questions before it, a correction right after it, a question
+about another part of the project (session/asides.json), then the other corrections.
 
   variant        tea-rags   rules in CLAUDE.md   recipes
   bare           -          -                    -
@@ -12,7 +14,8 @@ Usage: session.py <claude|qwen> <parallel> <label> <variants> <forward,reverse> 
 
 Rules are the same 133 everywhere: 123 of the project and the ten of session/recipes that no code shows. tea-rags is the
 real server with both an index and the tea-rags plugin. The change after each task is kept, cumulative.
-Env GAIN_BASE: folder with two linked checkouts, `base` (with recipes/, indexed as trc1) and `plain` (without, trc2), and rules.json."""
+Env GAIN_BASE: folder with rules.json and two repositories, `base` (with recipes/, indexed as trc1) and `plain` (without, trc2).
+They must not share git data: the server picks one index per repository for a checkout it was not given the alias of."""
 import json, os, queue, shutil, socket, subprocess, sys, threading, time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -24,6 +27,7 @@ CLIENT, PARALLEL, LABEL = sys.argv[1], int(sys.argv[2]), sys.argv[3]
 VARIANTS, ORDERS = sys.argv[4].split(","), sys.argv[5].split(",")
 TASKS = json.loads((HERE / "session/tasks.json").read_text())
 COUNT = int(sys.argv[6]) if len(sys.argv) > 6 else len(TASKS)
+TALK = "talk" in sys.argv[7:]
 BASES = Path(os.environ["GAIN_BASE"]).resolve()
 STEP_LIMIT = {"claude": 1800, "qwen": 3600}[CLIENT]
 SEARCH = ("find_symbol", "semantic_search", "hybrid_search", "find_similar", "get_callers", "get_callees", "trace_path", "rank_chunks", "find_co_changed",
@@ -42,7 +46,8 @@ class SessionCell:
         for d in (home / ".qwen", cell / "bin", cell / "tmp"):
             d.mkdir(parents=True)
         self.env = env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "AI_AGENT", "GAIN_"))}
-        env.update(PATH=f"{cell / 'bin'}:{NODE}:{os.environ['PATH']}", TMPDIR=str(cell / "tmp"), GIT_CONFIG_GLOBAL="/dev/null",
+        # npx offers to install a tool the project lacks and waits for an answer; `yes=false` makes it refuse at once.
+        env.update(npm_config_yes="false", PATH=f"{cell / 'bin'}:{NODE}:{os.environ['PATH']}", TMPDIR=str(cell / "tmp"), GIT_CONFIG_GLOBAL="/dev/null",
                    GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="core.excludesFile", GIT_CONFIG_VALUE_0="/dev/null",
                    CELL_PROJECT=str(self.cwd), CELL_BRIDGE=str(port), CELL_COMMANDS="1", TEA_RAGS_PACKAGE_ROOT="/nonexistent")
         subprocess.run(["git", "worktree", "add", "-q", "--detach", str(self.cwd), "HEAD"], cwd=source, check=True, capture_output=True)
@@ -57,8 +62,8 @@ class SessionCell:
         cli.chmod(0o755)
         self.command = self._command(recipes, server, home, log)
         # The checkout's git data lives in the base repository: one history up to the base commit, nothing later.
-        git_data = json.dumps(str(BASES / "base/.git"))
-        (cell / "profile.sb").write_text(profile(CLIENT, cell) + f"(allow file-read* (subpath {git_data}))\n(allow file-read-metadata (literal {json.dumps(str(BASES / 'base'))}))\n")
+        git_data = json.dumps(str(source / ".git"))
+        (cell / "profile.sb").write_text(profile(CLIENT, cell) + f"(allow file-read* (subpath {git_data}))\n(allow file-read-metadata (literal {json.dumps(str(source))}))\n")
         for p in (USER / "Dev", MAIN / "src", BASES / "base/recipes", BASES / "rules.json", USER / ".tea-rags"):
             assert subprocess.run(["sandbox-exec", "-f", str(cell / "profile.sb"), "ls", str(p)], capture_output=True).returncode, f"sandbox leaks {p}"
 
@@ -112,6 +117,23 @@ class SessionCell:
         return self.git("diff", "--cached", self.base, **index)
 
 
+def turns_of(tasks):
+    """What the user says, in order: (task, kind, text)."""
+    if not TALK:
+        return [(task["id"], "task", task["prompt"] + CLOSING) for task in tasks]
+    talk, asides = (json.loads((HERE / f"session/{name}.json").read_text()) for name in ("talk", "asides"))
+    turns = []
+    for number, task in enumerate(tasks):
+        words, back = talk[task["id"]], f"Back to `{task['targetFiles'][0]}`. "
+        turns += [(task["id"], "question", text) for text in words["before"]]
+        turns.append((task["id"], "task", task["prompt"] + CLOSING))
+        turns.append((task["id"], "correction", words["after"][0]))
+        if number < len(asides):
+            turns.append((task["id"], "aside", asides[number]))
+        turns += [(task["id"], "correction", back + text) for text in words["after"][1:]]
+    return turns
+
+
 def events_of(process, log):
     events = queue.Queue()
 
@@ -158,16 +180,16 @@ def work_through(cell, variant, order, tasks, out):
     with (out / "stream.jsonl").open("w") as log, (out / "stderr.log").open("w") as se:
         process = subprocess.Popen([*cell.command, "--input-format", "stream-json"], cwd=cell.cwd, env=cell.env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=se, text=True)
         events = events_of(process, log)
-        for position, task in enumerate(tasks, 1):
+        for position, (task, kind, text) in enumerate(turns_of(tasks), 1):
             started = time.time()
-            log.write(json.dumps({"type": "step", "position": position, "task": task["id"]}) + "\n")
-            process.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": task["prompt"] + CLOSING}}) + "\n")
+            log.write(json.dumps({"type": "step", "position": position, "task": task, "kind": kind}) + "\n")
+            process.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": text}}) + "\n")
             process.stdin.flush()
             result, ended = finish_step(events)
-            (out / f"{position:02d}-{task['id']}.diff").write_text(cell.change())
-            steps.append({"position": position, "task": task["id"], "end": result.get("subtype"), "wall": round(ended - started), "costUsd": result.get("total_cost_usd")})
+            (out / f"{position:02d}-{task}.diff").write_text(cell.change())
+            steps.append({"position": position, "task": task, "kind": kind, "end": result.get("subtype"), "wall": round(ended - started), "costUsd": result.get("total_cost_usd")})
             (out / "run.json").write_text(json.dumps({"client": CLIENT, "variant": variant, "order": order, "cell": str(cell.dir), "steps": steps}, indent=1))
-            print(out.name, position, task["id"], result.get("subtype"), steps[-1]["wall"], flush=True)
+            print(out.name, position, task, kind, result.get("subtype"), steps[-1]["wall"], flush=True)
             if result.get("subtype") in ("timeout", "exited"):
                 break
         process.stdin.close()

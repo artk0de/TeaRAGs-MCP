@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Grades finished sessions of session.py: grade_session.py <out folder prefix, e.g. session-claude-r1>   (env: cell.py)
 The last cumulative change of a session goes onto the base tree, with the checks of session/checks; `works` = the feature,
-`rule` = the convention the task tempts to break. Cost figures come from the stream, per task. Writes <prefix>.json."""
+`rule` = the convention the task tempts to break. A session with conversation is graded twice: each task on the change right
+after it, and `late.check` of all tasks on the last change, after the corrections. Cost figures come from the stream, per task. Writes <prefix>.json."""
 import json, os, re, shutil, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -9,33 +10,38 @@ from pathlib import Path
 from cell import HERE, REPO, ROOT
 
 TASKS = {t["id"]: t for t in json.loads((HERE / "session/tasks.json").read_text())}
+SUMMED = ("wall", "costUsd", "modelCalls", "toolCalls", "input", "cacheRead", "cacheWrite", "output", "teaRags", "lookups", "denied", "held", "compactions")
 EDIT_DENIED, TURN_HELD = "This project keeps rules for writing code as recipes", "Your change may break a rule of this project"
 
 
-def verdicts(run, steps):
+def verdicts(run, step, tasks, late=False):
+    """(task, works|rule) -> (passed, messages) for the change after `step`; the late checks name their kind in the test titles."""
     with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
         cwd = Path(tmp)
         archive = subprocess.Popen(["git", "archive", "607c4ba73", "--", ":/", ":(top,exclude).claude-plugin/.benchmarks"], cwd=REPO, stdout=subprocess.PIPE)
         subprocess.run(["tar", "-x", "-C", tmp], stdin=archive.stdout, check=True)
         os.symlink(ROOT / "deps/node_modules", cwd / "node_modules")
-        last = steps[-1]
-        diff = (run / f"{last['position']:02d}-{last['task']}.diff").read_text()
+        diff = (run / f"{step['position']:02d}-{step['task']}.diff").read_text()
         if diff.strip():
             applied = subprocess.run(["git", "apply", "--whitespace=nowarn", "--exclude=.claude/*", "--exclude=AGENTS.md", "-"], cwd=cwd, input=diff, text=True, capture_output=True,
                                      env={**os.environ, "GIT_CEILING_DIRECTORIES": str(ROOT)})
             assert applied.returncode == 0, applied.stderr
-        for step in steps:
-            shutil.copytree(HERE / "session/checks" / step["task"], cwd / "tests/session-checks" / step["task"])
+        for task in tasks:
+            shutil.copytree(HERE / "session/checks" / task, cwd / "tests/session-checks" / task)
         # Kept as text: the linter takes no .ts file outside the project.
         for check in list((cwd / "tests/session-checks").rglob("*.ts.txt")):
             check.rename(check.with_name(check.name.removesuffix(".txt").replace(".check.ts", ".test.ts")))
+            if check.name.startswith("late.") if not late else check.name.startswith(("works.", "rule.")):
+                check.with_name(check.name.removesuffix(".txt").replace(".check.ts", ".test.ts")).unlink()
         report = cwd / "report.json"
         subprocess.run(["npx", "vitest", "run", "tests/session-checks", "--reporter=json", f"--outputFile={report}"], cwd=cwd, capture_output=True, timeout=300)
         out = {}
         for file in json.loads(report.read_text())["testResults"]:
             task, kind = Path(file["name"]).parts[-2:]
-            failures = [t["failureMessages"][0][:160] for t in file["assertionResults"] if t["status"] == "failed"]
-            out[task, kind.split(".")[0]] = (file["status"] == "passed" and bool(file["assertionResults"]), failures or [file.get("message", "")[:160]])
+            for name in ("works", "rule") if late else (kind.split(".")[0],):
+                tests = [t for t in file["assertionResults"] if not late or t["title"].startswith(name + ":")]
+                failures = [t["failureMessages"][0][:160] for t in tests if t["status"] == "failed"]
+                out[task, name] = (bool(tests) and all(t["status"] == "passed" for t in tests), failures or [file.get("message", "")[:160]])
         return out
 
 
@@ -80,14 +86,32 @@ def figures(stream):
 
 def grade(run):
     meta = json.loads((run / "run.json").read_text())
-    found = verdicts(run, meta["steps"])
-    rows, spent = [], 0
+    steps, spent = meta["steps"], 0
+    asked = [s for s in steps if s.get("kind", "task") == "task"]
+    names = [s["task"] for s in asked]
+    talked = len(asked) < len(steps)
+    if talked:
+        found = {key: value for s in asked for key, value in verdicts(run, s, [s["task"]]).items()}
+        late = verdicts(run, steps[-1], names, late=True)
+    else:
+        found, late = verdicts(run, steps[-1], names), {}
     # The client reports the price of the session so far.
-    for step in meta["steps"]:
+    for step in steps:
         step["costUsd"], spent = (step["costUsd"] or spent) - spent, step["costUsd"] or spent
-    for step, numbers in zip(meta["steps"], figures(run / "stream.jsonl")):
-        works, rule = found.get((step["task"], "works"), (False, ["not run"])), found.get((step["task"], "rule"), (False, ["not run"]))
-        rows.append({"variant": meta["variant"], "order": meta["order"], **step, **numbers, "works": works[0], "rule": rule[0], "why": [] if works[0] and rule[0] else [*(works[1] if not works[0] else []), *(rule[1] if not rule[0] else [])]})
+    turns = [{**step, **numbers} for step, numbers in zip(steps, figures(run / "stream.jsonl"))]
+    rows = []
+    for name in names:
+        mine = [t for t in turns if t["task"] == name]
+        task = next(t for t in mine if t.get("kind", "task") == "task")
+        row = {"variant": meta["variant"], "order": meta["order"], **task, "why": []}
+        # The whole conversation about the task pays; the context is the one the task started with.
+        row |= {key: sum(t[key] or 0 for t in mine) for key in SUMMED} | {"contextEnd": mine[-1]["contextEnd"]}
+        for prefix, results in (("", found), ("late", late)) if talked else (("", found),):
+            for kind in ("works", "rule"):
+                passed, messages = results.get((name, kind), (False, ["not run"]))
+                row[prefix + kind.capitalize() if prefix else kind] = passed
+                row["why"] += [] if passed else [f"{prefix} {kind}: {m}".strip() for m in messages]
+        rows.append(row)
     return rows
 
 
@@ -100,5 +124,6 @@ if __name__ == "__main__":
     for variant in dict.fromkeys(r["variant"] for r in rows):
         mine = [r for r in rows if r["variant"] == variant]
         mean = lambda key: sum(r[key] or 0 for r in mine) / len(mine)
-        print(f"{variant:12} works {sum(r['works'] for r in mine)}/{len(mine)} rule {sum(r['rule'] for r in mine)}/{len(mine)} by position {''.join('+' if r['rule'] else '-' for r in sorted(mine, key=lambda r: (r['order'], r['position'])))} "
-              + f"cost=${mean('costUsd'):.2f} " + " ".join(f"{k}={mean(k):.0f}" for k in ("wall", "modelCalls", "toolCalls", "teaRags", "lookups", "input", "cacheWrite", "cacheRead", "output", "contextEnd")))
+        late = f"late works {sum(r['lateWorks'] for r in mine)} rule {sum(r['lateRule'] for r in mine)} " if "lateRule" in mine[0] else ""
+        print(f"{variant:12} works {sum(r['works'] for r in mine)}/{len(mine)} rule {sum(r['rule'] for r in mine)}/{len(mine)} {late}by position {''.join('+' if r['rule'] else '-' for r in sorted(mine, key=lambda r: (r['order'], r['position'])))} "
+              + f"cost=${mean('costUsd'):.2f} " + " ".join(f"{k}={mean(k):.0f}" for k in ("wall", "modelCalls", "toolCalls", "teaRags", "lookups", "input", "cacheWrite", "cacheRead", "output", "contextEnd", "compactions")))
