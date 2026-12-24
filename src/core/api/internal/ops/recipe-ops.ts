@@ -19,10 +19,12 @@ import { MAIN_COLLECTION_NAME, type CollectionDeclaration } from "../../../contr
 import type { RecipeMiss, RecipeMode, RecipePayload } from "../../../contracts/types/recipe.js";
 import type { ProjectGroupLookup, RegistryLookup } from "../../../contracts/types/registry.js";
 import {
+  changeCircumstancesOf,
   CollectionNotFoundError,
   ExploreRequestScope,
   mergeZonedRecipes,
   namesDirectory,
+  rankRecipesByCircumstance,
   recipeBodyOf,
   recipeCoversPath,
   recipeFitsMode,
@@ -54,6 +56,12 @@ const DEFAULT_RECIPE_LIMIT = 3;
  * agent tells which rule its task really meets.
  */
 const DEFAULT_AREA_RULE_LIMIT = 10;
+/**
+ * Rules of the component itself added to that list, per collection. The intent
+ * alone misses most of them, as it names the subject of the task: measured in
+ * `.claude-plugin/.benchmarks/recipes/2026-12-24-component-rules`.
+ */
+const COMPONENT_RULE_LIMIT = 12;
 /** Recipes scored per collection: above any real one, so the area filter never runs on a cut list. */
 const RECIPE_SCAN_LIMIT = 1000;
 /** `find_recipe` takes no `group`. */
@@ -80,7 +88,18 @@ interface CollectionRecipes {
   recipes: readonly RecipeCandidate[];
   /** The recipes that reached `possible`, or all of them for an area's list; absent for a tag listing, which scores nothing. */
   zoned?: ZonedRecipe[];
+  /** The recipes by how much they are about the changed component; absent when that was not asked. */
+  byCircumstance?: readonly RecipeCandidate[];
   calibrated: boolean;
+}
+
+interface RecipeQuestion {
+  intent: string;
+  tag: string | undefined;
+  /** Keep the recipes below `possible` too. */
+  keepRest: boolean;
+  /** What happens to the changed component, in words; empty → its rules are not asked for. */
+  circumstances: readonly string[];
 }
 
 export class RecipeOps {
@@ -98,14 +117,20 @@ export class RecipeOps {
     }
 
     const family = this.familyOf(request);
+    const mode = request.mode ?? (await changeModeOf(family.root, request.relativePath));
+    // An explicit limit is the size of the whole list.
+    const changedPath = treeRelativePathOf(family.root, request.relativePath);
+    const circumstances =
+      listsArea && request.limit === undefined && changedPath !== undefined
+        ? changeCircumstancesOf(changedPath, mode)
+        : [];
     const targets = await this.recipeTargets(family, request);
     if (targets.length === 0) return { match: "none", recipes: [], reason: "noRecipeCollections" };
 
     const perCollection = intent
-      ? await this.scoredRecipes(targets, intent, tag, listsArea)
+      ? await this.scoredRecipes(targets, { intent, tag, keepRest: listsArea, circumstances })
       : await Promise.all(targets.map(async (target) => this.listedRecipes(target)));
     const inArea = areaFilterOf(request.relativePath);
-    const mode = request.mode ?? (await changeModeOf(family.root, request.relativePath));
     const fits = ({ recipe }: RecipeCandidate): boolean => recipeFitsMode(recipe, mode);
     const reached = intent
       ? perCollection.map(({ zoned }) => zoned ?? [])
@@ -115,7 +140,11 @@ export class RecipeOps {
     const withheld = answered.length < covering.length ? { appliedMode: mode } : {};
 
     const best = listsArea ? answered : answered.filter(({ zone }) => zone === answered[0].zone);
-    const recipes = best.slice(0, limit).map(listsArea ? ruleOf : answerOf);
+    const byIntent = best.slice(0, limit);
+    const byComponent = perCollection
+      .flatMap(({ byCircumstance = [] }) => byCircumstance.filter(inArea).filter(fits).slice(0, COMPONENT_RULE_LIMIT))
+      .filter((rule) => !byIntent.some((listed) => isSameRecipe(listed, rule)));
+    const recipes = listsArea ? [...byIntent, ...byComponent].map(ruleOf) : byIntent.map(answerOf);
     if (best[0]?.zone === "confident") {
       const single = best[1]?.zone !== "confident";
       const body = single ? await readRecipeBody(family.root, recipes[0].relativePath) : undefined;
@@ -133,7 +162,7 @@ export class RecipeOps {
     if (intent) {
       this.recordMiss(family, {
         intent,
-        relativePath: treeRelativePathOf(family.root, request.relativePath),
+        relativePath: changedPath,
         mode,
         match,
         recordedAt: new Date().toISOString(),
@@ -224,9 +253,7 @@ export class RecipeOps {
   /** Every target's recipes scored against the intent, which is embedded once per model identity. */
   private async scoredRecipes(
     targets: readonly FederatedSearchTarget[],
-    intent: string,
-    tag: string | undefined,
-    keepRest: boolean,
+    { intent, tag, keepRest, circumstances }: RecipeQuestion,
   ): Promise<CollectionRecipes[]> {
     const scope = new ExploreRequestScope();
     return Promise.all(
@@ -234,18 +261,31 @@ export class RecipeOps {
         const { embeddings, modelGuard, identityKey } = await this.deps.embeddings.forCollection(collectionName);
         const callOptions = { maxRecoveryWaitMs: READ_PATH_EMBEDDING_RECOVERY_WAIT_MS };
         await modelGuard.ensureMatch(collectionName, { failOnProviderOutage: true, ...callOptions });
-        const { embedding } = await scope.queryEmbeddingOf(identityKey ?? embeddings, intent, async () =>
-          queryEmbeddingProvider(embeddings).embed(intent, callOptions),
-        );
+        const provider = queryEmbeddingProvider(embeddings);
+        const identity = identityKey ?? embeddings;
+        const [{ embedding }, circumstanceVectors] = await Promise.all([
+          scope.queryEmbeddingOf(identity, intent, async () => provider.embed(intent, callOptions)),
+          circumstances.length === 0
+            ? []
+            : scope.queryEmbeddingOf(identity, JSON.stringify(circumstances), async () =>
+                provider.embedBatch([...circumstances], callOptions),
+              ),
+        ]);
         const hits = await this.deps.qdrant.search(collectionName, embedding, RECIPE_SCAN_LIMIT);
+        const stats = this.deps.statsCache.load(collectionName)?.recipes;
         const { recipes, calibration } = scoreRecipes(
           hits.flatMap(({ payload, score }) => recipeCandidateOf(collection, payload, score)),
           embedding,
-          this.deps.statsCache.load(collectionName)?.recipes,
+          stats,
         );
         return {
           recipes,
           zoned: zoneRecipes(recipes, calibration, { keepRest }).filter(carriesTag(tag)),
+          byCircumstance: rankRecipesByCircumstance(
+            recipes,
+            circumstanceVectors.map((vector) => vector.embedding),
+            stats,
+          ).filter(carriesTag(tag)),
           calibrated: calibration !== undefined,
         };
       }),
@@ -309,8 +349,12 @@ function answerOf({ relativePath, collection, recipe }: ZonedRecipe): RecipeAnsw
 }
 
 /** One line of an area's list: what the agent chooses by. The area and tags are the request's own. */
-function ruleOf({ relativePath, collection, recipe }: ZonedRecipe): RecipeAnswer {
-  return { relativePath, collection, what: recipe.what };
+function ruleOf({ relativePath, collection, recipe, closestWhen }: RecipeCandidate): RecipeAnswer {
+  return { relativePath, collection, what: recipe.what, ...(closestWhen !== undefined && { when: closestWhen }) };
+}
+
+function isSameRecipe(a: RecipeCandidate, b: RecipeCandidate): boolean {
+  return a.relativePath === b.relativePath && a.collection === b.collection;
 }
 
 /** The recipe's body as the addressed tree holds it; undefined when the tree does not yield the file. */

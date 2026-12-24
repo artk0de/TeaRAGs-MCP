@@ -1,0 +1,562 @@
+[
+  {
+    "id": "t01",
+    "intent": [
+      "promote the first waitlisted person into a freed class spot and notify them",
+      "a new service is created"
+    ]
+  },
+  {
+    "id": "t02",
+    "intent": [
+      "calculate the prorated charge and unused-time credit for a mid-month plan switch",
+      "a new calculator service is created"
+    ]
+  },
+  {
+    "id": "t03",
+    "intent": [
+      "merge two duplicate contacts, moving notes, deals and bookings onto one record",
+      "a new service is created"
+    ]
+  },
+  {
+    "id": "t04",
+    "intent": [
+      "redeem a gift card at checkout and charge the remainder to the saved card",
+      "a new service is created"
+    ]
+  },
+  {
+    "id": "t05",
+    "intent": [
+      "delay outgoing texts that fall in the recipient's local night until morning",
+      "a new scheduling service is created"
+    ]
+  },
+  {
+    "id": "t06",
+    "intent": [
+      "request a 20% upfront deposit for groups of six or more",
+      "an existing service gets more behaviour"
+    ]
+  },
+  {
+    "id": "t07",
+    "intent": [
+      "show the client's VAT number and a reverse-charge note on invoices",
+      "an existing generator service gets more output"
+    ]
+  },
+  {
+    "id": "t08",
+    "intent": [
+      "add score points for recent campaign opens and pricing page visits",
+      "an existing scoring service gets more rules"
+    ]
+  },
+  {
+    "id": "t09",
+    "intent": [
+      "support refunding only part of an order",
+      "an existing service gets more behaviour"
+    ]
+  },
+  {
+    "id": "t10",
+    "intent": [
+      "exclude staff lunch breaks and public holidays from open slots",
+      "an existing query-like service gets more filtering rules"
+    ]
+  },
+  {
+    "id": "t11",
+    "intent": [
+      "skip late fees while the bank payment is still processing",
+      "an existing service has a bug fixed in its eligibility condition"
+    ]
+  },
+  {
+    "id": "t12",
+    "intent": [
+      "apply a 48h free cancellation window to bookings made after Jan 1, keeping 24h for older ones",
+      "an existing policy object changes its rule with a date cutoff"
+    ]
+  },
+  {
+    "id": "t13",
+    "intent": [
+      "stop stacked promo and membership discounts from producing a negative total",
+      "an existing service gets a bug fixed"
+    ]
+  },
+  {
+    "id": "t14",
+    "intent": [
+      "move follow-up reminders that land on weekends to the next working day",
+      "an existing service changes its date calculation"
+    ]
+  },
+  {
+    "id": "t15",
+    "intent": [
+      "remove the SMS reply confirmation step and confirm the booking immediately",
+      "an existing service loses a step"
+    ]
+  },
+  {
+    "id": "t16",
+    "intent": [
+      "remove the card processing surcharge from charges",
+      "an existing service loses behaviour"
+    ]
+  },
+  {
+    "id": "t17",
+    "intent": [
+      "restructure statement building for readability with identical output",
+      "an existing builder service is refactored without behaviour change"
+    ]
+  },
+  {
+    "id": "t18",
+    "intent": [
+      "extract the validation checks duplicated with booking creation",
+      "an existing service is refactored to share logic without behaviour change"
+    ]
+  },
+  {
+    "id": "t19",
+    "intent": [
+      "rename the client import to member import",
+      "an existing service is renamed"
+    ]
+  },
+  {
+    "id": "t20",
+    "intent": [
+      "move the payment reminder logic into the billing namespace",
+      "an existing service is moved to another folder"
+    ]
+  },
+  {
+    "id": "t21",
+    "intent": [
+      "build a week view with staff columns and drag-to-reschedule appointments",
+      "a new React component is created"
+    ]
+  },
+  {
+    "id": "t22",
+    "intent": [
+      "show the saved card's brand, last four and expiry with a replace button",
+      "a new React component is created"
+    ]
+  },
+  {
+    "id": "t23",
+    "intent": [
+      "render a single newest-first scrolling history of a contact's activity",
+      "a new React component is created"
+    ]
+  },
+  {
+    "id": "t24",
+    "intent": [
+      "show a weather closure banner with a reschedule link",
+      "a new shared React component is created"
+    ]
+  },
+  {
+    "id": "t25",
+    "intent": [
+      "build a kanban board of deals with draggable cards across stage columns",
+      "a new React component is created"
+    ]
+  },
+  {
+    "id": "t26",
+    "intent": [
+      "add a notes textarea for allergies and injuries",
+      "an existing form component gets a new field"
+    ]
+  },
+  {
+    "id": "t27",
+    "intent": [
+      "add status and date range filters and CSV export of the filtered invoices",
+      "an existing table component gets more behaviour"
+    ]
+  },
+  {
+    "id": "t28",
+    "intent": [
+      "add multi-select and bulk tagging of contacts",
+      "an existing list component gets more behaviour"
+    ]
+  },
+  {
+    "id": "t29",
+    "intent": [
+      "show each treatment's duration and price in the list rows",
+      "an existing component displays more data"
+    ]
+  },
+  {
+    "id": "t30",
+    "intent": [
+      "add a monthly/yearly toggle showing the yearly savings",
+      "an existing component gets more state and behaviour"
+    ]
+  },
+  {
+    "id": "t31",
+    "intent": [
+      "prevent a double click on Pay from charging twice",
+      "an existing button component gets a bug fixed"
+    ]
+  },
+  {
+    "id": "t32",
+    "intent": [
+      "display slot times in the correct timezone so they match confirmation emails",
+      "an existing component gets a bug fixed in date formatting"
+    ]
+  },
+  {
+    "id": "t33",
+    "intent": [
+      "ask for confirmation before discarding unsaved edits on close",
+      "an existing modal component gets more behaviour"
+    ]
+  },
+  {
+    "id": "t34",
+    "intent": [
+      "normalize promo code case and whitespace before validating",
+      "an existing input component gets a bug fixed"
+    ]
+  },
+  {
+    "id": "t35",
+    "intent": [
+      "remove the room selection step so time leads straight to details",
+      "an existing multi-step component loses a step"
+    ]
+  },
+  {
+    "id": "t36",
+    "intent": [
+      "remove the fax number field",
+      "an existing form component loses a field"
+    ]
+  },
+  {
+    "id": "t37",
+    "intent": [
+      "split the oversized appointment panel into smaller pieces with identical look and behaviour",
+      "an existing component is refactored without behaviour change"
+    ]
+  },
+  {
+    "id": "t38",
+    "intent": [
+      "stop the UI freezing when the date range changes",
+      "an existing component is optimized for performance with the same output"
+    ]
+  },
+  {
+    "id": "t39",
+    "intent": [
+      "rename lead wording and naming to prospect on the card",
+      "an existing component is renamed"
+    ]
+  },
+  {
+    "id": "t40",
+    "intent": [
+      "move the date picker into the shared components folder",
+      "an existing component is moved to another folder"
+    ]
+  },
+  {
+    "id": "t41",
+    "intent": [
+      "add an endpoint returning a gift card balance looked up by code",
+      "a new API controller is created"
+    ]
+  },
+  {
+    "id": "t42",
+    "intent": [
+      "add endpoints for partners to join and leave a class waitlist",
+      "a new API controller is created"
+    ]
+  },
+  {
+    "id": "t43",
+    "intent": [
+      "receive payment provider webhooks and mark invoices paid or failed",
+      "a new webhook controller is created"
+    ]
+  },
+  {
+    "id": "t44",
+    "intent": [
+      "expose today's shifts and appointments per staff member",
+      "a new API controller is created"
+    ]
+  },
+  {
+    "id": "t45",
+    "intent": [
+      "add an endpoint to create a note on a contact",
+      "a new API controller is created"
+    ]
+  },
+  {
+    "id": "t46",
+    "intent": [
+      "filter a client's bookings by upcoming or past",
+      "an existing API controller action gets a new filter parameter"
+    ]
+  },
+  {
+    "id": "t47",
+    "intent": [
+      "add a PDF download of the customer's own invoice",
+      "an existing API controller gets a new action"
+    ]
+  },
+  {
+    "id": "t48",
+    "intent": [
+      "permit lead source and tags when creating contacts",
+      "an existing API controller accepts more parameters"
+    ]
+  },
+  {
+    "id": "t49",
+    "intent": [
+      "include opening hours and parking info in the location response",
+      "an existing API controller returns more fields"
+    ]
+  },
+  {
+    "id": "t50",
+    "intent": [
+      "add pausing a membership for up to two months",
+      "an existing API controller gets a new action"
+    ]
+  },
+  {
+    "id": "t51",
+    "intent": [
+      "scope payment lookups to the current business to close the record access leak",
+      "an existing API controller gets a security bug fixed"
+    ]
+  },
+  {
+    "id": "t52",
+    "intent": [
+      "default the availability date to today when none is given",
+      "an existing API controller gets a bug fixed for a missing parameter"
+    ]
+  },
+  {
+    "id": "t53",
+    "intent": [
+      "allow reviews only from clients who attended the visit",
+      "an existing API controller gets an authorization restriction"
+    ]
+  },
+  {
+    "id": "t54",
+    "intent": [
+      "paginate the deals list so results beyond 25 are reachable",
+      "an existing API controller index action gets more behaviour"
+    ]
+  },
+  {
+    "id": "t55",
+    "intent": [
+      "drop date of birth from the client details response",
+      "an existing API controller returns fewer fields"
+    ]
+  },
+  {
+    "id": "t56",
+    "intent": [
+      "remove PIN sign-in from app login",
+      "an existing authentication controller loses behaviour"
+    ]
+  },
+  {
+    "id": "t57",
+    "intent": [
+      "speed up and clean up the reporting feed without changing the returned data",
+      "an existing API controller is refactored and optimized without behaviour change"
+    ]
+  },
+  {
+    "id": "t58",
+    "intent": [
+      "split order creation into smaller parts with identical responses",
+      "an existing API controller is refactored without behaviour change"
+    ]
+  },
+  {
+    "id": "t59",
+    "intent": [
+      "rename appointments to visits while keeping the old route working",
+      "an existing API controller is renamed with a deprecated alias"
+    ]
+  },
+  {
+    "id": "t60",
+    "intent": [
+      "move the pricing endpoint under the v1 namespace",
+      "an existing API controller is moved to another namespace"
+    ]
+  },
+  {
+    "id": "t61",
+    "intent": [
+      "email appointment reminders the day before",
+      "a new scheduled background job is created"
+    ]
+  },
+  {
+    "id": "t62",
+    "intent": [
+      "warn members weekly about cards expiring next month",
+      "a new scheduled background job is created"
+    ]
+  },
+  {
+    "id": "t63",
+    "intent": [
+      "notify owners of deals that have not moved in 14 days",
+      "a new scheduled background job is created"
+    ]
+  },
+  {
+    "id": "t64",
+    "intent": [
+      "email studio owners a Monday digest of last week's bookings, revenue and new clients",
+      "a new scheduled background job is created"
+    ]
+  },
+  {
+    "id": "t65",
+    "intent": [
+      "send birthday discounts only to clients with marketing consent",
+      "a new scheduled background job is created"
+    ]
+  },
+  {
+    "id": "t66",
+    "intent": [
+      "retry failed renewal charges after 3 and 7 days before suspending",
+      "an existing background job gets retry behaviour"
+    ]
+  },
+  {
+    "id": "t67",
+    "intent": [
+      "charge the plan's no-show fee when marking a no-show",
+      "an existing background job gets more behaviour"
+    ]
+  },
+  {
+    "id": "t68",
+    "intent": [
+      "email the uploader a summary of imported and skipped rows",
+      "an existing background job gets more behaviour"
+    ]
+  },
+  {
+    "id": "t69",
+    "intent": [
+      "sync staff calendars to Outlook as well as Google",
+      "an existing background job gets a second external provider"
+    ]
+  },
+  {
+    "id": "t70",
+    "intent": [
+      "include refunds in the nightly accounting export",
+      "an existing export job handles more records"
+    ]
+  },
+  {
+    "id": "t71",
+    "intent": [
+      "make sure an overdue reminder is never sent repeatedly",
+      "an existing background job gets an idempotency bug fixed"
+    ]
+  },
+  {
+    "id": "t72",
+    "intent": [
+      "shorten the unpaid hold expiry from an hour to 15 minutes",
+      "an existing background job changes a time threshold"
+    ]
+  },
+  {
+    "id": "t73",
+    "intent": [
+      "skip unsubscribed recipients at delivery time for already scheduled campaigns",
+      "an existing delivery job gets a bug fixed"
+    ]
+  },
+  {
+    "id": "t74",
+    "intent": [
+      "group daily revenue by each location's local day",
+      "an existing background job gets a timezone bug fixed"
+    ]
+  },
+  {
+    "id": "t75",
+    "intent": [
+      "stop sending the SMS survey and keep the email",
+      "an existing background job loses behaviour"
+    ]
+  },
+  {
+    "id": "t76",
+    "intent": [
+      "remove pushing billing customers to Mailchimp",
+      "an existing background job loses an external integration"
+    ]
+  },
+  {
+    "id": "t77",
+    "intent": [
+      "process the tax report in batches so it stops running out of memory",
+      "an existing background job is optimized for memory with the same output"
+    ]
+  },
+  {
+    "id": "t78",
+    "intent": [
+      "speed up segment recalculation with the same resulting segments",
+      "an existing background job is optimized for performance without behaviour change"
+    ]
+  },
+  {
+    "id": "t79",
+    "intent": [
+      "rename the cleanup job to say it deletes abandoned booking drafts",
+      "an existing background job is renamed"
+    ]
+  },
+  {
+    "id": "t80",
+    "intent": [
+      "move the receipt sending job into the billing namespace",
+      "an existing background job is moved to another folder"
+    ]
+  }
+]

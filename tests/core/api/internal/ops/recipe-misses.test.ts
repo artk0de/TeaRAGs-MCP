@@ -64,7 +64,7 @@ describe("recipe misses", () => {
       embeddings: {
         forCollection: async () =>
           ({
-            embeddings: { embed: async () => ({ embedding: [1, 0] }) },
+            embeddings: { embed: async () => ({ embedding: [1, 0] }), embedBatch: async () => [{ embedding: [1, 0] }] },
             modelGuard: { ensureMatch: async () => undefined },
           }) as never,
       },

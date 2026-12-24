@@ -1,0 +1,562 @@
+[
+  {
+    "id": "u01",
+    "layer": "repository",
+    "kind": "create",
+    "path": "src/modules/drivers/repositories/driver-rest-period.repository.ts",
+    "task": "We need to start keeping a record of when each driver's mandatory rest begins and ends, so dispatch can ask who is legally free right now."
+  },
+  {
+    "id": "u02",
+    "layer": "repository",
+    "kind": "create",
+    "path": "src/modules/tariffs/repositories/fuel-surcharge.repository.ts",
+    "task": "Finance wants fuel surcharges saved per region and per week, and to be able to pull the one that applied on any past date."
+  },
+  {
+    "id": "u03",
+    "layer": "repository",
+    "kind": "create",
+    "path": "src/modules/warehouses/repositories/dock-booking.repository.ts",
+    "task": "Carriers will be able to reserve a loading dock slot. We have to save those bookings and list them by warehouse and day."
+  },
+  {
+    "id": "u04",
+    "layer": "repository",
+    "kind": "create",
+    "path": "src/modules/orders/repositories/order-note.repository.ts",
+    "task": "Support keeps pasting remarks about orders into a spreadsheet. Let them save notes against an order and read them back, newest first."
+  },
+  {
+    "id": "u05",
+    "layer": "repository",
+    "kind": "create",
+    "path": "src/modules/reports/repositories/saved-report.repository.ts",
+    "task": "Let people save a report setup under a name and find their saved ones later."
+  },
+  {
+    "id": "u06",
+    "layer": "repository",
+    "kind": "extend",
+    "path": "src/modules/orders/repositories/order.repository.ts",
+    "task": "Dispatchers want to filter the order list by destination postcode prefix, on top of the filters they already have."
+  },
+  {
+    "id": "u07",
+    "layer": "repository",
+    "kind": "extend",
+    "path": "src/modules/drivers/repositories/driver.repository.ts",
+    "task": "When looking up drivers for a shift, I also need to be able to ask only for those with a hazmat certificate that hasn't expired."
+  },
+  {
+    "id": "u08",
+    "layer": "repository",
+    "kind": "extend",
+    "path": "src/modules/warehouses/repositories/stock-level.repository.ts",
+    "task": "Ops want to see, for one SKU, the quantity across all warehouses in one go, not just a single site."
+  },
+  {
+    "id": "u09",
+    "layer": "repository",
+    "kind": "extend",
+    "path": "src/modules/tariffs/repositories/tariff.repository.ts",
+    "task": "Sales need the history of a tariff: every version it ever had and when each one was in force."
+  },
+  {
+    "id": "u10",
+    "layer": "repository",
+    "kind": "extend",
+    "path": "src/modules/reports/repositories/delivery-stats.repository.ts",
+    "task": "Add average delay in minutes per route to the delivery numbers we already pull."
+  },
+  {
+    "id": "u11",
+    "layer": "repository",
+    "kind": "fix",
+    "path": "src/modules/orders/repositories/order.repository.ts",
+    "task": "Cancelled orders are still showing up in the \"open orders\" count. They shouldn't."
+  },
+  {
+    "id": "u12",
+    "layer": "repository",
+    "kind": "fix",
+    "path": "src/modules/tariffs/repositories/tariff.repository.ts",
+    "task": "A tariff that ends on the 31st is already treated as expired during the 31st. It should be valid through the whole last day."
+  },
+  {
+    "id": "u13",
+    "layer": "repository",
+    "kind": "fix",
+    "path": "src/modules/warehouses/repositories/stock-level.repository.ts",
+    "task": "Two pickers reserved the last pallet at the same time and we ended up with -1 on hand. That must not be possible."
+  },
+  {
+    "id": "u14",
+    "layer": "repository",
+    "kind": "fix",
+    "path": "src/modules/drivers/repositories/shift.repository.ts",
+    "task": "Night shifts that cross midnight disappear from \"today's drivers\" after 00:00. Make them count until the shift actually ends."
+  },
+  {
+    "id": "u15",
+    "layer": "repository",
+    "kind": "remove",
+    "path": "src/modules/orders/repositories/shipment.repository.ts",
+    "task": "We stopped using the legacy tracking number months ago. Stop looking shipments up by it."
+  },
+  {
+    "id": "u16",
+    "layer": "repository",
+    "kind": "remove",
+    "path": "src/modules/reports/repositories/report-run.repository.ts",
+    "task": "Drop the automatic purge of report history older than 90 days; legal says keep it all."
+  },
+  {
+    "id": "u17",
+    "layer": "repository",
+    "kind": "refactor",
+    "path": "src/modules/drivers/repositories/driver.repository.ts",
+    "task": "The driver roster screen takes ages to load for big depots. Make it quicker, same results."
+  },
+  {
+    "id": "u18",
+    "layer": "repository",
+    "kind": "rename",
+    "path": "src/modules/warehouses/repositories/bin.repository.ts",
+    "task": "Everyone calls them \"storage locations\" now, not bins. Please rename this to match."
+  },
+  {
+    "id": "u19",
+    "layer": "handler",
+    "kind": "create",
+    "path": "src/modules/orders/handlers/reschedule-delivery.handler.ts",
+    "task": "Customers should be able to move their delivery to another day. When that request comes in, check the new date is possible, update the order and let the driver know."
+  },
+  {
+    "id": "u20",
+    "layer": "handler",
+    "kind": "create",
+    "path": "src/modules/drivers/handlers/report-vehicle-breakdown.handler.ts",
+    "task": "A driver taps \"my truck broke down\". We need to take that in, flag their remaining stops and alert dispatch."
+  },
+  {
+    "id": "u21",
+    "layer": "handler",
+    "kind": "create",
+    "path": "src/modules/warehouses/handlers/stock-discrepancy.handler.ts",
+    "task": "When a cycle count doesn't match what we think we have, open an investigation and tell the site lead."
+  },
+  {
+    "id": "u22",
+    "layer": "handler",
+    "kind": "create",
+    "path": "src/modules/tariffs/handlers/approve-discount.handler.ts",
+    "task": "Account managers ask for special discounts by email today. Add an approve action that applies the discount and records who approved it."
+  },
+  {
+    "id": "u23",
+    "layer": "handler",
+    "kind": "create",
+    "path": "src/modules/reports/handlers/email-weekly-summary.handler.ts",
+    "task": "Every Monday a message fires; on receiving it, send each depot manager last week's summary."
+  },
+  {
+    "id": "u24",
+    "layer": "handler",
+    "kind": "extend",
+    "path": "src/modules/orders/handlers/cancel-order.handler.ts",
+    "task": "When an order is cancelled and it was already paid, kick off the refund as well."
+  },
+  {
+    "id": "u25",
+    "layer": "handler",
+    "kind": "extend",
+    "path": "src/modules/orders/handlers/create-order.handler.ts",
+    "task": "For orders over 1000 kg, also warn the warehouse that a forklift will be needed."
+  },
+  {
+    "id": "u26",
+    "layer": "handler",
+    "kind": "extend",
+    "path": "src/modules/drivers/handlers/assign-driver.handler.ts",
+    "task": "After assigning a driver, send them an SMS with the first pickup address and time."
+  },
+  {
+    "id": "u27",
+    "layer": "handler",
+    "kind": "extend",
+    "path": "src/modules/warehouses/handlers/receive-goods.handler.ts",
+    "task": "If incoming goods are marked damaged, put them in quarantine and notify the supplier."
+  },
+  {
+    "id": "u28",
+    "layer": "handler",
+    "kind": "extend",
+    "path": "src/modules/tariffs/handlers/recalculate-quote.handler.ts",
+    "task": "Quote recalculation should add the weekend surcharge when pickup falls on Saturday or Sunday."
+  },
+  {
+    "id": "u29",
+    "layer": "handler",
+    "kind": "fix",
+    "path": "src/modules/orders/handlers/confirm-order.handler.ts",
+    "task": "Customers are getting two confirmation emails whenever the payment provider retries. One is enough."
+  },
+  {
+    "id": "u30",
+    "layer": "handler",
+    "kind": "fix",
+    "path": "src/modules/drivers/handlers/complete-stop.handler.ts",
+    "task": "Stops get marked delivered even when no signature was captured for signature-required parcels. Block that."
+  },
+  {
+    "id": "u31",
+    "layer": "handler",
+    "kind": "fix",
+    "path": "src/modules/warehouses/handlers/dispatch-pallet.handler.ts",
+    "task": "We let a pallet leave while the order is on credit hold. Refuse dispatch in that case."
+  },
+  {
+    "id": "u32",
+    "layer": "handler",
+    "kind": "fix",
+    "path": "src/modules/tariffs/handlers/apply-tariff.handler.ts",
+    "task": "Volume discount kicks in at 51 units, contract says 50 and up."
+  },
+  {
+    "id": "u33",
+    "layer": "handler",
+    "kind": "remove",
+    "path": "src/modules/orders/handlers/create-order.handler.ts",
+    "task": "We no longer fax the order summary to carriers. Take that out."
+  },
+  {
+    "id": "u34",
+    "layer": "handler",
+    "kind": "remove",
+    "path": "src/modules/drivers/handlers/assign-driver.handler.ts",
+    "task": "Dispatch wants the manual-approval step for out-of-zone assignments gone; just assign."
+  },
+  {
+    "id": "u35",
+    "layer": "handler",
+    "kind": "refactor",
+    "path": "src/modules/warehouses/handlers/receive-goods.handler.ts",
+    "task": "Receiving is painfully hard to change whenever a new supplier rule shows up. Tidy it up so it behaves exactly as today but is easier to work with."
+  },
+  {
+    "id": "u36",
+    "layer": "handler",
+    "kind": "rename",
+    "path": "src/modules/orders/handlers/abort-shipment.handler.ts",
+    "task": "\"Abort shipment\" confuses support. It should be \"recall shipment\" everywhere."
+  },
+  {
+    "id": "u37",
+    "layer": "store",
+    "kind": "create",
+    "path": "web/src/stores/orders/bulk-selection.ts",
+    "task": "Users want to tick many orders and act on them at once. The page has to remember what's ticked while they flip between pages."
+  },
+  {
+    "id": "u38",
+    "layer": "store",
+    "kind": "create",
+    "path": "web/src/stores/drivers/live-location.ts",
+    "task": "Show trucks moving on the map. We need to hold the latest position of each driver as updates stream in."
+  },
+  {
+    "id": "u39",
+    "layer": "store",
+    "kind": "create",
+    "path": "web/src/stores/warehouses/dock-schedule.ts",
+    "task": "New dock calendar screen: load the day's slots, pick a date, book a free slot."
+  },
+  {
+    "id": "u40",
+    "layer": "store",
+    "kind": "create",
+    "path": "web/src/stores/tariffs/quote-draft.ts",
+    "task": "Sales lose a half-filled quote if they click away. Keep the draft around until they send or discard it."
+  },
+  {
+    "id": "u41",
+    "layer": "store",
+    "kind": "create",
+    "path": "web/src/stores/reports/export-queue.ts",
+    "task": "Big exports take a while. Track each requested export and show when it's ready to download."
+  },
+  {
+    "id": "u42",
+    "layer": "store",
+    "kind": "extend",
+    "path": "web/src/stores/orders/order-list.ts",
+    "task": "Add a \"late only\" toggle to the order list."
+  },
+  {
+    "id": "u43",
+    "layer": "store",
+    "kind": "extend",
+    "path": "web/src/stores/drivers/roster.ts",
+    "task": "In the roster, let people sort by hours driven this week."
+  },
+  {
+    "id": "u44",
+    "layer": "store",
+    "kind": "extend",
+    "path": "web/src/stores/warehouses/stock.ts",
+    "task": "When stock for an item drops below its reorder point, the stock screen should know so we can badge it."
+  },
+  {
+    "id": "u45",
+    "layer": "store",
+    "kind": "extend",
+    "path": "web/src/stores/tariffs/tariff-editor.ts",
+    "task": "Editors want undo for their last few changes in the tariff editor."
+  },
+  {
+    "id": "u46",
+    "layer": "store",
+    "kind": "extend",
+    "path": "web/src/stores/reports/filters.ts",
+    "task": "Remember the report date range between visits."
+  },
+  {
+    "id": "u47",
+    "layer": "store",
+    "kind": "fix",
+    "path": "web/src/stores/orders/order-list.ts",
+    "task": "Changing the status filter keeps you on page 7 of an empty list. It should jump back to page 1."
+  },
+  {
+    "id": "u48",
+    "layer": "store",
+    "kind": "fix",
+    "path": "web/src/stores/drivers/roster.ts",
+    "task": "Switching depot quickly sometimes shows the previous depot's drivers. Only the latest choice should win."
+  },
+  {
+    "id": "u49",
+    "layer": "store",
+    "kind": "fix",
+    "path": "web/src/stores/warehouses/picking.ts",
+    "task": "The picked counter can go above the quantity ordered if you scan twice. Cap it."
+  },
+  {
+    "id": "u50",
+    "layer": "store",
+    "kind": "fix",
+    "path": "web/src/stores/tariffs/quote-totals.ts",
+    "task": "Quote total doesn't update when the currency changes, only after you edit a line."
+  },
+  {
+    "id": "u51",
+    "layer": "store",
+    "kind": "remove",
+    "path": "web/src/stores/orders/order-detail.ts",
+    "task": "We're retiring the gift wrap option; the order page shouldn't track or send it anymore."
+  },
+  {
+    "id": "u52",
+    "layer": "store",
+    "kind": "remove",
+    "path": "web/src/stores/reports/filters.ts",
+    "task": "Get rid of the automatic 60-second refresh on reports, people hate the numbers jumping."
+  },
+  {
+    "id": "u53",
+    "layer": "store",
+    "kind": "refactor",
+    "path": "web/src/stores/warehouses/stock.ts",
+    "task": "The stock screen stutters when there are thousands of rows. Smooth it out without changing what people see."
+  },
+  {
+    "id": "u54",
+    "layer": "store",
+    "kind": "rename",
+    "path": "web/src/stores/drivers/availability.ts",
+    "task": "Product decided it's \"duty status\", not \"availability\". Please move it over to the new name."
+  },
+  {
+    "id": "u55",
+    "layer": "migration",
+    "kind": "create",
+    "path": "db/migrations/20261224_0900_add_delivery_window_to_orders.sql",
+    "task": "Orders need an earliest and latest delivery time so we can promise windows."
+  },
+  {
+    "id": "u56",
+    "layer": "migration",
+    "kind": "create",
+    "path": "db/migrations/20261224_0915_create_driver_certifications.sql",
+    "task": "Start storing drivers' certificates with their expiry dates."
+  },
+  {
+    "id": "u57",
+    "layer": "migration",
+    "kind": "create",
+    "path": "db/migrations/20261224_0930_index_shipments_by_status_and_date.sql",
+    "task": "The dispatch board is crawling when filtering shipments by status and date. Speed that up."
+  },
+  {
+    "id": "u58",
+    "layer": "migration",
+    "kind": "create",
+    "path": "db/migrations/20261224_0945_add_currency_to_tariffs.sql",
+    "task": "We're launching in Poland, tariffs have to carry a currency. Everything existing is EUR."
+  },
+  {
+    "id": "u59",
+    "layer": "migration",
+    "kind": "create",
+    "path": "db/migrations/20261224_1000_create_dock_slots.sql",
+    "task": "We need somewhere to keep the dock slots for each warehouse, with no double booking of the same slot."
+  },
+  {
+    "id": "u60",
+    "layer": "migration",
+    "kind": "create",
+    "path": "db/migrations/20261224_1015_unique_external_order_ref.sql",
+    "task": "Partners keep sending the same order twice. The same partner reference must never be stored more than once."
+  },
+  {
+    "id": "u61",
+    "layer": "migration",
+    "kind": "create",
+    "path": "db/migrations/20261224_1030_drop_fax_number_from_carriers.sql",
+    "task": "Nobody faxes anymore. Get rid of the fax number on carriers."
+  },
+  {
+    "id": "u62",
+    "layer": "migration",
+    "kind": "create",
+    "path": "db/migrations/20261224_1045_backfill_warehouse_timezone.sql",
+    "task": "Each warehouse should have its time zone filled in, based on its country, including the ones already there."
+  },
+  {
+    "id": "u63",
+    "layer": "pipeline",
+    "kind": "create",
+    "path": "etl/pipelines/drivers/hours_of_service_rollup.py",
+    "task": "Compliance needs a nightly table of each driver's driving hours over the last 7 days."
+  },
+  {
+    "id": "u64",
+    "layer": "pipeline",
+    "kind": "create",
+    "path": "etl/pipelines/orders/returns_ingest.py",
+    "task": "Our returns partner drops a CSV on SFTP every morning. Bring it into the warehouse data."
+  },
+  {
+    "id": "u65",
+    "layer": "pipeline",
+    "kind": "create",
+    "path": "etl/pipelines/warehouses/dwell_time.py",
+    "task": "How long do trucks sit at our docks? Build a daily feed from gate check-in and check-out events."
+  },
+  {
+    "id": "u66",
+    "layer": "pipeline",
+    "kind": "create",
+    "path": "etl/pipelines/tariffs/competitor_rates_load.py",
+    "task": "We bought competitor rate sheets. Load them monthly so pricing can compare lane by lane."
+  },
+  {
+    "id": "u67",
+    "layer": "pipeline",
+    "kind": "create",
+    "path": "etl/pipelines/reports/carbon_footprint.py",
+    "task": "A big customer asks for estimated CO2 per shipment each month. Produce it from distance and vehicle type."
+  },
+  {
+    "id": "u68",
+    "layer": "pipeline",
+    "kind": "extend",
+    "path": "etl/pipelines/orders/daily_orders_snapshot.py",
+    "task": "Include the sales channel (web, EDI, phone) in the daily order snapshot."
+  },
+  {
+    "id": "u69",
+    "layer": "pipeline",
+    "kind": "extend",
+    "path": "etl/pipelines/drivers/trip_telemetry.py",
+    "task": "Also count harsh braking events per trip from the telematics feed."
+  },
+  {
+    "id": "u70",
+    "layer": "pipeline",
+    "kind": "extend",
+    "path": "etl/pipelines/warehouses/inventory_movements.py",
+    "task": "Pick up movements from the new Rotterdam scanner system alongside the existing source."
+  },
+  {
+    "id": "u71",
+    "layer": "pipeline",
+    "kind": "extend",
+    "path": "etl/pipelines/reports/finance_monthly.py",
+    "task": "Finance want the monthly numbers split by legal entity too."
+  },
+  {
+    "id": "u72",
+    "layer": "pipeline",
+    "kind": "extend",
+    "path": "etl/pipelines/tariffs/lane_pricing.py",
+    "task": "Add a median price per lane next to the average."
+  },
+  {
+    "id": "u73",
+    "layer": "pipeline",
+    "kind": "fix",
+    "path": "etl/pipelines/orders/daily_orders_snapshot.py",
+    "task": "Yesterday's numbers miss orders placed between 22:00 and midnight local time. Probably a timezone thing."
+  },
+  {
+    "id": "u74",
+    "layer": "pipeline",
+    "kind": "fix",
+    "path": "etl/pipelines/reports/on_time_delivery.py",
+    "task": "A delivery that arrives exactly at the end of its window is counted late. It's on time."
+  },
+  {
+    "id": "u75",
+    "layer": "pipeline",
+    "kind": "fix",
+    "path": "etl/pipelines/warehouses/inventory_movements.py",
+    "task": "Re-running a day doubles the movements. Re-runs must give the same result as running once."
+  },
+  {
+    "id": "u76",
+    "layer": "pipeline",
+    "kind": "fix",
+    "path": "etl/pipelines/tariffs/lane_pricing.py",
+    "task": "Test-account quotes are dragging the averages down. Leave them out."
+  },
+  {
+    "id": "u77",
+    "layer": "pipeline",
+    "kind": "remove",
+    "path": "etl/pipelines/reports/finance_monthly.py",
+    "task": "We no longer send the month-end file to the old auditor's FTP. Stop that part."
+  },
+  {
+    "id": "u78",
+    "layer": "pipeline",
+    "kind": "remove",
+    "path": "etl/pipelines/drivers/trip_telemetry.py",
+    "task": "Privacy asked us to stop collecting cabin audio levels from telemetry."
+  },
+  {
+    "id": "u79",
+    "layer": "pipeline",
+    "kind": "refactor",
+    "path": "etl/pipelines/orders/order_enrichment.py",
+    "task": "The enrichment job now runs for 4 hours and bumps into the morning dashboards. Get it done much faster with identical output."
+  },
+  {
+    "id": "u80",
+    "layer": "pipeline",
+    "kind": "rename",
+    "path": "etl/pipelines/warehouses/pallet_counts.py",
+    "task": "This feed is really about handling units now (pallets, cages, totes). Call it handling_unit_counts."
+  }
+]

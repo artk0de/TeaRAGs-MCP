@@ -48,6 +48,8 @@ describe("RecipeOps#findRecipe", () => {
   let linesByPath: Record<string, Record<string, string[]> | undefined>;
   let identities: Record<string, string>;
   const embed = vi.fn(async (_text: string) => ({ embedding: [1, 0], dimensions: 2 }));
+  /** The circumstances of a change; off the intent's axis, so by default they rank no recipe above another. */
+  const embedBatch = vi.fn(async (texts: string[]) => texts.map(() => ({ embedding: [0, 1], dimensions: 2 })));
   const ensureMatch = vi.fn(async () => undefined);
   const forCollection = vi.fn();
 
@@ -114,9 +116,10 @@ describe("RecipeOps#findRecipe", () => {
     linesByPath = {};
     identities = {};
     embed.mockReset().mockImplementation(async () => ({ embedding: [1, 0], dimensions: 2 }));
+    embedBatch.mockClear();
     ensureMatch.mockClear();
     forCollection.mockReset().mockImplementation(async (name: string) => ({
-      embeddings: { embed },
+      embeddings: { embed, embedBatch },
       modelGuard: { ensureMatch },
       identityKey: identities[name] ?? "granite",
     }));
@@ -218,11 +221,10 @@ describe("RecipeOps#findRecipe", () => {
     expect(await find("src/cli/a.ts")).toMatchObject({ match: "none", recipes: [], reason: "belowThreshold" });
   });
 
-  it("with a path caps the list at 10 one-line rules, and at limit when given", async () => {
+  it("with a path lists 10 one-line rules by the intent, or as many as limit says", async () => {
     declare("recipes", "recipes");
     points.code_p__recipes = Array.from({ length: 12 }, (_, i) => stored(`r/${i}.md`, 0.5 - i / 100, { tags: ["t"] }));
-    const find = async (limit?: number) =>
-      ops().findRecipe({ project: "p", intent: "x", relativePath: "src/a.ts", limit });
+    const find = async (limit?: number) => ops().findRecipe({ project: "p", intent: "x", relativePath: "a.ts", limit });
 
     const { match, recipes } = await find();
     expect([match, recipes.length]).toEqual(["possible", 10]);
@@ -230,9 +232,84 @@ describe("RecipeOps#findRecipe", () => {
       relativePath: "r/0.md",
       collection: "recipes",
       what: "rule of r/0.md",
+      when: "w",
     });
     expect((await find(2)).recipes).toHaveLength(2);
     expect((await find(12)).recipes).toHaveLength(12);
+  });
+
+  describe("rules of the component itself, asked for by the folders of the path", () => {
+    /** `count` rules near the intent, then one with every line on the circumstance's axis. */
+    function crowdedArea(count: number, wide: Partial<RecipePayload> = {}): void {
+      declare("recipes", "recipes");
+      const near = Array.from({ length: count }, (_, i) => stored(`r/${i}.md`, 0.5 - i / 100));
+      points.code_p__recipes = [...near, stored("r/wide.md", 0, { when: ["a service is created"], ...wide })];
+    }
+    const find = async (request: { relativePath?: string; limit?: number; tag?: string } = {}) =>
+      ops().findRecipe({ project: "p", intent: "x", relativePath: "app/services/refund.rb", ...request });
+    const pathsOf = ({ recipes }: { recipes: { relativePath: string }[] }) => recipes.map((r) => r.relativePath);
+
+    it("adds one the intent does not reach behind the list, with the when line it answers", async () => {
+      crowdedArea(25);
+
+      const answer = await find();
+
+      expect(pathsOf(answer).slice(0, 10)).toEqual(Array.from({ length: 10 }, (_, i) => `r/${i}.md`));
+      expect(answer.recipes[10]).toMatchObject({ relativePath: "r/wide.md", when: "a service is created" });
+      expect(embedBatch).toHaveBeenCalledExactlyOnceWith(["a new app", "a new service"], expect.anything());
+    });
+
+    it("asks with folders of the tree only, whatever way the path is written", async () => {
+      crowdedArea(25);
+
+      await find({ relativePath: join(root, "app/jobs/a.rb") });
+      expect(embedBatch).toHaveBeenLastCalledWith(["a new app", "a new job"], expect.anything());
+
+      embedBatch.mockClear();
+      await find({ relativePath: "../elsewhere/a.rb" });
+      expect(embedBatch).not.toHaveBeenCalled();
+    });
+
+    it("adds at most 12, and never lists a rule twice", async () => {
+      crowdedArea(40);
+      const paths = pathsOf(await find());
+
+      expect(new Set(paths).size).toBe(paths.length);
+      expect(paths.length).toBe(22);
+
+      points.code_p__recipes = points.code_p__recipes.slice(-3);
+      expect(pathsOf(await find())).toHaveLength(3);
+    });
+
+    it("keeps to the area, the kind of change and the tag", async () => {
+      crowdedArea(25, { paths: ["app/jobs/**"] });
+      expect(pathsOf(await find())).not.toContain("r/wide.md");
+
+      crowdedArea(25, { mode: "edit" });
+      expect(pathsOf(await find())).not.toContain("r/wide.md");
+
+      crowdedArea(25);
+      expect(pathsOf(await find({ tag: "money" }))).toEqual([]);
+    });
+
+    it("adds nothing to an explicit limit or to a request without a path, and embeds nothing for them", async () => {
+      crowdedArea(25);
+
+      expect((await find({ limit: 10 })).recipes).toHaveLength(10);
+      await find({ relativePath: undefined });
+
+      expect(embedBatch).not.toHaveBeenCalled();
+    });
+
+    it("takes its share from each recipes collection, and embeds once per model identity", async () => {
+      crowdedArea(25);
+      declare("team", "recipes");
+      calibrations.code_p__team = CALIBRATION;
+      points.code_p__team = [stored("t/wide.md", 0)];
+
+      expect(pathsOf(await find())).toEqual(expect.arrayContaining(["r/wide.md", "t/wide.md"]));
+      expect(embedBatch).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("with a path puts a confident recipe first, with its body, and the other rules behind it", async () => {

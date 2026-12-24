@@ -1,0 +1,313 @@
+[
+  {
+    "id": "t01",
+    "intent": "Add a new service that gives a freed class spot to the first waitlisted person when a booking is cancelled and notifies them"
+  },
+  {
+    "id": "t02",
+    "intent": "Write a proration calculator that charges remaining days on the new plan and credits unused days on the old one"
+  },
+  {
+    "id": "t03",
+    "intent": "New service merging two duplicate contacts, moving notes, deals and bookings onto the survivor in one go"
+  },
+  {
+    "id": "t04",
+    "intent": "Redeem a gift card at checkout and put any shortfall on the customer's saved card"
+  },
+  {
+    "id": "t05",
+    "intent": "Create a scheduler that holds texts due between 9pm and 8am recipient local time until morning"
+  },
+  {
+    "id": "t06",
+    "intent": "Require a 20% upfront deposit when creating a booking for a group of six or more"
+  },
+  {
+    "id": "t07",
+    "intent": "Show the client's VAT number on generated invoices and add a reverse-charge note for foreign businesses"
+  },
+  {
+    "id": "t08",
+    "intent": "Award extra lead score for opening the last two campaigns and visiting the pricing page this week"
+  },
+  {
+    "id": "t09",
+    "intent": "Support partial refunds of an order in the refund processor"
+  },
+  {
+    "id": "t10",
+    "intent": "Exclude staff lunch breaks and public holidays from the open slots returned"
+  },
+  {
+    "id": "t11",
+    "intent": "Skip late fees while a payment is still processing at the bank, apply only once it fails"
+  },
+  {
+    "id": "t12",
+    "intent": "Move free cancellation from 24h to 48h for bookings made after Jan 1, keeping old terms for earlier ones"
+  },
+  {
+    "id": "t13",
+    "intent": "Fix stacked promo and membership discounts driving an order total below zero"
+  },
+  {
+    "id": "t14",
+    "intent": "Shift follow-up reminders that fall on a weekend to the next working day"
+  },
+  {
+    "id": "t15",
+    "intent": "Remove the reply-YES SMS step so bookings are confirmed immediately"
+  },
+  {
+    "id": "t16",
+    "intent": "Drop the 2.5% card processing surcharge from customer charges"
+  },
+  {
+    "id": "t17",
+    "intent": "Refactor statement building into readable pieces with byte-identical output"
+  },
+  {
+    "id": "t18",
+    "intent": "Extract the validation checks duplicated with the new booking flow out of rescheduling, behaviour unchanged"
+  },
+  {
+    "id": "t19",
+    "intent": "Rename the client spreadsheet importer and its wording to members"
+  },
+  {
+    "id": "t20",
+    "intent": "Move the payment reminder service into the billing namespace"
+  },
+  {
+    "id": "t21",
+    "intent": "Build a new week calendar component with staff columns side by side and drag-to-reschedule appointments"
+  },
+  {
+    "id": "t22",
+    "intent": "New card component showing saved payment card brand, last four, expiry and a replace button"
+  },
+  {
+    "id": "t23",
+    "intent": "Create a contact timeline that scrolls calls, emails, bookings and payments newest first"
+  },
+  {
+    "id": "t24",
+    "intent": "Add a shared weather-closure banner with a reschedule link for the top of the booking page"
+  },
+  {
+    "id": "t25",
+    "intent": "Build a drag-and-drop kanban board of deals with stage columns"
+  },
+  {
+    "id": "t26",
+    "intent": "Add a free-text notes field for allergies or injuries to the booking form"
+  },
+  {
+    "id": "t27",
+    "intent": "Add status and date range filters to the invoice table plus CSV download of the filtered rows"
+  },
+  {
+    "id": "t28",
+    "intent": "Multi-select contacts in the list and bulk-apply a tag"
+  },
+  {
+    "id": "t29",
+    "intent": "Display duration and price for each treatment in the service picker list"
+  },
+  {
+    "id": "t30",
+    "intent": "Put a monthly/yearly billing toggle with yearly savings on the plan selector"
+  },
+  {
+    "id": "t31",
+    "intent": "Prevent a double click on Pay from submitting the charge twice"
+  },
+  {
+    "id": "t32",
+    "intent": "Fix time slot labels showing the wrong timezone compared to confirmation emails"
+  },
+  {
+    "id": "t33",
+    "intent": "Confirm before closing the contact edit modal with unsaved input"
+  },
+  {
+    "id": "t34",
+    "intent": "Normalize promo code input so case and surrounding spaces don't make it invalid"
+  },
+  {
+    "id": "t35",
+    "intent": "Remove the room selection step from the booking wizard so time leads straight to details"
+  },
+  {
+    "id": "t36",
+    "intent": "Delete the fax number input from the contact form"
+  },
+  {
+    "id": "t37",
+    "intent": "Break the oversized appointment details panel into smaller components without changing look or behaviour"
+  },
+  {
+    "id": "t38",
+    "intent": "Stop the revenue dashboard freezing on date changes, optimizing rendering and data crunching"
+  },
+  { "id": "t39", "intent": "Relabel lead to prospect on the board card" },
+  {
+    "id": "t40",
+    "intent": "Move DatePicker into the shared components folder and update its importers"
+  },
+  {
+    "id": "t41",
+    "intent": "New API endpoint returning a gift card's balance looked up by code"
+  },
+  {
+    "id": "t42",
+    "intent": "Add create and destroy actions for class waitlist entries for partner sites"
+  },
+  {
+    "id": "t43",
+    "intent": "Receive payment provider webhooks for succeeded and failed charges and update invoice status"
+  },
+  {
+    "id": "t44",
+    "intent": "Expose today's shifts and appointments per staff member through a new read endpoint"
+  },
+  {
+    "id": "t45",
+    "intent": "Add an endpoint for creating notes on a contact from mobile"
+  },
+  {
+    "id": "t46",
+    "intent": "Add an upcoming/past filter to the bookings index"
+  },
+  {
+    "id": "t47",
+    "intent": "Add a PDF download action for a customer's own invoice"
+  },
+  {
+    "id": "t48",
+    "intent": "Permit lead source and tags when creating a contact through the API"
+  },
+  {
+    "id": "t49",
+    "intent": "Include opening hours and parking info in the location response"
+  },
+  {
+    "id": "t50",
+    "intent": "Add a pause action for memberships, capped at two months"
+  },
+  {
+    "id": "t51",
+    "intent": "Scope payment lookup to the current business so changing the id can't expose other tenants' records"
+  },
+  {
+    "id": "t52",
+    "intent": "Default to today when the availability request has no date instead of erroring"
+  },
+  {
+    "id": "t53",
+    "intent": "Only allow review creation by clients who actually attended the appointment"
+  },
+  {
+    "id": "t54",
+    "intent": "Paginate the deals index so integrations can fetch beyond the first 25"
+  },
+  {
+    "id": "t55",
+    "intent": "Remove date of birth from the client detail JSON sent to partners"
+  },
+  {
+    "id": "t56",
+    "intent": "Remove PIN sign-in from session creation, leaving email and magic link"
+  },
+  {
+    "id": "t57",
+    "intent": "Speed up and restructure the reports feed while keeping the response payload identical"
+  },
+  {
+    "id": "t58",
+    "intent": "Split order creation out of the controller action with no change to the API response"
+  },
+  {
+    "id": "t59",
+    "intent": "Rename appointments to visits and keep the old route working as a deprecated alias"
+  },
+  {
+    "id": "t60",
+    "intent": "Move the pricing controller under the v1 namespace"
+  },
+  {
+    "id": "t61",
+    "intent": "Write a new job emailing appointment reminders the day before"
+  },
+  {
+    "id": "t62",
+    "intent": "Weekly job warning members whose card expires next month"
+  },
+  {
+    "id": "t63",
+    "intent": "Scheduled job that alerts owners of deals with no movement for 14 days"
+  },
+  {
+    "id": "t64",
+    "intent": "Send studio owners a Monday digest email of last week's bookings, revenue and new clients"
+  },
+  {
+    "id": "t65",
+    "intent": "New daily job sending birthday discounts only to clients with marketing consent"
+  },
+  {
+    "id": "t66",
+    "intent": "Retry failed renewal charges after 3 and 7 days before suspending the membership"
+  },
+  {
+    "id": "t67",
+    "intent": "Charge the plan's no-show fee when the job marks a no-show"
+  },
+  {
+    "id": "t68",
+    "intent": "Email the uploader an import summary with counts and skipped rows plus reasons once the job finishes"
+  },
+  {
+    "id": "t69",
+    "intent": "Extend calendar sync to push staff appointments to Outlook alongside Google"
+  },
+  { "id": "t70", "intent": "Include refunds in the nightly accounting export" },
+  {
+    "id": "t71",
+    "intent": "Make overdue invoice reminders idempotent so retries or reruns can't email a customer repeatedly"
+  },
+  {
+    "id": "t72",
+    "intent": "Shorten the unpaid hold expiry from one hour to 15 minutes"
+  },
+  {
+    "id": "t73",
+    "intent": "Check unsubscribe status at send time so opted-out people don't get previously scheduled campaigns"
+  },
+  {
+    "id": "t74",
+    "intent": "Fix daily revenue rollup bucketing by the location's timezone, Sydney days are split"
+  },
+  {
+    "id": "t75",
+    "intent": "Remove the post-visit SMS survey and keep only the email"
+  },
+  { "id": "t76", "intent": "Stop pushing billing customers to Mailchimp" },
+  {
+    "id": "t77",
+    "intent": "Process the tax report in batches to cut memory use, output unchanged"
+  },
+  {
+    "id": "t78",
+    "intent": "Speed up segment recalculation while producing the same segment membership"
+  },
+  {
+    "id": "t79",
+    "intent": "Rename CleanupJob to say it deletes abandoned booking drafts"
+  },
+  {
+    "id": "t80",
+    "intent": "Relocate the receipt sending job into the billing jobs namespace"
+  }
+]

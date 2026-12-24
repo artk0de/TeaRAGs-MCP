@@ -1,6 +1,6 @@
 import { recipeScoreScaleOf } from "../../../contracts/recipe-score-scale.js";
 import type { RecipeCalibration, RecipeCollectionStats } from "../../../contracts/types/recipe.js";
-import { decodeVector, recipeScore } from "../../../primitives/math/index.js";
+import { cosine, decodeVector, recipeScore } from "../../../primitives/math/index.js";
 import type { RecipeCandidate } from "./recipe-zones.js";
 
 export interface ScoredRecipes {
@@ -25,7 +25,13 @@ export function scoreRecipes(
   const recipes = documentScored.map((candidate) => {
     const lines = Object.hasOwn(whenVectors, candidate.relativePath) ? whenVectors[candidate.relativePath] : [];
     if (lines.length === 0) return { ...candidate, documentOnly: true };
-    return { ...candidate, score: recipeScore(candidate.score, intentVector, lines.map(decodeVector)) };
+    const lineVectors = lines.map(decodeVector);
+    const similarities = lineVectors.map((line) => cosine(intentVector, line));
+    return {
+      ...candidate,
+      score: recipeScore(candidate.score, intentVector, lineVectors),
+      closestWhen: candidate.recipe.when.at(similarities.indexOf(Math.max(...similarities))),
+    };
   });
   return { recipes, calibration };
 }

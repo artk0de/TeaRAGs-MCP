@@ -19,7 +19,7 @@ export interface FindRecipeRequest {
    * `create`, a directory = either.
    */
   mode?: RecipeMode;
-  /** Default 3; 10 with `intent` and `relativePath`. */
+  /** Default 3; with `intent` and `relativePath` 10 by the intent plus the rules of the component itself, which an explicit limit leaves out. */
   limit?: number;
 }
 
@@ -32,6 +32,8 @@ export interface RecipeAnswer {
   relativePath: string;
   collection: string;
   what: string;
+  /** The recipe's `when` line closest to this change; only on the list for a `relativePath`. */
+  when?: string;
   /** Absent, like `paths`, on the list for a `relativePath`: every rule there covers it. */
   tags?: string[];
   paths?: string[];
@@ -43,7 +45,7 @@ export interface FindRecipeResult {
   match: RecipeMatch;
   /**
    * With `intent` and `relativePath`: the rules of that area, best first, whatever
-   * their score; `match` speaks of the first. Otherwise the best zone's recipes only.
+   * their score, then the rules of the changed component itself; `match` speaks of the first. Otherwise the best zone's recipes only.
    */
   recipes: RecipeAnswer[];
   /** Why nothing answered; only with `match: "none"`. */

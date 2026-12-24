@@ -1,0 +1,307 @@
+[
+  {
+    "id": "u01",
+    "intent": "create a repository that stores driver rest periods with start and end times and queries which drivers are currently free"
+  },
+  {
+    "id": "u02",
+    "intent": "new repository to save fuel surcharges by region and week and fetch the one in effect on a given past date"
+  },
+  {
+    "id": "u03",
+    "intent": "add a repository for loading dock bookings: save a reservation and list bookings by warehouse and day"
+  },
+  {
+    "id": "u04",
+    "intent": "write a repository that saves notes on an order and returns them newest first"
+  },
+  {
+    "id": "u05",
+    "intent": "persist named report configurations per user and look up a user's saved ones"
+  },
+  {
+    "id": "u06",
+    "intent": "add a destination postcode prefix filter to the order list query alongside the existing filters"
+  },
+  {
+    "id": "u07",
+    "intent": "extend the shift driver lookup with an optional filter for unexpired hazmat certificate"
+  },
+  {
+    "id": "u08",
+    "intent": "add a query returning one SKU's quantity across every warehouse at once"
+  },
+  {
+    "id": "u09",
+    "intent": "add a method that returns all versions of a tariff with their validity periods"
+  },
+  {
+    "id": "u10",
+    "intent": "include average delay in minutes per route in the delivery stats query"
+  },
+  {
+    "id": "u11",
+    "intent": "exclude cancelled orders from the open orders count"
+  },
+  {
+    "id": "u12",
+    "intent": "fix the validity date comparison so a tariff stays active through its whole end date"
+  },
+  {
+    "id": "u13",
+    "intent": "make stock reservation atomic so concurrent pickers can't push on-hand quantity below zero"
+  },
+  {
+    "id": "u14",
+    "intent": "fix the today's-drivers query so shifts crossing midnight count until they end"
+  },
+  {
+    "id": "u15",
+    "intent": "remove the shipment lookup by legacy tracking number"
+  },
+  {
+    "id": "u16",
+    "intent": "delete the automatic purge of report runs older than 90 days"
+  },
+  {
+    "id": "u17",
+    "intent": "speed up the depot driver roster query without changing its results"
+  },
+  {
+    "id": "u18",
+    "intent": "rename the bin repository and its methods to storage location"
+  },
+  {
+    "id": "u19",
+    "intent": "create a handler for a delivery reschedule request: validate the new date, update the order, notify the driver"
+  },
+  {
+    "id": "u20",
+    "intent": "new handler for a driver's truck breakdown report that flags remaining stops and alerts dispatch"
+  },
+  {
+    "id": "u21",
+    "intent": "handle a cycle count mismatch by opening an investigation and notifying the site lead"
+  },
+  {
+    "id": "u22",
+    "intent": "add an approve-discount handler that applies the discount and records the approver"
+  },
+  {
+    "id": "u23",
+    "intent": "write a handler that consumes the Monday message and emails each depot manager last week's summary"
+  },
+  {
+    "id": "u24",
+    "intent": "trigger a refund when a paid order gets cancelled"
+  },
+  {
+    "id": "u25",
+    "intent": "warn the warehouse about needing a forklift when a new order weighs over 1000 kg"
+  },
+  {
+    "id": "u26",
+    "intent": "send the driver an SMS with first pickup address and time after assignment"
+  },
+  {
+    "id": "u27",
+    "intent": "quarantine damaged incoming goods and notify the supplier in the receiving handler"
+  },
+  {
+    "id": "u28",
+    "intent": "apply a weekend surcharge during quote recalculation for Saturday or Sunday pickups"
+  },
+  {
+    "id": "u29",
+    "intent": "make order confirmation idempotent so payment provider retries don't send a second email"
+  },
+  {
+    "id": "u30",
+    "intent": "reject completing a stop without a captured signature when the parcel requires one"
+  },
+  {
+    "id": "u31",
+    "intent": "refuse pallet dispatch when the order is on credit hold"
+  },
+  {
+    "id": "u32",
+    "intent": "fix the volume discount threshold so it applies from 50 units"
+  },
+  {
+    "id": "u33",
+    "intent": "remove faxing the order summary to carriers from order creation"
+  },
+  {
+    "id": "u34",
+    "intent": "drop the manual approval step for out-of-zone driver assignments"
+  },
+  {
+    "id": "u35",
+    "intent": "refactor the goods receiving handler so supplier rules are easier to add, behaviour unchanged"
+  },
+  {
+    "id": "u36",
+    "intent": "rename abort shipment to recall shipment in this handler"
+  },
+  {
+    "id": "u37",
+    "intent": "new store holding bulk order selection that survives pagination"
+  },
+  {
+    "id": "u38",
+    "intent": "create a store that keeps each driver's latest position from streaming updates"
+  },
+  {
+    "id": "u39",
+    "intent": "new dock schedule store: load a day's slots, change date, book a free slot"
+  },
+  {
+    "id": "u40",
+    "intent": "add a store that preserves a half-filled quote draft until sent or discarded"
+  },
+  {
+    "id": "u41",
+    "intent": "store to track requested report exports and surface when each is ready for download"
+  },
+  {
+    "id": "u42",
+    "intent": "add a late-only toggle to the order list filter state"
+  },
+  {
+    "id": "u43",
+    "intent": "add sorting of the driver roster by hours driven this week"
+  },
+  {
+    "id": "u44",
+    "intent": "expose which items are below reorder point so the stock screen can badge them"
+  },
+  {
+    "id": "u45",
+    "intent": "add undo history for the last few edits in the tariff editor store"
+  },
+  { "id": "u46", "intent": "persist the report date range across visits" },
+  {
+    "id": "u47",
+    "intent": "reset pagination to page 1 when the status filter changes"
+  },
+  {
+    "id": "u48",
+    "intent": "prevent stale roster responses from overwriting the latest selected depot"
+  },
+  {
+    "id": "u49",
+    "intent": "cap the picked counter at the ordered quantity on repeated scans"
+  },
+  {
+    "id": "u50",
+    "intent": "make the quote total recompute when the currency changes"
+  },
+  {
+    "id": "u51",
+    "intent": "remove gift wrap state and stop sending it from the order detail store"
+  },
+  { "id": "u52", "intent": "remove the 60-second auto refresh of reports" },
+  {
+    "id": "u53",
+    "intent": "optimize stock store performance for thousands of rows with identical visible behaviour"
+  },
+  { "id": "u54", "intent": "rename availability to duty status in this store" },
+  {
+    "id": "u55",
+    "intent": "migration adding earliest and latest delivery time columns to orders"
+  },
+  {
+    "id": "u56",
+    "intent": "create the driver certifications table with expiry dates"
+  },
+  {
+    "id": "u57",
+    "intent": "add an index on shipments for filtering by status and date"
+  },
+  {
+    "id": "u58",
+    "intent": "add a currency column to tariffs, defaulting existing rows to EUR"
+  },
+  {
+    "id": "u59",
+    "intent": "create a dock slots table per warehouse with a constraint against double booking"
+  },
+  {
+    "id": "u60",
+    "intent": "add a unique constraint on the partner's external order reference"
+  },
+  { "id": "u61", "intent": "drop the fax number column from carriers" },
+  {
+    "id": "u62",
+    "intent": "add a warehouse time zone and backfill existing rows based on country"
+  },
+  {
+    "id": "u63",
+    "intent": "new nightly pipeline aggregating each driver's driving hours over the trailing 7 days"
+  },
+  {
+    "id": "u64",
+    "intent": "build a daily ingest of the returns partner's CSV from SFTP"
+  },
+  {
+    "id": "u65",
+    "intent": "create a daily dock dwell time feed from gate check-in and check-out events"
+  },
+  {
+    "id": "u66",
+    "intent": "monthly load of purchased competitor rate sheets for lane-by-lane comparison"
+  },
+  {
+    "id": "u67",
+    "intent": "new monthly pipeline estimating CO2 per shipment from distance and vehicle type"
+  },
+  {
+    "id": "u68",
+    "intent": "add sales channel to the daily order snapshot output"
+  },
+  {
+    "id": "u69",
+    "intent": "count harsh braking events per trip from the telematics feed"
+  },
+  {
+    "id": "u70",
+    "intent": "add the Rotterdam scanner system as a second source of inventory movements"
+  },
+  {
+    "id": "u71",
+    "intent": "break down the monthly finance figures by legal entity"
+  },
+  {
+    "id": "u72",
+    "intent": "compute median price per lane next to the average"
+  },
+  {
+    "id": "u73",
+    "intent": "fix the day boundary so orders placed 22:00 to midnight local time land in the right day"
+  },
+  { "id": "u74", "intent": "treat arrival exactly at window end as on time" },
+  {
+    "id": "u75",
+    "intent": "make the inventory movements load idempotent so rerunning a day doesn't duplicate rows"
+  },
+  {
+    "id": "u76",
+    "intent": "filter out test account quotes before averaging lane prices"
+  },
+  {
+    "id": "u77",
+    "intent": "remove the month-end file upload to the old auditor's FTP"
+  },
+  {
+    "id": "u78",
+    "intent": "stop collecting cabin audio levels from trip telemetry"
+  },
+  {
+    "id": "u79",
+    "intent": "make the order enrichment job run much faster with identical output"
+  },
+  {
+    "id": "u80",
+    "intent": "rename the pallet counts feed to handling_unit_counts"
+  }
+]
