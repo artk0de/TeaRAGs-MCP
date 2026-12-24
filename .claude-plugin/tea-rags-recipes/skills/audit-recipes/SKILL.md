@@ -124,7 +124,7 @@ of code.
 | another recipe, other rule, same `when` | no twin; `what` does not name its aspect → `FIX what`     |
 | itself not returned                     | not findable → `FIX when`; not indexed yet → say so       |
 
-3. More than 12 COMPONENT recipes covering one area → print
+3. More than 40 recipes covering one area, over 12 of them COMPONENT → print
    `CROWDED <glob>: <n>`: some never reach the agent. Say which bind only one
    technical situation and could become SITUATION rules.
 
@@ -145,7 +145,7 @@ AUDIT <dir | scope>: <n> recipes, <k> deep
 <recipe path>: FIX <field>[, <field>] — <reason> | evidence: <file, symbol or command result>
 <recipe path>: MERGE <other recipe path> — <reason> | evidence: <when line> → <answer>
 <recipe path>: RETIRE — <reason> | evidence: <file, symbol or command result>
-CROWDED <glob>: <n> COMPONENT recipes       (only when over 12)
+CROWDED <glob>: <n> COMPONENT recipes       (only when over 40 recipes)
 NOT CHECKED: <n> recipes — <steps skipped> — <folders>     (none → NOT CHECKED: none)
 Which of these should I apply?
 ```

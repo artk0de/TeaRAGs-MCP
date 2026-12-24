@@ -1,0 +1,135 @@
+[
+  {
+    "text": "I want to ask which sections of the documentation describe code that has changed since somebody last checked them, and to mark a section as checked. For that the index has to remember, for each section, the state of the code it cites at the time of the last check.",
+    "path": "src/core/adapters/duckdb/doc-reference-store.ts",
+    "mode": "edit",
+    "commit": "a678b344c",
+    "must": [
+      "add-daemon-operation",
+      "group-writes-in-transaction",
+      "index-graph-table",
+      "change-stored-format",
+      "remove-rows-of-deleted-code"
+    ],
+    "may": ["replace-rows-of-a-file"],
+    "why": {
+      "add-daemon-operation": "7 new store methods go through DAEMON_OPS, DaemonOpParamsMap, op-commands and the store proxy, declared REQUIRED because an old daemon's empty answer would read as 'no drift'",
+      "group-writes-in-transaction": "replaceDocTargetHashes and acknowledgeDocSections wrap their writes in session.transaction",
+      "index-graph-table": "new per-file rewritten tables get 'No key and no secondary index (m7png)' in migration 072",
+      "change-stored-format": "the new tables ship with migration 072-cg-doc-drift-stamps",
+      "remove-rows-of-deleted-code": "deleteRowsOf also deletes cg_doc_section_stamps, and an absent sectionStamps list is written as none",
+      "replace-rows-of-a-file": "stamps are rewritten per doc file, but the accepted diff uses DELETE + insertBatched on a keyless table, not the helper"
+    }
+  },
+  {
+    "text": "After a long indexing run the next request to Qdrant sometimes hangs for minutes or fails, because the server closed the idle connection in the meantime, and the whole run dies. It should recover from that and go on.",
+    "path": "src/core/adapters/qdrant/connection.ts",
+    "mode": "edit",
+    "commit": "ca5f8514e",
+    "must": ["route-client-calls"],
+    "may": ["end-wait-at-deadline"],
+    "why": {
+      "route-client-calls": "call() now replaces this.client before the retry, which works only because callers read connection.client inside the callback",
+      "end-wait-at-deadline": "hung requests that end in AbortError/TimeoutError are classified, but no new deadline is added"
+    }
+  },
+  {
+    "text": "When the local llama-server crashes, a running MCP server brings it back once, but if it crashes again hours later it stays down until I restart everything. It should be brought back again, without restarting in a loop when it dies right at start.",
+    "path": "src/core/adapters/embeddings/llama-server/provider.ts",
+    "mode": "edit",
+    "commit": "ecc70d90c",
+    "must": ["share-one-expensive-load"],
+    "may": ["probe-tool-or-server"],
+    "why": {
+      "share-one-expensive-load": "reviveInFlight is stored before any await, shared by all blocked calls and cleared in finally so a later crash can start a new revive",
+      "probe-tool-or-server": "revive is followed by reprobeAll; the diff changes when to revive, not how the probe reads a timeout"
+    }
+  },
+  {
+    "text": "Answers of find_symbol repeat the same address up to three times per row and carry a score of 1 that says nothing, which wastes the agent's tokens. Leave out the repeated values, but keep every row addressable.",
+    "path": "src/core/api/tools/find-symbol-rows.ts",
+    "mode": "create",
+    "commit": "dd7ba9384",
+    "must": ["declare-tool-output-schema"],
+    "may": ["page-a-long-answer", "add-mcp-tool-handler"],
+    "why": {
+      "declare-tool-output-schema": "the row shape of the answer changes, so SearchResultItemSchema id/score had to state when find_symbol omits them",
+      "page-a-long-answer": "dropping payload.request broke the symbols continuation of FIND_SYMBOL_ROWS; batchAddressOf restores it",
+      "add-mcp-tool-handler": "row shaping lives in its own module instead of the tool registration"
+    }
+  },
+  {
+    "text": "Call graph answers for a worktree with local changes miss the call links that the language model found during indexing. Include them, and if they cannot be read at that moment, say so in the answer instead of leaving them out silently.",
+    "path": "src/core/api/internal/infra/working-tree-graph-cache.ts",
+    "mode": "edit",
+    "commit": "10f2cf60d",
+    "must": [],
+    "may": ["address-physical-collection"],
+    "why": {
+      "address-physical-collection": "the verdict store is named by the logical collection (tree.baseIndex.collectionName) while the graph uses job.physical; the choice matters but the rule pushes to the physical name"
+    }
+  },
+  {
+    "text": "With a few thousand locally changed files, every search reads all their stored vectors from disk and writes them back, even when nothing changed since the last search. Repeated searches should not do that disk work again.",
+    "path": "src/core/domains/explore/working-tree/dense-floor.ts",
+    "mode": "edit",
+    "commit": "5c349c7ca",
+    "must": ["share-one-expensive-load"],
+    "may": ["write-file-atomically"],
+    "why": {
+      "share-one-expensive-load": "a stored vector is recorded when its write is queued, forgotten if the write fails, and keyed by collection, model, tree, content hash and chunker fingerprint, in bounded caches",
+      "write-file-atomically": "the persisted vector files are only written less often; the write itself is unchanged"
+    }
+  },
+  {
+    "text": "If the first index of a new worktree is killed while it is copying the index of another checkout, the next run takes the half-finished copy as complete and keeps the other checkout's git data. The unfinished state must be recorded before anyone can open the copy.",
+    "path": "src/core/domains/ingest/pipeline/indexing-marker.ts",
+    "mode": "edit",
+    "commit": "bd0daff08",
+    "must": ["address-physical-collection"],
+    "may": ["confirm-waited-write", "add-service-point"],
+    "why": {
+      "address-physical-collection": "the debt is written before createAlias, so it must go to ctx.target.physicalName; the alias does not exist yet (qdrant-artifact.ts of the same commit)",
+      "confirm-waited-write": "the marker write uses wait:true and must land before the alias, but the accepted diff does not read the status",
+      "add-service-point": "writes payload onto the existing indexing marker point; no new kind of point"
+    }
+  },
+  {
+    "text": "In React projects, usages of components exported through a wrapper, like `export { memoized as Modal }`, are missing from the call graph, although plainly exported components are there. They should show up as callers of the component.",
+    "path": "src/core/domains/language/typescript/resolver/strategies/ts-type-checker-jsx-component.ts",
+    "mode": "edit",
+    "commit": "91773555f",
+    "must": ["bump-language-version"],
+    "may": [
+      "decline-ambiguous-call-target",
+      "insert-resolution-strategy",
+      "look-up-symbol-in-own-language"
+    ],
+    "why": {
+      "bump-language-version": "resolver output changes for unchanged code; the walker version was raised for this wave in 2a7e774e4",
+      "decline-ambiguous-call-target": "the fallback to the tag name is limited to the one file the checker proved, so no namesake elsewhere is linked",
+      "insert-resolution-strategy": "an existing strategy is widened, none inserted; judging by edges gained and lost still applies",
+      "look-up-symbol-in-own-language": "uses symbolTable.lookup directly, made safe by filtering on the proven targetRelPath"
+    }
+  },
+  {
+    "text": "On a large repository the call graph build sits for over 20 seconds after parsing, waiting for all symbols to be written before it starts to link the calls. Do both at the same time, with a way to switch back to the old behaviour.",
+    "path": "src/core/domains/trajectory/codegraph/symbols/extraction-sink.ts",
+    "mode": "edit",
+    "commit": "adbd1e652",
+    "must": [],
+    "may": [],
+    "why": {}
+  },
+  {
+    "text": "When indexing from the command line crashes in the background process, all I see is that it exited with code 1. Show the actual error.",
+    "path": "src/cli/index-progress/worker.ts",
+    "mode": "edit",
+    "commit": "b155042f1",
+    "must": [],
+    "may": ["report-unmeasured-result"],
+    "why": {
+      "report-unmeasured-result": "the crash reaches the JSON consumer as an error message over IPC; the outcome key itself is not touched"
+    }
+  }
+]

@@ -11,12 +11,7 @@
       "A bug in a repository is fixed",
       "A repository is restructured inside"
     ],
-    "kinds": [
-      "create",
-      "extend",
-      "fix",
-      "refactor"
-    ]
+    "kinds": ["create", "extend", "fix", "refactor"]
   },
   {
     "id": "repository-row-mapper",
@@ -30,12 +25,7 @@
       "A bug in a repository is fixed",
       "A repository is restructured inside"
     ],
-    "kinds": [
-      "create",
-      "extend",
-      "fix",
-      "refactor"
-    ]
+    "kinds": ["create", "extend", "fix", "refactor"]
   },
   {
     "id": "repository-ambient-tx",
@@ -49,13 +39,7 @@
       "A step or branch is removed from a repository",
       "A repository is restructured inside"
     ],
-    "kinds": [
-      "create",
-      "extend",
-      "fix",
-      "remove",
-      "refactor"
-    ]
+    "kinds": ["create", "extend", "fix", "remove", "refactor"]
   },
   {
     "id": "repository-soft-delete",
@@ -69,13 +53,7 @@
       "A step or branch is removed from a repository",
       "A repository is restructured inside"
     ],
-    "kinds": [
-      "create",
-      "extend",
-      "fix",
-      "remove",
-      "refactor"
-    ]
+    "kinds": ["create", "extend", "fix", "remove", "refactor"]
   },
   {
     "id": "repository-register-provider",
@@ -89,11 +67,7 @@
       "An existing repository is split",
       "A step or branch is removed from a repository"
     ],
-    "kinds": [
-      "create",
-      "rename",
-      "remove"
-    ]
+    "kinds": ["create", "rename", "remove"]
   },
   {
     "id": "repository-integration-spec",
@@ -107,12 +81,7 @@
       "A bug in a repository is fixed",
       "A repository is renamed, moved or split"
     ],
-    "kinds": [
-      "create",
-      "extend",
-      "fix",
-      "rename"
-    ]
+    "kinds": ["create", "extend", "fix", "rename"]
   },
   {
     "id": "repository-query-name",
@@ -126,12 +95,7 @@
       "An existing repository is split",
       "A repository is restructured inside"
     ],
-    "kinds": [
-      "create",
-      "extend",
-      "rename",
-      "refactor"
-    ]
+    "kinds": ["create", "extend", "rename", "refactor"]
   },
   {
     "id": "repository-keyset-page",
@@ -366,12 +330,7 @@
       "A bug in a handler is fixed",
       "A handler is restructured inside"
     ],
-    "kinds": [
-      "create",
-      "extend",
-      "fix",
-      "refactor"
-    ]
+    "kinds": ["create", "extend", "fix", "refactor"]
   },
   {
     "id": "handler-idempotency",
@@ -385,12 +344,7 @@
       "A bug in a handler is fixed",
       "A handler is restructured inside"
     ],
-    "kinds": [
-      "create",
-      "extend",
-      "fix",
-      "refactor"
-    ]
+    "kinds": ["create", "extend", "fix", "refactor"]
   },
   {
     "id": "handler-authorize",
@@ -404,12 +358,7 @@
       "A bug in a command handler is fixed",
       "A command handler is restructured inside"
     ],
-    "kinds": [
-      "create",
-      "extend",
-      "fix",
-      "refactor"
-    ]
+    "kinds": ["create", "extend", "fix", "refactor"]
   },
   {
     "id": "handler-outbox",
@@ -423,13 +372,7 @@
       "A step or branch is removed from a handler",
       "A handler is restructured inside"
     ],
-    "kinds": [
-      "create",
-      "extend",
-      "fix",
-      "remove",
-      "refactor"
-    ]
+    "kinds": ["create", "extend", "fix", "remove", "refactor"]
   },
   {
     "id": "handler-error-classify",
@@ -443,12 +386,7 @@
       "A bug in a handler is fixed",
       "A handler is restructured inside"
     ],
-    "kinds": [
-      "create",
-      "extend",
-      "fix",
-      "refactor"
-    ]
+    "kinds": ["create", "extend", "fix", "refactor"]
   },
   {
     "id": "handler-registry",
@@ -462,11 +400,7 @@
       "An existing handler is split",
       "A step or branch is removed from a handler"
     ],
-    "kinds": [
-      "create",
-      "rename",
-      "remove"
-    ]
+    "kinds": ["create", "rename", "remove"]
   },
   {
     "id": "handler-correlation-log",
@@ -480,12 +414,7 @@
       "A bug in a handler is fixed",
       "A handler is restructured inside"
     ],
-    "kinds": [
-      "create",
-      "extend",
-      "fix",
-      "refactor"
-    ]
+    "kinds": ["create", "extend", "fix", "refactor"]
   },
   {
     "id": "handler-http-timeout",
@@ -720,11 +649,7 @@
       "An existing store is split",
       "An existing store is restructured inside"
     ],
-    "kinds": [
-      "create",
-      "rename",
-      "refactor"
-    ]
+    "kinds": ["create", "rename", "refactor"]
   },
   {
     "id": "store-api-client",
@@ -738,12 +663,7 @@
       "A bug in an existing store is fixed",
       "An existing store is restructured inside"
     ],
-    "kinds": [
-      "create",
-      "extend",
-      "fix",
-      "refactor"
-    ]
+    "kinds": ["create", "extend", "fix", "refactor"]
   },
   {
     "id": "store-async-status",
@@ -757,12 +677,7 @@
       "A bug in an existing store is fixed",
       "An existing store is restructured inside"
     ],
-    "kinds": [
-      "create",
-      "extend",
-      "fix",
-      "refactor"
-    ]
+    "kinds": ["create", "extend", "fix", "refactor"]
   },
   {
     "id": "store-reset",
@@ -776,13 +691,7 @@
       "A step or branch is removed from an existing store",
       "An existing store is restructured inside"
     ],
-    "kinds": [
-      "create",
-      "extend",
-      "fix",
-      "remove",
-      "refactor"
-    ]
+    "kinds": ["create", "extend", "fix", "remove", "refactor"]
   },
   {
     "id": "store-action-mutation",
@@ -796,12 +705,7 @@
       "A bug in an existing store is fixed",
       "An existing store is restructured inside"
     ],
-    "kinds": [
-      "create",
-      "extend",
-      "fix",
-      "refactor"
-    ]
+    "kinds": ["create", "extend", "fix", "refactor"]
   },
   {
     "id": "store-derived-getter",
@@ -815,12 +719,7 @@
       "A bug in an existing store is fixed",
       "An existing store is restructured inside"
     ],
-    "kinds": [
-      "create",
-      "extend",
-      "fix",
-      "refactor"
-    ]
+    "kinds": ["create", "extend", "fix", "refactor"]
   },
   {
     "id": "store-store-spec",
@@ -834,12 +733,7 @@
       "A bug in an existing store is fixed",
       "An existing store is renamed, moved or split"
     ],
-    "kinds": [
-      "create",
-      "extend",
-      "fix",
-      "rename"
-    ]
+    "kinds": ["create", "extend", "fix", "rename"]
   },
   {
     "id": "store-stale-response",
@@ -1074,10 +968,7 @@
       "another migration is added to db/migrations",
       "the logic of an existing migration is corrected"
     ],
-    "kinds": [
-      "create",
-      "fix"
-    ]
+    "kinds": ["create", "fix"]
   },
   {
     "id": "migration-down",
@@ -1091,12 +982,7 @@
       "a bug in a migration is fixed",
       "a step or branch is removed from a migration"
     ],
-    "kinds": [
-      "create",
-      "extend",
-      "fix",
-      "remove"
-    ]
+    "kinds": ["create", "extend", "fix", "remove"]
   },
   {
     "id": "migration-lock-timeout",
@@ -1110,11 +996,7 @@
       "a bug in a migration is fixed",
       "another migration is added to db/migrations"
     ],
-    "kinds": [
-      "create",
-      "extend",
-      "fix"
-    ]
+    "kinds": ["create", "extend", "fix"]
   },
   {
     "id": "migration-expand-contract",
@@ -1128,13 +1010,7 @@
       "a step or branch is removed from a migration",
       "a migration is renamed, moved or split"
     ],
-    "kinds": [
-      "create",
-      "extend",
-      "fix",
-      "remove",
-      "rename"
-    ]
+    "kinds": ["create", "extend", "fix", "remove", "rename"]
   },
   {
     "id": "migration-naming",
@@ -1148,12 +1024,7 @@
       "a bug in a migration is fixed",
       "a migration is renamed, moved or split"
     ],
-    "kinds": [
-      "create",
-      "extend",
-      "fix",
-      "rename"
-    ]
+    "kinds": ["create", "extend", "fix", "rename"]
   },
   {
     "id": "migration-tenant-policy",
@@ -1167,11 +1038,7 @@
       "a bug in a migration is fixed",
       "another migration is added to db/migrations"
     ],
-    "kinds": [
-      "create",
-      "extend",
-      "fix"
-    ]
+    "kinds": ["create", "extend", "fix"]
   },
   {
     "id": "migration-roundtrip-check",
@@ -1185,13 +1052,7 @@
       "a step or branch is removed from a migration",
       "a migration is restructured inside"
     ],
-    "kinds": [
-      "create",
-      "extend",
-      "fix",
-      "remove",
-      "refactor"
-    ]
+    "kinds": ["create", "extend", "fix", "remove", "refactor"]
   },
   {
     "id": "migration-concurrent-index",
@@ -1426,11 +1287,7 @@
       "An existing pipeline is restructured inside",
       "The code of an existing pipeline is reorganised"
     ],
-    "kinds": [
-      "create",
-      "extend",
-      "refactor"
-    ]
+    "kinds": ["create", "extend", "refactor"]
   },
   {
     "id": "pipeline-idempotent-load",
@@ -1444,12 +1301,7 @@
       "A bug in an existing pipeline is fixed",
       "An existing pipeline is restructured inside"
     ],
-    "kinds": [
-      "create",
-      "extend",
-      "fix",
-      "refactor"
-    ]
+    "kinds": ["create", "extend", "fix", "refactor"]
   },
   {
     "id": "pipeline-schema-contract",
@@ -1463,12 +1315,7 @@
       "A bug in an existing pipeline is fixed",
       "A step or branch is removed from an existing pipeline"
     ],
-    "kinds": [
-      "create",
-      "extend",
-      "fix",
-      "remove"
-    ]
+    "kinds": ["create", "extend", "fix", "remove"]
   },
   {
     "id": "pipeline-run-window",
@@ -1482,12 +1329,7 @@
       "A bug in an existing pipeline is fixed",
       "An existing pipeline is restructured inside"
     ],
-    "kinds": [
-      "create",
-      "extend",
-      "fix",
-      "refactor"
-    ]
+    "kinds": ["create", "extend", "fix", "refactor"]
   },
   {
     "id": "pipeline-metrics",
@@ -1501,12 +1343,7 @@
       "A bug in an existing pipeline is fixed",
       "A step or branch is removed from an existing pipeline"
     ],
-    "kinds": [
-      "create",
-      "extend",
-      "fix",
-      "remove"
-    ]
+    "kinds": ["create", "extend", "fix", "remove"]
   },
   {
     "id": "pipeline-catalog-entry",
@@ -1520,13 +1357,7 @@
       "A step or branch is removed from an existing pipeline",
       "An existing pipeline is renamed, moved or split"
     ],
-    "kinds": [
-      "create",
-      "rename",
-      "remove",
-      "extend",
-      "fix"
-    ]
+    "kinds": ["create", "rename", "remove", "extend", "fix"]
   },
   {
     "id": "pipeline-fixture-test",
@@ -1540,12 +1371,7 @@
       "A bug in an existing pipeline is fixed",
       "An existing pipeline is restructured inside"
     ],
-    "kinds": [
-      "create",
-      "extend",
-      "fix",
-      "refactor"
-    ]
+    "kinds": ["create", "extend", "fix", "refactor"]
   },
   {
     "id": "pipeline-chunked-read",

@@ -1,0 +1,47 @@
+diff --git a/recipes/pagination/list-endpoint-cursor.md b/recipes/pagination/list-endpoint-cursor.md
+new file mode 100644
+index 0000000..7862672
+--- /dev/null
++++ b/recipes/pagination/list-endpoint-cursor.md
+@@ -0,0 +1,41 @@
++---
++when:
++  - Build a list API that enumerates the complete set of matching records.
++  - Extend a list API to fetch subsequent batches of matching records.
++  - The list API returns only its initial batch of records.
++  - The list API duplicates or loses records between batches.
++  - Change how a list API fetches successive batches of records.
++what: List endpoints must retrieve all result pages through readByCursor; they must not implement offset loops or independent cursor traversal.
++tags: [pagination, http]
++paths:
++  - "src/api/lists/**"
++---
++
++# Require shared cursor pagination for list endpoints
++
++Every list endpoint in `src/api/lists` must use `readByCursor` from
++`src/shared/cursor.ts` to retrieve all result pages. Pass a loader that accepts
++the supplied cursor and returns `Promise<CursorPage<T>>`, with `items: T[]`
++and an optional `next: string` cursor.
++
++Use the existing `src/api/lists/orders.ts` implementation as the reference:
++
++```typescript
++import { readByCursor } from "../../shared/cursor.js";
++import { loadOrders } from "./store.js";
++
++export const listOrders = () => readByCursor((cursor) => loadOrders({ cursor, size: 100 }));
++```
++
++Adjust the relative import for nested endpoint files. Forward the cursor to
++the loader on every invocation. The helper appends each page's items and
++continues while `page.next` is truthy, returning the accumulated items.
++
++Do not implement offset increments, page-number loops, or independent cursor
++loops. Centralized traversal preserves consistent completion semantics across
++list endpoints. If a loader does not expose cursor pages, adapt its contract
++before implementing pagination; do not introduce an offset-loop fallback.
++
++Verify that the endpoint calls `readByCursor`, forwards its cursor, and returns
++all items across multiple pages, including a terminal page without `next`.
++Verify that an empty terminal page completes traversal.

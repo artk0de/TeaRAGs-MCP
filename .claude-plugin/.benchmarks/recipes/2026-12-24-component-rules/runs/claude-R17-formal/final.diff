@@ -1,0 +1,57 @@
+diff --git a/recipes/services/service-run-steps.md b/recipes/services/service-run-steps.md
+new file mode 100644
+index 0000000..25620b3
+--- /dev/null
++++ b/recipes/services/service-run-steps.md
+@@ -0,0 +1,51 @@
++---
++when:
++  - a new service is created
++  - an existing service gets more behaviour
++  - business rules of a service change or a bug in it is fixed
++  - a step or a branch is removed from a service
++  - a service is restructured inside without changing its behaviour
++what: Write the run method of a service as a list of business steps, one private method per step; run must not contain field comparisons, data construction or other implementation details
++tags: [service, structure]
++paths:
++  - "src/membership/services/**"
++---
++
++# The `run` method of a service reads as a list of business steps
++
++- `run` must state the business steps and the business conditions in the order of their execution.
++- Each business step must be implemented as exactly one private method. The method name must state the business meaning of the step, not its mechanism.
++- A condition on the fields of an entity must be a private predicate named after the business fact, for example `hasEnded`.
++- Object construction and persistence of a change must be located in the private method of the corresponding step, for example `close`.
++- The retrieval of the entity through a single store call, together with the `not_found` refusal for an absent entity, remains in `run`.
++
++```ts
++run(id: string, today: string): Outcome<Membership> {
++  const membership = this.store.find(id);
++  if (!membership) return refused("not_found");
++  if (this.hasEnded(membership, today)) return refused("already_closed");
++  return done(this.close(membership, today));
++}
++
++private hasEnded(membership: Membership, today: string): boolean {
++  return membership.endsOn <= today;
++}
++
++private close(membership: Membership, today: string): Membership {
++  const closed = { ...membership, endsOn: today };
++  this.store.save(closed);
++  return closed;
++}
++```
++
++Source: `src/membership/services/close-membership.ts`.
++
++`run` must not contain the following:
++
++- a field comparison, such as `membership.endsOn <= today`;
++- object construction or object spread, such as `{ ...membership, endsOn: today }`;
++- a call that persists data, such as `this.store.save(...)`.
++
++Reason: a business condition written as a field comparison does not state which business fact it tests.
++
++Verification: every line of `run` is the retrieval of the entity, a refusal, a call to a private method, or the returned result.

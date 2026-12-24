@@ -100,6 +100,12 @@ Labels: Codex `f1`-`f3`, for R10, R18 and R19 `j1`-`j3`. Claude: the highest
 label. R4 and R17 on Claude ran before the last wording of the digest hint and
 were not repeated.
 
+Plugin 0.4.3 adds formal language for `what`, title and body. R4, R17 and R20
+(the case of `../2026-12-24-formal-language`) pass with the merged text: Claude
+1 of 1, Codex 3 of 3 each (labels `formal`). After the words about the size of a
+list had changed, R4, R10 and R17 ran again (labels `whole`): Claude 1 of 1,
+Codex 3 of 3 each.
+
 Failed attempts, kept in `runs/`:
 
 - **R2, `r1` on Claude, `r1` and `r2` on Codex.** A second `find_recipe` by tag.
@@ -122,8 +128,9 @@ is right by the new principle. The criterion now accepts either kind.
 
 ## Limits
 
-- The rule sets are invented. The 123 recipes of this project keep their old
-  `when` and gain little until they are rewritten.
+- The rule sets are invented. The 123 recipes of this project were rewritten and
+  measured later: `../2026-12-24-when-rewrite`. Since then an area of up to 40
+  rules is listed whole; the stand takes `RECIPE_LIMIT=40` for that.
 - The stand answers `find_recipe` from a fixture, so the probes after writing a
   recipe read "listed: no" by construction (R4, R17).
 - Lists and choices were measured with the built scoring over stored vectors,

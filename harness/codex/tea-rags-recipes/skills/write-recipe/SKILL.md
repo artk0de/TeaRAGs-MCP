@@ -97,8 +97,8 @@ technical English possible, however casual the request was.
   of its lines. Neighbour rules having the same circumstances is right: they are
   all needed at once.
 - SITUATION: line fits a neighbour rule equally well → reword or drop it.
-- `what` = the line an agent picks by, among ~20 rules of the same area: must
-  tell THIS rule from its neighbours without the body. COMPONENT → name its
+- `what` = the line an agent picks by, among up to 40 rules of the same area:
+  must tell THIS rule from its neighbours without the body. COMPONENT → name its
   aspect (structure, naming, errors).
 - Body: rule, ONE example, don'ts, one-sentence why, how to verify. Shorter
   wins; most fit in 40 lines.
@@ -184,8 +184,9 @@ indexed → `PROBE owed after merge`).
 - Add a second recipe for a rule that has one, "slightly different" included.
 - Put two rules in one file, or a changelog / README under `recipes/` (parsed as
   a recipe, rejected).
-- Turn a SITUATION rule into a COMPONENT one to have it listed more often: with
-  over 12 COMPONENT rules on one file some fall off its list.
+- Turn a SITUATION rule into a COMPONENT one to have it listed more often: an
+  area of up to 40 rules is listed whole anyway, and in a more crowded one only
+  12 COMPONENT rules have a sure place.
 - Give one recipe more `when` lines than its neighbours: best line scores, so it
   wins on count, not fit. Neighbours still at three → print
   `neighbours at <n> lines — raise them all to 5`, raise only when asked.

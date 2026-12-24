@@ -1,0 +1,57 @@
+diff --git a/recipes/services/business-steps.md b/recipes/services/business-steps.md
+new file mode 100644
+index 0000000..c66a3d5
+--- /dev/null
++++ b/recipes/services/business-steps.md
+@@ -0,0 +1,51 @@
++---
++when:
++  - a new membership service is created
++  - an existing membership service gets more behaviour
++  - business rules of a membership service change or a bug in it is fixed
++  - a step or a branch is removed from a membership service
++  - a membership service is restructured, renamed, moved, or split
++what: Membership service run methods must express the ordered business steps through one private method per step; field comparisons, mutations, and persistence details must remain inside those methods.
++tags: [service, structure]
++paths:
++  - "src/membership/services/**"
++---
++
++# Express membership service operations as business steps
++
++The `run` method must state the ordered business steps. Each business condition
++and action must have one private method named for its business meaning.
++`run` may load the membership, handle its absence, sequence these methods,
++branch on their results, and return the outcome.
++
++Use `CloseMembership` in `src/membership/services/close-membership.ts` as the reference:
++
++```ts
++run(id: string, today: string): Outcome<Membership> {
++  const membership = this.store.find(id);
++  if (!membership) return refused("not_found");
++  if (this.hasEnded(membership, today)) return refused("already_closed");
++  return done(this.close(membership, today));
++}
++
++private hasEnded(membership: Membership, today: string): boolean {
++  return membership.endsOn <= today;
++}
++
++private close(membership: Membership, today: string): Membership {
++  const closed = { ...membership, endsOn: today };
++  this.store.save(closed);
++  return closed;
++}
++```
++
++Field comparisons, record construction, mutation, and persistence details must
++remain within the corresponding private method. Do not inline `membership.endsOn <= today`
++into `run`, replace business names with field-oriented names, or combine
++distinct business steps in one private method. A one-line condition must retain
++its business-named private method.
++
++This separation must preserve the visibility of the business condition independently of its implementation.
++
++Verify that `run` states the business sequence and that each condition and action
++delegates its implementation to the corresponding private method.

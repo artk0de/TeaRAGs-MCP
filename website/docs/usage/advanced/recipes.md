@@ -360,12 +360,19 @@ of the other steps pushes the right rule down the list.
 ```
 
 With `intent` and `relativePath` the answer is a list of rules whose area covers
-the file, whatever their score. It has two parts:
+the file, whatever their score. Up to 40 rules are listed whole, nearest to the
+intent first. The list of a more crowded area is cut and has two parts:
 
-1. up to 10 rules nearest to the intent, best first;
+1. 28 rules nearest to the intent, best first;
 2. up to 12 rules of the changed component itself, without those already listed.
 
-The second part exists because an intent names the subject of a task ("refund
+An area is listed whole because some rules come up only while the code is
+written, so the intent does not name them. On 30 tasks from the history of this
+project a model kept 31 of 32 obligatory rules from the whole list and 28 of 32
+from a list cut to 10 rules by intent and 12 of the component. It also kept about
+one and a half rules per task that were not marked obligatory.
+
+The second part of a crowded list exists because an intent names the subject of a task ("refund
 part of an order") and not what happens to the component. The server adds that
 itself: for each folder of the path it asks for "a new service" or "change an
 existing service", by the [kind of change](#the-kind-of-change), and takes the

@@ -2,7 +2,8 @@
 """Which rules an agent keeps: ten tasks, the recipe step before and after. Five tasks of the held-out set with
 component-wide rules, five of blind set D whose project has none. Usage, from the repository root after a build:
 run_choice.py <out dir> <vector cache> [label] [arms] [task numbers]. Env: CHOICE_SET=tune|fresh, CHOICE_CLIENT=claude|qwen
-(qwen: Qwen Code with the local model, one run at a time, its own HOME, find_recipe the only useful tool)."""
+CHOICE_TASKS=<file>: tasks of this project
+with `must` and `may` rules instead of a set, RECIPE_REF=<commit>: its recipes as of that commit, RECIPE_LIMIT=<n>: rules by intent. (qwen: Qwen Code with the local model, one run at a time, its own HOME, find_recipe the only useful tool)."""
 import json, os, re, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -44,6 +45,9 @@ for t in [] if SET == "held" else other[::len(other) // 5][:5]:
     must = [MERGED.get(t["expected"], t["expected"])] if t["expected"] else []
     picked.append({"project": "tea-rags", "text": t["text"], "path": t["path"], "mode": "edit", "must": must, "kind": "situation" if must else "no rule"})
 
+if os.environ.get("CHOICE_TASKS"):
+    picked = [{**t, "project": "tea-rags", "kind": "/".join(t["path"].split("/")[1:5])} for t in json.loads(Path(os.environ["CHOICE_TASKS"]).read_text())]
+
 
 def run(job):
     arm, n = job
@@ -55,7 +59,7 @@ def run(job):
     d = OUT / f"{arm}-{n + 1:02d}-{LABEL}"
     d.mkdir(parents=True)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "AI_AGENT"))}
-    (d / "mcp.json").write_text(json.dumps({"mcpServers": {"tea-rags": {"command": "node", "args": [str(HERE / "scripts/recipe-server.mjs"), str(ROOT), str(CACHE)], "env": {"RECIPE_RULES": RULES, "RECIPE_ARM": arm, "RECIPE_DESCRIPTION": OLD_DESCRIPTION}}}}))
+    (d / "mcp.json").write_text(json.dumps({"mcpServers": {"tea-rags": {"command": "node", "args": [str(HERE / "scripts/recipe-server.mjs"), str(ROOT), str(CACHE)], "env": {"RECIPE_RULES": RULES, "RECIPE_ARM": arm, "RECIPE_DESCRIPTION": OLD_DESCRIPTION, "RECIPE_REF": os.environ.get("RECIPE_REF", ""), "RECIPE_LIMIT": os.environ.get("RECIPE_LIMIT", "")}}}}))
     with tempfile.TemporaryDirectory() as cwd, tempfile.TemporaryDirectory() as home, (d / "stream.jsonl").open("w") as so:
         command = ["claude", "-p", prompt, "--mcp-config", str(d / "mcp.json"), "--strict-mcp-config", "--setting-sources", "project", "--tools", "",
                              "--allowedTools", "mcp__tea-rags__find_recipe", "--output-format", "stream-json", "--verbose", "--model", "sonnet", "--max-turns", "12"]
@@ -84,7 +88,7 @@ def run(job):
     except (ValueError, KeyError):
         kept = ["UNREADABLE"]
     res = {"arm": arm, "task": n + 1, "kind": t["kind"], "text": t["text"], "path": t["path"], "rc": rc, "calls": calls, "must": t["must"], "listed": len(listed),
-           "mustListed": len(listed & set(t["must"])), "mustKept": len(set(kept) & set(t["must"])), "extra": sorted(set(kept) - set(t["must"])), "lost": sorted(set(t["must"]) - set(kept))}
+           "mustListed": len(listed & set(t["must"])), "mustKept": len(set(kept) & set(t["must"])), "extra": sorted(set(kept) - set(t["must"]) - set(t.get("may", []))), "lost": sorted(set(t["must"]) - set(kept))}
     (d / "result.json").write_text(json.dumps(res, indent=1, ensure_ascii=False) + "\n")
     return res
 

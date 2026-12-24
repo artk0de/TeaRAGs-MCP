@@ -51,14 +51,17 @@ import { recipeMissOwnerOf } from "./recipe-miss-ops.js";
 
 const DEFAULT_RECIPE_LIMIT = 3;
 /**
- * Rules listed for a named file. The right one is among the area's ten best in
- * 99 % of blind intents, and first in 71 %: similarity finds the topic, the
- * agent tells which rule its task really meets.
+ * Rules listed for a named file: an area of this size is listed whole, because
+ * a rule that comes up only while the code is written stands low by the intent.
+ * On 30 real tasks an agent kept 97 % of the obligatory rules from the whole
+ * area and 88 % from a list cut to 10 by the intent and 12 of the component:
+ * `.claude-plugin/.benchmarks/recipes/2026-12-24-when-rewrite`.
  */
-const DEFAULT_AREA_RULE_LIMIT = 10;
+const DEFAULT_AREA_RULE_LIMIT = 40;
 /**
- * Rules of the component itself added to that list, per collection. The intent
- * alone misses most of them, as it names the subject of the task: measured in
+ * Places in the list of a more crowded area kept for the rules of the component
+ * itself, per collection. The intent alone misses most of them, as it names the
+ * subject of the task: measured in
  * `.claude-plugin/.benchmarks/recipes/2026-12-24-component-rules`.
  */
 const COMPONENT_RULE_LIMIT = 12;
@@ -141,7 +144,8 @@ export class RecipeOps {
     const withheld = answered.length < covering.length ? { appliedMode: mode } : {};
 
     const best = listsArea ? answered : answered.filter(({ zone }) => zone === answered[0].zone);
-    const byIntent = best.slice(0, limit);
+    const crowded = circumstances.length > 0 && best.length > limit;
+    const byIntent = best.slice(0, crowded ? limit - COMPONENT_RULE_LIMIT : limit);
     const byComponent = perCollection
       .flatMap(({ byCircumstance = [] }) => byCircumstance.filter(inArea).filter(fits).slice(0, COMPONENT_RULE_LIMIT))
       .filter((rule) => !byIntent.some((listed) => isSameRecipe(listed, rule)));

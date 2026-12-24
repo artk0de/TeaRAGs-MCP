@@ -1,0 +1,167 @@
+[
+  {
+    "text": "The code graph should be able to hand out the calls that static analysis could not resolve, and to store the targets a model picked for those calls. Storing a model's answers replaces everything that same model stored before, and leaves the statically found links and the answers of other models alone. An answer about a call that is no longer unresolved, or about a target nobody knows, is skipped.",
+    "path": "src/core/adapters/duckdb/residual-edge-store.ts",
+    "mode": "create",
+    "commit": "bb0528ddb",
+    "must": ["group-writes-in-transaction", "replace-rows-of-a-file"],
+    "may": [
+      "key-by-file-and-symbol",
+      "add-daemon-operation",
+      "remove-rows-of-deleted-code",
+      "index-graph-table"
+    ],
+    "visible": {
+      "group-writes-in-transaction": true,
+      "replace-rows-of-a-file": true
+    },
+    "why": {
+      "group-writes-in-transaction": "applyModelEdges runs its reads and the write inside session.transaction and calls only session methods in the body",
+      "replace-rows-of-a-file": "the model's rows are replaced with session.applyScopedRowDiff scoped by the model column, no DELETE plus INSERT (scope is a model, not a file)",
+      "key-by-file-and-symbol": "targets are looked up by symbol id alone (MIN(rel_path)), the answer carries no file",
+      "add-daemon-operation": "the daemon proxy and ops are in other files of the commit",
+      "remove-rows-of-deleted-code": "header comment describes how model rows vanish, but the removal is in another store",
+      "index-graph-table": "IN lists instead of one query per edge; no index is added or considered"
+    }
+  },
+  {
+    "text": "When the embedding server is down, every search hangs for four minutes on the check that the index was built with the current model, and only then fails. A search should learn at once that the server is unreachable, while indexing keeps its long wait. Also, a check that could not run must not count as passed for the rest of the process.",
+    "path": "src/core/adapters/qdrant/embedding-model-guard.ts",
+    "mode": "edit",
+    "commit": "20a183f78",
+    "must": ["share-one-expensive-load"],
+    "may": ["end-wait-at-deadline", "probe-tool-or-server"],
+    "visible": {
+      "share-one-expensive-load": true
+    },
+    "why": {
+      "share-one-expensive-load": "startCheck shares one pending check per collection; verdict of a canary that could not run is no longer cached (cacheable: canaryRan)",
+      "end-wait-at-deadline": "the caller passes maxRecoveryWaitMs, but no wait is raced or cancelled here",
+      "probe-tool-or-server": "a failed canary must not leave a lasting verdict; the retry with a longer window does not apply"
+    }
+  },
+  {
+    "text": "Every new CLI call spends 3 to 29 seconds finding out again that the embedding server is unreachable, although another call found that out seconds ago. Let processes on the machine share that knowledge for about a minute and drop it once the server answers again. A missing or damaged record must never break anything.",
+    "path": "src/core/adapters/embeddings/endpoint-down-verdicts.ts",
+    "mode": "create",
+    "commit": "8b4b0e5b4",
+    "must": ["write-file-atomically"],
+    "may": ["explain-connection-failure", "lock-between-processes"],
+    "visible": {
+      "write-file-atomically": true
+    },
+    "why": {
+      "write-file-atomically": "writeEntries writes `<file>.tmp-<pid>-<now>` and renames it over the target",
+      "explain-connection-failure": "reason comes from describeConnectFailure in another file; this one only stores it",
+      "lock-between-processes": "concurrent writers may lose entries; the header comment accepts that without a lock"
+    }
+  },
+  {
+    "text": "Every answer of the MCP tools carries a long block describing the working tree, even when the tree has no differences from the index and nothing went wrong. In that case send only a short form: the tree, its project and zero changed files, both in the structured answers and in the one-line text. When something did change or fall back, keep the full block.",
+    "path": "src/core/api/tools/format.ts",
+    "mode": "edit",
+    "commit": "39cfaac29",
+    "must": [],
+    "may": ["declare-tool-output-schema"],
+    "visible": {},
+    "why": {
+      "declare-tool-output-schema": "the output schema loses required marker fields in another file"
+    }
+  },
+  {
+    "text": "The review of a diff lists every documentation section that mentions a class or an interface as soon as any line inside one of its methods is edited, which is mostly noise. List those sections only if the declaration of the type or its set of members changed, including members added or removed. Where this cannot be judged, keep the present behaviour.",
+    "path": "src/core/api/internal/ops/review-sections/member-surface-changes.ts",
+    "mode": "create",
+    "commit": "35d83f42c",
+    "must": [],
+    "may": ["key-by-file-and-symbol"],
+    "visible": {},
+    "why": {
+      "key-by-file-and-symbol": "types are keyed by relPath plus symbolId for the hashes, but the verdict sets hold bare symbol ids"
+    }
+  },
+  {
+    "text": "Looking up a class returns only the list of its members; the constants, includes and declarations at the top of the class are not shown. Show in the answer where these parts are and what they contain, and include their full text as long as it stays within a limit for the class and a limit for the whole answer. Say which parts were left out and how to get them.",
+    "path": "src/core/domains/explore/chunk-grouping/container-header.ts",
+    "mode": "create",
+    "commit": "daf6eae03",
+    "must": [],
+    "may": [],
+    "visible": {},
+    "why": {}
+  },
+  {
+    "text": "When the first index of a large project is interrupted, the next run starts from nothing. Let it find the unfinished index and go on in it: files already done and unchanged on disk are skipped, changed or deleted ones are cleaned up, the rest is indexed. What is already done has to survive a crash at any moment, a damaged part of that record costs only that part, and an index that another run is still filling must be left alone.",
+    "path": "src/core/domains/ingest/sync/resume/first-index-resume.ts",
+    "mode": "create",
+    "commit": "dbdb97718",
+    "must": [
+      "write-file-atomically",
+      "store-state-per-collection",
+      "depend-on-qdrant-port"
+    ],
+    "may": ["address-physical-collection"],
+    "visible": {
+      "write-file-atomically": true,
+      "store-state-per-collection": true,
+      "depend-on-qdrant-port": true
+    },
+    "why": {
+      "write-file-atomically": "writeAtomic: temp file, rename, removal on failure, for each batch and for meta.json",
+      "store-state-per-collection": "done-set lives in `<alias>.resume/<physical>/` beside the snapshot directory, never inside it; saves are chained",
+      "depend-on-qdrant-port": "FirstIndexResumeQdrant is a Pick of QdrantCollectionCatalog and QdrantPointReader",
+      "address-physical-collection": "uses the CollectionAlias and PhysicalCollectionName types, but resolves no alias and takes plain strings in the store"
+    }
+  },
+  {
+    "text": "In Ruby projects, a type written as a partly qualified name inside a nested class, like `Question::Condition` in an attribute declaration, is linked to a class with the same ending in an unrelated namespace. Read such a name from the place where it was written, the way Ruby does, for short and for partly qualified names alike. If that does not give exactly one class of the project, leave the name as it is.",
+    "path": "src/core/domains/language/ruby/resolver/strategies/ruby-fact-type-qualification.ts",
+    "mode": "create",
+    "commit": "a5e17603c",
+    "must": ["key-record-by-source-identifier"],
+    "may": [
+      "look-up-symbol-in-own-language",
+      "decline-ambiguous-call-target",
+      "bump-language-version"
+    ],
+    "visible": {
+      "key-record-by-source-identifier": false
+    },
+    "why": {
+      "key-record-by-source-identifier": "isProjectDeclaredConstant reads ctx.classAncestors through identifierEntry",
+      "look-up-symbol-in-own-language": "ctx.symbolTable.lookup(name) is called without a language filter and was accepted so",
+      "decline-ambiguous-call-target": "exactly one candidate or none, but for a type name, not a call target",
+      "bump-language-version": "evidence only in the commit message and the version pins"
+    }
+  },
+  {
+    "text": "A documentation section that the tool sees for the first time counts as up to date, even if the code it describes changed long after the section was written. Decide this from the git history: if the described file or symbol has a newer commit than the lines of the section, report the section as outdated from the start. Do it without reading the same history again for every section, and where there is no history keep the present behaviour.",
+    "path": "src/core/domains/trajectory/codegraph/doc-references/historical-baseline.ts",
+    "mode": "create",
+    "commit": "46ffb4939",
+    "must": ["share-one-expensive-load"],
+    "may": ["change-stored-format"],
+    "visible": {
+      "share-one-expensive-load": true
+    },
+    "why": {
+      "share-one-expensive-load": "history, lastCommits and each file's blame are stored as promises before the first await",
+      "change-stored-format": "migration 073 and the revision bump are in other files"
+    }
+  },
+  {
+    "text": "Each project learns the best batch size and parallelism for the embedding server on its own, and a small project never finds it although a big one already measured the same server. Keep these measurements once for all projects, take over what projects have stored so far, and make sure that two runs writing at the same time do not replace a better measurement with a worse one.",
+    "path": "src/core/domains/maintenance/registry/embedding-throughput-optima.ts",
+    "mode": "create",
+    "commit": "788e52f53",
+    "must": ["change-stored-format"],
+    "may": ["lock-between-processes"],
+    "visible": {
+      "change-stored-format": true
+    },
+    "why": {
+      "change-stored-format": "liftEmbeddingThroughputOptima migrates the per-project records to the shared section without a new measurement (on read, not in a pipeline)",
+      "lock-between-processes": "concurrent runs are reconciled in the CAS loop of another file"
+    }
+  }
+]

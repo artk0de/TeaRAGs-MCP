@@ -1,5 +1,5 @@
 // A find_recipe MCP server over a rule set: the built scoring, no Qdrant, no lookup log. RECIPE_ARM=before answers as
-// the previous release did. Usage: node recipe-server.mjs <checkout> <vector cache> ; MCP over stdio.
+// the previous release did; RECIPE_REF=<commit> serves the project's recipes of that commit. Usage: node recipe-server.mjs <checkout> <vector cache> ; MCP over stdio.
 import { execSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -42,6 +42,11 @@ const own = execSync("git ls-files recipes", { cwd: ROOT })
   .trim()
   .split("\n")
   .filter((f) => f.endsWith(".md"));
+const { RECIPE_REF } = process.env;
+const textOf = (file) =>
+  RECIPE_REF
+    ? execSync(`git show "${RECIPE_REF}:${file}"`, { cwd: ROOT }).toString()
+    : readFileSync(`${ROOT}/${file}`, "utf8");
 const SETS = {
   acme: () =>
     JSON.parse(
@@ -53,8 +58,7 @@ const SETS = {
       relativePath: `recipes/${layer}/${id}.md`,
       recipe: { when, what, paths: [AREAS[layer]] },
     })),
-  "tea-rags": () =>
-    own.map((f) => ({ relativePath: f, recipe: parseRecipe(readFileSync(`${ROOT}/${f}`, "utf8"), f).payload })),
+  "tea-rags": () => own.map((f) => ({ relativePath: f, recipe: parseRecipe(textOf(f), f).payload })),
 };
 const loaded = {};
 async function corpus(name) {
@@ -90,7 +94,7 @@ async function findRecipe({ project, path = "", intent = "", relativePath: named
   const list = scored
     .filter(fits)
     .sort((a, b) => b.score - a.score)
-    .slice(0, limit ?? 10);
+    .slice(0, limit ?? Number(process.env.RECIPE_LIMIT || 10));
   if (!BEFORE && limit === undefined) {
     const vectors = [];
     for (const text of changeCircumstancesOf(relativePath, mode)) vectors.push(await vectorOf(text));

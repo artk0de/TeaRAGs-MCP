@@ -1,0 +1,49 @@
+diff --git a/recipes/services/membership-business-steps.md b/recipes/services/membership-business-steps.md
+new file mode 100644
+index 0000000..8a0c610
+--- /dev/null
++++ b/recipes/services/membership-business-steps.md
+@@ -0,0 +1,43 @@
++---
++when:
++  - a new membership service is created
++  - an existing membership service gets more behaviour
++  - business rules of a membership service change or a bug in it is fixed
++  - a step or a branch is removed from a membership service
++  - a membership service is restructured inside, renamed, moved, or split
++what: Structure membership service run as a sequence of business steps, with one private method per step and named business predicates; keep field checks and implementation details inside those private methods, as in CloseMembership.
++tags: [service, structure]
++paths:
++  - "src/membership/services/**"
++---
++
++# Membership Service Business Step Decomposition
++
++The `run` method must express the business sequence through domain-named private methods, with one private method per business step. Business conditions must use named private predicates whose names express the domain decision. Field comparisons, mutations, persistence details, and other step implementation details must remain inside those methods.
++
++Use `CloseMembership` in `src/membership/services/close-membership.ts` as the reference:
++
++```ts
++run(id: string, today: string): Outcome<Membership> {
++  const membership = this.store.find(id);
++  if (!membership) return refused("not_found");
++  if (this.hasEnded(membership, today)) return refused("already_closed");
++  return done(this.close(membership, today));
++}
++
++private hasEnded(membership: Membership, today: string): boolean {
++  return membership.endsOn <= today;
++}
++
++private close(membership: Membership, today: string): Membership {
++  const closed = { ...membership, endsOn: today };
++  this.store.save(closed);
++  return closed;
++}
++```
++
++Initial record retrieval, existence guards, and outcome construction may remain in `run`, as demonstrated above. Do not inline `membership.endsOn <= today` into `run`, or move the update and save from `close` into `run`. Do not substitute field-oriented names for business condition names. For a new business step without an existing private method, introduce a domain-named private method.
++
++This decomposition preserves the business condition independently of its field representation.
++
++Verify that reading `run` alone reveals the business sequence and its decisions, and that each step's implementation and each predicate's field checks reside in the corresponding private method.

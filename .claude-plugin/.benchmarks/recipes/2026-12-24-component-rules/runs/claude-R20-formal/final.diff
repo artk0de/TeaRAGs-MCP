@@ -1,0 +1,58 @@
+diff --git a/recipes/api/read-list-pages-by-cursor.md b/recipes/api/read-list-pages-by-cursor.md
+new file mode 100644
+index 0000000..37bed7a
+--- /dev/null
++++ b/recipes/api/read-list-pages-by-cursor.md
+@@ -0,0 +1,52 @@
++---
++when:
++  - add a new list endpoint
++  - an existing list endpoint must return all results, not only the first page
++  - change how a list endpoint pages through its data source
++  - list results are missing items or whole pages
++  - a list endpoint returns duplicate or incomplete results for large data sets
++what: A list endpoint that reads multiple pages must use readByCursor and must not implement a hand-written offset loop.
++triggers:
++  - "offset +="
++  - regex: '\boffset\s*:'
++check: "readByCursor("
++tags: [pagination, http]
++paths:
++  - "src/api/lists/**"
++---
++
++# Read list pages with `readByCursor`
++
++## Rule
++
++A list endpoint that reads multiple pages from a data source must use `readByCursor` from `src/shared/cursor.ts`.
++The endpoint must not implement its own pagination loop and must not calculate offsets.
++
++## Procedure
++
++1. Import `readByCursor` from `../../shared/cursor.js`.
++2. Pass a loader that accepts `cursor?: string` and resolves to `{ items, next? }`.
++3. The loader must forward `cursor` to the data source.
++4. The loader must set `next` to the cursor of the following page and must omit `next` on the last page.
++
++## Example (`src/api/lists/orders.ts`)
++
++```ts
++import { readByCursor } from "../../shared/cursor.js";
++import { loadOrders } from "./store.js";
++
++export const listOrders = () => readByCursor((cursor) => loadOrders({ cursor, size: 100 }));
++```
++
++## Limits
++
++- `readByCursor` reads every page and returns all items in one array. An endpoint that must return a single page to its client is outside this rule.
++- If the data source supports offsets only, report this limitation to the requester before writing a pagination loop.
++
++## Rationale
++
++Hand-written offset loops have repeatedly caused missing pages.
++
++## Verification
++
++The endpoint calls `readByCursor(` and contains no offset variable.

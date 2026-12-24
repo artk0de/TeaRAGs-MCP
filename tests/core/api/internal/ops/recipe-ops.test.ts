@@ -254,13 +254,13 @@ describe("RecipeOps#findRecipe", () => {
     });
   });
 
-  it("with a path lists 10 one-line rules by the intent, or as many as limit says", async () => {
+  it("with a path lists every rule of the area as one line, or as many as limit says", async () => {
     declare("recipes", "recipes");
-    points.code_p__recipes = Array.from({ length: 12 }, (_, i) => stored(`r/${i}.md`, 0.5 - i / 100, { tags: ["t"] }));
+    points.code_p__recipes = Array.from({ length: 40 }, (_, i) => stored(`r/${i}.md`, 0.5 - i / 100, { tags: ["t"] }));
     const find = async (limit?: number) => ops().findRecipe({ project: "p", intent: "x", relativePath: "a.ts", limit });
 
     const { match, recipes } = await find();
-    expect([match, recipes.length]).toEqual(["possible", 10]);
+    expect([match, recipes.length]).toEqual(["possible", 40]);
     expect(recipes[0]).toEqual({
       relativePath: "r/0.md",
       collection: "recipes",
@@ -286,12 +286,12 @@ describe("RecipeOps#findRecipe", () => {
     const pathsOf = ({ recipes }: { recipes: { relativePath: string }[] }) => recipes.map((r) => r.relativePath);
 
     it("adds one the intent does not reach behind the list, with all of its when lines", async () => {
-      crowdedArea(25);
+      crowdedArea(45);
 
       const answer = await find();
 
-      expect(pathsOf(answer).slice(0, 10)).toEqual(Array.from({ length: 10 }, (_, i) => `r/${i}.md`));
-      expect(answer.recipes[10]).toMatchObject({
+      expect(pathsOf(answer).slice(0, 28)).toEqual(Array.from({ length: 28 }, (_, i) => `r/${i}.md`));
+      expect(answer.recipes[28]).toMatchObject({
         relativePath: "r/wide.md",
         when: ["a service is created", "a service is renamed"],
       });
@@ -309,12 +309,12 @@ describe("RecipeOps#findRecipe", () => {
       expect(embedBatch).not.toHaveBeenCalled();
     });
 
-    it("adds at most 12, and never lists a rule twice", async () => {
+    it("cuts a crowded area to 40, 12 of them the component's, and never lists a rule twice", async () => {
       crowdedArea(40);
       const paths = pathsOf(await find());
 
       expect(new Set(paths).size).toBe(paths.length);
-      expect(paths.length).toBe(22);
+      expect(paths.length).toBe(40);
 
       points.code_p__recipes = points.code_p__recipes.slice(-3);
       expect(pathsOf(await find())).toHaveLength(3);
