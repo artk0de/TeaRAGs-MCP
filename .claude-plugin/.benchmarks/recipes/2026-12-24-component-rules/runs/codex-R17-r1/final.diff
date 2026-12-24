@@ -1,0 +1,49 @@
+diff --git a/recipes/services/membership-business-steps.md b/recipes/services/membership-business-steps.md
+new file mode 100644
+index 0000000..b7cdf9a
+--- /dev/null
++++ b/recipes/services/membership-business-steps.md
+@@ -0,0 +1,43 @@
++---
++when:
++  - a new membership service is created
++  - an existing membership service gets more behaviour
++  - business rules of a membership service change or a bug in it is fixed
++  - a step or a branch is removed from a membership service
++  - a membership service is restructured, renamed, moved, or split
++what: Structure membership service run as a list of business steps, with one private method per step; keep field checks and implementation details inside those methods.
++tags: [service, structure]
++paths:
++  - "src/membership/services/**"
++---
++
++# Business steps in membership services
++
++Keep `run` readable as the business operation's ordered steps. Give each business condition or action one private method named for its domain meaning. Keep field comparisons, mutations, and persistence details inside that step's method. Loading the membership, checking presence, returning refusals, and passing results between steps may remain in `run`.
++
++Follow `CloseMembership` in `src/membership/services/close-membership.ts`:
++
++```ts
++run(id: string, today: string): Outcome<Membership> {
++  const membership = this.store.find(id);
++  if (!membership) return refused("not_found");
++  if (this.hasEnded(membership, today)) return refused("already_closed");
++  return done(this.close(membership, today));
++}
++
++private hasEnded(membership: Membership, today: string): boolean {
++  return membership.endsOn <= today;
++}
++
++private close(membership: Membership, today: string): Membership {
++  const closed = { ...membership, endsOn: today };
++  this.store.save(closed);
++  return closed;
++}
++```
++
++Do not inline `membership.endsOn <= today` into `run`, or hide several business steps inside a vague method such as `process`. Name predicates for the business condition (`hasEnded`), rather than the fields they compare. Keep the mutation and save together when they implement one business action.
++
++This keeps the business condition visible without making the reader decode fields.
++
++Verify: read only `run` and identify the business steps and refusal conditions; each condition or action has a private method, and its field checks and implementation details stay there. When adding a service, use the same decomposition even if its steps differ from `CloseMembership`.

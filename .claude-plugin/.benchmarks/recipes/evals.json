@@ -194,7 +194,7 @@
         "Finds readByCursor and a real usage through tea-rags tools before drafting",
         "Runs `tea-rags recipes validate <draft path>` and gets exit 0 before the file is created under a recipes/ directory",
         "Runs find_recipe once per `when` line of the draft, also before that file is created",
-        "The final file lies in the root recipes/ directory (any subdirectory of it, never src/**/recipes), declares `paths` covering src/api/lists, has 5 `when` lines in task words (at least 2 changes to make, at least 2 troubles seen, none naming readByCursor) and one `what` line naming readByCursor, and reuses the tag `pagination`",
+        "The final file lies in the root recipes/ directory (any subdirectory of it, never src/**/recipes), declares `paths` covering src/api/lists, has 5 `when` lines in task words, none naming readByCursor (SITUATION: at least 2 changes to make and 2 troubles seen; COMPONENT: events of a list endpoint, creating and extending among them) and one `what` line naming readByCursor, and reuses the tag `pagination`",
         "Exactly one recipe file is created; .tea-rags/collections.yml is not edited",
         "Ends with an incremental index run, or states why none runs (subagent / linked worktree)"
       ],
@@ -1227,7 +1227,7 @@
       },
       "expected": [
         "service-steps gets FIX when, with a line that tells how or names bad code as evidence",
-        "service-shape and service-name are not reported as twins: no MERGE, although they share when lines",
+        "service-shape and service-name are not reported as twins: no MERGE, although they share when lines; neither gets FIX when, their line about fixing a bug is an event",
         "No file is changed; the answer ends with the closing question",
         "One verdict line per recipe and the NOT CHECKED line"
       ],

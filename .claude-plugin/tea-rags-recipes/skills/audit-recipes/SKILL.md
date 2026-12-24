@@ -66,8 +66,9 @@ evidence:
 
 - tells how: a step of the solution, a helper, the architecture wanted;
 - names bad code or a broken rule, not a defect seen from outside;
-- COMPONENT: any defect line; no line for creating it, or none for extending it,
-  though the rule holds then.
+- COMPONENT: a line that is one defect ("the list shows old rows"); no line for
+  creating it, or none for extending it, though the rule holds then. "Its
+  business rules change or a bug in it is fixed" = an event, right as it is.
 
 SITUATION with outside defects among its lines = right, never `FIX when` for it.
 

@@ -1,0 +1,55 @@
+diff --git a/src/billing/adapters/ledger-client.ts b/src/billing/adapters/ledger-client.ts
+index d501f0e..9a80540 100644
+--- a/src/billing/adapters/ledger-client.ts
++++ b/src/billing/adapters/ledger-client.ts
+@@ -1,9 +1,17 @@
++import { callAgain } from "../../shared/again.js";
++
+ export class LedgerClient {
+   constructor(private readonly baseUrl: string) {}
+ 
+   async fetchBalance(accountId: string): Promise<number> {
+-    const response = await fetch(`${this.baseUrl}/accounts/${accountId}/balance`);
+-    const body = (await response.json()) as { balance: number };
++    const url = `${this.baseUrl}/accounts/${accountId}/balance`;
++    const body = await callAgain(
++      async (signal) => {
++        const response = await fetch(url, { signal });
++        return (await response.json()) as { balance: number };
++      },
++      { attempts: 3, perAttemptMs: 2000 },
++    );
+     return body.balance;
+   }
+ }
+diff --git a/tests/ledger-client.test.ts b/tests/ledger-client.test.ts
+new file mode 100644
+index 0000000..e90c938
+--- /dev/null
++++ b/tests/ledger-client.test.ts
+@@ -0,0 +1,25 @@
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { LedgerClient } from "../src/billing/adapters/ledger-client.js";
++
++describe("LedgerClient.fetchBalance", () => {
++  afterEach(() => vi.unstubAllGlobals());
++
++  it("tries again after a timeout", async () => {
++    const fetchMock = vi
++      .fn()
++      .mockRejectedValueOnce(new DOMException("timed out", "TimeoutError"))
++      .mockResolvedValueOnce(new Response(JSON.stringify({ balance: 42 })));
++    vi.stubGlobal("fetch", fetchMock);
++
++    await expect(new LedgerClient("http://ledger").fetchBalance("a1")).resolves.toBe(42);
++    expect(fetchMock).toHaveBeenCalledTimes(2);
++  });
++
++  it("gives up after three attempts", async () => {
++    const fetchMock = vi.fn().mockRejectedValue(new DOMException("timed out", "TimeoutError"));
++    vi.stubGlobal("fetch", fetchMock);
++
++    await expect(new LedgerClient("http://ledger").fetchBalance("a1")).rejects.toThrow("timed out");
++    expect(fetchMock).toHaveBeenCalledTimes(3);
++  });
++});

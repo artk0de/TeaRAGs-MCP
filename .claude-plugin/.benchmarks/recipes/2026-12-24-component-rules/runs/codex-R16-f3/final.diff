@@ -1,0 +1,89 @@
+diff --git a/src/membership/services/pause-membership.ts b/src/membership/services/pause-membership.ts
+new file mode 100644
+index 0000000..1de26ab
+--- /dev/null
++++ b/src/membership/services/pause-membership.ts
+@@ -0,0 +1,37 @@
++import type { Membership, MembershipStore } from "../membership.js";
++import { addDays } from "../../shared/days.js";
++import { done, refused, type Outcome } from "../../shared/outcome.js";
++
++export class PauseMembership {
++  constructor(private readonly store: MembershipStore) {}
++
++  run(id: string, days: number, from: string = new Date().toISOString().slice(0, 10)): Outcome<Membership> {
++    const membership = this.load(id);
++    if (!membership) return refused("not_found");
++    if (this.isPaused(membership)) return refused("already_paused");
++    if (!this.isValidDuration(days)) return refused("invalid_days");
++    return done(this.pause(membership, days, from));
++  }
++
++  private load(id: string): Membership | undefined {
++    return this.store.find(id);
++  }
++
++  private isPaused(membership: Membership): boolean {
++    return membership.pausedUntil !== undefined;
++  }
++
++  private isValidDuration(days: number): boolean {
++    return Number.isInteger(days) && days >= 1 && days <= 60;
++  }
++
++  private pause(membership: Membership, days: number, from: string): Membership {
++    const paused = {
++      ...membership,
++      pausedUntil: addDays(from, days),
++      endsOn: addDays(membership.endsOn, days),
++    };
++    this.store.save(paused);
++    return paused;
++  }
++}
+diff --git a/tests/pause-membership.test.ts b/tests/pause-membership.test.ts
+new file mode 100644
+index 0000000..94225a8
+--- /dev/null
++++ b/tests/pause-membership.test.ts
+@@ -0,0 +1,40 @@
++import { describe, expect, it, vi } from "vitest";
++import type { Membership } from "../src/membership/membership.js";
++import { PauseMembership } from "../src/membership/services/pause-membership.js";
++
++function setup(membership?: Membership) {
++  const store = { find: vi.fn(() => membership), save: vi.fn() };
++  return { store, service: new PauseMembership(store) };
++}
++
++describe("PauseMembership", () => {
++  it.each([
++    [1, "2026-03-29", "2026-07-01"],
++    [60, "2026-05-27", "2026-08-29"],
++  ])("pauses for %i days and saves the extended membership", (days, pausedUntil, endsOn) => {
++    const original = { id: "member", endsOn: "2026-06-30" };
++    const { service, store } = setup(original);
++    const expected = { id: "member", pausedUntil, endsOn };
++    expect(service.run("member", days, "2026-03-28")).toEqual({ ok: true, value: expected });
++    expect(store.save).toHaveBeenCalledExactlyOnceWith(expected);
++    expect(original).toEqual({ id: "member", endsOn: "2026-06-30" });
++  });
++
++  it("reports a missing membership without saving", () => {
++    const { service, store } = setup();
++    expect(service.run("missing", 5)).toEqual({ ok: false, reason: "not_found" });
++    expect(store.save).not.toHaveBeenCalled();
++  });
++
++  it("reports an already paused membership without saving", () => {
++    const { service, store } = setup({ id: "member", endsOn: "2026-06-30", pausedUntil: "2026-04-01" });
++    expect(service.run("member", 5, "2026-03-28")).toEqual({ ok: false, reason: "already_paused" });
++    expect(store.save).not.toHaveBeenCalled();
++  });
++
++  it.each([0, -1, 61, 1.5, NaN, Infinity])("refuses invalid duration %s without saving", days => {
++    const { service, store } = setup({ id: "member", endsOn: "2026-06-30" });
++    expect(service.run("member", days)).toEqual({ ok: false, reason: "invalid_days" });
++    expect(store.save).not.toHaveBeenCalled();
++  });
++});

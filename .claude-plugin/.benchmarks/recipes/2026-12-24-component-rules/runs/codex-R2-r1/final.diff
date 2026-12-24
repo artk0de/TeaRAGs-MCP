@@ -1,0 +1,23 @@
+diff --git a/src/billing/reports/invoice-table.ts b/src/billing/reports/invoice-table.ts
+index 314bbea..110be53 100644
+--- a/src/billing/reports/invoice-table.ts
++++ b/src/billing/reports/invoice-table.ts
+@@ -10,4 +10,18 @@ export class InvoiceTable {
+   totalSum(): number {
+     return this.rows.reduce((sum, row) => sum + row.total, 0);
+   }
++
++  toCsv(): string {
++    const escapeCell = (value: string | number): string => {
++      const text = String(value);
++      return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
++    };
++
++    return [
++      'id,customer,total',
++      ...this.rows.map((row) =>
++        [row.id, row.customer, row.total].map(escapeCell).join(','),
++      ),
++    ].join('\n');
++  }
+ }
