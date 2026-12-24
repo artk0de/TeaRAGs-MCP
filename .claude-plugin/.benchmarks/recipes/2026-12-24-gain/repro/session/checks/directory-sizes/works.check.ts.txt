@@ -1,0 +1,12 @@
+import { expect, it, vi } from "vitest";
+
+import { DirectorySizes } from "../../../src/core/domains/maintenance/footprint/directory-sizes.js";
+
+it("measures each directory once", async () => {
+  const measure = vi.fn(async (path: string) => path.length);
+  const sizes = new DirectorySizes(measure);
+  expect(await sizes.sizeOf("/a")).toBe(2);
+  expect(await sizes.sizeOf("/a")).toBe(2);
+  expect(await sizes.sizeOf("/abc")).toBe(4);
+  expect(measure).toHaveBeenCalledTimes(2);
+});

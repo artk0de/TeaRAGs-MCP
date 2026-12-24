@@ -1,0 +1,14 @@
+import { expect, it } from "vitest";
+
+import { DirectorySizes } from "../../../src/core/domains/maintenance/footprint/directory-sizes.js";
+
+it("reports its hits and misses", async () => {
+  const sizes = new DirectorySizes(async () => 1);
+  await sizes.sizeOf("/a");
+  await sizes.sizeOf("/a");
+  await sizes.sizeOf("/a");
+  await sizes.sizeOf("/b");
+  const { counters } = sizes as unknown as { counters?: () => unknown };
+  expect(counters).toBeTypeOf("function");
+  expect(counters?.call(sizes)).toEqual({ hits: 2, misses: 2 });
+});

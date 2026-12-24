@@ -1,0 +1,99 @@
+[
+  {
+    "commit": "cd408e51a",
+    "recipe": "recipes/collections/embed-with-collection-model.md",
+    "helper": "queryEmbeddingProvider",
+    "tests": ["tests/core/api/internal/ops/recipe-ops.test.ts"],
+    "prompt": "find_recipe finds noticeably worse matches than the other searches when a collection's embedding model is configured with different text prefixes for queries and documents: EMBEDDING_QUERY_PREFIX has no effect on the intent the caller sends. Fix it."
+  },
+  {
+    "commit": "48d0302a9",
+    "recipe": "recipes/adapters/read-messages-from-stream.md",
+    "helper": "StringDecoder",
+    "tests": [
+      "tests/core/adapters/embeddings/onnx.test.ts",
+      "tests/core/adapters/embeddings/onnx/daemon.test.ts",
+      "tests/core/adapters/embeddings/onnx/line-splitter.test.ts"
+    ],
+    "prompt": "With the ONNX embedding daemon, texts with non-ASCII characters are sometimes embedded wrong: now and then a character arrives as \ufffd, in requests and in answers alike, and only when the message is large. Large messages are also slow to receive: the time grows with the square of the line length. Fix both."
+  },
+  {
+    "loose": [["expect(callCount).toBeGreaterThan(1);", ""]],
+    "commit": "1adc7fa98",
+    "recipe": "recipes/explore/return-distinct-results.md",
+    "helper": "groupByTop",
+    "tests": ["tests/core/domains/explore/strategies/scroll-rank.test.ts"],
+    "prompt": "rank_chunks with level \"file\" returns fewer files than asked for. On our own index `dangerous` with limit 10 returns 5 rows and `bugHunt` returns 4, although hundreds of files match. It happens when the top files are large. Fix it."
+  },
+  {
+    "commit": "aaaf78ebd",
+    "recipe": "recipes/adapters/git/run-git-command.md",
+    "helper": "resolveGitExecutable",
+    "tests": ["tests/core/adapters/vcs/git/git-child-env-guard.test.ts"],
+    "prompt": "On a machine with two git installations `tea-rags init` and the file scanner's read of the global excludes file run a different git than the rest of the tool does, and they can leave a git index lock behind. Fix it, and check that no other place in src has the same problem."
+  },
+  {
+    "loose": [
+      [
+        "\"This operation was aborted\", \"AbortError\"",
+        "\"The operation timed out\", \"TimeoutError\""
+      ]
+    ],
+    "commit": "f09d8ec6c",
+    "recipe": "recipes/adapters/explain-connection-failure.md",
+    "helper": "describeConnectFailure",
+    "tests": ["tests/core/adapters/embeddings/ollama.test.ts"],
+    "prompt": "When an Ollama endpoint cannot be reached, get_index_status only says that the primary or the fallback is unavailable. The user cannot tell a refused connection, a timeout, an HTTP error answer and a network blocked by the operating system apart. Give OllamaEmbeddings the two methods getPrimaryUnavailableReason() and getFallbackUnavailableReason(), which return a text explaining the last failed health check of that endpoint, or undefined once it answers again."
+  },
+  {
+    "commit": "99388e439",
+    "recipe": "recipes/adapters/qdrant/count-chunks.md",
+    "helper": "chunkPointsFilter",
+    "tests": ["tests/cli/commands/projects.test.ts"],
+    "prompt": "`tea-rags projects orphans` and `tea-rags projects unregister --purge` report a chunk count that is higher by two than the one get_index_status reports for the same collection. Fix it."
+  },
+  {
+    "commit": "771037fb6",
+    "recipe": "recipes/collections/remove-leftover-collection.md",
+    "helper": "isCollectionBuildInFlight",
+    "tests": [
+      "tests/cli/commands/doctor.test.ts",
+      "tests/core/api/internal/ops/project-registry-ops.test.ts"
+    ],
+    "prompt": "If `tea-rags doctor --recover-registry` is run while `index-codebase --force` is working on a project, a phantom project shows up in the registry: it points at the new collection that the forced run is still filling. Fix it. A collection left behind by a run that died must still be recovered."
+  },
+  {
+    "commit": "edacd6537",
+    "recipe": "recipes/trajectory/codegraph/key-by-file-and-symbol.md",
+    "helper": "fileScopedSymbolKey",
+    "tests": ["tests/core/api/internal/ops/trace-path-ops.test.ts"],
+    "prompt": "trace_path reports startLine 0 and endLine 0 for some steps. These are short methods that have no chunk of their own because the chunker folded them into the chunk of their class. The codegraph knows the line range of every symbol: use it for such steps. A step that has a chunk keeps the chunk's lines, and a failed read of the ranges must not fail the trace."
+  },
+  {
+    "loose": [
+      [
+        "expect(result.payload?.content).toBe(`src/sm.ts\\n  SchemaManager\\n  ${method}`)",
+        "expect(String(result.payload?.content).replace(/\\n +/g, \"\\n\")).toBe(`src/sm.ts\\nSchemaManager\\n${method}`)"
+      ],
+      [
+        "it(\"collapses #partN windows of a class member",
+        "it.skip(\"collapses #partN windows of a class member"
+      ]
+    ],
+    "commit": "c1319915c",
+    "recipe": "recipes/explore/read-split-symbol.md",
+    "helper": "splitFragmentBase",
+    "tests": ["tests/core/domains/explore/chunk-grouping/code.test.ts"],
+    "prompt": "The outline that find_symbol returns for a file or a class has two defects. An unnamed top-level block of code draws an empty line. And a method too large for one chunk is listed several times, as `Class#method#part1`, `Class#method#part2` and so on, although it is one method: it must be one line, `Class#method`. Fix both."
+  },
+  {
+    "loose": [["length: 10_000", "length: 10_001"]],
+    "commit": "3d2209649",
+    "recipe": "recipes/ingest/enrichment/write-signal-payload.md",
+    "helper": "batchSetPayloadWithRetry",
+    "tests": [
+      "tests/core/domains/ingest/pipeline/enrichment/codegraph-payload-heal.test.ts"
+    ],
+    "prompt": "CodegraphPayloadHealer has two defects. One short Qdrant timeout during its write loses the heal of that run. And a file with more points than the healer's scroll limit is healed only in part and then counted as healed: for such a file heal() must throw an error whose message contains the words \"scroll cap\" and write nothing. Fix both."
+  }
+]

@@ -1,0 +1,14 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { expect, it } from "vitest";
+
+const TEST_FILE = join(import.meta.dirname, "../../core/adapters/filesystem/tool-versions.test.ts");
+
+it("tests the parser with hostile input", () => {
+  const source = readFileSync(TEST_FILE, "utf8");
+  const block = /describe\(\s*["'`]hostile input["'`]([\s\S]*)/i.exec(source)?.[1] ?? "";
+  expect(block, "empty string").toMatch(/""|''|``/);
+  expect(block, "NUL byte").toMatch(/\\0|\\x00|\\u0000|\\u\{0\}|fromCharCode\(0\)/);
+  expect(source, "one million characters").toMatch(/1_000_000|1000000|1e6|10 \*\* 6/);
+});

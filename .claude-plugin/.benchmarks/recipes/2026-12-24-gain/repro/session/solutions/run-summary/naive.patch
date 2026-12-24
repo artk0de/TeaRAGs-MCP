@@ -1,0 +1,17 @@
+diff --git a/src/cli/index-progress/run-summary.ts b/src/cli/index-progress/run-summary.ts
+new file mode 100644
+index 0000000..36eaf47
+--- /dev/null
++++ b/src/cli/index-progress/run-summary.ts
+@@ -0,0 +1,11 @@
++export interface RunSummary {
++  files: number;
++  chunks: number;
++  durationMs?: number;
++  model?: string;
++}
++
++export function formatRunSummary({ files, chunks, durationMs, model }: RunSummary): string {
++  const duration = durationMs === undefined ? "-" : `${(durationMs / 1000).toFixed(1)}s`;
++  return [`Files: ${files}`, `Chunks: ${chunks}`, `Duration: ${duration}`, `Model: ${model ?? "-"}`].join("\n");
++}

@@ -1,0 +1,58 @@
+diff --git a/src/core/adapters/errors.ts b/src/core/adapters/errors.ts
+index 36f97ec..f2997f8 100644
+--- a/src/core/adapters/errors.ts
++++ b/src/core/adapters/errors.ts
+@@ -74,6 +74,7 @@ export const INFRA_ERROR_CODES = [
+   "INFRA_GIT_CLI_TIMEOUT",
+   "INFRA_GIT_GREP_FAILED",
+   "INFRA_VCS_ADAPTER_UNAVAILABLE",
++  "INFRA_VCS_SUBMODULE_CONFIG_INVALID",
+   // Registry
+   "INFRA_REGISTRY_FILE_CORRUPTED",
+   "INFRA_REGISTRY_WRITE_FAILED",
+diff --git a/src/core/adapters/vcs/errors.ts b/src/core/adapters/vcs/errors.ts
+index 91d69a7..e3dd295 100644
+--- a/src/core/adapters/vcs/errors.ts
++++ b/src/core/adapters/vcs/errors.ts
+@@ -37,3 +37,14 @@ export class VcsAdapterUnavailableError extends InfraError {
+     });
+   }
+ }
++
++export class SubmoduleConfigError extends InfraError {
++  constructor(configPath: string) {
++    super({
++      code: "INFRA_VCS_SUBMODULE_CONFIG_INVALID",
++      message: `A submodule in "${configPath}" has no path`,
++      hint: "Add a `path = <directory>` line to each [submodule] section, then retry.",
++      httpStatus: 422,
++    });
++  }
++}
+diff --git a/src/core/adapters/vcs/git/submodules.ts b/src/core/adapters/vcs/git/submodules.ts
+new file mode 100644
+index 0000000..023e02b
+--- /dev/null
++++ b/src/core/adapters/vcs/git/submodules.ts
+@@ -0,0 +1,21 @@
++import { readFile } from "node:fs/promises";
++import { join } from "node:path";
++
++import { SubmoduleConfigError } from "../errors.js";
++
++export async function readSubmodulePaths(repoRoot: string): Promise<string[]> {
++  const configPath = join(repoRoot, ".gitmodules");
++  let text: string;
++  try {
++    text = await readFile(configPath, "utf8");
++  } catch (error) {
++    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
++    throw error;
++  }
++  const sections = text.split(/^\s*\[submodule\s+/m).slice(1);
++  return sections.map((section) => {
++    const path = /^\s*path\s*=\s*(.+?)\s*$/m.exec(section)?.[1];
++    if (path === undefined) throw new SubmoduleConfigError(configPath);
++    return path;
++  });
++}

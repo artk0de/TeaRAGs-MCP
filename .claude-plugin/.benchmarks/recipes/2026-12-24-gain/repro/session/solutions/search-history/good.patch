@@ -1,0 +1,42 @@
+diff --git a/src/core/domains/explore/search-history.ts b/src/core/domains/explore/search-history.ts
+new file mode 100644
+index 0000000..faa3785
+--- /dev/null
++++ b/src/core/domains/explore/search-history.ts
+@@ -0,0 +1,36 @@
++import { readFile } from "node:fs/promises";
++import { basename, extname } from "node:path";
++
++import { writeFileAtomicSync } from "../../adapters/filesystem/atomic-file-write.js";
++
++const MAX_ENTRIES = 200;
++const REVISION = 1;
++
++export interface SearchHistoryEntry {
++  query: string;
++  collection: string;
++  at: number;
++}
++
++export class SearchHistory {
++  constructor(private readonly filePath: string) {}
++
++  async add(entry: SearchHistoryEntry): Promise<void> {
++    const entries = [...(await this.list()), entry].slice(-MAX_ENTRIES);
++    writeFileAtomicSync(this.filePath, JSON.stringify({ kind: this.kind(), revision: REVISION, payload: entries }));
++  }
++
++  async list(): Promise<SearchHistoryEntry[]> {
++    try {
++      const file = JSON.parse(await readFile(this.filePath, "utf8")) as { payload: SearchHistoryEntry[] };
++      return file.payload;
++    } catch (error) {
++      if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
++      throw error;
++    }
++  }
++
++  private kind(): string {
++    return basename(this.filePath, extname(this.filePath));
++  }
++}

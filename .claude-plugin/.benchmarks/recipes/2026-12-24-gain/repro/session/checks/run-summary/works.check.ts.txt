@@ -1,0 +1,14 @@
+import { expect, it } from "vitest";
+
+import { formatRunSummary } from "../../../src/cli/index-progress/run-summary.js";
+
+it("prints one line per value", () => {
+  const lines = formatRunSummary({ files: 12, chunks: 340, durationMs: 3200, model: "bge-m3" }).trimEnd().split("\n");
+  expect(lines).toEqual(["Files: 12", "Chunks: 340", "Duration: 3.2s", "Model: bge-m3"]);
+});
+
+it("does not fail when duration and model are missing", () => {
+  const text = formatRunSummary({ files: 0, chunks: 0 });
+  expect(text).toContain("Files: 0");
+  expect(text).not.toMatch(/undefined|NaN/);
+});

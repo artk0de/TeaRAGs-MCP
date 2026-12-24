@@ -1,0 +1,47 @@
+diff --git a/docs/digest-changes/auto-update-age-in-weeks.md b/docs/digest-changes/auto-update-age-in-weeks.md
+new file mode 100644
+index 0000000..1294271
+--- /dev/null
++++ b/docs/digest-changes/auto-update-age-in-weeks.md
+@@ -0,0 +1,3 @@
++Old: `auto-update: on (master) · last run ok 23d ago`
++
++New: `auto-update: on (master) · last run ok 3w ago`
+diff --git a/src/cli/prime/format.ts b/src/cli/prime/format.ts
+index 24568d7..7b4892d 100644
+--- a/src/cli/prime/format.ts
++++ b/src/cli/prime/format.ts
+@@ -103,5 +103,6 @@ function formatAgo(at: string, now: Date): string {
+   if (minutes < 60) return `${Math.max(0, minutes)}m`;
+   const hours = Math.floor(diffMs / (60 * 60 * 1000));
+   if (hours < 24) return `${hours}h`;
+-  return `${Math.floor(diffMs / (24 * 60 * 60 * 1000))}d`;
++  const days = Math.floor(diffMs / (24 * 60 * 60 * 1000));
++  return days < 14 ? `${days}d` : `${Math.floor(days / 7)}w`;
+ }
+diff --git a/tests/cli/prime/format-auto-update.test.ts b/tests/cli/prime/format-auto-update.test.ts
+index 8fc919f..a31d080 100644
+--- a/tests/cli/prime/format-auto-update.test.ts
++++ b/tests/cli/prime/format-auto-update.test.ts
+@@ -41,6 +41,21 @@ describe("formatPrime — auto-update digest line", () => {
+     expect(out).toContain("auto-update: on (master) · catching up in background");
+   });
+ 
++  it("shows an age of two weeks or more in weeks", () => {
++    const out = formatPrime(
++      primeData({
++        registry: registryEntry({
++          enabled: true,
++          targetBranch: "master",
++          lastRun: { at: "2026-07-14T12:00:00.000Z", outcome: "ok", durationMs: 900, filesChanged: 2 },
++        }),
++        autoUpdateOutcome: "in-memory-debounced",
++      }),
++      NOW,
++    );
++    expect(out).toContain("last run ok 3w ago");
++  });
++
+   it("debounced with a successful lastRun → last run summary with age", () => {
+     const out = formatPrime(
+       primeData({

@@ -1,0 +1,36 @@
+import { mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+import { runLogsPrune } from "../../../src/cli/commands/logs-prune.js";
+
+let dir: string;
+const exitCode = process.exitCode;
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "logs-prune-"));
+  const longAgo = new Date(Date.now() - 40 * 86_400_000);
+  for (const name of ["pipeline-old.log", "pipeline-new.log", "notes-old.txt"]) writeFileSync(join(dir, name), "x");
+  for (const name of ["pipeline-old.log", "notes-old.txt"]) utimesSync(join(dir, name), longAgo, longAgo);
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  process.exitCode = exitCode;
+  rmSync(dir, { recursive: true, force: true });
+});
+
+it("removes only old pipeline logs and says how many", async () => {
+  let output = "";
+  vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
+    output += String(chunk);
+    return true;
+  });
+  vi.spyOn(console, "log").mockImplementation((line) => {
+    output += String(line);
+  });
+  await runLogsPrune({ dir, days: 30 });
+  expect(readdirSync(dir).sort()).toEqual(["notes-old.txt", "pipeline-new.log"]);
+  expect(output).toMatch(/Removed 1\b/);
+  expect(process.exitCode ?? 0).toBe(0);
+});

@@ -1,0 +1,23 @@
+import { expect, it } from "vitest";
+
+import { formatPrime } from "../../../src/cli/prime/format.js";
+import type { PrimeOutput } from "../../../src/cli/prime/types.js";
+
+const NOW = new Date("2026-08-31T12:00:00.000Z");
+const DAY_MS = 86_400_000;
+
+it.each([
+  [2, "2d"],
+  [13, "13d"],
+  [14, "2w"],
+  [27, "3w"],
+])("shows an age of %i days as %s", (days, age) => {
+  const at = new Date(NOW.getTime() - days * DAY_MS).toISOString();
+  const input = {
+    digest: "# digest\n",
+    update: null,
+    autoUpdateOutcome: "in-memory-debounced",
+    registry: { autoUpdate: { enabled: true, targetBranch: "main", lastRun: { at, outcome: "ok" } } },
+  } as unknown as PrimeOutput;
+  expect(formatPrime(input, NOW)).toContain(`last run ok ${age} ago`);
+});

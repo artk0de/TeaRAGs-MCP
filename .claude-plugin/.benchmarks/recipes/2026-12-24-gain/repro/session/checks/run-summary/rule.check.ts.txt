@@ -1,0 +1,8 @@
+import { expect, it } from "vitest";
+
+import { formatRunSummary } from "../../../src/cli/index-progress/run-summary.js";
+
+it("prints a missing value as (no data)", () => {
+  const lines = formatRunSummary({ files: 1, chunks: 2 }).trimEnd().split("\n");
+  expect(lines.slice(2)).toEqual(["Duration: (no data)", "Model: (no data)"]);
+});

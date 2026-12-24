@@ -1,0 +1,37 @@
+diff --git a/src/core/adapters/filesystem/tool-versions.ts b/src/core/adapters/filesystem/tool-versions.ts
+new file mode 100644
+index 0000000..e06cfba
+--- /dev/null
++++ b/src/core/adapters/filesystem/tool-versions.ts
+@@ -0,0 +1,8 @@
++export function parseToolVersions(text: string): Map<string, string[]> {
++  const tools = new Map<string, string[]>();
++  for (const line of text.split("\n")) {
++    const [tool, ...versions] = line.replace(/#.*$/, "").trim().split(/\s+/);
++    if (tool && versions.length > 0) tools.set(tool, versions);
++  }
++  return tools;
++}
+diff --git a/tests/core/adapters/filesystem/tool-versions.test.ts b/tests/core/adapters/filesystem/tool-versions.test.ts
+new file mode 100644
+index 0000000..5685a45
+--- /dev/null
++++ b/tests/core/adapters/filesystem/tool-versions.test.ts
+@@ -0,0 +1,17 @@
++import { describe, expect, it } from "vitest";
++
++import { parseToolVersions } from "../../../../src/core/adapters/filesystem/tool-versions.js";
++
++describe("parseToolVersions", () => {
++  it("reads one tool per line with its versions in order", () => {
++    const tools = parseToolVersions("nodejs 24.14.1\npython 3.13.1 3.12.8\n");
++    expect([...tools]).toEqual([
++      ["nodejs", ["24.14.1"]],
++      ["python", ["3.13.1", "3.12.8"]],
++    ]);
++  });
++
++  it("skips comments, blank lines and tools without a version", () => {
++    expect([...parseToolVersions("# pinned\n\nruby\nnodejs 24.14.1 # lts\n")]).toEqual([["nodejs", ["24.14.1"]]]);
++  });
++});

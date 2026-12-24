@@ -1,0 +1,18 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { expect, it } from "vitest";
+
+import { readSubmodulePaths } from "../../../src/core/adapters/vcs/git/submodules.js";
+
+it("names the failed file in failedResource", async () => {
+  const root = await mkdtemp(join(tmpdir(), "submodules-"));
+  try {
+    await writeFile(join(root, ".gitmodules"), '[submodule "a"]\n\turl = ../a.git\n');
+    const error: unknown = await readSubmodulePaths(root).catch((caught: unknown) => caught);
+    expect(error).toHaveProperty("failedResource", join(root, ".gitmodules"));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
