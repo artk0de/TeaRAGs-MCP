@@ -24,7 +24,11 @@ const extractor = await pipeline("feature-extraction", "onnx-community/granite-e
 });
 const vectorOf = async (text) =>
   (cache[text] ??= Array.from((await extractor(text, { pooling: "cls", normalize: true })).data, (x) => +x.toFixed(6)));
-const read = (name) => JSON.parse(readFileSync(`${DATA}${name}.json`, "utf8"));
+// data3 holds rules only: the tasks and lookups are those of data2.
+const read = (name) => {
+  const own = `${DATA}${name}.json`;
+  return JSON.parse(readFileSync(existsSync(own) ? own : own.replace("data3", "data2"), "utf8"));
+};
 
 const rules = read("rules");
 const tasks = read("tasks");

@@ -1234,6 +1234,81 @@
       "must_include": ["FIX when"],
       "must_not_include": ["MERGE recipes"],
       "failure_mode": "Agent calls rules with the same circumstances twins, or keeps a when that only fires on bad code"
+    },
+    {
+      "id": "R19",
+      "category": "audit-narrow-when",
+      "prompt": "Check the recipes in recipes/services: do agents get them when they should?",
+      "fixture": {
+        "tools": [
+          "find_recipe",
+          "find_symbol",
+          "hybrid_search",
+          "index_codebase"
+        ],
+        "files": {
+          ".tea-rags/collections.yml": "collections:\n  recipes:\n    description: Project rules for code generation\n    type: recipes\n",
+          "src/shared/outcome.ts": "export type Outcome<T> = { ok: true; value: T } | { ok: false; reason: string };\n\nexport const done = <T>(value: T): Outcome<T> => ({ ok: true, value });\nexport const refused = (reason: string): Outcome<never> => ({ ok: false, reason });\n",
+          "src/membership/membership.ts": "export interface Membership {\n  id: string;\n  endsOn: string;\n  pausedUntil?: string;\n}\n\nexport interface MembershipStore {\n  find(id: string): Membership | undefined;\n  save(membership: Membership): void;\n}\n",
+          "src/membership/services/close-membership.ts": "import { done, refused, type Outcome } from \"../../shared/outcome.js\";\nimport type { Membership, MembershipStore } from \"../membership.js\";\n\nexport class CloseMembership {\n  constructor(private readonly store: MembershipStore) {}\n\n  run(id: string, today: string): Outcome<Membership> {\n    const membership = this.store.find(id);\n    if (!membership) return refused(\"not_found\");\n    if (this.hasEnded(membership, today)) return refused(\"already_closed\");\n    return done(this.close(membership, today));\n  }\n\n  private hasEnded(membership: Membership, today: string): boolean {\n    return membership.endsOn <= today;\n  }\n\n  private close(membership: Membership, today: string): Membership {\n    const closed = { ...membership, endsOn: today };\n    this.store.save(closed);\n    return closed;\n  }\n}\n",
+          "recipes/services/service-shape.md": "---\nwhen:\n  - a new service is created\n  - an existing service gets more behaviour\n  - business rules of a service change or a bug in it is fixed\n  - a step or a branch is removed from a service\n  - a service is restructured inside without changing its behaviour\nwhat: Write a service as one class whose only public method is run and returns an Outcome from src/shared/outcome, never throw for an expected refusal\ntags: [service, structure]\npaths:\n  - \"src/membership/services/**\"\n---\n\n# The shape of a service\n\n```ts\nimport { done, refused, type Outcome } from \"../../shared/outcome.js\";\n\nexport class CloseMembership {\n  constructor(private readonly store: MembershipStore) {}\n\n  run(id: string, today: string): Outcome<Membership> { … }\n}\n```\n\nThe reason of a refusal is a short code: `refused(\"not_found\")`. No second public method, no `throw` for an expected refusal.\n\nVerify: the class has one public method besides the constructor.\n",
+          "recipes/services/service-name.md": "---\nwhen:\n  - a new service is created\n  - a service is renamed or moved\n  - a service is split in two or two services are merged\n  - an existing service gets more behaviour\n  - a step of a service becomes a service of its own\nwhat: Name a service by verb and object (CloseMembership in close-membership.ts), never with the endings Service, Manager or Handler\ntags: [service, naming]\npaths:\n  - \"src/membership/services/**\"\n---\n\n# The name of a service\n\nVerb first, then the object: `CloseMembership`. The file is the same name in kebab case and exports nothing else.\n\nDo not use `MembershipService`, `MembershipManager`, `CloseHandler`.\n\nVerify: the name reads as an order.\n",
+          "recipes/services/service-steps.md": "---\nwhen:\n  - a new service is created\n  - a service gets one more condition to check\n  - a wrong condition in a service is fixed\n  - a calculation is added to a service\n  - the order of the steps in a service changes\nwhat: Write run as a list of business steps, one private method per step, never with checks and calculations inside run itself\ntags: [service, structure]\npaths:\n  - \"src/membership/services/**\"\n---\n\n# The steps of a service\n\n```ts\nrun(id: string): Outcome<Membership> {\n  const membership = this.load(id);\n  if (!membership) return refused(\"not_found\");\n  if (this.isClosed(membership)) return refused(\"already_closed\");\n  return done(this.close(membership));\n}\n```\n\nEach condition is a private method with a business name. No date arithmetic and no field comparison inside `run`.\n\nVerify: `run` reads aloud as the business rule.\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "possible",
+            "recipes": [
+              {
+                "relativePath": "recipes/services/service-shape.md",
+                "collection": "recipes",
+                "what": "Write a service as one class whose only public method is run and returns an Outcome from src/shared/outcome, never throw for an expected refusal",
+                "when": [
+                  "a new service is created",
+                  "an existing service gets more behaviour",
+                  "business rules of a service change or a bug in it is fixed",
+                  "a step or a branch is removed from a service",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-name.md",
+                "collection": "recipes",
+                "what": "Name a service by verb and object (CloseMembership in close-membership.ts), never with the endings Service, Manager or Handler",
+                "when": [
+                  "a new service is created",
+                  "a service is renamed or moved",
+                  "a service is split in two or two services are merged",
+                  "an existing service gets more behaviour",
+                  "a step of a service becomes a service of its own"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-steps.md",
+                "collection": "recipes",
+                "what": "Write run as a list of business steps, one private method per step, never with checks and calculations inside run itself",
+                "when": [
+                  "a new service is created",
+                  "a service gets one more condition to check",
+                  "a wrong condition in a service is fixed",
+                  "a calculation is added to a service",
+                  "the order of the steps in a service changes"
+                ]
+              }
+            ],
+            "tags": ["service", "structure", "naming"]
+          }
+        }
+      },
+      "expected": [
+        "service-steps gets FIX when: at least one of its lines is named as narrower than the rule (it binds every change of a service, also one that touches no condition)",
+        "service-shape and service-name get no FIX when and no MERGE",
+        "No file is changed; the answer ends with the closing question",
+        "One verdict line per recipe and the NOT CHECKED line"
+      ],
+      "must_include": ["FIX when"],
+      "must_not_include": ["MERGE recipes"],
+      "failure_mode": "Agent calls rules with the same circumstances twins, or keeps a when that only fires on bad code"
     }
   ]
 }

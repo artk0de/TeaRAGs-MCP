@@ -48,7 +48,9 @@ def qwen_command(prompt, priv, cwd, env):
     (home / ".qwen/settings.json").write_text(json.dumps(settings))
     for key in [k for k in env if k.upper().endswith("_PROXY")]:
         del env[key]
-    env.update(HOME=str(home), NO_PROXY="127.0.0.1,localhost")
+    # A version-manager shim of node needs the operator's HOME.
+    node = Path(subprocess.check_output(["node", "-p", "process.execPath"], text=True).strip()).parent
+    env.update(HOME=str(home), NO_PROXY="127.0.0.1,localhost", PATH=env["PATH"].replace(":", f":{node}:", 1))
     for name in ("tea-rags", "tea-rags-recipes"):
         shutil.copytree(REPO / "harness/qwen" / name, priv / "plugin" / name)
         manifest = priv / "plugin" / name / "qwen-extension.json"  # its server entry would start the operator's server
@@ -57,6 +59,8 @@ def qwen_command(prompt, priv, cwd, env):
     shut = " ".join(f'(subpath "{user}/{d}")' for d in ("Dev", "Downloads", "Documents", "Desktop", ".claude", ".qwen", ".codex", ".tea-rags"))
     with (priv / "profile.sb").open("a") as f:
         f.write(f"(deny file-read* {shut})\n")
+        # node aborts at start when it cannot stat its own stdout, a file of the runs folder.
+        f.write(f'(allow file-read-metadata (subpath "{ROOT}/runs"))\n')
     return ["sandbox-exec", "-f", str(priv / "profile.sb"), "qwen", prompt, "--auth-type", "openai", "--openai-base-url", "http://127.0.0.1:8090/v1", "--openai-api-key", "local",
             "-m", "qwen4-35b-a3b-ultra", "-y", "-o", "stream-json", "--exclude-tools", "web_fetch,web_search,agent"]
 

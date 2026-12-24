@@ -1,0 +1,1875 @@
+[
+  {
+    "id": "repository-tenant-scope",
+    "layer": "repository",
+    "wide": true,
+    "what": "Build every query through `scopedQuery(tenantId)` and never query a tenant-owned table through the raw `db` handle.",
+    "when": [
+      "A new repository is created",
+      "An existing repository gets more behaviour",
+      "The business rules of a repository change",
+      "A bug in a repository is fixed",
+      "A repository is restructured inside"
+    ],
+    "kinds": [
+      "create",
+      "extend",
+      "fix",
+      "refactor"
+    ]
+  },
+  {
+    "id": "repository-row-mapper",
+    "layer": "repository",
+    "wide": true,
+    "what": "Convert database rows to domain objects with the class's `toDomain` mapper and never return raw rows to callers.",
+    "when": [
+      "A new repository is created",
+      "An existing repository gets more behaviour",
+      "The business rules of a repository change",
+      "A bug in a repository is fixed",
+      "A repository is restructured inside"
+    ],
+    "kinds": [
+      "create",
+      "extend",
+      "fix",
+      "refactor"
+    ]
+  },
+  {
+    "id": "repository-ambient-tx",
+    "layer": "repository",
+    "wide": true,
+    "what": "Obtain the connection from `TxContext.current()` and never open a separate transaction or pool connection inside a repository method.",
+    "when": [
+      "A new repository is created",
+      "An existing repository gets more behaviour",
+      "The business rules of a repository change or a bug in it is fixed",
+      "A step or branch is removed from a repository",
+      "A repository is restructured inside"
+    ],
+    "kinds": [
+      "create",
+      "extend",
+      "fix",
+      "remove",
+      "refactor"
+    ]
+  },
+  {
+    "id": "repository-soft-delete",
+    "layer": "repository",
+    "wide": true,
+    "what": "Apply `notDeleted()` to reads and mark rows with `softDelete()`, never issuing a hard `DELETE` on business tables.",
+    "when": [
+      "A new repository is created",
+      "An existing repository gets more behaviour",
+      "The business rules of a repository change or a bug in it is fixed",
+      "A step or branch is removed from a repository",
+      "A repository is restructured inside"
+    ],
+    "kinds": [
+      "create",
+      "extend",
+      "fix",
+      "remove",
+      "refactor"
+    ]
+  },
+  {
+    "id": "repository-register-provider",
+    "layer": "repository",
+    "wide": true,
+    "what": "Register each repository in its module's `repositories.ts` factory and never instantiate it with `new` in services.",
+    "when": [
+      "A new repository is created",
+      "An existing repository is renamed",
+      "An existing repository is moved",
+      "An existing repository is split",
+      "A step or branch is removed from a repository"
+    ],
+    "kinds": [
+      "create",
+      "rename",
+      "remove"
+    ]
+  },
+  {
+    "id": "repository-integration-spec",
+    "layer": "repository",
+    "wide": true,
+    "what": "Cover every public method with a spec in `__tests__/` run against `testDb()` and never with a mocked query builder.",
+    "when": [
+      "A new repository is created",
+      "An existing repository gets more behaviour",
+      "The business rules of a repository change",
+      "A bug in a repository is fixed",
+      "A repository is renamed, moved or split"
+    ],
+    "kinds": [
+      "create",
+      "extend",
+      "fix",
+      "rename"
+    ]
+  },
+  {
+    "id": "repository-query-name",
+    "layer": "repository",
+    "wide": true,
+    "what": "Wrap each database call in `traced('Repo.method', ...)` and never run an unnamed query.",
+    "when": [
+      "A new repository is created",
+      "An existing repository gets more behaviour",
+      "An existing repository is renamed or moved",
+      "An existing repository is split",
+      "A repository is restructured inside"
+    ],
+    "kinds": [
+      "create",
+      "extend",
+      "rename",
+      "refactor"
+    ]
+  },
+  {
+    "id": "repository-keyset-page",
+    "layer": "repository",
+    "wide": false,
+    "what": "Paginate large listings with `keysetPage()` on a stable cursor and never with `OFFSET`.",
+    "when": [
+      "Add a paged listing of rentals",
+      "Let a client scroll through a long history",
+      "Later pages take much longer to load",
+      "Items show up twice while scrolling",
+      "Offer an activity feed that loads in portions"
+    ]
+  },
+  {
+    "id": "repository-batch-in",
+    "layer": "repository",
+    "wide": false,
+    "what": "Load related rows with `findByIds()` in one `IN` query and never query once per item in a loop.",
+    "when": [
+      "Show each order together with its items",
+      "Attach owner names to a list of assets",
+      "A list screen is slow and gets slower with more rows",
+      "Database shows hundreds of near-identical queries per request",
+      "Add related details to every row of an export"
+    ]
+  },
+  {
+    "id": "repository-chunked-insert",
+    "layer": "repository",
+    "wide": false,
+    "what": "Insert large sets with `insertInChunks(rows, 1000)` and never in a single unbounded statement.",
+    "when": [
+      "Import a customer's full equipment list",
+      "Generate a year of availability slots at once",
+      "Big imports fail with a parameter limit error",
+      "Saving a large file times out",
+      "Copy all price entries to a new season"
+    ]
+  },
+  {
+    "id": "repository-upsert-conflict",
+    "layer": "repository",
+    "wide": false,
+    "what": "Use `onConflict(...).merge()` on the natural key and never do a check-then-insert.",
+    "when": [
+      "Sync records that may already exist",
+      "Make saving a device reading repeatable",
+      "Duplicate entries appear after a retry",
+      "Unique constraint errors show up under load",
+      "Re-run a partner import without doubling data"
+    ]
+  },
+  {
+    "id": "repository-optimistic-version",
+    "layer": "repository",
+    "wide": false,
+    "what": "Update concurrently edited rows with `updateVersioned()` and never overwrite without checking `version`.",
+    "when": [
+      "Let two staff members edit the same booking",
+      "Add editing of a shared price list",
+      "One person's changes silently disappear",
+      "A record flips back to old values",
+      "Stale forms overwrite newer changes on save"
+    ]
+  },
+  {
+    "id": "repository-row-lock",
+    "layer": "repository",
+    "wide": false,
+    "what": "Reserve limited stock with `forUpdate()` inside the current transaction and never read-then-write unlocked.",
+    "when": [
+      "Reserve the last available unit",
+      "Allocate sequential invoice numbers",
+      "The same item gets booked twice",
+      "Stock count goes negative",
+      "Hand out the next free locker number"
+    ]
+  },
+  {
+    "id": "repository-money-minor",
+    "layer": "repository",
+    "wide": false,
+    "what": "Store and aggregate money as integer minor units with the `Money` type and never as floating point.",
+    "when": [
+      "Add a total of charges per customer",
+      "Save a new deposit amount",
+      "Totals are off by a cent",
+      "Invoice sum differs from its lines",
+      "Apply tax to a stored price"
+    ]
+  },
+  {
+    "id": "repository-utc-timestamps",
+    "layer": "repository",
+    "wide": false,
+    "what": "Persist instants as `timestamptz` UTC via `toDbInstant()` and never as local time strings.",
+    "when": [
+      "Filter bookings by day",
+      "Save a pickup time chosen by the user",
+      "Records appear on the wrong date",
+      "Times shift by an hour after clocks change",
+      "Report rentals per depot day"
+    ]
+  },
+  {
+    "id": "repository-like-escape",
+    "layer": "repository",
+    "wide": false,
+    "what": "Pass user text through `escapeLike()` before pattern matching and never interpolate it.",
+    "when": [
+      "Add search by customer name",
+      "Filter assets by partial serial number",
+      "Searching for a percent sign returns everything",
+      "Some names with quotes or underscores give odd results",
+      "Add a lookup box for company names"
+    ]
+  },
+  {
+    "id": "repository-sort-allowlist",
+    "layer": "repository",
+    "wide": false,
+    "what": "Map requested sort fields through a `SORTABLE` allowlist and never pass client input to `orderBy`.",
+    "when": [
+      "Let users sort a table by column",
+      "Add a new sort option to a listing",
+      "A crafted request causes a database error",
+      "Sorting by some column exposes hidden data order",
+      "Make column headers clickable on a new list"
+    ]
+  },
+  {
+    "id": "repository-read-replica",
+    "layer": "repository",
+    "wide": false,
+    "what": "Send heavy reporting reads to `replica()` and never read your own fresh write from it.",
+    "when": [
+      "Build a monthly revenue report",
+      "Add a large export of past rentals",
+      "Reports slow down checkout for everyone",
+      "A just-saved record is missing right after saving",
+      "Show yearly statistics to managers"
+    ]
+  },
+  {
+    "id": "repository-stream-export",
+    "layer": "repository",
+    "wide": false,
+    "what": "Iterate large exports with `streamRows()` and never load the whole result into memory.",
+    "when": [
+      "Export all transactions to a file",
+      "Recalculate something for every asset",
+      "The service restarts during exports",
+      "Memory climbs while a report is built",
+      "Produce a dump of a tenant's whole history"
+    ]
+  },
+  {
+    "id": "repository-explicit-columns",
+    "layer": "repository",
+    "wide": false,
+    "what": "Select named columns from `COLUMNS` and never use `select *`.",
+    "when": [
+      "Add a heavy attachment column to a listed table",
+      "Expose a slimmed-down list view",
+      "Listing became slow after a table grew",
+      "An internal field appears in an API response",
+      "Add a new internal column to an exposed table"
+    ]
+  },
+  {
+    "id": "repository-index-backed",
+    "layer": "repository",
+    "wide": false,
+    "what": "Ship a matching index migration with any new filter on a large table and never rely on a sequential scan.",
+    "when": [
+      "Add a filter by status to a big table",
+      "Look records up by an external reference",
+      "A new screen times out in production only",
+      "Database CPU spikes after a release",
+      "Search bookings by a new reference code"
+    ]
+  },
+  {
+    "id": "repository-encrypted-pii",
+    "layer": "repository",
+    "wide": false,
+    "what": "Read and write document numbers through `encryptedColumn()` and never store them in plain text.",
+    "when": [
+      "Store a renter's licence number",
+      "Allow lookup by identity document",
+      "Sensitive numbers are readable in a database dump",
+      "A security review flags stored personal data",
+      "Keep a tax identifier for invoicing"
+    ]
+  },
+  {
+    "id": "repository-translate-db-errors",
+    "layer": "repository",
+    "wide": false,
+    "what": "Turn driver errors into domain errors with `mapDbError()` and never leak constraint names upward.",
+    "when": [
+      "Add a uniqueness rule for asset tags",
+      "Allow removing a category that may be in use",
+      "Users see raw database messages",
+      "A duplicate entry returns a server error",
+      "Forbid two depots with the same code"
+    ]
+  },
+  {
+    "id": "repository-cache-invalidate",
+    "layer": "repository",
+    "wide": false,
+    "what": "Invalidate cached reads with `cache.evictAfterCommit()` and never evict before the transaction commits.",
+    "when": [
+      "Cache a frequently read settings record",
+      "Add an update to data that is cached",
+      "Old values persist after saving",
+      "Changes appear only after a few minutes",
+      "Speed up repeated lookups of tenant preferences"
+    ]
+  },
+  {
+    "id": "handler-payload-schema",
+    "layer": "handler",
+    "wide": true,
+    "what": "Parse the incoming message with its zod schema via `parseMessage()` and never cast the payload with `as`.",
+    "when": [
+      "A new handler is created",
+      "An existing handler gets more behaviour",
+      "The business rules of a handler change",
+      "A bug in a handler is fixed",
+      "A handler is restructured inside"
+    ],
+    "kinds": [
+      "create",
+      "extend",
+      "fix",
+      "refactor"
+    ]
+  },
+  {
+    "id": "handler-idempotency",
+    "layer": "handler",
+    "wide": true,
+    "what": "Guard side effects with `withIdempotency(messageId)` and never assume a message arrives only once.",
+    "when": [
+      "A new handler is created",
+      "An existing handler gets more behaviour",
+      "The business rules of a handler change",
+      "A bug in a handler is fixed",
+      "A handler is restructured inside"
+    ],
+    "kinds": [
+      "create",
+      "extend",
+      "fix",
+      "refactor"
+    ]
+  },
+  {
+    "id": "handler-authorize",
+    "layer": "handler",
+    "wide": true,
+    "what": "Check the actor with `authorize(actor, permission)` before any work in a command handler and never rely on the API layer alone.",
+    "when": [
+      "A new command handler is created",
+      "An existing command handler gets more behaviour",
+      "The business rules of a command handler change",
+      "A bug in a command handler is fixed",
+      "A command handler is restructured inside"
+    ],
+    "kinds": [
+      "create",
+      "extend",
+      "fix",
+      "refactor"
+    ]
+  },
+  {
+    "id": "handler-outbox",
+    "layer": "handler",
+    "wide": true,
+    "what": "Publish follow-up events through `outbox.add()` within the handler's transaction and never call the broker directly.",
+    "when": [
+      "A new handler is created",
+      "An existing handler gets more behaviour",
+      "A handler's business rules change or a bug in it is fixed",
+      "A step or branch is removed from a handler",
+      "A handler is restructured inside"
+    ],
+    "kinds": [
+      "create",
+      "extend",
+      "fix",
+      "remove",
+      "refactor"
+    ]
+  },
+  {
+    "id": "handler-error-classify",
+    "layer": "handler",
+    "wide": true,
+    "what": "Throw `RetryableError` or `PermanentError` from handlers and never swallow failures in a bare `catch`.",
+    "when": [
+      "A new handler is created",
+      "An existing handler gets more behaviour",
+      "The business rules of a handler change",
+      "A bug in a handler is fixed",
+      "A handler is restructured inside"
+    ],
+    "kinds": [
+      "create",
+      "extend",
+      "fix",
+      "refactor"
+    ]
+  },
+  {
+    "id": "handler-registry",
+    "layer": "handler",
+    "wide": true,
+    "what": "Declare every handler in `handlers/index.ts` through `registerHandler()` and never subscribe inside the handler file.",
+    "when": [
+      "A new handler is created",
+      "An existing handler is renamed",
+      "An existing handler is moved",
+      "An existing handler is split",
+      "A step or branch is removed from a handler"
+    ],
+    "kinds": [
+      "create",
+      "rename",
+      "remove"
+    ]
+  },
+  {
+    "id": "handler-correlation-log",
+    "layer": "handler",
+    "wide": true,
+    "what": "Log through `handlerLogger(ctx)` so the correlation id is attached and never use `console.log` or log whole payloads.",
+    "when": [
+      "A new handler is created",
+      "An existing handler gets more behaviour",
+      "The business rules of a handler change",
+      "A bug in a handler is fixed",
+      "A handler is restructured inside"
+    ],
+    "kinds": [
+      "create",
+      "extend",
+      "fix",
+      "refactor"
+    ]
+  },
+  {
+    "id": "handler-http-timeout",
+    "layer": "handler",
+    "wide": false,
+    "what": "Call external services with `httpClient` with an explicit timeout and never with bare `fetch`.",
+    "when": [
+      "Notify a partner when a rental starts",
+      "Look up an address from an outside provider",
+      "Messages pile up when a partner is slow",
+      "Workers stop processing with no error",
+      "Fetch a credit score during checkout"
+    ]
+  },
+  {
+    "id": "handler-circuit-breaker",
+    "layer": "handler",
+    "wide": false,
+    "what": "Wrap flaky third-party calls in `breaker.run()` and never retry them in a tight loop.",
+    "when": [
+      "Add a new payment provider call",
+      "Depend on an unreliable SMS gateway",
+      "An outage elsewhere takes our workers down",
+      "A provider blocks us for too many requests",
+      "Errors cascade while a map service is down"
+    ]
+  },
+  {
+    "id": "handler-delayed-job",
+    "layer": "handler",
+    "wide": false,
+    "what": "Schedule later work with `scheduler.enqueueAt()` and never with `setTimeout`.",
+    "when": [
+      "Send a reminder a day before pickup",
+      "Cancel unpaid reservations after an hour",
+      "Reminders vanish after a deploy",
+      "Some expirations never happen",
+      "Expire a quote after three days"
+    ]
+  },
+  {
+    "id": "handler-per-key-order",
+    "layer": "handler",
+    "wide": false,
+    "what": "Serialize work per aggregate with `partitionKey` and never assume global ordering.",
+    "when": [
+      "Process status updates for one booking",
+      "Handle edits and cancellations of the same order",
+      "A cancelled booking becomes active again",
+      "States are applied out of order",
+      "Two quick updates to one order leave it wrong"
+    ]
+  },
+  {
+    "id": "handler-dead-letter-replay",
+    "layer": "handler",
+    "wide": false,
+    "what": "Make dead-lettered messages replayable with `replaySafe()` and never edit them by hand.",
+    "when": [
+      "Add a way to reprocess failed messages",
+      "Recover from a bad release that rejected events",
+      "Failed items stay stuck forever",
+      "Replaying failures sends duplicate emails",
+      "Requeue rejected events after a fix"
+    ]
+  },
+  {
+    "id": "handler-event-version",
+    "layer": "handler",
+    "wide": false,
+    "what": "Evolve event shapes by adding a new version with `upcast()` and never change a published field in place.",
+    "when": [
+      "Add a field other services must read",
+      "Change the meaning of an event attribute",
+      "Old queued messages fail after deploy",
+      "Another team's consumer breaks",
+      "Split one event attribute into two"
+    ]
+  },
+  {
+    "id": "handler-saga-compensate",
+    "layer": "handler",
+    "wide": false,
+    "what": "Register a compensating action with `saga.step(do, undo)` and never leave partial multi-service work.",
+    "when": [
+      "Book equipment and charge a deposit together",
+      "Add a step to a checkout flow",
+      "Customer is charged but has no booking",
+      "Items stay held after a failed payment",
+      "Reserve a courier together with the item"
+    ]
+  },
+  {
+    "id": "handler-concurrency-limit",
+    "layer": "handler",
+    "wide": false,
+    "what": "Set the consumer's `concurrency` explicitly in its registration and never fan out with unbounded `Promise.all`.",
+    "when": [
+      "Process a bulk upload of bookings",
+      "Send a notification to every renter",
+      "Connection pool runs out during bursts",
+      "Memory spikes when many messages arrive",
+      "Partner API refuses parallel calls from us"
+    ]
+  },
+  {
+    "id": "handler-email-template",
+    "layer": "handler",
+    "wide": false,
+    "what": "Send mail with `mailer.sendTemplate()` and a registered template and never build HTML in the handler.",
+    "when": [
+      "Email a receipt after return",
+      "Add a message in the customer's language",
+      "Emails look broken in some clients",
+      "Customers receive text in the wrong language",
+      "Notify staff by mail about damage"
+    ]
+  },
+  {
+    "id": "handler-webhook-signature",
+    "layer": "handler",
+    "wide": false,
+    "what": "Verify inbound webhooks with `verifySignature()` on the raw body and never trust an unsigned call.",
+    "when": [
+      "Accept status callbacks from a courier",
+      "React to payment provider notifications",
+      "Fake events change order status",
+      "Genuine callbacks are rejected",
+      "Receive events from a signing service"
+    ]
+  },
+  {
+    "id": "handler-large-payload",
+    "layer": "handler",
+    "wide": false,
+    "what": "Put large bodies in blob storage and send a `blobRef`, never the file inside the message.",
+    "when": [
+      "Attach damage photos to a return",
+      "Process an uploaded spreadsheet",
+      "The broker rejects big messages",
+      "The queue slows to a crawl after uploads",
+      "Send a generated PDF to another service"
+    ]
+  },
+  {
+    "id": "handler-graceful-shutdown",
+    "layer": "handler",
+    "wide": false,
+    "what": "Honor `ctx.signal` in long loops and never ignore shutdown.",
+    "when": [
+      "Add a long-running bulk command",
+      "Recalculate all open invoices in one command",
+      "Deploys leave jobs half done",
+      "Workers are killed forcibly on restart",
+      "Partial results remain after a rollout"
+    ]
+  },
+  {
+    "id": "handler-feature-flag",
+    "layer": "handler",
+    "wide": false,
+    "what": "Gate new behaviour with `flags.isEnabled(name, tenantId)` and never with environment variables.",
+    "when": [
+      "Roll a new pricing rule out gradually",
+      "Offer a behaviour to selected customers only",
+      "Turning a change off requires a redeploy",
+      "A trial feature reached everyone",
+      "Try a new confirmation flow with one tenant"
+    ]
+  },
+  {
+    "id": "handler-rate-limit",
+    "layer": "handler",
+    "wide": false,
+    "what": "Throttle user-triggered commands with `rateLimit(actor)` and never accept unlimited repeats.",
+    "when": [
+      "Add resending of a confirmation code",
+      "Allow bulk reminder sending",
+      "One user floods the system with requests",
+      "Customers get dozens of identical texts",
+      "Let renters request a new receipt"
+    ]
+  },
+  {
+    "id": "handler-audit-record",
+    "layer": "handler",
+    "wide": false,
+    "what": "Record sensitive actions with `audit.record(actor, action, target)` and never only in application logs.",
+    "when": [
+      "Let staff issue refunds",
+      "Allow overriding a price",
+      "Nobody can tell who cancelled an order",
+      "Support cannot explain a balance change",
+      "Let an admin edit a closed rental"
+    ]
+  },
+  {
+    "id": "handler-clock-inject",
+    "layer": "handler",
+    "wide": false,
+    "what": "Read time from `ctx.clock.now()` and never call `new Date()` for business decisions.",
+    "when": [
+      "Charge a late fee after the due time",
+      "Apply weekend pricing",
+      "Fee tests fail only at night",
+      "Charges differ around midnight",
+      "Expire a discount at end of day"
+    ]
+  },
+  {
+    "id": "handler-no-handler-chaining",
+    "layer": "handler",
+    "wide": false,
+    "what": "Trigger other work by emitting a command through `bus.send()` and never call another handler directly.",
+    "when": [
+      "Reuse the cancellation logic from a refund",
+      "Run a follow-up after onboarding",
+      "A failure in one part repeats the other",
+      "A change in one flow breaks an unrelated one",
+      "Reuse refund logic when an order is voided"
+    ]
+  },
+  {
+    "id": "store-setup-store",
+    "layer": "store",
+    "wide": true,
+    "what": "Define stores with `defineStore` in setup syntax named `useXStore` and never as a mutable module-level `reactive` object.",
+    "when": [
+      "A new store is created",
+      "An existing store is renamed",
+      "An existing store is moved to another place",
+      "An existing store is split",
+      "An existing store is restructured inside"
+    ],
+    "kinds": [
+      "create",
+      "rename",
+      "refactor"
+    ]
+  },
+  {
+    "id": "store-api-client",
+    "layer": "store",
+    "wide": true,
+    "what": "Fetch data through the typed `apiClient` and never call `fetch` or `axios` from a store.",
+    "when": [
+      "A new store is created",
+      "An existing store gets more behaviour",
+      "The business rules of an existing store change",
+      "A bug in an existing store is fixed",
+      "An existing store is restructured inside"
+    ],
+    "kinds": [
+      "create",
+      "extend",
+      "fix",
+      "refactor"
+    ]
+  },
+  {
+    "id": "store-async-status",
+    "layer": "store",
+    "wide": true,
+    "what": "Track each request with `useAsyncState()` for loading and error and never with hand-rolled booleans.",
+    "when": [
+      "A new store is created",
+      "An existing store gets more behaviour",
+      "The business rules of an existing store change",
+      "A bug in an existing store is fixed",
+      "An existing store is restructured inside"
+    ],
+    "kinds": [
+      "create",
+      "extend",
+      "fix",
+      "refactor"
+    ]
+  },
+  {
+    "id": "store-reset",
+    "layer": "store",
+    "wide": true,
+    "what": "Register every piece of state in `resetAll()` via the store's `$reset` and never let it survive sign-out or tenant switch.",
+    "when": [
+      "A new store is created",
+      "An existing store gets more behaviour",
+      "The business rules of an existing store change or a bug in it is fixed",
+      "A step or branch is removed from an existing store",
+      "An existing store is restructured inside"
+    ],
+    "kinds": [
+      "create",
+      "extend",
+      "fix",
+      "remove",
+      "refactor"
+    ]
+  },
+  {
+    "id": "store-action-mutation",
+    "layer": "store",
+    "wide": true,
+    "what": "Change state only inside store actions and never expose writable refs for components to assign.",
+    "when": [
+      "A new store is created",
+      "An existing store gets more behaviour",
+      "The business rules of an existing store change",
+      "A bug in an existing store is fixed",
+      "An existing store is restructured inside"
+    ],
+    "kinds": [
+      "create",
+      "extend",
+      "fix",
+      "refactor"
+    ]
+  },
+  {
+    "id": "store-derived-getter",
+    "layer": "store",
+    "wide": true,
+    "what": "Express derived values as `computed` getters and never keep a second copy in state.",
+    "when": [
+      "A new store is created",
+      "An existing store gets more behaviour",
+      "The business rules of an existing store change",
+      "A bug in an existing store is fixed",
+      "An existing store is restructured inside"
+    ],
+    "kinds": [
+      "create",
+      "extend",
+      "fix",
+      "refactor"
+    ]
+  },
+  {
+    "id": "store-store-spec",
+    "layer": "store",
+    "wide": true,
+    "what": "Keep a spec beside each store using `createTestPinia()` and never test store logic only through components.",
+    "when": [
+      "A new store is created",
+      "An existing store gets more behaviour",
+      "The business rules of an existing store change",
+      "A bug in an existing store is fixed",
+      "An existing store is renamed, moved or split"
+    ],
+    "kinds": [
+      "create",
+      "extend",
+      "fix",
+      "rename"
+    ]
+  },
+  {
+    "id": "store-stale-response",
+    "layer": "store",
+    "wide": false,
+    "what": "Cancel or ignore outdated requests with `latestOnly()` and never let a slow reply overwrite a newer one.",
+    "when": [
+      "Add search-as-you-type results",
+      "Switch a list when the filter changes",
+      "Results for an old query appear",
+      "The screen flickers back to previous data",
+      "Load details for whichever item was clicked last"
+    ]
+  },
+  {
+    "id": "store-optimistic-rollback",
+    "layer": "store",
+    "wide": false,
+    "what": "Apply instant updates with `optimistic(apply, revert)` and never leave them on failure.",
+    "when": [
+      "Toggle a favourite without waiting",
+      "Reorder a list by dragging",
+      "A change shows as saved but is gone after reload",
+      "The screen disagrees with the server after an error",
+      "Mark notifications read instantly"
+    ]
+  },
+  {
+    "id": "store-persist-allowlist",
+    "layer": "store",
+    "wide": false,
+    "what": "Persist state with `persist({ pick })` and never store tokens or personal data in `localStorage`.",
+    "when": [
+      "Remember the chosen filters between visits",
+      "Keep an unfinished booking draft",
+      "Settings reset on every reload",
+      "Personal details are visible in browser storage",
+      "Keep the user signed in after reload"
+    ]
+  },
+  {
+    "id": "store-persist-version",
+    "layer": "store",
+    "wide": false,
+    "what": "Version persisted state and provide `migrate()` and never assume the stored shape is current.",
+    "when": [
+      "Change the shape of saved preferences",
+      "Rename a remembered filter",
+      "The app is blank for returning users only",
+      "Clearing browser data fixes a crash",
+      "Add a required field to a saved draft"
+    ]
+  },
+  {
+    "id": "store-normalize-entities",
+    "layer": "store",
+    "wide": false,
+    "what": "Keep entities keyed by id with `entityMap()` and never duplicate records across lists.",
+    "when": [
+      "Show the same asset in a list and a detail panel",
+      "Update one item received from the server",
+      "Editing an item does not update other screens",
+      "Two views show different values",
+      "Rename an asset from a popup"
+    ]
+  },
+  {
+    "id": "store-shallow-large",
+    "layer": "store",
+    "wide": false,
+    "what": "Hold large read-only collections in `shallowRef` and never make them deeply reactive.",
+    "when": [
+      "Show thousands of calendar slots",
+      "Load a full map of depot locations",
+      "The page freezes when data arrives",
+      "Browser memory grows heavily",
+      "Scrolling a big table stutters"
+    ]
+  },
+  {
+    "id": "store-socket-cleanup",
+    "layer": "store",
+    "wide": false,
+    "what": "Subscribe through `useLiveChannel()` and unsubscribe in `dispose` and never leave listeners open.",
+    "when": [
+      "Show availability updating live",
+      "Add push status for a delivery",
+      "Updates arrive twice after navigating back",
+      "Traffic continues after leaving the page",
+      "Show a live counter of open requests"
+    ]
+  },
+  {
+    "id": "store-poll-visibility",
+    "layer": "store",
+    "wide": false,
+    "what": "Poll with `usePolling()` that pauses on hidden tabs and never with a raw `setInterval`.",
+    "when": [
+      "Refresh a dashboard periodically",
+      "Watch an export until it is ready",
+      "Server load stays high from idle tabs",
+      "Laptop fans spin with the app in background",
+      "Check for new messages every minute"
+    ]
+  },
+  {
+    "id": "store-inflight-dedupe",
+    "layer": "store",
+    "wide": false,
+    "what": "Share concurrent loads with `dedupe(key)` and never fire the same request from each consumer.",
+    "when": [
+      "Use reference data in several widgets",
+      "Prefetch a profile on app start",
+      "The same request appears many times at once",
+      "Opening a page is slow from repeated calls",
+      "Several panels load the depot list together"
+    ]
+  },
+  {
+    "id": "store-cache-ttl",
+    "layer": "store",
+    "wide": false,
+    "what": "Expire cached server data with `isFresh(ttl)` and never cache it forever.",
+    "when": [
+      "Avoid reloading a catalog on each visit",
+      "Keep price lists in memory",
+      "Users see yesterday's prices until reload",
+      "New items never appear",
+      "Deleted entries are still selectable"
+    ]
+  },
+  {
+    "id": "store-url-filters",
+    "layer": "store",
+    "wide": false,
+    "what": "Keep shareable filter state in the route query via `useQueryState()` and never only in the store.",
+    "when": [
+      "Add filters to the booking list",
+      "Add tabs that can be linked",
+      "A shared link shows a different view",
+      "The back button loses the selection",
+      "Reloading the page forgets the search"
+    ]
+  },
+  {
+    "id": "store-paged-append",
+    "layer": "store",
+    "wide": false,
+    "what": "Accumulate pages with `usePagedList()` and never concatenate without resetting on filter change.",
+    "when": [
+      "Add endless scrolling to history",
+      "Add a load more button",
+      "Old results mix with filtered ones",
+      "Items are repeated at page boundaries",
+      "Changing sort order shows a jumbled list"
+    ]
+  },
+  {
+    "id": "store-i18n-keys",
+    "layer": "store",
+    "wide": false,
+    "what": "Store message keys and params in state and never translated strings.",
+    "when": [
+      "Keep validation messages from an action",
+      "Queue toast notifications",
+      "Changing language leaves some text untranslated",
+      "Mixed languages appear on one screen",
+      "Show an error after the language was switched"
+    ]
+  },
+  {
+    "id": "store-decimal-money",
+    "layer": "store",
+    "wide": false,
+    "what": "Sum amounts in minor units with `money.add()` and never with plain number arithmetic on decimals.",
+    "when": [
+      "Show a cart total",
+      "Calculate a discount preview",
+      "Total shows many decimal places",
+      "Preview differs from the invoice",
+      "Add up selected invoice lines"
+    ]
+  },
+  {
+    "id": "store-cross-tab",
+    "layer": "store",
+    "wide": false,
+    "what": "Synchronize session changes with `broadcastSync()` and never assume a single tab.",
+    "when": [
+      "Sign out everywhere in the browser",
+      "Keep the cart consistent between windows",
+      "Another tab keeps acting as the old user",
+      "A second window shows an emptied cart as full",
+      "Switch tenant while several tabs are open"
+    ]
+  },
+  {
+    "id": "store-no-cycles",
+    "layer": "store",
+    "wide": false,
+    "what": "Use another store inside actions or getters and never at module top level or in a mutual loop.",
+    "when": [
+      "Let the cart read the user's discounts",
+      "Combine data from two stores",
+      "The app fails to start with an undefined store",
+      "A test fails depending on import order",
+      "Have sign-out clear data owned by another store"
+    ]
+  },
+  {
+    "id": "store-permission-getter",
+    "layer": "store",
+    "wide": false,
+    "what": "Ask `useAccessStore().can()` and never compare role names in feature stores.",
+    "when": [
+      "Hide refund actions from junior staff",
+      "Add a new role",
+      "A button shows but the action is refused",
+      "The new role sees nothing",
+      "Hide a menu entry for external partners"
+    ]
+  },
+  {
+    "id": "migration-generator",
+    "layer": "migration",
+    "wide": true,
+    "what": "Create migrations with `npm run db:new` so the file is timestamp-prefixed and never edit an already applied one.",
+    "when": [
+      "a new migration is created",
+      "the business rules of a migration change",
+      "a bug in a migration is fixed",
+      "another migration is added to db/migrations",
+      "the logic of an existing migration is corrected"
+    ],
+    "kinds": [
+      "create",
+      "fix"
+    ]
+  },
+  {
+    "id": "migration-down",
+    "layer": "migration",
+    "wide": true,
+    "what": "Implement a working `down()` for every `up()` or mark it with `irreversible(reason)` and never leave it empty.",
+    "when": [
+      "a new migration is created",
+      "an existing migration gets more behaviour",
+      "the business rules of a migration change",
+      "a bug in a migration is fixed",
+      "a step or branch is removed from a migration"
+    ],
+    "kinds": [
+      "create",
+      "extend",
+      "fix",
+      "remove"
+    ]
+  },
+  {
+    "id": "migration-lock-timeout",
+    "layer": "migration",
+    "wide": true,
+    "what": "Start each migration with `setLockTimeout('5s')` and never let DDL wait indefinitely on a lock.",
+    "when": [
+      "a new migration is created",
+      "an existing migration gets more behaviour",
+      "the business rules of a migration change",
+      "a bug in a migration is fixed",
+      "another migration is added to db/migrations"
+    ],
+    "kinds": [
+      "create",
+      "extend",
+      "fix"
+    ]
+  },
+  {
+    "id": "migration-expand-contract",
+    "layer": "migration",
+    "wide": true,
+    "what": "Keep each migration compatible with the previously deployed code and never drop or rename in the same release that stops using it.",
+    "when": [
+      "a new migration is created",
+      "an existing migration gets more behaviour",
+      "the business rules of a migration change or a bug in it is fixed",
+      "a step or branch is removed from a migration",
+      "a migration is renamed, moved or split"
+    ],
+    "kinds": [
+      "create",
+      "extend",
+      "fix",
+      "remove",
+      "rename"
+    ]
+  },
+  {
+    "id": "migration-naming",
+    "layer": "migration",
+    "wide": true,
+    "what": "Name tables, indexes and constraints with the `naming.ts` helpers and never accept database-generated names.",
+    "when": [
+      "a new migration is created",
+      "an existing migration gets more behaviour",
+      "the business rules of a migration change",
+      "a bug in a migration is fixed",
+      "a migration is renamed, moved or split"
+    ],
+    "kinds": [
+      "create",
+      "extend",
+      "fix",
+      "rename"
+    ]
+  },
+  {
+    "id": "migration-tenant-policy",
+    "layer": "migration",
+    "wide": true,
+    "what": "Create tenant tables with `tenantTable()` so `tenant_id` and row security exist, never with plain `createTable`.",
+    "when": [
+      "a new migration is created",
+      "an existing migration gets more behaviour",
+      "the business rules of a migration change",
+      "a bug in a migration is fixed",
+      "another migration is added to db/migrations"
+    ],
+    "kinds": [
+      "create",
+      "extend",
+      "fix"
+    ]
+  },
+  {
+    "id": "migration-roundtrip-check",
+    "layer": "migration",
+    "wide": true,
+    "what": "Verify every migration with `npm run db:roundtrip` on a seeded database and never only on an empty one.",
+    "when": [
+      "a new migration is created",
+      "an existing migration gets more behaviour",
+      "the business rules of a migration change or a bug in it is fixed",
+      "a step or branch is removed from a migration",
+      "a migration is restructured inside"
+    ],
+    "kinds": [
+      "create",
+      "extend",
+      "fix",
+      "remove",
+      "refactor"
+    ]
+  },
+  {
+    "id": "migration-concurrent-index",
+    "layer": "migration",
+    "wide": false,
+    "what": "Build indexes on large tables with `createIndexConcurrently()` outside a transaction and never with a locking `CREATE INDEX`.",
+    "when": [
+      "Add an index to the bookings table",
+      "Make lookups on a big table faster",
+      "Writes hang while deploying",
+      "The deployment times out on a large database",
+      "Speed up a slow search on payments"
+    ]
+  },
+  {
+    "id": "migration-batched-backfill",
+    "layer": "migration",
+    "wide": false,
+    "what": "Backfill with `backfillInBatches()` and never with one `UPDATE` over the whole table.",
+    "when": [
+      "Fill a new column for existing rows",
+      "Recompute stored totals",
+      "The app stalls during release",
+      "Database disk grows sharply while migrating",
+      "Copy an old column into a new one"
+    ]
+  },
+  {
+    "id": "migration-not-null-two-step",
+    "layer": "migration",
+    "wide": false,
+    "what": "Add required columns as nullable, backfill, then validate, and never add `NOT NULL` without a default in one step.",
+    "when": [
+      "Make a field mandatory",
+      "Add a required column to a live table",
+      "Migration fails only in production",
+      "Old application instances fail to insert",
+      "Require a depot on every asset"
+    ]
+  },
+  {
+    "id": "migration-validate-fk",
+    "layer": "migration",
+    "wide": false,
+    "what": "Add foreign keys `NOT VALID` and run `validateConstraint()` separately, never as one blocking step.",
+    "when": [
+      "Link payments to bookings",
+      "Enforce that items belong to a category",
+      "Both tables freeze during release",
+      "Migration fails on orphan rows",
+      "Relate damage reports to rentals"
+    ]
+  },
+  {
+    "id": "migration-dedupe-before-unique",
+    "layer": "migration",
+    "wide": false,
+    "what": "Remove duplicates with a logged cleanup before adding a unique constraint and never assume data is clean.",
+    "when": [
+      "Require unique serial numbers",
+      "Prevent two accounts with one email",
+      "Release fails with duplicate key",
+      "Works on staging but not on live data",
+      "Allow only one active deposit per booking"
+    ]
+  },
+  {
+    "id": "migration-type-change-shadow",
+    "layer": "migration",
+    "wide": false,
+    "what": "Change column types through a shadow column and never with an in-place rewrite.",
+    "when": [
+      "Widen an id to a larger type",
+      "Turn a text amount into a number",
+      "A table is unavailable for minutes",
+      "Some values fail to convert",
+      "Change a date stored as text to a date"
+    ]
+  },
+  {
+    "id": "migration-enum-lookup",
+    "layer": "migration",
+    "wide": false,
+    "what": "Model growing value sets as a lookup table and never remove values from a database enum.",
+    "when": [
+      "Add a new booking status",
+      "Retire an old payment method",
+      "Rolling back fails on the new value",
+      "Inserts fail with invalid input value",
+      "Let tenants define their own categories"
+    ]
+  },
+  {
+    "id": "migration-seed-reference",
+    "layer": "migration",
+    "wide": false,
+    "what": "Insert reference rows with `upsertReference()` and never with plain inserts that assume an empty table.",
+    "when": [
+      "Add default equipment categories",
+      "Ship a new list of tax regions",
+      "Migration fails on an environment that has the rows",
+      "Dropdown is empty on fresh installs",
+      "Add a new currency to the list"
+    ]
+  },
+  {
+    "id": "migration-cascade-explicit",
+    "layer": "migration",
+    "wide": false,
+    "what": "State `onDelete` behaviour explicitly and never add `CASCADE` to financial records.",
+    "when": [
+      "Add a relation between assets and depots",
+      "Allow removing a customer account",
+      "Deleting one record wiped many others",
+      "Removal fails with a reference error",
+      "Link invoices to customers"
+    ]
+  },
+  {
+    "id": "migration-timestamptz",
+    "layer": "migration",
+    "wide": false,
+    "what": "Declare time columns as `timestamptz` and never as `timestamp` without zone.",
+    "when": [
+      "Add a return deadline column",
+      "Track when a payment settled",
+      "Times differ between servers",
+      "Reports shift by several hours",
+      "Record when an item was last inspected"
+    ]
+  },
+  {
+    "id": "migration-money-columns",
+    "layer": "migration",
+    "wide": false,
+    "what": "Declare amounts as `bigint` minor units with a currency column and never as `float`.",
+    "when": [
+      "Add a deposit column",
+      "Support a second currency",
+      "Sums drift by small amounts",
+      "Amounts lose their currency in reports",
+      "Store a damage fee"
+    ]
+  },
+  {
+    "id": "migration-partition-large",
+    "layer": "migration",
+    "wide": false,
+    "what": "Create high-volume event tables partitioned by month with `partitionByMonth()` and never as one ever-growing table.",
+    "when": [
+      "Store telemetry from equipment trackers",
+      "Keep a history of every status change",
+      "Deleting old data takes hours",
+      "Queries slow down month after month",
+      "Log every API call in a table"
+    ]
+  },
+  {
+    "id": "migration-view-recreate",
+    "layer": "migration",
+    "wide": false,
+    "what": "Drop and recreate dependent views with `recreateViews()` and never alter a column beneath them blindly.",
+    "when": [
+      "Change a column used by reports",
+      "Rename a field shown in analytics",
+      "Migration says other objects depend on it",
+      "Dashboards break after release",
+      "Widen a column that a summary view reads"
+    ]
+  },
+  {
+    "id": "migration-destructive-archive",
+    "layer": "migration",
+    "wide": false,
+    "what": "Copy data to the `archive` schema with `archiveTable()` before dropping and never drop unbacked data.",
+    "when": [
+      "Remove an unused table",
+      "Delete a legacy column",
+      "Old records are needed after release",
+      "Finance asks for data that is gone",
+      "Clean up columns nobody writes"
+    ]
+  },
+  {
+    "id": "migration-sequence-resync",
+    "layer": "migration",
+    "wide": false,
+    "what": "Reset sequences with `syncSequence()` after inserting explicit ids and never leave them behind.",
+    "when": [
+      "Move rows with their ids into a new table",
+      "Import legacy records keeping numbers",
+      "New inserts fail with duplicate key",
+      "Numbering restarts from one",
+      "Restore selected rows from a backup"
+    ]
+  },
+  {
+    "id": "migration-grants",
+    "layer": "migration",
+    "wide": false,
+    "what": "Grant access to new objects with `grantToAppRoles()` and never rely on the owner's permissions.",
+    "when": [
+      "Add a table read by the analytics job",
+      "Create a new view for reporting",
+      "Permission denied appears only in production",
+      "The export job sees nothing",
+      "Expose a new schema to support tooling"
+    ]
+  },
+  {
+    "id": "migration-collation-citext",
+    "layer": "migration",
+    "wide": false,
+    "what": "Use `citext` for case-insensitive identifiers and never enforce it only in application code.",
+    "when": [
+      "Make emails unique regardless of case",
+      "Look up asset tags typed in any case",
+      "Two accounts differ only by capitals",
+      "Login fails when the user types uppercase",
+      "Store promo codes typed by customers"
+    ]
+  },
+  {
+    "id": "pipeline-base-class",
+    "layer": "pipeline",
+    "wide": true,
+    "what": "Implement pipelines as `Pipeline` subclasses with `extract`, `transform` and `load` and never as free-form scripts.",
+    "when": [
+      "A new pipeline is created",
+      "A new data pipeline is added to etl/pipelines",
+      "An existing pipeline gets more behaviour",
+      "An existing pipeline is restructured inside",
+      "The code of an existing pipeline is reorganised"
+    ],
+    "kinds": [
+      "create",
+      "extend",
+      "refactor"
+    ]
+  },
+  {
+    "id": "pipeline-idempotent-load",
+    "layer": "pipeline",
+    "wide": true,
+    "what": "Load with `load_partition(mode='overwrite')` or a keyed merge and never blindly append.",
+    "when": [
+      "A new pipeline is created",
+      "An existing pipeline gets more behaviour",
+      "The business rules of an existing pipeline change",
+      "A bug in an existing pipeline is fixed",
+      "An existing pipeline is restructured inside"
+    ],
+    "kinds": [
+      "create",
+      "extend",
+      "fix",
+      "refactor"
+    ]
+  },
+  {
+    "id": "pipeline-schema-contract",
+    "layer": "pipeline",
+    "wide": true,
+    "what": "Declare input and output schemas with `pandera` models in `schemas.py` and never infer types at runtime.",
+    "when": [
+      "A new pipeline is created",
+      "An existing pipeline gets more behaviour",
+      "The business rules of an existing pipeline change",
+      "A bug in an existing pipeline is fixed",
+      "A step or branch is removed from an existing pipeline"
+    ],
+    "kinds": [
+      "create",
+      "extend",
+      "fix",
+      "remove"
+    ]
+  },
+  {
+    "id": "pipeline-run-window",
+    "layer": "pipeline",
+    "wide": true,
+    "what": "Derive the data range from `ctx.window` and never from `datetime.now()`.",
+    "when": [
+      "A new pipeline is created",
+      "An existing pipeline gets more behaviour",
+      "The business rules of an existing pipeline change",
+      "A bug in an existing pipeline is fixed",
+      "An existing pipeline is restructured inside"
+    ],
+    "kinds": [
+      "create",
+      "extend",
+      "fix",
+      "refactor"
+    ]
+  },
+  {
+    "id": "pipeline-metrics",
+    "layer": "pipeline",
+    "wide": true,
+    "what": "Report row counts with `ctx.metrics.rows(stage, n)` for every stage and never finish a run silently.",
+    "when": [
+      "A new pipeline is created",
+      "An existing pipeline gets more behaviour",
+      "The business rules of an existing pipeline change",
+      "A bug in an existing pipeline is fixed",
+      "A step or branch is removed from an existing pipeline"
+    ],
+    "kinds": [
+      "create",
+      "extend",
+      "fix",
+      "remove"
+    ]
+  },
+  {
+    "id": "pipeline-catalog-entry",
+    "layer": "pipeline",
+    "wide": true,
+    "what": "Declare each pipeline's owner, schedule and dependencies in `catalog.yaml` and never schedule it elsewhere.",
+    "when": [
+      "A new pipeline is created",
+      "An existing pipeline gets more behaviour",
+      "The business rules of a pipeline change or a bug in it is fixed",
+      "A step or branch is removed from an existing pipeline",
+      "An existing pipeline is renamed, moved or split"
+    ],
+    "kinds": [
+      "create",
+      "rename",
+      "remove",
+      "extend",
+      "fix"
+    ]
+  },
+  {
+    "id": "pipeline-fixture-test",
+    "layer": "pipeline",
+    "wide": true,
+    "what": "Test `transform` against small fixtures in `tests/pipelines/` and never against warehouse data.",
+    "when": [
+      "A new pipeline is created",
+      "An existing pipeline gets more behaviour",
+      "The business rules of an existing pipeline change",
+      "A bug in an existing pipeline is fixed",
+      "An existing pipeline is restructured inside"
+    ],
+    "kinds": [
+      "create",
+      "extend",
+      "fix",
+      "refactor"
+    ]
+  },
+  {
+    "id": "pipeline-chunked-read",
+    "layer": "pipeline",
+    "wide": false,
+    "what": "Read large sources with `read_chunks()` and never load the whole dataset into one DataFrame.",
+    "when": [
+      "Process several years of rentals",
+      "Add a large tracker telemetry source",
+      "The job is killed for memory",
+      "Run time explodes as data grows",
+      "Join a huge event log into the summary"
+    ]
+  },
+  {
+    "id": "pipeline-watermark",
+    "layer": "pipeline",
+    "wide": false,
+    "what": "Track incremental progress with `ctx.watermark` committed after load and never before.",
+    "when": [
+      "Only process records changed since last run",
+      "Turn a full reload into incremental",
+      "Records are skipped after a failed run",
+      "Each run redoes everything",
+      "New records get processed twice"
+    ]
+  },
+  {
+    "id": "pipeline-late-data",
+    "layer": "pipeline",
+    "wide": false,
+    "what": "Reprocess a lookback window with `ctx.window.with_lookback()` and never assume events arrive on time.",
+    "when": [
+      "Ingest readings from offline devices",
+      "Include corrections made to past days",
+      "Yesterday's totals are lower than reality",
+      "Figures differ from the source a week later",
+      "Mobile app uploads trips days later"
+    ]
+  },
+  {
+    "id": "pipeline-dedupe-key",
+    "layer": "pipeline",
+    "wide": false,
+    "what": "Deduplicate with `drop_duplicates_latest(key, ts)` and never keep an arbitrary row.",
+    "when": [
+      "Combine updates of the same booking",
+      "Ingest a feed that resends records",
+      "Counts are inflated",
+      "An old status wins over a newer one",
+      "Merge two sources listing the same asset"
+    ]
+  },
+  {
+    "id": "pipeline-join-validate",
+    "layer": "pipeline",
+    "wide": false,
+    "what": "Pass `validate=` to every merge and never let a join silently multiply rows.",
+    "when": [
+      "Enrich rentals with depot information",
+      "Join payments to invoices",
+      "Revenue doubles after a change",
+      "Output has more rows than input",
+      "Add customer tier to the revenue table"
+    ]
+  },
+  {
+    "id": "pipeline-null-policy",
+    "layer": "pipeline",
+    "wide": false,
+    "what": "Handle missing values with an explicit `NullPolicy` per column and never a blanket `fillna(0)`.",
+    "when": [
+      "Add an optional rating to a summary",
+      "Average rental duration including open ones",
+      "Averages look suspiciously low",
+      "Blank values appear in a report",
+      "Combine sources where some lack prices"
+    ]
+  },
+  {
+    "id": "pipeline-decimal-amounts",
+    "layer": "pipeline",
+    "wide": false,
+    "what": "Process money as integer minor units and never as float columns.",
+    "when": [
+      "Aggregate revenue per depot",
+      "Allocate a discount across lines",
+      "Totals miss by cents against finance",
+      "Comparisons of equal sums fail",
+      "Convert charges to a reporting currency"
+    ]
+  },
+  {
+    "id": "pipeline-tz-aware",
+    "layer": "pipeline",
+    "wide": false,
+    "what": "Convert with `to_business_day(tz)` using aware timestamps and never truncate UTC to a date.",
+    "when": [
+      "Build daily figures per local depot",
+      "Add a depot in another country",
+      "Late evening rentals land on the next day",
+      "Daylight saving days look wrong",
+      "Count pickups per calendar day"
+    ]
+  },
+  {
+    "id": "pipeline-quarantine",
+    "layer": "pipeline",
+    "wide": false,
+    "what": "Route invalid rows to `ctx.quarantine()` and never drop them or fail the whole run.",
+    "when": [
+      "Accept a messy partner file",
+      "Add a validity check on serial numbers",
+      "One bad line stops the nightly job",
+      "Records disappear with no trace",
+      "Parse hand-typed spreadsheet uploads"
+    ]
+  },
+  {
+    "id": "pipeline-secrets",
+    "layer": "pipeline",
+    "wide": false,
+    "what": "Get credentials from `ctx.secrets.get()` and never from code or config files.",
+    "when": [
+      "Connect to a new partner storage",
+      "Add an API source requiring a key",
+      "A key shows up in the repository",
+      "The job fails after a password rotation",
+      "Read from a second warehouse account"
+    ]
+  },
+  {
+    "id": "pipeline-api-backoff",
+    "layer": "pipeline",
+    "wide": false,
+    "what": "Call source APIs with `retrying_session()` honoring rate limits and never with bare `requests`.",
+    "when": [
+      "Pull weather data for demand forecasts",
+      "Sync invoices from accounting software",
+      "The nightly run fails now and then",
+      "The provider throttles us",
+      "Geocode all new addresses"
+    ]
+  },
+  {
+    "id": "pipeline-vectorize",
+    "layer": "pipeline",
+    "wide": false,
+    "what": "Use vectorized pandas operations and never `iterrows` over large frames.",
+    "when": [
+      "Compute a late fee for each rental",
+      "Classify every telemetry reading",
+      "A small change made the job take hours",
+      "The job misses its morning deadline",
+      "Derive a risk score per customer"
+    ]
+  },
+  {
+    "id": "pipeline-anonymize",
+    "layer": "pipeline",
+    "wide": false,
+    "what": "Hash personal identifiers with `pseudonymize()` before analytics outputs and never publish them raw.",
+    "when": [
+      "Share rental data with analysts",
+      "Add customer attributes to a dataset",
+      "Names are visible in a dashboard",
+      "A privacy audit flags a table",
+      "Export renter behaviour to a partner"
+    ]
+  },
+  {
+    "id": "pipeline-backfill-param",
+    "layer": "pipeline",
+    "wide": false,
+    "what": "Make history reruns go through `etl backfill --from --to` and never by editing dates in code.",
+    "when": [
+      "Recalculate last quarter with a new formula",
+      "Populate a new metric for past months",
+      "Old periods keep the old figures",
+      "A rerun overwrote current data",
+      "Fix a bug that skewed last month"
+    ]
+  },
+  {
+    "id": "pipeline-atomic-publish",
+    "layer": "pipeline",
+    "wide": false,
+    "what": "Write to a staging table and `swap_table()` and never expose half-written results.",
+    "when": [
+      "Rebuild a table that dashboards read",
+      "Replace a full snapshot nightly",
+      "Reports are empty for a few minutes",
+      "A failed run leaves partial data",
+      "Users see duplicated figures during a refresh"
+    ]
+  },
+  {
+    "id": "pipeline-freshness-check",
+    "layer": "pipeline",
+    "wide": false,
+    "what": "Declare a `freshness` expectation on sources and never publish from stale input silently.",
+    "when": [
+      "Depend on a partner's daily file",
+      "Chain onto an upstream job",
+      "Dashboard shows old numbers with no alert",
+      "A report was built from an empty feed",
+      "Read an export another team produces"
+    ]
+  },
+  {
+    "id": "pipeline-deterministic-sample",
+    "layer": "pipeline",
+    "wide": false,
+    "what": "Seed any sampling or model step from `ctx.seed` and never use global randomness.",
+    "when": [
+      "Add a demand forecast step",
+      "Sample records for quality review",
+      "Reruns give different numbers",
+      "Tests pass only sometimes",
+      "Split customers into experiment groups"
+    ]
+  },
+  {
+    "id": "project-config-access",
+    "layer": "project",
+    "wide": false,
+    "what": "Read configuration through the typed `config` object and never from `process.env` or `os.environ` in feature code.",
+    "when": [
+      "Add a setting for the maximum rental length",
+      "Point the app at a new outside service",
+      "It works locally but not on the server",
+      "A missing variable crashes at first use",
+      "Make a limit differ per environment"
+    ]
+  },
+  {
+    "id": "project-no-secret-logs",
+    "layer": "project",
+    "wide": false,
+    "what": "Mask sensitive values with `redact()` and never log tokens or personal data.",
+    "when": [
+      "Add diagnostics for failing sign-ins",
+      "Trace requests to a payment provider",
+      "Passwords or keys appear in log search",
+      "A security scan flags log contents",
+      "Print request details when a webhook fails"
+    ]
+  },
+  {
+    "id": "project-contract-generate",
+    "layer": "project",
+    "wide": false,
+    "what": "Regenerate shared API types with `npm run gen:api` and never hand-edit files in `generated/`.",
+    "when": [
+      "Add a field to an endpoint response",
+      "Rename a request parameter",
+      "The front end shows an undefined value",
+      "The build fails on mismatched types",
+      "Add a new status to the public API"
+    ]
+  },
+  {
+    "id": "project-dependency-pin",
+    "layer": "project",
+    "wide": false,
+    "what": "Add dependencies with exact versions and a lockfile update and never float ranges.",
+    "when": [
+      "Introduce a date handling library",
+      "Upgrade the web framework",
+      "A fresh install behaves differently",
+      "The build breaks without any code change",
+      "Add a PDF generation package"
+    ]
+  },
+  {
+    "id": "project-module-boundary",
+    "layer": "project",
+    "wide": false,
+    "what": "Import another module only through its `public.ts` and never reach into its internals.",
+    "when": [
+      "Use pricing logic from the booking area",
+      "Share a helper between two modules",
+      "Changing one module breaks a distant one",
+      "Startup fails from a circular import",
+      "Show booking data on a billing screen"
+    ]
+  },
+  {
+    "id": "project-flag-cleanup",
+    "layer": "project",
+    "wide": false,
+    "what": "Record every feature flag with an expiry in `flags.yaml` and never leave finished flags in code.",
+    "when": [
+      "Introduce a switch for a new checkout",
+      "Finish rolling out a feature",
+      "Nobody knows whether a switch is still used",
+      "Two environments behave differently",
+      "Old code paths pile up behind switches"
+    ]
+  },
+  {
+    "id": "project-shared-units",
+    "layer": "project",
+    "wide": false,
+    "what": "Carry units in names such as `durationMinutes` and never pass bare numbers of unknown unit.",
+    "when": [
+      "Add a grace period before late fees",
+      "Set a timeout for an export",
+      "Something waits a thousand times too long",
+      "Weights or distances look wildly wrong",
+      "Store the maximum load of a trailer"
+    ]
+  },
+  {
+    "id": "project-changelog",
+    "layer": "project",
+    "wide": false,
+    "what": "Note user-visible changes in `.changes/` with `npm run change` and never edit the changelog by hand.",
+    "when": [
+      "Change how late fees are shown to customers",
+      "Remove an old export option",
+      "Support is surprised by new behaviour",
+      "Release notes miss a change",
+      "Change the default rental period users see"
+    ]
+  }
+]

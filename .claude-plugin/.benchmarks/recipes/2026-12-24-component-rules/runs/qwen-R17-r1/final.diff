@@ -1,0 +1,58 @@
+diff --git a/recipes/services/run-steps.md b/recipes/services/run-steps.md
+new file mode 100644
+index 0000000..66300dc
+--- /dev/null
++++ b/recipes/services/run-steps.md
+@@ -0,0 +1,51 @@
++---
++when:
++  - a new service is created
++  - an existing service gets more behaviour
++  - business rules of a service change or a bug in it is fixed
++  - a step or a branch is removed from a service
++  - a service is restructured inside without changing its behaviour
++what: Decompose run into business steps — one private method per step, with field checks and store writes inside those methods, never inlined in run
++tags: [service, structure]
++paths:
++  - "src/membership/services/**"
++---
++
++# run is a list of business steps
++
++`run` reads as the sequence of business decisions. Every condition and every
++effect lives in its own private method, named after the step it performs.
++
++```ts
++// src/membership/services/close-membership.ts
++run(id: string, today: string): Outcome<Membership> {
++  const membership = this.store.find(id);
++  if (!membership) return refused("not_found");
++  if (this.hasEnded(membership, today)) return refused("already_closed");
++  return done(this.close(membership, today));
++}
++
++private hasEnded(membership: Membership, today: string): boolean {
++  return membership.endsOn <= today;
++}
++
++private close(membership: Membership, today: string): Membership {
++  const closed = { ...membership, endsOn: today };
++  this.store.save(closed);
++  return closed;
++}
++```
++
++Don'ts:
++
++- No field comparison in `run` (`membership.endsOn <= today`); name it as a
++  predicate method like `hasEnded`.
++- No store write or mutation in `run`; the effect lives in a step method like
++  `close`. Loading the entity (`store.find`) is the one thing `run` does itself.
++- No private method that only delegates to another private method; one step is
++  one decision or one effect.
++
++Why: with the how inline, the business condition disappears behind field checks.
++
++Verify: every line of `run` is the load, a guard over a named predicate, or a
++call to a private step method — no field comparison and no store write inside it.
+\ No newline at end of file

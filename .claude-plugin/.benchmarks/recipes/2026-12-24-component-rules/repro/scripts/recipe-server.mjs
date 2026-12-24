@@ -44,12 +44,15 @@ const own = execSync("git ls-files recipes", { cwd: ROOT })
   .filter((f) => f.endsWith(".md"));
 const SETS = {
   acme: () =>
-    JSON.parse(readFileSync(fileURLToPath(new URL("../data2/rules.json", import.meta.url)), "utf8")).map(
-      ({ id, layer, when, what }) => ({
-        relativePath: `recipes/${layer}/${id}.md`,
-        recipe: { when, what, paths: [AREAS[layer]] },
-      }),
-    ),
+    JSON.parse(
+      readFileSync(
+        fileURLToPath(new URL(`../${process.env.RECIPE_RULES ?? "data2"}/rules.json`, import.meta.url)),
+        "utf8",
+      ),
+    ).map(({ id, layer, when, what }) => ({
+      relativePath: `recipes/${layer}/${id}.md`,
+      recipe: { when, what, paths: [AREAS[layer]] },
+    })),
   "tea-rags": () =>
     own.map((f) => ({ relativePath: f, recipe: parseRecipe(readFileSync(`${ROOT}/${f}`, "utf8"), f).payload })),
 };
@@ -71,7 +74,10 @@ async function corpus(name) {
   const calibration = computeRecipeCalibration(recipeNullScores(lines, documents), rules.length);
   return { rules, documents, stats: { areaTags: [], calibration, whenVectors } };
 }
-async function findRecipe({ project, intent = "", relativePath = "", mode, limit }) {
+async function findRecipe({ project, path = "", intent = "", relativePath: named = "", mode, limit }) {
+  // As the server does since 2026-12-24: a bare name counts from the folder in `path`. The stand has no files to look at.
+  const folder = path.replace(/^\/repo\/?|^\.\/?|\/$/g, "");
+  const relativePath = folder && !named.includes("/") ? `${folder}/${named}` : named;
   const { rules, documents, stats } = await (loaded[project] ??= corpus(project));
   const vector = await vectorOf(intent);
   const scored = scoreRecipes(

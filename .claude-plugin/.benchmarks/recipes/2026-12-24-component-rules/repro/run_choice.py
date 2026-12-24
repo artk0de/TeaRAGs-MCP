@@ -19,11 +19,15 @@ STEPS = {"before": step_of(shown(SKILL)), "after": step_of((ROOT / SKILL).read_t
 OLD_DESCRIPTION = "".join(re.findall(r'^\s+"(.*?)"[ ,+]*$', re.search(r"description:\n(.*?)inputSchema", shown("src/core/api/tools/find-recipe.ts"), re.S)[1], re.M))
 MERGED = json.loads((HERE.parents[1] / "2026-12-24-mode/repro/intents/merged.json").read_text())
 
-rules = {r["id"]: r for r in json.loads((HERE / "data2/rules.json").read_text())}
+RULES = os.environ.get("CHOICE_RULES", "data2")  # data3: `when` of the component rules written by the shipped skill
+rules = {r["id"]: r for r in json.loads((HERE / RULES / "rules.json").read_text())}
 wide = json.loads((HERE / "data2/tasks.json").read_text())
 # Picked by position, not by content. `tune`: the texts were written looking at these; `fresh`: run once, afterwards.
 SETS = {"tune": (("repository", "create"), ("handler", "extend"), ("store", "fix"), ("pipeline", "remove"), ("migration", "create")),
-        "fresh": (("store", "create"), ("pipeline", "extend"), ("handler", "fix"), ("repository", "refactor"), ("handler", "remove"))}
+        "fresh": (("store", "create"), ("pipeline", "extend"), ("handler", "fix"), ("repository", "refactor"), ("handler", "remove")),
+        # `held`: the last task of a pair, frozen before anyone read it.
+        "held": (("repository", "fix"), ("repository", "extend"), ("handler", "create"), ("handler", "refactor"), ("store", "extend"),
+                 ("store", "remove"), ("pipeline", "create"), ("pipeline", "fix"), ("pipeline", "rename"), ("migration", "create"))}
 SET = os.environ.get("CHOICE_SET", "tune")
 CLIENT = os.environ.get("CHOICE_CLIENT", "claude")
 NODE = Path(subprocess.check_output(["node", "-p", "process.execPath"], text=True).strip()).parent  # a version-manager shim needs the operator's HOME
@@ -31,12 +35,12 @@ QWEN = ["--auth-type", "openai", "--openai-base-url", "http://127.0.0.1:8090/v1"
         "--exclude-tools", "run_shell_command,read_file,write_file,edit,glob,grep_search,list_directory,web_fetch,web_search,agent,skill,todo_write,notebook_edit,save_memory"]
 picked = []
 for layer, kind in SETS[SET]:
-    t = next(t for t in wide if (t["layer"], t["kind"]) == (layer, kind))
+    t = [t for t in wide if (t["layer"], t["kind"]) == (layer, kind)][-1 if SET == "held" else 0]
     must = [r["id"] for r in rules.values() if r["wide"] and r["layer"] == layer and kind in r["kinds"]]
     picked.append({"project": "acme", "text": t["task"], "path": t["path"], "mode": "create" if kind == "create" else "edit", "must": must, "kind": f"{layer}/{kind}"})
 blind = json.loads((HERE.parents[1] / "2026-12-24-mode/repro/intents/intents-D.json").read_text())
 other = [t for t in blind if bool(t["expected"]) == (SET == "tune")]  # fresh: tasks no rule governs
-for t in other[::len(other) // 5][:5]:
+for t in [] if SET == "held" else other[::len(other) // 5][:5]:
     must = [MERGED.get(t["expected"], t["expected"])] if t["expected"] else []
     picked.append({"project": "tea-rags", "text": t["text"], "path": t["path"], "mode": "edit", "must": must, "kind": "situation" if must else "no rule"})
 
@@ -51,7 +55,7 @@ def run(job):
     d = OUT / f"{arm}-{n + 1:02d}-{LABEL}"
     d.mkdir(parents=True)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "AI_AGENT"))}
-    (d / "mcp.json").write_text(json.dumps({"mcpServers": {"tea-rags": {"command": "node", "args": [str(HERE / "scripts/recipe-server.mjs"), str(ROOT), str(CACHE)], "env": {"RECIPE_ARM": arm, "RECIPE_DESCRIPTION": OLD_DESCRIPTION}}}}))
+    (d / "mcp.json").write_text(json.dumps({"mcpServers": {"tea-rags": {"command": "node", "args": [str(HERE / "scripts/recipe-server.mjs"), str(ROOT), str(CACHE)], "env": {"RECIPE_RULES": RULES, "RECIPE_ARM": arm, "RECIPE_DESCRIPTION": OLD_DESCRIPTION}}}}))
     with tempfile.TemporaryDirectory() as cwd, tempfile.TemporaryDirectory() as home, (d / "stream.jsonl").open("w") as so:
         command = ["claude", "-p", prompt, "--mcp-config", str(d / "mcp.json"), "--strict-mcp-config", "--setting-sources", "project", "--tools", "",
                              "--allowedTools", "mcp__tea-rags__find_recipe", "--output-format", "stream-json", "--verbose", "--model", "sonnet", "--max-turns", "12"]

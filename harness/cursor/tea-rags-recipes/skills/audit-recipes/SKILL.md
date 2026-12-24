@@ -63,13 +63,23 @@ Batch = 10 recipes; print its verdicts before the next one.
 do one technical thing). First hit per line → `FIX when`, line quoted as
 evidence:
 
-- tells how: a step of the solution, a helper, the architecture wanted;
-- names bad code or a broken rule, not a defect seen from outside;
+- both kinds: tells how: a step of the solution, a helper, the architecture
+  wanted;
+- both kinds: names bad code or a broken rule ("one method mixes …"), not a
+  defect seen from outside;
 - COMPONENT: a line that is one defect ("the list shows old rows"); no line for
   creating it, or none for extending it, though the rule holds then. "Its
   business rules change or a bug in it is fixed" = an event, right as it is.
+- COMPONENT, a line PRESENT but narrower than the rule: "fixing access problems
+  in a handler", though the rule binds every fix. Test per such line: a task of
+  that event that never touches the rule's subject — must the code still follow
+  `what`? Yes → agents drop the rule in that task; name the plain event.
+
+COMPONENT without a line for fixing, removing or restructuring = no fault: its
+author left the event out on purpose (a name stays through a fix).
 
 SITUATION with outside defects among its lines = right, never `FIX when` for it.
+`find_recipe` returning the recipe proves nothing about its lines: read them.
 
 Per batch:
 
