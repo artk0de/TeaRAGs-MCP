@@ -221,6 +221,9 @@ export class ProjectConfigDir {
     }
     if (!isMap(raw)) throw new ProjectConfigError(path, `${name}: must be a map`);
     const type = requireType(path, `${name}.type`, raw.type);
+    if (raw.includeIgnored !== undefined && typeof raw.includeIgnored !== "boolean") {
+      throw new ProjectConfigError(path, `${name}.includeIgnored: must be true or false`);
+    }
     const include = raw.include === undefined && type === "recipes" ? [...DEFAULT_RECIPES_INCLUDE] : raw.include;
     return {
       name,
@@ -228,6 +231,7 @@ export class ProjectConfigDir {
       type,
       include: requireGlobs(path, `${name}.include`, include, true),
       exclude: raw.exclude === undefined ? [] : requireGlobs(path, `${name}.exclude`, raw.exclude, false),
+      ...(raw.includeIgnored === true ? { includeIgnored: true } : {}),
       env: raw.env === undefined ? {} : this.validateEnvMap(path, raw.env),
       ...(raw.docDrift === undefined ? {} : { docDrift: parseCollectionDocDrift(path, name, raw.docDrift) }),
       ...(parseEnabled(path, name, raw.enabled) ? {} : { enabled: false as const }),

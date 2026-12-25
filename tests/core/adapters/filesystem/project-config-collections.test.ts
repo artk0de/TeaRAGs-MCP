@@ -48,6 +48,14 @@ const DOCS = [
 ];
 
 describe("ProjectConfigDir#readCollections", () => {
+  it("requires an explicit boolean to include ignored files", () => {
+    const read = (value: string) =>
+      configDir({ "collections.yml": [...DOCS, `    includeIgnored: ${value}`].join("\n") }).readCollections();
+    expect(() => read('"false"')).toThrow(/includeIgnored/);
+    expect(read("true").collections[0].includeIgnored).toBe(true);
+    expect(read("false").collections[0].includeIgnored).toBeFalsy();
+  });
+
   it("returns no collections and the default main for an absent file", () => {
     expect(configDir({}).readCollections()).toEqual({
       collections: [],

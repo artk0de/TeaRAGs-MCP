@@ -58,6 +58,7 @@ interface CollectionsAddArgs {
   env?: string[];
   /** `--doc-drift-ignore`: keep the collection out of doc drift. */
   docDriftIgnore?: boolean;
+  includeIgnored?: boolean;
   json?: boolean;
 }
 interface CollectionsUpdateArgs {
@@ -70,6 +71,7 @@ interface CollectionsUpdateArgs {
   env?: string[];
   /** `--doc-drift-ignore <true|false>` — sets or clears `docDrift.ignore`. */
   docDriftIgnore?: boolean;
+  includeIgnored?: boolean;
   json?: boolean;
 }
 interface CollectionsRemoveArgs {
@@ -90,6 +92,7 @@ interface CollectionListRow {
   type: CollectionContentType;
   description: string;
   include: string[];
+  includeIgnored?: boolean;
   files?: number;
   chunks?: number;
   indexedAt?: string;
@@ -195,6 +198,7 @@ function listRows(registry: CollectionRegistry, address: ProjectAddress): Collec
       type: declaration.type,
       description: declaration.description,
       include: declaration.include,
+      ...(declaration.includeIgnored ? { includeIgnored: true } : {}),
       ...(child ? indexed(child) : {}),
       state: declaration.enabled === false ? "disabled" : child ? "indexed" : "declared",
       ...(declaration.localOnly ? { localOnly: true } : {}),
@@ -301,6 +305,7 @@ export function runCollectionsAdd(args: CollectionsAddArgs): void {
       ...(args.exclude ? { exclude: args.exclude } : {}),
       ...(Object.keys(env).length > 0 ? { env } : {}),
       ...(args.docDriftIgnore === true ? { docDriftIgnore: true } : {}),
+      ...(args.includeIgnored === true ? { includeIgnored: true } : {}),
     });
     const next = `tea-rags index-codebase --project ${address.alias} --collection ${args.name}`;
     if (args.json) {
@@ -328,6 +333,7 @@ export function runCollectionsUpdate(args: CollectionsUpdateArgs): void {
       ...(args.exclude ? { exclude: args.exclude } : {}),
       ...(args.env ? { env: parseEnvAssignments(args.env) } : {}),
       ...(args.docDriftIgnore !== undefined ? { docDriftIgnore: args.docDriftIgnore } : {}),
+      ...(args.includeIgnored !== undefined ? { includeIgnored: args.includeIgnored } : {}),
     });
     // No --collection: a scope change also moves files out of main and other collections.
     const next = `tea-rags index-codebase --project ${address.alias}`;
@@ -450,6 +456,10 @@ export const collectionsCommand: CommandModule = {
               string: true,
               describe: "KEY=VALUE recorded in the declaration (repeatable)",
             })
+            .option("include-ignored", {
+              type: "boolean",
+              describe: "Include Git-ignored matches, respecting .contextignore",
+            })
             .option("doc-drift-ignore", { type: "boolean", describe: "Keep this collection out of doc drift" })
             .option("json", { type: "boolean", default: false, describe: "Output as JSON" })
             .check(({ type, include }) => {
@@ -458,6 +468,7 @@ export const collectionsCommand: CommandModule = {
             }),
         (argv) => {
           runCollectionsAdd({
+            includeIgnored: argv.includeIgnored,
             project: argv.project,
             name: argv.name,
             type: argv.type,
@@ -485,6 +496,10 @@ export const collectionsCommand: CommandModule = {
               string: true,
               describe: "KEY=VALUE (replaces the env map; repeatable)",
             })
+            .option("include-ignored", {
+              type: "boolean",
+              describe: "Include Git-ignored matches, respecting .contextignore",
+            })
             .option("doc-drift-ignore", {
               type: "boolean",
               describe: "true keeps the collection out of doc drift; false removes docDrift.ignore",
@@ -492,6 +507,7 @@ export const collectionsCommand: CommandModule = {
             .option("json", { type: "boolean", default: false, describe: "Output as JSON" }),
         (argv) => {
           runCollectionsUpdate({
+            includeIgnored: argv.includeIgnored,
             project: argv.project,
             name: argv.name,
             ...(argv.description !== undefined ? { description: argv.description } : {}),

@@ -35,6 +35,9 @@ const SCAN_DEBUG_SLOW_READDIR_MS = 1_000;
 export class FileScanner {
   /** What git ignores — a floor the context layer can never lift. Undefined before `loadIgnorePatterns`. */
   private gitIgnoreFloor: GitIgnoreFloor | undefined;
+  /** Snapshot shared by the walk, single-path checks and enrichment. */
+  private ignoreFilter: PathIgnoreFilter = { ignores: () => false };
+  private collectionFilter?: (relativePath: string) => boolean;
   /** Builtin + contributions, project ignore files other than `.gitignore`, config patterns. */
   private contextIgnore: Ignore = ignore();
   /** Every pattern source `loadIgnorePatterns` fed `contextIgnore`, in order — what `admissionDigest` hashes. */
@@ -56,7 +59,8 @@ export class FileScanner {
   }
 
   /**
-   * Load the two ignore layers. A path is admitted iff NEITHER ignores it.
+   * Load the two ignore layers. Only an explicit collection filter can replace
+   * the Git layer. Context rules still apply to every file and directory.
    *
    * Recreates both matchers on every call so reloads after an ignore file is
    * removed drop the now-stale patterns. Long-running indexers (MCP server)
@@ -93,7 +97,8 @@ export class FileScanner {
    * `rootPath`, which is never itself pruned. A pattern cannot express them, so
    * a `!pattern` does not re-include them.
    */
-  async loadIgnorePatterns(rootPath: string): Promise<void> {
+  async loadIgnorePatterns(rootPath: string, collectionFilter?: (relativePath: string) => boolean): Promise<void> {
+    this.collectionFilter = collectionFilter;
     this.contextIgnore = ignore();
     this.ignoreSources = [];
     // Baseline patterns always applied first — keep framework build dirs
@@ -116,9 +121,18 @@ export class FileScanner {
       ...contributions.flatMap((contribution) => contribution.markedDirectories ?? []),
     ];
     this.markedDirectoryVerdicts.clear();
-    const globalExcludes = globalGitIgnorePath(process.env, homedir(), readGlobalExcludesFileSetting());
-    const infoExclude = await repoInfoExcludePath(rootPath);
-    this.gitIgnoreFloor = await GitIgnoreFloor.load(resolve(rootPath), [globalExcludes, infoExclude]);
+    this.gitIgnoreFloor = undefined;
+    if (!collectionFilter) {
+      const globalExcludes = globalGitIgnorePath(process.env, homedir(), readGlobalExcludesFileSetting());
+      const infoExclude = await repoInfoExcludePath(rootPath);
+      this.gitIgnoreFloor = await GitIgnoreFloor.load(resolve(rootPath), [globalExcludes, infoExclude]);
+    }
+    const { gitIgnoreFloor, contextIgnore } = this;
+    this.ignoreFilter = {
+      ignores: (path) =>
+        (collectionFilter ? !collectionFilter(path) : (gitIgnoreFloor?.ignores(path) ?? false)) ||
+        contextIgnore.ignores(path),
+    };
     const ignoreFiles = [
       ".dockerignore",
       ".npmignore",
@@ -202,6 +216,7 @@ export class FileScanner {
     const posixPath = relativePath.split(sep).join("/").replace(/\/+$/, "");
     if (posixPath.length === 0 || isAbsolute(posixPath) || posixPath.split("/").includes("..")) return undefined;
     const probe = isDirectory ? `${posixPath}/` : posixPath;
+    if (this.collectionFilter && !this.collectionFilter(probe)) return {};
     for (const verdict of [this.gitIgnoreFloor?.test(probe), this.contextIgnore.test(probe)]) {
       if (verdict?.ignored) return verdict.rule ? { ignoreRule: verdict.rule.pattern } : {};
     }
@@ -217,11 +232,7 @@ export class FileScanner {
    * loaded now; a later `loadIgnorePatterns` does not change it.
    */
   getIgnoreFilter(): PathIgnoreFilter {
-    const { gitIgnoreFloor, contextIgnore } = this;
-    return {
-      ignores: (relativePath) =>
-        (gitIgnoreFloor?.ignores(relativePath) ?? false) || contextIgnore.ignores(relativePath),
-    };
+    return this.ignoreFilter;
   }
 
   /**
@@ -250,7 +261,7 @@ export class FileScanner {
 
   /** Whether either layer ignores the repo-relative path (trailing `/` = directory probe). */
   private ignored(relativePath: string): boolean {
-    return (this.gitIgnoreFloor?.ignores(relativePath) ?? false) || this.contextIgnore.ignores(relativePath);
+    return this.ignoreFilter.ignores(relativePath);
   }
 
   private addIgnorePatterns(patterns: string | readonly string[]): void {

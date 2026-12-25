@@ -75,8 +75,10 @@ not: a linked worktree's `info/exclude` is the one in the common git directory.
 
 Your existing `.gitignore` is loaded automatically, and so is every nested
 `.gitignore` in a subdirectory, its patterns relative to the directory that
-holds it, as in Git. Git exclusions (sources 2–4 plus nested files) are a floor:
-if Git ignores a file, TeaRAGs never indexes it, and a `!` negation in
+holds it, as in Git. By default, Git exclusions (sources 2–4 plus nested files)
+prevent indexing. A sub-collection can opt in to
+[Git-ignored files](/config/project-config-dir#including-git-ignored-files)
+with `includeIgnored: true`. A `!` negation alone in
 `.contextignore` or `.tea-rags/.contextignore` cannot put it back. Negation
 still works inside the Git layer itself, and the `.contextignore` files can
 still re-include what the built-in defaults or another `.contextignore` exclude.

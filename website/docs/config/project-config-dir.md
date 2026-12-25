@@ -227,12 +227,9 @@ meanwhile.
 
 ### Routing
 
-1. **Admission is the project's rule.** A file is in the project only when the
-   project's scanner accepts it: a supported extension, not a migration path, not
-   excluded by any ignore layer (`.contextignore*` included), no pruned ancestor.
-   A file `.contextignore` excludes is in no collection, whatever an `include`
-   says. Collections partition the admitted set and never widen it: a `**/*.yml`
-   glob picks `.yml` files only when `.yml` is a supported extension.
+1. **Admission follows the project scanner by default.** The scanner checks
+   supported extensions, migration paths, directory markers and ignore rules.
+   An `include` glob alone cannot restore an ignored file.
 2. **Membership is multi.** A file belongs to every sub-collection whose
    `include` matches and whose `exclude` does not. `docs/superpowers/specs/a.md` can sit in
    both an "all markdown" collection and a "specs only" one.
@@ -241,6 +238,34 @@ meanwhile.
 
 Editing a glob moves files. A file that leaves collection A is deleted from A's
 snapshot and points; a file that enters B is chunked and embedded with B's model.
+
+#### Including Git-ignored files
+
+Set `includeIgnored: true` on a sub-collection to scan its matching files
+even under directories excluded by Git. The default is `false`. For example,
+to index private recipes kept out of Git by `.git/info/exclude`, use a narrow
+path in the collection declaration.
+
+```yaml
+collections:
+  recipes:
+    type: recipes
+    description: Local service rules
+    include:
+      - ".tea-rags/recipes/**/*.md"
+    includeIgnored: true
+```
+
+This setting skips global Git excludes, `.git/info/exclude` and root and nested
+`.gitignore` files for this collection only. Its `exclude` globs, the context
+ignore layer (including built-in defaults), file type and content checks still
+apply. Keep globs narrow to avoid indexing private files. The scanner walks
+the selected paths separately. Other collections and `main` keep their usual
+rules.
+
+Use `--include-ignored` with `collections add` or `collections update`.
+To turn it off, run `tea-rags collections update <alias> <name> --include-ignored false`.
+Reindex the collection after either change.
 
 ### Env chain and embedding identity
 
@@ -421,5 +446,6 @@ first:
    re-include with `!` what a root file excluded;
 5. the `ignorePatterns` parameter and custom ignore patterns.
 
-Ignore applies to the whole project: the chunker and the codegraph read the same
-file set.
+Git exclusions apply independently of context rules. A context negation cannot
+restore a path excluded by Git. See [Including Git-ignored files](#including-git-ignored-files)
+for the per-collection option.

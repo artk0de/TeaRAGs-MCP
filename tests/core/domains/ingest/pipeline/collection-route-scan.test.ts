@@ -185,6 +185,30 @@ describe("collection route seam of the index scan (fl2q.2.4)", () => {
     expect(await indexedPaths(target("main"))).toEqual(["src/a.ts", "src/b.ts", "src/sub/c.ts"]);
   });
 
+  it("includeIgnored scans only the opted-in child, even with a shared pre-scan, and can be turned off", async () => {
+    write(".git/info/exclude", "/.tea-rags/\n");
+    write(".gitignore", "private/\n");
+    write(".tea-rags/reciepes/rule.ts", moduleBody("rule"));
+    write(".tea-rags/reciepes/skip.ts", moduleBody("skip"));
+    write(".tea-rags/other.ts", moduleBody("other"));
+    write("private/extra.ts", moduleBody("extra"));
+    const scope = {
+      include: [".tea-rags/reciepes/**", "private/**", "generated/**", "src/a.ts"],
+      exclude: ["**/skip.ts"],
+    };
+    const preScannedFiles = GOLDEN_PATHS.map((rel) => join(codebaseDir, rel));
+    const run = async (name: string, includeIgnored: boolean) => {
+      const route: CollectionRouteSpec = { kind: "child", scope, includeIgnored };
+      await ingest.indexCodebase(codebaseDir, {
+        collectionRun: { targetCollection: target(name), route, preScannedFiles },
+      });
+      return indexedPaths(target(name));
+    };
+    expect(await run("opt-in", true)).toEqual([".tea-rags/reciepes/rule.ts", "private/extra.ts", "src/a.ts"]);
+    expect(await run("sibling", false)).toEqual(["src/a.ts"]);
+    expect(await run("opt-in", false)).toEqual(["src/a.ts"]);
+  });
+
   it("a file that leaves the route on the next run is deleted from the collection", async () => {
     const both: CollectionRouteSpec = { kind: "child", scope: { include: ["src/a.ts", "src/b.ts"], exclude: [] } };
     const onlyA: CollectionRouteSpec = { kind: "child", scope: { include: ["src/a.ts"], exclude: [] } };

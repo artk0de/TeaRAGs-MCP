@@ -32,7 +32,11 @@ import {
   type RegistryGitState,
 } from "../../../contracts/types/registry.js";
 import { TeaRagsError } from "../../../primitives/errors/index.js";
-import { compileCollectionRoute, installDeclaredTestFiles } from "../../../primitives/paths/index.js";
+import {
+  compileCollectionRoute,
+  installDeclaredTestFiles,
+  pathPatternLiteralPrefix,
+} from "../../../primitives/paths/index.js";
 import type { ChunkLookupEntry, EnrichmentMetrics, IngestCodeConfig } from "../../../types.js";
 import { INDEXING_HEARTBEAT_INTERVAL_MS, type CodegraphDbLister, type CodegraphDbRemover } from "../infra/index.js";
 import { ChunkerPool, type ChunkerPoolPort } from "./chunker/infra/pool.js";
@@ -296,12 +300,9 @@ export abstract class BaseIndexingPipeline {
   }
 
   /**
-   * The run's files. Ignore patterns always load — enrichment filters with
-   * them. A routed run (bd tea-rags-mcp-fl2q.2) skips the walk when handed the
-   * project's pre-scanned list, which still passes `FileScanner#accepts`
-   * (admission is never widened), then keeps what its route matches by
-   * repo-relative POSIX path. `admittedFiles` is the project's set before the
-   * route — the same array as `files` on an unrouted run.
+   * Routed runs filter the shared project scan through FileScanner#accepts
+   * and the route. A child including Git-ignored files needs a separate walk
+   * with the route applied during admission. Enrichment uses the same filter.
    */
   protected async scanFiles(
     absolutePath: string,
@@ -314,18 +315,33 @@ export abstract class BaseIndexingPipeline {
     // (embed-warmup, qdrant-setup on the reindex path) that ran earlier.
     pipelineLog.stageStart("scan");
     pipelineLog.step({ component: "IndexRun" }, "SCAN_START", { path: absolutePath });
-    await scanner.loadIgnorePatterns(absolutePath);
     if (!collectionRun) {
+      await scanner.loadIgnorePatterns(absolutePath);
       const files = await scanner.scanDirectory(absolutePath);
       pipelineLog.stageEnd("scan");
       return { files, admittedFiles: files };
     }
     const relativePosixPath = (file: string): string => relative(absolutePath, file).split(sep).join("/");
-    const admittedFiles = collectionRun.preScannedFiles
-      ? collectionRun.preScannedFiles.filter((file) => scanner.accepts(relativePosixPath(file)))
-      : await scanner.scanDirectory(absolutePath);
-    const matcher = compileCollectionRoute(collectionRun.route);
-    const files = admittedFiles.filter((file) => matcher(relativePosixPath(file)));
+    const { route, preScannedFiles } = collectionRun;
+    const matcher = compileCollectionRoute(route);
+    const includeIgnored = route.kind === "child" && route.includeIgnored;
+    if (includeIgnored) {
+      // The shared scan has already pruned Git-ignored directories. Descend
+      // only along possible include prefixes, testing files with the exact route.
+      const prefixes = route.scope.include.map((glob) => pathPatternLiteralPrefix(glob).split(/[!@+(\\]/, 1)[0]);
+      await scanner.loadIgnorePatterns(absolutePath, (path) =>
+        path.endsWith("/")
+          ? prefixes.some((prefix) => prefix.startsWith(path) || path.startsWith(prefix))
+          : matcher(path),
+      );
+    } else {
+      await scanner.loadIgnorePatterns(absolutePath);
+    }
+    const admittedFiles =
+      preScannedFiles && !includeIgnored
+        ? preScannedFiles.filter((file) => scanner.accepts(relativePosixPath(file)))
+        : await scanner.scanDirectory(absolutePath);
+    const files = includeIgnored ? admittedFiles : admittedFiles.filter((file) => matcher(relativePosixPath(file)));
     pipelineLog.step({ component: "IndexRun" }, "SCAN_ROUTED", {
       collection: collectionRun.targetCollection,
       admitted: admittedFiles.length,

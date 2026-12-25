@@ -47,6 +47,8 @@ export interface CollectionDeclaration {
   include: string[];
   /** `[]` when absent. */
   exclude: string[];
+  /** Include Git-ignored files matching this collection. Context exclusions still apply. */
+  includeIgnored?: boolean;
   /** Canonical registry keys; `collections.local.yml` wins per key. */
   env: Record<string, string>;
   /** `docDrift.ignore: true` → doc drift ignores every doc this collection routes. Absent → not ignored. */

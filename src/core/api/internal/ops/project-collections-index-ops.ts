@@ -511,7 +511,11 @@ export function mainRouteOf(config: CollectionsConfig): CollectionRouteSpec {
 
 /** A declared child's route: its own scope, minus the files a recipes sibling claims (`childScopeAmong`). */
 export function childRouteOf(declaration: CollectionDeclaration, config: CollectionsConfig): CollectionRouteSpec {
-  return { kind: "child", scope: childScopeAmong(declaration, config.collections) };
+  return {
+    kind: "child",
+    scope: childScopeAmong(declaration, config.collections),
+    ...(declaration.includeIgnored ? { includeIgnored: true } : {}),
+  };
 }
 
 /**
