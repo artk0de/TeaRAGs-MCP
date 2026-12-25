@@ -14,8 +14,8 @@ description: >-
 Recipe = one markdown file = one project rule for one situation. Frontmatter
 indexed + shown first; body read when the recipe applies.
 
-**One recipe per pass. Nothing lands under `recipes/` before Step 3 AND Step 4
-pass on the draft.** Several rules asked → list them, write first, ask which
+**One recipe per pass. Nothing lands under `recipes/` before Steps 3, 4 AND 5
+are done on the draft.** Several rules asked → list them, write first, ask which
 next.
 
 Every tea-rags call: `project=<alias>` + `path=<your working directory>`.
@@ -150,13 +150,24 @@ same RULE, never the same circumstance:
 | `none`                                      | keep; `tags` in the answer → prefer them over a new synonym, tags changed → Step 3 again           |
 | `reason: noRecipeCollections` / tool absent | read `what` of files already under `recipes/` by hand; same rule → revise it                       |
 
-## Step 5 — Place, index
+## Step 5 — Eval cases: prove it, tune it
 
-1. Move the validated draft to `recipes/<topic>/<slug>.md` — the ONE `recipes/`
-   directory at the project root, never beside the code. Topic = an existing
-   subdirectory that fits (`ls recipes`), else a new one named by domain.
-   Collection declared with another `include` → the directory that names.
-   Revised → its old path.
+Read `references/evals.md`, then: `<slug>.evals.json` beside the draft with
+cases covering EVERY point of the rule → two fresh subagents, without and with
+the recipe → grade → fix the one line behind each failure → re-run the failed
+cases, ≤ 3 rounds. The recipe lands when `with` passes all.
+
+Skip only for: wording that changes no point (typo, link), or the user says so →
+`EVALS skipped: <reason>`. No subagents → file written,
+`EVALS written, not run`. Never report an unrun case as passed.
+
+## Step 6 — Place, index
+
+1. Move the validated draft, its `.evals.json` with it, to
+   `recipes/<topic>/<slug>.md` — the ONE `recipes/` directory at the project
+   root, never beside the code. Topic = an existing subdirectory that fits
+   (`ls recipes`), else a new one named by domain. Collection declared with
+   another `include` → the directory that names. Revised → its old path.
 2. No collection of type `recipes` (`tea-rags collections list <alias> --json`)
    → `$collections` declares it and indexes; done, skip 3.
 3. Incremental index: `index_codebase(project=<alias>)`, no `--force`. Subagent
@@ -174,16 +185,17 @@ same RULE, never the same circumstance:
    subject alone; the neighbour COMPONENT rules must be in the same list,
    missing one → name it in the report.
 
-Report: path, kind (COMPONENT / SITUATION), circumstances left out and why,
-`what`, area, new or revised, indexed or not, the three `PROBE` lines (not
-indexed → `PROBE owed after merge`).
+Report: `EVALS with <n>/<m>, without <k>/<m>, rounds <r>` + what was tuned,
+path, kind (COMPONENT / SITUATION), circumstances left out and why, `what`,
+area, new or revised, indexed or not, the three `PROBE` lines (not indexed →
+`PROBE owed after merge`).
 
 ## Do NOT
 
 - Write into `recipes/` "to validate it there" — an index run may pick it up.
 - Add a second recipe for a rule that has one, "slightly different" included.
 - Put two rules in one file, or a changelog / README under `recipes/` (parsed as
-  a recipe, rejected).
+  a recipe, rejected). `<slug>.evals.json` is the only companion file.
 - Turn a SITUATION rule into a COMPONENT one to have it listed more often: an
   area of up to 40 rules is listed whole anyway, and in a more crowded one only
   12 COMPONENT rules have a sure place.

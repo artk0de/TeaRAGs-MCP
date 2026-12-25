@@ -10,7 +10,7 @@ like breaking.
 | Part                               | What it does                                                                                          |
 | ---------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | `tea-rags-recipes:harvest-recipes` | Finds rules worth recording. Shows at most 10 candidates with evidence, asks which to write           |
-| `tea-rags-recipes:write-recipe`    | Writes or revises one recipe per pass, with format check, overlap check and indexing                  |
+| `tea-rags-recipes:write-recipe`    | Writes or revises one recipe per pass: format, overlap, eval cases with and without it, index         |
 | `tea-rags-recipes:audit-recipes`   | Gives every recipe a verdict, `KEEP`, `FIX`, `MERGE` or `RETIRE`. Removes a file only after you agree |
 | `scripts/recipe-gate.mjs`          | Hook. Denies the first edit in a folder when the agent has not called `find_recipe` for it            |
 | `scripts/recipe-check.mjs`         | Hook. At the end of a turn sends the agent back once when its edits look like breaking a recipe       |

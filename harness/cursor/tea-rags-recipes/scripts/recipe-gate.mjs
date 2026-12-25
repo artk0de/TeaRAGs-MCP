@@ -96,7 +96,8 @@ function denyReason(state, files) {
     `This project keeps rules for writing code as recipes, and ${missing}` +
     `Call find_recipe(project: "<alias>", path: ${JSON.stringify(first.root)}, ` +
     `intent: "<what you change in this folder, not the whole task, in English, in your own words>", ${lookupArguments(first)}), ` +
-    "keep every rule with a `when` line true of this edit, or none when no rule has one, then repeat the edit — " +
+    "go through every row and keep EVERY rule with a `when` line true of this edit, or none when no rule has one; " +
+    "if a line depends on a fact you cannot find out, ask the user; then repeat the edit — " +
     `it will not be blocked again.${more}`
   );
 }

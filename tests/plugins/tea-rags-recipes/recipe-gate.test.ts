@@ -164,6 +164,13 @@ describe.each(HARNESSES)("recipe-gate --harness %s", (harness) => {
     }
   });
 
+  it("asks for every rule that applies, not the nearest one, and for a question where the agent cannot tell", async () => {
+    const { reason } = await edit(harness, "src/app/a.ts");
+
+    expect(reason).toMatch(/every row.*keep EVERY rule with a `when` line true/);
+    expect(reason).toMatch(/cannot find out, ask the user; then repeat the edit/);
+  });
+
   it("lets the repeated edit through without a call, and denies once per folder", async () => {
     expect((await edit(harness, "src/app/a.ts")).denied).toBe(true);
     const retry = await edit(harness, "src/app/a.ts");

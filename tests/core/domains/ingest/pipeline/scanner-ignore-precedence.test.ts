@@ -87,4 +87,18 @@ describe("FileScanner ignore precedence", () => {
     expect(scanner.accepts(".claude/rules/naming.md")).toBe(false);
     expect(scanner.exclusionOf(".claude/rules/naming.md", false)).toEqual({ ignoreRule: ".claude/rules/" });
   });
+
+  it.each([
+    ["the main collection", undefined],
+    ["a recipes collection that includes the whole folder", (path: string) => path.startsWith("recipes/")],
+  ])("leaves the eval cases of a recipe out of %s", async (_name, collectionFilter) => {
+    write("recipes/services/retry.md");
+    write("recipes/services/retry.evals.json", "{}");
+    const scanner = new FileScanner({ supportedExtensions: [".md", ".json"], ignorePatterns: [] });
+    await scanner.loadIgnorePatterns(root, collectionFilter);
+
+    expect(await scanned(scanner)).toContain("recipes/services/retry.md");
+    expect(await scanned(scanner)).not.toContain("recipes/services/retry.evals.json");
+    expect(scanner.accepts("recipes/services/retry.evals.json")).toBe(false);
+  });
 });

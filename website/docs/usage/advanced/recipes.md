@@ -634,11 +634,25 @@ cover the life of a collection:
 | Skill             | What it does                                                                                                                                                                                                                                   |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `harvest-recipes` | Looks for rules worth recording in written instructions, in code fixed several times for one reason, in hand-made copies of shared helpers and in [lookups without a sure rule](#lookups-without-a-sure-rule). It shows at most 10 candidates with evidence and asks which to write. It writes nothing itself |
-| `write-recipe`    | Writes or revises one recipe per pass: finds the canonical helper, drafts the frontmatter reusing existing tags, validates the file, checks with `find_recipe` that no other recipe states the same rule, and indexes it              |
+| `write-recipe`    | Writes or revises one recipe per pass: finds the canonical helper, drafts the frontmatter reusing existing tags, validates the file, checks with `find_recipe` that no other recipe states the same rule, [measures it on eval cases](#eval-cases), and indexes it              |
 | `audit-recipes`   | Checks the recipes you have and gives each one a verdict: `KEEP`, `FIX`, `MERGE` or `RETIRE`, with evidence. It removes a file only after you agree                                                                                           |
 
 Audit a collection from time to time. Agents follow a rule whether or not it is
 still true.
+
+### Eval cases
+
+`write-recipe` checks that a recipe works before it lands. It writes 4 to 8
+short tasks that cover every point of the rule, one of them a task the rule does
+not govern, and gives them to two fresh agents: one without the recipe, one with
+it. A failed task shows which line of the recipe to change, and the failed tasks
+run again, at most three times.
+
+The tasks and results are kept beside the recipe as `<slug>.evals.json`. When
+the recipe changes later, they are its regression tests. The file is never
+indexed: JSON is left out of every collection by default. Do not re-include it
+in `.contextignore`, or search will return the tasks as if they were project
+content.
 
 ## The `tea-rags-recipes` plugin
 
