@@ -154,6 +154,18 @@ describe("ProjectCollectionsIndexOps — collection lists (a9b3.5)", () => {
 });
 
 describe("ProjectCollectionsIndexOps", () => {
+  it("includes the opted-in child and reports its own changed files on a project run", async () => {
+    const recipes = {
+      ...declaration("recipes", [".tea-rags/reciepes/**/*.md"]),
+      type: "recipes" as const,
+      includeIgnored: true,
+    };
+    const h = harness({ declarations: [recipes] });
+    const result = await h.ops.run(ROOT);
+    expect(h.calls[1].options?.collectionRun?.route).toMatchObject({ kind: "child", includeIgnored: true });
+    expect(result.collections?.[1]).toMatchObject({ collection: "recipes", filesChanged: 3 });
+  });
+
   it("indexes main first, then every declared child in declaration order", async () => {
     const h = harness({ declarations: [declaration("docs", ["docs/**"]), declaration("tests", ["tests/**"])] });
     const result = await h.ops.run(ROOT);

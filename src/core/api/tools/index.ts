@@ -53,7 +53,11 @@ export function registerAllTools(server: McpServer, deps: ToolDependencies): voi
     register,
     ...(deps.autoUpdate !== undefined ? { autoUpdate: deps.autoUpdate } : {}),
   });
-  registerFindRecipeTool(server, { app: deps.app, register });
+  registerFindRecipeTool(server, {
+    app: deps.app,
+    register,
+    ...(deps.autoUpdate !== undefined ? { autoUpdate: deps.autoUpdate } : {}),
+  });
   registerCodeTools(server, { app: deps.app, schemaBuilder: deps.schemaBuilder, register });
   registerCodegraphTools(server, { app: deps.app, schemaBuilder: deps.schemaBuilder, register });
   registerReviewChangesTool(server, { app: deps.app, register });

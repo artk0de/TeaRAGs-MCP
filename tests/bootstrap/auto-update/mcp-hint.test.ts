@@ -130,6 +130,29 @@ function register(
  * shared resolver (registry entry first, path hash for a path nothing claims).
  */
 describe("buildMcpAutoUpdateTrigger request resolution", () => {
+  it("checks the project on a named child read and debounces subsequent sibling reads", () => {
+    const dataDir = tmpDir("mcp-hint-data-");
+    const repo = realpathSync(writeRepoOnMaster());
+    register(dataDir, "code_p", "p", repo, { enabled: true, targetBranch: "master" });
+    const spawn = vi.fn();
+    const trigger = buildMcpAutoUpdateTrigger(REAL_RESOLVERS, dataDir, spawn);
+
+    expect(trigger.hintFor({ project: "p", path: repo, collection: "recipes" })).toBe("index updating in background");
+    expect(trigger.hintFor({ project: "p", collection: "docs" })).toBeNull();
+    expect(spawn.mock.calls).toEqual([["code_p"]]);
+  });
+
+  it("resolves a collection list under a path through its registered parent", () => {
+    const dataDir = tmpDir("mcp-hint-data-");
+    const repo = realpathSync(writeRepoOnMaster());
+    register(dataDir, "code_moved", "moved", repo, { enabled: true, targetBranch: "master" });
+    const spawn = vi.fn();
+    const trigger = buildMcpAutoUpdateTrigger(REAL_RESOLVERS, dataDir, spawn);
+
+    expect(trigger.hintFor({ path: repo, collection: ["docs", "recipes"] })).toBe("index updating in background");
+    expect(spawn.mock.calls).toEqual([["code_moved"]]);
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
   });

@@ -22,6 +22,19 @@ function registerTool(findRecipe = vi.fn()): RegisteredTool {
 }
 
 describe("find_recipe tool", () => {
+  it("checks auto-update on recipe reads and preserves the JSON answer", async () => {
+    const register = vi.fn();
+    const result = { match: "none", recipes: [], reason: "belowThreshold" };
+    const app = { findRecipe: vi.fn().mockResolvedValue(result) } as unknown as App;
+    const hintFor = vi.fn().mockReturnValue("index updating in background");
+    registerFindRecipeTool({} as McpServer, { app, register, autoUpdate: { hintFor } });
+    const request = { project: "p", collection: ["recipes"], tag: "service" };
+    const response = await register.mock.calls[0][3](request);
+    expect(hintFor).toHaveBeenCalledWith(expect.objectContaining({ project: "p", collection: ["recipes"] }));
+    expect(JSON.parse(response.content[0].text)).toEqual(result);
+    expect(response.content[1].text).toBe("index updating in background");
+  });
+
   it("is read-only and takes one project, a collection name or a list", () => {
     const { config } = registerTool();
     expect(config.annotations).toMatchObject({ readOnlyHint: true });

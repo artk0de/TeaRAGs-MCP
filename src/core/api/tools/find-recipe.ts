@@ -7,8 +7,8 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
-import type { App, FindRecipeRequest } from "../public/index.js";
-import { formatMcpResponse, type McpToolResult } from "./format.js";
+import type { App, FindRecipeRequest, McpAutoUpdateTrigger } from "../public/index.js";
+import { appendAutoUpdateHint, formatMcpResponse, type McpToolResult } from "./format.js";
 import type { RegisterToolFn } from "./middleware/error-handler.js";
 import { singleCollectionPathFields } from "./schemas.js";
 
@@ -39,7 +39,10 @@ const FindRecipeInputSchema = z.object({
     .describe("Default 3. Omit with relativePath: an explicit limit leaves the component's own rules out."),
 });
 
-export function registerFindRecipeTool(server: McpServer, deps: { app: App; register: RegisterToolFn }): void {
+export function registerFindRecipeTool(
+  server: McpServer,
+  deps: { app: App; register: RegisterToolFn; autoUpdate?: McpAutoUpdateTrigger },
+): void {
   deps.register(
     server,
     "find_recipe",
@@ -54,7 +57,10 @@ export function registerFindRecipeTool(server: McpServer, deps: { app: App; regi
       inputSchema: FindRecipeInputSchema,
       annotations: { readOnlyHint: true, idempotentHint: true },
     },
-    async (request: unknown): Promise<McpToolResult> =>
-      formatMcpResponse(await deps.app.findRecipe(request as FindRecipeRequest)),
+    async (request: unknown): Promise<McpToolResult> => {
+      const search = request as FindRecipeRequest;
+      const answer = await deps.app.findRecipe(search);
+      return appendAutoUpdateHint(formatMcpResponse(answer), deps.autoUpdate?.hintFor(search) ?? null);
+    },
   );
 }

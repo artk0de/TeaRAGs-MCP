@@ -8,5 +8,5 @@
  * one-line hint for the response (or null). Contract: never throws, ~1 ms.
  */
 export interface McpAutoUpdateTrigger {
-  hintFor: (request: { collection?: string; project?: string; path?: string }) => string | null;
+  hintFor: (request: { collection?: string | string[]; project?: string; path?: string }) => string | null;
 }

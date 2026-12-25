@@ -566,6 +566,8 @@ function outcomeOf(
     collectionName,
     status: stats.status,
     filesRouted: stats.filesRouted ?? stats.filesScanned,
+    // Incremental filesScanned includes deletions (toIndexStats), filesIndexed does not.
+    filesChanged: stats.changeDetails ? stats.filesScanned : stats.filesIndexed,
     chunksCount: totalChunks ?? stats.chunksCreated,
     ...(stats.rejectedRecipeFiles ? { rejectedRecipeFiles: stats.rejectedRecipeFiles } : {}),
   };

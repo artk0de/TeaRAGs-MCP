@@ -146,6 +146,8 @@ export interface CollectionIndexOutcome {
    */
   status: IndexStats["status"] | "failed" | "skipped";
   filesRouted: number;
+  /** Added, modified and deleted files this run, or indexed files on a full build. */
+  filesChanged?: number;
   chunksCount?: number;
   error?: { code: string; message: string };
   /** Why a `skipped` collection did not run; absent for every other status. */
