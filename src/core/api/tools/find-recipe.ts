@@ -51,7 +51,8 @@ export function registerFindRecipeTool(
       description:
         "Project rules for the change you are about to code, one call per folder. With relativePath: rules of that file, " +
         "nearest to the intent first, then those of the component itself. `when` decides: any one of its lines true of your change = the rule is obligatory, " +
-        "even when the task does not mention its subject; a shared topic alone is not. Keep EVERY such rule, or none; read them in ONE " +
+        "even when the task does not mention its subject; a shared topic alone is not. Keep EVERY such rule, or none; " +
+        "a line that hangs on a fact neither task nor code gives → ask the user before the edit. Read the kept rules in ONE " +
         "find_symbol(symbols: [<paths>]). match: confident = the first most likely governs, its body is included; " +
         "possible = choose; none = no rule (reason). None kept → code as usual, no second call by tag or other words.",
       inputSchema: FindRecipeInputSchema,
