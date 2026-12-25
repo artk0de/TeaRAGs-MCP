@@ -10,6 +10,9 @@ signatures already in context feed `get_naming_lexicon` without new lookups.
 Style source per mode, the ownership table and the `STYLE` line: `SKILL.md` Step
 5 (single definition).
 
+A recipe kept in Step 1b beats owner style and lexicon: copy only what it leaves
+open.
+
 Owner = `blameDominantAuthor` from explore pre-gen output (live-line owner —
 person whose code you'd match/extend). Style copy mirrors CURRENT code, not
 historical commit activity, so blame-based wins when both labels are present.

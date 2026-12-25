@@ -1,0 +1,41 @@
+diff --git a/src/invoicing/services/issue-next-invoice.ts b/src/invoicing/services/issue-next-invoice.ts
+new file mode 100644
+index 0000000..72e8ebb
+--- /dev/null
++++ b/src/invoicing/services/issue-next-invoice.ts
+@@ -0,0 +1,35 @@
++import { authorize, type Actor } from '../../shared/policy.js';
++import type { Invoice, InvoicingDb } from '../db.js';
++
++export interface IssueNextInvoiceInput {
++  actor: Actor;
++  seriesId: string;
++  position: number;
++  amountCents: number;
++}
++
++export class IssueNextInvoice {
++  constructor(
++    private readonly db: InvoicingDb,
++    private readonly input: IssueNextInvoiceInput,
++  ) {}
++
++  /** Returns the invoice of this position, or undefined if the series no longer exists. */
++  run(): Invoice | undefined {
++    const { actor, seriesId, position, amountCents } = this.input;
++
++    const series = this.db.findSeries(seriesId);
++    if (!series) return undefined;
++    authorize(actor, 'invoices.issue', series);
++
++    return this.issue({ seriesId, position, amountCents });
++  }
++
++  private issue(invoice: Invoice): Invoice | undefined {
++    return this.db.transaction((tx) => {
++      // The lock serialises overlapping runs; the series may have been deleted since the plain read.
++      if (!tx.lockSeries(invoice.seriesId)) return undefined;
++      return tx.findInvoice(invoice.seriesId, invoice.position) ?? tx.insertInvoice(invoice);
++    });
++  }
++}

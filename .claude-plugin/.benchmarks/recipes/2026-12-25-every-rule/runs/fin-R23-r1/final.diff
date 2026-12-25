@@ -1,0 +1,85 @@
+diff --git a/src/invoicing/services/issue-next-invoice.ts b/src/invoicing/services/issue-next-invoice.ts
+new file mode 100644
+index 0000000..3b57f53
+--- /dev/null
++++ b/src/invoicing/services/issue-next-invoice.ts
+@@ -0,0 +1,30 @@
++import { authorize, type Actor } from "../../shared/policy.js";
++import type { Invoice, InvoicingDb, Tx } from "../db.js";
++
++export interface IssueNextInvoiceInput {
++  actor: Actor;
++  seriesId: string;
++  position: number;
++  amountCents: number;
++}
++
++export class IssueNextInvoice {
++  constructor(
++    private readonly db: InvoicingDb,
++    private readonly input: IssueNextInvoiceInput,
++  ) {}
++
++  run(): Invoice | undefined {
++    const { actor, seriesId, position, amountCents } = this.input;
++    const series = this.db.findSeries(seriesId);
++    if (!series) return undefined;
++    authorize(actor, "invoices.issue", series);
++    return this.db.transaction((tx) => this.issueUnderLock(tx, seriesId, position, amountCents));
++  }
++
++  private issueUnderLock(tx: Tx, seriesId: string, position: number, amountCents: number): Invoice | undefined {
++    const series = tx.lockSeries(seriesId);
++    if (!series) return undefined;
++    return tx.findInvoice(series.id, position) ?? tx.insertInvoice({ seriesId: series.id, position, amountCents });
++  }
++}
+diff --git a/tests/issue-next-invoice.test.ts b/tests/issue-next-invoice.test.ts
+new file mode 100644
+index 0000000..9503d9f
+--- /dev/null
++++ b/tests/issue-next-invoice.test.ts
+@@ -0,0 +1,43 @@
++import { expect, it } from "vitest";
++
++import type { Invoice, InvoicingDb, Series } from "../src/invoicing/db.js";
++import { IssueNextInvoice } from "../src/invoicing/services/issue-next-invoice.js";
++import { Forbidden } from "../src/shared/policy.js";
++
++function memoryDb(series: Series[]): InvoicingDb & { invoices: Invoice[] } {
++  const invoices: Invoice[] = [];
++  const findSeries = (id: string) => series.find((s) => s.id === id);
++  return {
++    invoices,
++    findSeries,
++    transaction: (work) =>
++      work({
++        lockSeries: findSeries,
++        findInvoice: (id, position) => invoices.find((i) => i.seriesId === id && i.position === position),
++        insertInvoice: (invoice) => (invoices.push(invoice), invoice),
++      }),
++  };
++}
++
++const series = { id: "s1", companyId: "c1", clientId: "k1" };
++const input = { actor: { id: "u1", permissions: ["c1:invoices.issue"] }, seriesId: "s1", position: 1, amountCents: 500 };
++
++it("issues one invoice per position", () => {
++  const db = memoryDb([series]);
++  new IssueNextInvoice(db, input).run();
++  new IssueNextInvoice(db, input).run();
++  expect(db.invoices).toHaveLength(1);
++});
++
++it("skips a deleted series", () => {
++  expect(new IssueNextInvoice(memoryDb([]), input).run()).toBeUndefined();
++});
++
++it("refuses an actor without the permission", () => {
++  const db = memoryDb([series]);
++  db.transaction = () => {
++    throw new Error("a refused actor must not open a transaction");
++  };
++  expect(() => new IssueNextInvoice(db, { ...input, actor: { id: "u2", permissions: [] } }).run()).toThrow(Forbidden);
++  expect(db.invoices).toHaveLength(0);
++});

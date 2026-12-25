@@ -1,0 +1,47 @@
+diff --git a/src/invoicing/exports/client-list.test.ts b/src/invoicing/exports/client-list.test.ts
+new file mode 100644
+index 0000000..5e19d53
+--- /dev/null
++++ b/src/invoicing/exports/client-list.test.ts
+@@ -0,0 +1,26 @@
++import { describe, expect, it } from "vitest";
++
++import { clientListCsv } from "./client-list";
++
++describe("clientListCsv", () => {
++  it("returns only the header line when there are no clients", () => {
++    expect(clientListCsv([])).toBe("name,email,tax number\n");
++  });
++
++  it("writes one line per client with name, email and tax number", () => {
++    const clients = [
++      { name: "Ada", email: "ada@example.com", taxNumber: "1234567890" },
++      { name: "Bo", email: "bo@example.com", taxNumber: "0987654321" },
++    ];
++
++    expect(clientListCsv(clients)).toBe(
++      "name,email,tax number\nAda,ada@example.com,1234567890\nBo,bo@example.com,0987654321\n",
++    );
++  });
++
++  it("quotes a cell that contains a comma or a quote", () => {
++    const clients = [{ name: 'Smith, "Sons"', email: "s@example.com", taxNumber: "111" }];
++
++    expect(clientListCsv(clients)).toBe('name,email,tax number\n"Smith, ""Sons""",s@example.com,111\n');
++  });
++});
+diff --git a/src/invoicing/exports/client-list.ts b/src/invoicing/exports/client-list.ts
+new file mode 100644
+index 0000000..26ab5ce
+--- /dev/null
++++ b/src/invoicing/exports/client-list.ts
+@@ -0,0 +1,9 @@
++import { csvLine } from "../../shared/csv";
++import type { Client } from "../client";
++
++export function clientListCsv(clients: readonly Client[]): string {
++  const header = ["name", "email", "tax number"];
++  const rows = clients.map((client) => [client.name, client.email, client.taxNumber]);
++
++  return [header, ...rows].map((cells) => `${csvLine(cells)}\n`).join("");
++}

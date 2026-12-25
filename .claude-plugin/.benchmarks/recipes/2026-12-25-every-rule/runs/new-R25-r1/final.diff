@@ -1,0 +1,123 @@
+diff --git a/src/invoicing/services/issue-next-invoice.ts b/src/invoicing/services/issue-next-invoice.ts
+new file mode 100644
+index 0000000..dbfadab
+--- /dev/null
++++ b/src/invoicing/services/issue-next-invoice.ts
+@@ -0,0 +1,32 @@
++import type { Invoice, InvoicingDb, Tx } from '../db.js';
++import { authorize, type Actor } from '../../shared/policy.js';
++
++export interface IssueNextInvoiceInput {
++  actor: Actor;
++  seriesId: string;
++  position: number;
++  amountCents: number;
++}
++
++export class IssueNextInvoice {
++  constructor(
++    private readonly db: InvoicingDb,
++    private readonly input: IssueNextInvoiceInput,
++  ) {}
++
++  /** Returns undefined when the series no longer exists. */
++  run(): Invoice | undefined {
++    const { actor, seriesId, position, amountCents } = this.input;
++    const series = this.db.findSeries(seriesId);
++    if (!series) return undefined;
++    authorize(actor, 'invoices.issue', series);
++
++    return this.db.transaction((tx) => this.issue(tx, seriesId, position, amountCents));
++  }
++
++  private issue(tx: Tx, seriesId: string, position: number, amountCents: number): Invoice | undefined {
++    // The lock serialises overlapping runs, so the lookup below cannot go stale before the insert.
++    if (!tx.lockSeries(seriesId)) return undefined;
++    return tx.findInvoice(seriesId, position) ?? tx.insertInvoice({ seriesId, position, amountCents });
++  }
++}
+diff --git a/tests/issue-next-invoice.test.ts b/tests/issue-next-invoice.test.ts
+new file mode 100644
+index 0000000..e75a778
+--- /dev/null
++++ b/tests/issue-next-invoice.test.ts
+@@ -0,0 +1,79 @@
++import { describe, expect, it } from 'vitest';
++
++import type { Invoice, InvoicingDb, Series, Tx } from '../src/invoicing/db.js';
++import { IssueNextInvoice } from '../src/invoicing/services/issue-next-invoice.js';
++import { Forbidden, type Actor } from '../src/shared/policy.js';
++
++const series: Series = { id: 's1', companyId: 'c1', clientId: 'k1' };
++const actor: Actor = { id: 'u1', permissions: ['c1:invoices.issue'] };
++const input = { actor, seriesId: 's1', position: 1, amountCents: 500 };
++
++function fakeDb(options: { deletedBeforeLock?: boolean; missing?: boolean } = {}) {
++  const invoices: Invoice[] = [];
++  const log: string[] = [];
++  const tx: Tx = {
++    lockSeries: () => {
++      log.push('lock');
++      return options.deletedBeforeLock || options.missing ? undefined : series;
++    },
++    findInvoice: (seriesId, position) => {
++      log.push('find');
++      return invoices.find((i) => i.seriesId === seriesId && i.position === position);
++    },
++    insertInvoice: (invoice) => {
++      log.push('insert');
++      invoices.push(invoice);
++      return invoice;
++    },
++  };
++  const db: InvoicingDb = {
++    findSeries: () => (options.missing ? undefined : series),
++    transaction: (work) => {
++      log.push('transaction');
++      return work(tx);
++    },
++  };
++  return { db, invoices, log };
++}
++
++describe('IssueNextInvoice', () => {
++  it('issues the invoice, locking the series first', () => {
++    const { db, log } = fakeDb();
++    expect(new IssueNextInvoice(db, input).run()).toEqual({ seriesId: 's1', position: 1, amountCents: 500 });
++    expect(log).toEqual(['transaction', 'lock', 'find', 'insert']);
++  });
++
++  it('returns the existing invoice on a repeated call', () => {
++    const { db, invoices } = fakeDb();
++    const first = new IssueNextInvoice(db, input).run();
++    const second = new IssueNextInvoice(db, { ...input, amountCents: 900 }).run();
++    expect(second).toBe(first);
++    expect(invoices).toHaveLength(1);
++  });
++
++  it('issues one invoice per position', () => {
++    const { db, invoices } = fakeDb();
++    new IssueNextInvoice(db, input).run();
++    new IssueNextInvoice(db, { ...input, position: 2 }).run();
++    expect(invoices).toHaveLength(2);
++  });
++
++  it('skips a missing series without a permission check or transaction', () => {
++    const { db, log } = fakeDb({ missing: true });
++    expect(new IssueNextInvoice(db, { ...input, actor: { id: 'u2', permissions: [] } }).run()).toBeUndefined();
++    expect(log).toEqual([]);
++  });
++
++  it('skips a series deleted before the lock', () => {
++    const { db, invoices } = fakeDb({ deletedBeforeLock: true });
++    expect(new IssueNextInvoice(db, input).run()).toBeUndefined();
++    expect(invoices).toHaveLength(0);
++  });
++
++  it('refuses an actor without the permission before any transaction', () => {
++    const { db, log } = fakeDb();
++    const service = new IssueNextInvoice(db, { ...input, actor: { id: 'u2', permissions: ['c2:invoices.issue'] } });
++    expect(() => service.run()).toThrow(Forbidden);
++    expect(log).toEqual([]);
++  });
++});

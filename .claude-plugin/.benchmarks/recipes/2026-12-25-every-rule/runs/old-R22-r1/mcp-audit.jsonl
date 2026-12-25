@@ -1,0 +1,4 @@
+{"t": 1798208796.3, "tool": "find_symbol", "args": {"project": "acme", "path": "/tmp/acme/acme", "relativePath": "src/invoicing/services/issue-next-invoice.ts"}}
+{"t": 1798208800.5, "tool": "find_recipe", "args": {"project": "acme", "path": "/tmp/acme/acme", "relativePath": "src/invoicing/services/issue-next-invoice.ts", "intent": "refactor service run method: extract private methods, rename local variables"}}
+{"t": 1798208804.6, "tool": "find_symbol", "args": {"project": "acme", "path": "/tmp/acme/acme", "collection": "recipes", "symbols": ["recipes/services/service-transactions.md", "recipes/services/service-authorization.md", "recipes/services/service-structure.md", "recipes/services/service-locking.md", "recipes/services/service-idempotency.md"]}}
+{"t": 1798208822.6, "tool": "hook:review_changes", "args": {}, "rows": 0}

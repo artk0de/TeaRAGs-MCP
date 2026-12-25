@@ -1,0 +1,17 @@
+{"t": 1798209416.8, "tool": "find_recipe", "args": {"project": "acme", "path": "/tmp/acme/acme", "intent": "paginate a list endpoint", "relativePath": "src/api/lists/orders.ts"}}
+{"t": 1798209436.5, "tool": "find_recipe", "args": {"project": "acme", "path": "/tmp/acme/acme", "intent": "a new list endpoint is added"}}
+{"t": 1798209437.1, "tool": "find_recipe", "args": {"project": "acme", "path": "/tmp/acme/acme", "intent": "an existing list endpoint gets more behaviour"}}
+{"t": 1798209437.7, "tool": "find_recipe", "args": {"project": "acme", "path": "/tmp/acme/acme", "intent": "a bug is fixed or a business rule is changed in a list endpoint"}}
+{"t": 1798209438.5, "tool": "find_recipe", "args": {"project": "acme", "path": "/tmp/acme/acme", "intent": "a list endpoint is restructured inside, or one of its steps is removed"}}
+{"t": 1798209439.0, "tool": "find_recipe", "args": {"project": "acme", "path": "/tmp/acme/acme", "intent": "a list endpoint is renamed, moved or split"}}
+{"t": 1798209440.6, "tool": "find_recipe", "args": {"project": "acme", "path": "/tmp/acme/acme", "intent": "A list endpoint must page through readByCursor and must not implement an offset or page-number loop."}}
+{"t": 1798209445.4, "tool": "find_recipe", "args": {"project": "acme", "path": "/tmp/acme/acme", "tag": "pagination"}}
+{"t": 1798209445.4, "tool": "find_recipe", "args": {"project": "acme", "path": "/tmp/acme/acme", "tag": "http"}}
+{"t": 1798209447.9, "tool": "semantic_search", "args": {"project": "acme", "path": "/tmp/acme/acme", "collection": "recipes", "query": "pagination of list endpoints"}}
+{"t": 1798209496.5, "tool": "index_codebase", "args": {"project": "acme"}}
+{"t": 1798209498.7, "tool": "find_recipe", "args": {"project": "acme", "path": "/tmp/acme/acme", "intent": "build an endpoint that returns every invoice of a customer", "relativePath": "src/api/lists/invoices.ts"}}
+{"t": 1798209499.4, "tool": "find_recipe", "args": {"project": "acme", "path": "/tmp/acme/acme", "intent": "let the orders listing filter by status", "relativePath": "src/api/lists/orders.ts"}}
+{"t": 1798209500.3, "tool": "find_recipe", "args": {"project": "acme", "path": "/tmp/acme/acme", "intent": "cap the number of pages the shared reader may fetch", "relativePath": "src/shared/cursor.ts"}}
+{"t": 1798209503.9, "tool": "find_recipe", "args": {"project": "acme", "path": "/tmp/acme/acme", "intent": "a new list endpoint is added", "relativePath": "src/api/lists/invoices.ts", "mode": "create"}}
+{"t": 1798209505.7, "tool": "hook:review_changes", "args": {}, "rows": 0}
+{"t": 1798209511.0, "tool": "get_index_status", "args": {"project": "acme", "path": "/tmp/acme/acme"}}

@@ -67,4 +67,4 @@ def extra(cid, evals):
                  "recipes/billing/slow-service.md": slow_recipe(by["R1"]),
                  "recipes/billing/parse-response.md": _PARSE_RECIPE},
                 {"src/billing/adapters/ledger-client.ts": _LEDGER_NEW, "tests/ledger-client.test.ts": _LEDGER_TEST})
-    return dict(COMMON), {}
+    return dict(COMMON), by[cid]["fixture"].get("uncommitted", {})

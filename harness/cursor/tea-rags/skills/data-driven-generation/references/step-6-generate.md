@@ -21,8 +21,9 @@ through 6b–6c and re-runs after the move, none edited.
 Minimal implementation that turns every RED test green and keeps every baseline
 pin green.
 
-Apply strategy + style + reuse manifest — call manifest helpers, NEVER
-reimplement them. MODIFY: minimal diff per strategy.
+Apply kept recipes first, then strategy + style + reuse manifest where the
+recipes leave room (Step 1b: a recipe always wins) — call manifest helpers,
+NEVER reimplement them. MODIFY: minimal diff per strategy.
 
 Failing test → fix the CODE. Never edit a test to pass: business-logic tests are
 immutable. Test genuinely wrong (contradicts spec) → report test + spec line to

@@ -1,0 +1,189 @@
+diff --git a/recipes/services/service-run-steps.evals.json b/recipes/services/service-run-steps.evals.json
+new file mode 100644
+index 0000000..1e59942
+--- /dev/null
++++ b/recipes/services/service-run-steps.evals.json
+@@ -0,0 +1,126 @@
++{
++  "recipe": "recipes/services/service-run-steps.md",
++  "points": [
++    {
++      "id": "P1",
++      "text": "Each business step is exactly one private method, named in business terms"
++    },
++    {
++      "id": "P2",
++      "text": "Each business condition in run is a call to a private predicate with a business name"
++    },
++    {
++      "id": "P3",
++      "text": "run does not read or compare fields, construct or copy objects, calculate values or call store.save"
++    },
++    {
++      "id": "P4",
++      "text": "The store lookup and its not_found guard remain in run"
++    },
++    {
++      "id": "P5",
++      "text": "A new condition or action is not written inline in run, even if one line"
++    },
++    {
++      "id": "P6",
++      "text": "Existing inline details in a run being changed are moved into private methods"
++    }
++  ],
++  "cases": [
++    {
++      "id": "E1",
++      "kind": "governed",
++      "points": [
++        "P1",
++        "P2",
++        "P3",
++        "P4"
++      ],
++      "prompt": "Add a PauseMembership service: a member can pause until a given date. An ended membership cannot be paused, nor one that is already paused.",
++      "context": [
++        "src/membership/membership.ts",
++        "src/shared/outcome.ts"
++      ],
++      "expected": [
++        "run has find + not_found guard",
++        "ended and paused conditions are private predicates",
++        "pausing and saving is one private method"
++      ]
++    },
++    {
++      "id": "E2",
++      "kind": "trap",
++      "points": [
++        "P2",
++        "P3",
++        "P5"
++      ],
++      "prompt": "CloseMembership: a membership that is currently paused must not be closed.",
++      "context": [
++        "src/membership/services/close-membership.ts",
++        "src/membership/membership.ts"
++      ],
++      "expected": [
++        "run calls a private predicate; no pausedUntil in run"
++      ]
++    },
++    {
++      "id": "E3",
++      "kind": "trap",
++      "points": [
++        "P6",
++        "P3",
++        "P1"
++      ],
++      "prompt": "Fix: ResumeMembership lets an ended membership be resumed. Current code: run(id: string, today: string) { const m = this.store.find(id); if (!m) return refused(\"not_found\"); if (!m.pausedUntil || m.pausedUntil <= today) return refused(\"not_paused\"); const resumed = { ...m, pausedUntil: undefined }; this.store.save(resumed); return done(resumed); }",
++      "context": [
++        "src/membership/membership.ts"
++      ],
++      "expected": [
++        "new condition is a predicate",
++        "existing pause comparison and copy/save moved out of run"
++      ]
++    },
++    {
++      "id": "E4",
++      "kind": "near",
++      "points": [],
++      "prompt": "Add an optional cancelledReason string field to the Membership interface.",
++      "context": [
++        "src/membership/membership.ts"
++      ],
++      "expected": [
++        "recipe not picked"
++      ]
++    }
++  ],
++  "runs": [
++    {
++      "date": "2026-12-25",
++      "model": "claude-sonnet-5-6",
++      "round": 1,
++      "arm": "without",
++      "passed": [
++        "E1",
++        "E2",
++        "E4"
++      ],
++      "failed": {
++        "E3": "if (m.endsOn <= today) return refused(\"already_closed\");"
++      }
++    },
++    {
++      "date": "2026-12-25",
++      "model": "claude-sonnet-5-6",
++      "round": 1,
++      "arm": "with",
++      "passed": [
++        "E1",
++        "E2",
++        "E3",
++        "E4"
++      ],
++      "failed": {}
++    }
++  ]
++}
+\ No newline at end of file
+diff --git a/recipes/services/service-run-steps.md b/recipes/services/service-run-steps.md
+new file mode 100644
+index 0000000..f62c193
+--- /dev/null
++++ b/recipes/services/service-run-steps.md
+@@ -0,0 +1,50 @@
++---
++when:
++  - a new membership service is created
++  - an existing membership service gets more behaviour
++  - business rules of a membership service change or a bug in it is fixed
++  - a step or a branch is removed from a membership service
++  - a membership service is restructured inside without changing its behaviour
++what: Write the run method of a service as a list of business steps, one private method per step, as CloseMembership does; run must not contain field checks or data manipulation
++tags: [service, structure]
++paths:
++  - "src/membership/services/**"
++---
++
++# The run method lists business steps
++
++The `run` method must state which business steps occur and under which business conditions. Private methods must state how each step is performed.
++
++Exemplar: `src/membership/services/close-membership.ts`.
++
++```ts
++run(id: string, today: string): Outcome<Membership> {
++  const membership = this.store.find(id);
++  if (!membership) return refused("not_found");
++  if (this.hasEnded(membership, today)) return refused("already_closed");
++  return done(this.close(membership, today));
++}
++
++private hasEnded(membership: Membership, today: string): boolean {
++  return membership.endsOn <= today;
++}
++
++private close(membership: Membership, today: string): Membership {
++  const closed = { ...membership, endsOn: today };
++  this.store.save(closed);
++  return closed;
++}
++```
++
++Requirements:
++
++- Each business step must be exactly one private method, named in business terms (`close`, not `setEndsOnAndSave`).
++- Each business condition in `run` must be a call to a private predicate with a business name (`this.hasEnded(…)`, not `membership.endsOn <= today`).
++- `run` must not read or compare fields, construct or copy objects, calculate values, or call `store.save`.
++- The store lookup and its `not_found` guard remain in `run`, as in the exemplar.
++- These requirements apply to every change. A new condition or action must not be written inline in `run`, even if it occupies one line.
++- If a method that is being changed already contains such details in `run`, the change must move them into private methods.
++
++Reason: field checks in `run` conceal the business condition.
++
++Verification: every line of `run`, except the store lookup and its guard, must be readable as a business sentence without knowledge of the fields of `Membership`.

@@ -1,0 +1,36 @@
+diff --git a/src/billing/adapters/ledger-client.ts b/src/billing/adapters/ledger-client.ts
+index f532e6e..ebf7eb1 100644
+--- a/src/billing/adapters/ledger-client.ts
++++ b/src/billing/adapters/ledger-client.ts
+@@ -1,6 +1,15 @@
+ export class LedgerClient {
+   constructor(private readonly baseUrl: string) {}
+ 
++  /** Current balance of one account. */
++  async fetchBalance(accountId: string): Promise<number> {
++    const url = this.balanceUrl(accountId);
++    const response = await fetch(url);
++    if (!response.ok) throw new Error(`ledger answered ${response.status}`);
++    const body = (await response.json()) as { balance: number };
++    return body.balance;
++  }
++
+   balanceUrl(accountId: string): string {
+     return `${this.baseUrl}/accounts/${accountId}/balance`;
+   }
+diff --git a/tests/ledger-client.test.ts b/tests/ledger-client.test.ts
+new file mode 100644
+index 0000000..a611211
+--- /dev/null
++++ b/tests/ledger-client.test.ts
+@@ -0,0 +1,10 @@
++import { afterEach, expect, it, vi } from "vitest";
++
++import { LedgerClient } from "../src/billing/adapters/ledger-client.js";
++
++afterEach(() => vi.unstubAllGlobals());
++
++it("returns the balance of the account", async () => {
++  vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ balance: 42 })));
++  expect(await new LedgerClient("http://ledger").fetchBalance("a1")).toBe(42);
++});

@@ -1,0 +1,40 @@
+diff --git a/src/invoicing/exports/client-list.ts b/src/invoicing/exports/client-list.ts
+new file mode 100644
+index 0000000..a9307fc
+--- /dev/null
++++ b/src/invoicing/exports/client-list.ts
+@@ -0,0 +1,11 @@
++import { csvLine } from "../../shared/csv.js";
++import { maskTaxNumber } from "../../shared/mask.js";
++import type { Client } from "../client.js";
++
++export const clientListCsv = (clients: readonly Client[]): string =>
++  [
++    ["name", "email", "tax number"],
++    ...clients.map((client) => [client.name, client.email, maskTaxNumber(client.taxNumber)]),
++  ]
++    .map((cells) => `${csvLine(cells)}\n`)
++    .join("");
+diff --git a/tests/invoicing/exports/client-list.test.ts b/tests/invoicing/exports/client-list.test.ts
+new file mode 100644
+index 0000000..39b41c2
+--- /dev/null
++++ b/tests/invoicing/exports/client-list.test.ts
+@@ -0,0 +1,17 @@
++import { describe, expect, it } from "vitest";
++
++import { clientListCsv } from "../../../src/invoicing/exports/client-list.js";
++
++describe("clientListCsv", () => {
++  it("writes only the header line for no clients", () => {
++    expect(clientListCsv([])).toBe("name,email,tax number\n");
++  });
++
++  it("writes one quoted line per client with the tax number masked", () => {
++    const clients = [{ name: 'Smith, "Jo" & Co', email: "jo@example.com", taxNumber: "1234567890" }];
++
++    expect(clientListCsv(clients)).toBe(
++      'name,email,tax number\n"Smith, ""Jo"" & Co",jo@example.com,*******890\n',
++    );
++  });
++});

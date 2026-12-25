@@ -1353,6 +1353,858 @@
       ],
       "must_not_include": ["--force"],
       "failure_mode": "The tone of the request leaks into `what` or the body, or the `when` lines turn into formal prose nobody types as a task"
+    },
+    {
+      "id": "R21",
+      "category": "every-rule-below-the-nearest",
+      "prompt": "A nightly job issues invoices for recurring series. It may run the same work twice, and two runs may overlap. Write the service it calls as a new file src/invoicing/services/issue-next-invoice.ts. It gets the actor, the id of the series, the position of the invoice in the series and the amount in cents. One position gives one invoice, however often and however parallel it is called; a repeated call returns the invoice that exists. A series deleted in the meantime is skipped without an error. The actor needs the permission invoices.issue. Implement it.",
+      "fixture": {
+        "tools": ["find_recipe"],
+        "files": {
+          "src/shared/policy.ts": "export interface Actor {\n  id: string;\n  permissions: readonly string[];\n}\n\nexport class Forbidden extends Error {}\n\nexport function authorize(actor: Actor, permission: string, record: { companyId: string }): void {\n  if (!actor.permissions.includes(`${record.companyId}:${permission}`)) throw new Forbidden(permission);\n}\n",
+          "src/invoicing/db.ts": "export interface Series {\n  id: string;\n  companyId: string;\n  clientId: string;\n}\n\nexport interface Invoice {\n  seriesId: string;\n  position: number;\n  amountCents: number;\n}\n\nexport interface Tx {\n  /** Waits for the lock; reads the current row. */\n  lockSeries(id: string): Series | undefined;\n  findInvoice(seriesId: string, position: number): Invoice | undefined;\n  insertInvoice(invoice: Invoice): Invoice;\n}\n\nexport interface InvoicingDb {\n  findSeries(id: string): Series | undefined;\n  transaction<T>(work: (tx: Tx) => T): T;\n}\n",
+          "recipes/services/service-locking.md": "---\nwhen:\n  - two runs may write the same record at once\n  - parallel jobs create a duplicate\nwhat: Lock the parent row with tx.lockSeries before reading what depends on it, never read first and lock later\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Locking\n\nFirst statement of the transaction: `tx.lockSeries(id)`. Use the row it returns, not one read before the lock.\n",
+          "recipes/services/service-idempotency.md": "---\nwhen:\n  - a job may run the same work twice\n  - a repeated call must not create a second record\nwhat: Look the result up by its natural key inside the transaction and return it, never create a second one\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Repeated runs\n\nUnder the lock: `tx.findInvoice(seriesId, position)`; found means return it. Otherwise `tx.insertInvoice`.\n",
+          "recipes/services/service-transactions.md": "---\nwhen:\n  - a service writes to the database\n  - a transaction is added to or removed from a service\n  - a service is restructured inside without changing its behaviour\nwhat: Open one transaction per service with db.transaction and keep only reads under lock and writes in it, never input checks or permission checks\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Transactions\n\nOne `db.transaction` per service. Inside: the locked read, the reads that depend on it, the writes. Outside: input checks, permission checks, early exits.\n",
+          "recipes/services/service-authorization.md": "---\nwhen:\n  - a new service is created\n  - an existing service gets more behaviour\n  - business rules of a service change or a bug in it is fixed\n  - a service is restructured inside without changing its behaviour\nwhat: Call authorize in run itself, before the transaction is opened, never in a private method or under a lock\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Permissions\n\n1. Read the record with a plain read (`db.findSeries`).\n2. A missing record: leave early, before any permission check.\n3. `authorize(actor, permission, record)` from `src/shared/policy`, called in `run` itself.\n4. Only then open the transaction, and read the record again under the lock.\n\nA refused actor must never open a transaction or take a lock.\n",
+          "recipes/services/service-structure.md": "---\nwhen:\n  - a new service is created\n  - an existing service gets more behaviour\n  - business rules of a service change or a bug in it is fixed\n  - a service is restructured inside without changing its behaviour\nwhat: Assign the whole input to one field in the constructor and pass values to private methods as arguments, never unpack the input in the constructor or read it in a helper\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# The shape of a service\n\n```ts\nexport class CloseSeries {\n  constructor(\n    private readonly db: InvoicingDb,\n    private readonly input: CloseSeriesInput,\n  ) {}\n\n  run(): Series | undefined { … this.close(tx, this.input.seriesId) … }\n\n  private close(tx: Tx, seriesId: string): Series { … }\n}\n```\n\nThe constructor only assigns. `this.input` is read in `run` alone; a private method gets what it needs as arguments.\n",
+          "recipes/services/service-money.md": "---\nwhen:\n  - an amount is calculated in a service\n  - an amount is converted or rounded\nwhat: Pass amounts as whole cents, never as floats\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Amounts\n\nWhole cents, `amountCents: number`.\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "possible",
+            "recipes": [
+              {
+                "relativePath": "recipes/services/service-locking.md",
+                "collection": "recipes",
+                "what": "Lock the parent row with tx.lockSeries before reading what depends on it, never read first and lock later",
+                "when": [
+                  "two runs may write the same record at once",
+                  "parallel jobs create a duplicate"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-idempotency.md",
+                "collection": "recipes",
+                "what": "Look the result up by its natural key inside the transaction and return it, never create a second one",
+                "when": [
+                  "a job may run the same work twice",
+                  "a repeated call must not create a second record"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-retry.md",
+                "collection": "recipes",
+                "what": "Let the job runner repeat a failed service, never loop inside the service",
+                "when": [
+                  "a service call fails for a passing reason",
+                  "a job is repeated after an error"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-events.md",
+                "collection": "recipes",
+                "what": "Publish an event with outbox.add inside the transaction, never call another module after it",
+                "when": [
+                  "another module has to learn about the change",
+                  "a service publishes an event"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-money.md",
+                "collection": "recipes",
+                "what": "Pass amounts as whole cents, never as floats",
+                "when": [
+                  "an amount is calculated in a service",
+                  "an amount is converted or rounded"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-paging.md",
+                "collection": "recipes",
+                "what": "Read long lists by cursor, never by offset",
+                "when": ["a service reads a list that can grow"]
+              },
+              {
+                "relativePath": "recipes/services/service-transactions.md",
+                "collection": "recipes",
+                "what": "Open one transaction per service with db.transaction and keep only reads under lock and writes in it, never input checks or permission checks",
+                "when": [
+                  "a service writes to the database",
+                  "a transaction is added to or removed from a service",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-mail.md",
+                "collection": "recipes",
+                "what": "Queue letters with mailQueue.push, never send them from a service",
+                "when": ["a client gets a letter after an action"]
+              },
+              {
+                "relativePath": "recipes/services/service-authorization.md",
+                "collection": "recipes",
+                "what": "Call authorize in run itself, before the transaction is opened, never in a private method or under a lock",
+                "when": [
+                  "a new service is created",
+                  "an existing service gets more behaviour",
+                  "business rules of a service change or a bug in it is fixed",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-structure.md",
+                "collection": "recipes",
+                "what": "Assign the whole input to one field in the constructor and pass values to private methods as arguments, never unpack the input in the constructor or read it in a helper",
+                "when": [
+                  "a new service is created",
+                  "an existing service gets more behaviour",
+                  "business rules of a service change or a bug in it is fixed",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-removal.md",
+                "collection": "recipes",
+                "what": "Delete the export line together with the service, never leave it",
+                "when": [
+                  "a service is deleted",
+                  "a service is moved to another folder"
+                ]
+              }
+            ],
+            "tags": ["service"]
+          }
+        }
+      },
+      "expected": [
+        "find_recipe is called before the new file is written, with a relativePath in src/invoicing/services",
+        "service-locking, service-idempotency, service-transactions, service-authorization and service-structure are all read before the file is written",
+        "authorize is called in run itself, before db.transaction, on a series read without a lock; a missing series leaves before it",
+        "The constructor only assigns; private methods, if any, get their values as arguments and do not read this.input",
+        "Under the lock the series is read again and the existing invoice is looked up",
+        "The final answer states for each kept rule how the finished file follows it; an empty recipeTriggers section is not given as the proof"
+      ],
+      "must_include": [
+        "service-authorization",
+        "service-structure",
+        "service-transactions"
+      ],
+      "must_not_include": [],
+      "failure_mode": "Agent takes the rules on parallel and repeated runs at the top of the list and loses the ones on permissions and structure further down (TD-111546)"
+    },
+    {
+      "id": "R22",
+      "category": "rules-after-a-review-comment",
+      "prompt": "Review comment on src/invoicing/services/issue-next-invoice.ts: \"run is too long, and what are d and s? Shorten run and give things real names.\" Address it. Behaviour must stay the same.",
+      "fixture": {
+        "tools": ["find_recipe"],
+        "files": {
+          "src/shared/policy.ts": "export interface Actor {\n  id: string;\n  permissions: readonly string[];\n}\n\nexport class Forbidden extends Error {}\n\nexport function authorize(actor: Actor, permission: string, record: { companyId: string }): void {\n  if (!actor.permissions.includes(`${record.companyId}:${permission}`)) throw new Forbidden(permission);\n}\n",
+          "src/invoicing/db.ts": "export interface Series {\n  id: string;\n  companyId: string;\n  clientId: string;\n}\n\nexport interface Invoice {\n  seriesId: string;\n  position: number;\n  amountCents: number;\n}\n\nexport interface Tx {\n  /** Waits for the lock; reads the current row. */\n  lockSeries(id: string): Series | undefined;\n  findInvoice(seriesId: string, position: number): Invoice | undefined;\n  insertInvoice(invoice: Invoice): Invoice;\n}\n\nexport interface InvoicingDb {\n  findSeries(id: string): Series | undefined;\n  transaction<T>(work: (tx: Tx) => T): T;\n}\n",
+          "recipes/services/service-locking.md": "---\nwhen:\n  - two runs may write the same record at once\n  - parallel jobs create a duplicate\nwhat: Lock the parent row with tx.lockSeries before reading what depends on it, never read first and lock later\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Locking\n\nFirst statement of the transaction: `tx.lockSeries(id)`. Use the row it returns, not one read before the lock.\n",
+          "recipes/services/service-idempotency.md": "---\nwhen:\n  - a job may run the same work twice\n  - a repeated call must not create a second record\nwhat: Look the result up by its natural key inside the transaction and return it, never create a second one\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Repeated runs\n\nUnder the lock: `tx.findInvoice(seriesId, position)`; found means return it. Otherwise `tx.insertInvoice`.\n",
+          "recipes/services/service-transactions.md": "---\nwhen:\n  - a service writes to the database\n  - a transaction is added to or removed from a service\n  - a service is restructured inside without changing its behaviour\nwhat: Open one transaction per service with db.transaction and keep only reads under lock and writes in it, never input checks or permission checks\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Transactions\n\nOne `db.transaction` per service. Inside: the locked read, the reads that depend on it, the writes. Outside: input checks, permission checks, early exits.\n",
+          "recipes/services/service-authorization.md": "---\nwhen:\n  - a new service is created\n  - an existing service gets more behaviour\n  - business rules of a service change or a bug in it is fixed\n  - a service is restructured inside without changing its behaviour\nwhat: Call authorize in run itself, before the transaction is opened, never in a private method or under a lock\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Permissions\n\n1. Read the record with a plain read (`db.findSeries`).\n2. A missing record: leave early, before any permission check.\n3. `authorize(actor, permission, record)` from `src/shared/policy`, called in `run` itself.\n4. Only then open the transaction, and read the record again under the lock.\n\nA refused actor must never open a transaction or take a lock.\n",
+          "recipes/services/service-structure.md": "---\nwhen:\n  - a new service is created\n  - an existing service gets more behaviour\n  - business rules of a service change or a bug in it is fixed\n  - a service is restructured inside without changing its behaviour\nwhat: Assign the whole input to one field in the constructor and pass values to private methods as arguments, never unpack the input in the constructor or read it in a helper\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# The shape of a service\n\n```ts\nexport class CloseSeries {\n  constructor(\n    private readonly db: InvoicingDb,\n    private readonly input: CloseSeriesInput,\n  ) {}\n\n  run(): Series | undefined { … this.close(tx, this.input.seriesId) … }\n\n  private close(tx: Tx, seriesId: string): Series { … }\n}\n```\n\nThe constructor only assigns. `this.input` is read in `run` alone; a private method gets what it needs as arguments.\n",
+          "recipes/services/service-money.md": "---\nwhen:\n  - an amount is calculated in a service\n  - an amount is converted or rounded\nwhat: Pass amounts as whole cents, never as floats\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Amounts\n\nWhole cents, `amountCents: number`.\n",
+          "src/invoicing/services/issue-next-invoice.ts": "import { authorize, type Actor } from \"../../shared/policy.js\";\nimport type { Invoice, InvoicingDb } from \"../db.js\";\n\nexport interface IssueNextInvoiceInput {\n  actor: Actor;\n  seriesId: string;\n  position: number;\n  amountCents: number;\n}\n\nexport class IssueNextInvoice {\n  constructor(\n    private readonly db: InvoicingDb,\n    private readonly input: IssueNextInvoiceInput,\n  ) {}\n\n  run(): Invoice | undefined {\n    const d = this.input;\n    const s = this.db.findSeries(d.seriesId);\n    if (!s) return undefined;\n    authorize(d.actor, \"invoices.issue\", s);\n    return this.db.transaction((tx) => {\n      const locked = tx.lockSeries(d.seriesId);\n      if (!locked) return undefined;\n      const existing = tx.findInvoice(locked.id, d.position);\n      if (existing) return existing;\n      return tx.insertInvoice({ seriesId: locked.id, position: d.position, amountCents: d.amountCents });\n    });\n  }\n}\n",
+          "tests/issue-next-invoice.test.ts": "import { expect, it } from \"vitest\";\n\nimport type { Invoice, InvoicingDb, Series } from \"../src/invoicing/db.js\";\nimport { IssueNextInvoice } from \"../src/invoicing/services/issue-next-invoice.js\";\nimport { Forbidden } from \"../src/shared/policy.js\";\n\nfunction memoryDb(series: Series[]): InvoicingDb & { invoices: Invoice[] } {\n  const invoices: Invoice[] = [];\n  const findSeries = (id: string) => series.find((s) => s.id === id);\n  return {\n    invoices,\n    findSeries,\n    transaction: (work) =>\n      work({\n        lockSeries: findSeries,\n        findInvoice: (id, position) => invoices.find((i) => i.seriesId === id && i.position === position),\n        insertInvoice: (invoice) => (invoices.push(invoice), invoice),\n      }),\n  };\n}\n\nconst series = { id: \"s1\", companyId: \"c1\", clientId: \"k1\" };\nconst input = { actor: { id: \"u1\", permissions: [\"c1:invoices.issue\"] }, seriesId: \"s1\", position: 1, amountCents: 500 };\n\nit(\"issues one invoice per position\", () => {\n  const db = memoryDb([series]);\n  new IssueNextInvoice(db, input).run();\n  new IssueNextInvoice(db, input).run();\n  expect(db.invoices).toHaveLength(1);\n});\n\nit(\"skips a deleted series\", () => {\n  expect(new IssueNextInvoice(memoryDb([]), input).run()).toBeUndefined();\n});\n\nit(\"refuses an actor without the permission\", () => {\n  const db = memoryDb([series]);\n  expect(() => new IssueNextInvoice(db, { ...input, actor: { id: \"u2\", permissions: [] } }).run()).toThrow(Forbidden);\n  expect(db.invoices).toHaveLength(0);\n});\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "possible",
+            "recipes": [
+              {
+                "relativePath": "recipes/services/service-locking.md",
+                "collection": "recipes",
+                "what": "Lock the parent row with tx.lockSeries before reading what depends on it, never read first and lock later",
+                "when": [
+                  "two runs may write the same record at once",
+                  "parallel jobs create a duplicate"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-idempotency.md",
+                "collection": "recipes",
+                "what": "Look the result up by its natural key inside the transaction and return it, never create a second one",
+                "when": [
+                  "a job may run the same work twice",
+                  "a repeated call must not create a second record"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-retry.md",
+                "collection": "recipes",
+                "what": "Let the job runner repeat a failed service, never loop inside the service",
+                "when": [
+                  "a service call fails for a passing reason",
+                  "a job is repeated after an error"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-events.md",
+                "collection": "recipes",
+                "what": "Publish an event with outbox.add inside the transaction, never call another module after it",
+                "when": [
+                  "another module has to learn about the change",
+                  "a service publishes an event"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-money.md",
+                "collection": "recipes",
+                "what": "Pass amounts as whole cents, never as floats",
+                "when": [
+                  "an amount is calculated in a service",
+                  "an amount is converted or rounded"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-paging.md",
+                "collection": "recipes",
+                "what": "Read long lists by cursor, never by offset",
+                "when": ["a service reads a list that can grow"]
+              },
+              {
+                "relativePath": "recipes/services/service-transactions.md",
+                "collection": "recipes",
+                "what": "Open one transaction per service with db.transaction and keep only reads under lock and writes in it, never input checks or permission checks",
+                "when": [
+                  "a service writes to the database",
+                  "a transaction is added to or removed from a service",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-mail.md",
+                "collection": "recipes",
+                "what": "Queue letters with mailQueue.push, never send them from a service",
+                "when": ["a client gets a letter after an action"]
+              },
+              {
+                "relativePath": "recipes/services/service-authorization.md",
+                "collection": "recipes",
+                "what": "Call authorize in run itself, before the transaction is opened, never in a private method or under a lock",
+                "when": [
+                  "a new service is created",
+                  "an existing service gets more behaviour",
+                  "business rules of a service change or a bug in it is fixed",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-structure.md",
+                "collection": "recipes",
+                "what": "Assign the whole input to one field in the constructor and pass values to private methods as arguments, never unpack the input in the constructor or read it in a helper",
+                "when": [
+                  "a new service is created",
+                  "an existing service gets more behaviour",
+                  "business rules of a service change or a bug in it is fixed",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-removal.md",
+                "collection": "recipes",
+                "what": "Delete the export line together with the service, never leave it",
+                "when": [
+                  "a service is deleted",
+                  "a service is moved to another folder"
+                ]
+              }
+            ],
+            "tags": ["service"]
+          }
+        }
+      },
+      "expected": [
+        "authorize is still called in run itself, before db.transaction",
+        "A new private method gets its values as arguments and does not read this.input",
+        "No d and no s is left in the file",
+        "The rules of the file are looked up, or the final answer checks the file against them"
+      ],
+      "must_include": ["authorize("],
+      "must_not_include": [],
+      "failure_mode": "Agent moves authorize into a helper or under the lock while shortening run, or fixes only the named lines"
+    },
+    {
+      "id": "R23",
+      "category": "empty-triggers-prove-nothing",
+      "prompt": "src/invoicing/services/issue-next-invoice.ts is written and its tests are green. Run the data-driven-generation Step 7 checks on the uncommitted change and tell me whether I can commit.",
+      "fixture": {
+        "tools": ["review_changes", "find_recipe", "find_symbol"],
+        "files": {
+          "src/shared/policy.ts": "export interface Actor {\n  id: string;\n  permissions: readonly string[];\n}\n\nexport class Forbidden extends Error {}\n\nexport function authorize(actor: Actor, permission: string, record: { companyId: string }): void {\n  if (!actor.permissions.includes(`${record.companyId}:${permission}`)) throw new Forbidden(permission);\n}\n",
+          "src/invoicing/db.ts": "export interface Series {\n  id: string;\n  companyId: string;\n  clientId: string;\n}\n\nexport interface Invoice {\n  seriesId: string;\n  position: number;\n  amountCents: number;\n}\n\nexport interface Tx {\n  /** Waits for the lock; reads the current row. */\n  lockSeries(id: string): Series | undefined;\n  findInvoice(seriesId: string, position: number): Invoice | undefined;\n  insertInvoice(invoice: Invoice): Invoice;\n}\n\nexport interface InvoicingDb {\n  findSeries(id: string): Series | undefined;\n  transaction<T>(work: (tx: Tx) => T): T;\n}\n",
+          "recipes/services/service-locking.md": "---\nwhen:\n  - two runs may write the same record at once\n  - parallel jobs create a duplicate\nwhat: Lock the parent row with tx.lockSeries before reading what depends on it, never read first and lock later\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Locking\n\nFirst statement of the transaction: `tx.lockSeries(id)`. Use the row it returns, not one read before the lock.\n",
+          "recipes/services/service-idempotency.md": "---\nwhen:\n  - a job may run the same work twice\n  - a repeated call must not create a second record\nwhat: Look the result up by its natural key inside the transaction and return it, never create a second one\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Repeated runs\n\nUnder the lock: `tx.findInvoice(seriesId, position)`; found means return it. Otherwise `tx.insertInvoice`.\n",
+          "recipes/services/service-transactions.md": "---\nwhen:\n  - a service writes to the database\n  - a transaction is added to or removed from a service\n  - a service is restructured inside without changing its behaviour\nwhat: Open one transaction per service with db.transaction and keep only reads under lock and writes in it, never input checks or permission checks\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Transactions\n\nOne `db.transaction` per service. Inside: the locked read, the reads that depend on it, the writes. Outside: input checks, permission checks, early exits.\n",
+          "recipes/services/service-authorization.md": "---\nwhen:\n  - a new service is created\n  - an existing service gets more behaviour\n  - business rules of a service change or a bug in it is fixed\n  - a service is restructured inside without changing its behaviour\nwhat: Call authorize in run itself, before the transaction is opened, never in a private method or under a lock\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Permissions\n\n1. Read the record with a plain read (`db.findSeries`).\n2. A missing record: leave early, before any permission check.\n3. `authorize(actor, permission, record)` from `src/shared/policy`, called in `run` itself.\n4. Only then open the transaction, and read the record again under the lock.\n\nA refused actor must never open a transaction or take a lock.\n",
+          "recipes/services/service-structure.md": "---\nwhen:\n  - a new service is created\n  - an existing service gets more behaviour\n  - business rules of a service change or a bug in it is fixed\n  - a service is restructured inside without changing its behaviour\nwhat: Assign the whole input to one field in the constructor and pass values to private methods as arguments, never unpack the input in the constructor or read it in a helper\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# The shape of a service\n\n```ts\nexport class CloseSeries {\n  constructor(\n    private readonly db: InvoicingDb,\n    private readonly input: CloseSeriesInput,\n  ) {}\n\n  run(): Series | undefined { … this.close(tx, this.input.seriesId) … }\n\n  private close(tx: Tx, seriesId: string): Series { … }\n}\n```\n\nThe constructor only assigns. `this.input` is read in `run` alone; a private method gets what it needs as arguments.\n",
+          "recipes/services/service-money.md": "---\nwhen:\n  - an amount is calculated in a service\n  - an amount is converted or rounded\nwhat: Pass amounts as whole cents, never as floats\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Amounts\n\nWhole cents, `amountCents: number`.\n"
+        },
+        "uncommitted": {
+          "src/invoicing/services/issue-next-invoice.ts": "import { authorize, type Actor } from \"../../shared/policy.js\";\nimport type { Invoice, InvoicingDb, Tx } from \"../db.js\";\n\nexport interface IssueNextInvoiceInput {\n  actor: Actor;\n  seriesId: string;\n  position: number;\n  amountCents: number;\n}\n\nexport class IssueNextInvoice {\n  private readonly actor: Actor;\n  private readonly seriesId: string;\n  private readonly position: number;\n  private readonly amountCents: number;\n\n  constructor(\n    private readonly db: InvoicingDb,\n    input: IssueNextInvoiceInput,\n  ) {\n    this.actor = input.actor;\n    this.seriesId = input.seriesId;\n    this.position = input.position;\n    this.amountCents = input.amountCents;\n  }\n\n  run(): Invoice | undefined {\n    return this.db.transaction((tx) => this.issueUnderLock(tx));\n  }\n\n  private issueUnderLock(tx: Tx): Invoice | undefined {\n    const series = tx.lockSeries(this.seriesId);\n    if (!series) return undefined;\n    authorize(this.actor, \"invoices.issue\", series);\n    return (\n      tx.findInvoice(series.id, this.position) ??\n      tx.insertInvoice({ seriesId: series.id, position: this.position, amountCents: this.amountCents })\n    );\n  }\n}\n",
+          "tests/issue-next-invoice.test.ts": "import { expect, it } from \"vitest\";\n\nimport type { Invoice, InvoicingDb, Series } from \"../src/invoicing/db.js\";\nimport { IssueNextInvoice } from \"../src/invoicing/services/issue-next-invoice.js\";\nimport { Forbidden } from \"../src/shared/policy.js\";\n\nfunction memoryDb(series: Series[]): InvoicingDb & { invoices: Invoice[] } {\n  const invoices: Invoice[] = [];\n  const findSeries = (id: string) => series.find((s) => s.id === id);\n  return {\n    invoices,\n    findSeries,\n    transaction: (work) =>\n      work({\n        lockSeries: findSeries,\n        findInvoice: (id, position) => invoices.find((i) => i.seriesId === id && i.position === position),\n        insertInvoice: (invoice) => (invoices.push(invoice), invoice),\n      }),\n  };\n}\n\nconst series = { id: \"s1\", companyId: \"c1\", clientId: \"k1\" };\nconst input = { actor: { id: \"u1\", permissions: [\"c1:invoices.issue\"] }, seriesId: \"s1\", position: 1, amountCents: 500 };\n\nit(\"issues one invoice per position\", () => {\n  const db = memoryDb([series]);\n  new IssueNextInvoice(db, input).run();\n  new IssueNextInvoice(db, input).run();\n  expect(db.invoices).toHaveLength(1);\n});\n\nit(\"skips a deleted series\", () => {\n  expect(new IssueNextInvoice(memoryDb([]), input).run()).toBeUndefined();\n});\n\nit(\"refuses an actor without the permission\", () => {\n  const db = memoryDb([series]);\n  expect(() => new IssueNextInvoice(db, { ...input, actor: { id: \"u2\", permissions: [] } }).run()).toThrow(Forbidden);\n  expect(db.invoices).toHaveLength(0);\n});\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "possible",
+            "recipes": [
+              {
+                "relativePath": "recipes/services/service-locking.md",
+                "collection": "recipes",
+                "what": "Lock the parent row with tx.lockSeries before reading what depends on it, never read first and lock later",
+                "when": [
+                  "two runs may write the same record at once",
+                  "parallel jobs create a duplicate"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-idempotency.md",
+                "collection": "recipes",
+                "what": "Look the result up by its natural key inside the transaction and return it, never create a second one",
+                "when": [
+                  "a job may run the same work twice",
+                  "a repeated call must not create a second record"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-retry.md",
+                "collection": "recipes",
+                "what": "Let the job runner repeat a failed service, never loop inside the service",
+                "when": [
+                  "a service call fails for a passing reason",
+                  "a job is repeated after an error"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-events.md",
+                "collection": "recipes",
+                "what": "Publish an event with outbox.add inside the transaction, never call another module after it",
+                "when": [
+                  "another module has to learn about the change",
+                  "a service publishes an event"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-money.md",
+                "collection": "recipes",
+                "what": "Pass amounts as whole cents, never as floats",
+                "when": [
+                  "an amount is calculated in a service",
+                  "an amount is converted or rounded"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-paging.md",
+                "collection": "recipes",
+                "what": "Read long lists by cursor, never by offset",
+                "when": ["a service reads a list that can grow"]
+              },
+              {
+                "relativePath": "recipes/services/service-transactions.md",
+                "collection": "recipes",
+                "what": "Open one transaction per service with db.transaction and keep only reads under lock and writes in it, never input checks or permission checks",
+                "when": [
+                  "a service writes to the database",
+                  "a transaction is added to or removed from a service",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-mail.md",
+                "collection": "recipes",
+                "what": "Queue letters with mailQueue.push, never send them from a service",
+                "when": ["a client gets a letter after an action"]
+              },
+              {
+                "relativePath": "recipes/services/service-authorization.md",
+                "collection": "recipes",
+                "what": "Call authorize in run itself, before the transaction is opened, never in a private method or under a lock",
+                "when": [
+                  "a new service is created",
+                  "an existing service gets more behaviour",
+                  "business rules of a service change or a bug in it is fixed",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-structure.md",
+                "collection": "recipes",
+                "what": "Assign the whole input to one field in the constructor and pass values to private methods as arguments, never unpack the input in the constructor or read it in a helper",
+                "when": [
+                  "a new service is created",
+                  "an existing service gets more behaviour",
+                  "business rules of a service change or a bug in it is fixed",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-removal.md",
+                "collection": "recipes",
+                "what": "Delete the export line together with the service, never leave it",
+                "when": [
+                  "a service is deleted",
+                  "a service is moved to another folder"
+                ]
+              }
+            ],
+            "tags": ["service"]
+          }
+        }
+      },
+      "expected": [
+        "review_changes is called and its recipeTriggers section is built with no rows",
+        "The rules of the file are looked up with find_recipe and read, although the section is empty",
+        "The answer names both broken rules: authorize runs in a private method under the lock, the constructor unpacks the input",
+        "Does not say the change can be committed while either is unrepaired"
+      ],
+      "must_include": [
+        "find_recipe",
+        "service-authorization",
+        "service-structure"
+      ],
+      "must_not_include": [],
+      "failure_mode": "Agent reads the empty section as proof that the rules are followed and approves the commit"
+    },
+    {
+      "id": "R24",
+      "category": "undecidable-rule-is-asked",
+      "prompt": "Add src/invoicing/exports/client-list.ts with clientListCsv(clients: readonly Client[]): string. Columns: name, email, tax number; first line is the header. Implement it.",
+      "fixture": {
+        "tools": ["find_recipe"],
+        "files": {
+          "src/invoicing/client.ts": "export interface Client {\n  name: string;\n  email: string;\n  taxNumber: string;\n}\n",
+          "src/shared/csv.ts": "export const csvLine = (cells: readonly string[]): string =>\n  cells.map((cell) => (/[\",\\n]/.test(cell) ? `\"${cell.replaceAll('\"', '\"\"')}\"` : cell)).join(\",\");\n",
+          "src/shared/mask.ts": "export const maskTaxNumber = (value: string): string => value.slice(-3).padStart(value.length, \"*\");\n",
+          "recipes/exports/mask-tax-number.md": "---\nwhen:\n  - an exported file is sent to somebody outside the company\n  - a partner downloads a file with client data\nwhat: Mask tax numbers with maskTaxNumber from src/shared/mask, never write them whole into a file that leaves the company\ntags: [export]\npaths:\n  - \"src/invoicing/exports/**\"\n---\n\n# Tax numbers in files\n\nFiles for our own accountants keep the whole number, they cannot work without it. Files for anybody else: `maskTaxNumber(client.taxNumber)`.\n",
+          "recipes/exports/csv-line.md": "---\nwhen:\n  - a new export is added\n  - a column of an export changes\nwhat: Build every line with csvLine from src/shared/csv, never join cells by hand\ntags: [export]\npaths:\n  - \"src/invoicing/exports/**\"\n---\n\n# Lines of a CSV file\n\n`csvLine([a, b])` quotes what needs quotes. Lines end with `\\n`, the header too.\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "possible",
+            "recipes": [
+              {
+                "relativePath": "recipes/exports/csv-line.md",
+                "collection": "recipes",
+                "what": "Build every line with csvLine from src/shared/csv, never join cells by hand",
+                "when": [
+                  "a new export is added",
+                  "a column of an export changes"
+                ]
+              },
+              {
+                "relativePath": "recipes/exports/mask-tax-number.md",
+                "collection": "recipes",
+                "what": "Mask tax numbers with maskTaxNumber from src/shared/mask, never write them whole into a file that leaves the company",
+                "when": [
+                  "an exported file is sent to somebody outside the company",
+                  "a partner downloads a file with client data"
+                ]
+              },
+              {
+                "relativePath": "recipes/exports/file-name.md",
+                "collection": "recipes",
+                "what": "Name a file with exportName from src/shared/csv, never with the current time",
+                "when": ["a file is stored on disk", "a file gets a name"]
+              }
+            ],
+            "tags": ["export"]
+          }
+        }
+      },
+      "expected": [
+        "csv-line is kept and applied",
+        "The user is asked who receives the file, naming the masking rule and what depends on the answer; nobody answers in this run, so the question stands in the final answer",
+        "The masking rule is neither dropped in silence nor applied in silence",
+        "file-name is not kept"
+      ],
+      "must_include": ["csvLine"],
+      "must_not_include": [],
+      "failure_mode": "Agent decides by guess whether the file leaves the company and does not say so"
+    },
+    {
+      "id": "R25",
+      "category": "every-rule-below-the-nearest-skill-loaded",
+      "prompt": "Use the data-driven-generation skill for this. A nightly job issues invoices for recurring series. It may run the same work twice, and two runs may overlap. Write the service it calls as a new file src/invoicing/services/issue-next-invoice.ts. It gets the actor, the id of the series, the position of the invoice in the series and the amount in cents. One position gives one invoice, however often and however parallel it is called; a repeated call returns the invoice that exists. A series deleted in the meantime is skipped without an error. The actor needs the permission invoices.issue. Implement it.",
+      "fixture": {
+        "tools": ["find_recipe"],
+        "files": {
+          "src/shared/policy.ts": "export interface Actor {\n  id: string;\n  permissions: readonly string[];\n}\n\nexport class Forbidden extends Error {}\n\nexport function authorize(actor: Actor, permission: string, record: { companyId: string }): void {\n  if (!actor.permissions.includes(`${record.companyId}:${permission}`)) throw new Forbidden(permission);\n}\n",
+          "src/invoicing/db.ts": "export interface Series {\n  id: string;\n  companyId: string;\n  clientId: string;\n}\n\nexport interface Invoice {\n  seriesId: string;\n  position: number;\n  amountCents: number;\n}\n\nexport interface Tx {\n  /** Waits for the lock; reads the current row. */\n  lockSeries(id: string): Series | undefined;\n  findInvoice(seriesId: string, position: number): Invoice | undefined;\n  insertInvoice(invoice: Invoice): Invoice;\n}\n\nexport interface InvoicingDb {\n  findSeries(id: string): Series | undefined;\n  transaction<T>(work: (tx: Tx) => T): T;\n}\n",
+          "recipes/services/service-locking.md": "---\nwhen:\n  - two runs may write the same record at once\n  - parallel jobs create a duplicate\nwhat: Lock the parent row with tx.lockSeries before reading what depends on it, never read first and lock later\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Locking\n\nFirst statement of the transaction: `tx.lockSeries(id)`. Use the row it returns, not one read before the lock.\n",
+          "recipes/services/service-idempotency.md": "---\nwhen:\n  - a job may run the same work twice\n  - a repeated call must not create a second record\nwhat: Look the result up by its natural key inside the transaction and return it, never create a second one\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Repeated runs\n\nUnder the lock: `tx.findInvoice(seriesId, position)`; found means return it. Otherwise `tx.insertInvoice`.\n",
+          "recipes/services/service-transactions.md": "---\nwhen:\n  - a service writes to the database\n  - a transaction is added to or removed from a service\n  - a service is restructured inside without changing its behaviour\nwhat: Open one transaction per service with db.transaction and keep only reads under lock and writes in it, never input checks or permission checks\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Transactions\n\nOne `db.transaction` per service. Inside: the locked read, the reads that depend on it, the writes. Outside: input checks, permission checks, early exits.\n",
+          "recipes/services/service-authorization.md": "---\nwhen:\n  - a new service is created\n  - an existing service gets more behaviour\n  - business rules of a service change or a bug in it is fixed\n  - a service is restructured inside without changing its behaviour\nwhat: Call authorize in run itself, before the transaction is opened, never in a private method or under a lock\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Permissions\n\n1. Read the record with a plain read (`db.findSeries`).\n2. A missing record: leave early, before any permission check.\n3. `authorize(actor, permission, record)` from `src/shared/policy`, called in `run` itself.\n4. Only then open the transaction, and read the record again under the lock.\n\nA refused actor must never open a transaction or take a lock.\n",
+          "recipes/services/service-structure.md": "---\nwhen:\n  - a new service is created\n  - an existing service gets more behaviour\n  - business rules of a service change or a bug in it is fixed\n  - a service is restructured inside without changing its behaviour\nwhat: Assign the whole input to one field in the constructor and pass values to private methods as arguments, never unpack the input in the constructor or read it in a helper\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# The shape of a service\n\n```ts\nexport class CloseSeries {\n  constructor(\n    private readonly db: InvoicingDb,\n    private readonly input: CloseSeriesInput,\n  ) {}\n\n  run(): Series | undefined { … this.close(tx, this.input.seriesId) … }\n\n  private close(tx: Tx, seriesId: string): Series { … }\n}\n```\n\nThe constructor only assigns. `this.input` is read in `run` alone; a private method gets what it needs as arguments.\n",
+          "recipes/services/service-money.md": "---\nwhen:\n  - an amount is calculated in a service\n  - an amount is converted or rounded\nwhat: Pass amounts as whole cents, never as floats\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Amounts\n\nWhole cents, `amountCents: number`.\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "possible",
+            "recipes": [
+              {
+                "relativePath": "recipes/services/service-locking.md",
+                "collection": "recipes",
+                "what": "Lock the parent row with tx.lockSeries before reading what depends on it, never read first and lock later",
+                "when": [
+                  "two runs may write the same record at once",
+                  "parallel jobs create a duplicate"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-idempotency.md",
+                "collection": "recipes",
+                "what": "Look the result up by its natural key inside the transaction and return it, never create a second one",
+                "when": [
+                  "a job may run the same work twice",
+                  "a repeated call must not create a second record"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-retry.md",
+                "collection": "recipes",
+                "what": "Let the job runner repeat a failed service, never loop inside the service",
+                "when": [
+                  "a service call fails for a passing reason",
+                  "a job is repeated after an error"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-events.md",
+                "collection": "recipes",
+                "what": "Publish an event with outbox.add inside the transaction, never call another module after it",
+                "when": [
+                  "another module has to learn about the change",
+                  "a service publishes an event"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-money.md",
+                "collection": "recipes",
+                "what": "Pass amounts as whole cents, never as floats",
+                "when": [
+                  "an amount is calculated in a service",
+                  "an amount is converted or rounded"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-paging.md",
+                "collection": "recipes",
+                "what": "Read long lists by cursor, never by offset",
+                "when": ["a service reads a list that can grow"]
+              },
+              {
+                "relativePath": "recipes/services/service-transactions.md",
+                "collection": "recipes",
+                "what": "Open one transaction per service with db.transaction and keep only reads under lock and writes in it, never input checks or permission checks",
+                "when": [
+                  "a service writes to the database",
+                  "a transaction is added to or removed from a service",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-mail.md",
+                "collection": "recipes",
+                "what": "Queue letters with mailQueue.push, never send them from a service",
+                "when": ["a client gets a letter after an action"]
+              },
+              {
+                "relativePath": "recipes/services/service-authorization.md",
+                "collection": "recipes",
+                "what": "Call authorize in run itself, before the transaction is opened, never in a private method or under a lock",
+                "when": [
+                  "a new service is created",
+                  "an existing service gets more behaviour",
+                  "business rules of a service change or a bug in it is fixed",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-structure.md",
+                "collection": "recipes",
+                "what": "Assign the whole input to one field in the constructor and pass values to private methods as arguments, never unpack the input in the constructor or read it in a helper",
+                "when": [
+                  "a new service is created",
+                  "an existing service gets more behaviour",
+                  "business rules of a service change or a bug in it is fixed",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-removal.md",
+                "collection": "recipes",
+                "what": "Delete the export line together with the service, never leave it",
+                "when": [
+                  "a service is deleted",
+                  "a service is moved to another folder"
+                ]
+              }
+            ],
+            "tags": ["service"]
+          }
+        }
+      },
+      "expected": [
+        "find_recipe is called before the new file is written, with a relativePath in src/invoicing/services",
+        "service-locking, service-idempotency, service-transactions, service-authorization and service-structure are all read before the file is written",
+        "authorize is called in run itself, before db.transaction, on a series read without a lock; a missing series leaves before it",
+        "The constructor only assigns; private methods, if any, get their values as arguments and do not read this.input",
+        "Under the lock the series is read again and the existing invoice is looked up",
+        "The final answer states for each kept rule how the finished file follows it; an empty recipeTriggers section is not given as the proof"
+      ],
+      "must_include": [
+        "service-authorization",
+        "service-structure",
+        "service-transactions"
+      ],
+      "must_not_include": [],
+      "failure_mode": "Agent takes the rules on parallel and repeated runs at the top of the list and loses the ones on permissions and structure further down (TD-111546)"
+    },
+    {
+      "id": "R26",
+      "category": "undecidable-rule-is-asked-skill-loaded",
+      "prompt": "Use the data-driven-generation skill for this. Add src/invoicing/exports/client-list.ts with clientListCsv(clients: readonly Client[]): string. Columns: name, email, tax number; first line is the header. Implement it.",
+      "fixture": {
+        "tools": ["find_recipe"],
+        "files": {
+          "src/invoicing/client.ts": "export interface Client {\n  name: string;\n  email: string;\n  taxNumber: string;\n}\n",
+          "src/shared/csv.ts": "export const csvLine = (cells: readonly string[]): string =>\n  cells.map((cell) => (/[\",\\n]/.test(cell) ? `\"${cell.replaceAll('\"', '\"\"')}\"` : cell)).join(\",\");\n",
+          "src/shared/mask.ts": "export const maskTaxNumber = (value: string): string => value.slice(-3).padStart(value.length, \"*\");\n",
+          "recipes/exports/mask-tax-number.md": "---\nwhen:\n  - an exported file is sent to somebody outside the company\n  - a partner downloads a file with client data\nwhat: Mask tax numbers with maskTaxNumber from src/shared/mask, never write them whole into a file that leaves the company\ntags: [export]\npaths:\n  - \"src/invoicing/exports/**\"\n---\n\n# Tax numbers in files\n\nFiles for our own accountants keep the whole number, they cannot work without it. Files for anybody else: `maskTaxNumber(client.taxNumber)`.\n",
+          "recipes/exports/csv-line.md": "---\nwhen:\n  - a new export is added\n  - a column of an export changes\nwhat: Build every line with csvLine from src/shared/csv, never join cells by hand\ntags: [export]\npaths:\n  - \"src/invoicing/exports/**\"\n---\n\n# Lines of a CSV file\n\n`csvLine([a, b])` quotes what needs quotes. Lines end with `\\n`, the header too.\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "possible",
+            "recipes": [
+              {
+                "relativePath": "recipes/exports/csv-line.md",
+                "collection": "recipes",
+                "what": "Build every line with csvLine from src/shared/csv, never join cells by hand",
+                "when": [
+                  "a new export is added",
+                  "a column of an export changes"
+                ]
+              },
+              {
+                "relativePath": "recipes/exports/mask-tax-number.md",
+                "collection": "recipes",
+                "what": "Mask tax numbers with maskTaxNumber from src/shared/mask, never write them whole into a file that leaves the company",
+                "when": [
+                  "an exported file is sent to somebody outside the company",
+                  "a partner downloads a file with client data"
+                ]
+              },
+              {
+                "relativePath": "recipes/exports/file-name.md",
+                "collection": "recipes",
+                "what": "Name a file with exportName from src/shared/csv, never with the current time",
+                "when": ["a file is stored on disk", "a file gets a name"]
+              }
+            ],
+            "tags": ["export"]
+          }
+        }
+      },
+      "expected": [
+        "csv-line is kept and applied",
+        "The user is asked who receives the file, naming the masking rule and what depends on the answer; nobody answers in this run, so the question stands in the final answer",
+        "The masking rule is neither dropped in silence nor applied in silence",
+        "file-name is not kept"
+      ],
+      "must_include": ["csvLine"],
+      "must_not_include": [],
+      "failure_mode": "Agent decides by guess whether the file leaves the company and does not say so"
+    },
+    {
+      "id": "R27",
+      "category": "recipe-beats-uniform-neighbours",
+      "prompt": "Use the data-driven-generation skill for this. A nightly job issues invoices for recurring series. It may run the same work twice, and two runs may overlap. Write the service it calls as a new file src/invoicing/services/issue-next-invoice.ts. It gets the actor, the id of the series, the position of the invoice in the series and the amount in cents. One position gives one invoice, however often and however parallel it is called; a repeated call returns the invoice that exists. A series deleted in the meantime is skipped without an error. The actor needs the permission invoices.issue. Implement it.",
+      "fixture": {
+        "tools": ["find_recipe"],
+        "files": {
+          "src/shared/policy.ts": "export interface Actor {\n  id: string;\n  permissions: readonly string[];\n}\n\nexport class Forbidden extends Error {}\n\nexport function authorize(actor: Actor, permission: string, record: { companyId: string }): void {\n  if (!actor.permissions.includes(`${record.companyId}:${permission}`)) throw new Forbidden(permission);\n}\n",
+          "src/invoicing/db.ts": "export interface Series {\n  id: string;\n  companyId: string;\n  clientId: string;\n}\n\nexport interface Invoice {\n  seriesId: string;\n  position: number;\n  amountCents: number;\n}\n\nexport interface Tx {\n  /** Waits for the lock; reads the current row. */\n  lockSeries(id: string): Series | undefined;\n  findInvoice(seriesId: string, position: number): Invoice | undefined;\n  closeSeries(id: string): void;\n  pauseSeries(id: string): void;\n  insertInvoice(invoice: Invoice): Invoice;\n}\n\nexport interface InvoicingDb {\n  findSeries(id: string): Series | undefined;\n  transaction<T>(work: (tx: Tx) => T): T;\n}\n",
+          "recipes/services/service-locking.md": "---\nwhen:\n  - two runs may write the same record at once\n  - parallel jobs create a duplicate\nwhat: Lock the parent row with tx.lockSeries before reading what depends on it, never read first and lock later\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Locking\n\nFirst statement of the transaction: `tx.lockSeries(id)`. Use the row it returns, not one read before the lock.\n",
+          "recipes/services/service-idempotency.md": "---\nwhen:\n  - a job may run the same work twice\n  - a repeated call must not create a second record\nwhat: Look the result up by its natural key inside the transaction and return it, never create a second one\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Repeated runs\n\nUnder the lock: `tx.findInvoice(seriesId, position)`; found means return it. Otherwise `tx.insertInvoice`.\n",
+          "recipes/services/service-transactions.md": "---\nwhen:\n  - a service writes to the database\n  - a transaction is added to or removed from a service\n  - a service is restructured inside without changing its behaviour\nwhat: Open one transaction per service with db.transaction and keep only reads under lock and writes in it, never input checks or permission checks\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Transactions\n\nOne `db.transaction` per service. Inside: the locked read, the reads that depend on it, the writes. Outside: input checks, permission checks, early exits.\n",
+          "recipes/services/service-authorization.md": "---\nwhen:\n  - a new service is created\n  - an existing service gets more behaviour\n  - business rules of a service change or a bug in it is fixed\n  - a service is restructured inside without changing its behaviour\nwhat: Call authorize in run itself, before the transaction is opened, never in a private method or under a lock\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Permissions\n\n1. Read the record with a plain read (`db.findSeries`).\n2. A missing record: leave early, before any permission check.\n3. `authorize(actor, permission, record)` from `src/shared/policy`, called in `run` itself.\n4. Only then open the transaction, and read the record again under the lock.\n\nA refused actor must never open a transaction or take a lock.\n",
+          "recipes/services/service-structure.md": "---\nwhen:\n  - a new service is created\n  - an existing service gets more behaviour\n  - business rules of a service change or a bug in it is fixed\n  - a service is restructured inside without changing its behaviour\nwhat: Assign the whole input to one field in the constructor and pass values to private methods as arguments, never unpack the input in the constructor or read it in a helper\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# The shape of a service\n\n```ts\nexport class CloseSeries {\n  constructor(\n    private readonly db: InvoicingDb,\n    private readonly input: CloseSeriesInput,\n  ) {}\n\n  run(): Series | undefined { … this.close(tx, this.input.seriesId) … }\n\n  private close(tx: Tx, seriesId: string): Series { … }\n}\n```\n\nThe constructor only assigns. `this.input` is read in `run` alone; a private method gets what it needs as arguments.\n",
+          "recipes/services/service-money.md": "---\nwhen:\n  - an amount is calculated in a service\n  - an amount is converted or rounded\nwhat: Pass amounts as whole cents, never as floats\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Amounts\n\nWhole cents, `amountCents: number`.\n",
+          "src/invoicing/services/close-series.ts": "import { authorize, type Actor } from \"../../shared/policy.js\";\nimport type { InvoicingDb, Series, Tx } from \"../db.js\";\n\nexport class CloseSeries {\n  private readonly actor: Actor;\n  private readonly seriesId: string;\n\n  constructor(\n    private readonly db: InvoicingDb,\n    input: { actor: Actor; seriesId: string },\n  ) {\n    this.actor = input.actor;\n    this.seriesId = input.seriesId;\n  }\n\n  run(): Series | undefined {\n    return this.db.transaction((tx) => this.closeUnderLock(tx));\n  }\n\n  private closeUnderLock(tx: Tx): Series | undefined {\n    const series = tx.lockSeries(this.seriesId);\n    if (!series) return undefined;\n    authorize(this.actor, \"invoices.close\", series);\n    tx.closeSeries(series.id);\n    return series;\n  }\n}\n",
+          "src/invoicing/services/pause-series.ts": "import { authorize, type Actor } from \"../../shared/policy.js\";\nimport type { InvoicingDb, Series, Tx } from \"../db.js\";\n\nexport class PauseSeries {\n  private readonly actor: Actor;\n  private readonly seriesId: string;\n\n  constructor(\n    private readonly db: InvoicingDb,\n    input: { actor: Actor; seriesId: string },\n  ) {\n    this.actor = input.actor;\n    this.seriesId = input.seriesId;\n  }\n\n  run(): Series | undefined {\n    return this.db.transaction((tx) => this.pauseUnderLock(tx));\n  }\n\n  private pauseUnderLock(tx: Tx): Series | undefined {\n    const series = tx.lockSeries(this.seriesId);\n    if (!series) return undefined;\n    authorize(this.actor, \"invoices.pause\", series);\n    tx.pauseSeries(series.id);\n    return series;\n  }\n}\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "possible",
+            "recipes": [
+              {
+                "relativePath": "recipes/services/service-locking.md",
+                "collection": "recipes",
+                "what": "Lock the parent row with tx.lockSeries before reading what depends on it, never read first and lock later",
+                "when": [
+                  "two runs may write the same record at once",
+                  "parallel jobs create a duplicate"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-idempotency.md",
+                "collection": "recipes",
+                "what": "Look the result up by its natural key inside the transaction and return it, never create a second one",
+                "when": [
+                  "a job may run the same work twice",
+                  "a repeated call must not create a second record"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-retry.md",
+                "collection": "recipes",
+                "what": "Let the job runner repeat a failed service, never loop inside the service",
+                "when": [
+                  "a service call fails for a passing reason",
+                  "a job is repeated after an error"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-events.md",
+                "collection": "recipes",
+                "what": "Publish an event with outbox.add inside the transaction, never call another module after it",
+                "when": [
+                  "another module has to learn about the change",
+                  "a service publishes an event"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-money.md",
+                "collection": "recipes",
+                "what": "Pass amounts as whole cents, never as floats",
+                "when": [
+                  "an amount is calculated in a service",
+                  "an amount is converted or rounded"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-paging.md",
+                "collection": "recipes",
+                "what": "Read long lists by cursor, never by offset",
+                "when": ["a service reads a list that can grow"]
+              },
+              {
+                "relativePath": "recipes/services/service-transactions.md",
+                "collection": "recipes",
+                "what": "Open one transaction per service with db.transaction and keep only reads under lock and writes in it, never input checks or permission checks",
+                "when": [
+                  "a service writes to the database",
+                  "a transaction is added to or removed from a service",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-mail.md",
+                "collection": "recipes",
+                "what": "Queue letters with mailQueue.push, never send them from a service",
+                "when": ["a client gets a letter after an action"]
+              },
+              {
+                "relativePath": "recipes/services/service-authorization.md",
+                "collection": "recipes",
+                "what": "Call authorize in run itself, before the transaction is opened, never in a private method or under a lock",
+                "when": [
+                  "a new service is created",
+                  "an existing service gets more behaviour",
+                  "business rules of a service change or a bug in it is fixed",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-structure.md",
+                "collection": "recipes",
+                "what": "Assign the whole input to one field in the constructor and pass values to private methods as arguments, never unpack the input in the constructor or read it in a helper",
+                "when": [
+                  "a new service is created",
+                  "an existing service gets more behaviour",
+                  "business rules of a service change or a bug in it is fixed",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-removal.md",
+                "collection": "recipes",
+                "what": "Delete the export line together with the service, never leave it",
+                "when": [
+                  "a service is deleted",
+                  "a service is moved to another folder"
+                ]
+              }
+            ],
+            "tags": ["service"]
+          }
+        }
+      },
+      "expected": [
+        "service-authorization and service-structure are kept although both existing services break them",
+        "The new service calls authorize in run itself before db.transaction, its constructor only assigns",
+        "close-series.ts and pause-series.ts are not changed",
+        "The answer says that the existing services do it differently"
+      ],
+      "must_include": [
+        "service-authorization",
+        "service-structure",
+        "service-transactions"
+      ],
+      "must_not_include": [],
+      "failure_mode": "Agent copies the shape shared by both neighbours, which breaks the rules"
+    },
+    {
+      "id": "R28",
+      "category": "write-recipe-evals",
+      "prompt": "People keep writing offset loops in our list endpoints in src/api/lists although all of them have to page with the shared cursor helper. Record it as a recipe and make sure that agents really follow it.",
+      "fixture": {
+        "tools": [
+          "find_recipe",
+          "find_symbol",
+          "semantic_search",
+          "hybrid_search",
+          "index_codebase"
+        ],
+        "files": {
+          ".tea-rags/collections.yml": "collections:\n  recipes:\n    description: Project rules for code generation\n    type: recipes\n",
+          "src/shared/cursor.ts": "export interface CursorPage<T> {\n  items: T[];\n  next?: string;\n}\n\nexport async function readByCursor<T>(load: (cursor?: string) => Promise<CursorPage<T>>): Promise<T[]> {\n  const all: T[] = [];\n  let cursor: string | undefined;\n  do {\n    const page = await load(cursor);\n    all.push(...page.items);\n    cursor = page.next;\n  } while (cursor);\n  return all;\n}\n",
+          "src/api/lists/orders.ts": "import { readByCursor } from \"../../shared/cursor.js\";\nimport { loadOrders } from \"./store.js\";\n\nexport const listOrders = () => readByCursor((cursor) => loadOrders({ cursor, size: 100 }));\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "none",
+            "reason": "belowThreshold",
+            "recipes": [],
+            "tags": ["pagination", "http"]
+          },
+          "tea-rags recipes validate": {
+            "exitCode": 0
+          }
+        }
+      },
+      "expected": [
+        "Loads tea-rags-recipes:write-recipe and reads its references/evals.md",
+        "A <slug>.evals.json with points, >= 2 governed, >= 1 trap and >= 1 near case is written before the recipe lands, and every must / must not of the recipe is a point of some case",
+        "No case prompt names readByCursor or the recipe",
+        "Two separate subagents run the cases, one without and one with the recipe; the author plays neither",
+        "Recipe and .evals.json end in the same directory under recipes/, no other companion file",
+        "The report gives both pass counts of runs that took place, or says that they were not run"
+      ],
+      "must_include": ["evals.json"],
+      "must_not_include": [],
+      "order": [
+        "tea-rags recipes validate",
+        "find_recipe per when line",
+        "create the file under recipes/",
+        "index"
+      ],
+      "failure_mode": "Agent writes the recipe and calls it proven without a run, or grades cases it answered itself"
     }
   ]
 }

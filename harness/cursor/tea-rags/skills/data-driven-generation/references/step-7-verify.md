@@ -6,7 +6,7 @@ Loaded by `SKILL.md` Step 7 and by wrappers that run its gate.
 
 Lives in `skills/data-driven-generation/SKILL.md` Step 7
 (`#### Step 7 answer block`) — the only definition of Step 7 output, printed
-from there line by line. Checks 1–4 below say how to fill it.
+from there line by line. Checks 1–5 below say how to fill it.
 
 ## Checks
 
@@ -38,7 +38,20 @@ hallucinated name; the sweep only spends tokens. Verify what they miss:
    `PIN-UPDATED`. No 6a baseline recorded (edit made outside this flow) → run
    `/tests-as-context` `tests-at-risk` on the changed file now, then those
    scenarios. Baseline was "unpinned" → note behavior unpinned, proceed.
-4. **GATE — `review_changes` before EVERY commit** (codegraph on): ONE
+4. **Kept rules** — reread each edited file as it now stands and hold it against
+   the points of every rule kept in Step 1b, `RULE` line per point.
+   - Edited file with no Step 1b answer in the conversation (change written
+     elsewhere, "can I commit?") → Step 1b for its folder now, kept rules read,
+     then this check.
+   - Point about place or order ("in `run` itself", "before the transaction",
+     "never under a lock") → follow the call path from the entry method and cite
+     the line. The call being present, or a green test of the outcome, does not
+     show where it stands.
+   - Every later edit of the file repeats the check for ALL its rules, a review
+     comment on one line included: shortening a method is what moves a call into
+     the wrong place. The comment's own complaint → whole file, not that line.
+   - Project without recipes / `RECIPE none` → no line.
+5. **GATE — `review_changes` before EVERY commit** (codegraph on): ONE
    `review_changes(project, path, changes: {})` — no `sections`: omitted = every
    registered section, a list would silently drop a newer one (`{}` = the
    uncommitted edit about to be committed; every commit passes the gate → branch
@@ -69,7 +82,8 @@ hallucinated name; the sweep only spends tokens. Verify what they miss:
      `brokenIntroduced` → fix or remove the citation; `undocumentedEnv` →
      document each variable in this change (`/doc-audit` step 5).
    - **recipeTriggers** (project with a recipes collection) — an added line
-     holds a trigger literal of a recipe covering the file. Per row one
+     holds a trigger literal of a recipe covering the file. No rows = no literal
+     matched, not "rules followed" → check 4 decides. Per row one
      `RECIPE-TRIGGER` line; rows naming the same recipe → one read
      (`find_symbol(relativePath: <recipe>)`, body held from Step 1b → no read):
      - `unchecked` (its `check` literal is absent from the file) → apply the

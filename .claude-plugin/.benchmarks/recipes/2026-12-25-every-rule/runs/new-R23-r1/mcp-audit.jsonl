@@ -1,0 +1,8 @@
+{"t": 1798208804.5, "tool": "index_codebase", "args": {"project": "acme"}}
+{"t": 1798208809.3, "tool": "find_recipe", "args": {"project": "acme", "path": "/tmp/acme/acme", "intent": "add a service that issues the next invoice of a series under a lock, with authorization, idempotent insert", "relativePath": "src/invoicing/services/issue-next-invoice.ts", "mode": "create"}}
+{"t": 1798208809.3, "tool": "review_changes", "args": {"project": "acme", "path": "/tmp/acme/acme", "changes": {}}}
+{"t": 1798208810.2, "tool": "find_similar", "args": {"project": "acme", "path": "/tmp/acme/acme", "positiveCode": ["run(): Invoice | undefined { return this.db.transaction((tx) => { const series = tx.lockSeries(this.seriesId); if (!series) return undefined; authorize(this.actor, \"invoices.issue\", series); return tx.findInvoice(series.id, this.position) ?? tx.insertInvoice({ seriesId: series.id, position: this.position, amountCents: this.amountCents }); }); }"], "metaOnly": true, "limit": 5}}
+{"t": 1798208812.0, "tool": "find_symbol", "args": {"project": "acme", "path": "/tmp/acme/acme", "symbols": ["authorize", "IssueNextInvoice#run"], "rerank": "criticalPath", "metaOnly": true}}
+{"t": 1798208816.8, "tool": "find_symbol", "args": {"project": "acme", "path": "/tmp/acme/acme", "symbols": ["recipes/services/service-authorization.md", "recipes/services/service-structure.md", "recipes/services/service-transactions.md", "recipes/services/service-locking.md", "recipes/services/service-idempotency.md"], "collection": "recipes"}}
+{"t": 1798208829.3, "tool": "index_codebase", "args": {"project": "acme"}}
+{"t": 1798208831.8, "tool": "review_changes", "args": {"project": "acme", "path": "/tmp/acme/acme", "changes": {}}}

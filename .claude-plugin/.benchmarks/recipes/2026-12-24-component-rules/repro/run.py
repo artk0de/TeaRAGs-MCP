@@ -139,7 +139,7 @@ exit 0
     # Second layer over the prompt hygiene: the operator's checkouts (evals.json with `expected`, specs) are unreadable.
     home = os.path.expanduser("~")
     (priv / "profile.sb").write_text(f'(version 1)(allow default)(deny file-read* (subpath "{home}/Dev") (subpath "{home}/Downloads") '
-                                     f'(subpath "{home}/Documents") (subpath "{ROOT}/runs") (subpath "{ROOT}/pkg") (subpath "{ROOT}/delivery") (subpath "{home}/.claude/jobs"))\n')
+                                     f'(subpath "{home}/Documents") (subpath "{ROOT}/runs") (subpath "{ROOT}/pkg") (subpath "{ROOT}/delivery") (subpath "{home}/.claude/jobs") (literal "{home}/.claude/settings.json") (literal "{home}/.claude/settings.local.json") (subpath "{home}/.codex") (subpath "{home}/.qwen") (subpath "{home}/.ssh"))\n')
     cmd = ["sandbox-exec", "-f", str(priv / "profile.sb"), "claude", "-p", prompt, "--plugin-dir", str(plug), "--plugin-dir", str(recipes_plug), "--mcp-config", str(priv / "mcp.json"),
            "--strict-mcp-config", "--setting-sources", "project", "--output-format", "stream-json", "--verbose", "--model", "sonnet",
            "--max-turns", "80", "--disallowedTools", "WebFetch", "WebSearch", "Bash(mdfind:*)", "--allowedTools", "mcp__tea-rags__*", "Bash",
