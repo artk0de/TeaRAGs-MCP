@@ -14,6 +14,7 @@
  * pays for the verdict and nothing else.
  */
 
+import type { BoundaryEdgeVerdict, BoundaryPolicyRead } from "../../../contracts/types/boundary-policy.js";
 import type { RelPath } from "../../../contracts/types/codegraph.js";
 import {
   buildDependencyNormFilePrimaryTypes,
@@ -24,9 +25,11 @@ import {
   judgePlannedFileEdges,
   type NormPlannedFileEdgeJudgement,
 } from "../../../domains/trajectory/codegraph/symbols/index.js";
+import { compileBoundaryPolicy } from "../../../primitives/boundaries/index.js";
 import {
   ARCHITECTURE_PLANNED_EDGE_LIMIT,
   type ArchitecturePlannedEdge,
+  type ArchitecturePlannedEdgeBoundary,
   type ArchitecturePlannedEdgeVerdict,
   type ArchitecturePlannedEdgeVerdictKind,
   type GetArchitecturePlannedEdgesResponse,
@@ -101,6 +104,41 @@ export class ArchitecturePlannedEdgeOps {
       })),
     );
   }
+}
+
+/**
+ * The answer with each edge's verdict under the declared boundaries. It needs
+ * the paths alone, so it also covers new files and a collection without a graph.
+ */
+export function withPlannedEdgeBoundaries<T extends GetArchitecturePlannedEdgesResponse>(
+  response: T,
+  read: BoundaryPolicyRead | undefined,
+): T {
+  if (read === undefined || read.state === "absent") return response;
+  if (read.state === "invalid") return { ...response, declaredBoundaries: { built: false, reason: read.message } };
+  const { judge } = compileBoundaryPolicy(read.policy);
+  return {
+    ...response,
+    plannedEdgeVerdicts: response.plannedEdgeVerdicts.map((edge) => ({
+      ...edge,
+      boundary: toPlannedEdgeBoundary(judge({ source: edge.source, target: edge.target })),
+    })),
+  };
+}
+
+function toPlannedEdgeBoundary(verdict: BoundaryEdgeVerdict): ArchitecturePlannedEdgeBoundary {
+  if (verdict.kind === "allowed") return { verdict: "allowed" };
+  if (verdict.kind === "unassigned") {
+    return { verdict: "unassigned", reason: `no layer owns ${verdict.relPaths.join(", ")}` };
+  }
+  return {
+    verdict: verdict.kind,
+    ...(verdict.kind === "forbidden" ? { breach: verdict.breach } : {}),
+    sourceLayer: verdict.sourceLayer,
+    targetLayer: verdict.targetLayer,
+    ruleSource: verdict.ruleSource,
+    ...(verdict.kind === "excepted" ? { reason: verdict.exception.reason } : {}),
+  };
 }
 
 function plannedEdgesResponse(

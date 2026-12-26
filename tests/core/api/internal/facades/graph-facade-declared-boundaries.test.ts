@@ -449,3 +449,131 @@ describe("GraphFacade#getArchitectureReport when boundaries cannot be judged", (
     expect(paged.summary).not.toHaveProperty("declaredBoundaries");
   });
 });
+
+describe("GraphFacade#judgePlannedArchitectureEdges with a declared boundaries.yml", () => {
+  const plan = async (facade: GraphFacade, ...pairs: (readonly [string, string])[]) =>
+    facade.judgePlannedArchitectureEdges({
+      collection: "code_x",
+      plannedEdges: pairs.map(([source, target]) => ({ source, target })),
+    });
+
+  it("judges files that do not exist yet, beside the norms verdict that cannot", async () => {
+    const { plannedEdgeVerdicts } = await plan(
+      facadeOver({ readBoundaryPolicy: declared() }),
+      ["core/new.ts", "lib/newer.ts"],
+      ["./app/new.ts", "core/new.ts"],
+      ["app/new.ts", "tools/x.ts"],
+    );
+
+    expect(plannedEdgeVerdicts).toEqual([
+      {
+        source: "core/new.ts",
+        target: "lib/newer.ts",
+        verdict: "UNJUDGED",
+        reason: "newFile",
+        boundary: {
+          verdict: "forbidden",
+          breach: "forbidden",
+          sourceLayer: "core",
+          targetLayer: "lib",
+          ruleSource: YML,
+        },
+      },
+      expect.objectContaining({ source: "app/new.ts", boundary: { verdict: "allowed" } }),
+      expect.objectContaining({ boundary: { verdict: "unassigned", reason: "no layer owns tools/x.ts" } }),
+    ]);
+  });
+
+  it("answers allowedTypeOnly for a type-only permission, and names an exception's reason", async () => {
+    const policy = policyWith({
+      layers: [
+        { name: "app", paths: ["app/**"], mayDependOn: [] },
+        { name: "core", paths: ["core/**"], mayDependOn: [{ layer: "lib", typeOnly: true }] },
+        { name: "lib", paths: ["lib/**"], mayDependOn: [] },
+      ],
+      exceptions: [{ from: "app/**", to: "lib/**", reason: "until the split" }],
+    });
+    const { plannedEdgeVerdicts } = await plan(
+      facadeOver({ readBoundaryPolicy: declared(policy) }),
+      ["core/new.ts", "lib/new.ts"],
+      ["app/new.ts", "lib/new.ts"],
+    );
+
+    expect(plannedEdgeVerdicts.map(({ boundary }) => boundary)).toEqual([
+      { verdict: "allowedTypeOnly", sourceLayer: "core", targetLayer: "lib", ruleSource: YML },
+      { verdict: "excepted", sourceLayer: "app", targetLayer: "lib", ruleSource: YML, reason: "until the split" },
+    ]);
+  });
+
+  it("names the rule set that gave the verdict when several apply", async () => {
+    const domainYml = "core/.tea-rags/boundaries.yml";
+    const policy: BoundaryPolicy = {
+      ruleSets: [
+        ...POLICY.ruleSets,
+        {
+          source: domainYml,
+          root: "core",
+          layers: [
+            { name: "ports", paths: ["core/ports/**"], mayDependOn: [] },
+            { name: "rules", paths: ["core/rules/**"], mayDependOn: [{ layer: "ports" }] },
+          ],
+          exceptions: [],
+        },
+      ],
+    };
+    const { plannedEdgeVerdicts } = await plan(
+      facadeOver({ readBoundaryPolicy: declared(policy) }),
+      ["core/ports/p.ts", "core/rules/r.ts"],
+      ["core/ports/p.ts", "lib/l.ts"],
+    );
+
+    expect(plannedEdgeVerdicts.map(({ boundary }) => boundary)).toMatchObject([
+      { verdict: "forbidden", ruleSource: domainYml, sourceLayer: "ports", targetLayer: "rules" },
+      { verdict: "forbidden", ruleSource: YML, sourceLayer: "core", targetLayer: "lib" },
+    ]);
+  });
+
+  it("judges by path alone when the collection has no graph", async () => {
+    const pool = {
+      acquireReader: vi.fn().mockRejectedValue(new Error("no such file")),
+      hasDatabase: vi.fn().mockReturnValue(false),
+    } as unknown as GraphDbClientPool;
+    const { plannedEdgeVerdicts } = await plan(facadeOver({ readBoundaryPolicy: declared(), pool }), [
+      "core/a.ts",
+      "lib/f1.ts",
+    ]);
+
+    expect(plannedEdgeVerdicts).toMatchObject([{ reason: "noCodegraph", boundary: { verdict: "forbidden" } }]);
+  });
+
+  it("states an invalid yml once for the whole answer and still gives the norms verdicts", async () => {
+    const message = `${YML}: layers: unknown layer "cor"`;
+    const edge = ["core/a.ts", "lib/f1.ts"] as const;
+    const plain = await plan(facadeOver(), edge);
+    const planned = await plan(facadeOver({ readBoundaryPolicy: () => ({ state: "invalid", message }) }), edge);
+
+    expect(planned).toEqual({ ...plain, declaredBoundaries: { built: false, reason: message } });
+  });
+
+  it("judges a linked worktree's planned edges by its own yml", async () => {
+    const fixture = createGitWorkingTreeFixture([{ addWorktree: "feature" }]);
+    try {
+      const { feature } = fixture.seeded.worktrees;
+      const facade = facadeOver(
+        { readBoundaryPolicy: (root) => (root === feature ? declared()() : absent()) },
+        { root: fixture.mainRoot },
+      );
+      const planned = async (path: string) =>
+        facade.judgePlannedArchitectureEdges({
+          project: "x",
+          path,
+          plannedEdges: [{ source: "core/new.ts", target: "lib/new.ts" }],
+        });
+
+      expect((await planned(feature)).plannedEdgeVerdicts[0].boundary).toMatchObject({ verdict: "forbidden" });
+      expect((await planned(fixture.mainRoot)).plannedEdgeVerdicts[0]).not.toHaveProperty("boundary");
+    } finally {
+      fixture.cleanup();
+    }
+  });
+});

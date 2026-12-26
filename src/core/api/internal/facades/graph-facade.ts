@@ -84,7 +84,7 @@ import type {
   IndexedFileImportLookup,
   TreeFileTextLookup,
 } from "../ops/architecture-facts.js";
-import { ArchitecturePlannedEdgeOps } from "../ops/architecture-planned-edge-ops.js";
+import { ArchitecturePlannedEdgeOps, withPlannedEdgeBoundaries } from "../ops/architecture-planned-edge-ops.js";
 import { ArchitectureReportOps, type ArchitectureReportJudgement } from "../ops/architecture-report-ops.js";
 import {
   ARCHITECTURE_REPORT_STALE,
@@ -924,18 +924,21 @@ export class GraphFacade {
   /**
    * `get_architecture_report` planned-edges mode (bd tea-rags-mcp-xb669.2):
    * the verdicts are judged against the INDEXED graph, never the working
-   * tree's — a planned edge must not be its own precedent.
+   * tree's — a planned edge must not be its own precedent. The declared
+   * boundaries come from the working tree: a rule edited there already holds.
    */
   async judgePlannedArchitectureEdges(req: GetArchitectureReportRequest): Promise<GetArchitecturePlannedEdgesResponse> {
     const fallback = ArchitecturePlannedEdgeOps.unavailable(req);
     const { indexedFileImports, declaredTestDependencies, treeFileText } = addressedTestSupportLookups(this.deps, req);
-    return this.withMarkedReadHandle(
+    const response = await this.withMarkedReadHandle(
       req,
       async (handle) =>
         this.plannedEdges.judge(handle.graphDb, req, indexedFileImports, declaredTestDependencies, treeFileText),
       fallback,
       "index",
     );
+    const { root } = resolveWorkingTree(this.deps.collectionRegistry, req);
+    return withPlannedEdgeBoundaries(response, this.declaredBoundariesOf(root));
   }
 
   /**
