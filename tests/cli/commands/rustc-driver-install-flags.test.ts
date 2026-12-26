@@ -4,11 +4,11 @@ import yargs from "yargs";
 import { rustcDriverCommand } from "../../../src/cli/commands/rustc-driver.js";
 import { NativeAssetDownloadError } from "../../../src/core/adapters/native-assets/index.js";
 import { RustcDriverReleaseUnavailableError } from "../../../src/core/adapters/rustc-driver/errors.js";
-import type * as PublicApi from "../../../src/core/api/public/index.js";
+import type * as PublicApi from "../../../src/core/api/index.js";
 
 const download = vi.hoisted(() => vi.fn(async () => "/data/rustc-driver/bin/pin-hash/tea-rags-rustc-driver"));
 
-vi.mock("../../../src/core/api/public/index.js", async (importOriginal) => ({
+vi.mock("../../../src/core/api/index.js", async (importOriginal) => ({
   ...(await importOriginal<typeof PublicApi>()),
   downloadRustcDriverRelease: download,
 }));

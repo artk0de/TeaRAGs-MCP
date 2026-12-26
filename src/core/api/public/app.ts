@@ -18,7 +18,7 @@
  * 5. Register MCP tool in src/core/api/tools/
  */
 
-import type { QdrantPointReader } from "../../adapters/qdrant/ports.js";
+import type { CollectionPointReader } from "../../contracts/types/collection-point-reader.js";
 import type { LanguageCapability } from "../../contracts/types/language.js";
 import type {
   CollectionEntry,
@@ -239,7 +239,7 @@ export interface App {
    * paths hold their own Qdrant client rather than the App's.
    */
   isCollectionBuildInFlight: (
-    qdrant: Pick<QdrantPointReader, "getPoint">,
+    qdrant: CollectionPointReader,
     collection: string,
     options?: { deadWriterEvidenceUpTo?: number },
   ) => Promise<boolean>;

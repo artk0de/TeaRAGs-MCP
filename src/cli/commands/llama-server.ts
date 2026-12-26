@@ -15,20 +15,19 @@ import { join } from "node:path";
 
 import type { Argv, CommandModule } from "yargs";
 
-import { LLAMA_SERVER_POOL_LAUNCH_DEFAULTS } from "../../core/api/index.js";
 import {
   DEFAULT_OLLAMA_EMBEDDING_MODEL,
   downloadEmbeddingModelGguf,
   downloadVerifiedGguf,
   EMBEDDING_MODEL_CATALOG,
-  InvalidParameterError,
+  LLAMA_SERVER_POOL_LAUNCH_DEFAULTS,
   readGgufContextLength,
   resolveOllamaRegistryGguf,
   selectEmbeddingModelForLanguages,
-  TeaRagsError,
   type EmbeddingModelCatalogEntry,
   type OllamaRegistryGgufSource,
-} from "../../core/api/public/index.js";
+} from "../../core/api/index.js";
+import { InvalidParameterError, TeaRagsError } from "../../core/api/public/index.js";
 import { productionLlamaServerAutostartDeps, runLlamaServerAutostart } from "./llama-server-autostart.js";
 import {
   formatLlamaServerCommandSheet,

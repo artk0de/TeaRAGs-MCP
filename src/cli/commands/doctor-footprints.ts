@@ -5,12 +5,13 @@ import { resolveRegistryEnvCodeDefaults } from "../../bootstrap/config/index.js"
 import type { FootprintCensusRow } from "../../bootstrap/footprint-census.js";
 import type { FootprintPurgeDeps } from "../../bootstrap/footprint-purge.js";
 import {
+  chunkPointsFilter,
   collectionHoldsCodegraphData,
   CollectionRegistry,
   ProjectRegistryOps,
+  QdrantManager,
   resolveDomainEnvCodeDefaults,
 } from "../../core/api/index.js";
-import { chunkPointsFilter, QdrantManager } from "../../core/api/public/index.js";
 
 export interface FootprintDoctorArgs {
   json?: boolean;
@@ -91,7 +92,7 @@ function formatFootprintTable(rows: readonly FootprintVerdictRow[]): string {
 
 async function defaultQdrantClient(): Promise<QdrantManager> {
   const { parseAppConfig } = await import("../../bootstrap/config/index.js");
-  const { resolveQdrantUrl } = await import("../../core/api/public/index.js");
+  const { resolveQdrantUrl } = await import("../../core/api/index.js");
   const config = parseAppConfig();
   const resolution = await resolveQdrantUrl(config.qdrantUrl, config.paths.appData);
   return new QdrantManager(resolution.url, config.qdrantApiKey);
