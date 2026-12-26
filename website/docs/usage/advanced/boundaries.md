@@ -100,6 +100,11 @@ an error that names the file and the key, never a rule that silently does
 nothing. There is no `boundaries.local.yml`: architecture is shared, and that
 file is rejected.
 
+A declaration that cannot be read (no permission, a directory in its place, a
+dangling symlink) is invalid in the same way, not absent. The architecture
+report, planned edges and `review_changes` then say why the boundaries were not
+judged and still answer everything else.
+
 ### Two glob traps
 
 **Carving files out of a layer.** A leading `!` is rejected. Declare a layer
@@ -165,6 +170,10 @@ judged. It prints the reason and what to do:
 - a [sub-collection](./collections.md) holds source files that a layer owns
   (only the main collection is judged);
 - layers own no indexed file, or own files of which not one import was judged;
+- an older version of tea-rags built the code graph of a language that layers
+  own files of. This happens after an upgrade, to Go projects in this release;
+  run the command `check` prints, `tea-rags index-codebase --project <alias>
+  --force-enrichments codegraph --languages <lang>`;
 - a changed file cannot be parsed, or the graph for your changed code is not
   ready;
 - the working tree cannot be compared with the index;
