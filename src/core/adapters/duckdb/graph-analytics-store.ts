@@ -338,6 +338,7 @@ export class DuckDbGraphAnalyticsStore implements Omit<
       framework_routed_call_weight: number | string | null;
       model_call_weight: number | string | null;
       origin: string | null;
+      type_only: boolean;
       import_text: string | null;
       imported_export_names: string | null;
       reexported_export_names: string | null;
@@ -346,9 +347,11 @@ export class DuckDbGraphAnalyticsStore implements Omit<
       `WITH RECURSIVE ${edgeCallWeightCtes("")}
        SELECT e.source_rel_path, e.target_rel_path, COALESCE(c.call_weight, 0) AS call_weight,
               c.framework_routed_call_weight, c.model_call_weight, e.origin,
+              t.source_rel_path IS NOT NULL AS type_only,
               e.import_text, e.imported_export_names, e.reexported_export_names, e.reexported_export_bindings
        FROM cg_symbols_edges_file e
        LEFT JOIN edge_call_weight c ON c.source_rel_path = e.source_rel_path AND c.target_rel_path = e.target_rel_path
+       LEFT JOIN cg_symbols_edges_file_type_only t ON t.source_rel_path = e.source_rel_path AND t.target_rel_path = e.target_rel_path
        ORDER BY e.source_rel_path, e.target_rel_path`,
     );
     const heritageByFile = await this.readFileTypeHeritage();
@@ -386,6 +389,7 @@ export class DuckDbGraphAnalyticsStore implements Omit<
           // bd tea-rags-mcp-4vj2u — present only when a call went through a framework's interface.
           ...(frameworkRouted > 0 ? { frameworkRoutedCallWeight: frameworkRouted } : {}),
           ...modelProvenance(r),
+          ...(r.type_only ? { typeOnly: true as const } : {}),
           // bd tea-rags-mcp-xb669.6 — the norms tell a nested-constant reference from a role edge.
           ...(r.import_text ? { importText: r.import_text } : {}),
           ...(imported ? { importedExportNames: imported } : {}),

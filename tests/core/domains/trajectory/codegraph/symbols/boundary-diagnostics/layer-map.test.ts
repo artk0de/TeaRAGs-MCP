@@ -205,6 +205,27 @@ describe("buildLayerMap — knots inside the scope", () => {
   });
 });
 
+describe("buildLayerMap — the type-only flag stays inside the graph (bd r8hme.55.4)", () => {
+  it("lists a knot's feedback arc file edges without typeOnly, other fields kept", () => {
+    const tangled: FileDependencyGraph = {
+      files: [file("a/x.ts"), file("b/y.ts")],
+      edges: [
+        { ...edge("a/x.ts", "b/y.ts", 3), importText: "../b/y", typeOnly: true },
+        { ...edge("b/y.ts", "a/x.ts", 1), importText: "../a/x", typeOnly: true },
+      ],
+    };
+
+    const map = judge(tangled);
+
+    const listed = map.knots.flatMap((knot) => knot.feedbackArcSet.flatMap((arc) => arc.fileEdges));
+    expect(listed.length).toBeGreaterThan(0);
+    for (const fileEdge of listed) {
+      expect(Object.keys(fileEdge).sort()).toEqual(["callWeight", "importText", "sourceRelPath", "targetRelPath"]);
+    }
+    expect(tangled.edges.every((e) => e.typeOnly === true)).toBe(true);
+  });
+});
+
 describe("buildLayerMap — degenerate inputs", () => {
   it("reads an empty scope as an empty map", () => {
     const map = judge(graph(), { scopePathPattern: "nowhere/**", granularity: "file" });

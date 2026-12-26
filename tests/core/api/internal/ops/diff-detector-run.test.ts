@@ -6,7 +6,7 @@
  * is pure by contract, so its tests are pure by construction. The real
  * `ReviewEdgeOverlay` (itself pure) is the one production class exercised.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   DiffDetectorRun,
@@ -17,6 +17,7 @@ import {
   type DiffDetectorSilentCouplingFacts,
   type DiffDetectorSplitMergeReader,
 } from "../../../../../src/core/api/internal/ops/diff-detector-run.js";
+import { DIFF_FAMILY_DETECTORS } from "../../../../../src/core/api/internal/ops/diff-families/index.js";
 import type { DiffDetectorFinding } from "../../../../../src/core/contracts/types/diff-detector-finding.js";
 import { ReviewEdgeOverlay } from "../../../../../src/core/domains/trajectory/codegraph/symbols/index.js";
 import type { SplitMergeVerdicts } from "../../../../../src/core/domains/trajectory/codegraph/temporal/index.js";
@@ -1936,5 +1937,42 @@ describe("rejudge", () => {
     ]);
 
     expect(rejudged).toEqual(before);
+  });
+});
+
+describe("rejudge — the import channel of a merged edge", () => {
+  const HUB = "src/app/hub.ts";
+  const FROM = "src/lib/from.ts";
+  const TO = "src/lib/to.ts";
+
+  /** The edges the families judge after moving HUB's edge from FROM onto TO. */
+  function rejudgedEdges(typeOnlyTargets: readonly string[], targets: readonly string[] = [FROM, TO]) {
+    const overlay = new ReviewEdgeOverlay([
+      { relPath: HUB, edges: targets.map((targetRelPath) => ({ sourceRelPath: HUB, targetRelPath })), typeOnlyTargets },
+    ]);
+    const judge = vi.spyOn(DIFF_FAMILY_DETECTORS[0], "judge");
+    try {
+      new DiffDetectorRun({ graph: graphOf([]), catalog: catalogOf(new Map()) }).rejudge(
+        { changedFiles: [HUB] },
+        overlay,
+        [{ replace: { source: HUB, from: FROM, to: TO } }],
+      );
+      return judge.mock.calls[0][0].overlay.edgesFrom(HUB);
+    } finally {
+      judge.mockRestore();
+    }
+  }
+
+  const runtimeEdge = { sourceRelPath: HUB, targetRelPath: TO };
+  const typeOnlyEdge = { ...runtimeEdge, typeOnly: true };
+
+  it("stays typeOnly only when both merged edges are", () => {
+    expect(rejudgedEdges([FROM, TO])).toEqual([typeOnlyEdge]);
+    expect(rejudgedEdges([FROM])).toStrictEqual([runtimeEdge]);
+    expect(rejudgedEdges([TO])).toStrictEqual([runtimeEdge]);
+  });
+
+  it("keeps typeOnly on an edge moved onto a target the source did not hold", () => {
+    expect(rejudgedEdges([FROM], [FROM])).toEqual([typeOnlyEdge]);
   });
 });

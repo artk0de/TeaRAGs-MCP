@@ -162,6 +162,31 @@ function judge(g: FileDependencyGraph) {
   return detectLayeringViolations(buildComponentGraph(g, []), g.files);
 }
 
+/** `g` with every edge marked type-only and carrying its import text. */
+function typeOnlyMarked(g: FileDependencyGraph): FileDependencyGraph {
+  return { ...g, edges: g.edges.map((e) => ({ ...e, importText: "./dep", typeOnly: true as const })) };
+}
+
+describe("layering evidence — the type-only flag stays inside the graph (bd r8hme.55.4)", () => {
+  it.each(["knot", "backEdge"] as const)("lists a %s's file edges without typeOnly, other fields kept", (kind) => {
+    const graph = typeOnlyMarked(knot());
+
+    const finding = judge(graph).violations.find((violation) => violation.kind === kind);
+    const listed =
+      finding?.kind === "knot"
+        ? finding.feedbackArcSet.flatMap((arc) => arc.fileEdges)
+        : finding?.kind === "backEdge"
+          ? finding.fileEdges
+          : [];
+
+    expect(listed.length).toBeGreaterThan(0);
+    for (const fileEdge of listed) {
+      expect(Object.keys(fileEdge).sort()).toEqual(["callWeight", "importText", "sourceRelPath", "targetRelPath"]);
+    }
+    expect(graph.edges.every((e) => e.typeOnly === true)).toBe(true);
+  });
+});
+
 describe("buildLayeringModel", () => {
   it("levels the condensed graph from the sinks and reports height and depth per component", () => {
     const model = buildLayeringModel(buildComponentGraph(layered(), []));
