@@ -1,6 +1,6 @@
 {
   "name": "tea-rags",
-  "version": "0.59.8",
+  "version": "0.59.9",
   "description": "Data-driven code generation strategies powered by TeaRAGs git signals",
   "author": {
     "name": "artk0de"
