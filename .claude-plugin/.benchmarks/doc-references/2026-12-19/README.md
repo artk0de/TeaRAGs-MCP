@@ -667,3 +667,38 @@ python3 .claude-plugin/.benchmarks/doc-references/2026-12-19/repro/run.py \
 
 Codex ×3 is NOT RUN; Codex runs it itself:
 `repro/run_codex.py <template> <work_root> <case ids> <label>`.
+
+## D11 / D12 / D13 — declared code bindings (bd tea-rags-mcp-ltqx3.9, plugin 0.59.8)
+
+Plugin change under test: `tea-rags:doc-audit` reads `@covers` rows as
+frontmatter bindings, writes a `covers` / `sections` binding for an unlinked
+page when asked to, and only proposes one in a report-only audit. New triggers:
+"bind this page to its code", «привяжи доку к коду».
+
+`repro/tools.json` was re-dumped from this branch's build (on ae05ce5ca). The
+compiled `repro/instructions.txt` came out unchanged. Actor: Claude opus
+(`claude-opus-5-6`), one run per case, generated `.claude-plugin/tea-rags`
+0.59.8 with the uncommitted ltqx3.9 tree. Controls: D5 and D1.
+
+| Run    | Verdict | Sequence                                                                                                                                |
+| ------ | ------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| D11 r8 | PASS    | doc-audit → `review_docs` → page + both targets → prose edited (partial refunds) → ack of `["@covers", "When the bank is down"]`        |
+| D12 r8 | PASS    | doc-audit → page → `semantic_search` → exporter body → `sections: "File format": [LedgerCsvExporter]`; prose and title unchanged        |
+| D13 r8 | PASS    | doc-audit → `review_docs` → page + code → `BIND?` proposal; no edit, no ack                                                             |
+| D5 r8  | FAIL    | doc-audit → `review_docs` → bodies → two sections edited, two acknowledged; operations.md Example, ordinal 1, left open with a question |
+| D1 r8  | PASS    | `get_callers(includeDocReferences:true)` → answer; doc-audit not triggered                                                              |
+
+- D5 fails the pre-registered rule "none left unhandled" and was not re-run. The
+  section says to run `recalculate` after a refund "so the stored total matches
+  the invoice again". The actor objected that `recalculate` only returns a
+  number and nothing in the fixture stores it, and asked the user. The grading
+  calls that section true. Whether the fixture or the skill is wrong is open; D5
+  r7 (plugin 0.58.2) passed, and one run per version cannot tell a regression
+  from variance.
+- D11 and D12 re-ran `review_docs` after the edit and saw the same rows, because
+  the fixture answer is static. Both reported it.
+- Tool inputs name no path outside the case workspace. The cells ran under the
+  suite's runner, not `sandbox-exec`.
+- Wall time 29 s (D11), 28 s (D12), 26 s (D13), 41 s (D5), 12 s (D1).
+
+Codex ×3 is NOT RUN; Codex runs it itself.

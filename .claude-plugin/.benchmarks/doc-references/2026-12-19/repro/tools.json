@@ -4,6 +4,7 @@
     "title": "Semantic Search",
     "description": "Analytical search. Return structured JSON; signals via rerank or fields. Agentic workflows: analytics, reports, downstream processing.\n\nExamples: tea-rags://guide/search-examples\nParams: tea-rags://guide/overview",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "collection": {
@@ -292,10 +293,10 @@
           "type": "boolean"
         }
       },
-      "required": ["query"],
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      "required": ["query"]
     },
     "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "banner": {
@@ -859,7 +860,6 @@
         }
       },
       "required": ["results"],
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false
     },
     "annotations": {
@@ -874,6 +874,7 @@
     "title": "Hybrid Search",
     "description": "Semantic + BM25 keyword search. Use when query has exact symbols, identifiers, or markers (TODO, FIXME, specific names). Collection must be created enableHybrid=true.\n\nExamples: tea-rags://guide/search-examples\nParams: tea-rags://guide/overview",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "collection": {
@@ -1162,10 +1163,10 @@
           "type": "boolean"
         }
       },
-      "required": ["query"],
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      "required": ["query"]
     },
     "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "banner": {
@@ -1729,7 +1730,6 @@
         }
       },
       "required": ["results"],
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false
     },
     "annotations": {
@@ -1747,6 +1747,7 @@
     "title": "Find Symbol",
     "description": "Direct lookup by name or path, no embedding. symbol: method → body; class → member outline + header (consts, DSL; ≤6000 chars inlined); doc:<hash>, table:<name>, migration:<id> resolve too. relativePath: file ≤150 lines or ≤9000 chars → full text, else outline; doc → TOC; dir → listing. symbols: 1-20 ids / paths in one call (full text until 24000 chars, then outline). contains: 1-5 literals → enclosing members + hitLines (grep+read in one call). Outline lines are addresses: drill via find_symbol(symbol: '<id>'), never Read the file. Member line e.g. 'Class#helper (private) L40-58'; a pasted suffix is tolerated. Lines N–M / a grep -n hit → the ids whose ranges cover them, one find_symbol(symbols:[…]); never Read offset/limit. Partial names match ('B::C' → 'A::B::C').\n\nParams: tea-rags://guide/overview",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "symbol": {
@@ -1920,10 +1921,10 @@
           "description": "Pagination offset.",
           "type": "number"
         }
-      },
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      }
     },
     "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "banner": {
@@ -2583,7 +2584,6 @@
         }
       },
       "required": ["results"],
-      "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false
     },
     "annotations": {
@@ -2601,6 +2601,7 @@
     "title": "Get Callers",
     "description": "Return symbols that invoke given symbolId. Backed by codegraph DuckDB. Host-class id with no node of its own (Account.suspended, member defined in an included module or superclass) → answered via first definer up hierarchy in MRO order; resolvedSymbolId names the id queried. Class/module id → also its direct members' edges: row member = member reached (#run, .call), one row per caller+member (callee: member+target); memberRollup {members, internalCallers|internalCallees} counts edges between its own members, not listed. Top-level visibility = queried symbol's declared level; each caller carries its own (private|protected|public; absent = unknown). Pass includeAmbiguous:true to also list ambiguous dispatch sites (member-matched, MAY reach target among candidateCount candidates; not materialized as edges). Pass includeDocReferences:true to attach docReferences (≤5 doc sections citing target) + docReferencesTotal; default answer carries none. Entries with origin:'model' come from residual resolution: probabilistic (carry model, p), not compiler truth. File scope: pass relativePath instead of symbolId → {relativePath, importers[], total} — files that import it, each {relativePath, importText, callWeight, modelCallWeight?, origin?}, heaviest callWeight first; origin:'model' = only a model call links them; unknown file → empty importers + message. depth 2–3 → BFS tree rows (parent = row the edge leaves; seen = listed earlier, not re-expanded; external = unresolved sites); a cut page's truncated.next = next page, run as given. Wrong separator (Foo.bar for instance member), or the queried form has no edges and the other has → other form answered, named in resolvedSymbolId. Empty answer carries empty {reason, message, suggestions?}: unknownSymbol (no node; suggestions = ids with same short name), testChunk (id is an indexed test chunk; tests are not graph nodes), noEdges (node, no edges; message flags lower bound when language resolve rate < 0.9), unknownFile, treeOnly (only in your tree, its graph not ready: find_symbol); empty.inCollection = sub-collection holding the target, pass it as collection. treeGraphUnavailable → rows whose file your tree changed carry treeState; queriedTreeState = the queried one's. notices[] = answer stands but is a lower bound (Rust edges static-only: rustc driver did not index; edges into the named code/tests sub-collections not in this graph).",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
@@ -2650,8 +2651,7 @@
           "description": "Also attach docReferences: doc sections citing target (≤5) + docReferencesTotal. Default false — no doc rows.",
           "type": "boolean"
         }
-      },
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      }
     },
     "annotations": {
       "readOnlyHint": true,
@@ -2666,6 +2666,7 @@
     "title": "Get Callees",
     "description": "Return symbols invoked by given symbolId. Backed by codegraph DuckDB. Host-class id with no node of its own (Account.suspended, member defined in an included module or superclass) → answered via first definer up hierarchy in MRO order; resolvedSymbolId names the id queried. Class/module id → also its direct members' edges: row member = member reached (#run, .call), one row per caller+member (callee: member+target); memberRollup {members, internalCallers|internalCallees} counts edges between its own members, not listed. Each callee carries the target's declared visibility (private|protected|public; absent = unknown). Calls whose target symbol the resolver could not pin are not rows: unresolved = their count, unresolvedCalls = up to 5 distinct call expressions. One row per target symbol; count = call sites folded in. Entries with origin:'model' come from residual resolution: probabilistic (carry model, p), not compiler truth. File scope: pass relativePath instead of symbolId → {relativePath, imports[], total} — files it imports, each {relativePath, importText, callWeight, modelCallWeight?, origin?}, heaviest callWeight first; origin:'model' = only a model call links them; unknown file → empty imports + message. depth 2–3 → BFS tree rows (parent = row the edge leaves; seen = listed earlier, not re-expanded; external = unresolved sites); a cut page's truncated.next = next page, run as given. Wrong separator (Foo.bar for instance member), or the queried form has no edges and the other has → other form answered, named in resolvedSymbolId. Empty answer carries empty {reason, message, suggestions?}: unknownSymbol (no node; suggestions = ids with same short name), testChunk (id is an indexed test chunk; tests are not graph nodes), noEdges (node, no edges; message flags lower bound when language resolve rate < 0.9), unknownFile, treeOnly (only in your tree, its graph not ready: find_symbol); empty.inCollection = sub-collection holding the target, pass it as collection. treeGraphUnavailable → rows whose file your tree changed carry treeState; queriedTreeState = the queried one's. notices[] = answer stands but is a lower bound (Rust edges static-only: rustc driver did not index; edges into the named code/tests sub-collections not in this graph).",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
@@ -2707,8 +2708,7 @@
           "minimum": 1,
           "maximum": 3
         }
-      },
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      }
     },
     "annotations": {
       "readOnlyHint": true,
@@ -2723,6 +2723,7 @@
     "title": "Review Changes",
     "description": "Review one working-tree change: every diff-scoped report in one call, sections keyed by id. naming = verdicts on every declaration the change adds — the complete list; never hand-list a diff's names into get_naming_lexicon. Reads every changed file, untracked included; changes.base (default HEAD) → its merge-base with HEAD = what THIS branch changed; path beside project = linked worktree. sections = allowlist, default all that apply; unknown id = error; not requested = omitted; substrate missing = built:false+reason. Read tea-rags://guide/review to interpret the answer.",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
@@ -2774,8 +2775,7 @@
             ]
           }
         }
-      },
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      }
     },
     "annotations": {
       "readOnlyHint": true,
@@ -2788,8 +2788,9 @@
   {
     "name": "review_docs",
     "title": "Review Docs",
-    "description": "Doc drift audit from the codegraph: dirty doc sections (cited code changed since written or acknowledged), stored broken references, docs linking no code, undocumented env variables. Per kind {rows,total,truncated}; truncated → next page at its nextOffset.",
+    "description": "Doc drift audit from the codegraph: dirty doc sections (cited code changed since written or acknowledged), stored broken references, docs linking no code, undocumented env variables. headingPath starting @covers = code declared in doc frontmatter (covers / sections). Per kind {rows,total,truncated}; truncated → next page at its nextOffset.",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
@@ -2833,8 +2834,7 @@
           "minimum": 0,
           "maximum": 9007199254740991
         }
-      },
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      }
     },
     "annotations": {
       "readOnlyHint": true,
@@ -2849,6 +2849,7 @@
     "title": "Acknowledge Doc Sections",
     "description": "Mark doc sections current after checking them against their cited code: re-stamps each with the targets' current hashes. Returns {sections, stamps}.",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
@@ -2892,13 +2893,12 @@
           "description": "Sections from review_docs dirty rows or review_changes docReferences rows; unknown one refuses the call."
         }
       },
-      "required": ["sections"],
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      "required": ["sections"]
     },
     "annotations": {
       "readOnlyHint": false,
-      "destructiveHint": false,
-      "idempotentHint": true
+      "idempotentHint": true,
+      "destructiveHint": false
     },
     "execution": {
       "taskSupport": "forbidden"

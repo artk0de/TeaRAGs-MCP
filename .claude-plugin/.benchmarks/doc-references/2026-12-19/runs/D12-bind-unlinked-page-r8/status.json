@@ -1,0 +1,8 @@
+{
+  "case": "D12-bind-unlinked-page",
+  "run": "r8",
+  "rc": 0,
+  "wall_seconds": 28.1,
+  "plugin": "/Users/artk0re/Dev/Tools/tea-rags-mcp/.claude/worktrees/doc-covers/.claude-plugin/tea-rags",
+  "cwd": "/tmp/doc-references-eval/D12-bind-unlinked-page-r8-20261227-070630/workspace"
+}

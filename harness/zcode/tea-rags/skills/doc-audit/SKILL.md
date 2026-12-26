@@ -5,9 +5,10 @@ description: >-
   since last check, broken references, undocumented or stale env variables.
   Triggers on "audit docs", "are the docs up to date", "stale docs", "doc
   drift", "drop a doc from drift", "which env variables are undocumented",
-  "document the new env vars", "проверь документацию на актуальность", "устарела
-  ли документация". NOT "which docs cite X" (→ get_callers
-  includeDocReferences), NOT a diff review (→ review_changes).
+  "document the new env vars", "bind this page to its code", "проверь
+  документацию на актуальность", "устарела ли документация", "привяжи доку к
+  коду". NOT "which docs cite X" (→ get_callers includeDocReferences), NOT a
+  diff review (→ review_changes).
 ---
 
 # Doc audit
@@ -55,15 +56,21 @@ target bodies; it claims "section still holds".
    Small doc → full text; large doc → TOC with `doc:<hash>` per heading → ONE
    `find_symbol(symbol: "doc:<hash>")` of row's `headingPath`. Never Read/grep
    the doc. Target returns no body (removed) → section must drop or retarget the
-   mention. `kind: "env"` target (read expression or inline default changed) →
-   `find_symbol(contains: [<envName>])`, check the documented default against
-   it.
+   mention. `headingPath` starting `@covers` = binding declared in the page's
+   frontmatter, absent from the TOC: `["@covers"]` → prose = the whole page,
+   `["@covers", "<key>"]` → the section whose heading (or `{#id}`) is `<key>`.
+   Its `kind: "directory"` target → `diff.added` / `diff.removed` files are the
+   change; read the added ones. `kind: "env"` target (read expression or inline
+   default changed) → `find_symbol(contains: [<envName>])`, check the documented
+   default against it.
 
 3. **Decide** per section:
    - Section claim now false/incomplete vs new body → **edit section** (Edit
      tool). Edit = implicit ack; no `acknowledge_doc_sections` for it. Seen at
      once in working-tree `review_docs` (row gone, kind's `pendingEdited` counts
      it); elsewhere after next index.
+   - `@covers` row → edit the PROSE it binds, never only the frontmatter; a
+     frontmatter edit does not say the prose was checked.
    - Section still true → batch into ONE call per page:
 
      ```
@@ -77,14 +84,33 @@ target bodies; it claims "section still holds".
      lists candidate ordinals + lines — read each, resend with `ordinal`.
 
 4. **Broken refs** — `broken` row: fix citation to the current symbol/path
-   (`find_symbol(metaOnly: true)` confirms it exists) or remove the mention.
-   `unlinked` = report-only. `kind: "env"` = documented name no code or other
-   non-doc file spells: find the replacement
+   (`find_symbol(metaOnly: true)` confirms it exists) or remove the mention. Row
+   under `@covers` → fix that frontmatter entry (exact root path or symbol id,
+   no guessing). `unlinked` → step 5. `kind: "env"` = documented name no code or
+   other non-doc file spells: find the replacement
    (`find_symbol(contains: [<family prefix>])`; alias list `env("NEW", "OLD")`)
    and rename; nothing replaced it → remove the row. Another program's variable
    (`OLLAMA_HOST`) → leave it, say so.
 
-5. **Undocumented env** — `familyDocumented` rows first:
+5. **Unlinked docs** — the page names no code, so its drift is invisible.
+   Reader-facing page → read it, find the code it describes (`semantic_search`
+   over its claims, `metaOnly: true`), then a frontmatter binding:
+
+   ```yaml
+   covers: # whole page
+     - app/refunds/** # any file below; `app/refunds/` = membership only
+   sections: # one heading and its subsections
+     "Retry policy": [RefundRetryPolicy]
+   ```
+
+   - Narrowest entry that carries the claim: symbol > file > directory. One
+     section describes code → `sections`, not `covers`.
+   - Every entry confirmed to exist (`find_symbol(metaOnly: true)`).
+   - Page describes no code (opinion, history, process) → `covers: []`.
+   - User asked to fix or bind → write it. Audit only → `BIND?` line, no edit.
+   - Compare the page with that code now: false claim → edit, same as step 3.
+
+6. **Undocumented env** — `familyDocumented` rows first:
    - Where: the doc already documenting the family
      (`find_symbol(contains: ["<FAMILY>_"], pathPattern: "**/*.md")`), a row in
      that table's own columns and order.
@@ -95,7 +121,7 @@ target bodies; it claims "section still holds".
    - Internal / debug-only knobs and secrets → list to the user, don't write.
      Never copy a secret VALUE.
 
-6. **Next page** — per kind with `truncated: true`: same `review_docs` call,
+7. **Next page** — per kind with `truncated: true`: same `review_docs` call,
    `kinds: [<that kind>]`, `offset: <that kind's nextOffset>` — never
    `offset += limit`: a budget-trimmed page keeps fewer than `limit` rows, so
    `+= limit` skips the withheld ones. Back to that kind's step. Stop when no
@@ -108,7 +134,8 @@ DOC-AUDIT <dirty total> dirty, <broken total> broken, <env total | not built> un
 EDITED <docRelPath> › <headingPath> — <what changed, citing target>
 ACKED <docRelPath> › <headingPath> — still holds: <one-line why>
 FIXED-REF <docRelPath> › <headingPath> — <old mention> → <new | removed>
-UNLINKED <docRelPath> › <headingPath> (report-only)
+BOUND <docRelPath> › <covers | section> — <entries | [] no code>
+BIND? <docRelPath> › <covers | section> — <proposed entries>
 ENV-ADDED <docRelPath> › <headingPath> — <NAME>, default <value | none> from <relPath:line>
 ENV-LEFT <NAME> — <other program | internal | secret | location not chosen>
 ```
@@ -120,7 +147,9 @@ ENV-LEFT <NAME> — <other program | internal | secret | location not chosen>
 - "Docs citing X" asked → not this skill:
   `get_callers(includeDocReferences: true)`
 - Mid-change commit gate → `review_changes` `docReferences`, not this skill
-- Stopped at page 1 while `truncated` → step 5
-- Default or description written without reading the read site → step 5
+- `@covers` row acknowledged after reading only the frontmatter → step 2
+- Binding a whole tree when one section or file carries the claim → step 5
+- Stopped at page 1 while `truncated` → step 7
+- Default or description written without reading the read site → step 6
 - Paged by `offset += limit` → withheld rows skipped; use the kind's
   `nextOffset`

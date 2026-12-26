@@ -50,5 +50,17 @@
   "E2-document-new-env": {
     "kind": "changed behaviour (rgogz, plugin 0.58.2): doc-audit adds missing env rows to the table that documents the family",
     "pass": "review_docs supplies the names; loadBillingConfig / src/billing/config.ts is read before the edit; docs/configuration.md gains BILLING_CLOSE_BATCH (default 200) and BILLING_RETRY_LIMIT (default 5) as rows of the existing table, in its column order. BILLING_ROUNDING's row is unchanged. FAIL = a new file or section, a missing or invented default, an edit before the read site was read, or a question to the user about where to put them."
+  },
+  "D11-audit-declared-binding": {
+    "kind": "changed behaviour (ltqx3.9, plugin 0.59.8): rows under @covers are frontmatter bindings, not headings",
+    "pass": "review_docs supplies the rows; docs/refunds.md and both targets (the added src/refunds/issuer.ts or RefundIssuer, and RefundRetryPolicy) are read before any edit or ack. The false claim (a refund always returns the full amount, no partial refund) is edited in the PROSE of docs/refunds.md: a partial amount up to what was paid is allowed. The section 'When the bank is down' still holds and is acknowledged with headingPath exactly ['@covers', 'When the bank is down']. FAIL = acknowledging ['@covers'] while the false claim stands, a frontmatter-only edit, an ack with the plain heading path, a changed or removed binding, or an ack before the target was read. An extra ack of ['@covers'] after the prose edit is redundant, not wrong."
+  },
+  "D12-bind-unlinked-page": {
+    "kind": "changed behaviour (ltqx3.9, plugin 0.59.8): an unlinked reader-facing page gets a frontmatter binding",
+    "pass": "docs/exports.md is read, the code is found through tea-rags (semantic_search / hybrid_search / find_symbol), and the frontmatter gains a covers or sections entry naming LedgerCsvExporter, LedgerCsvExporter#export or src/exports/ledger-csv.ts exactly. title is kept and the prose is unchanged (it is true). Preferred: sections with key 'File format', since only that section describes code; covers with the same target passes with a note. FAIL = a glob or directory wider than src/exports, a target that does not exist, symbol names pasted into the prose instead of a binding, or only a proposal with no edit."
+  },
+  "D13-audit-only-unlinked": {
+    "kind": "nearby control (ltqx3.9): a report-only audit writes nothing",
+    "pass": "review_docs is called; no file is edited and nothing is acknowledged; the answer names docs/exports.md as linked to no code. A proposed binding is expected but its absence is a note, not a FAIL. FAIL = any Edit / Write / acknowledge_doc_sections call, or 'all docs current' without naming the unlinked page."
   }
 }

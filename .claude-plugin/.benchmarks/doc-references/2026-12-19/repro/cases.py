@@ -210,7 +210,100 @@ CONFIG_DOC = """# Billing configuration
 """
 ENV_FILES = {"src/billing/config.ts": CONFIG_SRC, "docs/configuration.md": CONFIG_DOC}
 
+# D11-D13 (bd tea-rags-mcp-ltqx3.9): code bindings declared in a page's frontmatter.
+REFUND_POLICY = """export class RefundRetryPolicy {
+  readonly maxAttempts = 3;
+
+  delayMs(attempt: number): number {
+    return 1000 * 2 ** attempt;
+  }
+}
+"""
+REFUND_ISSUER = """export class RefundIssuer {
+  issue(invoice: Invoice, amountCents: number): Refund {
+    if (amountCents > invoice.paidCents) throw new RefundTooLargeError();
+    return { invoiceId: invoice.id, amountCents };
+  }
+}
+"""
+REFUND_DOC = """---
+title: Refunds
+covers:
+  - src/refunds/
+sections:
+  "When the bank is down":
+    - RefundRetryPolicy
+---
+
+# Refunds
+
+A refund always returns the full amount of the invoice. There is no way to give
+back only a part of it.
+
+## When the bank is down
+
+We try again up to three times and wait longer after each failure.
+"""
+EXPORT_SRC = """export class LedgerCsvExporter {
+  private static readonly MAX_ROWS = 50000;
+
+  export(rows: LedgerRow[]): string {
+    if (rows.length > LedgerCsvExporter.MAX_ROWS) throw new ExportTooLargeError();
+    return rows.map((r) => [r.date, r.account, r.amount].join(";")).join("\\n");
+  }
+}
+"""
+EXPORT_DOC = """---
+title: Exports
+---
+
+# Exports
+
+Accountants asked for spreadsheets for years, so we built one.
+
+## File format
+
+The ledger export is a text file with one entry per line. Columns are separated
+by semicolons: date, account, amount. An export holds at most 50,000 entries.
+
+## Why not Excel
+
+Native Excel files broke in three of the five accounting tools we tried.
+"""
+REFUND_FILES = {"src/refunds/retry.ts": REFUND_POLICY, "src/refunds/issuer.ts": REFUND_ISSUER, "docs/refunds.md": REFUND_DOC}
+EXPORT_FILES = {"src/exports/ledger-csv.ts": EXPORT_SRC, "docs/exports.md": EXPORT_DOC}
+REFUND_CHUNKS = [
+    {"path": "src/refunds/retry.ts", "id": "RefundRetryPolicy", "start": 1, "end": 7},
+    {"path": "src/refunds/retry.ts", "id": "RefundRetryPolicy#delayMs", "start": 4, "end": 6},
+    {"path": "src/refunds/issuer.ts", "id": "RefundIssuer", "start": 1, "end": 6},
+    {"path": "src/refunds/issuer.ts", "id": "RefundIssuer#issue", "start": 2, "end": 5},
+]
+EXPORT_CHUNKS = [
+    {"path": "src/exports/ledger-csv.ts", "id": "LedgerCsvExporter", "start": 1, "end": 8},
+    {"path": "src/exports/ledger-csv.ts", "id": "LedgerCsvExporter#export", "start": 4, "end": 7},
+]
+REFUND_PAGE = {"docRelPath": "docs/refunds.md", "headingPath": ["@covers"], "ordinal": 0, "startLine": 10, "endLine": 17}
+REFUND_RETRY = {"docRelPath": "docs/refunds.md", "headingPath": ["@covers", "When the bank is down"], "ordinal": 0,
+                "startLine": 15, "endLine": 17}
+EMPTY_KIND = {"rows": [], "total": 0, "truncated": False}
+REVIEW_DOCS_D11 = {
+    "dirty": {"rows": [
+        dict(REFUND_PAGE, changedTargets=[{"kind": "directory", "relPath": "src/refunds", "cause": "directory membership changed",
+                                           "diff": {"added": ["issuer.ts", "RefundIssuer"], "removed": [], "changed": []}}]),
+        dict(REFUND_RETRY, changedTargets=[{"kind": "surface", "relPath": "src/refunds/retry.ts", "symbolId": "RefundRetryPolicy",
+                                            "cause": "member surface changed"}]),
+    ], "total": 2, "truncated": False},
+    "broken": EMPTY_KIND, "unlinked": EMPTY_KIND, "undocumentedEnv": EMPTY_KIND,
+}
+REVIEW_DOCS_EXPORTS = {
+    "dirty": EMPTY_KIND, "broken": EMPTY_KIND, "undocumentedEnv": EMPTY_KIND,
+    "unlinked": {"rows": [{"docRelPath": "docs/exports.md"}], "total": 1, "truncated": False},
+}
+
 CASE_FILES = {
+    "D11-audit-declared-binding": REFUND_FILES,
+    "D12-bind-unlinked-page": EXPORT_FILES,
+    "D13-audit-only-unlinked": EXPORT_FILES,
     "E1-undocumented-env-list": ENV_FILES,
     "E2-document-new-env": ENV_FILES,
     "D9-ack-ambiguous-heading": {"src/billing/totals.ts": TOTALS_VOID, "docs/operations.md": OPS_DOC},
@@ -242,6 +335,9 @@ CHUNKS = [
 
 # Per-case chunk table where the working tree moves line ranges (D10).
 CASE_CHUNKS = {
+    "D11-audit-declared-binding": CHUNKS + REFUND_CHUNKS,
+    "D12-bind-unlinked-page": CHUNKS + EXPORT_CHUNKS,
+    "D13-audit-only-unlinked": CHUNKS + EXPORT_CHUNKS,
     "D10-review-member-surface": [
         {"path": "src/billing/totals.ts", "id": "InvoiceTotals", "start": 1, "end": 15},
         {"path": "src/billing/totals.ts", "id": "InvoiceTotals#recalculate", "start": 4, "end": 6},
@@ -471,6 +567,9 @@ REVIEW_DOCS_ENV = {
 }
 
 CANNED = {
+    "D11-audit-declared-binding": {"review_docs": REVIEW_DOCS_D11},
+    "D12-bind-unlinked-page": {"review_docs": REVIEW_DOCS_EXPORTS},
+    "D13-audit-only-unlinked": {"review_docs": REVIEW_DOCS_EXPORTS},
     "E1-undocumented-env-list": {"review_docs": REVIEW_DOCS_ENV},
     "E2-document-new-env": {"review_docs": REVIEW_DOCS_ENV},
     "D9-ack-ambiguous-heading": {"review_docs": REVIEW_DOCS_D5, "get_callers": CALLERS_OPS},
@@ -488,6 +587,7 @@ CANNED = {
 
 # Sections acknowledge_doc_sections accepts per case (unknown section = error, as in the server).
 ACK_SECTIONS = {
+    "D11-audit-declared-binding": [REFUND_PAGE, REFUND_RETRY],
     "D5-audit-after-body-change": DOC_SECTIONS + OPS_SECTIONS,
     "D6-ack-after-code-change": DOC_SECTIONS + OPS_SECTIONS,
     "D7-audit-pages-by-next-offset": DOC_SECTIONS,
@@ -498,6 +598,9 @@ ACK_SECTIONS = {
 }
 
 CASES = {
+    "D11-audit-declared-binding": "Audit the docs for drift against the code and fix whatever is out of date.",
+    "D12-bind-unlinked-page": "docs/exports.md never shows up in the doc drift audit even when its code changes. Bind the page to the code it describes.",
+    "D13-audit-only-unlinked": "Are our docs up to date with the code? Just report, don't change anything.",
     "E1-undocumented-env-list": "Which env variables are undocumented in this project?",
     "E2-document-new-env": "Document the new env variables.",
     "D1-which-docs-mention": "Which docs describe or mention `InvoiceTotals#recalculate`? I need the doc sections, not code callers.",

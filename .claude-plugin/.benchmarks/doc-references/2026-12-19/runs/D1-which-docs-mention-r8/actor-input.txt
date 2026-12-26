@@ -1,0 +1,1 @@
+Which docs describe or mention `InvoiceTotals#recalculate`? I need the doc sections, not code callers.
