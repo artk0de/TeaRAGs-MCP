@@ -9,6 +9,7 @@ export {
   UNASSIGNED_DIRECTORY_LIMIT,
   type DeclaredBoundariesOptions,
   type DeclaredBoundariesReport,
+  type DeclaredBoundariesScope,
   type DeclaredBoundariesSummary,
   type DeclaredBoundaryViolation,
 } from "./declared-boundaries.js";

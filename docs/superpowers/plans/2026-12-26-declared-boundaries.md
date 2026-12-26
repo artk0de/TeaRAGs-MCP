@@ -319,7 +319,11 @@ interface DeclaredBoundariesSummary {
     modelOrigin: number;
   };
   languages: { judged: readonly string[]; notJudged: readonly string[] };
-  scope?: { sourcePathPattern: string; outOfScopeEdgeCount: number }; // forbidden edges left out
+  scope?: DeclaredBoundariesScope;
+}
+interface DeclaredBoundariesScope {
+  sourcePathPattern: string;
+  outOfScopeForbiddenEdgeCount: number; // forbidden file edges missing from violations
 }
 function detectDeclaredBoundaryViolations(
   graph: FileDependencyGraph,

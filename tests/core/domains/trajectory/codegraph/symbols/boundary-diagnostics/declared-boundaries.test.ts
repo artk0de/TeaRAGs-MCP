@@ -348,7 +348,7 @@ describe("detectDeclaredBoundaryViolations", () => {
     expect(scoped.summary).toEqual({
       ...whole.summary,
       violationCount: 1,
-      scope: { sourcePathPattern: "ui/**", outOfScopeEdgeCount: 1 },
+      scope: { sourcePathPattern: "ui/**", outOfScopeForbiddenEdgeCount: 1 },
     });
     expect(scoped.summary.staleExceptions.map(({ reason }) => reason)).toEqual(["stale"]);
     expect(scoped.summary.unusedPermissions).toEqual([
@@ -377,13 +377,13 @@ describe("detectDeclaredBoundaryViolations", () => {
       });
 
       expect(violations).toEqual([]);
-      expect(summary.scope).toEqual({ sourcePathPattern: "contracts/**", outOfScopeEdgeCount: 3 });
+      expect(summary.scope).toEqual({ sourcePathPattern: "contracts/**", outOfScopeForbiddenEdgeCount: 3 });
     });
 
     it("reports the scope with nothing left out, and no scope without a pattern", () => {
       const all = detectDeclaredBoundaryViolations(graph, policy, { sourcePathPattern: "**" });
 
-      expect(all.summary.scope).toEqual({ sourcePathPattern: "**", outOfScopeEdgeCount: 0 });
+      expect(all.summary.scope).toEqual({ sourcePathPattern: "**", outOfScopeForbiddenEdgeCount: 0 });
       expect(detectDeclaredBoundaryViolations(graph, policy).summary).not.toHaveProperty("scope");
     });
   });

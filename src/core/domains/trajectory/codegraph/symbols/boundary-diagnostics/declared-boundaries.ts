@@ -11,7 +11,6 @@ import { compileBoundaryPolicy } from "../../../../../primitives/boundaries/inde
 import { tarjanScc } from "../../../../../primitives/graph/index.js";
 import { compilePathPatternMatcher } from "../../../../../primitives/paths/index.js";
 import { compareCodePoints } from "./layer-graph.js";
-import type { StableDependenciesScope } from "./types.js";
 
 /** How many directories `DeclaredBoundariesSummary.unassigned` lists. */
 export const UNASSIGNED_DIRECTORY_LIMIT = 10;
@@ -31,6 +30,15 @@ export interface DeclaredBoundaryViolation {
    * `typeOnly` included: a consumer that answers publicly strips the flag.
    */
   fileEdges: readonly FileDependencyEdge[];
+}
+
+export interface DeclaredBoundariesScope {
+  sourcePathPattern: string;
+  /**
+   * Forbidden file edges whose source is outside the pattern, which are therefore
+   * missing from `violations`. Allowed, excepted and unjudged edges are not counted.
+   */
+  outOfScopeForbiddenEdgeCount: number;
 }
 
 /**
@@ -73,11 +81,8 @@ export interface DeclaredBoundariesSummary {
    * rule set judges any of them is in neither.
    */
   languages: { judged: readonly string[]; notJudged: readonly string[] };
-  /**
-   * Present when `sourcePathPattern` scoped the run. `outOfScopeEdgeCount` is the
-   * forbidden file edges left out of `violations`.
-   */
-  scope?: StableDependenciesScope;
+  /** Present when `sourcePathPattern` scoped the run. */
+  scope?: DeclaredBoundariesScope;
 }
 
 export interface DeclaredBoundariesOptions {
@@ -113,9 +118,9 @@ export function detectDeclaredBoundaryViolations(
 ): DeclaredBoundariesReport {
   const { judge } = compileBoundaryPolicy(policy);
   const inScope = compilePathPatternMatcher(options.sourcePathPattern);
-  const scope: StableDependenciesScope | undefined =
+  const scope: DeclaredBoundariesScope | undefined =
     inScope && options.sourcePathPattern
-      ? { sourcePathPattern: options.sourcePathPattern, outOfScopeEdgeCount: 0 }
+      ? { sourcePathPattern: options.sourcePathPattern, outOfScopeForbiddenEdgeCount: 0 }
       : undefined;
   const languageByFile = new Map(graph.files.map(({ relPath, language }) => [relPath, language]));
   const usages = policy.ruleSets.map(trackRuleSetUsage);
@@ -157,7 +162,7 @@ export function detectDeclaredBoundaryViolations(
     if (verdict.kind === "excepted") {
       exceptedEdges.push({ edge, reason: verdict.exception.reason });
     } else if (verdict.kind === "forbidden") {
-      if (scope && inScope && !inScope(edge.source)) scope.outOfScopeEdgeCount++;
+      if (scope && inScope && !inScope(edge.source)) scope.outOfScopeForbiddenEdgeCount++;
       else addForbiddenEdge(forbiddenEdges, verdict, fileEdge);
     } else if (verdict.kind === "allowedTypeOnly") {
       throw new Error(`Boundary policy left ${edge.source} -> ${edge.target} undecided though its kind is known`);
