@@ -18,6 +18,8 @@
 
 import picomatch from "picomatch";
 
+const GLOB_OPTIONS = { dot: true } as const;
+
 /** True iff a project-relative path is selected by the compiled `pathPattern`. */
 export type PathPatternMatcher = (relativePath: string) => boolean;
 
@@ -41,7 +43,12 @@ export function compilePathPatternMatcher(pathPattern: string | undefined): Path
  * collection route matcher so scopes and `pathPattern` never disagree on a glob.
  */
 export function compileGlobMatcher(glob: string): PathPatternMatcher {
-  return picomatch(unwrapSingleAlternativeBraces(glob), { dot: true });
+  return picomatch(unwrapSingleAlternativeBraces(glob), GLOB_OPTIONS);
+}
+
+/** {@link compileGlobMatcher}'s glob as a RegExp, for consumers that must run without picomatch. */
+export function compileGlobRegExp(glob: string): RegExp {
+  return picomatch.makeRe(unwrapSingleAlternativeBraces(glob), GLOB_OPTIONS);
 }
 
 /** Glob metacharacters that end a pathPattern's literal prefix. */
