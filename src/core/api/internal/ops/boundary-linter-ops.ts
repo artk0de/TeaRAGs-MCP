@@ -167,20 +167,30 @@ export class BoundaryLinterOps {
     return checks;
   }
 
-  /** The generated files whose bytes differ from what `policy` renders, missing ones included. Runs no project code. */
-  async staleGeneratedFiles(
-    root: string,
-    policy: BoundaryPolicy,
-  ): Promise<readonly { linterId: string; relPaths: readonly string[] }[]> {
+  /**
+   * The generated files whose bytes differ from what `policy` renders. A file
+   * that is not there is one of them, and is named in `missingRelPaths` too.
+   * Runs no project code.
+   */
+  async staleGeneratedFiles(root: string, policy: BoundaryPolicy): Promise<readonly StaleBoundaryLinterFiles[]> {
     return (await this.loadLinters())
       .detected(root)
       .filter(({ detection }) => detection.state === "supported")
-      .map(({ adapter }) => ({
-        linterId: adapter.id,
-        relPaths: staleFilesOf(root, renderFor(adapter, root, policy)).map(({ relPath }) => relPath),
-      }))
+      .map(({ adapter }) => {
+        const relPaths = staleFilesOf(root, renderFor(adapter, root, policy)).map(({ relPath }) => relPath);
+        const missingRelPaths = relPaths.filter((relPath) => readBytes(resolve(root, relPath)) === undefined);
+        return { linterId: adapter.id, relPaths, ...(missingRelPaths.length > 0 ? { missingRelPaths } : {}) };
+      })
       .filter(({ relPaths }) => relPaths.length > 0);
   }
+}
+
+/** One linter's generated files that do not match the declaration. */
+export interface StaleBoundaryLinterFiles {
+  linterId: string;
+  relPaths: readonly string[];
+  /** Those of `relPaths` that do not exist; absent when all do. */
+  missingRelPaths?: readonly string[];
 }
 
 function remedyFor(state: "stale" | "notWired" | "overridden", wiringHint: () => string): string {

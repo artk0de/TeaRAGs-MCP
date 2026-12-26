@@ -50,6 +50,7 @@ import {
   type TreeFileTextLookup,
 } from "./architecture-facts.js";
 import { readOnce } from "./architecture-report-ops.js";
+import type { StaleBoundaryLinterFiles } from "./boundary-linter-ops.js";
 import { narrowDiffScope, readDiffScope, readTreeLag, type DiffScopeRead } from "./diff-scope-reader.js";
 import {
   docLinkTargetAdmission,
@@ -219,10 +220,13 @@ export interface ReviewChangesOpsDeps {
   readBoundaryPolicy?: BoundaryPolicyLookup;
   /**
    * The generated linter files under a tree root whose bytes differ from what
-   * the policy renders. It must run no project code: a review never executes a
-   * linter or its config. Absent → no generated file is checked.
+   * the policy renders, per linter. It must run no project code: a review never
+   * executes a linter or its config. Absent → no generated file is checked.
    */
-  staleGeneratedFiles?: (root: string, policy: BoundaryPolicy) => Promise<readonly string[]>;
+  staleGeneratedFiles?: (
+    root: string,
+    policy: BoundaryPolicy,
+  ) => Promise<readonly Pick<StaleBoundaryLinterFiles, "relPaths" | "missingRelPaths">[]>;
   /** One recipes collection's points by scroll, for the `recipeTriggers` section. Absent → it is not built. */
   readRecipes?: (collectionName: string) => Promise<readonly IndexedRecipe[]>;
 }
@@ -556,10 +560,8 @@ export class ReviewChangesOps {
               readDeclaredBoundaries: async () => {
                 const read = readBoundaryPolicy(workTree);
                 const isChecked = read.state === "declared" && (owned?.checksGeneratedFiles ?? true);
-                return {
-                  read,
-                  staleGeneratedFiles: isChecked ? ((await staleGeneratedFiles?.(workTree, read.policy)) ?? []) : [],
-                };
+                const stale = isChecked ? ((await staleGeneratedFiles?.(workTree, read.policy)) ?? []) : [];
+                return { read, staleGeneratedFiles: staleLinterFilesOfChange(stale, scope.touchedFiles) };
               },
             }),
         recipeCollections,
@@ -717,5 +719,19 @@ function filesInOtherCollectionsNotice(
   return (
     `${count} changed file(s) belong to other collections (${names}) and were not judged against ${addressed} — ` +
     "see filesInOtherCollections; review them with that collection, or omit collection to review the whole project"
+  );
+}
+
+/**
+ * The stale generated files a review lists. One that is out of date is listed
+ * whoever left it so; one that is missing only when this change deleted it — a
+ * project that never rendered it would otherwise read so in every review.
+ */
+function staleLinterFilesOfChange(
+  staleByLinter: readonly Pick<StaleBoundaryLinterFiles, "relPaths" | "missingRelPaths">[],
+  touchedFiles: ReadonlySet<string>,
+): string[] {
+  return staleByLinter.flatMap(({ relPaths, missingRelPaths = [] }) =>
+    relPaths.filter((relPath) => !missingRelPaths.includes(relPath) || touchedFiles.has(relPath)),
   );
 }

@@ -2698,8 +2698,7 @@ function createExploreSection(deps: {
           // The reviewed tree's own boundaries.yml, the same read the report judges by (bd tea-rags-mcp-r8hme.55).
           readBoundaryPolicy,
           // ...and the generated linter files that no longer match it: a byte comparison that never runs the linter.
-          staleGeneratedFiles: async (root, policy) =>
-            (await new BoundaryLinterOps().staleGeneratedFiles(root, policy)).flatMap(({ relPaths }) => relPaths),
+          staleGeneratedFiles: async (root, policy) => new BoundaryLinterOps().staleGeneratedFiles(root, policy),
         })
       : undefined;
   const reviewFacade = reviewChangesOps

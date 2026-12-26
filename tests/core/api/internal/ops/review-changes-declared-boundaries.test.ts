@@ -150,7 +150,7 @@ describe("ReviewChangesOps — declared boundaries", () => {
   });
 
   it("answers byte for byte as before when nothing is declared", async () => {
-    const staleGeneratedFiles = vi.fn(async () => [GENERATED]);
+    const staleGeneratedFiles = vi.fn(async () => [{ relPaths: [GENERATED] }]);
 
     const unwired = await review({});
     const absent = await review({ readBoundaryPolicy: () => ({ state: "absent" }), staleGeneratedFiles });
@@ -174,7 +174,7 @@ describe("ReviewChangesOps — declared boundaries", () => {
   });
 
   it("lists a generated linter file that fell behind the declaration", async () => {
-    const staleGeneratedFiles = vi.fn(async () => [GENERATED]);
+    const staleGeneratedFiles = vi.fn(async () => [{ relPaths: [GENERATED] }]);
 
     const { findings, rows } = await review({ readBoundaryPolicy: declared, staleGeneratedFiles });
 
@@ -185,11 +185,34 @@ describe("ReviewChangesOps — declared boundaries", () => {
     expect(staleGeneratedFiles).toHaveBeenCalledWith(repo, TYPE_ONLY_POLICY);
   });
 
+  describe("a generated linter file the tree does not have", () => {
+    const missing = async () => [{ relPaths: [GENERATED], missingRelPaths: [GENERATED] }];
+    const git = (...args: string[]) =>
+      execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: repo });
+
+    it("is not listed when the project never rendered it", async () => {
+      const { findings } = await review({ readBoundaryPolicy: declared, staleGeneratedFiles: missing });
+
+      expect(findings.map(({ subject }) => subject)).not.toContain(GENERATED);
+    });
+
+    it("is listed when the change deleted it", async () => {
+      write(GENERATED, "export default [];\n");
+      git("add", GENERATED);
+      git("commit", "-q", "-m", "render the linter file");
+      rmSync(join(repo, GENERATED));
+
+      const { findings } = await review({ readBoundaryPolicy: declared, staleGeneratedFiles: missing });
+
+      expect(findings.map(({ subject }) => subject)).toContain(GENERATED);
+    });
+  });
+
   it("lists a stale generated file once, however many collections own the changed files", async () => {
     write("packages/kid/kid.ts", "export const kid = 2;\n");
 
     const { result, findings } = await review(
-      { readBoundaryPolicy: declared, staleGeneratedFiles: async () => [GENERATED] },
+      { readBoundaryPolicy: declared, staleGeneratedFiles: async () => [{ relPaths: [GENERATED] }] },
       { withChild: true },
     );
 
