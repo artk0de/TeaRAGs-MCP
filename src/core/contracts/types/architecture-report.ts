@@ -1988,7 +1988,7 @@ export type DeclaredBoundariesReportSummary =
       };
       /** Edges without import evidence, per source language; `modelOrigin` = residual-model edges. */
       notJudged: { withoutImportText: Record<string, number>; modelOrigin: number };
-      /** `notJudged` = languages none of whose edges carries import evidence. */
+      /** `notJudged` = languages with a layer-owned file and no edge out of its files carrying import evidence, edgeless included. */
       languages: { judged: string[]; notJudged: string[] };
     };
 

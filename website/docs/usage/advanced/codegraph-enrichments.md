@@ -405,8 +405,10 @@ when the index was built at another commit than the tree's `HEAD`, `notices`
   reports.
 - **`architecture`** — the edges the change adds, judged by the boundary
   detectors: `stableDependencies`, `leakingAbstraction`, `cycles`,
-  `mainSequence` (delta), `silentCoupling`, `facadeContract` and
-  `splitCandidates`. `facadeContract` flags a change to a module's facade that
+  `mainSequence` (delta), `silentCoupling`, `facadeContract`, `splitCandidates`,
+  `layeringBackEdge`, `hubLike` and, when layers are
+  [declared](./boundaries.md), `declaredBoundaries`.
+  `facadeContract` flags a change to a module's facade that
   stops re-exporting names consumers outside the module still import, judged
   against the facade's indexed re-export surface. `splitCandidates` flags a
   change that spans two co-change clusters of one split candidate, or touches

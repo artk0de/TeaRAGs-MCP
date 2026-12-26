@@ -1,0 +1,7 @@
+export interface Order {
+  lines: number[];
+}
+
+export function orderTotal(order: Order): number {
+  return order.lines.reduce((sum, line) => sum + line, 0);
+}

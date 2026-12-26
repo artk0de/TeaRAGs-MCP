@@ -422,8 +422,8 @@ export interface ArchitecturePlannedEdgeVerdict {
   exclusionsUnchecked?: ("constantReference" | "uncalled" | "frameworkRouted")[];
   /**
    * Present when the project declares boundaries — also beside `UNJUDGED`.
-   * Missing although they are declared when the collection's root is unknown:
-   * the yml cannot be read then.
+   * Missing although they are declared when the collection's root is unknown (the
+   * yml cannot be read then) or codegraph is switched off server-wide.
    */
   boundary?: ArchitecturePlannedEdgeBoundary;
 }

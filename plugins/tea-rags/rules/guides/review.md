@@ -62,6 +62,12 @@ layeringBackEdge (added edge from lower inferred level up; evidence levels +
 past get_architecture_report's hub cuts; Ca/Ce before+after; Ce excludes
 foundation edges).
 
+declaredBoundaries (owner's `.tea-rags/boundaries.yml`): `forbiddenEdge` = an
+import the diff makes break a declared layer rule; `staleLinterFile` = a
+generated linter file is out of date or the diff deleted it. Never edit the yml
+or add an exception without the owner's consent
+(`repair/declaredBoundaries.md`).
+
 - Finding = endpoints (typed by kind, get_architecture_report's endpoint
   fields), structured evidence, subject (endpoints as text), detail, optional
   `remedy` (dry-run-verified edge fix: retargetImport [+addExport] |

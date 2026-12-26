@@ -263,8 +263,8 @@ const GetArchitectureReportInputShape = {
     .min(1)
     .optional()
     .describe(
-      "Directory root judged AS ITS OWN SYSTEM: induced sub-graph, every metric recomputed inside; " +
-        "response.domain carries border edges with whole-graph levels.",
+      "Directory judged AS ITS OWN SYSTEM: induced sub-graph, metrics recomputed inside " +
+        "(declaredBoundaries: whole graph); response.domain = border edges, whole-graph levels.",
     ),
   norms: z
     .boolean()
@@ -646,7 +646,8 @@ const CODEGRAPH_TOOLS: readonly CodegraphToolDef[] = [
     // tea-rags://guide/architecture (bd tea-rags-mcp-0y5oj); this keeps the call contract.
     description:
       "Architecture diagnostics: is code laid out correctly (NOT is it risky to touch — use risk-assessment). " +
-      "Typed violations per detector, one table each, tiered then costliest-first; evidence cut to evidenceLimit, " +
+      "Typed violations per detector, boundaries.yml breaches included, one table each, " +
+      "tiered then costliest-first; evidence cut to evidenceLimit, " +
       "drillDown = ready follow-up call. Modes, one per call: report (default; options layerMap, norms, " +
       "domain = judge a directory AS ITS OWN SYSTEM) | knotOf | plannedEdges = judge edges before writing | " +
       "restructure = what-if delta | restructurePlan = ordered plan. Page via reportId + limit/offset. " +
