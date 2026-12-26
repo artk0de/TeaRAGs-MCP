@@ -85,8 +85,21 @@ export interface TermAlternative {
    * draft qualifier the modifier is most similar to (`calculated` →
    * `predefined`). Absent on a spelling variant and a head found by meaning
    * (both replace the head), and on any alternative judged without embeddings.
+   * On a declared alternative: the words of the draft the owner rejected.
    */
   replaces?: string;
+  /**
+   * `declared`: the owner's term for a phrase `.tea-rags/terms.yml` rejects at
+   * the draft's path (bd tea-rags-mcp-in1yu.2) — `heads` and `domains` are then
+   * empty and `lift` 0, nothing was mined. Absent: mined from the project's code.
+   */
+  source?: "declared";
+}
+
+/** A term the project's owner declared, as naming hands it over: whether a name fits `means` is the reader's call. */
+export interface DeclaredTermMeaning {
+  term: string;
+  means: string;
 }
 
 /** How a type role was established. */

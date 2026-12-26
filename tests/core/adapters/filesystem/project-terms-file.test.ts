@@ -90,6 +90,13 @@ describe("parseProjectTerms", () => {
     expect(verdict.reason).toMatch(reason);
   });
 
+  it("says that words are Latin letters and digits when a phrase has none", () => {
+    expect(refusal(technical("{ term: сигналы, means: b }"))).toEqual({
+      field: "technical[0].term",
+      reason: "must be 1 to 4 words of Latin letters and digits",
+    });
+  });
+
   it.each([
     ["two terms", technical("{ term: signal, means: b }", "{ term: Signals, means: c }"), "technical[1].term"],
     [

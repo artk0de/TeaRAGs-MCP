@@ -37,7 +37,9 @@ function requireText(refuse: Refuse, field: string, value: unknown): string {
 function requirePhrase(refuse: Refuse, field: string, value: unknown): string {
   const phrase = requireText(refuse, field, value);
   const { length } = splitTextWords(phrase);
-  if (length === 0 || length > MAX_PHRASE_WORDS) return refuse(field, `must be 1 to ${MAX_PHRASE_WORDS} words`);
+  if (length === 0 || length > MAX_PHRASE_WORDS) {
+    return refuse(field, `must be 1 to ${MAX_PHRASE_WORDS} words of Latin letters and digits`);
+  }
   return phrase;
 }
 
