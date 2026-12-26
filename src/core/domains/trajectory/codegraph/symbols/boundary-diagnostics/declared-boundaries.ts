@@ -79,9 +79,10 @@ export interface DeclaredBoundariesSummary {
     modelOrigin: number;
   };
   /**
-   * `judged`: languages with a judged edge. `notJudged`: languages none of whose
-   * edges carries import evidence. A language whose edges have evidence but no
-   * rule set judges any of them is in neither.
+   * `judged`: languages with a judged edge. `notJudged`: languages with a file a
+   * layer owns and no edge carrying import evidence, having no edges at all
+   * included. Any other language is in neither: no layer owns a file of it, or
+   * its edges have evidence and no rule set judges any of them.
    */
   languages: { judged: readonly string[]; notJudged: readonly string[] };
   /** Present when `sourcePathPattern` or `admitsSource` scoped the run. */
@@ -136,7 +137,6 @@ export function detectDeclaredBoundaryViolations(
   const forbiddenEdges = new Map<string, DeclaredBoundaryViolation & { fileEdges: FileDependencyEdge[] }>();
   const exceptedEdges: { edge: BoundaryEdge; reason: string }[] = [];
   const withoutImportText = new Map<string, number>();
-  const languagesWithEdges = new Set<string>();
   const languagesWithEvidence = new Set<string>();
   const judgedLanguages = new Set<string>();
   let modelOrigin = 0;
@@ -144,7 +144,6 @@ export function detectDeclaredBoundaryViolations(
 
   for (const fileEdge of graph.edges) {
     const language = languageByFile.get(fileEdge.sourceRelPath);
-    if (language !== undefined) languagesWithEdges.add(language);
     if (fileEdge.origin === "model") {
       modelOrigin++;
       continue;
@@ -178,6 +177,12 @@ export function detectDeclaredBoundaryViolations(
   }
 
   const violations = rankViolations([...forbiddenEdges.values()]);
+  // A file's edge with itself is allowed by every rule set that owns it, root included.
+  const isUnassigned = (relPath: RelPath): boolean => judge({ source: relPath, target: relPath }).kind === "unassigned";
+  // The graph holds walked code files only, so every language here is one that could be judged.
+  const ownedLanguages = new Set(
+    graph.files.filter(({ relPath }) => !isUnassigned(relPath)).map(({ language }) => language),
+  );
   return {
     violations,
     summary: {
@@ -190,18 +195,14 @@ export function detectDeclaredBoundaryViolations(
       staleExceptions: usages.flatMap((usage) => usage.staleExceptions()),
       unusedPermissions: usages.flatMap((usage) => usage.unusedPermissions()),
       permissionCycles: policy.ruleSets.flatMap(findPermissionCycles),
-      // A file's edge with itself is allowed by every rule set that owns it, root included.
-      unassigned: summarizeUnassignedFiles(
-        graph,
-        (relPath) => judge({ source: relPath, target: relPath }).kind === "unassigned",
-      ),
+      unassigned: summarizeUnassignedFiles(graph, isUnassigned),
       notJudged: {
         withoutImportText: Object.fromEntries([...withoutImportText].sort(([a], [b]) => compareCodePoints(a, b))),
         modelOrigin,
       },
       languages: {
         judged: [...judgedLanguages].sort(compareCodePoints),
-        notJudged: [...languagesWithEdges]
+        notJudged: [...ownedLanguages]
           .filter((language) => !languagesWithEvidence.has(language))
           .sort(compareCodePoints),
       },

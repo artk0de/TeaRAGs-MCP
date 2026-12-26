@@ -2,7 +2,7 @@
  * Project config directory errors (bd tea-rags-mcp-fl2q.1.1).
  */
 
-import { basename } from "node:path";
+import { basename, dirname } from "node:path";
 
 import { ConfigError } from "../../primitives/errors/index.js";
 
@@ -19,13 +19,19 @@ export class ProjectConfigError extends ConfigError {
     super({
       code: "CONFIG_VALUE_INVALID",
       message: `${file}: ${detail}`,
-      hint: `Fix ${file}: ${expectedShapeOf(basename(file))}`,
+      hint: `Fix ${file}: ${expectedShapeOf(basename(file), basename(dirname(file)))}`,
     });
   }
 }
 
 /** What the file named `fileName` must hold; `config*.yml` is the default. */
-function expectedShapeOf(fileName: string): string {
+function expectedShapeOf(fileName: string, dirName: string): string {
+  if (dirName === "boundaries") {
+    return "a boundaries/<domain>.yml takes `version: 1`, a `root` directory, a `layers` map and optional `exceptions`, all under that root.";
+  }
+  if (fileName === "boundaries") {
+    return "`boundaries` is the directory of per-domain files <domain>.yml.";
+  }
   if (fileName.startsWith("boundaries")) {
     return "boundaries.yml takes `version: 1`, a `layers` map and optional `exceptions`, and has no local override.";
   }
