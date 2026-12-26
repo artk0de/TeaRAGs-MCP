@@ -163,22 +163,22 @@ function brokenRuleWording({ breach, ruleSource, sourceLayer, targetLayer }: For
   }
 }
 
+/** Loosening the declaration is its owner's decision, so the text never tells the reader to edit it. */
 function breachRemedy({ breach, ruleSource, sourceLayer, targetLayer }: ForbiddenBoundaryVerdict): string {
+  const askOwner = `if the dependency is intended, ask the owner of ${ruleSource} to`;
+  const except = "this import to `exceptions` with a reason";
   switch (breach) {
     case "forbidden":
       return (
-        `import through a layer ${sourceLayer} may depend on, or, if the dependency is intended, add ${targetLayer} ` +
-        `to ${sourceLayer}'s \`mayDependOn\` or this import to \`exceptions\` with a reason, in ${ruleSource}`
+        `import through a layer ${sourceLayer} may depend on; ` +
+        `${askOwner} add ${targetLayer} to ${sourceLayer}'s \`mayDependOn\` or ${except}`
       );
     case "isolation":
-      return (
-        `move what both slices need into a layer ${sourceLayer} may depend on, or, if the dependency is intended, ` +
-        `add this import to \`exceptions\` with a reason, in ${ruleSource}`
-      );
+      return `move what both slices need into a layer ${sourceLayer} may depend on; ${askOwner} add ${except}`;
     case "typeOnlyBreach":
       return (
-        `use \`import type\`, or, if the runtime dependency is intended, drop \`typeOnly\` from that ` +
-        `permission or add this import to \`exceptions\` with a reason, in ${ruleSource}`
+        "make it a type-only import, in the form its language has; " +
+        `${askOwner} drop \`typeOnly\` from that permission or add ${except}`
       );
   }
 }

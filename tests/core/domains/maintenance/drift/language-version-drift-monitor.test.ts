@@ -350,3 +350,58 @@ describe("LanguageVersionDriftMonitor — the shared * pseudo-language", () => {
     expect(finding?.remedy).toEqual({ kind: "force" });
   });
 });
+
+describe("LanguageVersionDriftMonitor#findOutdatedGraphLanguages — whose graph an older build walked", () => {
+  const versions = new Map<string, LanguageCodeVersions>([
+    ...current,
+    ["go", { grammar: "0.23.4", chunking: 1, walker: 5, codegraphSchema: 1 }],
+    [SHARED_LANGUAGE, { chunking: 1, walker: 2, codegraphSchema: 1 }],
+  ]);
+  const freshStamp = Object.fromEntries(versions);
+  // No stats: what the graph holds is the caller's knowledge, and a missing stats cache must not read as "up to date".
+  const monitorOver = (languageVersions?: Record<string, Partial<LanguageCodeVersions>>, registered = true) =>
+    new LanguageVersionDriftMonitor(
+      { get: () => (registered ? { languageVersions } : null) },
+      { load: () => null },
+      versions,
+    );
+
+  it("answers nothing for the stamp a fresh index run writes", () => {
+    expect(monitorOver(freshStamp).findOutdatedGraphLanguages("code_x", [...versions.keys()])).toBeUndefined();
+  });
+
+  it.each(["walker", "codegraphSchema"] as const)("names every given language whose %s moved", (axis) => {
+    const stamp = {
+      ...freshStamp,
+      go: { ...freshStamp.go, [axis]: 0 },
+      typescript: { ...freshStamp.typescript, [axis]: 0 },
+      ruby: { ...freshStamp.ruby, [axis]: 0 },
+    };
+
+    expect(monitorOver(stamp).findOutdatedGraphLanguages("code_x", ["typescript", "go"])).toEqual({
+      languages: ["go", "typescript"],
+      recompute: { trajectories: new Set(["codegraph"]), languages: new Set(["go", "typescript"]) },
+    });
+  });
+
+  it("answers nothing when only a language that was not asked for moved, or only the chunk set did", () => {
+    const stamp = { ...freshStamp, go: { ...freshStamp.go, walker: 4 }, ruby: { ...freshStamp.ruby, chunking: 0 } };
+
+    expect(monitorOver(stamp).findOutdatedGraphLanguages("code_x", ["typescript", "ruby"])).toBeUndefined();
+  });
+
+  it("names every given language, and a recompute of all, when the shared walker moved", () => {
+    const stamp = { ...freshStamp, [SHARED_LANGUAGE]: { ...freshStamp[SHARED_LANGUAGE], walker: 1 } };
+
+    expect(monitorOver(stamp).findOutdatedGraphLanguages("code_x", ["typescript", "go"])).toEqual({
+      languages: ["go", "typescript"],
+      recompute: { trajectories: new Set(["codegraph"]), languages: null },
+    });
+    expect(monitorOver(stamp).findOutdatedGraphLanguages("code_x", [])).toBeUndefined();
+  });
+
+  it("reads an unstamped entry as the oldest graph, and answers nothing for an unknown collection", () => {
+    expect(monitorOver(undefined).findOutdatedGraphLanguages("code_x", ["go"])?.languages).toEqual(["go"]);
+    expect(monitorOver(undefined, false).findOutdatedGraphLanguages("code_x", ["go"])).toBeUndefined();
+  });
+});

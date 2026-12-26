@@ -22,11 +22,7 @@
 import type { CollectionGraphHandle, GraphDbClientPool } from "../../../adapters/duckdb/pool.js";
 import { withSharedWorkTreeListings } from "../../../adapters/filesystem/dependency-manifests.js";
 import type { GitFileMaintenanceSignals } from "../../../contracts/types/architecture-report.js";
-import type {
-  BoundaryPolicy,
-  BoundaryPolicyLookup,
-  BoundaryPolicyRead,
-} from "../../../contracts/types/boundary-policy.js";
+import type { BoundaryPolicy, BoundaryPolicyLookup } from "../../../contracts/types/boundary-policy.js";
 import type { RelPath } from "../../../contracts/types/codegraph.js";
 import type { PhysicalCollectionName } from "../../../contracts/types/collection-identity.js";
 import type { DocHistory, DocHistoryOpener } from "../../../contracts/types/doc-history.js";
@@ -564,7 +560,7 @@ export class ReviewChangesOps {
           ? {}
           : {
               readDeclaredBoundaries: async () => {
-                const read = readBoundaryPolicyOrFailure(readBoundaryPolicy, workTree);
+                const read = readBoundaryPolicy(workTree);
                 const isChecked = read.state === "declared" && (owned?.checksGeneratedFiles ?? true);
                 if (!isChecked) return { read, staleGeneratedFiles: [] };
                 try {
@@ -745,15 +741,6 @@ function filesInOtherCollectionsNotice(
     `${count} changed file(s) belong to other collections (${names}) and were not judged against ${addressed} — ` +
     "see filesInOtherCollections; review them with that collection, or omit collection to review the whole project"
   );
-}
-
-/** The tree's declaration; a read that throws is the family's problem, never the whole review's. */
-function readBoundaryPolicyOrFailure(readBoundaryPolicy: BoundaryPolicyLookup, root: string): BoundaryPolicyRead {
-  try {
-    return readBoundaryPolicy(root);
-  } catch (error) {
-    return { state: "invalid", message: `reading the declared boundaries failed: ${messageOf(error)}` };
-  }
 }
 
 function messageOf(error: unknown): string {

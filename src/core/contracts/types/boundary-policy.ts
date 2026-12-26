@@ -47,7 +47,7 @@ export type BoundaryPolicyRead =
   | { state: "invalid"; message: string }
   | { state: "declared"; policy: BoundaryPolicy };
 
-/** Reads the declaration of the working tree at `root`, afresh on every call. */
+/** Reads the declaration of the working tree at `root`, afresh on every call. Never throws: a failed read is `invalid`. */
 export type BoundaryPolicyLookup = (root: string) => BoundaryPolicyRead;
 
 export interface BoundaryEdge {

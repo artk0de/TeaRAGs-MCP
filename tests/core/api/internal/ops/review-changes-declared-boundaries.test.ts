@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { readBoundaryPolicy } from "../../../../../src/bootstrap/boundary-policy-lookup.js";
 import {
   ReviewChangesOps,
   type ReviewChangesOpsDeps,
@@ -225,17 +226,14 @@ describe("ReviewChangesOps — declared boundaries", () => {
   it("answers a failed read of the declaration on the family's row alone", async () => {
     const unwired = await review({});
 
-    const { section, rows } = await review({
-      readBoundaryPolicy: () => {
-        throw new Error("EACCES: boundaries.yml");
-      },
-    });
+    mkdirSync(join(repo, ".tea-rags", "boundaries.yml"), { recursive: true });
+    const { section, rows } = await review({ readBoundaryPolicy });
 
     expect(rows).toEqual([
       {
         detector: "declaredBoundaries",
         built: false,
-        reason: "reading the declared boundaries failed: EACCES: boundaries.yml",
+        reason: expect.stringMatching(/\.tea-rags\/boundaries\.yml: cannot be read — EISDIR/),
         findingCount: 0,
       },
     ]);

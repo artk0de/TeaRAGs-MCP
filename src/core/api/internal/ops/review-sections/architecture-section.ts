@@ -964,8 +964,8 @@ export const architectureSectionProvider: ReviewSectionProvider = {
  *
  * Allocation, stated once:
  * 1. FLOOR — every family with ≥1 finding is guaranteed one slot; a family is
- *    never fully starved, whatever the others' volume (families ≤ 8, cap 100,
- *    so the floor always fits; were it ever exceeded, earlier family order
+ *    never fully starved, whatever the others' volume (the families are far
+ *    fewer than the cap, so the floor always fits; were it ever exceeded, earlier family order
  *    keeps its slots first).
  * 2. PROPORTIONAL FILL — the remaining budget is split over each family's
  *    UNMET findings (count − floor) by largest remainder. Sharing the deficit,

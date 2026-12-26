@@ -56,6 +56,8 @@ export interface ProjectConfigDirFs {
    * no per-domain boundary files.
    */
   listDir?: (path: string) => ProjectConfigDirEntry[] | null;
+  /** Whether a symlink stands at `path`, whatever it leads to. */
+  isSymbolicLink?: (path: string) => boolean;
 }
 
 export interface ProjectConfigDirEntry {
@@ -63,13 +65,15 @@ export interface ProjectConfigDirEntry {
   isDirectory: boolean;
 }
 
+const BROKEN_SYMLINK = "is a symlink that leads nowhere or loops — fix or remove it";
+
 const nodeFs: ProjectConfigDirFs = {
   readFile: (path) => (existsSync(path) ? readFileSync(path, "utf-8") : null),
   listDir: (path) => {
     const stats = statFollowingLinks(path);
     if (stats === undefined) {
       if (!isSymbolicLink(path)) return null;
-      throw new ProjectConfigError(path, "is a symlink that leads nowhere or loops — fix or remove it");
+      throw new ProjectConfigError(path, BROKEN_SYMLINK);
     }
     if (!stats.isDirectory()) throw new ProjectConfigError(path, "a directory is expected, not a file");
     return readdirSync(path).map((name) => ({
@@ -77,6 +81,7 @@ const nodeFs: ProjectConfigDirFs = {
       isDirectory: statSync(join(path, name), { throwIfNoEntry: false })?.isDirectory() === true,
     }));
   },
+  isSymbolicLink,
 };
 
 /** `undefined` = no target is reached: nothing there, or a symlink that dangles or loops. */
@@ -231,21 +236,22 @@ export class ProjectConfigDir {
    * The declared layer boundaries, validated: the rule set of boundaries.yml,
    * then one per boundaries/<domain>.yml in name order; `undefined` when none is
    * declared. A domain file requires boundaries.yml. A boundaries.local.yml is
-   * an error: architecture is shared and has no local override. Throws
-   * `ProjectConfigError`.
+   * an error: architecture is shared and has no local override. Every failure,
+   * one of the file system included, throws a `ProjectConfigError` naming the file.
    */
   readBoundaries(): BoundaryPolicy | undefined {
+    const path = this.pathOf("boundaries");
+    // Read first: when `.tea-rags/` itself cannot be entered, the error names this file.
+    const text = this.readBoundaryText(path);
     const localPath = this.pathOf("boundaries", true);
-    if (this.fs.readFile(localPath) !== null) {
+    if (this.readBoundaryText(localPath) !== null) {
       throw new ProjectConfigError(
         localPath,
         "architecture is shared and has no local override — declare it in boundaries.yml",
       );
     }
     const domainFiles = this.listDomainBoundaryFiles();
-    const path = this.pathOf("boundaries");
-    const document = this.parsePresentFile(path);
-    if (document === undefined) {
+    if (text === null) {
       if (domainFiles.length === 0) return undefined;
       throw new ProjectConfigError(
         join(this.dir, "boundaries", domainFiles[0]),
@@ -254,7 +260,7 @@ export class ProjectConfigDir {
     }
     return {
       ruleSets: [
-        parseProjectRuleSet(path, `${PROJECT_CONFIG_DIR_NAME}/boundaries.yml`, document),
+        parseProjectRuleSet(path, `${PROJECT_CONFIG_DIR_NAME}/boundaries.yml`, parseConfigText(path, text)),
         ...domainFiles.map((name) => this.readDomainRuleSet(name)),
       ],
     };
@@ -266,7 +272,9 @@ export class ProjectConfigDir {
    */
   private listDomainBoundaryFiles(): string[] {
     const dir = join(this.dir, "boundaries");
-    const entries = [...(this.fs.listDir?.(dir) ?? [])].sort((a, b) => (a.name < b.name ? -1 : 1));
+    const entries = [...(namingFile(dir, () => this.fs.listDir?.(dir)) ?? [])].sort((a, b) =>
+      a.name < b.name ? -1 : 1,
+    );
     return entries.flatMap(({ name, isDirectory }) => {
       if (isDirectory) {
         throw new ProjectConfigError(
@@ -287,9 +295,18 @@ export class ProjectConfigDir {
 
   private readDomainRuleSet(name: string): BoundaryRuleSet {
     const path = join(this.dir, "boundaries", name);
-    const document = this.parsePresentFile(path);
-    if (document === undefined) throw new ProjectConfigError(path, "is listed but cannot be read");
-    return parseDomainRuleSet(path, `${PROJECT_CONFIG_DIR_NAME}/boundaries/${name}`, document);
+    const text = this.readBoundaryText(path);
+    if (text === null) throw new ProjectConfigError(path, "is listed but cannot be read");
+    return parseDomainRuleSet(path, `${PROJECT_CONFIG_DIR_NAME}/boundaries/${name}`, parseConfigText(path, text));
+  }
+
+  /** `null` = nothing stands at `path`: a symlink that leads nowhere would switch every rule off unseen. */
+  private readBoundaryText(path: string): string | null {
+    return namingFile(path, () => {
+      const text = this.fs.readFile(path);
+      if (text === null && this.fs.isSymbolicLink?.(path)) throw new ProjectConfigError(path, BROKEN_SYMLINK);
+      return text;
+    });
   }
 
   /**
@@ -407,24 +424,35 @@ export class ProjectConfigDir {
   }
 
   private parseFile(path: string): Record<string, unknown> {
-    return this.parsePresentFile(path) ?? {};
-  }
-
-  /** `undefined` when the file is absent; `{}` when it is present and empty. */
-  private parsePresentFile(path: string): Record<string, unknown> | undefined {
     const text = this.fs.readFile(path);
-    if (text === null) return undefined;
-    let parsed: unknown;
-    try {
-      parsed = parse(text);
-    } catch (error) {
-      throw new ProjectConfigError(path, `invalid YAML — ${error instanceof Error ? error.message : String(error)}`);
-    }
-    if (parsed === null || parsed === undefined) return {};
-    if (!isMap(parsed)) throw new ProjectConfigError(path, "top level must be a map");
-    return parsed;
+    return text === null ? {} : parseConfigText(path, text);
   }
 }
+
+/** `{}` for an empty document. */
+function parseConfigText(path: string, text: string): Record<string, unknown> {
+  let parsed: unknown;
+  try {
+    parsed = parse(text);
+  } catch (error) {
+    throw new ProjectConfigError(path, `invalid YAML — ${messageOf(error)}`);
+  }
+  if (parsed === null || parsed === undefined) return {};
+  if (!isMap(parsed)) throw new ProjectConfigError(path, "top level must be a map");
+  return parsed;
+}
+
+/** `read` with a raw file system error, which may not name the file, turned into a `ProjectConfigError` that does. */
+function namingFile<T>(path: string, read: () => T): T {
+  try {
+    return read();
+  } catch (error) {
+    if (error instanceof ProjectConfigError) throw error;
+    throw new ProjectConfigError(path, `cannot be read — ${messageOf(error)}`);
+  }
+}
+
+const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /**
  * The embedding-binding keys of a LOWER layer that `layer` replaces (bd

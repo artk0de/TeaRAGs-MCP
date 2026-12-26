@@ -281,6 +281,8 @@ export interface AppContext {
     collectionName: string,
     recordedPaths: ReadonlySet<string>,
   ) => ReturnType<IngestFacade["listFilesMissingFromStore"]>;
+  /** CLI-only: which of the given languages have a graph an older build walked (`boundaries check`). */
+  findOutdatedGraphLanguages: LanguageVersionDriftMonitor["findOutdatedGraphLanguages"];
   /** CLI-only: graph reads of `tea-rags boundaries`, off the App/MCP contract. Absent when codegraph is off. */
   boundaryGraph?: Pick<
     GraphFacade,
@@ -1731,12 +1733,22 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
   const registryWatchStop = collectionRegistry.startWatching();
 
   const essentialTrajectoryFields = composition.registry.getEssentialPayloadKeys();
+  // Complements the payload-key axis, never merges into it: a grammar or
+  // resolver bump leaves every payload key identical while relocating chunk
+  // boundaries or retargeting edges (bd tea-rags-mcp-frwka).
+  const languageVersionDriftMonitor = new LanguageVersionDriftMonitor(
+    collectionRegistry,
+    statsCache,
+    composition.languageCodeVersions,
+    composition.languageChunkSetBumpScopes,
+  );
   const driftReporter = createIndexDriftReporter({
     config,
     zodConfig,
     collectionRegistry,
     statsCache,
     composition,
+    languageVersionDriftMonitor,
   });
 
   const { ingest, projectIngestFactory, projectRegistryOps, worktreeOps } = await createIngestSection({
@@ -1874,6 +1886,8 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
         collectionName,
         storedPaths,
       }),
+    findOutdatedGraphLanguages: (collectionName, languages) =>
+      languageVersionDriftMonitor.findOutdatedGraphLanguages(collectionName, languages),
     ...(codegraphContext ? { boundaryGraph: codegraphContext.graphFacade } : {}),
     schemaBuilder: composition.schemaBuilder,
     healthProbes: {
@@ -2263,8 +2277,9 @@ function createIndexDriftReporter(deps: {
   collectionRegistry: CollectionRegistry;
   statsCache: StatsCache;
   composition: CompositionContext;
+  languageVersionDriftMonitor: LanguageVersionDriftMonitor;
 }): IndexDriftReporter {
-  const { config, zodConfig, collectionRegistry, statsCache, composition } = deps;
+  const { config, zodConfig, collectionRegistry, statsCache, composition, languageVersionDriftMonitor } = deps;
   // Attribution first, key list derived from it — the two must describe the
   // same set, or the drift hint would recommend a recompute for a key that
   // recompute never populates. `navigation` is written by the chunker, so it
@@ -2287,15 +2302,6 @@ function createIndexDriftReporter(deps: {
   // remedy is a plain incremental, because the repair is a migration over
   // payload already on disk.
   const statsContractDriftMonitor = new StatsContractDriftMonitor(statsCache, composition.allPayloadSignalDescriptors);
-  // Complements the payload-key monitor above, never merges into it: a grammar
-  // or resolver bump leaves every payload key identical while relocating chunk
-  // boundaries or retargeting edges (bd tea-rags-mcp-frwka).
-  const languageVersionDriftMonitor = new LanguageVersionDriftMonitor(
-    collectionRegistry,
-    statsCache,
-    composition.languageCodeVersions,
-    composition.languageChunkSetBumpScopes,
-  );
   // The same blindness one level over: a provider whose ALGORITHM changed
   // writes different values under the same keys (bd tea-rags-mcp-xi2r9). The
   // current side is the provider list the ingest slice enriches with, so a

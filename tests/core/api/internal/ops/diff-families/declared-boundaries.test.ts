@@ -108,8 +108,8 @@ describe("declaredBoundaries diff family", () => {
         detail:
           "the diff makes src/domain/order.ts (layer domain) depend on src/ui/button.ts (layer ui), " +
           "and .tea-rags/boundaries.yml does not let domain depend on ui; " +
-          "import through a layer domain may depend on, or, if the dependency is intended, " +
-          "add ui to domain's `mayDependOn` or this import to `exceptions` with a reason, in .tea-rags/boundaries.yml",
+          "import through a layer domain may depend on; if the dependency is intended, ask the owner of " +
+          ".tea-rags/boundaries.yml to add ui to domain's `mayDependOn` or this import to `exceptions` with a reason",
       },
     ]);
     expect(boundaryStatus(result)).toEqual({ detector: "declaredBoundaries", built: true, findingCount: 1 });
@@ -136,10 +136,23 @@ describe("declaredBoundaries diff family", () => {
     expect(finding?.detail).toContain("slices of features must not depend on each other");
   });
 
+  it.each([
+    ["src/domain/a.ts", "src/ui/b.ts"],
+    ["src/ui/a.ts", "src/store/b.ts"],
+    ["src/features/cart/a.ts", "src/features/pay/b.ts"],
+  ])("leaves the declaration to its owner, and names no language's syntax: %s -> %s", (from, to) => {
+    const detail = boundaryFindings(runWith([edge(from, to)]))[0]?.detail;
+
+    expect(detail).toContain(`if the dependency is intended, ask the owner of ${RULE_SOURCE} to `);
+    expect(detail).not.toContain("import type");
+  });
+
   it("names the next step of each breach", () => {
     const detailOf = (from: string, to: string) => boundaryFindings(runWith([edge(from, to)]))[0]?.detail;
 
-    expect(detailOf("src/ui/a.ts", "src/store/b.ts")).toContain("use `import type`");
+    expect(detailOf("src/ui/a.ts", "src/store/b.ts")).toContain(
+      "make it a type-only import, in the form its language has",
+    );
     expect(detailOf("src/features/cart/a.ts", "src/features/pay/b.ts")).toContain(
       "move what both slices need into a layer features may depend on",
     );

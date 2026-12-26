@@ -278,6 +278,7 @@ export {
   EnvDriftMonitor,
   IndexDriftReporter,
   LanguageVersionDriftMonitor,
+  renderRecomputeCommand,
   SchemaDriftMonitor,
   StatsContractDriftMonitor,
   TrajectoryVersionDriftMonitor,

@@ -14,7 +14,7 @@ import { SHARED_LANGUAGE, type LanguageCodeVersions } from "../../../contracts/t
 import type { ChunkSetBumpScopes } from "../../../contracts/types/rechunk.js";
 import { chunkSetBumpSelector, pendingChunkingBumps, pendingGrammarBump } from "./chunk-set-scope.js";
 import type { IndexDriftFinding, IndexDriftMonitor } from "./monitor.js";
-import type { IndexDriftRemedy } from "./remedy.js";
+import type { IndexDriftRecompute, IndexDriftRemedy } from "./remedy.js";
 
 /** One version axis, in the order a drift report lists them. */
 export type LanguageVersionAxis = "grammar" | "chunking" | "walker" | "codegraphSchema";
@@ -52,6 +52,12 @@ export interface LanguageVersionAxisDrift {
 export interface LanguageVersionDrift {
   language: string;
   axes: LanguageVersionAxisDrift[];
+}
+
+/** Languages whose graph an older build walked, sorted, and the recompute that brings them up to date. */
+export interface OutdatedGraphLanguages {
+  languages: string[];
+  recompute: IndexDriftRecompute;
 }
 
 /** Registry surface the monitor needs: the stamp the last qualifying run wrote. */
@@ -106,13 +112,29 @@ export class LanguageVersionDriftMonitor implements IndexDriftMonitor {
           current: String(axis.current),
           remedy: CHUNK_SET_AXES.has(axis.axis)
             ? this.chunkSetRemedy(drift.language, axis.axis, entry.languageVersions?.[drift.language] ?? {})
-            : ({
-                kind: "recompute",
-                trajectories: new Set(["codegraph"]),
-                languages: drift.language === SHARED_LANGUAGE ? null : new Set([drift.language]),
-              } as const),
+            : { kind: "recompute", ...codegraphRecomputeOf([drift.language]) },
         })),
     );
+  }
+
+  /**
+   * Which of `languages` have edges in the graph that an older build extracted:
+   * unchanged files keep them after an upgrade, so what they lack reads as
+   * "nothing there". `languages` is what the caller knows the graph to hold; no
+   * stats cache is consulted. `undefined` when all are current.
+   */
+  findOutdatedGraphLanguages(collectionName: string, languages: readonly string[]): OutdatedGraphLanguages | undefined {
+    const entry = this.registry.get(collectionName);
+    if (!entry || languages.length === 0) return undefined;
+    const drifted = LanguageVersionDriftMonitor.detectDrift(entry.languageVersions, this.currentVersions, languages)
+      .filter(({ axes }) => axes.some(({ axis }) => !CHUNK_SET_AXES.has(axis)))
+      .map(({ language }) => language)
+      .sort();
+    if (drifted.length === 0) return undefined;
+    return {
+      languages: drifted.includes(SHARED_LANGUAGE) ? [...languages].sort() : drifted,
+      recompute: codegraphRecomputeOf(drifted),
+    };
   }
 
   /**
@@ -158,6 +180,14 @@ export class LanguageVersionDriftMonitor implements IndexDriftMonitor {
     }
     return drifts;
   }
+}
+
+/** The shared sources ran under every language, so their recompute cannot be narrowed. */
+function codegraphRecomputeOf(drifted: readonly string[]): IndexDriftRecompute {
+  return {
+    trajectories: new Set(["codegraph"]),
+    languages: drifted.includes(SHARED_LANGUAGE) ? null : new Set(drifted),
+  };
 }
 
 function driftOnAxis(
