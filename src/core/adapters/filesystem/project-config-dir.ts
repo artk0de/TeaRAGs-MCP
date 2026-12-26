@@ -35,13 +35,15 @@ import {
   type ProjectConfigEnv,
   type ProjectConfigSource,
 } from "../../contracts/types/project-config.js";
+import type { ProjectTerm } from "../../contracts/types/project-terms.js";
 import { childScopeAmong } from "../../primitives/paths/index.js";
 import { mainCheckoutCounterpartOf } from "../vcs/index.js";
 import { ProjectConfigError } from "./project-config-errors.js";
+import { parseProjectTerms } from "./project-terms-file.js";
 
 export const PROJECT_CONFIG_DIR_NAME = ".tea-rags";
 
-export type ProjectConfigFileName = "config" | "collections";
+export type ProjectConfigFileName = "config" | "collections" | "terms";
 
 /** File access seam; `null` = the file is absent. */
 export interface ProjectConfigDirFs {
@@ -159,6 +161,13 @@ export class ProjectConfigDir {
     return mainCheckoutRoot === undefined
       ? own
       : new ProjectConfigDir(mainCheckoutRoot, this.fs).pathOf("collections", true);
+  }
+
+  /** The committed `terms.yml`; no local layer. `[]` when absent. Throws `ProjectTermsError`. */
+  readTerms(): ProjectTerm[] {
+    const path = this.pathOf("terms");
+    const text = this.fs.readFile(path);
+    return text === null ? [] : parseProjectTerms(text, path);
   }
 
   /** `docDrift` of config.yml ⊕ config.local.yml, validated; `ignore` globs unioned, committed first. Throws `ProjectConfigError`. */

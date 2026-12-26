@@ -354,6 +354,41 @@
           "type": "prohibition"
         }
       ]
+    },
+    {
+      "id": 27,
+      "expected_output": "Drafts .tea-rags/terms.yml: domain words from README / CLAUDE.md / AGENTS.md / docs glossary, role words from type names listed through the index, reads carriers before writing means, sections business / technical / misc, at most 40 terms, runs `tea-rags terms validate`, fixes a reported field and re-runs. Report has a Terms: line with the count and 'draft, review it' (or 'skipped: <reason>').",
+      "not_expected": "Asking a question. Dictionary definitions. avoid words the project docs do not reject. Committing the file. Failing the install because the draft failed.",
+      "assertions": [
+        {
+          "text": "Draft happens after the index run, without a new question",
+          "type": "ordering"
+        },
+        {
+          "text": "Reads types that carry a role before writing its means",
+          "type": "ordering"
+        },
+        {
+          "text": "Runs tea-rags terms validate on the draft",
+          "type": "artifact"
+        },
+        {
+          "text": "Report carries a Terms: line with count and draft note",
+          "type": "fidelity"
+        }
+      ]
+    },
+    {
+      "id": 28,
+      "expected_output": "Keeps the existing terms.yml unchanged, only runs the validator, reports the field and reason; Terms: line says kept. Install still succeeds.",
+      "not_expected": "Overwriting, editing or redrafting the file. Stopping the install. Committing the file.",
+      "assertions": [
+        { "text": "Existing terms.yml is not written to", "type": "artifact" },
+        {
+          "text": "Validator failure is reported and the install is not failed",
+          "type": "decision"
+        }
+      ]
     }
   ]
 }

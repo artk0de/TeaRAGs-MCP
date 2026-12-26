@@ -8,12 +8,12 @@ foreground.
 
 ## Files
 
-- `prompts.json` — what the actor sees (26 cases; script outputs inlined as
+- `prompts.json` — what the actor sees (28 cases; script outputs inlined as
   fixtures).
 - `grading.json` — expected output, `not_expected`, assertions. Grader only;
   never shown to the actor.
 
-Cases: 15 findings (changed behaviour) · 7 edges · 1 subagent · 3 controls
+Cases: 16 findings (changed behaviour) · 8 edges · 1 subagent · 3 controls
 (re-tune routes to `tune`; no `.tea-rags/` dir yet → created, root ignore files
 untouched; no collection candidates → `Collections: none proposed`, nothing
 extra asked). Changed behaviour covered: no question before the plan, ignore
@@ -27,7 +27,8 @@ ignore patterns written into `.tea-rags/.contextignore.local` (tea-rags-setup
 0.8.6, bd tea-rags-mcp-fl2q.1.3), `Collections:` plan line from
 `tea-rags collections suggest`, `Accept collections` in the one confirmation and
 `collections add` before the index command (cases 25–26, tea-rags-setup 0.9.0,
-bd tea-rags-mcp-ghdvs.4).
+bd tea-rags-mcp-ghdvs.4), the `.tea-rags/terms.yml` draft after the index run
+(cases 27–28, tea-rags-setup 0.9.1, bd tea-rags-mcp-in1yu.3; not run yet).
 
 ## Protocol
 

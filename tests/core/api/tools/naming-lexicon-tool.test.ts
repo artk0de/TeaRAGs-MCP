@@ -12,6 +12,8 @@ import { z } from "zod";
 
 import type { App, SchemaBuilder } from "../../../../src/core/api/index.js";
 import { registerCodegraphTools } from "../../../../src/core/api/tools/codegraph.js";
+import { foldColumnTables } from "../../../../src/core/api/tools/columns.js";
+import type { TermAlternative } from "../../../../src/core/contracts/types/naming-lexicon.js";
 
 interface RegisteredTool {
   config: {
@@ -217,5 +219,39 @@ describe("get_naming_lexicon", () => {
       expect(spec.examples, field).toBeUndefined();
       expect(spec.description ?? "", field).not.toMatch(/\n/);
     }
+  });
+
+  // bd tea-rags-mcp-in1yu.2: the match is lexical, so only the reader can tell whether a name fits its term.
+  it("tells the reader to compare a declared term's meaning with the code", () => {
+    expect(registered().config.description).toMatch(/declaredTerms[^.]*compare means with what code does/);
+  });
+
+  it("returns declared terms and a declared alternative whole", async () => {
+    const { handler, app } = registered();
+    const declared = { word: "signals", replaces: "metadata", source: "declared", heads: [], domains: [], lift: 0 };
+    const evidence = { n: 0, boundTypes: 0, collision: false };
+    vi.mocked(app.getNamingLexicon).mockResolvedValue({
+      scope: "",
+      byType: [],
+      concept: { terms: [], declared: [{ term: "mapper", means: "translates one identifier into another" }] },
+      names: [
+        { name: "GitFileMetadata", verdict: "CONFORMS", evidence, alternatives: [declared as TermAlternative] },
+        { name: "PathMapper", verdict: "NEW_TERM", topTerms: [], evidence },
+      ],
+      declaredTerms: [
+        { term: "mapper", means: "translates one identifier into another" },
+        { term: "stats", means: "distribution of a value" },
+      ],
+    });
+    const result = await handler({ collection: "c", names: [{ name: "GitFileMetadata" }] });
+    const answer = foldColumnTables(JSON.parse(result.content[0].text)) as Record<string, unknown>;
+    expect(answer.declaredTerms).toEqual([
+      { term: "mapper", means: "translates one identifier into another" },
+      { term: "stats", means: "distribution of a value" },
+    ]);
+    expect(answer.names).toEqual([
+      expect.objectContaining({ name: "GitFileMetadata", alternatives: [declared] }),
+      expect.objectContaining({ name: "PathMapper", verdict: "NEW_TERM" }),
+    ]);
   });
 });

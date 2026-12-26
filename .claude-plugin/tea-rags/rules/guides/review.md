@@ -25,6 +25,9 @@ it. No `collection` → one review per owning collection, merged; `collections` 
 
 Verdicts on every declaration the change adds, judged against project vocabulary
 — the complete list. Never hand-list a diff's names into get_naming_lexicon.
+`declaredTerms` = owner's words (`.tea-rags/terms.yml`) new type names spell:
+compare `means` with what code does. Alternative `source: declared` = owner
+rejects `replaces` here; same thing meant → rename.
 
 ## incompleteChange
 
