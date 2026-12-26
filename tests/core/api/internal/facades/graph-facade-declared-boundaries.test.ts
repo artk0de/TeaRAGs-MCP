@@ -70,6 +70,11 @@ function facadeOver(
     readNonPublicMemberEdges: vi.fn().mockResolvedValue([]),
     readTemporalCochangeGraph: vi.fn().mockResolvedValue(options.cochange ?? NO_COCHANGE),
     readTypeNameRows: vi.fn().mockResolvedValue([]),
+    listFileContentHashes: vi
+      .fn()
+      .mockResolvedValue(
+        (options.graph ?? layeredGraph()).files.map(({ relPath }) => ({ relPath, contentHash: null })),
+      ),
     close: vi.fn().mockResolvedValue(undefined),
   };
   return new GraphFacade({
@@ -637,29 +642,49 @@ describe("GraphFacade reads for `boundaries check`", () => {
     { name: "docs", type: "docs", include: ["**/*.md"], exclude: [] },
     { name: "elsewhere", type: "code", include: ["tools/**"], exclude: [] },
   ] as never;
-  const scan = async () => [
-    `${ROOT}/core/carved/a.ts`,
-    `${ROOT}/core/carved/b.ts`,
-    `${ROOT}/core/README.md`,
-    `${ROOT}/tools/t.ts`,
+  /** The files the graph records are `layeredGraph`'s; the walk finds these besides. */
+  const missing = [
+    { relPath: "core/carved/a.ts" },
+    { relPath: "core/carved/b.ts" },
+    { relPath: "core/late.ts" },
+    { relPath: "core/broken.ts", failure: "EACCES" },
+    { relPath: "core/README.md" },
+    { relPath: "core/__tests__/x.test.ts" },
+    { relPath: "tools/t.ts" },
   ];
   const carvedOver = (deps: Partial<GraphFacadeDeps>) =>
     facadeOver({ readBoundaryPolicy, canHaveFileEdges: (path) => path.endsWith(".ts"), ...deps });
 
-  it("names the sub-collections holding source files a layer owns (B1)", async () => {
+  it("names the layer-owned source files its graph lacks, with what is known of why (C1)", async () => {
     const facade = carvedOver({ readDeclaredChildCollections: () => declarations });
 
-    await expect(facade.listCarvedLayerCollections({ collection: "code_x" }, scan)).resolves.toEqual([
-      { collection: "carved", fileCount: 2 },
-    ]);
+    await expect(facade.listLayerFilesMissingFromGraph({ collection: "code_x" }, async () => missing)).resolves.toEqual(
+      [
+        { relPath: "core/carved/a.ts", collection: "carved" },
+        { relPath: "core/carved/b.ts", collection: "carved" },
+        { relPath: "core/late.ts" },
+        { relPath: "core/broken.ts", failure: "EACCES" },
+      ],
+    );
   });
 
-  it("does not walk the tree for a project without sub-collections", async () => {
-    const walk = vi.fn(scan);
+  it("names them for a project without sub-collections too, asking by the files the graph records", async () => {
+    const listMissing = vi.fn(async () => [{ relPath: "core/late.ts" }]);
     const facade = carvedOver({ readDeclaredChildCollections: () => [] });
 
-    await expect(facade.listCarvedLayerCollections({ collection: "code_x" }, walk)).resolves.toEqual([]);
-    expect(walk).not.toHaveBeenCalled();
+    await expect(facade.listLayerFilesMissingFromGraph({ collection: "code_x" }, listMissing)).resolves.toEqual([
+      { relPath: "core/late.ts" },
+    ]);
+    const recorded = new Set(layeredGraph().files.map(({ relPath }) => relPath));
+    expect(listMissing).toHaveBeenCalledExactlyOnceWith("code_x", recorded);
+  });
+
+  it("does not walk the tree without a valid declaration", async () => {
+    const listMissing = vi.fn(async () => missing);
+    const facade = carvedOver({ readBoundaryPolicy: absent });
+
+    await expect(facade.listLayerFilesMissingFromGraph({ collection: "code_x" }, listMissing)).resolves.toEqual([]);
+    expect(listMissing).not.toHaveBeenCalled();
   });
 
   const changed = (changedCodePaths: string[] | undefined) =>

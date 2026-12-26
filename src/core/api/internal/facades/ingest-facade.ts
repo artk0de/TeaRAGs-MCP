@@ -348,6 +348,13 @@ export class IngestFacade {
     return this.indexingOps.scanProject(path, options);
   }
 
+  /** See `IndexPipeline#listFilesMissingFromStore`. */
+  async listFilesMissingFromStore(
+    ...query: Parameters<IndexingOps["listFilesMissingFromStore"]>
+  ): ReturnType<IndexingOps["listFilesMissingFromStore"]> {
+    return this.indexingOps.listFilesMissingFromStore(...query);
+  }
+
   /** The admission digest `scanProject` reports, without the walk (bd tea-rags-mcp-fl2q.2.9). */
   async admissionDigest(path: string): Promise<string> {
     return this.indexingOps.admissionDigest(path);

@@ -25,7 +25,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { join } from "node:path";
 
 import type { CollectionGraphHandle, GraphDbClientPool } from "../../../adapters/duckdb/pool.js";
 import type { RustcDriverPresenceProbe } from "../../../contracts/rustc-driver-status.js";
@@ -62,7 +62,11 @@ import {
   type BoundaryPermissionUse,
 } from "../../../domains/trajectory/codegraph/symbols/index.js";
 import { resolvePhysicalCollection, splitMethodSymbol } from "../../../primitives/ids/index.js";
-import { childScopeAmong, compileCollectionRoute } from "../../../primitives/paths/index.js";
+import {
+  buildNonProductionPathFilter,
+  childScopeAmong,
+  compileCollectionRoute,
+} from "../../../primitives/paths/index.js";
 import type {
   GetArchitecturePlannedEdgesResponse,
   GetArchitectureReportRequest,
@@ -421,6 +425,15 @@ function addressedTestSupportLookups(
         }
       : undefined,
   };
+}
+
+/** A layer-owned source file the judged graph does not record, with what is known of why. */
+export interface LayerFileMissingFromGraph {
+  relPath: string;
+  /** The declared sub-collection holding it. */
+  collection?: string;
+  /** Why the last index run could not read or parse it. */
+  failure?: string;
 }
 
 export class GraphFacade {
@@ -984,29 +997,53 @@ export class GraphFacade {
   }
 
   /**
-   * The sub-collections holding source files a layer of the tree's declaration
-   * owns: their edges are in another graph, so the main one cannot judge them.
-   * `scanAdmittedFiles` is the walk an index run makes, called only when there
-   * are sub-collections.
+   * The source files a layer of the tree's declaration owns and the graph the
+   * report judges does not record, so their imports were not judged. Every file
+   * an index run gives the graph has a row there, an empty one included.
+   * `listMissingFiles` answers which files of the tree such a run would record
+   * besides the given ones; a file the report leaves out by its path does not
+   * count.
    */
-  async listCarvedLayerCollections(
+  async listLayerFilesMissingFromGraph(
     addr: GraphAddressing,
-    scanAdmittedFiles: () => Promise<readonly string[]>,
-  ): Promise<{ collection: string; fileCount: number }[]> {
-    const { root } = resolveWorkingTree(this.deps.collectionRegistry, addr);
+    listMissingFiles: (
+      collectionName: string,
+      recordedPaths: ReadonlySet<string>,
+    ) => Promise<readonly { relPath: string; failure?: string }[]>,
+  ): Promise<LayerFileMissingFromGraph[]> {
+    const { root, baseIndex } = resolveWorkingTree(this.deps.collectionRegistry, addr);
     const boundaries = this.declaredBoundariesOf(root);
     if (boundaries?.state !== "declared") return [];
+    const { recordedPaths } = await this.withMarkedReadHandle<{ recordedPaths?: ReadonlySet<string> }>(
+      addr,
+      async ({ graphDb }) => ({
+        recordedPaths: new Set((await graphDb.listFileContentHashes()).map(({ relPath }) => relPath)),
+      }),
+      {},
+    );
+    if (!recordedPaths) return [];
+
+    const nonProduction = buildNonProductionPathFilter();
+    const sources = (await listMissingFiles(baseIndex.collectionName, recordedPaths)).filter(
+      ({ relPath }) => (this.deps.canHaveFileEdges?.(relPath) ?? true) && !nonProduction.ignores(relPath),
+    );
+    const owned = new Set(
+      listLayerOwnedPaths(
+        sources.map(({ relPath }) => relPath),
+        boundaries.policy,
+      ),
+    );
     const declarations = this.deps.readDeclaredChildCollections?.(root) ?? [];
-    if (declarations.length === 0) return [];
-    const sources = (await scanAdmittedFiles())
-      .map((file) => relative(root, file).split(sep).join("/"))
-      .filter((relPath) => this.deps.canHaveFileEdges?.(relPath) ?? true);
-    const owned = listLayerOwnedPaths(sources, boundaries.policy);
-    return declarations.flatMap((declaration) => {
-      const holds = compileCollectionRoute({ kind: "child", scope: childScopeAmong(declaration, declarations) });
-      const fileCount = owned.filter(holds).length;
-      return fileCount > 0 ? [{ collection: declaration.name, fileCount }] : [];
-    });
+    const routes = declarations.map((declaration) => ({
+      collection: declaration.name,
+      holds: compileCollectionRoute({ kind: "child", scope: childScopeAmong(declaration, declarations) }),
+    }));
+    return sources
+      .filter(({ relPath }) => owned.has(relPath))
+      .map(({ relPath, failure }) => {
+        const collection = routes.find(({ holds }) => holds(relPath))?.collection;
+        return { relPath, ...(collection ? { collection } : {}), ...(failure ? { failure } : {}) };
+      });
   }
 
   private async readProductionGraph(addr: GraphAddressing): Promise<FileDependencyGraph | undefined> {

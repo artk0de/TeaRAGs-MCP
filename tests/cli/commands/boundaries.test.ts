@@ -135,7 +135,7 @@ function sessionOver(graph: FileDependencyGraph, policy: BoundaryPolicy): Partia
     readUnfinishedEnrichment: async () => Promise.resolve(undefined),
     listLayerOwnedLanguages: async () => facade.listLayerOwnedLanguages({ collection: "code_x" }),
     listChangedCodeFiles: async () => Promise.resolve([]),
-    listCarvedLayerCollections: async () => Promise.resolve([]),
+    listLayerFilesMissingFromGraph: async () => Promise.resolve([]),
     isInGitRepository: () => true,
   };
 }
@@ -750,15 +750,50 @@ describe("boundaries check on a tree it could not compare with the index", () =>
 });
 
 describe("boundaries check says what it did not judge", () => {
-  const carved = [{ collection: "core-code", fileCount: 3 }];
+  const carved = ["a", "b", "c"].map((name) => ({ relPath: `layer0/${name}.ts`, collection: "core-code" }));
 
   it("exits 2, naming the sub-collections that hold source files layers own (B1)", async () => {
-    const { code, out } = await checkWith({ ...judgedSession(1), listCarvedLayerCollections: async () => carved });
+    const { code, out } = await checkWith({ ...judgedSession(1), listLayerFilesMissingFromGraph: async () => carved });
 
     expect(code).toBe(2);
     expect(out()).toContain("layer0 -> layer1");
     expect(out()).toMatch(/sub-collection core-code holds 3 source files that layers own/i);
     expect(out()).toContain("--linters-only");
+  });
+
+  it("exits 2 on source files the index does not hold, and names a few (C1)", async () => {
+    const unindexed = Array.from({ length: 12 }, (_value, index) => ({ relPath: `layer0/late${index}.ts` }));
+    const { code, out } = await checkWith({
+      ...allowedSession(),
+      listLayerFilesMissingFromGraph: async () => [...unindexed, ...carved],
+    });
+
+    expect(code).toBe(2);
+    expect(out()).toMatch(/index does not hold 12 source files that layers own.*layer0\/late0\.ts.*and 2 more/i);
+    expect(out()).toContain("index-codebase");
+    expect(out()).toMatch(/core-code holds 3 source files/);
+  });
+
+  it("gives the reason of a file the last index run failed on (C1)", async () => {
+    const { code, out } = await checkWith({
+      ...allowedSession(),
+      listLayerFilesMissingFromGraph: async () => [{ relPath: "layer0/locked.ts", failure: "EACCES: denied" }],
+    });
+
+    expect(code).toBe(2);
+    expect(out()).toMatch(/failed on.*layer0\/locked\.ts \(EACCES: denied\)/i);
+  });
+
+  it("does not call a changed file that cannot be parsed unindexed", async () => {
+    const tree = marker({ floors: ["codegraph"], changedFiles: 1, unparsed: ["layer0/new.ts"] });
+    const { code, out } = await checkWith({
+      ...withMarkers(allowedSession(), tree),
+      listChangedCodeFiles: async () => ["layer0/new.ts"],
+      listLayerFilesMissingFromGraph: async () => [{ relPath: "layer0/new.ts" }],
+    });
+
+    expect(code).toBe(2);
+    expect(out()).not.toMatch(/index does not hold/i);
   });
 
   it("does not blame the layers' paths when the files are carved out", async () => {
@@ -768,7 +803,7 @@ describe("boundaries check says what it did not judge", () => {
     const { graph } = forbiddenChain(1);
     const { code, out } = await checkWith({
       ...sessionOver(graph, elsewhere),
-      listCarvedLayerCollections: async () => carved,
+      listLayerFilesMissingFromGraph: async () => carved,
     });
 
     expect(code).toBe(2);
@@ -780,6 +815,17 @@ describe("boundaries check says what it did not judge", () => {
     const { code, out } = await checkWith({
       ...withMarkers(allowedSession(), tree),
       listChangedCodeFiles: async () => ["layer0/f0.ts"],
+    });
+
+    expect(code).toBe(2);
+    expect(out()).toMatch(/could not be parsed.*layer0\/f0\.ts/s);
+  });
+
+  it("exits 2 on every unparsed file when the changed files cannot be listed (C2)", async () => {
+    const tree = marker({ floors: ["codegraph"], changedFiles: 1, unparsed: ["layer0/f0.ts"] });
+    const { code, out } = await checkWith({
+      ...withMarkers(allowedSession(), tree),
+      listChangedCodeFiles: async () => undefined,
     });
 
     expect(code).toBe(2);
@@ -807,14 +853,14 @@ describe("boundaries check says what it did not judge", () => {
     expect(out()).not.toContain("index-codebase");
   });
 
-  it("says nothing but --linters-only applies to files whose imports the graph does not record (B7)", async () => {
+  it("offers a rebuild, and --linters-only if that changes nothing, when the graph records no import (B7, C3)", async () => {
     const { graph, policy } = forbiddenChain(1);
     const { code, out } = await checkWith(sessionOver({ ...graph, edges: [] }, policy));
 
     expect(code).toBe(2);
     expect(out()).toContain("--linters-only");
     expect(out()).not.toMatch(/paths match/);
-    expect(out()).not.toContain("index-codebase");
+    expect(out()).toMatch(/--force-enrichments codegraph.*only --linters-only applies/s);
   });
 
   it("names a rebuild only as help for an old graph when imports carry no text (B7)", async () => {

@@ -47,6 +47,14 @@ export interface BoundaryCheck {
   code: BoundaryCodeCheck;
 }
 
+interface LayerFileMissingFromGraph {
+  relPath: string;
+  /** The declared sub-collection holding it. */
+  collection?: string;
+  /** Why the last index run could not read or parse it. */
+  failure?: string;
+}
+
 /** Reads the index of the project at one root. */
 export interface BoundaryCodeReader {
   getArchitectureReport: App["getArchitectureReport"];
@@ -58,8 +66,8 @@ export interface BoundaryCodeReader {
   listLayerOwnedLanguages: () => Promise<string[] | undefined>;
   /** `undefined` when the tree could not be measured. */
   listChangedCodeFiles: () => Promise<readonly string[] | undefined>;
-  /** The sub-collections holding source files a layer owns, which this graph lacks. */
-  listCarvedLayerCollections: () => Promise<{ collection: string; fileCount: number }[]>;
+  /** The source files a layer owns that an index run would give the judged graph, and it lacks. */
+  listLayerFilesMissingFromGraph: () => Promise<LayerFileMissingFromGraph[]>;
   isInGitRepository: () => boolean;
 }
 
@@ -76,7 +84,6 @@ export const BOUNDARY_TREE_GRAPH_WAIT: TreeGraphWait = { limitMs: 130_000, pollM
 const CHANGED_FILES_SHOWN = 10;
 
 const CHECK_LINTERS_ONLY = "to check the linters alone, pass --linters-only";
-const ONLY_LINTERS_ONLY = "Nothing but --linters-only, which checks the linters alone, applies";
 
 function indexCommand(root: string, flags = ""): string {
   const target = /\s/.test(root) ? `"${root}"` : root;
@@ -119,13 +126,16 @@ export async function checkDeclaredCode(
   }
 
   const incomplete: BoundaryCheckFailure[] = [];
-  const carved = await reader.listCarvedLayerCollections();
-  if (carved.length > 0) incomplete.push(describeCarvedCollections(carved));
+  const unparsed = await listUnparsedCode(report, reader);
+  // A changed file the tree graph does not cover, or cannot parse, has its own reason below.
+  const explained = new Set([...(unjudgedChanges ?? []), ...unparsed]);
+  const missing = (await reader.listLayerFilesMissingFromGraph()).filter(({ relPath }) => !explained.has(relPath));
+  incomplete.push(...describeMissingFiles(root, missing));
   if (summary.judgedEdgeCount === 0 && summary.layerCount > 0) {
     const owned = (await reader.listLayerOwnedLanguages()) ?? [];
-    // Files carved out are why nothing of theirs is here; the layers' paths are not to blame then.
+    // Files the graph lacks are why nothing of theirs is here; the layers' paths are not to blame then.
     if (owned.length > 0) incomplete.push(describeNothingJudged(root, summary, owned));
-    else if (carved.length === 0) incomplete.push(describeEmptyLayers(root));
+    else if (missing.length === 0) incomplete.push(describeEmptyLayers(root));
   }
   if (unjudgedChanges === undefined) {
     incomplete.push({
@@ -135,7 +145,6 @@ export async function checkDeclaredCode(
   } else if (unjudgedChanges.length > 0) {
     incomplete.push(describeUnjudgedChanges(root, report, unjudgedChanges));
   }
-  const unparsed = await listUnparsedCode(report, reader);
   if (unparsed.length > 0) {
     incomplete.push({
       reason: `Changed files could not be parsed, so their imports were not judged: ${nameFiles(unparsed)}`,
@@ -186,9 +195,40 @@ function isTreeGraphPending(reason: string | undefined): boolean {
   return reason === WORKING_TREE_GRAPH_BUILDING_REASON || reason?.startsWith("queued:") === true;
 }
 
-function describeCarvedCollections(carved: readonly { collection: string; fileCount: number }[]): BoundaryCheckFailure {
-  const named = carved.map(({ collection, fileCount }) => `${collection} holds ${fileCount}`).join(", ");
-  const subject = carved.length === 1 ? "Sub-collection" : "Sub-collections:";
+/** One entry per reason the graph lacks a file: a sub-collection holds it, the last run failed on it, or it is not indexed. */
+function describeMissingFiles(root: string, missing: readonly LayerFileMissingFromGraph[]): BoundaryCheckFailure[] {
+  const described: BoundaryCheckFailure[] = [];
+  const fileCounts = new Map<string, number>();
+  const failed: string[] = [];
+  const unindexed: string[] = [];
+  for (const { relPath, collection, failure } of missing) {
+    if (collection !== undefined) fileCounts.set(collection, (fileCounts.get(collection) ?? 0) + 1);
+    else if (failure !== undefined) failed.push(`${relPath} (${failure})`);
+    else unindexed.push(relPath);
+  }
+  if (fileCounts.size > 0) described.push(describeCarvedCollections(fileCounts));
+  if (failed.length > 0) {
+    described.push({
+      reason: `The last index run failed on ${countSourceFiles(failed)}, so their imports were not judged: ${nameFiles(failed)}`,
+      remedy: `Make those files readable and valid, then reindex with \`${indexCommand(root)}\``,
+    });
+  }
+  if (unindexed.length > 0) {
+    described.push({
+      reason: `The index does not hold ${countSourceFiles(unindexed)}, so their imports were not judged: ${nameFiles(unindexed)}`,
+      remedy: `Reindex with \`${indexCommand(root)}\`; ${CHECK_LINTERS_ONLY}`,
+    });
+  }
+  return described;
+}
+
+function countSourceFiles({ length }: readonly string[]): string {
+  return `${length} source file${length === 1 ? "" : "s"} that layers own`;
+}
+
+function describeCarvedCollections(fileCounts: ReadonlyMap<string, number>): BoundaryCheckFailure {
+  const named = [...fileCounts].map(([collection, fileCount]) => `${collection} holds ${fileCount}`).join(", ");
+  const subject = fileCounts.size === 1 ? "Sub-collection" : "Sub-collections:";
   return {
     reason: `${subject} ${named} source files that layers own, and only the main collection is judged`,
     remedy: `Take those files out of the sub-collections in .tea-rags/collections.yml and reindex; ${CHECK_LINTERS_ONLY}`,
@@ -209,7 +249,12 @@ function describeNothingJudged(
     };
   }
   if (!owned.some((language) => (notJudged.withoutImportText[language] ?? 0) > 0)) {
-    return { reason: `${reason}: the graph records no import of them`, remedy: ONLY_LINTERS_ONLY };
+    return {
+      reason: `${reason}: the graph records no import of them`,
+      remedy:
+        `If they do import one another, rebuild the graph with \`${indexCommand(root, "--force-enrichments codegraph ")}\`; ` +
+        "if that changes nothing, tea-rags cannot judge these files, and only --linters-only applies",
+    };
   }
   return {
     reason: `${reason}: their imports carry no import text`,
@@ -228,12 +273,12 @@ function describeEmptyLayers(root: string): BoundaryCheckFailure {
   };
 }
 
-/** The changed code files the tree could not parse. */
+/** The changed code files the tree could not parse; every unparsed one when it is not known which are code. */
 async function listUnparsedCode(report: ArchitectureReport, reader: BoundaryCodeReader): Promise<string[]> {
   const unparsed = report.workingTree?.unparsed ?? [];
   if (unparsed.length === 0) return [];
-  const changedCode = new Set(await reader.listChangedCodeFiles());
-  return unparsed.filter((path) => changedCode.has(path));
+  const changedCode = await reader.listChangedCodeFiles();
+  return changedCode === undefined ? unparsed : unparsed.filter((path) => changedCode.includes(path));
 }
 
 /** The report over the tree's own graph when it gets ready in time, with the changed code it does not cover. */

@@ -69,4 +69,22 @@ describe("boundaries check over a linter config that ends the process", () => {
     expect(status).toBe(2);
     expect(JSON.parse(stdout)).toMatchObject({ exitCode: 2, failure: { reason: expect.any(String) } });
   }, 90_000);
+
+  it.each([["--json=true"], ["--json", "true"]])(
+    "does so for %s %s (C5)",
+    (...json) => {
+      const { status, stdout } = run("export default [];\n", ...json, "--no-such-flag");
+
+      expect(status).toBe(2);
+      expect(JSON.parse(stdout)).toMatchObject({ exitCode: 2 });
+    },
+    90_000,
+  );
+
+  it("prints none under --json=false (C5)", () => {
+    const { status, stdout } = run("export default [];\n", "--json=false", "--no-such-flag");
+
+    expect(status).toBe(2);
+    expect(stdout).toBe("");
+  }, 90_000);
 });

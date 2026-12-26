@@ -8,6 +8,7 @@
 import { writeSync } from "node:fs";
 
 import type { Argv, CommandModule } from "yargs";
+import { hideBin, Parser } from "yargs/helpers";
 
 import { assertRegistryEnvValueParses } from "../../bootstrap/config/index.js";
 import type { AppContext } from "../../bootstrap/factory.js";
@@ -81,16 +82,18 @@ async function openBoundaryGraph(root: string): Promise<BoundaryGraphSession | u
   });
   const { parseAppConfig } = await import("../../bootstrap/config/index.js");
   const { createAppContext } = await import("../../bootstrap/factory.js");
-  const { app, boundaryGraph, scanProject, cleanup }: AppContext = await createAppContext(parseAppConfig());
+  const { app, boundaryGraph, listFilesMissingFromGraph, cleanup }: AppContext =
+    await createAppContext(parseAppConfig());
   return {
     getArchitectureReport: async (request) => app.getArchitectureReport(request),
     listProductionLanguages: async () => boundaryGraph?.listProductionLanguages({ path: root }),
     readUnfinishedEnrichment: async () => describeUnfinishedCodegraph(await app.getIndexStatus(entry.path)),
     listLayerOwnedLanguages: async () => boundaryGraph?.listLayerOwnedLanguages({ path: root }),
     listChangedCodeFiles: async () => boundaryGraph?.listChangedCodeFiles({ path: root }),
-    listCarvedLayerCollections: async () =>
-      (await boundaryGraph?.listCarvedLayerCollections({ path: root }, async () => (await scanProject(root)).files)) ??
-      [],
+    listLayerFilesMissingFromGraph: async () =>
+      (await boundaryGraph?.listLayerFilesMissingFromGraph({ path: root }, async (collectionName, recordedPaths) =>
+        listFilesMissingFromGraph(root, collectionName, recordedPaths),
+      )) ?? [],
     isInGitRepository: () => isInGitRepository(root),
     countPermissionUses: async (ruleSet) => boundaryGraph?.countBoundaryPermissionUses({ path: root }, ruleSet),
     close: async () => cleanup?.(),
@@ -297,6 +300,9 @@ const syncCommand: CommandModule<object, BoundariesTargetArgs> = {
     exitWith(target, async (root, deps) => runBoundariesSync({ root }, deps), { failureCode: 1 }),
 };
 
+/** Arguments that fail validation never reach the handler, so `--json` is read in every form yargs takes. */
+const isJsonRequested = (argv: string[]): boolean => Parser(hideBin(argv), { boolean: ["json"] }).json === true;
+
 const checkCommand: CommandModule<object, BoundariesTargetArgs & { lintersOnly?: boolean; json?: boolean }> = {
   command: "check [path]",
   describe: `Check code and linter against .tea-rags/boundaries.yml. ${RUNS_LINTER_CONFIG}`,
@@ -316,7 +322,7 @@ const checkCommand: CommandModule<object, BoundariesTargetArgs & { lintersOnly?:
         }
         const reason = message ?? "Invalid arguments";
         process.stderr.write(`${reason}\nSee tea-rags boundaries check --help\n`);
-        if (process.argv.includes("--json")) writeSync(1, formatFailureJson(reason, 2));
+        if (isJsonRequested(process.argv)) writeSync(1, formatFailureJson(reason, 2));
         process.exit(2);
       }),
   handler: async ({ lintersOnly, json, ...target }) =>
