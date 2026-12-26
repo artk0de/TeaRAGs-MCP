@@ -1,12 +1,19 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
+import { ESLint } from "eslint";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { ESLINT_BOUNDARIES_FILE } from "../../../../../src/core/adapters/boundary-linters/eslint/render.js";
 import { EslintBoundaryLinterAdapter } from "../../../../../src/core/adapters/boundary-linters/index.js";
 import type { BoundaryPolicy } from "../../../../../src/core/contracts/types/boundary-policy.js";
-import { boundaryPolicyOf, CONTRACT_POLICY, describeBoundaryLinterContract } from "../boundary-linter-contract.js";
+import {
+  boundaryPolicyOf,
+  CONTRACT_POLICY,
+  describeBoundaryLinterContract,
+  unenforcedBoundaryCases,
+  type BoundaryLinterContractHarness,
+} from "../boundary-linter-contract.js";
 import { createTemporaryBoundaryProject, type TemporaryBoundaryProject } from "../temporary-boundary-project.js";
 import { createEslintProject, PARSER_IMPORT } from "./eslint-project.js";
 
@@ -25,8 +32,21 @@ function wiredConfig(lateEntries = "", entries = TS_ENTRY): string {
 const wiredProject = (config = wiredConfig(), files: Record<string, string> = SOURCES): TemporaryBoundaryProject =>
   createEslintProject({ ...PACKAGE, [CONFIG]: config, ...files });
 
-describeBoundaryLinterContract("ESLint", {
+async function reportsImport(
+  { root }: TemporaryBoundaryProject,
+  { source, target, typeOnly }: { source: string; target: string; typeOnly: boolean },
+): Promise<boolean> {
+  const specifier = `${"../".repeat(source.split("/").length - 1)}${target}`;
+  const [result] = await new ESLint({ cwd: root }).lintText(
+    `import ${typeOnly ? "type " : ""}{ x } from "${specifier}";`,
+    { filePath: join(root, source) },
+  );
+  return result.messages.some(({ ruleId }) => ruleId === "tea-rags/boundaries");
+}
+
+const eslintHarness: BoundaryLinterContractHarness = {
   adapter,
+  reportsImport,
   createProject: () => wiredProject(),
   createUnwiredProject: () => ({
     project: wiredProject(`${PARSER_IMPORT}\nexport default [${TS_ENTRY}];\n`),
@@ -45,6 +65,25 @@ describeBoundaryLinterContract("ESLint", {
     policy: CONTRACT_POLICY,
     ruleName: "@out/*",
   }),
+};
+
+describeBoundaryLinterContract("ESLint", eslintHarness);
+
+describe("the contract's proof of enforcement", () => {
+  it("fails an adapter that renders an empty rule", async () => {
+    const enforcesNothing = new EslintBoundaryLinterAdapter();
+    enforcesNothing.render = (policy, facts) => {
+      const rendering = adapter.render(policy, facts);
+      return {
+        ...rendering,
+        files: rendering.files.map(({ relPath }) => ({ relPath, content: "export default [];\n" })),
+      };
+    };
+
+    const unenforced = await unenforcedBoundaryCases({ ...eslintHarness, adapter: enforcesNothing });
+
+    expect(unenforced).toContain("an undeclared dependency (type-only: false): not reported");
+  });
 });
 
 describe("EslintBoundaryLinterAdapter#verify", () => {

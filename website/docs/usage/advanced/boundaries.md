@@ -172,7 +172,8 @@ judged. It prints the reason and what to do:
 
 A linter is "not in sync" when its generated file is stale, when the config does
 not load it, when the config turns the rule off or down to a warning for some
-files, or when the config format is unsupported.
+files, or when the config is unsupported: a legacy format, or ESLint configured
+only below the project root.
 
 A draft from `import` is a starting point. A linter only says what is forbidden,
 so each permission is commented with how many imports use it (when the project is
@@ -182,8 +183,10 @@ written for path aliases are only listed.
 ## ESLint
 
 `sync` writes `.tea-rags/generated/boundaries.eslint.mjs`. Commit it: it is
-self-contained, so ESLint does not need TeaRAGs. Load it once, last in your flat
-config (`.eslintrc` is not supported):
+self-contained, so ESLint does not need TeaRAGs. A flat config
+(`eslint.config.js`) at the project root is required: `.eslintrc`,
+`package.json#eslintConfig` and a monorepo that has configs only in its packages
+are not supported. Load the file once, last in that config:
 
 ```js
 import boundaries from "./.tea-rags/generated/boundaries.eslint.mjs";
@@ -197,6 +200,11 @@ In a CommonJS config this needs Node 20.19+ or 22.12+:
 module.exports = [/* existing entries */ ...require("./.tea-rags/generated/boundaries.eslint.mjs").default];
 ```
 
+If a package has its own flat config beside the root one, load the file there
+too, by a path relative to that config
+(`../../.tea-rags/generated/boundaries.eslint.mjs` in `packages/web`). `sync`
+prints the line for each config.
+
 Then:
 
 - Exclude `.tea-rags/generated/` from formatters. A reformatted file is stale.
@@ -207,6 +215,9 @@ Then:
   An alias declared only in a referenced config (`tsconfig.app.json`, the Vite
   layout) is neither followed nor listed, so ESLint passes imports written with
   it.
+- An alias declared in a package's own `tsconfig.json`, a `baseUrl`-only import
+  (`src/b/index`, the NestJS style) and a workspace package name (`@acme/b`) are
+  not followed either, so ESLint passes them.
 - `import { type A } from "./x"` counts as a runtime import. Against a
   `typeOnly` permission, write `import type { A } from "./x"`.
 
@@ -238,7 +249,9 @@ violations by layer pair: `forbidden`, `isolation` or `typeOnlyBreach`, with eac
 file import behind it.
 
 `plannedEdges: [{ source, target }]` answers from the two paths alone, so it
-works for files you have not created. Each edge gets a `boundary.verdict`:
+works for files you have not created. It therefore says `forbidden` for a test
+file too, though the report and the review leave tests out. Each edge gets a
+`boundary.verdict`:
 
 | Verdict | Meaning |
 | --- | --- |
@@ -290,7 +303,7 @@ bound.
 
 | Language | Judged | What is missed |
 | --- | --- | --- |
-| TypeScript | Nearly fully: `import`, re-exports, `require`, literal `import()`, `tsconfig` aliases. `import type` is type-only. | `import a = require()` (ESLint judges it, TeaRAGs does not), computed specifiers. |
+| TypeScript | Nearly fully within one package: relative `import`, re-exports, `require`, literal `import()`, the root `tsconfig` `paths`. `import type` is type-only. | Between monorepo packages: a workspace package (`@acme/b`), an alias in a package's own `tsconfig`, a `baseUrl`-only import (`src/b/index`). The generated rule misses them too. Also `import a = require()` (ESLint judges it, TeaRAGs does not) and computed specifiers. |
 | Python | Fully for `import` and `from`. Imports under `if TYPE_CHECKING:` are type-only. | Dynamic imports (`importlib`). |
 | Ruby | Fully for constant references and requires. | Constants built from strings. |
 | Go | Fully for project package imports. An import points at the files declaring the names used. | Constants, package variables, blank and dot imports are not traced to a declaration: the import points at one file of the package. Test files. |
@@ -306,6 +319,8 @@ bound.
 
 Go file edges are new. In a project indexed before this release, rebuild them
 once: `tea-rags index-codebase --project <alias> --force-enrichments codegraph --languages go`.
+The file-level signals of a Go project move with the new edges: fan-in, page
+rank, cycles, layering and instability.
 
 The report names unjudged languages in `languages.notJudged`: those with a file
 some layer owns and no import leaving any of their files. A language can land
@@ -324,6 +339,10 @@ and C, C++ and C# are never named.
 - TeaRAGs leaves out tests, scripts, fixtures and other non-production code.
   ESLint judges every file it lints, and an import of any existing file of the
   repository, whatever its extension (`.json`, styles).
+- A Vite query import (`../b/x?raw`) is judged by TeaRAGs against a file that
+  does not exist, and ESLint says nothing about it.
+- Neither tool sees an `import("…").X` type or an `import()` of a template
+  literal.
 - Files the index drops (an uppercase extension, secrets) are not judged, and
   nothing names them.
 - Imports of external packages are outside the format. Keep those bans in your

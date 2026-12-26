@@ -29,6 +29,11 @@ export interface BoundaryLinterRenderFacts {
    * separate generated file.
    */
   configFiles: readonly BoundaryLinterFile[];
+  /**
+   * The configs that may have to load the rendered files, for `wiringHint`:
+   * import paths in them differ by directory. Absent when none is known.
+   */
+  linterConfigPaths?: readonly string[];
 }
 
 export interface BoundaryLinterRendering {

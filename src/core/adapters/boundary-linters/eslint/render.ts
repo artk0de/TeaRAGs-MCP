@@ -6,6 +6,7 @@
  */
 
 import { createHash } from "node:crypto";
+import { posix } from "node:path";
 
 import type { BoundaryLinterRenderFacts, BoundaryLinterRendering } from "../../../contracts/types/boundary-linter.js";
 import type { BoundaryPermission, BoundaryPolicy, BoundaryRuleSet } from "../../../contracts/types/boundary-policy.js";
@@ -52,16 +53,47 @@ export function renderEslintBoundaries(
   return {
     files: [{ relPath: ESLINT_BOUNDARIES_FILE, content: renderModule(policy, pathAliases) }],
     inexpressible,
-    wiringHint: [
-      "In the ESLint flat config, import the generated rules and spread them last in the exported array:",
-      `import boundaries from "./${ESLINT_BOUNDARIES_FILE}";`,
-      "export default [/* existing entries */ ...boundaries];",
-      "In a CommonJS config instead (needs Node 20.19+ or 22.12+, which can require an ES module):",
-      `module.exports = [/* existing entries */ ...require("./${ESLINT_BOUNDARIES_FILE}").default];`,
-      "TypeScript files are checked only if another config entry matches them.",
-      "Exclude .tea-rags/generated/ from formatters: reformatting the file makes it stale.",
-    ].join("\n"),
+    wiringHint: renderWiringHint(facts.linterConfigPaths ?? []),
   };
+}
+
+const NODE_REQUIRE_NOTE = "needs Node 20.19+ or 22.12+, which can require an ES module";
+
+/** Every import path is relative to the config file that holds it. */
+function renderWiringHint(configPaths: readonly string[]): string {
+  const hasNestedConfig = configPaths.some((configPath) => configPath.includes("/"));
+  const loading = hasNestedConfig ? nestedWiringLines(configPaths) : rootWiringLines(configPaths[0]);
+  return [
+    ...loading,
+    "TypeScript files are checked only if another config entry matches them.",
+    "Exclude .tea-rags/generated/ from formatters: reformatting the file makes it stale.",
+  ].join("\n");
+}
+
+function rootWiringLines(configPath: string | undefined): string[] {
+  return [
+    `In ${configPath ?? "the ESLint flat config"}, import the generated rules and spread them last in the exported array:`,
+    `import boundaries from "./${ESLINT_BOUNDARIES_FILE}";`,
+    "export default [/* existing entries */ ...boundaries];",
+    `In a CommonJS config instead (${NODE_REQUIRE_NOTE}):`,
+    `module.exports = [/* existing entries */ ...require("./${ESLINT_BOUNDARIES_FILE}").default];`,
+  ];
+}
+
+function nestedWiringLines(configPaths: readonly string[]): string[] {
+  return [
+    "In each ESLint config used for files a layer owns, load the generated rules last. The path differs by config:",
+    ...configPaths.map((configPath) => {
+      const relative = posix.relative(posix.dirname(configPath), ESLINT_BOUNDARIES_FILE);
+      const specifier = configPath.includes("/") ? relative : `./${relative}`;
+      const esm = `import boundaries from "${specifier}";`;
+      const commonJs = `module.exports = [/* existing entries */ ...require("${specifier}").default];`;
+      if (/\.c[jt]s$/.test(configPath)) return `${configPath}: ${commonJs}`;
+      if (/\.m[jt]s$/.test(configPath)) return `${configPath}: ${esm}`;
+      return `${configPath}: ${esm} (CommonJS: ${commonJs})`;
+    }),
+    `An ES module config exports [/* existing entries */ ...boundaries]; a CommonJS one ${NODE_REQUIRE_NOTE}.`,
+  ];
 }
 
 /** Why the rule cannot follow an alias at all; `undefined` when it can. */

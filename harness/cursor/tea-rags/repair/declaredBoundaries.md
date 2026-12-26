@@ -36,9 +36,14 @@ Re-run the review: the finding must be gone and no new finding present.
 
 ## Known false positives
 
-- None by construction. A rule that looks wrong for this case is the owner's to
-  change, not a reason to leave the finding. An import the yml should permit is
-  asked about, never granted.
+Two, both about an import that was there before and is reported as new:
+
+- the diff rewrote a module past git's rename detection;
+- the diff renamed a `tsconfig.json` `paths` alias.
+
+Check the base revision before you fix. Otherwise a rule that looks wrong for
+this case is the owner's to change, not a reason to leave the finding. An import
+the yml should permit is asked about, never granted.
 
 ## Escalate when
 

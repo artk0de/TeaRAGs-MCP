@@ -10,6 +10,8 @@ import type {
   BoundaryLinterRendering,
 } from "../../../../src/core/contracts/types/boundary-linter.js";
 import type { BoundaryLayer, BoundaryPolicy } from "../../../../src/core/contracts/types/boundary-policy.js";
+import { compileBoundaryPolicy } from "../../../../src/core/primitives/boundaries/index.js";
+import { BOUNDARY_POLICY_CASES } from "../../primitives/boundaries/boundary-policy-cases.js";
 import type { TemporaryBoundaryProject } from "./temporary-boundary-project.js";
 
 type MaybePromise<T> = T | Promise<T>;
@@ -36,8 +38,22 @@ export interface BoundaryLinterContractHarness {
    */
   createUnwiredProject?: (policy: BoundaryPolicy) => MaybePromise<BoundaryVerificationCase>;
   createProjectWithoutLinter: () => MaybePromise<TemporaryBoundaryProject>;
-  /** A wired project and a policy with a rule the linter cannot express. */
-  createInexpressibleCase: () => MaybePromise<{
+  /**
+   * Runs the real linter, as the user's project would, over `source` importing
+   * `target`, and answers whether it reports that import as a boundary breach.
+   * The project comes from `createProject`; the suite has written both files
+   * (empty) and the rendered rules. A linter for another language maps the
+   * `.ts` paths of the cases onto its own in `createProject` and here.
+   */
+  reportsImport: (
+    project: TemporaryBoundaryProject,
+    edge: { source: string; target: string; typeOnly: boolean },
+  ) => Promise<boolean>;
+  /**
+   * A wired project and a policy with a rule the linter cannot express. Omit if
+   * the linter expresses every rule.
+   */
+  createInexpressibleCase?: () => MaybePromise<{
     project: TemporaryBoundaryProject;
     policy: BoundaryPolicy;
     /** Text the adapter must use to name the rule. */
@@ -79,8 +95,39 @@ export const CONTRACT_POLICY = boundaryPolicyOf(
 /** {@link CONTRACT_POLICY} with its permission withdrawn. */
 const CHANGED_POLICY = boundaryPolicyOf({ name: "orders", paths: ["src/orders/**"], mayDependOn: [] }, BILLING_LAYER);
 
+/**
+ * The {@link BOUNDARY_POLICY_CASES} the linter does not answer as the policy
+ * does, each edge asked as a runtime and as a type-only import. Empty for an
+ * adapter whose rendered rules enforce the whole policy.
+ */
+export async function unenforcedBoundaryCases(harness: BoundaryLinterContractHarness): Promise<string[]> {
+  const { adapter } = harness;
+  const unenforced: string[] = [];
+  for (const policy of new Set(BOUNDARY_POLICY_CASES.map((policyCase) => policyCase.policy))) {
+    const cases = BOUNDARY_POLICY_CASES.filter((policyCase) => policyCase.policy === policy);
+    const { judge } = compileBoundaryPolicy(policy);
+    const project = await harness.createProject(policy);
+    try {
+      const sources = new Set(cases.flatMap(({ edge }) => [edge.source, edge.target]));
+      project.writeFiles([...sources].map((relPath) => ({ relPath, content: "" })));
+      project.writeFiles(adapter.render(policy, adapter.readRenderFacts(project.root)).files);
+      for (const { name, edge } of cases) {
+        for (const typeOnly of [true, false]) {
+          const asked = { source: edge.source, target: edge.target, typeOnly };
+          const expected = judge(asked).kind === "forbidden";
+          if ((await harness.reportsImport(project, asked)) === expected) continue;
+          unenforced.push(`${name} (type-only: ${typeOnly}): ${expected ? "not reported" : "reported"}`);
+        }
+      }
+    } finally {
+      project.cleanup();
+    }
+  }
+  return unenforced;
+}
+
 export function describeBoundaryLinterContract(name: string, harness: BoundaryLinterContractHarness): void {
-  const { adapter, createUnwiredProject, createOverriddenProject, sharedFile } = harness;
+  const { adapter, createUnwiredProject, createOverriddenProject, createInexpressibleCase, sharedFile } = harness;
 
   describe(`${name}: boundary linter contract`, () => {
     const opened: TemporaryBoundaryProject[] = [];
@@ -195,14 +242,22 @@ export function describeBoundaryLinterContract(name: string, harness: BoundaryLi
         expect(renderFor(project, CONTRACT_POLICY).wiringHint.trim()).not.toBe("");
       });
 
-      it("names a rule the linter cannot express, and only such a rule", async () => {
-        const { project, policy, ruleName } = await harness.createInexpressibleCase();
+      it.runIf(createInexpressibleCase)("names a rule the linter cannot express, and only such a rule", async () => {
+        const { project, policy, ruleName } = await createInexpressibleCase!();
         await open(project);
         expect(renderFor(project, policy).inexpressible).toEqual([expect.stringContaining(ruleName)]);
+      });
 
+      it("reports nothing inexpressible for a policy any linter can express", async () => {
         const expressible = await open(harness.createProject(CONTRACT_POLICY));
         expect(renderFor(expressible, CONTRACT_POLICY).inexpressible).toEqual([]);
       });
+    });
+
+    describe("enforcement", () => {
+      it("enforces every declared-policy case through the real linter", async () => {
+        expect(await unenforcedBoundaryCases(harness)).toEqual([]);
+      }, 60_000);
     });
 
     describe("verify", () => {
