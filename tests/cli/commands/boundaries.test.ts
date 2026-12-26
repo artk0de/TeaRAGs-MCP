@@ -706,3 +706,42 @@ describe("boundaries on the real command line, addressing", () => {
     expect(stderr.join("")).toContain("loading the config");
   });
 });
+
+describe("boundaries check on a tree it could not compare with the index", () => {
+  const degraded = { reason: "cannot read the working tree delta", remedy: "Reindex the project" };
+
+  it("exits 2 over a found violation, printing it as a possibly incomplete list", async () => {
+    const graph = withMarkers(judgedSession(1), marker({ degraded }));
+    const { code, out } = await checkWith(graph);
+
+    expect(code).toBe(2);
+    expect(out()).toContain("layer0 -> layer1");
+    expect(out()).toMatch(/may be incomplete/);
+    expect(out()).toContain(degraded.reason);
+    expect(out()).toContain(degraded.remedy);
+  });
+
+  it("exits 2 without a violation, and --json carries the reason and the remedy", async () => {
+    const { deps, out } = harness({ checkLinters: inSync }, withMarkers(allowedSession(), marker({ degraded })));
+
+    expect(await runBoundariesCheck({ root: ROOT, json: true }, deps)).toBe(2);
+    expect(JSON.parse(out())).toMatchObject({
+      exitCode: 2,
+      code: { incomplete: [{ reason: expect.stringContaining(degraded.reason), remedy: degraded.remedy }] },
+    });
+  });
+
+  it("keeps 0 when the tree's own graph was judged and only its model edges are missing", async () => {
+    const graph = withMarkers(allowedSession(), marker({ degraded, floors: ["codegraph"] }));
+
+    expect((await checkWith(graph)).code).toBe(0);
+  });
+
+  it("leaves --linters-only alone", async () => {
+    const graph = withMarkers(allowedSession(), marker({ degraded }));
+    const { deps } = harness({ checkLinters: inSync }, graph);
+
+    expect(await runBoundariesCheck({ root: ROOT, lintersOnly: true }, deps)).toBe(0);
+    expect(graph.getArchitectureReport).not.toHaveBeenCalled();
+  });
+});

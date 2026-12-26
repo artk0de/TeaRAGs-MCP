@@ -33,7 +33,7 @@ export type BoundaryCodeCheck =
       incomplete: BoundaryCheckFailure[];
       /** Changed files of the tree that could not be parsed. */
       unparsed: string[];
-      /** Set when the tree could not be compared with the index. */
+      /** Set when the judged graph of the tree lacks something no judgement uses. */
       treeNotice?: string;
     };
 
@@ -124,6 +124,16 @@ export async function checkDeclaredCode(
 
   const { judged, notJudged } = summary.languages;
   const degraded = report.workingTree?.degraded;
+  // With the tree's own graph judged, `degraded` only says it lacks model edges, which are never judged.
+  const isTreeUncompared = degraded !== undefined && !report.workingTree?.floors.includes("codegraph");
+  if (isTreeUncompared) {
+    incomplete.push({
+      reason: `The working tree could not be compared with the index, so the list of violations may be incomplete: ${
+        degraded.reason
+      }`,
+      remedy: degraded.remedy,
+    });
+  }
   return {
     state: "judged",
     judgedEdgeCount: summary.judgedEdgeCount,
@@ -137,7 +147,7 @@ export async function checkDeclaredCode(
     },
     incomplete,
     unparsed: report.workingTree?.unparsed ?? [],
-    ...(degraded ? { treeNotice: `${degraded.reason}. ${degraded.remedy}` } : {}),
+    ...(degraded && !isTreeUncompared ? { treeNotice: `${degraded.reason}. ${degraded.remedy}` } : {}),
   };
 }
 
