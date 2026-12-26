@@ -30,7 +30,10 @@ export interface ProjectEslint {
   findConfigPath: (relPath: string) => Promise<string | undefined>;
 }
 
-/** The files whose imports ESLint can judge. */
+/**
+ * The files TeaRAGs draws layers from. A project's ESLint may lint others too;
+ * which those are, only its config says.
+ */
 const SCRIPT_FILE = /\.[cm]?[jt]sx?$/;
 const SKIPPED_DIRECTORIES = new Set(["node_modules", ".git", ".tea-rags"]);
 
@@ -70,15 +73,19 @@ export async function loadProjectEslint(projectRoot: string): Promise<ProjectEsl
   };
 }
 
-/** The project's script files, repo-relative and sorted; nested repositories and worktrees are not its own. */
-export function listScriptFiles(root: string, directory = ""): string[] {
+export function isScriptFile(relPath: string): boolean {
+  return SCRIPT_FILE.test(relPath);
+}
+
+/** The project's files, repo-relative and sorted; nested repositories and worktrees are not its own. */
+export function listProjectFiles(root: string, directory = ""): string[] {
   return readdirSync(join(root, directory), { withFileTypes: true })
     .flatMap((entry) => {
       const relPath = directory === "" ? entry.name : `${directory}/${entry.name}`;
-      if (entry.isFile()) return SCRIPT_FILE.test(entry.name) ? [relPath] : [];
+      if (entry.isFile()) return [relPath];
       const isOwnDirectory =
         entry.isDirectory() && !SKIPPED_DIRECTORIES.has(entry.name) && !existsSync(join(root, relPath, ".git"));
-      return isOwnDirectory ? listScriptFiles(root, relPath) : [];
+      return isOwnDirectory ? listProjectFiles(root, relPath) : [];
     })
     .sort();
 }

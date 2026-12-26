@@ -135,6 +135,65 @@ describe("EslintBoundaryLinterAdapter#verify", () => {
     });
   });
 
+  const off = (files: string): string => `{ files: ["${files}"], rules: { "tea-rags/boundaries": "off" } }`;
+
+  it("names a file that no config entry matches, though its neighbour is linted", async () => {
+    const sources = { "src/orders/x.js": "", "src/orders/z.ts": "", "src/billing/x.js": "" };
+    const project = open(wiredProject(wiredConfig("", `{ rules: {} }`), sources));
+    expect(await verify(project)).toEqual({ state: "overridden", relPaths: ["src/orders/z.ts"] });
+  });
+
+  it("names the one file the rule is off for", async () => {
+    const sources = { ...SOURCES, "src/orders/z.ts": "" };
+    const project = open(wiredProject(wiredConfig(off("src/orders/z.ts")), sources));
+    expect(await verify(project)).toEqual({ state: "overridden", relPaths: ["src/orders/z.ts"] });
+  });
+
+  it("names test files by themselves, and a directory only when all its files are unenforced", async () => {
+    const sources = {
+      ...SOURCES,
+      "src/orders/a.test.ts": "",
+      "src/orders/y.test.ts": "",
+      "src/billing/spec/a.test.ts": "",
+      "src/billing/spec/b.test.ts": "",
+    };
+    const project = open(wiredProject(wiredConfig(off("**/*.test.ts")), sources));
+    expect(await verify(project)).toEqual({
+      state: "overridden",
+      relPaths: ["src/billing/spec", "src/orders/a.test.ts", "src/orders/y.test.ts"],
+    });
+  });
+
+  it("answers inSync when the rule runs on every file that ESLint has a config for", async () => {
+    const sources = {
+      ...SOURCES,
+      "src/orders/a.test.ts": "",
+      "src/orders/b.js": "",
+      "src/orders/view.vue": "",
+      "src/orders/README.md": "",
+    };
+    expect(await verify(open(wiredProject(wiredConfig(), sources)))).toEqual({ state: "inSync" });
+  });
+
+  it("asks about a file of another extension that the config covers", async () => {
+    const entries = `${TS_ENTRY}, { files: ["**/*.vue"] }`;
+    const sources = { ...SOURCES, "src/orders/view.vue": "" };
+    const project = open(wiredProject(wiredConfig(off("**/*.vue"), entries), sources));
+    expect(await verify(project)).toEqual({ state: "overridden", relPaths: ["src/orders/view.vue"] });
+  });
+
+  it("says that the generated file was edited when its edit breaks the config", async () => {
+    const project = open(wiredProject());
+    project.writeFiles([{ relPath: ESLINT_BOUNDARIES_FILE, content: "export default 5;\n" }]);
+    await expect(verify(project)).rejects.toMatchObject({
+      code: "INFRA_PROJECT_ESLINT_CONFIG_FAILED",
+      message: expect.stringContaining(
+        `${ESLINT_BOUNDARIES_FILE} differs from what \`tea-rags boundaries sync\` writes`,
+      ),
+      cause: expect.any(TypeError),
+    });
+  });
+
   it("samples no file that ESLint ignores or that no layer holds", async () => {
     const late = `{ ignores: ["src/billing/ignored/**", "src/billing/a.ts"] },
       { files: ["src/billing/a.ts", "src/other/**"], rules: { "tea-rags/boundaries": "off" } }`;
