@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { readReviewChangeEdges } from "../../../../../../src/core/api/internal/ops/review-sections/architecture-section.js";
-import { boundaryEdgeBeforeChange } from "../../../../../../src/core/api/internal/ops/review-sections/boundary-edge-before-change.js";
+import { boundaryEdgesBeforeChange } from "../../../../../../src/core/api/internal/ops/review-sections/boundary-edge-before-change.js";
 import type { FileDependencyEdge } from "../../../../../../src/core/contracts/types/codegraph.js";
 import {
   collectSymbols,
@@ -66,13 +66,23 @@ async function readChange(change: {
     },
     extraction,
   );
-  const edgesAtBase = await edges.readEdgesAtBase?.();
-  return { edges, before: boundaryEdgeBeforeChange({ edgesAtBase, indexedEdges: [], renamedFrom }) };
+  const changeAtBase = await edges.readEdgesAtBase?.();
+  return { edges, before: onlyEdgeBefore({ ...changeAtBase, indexedEdges: [], renamedFrom }) };
+}
+
+/** The single edge the reading answers, in the cases where at most one import can. */
+function onlyEdgeBefore(reading: Parameters<typeof boundaryEdgesBeforeChange>[0]) {
+  const edgesBefore = boundaryEdgesBeforeChange(reading);
+  return (pair: { source: string; target: string }) => {
+    const [edge, ...others] = edgesBefore(pair);
+    expect(others).toEqual([]);
+    return edge;
+  };
 }
 
 const TARGET = "export const b = 1;\nexport type B = number;\n";
 
-describe("boundaryEdgeBeforeChange", () => {
+describe("boundaryEdgesBeforeChange", () => {
   it("answers the merge-base's import kind of a kept edge, and nothing for an added one", async () => {
     const { before } = await readChange({
       base: {
@@ -152,15 +162,15 @@ describe("boundaryEdgeBeforeChange", () => {
     it("answers for a source whose base could not be read", () => {
       const indexedEdges = [indexed({ typeOnly: true })];
 
-      expect(boundaryEdgeBeforeChange({ indexedEdges })(pair)).toEqual({ ...pair, typeOnly: true });
-      expect(boundaryEdgeBeforeChange({ indexedEdges, edgesAtBase: readBase })(pair)).toBeUndefined();
+      expect(onlyEdgeBefore({ indexedEdges })(pair)).toEqual({ ...pair, typeOnly: true });
+      expect(onlyEdgeBefore({ indexedEdges, edgesAtBase: readBase })(pair)).toBeUndefined();
     });
 
     it.each([
       ["a call-derived edge", { importText: undefined }],
       ["a model's edge", { origin: "model" as const }],
     ])("does not count %s as an edge", (_name, marks) => {
-      expect(boundaryEdgeBeforeChange({ indexedEdges: [indexed(marks)] })(pair)).toBeUndefined();
+      expect(onlyEdgeBefore({ indexedEdges: [indexed(marks)] })(pair)).toBeUndefined();
     });
   });
 
@@ -173,7 +183,7 @@ describe("boundaryEdgeBeforeChange", () => {
     ]);
 
     expect(
-      boundaryEdgeBeforeChange({ indexedEdges: [], edgesAtBase })({ source: "src/a.ts", target: "src/b.ts" }),
+      onlyEdgeBefore({ indexedEdges: [], edgesAtBase })({ source: "src/a.ts", target: "src/b.ts" }),
     ).toBeUndefined();
   });
 });

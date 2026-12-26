@@ -32,6 +32,7 @@ import type { DiffDetectorBaseEdgeReader, DiffDetectorBoundaryReading } from "..
 import type { DiffScopeRead, DiffScopeRequest, DiffTreeLag } from "../diff-scope-reader.js";
 import type { NamingLexiconOps } from "../naming-lexicon-ops.js";
 import type { ReviewEdgeExtractionDeps } from "../review-edge-overlay.js";
+import type { ReviewEdgesAtBase } from "../review-edges-at-base.js";
 
 /**
  * The indexed graph reads a review section may perform: the temporal
@@ -264,10 +265,10 @@ export interface ReviewChangeEdges {
   /**
    * The same files' edges resolved against the merge-base's own file set, in
    * base paths (bd tea-rags-mcp-r8hme.55.11). Read on call: only a review that
-   * judges declared boundaries pays for it. A source it does not mask could not
-   * be read there; absent when the diff base could not be read.
+   * judges declared boundaries pays for it. Absent when the diff base could not
+   * be read.
    */
-  readEdgesAtBase?: () => Promise<ReviewEdgeOverlay>;
+  readEdgesAtBase?: () => Promise<ReviewEdgesAtBase>;
   /** The env variable reads of the files both walks covered (bd tea-rags-mcp-rgogz). */
   envVariableReads?: ReviewEnvVariableReads;
 }

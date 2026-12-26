@@ -72,6 +72,11 @@ export interface ReviewEdgeReadContext extends InMemoryExtractionContext {
    * the resolver's own probe, and targets that exist under the work tree.
    */
   projectFileExists?: (relPath: string) => boolean;
+  /**
+   * The caller's whole import list, for a read of one of its imports alone: a
+   * resolver may consult the others. Absent → the extraction's own imports.
+   */
+  callerImports?: FileExtraction["imports"];
 }
 
 /**
@@ -267,12 +272,13 @@ export function resolveReviewFileEdges(
   const resolveFileEdges = resolver.resolveFileEdges.bind(resolver);
   const tableRead = context.symbolTable ?? { unavailable: "no indexed symbol table was hydrated for this review" };
   const symbolTable = "table" in tableRead ? tableRead.table : unavailableSymbolTable(tableRead.unavailable);
-  const { projectFileExists } = context;
+  const { projectFileExists, callerImports } = context;
   const environment: ReviewFileEdgeEnvironment = {
     workTree,
     symbolTable,
     declaredDependencies: context.declaredDependencies?.get(language),
     projectFileExists,
+    callerImports,
   };
   try {
     // Runtime channel first, type-only second — the order the index merges them
@@ -328,6 +334,7 @@ interface ReviewFileEdgeEnvironment {
   symbolTable: GlobalSymbolTable;
   declaredDependencies: ReadonlySet<string> | undefined;
   projectFileExists: ReviewEdgeReadContext["projectFileExists"];
+  callerImports: ReviewEdgeReadContext["callerImports"];
 }
 
 /**
@@ -340,12 +347,12 @@ interface ReviewFileEdgeEnvironment {
  */
 function reviewFileEdgeContext(
   extraction: FileExtraction,
-  { workTree, symbolTable, declaredDependencies, projectFileExists }: ReviewFileEdgeEnvironment,
+  { workTree, symbolTable, declaredDependencies, projectFileExists, callerImports }: ReviewFileEdgeEnvironment,
 ): CallContext {
   return {
     callerFile: extraction.relPath,
     callerScope: extraction.fileScope,
-    imports: extraction.imports,
+    imports: callerImports ?? extraction.imports,
     symbolTable,
     ...(extraction.associationTypes !== undefined ? { associationTypes: extraction.associationTypes } : {}),
     ...(declaredDependencies !== undefined ? { declaredDependencies } : {}),

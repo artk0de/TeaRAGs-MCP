@@ -42,6 +42,18 @@ const DOMAIN_NEVER_USES_UI: BoundaryPolicy = {
   ],
 };
 
+/** What {@link DOMAIN_NEVER_USES_UI} declares, plus a layer domain may use. */
+const DOMAIN_USES_DATA: BoundaryPolicy = {
+  ruleSets: DOMAIN_NEVER_USES_UI.ruleSets.map((ruleSet) => ({
+    ...ruleSet,
+    layers: [
+      { name: "ui", paths: ["src/ui/**"], mayDependOn: [{ layer: "domain" }] },
+      { name: "data", paths: ["src/data/**"], mayDependOn: [] },
+      { name: "domain", paths: ["src/domain/**"], mayDependOn: [{ layer: "data" }] },
+    ],
+  })),
+};
+
 const repos: string[] = [];
 afterEach(() => {
   for (const repo of repos.splice(0)) rmSync(repo, { recursive: true, force: true });
@@ -78,6 +90,7 @@ function reviewOpsOver(
   repo: string,
   indexed: IndexedSide,
   childOwns: (relPath: string) => boolean = () => false,
+  policy: BoundaryPolicy = DOMAIN_NEVER_USES_UI,
 ): ReviewChangesOps {
   const parent = { collectionName: "code_main", path: repo, name: "proj" } as CollectionEntry;
   const child = {
@@ -125,7 +138,7 @@ function reviewOpsOver(
     reviewEdgeExtraction: { languageFactory, collectSymbols, composer: new DefaultSymbolIdComposer() },
     windowMonths: 6,
     collectionRoute: (name) => (relPath) => childOwns(relPath) === (name === "code_kid"),
-    readBoundaryPolicy: () => ({ state: "declared", policy: DOMAIN_NEVER_USES_UI }),
+    readBoundaryPolicy: () => ({ state: "declared", policy }),
   });
 }
 
@@ -144,6 +157,21 @@ async function forbiddenEdges(
   childOwns?: (relPath: string) => boolean,
 ): Promise<string[]> {
   return forbiddenEdgesOf(reviewOpsOver(repo, indexed, childOwns), repo);
+}
+
+/** The findings over an index of the merge-base and over one of the tree, neither of which may change them. */
+async function forbiddenEdgesUnderEitherIndex(
+  base: SourceTree,
+  tree: SourceTree,
+  edges: { base: IndexedSide["edges"]; tree: IndexedSide["edges"] },
+): Promise<{ indexOfBase: string[]; indexOfTree: string[] }> {
+  const repo = changedRepo(base, tree);
+  const over = async (indexed: IndexedSide) =>
+    forbiddenEdgesOf(reviewOpsOver(repo, indexed, undefined, DOMAIN_USES_DATA), repo);
+  return {
+    indexOfBase: await over({ files: base, edges: edges.base }),
+    indexOfTree: await over({ files: tree, edges: edges.tree }),
+  };
 }
 
 const BUTTON_TS = "export const button = 1;\nexport const label = 'button';\nexport const width = 100;\n";
@@ -323,5 +351,190 @@ describe("ReviewChangesOps — declared boundaries across a move", () => {
     const tree = { ...base, "src/domain/order.ts": `${importer}\n`, "src/ui/page.ts": "export const page = 1;\n" };
 
     expect(await forbiddenEdges(changedRepo(base, tree), { files: base, edges: [] })).toEqual([]);
+  });
+});
+
+interface UnchangedImport {
+  base: SourceTree;
+  tree: SourceTree;
+  /** The importer's edge on each side of the change. */
+  edge: { base: readonly [string, string]; tree: readonly [string, string] };
+}
+
+const ORDER_TS = 'import { button } from "../ui/button";\nexport const order = button;\n';
+const ORDER_PY = "from ui.button import BUTTON\nORDER = BUTTON\n";
+const ORDER_RB = "class Order\n  def call\n    Button.new\n  end\nend\n";
+/** The same export in a text git does not recognise as the old file. */
+const REWRITTEN_BUTTON_TS = "function render(): string {\n  return document.title;\n}\nexport { render as button };\n";
+const BUTTON_RB = "class Button\n  def draw\n    1\n  end\nend\n";
+const REWRITTEN_BUTTON_RB =
+  "class Button\n  include Comparable\n\n  attr_reader :title, :width\n\n  def initialize(title: nil, width: 80)\n" +
+  "    @title = title\n    @width = width\n  end\nend\n";
+const PYTHON_PACKAGES = { "src/ui/__init__.py": "", "src/domain/__init__.py": "" };
+
+const typescriptOrder = (sides: { base: SourceTree; tree: SourceTree; from: string; to: string }): UnchangedImport => ({
+  base: { ...sides.base, "src/domain/order.ts": ORDER_TS },
+  tree: { ...sides.tree, "src/domain/order.ts": `${ORDER_TS}export const touched = 1;\n` },
+  edge: { base: ["src/domain/order.ts", sides.from], tree: ["src/domain/order.ts", sides.to] },
+});
+
+const rubyOrder = (from: string, to: string): UnchangedImport => ({
+  base: { [from]: BUTTON_RB, "src/domain/order.rb": ORDER_RB },
+  tree: { [to]: REWRITTEN_BUTTON_RB, "src/domain/order.rb": `${ORDER_RB}\nTOUCHED = 1\n` },
+  edge: { base: ["src/domain/order.rb", from], tree: ["src/domain/order.rb", to] },
+});
+
+const reviewUnchangedImport = async ({ base, tree, edge }: UnchangedImport) =>
+  forbiddenEdgesUnderEitherIndex(base, tree, { base: [edge.base], tree: [edge.tree] });
+
+describe("ReviewChangesOps — an unchanged import whose target changed", () => {
+  it.each<[string, UnchangedImport]>([
+    [
+      "a component that became a directory with a barrel",
+      typescriptOrder({
+        base: { "src/ui/button.tsx": BUTTON_TS },
+        tree: { "src/ui/button/button.tsx": BUTTON_TS, "src/ui/button/index.ts": 'export * from "./button";\n' },
+        from: "src/ui/button.tsx",
+        to: "src/ui/button/index.ts",
+      }),
+    ],
+    [
+      "a Python module that became a package",
+      {
+        base: { ...PYTHON_PACKAGES, "src/ui/button.py": BUTTON_PY, "src/domain/order.py": ORDER_PY },
+        tree: {
+          ...PYTHON_PACKAGES,
+          "src/ui/button/core.py": BUTTON_PY,
+          "src/ui/button/__init__.py": "from ui.button.core import BUTTON\n",
+          "src/domain/order.py": `${ORDER_PY}TOUCHED = 1\n`,
+        },
+        edge: {
+          base: ["src/domain/order.py", "src/ui/button.py"],
+          tree: ["src/domain/order.py", "src/ui/button/__init__.py"],
+        },
+      },
+    ],
+    [
+      "a file rewritten under another extension",
+      typescriptOrder({
+        base: { "src/ui/button.ts": BUTTON_TS },
+        tree: { "src/ui/button.tsx": REWRITTEN_BUTTON_TS },
+        from: "src/ui/button.ts",
+        to: "src/ui/button.tsx",
+      }),
+    ],
+    ["a Ruby class rewritten into another file of its layer", rubyOrder("src/ui/button.rb", "src/ui/w/button.rb")],
+  ])("is silent on %s", async (_name, change) => {
+    expect(await reviewUnchangedImport(change)).toEqual({ indexOfBase: [], indexOfTree: [] });
+  });
+
+  it("reports a Ruby class rewritten from an allowed layer into a forbidden one", async () => {
+    const reported = ["src/domain/order.rb -> src/ui/button.rb"];
+
+    expect(await reviewUnchangedImport(rubyOrder("src/data/button.rb", "src/ui/button.rb"))).toEqual({
+      indexOfBase: reported,
+      indexOfTree: reported,
+    });
+  });
+
+  it("reports a Ruby class extracted from its user's own file into a forbidden layer", async () => {
+    const base = { "src/domain/order.rb": `${BUTTON_RB}\n${ORDER_RB}`, "src/ui/page.rb": "class Page\nend\n" };
+    const tree = { ...base, "src/domain/order.rb": ORDER_RB, "src/ui/button.rb": BUTTON_RB };
+    const reported = ["src/domain/order.rb -> src/ui/button.rb"];
+
+    expect(
+      await forbiddenEdgesUnderEitherIndex(base, tree, {
+        base: [],
+        tree: [["src/domain/order.rb", "src/ui/button.rb"]],
+      }),
+    ).toEqual({ indexOfBase: reported, indexOfTree: reported });
+  });
+
+  // One alias, two roots: the same text names another layer's barrel once that barrel exists.
+  const WIDGETS_TSCONFIG = JSON.stringify({
+    compilerOptions: { baseUrl: ".", paths: { "@/*": ["src/ui/*", "src/data/*", "src/domain/*"] } },
+  });
+  const aliasOrder = 'import { button } from "@/button";\nexport const order = button;\n';
+
+  it("reports a target that became a barrel in another, forbidden layer", async () => {
+    const base = {
+      "tsconfig.json": WIDGETS_TSCONFIG,
+      "src/data/button.ts": BUTTON_TS,
+      "src/domain/order.ts": aliasOrder,
+    };
+    const tree = {
+      "tsconfig.json": WIDGETS_TSCONFIG,
+      "src/ui/button/index.ts": REWRITTEN_BUTTON_TS,
+      "src/domain/order.ts": `${aliasOrder}export const touched = 1;\n`,
+    };
+    const reported = ["src/domain/order.ts -> src/ui/button/index.ts"];
+
+    expect(
+      await forbiddenEdgesUnderEitherIndex(base, tree, {
+        base: [["src/domain/order.ts", "src/data/button.ts"]],
+        tree: [["src/domain/order.ts", "src/ui/button/index.ts"]],
+      }),
+    ).toEqual({ indexOfBase: reported, indexOfTree: reported });
+  });
+
+  it("reports a created file that shadows the allowed target of an alias", async () => {
+    const base = {
+      "tsconfig.json": WIDGETS_TSCONFIG,
+      "src/domain/button.ts": BUTTON_TS,
+      "src/domain/order.ts": aliasOrder,
+    };
+    const tree = {
+      ...base,
+      "src/ui/button.ts": REWRITTEN_BUTTON_TS,
+      "src/domain/order.ts": `${aliasOrder}export const touched = 1;\n`,
+    };
+    const reported = ["src/domain/order.ts -> src/ui/button.ts"];
+
+    expect(
+      await forbiddenEdgesUnderEitherIndex(base, tree, {
+        base: [["src/domain/order.ts", "src/domain/button.ts"]],
+        tree: [["src/domain/order.ts", "src/ui/button.ts"]],
+      }),
+    ).toEqual({ indexOfBase: reported, indexOfTree: reported });
+  });
+
+  it("is silent when one of two imports of the target was there, and reports the one it adds", async () => {
+    const { base, tree, edge } = typescriptOrder({
+      base: { "src/ui/button.tsx": BUTTON_TS, "src/ui/page.ts": "export const page = 1;\n" },
+      tree: {
+        "src/ui/button/index.ts": REWRITTEN_BUTTON_TS,
+        "src/ui/page.ts": "export const page = 1;\n",
+      },
+      from: "src/ui/button.tsx",
+      to: "src/ui/button/index.ts",
+    });
+    const twice = { ...tree, "src/domain/order.ts": `${ORDER_TS}import { button as b } from "../ui/button/index";\n` };
+    const withPage = { ...tree, "src/domain/order.ts": `${ORDER_TS}import { page } from "../ui/page";\n` };
+    const reported = ["src/domain/order.ts -> src/ui/page.ts"];
+
+    expect(await reviewUnchangedImport({ base, tree: twice, edge })).toEqual({ indexOfBase: [], indexOfTree: [] });
+    expect(await reviewUnchangedImport({ base, tree: withPage, edge })).toEqual({
+      indexOfBase: reported,
+      indexOfTree: reported,
+    });
+  });
+});
+
+describe("ReviewChangesOps — a file created beside the moved target's old path", () => {
+  it.each([
+    ["a file", "src/ui/button.tsx", "src/ui/widgets/button.tsx"],
+    ["a directory's index", "src/ui/button/index.tsx", "src/ui/widgets/button/index.tsx"],
+  ])("does not turn the old breach into a new one: %s", async (_name, from, to) => {
+    const importer = "src/domain/order.ts";
+    const base = { [from]: BUTTON_TS, [importer]: ORDER_TS };
+    const tree = {
+      [to]: BUTTON_TS,
+      "src/ui/button.ts": 'export * from "./widgets/button";\n',
+      [importer]: ORDER_TS.replace("../ui/button", "../ui/widgets/button"),
+    };
+
+    expect(
+      await forbiddenEdgesUnderEitherIndex(base, tree, { base: [[importer, from]], tree: [[importer, to]] }),
+    ).toEqual({ indexOfBase: [], indexOfTree: [] });
   });
 });

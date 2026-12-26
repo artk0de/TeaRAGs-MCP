@@ -238,11 +238,11 @@ export interface DiffDetectorBoundaryReading {
   /** Why the generated files could not be checked; absent when they were, or when another review checks them. */
   generatedFilesCheckFailure?: string;
   /**
-   * The edge as it was before the change: at the paths its two files had then,
-   * with the import kind it had then. `undefined` when there was none, or no
-   * import named the target.
+   * What the edge was before the change, at the paths and with the import kind
+   * of that time: the same edge, else the edge of every import that was already
+   * there and now reaches this target. Empty when the change added the import.
    */
-  edgeBeforeChange: (edge: OverlayEdge) => BoundaryEdge | undefined;
+  edgesBeforeChange: (edge: OverlayEdge) => readonly BoundaryEdge[];
   /** Files the whole-repo report's graph leaves out (tooling, tests, test support), which it never judges. */
   isNonProduction: (relPath: string) => boolean;
 }

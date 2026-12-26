@@ -126,7 +126,7 @@ import {
   separateTouchedActiveViolations,
   stampDiffFindingImpactTiers,
 } from "./architecture-violation-impact-tiers.js";
-import { boundaryEdgeBeforeChange } from "./boundary-edge-before-change.js";
+import { boundaryEdgesBeforeChange } from "./boundary-edge-before-change.js";
 import type {
   ReviewChangeEdges,
   ReviewSectionBuildContext,
@@ -652,13 +652,7 @@ export async function readReviewChangeEdges(
     ...(base !== undefined
       ? {
           readEdgesAtBase: async () =>
-            readEdgesAtMergeBase(
-              scope,
-              deps,
-              base.sources,
-              { context: extractionContext, fileExists: treeFileExists },
-              indexedSymbols,
-            ),
+            readEdgesAtMergeBase(scope, deps, base.sources, { context, fileExists: treeFileExists }, indexedSymbols),
         }
       : {}),
     envVariableReads: {
@@ -847,7 +841,7 @@ export const architectureSectionProvider: ReviewSectionProvider = {
     const changeEdges = await (context.readReviewChangeEdges?.() ?? readReviewChangeEdges(scope, reviewEdgeExtraction));
     const { overlay, baseEdges, baseOverlay } = changeEdges;
     const declaredBoundaries = await context.readDeclaredBoundaries?.();
-    const edgesAtBase =
+    const changeAtBase =
       declaredBoundaries?.read.state === "declared" ? await changeEdges.readEdgesAtBase?.() : undefined;
     // The index stands for the merge-base only when it was built there.
     const indexAtMergeBase = context.indexLag === undefined || context.indexLag.indexedCommit === scope.mergeBase;
@@ -869,8 +863,8 @@ export const architectureSectionProvider: ReviewSectionProvider = {
         : {
             boundaries: {
               ...declaredBoundaries,
-              edgeBeforeChange: boundaryEdgeBeforeChange({
-                edgesAtBase,
+              edgesBeforeChange: boundaryEdgesBeforeChange({
+                ...changeAtBase,
                 indexedEdges: production.graph.edges,
                 renamedFrom: scope.wholeChangeRenamedFrom ?? scope.renamedFrom,
               }),

@@ -9,7 +9,7 @@ type JudgeBoundaryEdge = (edge: BoundaryEdge) => BoundaryEdgeVerdict;
 /** The breach an edge has now and did not have before the change, if any. */
 type IntroducedBreachReader = (
   now: BoundaryEdge,
-  readBefore: () => BoundaryEdge | undefined,
+  readBefore: () => readonly BoundaryEdge[],
 ) => ForbiddenBoundaryVerdict | undefined;
 
 /**
@@ -19,7 +19,7 @@ type IntroducedBreachReader = (
  * Both sides of the change are judged by the policy of the tree under review,
  * each edge at the paths and with the import kind it had there. An edge is a
  * finding when the policy forbids it now and did not forbid the same layer pair
- * to it before. That covers an added edge, an `import type` turned runtime, and
+ * to it, or to an import it already had, before. That covers an added edge, an `import type` turned runtime, and
  * a file moved into a layer where its old edge is forbidden. When the diff
  * edits the yml itself, an edge that existed before and is only now forbidden
  * is therefore not a finding of the diff (the whole-repo report lists it); what
@@ -70,9 +70,9 @@ export const declaredBoundariesDetector: DiffFamilyDetector = {
 function judgeIntroducedBreaches(
   { overlay, overlayEdges }: Pick<DiffFamilyDetectorContext, "overlay" | "overlayEdges">,
   {
-    edgeBeforeChange,
+    edgesBeforeChange,
     isNonProduction,
-  }: Pick<NonNullable<DiffFamilyDetectorContext["boundaries"]>, "edgeBeforeChange" | "isNonProduction">,
+  }: Pick<NonNullable<DiffFamilyDetectorContext["boundaries"]>, "edgesBeforeChange" | "isNonProduction">,
   readIntroducedBreach: IntroducedBreachReader,
 ): DiffDetectorFinding[] {
   return overlayEdges.flatMap((edge) => {
@@ -80,7 +80,7 @@ function judgeIntroducedBreaches(
     const read = overlay.edgesFrom(edge.source).find(({ targetRelPath }) => targetRelPath === edge.target);
     if (read === undefined || read.withoutImportText) return [];
     // The reader knows every edge's kind, so an absent flag means a runtime reference, not "unknown".
-    const breach = readIntroducedBreach({ ...edge, typeOnly: read.typeOnly === true }, () => edgeBeforeChange(edge));
+    const breach = readIntroducedBreach({ ...edge, typeOnly: read.typeOnly === true }, () => edgesBeforeChange(edge));
     return breach === undefined ? [] : [forbiddenEdgeFinding(edge, breach)];
   });
 }
@@ -100,7 +100,7 @@ function introducedBreachReader(policy: BoundaryPolicy): IntroducedBreachReader 
     const introduced = judgesByRuleSet.flatMap((judge) => {
       const breach = breachOf(judge, now);
       if (breach === undefined) return [];
-      return before !== undefined && isSameLayerPair(breachOf(judge, before), breach) ? [] : [breach];
+      return before.some((edge) => isSameLayerPair(breachOf(judge, edge), breach)) ? [] : [breach];
     });
     return introduced.find((breach) => isSameLayerPair(breach, reported)) ?? introduced[0];
   };

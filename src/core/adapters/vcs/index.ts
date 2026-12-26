@@ -23,7 +23,7 @@ export {
   rebaseGitPathsOntoRoot,
   type RepoGitState,
 } from "./git/repo-git-state.js";
-export { createCatFileBatch, readBlobCommitTime } from "./git/git-cli/cat-file.js";
+export { createCatFileBatch, createCatFileBatchCheck, readBlobCommitTime } from "./git/git-cli/cat-file.js";
 export { isAncestor, readCommitTime, readMergeBase, resolveRepoRoot } from "./git/git-cli/client.js";
 export { GitGrepLiteralMatcher } from "./git/git-cli/git-grep-literal-matcher.js";
 export { openGitDocHistory } from "./git/git-cli/doc-history.js";

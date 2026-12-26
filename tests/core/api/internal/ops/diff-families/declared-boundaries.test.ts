@@ -65,7 +65,7 @@ function runWith(
           boundaries: {
             read: { state: "declared", policy: POLICY },
             staleGeneratedFiles: [],
-            edgeBeforeChange: () => undefined,
+            edgesBeforeChange: () => [],
             isNonProduction: () => false,
             ...reading,
           },
@@ -82,7 +82,7 @@ const boundaryStatus = (result: DiffDetectorFindings) =>
 const heldBefore =
   (held: readonly { tree: readonly [string, string]; before: BoundaryEdge }[]) =>
   ({ source, target }: { source: string; target: string }) =>
-    held.find(({ tree }) => tree[0] === source && tree[1] === target)?.before;
+    held.filter(({ tree }) => tree[0] === source && tree[1] === target).map(({ before }) => before);
 
 describe("declaredBoundaries diff family", () => {
   it("reports an added edge between two layers the policy does not connect", () => {
@@ -160,7 +160,7 @@ describe("declaredBoundaries diff family", () => {
 
     const result = runWith([edge(source, target)], {
       read: { state: "declared", policy: { ruleSets: [layers, teams] } },
-      edgeBeforeChange: heldBefore([{ tree: [source, target], before }]),
+      edgesBeforeChange: heldBefore([{ tree: [source, target], before }]),
     });
 
     expect(boundaryFindings(result).map(({ evidence }) => evidence)).toEqual([
@@ -177,7 +177,7 @@ describe("declaredBoundaries diff family", () => {
   it("stays silent on a forbidden edge the change did not add", () => {
     const pair = ["src/domain/order.ts", "src/ui/button.ts"] as const;
     const result = runWith([edge(...pair)], {
-      edgeBeforeChange: heldBefore([{ tree: pair, before: { source: pair[0], target: pair[1], typeOnly: false } }]),
+      edgesBeforeChange: heldBefore([{ tree: pair, before: { source: pair[0], target: pair[1], typeOnly: false } }]),
     });
 
     expect(boundaryFindings(result)).toEqual([]);
@@ -198,7 +198,7 @@ describe("declaredBoundaries diff family", () => {
     const before = { source: pair[0], target: pair[1], typeOnly: false };
 
     expect(
-      boundaryFindings(runWith([edge(...pair)], { read, edgeBeforeChange: heldBefore([{ tree: pair, before }]) })),
+      boundaryFindings(runWith([edge(...pair)], { read, edgesBeforeChange: heldBefore([{ tree: pair, before }]) })),
     ).toEqual([]);
     expect(boundaryFindings(runWith([edge(...pair)], { read }))).toHaveLength(1);
   });
@@ -209,7 +209,7 @@ describe("declaredBoundaries diff family", () => {
       heldBefore([{ tree: pair, before: { source: pair[0], target: pair[1], typeOnly } }]);
 
     it("reports an import type that became a runtime import where only types are allowed", () => {
-      const [finding, ...rest] = boundaryFindings(runWith([edge(...pair)], { edgeBeforeChange: before(true) }));
+      const [finding, ...rest] = boundaryFindings(runWith([edge(...pair)], { edgesBeforeChange: before(true) }));
 
       expect(rest).toEqual([]);
       expect(finding?.evidence).toMatchObject({ kind: "forbiddenEdge", breach: "typeOnlyBreach" });
@@ -218,7 +218,7 @@ describe("declaredBoundaries diff family", () => {
 
     it("says nothing of a runtime import that became type-only", () => {
       expect(
-        boundaryFindings(runWith([edge(...pair, { typeOnly: true })], { edgeBeforeChange: before(false) })),
+        boundaryFindings(runWith([edge(...pair, { typeOnly: true })], { edgesBeforeChange: before(false) })),
       ).toEqual([]);
     });
 
@@ -228,14 +228,14 @@ describe("declaredBoundaries diff family", () => {
     });
 
     it("says nothing when a runtime import was already a breach", () => {
-      expect(boundaryFindings(runWith([edge(...pair)], { edgeBeforeChange: before(false) }))).toEqual([]);
+      expect(boundaryFindings(runWith([edge(...pair)], { edgesBeforeChange: before(false) }))).toEqual([]);
     });
   });
 
   describe("renamed files", () => {
     it("does not report a forbidden edge that moved with its file inside the layer", () => {
       const result = runWith([edge("src/domain/new/order.ts", "src/ui/button.ts")], {
-        edgeBeforeChange: heldBefore([
+        edgesBeforeChange: heldBefore([
           {
             tree: ["src/domain/new/order.ts", "src/ui/button.ts"],
             before: { source: "src/domain/order.ts", target: "src/ui/button.ts", typeOnly: false },
@@ -252,7 +252,7 @@ describe("declaredBoundaries diff family", () => {
       ["owned by no layer", "scripts/order.ts"],
     ])("reports a kept edge the move made forbidden: before the move it was %s", (_verdict, oldPath) => {
       const result = runWith([edge("src/store/order.ts", "src/ui/button.ts")], {
-        edgeBeforeChange: heldBefore([
+        edgesBeforeChange: heldBefore([
           {
             tree: ["src/store/order.ts", "src/ui/button.ts"],
             before: { source: oldPath, target: "src/ui/button.ts", typeOnly: false },

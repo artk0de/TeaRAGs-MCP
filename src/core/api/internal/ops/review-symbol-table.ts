@@ -132,8 +132,13 @@ export function buildBaseSymbolTable(
     table.removeFile(relPath);
     if (fileExistsAtBase(relPath) && isCodegraphPath(relPath)) table.hydrateFiles([relPath]);
   }
-  for (const extraction of extractions) table.upsertFile(extraction.relPath, symbolDefinitionsOf(extraction));
+  overlayWalkedFiles(table, extractions);
   return table;
+}
+
+/** Puts each walked file's definitions in the table, in place of what it held for the file. */
+export function overlayWalkedFiles(table: GlobalSymbolTable, extractions: readonly FileExtraction[]): void {
+  for (const extraction of extractions) table.upsertFile(extraction.relPath, symbolDefinitionsOf(extraction));
 }
 
 /** Whether a codegraph language walks this path — the index's file table holds no other. */
