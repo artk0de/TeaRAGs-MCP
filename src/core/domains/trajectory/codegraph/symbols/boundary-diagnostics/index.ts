@@ -5,6 +5,14 @@ export {
   detectComponentStableDependencyViolations,
 } from "./component-stable-dependencies.js";
 export {
+  detectDeclaredBoundaryViolations,
+  UNASSIGNED_DIRECTORY_LIMIT,
+  type DeclaredBoundariesOptions,
+  type DeclaredBoundariesReport,
+  type DeclaredBoundariesSummary,
+  type DeclaredBoundaryViolation,
+} from "./declared-boundaries.js";
+export {
   FACADE_AGGREGATION_REASON,
   isFacadeAggregationEdge,
   type FacadeAggregationEdgeFacts,
