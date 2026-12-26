@@ -23,3 +23,11 @@ export function resolveBoundaryProjectRoot(path: string): string | undefined {
     directory = parent;
   }
 }
+
+/** Whether git can tell what changed under `root`: some directory at or above it has a `.git`. */
+export function isInGitRepository(root: string): boolean {
+  for (let directory = root; ; directory = dirname(directory)) {
+    if (existsSync(join(directory, ".git"))) return true;
+    if (dirname(directory) === directory) return false;
+  }
+}

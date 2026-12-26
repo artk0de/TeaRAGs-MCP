@@ -56,7 +56,11 @@ export interface BoundaryCodeReader {
   readUnfinishedEnrichment: () => Promise<string | undefined>;
   /** The languages of the files a layer owns; `undefined` without a codegraph. */
   listLayerOwnedLanguages: () => Promise<string[] | undefined>;
-  listChangedCodeFiles: () => Promise<readonly string[]>;
+  /** `undefined` when the tree could not be measured. */
+  listChangedCodeFiles: () => Promise<readonly string[] | undefined>;
+  /** The sub-collections holding source files a layer owns, which this graph lacks. */
+  listCarvedLayerCollections: () => Promise<{ collection: string; fileCount: number }[]>;
+  isInGitRepository: () => boolean;
 }
 
 /** How long `check` waits for the graph of a changed tree, which this process builds. */
@@ -72,6 +76,7 @@ export const BOUNDARY_TREE_GRAPH_WAIT: TreeGraphWait = { limitMs: 130_000, pollM
 const CHANGED_FILES_SHOWN = 10;
 
 const CHECK_LINTERS_ONLY = "to check the linters alone, pass --linters-only";
+const ONLY_LINTERS_ONLY = "Nothing but --linters-only, which checks the linters alone, applies";
 
 function indexCommand(root: string, flags = ""): string {
   const target = /\s/.test(root) ? `"${root}"` : root;
@@ -95,8 +100,9 @@ export async function checkDeclaredCode(
   root: string,
   reader: BoundaryCodeReader,
   wait: TreeGraphWait = BOUNDARY_TREE_GRAPH_WAIT,
+  notice: (text: string) => void = () => undefined,
 ): Promise<BoundaryCodeCheck> {
-  const { report, unjudgedChanges } = await readReportOfTree(root, reader, wait);
+  const { report, unjudgedChanges } = await readReportOfTree(root, reader, wait, notice);
   const summary = report.summary.declaredBoundaries;
   const unfinished = summary?.built ? await reader.readUnfinishedEnrichment() : undefined;
   if (unfinished !== undefined) return { state: "failed", reason: unfinished, remedy: rebuildGraphRemedy(root) };
@@ -113,26 +119,50 @@ export async function checkDeclaredCode(
   }
 
   const incomplete: BoundaryCheckFailure[] = [];
-  const ownedLanguages = summary.judgedEdgeCount === 0 ? ((await reader.listLayerOwnedLanguages()) ?? []) : [];
-  if (ownedLanguages.length > 0) {
+  const carved = await reader.listCarvedLayerCollections();
+  if (carved.length > 0) incomplete.push(describeCarvedCollections(carved));
+  if (summary.judgedEdgeCount === 0 && summary.layerCount > 0) {
+    const owned = (await reader.listLayerOwnedLanguages()) ?? [];
+    // Files carved out are why nothing of theirs is here; the layers' paths are not to blame then.
+    if (owned.length > 0) incomplete.push(describeNothingJudged(root, summary, owned));
+    else if (carved.length === 0) incomplete.push(describeEmptyLayers(root));
+  }
+  if (unjudgedChanges === undefined) {
     incomplete.push({
-      reason: `Nothing could be checked: layers own ${ownedLanguages.join(", ")} files, but not one import was judged`,
-      remedy: `Check that the layers' paths match the files that import one another. ${rebuildGraphRemedy(root)}`,
+      reason: "The changed files of the working tree could not be listed, so they may not have been judged",
+      remedy: "Run the check again",
+    });
+  } else if (unjudgedChanges.length > 0) {
+    incomplete.push(describeUnjudgedChanges(root, report, unjudgedChanges));
+  }
+  const unparsed = await listUnparsedCode(report, reader);
+  if (unparsed.length > 0) {
+    incomplete.push({
+      reason: `Changed files could not be parsed, so their imports were not judged: ${nameFiles(unparsed)}`,
+      remedy: "Make those files readable and valid, then run the check again",
     });
   }
-  if (unjudgedChanges.length > 0) incomplete.push(describeUnjudgedChanges(root, report, unjudgedChanges));
 
   const { judged, notJudged } = summary.languages;
   const degraded = report.workingTree?.degraded;
   // With the tree's own graph judged, `degraded` only says it lacks model edges, which are never judged.
   const isTreeUncompared = degraded !== undefined && !report.workingTree?.floors.includes("codegraph");
   if (isTreeUncompared) {
-    incomplete.push({
-      reason: `The working tree could not be compared with the index, so the list of violations may be incomplete: ${
-        degraded.reason
-      }`,
-      remedy: degraded.remedy,
-    });
+    incomplete.push(
+      reader.isInGitRepository()
+        ? {
+            reason: `The working tree could not be compared with the index, so the list of violations may be incomplete: ${
+              degraded.reason
+            }`,
+            remedy: degraded.remedy,
+          }
+        : {
+            reason:
+              "The code check needs a git repository to know whether the index is current; the violations listed are " +
+              "those of the last index",
+            remedy: "Without git, `--linters-only` checks the linters alone",
+          },
+    );
   }
   return {
     state: "judged",
@@ -156,12 +186,63 @@ function isTreeGraphPending(reason: string | undefined): boolean {
   return reason === WORKING_TREE_GRAPH_BUILDING_REASON || reason?.startsWith("queued:") === true;
 }
 
+function describeCarvedCollections(carved: readonly { collection: string; fileCount: number }[]): BoundaryCheckFailure {
+  const named = carved.map(({ collection, fileCount }) => `${collection} holds ${fileCount}`).join(", ");
+  const subject = carved.length === 1 ? "Sub-collection" : "Sub-collections:";
+  return {
+    reason: `${subject} ${named} source files that layers own, and only the main collection is judged`,
+    remedy: `Take those files out of the sub-collections in .tea-rags/collections.yml and reindex; ${CHECK_LINTERS_ONLY}`,
+  };
+}
+
+/** Layers own files and not one import was judged: what can change that depends on what the graph records of them. */
+function describeNothingJudged(
+  root: string,
+  { languages, notJudged }: JudgedBoundaries,
+  owned: readonly string[],
+): BoundaryCheckFailure {
+  const reason = `Nothing could be checked: layers own ${owned.join(", ")} files, but not one import was judged`;
+  if (!owned.every((language) => languages.notJudged.includes(language))) {
+    return {
+      reason,
+      remedy: `Check that the layers' paths match the files that import one another. ${rebuildGraphRemedy(root)}`,
+    };
+  }
+  if (!owned.some((language) => (notJudged.withoutImportText[language] ?? 0) > 0)) {
+    return { reason: `${reason}: the graph records no import of them`, remedy: ONLY_LINTERS_ONLY };
+  }
+  return {
+    reason: `${reason}: their imports carry no import text`,
+    remedy:
+      `A graph built by an older tea-rags gets it from \`${indexCommand(root, "--force-enrichments codegraph ")}\`; ` +
+      "a language whose imports name no file never does, and then only --linters-only applies",
+  };
+}
+
+function describeEmptyLayers(root: string): BoundaryCheckFailure {
+  return {
+    reason: "No indexed file belongs to any declared layer",
+    remedy:
+      "Correct the layers' paths in .tea-rags/boundaries.yml (a moved source directory leaves them matching nothing); " +
+      `if they are right, reindex with \`${indexCommand(root)}\``,
+  };
+}
+
+/** The changed code files the tree could not parse. */
+async function listUnparsedCode(report: ArchitectureReport, reader: BoundaryCodeReader): Promise<string[]> {
+  const unparsed = report.workingTree?.unparsed ?? [];
+  if (unparsed.length === 0) return [];
+  const changedCode = new Set(await reader.listChangedCodeFiles());
+  return unparsed.filter((path) => changedCode.has(path));
+}
+
 /** The report over the tree's own graph when it gets ready in time, with the changed code it does not cover. */
 async function readReportOfTree(
   root: string,
   reader: BoundaryCodeReader,
   { limitMs, pollMs }: TreeGraphWait,
-): Promise<{ report: ArchitectureReport; unjudgedChanges: readonly string[] }> {
+  notice: (text: string) => void,
+): Promise<{ report: ArchitectureReport; unjudgedChanges: readonly string[] | undefined }> {
   const readReport = async () =>
     reader.getArchitectureReport({
       path: root,
@@ -170,15 +251,23 @@ async function readReportOfTree(
       evidenceLimit: "all",
     });
   const deadline = Date.now() + limitMs;
+  let announced = false;
   for (;;) {
     const report = await readReport();
     const tree = report.workingTree;
     const coversTree = !tree || tree.floors.includes("codegraph") || tree.changedFiles + tree.deletedFiles === 0;
     const unjudgedChanges = coversTree ? [] : await reader.listChangedCodeFiles();
-    const isWorthWaiting = unjudgedChanges.length > 0 && isTreeGraphPending(tree?.treeGraphUnavailable);
+    const isWorthWaiting = (unjudgedChanges?.length ?? 0) > 0 && isTreeGraphPending(tree?.treeGraphUnavailable);
     if (!isWorthWaiting || Date.now() >= deadline) return { report, unjudgedChanges };
+    if (!announced) notice(`Waiting for the graph of the working tree, up to ${Math.ceil(limitMs / 1000)} s\n`);
+    announced = true;
     await new Promise((resolve) => setTimeout(resolve, pollMs));
   }
+}
+
+function nameFiles(files: readonly string[]): string {
+  const more = files.length - CHANGED_FILES_SHOWN;
+  return files.slice(0, CHANGED_FILES_SHOWN).join(", ") + (more > 0 ? ` and ${more} more` : "");
 }
 
 function describeUnjudgedChanges(
@@ -187,8 +276,7 @@ function describeUnjudgedChanges(
   files: readonly string[],
 ): BoundaryCheckFailure {
   const why = workingTree?.treeGraphUnavailable ?? "no graph of the working tree";
-  const more = files.length - CHANGED_FILES_SHOWN;
-  const named = files.slice(0, CHANGED_FILES_SHOWN).join(", ") + (more > 0 ? ` and ${more} more` : "");
+  const named = nameFiles(files);
   const reindex = `\`${indexCommand(root)}\``;
   let remedy = `Reindex with ${reindex}`;
   if (isTreeGraphPending(why)) remedy = `Run the check again; if the graph is still not ready, reindex with ${reindex}`;

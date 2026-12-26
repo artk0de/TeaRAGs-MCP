@@ -5,6 +5,8 @@
  * module opens the index only when a subcommand needs it.
  */
 
+import { writeSync } from "node:fs";
+
 import type { Argv, CommandModule } from "yargs";
 
 import { assertRegistryEnvValueParses } from "../../bootstrap/config/index.js";
@@ -12,6 +14,7 @@ import type { AppContext } from "../../bootstrap/factory.js";
 import {
   BoundaryLinterOps,
   describeUnfinishedCodegraph,
+  isInGitRepository,
   resolveBaseIndexEntry,
   resolveBoundaryProjectRoot,
   resolveProjectEnv,
@@ -78,13 +81,17 @@ async function openBoundaryGraph(root: string): Promise<BoundaryGraphSession | u
   });
   const { parseAppConfig } = await import("../../bootstrap/config/index.js");
   const { createAppContext } = await import("../../bootstrap/factory.js");
-  const { app, boundaryGraph, cleanup }: AppContext = await createAppContext(parseAppConfig());
+  const { app, boundaryGraph, scanProject, cleanup }: AppContext = await createAppContext(parseAppConfig());
   return {
     getArchitectureReport: async (request) => app.getArchitectureReport(request),
     listProductionLanguages: async () => boundaryGraph?.listProductionLanguages({ path: root }),
     readUnfinishedEnrichment: async () => describeUnfinishedCodegraph(await app.getIndexStatus(entry.path)),
     listLayerOwnedLanguages: async () => boundaryGraph?.listLayerOwnedLanguages({ path: root }),
-    listChangedCodeFiles: async () => (await boundaryGraph?.listChangedCodeFiles({ path: root })) ?? [],
+    listChangedCodeFiles: async () => boundaryGraph?.listChangedCodeFiles({ path: root }),
+    listCarvedLayerCollections: async () =>
+      (await boundaryGraph?.listCarvedLayerCollections({ path: root }, async () => (await scanProject(root)).files)) ??
+      [],
+    isInGitRepository: () => isInGitRepository(root),
     countPermissionUses: async (ruleSet) => boundaryGraph?.countBoundaryPermissionUses({ path: root }, ruleSet),
     close: async () => cleanup?.(),
   };
@@ -170,7 +177,8 @@ async function checkCode(root: string, deps: BoundariesCommandDeps): Promise<Bou
   let graph: BoundaryGraphSession | undefined;
   try {
     graph = await deps.openGraph(root);
-    return graph ? await checkDeclaredCode(root, graph, deps.treeGraphWait) : notIndexed(root);
+    if (!graph) return notIndexed(root);
+    return await checkDeclaredCode(root, graph, deps.treeGraphWait, deps.errOut);
   } catch (error) {
     return { state: "failed", ...boundaryFailureOf(error) };
   } finally {
@@ -204,6 +212,35 @@ function addressedRoot({ path, project }: BoundariesTargetArgs): { root: string 
   return root === undefined ? { reason: `'${given}' does not exist` } : { root };
 }
 
+const ENDED_EARLY =
+  "The process ended before the command finished: the linter's config calls process.exit, or awaits something that " +
+  "never settles. Nothing helps until the config stops doing that";
+
+/**
+ * The linter's config is the project's own code: it can call `process.exit(0)`,
+ * or await what never settles and let the process run out of work, and either
+ * would read as success. Until the returned function is called, the process
+ * ends with `failureCode` and says why. Writes are synchronous and go to the
+ * file descriptors: nothing asynchronous runs any more, and stdout is reserved.
+ */
+function failOnEarlyExit(failureCode: number, json: boolean | undefined): () => void {
+  const onExit = (): void => {
+    process.exitCode = failureCode;
+    writeSync(2, `tea-rags boundaries failed: ${ENDED_EARLY}\n`);
+    if (json) writeSync(1, formatFailureJson(ENDED_EARLY, failureCode));
+  };
+  const exitCodeBefore = process.exitCode;
+  process.exitCode = failureCode;
+  process.once("exit", onExit);
+  return () => {
+    process.off("exit", onExit);
+    process.exitCode = exitCodeBefore;
+  };
+}
+
+const formatFailureJson = (reason: string, exitCode: number): string =>
+  `${JSON.stringify({ failure: { reason }, exitCode }, null, 2)}\n`;
+
 /** Runs one subcommand on the addressed root and exits with its code: an open index would keep the process alive. */
 async function exitWith(
   target: BoundariesTargetArgs,
@@ -213,17 +250,20 @@ async function exitWith(
   const restoreConsole = routeConsoleToStderr();
   const stdout = reserveStdout();
   let exitCode = failureCode;
+  const disarm = failOnEarlyExit(failureCode, json);
   try {
     const addressed = addressedRoot(target);
     if ("root" in addressed) {
       exitCode = await run(addressed.root, productionDeps(stdout.write));
     } else {
       process.stderr.write(`tea-rags boundaries failed: ${addressed.reason}\n`);
-      if (json) stdout.write(`${JSON.stringify({ failure: addressed, exitCode }, null, 2)}\n`);
+      if (json) stdout.write(formatFailureJson(addressed.reason, exitCode));
     }
   } catch (error) {
     process.stderr.write(formatCliError(error));
+    if (json) stdout.write(formatFailureJson(boundaryFailureOf(error).reason, exitCode));
   } finally {
+    disarm();
     stdout.restore();
     restoreConsole();
   }
@@ -274,7 +314,9 @@ const checkCommand: CommandModule<object, BoundariesTargetArgs & { lintersOnly?:
           reportCliError(error);
           return;
         }
-        process.stderr.write(`${message ?? "Invalid arguments"}\nSee tea-rags boundaries check --help\n`);
+        const reason = message ?? "Invalid arguments";
+        process.stderr.write(`${reason}\nSee tea-rags boundaries check --help\n`);
+        if (process.argv.includes("--json")) writeSync(1, formatFailureJson(reason, 2));
         process.exit(2);
       }),
   handler: async ({ lintersOnly, json, ...target }) =>

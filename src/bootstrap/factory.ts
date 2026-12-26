@@ -276,7 +276,11 @@ export interface AppContext {
   /** CLI-only: graph reads of `tea-rags boundaries`, off the App/MCP contract. Absent when codegraph is off. */
   boundaryGraph?: Pick<
     GraphFacade,
-    "countBoundaryPermissionUses" | "listProductionLanguages" | "listLayerOwnedLanguages" | "listChangedCodeFiles"
+    | "countBoundaryPermissionUses"
+    | "listProductionLanguages"
+    | "listLayerOwnedLanguages"
+    | "listChangedCodeFiles"
+    | "listCarvedLayerCollections"
   >;
   schemaBuilder: SchemaBuilder;
   healthProbes?: HealthProbes;
@@ -1062,6 +1066,9 @@ export function wireCodegraph(
     ...(readIndexedFileImports ? { readTreeFileText } : {}),
     // The addressed tree's own boundaries.yml, re-read on every call (bd tea-rags-mcp-r8hme.55).
     readBoundaryPolicy,
+    // What `boundaries check` cannot judge: files carved into sub-collections, and changed files without edges.
+    readDeclaredChildCollections: (root) => new ProjectConfigDir(root).readCollections().collections,
+    canHaveFileEdges: createFileEdgeAdmission(),
     ...(withinRequest ? { withinRequest } : {}),
     ...(readSymbolIsTest ? { readSymbolIsTest } : {}),
     ...(readSymbolSignatures ? { readSymbolSignatures } : {}),
@@ -2957,6 +2964,16 @@ export function createWorkingTreeDeltaAdmission(): (relativePath: string) => boo
       .map(([language]) => language),
   );
   return (relativePath) => astFullLanguages.has(detectLanguage(relativePath));
+}
+
+/** Whether files of a path's language can have file edges: its codegraph capability is more than `none`. */
+export function createFileEdgeAdmission(): (relativePath: string) => boolean {
+  const walked = new Set(
+    [...nativeLanguageCapabilities()]
+      .filter(([, capability]) => capability.codegraph.tier !== "none")
+      .map(([language]) => language),
+  );
+  return (relativePath) => walked.has(detectLanguage(relativePath));
 }
 
 export function createSymbolChunkResolver(graphFacade?: GraphFacade): SymbolChunkResolver | undefined {

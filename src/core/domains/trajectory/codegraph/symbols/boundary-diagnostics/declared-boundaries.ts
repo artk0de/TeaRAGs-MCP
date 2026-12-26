@@ -211,6 +211,12 @@ export function listLayerOwnedLanguages(graph: FileDependencyGraph, policy: Boun
 }
 
 /** A file's edge with itself is allowed by every rule set that owns it, root included. */
+/** Those of `relPaths` a layer of `policy` owns. */
+export function listLayerOwnedPaths(relPaths: readonly RelPath[], policy: BoundaryPolicy): RelPath[] {
+  const isUnassigned = unassignedBy(compileBoundaryPolicy(policy).judge);
+  return relPaths.filter((relPath) => !isUnassigned(relPath));
+}
+
 function unassignedBy(judge: ReturnType<typeof compileBoundaryPolicy>["judge"]): (relPath: RelPath) => boolean {
   return (relPath) => judge({ source: relPath, target: relPath }).kind === "unassigned";
 }

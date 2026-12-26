@@ -25,7 +25,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 
 import type { CollectionGraphHandle, GraphDbClientPool } from "../../../adapters/duckdb/pool.js";
 import type { RustcDriverPresenceProbe } from "../../../contracts/rustc-driver-status.js";
@@ -46,6 +46,7 @@ import type {
 } from "../../../contracts/types/codegraph.js";
 import type { PhysicalCollectionName } from "../../../contracts/types/collection-identity.js";
 import type { EmptyAnswerExplanation } from "../../../contracts/types/empty-answer.js";
+import type { CollectionDeclaration } from "../../../contracts/types/project-config.js";
 import type { RegistryLookup } from "../../../contracts/types/registry.js";
 import type { WorkingTree, WorkingTreeGraphReader, WorkingTreeMarker } from "../../../contracts/types/working-tree.js";
 import { recordTreeGraphState, type WorkingTreeOverlay } from "../../../domains/explore/index.js";
@@ -57,9 +58,11 @@ import {
 import {
   countBoundaryPermissionUses,
   listLayerOwnedLanguages,
+  listLayerOwnedPaths,
   type BoundaryPermissionUse,
 } from "../../../domains/trajectory/codegraph/symbols/index.js";
 import { resolvePhysicalCollection, splitMethodSymbol } from "../../../primitives/ids/index.js";
+import { childScopeAmong, compileCollectionRoute } from "../../../primitives/paths/index.js";
 import type {
   GetArchitecturePlannedEdgesResponse,
   GetArchitectureReportRequest,
@@ -213,6 +216,16 @@ export interface GraphFacadeDeps {
    * Optional: absent (unit wiring), nothing is judged against a declaration.
    */
   readBoundaryPolicy?: BoundaryPolicyLookup;
+  /**
+   * The sub-collections `collections.yml` declares under a tree root; throws for
+   * an invalid file. Optional: absent (unit wiring), none.
+   */
+  readDeclaredChildCollections?: (root: string) => readonly CollectionDeclaration[];
+  /**
+   * Whether files of this path's language can have file edges. Optional: absent
+   * (unit wiring), every path can.
+   */
+  canHaveFileEdges?: (relPath: string) => boolean;
   /**
    * The `workingTree` marker source (bd tea-rags-mcp-xi2r9) for get_callers,
    * get_callees, find_cycles and get_architecture_report — and, through the
@@ -961,9 +974,39 @@ export class GraphFacade {
     return graph && listLayerOwnedLanguages(graph, boundaries.policy);
   }
 
-  /** The code files the addressed tree changed against its index, deleted ones included. */
-  async listChangedCodeFiles(addr: GraphAddressing): Promise<readonly string[]> {
-    return (await this.measureWorkingTree(addr)).view?.changedCodePaths ?? [];
+  /**
+   * The code files the addressed tree changed against its index, deleted ones
+   * included; `undefined` when the tree could not be measured.
+   */
+  async listChangedCodeFiles(addr: GraphAddressing): Promise<readonly string[] | undefined> {
+    const changed = (await this.measureWorkingTree(addr)).view?.changedCodePaths;
+    return changed?.filter((path) => this.deps.canHaveFileEdges?.(path) ?? true);
+  }
+
+  /**
+   * The sub-collections holding source files a layer of the tree's declaration
+   * owns: their edges are in another graph, so the main one cannot judge them.
+   * `scanAdmittedFiles` is the walk an index run makes, called only when there
+   * are sub-collections.
+   */
+  async listCarvedLayerCollections(
+    addr: GraphAddressing,
+    scanAdmittedFiles: () => Promise<readonly string[]>,
+  ): Promise<{ collection: string; fileCount: number }[]> {
+    const { root } = resolveWorkingTree(this.deps.collectionRegistry, addr);
+    const boundaries = this.declaredBoundariesOf(root);
+    if (boundaries?.state !== "declared") return [];
+    const declarations = this.deps.readDeclaredChildCollections?.(root) ?? [];
+    if (declarations.length === 0) return [];
+    const sources = (await scanAdmittedFiles())
+      .map((file) => relative(root, file).split(sep).join("/"))
+      .filter((relPath) => this.deps.canHaveFileEdges?.(relPath) ?? true);
+    const owned = listLayerOwnedPaths(sources, boundaries.policy);
+    return declarations.flatMap((declaration) => {
+      const holds = compileCollectionRoute({ kind: "child", scope: childScopeAmong(declaration, declarations) });
+      const fileCount = owned.filter(holds).length;
+      return fileCount > 0 ? [{ collection: declaration.name, fileCount }] : [];
+    });
   }
 
   private async readProductionGraph(addr: GraphAddressing): Promise<FileDependencyGraph | undefined> {

@@ -107,7 +107,7 @@ export type { ProjectConfigInitDeps, ProjectConfigInitResult } from "./internal/
 // `tea-rags boundaries` (bd tea-rags-mcp-r8hme.55.9): the linter adapters load on first use.
 export { BoundaryLinterOps } from "./internal/ops/boundary-linter-ops.js";
 export { describeUnfinishedCodegraph } from "./internal/ops/boundary-graph-readiness.js";
-export { resolveBoundaryProjectRoot } from "./internal/ops/boundary-project-root.js";
+export { isInGitRepository, resolveBoundaryProjectRoot } from "./internal/ops/boundary-project-root.js";
 export { WORKING_TREE_GRAPH_BUILDING_REASON } from "./internal/infra/working-tree-graph-cache.js";
 export type { BoundaryDraft, BoundaryLinterCheck, BoundaryLinterSync } from "./internal/ops/boundary-linter-ops.js";
 export {

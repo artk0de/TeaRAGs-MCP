@@ -626,3 +626,56 @@ describe("GraphFacade#judgePlannedArchitectureEdges with a declared boundaries.y
     }
   });
 });
+
+describe("GraphFacade reads for `boundaries check`", () => {
+  const policy: BoundaryPolicy = {
+    ruleSets: [{ source: YML, layers: [{ name: "core", paths: ["core/**"], mayDependOn: [] }], exceptions: [] }],
+  };
+  const readBoundaryPolicy = (): BoundaryPolicyRead => ({ state: "declared", policy });
+  const declarations = [
+    { name: "carved", type: "code", include: ["core/carved/**"], exclude: [] },
+    { name: "docs", type: "docs", include: ["**/*.md"], exclude: [] },
+    { name: "elsewhere", type: "code", include: ["tools/**"], exclude: [] },
+  ] as never;
+  const scan = async () => [
+    `${ROOT}/core/carved/a.ts`,
+    `${ROOT}/core/carved/b.ts`,
+    `${ROOT}/core/README.md`,
+    `${ROOT}/tools/t.ts`,
+  ];
+  const carvedOver = (deps: Partial<GraphFacadeDeps>) =>
+    facadeOver({ readBoundaryPolicy, canHaveFileEdges: (path) => path.endsWith(".ts"), ...deps });
+
+  it("names the sub-collections holding source files a layer owns (B1)", async () => {
+    const facade = carvedOver({ readDeclaredChildCollections: () => declarations });
+
+    await expect(facade.listCarvedLayerCollections({ collection: "code_x" }, scan)).resolves.toEqual([
+      { collection: "carved", fileCount: 2 },
+    ]);
+  });
+
+  it("does not walk the tree for a project without sub-collections", async () => {
+    const walk = vi.fn(scan);
+    const facade = carvedOver({ readDeclaredChildCollections: () => [] });
+
+    await expect(facade.listCarvedLayerCollections({ collection: "code_x" }, walk)).resolves.toEqual([]);
+    expect(walk).not.toHaveBeenCalled();
+  });
+
+  const changed = (changedCodePaths: string[] | undefined) =>
+    ({
+      view: async () => ({ marker: {}, ...(changedCodePaths ? { changedCodePaths } : {}) }),
+    }) as unknown as NonNullable<GraphFacadeDeps["workingTreeOverlay"]>;
+
+  it("lists only changed files of languages that can have file edges (B5)", async () => {
+    const facade = carvedOver({ workingTreeOverlay: changed(["core/a.ts", "README.md"]) });
+
+    await expect(facade.listChangedCodeFiles({ collection: "code_x" })).resolves.toEqual(["core/a.ts"]);
+  });
+
+  it("answers undefined, not an empty list, when the tree could not be measured (B8)", async () => {
+    const facade = carvedOver({ workingTreeOverlay: changed(undefined) });
+
+    await expect(facade.listChangedCodeFiles({ collection: "code_x" })).resolves.toBeUndefined();
+  });
+});

@@ -348,12 +348,16 @@ describe("describeUnfinishedCodegraph", () => {
     enrichment: { "codegraph.symbols": { file, chunk: { status: "healthy" } } },
   });
 
-  it.each([
-    { status: "in_progress" },
-    { status: "failed" },
-    { status: "degraded", degradedReason: "completion-hook-failed" },
-  ])("names a graph whose enrichment is $status", (level) => {
+  it.each([{ status: "in_progress" }, { status: "failed" }])("names a graph whose enrichment is $status", (level) => {
     expect(describeUnfinishedCodegraph(status(level) as never)).toContain(level.status);
+  });
+
+  // Edges are resolved by the provider's finalize, whose failure is `failed`; the
+  // collection-completion hooks (co-change, doc references) add none.
+  it("passes a graph whose collection-completion step failed (B3)", () => {
+    const level = { status: "degraded", degradedReason: "completion-hook-failed" };
+
+    expect(describeUnfinishedCodegraph(status(level) as never)).toBeUndefined();
   });
 
   it("names an index run that has not finished, and passes a finished one", () => {
