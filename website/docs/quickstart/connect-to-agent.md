@@ -1,6 +1,9 @@
 ---
 title: Connect to an Agent
 sidebar_position: 2
+sections:
+  "Cursor":
+    - src/cli/commands/call.ts
 ---
 
 ## Claude Code via the Setup Plugin (Recommended)

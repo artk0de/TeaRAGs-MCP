@@ -1,6 +1,7 @@
 ---
 title: "Architecture Evolution"
 sidebar_position: 1
+covers: []
 ---
 
 # Architecture Evolution

@@ -1,6 +1,11 @@
 ---
 title: "Auto-Update Watcher"
 sidebar_position: 5
+covers:
+  - "src/bootstrap/auto-update/**"
+  - "src/core/api/entry-points/auto-update/**"
+  - "src/core/domains/maintenance/freshness/**"
+  - src/cli/commands/auto-update.ts
 ---
 
 # Auto-Update Watcher

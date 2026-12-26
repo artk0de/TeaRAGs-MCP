@@ -1,6 +1,11 @@
 ---
 title: Preset Mapping
 sidebar_position: 2
+covers:
+  - "src/core/domains/trajectory/git/rerank/presets/**"
+  - "src/core/domains/trajectory/static/rerank/presets/**"
+  - "src/core/domains/trajectory/codegraph/symbols/rerank/presets/**"
+  - "src/core/api/internal/composite-presets/**"
 ---
 
 import MermaidTeaRAGs from '@site/src/components/MermaidTeaRAGs';
@@ -86,7 +91,7 @@ semantic_search({
 flowchart LR
     S1[📝 Recent Changes<br/><small>semantic_search · codeReview</small>]
     S2[🔒 Security Check<br/><small>semantic_search · securityAudit</small>]
-    S3[💥 Blast Radius<br/><small>semantic_search · custom imports</small>]
+    S3[💥 Blast Radius<br/><small>semantic_search · blastRadius</small>]
     S1 --> S2 --> S3
 `}
 </MermaidTeaRAGs>
@@ -126,8 +131,8 @@ semantic_search({
 ```json
 semantic_search({
   "path": "/project",
-  "query": "imports from changed module",
-  "rerank": { "custom": { "imports": 0.7, "similarity": 0.3 } },
+  "query": "changed module",
+  "rerank": "blastRadius",
   "metaOnly": true,
   "limit": 20
 })
@@ -135,7 +140,7 @@ semantic_search({
 
 </details>
 
-**Agent reasoning:** `codeReview` boosts recent burst activity and change density -- showing what's actively being worked on. `securityAudit` cross-checks if any recent changes touch security-sensitive paths (auth, crypto, tokens). `custom weights (imports)` reveals how many other modules depend on the changed code.
+**Agent reasoning:** `codeReview` boosts recent burst activity and change density -- showing what's actively being worked on. `securityAudit` cross-checks if any recent changes touch security-sensitive paths (auth, crypto, tokens). `blastRadius` ranks code by how many files and callers depend on it, weighted by churn and bug fixes.
 
 ---
 
@@ -151,7 +156,7 @@ semantic_search({
 {`
 flowchart LR
     S1[🔧 Candidates<br/><small>semantic_search · refactoring</small>]
-    S2[💥 Blast Radius<br/><small>semantic_search · custom imports</small>]
+    S2[💥 Blast Radius<br/><small>semantic_search · blastRadius</small>]
     S3[👤 Reviewers<br/><small>semantic_search · ownership</small>]
     S1 --> S2 --> S3
 `}
@@ -178,8 +183,8 @@ semantic_search({
 ```json
 semantic_search({
   "path": "/project",
-  "query": "imports from candidate module",
-  "rerank": { "custom": { "imports": 0.7, "similarity": 0.3 } },
+  "query": "candidate module",
+  "rerank": "blastRadius",
   "pathPattern": "!**/test/**",
   "metaOnly": true
 })
@@ -201,15 +206,15 @@ semantic_search({
 
 </details>
 
-**Agent reasoning:** `refactoring` surfaces large, churny, volatile chunks with high bug-fix rates -- the best candidates for improvement. `custom weights (imports)` measures how many dependents each candidate has (high imports = high blast radius = refactor carefully). `ownership` identifies reviewers and potential knowledge silos.
+**Agent reasoning:** `refactoring` surfaces large, churny, volatile chunks with high bug-fix rates -- the best candidates for improvement. `blastRadius` measures how many dependents each candidate has (high `fanIn` = high blast radius = refactor carefully). `ownership` identifies reviewers and potential knowledge silos.
 
 **Decision matrix for the agent:**
 
 | Candidate | Churn | Bug Fix Rate | Dependents | Owner Count | Priority |
 |-----------|-------|-------------|------------|-------------|----------|
-| Module A | High | 60% | 15 imports | 1 (silo!) | HIGH -- risky but high value |
-| Module B | High | 40% | 3 imports | 4 | MEDIUM -- safe to refactor |
-| Module C | Medium | 80% | 20 imports | 2 | HIGH -- many bugs, many dependents |
+| Module A | High | 60% | 15 dependents | 1 (silo!) | HIGH -- risky but high value |
+| Module B | High | 40% | 3 dependents | 4 | MEDIUM -- safe to refactor |
+| Module C | Medium | 80% | 20 dependents | 2 | HIGH -- many bugs, many dependents |
 
 ---
 
@@ -443,7 +448,7 @@ semantic_search({
 {`
 flowchart LR
     S1[📁 Module API<br/><small>search_code · relevance</small>]
-    S2[🔗 Dependents<br/><small>semantic_search · custom imports</small>]
+    S2[🔗 Dependents<br/><small>get_callers</small>]
     S3[🔥 Risk Assessment<br/><small>semantic_search · hotspots</small>]
     S1 --> S2 --> S3
 `}
@@ -462,15 +467,13 @@ search_code({
 </details>
 
 <details>
-<summary>Step 2 — Find everything that imports from it</summary>
+<summary>Step 2 — Find everything that calls it</summary>
 
 ```json
-semantic_search({
+get_callers({
   "path": "/project",
-  "query": "module X",
-  "rerank": { "custom": { "imports": 0.7, "similarity": 0.3 } },
-  "metaOnly": true,
-  "limit": 30
+  "symbolId": "ModuleX#method",
+  "depth": 2
 })
 ```
 
@@ -552,12 +555,12 @@ General pattern for multi-step agent workflows:
 2. ANALYZE   -- semantic_search(query, rerank=<task-preset>, metaOnly=true)
                 Get structured metadata for analysis
 
-3. ASSESS    -- semantic_search(query, rerank=hotspots|ownership|custom(imports))
+3. ASSESS    -- semantic_search(query, rerank=hotspots|ownership|blastRadius)
                 Evaluate risk, ownership, blast radius
 
 4. ACT       -- Read specific files from results, make changes
 
-5. VERIFY    -- semantic_search(query, rerank={custom:{imports:0.7}})
+5. VERIFY    -- semantic_search(query, rerank=blastRadius)
                 Confirm blast radius of your changes
 ```
 

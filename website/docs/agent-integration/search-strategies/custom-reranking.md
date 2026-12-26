@@ -1,6 +1,10 @@
 ---
 title: Custom Reranking
 sidebar_position: 4
+covers:
+  - src/core/domains/trajectory/git/rerank/derived-signals/
+  - src/core/domains/trajectory/static/rerank/derived-signals/
+  - src/core/domains/trajectory/codegraph/symbols/rerank/derived-signals/
 ---
 
 import AiQuery from '@site/src/components/AiQuery';
@@ -24,7 +28,7 @@ Combine orthogonal signals to create a composite risk score:
     "custom": {
       "chunkChurn": 0.25,
       "bugFix": 0.3,
-      "imports": 0.25,
+      "fanIn": 0.25,
       "volatility": 0.2
     }
   }
@@ -33,13 +37,13 @@ Combine orthogonal signals to create a composite risk score:
 
 </details>
 
-**Why this works:** `chunkChurn` identifies hot functions, `bugFix` adds quality signal, `imports` adds blast radius, `volatility` adds unpredictability. Each signal adds information the others don't have.
+**Why this works:** `chunkChurn` identifies hot functions, `bugFix` adds quality signal, `fanIn` adds blast radius, `volatility` adds unpredictability. Each signal adds information the others don't have.
 
 **Anti-pattern:** Don't combine `churn` + `chunkChurn` + `relativeChurnNorm` — these are all churn variants and will just triple-weight the same underlying signal.
 
 ## Strategy 2: Inverse scoring for safe code
 
-Sometimes you need the **opposite** of a hotspot — stable, well-owned, low-bug code:
+Sometimes you need the **opposite** of a hotspot — stable, widely known, low-churn code:
 
 <AiQuery>Find stable, battle-tested implementations with distributed ownership to use as reference</AiQuery>
 
@@ -50,10 +54,10 @@ Sometimes you need the **opposite** of a hotspot — stable, well-owned, low-bug
 {
   "rerank": {
     "custom": {
-      "stability": 0.3,
+      "stability": 0.35,
       "age": 0.2,
-      "similarity": 0.3,
-      "ownership": 0.2
+      "similarity": 0.35,
+      "ownership": -0.1
     }
   }
 }
@@ -61,7 +65,7 @@ Sometimes you need the **opposite** of a hotspot — stable, well-owned, low-bug
 
 </details>
 
-**Why this works:** `stability` (inverse of commitCount) boosts low-churn code. `age` (direct ageDays) boosts old code — old + stable = battle-tested. `ownership` boosts distributed authorship — multiple people reviewed this code.
+**Why this works:** `stability` (inverse of commitCount) boosts low-churn code. `age` (direct ageDays) boosts old code — old + stable = battle-tested. `ownership` scores high when one author holds most live lines, so a negative weight favours code several people know. The `proven` preset covers the same need without custom weights.
 
 ## Strategy 3: Activity pulse
 
@@ -86,7 +90,7 @@ Track where active development is happening right now:
 
 </details>
 
-**Why this works:** `burstActivity` (recencyWeightedFreq) uses exponential decay — a commit from today counts ~10x more than one from 3 weeks ago. Combined with `density` (commits/month) and `recency`, this surfaces the most actively worked-on code.
+**Why this works:** `burstActivity` (recencyWeightedFreq) uses exponential decay — a commit from today counts ~8x more than one from 3 weeks ago. Combined with `density` (commits/month) and `recency`, this surfaces the most actively worked-on code.
 
 **Use case:** Sprint planning — see where engineering effort is concentrated. Compare against roadmap priorities.
 
@@ -143,19 +147,17 @@ Signals that are **orthogonal** and combine well:
 | Signal A | + Signal B | Combined meaning |
 |----------|-----------|-----------------|
 | `chunkChurn` | `bugFix` | Frequently changed + mostly bug fixes = quality problem |
-| `knowledgeSilo` | `imports` | Single owner + many dependents = dangerous silo |
+| `knowledgeSilo` | `fanIn` | Single owner + many dependents = dangerous silo |
 | `stability` | `age` | Low churn + old = battle-tested code |
 | `burstActivity` | `pathRisk` | Recent activity in security paths = needs review |
 | `chunkRelativeChurn` | `volatility` | Function absorbs disproportionate churn + irregular pattern = structural problem |
 
 ## Known Limitations
 
-1. **Schema gap:** The `ScoringWeightsSchema` in the MCP tool definitions does not yet expose the newer weight keys (`relativeChurnNorm`, `burstActivity`, `pathRisk`, `knowledgeSilo`, `chunkRelativeChurn`). Agents using preset strings are unaffected; agents constructing custom weights for these signals will need the schema updated.
+1. **No cross-search chaining:** Each search is independent. The agent must manually chain results from one search into filters for the next. There is no built-in "find all files that import results from my previous search."
 
-2. **No cross-search chaining:** Each search is independent. The agent must manually chain results from one search into filters for the next. There is no built-in "find all files that import results from my previous search."
+2. **Git metadata required:** Presets built on git signals need git enrichment (`TRAJECTORY_GIT_ENABLED`, on by default). Structural presets such as `decomposition` and call-graph presets such as `hotMethod` do not.
 
-3. **Git metadata required:** All reranking presets except `relevance` require git enrichment (enabled by default via `TRAJECTORY_GIT_ENABLED=true`). If disabled, non-relevance presets silently degrade to similarity-only scoring.
+3. **Chunk-level data is partial:** Chunk-level metrics (chunkCommitCount, chunkBugFixRate, etc.) are only available for files with multiple chunks and recent commits within the `TRAJECTORY_GIT_CHUNK_MAX_AGE_MONTHS` window. Single-chunk files and old-only commits fall back to file-level metrics.
 
-4. **Chunk-level data is partial:** Chunk-level metrics (chunkCommitCount, chunkBugFixRate, etc.) are only available for files with multiple chunks and recent commits within the `TRAJECTORY_GIT_CHUNK_MAX_AGE_MONTHS` window. Single-chunk files and old-only commits fall back to file-level metrics.
-
-5. **No fan-in (importedBy) data yet:** The `imports` signal measures only fan-out (how many files this file imports). Use custom weights `{ imports: 0.7, similarity: 0.3 }` for blast radius scoring. Fan-in metrics (`importedBy`) and a dedicated `blastRadius` preset are planned.
+4. **`imports` is not blast radius:** it counts what a file imports. For dependents use `fanIn`, `transitiveImpact` or the `blastRadius` preset. All three need codegraph, which is on by default.

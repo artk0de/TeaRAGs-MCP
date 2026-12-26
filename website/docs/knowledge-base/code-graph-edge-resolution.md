@@ -1,6 +1,7 @@
 ---
 title: "Code-Graph Edge Resolution"
 sidebar_position: 9
+covers: []
 ---
 
 # Code-Graph Edge Resolution

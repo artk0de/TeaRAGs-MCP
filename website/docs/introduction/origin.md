@@ -1,6 +1,7 @@
 ---
 title: Origin
 sidebar_position: 4
+covers: []
 ---
 
 ## Why TeaRAGs Exists

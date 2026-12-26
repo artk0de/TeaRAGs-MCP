@@ -1,6 +1,7 @@
 ---
 title: Non-Goals
 sidebar_position: 3
+covers: []
 ---
 
 TeaRAGs is focused on a specific problem space. Understanding what it does

@@ -1,6 +1,7 @@
 ---
 title: Comparison
 sidebar_position: 5
+covers: []
 ---
 
 # TeaRAGs vs Alternatives

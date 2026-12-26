@@ -1,6 +1,22 @@
 ---
 title: "Signal Scoring Methods"
 sidebar_position: 7
+sections:
+  "1. Normalization — Making Numbers Comparable":
+    - "src/core/contracts/signal-utils.ts#normalize"
+  "2. Weighted Scoring — Combining Multiple Signals":
+    - "src/core/domains/explore/reranker.ts#calculateScore"
+  "3. Confidence Dampening — Trusting Reliable Data":
+    - "src/core/contracts/signal-utils.ts#confidenceDampening"
+  "4. Alpha-Blending — Chunk vs. File Granularity":
+    - "src/core/contracts/signal-utils.ts#computeAlpha"
+    - "src/core/domains/trajectory/git/rerank/derived-signals/helpers.ts#blendSignal"
+    - "src/core/domains/trajectory/git/rerank/derived-signals/helpers.ts#blendNormalized"
+  "5. Adaptive Bounds — Adjusting to the Data":
+    - "Reranker#computeAdaptiveBounds"
+  "Appendix: Signal Method Matrix":
+    - src/core/domains/trajectory/git/rerank/derived-signals/
+    - src/core/domains/trajectory/static/rerank/derived-signals/
 ---
 
 # Signal Scoring Methods
@@ -228,7 +244,9 @@ $$
 \text{effective} = \alpha \times \text{chunk} + (1 - \alpha) \times \text{file}
 $$
 
-where $\alpha$ (alpha) is a blending factor between 0 and 1:
+Each side is normalized with its own bound before the mix, because file and chunk values have different distributions. For signals with confidence dampening, each side is also dampened by its own commit count.
+
+$\alpha$ (alpha) is a blending factor between 0 and 1:
 
 $$
 \alpha = \min\!\Bigl(1,\;\underbrace{\frac{\text{chunkCommits}}{\text{fileCommits}}}_{\text{coverage}} \;\times\; \underbrace{\min\!\Bigl(1,\;\frac{\text{chunkCommits}}{3}\Bigr)}_{\text{maturity}}\Bigr)
@@ -289,14 +307,18 @@ Everything clamps to 1.0. Again, no discrimination — you can't tell "5 years o
 **Adaptive bounds** compute the normalization bound dynamically for each search query, based on the actual values in the result set:
 
 $$
-\text{bound} = \max\!\bigl(\text{p95}_{\text{batch}},\;\text{p95}_{\text{collection}} \;\text{or}\; \text{defaultBound}\bigr)
+\text{bound} = \max\!\bigl(\text{p95}_{\text{batch}},\;\text{p95}_{\text{collection}}\bigr)
 $$
 
 The process:
 
 1. **Collect** raw values from all results in the current search batch
 2. **Compute p95** — the 95th percentile of those values
-3. **Floor** with collection-level p95 (from pre-computed stats) or the hardcoded default bound
+3. **Floor** with the collection-level p95 from pre-computed stats
+
+File and chunk values get separate bounds. The hardcoded default bound applies only when a raw signal has no positive value in the batch.
+
+Age is stored as a timestamp, so its bound works on derived days: the batch p95 of the ages, floored with the age of the collection's 5th-percentile timestamp.
 
 ### Why p95 and Not Mean or Median?
 
@@ -310,13 +332,13 @@ The bound is the **denominator** in normalization: `value / bound`. The choice o
 
 p95 gives the best **discrimination** — almost all values get a unique position in the normalized range. Only true outliers (top 5%) are clamped, and those extreme values shouldn't distort the scale anyway.
 
-### Why Floor with a Default?
+### Why Floor with the Collection p95?
 
 The floor prevents pathological cases:
 
-- **Tiny batch** (3 results): p95 is unreliable — flooring with the default keeps bounds sensible
+- **Tiny batch** (3 results): p95 is unreliable — the collection p95 keeps the bound sensible
 - **Homogeneous batch** (all values similar): p95 would be very small, making normalization hypersensitive to noise
-- **All zeros**: the default prevents division by zero
+- **All zeros**: there is no p95 to take, so the default bound applies and prevents division by zero
 
 ### Example
 
@@ -344,19 +366,19 @@ Each raw signal value passes through a pipeline of these methods. Here's the com
 ```
 Raw payload value (e.g., ageDays = 142, commitCount = 23)
 │
-├─ 1. Alpha-blending ──────── Merge chunk + file values
+├─ 1. Adaptive bounds ─────── Compute per-query bounds, file and chunk apart
+│     bound = max(batchP95, collectionP95)
+│
+├─ 2. Normalization ────────── Scale each side to [0, 1]
+│     normalized = min(1, value / bound)
+│
+├─ 3. Confidence dampening ── Reduce unreliable signals, each side by its own commits
+│     dampened = normalized × min(1, (commitCount / threshold)²)
+│
+├─ 4. Alpha-blending ──────── Merge chunk + file values
 │     α = coverage × maturity
 │     effective = α × chunk + (1−α) × file
-│
-├─ 2. Adaptive bounds ─────── Compute per-query bound
-│     bound = max(batchP95, collectionP95 or default)
-│
-├─ 3. Normalization ────────── Scale to [0, 1]
-│     normalized = min(1, effective / bound)
-│     (optional: invert with 1 − normalized)
-│
-├─ 4. Confidence dampening ── Reduce unreliable signals
-│     dampened = normalized × (commitCount / threshold)²
+│     (optional: invert with 1 − effective)
 │
 └─ 5. Weighted scoring ────── Combine into final score
       score = Σ(weight × signal) / Σ|weight|
@@ -376,8 +398,8 @@ Not every signal uses every method. The table below shows which methods apply to
 | age | ageDays / bound | 365 | blendSignal | — | — | — |
 | stability | commitCount / bound | 50 | blendSignal | — | 1 − ... | — |
 | churn | commitCount / bound | 50 | blendSignal | — | — | — |
-| bugFix | bugFixRate / bound | 100 | blendSignal | $(n/k)^2$ | — | 8 |
-| volatility | churnVolatility / bound | 60 | — | $(n/k)^2$ | — | 8 |
+| bugFix | bugFixRate / bound | 100 | blendSignal | $(n/k)^2$ | — | 10 |
+| volatility | churnVolatility / bound | 100 | blendSignal | $(n/k)^2$ | — | 8 |
 | density | changeDensity / bound | 20 | blendSignal | $(n/k)^2$ | — | 5 |
 | ownership | blameDominantAuthorPct / 100 (live-line) | — | — | $(n/k)^2$ | — | 5 |
 | knowledgeSilo | step function on `blameContributorCount` (live-line) | — | blendSignal | $(n/k)^2$ | — | 5 |
@@ -393,14 +415,17 @@ Not every signal uses every method. The table below shows which methods apply to
 | Signal | Normalization | Adaptive Bound | Alpha-Blend | Dampening | Inversion |
 |--------|:-:|:-:|:-:|:-:|:-:|
 | similarity | passthrough (vector score) | — | — | — | — |
-| chunkSize | (endLine − startLine) / bound | 500 | — | — | — |
+| chunkSize | methodLines / bound (functions and tests) | 500 | — | — | — |
+| chunkDensity | methodDensity / bound (methods of at least median size) | 120 | — | — | — |
+| symbolCount | moduleMethodCount / bound | 40 | — | — | — |
 | documentation | binary (0 or 1) | — | — | — | — |
-| imports | imports.length / bound | 20 | — | — | — |
+| headingRelevance | query and heading word overlap × heading depth weight | — | — | — | — |
+| imports | imports.length / 20 (fixed) | — | — | — | — |
 | pathRisk | binary (0 or 1) | — | — | — | — |
 
 **Legend:**
-- **Adaptive Bound** column shows the `defaultBound` (floor value); actual bound is computed per-query via p95
-- **blendSignal** = full alpha-blending of chunk + file values
+- **Adaptive Bound** column shows the `defaultBound`, used when the batch holds no value for the signal; otherwise the bound is computed per query from p95
+- **blendSignal** = full alpha-blending of the normalized chunk + file values
 - **× alpha** = signal value multiplied directly by alpha (chunk-only signals)
 - **1 − alpha** = inverse alpha (penalty for low-quality chunks)
-- **Dampening Fallback** = hardcoded threshold used when collection stats are not yet available
+- **Dampening Fallback** = the threshold $k$ used when the signal has no adaptive one. For `bugFix`, 10 is also the minimum: $k$ rises above it when the collection's own commit distribution is higher

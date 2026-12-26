@@ -1,6 +1,9 @@
 ---
 title: "Mental Model"
 sidebar_position: 1
+sections:
+  "Git Data Depth":
+    - src/core/domains/trajectory/git/payload-signals.ts
 ---
 
 # How to Think with TeaRAGs
@@ -34,7 +37,7 @@ Similarity tells you nothing about any of this.
 
 TeaRAGs shifts the optimization target from **"find similar code"** to **"find code that improves the agent's decision quality."**
 
-Every retrieved chunk carries 20+ signals — 23 raw git signals (13 file-level + 10 chunk-level) plus 14 derived git signals covering churn, stability, authorship, bug-fix rates, code age, task references; and 7 static structural signals (imports fan-out, documentation weight, path risk, chunk density). These signals encode **how code has evolved and how it's structured**, not just what it looks like right now.
+Every retrieved chunk carries git signals at two levels, file and chunk (churn, stability, authorship, bug-fix rates, code age, task references), structural signals (method size, documentation, path risk) and, with codegraph on, call-graph signals (fan-in, fan-out, PageRank). These signals encode **how code has evolved and how it's structured**, not just what it looks like right now.
 
 The thinking patterns change:
 
@@ -89,8 +92,8 @@ TeaRAGs collects git history at two different granularities, each with its own t
 
 | Level | Variable | Default | What It Controls |
 |-------|----------|---------|-----------------|
-| **File-level** | `GIT_LOG_MAX_AGE_MONTHS` | 12 months | `git log` analysis: commit counts, authors, task IDs per file |
-| **Chunk-level** | `GIT_CHUNK_MAX_AGE_MONTHS` | 6 months | `git blame` analysis: per-function churn, volatility, bug-fix rates |
+| **File-level** | `TRAJECTORY_GIT_LOG_MAX_AGE_MONTHS` | 12 months | `git log` analysis: commit counts, authors, task IDs per file |
+| **Chunk-level** | `TRAJECTORY_GIT_CHUNK_MAX_AGE_MONTHS` | 6 months | Commit diffs mapped onto functions: per-function churn, volatility, bug-fix rates |
 
 The defaults are deliberately generous. Research on code churn and defect prediction consistently shows that **shorter windows (2–6 months) capture the most actionable signals**, while longer windows add historical context at the cost of noise from resolved issues.
 
@@ -100,7 +103,7 @@ The defaults are deliberately generous. Research on code churn and defect predic
 
 ### Why File-Level Metrics Matter for Tech Debt
 
-The 12-month file-level window (`GIT_LOG_MAX_AGE_MONTHS`) serves a different purpose than chunk-level churn. While chunk-level signals tell you which *functions* are unstable, file-level signals reveal **structural tech debt** — the kind that accumulates silently and surfaces as friction during development.
+The 12-month file-level window (`TRAJECTORY_GIT_LOG_MAX_AGE_MONTHS`) serves a different purpose than chunk-level churn. While chunk-level signals tell you which *functions* are unstable, file-level signals reveal **structural tech debt** — the kind that accumulates silently and surfaces as friction during development.
 
 TeaRAGs computes these file-level metrics from `git log`:
 
@@ -129,9 +132,9 @@ An agent using `rerank: "techDebt"` leverages these file-level signals to surfac
 The defaults (6 months chunk / 12 months file) work well for most codebases. But agents can reason about whether to adjust:
 
 - **Young codebase (&lt;1 year)** — defaults cover the entire history, no adjustment needed
-- **Mature codebase (5+ years)** — defaults already filter out ancient history; if signals feel noisy, *reduce* `GIT_CHUNK_MAX_AGE_MONTHS` to 3
+- **Mature codebase (5+ years)** — defaults already filter out ancient history; if signals feel noisy, *reduce* `TRAJECTORY_GIT_CHUNK_MAX_AGE_MONTHS` to 3
 - **High-velocity team (daily deploys)** — consider reducing chunk window to 3 months for sharper hotspot detection
-- **Legacy migration** — *increase* `GIT_LOG_MAX_AGE_MONTHS` to 24+ to capture the full migration arc
+- **Legacy migration** — *increase* `TRAJECTORY_GIT_LOG_MAX_AGE_MONTHS` to 24+ to capture the full migration arc
 
 The reranker normalizes all signals relative to the analysis window. Changing the window doesn't break presets — it shifts what "old" and "high churn" mean within that window.
 

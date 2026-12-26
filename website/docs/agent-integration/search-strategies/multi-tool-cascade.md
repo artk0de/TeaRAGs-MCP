@@ -1,6 +1,7 @@
 ---
 title: Multi-Tool Cascade
 sidebar_position: 3
+covers: []
 ---
 
 # Combining with Other Search Tools {#multi-tool-strategy}

@@ -1,6 +1,14 @@
 ---
 title: Prompt Examples
 sidebar_position: 5
+covers:
+  - "src/core/domains/trajectory/git/rerank/presets/**"
+  - "src/core/domains/trajectory/static/rerank/presets/**"
+  - "src/core/domains/trajectory/codegraph/symbols/rerank/presets/**"
+  - "src/core/api/internal/composite-presets/**"
+  - src/core/domains/trajectory/git/rerank/derived-signals/
+  - src/core/domains/trajectory/static/rerank/derived-signals/
+  - src/core/domains/trajectory/codegraph/symbols/rerank/derived-signals/
 ---
 
 # Prompt Examples
@@ -46,12 +54,12 @@ NEVER:
 | Bug investigation | `recent` → `hotspots`   | `ownership` for escalation       |
 | Code review       | `codeReview`             | `securityAudit` for auth paths   |
 | Finding templates | `stable`                 | Reject if chunkBugFixRate > 40%  |
-| Refactoring       | `refactoring`            | `custom weights (imports)` for blast       |
+| Refactoring       | `refactoring`            | `blastRadius` for dependents      |
 | Onboarding        | `onboarding`             | `stable` for reference code      |
 | Security audit    | `securityAudit`          | `ownership` for silo detection   |
 | Tech debt         | `techDebt`               | `hotspots` for active problems   |
 | Incident response | `recent` (maxAgeDays: 3) | `hotspots` if nothing recent     |
-| Blast radius      | `custom weights (imports)`         | `hotspots` for risk overlay      |
+| Blast radius      | `blastRadius`            | `hotspots` for risk overlay      |
 
 ### Before Generating Code
 
@@ -79,7 +87,8 @@ When no preset fits, use `rerank: { "custom": { ... } }` with orthogonal signals
 | Age / freshness | age · recency                                        |
 | Ownership       | ownership (live-line) · knowledgeSilo · recentActivityConcentration (recent commits) |
 | Independent     | similarity · stability · bugFix · volatility         |
-| Independent     | chunkSize · documentation · imports · pathRisk       |
+| Dependents      | fanIn · transitiveImpact · chunkFanIn                |
+| Independent     | chunkSize · documentation · pathRisk                 |
 
 Rules:
 1. Use 3–5 signals, weights summing to ~1.0
@@ -90,10 +99,10 @@ Rules:
 ### Examples
 
 Risk scoring — "what needs more tests?"
-  rerank: { "custom": { "chunkChurn": 0.25, "bugFix": 0.3, "imports": 0.25, "volatility": 0.2 } }
+  rerank: { "custom": { "chunkChurn": 0.25, "bugFix": 0.3, "fanIn": 0.25, "volatility": 0.2 } }
 
 Safe templates — "stable code to copy from"
-  rerank: { "custom": { "stability": 0.3, "age": 0.2, "similarity": 0.3, "ownership": 0.2 } }
+  rerank: { "custom": { "stability": 0.35, "age": 0.2, "similarity": 0.35, "ownership": -0.1 } }
 
 Dangerous silos — "single-owner hotspots in security paths"
   rerank: { "custom": { "knowledgeSilo": 0.3, "chunkChurn": 0.25, "bugFix": 0.25, "pathRisk": 0.2 } }

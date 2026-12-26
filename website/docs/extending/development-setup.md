@@ -1,6 +1,7 @@
 ---
 title: Development Setup
 sidebar_position: 4
+covers: []
 ---
 
 ## Commands

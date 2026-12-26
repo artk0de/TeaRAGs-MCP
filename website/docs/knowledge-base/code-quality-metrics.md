@@ -1,6 +1,7 @@
 ---
 title: "Code Quality Metrics: Theory & Research"
 sidebar_position: 5
+covers: []
 ---
 
 # Code Quality Metrics: Theory & Research
