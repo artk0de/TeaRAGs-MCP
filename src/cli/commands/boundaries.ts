@@ -29,6 +29,7 @@ import {
   boundaryFailureOf,
   checkDeclaredCode,
   notIndexed,
+  recomputeGraphCommand,
   type BoundaryCheck,
   type BoundaryCodeCheck,
   type BoundaryCodeReader,
@@ -82,7 +83,7 @@ async function openBoundaryGraph(root: string): Promise<BoundaryGraphSession | u
   });
   const { parseAppConfig } = await import("../../bootstrap/config/index.js");
   const { createAppContext } = await import("../../bootstrap/factory.js");
-  const { app, boundaryGraph, listFilesMissingFromGraph, cleanup }: AppContext =
+  const { app, boundaryGraph, listFilesMissingFromGraph, findOutdatedGraphLanguages, cleanup }: AppContext =
     await createAppContext(parseAppConfig());
   return {
     getArchitectureReport: async (request) => app.getArchitectureReport(request),
@@ -94,6 +95,10 @@ async function openBoundaryGraph(root: string): Promise<BoundaryGraphSession | u
       (await boundaryGraph?.listLayerFilesMissingFromGraph({ path: root }, async (collectionName, recordedPaths) =>
         listFilesMissingFromGraph(root, collectionName, recordedPaths),
       )) ?? [],
+    findOutdatedGraph: async (languages) => {
+      const outdated = findOutdatedGraphLanguages(entry.collectionName, languages);
+      return outdated && { languages: outdated.languages, command: recomputeGraphCommand(entry, outdated.recompute) };
+    },
     isInGitRepository: () => isInGitRepository(root),
     countPermissionUses: async (ruleSet) => boundaryGraph?.countBoundaryPermissionUses({ path: root }, ruleSet),
     close: async () => cleanup?.(),

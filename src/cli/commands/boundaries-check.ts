@@ -1,6 +1,10 @@
 /** What `tea-rags boundaries check` found, and the exit code it means. */
 
-import { WORKING_TREE_GRAPH_BUILDING_REASON, type BoundaryLinterCheck } from "../../core/api/index.js";
+import {
+  renderRecomputeCommand,
+  WORKING_TREE_GRAPH_BUILDING_REASON,
+  type BoundaryLinterCheck,
+} from "../../core/api/index.js";
 import { TeaRagsError, type App } from "../../core/api/public/index.js";
 
 type ArchitectureReport = Awaited<ReturnType<App["getArchitectureReport"]>>;
@@ -68,7 +72,15 @@ export interface BoundaryCodeReader {
   listChangedCodeFiles: () => Promise<readonly string[] | undefined>;
   /** The source files a layer owns that an index run would give the judged graph, and it lacks. */
   listLayerFilesMissingFromGraph: () => Promise<LayerFileMissingFromGraph[]>;
+  /** Which of `languages` have a graph an older tea-rags built; `undefined` when none has. */
+  findOutdatedGraph: (languages: readonly string[]) => Promise<OutdatedBoundaryGraph | undefined>;
   isInGitRepository: () => boolean;
+}
+
+export interface OutdatedBoundaryGraph {
+  languages: readonly string[];
+  /** What brings the graph up to date. */
+  command: string;
 }
 
 /** How long `check` waits for the graph of a changed tree, which this process builds. */
@@ -85,9 +97,18 @@ const CHANGED_FILES_SHOWN = 10;
 
 const CHECK_LINTERS_ONLY = "to check the linters alone, pass --linters-only";
 
+const asArgument = (path: string): string => (/\s/.test(path) ? `"${path}"` : path);
+
 function indexCommand(root: string, flags = ""): string {
-  const target = /\s/.test(root) ? `"${root}"` : root;
-  return `tea-rags index-codebase ${target} ${flags}--wait-enrichments`;
+  return `tea-rags index-codebase ${asArgument(root)} ${flags}--wait-enrichments`;
+}
+
+/** Addresses the index itself: a linked worktree is judged by the index of another directory. */
+export function recomputeGraphCommand(
+  { name, path }: { name?: string | null; path: string },
+  recompute: Parameters<typeof renderRecomputeCommand>[0],
+): string {
+  return renderRecomputeCommand(recompute, name ? ` --project ${name}` : ` ${asArgument(path)}`);
 }
 
 function rebuildGraphRemedy(root: string): string {
@@ -131,8 +152,12 @@ export async function checkDeclaredCode(
   const explained = new Set([...(unjudgedChanges ?? []), ...unparsed]);
   const missing = (await reader.listLayerFilesMissingFromGraph()).filter(({ relPath }) => !explained.has(relPath));
   incomplete.push(...describeMissingFiles(root, missing));
-  if (summary.judgedEdgeCount === 0 && summary.layerCount > 0) {
-    const owned = (await reader.listLayerOwnedLanguages()) ?? [];
+  const owned = (await reader.listLayerOwnedLanguages()) ?? [];
+  const outdated = owned.length > 0 ? await reader.findOutdatedGraph(owned) : undefined;
+  if (outdated) incomplete.push(describeOutdatedGraph(outdated));
+  // An outdated graph of every owned language already says why nothing was judged.
+  const isExplainedByAge = owned.length > 0 && owned.every((language) => outdated?.languages.includes(language));
+  if (summary.judgedEdgeCount === 0 && summary.layerCount > 0 && !isExplainedByAge) {
     // Files the graph lacks are why nothing of theirs is here; the layers' paths are not to blame then.
     if (owned.length > 0) incomplete.push(describeNothingJudged(root, summary, owned));
     else if (missing.length === 0) incomplete.push(describeEmptyLayers(root));
@@ -261,6 +286,15 @@ function describeNothingJudged(
     remedy:
       `A graph built by an older tea-rags gets it from \`${indexCommand(root, "--force-enrichments codegraph ")}\`; ` +
       "a language whose imports name no file never does, and then only --linters-only applies",
+  };
+}
+
+function describeOutdatedGraph({ languages, command }: OutdatedBoundaryGraph): BoundaryCheckFailure {
+  return {
+    reason:
+      `An older tea-rags built the graph of the ${languages.join(", ")} files, and a file unchanged since may lack ` +
+      "imports there, so the list of violations may be incomplete",
+    remedy: `Run \`${command}\`; ${CHECK_LINTERS_ONLY}`,
   };
 }
 

@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { recomputeGraphCommand } from "../../../src/cli/commands/boundaries-check.js";
 import {
   runBoundariesCheck,
   runBoundariesImport,
@@ -136,6 +137,7 @@ function sessionOver(graph: FileDependencyGraph, policy: BoundaryPolicy): Partia
     listLayerOwnedLanguages: async () => facade.listLayerOwnedLanguages({ collection: "code_x" }),
     listChangedCodeFiles: async () => Promise.resolve([]),
     listLayerFilesMissingFromGraph: async () => Promise.resolve([]),
+    findOutdatedGraph: async () => Promise.resolve(undefined),
     isInGitRepository: () => true,
   };
 }
@@ -899,5 +901,55 @@ describe("boundaries check says what it did not judge", () => {
 
     expect(run.err().match(/Waiting for the graph/g)).toHaveLength(1);
     expect(() => JSON.parse(run.out()) as unknown).not.toThrow();
+  });
+});
+
+describe("boundaries check on a graph an older tea-rags built (A2)", () => {
+  /** An index where the graphs of `outdated` were walked by an older build; asked only about the languages layers own. */
+  const upgraded = (outdated: string[]) => ({
+    ...allowedSession(),
+    findOutdatedGraph: vi.fn(async (languages: readonly string[]) => {
+      const hit = languages.filter((language) => outdated.includes(language));
+      return Promise.resolve(hit.length > 0 ? { languages: hit, command: `RECOMPUTE ${hit.join(",")}` } : undefined);
+    }),
+  });
+
+  it("exits 2, naming the languages and the recompute, and keeps the judged part", async () => {
+    const { code, out } = await checkWith(upgraded(["typescript"]));
+
+    expect(code).toBe(2);
+    expect(out()).toMatch(/older tea-rags.*typescript/);
+    expect(out()).toContain("RECOMPUTE typescript");
+    expect(out()).toMatch(/Judged: typescript/);
+  });
+
+  it("addresses the recompute to the index: its alias, else its path", () => {
+    const recompute = { trajectories: new Set(["codegraph"]), languages: new Set(["go", "python"]) };
+
+    expect(recomputeGraphCommand({ name: "x", path: ROOT }, recompute)).toBe(
+      "tea-rags index-codebase --project x --force-enrichments codegraph --languages go,python",
+    );
+    expect(recomputeGraphCommand({ name: null, path: "/my repo" }, { ...recompute, languages: null })).toBe(
+      'tea-rags index-codebase "/my repo" --force-enrichments codegraph',
+    );
+  });
+
+  it("stays at 0 when no layer owns a file of the drifted language", async () => {
+    const session = upgraded(["go"]);
+    const { code } = await checkWith(session);
+
+    expect(code).toBe(0);
+    expect(session.findOutdatedGraph).toHaveBeenCalledWith(["typescript"]);
+  });
+
+  it("gives that one reason when the old graph is why nothing was judged", async () => {
+    const { graph, policy } = forbiddenChain(1);
+    const unevidenced = { ...graph, edges: graph.edges.map((edge) => ({ ...edge, importText: undefined })) };
+    const { findOutdatedGraph } = upgraded(["typescript"]);
+    const { code, out } = await checkWith({ ...sessionOver(unevidenced, policy), findOutdatedGraph });
+
+    expect(code).toBe(2);
+    expect(out()).toContain("RECOMPUTE typescript");
+    expect(out()).not.toMatch(/nothing could be checked/i);
   });
 });
