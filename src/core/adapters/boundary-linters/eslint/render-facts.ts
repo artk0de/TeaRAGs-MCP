@@ -11,9 +11,15 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type ts from "typescript";
 
 import type { BoundaryLinterRenderFacts } from "../../../contracts/types/boundary-linter.js";
+import { findEslintFlatConfigs } from "./detect.js";
 
 export function readEslintRenderFacts(root: string): BoundaryLinterRenderFacts {
-  return { pathAliases: readTsConfigPathAliases(root), configFiles: [] };
+  const linterConfigPaths = findEslintFlatConfigs(root);
+  return {
+    pathAliases: readTsConfigPathAliases(root),
+    configFiles: [],
+    ...(linterConfigPaths.length > 0 ? { linterConfigPaths } : {}),
+  };
 }
 
 function readTsConfigPathAliases(root: string): BoundaryLinterRenderFacts["pathAliases"] {

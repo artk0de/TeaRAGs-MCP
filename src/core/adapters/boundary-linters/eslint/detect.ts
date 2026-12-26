@@ -2,27 +2,36 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import type { BoundaryLinterDetection } from "../../../contracts/types/boundary-linter.js";
+import { findLegacyConfig, findNestedConfigs, FLAT_CONFIG_FILES } from "./config-files.js";
 
-/** In ESLint's own lookup order. */
-const FLAT_CONFIG_FILES = ["js", "mjs", "cjs", "ts", "mts", "cts"].map((extension) => `eslint.config.${extension}`);
-const LEGACY_CONFIG_FILES = [
-  ".eslintrc.js",
-  ".eslintrc.cjs",
-  ".eslintrc.yaml",
-  ".eslintrc.yml",
-  ".eslintrc.json",
-  ".eslintrc",
-];
+const flatConfigIn = (directory: string): string | undefined =>
+  FLAT_CONFIG_FILES.find((fileName) => existsSync(join(directory, fileName)));
 
+/** Nested configs are looked for only when the root has none. */
 export function detectEslintConfig(root: string): BoundaryLinterDetection {
-  const isPresent = (fileName: string): boolean => existsSync(join(root, fileName));
-  const flatConfig = FLAT_CONFIG_FILES.find(isPresent);
+  const flatConfig = flatConfigIn(root);
   if (flatConfig !== undefined) return { state: "supported", configPath: flatConfig };
-  const legacyConfig = LEGACY_CONFIG_FILES.find(isPresent);
-  if (legacyConfig === undefined) return { state: "absent" };
+  const legacyConfig = findLegacyConfig(root);
+  if (legacyConfig !== undefined) {
+    return {
+      state: "unsupported",
+      configPath: legacyConfig,
+      reason: "the generated rule needs ESLint's flat config (eslint.config.js); this project uses the legacy format",
+    };
+  }
+  const [nestedConfig] = findNestedConfigs(root, (directory) => flatConfigIn(directory) ?? findLegacyConfig(directory));
+  if (nestedConfig === undefined) return { state: "absent" };
   return {
     state: "unsupported",
-    configPath: legacyConfig,
-    reason: "the generated rule needs ESLint's flat config (eslint.config.js); this project uses the legacy format",
+    configPath: nestedConfig,
+    reason:
+      "ESLint is configured only below the project root; the generated rule needs a flat config at the project root (eslint.config.js)",
   };
+}
+
+/** Every flat config that may have to load the generated rule, root first. */
+export function findEslintFlatConfigs(root: string): string[] {
+  const rootConfig = flatConfigIn(root);
+  const nested = findNestedConfigs(root, flatConfigIn);
+  return rootConfig === undefined ? nested : [rootConfig, ...nested];
 }
