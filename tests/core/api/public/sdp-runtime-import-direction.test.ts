@@ -209,3 +209,61 @@ describe("api/public holds only the contract — no runtime import from the unst
     expect(factory, "internal/app-factory.ts must define the factory").toMatch(/export function createApp/);
   });
 });
+
+/**
+ * Specifiers of every module edge in a file: runtime and type-only, static,
+ * re-export, side-effect, dynamic `import()` and `import("…").T` type queries.
+ */
+function moduleSpecifiersAnyKind(text: string): string[] {
+  const stripped = text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  const patterns = [/\bfrom\s*"([^"]+)"/g, /\bimport\s*"([^"]+)"/g, /\bimport\s*\(\s*"([^"]+)"/g];
+  return patterns.flatMap((pattern) => [...stripped.matchAll(pattern)].map((match) => match[1]));
+}
+
+describe("api/public is a pure contract: contracts and primitives only, plus type-only core/types.ts (bd tea-rags-mcp-r8hme.55.12)", () => {
+  it("no file under src/core/api/public imports or re-exports from adapters/ or domains/, type-only included", () => {
+    const offenders: string[] = [];
+    for (const file of tsFilesUnder(PUBLIC_DIR)) {
+      for (const specifier of moduleSpecifiersAnyKind(readFileSync(join(ROOT, file), "utf-8"))) {
+        if (!specifier.startsWith(".")) continue;
+        if (!/^src\/core\/(adapters|domains)\//.test(resolveSpecifier(file, specifier))) continue;
+        offenders.push(`${file}: "${specifier}"`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it("no file under src/cli reaches core/adapters through a literal import()", () => {
+    const offenders: string[] = [];
+    for (const file of tsFilesUnder("src/cli")) {
+      const text = readFileSync(join(ROOT, file), "utf-8");
+      for (const [, specifier] of text.matchAll(/\bimport\s*\(\s*"([^"]+)"/g)) {
+        if (!resolveSpecifier(file, specifier).startsWith("src/core/adapters/")) continue;
+        offenders.push(`${file}: "${specifier}"`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it("the any-kind scanner sees type-only edges and skips comments", () => {
+    const sample = [
+      'import type { T } from "./a.js";',
+      'export type { T } from "./b.js";',
+      'export * from "./c.js";',
+      'type U = import("./d.js").U;',
+      'import "./e.js";',
+      '// import { x } from "./comment.js";',
+    ].join("\n");
+    expect(moduleSpecifiersAnyKind(sample).sort()).toEqual(["./a.js", "./b.js", "./c.js", "./d.js", "./e.js"]);
+  });
+});
+
+describe("the prime leaf holds no edge to the assembly barrel (bd tea-rags-mcp-r8hme.55.12)", () => {
+  it("src/cli/prime/run-prime.ts reaches core/api/index.js by no import of any kind", () => {
+    const file = "src/cli/prime/run-prime.ts";
+    const offenders = moduleSpecifiersAnyKind(readFileSync(join(ROOT, file), "utf-8")).filter(
+      (specifier) => specifier.startsWith(".") && resolveSpecifier(file, specifier) === "src/core/api/index.js",
+    );
+    expect(offenders).toEqual([]);
+  });
+});

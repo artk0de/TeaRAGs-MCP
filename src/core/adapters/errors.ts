@@ -129,7 +129,9 @@ export const INFRA_ERROR_CODES = [
   // local filesystem (unix socket alias dirs)
   "INFRA_UNIX_SOCKET_DIR_FOREIGN_OWNER",
   // boundary linters (the project's own linter)
+  "INFRA_PROJECT_ESLINT_CONFIG_FAILED",
   "INFRA_PROJECT_ESLINT_MISSING",
+  "INFRA_PROJECT_ESLINT_UNSUPPORTED",
 ] as const;
 
 /** Infrastructure error codes. Local strict union, derived from `INFRA_ERROR_CODES`. */

@@ -14,6 +14,7 @@ import {
   benchPoolThroughput,
   chooseInstanceCount,
   createLlamaServerPoolBenchEmbed,
+  DEFAULT_OLLAMA_EMBEDDING_MODEL,
   defaultPoolBenchMaxInstances,
   fetchLlamaServerProps,
   LlamaServerPools,
@@ -23,7 +24,7 @@ import {
   type LlamaServerPoolProvisionEvent,
   type LlamaServerPoolThroughputSample,
 } from "../../core/api/index.js";
-import { DEFAULT_OLLAMA_EMBEDDING_MODEL, InvalidParameterError, TeaRagsError } from "../../core/api/public/index.js";
+import { InvalidParameterError, TeaRagsError } from "../../core/api/public/index.js";
 import { whichOnPath } from "./llama-server-install.js";
 
 /** A pool below two instances leaves the provider no endpoint to fail over to. */

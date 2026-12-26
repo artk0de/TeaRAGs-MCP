@@ -9,11 +9,13 @@ import {
   collectionHoldsCodegraphData,
   CollectionRegistry,
   ProjectRegistryOps,
+  QdrantManager,
   QuarantineStore,
   resolveCollection,
   resolveDomainEnvCodeDefaults,
+  validatePath,
+  type EmbeddingProvider,
 } from "../../core/api/index.js";
-import { QdrantManager, validatePath, type EmbeddingProvider } from "../../core/api/public/index.js";
 import { IndexWorkerRegistry, indexWorkerRegistryDir } from "../index-progress/worker-registry.js";
 import {
   psIndexWorkerProcessProbe,
@@ -425,8 +427,7 @@ export async function runWorkerSweepDoctor(
  */
 export async function doctorDefaultDeps(): Promise<DoctorDeps> {
   const { parseAppConfig, getZodConfig } = await import("../../bootstrap/config/index.js");
-  const { resolveQdrantUrl } = await import("../../core/api/public/index.js");
-  const { EmbeddingProviderFactory } = await import("../../core/adapters/embeddings/factory.js");
+  const { EmbeddingProviderFactory, resolveQdrantUrl } = await import("../../core/api/index.js");
   const { resolveEmbeddingProviderChoice } = await import("../../bootstrap/embedding-provider-choice.js");
   const { embeddingPathsOf } = await import("../../bootstrap/llama-server-pool-runtime.js");
 

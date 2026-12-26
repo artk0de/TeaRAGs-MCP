@@ -228,7 +228,7 @@ export function describeBoundaryLinterContract(name: string, harness: BoundaryLi
         async () => {
           const project = await open(harness.createProject(CONTRACT_POLICY));
           const [{ relPath, content }] = sync(project, CONTRACT_POLICY).files;
-          project.writeFiles([{ relPath, content: `${content}\n` }]);
+          project.writeFiles([{ relPath, content: `${content}# edited by hand\n` }]);
 
           expect(await adapter.verify(project.root, CONTRACT_POLICY)).toEqual({ state: "stale", relPaths: [relPath] });
         },

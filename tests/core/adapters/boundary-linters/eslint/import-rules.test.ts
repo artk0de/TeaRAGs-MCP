@@ -1,4 +1,5 @@
-import { posix } from "node:path";
+import { readFileSync } from "node:fs";
+import { join, posix } from "node:path";
 
 import { ESLint } from "eslint";
 import { afterEach, describe, expect, it } from "vitest";
@@ -239,6 +240,36 @@ describe("EslintBoundaryLinterAdapter#importRules", () => {
     const { ruleSet, untranslated } = await adapter.importRules(project.root);
     expect(ruleSet.layers.map(({ paths }) => paths)).toEqual([["src/a/**"], ["src/b/**"]]);
     expect(untranslated).toEqual([expect.stringMatching(/"\*\*\/b\/\*\*".*"\.\.\/b"/)]);
+  });
+
+  it("lists the restrictions on files that no layer is drawn from", async () => {
+    const project = openProject(
+      [restrict(["src/a/**/*.vue"], { patterns: ["**/b/**"] }, CORE_RULE)],
+      ["src/a/view.vue", "src/a/notes.md", "src/a/x.ts", "src/b/x.ts"],
+    );
+    expect(await adapter.importRules(project.root)).toEqual({
+      ruleSet: { source: "eslint.config.js", layers: [], exceptions: [] },
+      untranslated: [
+        'no-restricted-imports patterns {"group":["**/b/**"]} (in src/a): TeaRAGs draws layers from script files',
+      ],
+    });
+  });
+
+  it("does not list matches in files that ESLint ignores", async () => {
+    const project = openProject(
+      [restrict(["src/a/**"], { patterns: ["**/b/**"] })],
+      ["src/a/x.ts", "src/b/x.ts", "build/b/x.js"],
+    );
+    const config = readFileSync(join(project.root, "eslint.config.js"), "utf8");
+    project.writeFiles([
+      {
+        relPath: "eslint.config.js",
+        content: config.replace("export default [", 'export default [{ ignores: ["build/**"] },'),
+      },
+    ]);
+    const { ruleSet, untranslated } = await adapter.importRules(project.root);
+    expect(ruleSet.layers.map(({ name }) => name)).toEqual(["a", "b"]);
+    expect(untranslated).toEqual([]);
   });
 
   it("drafts nothing for a project without restrictions", async () => {

@@ -14,6 +14,47 @@ sh scripts/git/repin-on-merge.sh || exit 1
 # and stage them (scripts/git/merge-generated.sh). No-op outside a merge.
 sh scripts/git/merge-generated.sh || exit 1
 
+# ─── Generated layer rule (bd tea-rags-mcp-r8hme.55.13) ──────────────────────
+# A staged boundary declaration, rule template or generated file re-renders the
+# ESLint rule, and the result joins this commit. Before lint-staged, whose ESLint
+# loads that rule. Deletions count too. From source, so a missing or stale build/
+# does not matter.
+DECLARATION_FILE='^\.tea-rags/(boundaries|boundaries/[^/]+)\.yml$'
+RENDER_SOURCE='^(\.tea-rags/generated/|src/core/adapters/boundary-linters/eslint/rule-template\.ts$)'
+if git diff --cached --name-only --no-renames | grep -Eq "$DECLARATION_FILE|$RENDER_SOURCE"; then
+  # Without boundaries.yml sync renders nothing and leaves the old rule in force.
+  if ! git cat-file -e :.tea-rags/boundaries.yml 2>/dev/null \
+    && git grep --cached -q 'generated/boundaries\.eslint\.mjs' -- 'eslint.config.*'; then
+    echo ""
+    echo "❌ .tea-rags/boundaries.yml is deleted, but eslint.config.js still imports the rule generated from it."
+    echo "   Restore the file, or remove the import and .tea-rags/generated/ in this commit."
+    exit 1
+  fi
+  # sync reads the working tree, so it must hold exactly the staged declarations.
+  # Reported, not stashed or staged: those changes are the author's to place.
+  UNCOMMITTED_DECLARATIONS=$(
+    {
+      git diff --name-only --no-renames
+      git ls-files --others --exclude-standard
+    } | grep -E "$DECLARATION_FILE" || true
+  )
+  if [ -n "$UNCOMMITTED_DECLARATIONS" ]; then
+    echo ""
+    echo "❌ Boundary declarations have unstaged or untracked changes, which the generated rule would pick up:"
+    echo "$UNCOMMITTED_DECLARATIONS" | sed 's/^/   /'
+    echo "   Stage them, or set them aside, and retry."
+    exit 1
+  fi
+  echo "🧱 Layer rule sources staged — regenerating the layer rule..."
+  if ! npx tsx src/cli/index.ts boundaries sync; then
+    echo ""
+    echo "❌ tea-rags boundaries sync failed — the commit would carry a stale layer rule."
+    echo "   Fix .tea-rags/boundaries.yml (see the error above), stage it, retry."
+    exit 1
+  fi
+  [ ! -d .tea-rags/generated ] || git add -- .tea-rags/generated/
+fi
+
 # Format and lint staged .ts/.js files
 if ! npx lint-staged 2>&1; then
   echo ""

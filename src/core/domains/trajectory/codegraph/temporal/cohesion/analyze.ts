@@ -22,6 +22,7 @@
  */
 
 import type { TemporalSymbolCommitFileSnapshot } from "../../../../../contracts/types/codegraph.js";
+import type { TemporalCohesionPair, TemporalCohesionReport } from "../../../../../contracts/types/temporal-cohesion.js";
 import { weightThresholdComponents } from "../../../../../primitives/graph/index.js";
 import { compareCodePoints, TEMPORAL_COCHANGE_MIN_SUPPORT } from "../cochange/index.js";
 import { fenceMassCommits } from "./mass-commit-fence.js";
@@ -54,43 +55,6 @@ export interface CohesionAnalysisOptions {
   splitMaxLargestShare?: number;
   /** The window the rows were walked over — reported, a stated limit. */
   windowMonths?: number;
-}
-
-export interface TemporalCohesionPair {
-  readonly a: string;
-  readonly b: string;
-  readonly support: number;
-  /** min(confidence(A→B), confidence(B→A)) — the weaker direction. */
-  readonly confidence: number;
-}
-
-export interface TemporalCohesionCluster {
-  readonly symbols: readonly string[];
-  /** Total admitted pair weight inside the cluster. */
-  readonly support: number;
-  /** Strongest pairs inside, evidence a reader can check against the commits. */
-  readonly topPairs: readonly TemporalCohesionPair[];
-}
-
-export interface TemporalCohesionReport {
-  readonly file: string;
-  /** Symbols that survived the fence with at least one commit. */
-  readonly analyzedSymbols: number;
-  /** Distinct commits the fenced sets still hold. */
-  readonly analyzedCommits: number;
-  /** Commits the fence removed — the formatter runs, reported, not silent. */
-  readonly massCommitsDropped: number;
-  /** Pairs clearing both gates. */
-  readonly pairCount: number;
-  /** Largest internal weight first; every cluster holds at least one pair. */
-  readonly clusters: readonly TemporalCohesionCluster[];
-  /** Analyzed symbols in no cluster — they co-change with nothing above the gates. */
-  readonly unclusteredSymbols: readonly string[];
-  /** Largest cluster's share of admitted pair weight in [0,1]; 1 when no pair. */
-  readonly cohesion: number;
-  readonly splitCandidate: boolean;
-  /** The chunk walk's window — a stated limit of every number above. */
-  readonly windowMonths?: number;
 }
 
 export function analyzeFileCohesion(

@@ -124,7 +124,12 @@ export {
 // The project-config reader: cli index commands read a project's
 // `.tea-rags/config.yml` before they fork or run (bd tea-rags-mcp-fl2q.1.4).
 export { ProjectConfigDir } from "../adapters/filesystem/project-config-dir.js";
-export { buildGitChildProcessEnv, resolveGitExecutable } from "../adapters/vcs/index.js";
+export {
+  buildGitChildProcessEnv,
+  // CLI default-branch autodetect.
+  detectDefaultBranch,
+  resolveGitExecutable,
+} from "../adapters/vcs/index.js";
 export {
   CollectionsYamlEditor,
   type CollectionDeclarationInput,
@@ -218,6 +223,49 @@ export {
 } from "../adapters/llama-server/index.js";
 // `tea-rags llama-server status` reads each instance's sleep state from `/props`.
 export { fetchLlamaServerProps } from "../adapters/embeddings/llama-server/props.js";
+
+// ── Adapter runtime and types cli and bootstrap consume ──
+// Not on the contract barrel: `api/public` imports `contracts/` and
+// `primitives/` only, apart from type-only imports of `core/types.ts`
+// (bd tea-rags-mcp-r8hme.55.12).
+export type { EmbeddingProvider } from "../adapters/embeddings/base.js";
+export { EmbeddingProviderFactory } from "../adapters/embeddings/factory.js";
+// GGUF weights from the Ollama registry — `tea-rags llama-server fetch-model`.
+export {
+  downloadVerifiedGguf,
+  parseOllamaModelReference,
+  resolveOllamaRegistryGguf,
+  type OllamaRegistryGgufSource,
+} from "../adapters/embeddings/ollama-registry/gguf-source.js";
+export { readGgufContextLength } from "../adapters/embeddings/llama-server/gguf-metadata.js";
+export { DEFAULT_OLLAMA_EMBEDDING_MODEL } from "../adapters/embeddings/ollama.js";
+// Pinned Hugging Face GGUFs and the language → model table — `fetch-model`, `choose-model`.
+export {
+  downloadEmbeddingModelGguf,
+  EMBEDDING_MODEL_CATALOG,
+  type EmbeddingModelCatalogEntry,
+} from "../adapters/embeddings/model-catalog.js";
+export { selectEmbeddingModelForLanguages } from "../adapters/embeddings/model-choice.js";
+// Prebuilt rustc call-site driver + its pinned toolchain — `tea-rags rustc-driver install|status`.
+export {
+  downloadRustcDriverRelease,
+  installRustcDriverToolchain,
+  RUSTC_DRIVER_TOOLCHAIN_PIN,
+  rustcDriverInstallStatus,
+  type RustcDriverInstallStatus,
+} from "../adapters/rustc-driver/release-download.js";
+export { QdrantManager } from "../adapters/qdrant/client.js";
+export { resolveQdrantUrl } from "../adapters/qdrant/embedded/daemon.js";
+// `tea-rags qdrant recover` renders an optimizer error that survived the
+// recreation (bd tea-rags-mcp-ye5o).
+export { QdrantOptimizerErrorPersistsError, QdrantUnavailableError } from "../adapters/qdrant/errors.js";
+// The one definition of "chunk points only" — every CLI chunk count passes it
+// to countPoints so it agrees with get_index_status (bd tea-rags-mcp-39xca.16).
+export { chunkPointsFilter } from "../adapters/qdrant/service-points.js";
+// `resolveCollectionName` is deliberately NOT here: a consumer that hashes a
+// path bypasses the registry and addresses a collection a relocated project no
+// longer uses (bd tea-rags-mcp-dxa9w). Consumers take the path→collection resolver.
+export { validatePath } from "../adapters/filesystem/path-canonicalization.js";
 
 // ── Composition-root domain surface (bd tea-rags-mcp-k7kmu C5, h4a H2a) ──
 // `domain-boundaries.md`: bootstrap reaches domain modules only through this

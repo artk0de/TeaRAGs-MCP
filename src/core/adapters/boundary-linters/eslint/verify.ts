@@ -12,8 +12,9 @@ import { promisify } from "node:util";
 import type { BoundaryLinterVerification } from "../../../contracts/types/boundary-linter.js";
 import type { BoundaryPolicy } from "../../../contracts/types/boundary-policy.js";
 import { boundaryGlobPattern } from "../../../primitives/boundaries/index.js";
+import { ProjectEslintConfigError } from "../errors.js";
 import { detectEslintConfig } from "./detect.js";
-import { listScriptFiles, loadProjectEslint, type ProjectEslint } from "./project-eslint.js";
+import { isScriptFile, listProjectFiles, loadProjectEslint, type ProjectEslint } from "./project-eslint.js";
 import { readEslintRenderFacts } from "./render-facts.js";
 import { ESLINT_BOUNDARIES_FILE, renderEslintBoundaries } from "./render.js";
 
@@ -23,10 +24,17 @@ const PROBE_FILE = "tea-rags-boundaries-probe.js";
 
 /** How the project's config treats the generated rule. */
 interface EslintBoundaryEnforcement {
-  /** Config files in which no probed file has the rule, not even turned off. */
+  /** Config files in which no asked file has the rule, not even turned off. */
   configsWithoutRule: readonly string[];
-  /** Directories where the rule does not fail the lint run. */
-  unenforcedDirectories: readonly string[];
+  /** Files where the rule does not fail the lint run; a directory stands for all of its asked files. */
+  unenforcedRelPaths: readonly string[];
+}
+
+/** What the project's config does with the generated rule on one file. */
+interface EslintFileSetting {
+  relPath: string;
+  hasRule: boolean;
+  enforced: boolean;
 }
 
 export async function verifyEslintBoundaries(
@@ -47,39 +55,54 @@ export async function verifyEslintBoundaries(
     if (staleRelPaths.length > 0 && (await isCausedByGeneratedFile(error, eslint.root))) {
       return { state: "stale", relPaths: staleRelPaths };
     }
+    // An edit can break the config without the error naming the file that caused it.
+    const edited = staleRelPaths.find((relPath) => existsSync(join(eslint.root, relPath)));
+    if (edited !== undefined && error instanceof Error) throw new ProjectEslintConfigError(root, edited, error);
     throw error;
   }
 
-  const { configsWithoutRule, unenforcedDirectories } = enforcement;
+  const { configsWithoutRule, unenforcedRelPaths } = enforcement;
   if (configsWithoutRule.length > 0) return { state: "notWired", relPaths: configsWithoutRule };
   if (staleRelPaths.length > 0) return { state: "stale", relPaths: staleRelPaths };
-  if (unenforcedDirectories.length > 0) return { state: "overridden", relPaths: unenforcedDirectories };
+  if (unenforcedRelPaths.length > 0) return { state: "overridden", relPaths: unenforcedRelPaths };
   return { state: "inSync" };
 }
 
 /**
- * Asks ESLint about one file per directory that holds files of a layer: the
- * first by path that it lints. Not enforced there means that the rule
+ * Asks ESLint about every file a layer owns: a config entry may single out one
+ * file or one suffix. Not enforced on a file means that the rule
  * - is absent or `off`;
  * - is `warn`: ESLint then exits with 0, so CI would let a breach through;
  * - has options: the generated rule takes none, and ESLint refuses to lint;
- * - never runs, because no config entry matches the directory's files.
- * A directory whose files are all ignored is left out: ignoring them is the
- * project's decision. A rule changed for some files of a directory only, or by a
- * comment in a file, is not seen.
+ * - never runs, because no config entry matches the file.
+ * A file the project's ESLint ignores is left out: ignoring it is the project's
+ * decision. So is a file other than a script that no config entry matches:
+ * neither tool judges it. A directory is named when all of its asked files are
+ * unenforced, otherwise the files are. A comment in a file that disables the
+ * rule is not seen.
  */
 async function probeEnforcement(eslint: ProjectEslint, policy: BoundaryPolicy): Promise<EslintBoundaryEnforcement> {
   const detection = detectEslintConfig(eslint.root);
   const rootConfig = detection.state === "absent" ? "eslint.config.js" : detection.configPath;
   const hasRuleByConfig = new Map([[rootConfig, false]]);
-  const unenforcedDirectories: string[] = [];
+  const unenforcedRelPaths: string[] = [];
 
   for (const [directory, relPaths] of groupLayerFiles(eslint.root, policy)) {
-    const setting = await findDirectorySetting(eslint, relPaths);
-    if (setting === undefined) continue;
-    const configPath = (await eslint.findConfigPath(relPaths[0])) ?? rootConfig;
-    hasRuleByConfig.set(configPath, hasRuleByConfig.get(configPath) === true || setting.hasRule);
-    if (!setting.enforced) unenforcedDirectories.push(directory);
+    const settings: EslintFileSetting[] = [];
+    for (const relPath of relPaths) {
+      const setting = await findFileSetting(eslint, relPath);
+      if (setting !== undefined) settings.push(setting);
+    }
+    if (settings.length === 0) continue;
+    // ESLint looks a config file up by directory, so one file answers for the rest.
+    const configPath = (await eslint.findConfigPath(settings[0].relPath)) ?? rootConfig;
+    hasRuleByConfig.set(
+      configPath,
+      hasRuleByConfig.get(configPath) === true || settings.some(({ hasRule }) => hasRule),
+    );
+    const unenforced = settings.filter(({ enforced }) => !enforced);
+    if (unenforced.length === settings.length) unenforcedRelPaths.push(directory);
+    else unenforcedRelPaths.push(...unenforced.map(({ relPath }) => relPath));
   }
 
   // Layers may have no linted file yet, which says nothing about the wiring.
@@ -90,30 +113,24 @@ async function probeEnforcement(eslint: ProjectEslint, policy: BoundaryPolicy): 
   }
   return {
     configsWithoutRule: [...hasRuleByConfig].flatMap(([path, hasRule]) => (hasRule ? [] : [path])).sort(),
-    unenforcedDirectories: unenforcedDirectories.sort(),
+    unenforcedRelPaths: unenforcedRelPaths.sort(),
   };
 }
 
-/** `undefined` when ESLint ignores every one of the files. */
-async function findDirectorySetting(
-  eslint: ProjectEslint,
-  relPaths: readonly string[],
-): Promise<{ hasRule: boolean; enforced: boolean } | undefined> {
-  for (const relPath of relPaths) {
-    try {
-      const config = await eslint.resolveConfig(relPath);
-      if (config === undefined) continue;
+/** `undefined` for a file that is left out of the judgement. */
+async function findFileSetting(eslint: ProjectEslint, relPath: string): Promise<EslintFileSetting | undefined> {
+  try {
+    const config = await eslint.resolveConfig(relPath);
+    if (config !== undefined) {
       const severity = config.rules?.[BOUNDARIES_RULE]?.[0];
-      return { hasRule: severity !== undefined, enforced: severity === 2 || severity === "error" };
-    } catch (error) {
-      if (!isRefusedRuleOptions(error)) throw error;
-      return { hasRule: true, enforced: false };
+      return { relPath, hasRule: severity !== undefined, enforced: severity === 2 || severity === "error" };
     }
+  } catch (error) {
+    if (!isRefusedRuleOptions(error)) throw error;
+    return { relPath, hasRule: true, enforced: false };
   }
-  for (const relPath of relPaths) {
-    if (await eslint.isUnmatched(relPath)) return { hasRule: false, enforced: false };
-  }
-  return undefined;
+  if (!isScriptFile(relPath) || !(await eslint.isUnmatched(relPath))) return undefined;
+  return { relPath, hasRule: false, enforced: false };
 }
 
 /** ESLint validates options while it resolves a config, and names the rule in the error. */
@@ -121,7 +138,7 @@ function isRefusedRuleOptions(error: unknown): boolean {
   return error instanceof Error && new RegExp(`Key "${BOUNDARIES_RULE}":\\s+Value `).test(error.message);
 }
 
-/** The script files some layer holds, by directory. */
+/** The files some layer holds, by directory. */
 function groupLayerFiles(root: string, { ruleSets }: BoundaryPolicy): Map<string, string[]> {
   const layerGlobs = ruleSets.flatMap(({ root: ruleSetRoot, layers }) =>
     layers.flatMap(({ paths }) =>
@@ -132,7 +149,7 @@ function groupLayerFiles(root: string, { ruleSets }: BoundaryPolicy): Map<string
     ),
   );
   const filesByDirectory = new Map<string, string[]>();
-  for (const relPath of listScriptFiles(root)) {
+  for (const relPath of listProjectFiles(root)) {
     if (!layerGlobs.some(({ prefix, pattern }) => relPath.startsWith(prefix) && pattern.test(relPath))) continue;
     const directory = posix.dirname(relPath);
     const relPaths = filesByDirectory.get(directory);

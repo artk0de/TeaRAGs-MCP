@@ -278,7 +278,7 @@ const API_DIRS = [
 ];
 
 const API_CONCRETE_KEPT: Record<string, string> = {
-  "src/core/api/public/index.ts":
+  "src/core/api/index.ts":
     "value re-export of the manager — the construction actors in cli/ build it through the api surface",
   "src/core/api/internal/ops/explore-ops.ts":
     "hands the manager to StatsRecomputeService, whose constructor is still concrete (scroll.ts's scrollAllPoints — narrows when that helper takes QdrantPointReader)",

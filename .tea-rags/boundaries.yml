@@ -1,0 +1,66 @@
+# The layer matrix of this repository, checked by TeaRAGs and by the generated
+# ESLint rule. Why each layer exists: .claude/rules/domain-boundaries.md.
+#
+# The first matching layer owns a file, so a carve-out stands above the layer it
+# is carved from. Permissions are not transitive and hold for `import type` too,
+# unless the entry says typeOnly.
+version: 1
+layers:
+  process-entry:
+    paths: ["src/index.ts"]
+    mayDependOn: [bootstrap]
+
+  cli:
+    paths: ["src/cli/**"]
+    mayDependOn: [bootstrap, api-public, api-assembly]
+
+  mcp:
+    paths: ["src/mcp/**"]
+    mayDependOn: [api-public]
+
+  bootstrap:
+    paths: ["src/bootstrap/**"]
+    mayDependOn: [mcp, api-public, api-assembly, api-startup, api, contracts, primitives, adapters]
+
+  # The contract surface: the App interface, DTOs, input errors.
+  api-public:
+    paths: ["src/core/api/public/**"]
+    mayDependOn: [contracts, primitives]
+
+  # The assembly barrel: createApp, SchemaBuilder, ops classes. Never for mcp.
+  api-assembly:
+    paths: ["src/core/api/index.ts"]
+    mayDependOn: [api-public, api, language, domains, contracts, primitives, adapters]
+
+  # Lean startup entries: only bootstrap may use them.
+  api-startup:
+    paths: ["src/core/api/entry-points/**"]
+    mayDependOn: [api-public, api, language, domains, contracts, primitives, adapters]
+
+  api:
+    paths: ["src/core/api/**"]
+    mayDependOn: [api-public, language, domains, contracts, primitives, adapters]
+
+  # A leaf domain: no adapters, and the other domains get it through a factory.
+  language:
+    paths: ["src/core/domains/language/**"]
+    mayDependOn: [contracts, primitives]
+
+  # explore, trajectory, ingest, maintenance: none may import another.
+  domains:
+    paths: ["src/core/domains/*/**"]
+    isolated: true
+    mayDependOn: [contracts, primitives, adapters]
+
+  adapters:
+    paths: ["src/core/adapters/**"]
+    mayDependOn: [contracts, primitives]
+
+  primitives:
+    paths: ["src/core/primitives/**"]
+    mayDependOn: [{ layer: contracts, typeOnly: true }]
+
+  # core/types.ts holds shared types that have not moved into contracts/types/ yet.
+  contracts:
+    paths: ["src/core/contracts/**", "src/core/types.ts"]
+    mayDependOn: []

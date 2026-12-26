@@ -10,13 +10,13 @@ import {
   isEmbeddingBindingEnvKey,
   ProjectRegistryOps,
   resolveDomainEnvCodeDefaults,
+  type QdrantManager,
 } from "../../core/api/index.js";
 import {
   InvalidParameterError,
   PROJECT_NAME_RE,
   type App,
   type CollectionEntry,
-  type QdrantManager,
   type StaleProjectEntry,
 } from "../../core/api/public/index.js";
 import { createColorizer, type Colorizer } from "../infra/color.js";

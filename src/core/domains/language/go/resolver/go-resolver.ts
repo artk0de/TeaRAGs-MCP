@@ -54,6 +54,8 @@ import {
   type CallContext,
   type CallRef,
   type CallResolver,
+  type FileExtraction,
+  type GraphEdges,
   type SymbolResolutionPassPlan,
   type SymbolResolutionTarget,
 } from "../../../../contracts/types/codegraph.js";
@@ -67,6 +69,7 @@ import { GoModuleMapCache } from "./strategies/go-module-map.js";
 import {
   GoGenericInstantiationSymbolResolutionStrategy,
   GoGlobalShortNameSymbolResolutionStrategy,
+  GoImportFileEdgeResolver,
   GoImportMatchSymbolResolutionStrategy,
   GoLocalBindingSymbolResolutionStrategy,
   GoReceiverChainSymbolResolutionStrategy,
@@ -80,6 +83,7 @@ export class GoCallResolver implements CallResolver {
   private readonly strategies: SymbolResolutionStrategy[];
   /** The project's go.mod module map, read once per root and re-read at every pass start. */
   private readonly moduleMaps: GoModuleMapCache;
+  private readonly importFileEdges: GoImportFileEdgeResolver;
 
   /**
    * `composer` builds the `Type#member` / `Type.member` candidate ids per the
@@ -99,6 +103,7 @@ export class GoCallResolver implements CallResolver {
   ) {
     this.moduleMaps = new GoModuleMapCache(manifestFilesReader);
     const cfg: ResolverConfig = { composer, mode, moduleMaps: this.moduleMaps };
+    this.importFileEdges = new GoImportFileEdgeResolver(cfg);
     this.strategies = [
       new GoLocalBindingSymbolResolutionStrategy(cfg),
       new GoReturnTypeBindingSymbolResolutionStrategy(cfg),
@@ -112,6 +117,16 @@ export class GoCallResolver implements CallResolver {
 
   resolve(call: CallRef, ctx: CallContext): SymbolResolutionTarget | null {
     return resolveViaChain(this.strategies, call, ctx);
+  }
+
+  /**
+   * The files this file's imports depend on (bd tea-rags-mcp-anc5i): the ones
+   * declaring what it uses of each imported project package. Reads the file's
+   * own extraction and the symbol table, not the resolved method edges, so a
+   * review, which resolves no calls, gets the same answer.
+   */
+  resolveFileEdges(extraction: FileExtraction, ctx: CallContext): GraphEdges["fileEdges"] {
+    return this.importFileEdges.resolveFileEdges(extraction, ctx);
   }
 
   /**

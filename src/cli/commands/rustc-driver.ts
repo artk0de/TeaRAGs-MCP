@@ -22,9 +22,9 @@ import {
   installRustcDriverToolchain,
   RUSTC_DRIVER_TOOLCHAIN_PIN,
   rustcDriverInstallStatus,
-  TeaRagsError,
   type RustcDriverInstallStatus,
-} from "../../core/api/public/index.js";
+} from "../../core/api/index.js";
+import { TeaRagsError } from "../../core/api/public/index.js";
 import { PackageJsonVersionSource } from "../update-check/version-source.js";
 
 export interface RustcDriverInstallArgs {

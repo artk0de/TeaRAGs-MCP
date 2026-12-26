@@ -55,3 +55,7 @@ src/core/domains/language/swift/vocabulary/sdk-vocabulary.generated.json
 .claude-plugin/tea-rags/rules/guides/research-questions.md
 .claude-plugin/tea-rags/rules/core.md
 .claude-plugin/tea-rags/skills/explore/SKILL.md
+
+# Rendered by `tea-rags boundaries sync`: a reformatted file reads as stale and
+# fails `tea-rags boundaries check`.
+.tea-rags/generated/

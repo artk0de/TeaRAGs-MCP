@@ -12,7 +12,7 @@
  * a Windows scheduled task runs, a systemd `ExecStart=`, and a launchd plist.
  */
 
-import type { OllamaRegistryGgufSource } from "../../core/api/public/index.js";
+import type { OllamaRegistryGgufSource } from "../../core/api/index.js";
 
 export type LlamaServerTargetOs = "windows" | "linux" | "macos";
 
