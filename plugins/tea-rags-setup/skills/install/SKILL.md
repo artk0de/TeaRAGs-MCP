@@ -92,9 +92,9 @@ Collections — client installed and current:
 Default set = suggestions of type `docs` and `recipes`: they have their own text
 model and hold no code. `Collections:` line = one
 `<name> [<type>] <files> files` per default one, `, ` joined; none → `none`.
-Suggestions of other types → `; also possible: <name> [<type>], …` on the same
-line, never declared here (code moved out of `main` leaves default searches) —
-`/tea-rags:collections` adds them.
+Suggestions of other types → `; also possible: <name> [<type>], …` at the end of
+that line, never declared here (code moved out of `main` leaves default
+searches) — `/tea-rags:collections` adds them.
 
 `Terms:` line — `<project>/.tea-rags/terms.yml` present → `exists — kept`, else
 the draft variant.

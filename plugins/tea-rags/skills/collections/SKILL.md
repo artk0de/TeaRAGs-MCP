@@ -39,7 +39,7 @@ registered → `/tea-rags:index` first (registers), then back here.
    - Empty + nothing named → say "no collection proposed", stop.
 3. Per pick, proposal fields verbatim, globs quoted:
    `tea-rags collections add <alias> <name> --type <type> --description "<description>" --include "<glob>"… [--exclude "<glob>"…]`.
-   No `--env` unless user asks (collection inherits project embedding env).
+   No `--env` unless user asks: model and codegraph follow the type at run time.
    `--doc-drift-ignore` only when user wants it out of doc drift. Type
    `recipes`: `--include` may be omitted (default `recipes/**/*.md`); another
    picked or declared collection whose globs cover those files (`**/*.md`) →

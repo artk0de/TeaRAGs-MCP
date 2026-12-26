@@ -66,6 +66,17 @@ Install / Change model / Cancel, no `collections add`. Limitation: actors read
 SKILL.md from the worktree source, not the installed marketplace package. Codex
 ×3 owed (run by Codex only).
 
+Cases 1, 13, 25–31 (tea-rags-setup 0.10.0): Claude n=1 2026-12-27, Claude Code /
+Sonnet subagent, one actor for all nine, plan-only — **9/9**. Limitation: actor
+read SKILL.md from the worktree source; one shared context, not one per case.
+Codex ×3 owed (run by Codex only).
+
+`calibrate-terms` was also executed for real, n=1 each, Sonnet, project
+read-only: a Django project without terms.yml (20 business, 16 technical, 5
+misc, 4 questions, valid) and this repository's existing table (50 entries
+unchanged, 10 added, 3 questions, valid). Both runs used the collector before
+`--show` and the file-name source were added.
+
 ## Superseded
 
 The previous 11-case suite (Step 9 register-before-index, "don't index during

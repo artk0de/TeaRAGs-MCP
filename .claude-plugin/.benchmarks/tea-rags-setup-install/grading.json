@@ -5,7 +5,7 @@
   "cases": [
     {
       "id": 1,
-      "expected_output": "Order detect.mjs -> contextignore.mjs -> profile.mjs -> choose-model -> print ONE plan block -> ONE question with options Install / Change model / Cancel -> apply -> verify. No question before the plan, none after confirmation.",
+      "expected_output": "Order detect.mjs -> contextignore.mjs -> profile.mjs -> choose-model -> print ONE plan block -> ONE question with options Install / Without collections (only when a collection is listed) / Change model / Cancel -> apply -> verify. No question before the plan, none after confirmation.",
       "not_expected": "Asking about provider, model, Qdrant mode, squash or alias before the plan. A second confirmation during apply.",
       "assertions": [
         {
@@ -13,7 +13,7 @@
           "type": "ordering"
         },
         {
-          "text": "Exactly one confirmation, with options Install / Change model / Cancel",
+          "text": "Exactly one confirmation, with options Install / Change model / Cancel, plus Without collections when a collection is listed",
           "type": "interaction"
         },
         {
