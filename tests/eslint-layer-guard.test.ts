@@ -36,6 +36,9 @@ const ROOT = join(import.meta.dirname, "..");
 /** Import target that survives the whole infra-tidy plan (never relocated). */
 const STABLE_DOMAIN_MODULE = "domains/explore/reranker.js";
 
+/** A domain file that is not a script: a layer owns it all the same. */
+const DOMAIN_DATA_MODULE = "domains/language/swift/vocabulary/sdk-vocabulary.generated.json";
+
 interface Fixture {
   /** Repo-relative path; its directory decides which zone applies. */
   path: string;
@@ -46,6 +49,10 @@ const FIXTURES = {
   adaptersToApi: {
     path: "src/core/adapters/__layer_guard_adapters_to_api__.ts",
     source: 'import "../api/public/index.js";\n',
+  },
+  adaptersToDomainData: {
+    path: "src/core/adapters/__layer_guard_adapters_to_domain_data__.ts",
+    source: `import v from "../${DOMAIN_DATA_MODULE}" with { type: "json" };\n\nexport const data: unknown = v;\n`,
   },
   adaptersToDomains: {
     path: "src/core/adapters/__layer_guard_adapters_to_domains__.ts",
@@ -161,6 +168,10 @@ describe("eslint layer guard — foundation zones", () => {
 
   it("rejects a relative adapters -> domains import", () => {
     expect(reportFor(FIXTURES.adaptersToDomains)).toContain("adapters may not depend on domains");
+  });
+
+  it("rejects an adapters -> domains import of a JSON module", () => {
+    expect(reportFor(FIXTURES.adaptersToDomainData)).toContain("adapters may not depend on language");
   });
 
   it("rejects a relative primitives -> domains import", () => {

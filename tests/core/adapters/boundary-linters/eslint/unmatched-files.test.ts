@@ -52,6 +52,14 @@ describe("EslintBoundaryLinterAdapter, a script file that ESLint gives no config
     expect(await adapter.verify(root, CONTRACT_POLICY)).toEqual({ state: "overridden", relPaths: ["src/orders/y.ts"] });
   });
 
+  it.each(["cjsx", "mjsx", "ctsx", "mtsx"])("verify names an unmatched .%s file", async (extension) => {
+    const { root } = wiredProject("", ["src/orders/x.js", `src/orders/y.${extension}`]);
+    expect(await adapter.verify(root, CONTRACT_POLICY)).toEqual({
+      state: "overridden",
+      relPaths: [`src/orders/y.${extension}`],
+    });
+  });
+
   it("verify answers inSync when every file without a config is ignored", async () => {
     forbidLinting();
     const { root } = wiredProject(`{ ignores: ["**/*.ts"] }`, SOURCES);
