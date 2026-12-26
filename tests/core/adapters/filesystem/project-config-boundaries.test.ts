@@ -8,14 +8,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { parse as parseYaml } from "yaml";
 
+import { draftLayers } from "../../../../src/core/adapters/boundary-linters/eslint/layer-draft.js";
+import { parseProjectRuleSet } from "../../../../src/core/adapters/filesystem/project-boundaries-config.js";
 import {
   PROJECT_CONFIG_DIR_NAME,
   ProjectConfigDir,
   type ProjectConfigDirFs,
 } from "../../../../src/core/adapters/filesystem/project-config-dir.js";
 import { ProjectConfigError } from "../../../../src/core/adapters/filesystem/project-config-errors.js";
-import { compileBoundaryPolicy } from "../../../../src/core/primitives/boundaries/index.js";
+import { boundaryGlobPattern, compileBoundaryPolicy } from "../../../../src/core/primitives/boundaries/index.js";
 
 const ROOT = "/virtual/project";
 const DIR = join(ROOT, PROJECT_CONFIG_DIR_NAME);
@@ -255,6 +258,109 @@ describe("ProjectConfigDir#readBoundaries — globs that would switch a rule off
   });
 });
 
+describe("ProjectConfigDir#readBoundaries — unescaped parentheses and brackets", () => {
+  /** Single-quoted YAML, so backslashes arrive as written. */
+  const inPaths = (glob: string): string => withLayer(`paths: ['a/**', '${glob}']\nmayDependOn: []`);
+  const inException = (side: "from" | "to", glob: string): string => {
+    const globs = { from: "a/**", to: "b/**", [side]: glob };
+    return withLayer(VALID_A, `exceptions: [{ from: '${globs.from}', to: '${globs.to}', reason: r }]`);
+  };
+
+  it.each([
+    ["app/(auth)/**", String.raw`app/\(auth\)/**`, "app/(auth)/p", "app/auth/p", "none"],
+    ["(a|b)/**", String.raw`\(a\|b\)/**`, "(a|b)/p", "b)/p", "alternatives"],
+    ["a/(b|c)/**", String.raw`a/\(b\|c\)/**`, "a/(b|c)/p", "c)/p", "alternatives"],
+    ["app/(a|@(b|c))/**", String.raw`app/\(a\|@(b|c)\)/**`, "app/(a|b)/p", "app/a/p", "alternatives"],
+    ["app/@(a|(b))/**", String.raw`app/@(a|\(b\))/**`, "app/(b)/p", "app/b/p", "none"],
+    ["app/{(a),b}/**", String.raw`app/{\(a\),b}/**`, "app/(a)/p", "app/a/p", "none"],
+    [String.raw`app/\@(a)/**`, String.raw`app/\@\(a\)/**`, "app/@(a)/p", "app/@a/p", "none"],
+    ["app/((a))/**", String.raw`app/\(\(a\)\)/**`, "app/((a))/p", "app/a/p", "none"],
+    ["app/(it's)/**", String.raw`app/\(it's\)/**`, "app/(it's)/p", "app/it's/p", "none"],
+    ["app/[id]/**", String.raw`app/\[id\]/**`, "app/[id]/p", "app/i/p", "braces"],
+    ["app/[a|b]/**", String.raw`app/\[a\|b\]/**`, "app/[a|b]/p", "app/a/p", "alternatives"],
+    ["app/[[...slug]]/**", String.raw`app/\[\[...slug\]\]/**`, "app/[[...slug]]/p", "app/s]/p", "braces"],
+    ["app/v[0-9]/**", String.raw`app/v\[0-9\]/**`, "app/v[0-9]/p", "app/v1/p", "braces"],
+    ["app/{[ab],c}/**", String.raw`app/{\[ab\],c}/**`, "app/[ab]/p", "app/a/p", "braces"],
+    ["app/@([ab]|c)/**", String.raw`app/@(\[ab\]|c)/**`, "app/[ab]/p", "app/a/p", "braces"],
+    ["app/(auth)/[id]/**", String.raw`app/\(auth\)/\[id\]/**`, "app/(auth)/[id]/p", "app/auth/i/p", "braces"],
+    ["app/(open/**", String.raw`app/\(open/**`, "app/(open/p", "app/open/p", "none"],
+    ["app/open)/**", String.raw`app/open\)/**`, "app/open)/p", "app/open/p", "none"],
+    ["a/(b|c/**", String.raw`a/\(b\|c/**`, "a/(b|c/p", "c/p", "alternatives"],
+    ["!(open/**", String.raw`\!\(open/**`, "!(open/p", "open/p", "none"],
+  ])("rejects %s and suggests a glob that selects the name", (glob, suggestion, literal, lookalike, hint) => {
+    const { message } = captureError(() => read(inPaths(glob.replaceAll("'", "''"))));
+    const quoted = /write ('(?:[^']|'')*')/.exec(message)?.[1] ?? "";
+    const suggested = parseYaml(quoted) as string;
+
+    expect(message).toContain(`layers.a.paths: "${glob}"`);
+    expect(suggested).toBe(suggestion);
+    expect(message.includes("{a,b}")).toBe(hint !== "none");
+    expect(message.includes("@(a|b)")).toBe(hint === "alternatives");
+    expect(read(inPaths(suggested.replaceAll("'", "''")))?.ruleSets[0].layers[0].paths).toContain(suggestion);
+    const pattern = new RegExp(boundaryGlobPattern(suggested));
+    expect(pattern.test(literal)).toBe(true);
+    expect(pattern.test(lookalike)).toBe(false);
+  });
+
+  it.each([
+    "app/@(a|b)/**",
+    "app/!(a)/**",
+    "app/?(a)/**",
+    "app/+(a)/**",
+    "app/*(a)/**",
+    "app/@(a|!(b))/{c,d}/**",
+    String.raw`app/\(auth\)/**`,
+    String.raw`app/\[id\]/**`,
+    String.raw`app/{\[id\],\(a\)}/**`,
+    "app/open]/[",
+  ])("accepts %s", (glob) => {
+    expect(read(inPaths(glob))?.ruleSets[0].layers[0].paths).toEqual(["a/**", glob]);
+  });
+
+  it.each(["from", "to"] as const)("rejects an unescaped exception `%s` naming the field", (side) => {
+    const { message } = captureError(() => read(inException(side, "app/[id]/page.tsx")));
+
+    expect(message).toContain(`exceptions[0].${side}: "app/[id]/page.tsx"`);
+    expect(message).toContain(String.raw`'app/\[id\]/page.tsx'`);
+  });
+
+  it.each(["from", "to"] as const)("accepts an escaped exception `%s`", (side) => {
+    const glob = String.raw`app/\(auth\)/page.tsx`;
+
+    expect(read(inException(side, glob))?.ruleSets[0].exceptions[0][side]).toBe(glob);
+  });
+
+  it.each([
+    ["layers.x.paths", { paths: "['src/x/a/(g)/**']" }, "src/x/a/(g)/**"],
+    ["exceptions[0].from", { from: "src/x/[id].ts" }, "src/x/[id].ts"],
+  ])("rejects it in %s of a domain file", (field, parts, glob) => {
+    const paths = "paths" in parts ? parts.paths : "['src/x/a/**']";
+    const exceptions = "from" in parts ? `\nexceptions: [{ from: '${parts.from}', to: 'src/x/**', reason: r }]` : "";
+    const yaml = domainFile({ root: "root: src/x", paths }) + exceptions;
+
+    const error = captureError(() => withDomainFiles({ "a.yml": yaml }).readBoundaries());
+
+    expect(error.file).toBe(join(DIR, "boundaries", "a.yml"));
+    expect(error.message).toContain(`${field}: "${glob}"`);
+  });
+
+  it("accepts every glob an ESLint import drafts for directories named with ( ) and [ ]", () => {
+    const relPaths = ["app/(auth)/a.ts", "app/[id]/b.ts", "app/[[...slug]]/c.ts", "app/plain/@(d).ts"];
+    const layers = draftLayers(
+      relPaths.map((relPath, restrictionsId) => ({ relPath, restrictionsId })),
+      ["app"],
+      () => 2,
+    );
+    const document = {
+      version: 1,
+      layers: Object.fromEntries(layers.map((layer) => [layer.name, { paths: layer.paths, mayDependOn: [] }])),
+    };
+
+    expect(layers.length).toBeGreaterThan(0);
+    expect(() => parseProjectRuleSet("boundaries.yml", "boundaries.yml", document)).not.toThrow();
+  });
+});
+
 describe("ProjectConfigError hint", () => {
   const envHint = (file: string): string =>
     `Fix ${file}: its \`env\` map takes registry env keys only (no secrets, no unknown keys), as block YAML.`;
@@ -358,7 +464,7 @@ describe("ProjectConfigDir#readBoundaries — per-domain files", () => {
     ["a brace in the prefix", domainFile({ paths: '["src/{a,b}/**"]' }), "under root"],
     ["a glob naming the root itself", domainFile({ paths: '["src/a"]' }), "under root"],
     ["an alternation beside the prefix", domainFile({ paths: '["src/a/x|**/*"]' }), "under root"],
-    ["an alternation behind a bracket", domainFile({ paths: '["src/a/[(]|**/*"]' }), "under root"],
+    ["an alternation behind a bracket", domainFile({ paths: '["src/a/[(]|**/*"]' }), "unescaped"],
     [
       "an exception source outside root",
       domainFile({ tail: 'exceptions: [{ from: "src/b/**", to: "src/a/**", reason: r }]' }),
@@ -450,12 +556,12 @@ layers:
   });
 
   it.each([
-    ["app/(auth)", String.raw`app/\(auth\)/`],
-    ["app/[id]", String.raw`app/\[id\]/`],
+    ["app/(auth)", String.raw`app/\(auth\)/a/**`],
+    ["app/[id]", String.raw`app/\[id\]/a/**`],
   ])("rejects an unescaped glob under %s and names the escaped spelling", (root, spelling) => {
     const { message } = captureError(() => withDomainFiles({ "a.yml": twoLayers(root, root) }).readBoundaries());
 
-    expect(message).toContain("is not under root");
+    expect(message).toContain("unescaped");
     expect(message).toContain(`'${spelling}'`);
     expect(message).toContain("backslash");
   });
