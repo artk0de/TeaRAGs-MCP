@@ -1,7 +1,7 @@
 {
   "name": "tea-rags-setup",
-  "description": "One-step TeaRAGs install \u2014 llama-server embeddings, plugin and MCP server, project registration, first index \u2014 plus re-tuning",
-  "version": "0.9.1",
+  "description": "One-step TeaRAGs install \u2014 llama-server embeddings, plugin and MCP server, project registration, docs collections, terms, first index \u2014 plus re-tuning and terms calibration",
+  "version": "0.10.0",
   "author": {
     "name": "artk0de"
   },

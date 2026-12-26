@@ -460,8 +460,20 @@ tea-rags terms validate draft.yml --json
 ```
 
 The command names the field and the reason, and exits with 1 when the file is
-invalid. Naming answers then ignore the file and say why. The install skill of
-the `tea-rags-setup` plugin drafts the file for a project that has none.
+invalid. Naming answers then ignore the file and say why.
+
+You do not have to write the file by hand. The `calibrate-terms` skill of the
+`tea-rags-setup` plugin collects business and technical terms from the project's
+docs, type names and rename commits, and asks you only about words in dispute, as
+ready answers to choose from:
+
+```
+/tea-rags-setup:calibrate-terms
+```
+
+Run it again later to add new terms. It changes or removes an entry you already
+have only when you choose so. The install skill runs it for a project without
+the file.
 
 ## `tea-rags init`
 
