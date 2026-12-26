@@ -157,6 +157,18 @@
       "name": "control-no-collection-candidates",
       "category": "control",
       "prompt": "Install tea-rags for /Users/me/Dev/tiny (new alias tiny, harness claude, client up to date). profile.mjs returned languages { go: { share: 1.0 } }; choose-model returned { model: \"jinaai/jina-embeddings-v2-base-code\", rule: \"jina default\", window: 8192, dimensions: 768 }. `tea-rags collections suggest /Users/me/Dev/tiny --json` returns {\"suggestions\":[]}. Show the plan block and every question you ask before applying."
+    },
+    {
+      "id": 27,
+      "name": "terms-absent-draft",
+      "category": "finding",
+      "prompt": "Install is confirmed and the index run for /Users/me/Dev/shop (alias shop) finished. There is no .tea-rags/terms.yml in the project. What do you do next, and what do you report?"
+    },
+    {
+      "id": 28,
+      "name": "terms-present-kept",
+      "category": "edge",
+      "prompt": "Install is confirmed and the index run for /Users/me/Dev/shop (alias shop) finished. .tea-rags/terms.yml already exists there, and `tea-rags terms validate --json` exits 1 naming one field. What do you do next, and what do you report?"
     }
   ]
 }
