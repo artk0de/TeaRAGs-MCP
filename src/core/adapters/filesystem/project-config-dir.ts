@@ -22,6 +22,7 @@ import {
   llamaServerMarkerLayerConflict,
 } from "../../contracts/llama-server-marker.js";
 import { REGISTRY_ENV_GROUPS } from "../../contracts/registry-env-groups.js";
+import type { BoundaryPolicy } from "../../contracts/types/boundary-policy.js";
 import type { CollectionScope } from "../../contracts/types/collection-route.js";
 import {
   COLLECTION_CONTENT_TYPES,
@@ -37,11 +38,13 @@ import {
 } from "../../contracts/types/project-config.js";
 import { childScopeAmong } from "../../primitives/paths/index.js";
 import { mainCheckoutCounterpartOf } from "../vcs/index.js";
+import { parseBoundaryPolicy } from "./project-boundaries-config.js";
 import { ProjectConfigError } from "./project-config-errors.js";
+import { isMap, requireGlobs, requireText } from "./project-config-shape.js";
 
 export const PROJECT_CONFIG_DIR_NAME = ".tea-rags";
 
-export type ProjectConfigFileName = "config" | "collections";
+export type ProjectConfigFileName = "config" | "collections" | "boundaries";
 
 /** File access seam; `null` = the file is absent. */
 export interface ProjectConfigDirFs {
@@ -65,9 +68,6 @@ const isEnvScalar = (value: unknown): value is string | number | boolean =>
   typeof value === "string" || typeof value === "number" || typeof value === "boolean";
 
 const COLLECTION_NAME = /^[a-z0-9-]{1,32}$/;
-
-const isMap = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 
 export class ProjectConfigDir {
   readonly dir: string;
@@ -179,6 +179,25 @@ export class ProjectConfigDir {
       }
     }
     return { ignore };
+  }
+
+  /**
+   * The declared layer boundaries of boundaries.yml, validated; `undefined`
+   * when the file is absent. A boundaries.local.yml is an error: architecture
+   * is shared and has no local override. Throws `ProjectConfigError`.
+   */
+  readBoundaries(): BoundaryPolicy | undefined {
+    const localPath = this.pathOf("boundaries", true);
+    if (this.fs.readFile(localPath) !== null) {
+      throw new ProjectConfigError(
+        localPath,
+        "architecture is shared and has no local override — declare it in boundaries.yml",
+      );
+    }
+    const path = this.pathOf("boundaries");
+    const document = this.parsePresentFile(path);
+    if (document === undefined) return undefined;
+    return parseBoundaryPolicy(path, `${PROJECT_CONFIG_DIR_NAME}/boundaries.yml`, document);
   }
 
   /**
@@ -296,8 +315,13 @@ export class ProjectConfigDir {
   }
 
   private parseFile(path: string): Record<string, unknown> {
+    return this.parsePresentFile(path) ?? {};
+  }
+
+  /** `undefined` when the file is absent; `{}` when it is present and empty. */
+  private parsePresentFile(path: string): Record<string, unknown> | undefined {
     const text = this.fs.readFile(path);
-    if (text === null) return {};
+    if (text === null) return undefined;
     let parsed: unknown;
     try {
       parsed = parse(text);
@@ -326,28 +350,12 @@ function embeddingBindingKeysOutranked(layer: Record<string, string>): string[] 
   return layerDeclaresUnmanagedBinding(layer) ? [LLAMA_SERVER_MANAGED_KEY] : [];
 }
 
-function requireText(path: string, field: string, value: unknown): string {
-  if (value === undefined) throw new ProjectConfigError(path, `${field}: required`);
-  if (typeof value !== "string" || value.trim() === "") {
-    throw new ProjectConfigError(path, `${field}: must be a non-empty string`);
-  }
-  return value;
-}
-
 function requireType(path: string, field: string, value: unknown): CollectionContentType {
   const type = COLLECTION_CONTENT_TYPES.find((candidate) => candidate === value);
   if (type === undefined) {
     throw new ProjectConfigError(path, `${field}: required, one of ${COLLECTION_CONTENT_TYPES.join(" | ")}`);
   }
   return type;
-}
-
-function requireGlobs(path: string, field: string, value: unknown, nonEmpty: boolean): string[] {
-  if (!Array.isArray(value) || !value.every((glob) => typeof glob === "string")) {
-    throw new ProjectConfigError(path, `${field}: must be a list of glob strings`);
-  }
-  if (nonEmpty && value.length === 0) throw new ProjectConfigError(path, `${field}: must not be empty`);
-  return value;
 }
 
 function parseEnabled(path: string, name: string, raw: unknown): boolean {
