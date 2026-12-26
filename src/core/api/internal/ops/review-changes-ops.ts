@@ -22,6 +22,11 @@
 import type { CollectionGraphHandle, GraphDbClientPool } from "../../../adapters/duckdb/pool.js";
 import { withSharedWorkTreeListings } from "../../../adapters/filesystem/dependency-manifests.js";
 import type { GitFileMaintenanceSignals } from "../../../contracts/types/architecture-report.js";
+import type {
+  BoundaryPolicy,
+  BoundaryPolicyLookup,
+  BoundaryPolicyRead,
+} from "../../../contracts/types/boundary-policy.js";
 import type { RelPath } from "../../../contracts/types/codegraph.js";
 import type { PhysicalCollectionName } from "../../../contracts/types/collection-identity.js";
 import type { DocHistory, DocHistoryOpener } from "../../../contracts/types/doc-history.js";
@@ -49,6 +54,7 @@ import {
   type TreeFileTextLookup,
 } from "./architecture-facts.js";
 import { readOnce } from "./architecture-report-ops.js";
+import type { StaleBoundaryLinterFiles } from "./boundary-linter-ops.js";
 import { narrowDiffScope, readDiffScope, readTreeLag, type DiffScopeRead } from "./diff-scope-reader.js";
 import {
   docLinkTargetAdmission,
@@ -214,6 +220,17 @@ export interface ReviewChangesOpsDeps {
    * an unreadable declaration → the registered children say it.
    */
   collectionDeclarationsOf?: CollectionDeclarationsReader;
+  /** The declaration of the reviewed tree's `.tea-rags/boundaries.yml` (bd tea-rags-mcp-r8hme.55.11). Absent → no boundary is judged. */
+  readBoundaryPolicy?: BoundaryPolicyLookup;
+  /**
+   * The generated linter files under a tree root whose bytes differ from what
+   * the policy renders, per linter. It must run no project code: a review never
+   * executes a linter or its config. Absent → no generated file is checked.
+   */
+  staleGeneratedFiles?: (
+    root: string,
+    policy: BoundaryPolicy,
+  ) => Promise<readonly Pick<StaleBoundaryLinterFiles, "relPaths" | "missingRelPaths">[]>;
   /** One recipes collection's points by scroll, for the `recipeTriggers` section. Absent → it is not built. */
   readRecipes?: (collectionName: string) => Promise<readonly IndexedRecipe[]>;
 }
@@ -302,6 +319,7 @@ export class ReviewChangesOps {
       owner: ReviewCollectionOwner,
       graphCollectionName: string,
       sectionProviders: readonly ReviewSectionProvider[],
+      checksGeneratedFiles: boolean,
     ) =>
       this.reviewWorkingTree(
         req,
@@ -312,6 +330,7 @@ export class ReviewChangesOps {
           scope: narrowDiffScope(scope, owner.admits),
           collection: graphCollectionName,
           admitsDocLinkTarget: docLinkTargetAdmission(owners, graphCollectionName),
+          checksGeneratedFiles,
         },
       );
     // A child without a graph of its own (a docs child, usually run with
@@ -320,14 +339,17 @@ export class ReviewChangesOps {
     // every other section keeps the owner (bd tea-rags-mcp-8q6st B2).
     const docReferences = providers.find((provider) => provider.id === DOC_REFERENCES_SECTION_ID);
     const parentName = owners[0].collectionName;
-    const reviewOwner = async (owner: ReviewCollectionOwner): Promise<ReviewChangesResult> => {
+    const reviewOwner = async (
+      owner: ReviewCollectionOwner,
+      checksGeneratedFiles: boolean,
+    ): Promise<ReviewChangesResult> => {
       if (docReferences === undefined || !(await this.judgesDocReferencesInParent(owner, parentName))) {
-        return reviewAgainst(owner, owner.collectionName, providers);
+        return reviewAgainst(owner, owner.collectionName, providers, checksGeneratedFiles);
       }
       const rest = providers.filter((provider) => provider !== docReferences);
       const [own, docs] = await Promise.all([
-        rest.length > 0 ? reviewAgainst(owner, owner.collectionName, rest) : undefined,
-        reviewAgainst(owner, parentName, [docReferences]),
+        rest.length > 0 ? reviewAgainst(owner, owner.collectionName, rest, checksGeneratedFiles) : undefined,
+        reviewAgainst(owner, parentName, [docReferences], false),
       ]);
       return own === undefined ? docs : withSectionFromReview(own, docs, DOC_REFERENCES_SECTION_ID, order);
     };
@@ -347,6 +369,7 @@ export class ReviewChangesOps {
                 scope: judged,
                 collection,
                 admitsDocLinkTarget: undefined,
+                checksGeneratedFiles: false,
               }),
             })),
         ),
@@ -355,10 +378,13 @@ export class ReviewChangesOps {
     };
     if (req.collection === undefined) {
       const owning = owners.filter((owner) => scope.files.some((relPath) => owner.admits(relPath)));
+      const reviewed = owning.length > 0 ? owning : owners.slice(0, 1);
+      const checksGeneratedFiles = await this.firstOwnerWithGraph(reviewed);
       const parts = Promise.all(
-        (owning.length > 0 ? owning : owners.slice(0, 1)).map(async (owner) => ({
+        reviewed.map(async (owner) => ({
           label: owner.label,
-          result: await reviewOwner(owner),
+          // A generated linter file belongs to the tree, not to a collection: one review lists it.
+          result: await reviewOwner(owner, owner === checksGeneratedFiles),
         })),
       );
       return withWholeChangeSections(
@@ -372,7 +398,7 @@ export class ReviewChangesOps {
       const relPaths = owner === own ? [] : scope.files.filter((relPath) => owner.admits(relPath));
       return relPaths.length > 0 ? [{ collection: owner.label, relPaths }] : [];
     });
-    const result = await withWholeChangeSections(reviewOwner(own), narrowDiffScope(scope, own.admits));
+    const result = await withWholeChangeSections(reviewOwner(own, true), narrowDiffScope(scope, own.admits));
     const notices = [
       ...scope.notices,
       ...(elsewhere.length > 0 ? [filesInOtherCollectionsNotice(own.label, elsewhere)] : []),
@@ -414,6 +440,7 @@ export class ReviewChangesOps {
       scope: DiffScopeRead;
       collection: string;
       admitsDocLinkTarget: ((relPath: string) => boolean) | undefined;
+      checksGeneratedFiles: boolean;
     },
   ): Promise<ReviewChangesResult> {
     const { collectionName } = workingTree.baseIndex;
@@ -501,7 +528,7 @@ export class ReviewChangesOps {
       // every section that walks the diff resolves against one hydrated table
       // (bd tea-rags-mcp-vdhjc) and one walk, and a review asking for none of
       // them reads nothing.
-      const { reviewEdgeExtraction } = this.deps;
+      const { reviewEdgeExtraction, readBoundaryPolicy, staleGeneratedFiles } = this.deps;
       let changeEdges: Promise<ReviewChangeEdges> | undefined;
       const readReviewChangeEdgesOnce =
         reviewEdgeExtraction === undefined
@@ -533,6 +560,25 @@ export class ReviewChangesOps {
           ? {}
           : { openTreeHistory: async () => (treeHistory ??= docHistory(workTree)) }),
         ...(this.deps.trackedEnvNames === undefined ? {} : { trackedEnvNames: this.deps.trackedEnvNames }),
+        ...(readBoundaryPolicy === undefined || workTree === undefined
+          ? {}
+          : {
+              readDeclaredBoundaries: async () => {
+                const read = readBoundaryPolicyOrFailure(readBoundaryPolicy, workTree);
+                const isChecked = read.state === "declared" && (owned?.checksGeneratedFiles ?? true);
+                if (!isChecked) return { read, staleGeneratedFiles: [] };
+                try {
+                  const stale = (await staleGeneratedFiles?.(workTree, read.policy)) ?? [];
+                  return { read, staleGeneratedFiles: staleLinterFilesOfChange(stale, scope.touchedFiles) };
+                } catch (error) {
+                  return {
+                    read,
+                    staleGeneratedFiles: [],
+                    generatedFilesCheckFailure: `checking the generated linter files failed: ${messageOf(error)}`,
+                  };
+                }
+              },
+            }),
         recipeCollections,
         ...(this.deps.readRecipes === undefined ? {} : { readRecipes: this.deps.readRecipes }),
       };
@@ -631,6 +677,16 @@ export class ReviewChangesOps {
       : resolvePhysicalCollection(collectionName, []);
   }
 
+  /** The first of `owners` whose `architecture` section can be built; the others list no finding of it. */
+  private async firstOwnerWithGraph(
+    owners: readonly ReviewCollectionOwner[],
+  ): Promise<ReviewCollectionOwner | undefined> {
+    for (const owner of owners) {
+      if (this.deps.pool.hasDatabase(await this.activePhysicalCollectionOf(owner.collectionName))) return owner;
+    }
+    return undefined;
+  }
+
   /**
    * Whether `owner`'s changed docs are judged against the parent's graph (bd
    * tea-rags-mcp-8q6st B2): a child of type `docs`, whose markdown the
@@ -688,5 +744,32 @@ function filesInOtherCollectionsNotice(
   return (
     `${count} changed file(s) belong to other collections (${names}) and were not judged against ${addressed} — ` +
     "see filesInOtherCollections; review them with that collection, or omit collection to review the whole project"
+  );
+}
+
+/** The tree's declaration; a read that throws is the family's problem, never the whole review's. */
+function readBoundaryPolicyOrFailure(readBoundaryPolicy: BoundaryPolicyLookup, root: string): BoundaryPolicyRead {
+  try {
+    return readBoundaryPolicy(root);
+  } catch (error) {
+    return { state: "invalid", message: `reading the declared boundaries failed: ${messageOf(error)}` };
+  }
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * The stale generated files a review lists. One that is out of date is listed
+ * whoever left it so; one that is missing only when this change deleted it — a
+ * project that never rendered it would otherwise read so in every review.
+ */
+function staleLinterFilesOfChange(
+  staleByLinter: readonly Pick<StaleBoundaryLinterFiles, "relPaths" | "missingRelPaths">[],
+  touchedFiles: ReadonlySet<string>,
+): string[] {
+  return staleByLinter.flatMap(({ relPaths, missingRelPaths = [] }) =>
+    relPaths.filter((relPath) => !missingRelPaths.includes(relPath) || touchedFiles.has(relPath)),
   );
 }

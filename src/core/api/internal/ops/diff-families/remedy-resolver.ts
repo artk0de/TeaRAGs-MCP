@@ -79,6 +79,7 @@ export class DiffFindingRemedyResolver {
         ];
       case "silentCoupling":
       case "splitCandidates":
+      case "declaredBoundaries":
         return [];
     }
   }
@@ -164,7 +165,11 @@ export class DiffFindingRemedyResolver {
 }
 
 /** The families the resolver never repairs — the agent decides by the family's repair file (spec D2). */
-const AGENT_DECIDED_FAMILIES: ReadonlySet<DiffDetectorFamily> = new Set(["silentCoupling", "splitCandidates"]);
+const AGENT_DECIDED_FAMILIES: ReadonlySet<DiffDetectorFamily> = new Set([
+  "silentCoupling",
+  "splitCandidates",
+  "declaredBoundaries",
+]);
 
 /**
  * One run's findings with the resolver's `remedy` stamped on (bd

@@ -91,6 +91,12 @@ export interface DiffScopeRead {
    * Absent when the change moved nothing.
    */
   renamedFrom?: ReadonlyMap<string, string>;
+  /**
+   * On a scope narrowed to one collection, the moves of the whole change: an
+   * import may reach a moved file another collection owns. Absent on a scope
+   * that was not narrowed, where `renamedFrom` is whole.
+   */
+  wholeChangeRenamedFrom?: ReadonlyMap<string, string>;
   /** The files the change creates, in the path space of `files`; a moved one is not among them. Absent when none. */
   addedFiles?: ReadonlySet<string>;
 }
@@ -195,8 +201,8 @@ export async function readDiffScope(workTree: string | undefined, req: DiffScope
 /**
  * The part of a read change one collection owns (bd tea-rags-mcp-bp46g.1): the
  * reviewed files `admits` keeps, with their ranges, non-production marks and
- * moves. `touchedFiles` and `diffCommits` stay whole — a partner another
- * collection owns is still in the change, never missing — and `notices` are
+ * moves. `touchedFiles`, `diffCommits` and `wholeChangeRenamedFrom` stay whole —
+ * a partner another collection owns is still in the change, never missing — and `notices` are
  * the whole read's, reported once by the caller rather than per part.
  */
 export function narrowDiffScope(scope: DiffScopeRead, admits: (relPath: string) => boolean): DiffScopeRead {
@@ -205,7 +211,7 @@ export function narrowDiffScope(scope: DiffScopeRead, admits: (relPath: string) 
   const renamedFrom = scope.renamedFrom
     ? new Map([...scope.renamedFrom].filter(([relPath]) => admits(relPath)))
     : undefined;
-  const { renamedFrom: _whole, ...rest } = scope;
+  const { renamedFrom: whole, ...rest } = scope;
   return {
     ...rest,
     notices: [],
@@ -215,6 +221,7 @@ export function narrowDiffScope(scope: DiffScopeRead, admits: (relPath: string) 
     addedRanges: new Map([...scope.addedRanges].filter(([relPath]) => admits(relPath))),
     nonProduction: new Set([...scope.nonProduction].filter((relPath) => admits(relPath))),
     ...(renamedFrom !== undefined && renamedFrom.size > 0 ? { renamedFrom } : {}),
+    ...(rest.wholeChangeRenamedFrom === undefined && whole !== undefined ? { wholeChangeRenamedFrom: whole } : {}),
   };
 }
 

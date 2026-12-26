@@ -611,6 +611,14 @@ export interface CallContext {
    */
   projectRoot?: string;
   /**
+   * Whether a project-relative path is a file, for a reader that resolves
+   * against another file set than the one a resolver would probe on disk: a
+   * review reads both sides of a change and the tree moves between two reviews,
+   * while a resolver keeps its probe for the life of the process. Absent in an
+   * index run, where the resolver's own memoized probe answers.
+   */
+  projectFileExists?: (relPath: RelPath) => boolean;
+  /**
    * Optional `className → parentClass` map propagated from
    * `FileExtraction.classExtends`. Resolvers walk this on `super()` /
    * `super.foo()` calls so the edge lands on the PARENT class's method

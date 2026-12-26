@@ -205,6 +205,10 @@ describe("BoundaryLinterOps#staleGeneratedFiles", () => {
     const policy = new ProjectConfigDir(root).readBoundaries() ?? { ruleSets: [] };
 
     expect(await ops.staleGeneratedFiles(root, policy)).toEqual([
+      { linterId: "imaginary-separate", relPaths: [GENERATED_FILE], missingRelPaths: [GENERATED_FILE] },
+    ]);
+    project.writeFiles([{ relPath: GENERATED_FILE, content: "{}\n" }]);
+    expect(await ops.staleGeneratedFiles(root, policy)).toEqual([
       { linterId: "imaginary-separate", relPaths: [GENERATED_FILE] },
     ]);
     project.writeFiles([{ relPath: GENERATED_FILE, content: `${JSON.stringify(policy, null, 2)}\n` }]);

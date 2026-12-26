@@ -8,6 +8,7 @@ export {
 } from "./component-stable-dependencies.js";
 export {
   detectDeclaredBoundaryViolations,
+  hasImportEvidence,
   UNASSIGNED_DIRECTORY_LIMIT,
   type DeclaredBoundariesOptions,
   type DeclaredBoundariesReport,

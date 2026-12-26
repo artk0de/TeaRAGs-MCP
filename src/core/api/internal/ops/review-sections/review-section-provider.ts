@@ -28,10 +28,11 @@ import type {
   TreeFileTextLookup,
 } from "../architecture-facts.js";
 import type { ArchitectureReportGraphDb } from "../architecture-graph-facts.js";
-import type { DiffDetectorBaseEdgeReader } from "../diff-families/diff-family-detector.js";
+import type { DiffDetectorBaseEdgeReader, DiffDetectorBoundaryReading } from "../diff-families/diff-family-detector.js";
 import type { DiffScopeRead, DiffScopeRequest, DiffTreeLag } from "../diff-scope-reader.js";
 import type { NamingLexiconOps } from "../naming-lexicon-ops.js";
 import type { ReviewEdgeExtractionDeps } from "../review-edge-overlay.js";
+import type { ReviewEdgesAtBase } from "../review-edges-at-base.js";
 
 /**
  * The indexed graph reads a review section may perform: the temporal
@@ -221,6 +222,14 @@ export interface ReviewSectionBuildContext {
    * or empty → the project has none.
    */
   recipeCollections?: readonly ReviewRecipeCollection[];
+  /**
+   * The boundaries the reviewed tree declares and the generated linter files
+   * that fell behind them (bd tea-rags-mcp-r8hme.55.11). Absent → the
+   * `architecture` section judges none.
+   */
+  readDeclaredBoundaries?: () => Promise<
+    Pick<DiffDetectorBoundaryReading, "read" | "staleGeneratedFiles" | "generatedFilesCheckFailure">
+  >;
   /** One recipes collection's points, read by scroll: no embedding call. Absent (unit wiring) → `recipeTriggers` is not built. */
   readRecipes?: (collectionName: string) => Promise<readonly IndexedRecipe[]>;
 }
@@ -253,6 +262,13 @@ export interface ReviewChangeEdges {
    * diff base could not be read.
    */
   baseOverlay?: ReviewEdgeOverlay;
+  /**
+   * The same files' edges resolved against the merge-base's own file set, in
+   * base paths (bd tea-rags-mcp-r8hme.55.11). Read on call: only a review that
+   * judges declared boundaries pays for it. Absent when the diff base could not
+   * be read.
+   */
+  readEdgesAtBase?: () => Promise<ReviewEdgesAtBase>;
   /** The env variable reads of the files both walks covered (bd tea-rags-mcp-rgogz). */
   envVariableReads?: ReviewEnvVariableReads;
 }
