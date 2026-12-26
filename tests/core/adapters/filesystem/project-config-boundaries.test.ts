@@ -253,6 +253,29 @@ describe("ProjectConfigDir#readBoundaries — globs that would switch a rule off
     expect(message).toContain(`"a/gen/**"`);
   });
 
+  it.each(["{!a/gen/**}", "{{!a/gen/**}}", "./{!a/gen/**}", "{./!a/gen/**}", "{!a/gen/**,b/**}", "{}!a/gen/**"])(
+    "rejects %s, a negation behind braces",
+    (glob) => {
+      const error = captureError(() => read(inPaths(glob)));
+
+      expect(error.message).toContain(`layers.a.paths: "${glob}" is negated`);
+    },
+  );
+
+  it.each(["{}", "{ }", "{,}", "{}a/**", "a/{}/**"])("rejects %s, whose braces hold no alternative", (glob) => {
+    const error = captureError(() => read(inPaths(glob)));
+
+    expect(error.message).toContain(`layers.a.paths: "${glob}" has braces with nothing in them`);
+  });
+
+  it("reports a glob that does not compile under its file and key", () => {
+    const glob = "a/".repeat(40_000);
+    const error = captureError(() => read(inPaths(`${glob}**`)));
+
+    expect(error.message).toContain("boundaries.yml: layers.a.paths");
+    expect(error.message).toContain("is not a valid glob");
+  });
+
   it("keeps the `!(…)` extglob, which is not a negation of the whole glob", () => {
     expect(read(inPaths("!(x)/gen/**"))?.ruleSets[0].layers[0].paths).toEqual(["a/**", "!(x)/gen/**"]);
   });

@@ -11,15 +11,22 @@ import type {
   BoundaryPermission,
   BoundaryRuleSet,
 } from "../../contracts/types/boundary-policy.js";
-import { boundarySlicePattern } from "../../primitives/boundaries/index.js";
+import { boundaryGlobPattern, boundarySlicePattern } from "../../primitives/boundaries/index.js";
 import { ProjectConfigError } from "./project-config-errors.js";
 import { isMap, requireGlobs, requireText } from "./project-config-shape.js";
 
 /** A JavaScript object lists such keys first, which would break declaration order. */
 const DIGITS_ONLY = /^\d+$/;
 
-/** picomatch reads it as "everything else", with or without `./` in front; `!(…)` is an extglob. */
-const NEGATED_GLOB = /^(?:\.\/)*!(?!\()/;
+/**
+ * picomatch reads it as "everything else", with or without `./` in front; `!(…)`
+ * is an extglob. Braces around one alternative are unwrapped before picomatch
+ * sees the glob, so `{!a/**}` is a negation too.
+ */
+const NEGATED_GLOB = /^(?:\.\/|[{}])*!(?!\()/;
+
+/** Unescaped braces without an alternative: they throw, vanish or match no file, by where they stand. */
+const EMPTY_BRACES = /(?<!\\)\{[\s,]*\}/;
 
 /** Before `(`, one of these makes an extglob such as `@(a|b)`; any other `( )` pair is a bare group. */
 const EXTGLOB_PREFIX = /^[@!?+*]$/;
@@ -200,6 +207,8 @@ function parseExceptions(path: string, raw: unknown): BoundaryException[] {
  * A glob must select the files its author means: a blank, `/`-rooted or
  * `/`-ended one selects no repo file, a negated one selects all the others, and
  * `(auth)` or `[id]` selects `auth` or `i` instead of the directory so named.
+ * The policy is compiled far from the file, so a glob that does not compile is
+ * reported here, under its key.
  */
 function requireSelectingGlob(path: string, field: string, glob: string, instead: string): void {
   const reject = (why: string): never => {
@@ -207,6 +216,7 @@ function requireSelectingGlob(path: string, field: string, glob: string, instead
   };
   if (glob.trim() === "" || glob.startsWith("/")) reject("is not a repo-relative glob");
   if (NEGATED_GLOB.test(glob)) reject(`is negated and would select every other file — ${instead}`);
+  if (EMPTY_BRACES.test(glob)) reject("has braces with nothing in them — name the alternatives, {a,b}, or drop them");
   if (glob.endsWith("/")) reject(`matches no file — use "${glob.replace(/\/+$/, "")}/**"`);
   const bare = findBareGroupCharacters(glob);
   if (bare.size > 0) {
@@ -218,6 +228,11 @@ function requireSelectingGlob(path: string, field: string, glob: string, instead
       `has unescaped ( ) or [ ], which are glob syntax, not part of a name — to name them, write ` +
         `'${escaped.replaceAll("'", "''")}' with each backslash (YAML: unquoted or single-quoted)${braces}${extglob}`,
     );
+  }
+  try {
+    boundaryGlobPattern(glob);
+  } catch (error) {
+    reject(`is not a valid glob — ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 

@@ -1,5 +1,5 @@
 /** `readBoundaryPolicy` (bd tea-rags-mcp-r8hme.55.6): a tree's boundaries.yml as absent, invalid or declared. */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -45,9 +45,61 @@ describe("readBoundaryPolicy", () => {
     });
   });
 
-  it("lets a failure that is not a config error through", () => {
-    mkdirSync(yml());
+  describe("a declaration that cannot be read is invalid, never absent and never thrown", () => {
+    const expectInvalid = (file: string, reason: RegExp) => {
+      const read = readBoundaryPolicy(root);
+      expect(read).toEqual({ state: "invalid", message: expect.stringContaining(join(root, ".tea-rags", file)) });
+      expect(read).toEqual({ state: "invalid", message: expect.stringMatching(reason) });
+    };
 
-    expect(() => readBoundaryPolicy(root)).toThrow(/EISDIR/);
+    it("a directory in the place of boundaries.yml", () => {
+      mkdirSync(yml());
+      expectInvalid("boundaries.yml", /EISDIR/);
+    });
+
+    it("a boundaries.yml without read permission", () => {
+      writeFileSync(yml(), VALID);
+      chmodSync(yml(), 0o000);
+      expectInvalid("boundaries.yml", /EACCES/);
+    });
+
+    it("a .tea-rags/ that cannot be entered", () => {
+      writeFileSync(yml(), VALID);
+      chmodSync(join(root, ".tea-rags"), 0o000);
+      try {
+        expectInvalid("boundaries.yml", /EACCES/);
+      } finally {
+        chmodSync(join(root, ".tea-rags"), 0o755);
+      }
+    });
+
+    it("a boundaries/ directory, or a file of it, without read permission", () => {
+      const domains = join(root, ".tea-rags", "boundaries");
+      writeFileSync(yml(), VALID);
+      mkdirSync(domains);
+      writeFileSync(join(domains, "core.yml"), "");
+      chmodSync(join(domains, "core.yml"), 0o000);
+      expectInvalid("boundaries/core.yml", /EACCES/);
+
+      chmodSync(domains, 0o000);
+      try {
+        expectInvalid("boundaries", /EACCES/);
+      } finally {
+        chmodSync(domains, 0o755);
+      }
+    });
+
+    it.each([
+      ["dangles", "nowhere.yml"],
+      ["loops", "boundaries.yml"],
+    ])("a boundaries.yml symlink that %s", (_how, target) => {
+      symlinkSync(target, yml());
+      expectInvalid("boundaries.yml", /symlink/);
+    });
+
+    it("a glob the matcher cannot compile", () => {
+      writeFileSync(yml(), VALID.replace("src/core/**", '"{}"'));
+      expectInvalid("boundaries.yml", /layers\.core\.paths/);
+    });
   });
 });
