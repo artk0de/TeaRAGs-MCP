@@ -11,6 +11,7 @@ import { compileBoundaryPolicy } from "../../../../../primitives/boundaries/inde
 import { tarjanScc } from "../../../../../primitives/graph/index.js";
 import { compilePathPatternMatcher } from "../../../../../primitives/paths/index.js";
 import { compareCodePoints } from "./layer-graph.js";
+import type { StableDependenciesScope } from "./types.js";
 
 /** How many directories `DeclaredBoundariesSummary.unassigned` lists. */
 export const UNASSIGNED_DIRECTORY_LIMIT = 10;
@@ -32,7 +33,11 @@ export interface DeclaredBoundaryViolation {
   fileEdges: readonly FileDependencyEdge[];
 }
 
-/** Everything here describes the whole graph; `sourcePathPattern` moves `violationCount` alone. */
+/**
+ * Everything here describes the whole graph, except that `sourcePathPattern`
+ * narrows `violationCount` and adds `scope`. Entries about a declaration name
+ * its yml in `ruleSource`, because rule sets may reuse layer names and globs.
+ */
 export interface DeclaredBoundariesSummary {
   /** Declared layers, over all rule sets. */
   layerCount: number;
@@ -46,12 +51,12 @@ export interface DeclaredBoundariesSummary {
    * Exceptions no judged edge needed: nothing matches them, the matching edge is
    * allowed anyway, or an earlier exception already covers it.
    */
-  staleExceptions: readonly BoundaryException[];
+  staleExceptions: readonly (BoundaryException & { ruleSource: string })[];
   /** `permission` is the layer `layer` may depend on, and by no judged edge does. */
-  unusedPermissions: readonly { layer: string; permission: string }[];
+  unusedPermissions: readonly { ruleSource: string; layer: string; permission: string }[];
   /** Layers that may reach each other through permissions, type-only ones included; each group sorted by name. */
-  permissionCycles: readonly (readonly string[])[];
-  /** Graph files no layer owns, unwalked edge ends included; `directory` is "" for the repository root. */
+  permissionCycles: readonly { ruleSource: string; layers: readonly string[] }[];
+  /** Graph files no rule set owns, unwalked edge ends included; `directory` is "" for the repository root. */
   unassigned: {
     fileCount: number;
     topDirectories: readonly { directory: string; fileCount: number }[];
@@ -64,10 +69,15 @@ export interface DeclaredBoundariesSummary {
   };
   /**
    * `judged`: languages with a judged edge. `notJudged`: languages none of whose
-   * edges carries import evidence. A language whose edges have evidence but touch
-   * layerless files only is in neither; `unassigned` accounts for it.
+   * edges carries import evidence. A language whose edges have evidence but no
+   * rule set judges any of them is in neither.
    */
   languages: { judged: readonly string[]; notJudged: readonly string[] };
+  /**
+   * Present when `sourcePathPattern` scoped the run. `outOfScopeEdgeCount` is the
+   * forbidden file edges left out of `violations`.
+   */
+  scope?: StableDependenciesScope;
 }
 
 export interface DeclaredBoundariesOptions {
@@ -83,8 +93,8 @@ export interface DeclaredBoundariesReport {
 /** What the judged edges needed of one rule set. */
 interface BoundaryRuleSetUsage {
   recordEdge: (edge: BoundaryEdge) => void;
-  staleExceptions: () => BoundaryException[];
-  unusedPermissions: () => { layer: string; permission: string }[];
+  staleExceptions: () => DeclaredBoundariesSummary["staleExceptions"];
+  unusedPermissions: () => DeclaredBoundariesSummary["unusedPermissions"];
 }
 
 /**
@@ -101,8 +111,12 @@ export function detectDeclaredBoundaryViolations(
   policy: BoundaryPolicy,
   options: DeclaredBoundariesOptions = {},
 ): DeclaredBoundariesReport {
-  const { layerOf, judge } = compileBoundaryPolicy(policy);
+  const { judge } = compileBoundaryPolicy(policy);
   const inScope = compilePathPatternMatcher(options.sourcePathPattern);
+  const scope: StableDependenciesScope | undefined =
+    inScope && options.sourcePathPattern
+      ? { sourcePathPattern: options.sourcePathPattern, outOfScopeEdgeCount: 0 }
+      : undefined;
   const languageByFile = new Map(graph.files.map(({ relPath, language }) => [relPath, language]));
   const usages = policy.ruleSets.map(trackRuleSetUsage);
 
@@ -143,7 +157,8 @@ export function detectDeclaredBoundaryViolations(
     if (verdict.kind === "excepted") {
       exceptedEdges.push({ edge, reason: verdict.exception.reason });
     } else if (verdict.kind === "forbidden") {
-      if (!inScope || inScope(edge.source)) addForbiddenEdge(forbiddenEdges, verdict, fileEdge);
+      if (scope && inScope && !inScope(edge.source)) scope.outOfScopeEdgeCount++;
+      else addForbiddenEdge(forbiddenEdges, verdict, fileEdge);
     } else if (verdict.kind === "allowedTypeOnly") {
       throw new Error(`Boundary policy left ${edge.source} -> ${edge.target} undecided though its kind is known`);
     }
@@ -162,7 +177,11 @@ export function detectDeclaredBoundaryViolations(
       staleExceptions: usages.flatMap((usage) => usage.staleExceptions()),
       unusedPermissions: usages.flatMap((usage) => usage.unusedPermissions()),
       permissionCycles: policy.ruleSets.flatMap(findPermissionCycles),
-      unassigned: summarizeUnassignedFiles(graph, layerOf),
+      // A file's edge with itself is allowed by every rule set that owns it, root included.
+      unassigned: summarizeUnassignedFiles(
+        graph,
+        (relPath) => judge({ source: relPath, target: relPath }).kind === "unassigned",
+      ),
       notJudged: {
         withoutImportText: Object.fromEntries([...withoutImportText].sort(([a], [b]) => compareCodePoints(a, b))),
         modelOrigin,
@@ -173,6 +192,7 @@ export function detectDeclaredBoundaryViolations(
           .filter((language) => !languagesWithEvidence.has(language))
           .sort(compareCodePoints),
       },
+      ...(scope ? { scope } : {}),
     },
   };
 }
@@ -242,26 +262,30 @@ function trackRuleSetUsage(ruleSet: BoundaryRuleSet): BoundaryRuleSetUsage {
       addToSet(dependedOn, sourceLayer, targetLayer);
       if (edge.typeOnly) addToSet(typeOnlyDependedOn, sourceLayer, targetLayer);
     },
-    staleExceptions: () => ruleSet.exceptions.filter((exception) => !neededExceptions.has(exception)),
+    staleExceptions: () =>
+      ruleSet.exceptions
+        .filter((exception) => !neededExceptions.has(exception))
+        .map((exception) => ({ ...exception, ruleSource: ruleSet.source })),
     unusedPermissions: () =>
       ruleSet.layers.flatMap(({ name, mayDependOn }) =>
         mayDependOn
           .filter(({ layer, typeOnly }) => !(typeOnly ? typeOnlyDependedOn : dependedOn).get(name)?.has(layer))
-          .map(({ layer }) => ({ layer: name, permission: layer })),
+          .map(({ layer }) => ({ ruleSource: ruleSet.source, layer: name, permission: layer })),
       ),
   };
 }
 
-function findPermissionCycles({ layers }: BoundaryRuleSet): string[][] {
+function findPermissionCycles({ source, layers }: BoundaryRuleSet): DeclaredBoundariesSummary["permissionCycles"] {
   const permitted = new Map(layers.map(({ name, mayDependOn }) => [name, mayDependOn.map(({ layer }) => layer)]));
   return tarjanScc(permitted)
     .map((cycle) => [...cycle].sort(compareCodePoints))
-    .sort(([a], [b]) => compareCodePoints(a, b));
+    .sort(([a], [b]) => compareCodePoints(a, b))
+    .map((cycle) => ({ ruleSource: source, layers: cycle }));
 }
 
 function summarizeUnassignedFiles(
   graph: FileDependencyGraph,
-  layerOf: (relPath: RelPath) => string | undefined,
+  isUnassigned: (relPath: RelPath) => boolean,
 ): DeclaredBoundariesSummary["unassigned"] {
   const relPaths = new Set<RelPath>(graph.files.map(({ relPath }) => relPath));
   for (const { sourceRelPath, targetRelPath } of graph.edges) relPaths.add(sourceRelPath).add(targetRelPath);
@@ -269,7 +293,7 @@ function summarizeUnassignedFiles(
   const fileCountByDirectory = new Map<string, number>();
   let fileCount = 0;
   for (const relPath of relPaths) {
-    if (layerOf(relPath) !== undefined) continue;
+    if (!isUnassigned(relPath)) continue;
     fileCount++;
     increment(fileCountByDirectory, relPath.slice(0, Math.max(relPath.lastIndexOf("/"), 0)));
   }

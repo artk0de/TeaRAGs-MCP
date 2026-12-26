@@ -207,8 +207,8 @@ describe("detectDeclaredBoundaryViolations", () => {
         policyOf([layer("ui", "db"), layer("db")], [exception]),
       );
 
-      expect(summary.staleExceptions).toEqual([exception]);
-      expect(summary.unusedPermissions).toEqual([{ layer: "ui", permission: "db" }]);
+      expect(summary.staleExceptions).toEqual([{ ...exception, ruleSource: PROJECT_YML }]);
+      expect(summary.unusedPermissions).toEqual([{ ruleSource: PROJECT_YML, layer: "ui", permission: "db" }]);
       expect(summary.exceptedEdges).toEqual([]);
     });
   });
@@ -237,7 +237,10 @@ describe("detectDeclaredBoundaryViolations", () => {
         policyOf([layer("ui", "db"), layer("db")], [unmatched, needless]),
       );
 
-      expect(summary.staleExceptions).toEqual([unmatched, needless]);
+      expect(summary.staleExceptions).toEqual([
+        { ...unmatched, ruleSource: PROJECT_YML },
+        { ...needless, ruleSource: PROJECT_YML },
+      ]);
       expect(summary.exceptedEdges).toEqual([]);
     });
   });
@@ -258,8 +261,8 @@ describe("detectDeclaredBoundaryViolations", () => {
       );
 
       expect(summary.unusedPermissions).toEqual([
-        { layer: "ui", permission: "db" },
-        { layer: "ui", permission: "contracts" },
+        { ruleSource: PROJECT_YML, layer: "ui", permission: "db" },
+        { ruleSource: PROJECT_YML, layer: "ui", permission: "contracts" },
       ]);
     });
 
@@ -276,8 +279,8 @@ describe("detectDeclaredBoundaryViolations", () => {
       );
 
       expect(summary.permissionCycles).toEqual([
-        ["a", "b"],
-        ["y", "z"],
+        { ruleSource: PROJECT_YML, layers: ["a", "b"] },
+        { ruleSource: PROJECT_YML, layers: ["y", "z"] },
       ]);
     });
   });
@@ -342,9 +345,47 @@ describe("detectDeclaredBoundaryViolations", () => {
 
     expect(whole.violations.map(({ sourceLayer }) => sourceLayer)).toEqual(["db", "ui"]);
     expect(scoped.violations.map(({ sourceLayer }) => sourceLayer)).toEqual(["ui"]);
-    expect(scoped.summary).toEqual({ ...whole.summary, violationCount: 1 });
+    expect(scoped.summary).toEqual({
+      ...whole.summary,
+      violationCount: 1,
+      scope: { sourcePathPattern: "ui/**", outOfScopeEdgeCount: 1 },
+    });
     expect(scoped.summary.staleExceptions.map(({ reason }) => reason)).toEqual(["stale"]);
-    expect(scoped.summary.unusedPermissions).toEqual([{ layer: "ui", permission: "contracts" }]);
+    expect(scoped.summary.unusedPermissions).toEqual([
+      { ruleSource: PROJECT_YML, layer: "ui", permission: "contracts" },
+    ]);
+  });
+
+  describe("scope of a sourcePathPattern run", () => {
+    const graph = graphOf([
+      imports("ui/a.ts", "db/x.ts"),
+      imports("db/x.ts", "ui/a.ts"),
+      imports("db/y.ts", "ui/a.ts"),
+      // Allowed, excepted and unjudged edges outside the pattern are not missing violations.
+      imports("db/x.ts", "db/y.ts"),
+      imports("contracts/t.ts", "ui/a.ts"),
+      imports("db/x.ts", "ui/b.ts", { importText: undefined }),
+    ]);
+    const policy = policyOf(
+      [layer("ui"), layer("db"), layer("contracts")],
+      [{ from: "contracts/**", to: "ui/**", reason: "accepted" }],
+    );
+
+    it("says how many forbidden edges the pattern left out, so a scoped run does not read as clean", () => {
+      const { violations, summary } = detectDeclaredBoundaryViolations(graph, policy, {
+        sourcePathPattern: "contracts/**",
+      });
+
+      expect(violations).toEqual([]);
+      expect(summary.scope).toEqual({ sourcePathPattern: "contracts/**", outOfScopeEdgeCount: 3 });
+    });
+
+    it("reports the scope with nothing left out, and no scope without a pattern", () => {
+      const all = detectDeclaredBoundaryViolations(graph, policy, { sourcePathPattern: "**" });
+
+      expect(all.summary.scope).toEqual({ sourcePathPattern: "**", outOfScopeEdgeCount: 0 });
+      expect(detectDeclaredBoundaryViolations(graph, policy).summary).not.toHaveProperty("scope");
+    });
   });
 
   describe("several rule sets", () => {
@@ -382,8 +423,81 @@ describe("detectDeclaredBoundaryViolations", () => {
       expect(summary.layerCount).toBe(5);
       expect(summary.judgedEdgeCount).toBe(4);
       expect(summary.exceptedEdges.map(({ reason }) => reason)).toEqual(["domain accepts it"]);
-      expect(summary.staleExceptions).toEqual([projectException]);
-      expect(summary.unusedPermissions).toEqual([{ layer: "db", permission: "model" }]);
+      expect(summary.staleExceptions).toEqual([{ ...projectException, ruleSource: project.source }]);
+      expect(summary.unusedPermissions).toEqual([{ ruleSource: domain.source, layer: "db", permission: "model" }]);
+    });
+
+    describe("that declare the same layer names", () => {
+      const exception = { from: "**/db/**", to: "**/ui/**", reason: "accepted" };
+
+      function domainRuleSet(root: string, mayDependOnEachOther: boolean): BoundaryRuleSet {
+        const permissions = (name: string): BoundaryPermission[] => (mayDependOnEachOther ? [{ layer: name }] : []);
+        return {
+          source: `.tea-rags/boundaries/${root}.yml`,
+          root,
+          layers: [
+            { name: "ui", paths: [`${root}/ui/**`], mayDependOn: permissions("db") },
+            { name: "db", paths: [`${root}/db/**`], mayDependOn: permissions("ui") },
+          ],
+          exceptions: [exception],
+        };
+      }
+      const sourceOf = (root: string): string => domainRuleSet(root, true).source;
+
+      it.each([
+        { usedIn: "a", otherIn: "b" },
+        { usedIn: "b", otherIn: "a" },
+      ])("names the set whose permission is unused when only $usedIn uses it", ({ usedIn, otherIn }) => {
+        const { summary } = detectDeclaredBoundaryViolations(
+          graphOf([imports(`${usedIn}/ui/x.ts`, `${usedIn}/db/y.ts`)]),
+          { ruleSets: [domainRuleSet("a", true), domainRuleSet("b", true)] },
+        );
+
+        expect(summary.unusedPermissions.filter(({ layer }) => layer === "ui")).toEqual([
+          { ruleSource: sourceOf(otherIn), layer: "ui", permission: "db" },
+        ]);
+        expect(summary.permissionCycles).toEqual([
+          { ruleSource: sourceOf("a"), layers: ["db", "ui"] },
+          { ruleSource: sourceOf("b"), layers: ["db", "ui"] },
+        ]);
+      });
+
+      it.each([
+        { usedIn: "a", otherIn: "b" },
+        { usedIn: "b", otherIn: "a" },
+      ])("names the set whose equal exception is stale when only $usedIn needs it", ({ usedIn, otherIn }) => {
+        const { summary } = detectDeclaredBoundaryViolations(
+          graphOf([imports(`${usedIn}/db/y.ts`, `${usedIn}/ui/x.ts`)]),
+          { ruleSets: [domainRuleSet("a", false), domainRuleSet("b", false)] },
+        );
+
+        expect(summary.staleExceptions).toEqual([{ ...exception, ruleSource: sourceOf(otherIn) }]);
+      });
+    });
+
+    it("counts a file as unassigned only when no rule set owns it, a domain set within its root", () => {
+      const { summary } = detectDeclaredBoundaryViolations(
+        graphOf([imports("domains/a/ui/x.ts", "domains/a/other.ts"), imports("contracts/t.ts", "shared/s.ts")]),
+        {
+          ruleSets: [
+            { source: PROJECT_YML, layers: [layer("contracts")], exceptions: [] },
+            {
+              ...domain,
+              // `shared` matches a glob of the domain set but lies outside its root.
+              layers: [{ name: "ui", paths: ["domains/a/ui/**", "shared/**"], mayDependOn: [] }],
+              exceptions: [],
+            },
+          ],
+        },
+      );
+
+      expect(summary.unassigned).toEqual({
+        fileCount: 2,
+        topDirectories: [
+          { directory: "domains/a", fileCount: 1 },
+          { directory: "shared", fileCount: 1 },
+        ],
+      });
     });
   });
 });
