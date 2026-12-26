@@ -79,10 +79,10 @@ export interface DeclaredBoundariesSummary {
     modelOrigin: number;
   };
   /**
-   * `judged`: languages with a judged edge. `notJudged`: languages with a file a
-   * layer owns and no edge carrying import evidence, having no edges at all
-   * included. Any other language is in neither: no layer owns a file of it, or
-   * its edges have evidence and no rule set judges any of them.
+   * `judged`: languages with a judged edge. `notJudged`: languages with a
+   * layer-owned file and no edge out of its files carrying import evidence,
+   * edgeless included. Any other language is in neither: no layer owns a file of
+   * it, or its edges have evidence and no rule set judges any of them.
    */
   languages: { judged: readonly string[]; notJudged: readonly string[] };
   /** Present when `sourcePathPattern` or `admitsSource` scoped the run. */

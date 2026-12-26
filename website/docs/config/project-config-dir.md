@@ -17,11 +17,18 @@ an index run does. For a path with no registry entry yet (first index,
   config.local.yml        # gitignored: this machine's backends
   collections.yml         # committed: sub-collection declarations
   collections.local.yml   # gitignored: this machine's collections and overrides
+  boundaries.yml          # committed: declared architecture layers
+  boundaries/<domain>.yml # committed: stricter rules for one directory
+  boundaries.draft.yml    # written by `boundaries import`, for you to review
+  generated/              # committed: linter rules written by `boundaries sync`
   .contextignore          # committed
   .contextignore.local    # gitignored
 ```
 
 `collections.yml` declares sub-collections; see [`collections.yml`](#collectionsyml-sub-collections) below.
+The `boundaries` files are described in
+[Declared Architecture Boundaries](/usage/advanced/boundaries); they have no
+`.local` variant.
 
 ## `config.yml` and `config.local.yml`
 

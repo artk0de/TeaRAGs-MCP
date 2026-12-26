@@ -263,8 +263,8 @@ const GetArchitectureReportInputShape = {
     .min(1)
     .optional()
     .describe(
-      "Directory root judged AS ITS OWN SYSTEM: induced sub-graph, every metric recomputed inside; " +
-        "response.domain carries border edges with whole-graph levels.",
+      "Directory judged AS ITS OWN SYSTEM, metrics recomputed inside (declaredBoundaries: whole graph); " +
+        "response.domain = border edges.",
     ),
   norms: z
     .boolean()
