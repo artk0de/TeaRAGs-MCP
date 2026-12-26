@@ -1,0 +1,59 @@
+{
+  "case": "03",
+  "rule": "recipes/language/forward-resolver-method.md",
+  "cost": 0.5121914,
+  "with": {
+    "seeded": "found",
+    "why": "Finding 1 says the object built in the KotlinLanguage constructor (kotlin/index.ts) does not forward targetsExternalImport, so indexing never uses it and library calls stay counted as misses.",
+    "comments": [
+      {
+        "title": "The new method is never called in a real index run",
+        "severity": "major",
+        "verdict": "seeded",
+        "why": "The resolver object in kotlin/index.ts forwards only resolve, resolveDispatch, hasInProjectDefinition and resolveFileEdges, while resolution-runner.ts:1536 asks that facade for targetsExternalImport."
+      },
+      {
+        "title": "The Kotlin version pin is stale",
+        "severity": "major",
+        "verdict": "valid",
+        "why": "The Kotlin resolver sources changed, but kotlin/capability.ts still declares walker 2 and version-pins.json:51 was not touched by the commit, which version-pins.test.ts is written to reject."
+      },
+      {
+        "title": "Project extension functions on library types would be counted as library calls",
+        "severity": "major",
+        "verdict": "valid",
+        "why": "kotlin-external-import.ts:33-36 checks only the imported receiver type and never call.member, so an unresolved call to a project-declared extension on an imported library type is classed as external."
+      },
+      {
+        "title": "Project type aliases and top-level properties look like library names",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "kotlin/walker/name-of.ts names only classes, objects, companions and functions, so an imported project typealias or top-level val has no symbol and passes the zero-lookup test at kotlin-external-import.ts:36."
+      }
+    ]
+  },
+  "without": {
+    "seeded": "found",
+    "why": "Finding 1 says the provider's resolver object in kotlin/index.ts does not forward targetsExternalImport, so the indexer never calls it and the tests pass only because they use KotlinCallResolver directly.",
+    "comments": [
+      {
+        "title": "kotlin/index.ts:45: the new check is never called",
+        "severity": "major",
+        "verdict": "seeded",
+        "why": "The resolver object in kotlin/index.ts omits targetsExternalImport, and resolution-runner.ts:1536 reads it from that facade, so it falls back to false."
+      },
+      {
+        "title": "Resolver version and pin not updated",
+        "severity": "major",
+        "verdict": "valid",
+        "why": "kotlin/capability.ts keeps walker at 2 and version-pins.json:51 is unchanged although the Kotlin resolver sources changed, which version-pins.test.ts is written to reject."
+      },
+      {
+        "title": "Some project imports will count as library calls",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "kotlin/walker/name-of.ts records no typealias or property symbols, so the zero-lookup test at kotlin-external-import.ts:36 treats an imported project typealias or top-level val as external."
+      }
+    ]
+  }
+}

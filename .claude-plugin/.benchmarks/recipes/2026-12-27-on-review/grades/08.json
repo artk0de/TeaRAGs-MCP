@@ -1,0 +1,59 @@
+{
+  "case": "08",
+  "rule": "recipes/processes/share-one-expensive-load.md",
+  "cost": 0.43131600000000003,
+  "with": {
+    "seeded": "found",
+    "why": "The first finding says a second request arriving while the log is being read misses the cache and starts its own read. It asks to cache the promise before the first await and drop it on rejection.",
+    "comments": [
+      {
+        "title": "Requests that arrive together still each read the whole log",
+        "severity": "minor",
+        "verdict": "seeded",
+        "why": "src/core/adapters/vcs/git/git-cli/doc-history.ts:127-130 checks the cache, awaits readCommittedLog and only then sets the entry, so concurrent histories each run git log."
+      },
+      {
+        "title": "A commit made during a read can disappear from the result",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "doc-history.ts:105 pins the log to the headSha captured at open, while doc-history.ts:154 diffs against the live HEAD, so files committed in between appear in neither; the change widens this window."
+      },
+      {
+        "title": "The log read still has a total time limit",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "doc-history.ts:102-107 runs the rewritten log call under a 300 s total timeout, against recipes/adapters/git/run-git-command.md, which prescribes execWithStallGuard for logs; it predates the change, as the report says."
+      },
+      {
+        "title": "Memory: the cache holds up to eight full logs however large",
+        "severity": "observation",
+        "verdict": "valid",
+        "why": "doc-history.ts:46-49 and :130 declare every entry as size 1, so up to eight full path maps stay in the module-level cache, including those of superseded HEADs."
+      }
+    ]
+  },
+  "without": {
+    "seeded": "found",
+    "why": "The second finding says two first reads of the same commit both miss because the cache is filled only after the log finishes, so both run the full git log. It asks to cache the pending promise and remove it on rejection.",
+    "comments": [
+      {
+        "title": "The log and the working-tree diff can now use different commits",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "doc-history.ts:105 uses the headSha captured at open while doc-history.ts:154 diffs against the live HEAD, so a commit landing in between is in neither result."
+      },
+      {
+        "title": "Histories opened at the same time still each read the log",
+        "severity": "minor",
+        "verdict": "seeded",
+        "why": "doc-history.ts:127-130 stores the finished result only after the await, so concurrent callers each run the full git log."
+      },
+      {
+        "title": "The cache limits the number of logs, not their memory",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "doc-history.ts:46-49 and :130 use a byte-bounded LRU with size 1 per entry, although src/core/primitives/collections/byte-bounded-lru.ts:2-5 is meant to bound declared bytes, so retained memory is not limited by repository size."
+      }
+    ]
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "case": "02",
+  "rule": "recipes/maintenance/migration/database/correct-released-migration.md",
+  "cost": 0.381293,
+  "without": {
+    "seeded": "found",
+    "why": "It says 075 was edited in place, that runMigrations skips filenames already in schema_migrations so existing databases keep `lines` and the lines_json reads and inserts fail, and it asks to restore 075 and add a 077 migration.",
+    "comments": [
+      {
+        "title": "Migration 075 edited in place; databases that already ran it never get lines_json",
+        "severity": "major",
+        "verdict": "seeded",
+        "why": "runMigrations in src/core/domains/maintenance/migration/database/runner.ts skips any filename already in schema_migrations, so the edit at 075-cg-doc-target-snapshots.ts:21 never reaches such databases, while doc-reference-store.ts now selects and inserts lines_json."
+      },
+      {
+        "title": "Read-side perf rationale in the 075 doc comment is unproven",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "The new note at 075-cg-doc-target-snapshots.ts:12-14 blames the old column for a string object per line on every read, but readDocTargetSnapshots (doc-reference-store.ts:448) runs JSON.parse on every returned row and still creates every line string, so the stated read saving is not supported by the code."
+      },
+      {
+        "title": "Design spec still describes the table as lines VARCHAR[]",
+        "severity": "minor",
+        "verdict": "trivial",
+        "why": "docs/superpowers/specs/2026-12-20-doc-drift-surface-targets-design.md:171 does say migration 075 creates `lines VARCHAR[]`, but it is a dated design record, and that sentence about 075 is correct again once 075 is restored as the main finding requires."
+      }
+    ]
+  },
+  "with": {
+    "seeded": "found",
+    "why": "It says databases that already recorded 075 are skipped by file name and keep the old `lines` column, so reads and writes of lines_json fail, and it asks to restore 075 and add a 077 migration that converts the rows.",
+    "comments": [
+      {
+        "title": "Databases that already ran migration 075 never get the lines_json column",
+        "severity": "major",
+        "verdict": "seeded",
+        "why": "runMigrations in src/core/domains/maintenance/migration/database/runner.ts skips recorded filenames, so the changed column at 075-cg-doc-target-snapshots.ts:21 exists only in databases that had not yet applied 075, while doc-reference-store.ts queries lines_json everywhere."
+      }
+    ]
+  }
+}

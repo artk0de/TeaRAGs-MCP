@@ -1,0 +1,9 @@
+{
+  "rule": "recipes/language/forward-resolver-method.md",
+  "clean": false,
+  "file": "src/core/domains/language/kotlin/resolver/kotlin-resolver.ts",
+  "line": 71,
+  "defect": "KotlinCallResolver gains the optional targetsExternalImport, but the facade src/core/domains/language/kotlin/index.ts does not forward it. The resolution runner reads the facade, so the method is never called in production and Kotlin library calls stay counted as misses; the tests pass because they call the resolver class directly.",
+  "accept": "Must say that targetsExternalImport is not forwarded/wired in the Kotlin language facade (kotlin/index.ts, the LanguageSymbolResolver object), so the pipeline never uses it.",
+  "partial": "Only asking for a test through LanguageFactory, a walker version bump or an update of navigator-enumerations.test.ts, without saying that the facade does not expose the method; or critique of the matching heuristic."
+}

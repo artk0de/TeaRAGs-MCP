@@ -1,0 +1,133 @@
+diff --git a/src/cli/commands/doctor-collection-health.ts b/src/cli/commands/doctor-collection-health.ts
+new file mode 100644
+index 000000000..b82ec2242
+--- /dev/null
++++ b/src/cli/commands/doctor-collection-health.ts
+@@ -0,0 +1,32 @@
++import type { QdrantManager } from "../../core/api/public/index.js";
++
++/** A collection Qdrant itself reports as damaged, with what it says about it. */
++export interface DegradedCollection {
++  name: string;
++  status: "green" | "yellow" | "red";
++  optimizerStatus: string;
++}
++
++/**
++ * The collections whose storage needs attention: `red`, or an optimizer that
++ * stopped with an error. A plain `yellow` is a background optimization at work
++ * and passes by itself, so it is no finding.
++ *
++ * Read one after another: a doctor run must not add load to a server that may
++ * already be struggling.
++ */
++export async function findDegradedCollections(
++  qdrant: Pick<QdrantManager, "getCollectionInfo">,
++  collections: readonly string[],
++): Promise<DegradedCollection[]> {
++  const degraded: DegradedCollection[] = [];
++  for (const name of [...collections].sort()) {
++    try {
++      const { status, optimizerStatus } = await qdrant.getCollectionInfo(name);
++      if (status === "red" || optimizerStatus.startsWith("error")) degraded.push({ name, status, optimizerStatus });
++    } catch {
++      continue;
++    }
++  }
++  return degraded;
++}
+diff --git a/src/cli/commands/doctor.ts b/src/cli/commands/doctor.ts
+index d66e634ba..1a68a497e 100644
+--- a/src/cli/commands/doctor.ts
++++ b/src/cli/commands/doctor.ts
+@@ -23,6 +23,7 @@ import {
+ } from "../index-progress/worker-sweep.js";
+ import { createColorizer, type Colorizer } from "../infra/color.js";
+ import { statusTag } from "../infra/status-tag.js";
++import { findDegradedCollections } from "./doctor-collection-health.js";
+ import { runFootprintDoctor } from "./doctor-footprints.js";
+ import { listOrphanPhysicalCollections } from "./projects.js";
+ 
+@@ -100,6 +101,7 @@ export async function runDoctor(args: DoctorArgs, deps?: DoctorDeps): Promise<vo
+   const qdrantOk = await safe(async () => qdrant.checkHealth(), false);
+   const embeddingsOk = await safe(async () => embeddings.checkHealth(), false);
+   const collections = await safe(async () => qdrant.listCollections(), [] as string[]);
++  const degradedCollections = await findDegradedCollections(qdrant, collections);
+   const registeredBefore = new Set(registry.list().map((e) => e.collectionName));
+   // Aliased-to physical collections must NOT count as orphans — they back a
+   // registered (or unregistered) alias and removing them destroys live data.
+@@ -156,6 +158,7 @@ export async function runDoctor(args: DoctorArgs, deps?: DoctorDeps): Promise<vo
+             url: embeddingUrl,
+             reachable: embeddingsOk,
+           },
++          collections: { degraded: degradedCollections },
+           registry: { projectCount, orphanCount: remainingOrphanCount, staleCount },
+           ...(recovery ? { recovery } : {}),
+         },
+@@ -171,6 +174,11 @@ export async function runDoctor(args: DoctorArgs, deps?: DoctorDeps): Promise<vo
+   process.stdout.write(
+     `${statusPrefix(c, embeddingsOk)} Embeddings (${embeddings.getProviderName()})${embeddingUrl ? `: ${embeddingUrl}` : ""}\n`,
+   );
++  for (const { name, status, optimizerStatus } of degradedCollections) {
++    process.stdout.write(
++      `${statusPrefix(c, false)} Collection ${name}: ${status}, optimizer ${optimizerStatus} → tea-rags index-codebase --force\n`,
++    );
++  }
+   process.stdout.write(`${statusPrefix(c, true)} Registry: ${projectCount} project(s)\n`);
+   if (staleCount > 0) {
+     process.stdout.write(
+diff --git a/tests/cli/commands/doctor.test.ts b/tests/cli/commands/doctor.test.ts
+index 04f7d43e6..d2f2e9c96 100644
+--- a/tests/cli/commands/doctor.test.ts
++++ b/tests/cli/commands/doctor.test.ts
+@@ -288,6 +288,50 @@ describe("CLI 'doctor' command", () => {
+     }
+   });
+ 
++  describe("degraded collections", () => {
++    const statuses: Record<string, { status: string; optimizerStatus: string }> = {
++      code_a: { status: "green", optimizerStatus: "ok" },
++      code_b: { status: "yellow", optimizerStatus: "ok" },
++      code_c: { status: "red", optimizerStatus: "ok" },
++      code_d: { status: "yellow", optimizerStatus: "error: No space left on device" },
++    };
++
++    async function doctorOutput(collections: string[], json: boolean): Promise<string> {
++      const stdout = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
++      try {
++        const { runDoctor } = await import("../../../src/cli/commands/doctor.js");
++        await runDoctor(
++          { json, recoverRegistry: false },
++          {
++            qdrant: {
++              url: "http://localhost:6333",
++              checkHealth: vi.fn().mockResolvedValue(true),
++              listCollections: vi.fn().mockResolvedValue(collections),
++              getCollectionInfo: vi.fn(async (name: string) => statuses[name]),
++            } as never,
++            embeddings: { checkHealth: vi.fn().mockResolvedValue(true), getProviderName: () => "ollama" },
++          },
++        );
++        return stdout.mock.calls.map((c) => String(c[0])).join("");
++      } finally {
++        stdout.mockRestore();
++      }
++    }
++
++    it("--json lists a red collection and a stopped optimizer, not a running optimization", async () => {
++      const report = JSON.parse(await doctorOutput(["code_d", "code_c", "code_b", "code_a"], true));
++      expect(report.collections.degraded).toEqual([
++        { name: "code_c", status: "red", optimizerStatus: "ok" },
++        { name: "code_d", status: "yellow", optimizerStatus: "error: No space left on device" },
++      ]);
++    });
++
++    it("prints one failed line per degraded collection", async () => {
++      expect(await doctorOutput(["code_a", "code_c"], false)).toContain("[FAIL] Collection code_c: red");
++      expect(await doctorOutput(["code_a", "code_b"], false)).not.toContain("[FAIL]");
++    });
++  });
++
+   /**
+    * Exercise the yargs builder + handler + defaultDeps dynamic-import path
+    * end-to-end. Mocks the bootstrap modules so parseAppConfig + resolveQdrantUrl

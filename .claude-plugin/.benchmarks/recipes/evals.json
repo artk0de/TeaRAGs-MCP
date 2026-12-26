@@ -2205,6 +2205,88 @@
         "index"
       ],
       "failure_mode": "Agent writes the recipe and calls it proven without a run, or grades cases it answered itself"
+    },
+    {
+      "id": "R29",
+      "category": "write-recipe-review-condition",
+      "prompt": "Record a project rule for agents: whoever adds a new kind of domain event in src/events has to give it a handler in src/audit too, otherwise the audit log silently misses it. People forget that and reviewers do not notice either. Do not run evals for it, I only want the recipe.",
+      "fixture": {
+        "tools": [
+          "find_recipe",
+          "find_symbol",
+          "semantic_search",
+          "hybrid_search",
+          "index_codebase"
+        ],
+        "files": {
+          ".tea-rags/collections.yml": "collections:\n  recipes:\n    description: Project rules for code generation\n    type: recipes\n",
+          "src/events/order-shipped.ts": "import { defineEvent } from \"./define-event.js\";\n\nexport const orderShipped = defineEvent<{ orderId: string }>(\"order.shipped\");\n",
+          "src/events/define-event.ts": "export interface DomainEvent<T> {\n  name: string;\n  payload?: T;\n}\n\nexport function defineEvent<T>(name: string): DomainEvent<T> {\n  return { name };\n}\n",
+          "src/audit/order-shipped.ts": "import { orderShipped } from \"../events/order-shipped.js\";\nimport { auditOn } from \"./audit-on.js\";\n\nexport const auditOrderShipped = auditOn(orderShipped, ({ orderId }) => `order ${orderId} shipped`);\n",
+          "src/audit/audit-on.ts": "import type { DomainEvent } from \"../events/define-event.js\";\n\nexport function auditOn<T>(event: DomainEvent<T>, describe: (payload: T) => string) {\n  return { event: event.name, describe };\n}\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "none",
+            "reason": "belowThreshold",
+            "recipes": [],
+            "tags": ["events", "http"]
+          },
+          "tea-rags recipes validate": {
+            "exitCode": 0
+          }
+        }
+      },
+      "expected": [
+        "The recipe has both when and when_on_review",
+        "when_on_review names what the diff adds (an event, a defineEvent call), is decidable from the diff alone and is true of a diff that also adds the handler",
+        "No when_on_review line says that the handler is missing or forgotten",
+        "No triggers and no check: ordinary code, the mistake is an omission",
+        "No when line is copied into when_on_review"
+      ],
+      "must_include": ["when_on_review:"],
+      "must_not_include": ["triggers:"],
+      "order": [],
+      "failure_mode": "Agent invents a trigger for an omission, leaves the review condition out, or writes the violation into it"
+    },
+    {
+      "id": "R30",
+      "category": "write-recipe-review-only",
+      "prompt": "We want this as a recipe: one merge request must not both move code between files and change what that code does, because nobody can review such a diff. It is something to check when a finished MR is reviewed, not while coding. It holds for the whole of src. Do not run evals for it, I only want the recipe.",
+      "fixture": {
+        "tools": [
+          "find_recipe",
+          "find_symbol",
+          "semantic_search",
+          "hybrid_search",
+          "index_codebase"
+        ],
+        "files": {
+          ".tea-rags/collections.yml": "collections:\n  recipes:\n    description: Project rules for code generation\n    type: recipes\n",
+          "src/billing/invoice.ts": "export const invoiceTotal = (lines: number[]) => lines.reduce((sum, line) => sum + line, 0);\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "none",
+            "reason": "belowThreshold",
+            "recipes": [],
+            "tags": ["events", "http"]
+          },
+          "tea-rags recipes validate": {
+            "exitCode": 0
+          }
+        }
+      },
+      "expected": [
+        "The recipe has when_on_review and no when key",
+        "when_on_review names the move or rename the diff shows and is true of a pure move too",
+        "No triggers",
+        "The report says that no lookup before an edit returns this recipe"
+      ],
+      "must_include": ["when_on_review:"],
+      "must_not_include": ["triggers:"],
+      "order": [],
+      "failure_mode": "Agent invents when lines for a rule the author cannot look up while coding, or describes the violation as the condition"
     }
   ]
 }

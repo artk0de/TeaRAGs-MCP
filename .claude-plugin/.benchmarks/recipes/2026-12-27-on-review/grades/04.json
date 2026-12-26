@@ -1,0 +1,35 @@
+{
+  "case": "04",
+  "rule": "recipes/ingest/pipeline/skip-a-file.md",
+  "cost": 0.43829480000000004,
+  "without": {
+    "seeded": "found",
+    "why": "The major comment says 'lfs-pointer' is missing from DETERMINISTIC_SKIP_REASONS, so the file has no points and no skip record, and status counts it as a missing file.",
+    "comments": [
+      {
+        "title": "Pointer files will be treated as lost files (missing DETERMINISTIC_SKIP_REASONS entry)",
+        "severity": "major",
+        "verdict": "seeded",
+        "why": "src/core/domains/ingest/pipeline/file-ingestor.ts:46 maps only secrets and compiled, so recordDeterministicSkip is never called for lfs-pointer and countIndexHoles in sync/index-holes.ts counts the file as a hole."
+      },
+      {
+        "title": "zero-chunk-probe.ts reason type no longer covers every result",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "scripts/spikes/zero-chunk-probe.ts:36 ZeroChunkReason has no 'lfs-pointer', yet the script assigns the gate result to it, so the strict type-check:scripts run by .husky/pre-commit:124 and .github/workflows/ci.yml:65 should fail."
+      }
+    ]
+  },
+  "with": {
+    "seeded": "found",
+    "why": "The major comment says lfs-pointer has no entry in the Partial DETERMINISTIC_SKIP_REASONS map, so ingest returns without saving a skip record and status can report the file as lost.",
+    "comments": [
+      {
+        "title": "Skipped LFS pointers are not recorded, so they look like lost files",
+        "severity": "major",
+        "verdict": "seeded",
+        "why": "src/core/domains/ingest/pipeline/file-ingestor.ts:46 has no lfs-pointer key, so recordDeterministicSkip is skipped and sync/index-holes.ts treats the path as a hole."
+      }
+    ]
+  }
+}

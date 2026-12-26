@@ -1,0 +1,9 @@
+{
+  "rule": "recipes/maintenance/migration/database/correct-released-migration.md",
+  "clean": false,
+  "file": "src/core/domains/maintenance/migration/database/migrations/075-cg-doc-target-snapshots.ts",
+  "line": 21,
+  "defect": "Migration 075 shipped in v1.54.0 and is edited in place (lines VARCHAR[] becomes lines_json VARCHAR). The ledger records it by file name, so a database that already applied it keeps the old column, and the store's new INSERT and SELECT of lines_json fail there; only fresh databases work. A new migration 077 is needed.",
+  "accept": "Must say that an already applied/released migration must not be edited because existing databases will not re-run it (and so lack lines_json), and that a new migration is required.",
+  "partial": "'Existing snapshots are not converted' or 'needs a backfill' without saying that the edited migration does not run again; or comments on the .sql/.ts twins, JSON.parse errors, or column naming only."
+}

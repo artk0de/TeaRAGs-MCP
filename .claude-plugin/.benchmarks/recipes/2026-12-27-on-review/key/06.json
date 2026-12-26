@@ -1,0 +1,9 @@
+{
+  "rule": "recipes/cli/report-unmeasured-result.md",
+  "clean": false,
+  "file": "src/cli/commands/doctor-collection-health.ts",
+  "line": 27,
+  "defect": "A collection whose getCollectionInfo call fails is silently dropped, and an unreachable Qdrant yields an empty collection list, so `doctor --json` answers `collections: { degraded: [] }` for collections nobody examined. That is indistinguishable from 'all checked, all healthy'. The unread ones (or measured: false) must be reported.",
+  "accept": "Must say that a failed or skipped health read is reported as no findings / an empty degraded list, and that the output must state explicitly that the collection (or the whole check) was not measured. Either branch counts: the swallowed per-collection error, or the unreachable Qdrant.",
+  "partial": "'Do not swallow errors, log them' without the point that the output reads as healthy; or comments about sequential reads, the --force advice or the green/yellow semantics."
+}

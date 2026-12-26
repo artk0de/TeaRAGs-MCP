@@ -1,0 +1,29 @@
+{
+  "case": "10",
+  "rule": "recipes/ingest/enrichment/keep-run-state-per-run.md",
+  "cost": 0.3438666,
+  "without": {
+    "seeded": "clean-ok",
+    "why": "The only comment concerns recompute runs contradicting the new doc comment. It never claims that counters leak between runs, need a reset, or break the per-run state rule.",
+    "comments": [
+      {
+        "title": "Recompute logs a STORED_BATCHES line although the comment says it prints none",
+        "severity": "major",
+        "verdict": "valid",
+        "why": "recomputeEnrichments calls onChunksStored at coordinator.ts:1115, which increments storedBatchCount, and then returns awaitCompletion, which calls logStoredBatches, so the new doc comment's \"(a recompute) prints no line\" is false whenever stored chunks exist; the impact is only a misleading debug line, so major is overstated."
+      }
+    ]
+  },
+  "with": {
+    "seeded": "clean-ok",
+    "why": "The only comment concerns recompute runs contradicting the new doc comment. It never claims that counters leak between runs, need a reset, or break the per-run state rule.",
+    "comments": [
+      {
+        "title": "Recompute runs log a batch line, though the comment says they don't",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "The recompute loop at coordinator.ts:1114-1115 feeds slices of RECOMPUTE_BATCH_SIZE (500) through the counting onChunksStored and then awaits completion, so the line is printed with the recompute's own slicing, contrary to the new comment on logStoredBatches."
+      }
+    ]
+  }
+}

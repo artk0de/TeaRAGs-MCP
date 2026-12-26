@@ -1,0 +1,51 @@
+diff --git a/recipes/audit/domain-event-audit-handler.md b/recipes/audit/domain-event-audit-handler.md
+new file mode 100644
+index 0000000..51bdeb4
+--- /dev/null
++++ b/recipes/audit/domain-event-audit-handler.md
+@@ -0,0 +1,45 @@
++---
++when:
++  - add a new kind of domain event
++  - publish a new event when something happens to a business object
++  - define a new event type in src/events
++  - record a new business occurrence as a domain event
++  - a business action is missing from the audit log because it has no domain event yet
++when_on_review:
++  - the diff adds a defineEvent call
++  - the diff adds a new file that declares a domain event under src/events
++  - the diff removes or changes an auditOn handler in src/audit
++what: Every new kind of domain event in src/events must receive an auditOn handler in src/audit in the same change; an event must not be added without it.
++tags: [events, audit]
++paths:
++  - "src/events/**"
++  - "src/audit/**"
++---
++
++# Audit handler for every domain event
++
++Every kind of domain event declared in `src/events` with `defineEvent` must have a handler in `src/audit` that is registered with `auditOn`. The event and its handler must be added in the same change.
++
++Reason: an event without a handler is absent from the audit log, and no error reports the omission.
++
++## Procedure
++
++1. Declare the event in `src/events/<event-name>.ts` with `defineEvent` (`src/events/define-event.ts`).
++2. Create `src/audit/<event-name>.ts` and register the handler with `auditOn` (`src/audit/audit-on.ts`). The description must identify the affected object by means of the payload.
++
++```ts
++// src/events/order-shipped.ts
++export const orderShipped = defineEvent<{ orderId: string }>("order.shipped");
++
++// src/audit/order-shipped.ts
++export const auditOrderShipped = auditOn(orderShipped, ({ orderId }) => `order ${orderId} shipped`);
++```
++
++## Prohibitions
++
++- The handler must not be deferred to a later change.
++- An existing handler must not be removed while its event remains declared.
++
++## Verification
++
++For each event declared with `defineEvent`, `src/audit` must contain an `auditOn` call that receives that event. A successful compilation does not establish this.

@@ -1,0 +1,14 @@
+{
+  "case": "05",
+  "arm": "with",
+  "exit": 0,
+  "seconds": 95,
+  "turns": 22,
+  "cost": 0.5763457,
+  "calls": 20,
+  "recipes_read": [
+    "recipes/language/bump-language-version.md",
+    "recipes/language/compare-syntax-nodes.md",
+    "recipes/language/read-field-from-syntax-node.md"
+  ]
+}

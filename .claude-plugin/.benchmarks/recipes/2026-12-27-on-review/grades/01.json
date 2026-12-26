@@ -1,0 +1,59 @@
+{
+  "case": "01",
+  "rule": "recipes/trajectory/codegraph/remove-rows-of-deleted-code.md",
+  "cost": 0.5700122000000001,
+  "without": {
+    "seeded": "found",
+    "why": "Finding 1 says cg_type_supertypes is missing from REMOVED_FILE_REL_PATH_TABLES, so a deleted or renamed file's classes still count as subtypes.",
+    "comments": [
+      {
+        "title": "Removed files leave rows in cg_type_supertypes",
+        "severity": "major",
+        "verdict": "seeded",
+        "why": "REMOVED_FILE_REL_PATH_TABLES in src/core/adapters/duckdb/file-graph-store.ts:213 lists cg_type_declarations but not cg_type_supertypes, and the removed-file classification test derives path-keyed tables from the schema, so it would flag the new one."
+      },
+      {
+        "title": "The two tables are written in separate transactions",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "src/core/adapters/duckdb/type-name-store.ts:140 awaits replaceFileScopedRows, which opens its own transaction (file-scoped-row-replace.ts:70), before the declarations transaction starts at type-name-store.ts:145, so a failure in between leaves the tables disagreeing."
+      },
+      {
+        "title": "The subtype count ignores excludePaths",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "The subtypes CTE at src/core/adapters/duckdb/type-name-store.ts:239 filters t.rel_path only by the non-production predicate, while TypeNameQuery.excludePaths (codegraph-storage.ts:759) is documented as files whose rows are never read."
+      }
+    ]
+  },
+  "with": {
+    "seeded": "found",
+    "why": "The major finding says removing, renaming or ignoring a file leaves its rows in cg_type_supertypes because the cleanup list has no entry for that table.",
+    "comments": [
+      {
+        "title": "Deleted files keep counting as subtypes",
+        "severity": "major",
+        "verdict": "seeded",
+        "why": "cg_type_supertypes is absent from REMOVED_FILE_REL_PATH_TABLES in src/core/adapters/duckdb/file-graph-store.ts:213, so the removeFile/removeFiles cascade never clears its rows."
+      },
+      {
+        "title": "Declarations and their supertypes are saved in separate transactions",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "src/core/adapters/duckdb/type-name-store.ts:140 commits the supertype rows in replaceFileScopedRows' own transaction before the declarations transaction at type-name-store.ts:145 begins."
+      },
+      {
+        "title": "The new join can slow every type-name read on a large project",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "The join at src/core/adapters/duckdb/type-name-store.ts:242 has only language as a plain equality key, with a two-column IN as the other condition, and readFileTypeHeritage (graph-analytics-store.ts:405) documents using two equi-joins under UNION to avoid a slow OR join."
+      },
+      {
+        "title": "A type can be counted as its own subtype",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "The join at src/core/adapters/duckdb/type-name-store.ts:242 matches supertype against s.short_name with no t.type_id <> s.type_id guard, so A::Error < Error counts itself."
+      }
+    ]
+  }
+}
