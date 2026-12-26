@@ -363,6 +363,24 @@ When a directory's role suffix applies, only a draft that would be its file's
 primary declaration is held to it, so a helper interface next to an `…Ops`
 class is not told to end in `Ops`.
 
+#### Project terms
+
+The lexicon learns names from code, so it knows which words are frequent, not
+which ones you want. [`.tea-rags/terms.yml`](/config/project-config-dir#termsyml-project-terms)
+adds your own decisions to the answers:
+
+- `declaredTerms` lists the declared words found in the type names you asked
+  about, each with its `means`. Compare the meaning with what the code does: a
+  `FooMapper` that writes files is a store.
+- An alternative with `source: "declared"` appears when a type name holds a word
+  you listed under `avoid`. It carries the term to use and its meaning.
+- `concept.declared` lists the terms whose `term`, alias or `avoid` phrase occurs
+  in the concept text, three at most.
+
+Words are matched literally, across camel, snake and kebab case. A declared term
+never changes the verdict. The `naming` section of `review_changes` reports the
+same for the types a diff declares.
+
 ### Reviewing a change
 
 `review_changes` runs every diff-scoped report over one working-tree change in
