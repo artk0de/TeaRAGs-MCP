@@ -538,3 +538,79 @@ describe("ReviewChangesOps — a file created beside the moved target's old path
     ).toEqual({ indexOfBase: [], indexOfTree: [] });
   });
 });
+
+describe("ReviewChangesOps — an old import that found nothing before the change", () => {
+  const CONSTANTS_PY = "WIDTH = 100\nHEIGHT = 50\nDEPTH = 10\n";
+  const pythonOrder = "from ui.a import WIDTH\nORDER = WIDTH\n";
+  const typescriptPageOrder = 'import { page } from "../ui/page";\nexport const order = page;\n';
+
+  it.each<[string, { base: SourceTree; tree: SourceTree; importer: string; target: string }]>([
+    [
+      "a namespace package that gets an empty __init__.py",
+      {
+        base: {
+          ...PYTHON_PACKAGES,
+          "src/ui/w/a.py": CONSTANTS_PY,
+          "src/domain/order.py": "from ui.w import a\nORDER = a\n",
+        },
+        tree: {
+          ...PYTHON_PACKAGES,
+          "src/ui/w/a.py": CONSTANTS_PY,
+          "src/ui/w/__init__.py": "",
+          "src/domain/order.py": "from ui.w import a\nORDER = a\nTOUCHED = 1\n",
+        },
+        importer: "src/domain/order.py",
+        target: "src/ui/w/__init__.py",
+      },
+    ],
+    [
+      "a created Python module that declares constants only",
+      {
+        base: { ...PYTHON_PACKAGES, "src/domain/order.py": pythonOrder },
+        tree: {
+          ...PYTHON_PACKAGES,
+          "src/ui/a.py": CONSTANTS_PY,
+          "src/domain/order.py": `${pythonOrder}TOUCHED = 1\n`,
+        },
+        importer: "src/domain/order.py",
+        target: "src/ui/a.py",
+      },
+    ],
+    [
+      "a Python module moved there from another layer",
+      {
+        base: {
+          ...PYTHON_PACKAGES,
+          "src/data/__init__.py": "",
+          "src/data/a.py": CONSTANTS_PY,
+          "src/domain/order.py": pythonOrder,
+        },
+        tree: {
+          ...PYTHON_PACKAGES,
+          "src/data/__init__.py": "",
+          "src/ui/a.py": CONSTANTS_PY,
+          "src/domain/order.py": `${pythonOrder}TOUCHED = 1\n`,
+        },
+        importer: "src/domain/order.py",
+        target: "src/ui/a.py",
+      },
+    ],
+    [
+      "a TypeScript module moved there from another layer",
+      {
+        base: { "src/data/page.ts": BUTTON_TS, "src/domain/order.ts": typescriptPageOrder },
+        tree: {
+          "src/ui/page.ts": BUTTON_TS,
+          "src/domain/order.ts": `${typescriptPageOrder}export const touched = 1;\n`,
+        },
+        importer: "src/domain/order.ts",
+        target: "src/ui/page.ts",
+      },
+    ],
+  ])("is silent on %s", async (_name, { base, tree, importer, target }) => {
+    expect(await forbiddenEdgesUnderEitherIndex(base, tree, { base: [], tree: [[importer, target]] })).toEqual({
+      indexOfBase: [],
+      indexOfTree: [],
+    });
+  });
+});

@@ -26,12 +26,7 @@ import {
   type ReviewEdgeReadContext,
   type ReviewSymbolTableRead,
 } from "./review-edge-overlay.js";
-import {
-  buildBaseSymbolTable,
-  isCodegraphPath,
-  overlayWalkedFiles,
-  type IndexedSymbolRowsRead,
-} from "./review-symbol-table.js";
+import { buildBaseSymbolTable, isCodegraphPath, type IndexedSymbolRowsRead } from "./review-symbol-table.js";
 
 /** What the review already holds of the merge-base when this read is asked for. */
 export interface MergeBaseSources {
@@ -76,19 +71,35 @@ export async function readEdgesAtMergeBase(
   const changedAtBase = await pathsHeldAt(scope.mergeBase, mergeBaseSources, changedPaths);
   const fileExistsAtBase = (relPath: string): boolean =>
     changedPaths.has(relPath) ? changedAtBase.has(relPath) : tree.fileExists(relPath);
-  const readSymbolTable = async (): Promise<ReviewSymbolTableRead> => {
-    if ("unavailable" in indexedSymbols) return indexedSymbols;
-    const extractions = await walkChangedFilesAtBase(
-      scope,
-      deps,
-      mergeBaseSources,
-      tree.context,
-      [...changedAtBase].filter(isCodegraphPath),
-    );
-    return { table: buildBaseSymbolTable(indexedSymbols.rows, { changedPaths, fileExistsAtBase, extractions }) };
+  const walkedAtBase =
+    "unavailable" in indexedSymbols
+      ? []
+      : await walkChangedFilesAtBase(
+          scope,
+          deps,
+          mergeBaseSources,
+          tree.context,
+          [...changedAtBase].filter(isCodegraphPath),
+        );
+  // A resolver may cache its answers per table, so a table it has read never
+  // changes: each file set gets a table of its own.
+  const contextOver = (
+    projectFileExists: (relPath: string) => boolean,
+    extractions: readonly FileExtraction[],
+  ): ReviewEdgeReadContext => {
+    const symbolTable: ReviewSymbolTableRead =
+      "unavailable" in indexedSymbols
+        ? indexedSymbols
+        : {
+            table: buildBaseSymbolTable(indexedSymbols.rows, {
+              changedPaths,
+              projectFileExists,
+              extractions,
+            }),
+          };
+    return { ...tree.context, symbolTable, projectFileExists };
   };
-  const symbolTable = await readSymbolTable();
-  const context: ReviewEdgeReadContext = { ...tree.context, symbolTable, projectFileExists: fileExistsAtBase };
+  const context = contextOver(fileExistsAtBase, walkedAtBase);
   const sources = [...mergeBaseSources.walkedByBasePath.values()]
     .map((walked) => ({ walked, read: resolveReviewFileEdges(deps, scope.workTree, walked, context) }))
     .filter(({ read }) => read.skip === undefined);
@@ -119,19 +130,20 @@ export async function readEdgesAtMergeBase(
   }
 
   // An import that named a file before it existed is judged by path, so its
-  // breach is as old as the import. The table takes the created files only now:
-  // no import that had a target may see them.
+  // breach is as old as the import. Only these imports see the created files:
+  // one that had a target is judged by that target.
   const createdFiles = new Set([...changedPaths].filter((path) => !changedAtBase.has(path) && tree.fileExists(path)));
   if (createdFiles.size > 0 && importsWithoutTarget.length > 0) {
-    if ("table" in symbolTable) {
-      const created = [...createdFiles]
-        .filter(isCodegraphPath)
-        .map((relPath) => extractWorkingTreeFile(deps, scope.workTree, relPath, tree.context));
-      overlayWalkedFiles(symbolTable.table, created.filter(isWalkedReviewFile));
-    }
-    const projectFileExists = (relPath: string): boolean => createdFiles.has(relPath) || fileExistsAtBase(relPath);
+    const walkedCreated = [...createdFiles]
+      .filter(isCodegraphPath)
+      .map((relPath) => extractWorkingTreeFile(deps, scope.workTree, relPath, tree.context))
+      .filter(isWalkedReviewFile);
+    const contextWithCreated = contextOver(
+      (relPath) => createdFiles.has(relPath) || fileExistsAtBase(relPath),
+      [...walkedAtBase, ...walkedCreated],
+    );
     for (const { extraction, callerImports } of importsWithoutTarget) {
-      const edges = resolveImport(extraction, { ...context, projectFileExists, callerImports });
+      const edges = resolveImport(extraction, { ...contextWithCreated, callerImports });
       importsAtBase
         .get(extraction.relPath)
         ?.push(...edges.map((edge) => ({ edge, treeTargets: new Set([edge.targetRelPath]) })));

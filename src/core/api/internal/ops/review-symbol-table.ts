@@ -112,8 +112,9 @@ export function buildReviewSymbolTable(
 export interface ReviewSymbolTableBaseOverlay {
   /** Every path the change touches, both sides of its moves included. */
   changedPaths: Iterable<string>;
-  fileExistsAtBase: (relPath: string) => boolean;
-  /** The changed files as the base held them, each at its base path. */
+  /** The base's file set, plus the files the change created when an import that found nothing asks. */
+  projectFileExists: (relPath: string) => boolean;
+  /** The changed files of that set: the base's texts at their base paths, a created file's tree text. */
   extractions: readonly FileExtraction[];
 }
 
@@ -123,22 +124,17 @@ export interface ReviewSymbolTableBaseOverlay {
  */
 export function buildBaseSymbolTable(
   rows: IndexedSymbolRows,
-  { changedPaths, fileExistsAtBase, extractions }: ReviewSymbolTableBaseOverlay,
+  { changedPaths, projectFileExists, extractions }: ReviewSymbolTableBaseOverlay,
 ): GlobalSymbolTable {
   const table = new InMemoryGlobalSymbolTable();
   table.hydrate([...rows.definitions]);
   table.hydrateFiles(rows.files);
   for (const relPath of changedPaths) {
     table.removeFile(relPath);
-    if (fileExistsAtBase(relPath) && isCodegraphPath(relPath)) table.hydrateFiles([relPath]);
+    if (projectFileExists(relPath) && isCodegraphPath(relPath)) table.hydrateFiles([relPath]);
   }
-  overlayWalkedFiles(table, extractions);
-  return table;
-}
-
-/** Puts each walked file's definitions in the table, in place of what it held for the file. */
-export function overlayWalkedFiles(table: GlobalSymbolTable, extractions: readonly FileExtraction[]): void {
   for (const extraction of extractions) table.upsertFile(extraction.relPath, symbolDefinitionsOf(extraction));
+  return table;
 }
 
 /** Whether a codegraph language walks this path — the index's file table holds no other. */
