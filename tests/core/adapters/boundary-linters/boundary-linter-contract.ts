@@ -3,7 +3,7 @@
  * calls `describeBoundaryLinterContract` with a harness for its linter; the
  * harness owns every filesystem effect.
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type {
   BoundaryLinterAdapter,
@@ -14,6 +14,13 @@ import type { TemporaryBoundaryProject } from "./temporary-boundary-project.js";
 
 type MaybePromise<T> = T | Promise<T>;
 
+/** A project that `verify` does not find in sync, and the paths it must report. */
+export interface BoundaryVerificationCase {
+  project: TemporaryBoundaryProject;
+  /** Sorted, and compared exactly. */
+  relPaths: readonly string[];
+}
+
 export interface BoundaryLinterContractHarness {
   adapter: BoundaryLinterAdapter;
   /**
@@ -22,8 +29,12 @@ export interface BoundaryLinterContractHarness {
    * when the linter needs them to exist.
    */
   createProject: (policy: BoundaryPolicy) => MaybePromise<TemporaryBoundaryProject>;
-  /** The linter is configured, but does not load the rendered files. */
-  createUnwiredProject: (policy: BoundaryPolicy) => MaybePromise<TemporaryBoundaryProject>;
+  /**
+   * The linter is configured, but does not load the rendered files. `relPaths`
+   * are the configs that fail to load them. Omit if there is nothing to wire: a
+   * linter whose rules live in its own config file has no such state.
+   */
+  createUnwiredProject?: (policy: BoundaryPolicy) => MaybePromise<BoundaryVerificationCase>;
   createProjectWithoutLinter: () => MaybePromise<TemporaryBoundaryProject>;
   /** A wired project and a policy with a rule the linter cannot express. */
   createInexpressibleCase: () => MaybePromise<{
@@ -32,8 +43,11 @@ export interface BoundaryLinterContractHarness {
     /** Text the adapter must use to name the rule. */
     ruleName: string;
   }>;
-  /** Like `createProject`, with the rules turned off for a part of the project. Omit if the linter has no such means. */
-  createOverriddenProject?: (policy: BoundaryPolicy) => MaybePromise<TemporaryBoundaryProject>;
+  /**
+   * Like `createProject`, with the rules turned off for a part of the project;
+   * `relPaths` are those parts. Omit if the linter has no such means.
+   */
+  createOverriddenProject?: (policy: BoundaryPolicy) => MaybePromise<BoundaryVerificationCase>;
   /** Set when the linter's rules live in a file users also edit. */
   sharedFile?: {
     /** Receives rules under {@link CONTRACT_POLICY}. */
@@ -42,6 +56,11 @@ export interface BoundaryLinterContractHarness {
     handWritten: string;
     /** Needs no rule in `relPath`. */
     policyWithoutRules: BoundaryPolicy;
+    /**
+     * The rendered content of `relPath` as a user would leave it after editing
+     * inside the generated part, the rest untouched.
+     */
+    editGeneratedPart: (content: string) => string;
   };
 }
 
@@ -61,7 +80,7 @@ export const CONTRACT_POLICY = boundaryPolicyOf(
 const CHANGED_POLICY = boundaryPolicyOf({ name: "orders", paths: ["src/orders/**"], mayDependOn: [] }, BILLING_LAYER);
 
 export function describeBoundaryLinterContract(name: string, harness: BoundaryLinterContractHarness): void {
-  const { adapter, createOverriddenProject, sharedFile } = harness;
+  const { adapter, createUnwiredProject, createOverriddenProject, sharedFile } = harness;
 
   describe(`${name}: boundary linter contract`, () => {
     const opened: TemporaryBoundaryProject[] = [];
@@ -74,6 +93,13 @@ export function describeBoundaryLinterContract(name: string, harness: BoundaryLi
       const project = await created;
       opened.push(project);
       return project;
+    }
+
+    async function openCase(created: MaybePromise<BoundaryVerificationCase>): Promise<BoundaryVerificationCase> {
+      const verificationCase = await created;
+      opened.push(verificationCase.project);
+      expect(verificationCase.relPaths).not.toEqual([]);
+      return verificationCase;
     }
 
     function renderFor({ root }: TemporaryBoundaryProject, policy: BoundaryPolicy): BoundaryLinterRendering {
@@ -104,11 +130,14 @@ export function describeBoundaryLinterContract(name: string, harness: BoundaryLi
         expect(adapter.detect(project.root)).toEqual({ state: "absent" });
       });
 
-      it("answers supported whether or not the rules are wired", async () => {
-        const wired = await open(harness.createProject(CONTRACT_POLICY));
-        const unwired = await open(harness.createUnwiredProject(CONTRACT_POLICY));
-        expect(adapter.detect(wired.root).state).toBe("supported");
-        expect(adapter.detect(unwired.root).state).toBe("supported");
+      it("answers supported for a wired project", async () => {
+        const project = await open(harness.createProject(CONTRACT_POLICY));
+        expect(adapter.detect(project.root).state).toBe("supported");
+      });
+
+      it.runIf(createUnwiredProject)("answers supported before the rules are wired", async () => {
+        const { project } = await openCase(createUnwiredProject!(CONTRACT_POLICY));
+        expect(adapter.detect(project.root).state).toBe("supported");
       });
     });
 
@@ -123,6 +152,27 @@ export function describeBoundaryLinterContract(name: string, harness: BoundaryLi
         expect(rendering.files).not.toEqual([]);
         expect(adapter.render(CONTRACT_POLICY, facts)).toEqual(rendering);
         expect(adapter.render(...copies)).toEqual(rendering);
+      });
+
+      it("gives the same output on another day", async () => {
+        const project = await open(harness.createProject(CONTRACT_POLICY));
+        const facts = adapter.readRenderFacts(project.root);
+        try {
+          vi.useFakeTimers({ toFake: ["Date"] });
+          vi.setSystemTime(new Date("2001-02-03T04:05:06Z"));
+          const rendering = adapter.render(CONTRACT_POLICY, facts);
+          vi.setSystemTime(new Date("2031-11-12T13:14:15Z"));
+          expect(adapter.render(CONTRACT_POLICY, facts)).toEqual(rendering);
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it("gives the same output for the same project at another root", async () => {
+        const first = await open(harness.createProject(CONTRACT_POLICY));
+        const second = await open(harness.createProject(CONTRACT_POLICY));
+        expect(second.root).not.toBe(first.root);
+        expect(renderFor(second, CONTRACT_POLICY)).toEqual(renderFor(first, CONTRACT_POLICY));
       });
 
       it("gives the same bytes from the facts read after its files were written", async () => {
@@ -141,7 +191,7 @@ export function describeBoundaryLinterContract(name: string, harness: BoundaryLi
       });
 
       it("tells the user how to load the files", async () => {
-        const project = await open(harness.createUnwiredProject(CONTRACT_POLICY));
+        const project = await open(harness.createProject(CONTRACT_POLICY));
         expect(renderFor(project, CONTRACT_POLICY).wiringHint.trim()).not.toBe("");
       });
 
@@ -173,34 +223,43 @@ export function describeBoundaryLinterContract(name: string, harness: BoundaryLi
         expect(await adapter.verify(project.root, CHANGED_POLICY)).toEqual({ state: "inSync" });
       });
 
+      it.runIf(sharedFile === undefined)(
+        "answers stale for a generated file edited under the same policy",
+        async () => {
+          const project = await open(harness.createProject(CONTRACT_POLICY));
+          const [{ relPath, content }] = sync(project, CONTRACT_POLICY).files;
+          project.writeFiles([{ relPath, content: `${content}# edited by hand\n` }]);
+
+          expect(await adapter.verify(project.root, CONTRACT_POLICY)).toEqual({ state: "stale", relPaths: [relPath] });
+        },
+      );
+
       it("answers stale with every rendered file when a wired project has none of them", async () => {
         const project = await open(harness.createProject(CONTRACT_POLICY));
         const relPaths = renderFor(project, CONTRACT_POLICY).files.map(({ relPath }) => relPath);
         expect(await adapter.verify(project.root, CONTRACT_POLICY)).toEqual({ state: "stale", relPaths });
       });
 
-      it("answers notWired without the wiring, before it looks at the files", async () => {
-        const project = await open(harness.createUnwiredProject(CONTRACT_POLICY));
-        const notWired = { state: "notWired", relPaths: [expect.any(String)] };
+      it.runIf(createUnwiredProject)("answers notWired without the wiring, before it looks at the files", async () => {
+        const { project, relPaths } = await openCase(createUnwiredProject!(CONTRACT_POLICY));
+        const notWired = { state: "notWired", relPaths };
 
-        expect(await adapter.verify(project.root, CONTRACT_POLICY)).toMatchObject(notWired);
+        expect(await adapter.verify(project.root, CONTRACT_POLICY)).toEqual(notWired);
         sync(project, CONTRACT_POLICY);
-        expect(await adapter.verify(project.root, CONTRACT_POLICY)).toMatchObject(notWired);
+        expect(await adapter.verify(project.root, CONTRACT_POLICY)).toEqual(notWired);
       });
 
       it.runIf(createOverriddenProject)("answers overridden, but only for current files", async () => {
-        const project = await open(createOverriddenProject!(CONTRACT_POLICY));
+        const { project, relPaths } = await openCase(createOverriddenProject!(CONTRACT_POLICY));
         sync(project, CONTRACT_POLICY);
 
-        const verification = await adapter.verify(project.root, CONTRACT_POLICY);
-        expect(verification).toEqual({ state: "overridden", relPaths: expect.any(Array) });
-        expect(verification).not.toHaveProperty("relPaths", []);
+        expect(await adapter.verify(project.root, CONTRACT_POLICY)).toEqual({ state: "overridden", relPaths });
         expect((await adapter.verify(project.root, CHANGED_POLICY)).state).toBe("stale");
       });
     });
 
     if (sharedFile !== undefined) {
-      const { relPath, handWritten, policyWithoutRules } = sharedFile;
+      const { relPath, handWritten, policyWithoutRules, editGeneratedPart } = sharedFile;
       const sharedContentIn = ({ files }: BoundaryLinterRendering): string | undefined =>
         files.find((file) => file.relPath === relPath)?.content;
 
@@ -221,6 +280,17 @@ export function describeBoundaryLinterContract(name: string, harness: BoundaryLi
 
           expect(sharedContentIn(sync(project, CHANGED_POLICY))).toContain(handWritten);
           expect(await adapter.verify(project.root, CHANGED_POLICY)).toEqual({ state: "inSync" });
+        });
+
+        it("answers stale for an edit inside its generated part under the same policy", async () => {
+          const project = await openWithHandWrittenPart();
+          const content = sharedContentIn(sync(project, CONTRACT_POLICY))!;
+          const edited = editGeneratedPart(content);
+          expect(edited).not.toBe(content);
+          expect(edited).toContain(handWritten);
+          project.writeFiles([{ relPath, content: edited }]);
+
+          expect(await adapter.verify(project.root, CONTRACT_POLICY)).toEqual({ state: "stale", relPaths: [relPath] });
         });
 
         it("loses only its generated part once the policy needs no rule in it", async () => {

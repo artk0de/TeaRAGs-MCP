@@ -52,7 +52,9 @@ function createImaginaryLinter({ id, readConfigFiles, renderFiles }: ImaginaryLi
         .render(policy, adapter.readRenderFacts(root))
         .files.filter(({ relPath, content }) => readIfPresent(root, relPath) !== content);
       if (stale.length > 0) return { state: "stale", relPaths: stale.map(({ relPath }) => relPath) };
-      if (config.boundariesOffIn.length > 0) return { state: "overridden", relPaths: config.boundariesOffIn };
+      if (config.boundariesOffIn.length > 0) {
+        return { state: "overridden", relPaths: [...config.boundariesOffIn].sort() };
+      }
       return { state: "inSync" };
     },
   };
@@ -104,9 +106,15 @@ function imaginaryLinterHarness(adapter: BoundaryLinterAdapter): BoundaryLinterC
   return {
     adapter,
     createProject: () => createImaginaryProject({}),
-    createUnwiredProject: () => createImaginaryProject({ loadsBoundaries: false }),
+    createUnwiredProject: () => ({
+      project: createImaginaryProject({ loadsBoundaries: false }),
+      relPaths: [LINTER_CONFIG],
+    }),
     createProjectWithoutLinter: () => createTemporaryBoundaryProject([]),
-    createOverriddenProject: () => createImaginaryProject({ boundariesOffIn: ["src/billing"] }),
+    createOverriddenProject: () => ({
+      project: createImaginaryProject({ boundariesOffIn: ["src/billing"] }),
+      relPaths: ["src/billing"],
+    }),
     createInexpressibleCase: () => ({
       project: createImaginaryProject({}),
       policy: boundaryPolicyOf({ name: "domains", paths: ["src/domains/**"], isolated: true, mayDependOn: [] }),
@@ -127,5 +135,6 @@ export const sharedFileHarness: BoundaryLinterContractHarness = {
         .filter(({ name }) => name === "orders")
         .map((layer) => ({ ...layer, mayDependOn: [] })),
     ),
+    editGeneratedPart: (content) => content.replace("# boundaries:end\n", "depends-on orders\n# boundaries:end\n"),
   },
 };

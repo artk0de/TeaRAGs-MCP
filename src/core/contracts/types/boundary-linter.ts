@@ -34,7 +34,10 @@ export interface BoundaryLinterRenderFacts {
 export interface BoundaryLinterRendering {
   /** Sorted by `relPath`; each replaces the file on disk as a whole. */
   files: readonly BoundaryLinterFile[];
-  /** One entry per declared rule the linter cannot express, naming that rule. */
+  /**
+   * One entry per declared rule the linter cannot express, naming that rule, and
+   * one per path alias it cannot map.
+   */
   inexpressible: readonly string[];
   /** The change the user makes so the linter loads the files. */
   wiringHint: string;
@@ -55,10 +58,10 @@ export interface BoundaryLinterImport {
 export type BoundaryLinterVerification =
   | { state: "inSync" }
   /**
-   * `relPaths` is never empty. `notWired`: the linter configs that do not load
-   * the rules. `stale`: the files whose bytes differ from what `render` returns,
-   * missing ones included. `overridden`: the paths the project's config turns
-   * the rules off for.
+   * `relPaths` is never empty and is sorted. `notWired`: the linter configs that
+   * do not load the rules. `stale`: the files whose bytes differ from what
+   * `render` returns, missing ones included. `overridden`: the paths the
+   * project's config turns the rules off for.
    */
   | { state: "stale" | "notWired" | "overridden"; relPaths: readonly string[] };
 
