@@ -73,6 +73,11 @@ jobs:
       - name: Build project
         run: npm run build
 
+      # The committed ESLint layer rule must be the one .tea-rags/boundaries.yml
+      # renders to, and eslint.config.js must load it. Needs no index.
+      - name: Check declared boundaries
+        run: node build/cli/index.js boundaries check --linters-only
+
       - name: Run tests with coverage (quality gate)
         # `default` reporter (not `dot`): dot goes silent during the ~90s v8
         # coverage-report generation on the runner, which reads as a hang and

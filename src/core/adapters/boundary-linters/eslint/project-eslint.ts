@@ -37,9 +37,10 @@ export interface ProjectEslint {
  * The files TeaRAGs draws layers from. A project's ESLint may lint others too;
  * which those are, only its config says.
  */
-const SCRIPT_FILE = /\.[cm]?[jt]sx?$/;
+const SCRIPT_EXTENSIONS = ["js", "jsx", "mjs", "mjsx", "cjs", "cjsx", "ts", "tsx", "mts", "mtsx", "cts", "ctsx"];
+const SCRIPT_FILE = new RegExp(`\\.(?:${SCRIPT_EXTENSIONS.join("|")})$`);
 /** A config entry for every script file, which leaves only the ignored ones without a config. */
-const EVERY_SCRIPT_FILE = { files: ["**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"] };
+const EVERY_SCRIPT_FILE = { files: [`**/*.{${SCRIPT_EXTENSIONS.join(",")}}`] };
 /** The first version with `loadESLint`; older ones read `.eslintrc` files unless told otherwise. */
 const MINIMAL_ESLINT_VERSION = "8.57.0";
 const SKIPPED_DIRECTORIES = new Set(["node_modules", ".git", ".tea-rags"]);

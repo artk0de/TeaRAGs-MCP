@@ -3,6 +3,7 @@ import { hideBin } from "yargs/helpers";
 
 import { installCliFailHandler } from "./cli-error-output.js";
 import { autoUpdateCommand } from "./commands/auto-update.js";
+import { boundariesCommand } from "./commands/boundaries.js";
 import { callCommand } from "./commands/call.js";
 import { collectionsCommand } from "./commands/collections.js";
 import { doctorCommand } from "./commands/doctor.js";
@@ -42,6 +43,7 @@ export function createCli(argv?: string[]): ReturnType<typeof yargs> {
     .command(collectionsCommand)
     .command(recipesCommand)
     .command(initCommand)
+    .command(boundariesCommand)
     .command(worktreeCommand)
     .command(doctorCommand)
     .command(qdrantCommand)
