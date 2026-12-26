@@ -7,6 +7,13 @@
 
 import type { BoundaryPolicy, BoundaryRuleSet } from "./boundary-policy.js";
 
+/**
+ * Whether a declared layer owns the file. A monorepo adapter leaves out a config
+ * that governs no owned file, so that a stray one does not count; an adapter
+ * without such configs ignores it. Not passed when there is no declaration.
+ */
+export type BoundaryFileOwnership = (relPath: string) => boolean;
+
 export type BoundaryLinterDetection =
   | { state: "absent" }
   | { state: "supported"; configPath: string }
@@ -74,9 +81,9 @@ export type BoundaryLinterVerification =
 export interface BoundaryLinterAdapter {
   readonly id: string;
   /** Runs no project code. */
-  detect: (root: string) => BoundaryLinterDetection;
+  detect: (root: string, ownsFile?: BoundaryFileOwnership) => BoundaryLinterDetection;
   /** The only disk read behind `render`. Runs no project code. */
-  readRenderFacts: (root: string) => BoundaryLinterRenderFacts;
+  readRenderFacts: (root: string, ownsFile?: BoundaryFileOwnership) => BoundaryLinterRenderFacts;
   /**
    * A pure function of its arguments: no disk, clock or environment. Callers
    * detect a stale file by comparing its bytes with this output.

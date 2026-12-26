@@ -12,6 +12,7 @@ import type { BoundaryLinterRegistry } from "../../../adapters/boundary-linters/
 import { writeFileAtomicSync } from "../../../adapters/filesystem/atomic-file-write.js";
 import { ProjectConfigDir } from "../../../adapters/filesystem/project-config-dir.js";
 import type {
+  BoundaryFileOwnership,
   BoundaryLinterAdapter,
   BoundaryLinterFile,
   BoundaryLinterRendering,
@@ -19,6 +20,7 @@ import type {
 } from "../../../contracts/types/boundary-linter.js";
 import type { BoundaryPolicy, BoundaryRuleSet } from "../../../contracts/types/boundary-policy.js";
 import type { BoundaryPermissionUse } from "../../../domains/trajectory/codegraph/symbols/index.js";
+import { compileBoundaryPolicy } from "../../../primitives/boundaries/index.js";
 import { TeaRagsError } from "../../../primitives/errors/index.js";
 import {
   BoundaryDraftExistsError,
@@ -115,7 +117,8 @@ export class BoundaryLinterOps {
     const policy = new ProjectConfigDir(root).readBoundaries();
     if (policy === undefined) return undefined;
 
-    const detected = (await this.loadLinters()).detected(root);
+    const ownsFile = ownershipOf(policy);
+    const detected = (await this.loadLinters()).detected(root, ownsFile);
     // Every path is checked before the first write, so a refusal leaves the tree as it was.
     const renderings = new Map(
       detected
@@ -155,7 +158,7 @@ export class BoundaryLinterOps {
     if (policy === undefined) return undefined;
 
     const checks: BoundaryLinterCheck[] = [];
-    for (const { adapter, detection } of (await this.loadLinters()).detected(root)) {
+    for (const { adapter, detection } of (await this.loadLinters()).detected(root, ownershipOf(policy))) {
       const linterId = adapter.id;
       if (detection.state === "unsupported") checks.push({ linterId, ...detection });
       if (detection.state !== "supported") continue;
@@ -180,7 +183,7 @@ export class BoundaryLinterOps {
    */
   async staleGeneratedFiles(root: string, policy: BoundaryPolicy): Promise<readonly StaleBoundaryLinterFiles[]> {
     return (await this.loadLinters())
-      .detected(root)
+      .detected(root, ownershipOf(policy))
       .filter(({ detection }) => detection.state === "supported")
       .map(({ adapter }) => {
         const relPaths = staleFilesOf(root, renderFor(adapter, root, policy)).map(({ relPath }) => relPath);
@@ -245,7 +248,13 @@ function importableLinterOf(
 }
 
 function renderFor(adapter: BoundaryLinterAdapter, root: string, policy: BoundaryPolicy): BoundaryLinterRendering {
-  return adapter.render(policy, adapter.readRenderFacts(root));
+  return adapter.render(policy, adapter.readRenderFacts(root, ownershipOf(policy)));
+}
+
+/** A file is owned when any rule set, a domain's included, puts it in a layer. */
+function ownershipOf(policy: BoundaryPolicy): BoundaryFileOwnership {
+  const { judge } = compileBoundaryPolicy(policy);
+  return (relPath) => judge({ source: relPath, target: relPath }).kind !== "unassigned";
 }
 
 function staleFilesOf(root: string, { files }: BoundaryLinterRendering): BoundaryLinterFile[] {

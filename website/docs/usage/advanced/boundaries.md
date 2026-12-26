@@ -195,7 +195,9 @@ written for path aliases are only listed.
 self-contained, so ESLint does not need TeaRAGs. A flat config
 (`eslint.config.js`) at the project root is required: `.eslintrc`,
 `package.json#eslintConfig` and a monorepo that has configs only in its packages
-are not supported. Load the file once, last in that config:
+are not supported. A config below the root counts only when a layer owns a
+JavaScript or TypeScript file under its directory; configs in test, fixture and
+example directories never count. Load the file once, last in that config:
 
 ```js
 import boundaries from "./.tea-rags/generated/boundaries.eslint.mjs";

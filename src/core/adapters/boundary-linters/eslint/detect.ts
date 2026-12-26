@@ -1,14 +1,14 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-import type { BoundaryLinterDetection } from "../../../contracts/types/boundary-linter.js";
+import type { BoundaryFileOwnership, BoundaryLinterDetection } from "../../../contracts/types/boundary-linter.js";
 import { findLegacyConfig, findNestedConfigs, FLAT_CONFIG_FILES } from "./config-files.js";
 
 const flatConfigIn = (directory: string): string | undefined =>
   FLAT_CONFIG_FILES.find((fileName) => existsSync(join(directory, fileName)));
 
 /** Nested configs are looked for only when the root has none. */
-export function detectEslintConfig(root: string): BoundaryLinterDetection {
+export function detectEslintConfig(root: string, ownsFile?: BoundaryFileOwnership): BoundaryLinterDetection {
   const flatConfig = flatConfigIn(root);
   if (flatConfig !== undefined) return { state: "supported", configPath: flatConfig };
   const legacyConfig = findLegacyConfig(root);
@@ -19,7 +19,11 @@ export function detectEslintConfig(root: string): BoundaryLinterDetection {
       reason: "the generated rule needs ESLint's flat config (eslint.config.js); this project uses the legacy format",
     };
   }
-  const [nestedConfig] = findNestedConfigs(root, (directory) => flatConfigIn(directory) ?? findLegacyConfig(directory));
+  const [nestedConfig] = findNestedConfigs(
+    root,
+    (directory) => flatConfigIn(directory) ?? findLegacyConfig(directory),
+    ownsFile,
+  );
   if (nestedConfig === undefined) return { state: "absent" };
   return {
     state: "unsupported",
@@ -30,8 +34,8 @@ export function detectEslintConfig(root: string): BoundaryLinterDetection {
 }
 
 /** Every flat config that may have to load the generated rule, root first. */
-export function findEslintFlatConfigs(root: string): string[] {
+export function findEslintFlatConfigs(root: string, ownsFile?: BoundaryFileOwnership): string[] {
   const rootConfig = flatConfigIn(root);
-  const nested = findNestedConfigs(root, flatConfigIn);
+  const nested = findNestedConfigs(root, flatConfigIn, ownsFile);
   return rootConfig === undefined ? nested : [rootConfig, ...nested];
 }

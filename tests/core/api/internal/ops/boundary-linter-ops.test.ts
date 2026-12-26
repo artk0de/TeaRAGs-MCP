@@ -388,3 +388,56 @@ describe("a draft without layers", () => {
     expect(existsSync(join(root, YML))).toBe(false);
   });
 });
+
+describe("BoundaryLinterOps and ESLint configs below the root", () => {
+  const eslintChecks = async (files: Record<string, string>) =>
+    new BoundaryLinterOps().checkLinters(projectWith({ [YML]: DECLARATION, ...files }));
+
+  it.each<[string, Record<string, string>]>([
+    ["a test fixture, even one a layer owns", { "tests/fixtures/app/eslint.config.js": "" }],
+    [
+      "an example, even one a layer owns",
+      { "examples/demo/.eslintrc.json": "{}", "examples/demo/src/billing/a.js": "" },
+    ],
+    ["test data no layer owns", { "testdata/x/package.json": '{ "eslintConfig": {} }', "testdata/x/a.js": "" }],
+    [
+      "a directory whose scripts no layer owns",
+      { "frontend/.eslintrc.json": "{}", "frontend/app.js": "", "src/billing/invoice.py": "" },
+    ],
+    ["a directory with no script at all", { "frontend/eslint.config.js": "" }],
+  ])("answers nothing for a stray config in %s", async (_case, files) => {
+    expect(await eslintChecks(files)).toEqual([]);
+  });
+
+  it.each<[string, string, Record<string, string>]>([
+    [
+      "a directory whose scripts a layer owns, however deep",
+      "frontend/.eslintrc.json",
+      { "frontend/.eslintrc.json": "{}", "frontend/a/b/c/d/e/f/view.tsx": "" },
+    ],
+    [
+      "a monorepo's packages",
+      "packages/web/eslint.config.js",
+      { "packages/web/eslint.config.js": "", "packages/web/src/index.ts": "" },
+    ],
+  ])("says why it cannot serve %s", async (_case, configPath, files) => {
+    const declaration = `version: 1
+layers:
+  web: { paths: ["frontend/**", "packages/web/**"], mayDependOn: [] }
+`;
+    expect(await eslintChecks({ ...files, [YML]: declaration })).toMatchObject([
+      { linterId: "eslint", state: "unsupported", configPath },
+    ]);
+  });
+
+  it("counts a layer that only a domain's own declaration names", async () => {
+    const checks = await eslintChecks({
+      "frontend/.eslintrc.json": "{}",
+      "frontend/src/view.js": "",
+      ".tea-rags/boundaries/frontend.yml":
+        'version: 1\nroot: frontend\nlayers:\n  views: { paths: ["frontend/src/**"], mayDependOn: [] }\n',
+    });
+
+    expect(checks).toMatchObject([{ state: "unsupported", configPath: "frontend/.eslintrc.json" }]);
+  });
+});

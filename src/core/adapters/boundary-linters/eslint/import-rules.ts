@@ -11,7 +11,6 @@ import type { BoundaryLinterImport } from "../../../contracts/types/boundary-lin
 import { detectEslintConfig } from "./detect.js";
 import { directoryOf, draftLayers, isUnder } from "./layer-draft.js";
 import {
-  isScriptFile,
   listProjectFiles,
   loadProjectEslint,
   type ProjectEslint,
@@ -26,6 +25,7 @@ import {
   type ImportVerdict,
   type RestrictedImports,
 } from "./restricted-imports.js";
+import { isScriptFile } from "./script-files.js";
 
 /** Files that share their restrictions. */
 interface RestrictedZone {

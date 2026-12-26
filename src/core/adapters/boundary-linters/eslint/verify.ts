@@ -14,9 +14,10 @@ import type { BoundaryPolicy } from "../../../contracts/types/boundary-policy.js
 import { boundaryGlobPattern } from "../../../primitives/boundaries/index.js";
 import { ProjectEslintConfigError } from "../errors.js";
 import { detectEslintConfig } from "./detect.js";
-import { isScriptFile, listProjectFiles, loadProjectEslint, type ProjectEslint } from "./project-eslint.js";
+import { listProjectFiles, loadProjectEslint, type ProjectEslint } from "./project-eslint.js";
 import { readEslintRenderFacts } from "./render-facts.js";
 import { ESLINT_BOUNDARIES_FILE, renderEslintBoundaries } from "./render.js";
+import { isScriptFile } from "./script-files.js";
 
 const BOUNDARIES_RULE = "tea-rags/boundaries";
 /** A name no config entry singles out; the file does not exist. */

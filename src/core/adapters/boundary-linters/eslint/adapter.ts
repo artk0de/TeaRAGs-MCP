@@ -1,4 +1,5 @@
 import type {
+  BoundaryFileOwnership,
   BoundaryLinterAdapter,
   BoundaryLinterDetection,
   BoundaryLinterImport,
@@ -17,12 +18,12 @@ import { verifyEslintBoundaries } from "./verify.js";
 export class EslintBoundaryLinterAdapter implements BoundaryLinterAdapter {
   readonly id = "eslint";
 
-  detect(root: string): BoundaryLinterDetection {
-    return detectEslintConfig(root);
+  detect(root: string, ownsFile?: BoundaryFileOwnership): BoundaryLinterDetection {
+    return detectEslintConfig(root, ownsFile);
   }
 
-  readRenderFacts(root: string): BoundaryLinterRenderFacts {
-    return readEslintRenderFacts(root);
+  readRenderFacts(root: string, ownsFile?: BoundaryFileOwnership): BoundaryLinterRenderFacts {
+    return readEslintRenderFacts(root, ownsFile);
   }
 
   render(policy: BoundaryPolicy, facts: BoundaryLinterRenderFacts): BoundaryLinterRendering {

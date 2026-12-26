@@ -11,6 +11,7 @@ import { join, relative, sep } from "node:path";
 import type { ESLint } from "eslint";
 
 import { ProjectEslintMissingError, ProjectEslintUnsupportedError } from "../errors.js";
+import { SCRIPT_EXTENSIONS } from "./script-files.js";
 
 /** What this adapter reads of a resolved config; `[severity, ...options]` per rule. */
 export interface ResolvedEslintConfig {
@@ -33,12 +34,6 @@ export interface ProjectEslint {
   findConfigPath: (relPath: string) => Promise<string | undefined>;
 }
 
-/**
- * The files TeaRAGs draws layers from. A project's ESLint may lint others too;
- * which those are, only its config says.
- */
-const SCRIPT_EXTENSIONS = ["js", "jsx", "mjs", "mjsx", "cjs", "cjsx", "ts", "tsx", "mts", "mtsx", "cts", "ctsx"];
-const SCRIPT_FILE = new RegExp(`\\.(?:${SCRIPT_EXTENSIONS.join("|")})$`);
 /** A config entry for every script file, which leaves only the ignored ones without a config. */
 const EVERY_SCRIPT_FILE = { files: [`**/*.{${SCRIPT_EXTENSIONS.join(",")}}`] };
 /** The first version with `loadESLint`; older ones read `.eslintrc` files unless told otherwise. */
@@ -88,10 +83,6 @@ export async function loadProjectEslint(projectRoot: string): Promise<ProjectEsl
       return path === undefined ? undefined : toPosix(relative(root, path));
     },
   };
-}
-
-export function isScriptFile(relPath: string): boolean {
-  return SCRIPT_FILE.test(relPath);
 }
 
 /** The project's files, repo-relative and sorted; nested repositories and worktrees are not its own. */

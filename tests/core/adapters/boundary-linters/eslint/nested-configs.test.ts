@@ -1,3 +1,6 @@
+import { chmodSync } from "node:fs";
+import { join } from "node:path";
+
 import { afterEach, describe, expect, it } from "vitest";
 
 import { detectEslintConfig } from "../../../../../src/core/adapters/boundary-linters/eslint/detect.js";
@@ -83,5 +86,42 @@ describe("the ESLint wiring hint", () => {
     expect(hint).toContain(
       'tools/eslint.config.cjs: module.exports = [/* existing entries */ ...require("../.tea-rags/generated/boundaries.eslint.mjs").default];',
     );
+  });
+});
+
+describe("ESLint configs that govern nothing declared", () => {
+  const ownsPackages = (relPath: string): boolean => relPath.startsWith("packages/");
+
+  it("lists only the nested configs over files a layer owns in the wiring hint", () => {
+    const root = projectRoot({
+      "eslint.config.js": "",
+      "packages/web/eslint.config.js": "",
+      "packages/web/index.ts": "",
+      "tools/eslint.config.js": "",
+      "tools/run.js": "",
+      "packages/web/fixtures/app/eslint.config.js": "",
+      "packages/web/fixtures/app/a.js": "",
+    });
+
+    expect(readEslintRenderFacts(root, ownsPackages).linterConfigPaths).toEqual([
+      "eslint.config.js",
+      "packages/web/eslint.config.js",
+    ]);
+  });
+
+  it("supports a root config whatever the layers own", () => {
+    const root = projectRoot({ "eslint.config.js": "" });
+    expect(detectEslintConfig(root, () => false)).toEqual({ state: "supported", configPath: "eslint.config.js" });
+  });
+
+  it("tolerates a .gitignore that is a directory", () => {
+    const root = projectRoot({ ".gitignore/x": "", "packages/web/eslint.config.js": "" });
+    expect(detectEslintConfig(root)).toMatchObject({ state: "unsupported" });
+  });
+
+  it("tolerates an unreadable .gitignore", () => {
+    const root = projectRoot({ "apps/.gitignore": "web/\n", "apps/web/eslint.config.js": "" });
+    chmodSync(join(root, "apps/.gitignore"), 0o000);
+    expect(detectEslintConfig(root)).toMatchObject({ configPath: "apps/web/eslint.config.js" });
   });
 });

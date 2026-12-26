@@ -15,7 +15,9 @@ adding one does not touch the detector, the policy or the CLI commands.
    contract. The parts that are easy to get wrong: `detect`, `readRenderFacts`
    and `render` run no project code, `render` is a pure function of its
    arguments, and a rule the linter cannot express is named in `inexpressible`,
-   never dropped. Compile layer globs with `boundaryGlobPattern` and
+   never dropped. `detect` and `readRenderFacts` also get `ownsFile`, which says
+   whether a declared layer owns a file: use it if your linter has configs per
+   directory, so that one over no owned file does not count. Compile layer globs with `boundaryGlobPattern` and
    `boundarySlicePattern` from `src/core/primitives/boundaries/`, and treat
    policy text as untrusted when you embed it in generated code.
 2. **Keep the generated files in `.tea-rags/generated/`.** That directory is

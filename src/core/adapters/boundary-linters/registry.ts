@@ -1,4 +1,8 @@
-import type { BoundaryLinterAdapter, BoundaryLinterDetection } from "../../contracts/types/boundary-linter.js";
+import type {
+  BoundaryFileOwnership,
+  BoundaryLinterAdapter,
+  BoundaryLinterDetection,
+} from "../../contracts/types/boundary-linter.js";
 
 export interface DetectedBoundaryLinter {
   adapter: BoundaryLinterAdapter;
@@ -19,9 +23,9 @@ export class BoundaryLinterRegistry {
   }
 
   /** The linters `root` configures. Unsupported ones are kept, so a caller can say why they are not served. */
-  detected(root: string): readonly DetectedBoundaryLinter[] {
+  detected(root: string, ...ownership: [ownsFile?: BoundaryFileOwnership]): readonly DetectedBoundaryLinter[] {
     return [...this.adaptersById.values()]
-      .map((adapter) => ({ adapter, detection: adapter.detect(root) }))
+      .map((adapter) => ({ adapter, detection: adapter.detect(root, ...ownership) }))
       .filter(({ detection }) => detection.state !== "absent");
   }
 

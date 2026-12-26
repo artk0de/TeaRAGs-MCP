@@ -10,11 +10,11 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import type ts from "typescript";
 
-import type { BoundaryLinterRenderFacts } from "../../../contracts/types/boundary-linter.js";
+import type { BoundaryFileOwnership, BoundaryLinterRenderFacts } from "../../../contracts/types/boundary-linter.js";
 import { findEslintFlatConfigs } from "./detect.js";
 
-export function readEslintRenderFacts(root: string): BoundaryLinterRenderFacts {
-  const linterConfigPaths = findEslintFlatConfigs(root);
+export function readEslintRenderFacts(root: string, ownsFile?: BoundaryFileOwnership): BoundaryLinterRenderFacts {
+  const linterConfigPaths = findEslintFlatConfigs(root, ownsFile);
   return {
     pathAliases: readTsConfigPathAliases(root),
     configFiles: [],
