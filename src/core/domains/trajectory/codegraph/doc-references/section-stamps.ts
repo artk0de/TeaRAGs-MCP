@@ -32,6 +32,9 @@
  *     `previousRecipeHashOf` (bd tea-rags-mcp-lfj89: the surface hash before
  *     private members left it) → the current hash: clean under the old recipe
  *     stays clean, an ack survives. Any other carried stamp is kept as is.
+ *   - Section text unchanged, a target added to a declared binding (bd
+ *     tea-rags-mcp-ltqx3.7) → `firstStampOf`: extending a declaration does not
+ *     claim the prose was checked against the new target.
  *   - A target the section no longer cites loses its stamp; a newly cited one
  *     is stamped with its current hash; one with no current hash gets none.
  */
@@ -85,6 +88,8 @@ export interface DocSectionTargets {
   sectionOrdinal: number;
   sectionTextHash: string;
   targetKeys: string[];
+  /** The targets are declared (`DocSection.codeBinding`): each new one is dated by history. */
+  declared?: true;
 }
 
 const sectionId = (headingPath: readonly string[], sectionOrdinal: number): string =>
@@ -127,6 +132,7 @@ export function docSectionTargets(
     const sectionOrdinal = ordinals[at] ?? 0;
     const targetKeys: string[] = [];
     for (const edge of edges) {
+      if (edge.untracked === true) continue;
       if (edge.kind === "env") {
         targetKeys.push(encodeDocTargetKey({ kind: "env", name: edge.mention }));
       } else if (edge.targetSymbolId !== null) {
@@ -153,6 +159,7 @@ export function docSectionTargets(
       sectionOrdinal,
       sectionTextHash: fileContentHash(section.text),
       targetKeys,
+      ...(section.codeBinding === undefined ? {} : { declared: true as const }),
     };
   });
 }
@@ -199,7 +206,8 @@ export function stampDocSections(
       }
       if (stampedHash === undefined) continue;
       const firstStamped =
-        prior === undefined || (carried !== undefined && baselinesCarriedTarget(targetKey, carried, hashOf));
+        prior === undefined ||
+        (carried !== undefined && (section.declared === true || baselinesCarriedTarget(targetKey, carried, hashOf)));
       const firstStamp = firstStamped && firstStampOf ? firstStampOf(section, targetKey, stampedHash) : undefined;
       stamps.push({
         docRelPath,

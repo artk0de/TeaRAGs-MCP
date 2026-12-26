@@ -56,6 +56,7 @@ export {
   type DocSectionReferenceEdge,
   type DocSectionReferences,
 } from "./section-references.js";
+export { isSubtreeMember } from "./declared-references.js";
 export { docSectionOrdinals, docSectionTargets, stampDocSections, type DocSectionTargets } from "./section-stamps.js";
 export { directoryMembershipHash } from "./directory-membership.js";
 export { coveringSymbolsOf, parseLineAnchor, type DocLineRange } from "./line-anchor.js";

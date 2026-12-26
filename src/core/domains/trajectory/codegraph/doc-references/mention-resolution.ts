@@ -42,6 +42,8 @@ export interface RepoFileSet {
   dirsEndingWith?: (suffix: string) => string[];
   /** Files whose basename is `name`; absent = no file-name lookup. */
   filesNamed?: (name: string) => string[];
+  /** Every file at any depth below a directory; absent = no subtree lookup. */
+  filesUnder?: (dir: string) => string[];
 }
 
 /** Every proper tail of ≥2 segments of `path` → `path`, into `byTail`. */
@@ -80,6 +82,7 @@ export function createRepoFileSet(relPaths: Iterable<string>): RepoFileSet {
     filesEndingWith: (t) => byTail.get(t) ?? [],
     dirsEndingWith: (t) => (dirsByTail.get(`${t}/`) ?? []).map((dir) => dir.slice(0, -1)),
     filesNamed: (name) => byName.get(name) ?? [],
+    filesUnder: (dir) => (dirs.has(dir) ? [...files].filter((file) => file.startsWith(`${dir}/`)) : []),
   };
 }
 
@@ -476,6 +479,12 @@ export interface DocReferenceResolver {
    * Heard as an `env` key. Absent → env names are no reference.
    */
   envVerdict?: (name: string) => EnvVariableVerdict;
+  /**
+   * Told of a doc that declares it describes no code (bd
+   * tea-rags-mcp-ltqx3.7). Heard as a `codeFree` key, which is how the
+   * declaration is stored with the doc's rows. Absent → not recorded.
+   */
+  noteCodeFree?: (docRelPath: string) => void;
 }
 
 export interface DocReferenceResolverInput {
@@ -531,7 +540,9 @@ export type DocResolutionKeyKind =
   | "code"
   | "member"
   | "tracked"
-  | "env";
+  | "env"
+  | "tree"
+  | "codeFree";
 
 /** A lookup's key: its kind and argument, NUL-separated. */
 export function docResolutionKey(kind: DocResolutionKeyKind, argument: string): string {
@@ -552,13 +563,14 @@ function heardLookup<T>(
 
 /** `files`, with each lookup heard as its key. */
 function keyedRepoFileSet(files: RepoFileSet, hear: (key: string) => void): RepoFileSet {
-  const { filesEndingWith, dirsEndingWith, filesNamed } = files;
+  const { filesEndingWith, dirsEndingWith, filesNamed, filesUnder } = files;
   return {
     hasFile: heardLookup(hear, "file", files.hasFile),
     hasDir: heardLookup(hear, "dir", files.hasDir),
     ...(filesEndingWith ? { filesEndingWith: heardLookup(hear, "tail", filesEndingWith) } : {}),
     ...(dirsEndingWith ? { dirsEndingWith: heardLookup(hear, "dirTail", dirsEndingWith) } : {}),
     ...(filesNamed ? { filesNamed: heardLookup(hear, "name", filesNamed) } : {}),
+    ...(filesUnder ? { filesUnder: heardLookup(hear, "tree", filesUnder) } : {}),
   };
 }
 
@@ -612,6 +624,7 @@ export function createDocReferenceResolver(input: DocReferenceResolverInput): Do
     files: hear ? keyedRepoFileSet(files, hear) : files,
     symbols: new SymbolMentionIndex(symbols, hear),
     hasCodeUnder: hear ? heardLookup(hear, "code", hasCodeUnder) : hasCodeUnder,
+    ...(hear ? { noteCodeFree: heardLookup(hear, "codeFree", () => undefined) } : {}),
     ...(input.pathExists ? { pathExists: input.pathExists } : {}),
     ...(input.everTracked
       ? { everTracked: hear ? heardLookup(hear, "tracked", input.everTracked) : input.everTracked }

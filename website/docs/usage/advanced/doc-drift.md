@@ -155,6 +155,55 @@ link to a file with a line anchor (`#L10-L20`, `#L10`) stamps a **lines target**
 (`kind: "lines"`, with `startLine` and `endLine`), hashed over the innermost
 definitions covering those lines, or over the whole file when none covers them.
 
+### Declaring the code a page describes
+
+Reader-facing docs usually explain behaviour without naming symbols, so there is
+nothing to infer a target from. Declare it in the page's frontmatter instead.
+Readers never see it:
+
+```yaml
+---
+title: "Refunds"
+covers:
+  - app/services/refunds/**
+sections:
+  "Retry policy":
+    - RefundRetryPolicy
+  "limits":
+    - config/limits.rb
+---
+```
+
+`covers` binds the whole page. `sections` binds the text under one heading, its
+subsections included; the key is the heading's text or its explicit `{#id}`.
+Each takes a list or a single string.
+
+| Entry | Dirty when |
+| ----- | ---------- |
+| `app/services/refunds/` | A file, type or subdirectory appears or disappears directly in the directory |
+| `app/services/refunds/**` | Any file below changes, appears or disappears |
+| `config/limits.rb` | The file changes |
+| `config/limits.rb#L10-L20` | The definitions now covering those lines change |
+| `Refund`, `Refund#issue` | The type's member surface, or the method's body, changes |
+| `lib/a.rb#Refund#issue` | The same, for a symbol id that several files define |
+
+A declaration **replaces** the targets inferred from the text it covers. That
+text is still checked for broken references, and `get_callers` still lists it as
+citing what it names.
+
+- Paths start at the project root, and paths and symbol ids are exact. An entry
+  that matches nothing, an ambiguous symbol id, another kind of glob or an
+  unknown heading is reported as `broken`.
+- Line ranges follow the current code: an insertion above the range moves it to
+  other definitions. Prefer a symbol.
+- `covers: []` says the page describes no code and takes it off the `unlinked`
+  list.
+- The rows appear in `review_docs` under the heading path `["@covers"]` or
+  `["@covers", "<section key>"]`. Clear them like any other: edit the text, or
+  acknowledge the row. For `covers`, any edit of the page body counts.
+- A new entry is dated by git history, so code that changed after the prose was
+  written is dirty right after the first index run.
+
 ### `review_docs`
 
 Lists stored doc drift from the codegraph, one page per kind:
@@ -163,7 +212,7 @@ Lists stored doc drift from the codegraph, one page per kind:
 | ---------- | ----------------------------------------------------------------- |
 | `dirty`    | A section whose cited code changed since it was written or acknowledged. Each row names the changed targets and the section's lines |
 | `broken`   | Stored references that resolve to nothing, grouped by doc          |
-| `unlinked` | Docs with no edge to any code                                      |
+| `unlinked` | Docs with no edge to any code, except pages declaring `covers: []` |
 | `undocumentedEnv` | [Env variables](#env-variables) the code reads and no doc or env sample names |
 
 | Parameter        | Effect                                                                     |

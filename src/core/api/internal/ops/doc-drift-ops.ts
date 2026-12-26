@@ -39,6 +39,7 @@ import {
   diffDocTargetSnapshots,
   DOC_ARCHIVE_GLOBS,
   encodeDocTargetKey,
+  isSubtreeMember,
   readUndocumentedEnvVariables,
   treeDocTargetHashesWithSnapshots,
   type DocDriftPathTarget,
@@ -182,8 +183,11 @@ export class DocDriftQuery {
         }
       }
       if (kinds.has("unlinked")) {
-        const page = await graphDb.listUnlinkedDocs(filter);
-        answer.unlinked = pageOf(page.rows, page.total, filter);
+        const stored = await graphDb.listUnlinkedDocs({ ...filter, limit: UNBOUNDED, offset: 0 });
+        // bd tea-rags-mcp-ltqx3.7: a page declaring `covers: []` describes no code, so nothing is missing.
+        const codeFree = new Set((await graphDb.storedDocResolutionKeys("codeFree")).map((key) => key.docRelPath));
+        const rows = stored.rows.filter((row) => !codeFree.has(row.docRelPath));
+        answer.unlinked = pageOf(rows.slice(filter.offset, filter.offset + filter.limit), rows.length, filter);
       }
       if (kinds.has("undocumentedEnv")) {
         answer.undocumentedEnv = undocumentedEnvPageOf(await readUndocumentedEnvVariables(graphDb), filter);
@@ -696,6 +700,7 @@ async function treeBrokenGroups(
   const edges = await graphDb.docReferenceEdgesOf({ docRelPaths, limit: UNBOUNDED });
   const byDoc = new Map(stored.map((group) => [group.docRelPath, [...group.references]]));
   for (const edge of edges.rows) {
+    if (isSubtreeMember(edge.mention, edge.targetRelPath)) continue;
     if (!edgeTargetKeys(edge).some((key) => gone.has(key))) continue;
     const references = byDoc.get(edge.docRelPath) ?? [];
     references.push({

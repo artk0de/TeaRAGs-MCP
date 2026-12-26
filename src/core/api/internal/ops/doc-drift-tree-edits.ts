@@ -24,7 +24,7 @@
  */
 import type { CollectionGraphHandle } from "../../../adapters/duckdb/pool.js";
 import type { DocBrokenReferenceGroup, DocSectionTargetStamp } from "../../../contracts/types/codegraph-storage.js";
-import type { DocSectionSplitter } from "../../../contracts/types/doc-section-splitter.js";
+import type { DocSection, DocSectionSplitter } from "../../../contracts/types/doc-section-splitter.js";
 import { docSectionTargets } from "../../../domains/trajectory/codegraph/doc-references/index.js";
 import { fileContentHash } from "../../../primitives/ids/index.js";
 
@@ -59,6 +59,12 @@ type TreeDocState =
 export interface TreeEditedDocRows<Row> {
   rows: Row[];
   pendingEdited: number;
+}
+
+/** Where a section's broken mentions stand: its text, or for a declared binding the declaration. */
+function mentionTextOf(section: DocSection | undefined): string {
+  const binding = section?.codeBinding;
+  return binding === undefined ? (section?.text ?? "") : [...binding.targets, ...binding.invalid].join("\n");
 }
 
 export class TreeEditedDocSections {
@@ -144,7 +150,7 @@ export class TreeEditedDocSections {
       split.map((section) => ({ section, edges: [] })),
       () => false,
     );
-    const sections = targets.map((target, at) => ({ ...target, text: split[at]?.text ?? "" }));
+    const sections = targets.map((target, at) => ({ ...target, text: mentionTextOf(split[at]) }));
     const stamps = await this.graphDb.storedDocSectionStamps([docRelPath]);
     const indexedTextHashes = new Map(stamps.map((stamp) => [sectionKeyOf(stamp), stamp.sectionTextHash]));
     return { kind: "edited", sections, indexedTextHashes };

@@ -9,6 +9,10 @@
  * document under the chunker's size floor is one whole-document section
  * (bd tea-rags-mcp-ac9l0).
  *
+ * A page that declares the code it describes gets one more section per
+ * declaration, and its own sections say what of their text stays tracked
+ * (`doc-code-bindings.ts`, bd tea-rags-mcp-ltqx3.7).
+ *
  * Lives in `api/` because the composition root may not reach the ingest
  * chunker or the trajectory's extraction directly (domain-boundaries).
  */
@@ -16,6 +20,7 @@
 import type { DocSection, DocSectionSplitter } from "../../../contracts/types/doc-section-splitter.js";
 import { MarkdownChunker } from "../../../domains/ingest/pipeline/chunker/markdown-chunker.js";
 import { stripBreadcrumb } from "../../../domains/trajectory/codegraph/doc-references/index.js";
+import { readDocCodeBindings, type PlacedDocCodeBinding } from "./doc-code-bindings.js";
 
 /** The name `MarkdownChunker#buildCodeBlockChunks` gives a fenced block: `Code: <lang>` or `Code block`. */
 type MarkdownChunk = Awaited<ReturnType<MarkdownChunker["chunk"]>>[number];
@@ -35,8 +40,11 @@ export class MarkdownDocSectionSplitter implements DocSectionSplitter {
   async split(relPath: string, content: string): Promise<DocSection[]> {
     const chunks = await this.chunker.chunk(content, relPath, "markdown");
     const lines = content.split("\n");
-    if (chunks.length === 0) return withFencedText(wholeDocumentSection(relPath, content), lines);
     const fencedLines = fencedLineNumbers(lines);
+    const bindings = readDocCodeBindings(lines, fencedLines);
+    if (chunks.length === 0) {
+      return withCodeBindings(relPath, withFencedText(wholeDocumentSection(relPath, content), lines), lines, bindings);
+    }
     const sections = chunks
       .filter((chunk) => chunk.metadata.language === "markdown" && !isCodeBlockChunk(chunk, fencedLines))
       .map((chunk) => ({
@@ -46,7 +54,7 @@ export class MarkdownDocSectionSplitter implements DocSectionSplitter {
         endLine: chunk.endLine,
         text: stripBreadcrumb(chunk.content),
       }));
-    return withFencedText(sections, lines);
+    return withCodeBindings(relPath, withFencedText(sections, lines), lines, bindings);
   }
 }
 
@@ -82,6 +90,34 @@ function withFencedText(sections: DocSection[], lines: readonly string[]): DocSe
     const block = fenced.get(section);
     return block === undefined ? section : { ...section, fencedText: block.join("\n") };
   });
+}
+
+/** The document's sections, told what of them stays tracked by its text, then one section per binding. */
+function withCodeBindings(
+  relPath: string,
+  sections: DocSection[],
+  lines: readonly string[],
+  bindings: readonly PlacedDocCodeBinding[],
+): DocSection[] {
+  const replacing = bindings.filter((placed) => placed.replacesMentions);
+  const isBound = (line: number): boolean =>
+    replacing.some(({ startLine, endLine }) => line >= startLine && line <= endLine);
+  const tracked = sections.map((section) => {
+    const own = lines.slice(section.startLine - 1, section.endLine);
+    const unbound = own.filter((_line, at) => !isBound(section.startLine + at));
+    return unbound.length === own.length ? section : { ...section, trackedText: unbound.join("\n").trim() };
+  });
+  return [
+    ...tracked,
+    ...bindings.map(({ headingPath, startLine, endLine, binding }) => ({
+      relPath,
+      headingPath,
+      startLine,
+      endLine,
+      text: lines.slice(startLine - 1, endLine).join("\n"),
+      codeBinding: binding,
+    })),
+  ];
 }
 
 /** 1-based lines strictly between a fence opener and its closer. */

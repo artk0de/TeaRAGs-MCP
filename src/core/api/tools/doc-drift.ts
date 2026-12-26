@@ -80,7 +80,7 @@ export function registerDocDriftTools(server: McpServer, deps: { app: App; regis
       title: "Review Docs",
       description:
         "Doc drift audit from the codegraph: dirty doc sections (cited code changed since written or " +
-        "acknowledged), stored broken references, docs linking no code, undocumented env variables. Per kind {rows,total,truncated}; truncated → next page at its nextOffset.",
+        "acknowledged), stored broken references, docs linking no code, undocumented env variables. headingPath starting @covers = code declared in doc frontmatter (covers / sections). Per kind {rows,total,truncated}; truncated → next page at its nextOffset.",
       inputSchema: ReviewDocsInputSchema,
       annotations: { readOnlyHint: true, idempotentHint: true },
       responseRows: REVIEW_DOCS_ROWS,

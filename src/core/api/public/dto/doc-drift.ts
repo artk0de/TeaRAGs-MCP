@@ -5,7 +5,7 @@
  * - `dirty` — doc sections whose cited code changed since the section was
  *   last written or acknowledged, one row per section;
  * - `broken` — stored broken references, grouped by doc;
- * - `unlinked` — docs with no edge to code;
+ * - `unlinked` — docs with no edge to code, those declaring `covers: []` left out;
  * - `undocumentedEnv` — env variables the code reads and no live doc or env
  *   sample names (bd tea-rags-mcp-rgogz), one row per variable.
  *

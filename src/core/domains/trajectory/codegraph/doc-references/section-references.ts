@@ -11,6 +11,7 @@ import type {
 } from "../../../../contracts/types/codegraph-storage.js";
 import type { DocSection } from "../../../../contracts/types/doc-section-splitter.js";
 import { acceptDocReference } from "./acceptance.js";
+import { resolveDeclaredReference } from "./declared-references.js";
 import { extractEnvVariableMentions, isChangelogDoc } from "./env-variable-mentions.js";
 import { parseLineAnchor, type DocLineRange } from "./line-anchor.js";
 import { mentionedMember } from "./member-declaration.js";
@@ -52,8 +53,11 @@ import { isBrokenPathMention } from "./path-mention.js";
  * 15 (bd tea-rags-mcp-rgogz): an env variable name is a reference, so every
  * doc re-extracts once to gain its `env` edges and broken rows. A section's
  * other stamps and acks carry over; its new env keys stamp current.
+ * 16 (bd tea-rags-mcp-ltqx3.7): a doc's frontmatter may declare the code it
+ * describes, so every doc re-extracts once to pick up a declaration it already
+ * carries. A doc without one keeps its rows, stamps and acks.
  */
-export const DOC_REFERENCE_REVISION = 15;
+export const DOC_REFERENCE_REVISION = 16;
 
 /** The first revision whose docs carry `env` edges; below it a missing edge says nothing about a name. */
 export const ENV_REFERENCE_REVISION = 15;
@@ -127,6 +131,8 @@ function narrowOwnerByMember(
 export interface DocSectionReferenceEdge extends DocReferenceEdgeRow {
   targetKind?: "dir";
   lineRange?: DocLineRange;
+  /** Found in text a declared binding stands for (`DocSection.trackedText`): stored as a citation, never stamped. */
+  untracked?: true;
 }
 
 export interface DocSectionReferences {
@@ -181,12 +187,32 @@ export function extractSectionReferences(section: DocSection, resolver: DocRefer
   const broken = new Map<string, DocBrokenReferenceRow>();
   const addEdge = (row: Omit<DocSectionReferenceEdge, keyof ReturnType<typeof location>>): void => {
     const key = `${row.kind}\u0000${row.targetSymbolId ?? row.targetRelPath}\u0000${row.mention}`;
-    if (!edges.has(key)) edges.set(key, { ...location(), ...row });
+    if (edges.has(key)) return;
+    const untracked = section.trackedText !== undefined && !section.trackedText.includes(row.mention);
+    edges.set(key, { ...location(), ...row, ...(untracked ? { untracked: true as const } : {}) });
   };
   const addBroken = (kind: DocReferenceKind, mention: string): void => {
     const key = `${kind}\u0000${mention}`;
     if (!broken.has(key)) broken.set(key, { ...location(), kind, mention });
   };
+  if (section.codeBinding !== undefined) {
+    const { targets, invalid } = section.codeBinding;
+    if (targets.length === 0 && invalid.length === 0) resolver.noteCodeFree?.(docRelPath);
+    for (const mention of invalid) addBroken("link", mention);
+    for (const mention of targets) {
+      const references = resolveDeclaredReference(mention, resolver);
+      if (references === undefined) addBroken("link", mention);
+      for (const reference of references ?? []) {
+        addEdge({
+          kind: reference.targetSymbolId === null ? "link" : "symbol",
+          mention,
+          resolution: "exact",
+          ...reference,
+        });
+      }
+    }
+    return { edges: [...edges.values()], broken: [...broken.values()] };
+  }
   const { pathExists } = resolver;
   const existsOnDisk = (target: string): boolean =>
     pathExists !== undefined && linkTargetExists(docRelPath, target, pathExists);

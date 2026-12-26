@@ -544,6 +544,17 @@
   `cg_doc*\*`tables carry no secondary index (per-file delete+insert churn drifted a non-unique ART index, bd tea-rags-mcp-m7png); DBs migrated before 070 was edited carried four such indexes until`074-cg-drop-legacy-doc-indexes`
   dropped them, because an applied migration is never edited — only a new ledger
   migration changes an existing DB (bd tea-rags-mcp-4o7k9).
+- **A declared code binding is one more section, and every doc consumer gets it
+  from the splitter** (bd tea-rags-mcp-ltqx3.7). `covers` / `sections`
+  frontmatter becomes `DocSection`s with `codeBinding`, headed `@covers`; the
+  prose they stand for carries `trackedText`, and an edge found outside it is
+  `untracked`: stored as a citation, never stamped. That flag is in memory only,
+  so a reader of `cg_doc_edges` cannot tell such an edge from a drift target;
+  the stamps can. `dir/**` expands at extraction into existing `directory` and
+  `file` keys. A new key of a declared section always goes to the historical
+  baseline, else extending a declaration would claim an unread check. A page
+  declaring `covers: []` is a `codeFree` resolution key, not a column, and
+  `review_docs` subtracts those docs from `unlinked`.
 - **An env variable is a doc target with no location** (bd tea-rags-mcp-rgogz).
   Its resolution key is `env` + NUL + name, answered by `EnvVariableInventory`'s
   verdict. Reads and tracked text are outside the symbol fingerprint, so
@@ -591,16 +602,16 @@
   (bd tea-rags-mcp-lfj89), so a member-body edit keeps the section clean and a
   signature, member-set, field or property change dirties it. A line-anchored
   link is cited by a `lines` key, hashed over the innermost definitions covering
-  the range (`coveringSymbolsOf`), else the whole file. Two exceptions take an
-  unchanged section's key with no stored stamp. A directory key (bd
-  tea-rags-mcp-bwilt) is always baselined, dated by the newest file added to or
-  deleted from the directory. A surface or lines key is decided by
-  `stampDocSections` from the section's stamp of the key it replaced — the
-  symbol key of the same definition, the file key of the same file — three ways:
-  that stamp equals the replaced key's current hash → stamped current, the ack
-  survives; it differs or is a sentinel → baselined; there is none → baselined.
-  The section's other stamps and acks carry over, so a new key kind needs a
-  revision bump and no second table wipe.
+  the range (`coveringSymbolsOf`), else the whole file. Three exceptions take an
+  unchanged section's key with no stored stamp. A declared section's key is
+  always baselined. A directory key (bd tea-rags-mcp-bwilt) is always baselined,
+  dated by the newest file added to or deleted from the directory. A surface or
+  lines key is decided by `stampDocSections` from the section's stamp of the key
+  it replaced — the symbol key of the same definition, the file key of the same
+  file — three ways: that stamp equals the replaced key's current hash → stamped
+  current, the ack survives; it differs or is a sentinel → baselined; there is
+  none → baselined. The section's other stamps and acks carry over, so a new key
+  kind needs a revision bump and no second table wipe.
 
   A directory key's hash is a membership hash over the whole file map, so
   `DocTargetHashes#refreshDirectories` recomputes it only when the map is

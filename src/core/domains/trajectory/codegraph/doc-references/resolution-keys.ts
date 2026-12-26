@@ -81,6 +81,11 @@ function answerOf(resolver: DocReferenceResolver, kind: DocResolutionKeyKind, ar
     }
     case "env":
       return envAnswer(resolver.envVerdict?.(argument));
+    case "tree":
+      return files.filesUnder?.(argument) ?? [];
+    case "codeFree":
+      // The doc's own declaration: only its text moves it.
+      return ["1"];
   }
 }
 
@@ -96,6 +101,8 @@ const KINDS = new Set<string>([
   "member",
   "tracked",
   "env",
+  "tree",
+  "codeFree",
 ]);
 
 /**
