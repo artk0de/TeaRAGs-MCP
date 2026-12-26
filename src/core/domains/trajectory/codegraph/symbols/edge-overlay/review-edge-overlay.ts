@@ -36,12 +36,6 @@ export interface ReviewFileEdgeRead {
   edges: readonly ReviewFileEdge[];
   /** Targets no runtime import reaches; absent when there are none. The overlay marks their edges `typeOnly`. */
   typeOnlyTargets?: readonly string[];
-  /**
-   * Edges into files the change moved away, at their old paths: the tree holds
-   * no such file, so they are not in `edges`. Read only on request
-   * (`ReviewEdgeReadContext.renamedAwayFiles`); absent when there are none.
-   */
-  renamedAwayEdges?: readonly ReviewFileEdge[];
   skip?: { reason: ReviewEdgeSkipReason; detail?: string };
 }
 

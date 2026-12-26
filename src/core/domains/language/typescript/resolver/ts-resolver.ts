@@ -526,10 +526,11 @@ export class TSCallResolver implements CallResolver {
    * in-project file, and the only edge the old loop could have produced for it
    * came from a member-name coincidence.
    */
-  resolveFileEdges(extraction: FileExtraction, _ctx: CallContext): GraphEdges["fileEdges"] {
+  resolveFileEdges(extraction: FileExtraction, ctx: CallContext): GraphEdges["fileEdges"] {
     const fileEdges: GraphEdges["fileEdges"] = [];
+    const fileExists = ctx.projectFileExists ?? this.fileExists;
     for (const imp of extraction.imports) {
-      const targetRelPath = mapImportToFile(imp.importText, extraction.relPath, this.tsOptions, this.fileExists);
+      const targetRelPath = mapImportToFile(imp.importText, extraction.relPath, this.tsOptions, fileExists);
       if (targetRelPath) fileEdges.push(importFileEdge(targetRelPath, imp));
     }
     return fileEdges;

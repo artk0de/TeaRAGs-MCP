@@ -13,7 +13,6 @@
 
 import type { GitFileMaintenanceSignals } from "../../../../contracts/types/architecture-report.js";
 import type { EnvVariableReadFact } from "../../../../contracts/types/codegraph-extraction.js";
-import type { ReviewFileEdge } from "../../../../contracts/types/codegraph-storage.js";
 import type { GraphDbClient, RelPath, TemporalCochangeGraph } from "../../../../contracts/types/codegraph.js";
 import type { CollectionScope } from "../../../../contracts/types/collection-route.js";
 import type { DocHistory } from "../../../../contracts/types/doc-history.js";
@@ -261,11 +260,12 @@ export interface ReviewChangeEdges {
    */
   baseOverlay?: ReviewEdgeOverlay;
   /**
-   * Merge-base edges into files the change moved, at their old paths, where the
-   * tree holds no file to confirm them (bd tea-rags-mcp-r8hme.55.11). `baseOverlay`
-   * leaves them out; absent when there are none.
+   * The same files' edges resolved against the merge-base's own file set, in
+   * base paths (bd tea-rags-mcp-r8hme.55.11). Read on call: only a review that
+   * judges declared boundaries pays for it. A source it does not mask could not
+   * be read there; absent when the diff base could not be read.
    */
-  baseEdgesIntoRenamedFiles?: readonly ReviewFileEdge[];
+  readEdgesAtBase?: () => Promise<ReviewEdgeOverlay>;
   /** The env variable reads of the files both walks covered (bd tea-rags-mcp-rgogz). */
   envVariableReads?: ReviewEnvVariableReads;
 }

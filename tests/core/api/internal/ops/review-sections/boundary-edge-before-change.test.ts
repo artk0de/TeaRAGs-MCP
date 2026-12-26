@@ -66,7 +66,8 @@ async function readChange(change: {
     },
     extraction,
   );
-  return { edges, before: boundaryEdgeBeforeChange({ ...edges, indexedEdges: [], renamedFrom }) };
+  const edgesAtBase = await edges.readEdgesAtBase?.();
+  return { edges, before: boundaryEdgeBeforeChange({ edgesAtBase, indexedEdges: [], renamedFrom }) };
 }
 
 const TARGET = "export const b = 1;\nexport type B = number;\n";
@@ -152,17 +153,7 @@ describe("boundaryEdgeBeforeChange", () => {
       const indexedEdges = [indexed({ typeOnly: true })];
 
       expect(boundaryEdgeBeforeChange({ indexedEdges })(pair)).toEqual({ ...pair, typeOnly: true });
-      expect(boundaryEdgeBeforeChange({ indexedEdges, baseOverlay: readBase })(pair)).toBeUndefined();
-    });
-
-    it("answers for a moved target the base text could not be resolved to", () => {
-      const before = boundaryEdgeBeforeChange({
-        indexedEdges: [indexed({})],
-        baseOverlay: readBase,
-        renamedFrom: new Map([["src/new/b.ts", "src/b.ts"]]),
-      });
-
-      expect(before({ source: "src/a.ts", target: "src/new/b.ts" })).toEqual({ ...pair, typeOnly: false });
+      expect(boundaryEdgeBeforeChange({ indexedEdges, edgesAtBase: readBase })(pair)).toBeUndefined();
     });
 
     it.each([
@@ -174,7 +165,7 @@ describe("boundaryEdgeBeforeChange", () => {
   });
 
   it("does not count a base edge no import named", () => {
-    const baseOverlay = new ReviewEdgeOverlay([
+    const edgesAtBase = new ReviewEdgeOverlay([
       {
         relPath: "src/a.ts",
         edges: [{ sourceRelPath: "src/a.ts", targetRelPath: "src/b.ts", withoutImportText: true }],
@@ -182,7 +173,7 @@ describe("boundaryEdgeBeforeChange", () => {
     ]);
 
     expect(
-      boundaryEdgeBeforeChange({ indexedEdges: [], baseOverlay })({ source: "src/a.ts", target: "src/b.ts" }),
+      boundaryEdgeBeforeChange({ indexedEdges: [], edgesAtBase })({ source: "src/a.ts", target: "src/b.ts" }),
     ).toBeUndefined();
   });
 });

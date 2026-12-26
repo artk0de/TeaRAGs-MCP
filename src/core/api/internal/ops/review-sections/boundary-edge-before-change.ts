@@ -8,24 +8,23 @@
 import type { BoundaryEdge } from "../../../../contracts/types/boundary-policy.js";
 import type { ReviewFileEdge } from "../../../../contracts/types/codegraph-storage.js";
 import type { FileDependencyEdge } from "../../../../contracts/types/codegraph.js";
-import { hasImportEvidence } from "../../../../domains/trajectory/codegraph/symbols/index.js";
+import { hasImportEvidence, type ReviewEdgeOverlay } from "../../../../domains/trajectory/codegraph/symbols/index.js";
 import type { DiffDetectorBoundaryReading } from "../diff-detector-run.js";
-import type { ReviewChangeEdges } from "./review-section-provider.js";
 
-interface EdgesBeforeChange extends Pick<ReviewChangeEdges, "baseOverlay" | "baseEdgesIntoRenamedFiles"> {
+interface EdgesBeforeChange {
+  /** `ReviewChangeEdges.readEdgesAtBase`'s answer: sources and targets at their base paths. */
+  edgesAtBase?: ReviewEdgeOverlay;
   indexedEdges: readonly FileDependencyEdge[];
-  /** New path → old path of the files the change moved. */
+  /** New path → old path of every file the change moved, whichever collection owns it. */
   renamedFrom?: ReadonlyMap<string, string>;
 }
 
 /**
- * The merge-base decides whenever its text of the source was read. The index
- * answers for a source it was not read for, and for a moved target: base text
- * names the target's old path, which a resolver probing the tree may miss.
+ * The merge-base alone decides for a source whose base text was read; the index
+ * answers for any other.
  */
 export function boundaryEdgeBeforeChange({
-  baseOverlay,
-  baseEdgesIntoRenamedFiles = [],
+  edgesAtBase,
   indexedEdges,
   renamedFrom,
 }: EdgesBeforeChange): DiffDetectorBoundaryReading["edgeBeforeChange"] {
@@ -35,9 +34,10 @@ export function boundaryEdgeBeforeChange({
     const target = oldPathOf(edge.target);
     const isSamePair = (candidate: ReviewFileEdge | FileDependencyEdge): boolean =>
       candidate.sourceRelPath === source && candidate.targetRelPath === target;
-    const atBase = baseOverlay?.edgesFrom(source).find(isSamePair) ?? baseEdgesIntoRenamedFiles.find(isSamePair);
-    if (atBase !== undefined) return atBase.withoutImportText ? undefined : toBoundaryEdge(atBase);
-    if (baseOverlay?.masked.has(source) && target === edge.target) return undefined;
+    if (edgesAtBase?.masked.has(source)) {
+      const atBase = edgesAtBase.edgesFrom(source).find(isSamePair);
+      return atBase === undefined || atBase.withoutImportText ? undefined : toBoundaryEdge(atBase);
+    }
     const indexed = indexedEdges.find(isSamePair);
     return indexed !== undefined && hasImportEvidence(indexed) ? toBoundaryEdge(indexed) : undefined;
   };
