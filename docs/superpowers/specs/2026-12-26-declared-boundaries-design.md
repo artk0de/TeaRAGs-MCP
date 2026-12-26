@@ -147,7 +147,8 @@ It knows paths and edges, and nothing about languages.
   judged. Swift gets no findings in this work; the follow-up is
   `tea-rags-mcp-3zojm`.
 - The report states the languages judged. A language with incomplete import
-  resolution makes the result a lower bound, and the summary says so.
+  resolution makes the result a lower bound. The summary carries no such mark
+  (not built); the boundaries page says that every result is a lower bound.
 
 ## Output
 
@@ -293,7 +294,9 @@ loaded from the project root, never from TeaRAGs' own dependencies.
 - A project without `boundaries.yml` gets the same report as today.
 
 Live validation and any reindex stay owner-gated. The design adds no payload
-field and no walker change, so it needs neither a reindex nor a recompute.
+field. It did need a walker change: Go file edges are new, so a Go project
+indexed earlier needs `--force-enrichments codegraph --languages go`, which also
+moves its file-level graph signals.
 
 ## Left to the builder
 
