@@ -1,0 +1,372 @@
+{
+ "reportId": "<id>",
+ "rootCauses": [
+  {
+   "detector": "stableDependencies",
+   "targetComponent": "lib",
+   "targetInstability": 0.7142857142857143,
+   "violationCount": 1,
+   "maxInstabilityDelta": 0.4920634920634921,
+   "sources": [
+    "core"
+   ],
+   "cycleWithDependents": true
+  }
+ ],
+ "summary": {
+  "nonProduction": {
+   "excludedFileCount": 0,
+   "excludedEdgeCount": 0,
+   "reason": "non-production path: scripts, spikes, benchmarks, examples or fixtures - tooling, not architecture"
+  },
+  "testSupport": {
+   "excludedFileCount": 0,
+   "excludedEdgeCount": 0,
+   "testOnlyDependencyCount": 0,
+   "developmentRootCount": 0,
+   "reason": "test support: imported only by test files or by other test support, and named after a test importing it, importing a test-only dependency (one tests import and no production file does, or one the manifests declare for development only), importing other test support, or sitting in a directory that holds a test and nothing but tests and test support; also a file nothing imports that imports a dependency the manifests declare for development only (a story, a bundler config), or a file of a directory such a file or what only it reaches names by a path literal after its own name (a separate build's tree), with what only it reaches"
+  },
+  "impactTiers": {
+   "built": false,
+   "reason": "noCochangeHistory",
+   "notApplicable": {
+    "detectors": [
+     "mainSequence",
+     "hubLikeDependency",
+     "silentCoupling",
+     "shotgunSurgery",
+     "layering.compositionCycle",
+     "layering.island"
+    ],
+    "reason": "component-level or history-only finding: no carrying import edge to test for co-change"
+   }
+  },
+  "stableDependencies": {
+   "tolerance": 0.2,
+   "minConnectionCount": 5,
+   "edgeCount": 14,
+   "componentCount": 4,
+   "moduleComponentCount": 0,
+   "directoryComponentCount": 4,
+   "componentEdgeCount": 4,
+   "judgedEdgeCount": 4,
+   "violationCount": 1,
+   "rootCauseCount": 1,
+   "excluded": {
+    "selfEdges": 0,
+    "unwalkedEndpoints": 0,
+    "intraComponent": 0,
+    "facadeAggregations": 0,
+    "containment": 0,
+    "lowConnectionCount": 0,
+    "reexportShimEdges": 0
+   },
+   "exclusionReasons": {
+    "facadeAggregations": "facade aggregation: a module facade re-exporting a descendant module's facade",
+    "containment": "containment: a component depending on a component nested inside its directory - composition, not a peer dependency",
+    "reexportShims": "re-export shim: a component whose every file only re-exports other modules has no volatility of its own - edges into it are judged against the components it re-exports, its own edges are not judged"
+   },
+   "compositionTableCut": {
+    "thresholdMethod": "none",
+    "median": 1,
+    "population": 1,
+    "fileCount": 0
+   }
+  },
+  "leakingAbstraction": {
+   "adoptionThreshold": 0.5,
+   "adoptionThresholdMethod": "majority",
+   "minExternalImporters": 3,
+   "edgeCount": 14,
+   "judgedEdgeCount": 0,
+   "violationCount": 0,
+   "rootCauseCount": 0,
+   "violationsByKind": {
+    "bypass": 0,
+    "internalReach": 0,
+    "conventionPrivacy": 0
+   },
+   "conventionPrivacy": {
+    "candidateEdgeCount": 0,
+    "violationsByRule": {
+     "pythonUnderscore": 0,
+     "rubySendPrivate": 0
+    }
+   },
+   "moduleCount": 0,
+   "activeModuleCount": 0,
+   "excludedModules": {
+    "facadeNotAdopted": 0,
+    "tooFewImporters": 0,
+    "languageEnforced": 0,
+    "intraParentConsumers": 0,
+    "deFactoSurfaceEdges": 0,
+    "nestedEntryEdges": 0
+   },
+   "deFactoSurfaces": [],
+   "exclusionReasons": {
+    "facade-not-adopted": "facade not adopted: adoption below the codebase's adaptive threshold, or at most half the importers use the entry file",
+    "too-few-importers": "too few importers: fewer than 3 external importers, adoption is not trusted",
+    "language-enforced": "language-enforced: the compiler enforces the package boundary (Go)"
+   },
+   "activeModules": [],
+   "notAdoptedModules": []
+  },
+  "silentCoupling": {
+   "built": false,
+   "pairCount": 0,
+   "candidateCount": 0,
+   "strongCount": 0,
+   "strongLinkedCount": 0,
+   "violationCount": 0,
+   "groupedFindingCount": 0,
+   "rootCauseCount": 0,
+   "strengthThreshold": 0.5,
+   "strengthThresholdMethod": "majority",
+   "sharedNeighbourSignificance": {
+    "method": "hypergeometricChance",
+    "q": 0.05,
+    "testedPairCount": 0,
+    "explainedPairCount": 0
+   },
+   "excluded": {
+    "testEndpoints": 0,
+    "generatedEndpoints": 0,
+    "documentationEndpoints": 0,
+    "versionManifestEndpoints": 0,
+    "unwalkedEndpoints": 0,
+    "notSignificant": 0,
+    "explainedByFacadeChain": 0,
+    "explainedBySharedNeighbour": 0
+   },
+   "explainedPairCount": 0
+  },
+  "splitMerge": {
+   "built": false,
+   "reason": "noCochangeBuild"
+  },
+  "shotgunSurgery": {
+   "built": false,
+   "reason": "noCochangeBuild"
+  },
+  "mainSequence": {
+   "judgedComponentCount": 0,
+   "violationCount": 0,
+   "painCount": 0,
+   "uselessnessCount": 0,
+   "meanDistance": 0,
+   "distanceThreshold": 0.5,
+   "distanceThresholdMethod": "majority",
+   "minConnectionCount": 5,
+   "minTypeCount": 5,
+   "abstractTypeShareByLanguage": {},
+   "excluded": {
+    "lowConnectionCount": 0,
+    "unmeasured": 4,
+    "fewTypes": 0,
+    "unobservableAbstractness": 0,
+    "stableConcreteCalm": 0
+   },
+   "exclusionReasons": {
+    "unobservableAbstractness": "unobservable abstractness: the component's languages declare abstractions so rarely in this codebase that one of its size would not be expected to show any - an A of 0 is the language's idiom, not the component's",
+    "stableConcreteCalm": "stable and concrete but calm: its files change no more often than the volatility cut, so the rigidity costs nothing - the zone of pain hurts only a component that keeps changing"
+   }
+  },
+  "hubLikeDependency": {
+   "componentCount": 4,
+   "judgedComponentCount": 4,
+   "violationCount": 0,
+   "minConnectionCount": 5,
+   "afferent": {
+    "threshold": 5,
+    "thresholdMethod": "median",
+    "median": 5
+   },
+   "efferent": {
+    "threshold": 5,
+    "thresholdMethod": "median",
+    "median": 5
+   },
+   "excluded": {
+    "lowConnectionCount": 0,
+    "imbalanced": 0
+   },
+   "compositionTableCut": {
+    "thresholdMethod": "none",
+    "median": 1,
+    "population": 1,
+    "fileCount": 0
+   }
+  },
+  "propagationCost": {
+   "fileCount": 14,
+   "edgeCount": 14,
+   "propagationCost": 0.2193877551020408,
+   "largestCycleSize": 1,
+   "corePeriphery": {
+    "shape": "hierarchical",
+    "coreShare": 0,
+    "counts": {
+     "core": 0,
+     "shared": 3,
+     "control": 7,
+     "peripheral": 4
+    },
+    "acyclicHighVisibilityFileCount": 0,
+    "visibilityFanIn": {
+     "method": "otsu",
+     "threshold": 5,
+     "separability": 0.8348729666503453
+    },
+    "visibilityFanOut": {
+     "method": "otsu",
+     "threshold": 2.5,
+     "separability": 0.8422115895800106
+    }
+   },
+   "componentCount": 4,
+   "components": [
+    {
+     "component": "vendor",
+     "fileCount": 1,
+     "propagationCost": 1,
+     "meanReach": 1,
+     "coreFileCount": 0
+    },
+    {
+     "component": "core",
+     "fileCount": 2,
+     "propagationCost": 0.5,
+     "meanReach": 0.32142857142857145,
+     "coreFileCount": 0
+    },
+    {
+     "component": "lib",
+     "fileCount": 5,
+     "propagationCost": 0.2,
+     "meanReach": 0.2,
+     "coreFileCount": 0
+    }
+   ]
+  },
+  "layering": {
+   "componentCount": 4,
+   "componentEdgeCount": 4,
+   "levelCount": 3,
+   "coverage": 0.5,
+   "coherence": 0.949,
+   "knotCount": 1,
+   "backEdgeCount": 1,
+   "abstractionBypassCount": 0,
+   "compositionCycleCount": 0,
+   "islandCount": 0,
+   "violationCount": 2,
+   "informationalCount": 0
+  }
+ },
+ "violations": {
+  "stableDependencies": [
+   {
+    "sourceComponent": "core",
+    "targetComponent": "lib",
+    "evidence": {
+     "sourceInstability": 0.2222222222222222,
+     "targetInstability": 0.7142857142857143,
+     "instabilityDelta": 0.4920634920634921,
+     "sourceAfferentCount": 7,
+     "sourceEfferentCount": 2,
+     "targetAfferentCount": 2,
+     "targetEfferentCount": 5,
+     "callWeight": 2,
+     "directoryRelation": "disjoint",
+     "fileEdgeCount": 2,
+     "fileEdges": [
+      {
+       "sourceRelPath": "core/a.ts",
+       "targetRelPath": "lib/f1.ts",
+       "callWeight": 2
+      },
+      {
+       "sourceRelPath": "core/b.ts",
+       "targetRelPath": "lib/f2.ts",
+       "callWeight": 0
+      }
+     ]
+    }
+   }
+  ],
+  "layering": [
+   {
+    "kind": "knot",
+    "components": [
+     "core",
+     "lib"
+    ],
+    "evidence": {
+     "feedbackArcSet": [
+      {
+       "sourceComponent": "core",
+       "targetComponent": "lib",
+       "callWeight": 2,
+       "fileEdges": [
+        {
+         "sourceRelPath": "core/a.ts",
+         "targetRelPath": "lib/f1.ts",
+         "callWeight": 2,
+         "importText": "../lib/f1.js"
+        },
+        {
+         "sourceRelPath": "core/b.ts",
+         "targetRelPath": "lib/f2.ts",
+         "callWeight": 0,
+         "importText": "../lib/f2.js"
+        }
+       ]
+      }
+     ],
+     "cutEdgeCount": 1,
+     "levelsAfterCut": 2,
+     "memberCount": 2,
+     "instabilitySpread": 0.492,
+     "drillDown": {
+      "knotOf": "core"
+     }
+    }
+   },
+   {
+    "kind": "backEdge",
+    "sourceComponent": "lib",
+    "targetComponent": "core",
+    "evidence": {
+     "callWeight": 1,
+     "counterFlowWeight": 2,
+     "fileEdgeCount": 1,
+     "fileEdges": [
+      {
+       "sourceRelPath": "lib/f5.ts",
+       "targetRelPath": "core/a.ts",
+       "callWeight": 1,
+       "importText": "../core/a.js"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "violationDrillDownHints": {
+  "layering": "call get_architecture_report with knotOf to page every member and cut edge of this knot"
+ },
+ "evidenceTrimmed": {
+  "limit": 3
+ },
+ "next": [
+  {
+   "tool": "get_architecture_report",
+   "args": {
+    "reportId": "<id>",
+    "evidenceLimit": "all"
+   },
+   "why": "summary propagationCost with every entry"
+  }
+ ]
+}

@@ -2,7 +2,7 @@ import type { FileDependencyEdge, FileDependencyGraph, RelPath } from "../../../
 import { isFacadeAggregationEdge } from "./facade-aggregation.js";
 
 /** The files at or below a domain root, in graph order. */
-function insideDomain(domainRoot: string): (relPath: RelPath) => boolean {
+export function insideDomain(domainRoot: string): (relPath: RelPath) => boolean {
   return (relPath) => relPath === domainRoot || relPath.startsWith(`${domainRoot}/`);
 }
 

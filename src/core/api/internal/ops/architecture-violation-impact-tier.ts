@@ -154,6 +154,12 @@ export class ArchitectureViolationImpactTierModel {
           );
         }
         return undefined;
+      case "declaredBoundaries":
+        // Layers are not components: the violation's own edges are the whole list.
+        return violation.evidence?.fileEdges?.map(({ sourceRelPath, targetRelPath }) => ({
+          sourceRelPath,
+          targetRelPath,
+        }));
       default:
         return undefined;
     }

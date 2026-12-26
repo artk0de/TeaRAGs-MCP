@@ -29,6 +29,7 @@ import { join } from "node:path";
 
 import type { CollectionGraphHandle, GraphDbClientPool } from "../../../adapters/duckdb/pool.js";
 import type { RustcDriverPresenceProbe } from "../../../contracts/rustc-driver-status.js";
+import type { BoundaryPolicyLookup, BoundaryPolicyRead } from "../../../contracts/types/boundary-policy.js";
 import type {
   CalleeEdge,
   InheritanceEdge,
@@ -52,6 +53,7 @@ import { resolvePhysicalCollection, splitMethodSymbol } from "../../../primitive
 import type {
   GetArchitecturePlannedEdgesResponse,
   GetArchitectureReportRequest,
+  GetArchitectureReportResponse,
   GetArchitectureReportToolResponse,
   GetArchitectureRestructurePlanResponse,
   GetArchitectureRestructureResponse,
@@ -82,14 +84,18 @@ import type {
   IndexedFileImportLookup,
   TreeFileTextLookup,
 } from "../ops/architecture-facts.js";
-import { ArchitecturePlannedEdgeOps } from "../ops/architecture-planned-edge-ops.js";
+import { ArchitecturePlannedEdgeOps, withPlannedEdgeBoundaries } from "../ops/architecture-planned-edge-ops.js";
 import { ArchitectureReportOps, type ArchitectureReportJudgement } from "../ops/architecture-report-ops.js";
 import {
   ARCHITECTURE_REPORT_STALE,
   ArchitectureReportSnapshotCache,
   architectureReportSnapshotKey,
 } from "../ops/architecture-report-snapshot-cache.js";
-import { architectureReportViewOf, presentArchitectureReport } from "../ops/architecture-report/index.js";
+import {
+  architectureReportViewOf,
+  presentArchitectureReport,
+  withUnjudgedBoundariesReason,
+} from "../ops/architecture-report/index.js";
 import {
   ArchitectureRestructureOps,
   type ArchitectureRestructureLookups,
@@ -191,6 +197,11 @@ export interface GraphFacadeDeps {
    * absent, no literal names a directory.
    */
   readTreeFileText?: (root: string, relPath: RelPath) => ReturnType<TreeFileTextLookup>;
+  /**
+   * The boundaries declared under a tree root (bd tea-rags-mcp-r8hme.55).
+   * Optional: absent (unit wiring), nothing is judged against a declaration.
+   */
+  readBoundaryPolicy?: BoundaryPolicyLookup;
   /**
    * The `workingTree` marker source (bd tea-rags-mcp-xi2r9) for get_callers,
    * get_callees, find_cycles and get_architecture_report — and, through the
@@ -860,12 +871,25 @@ export class GraphFacade {
       // One tree measurement serves the snapshot key and the read (bd tea-rags-mcp-00309).
       const measured = await this.measureWorkingTree(req);
       const marker = measured.view?.marker;
-      const snapshotKey = architectureReportSnapshotKey(measured.workingTree.baseIndex.collectionName, marker, req);
+      const boundaries = this.declaredBoundariesOf(measured.workingTree.root);
+      const boundaryPolicy = boundaries?.state === "declared" ? boundaries.policy : undefined;
+      const snapshotKey = architectureReportSnapshotKey(
+        measured.workingTree.baseIndex.collectionName,
+        marker,
+        req,
+        boundaryPolicy,
+      );
+      const withBoundaries = (answer: GetArchitectureReportResponse) =>
+        withUnjudgedBoundariesReason(answer, boundaries, req.detectors?.includes("declaredBoundaries") === true);
       const markerField = marker ? { workingTree: marker } : {};
       if (req.reportId !== undefined) {
         const held = this.reportSnapshots.lookup(req.reportId, snapshotKey);
         if (!held) return { ...ArchitectureReportOps.empty(req), empty: ARCHITECTURE_REPORT_STALE, ...markerField };
-        return { reportId: req.reportId, ...this.architectureReport.shapeResponse(held, req), ...markerField };
+        return withBoundaries({
+          reportId: req.reportId,
+          ...this.architectureReport.shapeResponse(held, req),
+          ...markerField,
+        });
       }
       const { judgement, workingTree } = await this.readMeasuredTree<{ judgement?: ArchitectureReportJudgement }>(
         measured,
@@ -877,35 +901,44 @@ export class GraphFacade {
             readIndexedFileImports: indexedFileImports,
             readDeclaredTestDependencies: declaredTestDependencies,
             readTreeFileText: treeFileText,
+            boundaryPolicy,
           }),
         }),
         {},
       );
       const treeField = workingTree ? { workingTree } : {};
-      if (!judgement) return { ...ArchitectureReportOps.empty(req), ...treeField };
+      if (!judgement) return withBoundaries({ ...ArchitectureReportOps.empty(req), ...treeField });
       const reportId = this.reportSnapshots.hold(snapshotKey, judgement);
-      return { reportId, ...this.architectureReport.shapeResponse(judgement, req), ...treeField };
+      return withBoundaries({ reportId, ...this.architectureReport.shapeResponse(judgement, req), ...treeField });
     });
     // Tool view only (bd tea-rags-mcp-9ah49): every other reader keeps the flat report;
     // the held reportId (bd tea-rags-mcp-00309) rides into the view so `next` pages the same judgement.
     return presentArchitectureReport(report, architectureReportViewOf(req, report.reportId), report.workingTree);
   }
 
+  /** The declaration of the tree at `root`; `undefined` when the root is unknown or no lookup is wired. */
+  private declaredBoundariesOf(root: string): BoundaryPolicyRead | undefined {
+    return root === "" ? undefined : this.deps.readBoundaryPolicy?.(root);
+  }
+
   /**
    * `get_architecture_report` planned-edges mode (bd tea-rags-mcp-xb669.2):
    * the verdicts are judged against the INDEXED graph, never the working
-   * tree's — a planned edge must not be its own precedent.
+   * tree's — a planned edge must not be its own precedent. The declared
+   * boundaries come from the working tree: a rule edited there already holds.
    */
   async judgePlannedArchitectureEdges(req: GetArchitectureReportRequest): Promise<GetArchitecturePlannedEdgesResponse> {
     const fallback = ArchitecturePlannedEdgeOps.unavailable(req);
     const { indexedFileImports, declaredTestDependencies, treeFileText } = addressedTestSupportLookups(this.deps, req);
-    return this.withMarkedReadHandle(
+    const response = await this.withMarkedReadHandle(
       req,
       async (handle) =>
         this.plannedEdges.judge(handle.graphDb, req, indexedFileImports, declaredTestDependencies, treeFileText),
       fallback,
       "index",
     );
+    const { root } = resolveWorkingTree(this.deps.collectionRegistry, req);
+    return withPlannedEdgeBoundaries(response, this.declaredBoundariesOf(root));
   }
 
   /**
