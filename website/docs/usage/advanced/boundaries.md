@@ -15,7 +15,19 @@ You write down which layers your project has and which may depend on which, in
   CI.
 
 Without the file, nothing changes. TeaRAGs never infers an architecture for this
-feature.
+feature. Removing the file later does not turn off the ESLint rule: delete
+`.tea-rags/generated/boundaries.eslint.mjs` and its import in your config too.
+
+## Getting started
+
+1. Write `.tea-rags/boundaries.yml`. If your linter already restricts imports,
+   run `tea-rags boundaries import`, review the draft and save it under that
+   name.
+2. Run `tea-rags boundaries sync` to write the linter's rule file.
+3. [Load that file](#eslint) from your linter config.
+4. Run `tea-rags boundaries check`.
+
+Without a supported linter, skip steps 2 and 3.
 
 ## A first file
 
@@ -91,9 +103,11 @@ file is rejected.
 with the narrower glob above the wider one, as `auth-pages` does.
 
 **Parentheses and brackets.** In a glob, `( )` is a group and `[ ]` a character
-class, so `src/app/(auth)/**` silently matches `src/app/auth/`. Escape them in an
+class, so `src/app/(auth)/**` would match `src/app/auth/`. An unescaped `( )` or
+`[ ]` is rejected, and the error names the escaped spelling. Escape them in an
 unquoted or single-quoted YAML string: `'src/app/\(auth\)/**'`,
-`'src/app/\[id\]/**'`.
+`'src/app/\[id\]/**'`. Extglobs such as `@(a|b)` stay valid; write other
+alternatives with braces, `{a,b}`.
 
 ### Per-domain files
 
@@ -124,11 +138,25 @@ Each takes an optional project path (default: the current directory) or
 `--project <alias>`. All three run your linter's config, which is your project's
 own code.
 
+The project root is the nearest directory at or above that path that holds
+`.tea-rags/boundaries.yml`, looking no higher than the git top level. Without
+one, the root is the git top level.
+
 | Command | Does | Exit codes |
 | --- | --- | --- |
 | `tea-rags boundaries import [--linter eslint] [--force]` | Writes `.tea-rags/boundaries.draft.yml` from the `no-restricted-imports` rules you already have. Never touches `boundaries.yml`. | `0` written; `1` refused (the draft exists) or failed |
 | `tea-rags boundaries sync` | Writes the linter's rule file from `boundaries.yml`. Never edits the linter's own config. | `0` done or nothing declared; `1` failed |
-| `tea-rags boundaries check [--linters-only] [--json]` | Checks the code (needs an [index](/usage/advanced/project-registry)) and the linter. | `0` all agrees, or nothing declared; `1` a violation, or a linter not in sync; `2` a part could not run |
+| `tea-rags boundaries check [--linters-only] [--json]` | Checks the code (needs an [index](/usage/advanced/project-registry)) and the linter. | `0` checked and all agrees, or nothing declared; `1` a violation, or a linter not in sync; `2` a part could not be checked |
+
+A path that does not exist exits `2` from `check` and `1` from `import` and
+`sync`. `check` also exits `2`, with the reason and what to do, when:
+
+- there is no index, or its code graph has no files;
+- codegraph enrichment is unfinished or failed (index with
+  `--wait-enrichments`);
+- layers own files but not one import was judged;
+- the graph for your changed code is not ready;
+- the working tree cannot be compared with the index.
 
 A linter is "not in sync" when its generated file is stale, when the config does
 not load it, when the config turns the rule off or down to a warning for some
@@ -164,6 +192,9 @@ Then:
   parser) matches them.
 - Path aliases are read from the root `tsconfig.json` when `sync` runs, so run it
   again after changing them. An alias the rule cannot follow is listed by `sync`.
+  An alias declared only in a referenced config (`tsconfig.app.json`, the Vite
+  layout) is neither followed nor listed, so ESLint passes imports written with
+  it.
 - `import { type A } from "./x"` counts as a runtime import. Against a
   `typeOnly` permission, write `import type { A } from "./x"`.
 
@@ -172,9 +203,9 @@ Then:
 Pre-commit, so the generated file never lags the declaration:
 
 ```sh
-if git diff --cached --name-only | grep -qE '^(\.tea-rags/boundaries(\.yml|/)|tsconfig)'; then
+if git diff --cached --name-only --no-renames | grep -qE '^(\.tea-rags/boundaries(\.yml|/)|tsconfig)'; then
   npx tea-rags boundaries sync || exit 1
-  git add .tea-rags/generated
+  [ ! -d .tea-rags/generated ] || git add .tea-rags/generated
 fi
 ```
 
@@ -207,8 +238,24 @@ works for files you have not created. Each edge gets a `boundary.verdict`:
 
 `review_changes` reports the violations a diff introduces: a new import, an
 `import type` turned into a runtime import, a file moved to a layer where its old
-import is forbidden. It also reports a generated linter file that no longer
-matches the declaration.
+import is forbidden. It also reports a generated linter file that exists and is
+out of date, or one the diff deleted. A missing file that was never generated is
+reported by `check` only.
+
+Two breaches are silent in a review:
+
+- a file moved into a forbidden layer, when the file importing it is not part of
+  the diff (the report lists it);
+- an import of a file that does not exist yet (the report judges it by its path).
+
+## When there is a violation
+
+Fix the import. Invert it (an interface in the layer that may be depended on),
+move the file to the layer it belongs to, or write `import type` if only a type
+is needed. If the dependency is intended, change the declaration: add it to
+`mayDependOn`, or add an exception with its reason. That is a decision for
+whoever owns the architecture, not a way to get a check to pass. For a stale rule
+file, run `tea-rags boundaries sync`; do not edit the file.
 
 ## Which languages are judged
 
@@ -218,10 +265,10 @@ bound.
 
 | Language | Judged | What is missed |
 | --- | --- | --- |
-| TypeScript | Fully: `import`, re-exports, `require`, literal `import()`, `tsconfig` aliases. `import type` is type-only. | Computed specifiers. |
+| TypeScript | Nearly fully: `import`, re-exports, `require`, literal `import()`, `tsconfig` aliases. `import type` is type-only. | `import a = require()` (ESLint judges it, TeaRAGs does not), computed specifiers. |
 | Python | Fully for `import` and `from`. Imports under `if TYPE_CHECKING:` are type-only. | Dynamic imports (`importlib`). |
 | Ruby | Fully for constant references and requires. | Constants built from strings. |
-| Go | Fully for project package imports. An import points at the files declaring the names used, or at one file of the package when the use cannot be traced. | Test files. |
+| Go | Fully for project package imports. An import points at the files declaring the names used. | Constants and package variables are not traced: such an import points at one file of the package. Test files. |
 | JavaScript | Partly: relative `import`, `require`, literal `import()`. | `export … from`, path aliases, `#imports`, workspace packages. |
 | Java | Partly: single-type and static-member imports. | Wildcards, annotation types, same-package use, fully qualified names. |
 | Kotlin | Partly: type imports where directories mirror packages. | Top-level functions and constants, wildcards, flat layouts, same-package use. |
@@ -250,7 +297,8 @@ and C, C++ and C# are never named.
   layer is dependency inversion, not a breach. Edges added by a residual model
   are not judged either.
 - TeaRAGs leaves out tests, scripts, fixtures and other non-production code.
-  ESLint judges every file it lints.
+  ESLint judges every file it lints, and an import of any existing file of the
+  repository, whatever its extension (`.json`, styles).
 - Imports of external packages are outside the format. Keep those bans in your
   linter.
 - ESLint says nothing about an import whose target file does not exist. TeaRAGs

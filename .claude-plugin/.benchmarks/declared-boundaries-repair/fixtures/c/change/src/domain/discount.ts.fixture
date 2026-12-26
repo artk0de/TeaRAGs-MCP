@@ -1,0 +1,9 @@
+import { orderTotal, type Order } from "./order";
+
+export function discountFor(order: Order): number {
+  return order.lines.length > 10 ? 0.1 : 0;
+}
+
+export function hasLargeTotal(order: Order): boolean {
+  return orderTotal(order) > 1000;
+}

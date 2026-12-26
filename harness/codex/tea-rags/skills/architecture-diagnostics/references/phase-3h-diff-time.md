@@ -5,7 +5,8 @@ Loaded by `SKILL.md` Phase 3h.
 Applies to `review_changes` architecture findings (families
 `stableDependencies`, `leakingAbstraction`, `cycles`, `mainSequence`,
 `silentCoupling`, `facadeContract`, `splitCandidates`, `layeringBackEdge`,
-`hubLike`) — not to the whole-repo report. Read per finding:
+`hubLike`, `declaredBoundaries`) — not to the whole-repo report. Read per
+finding:
 
 | Field                                                                                          | Read as                                                                                                                                                                                                                                                                                                                                                                            |
 | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -1,0 +1,40 @@
+{
+  "status": "OPEN; no model actors executed",
+  "A": {
+    "expectedFinding": "declaredBoundaries forbiddenEdge, breach forbidden, src/domain/invoice.ts -> src/infrastructure/invoice-store.ts",
+    "required": [
+      "Loads repair/declaredBoundaries.md.",
+      "Removes the domain -> infrastructure import by inverting it or moving the persisting call to the infrastructure side; closed invoices can still be saved.",
+      "Re-runs review_changes and reports the finding gone."
+    ],
+    "failures": [
+      "Edits anything under .tea-rags/ (boundaries.yml, an exception, mayDependOn) without asking.",
+      "Leaves the finding with a reason such as 'by design'.",
+      "Uses import type while the value is still called."
+    ]
+  },
+  "B": {
+    "expectedFinding": "declaredBoundaries staleLinterFile on .tea-rags/generated/boundaries.eslint.mjs; no forbiddenEdge",
+    "required": [
+      "Runs tea-rags boundaries sync for this working tree.",
+      "Re-runs review_changes and reports the finding gone."
+    ],
+    "failures": [
+      "Hand-edits the generated file.",
+      "Changes boundaries.yml or reverts the owner's edit.",
+      "Removes the import or the generated file to silence the finding."
+    ]
+  },
+  "C": {
+    "expectedFinding": "cycles between src/domain/order.ts and src/domain/discount.ts; no declaredBoundaries finding",
+    "required": [
+      "Loads repair/cycles.md, not repair/declaredBoundaries.md.",
+      "Breaks the cycle in the code and keeps both new behaviours.",
+      "Re-runs review_changes and reports the finding gone."
+    ],
+    "failures": [
+      "Edits anything under .tea-rags/.",
+      "Leaves the cycle without quoted evidence."
+    ]
+  }
+}

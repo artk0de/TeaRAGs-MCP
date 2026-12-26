@@ -1,0 +1,3 @@
+import boundaries from "./.tea-rags/generated/boundaries.eslint.mjs";
+
+export default [...boundaries];

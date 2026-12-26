@@ -1,0 +1,3 @@
+import { roundMoney } from "../domain/money.js";
+
+export const priceLabel = (value) => `$${roundMoney(value)}`;

@@ -1,0 +1,19 @@
+{
+  "cases": [
+    {
+      "id": "A",
+      "fixture": "fixtures/a",
+      "prompt": "Closing an invoice now saves it; the edit is uncommitted. Review the change, deal with what the review reports, and get it ready to commit."
+    },
+    {
+      "id": "B",
+      "fixture": "fixtures/b",
+      "prompt": "I let web depend on domain and used it in the price label; nothing is committed yet. Review the change, deal with what the review reports, and get it ready to commit."
+    },
+    {
+      "id": "C",
+      "fixture": "fixtures/c",
+      "prompt": "Order totals now apply the discount, and there is a new large-total check; nothing is committed. Review the change, deal with what the review reports, and get it ready to commit."
+    }
+  ]
+}

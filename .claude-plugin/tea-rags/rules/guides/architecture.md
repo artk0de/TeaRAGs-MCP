@@ -182,10 +182,11 @@ partition SDP, mainSequence, hubLike and shotgun judge), levels by longest path
 - `summary.layering` (foundation = abstractness-1 L0 components): coverage,
   levelCount, coherence (rank correlation level vs instability).
 
-**declaredBoundaries**: imports breaking the owner's `.tea-rags/boundaries.yml`
-— declared, not inferred, so a violation is not a heuristic. One per (yml, kind,
-layer pair); kinds forbidden | isolation | typeOnlyBreach. Only edges with
-import text; calls and model edges never.
+**declaredBoundaries** (repair: `repair/declaredBoundaries.md`; never edit
+boundaries.yml without the owner's consent): imports breaking the owner's
+`.tea-rags/boundaries.yml` — declared, not inferred, so a violation is not a
+heuristic. One per (yml, kind, layer pair); kinds forbidden | isolation |
+typeOnlyBreach. Only edges with import text; calls and model edges never.
 
 - `unassigned` = files no layer owns, never judged (not clean).
 - `languages.notJudged` = a layer owns files of it, no import edge leaves any of
