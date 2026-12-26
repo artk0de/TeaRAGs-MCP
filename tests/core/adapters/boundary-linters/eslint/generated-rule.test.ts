@@ -117,6 +117,8 @@ describe("the generated ESLint rule", () => {
     ["export type from", 'export type { X } from "../core/api/internal/x.js";'],
     ["dynamic import", 'export const x = import("../core/api/internal/x.js");'],
     ["require", 'export const x = require("../core/api/internal/x.js");'],
+    ["import equals require", 'import x = require("../core/api/internal/x.js");'],
+    ["export import equals require", 'export import x = require("../core/api/internal/x.js");'],
     ["a .js specifier of a .tsx file", 'import "../core/api/internal/view.js";'],
     ["an extensionless specifier", 'import "../core/api/internal/x";'],
     ["a specifier naming the .ts file", 'import "../core/api/internal/x.ts";'],
@@ -146,6 +148,7 @@ describe("the generated ESLint rule", () => {
     ["a path outside the repository", 'import "../../../elsewhere/x.js";'],
     ["an alias that cannot be mapped", 'import "@lib/x.js";'],
     ["computed specifiers", "const p = globalThis.p; import(p); require(p); require(); require(1); other(p);"],
+    ["a namespace alias", "namespace B { export const c = 1; } import A = B.c;"],
     ["a local export", "export const a = 1; const b = 2; export { b };"],
     ["a specifier the file system rejects", `import "./\\0"; import "./${"x".repeat(5000)}";`],
   ])("ignores %s", async (_form, code) => {
@@ -166,6 +169,8 @@ describe("the generated ESLint rule", () => {
     ["import type", 'import type { B } from "../contracts/b.js";', true],
     ["export type", 'export type { B } from "../contracts/b.js";', true],
     ["export type star", 'export type * from "../contracts/b.js";', true],
+    ["import type equals require", 'import type B = require("../contracts/b.js");', true],
+    ["import equals require", 'import B = require("../contracts/b.js");', false],
     ["only inline type import specifiers", 'import { type B, type C } from "../contracts/b.js";', false],
     ["only inline type export specifiers", 'export { type B } from "../contracts/b.js";', false],
     ["one specifier a value", 'import { type B, c } from "../contracts/b.js";', false],
@@ -209,7 +214,10 @@ describe("the generated ESLint rule", () => {
       'declare module "x" { export {}; }',
       "export = Alias;",
     ].join("\n");
-    expect(await project.lint("src/mcp/a.ts", code)).toEqual([]);
+    // The first line is the only import of a file among them.
+    expect(await project.lint("src/mcp/a.ts", code)).toEqual([
+      { ruleId: "tea-rags/boundaries", message: MCP_TO_API, line: 1 },
+    ]);
   });
 
   it("keeps the generated file itself out of the project's lint run", async () => {
