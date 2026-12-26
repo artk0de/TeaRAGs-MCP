@@ -13,11 +13,19 @@ export class ProjectConfigError extends ConfigError {
   constructor(
     readonly file: string,
     detail: string,
+    hint = `Fix ${file}: its \`env\` map takes registry env keys only (no secrets, no unknown keys), as block YAML.`,
   ) {
-    super({
-      code: "CONFIG_VALUE_INVALID",
-      message: `${file}: ${detail}`,
-      hint: `Fix ${file}: its \`env\` map takes registry env keys only (no secrets, no unknown keys), as block YAML.`,
-    });
+    super({ code: "CONFIG_VALUE_INVALID", message: `${file}: ${detail}`, hint });
+  }
+}
+
+/** `terms.yml` breaks a rule of the vocabulary; `field` names the place, `reason` the rule. */
+export class ProjectTermsError extends ProjectConfigError {
+  constructor(
+    file: string,
+    readonly field: string,
+    readonly reason: string,
+  ) {
+    super(file, `${field}: ${reason}`, `Fix ${file}, then run \`tea-rags terms validate\`.`);
   }
 }

@@ -1,7 +1,8 @@
-/** Live reads of a project root's sub-collection declarations for the composition roots. */
+/** Live reads of what a project root declares under `.tea-rags/`, for the composition roots. */
 import { ProjectConfigDir } from "../core/adapters/filesystem/project-config-dir.js";
 import type { DeclaredCollections } from "../core/contracts/types/federated-search.js";
 import type { CollectionDeclaration } from "../core/contracts/types/project-config.js";
+import type { ProjectTermsReading } from "../core/contracts/types/project-terms.js";
 
 /** `root`'s sub-collection declarations; undefined when they cannot be read. */
 export function readCollectionDeclarations(root: string): readonly CollectionDeclaration[] | undefined {
@@ -25,4 +26,16 @@ export function readDeclaredCollections(root: string): DeclaredCollections | und
     has: (name) => byName.has(name),
     isDisabled: (name) => byName.get(name)?.enabled === false,
   };
+}
+
+/**
+ * `root`'s declared terms, read on every call so an edit applies at once. An
+ * invalid file counts as no file and never throws; `refusal` carries why.
+ */
+export function readProjectTerms(root: string): ProjectTermsReading {
+  try {
+    return { terms: new ProjectConfigDir(root).readTerms() };
+  } catch (error) {
+    return { terms: [], refusal: error instanceof Error ? error.message : String(error) };
+  }
 }
