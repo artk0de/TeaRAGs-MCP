@@ -63,18 +63,23 @@
   `kernel/import-file-edges.ts` turns the `project` answers into file edges.
   Which facades forward `resolveFileEdges` at all is derived and pinned in
   `tests/navigator-enumerations.test.ts`; the per-language wiring below is how
-  the forwarding ones reach the seam. Python's `resolveFileEdges` delegates
-  there, so its file graph no longer comes from pushing a synthesised call
-  through the resolver chain — a change to call precedence cannot silently
-  rewrite the file graph any more. Every Python consumer that asks "which file
-  is this import" goes through the resolver's ONE `PythonImportFileMapper`:
-  `importedName`, `resolveTypeFile` (and the cone locator through it), the
-  external vocabulary. The mapper answers from the `hasFile` / `hasFilesUnder`
-  members of `GlobalSymbolTable`, never from disk, and a PEP 420 namespace
-  package answers `unknown` because a directory is not a legal file-edge target.
-  `unknown` is NOT `external`: a consumer keeps its pre-seam fallback there,
-  which is why the vocabulary still runs its own directory probe for namespace
-  packages. JavaScript's `resolveFileEdges` delegates there too, through
+  the forwarding ones reach the seam. A mapper answers ONE file per import, so
+  an import that names a DIRECTORY cannot go through it: Go's `resolveFileEdges`
+  (`GoImportFileEdgeResolver`) gives one edge per file declaring a name used
+  through the import, and one to a representative file of the package when the
+  extraction locates no use (bd tea-rags-mcp-anc5i). Several edges may therefore
+  carry one import text. Python's `resolveFileEdges` delegates there, so its
+  file graph no longer comes from pushing a synthesised call through the
+  resolver chain — a change to call precedence cannot silently rewrite the file
+  graph any more. Every Python consumer that asks "which file is this import"
+  goes through the resolver's ONE `PythonImportFileMapper`: `importedName`,
+  `resolveTypeFile` (and the cone locator through it), the external vocabulary.
+  The mapper answers from the `hasFile` / `hasFilesUnder` members of
+  `GlobalSymbolTable`, never from disk, and a PEP 420 namespace package answers
+  `unknown` because a directory is not a legal file-edge target. `unknown` is
+  NOT `external`: a consumer keeps its pre-seam fallback there, which is why the
+  vocabulary still runs its own directory probe for namespace packages.
+  JavaScript's `resolveFileEdges` delegates there too, through
   `JavascriptImportFileMapper` (the same `hasFile` membership), so a JS file
   edge lands only on a file the index holds; its call path still reads the
   unverified head, `mapJavascriptImportToFile`. Java's `JavaImportFileMapper`

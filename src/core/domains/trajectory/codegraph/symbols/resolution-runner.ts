@@ -248,8 +248,8 @@ export function tallyCallSiteVerdict(
  * Generic import→file-edge resolution: synthesise a "call-shaped" lookup per
  * import so the same resolver contract handles import-to-file resolution. Used
  * for every language whose `LanguageSymbolResolver` facade does NOT expose
- * `resolveFileEdges` — Go, Java, Rust and Bash, whose file graph comes purely
- * from explicit imports. TypeScript, JavaScript and Python override it with
+ * `resolveFileEdges` (which do is pinned in
+ * `tests/navigator-enumerations.test.ts`). TypeScript, JavaScript and Python override it with
  * their import→file mappers (`member` here is a filename, so a member-keyed
  * pass can answer it with an unrelated file), Ruby to add the Zeitwerk
  * constant channel and inheritance edges, and Swift — whose imports name
@@ -749,8 +749,7 @@ export class CallEdgeResolutionRunner {
    * language's full set of file-coupling channels (Ruby: require + Zeitwerk
    * constants + inheritance/mixins; TS / JS / Python: their import→file
    * mappers). Resolvers that don't fall back to the generic synthesised-call
-   * import loop — Go, Java, Rust and Bash, whose file graph comes purely from
-   * explicit imports.
+   * import loop.
    *
    * Both branches emit one candidate edge per IMPORT STATEMENT, so a file
    * importing the same target twice (default + named import of the same

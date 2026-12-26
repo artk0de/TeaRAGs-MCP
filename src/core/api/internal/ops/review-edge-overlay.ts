@@ -288,7 +288,9 @@ export function resolveReviewFileEdges(
  * review can supply: the file's own imports and top-level scope, its
  * association types, the tree's declared dependencies, the review's table and
  * the working tree's root. The run-global pass-1 maps are not available to a
- * review; file-edge targets do not depend on them.
+ * review. The one file-edge reader of them is a tie-breaker (a file's build
+ * constraint, for twins of one declaration): without it a tied import still
+ * names one of the tied files, on both sides of the diff alike.
  */
 function reviewFileEdgeContext(
   extraction: FileExtraction,
