@@ -11,12 +11,15 @@ import type {
   BoundaryLinterFile,
 } from "../../../../src/core/contracts/types/boundary-linter.js";
 import type { BoundaryPolicy } from "../../../../src/core/contracts/types/boundary-policy.js";
+import { compileBoundaryPolicy } from "../../../../src/core/primitives/boundaries/index.js";
 import { boundaryPolicyOf, CONTRACT_POLICY, type BoundaryLinterContractHarness } from "./boundary-linter-contract.js";
 import { createTemporaryBoundaryProject, type TemporaryBoundaryProject } from "./temporary-boundary-project.js";
 
 const LINTER_CONFIG = "imaginary-linter.json";
 const GENERATED_FILE = ".tea-rags/generated/boundaries.imaginary.json";
 const SHARED_FILE = "package.rules";
+/** `package.rules` states too little of the policy, so the stand-in remembers which one each content renders. */
+const renderedSharedRules = new Map<string, BoundaryPolicy>();
 const GENERATED_SECTION = /# boundaries:begin\n[^]*?# boundaries:end\n/;
 
 interface ImaginaryLinterConfig {
@@ -90,7 +93,9 @@ export const sharedFileLinter = createImaginaryLinter({
         const relPath = glob.replace(/\*\*$/, SHARED_FILE);
         const handWritten =
           contents.get(relPath) ?? configFiles.find((file) => file.relPath === relPath)?.content ?? "";
-        contents.set(relPath, `${handWritten}# boundaries:begin\n${dependencies}# boundaries:end\n`);
+        const content = `${handWritten}# boundaries:begin\n${dependencies}# boundaries:end\n`;
+        renderedSharedRules.set(content, policy);
+        contents.set(relPath, content);
       }
     }
     return [...contents].sort(([a], [b]) => (a < b ? -1 : 1)).map(([relPath, content]) => ({ relPath, content }));
@@ -102,9 +107,17 @@ function createImaginaryProject(config: Partial<ImaginaryLinterConfig>): Tempora
   return createTemporaryBoundaryProject([{ relPath: LINTER_CONFIG, content }]);
 }
 
-function imaginaryLinterHarness(adapter: BoundaryLinterAdapter): BoundaryLinterContractHarness {
+/** An imaginary linter enforces the policy its rendered files carry, and nothing without them. */
+function imaginaryLinterHarness(
+  adapter: BoundaryLinterAdapter,
+  readEnforcedPolicy: (root: string) => BoundaryPolicy | undefined,
+): BoundaryLinterContractHarness {
   return {
     adapter,
+    reportsImport: async ({ root }, edge) => {
+      const policy = readEnforcedPolicy(root);
+      return Promise.resolve(policy !== undefined && compileBoundaryPolicy(policy).judge(edge).kind === "forbidden");
+    },
     createProject: () => createImaginaryProject({}),
     createUnwiredProject: () => ({
       project: createImaginaryProject({ loadsBoundaries: false }),
@@ -123,10 +136,17 @@ function imaginaryLinterHarness(adapter: BoundaryLinterAdapter): BoundaryLinterC
   };
 }
 
-export const separateFileHarness = imaginaryLinterHarness(separateFileLinter);
+export const separateFileHarness = imaginaryLinterHarness(separateFileLinter, (root) => {
+  const content = readIfPresent(root, GENERATED_FILE);
+  return content === undefined ? undefined : (JSON.parse(content) as BoundaryPolicy);
+});
 
 export const sharedFileHarness: BoundaryLinterContractHarness = {
-  ...imaginaryLinterHarness(sharedFileLinter),
+  ...imaginaryLinterHarness(sharedFileLinter, (root) =>
+    globSync(`**/${SHARED_FILE}`, { cwd: root })
+      .map((relPath) => renderedSharedRules.get(readFileSync(join(root, relPath), "utf8")))
+      .find((policy) => policy !== undefined),
+  ),
   sharedFile: {
     relPath: `src/billing/${SHARED_FILE}`,
     handWritten: "owner: payments team\n",
