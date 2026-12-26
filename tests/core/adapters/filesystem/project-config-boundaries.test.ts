@@ -9,6 +9,8 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { draftLayers } from "../../../../src/core/adapters/boundary-linters/eslint/layer-draft.js";
+import { parseProjectRuleSet } from "../../../../src/core/adapters/filesystem/project-boundaries-config.js";
 import {
   PROJECT_CONFIG_DIR_NAME,
   ProjectConfigDir,
@@ -255,6 +257,104 @@ describe("ProjectConfigDir#readBoundaries — globs that would switch a rule off
   });
 });
 
+describe("ProjectConfigDir#readBoundaries — unescaped parentheses and brackets", () => {
+  /** Single-quoted YAML, so backslashes arrive as written. */
+  const inPaths = (glob: string): string => withLayer(`paths: ['a/**', '${glob}']\nmayDependOn: []`);
+  const inException = (side: "from" | "to", glob: string): string => {
+    const globs = { from: "a/**", to: "b/**", [side]: glob };
+    return withLayer(VALID_A, `exceptions: [{ from: '${globs.from}', to: '${globs.to}', reason: r }]`);
+  };
+
+  it.each([
+    ["app/(auth)/**", String.raw`app/\(auth\)/**`],
+    ["(a|b)/**", String.raw`\(a|b\)/**`],
+    ["app/@(a|(b))/**", String.raw`app/@(a|\(b\))/**`],
+    ["app/{(a),b}/**", String.raw`app/{\(a\),b}/**`],
+    [String.raw`app/\@(a)/**`, String.raw`app/\@\(a\)/**`],
+    ["app/((a))/**", String.raw`app/\(\(a\)\)/**`],
+  ])("rejects the group in %s and shows the escaped form", (glob, escaped) => {
+    const { message } = captureError(() => read(inPaths(glob)));
+
+    expect(message).toContain(`layers.a.paths: "${glob}"`);
+    expect(message).toContain(`'${escaped}'`);
+    expect(message).not.toContain("{a,b}");
+  });
+
+  it.each([
+    ["app/[id]/**", String.raw`app/\[id\]/**`],
+    ["app/[[...slug]]/**", String.raw`app/\[\[...slug\]\]/**`],
+    ["app/v[0-9]/**", String.raw`app/v\[0-9\]/**`],
+    ["app/{[ab],c}/**", String.raw`app/{\[ab\],c}/**`],
+    ["app/@([ab]|c)/**", String.raw`app/@(\[ab\]|c)/**`],
+    ["app/(auth)/[id]/**", String.raw`app/\(auth\)/\[id\]/**`],
+  ])("rejects the brackets in %s, shows the escaped form and offers braces", (glob, escaped) => {
+    const { message } = captureError(() => read(inPaths(glob)));
+
+    expect(message).toContain(`layers.a.paths: "${glob}"`);
+    expect(message).toContain("{a,b}");
+    expect(read(inPaths(escaped))?.ruleSets[0].layers[0].paths).toContain(escaped);
+    expect(message).toContain(`'${escaped}'`);
+  });
+
+  it.each([
+    "app/@(a|b)/**",
+    "app/!(a)/**",
+    "app/?(a)/**",
+    "app/+(a)/**",
+    "app/*(a)/**",
+    "app/@(a|!(b))/{c,d}/**",
+    String.raw`app/\(auth\)/**`,
+    String.raw`app/\[id\]/**`,
+    String.raw`app/{\[id\],\(a\)}/**`,
+    "app/open]/[",
+  ])("accepts %s", (glob) => {
+    expect(read(inPaths(glob))?.ruleSets[0].layers[0].paths).toEqual(["a/**", glob]);
+  });
+
+  it.each(["from", "to"] as const)("rejects an unescaped exception `%s` naming the field", (side) => {
+    const { message } = captureError(() => read(inException(side, "app/[id]/page.tsx")));
+
+    expect(message).toContain(`exceptions[0].${side}: "app/[id]/page.tsx"`);
+    expect(message).toContain(String.raw`'app/\[id\]/page.tsx'`);
+  });
+
+  it.each(["from", "to"] as const)("accepts an escaped exception `%s`", (side) => {
+    const glob = String.raw`app/\(auth\)/page.tsx`;
+
+    expect(read(inException(side, glob))?.ruleSets[0].exceptions[0][side]).toBe(glob);
+  });
+
+  it.each([
+    ["layers.x.paths", { paths: "['src/x/a/(g)/**']" }, "src/x/a/(g)/**"],
+    ["exceptions[0].from", { from: "src/x/[id].ts" }, "src/x/[id].ts"],
+  ])("rejects it in %s of a domain file", (field, parts, glob) => {
+    const paths = "paths" in parts ? parts.paths : "['src/x/a/**']";
+    const exceptions = "from" in parts ? `\nexceptions: [{ from: '${parts.from}', to: 'src/x/**', reason: r }]` : "";
+    const yaml = domainFile({ root: "root: src/x", paths }) + exceptions;
+
+    const error = captureError(() => withDomainFiles({ "a.yml": yaml }).readBoundaries());
+
+    expect(error.file).toBe(join(DIR, "boundaries", "a.yml"));
+    expect(error.message).toContain(`${field}: "${glob}"`);
+  });
+
+  it("accepts every glob an ESLint import drafts for directories named with ( ) and [ ]", () => {
+    const relPaths = ["app/(auth)/a.ts", "app/[id]/b.ts", "app/[[...slug]]/c.ts", "app/plain/@(d).ts"];
+    const layers = draftLayers(
+      relPaths.map((relPath, restrictionsId) => ({ relPath, restrictionsId })),
+      ["app"],
+      () => 2,
+    );
+    const document = {
+      version: 1,
+      layers: Object.fromEntries(layers.map((layer) => [layer.name, { paths: layer.paths, mayDependOn: [] }])),
+    };
+
+    expect(layers.length).toBeGreaterThan(0);
+    expect(() => parseProjectRuleSet("boundaries.yml", "boundaries.yml", document)).not.toThrow();
+  });
+});
+
 describe("ProjectConfigError hint", () => {
   const envHint = (file: string): string =>
     `Fix ${file}: its \`env\` map takes registry env keys only (no secrets, no unknown keys), as block YAML.`;
@@ -358,7 +458,7 @@ describe("ProjectConfigDir#readBoundaries — per-domain files", () => {
     ["a brace in the prefix", domainFile({ paths: '["src/{a,b}/**"]' }), "under root"],
     ["a glob naming the root itself", domainFile({ paths: '["src/a"]' }), "under root"],
     ["an alternation beside the prefix", domainFile({ paths: '["src/a/x|**/*"]' }), "under root"],
-    ["an alternation behind a bracket", domainFile({ paths: '["src/a/[(]|**/*"]' }), "under root"],
+    ["an alternation behind a bracket", domainFile({ paths: '["src/a/[(]|**/*"]' }), "unescaped"],
     [
       "an exception source outside root",
       domainFile({ tail: 'exceptions: [{ from: "src/b/**", to: "src/a/**", reason: r }]' }),
@@ -450,12 +550,12 @@ layers:
   });
 
   it.each([
-    ["app/(auth)", String.raw`app/\(auth\)/`],
-    ["app/[id]", String.raw`app/\[id\]/`],
+    ["app/(auth)", String.raw`app/\(auth\)/a/**`],
+    ["app/[id]", String.raw`app/\[id\]/a/**`],
   ])("rejects an unescaped glob under %s and names the escaped spelling", (root, spelling) => {
     const { message } = captureError(() => withDomainFiles({ "a.yml": twoLayers(root, root) }).readBoundaries());
 
-    expect(message).toContain("is not under root");
+    expect(message).toContain("unescaped");
     expect(message).toContain(`'${spelling}'`);
     expect(message).toContain("backslash");
   });

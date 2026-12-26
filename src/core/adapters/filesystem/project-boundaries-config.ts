@@ -21,6 +21,9 @@ const DIGITS_ONLY = /^\d+$/;
 /** picomatch reads it as "everything else", with or without `./` in front; `!(…)` is an extglob. */
 const NEGATED_GLOB = /^(?:\.\/)*!(?!\()/;
 
+/** Before `(`, one of these makes an extglob such as `@(a|b)`; any other `( )` pair is a bare group. */
+const EXTGLOB_PREFIX = /^[@!?+*]$/;
+
 const LAYER_CARVE_OUT =
   "to carve files out of a layer, declare a layer with the narrower glob above it — the first matching layer owns a file";
 const EXCEPTION_CARVE_OUT = "name the files the exception covers";
@@ -104,7 +107,7 @@ function requireUnderRoot(path: string, field: string, glob: string, root: strin
 }
 
 function hasOpenAlternation(glob: string): boolean {
-  let rest = glob.replace(/\\./g, "").replace(/\[[^\]]*\]/g, "");
+  let rest = glob.replace(/\\./g, "");
   for (let previous = ""; previous !== rest; ) {
     previous = rest;
     rest = rest.replace(/\([^()]*\)/g, "");
@@ -195,7 +198,8 @@ function parseExceptions(path: string, raw: unknown): BoundaryException[] {
 
 /**
  * A glob must select the files its author means: a blank, `/`-rooted or
- * `/`-ended one selects no repo file, a negated one selects all the others.
+ * `/`-ended one selects no repo file, a negated one selects all the others, and
+ * `(auth)` or `[id]` selects `auth` or `i` instead of the directory so named.
  */
 function requireSelectingGlob(path: string, field: string, glob: string, instead: string): void {
   const reject = (why: string): never => {
@@ -204,6 +208,45 @@ function requireSelectingGlob(path: string, field: string, glob: string, instead
   if (glob.trim() === "" || glob.startsWith("/")) reject("is not a repo-relative glob");
   if (NEGATED_GLOB.test(glob)) reject(`is negated and would select every other file — ${instead}`);
   if (glob.endsWith("/")) reject(`matches no file — use "${glob.replace(/\/+$/, "")}/**"`);
+  const bare = findBareGroupCharacters(glob);
+  if (bare.length > 0) {
+    const escaped = Array.from(glob, (character, at) => (bare.includes(at) ? `\\${character}` : character)).join("");
+    const braces = bare.some((at) => glob[at] === "[") ? "; alternatives are written with braces, {a,b}" : "";
+    reject(
+      `has unescaped ( ) or [ ], which are glob syntax, not part of a name — to name them, write '${escaped}' ` +
+        `with each backslash (YAML: unquoted or single-quoted)${braces}`,
+    );
+  }
+}
+
+/**
+ * Indexes of the unescaped `[ ]` pairs and of the unescaped `( )` pairs that are
+ * not extglobs. A character without its partner forms neither a group nor a class.
+ */
+function findBareGroupCharacters(glob: string): number[] {
+  const found: number[] = [];
+  const openBrackets: number[] = [];
+  const openParentheses: { at: number; isExtglob: boolean }[] = [];
+  let prefix = "";
+  for (let at = 0; at < glob.length; at += 1) {
+    const character = glob[at];
+    if (character === "\\") {
+      at += 1;
+      prefix = "";
+      continue;
+    }
+    if (character === "[") openBrackets.push(at);
+    else if (character === "]") {
+      const open = openBrackets.pop();
+      if (open !== undefined) found.push(open, at);
+    } else if (character === "(") openParentheses.push({ at, isExtglob: EXTGLOB_PREFIX.test(prefix) });
+    else if (character === ")") {
+      const open = openParentheses.pop();
+      if (open !== undefined && !open.isExtglob) found.push(open.at, at);
+    }
+    prefix = character;
+  }
+  return found;
 }
 
 function parseFlag(path: string, field: string, raw: unknown): boolean {
