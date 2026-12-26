@@ -53,6 +53,7 @@ export {
   outerEnvForRegistryEntry,
   pickRegistryEntry,
   pickRegistryEnvSeed,
+  projectConfigForEntry,
   overlayOnto,
   replayableRegistryEnv,
   registryStampOf,

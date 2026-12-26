@@ -1,9 +1,8 @@
-/** `collections suggest` and the declared env of a recipes collection (hyp8y.1.2). */
+/** `collections suggest` and a recipes directory (hyp8y.1.2). */
 import { describe, expect, it } from "vitest";
 
 import {
   suggestCollections,
-  withCollectionEnvDefaults,
   type SuggestInputFile,
 } from "../../../../../src/core/api/internal/ops/collection-suggest-ops.js";
 import type { CollectionDeclaration } from "../../../../../src/core/contracts/types/project-config.js";
@@ -57,22 +56,5 @@ describe("suggestCollections — recipes", () => {
     const docs = suggestCollections(files(...guides, "team/retry.md"), [declared]).find(({ name }) => name === "docs");
 
     expect(docs).toMatchObject({ files: 10, include: ["**/*.md"], exclude: ["**/CLAUDE.md", "**/AGENTS.md"] });
-  });
-});
-
-describe("withCollectionEnvDefaults — recipes", () => {
-  it("declares codegraph off beside the embedding runtime", () => {
-    expect(withCollectionEnvDefaults("recipes", {}, () => ({ LLAMA_SERVER_MANAGED: "true" }))).toEqual({
-      EMBEDDING_MODEL: "ibm-granite/granite-embedding-english-r2",
-      CODEGRAPH_ENABLED: "false",
-    });
-  });
-
-  it("declares codegraph off without a project env", () => {
-    expect(withCollectionEnvDefaults("recipes", {})).toEqual({ CODEGRAPH_ENABLED: "false" });
-  });
-
-  it("keeps a hand-written value", () => {
-    expect(withCollectionEnvDefaults("recipes", { CODEGRAPH_ENABLED: "true" })).toEqual({ CODEGRAPH_ENABLED: "true" });
   });
 });
