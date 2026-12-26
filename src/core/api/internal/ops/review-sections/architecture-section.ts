@@ -524,7 +524,8 @@ export interface DiffBaseRenameReading {
  * target it now reaches is held before the change. A target the base text never
  * named stays added — the second read only adds the base world's definitions of
  * touched files, never a looser match. Untouched targets are skipped: their
- * definitions are the same on both sides.
+ * definitions are the same on both sides. A target the first read holds only
+ * type-only is read again too: the base text may also reach it at runtime.
  */
 async function holdRenamedTargets(baseRead: {
   scope: Pick<DiffScopeRead, "workTree" | "touchedFiles" | "renamedFrom">;
@@ -539,8 +540,9 @@ async function holdRenamedTargets(baseRead: {
   const { scope, extraction, context, rename, targetsBySource, readsBySource } = baseRead;
   const unheldBySource = new Map<string, string[]>();
   for (const [relPath, atBase] of targetsBySource) {
+    const typeOnlyAtBase = new Set(readsBySource.get(relPath)?.typeOnlyTargets);
     const unheld = [...(rename.treeTargetsOf(relPath) ?? [])].filter(
-      (target) => !atBase.has(target) && scope.touchedFiles.has(target),
+      (target) => (!atBase.has(target) || typeOnlyAtBase.has(target)) && scope.touchedFiles.has(target),
     );
     if (unheld.length > 0) unheldBySource.set(relPath, unheld);
   }
@@ -570,9 +572,14 @@ async function holdRenamedTargets(baseRead: {
     const held = unheld.filter((target) => reached.has(target));
     for (const target of held) targetsBySource.get(relPath)?.add(target);
     const read = readsBySource.get(relPath);
-    const heldTypeOnly = held.filter((target) => reread.typeOnlyTargets?.includes(target));
-    if (read === undefined || heldTypeOnly.length === 0) continue;
-    readsBySource.set(relPath, { ...read, typeOnlyTargets: [...(read.typeOnlyTargets ?? []), ...heldTypeOnly] });
+    if (read === undefined) continue;
+    const rereadTypeOnly = new Set(reread.typeOnlyTargets);
+    const typeOnly = new Set([...(read.typeOnlyTargets ?? []), ...held.filter((target) => rereadTypeOnly.has(target))]);
+    for (const target of reached) if (!rereadTypeOnly.has(target)) typeOnly.delete(target);
+    readsBySource.set(relPath, {
+      edges: read.edges,
+      ...(typeOnly.size > 0 ? { typeOnlyTargets: [...typeOnly] } : {}),
+    });
   }
 }
 

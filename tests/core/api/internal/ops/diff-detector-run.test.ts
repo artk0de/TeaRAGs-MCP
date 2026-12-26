@@ -6,8 +6,7 @@
  * is pure by contract, so its tests are pure by construction. The real
  * `ReviewEdgeOverlay` (itself pure) is the one production class exercised.
  */
-import * as vitestRuntime from "vitest";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   DiffDetectorRun,
@@ -1951,7 +1950,7 @@ describe("rejudge — the import channel of a merged edge", () => {
     const overlay = new ReviewEdgeOverlay([
       { relPath: HUB, edges: targets.map((targetRelPath) => ({ sourceRelPath: HUB, targetRelPath })), typeOnlyTargets },
     ]);
-    const judge = vitestRuntime.vi.spyOn(DIFF_FAMILY_DETECTORS[0], "judge");
+    const judge = vi.spyOn(DIFF_FAMILY_DETECTORS[0], "judge");
     try {
       new DiffDetectorRun({ graph: graphOf([]), catalog: catalogOf(new Map()) }).rejudge(
         { changedFiles: [HUB] },

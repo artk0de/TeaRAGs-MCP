@@ -819,10 +819,15 @@ function backEdges(componentGraph: ComponentGraph, knots: readonly LayeringKnot[
   );
 }
 
-export function cappedFileEdges(fileEdges: readonly FileDependencyEdge[]): FileDependencyEdge[] {
+/**
+ * The file edges a finding lists as evidence. They reach the response as they
+ * are, so `typeOnly` — a graph fact no response carries — is dropped on a copy.
+ */
+export function cappedFileEdges(fileEdges: readonly FileDependencyEdge[]): Omit<FileDependencyEdge, "typeOnly">[] {
   return [...fileEdges]
     .sort((a, b) => b.callWeight - a.callWeight || compareCodePoints(a.sourceRelPath, b.sourceRelPath))
-    .slice(0, COMPONENT_EVIDENCE_FILE_EDGE_LIMIT);
+    .slice(0, COMPONENT_EVIDENCE_FILE_EDGE_LIMIT)
+    .map(({ typeOnly: _graphOnly, ...evidence }) => evidence);
 }
 
 function knotMemberSets(model: LayeringModel): (a: string, b: string) => boolean {

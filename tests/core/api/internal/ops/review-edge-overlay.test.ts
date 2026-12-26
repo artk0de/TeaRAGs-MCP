@@ -25,7 +25,10 @@ import {
   type ReviewEdgeExtractionDeps,
   type ReviewEdgeReadContext,
 } from "../../../../../src/core/api/internal/ops/review-edge-overlay.js";
-import { readReviewChangeEdges } from "../../../../../src/core/api/internal/ops/review-sections/architecture-section.js";
+import {
+  readDiffBaseEdges,
+  readReviewChangeEdges,
+} from "../../../../../src/core/api/internal/ops/review-sections/architecture-section.js";
 import {
   buildReviewSymbolTable,
   type IndexedSymbolRows,
@@ -738,8 +741,6 @@ describe("readDiffBaseEdges — a held rename target keeps its import channel", 
       { workTree: tree, touchedFiles: new Set(), treeExtractions: [] },
     );
 
-    const { readDiffBaseEdges } =
-      await import("../../../../../src/core/api/internal/ops/review-sections/architecture-section.js");
     const base = await readDiffBaseEdges(
       {
         workTree: tree,
@@ -756,6 +757,72 @@ describe("readDiffBaseEdges — a held rename target keeps its import channel", 
     expect(base?.overlay.edgesFrom("src/a.ts")).toEqual([
       { sourceRelPath: "src/a.ts", targetRelPath: "src/old.ts", typeOnly: true },
     ]);
+  });
+});
+
+describe("readDiffBaseEdges — a runtime reference found on the second read clears typeOnly", () => {
+  // The first read reaches `src/dep.ts` only over the type-only import; the
+  // runtime import resolves once the table holds the base definitions.
+  const tableReadingDeps: ReviewEdgeExtractionDeps = {
+    ...realDeps(),
+    languageFactory: {
+      create: (language) => ({
+        ...languageFactory.create(language),
+        resolver: {
+          resolve: () => null,
+          resolveFileEdges: (extraction, context) =>
+            extraction.imports.flatMap(({ importText }) => {
+              const withBase = context.symbolTable.lookupByShortName("Shape").length > 0;
+              const targetRelPath = importText === "./old" ? (withBase ? "src/new.ts" : undefined) : "src/dep.ts";
+              const typeOnlyImport = importText === "./dep-types";
+              return targetRelPath !== undefined && (typeOnlyImport || withBase)
+                ? [{ sourceRelPath: extraction.relPath, targetRelPath, importText }]
+                : [];
+            }),
+        },
+      }),
+    },
+  };
+
+  it.each([
+    ["beside a held rename target", ["src/dep.ts", "src/new.ts"]],
+    ["as the only touched target", ["src/dep.ts"]],
+  ])("drops the mark of a target the second read reaches at runtime, %s", async (_label, treeTargets) => {
+    const tree = freshWorkTree();
+    writeFile("src/old.ts", "export interface Shape { a: number }\n");
+    writeFile("src/dep.ts", "export const d = 1;\nexport interface D { a: number }\n");
+    writeFile("src/dep-types.ts", "export interface D { a: number }\n");
+    writeFile(
+      "src/a.ts",
+      'import type { D } from "./dep-types";\nimport { d } from "./dep";\nimport { Shape } from "./old";\n',
+    );
+    const mergeBase = commitBase(tree);
+    rmSync(join(tree, "src/old.ts"));
+    writeFile("src/new.ts", "export interface Shape { a: number }\n");
+    const tableOf = (definitions: SymbolDefinition[]) =>
+      buildReviewSymbolTable(
+        { definitions, files: definitions.map((definition) => definition.relPath) },
+        { workTree: tree, touchedFiles: new Set(), treeExtractions: [] },
+      );
+
+    const base = await readDiffBaseEdges(
+      {
+        workTree: tree,
+        mergeBase,
+        files: ["src/a.ts"],
+        touchedFiles: new Set(["src/a.ts", "src/dep.ts", "src/new.ts"]),
+        renamedFrom: new Map([["src/new.ts", "src/old.ts"]]),
+      },
+      tableReadingDeps,
+      { symbolTable: { table: tableOf([]) } },
+      {
+        treeTargetsOf: () => new Set(treeTargets),
+        tableWithBaseDefinitions: () => tableOf([indexedDefinition("src/new.ts", "Shape")]),
+      },
+    );
+
+    const depEdge = base?.overlay.edgesFrom("src/a.ts").find((edge) => edge.targetRelPath === "src/dep.ts");
+    expect(depEdge).toStrictEqual({ sourceRelPath: "src/a.ts", targetRelPath: "src/dep.ts" });
   });
 });
 
