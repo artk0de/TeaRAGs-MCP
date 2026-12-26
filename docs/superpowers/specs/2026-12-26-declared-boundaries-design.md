@@ -182,7 +182,7 @@ plus a finding when a generated linter file no longer matches the declaration.
 | --------- | ------------------------------------------------------------------- | ----------------- |
 | `detect`  | project root → is this linter configured, and in a supported form   | no                |
 | `import`  | project root → draft policy, plus rules it could not translate      | yes, CLI only     |
-| `render`  | policy → files with content, plus rules the linter cannot express   | no                |
+| `render`  | policy + facts → files with content, plus inexpressible rules       | no                |
 | `verify`  | project root + policy → `inSync`, `stale`, `notWired`, `overridden` | yes, CLI only     |
 
 `BoundaryPolicy` holds a list of rule sets from the start: the project's, and
@@ -191,7 +191,10 @@ detector and in the generated linter file alike, so step 5 changes neither the
 port nor the generated format.
 
 `render` is pure and deterministic over the policy and its render facts (for
-ESLint, the `tsconfig` aliases), which the caller reads and passes in. That lets
+ESLint, the `tsconfig` aliases), which the caller reads and passes in. The facts
+also carry `configFiles`, the current content of linter files users edit too,
+because packwerk reads its rules only from `package.yml`; `render` keeps what it
+does not own there and removes its own part when no rule is left. That lets
 `review_changes` detect a stale file by comparing bytes, without running any
 project code. The shared contract suite runs against every registered adapter:
 render is deterministic, a rendered policy verifies as `inSync`, a changed
