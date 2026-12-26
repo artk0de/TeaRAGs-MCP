@@ -222,6 +222,71 @@ run_hook STUB_SYNC_EXIT=1
   && grep -q "stub sync error" "$OUT" && grep -q "boundaries sync failed" "$OUT"
 note $? "a failed sync fails the hook, showing the sync output"
 
+# 13. the generated rule outlives its declaration: sync has nothing to render
+#     then, so the old rule would stay in force while eslint.config imports it
+IMPORTING_CONFIG='import boundaries from "./.tea-rags/generated/boundaries.eslint.mjs";'
+declared_repo() {
+  fresh_repo
+  stage ".tea-rags/boundaries.yml" "version: 1"
+  stage "$GENERATED" "rendered"
+  stage "eslint.config.js" "$IMPORTING_CONFIG"
+  git -C "$REPO" commit -qm declare
+}
+declared_repo
+git -C "$REPO" rm -q .tea-rags/boundaries.yml
+run_hook
+[ "$STATUS" = 1 ] && ! called "lint-staged" \
+  && grep -q "boundaries.yml is deleted" "$OUT" && grep -q "eslint.config.js" "$OUT"
+note $? "deleting boundaries.yml while the generated rule is still imported fails"
+
+# 14. removing the import in the same commit is how a repository stops declaring
+declared_repo
+git -C "$REPO" rm -q .tea-rags/boundaries.yml "$GENERATED"
+stage "eslint.config.js" "export default [];"
+run_hook
+[ "$STATUS" = 0 ]
+note $? "deleting boundaries.yml together with the import passes"
+
+# 15. the rule is rendered from the working tree: an unstaged or untracked
+#     declaration would reach a commit that does not contain it
+declared_repo
+stage ".tea-rags/boundaries.yml" "version: 2"
+printf 'version: 3\n' > "$REPO/.tea-rags/boundaries.yml"
+run_hook
+[ "$STATUS" = 1 ] && ! called "boundaries sync" && ! called "lint-staged" \
+  && grep -q "unstaged or untracked" "$OUT" && grep -qx "   .tea-rags/boundaries.yml" "$OUT" \
+  && [ "$(git -C "$REPO" show :.tea-rags/boundaries.yml)" = "version: 2" ] \
+  && [ "$(cat "$REPO/.tea-rags/boundaries.yml")" = "version: 3" ]
+note $? "a partly staged declaration stops the commit and leaves both versions alone"
+
+declared_repo
+stage ".tea-rags/boundaries.yml" "version: 2"
+mkdir -p "$REPO/.tea-rags/boundaries"
+printf 'version: 1\n' > "$REPO/.tea-rags/boundaries/plugins.yml"
+run_hook
+[ "$STATUS" = 1 ] && ! called "boundaries sync" && ! staged ".tea-rags/boundaries/plugins.yml" \
+  && grep -qx "   .tea-rags/boundaries/plugins.yml" "$OUT"
+note $? "an untracked declaration stops the commit and stays untracked"
+
+# 16. a hand-edited rule or a changed template renders differently, too
+TEMPLATE="src/core/adapters/boundary-linters/eslint/rule-template.ts"
+for derived in "$GENERATED" "$TEMPLATE"; do
+  declared_repo
+  mkdir -p "$REPO/build"
+  stage "$derived" "edited by hand"
+  run_hook
+  [ "$STATUS" = 0 ] && [ "$(line_of "boundaries sync")" -lt "$(line_of "lint-staged")" ] \
+    && [ "$(git -C "$REPO" show ":$GENERATED")" = "rendered" ]
+  note $? "staged $derived alone syncs and stages the rendered rule"
+done
+
+declared_repo
+stage "$TEMPLATE" "changed"
+printf 'version: 3\n' > "$REPO/.tea-rags/boundaries.yml"
+run_hook
+[ "$STATUS" = 1 ] && ! called "boundaries sync" && grep -qx "   .tea-rags/boundaries.yml" "$OUT"
+note $? "a staged template does not render an unstaged declaration into the commit"
+
 rm -rf "$TMPD"
 echo "---"; echo "PASS=$PASS FAIL=$FAIL"
 [ "$FAIL" = 0 ]
