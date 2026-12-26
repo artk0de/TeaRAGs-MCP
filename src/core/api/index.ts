@@ -122,9 +122,6 @@ export {
   buildGitChildProcessEnv,
   // CLI default-branch autodetect.
   detectDefaultBranch,
-  // Repo identity: lets the CLI tell that two paths are working trees of ONE
-  // repository (a checkout and its linked worktrees), so it can inherit config.
-  resolveGitCommonDir,
   resolveGitExecutable,
 } from "../adapters/vcs/index.js";
 export {
@@ -223,7 +220,8 @@ export { fetchLlamaServerProps } from "../adapters/embeddings/llama-server/props
 
 // ── Adapter runtime and types cli and bootstrap consume ──
 // Not on the contract barrel: `api/public` imports `contracts/` and
-// `primitives/` only (bd tea-rags-mcp-r8hme.55.12).
+// `primitives/` only, apart from type-only imports of `core/types.ts`
+// (bd tea-rags-mcp-r8hme.55.12).
 export type { EmbeddingProvider } from "../adapters/embeddings/base.js";
 export { EmbeddingProviderFactory } from "../adapters/embeddings/factory.js";
 // GGUF weights from the Ollama registry — `tea-rags llama-server fetch-model`.
@@ -237,7 +235,6 @@ export { readGgufContextLength } from "../adapters/embeddings/llama-server/gguf-
 export { DEFAULT_OLLAMA_EMBEDDING_MODEL } from "../adapters/embeddings/ollama.js";
 // Pinned Hugging Face GGUFs and the language → model table — `fetch-model`, `choose-model`.
 export {
-  catalogEntryFor,
   downloadEmbeddingModelGguf,
   EMBEDDING_MODEL_CATALOG,
   type EmbeddingModelCatalogEntry,
@@ -254,13 +251,8 @@ export {
 export { QdrantManager } from "../adapters/qdrant/client.js";
 export { resolveQdrantUrl } from "../adapters/qdrant/embedded/daemon.js";
 // `tea-rags qdrant recover` renders an optimizer error that survived the
-// recreation (bd tea-rags-mcp-ye5o); `prime` tells a cold Qdrant from any other
-// status failure (bd tea-rags-mcp-zqg1i).
-export {
-  isQdrantColdError,
-  QdrantOptimizerErrorPersistsError,
-  QdrantUnavailableError,
-} from "../adapters/qdrant/errors.js";
+// recreation (bd tea-rags-mcp-ye5o).
+export { QdrantOptimizerErrorPersistsError, QdrantUnavailableError } from "../adapters/qdrant/errors.js";
 // The one definition of "chunk points only" — every CLI chunk count passes it
 // to countPoints so it agrees with get_index_status (bd tea-rags-mcp-39xca.16).
 export { chunkPointsFilter } from "../adapters/qdrant/service-points.js";

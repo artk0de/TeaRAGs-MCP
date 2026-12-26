@@ -220,7 +220,7 @@ function moduleSpecifiersAnyKind(text: string): string[] {
   return patterns.flatMap((pattern) => [...stripped.matchAll(pattern)].map((match) => match[1]));
 }
 
-describe("api/public is a pure contract: contracts and primitives only (bd tea-rags-mcp-r8hme.55.12)", () => {
+describe("api/public is a pure contract: contracts and primitives only, plus type-only core/types.ts (bd tea-rags-mcp-r8hme.55.12)", () => {
   it("no file under src/core/api/public imports or re-exports from adapters/ or domains/, type-only included", () => {
     const offenders: string[] = [];
     for (const file of tsFilesUnder(PUBLIC_DIR)) {
@@ -255,5 +255,15 @@ describe("api/public is a pure contract: contracts and primitives only (bd tea-r
       '// import { x } from "./comment.js";',
     ].join("\n");
     expect(moduleSpecifiersAnyKind(sample).sort()).toEqual(["./a.js", "./b.js", "./c.js", "./d.js", "./e.js"]);
+  });
+});
+
+describe("the prime leaf holds no edge to the assembly barrel (bd tea-rags-mcp-r8hme.55.12)", () => {
+  it("src/cli/prime/run-prime.ts reaches core/api/index.js by no import of any kind", () => {
+    const file = "src/cli/prime/run-prime.ts";
+    const offenders = moduleSpecifiersAnyKind(readFileSync(join(ROOT, file), "utf-8")).filter(
+      (specifier) => specifier.startsWith(".") && resolveSpecifier(file, specifier) === "src/core/api/index.js",
+    );
+    expect(offenders).toEqual([]);
   });
 });

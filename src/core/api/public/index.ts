@@ -13,13 +13,9 @@
  * `api/internal/` — runtime or type-only: type-only edges ARE SDP-judged
  * (the component detector has no type-only flag; `domain-boundaries.md`
  * grants no `allowTypeImports` escape hatch — bd tea-rags-mcp-k7kmu C2,
- * pinned by `sdp-runtime-import-direction.test.ts`). The same holds for
- * DOMAINS: no runtime re-export from `domains/**` stays here either (k7kmu
- * C3) — registry env replay, `QuarantineStore`, the freshness check and the
- * seed render moved to the api root barrel or to `contracts/` (when pure),
- * so the stable layer holds no runtime edge into a domain, pinned by the
- * same test. No edge into `adapters/` or `domains/` is allowed here, type-only
- * included; shared shapes come from `contracts/`. RUNTIME classes and assembly
+ * pinned by `sdp-runtime-import-direction.test.ts`). No edge into `adapters/`
+ * or `domains/` is allowed here either, type-only included (pinned by the same
+ * test); shared shapes come from `contracts/`. RUNTIME classes and assembly
  * functions (ops classes, adapter clients and installers, the path-collection
  * resolver, `SchemaBuilder`, `createApp`, `reviewSectionIds`)
  * are reached through the api root barrel (`core/api/index.js`, the assembly
@@ -297,6 +293,7 @@ export type { PayloadSignalDescriptor } from "../../contracts/types/trajectory.j
 // precedent), re-exported here for both the CLI and MCP status surfaces (bd
 // tea-rags-mcp-ye5o, tea-rags-mcp-89k7k.22).
 export { isOptimizerFailure, renderOptimizerRecoveryCommand } from "../../contracts/optimizer-recovery.js";
+export { isQdrantColdError } from "../../contracts/qdrant-cold.js";
 export type { OptimizerRecoveryOutcome, OptimizerRecoveryTarget } from "../../contracts/optimizer-recovery.js";
 // The one wording of a first index's worktree seed outcome — CLI status block
 // and MCP `index_codebase` response both render it (bd tea-rags-mcp-k8gac).
