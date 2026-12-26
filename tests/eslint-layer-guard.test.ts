@@ -16,9 +16,14 @@
  *
  * `lintText` with a virtual path cannot use the project's typed parsing: the
  * path is in no tsconfig program, so the parser rejects it before any rule runs.
- * The layer rule (`@typescript-eslint/no-restricted-imports`) does not need type
- * information, so this instance parses without a project and runs that rule
- * alone — the type-aware rules would refuse to run without one.
+ * The guard rules do not need type information, so this instance parses without
+ * a project and runs them alone — the type-aware rules would refuse to run
+ * without one.
+ *
+ * Two rules guard the layers: `tea-rags/boundaries`, generated from
+ * `.tea-rags/boundaries.yml`, judges imports between the repository's files;
+ * `@typescript-eslint/no-restricted-imports` keeps the package bans of
+ * `primitives`, which a layer declaration cannot express.
  */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -94,10 +99,20 @@ const FIXTURES = {
     path: "src/core/domains/ingest/__layer_guard_ingest_to_explore__.ts",
     source: 'import "../explore/index.js";\n',
   },
+  bootstrapToDomains: {
+    path: "src/bootstrap/__layer_guard_bootstrap_to_domains__.ts",
+    source: `import "../core/${STABLE_DOMAIN_MODULE}";\n`,
+  },
+  cliToAdaptersDynamically: {
+    path: "src/cli/commands/__layer_guard_cli_to_adapters_dynamically__.ts",
+    source: 'export const load = async () => import("../../core/adapters/qdrant/client.js");\n',
+  },
 } satisfies Record<string, Fixture>;
 
-/** The rule every zone is configured through — the only rule this test runs. */
-const LAYER_RULE_ID = "@typescript-eslint/no-restricted-imports";
+/** Generated from `.tea-rags/boundaries.yml`: which layer may import which. */
+const LAYER_RULE_ID = "tea-rags/boundaries";
+/** Hand-written: the I/O packages banned in `primitives`. */
+const PACKAGE_RULE_ID = "@typescript-eslint/no-restricted-imports";
 
 const messagesByFixture = new Map<string, string>();
 
@@ -106,7 +121,7 @@ beforeAll(async () => {
     cwd: ROOT,
     // Virtual paths belong to no tsconfig program: parse without one.
     overrideConfig: { languageOptions: { parserOptions: { project: null, projectService: false } } },
-    ruleFilter: ({ ruleId }) => ruleId === LAYER_RULE_ID,
+    ruleFilter: ({ ruleId }) => ruleId === LAYER_RULE_ID || ruleId === PACKAGE_RULE_ID,
   });
 
   for (const fixture of Object.values(FIXTURES)) {
@@ -134,26 +149,26 @@ describe("eslint layer guard — foundation zones", () => {
   it("reports only the layer rule — every fixture parsed and reached it", () => {
     for (const fixture of Object.values(FIXTURES)) {
       for (const line of reportFor(fixture).split("\n").filter(Boolean)) {
-        expect(line, fixture.path).toMatch(new RegExp(`^${LAYER_RULE_ID}: `));
+        expect(line, fixture.path).toMatch(new RegExp(`^(?:${LAYER_RULE_ID}|${PACKAGE_RULE_ID}): `));
       }
     }
     expect(reportFor(FIXTURES.contractsToPrimitives)).toMatch(new RegExp(`^${LAYER_RULE_ID}: `));
   });
 
   it("rejects a relative adapters -> api import", () => {
-    expect(reportFor(FIXTURES.adaptersToApi)).toContain("adapters may import only");
+    expect(reportFor(FIXTURES.adaptersToApi)).toContain("adapters may not depend on api-public");
   });
 
   it("rejects a relative adapters -> domains import", () => {
-    expect(reportFor(FIXTURES.adaptersToDomains)).toContain("adapters may import only");
+    expect(reportFor(FIXTURES.adaptersToDomains)).toContain("adapters may not depend on domains");
   });
 
   it("rejects a relative primitives -> domains import", () => {
-    expect(reportFor(FIXTURES.primitivesToDomains)).toContain("primitives is the lowest runtime layer");
+    expect(reportFor(FIXTURES.primitivesToDomains)).toContain("primitives may not depend on domains");
   });
 
   it("rejects a relative primitives -> adapters import", () => {
-    expect(reportFor(FIXTURES.primitivesToAdapters)).toContain("primitives is the lowest runtime layer");
+    expect(reportFor(FIXTURES.primitivesToAdapters)).toContain("primitives may not depend on adapters");
   });
 
   it("rejects a primitives -> node:fs import", () => {
@@ -169,15 +184,15 @@ describe("eslint layer guard — foundation zones", () => {
   });
 
   it("rejects a relative contracts -> primitives import", () => {
-    expect(reportFor(FIXTURES.contractsToPrimitives)).toContain("contracts is pure");
+    expect(reportFor(FIXTURES.contractsToPrimitives)).toContain("contracts may not depend on primitives");
   });
 
   it("rejects a relative explore -> ingest import", () => {
-    expect(reportFor(FIXTURES.exploreToIngest)).toContain("explore may import only");
+    expect(reportFor(FIXTURES.exploreToIngest)).toContain('slice "explore" may not depend on slice "ingest"');
   });
 
   it("rejects a relative explore -> language import", () => {
-    expect(reportFor(FIXTURES.exploreToLanguage)).toContain("explore may import only");
+    expect(reportFor(FIXTURES.exploreToLanguage)).toContain("domains may not depend on language");
   });
 
   it("allows an explore import of its own subdirectory", () => {
@@ -185,14 +200,22 @@ describe("eslint layer guard — foundation zones", () => {
   });
 
   it("rejects a relative trajectory -> explore import", () => {
-    expect(reportFor(FIXTURES.trajectoryToExplore)).toContain("trajectory may import only");
+    expect(reportFor(FIXTURES.trajectoryToExplore)).toContain('slice "trajectory" may not depend on slice "explore"');
   });
 
   it("rejects a relative ingest -> trajectory import", () => {
-    expect(reportFor(FIXTURES.ingestToTrajectory)).toContain("ingest may import only");
+    expect(reportFor(FIXTURES.ingestToTrajectory)).toContain('slice "ingest" may not depend on slice "trajectory"');
   });
 
   it("rejects a relative ingest -> explore import", () => {
-    expect(reportFor(FIXTURES.ingestToExplore)).toContain("ingest may import only");
+    expect(reportFor(FIXTURES.ingestToExplore)).toContain('slice "ingest" may not depend on slice "explore"');
+  });
+
+  it("rejects a bootstrap -> domains import", () => {
+    expect(reportFor(FIXTURES.bootstrapToDomains)).toContain("bootstrap may not depend on domains");
+  });
+
+  it("rejects a cli -> adapters import through import()", () => {
+    expect(reportFor(FIXTURES.cliToAdaptersDynamically)).toContain("cli may not depend on adapters");
   });
 });

@@ -3,65 +3,82 @@ paths:
   - "src/core/**"
   - "src/bootstrap/**"
   - "src/mcp/**"
+  - "src/cli/**"
+  - ".tea-rags/boundaries.yml"
 ---
 
 # Domain Boundaries (MANDATORY)
 
 ## Layer Dependency Rules
 
+**`.tea-rags/boundaries.yml` is the layer matrix.** It lists every layer, the
+paths it owns and the layers it may import; an import it does not permit is
+forbidden. Read it before you add a cross-layer import. This file explains why
+the layers exist and does not repeat their permissions.
+
+- `tea-rags boundaries sync` renders the yml into
+  `.tea-rags/generated/boundaries.eslint.mjs`, which `eslint.config.js` loads.
+  Never edit the generated file. Pre-commit syncs when the yml is staged; CI
+  runs `boundaries check --linters-only`.
+- To change a permission, edit the yml and correct the reasoning here in the
+  same commit. A new permission is an architecture decision: ask the owner.
+- Every file under `src/` has an owning layer. The first matching layer wins, so
+  a carve-out stands above the layer it is carved from.
+- Package bans are not layer rules. The I/O packages forbidden in `primitives`
+  stay in `eslint.config.js`.
+
 ```
    cli (entry) ── bootstrap (composition root) ── mcp (tool surface)
                        │
                        ▼
                   core/api  (core composition root)
-                  /   |   \
-                 /    |    \
-            domains/{explore, trajectory, ingest, language}   <- Domain modules
-                 \    |    /
-                  \   |   /
+                       │
+                       ▼
+   domains/{explore, trajectory, ingest, maintenance}, language   <- Domains
+                       │
+                       ▼
          contracts   primitives   adapters       <- Foundation (lowest level)
 ```
 
-**Dependency rules:**
+What each layer is for (the names are the yml's):
 
-| Layer                      | Imports from                                                            | Exports to                   |
-| -------------------------- | ----------------------------------------------------------------------- | ---------------------------- |
-| `cli/`                     | `bootstrap/`, `core/api/public/`, `core/api/index.js` (assembly barrel) | (process entry)              |
-| `mcp/`                     | `core/api/public/`                                                      | tool surface                 |
-| `bootstrap/`               | `mcp/`, `core/api/`, `core/{contracts, primitives, adapters}/`          | composition root             |
-| `src/index.ts`             | `bootstrap/`                                                            | process bootstrap            |
-| `core/api/`                | domain modules, `contracts/`, `primitives/`, `adapters/`                | `cli/`, `mcp/`, `bootstrap/` |
-| `core/domains/explore/`    | `contracts/`, `primitives/`, `adapters/`                                | `api/`                       |
-| `core/domains/trajectory/` | `contracts/`, `primitives/`, `adapters/`                                | `api/`                       |
-| `core/domains/ingest/`     | `contracts/`, `primitives/`, `adapters/`                                | `api/`                       |
-| `core/domains/language/`   | `contracts/`, `primitives/` _(leaf)_                                    | injected via factory         |
-| `core/contracts/`          | _(other `contracts/` modules only — zero other `core/` deps)_           | all `core/` layers           |
-| `core/primitives/`         | `contracts/` _(type-only)_                                              | all `core/` layers           |
-| `core/adapters/`           | `contracts/`, `primitives/`                                             | domain modules, `api/`       |
+| Layer           | Where                       | Role                                                                    |
+| --------------- | --------------------------- | ----------------------------------------------------------------------- |
+| `process-entry` | `src/index.ts`              | starts the process, nothing else                                        |
+| `cli`           | `src/cli/`                  | command line surface                                                    |
+| `mcp`           | `src/mcp/`                  | tool surface                                                            |
+| `bootstrap`     | `src/bootstrap/`            | application composition root                                            |
+| `api-public`    | `core/api/public/`          | the contract `cli` and `mcp` consume                                    |
+| `api-assembly`  | `core/api/index.ts`         | assembly barrel for composition actors                                  |
+| `api-startup`   | `core/api/entry-points/`    | lean startup entries                                                    |
+| `api`           | rest of `core/api/`         | core composition root                                                   |
+| `language`      | `core/domains/language/`    | leaf domain without I/O; other domains get it through a factory         |
+| `domains`       | `core/domains/explore/`     | query-time exploration                                                  |
+| `domains`       | `core/domains/trajectory/`  | signal providers                                                        |
+| `domains`       | `core/domains/ingest/`      | indexing pipeline                                                       |
+| `domains`       | `core/domains/maintenance/` | registry, migrations, drift, freshness, collection footprint            |
+| `adapters`      | `core/adapters/`            | external systems                                                        |
+| `primitives`    | `core/primitives/`          | I/O-free shared code                                                    |
+| `contracts`     | `core/contracts/`           | shared interfaces; also owns `core/types.ts` until its types move there |
 
 **Foundation order.** Inside the foundation row the three layers are ordered
-`contracts < primitives < adapters`. `contracts` imports only other `contracts`
-modules; `primitives` may `import type` from `contracts` (runtime imports stay
-forbidden — a runtime edge means logic, not a type, was placed wrong);
-`adapters` may import both. No cycle can form, because `contracts` is held free
-of every other `core/` import by its own guard zone. Rationale and the type
-duplication the stricter rule caused:
+`contracts < primitives < adapters`, so no cycle can form. `primitives` reaches
+`contracts` through `import type` only: a runtime edge means logic, not a type,
+was placed wrong. Rationale and the type duplication a stricter rule caused:
 `docs/superpowers/specs/2026-07-26-infra-tidy-design.md`.
 
 **Consumer surface rule (MANDATORY).** `mcp` reaches `core` ONLY through
 `core/api/public/` — the CONTRACT surface: the `App` interface, DTOs, the
-input-error vocabulary (`api/public/errors.ts`), pure render/predicate rules
-re-exported from `contracts/`, and TYPE-only re-exports of handler shapes. `cli`
-additionally may import the api root barrel `core/api/index.js` — the ASSEMBLY
-surface — for the runtime pieces its commands construct directly (ops classes,
-the path-collection resolver, `createApp`); a command that news up ops over bare
-clients is a composition actor, not a contract consumer (bd
-tea-rags-mcp-89k7k.22). Deep paths stay forbidden for both: NOT
-`api/internal/**`, `contracts/`, `primitives/`, `adapters/` directly. A VALUE
-re-export of an internal runtime symbol through `api/public/index.ts` is the
-defect this split removed — it put the stable contract layer in a dependency
-cycle with the unstable api component (delta 0.87). Pin:
-`tests/core/api/public/sdp-runtime-import-direction.test.ts`.
+input-error vocabulary (`api/public/errors.ts`), and pure render/predicate rules
+re-exported from `contracts/`. `cli` additionally may import the api root barrel
+`core/api/index.js` — the ASSEMBLY surface — for the runtime pieces its commands
+construct directly (ops classes, the path-collection resolver, `createApp`); a
+command that news up ops over bare clients is a composition actor, not a
+contract consumer (bd tea-rags-mcp-89k7k.22). Deep paths stay forbidden for
+both. A VALUE re-export of an internal runtime symbol through
+`api/public/index.ts` is the defect this split removed — it put the stable
+contract layer in a dependency cycle with the unstable api component (delta
+0.87). Pin: `tests/core/api/public/sdp-runtime-import-direction.test.ts`.
 
 **Lean startup assembly entries.** Bootstrap startup composition may use these
 explicit assembly surfaces without importing the eager `core/api/index.ts`
@@ -72,6 +89,13 @@ barrel:
   configuration schemas or engine/daemon bootstrap to emit known addresses.
 - `core/api/entry-points/auto-update/trigger.ts`: update-trigger policy values
   and port types; no server or backend assembly.
+- `core/api/entry-points/auto-update/index.ts`: index freshness and registry
+  reads for the auto-update watcher.
+- `core/api/entry-points/codegraph-worker/index.ts`: what the codegraph worker
+  pool factory needs; it loads in every worker thread, so the barrel's cost
+  would repeat per worker.
+- `core/api/entry-points/indexed-file/index.ts`: the snapshot-membership query
+  behind `tea-rags project indexed`, which a hook runs on every file read.
 
 These are public **assembly** entries for `bootstrap/` consumers only. `cli/`
 gets their composed behavior and required port types through bootstrap; `mcp/`
@@ -88,9 +112,9 @@ surface for `core/api/` callers. It preserves the constructors also exported by
 `core/domains/explore/index.ts`, including their superclass identity, codes and
 messages, without loading the eager explore assembly. This is not an
 API-public-to-domain runtime edge: CLI/MCP still reach errors through their
-allowed consumer surfaces, and other explore internals remain private, including
-the vocabulary's implementation file. Domain error unions and bases stay in the
-domain; the contract layer must not import them.
+allowed consumer surfaces, and the vocabulary's implementation file stays
+private behind this entry. Domain error unions and bases stay in the domain; the
+contract layer must not import them.
 
 **Composition roots.**
 
@@ -105,17 +129,6 @@ imports AND `import type` — no `allowTypeImports` escape hatch. Relocating a
 type to layer-correct home always preferred over typed-only cross-layer reach.
 See spec
 `docs/superpowers/specs/2026-05-27-dependency-direction-guard-design.md`.
-
-**Prohibited dependencies (hard errors):**
-
-- Domain modules -x-> each other (`explore` -x-> `trajectory`, etc.)
-- Foundation -x-> any layer above (`contracts`/`primitives`/`adapters` -x->
-  domain modules, `api/`, or outer layers)
-- `primitives/` -x-> `adapters/`; `primitives/` -x-> `contracts/` at runtime
-  (`import type` only)
-- Outer layers -x-> `core` below `api/public` (`cli`/`mcp` -x-> `domains` /
-  `contracts` / `primitives` / `adapters` / `api/internal`)
-- `contracts/` -x-> any non-`contracts` `core/` layer
 
 ## Layer Responsibilities
 
@@ -212,7 +225,8 @@ category — `collections/`, `concurrency/`, `math/`, `graph/`, `ids/`, `paths/`
 `primitives/`, `import type` from `contracts/`, pure npm and `node:` modules
 (`node:path`, `node:crypto`, `picomatch`, `ignore`). Pins:
 `tests/core/primitives/no-io-guard.test.ts` (no I/O module, no runtime
-`contracts` edge, no upward edge) and the `src/core/primitives/**` eslint zone.
+`contracts` edge, no upward edge) and the `src/core/primitives/**` package ban
+in `eslint.config.js`.
 
 **Three-destination rule (MANDATORY).** There is no "foundation utilities"
 bucket. A module below `api/` goes to exactly one of:
@@ -230,8 +244,8 @@ is the only other home: pure code that depends on `contracts/` alone.
 
 **No `infra` layer exists.** `src/core/infra/` was retired (bd
 tea-rags-mcp-2wu2h); the three-destination rule above is the whole decision
-tree, and `eslint.config.js` has no zone that would let a directory by that name
-carry a layer. Background:
+tree. A directory by that name would have no owner in
+`.tea-rags/boundaries.yml`, so do not create one. Background:
 `docs/superpowers/specs/2026-07-26-infra-tidy-design.md`.
 
 ## New Code Placement Rule (MANDATORY)

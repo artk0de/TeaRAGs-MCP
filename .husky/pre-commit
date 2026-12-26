@@ -14,6 +14,22 @@ sh scripts/git/repin-on-merge.sh || exit 1
 # and stage them (scripts/git/merge-generated.sh). No-op outside a merge.
 sh scripts/git/merge-generated.sh || exit 1
 
+# ─── Generated layer rule (bd tea-rags-mcp-r8hme.55.13) ──────────────────────
+# A staged boundary declaration re-renders the ESLint rule derived from it, and
+# the result joins this commit. Before lint-staged, whose ESLint loads that rule.
+# Deleted declarations count too. From source, so a missing or stale build/ does
+# not matter.
+if git diff --cached --name-only --no-renames | grep -Eq '^\.tea-rags/(boundaries|boundaries/[^/]+)\.yml$'; then
+  echo "🧱 Boundary declaration staged — regenerating the layer rule..."
+  if ! npx tsx src/cli/index.ts boundaries sync; then
+    echo ""
+    echo "❌ tea-rags boundaries sync failed — the commit would carry a stale layer rule."
+    echo "   Fix .tea-rags/boundaries.yml (see the error above), stage it, retry."
+    exit 1
+  fi
+  [ ! -d .tea-rags/generated ] || git add -- .tea-rags/generated/
+fi
+
 # Format and lint staged .ts/.js files
 if ! npx lint-staged 2>&1; then
   echo ""

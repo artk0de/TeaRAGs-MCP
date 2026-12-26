@@ -17,6 +17,12 @@ ln -s "$(command -v git)" "$STUBS/git"
 cat > "$STUBS/npx" <<'EOF'
 #!/bin/bash
 echo "npx $*" >> "$CALLS"
+# `boundaries sync` renders the generated rule file; STUB_SYNC_EXIT makes it fail.
+if [[ "$*" == *"boundaries sync"* ]]; then
+  [ "${STUB_SYNC_EXIT:-0}" = 0 ] || { echo "stub sync error"; exit "$STUB_SYNC_EXIT"; }
+  mkdir -p .tea-rags/generated
+  echo "rendered" > .tea-rags/generated/boundaries.eslint.mjs
+fi
 EOF
 # `npm run build` materializes build/ the way tsc would; STUB_BUILD_EXIT makes it fail.
 cat > "$STUBS/npm" <<'EOF'
@@ -177,6 +183,44 @@ run_hook STUB_TEST_EXIT=1 STUB_TEST_LOG="$GENUINE"
   && grep -q "FAIL tests/core/foo.test.ts" "$OUT" \
   && ! grep -q "NOT a test failure" "$OUT"
 note $? "a genuine failing run still reports 'Tests failed' with the FAIL lines"
+
+# 9. bd r8hme.55.13: a staged declaration re-renders the ESLint rule before
+#    lint-staged runs ESLint with it, and the result joins the same commit
+staged() { git -C "$REPO" diff --cached --name-only | grep -qx -- "$1"; }
+GENERATED=".tea-rags/generated/boundaries.eslint.mjs"
+for declaration in .tea-rags/boundaries.yml .tea-rags/boundaries/plugins.yml; do
+  fresh_repo
+  stage "$declaration" "version: 1"
+  run_hook
+  [ "$STATUS" = 0 ] && staged "$GENERATED" \
+    && [ "$(line_of "boundaries sync")" -lt "$(line_of "lint-staged")" ]
+  note $? "staged $declaration syncs before lint-staged and stages the generated rule"
+done
+
+# 10. removing a declaration changes the rules as much as editing one
+fresh_repo
+stage ".tea-rags/boundaries/plugins.yml" "version: 1"
+git -C "$REPO" commit -qm declare
+git -C "$REPO" rm -q .tea-rags/boundaries/plugins.yml
+run_hook
+[ "$STATUS" = 0 ] && called "boundaries sync" && staged "$GENERATED"
+note $? "a deleted declaration syncs too"
+
+# 11. nothing else under .tea-rags/ triggers the sync
+fresh_repo
+stage ".tea-rags/config.yml" "x"
+stage ".tea-rags/boundaries.draft.yml" "x"
+run_hook
+[ "$STATUS" = 0 ] && ! called "boundaries sync"
+note $? "other files under .tea-rags/ do not sync"
+
+# 12. a failed sync stops the commit with its own message
+fresh_repo
+stage ".tea-rags/boundaries.yml" "version: 1"
+run_hook STUB_SYNC_EXIT=1
+[ "$STATUS" = 1 ] && ! called "lint-staged" && ! staged "$GENERATED" \
+  && grep -q "stub sync error" "$OUT" && grep -q "boundaries sync failed" "$OUT"
+note $? "a failed sync fails the hook, showing the sync output"
 
 rm -rf "$TMPD"
 echo "---"; echo "PASS=$PASS FAIL=$FAIL"
