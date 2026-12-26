@@ -18,6 +18,7 @@ import { resolveCodegraphResidualCommand } from "./commands/resolve-codegraph-re
 import { resourceCommand } from "./commands/resource.js";
 import { rustcDriverCommand } from "./commands/rustc-driver.js";
 import { serverCommand } from "./commands/server.js";
+import { termsCommand } from "./commands/terms.js";
 import { tuneCommand } from "./commands/tune.js";
 import { updateCommand } from "./commands/update.js";
 import { worktreeCommand } from "./commands/worktree.js";
@@ -41,6 +42,7 @@ export function createCli(argv?: string[]): ReturnType<typeof yargs> {
     .command(projectsCommand)
     .command(collectionsCommand)
     .command(recipesCommand)
+    .command(termsCommand)
     .command(initCommand)
     .command(worktreeCommand)
     .command(doctorCommand)

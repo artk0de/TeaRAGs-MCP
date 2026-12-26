@@ -13,6 +13,7 @@ import type { Argv, CommandModule } from "yargs";
 
 import { unmatchedRecipePathsIn, validateRecipeSource, type RecipeValidationResult } from "../../core/api/index.js";
 import { createColorizer } from "../infra/color.js";
+import { findEnclosingGitRoot } from "../infra/git-root.js";
 import { runRecipesMisses } from "./recipes-misses.js";
 
 interface RecipesValidateArgs {
@@ -28,13 +29,6 @@ type RecipeFileResult = { path: string } & RecipeValidationResult & {
   };
 
 const RECIPES_DIRECTORY = "recipes";
-
-/** The nearest directory at or above `directory` that holds `.git` (a directory, or a worktree's file). */
-function findEnclosingGitRoot(directory: string): string | undefined {
-  if (existsSync(join(directory, ".git"))) return directory;
-  const parent = dirname(directory);
-  return parent === directory ? undefined : findEnclosingGitRoot(parent);
-}
 
 /** The project a recipe's `paths` are read against: its own repository, else the one around the current directory. */
 function projectRootOf(recipeFile: string): string {

@@ -136,6 +136,10 @@ export { RecipeMissStore } from "../adapters/filesystem/recipe-miss-store.js";
 export { listRecipeMisses, type RecipeMissReport } from "./internal/ops/recipe-miss-ops.js";
 export { unmatchedRecipePathsIn } from "./internal/ops/recipe-path-check.js";
 export { validateRecipeSource, type RecipeValidationResult } from "./internal/ops/recipe-validation.js";
+export {
+  validateProjectTermsSource,
+  type ProjectTermsValidationResult,
+} from "./internal/ops/project-terms-validation.js";
 export { ReviewChangesOps } from "./internal/ops/review-changes-ops.js";
 export type { ReviewChangesOpsDeps } from "./internal/ops/review-changes-ops.js";
 export { MarkdownDocSectionSplitter } from "./internal/ops/markdown-doc-section-splitter.js";
