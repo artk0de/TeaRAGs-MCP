@@ -80,6 +80,24 @@ The `naming` section of `review_changes` carries the same `declaredTerms` for
 the type names the diff declares. A reviewer compares each new type with the
 meaning of its role: a `FooMapper` that keeps state on disk is a store.
 
+**One infrastructure for terms and collections.** Terms get no reader, resolver
+or model setting of their own:
+
+| Concern                      | Single owner                                 | Collections use it for          | Terms use it for       |
+| ---------------------------- | -------------------------------------------- | ------------------------------- | ---------------------- |
+| files under `.tea-rags/`     | `ProjectConfigDir`, `ProjectConfigError`     | `readCollections()`             | `readTerms()`          |
+| handing a declaration to ops | the bootstrap declarations module            | declarations by tree root       | terms by tree root     |
+| choice of the text model     | `collectionTypeEmbeddingModel`               | default model of type `recipes` | nothing yet, see below |
+| embedding in that model      | `CollectionEmbeddingsResolver#forCollection` | indexing and `find_recipe`      | nothing yet, see below |
+
+Ops receive terms as an injected lookup by tree root, the way `RecipeOps`
+receives `declarationsOf`. They never construct `ProjectConfigDir`.
+
+The last two rows are a constraint, not code to write now, because terms compute
+no vectors. Should search by meaning return, it embeds with the model of the
+recipes collections through these two owners, never through
+`NamingLexiconEmbeddings`, which is bound to the code model of the main index.
+
 **Setup.** The `install` skill of `tea-rags-setup` drafts `terms.yml` after the
 first index run when the project has none: domain words from the project's own
 docs, role words from its type names. It never overwrites an existing file, runs
