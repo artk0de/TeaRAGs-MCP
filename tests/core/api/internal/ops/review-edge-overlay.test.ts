@@ -712,10 +712,13 @@ describe("readDiffBaseEdges — a held rename target keeps its import channel", 
   const tableReadingDeps: ReviewEdgeExtractionDeps = {
     ...realDeps(),
     languageFactory: {
+      supported: () => languageFactory.supported(),
+      signalFloors: () => languageFactory.signalFloors(),
       create: (language) => ({
         ...languageFactory.create(language),
         resolver: {
           resolve: () => null,
+          resolveDispatch: () => ({ kind: "edges", edges: [] }),
           resolveFileEdges: (extraction, context) =>
             extraction.imports.length > 0 && context.symbolTable.lookupByShortName("Shape").length > 0
               ? [{ sourceRelPath: extraction.relPath, targetRelPath: "src/new.ts", importText: "./old" }]
@@ -766,10 +769,13 @@ describe("readDiffBaseEdges — a runtime reference found on the second read cle
   const tableReadingDeps: ReviewEdgeExtractionDeps = {
     ...realDeps(),
     languageFactory: {
+      supported: () => languageFactory.supported(),
+      signalFloors: () => languageFactory.signalFloors(),
       create: (language) => ({
         ...languageFactory.create(language),
         resolver: {
           resolve: () => null,
+          resolveDispatch: () => ({ kind: "edges", edges: [] }),
           resolveFileEdges: (extraction, context) =>
             extraction.imports.flatMap(({ importText }) => {
               const withBase = context.symbolTable.lookupByShortName("Shape").length > 0;

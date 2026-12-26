@@ -113,6 +113,8 @@ describe("applyEdgeOverlay — the tree's import channel", () => {
             { sourceRelPath: "a.ts", targetRelPath: "became-runtime.ts", callWeight: 0, typeOnly: true as const },
           ],
         },
+        excludedFileCount: 0,
+        excludedEdgeCount: 0,
         nonProduction: { ignores: () => false },
       },
     };

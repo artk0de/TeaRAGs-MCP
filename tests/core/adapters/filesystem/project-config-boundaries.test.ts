@@ -218,8 +218,8 @@ describe("ProjectConfigDir#readBoundaries", () => {
 describe("ProjectConfigDir#readBoundaries — globs that would switch a rule off", () => {
   const inPaths = (glob: string): string => withLayer(`paths: ["a/**", "${glob}"]\nmayDependOn: []`);
   const inException = (side: "from" | "to", glob: string): string => {
-    const { from, to } = { from: "a/**", to: "b/**", [side]: glob };
-    return withLayer(VALID_A, `exceptions: [{ from: "${from}", to: "${to}", reason: r }]`);
+    const globs = { from: "a/**", to: "b/**", [side]: glob };
+    return withLayer(VALID_A, `exceptions: [{ from: "${globs.from}", to: "${globs.to}", reason: r }]`);
   };
 
   it.each(["!a/gen/**", "./!a/gen/**"])("rejects the negated layer glob %s and names the way to carve out", (glob) => {
