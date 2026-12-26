@@ -181,6 +181,7 @@ import {
   type ServerInstructionsMode,
 } from "../mcp/resources/index.js";
 import { buildMcpAutoUpdateTrigger } from "./auto-update/mcp-hint.js";
+import { readBoundaryPolicy } from "./boundary-policy-lookup.js";
 import { hydrateCodegraphSymbolTable } from "./codegraph-symbol-table-hydration.js";
 import { readCollectionDeclarations, readDeclaredCollections } from "./collection-declarations.js";
 import {
@@ -1054,6 +1055,8 @@ export function wireCodegraph(
     // The development roots' path literals, read from the addressed tree (bd
     // tea-rags-mcp-r8hme.52.19) — the same exclusion the manifests feed.
     ...(readIndexedFileImports ? { readTreeFileText } : {}),
+    // The addressed tree's own boundaries.yml, re-read on every call (bd tea-rags-mcp-r8hme.55).
+    readBoundaryPolicy,
     ...(withinRequest ? { withinRequest } : {}),
     ...(readSymbolIsTest ? { readSymbolIsTest } : {}),
     ...(readSymbolSignatures ? { readSymbolSignatures } : {}),

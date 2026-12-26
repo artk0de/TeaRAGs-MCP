@@ -294,6 +294,9 @@ describe("architecture finding key (bd tea-rags-mcp-89k7k.35.18)", () => {
         | "layering/compositionCycle"
         | "layering/island"
         | "norms/misfit"
+        | "declaredBoundaries/forbidden"
+        | "declaredBoundaries/isolation"
+        | "declaredBoundaries/typeOnlyBreach"
       >();
     });
 
@@ -354,6 +357,31 @@ describe("architecture finding key (bd tea-rags-mcp-89k7k.35.18)", () => {
   });
 
   describe("stability", () => {
+    it("keys a declared-boundary violation by rule set, breach and directed layer pair — never by its edges", () => {
+      const breach = (
+        change: Partial<Extract<ArchitectureViolation, { detector: "declaredBoundaries" }>> = {},
+      ): ArchitectureViolation => ({
+        detector: "declaredBoundaries",
+        kind: "forbidden",
+        ruleSource: ".tea-rags/boundaries.yml",
+        sourceLayer: "core",
+        targetLayer: "lib",
+        evidence: { fileEdgeCount: 0, fileEdges: [] },
+        ...change,
+      });
+      const key = architectureViolationKey(breach());
+
+      expect(key).toMatch(/^declaredBoundaries@1:/);
+      expect(architectureViolationKey(breach({ evidence: { fileEdgeCount: 7, fileEdges: [] } }))).toBe(key);
+      const others = [
+        breach({ kind: "typeOnlyBreach" }),
+        breach({ kind: "isolation" }),
+        breach({ ruleSource: "src/core/.tea-rags/boundaries.yml" }),
+        breach({ sourceLayer: "lib", targetLayer: "core" }),
+      ].map(architectureViolationKey);
+      expect(new Set([key, ...others]).size).toBe(5);
+    });
+
     it("ignores evidence, scores and the maintenance-cost tag", () => {
       const tagged: ArchitectureViolation = {
         ...sdp("src/app", "src/lib", 99),

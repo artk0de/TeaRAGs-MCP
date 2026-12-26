@@ -54,6 +54,7 @@ export const ARCHITECTURE_REPORT_DETECTORS = [
   "hubLikeDependency",
   "layering",
   "norms",
+  "declaredBoundaries",
 ] as const satisfies readonly ArchitectureReportDetector[];
 const _everyDetectorListed: readonly (typeof ARCHITECTURE_REPORT_DETECTORS)[number][] =
   [] as ArchitectureReportDetector[];

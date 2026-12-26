@@ -16,6 +16,7 @@
  * reader `find_cycles` uses), so this class never opens a DuckDB file.
  */
 
+import type { BoundaryPolicy } from "../../../contracts/types/boundary-policy.js";
 import type {
   FileDependencyEdge,
   FileDependencyGraph,
@@ -38,6 +39,7 @@ import {
   DEFAULT_SDP_TOLERANCE,
   detectComponentStableDependencyViolations,
   detectConventionPrivacyLeaks,
+  detectDeclaredBoundaryViolations,
   detectHubLikeDependencies,
   detectLayeringViolations,
   detectLeakingAbstractions,
@@ -51,6 +53,7 @@ import {
   type ComponentGraph,
   type ComponentStableDependenciesReport,
   type ConventionPrivacyReport,
+  type DeclaredBoundariesReport,
   type DependencyNormsReport,
   type HubLikeDependencyReport,
   type LayeringKnot,
@@ -105,6 +108,7 @@ import {
   buildArchitectureKnotMembership,
   changeReasonsView,
   compareCodePoints,
+  declaredBoundaryViolations,
   findingsInKnot,
   hubLikeDependencyViolations,
   isDocumentationPath,
@@ -119,6 +123,7 @@ import {
   silentRootCauses,
   silentViolations,
   STABLE_DEPENDENCIES_EXCLUSION_REASONS,
+  summariseDeclaredBoundaries,
   summariseHubLikeDependency,
   summariseLayering,
   summariseLeaks,
@@ -198,6 +203,12 @@ export interface ArchitectureReportHistoryLookups {
   cochangeSignificance?: CochangeSignificance;
 }
 
+/** What one judgement is made against besides the facts: the history, and the boundaries the project declares. */
+export interface ArchitectureReportJudgementLookups extends ArchitectureReportHistoryLookups {
+  /** Absent = nothing is declared (or the yml is invalid), and `declaredBoundaries` is not run. */
+  boundaryPolicy?: BoundaryPolicy;
+}
+
 /** A family's full list — the maintenance-cost ranking caps it, after ordering (bd tea-rags-mcp-r8hme.20). */
 const UNCAPPED = Number.POSITIVE_INFINITY;
 
@@ -220,7 +231,8 @@ function hasArchitectureFindings(view: ArchitectureFindingsView, runs: Architect
     findings.mainSequence.violations.length > 0 ||
     findings.hubLikeDependency.violations.length > 0 ||
     (findings.layering?.violations.length ?? 0) > 0 ||
-    (runs.norms?.findings.length ?? 0) > 0
+    (runs.norms?.findings.length ?? 0) > 0 ||
+    listedBoundaryViolations(runs).length > 0
   );
 }
 
@@ -300,7 +312,7 @@ export class ArchitectureReportOps {
   async buildJudgement(
     graphDb: ArchitectureReportGraphDb,
     request: ArchitectureReportScope,
-    lookups: ArchitectureReportHistoryLookups & {
+    lookups: ArchitectureReportJudgementLookups & {
       readIndexedFileImports?: IndexedFileImportLookup;
       readDeclaredTestDependencies?: DeclaredTestDependencyLookup;
       readTreeFileText?: TreeFileTextLookup;
@@ -327,7 +339,7 @@ export class ArchitectureReportOps {
   async judgeRuns(
     facts: ArchitectureGraphFacts,
     request: ArchitectureReportScope,
-    lookups: ArchitectureReportHistoryLookups = {},
+    lookups: ArchitectureReportJudgementLookups = {},
   ): Promise<ArchitectureReportJudgement> {
     const { readImportSpecifiers, readFileCommitCounts, readFileMaintenanceSignals } = lookups;
     const maintenanceSignals = readFileMaintenanceSignals ? readOnce(readFileMaintenanceSignals) : undefined;
@@ -342,6 +354,7 @@ export class ArchitectureReportOps {
       readImportSpecifiers,
       commitCounts,
       lookups.cochangeSignificance,
+      lookups.boundaryPolicy,
     );
     const unpaged = this.projectFindings(runs, { ...request, offset: 0 });
     const costModel =
@@ -387,6 +400,7 @@ export class ArchitectureReportOps {
     readImportSpecifiers?: ModuleImportSpecifierLookup,
     readFileCommitCounts?: GitFileCommitCountLookup,
     givenCochangeSignificance?: CochangeSignificance,
+    boundaryPolicy?: BoundaryPolicy,
   ): Promise<ArchitectureDetectorRuns> {
     const { graph } = scope;
     // Facade classification + components (bd tea-rags-mcp-r8hme.7): the
@@ -458,6 +472,9 @@ export class ArchitectureReportOps {
       layering,
       knotLookup,
       norms,
+      declaredBoundaries: boundaryPolicy
+        ? runDeclaredBoundaries(scope, boundaryPolicy, request.pathPattern)
+        : undefined,
     };
   }
 
@@ -680,6 +697,14 @@ interface ArchitectureDetectorRuns {
   knotLookup: Exclude<LayeringKnotLookup, { kind: "unknownComponent" }> | undefined;
   /** Read-time only when asked (bd tea-rags-mcp-rpx0v). */
   norms: DependencyNormsReport | undefined;
+  /** Present only when the project declares boundaries (bd tea-rags-mcp-r8hme.55). */
+  declaredBoundaries: DeclaredBoundariesRun | undefined;
+}
+
+interface DeclaredBoundariesRun {
+  report: DeclaredBoundariesReport;
+  /** The same run outside domain mode; there, the run over the whole graph. */
+  wholeGraph: DeclaredBoundariesReport;
 }
 
 /**
@@ -812,6 +837,23 @@ function detectScopedConventionPrivacyLeaks(
   );
 }
 
+/** The declared boundaries over the report's graph and, in domain mode, over the whole one as well. */
+function runDeclaredBoundaries(
+  { graph, production, whole }: ScopedArchitectureGraph,
+  policy: BoundaryPolicy,
+  pathPattern: ArchitectureReportScope["pathPattern"],
+): DeclaredBoundariesRun {
+  const report = detectDeclaredBoundaryViolations(graph, policy, { sourcePathPattern: pathPattern });
+  return { report, wholeGraph: whole ? detectDeclaredBoundaryViolations(production.graph, policy) : report };
+}
+
+/** Every boundary violation the page may list: none in knot mode, where a layer pair is not a knot member. */
+function listedBoundaryViolations(runs: ArchitectureDetectorRuns): ArchitectureViolation[] {
+  return runs.declaredBoundaries && !runs.knotLookup
+    ? declaredBoundaryViolations(runs.declaredBoundaries.report, UNCAPPED)
+    : [];
+}
+
 /** The layering family's runs: the model, its violations, and the knot lookup knot mode asked for. */
 type ArchitectureLayeringRuns = Pick<ArchitectureDetectorRuns, "layeringModel" | "layering" | "knotLookup">;
 
@@ -898,6 +940,7 @@ function rankArchitectureViolationsByMaintenanceCost(
         ]
       : []),
     ...(runs.norms ? [family(normsViolations(runs.norms, UNCAPPED))] : []),
+    ...(runs.declaredBoundaries ? [family(listedBoundaryViolations(runs))] : []),
   ];
   return rankFamiliesByMaintenanceCost(families, costModel).flatMap((ranked) =>
     [...ranked].sort((a, b) => impactTierOrder(a) - impactTierOrder(b)).slice(page.offset, page.offset + page.limit),
@@ -976,6 +1019,9 @@ function summariseImpactTiers(
         runs.layering.violations.map((f) => tierModel.tagOf(toLayeringArchitectureViolation(f), f)),
       ),
       ...(runs.norms ? { norms: counted(normsViolations(runs.norms, UNCAPPED)) } : {}),
+      ...(runs.declaredBoundaries
+        ? { declaredBoundaries: counted(declaredBoundaryViolations(runs.declaredBoundaries.report, UNCAPPED)) }
+        : {}),
     },
     notApplicable: ARCHITECTURE_IMPACT_TIER_NOT_APPLICABLE,
   };
@@ -1005,6 +1051,15 @@ function summariseArchitectureDetectors(
     hubLikeDependency: summariseHubLikeDependency(runs.hubLikeDependency),
     propagationCost: summarisePropagationCost(runs.propagationCost, limit),
     layering: summariseLayering(runs.layering),
+    ...(runs.declaredBoundaries
+      ? {
+          declaredBoundaries: summariseDeclaredBoundaries(
+            runs.declaredBoundaries.report,
+            runs.declaredBoundaries.wholeGraph,
+            limit,
+          ),
+        }
+      : {}),
   };
 }
 

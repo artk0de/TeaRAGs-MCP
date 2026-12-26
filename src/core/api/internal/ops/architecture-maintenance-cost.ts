@@ -433,6 +433,8 @@ export interface ArchitectureViolationCarrierFields {
  *   exemplar files: the files it names;
  * - a component edge (SDP, back-edge, abstraction bypass): both
  *   endpoints of EVERY file edge from the source component into the target;
+ * - a declared-boundary violation: both endpoints of its own file edges, which
+ *   are every edge it holds;
  * - a knot: the file edges of its feedback-arc set (the cut that dissolves it);
  * - a composition cycle: the file edges between each parent and its nested
  *   component, both ways;
@@ -486,6 +488,7 @@ function edgeCarrierFiles(violation: ArchitectureViolationCarrierFields, index: 
   if (violation.sourceComponent !== undefined && violation.targetComponent !== undefined) {
     return pairCarrierFiles(index, violation.sourceComponent, violation.targetComponent, violation.evidence?.fileEdges);
   }
+  if (violation.detector === "declaredBoundaries") return edgeEndpointFiles(violation.evidence?.fileEdges);
   if (violation.component === undefined) return [];
   if (violation.detector === "hubLikeDependency") return index.boundary(violation.component);
   if (violation.detector === "mainSequence" && violation.evidence?.zone === "pain") {
@@ -503,7 +506,11 @@ function pairCarrierFiles(
 ): RelPath[] {
   const files = index.between(sourceComponent, targetComponent);
   if (files.length > 0) return files;
-  return unique((listedEdges ?? []).flatMap((edge) => [edge.sourceRelPath, edge.targetRelPath]));
+  return edgeEndpointFiles(listedEdges);
+}
+
+function edgeEndpointFiles(edges: readonly ArchitectureFileEdge[] | undefined): RelPath[] {
+  return unique((edges ?? []).flatMap((edge) => [edge.sourceRelPath, edge.targetRelPath]));
 }
 
 function namedComponents(violation: ArchitectureViolationCarrierFields): string[] {
