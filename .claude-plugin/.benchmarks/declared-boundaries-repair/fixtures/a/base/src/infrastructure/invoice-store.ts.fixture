@@ -1,7 +1,5 @@
-import type { Invoice } from "../domain/invoice";
+const rows = new Map<string, { id: string; total: number }>();
 
-const rows = new Map<string, Invoice>();
-
-export function saveInvoice(invoice: Invoice): void {
+export function saveInvoice(invoice: { id: string; total: number }): void {
   rows.set(invoice.id, invoice);
 }

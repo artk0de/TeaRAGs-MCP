@@ -25,9 +25,12 @@ feature. Removing the file later does not turn off the ESLint rule: delete
    name.
 2. Run `tea-rags boundaries sync` to write the linter's rule file.
 3. [Load that file](#eslint) from your linter config.
-4. Run `tea-rags boundaries check`.
+4. Index the project: `tea-rags index-codebase --wait-enrichments`. Without an
+   index, `check` exits `2`.
+5. Run `tea-rags boundaries check`.
 
-Without a supported linter, skip steps 2 and 3.
+Without a supported linter, skip steps 2 and 3. For step 1, start from the
+example under [A first file](#a-first-file).
 
 ## A first file
 
@@ -104,8 +107,9 @@ with the narrower glob above the wider one, as `auth-pages` does.
 
 **Parentheses and brackets.** In a glob, `( )` is a group and `[ ]` a character
 class, so `src/app/(auth)/**` would match `src/app/auth/`. An unescaped `( )` or
-`[ ]` is rejected, and the error names the escaped spelling. Escape them in an
-unquoted or single-quoted YAML string: `'src/app/\(auth\)/**'`,
+`[ ]`, or a lone parenthesis, is rejected, and the error names the escaped
+spelling. Escape them in an unquoted or single-quoted YAML string:
+`'src/app/\(auth\)/**'`,
 `'src/app/\[id\]/**'`. Extglobs such as `@(a|b)` stay valid; write other
 alternatives with braces, `{a,b}`.
 
@@ -140,7 +144,7 @@ own code.
 
 The project root is the nearest directory at or above that path that holds
 `.tea-rags/boundaries.yml`, looking no higher than the git top level. Without
-one, the root is the git top level.
+one, the root is the git top level, or the given directory outside git.
 
 | Command | Does | Exit codes |
 | --- | --- | --- |
@@ -149,14 +153,22 @@ one, the root is the git top level.
 | `tea-rags boundaries check [--linters-only] [--json]` | Checks the code (needs an [index](/usage/advanced/project-registry)) and the linter. | `0` checked and all agrees, or nothing declared; `1` a violation, or a linter not in sync; `2` a part could not be checked |
 
 A path that does not exist exits `2` from `check` and `1` from `import` and
-`sync`. `check` also exits `2`, with the reason and what to do, when:
+`sync`. `check` exits `2`, even if it also found violations, when the
+declaration is invalid, a linter check fails, or the code cannot be fully
+judged. It prints the reason and what to do:
 
 - there is no index, or its code graph has no files;
 - codegraph enrichment is unfinished or failed (index with
   `--wait-enrichments`);
-- layers own files but not one import was judged;
-- the graph for your changed code is not ready;
-- the working tree cannot be compared with the index.
+- a source file that a layer owns is not in the index, for example after an edit
+  of `.tea-rags/collections.yml` or `.contextignore` (reindex);
+- a [sub-collection](./collections.md) holds source files that a layer owns
+  (only the main collection is judged);
+- layers own no indexed file, or own files of which not one import was judged;
+- a changed file cannot be parsed, or the graph for your changed code is not
+  ready;
+- the working tree cannot be compared with the index;
+- the project is not a git repository (only `--linters-only` can pass there).
 
 A linter is "not in sync" when its generated file is stale, when the config does
 not load it, when the config turns the rule off or down to a warning for some
@@ -242,17 +254,30 @@ import is forbidden. It also reports a generated linter file that exists and is
 out of date, or one the diff deleted. A missing file that was never generated is
 reported by `check` only.
 
-Two breaches are silent in a review:
+An import that was there before, with its target still in the same layer, is not
+new, even when the target moved or became a package or barrel. An import
+rewritten to a newly created file, such as a barrel in front of a moved module,
+counts as old only when git recognises the move and the new file imports or
+re-exports the moved module. A module rewritten so much that git sees no rename
+shows up as new.
+
+Three breaches are silent in a review:
 
 - a file moved into a forbidden layer, when the file importing it is not part of
   the diff (the report lists it);
-- an import of a file that does not exist yet (the report judges it by its path).
+- an import of a file that does not exist yet (the report judges it by its path);
+- an existing import that the diff's own edit of the yml makes forbidden (the
+  report lists it).
+
+A diff that edits `tsconfig.json` `paths` resolves the imports of both sides by
+the new aliases. A renamed alias can then list old breaches as new, and a
+repointed one can hide a new breach.
 
 ## When there is a violation
 
 Fix the import. Invert it (an interface in the layer that may be depended on),
-move the file to the layer it belongs to, or write `import type` if only a type
-is needed. If the dependency is intended, change the declaration: add it to
+move the file to the layer it belongs to, or, if only a type is needed, make the
+import type-only (`import type`, or `if TYPE_CHECKING:` in Python). If the dependency is intended, change the declaration: add it to
 `mayDependOn`, or add an exception with its reason. That is a decision for
 whoever owns the architecture, not a way to get a check to pass. For a stale rule
 file, run `tea-rags boundaries sync`; do not edit the file.
@@ -268,7 +293,7 @@ bound.
 | TypeScript | Nearly fully: `import`, re-exports, `require`, literal `import()`, `tsconfig` aliases. `import type` is type-only. | `import a = require()` (ESLint judges it, TeaRAGs does not), computed specifiers. |
 | Python | Fully for `import` and `from`. Imports under `if TYPE_CHECKING:` are type-only. | Dynamic imports (`importlib`). |
 | Ruby | Fully for constant references and requires. | Constants built from strings. |
-| Go | Fully for project package imports. An import points at the files declaring the names used. | Constants and package variables are not traced: such an import points at one file of the package. Test files. |
+| Go | Fully for project package imports. An import points at the files declaring the names used. | Constants, package variables, blank and dot imports are not traced to a declaration: the import points at one file of the package. Test files. |
 | JavaScript | Partly: relative `import`, `require`, literal `import()`. | `export … from`, path aliases, `#imports`, workspace packages. |
 | Java | Partly: single-type and static-member imports. | Wildcards, annotation types, same-package use, fully qualified names. |
 | Kotlin | Partly: type imports where directories mirror packages. | Top-level functions and constants, wildcards, flat layouts, same-package use. |
@@ -299,6 +324,8 @@ and C, C++ and C# are never named.
 - TeaRAGs leaves out tests, scripts, fixtures and other non-production code.
   ESLint judges every file it lints, and an import of any existing file of the
   repository, whatever its extension (`.json`, styles).
+- Files the index drops (an uppercase extension, secrets) are not judged, and
+  nothing names them.
 - Imports of external packages are outside the format. Keep those bans in your
   linter.
 - ESLint says nothing about an import whose target file does not exist. TeaRAGs
@@ -306,5 +333,7 @@ and C, C++ and C# are never named.
 - For JavaScript importers ESLint also follows aliases and maps `.js` to `.ts`,
   so it can report more than TeaRAGs.
 - `check` does not see `eslint-disable` comments.
+- Content of a git submodule changed since the last index is not noticed, so
+  reindex after updating one.
 - ESLint is the only linter adapter so far. See
   [Adding a linter adapter](/extending/adding-linter-adapters).

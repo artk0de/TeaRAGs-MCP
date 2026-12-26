@@ -23,9 +23,10 @@ No `remedy` is carried.
 
 `forbiddenEdge` is fixed in the code:
 
-- `typeOnlyBreach`: write `import type { A } from "./x"`. `import { type A }`
-  still counts as a runtime import. If a value is needed, treat it as
-  `forbidden`.
+- `typeOnlyBreach`: use the language's type-only import: TypeScript
+  `import type { A } from "./x"`, Python an import under `if TYPE_CHECKING:`. In
+  TypeScript, `import { type A }` still counts as a runtime import. If a value
+  is needed, treat it as `forbidden`.
 - `forbidden`: invert the dependency (an interface in the source layer or in a
   layer both may use, implemented by the target and wired where both are
   allowed), or move the file to the layer it belongs to.
