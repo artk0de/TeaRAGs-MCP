@@ -111,7 +111,6 @@ export {
   SUGGEST_MIN_SPLIT_SHARE,
   SUGGEST_MIN_TEST_FILES,
   suggestCollections,
-  withCollectionEnvDefaults,
   type CollectionSuggestion,
   type SuggestInputFile,
 } from "./internal/ops/collection-suggest-ops.js";
@@ -331,6 +330,7 @@ export {
   replayableRegistryEnv,
   replayRegistryEnv,
   resolveChildCollectionEnv,
+  projectConfigForEntry,
   resolveProjectEnv,
   withoutAmbientValues,
   RegistryQdrantBackendUnresolvedError,
