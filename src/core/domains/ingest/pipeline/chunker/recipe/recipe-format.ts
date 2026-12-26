@@ -19,11 +19,12 @@ import { findTriggerPatternDefect } from "./trigger-pattern.js";
 
 export interface ParsedRecipe {
   payload: RecipePayload;
-  /** The `when` lines, then `what`, one per line. */
+  /** The `when` lines, then `what`, one per line; `when_on_review` stays out, so adding it moves no score. */
   embeddingText: string;
 }
 
-const WHEN_MAX_LINES = 5;
+/** Of `when` and of `when_on_review` alike. */
+const CONDITION_MAX_LINES = 5;
 /** A shorter literal turns up in nearly any diff. */
 const TRIGGER_MIN_LENGTH = 3;
 const WHOLE_PROJECT = "**";
@@ -37,7 +38,9 @@ export function parseRecipe(source: string, relativePath: string): ParsedRecipe 
   assertRecipeSize(source, relativePath);
   const frontmatter = new RecipeFrontmatter(relativePath, parseFrontmatter(source, relativePath));
 
-  const when = readWhen(frontmatter);
+  const whenOnReview =
+    frontmatter.value("when_on_review") === undefined ? undefined : readConditions(frontmatter, "when_on_review");
+  const when = readWhen(frontmatter, whenOnReview !== undefined);
   const what = frontmatter.singleLine("what", frontmatter.requiredText("what"));
   const triggers = readTriggers(frontmatter);
   const check = frontmatter.optionalText("check");
@@ -50,6 +53,7 @@ export function parseRecipe(source: string, relativePath: string): ParsedRecipe 
   return {
     payload: {
       when,
+      ...(whenOnReview !== undefined && { whenOnReview }),
       what,
       triggers,
       ...(check !== undefined && { check }),
@@ -185,12 +189,19 @@ function parseFrontmatter(source: string, relativePath: string): Record<string, 
   return parsed as Record<string, unknown>;
 }
 
-function readWhen(frontmatter: RecipeFrontmatter): string[] {
-  const when = frontmatter.requiredList("when");
-  if (when.length > WHEN_MAX_LINES) {
-    throw frontmatter.invalid("when", `has ${when.length} lines, at most ${WHEN_MAX_LINES} allowed`);
+/** `[]` only for a review-only recipe, which leaves the key out; a `when` declared empty is an error either way. */
+function readWhen(frontmatter: RecipeFrontmatter, hasReviewConditions: boolean): string[] {
+  if (frontmatter.value("when") !== undefined) return readConditions(frontmatter, "when");
+  if (!hasReviewConditions) throw frontmatter.invalid("when", "or when_on_review is required");
+  return [];
+}
+
+function readConditions(frontmatter: RecipeFrontmatter, field: "when" | "when_on_review"): string[] {
+  const lines = frontmatter.requiredList(field);
+  if (lines.length > CONDITION_MAX_LINES) {
+    throw frontmatter.invalid(field, `has ${lines.length} lines, at most ${CONDITION_MAX_LINES} allowed`);
   }
-  return when.map((line) => frontmatter.singleLine("when", line));
+  return lines.map((line) => frontmatter.singleLine(field, line));
 }
 
 function readTriggers(frontmatter: RecipeFrontmatter): RecipeTrigger[] {

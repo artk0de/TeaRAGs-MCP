@@ -201,6 +201,56 @@ describe("parseRecipe", () => {
     });
   });
 
+  describe("when_on_review", () => {
+    const reviewLines = (count: number): string[] => [
+      "when_on_review:",
+      ...Array.from({ length: count }, (_, i) => `  - the diff adds table ${i + 1}`),
+    ];
+
+    it("reads the conditions of a reviewer, up to 5, and leaves the key out when none is declared", () => {
+      expect(payloadOf(recipe(...REQUIRED, ...reviewLines(2))).whenOnReview).toEqual([
+        "the diff adds table 1",
+        "the diff adds table 2",
+      ]);
+      expect(payloadOf(recipe(...REQUIRED, ...reviewLines(5))).whenOnReview).toHaveLength(5);
+      expect(payloadOf(recipe(...REQUIRED))).not.toHaveProperty("whenOnReview");
+    });
+
+    it("never enters the embedding of the recipe", () => {
+      expect(parseRecipe(recipe(...REQUIRED, ...reviewLines(2)), PATH).embeddingText).toBe(
+        parseRecipe(recipe(...REQUIRED), PATH).embeddingText,
+      );
+    });
+
+    it("stands without when: a review-only recipe embeds what alone", () => {
+      const { payload, embeddingText } = parseRecipe(recipe(...reviewLines(1), "what: Use withRetry"), PATH);
+      expect(payload.when).toEqual([]);
+      expect(payload.whenOnReview).toEqual(["the diff adds table 1"]);
+      expect(embeddingText).toBe("Use withRetry");
+    });
+
+    it("a recipe with neither condition is rejected, naming both fields", () => {
+      const { field, reason } = rejectionOf(recipe("what: Rule"));
+      expect(`${field} ${reason}`).toMatch(/when or when_on_review is required/);
+    });
+
+    it.each([
+      ["an empty key", ["when:"], /required/],
+      ["an empty list", ["when: []"], /empty/],
+    ])("does not excuse a when that is %s", (_label, lines, reason) => {
+      expectRejected(recipe(...lines, ...reviewLines(1), "what: Rule"), "when", reason);
+    });
+
+    it.each([
+      ["6 lines", reviewLines(6), /at most 5/],
+      ["an empty key", ["when_on_review:"], /required/],
+      ["an empty list", ["when_on_review: []"], /empty/],
+      ["a two-line entry", ["when_on_review:", "  - |", "    one", "    two"], /one line/],
+    ])("rejects %s", (_label, lines, reason) => {
+      expectRejected(recipe(...REQUIRED, ...lines), "when_on_review", reason);
+    });
+  });
+
   describe("what", () => {
     const WHEN = whenLines(1);
 

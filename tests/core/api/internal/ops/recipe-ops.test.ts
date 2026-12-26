@@ -459,6 +459,130 @@ describe("RecipeOps#findRecipe", () => {
     });
   });
 
+  describe("review", () => {
+    const CONDITION = ["the diff adds a remote call"];
+    const reviewed = (relativePath: string, recipe: Partial<RecipePayload> = {}) =>
+      stored(relativePath, 0.9, { whenOnReview: CONDITION, ...recipe });
+    const review = async (request: Partial<Parameters<RecipeOps["findRecipe"]>[0]> = {}) =>
+      ops().findRecipe({ project: "p", mode: "review", relativePath: "src/a.ts", ...request });
+
+    beforeEach(() => {
+      declare("recipes", "recipes");
+    });
+
+    it("lists every recipe with a condition that covers a file, the narrowest area first, without a cut", async () => {
+      points.code_p__recipes = [
+        reviewed("r/all.md", { mode: "create", when: [] }),
+        reviewed("r/src.md", { paths: ["src/**"] }),
+        reviewed("r/web.md", { paths: ["web/**"] }),
+        stored("r/coding.md", 0.9),
+      ];
+
+      expect(await review({ relativePath: ["src/a.ts", "docs/b.md"] })).toEqual({
+        match: "possible",
+        recipes: [
+          {
+            relativePath: "r/src.md",
+            collection: "recipes",
+            what: "rule of r/src.md",
+            whenOnReview: CONDITION,
+            files: ["src/a.ts"],
+          },
+          {
+            relativePath: "r/all.md",
+            collection: "recipes",
+            what: "rule of r/all.md",
+            whenOnReview: CONDITION,
+            files: ["src/a.ts", "docs/b.md"],
+            mode: "create",
+          },
+        ],
+        withoutReviewCondition: 1,
+      });
+
+      points.code_p__recipes = Array.from({ length: 60 }, (_, i) => reviewed(`r/${i}.md`));
+      expect((await review()).recipes).toHaveLength(60);
+      expect((await review({ limit: 2 })).recipes).toHaveLength(2);
+    });
+
+    it("judges no file by the tree: one it lacks and one it holds get the same rules", async () => {
+      points.code_p__recipes = [reviewed("r/new.md", { mode: "create" }), reviewed("r/old.md", { mode: "edit" })];
+      mkdirSync(join(root, "src"));
+      writeFileSync(join(root, "src/a.ts"), "");
+
+      const { recipes } = await review({ relativePath: ["src/a.ts", "src/of/an/external/mr.ts"] });
+
+      expect(recipes.map(({ files }) => files)).toEqual([
+        ["src/a.ts", "src/of/an/external/mr.ts"],
+        ["src/a.ts", "src/of/an/external/mr.ts"],
+      ]);
+    });
+
+    it("reads a path from outside the root and an absolute one as the other modes do, each file once", async () => {
+      points.code_p__recipes = [reviewed("r/src.md", { paths: ["src/**"] })];
+      const { recipes } = await review({ relativePath: ["src/a.ts", "./src/a.ts", join(root, "src/a.ts")] });
+      expect(recipes.map(({ files }) => files)).toEqual([["src/a.ts"]]);
+    });
+
+    it("narrows by tag, the count included", async () => {
+      points.code_p__recipes = [
+        reviewed("r/http.md", { tags: ["http"] }),
+        reviewed("r/sql.md", { tags: ["sql"] }),
+        stored("r/no-condition.md", 0.9, { tags: ["sql"] }),
+      ];
+      const answer = await review({ tag: "HTTP" });
+      expect(answer.recipes.map(({ relativePath }) => relativePath)).toEqual(["r/http.md"]);
+      expect(answer.withoutReviewCondition).toBe(0);
+    });
+
+    it("says how many covering recipes have no condition, never that there is nothing to check", async () => {
+      points.code_p__recipes = [stored("r/a.md", 0.9), stored("r/b.md", 0.9)];
+      expect(await review()).toEqual({
+        match: "none",
+        recipes: [],
+        reason: "noReviewCondition",
+        withoutReviewCondition: 2,
+      });
+      points.code_p__recipes = [reviewed("r/web.md", { paths: ["web/**"] })];
+      expect(await review()).toMatchObject({ match: "none", reason: "outOfArea", withoutReviewCondition: 0 });
+      declarations = [];
+      expect(await review()).toMatchObject({ match: "none", reason: "noRecipeCollections" });
+    });
+
+    it("embeds nothing, also with an intent, so it answers while the provider is down", async () => {
+      points.code_p__recipes = [reviewed("r/a.md")];
+      forCollection.mockRejectedValue(new Error("down"));
+      expect((await review({ intent: "add a remote call" })).match).toBe("possible");
+      expect(embed).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["no relativePath", { mode: "review" as const }, /relativePath/],
+      ["an empty list", { mode: "review" as const, relativePath: [] }, /relativePath/],
+      ["an unusable limit", { mode: "review" as const, relativePath: "src/a.ts", limit: 0 }, /limit/],
+      ["a list outside review", { intent: "x", relativePath: ["src/a.ts"] }, /relativePath/],
+      ["a list in edit mode", { intent: "x", mode: "edit" as const, relativePath: ["src/a.ts"] }, /relativePath/],
+    ])("refuses %s", async (_case, request, message) => {
+      await expect(ops().findRecipe({ project: "p", ...request })).rejects.toMatchObject({
+        code: "INPUT_INVALID_PARAMETER",
+        message: expect.stringMatching(message),
+      });
+    });
+
+    it("a review-only recipe answers no lookup before coding: intent, area list or tag", async () => {
+      const reviewOnly = reviewed("r/review.md", { when: [], tags: ["http"] });
+      points.code_p__recipes = [reviewOnly, stored("r/coding.md", 0.7, { tags: ["sql"] })];
+      const pathsOf = async (request: Partial<Parameters<RecipeOps["findRecipe"]>[0]>) =>
+        (await ops().findRecipe({ project: "p", ...request })).recipes.map(({ relativePath }) => relativePath);
+
+      expect(await pathsOf({ intent: "x" })).toEqual(["r/coding.md"]);
+      expect(await pathsOf({ intent: "x", relativePath: "src/a.ts" })).toEqual(["r/coding.md"]);
+      expect(await pathsOf({ tag: "http" })).toEqual([]);
+      expect((await ops().findRecipe({ project: "p", tag: "http" })).tags).toEqual(["sql"]);
+      expect(await pathsOf({ mode: "review", relativePath: "src/a.ts" })).toEqual(["r/review.md"]);
+    });
+  });
+
   it("a near-equal rival outside the area keeps the answer possible", async () => {
     declare("recipes", "recipes");
     calibrations.code_p__recipes = { ...CALIBRATION, margin: 0.1 };

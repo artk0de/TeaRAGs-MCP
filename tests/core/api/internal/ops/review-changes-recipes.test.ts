@@ -14,6 +14,7 @@ import { copyGitRepoTemplate } from "../../../__helpers__/git-repo-template.js";
 import { ReviewChangesOps } from "../../../../../src/core/api/internal/ops/review-changes-ops.js";
 import type { IndexedRecipe } from "../../../../../src/core/api/internal/ops/review-sections/index.js";
 import type {
+  RecipeReviewSectionResult,
   RecipeTriggersSectionResult,
   ReviewChangesResult,
 } from "../../../../../src/core/api/public/dto/review.js";
@@ -170,6 +171,7 @@ describe("ReviewChangesOps — recipeTriggers (bd tea-rags-mcp-hyp8y.1.10)", () 
 
   const triggersOf = (result: ReviewChangesResult) =>
     result.review.sections.recipeTriggers as RecipeTriggersSectionResult;
+  const reviewOf = (result: ReviewChangesResult) => result.review.sections.recipeReview as RecipeReviewSectionResult;
   const request = { project: "proj" };
 
   describe("the default set", () => {
@@ -199,6 +201,7 @@ describe("ReviewChangesOps — recipeTriggers (bd tea-rags-mcp-hyp8y.1.10)", () 
         "norms",
         "docReferences",
         "recipeTriggers",
+        "recipeReview",
       ]);
       expect(triggersOf(result)).toMatchObject({ built: true });
       expect(triggersOf(result).rows).toHaveLength(2);
@@ -271,6 +274,62 @@ describe("ReviewChangesOps — recipeTriggers (bd tea-rags-mcp-hyp8y.1.10)", () 
       const result = await ops.reviewChanges({ ...request, collection: "docs", path: repo });
       expect(triggersOf(result).rows.map(({ relativePath }) => relativePath)).toEqual([GUIDE]);
       expect(result.review.filesInOtherCollections).toEqual([{ collection: "main", relPaths: [CODE] }]);
+    });
+  });
+
+  describe("recipeReview", () => {
+    const CONDITION = ["the diff adds a remote call"];
+    const reviewed = (relativePath: string, overrides: Partial<IndexedRecipe["recipe"]>): IndexedRecipe => ({
+      relativePath,
+      recipe: { ...RETRY.recipe, whenOnReview: CONDITION, ...overrides },
+    });
+    const reviewWith = async (recipes: IndexedRecipe[], options: Parameters<typeof setup>[0], files?: string[]) => {
+      const { ops, readRecipes } = setup(options);
+      readRecipes.mockResolvedValue(recipes);
+      const result = await ops.reviewChanges({ ...request, ...(files ? { files } : {}) });
+      return { result, readRecipes };
+    };
+
+    it("answers once for the whole change, untagged, from one read of the collection", async () => {
+      write(CODE, "call();\n");
+      write(GUIDE, "# Guide\ncall()\n");
+      write(RECIPE, "# Retry\ncall()\n");
+      const { result, readRecipes } = await reviewWith([reviewed(RECIPE, {}), STYLE], {
+        children: ["docs", "recipes"],
+      });
+      expect(reviewOf(result)).toEqual({
+        built: true,
+        rows: [{ recipe: RECIPE, what: "Retry remote calls", whenOnReview: CONDITION, files: [GUIDE, CODE] }],
+        withoutReviewCondition: 1,
+      });
+      expect(triggersOf(result).built).toBe(true);
+      expect(readRecipes.mock.calls).toEqual([["code_recipes"]]);
+    });
+
+    it("reads anew for the next review", async () => {
+      const { ops, readRecipes } = setup({ children: ["recipes"] });
+      await ops.reviewChanges(request);
+      await ops.reviewChanges(request);
+      expect(readRecipes).toHaveBeenCalledTimes(2);
+    });
+
+    it("a moved file is an edit, an added one a create", async () => {
+      renameSync(join(repo, MOVED), join(repo, "src/new.ts"));
+      write("lib/added.ts", "export {};\n");
+      const recipes = [reviewed("r/create.md", { mode: "create" }), reviewed("r/edit.md", { mode: "edit" })];
+      const { result } = await reviewWith(recipes, { children: ["recipes"] });
+      expect(reviewOf(result).rows.map(({ recipe, files }) => [recipe, files])).toEqual([
+        ["r/create.md", ["lib/added.ts"]],
+        ["r/edit.md", ["src/new.ts"]],
+      ]);
+    });
+
+    it("a change that only deletes files has no row and no error, also when they are listed", async () => {
+      rmSync(join(repo, MOVED));
+      for (const files of [undefined, [MOVED]]) {
+        const { result } = await reviewWith([reviewed(RECIPE, {}), STYLE], { children: ["recipes"] }, files);
+        expect(reviewOf(result)).toEqual({ built: true, rows: [], withoutReviewCondition: 0 });
+      }
     });
   });
 

@@ -24,10 +24,9 @@ import type {
 } from "../../../public/dto/review.js";
 import type { IndexedRecipe } from "../../infra/payload-recipe-reader.js";
 import { readMovedFileAddedRanges, type DiffScopeRead } from "../diff-scope-reader.js";
-import type { ReviewRecipeCollection, ReviewSectionContext, ReviewSectionProvider } from "./review-section-provider.js";
+import { readReviewRecipes, recipeSectionContract } from "./review-recipes-read.js";
+import type { ReviewSectionProvider } from "./review-section-provider.js";
 
-const NO_RECIPE_COLLECTION = "the project has no collection of type recipes";
-const NOT_INDEXED = "not indexed";
 /** A changed file the tree holds and does not yield as text (oversized, unreadable). */
 const FILE_TEXT_UNAVAILABLE = "fileTextUnavailable";
 
@@ -35,21 +34,13 @@ type RecipeTriggersAnswer = Partial<RecipeTriggersSectionPayload> & Partial<Revi
 
 export const recipeTriggersSectionProvider: ReviewSectionProvider = {
   id: "recipeTriggers",
-  judgesWholeChange: true,
-
-  isInDefaultSet: ({ recipeCollections = [] }) => recipeCollections.length > 0,
-
-  isBuilt: ({ recipeCollections = [], readRecipes }) => {
-    if (recipeCollections.length === 0) return { built: false, reason: NO_RECIPE_COLLECTION };
-    if (readRecipes === undefined) return { built: false, reason: "recipe reader not wired" };
-    if (recipeCollections.some(({ collectionName }) => collectionName !== undefined)) return { built: true };
-    return { built: false, reason: recipeCollections.map(({ name }) => `${name}: ${NOT_INDEXED}`).join("; ") };
-  },
+  ...recipeSectionContract,
 
   run: async (context): Promise<RecipeTriggersAnswer> => {
     const { recipeCollections = [], scope } = context;
-    const { recipes, gaps } = await readTriggerRecipes(recipeCollections, context.readRecipes);
-    if (gaps.length === recipeCollections.length) return { built: false, reason: gaps.join("; ") };
+    const { recipes: indexed, envelope } = await readReviewRecipes(context);
+    if (envelope.built === false) return envelope;
+    const recipes = indexed.filter(({ recipe }) => recipe.triggers.length > 0);
 
     const rows: RecipeTriggerRow[] = [];
     const notJudged: ReviewSectionNotJudgedEntry[] = [];
@@ -72,35 +63,10 @@ export const recipeTriggersSectionProvider: ReviewSectionProvider = {
     return {
       rows: rows.sort(byPlace),
       ...(notJudged.length > 0 ? { notJudged } : {}),
-      ...(gaps.length > 0 ? { reason: `not built for ${gaps.join("; ")}` } : {}),
+      ...envelope,
     };
   },
 };
-
-/** The recipes with triggers of every readable collection, one per recipe file, and why each other one gave none. */
-async function readTriggerRecipes(
-  recipeCollections: readonly ReviewRecipeCollection[],
-  readRecipes: ReviewSectionContext["readRecipes"],
-): Promise<{ recipes: IndexedRecipe[]; gaps: string[] }> {
-  const recipesByPath = new Map<string, IndexedRecipe>();
-  const gaps: string[] = [];
-  const reads = await Promise.allSettled(
-    recipeCollections.map(async ({ collectionName }) =>
-      collectionName === undefined || readRecipes === undefined ? undefined : readRecipes(collectionName),
-    ),
-  );
-  reads.forEach((read, index) => {
-    const { name } = recipeCollections[index];
-    if (read.status === "rejected") {
-      gaps.push(`${name}: ${read.reason instanceof Error ? read.reason.message : String(read.reason)}`);
-    } else if (read.value === undefined) {
-      gaps.push(`${name}: ${NOT_INDEXED}`);
-    } else {
-      for (const indexed of read.value) recipesByPath.set(indexed.relativePath, indexed);
-    }
-  });
-  return { recipes: [...recipesByPath.values()].filter(({ recipe }) => recipe.triggers.length > 0), gaps };
-}
 
 /** The lines the change added, by number: the scope holds a moved file as added whole, so its ranges are read anew. */
 async function readAddedLines(

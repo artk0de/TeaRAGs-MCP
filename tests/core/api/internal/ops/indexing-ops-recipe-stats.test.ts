@@ -234,6 +234,31 @@ describe("IndexingOps — stats of a recipes collection", () => {
     expect(statsCache.load(COLLECTION)?.recipes?.calibration?.recipeCount).toBe(8);
   });
 
+  describe("a review-only recipe", () => {
+    const reviewOnly = recipePoint(90, { when: [], whenOnReview: ["the diff adds a table"], tags: ["review_only"] });
+
+    it("changes neither the thresholds, the line vectors, the digest nor the area tags of the others", async () => {
+      await opsFor().refreshStatsByCollection(COLLECTION);
+      const without = statsCache.load(COLLECTION);
+      points = [reviewOnly, ...recipePoints(10)] as never;
+      await opsFor().refreshStatsByCollection(COLLECTION);
+      const withOne = statsCache.load(COLLECTION);
+
+      expect(without?.recipes?.calibration).toBeDefined();
+      expect(withOne?.recipes).toEqual(without?.recipes);
+      expect(withOne?.recipeCalibrationDigest).toBe(without?.recipeCalibrationDigest);
+      expect(embedder.batchSizes).toHaveLength(1);
+    });
+
+    it("does not count toward the recipes thresholds need", async () => {
+      points = [reviewOnly, ...recipePoints(7)] as never;
+      await opsFor().refreshStatsByCollection(COLLECTION);
+
+      expect(statsCache.load(COLLECTION)?.recipes).not.toHaveProperty("calibration");
+      expect(embedder.batchSizes).toEqual([]);
+    });
+  });
+
   describe("repeated refreshes", () => {
     it("does not embed again when nothing changed, also from another process", async () => {
       await opsFor().refreshStatsByCollection(COLLECTION);
