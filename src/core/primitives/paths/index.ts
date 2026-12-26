@@ -7,7 +7,13 @@
  * a file behind it.
  */
 
-export { compilePathPatternMatcher, pathPatternLiteralPrefix, type PathPatternMatcher } from "./path-pattern.js";
+export {
+  compileGlobGrammarRegExp,
+  compileGlobRegExp,
+  compilePathPatternMatcher,
+  pathPatternLiteralPrefix,
+  type PathPatternMatcher,
+} from "./path-pattern.js";
 
 export {
   childScopeAmong,

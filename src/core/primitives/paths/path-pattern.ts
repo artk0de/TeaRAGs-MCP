@@ -18,6 +18,8 @@
 
 import picomatch from "picomatch";
 
+const GLOB_OPTIONS = { dot: true } as const;
+
 /** True iff a project-relative path is selected by the compiled `pathPattern`. */
 export type PathPatternMatcher = (relativePath: string) => boolean;
 
@@ -41,7 +43,27 @@ export function compilePathPatternMatcher(pathPattern: string | undefined): Path
  * collection route matcher so scopes and `pathPattern` never disagree on a glob.
  */
 export function compileGlobMatcher(glob: string): PathPatternMatcher {
-  return picomatch(unwrapSingleAlternativeBraces(glob), { dot: true });
+  return picomatch(unwrapSingleAlternativeBraces(glob), GLOB_OPTIONS);
+}
+
+/**
+ * {@link compileGlobMatcher} as a RegExp, for consumers that must run without
+ * picomatch. The matcher also accepts a path spelled exactly like the glob
+ * (`app/(auth)/page.tsx`, where the grammar reads `(auth)` as a group);
+ * `picomatch.makeRe` does not, so that text is a second alternative here.
+ */
+export function compileGlobRegExp(glob: string): RegExp {
+  const literal = unwrapSingleAlternativeBraces(glob).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const grammar = compileGlobGrammarRegExp(glob);
+  return new RegExp(`(?:^${literal}$|${grammar.source})`, grammar.flags);
+}
+
+/**
+ * {@link compileGlobRegExp} without the literal-text alternative, for a caller
+ * that rewrites a part of the source and needs that part to occur once.
+ */
+export function compileGlobGrammarRegExp(glob: string): RegExp {
+  return picomatch.makeRe(unwrapSingleAlternativeBraces(glob), GLOB_OPTIONS);
 }
 
 /** Glob metacharacters that end a pathPattern's literal prefix. */
