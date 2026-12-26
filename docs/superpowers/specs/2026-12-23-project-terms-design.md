@@ -41,13 +41,44 @@ word. This replaces the rule that a word known to every model does not qualify.
 Library concepts the project gives no meaning of its own stay out.
 
 **Terms are not indexed.** They are read from the file on each request. Phrases
-match without vectors, and the vectors of `means` are held in memory. A system
-collection would add an index run, a model and staleness to a list of some sixty
-lines, and an edit would stop applying at once.
+match without vectors. A system collection would add an index run, a model and
+staleness to a list of some sixty lines, and an edit would stop applying at
+once.
 
 **Review of names.** The `naming` section of `review_changes` reports the
 declared term for a type name that holds an `avoid` phrase. It reads the
 `terms.yml` of the tree under review. Diff mode has its own test.
+
+**Matching a concept by meaning is not wired either. Its gate failed.** Corpus:
+126 doc comments of the project's own types, first sentence, role word absent
+from the text; the last word of the type name is the right term. 176 more
+comments belong to roles the table does not declare. 48 business and technical
+entries:
+
+| Model        | Right term first | Right in top-3 | Right in top-3 above the floor |
+| ------------ | ---------------- | -------------- | ------------------------------ |
+| granite-en   | 21 of 126        | 36 of 126      | 1 of 126                       |
+| Muninn-small | 14 of 126        | 35 of 126      | 1 of 126                       |
+
+The rows embed `term: means`; `means` alone does no better on top-3. No vectors
+are computed for terms at all.
+
+**The reader judges the meaning.** The server matches phrases and hands over
+`means`; the LLM, which has the code in front of it, decides whether the name
+fits. `get_naming_lexicon` therefore answers:
+
+- `concept.declared`: entries whose `term`, alias or `avoid` phrase occurs in
+  the concept text, three at most, `misc` left out. When none does and the
+  project has a table, a notice names `.tea-rags/terms.yml` as the place to
+  look;
+- `declaredTerms` on the answer: `{ term, means }` once for each business or
+  technical entry whose `term` occurs in a type draft's name. A word covered by
+  a longer term is not listed separately;
+- `alternatives` with `source: "declared"` for an `avoid` phrase, as below.
+
+The `naming` section of `review_changes` carries the same `declaredTerms` for
+the type names the diff declares. A reviewer compares each new type with the
+meaning of its role: a `FooMapper` that keeps state on disk is a store.
 
 **Setup.** The `install` skill of `tea-rags-setup` drafts `terms.yml` after the
 first index run when the project has none: domain words from the project's own
