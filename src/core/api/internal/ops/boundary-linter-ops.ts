@@ -5,10 +5,11 @@
  * `staleGeneratedFiles` runs none and is safe behind an MCP tool.
  */
 
-import { lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 
 import type { BoundaryLinterRegistry } from "../../../adapters/boundary-linters/index.js";
+import { writeFileAtomicSync } from "../../../adapters/filesystem/atomic-file-write.js";
 import { ProjectConfigDir } from "../../../adapters/filesystem/project-config-dir.js";
 import type {
   BoundaryLinterAdapter,
@@ -21,6 +22,7 @@ import type { BoundaryPermissionUse } from "../../../domains/trajectory/codegrap
 import { TeaRagsError } from "../../../primitives/errors/index.js";
 import {
   BoundaryDraftExistsError,
+  BoundaryFileIsLinkError,
   BoundaryFileOutsideRootError,
   BoundaryLinterUnavailableError,
 } from "../../public/errors.js";
@@ -57,7 +59,8 @@ export type BoundaryLinterSync = UnsupportedBoundaryLinter | RenderedBoundaryLin
 
 export type BoundaryLinterCheck =
   | UnsupportedBoundaryLinter
-  | { linterId: string; state: "inSync" }
+  /** `inexpressibleCount` is absent when the linter expresses every rule. */
+  | { linterId: string; state: "inSync"; inexpressibleCount?: number }
   | { linterId: string; state: "stale" | "notWired" | "overridden"; relPaths: readonly string[]; remedy: string }
   | ({ linterId: string } & BoundaryLinterFailure);
 
@@ -157,7 +160,10 @@ export class BoundaryLinterOps {
       if (detection.state === "unsupported") checks.push({ linterId, ...detection });
       if (detection.state !== "supported") continue;
       const verification = await verifyLinter(adapter, root, policy);
-      if (verification.state === "inSync" || verification.state === "failed") {
+      if (verification.state === "inSync") {
+        const inexpressibleCount = renderFor(adapter, root, policy).inexpressible.length;
+        checks.push({ linterId, ...verification, ...(inexpressibleCount > 0 ? { inexpressibleCount } : {}) });
+      } else if (verification.state === "failed") {
         checks.push({ linterId, ...verification });
       } else {
         const remedy = remedyFor(verification.state, () => renderFor(adapter, root, policy).wiringHint);
@@ -267,6 +273,8 @@ function writablePathOf(root: string, relPath: string): string {
   if (!isInside(realpathSync(root), realPathOrUndefined(existing))) {
     throw new BoundaryFileOutsideRootError(relPath, root);
   }
+  // A link inside the project could still make the write land on a file of the user's.
+  if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) throw new BoundaryFileIsLinkError(relPath);
   return path;
 }
 
@@ -291,5 +299,5 @@ function readBytes(path: string): Buffer | undefined {
 
 function writeFileAt(path: string, content: string): void {
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, content, "utf8");
+  writeFileAtomicSync(path, content);
 }

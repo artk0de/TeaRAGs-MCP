@@ -11,6 +11,9 @@
  * - Migration: converts real collection to alias scheme
  */
 
+import { readFile } from "node:fs/promises";
+import { relative, resolve, sep } from "node:path";
+
 import { RELATIVE_PATH_EXACT_KEY } from "../../../contracts/relative-path-exact.js";
 import type { CollectionAlias, PhysicalCollectionName } from "../../../contracts/types/collection-identity.js";
 import { isDebug } from "../../../primitives/diagnostics/index.js";
@@ -30,11 +33,13 @@ import {
   type RoutedRegistryEntryFields,
   type ScannedRunFiles,
 } from "../pipeline/base.js";
+import { detectLanguage } from "../pipeline/chunker/language-config/index.js";
 import {
   fullIndexRunSpec,
   type EnrichmentRunSpec,
   type StreamedEnrichmentRunInput,
 } from "../pipeline/enrichment/run-spec.js";
+import { sourceContentSkipReason } from "../pipeline/file-chunk-points.js";
 import { processFiles } from "../pipeline/file-processor.js";
 import { storeIndexingMarker } from "../pipeline/indexing-marker.js";
 import { pipelineLog } from "../pipeline/infra/debug-log/index.js";
@@ -102,7 +107,58 @@ interface IndexLegContext {
   routedEntry?: RoutedRegistryEntryFields;
 }
 
+/** Which provider's per-file store is asked about, and what it holds. */
+export interface FileStoreCoverageQuery {
+  providerKey: string;
+  collectionName: string;
+  storedPaths: ReadonlySet<string>;
+}
+
+/** Whether a run leaves the file out by its content; one that cannot be read is not known to be. */
+async function isDroppedForContent(root: string, relPath: string): Promise<boolean> {
+  const file = resolve(root, relPath);
+  const code = await readFile(file, "utf-8").catch(() => undefined);
+  return (
+    code !== undefined && sourceContentSkipReason(file, relPath, code, detectLanguage(relPath), root) !== undefined
+  );
+}
+
+/** A file an index run would record in a provider's per-file store, and the store lacks. */
+export interface FileMissingFromStore {
+  relPath: string;
+  /** Why the last index run could not read or parse it. */
+  failure?: string;
+}
+
 export class IndexPipeline extends BaseIndexingPipeline {
+  /**
+   * The files an index run of the tree would record in the per-file store of
+   * `providerKey` and `storedPaths` lacks: the run's own walk, admission and
+   * content gates, without its collection routes. `collectionName` owns the
+   * quarantine the failures come from.
+   */
+  async listFilesMissingFromStore(
+    absolutePath: string,
+    { providerKey, collectionName, storedPaths }: FileStoreCoverageQuery,
+  ): Promise<FileMissingFromStore[]> {
+    const { files } = await this.scanProject(absolutePath);
+    await this.installRunDeclaredTestFiles(absolutePath, { files, admittedFiles: files });
+    const unstored = files
+      .map((file) => relative(absolutePath, file).split(sep).join("/"))
+      .filter((relPath) => !storedPaths.has(relPath));
+    const storable = this.enrichment.filterStorableFiles(providerKey, unstored, absolutePath);
+    if (storable.length === 0) return [];
+
+    const quarantined = await new QuarantineStore(this.snapshotDir, collectionName).load();
+    const missing: FileMissingFromStore[] = [];
+    for (const relPath of storable) {
+      const failure = quarantined.get(relPath)?.errorMessage;
+      if (failure !== undefined) missing.push({ relPath, failure });
+      else if (!(await isDroppedForContent(absolutePath, relPath))) missing.push({ relPath });
+    }
+    return missing;
+  }
+
   async indexCodebase(
     path: string,
     options?: IndexOptions,

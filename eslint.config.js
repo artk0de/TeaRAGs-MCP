@@ -2,6 +2,8 @@ import eslint from "@eslint/js";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
+import boundaries from "./.tea-rags/generated/boundaries.eslint.mjs";
+
 export default tseslint.config(
   // Base JS rules
   eslint.configs.recommended,
@@ -169,300 +171,13 @@ export default tseslint.config(
     },
   },
 
-  // ── Dependency direction guard — full layer matrix ──
-  // Spec: docs/superpowers/specs/2026-05-27-dependency-direction-guard-design.md
-  // Allowed targets per layer (everything else is an error, incl. `import type`):
-  //   cli       → bootstrap, core/api/public, core/api/index (assembly surface, bd tea-rags-mcp-89k7k.22)
-  //   mcp       → core/api/public
-  //   bootstrap → mcp, core/api/*, core/{contracts,primitives,adapters}
-  //   index.ts  → bootstrap
-  //   api       → core/{domains,contracts,primitives,adapters}
-  //   domains/* → core/{contracts,primitives,adapters}  (never each other)
-  //   contracts → contracts   primitives → (type-only contracts)
-  //   adapters  → core/{contracts,primitives}
-  // api/public holds the contract only; runtime classes and the App factory
-  // live behind the api root barrel, which cli commands that construct ops
-  // with bare clients import as the assembly seam.
-  {
-    files: ["src/cli/**/*.ts"],
-    rules: {
-      "@typescript-eslint/no-restricted-imports": [
-        "error",
-        {
-          patterns: [
-            {
-              group: [
-                "**/core/domains/**",
-                "**/core/contracts/**",
-                "**/core/adapters/**",
-                "**/core/primitives/**",
-                "**/core/api/internal/**",
-                "**/core/api/errors",
-                "**/core/api/errors.js",
-                "**/mcp/**",
-              ],
-              message:
-                "cli may import only bootstrap/, core/api/public and the core/api assembly barrel. See .claude/rules/domain-boundaries.md.",
-            },
-          ],
-        },
-      ],
-    },
-  },
-  {
-    files: ["src/mcp/**/*.ts"],
-    rules: {
-      "@typescript-eslint/no-restricted-imports": [
-        "error",
-        {
-          patterns: [
-            {
-              group: [
-                "**/core/domains/**",
-                "**/core/contracts/**",
-                "**/core/adapters/**",
-                "**/core/primitives/**",
-                "**/core/api/internal/**",
-                "**/core/api/errors",
-                "**/core/api/errors.js",
-                "**/core/api/index",
-                "**/core/api/index.js",
-                "**/bootstrap/**",
-                "**/cli/**",
-              ],
-              message: "mcp may import only core/api/public. See .claude/rules/domain-boundaries.md.",
-            },
-          ],
-        },
-      ],
-    },
-  },
-  {
-    files: ["src/bootstrap/**/*.ts"],
-    rules: {
-      "@typescript-eslint/no-restricted-imports": [
-        "error",
-        {
-          patterns: [
-            {
-              group: ["**/cli/**"],
-              message: "bootstrap is the composition root; it must not import the cli command layer.",
-            },
-          ],
-        },
-      ],
-    },
-  },
-  {
-    files: ["src/index.ts"],
-    rules: {
-      "@typescript-eslint/no-restricted-imports": [
-        "error",
-        {
-          patterns: [
-            {
-              group: ["**/core/**", "**/mcp/**", "**/cli/**"],
-              message: "src/index.ts may import only bootstrap/.",
-            },
-          ],
-        },
-      ],
-    },
-  },
-  {
-    files: ["src/core/api/**/*.ts"],
-    rules: {
-      "@typescript-eslint/no-restricted-imports": [
-        "error",
-        {
-          patterns: [
-            {
-              group: ["**/mcp/**", "**/cli/**", "**/bootstrap/**"],
-              message: "api/ is the core composition root; it must not import outer layers.",
-            },
-          ],
-        },
-      ],
-    },
-  },
-  {
-    files: ["src/core/domains/explore/**/*.ts"],
-    rules: {
-      "@typescript-eslint/no-restricted-imports": [
-        "error",
-        {
-          patterns: [
-            {
-              // Bare segment globs (as in the maintenance block): imports inside
-              // src/core are relative (`../ingest/...`), so a `**/domains/<d>/**`
-              // glob never matched and the zone was dead.
-              group: [
-                "**/trajectory/**",
-                "**/ingest/**",
-                "**/language/**",
-                "**/api/**",
-                "**/bootstrap/**",
-                "**/mcp/**",
-                "**/cli/**",
-              ],
-              message: "explore may import only core/{contracts,primitives,adapters}; domains are mutually isolated.",
-            },
-          ],
-        },
-      ],
-    },
-  },
-  {
-    files: ["src/core/domains/trajectory/**/*.ts"],
-    rules: {
-      "@typescript-eslint/no-restricted-imports": [
-        "error",
-        {
-          patterns: [
-            {
-              group: [
-                "**/explore/**",
-                "**/ingest/**",
-                "**/language/**",
-                "**/api/**",
-                "**/bootstrap/**",
-                "**/mcp/**",
-                "**/cli/**",
-              ],
-              message:
-                "trajectory may import only core/{contracts,primitives,adapters}; reach language via injected LanguageFactory.",
-            },
-          ],
-        },
-      ],
-    },
-  },
-  {
-    files: ["src/core/domains/ingest/**/*.ts"],
-    rules: {
-      "@typescript-eslint/no-restricted-imports": [
-        "error",
-        {
-          patterns: [
-            {
-              group: [
-                "**/explore/**",
-                "**/trajectory/**",
-                "**/language/**",
-                "**/api/**",
-                "**/bootstrap/**",
-                "**/mcp/**",
-                "**/cli/**",
-              ],
-              message:
-                "ingest may import only core/{contracts,primitives,adapters}; reach language via injected LanguageFactory.",
-            },
-          ],
-        },
-      ],
-    },
-  },
-  {
-    files: ["src/core/domains/language/**/*.ts"],
-    rules: {
-      "@typescript-eslint/no-restricted-imports": [
-        "error",
-        {
-          patterns: [
-            {
-              group: ["**/ingest/**", "**/trajectory/**", "**/explore/**", "**/api/**", "**/bootstrap/**"],
-              message: "domains/language is a leaf domain — import only contracts/, primitives/, tree-sitter.",
-            },
-          ],
-        },
-      ],
-    },
-  },
-  {
-    files: ["src/core/domains/maintenance/**/*.ts"],
-    rules: {
-      "@typescript-eslint/no-restricted-imports": [
-        "error",
-        {
-          patterns: [
-            {
-              // Bare segment globs (matching the domains/language block) so the
-              // guard catches relative sibling/parent specifiers like
-              // `../../explore/...` and `../../../api/...`, not only fully
-              // qualified `**/domains/explore/**` paths.
-              group: [
-                "**/explore/**",
-                "**/trajectory/**",
-                "**/ingest/**",
-                "**/language/**",
-                "**/api/**",
-                "**/bootstrap/**",
-                "**/mcp/**",
-                "**/cli/**",
-              ],
-              message:
-                "maintenance may import only core/{contracts,primitives,adapters}; domains are mutually isolated.",
-            },
-          ],
-        },
-      ],
-    },
-  },
-  {
-    files: ["src/core/contracts/**/*.ts"],
-    rules: {
-      "@typescript-eslint/no-restricted-imports": [
-        "error",
-        {
-          patterns: [
-            {
-              // Globs are prefix-free on purpose: every import inside src/core is
-              // relative ("../primitives/runtime.js"), so a "**/core/..."-anchored
-              // pattern never matches and the zone silently allows everything.
-              group: [
-                "**/primitives/**",
-                "**/adapters/**",
-                "**/domains/**",
-                "**/api/**",
-                "**/core/types",
-                "**/core/types.js",
-                "**/bootstrap/**",
-                "**/mcp/**",
-                "**/cli/**",
-              ],
-              message:
-                "contracts is pure — no imports from any core/ layer (including the layer-ambiguous core/types.ts root file).",
-            },
-          ],
-        },
-      ],
-    },
-  },
-  {
-    files: ["src/core/adapters/**/*.ts"],
-    rules: {
-      "@typescript-eslint/no-restricted-imports": [
-        "error",
-        {
-          patterns: [
-            {
-              // `contracts` is deliberately absent: the layer matrix allows
-              // adapters -> contracts, and the old zone only appeared to forbid
-              // it because the "**/core/..." glob never fired.
-              group: ["**/domains/**", "**/api/**", "**/bootstrap/**", "**/mcp/**", "**/cli/**"],
-              message: "adapters may import only core/{contracts,primitives}.",
-            },
-          ],
-        },
-      ],
-    },
-  },
-  // primitives: I/O-free shared code, the lowest runtime layer (bd tea-rags-mcp-2wu2h).
-  // `contracts` is absent from the group on purpose — primitives may `import type`
-  // from it. no-restricted-imports cannot express "type-only", so the runtime
-  // half of that edge, dynamic import()/require() and the I/O globals are pinned
-  // by tests/core/primitives/no-io-guard.test.ts. The group never lists the bare
-  // `**/infra/**` glob: it would also match domain-local infra/ dirs.
+  // ── I/O packages banned in primitives ────────────────────────────
+  // Which layer may import which is not configured here: `.tea-rags/boundaries.yml`
+  // declares it and `tea-rags boundaries sync` renders the rule spread at the end
+  // of this array. A layer declaration cannot name npm or node: packages, so this
+  // ban stays by hand (bd tea-rags-mcp-2wu2h). Dynamic import()/require() of a
+  // package and the I/O globals are pinned by
+  // tests/core/primitives/no-io-guard.test.ts.
   {
     files: ["src/core/primitives/**/*.ts"],
     rules: {
@@ -515,10 +230,6 @@ export default tseslint.config(
               "primitives are I/O-free; move to adapters/<system> behind a port or to the owning domain (domain-boundaries.md).",
           })),
           patterns: [
-            {
-              group: ["**/domains/**", "**/adapters/**", "**/api/**", "**/bootstrap/**", "**/mcp/**", "**/cli/**"],
-              message: "primitives is the lowest runtime layer — it may only import type from contracts.",
-            },
             {
               group: ["@qdrant/*", "@duckdb/*", "duckdb", "duckdb-*"],
               message:
@@ -573,4 +284,7 @@ export default tseslint.config(
       "website/", // Docusaurus — own tsconfig, own build pipeline
     ],
   },
+
+  // ── Layer boundaries, generated from .tea-rags/boundaries.yml ────
+  ...boundaries,
 );

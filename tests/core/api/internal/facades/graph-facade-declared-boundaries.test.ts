@@ -70,6 +70,11 @@ function facadeOver(
     readNonPublicMemberEdges: vi.fn().mockResolvedValue([]),
     readTemporalCochangeGraph: vi.fn().mockResolvedValue(options.cochange ?? NO_COCHANGE),
     readTypeNameRows: vi.fn().mockResolvedValue([]),
+    listFileContentHashes: vi
+      .fn()
+      .mockResolvedValue(
+        (options.graph ?? layeredGraph()).files.map(({ relPath }) => ({ relPath, contentHash: null })),
+      ),
     close: vi.fn().mockResolvedValue(undefined),
   };
   return new GraphFacade({
@@ -624,5 +629,78 @@ describe("GraphFacade#judgePlannedArchitectureEdges with a declared boundaries.y
     } finally {
       fixture.cleanup();
     }
+  });
+});
+
+describe("GraphFacade reads for `boundaries check`", () => {
+  const policy: BoundaryPolicy = {
+    ruleSets: [{ source: YML, layers: [{ name: "core", paths: ["core/**"], mayDependOn: [] }], exceptions: [] }],
+  };
+  const readBoundaryPolicy = (): BoundaryPolicyRead => ({ state: "declared", policy });
+  const declarations = [
+    { name: "carved", type: "code", include: ["core/carved/**"], exclude: [] },
+    { name: "docs", type: "docs", include: ["**/*.md"], exclude: [] },
+    { name: "elsewhere", type: "code", include: ["tools/**"], exclude: [] },
+  ] as never;
+  /** The files the graph records are `layeredGraph`'s; the walk finds these besides. */
+  const missing = [
+    { relPath: "core/carved/a.ts" },
+    { relPath: "core/carved/b.ts" },
+    { relPath: "core/late.ts" },
+    { relPath: "core/broken.ts", failure: "EACCES" },
+    { relPath: "core/README.md" },
+    { relPath: "core/__tests__/x.test.ts" },
+    { relPath: "tools/t.ts" },
+  ];
+  const carvedOver = (deps: Partial<GraphFacadeDeps>) =>
+    facadeOver({ readBoundaryPolicy, canHaveFileEdges: (path) => path.endsWith(".ts"), ...deps });
+
+  it("names the layer-owned source files its graph lacks, with what is known of why (C1)", async () => {
+    const facade = carvedOver({ readDeclaredChildCollections: () => declarations });
+
+    await expect(facade.listLayerFilesMissingFromGraph({ collection: "code_x" }, async () => missing)).resolves.toEqual(
+      [
+        { relPath: "core/carved/a.ts", collection: "carved" },
+        { relPath: "core/carved/b.ts", collection: "carved" },
+        { relPath: "core/late.ts" },
+        { relPath: "core/broken.ts", failure: "EACCES" },
+      ],
+    );
+  });
+
+  it("names them for a project without sub-collections too, asking by the files the graph records", async () => {
+    const listMissing = vi.fn(async () => [{ relPath: "core/late.ts" }]);
+    const facade = carvedOver({ readDeclaredChildCollections: () => [] });
+
+    await expect(facade.listLayerFilesMissingFromGraph({ collection: "code_x" }, listMissing)).resolves.toEqual([
+      { relPath: "core/late.ts" },
+    ]);
+    const recorded = new Set(layeredGraph().files.map(({ relPath }) => relPath));
+    expect(listMissing).toHaveBeenCalledExactlyOnceWith("code_x", recorded);
+  });
+
+  it("does not walk the tree without a valid declaration", async () => {
+    const listMissing = vi.fn(async () => missing);
+    const facade = carvedOver({ readBoundaryPolicy: absent });
+
+    await expect(facade.listLayerFilesMissingFromGraph({ collection: "code_x" }, listMissing)).resolves.toEqual([]);
+    expect(listMissing).not.toHaveBeenCalled();
+  });
+
+  const changed = (changedCodePaths: string[] | undefined) =>
+    ({
+      view: async () => ({ marker: {}, ...(changedCodePaths ? { changedCodePaths } : {}) }),
+    }) as unknown as NonNullable<GraphFacadeDeps["workingTreeOverlay"]>;
+
+  it("lists only changed files of languages that can have file edges (B5)", async () => {
+    const facade = carvedOver({ workingTreeOverlay: changed(["core/a.ts", "README.md"]) });
+
+    await expect(facade.listChangedCodeFiles({ collection: "code_x" })).resolves.toEqual(["core/a.ts"]);
+  });
+
+  it("answers undefined, not an empty list, when the tree could not be measured (B8)", async () => {
+    const facade = carvedOver({ workingTreeOverlay: changed(undefined) });
+
+    await expect(facade.listChangedCodeFiles({ collection: "code_x" })).resolves.toBeUndefined();
   });
 });

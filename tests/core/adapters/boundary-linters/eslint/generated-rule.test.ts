@@ -88,6 +88,9 @@ describe("the generated ESLint rule", () => {
         "src/core/api/internal/view.tsx",
         "src/core/api/internal/legacy.js",
         "src/core/api/internal/style.css",
+        "src/core/api/internal/data.json",
+        "src/core/api/internal/notes",
+        "outside.json",
         "src/core/api/internal/dir/index.ts",
         "src/core/api/public/x.ts",
         "src/core/contracts/b.ts",
@@ -117,6 +120,8 @@ describe("the generated ESLint rule", () => {
     ["export type from", 'export type { X } from "../core/api/internal/x.js";'],
     ["dynamic import", 'export const x = import("../core/api/internal/x.js");'],
     ["require", 'export const x = require("../core/api/internal/x.js");'],
+    ["import equals require", 'import x = require("../core/api/internal/x.js");'],
+    ["export import equals require", 'export import x = require("../core/api/internal/x.js");'],
     ["a .js specifier of a .tsx file", 'import "../core/api/internal/view.js";'],
     ["an extensionless specifier", 'import "../core/api/internal/x";'],
     ["a specifier naming the .ts file", 'import "../core/api/internal/x.ts";'],
@@ -126,6 +131,11 @@ describe("the generated ESLint rule", () => {
     ["an alias, past a target that has no file", 'import "@core/api/internal/x.js";'],
     ["an exact alias", 'import "@exact";'],
     ["an alias, past a target outside the repository", 'import "@mixed/x.js";'],
+    ["a JSON module", 'import v from "../core/api/internal/data.json" with { type: "json" };'],
+    ["a required JSON module", 'const v = require("../core/api/internal/data.json");'],
+    ["a JSON module through an alias", 'import "@core/api/internal/data.json";'],
+    ["a stylesheet", 'import "../core/api/internal/style.css";'],
+    ["a file without an extension", 'import "../core/api/internal/notes";'],
   ])("reports %s", async (_form, code) => {
     expect(await project.lint("src/mcp/a.ts", `\n${code}\n`)).toEqual([
       { ruleId: "tea-rags/boundaries", message: MCP_TO_API, line: 2 },
@@ -141,15 +151,29 @@ describe("the generated ESLint rule", () => {
   it.each([
     ["a bare package", 'import "pkg"; import "node:fs"; import "@scope/pkg";'],
     ["a specifier with no file", 'import "../core/api/internal/missing.js";'],
-    ["a file that is not a module source", 'import "../core/api/internal/style.css";'],
+    ["an asset no layer owns", 'import "../../outside.json";'],
+    ["an asset with no file", 'import "../core/api/internal/missing.json";'],
     ["a target no layer owns", 'import "../../outside.js";'],
     ["a path outside the repository", 'import "../../../elsewhere/x.js";'],
     ["an alias that cannot be mapped", 'import "@lib/x.js";'],
     ["computed specifiers", "const p = globalThis.p; import(p); require(p); require(); require(1); other(p);"],
+    ["a namespace alias", "namespace B { export const c = 1; } import A = B.c;"],
     ["a local export", "export const a = 1; const b = 2; export { b };"],
     ["a specifier the file system rejects", `import "./\\0"; import "./${"x".repeat(5000)}";`],
   ])("ignores %s", async (_form, code) => {
     expect(await project.lint("src/mcp/a.ts", code)).toEqual([]);
+  });
+
+  it("chooses a source candidate over the file a specifier names as written", async () => {
+    const policy = layersPolicy(
+      { name: "app", paths: ["app/**"], mayDependOn: [] },
+      { name: "asset", paths: ["lib/view.css"], mayDependOn: [] },
+      { name: "source", paths: ["lib/view.css.ts"], mayDependOn: [] },
+    );
+    const styled = temporaryLintedProject(policy, emptyFiles("lib/view.css", "lib/view.css.ts"));
+    expect(await messagesOf(styled.lint("app/a.ts", 'import "../lib/view.css";'))).toEqual([
+      `app may not depend on source (${SOURCE})`,
+    ]);
   });
 
   it("is silent in a file no layer owns", async () => {
@@ -166,6 +190,8 @@ describe("the generated ESLint rule", () => {
     ["import type", 'import type { B } from "../contracts/b.js";', true],
     ["export type", 'export type { B } from "../contracts/b.js";', true],
     ["export type star", 'export type * from "../contracts/b.js";', true],
+    ["import type equals require", 'import type B = require("../contracts/b.js");', true],
+    ["import equals require", 'import B = require("../contracts/b.js");', false],
     ["only inline type import specifiers", 'import { type B, type C } from "../contracts/b.js";', false],
     ["only inline type export specifiers", 'export { type B } from "../contracts/b.js";', false],
     ["one specifier a value", 'import { type B, c } from "../contracts/b.js";', false],
@@ -209,7 +235,10 @@ describe("the generated ESLint rule", () => {
       'declare module "x" { export {}; }',
       "export = Alias;",
     ].join("\n");
-    expect(await project.lint("src/mcp/a.ts", code)).toEqual([]);
+    // The first line is the only import of a file among them.
+    expect(await project.lint("src/mcp/a.ts", code)).toEqual([
+      { ruleId: "tea-rags/boundaries", message: MCP_TO_API, line: 1 },
+    ]);
   });
 
   it("keeps the generated file itself out of the project's lint run", async () => {

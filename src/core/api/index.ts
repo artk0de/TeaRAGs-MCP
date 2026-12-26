@@ -106,6 +106,9 @@ export { ProjectConfigOps } from "./internal/ops/project-config-ops.js";
 export type { ProjectConfigInitDeps, ProjectConfigInitResult } from "./internal/ops/project-config-ops.js";
 // `tea-rags boundaries` (bd tea-rags-mcp-r8hme.55.9): the linter adapters load on first use.
 export { BoundaryLinterOps } from "./internal/ops/boundary-linter-ops.js";
+export { describeUnfinishedCodegraph } from "./internal/ops/boundary-graph-readiness.js";
+export { isInGitRepository, resolveBoundaryProjectRoot } from "./internal/ops/boundary-project-root.js";
+export { WORKING_TREE_GRAPH_BUILDING_REASON } from "./internal/infra/working-tree-graph-cache.js";
 export type { BoundaryDraft, BoundaryLinterCheck, BoundaryLinterSync } from "./internal/ops/boundary-linter-ops.js";
 export {
   SUGGEST_MIN_AGENT_FILES,
@@ -154,7 +157,7 @@ export type { PathCollectionResolver } from "./internal/collection-resolver.js";
 // Path→collection resolution and the worktree query helpers moved off the
 // public barrel (bd tea-rags-mcp-89k7k.22): runtime logic, reached by cli
 // through this assembly surface.
-export { resolveBaseIndexEntry, resolveCollection } from "./internal/collection-resolver.js";
+export { resolveBaseIndexEntry, resolveCollection, resolveWorkingTree } from "./internal/collection-resolver.js";
 export { orphanPredicateOf } from "./internal/search-target-resolver.js";
 export type { DeclaredCollectionsReader } from "./internal/search-target-resolver.js";
 export { listWorktreeInfos, toWorktreeInfo, worktreeInfoForPath } from "./internal/ops/worktree-ops.js";

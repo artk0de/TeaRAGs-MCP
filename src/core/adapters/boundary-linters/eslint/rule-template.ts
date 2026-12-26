@@ -3,9 +3,12 @@
  * turned into text: compilation or coverage instrumentation would otherwise
  * reach the output. It judges as `compileBoundaryPolicy` does and tries source
  * files as the TypeScript import mapper does; the parity test holds the first,
- * `generated-rule.test.ts` the second. Resolution differs from TeaRAGs in two
- * known ways: a specifier with no file on disk is not reported here, and for
- * JavaScript importers this rule also follows aliases and maps `.js` to `.ts`.
+ * `generated-rule.test.ts` the second. It differs from TeaRAGs in four known
+ * ways: a specifier with no file on disk is not reported here; for JavaScript
+ * importers this rule also follows aliases and maps `.js` to `.ts`; it judges
+ * `import a = require("…")`, which TeaRAGs' graph does not record
+ * (bd tea-rags-mcp-dkw5t); and it judges an import of a file that is not a
+ * source (a JSON module, a stylesheet), for which the graph has no edge.
  */
 
 export const ESLINT_BOUNDARY_RULE_IMPORTS = `import { realpathSync, statSync } from "node:fs";
@@ -99,7 +102,10 @@ function aliasedPaths(specifier) {
   return best.targets.map((target) => posix.join(".", target.replace("*", () => best.captured)));
 }
 
-/** The repository file a specifier names; undefined for packages, missing files and non-sources. */
+/**
+ * The repository file a specifier names, of any kind; undefined for packages and missing files.
+ * A source candidate wins over the path as written.
+ */
 function resolveSpecifier(specifier, importer) {
   let paths;
   if (/^\.\.?(?:\/|$)/.test(specifier)) {
@@ -110,9 +116,8 @@ function resolveSpecifier(specifier, importer) {
     paths = aliasedPaths(specifier);
   }
   for (const path of paths) {
-    const file = sourceCandidates(path).find(isFile);
+    const file = sourceCandidates(path).find(isFile) ?? (isFile(path) ? path : undefined);
     if (file !== undefined) return file.startsWith("../") ? undefined : file;
-    if (isFile(path)) return undefined;
   }
   return undefined;
 }
@@ -198,6 +203,8 @@ const boundariesRule = {
       ExportNamedDeclaration: (node) => check(node.source, node.exportKind === "type"),
       ExportAllDeclaration: (node) => check(node.source, node.exportKind === "type"),
       ImportExpression: (node) => check(node.source, false),
+      // "import A = B.C" names a namespace and has no "expression": nothing is loaded.
+      TSImportEqualsDeclaration: (node) => check(node.moduleReference.expression, node.importKind === "type"),
       CallExpression(node) {
         if (node.callee.type === "Identifier" && node.callee.name === "require") check(node.arguments[0], false);
       },

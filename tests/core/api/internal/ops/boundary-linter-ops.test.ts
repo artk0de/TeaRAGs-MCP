@@ -1,5 +1,5 @@
 /** Import, sync and check of a declared boundary policy against the project's own linters (bd tea-rags-mcp-r8hme.55.9). */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -7,10 +7,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { BoundaryLinterRegistry } from "../../../../../src/core/adapters/boundary-linters/index.js";
 import { ProjectConfigDir } from "../../../../../src/core/adapters/filesystem/project-config-dir.js";
+import { describeUnfinishedCodegraph } from "../../../../../src/core/api/internal/ops/boundary-graph-readiness.js";
 import {
   BOUNDARY_DRAFT_FILE,
   BoundaryLinterOps,
 } from "../../../../../src/core/api/internal/ops/boundary-linter-ops.js";
+import { resolveBoundaryProjectRoot } from "../../../../../src/core/api/internal/ops/boundary-project-root.js";
 import type {
   BoundaryLinterAdapter,
   BoundaryLinterImport,
@@ -295,5 +297,90 @@ describe("BoundaryLinterOps#importDraft", () => {
     await expect(opsWith(legacyLinter).importDraft(root)).rejects.toThrow(/legacy format/);
     await expect(opsWith().importDraft(root)).rejects.toThrow(/no supported linter/i);
     expect(await opsWith(importing, second).importDraft(root, "second")).toMatchObject({ linterId: "second" });
+  });
+});
+
+describe("a boundary file that is a link", () => {
+  it("is refused, so a sync cannot write over what it points at", async () => {
+    const root = declaredProject();
+    project.writeFiles([{ relPath: "eslint.config.js", content: "export default [];\n" }]);
+    mkdirSync(join(root, ".tea-rags/generated"), { recursive: true });
+    symlinkSync(join(root, "eslint.config.js"), join(root, GENERATED_FILE));
+
+    await expect(opsWith(separateFileLinter).sync(root)).rejects.toThrow(/symbolic link/);
+    expect(read("eslint.config.js")).toBe("export default [];\n");
+  });
+});
+
+describe("resolveBoundaryProjectRoot", () => {
+  const rootOf = (relPath: string) => resolveBoundaryProjectRoot(join(project.root, relPath));
+  const real = (relPath = "") => join(realpathSync(project.root), relPath);
+
+  it("takes the nearest declaration, and stops at a git top level", () => {
+    projectWith({
+      [YML]: DECLARATION,
+      ".git/HEAD": "ref: refs/heads/main\n",
+      "src/billing/a.ts": "",
+      "vendor/nested/.git/HEAD": "ref: refs/heads/main\n",
+      "vendor/nested/src/b.ts": "",
+      "worktree/.git": "gitdir: ../.git/worktrees/w\n",
+      "worktree/src/c.ts": "",
+    });
+
+    expect(rootOf("src/billing")).toBe(real());
+    expect(rootOf("src/billing/a.ts")).toBe(real());
+    expect(rootOf("vendor/nested/src")).toBe(real("vendor/nested"));
+    expect(rootOf("worktree/src")).toBe(real("worktree"));
+    expect(rootOf("no-such-dir")).toBeUndefined();
+  });
+
+  it("takes the git top level without a declaration, and the given directory outside git", () => {
+    projectWith({ "repo/.git/HEAD": "ref: refs/heads/main\n", "repo/src/a.ts": "", "plain/src/b.ts": "" });
+
+    expect(rootOf("repo/src")).toBe(real("repo"));
+    expect(rootOf("plain/src")).toBe(real("plain/src"));
+  });
+});
+
+describe("describeUnfinishedCodegraph", () => {
+  const status = (file: Record<string, unknown>) => ({
+    status: "indexed" as const,
+    enrichment: { "codegraph.symbols": { file, chunk: { status: "healthy" } } },
+  });
+
+  it.each([{ status: "in_progress" }, { status: "failed" }])("names a graph whose enrichment is $status", (level) => {
+    expect(describeUnfinishedCodegraph(status(level) as never)).toContain(level.status);
+  });
+
+  // Edges are resolved by the provider's finalize, whose failure is `failed`; the
+  // collection-completion hooks (co-change, doc references) add none.
+  it("passes a graph whose collection-completion step failed (B3)", () => {
+    const level = { status: "degraded", degradedReason: "completion-hook-failed" };
+
+    expect(describeUnfinishedCodegraph(status(level) as never)).toBeUndefined();
+  });
+
+  it("names an index run that has not finished, and passes a finished one", () => {
+    expect(describeUnfinishedCodegraph({ status: "indexing" })).toContain("indexing");
+    expect(describeUnfinishedCodegraph(status({ status: "healthy" }) as never)).toBeUndefined();
+    expect(describeUnfinishedCodegraph(status({ status: "degraded", unenrichedChunks: 1 }) as never)).toBeUndefined();
+    expect(describeUnfinishedCodegraph({ status: "indexed" })).toBeUndefined();
+  });
+});
+
+describe("a draft without layers", () => {
+  it("says in its header that a layer has to be added before it is saved", async () => {
+    const root = projectWith({ "imaginary-linter.json": linterConfig(true) });
+    const empty: BoundaryLinterAdapter = {
+      ...separateFileLinter,
+      importRules: async () =>
+        Promise.resolve({ ruleSet: { source: "x", layers: [], exceptions: [] }, untranslated: [] }),
+    };
+
+    await opsWith(empty).importDraft(root);
+
+    expect(read(BOUNDARY_DRAFT_FILE)).toMatch(/Add at least one layer/);
+    expect(read(BOUNDARY_DRAFT_FILE)).not.toContain("Review it, then save it");
+    expect(existsSync(join(root, YML))).toBe(false);
   });
 });

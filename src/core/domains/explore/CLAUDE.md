@@ -137,11 +137,6 @@
   trajectory registration, or reusing a field name, re-points every descriptor
   `sources` entry, `overlayMask` key and the `support` field of every
   `SignalConfidence` at once.
-- **The explore zone in `eslint.config.js` matches bare-segment globs**
-  (`**/ingest/**`, `**/trajectory/**`, …), not `**/domains/<d>/**`. Why: imports
-  inside `src/core` are relative and carry no `domains/` segment, so the
-  fully-qualified form never matched and the zone was dead; keep any new
-  forbidden domain in the same bare-segment form.
 - **rank_chunks `order_by` keys come from the payload signal descriptors, and
   only numeric scalars order.** `OrderByFieldResolver#resolveOrderSource` maps a
   source through `buildSignalKeyMap` to its logical key, then

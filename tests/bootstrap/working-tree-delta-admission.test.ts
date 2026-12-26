@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createWorkingTreeDeltaAdmission } from "../../src/bootstrap/factory.js";
+import { createFileEdgeAdmission, createWorkingTreeDeltaAdmission } from "../../src/bootstrap/factory.js";
 
 /**
  * `createWorkingTreeDeltaAdmission`: a changed file enters the working-tree
@@ -32,4 +32,16 @@ describe("createWorkingTreeDeltaAdmission", () => {
       expect(admits(path)).toBe(false);
     },
   );
+});
+
+describe("createFileEdgeAdmission", () => {
+  const canHaveFileEdges = createFileEdgeAdmission();
+
+  it.each(["src/a.ts", "app/c.py", "lib/e.rb", "Sources/f.swift", "scripts/run.sh"])("admits %s", (path) => {
+    expect(canHaveFileEdges(path)).toBe(true);
+  });
+
+  it.each(["README.md", "config/app.yaml", "package.json", "Makefile"])("rejects %s", (path) => {
+    expect(canHaveFileEdges(path)).toBe(false);
+  });
 });

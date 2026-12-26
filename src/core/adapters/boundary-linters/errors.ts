@@ -25,3 +25,14 @@ export class ProjectEslintMissingError extends InfraError {
     });
   }
 }
+
+/** The project's ESLint reads no flat config, so what it would answer is not what the project lints by. */
+export class ProjectEslintUnsupportedError extends InfraError {
+  constructor(root: string, foundVersion: string, minimalVersion: string) {
+    super({
+      code: "INFRA_PROJECT_ESLINT_UNSUPPORTED",
+      message: `ESLint ${foundVersion} of ${root} is older than ${minimalVersion}, the first version TeaRAGs can ask about a flat config`,
+      hint: `Upgrade the project's ESLint to ${minimalVersion} or later, then retry`,
+    });
+  }
+}

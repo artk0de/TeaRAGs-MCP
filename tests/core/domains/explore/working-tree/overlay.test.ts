@@ -605,6 +605,20 @@ describe("WorkingTreeOverlay", { timeout: 60_000 }, () => {
       expect(workingTreeStateOf(view, "src/untouched.ts")).toBeUndefined();
     });
 
+    it("should list as changed code only the files the admission rule takes, deleted ones included", async () => {
+      record({ indexedCommit, indexedDirty: false });
+      const overlay = new WorkingTreeOverlay({
+        registry,
+        deltaReader: readerOf(["config.json", "src/a.ts"], ["old.yaml", "src/gone.ts"]),
+        createFileFilter: acceptAll,
+        admitsToDelta: admitsTs,
+      });
+
+      const view = await overlay.view(workingTree(), "proj");
+
+      expect(view.changedCodePaths).toEqual(["src/a.ts", "src/gone.ts"]);
+    });
+
     it("should leave indexOnlyFiles off the marker when every changed file is admitted", async () => {
       record({ indexedCommit, indexedDirty: false });
       const overlay = new WorkingTreeOverlay({

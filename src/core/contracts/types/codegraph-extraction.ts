@@ -502,6 +502,17 @@ export interface FileExtraction {
    * Map) for NDJSON-spill round-trip.
    */
   envVariableReads?: readonly EnvVariableReadFact[];
+  /**
+   * What the file uses through its package imports, as `<qualifier>.<Name>` in
+   * the file's own spelling, each once, sorted (bd tea-rags-mcp-anc5i). For a
+   * language whose import names a package rather than a file: the resolver reads
+   * it to find the FILES the import depends on, and nothing else does. A
+   * qualifier a local hides is left out; one that is no import may be listed,
+   * because the walker cannot always tell. Plain array for NDJSON-spill
+   * round-trip. Undefined when the file uses none, and for languages whose
+   * walkers do not collect it.
+   */
+  packageQualifiedNames?: readonly string[];
 }
 
 /**
