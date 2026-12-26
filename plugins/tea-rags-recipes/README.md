@@ -66,6 +66,15 @@ rule or says why it does not apply here.
 - The call takes a second or two. Without a `tea-rags` binary, or when the call
   fails, the turn ends as usual.
 
+## On review
+
+A recipe may also say when a reviewer must check it, in `when_on_review`:
+circumstances the diff itself shows, such as "the diff adds a table with a file
+path column". `review_changes` lists the recipes to check in its section
+`recipeReview`, and `find_recipe` with `mode: "review"` does the same for a list
+of files. No hook uses this field. A recipe with `when_on_review` and no `when`
+is for review only and is not offered before an edit.
+
 ## Clients
 
 Both hooks have been checked in Codex, ZCode and Qwen Code, the first one in

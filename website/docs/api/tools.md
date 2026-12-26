@@ -59,7 +59,7 @@ client, follow `unregister_project` with `clear_index` or
 
 | Tool          | Description                                                                                       |
 | ------------- | ------------------------------------------------------------------------------------------------- |
-| `find_recipe` | Look up the project rule for a task (`intent`, `relativePath`, `mode`, `tag`, `limit`, `collection`); see [Recipes](/usage/advanced/recipes) |
+| `find_recipe` | Look up the project rule for a task (`intent`, `relativePath`, `mode`, `tag`, `limit`, `collection`), or with `mode: "review"` the rules to check in a list of changed files; see [Recipes](/usage/advanced/recipes) |
 
 ## Similarity Search
 

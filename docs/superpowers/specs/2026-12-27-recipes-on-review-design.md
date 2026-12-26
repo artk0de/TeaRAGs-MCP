@@ -145,7 +145,9 @@ await this.db.run("DELETE FROM cg_symbols WHERE rel_path = ?", [path]);
 ```
 
 **Why it matters:** search keeps returning routes that no longer exist.
+
 **Suggestion:** delete the rows together with the file, as `cg_edges` does.
+
 Rule: `recipes/trajectory/codegraph/remove-rows-of-deleted-code.md`
 
 Reviewed with [TeaRAGs](https://github.com/artk0de/TeaRAGs-MCP) 🦖🍵
