@@ -35,10 +35,18 @@ export function renderEslintBoundaries(
   const inexpressible: string[] = [];
   const pathAliases = facts.pathAliases.map(({ pattern, targets }): BoundaryPathAlias => {
     const obstacle = aliasObstacle(pattern, targets);
-    if (obstacle === undefined) return { pattern, targets };
-    inexpressible.push(`path alias "${pattern}": ${obstacle}; imports through it are not checked`);
-    // Still embedded, so a broader alias does not claim its imports.
-    return { pattern, targets: [] };
+    if (obstacle !== undefined) {
+      inexpressible.push(`path alias "${pattern}": ${obstacle}; imports through it are not checked`);
+      // Still embedded, so a broader alias does not claim its imports.
+      return { pattern, targets: [] };
+    }
+    const followed = targets.filter((target) => {
+      const reason = targetObstacle(target);
+      if (reason === undefined) return true;
+      inexpressible.push(`path alias "${pattern}": target "${target}" ${reason}; imports are not resolved through it`);
+      return false;
+    });
+    return { pattern, targets: followed };
   });
 
   return {
@@ -48,19 +56,24 @@ export function renderEslintBoundaries(
       "In the ESLint flat config, import the generated rules and spread them last in the exported array:",
       `import boundaries from "./${ESLINT_BOUNDARIES_FILE}";`,
       "export default [/* existing entries */ ...boundaries];",
+      "In a CommonJS config instead (needs Node 20.19+ or 22.12+, which can require an ES module):",
+      `module.exports = [/* existing entries */ ...require("./${ESLINT_BOUNDARIES_FILE}").default];`,
+      "TypeScript files are checked only if another config entry matches them.",
+      "Exclude .tea-rags/generated/ from formatters: reformatting the file makes it stale.",
     ].join("\n"),
   };
 }
 
-/** Why the rule cannot follow an alias; `undefined` when it can. */
+/** Why the rule cannot follow an alias at all; `undefined` when it can. */
 function aliasObstacle(pattern: string, targets: readonly string[]): string | undefined {
   if (hasSeveralWildcards(pattern)) return 'the pattern has more than one "*"';
-  if (targets.length === 0) return "it has no target";
-  for (const target of targets) {
-    if (hasSeveralWildcards(target)) return `target "${target}" has more than one "*"`;
-    if (/^(?:\/|[A-Za-z]:)/.test(target)) return `target "${target}" is an absolute path outside the repository`;
-  }
-  return undefined;
+  return targets.length === 0 ? "it has no target" : undefined;
+}
+
+/** Why the rule cannot follow one target of an alias; `undefined` when it can. */
+function targetObstacle(target: string): string | undefined {
+  if (hasSeveralWildcards(target)) return 'has more than one "*"';
+  return /^(?:\/|[A-Za-z]:)/.test(target) ? "is an absolute path outside the repository" : undefined;
 }
 
 function hasSeveralWildcards(text: string): boolean {

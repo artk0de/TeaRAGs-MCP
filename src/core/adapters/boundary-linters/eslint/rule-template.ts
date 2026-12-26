@@ -1,9 +1,11 @@
 /**
  * The constant part of the generated ESLint module. It is text, not a function
  * turned into text: compilation or coverage instrumentation would otherwise
- * reach the output. It judges as `compileBoundaryPolicy` does and resolves
- * specifiers as the TypeScript import mapper does; the parity test holds the
- * first, `generated-rule.test.ts` the second.
+ * reach the output. It judges as `compileBoundaryPolicy` does and tries source
+ * files as the TypeScript import mapper does; the parity test holds the first,
+ * `generated-rule.test.ts` the second. Resolution differs from TeaRAGs in two
+ * known ways: a specifier with no file on disk is not reported here, and for
+ * JavaScript importers this rule also follows aliases and maps `.js` to `.ts`.
  */
 
 export const ESLINT_BOUNDARY_RULE_IMPORTS = `import { realpathSync, statSync } from "node:fs";
@@ -93,7 +95,8 @@ function aliasedPaths(specifier) {
     best = { star, targets, captured: specifier.slice(star, specifier.length - suffix.length) };
   }
   if (best === undefined) return [];
-  return best.targets.map((target) => posix.normalize(target.replace("*", () => best.captured)));
+  // Joined to ".", so a specifier captured with a leading slash stays relative to the root.
+  return best.targets.map((target) => posix.join(".", target.replace("*", () => best.captured)));
 }
 
 /** The repository file a specifier names; undefined for packages, missing files and non-sources. */
@@ -158,9 +161,6 @@ function findBreach({ source: ruleSource, root, layers, exceptions }, importer, 
 
 // --- The rule. ---
 
-const isTypeOnly = (kind, specifiers, specifierKind) =>
-  kind === "type" || (specifiers?.length > 0 && specifiers.every((specifier) => specifier[specifierKind] === "type"));
-
 const boundariesRule = {
   meta: {
     type: "problem",
@@ -169,7 +169,8 @@ const boundariesRule = {
     messages: {
       forbidden: "{{sourceLayer}} may not depend on {{targetLayer}} ({{ruleSource}})",
       isolation: "{{sourceLayer}} is isolated: {{sourceSlice}} may not depend on {{targetSlice}} ({{ruleSource}})",
-      typeOnlyBreach: "{{sourceLayer}} may depend on {{targetLayer}} only through type imports ({{ruleSource}})",
+      typeOnlyBreach:
+        '{{sourceLayer}} may depend on {{targetLayer}} only through type imports - use "import type" or "export type" ({{ruleSource}})',
     },
   },
   create(context) {
@@ -192,8 +193,9 @@ const boundariesRule = {
     }
 
     return {
-      ImportDeclaration: (node) => check(node.source, isTypeOnly(node.importKind, node.specifiers, "importKind")),
-      ExportNamedDeclaration: (node) => check(node.source, isTypeOnly(node.exportKind, node.specifiers, "exportKind")),
+      // Only the statement form is type-only: "import { type A }" still loads the module.
+      ImportDeclaration: (node) => check(node.source, node.importKind === "type"),
+      ExportNamedDeclaration: (node) => check(node.source, node.exportKind === "type"),
       ExportAllDeclaration: (node) => check(node.source, node.exportKind === "type"),
       ImportExpression: (node) => check(node.source, false),
       CallExpression(node) {

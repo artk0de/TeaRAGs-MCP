@@ -158,6 +158,24 @@ describe("renderEslintBoundaries", () => {
     expect(new Set(hashes).size).toBe(4);
   });
 
+  it("states what the wiring does not do by itself", () => {
+    const { wiringHint } = renderEslintBoundaries(PROJECT_BOUNDARY_POLICY, NO_FACTS);
+    expect(wiringHint).toMatch(/CommonJS.*Node 20\.19\+ or 22\.12\+/);
+    expect(wiringHint).toMatch(/TypeScript files.*only if another config entry matches them/);
+    expect(wiringHint).toMatch(/\.tea-rags\/generated\/.*formatters.*stale/);
+  });
+
+  it("drops only the target it cannot map and keeps the others in order", () => {
+    const { files, inexpressible } = renderEslintBoundaries(PROJECT_BOUNDARY_POLICY, {
+      pathAliases: [{ pattern: "@lib/*", targets: ["src/b/*", "/opt/lib/*", "src/a/*"] }],
+      configFiles: [],
+    });
+    expect(inexpressible).toEqual([expect.stringMatching(/"@lib\/\*".*"\/opt\/lib\/\*"/)]);
+    expect(inexpressible[0]).not.toMatch(/src\/[ab]/);
+    expect(files[0].content).toMatch(/"src\/b\/\*",\s*"src\/a\/\*"/);
+    expect(files[0].content).not.toContain("/opt/lib");
+  });
+
   it("names every alias it cannot map, and why", () => {
     const { files, inexpressible } = renderEslintBoundaries(PROJECT_BOUNDARY_POLICY, {
       pathAliases: [

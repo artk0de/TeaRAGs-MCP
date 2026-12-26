@@ -98,7 +98,8 @@ describe("the generated ESLint rule", () => {
         "@core/*": ["./src/nowhere/*", "./src/core/*"],
         "@core/api/public/*": ["./src/core/contracts/*"],
         "@exact": ["./src/core/api/internal/x.ts"],
-        "@lib/*": ["/opt/lib/*"]
+        "@lib/*": ["/opt/lib/*"],
+        "@mixed/*": ["/opt/lib/*", "./src/core/api/internal/*"]
       } } }`,
     });
   });
@@ -123,6 +124,7 @@ describe("the generated ESLint rule", () => {
     ["a directory with a trailing slash", 'import "../core/api/internal/dir/";'],
     ["an alias, past a target that has no file", 'import "@core/api/internal/x.js";'],
     ["an exact alias", 'import "@exact";'],
+    ["an alias, past a target outside the repository", 'import "@mixed/x.js";'],
   ])("reports %s", async (_form, code) => {
     expect(await project.lint("src/mcp/a.ts", `\n${code}\n`)).toEqual([
       { ruleId: "tea-rags/boundaries", message: MCP_TO_API, line: 2 },
@@ -163,8 +165,8 @@ describe("the generated ESLint rule", () => {
     ["import type", 'import type { B } from "../contracts/b.js";', true],
     ["export type", 'export type { B } from "../contracts/b.js";', true],
     ["export type star", 'export type * from "../contracts/b.js";', true],
-    ["every import specifier a type", 'import { type B, type C } from "../contracts/b.js";', true],
-    ["every export specifier a type", 'export { type B } from "../contracts/b.js";', true],
+    ["only inline type import specifiers", 'import { type B, type C } from "../contracts/b.js";', false],
+    ["only inline type export specifiers", 'export { type B } from "../contracts/b.js";', false],
     ["one specifier a value", 'import { type B, c } from "../contracts/b.js";', false],
     ["a default beside a type", 'import d, { type B } from "../contracts/b.js";', false],
     ["no specifiers", 'import {} from "../contracts/b.js";', false],
@@ -172,7 +174,11 @@ describe("the generated ESLint rule", () => {
     ["a dynamic import", 'void import("../contracts/b.js");', false],
   ])("judges %s under a type-only permission", async (_form, code, isTypeOnly) => {
     expect(await messagesOf(project.lint("src/core/primitives/a.ts", code))).toEqual(
-      isTypeOnly ? [] : [`primitives may depend on contracts only through type imports (${SOURCE})`],
+      isTypeOnly
+        ? []
+        : [
+            `primitives may depend on contracts only through type imports - use "import type" or "export type" (${SOURCE})`,
+          ],
     );
   });
 
@@ -235,6 +241,37 @@ describe("the generated ESLint rule in other projects", () => {
     const root = join(outer.root, "link");
     const [result] = await new ESLint({ cwd: root }).lintText('import "../core/api/internal/x.js";', {
       filePath: join(root, "src/mcp/unsaved.ts"),
+    });
+    expect(result.messages.map(({ message }) => message)).toEqual([MCP_TO_API]);
+  });
+
+  it("owns a file a catch-all alias finds behind a leading slash", async () => {
+    const project = temporaryLintedProject(PROJECT_BOUNDARY_POLICY, {
+      ...emptyFiles("src/core/api/internal/x.ts"),
+      "tsconfig.json": `{ "compilerOptions": { "paths": { "*": ["./*"] } } }`,
+    });
+    const code = 'import "/src/core/api/internal/x.js";';
+    expect(await messagesOf(project.lint("src/mcp/a.ts", code))).toEqual([MCP_TO_API]);
+  });
+
+  it.each([
+    ["an ESM", "eslint.config.mjs", /^(?:import|export) /],
+    ["a CommonJS", "eslint.config.cjs", /^module\.exports /],
+  ])("loads from %s config written as the wiring hint says", async (_kind, configPath, hintLine) => {
+    const { files, wiringHint } = renderEslintBoundaries(PROJECT_BOUNDARY_POLICY, { pathAliases: [], configFiles: [] });
+    const config = wiringHint
+      .split("\n")
+      .filter((line) => hintLine.test(line))
+      .join("\n");
+    const project = createTemporaryBoundaryProject([
+      { relPath: configPath, content: config },
+      { relPath: "src/core/api/internal/x.js", content: "" },
+    ]);
+    temporaryProjects.push(project);
+    project.writeFiles(files);
+
+    const [result] = await new ESLint({ cwd: project.root }).lintText('import "../core/api/internal/x.js";', {
+      filePath: join(project.root, "src/mcp/a.js"),
     });
     expect(result.messages.map(({ message }) => message)).toEqual([MCP_TO_API]);
   });

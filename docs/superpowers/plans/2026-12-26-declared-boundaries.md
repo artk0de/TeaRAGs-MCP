@@ -495,8 +495,8 @@ the linter, with the means to write files into it and to delete it.
       `forbidden`.
 - [ ] **Step 4: Run**, expected FAIL. **Step 5: Implement.** The template is the
       rule's source as a string; the policy is embedded as JSON with compiled
-      patterns. `typeOnly` is true for `import type`, `export type`, and when
-      every specifier is `type`.
+      patterns. `typeOnly` is true only for the statement forms `import type`
+      and `export type … from`; inline `type` specifiers leave a runtime edge.
 - [ ] **Step 6: Run**, expected PASS. Commit
       `feat(adapters): render declared boundaries as an ESLint rule`.
 
