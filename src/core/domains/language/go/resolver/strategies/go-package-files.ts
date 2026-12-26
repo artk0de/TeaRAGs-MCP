@@ -10,6 +10,7 @@ import { posix } from "node:path";
 import { identifierEntry } from "../../../../../contracts/identifier-record.js";
 import type { CallContext, GlobalSymbolTable } from "../../../../../contracts/types/codegraph.js";
 import { RunScopedMemo } from "../../../kernel/index.js";
+import { isGoTestFile } from "../../test-files.js";
 import { GO_HOST_BUILD_CONTEXT, goFileBuildsByDefault, preferGoDefaultBuild } from "./go-build-constraints.js";
 import { goPackageDirOf } from "./go-project-type.js";
 import { isGoSourcePath, lookupGoSymbols } from "./go-symbol-lookup.js";
@@ -29,19 +30,13 @@ interface GoPackageFilesOfTable {
 }
 
 /**
- * A `_test.go` file: compiled for its own package's tests, never into the
- * package an import names. The codegraph excludes test files, but a review's
- * table holds every touched one.
- */
-function isGoTestFile(relPath: string): boolean {
-  return relPath.endsWith("_test.go");
-}
-
-/**
  * The one file that stands for a package when no single declaring file is
- * known: `<package>.go` when present, else the first by name. Files the default
- * build excludes (`//go:build ignore` generators, another platform's variants)
- * are passed over unless every file is one.
+ * known: `<package>.go` when present, else the first by name that declares a
+ * type or a function (a `doc.go` holding the package comment is no dependency),
+ * else the first by name. Files the default build excludes (`//go:build ignore`
+ * generators, another platform's variants) are passed over unless every file is
+ * one. The codegraph excludes test files, but a review's table holds every
+ * touched one, so callers drop them first.
  */
 function representativeGoFile(relPaths: readonly string[], packageName: string, ctx: CallContext): string | undefined {
   const built = relPaths.filter(
@@ -50,7 +45,11 @@ function representativeGoFile(relPaths: readonly string[], packageName: string, 
       false,
   );
   const candidates = [...(built.length > 0 ? built : relPaths)].sort();
-  return candidates.find((relPath) => posix.basename(relPath, ".go") === packageName) ?? candidates[0];
+  return (
+    candidates.find((relPath) => posix.basename(relPath, ".go") === packageName) ??
+    candidates.find((relPath) => ctx.symbolTable.hasDefinitionsIn?.(relPath) !== false) ??
+    candidates[0]
+  );
 }
 
 export class GoPackageFiles {

@@ -125,6 +125,47 @@ describe("Go import file edges", () => {
     expect(edges).toEqual([toStorage("config.go")]);
   });
 
+  it.each([
+    ["a returned composite literal", "func Run() any {\n\treturn storage.Config{}\n}"],
+    ["a literal passed as an argument", "func Run() {\n\tuse(&storage.Config{})\n}\n\nfunc use(v any) {}"],
+    ["a type assertion", "func Run(v any) {\n\t_ = v.(storage.Config)\n}"],
+    ["a map value type", "var byName map[string]storage.Config"],
+    ["a second result", "func Run() (error, *storage.Config) {\n\treturn nil, nil\n}"],
+    ["a defined type", "type Settings storage.Config"],
+  ])("follows %s", async (_use, body) => {
+    const edges = await edgesOf({
+      ...STORAGE,
+      "storage/aaa.go": "package storage\n\nfunc Aaa() {}\n",
+      "app/app.go": importing(body),
+    });
+    expect(edges).toEqual([toStorage("config.go")]);
+  });
+
+  it.each([
+    ["a function passed as a value", "func Run() {\n\tuse(storage.Stats)\n}\n\nfunc use(v any) {}"],
+    ["a package-level variable's initialiser", "var size = storage.Stats()"],
+  ])("follows %s", async (_use, body) => {
+    const edges = await edgesOf({ ...STORAGE, "app/app.go": importing(body) });
+    expect(edges).toEqual([toStorage("stats.go")]);
+  });
+
+  it("adds no representative file when another name of the import is located", async () => {
+    const edges = await edgesOf({
+      ...STORAGE,
+      "storage/zzz.go": "package storage\n\nvar Unlisted = 1\n",
+      "app/app.go": importing("func Run() int {\n\treturn storage.Stats() + storage.Unlisted\n}"),
+    });
+    expect(edges).toEqual([toStorage("stats.go")]);
+  });
+
+  it.each([
+    ["a generic receiver", "type box[T any] struct{}\n\nfunc (storage *box[T]) Run() {\n\tstorage.Stats()\n}"],
+    ["a local constant", "type size int\n\nfunc Run() {\n\tconst storage = size(1)\n\tstorage.Stats()\n}"],
+  ])("does not read a call on %s named like the package as a use of it", async (_local, body) => {
+    const edges = await edgesOf({ ...STORAGE, "app/app.go": importing(`${body}\n\nvar open = storage.Open`) });
+    expect(edges).toEqual([toStorage("open.go")]);
+  });
+
   it("follows an explicit generic instantiation", async () => {
     const edges = await edgesOf({
       ...STORAGE,
@@ -218,6 +259,25 @@ describe("Go import file edges", () => {
       expect(edges).toEqual([toStorage("config.go")]);
     });
 
+    it("passes over a file that declares nothing while another declares something", async () => {
+      const edges = await edgesOf({
+        ...STORAGE,
+        "storage/aaa.go": "// Package storage keeps things.\npackage storage\n",
+        "app/app.go": blank,
+      });
+      expect(edges).toEqual([toStorage("config.go")]);
+    });
+
+    it("takes a file that declares nothing when no other file declares anything", async () => {
+      const edges = await edgesOf({
+        "go.mod": GO_MOD,
+        "storage/a.go": "// Package storage keeps things.\npackage storage\n",
+        "storage/b.go": "package storage\n",
+        "app/app.go": blank,
+      });
+      expect(edges).toEqual([toStorage("a.go")]);
+    });
+
     it("passes over a file the default build excludes", async () => {
       const edges = await edgesOf({
         ...STORAGE,
@@ -229,8 +289,11 @@ describe("Go import file edges", () => {
 
     it.each([
       ["a dot import", '. "example.com/shop/storage"', "func Run() int {\n\treturn Stats()\n}"],
-      ["a use of a constant", '"example.com/shop/storage"', "func Run() int {\n\treturn storage.Limit\n}"],
-      ["a package-level variable's initialiser", '"example.com/shop/storage"', "var size = storage.Stats()"],
+      [
+        "a use of a constant alone, as no resolver channel holds constant declarations",
+        '"example.com/shop/storage"',
+        "func Run() int {\n\treturn storage.Limit\n}",
+      ],
     ])("holds for %s", async (_import, spec, body) => {
       const edges = await edgesOf({
         ...STORAGE,
@@ -294,6 +357,7 @@ describe("Go import file edges", () => {
         imports,
         chunks: [{ symbolId: "Run", scope: [], startLine: 5, endLine: 7, calls }],
         fileScope: [],
+        packageQualifiedNames: [`storage.${member}`],
       };
       const { resolver } = languageFactory.create("go");
       const ctx: CallContext = { callerFile: "app/app.go", callerScope: [], imports, symbolTable };

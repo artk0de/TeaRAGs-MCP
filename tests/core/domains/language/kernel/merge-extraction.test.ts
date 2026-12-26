@@ -118,6 +118,12 @@ describe("mergeExtraction — arrays concat, base first", () => {
     expect(merged.rustMacroUseCrates?.map((c) => c.crateName)).toEqual(["tikv_util", "log"]);
   });
 
+  it("unions packageQualifiedNames, each name once and sorted (bd anc5i)", () => {
+    const base = baseExtraction({ packageQualifiedNames: ["b.T", "c.T"] });
+    const merged = mergeExtraction(base, { packageQualifiedNames: ["a.T", "b.T"] });
+    expect(merged.packageQualifiedNames).toEqual(["a.T", "b.T", "c.T"]);
+  });
+
   it("concatenates rustUseImports base-first, source order kept (bd s3i8m letCall S4a)", () => {
     const base = baseExtraction({ rustUseImports: ["use std::fmt;"] });
     const merged = mergeExtraction(base, { rustUseImports: ["use crate::a::b;"] });

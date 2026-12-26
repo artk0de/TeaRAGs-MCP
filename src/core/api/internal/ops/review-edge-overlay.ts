@@ -96,6 +96,7 @@ function unavailableSymbolTable(reason: string): GlobalSymbolTable {
     hydrate: refuse,
     shortNameDefCounts: refuse,
     listFiles: refuse,
+    hasDefinitionsIn: refuse,
   });
 }
 
@@ -288,9 +289,10 @@ export function resolveReviewFileEdges(
  * review can supply: the file's own imports and top-level scope, its
  * association types, the tree's declared dependencies, the review's table and
  * the working tree's root. The run-global pass-1 maps are not available to a
- * review. The one file-edge reader of them is a tie-breaker (a file's build
- * constraint, for twins of one declaration): without it a tied import still
- * names one of the tied files, on both sides of the diff alike.
+ * review. File edges read one of them, a file's build constraint, to choose
+ * between twins of one declaration and to pick the file that stands for a
+ * package. Without it either choice may name another file than the index did,
+ * but the same one on both sides of the diff.
  */
 function reviewFileEdgeContext(
   extraction: FileExtraction,

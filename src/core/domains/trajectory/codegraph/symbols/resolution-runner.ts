@@ -249,11 +249,10 @@ export function tallyCallSiteVerdict(
  * import so the same resolver contract handles import-to-file resolution. Used
  * for every language whose `LanguageSymbolResolver` facade does NOT expose
  * `resolveFileEdges` (which do is pinned in
- * `tests/navigator-enumerations.test.ts`). TypeScript, JavaScript and Python override it with
- * their import→file mappers (`member` here is a filename, so a member-keyed
- * pass can answer it with an unrelated file), Ruby to add the Zeitwerk
- * constant channel and inheritance edges, and Swift — whose imports name
- * modules, never files — to derive them from its resolved calls.
+ * `tests/navigator-enumerations.test.ts`). A language overrides it when the
+ * replay cannot answer: `member` here is a filename, so a member-keyed pass can
+ * land on an unrelated file, and an import may name a package or a module
+ * rather than a file.
  */
 function defaultImportFileEdges(
   extraction: FileExtraction,

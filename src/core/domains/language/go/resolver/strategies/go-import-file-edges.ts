@@ -10,7 +10,8 @@
  *
  * An import whose uses locate no file is a dependency all the same: a blank
  * import (`_`) runs the package's `init`, a dot import's names are written
- * bare, and some uses are on no extraction channel. It gives one edge, to the
+ * bare, and the symbol table holds no package-level constant or variable, so a
+ * use of one names no file. It gives one edge, to the
  * package's representative file (`GoPackageFiles#representativeFile`).
  *
  * No edge at all: an import that is no project package (the standard library, a

@@ -10,6 +10,9 @@
  *   3. identifier declarations (bd tea-rags-mcp-4p3sb.5) — params, `:=` / `var`
  *      locals and struct fields with their syntactic type, for the naming
  *      lexicon.
+ *   4. type abstractness (bd tea-rags-mcp-r8hme.8) — abstract vs concrete types.
+ *   5. package-qualified names (bd tea-rags-mcp-anc5i) — what the file uses
+ *      through its imports, for the import → file edges alone.
  *
  * A new Go extraction facet is added HERE, one `ExtractionFacetPass` at a time,
  * rather than by growing the monolith. What a pass can and cannot express —
@@ -21,6 +24,7 @@
 import { createIdentifierDeclarationFacetPass, type ExtractionFacetPass } from "../../kernel/index.js";
 import { goDeclaredVisibilityFacetPass } from "./passes/declared-visibility.js";
 import { GO_IDENTIFIER_DECLARATION_SYNTAX } from "./passes/identifier-declarations.js";
+import { goPackageQualifiedNamesFacetPass } from "./passes/package-qualified-names.js";
 import { goStructFieldTypesFacetPass } from "./passes/struct-field-types.js";
 import { goTypeAbstractnessFacetPass } from "./passes/type-abstractness.js";
 
@@ -29,4 +33,5 @@ export const GO_EXTRACTION_PASSES: readonly ExtractionFacetPass[] = [
   goDeclaredVisibilityFacetPass,
   goTypeAbstractnessFacetPass,
   createIdentifierDeclarationFacetPass(GO_IDENTIFIER_DECLARATION_SYNTAX),
+  goPackageQualifiedNamesFacetPass,
 ];
