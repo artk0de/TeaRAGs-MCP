@@ -21,10 +21,11 @@
  */
 
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { writeFileAtomicSync } from "../../../../adapters/filesystem/atomic-file-write.js";
 import { resolveRepoIdentity } from "../history/index.js";
 import type { FileLifetimeStamps } from "./file-lifetime.js";
 
@@ -86,9 +87,7 @@ export class GitFileLifetimeStore {
 
       const target = this.lifetimePath(identity);
       mkdirSync(dirname(target), { recursive: true });
-      const tmp = `${target}.tmp`;
-      writeFileSync(tmp, data);
-      renameSync(tmp, target); // atomic replace
+      writeFileAtomicSync(target, data);
     } catch {
       // Best-effort persistence: a failed save only costs the next run a rebuild.
     }

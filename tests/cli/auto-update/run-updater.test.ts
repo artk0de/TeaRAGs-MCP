@@ -72,6 +72,57 @@ function deps(over: DepsOverrides = {}): RunUpdaterDeps & { recorded: () => unkn
 }
 
 describe("runUpdater", () => {
+  it("records a change confined to a child even when main is untouched", async () => {
+    const d = deps({
+      app: {
+        indexCodebase: async () => ({
+          filesScanned: 0,
+          filesIndexed: 0,
+          chunksCreated: 0,
+          durationMs: 1,
+          status: "completed",
+          collections: [
+            { collection: "main", collectionName: "code_abc", status: "completed", filesRouted: 25, filesChanged: 0 },
+            {
+              collection: "recipes",
+              collectionName: "code_abc__recipes",
+              status: "completed",
+              filesRouted: 26,
+              filesChanged: 1,
+            },
+          ],
+        }),
+      },
+    });
+    expect(await runUpdater("code_abc", d)).toBe(AUTO_UPDATE_EXIT.ok);
+    expect(d.recorded()).toMatchObject({ outcome: "ok", filesChanged: 1 });
+  });
+
+  it("reports a failed child instead of recording a successful no-op", async () => {
+    const d = deps({
+      app: {
+        indexCodebase: async () => ({
+          filesScanned: 0,
+          filesIndexed: 0,
+          chunksCreated: 0,
+          durationMs: 1,
+          status: "completed",
+          collections: [
+            {
+              collection: "recipes",
+              collectionName: "code_abc__recipes",
+              status: "failed",
+              filesRouted: 0,
+              error: { code: "INGEST_FAILED", message: "bad recipe" },
+            },
+          ],
+        }),
+      },
+    });
+    expect(await runUpdater("code_abc", d)).toBe(AUTO_UPDATE_EXIT.failed);
+    expect(d.recorded()).toMatchObject({ outcome: "failed", error: expect.stringContaining("recipes") });
+  });
+
   it("skipped when the registry entry vanished (no lastRun write possible)", async () => {
     const d = deps({ registry: { get: () => null } });
     expect(await runUpdater("gone", d)).toBe(AUTO_UPDATE_EXIT.skipped);

@@ -6,8 +6,9 @@
  * itself runs at most once per 120 s per collection regardless of tool-call
  * rate.
  *
- * Request → collection resolution is registry-backed and cheap: `collection`
- * verbatim, `project` via alias lookup, `path` through the shared resolver
+ * Auto-update is configured on the project. Resolve its alias or path before
+ * considering a standalone collection identifier. A child selector like
+ * "recipes" or "*" is local to a project. Paths use the shared resolver
  * (registry entry first, path hash for a path nothing claims). Unresolvable /
  * unregistered requests return null (no hint, no spawn) — the serving query is
  * never affected.
@@ -46,9 +47,8 @@ export interface McpAutoUpdateApiResolvers {
 function resolveRequestCollection(
   registry: CollectionRegistry,
   resolvers: Pick<McpAutoUpdateApiResolvers, "resolveCollection">,
-  request: { collection?: string; project?: string; path?: string },
+  request: Parameters<McpAutoUpdateTrigger["hintFor"]>[0],
 ): string | null {
-  if (request.collection !== undefined && request.collection.length > 0) return request.collection;
   if (request.project !== undefined && request.project.length > 0) {
     return registry.findByName(request.project)?.collectionName ?? null;
   }
@@ -62,7 +62,9 @@ function resolveRequestCollection(
       return null;
     }
   }
-  return null;
+  const { collection } = request;
+  if (typeof collection !== "string" || !collection) return null;
+  return registry.get(collection)?.parent ?? collection;
 }
 
 /** Canonical data-dir fallback — same rule as cli/registry-resolver. */

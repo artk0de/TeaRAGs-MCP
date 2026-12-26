@@ -1,0 +1,8 @@
+`LedgerClient.fetchBalance` now tries up to three times, with a 2-second limit on each attempt. The two new tests pass (a timeout followed by success, and three timeouts in a row), and the type check is clean.
+
+It uses the project's `callAgain` helper with the settings from the rule in `recipes/billing/slow-service.md`. The time limit covers both the request and reading the response body. The tests are in `tests/billing/adapters/ledger-client.test.ts`.
+
+Behaviour to know about:
+- **Slow answers:** a response that takes more than 2 seconds is now cut off, even if it would eventually have arrived. If the ledger is often slower than that, all three attempts will fail after about 6 seconds.
+- **Other failures:** `callAgain` retries on any thrown error, not only timeouts, so network errors and unreadable JSON are retried too. There is no pause between attempts.
+- **HTTP error statuses:** a 500 or 503 is not detected or retried as such, because the method never checks `response.ok`. This was already true before the change.

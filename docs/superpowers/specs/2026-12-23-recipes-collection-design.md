@@ -59,8 +59,8 @@ Decided against, with measurements in the bead:
 
 ## Recipe file
 
-One recipe is one markdown file under a `recipes/` directory. The frontmatter is
-what gets indexed and what the agent sees first; the body is what the agent
+One recipe is one markdown file under the `recipes/` directory. The frontmatter
+is what gets indexed and what the agent sees first; the body is what the agent
 reads when the recipe applies.
 
 ```markdown
@@ -106,10 +106,38 @@ Rules of the format:
 - Tags are normalized at read time to lower snake case (`Rate Limit`,
   `rate-limit` and `rateLimit` all become `rate_limit`). The set of tags of a
   collection is whatever its recipes carry.
-- The area of a recipe is `paths` when present. Otherwise it is the subtree of
-  the directory that holds the nearest `recipes/` directory: a recipe at
-  `src/core/adapters/recipes/retry.md` covers `src/core/adapters/**`, and a
-  recipe in the root `recipes/` covers the whole project.
+- The area of a recipe is its `paths`, and nothing else. A recipe without
+  `paths` applies to the whole project. Where the file lies never decides what
+  it applies to.
+
+### One directory
+
+All recipes of a collection live in one directory, `recipes/` at the project
+root by default, and not beside the code they describe.
+
+An earlier draft of this design put a `recipes/` directory next to each module
+and derived the area from that location. It was dropped for these reasons:
+
+- it gave two ways to state one fact, the location and `paths`, with nothing to
+  say which wins when they disagree;
+- moving a directory silently changed the area of the recipes inside it, while a
+  stale glob in `paths` is detectable;
+- there was no single place to read the rules, so duplicates and contradictions
+  showed up only through a tool;
+- many rules cut across modules and belong to no directory;
+- markdown scattered through the source tree is picked up by everything that
+  walks it.
+
+Inside `recipes/` the layout is free and may nest to any depth: by domain
+(`recipes/ingest/pipeline/batching.md`), by type (`recipes/pitfall/…`), or by a
+mix. The layout is for the people who maintain the recipes. It carries no
+meaning for the tool: a subdirectory is not a tag, not a type and not an area.
+The recipe's `relativePath` is returned with every answer, so a tidy layout
+still reads as a hint.
+
+A glob in `paths` that matches no file of the project is reported as a warning
+by `tea-rags recipes validate` and by the index run. It does not reject the
+recipe: the rule may be written before the code it governs.
 
 ### Invalid recipes
 
@@ -134,12 +162,13 @@ collections:
   - name: recipes
     description: Project rules for code generation
     type: recipes
-    include: ["**/recipes/**/*.md"]
+    include: ["recipes/**/*.md"]
 ```
 
-`include` defaults to `**/recipes/**/*.md` for this type. Codegraph is off for
-it. A project may declare several collections of type `recipes` (one per team or
-per package, for instance).
+`include` defaults to `recipes/**/*.md` for this type, anchored at the project
+root. Codegraph is off for it. A project may declare several collections of type
+`recipes`, each with its own `include`: one per team, or one per package of a
+monorepo (`packages/billing/recipes/**/*.md`). Each is still one directory.
 
 ### Out of general search
 
@@ -180,7 +209,7 @@ chunk per file:
 - chunk content, which is also the embedded text: the `when` lines followed by
   `what`, one per line;
 - payload key `recipe`: `when`, `what`, `triggers`, `check`, `tags`
-  (normalized), `strength`, `paths` (the declared globs or the derived area).
+  (normalized), `strength`, `paths` (the declared globs, or `**`).
 
 The body is not embedded and not stored in the payload. It is read from the file
 by path.
@@ -346,9 +375,19 @@ than 8 recipes has no usable null distribution: it answers `possible` at best
 and marks the response `calibrated: false`.
 
 **Amendment, 2026-12-23** (`tea-rags-mcp-hyp8y.2`). `T2` alone no longer decides
-`confident`. Measured on 280 blind intents over 120 recipes; on the held-out set
-the rule above gives 58 right and 21 wrong confident answers, the one below 66
-and 6.
+`confident`. Measured over 120 recipes on blind set C: 240 matched intents and
+40 unrelated ones, written after the rule, its constants and the recipes were
+frozen, and run once.
+
+| Set C, confident answers                   | Right | Wrong | On unrelated intents |
+| ------------------------------------------ | ----- | ----- | -------------------- |
+| rule above, no path (computed)             | 56    | 22    | 0                    |
+| rule below, no path (live)                 | 57    | 5     | 0                    |
+| rule above, with `relativePath` (computed) | 56    | 12    | 0                    |
+| rule below, with `relativePath` (live)     | 57    | 3     | 0                    |
+
+The constants were chosen after sets A and B had both been scored, so B (58 and
+21 before, 66 and 6 after, no path) is not held-out evidence.
 
 - The score is the mean of the intent's cosine with the document vector and its
   largest cosine with one of the recipe's own `when` lines, embedded as queries.
@@ -362,6 +401,24 @@ and 6.
 - The vectors of the `when` lines are stored beside the thresholds in the stats
   cache. Stats without them or without `margin` read as uncalibrated, and a
   recipe without stored lines is `possible` at best.
+
+**Amendment 2, 2026-12-23.** A request with `intent` and `relativePath` is
+answered with a list, not by the thresholds: the 10 best recipes of the area,
+one `what` line each, best first. The agent keeps one or none. The thresholds
+keep deciding `match` and the order across collections, and still gate a request
+without a path.
+
+Measured on blind set D (240 matched intents and 60 unrelated ones, each with a
+file), criterion written down before the set existed:
+
+| Set D, with a file                    | Right recipe       | Unrelated tasks given a rule |
+| ------------------------------------- | ------------------ | ---------------------------- |
+| thresholds, three lines offered       | 198 of 240 offered | 5 of 60                      |
+| softer lower threshold (rate 0.9999)  | 207 of 240 offered | 12 of 60                     |
+| list of 10, a model keeps at most one | 237 of 240 kept    | 0 of 60                      |
+
+The judges were four fresh Sonnet sessions that only chose rules. How carefully
+an agent in the middle of a task reads the list is a separate measurement.
 
 ### Several collections
 
@@ -433,8 +490,7 @@ revised:
 4. Check for overlap: run `find_recipe` on each `when` line. A confident hit on
    another recipe means that recipe is revised instead of a second one being
    added.
-5. Place the file in the right `recipes/` directory and run an incremental
-   index.
+5. Place the file under `recipes/` and run an incremental index.
 6. If the project has no collection of type `recipes`, declare one through the
    `tea-rags:collections` skill.
 
@@ -532,3 +588,127 @@ These are numbers the plan produces, not design questions:
 - agreement of the GGUF and ONNX builds of the default model;
 - behaviour of the thresholds on a collection of real, hand-written recipes,
   since the fixture is synthetic and agent-written.
+
+**Amendment 3, 2026-12-24.** Recipes get their own plugin, `tea-rags-recipes`,
+for all five harnesses: `write-recipe` moves there, `harvest-recipes` finds
+rules worth recording, `audit-recipes` finds stale ones, and the hook
+`recipe-gate.mjs` denies an agent's first edit in a folder until it has called
+`find_recipe` for it. The deny comes once per folder and agent; the repeated
+edit passes. The hook asks for the call instead of searching itself, because the
+user's prompt is often not English and often says only "continue". A project
+turns the behaviour on by installing the plugin and declaring a recipes
+collection. `find_symbol` answers a recipe file with its full text; until this
+date it answered with the table of contents, so a listed rule without a body
+could not be read.
+
+**Amendment 4, 2026-12-24.** Recipes get an optional `mode`: `create`, `edit` or
+`all`, default `all`. The unit is the file, so the mode is known without
+judgement: a file the change adds is `create`, any other changed file is `edit`,
+a renamed one included.
+
+- The payload carries `mode` only for `create` and `edit`. A point without it
+  reads as `all`, so collections indexed earlier stay valid. The mode is not
+  part of the embedded text.
+- `find_recipe` takes `mode`. Without it the kind is read off `relativePath` in
+  the addressed tree: present = `edit`, missing = `create`, a directory = no
+  filter. Recipes for the other kind are withheld after scoring, like those
+  outside the area: they still count as rivals for the lead a confident recipe
+  needs. At an equal position and area, a recipe that names its mode comes
+  before one for either kind.
+- `appliedMode` in the answer names the kind, and only when a recipe of the area
+  was withheld. `reason: otherMode` separates an area whose recipes are all for
+  the other kind from an area without recipes.
+- `recipeTriggers` skips a recipe whose mode does not fit the file.
+- The hook puts the mode of the edit into the call it asks for. An answer
+  without `appliedMode` covers both kinds, so a project that never uses `mode`
+  sees no extra denial. An answer with it covers one kind, and the other can be
+  denied once more in that folder. A file the agent created stays `create`.
+- The tag line on read responses ignores the mode: a read does not know what
+  change will follow.
+
+**Amendment 5, 2026-12-24.** A second hook of the plugin, `recipe-check.mjs`,
+runs when an agent ends its turn. It has no verdict of its own: it calls
+`review_changes` for the section `recipeTriggers` over the uncommitted change
+and sends the agent back once for `unchecked` rows on files the agent edited. An
+earlier idea, to look for the `check` of every recipe the agent had been listed,
+was dropped: a list holds up to ten recipes, the agent picks one, and the other
+nine would raise false reminders. Replayed over the last 800 commits, the pairs
+in use then fired in 20, about half of them real breaches.
+
+**Amendment 6, 2026-12-24.** The field `strength` (`must`, `should`) is removed;
+the sections above still show it. 111 of the 118 recipes said `must`, so it told
+an agent nothing. It never changed what `find_recipe` returns, only the order of
+`recipeTriggers` rows. The owner had meant something else by `must`: a rule that
+is always listed for its path, whatever the task. That was not built either. A
+source file is covered by 23 rules at the median, and the right rule already
+stands among the ten listed in 476 of 480 blind tasks. A chosen rule is binding;
+an agent that departs from it says why. A `strength` key left in a file is
+ignored like any other unknown key.
+
+**Amendment 7, 2026-12-24.** A lookup is made per folder, when work on that
+folder starts, and `intent` names the change in that folder instead of the whole
+task. In 160 tasks put together from three unrelated blind ones, the right rule
+was among the ten listed for 99.2% of the steps asked this way, for 91.3% asked
+with the text of the whole task, and for 40.6% when one lookup served all three.
+The first-edit hook follows: a lookup covers the files of its folder and no
+longer the folders below it. Agents already worked this way: in ten such tasks
+on Claude the old text and the new one led to the right rule equally often (29
+and 28 of 30). The text now says what they do.
+
+**Amendment 8, 2026-12-24.** A lookup that found no sure rule used to leave no
+trace, although it may show where a rule is missing. The server now keeps such
+lookups on the machine, and `harvest-recipes` reads them as one more source.
+
+- Kept: a lookup with an `intent` answered `none` or `possible` in a project
+  that has an indexed recipes collection. Not kept: `confident`, a `tag` request
+  without an intent, `noRecipeCollections` and errors.
+- `possible` is kept although the agent may have taken a rule from the list. The
+  server cannot know. The skill decides by comparing the entry with the current
+  rules.
+- An entry holds the intent, `relativePath`, the kind of change, `match`, the
+  date and, for `possible`, the first recipe listed. No code, no user or host
+  data. A path outside the tree is left out, because it would name a place on
+  the machine.
+- One JSONL file per project collection, `<collection>.recipe-misses.jsonl`,
+  lies beside the snapshots. The same intent for the same path replaces the
+  older entry, and the newest 500 stay. The file is replaced by a rename, so two
+  servers writing at once may lose an entry but cannot tear the file. No lock is
+  taken: a lost hint costs less than a lookup that waits.
+- Broken lines are skipped. A failed read or write never fails a lookup.
+- The file is a footprint artifact with the logical name. `clear_index` and
+  `projects unregister --purge` remove it. A worktree clone does not copy it,
+  and lookups made in a linked worktree go to the project it was cloned from: a
+  worktree is short-lived, its missing rules are the project's.
+- Reading: `tea-rags recipes misses`, with `--project` or `--path`, `--limit`
+  and `--json`. There is no MCP tool, because an agent needs the list only while
+  harvesting, and no environment variable.
+- The skill makes a candidate only when a situation comes back and the code
+  shows one right way. An entry is a question, not evidence. Overlap checks of
+  `harvest-recipes` and `write-recipe` name no `relativePath` and land in the
+  same list, so an entry without a path counts only beside one that has it.
+
+**Amendment 9, 2026-12-24.** A trigger may be a pattern: a list item that is a
+mapping with the single key `regex`. A plain string stays a fixed string, and
+`check` is never a pattern.
+
+- The payload keeps the entry as the file has it, `{ regex }` beside strings.
+  Recipes indexed before hold strings only and read as before, so no collection
+  needs a new index. A recipe that switches to a pattern is an edited file and
+  comes in with the next incremental run.
+- A pattern is tested per added line, case-sensitive, without flags. A row shows
+  it as `regex: <source>`, the way the recipe writes it. `/source/` was not used
+  because it reads like a path.
+- JavaScript backtracks, so the parser accepts only patterns whose cost it can
+  bound: 200 characters, 3 literal characters in every match, no lookaround and
+  no backreference, no quantifier or alternative inside a quantified group, 2
+  unbounded repeats, 4 ways through alternatives, optional parts and counted
+  repeats. The matcher tests the first 200 characters of a line. The slowest
+  accepted pattern found took 0.4 s on a line built against it the first time
+  and under 0.1 s after V8 had compiled it.
+- An unescaped `$` is refused. The end of a cut line is not its real end, and in
+  code the character is nearly always the one of `${name}`, which must be
+  escaped.
+- Replayed over the whole history, 4 recipes gained 9 true rows and no false one
+  (`.claude-plugin/.benchmarks/recipes/2026-12-24-regex-triggers`). For the
+  triggers that raised the question, `process.kill(pid, 0)` among them, a
+  pattern found nothing the string had not, so they stay strings.

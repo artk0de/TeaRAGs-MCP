@@ -1,0 +1,41 @@
+diff --git a/src/invoicing/services/issue-next-invoice.ts b/src/invoicing/services/issue-next-invoice.ts
+index 521623e..3807e20 100644
+--- a/src/invoicing/services/issue-next-invoice.ts
++++ b/src/invoicing/services/issue-next-invoice.ts
+@@ -1,5 +1,5 @@
+ import { authorize, type Actor } from "../../shared/policy.js";
+-import type { Invoice, InvoicingDb } from "../db.js";
++import type { Invoice, InvoicingDb, Tx } from "../db.js";
+ 
+ export interface IssueNextInvoiceInput {
+   actor: Actor;
+@@ -15,16 +15,18 @@ export class IssueNextInvoice {
+   ) {}
+ 
+   run(): Invoice | undefined {
+-    const d = this.input;
+-    const s = this.db.findSeries(d.seriesId);
+-    if (!s) return undefined;
+-    authorize(d.actor, "invoices.issue", s);
+-    return this.db.transaction((tx) => {
+-      const locked = tx.lockSeries(d.seriesId);
+-      if (!locked) return undefined;
+-      const existing = tx.findInvoice(locked.id, d.position);
+-      if (existing) return existing;
+-      return tx.insertInvoice({ seriesId: locked.id, position: d.position, amountCents: d.amountCents });
+-    });
++    const { actor, seriesId, position, amountCents } = this.input;
++    const series = this.db.findSeries(seriesId);
++    if (!series) return undefined;
++    authorize(actor, "invoices.issue", series);
++    return this.db.transaction((tx) => this.findOrInsertInvoice(tx, seriesId, position, amountCents));
++  }
++
++  private findOrInsertInvoice(tx: Tx, seriesId: string, position: number, amountCents: number): Invoice | undefined {
++    const lockedSeries = tx.lockSeries(seriesId);
++    if (!lockedSeries) return undefined;
++    const existingInvoice = tx.findInvoice(lockedSeries.id, position);
++    if (existingInvoice) return existingInvoice;
++    return tx.insertInvoice({ seriesId: lockedSeries.id, position, amountCents });
+   }
+ }

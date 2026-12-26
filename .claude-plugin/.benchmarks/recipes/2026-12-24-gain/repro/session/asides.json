@@ -1,0 +1,11 @@
+[
+  "Something else. Read `src/core/domains/explore/reranker.ts` and tell me in ten lines how a score comes about.",
+  "Different topic: go through the enrichment coordinator and list the states a run can be in and what moves it from one to the next.",
+  "Side question: which of our modules import DuckDB directly, and which only through a port? Read them, do not guess.",
+  "I have to explain the chunker to a new colleague. Read it and write me a text of about 300 words.",
+  "Look at the daemon client of the codegraph and tell me what happens to a request when the daemon dies in the middle.",
+  "How does the incremental sync decide that a file changed? Follow it through the code from the top.",
+  "Read the Ruby resolver chain and explain the order of its strategies.",
+  "What would break if we renamed the payload field `relativePath`? Look through the code and give me the list by area.",
+  "Go through `src/bootstrap` and describe how the server is put together, step by step."
+]

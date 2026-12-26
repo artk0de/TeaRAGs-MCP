@@ -1,0 +1,39 @@
+diff --git a/recipes/pagination/list-cursor-pagination.md b/recipes/pagination/list-cursor-pagination.md
+new file mode 100644
+index 0000000..f7320d3
+--- /dev/null
++++ b/recipes/pagination/list-cursor-pagination.md
+@@ -0,0 +1,33 @@
++---
++when:
++  - Create a list endpoint or a route for retrieving a collection in src/api/lists.
++  - Extend an existing list endpoint or listing handler in src/api/lists with additional behavior.
++  - Change business rules or fix a defect in a list endpoint in src/api/lists.
++  - Remove a branch or restructure a list endpoint in src/api/lists.
++  - Rename, move, or split a list endpoint in src/api/lists.
++what: List endpoints must use readByCursor from src/shared/cursor.ts to retrieve all pages and must not implement offset pagination loops.
++tags: [pagination, http]
++paths:
++  - "src/api/lists/**"
++---
++
++# Cursor Pagination for List Endpoints
++
++Every list endpoint in `src/api/lists` must delegate page traversal to `readByCursor` from `src/shared/cursor.ts`. Import the helper using the relative module path appropriate to the endpoint.
++
++Pass a loader callback that accepts the supplied cursor and returns a `Promise<CursorPage<T>>`. Each page must contain `items` and may contain `next`. The helper accumulates items and continues while `next` is truthy; the loader must preserve the backend continuation cursor.
++
++Use the existing `src/api/lists/orders.ts` implementation as the reference:
++
++```typescript
++import { readByCursor } from "../../shared/cursor.js";
++import { loadOrders } from "./store.js";
++
++export const listOrders = () => readByCursor((cursor) => loadOrders({ cursor, size: 100 }));
++```
++
++Endpoints must not implement offset pagination loops, increment page offsets, or duplicate cursor traversal. Shared traversal provides consistent continuation and termination behavior across list endpoints.
++
++If a loader does not expose `CursorPage<T>`, adapt its response to that interface before passing it to `readByCursor`; do not substitute an offset loop.
++
++Verify that each affected endpoint calls `readByCursor`, forwards its cursor to the loader, and contains no independent pagination loop. Verify that multiple pages accumulate in order and that an absent continuation cursor terminates retrieval.

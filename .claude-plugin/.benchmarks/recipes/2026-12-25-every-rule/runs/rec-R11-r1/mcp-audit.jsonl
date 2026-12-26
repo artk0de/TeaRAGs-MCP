@@ -1,0 +1,3 @@
+{"t": 1798209411.0, "tool": "find_recipe", "args": {"project": "acme", "path": "/tmp/acme/acme", "relativePath": "src/parking/fee.ts", "intent": "make parking stays up to 15 minutes free in fee calculation"}}
+{"t": 1798209413.2, "tool": "find_symbol", "args": {"project": "acme", "path": "/tmp/acme/acme", "symbols": ["recipes/parking/read-tariff.md", "src/parking/tariff.ts"], "collection": "*"}}
+{"t": 1798209418.7, "tool": "hook:review_changes", "args": {}, "rows": 0}

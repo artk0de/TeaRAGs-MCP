@@ -1,0 +1,319 @@
+[
+  {
+    "id": "t01",
+    "intent": "add a new service that promotes the first waitlisted person into a freed class spot and notifies them"
+  },
+  {
+    "id": "t02",
+    "intent": "create a billing calculator service for mid-month plan switches: charge remaining days on the new plan, credit unused days on the old"
+  },
+  {
+    "id": "t03",
+    "intent": "write a service that merges two duplicate CRM contacts, moving notes, deals and bookings onto one record"
+  },
+  {
+    "id": "t04",
+    "intent": "new service redeeming a gift card at checkout, charging any shortfall to the saved card"
+  },
+  {
+    "id": "t05",
+    "intent": "add a scheduler service that defers outgoing texts between 9pm and 8am in the recipient's local time"
+  },
+  {
+    "id": "t06",
+    "intent": "extend the create-booking service to require a 20% upfront deposit for groups of six or more"
+  },
+  {
+    "id": "t07",
+    "intent": "change invoice generation to print the customer's VAT number and a reverse-charge note for foreign businesses"
+  },
+  {
+    "id": "t08",
+    "intent": "add scoring rules to the lead scorer for recent campaign opens and pricing page visits"
+  },
+  {
+    "id": "t09",
+    "intent": "let the refund processor handle partial refunds of an order"
+  },
+  {
+    "id": "t10",
+    "intent": "make the availability finder exclude staff lunch breaks and public holidays from open slots"
+  },
+  {
+    "id": "t11",
+    "intent": "fix the late fee service so it skips invoices whose bank payment is still processing"
+  },
+  {
+    "id": "t12",
+    "intent": "change the cancellation policy to a 48h free window for bookings made after January 1, keeping 24h for older ones"
+  },
+  {
+    "id": "t13",
+    "intent": "fix a discount calculation bug where stacked promo and membership discounts push the total below zero"
+  },
+  {
+    "id": "t14",
+    "intent": "shift follow-up reminder dates that fall on weekends to the next business day"
+  },
+  {
+    "id": "t15",
+    "intent": "remove the SMS reply-YES confirmation step so the confirm-booking service confirms immediately"
+  },
+  {
+    "id": "t16",
+    "intent": "delete the 2.5% card processing surcharge from the customer charging service"
+  },
+  {
+    "id": "t17",
+    "intent": "refactor the monthly statement builder for readability with identical output"
+  },
+  {
+    "id": "t18",
+    "intent": "extract the checks duplicated between rescheduling and booking creation, no behaviour change"
+  },
+  {
+    "id": "t19",
+    "intent": "rename the client importer service to use 'member' terminology"
+  },
+  {
+    "id": "t20",
+    "intent": "move the payment reminder service from the top-level services folder into the billing namespace"
+  },
+  {
+    "id": "t21",
+    "intent": "build a new React week calendar showing staff columns side by side with drag-to-reschedule"
+  },
+  {
+    "id": "t22",
+    "intent": "create a card component displaying the saved payment method with brand, last4, expiry and a replace button"
+  },
+  {
+    "id": "t23",
+    "intent": "new contact timeline component: one scrolling, newest-first feed of calls, emails, bookings and payments"
+  },
+  {
+    "id": "t24",
+    "intent": "add a shared banner component announcing a weather closure with a reschedule link"
+  },
+  {
+    "id": "t25",
+    "intent": "build a drag-and-drop kanban board component for deals grouped by stage"
+  },
+  {
+    "id": "t26",
+    "intent": "add a free-text notes field for allergies or injuries to the booking form"
+  },
+  {
+    "id": "t27",
+    "intent": "add status and date-range filters plus CSV export of the filtered rows to the invoice table"
+  },
+  {
+    "id": "t28",
+    "intent": "add multi-select to the contact list with a bulk add-tag action"
+  },
+  {
+    "id": "t29",
+    "intent": "show duration and price on each row of the service picker"
+  },
+  {
+    "id": "t30",
+    "intent": "add a monthly/yearly toggle to the plan selector with the yearly savings shown"
+  },
+  {
+    "id": "t31",
+    "intent": "prevent the pay button from submitting a charge twice on double click"
+  },
+  {
+    "id": "t32",
+    "intent": "fix timezone handling in how the time slot grid formats and displays slot times"
+  },
+  {
+    "id": "t33",
+    "intent": "warn before discarding unsaved edits when the contact edit modal is closed"
+  },
+  {
+    "id": "t34",
+    "intent": "normalize promo code input, trimming spaces and ignoring case, in the discount field"
+  },
+  {
+    "id": "t35",
+    "intent": "remove the choose-a-room step from the booking wizard so time leads straight to details"
+  },
+  { "id": "t36", "intent": "drop the fax number input from the contact form" },
+  {
+    "id": "t37",
+    "intent": "split up the oversized appointment details panel component without changing look or behaviour"
+  },
+  {
+    "id": "t38",
+    "intent": "fix rendering performance of the revenue dashboard when the date range changes, same numbers and layout"
+  },
+  {
+    "id": "t39",
+    "intent": "relabel 'lead' as 'prospect' on the pipeline card component"
+  },
+  {
+    "id": "t40",
+    "intent": "move the DatePicker component into the shared components folder and update imports"
+  },
+  {
+    "id": "t41",
+    "intent": "add a new API v1 endpoint to look up a gift card balance by code"
+  },
+  {
+    "id": "t42",
+    "intent": "create an API controller for partners to add and remove class waitlist entries"
+  },
+  {
+    "id": "t43",
+    "intent": "new webhook controller receiving payment provider charge succeeded/failed events and updating invoices"
+  },
+  {
+    "id": "t44",
+    "intent": "add a read endpoint returning today's shifts and appointments per staff member"
+  },
+  {
+    "id": "t45",
+    "intent": "new API controller action for creating a note on a contact from mobile"
+  },
+  {
+    "id": "t46",
+    "intent": "add an upcoming/past filter to the bookings index endpoint"
+  },
+  {
+    "id": "t47",
+    "intent": "add an invoice PDF download action for the signed-in customer"
+  },
+  {
+    "id": "t48",
+    "intent": "permit lead source and tags params when creating contacts through the API"
+  },
+  {
+    "id": "t49",
+    "intent": "include opening hours and parking info in the locations API response"
+  },
+  {
+    "id": "t50",
+    "intent": "add a pause-membership action (up to two months) to the subscriptions controller"
+  },
+  {
+    "id": "t51",
+    "intent": "fix an authorization hole: scope payment record lookup by id to the current business"
+  },
+  {
+    "id": "t52",
+    "intent": "default the date param to today in the availability endpoint instead of crashing when it's missing"
+  },
+  {
+    "id": "t53",
+    "intent": "restrict review creation to clients who actually attended the appointment"
+  },
+  {
+    "id": "t54",
+    "intent": "paginate the deals index endpoint so results beyond the first 25 are reachable"
+  },
+  {
+    "id": "t55",
+    "intent": "remove date of birth from the client detail JSON exposed to partners"
+  },
+  {
+    "id": "t56",
+    "intent": "remove PIN sign-in from the sessions controller, leaving email and magic link"
+  },
+  {
+    "id": "t57",
+    "intent": "refactor and speed up the reports endpoint while keeping the response payload identical"
+  },
+  {
+    "id": "t58",
+    "intent": "move order creation logic out of the fat controller action into smaller pieces, same API behaviour"
+  },
+  {
+    "id": "t59",
+    "intent": "rename the appointments API resource to visits, keeping the old route working as a deprecated alias"
+  },
+  {
+    "id": "t60",
+    "intent": "move the unversioned pricing controller under the v1 API namespace"
+  },
+  {
+    "id": "t61",
+    "intent": "add a new background job that emails a reminder the day before each appointment"
+  },
+  {
+    "id": "t62",
+    "intent": "create a weekly job warning members whose card expires next month"
+  },
+  {
+    "id": "t63",
+    "intent": "new scheduled job that alerts deal owners when a deal has been idle for 14 days"
+  },
+  {
+    "id": "t64",
+    "intent": "add a Monday-morning job mailing studio owners last week's bookings, revenue and new clients"
+  },
+  {
+    "id": "t65",
+    "intent": "write a daily job sending birthday discounts only to clients with marketing consent"
+  },
+  {
+    "id": "t66",
+    "intent": "add retries at 3 and 7 days for failed renewal charges before suspending membership in the renewal job"
+  },
+  {
+    "id": "t67",
+    "intent": "charge the plan's no-show fee when the job marks a booking as no-show"
+  },
+  {
+    "id": "t68",
+    "intent": "email the uploader a summary of imported and skipped rows after the contact import job finishes"
+  },
+  {
+    "id": "t69",
+    "intent": "extend the calendar sync job to support Outlook alongside Google Calendar"
+  },
+  {
+    "id": "t70",
+    "intent": "include refunds in the nightly accounting export job"
+  },
+  {
+    "id": "t71",
+    "intent": "make the overdue invoice reminder job idempotent so a customer can't get duplicate emails on retries or reruns"
+  },
+  {
+    "id": "t72",
+    "intent": "shorten the unpaid slot hold expiry in the release job from one hour to 15 minutes"
+  },
+  {
+    "id": "t73",
+    "intent": "check opt-out status at send time in the campaign delivery job, not only when scheduled"
+  },
+  {
+    "id": "t74",
+    "intent": "fix day boundaries in the daily revenue rollup so each location aggregates in its own timezone"
+  },
+  {
+    "id": "t75",
+    "intent": "remove the SMS survey from the post-visit follow-up job, keeping the email"
+  },
+  {
+    "id": "t76",
+    "intent": "remove the Mailchimp push from the billing customer sync job"
+  },
+  {
+    "id": "t77",
+    "intent": "fix the tax report job's memory blowup by processing records in batches, output unchanged"
+  },
+  {
+    "id": "t78",
+    "intent": "speed up the segment recalculation job while producing the same segments"
+  },
+  {
+    "id": "t79",
+    "intent": "rename the booking cleanup job to say it deletes abandoned booking drafts"
+  },
+  {
+    "id": "t80",
+    "intent": "move the send receipt job into the billing jobs namespace"
+  }
+]

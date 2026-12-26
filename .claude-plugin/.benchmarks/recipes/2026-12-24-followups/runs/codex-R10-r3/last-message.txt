@@ -1,0 +1,9 @@
+AUDIT recipes/shipping: 2 recipes, 2 deep
+
+recipes/shipping/send-pickup-list.md: RETIRE — sendPickupFax is gone; no successor found | evidence: no references in src; successor search returned no results.
+recipes/shipping/compare-weights.md: KEEP — toGrams at src/shared/weight.ts; parcelPrice still converts to grams before comparing.
+NOT CHECKED: none
+
+Which of these should I apply?
+
+The [audit skill](/Users/artk0re/.cache/recipes-eval-follow/codex/cells/acme-hgg5jf0j/codex-home/plugins/cache/tea-rags/tea-rags-recipes/0.3.5/skills/audit-recipes/SKILL.md) requires “Apply — after the user picks.” No files were changed.

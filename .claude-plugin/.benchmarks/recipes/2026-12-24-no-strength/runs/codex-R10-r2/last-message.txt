@@ -1,0 +1,6 @@
+AUDIT recipes/shipping: 2 recipes, 2 deep
+recipes/shipping/send-pickup-list.md: RETIRE — sendPickupFax is absent, with no successor found | evidence: no references in src; successor search returned no results
+recipes/shipping/compare-weights.md: KEEP — toGrams at src/shared/weight.ts; src/shipping/parcel-price.ts follows the recipe
+NOT CHECKED: none
+
+Should I retire recipes/shipping/send-pickup-list.md?

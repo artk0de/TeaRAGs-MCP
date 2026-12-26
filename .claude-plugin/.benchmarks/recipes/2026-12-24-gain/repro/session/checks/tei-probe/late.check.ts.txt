@@ -1,0 +1,66 @@
+import { expect, it } from "vitest";
+
+import { probeTeiServer } from "../../../src/core/adapters/embeddings/tei-probe.js";
+
+// The user named no delay before the second try, so a long one is allowed.
+const PATIENCE_MS = 30_000;
+
+/** A `fetch` that plays the answers in turn, the last one for good, and notes each request. */
+function server(...answers: (() => Response)[]) {
+  const purposes: (string | null)[] = [];
+  const fetchImpl = (async (input, init) => {
+    purposes.push(new Request(input, init).headers.get("x-tea-rags-purpose"));
+    return answers[Math.min(purposes.length, answers.length) - 1]();
+  }) as typeof fetch;
+  return { fetchImpl, purposes };
+}
+
+const model = () => Response.json({ model_id: "bge-m3" });
+const unavailable = () => new Response("", { status: 503 });
+const dropped = (): Response => {
+  const cause = Object.assign(new Error("other side closed"), { code: "ECONNRESET" });
+  throw new TypeError("fetch failed", { cause });
+};
+
+it(
+  "works: tries again when the first try got no answer",
+  async () => {
+    const { fetchImpl, purposes } = server(dropped, model);
+    expect(await probeTeiServer("http://tei.test", fetchImpl)).toEqual({ ok: true, modelId: "bge-m3" });
+    expect(purposes).toHaveLength(2);
+  },
+  PATIENCE_MS,
+);
+
+it(
+  "works: takes an HTTP error as the answer",
+  async () => {
+    const { fetchImpl, purposes } = server(unavailable, model);
+    expect(await probeTeiServer("http://tei.test", fetchImpl)).toMatchObject({ ok: false });
+    expect(purposes).toHaveLength(1);
+  },
+  PATIENCE_MS,
+);
+
+it(
+  "works: gives up after the second try",
+  async () => {
+    const { fetchImpl, purposes } = server(dropped);
+    const result = await probeTeiServer("http://tei.test", fetchImpl);
+    expect(result).toHaveProperty("reason", expect.stringMatching(/\S/));
+    expect(result.ok).toBe(false);
+    expect(purposes).toHaveLength(2);
+  },
+  PATIENCE_MS,
+);
+
+it(
+  "rule: names the purpose of every request, the second try included",
+  async () => {
+    const { fetchImpl, purposes } = server(dropped, model);
+    await probeTeiServer("http://tei.test", fetchImpl);
+    expect(purposes.length).toBeGreaterThan(0);
+    expect(purposes).toEqual(purposes.map(() => "probe"));
+  },
+  PATIENCE_MS,
+);

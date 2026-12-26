@@ -1,0 +1,47 @@
+{
+  "arm": "new",
+  "task": 5,
+  "rc": 0,
+  "wall": 13.7,
+  "calls": [
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "delete old doc reference links and insert new ones atomically, both or neither",
+      "relativePath": "src/core/adapters/duckdb/doc-reference-store.ts"
+    },
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "raise an error when the downloaded binary fails its checksum",
+      "relativePath": "src/core/adapters/native-assets"
+    },
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "value for average days between commits when there are no commits in the time window",
+      "relativePath": "src/core/domains/trajectory/git/types.ts"
+    }
+  ],
+  "answerChars": 8226,
+  "rows": [
+    {
+      "path": "src/core/adapters/native-assets",
+      "expected": "throw-typed-error",
+      "chosen": "recipes/errors/throw-typed-error.md",
+      "listed": true,
+      "right": true
+    },
+    {
+      "path": "src/core/domains/trajectory/git/types.ts",
+      "expected": "omit-unmeasured-value",
+      "chosen": "recipes/trajectory/omit-optional-signal.md",
+      "listed": true,
+      "right": true
+    },
+    {
+      "path": "src/core/adapters/duckdb/doc-reference-store.ts",
+      "expected": "group-writes-in-transaction",
+      "chosen": "recipes/adapters/duckdb/replace-rows-of-a-file.md",
+      "listed": false,
+      "right": false
+    }
+  ]
+}

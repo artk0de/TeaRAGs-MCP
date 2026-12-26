@@ -1,0 +1,3 @@
+{"t": 1798208904.5, "tool": "find_recipe", "args": {"project": "acme", "path": "/tmp/acme/acme", "intent": "create a CSV export of the client list with name, email and tax number columns", "relativePath": "src/invoicing/exports/client-list.ts", "mode": "create"}}
+{"t": 1798208904.8, "tool": "find_symbol", "args": {"project": "acme", "path": "/tmp/acme/acme", "symbols": ["src/invoicing/client.ts", "src/shared/csv.ts", "src/shared/mask.ts"]}}
+{"t": 1798208908.5, "tool": "find_symbol", "args": {"project": "acme", "path": "/tmp/acme/acme", "collection": "recipes", "symbols": ["recipes/exports/csv-line.md", "recipes/exports/mask-tax-number.md"]}}

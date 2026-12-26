@@ -1,0 +1,9 @@
+Created [cursor-pagination.md](recipes/pagination/cursor-pagination.md) for `src/api/lists/**`: every list endpoint must use `readByCursor`; offset loops are forbidden. Includes the existing `listOrders` example.
+
+Validation passed and indexing completed. Discovery probes still failed:
+
+- PROBE collect all customer batches → listed: no; would pick: this.
+- PROBE repair truncated order results → listed: no; would pick: this.
+- PROBE sort a UI dropdown → listed: no; would pick: none.
+
+The recipe is written, but automatic retrieval remains unverified.

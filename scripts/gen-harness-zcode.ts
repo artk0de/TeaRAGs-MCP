@@ -7,6 +7,7 @@ import {
   copyIconAssets,
   DINOPOWERS_NAME,
   DINOPOWERS_SRC,
+  DISPLAY_NAMES,
   formatPackage,
   HARNESS_PACKAGES,
   internalDescription,
@@ -17,6 +18,11 @@ import {
   PLUGINS_DIR,
   readManifest,
   readSkills,
+  RECIPE_ANSWER_TOOL_MATCHER,
+  RECIPE_CHECK_TIMEOUT,
+  recipeHookCommand,
+  RECIPES_NAME,
+  RECIPES_SRC,
   selectSkills,
   SETUP_NAME,
   SETUP_SRC,
@@ -25,7 +31,7 @@ import {
   walk,
   writePackage,
 } from "./harness/package.js";
-import { renderSetupPackage } from "./harness/setup.js";
+import { recipeSkillMentions, renderSkillPackage, type SkillPackageDialect } from "./harness/skill-package.js";
 import {
   extractInjectionBlock,
   parseFrontmatter,
@@ -85,7 +91,7 @@ const PLUGIN_ROOT_VAR = `\${CLAUDE_PLUGIN_ROOT}`;
  * `tea-rags` stays hyphenated [S:zcode.cjs `bN` normalization, mcp naming].
  */
 const ZCODE_DIALECT: HarnessDialect = {
-  skillMention: (name) => `tea-rags:${name}`,
+  skillMention: (name, plugin = PLUGIN_NAME) => `${plugin}:${name}`,
   pluginRootVar: PLUGIN_ROOT_VAR,
   projectDirVar: "$PWD",
   readResourceTool: "`tea-rags resource <uri>` (Bash)",
@@ -127,9 +133,13 @@ function zcodeText(md: string, skillNames: ReadonlySet<string>, wrappers = false
  * names through the same `skillMention`, which minted nonexistent `tea-rags:dino-<s>`
  * and `tea-rags:<superpowers-s>` names (caught by the full-corpus chaining eval,
  * 2026-11-09). Bare names are how ZCode lists plugin skills besides the qualified
- * form — the codex package ships the same bare semantics.
+ * form — the codex package ships the same bare semantics. Only a skill of a third plugin
+ * (`tea-rags-recipes:<s>`) keeps its prefix.
  */
-const ZCODE_WRAPPER_DIALECT: HarnessDialect = { ...ZCODE_DIALECT, skillMention: (name) => name };
+const ZCODE_WRAPPER_DIALECT: HarnessDialect = {
+  ...ZCODE_DIALECT,
+  skillMention: (name, plugin) => (plugin ? `${plugin}:${name}` : name),
+};
 
 function zcodeWrapperText(md: string, skillNames: ReadonlySet<string>): string {
   return zcodeReplacements(toHarnessText(md, ZCODE_WRAPPER_DIALECT, skillNames, true));
@@ -422,21 +432,44 @@ function renderZcodeDinopowers(root: string, teaRagsSkills: ReadonlySet<string>)
   return { version: manifest.version, files, skills };
 }
 
-/** `tea-rags-setup/**`: the install and tune skills plus the Node helpers they run; manifest `skills` only. */
-function renderZcodeSetup(root: string, teaRagsSkills: ReadonlySet<string>): Map<string, string> {
-  const manifest = readManifest(join(root, SETUP_SRC));
-  const files = renderSetupPackage(root, { skill: toZcodeSkill, text: zcodeText }, teaRagsSkills);
-  files.set(
-    `${SETUP_NAME}/.zcode-plugin/plugin.json`,
-    json({
-      name: SETUP_NAME,
-      version: manifest.version,
-      description: manifest.description,
-      author: manifest.author,
-      skills: "./skills/",
+/** `tea-rags-setup/**`, `tea-rags-recipes/**`: skills plus Node scripts, no MCP; recipes adds its hooks. */
+function renderZcodeSkillPackages(root: string, teaRagsSkills: ReadonlySet<string>): Map<string, string> {
+  const dialect: SkillPackageDialect = { skill: toZcodeSkill, text: zcodeText };
+  const render = (name: string, hooks?: Record<string, unknown>): Map<string, string> =>
+    renderSkillPackage(
+      root,
+      name,
+      {
+        dialect,
+        manifestPath: ".zcode-plugin/plugin.json",
+        manifest: ({ version, description, author }) => ({ name, version, description, author, skills: "./skills/" }),
+        hooks,
+      },
+      teaRagsSkills,
+    );
+  const gate = (statusMessage: string): HookSpec[] => [
+    { command: recipeHookCommand("recipe-gate", PLUGIN_ROOT_VAR, "zcode"), timeout: 5, statusMessage },
+  ];
+  const check: HookSpec[] = [
+    {
+      command: recipeHookCommand("recipe-check", PLUGIN_ROOT_VAR, "zcode"),
+      timeout: RECIPE_CHECK_TIMEOUT,
+      statusMessage: "TeaRAGs Recipes: check the edits against the recipes",
+    },
+  ];
+  return new Map([
+    ...render(SETUP_NAME),
+    ...render(RECIPES_NAME, {
+      description: "Recipe lookup before the first edit in a folder, broken recipes shown at the end of a turn",
+      hooks: {
+        PreToolUse: [
+          hookEntry("^(Edit|Write|MultiEdit|NotebookEdit)$", gate("TeaRAGs Recipes: check the recipe lookup")),
+        ],
+        PostToolUse: [hookEntry(RECIPE_ANSWER_TOOL_MATCHER, gate("TeaRAGs Recipes: remember the answer"))],
+        Stop: [hookEntry(undefined, check)],
+      },
     }),
-  );
-  return files;
+  ]);
 }
 
 function readme(version: string, skills: { name: string }[], hasCore: boolean, dinopowersVersion: string): string {
@@ -454,10 +487,10 @@ locally with \`npm run gen:harness-zcode\`; the release regenerates this package
 ## Layout
 
 This directory is a ZCode marketplace root: add it (**Plugin Management → Discover → +**) as a local
-directory, then install \`tea-rags\` (and \`dinopowers\`, \`tea-rags-setup\` as needed) from it.
+directory, then install \`tea-rags\` (and \`dinopowers\`, \`tea-rags-setup\`, \`tea-rags-recipes\` as needed) from it.
 
 - \`marketplace.json\` — the marketplace catalog; \`source\` = \`./<plugin>\`, \`displayName\` = the brand
-  spelling (TeaRAGs / Dinopowers / TeaRAGs Setup — the UI shows and searches it), \`icon\` = the committed
+  spelling (TeaRAGs / Dinopowers / TeaRAGs Setup / TeaRAGs Recipes — the UI shows and searches it), \`icon\` = the committed
   \`assets/icons/<plugin>.png\` over \`raw.githubusercontent.com\` (the app draws only \`https://\` icons;
   the same PNG also ships as \`<plugin>/icon.png\` so the package stays self-contained).
 - \`tea-rags/.zcode-plugin/plugin.json\` — manifest: \`skills\`, \`mcpServers\`. Hooks load from the
@@ -470,9 +503,9 @@ directory, then install \`tea-rags\` (and \`dinopowers\`, \`tea-rags-setup\` as 
   output is wrapped), then \`session-digest.sh\` (\`tea-rags prime\` + the stale-build warning), then the
   read-ledger reset; UserPromptSubmit \`turn-routing.sh --harness zcode\`, \`search-drift.sh --harness zcode\`
   and the ledger (per-turn routing re-inject, drift counter reset, read steering);
-  PreToolUse (\`Grep|Bash\`) \`search-drift.sh\` — \`permissionDecision: "deny"\` once after 3 concept-shaped
-  text searches with no tea-rags call (one deny per 120 s; literal searches and config / spec / migration
-  paths neutral; reads never denied); PreToolUse (\`Read|Bash\` | \`mcp__*tea-rags*__find_symbol\`) and
+  PreToolUse (\`Grep|Bash\`) \`search-drift.sh\` — \`permissionDecision: "deny"\` once after 3 looks at
+  source by text search (an alternation, or a source read chained with a search) with no tea-rags call (one
+  deny per 120 s; literal searches and config / spec / migration paths neutral; reads alone never denied); PreToolUse (\`Read|Bash\` | \`mcp__*tea-rags*__find_symbol\`) and
   PostToolUse the ledger; PostToolUse (\`Bash\`) \`cleanup-clone.sh\` (worktree-clone cleanup, side effect
   only); PreToolUse (\`Agent|Task\`) \`subagent-context.sh\` — **ZCode has no SubagentStart event**, and a
   PreToolUse additionalContext reaches the parent, not the subagent, so the subagent search block
@@ -484,6 +517,11 @@ directory, then install \`tea-rags\` (and \`dinopowers\`, \`tea-rags-setup\` as 
 - \`dinopowers/\` — the wrappers as \`skills/dino-<s>/\` (clear of the superpowers skills they wrap; not
   bundled — https://github.com/obra/superpowers), routing tables at SessionStart and subagent dispatch.
 - \`tea-rags-setup/\` — the install and tune skills plus the Node helpers they run; no hooks, no MCP.
+- \`tea-rags-recipes/\` — skills that write, collect and audit recipes (project rules for writing code, found through
+  \`find_recipe\`), plus \`hooks/hooks.json\`: PreToolUse (\`Edit|Write|MultiEdit|NotebookEdit\`) \`scripts/recipe-gate.mjs --harness zcode\` —
+  \`permissionDecision: "deny"\` once per folder when the agent edits it without a \`find_recipe\` call; the repeated
+  edit passes; PostToolUse records the call and a \`review_changes\`; Stop →
+  \`scripts/recipe-check.mjs\`: rows of the section \`recipeTriggers\` on the agent's own edits send it back once. Silent without a \`type: recipes\` collection. No MCP.
 
 ${core}
 
@@ -504,7 +542,7 @@ ${core}
    release:
 
    \`\`\`bash
-   zcode plugins install tea-rags@tea-rags        # + dinopowers@tea-rags as needed
+   zcode plugins install tea-rags@tea-rags        # + dinopowers@tea-rags, tea-rags-recipes@tea-rags as needed
    \`\`\`
 
 4. Review the plugin's hooks in its detail view (Settings → Plugin Management → tea-rags).
@@ -634,7 +672,7 @@ export async function renderZcodeHarness(root: string): Promise<Map<string, stri
   const corePath = join(pluginRoot, "rules/core.md");
   const hasCore = existsSync(corePath);
   const selected = selectSkills(readSkills(pluginRoot));
-  const skillNames = new Set(selected.map(({ skill }) => skill.name));
+  const skillNames = new Set([...selected.map(({ skill }) => skill.name), ...recipeSkillMentions(root)]);
 
   const files = new Map<string, string>();
   for (const { skill, callers } of selected) {
@@ -807,7 +845,7 @@ export async function renderZcodeHarness(root: string): Promise<Map<string, stri
 
   const dinopowers = renderZcodeDinopowers(root, skillNames);
   for (const [path, content] of dinopowers.files) files.set(path, content);
-  for (const [path, content] of renderZcodeSetup(root, skillNames)) files.set(path, content);
+  for (const [path, content] of renderZcodeSkillPackages(root, skillNames)) files.set(path, content);
 
   files.set(
     "README.md",
@@ -830,8 +868,7 @@ export async function renderZcodeHarness(root: string): Promise<Map<string, stri
           // The id must stay lowercase (`^[a-z0-9][a-z0-9._-]*$`); the catalog parse also reads a
           // `displayName` per entry, which the plugin UI shows and searches (app bundle reads
           // `listing?.displayName`). Brand spellings live here, not in the id.
-          displayName:
-            { [PLUGIN_NAME]: "TeaRAGs", [DINOPOWERS_NAME]: "Dinopowers", [SETUP_NAME]: "TeaRAGs Setup" }[name] ?? name,
+          displayName: DISPLAY_NAMES[name] ?? name,
           source: `./${name}`,
           version: packageManifest.version,
           description: packageManifest.description,
@@ -860,6 +897,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const count = await writeZcodeHarness(root);
   console.log(
-    `✓ ${ZCODE_HARNESS_DIR}: ${count} files regenerated from ${PLUGIN_SRC}, ${DINOPOWERS_SRC}, ${SETUP_SRC}.`,
+    `✓ ${ZCODE_HARNESS_DIR}: ${count} files regenerated from ${PLUGIN_SRC}, ${DINOPOWERS_SRC}, ${SETUP_SRC}, ${RECIPES_SRC}.`,
   );
 }

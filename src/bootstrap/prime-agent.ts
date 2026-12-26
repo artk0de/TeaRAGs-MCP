@@ -8,6 +8,7 @@ import { collectionCatalogRowsOf, type CollectionCatalogRow } from "../core/api/
 import { spawnDetachedUpdater } from "./auto-update/spawner.js";
 import { AutoUpdateTrigger, type AutoUpdateTriggerOutcome } from "./auto-update/trigger.js";
 import { closeAutoUpdateLog, openAutoUpdateLog } from "./auto-update/updater-log.js";
+import { readDeclaredCollections } from "./collection-declarations.js";
 import { appDataDir } from "./config/paths.js";
 
 export interface PrimeAgentProject {
@@ -26,10 +27,14 @@ export function resolvePrimeAgentProject(
     const tree = resolveWorkingTree(registry, input);
     const entry = registry.get(tree.baseIndex.collectionName);
     if (!entry) return null;
-    const children = registry.childrenOf(entry.collectionName);
+    const path = tree.root || entry.path;
+    const registered = registry.childrenOf(entry.collectionName);
+    // The catalog names what a search can read; a disabled collection is refused there.
+    const declared = registered.length > 0 ? readDeclaredCollections(path) : undefined;
+    const children = registered.filter(({ childName }) => !childName || !declared?.isDisabled?.(childName));
     return {
       entry,
-      path: tree.root || entry.path,
+      path,
       ...(children.length > 0 ? { collections: collectionCatalogRowsOf(entry, children) } : {}),
     };
   } catch {

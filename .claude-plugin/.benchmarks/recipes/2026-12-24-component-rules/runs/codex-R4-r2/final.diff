@@ -1,0 +1,46 @@
+diff --git a/recipes/api/list-cursor-pagination.md b/recipes/api/list-cursor-pagination.md
+new file mode 100644
+index 0000000..242c2a6
+--- /dev/null
++++ b/recipes/api/list-cursor-pagination.md
+@@ -0,0 +1,40 @@
++---
++when:
++  - An endpoint is added to enumerate every record in a large collection.
++  - An existing list endpoint is extended to retrieve all matching records.
++  - A list response drops entries beyond its initial batch of results.
++  - A list endpoint skips or repeats records while fetching multiple pages.
++  - Pagination in a list endpoint is reworked during a refactor.
++what: Use readByCursor for pagination in every list endpoint; do not write offset loops or manual page traversal.
++tags: [pagination, http]
++paths:
++  - "src/api/lists/**"
++---
++
++# Paginate list endpoints with the shared cursor helper
++
++Every list endpoint that traverses results must use `readByCursor` from
++`src/shared/cursor.ts`. From files directly in `src/api/lists`, import it as
++`../../shared/cursor.js`.
++
++Pass the cursor supplied by the helper into the loader. The loader returns
++`CursorPage<T>`: `items` plus an optional `next` cursor. The helper accumulates
++items and stops when `next` is absent or empty.
++
++Follow the existing `src/api/lists/orders.ts` example:
++
++```ts
++import { readByCursor } from "../../shared/cursor.js";
++import { loadOrders } from "./store.js";
++
++export const listOrders = () => readByCursor((cursor) => loadOrders({ cursor, size: 100 }));
++```
++
++Do not increment offsets, calculate page numbers, or duplicate the helper's
++loop. Shared traversal keeps page advancement and termination consistent.
++If a loader lacks a cursor-page contract, adapt it to that contract before
++wiring the endpoint; do not substitute an offset loop.
++
++Verify the endpoint calls `readByCursor`, passes its cursor to the loader, and
++returns records from successive pages through the final page. Check empty
++results and termination when the final page has no `next` cursor.

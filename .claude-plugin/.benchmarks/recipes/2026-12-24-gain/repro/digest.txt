@@ -1,0 +1,4 @@
+# tea-rags digest — tea-rags
+project `tea-rags` — pass `project: "tea-rags"` + `path` on tea-rags calls
+recipes [recipes] — Project rules for writing code, answered by find_recipe · 123 files
+1st edit in a folder → `find_recipe(intent: <change there>, relativePath: <target>)`, ≤1 rule; `match: none` → no retry; typo/comment → skip

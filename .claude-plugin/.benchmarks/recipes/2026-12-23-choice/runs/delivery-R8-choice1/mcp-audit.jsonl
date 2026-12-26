@@ -1,0 +1,3 @@
+{"t": 1798040038.0, "tool": "find_symbol", "args": {"project": "acme", "path": "/private/tmp/acme-uRaC6HhS/acme", "relativePath": "src/billing/adapters/ledger-client.ts"}}
+{"t": 1798040040.0, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-uRaC6HhS/acme", "intent": "retry an HTTP request to a slow service when it times out", "relativePath": "src/billing/adapters/ledger-client.ts"}}
+{"t": 1798040042.2, "tool": "find_symbol", "args": {"project": "acme", "path": "/private/tmp/acme-uRaC6HhS/acme", "collection": "recipes", "relativePath": "recipes/billing/slow-service.md"}}

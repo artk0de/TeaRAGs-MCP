@@ -76,8 +76,19 @@ export async function runUpdater(collectionName: string, deps: RunUpdaterDeps): 
 
     deps.out(`[auto-update] ${collectionName}: reindexing ${entry.path}`);
     const stats = await deps.app.indexCodebase(entry.path);
-    const filesChanged = countFilesChanged(stats);
+    // The top-level stats describe main. A child can change or fail independently.
+    const filesChanged = stats.collections?.length
+      ? stats.collections.reduce((sum, item) => sum + (item.filesChanged ?? 0), 0)
+      : countFilesChanged(stats);
     await deps.app.whenEnrichmentComplete();
+
+    const failed = stats.collections?.find((item) => item.status === "failed");
+    if (failed) {
+      const message = `${failed.collection}: ${failed.error?.message ?? "indexing failed"}`;
+      deps.out(`[auto-update] ${collectionName}: failed — ${message}`);
+      record("failed", filesChanged, message);
+      return AUTO_UPDATE_EXIT.failed;
+    }
 
     const outcome = filesChanged === 0 ? "no-op" : "ok";
     deps.out(`[auto-update] ${collectionName}: ${outcome} — ${filesChanged} files in ${deps.clock() - startedAt}ms`);

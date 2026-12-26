@@ -21,6 +21,7 @@ import { ProjectConfigDir, type ProjectConfigDirFs } from "./project-config-dir.
 import { ProjectConfigError } from "./project-config-errors.js";
 
 export interface CollectionDeclarationInput {
+  includeIgnored?: boolean;
   name: string;
   description: string;
   type: CollectionContentType;
@@ -34,6 +35,7 @@ export interface CollectionDeclarationInput {
 
 /** Fields `update` may replace; absent = left as declared. */
 export interface CollectionDeclarationPatch {
+  includeIgnored?: boolean;
   description?: string;
   type?: CollectionContentType;
   include?: string[];
@@ -183,5 +185,6 @@ function toRawDeclaration(decl: CollectionDeclarationInput): Record<string, unkn
   if (decl.exclude !== undefined && decl.exclude.length > 0) raw.exclude = decl.exclude;
   if (decl.env !== undefined && Object.keys(decl.env).length > 0) raw.env = decl.env;
   if (decl.docDriftIgnore === true) raw.docDrift = { ignore: true };
+  if (decl.includeIgnored === true) raw.includeIgnored = true;
   return raw;
 }

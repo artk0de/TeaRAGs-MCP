@@ -1,0 +1,49 @@
+diff --git a/recipes/services/business-steps.md b/recipes/services/business-steps.md
+new file mode 100644
+index 0000000..93ce06c
+--- /dev/null
++++ b/recipes/services/business-steps.md
+@@ -0,0 +1,43 @@
++---
++when:
++  - a membership service is added for a new operation
++  - an existing membership service is extended with additional behaviour
++  - a membership service's business policy is changed or a defect is corrected
++  - an operation or alternative is removed from a membership service
++  - a membership service is refactored, renamed, relocated, or divided
++what: Structure membership service run as an ordered list of business steps, one private method per step; keep business conditions named and field checks and implementation details inside private methods
++tags: [service, structure]
++paths:
++  - "src/membership/services/**"
++---
++
++# Keep run at the level of business steps
++
++Make `run` read as the business workflow: load the membership, decide whether the operation is allowed, perform it, and return the outcome. Give each business step a private method named for its business meaning. Keep guards in `run` readable through named business predicates; put field comparisons, object construction, and persistence details inside the corresponding private methods. Simple loading and outcome wiring can stay in `run`, as in the canonical example.
++
++From `CloseMembership` in `src/membership/services/close-membership.ts`:
++
++```ts
++run(id: string, today: string): Outcome<Membership> {
++  const membership = this.store.find(id);
++  if (!membership) return refused("not_found");
++  if (this.hasEnded(membership, today)) return refused("already_closed");
++  return done(this.close(membership, today));
++}
++
++private hasEnded(membership: Membership, today: string): boolean {
++  return membership.endsOn <= today;
++}
++
++private close(membership: Membership, today: string): Membership {
++  const closed = { ...membership, endsOn: today };
++  this.store.save(closed);
++  return closed;
++}
++```
++
++Do not inline `membership.endsOn <= today` or the close operation into `run`. Do not hide the whole workflow in one generic `execute` or `process` method, or split it into helpers named only after field manipulations. Each private step should keep its implementation at a consistent level of detail.
++
++This keeps the business condition visible while the mechanics can change independently.
++
++Verify: read only `run` and its private method names; the business sequence and refusal conditions should be clear without inspecting field checks or update details. Then check that every business step's details live in its private method.

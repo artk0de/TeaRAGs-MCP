@@ -1,0 +1,1506 @@
+[
+  {
+    "id": "service-call-contract",
+    "layer": "service",
+    "wide": true,
+    "what": "Expose every service through `include ApplicationService` with a single public `call` and keyword arguments in `initialize`, never add a second public entry point.",
+    "when": [
+      "Writing a brand new service object",
+      "Introducing a business operation that has no service yet",
+      "Pulling logic out of a model into its own service",
+      "Restructuring how an existing service is laid out inside",
+      "Splitting one large service into several"
+    ],
+    "kinds": ["create", "refactor"],
+    "whenOld": [
+      "Include `ApplicationService` and expose only `call`",
+      "Pass collaborators and data as `initialize` keywords",
+      "Callers pick between `run`, `perform` and `execute` on one object",
+      "Positional arguments get swapped at a call site",
+      "Keep every other method private"
+    ]
+  },
+  {
+    "id": "service-verb-naming",
+    "layer": "service",
+    "wide": true,
+    "what": "Name services as `Domain::VerbNoun` (for example `Billing::IssueInvoice`), never with `Manager`, `Handler` or `Service` suffixes.",
+    "when": [
+      "Adding a new service class",
+      "Renaming an existing service",
+      "Moving a service into another domain folder",
+      "Splitting one service into two that each need a name",
+      "Introducing a new business operation under app/services"
+    ],
+    "kinds": ["create", "rename"],
+    "whenOld": [
+      "Name the class verb plus noun inside a domain module",
+      "Match the file path to the module path",
+      "Nobody can tell what `OrderManager` does",
+      "Two `Processor` classes collide in search results",
+      "Drop the `Service` suffix"
+    ]
+  },
+  {
+    "id": "service-result-object",
+    "layer": "service",
+    "wide": true,
+    "what": "Return `Result.success(value)` or `Result.failure(code, message)` from `call`, never return bare booleans or nil and never raise for an expected business refusal.",
+    "when": [
+      "Creating a service that someone will call",
+      "Teaching a service a new outcome",
+      "Changing the business rules that decide whether an operation succeeds",
+      "Removing a step that could previously stop the operation",
+      "Adding another condition under which the request is refused"
+    ],
+    "kinds": ["create", "extend", "fix", "remove"],
+    "whenOld": [
+      "Return `Result.failure` with a symbolic code",
+      "Map each refusal to its own code",
+      "The caller cannot tell why nil came back",
+      "An exception is used as an if branch in the controller",
+      "Wrap the success value in `Result.success`"
+    ]
+  },
+  {
+    "id": "service-step-decomposition",
+    "layer": "service",
+    "wide": true,
+    "what": "Write `call` as a short sequence of named private step methods, each doing one thing, never as one long inline procedure.",
+    "when": [
+      "Building a new multi-stage operation",
+      "Adding another stage to an existing flow",
+      "Extending an operation with an extra side effect",
+      "Cleaning up the internals of a service without changing behaviour",
+      "Extracting parts of a long service"
+    ],
+    "kinds": ["create", "extend", "refactor"],
+    "whenOld": [
+      "Keep `call` readable as a list of private step names",
+      "Give each stage its own private method",
+      "A 90-line `call` with comments as section headers",
+      "Local variables live across half the method",
+      "Extract a step before adding to a tangled one"
+    ]
+  },
+  {
+    "id": "service-transaction-boundary",
+    "layer": "service",
+    "wide": true,
+    "what": "Open one `ApplicationRecord.transaction` in `call` around all writes and fire external side effects through `after_commit_all`, never call outside systems inside the transaction.",
+    "when": [
+      "Creating a service that writes records",
+      "Adding another write or notification to an operation",
+      "Fixing how an operation persists its data",
+      "Taking a step out of a flow that saves several things",
+      "Reorganising the order of work inside a service"
+    ],
+    "kinds": ["create", "extend", "fix", "remove", "refactor"],
+    "whenOld": [
+      "Put every write of one operation in a single transaction",
+      "Defer mail and webhooks with `after_commit_all`",
+      "Half of the records are saved after an error",
+      "A customer gets an email about an order that rolled back",
+      "A row lock is held while waiting for an HTTP reply"
+    ]
+  },
+  {
+    "id": "service-authorization-input",
+    "layer": "service",
+    "wide": true,
+    "what": "Accept the acting user as an explicit `actor:` keyword and check it with `Policy.authorize!`, never read `Current.user` inside a service.",
+    "when": [
+      "Writing a new operation performed on behalf of someone",
+      "Letting an existing service touch another kind of record",
+      "Allowing a new role to run an operation",
+      "Changing who may perform a business action",
+      "Fixing a complaint about who was able to do something"
+    ],
+    "kinds": ["create", "extend", "fix"],
+    "whenOld": [
+      "Take `actor:` as a keyword and authorize through the policy",
+      "Pass a system actor explicitly from jobs and scripts",
+      "The service breaks in a console because `Current.user` is nil",
+      "One tenant can modify the data of another",
+      "Call `Policy.authorize!` before the first write"
+    ]
+  },
+  {
+    "id": "service-spec-per-outcome",
+    "layer": "service",
+    "wide": true,
+    "what": "Cover each `Result` outcome of a service with its own example in `spec/services`, never leave a failure code untested or stub the service's own private steps.",
+    "when": [
+      "Delivering a new service",
+      "Adding behaviour to an existing operation",
+      "Fixing a defect in a business rule",
+      "Removing a branch from a flow",
+      "Changing the conditions under which an operation fails"
+    ],
+    "kinds": ["create", "extend", "fix", "remove"],
+    "whenOld": [
+      "Write one example per success and failure code",
+      "Assert on records and the returned `Result`",
+      "Specs stub private methods and still pass when logic breaks",
+      "A refusal path fails in production and was never exercised",
+      "Delete examples for removed branches"
+    ]
+  },
+  {
+    "id": "service-audit-event",
+    "layer": "service",
+    "wide": true,
+    "what": "Publish one `DomainEvents.publish(\"domain.action\", payload)` for every state-changing service, never write audit rows or analytics calls directly.",
+    "when": [
+      "Creating an operation that changes business state",
+      "Making a service change something it did not change before",
+      "Changing which state transition an operation performs",
+      "Removing an action that used to be visible in history",
+      "Adding a new final outcome to a flow"
+    ],
+    "kinds": ["create", "extend", "fix", "remove"],
+    "whenOld": [
+      "Publish a domain event after the change commits",
+      "Name the event `domain.action` with ids in the payload",
+      "The activity history has gaps for some operations",
+      "Analytics calls are copied across several services",
+      "Let subscribers write the audit row"
+    ]
+  },
+  {
+    "id": "service-money-arithmetic",
+    "layer": "service",
+    "wide": false,
+    "what": "Compute amounts with the `Money` value object in integer cents, never use Float or round intermediate results by hand.",
+    "when": [
+      "Add a discount to the invoice total",
+      "Split a payment between several payees",
+      "Totals are off by one cent",
+      "Line items do not add up to the grand total",
+      "Apply a tax rate to a price"
+    ]
+  },
+  {
+    "id": "service-external-retry",
+    "layer": "service",
+    "wide": false,
+    "what": "Wrap outbound provider calls in `Resilience.retry` with exponential backoff and a bounded attempt count, never write `rescue; retry` loops.",
+    "when": [
+      "Call the shipping provider again when it times out",
+      "Make the payment lookup survive brief outages",
+      "Fetch tracking details from a flaky carrier",
+      "Orders fail whenever the partner API hiccups",
+      "The provider complains about a burst of repeated requests"
+    ]
+  },
+  {
+    "id": "service-idempotency-key",
+    "layer": "service",
+    "wide": false,
+    "what": "Send an `IdempotencyKey.for(record, action)` with every outbound call that creates or charges, never generate a fresh random key per attempt.",
+    "when": [
+      "Charge a card through the payment gateway",
+      "Create a shipment with the carrier",
+      "A customer was billed twice",
+      "Duplicate parcels appear after a timeout",
+      "Submit a payout to the bank"
+    ]
+  },
+  {
+    "id": "service-row-locking",
+    "layer": "service",
+    "wide": false,
+    "what": "Guard read-modify-write on shared counters or balances with `record.with_lock`, never rely on a check done before the lock.",
+    "when": [
+      "Deduct credits from an account balance",
+      "Reserve the last items in stock",
+      "Redeem loyalty points at checkout",
+      "Stock went negative under load",
+      "Two users redeemed the same single-use voucher"
+    ]
+  },
+  {
+    "id": "service-batch-insert",
+    "layer": "service",
+    "wide": false,
+    "what": "Persist many rows with `insert_all!` in slices of 1000 after explicit validation, never call `create!` in a loop.",
+    "when": [
+      "Import a price list of thousands of rows",
+      "Generate statements for every customer at once",
+      "Create follow-up records for every subscriber",
+      "The import takes several minutes",
+      "The database is flooded with single inserts"
+    ]
+  },
+  {
+    "id": "service-preload-associations",
+    "layer": "service",
+    "wide": false,
+    "what": "Preload associations with `includes` or `preload` before iterating records, never let a loop query per record.",
+    "when": [
+      "Build a summary across all orders and their items",
+      "Compute totals for every project member",
+      "Assemble a digest of projects with their owners",
+      "The operation gets slower as accounts grow",
+      "Logs show hundreds of identical queries"
+    ]
+  },
+  {
+    "id": "service-time-zones",
+    "layer": "service",
+    "wide": false,
+    "what": "Derive business dates with `account.time_zone` and `Time.use_zone`, never use `Date.today` or server time.",
+    "when": [
+      "Calculate the due date of an invoice",
+      "Close the books at the end of the customer's day",
+      "Decide whether a trial has ended today",
+      "Reports are off by a day for Australian clients",
+      "A deadline expired several hours early"
+    ]
+  },
+  {
+    "id": "service-csv-parsing",
+    "layer": "service",
+    "wide": false,
+    "what": "Parse uploaded files with `Imports::CsvReader`, which streams rows and reports line numbers, never `CSV.read` a whole upload.",
+    "when": [
+      "Accept a spreadsheet upload of contacts",
+      "Support a new column in the bulk import",
+      "Read a partner's product feed file",
+      "Large uploads exhaust memory",
+      "Users cannot find which line was rejected"
+    ]
+  },
+  {
+    "id": "service-state-machine",
+    "layer": "service",
+    "wide": false,
+    "what": "Change record status only through the model's `aasm` events, never assign the status column directly.",
+    "when": [
+      "Let support cancel a shipped order",
+      "Add an on-hold stage to subscriptions",
+      "Reopen a closed support case",
+      "A paid invoice went back to draft",
+      "Records appear with a status nobody can explain"
+    ]
+  },
+  {
+    "id": "service-cache-invalidation",
+    "layer": "service",
+    "wide": false,
+    "what": "Invalidate derived data by `touch`ing the owner or calling `CacheKeys.expire`, never delete cache keys with hand-built strings.",
+    "when": [
+      "Update the price that the catalogue page caches",
+      "Change permissions of a team member",
+      "Rename a category shown on many pages",
+      "The dashboard shows old totals",
+      "A removed user still sees the menu"
+    ]
+  },
+  {
+    "id": "service-secrets-access",
+    "layer": "service",
+    "wide": false,
+    "what": "Read provider credentials through `Credentials.fetch(:provider)`, never read `ENV` directly or keep keys as constants.",
+    "when": [
+      "Connect a second SMS provider",
+      "Switch the payment gateway to a new account",
+      "Rotate the token for the mapping provider",
+      "Staging is sending requests with live keys",
+      "The service crashes on a machine without a variable set"
+    ]
+  },
+  {
+    "id": "service-feature-flag",
+    "layer": "service",
+    "wide": false,
+    "what": "Gate unfinished business behaviour with `Features.enabled?(:key, account)`, never branch on account ids or environment names.",
+    "when": [
+      "Roll out the new pricing to a few accounts",
+      "Try a different allocation algorithm on beta customers",
+      "Trial the new approval flow with one customer",
+      "A half-ready flow reached everyone",
+      "There is no way to switch the change off without a deploy"
+    ]
+  },
+  {
+    "id": "service-currency-conversion",
+    "layer": "service",
+    "wide": false,
+    "what": "Convert currencies with `FxRates.convert(money, to:, on:)` using the transaction date's rate, never fetch today's rate for a past document.",
+    "when": [
+      "Show a foreign invoice in the account's currency",
+      "Refund an order paid in another currency",
+      "Total a basket priced in several currencies",
+      "Old reports change value every day",
+      "The refunded amount differs from what was charged"
+    ]
+  },
+  {
+    "id": "service-pii-logging",
+    "layer": "service",
+    "wide": false,
+    "what": "Log through `SafeLogger` with record ids only, never interpolate emails, names or card data into messages.",
+    "when": [
+      "Add diagnostics to the signup flow",
+      "Record why a verification was rejected",
+      "Trace why a payment profile failed to save",
+      "Customer emails show up in the log search",
+      "Security flagged personal data in error reports"
+    ]
+  },
+  {
+    "id": "service-file-generation",
+    "layer": "service",
+    "wide": false,
+    "what": "Generate documents into a `Tempfile` and attach them through ActiveStorage, never write into `public/` or keep the whole file in a string.",
+    "when": [
+      "Produce a PDF receipt after purchase",
+      "Export the ledger as a spreadsheet",
+      "Build a zip of all invoices for a client",
+      "The server disk fills up",
+      "Anyone with the link can download another client's file"
+    ]
+  },
+  {
+    "id": "service-rate-limit-outbound",
+    "layer": "service",
+    "wide": false,
+    "what": "Route calls to quota-bound partners through `Throttle.acquire(:partner)`, never `sleep` inside the service.",
+    "when": [
+      "Sync every contact to the CRM",
+      "Look up addresses for a whole batch",
+      "Push price updates to a marketplace",
+      "The partner returns too many requests errors",
+      "Our API key got suspended for exceeding quota"
+    ]
+  },
+  {
+    "id": "component-file-structure",
+    "layer": "component",
+    "wide": true,
+    "what": "Keep each component in its own folder with `index.ts`, `Name.tsx`, `Name.module.css` and `Name.test.tsx`, never define several exported components in one file.",
+    "when": [
+      "Creating a new React component",
+      "Moving a component to a shared folder",
+      "Renaming a component",
+      "Splitting a big component into smaller ones",
+      "Reorganising the files behind an existing widget"
+    ],
+    "kinds": ["create", "refactor", "rename"],
+    "whenOld": [
+      "Create the folder with index, source, styles and test",
+      "Re-export only through `index.ts`",
+      "Three exported components live in one 600-line file",
+      "Imports reach into internal files of another component",
+      "Rename folder, files and symbol together"
+    ]
+  },
+  {
+    "id": "component-typed-props",
+    "layer": "component",
+    "wide": true,
+    "what": "Declare an exported `NameProps` interface with explicit types for every prop, never use `any` or spread unknown props onto the DOM.",
+    "when": [
+      "Building a component that receives data",
+      "Giving a component a new option",
+      "Fixing wrong behaviour caused by the values it is given",
+      "Dropping an option or variant",
+      "Changing which inputs are required"
+    ],
+    "kinds": ["create", "extend", "fix", "remove"],
+    "whenOld": [
+      "Export `NameProps` next to the component",
+      "Model variants as a discriminated union",
+      "A missing prop is discovered only in the browser",
+      "Callers pass a prop the component stopped reading long ago",
+      "Delete removed props from the interface"
+    ]
+  },
+  {
+    "id": "component-logic-in-hooks",
+    "layer": "component",
+    "wide": true,
+    "what": "Put data fetching and business state into `useName` hooks and keep the component body presentational, never call `fetch` or derive business rules inside JSX.",
+    "when": [
+      "Creating a screen element that needs server data",
+      "Adding interactive behaviour to a component",
+      "Extending a widget with another source of data",
+      "Restructuring a component without changing what users see",
+      "Sharing behaviour between two components"
+    ],
+    "kinds": ["create", "extend", "refactor"],
+    "whenOld": [
+      "Move state and effects into a `useName` hook",
+      "Keep JSX to rendering and event wiring",
+      "A component holds six `useEffect`s that depend on each other",
+      "The same request code is pasted into two widgets",
+      "Test the hook separately from markup"
+    ]
+  },
+  {
+    "id": "component-ui-states",
+    "layer": "component",
+    "wide": true,
+    "what": "Render loading, empty and error states with `<AsyncBoundary>`, never show a blank area or a bare spinner as the only feedback.",
+    "when": [
+      "Adding a new component that shows remote data",
+      "Showing an additional piece of loaded content",
+      "Fixing what users see when data is unavailable",
+      "Removing a section that had its own placeholder",
+      "Changing when content counts as empty"
+    ],
+    "kinds": ["create", "extend", "fix", "remove"],
+    "whenOld": [
+      "Wrap data views in `AsyncBoundary` with all three states",
+      "Provide a retry action in the error state",
+      "The panel stays white when the request fails",
+      "A spinner turns forever for new accounts",
+      "Give the empty state a call to action"
+    ]
+  },
+  {
+    "id": "component-design-tokens",
+    "layer": "component",
+    "wide": true,
+    "what": "Style with `Name.module.css` using `var(--token)` values and the `ui/` primitives, never hardcode colours, spacing or inline style objects.",
+    "when": [
+      "Designing the look of a new component",
+      "Adding a visible element to an existing widget",
+      "Introducing a new visual variant",
+      "Cleaning up the styling code of a component",
+      "Replacing custom markup with shared primitives"
+    ],
+    "kinds": ["create", "extend", "refactor"],
+    "whenOld": [
+      "Use spacing and colour tokens in the CSS module",
+      "Reach for `ui/Button` and `ui/Stack` first",
+      "Dark mode leaves white boxes",
+      "Every screen has a slightly different blue",
+      "Remove inline `style` objects"
+    ]
+  },
+  {
+    "id": "component-accessibility",
+    "layer": "component",
+    "wide": true,
+    "what": "Give every interactive element a semantic tag, an accessible name and keyboard support, never attach `onClick` to a `div`.",
+    "when": [
+      "Making a new interactive component",
+      "Adding a clickable control to a widget",
+      "Changing how users interact with an element",
+      "Removing a label or control from a view",
+      "Fixing a usability complaint about a component"
+    ],
+    "kinds": ["create", "extend", "fix", "remove"],
+    "whenOld": [
+      "Use `button` and `a` with a readable name",
+      "Check focus order after adding or removing controls",
+      "Keyboard users cannot reach the menu",
+      "A screen reader announces an unlabeled button",
+      "Replace clickable divs with real buttons"
+    ]
+  },
+  {
+    "id": "component-i18n-strings",
+    "layer": "component",
+    "wide": true,
+    "what": "Take every user-facing string from `useTranslation` keys and delete unused keys, never write literal text in JSX.",
+    "when": [
+      "Creating a component that shows text",
+      "Adding a message, label or button",
+      "Correcting wording or a displayed rule",
+      "Taking a section out of a screen",
+      "Showing a new status to the user"
+    ],
+    "kinds": ["create", "extend", "fix", "remove"],
+    "whenOld": [
+      "Add keys under the component's namespace",
+      "Delete translation keys that no longer render",
+      "English text appears on the German interface",
+      "Locale files are full of dead entries",
+      "Use plural forms from the i18n library"
+    ]
+  },
+  {
+    "id": "component-behaviour-tests",
+    "layer": "component",
+    "wide": true,
+    "what": "Test components with Testing Library by role and visible text, never assert on internal state, class names or full snapshots.",
+    "when": [
+      "Delivering a new component",
+      "Adding an interaction to an existing one",
+      "Fixing a display or interaction bug",
+      "Removing a feature from a widget",
+      "Changing the rules for what is shown"
+    ],
+    "kinds": ["create", "extend", "fix", "remove"],
+    "whenOld": [
+      "Query by role and simulate with `userEvent`",
+      "Add a failing test that reproduces the defect",
+      "Snapshot files are updated without anyone reading them",
+      "Tests break on every class rename but miss real bugs",
+      "Remove tests for behaviour that is gone"
+    ]
+  },
+  {
+    "id": "component-money-display",
+    "layer": "component",
+    "wide": false,
+    "what": "Format amounts with `<Money cents currency />`, never divide by 100 and concatenate a currency sign.",
+    "when": [
+      "Show the subscription price on the plan card",
+      "Add a fee column to the table",
+      "Show the order total in the customer's currency",
+      "Prices appear as 19.900000001",
+      "The euro sign is on the wrong side for French users"
+    ]
+  },
+  {
+    "id": "component-list-virtualization",
+    "layer": "component",
+    "wide": false,
+    "what": "Render lists that can exceed 200 rows with `<VirtualList>`, never map the whole array into the DOM.",
+    "when": [
+      "Display the full transaction history",
+      "Let users scroll every contact at once",
+      "Present every entry of a large audit log",
+      "The page freezes for large customers",
+      "Scrolling stutters badly"
+    ]
+  },
+  {
+    "id": "component-debounce-input",
+    "layer": "component",
+    "wide": false,
+    "what": "Debounce search-as-you-type with `useDebouncedValue` and cancel stale requests via `AbortController`, never fire a request per keystroke.",
+    "when": [
+      "Add live search to the customer picker",
+      "Filter results while the user types",
+      "Check username availability during typing",
+      "Old results overwrite newer ones",
+      "The server receives a request for every letter"
+    ]
+  },
+  {
+    "id": "component-optimistic-update",
+    "layer": "component",
+    "wide": false,
+    "what": "Apply optimistic changes through `useOptimisticMutation` with rollback, never mutate cached data in place.",
+    "when": [
+      "Make the favourite toggle react instantly",
+      "Reorder tasks without waiting for the server",
+      "Mark notifications as read immediately",
+      "The star stays filled although saving failed",
+      "The interface feels sluggish after each click"
+    ]
+  },
+  {
+    "id": "component-double-submit",
+    "layer": "component",
+    "wide": false,
+    "what": "Disable submit controls with `mutation.isPending` while a request runs, never rely on users clicking once.",
+    "when": [
+      "Add a pay button to checkout",
+      "Let users send an invitation from the dialog",
+      "Add a confirm transfer button",
+      "Two identical records appear after a double click",
+      "Impatient users get charged twice"
+    ]
+  },
+  {
+    "id": "component-form-validation",
+    "layer": "component",
+    "wide": false,
+    "what": "Build forms with `useZodForm` and show field errors from the schema, never validate with ad hoc `if` chains in submit handlers.",
+    "when": [
+      "Add a form for editing the billing address",
+      "Require a valid tax number on signup",
+      "Collect payment details in a multi-step form",
+      "Invalid data reaches the server",
+      "Users see only a generic failure message"
+    ]
+  },
+  {
+    "id": "component-modal-focus",
+    "layer": "component",
+    "wide": false,
+    "what": "Open dialogs with `ui/Dialog`, which traps and restores focus, never hand-roll overlays with `position: fixed`.",
+    "when": [
+      "Ask for confirmation before deleting",
+      "Show order details in a popup",
+      "Open an image preview over the page",
+      "Tabbing moves behind the open window",
+      "The escape key does nothing on the overlay"
+    ]
+  },
+  {
+    "id": "component-date-display",
+    "layer": "component",
+    "wide": false,
+    "what": "Format dates with `<DateTime value />` in the account's time zone, never call `toLocaleDateString` directly.",
+    "when": [
+      "Show when the ticket was last updated",
+      "Add a due date column",
+      "Show the renewal date on the account card",
+      "The date is one day earlier for some users",
+      "Formats differ between two screens"
+    ]
+  },
+  {
+    "id": "component-unsafe-html",
+    "layer": "component",
+    "wide": false,
+    "what": "Render user-authored markup only through `sanitizeHtml` inside `<RichText>`, never pass raw strings to `dangerouslySetInnerHTML`.",
+    "when": [
+      "Display formatted comments",
+      "Preview an email template written by a customer",
+      "Show a rich announcement written by admins",
+      "A script runs when opening someone's note",
+      "Pasted content breaks the whole page layout"
+    ]
+  },
+  {
+    "id": "component-effect-cleanup",
+    "layer": "component",
+    "wide": false,
+    "what": "Return a cleanup from every effect that subscribes, sets timers or listens, never leave them running after unmount.",
+    "when": [
+      "Show a countdown until the offer ends",
+      "Subscribe to live updates over the socket",
+      "Close a menu when clicking outside it",
+      "Memory grows while navigating between pages",
+      "Handlers fire several times after returning to a screen"
+    ]
+  },
+  {
+    "id": "component-file-upload",
+    "layer": "component",
+    "wide": false,
+    "what": "Upload files with `<DirectUpload>` showing progress and enforcing size limits, never post base64 inside JSON.",
+    "when": [
+      "Let users attach a contract",
+      "Add an avatar picker",
+      "Import a video from the user's device",
+      "Large uploads fail with no explanation",
+      "The browser hangs while preparing a photo"
+    ]
+  },
+  {
+    "id": "component-url-state",
+    "layer": "component",
+    "wide": false,
+    "what": "Keep filters, tabs and pagination in the URL with `useSearchParam`, never only in local state.",
+    "when": [
+      "Add status filters above the table",
+      "Introduce tabs on the profile page",
+      "Remember the chosen page and sort order",
+      "The back button loses the selection",
+      "A shared link opens the unfiltered view"
+    ]
+  },
+  {
+    "id": "component-lazy-loading",
+    "layer": "component",
+    "wide": false,
+    "what": "Load heavy widgets with `React.lazy` and `Suspense`, never import large chart or editor libraries at the top level.",
+    "when": [
+      "Add a charting panel to the home page",
+      "Embed a rich text editor in settings",
+      "Add a PDF viewer to the document page",
+      "The first page load became very slow",
+      "The bundle size check started failing"
+    ]
+  },
+  {
+    "id": "component-permission-gating",
+    "layer": "component",
+    "wide": false,
+    "what": "Hide or disable actions with `useCan(action, resource)`, never compare role names in components.",
+    "when": [
+      "Show the delete action only to owners",
+      "Let accountants see the export button",
+      "Restrict the refund control to managers",
+      "Users click buttons and get forbidden errors",
+      "A new role sees an empty toolbar"
+    ]
+  },
+  {
+    "id": "component-error-reporting",
+    "layer": "component",
+    "wide": false,
+    "what": "Report unexpected client errors with `reportError(err, context)`, never swallow them or leave `console.log`.",
+    "when": [
+      "Handle failure of the clipboard copy",
+      "Catch problems while initialising the map",
+      "Cope with a failing third-party widget",
+      "Users report a dead button and we see nothing",
+      "The console is noisy in production"
+    ]
+  },
+  {
+    "id": "component-responsive-layout",
+    "layer": "component",
+    "wide": false,
+    "what": "Adapt layouts with `useBreakpoint` or CSS container queries, never sniff the user agent.",
+    "when": [
+      "Make the invoice table usable on phones",
+      "Collapse the sidebar on narrow screens",
+      "Fit the dashboard cards onto a small screen",
+      "Buttons fall off the edge on tablets",
+      "Text overlaps when the window is small"
+    ]
+  },
+  {
+    "id": "endpoint-thin-action",
+    "layer": "endpoint",
+    "wide": true,
+    "what": "Keep each action to parse, call one service, render its `Result` via `render_result`, never put business logic in the controller.",
+    "when": [
+      "Creating a new API endpoint",
+      "Adding an action to a controller",
+      "Making a request do something more",
+      "Restructuring controller code without changing responses",
+      "Moving business code out of a controller"
+    ],
+    "kinds": ["create", "extend", "refactor"],
+    "whenOld": [
+      "Delegate to a single service and use `render_result`",
+      "Keep actions under about ten lines",
+      "A controller method updates four models itself",
+      "The same rule is copied between two controllers",
+      "Push branching on business state into the service"
+    ]
+  },
+  {
+    "id": "endpoint-resourceful-routes",
+    "layer": "endpoint",
+    "wide": true,
+    "what": "Route endpoints as versioned RESTful resources under `/api/v1` with standard actions, never add verb-named custom routes like `/doThing`.",
+    "when": [
+      "Exposing a new API resource",
+      "Renaming a controller or its path",
+      "Adding a new operation that needs its own URL",
+      "Moving an endpoint to another namespace",
+      "Splitting one controller into several resources"
+    ],
+    "kinds": ["create", "rename"],
+    "whenOld": [
+      "Model operations as nested resources with `create` or `destroy`",
+      "Keep the controller path equal to the route path",
+      "Routes file is full of `post :do_sync` entries",
+      "Two URLs do the same thing under different names",
+      "Use plural nouns for resources"
+    ]
+  },
+  {
+    "id": "endpoint-authentication-authorization",
+    "layer": "endpoint",
+    "wide": true,
+    "what": "Inherit from `Api::BaseController` and call `authorize!` in every action, never skip authentication filters or load records outside `policy_scope`.",
+    "when": [
+      "Adding a new controller or action",
+      "Letting an endpoint reach additional records",
+      "Changing who is allowed to use an endpoint",
+      "Fixing an access problem reported for the API",
+      "Reshuffling filters and base classes of controllers"
+    ],
+    "kinds": ["create", "extend", "fix", "refactor"],
+    "whenOld": [
+      "Load through `policy_scope` and then `authorize!`",
+      "Declare the policy beside each action",
+      "Changing an id in the URL returns another account's data",
+      "An endpoint answers without any token",
+      "Never add `skip_before_action` for auth"
+    ]
+  },
+  {
+    "id": "endpoint-params-schema",
+    "layer": "endpoint",
+    "wide": true,
+    "what": "Validate input with a `Dry::Schema` contract via `validate_params!`, never read raw `params` or use `permit!`.",
+    "when": [
+      "Creating an endpoint that accepts input",
+      "Accepting an additional parameter",
+      "Changing which values a request may contain",
+      "No longer accepting a field",
+      "Fixing how the API reacts to bad input"
+    ],
+    "kinds": ["create", "extend", "fix", "remove"],
+    "whenOld": [
+      "Define the contract next to the controller",
+      "Remove dropped fields from the schema",
+      "A string where a number is expected causes a 500",
+      "Clients can set fields they should not control",
+      "Call `validate_params!` before anything else"
+    ]
+  },
+  {
+    "id": "endpoint-error-envelope",
+    "layer": "endpoint",
+    "wide": true,
+    "what": "Return errors with `render_api_error(code, status:)` using the shared envelope and correct HTTP status, never respond 200 with an error body.",
+    "when": [
+      "Writing a new action that can fail",
+      "Adding a new way a request can be refused",
+      "Changing the conditions that reject a request",
+      "Fixing a wrong status returned to clients",
+      "Extending an endpoint with another validation"
+    ],
+    "kinds": ["create", "extend", "fix"],
+    "whenOld": [
+      "Use `render_api_error` with a stable code",
+      "Choose 404, 409 or 422 by meaning",
+      "Clients parse three different error shapes",
+      "Monitoring shows success while users see failures",
+      "Keep messages out of the error code"
+    ]
+  },
+  {
+    "id": "endpoint-serializer",
+    "layer": "endpoint",
+    "wide": true,
+    "what": "Render records through a serializer class in `app/serializers`, never call `as_json` or `render json: record`.",
+    "when": [
+      "Creating an endpoint that returns data",
+      "Adding information to a response",
+      "Fixing a wrong value in a response",
+      "Removing a field from the payload",
+      "Restructuring how responses are assembled"
+    ],
+    "kinds": ["create", "extend", "fix", "remove", "refactor"],
+    "whenOld": [
+      "List every exposed attribute in the serializer",
+      "Return the same shape from index and show",
+      "Password digests appear in the response",
+      "A database column rename breaks mobile clients",
+      "Delete removed attributes from the serializer"
+    ]
+  },
+  {
+    "id": "endpoint-request-specs-openapi",
+    "layer": "endpoint",
+    "wide": true,
+    "what": "Cover each action with an rswag request spec that regenerates the OpenAPI file, never hand-edit `swagger.yaml`.",
+    "when": [
+      "Publishing a new endpoint",
+      "Extending a request or response",
+      "Fixing behaviour that API clients observe",
+      "Removing an action or a field",
+      "Changing which statuses can come back"
+    ],
+    "kinds": ["create", "extend", "fix", "remove"],
+    "whenOld": [
+      "Describe parameters and responses in the rswag spec",
+      "Regenerate the OpenAPI document in the same change",
+      "The generated client does not know about a field",
+      "Documentation promises an action that returns 404",
+      "Cover the unauthorised and invalid cases"
+    ]
+  },
+  {
+    "id": "endpoint-backward-compatibility",
+    "layer": "endpoint",
+    "wide": true,
+    "what": "Keep published `/api/v1` contracts additive and announce removals with `deprecate_field`, never silently rename, retype or drop a field or path.",
+    "when": [
+      "Changing an endpoint that clients already use",
+      "Fixing a response that integrators may depend on",
+      "Taking a field or action out of the API",
+      "Renaming a controller, route or attribute",
+      "Reworking the internals of a live endpoint"
+    ],
+    "kinds": ["extend", "fix", "remove", "refactor", "rename"],
+    "whenOld": [
+      "Mark old fields with `deprecate_field` and keep serving them",
+      "Introduce a new version for breaking changes",
+      "The mobile app crashes after a deploy",
+      "A partner integration stops syncing overnight",
+      "Keep old paths as aliases when renaming"
+    ]
+  },
+  {
+    "id": "endpoint-pagination",
+    "layer": "endpoint",
+    "wide": false,
+    "what": "Paginate collections with `cursor_paginate` and a capped `per_page`, never return an unbounded `all`.",
+    "when": [
+      "Add a list of all payments to the API",
+      "Expose the audit history",
+      "Return every comment on a ticket",
+      "The response is several megabytes",
+      "Requests time out for big accounts"
+    ]
+  },
+  {
+    "id": "endpoint-filtering-allowlist",
+    "layer": "endpoint",
+    "wide": false,
+    "what": "Apply filter and sort parameters through `QueryFilter` with an allowlist, never interpolate them into `order` or `where`.",
+    "when": [
+      "Let clients sort orders by date",
+      "Support filtering invoices by status",
+      "Add a search parameter to the customer list",
+      "A crafted query string dumps other data",
+      "An unknown sort value crashes the request"
+    ]
+  },
+  {
+    "id": "endpoint-rate-limiting",
+    "layer": "endpoint",
+    "wide": false,
+    "what": "Declare `throttle_with` limits on unauthenticated or costly actions, never count requests in Rails cache by hand.",
+    "when": [
+      "Open a public endpoint for password reset",
+      "Expose the report generation to partners",
+      "Offer an endpoint that sends verification texts",
+      "One client's script slows everyone down",
+      "Someone is brute forcing login codes"
+    ]
+  },
+  {
+    "id": "endpoint-idempotent-post",
+    "layer": "endpoint",
+    "wide": false,
+    "what": "Honor the `Idempotency-Key` header with `idempotent!` on money-moving POSTs, never assume clients send a request once.",
+    "when": [
+      "Add an endpoint that creates a charge",
+      "Let partners submit transfers",
+      "Create a payout through the API",
+      "Retries from a flaky network create duplicates",
+      "A customer sees two identical payments"
+    ]
+  },
+  {
+    "id": "endpoint-conditional-requests",
+    "layer": "endpoint",
+    "wide": false,
+    "what": "Serve cacheable reads with `stale?` and ETags, never set `Cache-Control` strings by hand.",
+    "when": [
+      "Serve the product catalogue to mobile apps",
+      "Let clients poll the job status cheaply",
+      "Return account settings fetched on every screen",
+      "The same large payload is downloaded repeatedly",
+      "Database load spikes from polling"
+    ]
+  },
+  {
+    "id": "endpoint-webhook-signature",
+    "layer": "endpoint",
+    "wide": false,
+    "what": "Verify inbound webhooks with `Webhooks.verify!` against the raw body before parsing, never trust the source IP.",
+    "when": [
+      "Receive payment notifications from the gateway",
+      "Accept delivery updates from the carrier",
+      "Accept signature events from the e-sign provider",
+      "Fake events marked orders as paid",
+      "Anyone can post to our callback URL"
+    ]
+  },
+  {
+    "id": "endpoint-webhook-ack",
+    "layer": "endpoint",
+    "wide": false,
+    "what": "Acknowledge inbound webhooks with 202 and enqueue processing, never do the work inside the request.",
+    "when": [
+      "Handle the bulk event callback from the CRM",
+      "Process a subscription renewal notice",
+      "Receive inventory changes from the warehouse",
+      "The provider keeps resending events",
+      "Their dashboard shows our endpoint timing out"
+    ]
+  },
+  {
+    "id": "endpoint-file-download",
+    "layer": "endpoint",
+    "wide": false,
+    "what": "Deliver files by redirecting to a short-lived signed URL, never stream large blobs through the app server.",
+    "when": [
+      "Let clients download their statement",
+      "Offer the exported archive over the API",
+      "Serve a signed contract to the client",
+      "Web workers are all busy during exports",
+      "A download link still works weeks later"
+    ]
+  },
+  {
+    "id": "endpoint-bulk-actions",
+    "layer": "endpoint",
+    "wide": false,
+    "what": "Accept bulk operations as one request capped at `BULK_LIMIT` with per-item results, never fail silently on some items.",
+    "when": [
+      "Allow archiving many tickets at once",
+      "Create several contacts in one call",
+      "Mark a selection of invoices as paid",
+      "Clients send hundreds of requests in a row",
+      "Some items vanish with no error reported"
+    ]
+  },
+  {
+    "id": "endpoint-optimistic-locking",
+    "layer": "endpoint",
+    "wide": false,
+    "what": "Require `lock_version` on updates and answer 409 on conflict, never overwrite with last write wins.",
+    "when": [
+      "Let two editors update the same quote",
+      "Sync offline edits from the app",
+      "Update inventory counts from two devices",
+      "Changes made by a colleague disappear",
+      "A stale form reverted the price"
+    ]
+  },
+  {
+    "id": "endpoint-cors",
+    "layer": "endpoint",
+    "wide": false,
+    "what": "Add browser origins to the allowlist in `config/cors.yml`, never use a wildcard origin with credentials.",
+    "when": [
+      "Let the partner portal call our API from the browser",
+      "Serve a new frontend domain",
+      "Let an embedded widget on customer sites read data",
+      "The browser blocks the request before it arrives",
+      "Security scan reports any site can call us"
+    ]
+  },
+  {
+    "id": "endpoint-api-keys",
+    "layer": "endpoint",
+    "wide": false,
+    "what": "Authenticate machine clients with `ApiToken.authenticate` using hashed, scoped tokens, never compare plaintext keys.",
+    "when": [
+      "Give integrators their own access keys",
+      "Add a read-only key for the BI tool",
+      "Let a script authenticate without a user login",
+      "A leaked database exposes live keys",
+      "A reporting script can delete records"
+    ]
+  },
+  {
+    "id": "endpoint-async-long-operation",
+    "layer": "endpoint",
+    "wide": false,
+    "what": "Return 202 with a status resource for operations over a few seconds, never hold the connection open.",
+    "when": [
+      "Add an endpoint that rebuilds all balances",
+      "Trigger a large export from the API",
+      "Start a full data import over the API",
+      "The load balancer cuts the request off",
+      "Clients retry and start the work twice"
+    ]
+  },
+  {
+    "id": "endpoint-money-serialization",
+    "layer": "endpoint",
+    "wide": false,
+    "what": "Serialize amounts as integer `amount_cents` plus `currency`, never as floats or formatted strings.",
+    "when": [
+      "Add the order total to the response",
+      "Accept a refund amount from clients",
+      "Expose the account balance",
+      "Partners report rounding differences",
+      "An integration reads yen values a hundred times too big"
+    ]
+  },
+  {
+    "id": "endpoint-timestamp-format",
+    "layer": "endpoint",
+    "wide": false,
+    "what": "Exchange times as ISO 8601 UTC strings, never epoch numbers or local formats.",
+    "when": [
+      "Return the appointment start time",
+      "Accept a date range for the report",
+      "Accept the time a delivery should happen",
+      "Events show up hours off for integrators",
+      "The client cannot tell day from month"
+    ]
+  },
+  {
+    "id": "endpoint-preload-for-serializer",
+    "layer": "endpoint",
+    "wide": false,
+    "what": "Preload every association the serializer reads with `includes`, never let rendering query per row.",
+    "when": [
+      "Include customer names in the order list",
+      "Add tag information to each item returned",
+      "Show each project's owner in the response",
+      "The list endpoint became slow",
+      "Tracing shows one query per row"
+    ]
+  },
+  {
+    "id": "job-base-class",
+    "layer": "job",
+    "wide": true,
+    "what": "Inherit every job from `ApplicationJob` and delegate the work to a service in `perform`, never include Sidekiq modules directly or put business logic in the job.",
+    "when": [
+      "Creating a new background job",
+      "Moving work from a request into the background",
+      "Converting an old worker to the current style",
+      "Restructuring what a job does internally",
+      "Extracting business code out of a job"
+    ],
+    "kinds": ["create", "refactor"],
+    "whenOld": [
+      "Subclass `ApplicationJob` and call one service",
+      "Keep `perform` to lookup and delegation",
+      "A job holds two hundred lines of rules nobody can reuse",
+      "Raw `Sidekiq::Worker` skips our error handling",
+      "Test the rules in the service spec"
+    ]
+  },
+  {
+    "id": "job-naming-queue",
+    "layer": "job",
+    "wide": true,
+    "what": "Name jobs `VerbNounJob` and declare `queue_as` with one of `critical`, `default` or `bulk`, never rely on the implicit queue or rename a class without a shim for enqueued payloads.",
+    "when": [
+      "Adding a new job class",
+      "Renaming a job",
+      "Moving a job into another namespace",
+      "Splitting one job into several",
+      "Introducing a new kind of background task"
+    ],
+    "kinds": ["create", "rename"],
+    "whenOld": [
+      "Pick the queue explicitly with `queue_as`",
+      "Keep the old class name as a delegating shim for one release",
+      "Queued jobs fail with uninitialized constant after deploy",
+      "Bulk work blocks password emails",
+      "End the class name in `Job`"
+    ]
+  },
+  {
+    "id": "job-serializable-arguments",
+    "layer": "job",
+    "wide": true,
+    "what": "Pass only ids and primitive keyword values to `perform` and keep new arguments optional, never pass records or change the signature incompatibly.",
+    "when": [
+      "Writing a job that takes input",
+      "Giving a job another piece of information",
+      "Fixing what a job receives",
+      "Dropping an input a job no longer needs",
+      "Renaming a job or its inputs"
+    ],
+    "kinds": ["create", "extend", "fix", "remove", "rename"],
+    "whenOld": [
+      "Enqueue ids and reload inside `perform`",
+      "Give new keywords a default value",
+      "Jobs already queued crash with wrong number of arguments",
+      "The job works on a stale copy of the record",
+      "Ignore retired arguments for one release"
+    ]
+  },
+  {
+    "id": "job-idempotency",
+    "layer": "job",
+    "wide": true,
+    "what": "Make `perform` safe to run twice with `once_per(key)` or state checks, never assume exactly-once delivery.",
+    "when": [
+      "Building a new background task",
+      "Adding a side effect to a job",
+      "Changing what a job decides to do",
+      "Removing a guard or stage from a job",
+      "Reordering the work inside a job"
+    ],
+    "kinds": ["create", "extend", "fix", "remove", "refactor"],
+    "whenOld": [
+      "Check current state before acting",
+      "Guard outbound effects with `once_per`",
+      "A customer received the same email three times",
+      "A restart during deploy doubled the balance",
+      "Make each stage resumable"
+    ]
+  },
+  {
+    "id": "job-retry-discard",
+    "layer": "job",
+    "wide": true,
+    "what": "Declare `retry_on` for transient errors and `discard_on` for permanent ones, never `rescue StandardError` inside `perform`.",
+    "when": [
+      "Creating a job that can fail",
+      "Adding a call that introduces a new kind of failure",
+      "Fixing how a job reacts to errors",
+      "Removing a dependency the job used to call",
+      "Changing which problems should stop the work"
+    ],
+    "kinds": ["create", "extend", "fix", "remove"],
+    "whenOld": [
+      "List each expected error with its retry policy",
+      "Discard when the record no longer exists",
+      "A swallowed exception leaves work silently undone",
+      "A permanently bad job retries for days",
+      "Remove policies for errors that can no longer occur"
+    ]
+  },
+  {
+    "id": "job-observability",
+    "layer": "job",
+    "wide": true,
+    "what": "Wrap work in `instrument_job` to emit duration, counts and record ids, never use `puts` or leave a job's outcome unreported.",
+    "when": [
+      "Introducing a new job",
+      "Giving a job additional work",
+      "Adding another outcome the job can end with",
+      "Investigating and fixing a misbehaving job",
+      "Changing what counts as a processed item"
+    ],
+    "kinds": ["create", "extend", "fix"],
+    "whenOld": [
+      "Report processed and skipped counts through `instrument_job`",
+      "Tag metrics with the job and account ids",
+      "Nobody notices a job did nothing for a week",
+      "Debugging relies on scattered `puts` lines",
+      "Count each new outcome separately"
+    ]
+  },
+  {
+    "id": "job-spec-coverage",
+    "layer": "job",
+    "wide": true,
+    "what": "Spec each job with `perform_now` plus `have_enqueued_job` for its triggers, never test only that the class responds to `perform`.",
+    "when": [
+      "Shipping a new job",
+      "Adding behaviour to a job",
+      "Fixing a background processing defect",
+      "Removing a step or a trigger",
+      "Changing when the work gets enqueued"
+    ],
+    "kinds": ["create", "extend", "fix", "remove"],
+    "whenOld": [
+      "Assert effects after `perform_now`",
+      "Include a run-twice example",
+      "A job fails on its first real run because nothing executed it",
+      "A trigger was deleted and the work stopped unnoticed",
+      "Assert the enqueue at the caller"
+    ]
+  },
+  {
+    "id": "job-tenant-context",
+    "layer": "job",
+    "wide": true,
+    "what": "Run account data work inside `with_account(account_id)`, never query across tenants or depend on request-local `Current` values.",
+    "when": [
+      "Writing a job that touches account data",
+      "Making a job process more kinds of records",
+      "Fixing which accounts a job affects",
+      "Reorganising how a job loads its records",
+      "Extending a task to another part of the product"
+    ],
+    "kinds": ["create", "extend", "fix", "refactor"],
+    "whenOld": [
+      "Take `account_id` and wrap the body in `with_account`",
+      "Scope queries through the account associations",
+      "A report mixes rows of two customers",
+      "`Current.account` is nil in the worker",
+      "Set context per iteration when fanning out"
+    ]
+  },
+  {
+    "id": "job-large-dataset",
+    "layer": "job",
+    "wide": false,
+    "what": "Iterate big tables with `find_each` and checkpoint the last id, never load the whole relation into memory.",
+    "when": [
+      "Backfill a new column for all users",
+      "Recalculate statistics across every order",
+      "Reindex all products into search",
+      "The worker is killed for using too much memory",
+      "A restart begins again from the first record"
+    ]
+  },
+  {
+    "id": "job-fan-out",
+    "layer": "job",
+    "wide": false,
+    "what": "Split per-account work with `enqueue_bulk` child jobs, never process all accounts serially in one job.",
+    "when": [
+      "Send the monthly statement to every account",
+      "Refresh data for all connected shops",
+      "Recalculate usage for every tenant",
+      "The nightly run is still going at noon",
+      "One broken account stops everyone after it"
+    ]
+  },
+  {
+    "id": "job-scheduling",
+    "layer": "job",
+    "wide": false,
+    "what": "Declare recurring runs in `config/schedule.yml`, never re-enqueue a job from itself to create a loop.",
+    "when": [
+      "Run the cleanup every night",
+      "Check for expiring trials each hour",
+      "Send a weekly reminder every Monday",
+      "The task stopped running after one failure",
+      "Several copies of the loop run in parallel"
+    ]
+  },
+  {
+    "id": "job-overlap-lock",
+    "layer": "job",
+    "wide": false,
+    "what": "Prevent concurrent runs with `with_advisory_lock`, never use a boolean column as a mutex.",
+    "when": [
+      "Make sure only one sync runs per shop",
+      "Protect the ledger close from parallel execution",
+      "Rebuild a shop's catalogue without clashes",
+      "Two runs process the same rows",
+      "A crashed run left the task stuck as busy"
+    ]
+  },
+  {
+    "id": "job-rate-limited-api",
+    "layer": "job",
+    "wide": false,
+    "what": "Pace partner calls with `limits_concurrency` and reschedule on 429 with `Retry-After`, never `sleep` in a worker.",
+    "when": [
+      "Push all products to the marketplace",
+      "Enrich contacts through a third-party service",
+      "Sync invoices to the accounting service",
+      "The partner rejects us for too many calls",
+      "Workers sit idle while the queue grows"
+    ]
+  },
+  {
+    "id": "job-enqueue-after-commit",
+    "layer": "job",
+    "wide": false,
+    "what": "Enqueue with `perform_later_after_commit` when triggered from a transaction, never enqueue before the data is committed.",
+    "when": [
+      "Start processing right after an order is saved",
+      "Send a welcome mail on signup",
+      "Sync a new contact once it is created",
+      "The job says the record does not exist",
+      "Work runs for a change that was rolled back"
+    ]
+  },
+  {
+    "id": "job-delayed-execution",
+    "layer": "job",
+    "wide": false,
+    "what": "Schedule future work with `set(wait_until:)` and re-check the condition at run time, never trust state captured at enqueue.",
+    "when": [
+      "Remind users three days before expiry",
+      "Cancel unpaid bookings after an hour",
+      "Downgrade an account at the end of its grace period",
+      "A paid booking was cancelled anyway",
+      "Reminders arrive for deleted subscriptions"
+    ]
+  },
+  {
+    "id": "job-email-delivery",
+    "layer": "job",
+    "wide": false,
+    "what": "Send mail from jobs with `deliver_once(mailer, key)`, never call `deliver_now` in a loop without a sent marker.",
+    "when": [
+      "Notify all members about the outage",
+      "Send the weekly digest",
+      "Email receipts after the billing run",
+      "Recipients got the digest twice",
+      "A crash halfway leaves some people unnotified"
+    ]
+  },
+  {
+    "id": "job-file-processing",
+    "layer": "job",
+    "wide": false,
+    "what": "Process uploaded files with `blob.open` streaming, never download them fully into memory or a fixed temp path.",
+    "when": [
+      "Import the attached bank statement",
+      "Resize images after upload",
+      "Parse an uploaded product archive",
+      "Large files kill the worker",
+      "Two imports overwrite each other's data"
+    ]
+  },
+  {
+    "id": "job-data-retention",
+    "layer": "job",
+    "wide": false,
+    "what": "Delete expired data with `in_batches.delete_all` through `RetentionPolicy`, never run one huge delete.",
+    "when": [
+      "Purge logs older than ninety days",
+      "Remove abandoned carts",
+      "Drop old session records regularly",
+      "The database locks up during cleanup",
+      "Storage keeps growing without limit"
+    ]
+  },
+  {
+    "id": "job-replica-reads",
+    "layer": "job",
+    "wide": false,
+    "what": "Run heavy read queries with `ActiveRecord::Base.connected_to(role: :reading)`, never burden the primary with reports.",
+    "when": [
+      "Build the quarterly revenue report",
+      "Export the full customer list",
+      "Aggregate yearly usage for every customer",
+      "The site slows down when reports run",
+      "Replication lag alerts fire at night"
+    ]
+  },
+  {
+    "id": "job-timeout",
+    "layer": "job",
+    "wide": false,
+    "what": "Set explicit open and read timeouts on any network client used by a job, never rely on library defaults.",
+    "when": [
+      "Fetch exchange rates from the provider",
+      "Upload files to the partner's server",
+      "Call a partner that sometimes never answers",
+      "Jobs hang for hours and the queue stalls",
+      "Workers never finish during deploys"
+    ]
+  },
+  {
+    "id": "job-dead-letter",
+    "layer": "job",
+    "wide": false,
+    "what": "Route exhausted retries to `DeadLetter.record` with replay arguments, never let failed work disappear.",
+    "when": [
+      "Keep failed payout submissions for manual replay",
+      "Handle notifications that could never be delivered",
+      "Keep rejected marketplace updates for later",
+      "Support cannot find which syncs were lost",
+      "Failed work has to be reconstructed from logs"
+    ]
+  },
+  {
+    "id": "job-progress-tracking",
+    "layer": "job",
+    "wide": false,
+    "what": "Report user-visible progress through `JobProgress.advance`, never make users guess from the queue.",
+    "when": [
+      "Show a progress bar for the bulk import",
+      "Tell the admin when the migration of records is done",
+      "Archive a whole workspace on request",
+      "Users start the same export again",
+      "The screen says processing forever"
+    ]
+  },
+  {
+    "id": "job-pii-arguments",
+    "layer": "job",
+    "wide": false,
+    "what": "Set `self.log_arguments = false` on jobs receiving sensitive values, never put tokens or emails in the arguments when an id works.",
+    "when": [
+      "Deliver a password reset link in the background",
+      "Verify identity documents asynchronously",
+      "Sync a user's access token to another system",
+      "Reset tokens are readable in worker logs",
+      "The queue dashboard shows customer addresses"
+    ]
+  },
+  {
+    "id": "job-deploy-interruption",
+    "layer": "job",
+    "wide": false,
+    "what": "Make long jobs resumable with `ActiveJob::Continuation` steps, never assume a run finishes before a restart.",
+    "when": [
+      "Migrate millions of attachments to new storage",
+      "Recompute the search catalogue in one pass",
+      "Re-encrypt every stored document",
+      "Every deploy kills the run and it starts over",
+      "The long task never completes on busy days"
+    ]
+  }
+]

@@ -58,6 +58,11 @@ Indexing returns as soon as dense chunks are stored. Git enrichment continues in
 - `--ignorePatterns` — per-call overrides from the `index_codebase` tool
 - Language heuristics — binary files, lockfiles, and `dist/`/`build/` folders skipped by default
 
+By default, sub-collections share the project scan. A sub-collection with
+[`includeIgnored: true`](/config/project-config-dir#including-git-ignored-files)
+walks its matching paths separately so it can reach Git-ignored directories.
+The scanner keeps the context rules and gives enrichment the same filter.
+
 **Output:** `FileList` — absolute paths, totals, per-extension counts.
 
 ### 2. Setup Collection

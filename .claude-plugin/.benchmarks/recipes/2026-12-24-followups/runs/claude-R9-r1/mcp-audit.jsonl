@@ -1,0 +1,7 @@
+{"t": 1798061917.4, "tool": "semantic_search", "args": {"project": "acme", "path": "/private/tmp/acme-vJ7wceqC/acme", "query": "price of a hotel stay ||| counting nights between check-in and check-out ||| room, breakfast and tax amounts", "rerank": "bugHunt", "metaOnly": true, "limit": 15}}
+{"t": 1798061918.0, "tool": "rank_chunks", "args": {"project": "acme", "path": "/private/tmp/acme-vJ7wceqC/acme", "rerank": "blastRadius", "limit": 15}}
+{"t": 1798061921.8, "tool": "find_symbol", "args": {"project": "acme", "path": "/private/tmp/acme-vJ7wceqC/acme", "symbols": ["stayPrice", "nightsBetween", "noteEvent", "src/hotel/breakfast.ts", "src/hotel/room.ts", "src/hotel/tax.ts", "src/billing/invoice.ts", "src/reports/occupancy.ts"]}}
+{"t": 1798061922.3, "tool": "find_similar", "args": {"project": "acme", "path": "/private/tmp/acme-vJ7wceqC/acme", "positiveIds": ["nightsBetween"], "limit": 5}}
+{"t": 1798061923.0, "tool": "get_callers", "args": {"project": "acme", "path": "/private/tmp/acme-vJ7wceqC/acme", "symbolId": "nightsBetween", "limit": 10}}
+{"t": 1798061928.1, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-vJ7wceqC/acme", "intent": "counting nights between two dates", "limit": 3}}
+{"t": 1798061928.7, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-vJ7wceqC/acme", "intent": "logging or reporting something that happened in hotel code", "limit": 3}}

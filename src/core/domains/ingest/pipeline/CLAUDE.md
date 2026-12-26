@@ -128,12 +128,14 @@
   NEW pattern that can match a directory name must be checked against that
   probe. A pruned directory is skipped silently, with no error and no count, so
   the loss shows up only as missing files.
-- **Git exclusions are a floor: admitted = NOT `GitIgnoreFloor#ignores` AND NOT
-  the context layer.** `GitIgnoreFloor` holds global excludes,
-  `$GIT_DIR/info/exclude`, the root `.gitignore` and nested `.gitignore` files
-  (rewritten root-relative by `scopeGitignorePatterns`, loaded lazily per
-  ancestor directory — never a second walk), so no `.contextignore` `!` lifts a
-  git exclusion. Every verdict outside the walk goes through
+- **Git and context exclusions apply independently by default.**
+  `GitIgnoreFloor` holds global excludes, `$GIT_DIR/info/exclude`, the root
+  `.gitignore` and nested `.gitignore` files (rewritten root-relative by
+  `scopeGitignorePatterns`, loaded lazily per ancestor directory — never a
+  second walk), so no `.contextignore` `!` lifts a git exclusion. For a child
+  declaring `includeIgnored: true`, `BaseIndexingPipeline#scanFiles` walks the
+  matching paths separately, replacing the Git layer with the child's route.
+  Context rules still apply. Every verdict outside the walk goes through
   `FileScanner#getIgnoreFilter` (a `PathIgnoreFilter`). Why: a consumer handed
   only one layer — or a new admission check that skips the floor — puts the
   chunker and codegraph on different file sets.

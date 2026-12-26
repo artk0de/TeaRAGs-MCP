@@ -168,11 +168,14 @@ doc references.
 Recipes the change may have to follow. In the default set only for a project
 with a recipes collection. Row = a recipe whose area covers the changed file and
 one of whose `triggers` literals occurs in an ADDED line:
-`{relativePath, line, trigger, kind, recipe, what, strength}`, `must` first.
+`{relativePath, line, trigger, kind, recipe, what}`.
 
 - `kind: unchecked` = the recipe has a `check` literal, absent from the file
   after the change → apply the recipe, or state why it does not apply.
 - `kind: unverifiable` = no `check` → read the recipe
   (`find_symbol(relativePath: <recipe>)`), state the verdict.
+- No rows = no trigger matched. Rules without `triggers` never show here, so an
+  empty section says nothing about them: which rules cover the file →
+  `find_recipe(relativePath)`.
 - `check` present → no row. Trigger = literal match, a hint: not a violation
   until the recipe is read against the code.

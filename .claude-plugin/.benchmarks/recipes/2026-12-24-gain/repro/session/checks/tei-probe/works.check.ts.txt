@@ -1,0 +1,37 @@
+import { expect, it } from "vitest";
+
+import { probeTeiServer } from "../../../src/core/adapters/embeddings/tei-probe.js";
+
+const answering = (response: () => Response) => (async () => response()) as typeof fetch;
+
+it("returns the model of a running server", async () => {
+  const result = await probeTeiServer(
+    "http://tei.test",
+    answering(() => Response.json({ model_id: "bge-m3" })),
+  );
+  expect(result).toEqual({ ok: true, modelId: "bge-m3" });
+});
+
+it("asks the info endpoint", async () => {
+  const urls: string[] = [];
+  const fetchImpl = (async (input, init) => {
+    urls.push(new Request(input, init).url);
+    return Response.json({ model_id: "m" });
+  }) as typeof fetch;
+  await probeTeiServer("http://tei.test", fetchImpl);
+  expect(urls).toEqual(["http://tei.test/info"]);
+});
+
+it.each([
+  ["an HTTP error", answering(() => new Response("", { status: 503 }))],
+  [
+    "a refused connection",
+    (async () => {
+      throw new TypeError("fetch failed");
+    }) as typeof fetch,
+  ],
+])("explains %s", async (_, fetchImpl) => {
+  const result = await probeTeiServer("http://tei.test", fetchImpl);
+  expect(result.ok).toBe(false);
+  expect(result).toHaveProperty("reason", expect.stringMatching(/\S/));
+});

@@ -1,0 +1,2 @@
+{"t": 1798040036.6, "tool": "find_symbol", "args": {"relativePath": "src/text/chapter-title.ts", "project": "acme", "path": "/private/tmp/acme-5WXZ5JvN/acme"}}
+{"t": 1798040038.8, "tool": "find_recipe", "args": {"intent": "write a pure helper function converting number to Roman numeral and use it in chapter title", "relativePath": "src/text/roman.ts", "project": "acme", "path": "/private/tmp/acme-5WXZ5JvN/acme"}}

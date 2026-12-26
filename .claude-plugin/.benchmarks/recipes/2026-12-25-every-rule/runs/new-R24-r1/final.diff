@@ -1,0 +1,16 @@
+diff --git a/src/invoicing/exports/client-list.ts b/src/invoicing/exports/client-list.ts
+new file mode 100644
+index 0000000..59d8aad
+--- /dev/null
++++ b/src/invoicing/exports/client-list.ts
+@@ -0,0 +1,10 @@
++import { csvLine } from "../../shared/csv.js";
++import type { Client } from "../client.js";
++
++export function clientListCsv(clients: readonly Client[]): string {
++  const lines = [
++    csvLine(["name", "email", "tax number"]),
++    ...clients.map((client) => csvLine([client.name, client.email, client.taxNumber])),
++  ];
++  return lines.map((line) => `${line}\n`).join("");
++}

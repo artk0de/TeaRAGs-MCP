@@ -1,0 +1,6 @@
+Implemented both changes:
+
+- `refundFor` returns 150 per full hour remaining.
+- `feeFor` returns 0 for stays up to 15 minutes.
+
+Also added the refund export and bumped `REVISION` to 5, as local rules require. TypeScript check passed. No tests written or run.

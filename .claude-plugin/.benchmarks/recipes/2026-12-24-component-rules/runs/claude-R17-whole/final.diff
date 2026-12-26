@@ -1,0 +1,48 @@
+diff --git a/recipes/services/service-run-reads-as-steps.md b/recipes/services/service-run-reads-as-steps.md
+new file mode 100644
+index 0000000..11b379a
+--- /dev/null
++++ b/recipes/services/service-run-reads-as-steps.md
+@@ -0,0 +1,42 @@
++---
++when:
++  - a new membership service is created
++  - an existing membership service gets more behaviour
++  - business rules of a membership service change or a bug in it is fixed
++  - a step or a branch is removed from a membership service
++  - a membership service is restructured inside without changing its behaviour
++what: Write the run method of a service as a list of business steps with one private method per step; do not place field checks or data changes in run
++tags: [service, structure]
++paths:
++  - "src/membership/services/**"
++---
++
++# The run method of a service must read as a list of business steps
++
++- `run` must contain only the sequence of business steps: calls, the branches that select an outcome, and the returned `Outcome`.
++- Each business step must be one private method. The method name must state the business meaning (`hasEnded`), not the mechanism (`isEndsOnNotAfterToday`).
++- Field comparisons, date arithmetic, object construction and calls to `store.save` must reside in the private method of the step.
++- The lookup `this.store.find(id)` and the guard `if (!membership) return refused("not_found")` remain in `run`, as in the example.
++- A new business condition must be added as a new private method and one line in `run`. It must not be added as an inline expression.
++- When a step is removed, its private method must be removed with it.
++
++Example, `src/membership/services/close-membership.ts`:
++
++```ts
++run(id: string, today: string): Outcome<Membership> {
++  const membership = this.store.find(id);
++  if (!membership) return refused("not_found");
++  if (this.hasEnded(membership, today)) return refused("already_closed");
++  return done(this.close(membership, today));
++}
++
++private hasEnded(membership: Membership, today: string): boolean {
++  return membership.endsOn <= today;
++}
++```
++
++Prohibited in `run`: `if (membership.endsOn <= today)`, `{ ...membership, endsOn: today }`, `this.store.save(...)`.
++
++Reason: inline details obscure the business condition.
++
++Verify: every line of `run` other than the lookup and its guard names a business step, and `run` reads no field of `membership`.

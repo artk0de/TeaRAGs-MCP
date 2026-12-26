@@ -1,0 +1,3 @@
+{"t": 1798051629.9, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-pgqB5tsd/acme", "intent": "add refund calculation and free-period fee rule for parking money amounts", "relativePath": "src/parking"}}
+{"t": 1798051632.3, "tool": "find_symbol", "args": {"project": "acme", "path": "/private/tmp/acme-pgqB5tsd/acme", "symbols": ["recipes/parking/list-new-file.md", "recipes/parking/raise-revision.md"], "collection": "recipes"}}
+{"t": 1798051644.4, "tool": "hook:review_changes", "args": {}, "rows": 0}

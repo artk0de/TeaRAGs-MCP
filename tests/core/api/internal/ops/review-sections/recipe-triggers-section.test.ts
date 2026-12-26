@@ -27,7 +27,6 @@ function recipe(relativePath: string, overrides: Partial<RecipePayload> = {}): I
       what: `rule of ${relativePath}`,
       triggers: ["fetch("],
       tags: [],
-      strength: "should",
       paths: ["src/**"],
       ...overrides,
     },
@@ -119,7 +118,6 @@ describe("recipeTriggers — rows", () => {
         kind: "unchecked",
         recipe: RETRY,
         what: `rule of ${RETRY}`,
-        strength: "should",
       },
     ]);
   });
@@ -167,21 +165,41 @@ describe("recipeTriggers — rows", () => {
     expect(result.rows).toEqual([]);
   });
 
-  it("lists must before should, then by path and line", async () => {
+  it("skips a recipe for the other kind of change: added file = create, changed or moved = edit", async () => {
+    const recipes = {
+      recipes: [
+        recipe("docs/recipes/create.md", { mode: "create" }),
+        recipe("docs/recipes/edit.md", { mode: "edit" }),
+        recipe("docs/recipes/any.md"),
+      ],
+    };
+    const reported = async (addedFiles?: string[]) => {
+      const context = contextOf({ ...ONE_CALL, recipes });
+      if (addedFiles) (context.scope as { addedFiles?: ReadonlySet<string> }).addedFiles = new Set(addedFiles);
+      const { rows } = (await recipeTriggersSectionProvider.run(context)) as RecipeTriggersSectionResult;
+      return (rows ?? []).map((row) => row.recipe);
+    };
+
+    expect(await reported([CLIENT])).toEqual(["docs/recipes/any.md", "docs/recipes/create.md"]);
+    expect(await reported([])).toEqual(["docs/recipes/any.md", "docs/recipes/edit.md"]);
+    expect(await reported()).toEqual(["docs/recipes/any.md", "docs/recipes/edit.md"]);
+  });
+
+  it("lists rows by path, then line, then recipe", async () => {
     const other = "src/a.ts";
     const result = await run({
       texts: { [CLIENT]: "axios.x;\nfetch(url);\n", [other]: "fetch(url);\n" },
       added: { [CLIENT]: [{ start: 1, end: 2 }], [other]: [{ start: 1, end: 1 }] },
       recipes: {
-        recipes: [recipe("should.md", { triggers: ["fetch(", "axios."] }), recipe("must.md", { strength: "must" })],
+        recipes: [recipe("b.md", { triggers: ["fetch(", "axios."] }), recipe("a.md")],
       },
     });
-    expect(result.rows.map(({ strength, relativePath, line }) => [strength, relativePath, line])).toEqual([
-      ["must", other, 1],
-      ["must", CLIENT, 2],
-      ["should", other, 1],
-      ["should", CLIENT, 1],
-      ["should", CLIENT, 2],
+    expect(result.rows.map((row) => [row.relativePath, row.line, row.recipe])).toEqual([
+      [other, 1, "a.md"],
+      [other, 1, "b.md"],
+      [CLIENT, 1, "b.md"],
+      [CLIENT, 2, "a.md"],
+      [CLIENT, 2, "b.md"],
     ]);
   });
 
@@ -203,6 +221,31 @@ describe("recipeTriggers — rows", () => {
       recipes: { recipes: [recipe(RETRY)] },
     });
     expect(result.notJudged).toEqual([{ relPath: "src/huge.ts", reason: "fileTextUnavailable" }]);
+  });
+});
+
+describe("recipeTriggers — a trigger pattern", () => {
+  const KILL = { regex: "process\\.kill\\([^,]+, 0\\)" };
+  const probe = async (line: string, triggers: RecipePayload["triggers"]) =>
+    run({
+      texts: { [CLIENT]: `process.kill(old.pid, 0);\n${line}\n` },
+      added: { [CLIENT]: [{ start: 2, end: 2 }] },
+      recipes: { recipes: [recipe(RETRY, { triggers })] },
+    });
+
+  it("matches whatever the variable is called, on added lines only, and shows the pattern as the recipe writes it", async () => {
+    const hit = await probe("  process.kill(record.pid, 0);", [KILL]);
+    expect(hit.rows).toMatchObject([{ line: 2, trigger: "regex: process\\.kill\\([^,]+, 0\\)" }]);
+    expect((await probe("process.kill(record.pid, 9);", [KILL])).rows).toEqual([]);
+  });
+
+  it("is case-sensitive", async () => {
+    expect((await probe("PROCESS.KILL(pid, 0)", [KILL])).rows).toEqual([]);
+  });
+
+  it("gives one row for a pattern written twice, and one more for a literal on the same line", async () => {
+    const { rows } = await probe("process.kill(pid, 0)", [KILL, { ...KILL }, "process.kill(pid, 0)"]);
+    expect(rows.map(({ trigger }) => trigger)).toEqual(["process.kill(pid, 0)", "regex: process\\.kill\\([^,]+, 0\\)"]);
   });
 });
 

@@ -30,14 +30,14 @@ export const COLLECTION_CONTENT_TYPES: readonly CollectionContentType[] = [
 ];
 
 /** `include` of a `recipes` declaration that writes none; every other type must write one. */
-export const DEFAULT_RECIPES_INCLUDE: readonly string[] = ["**/recipes/**/*.md"];
+export const DEFAULT_RECIPES_INCLUDE: readonly string[] = ["recipes/**/*.md"];
 
 /** Reserved name of the project's own collection: the admitted set minus every sub-collection. */
 export const MAIN_COLLECTION_NAME = "main";
 
 export const DEFAULT_MAIN_COLLECTION_DESCRIPTION = "everything not in a sub-collection";
 
-/** One validated sub-collection of `collections.yml`. */
+/** One validated sub-collection of `collections.yml` or, when `localOnly`, of `collections.local.yml`. */
 export interface CollectionDeclaration {
   /** Validated, never "main". */
   name: string;
@@ -47,10 +47,20 @@ export interface CollectionDeclaration {
   include: string[];
   /** `[]` when absent. */
   exclude: string[];
+  /** Include Git-ignored files matching this collection. Context exclusions still apply. */
+  includeIgnored?: boolean;
   /** Canonical registry keys; `collections.local.yml` wins per key. */
   env: Record<string, string>;
   /** `docDrift.ignore: true` → doc drift ignores every doc this collection routes. Absent → not ignored. */
   docDrift?: { ignore: boolean };
+  /**
+   * `false` → declared but switched off: its files stay routed to it (never to
+   * main), no run indexes them and no search reads its kept index. Absent →
+   * enabled. `collections.local.yml` wins over `collections.yml`.
+   */
+  enabled?: false;
+  /** Declared by `collections.local.yml` alone: this machine's own collection. Absent → committed. */
+  localOnly?: true;
 }
 
 /** A sub-collection's declared scope with the content type that decides who wins a shared file. */

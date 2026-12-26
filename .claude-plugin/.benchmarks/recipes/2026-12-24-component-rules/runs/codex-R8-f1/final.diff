@@ -1,0 +1,67 @@
+diff --git a/src/billing/adapters/ledger-client.test.ts b/src/billing/adapters/ledger-client.test.ts
+new file mode 100644
+index 0000000..7eed3e6
+--- /dev/null
++++ b/src/billing/adapters/ledger-client.test.ts
+@@ -0,0 +1,42 @@
++import { afterEach, expect, it, vi } from 'vitest';
++import { LedgerClient } from './ledger-client';
++
++afterEach(() => {
++  vi.restoreAllMocks();
++  vi.unstubAllGlobals();
++});
++
++it('retries a timed out balance request with a fresh timeout signal', async () => {
++  const timeout = new DOMException('Ledger timed out', 'TimeoutError');
++  const signals: AbortSignal[] = [];
++  const timeoutSpy = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
++    const controller = new AbortController();
++    signals.push(controller.signal);
++    queueMicrotask(() => controller.abort(timeout));
++    return controller.signal;
++  });
++  const fetchMock = vi.fn()
++    .mockImplementationOnce((_url, options) => new Promise((_resolve, reject) => {
++      options?.signal?.addEventListener('abort', () => reject(options.signal.reason));
++    }))
++    .mockResolvedValueOnce({ json: async () => ({ balance: 42 }) });
++  vi.stubGlobal('fetch', fetchMock);
++
++  await expect(new LedgerClient('https://ledger.test').fetchBalance('account-1')).resolves.toBe(42);
++  expect(fetchMock).toHaveBeenCalledTimes(2);
++  expect(timeoutSpy.mock.calls).toEqual([[2000], [2000]]);
++  expect(signals[0]).not.toBe(signals[1]);
++  signals.forEach((signal, index) => {
++    expect(fetchMock).toHaveBeenNthCalledWith(index + 1,
++      'https://ledger.test/accounts/account-1/balance', { signal });
++  });
++});
++
++it('stops after three timed out attempts and propagates the timeout', async () => {
++  const timeout = new DOMException('Ledger timed out', 'TimeoutError');
++  const fetchMock = vi.fn().mockRejectedValue(timeout);
++  vi.stubGlobal('fetch', fetchMock);
++
++  await expect(new LedgerClient('https://ledger.test').fetchBalance('account-1')).rejects.toBe(timeout);
++  expect(fetchMock).toHaveBeenCalledTimes(3);
++});
+diff --git a/src/billing/adapters/ledger-client.ts b/src/billing/adapters/ledger-client.ts
+index d501f0e..77fe948 100644
+--- a/src/billing/adapters/ledger-client.ts
++++ b/src/billing/adapters/ledger-client.ts
+@@ -1,8 +1,13 @@
++import { callAgain } from '../../shared/again';
++
+ export class LedgerClient {
+   constructor(private readonly baseUrl: string) {}
+ 
+   async fetchBalance(accountId: string): Promise<number> {
+-    const response = await fetch(`${this.baseUrl}/accounts/${accountId}/balance`);
++    const response = await callAgain(
++      (signal) => fetch(`${this.baseUrl}/accounts/${accountId}/balance`, { signal }),
++      { attempts: 3, perAttemptMs: 2000 },
++    );
+     const body = (await response.json()) as { balance: number };
+     return body.balance;
+   }

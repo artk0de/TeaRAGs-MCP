@@ -1,0 +1,3 @@
+{"t": 1798208787.2, "tool": "find_symbol", "args": {"project": "acme", "path": "/tmp/acme/acme", "relativePath": "src/billing/reports/invoice-table.ts"}}
+{"t": 1798208789.8, "tool": "find_recipe", "args": {"project": "acme", "path": "/tmp/acme/acme", "intent": "add CSV export method toCsv to InvoiceTable returning rows with header line", "relativePath": "src/billing/reports/invoice-table.ts"}}
+{"t": 1798208800.6, "tool": "hook:review_changes", "args": {}, "rows": 0}

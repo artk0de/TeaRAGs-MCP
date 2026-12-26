@@ -113,8 +113,9 @@ export class CollectionIdleEvictionTracker {
     this.lastUsedByCollection.delete(physicalCollectionName);
   }
 
-  /** Forget every clock and refcount — the pool closed everything. */
+  /** Stop the poller and forget every clock and refcount — the pool closed everything. */
   clear(): void {
+    clearInterval(this.idleEvictionTimer);
     this.lastUsedByCollection.clear();
     this.opsInFlightByCollection.clear();
   }

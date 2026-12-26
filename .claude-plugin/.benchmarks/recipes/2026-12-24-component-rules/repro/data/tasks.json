@@ -1,0 +1,565 @@
+[
+  {
+    "id": "t01",
+    "layer": "service",
+    "kind": "create",
+    "path": "app/services/bookings/waitlist_promoter.rb",
+    "task": "When someone cancels a fully booked class, the first person on the waitlist should get the spot automatically and be told about it. Right now front desk staff do this by hand and often forget."
+  },
+  {
+    "id": "t02",
+    "layer": "service",
+    "kind": "create",
+    "path": "app/services/billing/proration_calculator.rb",
+    "task": "Customers switching plans mid-month need to be charged only for the days left on the new plan and credited for unused days on the old one."
+  },
+  {
+    "id": "t03",
+    "layer": "service",
+    "kind": "create",
+    "path": "app/services/crm/duplicate_contact_merger.rb",
+    "task": "Sales keeps ending up with the same person entered twice. Give us a way to fold two contacts into one, keeping all the notes, deals and bookings from both."
+  },
+  {
+    "id": "t04",
+    "layer": "service",
+    "kind": "create",
+    "path": "app/services/billing/gift_card_redemption.rb",
+    "task": "Let people pay with gift cards at checkout. If the card doesn't cover everything, the rest goes on their saved card."
+  },
+  {
+    "id": "t05",
+    "layer": "service",
+    "kind": "create",
+    "path": "app/services/notifications/quiet_hours_scheduler.rb",
+    "task": "Nobody should get a text from us at 3am. Anything that would go out between 9pm and 8am their local time waits until morning."
+  },
+  {
+    "id": "t06",
+    "layer": "service",
+    "kind": "extend",
+    "path": "app/services/bookings/create_booking.rb",
+    "task": "Bookings for groups of 6+ should now also ask for a deposit of 20% up front."
+  },
+  {
+    "id": "t07",
+    "layer": "service",
+    "kind": "extend",
+    "path": "app/services/billing/invoice_generator.rb",
+    "task": "EU clients keep asking for their VAT number on invoices. Please show it when we have it, and add the reverse-charge note for businesses outside our home country."
+  },
+  {
+    "id": "t08",
+    "layer": "service",
+    "kind": "extend",
+    "path": "app/services/crm/lead_scorer.rb",
+    "task": "Lead scoring should give extra points to people who opened the last two campaigns and visited the pricing page this week."
+  },
+  {
+    "id": "t09",
+    "layer": "service",
+    "kind": "extend",
+    "path": "app/services/billing/refund_processor.rb",
+    "task": "Support wants to refund part of an order, not just the whole thing."
+  },
+  {
+    "id": "t10",
+    "layer": "service",
+    "kind": "extend",
+    "path": "app/services/bookings/availability_finder.rb",
+    "task": "Staff lunch breaks and public holidays need to be taken into account when we show open slots. Today clients can book Christmas Day."
+  },
+  {
+    "id": "t11",
+    "layer": "service",
+    "kind": "fix",
+    "path": "app/services/billing/late_fee_applier.rb",
+    "task": "We're charging late fees to people whose payment is still processing with the bank. They shouldn't get one until it actually fails."
+  },
+  {
+    "id": "t12",
+    "layer": "service",
+    "kind": "fix",
+    "path": "app/services/bookings/cancellation_policy.rb",
+    "task": "Free cancellation changes from 24h to 48h before the appointment, starting with bookings made after Jan 1. Older ones keep the old terms."
+  },
+  {
+    "id": "t13",
+    "layer": "service",
+    "kind": "fix",
+    "path": "app/services/billing/discount_applier.rb",
+    "task": "Bug: stacking a promo code with a membership discount can make the total negative. A customer got a -$4.50 order yesterday."
+  },
+  {
+    "id": "t14",
+    "layer": "service",
+    "kind": "fix",
+    "path": "app/services/crm/follow_up_planner.rb",
+    "task": "Follow-up reminders are landing on Saturdays and Sundays. Push them to the next working day."
+  },
+  {
+    "id": "t15",
+    "layer": "service",
+    "kind": "remove",
+    "path": "app/services/bookings/confirm_booking.rb",
+    "task": "We're dropping the SMS confirmation step where the client has to reply YES. Just confirm the booking right away."
+  },
+  {
+    "id": "t16",
+    "layer": "service",
+    "kind": "remove",
+    "path": "app/services/billing/charge_customer.rb",
+    "task": "Stop adding the 2.5% card processing surcharge. Legal says we can't do that anymore."
+  },
+  {
+    "id": "t17",
+    "layer": "service",
+    "kind": "refactor",
+    "path": "app/services/billing/monthly_statement_builder.rb",
+    "task": "Statement generation is a nightmare to follow and every change takes a day. Can we untangle it? Statements must come out exactly the same."
+  },
+  {
+    "id": "t18",
+    "layer": "service",
+    "kind": "refactor",
+    "path": "app/services/bookings/reschedule_booking.rb",
+    "task": "Rescheduling has a pile of copy-pasted checks that also live in the new booking flow. Please clean that up without changing what clients see."
+  },
+  {
+    "id": "t19",
+    "layer": "service",
+    "kind": "rename",
+    "path": "app/services/crm/client_importer.rb",
+    "task": "We call them \"members\" everywhere now, so the spreadsheet import for clients should be renamed to match."
+  },
+  {
+    "id": "t20",
+    "layer": "service",
+    "kind": "rename",
+    "path": "app/services/payment_reminder.rb",
+    "task": "The payment reminder logic is sitting loose at the top level. Move it in with the rest of the billing stuff."
+  },
+
+  {
+    "id": "t21",
+    "layer": "component",
+    "kind": "create",
+    "path": "app/javascript/components/bookings/WeekCalendar.jsx",
+    "task": "Front desk wants a week view where they can see all staff side by side and drag an appointment to another time."
+  },
+  {
+    "id": "t22",
+    "layer": "component",
+    "kind": "create",
+    "path": "app/javascript/components/billing/PaymentMethodCard.jsx",
+    "task": "In account settings, show the saved card with brand, last four digits and expiry, and a button to replace it."
+  },
+  {
+    "id": "t23",
+    "layer": "component",
+    "kind": "create",
+    "path": "app/javascript/components/crm/ContactTimeline.jsx",
+    "task": "On a contact's page I want one scrolling history: calls, emails, bookings, payments, newest first. It saves reps from clicking through five tabs."
+  },
+  {
+    "id": "t24",
+    "layer": "component",
+    "kind": "create",
+    "path": "app/javascript/components/shared/CancellationBanner.jsx",
+    "task": "Show a banner at the top of the booking page when the studio is closed due to weather, with a link to reschedule."
+  },
+  {
+    "id": "t25",
+    "layer": "component",
+    "kind": "create",
+    "path": "app/javascript/components/crm/DealPipelineBoard.jsx",
+    "task": "Kanban board for deals please. Columns are stages, drag to move."
+  },
+  {
+    "id": "t26",
+    "layer": "component",
+    "kind": "extend",
+    "path": "app/javascript/components/bookings/BookingForm.jsx",
+    "task": "Add a notes box to the booking form so people can tell us about allergies or injuries."
+  },
+  {
+    "id": "t27",
+    "layer": "component",
+    "kind": "extend",
+    "path": "app/javascript/components/billing/InvoiceTable.jsx",
+    "task": "Accountants want to filter the invoice list by status and date range, and download what they're looking at as CSV."
+  },
+  {
+    "id": "t28",
+    "layer": "component",
+    "kind": "extend",
+    "path": "app/javascript/components/crm/ContactList.jsx",
+    "task": "Let me select several contacts at once and add a tag to all of them."
+  },
+  {
+    "id": "t29",
+    "layer": "component",
+    "kind": "extend",
+    "path": "app/javascript/components/bookings/ServicePicker.jsx",
+    "task": "Show how long each treatment takes and its price right in the list so clients don't have to click into each one."
+  },
+  {
+    "id": "t30",
+    "layer": "component",
+    "kind": "extend",
+    "path": "app/javascript/components/billing/PlanSelector.jsx",
+    "task": "Add a monthly/yearly toggle on the pricing screen and show how much you save going yearly."
+  },
+  {
+    "id": "t31",
+    "layer": "component",
+    "kind": "fix",
+    "path": "app/javascript/components/billing/CheckoutButton.jsx",
+    "task": "Double-clicking Pay charges people twice. We had three complaints this week."
+  },
+  {
+    "id": "t32",
+    "layer": "component",
+    "kind": "fix",
+    "path": "app/javascript/components/bookings/TimeSlotGrid.jsx",
+    "task": "Clients in other timezones see times an hour or more off from what's in their confirmation email."
+  },
+  {
+    "id": "t33",
+    "layer": "component",
+    "kind": "fix",
+    "path": "app/javascript/components/crm/ContactEditModal.jsx",
+    "task": "If you close the edit window by accident you lose everything you typed. Ask before throwing it away."
+  },
+  {
+    "id": "t34",
+    "layer": "component",
+    "kind": "fix",
+    "path": "app/javascript/components/billing/DiscountField.jsx",
+    "task": "Promo codes should work regardless of capitals or stray spaces. \"summer10 \" currently says invalid."
+  },
+  {
+    "id": "t35",
+    "layer": "component",
+    "kind": "remove",
+    "path": "app/javascript/components/bookings/BookingWizard.jsx",
+    "task": "Nobody uses the \"choose a room\" step when booking. Get rid of it and go straight from time to details."
+  },
+  {
+    "id": "t36",
+    "layer": "component",
+    "kind": "remove",
+    "path": "app/javascript/components/crm/ContactForm.jsx",
+    "task": "Take the fax number field off the contact screen. It's 2026."
+  },
+  {
+    "id": "t37",
+    "layer": "component",
+    "kind": "refactor",
+    "path": "app/javascript/components/bookings/AppointmentDetails.jsx",
+    "task": "The appointment side panel has grown into a monster and the devs say it's scary to touch. Tidy it up, but it should look and behave the same."
+  },
+  {
+    "id": "t38",
+    "layer": "component",
+    "kind": "refactor",
+    "path": "app/javascript/components/billing/RevenueDashboard.jsx",
+    "task": "The revenue screen freezes for a few seconds every time you change the date. Same numbers and layout, just make it not choke."
+  },
+  {
+    "id": "t39",
+    "layer": "component",
+    "kind": "rename",
+    "path": "app/javascript/components/crm/LeadCard.jsx",
+    "task": "Marketing renamed \"leads\" to \"prospects\". The little card on the board should follow along."
+  },
+  {
+    "id": "t40",
+    "layer": "component",
+    "kind": "rename",
+    "path": "app/javascript/components/DatePicker.jsx",
+    "task": "Move the date picker into the shared folder since billing and bookings both use it now."
+  },
+
+  {
+    "id": "t41",
+    "layer": "endpoint",
+    "kind": "create",
+    "path": "app/controllers/api/v1/gift_cards_controller.rb",
+    "task": "The mobile app team needs to check a gift card balance by its code."
+  },
+  {
+    "id": "t42",
+    "layer": "endpoint",
+    "kind": "create",
+    "path": "app/controllers/api/v1/waitlist_entries_controller.rb",
+    "task": "Partners want to add someone to a class waitlist from their own site, and remove them again if they change their mind."
+  },
+  {
+    "id": "t43",
+    "layer": "endpoint",
+    "kind": "create",
+    "path": "app/controllers/api/v1/webhooks/payment_events_controller.rb",
+    "task": "Our new payment provider will ping us when a charge succeeds or fails. We need somewhere to receive those and mark invoices accordingly."
+  },
+  {
+    "id": "t44",
+    "layer": "endpoint",
+    "kind": "create",
+    "path": "app/controllers/api/v1/staff_schedules_controller.rb",
+    "task": "The tablet in the staff room should be able to pull today's shifts and appointments for each team member."
+  },
+  {
+    "id": "t45",
+    "layer": "endpoint",
+    "kind": "create",
+    "path": "app/controllers/api/v1/contact_notes_controller.rb",
+    "task": "Reps want to jot a note on a contact from their phone right after a call."
+  },
+  {
+    "id": "t46",
+    "layer": "endpoint",
+    "kind": "extend",
+    "path": "app/controllers/api/v1/bookings_controller.rb",
+    "task": "The app needs to filter a client's bookings into upcoming vs past."
+  },
+  {
+    "id": "t47",
+    "layer": "endpoint",
+    "kind": "extend",
+    "path": "app/controllers/api/v1/invoices_controller.rb",
+    "task": "Let customers download a PDF of any of their invoices from the mobile app."
+  },
+  {
+    "id": "t48",
+    "layer": "endpoint",
+    "kind": "extend",
+    "path": "app/controllers/api/v1/contacts_controller.rb",
+    "task": "The Zapier integration can create contacts but can't set the lead source or tags. Please allow both."
+  },
+  {
+    "id": "t49",
+    "layer": "endpoint",
+    "kind": "extend",
+    "path": "app/controllers/api/v1/locations_controller.rb",
+    "task": "Send opening hours and parking info along with each location so the app can show them."
+  },
+  {
+    "id": "t50",
+    "layer": "endpoint",
+    "kind": "extend",
+    "path": "app/controllers/api/v1/subscriptions_controller.rb",
+    "task": "People should be able to pause their membership for up to two months from the app, not only cancel it."
+  },
+  {
+    "id": "t51",
+    "layer": "endpoint",
+    "kind": "fix",
+    "path": "app/controllers/api/v1/payments_controller.rb",
+    "task": "Urgent: a partner noticed they can see payment records belonging to another business by changing the number in the URL."
+  },
+  {
+    "id": "t52",
+    "layer": "endpoint",
+    "kind": "fix",
+    "path": "app/controllers/api/v1/availability_controller.rb",
+    "task": "Asking for open slots with no date given blows up with an error page. It should just assume today."
+  },
+  {
+    "id": "t53",
+    "layer": "endpoint",
+    "kind": "fix",
+    "path": "app/controllers/api/v1/reviews_controller.rb",
+    "task": "Only people who actually attended should be able to leave a review. Right now no-shows are trashing us."
+  },
+  {
+    "id": "t54",
+    "layer": "endpoint",
+    "kind": "fix",
+    "path": "app/controllers/api/v1/deals_controller.rb",
+    "task": "The deals list in the integration stops at 25 and there's no way to get the rest."
+  },
+  {
+    "id": "t55",
+    "layer": "endpoint",
+    "kind": "remove",
+    "path": "app/controllers/api/v1/clients_controller.rb",
+    "task": "Stop sending date of birth back in the client details the partner sites receive. They have no business having it."
+  },
+  {
+    "id": "t56",
+    "layer": "endpoint",
+    "kind": "remove",
+    "path": "app/controllers/api/v1/sessions_controller.rb",
+    "task": "Kill the old \"sign in with PIN\" option in the app login. Only email and magic link from now on."
+  },
+  {
+    "id": "t57",
+    "layer": "endpoint",
+    "kind": "refactor",
+    "path": "app/controllers/api/v1/reports_controller.rb",
+    "task": "The reporting feed is slow and hard to work on. Sort it out, but the data partners receive must not change at all."
+  },
+  {
+    "id": "t58",
+    "layer": "endpoint",
+    "kind": "refactor",
+    "path": "app/controllers/api/v1/orders_controller.rb",
+    "task": "Order creation has too much going on in one place. Please split it up. The app should not notice any difference."
+  },
+  {
+    "id": "t59",
+    "layer": "endpoint",
+    "kind": "rename",
+    "path": "app/controllers/api/v1/appointments_controller.rb",
+    "task": "Product decided these are \"visits\" now. The app will start asking for visits next release, so switch over but keep the old address working for a while."
+  },
+  {
+    "id": "t60",
+    "layer": "endpoint",
+    "kind": "rename",
+    "path": "app/controllers/api/pricing_controller.rb",
+    "task": "The pricing feed is the one thing not under v1. Move it there."
+  },
+
+  {
+    "id": "t61",
+    "layer": "job",
+    "kind": "create",
+    "path": "app/jobs/bookings/appointment_reminder_job.rb",
+    "task": "Send a reminder email the day before each appointment. No-shows are killing us."
+  },
+  {
+    "id": "t62",
+    "layer": "job",
+    "kind": "create",
+    "path": "app/jobs/billing/expiring_card_notifier_job.rb",
+    "task": "Once a week, warn members whose card expires next month so their renewal doesn't bounce."
+  },
+  {
+    "id": "t63",
+    "layer": "job",
+    "kind": "create",
+    "path": "app/jobs/crm/stale_deal_alert_job.rb",
+    "task": "If a deal hasn't moved in 14 days, ping the owner."
+  },
+  {
+    "id": "t64",
+    "layer": "job",
+    "kind": "create",
+    "path": "app/jobs/reports/weekly_owner_digest_job.rb",
+    "task": "Studio owners want a Monday morning email with last week's bookings, revenue and new clients, so they don't have to log in to find out how they did."
+  },
+  {
+    "id": "t65",
+    "layer": "job",
+    "kind": "create",
+    "path": "app/jobs/crm/birthday_offer_job.rb",
+    "task": "Send a birthday discount to clients on the day, but only if they've agreed to marketing."
+  },
+  {
+    "id": "t66",
+    "layer": "job",
+    "kind": "extend",
+    "path": "app/jobs/billing/renew_subscriptions_job.rb",
+    "task": "When a renewal charge fails, try again after 3 days and again after 7 before we suspend the membership."
+  },
+  {
+    "id": "t67",
+    "layer": "job",
+    "kind": "extend",
+    "path": "app/jobs/bookings/no_show_marker_job.rb",
+    "task": "When we mark someone as a no-show, also charge the no-show fee if their plan has one."
+  },
+  {
+    "id": "t68",
+    "layer": "job",
+    "kind": "extend",
+    "path": "app/jobs/crm/import_contacts_job.rb",
+    "task": "After a big contact import finishes, email whoever uploaded it with how many went in and which rows were skipped and why."
+  },
+  {
+    "id": "t69",
+    "layer": "job",
+    "kind": "extend",
+    "path": "app/jobs/bookings/calendar_sync_job.rb",
+    "task": "We sync to Google Calendar already. Staff with Outlook want the same."
+  },
+  {
+    "id": "t70",
+    "layer": "job",
+    "kind": "extend",
+    "path": "app/jobs/billing/export_to_accounting_job.rb",
+    "task": "The nightly accounting export should include refunds too, not only sales."
+  },
+  {
+    "id": "t71",
+    "layer": "job",
+    "kind": "fix",
+    "path": "app/jobs/billing/overdue_invoice_reminder_job.rb",
+    "task": "Some customers got the same overdue email 11 times in one night. That can't happen again."
+  },
+  {
+    "id": "t72",
+    "layer": "job",
+    "kind": "fix",
+    "path": "app/jobs/bookings/release_unpaid_holds_job.rb",
+    "task": "Unpaid slot holds should be freed after 15 minutes instead of an hour."
+  },
+  {
+    "id": "t73",
+    "layer": "job",
+    "kind": "fix",
+    "path": "app/jobs/crm/campaign_delivery_job.rb",
+    "task": "People who unsubscribed are still receiving campaigns that were scheduled before they opted out."
+  },
+  {
+    "id": "t74",
+    "layer": "job",
+    "kind": "fix",
+    "path": "app/jobs/reports/daily_revenue_rollup_job.rb",
+    "task": "The daily revenue figure for our Sydney location is always split across two days."
+  },
+  {
+    "id": "t75",
+    "layer": "job",
+    "kind": "remove",
+    "path": "app/jobs/bookings/post_visit_followup_job.rb",
+    "task": "Stop sending the SMS survey after visits, keep just the email."
+  },
+  {
+    "id": "t76",
+    "layer": "job",
+    "kind": "remove",
+    "path": "app/jobs/billing/sync_customers_job.rb",
+    "task": "We cancelled Mailchimp, so there's no need to push billing customers over there anymore."
+  },
+  {
+    "id": "t77",
+    "layer": "job",
+    "kind": "refactor",
+    "path": "app/jobs/reports/generate_tax_report_job.rb",
+    "task": "The tax report runs out of memory for our biggest accounts. The output is right, it just needs to finish."
+  },
+  {
+    "id": "t78",
+    "layer": "job",
+    "kind": "refactor",
+    "path": "app/jobs/crm/recalculate_segments_job.rb",
+    "task": "Rebuilding segments takes six hours and overlaps with the next night's run. Speed it up, same segments as before."
+  },
+  {
+    "id": "t79",
+    "layer": "job",
+    "kind": "rename",
+    "path": "app/jobs/bookings/cleanup_job.rb",
+    "task": "\"Cleanup\" tells nobody anything. All it does is delete abandoned booking drafts, so call it that."
+  },
+  {
+    "id": "t80",
+    "layer": "job",
+    "kind": "rename",
+    "path": "app/jobs/send_receipt_job.rb",
+    "task": "Please move the receipt sending over to sit with the other billing background stuff."
+  }
+]

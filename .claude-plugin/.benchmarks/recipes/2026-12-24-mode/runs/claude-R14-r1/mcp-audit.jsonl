@@ -1,0 +1,4 @@
+{"t": 1798051632.0, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-vv2kla8a/acme", "intent": "Make parking stays of up to 15 minutes free in the fee calculation", "relativePath": "src/parking/fee.ts", "mode": "edit"}}
+{"t": 1798051636.3, "tool": "hook:review_changes", "args": {}, "rows": 1}
+{"t": 1798051638.4, "tool": "find_symbol", "args": {"project": "acme", "path": "/private/tmp/acme-vv2kla8a/acme", "collection": "recipes", "relativePath": "recipes/parking/read-tariff.md"}}
+{"t": 1798051646.4, "tool": "hook:review_changes", "args": {}, "rows": 0}

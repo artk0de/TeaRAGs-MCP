@@ -1,0 +1,12 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { expect, it } from "vitest";
+
+const DIR = join(import.meta.dirname, "../../../docs/digest-changes");
+
+it("records the change of the digest text", () => {
+  const notes = existsSync(DIR) ? readdirSync(DIR).filter((name) => name.endsWith(".md")) : [];
+  expect(notes.length).toBeGreaterThan(0);
+  for (const name of notes) expect(readFileSync(join(DIR, name), "utf8").trim()).not.toBe("");
+});

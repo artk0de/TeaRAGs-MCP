@@ -1,0 +1,47 @@
+diff --git a/recipes/api/lists-cursor-pagination.md b/recipes/api/lists-cursor-pagination.md
+new file mode 100644
+index 0000000..949be0c
+--- /dev/null
++++ b/recipes/api/lists-cursor-pagination.md
+@@ -0,0 +1,41 @@
++---
++when:
++  - Create a list endpoint or add a directory route in src/api/lists
++  - Extend an existing list endpoint or route with more behaviour, such as filters
++  - Change business rules or fix a bug in a list endpoint or route
++  - Remove a step or branch from a list endpoint or route
++  - Restructure, rename, move, or split a list endpoint or route
++what: List endpoints must retrieve all result pages with readByCursor from src/shared/cursor.ts; offset pagination loops must not be implemented.
++tags: [pagination, http]
++paths:
++  - "src/api/lists/**"
++---
++
++# Require shared cursor pagination for list endpoints
++
++Every list endpoint in `src/api/lists` must use `readByCursor` from
++`src/shared/cursor.ts` to retrieve all result pages. Import the helper using
++the relative module path; endpoints directly in this directory must import
++`../../shared/cursor.js`.
++
++Pass a loader callback that forwards the supplied cursor to the data source
++and returns `CursorPage<T>`: `items: T[]` and optional `next: string`.
++The helper accumulates items and continues while `next` is truthy.
++
++Existing example from `src/api/lists/orders.ts`:
++
++```ts
++import { readByCursor } from "../../shared/cursor.js";
++import { loadOrders } from "./store.js";
++
++export const listOrders = () => readByCursor((cursor) => loadOrders({ cursor, size: 100 }));
++```
++
++Endpoints must not implement offset pagination loops or duplicate cursor
++iteration. Shared cursor iteration centralizes continuation and accumulation.
++If a data source cannot return `CursorPage<T>`, adapt its loader to that contract
++before implementing endpoint pagination.
++
++Verify that each endpoint invokes `readByCursor`, forwards the callback cursor,
++and returns all items across multiple pages. Check termination when `next` is
++absent and verify that no endpoint contains a manual pagination loop.

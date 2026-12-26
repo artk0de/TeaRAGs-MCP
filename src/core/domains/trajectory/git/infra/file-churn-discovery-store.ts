@@ -32,10 +32,11 @@
  */
 
 import { createHash } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+import { writeFileAtomicSync } from "../../../../adapters/filesystem/atomic-file-write.js";
 import { parseNumstatChangedPath, type CommitFileNumstat } from "../../../../adapters/vcs/index.js";
 import { isDebug } from "../../../../primitives/diagnostics/index.js";
 import { mailmapStampMatches, pruneSnapshots, readMailmapFingerprint, resolveRepoIdentity } from "../history/index.js";
@@ -196,9 +197,7 @@ export class FileChurnDiscoveryStore implements FileChurnDiscoveryPersistence {
     const data = JSON.stringify(payload);
     // Oversized window → skip persistence; the run keeps its in-memory copy.
     if (Buffer.byteLength(data) > this.maxBytes) return false;
-    const tmp = `${target}.tmp`;
-    writeFileSync(tmp, data);
-    renameSync(tmp, target); // atomic replace
+    writeFileAtomicSync(target, data);
     return true;
   }
 

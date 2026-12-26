@@ -5,6 +5,7 @@
  */
 
 import { expandBraces } from "../../../adapters/qdrant/filters/glob.js";
+import type { RecipeMode, RecipePayload } from "../../../contracts/types/recipe.js";
 import { compilePathPatternMatcher } from "../../../primitives/paths/index.js";
 
 const GLOBSTAR = "**";
@@ -16,13 +17,13 @@ const FILE_EXTENSION = /.\.[^.]*$/;
 /**
  * Whether the area covers `relativePath`. A directory is covered when the area
  * holds files at or below it, so `src/core` is covered by `src/core/adapters/**`.
- * Nothing is read from disk: a path is a directory when it ends in a slash or
- * its last segment has no extension. A `!` glob carves files out.
+ * Nothing is read from disk: `namesDirectory` tells the two apart. A `!` glob
+ * carves files out.
  */
 export function recipeCoversPath(paths: readonly string[], relativePath: string): boolean {
   const path = relativePath.replace(/^(?:\.\/+)+/, "").replace(/\/+$/, "");
   const segments = path === "" || path === "." ? [] : path.split("/");
-  const isDirectory = relativePath.endsWith("/") || !FILE_EXTENSION.test(segments.at(-1) ?? "");
+  const isDirectory = namesDirectory(relativePath);
   const matches = (glob: string): boolean => compilePathPatternMatcher(glob)?.(path) ?? true;
 
   // A negated glob matches everything it does not name, so a miss is an exclusion.
@@ -30,6 +31,16 @@ export function recipeCoversPath(paths: readonly string[], relativePath: string)
   return paths
     .filter((glob) => !glob.startsWith("!"))
     .some((glob) => matches(glob) || (isDirectory && globReachesBelow(glob, segments)));
+}
+
+/** Whether a path reads as a directory by its spelling: it ends in a slash or its last segment has no extension. */
+export function namesDirectory(relativePath: string): boolean {
+  return relativePath.endsWith("/") || !FILE_EXTENSION.test(relativePath.split("/").at(-1) ?? "");
+}
+
+/** Whether the recipe governs a change of this kind; an unknown kind rules nothing out. */
+export function recipeFitsMode({ mode }: Pick<RecipePayload, "mode">, changeMode: RecipeMode | undefined): boolean {
+  return mode === undefined || changeMode === undefined || mode === changeMode;
 }
 
 /**

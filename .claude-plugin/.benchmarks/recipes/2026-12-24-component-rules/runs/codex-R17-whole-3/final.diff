@@ -1,0 +1,49 @@
+diff --git a/recipes/services/membership-business-steps.md b/recipes/services/membership-business-steps.md
+new file mode 100644
+index 0000000..8088aa9
+--- /dev/null
++++ b/recipes/services/membership-business-steps.md
+@@ -0,0 +1,43 @@
++---
++when:
++  - a new membership service is created in src/membership/services
++  - an existing membership service in src/membership/services gets more behaviour
++  - business rules of a membership service change or a bug in it is fixed
++  - a step or branch is removed from a membership service in src/membership/services
++  - a membership service is restructured inside, renamed, moved, or split
++what: "Structure membership service run as an ordered list of business steps, with one private method per step; keep field checks and implementation details inside those methods."
++tags: [service, structure]
++paths:
++  - "src/membership/services/**"
++---
++
++# Membership service business-step structure
++
++The `run` method must express the ordered business steps through calls to private methods named for the business condition or operation. Each business step must have one private method that contains its implementation details. A business condition must remain explicit at its call site in `run`.
++
++Direct lookup, absence guards, refusal returns, and result wrapping may remain in `run`, as demonstrated by `CloseMembership` in `src/membership/services/close-membership.ts`:
++
++```ts
++run(id: string, today: string): Outcome<Membership> {
++  const membership = this.store.find(id);
++  if (!membership) return refused("not_found");
++  if (this.hasEnded(membership, today)) return refused("already_closed");
++  return done(this.close(membership, today));
++}
++
++private hasEnded(membership: Membership, today: string): boolean {
++  return membership.endsOn <= today;
++}
++
++private close(membership: Membership, today: string): Membership {
++  const closed = { ...membership, endsOn: today };
++  this.store.save(closed);
++  return closed;
++}
++```
++
++Do not inline business field comparisons, record construction, mutations, or persistence details into `run`. Do not conceal multiple business steps inside a generic private method such as `process` or `execute`. Name each private method after its business meaning rather than the fields it inspects.
++
++This structure keeps business conditions visible independently of their representation in stored fields.
++
++Verify that reading `run` alone identifies each business condition and operation in execution order, and that each step delegates its details to one private method. For a new service, apply this structure when defining its initial `run` method.

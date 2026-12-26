@@ -1,0 +1,7 @@
+Created [list-cursor-pagination.md](recipes/api/list-cursor-pagination.md) for `src/api/lists/**`: use `readByCursor`; avoid offset and custom pagination loops. Includes the existing orders example.
+
+Validation passed; incremental indexing accepted it. Discoverability remains unresolved after wording changes:
+
+- PROBE account enumeration → listed: no, I would pick: this
+- PROBE missing continuation results → listed: no, I would pick: this
+- PROBE detail lookup returning 404 → listed: no, I would pick: none

@@ -10,8 +10,10 @@ _when_ and _how_ to use trajectory signals. Instead of writing long system
 prompts or manually composing rerank presets, you install the plugin and your
 agent learns the workflow.
 
-There are **9 user-invocable skills** grouped into 5 categories, plus 6 internal
-skills that other skills call on your agent's behalf.
+The `tea-rags` plugin has **12 user-invocable skills**, plus 7 internal skills
+that other skills call on your agent's behalf. Two more plugins are optional:
+[`tea-rags-recipes`](#tea-rags-recipes--project-rules) adds 3 skills and
+[`dinopowers`](#dinopowers--wrappers-over-superpowers) adds 10.
 
 ## Investigation
 
@@ -166,17 +168,9 @@ Prerequisite: area context (files, pathPattern, overlay labels) must already
 exist in the conversation. If missing, `explore` is invoked first to gather it.
 
 Before it picks a template, the skill calls
-[`find_recipe`](/usage/advanced/recipes) for the project's own rule on the task.
-
-### `/tea-rags:write-recipe`
-
-**Writes or revises one [recipe](/usage/advanced/recipes) per pass.** It finds
-the canonical helper and a proven example, drafts the frontmatter reusing the
-collection's tags, validates it with `tea-rags recipes validate`, runs
-`find_recipe` on each `when` line so that an existing recipe is revised instead
-of duplicated, places the file in the right `recipes/` directory and indexes it.
-A project without a recipes collection gets one declared through the
-`tea-rags:collections` skill.
+[`find_recipe`](/usage/advanced/recipes) for the project's own rules, once per
+folder it changes and with what it changes there. It keeps every rule whose
+`when` is true of the change.
 
 ## Review
 
@@ -370,6 +364,58 @@ added — just run the `/plugin install` line.)
 
 Restart Claude Code. Every skill is then registered automatically and your
 agent can invoke them via `/tea-rags:<skill-name>`.
+
+## `tea-rags-recipes` — project rules
+
+A separate plugin for [recipes](/usage/advanced/recipes), the short files that
+state how things are done in your project. It holds three skills and a hook.
+
+### `/tea-rags-recipes:harvest-recipes [area]`
+
+**Finds rules worth recording.** For a project with few or no recipes. The skill
+reads your written instructions, code that was fixed several times for the same
+reason, places that do by hand what a shared helper already does, and
+[lookups that found no sure rule](../advanced/recipes#lookups-without-a-sure-rule).
+A rule
+becomes a candidate only when the right way exists in the code, the wrong way
+was really written or is forbidden in writing, the neighbouring code would not
+show it, and no recipe says it yet. You get a table of at most 10 candidates
+with evidence and choose which to write.
+
+### `/tea-rags-recipes:write-recipe [rule] [area]`
+
+**Writes or revises one recipe per pass.** It finds the canonical helper and a
+proven example, drafts the frontmatter reusing the collection's tags, validates
+it with `tea-rags recipes validate`, runs `find_recipe` on each `when` line so
+that an existing recipe is revised instead of duplicated, places the file under
+the project's `recipes/` directory and indexes it. A project without a recipes
+collection gets one declared through the `tea-rags:collections` skill.
+
+### `/tea-rags-recipes:audit-recipes [topic folder or glob]`
+
+**Finds stale, duplicated and unfindable recipes.** It checks the format and the
+globs, whether the helpers a recipe names still exist and are called as its
+example shows, whether anyone follows the rule, whether `when` really says when
+the rule must be applied, and whether two recipes state one rule. Each recipe gets one line: `KEEP`, `FIX`, `MERGE` or `RETIRE`,
+with evidence. A large collection is audited in batches, and the answer names
+what was not checked.
+
+### The hook
+
+Before the first edit in a folder the agent has to look the project rules up. If
+it did not, the edit is denied once with the call to make, and the repeated edit
+passes. Projects without a recipes collection never see it. Details:
+[how the hook behaves](/usage/advanced/recipes#the-hook).
+
+### Installation
+
+```
+/plugin install tea-rags-recipes@tea-rags
+```
+
+Install `tea-rags` first. Lines for the other clients are on the
+[recipes page](/usage/advanced/recipes#installing-it). To turn the hook off,
+disable the plugin. The `find_recipe` tool works without it.
 
 ## Dinopowers — wrappers over `superpowers:*`
 

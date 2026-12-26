@@ -103,6 +103,7 @@ import {
   readPayloadRecipes,
   readPayloadSymbolIsTest,
   readPayloadSymbolSignatures,
+  RecipeMissStore,
   RecipeOps,
   registerAllTools,
   RequestScopedFileFactsReader,
@@ -124,6 +125,7 @@ import {
   StatsContractDriftMonitor,
   TracePathOps,
   TrajectoryVersionDriftMonitor,
+  unmatchedRecipePathsIn,
   WorkerPoolEnrichmentExecutor,
   WORKING_TREE_GRAPH_BUILD_TIMEOUT_MS,
   WorkingTreeChangeClock,
@@ -160,7 +162,7 @@ import type { DocSectionSplitter } from "../core/contracts/types/doc-section-spl
 import type { EmbeddingStampHealthReader } from "../core/contracts/types/embedding-stamp-health.js";
 import type { IndexRunDaemonGuard } from "../core/contracts/types/enrichment-executor.js";
 import type { LanguageFactoryDescriptor, RustCallSiteSourceConfig } from "../core/contracts/types/language.js";
-import type { CollectionDeclaration, DocDriftIgnoreLookup } from "../core/contracts/types/project-config.js";
+import type { DocDriftIgnoreLookup } from "../core/contracts/types/project-config.js";
 import type { WorkerEnrichmentDescriptor } from "../core/contracts/types/provider.js";
 import { registryEntryAddressOf } from "../core/contracts/types/registry.js";
 import type { PayloadKeyOwner } from "../core/contracts/types/trajectory.js";
@@ -176,6 +178,7 @@ import {
 } from "../mcp/resources/index.js";
 import { buildMcpAutoUpdateTrigger } from "./auto-update/mcp-hint.js";
 import { hydrateCodegraphSymbolTable } from "./codegraph-symbol-table-hydration.js";
+import { readCollectionDeclarations, readDeclaredCollections } from "./collection-declarations.js";
 import {
   applyEmbeddedDeleteTuning,
   buildAppConfig,
@@ -1038,7 +1041,7 @@ export function wireCodegraph(
     resolveActiveCollection,
     rustcDriverPresence,
     // An empty graph answer names the sub-collection whose route holds the target (bd tea-rags-mcp-bp46g.3).
-    collectionRoute: createWorkingTreeCollectionRoute(collectionRegistry, readDeclaredCollectionNames),
+    collectionRoute: createWorkingTreeCollectionRoute(collectionRegistry, readDeclaredCollections),
     ...(readImportSpecifiers ? { readImportSpecifiers } : {}),
     ...(readFileCommitCounts ? { readFileCommitCounts } : {}),
     ...(readFileMaintenanceSignals ? { readFileMaintenanceSignals } : {}),
@@ -1390,11 +1393,6 @@ interface IngestSliceDeps {
 }
 
 /**
- * The sub-collection names `root`'s collections.yml declares (bd
- * tea-rags-mcp-bp46g.7). An unreadable declaration answers undefined, so a
- * broken file never hides a collection from search.
- */
-/**
  * The docDrift.ignore scopes of a collection, read live from its project root's
  * `.tea-rags/` (config.yml globs + ignoring sub-collections). An unregistered
  * collection ignores nothing; an invalid declaration throws `ProjectConfigError`.
@@ -1404,20 +1402,6 @@ function createDocDriftIgnoreLookup(registry: Pick<CollectionRegistry, "get">): 
     const root = registry.get(collectionName)?.path;
     return root === undefined ? [] : new ProjectConfigDir(root).readDocDriftIgnoreScopes();
   };
-}
-
-function readDeclaredCollectionNames(root: string): ReadonlySet<string> | undefined {
-  const declarations = readCollectionDeclarations(root);
-  return declarations && new Set(declarations.map((declaration) => declaration.name));
-}
-
-/** `root`'s collections.yml declarations; undefined when they cannot be read. */
-function readCollectionDeclarations(root: string): readonly CollectionDeclaration[] | undefined {
-  try {
-    return new ProjectConfigDir(root).readCollections().collections;
-  } catch {
-    return undefined;
-  }
 }
 
 /**
@@ -1789,6 +1773,13 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
       ingestForMain: async (path, runOptions) => projectIngestFactory.forPath(path, runOptions),
       ingestForCollection: async (child, runOptions) => projectIngestFactory.forCollection(child, runOptions),
       identityDriftForCollection: childIdentityDrift,
+      unmatchedRecipePathsOf: async (root, collectionName) => {
+        const recipes = await readPayloadRecipes(infra.qdrant, collectionName);
+        return unmatchedRecipePathsIn(
+          root,
+          recipes.map(({ relativePath, recipe }) => ({ relativePath, paths: recipe.paths })),
+        );
+      },
     }),
     projectCollectionsStatusOps: new ProjectCollectionsStatusOps({
       registry: collectionRegistry,
@@ -1822,6 +1813,7 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
       indexExists,
       embeddings: collectionEmbeddings,
       statsCache,
+      misses: new RecipeMissStore(config.paths.snapshots),
     }),
     codegraphPool: codegraphContext?.pool,
     registeredProviderKeys: new Set(composition.registry.getRegisteredKeys()),
@@ -2046,7 +2038,7 @@ function createWorkingTreeSection(deps: WorkingTreeSectionDeps): WorkingTreeSect
     deltaReader: createWorkingTreeDeltaReader(workingTreeChangeClock ? { changeClock: workingTreeChangeClock } : {}),
     createFileFilter: workingTreeFileFilter,
     // A sub-collection's view holds only the changed files its route admits (bd a9b3).
-    collectionRoute: createWorkingTreeCollectionRoute(collectionRegistry, readDeclaredCollectionNames),
+    collectionRoute: createWorkingTreeCollectionRoute(collectionRegistry, readDeclaredCollections),
     createPathExclusionReader: createWorkingTreePathExclusionReader(config.ingestCode),
     // Only AST-chunked changed files are re-read; the rest answer from the index.
     admitsToDelta: createWorkingTreeDeltaAdmission(),
@@ -2426,6 +2418,7 @@ async function createIngestSection(deps: {
       removeIfStale: async () => new CollectionIndexingLock({ lockDir: baseDir }).removeIfStale(logicalName),
     }),
     residualVerdictFile: (logicalName) => ResidualVerdictStore.pathFor(residualVerdictRootDir, logicalName),
+    recipeMissFile: (logicalName) => RecipeMissStore.pathFor(config.paths.snapshots, logicalName),
   });
 
   const ingestSlice: IngestSliceDeps = {
@@ -2495,6 +2488,7 @@ async function createIngestSection(deps: {
     snapshotDir: config.paths.snapshots,
     readDistributions: (collectionName) =>
       new StatsCache(config.paths.snapshots).load(collectionName)?.distributions ?? null,
+    declaredCollectionsOf: readDeclaredCollections,
   });
   const worktreeProvisioner = new WorktreeProvisioner({
     registry: collectionRegistry,
@@ -2563,8 +2557,8 @@ function createExploreSection(deps: {
     collectionRegistry,
     // federated search over a project group (bd tea-rags-mcp-a9b3)
     projectGroups: collectionRegistry,
-    // `*` skips registered children collections.yml no longer declares (bd tea-rags-mcp-bp46g.7).
-    declaredCollectionsOf: readDeclaredCollectionNames,
+    // `*` skips registered children the collections config no longer declares or disables (bd tea-rags-mcp-bp46g.7, qcd28).
+    declaredCollectionsOf: readDeclaredCollections,
     statsCache,
     payloadSignals: composition.allPayloadSignalDescriptors,
     essentialKeys: essentialTrajectoryFields,
@@ -2588,7 +2582,7 @@ function createExploreSection(deps: {
     // find_symbol `contains:` — absent matcher refuses it (bd tea-rags-mcp-d0z7b.6).
     literalMatcher: new GitGrepLiteralMatcher(),
     // A contains hit belongs to the one collection whose route admits its path (bd tea-rags-mcp-vuv1h).
-    collectionRoute: createWorkingTreeCollectionRoute(collectionRegistry, readDeclaredCollectionNames),
+    collectionRoute: createWorkingTreeCollectionRoute(collectionRegistry, readDeclaredCollections),
   });
   // NamingLexiconOps (bd tea-rags-mcp-4p3sb.12) reads cg_identifiers through the
   // same pool as TracePathOps, under the same codegraphContext guard, and runs
@@ -2670,10 +2664,10 @@ function createExploreSection(deps: {
           readTreeFileText,
           // Each changed file is judged against the collection whose route
           // admits it — the overlay's and contains drill's route (bd tea-rags-mcp-bp46g.1).
-          collectionRoute: createWorkingTreeCollectionRoute(collectionRegistry, readDeclaredCollectionNames),
+          collectionRoute: createWorkingTreeCollectionRoute(collectionRegistry, readDeclaredCollections),
           // ...except a child collections.yml no longer declares: indexing
           // routes its files to main, so the review does (bd tea-rags-mcp-8q6st).
-          declaredCollectionsOf: readDeclaredCollectionNames,
+          declaredCollectionsOf: readDeclaredCollections,
           // docReferences re-extracts a changed doc with the section boundaries
           // the index stored: the production markdown chunker at the ingest
           // chunk size (bd tea-rags-mcp-kv08a).

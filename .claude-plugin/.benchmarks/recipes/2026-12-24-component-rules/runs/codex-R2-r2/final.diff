@@ -1,0 +1,46 @@
+diff --git a/src/billing/reports/invoice-table.test.ts b/src/billing/reports/invoice-table.test.ts
+new file mode 100644
+index 0000000..fed1ced
+--- /dev/null
++++ b/src/billing/reports/invoice-table.test.ts
+@@ -0,0 +1,19 @@
++import { expect, it } from 'vitest';
++import { InvoiceTable } from './invoice-table';
++
++it('returns rows as CSV with a header', () => {
++  expect(new InvoiceTable([
++    { id: '1', customer: 'Alice', total: 12.5 },
++    { id: '2', customer: 'Bob', total: 0 },
++  ]).toCsv()).toBe('id,customer,total\n1,Alice,12.5\n2,Bob,0');
++});
++
++it('returns the header for an empty table', () => {
++  expect(new InvoiceTable([]).toCsv()).toBe('id,customer,total');
++});
++
++it('escapes commas, quotes, and line breaks in fields', () => {
++  expect(new InvoiceTable([
++    { id: 'a,b', customer: 'A "name"\r\nB', total: 10 },
++  ]).toCsv()).toBe('id,customer,total\n"a,b","A ""name""\r\nB",10');
++});
+diff --git a/src/billing/reports/invoice-table.ts b/src/billing/reports/invoice-table.ts
+index 314bbea..e8165be 100644
+--- a/src/billing/reports/invoice-table.ts
++++ b/src/billing/reports/invoice-table.ts
+@@ -10,4 +10,16 @@ export class InvoiceTable {
+   totalSum(): number {
+     return this.rows.reduce((sum, row) => sum + row.total, 0);
+   }
++
++  toCsv(): string {
++    const escape = (value: string | number): string => {
++      const text = String(value);
++      return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
++    };
++
++    return [
++      'id,customer,total',
++      ...this.rows.map(row => [row.id, row.customer, row.total].map(escape).join(',')),
++    ].join('\n');
++  }
+ }

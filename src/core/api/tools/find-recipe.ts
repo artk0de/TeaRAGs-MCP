@@ -7,8 +7,8 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
-import type { App, FindRecipeRequest } from "../public/index.js";
-import { formatMcpResponse, type McpToolResult } from "./format.js";
+import type { App, FindRecipeRequest, McpAutoUpdateTrigger } from "../public/index.js";
+import { appendAutoUpdateHint, formatMcpResponse, type McpToolResult } from "./format.js";
 import type { RegisterToolFn } from "./middleware/error-handler.js";
 import { singleCollectionPathFields } from "./schemas.js";
 
@@ -18,29 +18,50 @@ const FindRecipeInputSchema = z.object({
     .union([z.string(), z.array(z.string()).min(1)])
     .optional()
     .describe("Recipes collection name or list; default every recipes collection."),
-  intent: z.string().optional().describe("What you are about to do, in task words. Required unless tag."),
+  intent: z
+    .string()
+    .optional()
+    .describe("What you will change in relativePath, not the whole task, in task words. Required unless tag."),
   tag: z.string().optional().describe("List recipes with this tag, no embedding; with intent = search within it."),
   relativePath: z
     .string()
     .optional()
-    .describe("File or directory you will change; only recipes whose area covers it answer."),
-  limit: z.number().int().min(1).optional().describe("Default 3."),
+    .describe("File or directory you will change; pass it whenever known: lists the rules covering it."),
+  mode: z
+    .enum(["create", "edit"])
+    .optional()
+    .describe("New file or existing one; default: whether relativePath exists. Rules for the other kind are withheld."),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .optional()
+    .describe("Default 3. Omit with relativePath: an explicit limit leaves the component's own rules out."),
 });
 
-export function registerFindRecipeTool(server: McpServer, deps: { app: App; register: RegisterToolFn }): void {
+export function registerFindRecipeTool(
+  server: McpServer,
+  deps: { app: App; register: RegisterToolFn; autoUpdate?: McpAutoUpdateTrigger },
+): void {
   deps.register(
     server,
     "find_recipe",
     {
       title: "Find Recipe",
       description:
-        "Project rule for the task you are about to code. match: confident = follow it (single one carries body); " +
-        "possible = judge by what, read with find_symbol(relativePath); none = no rule (reason), code as usual. " +
-        "tags = concepts to retry with.",
+        "Project rules for the change you are about to code, one call per folder. With relativePath: rules of that file, " +
+        "nearest to the intent first, then those of the component itself. `when` decides: any one of its lines true of your change = the rule is obligatory, " +
+        "even when the task does not mention its subject; a shared topic alone is not. Keep EVERY such rule, or none; " +
+        "a line that hangs on a fact neither task nor code gives → ask the user before the edit. Read the kept rules in ONE " +
+        "find_symbol(symbols: [<paths>]). match: confident = the first most likely governs, its body is included; " +
+        "possible = choose; none = no rule (reason). None kept → code as usual, no second call by tag or other words.",
       inputSchema: FindRecipeInputSchema,
       annotations: { readOnlyHint: true, idempotentHint: true },
     },
-    async (request: unknown): Promise<McpToolResult> =>
-      formatMcpResponse(await deps.app.findRecipe(request as FindRecipeRequest)),
+    async (request: unknown): Promise<McpToolResult> => {
+      const search = request as FindRecipeRequest;
+      const answer = await deps.app.findRecipe(search);
+      return appendAutoUpdateHint(formatMcpResponse(answer), deps.autoUpdate?.hintFor(search) ?? null);
+    },
   );
 }

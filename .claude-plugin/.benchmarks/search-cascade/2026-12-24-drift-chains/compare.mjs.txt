@@ -1,0 +1,8 @@
+import {readFileSync} from "node:fs";import {sourceLooks} from "../../../../plugins/tea-rags/scripts/reread-ledger.mjs";
+for(const d of ["r1","wo9v9"]){let cwd,step=0,o={tools:0,shellLooks:0,chains:0,concept:0,teaReads:0,Read:0,denies:0};
+for(const l of readFileSync(process.env.GAIN_ROOT+`/out/session-claude-${d}-tea-forward/stream.jsonl`,"utf8").split("\n")){let e;try{e=JSON.parse(l)}catch{continue}
+cwd??=e.cwd;if(e.type==="step"&&e.position>5)break;
+if(e.type==="user"&&JSON.stringify(e).includes("looks at source by text"))o.denies++;
+if(e.type==="assistant")for(const c of e.message.content)if(c.type==="tool_use"){o.tools++;if(c.name==="Read")o.Read++;if(/__(find_symbol|semantic|hybrid|find_sim|get_call|rank)/.test(c.name))o.teaReads++;
+if(c.name==="Bash"){const k=sourceLooks(c.input.command,cwd);o.concept+=k.conceptSearches;if(k.chainedReads.length)o.chains++;if(k.conceptSearches||k.chainedReads.length)o.shellLooks++}}}
+console.log(d,JSON.stringify(o))}

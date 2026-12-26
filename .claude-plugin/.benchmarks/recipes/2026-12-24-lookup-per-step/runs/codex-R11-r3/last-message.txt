@@ -1,0 +1,3 @@
+Updated [src/parking/fee.ts](src/parking/fee.ts): stays up to and including 15 minutes are free. Longer stays retain the existing pricing.
+
+No tests added. Diff checks and change review passed.

@@ -1,0 +1,19 @@
+I've checked the instructions, the fix history, the hand-made copies and the existing recipes (there are none), and I'm writing up the candidate table now.
+
+CANDIDATES 2 (scope: `src/hotel`)
+
+| # | Rule | Area | Evidence |
+| - | ---- | ---- | -------- |
+| 1 | Count nights with `nightsBetween(from, to)` from `src/shared/nights.ts`. Don't subtract `Date` values and divide by the length of a day yourself. | `src/hotel/**` | **Right:** `src/shared/nights.ts` `nightsBetween`, with 3 callers, including `stayPrice`. **Wrong:** `src/hotel/tax.ts` `cityTax` and `src/hotel/breakfast.ts` `breakfasts` still count by hand. **Fixes:** `06ade7a` and `43ba9f2` each fixed a night lost in `src/hotel/stay.ts`. |
+| 2 | Report through `noteEvent` from `src/shared/events.ts`, never the console. | `src/hotel/**` | **Right:** `src/hotel/stay.ts` `stayPrice`. **Wrong:** forbidden by `AGENTS.md`; I found no console call in `src`. |
+
+- **Rule 1** is the stronger one. It isn't in `AGENTS.md`, and two fix commits show the mistake has happened. `cityTax` and `breakfasts` may still be miscounting; I haven't run them, and a recipe wouldn't change that code.
+- **Rule 2** is already written in `AGENTS.md`. A recipe would only add that it can be looked up for the file being edited.
+
+DROPPED "Run the formatter before you commit" — a commit step, not a rule about code<br>
+DROPPED "Write clean, readable code" — general advice, with no specific right or wrong way
+
+NOT SCANNED review remarks — you didn't give any<br>
+NOT SCANNED lookups — no missed recipe lookups are recorded (`total: 0`)
+
+Which should I write? Numbers, "all" or "none".

@@ -1,0 +1,21 @@
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { expect, it } from "vitest";
+
+import { SearchHistory } from "../../../src/core/domains/explore/search-history.js";
+
+it("saves an envelope of kind, revision and payload", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "search-history-"));
+  try {
+    const file = join(dir, "recent-lookups.json");
+    await new SearchHistory(file).add({ query: "a", collection: "c", at: 1 });
+    const saved = JSON.parse(await readFile(file, "utf8")) as Record<string, unknown>;
+    expect(Object.keys(saved).sort()).toEqual(["kind", "payload", "revision"]);
+    expect(saved).toMatchObject({ kind: "recent-lookups", revision: 1 });
+    expect(JSON.stringify(saved.payload)).toContain('"query":"a"');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

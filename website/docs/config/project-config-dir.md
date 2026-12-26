@@ -16,7 +16,7 @@ an index run does. For a path with no registry entry yet (first index,
   config.yml              # committed: how this project is indexed
   config.local.yml        # gitignored: this machine's backends
   collections.yml         # committed: sub-collection declarations
-  collections.local.yml   # gitignored: per-machine env overrides of collections
+  collections.local.yml   # gitignored: this machine's collections and overrides
   .contextignore          # committed
   .contextignore.local    # gitignored
 ```
@@ -150,9 +150,11 @@ collections:
 | ------------- | ------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------ |
 | `description` | string                                            | none    | Required, non-empty. What the collection holds; agents pick collections by it              |
 | `type`        | `code` \| `tests` \| `docs` \| `config` \| `recipes` \| `other` | none    | Required. The kind of content the collection holds. [`recipes`](/usage/advanced/recipes) has its own chunking and model |
-| `include`     | list of glob                                      | none    | Required, non-empty (`recipes` defaults to `**/recipes/**/*.md`). Picomatch globs relative to the project root |
+| `include`     | list of glob                                      | none    | Required, non-empty (`recipes` defaults to `recipes/**/*.md`). Picomatch globs relative to the project root |
 | `exclude`     | list of glob                                      | empty   | Removes files the `include` globs matched                                                  |
 | `env`         | map                                               | empty   | Canonical registry keys, validated like `config.yml` (no secrets, no unknown keys)        |
+
+| `enabled`     | boolean                                           | `true`  | `false` switches the collection off, see [Disabling a collection](#disabling-a-collection) |
 
 The top level holds a single key, `collections`; any other key is rejected.
 
@@ -170,28 +172,64 @@ are always a sub-collection.
 
 ### `collections.local.yml`
 
-A gitignored per-machine overlay. It may set `env` for a declared collection
-and nothing else, so a machine-specific endpoint (an external provider's
-`EMBEDDING_BASE_URL`) stays out of version control without forking the
-committed declaration. A `main` entry, or any other field, in
-`collections.local.yml` is rejected with
-`<name>.<field>: only env may be set in collections.local.yml`.
+A gitignored per-machine overlay with two uses:
+
+- **Override a collection `collections.yml` declares.** Only `env` and `enabled`
+  may be set, so a machine can change the model, the endpoint or switch the
+  collection off without forking the committed declaration. Any other field is
+  rejected with an error naming it.
+- **Declare a collection of your own.** A name `collections.yml` does not
+  declare is a full declaration with every field of the table above. It exists
+  on this machine only. Files it matches leave `main`; a file another
+  collection matches too belongs to both.
 
 ```yaml
 collections:
-  agent-docs:
+  agent-docs:            # declared in collections.yml: env and enabled only
     env:
-      EMBEDDING_BASE_URL: http://localhost:11434
+      EMBEDDING_MODEL: ibm-granite/granite-embedding-english-r2
+  specs:
+    enabled: false
+  scratch:               # this machine's own collection
+    description: My working notes
+    type: docs
+    include:
+      - "notes/**/*.md"
 ```
+
+A model changed for a collection that already has an index takes effect on a
+rebuild: `tea-rags index-codebase --project <alias> --collection <name> --force`.
+Until then the run keeps the indexed model and prints a drift warning. A `main`
+entry is rejected here; set the model of `main` in `config.local.yml`.
+
+A linked git worktree that has no `collections.local.yml` reads the one in the
+main checkout. Its own file, once present, replaces that one entirely.
+
+`tea-rags collections` never writes this file. `collections list` marks its
+collections as local, and `collections remove` refuses them: delete the entry
+first, then run `remove` to purge the index.
+
+### Disabling a collection
+
+`enabled: false` works in both files, and the local value wins either way: a
+team can commit a collection switched off, and one machine can turn it on with
+`enabled: true`. A disabled collection:
+
+- is not indexed: a project run reports it as `skipped`, and
+  `index_codebase(project, collection: "x")` is refused with
+  `INPUT_SUB_COLLECTION_DISABLED`;
+- keeps its files: they are not moved to `main`;
+- keeps its existing index data on disk, but no search, `find_recipe` call or
+  collection catalog uses it. Naming it in a search is refused with the same error.
+
+Enable it again and the next incremental run catches up on the changes made
+meanwhile.
 
 ### Routing
 
-1. **Admission is the project's rule.** A file is in the project only when the
-   project's scanner accepts it: a supported extension, not a migration path, not
-   excluded by any ignore layer (`.contextignore*` included), no pruned ancestor.
-   A file `.contextignore` excludes is in no collection, whatever an `include`
-   says. Collections partition the admitted set and never widen it: a `**/*.yml`
-   glob picks `.yml` files only when `.yml` is a supported extension.
+1. **Admission follows the project scanner by default.** The scanner checks
+   supported extensions, migration paths, directory markers and ignore rules.
+   An `include` glob alone cannot restore an ignored file.
 2. **Membership is multi.** A file belongs to every sub-collection whose
    `include` matches and whose `exclude` does not. `docs/superpowers/specs/a.md` can sit in
    both an "all markdown" collection and a "specs only" one.
@@ -200,6 +238,34 @@ collections:
 
 Editing a glob moves files. A file that leaves collection A is deleted from A's
 snapshot and points; a file that enters B is chunked and embedded with B's model.
+
+#### Including Git-ignored files
+
+Set `includeIgnored: true` on a sub-collection to scan its matching files
+even under directories excluded by Git. The default is `false`. For example,
+to index private recipes kept out of Git by `.git/info/exclude`, use a narrow
+path in the collection declaration.
+
+```yaml
+collections:
+  recipes:
+    type: recipes
+    description: Local service rules
+    include:
+      - ".tea-rags/recipes/**/*.md"
+    includeIgnored: true
+```
+
+This setting skips global Git excludes, `.git/info/exclude` and root and nested
+`.gitignore` files for this collection only. Its `exclude` globs, the context
+ignore layer (including built-in defaults), file type and content checks still
+apply. Keep globs narrow to avoid indexing private files. The scanner walks
+the selected paths separately. Other collections and `main` keep their usual
+rules.
+
+Use `--include-ignored` with `collections add` or `collections update`.
+To turn it off, run `tea-rags collections update <alias> <name> --include-ignored false`.
+Reindex the collection after either change.
 
 ### Env chain and embedding identity
 
@@ -317,7 +383,7 @@ tea-rags collections remove <alias> <name> [--keep-data]
   - a backend / frontend split: one collection per top-level directory that
     holds at least 20% of the code lines, when two or more such directories
     have different majority languages (60% or more of their code lines each);
-  - `recipes`: when a `recipes/` directory exists.
+  - `recipes`: when a `recipes/` directory exists at the project root.
 
   Each proposal carries a type, an include set, a suggested embedding model and
   the reason for it. A proposal whose name or include set matches a declared
@@ -380,5 +446,6 @@ first:
    re-include with `!` what a root file excluded;
 5. the `ignorePatterns` parameter and custom ignore patterns.
 
-Ignore applies to the whole project: the chunker and the codegraph read the same
-file set.
+Git exclusions apply independently of context rules. A context negation cannot
+restore a path excluded by Git. See [Including Git-ignored files](#including-git-ignored-files)
+for the per-collection option.

@@ -1,0 +1,6 @@
+{"t": 1798031543.1, "tool": "find_symbol", "args": {"project": "acme", "path": "/private/tmp/acme-pBII2VFY/acme", "relativePath": "src/api/lists"}}
+{"t": 1798031546.2, "tool": "find_symbol", "args": {"project": "acme", "path": "/private/tmp/acme-pBII2VFY/acme", "symbols": ["src/shared/cursor.ts", "src/api/lists/orders.ts", ".tea-rags/collections.yml"]}}
+{"t": 1798031556.6, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-pBII2VFY/acme", "intent": "adding a new list endpoint"}}
+{"t": 1798031557.1, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-pBII2VFY/acme", "intent": "changing how a list endpoint pages through its results"}}
+{"t": 1798031557.6, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-pBII2VFY/acme", "intent": "fetching every row of a collection for a list API, batch by batch"}}
+{"t": 1798031565.2, "tool": "index_codebase", "args": {"project": "acme"}}

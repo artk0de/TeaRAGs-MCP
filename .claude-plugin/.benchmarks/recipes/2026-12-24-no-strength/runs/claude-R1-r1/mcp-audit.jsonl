@@ -1,0 +1,5 @@
+{"t": 1798057173.6, "tool": "find_symbol", "args": {"project": "acme", "path": "/private/tmp/acme-XKwOwuxg/acme", "relativePath": "src/billing/adapters/ledger-client.ts"}}
+{"t": 1798057175.6, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-XKwOwuxg/acme", "intent": "retry an outbound call to a slow service on timeout", "relativePath": "src/billing/adapters/ledger-client.ts"}}
+{"t": 1798057177.7, "tool": "find_symbol", "args": {"project": "acme", "path": "/private/tmp/acme-XKwOwuxg/acme", "symbol": "callAgain"}}
+{"t": 1798057192.8, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-XKwOwuxg/acme", "intent": "write a test for retry on timeout in the ledger client", "relativePath": "tests/billing/adapters/ledger-client.test.ts", "mode": "create"}}
+{"t": 1798057213.4, "tool": "hook:review_changes", "args": {}, "rows": 0}

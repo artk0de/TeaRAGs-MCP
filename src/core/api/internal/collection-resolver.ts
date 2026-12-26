@@ -180,6 +180,21 @@ export function resolveCollectionFamily(
 }
 
 /**
+ * {@link resolveCollectionFamily} for a request that needs one.
+ *
+ * @throws the read tools' own refusals of an address, else CollectionNotFoundError.
+ */
+export function requireCollectionFamily(
+  registry: RegistryLookup,
+  address: { project?: string; path?: string },
+): CollectionFamily {
+  const { baseIndex } = resolveWorkingTree(registry, address);
+  const family = resolveCollectionFamily(registry, address);
+  if (!family) throw new CollectionNotFoundError(baseIndex.collectionName);
+  return family;
+}
+
+/**
  * The family ONE collection name is read against. A raw Qdrant name never
  * needed a family, so an address the working-tree chain cannot settle — a
  * repository indexed under several projects, an unindexed submodule — leaves

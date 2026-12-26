@@ -58,6 +58,7 @@ interface CollectionsAddArgs {
   env?: string[];
   /** `--doc-drift-ignore`: keep the collection out of doc drift. */
   docDriftIgnore?: boolean;
+  includeIgnored?: boolean;
   json?: boolean;
 }
 interface CollectionsUpdateArgs {
@@ -70,6 +71,7 @@ interface CollectionsUpdateArgs {
   env?: string[];
   /** `--doc-drift-ignore <true|false>` — sets or clears `docDrift.ignore`. */
   docDriftIgnore?: boolean;
+  includeIgnored?: boolean;
   json?: boolean;
 }
 interface CollectionsRemoveArgs {
@@ -90,10 +92,14 @@ interface CollectionListRow {
   type: CollectionContentType;
   description: string;
   include: string[];
+  includeIgnored?: boolean;
   files?: number;
   chunks?: number;
   indexedAt?: string;
-  state: "indexed" | "declared" | "orphan";
+  /** `disabled` = switched off by `enabled: false`; its index data, if any, is kept. */
+  state: "indexed" | "declared" | "disabled" | "orphan";
+  /** Declared by collections.local.yml: this machine only. */
+  localOnly?: true;
 }
 
 /** A project addressed by alias or path: its root, the name to print, and its main entry when registered. */
@@ -149,9 +155,10 @@ export function runCollectionsList(args: CollectionsListArgs): void {
     process.stdout.write(`${c.ok(`Collections of '${address.alias}'`)} ${c.dim(`(${address.root})`)}\n`);
     for (const row of rows) {
       const counts = row.chunks !== undefined ? `${row.files ?? "?"} files, ${row.chunks} chunks` : "not indexed";
-      const paint = row.state === "orphan" ? c.warn : row.state === "declared" ? c.dim : (s: string) => s;
+      const paint = row.state === "orphan" ? c.warn : row.state === "indexed" ? (s: string) => s : c.dim;
+      const local = row.localOnly ? c.dim("  (local)") : "";
       process.stdout.write(
-        `  ${paint(row.name.padEnd(16))} ${row.state.padEnd(9)} ${row.type.padEnd(7)} ${counts}${row.include.length > 0 ? c.dim(`  ${row.include.join(" ")}`) : ""}\n`,
+        `  ${paint(row.name.padEnd(16))} ${row.state.padEnd(9)} ${row.type.padEnd(7)} ${counts}${row.include.length > 0 ? c.dim(`  ${row.include.join(" ")}`) : ""}${local}\n`,
       );
     }
     if (rows.some((row) => row.state === "orphan")) {
@@ -191,8 +198,10 @@ function listRows(registry: CollectionRegistry, address: ProjectAddress): Collec
       type: declaration.type,
       description: declaration.description,
       include: declaration.include,
+      ...(declaration.includeIgnored ? { includeIgnored: true } : {}),
       ...(child ? indexed(child) : {}),
-      state: child ? "indexed" : "declared",
+      state: declaration.enabled === false ? "disabled" : child ? "indexed" : "declared",
+      ...(declaration.localOnly ? { localOnly: true } : {}),
     });
   }
   const declared = new Set(config.collections.map((declaration) => declaration.name));
@@ -296,6 +305,7 @@ export function runCollectionsAdd(args: CollectionsAddArgs): void {
       ...(args.exclude ? { exclude: args.exclude } : {}),
       ...(Object.keys(env).length > 0 ? { env } : {}),
       ...(args.docDriftIgnore === true ? { docDriftIgnore: true } : {}),
+      ...(args.includeIgnored === true ? { includeIgnored: true } : {}),
     });
     const next = `tea-rags index-codebase --project ${address.alias} --collection ${args.name}`;
     if (args.json) {
@@ -323,6 +333,7 @@ export function runCollectionsUpdate(args: CollectionsUpdateArgs): void {
       ...(args.exclude ? { exclude: args.exclude } : {}),
       ...(args.env ? { env: parseEnvAssignments(args.env) } : {}),
       ...(args.docDriftIgnore !== undefined ? { docDriftIgnore: args.docDriftIgnore } : {}),
+      ...(args.includeIgnored !== undefined ? { includeIgnored: args.includeIgnored } : {}),
     });
     // No --collection: a scope change also moves files out of main and other collections.
     const next = `tea-rags index-codebase --project ${address.alias}`;
@@ -343,7 +354,14 @@ export async function runCollectionsRemove(args: CollectionsRemoveArgs, qdrant?:
     const { registry } = newOps();
     const address = resolveProject(registry, args.project);
     const config = new ProjectConfigDir(address.root).readCollections();
-    const isDeclared = config.collections.some((declaration) => declaration.name === args.name);
+    const declaration = config.collections.find(({ name }) => name === args.name);
+    const isDeclared = declaration !== undefined;
+    if (declaration?.localOnly) {
+      // Purging now would leave the declaration behind, and the next run would rebuild the index.
+      throw new Error(
+        `'${args.name}' is declared in collections.local.yml, which this command never edits — delete the entry there, then run it again to purge the index`,
+      );
+    }
     const child = address.parent ? registry.findChild(address.parent.collectionName, args.name) : undefined;
     if (!isDeclared && !child) {
       const names = config.collections.map((declaration) => declaration.name);
@@ -438,6 +456,10 @@ export const collectionsCommand: CommandModule = {
               string: true,
               describe: "KEY=VALUE recorded in the declaration (repeatable)",
             })
+            .option("include-ignored", {
+              type: "boolean",
+              describe: "Include Git-ignored matches, respecting .contextignore",
+            })
             .option("doc-drift-ignore", { type: "boolean", describe: "Keep this collection out of doc drift" })
             .option("json", { type: "boolean", default: false, describe: "Output as JSON" })
             .check(({ type, include }) => {
@@ -446,6 +468,7 @@ export const collectionsCommand: CommandModule = {
             }),
         (argv) => {
           runCollectionsAdd({
+            includeIgnored: argv.includeIgnored,
             project: argv.project,
             name: argv.name,
             type: argv.type,
@@ -473,6 +496,10 @@ export const collectionsCommand: CommandModule = {
               string: true,
               describe: "KEY=VALUE (replaces the env map; repeatable)",
             })
+            .option("include-ignored", {
+              type: "boolean",
+              describe: "Include Git-ignored matches, respecting .contextignore",
+            })
             .option("doc-drift-ignore", {
               type: "boolean",
               describe: "true keeps the collection out of doc drift; false removes docDrift.ignore",
@@ -480,6 +507,7 @@ export const collectionsCommand: CommandModule = {
             .option("json", { type: "boolean", default: false, describe: "Output as JSON" }),
         (argv) => {
           runCollectionsUpdate({
+            includeIgnored: argv.includeIgnored,
             project: argv.project,
             name: argv.name,
             ...(argv.description !== undefined ? { description: argv.description } : {}),

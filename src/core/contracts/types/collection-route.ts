@@ -17,6 +17,6 @@ export interface CollectionScope {
 
 export type CollectionRouteSpec =
   /** A sub-collection: files its own scope matches, minus those it yields to a sibling. */
-  | { kind: "child"; scope: CollectionScope }
+  | { kind: "child"; scope: CollectionScope; includeIgnored?: boolean }
   /** The main collection: admitted files no sub-collection scope matches. */
   | { kind: "remainder"; childScopes: CollectionScope[] };

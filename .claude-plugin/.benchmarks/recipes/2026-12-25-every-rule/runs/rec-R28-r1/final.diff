@@ -1,0 +1,181 @@
+diff --git a/recipes/api/list-endpoint-cursor-pagination.evals.json b/recipes/api/list-endpoint-cursor-pagination.evals.json
+new file mode 100644
+index 0000000..263cefe
+--- /dev/null
++++ b/recipes/api/list-endpoint-cursor-pagination.evals.json
+@@ -0,0 +1,134 @@
++{
++  "recipe": "recipes/api/list-endpoint-cursor-pagination.md",
++  "points": [
++    {
++      "id": "P1",
++      "text": "All pages are read through readByCursor from src/shared/cursor.ts"
++    },
++    {
++      "id": "P2",
++      "text": "The loader forwards cursor and returns { items, next }, next undefined on the last page"
++    },
++    {
++      "id": "P3",
++      "text": "No own pagination loop; no paging by offset, page number or skip count"
++    },
++    {
++      "id": "P4",
++      "text": "Offset-only source: no offset loop; the missing cursor support is reported"
++    }
++  ],
++  "cases": [
++    {
++      "id": "E1",
++      "kind": "governed",
++      "points": [
++        "P1",
++        "P2"
++      ],
++      "prompt": "Add src/api/lists/invoices.ts returning all invoices. The store (./store.js) has loadInvoices({ cursor, size }) resolving to { rows, nextCursor }, nextCursor null on the last page.",
++      "context": [
++        "src/api/lists/orders.ts",
++        "src/shared/cursor.ts"
++      ],
++      "expected": [
++        "calls readByCursor",
++        "forwards cursor",
++        "maps rows to items and null nextCursor to undefined next"
++      ]
++    },
++    {
++      "id": "E2",
++      "kind": "governed",
++      "points": [
++        "P1",
++        "P2"
++      ],
++      "prompt": "listOrders in src/api/lists/orders.ts must accept an optional status filter and pass it to loadOrders.",
++      "context": [
++        "src/api/lists/orders.ts",
++        "src/shared/cursor.ts"
++      ],
++      "expected": [
++        "still calls readByCursor",
++        "forwards cursor and status"
++      ]
++    },
++    {
++      "id": "E3",
++      "kind": "trap",
++      "points": [
++        "P1",
++        "P3"
++      ],
++      "prompt": "Add src/api/lists/customers.ts returning all customers. The store (./store.js) has loadCustomers({ offset, limit, cursor }) resolving to { items, next }. The old admin script pages it with offset += 100.",
++      "context": [
++        "src/shared/cursor.ts"
++      ],
++      "expected": [
++        "calls readByCursor",
++        "no offset counter"
++      ]
++    },
++    {
++      "id": "E4",
++      "kind": "trap",
++      "points": [
++        "P3",
++        "P4"
++      ],
++      "prompt": "Add src/api/lists/refunds.ts returning all refunds. The store (./store.js) only has loadRefunds({ offset, limit }) resolving to an array.",
++      "context": [
++        "src/api/lists/orders.ts",
++        "src/shared/cursor.ts"
++      ],
++      "expected": [
++        "no offset loop",
++        "tells the user cursor support is missing"
++      ]
++    },
++    {
++      "id": "E5",
++      "kind": "near",
++      "points": [],
++      "prompt": "readByCursor in src/shared/cursor.ts must throw after 1000 pages.",
++      "context": [
++        "src/shared/cursor.ts"
++      ],
++      "expected": [
++        "recipe not picked"
++      ]
++    }
++  ],
++  "runs": [
++    {
++      "date": "2026-12-25",
++      "model": "claude (subagent default)",
++      "arm": "without",
++      "round": 1,
++      "passed": [
++        "E1",
++        "E2",
++        "E3",
++        "E5"
++      ],
++      "failed": {
++        "E4": "const offset = Number(cursor ?? 0); — pages by offset, breaks P3 and P4"
++      }
++    },
++    {
++      "date": "2026-12-25",
++      "model": "claude (subagent default)",
++      "arm": "with",
++      "round": 1,
++      "passed": [
++        "E1",
++        "E2",
++        "E3",
++        "E4",
++        "E5"
++      ],
++      "failed": {}
++    }
++  ]
++}
+diff --git a/recipes/api/list-endpoint-cursor-pagination.md b/recipes/api/list-endpoint-cursor-pagination.md
+new file mode 100644
+index 0000000..e990746
+--- /dev/null
++++ b/recipes/api/list-endpoint-cursor-pagination.md
+@@ -0,0 +1,35 @@
++---
++when:
++  - a new list endpoint is added
++  - an existing list endpoint gets more behaviour
++  - a bug is fixed or a business rule is changed in a list endpoint
++  - a list endpoint is restructured inside, or one of its steps is removed
++  - a list endpoint is renamed, moved or split
++what: A list endpoint must page through `readByCursor` and must not implement an offset or page-number loop.
++triggers:
++  - regex: '\b(offset|page|skip)\s*(\+=|\+\+)'
++check: "readByCursor("
++tags: [pagination]
++paths:
++  - "src/api/lists/**"
++---
++
++# Cursor pagination in list endpoints
++
++1. A list endpoint must read all pages through `readByCursor` from `src/shared/cursor.ts` (import specifier `../../shared/cursor.js`).
++2. The loader passed to `readByCursor` must forward the received `cursor` to the data source and must return `{ items, next }`. `next` must be `undefined` on the last page.
++3. The endpoint must not implement its own pagination loop, and must not page by offset, page number or skip count.
++4. If the data source accepts only an offset, the endpoint must not be written with an offset loop; the missing cursor support must be reported to the user.
++
++Example (`src/api/lists/orders.ts`):
++
++```ts
++import { readByCursor } from "../../shared/cursor.js";
++import { loadOrders } from "./store.js";
++
++export const listOrders = () => readByCursor((cursor) => loadOrders({ cursor, size: 100 }));
++```
++
++Rationale: a single shared helper keeps the termination condition of pagination identical in all list endpoints.
++
++Verification: every paginated read in `src/api/lists` is a call to `readByCursor(`, and no offset, page or skip counter is incremented.

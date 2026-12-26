@@ -104,6 +104,27 @@ describe("rejected recipe files in agent- and user-facing reports", () => {
     expect(parsed.collections[0].rejectedRecipeFiles).toEqual(rejectedRecipeFiles);
   });
 
+  it("the index report warns of paths globs naming no file, capped alike", async () => {
+    const unmatchedRecipePaths = Array.from({ length: 22 }, (_, i) => ({
+      path: `recipes/${i}.md`,
+      glob: "src/gone/**",
+    }));
+    const answer = { ...outcome, unmatchedRecipePaths };
+    const first = 'recipes: warning recipes/0.md — paths glob "src/gone/**" matches no file';
+    const out: string[] = [];
+    new IndexRunReportPrinter({
+      out: (s) => out.push(s),
+      colors: createColorizer({ env: {}, isTTY: false }),
+      jsonRenderer: null,
+    }).printStatus({ ...indexed, collections: [answer] }, 0);
+
+    for (const text of [await toolText("index_codebase", { ...run, collections: [answer] })(), out.join("\n")]) {
+      expect(text).toContain(["recipes: completed · 5 files · 3 chunks", first].join("\n"));
+      expect(text.match(/recipes: warning/g)).toHaveLength(20);
+      expect(text).toContain("recipes: +2 more warnings");
+    }
+  });
+
   it("prints nothing when no file is rejected", async () => {
     expect(await toolText("index_codebase", { ...run, collections: [outcome] })()).not.toContain("rejected");
     expect(await toolText("get_index_status", indexed)()).not.toContain("rejected");

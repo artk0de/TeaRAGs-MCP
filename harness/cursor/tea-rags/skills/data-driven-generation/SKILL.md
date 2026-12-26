@@ -18,8 +18,9 @@ description: >-
 > resource tool, or the read fails), run
 > `tea-rags resource "<uri>" --path "$PWD"` in the terminal — same content.
 
-Don't invent — find how it's solved HERE, repeat: strategy from overlay labels
-(not thresholds), helpers via reuse gate, style from live code.
+Don't invent — find how it's solved HERE, repeat: project recipes first and
+above all else (Step 1b), then strategy from overlay labels (not thresholds),
+helpers via reuse gate, style from live code.
 
 **References: load missing instructions when their step runs.** Retained text
 already satisfies this requirement across turns and compaction; do not reopen it
@@ -123,8 +124,8 @@ Ambiguous → ask which mode (one question, genuine ambiguity only).
   explore.
 - **REUSE never skipped in any mode** — shared infra exists even when the
   feature is new.
-- **RED never skipped** except a named `test-first` exception (no-tests language
-  / config-docs only), stated in one line. Hotfix included.
+- **RED never skipped** except a named `test-first` exception (no test runner /
+  config-docs only), stated in one line. Hotfix included.
 - **VERIFY never skipped. Ever.**
 
 ## Workflow
@@ -179,19 +180,47 @@ before Step 2. Strategy named, file not loaded = Step 1 not done.
 ### Step 1b: RECIPE — all modes
 
 `find_recipe` absent from your tools → skip, print nothing. Else ONE call per
-task (hotfix included; refactor / move exempt), however many files it touches:
-`find_recipe(project, path, intent: "<the task in its own words>", relativePath: <target file or dir>)`.
-Answer for this task already here → reuse, no call.
+folder the task edits, when work on THAT folder starts — never all folders up
+front (hotfix included; refactor / move exempt). A call covers the files of its
+folder, not the folders below:
+`find_recipe(project, path, intent: "<what you change in this folder, in task words — not the whole task>", relativePath: <target file or dir>, mode: <Step 0 CREATE of a new file → "create"; EXTEND / MODIFY → "edit">)`.
+Answer for this task and folder already here → reuse, no call.
 
-| `match`     | Do                                                                                                                          |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `confident` | body = rule for Step 6. `must` → binding, beats template and strategy; `should` → follow, deviate only with a stated reason |
-| `possible`  | `what` fits this task → `find_symbol(relativePath: <recipe>)`, then as `confident`; none fits → go on                       |
-| `none`      | go on. No reworded intent, no `tag` walk, no search instead                                                                 |
+Edit denied by the recipe hook = this step for the folder it names, chosen anew;
+then repeat the edit.
 
-Several `confident` come without bodies → ONE
-`find_symbol(symbols: [<recipe paths>])`. Helper a recipe names passes the Step
-4 gate. Tool error → one line, go on.
+The answer = rules of that file: nearest to the intent first, then those of the
+component itself. YOU choose: EVERY row, by `when` alone; rank is no verdict. Is
+ANY `when` line true of this change?
+
+- **Yes** → obligatory, keep, however many you have, also when the task never
+  mentions its subject (structure, permissions). `what` is no reason to drop.
+- **No**, only topic, word or area shared → drop. None left → none, the usual
+  case.
+- **Hangs on a fact task, code and docs do not give** (who receives the file) →
+  ask the user BEFORE the edit: ONE question for all such rows, each rule and
+  its effect named. Nobody to ask (subagent) → safer variant, question in the
+  answer.
+
+No `limit`: it cuts the component's rules off. Then:
+
+- first rule, if kept: its `body` = rule for Step 6;
+- kept rules without `body` → ONE `find_symbol(symbols: [<recipe>, …])`, then
+  the same, `match: confident` too;
+- none / `match: none` → go on. No reworded intent, no `tag` walk, no search
+  instead.
+
+**A kept recipe always wins** — over strategy (custom too), template, owner
+style, lexicon, reuse candidate and neighbouring code, however proven or
+uniform. Neighbour or template breaks it → write by the recipe, take from them
+only what it leaves open, name them in the answer, do not repair them. Only the
+user's explicit word stands above. Cannot be followed, or two recipes contradict
+→ ask; never a silent deviation.
+
+Print per kept rule, before the edit,
+`RECIPE <path> — <situation in this task> — must hold: <checkable points>`, or
+`RECIPE none`; Step 7 checks the points. Helper a recipe names passes the Step 4
+gate. Tool error → one line, go on.
 
 ### Step 2: TEMPLATE — CREATE / EXTEND
 
@@ -386,6 +415,7 @@ INTRODUCED <family> <edge|symbol> — repair: <concrete operation>      (per non
 FALSE-POSITIVE <family> <edge> — counter-evidence: <quoted hunk | find_symbol absence> — issue <id | [planned; not run] filing call>   (per accepted false positive, replaces its INTRODUCED line)
 REMEDY-APPLIED <family> <edge|symbol> — preExisting, server remedy applied: <remedy operation>   (per preExisting WITH remedy — never optional)
 REPORT-ONLY <family> <edge|symbol> — preExisting, left unchanged — bead: <suggested title naming the finding>   (per preExisting, no remedy)
+RULE <recipe> — <point>: followed <file>:<line> | fixed: <edit> | open: <question>   (per point of a kept rule)
 RECIPE-TRIGGER <relativePath>:<line> <recipe> → applied: <edit> | followed: <evidence> | does not apply: <reason>   (per recipeTriggers row)
 PARTNER <path> — edited in this diff: <contract it depends on> | not touched because <checkable reason citing a symbol>   (per incompleteChange / silentCoupling partner, after find_symbol inspects it; several → ONE symbols=[…])
 PARTNER <manifest path> — version manifest: known noise per repair/silentCoupling.md (detector drops manifests; bump follows the versioning rule), no coupling edit   (per plugin.json / package.json / lockfile partner)
@@ -436,7 +466,10 @@ Checks:
    rest. Not `get_callers`, not existence sweep, not `dangerous`.
 2. N-th-way `find_similar` (`positiveCode` = generated code) — every mode.
 3. MODIFY: `tests-at-risk` scenarios + 6a pins re-run green.
-4. **GATE `review_changes` before EVERY commit** — ONE call, NO `sections`
+4. **Kept rules** — finished file against every point of every kept rule, one
+   `RULE` line each; no Step 1b answer for an edited file → run it now. Empty
+   `recipeTriggers` proves nothing: most rules have no trigger. Broken → repair.
+5. **GATE `review_changes` before EVERY commit** — ONE call, NO `sections`
    argument (omitted = every registered section, new ones too); a wrapper
    prescribing some never narrows it. Base `changes: {}` or
    `git merge-base HEAD main`. Triage, repair files, rounds, partial: the

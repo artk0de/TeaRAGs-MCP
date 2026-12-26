@@ -1,0 +1,5 @@
+{"t": 1798208825.1, "tool": "find_symbol", "args": {"project": "acme", "path": "/tmp/acme/acme", "relativePath": "src/membership"}}
+{"t": 1798208827.9, "tool": "find_recipe", "args": {"project": "acme", "path": "/tmp/acme/acme", "intent": "new service that pauses a membership for some days, failing when missing or already paused", "relativePath": "src/membership/services/pause-membership.ts"}}
+{"t": 1798208831.1, "tool": "find_symbol", "args": {"project": "acme", "path": "/tmp/acme/acme", "symbols": ["recipes/membership/count-days.md", "recipes/services/service-steps.md", "recipes/services/service-shape.md", "recipes/services/service-name.md"]}}
+{"t": 1798208837.3, "tool": "find_symbol", "args": {"project": "acme", "path": "/tmp/acme/acme", "symbols": ["src/shared/days.ts", "src/shared/outcome.ts"]}}
+{"t": 1798208853.7, "tool": "hook:review_changes", "args": {}, "rows": 0}

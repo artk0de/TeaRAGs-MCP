@@ -1,0 +1,48 @@
+diff --git a/recipes/api/list-cursor-pagination.md b/recipes/api/list-cursor-pagination.md
+new file mode 100644
+index 0000000..f92d0c9
+--- /dev/null
++++ b/recipes/api/list-cursor-pagination.md
+@@ -0,0 +1,42 @@
++---
++when:
++  - A list endpoint is created to expose a collection of records through an API.
++  - An existing list endpoint gets more behaviour, such as filtering or sorting records.
++  - A list endpoint's business rules change or a defect in its returned records is fixed.
++  - A step or branch is removed from a list endpoint that returns a collection of records.
++  - A list endpoint is restructured, renamed, moved, or split into separate API handlers.
++what: Page every list endpoint through the shared readByCursor helper; never write an offset loop or a separate pagination loop.
++tags: [pagination, http]
++paths:
++  - "src/api/lists/**"
++---
++
++# Use shared cursor pagination for list endpoints
++
++Every endpoint in `src/api/lists` must use `readByCursor` from
++`src/shared/cursor.ts` to collect paginated results.
++
++Pass an async page loader accepting the cursor to `readByCursor`. Forward that
++cursor to the data source and return a `CursorPage<T>`: `items: T[]` and an
++optional `next: string`. The helper starts with an undefined cursor, appends each
++page's items, and stops when `next` is falsy.
++
++Follow `src/api/lists/orders.ts` (its existing page size is shown here):
++
++```ts
++import { readByCursor } from '../../shared/cursor.js';
++import { loadOrders } from './store.js';
++
++export const listOrders = () => readByCursor((cursor) => loadOrders({ cursor, size: 100 }));
++```
++
++Do not implement offset/page-number loops, advance offsets manually, duplicate
++the cursor loop, or stop after the first page. Keep traversal in the shared
++helper so every list endpoint follows the same continuation contract.
++
++If a data source cannot supply cursor pages, resolve that contract before
++implementing the endpoint; do not fall back to an offset loop.
++
++Verify that the endpoint calls `readByCursor`, forwards its cursor, and returns
++all items across multiple pages, including an empty result and a final page
++without `next`.

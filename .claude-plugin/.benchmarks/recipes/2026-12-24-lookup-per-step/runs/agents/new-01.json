@@ -1,0 +1,47 @@
+{
+  "arm": "new",
+  "task": 1,
+  "rc": 0,
+  "wall": 17.5,
+  "calls": [
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "looking up a project by its folder returns its docs-only sub-collection instead of the project itself",
+      "relativePath": "src/core/api/internal/ops/worktree-ops.ts"
+    },
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "new SQL migration file never gets executed on a fresh database, table is missing",
+      "relativePath": "src/core/domains/maintenance/migration/database/runner.ts"
+    },
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "work out whether an earlier backfill reached every stored entry or some still lack the new field",
+      "relativePath": "src/core/domains/maintenance/migration/schema_migrations"
+    }
+  ],
+  "answerChars": 11073,
+  "rows": [
+    {
+      "path": "src/core/domains/maintenance/migration/database/runner.ts",
+      "expected": "add-graph-table-migration",
+      "chosen": "recipes/maintenance/migration/database/add-graph-table-migration.md",
+      "listed": true,
+      "right": true
+    },
+    {
+      "path": "src/core/api/internal/ops/worktree-ops.ts",
+      "expected": "skip-sub-collection-entries",
+      "chosen": "recipes/collections/skip-sub-collection-entries.md",
+      "listed": true,
+      "right": true
+    },
+    {
+      "path": "src/core/domains/maintenance/migration/schema_migrations",
+      "expected": "find-points-missing-a-key",
+      "chosen": "recipes/adapters/qdrant/find-points-missing-a-key.md",
+      "listed": true,
+      "right": true
+    }
+  ]
+}

@@ -17,6 +17,10 @@ import {
   PLUGIN_SRC,
   readManifest,
   readSkills,
+  RECIPE_CHECK_TIMEOUT,
+  recipeHookCommand,
+  RECIPES_NAME,
+  RECIPES_SRC,
   selectSkills,
   SETUP_NAME,
   SETUP_SRC,
@@ -26,7 +30,7 @@ import {
   writePackage,
   writeRootFile,
 } from "./harness/package.js";
-import { renderSetupPackage } from "./harness/setup.js";
+import { recipeSkillMentions, renderSkillPackage, type SkillPackageDialect } from "./harness/skill-package.js";
 import {
   extractInjectionBlock,
   parseFrontmatter,
@@ -311,22 +315,41 @@ function renderCursorDinopowers(root: string, teaRagsSkills: ReadonlySet<string>
   return files;
 }
 
-/** `tea-rags-setup/**`: the install and tune skills as `/<s>`, helper scripts verbatim, no hooks or MCP. */
-function renderCursorSetup(root: string, teaRagsSkills: ReadonlySet<string>): Map<string, string> {
-  const manifest = readManifest(join(root, SETUP_SRC));
-  const files = renderSetupPackage(root, { skill: toCursorSkill, text: cursorText }, teaRagsSkills);
-  files.set(
-    `${SETUP_NAME}/.cursor-plugin/plugin.json`,
-    json({
-      name: SETUP_NAME,
-      version: manifest.version,
-      description: manifest.description,
-      ...(manifest.author ? { author: manifest.author } : {}),
-      ...(manifest.keywords ? { keywords: manifest.keywords } : {}),
-      logo: "icon.png",
+/** `tea-rags-setup/**`, `tea-rags-recipes/**`: skills as `/<s>`, scripts verbatim, no MCP; recipes adds its hooks. */
+function renderCursorSkillPackages(root: string, teaRagsSkills: ReadonlySet<string>): Map<string, string> {
+  const dialect: SkillPackageDialect = { skill: toCursorSkill, text: cursorText };
+  const render = (name: string, hooks?: Record<string, unknown>): Map<string, string> =>
+    renderSkillPackage(
+      root,
+      name,
+      {
+        dialect,
+        manifestPath: ".cursor-plugin/plugin.json",
+        manifest: ({ version, description, author, keywords }) => ({
+          name,
+          version,
+          description,
+          ...(author ? { author } : {}),
+          ...(keywords ? { keywords } : {}),
+          logo: "icon.png",
+        }),
+        hooks,
+      },
+      teaRagsSkills,
+    );
+  const command = recipeHookCommand("recipe-gate", PLUGIN_ROOT_VAR, "cursor");
+  const checkCommand = recipeHookCommand("recipe-check", PLUGIN_ROOT_VAR, "cursor");
+  return new Map([
+    ...render(SETUP_NAME),
+    ...render(RECIPES_NAME, {
+      version: 1,
+      hooks: {
+        preToolUse: [{ matcher: "Write", command, timeout: 5 }],
+        afterMCPExecution: [{ command, timeout: 5 }],
+        stop: [{ command: checkCommand, timeout: RECIPE_CHECK_TIMEOUT }],
+      },
     }),
-  );
-  return files;
+  ]);
 }
 
 function readme(version: string, skills: string[], hasCore: boolean): string {
@@ -346,7 +369,7 @@ Try an edit locally with \`npm run gen:plugins\`; the release regenerates this p
 
 - \`tea-rags/.cursor-plugin/plugin.json\` — manifest; components come from the default folders.
 - \`tea-rags/icon.png\` — plugin logo (manifest \`logo\`; relative path per the plugin reference).
-  The same three icons ship as \`assets/icons/<plugin>.png\` in the repository.
+  The same icons ship as \`assets/icons/<plugin>.png\` in the repository.
 - \`tea-rags/mcp.json\` — stdio server \`tea-rags server\` (explicit \`type\`, required for plugins).
 - \`tea-rags/hooks/hooks.json\` — \`sessionStart\` → \`bash "\${CURSOR_PLUGIN_ROOT}/scripts/session-start.sh"\`, which
   prints \`{ "additional_context": "<tea-rags prime output>" }\` (capped at Cursor's ${HOOK_CONTEXT_MAX_CHARS} chars) for
@@ -359,9 +382,9 @@ Try an edit locally with \`npm run gen:plugins\`; the release regenerates this p
   verbatim). No \`preCompact\` hook: observational only. No read deny: core routes config, DSL, migrations and specs to
   the Read tool (bd tea-rags-mcp-nxg76).
   Shared with Claude and Codex, shipped verbatim (\`--harness cursor\`): \`preToolUse\` (\`Shell|Grep\`) →
-  \`scripts/search-drift.sh\` — \`permission: "deny"\` once after 3 concept-shaped text searches (an alternation) with no
-  tea-rags call (one deny per 120 s; literal searches and config / spec / migration paths are neutral; reads are never
-  denied), reset by \`afterMCPExecution\` from server \`tea-rags\`; \`preToolUse\` (\`Shell|Read\`) +
+  \`scripts/search-drift.sh\` — \`permission: "deny"\` once after 3 looks at source by text search (an alternation, or a
+  source read chained with a search; each part of a chain judged by itself) with no tea-rags call (one deny per 120 s;
+  literal searches and config / spec / migration paths are neutral; reads alone are never denied), reset by \`afterMCPExecution\` from server \`tea-rags\`; \`preToolUse\` (\`Shell|Read\`) +
   \`postToolUse\` + \`afterMCPExecution\` + \`beforeSubmitPrompt\` → \`node scripts/reread-ledger.mjs\` — read steering:
   a raw read of indexed source gets one \`find_symbol(relativePath:)\` nudge per file per turn, a re-read of lines
   already returned (shell reads, tea-rags bodies) one note, both as \`additional_context\` on \`{"permission":"allow"}\`
@@ -379,6 +402,11 @@ Try an edit locally with \`npm run gen:plugins\`; the release regenerates this p
 - \`tea-rags-setup/\` — the \`/install\` and \`/tune\` skills plus the Node helpers they run (\`scripts/*.mjs\`); no hooks,
   no MCP server.
   superpowers is not bundled — install it per https://github.com/obra/superpowers; a wrapper without it stops and asks.
+- \`tea-rags-recipes/\` — skills that write, collect and audit recipes (project rules for writing code, found through
+  \`find_recipe\`), plus \`hooks/hooks.json\`: \`preToolUse\` (\`Write\`) → \`node scripts/recipe-gate.mjs --harness cursor\` —
+  \`permission: "deny"\` once per folder when the agent edits it without a \`find_recipe\` call; the repeated edit passes;
+  \`afterMCPExecution\` records the call and a \`review_changes\`; \`stop\` → \`scripts/recipe-check.mjs\`: rows of the section
+  \`recipeTriggers\` on the agent's own edits come back once as \`followup_message\`. Silent without a \`type: recipes\` collection. No MCP server.
 - \`tea-rags/repair/\`, \`tea-rags/references/\` — plugin files the skills link to. \`rules/references/\` moves to
   \`references/\` (links rewritten) so \`rules/\` holds rule files only.
 ${core}
@@ -565,7 +593,7 @@ export async function renderCursorHarness(root: string): Promise<Map<string, str
   const corePath = join(pluginRoot, "rules/core.md");
   const hasCore = existsSync(corePath);
   const selected = selectSkills(readSkills(pluginRoot));
-  const skillNames = new Set(selected.map(({ skill }) => skill.name));
+  const skillNames = new Set([...selected.map(({ skill }) => skill.name), ...recipeSkillMentions(root)]);
 
   const files = new Map<string, string>();
   for (const { skill, callers } of selected) {
@@ -674,7 +702,7 @@ export async function renderCursorHarness(root: string): Promise<Map<string, str
   files.set("MANUAL-TEST.md", MANUAL_TEST);
   files.set("LIVE-TEST.md", LIVE_TEST);
   for (const [path, content] of renderCursorDinopowers(root, skillNames)) files.set(path, content);
-  for (const [path, content] of renderCursorSetup(root, skillNames)) files.set(path, content);
+  for (const [path, content] of renderCursorSkillPackages(root, skillNames)) files.set(path, content);
 
   return formatPackage(root, CURSOR_HARNESS_DIR, files);
 }
@@ -709,6 +737,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const count = await writeCursorHarness(root);
   console.log(
-    `✓ ${CURSOR_HARNESS_DIR}: ${count} files regenerated from ${PLUGIN_SRC}, ${DINOPOWERS_SRC}, ${SETUP_SRC}.`,
+    `✓ ${CURSOR_HARNESS_DIR}: ${count} files regenerated from ${PLUGIN_SRC}, ${DINOPOWERS_SRC}, ${SETUP_SRC}, ${RECIPES_SRC}.`,
   );
 }

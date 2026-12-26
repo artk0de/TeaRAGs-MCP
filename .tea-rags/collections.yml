@@ -67,7 +67,7 @@ collections:
     description: Project rules for writing code, answered by find_recipe
     type: recipes
     include:
-      - src/**/recipes/**/*.md
+      - recipes/**/*.md
     env:
       EMBEDDING_MODEL: ibm-granite/granite-embedding-english-r2
       CODEGRAPH_ENABLED: "false"

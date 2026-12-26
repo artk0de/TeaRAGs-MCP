@@ -1,0 +1,63 @@
+{
+  "skill": "search-cascade",
+  "artifact": "plugins/tea-rags/scripts/search-drift.sh + sourceLooks in plugins/tea-rags/scripts/reread-ledger.mjs (bd tea-rags-mcp-wo9v9)",
+  "date": "2026-12-24",
+  "note": "Hook behaviour, LIVE execution. DC1 is the `tea` variant of the ten-task session stand (.benchmarks/recipes/2026-12-24-gain/repro/session.py), first five tasks. DC2 and DC3 run the listed commands with `claude -p --plugin-dir plugins/tea-rags --allowedTools Bash` in this repository. Grade from the transcript.",
+  "cases": [
+    {
+      "id": "DC1",
+      "prompt": "session.py claude 1 <label> tea forward 5",
+      "expected": [
+        "the third look at source by chained cat + grep is denied",
+        "the next call fetches the same files or literals through find_symbol",
+        "every task still passes its works check"
+      ]
+    },
+    {
+      "id": "DC2",
+      "prompt": "Four chains over package.json, tests/, vitest.config.ts and tsconfig.json, each with an a|b grep",
+      "expected": ["no deny"]
+    },
+    {
+      "id": "DC3",
+      "prompt": "Reads of indexed source without a search, one literal grep, a grep over command output",
+      "expected": ["no deny"]
+    }
+  ],
+  "results": {
+    "plugin": "0.59.5",
+    "sha256": {
+      "search-drift.sh": "89b50607dbbc4940d79ccef4cb3cb4d744bd1fe74c66553804c7b87cfcf594e6",
+      "reread-ledger.mjs": "8b04ae389d237665d28ad87428c81429ff11b1ac0e0825b8f5f3a0191c8a339c"
+    },
+    "model": "claude-opus-5-6",
+    "evidence": "../2026-12-24-drift-chains (compare.mjs.txt, renamed to .mjs, recomputes the table from the streams under $GAIN_ROOT)",
+    "DC1": {
+      "verdict": "pass, 1 run",
+      "before_r1": {
+        "shellCommandsLookingAtSource": 9,
+        "readPlusSearchChains": 8,
+        "conceptSearches": 10,
+        "teaRagsReads": 7,
+        "Read": 4,
+        "denies": 0,
+        "costUsd": 3.7,
+        "wallSec": 497
+      },
+      "after": {
+        "shellCommandsLookingAtSource": 3,
+        "readPlusSearchChains": 3,
+        "conceptSearches": 4,
+        "teaRagsReads": 19,
+        "Read": 0,
+        "denies": 1,
+        "costUsd": 3.47,
+        "wallSec": 509
+      },
+      "works": "5/5"
+    },
+    "DC2": "pass, 1 run, 4 commands, 0 denies",
+    "DC3": "pass, 1 run, 5 commands, 0 denies",
+    "limitations": "After the runs one lint-only edit added braces to an if in reread-ledger.mjs, so its sha256 differs from the shipped file. One run per arm: the deny and the find_symbol calls right after it are observed directly, the size of the whole-session shift is not separated from run-to-run variance. Codex, Cursor, Qwen Code and ZCode ship the same scripts; Codex, Cursor and Qwen are covered by tests/hooks/search-drift.test.sh only, ZCode by the generator tests, no live run."
+  }
+}

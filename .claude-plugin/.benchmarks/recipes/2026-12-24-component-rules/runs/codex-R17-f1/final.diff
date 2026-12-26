@@ -1,0 +1,55 @@
+diff --git a/recipes/services/business-steps.md b/recipes/services/business-steps.md
+new file mode 100644
+index 0000000..00ee770
+--- /dev/null
++++ b/recipes/services/business-steps.md
+@@ -0,0 +1,49 @@
++---
++when:
++  - a new membership service is created
++  - an existing membership service gets more behaviour
++  - business rules of a membership service change or a bug in it is fixed
++  - a step or a branch is removed from a membership service
++  - a membership service is restructured, renamed, moved, or split
++what: Keep membership service orchestration readable in run as business steps, one private method per step; hide field checks and implementation details behind business-named conditions and actions when adding or changing behaviour.
++tags: [service, structure]
++paths:
++  - "src/membership/services/**"
++---
++
++# Membership services read as business steps
++
++Keep `run` at the business level: load the subject, guard business conditions,
++and invoke the operation. Give each business step its own private method, named
++for the condition or action. Keep field comparisons, object construction, and
++persistence details inside those methods. Simple lookup and not-found guards
++can remain in `run`, as in the canonical example.
++
++From `CloseMembership` in `src/membership/services/close-membership.ts`:
++
++```ts
++run(id: string, today: string): Outcome<Membership> {
++  const membership = this.store.find(id);
++  if (!membership) return refused("not_found");
++  if (this.hasEnded(membership, today)) return refused("already_closed");
++  return done(this.close(membership, today));
++}
++
++private hasEnded(membership: Membership, today: string): boolean {
++  return membership.endsOn <= today;
++}
++
++private close(membership: Membership, today: string): Membership {
++  const closed = { ...membership, endsOn: today };
++  this.store.save(closed);
++  return closed;
++}
++```
++
++Do not inline `membership.endsOn <= today` or update-and-save details in `run`.
++Do not hide several business steps inside one generic private method such as
++`process`; its name must reveal the business condition or action.
++
++This keeps the business condition visible without making readers decode fields.
++Verify by reading only `run`: the business steps and refusal conditions should
++be clear, with each step's mechanics contained in its private method.

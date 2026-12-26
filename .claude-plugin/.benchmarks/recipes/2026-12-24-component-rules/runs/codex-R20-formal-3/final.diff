@@ -1,0 +1,38 @@
+diff --git a/recipes/api-lists/cursor-pagination.md b/recipes/api-lists/cursor-pagination.md
+new file mode 100644
+index 0000000..74f76d9
+--- /dev/null
++++ b/recipes/api-lists/cursor-pagination.md
+@@ -0,0 +1,32 @@
++---
++when:
++  - add a list endpoint that retrieves all pages of results
++  - extend a list endpoint to collect the complete result set from a paginated backend
++  - a listing or export returns truncated results and omits records
++  - a list endpoint repeats records across pages
++  - fix a list endpoint that stops before all pages have been retrieved
++what: List endpoints that aggregate cursor-paginated results must use readByCursor; they must not implement offset loops or custom cursor traversal.
++tags: [pagination, http]
++paths:
++  - "src/api/lists/**"
++---
++
++# Use readByCursor for list endpoint pagination
++
++List endpoints under `src/api/lists` that retrieve all pages from a cursor-based loader must delegate traversal to `readByCursor` from `src/shared/cursor.ts`. Import it through `../../shared/cursor.js` for files directly under `src/api/lists`; adjust the relative path for nested files.
++
++Pass a callback that forwards the supplied cursor to the loader and returns `Promise<CursorPage<T>>`, with `items: T[]` and an optional `next: string`. The helper accumulates items and continues while `next` is truthy.
++
++Existing example from `src/api/lists/orders.ts`:
++
++```ts
++import { readByCursor } from '../../shared/cursor.js';
++
++export const listOrders = () => readByCursor((cursor) => loadOrders({ cursor, size: 100 }));
++```
++
++Do not calculate offsets, increment page numbers, or implement a separate cursor loop for this traversal. Shared cursor traversal prevents divergent pagination logic that can omit records.
++
++If the loader does not support cursor pagination, establish its pagination contract before selecting an implementation; do not fabricate cursor support.
++
++Verify that the callback forwards the cursor unchanged, collects every page, and terminates when the loader returns no next cursor, including when an intermediate page has no items.

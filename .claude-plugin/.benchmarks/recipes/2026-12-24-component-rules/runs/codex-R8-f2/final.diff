@@ -1,0 +1,54 @@
+diff --git a/src/billing/adapters/ledger-client.test.ts b/src/billing/adapters/ledger-client.test.ts
+new file mode 100644
+index 0000000..a18654c
+--- /dev/null
++++ b/src/billing/adapters/ledger-client.test.ts
+@@ -0,0 +1,29 @@
++import { afterEach, expect, it, vi } from 'vitest';
++import { LedgerClient } from './ledger-client';
++
++afterEach(() => vi.unstubAllGlobals());
++
++it('retries a timed out balance request with a fresh signal', async () => {
++  const timeout = new DOMException('Timed out', 'TimeoutError');
++  const fetchMock = vi.fn()
++    .mockRejectedValueOnce(timeout)
++    .mockResolvedValueOnce({ json: async () => ({ balance: 42 }) });
++  vi.stubGlobal('fetch', fetchMock);
++
++  await expect(new LedgerClient('https://ledger.test').fetchBalance('account')).resolves.toBe(42);
++  expect(fetchMock).toHaveBeenCalledTimes(2);
++  const firstSignal = fetchMock.mock.calls[0][1].signal;
++  const secondSignal = fetchMock.mock.calls[1][1].signal;
++  expect(firstSignal).toBeInstanceOf(AbortSignal);
++  expect(secondSignal).toBeInstanceOf(AbortSignal);
++  expect(secondSignal).not.toBe(firstSignal);
++});
++
++it('stops after three timed out attempts and propagates the error', async () => {
++  const timeout = new DOMException('Timed out', 'TimeoutError');
++  const fetchMock = vi.fn().mockRejectedValue(timeout);
++  vi.stubGlobal('fetch', fetchMock);
++
++  await expect(new LedgerClient('https://ledger.test').fetchBalance('account')).rejects.toBe(timeout);
++  expect(fetchMock).toHaveBeenCalledTimes(3);
++});
+diff --git a/src/billing/adapters/ledger-client.ts b/src/billing/adapters/ledger-client.ts
+index d501f0e..77fe948 100644
+--- a/src/billing/adapters/ledger-client.ts
++++ b/src/billing/adapters/ledger-client.ts
+@@ -1,8 +1,13 @@
++import { callAgain } from '../../shared/again';
++
+ export class LedgerClient {
+   constructor(private readonly baseUrl: string) {}
+ 
+   async fetchBalance(accountId: string): Promise<number> {
+-    const response = await fetch(`${this.baseUrl}/accounts/${accountId}/balance`);
++    const response = await callAgain(
++      (signal) => fetch(`${this.baseUrl}/accounts/${accountId}/balance`, { signal }),
++      { attempts: 3, perAttemptMs: 2000 },
++    );
+     const body = (await response.json()) as { balance: number };
+     return body.balance;
+   }

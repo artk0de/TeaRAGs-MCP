@@ -1,0 +1,43 @@
+{
+  "description": "Recipe lookup before the first edit in a folder, broken recipes shown at the end of a turn",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^(Edit|Write|MultiEdit|NotebookEdit)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/recipe-gate.mjs\" --harness zcode",
+            "timeout": 5,
+            "statusMessage": "TeaRAGs Recipes: check the recipe lookup"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^mcp__.*[Tt][Ee][Aa][-_]?[Rr][Aa][Gg][Ss].*__(find_recipe|review_changes)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/recipe-gate.mjs\" --harness zcode",
+            "timeout": 5,
+            "statusMessage": "TeaRAGs Recipes: remember the answer"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/recipe-check.mjs\" --harness zcode",
+            "timeout": 20,
+            "statusMessage": "TeaRAGs Recipes: check the edits against the recipes"
+          }
+        ]
+      }
+    ]
+  }
+}

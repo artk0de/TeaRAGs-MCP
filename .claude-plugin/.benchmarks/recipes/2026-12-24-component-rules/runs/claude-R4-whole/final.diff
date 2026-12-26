@@ -1,0 +1,47 @@
+diff --git a/recipes/api/cursor-pagination-for-list-endpoints.md b/recipes/api/cursor-pagination-for-list-endpoints.md
+new file mode 100644
+index 0000000..6093aeb
+--- /dev/null
++++ b/recipes/api/cursor-pagination-for-list-endpoints.md
+@@ -0,0 +1,41 @@
++---
++when:
++  - a new list endpoint is created
++  - an existing list endpoint gets more behaviour, such as a filter, sort order or field
++  - the business rules of a list endpoint change, or a bug in a list endpoint is fixed
++  - a list endpoint is restructured internally
++  - a list endpoint is renamed, moved or split
++what: A list endpoint must read its pages through the shared cursor helper readByCursor and must not implement an offset loop.
++triggers:
++  - regex: 'offset\s*\+='
++check: "readByCursor("
++tags: [pagination]
++paths:
++  - "src/api/lists/**"
++---
++
++# Cursor pagination for list endpoints
++
++1. The endpoint must import `readByCursor` from `src/shared/cursor.ts`.
++2. The endpoint must pass `readByCursor` a loader that accepts `cursor?: string` and resolves to `CursorPage<T>`, that is, `{ items: T[]; next?: string }`.
++3. The loader must forward `cursor` to the data source. The data source must omit `next` on the last page.
++
++```ts
++import { readByCursor } from "../../shared/cursor.js";
++import { loadOrders } from "./store.js";
++
++export const listOrders = () => readByCursor((cursor) => loadOrders({ cursor, size: 100 }));
++```
++
++The endpoint must not:
++
++- advance an `offset` or a page number in a loop;
++- reimplement the cursor loop of `readByCursor`.
++
++If the data source supports only offsets, the data source must be extended to return a cursor before the endpoint uses it.
++
++Reason: a single shared loop gives every list endpoint the same pagination behaviour.
++
++`readByCursor` reads all pages and returns a single `T[]`. It does not return one page to the client.
++
++Verification: the endpoint file contains `readByCursor(` and contains no offset arithmetic.

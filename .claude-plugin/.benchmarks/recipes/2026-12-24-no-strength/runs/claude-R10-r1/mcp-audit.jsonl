@@ -1,0 +1,6 @@
+{"t": 1798057181.4, "tool": "find_symbol", "args": {"project": "acme", "path": "/private/tmp/acme-0AzkinCe/acme", "symbols": ["toGrams", "sendPickupFax", "mailQueue"]}}
+{"t": 1798057184.1, "tool": "hybrid_search", "args": {"project": "acme", "path": "/private/tmp/acme-0AzkinCe/acme", "query": "sendPickupFax send a pickup list to a carrier", "metaOnly": true, "limit": 5}}
+{"t": 1798057184.7, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-0AzkinCe/acme", "intent": "add a price that depends on how heavy a parcel is"}}
+{"t": 1798057185.3, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-0AzkinCe/acme", "intent": "a parcel at the edge of a price step gets the wrong price"}}
+{"t": 1798057186.0, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-0AzkinCe/acme", "intent": "tell a carrier that a pickup is waiting"}}
+{"t": 1798057186.5, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-0AzkinCe/acme", "intent": "a carrier says it never got the pickup list"}}

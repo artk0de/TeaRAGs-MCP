@@ -39,7 +39,7 @@ freshness check (registry read + `.git/HEAD` read):
 | Trigger | When |
 | --- | --- |
 | `tea-rags prime` | SessionStart — digest shows the verdict, spawn is fire-and-forget |
-| MCP search tools | after serving the query (in-memory debounce ~120 s per collection) |
+| MCP search tools and `find_recipe` | after serving the query (in-memory debounce ~120 s per project) |
 
 When the check says **eligible** (`HEAD == targetBranch`, no rebase/merge in
 progress, no recent run), an **ephemeral detached updater process** is
@@ -49,9 +49,16 @@ indexing marker (another run holding it → exit `lock-held`), performs an
 incremental Merkle-delta reindex, waits for enrichments, records the outcome
 into the registry, and exits.
 
-The triggering query is **never blocked**: it serves from the current index;
-the next query sees the fresh one. Search responses show a one-line hint
-(`index updating in background`) while the updater works.
+The triggering query returns the current index and a one-line hint
+(`index updating in background`). Subsequent queries see the changes once
+the updater finishes.
+
+A request for a named collection uses the project's branch and debounce
+settings. The updater scans main and all enabled children. A child with
+`includeIgnored: true` also scans Git-ignored files matching its own scope,
+subject to `.contextignore`. The run counts changes across collections,
+including additions, edits and deletions confined to an ignored directory.
+A failed child marks the run as failed.
 
 ## Verdicts
 

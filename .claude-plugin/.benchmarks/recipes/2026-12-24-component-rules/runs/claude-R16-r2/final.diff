@@ -1,0 +1,42 @@
+diff --git a/src/membership/services/pause-membership.ts b/src/membership/services/pause-membership.ts
+new file mode 100644
+index 0000000..973207d
+--- /dev/null
++++ b/src/membership/services/pause-membership.ts
+@@ -0,0 +1,36 @@
++import { addDays, daysBetween } from "../../shared/days.js";
++import { done, refused, type Outcome } from "../../shared/outcome.js";
++import type { Membership, MembershipStore } from "../membership.js";
++
++const MAX_PAUSE_DAYS = 60;
++
++export class PauseMembership {
++  constructor(private readonly store: MembershipStore) {}
++
++  run(id: string, days: number, today: string): Outcome<Membership> {
++    const membership = this.load(id);
++    if (!membership) return refused("not_found");
++    if (this.isPaused(membership, today)) return refused("already_paused");
++    if (!this.isAllowedLength(days)) return refused("invalid_days");
++    return done(this.pause(membership, days, today));
++  }
++
++  private load(id: string): Membership | undefined {
++    return this.store.find(id);
++  }
++
++  /** `pausedUntil` is the day the membership is active again, so a pause that has reached it is over. */
++  private isPaused(membership: Membership, today: string): boolean {
++    return membership.pausedUntil !== undefined && daysBetween(today, membership.pausedUntil) > 0;
++  }
++
++  private isAllowedLength(days: number): boolean {
++    return Number.isInteger(days) && days >= 1 && days <= MAX_PAUSE_DAYS;
++  }
++
++  private pause(membership: Membership, days: number, today: string): Membership {
++    const paused = { ...membership, pausedUntil: addDays(today, days) };
++    this.store.save(paused);
++    return paused;
++  }
++}

@@ -11,7 +11,8 @@
 #            (PreToolUse read_file|grep_search|run_shell_command counts — Qwen
 #            Code tool names — PostToolUse tea-rags MCP resets)
 # Per-session counter: DENY once after 3 concept searches done by text search (an
-# alternation) with no tea-rags call between. Literal / -F searches and searches
+# alternation, or a source read chained with a text search; each part of a chained
+# command judged by itself, bd tea-rags-mcp-wo9v9) with no tea-rags call between. Literal / -F searches and searches
 # scoped to config / DSL / migrations / specs are neutral (bd tea-rags-mcp-nxg76:
 # core routes them to the standard tools). Reads are never denied and never
 # reminded — owner decision of nxg76, "так мы же убирали запрет на чтение"; the
@@ -23,6 +24,8 @@
 set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 PASS=0; FAIL=0
+# Harnesses to run, e.g. `search-drift.test.sh codex qwen`; default all. One process per harness runs them in parallel.
+HARNESSES="${*:-claude codex cursor qwen}"
 note() { if [ "$1" = 0 ]; then PASS=$((PASS+1)); echo "ok   - $2"; else FAIL=$((FAIL+1)); echo "FAIL - $2"; fi; }
 
 hook_of() {
@@ -44,6 +47,8 @@ printf '%s\n' "$FAKE_OUT"
 EOF
 chmod +x "$FAKEBIN/tea-rags"
 ln -s "$(command -v jq)" "$NOCLI/jq"
+# search-drift.sh asks reread-ledger.mjs to split a command into its parts; the real binary, not a version-manager shim.
+ln -s "$(node -p process.execPath)" "$NOCLI/node"
 BASE_PATH="/usr/bin:/bin"
 export FAKE_OUT='{"indexed":true,"relativePath":"src/a.ts"}'
 # A concept search done by text search: an alternation of words.
@@ -126,7 +131,7 @@ prompt() { # <h> <sid>: a new user prompt
 }
 fresh() { rm -rf "$STATE"; mkdir -p "$STATE"; NOW=1000000; }
 
-for H in claude codex cursor qwen; do
+for H in $HARNESSES; do
   [ -f "$(hook_of "$H")" ] || { note 1 "$H: hook script exists at $(hook_of "$H")"; continue; }
 
   # A neutral body read cannot advance search drift. Avoid booting the CLI just
@@ -138,7 +143,7 @@ for H in claude codex cursor qwen; do
   [ ! -s "$FAKE_CLI_LOG" ]; note $? "$H: neutral shell read does not start membership CLI"
   # A mixed read/search still needs the existing indexed-read exemption.
   run "$H" "$(pre "$H" mixed-read bash "cat src/a.ts && rg 'retry|backoff' src")"
-  allowed "$H"; note $? "$H: mixed indexed read and concept search retains read exemption"
+  allowed "$H"; note $? "$H: one mixed indexed read and concept search stays allowed"
   [ -s "$FAKE_CLI_LOG" ]; note $? "$H: mixed read/search retains membership check"
   unset FAKE_CLI_LOG
 
@@ -216,6 +221,67 @@ for H in claude codex cursor qwen; do
   allowed "$H"; note $? "$H: shell literal / phrase / -F searches are neutral"
   run "$H" "$(pre "$H" l1 grep "$C")"; run "$H" "$(pre "$H" l1 grep "$C")"; allowed "$H"; note $? "$H: neutral searches left the counter at 0"
 
+  # bd tea-rags-mcp-wo9v9: each part of a chained command is judged by itself. The commands are
+  # Opus's own, from the ten-task session of 2026-12-24 where the hook never fired.
+  fresh
+  run "$H" "$(pre "$H" c1 bash 'cat src/core/registry-file.ts src/core/index.ts; grep -rn "atomic-file-write" src | head -20')"
+  allowed "$H"; note $? "$H: chain 1 (cat + literal grep) allowed"
+  run "$H" "$(pre "$H" c1 bash 'ls src/core/domains; cat src/core/registry/index.ts; grep -rnE "listeners|onChange|subscribe\(" src --include=*.ts | head -50')"
+  denied "$H" "find_symbol(contains"; note $? "$H: chain 2 (ls + cat + concept grep) reaches 3 looks, deny names find_symbol(contains:)"
+  denied "$H" "semantic_search"; note $? "$H: the chain deny still names semantic_search"
+
+  # The literal grep and the read of one chain are ONE look, however many files it prints.
+  fresh
+  run "$H" "$(pre "$H" c2 bash 'cat src/a.ts src/b.ts; sed -n 1,40p src/c.ts; grep -n foo src/a.ts; grep -n bar src/b.ts')"
+  run "$H" "$(pre "$H" c2 bash 'cat src/a.ts; grep -n foo src/a.ts')"
+  allowed "$H"; note $? "$H: two read + literal-grep chains are two looks"
+  run "$H" "$(pre "$H" c2 bash 'cat src/a.ts; grep -n foo src/a.ts')"
+  denied "$H" "find_symbol(contains"; note $? "$H: the third read + literal-grep chain is denied"
+
+  # One standard-zone path neither exempts the other parts nor the other operands of its own part.
+  fresh
+  run "$H" "$(pre "$H" c3 bash "cat package.json; grep -rniE 'withFileLock|FileLock' src package.json -l; ls tests/core; grep -rnE 'fetchImpl|AbortSignal' src '--include=*.ts' | head; grep -rnE 'Probe|Health' src tests")"
+  denied "$H"; note $? "$H: zone paths beside source leave three concept greps counted"
+  fresh
+  for _ in 1 2 3 4; do
+    run "$H" "$(pre "$H" c4 bash 'ls db/migrate; cat config/routes.rb; grep -rn "create_table\|add_column" db/migrate; grep -nE "get|post" config/routes.rb; cd spec && grep -rnE "foo|bar" .')"
+  done
+  allowed "$H"; note $? "$H: a chain whose every part is standard-zone is neutral"
+  for _ in 1 2 3 4; do run "$H" "$(pre "$H" c4 bash "grep -rnE 'foo|bar' . '--include=*.yml'")"; done
+  allowed "$H"; note $? "$H: a search limited to zone files by --include is neutral"
+
+  # Reads alone stay neutral (owner decision nxg76), chained or not; so do literal greps alone.
+  fresh
+  for _ in 1 2 3 4; do run "$H" "$(pre "$H" c5 bash 'ls src; cat src/a.ts src/b.ts; sed -n 1,40p src/c.ts | grep -E "foo|bar"')"; done
+  allowed "$H"; note $? "$H: a chain of reads without a text search is neutral"
+  for _ in 1 2 3 4; do run "$H" "$(pre "$H" c5 bash 'grep -rn foo src; grep -rn bar src | head; git status')"; done
+  allowed "$H"; note $? "$H: a chain of literal greps is neutral"
+
+  # Checking output is not looking at source: pipes, files outside the checkout, a variable, a heredoc body.
+  fresh
+  for _ in 1 2 3 4; do
+    run "$H" "$(pre "$H" c6 bash $'D=$(mktemp -d)\nnpx vitest run src/a.test.ts >$D/vitest 2>&1; npx tsc 2>&1 | grep -E "error|warn"\ngrep -E "FAIL|Error" $D/vitest; grep -E "FAIL|Error" /tmp/run.log; tail -40 $D/vitest')"
+    run "$H" "$(pre "$H" c6 bash $'cat > /tmp/x.sh <<\'E\'\ngrep -E "foo|bar" src\ncat src/a.ts\nE\nbash /tmp/x.sh')"
+  done
+  allowed "$H"; note $? "$H: greps over run output and heredoc bodies are neutral"
+
+  # A read of a file outside the index adds no look to its chain.
+  fresh
+  export FAKE_OUT='{"indexed":false}'
+  for _ in 1 2 3 4; do run "$H" "$(pre "$H" c7 bash 'cat README.md; grep -rn foo src')"; done
+  allowed "$H"; note $? "$H: an unindexed read beside a literal grep is neutral"
+  export FAKE_OUT='{"indexed":true,"relativePath":"src/a.ts"}'
+
+  # A search inside a command substitution or a loop is still a search.
+  fresh
+  run "$H" "$(pre "$H" c8 bash 'ls $(grep -rlE "foo|bar" src)')"; run "$H" "$(pre "$H" c8 bash 'for d in a b; do grep -rnE "foo|bar" src/core; done')"
+  run "$H" "$(pre "$H" c8 grep "$C")"; denied "$H"; note $? "$H: searches in \$(…) and in a loop count"
+
+  # A tea-rags call between chains resets the streak.
+  fresh
+  run "$H" "$(pre "$H" c9 bash 'cat src/a.ts; grep -rnE "foo|bar" src')"; run "$H" "$(tearags "$H" c9)"
+  run "$H" "$(pre "$H" c9 bash 'cat src/a.ts; grep -rnE "foo|bar" src')"; allowed "$H"; note $? "$H: a tea-rags call between chains resets the count"
+
   # Searches scoped to config / spec / migration paths and reads of them are neutral.
   fresh
   for _ in 1 2 3 4; do run "$H" "$(pre "$H" z1 bash 'rg -n "create_table|add_column" db/migrate')"; done
@@ -281,7 +347,7 @@ for H in claude codex cursor qwen; do
 done
 
 # A new user prompt is a fresh routing decision: it resets the counters, keeps the deny cooldown.
-for H in claude codex cursor qwen; do
+for H in $HARNESSES; do
   [ -f "$(hook_of "$H")" ] || continue
   fresh
   run "$H" "$(pre "$H" t1 grep "$C")"; run "$H" "$(pre "$H" t1 grep "$C")"

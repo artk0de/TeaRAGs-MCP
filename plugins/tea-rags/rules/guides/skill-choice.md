@@ -37,8 +37,11 @@ formatting. Take first matching branch.
 │   sections: naming | incompleteChange | cohesion | architecture | norms |
 │   docReferences | recipeTriggers — omit `sections` = all registered;
 │   unknown = error; absent section = not asked; NOT a search tool, never discovery
-├─ Record / change a project rule for writing code → /tea-rags:write-recipe
+├─ Record / change a project rule for writing code → /tea-rags-recipes:write-recipe
 │   (looking one up before writing code → `find_recipe`)
+├─ Find rules worth recording → /tea-rags-recipes:harvest-recipes
+├─ Check present recipes: stale, duplicated → /tea-rags-recipes:audit-recipes
+│   these three not installed → name the plugin to install: `tea-rags-recipes`
 ├─ Pick rerank preset / custom weights, filter shape → sections below
 └─ No skill matches → guide `tool-choice`
 ```

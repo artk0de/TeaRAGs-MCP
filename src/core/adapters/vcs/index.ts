@@ -9,6 +9,7 @@
 export { VcsAdapterFactory } from "./factory.js";
 export { VcsGitAdapter } from "./git/adapter.js";
 export { listRepoWorkTrees, resolveGitCommonDir } from "./git/common-dir.js";
+export { mainCheckoutCounterpartOf } from "./git/main-checkout.js";
 export { adoptGitExecutable, buildGitChildProcessEnv, resolveGitExecutable } from "./git/git-executable.js";
 export {
   detectDefaultBranch,

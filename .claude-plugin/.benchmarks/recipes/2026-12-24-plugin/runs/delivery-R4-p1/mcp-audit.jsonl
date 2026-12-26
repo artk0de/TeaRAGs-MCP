@@ -1,0 +1,18 @@
+{"t": 1798044850.2, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-tFywBwoN/acme", "intent": "add a list endpoint that returns results page by page"}}
+{"t": 1798044853.0, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-tFywBwoN/acme", "tag": "pagination"}}
+{"t": 1798044853.5, "tool": "get_callers", "args": {"project": "acme", "path": "/private/tmp/acme-tFywBwoN/acme", "symbolId": "readByCursor"}}
+{"t": 1798044856.7, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-tFywBwoN/acme", "intent": "write a list endpoint in src/api/lists that pages through results", "relativePath": "src/api/lists/orders.ts"}}
+{"t": 1798044857.4, "tool": "find_symbol", "args": {"project": "acme", "path": "/private/tmp/acme-tFywBwoN/acme", "collection": "recipes", "relativePath": "recipes"}}
+{"t": 1798044870.0, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-tFywBwoN/acme", "intent": "add a new list endpoint that returns all records of a resource"}}
+{"t": 1798044870.6, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-tFywBwoN/acme", "intent": "change how a list endpoint fetches its results from the store in batches"}}
+{"t": 1798044871.3, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-tFywBwoN/acme", "intent": "list response is missing rows or repeats rows when data changes between requests"}}
+{"t": 1798044871.8, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-tFywBwoN/acme", "intent": "endpoint only returns the first 100 results"}}
+{"t": 1798044872.4, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-tFywBwoN/acme", "intent": "write a loop that pages through results with offset and limit"}}
+{"t": 1798044876.7, "tool": "index_codebase", "args": {"project": "acme"}}
+{"t": 1798044878.8, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-tFywBwoN/acme", "intent": "expose a GET route that lists every customer", "relativePath": "src/api/lists/customers.ts"}}
+{"t": 1798044879.6, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-tFywBwoN/acme", "intent": "fix the invoices listing skipping entries while new ones are being created", "relativePath": "src/api/lists/invoices.ts"}}
+{"t": 1798044880.3, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-tFywBwoN/acme", "intent": "add a status filter to the orders listing", "relativePath": "src/api/lists/orders.ts"}}
+{"t": 1798044883.5, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-tFywBwoN/acme", "intent": "endpoint only returns the first 100 results", "relativePath": "src/api/lists/orders.ts"}}
+{"t": 1798044884.3, "tool": "find_symbol", "args": {"project": "acme", "path": "/private/tmp/acme-tFywBwoN/acme", "collection": "recipes", "relativePath": "recipes/api/list-endpoints-use-cursor-helper.md"}}
+{"t": 1798044887.7, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-tFywBwoN/acme", "tag": "pagination"}}
+{"t": 1798044888.2, "tool": "get_index_status", "args": {"project": "acme", "path": "/private/tmp/acme-tFywBwoN/acme"}}

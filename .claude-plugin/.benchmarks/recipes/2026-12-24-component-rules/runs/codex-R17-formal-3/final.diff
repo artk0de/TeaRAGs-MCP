@@ -1,0 +1,51 @@
+diff --git a/recipes/services/membership-business-steps.md b/recipes/services/membership-business-steps.md
+new file mode 100644
+index 0000000..43f107d
+--- /dev/null
++++ b/recipes/services/membership-business-steps.md
+@@ -0,0 +1,45 @@
++---
++when:
++  - implement a membership service for an account operation
++  - extend an existing membership service with additional behaviour
++  - change membership service business rules or fix a defect
++  - a step or a branch is removed from a membership service
++  - a membership service is restructured, renamed, moved, or split
++what: "Structure membership service run as an ordered list of business steps, with one private method per step; keep field checks and implementation details inside those methods."
++tags: [service, structure]
++paths:
++  - "src/membership/services/**"
++---
++
++# Membership Service Business Step Decomposition
++
++The `run` method must express the ordered business steps of the membership operation. Each business step must have one private method named for its business meaning. Business conditions must remain explicit in `run` through calls to named private predicates. Field comparisons, record construction, mutations, and persistence details must remain inside the private methods that implement those steps.
++
++Use `CloseMembership` in `src/membership/services/close-membership.ts` as the reference:
++
++```ts
++run(id: string, today: string): Outcome<Membership> {
++  const membership = this.store.find(id);
++  if (!membership) return refused("not_found");
++  if (this.hasEnded(membership, today)) return refused("already_closed");
++  return done(this.close(membership, today));
++}
++
++private hasEnded(membership: Membership, today: string): boolean {
++  return membership.endsOn <= today;
++}
++
++private close(membership: Membership, today: string): Membership {
++  const closed = { ...membership, endsOn: today };
++  this.store.save(closed);
++  return closed;
++}
++```
++
++Direct record lookup, absence guards, and outcome construction may remain in `run`, as in the reference. Extract the business conditions and actions; do not create forwarding methods solely to wrap this orchestration.
++
++Do not inline `membership.endsOn <= today`, record updates, or persistence sequences into `run`. Do not combine independent business steps into a generic private method such as `process` that conceals their order or conditions.
++
++This decomposition preserves the business condition independently of its field representation.
++
++Verify that `run` communicates the operation and its decision points through business names, that each step has a private implementation, and that field checks and implementation details occur only within those implementations.

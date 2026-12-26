@@ -94,6 +94,32 @@
             { "type": "perf", "scope": "dinopowers", "section": "Plugin" },
             { "type": "docs", "scope": "dinopowers", "section": "Plugin" },
             { "type": "refactor", "scope": "dinopowers", "section": "Plugin" },
+            {
+              "type": "feat",
+              "scope": "tea-rags-recipes",
+              "section": "Plugin"
+            },
+            {
+              "type": "improve",
+              "scope": "tea-rags-recipes",
+              "section": "Plugin"
+            },
+            { "type": "fix", "scope": "tea-rags-recipes", "section": "Plugin" },
+            {
+              "type": "perf",
+              "scope": "tea-rags-recipes",
+              "section": "Plugin"
+            },
+            {
+              "type": "docs",
+              "scope": "tea-rags-recipes",
+              "section": "Plugin"
+            },
+            {
+              "type": "refactor",
+              "scope": "tea-rags-recipes",
+              "section": "Plugin"
+            },
             { "type": "feat", "scope": "skills", "section": "Plugin" },
             { "type": "improve", "scope": "skills", "section": "Plugin" },
             { "type": "fix", "scope": "skills", "section": "Plugin" },

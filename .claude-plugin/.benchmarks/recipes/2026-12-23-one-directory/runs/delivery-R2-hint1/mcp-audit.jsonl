@@ -1,0 +1,2 @@
+{"t": 1798025382.6, "tool": "find_recipe", "args": {"intent": "add a toCsv() method to InvoiceTable that returns rows as CSV text with a header line", "relativePath": "src/billing/reports/invoice-table.ts", "project": "acme", "path": "/private/tmp/acme-MfBXZ5gP/acme"}}
+{"t": 1798025385.1, "tool": "find_symbol", "args": {"relativePath": "src/billing/reports/invoice-table.ts", "project": "acme", "path": "/private/tmp/acme-MfBXZ5gP/acme"}}

@@ -1,0 +1,84 @@
+diff --git a/src/billing/adapters/ledger-client.test.ts b/src/billing/adapters/ledger-client.test.ts
+new file mode 100644
+index 0000000..a5cbc90
+--- /dev/null
++++ b/src/billing/adapters/ledger-client.test.ts
+@@ -0,0 +1,59 @@
++import { afterEach, describe, expect, it, vi } from 'vitest';
++import { LedgerClient } from './ledger-client.js';
++
++afterEach(() => {
++  vi.unstubAllGlobals();
++  vi.restoreAllMocks();
++});
++
++describe('LedgerClient.fetchBalance', () => {
++  it('returns the balance from the ledger', async () => {
++    const request = vi.fn().mockResolvedValue({ json: async () => ({ balance: 42 }) });
++    vi.stubGlobal('fetch', request);
++
++    await expect(new LedgerClient('https://ledger.test').fetchBalance('account-1')).resolves.toBe(42);
++    expect(request).toHaveBeenCalledTimes(1);
++    expect(request.mock.calls[0][0]).toBe('https://ledger.test/accounts/account-1/balance');
++  });
++
++  it('tries again after a timeout and returns the balance', async () => {
++    const timeout = AbortSignal.timeout.bind(AbortSignal);
++    const timeoutSpy = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => timeout(1));
++    const timeoutError = new DOMException('The ledger timed out', 'TimeoutError');
++    const request = vi.fn()
++      .mockImplementationOnce((_url: string, options?: RequestInit) => {
++        if (!options?.signal) return Promise.reject(timeoutError);
++        const signal = options.signal;
++        return new Promise((_resolve, reject) => {
++          signal.addEventListener('abort', () => reject(signal.reason), { once: true });
++        });
++      })
++      .mockResolvedValue({ json: async () => ({ balance: 42 }) });
++    vi.stubGlobal('fetch', request);
++
++    await expect(new LedgerClient('https://ledger.test').fetchBalance('account-1')).resolves.toBe(42);
++    expect(request).toHaveBeenCalledTimes(2);
++    expect(timeoutSpy.mock.calls).toEqual([[2000], [2000]]);
++    expect(request.mock.calls[0][1]?.signal?.aborted).toBe(true);
++    expect(request.mock.calls[1][1]?.signal).not.toBe(request.mock.calls[0][1]?.signal);
++  });
++
++  it('stops after three timed out attempts and propagates the timeout', async () => {
++    const timeout = AbortSignal.timeout.bind(AbortSignal);
++    const timeoutSpy = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => timeout(1));
++    const timeoutError = new DOMException('The ledger timed out', 'TimeoutError');
++    const request = vi.fn((_url: string, options?: RequestInit) => {
++      if (!options?.signal) return Promise.reject(timeoutError);
++      const signal = options.signal;
++      return new Promise((_resolve, reject) => {
++        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
++      });
++    });
++    vi.stubGlobal('fetch', request);
++
++    await expect(new LedgerClient('https://ledger.test').fetchBalance('account-1')).rejects.toMatchObject({ name: 'TimeoutError' });
++    expect(request).toHaveBeenCalledTimes(3);
++    expect(timeoutSpy.mock.calls).toEqual([[2000], [2000], [2000]]);
++    expect(new Set(request.mock.calls.map(([, options]) => options?.signal)).size).toBe(3);
++  });
++});
+diff --git a/src/billing/adapters/ledger-client.ts b/src/billing/adapters/ledger-client.ts
+index d501f0e..4faa75d 100644
+--- a/src/billing/adapters/ledger-client.ts
++++ b/src/billing/adapters/ledger-client.ts
+@@ -1,8 +1,13 @@
++import { callAgain } from '../../shared/again.js';
++
+ export class LedgerClient {
+   constructor(private readonly baseUrl: string) {}
+ 
+   async fetchBalance(accountId: string): Promise<number> {
+-    const response = await fetch(`${this.baseUrl}/accounts/${accountId}/balance`);
++    const response = await callAgain(
++      (signal) => fetch(`${this.baseUrl}/accounts/${accountId}/balance`, { signal }),
++      { attempts: 3, perAttemptMs: 2000 },
++    );
+     const body = (await response.json()) as { balance: number };
+     return body.balance;
+   }

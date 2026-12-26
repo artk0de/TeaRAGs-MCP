@@ -601,6 +601,13 @@ export interface RecipeFormatViolation {
   reason: string;
 }
 
+/** A `paths` glob of a recipe that names no file of the project. */
+export interface UnmatchedRecipePath {
+  /** The recipe file, project-relative. */
+  path: string;
+  glob: string;
+}
+
 /** A recipe file its collection rejected, and why. */
 export interface RejectedRecipeFile extends RecipeFormatViolation {
   /** Project-relative. */

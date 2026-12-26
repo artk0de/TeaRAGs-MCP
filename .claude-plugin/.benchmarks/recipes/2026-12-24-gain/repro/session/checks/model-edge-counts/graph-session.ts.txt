@@ -1,0 +1,31 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { DuckDbGraphClient } from "../../../src/core/adapters/duckdb/client.js";
+import type { DuckDbGraphSession } from "../../../src/core/adapters/duckdb/graph-session.js";
+import { DATABASE_MIGRATIONS } from "../../../src/core/domains/maintenance/migration/database/migrations/index.js";
+import { runMigrations } from "../../../src/core/domains/maintenance/migration/database/runner.js";
+
+/** Runs `body` on a migrated graph that holds one static edge, two edges of model `b` and one of `a`. */
+export async function withModelEdges(body: (session: DuckDbGraphSession) => Promise<void>): Promise<void> {
+  const dir = mkdtempSync(join(tmpdir(), "model-edge-counts-"));
+  const client = new DuckDbGraphClient({ path: join(dir, "g.duckdb") });
+  await client.init();
+  try {
+    await runMigrations(client, DATABASE_MIGRATIONS);
+    await client.run(
+      `INSERT INTO cg_symbols_edges_method
+         (source_symbol_id, source_rel_path, target_rel_path, call_expression, target_symbol_key, target_symbol_id, origin, model, p)
+       VALUES
+         ('A#x', 'a.ts', 'b.ts', 'one()',   'b.ts::B#one',   'B#one',   NULL,    NULL, NULL),
+         ('A#x', 'a.ts', 'b.ts', 'two()',   'b.ts::B#two',   'B#two',   'model', 'a',  0.9),
+         ('A#x', 'a.ts', 'b.ts', 'three()', 'b.ts::B#three', 'B#three', 'model', 'b',  0.9),
+         ('A#x', 'a.ts', 'b.ts', 'four()',  'b.ts::B#four',  'B#four',  'model', 'b',  0.9)`,
+    );
+    await body((client as unknown as { session: DuckDbGraphSession }).session);
+  } finally {
+    await client.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}

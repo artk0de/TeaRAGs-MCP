@@ -1,0 +1,39 @@
+diff --git a/recipes/api/lists-cursor-pagination.md b/recipes/api/lists-cursor-pagination.md
+new file mode 100644
+index 0000000..c448fdf
+--- /dev/null
++++ b/recipes/api/lists-cursor-pagination.md
+@@ -0,0 +1,33 @@
++---
++when:
++  - Add a list or directory API that retrieves all batches using continuation tokens
++  - Extend an existing list endpoint to retrieve all matching records across pages
++  - Fix a list response truncated after the first batch or missing later records
++  - Fix repeated records when a list endpoint fetches multiple pages
++  - Replace pagination in a list endpoint while preserving complete results
++what: List endpoints that aggregate paginated results must use readByCursor; they must not implement offset loops or duplicate cursor traversal.
++tags: [pagination, http]
++paths:
++  - "src/api/lists/**"
++---
++
++# Cursor Pagination for List Endpoints
++
++List endpoints that retrieve all pages must delegate traversal to `readByCursor` from `src/shared/cursor.ts`. Import the helper using the relative module path, including the `.js` extension.
++
++Pass a loader callback that forwards the supplied cursor to the data source and returns `CursorPage<T>`: `items: T[]` and an optional `next: string`. The helper starts without a cursor, appends each page's items, and continues while `next` is truthy.
++
++Use the existing implementation in `src/api/lists/orders.ts` as the reference:
++
++```ts
++import { readByCursor } from "../../shared/cursor.js";
++import { loadOrders } from "./store.js";
++
++export const listOrders = () => readByCursor((cursor) => loadOrders({ cursor, size: 100 }));
++```
++
++Do not implement offset increments, page-number loops, or separate cursor traversal in these endpoints. Preserve the data source's continuation cursor without deriving it from the accumulated item count. If a data source lacks the cursor contract, establish that contract before implementing all-page retrieval.
++
++Centralized traversal preserves the continuation semantics used by the data source and prevents divergent pagination implementations.
++
++Verify that the endpoint delegates to `readByCursor`, forwards each supplied cursor, and returns records from every page exactly once. Cover a terminal page without `next` and an empty terminal page when validating pagination changes. Endpoints that intentionally return a single page do not require all-page traversal.

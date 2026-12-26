@@ -17,6 +17,11 @@ import {
   PLUGIN_SRC,
   readManifest,
   readSkills,
+  RECIPE_ANSWER_TOOL_MATCHER,
+  RECIPE_CHECK_TIMEOUT,
+  recipeHookCommand,
+  RECIPES_NAME,
+  RECIPES_SRC,
   selectSkills,
   SETUP_NAME,
   SETUP_SRC,
@@ -26,7 +31,7 @@ import {
   writePackage,
   writeRootFile,
 } from "./harness/package.js";
-import { renderSetupPackage } from "./harness/setup.js";
+import { recipeSkillMentions, renderSkillPackage, type SkillPackageDialect } from "./harness/skill-package.js";
 import {
   extractInjectionBlock,
   parseFrontmatter,
@@ -739,9 +744,9 @@ Rendered from \`plugins/**/skills/**\`, \`plugins/tea-rags/rules/core.md\`,
   SubagentStart \`\${PLUGIN_ROOT}/scripts/subagent-block.sh\` (\`hookSpecificOutput.additionalContext\`).
   PreToolUse (\`${SHELL_TOOL_MATCHER}\`) \`\${PLUGIN_ROOT}/scripts/one-file-read.sh\` — exit 2 for a shell command that prints
   two or more \`.md\` files (one file per command keeps a skill's output contract in view); then
-  \`\${PLUGIN_ROOT}/scripts/search-drift.sh --harness codex\` — exit 2 once after 3 concept-shaped text searches
-  (an alternation) with no tea-rags call (one deny per 120 s); literal searches and config / spec / migration paths
-  are neutral; reset by PostToolUse (\`${TEA_RAGS_MCP_TOOL_MATCHER}\`). Reads are never denied (bd
+  \`\${PLUGIN_ROOT}/scripts/search-drift.sh --harness codex\` — exit 2 once after 3 looks at source by text search
+  (an alternation, or a source read chained with a search; each part of a chain judged by itself) with no tea-rags
+  call (one deny per 120 s); literal searches and config / spec / migration paths are neutral; reset by PostToolUse (\`${TEA_RAGS_MCP_TOOL_MATCHER}\`). Reads alone are never denied (bd
   tea-rags-mcp-nxg76); then \`node \${PLUGIN_ROOT}/scripts/reread-ledger.mjs --harness codex\` — read steering as
   \`hookSpecificOutput.additionalContext\`: a shell read of indexed source gets one \`find_symbol(relativePath:)\`
   nudge per file per turn (a slice under 80% of the file names the outline ids whose \`L<a>-<b>\` covers it as a
@@ -762,6 +767,12 @@ ${core}
 - \`dinopowers/skills/dino-<s>/\` — the wrappers; \`dinopowers/CHAINING.md\`, \`dinopowers/FRESHNESS.md\` — files they link to.
 - \`tea-rags-setup/\` — the \`$install\` and \`$tune\` skills plus the Node helpers they run (\`scripts/*.mjs\`);
   manifest \`skills\` only (no hooks, no MCP server).
+- \`tea-rags-recipes/\` — skills that write, collect and audit recipes (project rules for writing code, found through
+  \`find_recipe\`), plus \`hooks/hooks.json\`: PreToolUse (\`apply_patch\`, also sent through the shell) \`scripts/recipe-gate.mjs --harness codex\` —
+  exit 2 once per folder when the agent edits it without a \`find_recipe\` call; the repeated edit passes. PostToolUse
+  records the call and a \`review_changes\`; Stop and SubagentStop →
+  \`scripts/recipe-check.mjs\`: rows of the section \`recipeTriggers\` on the agent's own edits send it back once. Silent without a \`type: recipes\` collection. Checked on
+  codex-cli 0.179.0: the denied patch never reaches the disk and the reason reaches the model.
 
 ## Install
 
@@ -770,6 +781,7 @@ codex plugin marketplace add <owner/repo> --sparse .agents --sparse ${CODEX_HARN
 # or a local clone: codex plugin marketplace add <path to the clone root>
 codex plugin add ${PLUGIN_NAME}@${MARKETPLACE_NAME}
 codex plugin add ${DINOPOWERS_NAME}@${MARKETPLACE_NAME}   # needs superpowers: https://github.com/obra/superpowers
+codex plugin add ${RECIPES_NAME}@${MARKETPLACE_NAME}   # optional: project rules as recipes
 \`\`\`
 
 Then review the plugin hooks in \`/hooks\` (plugin hooks stay untrusted until reviewed; \`codex exec\`
@@ -894,25 +906,60 @@ function renderCodexDinopowers(root: string, teaRagsSkills: ReadonlySet<string>)
   return { version: manifest.version, files, skills };
 }
 
-/** `tea-rags-setup/**`: the install and tune skills as `$<s>`, helper scripts verbatim, no hooks or MCP. */
-function renderCodexSetup(root: string, teaRagsSkills: ReadonlySet<string>): Map<string, string> {
-  const manifest = readManifest(join(root, SETUP_SRC));
-  const files = renderSetupPackage(
-    root,
-    { skill: toCodexSkill, text: (md, names) => toHarnessText(md, CODEX_DIALECT, names) },
-    teaRagsSkills,
-  );
-  files.set(
-    `${SETUP_NAME}/.codex-plugin/plugin.json`,
-    json({
-      name: SETUP_NAME,
-      version: manifest.version,
-      description: manifest.description,
-      skills: "./skills/",
-      logo: "./icon.png",
+const SKILL_PACKAGE_DIALECT: SkillPackageDialect = {
+  skill: toCodexSkill,
+  text: (md, names) => toHarnessText(md, CODEX_DIALECT, names),
+};
+
+/** `tea-rags-setup/**`, `tea-rags-recipes/**`: skills as `$<s>`, scripts verbatim, no MCP; recipes adds its hooks. */
+function renderCodexSkillPackages(root: string, teaRagsSkills: ReadonlySet<string>): Map<string, string> {
+  const render = (name: string, hooks?: Record<string, unknown>): Map<string, string> =>
+    renderSkillPackage(
+      root,
+      name,
+      {
+        dialect: SKILL_PACKAGE_DIALECT,
+        manifestPath: ".codex-plugin/plugin.json",
+        manifest: ({ version, description }) => ({
+          name,
+          version,
+          description,
+          skills: "./skills/",
+          ...(hooks ? { hooks: "./hooks/hooks.json" } : {}),
+          logo: "./icon.png",
+        }),
+        hooks,
+      },
+      teaRagsSkills,
+    );
+  const gate = (statusMessage: string) => [
+    { type: "command", command: recipeHookCommand("recipe-gate", PLUGIN_ROOT_VAR, "codex"), timeout: 5, statusMessage },
+  ];
+  const check = [
+    {
+      type: "command",
+      command: recipeHookCommand("recipe-check", PLUGIN_ROOT_VAR, "codex"),
+      timeout: RECIPE_CHECK_TIMEOUT,
+      statusMessage: "TeaRAGs Recipes: check the edits against the recipes",
+    },
+  ];
+  return new Map([
+    ...render(SETUP_NAME),
+    ...render(RECIPES_NAME, {
+      description: "Recipe lookup before the first edit in a folder, broken recipes shown at the end of a turn",
+      hooks: {
+        PreToolUse: [
+          {
+            matcher: "^(apply_patch|Edit|Write|Bash|shell|exec_command)$",
+            hooks: gate("TeaRAGs Recipes: check the recipe lookup"),
+          },
+        ],
+        PostToolUse: [{ matcher: RECIPE_ANSWER_TOOL_MATCHER, hooks: gate("TeaRAGs Recipes: remember the answer") }],
+        Stop: [{ hooks: check }],
+        SubagentStop: [{ hooks: check }],
+      },
     }),
-  );
-  return files;
+  ]);
 }
 
 /**
@@ -925,7 +972,7 @@ export async function renderCodexHarness(root: string): Promise<Map<string, stri
   const corePath = join(pluginRoot, "rules/core.md");
   const hasCore = existsSync(corePath);
   const selected = selectSkills(readSkills(pluginRoot));
-  const skillNames = new Set(selected.map(({ skill }) => skill.name));
+  const skillNames = new Set([...selected.map(({ skill }) => skill.name), ...recipeSkillMentions(root)]);
   if (hasCore) skillNames.add(CORE_SKILL);
 
   const files = new Map<string, string>();
@@ -1168,7 +1215,7 @@ export async function renderCodexHarness(root: string): Promise<Map<string, stri
   );
   const dinopowers = renderCodexDinopowers(root, skillNames);
   for (const [path, content] of dinopowers.files) files.set(path, content);
-  for (const [path, content] of renderCodexSetup(root, skillNames)) files.set(path, content);
+  for (const [path, content] of renderCodexSkillPackages(root, skillNames)) files.set(path, content);
   files.set("README.md", readme(manifest.version, shipped, hasCore, dinopowers));
 
   return formatPackage(root, CODEX_HARNESS_DIR, files);
@@ -1209,6 +1256,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const count = await writeCodexHarness(root);
   console.log(
-    `✓ ${CODEX_HARNESS_DIR}: ${count} files regenerated from ${PLUGIN_SRC}, ${DINOPOWERS_SRC}, ${SETUP_SRC}.`,
+    `✓ ${CODEX_HARNESS_DIR}: ${count} files regenerated from ${PLUGIN_SRC}, ${DINOPOWERS_SRC}, ${SETUP_SRC}, ${RECIPES_SRC}.`,
   );
 }

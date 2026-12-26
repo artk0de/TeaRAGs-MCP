@@ -14,6 +14,7 @@ import type {
   SymbolResolutionTarget,
 } from "../../../../contracts/types/codegraph.js";
 import type { RustCallSiteDefinition, TypeRef } from "../../../../contracts/types/language.js";
+import { RunScopedMemo } from "../../kernel/index.js";
 import { rustTextIsStdSmartPointer, rustTextIsStdType } from "../vocabulary/std-prelude.js";
 import { rustcCallSitesOf } from "./resolve-environment.js";
 import { projectDeclaresType, rustStdSmartPointerTarget } from "./std-type-hops.js";
@@ -297,8 +298,8 @@ function rustOwnerKey(spelling: string): string {
   return unreferenced.replace(/<.*$/, "").replace(/::$/, "").split("::").at(-1) ?? "";
 }
 
-/** Per run's import map: each `use … X as Y` rename's local name → the renamed items' keys. */
-const renamesByImports = new WeakMap<Readonly<Record<string, readonly string[]>>, Map<string, Set<string>>>();
+/** Per run: each `use … X as Y` rename's local name → the renamed items' keys. */
+const renamesByImports = new RunScopedMemo<Readonly<Record<string, readonly string[]>>, Map<string, Set<string>>>();
 
 /** The item a `use` binding renames (`Time` of `Time as DateTime`); undefined for a glob or an unrenamed binding. */
 function rustRenamedItemOf(binding: RustImportBinding): string | undefined {
@@ -311,7 +312,7 @@ function rustRenamedItemOf(binding: RustImportBinding): string | undefined {
 function rustUseRenameSourceKeys(localName: string, ctx: CallContext): ReadonlySet<string> {
   const importsByFile = ctx.rustUseImportsByFile;
   if (importsByFile === undefined) return new Set();
-  let renames = renamesByImports.get(importsByFile);
+  let renames = renamesByImports.get(ctx.runScope, importsByFile);
   if (renames === undefined) {
     renames = new Map();
     for (const importTexts of Object.values(importsByFile)) {
@@ -325,7 +326,7 @@ function rustUseRenameSourceKeys(localName: string, ctx: CallContext): ReadonlyS
         }
       }
     }
-    renamesByImports.set(importsByFile, renames);
+    renamesByImports.set(ctx.runScope, importsByFile, renames);
   }
   return renames.get(localName) ?? new Set();
 }

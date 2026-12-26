@@ -10,10 +10,10 @@ import { parseRecipe } from "../../../domains/ingest/pipeline/chunker/recipe/rec
 
 export type RecipeValidationResult = { ok: true; recipe: RecipePayload } | { ok: false; field: string; reason: string };
 
-/** `relativePath` is the project-relative, `/`-separated path the area is derived from. */
-export function validateRecipeSource(source: string, relativePath: string): RecipeValidationResult {
+/** `path` names the file in the parser's own error. */
+export function validateRecipeSource(source: string, path: string): RecipeValidationResult {
   try {
-    return { ok: true, recipe: parseRecipe(source, relativePath).payload };
+    return { ok: true, recipe: parseRecipe(source, path).payload };
   } catch (error) {
     if (!(error instanceof RecipeFormatError)) throw error;
     return { ok: false, field: error.field, reason: error.reason };

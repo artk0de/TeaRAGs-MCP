@@ -1,0 +1,56 @@
+diff --git a/src/billing/reports/invoice-table.ts b/src/billing/reports/invoice-table.ts
+index 314bbea..50ea51f 100644
+--- a/src/billing/reports/invoice-table.ts
++++ b/src/billing/reports/invoice-table.ts
+@@ -10,4 +10,15 @@ export class InvoiceTable {
+   totalSum(): number {
+     return this.rows.reduce((sum, row) => sum + row.total, 0);
+   }
++
++  toCsv(): string {
++    const header = "id,customer,total";
++    const lines = this.rows.map((row) =>
++      [row.id, row.customer, String(row.total)]
++        // RFC 4180: quote a field holding a delimiter, quote or line break.
++        .map((field) => (/[",\r\n]/.test(field) ? `"${field.replaceAll('"', '""')}"` : field))
++        .join(","),
++    );
++    return [header, ...lines].join("\n");
++  }
+ }
+diff --git a/tests/billing/reports/invoice-table.test.ts b/tests/billing/reports/invoice-table.test.ts
+new file mode 100644
+index 0000000..b66f0e6
+--- /dev/null
++++ b/tests/billing/reports/invoice-table.test.ts
+@@ -0,0 +1,30 @@
++import { describe, expect, it } from "vitest";
++import { InvoiceTable } from "../../../src/billing/reports/invoice-table.js";
++
++describe("InvoiceTable.toCsv", () => {
++  it("returns a header line followed by one line per row", () => {
++    const table = new InvoiceTable([
++      { id: "inv-1", customer: "Globex", total: 100 },
++      { id: "inv-2", customer: "Initech", total: 12.5 },
++    ]);
++
++    expect(table.toCsv()).toBe("id,customer,total\ninv-1,Globex,100\ninv-2,Initech,12.5");
++  });
++
++  it("returns only the header line when there are no rows", () => {
++    expect(new InvoiceTable([]).toCsv()).toBe("id,customer,total");
++  });
++
++  it("quotes fields that contain a comma, quote or line break", () => {
++    const table = new InvoiceTable([
++      { id: "inv-1", customer: "Acme, Inc.", total: 1 },
++      { id: "inv-2", customer: 'The "Best" Co', total: 2 },
++      { id: "inv-3", customer: "Line\nBreak", total: 3 },
++      { id: "inv-4", customer: "Carriage\rReturn", total: 4 },
++    ]);
++
++    expect(table.toCsv()).toBe(
++      'id,customer,total\ninv-1,"Acme, Inc.",1\ninv-2,"The ""Best"" Co",2\ninv-3,"Line\nBreak",3\ninv-4,"Carriage\rReturn",4',
++    );
++  });
++});

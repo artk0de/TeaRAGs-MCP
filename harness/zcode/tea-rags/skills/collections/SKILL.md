@@ -24,9 +24,10 @@ registered → `tea-rags:index` first (registers), then back here.
 
 1. `tea-rags collections suggest <alias> --json` →
    `{ suggestions: [{ name, description, type, include, exclude, files, model, rule }] }`.
-   `recipes/` directory in the project, no declared collection of type `recipes`
-   → always offer one: proposal of type `recipes`; suggest gave none → own
-   option `recipes [recipes]`, description `Project rules for code generation`.
+   `recipes/` directory at the project root, no declared collection of type
+   `recipes` → always offer one: proposal of type `recipes`; suggest gave none →
+   own option `recipes [recipes]`, description
+   `Project rules for code generation`.
 2. ONE ask the user, `multiSelect: true`, option per proposal: label
    `<name> [<type>] <files> files`, description `<description> — <include>`.
    Over 4 proposals → same call, second question w/ rest. Pick = confirmation;
@@ -39,10 +40,11 @@ registered → `tea-rags:index` first (registers), then back here.
    `tea-rags collections add <alias> <name> --type <type> --description "<description>" --include "<glob>"… [--exclude "<glob>"…]`.
    No `--env` unless user asks (collection inherits project embedding env).
    `--doc-drift-ignore` only when user wants it out of doc drift. Type
-   `recipes`: `--include` may be omitted (default `**/recipes/**/*.md`); another
+   `recipes`: `--include` may be omitted (default `recipes/**/*.md`); another
    picked or declared collection whose globs cover those files (`**/*.md`) →
-   `--exclude "**/recipes/**"` on it. Recipe text itself →
-   `tea-rags:write-recipe`.
+   `--exclude "recipes/**"` on it. Recipe text itself →
+   `tea-rags-recipes:write-recipe`; not installed → name the plugin to install:
+   `tea-rags-recipes`.
 4. ONE run, no `--collection` — builds new collections AND drops moved files
    from main (a `--collection <name>` run leaves them duplicated in main):
    `tea-rags index-codebase --project <alias> --wait-enrichments --json`. Read

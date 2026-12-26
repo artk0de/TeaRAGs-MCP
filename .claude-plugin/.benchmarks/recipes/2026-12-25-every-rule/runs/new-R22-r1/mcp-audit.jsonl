@@ -1,0 +1,6 @@
+{"t": 1798208791.6, "tool": "find_symbol", "args": {"project": "acme", "path": "/tmp/acme/acme", "relativePath": "src/invoicing/services/issue-next-invoice.ts"}}
+{"t": 1798208794.4, "tool": "find_recipe", "args": {"project": "acme", "path": "/tmp/acme/acme", "relativePath": "src/invoicing/services/issue-next-invoice.ts", "intent": "shorten the service run method by extracting private methods and renaming local variables"}}
+{"t": 1798208794.8, "tool": "get_callers", "args": {"project": "acme", "path": "/tmp/acme/acme", "symbolId": "IssueNextInvoice#run"}}
+{"t": 1798208798.0, "tool": "find_symbol", "args": {"project": "acme", "path": "/tmp/acme/acme", "collection": "recipes", "symbols": ["recipes/services/service-transactions.md", "recipes/services/service-authorization.md", "recipes/services/service-structure.md", "recipes/services/service-locking.md", "recipes/services/service-idempotency.md"]}}
+{"t": 1798208802.6, "tool": "find_symbol", "args": {"project": "acme", "path": "/tmp/acme/acme", "relativePath": "src/invoicing/db.ts"}}
+{"t": 1798208817.0, "tool": "hook:review_changes", "args": {}, "rows": 0}

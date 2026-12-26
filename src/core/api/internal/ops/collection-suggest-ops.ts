@@ -36,7 +36,7 @@ import { childScopeAmong, compileCollectionScope, testPathPatterns } from "../..
 export const SUGGEST_MIN_DOC_FILES = 10;
 /** `agent-docs` is proposed at this many `CLAUDE.md` / `AGENTS.md` files. */
 export const SUGGEST_MIN_AGENT_FILES = 2;
-/** `recipes` is proposed at this many Markdown files under a `recipes/` directory. */
+/** `recipes` is proposed at this many Markdown files under the root `recipes/` directory. */
 export const SUGGEST_MIN_RECIPE_FILES = 1;
 /** `tests` is proposed at this many test files. */
 export const SUGGEST_MIN_TEST_FILES = 20;

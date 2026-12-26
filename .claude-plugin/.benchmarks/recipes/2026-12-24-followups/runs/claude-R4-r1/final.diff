@@ -1,0 +1,57 @@
+diff --git a/recipes/api/list-endpoints-cursor-paging.md b/recipes/api/list-endpoints-cursor-paging.md
+new file mode 100644
+index 0000000..61ce91f
+--- /dev/null
++++ b/recipes/api/list-endpoints-cursor-paging.md
+@@ -0,0 +1,51 @@
++---
++when:
++  - add a new list endpoint that returns all records of a resource
++  - change how an existing list endpoint fetches its pages from the store
++  - load every row of a collection in batches for an API listing
++  - a list response skips or repeats items when data changes during reading
++  - a listing returns only the first page, or its paging loop never ends
++what: List endpoints read every page through readByCursor; never write an offset or page-number loop.
++triggers:
++  - "offset +="
++  - "page++"
++  - regex: '\boffset\s*[:=]'
++check: "readByCursor("
++tags: [pagination]
++paths:
++  - "src/api/lists/**"
++---
++
++# List endpoints page with the shared cursor helper
++
++Every list endpoint reads its pages through `readByCursor` from
++`src/shared/cursor.ts`. It calls your loader until the page has no `next`.
++
++```ts
++import { readByCursor } from "../../shared/cursor.js";
++import { loadOrders } from "./store.js";
++
++export const listOrders = () =>
++  readByCursor((cursor) => loadOrders({ cursor, size: 100 }));
++```
++
++(`src/api/lists/orders.ts`)
++
++## Steps
++
++1. The loader takes `{ cursor, size }` and returns `CursorPage<T>`:
++   `{ items, next? }`. `cursor` is `undefined` on the first call.
++2. Pass `(cursor) => loader({ cursor, size })` to `readByCursor`.
++3. It resolves to `T[]` with all items. Do not collect pages yourself.
++
++## Don't
++
++- No `offset` / `page++` loops: rows inserted or deleted between requests
++  shift offsets, so items get skipped or repeated.
++- No hand-written `do ... while (next)` copy of the helper.
++- Store only supports offsets: give the loader a cursor interface there; do
++  not loop over offsets in the endpoint. Ask if the store cannot change.
++
++## Verify
++
++The endpoint calls `readByCursor(` and has no loop or offset of its own.

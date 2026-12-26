@@ -41,6 +41,7 @@ import { hookContext, renderDinopowersSkills, ROUTING_HOOKS, wrapperNames } from
 import {
   DINOPOWERS_NAME,
   DINOPOWERS_SRC,
+  DISPLAY_NAMES,
   formatPackage,
   internalDescription,
   json,
@@ -49,6 +50,11 @@ import {
   PLUGIN_SRC,
   readManifest,
   readSkills,
+  RECIPE_ANSWER_TOOL_MATCHER,
+  RECIPE_CHECK_TIMEOUT,
+  recipeHookCommand,
+  RECIPES_NAME,
+  RECIPES_SRC,
   selectSkills,
   SETUP_NAME,
   SETUP_SRC,
@@ -57,7 +63,7 @@ import {
   walk,
   writePackage,
 } from "./harness/package.js";
-import { renderSetupPackage } from "./harness/setup.js";
+import { recipeSkillMentions, renderSkillPackage, type SkillPackageDialect } from "./harness/skill-package.js";
 import {
   extractInjectionBlock,
   parseFrontmatter,
@@ -103,7 +109,7 @@ const PLUGIN_ROOT_VAR = `\${CLAUDE_PLUGIN_ROOT}`;
  * note and no folded literal.
  */
 const QWEN_DIALECT: HarnessDialect = {
-  skillMention: (name) => `tea-rags:${name}`,
+  skillMention: (name, plugin = PLUGIN_NAME) => `${plugin}:${name}`,
   pluginRootVar: PLUGIN_ROOT_VAR,
   projectDirVar: "$PWD",
   readResourceTool: "read_mcp_resource",
@@ -134,12 +140,11 @@ export function toQwenSkill(md: string, options: SkillOptions): string {
 function qwenWrapperDialect(teaRagsSkills: ReadonlySet<string>): HarnessDialect {
   return {
     ...QWEN_DIALECT,
-    skillMention: (name) =>
-      name.startsWith(WRAPPER_PREFIX)
-        ? `dinopowers:${name}`
-        : teaRagsSkills.has(name)
-          ? `tea-rags:${name}`
-          : `superpowers:${name}`,
+    skillMention: (name, plugin) => {
+      if (plugin) return `${plugin}:${name}`;
+      if (name.startsWith(WRAPPER_PREFIX)) return `dinopowers:${name}`;
+      return teaRagsSkills.has(name) ? `tea-rags:${name}` : `superpowers:${name}`;
+    },
   };
 }
 
@@ -421,20 +426,43 @@ function renderQwenDinopowers(root: string, teaRagsSkills: ReadonlySet<string>) 
   return { version: manifest.version, files, skills };
 }
 
-/** `tea-rags-setup/**`: the install and tune skills plus the Node helpers they run; no hooks, no MCP. */
-function renderQwenSetup(root: string, teaRagsSkills: ReadonlySet<string>): Map<string, string> {
-  const manifest = readManifest(join(root, SETUP_SRC));
-  const files = renderSetupPackage(root, { skill: toQwenSkill, text: qwenText }, teaRagsSkills);
-  files.set(
-    `${SETUP_NAME}/qwen-extension.json`,
-    json({
-      name: SETUP_NAME,
-      displayName: "TeaRAGs Setup",
-      version: manifest.version,
-      description: manifest.description,
+/** `tea-rags-setup/**`, `tea-rags-recipes/**`: skills plus Node scripts, no MCP; recipes adds its hooks. */
+function renderQwenSkillPackages(root: string, teaRagsSkills: ReadonlySet<string>): Map<string, string> {
+  const dialect: SkillPackageDialect = { skill: toQwenSkill, text: qwenText };
+  const render = (name: string, hooks?: Record<string, unknown>): Map<string, string> =>
+    renderSkillPackage(
+      root,
+      name,
+      {
+        dialect,
+        manifestPath: "qwen-extension.json",
+        manifest: ({ version, description }) => ({ name, displayName: DISPLAY_NAMES[name], version, description }),
+        hooks,
+      },
+      teaRagsSkills,
+    );
+  const gate = (statusMessage: string): HookSpec[] => [
+    { command: recipeHookCommand("recipe-gate", PLUGIN_ROOT_VAR, "qwen"), timeout: 5, statusMessage },
+  ];
+  const check: HookSpec[] = [
+    {
+      command: recipeHookCommand("recipe-check", PLUGIN_ROOT_VAR, "qwen"),
+      timeout: RECIPE_CHECK_TIMEOUT,
+      statusMessage: "TeaRAGs Recipes: check the edits against the recipes",
+    },
+  ];
+  return new Map([
+    ...render(SETUP_NAME),
+    ...render(RECIPES_NAME, {
+      description: "Recipe lookup before the first edit in a folder, broken recipes shown at the end of a turn",
+      hooks: {
+        PreToolUse: [hookEntry("^(edit|write_file|notebook_edit)$", gate("TeaRAGs Recipes: check the recipe lookup"))],
+        PostToolUse: [hookEntry(RECIPE_ANSWER_TOOL_MATCHER, gate("TeaRAGs Recipes: remember the answer"))],
+        Stop: [hookEntry(undefined, check)],
+        SubagentStop: [hookEntry(undefined, check)],
+      },
     }),
-  );
-  return files;
+  ]);
 }
 
 function readme(version: string, hasCore: boolean, dinopowersVersion: string): string {
@@ -465,8 +493,8 @@ them independently — there is no directory marketplace under \`harness/qwen/\`
   SessionStart \`session-rules.sh\` (core rules as \`additionalContext\`), \`session-digest.sh\` (\`tea-rags prime\`
   + the stale-build warning), the read-ledger reset; UserPromptSubmit \`turn-routing.sh --harness qwen\`,
   \`search-drift.sh --harness qwen\` and the ledger; PreToolUse (\`grep_search|run_shell_command\`)
-  \`search-drift.sh\` — \`permissionDecision: "deny"\` once after 3 concept-shaped text searches with no
-  tea-rags call (one deny per 120 s; reads never denied); PreToolUse (\`read_file|run_shell_command\` |
+  \`search-drift.sh\` — \`permissionDecision: "deny"\` once after 3 looks at source by text search (an
+  alternation, or a source read chained with a search) with no tea-rags call (one deny per 120 s; reads alone never denied); PreToolUse (\`read_file|run_shell_command\` |
   \`mcp__*tea-rags*__find_symbol\`) and PostToolUse the ledger; PostToolUse (\`run_shell_command\`)
   \`cleanup-clone.sh\`; PreToolUse (\`agent|task\`) \`subagent-context.sh\` — the subagent search block
   (alias line resolved from the hook stdin's \`cwd\` + \`subagent-block.txt\`) prepended to the dispatch
@@ -475,6 +503,11 @@ them independently — there is no directory marketplace under \`harness/qwen/\`
   bundled — https://github.com/obra/superpowers), the routing table at SessionStart and, for subagent
   dispatches, through the same PreToolUse(\`agent|task\`) tray (\`wrapper-routing-agent.sh\`).
 - \`tea-rags-setup/\` — the install and tune skills plus the Node helpers they run; no hooks, no MCP.
+- \`tea-rags-recipes/\` — skills that write, collect and audit recipes (project rules for writing code, found through
+  \`find_recipe\`), plus \`hooks/hooks.json\`: PreToolUse (\`edit|write_file|notebook_edit\`) \`scripts/recipe-gate.mjs --harness qwen\` —
+  \`permissionDecision: "deny"\` once per folder when the agent edits it without a \`find_recipe\` call; the repeated
+  edit passes; PostToolUse records the call and a \`review_changes\`; Stop and SubagentStop →
+  \`scripts/recipe-check.mjs\`: rows of the section \`recipeTriggers\` on the agent's own edits send it back once. Silent without a \`type: recipes\` collection. No MCP.
 
 ${core}
 
@@ -487,6 +520,7 @@ ${core}
    qwen extensions link "$(npm root -g)/tea-rags/harness/qwen/tea-rags"        # or <repo>/harness/qwen/tea-rags
    qwen extensions link "$(npm root -g)/tea-rags/harness/qwen/tea-rags-setup"
    qwen extensions link "$(npm root -g)/tea-rags/harness/qwen/dinopowers"     # optional
+   qwen extensions link "$(npm root -g)/tea-rags/harness/qwen/tea-rags-recipes"   # optional
    \`\`\`
 
    The link prompt shows the consent surface (MCP server, skills, hooks); review
@@ -602,7 +636,7 @@ export async function renderQwenHarness(root: string): Promise<Map<string, strin
   const corePath = join(pluginRoot, "rules/core.md");
   const hasCore = existsSync(corePath);
   const selected = selectSkills(readSkills(pluginRoot));
-  const skillNames = new Set(selected.map(({ skill }) => skill.name));
+  const skillNames = new Set([...selected.map(({ skill }) => skill.name), ...recipeSkillMentions(root)]);
 
   const files = new Map<string, string>();
   for (const { skill, callers } of selected) {
@@ -768,7 +802,7 @@ export async function renderQwenHarness(root: string): Promise<Map<string, strin
 
   const dinopowers = renderQwenDinopowers(root, skillNames);
   for (const [path, content] of dinopowers.files) files.set(path, content);
-  for (const [path, content] of renderQwenSetup(root, skillNames)) files.set(path, content);
+  for (const [path, content] of renderQwenSkillPackages(root, skillNames)) files.set(path, content);
 
   files.set("README.md", readme(manifest.version, hasCore, dinopowers.version));
   files.set("MANUAL-TEST.md", MANUAL_TEST);
@@ -784,5 +818,7 @@ export async function writeQwenHarness(root: string): Promise<number> {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const count = await writeQwenHarness(root);
-  console.log(`✓ ${QWEN_HARNESS_DIR}: ${count} files regenerated from ${PLUGIN_SRC}, ${DINOPOWERS_SRC}, ${SETUP_SRC}.`);
+  console.log(
+    `✓ ${QWEN_HARNESS_DIR}: ${count} files regenerated from ${PLUGIN_SRC}, ${DINOPOWERS_SRC}, ${SETUP_SRC}, ${RECIPES_SRC}.`,
+  );
 }

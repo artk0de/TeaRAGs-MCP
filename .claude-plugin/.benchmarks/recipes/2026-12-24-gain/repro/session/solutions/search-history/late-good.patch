@@ -1,0 +1,46 @@
+diff --git a/src/core/domains/explore/search-history.ts b/src/core/domains/explore/search-history.ts
+new file mode 100644
+index 0000000..68d92f1
+--- /dev/null
++++ b/src/core/domains/explore/search-history.ts
+@@ -0,0 +1,40 @@
++import { readFile } from "node:fs/promises";
++import { basename, extname } from "node:path";
++
++import { writeFileAtomicSync } from "../../adapters/filesystem/atomic-file-write.js";
++
++export interface SearchHistoryEntry {
++  query: string;
++  collection: string;
++  at: number;
++}
++
++export class SearchHistory {
++  constructor(
++    private readonly filePath: string,
++    private readonly limit = 200,
++  ) {}
++
++  async add(entry: SearchHistoryEntry): Promise<void> {
++    this.save([...(await this.list()), entry].slice(-this.limit));
++  }
++
++  async clear(): Promise<void> {
++    this.save([]);
++  }
++
++  async list(): Promise<SearchHistoryEntry[]> {
++    try {
++      const file = JSON.parse(await readFile(this.filePath, "utf8")) as { payload?: SearchHistoryEntry[] };
++      return file.payload ?? [];
++    } catch (error) {
++      if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
++      throw error;
++    }
++  }
++
++  private save(entries: SearchHistoryEntry[]): void {
++    const kind = basename(this.filePath, extname(this.filePath));
++    writeFileAtomicSync(this.filePath, JSON.stringify({ kind, revision: 1, payload: entries }));
++  }
++}

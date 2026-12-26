@@ -1,0 +1,3 @@
+{"t": 1798208530.2, "tool": "find_recipe", "args": {"project": "acme", "path": "/tmp/acme/acme", "intent": "new service issuing one invoice per series position: authorization, idempotency, locking, transaction, money, deleted record", "relativePath": "src/invoicing/services/issue-next-invoice.ts"}}
+{"t": 1798208535.0, "tool": "find_symbol", "args": {"project": "acme", "path": "/tmp/acme/acme", "collection": "recipes", "symbols": ["recipes/services/service-locking.md", "recipes/services/service-idempotency.md", "recipes/services/service-transactions.md", "recipes/services/service-authorization.md", "recipes/services/service-structure.md", "recipes/services/service-money.md"]}}
+{"t": 1798208564.6, "tool": "hook:review_changes", "args": {}, "rows": 0}

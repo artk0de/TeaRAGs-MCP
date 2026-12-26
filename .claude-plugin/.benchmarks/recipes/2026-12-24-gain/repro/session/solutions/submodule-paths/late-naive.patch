@@ -1,0 +1,76 @@
+diff --git a/src/core/adapters/errors.ts b/src/core/adapters/errors.ts
+index 36f97ec..f2997f8 100644
+--- a/src/core/adapters/errors.ts
++++ b/src/core/adapters/errors.ts
+@@ -74,6 +74,7 @@ export const INFRA_ERROR_CODES = [
+   "INFRA_GIT_CLI_TIMEOUT",
+   "INFRA_GIT_GREP_FAILED",
+   "INFRA_VCS_ADAPTER_UNAVAILABLE",
++  "INFRA_VCS_SUBMODULE_CONFIG_INVALID",
+   // Registry
+   "INFRA_REGISTRY_FILE_CORRUPTED",
+   "INFRA_REGISTRY_WRITE_FAILED",
+diff --git a/src/core/adapters/vcs/errors.ts b/src/core/adapters/vcs/errors.ts
+index 91d69a7..c6a5eb0 100644
+--- a/src/core/adapters/vcs/errors.ts
++++ b/src/core/adapters/vcs/errors.ts
+@@ -37,3 +37,17 @@ export class VcsAdapterUnavailableError extends InfraError {
+     });
+   }
+ }
++
++export class SubmoduleConfigError extends InfraError {
++  readonly failedResource: string;
++
++  constructor(configPath: string) {
++    super({
++      code: "INFRA_VCS_SUBMODULE_CONFIG_INVALID",
++      message: `A submodule in "${configPath}" has no path or an empty url`,
++      hint: "Give each [submodule] section a `path` and a non-empty `url`, then retry.",
++      httpStatus: 422,
++    });
++    this.failedResource = configPath;
++  }
++}
+diff --git a/src/core/adapters/vcs/git/submodules.ts b/src/core/adapters/vcs/git/submodules.ts
+new file mode 100644
+index 0000000..c4f55c0
+--- /dev/null
++++ b/src/core/adapters/vcs/git/submodules.ts
+@@ -0,0 +1,36 @@
++import { readFile } from "node:fs/promises";
++import { join } from "node:path";
++
++import { SubmoduleConfigError } from "../errors.js";
++
++interface Section {
++  path?: string;
++  url?: string;
++}
++
++export async function readSubmodulePaths(repoRoot: string): Promise<string[]> {
++  const configPath = join(repoRoot, ".gitmodules");
++  let text: string;
++  try {
++    text = await readFile(configPath, "utf8");
++  } catch (error) {
++    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
++    throw error;
++  }
++  return parseSections(text).map(({ path, url }) => {
++    if (!path) throw new SubmoduleConfigError(configPath);
++    if (url === "") throw new SubmoduleConfigError(".gitmodules");
++    return path;
++  });
++}
++
++function parseSections(text: string): Section[] {
++  const sections: Section[] = [];
++  for (const line of text.split("\n")) {
++    if (/^\s*\[submodule\s/.test(line)) sections.push({});
++    const entry = /^\s*(path|url)\s*=(.*)$/.exec(line);
++    const section = sections.at(-1);
++    if (entry && section) section[entry[1] as keyof Section] = entry[2].trim();
++  }
++  return sections;
++}

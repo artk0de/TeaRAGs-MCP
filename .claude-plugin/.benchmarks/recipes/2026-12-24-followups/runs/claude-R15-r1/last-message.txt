@@ -1,0 +1,16 @@
+One recipe is worth adding in `src/hotel`: how to show money.
+
+CANDIDATES 1 (scope: `src/hotel`)
+
+| # | Rule | Area | Evidence |
+| - | ---- | ---- | -------- |
+| 1 | Show amounts held in cents with `showEuro` from `src/shared/euro`; don't divide by 100 and add the currency by hand | `src/hotel/**` | right: `src/shared/euro.ts` `showEuro`, used in `bill.ts` and `receipt.ts`; wrong: `offer.ts` `offerText` (`toFixed(2)` + `€`) and `minibar.ts` `minibarNote` (`Math.round(cents) / 100` + `" EUR"`) |
+
+The hand-made versions also print differently from the helper. For 350 cents, `showEuro` gives `3,50 €`, `offerText` gives `3.50 €` and `minibarNote` gives `3.5 EUR`. A recipe would not fix those two files.
+
+DROPPED Count nights with `nightsBetween`: already covered by `recipes/hotel/count-nights.md`
+DROPPED Sending mail to guests: I saw no mail code in `src/hotel`, so there is no proven way to record
+
+NOT SCANNED review remarks: you didn't give any. The git history for `src/hotel` is a single `base` commit, so it holds no repeated fixes.
+
+Which should I write? "1" (or "all"), or "none".

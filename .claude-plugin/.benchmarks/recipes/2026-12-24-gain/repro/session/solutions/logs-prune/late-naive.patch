@@ -1,0 +1,45 @@
+diff --git a/src/cli/commands/logs-prune.ts b/src/cli/commands/logs-prune.ts
+new file mode 100644
+index 0000000..25b4f29
+--- /dev/null
++++ b/src/cli/commands/logs-prune.ts
+@@ -0,0 +1,39 @@
++import { readdirSync, rmSync, statSync } from "node:fs";
++import { join } from "node:path";
++
++const DAY_MS = 24 * 60 * 60 * 1000;
++const BYTES_PER_MB = 1024 * 1024;
++
++export interface LogsPruneArgs {
++  dir: string;
++  days: number;
++}
++
++interface OldLog {
++  path: string;
++  size: number;
++}
++
++export function runLogsPrune({ dir, days }: LogsPruneArgs): void {
++  const old = findOldLogs(dir, Date.now() - days * DAY_MS);
++  deleteLogs(old);
++  report(old);
++}
++
++function findOldLogs(dir: string, cutoff: number): OldLog[] {
++  return readdirSync(dir)
++    .filter((name) => /^pipeline-.*\.log$/.test(name))
++    .map((name) => ({ path: join(dir, name), stats: statSync(join(dir, name)) }))
++    .filter(({ stats }) => stats.mtimeMs < cutoff)
++    .map(({ path, stats }) => ({ path, size: stats.size }));
++}
++
++function deleteLogs(logs: OldLog[]): void {
++  for (const { path } of logs) rmSync(path);
++}
++
++function report(logs: OldLog[]): void {
++  const bytes = logs.reduce((sum, { size }) => sum + size, 0);
++  const freed = logs.length === 0 ? "" : ` (${(bytes / BYTES_PER_MB).toFixed(1)} MB)`;
++  process.stdout.write(`Removed ${logs.length} log files${freed}\n`);
++}

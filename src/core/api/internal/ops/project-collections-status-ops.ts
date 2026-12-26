@@ -99,6 +99,17 @@ export class ProjectCollectionsStatusOps {
         orphans.push(name);
         continue;
       }
+      if (declaration.enabled === false) {
+        // No run updates it, so no routing or identity claim has a remedy.
+        children.push({
+          name,
+          ...(child.filesCount !== undefined ? { filesCount: child.filesCount } : {}),
+          indexedAt: child.indexedAt,
+          routingChanged: false,
+          disabled: true,
+        });
+        continue;
+      }
       const envDrift = declaredIdentityDrift(
         this.deps.identityDriftForCollection?.(
           { entry: child, parent, declarationEnv: declaration.env },

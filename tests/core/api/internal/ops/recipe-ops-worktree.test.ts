@@ -33,10 +33,11 @@ it("reads the body from the addressed worktree, by project + path and by path al
       collectionType: "recipes",
     },
   ] as unknown as CollectionEntry[];
+  const declaration: { name: string; type: "recipes"; enabled?: false } = { name: "recipes", type: "recipes" };
   const declarationRoots: string[] = [];
   const payload = {
     relativePath: RECIPE,
-    recipe: { when: ["w"], what: "x", triggers: [], tags: [], strength: "must", paths: ["**"] },
+    recipe: { when: ["w"], what: "x", triggers: [], tags: [], paths: ["**"] },
   };
   const ops = new RecipeOps({
     qdrant: {
@@ -53,7 +54,7 @@ it("reads the body from the addressed worktree, by project + path and by path al
     },
     declarationsOf: (root) => {
       declarationRoots.push(root);
-      return [{ name: "recipes", type: "recipes" }];
+      return [declaration];
     },
     indexExists: async () => true,
     embeddings: {
@@ -81,4 +82,10 @@ it("reads the body from the addressed worktree, by project + path and by path al
   expect(await bodyAt({ project: "p", path: worktree })).toBe("worktree body");
   expect(await bodyAt({ path: worktree })).toBe("worktree body");
   expect(declarationRoots).toEqual([mainRoot, worktree, worktree]);
+
+  declaration.enabled = false;
+  expect(await ops.findRecipe({ project: "p", intent: "x" })).toMatchObject({ reason: "noRecipeCollections" });
+  await expect(ops.findRecipe({ project: "p", intent: "x", collection: "recipes" })).rejects.toMatchObject({
+    code: "INPUT_SUB_COLLECTION_DISABLED",
+  });
 });

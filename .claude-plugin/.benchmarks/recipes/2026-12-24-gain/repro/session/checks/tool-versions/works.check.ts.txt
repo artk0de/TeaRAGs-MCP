@@ -1,0 +1,11 @@
+import { expect, it } from "vitest";
+
+import { parseToolVersions } from "../../../src/core/adapters/filesystem/tool-versions.js";
+
+it("reads tools with their versions and skips the rest", () => {
+  const text = "# pinned\nnodejs 24.14.1\n\npython 3.13.1 3.12.8 # two\nruby\n";
+  expect([...parseToolVersions(text)]).toEqual([
+    ["nodejs", ["24.14.1"]],
+    ["python", ["3.13.1", "3.12.8"]],
+  ]);
+});

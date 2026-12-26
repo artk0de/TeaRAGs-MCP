@@ -76,6 +76,13 @@ describe("compileCollectionRoute", () => {
 describe("collectionRoutingFingerprint", () => {
   const child = (include: string[]) => ({ kind: "child" as const, scope: { include, exclude: [] } });
 
+  it("marks only an opted-in child as changed when enabling ignored files", () => {
+    const fingerprint = (includeIgnored?: boolean) =>
+      collectionRoutingFingerprint({ own: { ...child(["notes/**"]), includeIgnored }, admissionDigest: "d" });
+    expect(fingerprint(true)).not.toBe(fingerprint());
+    expect(fingerprint(false)).toBe(fingerprint());
+  });
+
   it("is stable under glob reordering", () => {
     const a = collectionRoutingFingerprint({ own: child(["a/**", "b/**"]), admissionDigest: "d" });
     const b = collectionRoutingFingerprint({ own: child(["b/**", "a/**"]), admissionDigest: "d" });

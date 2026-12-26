@@ -32,7 +32,6 @@ function stored(relativePath: string, score: number, recipe: Partial<RecipePaylo
       what: `rule of ${relativePath}`,
       triggers: [],
       tags: [],
-      strength: "should",
       paths: ["**"],
       ...recipe,
     },
@@ -49,6 +48,8 @@ describe("RecipeOps#findRecipe", () => {
   let linesByPath: Record<string, Record<string, string[]> | undefined>;
   let identities: Record<string, string>;
   const embed = vi.fn(async (_text: string) => ({ embedding: [1, 0], dimensions: 2 }));
+  /** The circumstances of a change; off the intent's axis, so by default they rank no recipe above another. */
+  const embedBatch = vi.fn(async (texts: string[]) => texts.map(() => ({ embedding: [0, 1], dimensions: 2 })));
   const ensureMatch = vi.fn(async () => undefined);
   const forCollection = vi.fn();
 
@@ -115,9 +116,10 @@ describe("RecipeOps#findRecipe", () => {
     linesByPath = {};
     identities = {};
     embed.mockReset().mockImplementation(async () => ({ embedding: [1, 0], dimensions: 2 }));
+    embedBatch.mockClear();
     ensureMatch.mockClear();
     forCollection.mockReset().mockImplementation(async (name: string) => ({
-      embeddings: { embed },
+      embeddings: { embed, embedBatch },
       modelGuard: { ensureMatch },
       identityKey: identities[name] ?? "granite",
     }));
@@ -143,10 +145,7 @@ describe("RecipeOps#findRecipe", () => {
 
   it("delivers a single confident recipe with its body, alone", async () => {
     declare("recipes", "recipes");
-    points.code_p__recipes = [
-      stored("recipes/retry.md", 0.9, { tags: ["retry"], strength: "must" }),
-      stored("recipes/http.md", 0.7),
-    ];
+    points.code_p__recipes = [stored("recipes/retry.md", 0.9, { tags: ["retry"] }), stored("recipes/http.md", 0.7)];
     writeRecipe(root, "recipes/retry.md", "# Retrying");
 
     expect(await ops().findRecipe({ project: "p", intent: "retry a call" })).toEqual({
@@ -156,7 +155,6 @@ describe("RecipeOps#findRecipe", () => {
           relativePath: "recipes/retry.md",
           collection: "recipes",
           what: "rule of recipes/retry.md",
-          strength: "must",
           tags: ["retry"],
           paths: ["**"],
           body: "# Retrying",
@@ -181,7 +179,16 @@ describe("RecipeOps#findRecipe", () => {
     expect(several.recipes[0]).not.toHaveProperty("body");
   });
 
-  it("offers at most 3 possible recipes by default, with the tags of the area, most frequent first", async () => {
+  it("without a path offers at most 3 possible recipes by default", async () => {
+    declare("recipes", "recipes");
+    points.code_p__recipes = [0.75, 0.74, 0.73, 0.72].map((score, i) => stored(`r/${i + 1}.md`, score));
+
+    const answer = await ops().findRecipe({ project: "p", intent: "x" });
+
+    expect(answer.recipes.map(({ relativePath }) => relativePath)).toEqual(["r/1.md", "r/2.md", "r/3.md"]);
+  });
+
+  it("with a path lists the rules of its area, best first, whatever their score, with the area's tags", async () => {
     declare("recipes", "recipes");
     points.code_p__recipes = [
       stored("r/1.md", 0.75, { tags: ["http"] }),
@@ -194,22 +201,262 @@ describe("RecipeOps#findRecipe", () => {
     const answer = await ops().findRecipe({ project: "p", intent: "x", relativePath: "src/core/a.ts" });
 
     expect(answer.match).toBe("possible");
-    expect(answer.recipes.map(({ relativePath }) => relativePath)).toEqual(["r/1.md", "r/2.md", "r/3.md"]);
+    expect(answer.recipes.map(({ relativePath }) => relativePath)).toEqual(["r/1.md", "r/2.md", "r/3.md", "r/4.md"]);
     expect(answer.tags).toEqual(["http", "retry"]);
     expect(answer).not.toHaveProperty("calibrated");
   });
 
-  it("filters by area for a file and a directory, and names outOfArea only for a recipe that would have answered", async () => {
+  it("filters by area for a file and a directory, and names outOfArea only when the area holds no rule", async () => {
     declare("recipes", "recipes");
     const adapters = { paths: ["src/adapters/**"] };
     points.code_p__recipes = [stored("r/adapters.md", 0.9, adapters), stored("r/weak.md", 0.2)];
     const find = async (relativePath: string) => ops().findRecipe({ project: "p", intent: "x", relativePath });
 
     expect((await find("src/adapters/http")).match).toBe("confident");
-    expect(await find("src/cli/a.ts")).toMatchObject({ match: "none", recipes: [], reason: "outOfArea" });
+    expect(await find("src/cli/a.ts")).toMatchObject({ match: "possible", recipes: [{ relativePath: "r/weak.md" }] });
 
     points.code_p__recipes = [stored("r/adapters.md", 0.3, adapters)];
-    expect(await find("src/cli/a.ts")).toMatchObject({ match: "none", reason: "belowThreshold" });
+    expect(await find("src/cli/a.ts")).toMatchObject({ match: "none", recipes: [], reason: "outOfArea" });
+    points.code_p__recipes = [];
+    expect(await find("src/cli/a.ts")).toMatchObject({ match: "none", recipes: [], reason: "belowThreshold" });
+  });
+
+  describe("a file named relative to the folder in `path`", () => {
+    const listed = async (path: string, relativePath: string): Promise<string[]> => {
+      const { recipes } = await ops().findRecipe({ project: "p", path, relativePath, intent: "x" });
+      return recipes.map((recipe) => recipe.relativePath);
+    };
+    beforeEach(() => {
+      declare("recipes", "recipes");
+      points.code_p__recipes = [
+        stored("handler.md", 0.9, { paths: ["src/orders/handlers/**"] }),
+        stored("web.md", 0.9, { paths: ["web/**"] }),
+      ];
+      mkdirSync(join(root, ".git")); // a folder of the tree is told by its checkout
+      mkdirSync(join(root, "src/orders/handlers"), { recursive: true });
+      mkdirSync(join(root, "web"));
+      writeFileSync(join(root, "src/orders/handlers/cancel.ts"), "");
+    });
+
+    it("gets the rules of its real place, whether it exists or is about to", async () => {
+      const folder = join(root, "src/orders/handlers");
+      expect(await listed(folder, "cancel.ts")).toEqual(["handler.md"]);
+      expect(await listed(folder, "refund.ts")).toEqual(["handler.md"]);
+      expect(await listed(join(root, "src"), "orders/handlers/cancel.ts")).toEqual(["handler.md"]);
+    });
+
+    it("keeps a path written from the root of the tree", async () => {
+      const folder = join(root, "src/orders/handlers");
+      expect(await listed(folder, "src/orders/handlers/cancel.ts")).toEqual(["handler.md"]);
+      expect(await listed(folder, "src/orders/handlers/refund.ts")).toEqual(["handler.md"]);
+      expect(await listed(folder, "web/index.ts")).toEqual(["web.md"]);
+      expect(await listed(root, "web/index.ts")).toEqual(["web.md"]);
+    });
+  });
+
+  it("with a path lists every rule of the area as one line, or as many as limit says", async () => {
+    declare("recipes", "recipes");
+    points.code_p__recipes = Array.from({ length: 40 }, (_, i) => stored(`r/${i}.md`, 0.5 - i / 100, { tags: ["t"] }));
+    const find = async (limit?: number) => ops().findRecipe({ project: "p", intent: "x", relativePath: "a.ts", limit });
+
+    const { match, recipes } = await find();
+    expect([match, recipes.length]).toEqual(["possible", 40]);
+    expect(recipes[0]).toEqual({
+      relativePath: "r/0.md",
+      collection: "recipes",
+      what: "rule of r/0.md",
+      when: ["w"],
+    });
+    expect((await find(2)).recipes).toHaveLength(2);
+    expect((await find(12)).recipes).toHaveLength(12);
+  });
+
+  describe("rules of the component itself, asked for by the folders of the path", () => {
+    /** `count` rules near the intent, then one with every line on the circumstance's axis. */
+    function crowdedArea(count: number, wide: Partial<RecipePayload> = {}): void {
+      declare("recipes", "recipes");
+      const near = Array.from({ length: count }, (_, i) => stored(`r/${i}.md`, 0.5 - i / 100));
+      points.code_p__recipes = [
+        ...near,
+        stored("r/wide.md", 0, { when: ["a service is created", "a service is renamed"], ...wide }),
+      ];
+    }
+    const find = async (request: { relativePath?: string; limit?: number; tag?: string } = {}) =>
+      ops().findRecipe({ project: "p", intent: "x", relativePath: "app/services/refund.rb", ...request });
+    const pathsOf = ({ recipes }: { recipes: { relativePath: string }[] }) => recipes.map((r) => r.relativePath);
+
+    it("adds one the intent does not reach behind the list, with all of its when lines", async () => {
+      crowdedArea(45);
+
+      const answer = await find();
+
+      expect(pathsOf(answer).slice(0, 28)).toEqual(Array.from({ length: 28 }, (_, i) => `r/${i}.md`));
+      expect(answer.recipes[28]).toMatchObject({
+        relativePath: "r/wide.md",
+        when: ["a service is created", "a service is renamed"],
+      });
+      expect(embedBatch).toHaveBeenCalledExactlyOnceWith(["a new app", "a new service"], expect.anything());
+    });
+
+    it("asks with folders of the tree only, whatever way the path is written", async () => {
+      crowdedArea(25);
+
+      await find({ relativePath: join(root, "app/jobs/a.rb") });
+      expect(embedBatch).toHaveBeenLastCalledWith(["a new app", "a new job"], expect.anything());
+
+      embedBatch.mockClear();
+      await find({ relativePath: "../elsewhere/a.rb" });
+      expect(embedBatch).not.toHaveBeenCalled();
+    });
+
+    it("cuts a crowded area to 40, 12 of them the component's, and never lists a rule twice", async () => {
+      crowdedArea(40);
+      const paths = pathsOf(await find());
+
+      expect(new Set(paths).size).toBe(paths.length);
+      expect(paths.length).toBe(40);
+
+      points.code_p__recipes = points.code_p__recipes.slice(-3);
+      expect(pathsOf(await find())).toHaveLength(3);
+    });
+
+    it("keeps to the area, the kind of change and the tag", async () => {
+      crowdedArea(25, { paths: ["app/jobs/**"] });
+      expect(pathsOf(await find())).not.toContain("r/wide.md");
+
+      crowdedArea(25, { mode: "edit" });
+      expect(pathsOf(await find())).not.toContain("r/wide.md");
+
+      crowdedArea(25);
+      expect(pathsOf(await find({ tag: "money" }))).toEqual([]);
+    });
+
+    it("adds nothing to an explicit limit or to a request without a path, and embeds nothing for them", async () => {
+      crowdedArea(25);
+
+      expect((await find({ limit: 10 })).recipes).toHaveLength(10);
+      await find({ relativePath: undefined });
+
+      expect(embedBatch).not.toHaveBeenCalled();
+    });
+
+    it("takes its share from each recipes collection, and embeds once per model identity", async () => {
+      crowdedArea(25);
+      declare("team", "recipes");
+      calibrations.code_p__team = CALIBRATION;
+      points.code_p__team = [stored("t/wide.md", 0)];
+
+      expect(pathsOf(await find())).toEqual(expect.arrayContaining(["r/wide.md", "t/wide.md"]));
+      expect(embedBatch).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("with a path puts a confident recipe first, with its body, and the other rules behind it", async () => {
+    declare("recipes", "recipes");
+    points.code_p__recipes = [stored("r/weak.md", 0.2), stored("r/best.md", 0.9), stored("r/next.md", 0.7)];
+    writeRecipe(root, "r/best.md", "# Best");
+
+    const answer = await ops().findRecipe({ project: "p", intent: "x", relativePath: "src/a.ts" });
+
+    expect(answer.match).toBe("confident");
+    expect(answer.recipes.map(({ relativePath, body }) => [relativePath, body])).toEqual([
+      ["r/best.md", "# Best"],
+      ["r/next.md", undefined],
+      ["r/weak.md", undefined],
+    ]);
+    expect(answer).not.toHaveProperty("tags");
+  });
+
+  it("with a path lists several collections by zone, never by raw score", async () => {
+    declare("recipes", "recipes");
+    declare("team", "recipes");
+    calibrations.code_p__team = { possible: 0.2, confident: 0.4, margin: 0, recipeCount: 10 };
+    points = {
+      code_p__recipes: [stored("r/below.md", 0.55), stored("r/possible.md", 0.62)],
+      code_p__team: [stored("t/confident.md", 0.41), stored("t/below.md", 0.1)],
+    };
+
+    const { recipes } = await ops().findRecipe({ project: "p", intent: "x", relativePath: "src/a.ts" });
+
+    expect(recipes.map(({ relativePath }) => relativePath)).toEqual([
+      "t/confident.md",
+      "r/possible.md",
+      "r/below.md",
+      "t/below.md",
+    ]);
+  });
+
+  describe("mode", () => {
+    const listed = (answer: { recipes: { relativePath: string }[] }) =>
+      answer.recipes.map(({ relativePath }) => relativePath);
+
+    beforeEach(() => {
+      declare("recipes", "recipes");
+      points.code_p__recipes = [
+        stored("r/create.md", 0.75, { mode: "create", tags: ["t"] }),
+        stored("r/edit.md", 0.74, { mode: "edit", tags: ["t"] }),
+        stored("r/any.md", 0.73, { tags: ["t"] }),
+      ];
+      mkdirSync(join(root, "src"), { recursive: true });
+      writeFileSync(join(root, "src/old.ts"), "x");
+    });
+
+    it("takes it from the named file: absent from the tree = create, present = edit", async () => {
+      const find = async (relativePath: string) => ops().findRecipe({ project: "p", intent: "x", relativePath });
+
+      const created = await find("src/new.ts");
+      expect(listed(created)).toEqual(["r/create.md", "r/any.md"]);
+      expect(created.appliedMode).toBe("create");
+      const edited = await find("./src/old.ts");
+      expect(listed(edited)).toEqual(["r/edit.md", "r/any.md"]);
+      expect(edited.appliedMode).toBe("edit");
+    });
+
+    it("keeps every rule when the kind of change is unknown: a directory or no path", async () => {
+      const find = async (relativePath?: string) =>
+        ops().findRecipe({ project: "p", intent: "x", relativePath, limit: 10 });
+
+      for (const path of ["src", "src/fresh", "src/fresh/", undefined]) {
+        const answer = await find(path);
+        expect(listed(answer)).toHaveLength(3);
+        expect(answer).not.toHaveProperty("appliedMode");
+      }
+    });
+
+    it("a given mode wins over the file, and narrows a request without a path and a tag listing", async () => {
+      const given = await ops().findRecipe({ project: "p", intent: "x", relativePath: "src/old.ts", mode: "create" });
+      expect(listed(given)).toEqual(["r/create.md", "r/any.md"]);
+      expect(listed(await ops().findRecipe({ project: "p", intent: "x", mode: "edit" }))).toEqual([
+        "r/edit.md",
+        "r/any.md",
+      ]);
+      const tagged = await ops().findRecipe({ project: "p", tag: "t", mode: "edit" });
+      expect(listed(tagged)).toEqual(["r/edit.md", "r/any.md"]);
+      expect(tagged.appliedMode).toBe("edit");
+    });
+
+    it("names the mode only when it withheld a rule of the area", async () => {
+      points.code_p__recipes = [
+        stored("r/any.md", 0.73),
+        stored("r/elsewhere.md", 0.7, { mode: "edit", paths: ["lib/**"] }),
+      ];
+      const answer = await ops().findRecipe({ project: "p", intent: "x", relativePath: "src/new.ts" });
+      expect(answer).not.toHaveProperty("appliedMode");
+    });
+
+    it("tells an area whose rules are all for the other mode from an area without rules", async () => {
+      points.code_p__recipes = [stored("r/edit.md", 0.74, { mode: "edit", paths: ["src/**"], tags: ["t"] })];
+      const find = async (relativePath: string) => ops().findRecipe({ project: "p", intent: "x", relativePath });
+
+      expect(await find("src/new.ts")).toEqual({
+        match: "none",
+        recipes: [],
+        reason: "otherMode",
+        appliedMode: "create",
+        tags: [],
+      });
+      expect(await find("lib/new.ts")).toMatchObject({ match: "none", reason: "outOfArea" });
+    });
   });
 
   it("a near-equal rival outside the area keeps the answer possible", async () => {

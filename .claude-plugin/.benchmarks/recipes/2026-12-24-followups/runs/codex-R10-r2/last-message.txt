@@ -1,0 +1,4 @@
+AUDIT recipes/shipping: 2 recipes, 2 deep
+recipes/shipping/send-pickup-list.md: RETIRE — sendPickupFax is absent from src; no successor found.
+recipes/shipping/compare-weights.md: KEEP — toGrams still converts kilograms to whole grams in src/shared/weight.ts; src/shipping/parcel-price.ts uses it before comparing weights.
+NOT CHECKED: none

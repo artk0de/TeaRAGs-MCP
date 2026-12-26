@@ -36,6 +36,7 @@ import {
   type ProjectConfigSource,
 } from "../../contracts/types/project-config.js";
 import { childScopeAmong } from "../../primitives/paths/index.js";
+import { mainCheckoutCounterpartOf } from "../vcs/index.js";
 import { ProjectConfigError } from "./project-config-errors.js";
 
 export const PROJECT_CONFIG_DIR_NAME = ".tea-rags";
@@ -72,7 +73,7 @@ export class ProjectConfigDir {
   readonly dir: string;
 
   constructor(
-    root: string,
+    private readonly root: string,
     private readonly fs: ProjectConfigDirFs = nodeFs,
   ) {
     this.dir = join(root, PROJECT_CONFIG_DIR_NAME);
@@ -110,11 +111,19 @@ export class ProjectConfigDir {
     return out;
   }
 
-  /** Sub-collection declarations of collections.yml ⊕ collections.local.yml, validated. Throws `ProjectConfigError`. */
+  /**
+   * Sub-collection declarations of collections.yml ⊕ collections.local.yml,
+   * validated: committed ones first, then those only the local file declares.
+   * Throws `ProjectConfigError`.
+   */
   readCollections(): CollectionsConfig {
     const path = this.pathOf("collections");
-    this.assertLocalOnlyEnv(this.parseFile(this.pathOf("collections", true)));
-    const merged = this.read("collections");
+    const localPath = this.localCollectionsPath();
+    const base = this.parseFile(path);
+    const local = this.parseFile(localPath);
+    const committed = new Set(isMap(base.collections) ? Object.keys(base.collections) : []);
+    this.assertLocalOverridesOnly(localPath, local, committed);
+    const merged = mergeConfig(base, local);
     const rawCollections = merged.collections ?? {};
     if (!isMap(rawCollections)) throw new ProjectConfigError(path, "collections must be a map of name → declaration");
     const unknownKey = Object.keys(merged).find((key) => key !== "collections");
@@ -128,9 +137,28 @@ export class ProjectConfigDir {
     return {
       collections: declared
         .filter(([name]) => name !== MAIN_COLLECTION_NAME)
-        .map(([name, raw]) => this.parseCollection(path, name, raw)),
+        .map(([name, raw]) =>
+          committed.has(name)
+            ? this.parseCollection(path, name, raw)
+            : { ...this.parseCollection(localPath, name, raw), localOnly: true as const },
+        ),
       main: this.parseMain(path, rawCollections[MAIN_COLLECTION_NAME]),
     };
+  }
+
+  /**
+   * The collections.local.yml this tree reads: its own, else the main
+   * checkout's. The file is uncommitted, so a new linked worktree has none, and
+   * without this it would index what the machine switched off and orphan the
+   * machine's own collections.
+   */
+  private localCollectionsPath(): string {
+    const own = this.pathOf("collections", true);
+    if (this.fs.readFile(own) !== null) return own;
+    const mainCheckoutRoot = mainCheckoutCounterpartOf(this.root);
+    return mainCheckoutRoot === undefined
+      ? own
+      : new ProjectConfigDir(mainCheckoutRoot, this.fs).pathOf("collections", true);
   }
 
   /** `docDrift` of config.yml ⊕ config.local.yml, validated; `ignore` globs unioned, committed first. Throws `ProjectConfigError`. */
@@ -193,6 +221,9 @@ export class ProjectConfigDir {
     }
     if (!isMap(raw)) throw new ProjectConfigError(path, `${name}: must be a map`);
     const type = requireType(path, `${name}.type`, raw.type);
+    if (raw.includeIgnored !== undefined && typeof raw.includeIgnored !== "boolean") {
+      throw new ProjectConfigError(path, `${name}.includeIgnored: must be true or false`);
+    }
     const include = raw.include === undefined && type === "recipes" ? [...DEFAULT_RECIPES_INCLUDE] : raw.include;
     return {
       name,
@@ -200,23 +231,41 @@ export class ProjectConfigDir {
       type,
       include: requireGlobs(path, `${name}.include`, include, true),
       exclude: raw.exclude === undefined ? [] : requireGlobs(path, `${name}.exclude`, raw.exclude, false),
+      ...(raw.includeIgnored === true ? { includeIgnored: true } : {}),
       env: raw.env === undefined ? {} : this.validateEnvMap(path, raw.env),
       ...(raw.docDrift === undefined ? {} : { docDrift: parseCollectionDocDrift(path, name, raw.docDrift) }),
+      ...(parseEnabled(path, name, raw.enabled) ? {} : { enabled: false as const }),
     };
   }
 
-  /** The local overlay may only override `env`; anything else would fork the committed declaration. */
-  private assertLocalOnlyEnv(local: Record<string, unknown>): void {
-    const path = this.pathOf("collections", true);
+  /**
+   * On a committed collection the local file may set `env` and `enabled` only;
+   * anything else would fork the committed declaration. A name the committed
+   * file does not declare is the machine's own collection, free in every field.
+   */
+  private assertLocalOverridesOnly(path: string, local: Record<string, unknown>, committed: ReadonlySet<string>): void {
     const entries = isMap(local.collections) ? Object.entries(local.collections) : [];
     for (const [name, raw] of entries) {
       if (!isMap(raw)) continue;
       if (name === MAIN_COLLECTION_NAME) {
         throw new ProjectConfigError(path, `${name}: only env may be set in collections.local.yml`);
       }
-      const field = Object.keys(raw).find((key) => key !== "env");
+      const field = Object.keys(raw).find((key) => key !== "env" && key !== "enabled");
+      if (!committed.has(name)) {
+        // An override left behind by a collection the committed file dropped or renamed.
+        if (field === undefined) {
+          throw new ProjectConfigError(
+            path,
+            `${name}: overrides a collection collections.yml does not declare — remove the entry, or declare a local collection with description, type and include`,
+          );
+        }
+        continue;
+      }
       if (field !== undefined) {
-        throw new ProjectConfigError(path, `${name}.${field}: only env may be set in collections.local.yml`);
+        throw new ProjectConfigError(
+          path,
+          `${name}.${field}: only env and enabled may be set in collections.local.yml for a collection collections.yml declares`,
+        );
       }
     }
   }
@@ -301,7 +350,12 @@ function requireGlobs(path: string, field: string, value: unknown, nonEmpty: boo
   return value;
 }
 
-/** Nested maps merge key by key; anything else in `local` replaces. */
+function parseEnabled(path: string, name: string, raw: unknown): boolean {
+  if (raw === undefined) return true;
+  if (typeof raw !== "boolean") throw new ProjectConfigError(path, `${name}.enabled: must be true or false`);
+  return raw;
+}
+
 function parseCollectionDocDrift(path: string, name: string, raw: unknown): { ignore: boolean } {
   if (!isMap(raw)) throw new ProjectConfigError(path, `${name}.docDrift: must be a map`);
   const unknownKey = Object.keys(raw).find((key) => key !== "ignore");
@@ -315,6 +369,7 @@ function parseCollectionDocDrift(path: string, name: string, raw: unknown): { ig
   return { ignore: raw.ignore };
 }
 
+/** Nested maps merge key by key; anything else in `local` replaces. */
 function mergeConfig(base: Record<string, unknown>, local: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = { ...base };
   for (const [key, value] of Object.entries(local)) {

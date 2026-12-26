@@ -22,7 +22,7 @@ function candidate(relativePath: string, score: number, paths = ["**"], collecti
     collection,
     relativePath,
     score,
-    recipe: { when: ["w"], what: relativePath, triggers: [], tags: [], strength: "should", paths },
+    recipe: { when: ["w"], what: relativePath, triggers: [], tags: [], paths },
   };
 }
 
@@ -33,6 +33,19 @@ describe("zoneRecipes", () => {
   it("splits the scale at the thresholds, both inclusive, and drops what is below", () => {
     const scored = [candidate("a", 0.8), candidate("b", 0.79), candidate("c", 0.6), candidate("d", 0.59)];
     expect(zonesOf(scored, CALIBRATION)).toEqual(["a:confident", "b:possible", "c:possible"]);
+  });
+
+  it("keeps the rest behind, on the same scale, when asked to", () => {
+    const zoned = zoneRecipes([candidate("a", 0.7), candidate("b", 0.5), candidate("c", 0.4)], CALIBRATION, {
+      keepRest: true,
+    });
+
+    expect(zoned.map(({ relativePath, zone }) => `${relativePath}:${zone}`)).toEqual([
+      "a:possible",
+      "b:rest",
+      "c:rest",
+    ]);
+    expect(mergeZonedRecipes([[...zoned].reverse()]).map(({ relativePath }) => relativePath)).toEqual(["a", "b", "c"]);
   });
 
   it("answers possible at best without a calibration, whatever the score", () => {
@@ -108,6 +121,15 @@ describe("mergeZonedRecipes", () => {
     const high = zoneRecipes([candidate("high-possible", 0.65)], CALIBRATION);
     const own = zoneRecipes([candidate("low-possible", 0.35), candidate("low-confident", 0.41)], low);
     expect(order(high, own)).toEqual(["low-confident", "low-possible", "high-possible"]);
+  });
+
+  it("at an equal position and area puts a recipe that names its mode before one for either kind", () => {
+    const named = candidate("named", 0.7);
+    const zoned = zoneRecipes(
+      [candidate("either", 0.7), { ...named, recipe: { ...named.recipe, mode: "edit" as const } }],
+      CALIBRATION,
+    );
+    expect(order(zoned)).toEqual(["named", "either"]);
   });
 
   it("puts a recipe demoted by the margin behind another collection's confident one, first within its own", () => {

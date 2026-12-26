@@ -70,7 +70,8 @@ describe("formatAgentDigest — recipe lookup hint (hyp8y.1.9)", () => {
   });
 
   it("tells the call, its arguments and what a miss means", () => {
-    expect(DIGEST_RECIPE_LOOKUP_HINT).toContain("before writing code → ONE `find_recipe(");
+    expect(DIGEST_RECIPE_LOOKUP_HINT).toContain("1st edit in a folder → `find_recipe(");
+    expect(DIGEST_RECIPE_LOOKUP_HINT).toContain("intent: <change there>");
     expect(DIGEST_RECIPE_LOOKUP_HINT).toContain("relativePath: <target>");
     expect(DIGEST_RECIPE_LOOKUP_HINT).toContain("`match: none`");
     expect(DIGEST_RECIPE_LOOKUP_HINT.length).toBeLessThanOrEqual(140);

@@ -10,7 +10,6 @@ import {
   parseRecipe,
 } from "../../../../../../../src/core/domains/ingest/pipeline/chunker/recipe/recipe-format.js";
 import { classifyQuarantinable } from "../../../../../../../src/core/domains/ingest/sync/quarantine-classifier.js";
-import { compileGlobMatcher } from "../../../../../../../src/core/primitives/paths/path-pattern.js";
 
 const PATH = "src/core/adapters/recipes/retry.md";
 
@@ -60,7 +59,6 @@ describe("parseRecipe", () => {
         '  - "setTimeout("',
         "check: withRetry(",
         "tags: [retry, timeout, http]",
-        "strength: must",
         "paths:",
         '  - "src/core/adapters/**"',
         "---",
@@ -76,7 +74,6 @@ describe("parseRecipe", () => {
           triggers: ["fetch(", "setTimeout("],
           check: "withRetry(",
           tags: ["retry", "timeout", "http"],
-          strength: "must",
           paths: ["src/core/adapters/**"],
         },
         embeddingText: [
@@ -94,14 +91,13 @@ describe("parseRecipe", () => {
         what: "Use withRetry",
         triggers: [],
         tags: [],
-        strength: "should",
-        paths: ["src/core/adapters/**"],
+        paths: ["**"],
       });
       expect(payload).not.toHaveProperty("check");
     });
 
     it("ignores unknown frontmatter keys", () => {
-      const payload = payloadOf(recipe(...REQUIRED, "owner: platform", "related: [a, b]"));
+      const payload = payloadOf(recipe(...REQUIRED, "owner: platform", "related: [a, b]", "strength: must"));
       expect(payload).toEqual(payloadOf(recipe(...REQUIRED)));
     });
 
@@ -254,15 +250,57 @@ describe("parseRecipe", () => {
     ])("rejects check %s", (_label, lines, reason) => {
       expectRejected(recipe(...REQUIRED, ...lines), "check", reason);
     });
+
+    it("rejects a check written as a pattern: it stays a literal", () => {
+      expectRejected(recipe(...REQUIRED, "triggers: [fetch(]", "check:", "  regex: withRetry"), "check", /string/);
+    });
   });
 
-  describe("strength", () => {
-    it.each(["must", "should"])("accepts %s", (strength) => {
-      expect(payloadOf(recipe(...REQUIRED, `strength: ${strength}`)).strength).toBe(strength);
+  describe("a trigger pattern", () => {
+    it("keeps the pattern beside plain triggers, in the order of the file", () => {
+      const lines = ["triggers:", "  - fetch(", "  - regex: 'process\\.kill\\([^,]+, 0\\)'"];
+      expect(payloadOf(recipe(...REQUIRED, ...lines)).triggers).toEqual([
+        "fetch(",
+        { regex: "process\\.kill\\([^,]+, 0\\)" },
+      ]);
     });
 
-    it.each(["may", "Must", "true", "[must]"])("rejects %s", (strength) => {
-      expectRejected(recipe(...REQUIRED, `strength: ${strength}`), "strength", /must or should/);
+    it("keeps a plain string a literal, however much it looks like a pattern", () => {
+      expect(payloadOf(recipe(...REQUIRED, "triggers: ['(a+)+$', 'regex: abc']")).triggers).toEqual([
+        "(a+)+$",
+        "regex: abc",
+      ]);
+    });
+
+    it("allows check beside a pattern alone", () => {
+      const lines = ["triggers:", "  - regex: 'fetch\\w*\\('", "check: withRetry("];
+      expect(payloadOf(recipe(...REQUIRED, ...lines)).check).toBe("withRetry(");
+    });
+
+    it.each([
+      ["another key", ["  - pattern: abc"], /single key `regex`/],
+      ["a second key", ["  - regex: abc", "    flags: i"], /single key `regex`/],
+      ["no key", ["  - {}"], /single key `regex`/],
+      ["a number", ["  - regex: 123"], /`regex` must be a string/],
+      ["a list", ["  - regex: [abc]"], /`regex` must be a string/],
+      ["an unsafe pattern", ["  - regex: 'x(a+)+y'"], /"x\(a\+\)\+y".*group/],
+    ])("rejects a mapping with %s", (_label, entry, reason) => {
+      expectRejected(recipe(...REQUIRED, "triggers:", ...entry), "triggers", reason);
+    });
+  });
+
+  describe("mode", () => {
+    it.each(["create", "edit"])("keeps %s", (mode) => {
+      expect(payloadOf(recipe(...REQUIRED, `mode: ${mode}`)).mode).toBe(mode);
+    });
+
+    it("reads all as no restriction, the same as an absent mode", () => {
+      expect(payloadOf(recipe(...REQUIRED, "mode: all"))).toEqual(payloadOf(recipe(...REQUIRED)));
+      expect(payloadOf(recipe(...REQUIRED))).not.toHaveProperty("mode");
+    });
+
+    it.each(["update", "Create", "true", "[edit]"])("rejects %s", (mode) => {
+      expectRejected(recipe(...REQUIRED, `mode: ${mode}`), "mode", /create, edit or all/);
     });
   });
 
@@ -282,26 +320,10 @@ describe("parseRecipe", () => {
   });
 
   describe("area", () => {
-    it.each([
-      ["src/a/recipes/x.md", "src/a/**"],
-      ["recipes/x.md", "**"],
-      ["src/a/recipes/http/x.md", "src/a/**"],
-      ["a/recipes/b/recipes/x.md", "a/recipes/b/**"],
-      ["src/my-recipes/recipes/x.md", "src/my-recipes/**"],
-      // Reachable through a custom `include`: no `recipes/` directory, no narrower area.
-      ["docs/rules/x.md", "**"],
-      ["docs/recipes.md", "**"],
-    ])("derives the area of %s as %s", (path, area) => {
-      expect(payloadOf(recipe(...REQUIRED), path).paths).toEqual([area]);
-    });
-
-    it.each(["app/[id]", "app/(shop)", "app/{draft}", "app/!old"])(
-      "derives a glob that reads the directory %s literally",
-      (directory) => {
-        const [area] = payloadOf(recipe(...REQUIRED), `${directory}/recipes/x.md`).paths;
-        const isInArea = compileGlobMatcher(area);
-        expect(isInArea(`${directory}/page.ts`)).toBe(true);
-        expect(isInArea("app/i/page.ts")).toBe(false);
+    it.each(["recipes/x.md", "recipes/http/x.md", "src/a/recipes/x.md", "docs/rules/x.md"])(
+      "covers the whole project without paths, wherever the file lies: %s",
+      (path) => {
+        expect(payloadOf(recipe(...REQUIRED), path).paths).toEqual(["**"]);
       },
     );
 

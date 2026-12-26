@@ -15,7 +15,8 @@ references, hook scripts, manifest metadata. Everything below is GENERATED from
 it by `npm run gen:plugins` (`scripts/gen-plugins.ts`):
 
 - `.claude-plugin/tea-rags/`, `.claude-plugin/dinopowers/`,
-  `.claude-plugin/tea-rags-setup/` — Claude Code packages
+  `.claude-plugin/tea-rags-setup/`, `.claude-plugin/tea-rags-recipes/` — Claude
+  Code packages
 - `harness/codex/**`, `.agents/plugins/marketplace.json` — Codex
 - `harness/cursor/**`, `.cursor-plugin/marketplace.json` — Cursor
 - `harness/zcode/**` — ZCode; `harness/qwen/**` — Qwen

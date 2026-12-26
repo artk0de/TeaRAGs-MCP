@@ -1,0 +1,28 @@
+diff --git a/src/cli/commands/logs-prune.ts b/src/cli/commands/logs-prune.ts
+new file mode 100644
+index 0000000..67fea0e
+--- /dev/null
++++ b/src/cli/commands/logs-prune.ts
+@@ -0,0 +1,22 @@
++import { readdirSync, rmSync, statSync } from "node:fs";
++import { join } from "node:path";
++
++const DAY_MS = 24 * 60 * 60 * 1000;
++
++const EXIT_NOTHING_TO_DO = 4;
++
++export interface LogsPruneArgs {
++  dir: string;
++  days: number;
++}
++
++export function runLogsPrune({ dir, days }: LogsPruneArgs): void {
++  const cutoff = Date.now() - days * DAY_MS;
++  const old = readdirSync(dir)
++    .filter((name) => /^pipeline-.*\.log$/.test(name))
++    .map((name) => join(dir, name))
++    .filter((path) => statSync(path).mtimeMs < cutoff);
++  for (const path of old) rmSync(path);
++  process.stdout.write(`Removed ${old.length} log files\n`);
++  if (old.length === 0) process.exitCode = EXIT_NOTHING_TO_DO;
++}

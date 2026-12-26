@@ -1,0 +1,51 @@
+diff --git a/recipes/api/page-list-endpoints-by-cursor.md b/recipes/api/page-list-endpoints-by-cursor.md
+new file mode 100644
+index 0000000..70bf897
+--- /dev/null
++++ b/recipes/api/page-list-endpoints-by-cursor.md
+@@ -0,0 +1,45 @@
++---
++when:
++  - add an endpoint that returns a list of records
++  - change how a list endpoint fetches all its results page by page
++  - fetch every page from a store or backend for a listing
++  - a list response has skipped or duplicated rows between pages
++  - a list endpoint returns only the first page of results
++what: Page list endpoints with readByCursor from src/shared/cursor.ts; never write your own offset, page-number or cursor loop.
++triggers:
++  - "offset +="
++  - "page++"
++check: "readByCursor("
++tags: [pagination, http]
++paths:
++  - "src/api/lists/**"
++---
++
++# Page list endpoints with the cursor helper
++
++Every list endpoint in `src/api/lists` reads its pages through `readByCursor`
++(`src/shared/cursor.ts`). It follows `next` until none is left and returns all items.
++
++```ts
++import { readByCursor } from "../../shared/cursor.js";
++import { loadOrders } from "./store.js";
++
++export const listOrders = () => readByCursor((cursor) => loadOrders({ cursor, size: 100 }));
++```
++
++The loader takes `cursor?: string` (undefined on the first call) and resolves to
++`CursorPage<T>`: `{ items: T[]; next?: string }`.
++
++## Do not
++
++- Loop over `offset` / `skip` / page numbers: rows inserted or deleted between
++  requests get skipped or repeated.
++- Re-write the `do … while (cursor)` loop inside an endpoint.
++- Call the loader once and return `items`: that drops every later page.
++
++If the store only supports offsets, give it a cursor-shaped loader in the store
++layer (return `next`) and still call `readByCursor` from the endpoint.
++
++## Verify
++
++The endpoint calls `readByCursor(` and has no `for` / `while` loop over pages.

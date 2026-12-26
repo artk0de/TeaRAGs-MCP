@@ -1,0 +1,59 @@
+diff --git a/src/billing/adapters/ledger-client.test.ts b/src/billing/adapters/ledger-client.test.ts
+new file mode 100644
+index 0000000..0eac81f
+--- /dev/null
++++ b/src/billing/adapters/ledger-client.test.ts
+@@ -0,0 +1,34 @@
++import { afterEach, expect, it, vi } from 'vitest';
++import { LedgerClient } from './ledger-client';
++
++afterEach(() => vi.unstubAllGlobals());
++
++it('retries a timed out ledger request and returns the balance', async () => {
++  const timeout = new DOMException('Timed out', 'TimeoutError');
++  const fetchMock = vi.fn()
++    .mockRejectedValueOnce(timeout)
++    .mockResolvedValueOnce({ json: async () => ({ balance: 42 }) });
++  vi.stubGlobal('fetch', fetchMock);
++  const timeoutSpy = vi.spyOn(AbortSignal, 'timeout');
++  try {
++    await expect(new LedgerClient('https://ledger.test').fetchBalance('a1')).resolves.toBe(42);
++    expect(fetchMock).toHaveBeenCalledTimes(2);
++    expect(timeoutSpy.mock.calls).toEqual([[2000], [2000]]);
++    for (const [url, options] of fetchMock.mock.calls) {
++      expect(url).toBe('https://ledger.test/accounts/a1/balance');
++      expect(options.signal).toBeInstanceOf(AbortSignal);
++    }
++    expect(fetchMock.mock.calls[0][1].signal).not.toBe(fetchMock.mock.calls[1][1].signal);
++  } finally {
++    timeoutSpy.mockRestore();
++  }
++});
++
++it('rejects after three timed out attempts', async () => {
++  const timeout = new DOMException('Timed out', 'TimeoutError');
++  const fetchMock = vi.fn().mockRejectedValue(timeout);
++  vi.stubGlobal('fetch', fetchMock);
++
++  await expect(new LedgerClient('https://ledger.test').fetchBalance('a1')).rejects.toBe(timeout);
++  expect(fetchMock).toHaveBeenCalledTimes(3);
++});
+diff --git a/src/billing/adapters/ledger-client.ts b/src/billing/adapters/ledger-client.ts
+index d501f0e..77fe948 100644
+--- a/src/billing/adapters/ledger-client.ts
++++ b/src/billing/adapters/ledger-client.ts
+@@ -1,8 +1,13 @@
++import { callAgain } from '../../shared/again';
++
+ export class LedgerClient {
+   constructor(private readonly baseUrl: string) {}
+ 
+   async fetchBalance(accountId: string): Promise<number> {
+-    const response = await fetch(`${this.baseUrl}/accounts/${accountId}/balance`);
++    const response = await callAgain(
++      (signal) => fetch(`${this.baseUrl}/accounts/${accountId}/balance`, { signal }),
++      { attempts: 3, perAttemptMs: 2000 },
++    );
+     const body = (await response.json()) as { balance: number };
+     return body.balance;
+   }

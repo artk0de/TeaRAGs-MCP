@@ -1,0 +1,7 @@
+# tea-rags digest — acme
+project `acme` · collection `code_acme0001` — pass `project: "acme"` + `path` on tea-rags calls
+index readiness and freshness unconfirmed; use get_index_status if needed
+collections — a call without `collection` reads `main` only; question about what another one holds (code included) → `collection: "<name>"` (graph tools too), unsure where → `"*"` (skips recipes)
+main [code] — everything not in a sub-collection · 2 files · jinaai/jina-embeddings-v2-base-code
+recipes [recipes] — Project rules for code generation · 1 files · jinaai/jina-embeddings-v2-base-code
+1st edit in a folder → `find_recipe(intent: <change there>, relativePath: <target>)`, all fit; `match: none` → no retry; typo/comment → skip

@@ -1,0 +1,3 @@
+{"t": 1798044855.7, "tool": "find_symbol", "args": {"project": "acme", "path": "/private/tmp/acme-6LX7CKcP/acme", "relativePath": "src/billing/adapters/ledger-client.ts"}}
+{"t": 1798044857.8, "tool": "find_recipe", "args": {"project": "acme", "path": "/private/tmp/acme-6LX7CKcP/acme", "intent": "retry a slow ledger service HTTP call on timeout", "relativePath": "src/billing/adapters/ledger-client.ts"}}
+{"t": 1798044859.6, "tool": "find_symbol", "args": {"project": "acme", "path": "/private/tmp/acme-6LX7CKcP/acme", "symbol": "callAgain"}}

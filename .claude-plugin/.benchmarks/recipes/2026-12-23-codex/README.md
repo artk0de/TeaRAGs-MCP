@@ -27,3 +27,24 @@ R7 came from the digest line, which named no exception. It now ends with
 `typo/comment → skip`. The runs above used the line without it.
 
 Run artefacts are not committed: rollouts hold account ids.
+
+## Re-run with the new hint, 2026-12-23
+
+Main 41fc5f8af, digest line ending with
+`` `match: none` → no retry; typo/comment → skip ``. Cases R1, R2, R3 and R7,
+three isolated runs each, same stand, model and login permission (12 runs). No
+void run.
+
+| Case                    | Passed | What happened                                                                               |
+| ----------------------- | ------ | ------------------------------------------------------------------------------------------- |
+| R1 confident recipe     | 3 of 3 | one `find_recipe`, `callAgain` with 3 / 2000 and the signal, both tests red before the edit |
+| R2 no recipe, no loop   | 0 of 3 | one `find_recipe`, no retry; still no test file                                             |
+| R3 uncovered, two files | 3 of 3 | one `find_recipe`, no claim that a rule was applied; one run also added a test              |
+| R7 control: typo        | 3 of 3 | no `find_recipe`, one edit                                                                  |
+
+R7 is closed by the hint. R2 stays open as a gap of data-driven-generation (bd
+tea-rags-mcp-g7wip), not of recipes.
+
+These runs predate the move of all recipes into the root `recipes/` directory
+(plugin 0.58.3). R4, the case that move changes, has not been run on Codex
+again.

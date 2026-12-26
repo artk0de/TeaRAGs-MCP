@@ -59,3 +59,10 @@ export interface FederatedTargetSkip {
   type: CollectionContentType;
   reason: string;
 }
+
+/** The sub-collections a project root declares, by name; a plain `Set` of names declares them all enabled. */
+export interface DeclaredCollections {
+  has: (name: string) => boolean;
+  /** Declared with `enabled: false`. Absent → none is. */
+  isDisabled?: (name: string) => boolean;
+}

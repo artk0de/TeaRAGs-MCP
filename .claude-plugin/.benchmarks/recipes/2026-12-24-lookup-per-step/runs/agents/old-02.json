@@ -1,0 +1,47 @@
+{
+  "arm": "old",
+  "task": 2,
+  "rc": 0,
+  "wall": 17.5,
+  "calls": [
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "Several files are silently absent from the index; the log has nothing and status calls everything complete. At the end of enrichment, count the entries still lacking data and set the final health from that.",
+      "relativePath": "src/core/domains/ingest/pipeline/enrichment"
+    },
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "Several files are silently absent from the index; the log has nothing and status calls everything complete.",
+      "relativePath": "src/core/domains/ingest/pipeline/file-processor.ts"
+    },
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "After a second index on the same server, inheritance answers are still those of the first one.",
+      "relativePath": "src/core/domains/language/typescript/resolver"
+    }
+  ],
+  "answerChars": 10032,
+  "rows": [
+    {
+      "path": "src/core/domains/ingest/pipeline/file-processor.ts",
+      "expected": "skip-a-file",
+      "chosen": "recipes/ingest/pipeline/skip-a-file.md",
+      "listed": true,
+      "right": true
+    },
+    {
+      "path": "src/core/domains/ingest/pipeline/enrichment",
+      "expected": "read-after-queued-writes",
+      "chosen": "recipes/ingest/enrichment/read-after-queued-writes.md",
+      "listed": true,
+      "right": true
+    },
+    {
+      "path": "src/core/domains/language/typescript/resolver",
+      "expected": "memoize-within-run",
+      "chosen": "recipes/language/memoize-within-run.md",
+      "listed": true,
+      "right": true
+    }
+  ]
+}

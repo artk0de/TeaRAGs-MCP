@@ -1,0 +1,44 @@
+diff --git a/recipes/api/list-cursor-pagination.md b/recipes/api/list-cursor-pagination.md
+new file mode 100644
+index 0000000..22ce089
+--- /dev/null
++++ b/recipes/api/list-cursor-pagination.md
+@@ -0,0 +1,38 @@
++---
++when:
++  - A list endpoint is created to return a collection or catalog of records.
++  - An existing list endpoint gets more behavior, such as filtering its results.
++  - A list endpoint's business rules change or a bug in its returned results is fixed.
++  - A step or branch is removed from a list endpoint that returns records.
++  - A list endpoint is restructured, renamed, moved, or split into multiple endpoints.
++what: Use readByCursor for every list endpoint's pagination; never write offset loops or a separate pagination loop.
++tags: [pagination, http]
++paths:
++  - "src/api/lists/**"
++---
++
++# Paginate list endpoints with the shared cursor helper
++
++Every list endpoint in `src/api/lists` must delegate pagination to
++`readByCursor` from `src/shared/cursor.ts`. Pass a loader that accepts the
++current cursor and returns `{ items, next }`; `next` absent ends traversal.
++The helper collects the items across all pages.
++
++Follow the existing `src/api/lists/orders.ts` example:
++
++```ts
++import { readByCursor } from "../../shared/cursor.js";
++import { loadOrders } from "./store.js";
++
++export const listOrders = () => readByCursor((cursor) => loadOrders({ cursor, size: 100 }));
++```
++
++Do not implement offset/page-number loops or duplicate cursor traversal in
++an endpoint. Keep endpoint-specific filters and page size in its loader.
++Centralizing traversal keeps pagination and termination consistent.
++
++If a loader lacks the cursor page contract, adapt it to that contract before
++wiring the endpoint; do not fall back to an offset loop.
++
++Verify the endpoint calls `readByCursor` and forwards its cursor to the loader.
++Check multiple pages and termination when `next` is absent, preserving all items.

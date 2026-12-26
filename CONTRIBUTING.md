@@ -140,6 +140,14 @@ Internal adapters and utilities — not directly user-visible.
 | `debug`     | Debug utilities               |
 | `logs`      | Logging                       |
 
+#### Plugin scopes (feat → minor, own "Plugin" changelog section)
+
+| Scope              | Area                                     |
+| ------------------ | ---------------------------------------- |
+| `plugin`           | tea-rags plugin, shared plugin machinery |
+| `dinopowers`       | dinopowers plugin                        |
+| `tea-rags-recipes` | tea-rags-recipes plugin                  |
+
 #### Non-release scopes (never triggers release)
 
 | Scope     | Area                |

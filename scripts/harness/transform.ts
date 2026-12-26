@@ -39,8 +39,11 @@ export interface CodeToolNames {
 }
 
 export interface HarnessDialect extends CodeToolNames {
-  /** How a skill is mentioned in prose: Codex `$explore`, Cursor `/explore`. */
-  skillMention: (name: string) => string;
+  /**
+   * How a skill is mentioned in prose: Codex `$explore`, Cursor `/explore`. `plugin` is set for a skill of
+   * another plugin than tea-rags (`tea-rags-recipes`) — harnesses listing qualified names prefix it.
+   */
+  skillMention: (name: string, plugin?: string) => string;
   /** Replacement for `${CLAUDE_PLUGIN_ROOT}`. */
   pluginRootVar: string;
   /** Replacement for `$CLAUDE_PROJECT_DIR` / `${CLAUDE_PROJECT_DIR}`. */
@@ -210,7 +213,8 @@ export function extractInjectionBlock(md: string): string {
  * 1. load-time blocks dropped;
  * 2. `ReadMcpResourceTool` / `ListMcpResourcesTool` → the dialect's resource tools;
  * 3. `mcp__tea-rags__<tool>` → bare `<tool>` (the harness may prefix or not);
- * 4. `Skill(tea-rags:<s>)`, `/tea-rags:<s>`, `tea-rags:<s>` → dialect mention, for known skills only;
+ * 4. `Skill(tea-rags:<s>)`, `/tea-rags:<s>`, `tea-rags:<s>` → dialect mention, for known skills only; the
+ *    same three forms of `tea-rags-<plugin>:<s>`, known when `skillNames` holds the qualified name;
  * 5. `dinopowers:<s>` / `superpowers:<s>` → bare `<s>` (named as the workflow) — or, with `wrappers`
  *    (the dinopowers package itself), `Skill(dinopowers:<s>)` / `dinopowers:<s>` → mention of
  *    `dino-<s>` and `Skill(superpowers:<s>)` / `superpowers:<s>` → mention of `<s>`;
@@ -226,16 +230,16 @@ export function toHarnessText(
   skillNames: ReadonlySet<string>,
   wrappers = false,
 ): string {
-  const mention = (name: string, fallback: string): string =>
-    skillNames.has(name) ? dialect.skillMention(name) : fallback;
+  const mention = (whole: string, plugin: string, name: string): string => {
+    if (plugin === "tea-rags") return skillNames.has(name) ? dialect.skillMention(name) : whole;
+    return skillNames.has(`${plugin}:${name}`) ? dialect.skillMention(name, plugin) : whole;
+  };
   const text = dropLoadTimeBlocks(md)
     .replace(/\bReadMcpResourceTool\b/g, dialect.readResourceTool)
     .replace(/\bListMcpResourcesTool\b/g, dialect.listResourcesTool)
     .replace(/\bmcp__tea-rags__(\w+)/g, "$1")
-    .replace(/\bSkill\(\s*(?:skill:\s*)?"?tea-rags:([a-z0-9-]+)"?[^)]*\)/g, (whole, name: string) =>
-      mention(name, whole),
-    )
-    .replace(/(?<![\w/])\/?tea-rags:([a-z0-9-]+)(?![\w/-])/g, (whole, name: string) => mention(name, whole));
+    .replace(/\bSkill\(\s*(?:skill:\s*)?"?(tea-rags(?:-[a-z]+)?):([a-z0-9-]+)"?[^)]*\)/g, mention)
+    .replace(/(?<![\w/])\/?(tea-rags(?:-[a-z]+)?):([a-z0-9-]+)(?![\w/-])/g, mention);
   const rewritten = (
     wrappers ? wrapperMentions(text, dialect) : text.replace(/\b(?:dinopowers|superpowers):([a-z0-9-]+)/g, "$1")
   )
@@ -307,7 +311,7 @@ function wrapperMentions(md: string, dialect: HarnessDialect): string {
 }
 
 export interface SkillOptions {
-  /** Every skill the package ships — only these become mentions. */
+  /** Every skill a mention may point at: tea-rags skills bare, another plugin's as `<plugin>:<skill>`. */
   skillNames: ReadonlySet<string>;
   /** Folder name; used when the frontmatter has no `name`. */
   name?: string;

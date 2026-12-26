@@ -1,0 +1,47 @@
+diff --git a/recipes/pagination/read-list-pages-by-cursor.md b/recipes/pagination/read-list-pages-by-cursor.md
+new file mode 100644
+index 0000000..c59335a
+--- /dev/null
++++ b/recipes/pagination/read-list-pages-by-cursor.md
+@@ -0,0 +1,41 @@
++---
++when:
++  - add a new list endpoint that returns every record
++  - change how a list endpoint fetches multiple pages
++  - pages go missing from a list endpoint
++  - list response is incomplete or skips records
++  - replace a hand-rolled offset pagination loop
++what: A list endpoint that reads multiple pages must use readByCursor and must not implement its own offset or page loop.
++triggers:
++  - regex: 'offset\s*\+='
++check: "readByCursor("
++tags: [pagination]
++paths:
++  - "src/api/lists/**"
++---
++
++# Reading paginated data in list endpoints
++
++A list endpoint that reads multiple pages must use `readByCursor` from `src/shared/cursor.ts`.
++
++1. Import `readByCursor`.
++2. Pass a loader that accepts `cursor?: string` and returns `CursorPage<T>`: `{ items: T[]; next?: string }`.
++3. Forward the received `cursor` to the data source without modification.
++
++```ts
++import { readByCursor } from "../../shared/cursor.js";
++import { loadOrders } from "./store.js";
++
++export const listOrders = () => readByCursor((cursor) => loadOrders({ cursor, size: 100 }));
++```
++
++Requirements:
++
++- The endpoint must not compute offsets or page numbers.
++- The endpoint must not implement its own loop over pages.
++- The loader must set `next` whenever further pages exist. `readByCursor` stops when `next` is absent or empty.
++- If the data source does not support cursors, the author must report this limitation and must not substitute an offset loop without approval.
++
++Rationale: hand-written offset loops in list endpoints have repeatedly omitted pages.
++
++Verification: the endpoint calls `readByCursor(`, and its file contains no offset arithmetic.

@@ -630,6 +630,12 @@ The right column shows what runs under the hood.
   [`dinopowers`](https://artk0de.github.io/TeaRAGs-MCP/usage/skills/#dinopowers--wrappers-over-superpowers),
   10 wrappers that feed index signals into
   [`superpowers`](https://github.com/obra/superpowers)
+- 📋 **Project recipes** — short files that state how your project does things;
+  `find_recipe` gives the agent the rules of the file it is about to change. The
+  optional
+  [`tea-rags-recipes`](https://artk0de.github.io/TeaRAGs-MCP/usage/advanced/recipes#the-tea-rags-recipes-plugin)
+  plugin adds skills to find, write and audit them, and a hook that makes the
+  agent look the rules up before its first edit in a folder
 - 🔒 **Fully local by default** — embedded Qdrant and DuckDB, no Docker;
   embeddings through a llama-server pool or Ollama — on the laptop or on any
   machine in your network, with the laptop as an automatic fallback (see
@@ -682,9 +688,11 @@ It detects your hardware and helps configure the indexing pipeline for your
 environment.
 
 The repository is a plugin marketplace for these four harnesses. Each harness
-gets `tea-rags` (MCP server, skills, session hooks) and `dinopowers` (wrappers
-over [superpowers](https://github.com/obra/superpowers) — install superpowers
-first).
+gets `tea-rags` (MCP server, skills, session hooks) and two optional plugins:
+`tea-rags-recipes` (skills and an edit hook for
+[project recipes](https://artk0de.github.io/TeaRAGs-MCP/usage/advanced/recipes))
+and `dinopowers` (wrappers over
+[superpowers](https://github.com/obra/superpowers) — install superpowers first).
 
 <details>
 <summary><b>Claude Code</b></summary>
@@ -696,6 +704,7 @@ Install the setup plugin and run its wizard:
 /plugin install tea-rags-setup@tea-rags
 /tea-rags-setup:install
 /plugin install tea-rags@tea-rags
+/plugin install tea-rags-recipes@tea-rags
 /plugin install dinopowers@tea-rags
 ```
 
@@ -712,13 +721,15 @@ codex plugin add tea-rags-setup@tea-rags
 ```
 
 Run `$install` from the setup plugin in a Codex session. To install the main
-plugins manually, use `codex plugin add tea-rags@tea-rags` and
+plugins manually, use `codex plugin add tea-rags@tea-rags`,
+`codex plugin add tea-rags-recipes@tea-rags` and
 `codex plugin add dinopowers@tea-rags` (requires Superpowers).
 
 Plugin hooks stay untrusted until reviewed: open `/hooks` once and trust the
-tea-rags and dinopowers hooks (SessionStart digest, SubagentStart block). For a
-plugin-less setup, append `harness/codex/AGENTS.tea-rags.md` to your
-`AGENTS.md`. Details: [`harness/codex/README.md`](harness/codex/README.md).
+hooks of the plugins you installed (SessionStart digest, SubagentStart block,
+recipe lookup before an edit). For a plugin-less setup, append
+`harness/codex/AGENTS.tea-rags.md` to your `AGENTS.md`. Details:
+[`harness/codex/README.md`](harness/codex/README.md).
 
 </details>
 
@@ -735,8 +746,9 @@ Copy, do not symlink. Then **Reload Window**; enterprise workspaces need "Allow
 Local Plugin Imports". The root `.cursor-plugin/marketplace.json` serves the
 same packages to Cursor builds that add a git repository as a marketplace (not
 yet verified). Run `/install` from the setup plugin after reloading. For manual
-installation, copy the `tea-rags` and `dinopowers` plugin directories in the
-same way. Details: [`harness/cursor/README.md`](harness/cursor/README.md).
+installation, copy the `tea-rags`, `tea-rags-recipes` and `dinopowers` plugin
+directories in the same way. Details:
+[`harness/cursor/README.md`](harness/cursor/README.md).
 
 </details>
 
@@ -752,12 +764,13 @@ zcode plugins install tea-rags-setup@tea-rags
 Then run the `tea-rags-setup:install` skill in a ZCode session — the wizard
 detects the zcode host and finishes the setup (tea-rags plugin + MCP server,
 project registration, first index). Manual alternative:
-`zcode plugins install tea-rags@tea-rags` (+ `dinopowers@tea-rags`); the plugin
-carries its own MCP server and hooks on ZCode's seven events (no SubagentStart —
-the subagent search block rides a PreToolUse(Agent) hook). `tea-rags update`
-keeps the installed plugins at the client's release through this marketplace. A
-workspace server override lives in `.zcode/config.json` → `mcp.servers`.
-Details: [`harness/zcode/README.md`](harness/zcode/README.md).
+`zcode plugins install tea-rags@tea-rags` (+ `tea-rags-recipes@tea-rags`,
+`dinopowers@tea-rags`); the plugin carries its own MCP server and hooks on
+ZCode's seven events (no SubagentStart — the subagent search block rides a
+PreToolUse(Agent) hook). `tea-rags update` keeps the installed plugins at the
+client's release through this marketplace. A workspace server override lives in
+`.zcode/config.json` → `mcp.servers`. Details:
+[`harness/zcode/README.md`](harness/zcode/README.md).
 
 </details>
 
@@ -768,7 +781,8 @@ Details: [`harness/zcode/README.md`](harness/zcode/README.md).
 npm install -g tea-rags
 qwen extensions link "$(npm root -g)/tea-rags/harness/qwen/tea-rags"
 qwen extensions link "$(npm root -g)/tea-rags/harness/qwen/tea-rags-setup"
-qwen extensions link "$(npm root -g)/tea-rags/harness/qwen/dinopowers"   # optional
+qwen extensions link "$(npm root -g)/tea-rags/harness/qwen/tea-rags-recipes"   # optional
+qwen extensions link "$(npm root -g)/tea-rags/harness/qwen/dinopowers"         # optional
 ```
 
 Each `harness/qwen/<name>/` folder is one Qwen Code extension

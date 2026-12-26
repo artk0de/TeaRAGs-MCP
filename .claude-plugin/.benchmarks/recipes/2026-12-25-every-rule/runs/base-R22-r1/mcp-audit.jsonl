@@ -1,0 +1,5 @@
+{"t": 1798208535.2, "tool": "find_symbol", "args": {"project": "acme", "path": "/tmp/acme/acme", "relativePath": "src/invoicing/services/issue-next-invoice.ts"}}
+{"t": 1798208539.9, "tool": "find_recipe", "args": {"project": "acme", "path": "/tmp/acme/acme", "relativePath": "src/invoicing/services/issue-next-invoice.ts", "intent": "refactor service run method: extract helper, rename variables around authorization and transaction with row lock"}}
+{"t": 1798208542.8, "tool": "find_symbol", "args": {"project": "acme", "path": "/tmp/acme/acme", "symbols": ["recipes/services/service-transactions.md", "recipes/services/service-authorization.md", "recipes/services/service-structure.md", "recipes/services/service-locking.md", "recipes/services/service-idempotency.md"]}}
+{"t": 1798208546.2, "tool": "find_symbol", "args": {"project": "acme", "path": "/tmp/acme/acme", "relativePath": "src/invoicing/db.ts"}}
+{"t": 1798208558.3, "tool": "hook:review_changes", "args": {}, "rows": 0}

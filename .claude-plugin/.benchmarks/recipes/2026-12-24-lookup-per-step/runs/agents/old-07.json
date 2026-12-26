@@ -1,0 +1,47 @@
+{
+  "arm": "old",
+  "task": 7,
+  "rc": 0,
+  "wall": 13.1,
+  "calls": [
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "Save documentation links and their stamps so that either both land in the graph database or neither does.",
+      "relativePath": "src/core/adapters/duckdb/doc-reference-store.ts"
+    },
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "Users only see \"fetch failed\" when the Ollama box is off. Tell them what is actually wrong.",
+      "relativePath": "src/core/adapters/embeddings/ollama.ts"
+    },
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "To link user.save I have to find out what user holds at that spot in the method.",
+      "relativePath": "src/core/domains/language/ruby/resolver"
+    }
+  ],
+  "answerChars": 10386,
+  "rows": [
+    {
+      "path": "src/core/domains/language/ruby/resolver",
+      "expected": "read-variable-type-at-line",
+      "chosen": "recipes/language/read-variable-type-at-line.md",
+      "listed": true,
+      "right": true
+    },
+    {
+      "path": "src/core/adapters/embeddings/ollama.ts",
+      "expected": "explain-connection-failure",
+      "chosen": "recipes/adapters/explain-connection-failure.md",
+      "listed": true,
+      "right": true
+    },
+    {
+      "path": "src/core/adapters/duckdb/doc-reference-store.ts",
+      "expected": "group-writes-in-transaction",
+      "chosen": "recipes/adapters/duckdb/group-writes-in-transaction.md",
+      "listed": true,
+      "right": true
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+diff --git a/recipes/services/service-run-steps.md b/recipes/services/service-run-steps.md
+new file mode 100644
+index 0000000..f98ff55
+--- /dev/null
++++ b/recipes/services/service-run-steps.md
+@@ -0,0 +1,47 @@
++---
++when:
++  - a new service is created
++  - an existing service gets more behaviour
++  - business rules of a service change or a bug in it is fixed
++  - a step or a branch is removed from a service
++  - a service is restructured inside without changing its behaviour
++what: Write the body of a service's run method as a list of business steps, each rule or action in its own private method named in domain words; keep field checks and data handling out of run
++tags: [service, structure]
++paths:
++  - "src/membership/services/**"
++---
++
++# run reads as business steps
++
++`run` says WHAT happens and on which business condition. Private methods say HOW. One private method per step, named in domain words.
++
++```ts
++run(id: string, today: string): Outcome<Membership> {
++  const membership = this.store.find(id);
++  if (!membership) return refused("not_found");
++  if (this.hasEnded(membership, today)) return refused("already_closed");
++  return done(this.close(membership, today));
++}
++
++private hasEnded(membership: Membership, today: string): boolean {
++  return membership.endsOn <= today;
++}
++
++private close(membership: Membership, today: string): Membership {
++  const closed = { ...membership, endsOn: today };
++  this.store.save(closed);
++  return closed;
++}
++```
++
++(`src/membership/services/close-membership.ts`)
++
++- A business condition is a named predicate (`this.hasEnded(…)`), never a field comparison in `run`.
++- An action is one method (`this.close(…)`): building the new record and saving it stay inside it.
++- Loading by id with its `not_found` guard stays in `run`, as in the example.
++- A new rule or action = a new private method plus one line in `run`, not more code inside an unrelated step.
++- A removed step takes its private method with it.
++
++Why: field checks mixed into `run` hide the business condition.
++
++Verify: reading `run` alone tells every step and refusal; it has no field comparison, object spread or `store.save`.

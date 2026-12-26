@@ -1,0 +1,49 @@
+diff --git a/recipes/services/business-steps.md b/recipes/services/business-steps.md
+new file mode 100644
+index 0000000..6be961f
+--- /dev/null
++++ b/recipes/services/business-steps.md
+@@ -0,0 +1,43 @@
++---
++when:
++  - a new membership service is created or implemented
++  - an existing membership service is extended with more behaviour
++  - business rules of a membership service change or a bug in it is fixed
++  - a step or a branch is removed from a membership service
++  - a membership service is restructured inside, renamed, moved, or split
++what: Structure membership service run as an ordered list of business steps, with one private method per step and named business predicates instead of inline field checks, following CloseMembership.
++tags: [service, structure]
++paths:
++  - "src/membership/services/**"
++---
++
++# Business-step decomposition of membership services
++
++The `run` method must express the ordered business steps and their business conditions. Implement each business step in a separate private method named for its business operation. Express business conditions through named private predicates; keep field comparisons and compound field checks inside those predicates. Keep transformation and persistence details inside the corresponding step methods.
++
++Follow `CloseMembership` in `src/membership/services/close-membership.ts`:
++
++```ts
++run(id: string, today: string): Outcome<Membership> {
++  const membership = this.store.find(id);
++  if (!membership) return refused("not_found");
++  if (this.hasEnded(membership, today)) return refused("already_closed");
++  return done(this.close(membership, today));
++}
++
++private hasEnded(membership: Membership, today: string): boolean {
++  return membership.endsOn <= today;
++}
++
++private close(membership: Membership, today: string): Membership {
++  const closed = { ...membership, endsOn: today };
++  this.store.save(closed);
++  return closed;
++}
++```
++
++Direct input lookup, missing-record guards, and outcome construction may remain in `run`, as in the example. Do not place business field comparisons, record mutation, or persistence implementation in `run`. Do not replace business names with generic names such as `checkFields` or `processData`.
++
++This separation preserves the visibility of business conditions and execution order independently of implementation details.
++
++Verify that `run` can be read as business operations and conditions without inspecting fields, and that each step has a private implementation method and each business condition has a named predicate.

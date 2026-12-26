@@ -1,0 +1,49 @@
+diff --git a/recipes/services/business-steps.md b/recipes/services/business-steps.md
+new file mode 100644
+index 0000000..dcb7889
+--- /dev/null
++++ b/recipes/services/business-steps.md
+@@ -0,0 +1,43 @@
++---
++when:
++  - a new membership service is created
++  - an existing membership service gets more behaviour
++  - business rules of a membership service change or a bug in it is fixed
++  - a step or branch is removed from a membership service
++  - a membership service is restructured, renamed, moved, or split
++what: Membership service decomposition must keep run as an ordered list of business steps, with one private method per business condition or action; run must not contain field checks or implementation details except initial retrieval and the missing-record guard.
++tags: [service, structure]
++paths:
++  - "src/membership/services/**"
++---
++
++# Membership service business step decomposition
++
++The `run` method must present the business steps in execution order. Each business condition and action must have one private method named for its business meaning. `run` must coordinate those methods and return outcomes; field comparisons, state transformations, and persistence details must remain in the private methods.
++
++Use `CloseMembership` in `src/membership/services/close-membership.ts` as the canonical example:
++
++```ts
++run(id: string, today: string): Outcome<Membership> {
++  const membership = this.store.find(id);
++  if (!membership) return refused("not_found");
++  if (this.hasEnded(membership, today)) return refused("already_closed");
++  return done(this.close(membership, today));
++}
++
++private hasEnded(membership: Membership, today: string): boolean {
++  return membership.endsOn <= today;
++}
++
++private close(membership: Membership, today: string): Membership {
++  const closed = { ...membership, endsOn: today };
++  this.store.save(closed);
++  return closed;
++}
++```
++
++Initial retrieval and the missing-record guard may remain in `run`, as in the canonical example. Business eligibility checks must use named private predicates such as `hasEnded`; they must not expose field comparisons such as `membership.endsOn <= today` in `run`. Actions must encapsulate their state changes and persistence, as `close` does. Private methods must express individual business steps; a single private method containing the entire workflow does not satisfy this rule.
++
++This decomposition preserves the business condition independently of its field representation.
++
++Verify that `run` communicates the business sequence through private method names and that each condition or action delegates its implementation details to the corresponding private method.

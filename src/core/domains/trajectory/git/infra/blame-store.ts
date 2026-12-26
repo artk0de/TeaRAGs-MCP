@@ -26,10 +26,11 @@
  */
 
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { writeFileAtomicSync } from "../../../../adapters/filesystem/atomic-file-write.js";
 import type { BlameLine } from "../../../../adapters/vcs/index.js";
 import { isDebug } from "../../../../primitives/diagnostics/index.js";
 import { mailmapStampMatches, readMailmapFingerprint, resolveRepoIdentity } from "../history/index.js";
@@ -72,9 +73,7 @@ function isValidLinePair(value: unknown): value is [number, string] {
 /** Atomic tmp+rename write of a serialized payload (both save paths share it). */
 function writeAndRename(target: string, data: string): void {
   mkdirSync(dirname(target), { recursive: true });
-  const tmp = `${target}.tmp`;
-  writeFileSync(tmp, data);
-  renameSync(tmp, target);
+  writeFileAtomicSync(target, data);
 }
 
 /**

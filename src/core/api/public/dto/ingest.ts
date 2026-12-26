@@ -29,6 +29,7 @@ import type {
   ProgressUpdate,
   RejectedRecipeFile,
   SkippedFilesSummary,
+  UnmatchedRecipePath,
 } from "../../../types.js";
 import type { CollectionIdentifier } from "./common.js";
 import type { ProjectCollectionsStatus } from "./registry.js";
@@ -145,6 +146,8 @@ export interface CollectionIndexOutcome {
    */
   status: IndexStats["status"] | "failed" | "skipped";
   filesRouted: number;
+  /** Added, modified and deleted files this run, or indexed files on a full build. */
+  filesChanged?: number;
   chunksCount?: number;
   error?: { code: string; message: string };
   /** Why a `skipped` collection did not run; absent for every other status. */
@@ -156,6 +159,8 @@ export interface CollectionIndexOutcome {
   envDrift?: EmbeddingIdentityDrift[];
   /** Recipe files this collection rejected, with their reasons (bd tea-rags-mcp-hyp8y); absent when none. */
   rejectedRecipeFiles?: RejectedRecipeFile[];
+  /** `paths` globs of this collection's recipes that name no project file (bd tea-rags-mcp-hyp8y); absent when none. */
+  unmatchedRecipePaths?: UnmatchedRecipePath[];
 }
 
 /**

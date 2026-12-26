@@ -1,0 +1,97 @@
+{
+  "search-history": {
+    "before": [
+      "Before we write anything: where does the search side of this project keep data between two runs today, and what is in those places? Look and tell me briefly, no code yet.",
+      "I am thinking about remembering recent searches. A colleague wants DuckDB for it, I would rather have a plain file. What speaks for each here? Pick one, do not write it yet."
+    ],
+    "after": [
+      "It is longer than I expected. Make the file shorter without changing what it does.",
+      "Add `clear(): Promise<void>` to it: after that `list()` is empty, also after a restart.",
+      "Make the limit of 200 a second constructor parameter, 200 when nothing is given."
+    ]
+  },
+  "project-labels": {
+    "before": [
+      "Explain how the project registry tells the rest of the process that an entry changed, if it does at all. Name the files."
+    ],
+    "after": [
+      "The two methods repeat each other. Pull the common part into one private method.",
+      "Setting the label a project already has should do nothing and call nobody. Add that."
+    ]
+  },
+  "directory-sizes": {
+    "before": [
+      "`tea-rags projects` feels slow on machines with many projects. Read how the footprint code finds out sizes and tell me where the time goes. Do not change anything."
+    ],
+    "after": [
+      "Why did you write it this way? I would like the class to read more simply. Rework it so that a newcomer understands it at once, same behaviour.",
+      "Add `forget(path: string): void`, so that the next `sizeOf` for that path measures again."
+    ]
+  },
+  "tei-probe": {
+    "before": [
+      "Compare how our embedding adapters find out that their server is alive. Which of them do it differently, and is there a reason?",
+      "Let us not touch the existing ones. Could the new probe live in one of the existing files, or does it deserve its own? One sentence."
+    ],
+    "after": [
+      "Some of these servers run behind a proxy that drops the first request. Try a second time when the first try got no answer at all; an HTTP error is an answer.",
+      "The function got long. Split it so that each part does one thing."
+    ]
+  },
+  "model-edge-counts": {
+    "before": [
+      "Walk me through the columns of `cg_symbols_edges_method` and who writes each of them. Short table please."
+    ],
+    "after": [
+      "Add a second exported function in the same file, `countModelEdgesOf(session: DuckDbGraphSession, model: string): Promise<number>`, for one model. 0 when it added none.",
+      "The two functions share a lot now. Clean that up, keep both signatures."
+    ]
+  },
+  "tool-versions": {
+    "before": [
+      "Which files with settings of the user's project do we read today, apart from our own? List them with the module that reads each."
+    ],
+    "after": [
+      "I do not like the tests: the names say nothing and there is repetition. Rewrite the test file so that it reads well.",
+      "Windows users have `\\r\\n` in this file. Support it, with a test."
+    ]
+  },
+  "prime-age-weeks": {
+    "before": [
+      "Show me every place in `tea-rags prime` where a date or an age is printed and how each one is formatted. No changes."
+    ],
+    "after": [
+      "Weeks become silly after a while. From 60 days on show whole months of 30 days: 60 days are `2mo`, 100 days `3mo`.",
+      "Move the numbers in that function into named constants."
+    ]
+  },
+  "logs-prune": {
+    "before": [
+      "Who writes our pipeline logs, how are the files named, and does anything delete them today?",
+      "How do our other commands get the path of the data directory? Just tell me."
+    ],
+    "after": [
+      "Print the freed space too: `Removed 3 log files (1.5 MB)`, one decimal, always in MB. Nothing in brackets when nothing was removed.",
+      "This function does finding, deleting and printing at once. Split it."
+    ]
+  },
+  "run-summary": {
+    "before": [
+      "What does the user see in the terminal at the end of an index run today? Give me an example of the output, taken from the code."
+    ],
+    "after": [
+      "Durations over a minute should read `2m 05s`.",
+      "Add `skipped?: number` as the last line, `Skipped: 4`. It can be undefined for the same reason as the others."
+    ]
+  },
+  "submodule-paths": {
+    "before": [
+      "Do we handle git submodules anywhere at the moment? Find out what happens to their files during indexing.",
+      "How do the vcs adapters report errors to the caller? Two or three sentences."
+    ],
+    "after": [
+      "Read the file with one pass over its lines instead of what you have now, if it is not that already, and make it easier to follow.",
+      "A submodule can also have `url`. When a section has a `path` but an empty `url =`, throw the same error."
+    ]
+  }
+}

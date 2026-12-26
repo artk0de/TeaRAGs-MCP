@@ -28,15 +28,16 @@ import { nameCodeTools, stripFrontmatterKey } from "../../scripts/harness/transf
 
 const ROOT = resolve(__dirname, "../..");
 
-const PLUGIN_ROOT_PATH = /\$\{CLAUDE_PLUGIN_ROOT\}\/([^\s"]+)/g;
+// Read from raw JSON, where a quoted path ends in `\"`.
+const PLUGIN_ROOT_PATH = /\$\{CLAUDE_PLUGIN_ROOT\}\/([^\s"\\]+)/g;
 
 describe("claudePluginNames", () => {
   it("lists every source plugin that carries a manifest", () => {
-    expect(claudePluginNames(ROOT)).toEqual(["dinopowers", "tea-rags", "tea-rags-setup"]);
+    expect(claudePluginNames(ROOT)).toEqual(["dinopowers", "tea-rags", "tea-rags-recipes", "tea-rags-setup"]);
   });
 });
 
-describe.each(["tea-rags", "dinopowers", "tea-rags-setup"])("renderClaudePackage(%s)", (name) => {
+describe.each(["tea-rags", "dinopowers", "tea-rags-setup", "tea-rags-recipes"])("renderClaudePackage(%s)", (name) => {
   it("copies the source verbatim (SKILL.md minus codex-description, Markdown with the code tools named), executable bits included", () => {
     const rendered = renderClaudePackage(ROOT, name);
     const src = join(ROOT, PLUGINS_DIR, name);

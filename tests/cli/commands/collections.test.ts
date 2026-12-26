@@ -116,6 +116,24 @@ describe("CLI 'collections'", () => {
   const out = (): string => stdout.join("");
   const err = (): string => stderr.join("");
 
+  it("round trips includeIgnored through add, list and update", () => {
+    seedParent();
+    runCollectionsAdd({
+      project: "proj",
+      name: "notes",
+      type: "docs",
+      description: "Notes",
+      include: ["notes/**"],
+      includeIgnored: true,
+    });
+    expect(collectionsYml()).toContain("includeIgnored: true");
+    stdout.length = 0;
+    runCollectionsList({ project: "proj", json: true });
+    expect(JSON.parse(out()).collections[1].includeIgnored).toBe(true);
+    runCollectionsUpdate({ project: "proj", name: "notes", includeIgnored: false });
+    expect(collectionsYml()).not.toContain("includeIgnored: true");
+  });
+
   describe("list", () => {
     it("joins declarations with registered children: indexed, declared, orphan, plus the main row", () => {
       seedParent();

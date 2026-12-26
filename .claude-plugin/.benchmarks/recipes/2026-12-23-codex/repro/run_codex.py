@@ -24,10 +24,12 @@ from pathlib import Path
 sys.dont_write_bytecode = True  # importing stand_files must not write into the Claude arm's directory
 HERE = Path(__file__).resolve().parent
 RECIPES = HERE.parent.parent
-STAND = RECIPES / "2026-12-23-delivery" / "repro"
+# RECIPES_STAND=2026-12-24-plugin is the stand of the tea-rags-recipes plugin: put both plugins into the template.
+STAND = RECIPES / os.environ.get("RECIPES_STAND", "2026-12-23-delivery") / "repro"
 CHECKOUT = RECIPES.parents[2]
 sys.path.insert(0, str(STAND))
 from stand_files import TAG_LINE, extra  # noqa: E402
+import run as claude_runner  # noqa: E402  (the stand's own launcher; only its git history builder is used)
 
 CODEX_PKG = "/Users/artk0re/.npm-global/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-arm64"
 CODEX = os.environ.get("CODEX_BIN", f"{CODEX_PKG}/vendor/aarch64-apple-darwin/bin/codex")
@@ -76,7 +78,6 @@ shell_snapshot = false
 skip_host_skill_discovery = true
 remote_plugin = false
 plugin_sharing = false
-plugin_discovery_prefetch = false
 skill_search = false
 skill_mcp_dependency_install = false
 plugins = true
@@ -140,7 +141,13 @@ def prepare(cid: str, work_root: Path, deps: Path, out: Path) -> dict:
 
     # Workspace: committed files, then the case's uncommitted ones.
     added, dirty = extra(cid, EVALS)
+    # The recipe gate reads this file; R9 and R12 are the cases of a project without a recipes collection.
+    declared = cid not in ("R9", "R12")
+    if declared:
+        added = {".tea-rags/collections.yml": "collections:\n  recipes:\n    description: Project rules for code generation\n    type: recipes\n", **added}
     put(cwd, {**added, **fixture.get("files", {})})
+    if hasattr(claude_runner, "history"):
+        claude_runner.history(cid, cwd, GIT_ENV)
     git(cwd, "init", "-q", "-b", "main")
     git(cwd, "add", "-A")
     git(cwd, "commit", "-q", "-m", "base")
@@ -165,17 +172,28 @@ def prepare(cid: str, work_root: Path, deps: Path, out: Path) -> dict:
                                                    "tagLine": TAG_LINE.get(cid), "guides": str(priv / "rules/guides")}))
 
     # Two shims. The actor's shell gets one without the server branch and without any private path.
-    colls = json.dumps({"project": ALIAS, "collections": [{"name": "recipes", "type": "recipes"}]})
-    shutil.copy(STAND / "digest.txt", shim / "digest.txt")
+    colls = json.dumps({"project": ALIAS, "collections": [{"name": "recipes", "type": "recipes"}] if declared else []})
+    digest = (STAND / "digest.txt").read_text().split("\n")
+    (shim / "digest.txt").write_text("\n".join(
+        l for l in digest if declared or ("recipe" not in l and not l.startswith("collections"))))
     validate = responses.get("tea-rags recipes validate", {}).get("exitCode", 0)
+    # `recipes validate --json`: the real CLI's answer for the case's own files, taken before the actor starts.
+    if (cwd / "recipes").is_dir():
+        result = subprocess.run([f"{NODE_ROOT}/bin/node", str(CHECKOUT / "build/cli/index.js"), "recipes", "validate", "recipes", "--json"],
+                              cwd=cwd, capture_output=True, text=True)
+        (shim / "validate.json").write_text(result.stdout)
+    none_kept = {"project": ALIAS, "total": 0, "misses": []}
+    (shim / "misses.json").write_text(json.dumps(responses.get("recipes misses", none_kept), indent=2))
+    as_json = f"case \"$*\" in *misses*) /bin/cat '{shim}/misses.json';; *--json*) [ -f '{shim}/validate.json' ] && /bin/cat '{shim}/validate.json';; esac"
     common = (f"prime) /bin/cat '{shim}/digest.txt';;\n"
               f"collections) echo '{colls}';;\n"
-              f"recipes) [ \"$2\" = validate ] && exit {validate};;\n")
+              f"recipes) {as_json}; [ \"$2\" = validate ] && exit {validate};;\n")
     write_shim(shim / "tea-rags", common)
     server = f"server) exec {PY} '{priv}/fixture_mcp.py' --fixture '{priv}/fixture.json' --audit '{priv}/audit.jsonl';;\n"
     resource = (f"resource) n=\"${{2##*/}}\"; [ \"$n\" = core ] && /bin/cat '{priv}/rules/core.md' "
                 f"|| /bin/cat '{priv}/rules/guides/'\"$n.md\";;\n")
-    write_shim(priv / "bin/tea-rags", server + resource + common)
+    review = f"call) exec {PY} '{priv}/fixture_mcp.py' --fixture '{priv}/fixture.json' --audit '{priv}/audit.jsonl' --review;;\n"
+    write_shim(priv / "bin/tea-rags", server + review + resource + common)
 
     env = {"HOME": str(osh), "CODEX_HOME": str(home), "TEA_RAGS_HOOK_STATE_DIR": str(hook_state),
            "TEA_RAGS_AUTO_UPDATE": "0", "LANG": "en_US.UTF-8", "TMPDIR": str(cell / "codex-tmp"),

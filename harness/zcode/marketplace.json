@@ -5,7 +5,7 @@
       "name": "tea-rags",
       "displayName": "TeaRAGs",
       "source": "./tea-rags",
-      "version": "0.58.2",
+      "version": "0.59.7",
       "description": "Data-driven code generation strategies powered by TeaRAGs git signals",
       "category": "developer-tools",
       "icon": "https://raw.githubusercontent.com/artk0de/TeaRAGs-MCP/main/assets/icons/tea-rags.png"
@@ -27,6 +27,15 @@
       "description": "One-step TeaRAGs install — llama-server embeddings, plugin and MCP server, project registration, first index — plus re-tuning",
       "category": "developer-tools",
       "icon": "https://raw.githubusercontent.com/artk0de/TeaRAGs-MCP/main/assets/icons/tea-rags-setup.png"
+    },
+    {
+      "name": "tea-rags-recipes",
+      "displayName": "TeaRAGs Recipes",
+      "source": "./tea-rags-recipes",
+      "version": "0.5.0",
+      "description": "Project rules for code generation: write, collect and audit recipes, make the agent look them up before its first edit in a folder, and show it the rules its change looks like breaking",
+      "category": "developer-tools",
+      "icon": "https://raw.githubusercontent.com/artk0de/TeaRAGs-MCP/main/assets/icons/tea-rags-recipes.png"
     }
   ]
 }

@@ -34,6 +34,7 @@ import {
   collectionRoutingFingerprint,
   compileCollectionRoute,
 } from "../../../primitives/paths/index.js";
+import type { UnmatchedRecipePath } from "../../../types.js";
 import type {
   CollectionIndexOutcome,
   EnrichmentProgressCallback,
@@ -41,7 +42,7 @@ import type {
   IndexStats,
   ProgressCallback,
 } from "../../public/dto/index.js";
-import { InvalidParameterError, UnknownSubCollectionError } from "../../public/errors.js";
+import { InvalidParameterError, SubCollectionDisabledError, UnknownSubCollectionError } from "../../public/errors.js";
 import { resolveCollection } from "../collection-resolver.js";
 
 /** The slice of an IngestFacade one collection's run needs. */
@@ -110,6 +111,11 @@ export interface ProjectCollectionsIndexOpsDeps {
     },
     run?: { mode?: ProjectEnvMode },
   ) => EmbeddingIdentityDrift[];
+  /**
+   * `paths` globs of an indexed recipes collection that name no project file (bd
+   * tea-rags-mcp-hyp8y); undefined when none. Omitted → no outcome carries them.
+   */
+  unmatchedRecipePathsOf?: (root: string, collectionName: string) => Promise<UnmatchedRecipePath[] | undefined>;
 }
 
 interface ProjectRunScan {
@@ -209,6 +215,12 @@ export class ProjectCollectionsIndexOps {
       );
       outcomes.push(child.outcome);
       firstChildStats ??= child.stats;
+    }
+    if (parent) {
+      const parentAlias = collectionAliasOfRegistryEntry(parent);
+      for (const { name } of selected.disabled) {
+        outcomes.push(skippedOutcomeOf(name, childCollectionName(parentAlias, name), DISABLED_SKIP_REASON));
+      }
     }
     if (!selected.main && children.some((declaration) => declaration.type === "docs")) {
       await this.refreshParentDocReferences(mainRunner, path, root, config, scan);
@@ -402,7 +414,15 @@ export class ProjectCollectionsIndexOps {
         enrichmentProgress,
       );
       const outcome = this.outcomeOf(declaration.name, targetCollection, stats);
-      return { outcome: envDrift ? { ...outcome, envDrift } : outcome, stats };
+      const unmatchedRecipePaths = await this.unmatchedRecipePathsOf(parent.path, declaration, targetCollection);
+      return {
+        outcome: {
+          ...outcome,
+          ...(envDrift ? { envDrift } : {}),
+          ...(unmatchedRecipePaths ? { unmatchedRecipePaths } : {}),
+        },
+        stats,
+      };
     } catch (error) {
       const typed = error instanceof TeaRagsError ? error : new UnknownError(error);
       return {
@@ -416,34 +436,65 @@ export class ProjectCollectionsIndexOps {
       };
     }
   }
+
+  /** A warning read after the run, so a failure to read it leaves the finished run as it is. */
+  private async unmatchedRecipePathsOf(
+    root: string,
+    { type }: CollectionDeclaration,
+    collectionName: string,
+  ): Promise<UnmatchedRecipePath[] | undefined> {
+    if (type !== "recipes") return undefined;
+    try {
+      return await this.deps.unmatchedRecipePathsOf?.(root, collectionName);
+    } catch (error) {
+      console.error(`[Collections] Failed to check the recipe paths of ${collectionName}:`, error);
+      return undefined;
+    }
+  }
 }
 
 /**
  * Which collections a run indexes: all of them, one the `collection` name picks,
  * or the list it holds (declaration order; main only when `main` is named).
+ * A disabled one is reported by a whole-project run and refused when named.
  */
 function selectCollections(
   declarations: CollectionDeclaration[],
   collection: string | string[] | undefined,
   project: string,
-): { main: boolean; children: CollectionDeclaration[] } {
-  if (collection === undefined) return { main: true, children: declarations };
+): { main: boolean; children: CollectionDeclaration[]; disabled: CollectionDeclaration[] } {
+  if (collection === undefined) {
+    return {
+      main: true,
+      children: declarations.filter((d) => d.enabled !== false),
+      disabled: declarations.filter((d) => d.enabled === false),
+    };
+  }
+  const named = new Set([collection].flat());
+  const disabledName = declarations.find((d) => d.enabled === false && named.has(d.name))?.name;
+  if (disabledName !== undefined) throw new SubCollectionDisabledError(project, disabledName);
   if (Array.isArray(collection)) {
     const known = new Set([MAIN_COLLECTION_NAME, ...declarations.map((d) => d.name)]);
     for (const name of collection) {
       if (!known.has(name)) throw new UnknownSubCollectionError(project, name, [...known]);
     }
     const wanted = new Set(collection);
-    return { main: wanted.has(MAIN_COLLECTION_NAME), children: declarations.filter((d) => wanted.has(d.name)) };
+    return {
+      main: wanted.has(MAIN_COLLECTION_NAME),
+      children: declarations.filter((d) => wanted.has(d.name)),
+      disabled: [],
+    };
   }
-  if (collection === MAIN_COLLECTION_NAME) return { main: true, children: [] };
+  if (collection === MAIN_COLLECTION_NAME) return { main: true, children: [], disabled: [] };
   const declaration = declarations.find((d) => d.name === collection);
   if (!declaration) {
     const names = [MAIN_COLLECTION_NAME, ...declarations.map((d) => d.name)].join(", ");
     throw new InvalidParameterError("collection", `unknown collection '${collection}' — declared: ${names}`);
   }
-  return { main: false, children: [declaration] };
+  return { main: false, children: [declaration], disabled: [] };
 }
+
+const DISABLED_SKIP_REASON = "disabled in the collections config (enabled: false)";
 
 /** The run's scanner overrides — only the ones it sets. */
 function scanOverridesOf(options: IndexOptions): Pick<IndexOptions, "extensions" | "ignorePatterns"> {
@@ -460,7 +511,11 @@ export function mainRouteOf(config: CollectionsConfig): CollectionRouteSpec {
 
 /** A declared child's route: its own scope, minus the files a recipes sibling claims (`childScopeAmong`). */
 export function childRouteOf(declaration: CollectionDeclaration, config: CollectionsConfig): CollectionRouteSpec {
-  return { kind: "child", scope: childScopeAmong(declaration, config.collections) };
+  return {
+    kind: "child",
+    scope: childScopeAmong(declaration, config.collections),
+    ...(declaration.includeIgnored ? { includeIgnored: true } : {}),
+  };
 }
 
 /**
@@ -468,7 +523,7 @@ export function childRouteOf(declaration: CollectionDeclaration, config: Collect
  * POSIX (bd tea-rags-mcp-u7z8h) — matched by the route each child's own run scans
  * with, over every declaration whatever the run selected. Docs only: a code or
  * tests child with codegraph builds its own doc references, and a config or
- * other child declares no doc corpus. Undefined when the project has no docs child.
+ * other child declares no doc corpus, and a disabled one is not indexed at all. Undefined when the project has no docs child.
  */
 function docsSubCollectionFilesOf(
   config: CollectionsConfig,
@@ -476,7 +531,7 @@ function docsSubCollectionFilesOf(
   admittedFiles: readonly string[],
 ): string[] | undefined {
   const docsMatchers = config.collections
-    .filter((declaration) => declaration.type === "docs")
+    .filter((declaration) => declaration.type === "docs" && declaration.enabled !== false)
     .map((declaration) => compileCollectionRoute(childRouteOf(declaration, config)));
   if (docsMatchers.length === 0) return undefined;
   return admittedFiles
@@ -511,6 +566,8 @@ function outcomeOf(
     collectionName,
     status: stats.status,
     filesRouted: stats.filesRouted ?? stats.filesScanned,
+    // Incremental filesScanned includes deletions (toIndexStats), filesIndexed does not.
+    filesChanged: stats.changeDetails ? stats.filesScanned : stats.filesIndexed,
     chunksCount: totalChunks ?? stats.chunksCreated,
     ...(stats.rejectedRecipeFiles ? { rejectedRecipeFiles: stats.rejectedRecipeFiles } : {}),
   };

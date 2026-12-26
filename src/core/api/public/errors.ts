@@ -17,6 +17,7 @@ export type InputErrorCode =
   | "INPUT_LANGUAGE_NOT_IN_INDEX"
   | "INPUT_PROJECT_NOT_REGISTERED"
   | "INPUT_UNKNOWN_SUB_COLLECTION"
+  | "INPUT_SUB_COLLECTION_DISABLED"
   | "INPUT_COLLECTION_LIST_NOT_SUPPORTED"
   | "INPUT_PROJECT_NAME_NOT_UNIQUE"
   | "INPUT_PROJECT_PATH_ALREADY_REGISTERED"
@@ -148,6 +149,20 @@ export class UnknownSubCollectionError extends InputValidationError {
       code: "INPUT_UNKNOWN_SUB_COLLECTION",
       message: `Project '${project}' has no collection '${collection}'. Declared: ${declared.join(", ")}`,
       hint: "Pick a declared name, or index the collection first (index_codebase with collection=<name>).",
+    });
+  }
+}
+
+/**
+ * Thrown when a request names a sub-collection the collections config switches
+ * off (`enabled: false`): it is not indexed, and its kept index goes stale.
+ */
+export class SubCollectionDisabledError extends InputValidationError {
+  constructor(project: string, collection: string) {
+    super({
+      code: "INPUT_SUB_COLLECTION_DISABLED",
+      message: `Collection '${collection}' of project '${project}' is disabled (enabled: false)`,
+      hint: "Set enabled: true for it in .tea-rags/collections.local.yml (this machine) or collections.yml, then index the project.",
     });
   }
 }

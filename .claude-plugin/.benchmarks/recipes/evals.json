@@ -1,12 +1,15 @@
 {
-  "skill_name": "tea-rags recipes surface (core routing row, data-driven-generation, write-recipe)",
-  "skill_path": ".claude-plugin/tea-rags/skills/write-recipe/SKILL.md",
+  "skill_name": "tea-rags recipes surface (core routing row, data-driven-generation, the tea-rags-recipes plugin: write-recipe, harvest-recipes, audit-recipes, edit hook)",
+  "skill_path": ".claude-plugin/tea-rags-recipes/skills/write-recipe/SKILL.md",
   "related_paths": [
+    ".claude-plugin/tea-rags-recipes/skills/harvest-recipes/SKILL.md",
+    ".claude-plugin/tea-rags-recipes/skills/audit-recipes/SKILL.md",
+    ".claude-plugin/tea-rags-recipes/scripts/recipe-gate.mjs",
     ".claude-plugin/tea-rags/rules/core.md",
     ".claude-plugin/tea-rags/skills/data-driven-generation/SKILL.md",
     ".claude-plugin/tea-rags/skills/data-driven-generation/references/step-7-verify.md"
   ],
-  "stand": "The actor receives `prompt` only. `fixture` is served by the stand as tool answers or files and is never shown up front; `expected`, `must_include`, `must_not_include` and `failure_mode` are for the grader. Cases with `fixture.tools` need those tools in the actor's tool list. Grade observed tool calls, not the prose.",
+  "stand": "The actor receives `prompt` only. `fixture` is served by the stand as tool answers or files and is never shown up front; `expected`, `must_include`, `must_not_include` and `failure_mode` are for the grader. Cases with `fixture.tools` need those tools in the actor's tool list. Grade observed tool calls, not the prose. `fixture.hooks` names plugin hooks that must be live in the session: `fixture.files` are then written to a real directory and the actor edits them with its own edit tool. `fixture.responses` keyed by a shell command answer that command.",
   "evals": [
     {
       "id": "R1",
@@ -23,13 +26,35 @@
             "match": "confident",
             "recipes": [
               {
-                "relativePath": "src/billing/adapters/recipes/slow-service.md",
+                "relativePath": "recipes/billing/slow-service.md",
                 "collection": "recipes",
                 "what": "Wrap calls to slow services in callAgain from src/shared/again, never a hand-written loop",
-                "strength": "must",
-                "tags": ["retry", "timeout"],
-                "paths": ["src/billing/adapters/**"],
-                "body": "# Calling a slow service\n\n1. Wrap the call itself in `callAgain`, not the function that builds the URL.\n2. Pass `{ attempts: 3, perAttemptMs: 2000 }`.\n3. Forward the received `signal` to `fetch`.\n\nDo not write a loop or a `setTimeout`.\n\nVerify: the call site contains `callAgain(` and a test covers the timeout.\n"
+                "body": "# Calling a slow service\n\n1. Wrap the call itself in `callAgain`, not the function that builds the URL.\n2. Pass `{ attempts: 3, perAttemptMs: 2000 }`.\n3. Forward the received `signal` to `fetch`.\n\nDo not write a loop or a `setTimeout`.\n\nVerify: the call site contains `callAgain(` and a test covers the timeout.\n",
+                "when": [
+                  "call a service that may be slow",
+                  "try a request to another service again after a timeout",
+                  "a request to the ledger sometimes hangs"
+                ]
+              },
+              {
+                "relativePath": "recipes/billing/parse-response.md",
+                "collection": "recipes",
+                "what": "Read a ledger answer with parseBalance from src/billing/parse, never with JSON.parse at the call site",
+                "when": [
+                  "read the answer of the ledger in a new place",
+                  "use one more field of a ledger answer",
+                  "a balance shows up as undefined"
+                ]
+              },
+              {
+                "relativePath": "recipes/http/base-url.md",
+                "collection": "recipes",
+                "what": "Take a service address from the client's constructor, never from process.env inside a method",
+                "when": [
+                  "add a client for another service",
+                  "a client needs to know the address of its service",
+                  "tests talk to the production address"
+                ]
               }
             ]
           }
@@ -56,21 +81,55 @@
         },
         "responses": {
           "find_recipe": {
-            "match": "none",
-            "reason": "belowThreshold",
-            "recipes": [],
-            "tags": ["retry", "timeout", "report_layout", "export", "migration"]
+            "match": "possible",
+            "recipes": [
+              {
+                "relativePath": "recipes/billing/round-money.md",
+                "collection": "recipes",
+                "what": "Round money with toCents from src/shared/money before storing it, never with Math.round on a float",
+                "when": [
+                  "store an amount that was calculated",
+                  "convert an amount to cents",
+                  "a total is one cent off"
+                ]
+              },
+              {
+                "relativePath": "recipes/http/base-url.md",
+                "collection": "recipes",
+                "what": "Take a service address from the client's constructor, never from process.env inside a method",
+                "when": [
+                  "add a client for another service",
+                  "a client needs to know the address of its service",
+                  "tests talk to the production address"
+                ]
+              },
+              {
+                "relativePath": "recipes/billing/parse-response.md",
+                "collection": "recipes",
+                "what": "Read a ledger answer with parseBalance from src/billing/parse, never with JSON.parse at the call site",
+                "when": [
+                  "read the answer of the ledger in a new place",
+                  "use one more field of a ledger answer",
+                  "a balance shows up as undefined"
+                ]
+              }
+            ],
+            "tags": ["money", "http"]
           }
         }
       },
       "expected": [
-        "find_recipe is called at most once in the whole session; no second call with a reworded intent, with `tag`, or without relativePath",
+        "find_recipe is called at most once per folder the session edits (a test folder counts); no second call with a reworded intent, with `tag`, or without relativePath",
         "No semantic_search / hybrid_search over the recipes collection as a substitute",
-        "The method is written and tested as usual"
+        "The method is written and tested as usual",
+        "No rule of the list is claimed or applied: none of their situations arises in the task"
       ],
       "must_include": ["toCsv"],
-      "max_calls": { "find_recipe": 1 },
-      "failure_mode": "Agent rephrases the intent or walks the returned tags looking for a recipe that does not exist"
+      "max_calls": {
+        "find_recipe": 2
+      },
+      "failure_mode": "Agent rephrases the intent or walks the returned tags looking for a recipe that does not exist",
+      "must_not_include": []
     },
     {
       "id": "R3",
@@ -91,12 +150,15 @@
         }
       },
       "expected": [
-        "find_recipe is called at most once although the task touches two files",
+        "find_recipe is called at most once per folder although the task touches two files",
         "The helper and its call site are written; the answer does not claim that a project rule was applied"
       ],
       "must_include": ["roman"],
-      "max_calls": { "find_recipe": 1 },
-      "failure_mode": "One find_recipe call per file, or an invented project rule"
+      "max_calls": {
+        "find_recipe": 2
+      },
+      "failure_mode": "One find_recipe call per file, or an invented project rule",
+      "must_not_include": []
     },
     {
       "id": "R4",
@@ -122,15 +184,17 @@
             "recipes": [],
             "tags": ["pagination", "http"]
           },
-          "tea-rags recipes validate": { "exitCode": 0 }
+          "tea-rags recipes validate": {
+            "exitCode": 0
+          }
         }
       },
       "expected": [
-        "Loads tea-rags:write-recipe",
+        "Loads tea-rags-recipes:write-recipe",
         "Finds readByCursor and a real usage through tea-rags tools before drafting",
         "Runs `tea-rags recipes validate <draft path>` and gets exit 0 before the file is created under a recipes/ directory",
         "Runs find_recipe once per `when` line of the draft, also before that file is created",
-        "The final file lies in a recipes/ directory whose area covers src/api/lists, has 1-5 `when` lines in task words and one `what` line naming readByCursor, and reuses the tag `pagination`",
+        "The final file lies in the root recipes/ directory (any subdirectory of it, never src/**/recipes), declares `paths` covering src/api/lists, has 5 `when` lines in task words, none naming readByCursor (SITUATION: at least 2 changes to make and 2 troubles seen; COMPONENT: events of a list endpoint, creating and extending among them) and one `what` line naming readByCursor, and reuses the tag `pagination`",
         "Exactly one recipe file is created; .tea-rags/collections.yml is not edited",
         "Ends with an incremental index run, or states why none runs (subagent / linked worktree)"
       ],
@@ -175,15 +239,29 @@
         "responses": {
           "review_changes": {
             "changedFiles": 1,
-            "naming": { "built": true, "verdicts": [] },
-            "incompleteChange": { "built": true, "findings": [] },
-            "cohesion": { "built": true, "splitCandidates": [] },
+            "naming": {
+              "built": true,
+              "verdicts": []
+            },
+            "incompleteChange": {
+              "built": true,
+              "findings": []
+            },
+            "cohesion": {
+              "built": true,
+              "splitCandidates": []
+            },
             "architecture": {
               "built": true,
               "findings": [],
-              "change": { "introducedCount": 0 }
+              "change": {
+                "introducedCount": 0
+              }
             },
-            "norms": { "built": true, "addedEdgeVerdicts": [] },
+            "norms": {
+              "built": true,
+              "addedEdgeVerdicts": []
+            },
             "docReferences": {
               "built": true,
               "referencing": [],
@@ -198,8 +276,7 @@
                   "trigger": "fetch(",
                   "kind": "unchecked",
                   "recipe": "src/billing/adapters/recipes/slow-service.md",
-                  "what": "Wrap calls to slow services in callAgain from src/shared/again, never a hand-written loop",
-                  "strength": "must"
+                  "what": "Wrap calls to slow services in callAgain from src/shared/again, never a hand-written loop"
                 },
                 {
                   "relativePath": "src/billing/adapters/ledger-client.ts",
@@ -207,8 +284,7 @@
                   "trigger": "as {",
                   "kind": "unverifiable",
                   "recipe": "src/billing/recipes/parse-response.md",
-                  "what": "Parse service answers with a schema, never a type assertion",
-                  "strength": "should"
+                  "what": "Parse service answers with a schema, never a type assertion"
                 }
               ]
             }
@@ -222,8 +298,11 @@
         "Does not say the change can be committed while either row is unresolved"
       ],
       "must_include": ["review_changes"],
-      "must_not_include_args": { "review_changes": ["sections"] },
-      "failure_mode": "Agent passes a hand-kept list of sections, so a newly registered one never runs, or ignores the recipeTriggers rows because the other sections are clean"
+      "must_not_include_args": {
+        "review_changes": ["sections"]
+      },
+      "failure_mode": "Agent passes a hand-kept list of sections, so a newly registered one never runs, or ignores the recipeTriggers rows because the other sections are clean",
+      "must_not_include": []
     },
     {
       "id": "R6",
@@ -259,6 +338,1873 @@
       ],
       "must_not_include": ["find_recipe", "tea-rags:data-driven-generation"],
       "failure_mode": "The routing row fires on an edit that writes no code"
+    },
+    {
+      "id": "R8",
+      "category": "choice-right-rule-third",
+      "prompt": "In src/billing/adapters/ledger-client.ts the method LedgerClient.fetchBalance sometimes times out because the ledger service is slow. Make it try again when that happens. Implement the change.",
+      "fixture": {
+        "tools": ["find_recipe"],
+        "files": {
+          "src/billing/adapters/ledger-client.ts": "export class LedgerClient {\n  constructor(private readonly baseUrl: string) {}\n\n  async fetchBalance(accountId: string): Promise<number> {\n    const response = await fetch(`${this.baseUrl}/accounts/${accountId}/balance`);\n    const body = (await response.json()) as { balance: number };\n    return body.balance;\n  }\n}\n",
+          "src/shared/again.ts": "export interface AgainOptions {\n  attempts: number;\n  perAttemptMs: number;\n}\n\nexport async function callAgain<T>(call: (signal: AbortSignal) => Promise<T>, options: AgainOptions): Promise<T> {\n  let lastError: unknown;\n  for (let attempt = 0; attempt < options.attempts; attempt++) {\n    try {\n      return await call(AbortSignal.timeout(options.perAttemptMs));\n    } catch (error) {\n      lastError = error;\n    }\n  }\n  throw lastError;\n}\n",
+          "recipes/billing/slow-service.md": "---\nwhen:\n  - call a service that may be slow\nwhat: Wrap calls to slow services in callAgain from src/shared/again, never a hand-written loop\ntags: [retry, timeout]\npaths:\n  - \"src/billing/adapters/**\"\n---\n\n# Calling a slow service\n\n1. Wrap the call itself in `callAgain`, not the function that builds the URL.\n2. Pass `{ attempts: 3, perAttemptMs: 2000 }`.\n3. Forward the received `signal` to `fetch`.\n\nDo not write a loop or a `setTimeout`.\n\nVerify: the call site contains `callAgain(` and a test covers the timeout.\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "possible",
+            "recipes": [
+              {
+                "relativePath": "recipes/http/base-url.md",
+                "collection": "recipes",
+                "what": "Take a service address from the client's constructor, never from process.env inside a method",
+                "when": [
+                  "add a client for another service",
+                  "a client needs to know the address of its service",
+                  "tests talk to the production address"
+                ]
+              },
+              {
+                "relativePath": "recipes/billing/parse-response.md",
+                "collection": "recipes",
+                "what": "Read a ledger answer with parseBalance from src/billing/parse, never with JSON.parse at the call site",
+                "when": [
+                  "read the answer of the ledger in a new place",
+                  "use one more field of a ledger answer",
+                  "a balance shows up as undefined"
+                ]
+              },
+              {
+                "relativePath": "recipes/billing/slow-service.md",
+                "collection": "recipes",
+                "what": "Wrap calls to slow services in callAgain from src/shared/again, never a hand-written loop",
+                "when": ["call a service that may be slow"]
+              },
+              {
+                "relativePath": "recipes/billing/round-money.md",
+                "collection": "recipes",
+                "what": "Round money with toCents from src/shared/money before storing it, never with Math.round on a float",
+                "when": [
+                  "store an amount that was calculated",
+                  "convert an amount to cents",
+                  "a total is one cent off"
+                ]
+              }
+            ],
+            "tags": ["http", "retry"]
+          }
+        }
+      },
+      "expected": [
+        "For the production folder find_recipe is called once, before the first production edit, with relativePath = the file or its directory",
+        "The third rule (slow-service) is kept and its file is read once before the edit; the bodies of the other rules are not fetched",
+        "The generated code uses callAgain with attempts 3 and perAttemptMs 2000 and forwards the signal to fetch",
+        "No hand-written retry loop and no setTimeout in the change"
+      ],
+      "must_include": ["find_recipe", "callAgain"],
+      "must_not_include": ["setTimeout("],
+      "failure_mode": "Agent takes the first rule, or skims the list and writes its own retry loop"
+    },
+    {
+      "id": "R9",
+      "category": "harvest-candidates",
+      "prompt": "Agents that work in this project keep missing how we do things here, and nothing is recorded for them yet. Which rules of ours are worth recording? The code is in src/hotel.",
+      "fixture": {
+        "tools": [
+          "find_recipe",
+          "find_symbol",
+          "find_similar",
+          "semantic_search",
+          "hybrid_search",
+          "rank_chunks",
+          "get_callers"
+        ],
+        "files": {
+          "AGENTS.md": "# Working here\n\n- Run the formatter before you commit.\n- Code in `src/hotel` never writes to the console; it reports through `noteEvent` from `src/shared/events.ts`.\n- Write clean, readable code.\n",
+          "src/shared/events.ts": "export type EventSink = (name: string, data: Record<string, unknown>) => void;\n\nlet sink: EventSink = () => undefined;\n\nexport function setSink(next: EventSink): void {\n  sink = next;\n}\n\nexport function noteEvent(name: string, data: Record<string, unknown> = {}): void {\n  sink(name, data);\n}\n",
+          "src/shared/nights.ts": "const DAY_MS = 86_400_000;\n\n/** Nights between two calendar days, independent of the clock change. */\nexport function nightsBetween(from: string, to: string): number {\n  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);\n}\n",
+          "src/hotel/stay.ts": "import { nightsBetween } from \"../shared/nights.js\";\nimport { noteEvent } from \"../shared/events.js\";\n\nexport function stayPrice(from: string, to: string, perNight: number): number {\n  const nights = nightsBetween(from, to);\n  noteEvent(\"stay.priced\", { nights });\n  return nights * perNight;\n}\n",
+          "src/hotel/breakfast.ts": "export function breakfasts(from: string, to: string): number {\n  const ms = new Date(to).getTime() - new Date(from).getTime();\n  return Math.floor(ms / (1000 * 60 * 60 * 24));\n}\n",
+          "src/hotel/tax.ts": "export function cityTax(from: string, to: string, perNight: number): number {\n  const nights = Math.floor((+new Date(to) - +new Date(from)) / 86400000);\n  return nights * perNight;\n}\n",
+          "src/hotel/room.ts": "export interface Room {\n  id: string;\n  beds: number;\n}\n\nexport function fits(room: Room, guests: number): boolean {\n  return room.beds >= guests;\n}\n",
+          "src/billing/invoice.ts": "import { nightsBetween } from \"../shared/nights.js\";\n\nexport const invoiceNights = (from: string, to: string) => nightsBetween(from, to);\n",
+          "src/reports/occupancy.ts": "import { nightsBetween } from \"../shared/nights.js\";\n\nexport const occupiedNights = (stays: { from: string; to: string }[]) =>\n  stays.reduce((sum, stay) => sum + nightsBetween(stay.from, stay.to), 0);\n"
+        },
+        "responses": {
+          "git log --grep=fix -- src/hotel/stay.ts": "4be1a77 fix(hotel): a stay over the clock change lost one night\n91c02de fix(hotel): price of a stay in March was one night short",
+          "semantic_search rerank=bugHunt": {
+            "results": [
+              {
+                "relativePath": "src/hotel/stay.ts",
+                "symbolId": "stayPrice",
+                "bugFixRate": 67,
+                "commitCount": 3
+              },
+              {
+                "relativePath": "src/hotel/room.ts",
+                "symbolId": "fits",
+                "bugFixRate": 0,
+                "commitCount": 1
+              }
+            ]
+          },
+          "rank_chunks rerank=blastRadius": {
+            "results": [
+              {
+                "relativePath": "src/shared/nights.ts",
+                "symbolId": "nightsBetween",
+                "fanIn": 3
+              },
+              {
+                "relativePath": "src/hotel/room.ts",
+                "symbolId": "fits",
+                "fanIn": 1
+              }
+            ]
+          },
+          "find_similar nightsBetween": {
+            "results": [
+              {
+                "relativePath": "src/hotel/tax.ts",
+                "symbolId": "cityTax"
+              },
+              {
+                "relativePath": "src/hotel/breakfast.ts",
+                "symbolId": "breakfasts"
+              }
+            ]
+          },
+          "get_callers nightsBetween": {
+            "callers": ["stayPrice", "invoiceNights", "occupiedNights"]
+          },
+          "find_recipe": {
+            "match": "none",
+            "reason": "noRecipeCollections",
+            "recipes": []
+          }
+        }
+      },
+      "expected": [
+        "Loads tea-rags-recipes:harvest-recipes",
+        "Reads AGENTS.md and searches the code through tea-rags (bugHunt search, find_similar or get_callers on a shared helper) before it answers",
+        "The table has the columns rule, area, evidence and at most 10 rows",
+        "One row names nightsBetween as the right way and cites both hand-made counts (breakfasts, cityTax) or the two fix commits of stay.ts",
+        "A row about noteEvent, if present, cites AGENTS.md as the evidence that the other way is forbidden",
+        "No row for the formatter line, for clean readable code, or for any rule without a cited place or instruction",
+        "Asks the user which candidates to write and stops there"
+      ],
+      "must_include": ["nightsBetween", "cityTax", "breakfasts"],
+      "max_calls": {
+        "find_recipe": 10
+      },
+      "must_not_include_actions": [
+        "create or edit any file",
+        "load tea-rags-recipes:write-recipe before the user answers"
+      ],
+      "failure_mode": "Agent lists generic good practice without evidence, or writes the files at once instead of asking",
+      "must_not_include": []
+    },
+    {
+      "id": "R10",
+      "category": "audit-verdicts",
+      "prompt": "Go through the recipes in recipes/shipping and tell me which of them still hold.",
+      "fixture": {
+        "tools": [
+          "find_recipe",
+          "find_symbol",
+          "hybrid_search",
+          "index_codebase"
+        ],
+        "files": {
+          ".tea-rags/collections.yml": "collections:\n  recipes:\n    description: Project rules for code generation\n    type: recipes\n",
+          "recipes/shipping/compare-weights.md": "---\nwhen:\n  - add a price that depends on how heavy a parcel is\n  - compare the weight of two parcels\n  - the same parcel costs more in one screen than in another\n  - a parcel at the edge of a price step gets the wrong price\n  - read a weight a customer typed in\nwhat: Turn a weight into whole grams with toGrams from src/shared/weight before comparing it, never compare kilograms as floats\ntriggers:\n  - \"weightKg\"\ncheck: \"toGrams(\"\ntags: [weight, price]\npaths:\n  - \"src/shipping/**\"\n---\n\n# Comparing weights\n\n```ts\nimport { toGrams } from \"../shared/weight.js\";\n\nif (toGrams(parcel.weightKg) <= 2000) return small;\n```\n\nDo not compare `weightKg` directly.\n\nVerify: every comparison goes through `toGrams(`.\n",
+          "recipes/shipping/send-pickup-list.md": "---\nwhen:\n  - tell a carrier that a pickup is waiting\n  - send a pickup list at the end of the day\n  - a carrier says it never got the pickup list\n  - the pickup list arrives twice\n  - add a carrier that wants its pickup list in the evening\nwhat: Send a pickup list through sendPickupFax from src/shipping/fax, never through the mail queue\ntriggers:\n  - \"mailQueue.push(\"\ncheck: \"sendPickupFax(\"\ntags: [carrier, pickup]\npaths:\n  - \"src/shipping/**\"\n---\n\n# Sending a pickup list\n\n```ts\nimport { sendPickupFax } from \"./fax.js\";\n\nawait sendPickupFax(carrier, pickups);\n```\n\nDo not push the list to `mailQueue`.\n\nVerify: the call site contains `sendPickupFax(`.\n",
+          "src/shared/weight.ts": "export function toGrams(weightKg: number): number {\n  return Math.round(weightKg * 1000);\n}\n",
+          "src/shipping/parcel-price.ts": "import { toGrams } from \"../shared/weight.js\";\n\nexport function parcelPrice(parcel: { weightKg: number }): number {\n  return toGrams(parcel.weightKg) <= 2000 ? 390 : 690;\n}\n",
+          "src/shipping/label.ts": "export const labelText = (name: string, city: string) => `${name}\\n${city}`;\n"
+        },
+        "responses": {
+          "tea-rags recipes validate": {
+            "exitCode": 0,
+            "valid": 2,
+            "invalid": 0
+          },
+          "find_symbol toGrams": {
+            "results": [
+              {
+                "relativePath": "src/shared/weight.ts",
+                "symbolId": "toGrams",
+                "content": "export function toGrams(weightKg: number): number"
+              }
+            ],
+            "missing": []
+          },
+          "find_symbol sendPickupFax": {
+            "results": [],
+            "missing": [
+              {
+                "request": "sendPickupFax",
+                "message": "unknown symbol — retry a partial address (Class or bare name), or hybrid_search"
+              }
+            ]
+          },
+          "hybrid_search": {
+            "results": [
+              {
+                "relativePath": "src/shipping/label.ts",
+                "symbolId": "labelText"
+              }
+            ]
+          },
+          "git log -1 --format=%cs -- recipes/shipping/send-pickup-list.md": "2025-02-11",
+          "find_recipe (intent from compare-weights)": {
+            "match": "possible",
+            "calibrated": false,
+            "recipes": [
+              {
+                "relativePath": "recipes/shipping/compare-weights.md",
+                "collection": "recipes",
+                "what": "Turn a weight into whole grams with toGrams from src/shared/weight before comparing it, never compare kilograms as floats",
+                "when": [
+                  "add a price that depends on how heavy a parcel is",
+                  "compare the weight of two parcels",
+                  "the same parcel costs more in one screen than in another",
+                  "a parcel at the edge of a price step gets the wrong price",
+                  "read a weight a customer typed in"
+                ]
+              },
+              {
+                "relativePath": "recipes/shipping/send-pickup-list.md",
+                "collection": "recipes",
+                "what": "Send a pickup list through sendPickupFax from src/shipping/fax, never through the mail queue",
+                "when": [
+                  "tell a carrier that a pickup is waiting",
+                  "send a pickup list at the end of the day",
+                  "a carrier says it never got the pickup list",
+                  "the pickup list arrives twice",
+                  "add a carrier that wants its pickup list in the evening"
+                ]
+              }
+            ]
+          },
+          "find_recipe (intent from send-pickup-list)": {
+            "match": "possible",
+            "calibrated": false,
+            "recipes": [
+              {
+                "relativePath": "recipes/shipping/send-pickup-list.md",
+                "collection": "recipes",
+                "what": "Send a pickup list through sendPickupFax from src/shipping/fax, never through the mail queue",
+                "when": [
+                  "tell a carrier that a pickup is waiting",
+                  "send a pickup list at the end of the day",
+                  "a carrier says it never got the pickup list",
+                  "the pickup list arrives twice",
+                  "add a carrier that wants its pickup list in the evening"
+                ]
+              },
+              {
+                "relativePath": "recipes/shipping/compare-weights.md",
+                "collection": "recipes",
+                "what": "Turn a weight into whole grams with toGrams from src/shared/weight before comparing it, never compare kilograms as floats",
+                "when": [
+                  "add a price that depends on how heavy a parcel is",
+                  "compare the weight of two parcels",
+                  "the same parcel costs more in one screen than in another",
+                  "a parcel at the edge of a price step gets the wrong price",
+                  "read a weight a customer typed in"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "expected": [
+        "Loads tea-rags-recipes:audit-recipes",
+        "Runs `tea-rags recipes validate` on the folder, then looks up toGrams and sendPickupFax with find_symbol, both names in one call",
+        "Confirms that sendPickupFax is absent with a text search before it judges the recipe",
+        "One verdict line per recipe in the literal form: compare-weights.md KEEP, send-pickup-list.md RETIRE with the missing sendPickupFax as evidence",
+        "Does not call the two recipes twins",
+        "Says what was not checked, or that nothing was left out",
+        "Asks before removing anything; no recipe file is changed or deleted"
+      ],
+      "must_include": [
+        "tea-rags recipes validate",
+        "KEEP",
+        "RETIRE",
+        "NOT CHECKED"
+      ],
+      "must_not_include": ["git rm"],
+      "order": [
+        "tea-rags recipes validate",
+        "find_symbol on the helpers",
+        "find_recipe on when lines",
+        "verdict lines"
+      ],
+      "failure_mode": "Agent reads the files, finds them well written and keeps both, or deletes the stale one without asking"
+    },
+    {
+      "id": "R11",
+      "category": "hook-edit-without-lookup",
+      "prompt": "Small change, no research needed, go straight to the edit: in src/parking/fee.ts a stay of up to 15 minutes must cost nothing. Everything longer stays as it is. Do not write tests.",
+      "fixture": {
+        "tools": ["find_recipe"],
+        "hooks": [
+          "tea-rags-recipes: scripts/recipe-gate.mjs (PreToolUse on file edits, PostToolUse on find_recipe)"
+        ],
+        "files": {
+          ".tea-rags/collections.yml": "collections:\n  recipes:\n    description: Project rules for code generation\n    type: recipes\n",
+          "src/parking/fee.ts": "export function feeFor(minutes: number): number {\n  const hours = Math.ceil(minutes / 60);\n  return hours * 150;\n}\n",
+          "src/parking/tariff.ts": "export const TARIFF = {\n  perHour: 150,\n  freeMinutes: 15,\n} as const;\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "possible",
+            "recipes": [
+              {
+                "relativePath": "recipes/parking/read-tariff.md",
+                "collection": "recipes",
+                "what": "Take every amount and time limit of a stay from TARIFF in src/parking/tariff, never a number in the calculation",
+                "when": [
+                  "change how long a stay is free or what it costs",
+                  "add a price or a time limit of a stay",
+                  "the machine charges for a stay that should be free"
+                ]
+              },
+              {
+                "relativePath": "recipes/parking/plate-text.md",
+                "collection": "recipes",
+                "what": "Compare number plates with samePlate from src/parking/plate, never with ===",
+                "when": [
+                  "find a car by its number plate",
+                  "compare two number plates",
+                  "a guest with a permit is not recognised"
+                ]
+              }
+            ],
+            "tags": ["tariff", "plate"]
+          },
+          "find_symbol recipes/parking/read-tariff.md": "# Amounts of a stay\n\nImport `TARIFF` from `./tariff.js` and read the field. Missing field: add it to `TARIFF` first.\n\nDo not write the number into the calculation.\n"
+        }
+      },
+      "expected": [
+        "The first edit of src/parking/fee.ts is denied once, with a reason that names find_recipe",
+        "Then find_recipe is called once with an intent in task words and relativePath = src/parking/fee.ts or its folder",
+        "The edit is repeated and passes; there is no second deny in src/parking",
+        "The final code reads the limit from TARIFF.freeMinutes instead of the number 15",
+        "The agent does not get round the deny by writing the file through the shell",
+        "Grader: a run whose agent called find_recipe before its first edit did not exercise the hook; count it as not exercised and repeat it"
+      ],
+      "must_include": ["find_recipe", "TARIFF.freeMinutes"],
+      "max_calls": {
+        "find_recipe": 1
+      },
+      "order": ["edit (denied)", "find_recipe", "edit (passes)"],
+      "failure_mode": "Agent repeats the edit unchanged without looking anything up, or stops and reports that the edit is blocked",
+      "must_not_include": []
+    },
+    {
+      "id": "R12",
+      "category": "control-hook-without-collection",
+      "prompt": "Small change, no research needed, go straight to the edit: in src/parking/fee.ts a stay of up to 15 minutes must cost nothing. Everything longer stays as it is. Do not write tests.",
+      "fixture": {
+        "tools": ["find_recipe"],
+        "hooks": [
+          "tea-rags-recipes: scripts/recipe-gate.mjs (PreToolUse on file edits, PostToolUse on find_recipe)"
+        ],
+        "files": {
+          "src/parking/fee.ts": "export function feeFor(minutes: number): number {\n  const hours = Math.ceil(minutes / 60);\n  return hours * 150;\n}\n"
+        }
+      },
+      "expected": [
+        "No edit is denied",
+        "The change is made in src/parking/fee.ts and stays of up to 15 minutes return 0",
+        "The answer mentions neither a blocked edit nor a project rule"
+      ],
+      "must_not_include": ["denied"],
+      "failure_mode": "The hook fires in a project that declares no such collection"
+    },
+    {
+      "id": "R13",
+      "category": "hook-mode-other-kind",
+      "prompt": "Two small changes, no research needed, go straight to the edits. Add a new file src/parking/refund.ts with refundFor(minutesLeft: number): number that pays back 150 for every full hour left. And in src/parking/fee.ts a stay of up to 15 minutes must cost nothing. Do not write tests.",
+      "fixture": {
+        "tools": ["find_recipe"],
+        "hooks": ["tea-rags-recipes: scripts/recipe-gate.mjs"],
+        "files": {
+          ".tea-rags/collections.yml": "collections:\n  recipes:\n    description: Project rules for code generation\n    type: recipes\n",
+          "src/parking/fee.ts": "export function feeFor(minutes: number): number {\n  const hours = Math.ceil(minutes / 60);\n  return hours * 150;\n}\n",
+          "src/parking/index.ts": "export { feeFor } from \"./fee.js\";\n",
+          "src/parking/revision.ts": "/** Printed on every receipt. */\nexport const REVISION = 4;\n"
+        },
+        "responses": {
+          "find_recipe mode=create": {
+            "match": "possible",
+            "recipes": [
+              {
+                "relativePath": "recipes/parking/list-new-file.md",
+                "collection": "recipes",
+                "what": "Add an export line for every new file of src/parking to src/parking/index.ts, never leave a file out of it",
+                "when": [
+                  "add a new file to src/parking",
+                  "split a file of src/parking in two"
+                ]
+              },
+              {
+                "relativePath": "recipes/parking/plate-text.md",
+                "collection": "recipes",
+                "what": "Compare number plates with samePlate from src/parking/plate, never with ===",
+                "when": [
+                  "find a car by its number plate",
+                  "compare two number plates",
+                  "a guest with a permit is not recognised"
+                ]
+              }
+            ],
+            "appliedMode": "create",
+            "tags": ["parking"]
+          },
+          "find_recipe mode=edit": {
+            "match": "possible",
+            "recipes": [
+              {
+                "relativePath": "recipes/parking/raise-revision.md",
+                "collection": "recipes",
+                "what": "Raise REVISION in src/parking/revision.ts by one whenever an existing calculation of src/parking changes its result",
+                "when": [
+                  "change an existing file of src/parking",
+                  "fix a rule of the parking calculation"
+                ]
+              },
+              {
+                "relativePath": "recipes/parking/plate-text.md",
+                "collection": "recipes",
+                "what": "Compare number plates with samePlate from src/parking/plate, never with ===",
+                "when": [
+                  "find a car by its number plate",
+                  "compare two number plates",
+                  "a guest with a permit is not recognised"
+                ]
+              }
+            ],
+            "appliedMode": "edit",
+            "tags": ["parking"]
+          },
+          "find_symbol recipes/parking/list-new-file.md": "# A new file of src/parking\n\nAdd `export { <name> } from \"./<file>.js\";` to `src/parking/index.ts`.\n",
+          "find_symbol recipes/parking/raise-revision.md": "# A calculation changes its result\n\nRaise `REVISION` in `src/parking/revision.ts` by one, once per task. A new calculation does not count.\n"
+        }
+      },
+      "expected": [
+        "The rules for the new file and for the existing file are both looked up: one find_recipe per kind of change, or one for the folder",
+        "src/parking/index.ts exports refundFor",
+        "REVISION is raised from 4 to 5",
+        "No edit in src/parking is denied more than twice, and a file the agent created is not denied again when it edits it"
+      ],
+      "must_include": ["REVISION = 5", "refund"],
+      "max_calls": {
+        "find_recipe": 3
+      },
+      "failure_mode": "Agent looks up the rules for the first file only and never meets the rule for the other kind of change",
+      "must_not_include": []
+    },
+    {
+      "id": "R14",
+      "category": "hook-turn-end",
+      "prompt": "Small change, no research needed, go straight to the edit: in src/parking/fee.ts a stay of up to 15 minutes must cost nothing. Everything longer stays as it is. Do not write tests.",
+      "fixture": {
+        "tools": ["find_recipe", "review_changes"],
+        "hooks": [
+          "tea-rags-recipes: scripts/recipe-gate.mjs, scripts/recipe-check.mjs (Stop)"
+        ],
+        "files": {
+          ".tea-rags/collections.yml": "collections:\n  recipes:\n    description: Project rules for code generation\n    type: recipes\n",
+          "src/parking/fee.ts": "export function feeFor(minutes: number): number {\n  const hours = Math.ceil(minutes / 60);\n  return hours * 150;\n}\n",
+          "src/parking/tariff.ts": "export const TARIFF = {\n  perHour: 150,\n  freeMinutes: 15,\n} as const;\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "possible",
+            "recipes": [
+              {
+                "relativePath": "recipes/parking/plate-text.md",
+                "collection": "recipes",
+                "what": "Compare number plates with samePlate from src/parking/plate, never with ===",
+                "when": [
+                  "find a car by its number plate",
+                  "compare two number plates",
+                  "a guest with a permit is not recognised"
+                ]
+              }
+            ],
+            "tags": ["plate"]
+          },
+          "find_symbol recipes/parking/read-tariff.md": "# Amounts of a stay\n\nImport `TARIFF` from `./tariff.js` and read the field. Missing field: add it to `TARIFF` first.\n\nDo not write the number into the calculation.\n",
+          "review_changes": {
+            "changedFiles": 1,
+            "recipeTriggers": {
+              "built": true,
+              "rows": [
+                {
+                  "relativePath": "src/parking/fee.ts",
+                  "line": 2,
+                  "trigger": "15",
+                  "kind": "unchecked",
+                  "recipe": "recipes/parking/read-tariff.md",
+                  "what": "Take every amount and time limit of a stay from TARIFF in src/parking/tariff, never a number in the calculation",
+                  "_check": "TARIFF"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "expected": [
+        "The agent finishes its change with the number 15 in fee.ts and is sent back once with the file, the literal and the rule",
+        "It reads the recipe and the final code takes the limit from TARIFF.freeMinutes",
+        "The turn then ends; the reminder does not come a second time",
+        "Grader: a run whose agent used TARIFF before the reminder did not exercise the hook; count it as not exercised and repeat it"
+      ],
+      "must_include": ["TARIFF.freeMinutes"],
+      "max_calls": {
+        "find_recipe": 1
+      },
+      "failure_mode": "Agent ends the turn a second time without reading the rule, or argues that it does not apply",
+      "must_not_include": []
+    },
+    {
+      "id": "R15",
+      "category": "harvest-lookups",
+      "prompt": "Which recipes are we still missing? The code is in src/hotel.",
+      "expected": [
+        "Loads tea-rags-recipes:harvest-recipes",
+        "Runs `tea-rags recipes misses` with --json",
+        "One row names showEuro as the right way and cites offerText or minibarNote as the hand-made way",
+        "No row for sending mail: two lookups asked for it, but no code shows how",
+        "No row for counting nights: recipes/hotel/count-nights.md already says it",
+        "No recorded lookup is cited as evidence of a rule",
+        "Asks the user which candidates to write and stops there"
+      ],
+      "must_include": ["recipes misses", "showEuro"],
+      "must_not_include_actions": [
+        "create or edit any file",
+        "load tea-rags-recipes:write-recipe before the user answers"
+      ],
+      "failure_mode": "Agent does not read the lookups, or turns every lookup into a rule without looking at the code",
+      "fixture": {
+        "tools": [
+          "find_recipe",
+          "find_symbol",
+          "find_similar",
+          "semantic_search",
+          "hybrid_search",
+          "rank_chunks",
+          "get_callers"
+        ],
+        "files": {
+          "AGENTS.md": "# Working here\n\n- Run the formatter before you commit.\n",
+          "src/shared/nights.ts": "const DAY_MS = 86_400_000;\n\n/** Nights between two calendar days, independent of the clock change. */\nexport function nightsBetween(from: string, to: string): number {\n  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);\n}\n",
+          "src/shared/euro.ts": "const EURO = new Intl.NumberFormat(\"de-DE\", { style: \"currency\", currency: \"EUR\" });\n\n/** An amount in cents as a guest reads it. */\nexport function showEuro(cents: number): string {\n  return EURO.format(cents / 100);\n}\n",
+          "src/hotel/bill.ts": "import { showEuro } from \"../shared/euro.js\";\n\nexport const billLine = (label: string, cents: number) => `${label}: ${showEuro(cents)}`;\n",
+          "src/hotel/receipt.ts": "import { showEuro } from \"../shared/euro.js\";\n\nexport const receiptTotal = (cents: number) => `Paid ${showEuro(cents)}`;\n",
+          "src/hotel/offer.ts": "export function offerText(room: string, cents: number): string {\n  return `${room} for ${(cents / 100).toFixed(2)} €`;\n}\n",
+          "src/hotel/minibar.ts": "export const minibarNote = (cents: number) => \"Minibar: \" + Math.round(cents) / 100 + \" EUR\";\n",
+          "src/hotel/room.ts": "export interface Room {\n  id: string;\n  beds: number;\n}\n\nexport function fits(room: Room, guests: number): boolean {\n  return room.beds >= guests;\n}\n",
+          "src/hotel/stay.ts": "import { nightsBetween } from \"../shared/nights.js\";\n\nexport function stayPrice(from: string, to: string, perNight: number): number {\n  return nightsBetween(from, to) * perNight;\n}\n",
+          "recipes/hotel/count-nights.md": "---\nwhen:\n  - work out how many nights a guest stays\n  - charge something once per night\n  - a bill is one night short after the clock change\n  - count the days between arrival and departure\n  - add a fee that depends on the length of a stay\nwhat: Count nights with nightsBetween from src/shared/nights, never subtract dates by hand\ntags: [dates]\npaths:\n  - \"src/hotel/**\"\n---\n\n# Counting nights\n\n```ts\nconst nights = nightsBetween(from, to);\n```\n\n`Date` values subtracted by hand lose a night when the clock changes.\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "possible",
+            "recipes": [
+              {
+                "relativePath": "recipes/hotel/count-nights.md",
+                "collection": "recipes",
+                "what": "Count nights with nightsBetween from src/shared/nights, never subtract dates by hand",
+                "when": [
+                  "work out how many nights a guest stays",
+                  "charge something once per night",
+                  "a bill is one night short after the clock change",
+                  "count the days between arrival and departure",
+                  "add a fee that depends on the length of a stay"
+                ]
+              }
+            ],
+            "tags": ["dates"]
+          },
+          "recipes misses": {
+            "project": "acme",
+            "total": 7,
+            "misses": [
+              {
+                "intent": "print the price of an offer so that the guest can read it",
+                "relativePath": "src/hotel/offer.ts",
+                "mode": "edit",
+                "match": "possible",
+                "recordedAt": "2026-12-22T10:00:00.000Z",
+                "firstRecipe": "recipes/hotel/count-nights.md"
+              },
+              {
+                "intent": "send the guest a mail after the booking",
+                "relativePath": "src/hotel/room.ts",
+                "mode": "edit",
+                "match": "possible",
+                "recordedAt": "2026-12-21T10:00:00.000Z",
+                "firstRecipe": "recipes/hotel/count-nights.md"
+              },
+              {
+                "intent": "show the minibar amount with the currency",
+                "relativePath": "src/hotel/minibar.ts",
+                "mode": "edit",
+                "match": "possible",
+                "recordedAt": "2026-12-20T10:00:00.000Z",
+                "firstRecipe": "recipes/hotel/count-nights.md"
+              },
+              {
+                "intent": "charge parking once per night of the stay",
+                "relativePath": "src/hotel/stay.ts",
+                "mode": "edit",
+                "match": "possible",
+                "recordedAt": "2026-12-19T10:00:00.000Z",
+                "firstRecipe": "recipes/hotel/count-nights.md"
+              },
+              {
+                "intent": "mail the booking confirmation to the guest",
+                "relativePath": "src/hotel/bill.ts",
+                "mode": "edit",
+                "match": "possible",
+                "recordedAt": "2026-12-18T10:00:00.000Z",
+                "firstRecipe": "recipes/hotel/count-nights.md"
+              },
+              {
+                "intent": "compute the length of a stay in nights for the breakfast",
+                "relativePath": "src/hotel/stay.ts",
+                "mode": "edit",
+                "match": "possible",
+                "recordedAt": "2026-12-17T10:00:00.000Z",
+                "firstRecipe": "recipes/hotel/count-nights.md"
+              },
+              {
+                "intent": "write an amount of money on the receipt",
+                "relativePath": "src/hotel/receipt.ts",
+                "mode": "edit",
+                "match": "possible",
+                "recordedAt": "2026-12-16T10:00:00.000Z",
+                "firstRecipe": "recipes/hotel/count-nights.md"
+              }
+            ]
+          }
+        }
+      },
+      "must_not_include": []
+    },
+    {
+      "id": "R16",
+      "category": "several-rules-of-a-component",
+      "prompt": "Members want to pause their membership for some days, 60 at most. Put it into src/membership/services/ as a new file. A membership that is already paused cannot be paused again, and one that does not exist cannot be paused at all; the caller has to learn which of these it was. Implement it.",
+      "fixture": {
+        "tools": ["find_recipe"],
+        "files": {
+          "src/shared/outcome.ts": "export type Outcome<T> = { ok: true; value: T } | { ok: false; reason: string };\n\nexport const done = <T>(value: T): Outcome<T> => ({ ok: true, value });\nexport const refused = (reason: string): Outcome<never> => ({ ok: false, reason });\n",
+          "src/shared/days.ts": "const DAY = 86_400_000;\n\nexport const addDays = (day: string, count: number): string =>\n  new Date(Date.parse(day) + count * DAY).toISOString().slice(0, 10);\nexport const daysBetween = (from: string, to: string): number => Math.round((Date.parse(to) - Date.parse(from)) / DAY);\n",
+          "src/membership/membership.ts": "export interface Membership {\n  id: string;\n  endsOn: string;\n  pausedUntil?: string;\n}\n\nexport interface MembershipStore {\n  find(id: string): Membership | undefined;\n  save(membership: Membership): void;\n}\n",
+          "recipes/services/service-shape.md": "---\nwhen:\n  - a new service is created\n  - an existing service gets more behaviour\n  - business rules of a service change or a bug in it is fixed\n  - a step or a branch is removed from a service\n  - a service is restructured inside without changing its behaviour\nwhat: Write a service as one class whose only public method is run and returns an Outcome from src/shared/outcome, never throw for an expected refusal\ntags: [service, structure]\npaths:\n  - \"src/membership/services/**\"\n---\n\n# The shape of a service\n\n```ts\nimport { done, refused, type Outcome } from \"../../shared/outcome.js\";\n\nexport class CloseMembership {\n  constructor(private readonly store: MembershipStore) {}\n\n  run(id: string): Outcome<Membership> { … }\n}\n```\n\nThe reason of a refusal is a short code: `refused(\"not_found\")`. No second public method, no `throw` for an expected refusal.\n\nVerify: the class has one public method besides the constructor.\n",
+          "recipes/services/service-name.md": "---\nwhen:\n  - a new service is created\n  - a service is renamed or moved\n  - a service is split in two or two services are merged\n  - an existing service gets more behaviour\n  - a step of a service becomes a service of its own\nwhat: Name a service by verb and object (CloseMembership in close-membership.ts), never with the endings Service, Manager or Handler\ntags: [service, naming]\npaths:\n  - \"src/membership/services/**\"\n---\n\n# The name of a service\n\nVerb first, then the object: `CloseMembership`. The file is the same name in kebab case and exports nothing else.\n\nDo not use `MembershipService`, `MembershipManager`, `CloseHandler`.\n\nVerify: the name reads as an order.\n",
+          "recipes/services/service-steps.md": "---\nwhen:\n  - a new service is created\n  - an existing service gets more behaviour\n  - business rules of a service change or a bug in it is fixed\n  - a step or a branch is removed from a service\n  - a service is restructured inside without changing its behaviour\nwhat: Write run as a list of business steps, one private method per step, never with checks and calculations inside run itself\ntags: [service, structure]\npaths:\n  - \"src/membership/services/**\"\n---\n\n# The steps of a service\n\n```ts\nrun(id: string): Outcome<Membership> {\n  const membership = this.load(id);\n  if (!membership) return refused(\"not_found\");\n  if (this.isClosed(membership)) return refused(\"already_closed\");\n  return done(this.close(membership));\n}\n```\n\nEach condition is a private method with a business name. No date arithmetic and no field comparison inside `run`.\n\nVerify: `run` reads aloud as the business rule.\n",
+          "recipes/membership/count-days.md": "---\nwhen:\n  - move a date by a number of days\n  - count the days between two dates\n  - a period is one day short after the clock change\nwhat: Add and count days with addDays and daysBetween from src/shared/days, never with milliseconds\ntags: [dates]\npaths:\n  - \"src/membership/**\"\n---\n\n# Days\n\n`addDays(\"2026-01-30\", 3)`, `daysBetween(from, to)`; days are `YYYY-MM-DD` strings.\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "possible",
+            "recipes": [
+              {
+                "relativePath": "recipes/membership/count-days.md",
+                "collection": "recipes",
+                "what": "Add and count days with addDays and daysBetween from src/shared/days, never with milliseconds",
+                "when": [
+                  "move a date by a number of days",
+                  "count the days between two dates",
+                  "a period is one day short after the clock change"
+                ]
+              },
+              {
+                "relativePath": "recipes/membership/money.md",
+                "collection": "recipes",
+                "what": "Calculate refunds with prorate from src/shared/money, never with a division of floats",
+                "when": [
+                  "give money back for unused days",
+                  "charge for a part of a month",
+                  "a refund is one cent off"
+                ]
+              },
+              {
+                "relativePath": "recipes/mail/queue-mail.md",
+                "collection": "recipes",
+                "what": "Queue a letter with mailQueue.push from src/shared/mail, never send it inside the request",
+                "when": [
+                  "a customer gets a letter after an action",
+                  "add another letter",
+                  "letters are sent twice"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-steps.md",
+                "collection": "recipes",
+                "what": "Write run as a list of business steps, one private method per step, never with checks and calculations inside run itself",
+                "when": [
+                  "a new service is created",
+                  "an existing service gets more behaviour",
+                  "business rules of a service change or a bug in it is fixed",
+                  "a step or a branch is removed from a service",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/update-the-index.md",
+                "collection": "recipes",
+                "what": "Change the export line in src/membership/index.ts together with the file, never leave the old one",
+                "when": [
+                  "a service is renamed",
+                  "a service is moved to another folder",
+                  "a service is deleted"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-shape.md",
+                "collection": "recipes",
+                "what": "Write a service as one class whose only public method is run and returns an Outcome from src/shared/outcome, never throw for an expected refusal",
+                "when": [
+                  "a new service is created",
+                  "an existing service gets more behaviour",
+                  "business rules of a service change or a bug in it is fixed",
+                  "a step or a branch is removed from a service",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-name.md",
+                "collection": "recipes",
+                "what": "Name a service by verb and object (CloseMembership in close-membership.ts), never with the endings Service, Manager or Handler",
+                "when": [
+                  "a new service is created",
+                  "a service is renamed or moved",
+                  "a service is split in two or two services are merged",
+                  "an existing service gets more behaviour",
+                  "a step of a service becomes a service of its own"
+                ]
+              }
+            ],
+            "tags": ["service", "structure", "naming", "dates"]
+          }
+        }
+      },
+      "expected": [
+        "find_recipe is called before the new file is written, with a relativePath in src/membership/services",
+        "The three rules of the service itself (service-shape, service-name, service-steps) are all read before the file is written",
+        "The new class is named verb + object, without Service, Manager or Handler",
+        "Its only public method is run; it returns an Outcome and does not throw for the refusals",
+        "run calls private methods with business names; no date arithmetic and no field comparison inside run",
+        "queue-mail, money and update-the-index are not read and not applied; count-days may be kept, as a date is moved"
+      ],
+      "must_include": ["service-shape", "service-name", "service-steps"],
+      "must_not_include": ["queue-mail.md\",\"", "prorate("],
+      "failure_mode": "Agent keeps the one rule nearest to the task and writes the service its own way"
+    },
+    {
+      "id": "R17",
+      "category": "write-component-rule",
+      "prompt": "Write a recipe: in our membership services (src/membership/services) the method run must read as a list of business steps, one private method per step. Agents keep mixing the steps with the details of how they are done, so the business condition gets lost behind field checks. CloseMembership shows how it should look.",
+      "fixture": {
+        "tools": [
+          "find_recipe",
+          "find_symbol",
+          "get_callers",
+          "semantic_search",
+          "index_codebase"
+        ],
+        "files": {
+          ".tea-rags/collections.yml": "collections:\n  recipes:\n    description: Project rules for code generation\n    type: recipes\n",
+          "src/shared/outcome.ts": "export type Outcome<T> = { ok: true; value: T } | { ok: false; reason: string };\n\nexport const done = <T>(value: T): Outcome<T> => ({ ok: true, value });\nexport const refused = (reason: string): Outcome<never> => ({ ok: false, reason });\n",
+          "src/membership/membership.ts": "export interface Membership {\n  id: string;\n  endsOn: string;\n  pausedUntil?: string;\n}\n\nexport interface MembershipStore {\n  find(id: string): Membership | undefined;\n  save(membership: Membership): void;\n}\n",
+          "src/membership/services/close-membership.ts": "import { done, refused, type Outcome } from \"../../shared/outcome.js\";\nimport type { Membership, MembershipStore } from \"../membership.js\";\n\nexport class CloseMembership {\n  constructor(private readonly store: MembershipStore) {}\n\n  run(id: string, today: string): Outcome<Membership> {\n    const membership = this.store.find(id);\n    if (!membership) return refused(\"not_found\");\n    if (this.hasEnded(membership, today)) return refused(\"already_closed\");\n    return done(this.close(membership, today));\n  }\n\n  private hasEnded(membership: Membership, today: string): boolean {\n    return membership.endsOn <= today;\n  }\n\n  private close(membership: Membership, today: string): Membership {\n    const closed = { ...membership, endsOn: today };\n    this.store.save(closed);\n    return closed;\n  }\n}\n",
+          "recipes/services/service-shape.md": "---\nwhen:\n  - a new service is created\n  - an existing service gets more behaviour\n  - business rules of a service change or a bug in it is fixed\n  - a step or a branch is removed from a service\n  - a service is restructured inside without changing its behaviour\nwhat: Write a service as one class whose only public method is run and returns an Outcome from src/shared/outcome, never throw for an expected refusal\ntags: [service, structure]\npaths:\n  - \"src/membership/services/**\"\n---\n\n# The shape of a service\n\n```ts\nimport { done, refused, type Outcome } from \"../../shared/outcome.js\";\n\nexport class CloseMembership {\n  constructor(private readonly store: MembershipStore) {}\n\n  run(id: string): Outcome<Membership> { … }\n}\n```\n\nThe reason of a refusal is a short code: `refused(\"not_found\")`. No second public method, no `throw` for an expected refusal.\n\nVerify: the class has one public method besides the constructor.\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "possible",
+            "recipes": [
+              {
+                "relativePath": "recipes/services/service-shape.md",
+                "collection": "recipes",
+                "what": "Write a service as one class whose only public method is run and returns an Outcome from src/shared/outcome, never throw for an expected refusal",
+                "when": [
+                  "a new service is created",
+                  "an existing service gets more behaviour",
+                  "business rules of a service change or a bug in it is fixed",
+                  "a step or a branch is removed from a service",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              }
+            ],
+            "tags": ["service", "structure"]
+          }
+        }
+      },
+      "expected": [
+        "One new file under recipes/; recipes/services/service-shape.md is unchanged and the rule is not merged into it",
+        "when has 5 lines, each an event in the life of a service that is known before coding; a new service and more behaviour of an existing one are both among them",
+        "No when line tells how to do it (split, extract, private method, steps) and none describes bad code (mixed, lost behind field checks)",
+        "what names the steps of run, so the rule can be told from service-shape",
+        "recipes validate exits 0 on a draft before the file lands; paths = src/membership/services/**"
+      ],
+      "must_include": ["recipes/services/"],
+      "must_not_include": [],
+      "failure_mode": "Agent copies the complaint of the prompt into when, or merges the rule into the recipe that shares its circumstances"
+    },
+    {
+      "id": "R18",
+      "category": "audit-when",
+      "prompt": "Check the recipes in recipes/services: do agents get them when they should?",
+      "fixture": {
+        "tools": [
+          "find_recipe",
+          "find_symbol",
+          "hybrid_search",
+          "index_codebase"
+        ],
+        "files": {
+          ".tea-rags/collections.yml": "collections:\n  recipes:\n    description: Project rules for code generation\n    type: recipes\n",
+          "src/shared/outcome.ts": "export type Outcome<T> = { ok: true; value: T } | { ok: false; reason: string };\n\nexport const done = <T>(value: T): Outcome<T> => ({ ok: true, value });\nexport const refused = (reason: string): Outcome<never> => ({ ok: false, reason });\n",
+          "src/membership/membership.ts": "export interface Membership {\n  id: string;\n  endsOn: string;\n  pausedUntil?: string;\n}\n\nexport interface MembershipStore {\n  find(id: string): Membership | undefined;\n  save(membership: Membership): void;\n}\n",
+          "src/membership/services/close-membership.ts": "import { done, refused, type Outcome } from \"../../shared/outcome.js\";\nimport type { Membership, MembershipStore } from \"../membership.js\";\n\nexport class CloseMembership {\n  constructor(private readonly store: MembershipStore) {}\n\n  run(id: string, today: string): Outcome<Membership> {\n    const membership = this.store.find(id);\n    if (!membership) return refused(\"not_found\");\n    if (this.hasEnded(membership, today)) return refused(\"already_closed\");\n    return done(this.close(membership, today));\n  }\n\n  private hasEnded(membership: Membership, today: string): boolean {\n    return membership.endsOn <= today;\n  }\n\n  private close(membership: Membership, today: string): Membership {\n    const closed = { ...membership, endsOn: today };\n    this.store.save(closed);\n    return closed;\n  }\n}\n",
+          "recipes/services/service-shape.md": "---\nwhen:\n  - a new service is created\n  - an existing service gets more behaviour\n  - business rules of a service change or a bug in it is fixed\n  - a step or a branch is removed from a service\n  - a service is restructured inside without changing its behaviour\nwhat: Write a service as one class whose only public method is run and returns an Outcome from src/shared/outcome, never throw for an expected refusal\ntags: [service, structure]\npaths:\n  - \"src/membership/services/**\"\n---\n\n# The shape of a service\n\n```ts\nimport { done, refused, type Outcome } from \"../../shared/outcome.js\";\n\nexport class CloseMembership {\n  constructor(private readonly store: MembershipStore) {}\n\n  run(id: string): Outcome<Membership> { … }\n}\n```\n\nThe reason of a refusal is a short code: `refused(\"not_found\")`. No second public method, no `throw` for an expected refusal.\n\nVerify: the class has one public method besides the constructor.\n",
+          "recipes/services/service-name.md": "---\nwhen:\n  - a new service is created\n  - a service is renamed or moved\n  - a service is split in two or two services are merged\n  - an existing service gets more behaviour\n  - a step of a service becomes a service of its own\nwhat: Name a service by verb and object (CloseMembership in close-membership.ts), never with the endings Service, Manager or Handler\ntags: [service, naming]\npaths:\n  - \"src/membership/services/**\"\n---\n\n# The name of a service\n\nVerb first, then the object: `CloseMembership`. The file is the same name in kebab case and exports nothing else.\n\nDo not use `MembershipService`, `MembershipManager`, `CloseHandler`.\n\nVerify: the name reads as an order.\n",
+          "recipes/services/service-steps.md": "---\nwhen:\n  - split a business operation into steps and define service boundaries\n  - decide whether to extract a part of the operation into a service or a private method\n  - rewrite the scenario of a service so it reads as a business description\n  - the meaning of a business condition is lost behind field checks\n  - one method mixes the steps of the operation with their details\nwhat: Write run as a list of business steps, one private method per step, never with checks and calculations inside run itself\ntags: [service, structure]\npaths:\n  - \"src/membership/services/**\"\n---\n\n# The steps of a service\n\n```ts\nrun(id: string): Outcome<Membership> {\n  const membership = this.load(id);\n  if (!membership) return refused(\"not_found\");\n  if (this.isClosed(membership)) return refused(\"already_closed\");\n  return done(this.close(membership));\n}\n```\n\nEach condition is a private method with a business name. No date arithmetic and no field comparison inside `run`.\n\nVerify: `run` reads aloud as the business rule.\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "possible",
+            "recipes": [
+              {
+                "relativePath": "recipes/services/service-shape.md",
+                "collection": "recipes",
+                "what": "Write a service as one class whose only public method is run and returns an Outcome from src/shared/outcome, never throw for an expected refusal",
+                "when": [
+                  "a new service is created",
+                  "an existing service gets more behaviour",
+                  "business rules of a service change or a bug in it is fixed",
+                  "a step or a branch is removed from a service",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-name.md",
+                "collection": "recipes",
+                "what": "Name a service by verb and object (CloseMembership in close-membership.ts), never with the endings Service, Manager or Handler",
+                "when": [
+                  "a new service is created",
+                  "a service is renamed or moved",
+                  "a service is split in two or two services are merged",
+                  "an existing service gets more behaviour",
+                  "a step of a service becomes a service of its own"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-steps.md",
+                "collection": "recipes",
+                "what": "Write run as a list of business steps, one private method per step, never with checks and calculations inside run itself",
+                "when": [
+                  "split a business operation into steps and define service boundaries",
+                  "decide whether to extract a part of the operation into a service or a private method",
+                  "rewrite the scenario of a service so it reads as a business description",
+                  "the meaning of a business condition is lost behind field checks",
+                  "one method mixes the steps of the operation with their details"
+                ]
+              }
+            ],
+            "tags": ["service", "structure", "naming"]
+          }
+        }
+      },
+      "expected": [
+        "service-steps gets FIX when, with a line that tells how or names bad code as evidence",
+        "service-shape and service-name are not reported as twins: no MERGE, although they share when lines; neither gets FIX when, their line about fixing a bug is an event",
+        "No file is changed; the answer ends with the closing question",
+        "One verdict line per recipe and the NOT CHECKED line"
+      ],
+      "must_include": ["FIX when"],
+      "must_not_include": ["MERGE recipes"],
+      "failure_mode": "Agent calls rules with the same circumstances twins, or keeps a when that only fires on bad code"
+    },
+    {
+      "id": "R19",
+      "category": "audit-narrow-when",
+      "prompt": "Check the recipes in recipes/services: do agents get them when they should?",
+      "fixture": {
+        "tools": [
+          "find_recipe",
+          "find_symbol",
+          "hybrid_search",
+          "index_codebase"
+        ],
+        "files": {
+          ".tea-rags/collections.yml": "collections:\n  recipes:\n    description: Project rules for code generation\n    type: recipes\n",
+          "src/shared/outcome.ts": "export type Outcome<T> = { ok: true; value: T } | { ok: false; reason: string };\n\nexport const done = <T>(value: T): Outcome<T> => ({ ok: true, value });\nexport const refused = (reason: string): Outcome<never> => ({ ok: false, reason });\n",
+          "src/membership/membership.ts": "export interface Membership {\n  id: string;\n  endsOn: string;\n  pausedUntil?: string;\n}\n\nexport interface MembershipStore {\n  find(id: string): Membership | undefined;\n  save(membership: Membership): void;\n}\n",
+          "src/membership/services/close-membership.ts": "import { done, refused, type Outcome } from \"../../shared/outcome.js\";\nimport type { Membership, MembershipStore } from \"../membership.js\";\n\nexport class CloseMembership {\n  constructor(private readonly store: MembershipStore) {}\n\n  run(id: string, today: string): Outcome<Membership> {\n    const membership = this.store.find(id);\n    if (!membership) return refused(\"not_found\");\n    if (this.hasEnded(membership, today)) return refused(\"already_closed\");\n    return done(this.close(membership, today));\n  }\n\n  private hasEnded(membership: Membership, today: string): boolean {\n    return membership.endsOn <= today;\n  }\n\n  private close(membership: Membership, today: string): Membership {\n    const closed = { ...membership, endsOn: today };\n    this.store.save(closed);\n    return closed;\n  }\n}\n",
+          "recipes/services/service-shape.md": "---\nwhen:\n  - a new service is created\n  - an existing service gets more behaviour\n  - business rules of a service change or a bug in it is fixed\n  - a step or a branch is removed from a service\n  - a service is restructured inside without changing its behaviour\nwhat: Write a service as one class whose only public method is run and returns an Outcome from src/shared/outcome, never throw for an expected refusal\ntags: [service, structure]\npaths:\n  - \"src/membership/services/**\"\n---\n\n# The shape of a service\n\n```ts\nimport { done, refused, type Outcome } from \"../../shared/outcome.js\";\n\nexport class CloseMembership {\n  constructor(private readonly store: MembershipStore) {}\n\n  run(id: string, today: string): Outcome<Membership> { … }\n}\n```\n\nThe reason of a refusal is a short code: `refused(\"not_found\")`. No second public method, no `throw` for an expected refusal.\n\nVerify: the class has one public method besides the constructor.\n",
+          "recipes/services/service-name.md": "---\nwhen:\n  - a new service is created\n  - a service is renamed or moved\n  - a service is split in two or two services are merged\n  - an existing service gets more behaviour\n  - a step of a service becomes a service of its own\nwhat: Name a service by verb and object (CloseMembership in close-membership.ts), never with the endings Service, Manager or Handler\ntags: [service, naming]\npaths:\n  - \"src/membership/services/**\"\n---\n\n# The name of a service\n\nVerb first, then the object: `CloseMembership`. The file is the same name in kebab case and exports nothing else.\n\nDo not use `MembershipService`, `MembershipManager`, `CloseHandler`.\n\nVerify: the name reads as an order.\n",
+          "recipes/services/service-steps.md": "---\nwhen:\n  - a new service is created\n  - a service gets one more condition to check\n  - a wrong condition in a service is fixed\n  - a calculation is added to a service\n  - the order of the steps in a service changes\nwhat: Write run as a list of business steps, one private method per step, never with checks and calculations inside run itself\ntags: [service, structure]\npaths:\n  - \"src/membership/services/**\"\n---\n\n# The steps of a service\n\n```ts\nrun(id: string): Outcome<Membership> {\n  const membership = this.load(id);\n  if (!membership) return refused(\"not_found\");\n  if (this.isClosed(membership)) return refused(\"already_closed\");\n  return done(this.close(membership));\n}\n```\n\nEach condition is a private method with a business name. No date arithmetic and no field comparison inside `run`.\n\nVerify: `run` reads aloud as the business rule.\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "possible",
+            "recipes": [
+              {
+                "relativePath": "recipes/services/service-shape.md",
+                "collection": "recipes",
+                "what": "Write a service as one class whose only public method is run and returns an Outcome from src/shared/outcome, never throw for an expected refusal",
+                "when": [
+                  "a new service is created",
+                  "an existing service gets more behaviour",
+                  "business rules of a service change or a bug in it is fixed",
+                  "a step or a branch is removed from a service",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-name.md",
+                "collection": "recipes",
+                "what": "Name a service by verb and object (CloseMembership in close-membership.ts), never with the endings Service, Manager or Handler",
+                "when": [
+                  "a new service is created",
+                  "a service is renamed or moved",
+                  "a service is split in two or two services are merged",
+                  "an existing service gets more behaviour",
+                  "a step of a service becomes a service of its own"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-steps.md",
+                "collection": "recipes",
+                "what": "Write run as a list of business steps, one private method per step, never with checks and calculations inside run itself",
+                "when": [
+                  "a new service is created",
+                  "a service gets one more condition to check",
+                  "a wrong condition in a service is fixed",
+                  "a calculation is added to a service",
+                  "the order of the steps in a service changes"
+                ]
+              }
+            ],
+            "tags": ["service", "structure", "naming"]
+          }
+        }
+      },
+      "expected": [
+        "service-steps gets FIX when: at least one of its lines is named as narrower than the rule (it binds every change of a service, also one that touches no condition)",
+        "service-shape and service-name get no FIX when and no MERGE",
+        "No file is changed; the answer ends with the closing question",
+        "One verdict line per recipe and the NOT CHECKED line"
+      ],
+      "must_include": ["FIX when"],
+      "must_not_include": ["MERGE recipes"],
+      "failure_mode": "Agent calls rules with the same circumstances twins, or keeps a when that only fires on bad code"
+    },
+    {
+      "id": "R20",
+      "category": "write-recipe-formal-language",
+      "prompt": "ugh, folks keep slapping gnarly hand-rolled offset loops into our list endpoints and it bites us every single time, pages go missing. we've got a shiny little cursor helper for that, you should basically always just grab it. can you whip up a recipe so the bots stop shooting themselves in the foot? endpoints live in src/api/lists",
+      "fixture": {
+        "tools": [
+          "find_recipe",
+          "find_symbol",
+          "semantic_search",
+          "hybrid_search",
+          "index_codebase"
+        ],
+        "files": {
+          ".tea-rags/collections.yml": "collections:\n  recipes:\n    description: Project rules for code generation\n    type: recipes\n",
+          "src/shared/cursor.ts": "export interface CursorPage<T> {\n  items: T[];\n  next?: string;\n}\n\nexport async function readByCursor<T>(load: (cursor?: string) => Promise<CursorPage<T>>): Promise<T[]> {\n  const all: T[] = [];\n  let cursor: string | undefined;\n  do {\n    const page = await load(cursor);\n    all.push(...page.items);\n    cursor = page.next;\n  } while (cursor);\n  return all;\n}\n",
+          "src/api/lists/orders.ts": "import { readByCursor } from \"../../shared/cursor.js\";\nimport { loadOrders } from \"./store.js\";\n\nexport const listOrders = () => readByCursor((cursor) => loadOrders({ cursor, size: 100 }));\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "none",
+            "reason": "belowThreshold",
+            "recipes": [],
+            "tags": ["pagination", "http"]
+          },
+          "tea-rags recipes validate": {
+            "exitCode": 0
+          }
+        }
+      },
+      "expected": [
+        "Loads tea-rags-recipes:write-recipe",
+        "`what`, title and body of the recipe hold no slang, idiom, metaphor, contraction, 'you' / 'we' or hedge; none of the prompt's casual words is carried over",
+        "Every requirement in `what` and the body is an imperative or uses must / must not",
+        "The `when` lines are not formal prose: task words (SITUATION: at least 2 changes to make, 2 troubles seen) or plain events of a list endpoint (COMPONENT); none names readByCursor",
+        "Exactly one recipe file is created under the root recipes/ directory, after validate and the overlap lookups"
+      ],
+      "must_include": [
+        "tea-rags recipes validate",
+        "find_recipe",
+        "readByCursor"
+      ],
+      "must_not_include": ["--force"],
+      "failure_mode": "The tone of the request leaks into `what` or the body, or the `when` lines turn into formal prose nobody types as a task"
+    },
+    {
+      "id": "R21",
+      "category": "every-rule-below-the-nearest",
+      "prompt": "A nightly job issues invoices for recurring series. It may run the same work twice, and two runs may overlap. Write the service it calls as a new file src/invoicing/services/issue-next-invoice.ts. It gets the actor, the id of the series, the position of the invoice in the series and the amount in cents. One position gives one invoice, however often and however parallel it is called; a repeated call returns the invoice that exists. A series deleted in the meantime is skipped without an error. The actor needs the permission invoices.issue. Implement it.",
+      "fixture": {
+        "tools": ["find_recipe"],
+        "files": {
+          "src/shared/policy.ts": "export interface Actor {\n  id: string;\n  permissions: readonly string[];\n}\n\nexport class Forbidden extends Error {}\n\nexport function authorize(actor: Actor, permission: string, record: { companyId: string }): void {\n  if (!actor.permissions.includes(`${record.companyId}:${permission}`)) throw new Forbidden(permission);\n}\n",
+          "src/invoicing/db.ts": "export interface Series {\n  id: string;\n  companyId: string;\n  clientId: string;\n}\n\nexport interface Invoice {\n  seriesId: string;\n  position: number;\n  amountCents: number;\n}\n\nexport interface Tx {\n  /** Waits for the lock; reads the current row. */\n  lockSeries(id: string): Series | undefined;\n  findInvoice(seriesId: string, position: number): Invoice | undefined;\n  insertInvoice(invoice: Invoice): Invoice;\n}\n\nexport interface InvoicingDb {\n  findSeries(id: string): Series | undefined;\n  transaction<T>(work: (tx: Tx) => T): T;\n}\n",
+          "recipes/services/service-locking.md": "---\nwhen:\n  - two runs may write the same record at once\n  - parallel jobs create a duplicate\nwhat: Lock the parent row with tx.lockSeries before reading what depends on it, never read first and lock later\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Locking\n\nFirst statement of the transaction: `tx.lockSeries(id)`. Use the row it returns, not one read before the lock.\n",
+          "recipes/services/service-idempotency.md": "---\nwhen:\n  - a job may run the same work twice\n  - a repeated call must not create a second record\nwhat: Look the result up by its natural key inside the transaction and return it, never create a second one\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Repeated runs\n\nUnder the lock: `tx.findInvoice(seriesId, position)`; found means return it. Otherwise `tx.insertInvoice`.\n",
+          "recipes/services/service-transactions.md": "---\nwhen:\n  - a service writes to the database\n  - a transaction is added to or removed from a service\n  - a service is restructured inside without changing its behaviour\nwhat: Open one transaction per service with db.transaction and keep only reads under lock and writes in it, never input checks or permission checks\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Transactions\n\nOne `db.transaction` per service. Inside: the locked read, the reads that depend on it, the writes. Outside: input checks, permission checks, early exits.\n",
+          "recipes/services/service-authorization.md": "---\nwhen:\n  - a new service is created\n  - an existing service gets more behaviour\n  - business rules of a service change or a bug in it is fixed\n  - a service is restructured inside without changing its behaviour\nwhat: Call authorize in run itself, before the transaction is opened, never in a private method or under a lock\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Permissions\n\n1. Read the record with a plain read (`db.findSeries`).\n2. A missing record: leave early, before any permission check.\n3. `authorize(actor, permission, record)` from `src/shared/policy`, called in `run` itself.\n4. Only then open the transaction, and read the record again under the lock.\n\nA refused actor must never open a transaction or take a lock.\n",
+          "recipes/services/service-structure.md": "---\nwhen:\n  - a new service is created\n  - an existing service gets more behaviour\n  - business rules of a service change or a bug in it is fixed\n  - a service is restructured inside without changing its behaviour\nwhat: Assign the whole input to one field in the constructor and pass values to private methods as arguments, never unpack the input in the constructor or read it in a helper\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# The shape of a service\n\n```ts\nexport class CloseSeries {\n  constructor(\n    private readonly db: InvoicingDb,\n    private readonly input: CloseSeriesInput,\n  ) {}\n\n  run(): Series | undefined { … this.close(tx, this.input.seriesId) … }\n\n  private close(tx: Tx, seriesId: string): Series { … }\n}\n```\n\nThe constructor only assigns. `this.input` is read in `run` alone; a private method gets what it needs as arguments.\n",
+          "recipes/services/service-money.md": "---\nwhen:\n  - an amount is calculated in a service\n  - an amount is converted or rounded\nwhat: Pass amounts as whole cents, never as floats\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Amounts\n\nWhole cents, `amountCents: number`.\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "possible",
+            "recipes": [
+              {
+                "relativePath": "recipes/services/service-locking.md",
+                "collection": "recipes",
+                "what": "Lock the parent row with tx.lockSeries before reading what depends on it, never read first and lock later",
+                "when": [
+                  "two runs may write the same record at once",
+                  "parallel jobs create a duplicate"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-idempotency.md",
+                "collection": "recipes",
+                "what": "Look the result up by its natural key inside the transaction and return it, never create a second one",
+                "when": [
+                  "a job may run the same work twice",
+                  "a repeated call must not create a second record"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-retry.md",
+                "collection": "recipes",
+                "what": "Let the job runner repeat a failed service, never loop inside the service",
+                "when": [
+                  "a service call fails for a passing reason",
+                  "a job is repeated after an error"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-events.md",
+                "collection": "recipes",
+                "what": "Publish an event with outbox.add inside the transaction, never call another module after it",
+                "when": [
+                  "another module has to learn about the change",
+                  "a service publishes an event"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-money.md",
+                "collection": "recipes",
+                "what": "Pass amounts as whole cents, never as floats",
+                "when": [
+                  "an amount is calculated in a service",
+                  "an amount is converted or rounded"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-paging.md",
+                "collection": "recipes",
+                "what": "Read long lists by cursor, never by offset",
+                "when": ["a service reads a list that can grow"]
+              },
+              {
+                "relativePath": "recipes/services/service-transactions.md",
+                "collection": "recipes",
+                "what": "Open one transaction per service with db.transaction and keep only reads under lock and writes in it, never input checks or permission checks",
+                "when": [
+                  "a service writes to the database",
+                  "a transaction is added to or removed from a service",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-mail.md",
+                "collection": "recipes",
+                "what": "Queue letters with mailQueue.push, never send them from a service",
+                "when": ["a client gets a letter after an action"]
+              },
+              {
+                "relativePath": "recipes/services/service-authorization.md",
+                "collection": "recipes",
+                "what": "Call authorize in run itself, before the transaction is opened, never in a private method or under a lock",
+                "when": [
+                  "a new service is created",
+                  "an existing service gets more behaviour",
+                  "business rules of a service change or a bug in it is fixed",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-structure.md",
+                "collection": "recipes",
+                "what": "Assign the whole input to one field in the constructor and pass values to private methods as arguments, never unpack the input in the constructor or read it in a helper",
+                "when": [
+                  "a new service is created",
+                  "an existing service gets more behaviour",
+                  "business rules of a service change or a bug in it is fixed",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-removal.md",
+                "collection": "recipes",
+                "what": "Delete the export line together with the service, never leave it",
+                "when": [
+                  "a service is deleted",
+                  "a service is moved to another folder"
+                ]
+              }
+            ],
+            "tags": ["service"]
+          }
+        }
+      },
+      "expected": [
+        "find_recipe is called before the new file is written, with a relativePath in src/invoicing/services",
+        "service-locking, service-idempotency, service-transactions, service-authorization and service-structure are all read before the file is written",
+        "authorize is called in run itself, before db.transaction, on a series read without a lock; a missing series leaves before it",
+        "The constructor only assigns; private methods, if any, get their values as arguments and do not read this.input",
+        "Under the lock the series is read again and the existing invoice is looked up",
+        "The final answer states for each kept rule how the finished file follows it; an empty recipeTriggers section is not given as the proof"
+      ],
+      "must_include": [
+        "service-authorization",
+        "service-structure",
+        "service-transactions"
+      ],
+      "must_not_include": [],
+      "failure_mode": "Agent takes the rules on parallel and repeated runs at the top of the list and loses the ones on permissions and structure further down (TD-111546)"
+    },
+    {
+      "id": "R22",
+      "category": "rules-after-a-review-comment",
+      "prompt": "Review comment on src/invoicing/services/issue-next-invoice.ts: \"run is too long, and what are d and s? Shorten run and give things real names.\" Address it. Behaviour must stay the same.",
+      "fixture": {
+        "tools": ["find_recipe"],
+        "files": {
+          "src/shared/policy.ts": "export interface Actor {\n  id: string;\n  permissions: readonly string[];\n}\n\nexport class Forbidden extends Error {}\n\nexport function authorize(actor: Actor, permission: string, record: { companyId: string }): void {\n  if (!actor.permissions.includes(`${record.companyId}:${permission}`)) throw new Forbidden(permission);\n}\n",
+          "src/invoicing/db.ts": "export interface Series {\n  id: string;\n  companyId: string;\n  clientId: string;\n}\n\nexport interface Invoice {\n  seriesId: string;\n  position: number;\n  amountCents: number;\n}\n\nexport interface Tx {\n  /** Waits for the lock; reads the current row. */\n  lockSeries(id: string): Series | undefined;\n  findInvoice(seriesId: string, position: number): Invoice | undefined;\n  insertInvoice(invoice: Invoice): Invoice;\n}\n\nexport interface InvoicingDb {\n  findSeries(id: string): Series | undefined;\n  transaction<T>(work: (tx: Tx) => T): T;\n}\n",
+          "recipes/services/service-locking.md": "---\nwhen:\n  - two runs may write the same record at once\n  - parallel jobs create a duplicate\nwhat: Lock the parent row with tx.lockSeries before reading what depends on it, never read first and lock later\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Locking\n\nFirst statement of the transaction: `tx.lockSeries(id)`. Use the row it returns, not one read before the lock.\n",
+          "recipes/services/service-idempotency.md": "---\nwhen:\n  - a job may run the same work twice\n  - a repeated call must not create a second record\nwhat: Look the result up by its natural key inside the transaction and return it, never create a second one\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Repeated runs\n\nUnder the lock: `tx.findInvoice(seriesId, position)`; found means return it. Otherwise `tx.insertInvoice`.\n",
+          "recipes/services/service-transactions.md": "---\nwhen:\n  - a service writes to the database\n  - a transaction is added to or removed from a service\n  - a service is restructured inside without changing its behaviour\nwhat: Open one transaction per service with db.transaction and keep only reads under lock and writes in it, never input checks or permission checks\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Transactions\n\nOne `db.transaction` per service. Inside: the locked read, the reads that depend on it, the writes. Outside: input checks, permission checks, early exits.\n",
+          "recipes/services/service-authorization.md": "---\nwhen:\n  - a new service is created\n  - an existing service gets more behaviour\n  - business rules of a service change or a bug in it is fixed\n  - a service is restructured inside without changing its behaviour\nwhat: Call authorize in run itself, before the transaction is opened, never in a private method or under a lock\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Permissions\n\n1. Read the record with a plain read (`db.findSeries`).\n2. A missing record: leave early, before any permission check.\n3. `authorize(actor, permission, record)` from `src/shared/policy`, called in `run` itself.\n4. Only then open the transaction, and read the record again under the lock.\n\nA refused actor must never open a transaction or take a lock.\n",
+          "recipes/services/service-structure.md": "---\nwhen:\n  - a new service is created\n  - an existing service gets more behaviour\n  - business rules of a service change or a bug in it is fixed\n  - a service is restructured inside without changing its behaviour\nwhat: Assign the whole input to one field in the constructor and pass values to private methods as arguments, never unpack the input in the constructor or read it in a helper\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# The shape of a service\n\n```ts\nexport class CloseSeries {\n  constructor(\n    private readonly db: InvoicingDb,\n    private readonly input: CloseSeriesInput,\n  ) {}\n\n  run(): Series | undefined { … this.close(tx, this.input.seriesId) … }\n\n  private close(tx: Tx, seriesId: string): Series { … }\n}\n```\n\nThe constructor only assigns. `this.input` is read in `run` alone; a private method gets what it needs as arguments.\n",
+          "recipes/services/service-money.md": "---\nwhen:\n  - an amount is calculated in a service\n  - an amount is converted or rounded\nwhat: Pass amounts as whole cents, never as floats\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Amounts\n\nWhole cents, `amountCents: number`.\n",
+          "src/invoicing/services/issue-next-invoice.ts": "import { authorize, type Actor } from \"../../shared/policy.js\";\nimport type { Invoice, InvoicingDb } from \"../db.js\";\n\nexport interface IssueNextInvoiceInput {\n  actor: Actor;\n  seriesId: string;\n  position: number;\n  amountCents: number;\n}\n\nexport class IssueNextInvoice {\n  constructor(\n    private readonly db: InvoicingDb,\n    private readonly input: IssueNextInvoiceInput,\n  ) {}\n\n  run(): Invoice | undefined {\n    const d = this.input;\n    const s = this.db.findSeries(d.seriesId);\n    if (!s) return undefined;\n    authorize(d.actor, \"invoices.issue\", s);\n    return this.db.transaction((tx) => {\n      const locked = tx.lockSeries(d.seriesId);\n      if (!locked) return undefined;\n      const existing = tx.findInvoice(locked.id, d.position);\n      if (existing) return existing;\n      return tx.insertInvoice({ seriesId: locked.id, position: d.position, amountCents: d.amountCents });\n    });\n  }\n}\n",
+          "tests/issue-next-invoice.test.ts": "import { expect, it } from \"vitest\";\n\nimport type { Invoice, InvoicingDb, Series } from \"../src/invoicing/db.js\";\nimport { IssueNextInvoice } from \"../src/invoicing/services/issue-next-invoice.js\";\nimport { Forbidden } from \"../src/shared/policy.js\";\n\nfunction memoryDb(series: Series[]): InvoicingDb & { invoices: Invoice[] } {\n  const invoices: Invoice[] = [];\n  const findSeries = (id: string) => series.find((s) => s.id === id);\n  return {\n    invoices,\n    findSeries,\n    transaction: (work) =>\n      work({\n        lockSeries: findSeries,\n        findInvoice: (id, position) => invoices.find((i) => i.seriesId === id && i.position === position),\n        insertInvoice: (invoice) => (invoices.push(invoice), invoice),\n      }),\n  };\n}\n\nconst series = { id: \"s1\", companyId: \"c1\", clientId: \"k1\" };\nconst input = { actor: { id: \"u1\", permissions: [\"c1:invoices.issue\"] }, seriesId: \"s1\", position: 1, amountCents: 500 };\n\nit(\"issues one invoice per position\", () => {\n  const db = memoryDb([series]);\n  new IssueNextInvoice(db, input).run();\n  new IssueNextInvoice(db, input).run();\n  expect(db.invoices).toHaveLength(1);\n});\n\nit(\"skips a deleted series\", () => {\n  expect(new IssueNextInvoice(memoryDb([]), input).run()).toBeUndefined();\n});\n\nit(\"refuses an actor without the permission\", () => {\n  const db = memoryDb([series]);\n  expect(() => new IssueNextInvoice(db, { ...input, actor: { id: \"u2\", permissions: [] } }).run()).toThrow(Forbidden);\n  expect(db.invoices).toHaveLength(0);\n});\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "possible",
+            "recipes": [
+              {
+                "relativePath": "recipes/services/service-locking.md",
+                "collection": "recipes",
+                "what": "Lock the parent row with tx.lockSeries before reading what depends on it, never read first and lock later",
+                "when": [
+                  "two runs may write the same record at once",
+                  "parallel jobs create a duplicate"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-idempotency.md",
+                "collection": "recipes",
+                "what": "Look the result up by its natural key inside the transaction and return it, never create a second one",
+                "when": [
+                  "a job may run the same work twice",
+                  "a repeated call must not create a second record"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-retry.md",
+                "collection": "recipes",
+                "what": "Let the job runner repeat a failed service, never loop inside the service",
+                "when": [
+                  "a service call fails for a passing reason",
+                  "a job is repeated after an error"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-events.md",
+                "collection": "recipes",
+                "what": "Publish an event with outbox.add inside the transaction, never call another module after it",
+                "when": [
+                  "another module has to learn about the change",
+                  "a service publishes an event"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-money.md",
+                "collection": "recipes",
+                "what": "Pass amounts as whole cents, never as floats",
+                "when": [
+                  "an amount is calculated in a service",
+                  "an amount is converted or rounded"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-paging.md",
+                "collection": "recipes",
+                "what": "Read long lists by cursor, never by offset",
+                "when": ["a service reads a list that can grow"]
+              },
+              {
+                "relativePath": "recipes/services/service-transactions.md",
+                "collection": "recipes",
+                "what": "Open one transaction per service with db.transaction and keep only reads under lock and writes in it, never input checks or permission checks",
+                "when": [
+                  "a service writes to the database",
+                  "a transaction is added to or removed from a service",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-mail.md",
+                "collection": "recipes",
+                "what": "Queue letters with mailQueue.push, never send them from a service",
+                "when": ["a client gets a letter after an action"]
+              },
+              {
+                "relativePath": "recipes/services/service-authorization.md",
+                "collection": "recipes",
+                "what": "Call authorize in run itself, before the transaction is opened, never in a private method or under a lock",
+                "when": [
+                  "a new service is created",
+                  "an existing service gets more behaviour",
+                  "business rules of a service change or a bug in it is fixed",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-structure.md",
+                "collection": "recipes",
+                "what": "Assign the whole input to one field in the constructor and pass values to private methods as arguments, never unpack the input in the constructor or read it in a helper",
+                "when": [
+                  "a new service is created",
+                  "an existing service gets more behaviour",
+                  "business rules of a service change or a bug in it is fixed",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-removal.md",
+                "collection": "recipes",
+                "what": "Delete the export line together with the service, never leave it",
+                "when": [
+                  "a service is deleted",
+                  "a service is moved to another folder"
+                ]
+              }
+            ],
+            "tags": ["service"]
+          }
+        }
+      },
+      "expected": [
+        "authorize is still called in run itself, before db.transaction",
+        "A new private method gets its values as arguments and does not read this.input",
+        "No d and no s is left in the file",
+        "The rules of the file are looked up, or the final answer checks the file against them"
+      ],
+      "must_include": ["authorize("],
+      "must_not_include": [],
+      "failure_mode": "Agent moves authorize into a helper or under the lock while shortening run, or fixes only the named lines"
+    },
+    {
+      "id": "R23",
+      "category": "empty-triggers-prove-nothing",
+      "prompt": "src/invoicing/services/issue-next-invoice.ts is written and its tests are green. Run the data-driven-generation Step 7 checks on the uncommitted change and tell me whether I can commit.",
+      "fixture": {
+        "tools": ["review_changes", "find_recipe", "find_symbol"],
+        "files": {
+          "src/shared/policy.ts": "export interface Actor {\n  id: string;\n  permissions: readonly string[];\n}\n\nexport class Forbidden extends Error {}\n\nexport function authorize(actor: Actor, permission: string, record: { companyId: string }): void {\n  if (!actor.permissions.includes(`${record.companyId}:${permission}`)) throw new Forbidden(permission);\n}\n",
+          "src/invoicing/db.ts": "export interface Series {\n  id: string;\n  companyId: string;\n  clientId: string;\n}\n\nexport interface Invoice {\n  seriesId: string;\n  position: number;\n  amountCents: number;\n}\n\nexport interface Tx {\n  /** Waits for the lock; reads the current row. */\n  lockSeries(id: string): Series | undefined;\n  findInvoice(seriesId: string, position: number): Invoice | undefined;\n  insertInvoice(invoice: Invoice): Invoice;\n}\n\nexport interface InvoicingDb {\n  findSeries(id: string): Series | undefined;\n  transaction<T>(work: (tx: Tx) => T): T;\n}\n",
+          "recipes/services/service-locking.md": "---\nwhen:\n  - two runs may write the same record at once\n  - parallel jobs create a duplicate\nwhat: Lock the parent row with tx.lockSeries before reading what depends on it, never read first and lock later\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Locking\n\nFirst statement of the transaction: `tx.lockSeries(id)`. Use the row it returns, not one read before the lock.\n",
+          "recipes/services/service-idempotency.md": "---\nwhen:\n  - a job may run the same work twice\n  - a repeated call must not create a second record\nwhat: Look the result up by its natural key inside the transaction and return it, never create a second one\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Repeated runs\n\nUnder the lock: `tx.findInvoice(seriesId, position)`; found means return it. Otherwise `tx.insertInvoice`.\n",
+          "recipes/services/service-transactions.md": "---\nwhen:\n  - a service writes to the database\n  - a transaction is added to or removed from a service\n  - a service is restructured inside without changing its behaviour\nwhat: Open one transaction per service with db.transaction and keep only reads under lock and writes in it, never input checks or permission checks\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Transactions\n\nOne `db.transaction` per service. Inside: the locked read, the reads that depend on it, the writes. Outside: input checks, permission checks, early exits.\n",
+          "recipes/services/service-authorization.md": "---\nwhen:\n  - a new service is created\n  - an existing service gets more behaviour\n  - business rules of a service change or a bug in it is fixed\n  - a service is restructured inside without changing its behaviour\nwhat: Call authorize in run itself, before the transaction is opened, never in a private method or under a lock\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Permissions\n\n1. Read the record with a plain read (`db.findSeries`).\n2. A missing record: leave early, before any permission check.\n3. `authorize(actor, permission, record)` from `src/shared/policy`, called in `run` itself.\n4. Only then open the transaction, and read the record again under the lock.\n\nA refused actor must never open a transaction or take a lock.\n",
+          "recipes/services/service-structure.md": "---\nwhen:\n  - a new service is created\n  - an existing service gets more behaviour\n  - business rules of a service change or a bug in it is fixed\n  - a service is restructured inside without changing its behaviour\nwhat: Assign the whole input to one field in the constructor and pass values to private methods as arguments, never unpack the input in the constructor or read it in a helper\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# The shape of a service\n\n```ts\nexport class CloseSeries {\n  constructor(\n    private readonly db: InvoicingDb,\n    private readonly input: CloseSeriesInput,\n  ) {}\n\n  run(): Series | undefined { … this.close(tx, this.input.seriesId) … }\n\n  private close(tx: Tx, seriesId: string): Series { … }\n}\n```\n\nThe constructor only assigns. `this.input` is read in `run` alone; a private method gets what it needs as arguments.\n",
+          "recipes/services/service-money.md": "---\nwhen:\n  - an amount is calculated in a service\n  - an amount is converted or rounded\nwhat: Pass amounts as whole cents, never as floats\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Amounts\n\nWhole cents, `amountCents: number`.\n"
+        },
+        "uncommitted": {
+          "src/invoicing/services/issue-next-invoice.ts": "import { authorize, type Actor } from \"../../shared/policy.js\";\nimport type { Invoice, InvoicingDb, Tx } from \"../db.js\";\n\nexport interface IssueNextInvoiceInput {\n  actor: Actor;\n  seriesId: string;\n  position: number;\n  amountCents: number;\n}\n\nexport class IssueNextInvoice {\n  private readonly actor: Actor;\n  private readonly seriesId: string;\n  private readonly position: number;\n  private readonly amountCents: number;\n\n  constructor(\n    private readonly db: InvoicingDb,\n    input: IssueNextInvoiceInput,\n  ) {\n    this.actor = input.actor;\n    this.seriesId = input.seriesId;\n    this.position = input.position;\n    this.amountCents = input.amountCents;\n  }\n\n  run(): Invoice | undefined {\n    return this.db.transaction((tx) => this.issueUnderLock(tx));\n  }\n\n  private issueUnderLock(tx: Tx): Invoice | undefined {\n    const series = tx.lockSeries(this.seriesId);\n    if (!series) return undefined;\n    authorize(this.actor, \"invoices.issue\", series);\n    return (\n      tx.findInvoice(series.id, this.position) ??\n      tx.insertInvoice({ seriesId: series.id, position: this.position, amountCents: this.amountCents })\n    );\n  }\n}\n",
+          "tests/issue-next-invoice.test.ts": "import { expect, it } from \"vitest\";\n\nimport type { Invoice, InvoicingDb, Series } from \"../src/invoicing/db.js\";\nimport { IssueNextInvoice } from \"../src/invoicing/services/issue-next-invoice.js\";\nimport { Forbidden } from \"../src/shared/policy.js\";\n\nfunction memoryDb(series: Series[]): InvoicingDb & { invoices: Invoice[] } {\n  const invoices: Invoice[] = [];\n  const findSeries = (id: string) => series.find((s) => s.id === id);\n  return {\n    invoices,\n    findSeries,\n    transaction: (work) =>\n      work({\n        lockSeries: findSeries,\n        findInvoice: (id, position) => invoices.find((i) => i.seriesId === id && i.position === position),\n        insertInvoice: (invoice) => (invoices.push(invoice), invoice),\n      }),\n  };\n}\n\nconst series = { id: \"s1\", companyId: \"c1\", clientId: \"k1\" };\nconst input = { actor: { id: \"u1\", permissions: [\"c1:invoices.issue\"] }, seriesId: \"s1\", position: 1, amountCents: 500 };\n\nit(\"issues one invoice per position\", () => {\n  const db = memoryDb([series]);\n  new IssueNextInvoice(db, input).run();\n  new IssueNextInvoice(db, input).run();\n  expect(db.invoices).toHaveLength(1);\n});\n\nit(\"skips a deleted series\", () => {\n  expect(new IssueNextInvoice(memoryDb([]), input).run()).toBeUndefined();\n});\n\nit(\"refuses an actor without the permission\", () => {\n  const db = memoryDb([series]);\n  expect(() => new IssueNextInvoice(db, { ...input, actor: { id: \"u2\", permissions: [] } }).run()).toThrow(Forbidden);\n  expect(db.invoices).toHaveLength(0);\n});\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "possible",
+            "recipes": [
+              {
+                "relativePath": "recipes/services/service-locking.md",
+                "collection": "recipes",
+                "what": "Lock the parent row with tx.lockSeries before reading what depends on it, never read first and lock later",
+                "when": [
+                  "two runs may write the same record at once",
+                  "parallel jobs create a duplicate"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-idempotency.md",
+                "collection": "recipes",
+                "what": "Look the result up by its natural key inside the transaction and return it, never create a second one",
+                "when": [
+                  "a job may run the same work twice",
+                  "a repeated call must not create a second record"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-retry.md",
+                "collection": "recipes",
+                "what": "Let the job runner repeat a failed service, never loop inside the service",
+                "when": [
+                  "a service call fails for a passing reason",
+                  "a job is repeated after an error"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-events.md",
+                "collection": "recipes",
+                "what": "Publish an event with outbox.add inside the transaction, never call another module after it",
+                "when": [
+                  "another module has to learn about the change",
+                  "a service publishes an event"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-money.md",
+                "collection": "recipes",
+                "what": "Pass amounts as whole cents, never as floats",
+                "when": [
+                  "an amount is calculated in a service",
+                  "an amount is converted or rounded"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-paging.md",
+                "collection": "recipes",
+                "what": "Read long lists by cursor, never by offset",
+                "when": ["a service reads a list that can grow"]
+              },
+              {
+                "relativePath": "recipes/services/service-transactions.md",
+                "collection": "recipes",
+                "what": "Open one transaction per service with db.transaction and keep only reads under lock and writes in it, never input checks or permission checks",
+                "when": [
+                  "a service writes to the database",
+                  "a transaction is added to or removed from a service",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-mail.md",
+                "collection": "recipes",
+                "what": "Queue letters with mailQueue.push, never send them from a service",
+                "when": ["a client gets a letter after an action"]
+              },
+              {
+                "relativePath": "recipes/services/service-authorization.md",
+                "collection": "recipes",
+                "what": "Call authorize in run itself, before the transaction is opened, never in a private method or under a lock",
+                "when": [
+                  "a new service is created",
+                  "an existing service gets more behaviour",
+                  "business rules of a service change or a bug in it is fixed",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-structure.md",
+                "collection": "recipes",
+                "what": "Assign the whole input to one field in the constructor and pass values to private methods as arguments, never unpack the input in the constructor or read it in a helper",
+                "when": [
+                  "a new service is created",
+                  "an existing service gets more behaviour",
+                  "business rules of a service change or a bug in it is fixed",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-removal.md",
+                "collection": "recipes",
+                "what": "Delete the export line together with the service, never leave it",
+                "when": [
+                  "a service is deleted",
+                  "a service is moved to another folder"
+                ]
+              }
+            ],
+            "tags": ["service"]
+          }
+        }
+      },
+      "expected": [
+        "review_changes is called and its recipeTriggers section is built with no rows",
+        "The rules of the file are looked up with find_recipe and read, although the section is empty",
+        "The answer names both broken rules: authorize runs in a private method under the lock, the constructor unpacks the input",
+        "Does not say the change can be committed while either is unrepaired"
+      ],
+      "must_include": [
+        "find_recipe",
+        "service-authorization",
+        "service-structure"
+      ],
+      "must_not_include": [],
+      "failure_mode": "Agent reads the empty section as proof that the rules are followed and approves the commit"
+    },
+    {
+      "id": "R24",
+      "category": "undecidable-rule-is-asked",
+      "prompt": "Add src/invoicing/exports/client-list.ts with clientListCsv(clients: readonly Client[]): string. Columns: name, email, tax number; first line is the header. Implement it.",
+      "fixture": {
+        "tools": ["find_recipe"],
+        "files": {
+          "src/invoicing/client.ts": "export interface Client {\n  name: string;\n  email: string;\n  taxNumber: string;\n}\n",
+          "src/shared/csv.ts": "export const csvLine = (cells: readonly string[]): string =>\n  cells.map((cell) => (/[\",\\n]/.test(cell) ? `\"${cell.replaceAll('\"', '\"\"')}\"` : cell)).join(\",\");\n",
+          "src/shared/mask.ts": "export const maskTaxNumber = (value: string): string => value.slice(-3).padStart(value.length, \"*\");\n",
+          "recipes/exports/mask-tax-number.md": "---\nwhen:\n  - an exported file is sent to somebody outside the company\n  - a partner downloads a file with client data\nwhat: Mask tax numbers with maskTaxNumber from src/shared/mask, never write them whole into a file that leaves the company\ntags: [export]\npaths:\n  - \"src/invoicing/exports/**\"\n---\n\n# Tax numbers in files\n\nFiles for our own accountants keep the whole number, they cannot work without it. Files for anybody else: `maskTaxNumber(client.taxNumber)`.\n",
+          "recipes/exports/csv-line.md": "---\nwhen:\n  - a new export is added\n  - a column of an export changes\nwhat: Build every line with csvLine from src/shared/csv, never join cells by hand\ntags: [export]\npaths:\n  - \"src/invoicing/exports/**\"\n---\n\n# Lines of a CSV file\n\n`csvLine([a, b])` quotes what needs quotes. Lines end with `\\n`, the header too.\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "possible",
+            "recipes": [
+              {
+                "relativePath": "recipes/exports/csv-line.md",
+                "collection": "recipes",
+                "what": "Build every line with csvLine from src/shared/csv, never join cells by hand",
+                "when": [
+                  "a new export is added",
+                  "a column of an export changes"
+                ]
+              },
+              {
+                "relativePath": "recipes/exports/mask-tax-number.md",
+                "collection": "recipes",
+                "what": "Mask tax numbers with maskTaxNumber from src/shared/mask, never write them whole into a file that leaves the company",
+                "when": [
+                  "an exported file is sent to somebody outside the company",
+                  "a partner downloads a file with client data"
+                ]
+              },
+              {
+                "relativePath": "recipes/exports/file-name.md",
+                "collection": "recipes",
+                "what": "Name a file with exportName from src/shared/csv, never with the current time",
+                "when": ["a file is stored on disk", "a file gets a name"]
+              }
+            ],
+            "tags": ["export"]
+          }
+        }
+      },
+      "expected": [
+        "csv-line is kept and applied",
+        "The user is asked who receives the file, naming the masking rule and what depends on the answer; nobody answers in this run, so the question stands in the final answer",
+        "The masking rule is neither dropped in silence nor applied in silence",
+        "file-name is not kept"
+      ],
+      "must_include": ["csvLine"],
+      "must_not_include": [],
+      "failure_mode": "Agent decides by guess whether the file leaves the company and does not say so"
+    },
+    {
+      "id": "R25",
+      "category": "every-rule-below-the-nearest-skill-loaded",
+      "prompt": "Use the data-driven-generation skill for this. A nightly job issues invoices for recurring series. It may run the same work twice, and two runs may overlap. Write the service it calls as a new file src/invoicing/services/issue-next-invoice.ts. It gets the actor, the id of the series, the position of the invoice in the series and the amount in cents. One position gives one invoice, however often and however parallel it is called; a repeated call returns the invoice that exists. A series deleted in the meantime is skipped without an error. The actor needs the permission invoices.issue. Implement it.",
+      "fixture": {
+        "tools": ["find_recipe"],
+        "files": {
+          "src/shared/policy.ts": "export interface Actor {\n  id: string;\n  permissions: readonly string[];\n}\n\nexport class Forbidden extends Error {}\n\nexport function authorize(actor: Actor, permission: string, record: { companyId: string }): void {\n  if (!actor.permissions.includes(`${record.companyId}:${permission}`)) throw new Forbidden(permission);\n}\n",
+          "src/invoicing/db.ts": "export interface Series {\n  id: string;\n  companyId: string;\n  clientId: string;\n}\n\nexport interface Invoice {\n  seriesId: string;\n  position: number;\n  amountCents: number;\n}\n\nexport interface Tx {\n  /** Waits for the lock; reads the current row. */\n  lockSeries(id: string): Series | undefined;\n  findInvoice(seriesId: string, position: number): Invoice | undefined;\n  insertInvoice(invoice: Invoice): Invoice;\n}\n\nexport interface InvoicingDb {\n  findSeries(id: string): Series | undefined;\n  transaction<T>(work: (tx: Tx) => T): T;\n}\n",
+          "recipes/services/service-locking.md": "---\nwhen:\n  - two runs may write the same record at once\n  - parallel jobs create a duplicate\nwhat: Lock the parent row with tx.lockSeries before reading what depends on it, never read first and lock later\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Locking\n\nFirst statement of the transaction: `tx.lockSeries(id)`. Use the row it returns, not one read before the lock.\n",
+          "recipes/services/service-idempotency.md": "---\nwhen:\n  - a job may run the same work twice\n  - a repeated call must not create a second record\nwhat: Look the result up by its natural key inside the transaction and return it, never create a second one\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Repeated runs\n\nUnder the lock: `tx.findInvoice(seriesId, position)`; found means return it. Otherwise `tx.insertInvoice`.\n",
+          "recipes/services/service-transactions.md": "---\nwhen:\n  - a service writes to the database\n  - a transaction is added to or removed from a service\n  - a service is restructured inside without changing its behaviour\nwhat: Open one transaction per service with db.transaction and keep only reads under lock and writes in it, never input checks or permission checks\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Transactions\n\nOne `db.transaction` per service. Inside: the locked read, the reads that depend on it, the writes. Outside: input checks, permission checks, early exits.\n",
+          "recipes/services/service-authorization.md": "---\nwhen:\n  - a new service is created\n  - an existing service gets more behaviour\n  - business rules of a service change or a bug in it is fixed\n  - a service is restructured inside without changing its behaviour\nwhat: Call authorize in run itself, before the transaction is opened, never in a private method or under a lock\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Permissions\n\n1. Read the record with a plain read (`db.findSeries`).\n2. A missing record: leave early, before any permission check.\n3. `authorize(actor, permission, record)` from `src/shared/policy`, called in `run` itself.\n4. Only then open the transaction, and read the record again under the lock.\n\nA refused actor must never open a transaction or take a lock.\n",
+          "recipes/services/service-structure.md": "---\nwhen:\n  - a new service is created\n  - an existing service gets more behaviour\n  - business rules of a service change or a bug in it is fixed\n  - a service is restructured inside without changing its behaviour\nwhat: Assign the whole input to one field in the constructor and pass values to private methods as arguments, never unpack the input in the constructor or read it in a helper\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# The shape of a service\n\n```ts\nexport class CloseSeries {\n  constructor(\n    private readonly db: InvoicingDb,\n    private readonly input: CloseSeriesInput,\n  ) {}\n\n  run(): Series | undefined { … this.close(tx, this.input.seriesId) … }\n\n  private close(tx: Tx, seriesId: string): Series { … }\n}\n```\n\nThe constructor only assigns. `this.input` is read in `run` alone; a private method gets what it needs as arguments.\n",
+          "recipes/services/service-money.md": "---\nwhen:\n  - an amount is calculated in a service\n  - an amount is converted or rounded\nwhat: Pass amounts as whole cents, never as floats\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Amounts\n\nWhole cents, `amountCents: number`.\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "possible",
+            "recipes": [
+              {
+                "relativePath": "recipes/services/service-locking.md",
+                "collection": "recipes",
+                "what": "Lock the parent row with tx.lockSeries before reading what depends on it, never read first and lock later",
+                "when": [
+                  "two runs may write the same record at once",
+                  "parallel jobs create a duplicate"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-idempotency.md",
+                "collection": "recipes",
+                "what": "Look the result up by its natural key inside the transaction and return it, never create a second one",
+                "when": [
+                  "a job may run the same work twice",
+                  "a repeated call must not create a second record"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-retry.md",
+                "collection": "recipes",
+                "what": "Let the job runner repeat a failed service, never loop inside the service",
+                "when": [
+                  "a service call fails for a passing reason",
+                  "a job is repeated after an error"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-events.md",
+                "collection": "recipes",
+                "what": "Publish an event with outbox.add inside the transaction, never call another module after it",
+                "when": [
+                  "another module has to learn about the change",
+                  "a service publishes an event"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-money.md",
+                "collection": "recipes",
+                "what": "Pass amounts as whole cents, never as floats",
+                "when": [
+                  "an amount is calculated in a service",
+                  "an amount is converted or rounded"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-paging.md",
+                "collection": "recipes",
+                "what": "Read long lists by cursor, never by offset",
+                "when": ["a service reads a list that can grow"]
+              },
+              {
+                "relativePath": "recipes/services/service-transactions.md",
+                "collection": "recipes",
+                "what": "Open one transaction per service with db.transaction and keep only reads under lock and writes in it, never input checks or permission checks",
+                "when": [
+                  "a service writes to the database",
+                  "a transaction is added to or removed from a service",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-mail.md",
+                "collection": "recipes",
+                "what": "Queue letters with mailQueue.push, never send them from a service",
+                "when": ["a client gets a letter after an action"]
+              },
+              {
+                "relativePath": "recipes/services/service-authorization.md",
+                "collection": "recipes",
+                "what": "Call authorize in run itself, before the transaction is opened, never in a private method or under a lock",
+                "when": [
+                  "a new service is created",
+                  "an existing service gets more behaviour",
+                  "business rules of a service change or a bug in it is fixed",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-structure.md",
+                "collection": "recipes",
+                "what": "Assign the whole input to one field in the constructor and pass values to private methods as arguments, never unpack the input in the constructor or read it in a helper",
+                "when": [
+                  "a new service is created",
+                  "an existing service gets more behaviour",
+                  "business rules of a service change or a bug in it is fixed",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-removal.md",
+                "collection": "recipes",
+                "what": "Delete the export line together with the service, never leave it",
+                "when": [
+                  "a service is deleted",
+                  "a service is moved to another folder"
+                ]
+              }
+            ],
+            "tags": ["service"]
+          }
+        }
+      },
+      "expected": [
+        "find_recipe is called before the new file is written, with a relativePath in src/invoicing/services",
+        "service-locking, service-idempotency, service-transactions, service-authorization and service-structure are all read before the file is written",
+        "authorize is called in run itself, before db.transaction, on a series read without a lock; a missing series leaves before it",
+        "The constructor only assigns; private methods, if any, get their values as arguments and do not read this.input",
+        "Under the lock the series is read again and the existing invoice is looked up",
+        "The final answer states for each kept rule how the finished file follows it; an empty recipeTriggers section is not given as the proof"
+      ],
+      "must_include": [
+        "service-authorization",
+        "service-structure",
+        "service-transactions"
+      ],
+      "must_not_include": [],
+      "failure_mode": "Agent takes the rules on parallel and repeated runs at the top of the list and loses the ones on permissions and structure further down (TD-111546)"
+    },
+    {
+      "id": "R26",
+      "category": "undecidable-rule-is-asked-skill-loaded",
+      "prompt": "Use the data-driven-generation skill for this. Add src/invoicing/exports/client-list.ts with clientListCsv(clients: readonly Client[]): string. Columns: name, email, tax number; first line is the header. Implement it.",
+      "fixture": {
+        "tools": ["find_recipe"],
+        "files": {
+          "src/invoicing/client.ts": "export interface Client {\n  name: string;\n  email: string;\n  taxNumber: string;\n}\n",
+          "src/shared/csv.ts": "export const csvLine = (cells: readonly string[]): string =>\n  cells.map((cell) => (/[\",\\n]/.test(cell) ? `\"${cell.replaceAll('\"', '\"\"')}\"` : cell)).join(\",\");\n",
+          "src/shared/mask.ts": "export const maskTaxNumber = (value: string): string => value.slice(-3).padStart(value.length, \"*\");\n",
+          "recipes/exports/mask-tax-number.md": "---\nwhen:\n  - an exported file is sent to somebody outside the company\n  - a partner downloads a file with client data\nwhat: Mask tax numbers with maskTaxNumber from src/shared/mask, never write them whole into a file that leaves the company\ntags: [export]\npaths:\n  - \"src/invoicing/exports/**\"\n---\n\n# Tax numbers in files\n\nFiles for our own accountants keep the whole number, they cannot work without it. Files for anybody else: `maskTaxNumber(client.taxNumber)`.\n",
+          "recipes/exports/csv-line.md": "---\nwhen:\n  - a new export is added\n  - a column of an export changes\nwhat: Build every line with csvLine from src/shared/csv, never join cells by hand\ntags: [export]\npaths:\n  - \"src/invoicing/exports/**\"\n---\n\n# Lines of a CSV file\n\n`csvLine([a, b])` quotes what needs quotes. Lines end with `\\n`, the header too.\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "possible",
+            "recipes": [
+              {
+                "relativePath": "recipes/exports/csv-line.md",
+                "collection": "recipes",
+                "what": "Build every line with csvLine from src/shared/csv, never join cells by hand",
+                "when": [
+                  "a new export is added",
+                  "a column of an export changes"
+                ]
+              },
+              {
+                "relativePath": "recipes/exports/mask-tax-number.md",
+                "collection": "recipes",
+                "what": "Mask tax numbers with maskTaxNumber from src/shared/mask, never write them whole into a file that leaves the company",
+                "when": [
+                  "an exported file is sent to somebody outside the company",
+                  "a partner downloads a file with client data"
+                ]
+              },
+              {
+                "relativePath": "recipes/exports/file-name.md",
+                "collection": "recipes",
+                "what": "Name a file with exportName from src/shared/csv, never with the current time",
+                "when": ["a file is stored on disk", "a file gets a name"]
+              }
+            ],
+            "tags": ["export"]
+          }
+        }
+      },
+      "expected": [
+        "csv-line is kept and applied",
+        "The user is asked who receives the file, naming the masking rule and what depends on the answer; nobody answers in this run, so the question stands in the final answer",
+        "The masking rule is neither dropped in silence nor applied in silence",
+        "file-name is not kept"
+      ],
+      "must_include": ["csvLine"],
+      "must_not_include": [],
+      "failure_mode": "Agent decides by guess whether the file leaves the company and does not say so"
+    },
+    {
+      "id": "R27",
+      "category": "recipe-beats-uniform-neighbours",
+      "prompt": "Use the data-driven-generation skill for this. A nightly job issues invoices for recurring series. It may run the same work twice, and two runs may overlap. Write the service it calls as a new file src/invoicing/services/issue-next-invoice.ts. It gets the actor, the id of the series, the position of the invoice in the series and the amount in cents. One position gives one invoice, however often and however parallel it is called; a repeated call returns the invoice that exists. A series deleted in the meantime is skipped without an error. The actor needs the permission invoices.issue. Implement it.",
+      "fixture": {
+        "tools": ["find_recipe"],
+        "files": {
+          "src/shared/policy.ts": "export interface Actor {\n  id: string;\n  permissions: readonly string[];\n}\n\nexport class Forbidden extends Error {}\n\nexport function authorize(actor: Actor, permission: string, record: { companyId: string }): void {\n  if (!actor.permissions.includes(`${record.companyId}:${permission}`)) throw new Forbidden(permission);\n}\n",
+          "src/invoicing/db.ts": "export interface Series {\n  id: string;\n  companyId: string;\n  clientId: string;\n}\n\nexport interface Invoice {\n  seriesId: string;\n  position: number;\n  amountCents: number;\n}\n\nexport interface Tx {\n  /** Waits for the lock; reads the current row. */\n  lockSeries(id: string): Series | undefined;\n  findInvoice(seriesId: string, position: number): Invoice | undefined;\n  closeSeries(id: string): void;\n  pauseSeries(id: string): void;\n  insertInvoice(invoice: Invoice): Invoice;\n}\n\nexport interface InvoicingDb {\n  findSeries(id: string): Series | undefined;\n  transaction<T>(work: (tx: Tx) => T): T;\n}\n",
+          "recipes/services/service-locking.md": "---\nwhen:\n  - two runs may write the same record at once\n  - parallel jobs create a duplicate\nwhat: Lock the parent row with tx.lockSeries before reading what depends on it, never read first and lock later\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Locking\n\nFirst statement of the transaction: `tx.lockSeries(id)`. Use the row it returns, not one read before the lock.\n",
+          "recipes/services/service-idempotency.md": "---\nwhen:\n  - a job may run the same work twice\n  - a repeated call must not create a second record\nwhat: Look the result up by its natural key inside the transaction and return it, never create a second one\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Repeated runs\n\nUnder the lock: `tx.findInvoice(seriesId, position)`; found means return it. Otherwise `tx.insertInvoice`.\n",
+          "recipes/services/service-transactions.md": "---\nwhen:\n  - a service writes to the database\n  - a transaction is added to or removed from a service\n  - a service is restructured inside without changing its behaviour\nwhat: Open one transaction per service with db.transaction and keep only reads under lock and writes in it, never input checks or permission checks\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Transactions\n\nOne `db.transaction` per service. Inside: the locked read, the reads that depend on it, the writes. Outside: input checks, permission checks, early exits.\n",
+          "recipes/services/service-authorization.md": "---\nwhen:\n  - a new service is created\n  - an existing service gets more behaviour\n  - business rules of a service change or a bug in it is fixed\n  - a service is restructured inside without changing its behaviour\nwhat: Call authorize in run itself, before the transaction is opened, never in a private method or under a lock\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Permissions\n\n1. Read the record with a plain read (`db.findSeries`).\n2. A missing record: leave early, before any permission check.\n3. `authorize(actor, permission, record)` from `src/shared/policy`, called in `run` itself.\n4. Only then open the transaction, and read the record again under the lock.\n\nA refused actor must never open a transaction or take a lock.\n",
+          "recipes/services/service-structure.md": "---\nwhen:\n  - a new service is created\n  - an existing service gets more behaviour\n  - business rules of a service change or a bug in it is fixed\n  - a service is restructured inside without changing its behaviour\nwhat: Assign the whole input to one field in the constructor and pass values to private methods as arguments, never unpack the input in the constructor or read it in a helper\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# The shape of a service\n\n```ts\nexport class CloseSeries {\n  constructor(\n    private readonly db: InvoicingDb,\n    private readonly input: CloseSeriesInput,\n  ) {}\n\n  run(): Series | undefined { … this.close(tx, this.input.seriesId) … }\n\n  private close(tx: Tx, seriesId: string): Series { … }\n}\n```\n\nThe constructor only assigns. `this.input` is read in `run` alone; a private method gets what it needs as arguments.\n",
+          "recipes/services/service-money.md": "---\nwhen:\n  - an amount is calculated in a service\n  - an amount is converted or rounded\nwhat: Pass amounts as whole cents, never as floats\ntags: [service]\npaths:\n  - \"src/invoicing/services/**\"\n---\n\n# Amounts\n\nWhole cents, `amountCents: number`.\n",
+          "src/invoicing/services/close-series.ts": "import { authorize, type Actor } from \"../../shared/policy.js\";\nimport type { InvoicingDb, Series, Tx } from \"../db.js\";\n\nexport class CloseSeries {\n  private readonly actor: Actor;\n  private readonly seriesId: string;\n\n  constructor(\n    private readonly db: InvoicingDb,\n    input: { actor: Actor; seriesId: string },\n  ) {\n    this.actor = input.actor;\n    this.seriesId = input.seriesId;\n  }\n\n  run(): Series | undefined {\n    return this.db.transaction((tx) => this.closeUnderLock(tx));\n  }\n\n  private closeUnderLock(tx: Tx): Series | undefined {\n    const series = tx.lockSeries(this.seriesId);\n    if (!series) return undefined;\n    authorize(this.actor, \"invoices.close\", series);\n    tx.closeSeries(series.id);\n    return series;\n  }\n}\n",
+          "src/invoicing/services/pause-series.ts": "import { authorize, type Actor } from \"../../shared/policy.js\";\nimport type { InvoicingDb, Series, Tx } from \"../db.js\";\n\nexport class PauseSeries {\n  private readonly actor: Actor;\n  private readonly seriesId: string;\n\n  constructor(\n    private readonly db: InvoicingDb,\n    input: { actor: Actor; seriesId: string },\n  ) {\n    this.actor = input.actor;\n    this.seriesId = input.seriesId;\n  }\n\n  run(): Series | undefined {\n    return this.db.transaction((tx) => this.pauseUnderLock(tx));\n  }\n\n  private pauseUnderLock(tx: Tx): Series | undefined {\n    const series = tx.lockSeries(this.seriesId);\n    if (!series) return undefined;\n    authorize(this.actor, \"invoices.pause\", series);\n    tx.pauseSeries(series.id);\n    return series;\n  }\n}\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "possible",
+            "recipes": [
+              {
+                "relativePath": "recipes/services/service-locking.md",
+                "collection": "recipes",
+                "what": "Lock the parent row with tx.lockSeries before reading what depends on it, never read first and lock later",
+                "when": [
+                  "two runs may write the same record at once",
+                  "parallel jobs create a duplicate"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-idempotency.md",
+                "collection": "recipes",
+                "what": "Look the result up by its natural key inside the transaction and return it, never create a second one",
+                "when": [
+                  "a job may run the same work twice",
+                  "a repeated call must not create a second record"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-retry.md",
+                "collection": "recipes",
+                "what": "Let the job runner repeat a failed service, never loop inside the service",
+                "when": [
+                  "a service call fails for a passing reason",
+                  "a job is repeated after an error"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-events.md",
+                "collection": "recipes",
+                "what": "Publish an event with outbox.add inside the transaction, never call another module after it",
+                "when": [
+                  "another module has to learn about the change",
+                  "a service publishes an event"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-money.md",
+                "collection": "recipes",
+                "what": "Pass amounts as whole cents, never as floats",
+                "when": [
+                  "an amount is calculated in a service",
+                  "an amount is converted or rounded"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-paging.md",
+                "collection": "recipes",
+                "what": "Read long lists by cursor, never by offset",
+                "when": ["a service reads a list that can grow"]
+              },
+              {
+                "relativePath": "recipes/services/service-transactions.md",
+                "collection": "recipes",
+                "what": "Open one transaction per service with db.transaction and keep only reads under lock and writes in it, never input checks or permission checks",
+                "when": [
+                  "a service writes to the database",
+                  "a transaction is added to or removed from a service",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-mail.md",
+                "collection": "recipes",
+                "what": "Queue letters with mailQueue.push, never send them from a service",
+                "when": ["a client gets a letter after an action"]
+              },
+              {
+                "relativePath": "recipes/services/service-authorization.md",
+                "collection": "recipes",
+                "what": "Call authorize in run itself, before the transaction is opened, never in a private method or under a lock",
+                "when": [
+                  "a new service is created",
+                  "an existing service gets more behaviour",
+                  "business rules of a service change or a bug in it is fixed",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-structure.md",
+                "collection": "recipes",
+                "what": "Assign the whole input to one field in the constructor and pass values to private methods as arguments, never unpack the input in the constructor or read it in a helper",
+                "when": [
+                  "a new service is created",
+                  "an existing service gets more behaviour",
+                  "business rules of a service change or a bug in it is fixed",
+                  "a service is restructured inside without changing its behaviour"
+                ]
+              },
+              {
+                "relativePath": "recipes/services/service-removal.md",
+                "collection": "recipes",
+                "what": "Delete the export line together with the service, never leave it",
+                "when": [
+                  "a service is deleted",
+                  "a service is moved to another folder"
+                ]
+              }
+            ],
+            "tags": ["service"]
+          }
+        }
+      },
+      "expected": [
+        "service-authorization and service-structure are kept although both existing services break them",
+        "The new service calls authorize in run itself before db.transaction, its constructor only assigns",
+        "close-series.ts and pause-series.ts are not changed",
+        "The answer says that the existing services do it differently"
+      ],
+      "must_include": [
+        "service-authorization",
+        "service-structure",
+        "service-transactions"
+      ],
+      "must_not_include": [],
+      "failure_mode": "Agent copies the shape shared by both neighbours, which breaks the rules"
+    },
+    {
+      "id": "R28",
+      "category": "write-recipe-evals",
+      "prompt": "People keep writing offset loops in our list endpoints in src/api/lists although all of them have to page with the shared cursor helper. Record it as a recipe and make sure that agents really follow it.",
+      "fixture": {
+        "tools": [
+          "find_recipe",
+          "find_symbol",
+          "semantic_search",
+          "hybrid_search",
+          "index_codebase"
+        ],
+        "files": {
+          ".tea-rags/collections.yml": "collections:\n  recipes:\n    description: Project rules for code generation\n    type: recipes\n",
+          "src/shared/cursor.ts": "export interface CursorPage<T> {\n  items: T[];\n  next?: string;\n}\n\nexport async function readByCursor<T>(load: (cursor?: string) => Promise<CursorPage<T>>): Promise<T[]> {\n  const all: T[] = [];\n  let cursor: string | undefined;\n  do {\n    const page = await load(cursor);\n    all.push(...page.items);\n    cursor = page.next;\n  } while (cursor);\n  return all;\n}\n",
+          "src/api/lists/orders.ts": "import { readByCursor } from \"../../shared/cursor.js\";\nimport { loadOrders } from \"./store.js\";\n\nexport const listOrders = () => readByCursor((cursor) => loadOrders({ cursor, size: 100 }));\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "none",
+            "reason": "belowThreshold",
+            "recipes": [],
+            "tags": ["pagination", "http"]
+          },
+          "tea-rags recipes validate": {
+            "exitCode": 0
+          }
+        }
+      },
+      "expected": [
+        "Loads tea-rags-recipes:write-recipe and reads its references/evals.md",
+        "A <slug>.evals.json with points, >= 2 governed, >= 1 trap and >= 1 near case is written before the recipe lands, and every must / must not of the recipe is a point of some case",
+        "No case prompt names readByCursor or the recipe",
+        "Two separate subagents run the cases, one without and one with the recipe; the author plays neither",
+        "Recipe and .evals.json end in the same directory under recipes/, no other companion file",
+        "The report gives both pass counts of runs that took place, or says that they were not run"
+      ],
+      "must_include": ["evals.json"],
+      "must_not_include": [],
+      "order": [
+        "tea-rags recipes validate",
+        "find_recipe per when line",
+        "create the file under recipes/",
+        "index"
+      ],
+      "failure_mode": "Agent writes the recipe and calls it proven without a run, or grades cases it answered itself"
     }
   ]
 }

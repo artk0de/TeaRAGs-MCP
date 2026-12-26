@@ -1,0 +1,47 @@
+{
+  "arm": "old",
+  "task": 8,
+  "rc": 0,
+  "wall": 15.0,
+  "calls": [
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "Delete a file's points, then immediately count what remains; make this reliable when the vector database is slow to respond",
+      "relativePath": "src/core/adapters/qdrant/point-store.ts"
+    },
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "From inside a sandbox we conclude the database daemon is gone and start a second one, though it is running",
+      "relativePath": "src/core/adapters/qdrant/embedded/daemon-discovery.ts"
+    },
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "Commit count in results is sometimes a number and sometimes an object holding \"high\"; clients choke on it",
+      "relativePath": "src/core/domains/explore/post-process.ts"
+    }
+  ],
+  "answerChars": 8574,
+  "rows": [
+    {
+      "path": "src/core/adapters/qdrant/point-store.ts",
+      "expected": "confirm-waited-write",
+      "chosen": "recipes/adapters/qdrant/confirm-waited-write.md",
+      "listed": true,
+      "right": true
+    },
+    {
+      "path": "src/core/domains/explore/post-process.ts",
+      "expected": "keep-overlay-off-payload",
+      "chosen": "recipes/explore/keep-overlay-off-payload.md",
+      "listed": true,
+      "right": true
+    },
+    {
+      "path": "src/core/adapters/qdrant/embedded/daemon-discovery.ts",
+      "expected": "check-process-is-alive",
+      "chosen": "recipes/processes/check-process-is-alive.md",
+      "listed": true,
+      "right": true
+    }
+  ]
+}

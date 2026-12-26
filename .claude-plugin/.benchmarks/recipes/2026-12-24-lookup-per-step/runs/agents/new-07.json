@@ -1,0 +1,47 @@
+{
+  "arm": "new",
+  "task": 7,
+  "rc": 0,
+  "wall": 13.0,
+  "calls": [
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "save documentation links and their stamps atomically, so either both land in the graph database or neither does",
+      "relativePath": "src/core/adapters/duckdb/doc-reference-store.ts"
+    },
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "tell users what is actually wrong when the Ollama box is off, instead of only \"fetch failed\"",
+      "relativePath": "src/core/adapters/embeddings/ollama.ts"
+    },
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "find out what type the local variable user holds at the call site in the method, to link user.save",
+      "relativePath": "src/core/domains/language/ruby/resolver"
+    }
+  ],
+  "answerChars": 9031,
+  "rows": [
+    {
+      "path": "src/core/domains/language/ruby/resolver",
+      "expected": "read-variable-type-at-line",
+      "chosen": "recipes/language/read-variable-type-at-line.md",
+      "listed": true,
+      "right": true
+    },
+    {
+      "path": "src/core/adapters/embeddings/ollama.ts",
+      "expected": "explain-connection-failure",
+      "chosen": "recipes/adapters/explain-connection-failure.md",
+      "listed": true,
+      "right": true
+    },
+    {
+      "path": "src/core/adapters/duckdb/doc-reference-store.ts",
+      "expected": "group-writes-in-transaction",
+      "chosen": "recipes/adapters/duckdb/group-writes-in-transaction.md",
+      "listed": true,
+      "right": true
+    }
+  ]
+}

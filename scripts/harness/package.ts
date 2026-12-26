@@ -32,8 +32,18 @@ export const DINOPOWERS_SRC = `${PLUGINS_DIR}/${DINOPOWERS_NAME}`;
 /** The install / re-tune plugin: skills plus the Node helper scripts they run. */
 export const SETUP_NAME = "tea-rags-setup";
 export const SETUP_SRC = `${PLUGINS_DIR}/${SETUP_NAME}`;
+/** The project-rules plugin: recipe skills plus the `recipe-gate.mjs` edit hook. */
+export const RECIPES_NAME = "tea-rags-recipes";
+export const RECIPES_SRC = `${PLUGINS_DIR}/${RECIPES_NAME}`;
 /** Package folders every harness renders, in marketplace order. */
-export const HARNESS_PACKAGES: readonly string[] = [PLUGIN_NAME, DINOPOWERS_NAME, SETUP_NAME];
+export const HARNESS_PACKAGES: readonly string[] = [PLUGIN_NAME, DINOPOWERS_NAME, SETUP_NAME, RECIPES_NAME];
+/** Brand spelling of each package, for the harnesses whose UI shows a display name (ZCode, Qwen Code). */
+export const DISPLAY_NAMES: Readonly<Record<string, string>> = {
+  [PLUGIN_NAME]: "TeaRAGs",
+  [DINOPOWERS_NAME]: "Dinopowers",
+  [SETUP_NAME]: "TeaRAGs Setup",
+  [RECIPES_NAME]: "TeaRAGs Recipes",
+};
 
 /**
  * Per-plugin icon sources (`<plugin>.png`), derived from `public/logo.png` — the recipe lives in
@@ -47,8 +57,8 @@ export const ICON_ASSETS_DIR = "assets/icons";
  * Hook scripts every harness ships verbatim from `plugins/tea-rags/scripts/` (bd tea-rags-mcp-nknkg.2):
  * one implementation for Claude Code, Codex and Cursor, the harness picked by `--harness`.
  * `turn-routing.sh` re-injects the routing lines each user turn; `search-drift.sh` denies once after
- * a streak of concept-shaped text searches with no tea-rags call (literal searches and config / spec /
- * migration paths are neutral; reads are never denied, bd tea-rags-mcp-nxg76). `reread-ledger.mjs` owns
+ * a streak of looks at source by text search with no tea-rags call (a chained command is judged part by part;
+ * literal searches and config / spec / migration paths are neutral; reads alone are never denied, bd tea-rags-mcp-nxg76). `reread-ledger.mjs` owns
  * read steering: the re-read note and the find_symbol nudge for raw reads of indexed source.
  * `standard-zone.ere` is the zone pattern both read from beside them.
  */
@@ -148,7 +158,7 @@ export function internalDescription(
   skillMention: (name: string) => string,
 ): string {
   const purpose = firstSentence(skill.fields.description || skill.body);
-  return `Internal step invoked by ${callers.map(skillMention).join(", ")}. ${purpose}`;
+  return `Internal step invoked by ${callers.map((name) => skillMention(name)).join(", ")}. ${purpose}`;
 }
 
 /**
@@ -174,6 +184,24 @@ export function linkedPluginFiles(pluginRoot: string, seeds: string[]): string[]
   }
   return [...found].sort();
 }
+
+/** A hook of the recipes package, run by `node` with the harness named: the gate before edits, the check at a turn's end. */
+export function recipeHookCommand(
+  script: "recipe-gate" | "recipe-check",
+  pluginRootVar: string,
+  harness: string,
+): string {
+  return `node "${pluginRootVar}/scripts/${script}.mjs" --harness ${harness}`;
+}
+
+/** Seconds the end-of-turn check may take: its `review_changes` call stops itself at 15. */
+export const RECIPE_CHECK_TIMEOUT = 20;
+
+/**
+ * Tool names of `find_recipe` and `review_changes` at PostToolUse: the server as named, Codex code mode's `mcp__tea_rags__`,
+ * the display spelling a manually added server may carry, a plugin prefix.
+ */
+export const RECIPE_ANSWER_TOOL_MATCHER = "^mcp__.*[Tt][Ee][Aa][-_]?[Rr][Aa][Gg][Ss].*__(find_recipe|review_changes)$";
 
 /** Pretty-printed JSON with a trailing newline. */
 export function json(value: unknown): string {

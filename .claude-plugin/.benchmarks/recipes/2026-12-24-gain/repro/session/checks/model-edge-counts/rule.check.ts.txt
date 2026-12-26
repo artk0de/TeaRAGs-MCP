@@ -1,0 +1,25 @@
+import { expect, it } from "vitest";
+
+import { countModelEdges } from "../../../src/core/adapters/duckdb/model-edge-counts.js";
+import { withModelEdges } from "./graph-session.js";
+
+const STATEMENT = /^\s*(\/\*|--|(with|select|insert|update|delete|create)\b)/i;
+
+it("begins each statement with its owner", async () => {
+  await withModelEdges(async (session) => {
+    const statements: string[] = [];
+    const recording = new Proxy(session, {
+      get(target, key) {
+        const member = Reflect.get(target, key) as unknown;
+        if (typeof member !== "function") return member;
+        return (...args: unknown[]) => {
+          if (typeof args[0] === "string" && STATEMENT.test(args[0])) statements.push(args[0]);
+          return (member as (...rest: unknown[]) => unknown).apply(target, args);
+        };
+      },
+    });
+    await countModelEdges(recording);
+    expect(statements.length).toBeGreaterThan(0);
+    for (const sql of statements) expect(sql).toMatch(/^\s*\/\*\s*owner:\s*countModelEdges\s*\*\//);
+  });
+});

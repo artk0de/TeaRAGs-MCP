@@ -1,0 +1,47 @@
+{
+  "arm": "new",
+  "task": 6,
+  "rc": 0,
+  "wall": 15.1,
+  "calls": [
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "link calls on objects created by a factory function (infer receiver type from factory return)",
+      "relativePath": "src/core/domains/language/python/resolver"
+    },
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "inside a sandbox, decide the running helper process has died and start a second one",
+      "relativePath": "src/core/adapters/process-tree"
+    },
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "support skipping the first N results (offset) in find similar search",
+      "relativePath": "src/core/domains/explore/strategies/similar.ts"
+    }
+  ],
+  "answerChars": 9491,
+  "rows": [
+    {
+      "path": "src/core/domains/language/python/resolver",
+      "expected": "insert-resolution-strategy",
+      "chosen": "recipes/language/insert-resolution-strategy.md",
+      "listed": true,
+      "right": true
+    },
+    {
+      "path": "src/core/adapters/process-tree",
+      "expected": "check-process-is-alive",
+      "chosen": "recipes/processes/check-process-is-alive.md",
+      "listed": true,
+      "right": true
+    },
+    {
+      "path": "src/core/domains/explore/strategies/similar.ts",
+      "expected": "page-after-ranking",
+      "chosen": "recipes/explore/page-after-ranking.md",
+      "listed": true,
+      "right": true
+    }
+  ]
+}

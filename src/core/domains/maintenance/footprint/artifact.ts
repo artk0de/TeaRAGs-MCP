@@ -12,7 +12,8 @@ export type ArtifactId =
   | "quarantine"
   | "skipped-files"
   | "indexing-lock"
-  | "residual-verdicts";
+  | "residual-verdicts"
+  | "recipe-misses";
 
 /**
  * Which half of {@link ResolvedCollection} an artifact keys on — the choice the

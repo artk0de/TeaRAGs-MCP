@@ -1,0 +1,47 @@
+{
+  "arm": "old",
+  "task": 3,
+  "rc": 0,
+  "wall": 12.8,
+  "calls": [
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "Big files pull the \"typical\" commit count up since they are counted once for each of their pieces",
+      "relativePath": "src/core/domains/trajectory/git/payload-signals.ts"
+    },
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "Files named conftest.py should be treated as tests everywhere, in search as well as in the graph",
+      "relativePath": "src/core/domains/language/python/test-files.ts"
+    },
+    {
+      "tool": "mcp__tea-rags__find_recipe",
+      "intent": "Hits from a language with just three files show a number without a grade; should we borrow the grade from the whole project?",
+      "relativePath": "src/core/domains/explore/label-resolver.ts"
+    }
+  ],
+  "answerChars": 8343,
+  "rows": [
+    {
+      "path": "src/core/domains/trajectory/git/payload-signals.ts",
+      "expected": "sample-signal-population",
+      "chosen": "recipes/trajectory/sample-signal-population.md",
+      "listed": true,
+      "right": true
+    },
+    {
+      "path": "src/core/domains/language/python/test-files.ts",
+      "expected": "recognize-test-code",
+      "chosen": "recipes/language/recognize-test-code.md",
+      "listed": true,
+      "right": true
+    },
+    {
+      "path": "src/core/domains/explore/label-resolver.ts",
+      "expected": "resolve-overlay-label",
+      "chosen": "recipes/explore/resolve-overlay-label.md",
+      "listed": true,
+      "right": true
+    }
+  ]
+}

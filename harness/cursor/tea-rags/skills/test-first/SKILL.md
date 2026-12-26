@@ -56,9 +56,13 @@ Caller passes mode (data-driven-generation Step 0) + change kind:
 | bug fix                             | yes — reproduction, red on the reported symptom | `tests-at-risk` pins GREEN                                      |
 
 **Named exceptions only** (state ONE line, then skip RED):
-`EXCEPTION no-tests — <language> has no recognised test files in this project`
+`EXCEPTION no-runner — <where looked: dependencies, scripts, CI> name no test runner for <language>`
 or `EXCEPTION config-docs — change touches only config / docs, no behaviour`.
-"Too small", "trivial", "hotfix", "time" are not exceptions.
+"Too small", "trivial", "hotfix", "time" are not exceptions. **No test file yet
+≠ exception**: a runner is there → this task writes the project's FIRST test
+file, where the runner collects by default (`<source>.test.<ext>` beside the
+source or the language's test directory), and leaves it in the project. A
+throwaway script run from the shell is no RED and no test.
 
 ## Step 1 — Baseline (MODIFY, refactor, bug fix)
 
@@ -82,6 +86,8 @@ Before writing a test:
 
 - `/tests-as-context` recipe `fixture-lookup` (`intent` = setup needed) → reuse
   existing setup; never invent mock project already has. SKIP → proceed without.
+- No test file in the project → skip both bullets: runner's own idiom, default
+  placement.
 - Assertion idiom + placement = target's sibling test file (or nearest test in
   same dir): same describe/naming shape, helpers. Reuse body in context; else
   `find_symbol(relativePath=<test file>)`.

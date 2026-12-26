@@ -1,0 +1,111 @@
+diff --git a/src/membership/services/pause-membership.ts b/src/membership/services/pause-membership.ts
+new file mode 100644
+index 0000000..4373a19
+--- /dev/null
++++ b/src/membership/services/pause-membership.ts
+@@ -0,0 +1,35 @@
++import { addDays, daysBetween } from "../../shared/days.js";
++import { done, refused, type Outcome } from "../../shared/outcome.js";
++import type { Membership, MembershipStore } from "../membership.js";
++
++const MAX_PAUSE_DAYS = 60;
++
++export class PauseMembership {
++  constructor(private readonly store: MembershipStore) {}
++
++  run(id: string, days: number, today: string): Outcome<Membership> {
++    const membership = this.load(id);
++    if (!membership) return refused("not_found");
++    if (!this.isPauseLengthValid(days)) return refused("invalid_days");
++    if (this.isPaused(membership, today)) return refused("already_paused");
++    return done(this.pause(membership, days, today));
++  }
++
++  private load(id: string): Membership | undefined {
++    return this.store.find(id);
++  }
++
++  private isPauseLengthValid(days: number): boolean {
++    return days >= 1 && days <= MAX_PAUSE_DAYS;
++  }
++
++  private isPaused(membership: Membership, today: string): boolean {
++    return membership.pausedUntil !== undefined && daysBetween(today, membership.pausedUntil) > 0;
++  }
++
++  private pause(membership: Membership, days: number, today: string): Membership {
++    const paused = { ...membership, pausedUntil: addDays(today, days) };
++    this.store.save(paused);
++    return paused;
++  }
++}
+\ No newline at end of file
+diff --git a/tests/pause-membership.test.ts b/tests/pause-membership.test.ts
+new file mode 100644
+index 0000000..d8f4fa2
+--- /dev/null
++++ b/tests/pause-membership.test.ts
+@@ -0,0 +1,62 @@
++import { describe, expect, it } from "vitest";
++import type { Membership, MembershipStore } from "../src/membership/membership.js";
++import { PauseMembership } from "../src/membership/services/pause-membership.js";
++
++const makeStore = (memberships: Membership[] = []): MembershipStore & { saved: Membership[] } => {
++  const saved: Membership[] = [];
++  return {
++    saved,
++    find: (id) => memberships.find((membership) => membership.id === id),
++    save: (membership) => {
++      saved.push(membership);
++    },
++  };
++};
++
++describe("PauseMembership", () => {
++  it("pauses a membership that is not paused yet", () => {
++    const membership: Membership = { id: "m1", endsOn: "2027-01-01" };
++    const store = makeStore([membership]);
++
++    const outcome = new PauseMembership(store).run("m1", 10, "2026-12-24");
++
++    expect(outcome).toEqual({ ok: true, value: { ...membership, pausedUntil: "2027-01-03" } });
++    expect(store.saved).toEqual([{ ...membership, pausedUntil: "2027-01-03" }]);
++  });
++
++  it("refuses a pause longer than 60 days", () => {
++    const store = makeStore([{ id: "m1", endsOn: "2027-01-01" }]);
++
++    expect(new PauseMembership(store).run("m1", 61, "2026-12-24")).toEqual({
++      ok: false,
++      reason: "invalid_days",
++    });
++    expect(store.saved).toEqual([]);
++  });
++
++  it("refuses a membership that is already paused", () => {
++    const store = makeStore([{ id: "m1", endsOn: "2027-01-01", pausedUntil: "2026-12-30" }]);
++
++    expect(new PauseMembership(store).run("m1", 5, "2026-12-24")).toEqual({
++      ok: false,
++      reason: "already_paused",
++    });
++  });
++
++  it("pauses again once the previous pause has ended", () => {
++    const store = makeStore([{ id: "m1", endsOn: "2027-01-01", pausedUntil: "2026-12-20" }]);
++
++    const outcome = new PauseMembership(store).run("m1", 5, "2026-12-24");
++
++    expect(outcome).toEqual({ ok: true, value: { id: "m1", endsOn: "2027-01-01", pausedUntil: "2026-12-29" } });
++  });
++
++  it("refuses a membership that does not exist", () => {
++    const store = makeStore();
++
++    expect(new PauseMembership(store).run("missing", 5, "2026-12-24")).toEqual({
++      ok: false,
++      reason: "not_found",
++    });
++  });
++});
+\ No newline at end of file

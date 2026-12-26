@@ -24,10 +24,16 @@ export { computeSearchConfidence } from "./confidence.js";
 export { FEDERATED_RRF_K, mergeFederatedLists, pruneTargetsByType } from "./federation/index.js";
 export type { FederatedRankedList, FederatedRow, TypePruningRequest } from "./federation/index.js";
 export {
+  changeCircumstancesOf,
+  rankRecipesByCircumstance,
   mergeZonedRecipes,
+  namesDirectory,
+  describeRecipeTrigger,
   recipeBodyOf,
   recipeCoversPath,
+  recipeFitsMode,
   recipeTagsByFrequency,
+  recipeTriggerMatcher,
   scoreRecipes,
   zoneRecipes,
 } from "./recipes/index.js";

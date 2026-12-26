@@ -1,0 +1,15 @@
+{"t": 1798209414.7, "tool": "find_symbol", "args": {"project": "acme", "path": "/tmp/acme/acme", "symbol": "CloseMembership"}}
+{"t": 1798209419.5, "tool": "get_callers", "args": {"project": "acme", "path": "/tmp/acme/acme", "symbolId": "CloseMembership#run"}}
+{"t": 1798209433.3, "tool": "find_recipe", "args": {"project": "acme", "path": "/tmp/acme/acme", "intent": "a new membership service is created"}}
+{"t": 1798209434.1, "tool": "find_recipe", "args": {"project": "acme", "path": "/tmp/acme/acme", "intent": "an existing membership service gets more behaviour"}}
+{"t": 1798209435.1, "tool": "find_recipe", "args": {"project": "acme", "path": "/tmp/acme/acme", "intent": "business rules of a membership service change or a bug in it is fixed"}}
+{"t": 1798209435.5, "tool": "find_recipe", "args": {"project": "acme", "path": "/tmp/acme/acme", "intent": "a step or a branch is removed from a membership service"}}
+{"t": 1798209435.9, "tool": "find_recipe", "args": {"project": "acme", "path": "/tmp/acme/acme", "intent": "a membership service is restructured inside without changing its behaviour"}}
+{"t": 1798209436.3, "tool": "find_recipe", "args": {"project": "acme", "path": "/tmp/acme/acme", "intent": "Write the run method of a service as a list of business steps, one private method per step"}}
+{"t": 1798209474.2, "tool": "index_codebase", "args": {"project": "acme"}}
+{"t": 1798209476.6, "tool": "find_recipe", "args": {"project": "acme", "path": "/tmp/acme/acme", "intent": "add FreezeMembership so a member can freeze billing for a month", "relativePath": "src/membership/services/freeze-membership.ts"}}
+{"t": 1798209477.6, "tool": "find_recipe", "args": {"project": "acme", "path": "/tmp/acme/acme", "intent": "closing must be rejected while the member is on holiday", "relativePath": "src/membership/services/close-membership.ts"}}
+{"t": 1798209478.5, "tool": "find_recipe", "args": {"project": "acme", "path": "/tmp/acme/acme", "intent": "add a cancellation reason field to the membership record", "relativePath": "src/membership/membership.ts"}}
+{"t": 1798209482.2, "tool": "find_recipe", "args": {"project": "acme", "path": "/tmp/acme/acme", "tag": "structure", "limit": 10}}
+{"t": 1798209486.6, "tool": "get_index_status", "args": {"project": "acme", "path": "/tmp/acme/acme"}}
+{"t": 1798209491.2, "tool": "find_recipe", "args": {"project": "acme", "path": "/tmp/acme/acme", "intent": "Write the run method of a service as a list of business steps, one private method per step", "relativePath": "src/membership/services/close-membership.ts"}}

@@ -81,7 +81,13 @@ function canonicalScopes(scopes: readonly CollectionScope[]): CollectionScope[] 
 }
 
 function canonicalRoute(spec: CollectionRouteSpec): unknown {
-  if (spec.kind === "child") return { kind: "child", scope: canonicalScope(spec.scope) };
+  if (spec.kind === "child") {
+    return {
+      kind: "child",
+      scope: canonicalScope(spec.scope),
+      ...(spec.includeIgnored ? { includeIgnored: true } : {}),
+    };
+  }
   return { kind: "remainder", childScopes: canonicalScopes(spec.childScopes) };
 }
 
