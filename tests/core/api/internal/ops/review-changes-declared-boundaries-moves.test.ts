@@ -12,11 +12,14 @@ import { dirname, join } from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { readManifestFiles } from "../../../../../src/core/adapters/filesystem/dependency-manifests.js";
 import {
   ReviewChangesOps,
   type ReviewChangesOpsDeps,
 } from "../../../../../src/core/api/internal/ops/review-changes-ops.js";
+import { extractReviewFile, isWalkedReviewFile } from "../../../../../src/core/api/internal/ops/review-edge-overlay.js";
 import type { BoundaryPolicy } from "../../../../../src/core/contracts/types/boundary-policy.js";
+import type { SymbolDefinition } from "../../../../../src/core/contracts/types/codegraph.js";
 import type { DiffDetectorFinding } from "../../../../../src/core/contracts/types/diff-detector-finding.js";
 import type { CollectionEntry } from "../../../../../src/core/contracts/types/registry.js";
 import {
@@ -24,10 +27,12 @@ import {
   DefaultSymbolIdComposer,
   LanguageFactory,
 } from "../../../../../src/core/domains/language/index.js";
+import { symbolDefinitionsOf } from "../../../../../src/core/domains/trajectory/codegraph/symbols/index.js";
 
 type SourceTree = Readonly<Record<string, string>>;
 
-const languageFactory = await LanguageFactory.preloaded({});
+// As the composition builds it: Go reads its module path through the manifest reader.
+const languageFactory = await LanguageFactory.preloaded({ manifestFilesReader: readManifestFiles });
 
 const DOMAIN_NEVER_USES_UI: BoundaryPolicy = {
   ruleSets: [
@@ -86,6 +91,14 @@ interface IndexedSide {
   edges: readonly (readonly [source: string, target: string])[];
 }
 
+const reviewEdgeExtraction = { languageFactory, collectSymbols, composer: new DefaultSymbolIdComposer() };
+
+/** The definitions the index holds of a file. */
+function definitionsIn(relPath: string, text: string): SymbolDefinition[] {
+  const walked = extractReviewFile(reviewEdgeExtraction, relPath, text, {});
+  return isWalkedReviewFile(walked) ? symbolDefinitionsOf(walked) : [];
+}
+
 function reviewOpsOver(
   repo: string,
   indexed: IndexedSide,
@@ -101,13 +114,13 @@ function reviewOpsOver(
     childName: "kid",
   } as unknown as CollectionEntry;
   const entries = [parent, child];
-  const relPaths = Object.keys(indexed.files).filter((relPath) => !relPath.endsWith(".json"));
+  const relPaths = Object.keys(indexed.files).filter((relPath) => !/\.(json|mod)$/.test(relPath));
   const graphDb = {
     close: async () => undefined,
     readTemporalCochangeGraph: async () => ({ meta: null, edges: [] }),
     readNonPublicMemberEdges: async () => [],
     readTypeNameRows: async () => [],
-    listAllSymbols: async () => [],
+    listAllSymbols: async () => relPaths.flatMap((relPath) => definitionsIn(relPath, indexed.files[relPath])),
     listFileContentHashes: async () => relPaths.map((relPath) => ({ relPath, contentHash: relPath })),
     readFileDependencyGraph: async () => ({
       files: relPaths.map((relPath) => ({
@@ -135,7 +148,7 @@ function reviewOpsOver(
       findByPath: () => null,
     },
     lexiconOps: { getNamingLexicon: vi.fn() },
-    reviewEdgeExtraction: { languageFactory, collectSymbols, composer: new DefaultSymbolIdComposer() },
+    reviewEdgeExtraction,
     windowMonths: 6,
     collectionRoute: (name) => (relPath) => childOwns(relPath) === (name === "code_kid"),
     readBoundaryPolicy: () => ({ state: "declared", policy }),
@@ -797,5 +810,89 @@ describe("ReviewChangesOps — an import rewritten to the barrel in front of its
     };
 
     expect(await reviewRewrittenImport(change)).toEqual(underEitherIndex([`${ORDER} -> src/ui/page.ts`]));
+  });
+});
+
+describe("ReviewChangesOps — a Go import, which names a package and not a file", () => {
+  const GO_MOD = { "go.mod": "module shop\n\ngo 1.22\n" };
+  const ORDER_GO = "src/domain/order.go";
+  const goFunction = (name: string) =>
+    `// ${name} draws the ${name} part of a page and answers its width.\nfunc ${name}() int {\n\twidth := len("${name}")\n\treturn width * 2\n}\n`;
+  const uiFile = (...names: string[]) => `package ui\n\n${names.map(goFunction).join("\n")}`;
+  const orderUsing = (...names: string[]) =>
+    `package domain\n\nimport "shop/src/ui"\n\nfunc Order() int {\n\treturn ${names.map((name) => `ui.${name}()`).join(" + ")}\n}\n`;
+  const ORDER_WITHOUT_UI = "package domain\n\nfunc Order() int {\n\treturn 1\n}\n";
+  const touched = (text: string) => `${text}\nconst Touched = 1\n`;
+
+  const reviewGoChange = async (
+    base: SourceTree,
+    tree: SourceTree,
+    targets: { base: readonly string[]; tree: readonly string[] },
+  ) =>
+    forbiddenEdgesUnderEitherIndex(
+      { ...GO_MOD, ...base },
+      { ...GO_MOD, ...tree },
+      {
+        base: targets.base.map((target) => [ORDER_GO, target] as const),
+        tree: targets.tree.map((target) => [ORDER_GO, target] as const),
+      },
+    );
+
+  it("reports an import the change adds, and is silent on one that was there", async () => {
+    const ui = { "src/ui/button.go": uiFile("Button") };
+    const importing = orderUsing("Button");
+
+    expect(
+      await reviewGoChange(
+        { ...ui, [ORDER_GO]: ORDER_WITHOUT_UI },
+        { ...ui, [ORDER_GO]: importing },
+        { base: [], tree: ["src/ui/button.go"] },
+      ),
+    ).toEqual(underEitherIndex([`${ORDER_GO} -> src/ui/button.go`]));
+    expect(
+      await reviewGoChange(
+        { ...ui, [ORDER_GO]: importing },
+        { ...ui, [ORDER_GO]: touched(importing) },
+        { base: ["src/ui/button.go"], tree: ["src/ui/button.go"] },
+      ),
+    ).toEqual(underEitherIndex([]));
+  });
+
+  it.each<[string, { baseUi: SourceTree; treeUi: SourceTree; base: string; tree: string }]>([
+    [
+      "the file that declares the name was renamed",
+      {
+        baseUi: { "src/ui/button.go": uiFile("Button") },
+        treeUi: { "src/ui/widget.go": uiFile("Button") },
+        base: orderUsing("Button"),
+        tree: touched(orderUsing("Button")),
+      },
+    ],
+    [
+      "the file that declares the names was split",
+      {
+        baseUi: { "src/ui/parts.go": uiFile("Button", "Panel") },
+        treeUi: { "src/ui/button.go": uiFile("Button"), "src/ui/panel.go": uiFile("Panel") },
+        base: orderUsing("Button", "Panel"),
+        tree: touched(orderUsing("Button", "Panel")),
+      },
+    ],
+    [
+      "the importer uses one more name of the package",
+      {
+        baseUi: { "src/ui/button.go": uiFile("Button") },
+        treeUi: { "src/ui/button.go": uiFile("Button"), "src/ui/panel.go": uiFile("Panel") },
+        base: orderUsing("Button"),
+        tree: orderUsing("Button", "Panel"),
+      },
+    ],
+  ])("is silent on an old import when %s", async (_name, { baseUi, treeUi, base, tree }) => {
+    expect(
+      await reviewGoChange(
+        { ...baseUi, [ORDER_GO]: base },
+        { ...treeUi, [ORDER_GO]: tree },
+        { base: Object.keys(baseUi), tree: Object.keys(treeUi) },
+      ),
+    ).toEqual(underEitherIndex([]));
   });
 });

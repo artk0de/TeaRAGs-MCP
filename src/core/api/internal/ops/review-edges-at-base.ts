@@ -114,10 +114,21 @@ export async function readEdgesAtMergeBase(
     new ReviewEdgeOverlay([resolveReviewFileEdges(deps, scope.workTree, extraction, side)]).edgesFrom(
       extraction.relPath,
     );
+  const treePathByBasePath = new Map([...renamedFrom].map(([treePath, basePath]) => [basePath, treePath]));
+  // An import that names a package reaches the files declaring what its file
+  // uses of it, so one more name used is a new edge of the import that was there.
+  const packageNamesUsedInTree = (walked: FileExtraction): FileExtraction["packageQualifiedNames"] => {
+    const atBase = walked.packageQualifiedNames;
+    if (atBase === undefined) return undefined;
+    const treePath = treePathByBasePath.get(walked.relPath) ?? walked.relPath;
+    const inTree = extractWorkingTreeFile(deps, scope.workTree, treePath, tree.context);
+    return isWalkedReviewFile(inTree) ? [...atBase, ...(inTree.packageQualifiedNames ?? [])] : atBase;
+  };
   const importsAtBase = new Map<string, BaseImportReading[]>();
   const importsWithoutTarget: { extraction: FileExtraction; callerImports: FileExtraction["imports"] }[] = [];
   for (const { walked } of sources) {
     const callerImports = walked.imports;
+    const packageQualifiedNames = packageNamesUsedInTree(walked);
     const readings: BaseImportReading[] = [];
     importsAtBase.set(walked.relPath, readings);
     for (const extraction of splitByImport(walked)) {
@@ -129,7 +140,9 @@ export async function readEdgesAtMergeBase(
         continue;
       }
       const treeTargets = new Set(
-        resolveImport(extraction, { ...tree.context, callerImports }).map((edge) => edge.targetRelPath),
+        resolveImport({ ...extraction, packageQualifiedNames }, { ...tree.context, callerImports }).map(
+          (edge) => edge.targetRelPath,
+        ),
       );
       readings.push(...edges.map((edge) => ({ edge, treeTargets })));
     }
