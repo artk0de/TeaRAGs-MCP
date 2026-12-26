@@ -154,9 +154,11 @@ It knows paths and edges, and nothing about languages.
 `get_architecture_report` gains the detector `declaredBoundaries`. Violations
 are grouped by layer pair: kind (`forbidden`, `isolation`, `typeOnlyBreach`),
 source and target layer, file edges with import text, the usual impact tier and
-maintenance cost. The summary carries layer and judged-edge counts, unassigned
-files, stale exceptions, permissions no edge uses, and cycles inside the
-declared permissions. The last three are informational and never violations.
+maintenance cost. The summary carries layer and judged-edge counts, files no
+rule set owns, stale exceptions, permissions no edge uses, and cycles inside the
+declared permissions. The last three name the yml they come from, and are
+informational and never violations. A run scoped to a path pattern also says how
+many forbidden edges the pattern left out.
 
 `plannedEdges` verdicts gain a `boundary` field: `allowed`, `allowedTypeOnly`
 (legal as `import type`, forbidden at runtime), `forbidden` with the rule that

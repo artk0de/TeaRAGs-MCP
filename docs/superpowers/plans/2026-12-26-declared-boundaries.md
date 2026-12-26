@@ -300,9 +300,16 @@ interface DeclaredBoundariesSummary {
   judgedEdgeCount: number;
   violationCount: number;
   exceptedEdges: readonly { edge: BoundaryEdge; reason: string }[];
-  staleExceptions: readonly BoundaryException[];
-  unusedPermissions: readonly { layer: string; permission: string }[];
-  permissionCycles: readonly (readonly string[])[];
+  staleExceptions: readonly (BoundaryException & { ruleSource: string })[];
+  unusedPermissions: readonly {
+    ruleSource: string;
+    layer: string;
+    permission: string;
+  }[];
+  permissionCycles: readonly {
+    ruleSource: string;
+    layers: readonly string[];
+  }[];
   unassigned: {
     fileCount: number;
     topDirectories: readonly { directory: string; fileCount: number }[];
@@ -312,6 +319,11 @@ interface DeclaredBoundariesSummary {
     modelOrigin: number;
   };
   languages: { judged: readonly string[]; notJudged: readonly string[] };
+  scope?: DeclaredBoundariesScope;
+}
+interface DeclaredBoundariesScope {
+  sourcePathPattern: string;
+  outOfScopeForbiddenEdgeCount: number; // forbidden file edges missing from violations
 }
 function detectDeclaredBoundaryViolations(
   graph: FileDependencyGraph,
