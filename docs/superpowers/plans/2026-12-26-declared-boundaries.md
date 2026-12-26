@@ -400,13 +400,19 @@ type BoundaryLinterDetection =
   | { state: "absent" }
   | { state: "supported"; configPath: string }
   | { state: "unsupported"; configPath: string; reason: string };
+interface BoundaryLinterFile {
+  relPath: string;
+  content: string;
+}
 interface BoundaryLinterRenderFacts {
   pathAliases: readonly { pattern: string; targets: readonly string[] }[];
+  // files users also edit, as on disk now; [] when the output is a separate file
+  configFiles: readonly BoundaryLinterFile[];
 }
 interface BoundaryLinterRendering {
-  files: readonly { relPath: string; content: string }[];
+  files: readonly BoundaryLinterFile[];
   inexpressible: readonly string[];
-  wiringHint: string; // the line the user adds to the linter config
+  wiringHint: string; // the change the user makes so the linter loads the files
 }
 interface BoundaryLinterImport {
   ruleSet: BoundaryRuleSet;
@@ -439,9 +445,12 @@ class BoundaryLinterRegistry {
 }
 ```
 
+`configFiles` exists because packwerk reads its rules only from `package.yml`,
+which users also edit, so a pure `render` needs its current content.
+
 `describeBoundaryLinterContract(name, { adapter, createProject })` runs the
 suite. `createProject(policy)` returns the root of a temporary project wired to
-the linter.
+the linter, with the means to write files into it and to delete it.
 
 - [ ] **Step 1: Write the shared suite** and run it against an in-memory adapter
       in `registry.test.ts`: `render` twice gives equal output; a rendered and
