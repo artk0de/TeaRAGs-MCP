@@ -29,9 +29,14 @@ import { join } from "node:path";
 
 import type { CollectionGraphHandle, GraphDbClientPool } from "../../../adapters/duckdb/pool.js";
 import type { RustcDriverPresenceProbe } from "../../../contracts/rustc-driver-status.js";
-import type { BoundaryPolicyLookup, BoundaryPolicyRead } from "../../../contracts/types/boundary-policy.js";
+import type {
+  BoundaryPolicyLookup,
+  BoundaryPolicyRead,
+  BoundaryRuleSet,
+} from "../../../contracts/types/boundary-policy.js";
 import type {
   CalleeEdge,
+  FileDependencyGraph,
   InheritanceEdge,
   PersistedSymbolLineRanges,
   RelPath,
@@ -49,6 +54,10 @@ import {
   resolveInheritedMemberDefiner,
   type InheritedMemberGraph,
 } from "../../../domains/trajectory/codegraph/inherited-member-definer.js";
+import {
+  countBoundaryPermissionUses,
+  type BoundaryPermissionUse,
+} from "../../../domains/trajectory/codegraph/symbols/index.js";
 import { resolvePhysicalCollection, splitMethodSymbol } from "../../../primitives/ids/index.js";
 import type {
   GetArchitecturePlannedEdgesResponse,
@@ -79,10 +88,11 @@ import {
 } from "../collection-resolver.js";
 import { markIndexGraphAnswer } from "../infra/working-tree-graph-marks.js";
 import { readWorkingTreeGraph } from "../infra/working-tree-graph-read.js";
-import type {
-  DeclaredTestDependencyLookup,
-  IndexedFileImportLookup,
-  TreeFileTextLookup,
+import {
+  readProductionArchitectureGraph,
+  type DeclaredTestDependencyLookup,
+  type IndexedFileImportLookup,
+  type TreeFileTextLookup,
 } from "../ops/architecture-facts.js";
 import { ArchitecturePlannedEdgeOps, withPlannedEdgeBoundaries } from "../ops/architecture-planned-edge-ops.js";
 import { ArchitectureReportOps, type ArchitectureReportJudgement } from "../ops/architecture-report-ops.js";
@@ -914,6 +924,48 @@ export class GraphFacade {
     // Tool view only (bd tea-rags-mcp-9ah49): every other reader keeps the flat report;
     // the held reportId (bd tea-rags-mcp-00309) rides into the view so `next` pages the same judgement.
     return presentArchitectureReport(report, architectureReportViewOf(req, report.reportId), report.workingTree);
+  }
+
+  /**
+   * How many file edges each permission of `ruleSet` lets through, over the
+   * graph the report judges; `undefined` without a codegraph. For the draft of
+   * `tea-rags boundaries import`, which no `boundaries.yml` declares yet.
+   */
+  async countBoundaryPermissionUses(
+    addr: GraphAddressing,
+    ruleSet: BoundaryRuleSet,
+  ): Promise<BoundaryPermissionUse[] | undefined> {
+    const graph = await this.readProductionGraph(addr);
+    return graph && countBoundaryPermissionUses(graph, ruleSet);
+  }
+
+  /**
+   * The languages of the files the report judges, sorted; `undefined` without a
+   * codegraph. The report's own lists leave out a language whose edges no layer
+   * owns, and one without edges.
+   */
+  async listProductionLanguages(addr: GraphAddressing): Promise<string[] | undefined> {
+    const graph = await this.readProductionGraph(addr);
+    return graph && [...new Set(graph.files.map(({ language }) => language))].sort();
+  }
+
+  private async readProductionGraph(addr: GraphAddressing): Promise<FileDependencyGraph | undefined> {
+    const { indexedFileImports, declaredTestDependencies, treeFileText } = addressedTestSupportLookups(this.deps, addr);
+    const { graph } = await this.withMarkedReadHandle<{ graph?: FileDependencyGraph }>(
+      addr,
+      async (handle) => ({
+        graph: (
+          await readProductionArchitectureGraph(
+            handle.graphDb,
+            indexedFileImports,
+            declaredTestDependencies,
+            treeFileText,
+          )
+        ).graph,
+      }),
+      {},
+    );
+    return graph;
   }
 
   /** The declaration of the tree at `root`; `undefined` when the root is unknown or no lookup is wired. */
