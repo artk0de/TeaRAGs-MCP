@@ -941,8 +941,8 @@ export class GraphFacade {
 
   /**
    * The languages of the files the report judges, sorted; `undefined` without a
-   * codegraph. The report's own lists leave out a language whose edges no layer
-   * owns, and one without edges.
+   * codegraph. The report's own lists leave out a language no layer owns a
+   * file of, and one whose edges no rule set judges.
    */
   async listProductionLanguages(addr: GraphAddressing): Promise<string[] | undefined> {
     const graph = await this.readProductionGraph(addr);
