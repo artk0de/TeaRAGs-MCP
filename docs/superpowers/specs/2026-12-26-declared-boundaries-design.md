@@ -217,11 +217,12 @@ policy as `stale`, and each inexpressible rule is named rather than dropped.
 - **Aliases:** `tsconfig` `paths` are read at render time and embedded. This
   repository has none, so a fixture project covers them. An alias form that
   cannot be mapped is listed as inexpressible.
-- **`import`:** asks the project's own ESLint for the resolved config of one
-  file per directory and reads `no-restricted-imports` in both core and
-  typescript-eslint form. It writes `.tea-rags/boundaries.draft.yml` and never
-  touches `boundaries.yml`. A denylist cannot prove a permission was meant, so
-  each permission is commented as `used by N edges` or `not forbidden, unused`.
+- **`import`:** asks the project's own ESLint for the resolved config of every
+  file, as `verify` does for every file a layer owns, and reads
+  `no-restricted-imports` in both core and typescript-eslint form. It writes
+  `.tea-rags/boundaries.draft.yml` and never touches `boundaries.yml`. A
+  denylist cannot prove a permission was meant, so each permission is commented
+  as `used by N edges` or `not forbidden, unused`.
 - **Unsupported:** legacy `.eslintrc`. `detect` reports it with the reason.
 
 ## CLI and automation

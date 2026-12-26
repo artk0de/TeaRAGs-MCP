@@ -10,7 +10,13 @@
 import type { BoundaryLinterImport } from "../../../contracts/types/boundary-linter.js";
 import { detectEslintConfig } from "./detect.js";
 import { directoryOf, draftLayers, isUnder } from "./layer-draft.js";
-import { listScriptFiles, loadProjectEslint, type ProjectEslint, type ResolvedEslintConfig } from "./project-eslint.js";
+import {
+  isScriptFile,
+  listProjectFiles,
+  loadProjectEslint,
+  type ProjectEslint,
+  type ResolvedEslintConfig,
+} from "./project-eslint.js";
 import {
   IMPORT_VERDICT,
   readRestrictedImports,
@@ -60,9 +66,13 @@ class UntranslatedRestrictions {
 
 export async function importEslintRestrictions(root: string): Promise<BoundaryLinterImport> {
   const eslint = await loadProjectEslint(root);
-  const relPaths = listScriptFiles(eslint.root);
-  const { zones, zoneOf } = await readZones(eslint, relPaths);
+  const { relPaths, zones, zoneOf, otherZones } = await readZones(eslint, listProjectFiles(eslint.root));
   const untranslated = new UntranslatedRestrictions();
+  for (const zone of otherZones) {
+    for (const { text } of [...zone.imports.restrictions, ...zone.imports.untranslated]) {
+      untranslated.add(zone, text, "TeaRAGs draws layers from script files");
+    }
+  }
   for (const zone of zones) {
     for (const { text, reason } of zone.imports.untranslated) untranslated.add(zone, text, reason);
   }
@@ -100,20 +110,32 @@ export async function importEslintRestrictions(root: string): Promise<BoundaryLi
   };
 }
 
+/** What the project's ESLint does with the project's files. */
+interface ProjectImportZones {
+  /** The script files ESLint does not ignore: what an import can name and a layer can hold. */
+  relPaths: readonly string[];
+  zones: readonly RestrictedZone[];
+  zoneOf: ReadonlyMap<string, RestrictedZone>;
+  /** Restricted files of other kinds, which no layer is drawn from. */
+  otherZones: readonly RestrictedZone[];
+}
+
 /** Every file is asked for, not a sample: a config entry may single out one file or one suffix. */
-async function readZones(
-  eslint: ProjectEslint,
-  relPaths: readonly string[],
-): Promise<{ zones: RestrictedZone[]; zoneOf: ReadonlyMap<string, RestrictedZone> }> {
+async function readZones(eslint: ProjectEslint, projectFiles: readonly string[]): Promise<ProjectImportZones> {
   const createIgnore = eslint.requireOwnDependency("ignore") as IgnoreFactory;
   const importsByKey = new Map<string, RestrictedImports>();
   // ESLint returns one object for all files that the same entries match.
   const importsByConfig = new Map<ResolvedEslintConfig, RestrictedImports>();
+  const relPaths: string[] = [];
   const zoneByImports = new Map<RestrictedImports, RestrictedZone>();
   const zoneOf = new Map<string, RestrictedZone>();
+  const otherZoneByImports = new Map<RestrictedImports, RestrictedZone>();
 
-  for (const relPath of relPaths) {
+  for (const relPath of projectFiles) {
+    const isScript = isScriptFile(relPath);
     const config = await eslint.resolveConfig(relPath);
+    // A script file that no entry matches is still the project's; an ignored one, build output, is not.
+    if (isScript && (config !== undefined || (await eslint.isUnmatched(relPath)))) relPaths.push(relPath);
     if (config === undefined) continue;
     let imports = importsByConfig.get(config);
     if (imports === undefined) {
@@ -123,19 +145,27 @@ async function readZones(
       importsByConfig.set(config, imports);
     }
     if (imports.restrictions.length === 0 && imports.untranslated.length === 0) continue;
-    const directory = directoryOf(relPath);
-    const zone = zoneByImports.get(imports) ?? {
-      id: zoneByImports.size,
-      home: directory,
-      directories: new Set<string>(),
-      imports,
-    };
-    zone.home = commonDirectory(zone.home, directory);
-    zone.directories.add(directory);
-    zoneByImports.set(imports, zone);
-    zoneOf.set(relPath, zone);
+    const zone = addToZone(isScript ? zoneByImports : otherZoneByImports, imports, directoryOf(relPath));
+    if (isScript) zoneOf.set(relPath, zone);
   }
-  return { zones: [...zoneByImports.values()], zoneOf };
+  return { relPaths, zones: [...zoneByImports.values()], zoneOf, otherZones: [...otherZoneByImports.values()] };
+}
+
+function addToZone(
+  zoneByImports: Map<RestrictedImports, RestrictedZone>,
+  imports: RestrictedImports,
+  directory: string,
+): RestrictedZone {
+  const zone = zoneByImports.get(imports) ?? {
+    id: zoneByImports.size,
+    home: directory,
+    directories: new Set<string>(),
+    imports,
+  };
+  zone.home = commonDirectory(zone.home, directory);
+  zone.directories.add(directory);
+  zoneByImports.set(imports, zone);
+  return zone;
 }
 
 type PairJudge = (zone: RestrictedZone, specifiers: TargetSpecifiers) => ImportVerdict;
@@ -173,7 +203,9 @@ function findDraftRoots(
     const seen = new Set<string>();
     const reachByRestriction = new Map<ImportRestriction, string>();
     const matchedPatterns = new Set<object>();
-    const targets = relPaths.map((relPath) => ({
+    const scanned = zone.imports.restrictions.filter(({ canMatchRelative }) => canMatchRelative);
+    // Scanning every pair of files is for nothing when no restriction can match one.
+    const targets = (scanned.length === 0 ? [] : relPaths).map((relPath) => ({
       relPath,
       isAmongRestricted: isAmongRestricted(zone, relPath),
       reach: commonDirectory(zone.home, directoryOf(relPath)),
@@ -187,7 +219,7 @@ function findDraftRoots(
         const specifiers = specifiersBetween(directory, relPath);
         if (seen.has(specifiers.written)) continue;
         seen.add(specifiers.written);
-        for (const restriction of zone.imports.restrictions) {
+        for (const restriction of scanned) {
           const { text, patterns } = restriction;
           const isSpellingBound =
             restriction.matches(specifiers.written) !== restriction.matches(specifiers.extensionless);
@@ -257,6 +289,7 @@ function reportFarTargets(
   untranslated: UntranslatedRestrictions,
 ): void {
   for (const zone of zones) {
+    if (!zone.imports.restrictions.some(({ canMatchRelative }) => canMatchRelative)) continue;
     const placesByText = new Map<string, Set<string>>();
     for (const directory of zone.directories) {
       for (const relPath of farRelPaths) {

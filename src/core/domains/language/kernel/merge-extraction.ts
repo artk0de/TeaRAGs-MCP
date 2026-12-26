@@ -170,6 +170,8 @@ const FILE_EXTRACTION_MERGE_RULEBOOK: ExtractionMergeRulebook<FileExtraction> = 
   compactDeclaredClasses: (base, pass) => [...new Set([...(base ?? []), ...pass])],
   unresolvedMixinClasses: (base, pass) => [...new Set([...(base ?? []), ...pass])],
   instantiatedTypes: (base, pass) => [...new Set([...(base ?? []), ...pass])],
+  // A sorted set, whichever side a name came from (bd tea-rags-mcp-anc5i).
+  packageQualifiedNames: (base, pass) => [...new Set([...(base ?? []), ...pass])].sort(),
   // Structured sites dedupe by VALUE (name, anchor, nesting), first kept.
   rubyInstantiationSites: (base, pass) => dedupeInstantiationSites([...(base ?? []), ...pass]),
   // Records: union of keys, base's value kept on a conflict.

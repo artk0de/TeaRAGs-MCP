@@ -25,6 +25,8 @@ export interface ImportRestriction {
   /** The patterns that forbid; a `group`'s negations act only through `matches`. */
   patterns: readonly RestrictedImportPattern[];
   matches: (specifier: string) => boolean;
+  /** False for an exact package name, which no import of one file by another spells. */
+  canMatchRelative: boolean;
 }
 
 interface JudgedRestriction extends ImportRestriction {
@@ -147,7 +149,8 @@ function toRestriction(ruleId: string, entry: RestrictionOptions, createIgnore: 
     const matches = (specifier: string): boolean => specifier === name;
     const isPlainName = Object.keys(stated).length === 1;
     const text = `${ruleId} paths ${JSON.stringify(isPlainName ? name : stated)}`;
-    return { ...base, text, matches, patterns: [{ text: JSON.stringify(name), matches }] };
+    const canMatchRelative = name.startsWith(".");
+    return { ...base, text, matches, canMatchRelative, patterns: [{ text: JSON.stringify(name), matches }] };
   }
   const text = `${ruleId} patterns ${JSON.stringify(stated)}`;
   if (group !== undefined) {
@@ -155,11 +158,12 @@ function toRestriction(ruleId: string, entry: RestrictionOptions, createIgnore: 
     return {
       ...base,
       text,
+      canMatchRelative: true,
       matches: compileGroup(group),
       patterns: forbidding.map((pattern) => ({ text: JSON.stringify(pattern), matches: compileGroup([pattern]) })),
     };
   }
   const expression = new RegExp(regex ?? "", caseSensitive ? "u" : "iu");
   const matches = (specifier: string): boolean => expression.test(specifier);
-  return { ...base, text, matches, patterns: [{ text: JSON.stringify(regex), matches }] };
+  return { ...base, text, matches, canMatchRelative: true, patterns: [{ text: JSON.stringify(regex), matches }] };
 }

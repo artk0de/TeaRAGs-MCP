@@ -128,6 +128,7 @@ function unavailableSymbolTable(reason: string): GlobalSymbolTable {
     hydrate: refuse,
     shortNameDefCounts: refuse,
     listFiles: refuse,
+    hasDefinitionsIn: refuse,
   });
 }
 
@@ -343,7 +344,10 @@ interface ReviewFileEdgeEnvironment {
  * review can supply: the file's own imports and top-level scope, its
  * association types, the tree's declared dependencies, the review's table and
  * the working tree's root. The run-global pass-1 maps are not available to a
- * review; file-edge targets do not depend on them.
+ * review. File edges read one of them, a file's build constraint, to choose
+ * between twins of one declaration and to pick the file that stands for a
+ * package. Without it either choice may name another file than the index did,
+ * but the same one on both sides of the diff.
  */
 function reviewFileEdgeContext(
   extraction: FileExtraction,

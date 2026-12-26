@@ -28,8 +28,7 @@ import { join } from "node:path";
 import picomatch from "picomatch";
 
 import { QdrantManager } from "../../../src/core/adapters/qdrant/client.js";
-import { collectionHoldsCodegraphData, CollectionRegistry } from "../../../src/core/api/index.js";
-import { resolveQdrantUrl } from "../../../src/core/api/public/index.js";
+import { collectionHoldsCodegraphData, CollectionRegistry, resolveQdrantUrl } from "../../../src/core/api/index.js";
 import { MarkdownChunker } from "../../../src/core/domains/ingest/pipeline/chunker/markdown-chunker.js";
 import { stripBreadcrumb } from "./doc-edges-core.js";
 

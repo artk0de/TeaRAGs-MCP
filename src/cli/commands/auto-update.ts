@@ -19,6 +19,7 @@ import type { CommandModule } from "yargs";
 
 import { autoUpdateLogPath } from "../../bootstrap/auto-update/updater-log.js";
 import {
+  detectDefaultBranch,
   IndexFreshnessCheck as FreshnessCheckImpl,
   ProjectConfigDir,
   registryEnvGroupMembers,
@@ -27,7 +28,7 @@ import {
   type CollectionRegistry,
   type IndexFreshnessCheck,
 } from "../../core/api/index.js";
-import { detectDefaultBranch, type CollectionEntry, type ProjectConfigEnv } from "../../core/api/public/index.js";
+import type { CollectionEntry, ProjectConfigEnv } from "../../core/api/public/index.js";
 import { runUpdater } from "../auto-update/run-updater.js";
 
 export type AutoUpdateCliAction = "enable" | "disable" | "status" | "run";

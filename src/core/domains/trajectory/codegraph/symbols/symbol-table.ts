@@ -140,6 +140,10 @@ export class InMemoryGlobalSymbolTable implements GlobalSymbolTable {
     return this.byFile.keys();
   }
 
+  hasDefinitionsIn(relPath: RelPath): boolean {
+    return (this.byFile.get(relPath)?.length ?? 0) > 0;
+  }
+
   hasFilesUnder(dirRelPath: string): boolean {
     const normalized = dirRelPath.endsWith("/") ? dirRelPath.slice(0, -1) : dirRelPath;
     if (normalized === "") return this.byFile.size > 0;

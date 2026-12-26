@@ -7,8 +7,8 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import type { CollectionRegistry } from "../../core/api/index.js";
-import { chunkPointsFilter, QdrantManager, type CollectionEntry } from "../../core/api/public/index.js";
+import { chunkPointsFilter, QdrantManager, type CollectionRegistry } from "../../core/api/index.js";
+import type { CollectionEntry } from "../../core/api/public/index.js";
 import { createColorizer } from "../infra/color.js";
 
 export function resolveDataDir(): string {
@@ -157,7 +157,7 @@ export async function safeCount(client: Pick<QdrantManager, "countPoints">, coll
  */
 export async function defaultQdrant(): Promise<QdrantManager> {
   const { parseAppConfig } = await import("../../bootstrap/config/index.js");
-  const { resolveQdrantUrl } = await import("../../core/api/public/index.js");
+  const { resolveQdrantUrl } = await import("../../core/api/index.js");
   const config = parseAppConfig();
   const resolution = await resolveQdrantUrl(config.qdrantUrl, config.paths.appData);
   return new QdrantManager(resolution.url, config.qdrantApiKey);

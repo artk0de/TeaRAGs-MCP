@@ -6,10 +6,9 @@
  * matrices, inherited index config) must key by this, not by the working tree.
  *
  * Resolved from the filesystem rather than `git rev-parse --git-common-dir`,
- * deliberately: this sits on the cache-lookup path, git process spawns are the
- * scarce resource there (machine-wide endpoint scanning throttles them), and a
- * module that shells out drags `node:child_process` into every consumer of the
- * public API barrel. The layout read here is git's own:
+ * deliberately: this sits on the cache-lookup path, and git process spawns are
+ * the scarce resource there (machine-wide endpoint scanning throttles them).
+ * The layout read here is git's own:
  *
  *   plain checkout   <tree>/.git                 is a directory → that IS it
  *   linked worktree  <tree>/.git                 is a file: "gitdir: <admin>"

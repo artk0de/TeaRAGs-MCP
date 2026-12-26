@@ -7,7 +7,7 @@ const download = vi.hoisted(() => vi.fn());
 const installToolchain = vi.hoisted(() => vi.fn());
 const status = vi.hoisted(() => vi.fn());
 
-vi.mock("../../../src/core/api/public/index.js", async (importOriginal) => {
+vi.mock("../../../src/core/api/index.js", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
