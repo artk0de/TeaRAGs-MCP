@@ -1,6 +1,7 @@
 import type { BoundaryRuleSet } from "../../../../../contracts/types/boundary-policy.js";
 import type { FileDependencyGraph } from "../../../../../contracts/types/codegraph.js";
 import { compileBoundaryPolicy } from "../../../../../primitives/boundaries/index.js";
+import { hasImportEvidence } from "./declared-boundaries.js";
 
 /** How many file edges one permission of a rule set lets through. */
 export interface BoundaryPermissionUse {
@@ -21,8 +22,9 @@ export function countBoundaryPermissionUses(
 ): BoundaryPermissionUse[] {
   const { layerOf } = compileBoundaryPolicy({ ruleSets: [{ source, layers, exceptions: [] }] });
   const edgeCounts = new Map<string, { all: number; typeOnly: number }>();
-  for (const { sourceRelPath, targetRelPath, importText, origin, typeOnly } of graph.edges) {
-    if (origin === "model" || !importText) continue;
+  for (const fileEdge of graph.edges) {
+    if (!hasImportEvidence(fileEdge)) continue;
+    const { sourceRelPath, targetRelPath, typeOnly } = fileEdge;
     const sourceLayer = layerOf(sourceRelPath);
     const targetLayer = layerOf(targetRelPath);
     if (sourceLayer === undefined || targetLayer === undefined) continue;

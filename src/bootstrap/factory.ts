@@ -43,6 +43,7 @@ import {
   VcsAdapterFactory,
 } from "../core/adapters/vcs/index.js";
 import {
+  BoundaryLinterOps,
   buildFileChunkPoints,
   buildPipelineConfig,
   ChunkerPool,
@@ -2696,6 +2697,9 @@ function createExploreSection(deps: {
           readRecipes: async (collectionName) => readPayloadRecipes(infra.qdrant, collectionName),
           // The reviewed tree's own boundaries.yml, the same read the report judges by (bd tea-rags-mcp-r8hme.55).
           readBoundaryPolicy,
+          // ...and the generated linter files that no longer match it: a byte comparison that never runs the linter.
+          staleGeneratedFiles: async (root, policy) =>
+            (await new BoundaryLinterOps().staleGeneratedFiles(root, policy)).flatMap(({ relPaths }) => relPaths),
         })
       : undefined;
   const reviewFacade = reviewChangesOps
