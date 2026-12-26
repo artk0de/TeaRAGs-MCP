@@ -3,9 +3,11 @@
  * turned into text: compilation or coverage instrumentation would otherwise
  * reach the output. It judges as `compileBoundaryPolicy` does and tries source
  * files as the TypeScript import mapper does; the parity test holds the first,
- * `generated-rule.test.ts` the second. Resolution differs from TeaRAGs in two
- * known ways: a specifier with no file on disk is not reported here, and for
- * JavaScript importers this rule also follows aliases and maps `.js` to `.ts`.
+ * `generated-rule.test.ts` the second. It differs from TeaRAGs in three known
+ * ways: a specifier with no file on disk is not reported here; for JavaScript
+ * importers this rule also follows aliases and maps `.js` to `.ts`; and it
+ * judges `import a = require("…")`, which TeaRAGs' graph does not record
+ * (bd tea-rags-mcp-dkw5t).
  */
 
 export const ESLINT_BOUNDARY_RULE_IMPORTS = `import { realpathSync, statSync } from "node:fs";
@@ -198,6 +200,8 @@ const boundariesRule = {
       ExportNamedDeclaration: (node) => check(node.source, node.exportKind === "type"),
       ExportAllDeclaration: (node) => check(node.source, node.exportKind === "type"),
       ImportExpression: (node) => check(node.source, false),
+      // "import A = B.C" names a namespace and has no "expression": nothing is loaded.
+      TSImportEqualsDeclaration: (node) => check(node.moduleReference.expression, node.importKind === "type"),
       CallExpression(node) {
         if (node.callee.type === "Identifier" && node.callee.name === "require") check(node.arguments[0], false);
       },
