@@ -43,6 +43,12 @@ export interface ReviewEdgesAtBase {
   edgesAtBase: ReviewEdgeOverlay;
   /** By source, the imports it already had, where the edge alone does not say what they reach now. */
   importsAtBase: ReadonlyMap<string, readonly BaseImportReading[]>;
+  /**
+   * By file the change created, the base paths of the moved files it imports or
+   * re-exports: it is the barrel or package file put in front of them. Git's
+   * rename map ties a file to its old path, so a deleted file is never here.
+   */
+  movedFilesBehind: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
 /** One import of the base text, read on both sides of the change. */
@@ -133,11 +139,14 @@ export async function readEdgesAtMergeBase(
   // breach is as old as the import. Only these imports see the created files:
   // one that had a target is judged by that target.
   const createdFiles = new Set([...changedPaths].filter((path) => !changedAtBase.has(path) && tree.fileExists(path)));
+  const walkedCreated =
+    importsWithoutTarget.length === 0 && renamedFrom.size === 0
+      ? []
+      : [...createdFiles]
+          .filter(isCodegraphPath)
+          .map((relPath) => extractWorkingTreeFile(deps, scope.workTree, relPath, tree.context))
+          .filter(isWalkedReviewFile);
   if (createdFiles.size > 0 && importsWithoutTarget.length > 0) {
-    const walkedCreated = [...createdFiles]
-      .filter(isCodegraphPath)
-      .map((relPath) => extractWorkingTreeFile(deps, scope.workTree, relPath, tree.context))
-      .filter(isWalkedReviewFile);
     const contextWithCreated = contextOver(
       (relPath) => createdFiles.has(relPath) || fileExistsAtBase(relPath),
       [...walkedAtBase, ...walkedCreated],
@@ -149,7 +158,16 @@ export async function readEdgesAtMergeBase(
         ?.push(...edges.map((edge) => ({ edge, treeTargets: new Set([edge.targetRelPath]) })));
     }
   }
-  return { edgesAtBase: new ReviewEdgeOverlay(sources.map(({ read }) => read)), importsAtBase };
+  const movedFilesBehind = new Map(
+    walkedCreated.map((created) => {
+      const { edges } = resolveReviewFileEdges(deps, scope.workTree, created, tree.context);
+      const movedFrom = edges
+        .filter((edge) => !edge.withoutImportText)
+        .flatMap((edge) => renamedFrom.get(edge.targetRelPath) ?? []);
+      return [created.relPath, new Set(movedFrom)] as const;
+    }),
+  );
+  return { edgesAtBase: new ReviewEdgeOverlay(sources.map(({ read }) => read)), importsAtBase, movedFilesBehind };
 }
 
 /** The extraction once per reference its file edges come from, each holding that one alone. */

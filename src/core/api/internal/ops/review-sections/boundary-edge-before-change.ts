@@ -8,7 +8,7 @@
 import type { BoundaryEdge } from "../../../../contracts/types/boundary-policy.js";
 import type { ReviewFileEdge } from "../../../../contracts/types/codegraph-storage.js";
 import type { FileDependencyEdge } from "../../../../contracts/types/codegraph.js";
-import { hasImportEvidence } from "../../../../domains/trajectory/codegraph/symbols/index.js";
+import { hasImportEvidence, type ReviewEdgeOverlay } from "../../../../domains/trajectory/codegraph/symbols/index.js";
 import type { DiffDetectorBoundaryReading } from "../diff-detector-run.js";
 import type { ReviewEdgesAtBase } from "../review-edges-at-base.js";
 
@@ -44,6 +44,41 @@ export function boundaryEdgesBeforeChange({
     }
     const indexed = indexedEdges.find(isSamePair);
     return indexed !== undefined && hasImportEvidence(indexed) ? [toBoundaryEdge(indexed)] : [];
+  };
+}
+
+/**
+ * The old edges a new one may be the rewrite of: the change moved the file they
+ * reached, put the new edge's target in front of it, and the importer reaches
+ * the moved file no other way. Content ties the two, so an import that merely
+ * went from one file of a layer to another is not among them.
+ */
+export function boundaryEdgesRewrittenAs({
+  edgesAtBase,
+  importsAtBase,
+  movedFilesBehind,
+  renamedFrom,
+  overlay,
+}: Pick<EdgesBeforeChange, "renamedFrom"> &
+  Partial<ReviewEdgesAtBase> & {
+    /** The reviewed tree's edges. */
+    overlay: ReviewEdgeOverlay;
+  }): DiffDetectorBoundaryReading["edgesRewrittenAs"] {
+  return (edge) => {
+    const movedFiles = movedFilesBehind?.get(edge.target);
+    if (edgesAtBase === undefined || movedFiles === undefined) return [];
+    const source = renamedFrom?.get(edge.source) ?? edge.source;
+    const treeTargets = overlay.edgesFrom(edge.source).map(({ targetRelPath }) => targetRelPath);
+    const isStillImported = (oldTarget: string): boolean =>
+      treeTargets.some((target) => renamedFrom?.get(target) === oldTarget) ||
+      (importsAtBase?.get(source) ?? []).some(
+        (read) => read.edge.targetRelPath === oldTarget && treeTargets.some((target) => read.treeTargets.has(target)),
+      );
+    return edgesAtBase
+      .edgesFrom(source)
+      .filter((old) => !old.withoutImportText && movedFiles.has(old.targetRelPath))
+      .filter((old) => !isStillImported(old.targetRelPath))
+      .map(toBoundaryEdge);
   };
 }
 

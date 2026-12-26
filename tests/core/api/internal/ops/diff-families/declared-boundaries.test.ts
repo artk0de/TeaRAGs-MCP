@@ -66,6 +66,7 @@ function runWith(
             read: { state: "declared", policy: POLICY },
             staleGeneratedFiles: [],
             edgesBeforeChange: () => [],
+            edgesRewrittenAs: () => [],
             isNonProduction: () => false,
             ...reading,
           },

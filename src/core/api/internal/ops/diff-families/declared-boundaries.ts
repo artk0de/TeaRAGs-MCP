@@ -6,10 +6,10 @@ import { detectorStatus, withRenderedSubject } from "./shared.js";
 
 type ForbiddenBoundaryVerdict = Extract<BoundaryEdgeVerdict, { kind: "forbidden" }>;
 type JudgeBoundaryEdge = (edge: BoundaryEdge) => BoundaryEdgeVerdict;
-/** The breach an edge has now and did not have before the change, if any. */
+/** The breach an edge has now and none of the given old edges had, if any. */
 type IntroducedBreachReader = (
   now: BoundaryEdge,
-  readBefore: () => readonly BoundaryEdge[],
+  before: readonly BoundaryEdge[],
 ) => ForbiddenBoundaryVerdict | undefined;
 
 /**
@@ -19,8 +19,9 @@ type IntroducedBreachReader = (
  * Both sides of the change are judged by the policy of the tree under review,
  * each edge at the paths and with the import kind it had there. An edge is a
  * finding when the policy forbids it now and did not forbid the same layer pair
- * to it, or to an import it already had, before. That covers an added edge, an `import type` turned runtime, and
- * a file moved into a layer where its old edge is forbidden. When the diff
+ * to it, to an import it already had, or to the import it is a rewrite of,
+ * before. That covers an added edge, an `import type` turned runtime, and a file
+ * moved into a layer where its old edge is forbidden. When the diff
  * edits the yml itself, an edge that existed before and is only now forbidden
  * is therefore not a finding of the diff (the whole-repo report lists it); what
  * such a diff leaves undone is the generated linter file, reported as stale.
@@ -71,16 +72,37 @@ function judgeIntroducedBreaches(
   { overlay, overlayEdges }: Pick<DiffFamilyDetectorContext, "overlay" | "overlayEdges">,
   {
     edgesBeforeChange,
+    edgesRewrittenAs,
     isNonProduction,
-  }: Pick<NonNullable<DiffFamilyDetectorContext["boundaries"]>, "edgesBeforeChange" | "isNonProduction">,
+  }: Pick<
+    NonNullable<DiffFamilyDetectorContext["boundaries"]>,
+    "edgesBeforeChange" | "edgesRewrittenAs" | "isNonProduction"
+  >,
   readIntroducedBreach: IntroducedBreachReader,
 ): DiffDetectorFinding[] {
+  // The old edges a rewrite already used up: one lost breach excuses one new one.
+  const accountedFor = new Set<string>();
+  const breachOfNewEdge = (edge: OverlayEdge, now: BoundaryEdge): ForbiddenBoundaryVerdict | undefined => {
+    let breach = readIntroducedBreach(now, []);
+    for (const old of edgesRewrittenAs(edge)) {
+      const oldEdgeKey = `${old.source} -> ${old.target}`;
+      if (accountedFor.has(oldEdgeKey)) continue;
+      breach = readIntroducedBreach(now, [old]);
+      if (breach !== undefined) continue;
+      accountedFor.add(oldEdgeKey);
+      return undefined;
+    }
+    return breach;
+  };
   return overlayEdges.flatMap((edge) => {
     if (isNonProduction(edge.source) || isNonProduction(edge.target)) return [];
     const read = overlay.edgesFrom(edge.source).find(({ targetRelPath }) => targetRelPath === edge.target);
     if (read === undefined || read.withoutImportText) return [];
     // The reader knows every edge's kind, so an absent flag means a runtime reference, not "unknown".
-    const breach = readIntroducedBreach({ ...edge, typeOnly: read.typeOnly === true }, () => edgesBeforeChange(edge));
+    const now: BoundaryEdge = { ...edge, typeOnly: read.typeOnly === true };
+    if (readIntroducedBreach(now, []) === undefined) return [];
+    const before = edgesBeforeChange(edge);
+    const breach = before.length > 0 ? readIntroducedBreach(now, before) : breachOfNewEdge(edge, now);
     return breach === undefined ? [] : [forbiddenEdgeFinding(edge, breach)];
   });
 }
@@ -93,10 +115,9 @@ function judgeIntroducedBreaches(
 function introducedBreachReader(policy: BoundaryPolicy): IntroducedBreachReader {
   const { judge: judgeAsReport } = compileBoundaryPolicy(policy);
   const judgesByRuleSet = policy.ruleSets.map((ruleSet) => compileBoundaryPolicy({ ruleSets: [ruleSet] }).judge);
-  return (now, readBefore) => {
+  return (now, before) => {
     const reported = breachOf(judgeAsReport, now);
     if (reported === undefined) return undefined;
-    const before = readBefore();
     const introduced = judgesByRuleSet.flatMap((judge) => {
       const breach = breachOf(judge, now);
       if (breach === undefined) return [];

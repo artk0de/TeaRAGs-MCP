@@ -243,6 +243,12 @@ export interface DiffDetectorBoundaryReading {
    * there and now reaches this target. Empty when the change added the import.
    */
   edgesBeforeChange: (edge: OverlayEdge) => readonly BoundaryEdge[];
+  /**
+   * For an edge that was not there before, the lost edges it may be the rewrite
+   * of, at the paths of that time: its target is a created file in front of the
+   * moved one they reached. Each old edge accounts for one new edge at most.
+   */
+  edgesRewrittenAs: (edge: OverlayEdge) => readonly BoundaryEdge[];
   /** Files the whole-repo report's graph leaves out (tooling, tests, test support), which it never judges. */
   isNonProduction: (relPath: string) => boolean;
 }

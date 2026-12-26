@@ -126,7 +126,7 @@ import {
   separateTouchedActiveViolations,
   stampDiffFindingImpactTiers,
 } from "./architecture-violation-impact-tiers.js";
-import { boundaryEdgesBeforeChange } from "./boundary-edge-before-change.js";
+import { boundaryEdgesBeforeChange, boundaryEdgesRewrittenAs } from "./boundary-edge-before-change.js";
 import type {
   ReviewChangeEdges,
   ReviewSectionBuildContext,
@@ -845,6 +845,7 @@ export const architectureSectionProvider: ReviewSectionProvider = {
       declaredBoundaries?.read.state === "declared" ? await changeEdges.readEdgesAtBase?.() : undefined;
     // The index stands for the merge-base only when it was built there.
     const indexAtMergeBase = context.indexLag === undefined || context.indexLag.indexedCommit === scope.mergeBase;
+    const renamedFrom = scope.wholeChangeRenamedFrom ?? scope.renamedFrom;
     const run = new DiffDetectorRun({
       graph,
       ...(baseEdges !== undefined ? { baseEdges } : {}),
@@ -866,8 +867,9 @@ export const architectureSectionProvider: ReviewSectionProvider = {
               edgesBeforeChange: boundaryEdgesBeforeChange({
                 ...changeAtBase,
                 indexedEdges: production.graph.edges,
-                renamedFrom: scope.wholeChangeRenamedFrom ?? scope.renamedFrom,
+                renamedFrom,
               }),
+              edgesRewrittenAs: boundaryEdgesRewrittenAs({ ...changeAtBase, renamedFrom, overlay }),
               isNonProduction: (relPath: string) => production.nonProduction.ignores(relPath),
             },
           }),

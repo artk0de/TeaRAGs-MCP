@@ -164,10 +164,10 @@ async function forbiddenEdgesUnderEitherIndex(
   base: SourceTree,
   tree: SourceTree,
   edges: { base: IndexedSide["edges"]; tree: IndexedSide["edges"] },
+  policy: BoundaryPolicy = DOMAIN_USES_DATA,
 ): Promise<{ indexOfBase: string[]; indexOfTree: string[] }> {
   const repo = changedRepo(base, tree);
-  const over = async (indexed: IndexedSide) =>
-    forbiddenEdgesOf(reviewOpsOver(repo, indexed, undefined, DOMAIN_USES_DATA), repo);
+  const over = async (indexed: IndexedSide) => forbiddenEdgesOf(reviewOpsOver(repo, indexed, undefined, policy), repo);
   return {
     indexOfBase: await over({ files: base, edges: edges.base }),
     indexOfTree: await over({ files: tree, edges: edges.tree }),
@@ -612,5 +612,190 @@ describe("ReviewChangesOps — an old import that found nothing before the chang
       indexOfBase: [],
       indexOfTree: [],
     });
+  });
+});
+
+/** Domain may use data alone; a barrel in ui may stand in front of any other layer. */
+const DOMAIN_USES_DATA_ONLY: BoundaryPolicy = {
+  ruleSets: DOMAIN_NEVER_USES_UI.ruleSets.map((ruleSet) => ({
+    ...ruleSet,
+    layers: [
+      { name: "ui", paths: ["src/ui/**"], mayDependOn: [{ layer: "domain" }, { layer: "data" }, { layer: "infra" }] },
+      { name: "infra", paths: ["src/infra/**"], mayDependOn: [] },
+      { name: "data", paths: ["src/data/**"], mayDependOn: [] },
+      { name: "domain", paths: ["src/domain/**"], mayDependOn: [{ layer: "data" }] },
+    ],
+  })),
+};
+
+interface RewrittenImport {
+  base: SourceTree;
+  tree: SourceTree;
+  /** The importers' edges on each side of the change. */
+  edges: { base: IndexedSide["edges"]; tree: IndexedSide["edges"] };
+}
+
+const reviewRewrittenImport = async ({ base, tree, edges }: RewrittenImport) =>
+  forbiddenEdgesUnderEitherIndex(base, tree, edges, DOMAIN_USES_DATA_ONLY);
+
+const underEitherIndex = (findings: readonly string[]) => ({ indexOfBase: findings, indexOfTree: findings });
+
+const ORDER = "src/domain/order.ts";
+const importing = (...specifiers: string[]) =>
+  `${specifiers.map((specifier, i) => `import { button as button${i} } from "${specifier}";\n`).join("")}export const order = 1;\n`;
+const BUTTON_BARREL = 'export * from "./button.js";\n';
+const PAGE_TS = "export function button(): string {\n  return document.title;\n}\n";
+
+/** `ui/button.ts` became a directory with a barrel, and each importer names the barrel's file now. */
+const buttonDirectory = (...importers: string[]): RewrittenImport => ({
+  base: {
+    "src/ui/button.ts": BUTTON_TS,
+    ...Object.fromEntries(importers.map((importer) => [importer, importing("../ui/button.js")])),
+  },
+  tree: {
+    "src/ui/button/button.ts": BUTTON_TS,
+    "src/ui/button/index.ts": BUTTON_BARREL,
+    ...Object.fromEntries(importers.map((importer) => [importer, importing("../ui/button/index.js")])),
+  },
+  edges: {
+    base: importers.map((importer) => [importer, "src/ui/button.ts"] as const),
+    tree: importers.map((importer) => [importer, "src/ui/button/index.ts"] as const),
+  },
+});
+
+describe("ReviewChangesOps — an import rewritten to the barrel in front of its moved target", () => {
+  it.each<[string, RewrittenImport]>([
+    ["one importer", buttonDirectory(ORDER)],
+    ["two importers", buttonDirectory(ORDER, "src/domain/total.ts")],
+    [
+      "a Python package in front of the moved module",
+      {
+        base: { ...PYTHON_PACKAGES, "src/ui/button.py": BUTTON_PY, "src/domain/order.py": ORDER_PY },
+        tree: {
+          ...PYTHON_PACKAGES,
+          "src/ui/widgets/core.py": BUTTON_PY,
+          "src/ui/widgets/__init__.py": "from ui.widgets.core import BUTTON\n",
+          "src/domain/order.py": ORDER_PY.replace("ui.button", "ui.widgets"),
+        },
+        edges: {
+          base: [["src/domain/order.py", "src/ui/button.py"]],
+          tree: [["src/domain/order.py", "src/ui/widgets/__init__.py"]],
+        },
+      },
+    ],
+  ])("keeps the old breach out: %s", async (_name, change) => {
+    expect(await reviewRewrittenImport(change)).toEqual(underEitherIndex([]));
+  });
+
+  it("keeps the old breach out when another collection owns the barrel", async () => {
+    const { base, tree, edges } = buttonDirectory(ORDER);
+
+    expect(
+      await forbiddenEdges(changedRepo(base, tree), { files: base, edges: edges.base }, (relPath) =>
+        relPath.startsWith("src/ui/"),
+      ),
+    ).toEqual([]);
+  });
+
+  it("reports a barrel in another layer the importer may not use", async () => {
+    const change: RewrittenImport = {
+      base: { "src/infra/button.ts": BUTTON_TS, [ORDER]: importing("../infra/button.js") },
+      tree: {
+        "src/infra/button/button.ts": BUTTON_TS,
+        "src/ui/index.ts": 'export * from "../infra/button/button.js";\n',
+        [ORDER]: importing("../ui/index.js"),
+      },
+      edges: { base: [[ORDER, "src/infra/button.ts"]], tree: [[ORDER, "src/ui/index.ts"]] },
+    };
+
+    expect(await reviewRewrittenImport(change)).toEqual(underEitherIndex([`${ORDER} -> src/ui/index.ts`]));
+  });
+
+  it("reports the rewrite of an allowed import into a forbidden layer", async () => {
+    const change: RewrittenImport = {
+      base: { "src/data/button.ts": BUTTON_TS, [ORDER]: importing("../data/button.js") },
+      tree: {
+        "src/data/button/button.ts": BUTTON_TS,
+        "src/ui/index.ts": 'export * from "../data/button/button.js";\n',
+        [ORDER]: importing("../ui/index.js"),
+      },
+      edges: { base: [[ORDER, "src/data/button.ts"]], tree: [[ORDER, "src/ui/index.ts"]] },
+    };
+
+    expect(await reviewRewrittenImport(change)).toEqual(underEitherIndex([`${ORDER} -> src/ui/index.ts`]));
+  });
+
+  it("lets one lost import cover one of two new breaches", async () => {
+    const { base, tree, edges } = buttonDirectory(ORDER);
+    const change: RewrittenImport = {
+      base,
+      tree: {
+        ...tree,
+        "src/ui/button/compact.ts": 'export { button } from "./button.js";\nexport const compact = true;\n',
+        [ORDER]: importing("../ui/button/index.js", "../ui/button/compact.js"),
+      },
+      edges: { ...edges, tree: [...edges.tree, [ORDER, "src/ui/button/compact.ts"]] },
+    };
+
+    expect(await reviewRewrittenImport(change)).toEqual(underEitherIndex([`${ORDER} -> src/ui/button/compact.ts`]));
+  });
+
+  it("does not count an import that is still there as lost", async () => {
+    const { base, tree } = buttonDirectory(ORDER);
+    const barrel = [ORDER, "src/ui/button/index.ts"] as const;
+    const movedFile = [ORDER, "src/ui/button/button.ts"] as const;
+    const besideMovedFile = { ...tree, [ORDER]: importing("../ui/button/button.js", "../ui/button/index.js") };
+
+    expect(
+      await reviewRewrittenImport({
+        base,
+        tree: besideMovedFile,
+        edges: { base: [[ORDER, "src/ui/button.ts"]], tree: [movedFile, barrel] },
+      }),
+    ).toEqual(underEitherIndex([barrel.join(" -> ")]));
+
+    const compact = [ORDER, "src/ui/button/compact.ts"] as const;
+    const besideUnchangedText = {
+      ...tree,
+      "src/ui/button/compact.ts": 'export { button } from "./button.js";\nexport const compact = true;\n',
+      [ORDER]: importing("../ui/button", "../ui/button/compact.js"),
+    };
+
+    expect(
+      await reviewRewrittenImport({
+        base: { ...base, [ORDER]: importing("../ui/button") },
+        tree: besideUnchangedText,
+        edges: { base: [[ORDER, "src/ui/button.ts"]], tree: [barrel, compact] },
+      }),
+    ).toEqual(underEitherIndex([compact.join(" -> ")]));
+  });
+
+  it.each<[string, { base: SourceTree; tree: SourceTree }]>([
+    [
+      "a swap where both files stay",
+      {
+        base: { "src/ui/button.ts": BUTTON_TS, "src/ui/page.ts": PAGE_TS },
+        tree: { "src/ui/button.ts": BUTTON_TS, "src/ui/page.ts": PAGE_TS },
+      },
+    ],
+    [
+      "a created file when the old target was deleted",
+      { base: { "src/ui/button.ts": BUTTON_TS }, tree: { "src/ui/page.ts": PAGE_TS } },
+    ],
+    [
+      "a created file that does not lead to the moved target",
+      {
+        base: { "src/ui/button.ts": BUTTON_TS },
+        tree: { "src/ui/widgets/button.ts": BUTTON_TS, "src/ui/page.ts": PAGE_TS },
+      },
+    ],
+  ])("reports %s", async (_name, { base, tree }) => {
+    const change: RewrittenImport = {
+      base: { ...base, [ORDER]: importing("../ui/button.js") },
+      tree: { ...tree, [ORDER]: importing("../ui/page.js") },
+      edges: { base: [[ORDER, "src/ui/button.ts"]], tree: [[ORDER, "src/ui/page.ts"]] },
+    };
+
+    expect(await reviewRewrittenImport(change)).toEqual(underEitherIndex([`${ORDER} -> src/ui/page.ts`]));
   });
 });
