@@ -163,7 +163,7 @@ export interface ReviewSectionBuildContext {
   readIndexedFileImports?: IndexedFileImportLookup;
   /**
    * The development-only and runtime packages the reviewed tree's manifests
-   * declare (bd tea-rags-mcp-89k7k.35.3, tea-rags-mcp-r8hme.55.2),
+   * declare (bd tea-rags-mcp-89k7k.35.3, tea-rags-mcp-r8hme.55.1),
    * evidence for the same test-support exclusion. Absent → the manifests add nothing.
    */
   readDeclaredTestDependencies?: DeclaredTestDependencyLookup;

@@ -273,7 +273,7 @@ describe("readDeclaredTestDependencies", () => {
   });
 });
 
-// bd tea-rags-mcp-r8hme.55.2 — the same read also names what ships at run time.
+// bd tea-rags-mcp-r8hme.55.1 — the same read also names what ships at run time.
 describe("readDeclaredDependencyScopes", () => {
   const TEST_SOURCES = [PACKAGE_JSON_TEST_DEPENDENCY_MANIFEST, RUBY_TEST_DEPENDENCY_MANIFEST];
 

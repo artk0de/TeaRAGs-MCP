@@ -731,7 +731,7 @@ describe("classifyTestSupportFiles", () => {
   });
 });
 
-describe("a process entry point only tests import (r8hme.55.2)", () => {
+describe("a process entry point only tests import (r8hme.55.1)", () => {
   const ENTRY = "src/index.ts";
   const COMMAND = "src/cli/run.ts";
   const ENTRY_TEST = "tests/index.test.ts";
@@ -780,7 +780,7 @@ describe("a process entry point only tests import (r8hme.55.2)", () => {
 });
 
 describe("deriveTestOnlyDependencies", () => {
-  it("never names a dependency declared for runtime, even one declared for development too (r8hme.55.2)", () => {
+  it("never names a dependency declared for runtime, even one declared for development too (r8hme.55.1)", () => {
     const dependencies = deriveTestOnlyDependencies(
       [testUses(SPEC, "yargs"), testUses(SPEC, "react"), testUses(SPEC, "msw")],
       new Set(),

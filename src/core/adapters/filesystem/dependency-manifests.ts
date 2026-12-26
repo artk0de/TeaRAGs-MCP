@@ -120,7 +120,7 @@ export function collectTestDependencyManifestSources(
 
 /**
  * The packages the manifests under `root` declare, split over the whole tree
- * (bd tea-rags-mcp-89k7k.35.3, tea-rags-mcp-r8hme.55.2): `runtime` is what any
+ * (bd tea-rags-mcp-89k7k.35.3, tea-rags-mcp-r8hme.55.1): `runtime` is what any
  * manifest ships, `developmentOnly` what some manifest declares for
  * development and none ships, so a package one workspace ships and another
  * only tests with is runtime. Same bounds and ignore list as

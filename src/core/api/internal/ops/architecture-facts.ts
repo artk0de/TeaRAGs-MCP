@@ -59,7 +59,7 @@ export type IndexedFileImportLookup = () => Promise<ReadonlyMap<RelPath, Indexed
 /**
  * What the addressed tree's manifests declare, from ONE manifest read: the
  * development-only packages (bd tea-rags-mcp-89k7k.35.3) and the runtime ones
- * (bd tea-rags-mcp-r8hme.55.2). A test-support classification input, read from
+ * (bd tea-rags-mcp-r8hme.55.1). A test-support classification input, read from
  * the working tree by the composition root. A bare set is the development-only
  * half with no runtime declaration known.
  */
@@ -115,7 +115,7 @@ export interface ProductionArchitectureGraph extends ProductionDependencyGraph {
  * development roots name a separate build's tree by a path literal (bd
  * tea-rags-mcp-r8hme.52.19). `readDeclaredTestDependencies` also tells which
  * packages ship at run time: those never make test support, so a process entry
- * point only tests import stays (bd tea-rags-mcp-r8hme.55.2).
+ * point only tests import stays (bd tea-rags-mcp-r8hme.55.1).
  */
 export async function readProductionArchitectureGraph(
   graphDb: Pick<GraphDbClient, "readFileDependencyGraph">,

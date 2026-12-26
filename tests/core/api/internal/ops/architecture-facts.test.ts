@@ -157,7 +157,7 @@ describe("readProductionArchitectureGraph", () => {
     expect(production.nonProduction.ignores("src/modal/specs/renderHelper.tsx")).toBe(true);
   });
 
-  it("keeps an entry point only tests import when the manifests declare its dependency for runtime (bd tea-rags-mcp-r8hme.55.2)", async () => {
+  it("keeps an entry point only tests import when the manifests declare its dependency for runtime (bd tea-rags-mcp-r8hme.55.1)", async () => {
     const graphDb = {
       readFileDependencyGraph: vi.fn(async () =>
         graphOf(

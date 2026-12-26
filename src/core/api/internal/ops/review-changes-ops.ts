@@ -128,7 +128,7 @@ export interface ReviewChangesOpsDeps {
   readIndexedFileImports?: (collectionName: string) => ReturnType<IndexedFileImportLookup>;
   /**
    * The development-only and runtime packages the manifests under the reviewed
-   * tree declare (bd tea-rags-mcp-89k7k.35.3, tea-rags-mcp-r8hme.55.2),
+   * tree declare (bd tea-rags-mcp-89k7k.35.3, tea-rags-mcp-r8hme.55.1),
    * bound to the review's work tree before a section sees it. Absent → the manifests add nothing.
    */
   readDeclaredTestDependencies?: (root: string) => ReturnType<DeclaredTestDependencyLookup>;

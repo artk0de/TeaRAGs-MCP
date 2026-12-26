@@ -224,7 +224,7 @@ function push<K, V>(map: Map<K, V[]>, key: K, value: V): void {
  * outside `testSideFiles` — a walked one, or an unwalked one such as a
  * generated client. Never test-only: a Node core module (`node:fs`, bare
  * `fs`), which every runtime ships, and a dependency the manifests declare for
- * runtime (`declaredRuntimeDependencies`, bd tea-rags-mcp-r8hme.55.2), even
+ * runtime (`declaredRuntimeDependencies`, bd tea-rags-mcp-r8hme.55.1), even
  * one also declared for development. Without the latter a process entry point,
  * which only tests import, puts its tree on the test side, and its own runtime
  * packages would testify against it. Insertion order of the imports is kept.

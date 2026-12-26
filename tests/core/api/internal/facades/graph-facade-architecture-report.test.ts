@@ -240,7 +240,7 @@ describe("GraphFacade#getArchitectureReport", () => {
     expect(summary.testSupport).toMatchObject({ excludedFileCount: 1 });
   });
 
-  it("keeps an entry point only tests import in the report and the planned-edge graph when the tree declares its dependency for runtime (bd tea-rags-mcp-r8hme.55.2)", async () => {
+  it("keeps an entry point only tests import in the report and the planned-edge graph when the tree declares its dependency for runtime (bd tea-rags-mcp-r8hme.55.1)", async () => {
     const graphDb = {
       readFileDependencyGraph: vi.fn().mockResolvedValue({
         files: [
