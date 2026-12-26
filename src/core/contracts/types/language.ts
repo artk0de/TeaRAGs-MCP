@@ -967,9 +967,10 @@ export interface LanguageProvider {
    * Optional development-dependency reader (bd tea-rags-mcp-89k7k.35.3) — which
    * manifests declare packages for development and tests only, and how to split
    * one's packages into those and the rest. The composition root reads the
-   * files (`readDeclaredTestDependencies` in `adapters/filesystem/dependency-manifests.ts`); a
+   * files (`readDeclaredDependencyScopes` in `adapters/filesystem/dependency-manifests.ts`); a
    * package tests import that the manifests declare for development only is
-   * evidence of test support. Absent → this language declares none.
+   * evidence of test support, one they declare for runtime never is. Absent →
+   * this language declares none.
    */
   testDependencyManifest?: TestDependencyManifestSource;
   /**
@@ -1095,7 +1096,7 @@ export interface TestDependencyManifestSource {
   readonly parseDependencyScopes: (fileName: string, content: string) => DeclaredDependencyScopes;
 }
 
-/** One manifest's packages, split by whether they serve development and tests only. */
+/** One manifest's, or a whole tree's, packages split by whether they serve development and tests only. */
 export interface DeclaredDependencyScopes {
   readonly developmentOnly: readonly string[];
   readonly runtime: readonly string[];

@@ -23,7 +23,7 @@ import type { OllamaRecoveryWaitEvent } from "../core/adapters/embeddings/ollama
 import { createDeclaredTestFileFinder } from "../core/adapters/filesystem/declared-test-files.js";
 import {
   collectTestDependencyManifestSources,
-  readDeclaredTestDependencies,
+  readDeclaredDependencyScopes,
 } from "../core/adapters/filesystem/dependency-manifests.js";
 import { ProjectConfigDir } from "../core/adapters/filesystem/project-config-dir.js";
 import { StatsCache } from "../core/adapters/filesystem/stats-cache.js";
@@ -161,7 +161,11 @@ import type { EmbeddingConfig } from "../core/contracts/types/config.js";
 import type { DocSectionSplitter } from "../core/contracts/types/doc-section-splitter.js";
 import type { EmbeddingStampHealthReader } from "../core/contracts/types/embedding-stamp-health.js";
 import type { IndexRunDaemonGuard } from "../core/contracts/types/enrichment-executor.js";
-import type { LanguageFactoryDescriptor, RustCallSiteSourceConfig } from "../core/contracts/types/language.js";
+import type {
+  DeclaredDependencyScopes,
+  LanguageFactoryDescriptor,
+  RustCallSiteSourceConfig,
+} from "../core/contracts/types/language.js";
 import type { DocDriftIgnoreLookup } from "../core/contracts/types/project-config.js";
 import type { WorkerEnrichmentDescriptor } from "../core/contracts/types/provider.js";
 import { registryEntryAddressOf } from "../core/contracts/types/registry.js";
@@ -874,9 +878,9 @@ export function wireCodegraph(
    */
   readIndexedFileImports?: GraphFacadeDeps["readIndexedFileImports"],
   /**
-   * The development-only packages a tree's manifests declare — more evidence
-   * for the same test-support exclusion (bd tea-rags-mcp-89k7k.35.3). Wired
-   * to `readDeclaredTestDependencies` over the registered languages' readers
+   * The development-only and runtime packages a tree's manifests declare —
+   * evidence for the same test-support exclusion (bd tea-rags-mcp-89k7k.35.3). Wired
+   * to `readDeclaredDependencyScopes` over the registered languages' readers
    * by `createAppContext`; optional for the same reason as above.
    */
   readDeclaredTestDependencies?: GraphFacadeDeps["readDeclaredTestDependencies"],
@@ -1653,8 +1657,8 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
   // composition consumes), so the manifest readers are looked up at call time
   // (bd tea-rags-mcp-89k7k.35.3).
   const manifestLanguages: { factory?: LanguageFactoryDescriptor } = {};
-  const readTreeDeclaredTestDependencies = (root: string): ReadonlySet<string> =>
-    readDeclaredTestDependencies(root, collectTestDependencyManifestSources(manifestLanguages.factory));
+  const readTreeDependencyScopes = (root: string): DeclaredDependencyScopes =>
+    readDeclaredDependencyScopes(root, collectTestDependencyManifestSources(manifestLanguages.factory));
   // One file-facts scan per request: the report and the review each open a
   // window on this reader, inside which both facts ride one Qdrant scroll
   // (bd tea-rags-mcp-i2zr8, tea-rags-mcp-2i7lg).
@@ -1670,7 +1674,7 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
     indexExists,
     async (collectionName) => requestFileFacts.readFileMaintenanceSignals(collectionName),
     async (collectionName) => requestFileFacts.readIndexedFileImports(collectionName),
-    readTreeDeclaredTestDependencies,
+    readTreeDependencyScopes,
     async (request) => requestFileFacts.withinRequest(request),
     async (collectionName, symbolId) => readPayloadSymbolIsTest(infra.qdrant, collectionName, symbolId),
     async (collectionName, symbolIds) => readPayloadSymbolSignatures(infra.qdrant, collectionName, symbolIds),
@@ -1739,7 +1743,7 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
     workingTreeFileFilter,
     historyAnchor,
     indexExists,
-    readTreeDeclaredTestDependencies,
+    readTreeDependencyScopes,
     requestFileFacts,
   });
   // App-layer ops (bd tea-rags-mcp-0qaht.12): composed by the api composition
@@ -2527,7 +2531,7 @@ function createExploreSection(deps: {
   workingTreeFileFilter: WorkingTreeSection["workingTreeFileFilter"];
   historyAnchor: IndexHistoryAnchorResolver;
   indexExists: (collectionName: string) => Promise<boolean>;
-  readTreeDeclaredTestDependencies: (root: string) => ReadonlySet<string>;
+  readTreeDependencyScopes: (root: string) => DeclaredDependencyScopes;
   requestFileFacts: RequestScopedFileFactsReader;
 }): ExploreSection {
   const {
@@ -2546,7 +2550,7 @@ function createExploreSection(deps: {
     workingTreeFileFilter,
     historyAnchor,
     indexExists,
-    readTreeDeclaredTestDependencies,
+    readTreeDependencyScopes,
     requestFileFacts,
   } = deps;
   const explore = new ExploreFacade({
@@ -2660,7 +2664,7 @@ function createExploreSection(deps: {
           // SAME indexed-file import read the whole-repo report uses (bd
           // tea-rags-mcp-89k7k.35.3).
           readIndexedFileImports: async (collectionName) => requestFileFacts.readIndexedFileImports(collectionName),
-          readDeclaredTestDependencies: readTreeDeclaredTestDependencies,
+          readDeclaredTestDependencies: readTreeDependencyScopes,
           readTreeFileText,
           // Each changed file is judged against the collection whose route
           // admits it — the overlay's and contains drill's route (bd tea-rags-mcp-bp46g.1).

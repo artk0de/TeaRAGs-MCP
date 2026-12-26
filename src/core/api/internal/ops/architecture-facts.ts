@@ -22,6 +22,7 @@ import type {
   GraphDbClient,
   RelPath,
 } from "../../../contracts/types/codegraph.js";
+import type { DeclaredDependencyScopes } from "../../../contracts/types/language.js";
 import {
   buildComponentGraph,
   buildLayeringModel,
@@ -56,12 +57,13 @@ import type { DiffDetectorCatalog } from "./diff-detector-run.js";
 export type IndexedFileImportLookup = () => Promise<ReadonlyMap<RelPath, IndexedFileImports>>;
 
 /**
- * The packages the addressed tree's manifests declare for development and
- * tests only (bd tea-rags-mcp-89k7k.35.3) — `package.json` `devDependencies`,
- * Gemfile `:development` / `:test` groups. A test-support classification input,
- * read from the working tree by the composition root.
+ * What the addressed tree's manifests declare, from ONE manifest read: the
+ * development-only packages (bd tea-rags-mcp-89k7k.35.3) and the runtime ones
+ * (bd tea-rags-mcp-r8hme.55.2). A test-support classification input, read from
+ * the working tree by the composition root. A bare set is the development-only
+ * half with no runtime declaration known.
  */
-export type DeclaredTestDependencyLookup = () => ReadonlySet<string>;
+export type DeclaredTestDependencyLookup = () => DeclaredDependencyScopes | ReadonlySet<string>;
 
 export type { TreeFileTextLookup };
 
@@ -111,7 +113,9 @@ export interface ProductionArchitectureGraph extends ProductionDependencyGraph {
  * counts as a non-test importer. Without `readIndexedFileImports` no test
  * importer is known and nothing is classified. `readTreeFileText` lets the
  * development roots name a separate build's tree by a path literal (bd
- * tea-rags-mcp-r8hme.52.19).
+ * tea-rags-mcp-r8hme.52.19). `readDeclaredTestDependencies` also tells which
+ * packages ship at run time: those never make test support, so a process entry
+ * point only tests import stays (bd tea-rags-mcp-r8hme.55.2).
  */
 export async function readProductionArchitectureGraph(
   graphDb: Pick<GraphDbClient, "readFileDependencyGraph">,
@@ -125,14 +129,14 @@ export async function readProductionArchitectureGraph(
   // await below still sees it.
   const reads = Promise.all([graphDb.readFileDependencyGraph(), readIndexedFileImports?.()]);
   reads.catch(() => undefined);
-  const declaredTestDependencies = readIndexedFileImports ? readDeclaredTestDependencies?.() : undefined;
+  const declaredDependencies = readIndexedFileImports ? readDeclaredTestDependencies?.() : undefined;
   const [indexed, importsByFile] = await reads;
   const nonProductionPaths = buildNonProductionPathFilter();
   const withoutTooling = excludeNonProductionFiles(indexed, nonProductionPaths);
   const { testSupport, testOnlyDependencyCount, developmentRootCount } = classifyIndexedTestSupport(
     indexed,
     importsByFile,
-    declaredTestDependencies,
+    declaredDependencies,
     readTreeFileText,
   );
   const testSupportPaths: PathFilter = { ignores: (relPath) => testSupport.has(relPath) };
@@ -159,18 +163,23 @@ export async function readProductionArchitectureGraph(
 function classifyIndexedTestSupport(
   indexed: FileDependencyGraph,
   importsByFile: ReadonlyMap<RelPath, IndexedFileImports> | undefined,
-  declaredTestDependencies: ReadonlySet<string> | undefined,
+  declaredDependencies: ReturnType<DeclaredTestDependencyLookup> | undefined,
   readTreeFileText: TreeFileTextLookup | undefined,
 ): { testSupport: ReadonlySet<RelPath>; testOnlyDependencyCount: number; developmentRootCount: number } {
   if (!importsByFile) return { testSupport: new Set(), testOnlyDependencyCount: 0, developmentRootCount: 0 };
   const walkedFiles = indexed.files.map((f) => f.relPath);
+  const { developmentOnly, runtime } =
+    declaredDependencies !== undefined && "runtime" in declaredDependencies
+      ? declaredDependencies
+      : { developmentOnly: declaredDependencies ?? [], runtime: [] };
   const { files, testOnlyDependencies, developmentRoots } = classifyTestSupportFiles(
     indexed,
     resolveUnwalkedImportEdges(importsByFile, walkedFiles),
     resolveExternalImports(importsByFile, walkedFiles),
-    declaredTestDependencies,
+    new Set(developmentOnly),
     importsByFile,
     readTreeFileText,
+    new Set(runtime),
   );
   return {
     testSupport: files,

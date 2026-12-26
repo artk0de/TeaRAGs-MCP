@@ -222,13 +222,18 @@ function push<K, V>(map: Map<K, V[]>, key: K, value: V): void {
  * and the manifests declare for development only (`declaredTestDependencies`,
  * whatever production imports). A production importer is any non-test file
  * outside `testSideFiles` — a walked one, or an unwalked one such as a
- * generated client. A Node core module (`node:fs`, bare `fs`) is never
- * test-only: every runtime ships it. Insertion order of the imports is kept.
+ * generated client. Never test-only: a Node core module (`node:fs`, bare
+ * `fs`), which every runtime ships, and a dependency the manifests declare for
+ * runtime (`declaredRuntimeDependencies`, bd tea-rags-mcp-r8hme.55.2), even
+ * one also declared for development. Without the latter a process entry point,
+ * which only tests import, puts its tree on the test side, and its own runtime
+ * packages would testify against it. Insertion order of the imports is kept.
  */
 export function deriveTestOnlyDependencies(
   externalImports: readonly UnwalkedDependencyImport[],
   testSideFiles: ReadonlySet<RelPath>,
-  declaredTestDependencies: ReadonlySet<string> = NO_DECLARED_TEST_DEPENDENCIES,
+  declaredTestDependencies: ReadonlySet<string> = NO_DECLARED_DEPENDENCIES,
+  declaredRuntimeDependencies: ReadonlySet<string> = NO_DECLARED_DEPENDENCIES,
 ): Set<string> {
   const testImported = new Set<string>();
   const productionImported = new Set<string>();
@@ -239,12 +244,14 @@ export function deriveTestOnlyDependencies(
   return new Set(
     [...testImported].filter(
       (dependency) =>
-        !isBuiltin(dependency) && (declaredTestDependencies.has(dependency) || !productionImported.has(dependency)),
+        !isBuiltin(dependency) &&
+        !declaredRuntimeDependencies.has(dependency) &&
+        (declaredTestDependencies.has(dependency) || !productionImported.has(dependency)),
     ),
   );
 }
 
-const NO_DECLARED_TEST_DEPENDENCIES: ReadonlySet<string> = new Set();
+const NO_DECLARED_DEPENDENCIES: ReadonlySet<string> = new Set();
 
 const NO_INDEXED_FILES: ReadonlyMap<RelPath, Pick<IndexedFileImports, "isTest">> = new Map();
 
@@ -307,7 +314,8 @@ const SEPARATOR = /[^\p{L}\p{N}]/u;
  *
  * `declaredTestDependencies` are what the repository's manifests declare for
  * development and tests only; one a test imports is test-only even when a
- * production file imports it too. A Node core module never is.
+ * production file imports it too. A Node core module never is, nor one the
+ * manifests declare for runtime (`declaredRuntimeDependencies`).
  *
  * (a) alone rests on ABSENCE of production importers, which a fixture shares
  * with an entry point loaded by module path (a worker), so (b) demands
@@ -355,9 +363,10 @@ export function classifyTestSupportFiles(
   graph: FileDependencyGraph,
   unwalkedImportEdges: readonly UnwalkedFileImportEdge[],
   externalImports: readonly UnwalkedDependencyImport[],
-  declaredTestDependencies: ReadonlySet<string> = NO_DECLARED_TEST_DEPENDENCIES,
+  declaredTestDependencies: ReadonlySet<string> = NO_DECLARED_DEPENDENCIES,
   indexedFiles: ReadonlyMap<RelPath, Pick<IndexedFileImports, "isTest">> = NO_INDEXED_FILES,
   readTreeFileText?: TreeFileTextLookup,
+  declaredRuntimeDependencies: ReadonlySet<string> = NO_DECLARED_DEPENDENCIES,
 ): TestSupportClassification {
   const walked = new Set(graph.files.map((f) => f.relPath));
   const importers = new Map<RelPath, Set<RelPath>>();
@@ -424,6 +433,7 @@ export function classifyTestSupportFiles(
     externalImports,
     new Set([...testSide, ...unimported]),
     declaredTestDependencies,
+    declaredRuntimeDependencies,
   );
 
   const isTestFile = (relPath: RelPath): boolean =>

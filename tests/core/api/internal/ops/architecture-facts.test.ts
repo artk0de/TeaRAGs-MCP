@@ -157,6 +157,35 @@ describe("readProductionArchitectureGraph", () => {
     expect(production.nonProduction.ignores("src/modal/specs/renderHelper.tsx")).toBe(true);
   });
 
+  it("keeps an entry point only tests import when the manifests declare its dependency for runtime (bd tea-rags-mcp-r8hme.55.2)", async () => {
+    const graphDb = {
+      readFileDependencyGraph: vi.fn(async () =>
+        graphOf(
+          [file("src/index.ts"), file("src/cli/run.ts"), file("src/cli/testing.ts")],
+          [edge("src/index.ts", "src/cli/run.ts")],
+        ),
+      ),
+    };
+    const readIndexedFileImports = async () =>
+      new Map([
+        ["tests/index.test.ts", { isTest: true, specifiers: ["../src/index.js"] }],
+        [
+          "tests/cli/run.test.ts",
+          { isTest: true, specifiers: ["../../src/cli/run.js", "../../src/cli/testing.js", "yargs", "msw"] },
+        ],
+        ["src/cli/run.ts", { isTest: false, specifiers: ["yargs"] }],
+        ["src/cli/testing.ts", { isTest: false, specifiers: ["msw"] }],
+      ]);
+
+    const production = await readProductionArchitectureGraph(graphDb, readIndexedFileImports, () => ({
+      developmentOnly: ["msw"],
+      runtime: ["yargs"],
+    }));
+
+    expect(production.graph.files.map((f) => f.relPath)).toEqual(["src/index.ts", "src/cli/run.ts"]);
+    expect(production.testSupport).toMatchObject({ excludedFileCount: 1, testOnlyDependencyCount: 1 });
+  });
+
   it("counts a file nothing imports that type-imports a development-only package as a non-production root (bd tea-rags-mcp-r8hme.52.14)", async () => {
     const story = "src/modal/stories/Modal.stories.tsx";
     const storyArgs = "src/modal/stories/storyArgs.ts";

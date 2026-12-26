@@ -180,8 +180,8 @@ export interface GraphFacadeDeps {
    */
   withinRequest?: <T>(request: () => Promise<T>) => Promise<T>;
   /**
-   * The development-only packages the manifests under a tree root declare (bd
-   * tea-rags-mcp-89k7k.35.3) — more evidence for the same test-support
+   * The development-only and runtime packages the manifests under a tree root
+   * declare (bd tea-rags-mcp-89k7k.35.3, tea-rags-mcp-r8hme.55.2) — more evidence for the same test-support
    * exclusion. Optional: absent, the manifests add nothing.
    */
   readDeclaredTestDependencies?: (root: string) => ReturnType<DeclaredTestDependencyLookup>;

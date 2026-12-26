@@ -23,6 +23,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   readDeclaredDependencies,
   readDeclaredDependenciesByLanguage,
+  readDeclaredDependencyScopes,
   readDeclaredTestDependencies,
   readManifestFiles,
 } from "../../../../src/core/adapters/filesystem/dependency-manifests.js";
@@ -269,5 +270,35 @@ describe("readDeclaredTestDependencies", () => {
     write("package.json", JSON.stringify({ devDependencies: { vitest: "^3" } }));
 
     expect(readDeclaredTestDependencies(root, [])).toEqual(new Set());
+  });
+});
+
+// bd tea-rags-mcp-r8hme.55.2 — the same read also names what ships at run time.
+describe("readDeclaredDependencyScopes", () => {
+  const TEST_SOURCES = [PACKAGE_JSON_TEST_DEPENDENCY_MANIFEST, RUBY_TEST_DEPENDENCY_MANIFEST];
+
+  it("splits every manifest's packages, runtime winning over development, for each ecosystem with a reader", () => {
+    write(
+      "package.json",
+      JSON.stringify({
+        dependencies: { yargs: "^17" },
+        peerDependencies: { react: "^18" },
+        optionalDependencies: { fsevents: "^2" },
+        devDependencies: { vitest: "^3", react: "^18", msw: "^2" },
+      }),
+    );
+    write("packages/ui/package.json", JSON.stringify({ dependencies: { msw: "^2", yargs: "^17" } }));
+    write("Gemfile", ['gem "rails"', 'gem "rspec-rails", group: :test'].join("\n"));
+
+    const { developmentOnly, runtime } = readDeclaredDependencyScopes(root, TEST_SOURCES);
+
+    expect([...developmentOnly].sort()).toEqual(["rspec-rails", "vitest"]);
+    expect([...runtime].sort()).toEqual(["fsevents", "msw", "rails", "react", "yargs"]);
+  });
+
+  it("declares nothing when no reader is registered", () => {
+    write("package.json", JSON.stringify({ dependencies: { yargs: "^17" } }));
+
+    expect(readDeclaredDependencyScopes(root, [])).toEqual({ developmentOnly: [], runtime: [] });
   });
 });
