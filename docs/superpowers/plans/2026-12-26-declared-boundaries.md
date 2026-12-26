@@ -312,6 +312,7 @@ interface DeclaredBoundariesSummary {
   }[];
   unassigned: {
     fileCount: number;
+    directoryCount: number; // all of them; topDirectories is capped
     topDirectories: readonly { directory: string; fileCount: number }[];
   };
   notJudged: {

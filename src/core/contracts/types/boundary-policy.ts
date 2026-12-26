@@ -41,6 +41,15 @@ export interface BoundaryPolicy {
   ruleSets: readonly BoundaryRuleSet[];
 }
 
+/** What reading a tree's `.tea-rags/boundaries.yml` gave; `message` names the file and the key at fault. */
+export type BoundaryPolicyRead =
+  | { state: "absent" }
+  | { state: "invalid"; message: string }
+  | { state: "declared"; policy: BoundaryPolicy };
+
+/** Reads the declaration of the working tree at `root`, afresh on every call. */
+export type BoundaryPolicyLookup = (root: string) => BoundaryPolicyRead;
+
 export interface BoundaryEdge {
   source: string;
   target: string;

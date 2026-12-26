@@ -300,6 +300,7 @@ describe("detectDeclaredBoundaryViolations", () => {
       expect(summary.judgedEdgeCount).toBe(0);
       expect(summary.unassigned).toEqual({
         fileCount: 4,
+        directoryCount: 3,
         topDirectories: [
           { directory: "loose", fileCount: 2 },
           { directory: "", fileCount: 1 },
@@ -322,7 +323,29 @@ describe("detectDeclaredBoundaryViolations", () => {
 
       expect(unassigned.fileCount).toBe(UNASSIGNED_DIRECTORY_LIMIT + 3);
       expect(unassigned.topDirectories).toHaveLength(UNASSIGNED_DIRECTORY_LIMIT);
+      expect(unassigned.directoryCount).toBe(UNASSIGNED_DIRECTORY_LIMIT + 3);
     });
+  });
+
+  it("narrows violations to the sources admitsSource takes, and to sourcePathPattern as well", () => {
+    const graph = graphOf([
+      imports("ui/a.ts", "db/x.ts"),
+      imports("ui/b.ts", "db/x.ts"),
+      imports("db/x.ts", "ui/a.ts"),
+    ]);
+    const policy = policyOf([layer("ui"), layer("db")]);
+    const inUi = (relPath: string) => relPath.startsWith("ui/");
+
+    const bySource = detectDeclaredBoundaryViolations(graph, policy, { admitsSource: inUi });
+    const byBoth = detectDeclaredBoundaryViolations(graph, policy, {
+      admitsSource: inUi,
+      sourcePathPattern: "**/a.ts",
+    });
+
+    expect(bySource.violations.map(({ sourceLayer }) => sourceLayer)).toEqual(["ui"]);
+    expect(bySource.summary.scope).toEqual({ outOfScopeForbiddenEdgeCount: 1 });
+    expect(byBoth.violations[0]?.fileEdges.map(({ sourceRelPath }) => sourceRelPath)).toEqual(["ui/a.ts"]);
+    expect(byBoth.summary.scope).toEqual({ sourcePathPattern: "**/a.ts", outOfScopeForbiddenEdgeCount: 2 });
   });
 
   it("narrows violations by sourcePathPattern, and nothing the declaration itself is judged by", () => {
@@ -493,6 +516,7 @@ describe("detectDeclaredBoundaryViolations", () => {
 
       expect(summary.unassigned).toEqual({
         fileCount: 2,
+        directoryCount: 2,
         topDirectories: [
           { directory: "domains/a", fileCount: 1 },
           { directory: "shared", fileCount: 1 },

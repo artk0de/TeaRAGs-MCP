@@ -33,8 +33,8 @@
  * `cycles` (a file edge closing a file cycle), `facadeContract` (a facade file
  * dropping consumed names) and `splitCandidates` (split / merge verdicts, which
  * the report carries in its summary, not as violations). Report-only:
- * `conventionPrivacy` leaks, `shotgunSurgery`, every `layering` kind and
- * `norms`.
+ * `conventionPrivacy` leaks, `shotgunSurgery`, every `layering` kind, `norms`
+ * and `declaredBoundaries`.
  */
 
 import type { ArchitectureViolation } from "./architecture-report.js";
@@ -56,6 +56,7 @@ export type ArchitectureFindingKeyFamily =
   | "layering.compositionCycle"
   | "layering.island"
   | "norms.misfit"
+  | "declaredBoundaries"
   | "cycles"
   | "facadeContract"
   | "splitCandidates.split"
@@ -77,6 +78,7 @@ export const ARCHITECTURE_FINDING_KEY_REVISION: Readonly<Record<ArchitectureFind
   "layering.compositionCycle": 1,
   "layering.island": 1,
   "norms.misfit": 1,
+  declaredBoundaries: 1,
   cycles: 1,
   facadeContract: 1,
   "splitCandidates.split": 1,
@@ -144,6 +146,14 @@ export function architectureViolationKey(violation: ArchitectureViolation): stri
       }
     case "norms":
       return findingKey("norms.misfit", [violation.sourceRelPath, violation.targetRelPath]);
+    case "declaredBoundaries":
+      // The rule set is part of the identity: two sets may reuse the same layer names.
+      return findingKey("declaredBoundaries", [
+        violation.ruleSource,
+        violation.kind,
+        violation.sourceLayer,
+        violation.targetLayer,
+      ]);
     default:
       return unkeyedArchitectureFinding(violation);
   }

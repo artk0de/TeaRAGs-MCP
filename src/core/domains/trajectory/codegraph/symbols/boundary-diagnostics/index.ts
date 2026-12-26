@@ -20,7 +20,12 @@ export {
 } from "./facade-aggregation.js";
 export { computeFileInstabilities } from "./file-instability.js";
 export { REEXPORT_SHIM_REASON, resolveReexportShimTargets, type ReexportShimResolution } from "./reexport-shim.js";
-export { domainBoundaryFileEdges, inducedDomainGraph, type DomainBoundaryFileEdges } from "./induced-domain-graph.js";
+export {
+  domainBoundaryFileEdges,
+  inducedDomainGraph,
+  insideDomain,
+  type DomainBoundaryFileEdges,
+} from "./induced-domain-graph.js";
 export {
   createFacadeLeakEdgeJudge,
   detectLeakingAbstractions,
