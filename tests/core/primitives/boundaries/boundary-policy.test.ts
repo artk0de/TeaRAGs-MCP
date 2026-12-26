@@ -41,6 +41,32 @@ describe("compileBoundaryPolicy — judge", () => {
     });
   });
 
+  it("names the project set's unowned files when every rule set answers unassigned", () => {
+    const project: BoundaryRuleSet = {
+      source: "project.yml",
+      layers: [{ name: "a", paths: ["r/a/**"], mayDependOn: [] }],
+      exceptions: [],
+    };
+    const domain: BoundaryRuleSet = { source: "domain.yml", root: "r", layers: [], exceptions: [] };
+    const edge = { source: "r/a/x.ts", target: "r/b/y.ts" };
+    const expected = { kind: "unassigned", relPaths: ["r/b/y.ts"] };
+
+    expect(compileBoundaryPolicy({ ruleSets: [project, domain] }).judge(edge)).toEqual(expected);
+    expect(compileBoundaryPolicy({ ruleSets: [domain, project] }).judge(edge)).toEqual(expected);
+  });
+
+  it("names only the unowned file when a domain set covers the edge alone", () => {
+    const domainOnly = { ruleSets: DOMAIN_BOUNDARY_POLICY.ruleSets.filter(({ root }) => root !== undefined) };
+    const edge = {
+      source: "src/core/domains/explore/rerank/a.ts",
+      target: "src/core/domains/explore/other.ts",
+    };
+    expect(compileBoundaryPolicy(domainOnly).judge(edge)).toEqual({
+      kind: "unassigned",
+      relPaths: ["src/core/domains/explore/other.ts"],
+    });
+  });
+
   it("prefers a full permission over a type-only one for the same layer", () => {
     const policy: BoundaryPolicy = {
       ruleSets: [
@@ -131,12 +157,24 @@ describe("boundaryGlobPattern", () => {
     ["{src,lib}/a/**", "lib/a/x.ts", true],
     ["{src}/a/**", "src/a/x.ts", true],
     ["src/a.b/**", "src/axb/x.ts", false],
+    ["app/(auth)/page.tsx", "app/(auth)/page.tsx", true],
+    ["app/(auth)/{a}.ts", "app/(auth)/a.ts", true],
+    ["app/(auth)/page.tsx", "lib/app/(auth)/page.tsx", false],
+    ["app/(auth)/page.tsx", "app/(auth)/page.tsx.bak", false],
+    ["app/(auth)/**", "app/(auth)/page.tsx", false],
   ])("%s on %s → %s", (glob, relPath, matched) => {
     expect(new RegExp(boundaryGlobPattern(glob)).test(relPath)).toBe(matched);
   });
 });
 
 describe("boundarySlicePattern", () => {
+  it("keeps one capture group for a glob with parentheses and a slice segment", () => {
+    const pattern = boundarySlicePattern("app/(auth)/*/**");
+    const match = new RegExp(pattern ?? "").exec("app/auth/a/b.ts");
+    expect(match).toHaveLength(2);
+    expect(match?.[1]).toBe("a");
+  });
+
   it.each([
     ["src/core/domains/*/**", "src/core/domains/explore/q/b.ts", "explore"],
     ["src/core/domains/*/**", "src/core/domains/.hidden/b.ts", ".hidden"],

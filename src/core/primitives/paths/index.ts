@@ -8,6 +8,7 @@
  */
 
 export {
+  compileGlobGrammarRegExp,
   compileGlobRegExp,
   compilePathPatternMatcher,
   pathPatternLiteralPrefix,

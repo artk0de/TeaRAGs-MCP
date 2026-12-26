@@ -15,7 +15,7 @@ import type {
   BoundaryRuleSet,
   CompiledBoundaryPolicy,
 } from "../../contracts/types/boundary-policy.js";
-import { compileGlobRegExp } from "../paths/index.js";
+import { compileGlobGrammarRegExp, compileGlobRegExp } from "../paths/index.js";
 
 /**
  * Stands in for the slice segment while picomatch compiles the glob. Word
@@ -61,6 +61,7 @@ export function boundaryGlobPattern(glob: string): string {
  * whose only capture group is the slice: the text of the glob's first path
  * segment that is exactly `*`. `undefined` when the glob has none, or has it
  * inside a brace or paren group, where not every match would carry a slice.
+ * One path differs: the glob's own text, when only its literal reading matches.
  */
 export function boundarySlicePattern(glob: string): string | undefined {
   if (/^!(?!\()/.test(glob)) return undefined;
@@ -69,7 +70,7 @@ export function boundarySlicePattern(glob: string): string | undefined {
   if (sliceIndex === -1 || endsInsideGroup(segments.slice(0, sliceIndex).join("/"))) return undefined;
 
   const withPlaceholder = segments.with(sliceIndex, SLICE_PLACEHOLDER).join("/");
-  const slicePattern = withoutCaptureGroups(boundaryGlobPattern(withPlaceholder)).replace(
+  const slicePattern = withoutCaptureGroups(compileGlobGrammarRegExp(withPlaceholder).source).replace(
     SLICE_PLACEHOLDER,
     SLICE_CAPTURE,
   );
@@ -87,7 +88,10 @@ export function compileBoundaryPolicy(policy: BoundaryPolicy): CompiledBoundaryP
     layerOf: (relPath) => projectRuleSet?.membershipOf(relPath)?.layer.name,
     judge: (edge) => {
       const verdicts = ruleSets.map(({ judge }) => judge(edge)).filter((verdict) => verdict !== undefined);
-      return strictestVerdict(verdicts) ?? unassignedVerdict([edge.source, edge.target]);
+      const strictest = strictestVerdict(verdicts);
+      // Unassigned in every set: the project set's files are the ones no layer owns repo-wide.
+      if (strictest?.kind === "unassigned") return projectRuleSet?.judge(edge) ?? strictest;
+      return strictest ?? unassignedVerdict([edge.source, edge.target]);
     },
   };
 }
@@ -164,7 +168,7 @@ function judgeMemberships(
   return typeOnly === false ? "typeOnlyBreach" : "allowedTypeOnly";
 }
 
-/** Among verdicts of one kind the first rule set's stands. */
+/** Among verdicts of one kind the first rule set's stands; `unassigned` is the caller's to settle. */
 function strictestVerdict(verdicts: readonly BoundaryEdgeVerdict[]): BoundaryEdgeVerdict | undefined {
   for (const kind of VERDICT_STRICTNESS) {
     const verdict = verdicts.find((candidate) => candidate.kind === kind);

@@ -107,6 +107,26 @@ export const PROJECT_BOUNDARY_POLICY: BoundaryPolicy = { ruleSets: [PROJECT_RULE
 /** The project rule set plus a stricter one covering `src/core/domains/explore`. */
 export const DOMAIN_BOUNDARY_POLICY: BoundaryPolicy = { ruleSets: [PROJECT_RULE_SET, EXPLORE_RULE_SET] };
 
+/** Route groups put parentheses, a glob metacharacter, into real directory names. */
+const ROUTE_GROUP_EXCEPTION: BoundaryException = {
+  from: "app/(auth)/page.tsx",
+  to: "db/**",
+  reason: "the sign-in page reads the session row",
+};
+
+export const ROUTE_GROUP_BOUNDARY_POLICY: BoundaryPolicy = {
+  ruleSets: [
+    {
+      source: PROJECT_SOURCE,
+      layers: [
+        { name: "pages", paths: ["app/**"], mayDependOn: [] },
+        { name: "db", paths: ["db/**"], mayDependOn: [] },
+      ],
+      exceptions: [ROUTE_GROUP_EXCEPTION],
+    },
+  ],
+};
+
 function projectCase(
   name: string,
   edge: [source: string, target: string, typeOnly?: boolean],
@@ -265,4 +285,10 @@ export const BOUNDARY_POLICY_CASES: readonly BoundaryPolicyCase[] = [
     ["src/core/domains/explore/other.ts", "src/core/domains/explore/rerank/a.ts"],
     { kind: "allowed" },
   ),
+  {
+    name: "an exception naming one file under a parenthesised directory",
+    policy: ROUTE_GROUP_BOUNDARY_POLICY,
+    edge: { source: "app/(auth)/page.tsx", target: "db/session.ts" },
+    verdict: { kind: "excepted", exception: ROUTE_GROUP_EXCEPTION, ...projectPair("pages", "db") },
+  },
 ];
