@@ -56,6 +56,7 @@ const DECLARED_SIGNALS = {
   word: "signals",
   replaces: "metadata",
   source: "declared",
+  means: "meaning of signals",
   heads: [],
   domains: [],
   lift: 0,

@@ -56,7 +56,17 @@ describe("withDeclaredAlternatives", () => {
   const git = { name: "GitFileMetadata", path: "src/trajectory/git/types.ts" };
 
   it("offers the declared term for the rejected word and keeps the verdict", () => {
-    const expected = [{ word: "signals", replaces: "metadata", source: "declared", heads: [], domains: [], lift: 0 }];
+    const expected = [
+      {
+        word: "signals",
+        replaces: "metadata",
+        source: "declared",
+        means: "meaning of signals",
+        heads: [],
+        domains: [],
+        lift: 0,
+      },
+    ];
     expect(withDeclaredAlternatives(conforms, git, [signals])).toEqual({ verdict: "CONFORMS", alternatives: expected });
     expect(withDeclaredAlternatives({ verdict: "NEW_TERM", topTerms: [] }, git, [signals])).toEqual({
       verdict: "NEW_TERM",

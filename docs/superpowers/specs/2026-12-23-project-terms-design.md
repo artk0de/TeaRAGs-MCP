@@ -114,10 +114,11 @@ in front of it, decides whether the name fits.
   whose `term` occurs in a type draft's name. A word covered by a longer term is
   not listed separately;
 - `alternatives` of a type draft: the declared term, with `replaces` set to the
-  rejected word and `source: "declared"`, when the name holds an `avoid` phrase
-  at a path the entry's `paths` cover. It applies to `CONFORMS` and `NEW_TERM`,
-  the verdicts that carry alternatives, and never changes the verdict: the match
-  is lexical and cannot tell whether the draft means the same thing;
+  rejected word, `source: "declared"` and `means`, when the name holds an
+  `avoid` phrase at a path the entry's `paths` cover. It applies to `CONFORMS`
+  and `NEW_TERM`, the verdicts that carry alternatives, and never changes the
+  verdict: the match is lexical and cannot tell whether the draft means the same
+  thing;
 - `concept.declared`: entries whose `term`, alias or `avoid` phrase occurs in
   the concept text, three at most, `misc` left out. When none does and the
   project has a table, a notice names `.tea-rags/terms.yml` as the place to

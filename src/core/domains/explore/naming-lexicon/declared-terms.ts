@@ -53,7 +53,15 @@ function declaredAlternatives(draft: { name: string; path: string }, terms: read
   for (const { kind, term: entry, words } of findDeclaredPhrases(draft.name, applicable)) {
     const replaces = words.join(" ");
     if (kind !== "avoid" || alternatives.some((a) => a.word === entry.term && a.replaces === replaces)) continue;
-    alternatives.push({ word: entry.term, heads: [], domains: [], lift: 0, replaces, source: "declared" });
+    alternatives.push({
+      word: entry.term,
+      heads: [],
+      domains: [],
+      lift: 0,
+      replaces,
+      source: "declared",
+      means: entry.means,
+    });
   }
   return alternatives;
 }

@@ -94,6 +94,8 @@ export interface TermAlternative {
    * empty and `lift` 0, nothing was mined. Absent: mined from the project's code.
    */
   source?: "declared";
+  /** On a declared alternative: what `word` denotes, for the reader to compare with the draft. */
+  means?: string;
 }
 
 /** A term the project's owner declared, as naming hands it over: whether a name fits `means` is the reader's call. */
