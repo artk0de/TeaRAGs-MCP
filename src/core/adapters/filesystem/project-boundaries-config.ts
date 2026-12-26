@@ -17,6 +17,13 @@ import { isMap, requireGlobs, requireText } from "./project-config-shape.js";
 /** A JavaScript object lists such keys first, which would break declaration order. */
 const DIGITS_ONLY = /^\d+$/;
 
+/** picomatch reads it as "everything else", with or without `./` in front; `!(…)` is an extglob. */
+const NEGATED_GLOB = /^(?:\.\/)*!(?!\()/;
+
+const LAYER_CARVE_OUT =
+  "to carve files out of a layer, declare a layer with the narrower glob above it — the first matching layer owns a file";
+const EXCEPTION_CARVE_OUT = "name the files the exception covers";
+
 /** `source` is the repo-relative path the rule set reports; `path` names the file in errors. */
 export function parseBoundaryPolicy(path: string, source: string, document: Record<string, unknown>): BoundaryPolicy {
   if (document.version !== 1) throw new ProjectConfigError(path, "version: required, must be 1");
@@ -47,7 +54,7 @@ function parseLayer(path: string, name: string, raw: unknown, names: ReadonlySet
   if (!isMap(raw)) throw new ProjectConfigError(path, `${field}: must be a map`);
   requireKnownKeys(path, `${field}.`, raw, ["paths", "isolated", "mayDependOn"]);
   const paths = requireGlobs(path, `${field}.paths`, raw.paths, true);
-  for (const glob of paths) requireRepoRelative(path, `${field}.paths`, glob);
+  for (const glob of paths) requireSelectingGlob(path, `${field}.paths`, glob, LAYER_CARVE_OUT);
   const isolated = parseFlag(path, `${field}.isolated`, raw.isolated);
   if (isolated) requireSlicedGlobs(path, `${field}.isolated`, paths);
   return {
@@ -103,17 +110,23 @@ function parseExceptions(path: string, raw: unknown): BoundaryException[] {
     requireKnownKeys(path, `${field}.`, item, ["from", "to", "reason"]);
     const from = requireText(path, `${field}.from`, item.from);
     const to = requireText(path, `${field}.to`, item.to);
-    requireRepoRelative(path, `${field}.from`, from);
-    requireRepoRelative(path, `${field}.to`, to);
+    requireSelectingGlob(path, `${field}.from`, from, EXCEPTION_CARVE_OUT);
+    requireSelectingGlob(path, `${field}.to`, to, EXCEPTION_CARVE_OUT);
     return { from, to, reason: requireText(path, `${field}.reason`, item.reason) };
   });
 }
 
-/** A blank or `/`-rooted glob matches no repo-relative path. */
-function requireRepoRelative(path: string, field: string, glob: string): void {
-  if (glob.trim() === "" || glob.startsWith("/")) {
-    throw new ProjectConfigError(path, `${field}: "${glob}" is not a repo-relative glob`);
-  }
+/**
+ * A glob must select the files its author means: a blank, `/`-rooted or
+ * `/`-ended one selects no repo file, a negated one selects all the others.
+ */
+function requireSelectingGlob(path: string, field: string, glob: string, instead: string): void {
+  const reject = (why: string): never => {
+    throw new ProjectConfigError(path, `${field}: "${glob}" ${why}`);
+  };
+  if (glob.trim() === "" || glob.startsWith("/")) reject("is not a repo-relative glob");
+  if (NEGATED_GLOB.test(glob)) reject(`is negated and would select every other file — ${instead}`);
+  if (glob.endsWith("/")) reject(`matches no file — use "${glob.replace(/\/+$/, "")}/**"`);
 }
 
 function parseFlag(path: string, field: string, raw: unknown): boolean {

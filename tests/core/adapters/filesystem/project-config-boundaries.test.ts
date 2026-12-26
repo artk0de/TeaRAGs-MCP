@@ -196,6 +196,7 @@ describe("ProjectConfigDir#readBoundaries", () => {
       "exceptions[0].until",
     ],
     ["invalid YAML", "version: [", "invalid YAML"],
+    ["a repeated layer name", withLayer(VALID_A, '  a:\n    paths: ["c/**"]\n    mayDependOn: []'), "must be unique"],
   ])("rejects %s", (_case, yaml, named) => {
     const error = captureError(() => read(yaml));
 
@@ -211,5 +212,68 @@ describe("ProjectConfigDir#readBoundaries", () => {
 
     expect(error.file).toBe(join(DIR, "boundaries.local.yml"));
     expect(error.message).toContain("no local override");
+  });
+});
+
+describe("ProjectConfigDir#readBoundaries — globs that would switch a rule off", () => {
+  const inPaths = (glob: string): string => withLayer(`paths: ["a/**", "${glob}"]\nmayDependOn: []`);
+  const inException = (side: "from" | "to", glob: string): string => {
+    const { from, to } = { from: "a/**", to: "b/**", [side]: glob };
+    return withLayer(VALID_A, `exceptions: [{ from: "${from}", to: "${to}", reason: r }]`);
+  };
+
+  it.each(["!a/gen/**", "./!a/gen/**"])("rejects the negated layer glob %s and names the way to carve out", (glob) => {
+    const { message } = captureError(() => read(inPaths(glob)));
+
+    expect(message).toContain(`layers.a.paths: "${glob}"`);
+    expect(message).toContain("declare a layer with the narrower glob above");
+  });
+
+  it.each(["from", "to"] as const)("rejects a negated exception `%s` and asks to name the files", (side) => {
+    const { message } = captureError(() => read(inException(side, "!a/gen/**")));
+
+    expect(message).toContain(`exceptions[0].${side}: "!a/gen/**"`);
+    expect(message).toContain("name the files the exception covers");
+  });
+
+  it.each([
+    ["layers.a.paths", inPaths("a/gen/")],
+    ["exceptions[0].from", inException("from", "a/gen/")],
+    ["exceptions[0].to", inException("to", "a/gen/")],
+  ])("rejects a trailing `/` in %s and suggests the directory's contents", (field, yaml) => {
+    const { message } = captureError(() => read(yaml));
+
+    expect(message).toContain(`${field}: "a/gen/"`);
+    expect(message).toContain(`"a/gen/**"`);
+  });
+
+  it("keeps the `!(…)` extglob, which is not a negation of the whole glob", () => {
+    expect(read(inPaths("!(x)/gen/**"))?.ruleSets[0].layers[0].paths).toEqual(["a/**", "!(x)/gen/**"]);
+  });
+});
+
+describe("ProjectConfigError hint", () => {
+  const envHint = (file: string): string =>
+    `Fix ${file}: its \`env\` map takes registry env keys only (no secrets, no unknown keys), as block YAML.`;
+
+  it("keeps the env text for config.yml", () => {
+    const error = captureError(() => configDir({ "config.yml": "env: nope\n" }).readEnv());
+
+    expect(error.hint).toBe(envHint(join(DIR, "config.yml")));
+  });
+
+  it.each(["boundaries.yml", "boundaries.local.yml"])("points %s at the declaration format", (file) => {
+    const { hint } = captureError(() => configDir({ [file]: "version: 2\n" }).readBoundaries());
+
+    expect(hint).toContain(`Fix ${join(DIR, file)}`);
+    expect(hint).toContain("layers");
+    expect(hint).not.toContain("registry env keys");
+  });
+
+  it("points collections.yml at its collections map", () => {
+    const { hint } = captureError(() => configDir({ "collections.yml": "nope: 1\n" }).readCollections());
+
+    expect(hint).toContain(`Fix ${join(DIR, "collections.yml")}`);
+    expect(hint).toContain("`collections` map");
   });
 });

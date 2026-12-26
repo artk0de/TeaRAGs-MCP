@@ -2,6 +2,8 @@
  * Project config directory errors (bd tea-rags-mcp-fl2q.1.1).
  */
 
+import { basename } from "node:path";
+
 import { ConfigError } from "../../primitives/errors/index.js";
 
 /**
@@ -17,7 +19,18 @@ export class ProjectConfigError extends ConfigError {
     super({
       code: "CONFIG_VALUE_INVALID",
       message: `${file}: ${detail}`,
-      hint: `Fix ${file}: its \`env\` map takes registry env keys only (no secrets, no unknown keys), as block YAML.`,
+      hint: `Fix ${file}: ${expectedShapeOf(basename(file))}`,
     });
   }
+}
+
+/** What the file named `fileName` must hold; `config*.yml` is the default. */
+function expectedShapeOf(fileName: string): string {
+  if (fileName.startsWith("boundaries")) {
+    return "boundaries.yml takes `version: 1`, a `layers` map and optional `exceptions`, and has no local override.";
+  }
+  if (fileName.startsWith("collections")) {
+    return "it holds a `collections` map of name → declaration; an `env` map there takes registry env keys only.";
+  }
+  return "its `env` map takes registry env keys only (no secrets, no unknown keys), as block YAML.";
 }
