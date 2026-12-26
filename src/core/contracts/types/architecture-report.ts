@@ -1951,8 +1951,9 @@ export type ArchitectureViolationImpactTierReportSummary =
  * The declared-boundaries block. `built: false` = nothing was judged, `reason`
  * says why: the yml is invalid, or the detector was asked for by name and no
  * boundaries are declared. Each list is capped at `limit`; its `…Count` is the
- * total. Stale exceptions, unused permissions and cycles describe the whole
- * graph even in domain mode.
+ * total. Domain mode judges the whole graph too: `domain`, like `pathPattern`,
+ * narrows only which sources' violations are listed, and every other field
+ * describes the whole graph.
  */
 export type DeclaredBoundariesReportSummary =
   | { built: false; reason: string }
@@ -1964,7 +1965,7 @@ export type DeclaredBoundariesReportSummary =
       judgedEdgeCount: number;
       /** Violations (layer pairs, not file edges). */
       violationCount: number;
-      /** With `pathPattern`: forbidden file edges whose source the pattern left out. */
+      /** With `pathPattern` or `domain`: forbidden file edges whose source they left out. */
       outOfScopeForbiddenEdgeCount?: number;
       exceptedEdgeCount: number;
       exceptedEdges: { edge: ArchitectureFileEdgeEndpoints; reason: string }[];
@@ -1980,9 +1981,10 @@ export type DeclaredBoundariesReportSummary =
       /** Files no rule set owns — never judged. */
       unassigned: {
         fileCount: number;
+        /** All directories holding such files. */
+        topDirectoriesCount: number;
+        /** The largest of them; `fileCount` minus these counts is what the rest hold. */
         topDirectories: { directory: string; fileCount: number }[];
-        /** Files in directories `topDirectories` has no room for. */
-        otherDirectoriesFileCount: number;
       };
       /** Edges without import evidence, per source language; `modelOrigin` = residual-model edges. */
       notJudged: { withoutImportText: Record<string, number>; modelOrigin: number };

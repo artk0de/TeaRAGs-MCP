@@ -12,20 +12,12 @@ const NOTHING_DECLARED = "no .tea-rags/boundaries.yml in this working tree: noth
 const DECLARATION_UNREADABLE = "the working tree's root is unknown, so its .tea-rags/boundaries.yml could not be read";
 const NO_GRAPH = "boundaries are declared, but there is no codegraph to judge them against";
 
-/**
- * `wholeGraph` is the run the declaration's own upkeep is read from: in domain
- * mode the domain's sub-graph alone would call every exception and permission
- * used elsewhere unneeded.
- */
 export function summariseDeclaredBoundaries(
   { summary }: DeclaredBoundariesReport,
-  wholeGraph: DeclaredBoundariesReport,
   limit: number,
 ): DeclaredBoundariesReportSummary {
-  const { exceptedEdges, unassigned } = summary;
-  const { staleExceptions, unusedPermissions, permissionCycles } = wholeGraph.summary;
+  const { exceptedEdges, unassigned, staleExceptions, unusedPermissions, permissionCycles } = summary;
   const topDirectories = unassigned.topDirectories.slice(0, limit).map((directory) => ({ ...directory }));
-  const listedFileCount = topDirectories.reduce((total, { fileCount }) => total + fileCount, 0);
   return {
     built: true,
     layerCount: summary.layerCount,
@@ -47,8 +39,9 @@ export function summariseDeclaredBoundaries(
       .map(({ ruleSource, layers }) => ({ ruleSource, layers: [...layers] })),
     unassigned: {
       fileCount: unassigned.fileCount,
+      // The name the tool view's trimmer reads as the list's own total, so it adds none.
+      topDirectoriesCount: unassigned.directoryCount,
       topDirectories,
-      otherDirectoriesFileCount: unassigned.fileCount - listedFileCount,
     },
     notJudged: {
       withoutImportText: { ...summary.notJudged.withoutImportText },

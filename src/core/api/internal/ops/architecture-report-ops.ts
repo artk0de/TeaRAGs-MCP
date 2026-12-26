@@ -46,6 +46,7 @@ import {
   detectMainSequenceDeviations,
   domainBoundaryFileEdges,
   inducedDomainGraph,
+  insideDomain,
   layeringKnotKeepCosts,
   lookupLayeringKnot,
   NON_PRODUCTION_REASON,
@@ -698,13 +699,7 @@ interface ArchitectureDetectorRuns {
   /** Read-time only when asked (bd tea-rags-mcp-rpx0v). */
   norms: DependencyNormsReport | undefined;
   /** Present only when the project declares boundaries (bd tea-rags-mcp-r8hme.55). */
-  declaredBoundaries: DeclaredBoundariesRun | undefined;
-}
-
-interface DeclaredBoundariesRun {
-  report: DeclaredBoundariesReport;
-  /** The same run outside domain mode; there, the run over the whole graph. */
-  wholeGraph: DeclaredBoundariesReport;
+  declaredBoundaries: DeclaredBoundariesReport | undefined;
 }
 
 /**
@@ -837,20 +832,27 @@ function detectScopedConventionPrivacyLeaks(
   );
 }
 
-/** The declared boundaries over the report's graph and, in domain mode, over the whole one as well. */
+/**
+ * The declared boundaries over the whole production graph, domain mode
+ * included: a domain's induced sub-graph drops every edge that crosses its
+ * border, which is where a domain that is one layer breaks its boundary. The
+ * domain narrows the violating SOURCE, the way `pathPattern` does.
+ */
 function runDeclaredBoundaries(
-  { graph, production, whole }: ScopedArchitectureGraph,
+  { production, whole }: ScopedArchitectureGraph,
   policy: BoundaryPolicy,
   pathPattern: ArchitectureReportScope["pathPattern"],
-): DeclaredBoundariesRun {
-  const report = detectDeclaredBoundaryViolations(graph, policy, { sourcePathPattern: pathPattern });
-  return { report, wholeGraph: whole ? detectDeclaredBoundaryViolations(production.graph, policy) : report };
+): DeclaredBoundariesReport {
+  return detectDeclaredBoundaryViolations(production.graph, policy, {
+    sourcePathPattern: pathPattern,
+    ...(whole ? { admitsSource: insideDomain(whole.domainRoot) } : {}),
+  });
 }
 
 /** Every boundary violation the page may list: none in knot mode, where a layer pair is not a knot member. */
 function listedBoundaryViolations(runs: ArchitectureDetectorRuns): ArchitectureViolation[] {
   return runs.declaredBoundaries && !runs.knotLookup
-    ? declaredBoundaryViolations(runs.declaredBoundaries.report, UNCAPPED)
+    ? declaredBoundaryViolations(runs.declaredBoundaries, UNCAPPED)
     : [];
 }
 
@@ -1020,7 +1022,7 @@ function summariseImpactTiers(
       ),
       ...(runs.norms ? { norms: counted(normsViolations(runs.norms, UNCAPPED)) } : {}),
       ...(runs.declaredBoundaries
-        ? { declaredBoundaries: counted(declaredBoundaryViolations(runs.declaredBoundaries.report, UNCAPPED)) }
+        ? { declaredBoundaries: counted(declaredBoundaryViolations(runs.declaredBoundaries, UNCAPPED)) }
         : {}),
     },
     notApplicable: ARCHITECTURE_IMPACT_TIER_NOT_APPLICABLE,
@@ -1053,11 +1055,7 @@ function summariseArchitectureDetectors(
     layering: summariseLayering(runs.layering),
     ...(runs.declaredBoundaries
       ? {
-          declaredBoundaries: summariseDeclaredBoundaries(
-            runs.declaredBoundaries.report,
-            runs.declaredBoundaries.wholeGraph,
-            limit,
-          ),
+          declaredBoundaries: summariseDeclaredBoundaries(runs.declaredBoundaries, limit),
         }
       : {}),
   };

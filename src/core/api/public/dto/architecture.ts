@@ -420,7 +420,11 @@ export interface ArchitecturePlannedEdgeVerdict {
   weakSide?: "source" | "target" | "both";
   /** Exclusion classes a planned edge's evidence cannot evaluate — present with a verdict. */
   exclusionsUnchecked?: ("constantReference" | "uncalled" | "frameworkRouted")[];
-  /** Present when the project declares boundaries — also beside `UNJUDGED`. */
+  /**
+   * Present when the project declares boundaries — also beside `UNJUDGED`.
+   * Missing although they are declared when the collection's root is unknown:
+   * the yml cannot be read then.
+   */
   boundary?: ArchitecturePlannedEdgeBoundary;
 }
 

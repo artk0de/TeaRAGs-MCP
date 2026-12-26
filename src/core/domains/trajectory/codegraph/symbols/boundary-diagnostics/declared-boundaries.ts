@@ -33,9 +33,10 @@ export interface DeclaredBoundaryViolation {
 }
 
 export interface DeclaredBoundariesScope {
-  sourcePathPattern: string;
+  /** Absent when `admitsSource` alone scoped the run. */
+  sourcePathPattern?: string;
   /**
-   * Forbidden file edges whose source is outside the pattern, which are therefore
+   * Forbidden file edges whose source is out of scope, which are therefore
    * missing from `violations`. Allowed, excepted and unjudged edges are not counted.
    */
   outOfScopeForbiddenEdgeCount: number;
@@ -67,6 +68,8 @@ export interface DeclaredBoundariesSummary {
   /** Graph files no rule set owns, unwalked edge ends included; `directory` is "" for the repository root. */
   unassigned: {
     fileCount: number;
+    /** All directories holding such files, those `topDirectories` leaves out included. */
+    directoryCount: number;
     topDirectories: readonly { directory: string; fileCount: number }[];
   };
   /** Edges that carry no import evidence, whatever their layers. */
@@ -81,13 +84,15 @@ export interface DeclaredBoundariesSummary {
    * rule set judges any of them is in neither.
    */
   languages: { judged: readonly string[]; notJudged: readonly string[] };
-  /** Present when `sourcePathPattern` scoped the run. */
+  /** Present when `sourcePathPattern` or `admitsSource` scoped the run. */
   scope?: DeclaredBoundariesScope;
 }
 
 export interface DeclaredBoundariesOptions {
   /** `pathPattern` glob over the violating edge's source file. */
   sourcePathPattern?: string;
+  /** A second condition on that source, for a scope a glob of the caller's string cannot express. */
+  admitsSource?: (relPath: RelPath) => boolean;
 }
 
 export interface DeclaredBoundariesReport {
@@ -117,11 +122,14 @@ export function detectDeclaredBoundaryViolations(
   options: DeclaredBoundariesOptions = {},
 ): DeclaredBoundariesReport {
   const { judge } = compileBoundaryPolicy(policy);
-  const inScope = compilePathPatternMatcher(options.sourcePathPattern);
+  const { admitsSource, sourcePathPattern } = options;
+  const matchesPattern = compilePathPatternMatcher(sourcePathPattern);
   const scope: DeclaredBoundariesScope | undefined =
-    inScope && options.sourcePathPattern
-      ? { sourcePathPattern: options.sourcePathPattern, outOfScopeForbiddenEdgeCount: 0 }
+    matchesPattern || admitsSource
+      ? { ...(matchesPattern ? { sourcePathPattern } : {}), outOfScopeForbiddenEdgeCount: 0 }
       : undefined;
+  const inScope = (relPath: RelPath): boolean =>
+    (matchesPattern?.(relPath) ?? true) && (admitsSource?.(relPath) ?? true);
   const languageByFile = new Map(graph.files.map(({ relPath, language }) => [relPath, language]));
   const usages = policy.ruleSets.map(trackRuleSetUsage);
 
@@ -162,7 +170,7 @@ export function detectDeclaredBoundaryViolations(
     if (verdict.kind === "excepted") {
       exceptedEdges.push({ edge, reason: verdict.exception.reason });
     } else if (verdict.kind === "forbidden") {
-      if (scope && inScope && !inScope(edge.source)) scope.outOfScopeForbiddenEdgeCount++;
+      if (scope && !inScope(edge.source)) scope.outOfScopeForbiddenEdgeCount++;
       else addForbiddenEdge(forbiddenEdges, verdict, fileEdge);
     } else if (verdict.kind === "allowedTypeOnly") {
       throw new Error(`Boundary policy left ${edge.source} -> ${edge.target} undecided though its kind is known`);
@@ -304,6 +312,7 @@ function summarizeUnassignedFiles(
   }
   return {
     fileCount,
+    directoryCount: fileCountByDirectory.size,
     topDirectories: [...fileCountByDirectory]
       .map(([directory, count]) => ({ directory, fileCount: count }))
       .sort((a, b) => b.fileCount - a.fileCount || compareCodePoints(a.directory, b.directory))

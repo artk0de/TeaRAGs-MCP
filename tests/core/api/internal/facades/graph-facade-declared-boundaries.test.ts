@@ -199,8 +199,8 @@ describe("GraphFacade#getArchitectureReport with a declared boundaries.yml", () 
       permissionCycles: [],
       unassigned: {
         fileCount: 1,
+        topDirectoriesCount: 1,
         topDirectories: [{ directory: "vendor", fileCount: 1 }],
-        otherDirectoriesFileCount: 0,
       },
       notJudged: { withoutImportText: {}, modelOrigin: 0 },
       languages: { judged: ["typescript"], notJudged: [] },
@@ -295,7 +295,7 @@ describe("GraphFacade#getArchitectureReport with a declared boundaries.yml", () 
       permissionCycleCount: 2,
       permissionCycles: [{ ruleSource: YML }],
       // app holds six unowned files, vendor one.
-      unassigned: { fileCount: 7, topDirectories: [{ directory: "app", fileCount: 6 }], otherDirectoriesFileCount: 1 },
+      unassigned: { fileCount: 7, topDirectoriesCount: 2, topDirectories: [{ directory: "app", fileCount: 6 }] },
     });
   });
 
@@ -309,17 +309,66 @@ describe("GraphFacade#getArchitectureReport with a declared boundaries.yml", () 
     expect(report.summary.declaredBoundaries).toMatchObject({ violationCount: 1, outOfScopeForbiddenEdgeCount: 1 });
   });
 
-  it("judges a domain's own edges but reads the declaration's upkeep off the whole graph", async () => {
+  it("judges the whole graph in domain mode, so the declaration's upkeep is not the domain's alone", async () => {
     const report = await facadeOver({
       readBoundaryPolicy: declared(policyWith({ exceptions: [{ from: "core/**", to: "lib/**", reason: "legacy" }] })),
     }).getArchitectureReport({ collection: "code_x", domain: "app" });
 
     expect(report.summary.declaredBoundaries).toMatchObject({
-      judgedEdgeCount: 0,
-      exceptedEdgeCount: 0,
+      judgedEdgeCount: 9,
+      exceptedEdgeCount: 2,
       staleExceptionCount: 0,
       unusedPermissionCount: 0,
     });
+  });
+
+  // `core` → `lib` is the graph's one forbidden pair, over two file edges.
+  it.each<[string, { domain: string; pathPattern?: string }, number, number]>([
+    ["lists a forbidden edge that leaves the domain", { domain: "core" }, 2, 0],
+    ["only counts a forbidden edge that enters the domain", { domain: "lib" }, 0, 2],
+    ["only counts a forbidden edge between two other domains", { domain: "app" }, 0, 2],
+    ["lists a source the domain and pathPattern both hold", { domain: "core", pathPattern: "core/a.ts" }, 1, 1],
+    ["drops a pathPattern source outside the domain", { domain: "lib", pathPattern: "core/a.ts" }, 0, 2],
+  ])("%s", async (_name, scope, listed, outOfScope) => {
+    const report = await facadeOver({ readBoundaryPolicy: declared() }).getArchitectureReport({
+      collection: "code_x",
+      ...scope,
+    });
+
+    expect(report.violations.declaredBoundaries ?? []).toMatchObject(
+      listed === 0 ? [] : [{ evidence: { fileEdgeCount: listed } }],
+    );
+    expect(report.summary.declaredBoundaries).toMatchObject({
+      violationCount: listed === 0 ? 0 : 1,
+      outOfScopeForbiddenEdgeCount: outOfScope,
+    });
+  });
+
+  it.each([6, 14])("counts all %i unowned directories when the view lists only some", async (directoryCount) => {
+    const graph: FileDependencyGraph = {
+      files: Array.from({ length: directoryCount }, (_, i) => ({
+        relPath: `dir${i}/a.ts`,
+        language: "typescript",
+        symbolCount: 1,
+      })),
+      edges: [],
+    };
+
+    const report = await facadeOver({ readBoundaryPolicy: declared() }, { graph }).getArchitectureReport({
+      collection: "code_x",
+    });
+
+    const block = report.summary.declaredBoundaries;
+    const unassigned = block?.built ? block.unassigned : undefined;
+    expect(unassigned?.topDirectories).toHaveLength(3);
+    expect(unassigned).toEqual({
+      fileCount: directoryCount,
+      topDirectoriesCount: directoryCount,
+      topDirectories: unassigned?.topDirectories,
+    });
+    expect(report.next).toContainEqual(
+      expect.objectContaining({ args: expect.objectContaining({ detectors: ["declaredBoundaries"] }) }),
+    );
   });
 
   it("leaves layer pairs out of a knot's findings and keeps the summary", async () => {
