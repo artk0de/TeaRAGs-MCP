@@ -111,8 +111,17 @@ export interface CollapsedArchitectureFindings {
   introducedCount: number;
 }
 
-/** Families with no whole-repo report counterpart: their own `preExisting` flag decides. */
-const DIFF_ONLY_FAMILIES: ReadonlySet<DiffDetectorFamily> = new Set(["cycles", "facadeContract", "splitCandidates"]);
+/**
+ * Families whose own `preExisting` flag decides: those with no whole-repo
+ * report counterpart, and declaredBoundaries, whose every finding is an edge
+ * the change introduced although an older edge may hold the same layer pair.
+ */
+const DIFF_ONLY_FAMILIES: ReadonlySet<DiffDetectorFamily> = new Set([
+  "cycles",
+  "facadeContract",
+  "splitCandidates",
+  "declaredBoundaries",
+]);
 
 /**
  * Families judged from co-change history an edge overlay cannot move. The diff

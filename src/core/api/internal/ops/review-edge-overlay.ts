@@ -44,6 +44,7 @@ import type {
 } from "../../../contracts/types/language.js";
 import { extractFileInMemory, type InMemoryExtractionContext } from "../../../domains/trajectory/codegraph/index.js";
 import {
+  hasImportEvidence,
   runtimeImportExtraction,
   typeOnlyImportExtraction,
   type ReviewFileEdgeRead,
@@ -65,6 +66,8 @@ export type { ReviewFileEdge };
  */
 export interface ReviewEdgeReadContext extends InMemoryExtractionContext {
   symbolTable?: ReviewSymbolTableRead;
+  /** Old paths of the files the change moved: a base text's edges into them are read as `renamedAwayEdges`. */
+  renamedAwayFiles?: ReadonlySet<string>;
 }
 
 /** The review's hydrated table, or the reason none could be built. */
@@ -260,9 +263,23 @@ export function resolveReviewFileEdges(
         : resolveFileEdges(typeOnly, reviewFileEdgeContext(typeOnly, workTree, symbolTable, declaredDependencies), [])),
     ];
     const runtimeTargets = new Set(runtimeEdges.map((edge) => edge.targetRelPath));
-    const edges = reviewEdgesOfFile(relPath, fileEdges, workTree);
+    const isInTree = (target: string): boolean => existsSync(join(workTree, target));
+    const edges = reviewEdgesOfFile(relPath, fileEdges, isInTree);
     const typeOnlyTargets = edges.map((edge) => edge.targetRelPath).filter((target) => !runtimeTargets.has(target));
-    return { relPath, language, edges, ...(typeOnlyTargets.length > 0 ? { typeOnlyTargets } : {}) };
+    const { renamedAwayFiles } = context;
+    const renamedAwayEdges =
+      renamedAwayFiles === undefined
+        ? []
+        : reviewEdgesOfFile(relPath, fileEdges, (target) => renamedAwayFiles.has(target) && !isInTree(target)).map(
+            (edge) => (runtimeTargets.has(edge.targetRelPath) ? edge : { ...edge, typeOnly: true as const }),
+          );
+    return {
+      relPath,
+      language,
+      edges,
+      ...(typeOnlyTargets.length > 0 ? { typeOnlyTargets } : {}),
+      ...(renamedAwayEdges.length > 0 ? { renamedAwayEdges } : {}),
+    };
   } catch (error) {
     if (error instanceof ReviewSymbolTableUnavailableError) {
       return { relPath, language, edges: [], skip: { reason: "indexedSymbolsUnavailable", detail: error.message } };
@@ -329,8 +346,8 @@ export function workingTreeExtractionContext(
 /**
  * `GraphEdges.fileEdges` → deduped `ReviewFileEdge[]` of one file: self-edges
  * dropped (the review judges a file's COUPLING, not its self-reference),
- * targets the working tree no longer holds dropped (the mapper's unverified
- * extension fallback must not name a deleted file), duplicates collapsed —
+ * targets `admitsTarget` refuses dropped (those the working tree no longer holds:
+ * the mapper's unverified extension fallback must not name a deleted file), duplicates collapsed —
  * `./b` and `./b.js` from one file are one dependency. The export names each
  * statement takes and forwards SURVIVE the collapse (bd
  * tea-rags-mcp-89k7k.1.6): one edge per target carries the UNION of its
@@ -346,7 +363,7 @@ export function workingTreeExtractionContext(
 function reviewEdgesOfFile(
   relPath: string,
   fileEdges: readonly GraphEdges["fileEdges"][number][],
-  workTree: string,
+  admitsTarget: (targetRelPath: string) => boolean,
 ): readonly ReviewFileEdge[] {
   // First-seen target order preserved: Map iteration is insertion order, so
   // the emitted edges keep the order the statements were walked in.
@@ -354,9 +371,11 @@ function reviewEdgesOfFile(
     string,
     { imported?: string[]; reexported?: string[]; reexportBindings?: Record<string, string> }
   >();
+  const importedTargets = new Set<string>();
   for (const edge of fileEdges) {
     if (edge.targetRelPath === relPath) continue;
-    if (!existsSync(join(workTree, edge.targetRelPath))) continue;
+    if (!admitsTarget(edge.targetRelPath)) continue;
+    if (hasImportEvidence(edge)) importedTargets.add(edge.targetRelPath);
     const names = namesByTarget.get(edge.targetRelPath);
     if (names === undefined) {
       namesByTarget.set(edge.targetRelPath, {
@@ -384,6 +403,7 @@ function reviewEdgesOfFile(
       ...(names.imported !== undefined ? { importedExportNames: names.imported } : {}),
       ...(names.reexported !== undefined ? { reexportedExportNames: names.reexported } : {}),
       ...reexportBindingsField(names.reexportBindings),
+      ...(importedTargets.has(targetRelPath) ? {} : { withoutImportText: true as const }),
     });
   }
   return Object.freeze(edges);

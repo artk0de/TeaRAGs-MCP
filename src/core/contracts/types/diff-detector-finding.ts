@@ -23,6 +23,7 @@ import type {
   SilentCouplingGroupPartner,
   SilentCouplingReportSummary,
 } from "./architecture-report.js";
+import type { BoundaryBreachKind, BoundaryLayerPair } from "./boundary-policy.js";
 import type { RelPath } from "./codegraph.js";
 
 /** The detector families the diff run judges. */
@@ -35,11 +36,12 @@ export type DiffDetectorFamily =
   | "facadeContract"
   | "splitCandidates"
   | "layeringBackEdge"
-  | "hubLike";
+  | "hubLike"
+  | "declaredBoundaries";
 
 // ── Endpoints ────────────────────────────────────────────────────────────────
 
-/** One file edge the diff serves — leakingAbstraction, cycles. */
+/** One file edge the diff serves — leakingAbstraction, cycles, declaredBoundaries. */
 export interface DiffFindingFileEdgeEndpoints {
   kind: "fileEdge";
   sourceRelPath: RelPath;
@@ -85,6 +87,12 @@ export interface DiffFindingFileEndpoints {
   component: string;
 }
 
+/** A generated file no component holds — declaredBoundaries: the linter file that went stale. */
+export interface DiffFindingGeneratedFileEndpoints {
+  kind: "file";
+  relPath: RelPath;
+}
+
 /** One component — mainSequence (the touched component), hubLike (the hub), splitCandidates split. */
 export interface DiffFindingComponentEndpoints {
   kind: "component";
@@ -104,6 +112,7 @@ export type DiffFindingEndpoints =
   | DiffFindingFilePairEndpoints
   | DiffFindingFileGroupEndpoints
   | DiffFindingFileEndpoints
+  | DiffFindingGeneratedFileEndpoints
   | DiffFindingComponentEndpoints
   | DiffFindingComponentPairEndpoints;
 
@@ -210,6 +219,17 @@ export interface MergeCandidateDiffFindingEvidence {
   sideB: DiffFindingChangedFiles;
 }
 
+/** The declared rule the edge breaks: the two layers, and the yml that says so. */
+export interface ForbiddenEdgeDiffFindingEvidence extends BoundaryLayerPair {
+  kind: "forbiddenEdge";
+  breach: BoundaryBreachKind;
+}
+
+/** The generated linter file differs from what the declaration renders. */
+export interface StaleLinterFileDiffFindingEvidence {
+  kind: "staleLinterFile";
+}
+
 // ── Remedy ───────────────────────────────────────────────────────────────────
 
 /**
@@ -300,8 +320,8 @@ interface DiffDetectorFindingCommon {
    * - hubLike (bd tea-rags-mcp-89k7k.1.19.4): the component was already a
    *   hub at its counts before the diff.
    * silentCoupling and splitCandidates are history verdicts with no
-   * base/after split, and facadeContract is always introduced: those never
-   * carry it (spec D9).
+   * base/after split, and facadeContract and declaredBoundaries are always
+   * introduced: those never carry it (spec D9).
    */
   preExisting?: true;
   /**
@@ -322,7 +342,7 @@ interface DiffDetectorFindingCommon {
   /**
    * The dry-run-verified cheap repair (bd tea-rags-mcp-89k7k.1.19.5) —
    * stamped by `DiffFindingRemedyResolver`, never by the run. Absent = none
-   * qualified; silentCoupling and splitCandidates never carry one.
+   * qualified; silentCoupling, splitCandidates and declaredBoundaries never carry one.
    */
   remedy?: DiffFindingRemedy;
   /**
@@ -387,6 +407,16 @@ export type DiffDetectorFinding = DiffDetectorFindingCommon &
         detector: "hubLike";
         endpoints: DiffFindingComponentEndpoints;
         evidence: HubLikeDiffFindingEvidence;
+      }
+    | {
+        detector: "declaredBoundaries";
+        endpoints: DiffFindingFileEdgeEndpoints;
+        evidence: ForbiddenEdgeDiffFindingEvidence;
+      }
+    | {
+        detector: "declaredBoundaries";
+        endpoints: DiffFindingGeneratedFileEndpoints;
+        evidence: StaleLinterFileDiffFindingEvidence;
       }
   );
 

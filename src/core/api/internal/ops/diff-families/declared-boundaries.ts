@@ -1,0 +1,120 @@
+import type { BoundaryEdge, BoundaryEdgeVerdict } from "../../../../contracts/types/boundary-policy.js";
+import type { DiffDetectorFinding, DiffDetectorStatus } from "../../../../contracts/types/diff-detector-finding.js";
+import { compileBoundaryPolicy } from "../../../../primitives/boundaries/index.js";
+import type { DiffFamilyDetector, DiffFamilyDetectorContext, OverlayEdge } from "./diff-family-detector.js";
+import { detectorStatus, withRenderedSubject } from "./shared.js";
+
+type ForbiddenBoundaryVerdict = Extract<BoundaryEdgeVerdict, { kind: "forbidden" }>;
+type JudgeBoundaryEdge = (edge: BoundaryEdge) => BoundaryEdgeVerdict;
+
+/**
+ * Breaches of `.tea-rags/boundaries.yml` the change introduces (bd
+ * tea-rags-mcp-r8hme.55.11), one finding per file edge.
+ *
+ * Both sides of the change are judged by the policy of the tree under review,
+ * each edge at the paths and with the import kind it had there. An edge is a
+ * finding when the policy forbids it now and did not forbid the same layer pair
+ * to it before. That covers an added edge, an `import type` turned runtime, and
+ * a file moved into a layer where its old edge is forbidden. When the diff
+ * edits the yml itself, an edge that existed before and is only now forbidden
+ * is therefore not a finding of the diff (the whole-repo report lists it); what
+ * such a diff leaves undone is the generated linter file, reported as stale.
+ *
+ * Nothing declared leaves no status row, so an undeclared project's answer
+ * carries no trace of the family.
+ */
+export const declaredBoundariesDetector: DiffFamilyDetector = {
+  family: "declaredBoundaries",
+  judge: (context) => {
+    const { boundaries } = context;
+    if (boundaries === undefined || boundaries.read.state === "absent") return { findings: [], status: undefined };
+    if (boundaries.read.state === "invalid") {
+      return {
+        findings: [],
+        status: Object.freeze({
+          detector: "declaredBoundaries",
+          built: false,
+          reason: boundaries.read.message,
+          findingCount: 0,
+        }) satisfies DiffDetectorStatus,
+      };
+    }
+    const { policy } = boundaries.read;
+    const findings = [
+      ...judgeIntroducedBreaches(context, boundaries, compileBoundaryPolicy(policy).judge),
+      ...boundaries.staleGeneratedFiles.map((relPath) =>
+        staleLinterFileFinding(
+          relPath,
+          policy.ruleSets.map(({ source }) => source),
+        ),
+      ),
+    ];
+    return { findings, status: detectorStatus("declaredBoundaries", findings.length) };
+  },
+};
+
+function judgeIntroducedBreaches(
+  { overlay, overlayEdges }: Pick<DiffFamilyDetectorContext, "overlay" | "overlayEdges">,
+  {
+    edgeBeforeChange,
+    isNonProduction,
+  }: Pick<NonNullable<DiffFamilyDetectorContext["boundaries"]>, "edgeBeforeChange" | "isNonProduction">,
+  judge: JudgeBoundaryEdge,
+): DiffDetectorFinding[] {
+  return overlayEdges.flatMap((edge) => {
+    if (isNonProduction(edge.source) || isNonProduction(edge.target)) return [];
+    const read = overlay.edgesFrom(edge.source).find(({ targetRelPath }) => targetRelPath === edge.target);
+    if (read === undefined || read.withoutImportText) return [];
+    // The reader knows every edge's kind, so an absent flag means a runtime reference, not "unknown".
+    const breach = breachOf(judge, { ...edge, typeOnly: read.typeOnly === true });
+    if (breach === undefined) return [];
+    const before = edgeBeforeChange(edge);
+    if (before !== undefined && isSameLayerPair(breachOf(judge, before), breach)) return [];
+    return [forbiddenEdgeFinding(edge, breach)];
+  });
+}
+
+function breachOf(judge: JudgeBoundaryEdge, edge: BoundaryEdge): ForbiddenBoundaryVerdict | undefined {
+  const verdict = judge(edge);
+  return verdict.kind === "forbidden" ? verdict : undefined;
+}
+
+function isSameLayerPair(before: ForbiddenBoundaryVerdict | undefined, now: ForbiddenBoundaryVerdict): boolean {
+  return (
+    before?.ruleSource === now.ruleSource &&
+    before.sourceLayer === now.sourceLayer &&
+    before.targetLayer === now.targetLayer
+  );
+}
+
+function forbiddenEdgeFinding(edge: OverlayEdge, verdict: ForbiddenBoundaryVerdict): DiffDetectorFinding {
+  const { breach, ruleSource, sourceLayer, targetLayer } = verdict;
+  return withRenderedSubject({
+    detector: "declaredBoundaries",
+    endpoints: { kind: "fileEdge", sourceRelPath: edge.source, targetRelPath: edge.target },
+    evidence: { kind: "forbiddenEdge", breach, ruleSource, sourceLayer, targetLayer },
+    detail:
+      `the diff makes ${edge.source} (layer ${sourceLayer}) depend on ${edge.target} (layer ${targetLayer}), ` +
+      `and ${brokenRuleWording(verdict)}`,
+  });
+}
+
+function brokenRuleWording({ breach, ruleSource, sourceLayer, targetLayer }: ForbiddenBoundaryVerdict): string {
+  switch (breach) {
+    case "forbidden":
+      return `${ruleSource} does not let ${sourceLayer} depend on ${targetLayer}`;
+    case "isolation":
+      return `${ruleSource} isolates that layer: slices of ${sourceLayer} must not depend on each other`;
+    case "typeOnlyBreach":
+      return `${ruleSource} lets ${sourceLayer} depend on ${targetLayer} only through type-only imports`;
+  }
+}
+
+function staleLinterFileFinding(relPath: string, ruleSources: readonly string[]): DiffDetectorFinding {
+  return withRenderedSubject({
+    detector: "declaredBoundaries",
+    endpoints: { kind: "file", relPath },
+    evidence: { kind: "staleLinterFile" },
+    detail: `${relPath} does not match what ${ruleSources.join(", ")} renders; run \`tea-rags boundaries sync\``,
+  });
+}

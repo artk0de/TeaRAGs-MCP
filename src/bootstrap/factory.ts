@@ -2691,6 +2691,8 @@ function createExploreSection(deps: {
           // own declarations and reads their payloads, with no embedding.
           collectionDeclarationsOf: readCollectionDeclarations,
           readRecipes: async (collectionName) => readPayloadRecipes(infra.qdrant, collectionName),
+          // The reviewed tree's own boundaries.yml, the same read the report judges by (bd tea-rags-mcp-r8hme.55).
+          readBoundaryPolicy,
         })
       : undefined;
   const reviewFacade = reviewChangesOps

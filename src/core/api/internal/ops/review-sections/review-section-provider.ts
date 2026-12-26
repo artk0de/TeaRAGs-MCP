@@ -13,6 +13,7 @@
 
 import type { GitFileMaintenanceSignals } from "../../../../contracts/types/architecture-report.js";
 import type { EnvVariableReadFact } from "../../../../contracts/types/codegraph-extraction.js";
+import type { ReviewFileEdge } from "../../../../contracts/types/codegraph-storage.js";
 import type { GraphDbClient, RelPath, TemporalCochangeGraph } from "../../../../contracts/types/codegraph.js";
 import type { CollectionScope } from "../../../../contracts/types/collection-route.js";
 import type { DocHistory } from "../../../../contracts/types/doc-history.js";
@@ -28,7 +29,7 @@ import type {
   TreeFileTextLookup,
 } from "../architecture-facts.js";
 import type { ArchitectureReportGraphDb } from "../architecture-graph-facts.js";
-import type { DiffDetectorBaseEdgeReader } from "../diff-families/diff-family-detector.js";
+import type { DiffDetectorBaseEdgeReader, DiffDetectorBoundaryReading } from "../diff-families/diff-family-detector.js";
 import type { DiffScopeRead, DiffScopeRequest, DiffTreeLag } from "../diff-scope-reader.js";
 import type { NamingLexiconOps } from "../naming-lexicon-ops.js";
 import type { ReviewEdgeExtractionDeps } from "../review-edge-overlay.js";
@@ -221,6 +222,12 @@ export interface ReviewSectionBuildContext {
    * or empty → the project has none.
    */
   recipeCollections?: readonly ReviewRecipeCollection[];
+  /**
+   * The boundaries the reviewed tree declares and the generated linter files
+   * that fell behind them (bd tea-rags-mcp-r8hme.55.11). Absent → the
+   * `architecture` section judges none.
+   */
+  readDeclaredBoundaries?: () => Promise<Pick<DiffDetectorBoundaryReading, "read" | "staleGeneratedFiles">>;
   /** One recipes collection's points, read by scroll: no embedding call. Absent (unit wiring) → `recipeTriggers` is not built. */
   readRecipes?: (collectionName: string) => Promise<readonly IndexedRecipe[]>;
 }
@@ -253,6 +260,12 @@ export interface ReviewChangeEdges {
    * diff base could not be read.
    */
   baseOverlay?: ReviewEdgeOverlay;
+  /**
+   * Merge-base edges into files the change moved, at their old paths, where the
+   * tree holds no file to confirm them (bd tea-rags-mcp-r8hme.55.11). `baseOverlay`
+   * leaves them out; absent when there are none.
+   */
+  baseEdgesIntoRenamedFiles?: readonly ReviewFileEdge[];
   /** The env variable reads of the files both walks covered (bd tea-rags-mcp-rgogz). */
   envVariableReads?: ReviewEnvVariableReads;
 }

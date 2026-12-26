@@ -34,6 +34,7 @@ import {
 } from "../../../../adapters/vcs/index.js";
 import { exposedReexportNames } from "../../../../contracts/reexport-bindings.js";
 import type { EnvVariableReadFact } from "../../../../contracts/types/codegraph-extraction.js";
+import type { ReviewFileEdge } from "../../../../contracts/types/codegraph-storage.js";
 import type {
   FileDependencyEdge,
   FileDependencyGraphFile,
@@ -124,6 +125,7 @@ import {
   separateTouchedActiveViolations,
   stampDiffFindingImpactTiers,
 } from "./architecture-violation-impact-tiers.js";
+import { boundaryEdgeBeforeChange } from "./boundary-edge-before-change.js";
 import type {
   ReviewChangeEdges,
   ReviewSectionBuildContext,
@@ -396,6 +398,11 @@ export async function readDiffBaseEdges(
   const readsBySource = new Map<string, DiffBaseFileRead>();
   const reexportSurfaceBySource = new Map<string, ReadonlySet<string>>();
   const envVariableReads = new Map<string, readonly EnvVariableReadFact[]>();
+  const edgesIntoRenamedFiles: ReviewFileEdge[] = [];
+  const baseContext: ReviewEdgeReadContext = {
+    ...context,
+    renamedAwayFiles: new Set(scope.renamedFrom?.values()),
+  };
   const baseTexts = new Map<string, { basePath: string; text: string }>();
   const blobs = createCatFileBatch(toplevel);
   const readBaseBlob = async (basePath: string): Promise<string> =>
@@ -408,8 +415,9 @@ export async function readDiffBaseEdges(
       if (!isWalkedReviewFile(walked)) continue;
       reexportSurfaceBySource.set(relPath, reexportSurfaceOf(walked));
       envVariableReads.set(relPath, walked.envVariableReads ?? []);
-      const read = resolveReviewFileEdges(extraction, scope.workTree, walked, context);
+      const read = resolveReviewFileEdges(extraction, scope.workTree, walked, baseContext);
       if (read.skip !== undefined) continue;
+      edgesIntoRenamedFiles.push(...(read.renamedAwayEdges ?? []));
       targetsBySource.set(relPath, new Set(read.edges.map((edge) => edge.targetRelPath)));
       readsBySource.set(relPath, read);
       baseTexts.set(relPath, { basePath, text });
@@ -435,6 +443,7 @@ export async function readDiffBaseEdges(
       reexportSurfaceAtBase: (relPath) => reexportSurfaceBySource.get(relPath),
     },
     overlay: mergeBaseEdgeOverlay({ targetsBySource, readsBySource, baseTexts, renamedFrom: scope.renamedFrom }),
+    edgesIntoRenamedFiles,
     envVariableReads,
   };
 }
@@ -446,6 +455,8 @@ interface DiffBaseEdgeRead {
   envVariableReads: ReadonlyMap<string, readonly EnvVariableReadFact[]>;
   /** The scope files' merge-base edges, keyed in the index's (base) path space. */
   overlay: ReviewEdgeOverlay;
+  /** See {@link ReviewChangeEdges.baseEdgesIntoRenamedFiles}. */
+  edgesIntoRenamedFiles: readonly ReviewFileEdge[];
 }
 
 /** What one scope file's base read contributes to the base overlay. */
@@ -637,6 +648,9 @@ export async function readReviewChangeEdges(
     overlay: new ReviewEdgeOverlay(reads, { deleted }),
     baseEdges: base?.reader,
     ...(base !== undefined ? { baseOverlay: base.overlay } : {}),
+    ...(base !== undefined && base.edgesIntoRenamedFiles.length > 0
+      ? { baseEdgesIntoRenamedFiles: base.edgesIntoRenamedFiles }
+      : {}),
     envVariableReads: {
       tree: new Map(treeExtractions.map((read) => [read.relPath, read.envVariableReads ?? []])),
       ...(base !== undefined ? { base: base.envVariableReads } : {}),
@@ -820,8 +834,9 @@ export const architectureSectionProvider: ReviewSectionProvider = {
       querySignificance,
     );
 
-    const { overlay, baseEdges, baseOverlay } = await (context.readReviewChangeEdges?.() ??
-      readReviewChangeEdges(scope, reviewEdgeExtraction));
+    const changeEdges = await (context.readReviewChangeEdges?.() ?? readReviewChangeEdges(scope, reviewEdgeExtraction));
+    const { overlay, baseEdges, baseOverlay } = changeEdges;
+    const declaredBoundaries = await context.readDeclaredBoundaries?.();
     // The index stands for the merge-base only when it was built there.
     const indexAtMergeBase = context.indexLag === undefined || context.indexLag.indexedCommit === scope.mergeBase;
     const run = new DiffDetectorRun({
@@ -837,6 +852,19 @@ export const architectureSectionProvider: ReviewSectionProvider = {
         foundationComponents,
         typeHeritageFiles: production.graph.files,
       }),
+      ...(declaredBoundaries === undefined
+        ? {}
+        : {
+            boundaries: {
+              ...declaredBoundaries,
+              edgeBeforeChange: boundaryEdgeBeforeChange({
+                ...changeEdges,
+                indexedEdges: production.graph.edges,
+                renamedFrom: scope.renamedFrom,
+              }),
+              isNonProduction: (relPath: string) => production.nonProduction.ignores(relPath),
+            },
+          }),
     });
     const runScope = {
       changedFiles: scope.files,

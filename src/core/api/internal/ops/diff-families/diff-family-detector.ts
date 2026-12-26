@@ -14,6 +14,7 @@
  */
 
 import type { CochangeSignificanceSummary } from "../../../../contracts/types/architecture-report.js";
+import type { BoundaryEdge, BoundaryPolicyRead } from "../../../../contracts/types/boundary-policy.js";
 import type {
   DiffDetectorFamily,
   DiffDetectorFinding,
@@ -228,6 +229,22 @@ export interface DiffDetectorSplitMergeReader {
   componentOf: (relPath: string) => string | undefined;
 }
 
+/** What the declaredBoundaries family judges the change by (bd tea-rags-mcp-r8hme.55.11). */
+export interface DiffDetectorBoundaryReading {
+  /** The declaration of the tree under review, whatever the diff did to it. */
+  read: BoundaryPolicyRead;
+  /** Generated linter files whose bytes differ from what the declaration renders; empty unless it is declared. */
+  staleGeneratedFiles: readonly string[];
+  /**
+   * The edge as it was before the change: at the paths its two files had then,
+   * with the import kind it had then. `undefined` when there was none, or no
+   * import named the target.
+   */
+  edgeBeforeChange: (edge: OverlayEdge) => BoundaryEdge | undefined;
+  /** Files the whole-repo report's graph leaves out (tooling, tests, test support), which it never judges. */
+  isNonProduction: (relPath: string) => boolean;
+}
+
 /**
  * The change to judge: the files the diff touches, as the scope reader (F0)
  * read them — the whole change, uncapped (bd tea-rags-mcp-89k7k.1.8).
@@ -305,6 +322,8 @@ export interface DiffFamilyDetectorContext {
    * detector reads. Absent = the hubLike family answers built:false.
    */
   hubLike: HubLikeDependencyReading | undefined;
+  /** Absent = the declaredBoundaries family answers nothing, not even a status row. */
+  boundaries: DiffDetectorBoundaryReading | undefined;
   /** The wiring's reason for an absent split/merge port, defaulted by the run. */
   splitMergeAbsentReason: string;
   /** BFS hop cap for cycle traces, defaulted by the run. */
@@ -324,6 +343,7 @@ export interface DiffFamilyDetector {
   readonly family: DiffDetectorFamily;
   judge: (context: DiffFamilyDetectorContext) => {
     findings: readonly DiffDetectorFinding[];
-    status: DiffDetectorStatus;
+    /** `undefined` = the family does not apply to this project, and the run lists no row for it. */
+    status: DiffDetectorStatus | undefined;
   };
 }

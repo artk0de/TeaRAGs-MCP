@@ -108,13 +108,19 @@ interface BoundaryRuleSetUsage {
 }
 
 /**
+ * Whether an import produced the edge — the only edges a declared boundary
+ * judges, here and in the diff review. A call-derived edge (no import text) or
+ * a model's guess may run through an interface into an implementation the
+ * source never names, which is dependency inversion and not a breach.
+ */
+export function hasImportEvidence(edge: Pick<FileDependencyEdge, "origin"> & { importText?: string | null }): boolean {
+  return edge.origin !== "model" && Boolean(edge.importText);
+}
+
+/**
  * The file edges a declared boundary policy forbids, grouped by rule set,
- * breach and layer pair, heaviest first.
- *
- * Only an edge an import produced is judged. A call-derived edge (no import
- * text) or a model's guess may run through an interface into an implementation
- * the source never names, which is dependency inversion and not a breach. Such
- * edges use no exception and no permission either.
+ * breach and layer pair, heaviest first. An edge without
+ * {@link hasImportEvidence} uses no exception and no permission either.
  */
 export function detectDeclaredBoundaryViolations(
   graph: FileDependencyGraph,
@@ -145,12 +151,9 @@ export function detectDeclaredBoundaryViolations(
   for (const fileEdge of graph.edges) {
     const language = languageByFile.get(fileEdge.sourceRelPath);
     if (language !== undefined) languagesWithEdges.add(language);
-    if (fileEdge.origin === "model") {
-      modelOrigin++;
-      continue;
-    }
-    if (!fileEdge.importText) {
-      increment(withoutImportText, language ?? UNWALKED_SOURCE_LANGUAGE);
+    if (!hasImportEvidence(fileEdge)) {
+      if (fileEdge.origin === "model") modelOrigin++;
+      else increment(withoutImportText, language ?? UNWALKED_SOURCE_LANGUAGE);
       continue;
     }
     if (language !== undefined) languagesWithEvidence.add(language);
