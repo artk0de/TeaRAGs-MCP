@@ -28,6 +28,11 @@ function formatCodeCheck(code: BoundaryCodeCheck): string[] {
     .slice(0, UNASSIGNED_DIRECTORIES_SHOWN)
     .map(({ directory, fileCount }) => `${directory || "."} (${fileCount})`);
   return [
+    ...(code.incomplete.length > 0 ? ["Code: NOT fully checked"] : []),
+    ...code.incomplete.flatMap(({ reason, remedy }) => [
+      `  ${reason}`,
+      ...(remedy === undefined ? [] : indented(remedy)),
+    ]),
     `Code: ${plural(violations.length, "violation")} in ${plural(code.judgedEdgeCount, "judged import")}`,
     ...violations.flatMap(({ kind, sourceLayer, targetLayer, ruleSource, evidence }) => [
       `  ${sourceLayer} -> ${targetLayer} ${kind}, ${plural(evidence.fileEdgeCount, "import")} (${ruleSource})`,
@@ -42,14 +47,21 @@ function formatCodeCheck(code: BoundaryCodeCheck): string[] {
       : []),
     ...(code.exceptedEdgeCount > 0 ? [`  Accepted by an exception: ${plural(code.exceptedEdgeCount, "import")}`] : []),
     ...staleExceptions.map(({ from, to }) => `  Exception no import needs: ${from} -> ${to}`),
+    ...(code.unparsed.length > 0 ? [`  Changed files that could not be parsed: ${code.unparsed.join(", ")}`] : []),
     ...(code.treeNotice === undefined ? [] : [`  ${code.treeNotice}`]),
   ];
 }
 
 function formatLinterCheck(check: BoundaryLinterCheck): string[] {
   switch (check.state) {
-    case "inSync":
-      return [`${check.linterId}: in sync`];
+    case "inSync": {
+      const count = check.inexpressibleCount;
+      return [
+        count === undefined
+          ? `${check.linterId}: in sync`
+          : `${check.linterId}: in sync; ${plural(count, "rule")} it cannot enforce, listed by \`tea-rags boundaries sync\``,
+      ];
+    }
     case "unsupported":
       return [formatUnsupported(check)];
     case "failed":
@@ -118,7 +130,11 @@ export function formatBoundaryDraft({
             "That is what happens in a project that writes them for path aliases.",
     );
   }
-  lines.push("Review the draft, then save it as .tea-rags/boundaries.yml");
+  lines.push(
+    layerCount === 0
+      ? "Add at least one layer to the draft, then save it as .tea-rags/boundaries.yml"
+      : "Review the draft, then save it as .tea-rags/boundaries.yml",
+  );
   return `${lines.join("\n")}\n`;
 }
 

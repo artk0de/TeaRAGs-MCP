@@ -39,7 +39,8 @@ export type InputErrorCode =
   | "INPUT_CONTAINS_UNAVAILABLE"
   | "INPUT_BOUNDARY_DRAFT_EXISTS"
   | "INPUT_BOUNDARY_LINTER_UNAVAILABLE"
-  | "INPUT_BOUNDARY_FILE_OUTSIDE_ROOT";
+  | "INPUT_BOUNDARY_FILE_OUTSIDE_ROOT"
+  | "INPUT_BOUNDARY_FILE_IS_LINK";
 
 /**
  * Abstract base for all input validation errors (httpStatus 400).
@@ -533,6 +534,17 @@ export class BoundaryDraftExistsError extends InputValidationError {
 export class BoundaryLinterUnavailableError extends InputValidationError {
   constructor(message: string, hint: string) {
     super({ code: "INPUT_BOUNDARY_LINTER_UNAVAILABLE", message, hint });
+  }
+}
+
+/** A boundary file tea-rags writes is a symbolic link, so writing it would change what it points at. */
+export class BoundaryFileIsLinkError extends InputValidationError {
+  constructor(relPath: string) {
+    super({
+      code: "INPUT_BOUNDARY_FILE_IS_LINK",
+      message: `"${relPath}" is a symbolic link, so nothing was written`,
+      hint: "Replace the symbolic link with a regular file, or remove it",
+    });
   }
 }
 

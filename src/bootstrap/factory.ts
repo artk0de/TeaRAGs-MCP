@@ -151,6 +151,7 @@ import {
   type WorkingTreeGitSignalConfig,
   type WorkingTreeGraphCodegraphRuntime,
 } from "../core/api/index.js";
+import { CODEGRAPH_SYMBOLS_PROVIDER_KEY } from "../core/contracts/codegraph-payload.js";
 import type {
   ContainerAncestorResolver,
   SymbolChunkResolver,
@@ -273,8 +274,21 @@ export interface AppContext {
    * index run of the project makes (`collections suggest`, bd tea-rags-mcp-ghdvs.3).
    */
   scanProject: (path: string) => ReturnType<IngestFacade["scanProject"]>;
+  /** CLI-only: the files an index run of the project would record in the graph, and it lacks (`boundaries check`). */
+  listFilesMissingFromGraph: (
+    path: string,
+    collectionName: string,
+    recordedPaths: ReadonlySet<string>,
+  ) => ReturnType<IngestFacade["listFilesMissingFromStore"]>;
   /** CLI-only: graph reads of `tea-rags boundaries`, off the App/MCP contract. Absent when codegraph is off. */
-  boundaryGraph?: Pick<GraphFacade, "countBoundaryPermissionUses" | "listProductionLanguages">;
+  boundaryGraph?: Pick<
+    GraphFacade,
+    | "countBoundaryPermissionUses"
+    | "listProductionLanguages"
+    | "listLayerOwnedLanguages"
+    | "listChangedCodeFiles"
+    | "listLayerFilesMissingFromGraph"
+  >;
   schemaBuilder: SchemaBuilder;
   healthProbes?: HealthProbes;
   /**
@@ -1059,6 +1073,9 @@ export function wireCodegraph(
     ...(readIndexedFileImports ? { readTreeFileText } : {}),
     // The addressed tree's own boundaries.yml, re-read on every call (bd tea-rags-mcp-r8hme.55).
     readBoundaryPolicy,
+    // What `boundaries check` cannot judge: files the graph lacks, and changed files without edges.
+    readDeclaredChildCollections: (root) => new ProjectConfigDir(root).readCollections().collections,
+    canHaveFileEdges: createFileEdgeAdmission(),
     ...(withinRequest ? { withinRequest } : {}),
     ...(readSymbolIsTest ? { readSymbolIsTest } : {}),
     ...(readSymbolSignatures ? { readSymbolSignatures } : {}),
@@ -1850,6 +1867,12 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
     resolveCodegraphResidual: async (path, model, options) => ingest.resolveCodegraphResidual(path, model, options),
     calibrateCodegraphResidual: async (path, model, options) => ingest.calibrateCodegraphResidual(path, model, options),
     scanProject: async (path) => (await projectIngestFactory.forPath(path)).scanProject(path),
+    listFilesMissingFromGraph: async (path, collectionName, storedPaths) =>
+      (await projectIngestFactory.forPath(path)).listFilesMissingFromStore(path, {
+        providerKey: CODEGRAPH_SYMBOLS_PROVIDER_KEY,
+        collectionName,
+        storedPaths,
+      }),
     ...(codegraphContext ? { boundaryGraph: codegraphContext.graphFacade } : {}),
     schemaBuilder: composition.schemaBuilder,
     healthProbes: {
@@ -2954,6 +2977,16 @@ export function createWorkingTreeDeltaAdmission(): (relativePath: string) => boo
       .map(([language]) => language),
   );
   return (relativePath) => astFullLanguages.has(detectLanguage(relativePath));
+}
+
+/** Whether files of a path's language can have file edges: its codegraph capability is more than `none`. */
+export function createFileEdgeAdmission(): (relativePath: string) => boolean {
+  const walked = new Set(
+    [...nativeLanguageCapabilities()]
+      .filter(([, capability]) => capability.codegraph.tier !== "none")
+      .map(([language]) => language),
+  );
+  return (relativePath) => walked.has(detectLanguage(relativePath));
 }
 
 export function createSymbolChunkResolver(graphFacade?: GraphFacade): SymbolChunkResolver | undefined {
