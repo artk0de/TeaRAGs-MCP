@@ -185,7 +185,7 @@ import {
 import { buildMcpAutoUpdateTrigger } from "./auto-update/mcp-hint.js";
 import { readBoundaryPolicy } from "./boundary-policy-lookup.js";
 import { hydrateCodegraphSymbolTable } from "./codegraph-symbol-table-hydration.js";
-import { readCollectionDeclarations, readDeclaredCollections } from "./collection-declarations.js";
+import { readCollectionDeclarations, readDeclaredCollections, readProjectTerms } from "./collection-declarations.js";
 import {
   applyEmbeddedDeleteTuning,
   buildAppConfig,
@@ -2641,6 +2641,7 @@ function createExploreSection(deps: {
         extractDeclarations: createNamingReviewExtractor(composition.languageFactory),
         // Type drafts (bd tea-rags-mcp-433d2): head words embedded to align a synonym head.
         embeddings: infra.embeddings,
+        projectTermsOf: readProjectTerms,
         // Every read answer carries the `workingTree` marker (bd tea-rags-mcp-xi2r9).
         workingTreeOverlay,
         indexExists,

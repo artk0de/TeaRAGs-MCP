@@ -96,10 +96,14 @@ import type {
   IdentifierNamingConvention,
   IdentifierRole,
 } from "../../../contracts/types/language.js";
+import type { ProjectTerm, ProjectTermsReading } from "../../../contracts/types/project-terms.js";
 import type { RegistryLookup } from "../../../contracts/types/registry.js";
 import type { WorkingTree } from "../../../contracts/types/working-tree.js";
 import type { WorkingTreeOverlay } from "../../../domains/explore/index.js";
 import {
+  CONCEPT_WITHOUT_DECLARED_TERM_NOTICE,
+  declaredTermsInConcept,
+  declaredTermsInTypeNames,
   detectIdentifierCasing,
   extractConceptTerms,
   filePrimaryDeclaration,
@@ -125,6 +129,7 @@ import {
   typeNameHeadCarriers,
   typeNameLastSegment,
   typeNameWords,
+  withDeclaredAlternatives,
   withFamilyAnalogues,
   type ConceptTerm,
   type ConceptTermHolder,
@@ -304,6 +309,11 @@ export interface NamingLexiconOpsDeps {
    */
   embeddings?: NamingLexiconEmbeddings;
   /**
+   * The terms a tree's owner declares (bd tea-rags-mcp-in1yu.2), read once per
+   * request from the tree it addresses. Absent → none are declared.
+   */
+  projectTermsOf?: (root: string) => ProjectTermsReading;
+  /**
    * Measures the tree the request reads against its index (bd tea-rags-mcp-xi2r9).
    * Present → every answer carries `workingTree`; absent (unit wiring) → none.
    */
@@ -420,6 +430,11 @@ interface AnswerContext {
   alignment: TypeAlignmentState;
   excludePaths: readonly string[];
   lookupCollisions: boolean;
+  /**
+   * The owner's declared terms. Empty in a review's language groups: they judge
+   * a directory's identical drafts once, and `avoid` depends on each one's own file.
+   */
+  declaredTerms: readonly ProjectTerm[];
 }
 
 /** What alignment by meaning hands `judgeTypeDraft`. */
@@ -607,6 +622,10 @@ export class NamingLexiconOps {
     const addressed = addressedRequest(req, collectionName, workTree);
     const indexLag =
       workTree === undefined ? undefined : readTreeLag(this.deps.collectionRegistry, collectionName, workTree);
+    const { terms: declaredTerms, refusal: termsRefusal } = (workTree !== undefined
+      ? this.deps.projectTermsOf?.(workTree)
+      : undefined) ?? { terms: [] };
+    const termsNotices = termsRefusal === undefined ? [] : [`declared project terms ignored: ${termsRefusal}`];
     // Diff mode reads the change first: its files are the evidence every read excludes.
     const diff = isDiffRequest(req) ? await this.readDiff(req, workTree, scope.diff) : undefined;
     const excludePaths = [...(scope.excludePaths ?? []), ...(diff?.files ?? [])];
@@ -624,7 +643,7 @@ export class NamingLexiconOps {
         scope: "",
         byType: [],
         names: [],
-        notices: [`codegraph store unavailable: ${errorMessage(error)}`],
+        notices: [`codegraph store unavailable: ${errorMessage(error)}`, ...termsNotices],
         ...(indexLag ? { indexLag } : {}),
       };
     }
@@ -636,16 +655,26 @@ export class NamingLexiconOps {
         alignment: conceptExplore ? { conceptExplore } : {},
         excludePaths,
         lookupCollisions: true,
+        declaredTerms,
       };
       const lexicon = asksLexicon(addressed)
         ? await this.answer(reader, addressed, context)
         : { scope: "", byType: [], names: [] };
-      const answer: NamingLexiconResult = { ...lexicon, ...(indexLag ? { indexLag } : {}) };
+      const lexiconNotices = [...(lexicon.notices ?? []), ...termsNotices];
+      const answer: NamingLexiconResult = {
+        ...lexicon,
+        ...(lexiconNotices.length > 0 ? { notices: lexiconNotices } : {}),
+        ...(indexLag ? { indexLag } : {}),
+      };
       if (diff === undefined) return answer;
       // A review's findings carry no evidence: its collisions are not looked up.
       const { review, notices } = await this.review(reader, addressed, diff, { ...context, lookupCollisions: false });
       const allNotices = unique([...(answer.notices ?? []), ...diff.notices, ...notices]);
-      return { ...answer, ...(allNotices.length > 0 ? { notices: allNotices } : {}), review };
+      return {
+        ...answer,
+        ...(allNotices.length > 0 ? { notices: allNotices } : {}),
+        review: { ...review, ...(termsRefusal !== undefined ? { declaredTermsRefusal: termsRefusal } : {}) },
+      };
     } finally {
       await handle.graphDb.close().catch(() => undefined);
     }
@@ -710,8 +739,16 @@ export class NamingLexiconOps {
   ): Promise<{ review: NamingReviewResult; notices: string[] }> {
     const drafts = diff.judged.flatMap(reviewDrafts);
     const { groups, slot } = groupReviewDraftsByLanguage(drafts);
-    const { verdicts, notices } = await this.answerReviewDraftGroups(reader, req, groups, context);
-    const { findings, notes, conforming, novel } = classifyReviewDraftVerdicts(drafts, slot, verdicts);
+    const { declaredTerms: terms } = context;
+    const { verdicts, notices } = await this.answerReviewDraftGroups(reader, req, groups, {
+      ...context,
+      declaredTerms: [],
+    });
+    const { findings, notes, conforming, novel } = classifyReviewDraftVerdicts(drafts, slot, verdicts, terms);
+    const declaredTerms = declaredTermsInTypeNames(
+      drafts.filter((d) => isTypeDraft(d.draft)).map((d) => d.draft.name),
+      terms,
+    );
 
     return {
       review: {
@@ -725,6 +762,7 @@ export class NamingLexiconOps {
         novel,
         findings,
         ...(notes.length > 0 ? { notes } : {}),
+        ...(declaredTerms.length > 0 ? { declaredTerms } : {}),
         notJudged: diff.notJudged.filter((entry) => entry.kind === "file").length,
         ...notJudgedBreakdown(diff.notJudged),
       },
@@ -798,6 +836,10 @@ export class NamingLexiconOps {
 
     // Stage 5: the concept.
     const conceptTerms = await this.answerConceptTerms(req, notices);
+    const conceptDeclared = req.concept ? declaredTermsInConcept(req.concept, context.declaredTerms) : [];
+    if (req.concept && context.declaredTerms.length > 0 && conceptDeclared.length === 0) {
+      notices.push(CONCEPT_WITHOUT_DECLARED_TERM_NOTICE);
+    }
 
     // Stage 6: names. A value draft that names its file is judged with that
     // file out of every read (bd tea-rags-mcp-xsxkr).
@@ -823,7 +865,15 @@ export class NamingLexiconOps {
             alignment,
             conceptSearchesStarted,
           });
-    const names = inDraftOrder(allDrafts, valueVerdicts, typeVerdicts);
+    const names = inDraftOrder(
+      allDrafts,
+      valueVerdicts,
+      typeVerdicts.map((verdict, i) => withDeclaredAlternatives(verdict, typeDrafts[i], context.declaredTerms)),
+    );
+    const declaredTerms = declaredTermsInTypeNames(
+      typeDrafts.map((d) => d.name),
+      context.declaredTerms,
+    );
 
     return {
       scope: resolved.scope.prefix,
@@ -831,8 +881,16 @@ export class NamingLexiconOps {
       byType,
       ...(typeNameHeads ? { typeNameHeads } : {}),
       ...(resolved.draftCallees.length > 0 ? { byCallee } : {}),
-      ...(conceptTerms ? { concept: { terms: conceptTerms } } : {}),
+      ...(conceptTerms || conceptDeclared.length > 0
+        ? {
+            concept: {
+              terms: conceptTerms ?? [],
+              ...(conceptDeclared.length > 0 ? { declared: conceptDeclared } : {}),
+            },
+          }
+        : {}),
       names,
+      ...(declaredTerms.length > 0 ? { declaredTerms } : {}),
       ...(notices.length > 0 ? { notices } : {}),
       ...(evidence.driftWarning ? { driftWarning: evidence.driftWarning } : {}),
     };
@@ -2630,20 +2688,23 @@ function groupReviewDraftsByLanguage(drafts: readonly ReviewDraft[]): {
  * Each review draft's verdict fanned back out to its declaration: a clean
  * CONFORMS counts as conforming (a generic one is a note), an unremarkable novel
  * name counts as novel, everything else is a finding — findings and notes in
- * total order.
+ * total order. A declared alternative, offered by the declaration's own file,
+ * makes a finding of either.
  */
 function classifyReviewDraftVerdicts(
   drafts: readonly ReviewDraft[],
   slot: readonly ReviewDraftVerdictSlot[],
   verdicts: ReadonlyMap<string, NamingLexiconNameVerdict[]>,
+  declaredTerms: readonly ProjectTerm[],
 ): { findings: NamingReviewFinding[]; notes: NamingReviewNote[]; conforming: number; novel: number } {
   const findings: NamingReviewFinding[] = [];
   const notes: NamingReviewNote[] = [];
   let conforming = 0;
   let novel = 0;
   drafts.forEach((d, i) => {
-    const judged = verdicts.get(slot[i].language)?.[slot[i].at];
-    if (judged === undefined) return;
+    const shared = verdicts.get(slot[i].language)?.[slot[i].at];
+    if (shared === undefined) return;
+    const judged = d.draft.kind === "type" ? withDeclaredAlternatives(shared, d.draft, declaredTerms) : shared;
     const { name: _name, evidence: _evidence, language: _language, genericName, ...verdict } = judged;
     // A borderline alternative (bd tea-rags-mcp-89k7k.1.17) keeps the draft a finding: the same one every run.
     if (verdict.verdict === "CONFORMS" && verdict.alternatives === undefined && verdict.borderline === undefined) {

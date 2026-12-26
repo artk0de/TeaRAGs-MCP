@@ -1,0 +1,111 @@
+# Words this project means something specific by. Read by get_naming_lexicon and
+# the naming section of review_changes. Check with: tea-rags terms validate
+business:
+  - term: trajectory
+    means: source of facts about code, such as git history or the call graph, that adds them to indexed chunks
+  - term: enrichment
+    means: adding facts from git history and the call graph to chunks after they are embedded
+  - term: codegraph
+    means: graph of which symbol calls or imports which, stored next to the index
+  - term: sub-collection
+    means: separately indexed part of a project with its own file globs and embedding model
+    aliases: [child collection]
+  - term: recipe
+    means: project rule for writing code, found by the situation it applies to
+  - term: chunk
+    means: piece of a source file indexed as one searchable unit
+  - term: silo
+    means: code whose live lines belong almost entirely to one author
+  - term: drift
+    means: difference between what an index or a document was built from and what the code is now
+  - term: footprint
+    means: all files and databases one collection owns on disk
+technical:
+  # Data shapes
+  - term: signals
+    means: values measured about a chunk or file and stored in the index
+    avoid: [metadata]
+    paths: ["src/core/domains/trajectory/**"]
+  - term: derived signal
+    means: number between 0 and 1 computed from stored values while ranking results
+    aliases: [rerank signal]
+  - term: stats
+    means: distribution of a value over the whole collection, such as count, mean and percentiles
+  - term: metrics
+    means: aggregated numbers with labels prepared for the user of a tool
+  - term: overlay
+    means: values laid over other data when it is read, without changing what is stored
+  - term: overlay mask
+    means: list of the stored values shown next to a search result for one preset
+  - term: preset
+    means: named set of weights or conditions that serves one search purpose
+  - term: descriptor
+    means: declaration of what something is and how it runs, read by the code that executes it
+  - term: vocabulary
+    means: set of names a language or framework defines, with the role each one plays
+  # Roles
+  - term: ops
+    means: operations of one use case that the public API delegates to
+  - term: facade
+    means: single entry point that hides several collaborators and holds no logic of its own
+  - term: resolver
+    means: finds the one concrete thing that a name, reference or setting stands for
+  - term: mapper
+    means: translates one kind of identifier into another, such as import text into a file path
+  - term: locator
+    means: supplies the place where a declaration of a type or a document section lives
+  - term: lookup
+    means: read-only questions answered by key from data that is already loaded
+  - term: provider
+    means: supplies a capability or data behind a contract, one implementation per source or backend
+  - term: source
+    means: contract for where input comes from, so that its reader does not know the origin
+  - term: reader
+    means: read side of a storage or file format, without any writes
+  - term: store
+    means: keeps state on disk or in a database and owns its format, reads and writes
+  - term: cache
+    means: keeps results that can be computed again and checks that they are still valid
+  - term: memo
+    means: remembers answers within one request or run and is thrown away with it
+  - term: registry
+    means: known instances kept by name, with registration and lookup
+  - term: index
+    means: data arranged in advance so that one kind of question is answered quickly
+  - term: adapter
+    means: translates an external tool or library to a contract of this project
+  - term: proxy
+    means: same contract as the original, with every call sent to another process
+  - term: client
+    means: talks to one external service or server over its protocol
+  - term: pool
+    means: hands out a limited number of reusable workers or connections
+  - term: factory
+    means: creates objects together with their dependencies and is the only place that does
+  - term: builder
+    means: assembles one result step by step out of parts
+  - term: accumulator
+    means: takes items one at a time and keeps the running total
+  - term: strategy
+    means: one interchangeable way to do a step, chosen or tried in order by its caller
+  - term: narrower
+    means: removes candidates that are proven impossible and keeps the rest
+  - term: classifier
+    means: assigns an item to one of several known kinds
+  - term: probe
+    means: asks one cheap question about the state of something and changes nothing
+  - term: monitor
+    means: compares a recorded state with the current one and reports the difference
+  - term: artifact
+    means: one kind of file or database that belongs to a collection and can be cloned or removed with it
+  - term: migrator
+    means: brings data stored in an old format to the current one
+  - term: walker
+    means: extracts symbols and calls from the syntax tree of one language
+  - term: chunker
+    means: splits a file into the pieces that are indexed
+misc:
+  - term: DDG
+    means: data-driven generation, the skill agents follow to write code
+  - term: prime
+    means: command that prints the state of the index at the start of an agent session

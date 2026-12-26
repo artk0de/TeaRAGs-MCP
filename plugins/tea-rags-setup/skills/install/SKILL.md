@@ -92,6 +92,9 @@ Collections — client installed and current:
 `Collections:` line = one `<name> [<type>] <files> files` per suggestion, `, `
 joined; empty → `none proposed`.
 
+`Terms:` line — `<project>/.tea-rags/terms.yml` present → `exists — kept`, else
+the draft variant.
+
 Print this block, slots filled, then ask:
 
 ```text
@@ -107,6 +110,7 @@ Rust:        rustc driver install | not needed (no Rust)
 Register:    alias <alias> (<new | existing — env updated>), git analytics on
 Plugin+MCP:  <harness>: tea-rags plugin pinned v<latest> + MCP `tea-rags server`, no env
 Index:       EMBEDDING_MODEL=<model> tea-rags index-codebase --project <alias> [--force if model changed] --wait-enrichments --json (foreground)
+Terms:       draft .tea-rags/terms.yml from project docs and type names | exists — kept
 Thresholds:  Ruby ≥ 5% or Swift ≥ 5% → CodeRankEmbed; Muninn languages ≥ 80% → Muninn-small; else jina
 ```
 
@@ -126,7 +130,8 @@ ONE `AskUserQuestion` (no such tool → ask the user), options: `Install` /
 
 ## Step 5 — Apply, in order, stop on first failure
 
-Each command foreground, waited on (long ones: timeout ≥ 10 min).
+Each command foreground, waited on (long ones: timeout ≥ 10 min). Exception to
+stop-on-failure: item 10.
 
 1. Client missing or older than latest → `npm i -g tea-rags@latest`; then
    `tea-rags --version` = `<ver>`. Say once: "Client auto-update is ON (runs
@@ -197,6 +202,58 @@ Each command foreground, waited on (long ones: timeout ≥ 10 min).
    end, search stays up. Step 4 put it on the `Index:` line; the one
    confirmation covers it.
 
+10. Terms — `<project>/.tea-rags/terms.yml`, the project's own vocabulary. Only
+    after item 9: type names come from the index. Failure here never fails the
+    install: keep the reason for the report, go to Step 6.
+
+    **File exists** → keep it unchanged. Only run the validator from
+    `<project>`: `tea-rags terms validate --json`. Invalid → report field +
+    reason, edit nothing.
+
+    **File absent** → draft it:
+    - Domain words: read those present of `<project>/README.md`, `CLAUDE.md`,
+      `AGENTS.md`, glossary under `docs/`.
+    - Type names, one call with `<kind>` = `class`, one with `interface`
+      (Windows PowerShell 5.1: escape inner quotes as `\"`):
+      `tea-rags call semantic_search '{"project":"<alias>","path":"<project>","query":"<kind>","filter":{"must":[{"key":"chunkType","match":{"value":"<kind>"}}]},"pathPattern":"<source dir>/**","metaOnly":true,"fields":["symbolId"],"limit":200}' --format json`.
+      Needs no codegraph — same call with codegraph off. Call fails or returns
+      nothing → draft from docs only.
+    - Role word = last word of a type name (split CamelCase / snake_case, drop
+      namespace) shared by ≥ 3 type names.
+    - Per role, before writing `means`: read 2–3 of its types —
+      `tea-rags call find_symbol '{"project":"<alias>","path":"<project>","symbols":["<TypeName>","<OtherTypeName>"]}'`.
+    - `means` = what the word does in THIS project and what tells it from its
+      neighbours. Never a dictionary definition. Code does not show the meaning
+      → skip the word. Library concept with no project meaning → skip.
+    - At most 40 terms.
+    - `avoid` only for a word the project's own docs reject. Never in `misc`.
+
+    Write exactly these three sections; section with no term → omit it:
+
+    ```yaml
+    # Draft — review before commit. Check with: tea-rags terms validate
+    business: # things of the domain the product serves
+      - term: <domain word, 1–4 words>
+        means: <one line, at most 160 characters>
+        aliases: [<other way people say it>]
+    technical: # roles, mechanisms, data shapes
+      - term: <role word>
+        means: <job it does here, and how it differs from the neighbouring role>
+        avoid: [<word the docs reject>]
+        paths: ["<glob where the rejection applies>"]
+    misc: # abbreviations, product and tool names; never offered as names
+      - term: <abbreviation>
+        means: <what it stands for in this project>
+    ```
+
+    `aliases`, `avoid`, `paths` are optional — drop the line when empty; `paths`
+    only beside `avoid`. One phrase is `term` / alias of one entry only; an
+    `avoid` phrase is never any entry's `term`.
+
+    Then from `<project>`: `tea-rags terms validate --json`. Exit 1 → fix the
+    reported field, re-run. Still invalid, or command unavailable → report it as
+    skipped with the reason.
+
 ## Step 6 — Verify
 
 MCP server live in this session (after harness reload) →
@@ -212,6 +269,7 @@ TeaRAGs installed — <alias>
 Model:     <model> on <instances> llama-server instances (<endpoints>)
 Index:     <chunks> chunks, status <status>, enrichment <measured: ok | failed: … | degraded: …>
 Search:    <top hit relativePath> — <ok | no hits>
+Terms:     <count> terms in .tea-rags/terms.yml — draft, review it | kept | skipped: <reason>
 Next:      restart / reload <harness> so the plugin hooks and MCP server load
 Auto-update: on (`tea-rags update --auto off` to disable)
 ```
@@ -234,3 +292,4 @@ Auto-update: on (`tea-rags update --auto off` to disable)
 - Re-derive the model or edit the `rule` string.
 - Pass `env` in an MCP config or write a project-level MCP duplicate.
 - Run indexing detached (`&`, `nohup`, `Start-Process`, background job).
+- Overwrite an existing `.tea-rags/terms.yml`, or commit it.

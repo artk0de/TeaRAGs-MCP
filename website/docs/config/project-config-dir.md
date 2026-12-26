@@ -21,6 +21,7 @@ an index run does. For a path with no registry entry yet (first index,
   boundaries/<domain>.yml # committed: stricter rules for one directory
   boundaries.draft.yml    # written by `boundaries import`, for you to review
   generated/              # committed: linter rules written by `boundaries sync`
+  terms.yml               # committed: words the project uses in its own sense
   .contextignore          # committed
   .contextignore.local    # gitignored
 ```
@@ -419,6 +420,55 @@ tea-rags collections remove <alias> <name> [--keep-data]
   orphan (registered but no longer declared) is resolved the same way, which
   clears the orphan line from `get_index_status`. A name that is neither
   declared nor registered exits with code 1 and lists the declared names.
+
+## `terms.yml` (project terms)
+
+`terms.yml` records the words your project uses in a particular sense, so that
+new names use them the same way. [`get_naming_lexicon` and the `naming` section
+of `review_changes`](/usage/advanced/codegraph-enrichments#project-terms) read it.
+
+```yaml
+business:
+  - term: vendor envelope
+    means: package of documents sent to a vendor for signing
+    aliases: [signing package]
+technical:
+  - term: signals
+    means: values measured about a file and stored in the index
+    avoid: [metadata]
+    paths: ["src/history/**"]
+  - term: mapper
+    means: translates one kind of identifier into another
+misc:
+  - term: DDG
+    means: data-driven generation, the code writing skill
+```
+
+| Section     | Holds                                                 | Offered as a name |
+| ----------- | ----------------------------------------------------- | ----------------- |
+| `business`  | things of the domain the product serves               | yes               |
+| `technical` | roles, mechanisms and data shapes of the code         | yes               |
+| `misc`      | abbreviations, product and tool names, internal slang | no                |
+
+| Field     | Required | Meaning                                                                      |
+| --------- | -------- | ---------------------------------------------------------------------------- |
+| `term`    | yes      | the word itself, 1–4 words of Latin letters and digits                       |
+| `means`   | yes      | one line, at most 160 characters: what it is and what tells it from similar words |
+| `aliases` | no       | other ways to say it, never criticised                                       |
+| `avoid`   | no       | words you rejected for this meaning; not allowed in `misc`                   |
+| `paths`   | no       | globs where `avoid` applies; without it, the whole project                   |
+
+An edit applies to the next call, with no index run. There is no local variant of
+the file. Check it with:
+
+```bash
+tea-rags terms validate            # .tea-rags/terms.yml of this project
+tea-rags terms validate draft.yml --json
+```
+
+The command names the field and the reason, and exits with 1 when the file is
+invalid. Naming answers then ignore the file and say why. The install skill of
+the `tea-rags-setup` plugin drafts the file for a project that has none.
 
 ## `tea-rags init`
 

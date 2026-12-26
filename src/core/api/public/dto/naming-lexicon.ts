@@ -13,6 +13,7 @@ import type {
 import type { SymbolDefinitionKind } from "../../../contracts/types/codegraph-symbols.js";
 import type {
   ConceptTerm,
+  DeclaredTermMeaning,
   NamingShapeShare,
   NamingVerdict,
   TypeNameHeadCarriers,
@@ -189,7 +190,9 @@ export interface NamingLexiconGenericName {
  * words with another, similar word (`EmbeddingBackend` → `provider`,
  * `IndexStalenessChecker` → `freshness` for `staleness`; bd
  * tea-rags-mcp-433d2). Never on MISFIT, and never on a name carrying its
- * expected family / directory role.
+ * expected family / directory role. The one exception is `source: "declared"`:
+ * the owner's term for a word `.tea-rags/terms.yml` rejects, on any type
+ * draft's CONFORMS or NEW_TERM (bd tea-rags-mcp-in1yu.2).
  *
  * `borderline` rides on a type draft's CONFORMS / NEW_TERM (bd
  * tea-rags-mcp-89k7k.1.17): alternatives whose similarity sits inside the
@@ -299,6 +302,13 @@ export interface NamingReviewResult {
   /** The conforming declarations whose name is judged generic — counted in `conforming`; absent when none. */
   notes?: NamingReviewNote[];
   /**
+   * The owner's meaning of each declared term the reviewed type names spell,
+   * conforming ones included — compare it with what the type does. Absent when none.
+   */
+  declaredTerms?: DeclaredTermMeaning[];
+  /** Why `.tea-rags/terms.yml` was refused: the review judged as if it were absent. */
+  declaredTermsRefusal?: string;
+  /**
    * Changed files with added lines whose declarations were not judged: a
    * non-production file (tests, scripts, fixtures — the masks the evidence side
    * excludes), no codegraph language walks the extension, or the file is gone
@@ -344,8 +354,14 @@ export interface NamingLexiconResult {
    */
   typeNameHeads?: { scope: string; heads: NamingLexiconTypeNameHead[] };
   byCallee?: NamingLexiconCalleeEntry[];
-  concept?: { terms: ConceptTerm[] };
+  /** `declared`: the entries of `.tea-rags/terms.yml` the concept's words speak of, at most 3; absent when none. */
+  concept?: { terms: ConceptTerm[]; declared?: DeclaredTermMeaning[] };
   names: NamingLexiconNameVerdict[];
+  /**
+   * The owner's meaning of each declared term a type draft's name spells —
+   * compare it with what the type does. Absent when none.
+   */
+  declaredTerms?: DeclaredTermMeaning[];
   /** e.g. `concept step skipped: …` when embeddings are unavailable, or an empty type-declaration table. */
   notices?: string[];
   /**
