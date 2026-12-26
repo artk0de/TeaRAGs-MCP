@@ -426,7 +426,11 @@ function retargetedEdges(edges: readonly ReviewFileEdge[], from: string, to: str
   return kept.map((edge) => (edge === into ? mergedEdge(into, moved) : edge));
 }
 
-/** One edge carrying both edges' recorded names; a list stays absent only when neither recorded it. */
+/**
+ * One edge carrying both edges' recorded names; a list stays absent only when
+ * neither recorded it. `typeOnly` only when both are: either runtime reference
+ * makes the merged edge a runtime one.
+ */
 function mergedEdge(into: ReviewFileEdge, moved: ReviewFileEdge): ReviewFileEdge {
   const union = (a?: readonly string[], b?: readonly string[]) =>
     a === undefined && b === undefined ? undefined : [...new Set([...(a ?? []), ...(b ?? [])])];
@@ -438,6 +442,7 @@ function mergedEdge(into: ReviewFileEdge, moved: ReviewFileEdge): ReviewFileEdge
     ...(imported !== undefined ? { importedExportNames: imported } : {}),
     ...(reexported !== undefined ? { reexportedExportNames: reexported } : {}),
     ...reexportBindingsField(unionReexportBindings(into, moved)),
+    ...(into.typeOnly && moved.typeOnly ? { typeOnly: true as const } : {}),
   };
 }
 

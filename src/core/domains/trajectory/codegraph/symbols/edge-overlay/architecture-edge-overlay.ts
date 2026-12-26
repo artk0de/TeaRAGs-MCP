@@ -188,7 +188,10 @@ function treeFileNodes(
   return [...files.filter((file) => !deleted.has(file.relPath)), ...movedFiles];
 }
 
-/** One overlay edge as a file-graph edge: export names are the tree's, call weight and import text the index's. */
+/**
+ * One overlay edge as a file-graph edge: export names and `typeOnly` are the
+ * tree's, call weight and import text the index's.
+ */
 function overlayFileDependencyEdge(edge: ReviewFileEdge, indexed: FileDependencyEdge | undefined): FileDependencyEdge {
   return {
     sourceRelPath: edge.sourceRelPath,
@@ -201,5 +204,6 @@ function overlayFileDependencyEdge(edge: ReviewFileEdge, indexed: FileDependency
     ...(edge.importedExportNames !== undefined ? { importedExportNames: [...edge.importedExportNames] } : {}),
     ...(edge.reexportedExportNames !== undefined ? { reexportedExportNames: [...edge.reexportedExportNames] } : {}),
     ...reexportBindingsField(edge.reexportedExportBindings),
+    ...(edge.typeOnly ? { typeOnly: true as const } : {}),
   };
 }

@@ -34,6 +34,8 @@ export interface ReviewFileEdgeRead {
   relPath: string;
   language?: string;
   edges: readonly ReviewFileEdge[];
+  /** Targets no runtime import reaches; absent when there are none. The overlay marks their edges `typeOnly`. */
+  typeOnlyTargets?: readonly string[];
   skip?: { reason: ReviewEdgeSkipReason; detail?: string };
 }
 
@@ -60,7 +62,7 @@ export class ReviewEdgeOverlay {
     for (const read of reads) {
       // A diff lists a file once; a repeated relPath keeps the LATER read —
       // the fresher working-tree state.
-      edgesBySource.set(read.relPath, Object.freeze([...read.edges]));
+      edgesBySource.set(read.relPath, markedEdges(read));
       if (read.skip !== undefined) {
         unsupported.push(Object.freeze({ relPath: read.relPath, ...read.skip }));
       }
@@ -113,3 +115,11 @@ export class ReviewEdgeOverlay {
 }
 
 const EMPTY_EDGES: readonly ReviewFileEdge[] = Object.freeze([]);
+
+/** A read's edges with its `typeOnlyTargets` stamped on them — the form every overlay consumer sees. */
+function markedEdges({ edges, typeOnlyTargets }: ReviewFileEdgeRead): readonly ReviewFileEdge[] {
+  const typeOnly = new Set(typeOnlyTargets);
+  return Object.freeze(
+    edges.map((edge) => (typeOnly.has(edge.targetRelPath) ? { ...edge, typeOnly: true as const } : edge)),
+  );
+}

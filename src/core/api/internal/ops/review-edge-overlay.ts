@@ -248,17 +248,21 @@ export function resolveReviewFileEdges(
     // type-only channel gets no method edges, as in the index.
     const runtime = runtimeImportExtraction(extraction);
     const typeOnly = typeOnlyImportExtraction(extraction);
+    const runtimeEdges = resolveFileEdges(
+      runtime,
+      reviewFileEdgeContext(runtime, workTree, symbolTable, declaredDependencies),
+      UNRESOLVED_METHOD_EDGES,
+    );
     const fileEdges = [
-      ...resolveFileEdges(
-        runtime,
-        reviewFileEdgeContext(runtime, workTree, symbolTable, declaredDependencies),
-        UNRESOLVED_METHOD_EDGES,
-      ),
+      ...runtimeEdges,
       ...(typeOnly === undefined
         ? []
         : resolveFileEdges(typeOnly, reviewFileEdgeContext(typeOnly, workTree, symbolTable, declaredDependencies), [])),
     ];
-    return { relPath, language, edges: reviewEdgesOfFile(relPath, fileEdges, workTree) };
+    const runtimeTargets = new Set(runtimeEdges.map((edge) => edge.targetRelPath));
+    const edges = reviewEdgesOfFile(relPath, fileEdges, workTree);
+    const typeOnlyTargets = edges.map((edge) => edge.targetRelPath).filter((target) => !runtimeTargets.has(target));
+    return { relPath, language, edges, ...(typeOnlyTargets.length > 0 ? { typeOnlyTargets } : {}) };
   } catch (error) {
     if (error instanceof ReviewSymbolTableUnavailableError) {
       return { relPath, language, edges: [], skip: { reason: "indexedSymbolsUnavailable", detail: error.message } };

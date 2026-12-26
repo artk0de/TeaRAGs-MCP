@@ -294,6 +294,37 @@ describe("readWorkingTreeFileEdges — type-only imports", () => {
     ]);
   });
 
+  it("lists a target only `import type` reaches in typeOnlyTargets, and no target a runtime import also reaches", async () => {
+    const tree = freshWorkTree();
+    writeFile("src/b.ts", "export interface Shape { a: number }\nexport const B = 1;\n");
+    writeFile("src/c.ts", "export interface Other { c: number }\n");
+    writeFile(
+      "src/marked.ts",
+      'import { B } from "./b";\nimport type { Shape } from "./b.js";\nimport type { Other } from "./c";\n' +
+        "export const v: Shape = { a: B };\nexport type O = Other;\n",
+    );
+
+    const read = await readWorkingTreeFileEdges(realDeps(), tree, "src/marked.ts");
+
+    expect(read.edges.map((edge) => edge.targetRelPath)).toEqual(["src/b.ts", "src/c.ts"]);
+    expect(read.typeOnlyTargets).toEqual(["src/c.ts"]);
+    expect(new ReviewEdgeOverlay([read]).edgesFrom("src/marked.ts").map((edge) => edge.typeOnly)).toEqual([
+      undefined,
+      true,
+    ]);
+  });
+
+  it("omits typeOnlyTargets when a runtime import reaches every target", async () => {
+    const tree = freshWorkTree();
+    writeFile("src/b.ts", "export const B = 1;\n");
+    writeFile("src/runtime.ts", 'import { B } from "./b";\nexport const v = B;\n');
+
+    const read = await readWorkingTreeFileEdges(realDeps(), tree, "src/runtime.ts");
+
+    expect(read.edges).toHaveLength(1);
+    expect("typeOnlyTargets" in read).toBe(false);
+  });
+
   it("an `import type` from a foundation into a higher layer is the layeringBackEdge the value import is", async () => {
     const tree = freshWorkTree();
     writeFile("src/app/service.ts", "export interface Service { run(): void }\nexport const SERVICE = 1;\n");
@@ -668,6 +699,63 @@ describe("readReviewChangeEdges — the base side of a rename (bd tea-rags-mcp-s
     );
 
     expect(added).toEqual([]);
+  });
+});
+
+describe("readDiffBaseEdges — a held rename target keeps its import channel", () => {
+  // TypeScript resolves from disk, so only a table-reading resolver reaches a
+  // renamed target on the second read; this one reaches it, and `a.ts` has no runtime
+  // import, so the edge can only come over the type-only channel.
+  const tableReadingDeps: ReviewEdgeExtractionDeps = {
+    ...realDeps(),
+    languageFactory: {
+      create: (language) => ({
+        ...languageFactory.create(language),
+        resolver: {
+          resolve: () => null,
+          resolveFileEdges: (extraction, context) =>
+            extraction.imports.length > 0 && context.symbolTable.lookupByShortName("Shape").length > 0
+              ? [{ sourceRelPath: extraction.relPath, targetRelPath: "src/new.ts", importText: "./old" }]
+              : [],
+        },
+      }),
+    },
+  };
+
+  it("holds the renamed target of an `import type` as typeOnly", async () => {
+    const tree = freshWorkTree();
+    writeFile("src/old.ts", "export interface Shape { a: number }\n");
+    writeFile("src/a.ts", 'import type { Shape } from "./old";\nexport type S = Shape;\n');
+    const mergeBase = commitBase(tree);
+    rmSync(join(tree, "src/old.ts"));
+    writeFile("src/new.ts", "export interface Shape { a: number }\n");
+    const empty = buildReviewSymbolTable(
+      { definitions: [], files: [] },
+      { workTree: tree, touchedFiles: new Set(), treeExtractions: [] },
+    );
+    const withShape = buildReviewSymbolTable(
+      { definitions: [indexedDefinition("src/new.ts", "Shape")], files: ["src/new.ts"] },
+      { workTree: tree, touchedFiles: new Set(), treeExtractions: [] },
+    );
+
+    const { readDiffBaseEdges } =
+      await import("../../../../../src/core/api/internal/ops/review-sections/architecture-section.js");
+    const base = await readDiffBaseEdges(
+      {
+        workTree: tree,
+        mergeBase,
+        files: ["src/a.ts"],
+        touchedFiles: new Set(["src/a.ts", "src/new.ts"]),
+        renamedFrom: new Map([["src/new.ts", "src/old.ts"]]),
+      },
+      tableReadingDeps,
+      { symbolTable: { table: empty } },
+      { treeTargetsOf: () => new Set(["src/new.ts"]), tableWithBaseDefinitions: () => withShape },
+    );
+
+    expect(base?.overlay.edgesFrom("src/a.ts")).toEqual([
+      { sourceRelPath: "src/a.ts", targetRelPath: "src/old.ts", typeOnly: true },
+    ]);
   });
 });
 

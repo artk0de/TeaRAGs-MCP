@@ -393,7 +393,7 @@ export async function readDiffBaseEdges(
   if (!atHead && !(await isAncestor(toplevel, scope.mergeBase, "HEAD"))) return undefined;
   const prefix = gitPathPrefix(toplevel, scope.workTree);
   const targetsBySource = new Map<string, Set<string>>();
-  const edgesBySource = new Map<string, ReviewFileEdgeRead["edges"]>();
+  const readsBySource = new Map<string, DiffBaseFileRead>();
   const reexportSurfaceBySource = new Map<string, ReadonlySet<string>>();
   const envVariableReads = new Map<string, readonly EnvVariableReadFact[]>();
   const baseTexts = new Map<string, { basePath: string; text: string }>();
@@ -411,11 +411,20 @@ export async function readDiffBaseEdges(
       const read = resolveReviewFileEdges(extraction, scope.workTree, walked, context);
       if (read.skip !== undefined) continue;
       targetsBySource.set(relPath, new Set(read.edges.map((edge) => edge.targetRelPath)));
-      edgesBySource.set(relPath, read.edges);
+      readsBySource.set(relPath, read);
       baseTexts.set(relPath, { basePath, text });
     }
     if (rename !== undefined) {
-      await holdRenamedTargets({ scope, extraction, context, rename, targetsBySource, baseTexts, readBaseBlob });
+      await holdRenamedTargets({
+        scope,
+        extraction,
+        context,
+        rename,
+        targetsBySource,
+        readsBySource,
+        baseTexts,
+        readBaseBlob,
+      });
     }
   } finally {
     await blobs.close();
@@ -425,7 +434,7 @@ export async function readDiffBaseEdges(
       targetsAtBase: (relPath) => targetsBySource.get(relPath),
       reexportSurfaceAtBase: (relPath) => reexportSurfaceBySource.get(relPath),
     },
-    overlay: mergeBaseEdgeOverlay({ targetsBySource, edgesBySource, baseTexts, renamedFrom: scope.renamedFrom }),
+    overlay: mergeBaseEdgeOverlay({ targetsBySource, readsBySource, baseTexts, renamedFrom: scope.renamedFrom }),
     envVariableReads,
   };
 }
@@ -439,6 +448,9 @@ interface DiffBaseEdgeRead {
   overlay: ReviewEdgeOverlay;
 }
 
+/** What one scope file's base read contributes to the base overlay. */
+type DiffBaseFileRead = Pick<ReviewFileEdgeRead, "edges" | "typeOnlyTargets">;
+
 /**
  * The merge-base's file edges of the scope files the base read walked, as an
  * overlay over the INDEXED graph (bd tea-rags-mcp-8ieb8): source and targets
@@ -449,26 +461,29 @@ interface DiffBaseEdgeRead {
  */
 function mergeBaseEdgeOverlay(baseRead: {
   targetsBySource: ReadonlyMap<string, ReadonlySet<string>>;
-  edgesBySource: ReadonlyMap<string, ReviewFileEdgeRead["edges"]>;
+  readsBySource: ReadonlyMap<string, DiffBaseFileRead>;
   baseTexts: ReadonlyMap<string, { basePath: string }>;
   renamedFrom: ReadonlyMap<string, string> | undefined;
 }): ReviewEdgeOverlay {
-  const { targetsBySource, edgesBySource, baseTexts, renamedFrom } = baseRead;
+  const { targetsBySource, readsBySource, baseTexts, renamedFrom } = baseRead;
+  const atMergeBase = (target: string): string => renamedFrom?.get(target) ?? target;
   const reads: ReviewFileEdgeRead[] = [];
   for (const [relPath, targets] of targetsBySource) {
     const sourceRelPath = baseTexts.get(relPath)?.basePath ?? relPath;
-    const read = edgesBySource.get(relPath) ?? [];
-    const readTargets = new Set(read.map((edge) => edge.targetRelPath));
+    const read = readsBySource.get(relPath);
+    const readEdges = read?.edges ?? [];
+    const readTargets = new Set(readEdges.map((edge) => edge.targetRelPath));
     // The base read's own edges, plus the renamed targets `holdRenamedTargets` held.
     const edges = [
-      ...read,
+      ...readEdges,
       ...[...targets].filter((target) => !readTargets.has(target)).map((targetRelPath) => ({ targetRelPath })),
     ].map((edge) => ({
       ...edge,
       sourceRelPath,
-      targetRelPath: renamedFrom?.get(edge.targetRelPath) ?? edge.targetRelPath,
+      targetRelPath: atMergeBase(edge.targetRelPath),
     }));
-    reads.push({ relPath: sourceRelPath, edges });
+    const typeOnlyTargets = read?.typeOnlyTargets?.map(atMergeBase);
+    reads.push({ relPath: sourceRelPath, edges, ...(typeOnlyTargets !== undefined ? { typeOnlyTargets } : {}) });
   }
   return new ReviewEdgeOverlay(reads);
 }
@@ -517,10 +532,11 @@ async function holdRenamedTargets(baseRead: {
   context: ReviewEdgeReadContext;
   rename: DiffBaseRenameReading;
   targetsBySource: Map<string, Set<string>>;
+  readsBySource: Map<string, DiffBaseFileRead>;
   baseTexts: ReadonlyMap<string, { basePath: string; text: string }>;
   readBaseBlob: (basePath: string) => Promise<string>;
 }): Promise<void> {
-  const { scope, extraction, context, rename, targetsBySource } = baseRead;
+  const { scope, extraction, context, rename, targetsBySource, readsBySource } = baseRead;
   const unheldBySource = new Map<string, string[]>();
   for (const [relPath, atBase] of targetsBySource) {
     const unheld = [...(rename.treeTargetsOf(relPath) ?? [])].filter(
@@ -551,7 +567,12 @@ async function holdRenamedTargets(baseRead: {
       baseWorld,
     );
     const reached = new Set(reread.edges.map((edge) => edge.targetRelPath));
-    for (const target of unheld) if (reached.has(target)) targetsBySource.get(relPath)?.add(target);
+    const held = unheld.filter((target) => reached.has(target));
+    for (const target of held) targetsBySource.get(relPath)?.add(target);
+    const read = readsBySource.get(relPath);
+    const heldTypeOnly = held.filter((target) => reread.typeOnlyTargets?.includes(target));
+    if (read === undefined || heldTypeOnly.length === 0) continue;
+    readsBySource.set(relPath, { ...read, typeOnlyTargets: [...(read.typeOnlyTargets ?? []), ...heldTypeOnly] });
   }
 }
 
