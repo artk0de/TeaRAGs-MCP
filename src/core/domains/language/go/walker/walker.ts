@@ -340,7 +340,7 @@ function readReturnTypeNode(result: AstNode, qualifiers: ReadonlyMap<string, str
   return null;
 }
 
-function collectGoImports(root: AstNode): ImportRef[] {
+export function collectGoImports(root: AstNode): ImportRef[] {
   const out: ImportRef[] = [];
   walk(root, (node) => {
     if (node.type !== "import_spec") return;

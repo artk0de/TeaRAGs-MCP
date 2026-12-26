@@ -268,8 +268,13 @@ export function goCallResultType(
  * blank import binds no qualifier at all.
  */
 export function goImportNamedBy(cfg: ResolverConfig, qualifier: string, ctx: CallContext): ImportRef | undefined {
+  return goImportsByQualifier(cfg, ctx).get(qualifier);
+}
+
+/** Every qualifier the caller's file may write, and the import it names (`goImportNamedBy` for all at once). */
+export function goImportsByQualifier(cfg: ResolverConfig, ctx: CallContext): ReadonlyMap<string, ImportRef> {
   const modules = cfg.moduleMaps?.forRoot(ctx.projectRoot);
-  return goImportsByClaimedName(ctx.imports, (imp) => goResolverImportNameClaims(imp, modules)).get(qualifier);
+  return goImportsByClaimedName(ctx.imports, (imp) => goResolverImportNameClaims(imp, modules));
 }
 
 /**
