@@ -273,6 +273,8 @@ export interface AppContext {
    * index run of the project makes (`collections suggest`, bd tea-rags-mcp-ghdvs.3).
    */
   scanProject: (path: string) => ReturnType<IngestFacade["scanProject"]>;
+  /** CLI-only: graph reads of `tea-rags boundaries`, off the App/MCP contract. Absent when codegraph is off. */
+  boundaryGraph?: Pick<GraphFacade, "countBoundaryPermissionUses" | "listProductionLanguages">;
   schemaBuilder: SchemaBuilder;
   healthProbes?: HealthProbes;
   /**
@@ -1848,6 +1850,7 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
     resolveCodegraphResidual: async (path, model, options) => ingest.resolveCodegraphResidual(path, model, options),
     calibrateCodegraphResidual: async (path, model, options) => ingest.calibrateCodegraphResidual(path, model, options),
     scanProject: async (path) => (await projectIngestFactory.forPath(path)).scanProject(path),
+    ...(codegraphContext ? { boundaryGraph: codegraphContext.graphFacade } : {}),
     schemaBuilder: composition.schemaBuilder,
     healthProbes: {
       checkQdrant: async () => infra.qdrant.checkHealth(),
