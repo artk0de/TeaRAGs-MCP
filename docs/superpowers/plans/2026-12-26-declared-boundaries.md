@@ -531,9 +531,9 @@ the linter, with the means to write files into it and to delete it.
       and the typescript-eslint rule id are read. ESLint missing from the
       project → an error naming the root.
 - [ ] **Step 2: Run**, expected FAIL. **Step 3: Implement** through
-      `ESLint#calculateConfigForFile` for one file per directory. A restriction
-      is tested by matching its pattern against the relative specifier between
-      the two sample files, the way ESLint does.
+      `ESLint#calculateConfigForFile` for every file, in both operations. A
+      restriction is tested by matching its pattern against the relative
+      specifier between two files, the way ESLint does.
 - [ ] **Step 4: Run**, expected PASS. Commit
       `feat(adapters): verify and import ESLint boundary rules`.
 
