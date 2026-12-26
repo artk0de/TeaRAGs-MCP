@@ -5,6 +5,11 @@ when:
   - files of a running job disappear when a second process starts
   - write temporary files that a crash may leave behind in a shared directory
   - a second indexer deletes the temp data of the one already running
+when_on_review:
+  - the diff deletes files that it finds by listing a directory
+  - the diff adds a cleanup that runs in a constructor or at process start
+  - the diff writes a temporary or spill file to a directory processes share
+  - the diff changes the test that decides which leftover files are deleted
 what:
   Delete a leftover only after its recorded owner process is dead; never empty a
   shared directory when an object is constructed or a process starts

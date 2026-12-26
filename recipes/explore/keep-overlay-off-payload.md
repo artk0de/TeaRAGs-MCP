@@ -5,6 +5,12 @@ when:
   - a stored number arrives as an object with value and label
   - attach low or high wording to the git numbers returned with each hit
   - asked for one field in the output, got an object instead of the number
+when_on_review:
+  - the diff changes code that builds or trims the payload of a returned hit,
+    such as applyMetaOnly or filterMetaOnly
+  - the diff adds or changes a read or write of rankingOverlay outside the
+    reranker
+  - the diff moves a payload trimming step before or after the rerank call
 what:
   Carry labels on rankingOverlay beside the payload and return payload values
   raw, never merge the overlay into git or codegraph fields

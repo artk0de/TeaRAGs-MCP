@@ -5,6 +5,13 @@ when:
   - add a repair or recovery pass before the run begins
   - add a maintenance command that parses files in workers and writes graph data
   - a recovery step gets connection refused from the graph process only on CI
+when_on_review:
+  - the diff adds or moves a call of runChunkBatch, runFileSignalsRecovery or
+    runFinalize
+  - the diff adds a pass that runs before beginRun or without it, such as
+    recovery, repair or collection completion
+  - the diff adds, moves or removes a daemonGuard.begin call or the release it
+    returns
 what:
   Hold daemonGuard.begin for the whole span of a worker dispatch that runs
   outside a run and release it in finally; a worker can only connect to a

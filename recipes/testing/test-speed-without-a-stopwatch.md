@@ -5,6 +5,10 @@ when:
   - assert how long an operation waited
   - add a regression test proving inserts are now batched
   - a test of parallel steps hangs when they finish in another order
+when_on_review:
+  - the diff adds or changes a test assertion on a duration or a waiting time
+  - the diff adds a test that work is fast, batched or done in parallel
+  - the diff adds a wait for an async step to a test, such as vi.waitFor
 what:
   Assert a count of calls or an injected clock and keep throughput numbers in
   benchmarks/, never compare elapsed wall time in the test suite

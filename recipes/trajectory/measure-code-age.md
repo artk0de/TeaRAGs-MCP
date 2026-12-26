@@ -6,6 +6,9 @@ when:
   - add a signal or report that favours long untouched legacy code
   - a search limited to code changed this week returns files untouched for
     months
+when_on_review:
+  - the diff adds or changes code that reads ageDays or lastModifiedAt
+  - the diff adds a signal, filter or report based on how recently code changed
 what:
   Derive age from lastModifiedAt at query time with the age-derivation helpers
   and the request's clock (ctx.now or nowSec), never read the stored ageDays

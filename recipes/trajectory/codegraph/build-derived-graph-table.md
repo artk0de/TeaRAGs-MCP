@@ -8,6 +8,10 @@ when:
   - precompute which tests or files relate to each other once the graph is ready
   - memory peaks at the end of indexing when extra statistics run over
     everything
+when_on_review:
+  - the diff adds a cg_* table computed from the finished graph or git history
+  - the diff adds a whole-graph computation that runs after all files are walked
+  - the diff adds or changes a CodegraphCollectionCompletionHook
 what:
   Build a table computed from the finished graph in a
   CodegraphCollectionCompletionHook, which runs after the worker has released

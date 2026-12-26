@@ -5,6 +5,13 @@ when:
   - a comment above a method is lost or repeated in two chunks
   - the special chunking of a class or test block has no effect for one language
   - keep comments, decorators or annotations together with the method below them
+when_on_review:
+  - the diff adds or removes a chunking hook or changes the order of the hooks
+    in chunking/index.ts
+  - the diff adds or changes a write to bodyChunks, skipChildren, excludedRows
+    or methodPrefixes
+  - the diff changes how a hook groups, splits or drops the members of a
+    container
 what:
   Write bodyChunks and set skipChildren only in the hook that owns the whole
   container, give every row of it to a chunk because no remainder follows, and

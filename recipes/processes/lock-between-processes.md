@@ -5,6 +5,10 @@ when:
   - after a crash every later run believes that another one is still working
   - let only one of several CLI sessions download the model at a time
   - two terminals started together each spawn their own server
+when_on_review:
+  - the diff creates, takes over or removes a lock file
+  - the diff adds code that starts a daemon shared by several processes
+  - the diff adds a download into a directory shared by several processes
 what:
   Take an exclusive lock file with the holder's pid in it, using DaemonLock, and
   take over a lock whose holder is dead; never use a plain existence check

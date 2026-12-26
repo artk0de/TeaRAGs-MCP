@@ -7,6 +7,11 @@ when:
     project
   - clear, copy or delete a project together with all the parts it was carved
     into
+when_on_review:
+  - the diff adds or changes a loop, filter, find or map over registry.list()
+  - the diff changes an operation that clears, clones or removes a whole
+    registered project
+  - the diff removes a call of isChildEntry or childEntriesOf
 what:
   Drop sub-collection children with isChildEntry in a loop over all registry
   entries and collect the children of one project with childEntriesOf; never

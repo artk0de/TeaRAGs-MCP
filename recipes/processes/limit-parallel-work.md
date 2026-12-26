@@ -5,6 +5,10 @@ when:
   - speed up a task that handles hundreds of files or requests one after another
   - one call on a long list starts so many processes that the machine hangs
   - a run over thousands of files fails with EMFILE, too many open files
+when_on_review:
+  - the diff starts an async call for every item of a list with Promise.all
+  - the diff adds or changes a limit on how many async operations run at once
+  - the diff sets the size of a worker, process or connection pool
 what:
   Bound concurrency with Semaphore from primitives/concurrency, never a
   hand-written queue or counter

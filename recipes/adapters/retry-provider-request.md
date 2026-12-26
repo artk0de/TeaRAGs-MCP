@@ -5,6 +5,12 @@ when:
   - indexing stops at the first "too many requests" answer
   - respect the waiting time the embedding API sends back
   - one answer without vectors is not asked for a second time
+when_on_review:
+  - the diff adds an embedding provider class or a method of one that sends an
+    API request
+  - the diff changes when or how often a failed embedding request is sent again,
+    or how long it waits before that
+  - the diff changes which embedding API errors or answers count as temporary
 what:
   Retry through withRateLimitRetry with your own isRetryable, then turn what is
   left into the provider's typed error; never write another retry loop

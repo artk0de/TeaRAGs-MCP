@@ -5,6 +5,10 @@ when:
   - the user cannot commit because index.lock is left behind
   - get the list of tags or branches that contain a commit
   - child git processes keep running after the server has stopped
+when_on_review:
+  - the diff adds or changes a call that starts a git process
+  - the diff changes the timeout, environment or output parsing of a git command
+  - the diff adds an import from adapters/vcs to a domain
 what:
   Run git through execFileAsync or execWithStallGuard with
   resolveGitExecutable(), never spawn "git" directly or limit the total time of

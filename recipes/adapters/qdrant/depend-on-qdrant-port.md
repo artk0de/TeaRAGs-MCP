@@ -7,6 +7,11 @@ when:
   - a unit test builds a huge fake database client to call one method
   - mocking the vector database for a small class takes dozens of stubbed
     methods
+when_on_review:
+  - the diff adds a Qdrant dependency to a class or function outside the
+    adapter, as a field, parameter or import
+  - the diff changes the type of a Qdrant dependency or the allowlist of
+    qdrant-ports-direction.test.ts
 what:
   Type the dependency as Pick<> of a role interface from
   adapters/qdrant/ports.ts, never as QdrantManager

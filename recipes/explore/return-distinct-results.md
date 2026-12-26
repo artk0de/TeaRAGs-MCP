@@ -5,6 +5,13 @@ when:
   - return one row per file or per class instead of per chunk
   - the first rows of a list per file change when a higher limit is requested
   - every class should show up at most once and the page still be full
+when_on_review:
+  - the diff adds or changes a step that keeps one result per file, class or
+    other payload key
+  - the diff adds or changes a groupBy value, or the size of the candidate fetch
+    of a grouped ranking
+  - the diff moves a slice to limit before or after a grouping or deduplication
+    step
 what:
   Size the candidate pool in distinct groups and collapse with groupByTop before
   slicing to limit, never drop duplicates after the slice

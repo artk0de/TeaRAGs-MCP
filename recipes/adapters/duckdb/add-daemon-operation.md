@@ -7,6 +7,12 @@ when:
   - let other processes ask the graph process for a new list of symbols
   - a new graph query works in tests, but the running daemon returns an empty
     result
+when_on_review:
+  - the diff adds a member to GraphDbClient or one of the interfaces it extends
+  - the diff adds, removes or renames a name in DAEMON_OPS or
+    LEGACY_TOLERATED_OPS
+  - the diff changes the parameters or the returned type of an existing daemon
+    operation
 what:
   Add the operation to DAEMON_OPS, its params, its command and its store proxy
   together, and keep it required unless an older daemon without it still leaves

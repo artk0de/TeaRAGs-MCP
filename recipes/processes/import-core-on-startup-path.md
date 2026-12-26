@@ -5,6 +5,10 @@ when:
   - add a worker process or an update check that uses a part of the core
   - print one more fact about the project at session start or on each prompt
   - a short CLI command takes seconds just to load modules
+when_on_review:
+  - the diff adds or changes an import from src/core in src/bootstrap/
+  - the diff adds or changes an import from src/core in src/cli/prime/
+  - the diff changes an import or export in src/core/api/entry-points/
 what:
   Import it through a narrow entry point in src/core/api/entry-points/, never
   through the core/api barrel or from api/internal

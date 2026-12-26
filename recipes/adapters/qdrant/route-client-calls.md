@@ -5,6 +5,10 @@ when:
   - a request fails with "fetch failed" after the local database restarted
   - list collection aliases through a new method of the vector database adapter
   - the embedded database moved to another port and one feature keeps failing
+when_on_review:
+  - the diff adds or changes a call of a Qdrant REST client method
+  - the diff stores or passes on the client of a QdrantConnection
+  - the diff adds statements to a callback of connection.call
 what:
   Send every REST request through connection.call and read connection.client
   inside its callback, never call the client directly or keep a copy of it

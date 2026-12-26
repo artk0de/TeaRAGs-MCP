@@ -8,6 +8,12 @@ when:
   - add an operation that embeds user text and searches whichever project the
     caller names
   - a new lookup ranks much worse than plain search for the same words
+when_on_review:
+  - the diff adds or changes a call of embed or embedBatch
+  - the diff passes an embedding provider or a model guard to a search, a class
+    or a callback
+  - the diff adds or changes a health check of the embedding provider of a
+    project
 what:
   Take the provider from the collection's own binding
   (collectionEmbeddings.forCollection), never from the server process, and wrap

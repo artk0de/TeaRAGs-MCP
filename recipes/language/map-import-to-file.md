@@ -7,6 +7,11 @@ when:
     right source
   - an import with a file extension or an alias has no dependency on the file it
     names
+when_on_review:
+  - the diff adds or changes code that turns an import specifier, a package name
+    or a path alias into a file path
+  - the diff changes the project, external or unknown answer for an import
+  - the diff adds or changes a test in a resolver that a candidate file exists
 what:
   Answer through the language's ImportFileMapper with project, external or
   unknown, and check files in the symbol table instead of on disk

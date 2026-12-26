@@ -7,6 +7,10 @@ when:
   - use the declared class of a local variable to pick a call target
   - recognize one more way a local variable gets its type, such as a loop or a
     pattern
+when_on_review:
+  - the diff adds or changes a read of localBindings in a resolver or strategy
+  - the diff adds or changes a binding that a walker records for a local
+    variable, its line or scopeEndLine included
 what:
   Read a variable's type with resolveLocalBindingType and the line of the call;
   never take the first or last entry of localBindings yourself

@@ -6,6 +6,13 @@ when:
   - count how many results each function contributes, treating huge functions as
     one
   - one huge method takes half the rows of my listing, each a different slice
+when_on_review:
+  - the diff adds or changes code that groups, counts or deduplicates chunks by
+    symbolId
+  - the diff adds or changes code that joins the content of several chunks or
+    orders chunks by methodLines
+  - the diff adds or changes a use of parentSymbolId to find the class that owns
+    a chunk
 what:
   Fold the parts of an oversized symbol with splitFragmentBase before grouping
   by symbolId, never group on the raw id or cut it with a regex

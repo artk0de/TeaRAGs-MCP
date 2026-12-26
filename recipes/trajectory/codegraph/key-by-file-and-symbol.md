@@ -7,6 +7,10 @@ when:
   - query the most called functions from the call graph with SQL
   - asking for the callers of a method mixes in callers of other methods with
     the same name
+when_on_review:
+  - the diff adds a Map or Set with one entry per function, method or class
+  - the diff adds SQL that groups, joins or filters by a symbol id column
+  - the diff looks up a definition, a caller or a signal by symbol id
 what:
   Identify a method by file and symbol id together, with fileScopedSymbolKey in
   code and rel_path plus symbol_id in SQL, never by the symbol id alone

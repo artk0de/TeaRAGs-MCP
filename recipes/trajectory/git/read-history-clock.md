@@ -5,6 +5,10 @@ when:
   - count the days up to now in a score, a filter or a commit statistic
   - count commits of the last thirty or ninety days in a git reader
   - on an old benchmark checkout nothing counts as changed in the last month
+when_on_review:
+  - the diff computes a start date or a time window for reading commits
+  - the diff computes an age or a number of days up to the present
+  - the diff adds or changes a call of reranker.rerank
 what:
   Take now from the history anchor (historyWindowSince, historyNowSec,
   historyClockRerankOption), never from Date.now()

@@ -5,6 +5,10 @@ when:
   - a second copy of a server starts although the first has run for hours
   - stop a background server and wait until its process is gone
   - inside a sandbox a running daemon is taken for dead
+when_on_review:
+  - the diff decides from a pid whether a process is still running
+  - the diff sends a signal to a process by its pid
+  - the diff deletes the pid file or port file of a daemon
 what:
   Ask isPidAlive from adapters/process-tree, never treat every error of
   process.kill(pid, 0) as a dead process

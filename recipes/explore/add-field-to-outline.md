@@ -6,6 +6,12 @@ when:
   - store a new group of values with each chunk and show it for a whole class or
     file too
   - a value on every single chunk hit disappears from the whole file summary
+when_on_review:
+  - the diff adds a top-level key or a new block of signals to the payload
+    stored with each chunk
+  - the diff adds, removes or renames a field in a payload literal of
+    CodeChunkGrouper or DocChunkGrouper
+  - the diff adds a grouping method that builds one result from many chunks
 what:
   Add the field by hand to every payload literal in CodeChunkGrouper and
   DocChunkGrouper; merged answers never copy the chunk payload as a whole

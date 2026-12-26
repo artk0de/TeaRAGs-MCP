@@ -6,6 +6,10 @@ when:
   - give call resolution a project-wide list, such as all subclasses, built only
     once
   - second index in one server process links calls to a class deleted in between
+when_on_review:
+  - the diff adds or changes a Map, WeakMap or memo field that outlives one call
+    in a resolver, a strategy or the language kernel
+  - the diff changes the key or the lifetime of a resolver cache
 what:
   Hold resolver caches in a RunScopedMemo keyed by ctx.runScope, never in a
   WeakMap keyed by the symbol table or a run map

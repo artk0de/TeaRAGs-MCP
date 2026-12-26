@@ -6,6 +6,11 @@ when:
     gets
   - label metric values for a language that has very few files in the project
   - a config file is marked extreme churn by thresholds taken from source code
+when_on_review:
+  - the diff changes how Reranker picks the statistics or percentiles behind a
+    label, such as scopedStatsFor
+  - the diff adds or changes a branch for a point whose language, test scope or
+    signal has no statistics
 what:
   Leave the bare number when the point's own language and scope have no stats,
   never fall back to global or source-scope percentiles

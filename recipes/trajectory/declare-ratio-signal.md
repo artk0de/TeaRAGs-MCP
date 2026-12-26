@@ -7,6 +7,10 @@ when:
   - add an average, a spread or another statistic computed from few or many
     observations
   - a file with one commit, a fix, ranks as the buggiest in the repo
+when_on_review:
+  - the diff adds a payload signal that is a rate, share, average or spread
+  - the diff adds, changes or removes a stats.confidence block
+  - the diff changes how a derived signal treats code with few observations
 what:
   Declare stats.confidence on the payload signal descriptor; do not write a
   threshold into the derived signal

@@ -5,6 +5,11 @@ when:
   - change the fields a search result carries
   - describe the response shape of a tool so that clients can validate it
   - client says structured content does not match although all unit tests pass
+when_on_review:
+  - the diff adds or changes an outputSchema or a Zod schema in
+    output-schemas.ts
+  - the diff adds, removes or renames a field in the answer of a tool that
+    declares an outputSchema
 what:
   Mirror the contract type the tool returns and test the schema by parsing a
   real result, never a fixture written in the shape you expect

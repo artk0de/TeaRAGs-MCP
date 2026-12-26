@@ -7,6 +7,10 @@ when:
     any repo
   - architecture report flags normal code in projects whose folder names it does
     not know
+when_on_review:
+  - the diff makes an architecture check skip or relax findings for some modules
+  - the diff adds or changes a component role such as entry or foundation
+  - the diff adds a check that judges dependencies between components
 what:
   Derive a component's role from the graph, as entryFacade and
   measureLayeringFoundationComponents do; never from a list of directory names

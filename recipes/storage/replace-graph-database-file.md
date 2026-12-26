@@ -5,6 +5,10 @@ when:
   - the call graph is empty after the index was cleared and built again
   - seed a new worktree with the main checkout's graph data on disk
   - a copied graph database is missing the most recent edges
+when_on_review:
+  - the diff deletes, copies, moves or renames a .duckdb or .duckdb.wal file
+  - the diff deletes or copies a directory that holds graph databases
+  - the diff changes how the graph data of a collection is removed or cloned
 what:
   Remove or copy a graph database through GraphDbClientPool (removeCollection,
   cloneDatabase), never unlink or copy the .duckdb file directly

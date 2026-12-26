@@ -5,6 +5,9 @@ when:
   - change what an existing MCP tool does or answers
   - errors from one tool reach the agent as raw stack traces
   - one tool's answer has no banner and looks unlike the other tools' answers
+when_on_review:
+  - the diff adds an MCP tool registration
+  - the diff changes the body of a handler passed to a tool registration
 what:
   Register through deps.register and answer with formatMcpResponse; the handler
   holds no try/catch and no logic

@@ -5,6 +5,10 @@ when:
   - let callers of an existing search skip the first results
   - page two starts with items that score higher than some on page one
   - a new search kind must return results 21 to 40 under any ranking
+when_on_review:
+  - the diff adds a class that extends BaseExploreStrategy
+  - the diff adds or changes a use of offset or limit in executeExplore,
+    applyDefaults or postProcess of a search strategy
 what:
   Slice offset and limit in postProcess after reranking, never send offset to
   Qdrant from a search strategy
@@ -36,9 +40,6 @@ there makes page 2 meaningless. A strategy that does both skips twice.
 inside `postProcess`; a default added in `applyDefaults` must be derived again.
 Honour a positive limit exactly: `Math.max(limit, 5)` once returned five results
 for limit 1 (tea-rags-mcp-9mwny).
-
-Do not copy `SimilarSearchStrategy`: it still forwards `offset` to
-`qdrant.query` and inherits the slice.
 
 Verify: `tests/core/domains/explore/strategies/base.test.ts`; in a new strategy
 test assert that pages 1 and 2 together equal one double-sized page.

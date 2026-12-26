@@ -6,6 +6,14 @@ when:
   - a single bad chunk makes Ollama answer 400 and the whole batch is lost
   - indexing aborts with input length exceeds context length, can we just cap
     the text
+when_on_review:
+  - the diff adds or changes error handling around an embedBatch call or in the
+    batch handler of ChunkPipeline
+  - the diff adds, changes or removes a check or a cut of text by its length
+    before it is embedded
+  - the diff adds a case to the classification of embedding errors
+  - the diff changes how the texts of a failed embedding batch are divided or
+    sent again
 what:
   Let classifyEmbeddingQuarantinable judge the error and bisect the batch with
   isolateEmbeddingFailures; never add a character limit or resend texts one by

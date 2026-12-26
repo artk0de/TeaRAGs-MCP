@@ -7,6 +7,13 @@ when:
     defines
   - add missing methods or macros of a library that the code graph already
     supports
+when_on_review:
+  - the diff adds names of a library's methods, macros, decorators or types to
+    code of a language
+  - the diff adds or changes a framework vocabulary module, its activatedBy set
+    or the list that registers it
+  - the diff changes which framework names are active for a project, such as by
+    its declared dependencies
 what:
   Describe the framework as data in one vocabulary module gated by activatedBy
   and register it in the language's list; never add its names to a condition in

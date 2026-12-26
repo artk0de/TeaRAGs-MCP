@@ -5,6 +5,10 @@ when:
   - part of the files is missing from the index though the run succeeded
   - a slow embedding server makes the index lose data
   - change how a file's chunks are handed over for embedding
+when_on_review:
+  - the diff adds or changes a call of addChunk, addUpsert or addDelete
+  - the diff changes the handling of backpressure or of the return value around
+    such a call
 what:
   Submit through ChunkPipeline#addChunk and submit again until it returns true;
   a paused pipeline refuses the item and keeps no copy

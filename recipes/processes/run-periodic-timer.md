@@ -5,6 +5,10 @@ when:
   - a command prints its result but the process does not end
   - a cleanup loop goes on after the server was shut down
   - poll in the background until something changes
+when_on_review:
+  - the diff adds or changes a setInterval call
+  - the diff adds a setTimeout callback that schedules the next setTimeout
+  - the diff changes or removes the code that stops a repeating timer
 what:
   Give a repeating timer an owner that clears it on every way out, and unref it
   when it must not keep the process alive; never start one without a stop

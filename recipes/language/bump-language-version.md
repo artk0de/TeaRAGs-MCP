@@ -8,6 +8,14 @@ when:
     reordered
   - a bug in how a language is parsed, chunked or linked in the code graph is
     fixed
+when_on_review:
+  - the diff changes code of a language's walker, resolver, vocabulary or
+    chunking hooks, comment-only and move-only edits included
+  - the diff changes the language kernel, the shared chunker, the symbol id
+    composition or the materialized tree
+  - the diff changes a version number in a capability.ts or edits
+    version-pins.json
+  - the diff adds a language directory
 what:
   Bump the version axis whose output moved, chunking or walker, then run npm run
   pin:lang-versions in the same commit; for identical output only re-pin and say

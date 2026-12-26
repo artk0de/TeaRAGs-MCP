@@ -5,6 +5,13 @@ when:
   - handle an error while one file is read, parsed or stored
   - stop indexing files detected as minified bundles or mostly base64 data
   - a file is missing from search and neither status nor logs say why
+when_on_review:
+  - the diff adds a return, a continue or a skip reason to the code that ingests
+    a single file
+  - the diff adds or changes a catch block around reading, parsing, chunking or
+    storing a file
+  - the diff changes the mapping of errors or skip reasons to the quarantine or
+    the skipped-file record
 what:
   Record every file that ends without chunks (recordDeterministicSkip for a
   verdict on its content, SourceFileIngestor#recordFailure for an error), never

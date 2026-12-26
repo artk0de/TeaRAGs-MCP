@@ -7,6 +7,13 @@ when:
   - treat one more form of declaration as a static method, such as a companion
     object member
   - a static method is listed as Foo#bar, as if it were an instance method
+when_on_review:
+  - the diff adds or changes a check for a static keyword, a class-method
+    decorator, a singleton or a companion object
+  - the diff adds or changes a methodKind value or the separator between a class
+    and its method in a symbol id
+  - the diff adds method declarations of a language or a new method node type to
+    the chunker or the walker
 what:
   Decide instance or class level with classifyMethod from
   primitives/ids/symbolid; the chunker and the walker both read it

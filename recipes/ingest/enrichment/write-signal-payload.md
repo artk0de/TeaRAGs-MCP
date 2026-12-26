@@ -6,6 +6,13 @@ when:
   - save a new per-function metric from a provider onto existing points
   - some chunks stay without signals after a failed write, yet the run reports
     success
+when_on_review:
+  - the diff adds or changes a setPayload or batchSetPayload call in the
+    enrichment pipeline
+  - the diff changes the key or the shape of the payload object that is written
+    onto stored points
+  - the diff changes how the result of a payload write or a failed batch is
+    handled
 what:
   Write bare inner keys under a scoped `key` of `<provider>.<level>` through
   batchSetPayloadWithRetry and handle its `false`, never as a write at the

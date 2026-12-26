@@ -5,6 +5,10 @@ when:
   - signal that a request cannot be served
   - users see an unknown error code and no hint when a file is missing
   - clients get a generic something went wrong message without a code or hint
+when_on_review:
+  - the diff adds or changes a throw statement or a Promise rejection
+  - the diff adds a class that extends Error or a class of the TeaRagsError
+    hierarchy
 what:
   Throw a concrete class of the TeaRagsError hierarchy, never a plain Error; put
   the raw error in cause

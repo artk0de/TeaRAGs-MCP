@@ -5,6 +5,9 @@ when:
   - let an existing operation accept a project folder instead of a project name
   - indexing a project after its folder was moved starts again from zero
   - a new command takes a directory argument and must find the index for it
+when_on_review:
+  - the diff adds a parameter or command argument that takes a project directory
+  - the diff adds or changes a call that turns a path into a collection name
 what:
   Resolve the path through the registry with resolveCollection or an injected
   PathCollectionResolver, never hash the path yourself with

@@ -5,6 +5,11 @@ when:
   - speed up chunking by adding workers
   - parse many files at the same time on all cores to chunk faster
   - node crashes with a segfault at random when we parse in threads
+when_on_review:
+  - the diff adds a worker pool or changes the transport of an existing one,
+    such as ThreadTransport or ProcessTransport
+  - the diff adds a tree-sitter parse to code that runs in a worker
+  - the diff changes how many source files are parsed at the same time
 what:
   Run tree-sitter parsing in forked processes through ProcessTransport, never in
   several worker_threads of one process

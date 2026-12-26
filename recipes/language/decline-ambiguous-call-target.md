@@ -6,6 +6,14 @@ when:
   - improve call resolution recall for obj.save() when the type of obj is
     unknown
   - callers of our get or save method include hundreds of plain library calls
+when_on_review:
+  - the diff adds or changes a resolver branch that picks a target by the name
+    of the called member
+  - the diff changes a globalShortName strategy or another fallback at the end
+    of a resolution chain
+  - the diff changes what a resolver returns for several candidates or for a
+    receiver without a known type
+  - the diff adds or changes an implementation of targetsUndecidable
 what:
   Return no edge when nothing proves the receiver's type; never link a call with
   a receiver on the strength of a matching method name alone
@@ -42,8 +50,8 @@ success and pollutes `get_callers` and the graph ranks.
 Answer `targetsUndecidable` with `true` only on proof: a wrong `true` hides a
 real miss from the rate.
 
-The `globalShortName` strategies of Kotlin and Objective-C still accept a unique
-name for a call with a receiver. They are not the model.
+The `globalShortName` strategy of Java does not check the receiver itself. It is
+not the model; those of Kotlin and Objective-C are.
 
 Verify with a negative test: an untyped receiver, one namesake in the project,
 no edge expected.

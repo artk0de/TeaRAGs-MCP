@@ -5,6 +5,9 @@ when:
   - old rows survive a delete that should have matched them
   - incremental graph writes got much slower after an index was added for reads
   - drop or rebuild an index of the graph database
+when_on_review:
+  - the diff adds, drops or rebuilds an index of a cg_* table
+  - the diff adds a query to a cg_* table that runs once per file or per symbol
 what:
   Do not add a secondary index to a graph table that is rewritten by file unless
   a measurement on a large project pays for it; prefer one set-based query over
