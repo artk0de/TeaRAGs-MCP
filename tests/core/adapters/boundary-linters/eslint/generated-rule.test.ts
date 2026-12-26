@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { readEslintRenderFacts } from "../../../../../src/core/adapters/boundary-linters/eslint/render-facts.js";
 import { renderEslintBoundaries } from "../../../../../src/core/adapters/boundary-linters/eslint/render.js";
+import { ProjectConfigDir } from "../../../../../src/core/adapters/filesystem/project-config-dir.js";
 import type { BoundaryEdgeVerdict, BoundaryPolicy } from "../../../../../src/core/contracts/types/boundary-policy.js";
 import { TS_SOURCE_PATH_RULES } from "../../../../../src/core/domains/language/typescript/resolver/program/ts-path-mapper.js";
 import { compileBoundaryPolicy } from "../../../../../src/core/primitives/boundaries/index.js";
@@ -404,5 +405,34 @@ describe("parity with the policy's own judgement", () => {
       expect(messages).toEqual(expectedMessageStart(verdict).map((start) => expect.stringContaining(start) as string));
       if (verdict.kind === "forbidden") expect(messages[0].endsWith(` (${verdict.ruleSource})`)).toBe(true);
     });
+  });
+});
+
+describe("the generated ESLint rule over per-domain files", () => {
+  it("reports an edge only the domain file forbids", async () => {
+    const declared = createTemporaryBoundaryProject([
+      {
+        relPath: SOURCE,
+        content: 'version: 1\nlayers:\n  domains:\n    paths: ["src/core/domains/**"]\n    mayDependOn: []\n',
+      },
+      {
+        relPath: ".tea-rags/boundaries/explore.yml",
+        content: [
+          "version: 1",
+          "root: src/core/domains/explore",
+          "layers:",
+          '  strategies: { paths: ["src/core/domains/explore/strategies/**"], mayDependOn: [] }',
+          '  rerank: { paths: ["src/core/domains/explore/rerank/**"], mayDependOn: [] }',
+        ].join("\n"),
+      },
+    ]);
+    temporaryProjects.push(declared);
+    const policy = new ProjectConfigDir(declared.root).readBoundaries();
+    if (policy === undefined) throw new Error("expected a declared policy");
+    const project = temporaryLintedProject(policy, emptyFiles("src/core/domains/explore/rerank/x.ts"));
+
+    expect(
+      await messagesOf(project.lint("src/core/domains/explore/strategies/a.ts", 'import "../rerank/x.js";')),
+    ).toEqual(["strategies may not depend on rerank (.tea-rags/boundaries/explore.yml)"]);
   });
 });

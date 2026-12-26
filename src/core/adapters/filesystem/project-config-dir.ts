@@ -7,7 +7,7 @@
  * spelling — and never a secret.
  */
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import { parse } from "yaml";
@@ -22,7 +22,7 @@ import {
   llamaServerMarkerLayerConflict,
 } from "../../contracts/llama-server-marker.js";
 import { REGISTRY_ENV_GROUPS } from "../../contracts/registry-env-groups.js";
-import type { BoundaryPolicy } from "../../contracts/types/boundary-policy.js";
+import type { BoundaryPolicy, BoundaryRuleSet } from "../../contracts/types/boundary-policy.js";
 import type { CollectionScope } from "../../contracts/types/collection-route.js";
 import {
   COLLECTION_CONTENT_TYPES,
@@ -38,7 +38,7 @@ import {
 } from "../../contracts/types/project-config.js";
 import { childScopeAmong } from "../../primitives/paths/index.js";
 import { mainCheckoutCounterpartOf } from "../vcs/index.js";
-import { parseBoundaryPolicy } from "./project-boundaries-config.js";
+import { parseDomainRuleSet, parseProjectRuleSet } from "./project-boundaries-config.js";
 import { ProjectConfigError } from "./project-config-errors.js";
 import { isMap, requireGlobs, requireText } from "./project-config-shape.js";
 
@@ -49,10 +49,28 @@ export type ProjectConfigFileName = "config" | "collections" | "boundaries";
 /** File access seam; `null` = the file is absent. */
 export interface ProjectConfigDirFs {
   readFile: (path: string) => string | null;
+  /**
+   * The entries of a directory; `null` = the directory is absent. Only
+   * {@link ProjectConfigDir#readBoundaries} lists one: a seam without it reads
+   * no per-domain boundary files.
+   */
+  listDir?: (path: string) => ProjectConfigDirEntry[] | null;
+}
+
+export interface ProjectConfigDirEntry {
+  name: string;
+  isDirectory: boolean;
 }
 
 const nodeFs: ProjectConfigDirFs = {
   readFile: (path) => (existsSync(path) ? readFileSync(path, "utf-8") : null),
+  listDir: (path) =>
+    existsSync(path)
+      ? readdirSync(path).map((name) => ({
+          name,
+          isDirectory: statSync(join(path, name), { throwIfNoEntry: false })?.isDirectory() === true,
+        }))
+      : null,
 };
 
 /** spelling → canonical, derived from the one contract table. */
@@ -182,9 +200,11 @@ export class ProjectConfigDir {
   }
 
   /**
-   * The declared layer boundaries of boundaries.yml, validated; `undefined`
-   * when the file is absent. A boundaries.local.yml is an error: architecture
-   * is shared and has no local override. Throws `ProjectConfigError`.
+   * The declared layer boundaries, validated: the rule set of boundaries.yml,
+   * then one per boundaries/<domain>.yml in name order; `undefined` when none is
+   * declared. A domain file requires boundaries.yml. A boundaries.local.yml is
+   * an error: architecture is shared and has no local override. Throws
+   * `ProjectConfigError`.
    */
   readBoundaries(): BoundaryPolicy | undefined {
     const localPath = this.pathOf("boundaries", true);
@@ -194,10 +214,54 @@ export class ProjectConfigDir {
         "architecture is shared and has no local override — declare it in boundaries.yml",
       );
     }
+    const domainFiles = this.listDomainBoundaryFiles();
     const path = this.pathOf("boundaries");
     const document = this.parsePresentFile(path);
-    if (document === undefined) return undefined;
-    return parseBoundaryPolicy(path, `${PROJECT_CONFIG_DIR_NAME}/boundaries.yml`, document);
+    if (document === undefined) {
+      if (domainFiles.length === 0) return undefined;
+      throw new ProjectConfigError(
+        join(this.dir, "boundaries", domainFiles[0]),
+        "a domain file only tightens boundaries.yml — declare that first",
+      );
+    }
+    return {
+      ruleSets: [
+        parseProjectRuleSet(path, `${PROJECT_CONFIG_DIR_NAME}/boundaries.yml`, document),
+        ...domainFiles.map((name) => this.readDomainRuleSet(name)),
+      ],
+    };
+  }
+
+  /**
+   * The names of boundaries/*.yml in code-unit order. An entry that looks like a
+   * rule file but would not be read is an error, never skipped.
+   */
+  private listDomainBoundaryFiles(): string[] {
+    const dir = join(this.dir, "boundaries");
+    const entries = [...(this.fs.listDir?.(dir) ?? [])].sort((a, b) => (a.name < b.name ? -1 : 1));
+    return entries.flatMap(({ name, isDirectory }) => {
+      if (isDirectory) {
+        throw new ProjectConfigError(
+          join(dir, name),
+          "a subdirectory is not read — keep every domain file in boundaries/",
+        );
+      }
+      if (!/\.ya?ml$/i.test(name)) return [];
+      if (!name.endsWith(".yml")) {
+        throw new ProjectConfigError(join(dir, name), "is not read — name a domain file <domain>.yml");
+      }
+      if (name.endsWith(".local.yml")) {
+        throw new ProjectConfigError(join(dir, name), "architecture is shared and has no local override");
+      }
+      return [name];
+    });
+  }
+
+  private readDomainRuleSet(name: string): BoundaryRuleSet {
+    const path = join(this.dir, "boundaries", name);
+    const document = this.parsePresentFile(path);
+    if (document === undefined) throw new ProjectConfigError(path, "is listed but cannot be read");
+    return parseDomainRuleSet(path, `${PROJECT_CONFIG_DIR_NAME}/boundaries/${name}`, document);
   }
 
   /**

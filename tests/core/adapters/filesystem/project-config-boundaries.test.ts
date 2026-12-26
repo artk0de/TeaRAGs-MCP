@@ -277,3 +277,142 @@ describe("ProjectConfigError hint", () => {
     expect(hint).toContain("`collections` map");
   });
 });
+
+const DOMAIN_DIR = join(DIR, "boundaries");
+
+/** `boundaries.yml` (unless `project` is null) plus the given entries of `.tea-rags/boundaries/`. */
+function withDomainFiles(
+  files: Record<string, string>,
+  { project = SPEC_SAMPLE, directories = [] }: { project?: string | null; directories?: string[] } = {},
+): ProjectConfigDir {
+  const byPath = new Map(Object.entries(files).map(([name, text]) => [join(DOMAIN_DIR, name), text]));
+  if (project !== null) byPath.set(join(DIR, "boundaries.yml"), project);
+  const listed = [
+    ...Object.keys(files).map((name) => ({ name, isDirectory: false })),
+    ...directories.map((name) => ({ name, isDirectory: true })),
+  ];
+  return new ProjectConfigDir(ROOT, {
+    readFile: (path) => byPath.get(path) ?? null,
+    listDir: (path) => (path === DOMAIN_DIR && listed.length > 0 ? listed : null),
+  });
+}
+
+const domainFile = ({ root = "root: src/a", paths = '["src/a/x/**"]', tail = "" } = {}): string => `
+version: 1
+${root}
+layers:
+  x:
+    paths: ${paths}
+    mayDependOn: []
+${tail}`;
+
+describe("ProjectConfigDir#readBoundaries — per-domain files", () => {
+  it("appends one rule set per domain file, in code-unit name order", () => {
+    const policy = withDomainFiles({
+      "b.yml": domainFile({ root: "root: src/a/" }),
+      "a.yml": domainFile(),
+      "Z.yml": domainFile(),
+    }).readBoundaries();
+
+    expect(policy?.ruleSets.map((ruleSet) => ruleSet.source)).toEqual([
+      ".tea-rags/boundaries.yml",
+      ".tea-rags/boundaries/Z.yml",
+      ".tea-rags/boundaries/a.yml",
+      ".tea-rags/boundaries/b.yml",
+    ]);
+    expect(policy?.ruleSets[3]).toEqual({
+      source: ".tea-rags/boundaries/b.yml",
+      root: "src/a",
+      layers: [{ name: "x", paths: ["src/a/x/**"], mayDependOn: [] }],
+      exceptions: [],
+    });
+  });
+
+  it("changes nothing for an empty directory or files that are no rule files", () => {
+    for (const files of [{}, { "README.md": "notes" }] as Record<string, string>[]) {
+      expect(withDomainFiles(files).readBoundaries()?.ruleSets).toHaveLength(1);
+      expect(withDomainFiles(files, { project: null }).readBoundaries()).toBeUndefined();
+    }
+  });
+
+  it("accepts an exception inside the root", () => {
+    const tail = 'exceptions: [{ from: "src/a/x/one.ts", to: "src/a/y/**", reason: r }]';
+    const policy = withDomainFiles({ "a.yml": domainFile({ tail }) }).readBoundaries();
+
+    expect(policy?.ruleSets[1].exceptions).toEqual([{ from: "src/a/x/one.ts", to: "src/a/y/**", reason: "r" }]);
+  });
+
+  it.each([
+    ["a missing root", domainFile({ root: "" }), "root: required"],
+    ["an empty root", domainFile({ root: 'root: ""' }), "root:"],
+    ["a root of `.`", domainFile({ root: "root: ." }), "root:"],
+    ["an absolute root", domainFile({ root: "root: /src/a" }), "root:"],
+    ["a root with `..`", domainFile({ root: "root: src/../a" }), "root:"],
+    ["a root with two trailing slashes", domainFile({ root: "root: src/a//" }), "root:"],
+    ["a root with a glob character", domainFile({ root: "root: src/*" }), "root:"],
+    ["a sibling sharing the prefix", domainFile({ paths: '["src/ab/**"]' }), "under root"],
+    ["a leading globstar", domainFile({ paths: '["**/x"]' }), "under root"],
+    ["a brace in the prefix", domainFile({ paths: '["src/{a,b}/**"]' }), "under root"],
+    ["a glob naming the root itself", domainFile({ paths: '["src/a"]' }), "under root"],
+    ["an alternation beside the prefix", domainFile({ paths: '["src/a/x|**/*"]' }), "under root"],
+    ["an alternation behind a bracket", domainFile({ paths: '["src/a/[(]|**/*"]' }), "under root"],
+    [
+      "an exception source outside root",
+      domainFile({ tail: 'exceptions: [{ from: "src/b/**", to: "src/a/**", reason: r }]' }),
+      "exceptions[0].from",
+    ],
+    [
+      "an exception target outside root",
+      domainFile({ tail: 'exceptions: [{ from: "src/a/**", to: "**/x", reason: r }]' }),
+      "exceptions[0].to",
+    ],
+    ["a missing version", "root: src/a\nlayers: {}", "version"],
+    ["an unknown key", domainFile({ tail: "extra: 1" }), "extra: unknown"],
+    ["a negated glob", domainFile({ paths: '["!src/a/**"]' }), "is negated"],
+    ["a trailing slash in a glob", domainFile({ paths: '["src/a/x/"]' }), "matches no file"],
+  ])("throws on %s, naming the domain file", (_case, yaml, detail) => {
+    const error = captureError(() => withDomainFiles({ "explore.yml": yaml }).readBoundaries());
+
+    expect(error.file).toBe(join(DOMAIN_DIR, "explore.yml"));
+    expect(error.message).toContain(detail);
+    expect(error.hint).toContain("root");
+  });
+
+  it("accepts an extglob alternation under the root", () => {
+    const paths = '["src/a/@(x|y)/**"]';
+
+    expect(withDomainFiles({ "a.yml": domainFile({ paths }) }).readBoundaries()?.ruleSets).toHaveLength(2);
+  });
+
+  it("keeps `root` unknown in boundaries.yml", () => {
+    expect(captureError(() => read(withLayer(VALID_A, "root: src"))).message).toContain("root: unknown");
+  });
+
+  it("throws on a domain file without boundaries.yml", () => {
+    const error = captureError(() => withDomainFiles({ "a.yml": domainFile() }, { project: null }).readBoundaries());
+
+    expect(error.file).toBe(join(DOMAIN_DIR, "a.yml"));
+    expect(error.message).toContain("boundaries.yml");
+  });
+
+  it.each(["a.yaml", "a.local.yml", "a.YML"])("throws on %s instead of ignoring it", (name) => {
+    const error = captureError(() => withDomainFiles({ [name]: domainFile() }).readBoundaries());
+
+    expect(error.file).toBe(join(DOMAIN_DIR, name));
+  });
+
+  it("throws on a subdirectory", () => {
+    const error = captureError(() => withDomainFiles({}, { directories: ["nested"] }).readBoundaries());
+
+    expect(error.file).toBe(join(DOMAIN_DIR, "nested"));
+  });
+
+  it("throws on a listed file that cannot be read", () => {
+    const dir = new ProjectConfigDir(ROOT, {
+      readFile: (path) => (path === join(DIR, "boundaries.yml") ? SPEC_SAMPLE : null),
+      listDir: () => [{ name: "gone.yml", isDirectory: false }],
+    });
+
+    expect(captureError(() => dir.readBoundaries()).file).toBe(join(DOMAIN_DIR, "gone.yml"));
+  });
+});

@@ -1,5 +1,6 @@
 /**
- * Validation of `.tea-rags/boundaries.yml` into a `BoundaryPolicy`. Every
+ * Validation of `.tea-rags/boundaries.yml` and of the per-domain
+ * `.tea-rags/boundaries/<domain>.yml` files into `BoundaryRuleSet`s. Every
  * malformed declaration throws: one read leniently would switch its rule off
  * without a word.
  */
@@ -8,7 +9,7 @@ import type {
   BoundaryException,
   BoundaryLayer,
   BoundaryPermission,
-  BoundaryPolicy,
+  BoundaryRuleSet,
 } from "../../contracts/types/boundary-policy.js";
 import { boundarySlicePattern } from "../../primitives/boundaries/index.js";
 import { ProjectConfigError } from "./project-config-errors.js";
@@ -24,15 +25,76 @@ const LAYER_CARVE_OUT =
   "to carve files out of a layer, declare a layer with the narrower glob above it — the first matching layer owns a file";
 const EXCEPTION_CARVE_OUT = "name the files the exception covers";
 
+const PROJECT_FILE_KEYS = ["version", "layers", "exceptions"];
+const DOMAIN_FILE_KEYS = ["version", "root", "layers", "exceptions"];
+
+/** A `root` names one directory, so none of these may stand in it. */
+const GLOB_CHARACTER = /[*?[\]{}()!|\\]/;
+
 /** `source` is the repo-relative path the rule set reports; `path` names the file in errors. */
-export function parseBoundaryPolicy(path: string, source: string, document: Record<string, unknown>): BoundaryPolicy {
+export function parseProjectRuleSet(path: string, source: string, document: Record<string, unknown>): BoundaryRuleSet {
+  requireFileShape(path, document, PROJECT_FILE_KEYS);
+  return { source, ...parseRules(path, document) };
+}
+
+/** As {@link parseProjectRuleSet}, plus a `root` that every layer glob and exception side lies under. */
+export function parseDomainRuleSet(path: string, source: string, document: Record<string, unknown>): BoundaryRuleSet {
+  requireFileShape(path, document, DOMAIN_FILE_KEYS);
+  const root = requireRootDirectory(path, document.root);
+  const rules = parseRules(path, document);
+  for (const layer of rules.layers) {
+    for (const glob of layer.paths) requireUnderRoot(path, `layers.${layer.name}.paths`, glob, root);
+  }
+  rules.exceptions.forEach(({ from, to }, index) => {
+    requireUnderRoot(path, `exceptions[${index}].from`, from, root);
+    requireUnderRoot(path, `exceptions[${index}].to`, to, root);
+  });
+  return { source, root, ...rules };
+}
+
+function requireFileShape(path: string, document: Record<string, unknown>, keys: readonly string[]): void {
   if (document.version !== 1) throw new ProjectConfigError(path, "version: required, must be 1");
-  requireKnownKeys(path, "", document, ["version", "layers", "exceptions"]);
-  return {
-    ruleSets: [
-      { source, layers: parseLayers(path, document.layers), exceptions: parseExceptions(path, document.exceptions) },
-    ],
-  };
+  requireKnownKeys(path, "", document, keys);
+}
+
+function parseRules(path: string, document: Record<string, unknown>): Pick<BoundaryRuleSet, "layers" | "exceptions"> {
+  return { layers: parseLayers(path, document.layers), exceptions: parseExceptions(path, document.exceptions) };
+}
+
+/** Repo-relative directory, returned without its one optional trailing slash. */
+function requireRootDirectory(path: string, raw: unknown): string {
+  const root = requireText(path, "root", raw).replace(/\/$/, "");
+  const notADirectoryName = root.split("/").some((segment) => ["", ".", ".."].includes(segment));
+  if (notADirectoryName || GLOB_CHARACTER.test(root)) {
+    throw new ProjectConfigError(
+      path,
+      `root: "${String(raw)}" must be a repo-relative directory — no glob characters, "." or ".." segments`,
+    );
+  }
+  return root;
+}
+
+/**
+ * The proof is the glob's literal prefix, compared by whole segments. An
+ * alternation outside parentheses would match beside that prefix.
+ */
+function requireUnderRoot(path: string, field: string, glob: string, root: string): void {
+  const segments = glob.split("/");
+  const rootSegments = root.split("/");
+  const prefixed =
+    segments.length > rootSegments.length && rootSegments.every((segment, index) => segments[index] === segment);
+  if (!prefixed || hasOpenAlternation(glob)) {
+    throw new ProjectConfigError(path, `${field}: "${glob}" is not under root "${root}" — start it with "${root}/"`);
+  }
+}
+
+function hasOpenAlternation(glob: string): boolean {
+  let rest = glob.replace(/\\./g, "").replace(/\[[^\]]*\]/g, "");
+  for (let previous = ""; previous !== rest; ) {
+    previous = rest;
+    rest = rest.replace(/\([^()]*\)/g, "");
+  }
+  return rest.includes("|");
 }
 
 function parseLayers(path: string, raw: unknown): BoundaryLayer[] {
