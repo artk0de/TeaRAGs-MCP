@@ -82,7 +82,7 @@ describe("ReviewChangesOps — declared boundaries", () => {
     rmSync(repo, { recursive: true, force: true });
   });
 
-  function reviewer(deps: Partial<ReviewChangesOpsDeps>, options: { withChild?: boolean } = {}) {
+  function reviewer(deps: Partial<ReviewChangesOpsDeps>, options: { withChild?: boolean; withoutGraph?: string } = {}) {
     const parent = { collectionName: "code_main", path: repo, name: "proj" } as CollectionEntry;
     const child = { ...parent, collectionName: "code_kid", name: null, parent: "code_main", childName: "kid" };
     const entries = options.withChild ? [parent, child as unknown as CollectionEntry] : [parent];
@@ -98,8 +98,11 @@ describe("ReviewChangesOps — declared boundaries", () => {
     };
     return new ReviewChangesOps({
       pool: {
-        acquireReader: async () => ({ graphDb, symbolTable: {} }),
-        hasDatabase: () => true,
+        acquireReader: async (collection: string) => {
+          if (collection === options.withoutGraph) throw new Error("no such database");
+          return { graphDb, symbolTable: {} };
+        },
+        hasDatabase: (collection: string) => collection !== options.withoutGraph,
       } as unknown as ReviewChangesOpsDeps["pool"],
       collectionRegistry: {
         get: (name: string) => entries.find((entry) => entry.collectionName === name) ?? null,
@@ -115,7 +118,7 @@ describe("ReviewChangesOps — declared boundaries", () => {
     });
   }
 
-  async function review(deps: Partial<ReviewChangesOpsDeps>, options?: { withChild?: boolean }) {
+  async function review(deps: Partial<ReviewChangesOpsDeps>, options?: { withChild?: boolean; withoutGraph?: string }) {
     const result = await reviewer(deps, options).reviewChanges({
       project: "proj",
       path: repo,
@@ -206,6 +209,54 @@ describe("ReviewChangesOps — declared boundaries", () => {
 
       expect(findings.map(({ subject }) => subject)).toContain(GENERATED);
     });
+  });
+
+  it("lists a stale generated file though the first owning collection has no graph to judge", async () => {
+    write("packages/kid/kid.ts", "export const kid = 2;\n");
+
+    const { findings } = await review(
+      { readBoundaryPolicy: declared, staleGeneratedFiles: async () => [{ relPaths: [GENERATED] }] },
+      { withChild: true, withoutGraph: "code_main" },
+    );
+
+    expect(findings.map(({ subject }) => subject)).toEqual([GENERATED]);
+  });
+
+  it("answers a failed read of the declaration on the family's row alone", async () => {
+    const unwired = await review({});
+
+    const { section, rows } = await review({
+      readBoundaryPolicy: () => {
+        throw new Error("EACCES: boundaries.yml");
+      },
+    });
+
+    expect(rows).toEqual([
+      {
+        detector: "declaredBoundaries",
+        built: false,
+        reason: "reading the declared boundaries failed: EACCES: boundaries.yml",
+        findingCount: 0,
+      },
+    ]);
+    expect(section.findings).toEqual(unwired.section.findings);
+  });
+
+  it("keeps the forbidden edges when the generated files could not be checked", async () => {
+    const { findings, rows } = await review({
+      readBoundaryPolicy: declared,
+      staleGeneratedFiles: async () => Promise.reject(new Error("EACCES: eslint.config.mjs")),
+    });
+
+    expect(findings).toHaveLength(2);
+    expect(rows).toEqual([
+      {
+        detector: "declaredBoundaries",
+        built: false,
+        reason: "checking the generated linter files failed: EACCES: eslint.config.mjs",
+        findingCount: 2,
+      },
+    ]);
   });
 
   it("lists a stale generated file once, however many collections own the changed files", async () => {

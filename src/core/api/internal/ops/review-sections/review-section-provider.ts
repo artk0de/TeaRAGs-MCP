@@ -226,7 +226,9 @@ export interface ReviewSectionBuildContext {
    * that fell behind them (bd tea-rags-mcp-r8hme.55.11). Absent → the
    * `architecture` section judges none.
    */
-  readDeclaredBoundaries?: () => Promise<Pick<DiffDetectorBoundaryReading, "read" | "staleGeneratedFiles">>;
+  readDeclaredBoundaries?: () => Promise<
+    Pick<DiffDetectorBoundaryReading, "read" | "staleGeneratedFiles" | "generatedFilesCheckFailure">
+  >;
   /** One recipes collection's points, read by scroll: no embedding call. Absent (unit wiring) → `recipeTriggers` is not built. */
   readRecipes?: (collectionName: string) => Promise<readonly IndexedRecipe[]>;
 }

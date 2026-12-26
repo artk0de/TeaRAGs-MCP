@@ -1,4 +1,4 @@
-import type { BoundaryEdge, BoundaryEdgeVerdict } from "../../../../contracts/types/boundary-policy.js";
+import type { BoundaryEdge, BoundaryEdgeVerdict, BoundaryPolicy } from "../../../../contracts/types/boundary-policy.js";
 import type { DiffDetectorFinding, DiffDetectorStatus } from "../../../../contracts/types/diff-detector-finding.js";
 import { compileBoundaryPolicy } from "../../../../primitives/boundaries/index.js";
 import type { DiffFamilyDetector, DiffFamilyDetectorContext, OverlayEdge } from "./diff-family-detector.js";
@@ -6,6 +6,11 @@ import { detectorStatus, withRenderedSubject } from "./shared.js";
 
 type ForbiddenBoundaryVerdict = Extract<BoundaryEdgeVerdict, { kind: "forbidden" }>;
 type JudgeBoundaryEdge = (edge: BoundaryEdge) => BoundaryEdgeVerdict;
+/** The breach an edge has now and did not have before the change, if any. */
+type IntroducedBreachReader = (
+  now: BoundaryEdge,
+  readBefore: () => BoundaryEdge | undefined,
+) => ForbiddenBoundaryVerdict | undefined;
 
 /**
  * Breaches of `.tea-rags/boundaries.yml` the change introduces (bd
@@ -40,8 +45,9 @@ export const declaredBoundariesDetector: DiffFamilyDetector = {
       };
     }
     const { policy } = boundaries.read;
+    const { generatedFilesCheckFailure } = boundaries;
     const findings = [
-      ...judgeIntroducedBreaches(context, boundaries, compileBoundaryPolicy(policy).judge),
+      ...judgeIntroducedBreaches(context, boundaries, introducedBreachReader(policy)),
       ...boundaries.staleGeneratedFiles.map((relPath) =>
         staleLinterFileFinding(
           relPath,
@@ -49,7 +55,15 @@ export const declaredBoundariesDetector: DiffFamilyDetector = {
         ),
       ),
     ];
-    return { findings, status: detectorStatus("declaredBoundaries", findings.length) };
+    const status = detectorStatus("declaredBoundaries", findings.length);
+    // The forbidden edges stay listed: they were judged, whatever became of the generated files.
+    return {
+      findings,
+      status:
+        generatedFilesCheckFailure === undefined
+          ? status
+          : Object.freeze({ ...status, built: false, reason: generatedFilesCheckFailure }),
+    };
   },
 };
 
@@ -59,19 +73,37 @@ function judgeIntroducedBreaches(
     edgeBeforeChange,
     isNonProduction,
   }: Pick<NonNullable<DiffFamilyDetectorContext["boundaries"]>, "edgeBeforeChange" | "isNonProduction">,
-  judge: JudgeBoundaryEdge,
+  readIntroducedBreach: IntroducedBreachReader,
 ): DiffDetectorFinding[] {
   return overlayEdges.flatMap((edge) => {
     if (isNonProduction(edge.source) || isNonProduction(edge.target)) return [];
     const read = overlay.edgesFrom(edge.source).find(({ targetRelPath }) => targetRelPath === edge.target);
     if (read === undefined || read.withoutImportText) return [];
     // The reader knows every edge's kind, so an absent flag means a runtime reference, not "unknown".
-    const breach = breachOf(judge, { ...edge, typeOnly: read.typeOnly === true });
-    if (breach === undefined) return [];
-    const before = edgeBeforeChange(edge);
-    if (before !== undefined && isSameLayerPair(breachOf(judge, before), breach)) return [];
-    return [forbiddenEdgeFinding(edge, breach)];
+    const breach = readIntroducedBreach({ ...edge, typeOnly: read.typeOnly === true }, () => edgeBeforeChange(edge));
+    return breach === undefined ? [] : [forbiddenEdgeFinding(edge, breach)];
   });
+}
+
+/**
+ * Each rule set is compared with itself, so an edge that already broke one is
+ * still a finding when it newly breaks another. Of several, the one the
+ * whole-repo report names is reported, so that both share the violation's key.
+ */
+function introducedBreachReader(policy: BoundaryPolicy): IntroducedBreachReader {
+  const { judge: judgeAsReport } = compileBoundaryPolicy(policy);
+  const judgesByRuleSet = policy.ruleSets.map((ruleSet) => compileBoundaryPolicy({ ruleSets: [ruleSet] }).judge);
+  return (now, readBefore) => {
+    const reported = breachOf(judgeAsReport, now);
+    if (reported === undefined) return undefined;
+    const before = readBefore();
+    const introduced = judgesByRuleSet.flatMap((judge) => {
+      const breach = breachOf(judge, now);
+      if (breach === undefined) return [];
+      return before !== undefined && isSameLayerPair(breachOf(judge, before), breach) ? [] : [breach];
+    });
+    return introduced.find((breach) => isSameLayerPair(breach, reported)) ?? introduced[0];
+  };
 }
 
 function breachOf(judge: JudgeBoundaryEdge, edge: BoundaryEdge): ForbiddenBoundaryVerdict | undefined {
@@ -95,7 +127,7 @@ function forbiddenEdgeFinding(edge: OverlayEdge, verdict: ForbiddenBoundaryVerdi
     evidence: { kind: "forbiddenEdge", breach, ruleSource, sourceLayer, targetLayer },
     detail:
       `the diff makes ${edge.source} (layer ${sourceLayer}) depend on ${edge.target} (layer ${targetLayer}), ` +
-      `and ${brokenRuleWording(verdict)}`,
+      `and ${brokenRuleWording(verdict)}; ${breachRemedy(verdict)}`,
   });
 }
 
@@ -107,6 +139,26 @@ function brokenRuleWording({ breach, ruleSource, sourceLayer, targetLayer }: For
       return `${ruleSource} isolates that layer: slices of ${sourceLayer} must not depend on each other`;
     case "typeOnlyBreach":
       return `${ruleSource} lets ${sourceLayer} depend on ${targetLayer} only through type-only imports`;
+  }
+}
+
+function breachRemedy({ breach, ruleSource, sourceLayer, targetLayer }: ForbiddenBoundaryVerdict): string {
+  switch (breach) {
+    case "forbidden":
+      return (
+        `import through a layer ${sourceLayer} may depend on, or, if the dependency is intended, add ${targetLayer} ` +
+        `to ${sourceLayer}'s \`mayDependOn\` or this import to \`exceptions\` with a reason, in ${ruleSource}`
+      );
+    case "isolation":
+      return (
+        `move what both slices need into a layer ${sourceLayer} may depend on, or, if the dependency is intended, ` +
+        `add this import to \`exceptions\` with a reason, in ${ruleSource}`
+      );
+    case "typeOnlyBreach":
+      return (
+        `use \`import type\`, or, if the runtime dependency is intended, drop \`typeOnly\` from that ` +
+        `permission or add this import to \`exceptions\` with a reason, in ${ruleSource}`
+      );
   }
 }
 

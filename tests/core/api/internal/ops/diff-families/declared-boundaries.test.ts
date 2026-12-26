@@ -106,7 +106,9 @@ describe("declaredBoundaries diff family", () => {
         },
         detail:
           "the diff makes src/domain/order.ts (layer domain) depend on src/ui/button.ts (layer ui), " +
-          "and .tea-rags/boundaries.yml does not let domain depend on ui",
+          "and .tea-rags/boundaries.yml does not let domain depend on ui; " +
+          "import through a layer domain may depend on, or, if the dependency is intended, " +
+          "add ui to domain's `mayDependOn` or this import to `exceptions` with a reason, in .tea-rags/boundaries.yml",
       },
     ]);
     expect(boundaryStatus(result)).toEqual({ detector: "declaredBoundaries", built: true, findingCount: 1 });
@@ -131,6 +133,45 @@ describe("declaredBoundaries diff family", () => {
 
     expect(finding?.evidence).toMatchObject({ breach: "isolation", sourceLayer: "features", targetLayer: "features" });
     expect(finding?.detail).toContain("slices of features must not depend on each other");
+  });
+
+  it("names the next step of each breach", () => {
+    const detailOf = (from: string, to: string) => boundaryFindings(runWith([edge(from, to)]))[0]?.detail;
+
+    expect(detailOf("src/ui/a.ts", "src/store/b.ts")).toContain("use `import type`");
+    expect(detailOf("src/features/cart/a.ts", "src/features/pay/b.ts")).toContain(
+      "move what both slices need into a layer features may depend on",
+    );
+  });
+
+  it("reports a second rule set a moved file newly breaks, though its edge already broke the first", () => {
+    const [layers] = POLICY.ruleSets;
+    const teams = {
+      source: "team-boundaries.yml",
+      layers: [
+        { name: "legacy", paths: ["src/domain/order.ts"], mayDependOn: [{ layer: "screens" }] },
+        { name: "sales", paths: ["src/domain/sales/**"], mayDependOn: [] },
+        { name: "screens", paths: ["src/ui/**"], mayDependOn: [] },
+      ],
+      exceptions: [],
+    };
+    const [source, target] = ["src/domain/sales/order.ts", "src/ui/button.ts"];
+    const before = { source: "src/domain/order.ts", target, typeOnly: false };
+
+    const result = runWith([edge(source, target)], {
+      read: { state: "declared", policy: { ruleSets: [layers, teams] } },
+      edgeBeforeChange: heldBefore([{ tree: [source, target], before }]),
+    });
+
+    expect(boundaryFindings(result).map(({ evidence }) => evidence)).toEqual([
+      {
+        kind: "forbiddenEdge",
+        breach: "forbidden",
+        ruleSource: "team-boundaries.yml",
+        sourceLayer: "sales",
+        targetLayer: "screens",
+      },
+    ]);
   });
 
   it("stays silent on a forbidden edge the change did not add", () => {

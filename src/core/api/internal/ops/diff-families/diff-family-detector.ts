@@ -235,6 +235,8 @@ export interface DiffDetectorBoundaryReading {
   read: BoundaryPolicyRead;
   /** Generated linter files whose bytes differ from what the declaration renders; empty unless it is declared. */
   staleGeneratedFiles: readonly string[];
+  /** Why the generated files could not be checked; absent when they were, or when another review checks them. */
+  generatedFilesCheckFailure?: string;
   /**
    * The edge as it was before the change: at the paths its two files had then,
    * with the import kind it had then. `undefined` when there was none, or no

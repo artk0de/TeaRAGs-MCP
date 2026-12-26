@@ -22,7 +22,11 @@
 import type { CollectionGraphHandle, GraphDbClientPool } from "../../../adapters/duckdb/pool.js";
 import { withSharedWorkTreeListings } from "../../../adapters/filesystem/dependency-manifests.js";
 import type { GitFileMaintenanceSignals } from "../../../contracts/types/architecture-report.js";
-import type { BoundaryPolicy, BoundaryPolicyLookup } from "../../../contracts/types/boundary-policy.js";
+import type {
+  BoundaryPolicy,
+  BoundaryPolicyLookup,
+  BoundaryPolicyRead,
+} from "../../../contracts/types/boundary-policy.js";
 import type { RelPath } from "../../../contracts/types/codegraph.js";
 import type { PhysicalCollectionName } from "../../../contracts/types/collection-identity.js";
 import type { DocHistory, DocHistoryOpener } from "../../../contracts/types/doc-history.js";
@@ -374,11 +378,13 @@ export class ReviewChangesOps {
     };
     if (req.collection === undefined) {
       const owning = owners.filter((owner) => scope.files.some((relPath) => owner.admits(relPath)));
+      const reviewed = owning.length > 0 ? owning : owners.slice(0, 1);
+      const checksGeneratedFiles = await this.firstOwnerWithGraph(reviewed);
       const parts = Promise.all(
-        (owning.length > 0 ? owning : owners.slice(0, 1)).map(async (owner, index) => ({
+        reviewed.map(async (owner) => ({
           label: owner.label,
           // A generated linter file belongs to the tree, not to a collection: one review lists it.
-          result: await reviewOwner(owner, index === 0),
+          result: await reviewOwner(owner, owner === checksGeneratedFiles),
         })),
       );
       return withWholeChangeSections(
@@ -558,10 +564,19 @@ export class ReviewChangesOps {
           ? {}
           : {
               readDeclaredBoundaries: async () => {
-                const read = readBoundaryPolicy(workTree);
+                const read = readBoundaryPolicyOrFailure(readBoundaryPolicy, workTree);
                 const isChecked = read.state === "declared" && (owned?.checksGeneratedFiles ?? true);
-                const stale = isChecked ? ((await staleGeneratedFiles?.(workTree, read.policy)) ?? []) : [];
-                return { read, staleGeneratedFiles: staleLinterFilesOfChange(stale, scope.touchedFiles) };
+                if (!isChecked) return { read, staleGeneratedFiles: [] };
+                try {
+                  const stale = (await staleGeneratedFiles?.(workTree, read.policy)) ?? [];
+                  return { read, staleGeneratedFiles: staleLinterFilesOfChange(stale, scope.touchedFiles) };
+                } catch (error) {
+                  return {
+                    read,
+                    staleGeneratedFiles: [],
+                    generatedFilesCheckFailure: `checking the generated linter files failed: ${messageOf(error)}`,
+                  };
+                }
               },
             }),
         recipeCollections,
@@ -662,6 +677,16 @@ export class ReviewChangesOps {
       : resolvePhysicalCollection(collectionName, []);
   }
 
+  /** The first of `owners` whose `architecture` section can be built; the others list no finding of it. */
+  private async firstOwnerWithGraph(
+    owners: readonly ReviewCollectionOwner[],
+  ): Promise<ReviewCollectionOwner | undefined> {
+    for (const owner of owners) {
+      if (this.deps.pool.hasDatabase(await this.activePhysicalCollectionOf(owner.collectionName))) return owner;
+    }
+    return undefined;
+  }
+
   /**
    * Whether `owner`'s changed docs are judged against the parent's graph (bd
    * tea-rags-mcp-8q6st B2): a child of type `docs`, whose markdown the
@@ -720,6 +745,19 @@ function filesInOtherCollectionsNotice(
     `${count} changed file(s) belong to other collections (${names}) and were not judged against ${addressed} — ` +
     "see filesInOtherCollections; review them with that collection, or omit collection to review the whole project"
   );
+}
+
+/** The tree's declaration; a read that throws is the family's problem, never the whole review's. */
+function readBoundaryPolicyOrFailure(readBoundaryPolicy: BoundaryPolicyLookup, root: string): BoundaryPolicyRead {
+  try {
+    return readBoundaryPolicy(root);
+  } catch (error) {
+    return { state: "invalid", message: `reading the declared boundaries failed: ${messageOf(error)}` };
+  }
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 /**
