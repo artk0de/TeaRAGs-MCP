@@ -274,7 +274,10 @@ export interface AppContext {
    */
   scanProject: (path: string) => ReturnType<IngestFacade["scanProject"]>;
   /** CLI-only: graph reads of `tea-rags boundaries`, off the App/MCP contract. Absent when codegraph is off. */
-  boundaryGraph?: Pick<GraphFacade, "countBoundaryPermissionUses" | "listProductionLanguages">;
+  boundaryGraph?: Pick<
+    GraphFacade,
+    "countBoundaryPermissionUses" | "listProductionLanguages" | "listLayerOwnedLanguages" | "listChangedCodeFiles"
+  >;
   schemaBuilder: SchemaBuilder;
   healthProbes?: HealthProbes;
   /**

@@ -177,12 +177,8 @@ export function detectDeclaredBoundaryViolations(
   }
 
   const violations = rankViolations([...forbiddenEdges.values()]);
-  // A file's edge with itself is allowed by every rule set that owns it, root included.
-  const isUnassigned = (relPath: RelPath): boolean => judge({ source: relPath, target: relPath }).kind === "unassigned";
-  // The graph holds walked code files only, so every language here is one that could be judged.
-  const ownedLanguages = new Set(
-    graph.files.filter(({ relPath }) => !isUnassigned(relPath)).map(({ language }) => language),
-  );
+  const isUnassigned = unassignedBy(judge);
+  const ownedLanguages = ownedLanguagesOf(graph, isUnassigned);
   return {
     violations,
     summary: {
@@ -202,13 +198,27 @@ export function detectDeclaredBoundaryViolations(
       },
       languages: {
         judged: [...judgedLanguages].sort(compareCodePoints),
-        notJudged: [...ownedLanguages]
-          .filter((language) => !languagesWithEvidence.has(language))
-          .sort(compareCodePoints),
+        notJudged: ownedLanguages.filter((language) => !languagesWithEvidence.has(language)),
       },
       ...(scope ? { scope } : {}),
     },
   };
+}
+
+/** The languages of the graph's files a layer of `policy` owns, sorted; empty when no layer owns a file. */
+export function listLayerOwnedLanguages(graph: FileDependencyGraph, policy: BoundaryPolicy): string[] {
+  return ownedLanguagesOf(graph, unassignedBy(compileBoundaryPolicy(policy).judge));
+}
+
+/** A file's edge with itself is allowed by every rule set that owns it, root included. */
+function unassignedBy(judge: ReturnType<typeof compileBoundaryPolicy>["judge"]): (relPath: RelPath) => boolean {
+  return (relPath) => judge({ source: relPath, target: relPath }).kind === "unassigned";
+}
+
+/** The graph holds walked code files only, so every language here is one that could be judged. */
+function ownedLanguagesOf(graph: FileDependencyGraph, isUnassigned: (relPath: RelPath) => boolean): string[] {
+  const owned = graph.files.filter(({ relPath }) => !isUnassigned(relPath)).map(({ language }) => language);
+  return [...new Set(owned)].sort(compareCodePoints);
 }
 
 function addForbiddenEdge(

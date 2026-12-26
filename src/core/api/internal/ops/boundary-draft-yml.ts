@@ -38,7 +38,9 @@ export function renderBoundaryDraft(
 
   document.commentBefore = commentOf([
     `Draft imported from ${linterId} (${ruleSet.source}) by \`tea-rags boundaries import\`.`,
-    "Review it, then save it as .tea-rags/boundaries.yml.",
+    ruleSet.layers.length === 0
+      ? "No layer could be imported. Add at least one layer, then save it as .tea-rags/boundaries.yml."
+      : "Review it, then save it as .tea-rags/boundaries.yml.",
     "The first layer that matches a file owns it. A dependency that is not listed is a violation.",
     ...(untranslated.length === 0
       ? []

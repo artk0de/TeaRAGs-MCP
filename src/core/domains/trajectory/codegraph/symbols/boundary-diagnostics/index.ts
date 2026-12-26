@@ -1,3 +1,4 @@
+export { listLayerOwnedLanguages } from "./declared-boundaries.js";
 export { countBoundaryPermissionUses, type BoundaryPermissionUse } from "./boundary-permission-uses.js";
 export { CONVENTION_PRIVACY_LANGUAGES, detectConventionPrivacyLeaks } from "./convention-privacy.js";
 export { buildComponentGraph, COMPONENT_CONTAINMENT_REASON } from "./component-graph.js";

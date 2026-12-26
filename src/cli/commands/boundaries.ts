@@ -9,18 +9,26 @@ import type { Argv, CommandModule } from "yargs";
 
 import { assertRegistryEnvValueParses } from "../../bootstrap/config/index.js";
 import type { AppContext } from "../../bootstrap/factory.js";
-import { BoundaryLinterOps, resolveBaseIndexEntry, resolveProjectEnv } from "../../core/api/index.js";
+import {
+  BoundaryLinterOps,
+  describeUnfinishedCodegraph,
+  resolveBaseIndexEntry,
+  resolveBoundaryProjectRoot,
+  resolveProjectEnv,
+  resolveWorkingTree,
+} from "../../core/api/index.js";
 import { prepareCallProjectEnv } from "../call/project-env.js";
-import { flushed, routeConsoleToStderr } from "../call/stdio.js";
-import { formatCliError } from "../cli-error-output.js";
+import { flushed, reserveStdout, routeConsoleToStderr } from "../call/stdio.js";
+import { formatCliError, reportCliError } from "../cli-error-output.js";
 import {
   boundaryCheckExitCode,
   boundaryFailureOf,
   checkDeclaredCode,
-  NOT_INDEXED,
+  notIndexed,
   type BoundaryCheck,
   type BoundaryCodeCheck,
   type BoundaryCodeReader,
+  type TreeGraphWait,
 } from "./boundaries-check.js";
 import {
   formatBoundaryCheck,
@@ -47,18 +55,22 @@ export interface BoundariesCommandDeps {
   openGraph: (root: string) => Promise<BoundaryGraphSession | undefined>;
   out: (text: string) => void;
   errOut: (text: string) => void;
+  /** Default: `BOUNDARY_TREE_GRAPH_WAIT`. */
+  treeGraphWait?: TreeGraphWait;
 }
 
-const productionDeps = (): BoundariesCommandDeps => ({
+const productionDeps = (out: BoundariesCommandDeps["out"]): BoundariesCommandDeps => ({
   linters: new BoundaryLinterOps(),
   openGraph: openBoundaryGraph,
-  out: (text) => process.stdout.write(text),
+  out,
   errOut: (text) => process.stderr.write(text),
 });
 
 async function openBoundaryGraph(root: string): Promise<BoundaryGraphSession | undefined> {
   const registry = createCollectionRegistry();
-  if (resolveBaseIndexEntry(registry, root) === null) return undefined;
+  const entry = resolveBaseIndexEntry(registry, root);
+  // An index that reaches `root` from elsewhere names its files, and reads its declaration, from another directory.
+  if (entry === null || canonicalRoot(resolveWorkingTree(registry, { path: root }).root) !== root) return undefined;
   await prepareCallProjectEnv({ path: root }, resolveBaseIndexEntry, {
     registry,
     resolveEnv: (entry, env) => resolveProjectEnv(entry, env, "rebuild").overlay,
@@ -70,10 +82,24 @@ async function openBoundaryGraph(root: string): Promise<BoundaryGraphSession | u
   return {
     getArchitectureReport: async (request) => app.getArchitectureReport(request),
     listProductionLanguages: async () => boundaryGraph?.listProductionLanguages({ path: root }),
+    readUnfinishedEnrichment: async () => describeUnfinishedCodegraph(await app.getIndexStatus(entry.path)),
+    listLayerOwnedLanguages: async () => boundaryGraph?.listLayerOwnedLanguages({ path: root }),
+    listChangedCodeFiles: async () => (await boundaryGraph?.listChangedCodeFiles({ path: root })) ?? [],
     countPermissionUses: async (ruleSet) => boundaryGraph?.countBoundaryPermissionUses({ path: root }, ruleSet),
     close: async () => cleanup?.(),
   };
 }
+
+/** A result already in hand outlives a failure to close the index. */
+async function closeGraph(graph: BoundaryGraphSession | undefined, deps: BoundariesCommandDeps): Promise<void> {
+  try {
+    await graph?.close();
+  } catch (error) {
+    deps.errOut(`The index did not close cleanly. ${boundaryFailureOf(error).reason}\n`);
+  }
+}
+
+const formatProjectRoot = (root: string): string => `Project root: ${root}\n`;
 
 /** 0 written, 1 refused or failed. */
 export async function runBoundariesImport(
@@ -90,9 +116,10 @@ export async function runBoundariesImport(
       deps.errOut(`The index could not be read, so usage is not counted. ${boundaryFailureOf(error).reason}\n`);
       return undefined;
     } finally {
-      await graph?.close();
+      await closeGraph(graph, deps);
     }
   };
+  deps.out(formatProjectRoot(root));
   try {
     deps.out(formatBoundaryDraft(await deps.linters.importDraft(root, linter, { force, countPermissionUses })));
     return 0;
@@ -104,6 +131,7 @@ export async function runBoundariesImport(
 
 /** 0 done or nothing declared, 1 failed. */
 export async function runBoundariesSync({ root }: { root: string }, deps: BoundariesCommandDeps): Promise<number> {
+  deps.out(formatProjectRoot(root));
   try {
     const synced = await deps.linters.sync(root);
     deps.out(synced === undefined ? formatNothingDeclared(root) : formatBoundarySync(synced));
@@ -134,6 +162,7 @@ export async function runBoundariesCheck(
   if (json) deps.out(`${JSON.stringify({ ...check, exitCode }, null, 2)}\n`);
   else if (!check.declared) deps.out(formatNothingDeclared(root));
   else if (!check.failure) deps.out(formatBoundaryCheck(check));
+  else deps.out(formatProjectRoot(root));
   return exitCode;
 }
 
@@ -141,11 +170,11 @@ async function checkCode(root: string, deps: BoundariesCommandDeps): Promise<Bou
   let graph: BoundaryGraphSession | undefined;
   try {
     graph = await deps.openGraph(root);
-    return graph ? await checkDeclaredCode(root, graph) : NOT_INDEXED;
+    return graph ? await checkDeclaredCode(root, graph, deps.treeGraphWait) : notIndexed(root);
   } catch (error) {
     return { state: "failed", ...boundaryFailureOf(error) };
   } finally {
-    await graph?.close();
+    await closeGraph(graph, deps);
   }
 }
 
@@ -160,26 +189,42 @@ const withTarget = (yargs: Argv): Argv =>
     .option("project", { type: "string", describe: "Registered project alias instead of a path" })
     .conflicts("project", "path");
 
+interface BoundariesExit {
+  /** The exit code when the subcommand could not run at all. */
+  failureCode: number;
+  /** Stdout is one JSON object, a failure to address the project included. */
+  json?: boolean;
+}
+
+/** The project the arguments address, or why they address none. */
+function addressedRoot({ path, project }: BoundariesTargetArgs): { root: string } | { reason: string } {
+  const given = project === undefined ? (path ?? process.cwd()) : createCollectionRegistry().findByName(project)?.path;
+  if (given === undefined) return { reason: `'${project}' is not registered` };
+  const root = resolveBoundaryProjectRoot(given);
+  return root === undefined ? { reason: `'${given}' does not exist` } : { root };
+}
+
 /** Runs one subcommand on the addressed root and exits with its code: an open index would keep the process alive. */
 async function exitWith(
-  { path, project }: BoundariesTargetArgs,
+  target: BoundariesTargetArgs,
   run: (root: string, deps: BoundariesCommandDeps) => Promise<number>,
-  unknownAliasCode: number,
+  { failureCode, json }: BoundariesExit,
 ): Promise<void> {
   const restoreConsole = routeConsoleToStderr();
-  let exitCode: number;
+  const stdout = reserveStdout();
+  let exitCode = failureCode;
   try {
-    const root =
-      project === undefined
-        ? canonicalRoot(path ?? process.cwd())
-        : createCollectionRegistry().findByName(project)?.path;
-    if (root === undefined) {
-      process.stderr.write(`tea-rags boundaries failed: '${project}' is not registered\n`);
-      exitCode = unknownAliasCode;
+    const addressed = addressedRoot(target);
+    if ("root" in addressed) {
+      exitCode = await run(addressed.root, productionDeps(stdout.write));
     } else {
-      exitCode = await run(root, productionDeps());
+      process.stderr.write(`tea-rags boundaries failed: ${addressed.reason}\n`);
+      if (json) stdout.write(`${JSON.stringify({ failure: addressed, exitCode }, null, 2)}\n`);
     }
+  } catch (error) {
+    process.stderr.write(formatCliError(error));
   } finally {
+    stdout.restore();
     restoreConsole();
   }
   await flushed(process.stdout);
@@ -198,7 +243,7 @@ const importCommand: CommandModule<object, BoundariesTargetArgs & { linter?: str
       .option("force", { type: "boolean", default: false, describe: "Overwrite an existing draft" })
       .epilog("boundaries.yml is never touched. Exit codes: 0 written; 1 refused or failed."),
   handler: async ({ linter, force, ...target }) =>
-    exitWith(target, async (root, deps) => runBoundariesImport({ root, linter, force }, deps), 1),
+    exitWith(target, async (root, deps) => runBoundariesImport({ root, linter, force }, deps), { failureCode: 1 }),
 };
 
 const syncCommand: CommandModule<object, BoundariesTargetArgs> = {
@@ -208,7 +253,8 @@ const syncCommand: CommandModule<object, BoundariesTargetArgs> = {
     withTarget(yargs).epilog(
       "The linter's own config is never edited. Exit codes: 0 done or nothing declared; 1 failed.",
     ),
-  handler: async (target) => exitWith(target, async (root, deps) => runBoundariesSync({ root }, deps), 1),
+  handler: async (target) =>
+    exitWith(target, async (root, deps) => runBoundariesSync({ root }, deps), { failureCode: 1 }),
 };
 
 const checkCommand: CommandModule<object, BoundariesTargetArgs & { lintersOnly?: boolean; json?: boolean }> = {
@@ -221,9 +267,21 @@ const checkCommand: CommandModule<object, BoundariesTargetArgs & { lintersOnly?:
       .epilog(
         "Exit codes: 0 all agrees, or nothing is declared; 1 a violation, or a linter that is not in sync; " +
           "2 a part of the check could not run.",
-      ),
+      )
+      // Runs before the CLI's own handler, which would exit 1: that code means a violation here.
+      .fail((message: string | null, error: Error | undefined) => {
+        if (error) {
+          reportCliError(error);
+          return;
+        }
+        process.stderr.write(`${message ?? "Invalid arguments"}\nSee tea-rags boundaries check --help\n`);
+        process.exit(2);
+      }),
   handler: async ({ lintersOnly, json, ...target }) =>
-    exitWith(target, async (root, deps) => runBoundariesCheck({ root, lintersOnly, json }, deps), 2),
+    exitWith(target, async (root, deps) => runBoundariesCheck({ root, lintersOnly, json }, deps), {
+      failureCode: 2,
+      json,
+    }),
 };
 
 export const boundariesCommand: CommandModule = {

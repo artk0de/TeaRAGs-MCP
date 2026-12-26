@@ -56,6 +56,7 @@ import {
 } from "../../../domains/trajectory/codegraph/inherited-member-definer.js";
 import {
   countBoundaryPermissionUses,
+  listLayerOwnedLanguages,
   type BoundaryPermissionUse,
 } from "../../../domains/trajectory/codegraph/symbols/index.js";
 import { resolvePhysicalCollection, splitMethodSymbol } from "../../../primitives/ids/index.js";
@@ -947,6 +948,22 @@ export class GraphFacade {
   async listProductionLanguages(addr: GraphAddressing): Promise<string[] | undefined> {
     const graph = await this.readProductionGraph(addr);
     return graph && [...new Set(graph.files.map(({ language }) => language))].sort();
+  }
+
+  /**
+   * The languages of the files a layer of the addressed tree's declaration owns,
+   * sorted; `undefined` without a codegraph or a valid declaration.
+   */
+  async listLayerOwnedLanguages(addr: GraphAddressing): Promise<string[] | undefined> {
+    const boundaries = this.declaredBoundariesOf(resolveWorkingTree(this.deps.collectionRegistry, addr).root);
+    if (boundaries?.state !== "declared") return undefined;
+    const graph = await this.readProductionGraph(addr);
+    return graph && listLayerOwnedLanguages(graph, boundaries.policy);
+  }
+
+  /** The code files the addressed tree changed against its index, deleted ones included. */
+  async listChangedCodeFiles(addr: GraphAddressing): Promise<readonly string[]> {
+    return (await this.measureWorkingTree(addr)).view?.changedCodePaths ?? [];
   }
 
   private async readProductionGraph(addr: GraphAddressing): Promise<FileDependencyGraph | undefined> {
