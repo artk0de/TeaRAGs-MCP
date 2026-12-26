@@ -27,6 +27,7 @@
 import type { QdrantClient } from "@qdrant/js-client-rest";
 
 import type { CollectionAliasEntry, PhysicalCollectionName } from "../../contracts/types/collection-identity.js";
+import type { CollectionPointReader } from "../../contracts/types/collection-point-reader.js";
 import type { EmbeddingCallOptions } from "../embeddings/base.js";
 import type {
   CollectionInfo,
@@ -112,14 +113,9 @@ export interface QdrantPayloadIndexAdmin {
 }
 
 /** Read side of the point store + the whole scroller: points and unranked traversal. */
-export interface QdrantPointReader {
+export interface QdrantPointReader extends CollectionPointReader {
   countPoints: (collectionName: string, filter?: Record<string, unknown>) => Promise<number>;
-  /** One point, or `null` for absent OR unreadable — only a lost connection throws. */
-  getPoint: (
-    collectionName: string,
-    id: string | number,
-  ) => Promise<{ id: string | number; payload?: Record<string, unknown> } | null>;
-  /** {@link QdrantPointReader.getPoint} where `null` means only "absent": every failed read throws an `InfraError`. */
+  /** {@link CollectionPointReader.getPoint} where `null` means only "absent": every failed read throws an `InfraError`. */
   getPointOrThrow: (
     collectionName: string,
     id: string | number,

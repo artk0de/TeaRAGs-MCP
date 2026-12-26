@@ -18,8 +18,10 @@
  * C3) — registry env replay, `QuarantineStore`, the freshness check and the
  * seed render moved to the api root barrel or to `contracts/` (when pure),
  * so the stable layer holds no runtime edge into a domain, pinned by the
- * same test. RUNTIME classes and assembly functions (ops classes, the
- * path-collection resolver, `SchemaBuilder`, `createApp`, `reviewSectionIds`)
+ * same test. No edge into `adapters/` or `domains/` is allowed here, type-only
+ * included; shared shapes come from `contracts/`. RUNTIME classes and assembly
+ * functions (ops classes, adapter clients and installers, the path-collection
+ * resolver, `SchemaBuilder`, `createApp`, `reviewSectionIds`)
  * are reached through the api root barrel (`core/api/index.js`, the assembly
  * surface); deep `api/internal/` paths stay forbidden.
  */
@@ -224,22 +226,14 @@ export {
 } from "../../primitives/errors/index.js";
 export type { ConfigErrorCode } from "../../primitives/errors/index.js";
 
-// ── Error classes — Qdrant adapter (adapters/qdrant/errors.ts) ────────
-// `tea-rags qdrant recover` renders an optimizer error that survived the
-// recreation (bd tea-rags-mcp-ye5o).
-export { QdrantOptimizerErrorPersistsError } from "../../adapters/qdrant/errors.js";
-// `prime` renders the warm-up placeholder only for a cold Qdrant and shows
-// every other status failure as it is (bd tea-rags-mcp-zqg1i).
-export { isQdrantColdError, QdrantUnavailableError } from "../../adapters/qdrant/errors.js";
-
 // ── Project registry — types (contracts/types/registry.js) ──
 // The registry RUNTIME (the CollectionRegistry class, the env replay/seed/
 // backend-resolution functions) left this barrel for the api root barrel
 // (bd tea-rags-mcp-k7kmu C3): a stable contract surface holds no runtime edge
 // into a domain — the consumers are cli and bootstrap, which import
 // `core/api/index.js` (the assembly surface). What stays here is contract
-// vocabulary only: the types, and the pure alias regex.
-export { PROJECT_NAME_RE } from "../../contracts/types/registry.js";
+// vocabulary only: the types, the pure alias regex and the embedded-backend marker.
+export { EMBEDDED_MARKER, PROJECT_NAME_RE } from "../../contracts/types/registry.js";
 export type {
   AutoUpdateRunRecord,
   CollectionEntry,
@@ -254,15 +248,6 @@ export type {
   // this barrel is a stable surface and no longer reaches into the volatile
   // registry domain for types.
 } from "../../contracts/types/registry.js";
-
-// ── Repo git state helpers (infra) — CLI default-branch autodetect ────
-export { detectDefaultBranch } from "../../adapters/vcs/index.js";
-
-// ── Path canonicalization (adapters/filesystem/path-canonicalization.ts) ─
-// `resolveCollectionName` is deliberately NOT here: a consumer that hashes a
-// path bypasses the registry and addresses a collection a relocated project no
-// longer uses (bd tea-rags-mcp-dxa9w). Consumers take the resolver below.
-export { validatePath } from "../../adapters/filesystem/path-canonicalization.js";
 
 // ── Path → collection, the one owner (api/internal/collection-resolver.ts) ──
 // The resolver is runtime logic, not contract: `bootstrap` and `cli` reach the
@@ -288,44 +273,6 @@ export type {
   WorktreeSeedReport,
   WorktreeSeedSourceRef,
 } from "../../contracts/types/worktree.js";
-
-// ── Adapter-owned types/runtime consumed by cli ────────────────────
-// Interfaces/classes stay in adapters; we re-export so cli reaches them via
-// the public facade rather than importing core/adapters directly.
-export type { EmbeddingProvider } from "../../adapters/embeddings/base.js";
-// GGUF weights from the Ollama registry — `tea-rags llama-server fetch-model`.
-export {
-  downloadVerifiedGguf,
-  parseOllamaModelReference,
-  resolveOllamaRegistryGguf,
-  type OllamaRegistryGgufSource,
-} from "../../adapters/embeddings/ollama-registry/gguf-source.js";
-export { readGgufContextLength } from "../../adapters/embeddings/llama-server/gguf-metadata.js";
-export { DEFAULT_OLLAMA_EMBEDDING_MODEL } from "../../adapters/embeddings/ollama.js";
-// Pinned Hugging Face GGUFs and the language → model table — `fetch-model`, `choose-model`.
-export {
-  catalogEntryFor,
-  downloadEmbeddingModelGguf,
-  EMBEDDING_MODEL_CATALOG,
-  type EmbeddingModelCatalogEntry,
-} from "../../adapters/embeddings/model-catalog.js";
-export { selectEmbeddingModelForLanguages } from "../../adapters/embeddings/model-choice.js";
-// Prebuilt rustc call-site driver + its pinned toolchain — `tea-rags rustc-driver install|status`.
-export {
-  downloadRustcDriverRelease,
-  installRustcDriverToolchain,
-  RUSTC_DRIVER_TOOLCHAIN_PIN,
-  rustcDriverInstallStatus,
-  type RustcDriverInstallStatus,
-} from "../../adapters/rustc-driver/release-download.js";
-export { QdrantManager } from "../../adapters/qdrant/client.js";
-// The one definition of "chunk points only" — every CLI chunk count passes it
-// to countPoints so it agrees with get_index_status (bd tea-rags-mcp-39xca.16).
-export { chunkPointsFilter } from "../../adapters/qdrant/service-points.js";
-export { resolveQdrantUrl, EMBEDDED_MARKER } from "../../adapters/qdrant/embedded/daemon.js";
-// Repo identity — lets the CLI tell that two paths are working trees of ONE
-// repository (a checkout and its linked worktrees), so it can inherit config.
-export { resolveGitCommonDir } from "../../adapters/vcs/index.js";
 
 // ── Language capability ceilings (cli/prime per-index tier lines) ─────
 // Static per-language descriptors, never measured numbers — prime pairs them

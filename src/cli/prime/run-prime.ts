@@ -11,13 +11,7 @@ import {
 import { autoUpdateLogPath, closeAutoUpdateLog, openAutoUpdateLog } from "../../bootstrap/auto-update/updater-log.js";
 import { parseAppConfig } from "../../bootstrap/config/index.js";
 import type { InProcessToolSession } from "../../bootstrap/transport/in-memory.js";
-import {
-  isQdrantColdError,
-  TeaRagsError,
-  type App,
-  type CollectionEntry,
-  type RegistryLookup,
-} from "../../core/api/public/index.js";
+import { TeaRagsError, type App, type CollectionEntry, type RegistryLookup } from "../../core/api/public/index.js";
 import { readClientAutoUpdateSetting } from "../client-update/settings.js";
 import { spawnDetachedClientUpdate } from "../client-update/spawner.js";
 import { clientUpdateStatePath, ClientUpdateStateStore } from "../client-update/state-store.js";
@@ -165,8 +159,12 @@ function buildPrimeAutoUpdateTrigger(
  * pending"; anything else — a locked alias, a broken payload, a bug — is shown
  * with its own message, code and hint, so the digest never hides the real
  * error behind a warm-up story (bd tea-rags-mcp-zqg1i).
+ *
+ * The predicate loads lazily: it lives on the assembly barrel, which this leaf
+ * never imports statically.
  */
-function statusFailure(path: string, reason: unknown): PrimeFailureReason {
+async function statusFailure(path: string, reason: unknown): Promise<PrimeFailureReason> {
+  const { isQdrantColdError } = await import("../../core/api/index.js");
   if (isQdrantColdError(reason)) return { kind: "qdrant-cold", path };
   if (reason instanceof TeaRagsError) {
     return { kind: "status-failed", path, message: reason.message, code: reason.code, hint: reason.hint };
@@ -318,7 +316,7 @@ export async function runPrime(input: {
   try {
     session = await input.openSession();
   } catch (error) {
-    writePrime({ ...statusFailure(path, error), registry: registryEntry });
+    writePrime({ ...(await statusFailure(path, error)), registry: registryEntry });
     return;
   }
 
@@ -343,7 +341,7 @@ export async function runPrime(input: {
       ...(input.agent === true ? { agent: true } : {}),
     });
   } catch (error) {
-    writePrime({ ...statusFailure(path, error), registry: registryEntry });
+    writePrime({ ...(await statusFailure(path, error)), registry: registryEntry });
   } finally {
     // Best-effort teardown, not awaited: the guaranteed reap is process.exit(0)
     // in the prime command handler, which releases the DuckDB file lock and

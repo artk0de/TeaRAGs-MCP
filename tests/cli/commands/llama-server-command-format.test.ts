@@ -6,7 +6,7 @@ import {
   type LlamaServerCommandOptions,
   type LlamaServerCommandSheet,
 } from "../../../src/cli/commands/llama-server-command-format.js";
-import type { OllamaRegistryGgufSource } from "../../../src/core/api/public/index.js";
+import type { OllamaRegistryGgufSource } from "../../../src/core/api/index.js";
 
 const SHA = "0123456789abcdef".repeat(4);
 

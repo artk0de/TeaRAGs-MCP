@@ -26,7 +26,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join, sep } from "node:path";
 
 import { QdrantManager } from "../src/core/adapters/qdrant/client.js";
-import { resolveQdrantUrl } from "../src/core/api/public/index.js";
+import { resolveQdrantUrl } from "../src/core/api/index.js";
 import type { DocEdge } from "./lib/kv08a/doc-edges-core.js";
 import { lookupDocProject, readDocSections, type DocSection } from "./lib/kv08a/doc-sections.js";
 import {

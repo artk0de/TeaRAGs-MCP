@@ -20,7 +20,7 @@ import type {
 } from "../../../contracts/types/architecture-report.js";
 import type { DocReferenceKind } from "../../../contracts/types/codegraph-storage.js";
 import type { DiffDetectorFinding, DiffDetectorStatus } from "../../../contracts/types/diff-detector-finding.js";
-import type { TemporalCohesionReport } from "../../../domains/trajectory/codegraph/temporal/index.js";
+import type { TemporalCohesionReport } from "../../../contracts/types/temporal-cohesion.js";
 import type { UndocumentedEnvVariableRow } from "./doc-drift.js";
 import type { CollectionRef } from "./explore.js";
 import type { NamingReviewResult } from "./naming-lexicon.js";
