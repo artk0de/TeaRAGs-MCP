@@ -29,7 +29,13 @@ const PROJECT_FILE_KEYS = ["version", "layers", "exceptions"];
 const DOMAIN_FILE_KEYS = ["version", "root", "layers", "exceptions"];
 
 /** A `root` names one directory, so none of these may stand in it. */
-const GLOB_CHARACTER = /[*?[\]{}()!|\\]/;
+const GLOB_CHARACTER = /[*?{}!|\\]/;
+
+/**
+ * Legal in a directory name (`app/(auth)`, `app/[id]`), yet a group or a class in
+ * a glob: unescaped there, they select `app/auth` and `app/i` instead.
+ */
+const GLOB_GROUP_CHARACTER = /[()[\]]/g;
 
 /** `source` is the repo-relative path the rule set reports; `path` names the file in errors. */
 export function parseProjectRuleSet(path: string, source: string, document: Record<string, unknown>): BoundaryRuleSet {
@@ -75,16 +81,25 @@ function requireRootDirectory(path: string, raw: unknown): string {
 }
 
 /**
- * The proof is the glob's literal prefix, compared by whole segments. An
- * alternation outside parentheses would match beside that prefix.
+ * The proof is the glob's literal prefix — `root` with its parentheses and
+ * brackets escaped — compared by whole segments. An alternation outside
+ * parentheses would match beside that prefix.
  */
 function requireUnderRoot(path: string, field: string, glob: string, root: string): void {
   const segments = glob.split("/");
-  const rootSegments = root.split("/");
+  const spelledRoot = root.replace(GLOB_GROUP_CHARACTER, "\\$&");
+  const rootSegments = spelledRoot.split("/");
   const prefixed =
     segments.length > rootSegments.length && rootSegments.every((segment, index) => segments[index] === segment);
   if (!prefixed || hasOpenAlternation(glob)) {
-    throw new ProjectConfigError(path, `${field}: "${glob}" is not under root "${root}" — start it with "${root}/"`);
+    const why =
+      spelledRoot === root
+        ? ""
+        : "; ( ) [ ] are glob syntax, so each takes a backslash (YAML: unquoted or single-quoted)";
+    throw new ProjectConfigError(
+      path,
+      `${field}: "${glob}" is not under root "${root}" — start it with '${spelledRoot}/'${why}`,
+    );
   }
 }
 

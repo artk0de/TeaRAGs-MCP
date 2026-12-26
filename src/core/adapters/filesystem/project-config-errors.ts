@@ -29,6 +29,9 @@ function expectedShapeOf(fileName: string, dirName: string): string {
   if (dirName === "boundaries") {
     return "a boundaries/<domain>.yml takes `version: 1`, a `root` directory, a `layers` map and optional `exceptions`, all under that root.";
   }
+  if (fileName === "boundaries") {
+    return "`boundaries` is the directory of per-domain files <domain>.yml.";
+  }
   if (fileName.startsWith("boundaries")) {
     return "boundaries.yml takes `version: 1`, a `layers` map and optional `exceptions`, and has no local override.";
   }

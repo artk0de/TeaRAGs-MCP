@@ -3,9 +3,11 @@
  * `BoundaryPolicy`, and every malformed declaration that must be loud instead
  * of switching a rule off.
  */
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
   PROJECT_CONFIG_DIR_NAME,
@@ -13,6 +15,7 @@ import {
   type ProjectConfigDirFs,
 } from "../../../../src/core/adapters/filesystem/project-config-dir.js";
 import { ProjectConfigError } from "../../../../src/core/adapters/filesystem/project-config-errors.js";
+import { compileBoundaryPolicy } from "../../../../src/core/primitives/boundaries/index.js";
 
 const ROOT = "/virtual/project";
 const DIR = join(ROOT, PROJECT_CONFIG_DIR_NAME);
@@ -414,5 +417,124 @@ describe("ProjectConfigDir#readBoundaries — per-domain files", () => {
     });
 
     expect(captureError(() => dir.readBoundaries()).file).toBe(join(DOMAIN_DIR, "gone.yml"));
+  });
+});
+
+describe("ProjectConfigDir#readBoundaries — a root with parentheses or brackets", () => {
+  /** Single-quoted YAML, so the backslashes of an escaped glob arrive as written. */
+  const twoLayers = (root: string, base: string): string => `
+version: 1
+root: ${root}
+layers:
+  a:
+    paths: ['${base}/a/**']
+    mayDependOn: []
+  b:
+    paths: ['${base}/b/**']
+    mayDependOn: []
+`;
+
+  it.each([
+    ["app/(auth)", String.raw`app/\(auth\)`, "app/auth"],
+    ["app/[id]", String.raw`app/\[id\]`, "app/i"],
+  ])("judges only the files under root %s", (root, escaped, lookalike) => {
+    const policy = withDomainFiles({ "a.yml": twoLayers(root, escaped) }).readBoundaries();
+    if (policy === undefined) throw new Error("expected a declared policy");
+    const domain = compileBoundaryPolicy({ ruleSets: policy.ruleSets.slice(1) });
+    const judge = (directory: string) =>
+      domain.judge({ source: `${directory}/a/one.ts`, target: `${directory}/b/two.ts` });
+
+    expect(policy.ruleSets[1].root).toBe(root);
+    expect(judge(root)).toMatchObject({ kind: "forbidden", sourceLayer: "a", targetLayer: "b" });
+    expect(judge(lookalike).kind).toBe("unassigned");
+  });
+
+  it.each([
+    ["app/(auth)", String.raw`app/\(auth\)/`],
+    ["app/[id]", String.raw`app/\[id\]/`],
+  ])("rejects an unescaped glob under %s and names the escaped spelling", (root, spelling) => {
+    const { message } = captureError(() => withDomainFiles({ "a.yml": twoLayers(root, root) }).readBoundaries());
+
+    expect(message).toContain("is not under root");
+    expect(message).toContain(`'${spelling}'`);
+    expect(message).toContain("backslash");
+  });
+
+  it("rejects an open alternation behind an escaped root", () => {
+    const paths = String.raw`['app/\(auth\)/x|**/*']`;
+    const yaml = domainFile({ root: "root: app/(auth)", paths });
+
+    expect(captureError(() => withDomainFiles({ "a.yml": yaml }).readBoundaries()).message).toContain("under root");
+  });
+
+  it.each(["app/*", "app/?", "app/{a}", "app/a|b", "app/!a", String.raw`app\a`])(
+    "still rejects the root %s",
+    (root) => {
+      const yaml = domainFile({ root: `root: '${root}'` });
+
+      expect(captureError(() => withDomainFiles({ "a.yml": yaml }).readBoundaries()).message).toContain("root:");
+    },
+  );
+});
+
+describe("ProjectConfigDir#readBoundaries — boundaries/ on the real filesystem", () => {
+  let root: string;
+  let domainDir: string;
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), "boundaries-dir-"));
+    mkdirSync(join(root, PROJECT_CONFIG_DIR_NAME));
+    writeFileSync(join(root, PROJECT_CONFIG_DIR_NAME, "boundaries.yml"), SPEC_SAMPLE);
+    domainDir = join(root, PROJECT_CONFIG_DIR_NAME, "boundaries");
+  });
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  const readDeclared = () => new ProjectConfigDir(root).readBoundaries();
+
+  it("reads the project file alone when the directory is absent", () => {
+    expect(readDeclared()?.ruleSets).toHaveLength(1);
+  });
+
+  it("answers undefined when .tea-rags is a regular file", () => {
+    rmSync(join(root, PROJECT_CONFIG_DIR_NAME), { recursive: true });
+    writeFileSync(join(root, PROJECT_CONFIG_DIR_NAME), "");
+
+    expect(readDeclared()).toBeUndefined();
+  });
+
+  it("follows a symlink that leads to a directory", () => {
+    mkdirSync(join(root, "shared"));
+    writeFileSync(join(root, "shared", "a.yml"), domainFile());
+    symlinkSync(join(root, "shared"), domainDir);
+
+    expect(readDeclared()?.ruleSets).toHaveLength(2);
+  });
+
+  it("throws on a nested directory, naming it", () => {
+    mkdirSync(join(domainDir, "nested"), { recursive: true });
+
+    expect(captureError(readDeclared).file).toBe(join(domainDir, "nested"));
+  });
+
+  it.each([
+    ["dangling", () => join(root, "gone")],
+    ["looping", () => domainDir],
+  ])("throws on a %s symlink, naming it", (_case, target) => {
+    symlinkSync(target(), domainDir);
+    const error = captureError(readDeclared);
+
+    expect(error.file).toBe(domainDir);
+    expect(error.message).toContain("symlink");
+  });
+
+  it("throws on a regular file, asking for a directory", () => {
+    writeFileSync(domainDir, "");
+    const error = captureError(readDeclared);
+
+    expect(error.file).toBe(domainDir);
+    expect(error.message).toContain("a directory is expected");
+    expect(error.hint).toContain("<domain>.yml");
   });
 });

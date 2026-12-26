@@ -7,7 +7,7 @@
  * spelling — and never a secret.
  */
 
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, statSync, type Stats } from "node:fs";
 import { join } from "node:path";
 
 import { parse } from "yaml";
@@ -50,7 +50,8 @@ export type ProjectConfigFileName = "config" | "collections" | "boundaries";
 export interface ProjectConfigDirFs {
   readFile: (path: string) => string | null;
   /**
-   * The entries of a directory; `null` = the directory is absent. Only
+   * The entries of a directory; `null` = the directory is absent, and anything
+   * else standing at the path throws `ProjectConfigError`. Only
    * {@link ProjectConfigDir#readBoundaries} lists one: a seam without it reads
    * no per-domain boundary files.
    */
@@ -64,14 +65,41 @@ export interface ProjectConfigDirEntry {
 
 const nodeFs: ProjectConfigDirFs = {
   readFile: (path) => (existsSync(path) ? readFileSync(path, "utf-8") : null),
-  listDir: (path) =>
-    existsSync(path)
-      ? readdirSync(path).map((name) => ({
-          name,
-          isDirectory: statSync(join(path, name), { throwIfNoEntry: false })?.isDirectory() === true,
-        }))
-      : null,
+  listDir: (path) => {
+    const stats = statFollowingLinks(path);
+    if (stats === undefined) {
+      if (!isSymbolicLink(path)) return null;
+      throw new ProjectConfigError(path, "is a symlink that leads nowhere or loops — fix or remove it");
+    }
+    if (!stats.isDirectory()) throw new ProjectConfigError(path, "a directory is expected, not a file");
+    return readdirSync(path).map((name) => ({
+      name,
+      isDirectory: statSync(join(path, name), { throwIfNoEntry: false })?.isDirectory() === true,
+    }));
+  },
 };
+
+/** `undefined` = no target is reached: nothing there, or a symlink that dangles or loops. */
+function statFollowingLinks(path: string): Stats | undefined {
+  try {
+    return statSync(path, { throwIfNoEntry: false });
+  } catch (error) {
+    if (errorCodeOf(error) === "ELOOP") return undefined;
+    throw error;
+  }
+}
+
+function isSymbolicLink(path: string): boolean {
+  try {
+    return lstatSync(path).isSymbolicLink();
+  } catch (error) {
+    // ENOTDIR: a parent is a file, so nothing is at `path`.
+    if (["ENOENT", "ENOTDIR"].includes(errorCodeOf(error))) return false;
+    throw error;
+  }
+}
+
+const errorCodeOf = (error: unknown): string => (error as NodeJS.ErrnoException).code ?? "";
 
 /** spelling → canonical, derived from the one contract table. */
 const CANONICAL_BY_SPELLING: ReadonlyMap<string, string> = new Map(
