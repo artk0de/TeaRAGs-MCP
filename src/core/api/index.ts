@@ -104,6 +104,9 @@ export { ProjectCollectionsStatusOps } from "./internal/ops/project-collections-
 export { ProjectRegistryOps } from "./internal/ops/project-registry-ops.js";
 export { ProjectConfigOps } from "./internal/ops/project-config-ops.js";
 export type { ProjectConfigInitDeps, ProjectConfigInitResult } from "./internal/ops/project-config-ops.js";
+// `tea-rags boundaries` (bd tea-rags-mcp-r8hme.55.9): the linter adapters load on first use.
+export { BoundaryLinterOps } from "./internal/ops/boundary-linter-ops.js";
+export type { BoundaryDraft, BoundaryLinterCheck, BoundaryLinterSync } from "./internal/ops/boundary-linter-ops.js";
 export {
   SUGGEST_MIN_AGENT_FILES,
   SUGGEST_MIN_DOC_FILES,

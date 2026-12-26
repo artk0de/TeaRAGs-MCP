@@ -36,7 +36,10 @@ export type InputErrorCode =
   | "INPUT_UNKNOWN_RESTRUCTURE_EDGE"
   | "INPUT_UNKNOWN_RERANK_SIGNAL"
   | "INPUT_CONTAINS_LITERAL_TOO_SHORT"
-  | "INPUT_CONTAINS_UNAVAILABLE";
+  | "INPUT_CONTAINS_UNAVAILABLE"
+  | "INPUT_BOUNDARY_DRAFT_EXISTS"
+  | "INPUT_BOUNDARY_LINTER_UNAVAILABLE"
+  | "INPUT_BOUNDARY_FILE_OUTSIDE_ROOT";
 
 /**
  * Abstract base for all input validation errors (httpStatus 400).
@@ -513,4 +516,33 @@ function describeViolation(v: DocumentMetadataViolation): string {
   const field = v.field === "" ? "metadata" : `metadata.${v.field}`;
   const got = v.received === undefined ? "" : ` (got ${JSON.stringify(v.received)})`;
   return `${where} ${field}: ${v.expected}${got}`;
+}
+
+/** `boundaries import` found an earlier draft, which may hold the user's edits. */
+export class BoundaryDraftExistsError extends InputValidationError {
+  constructor(draftRelPath: string) {
+    super({
+      code: "INPUT_BOUNDARY_DRAFT_EXISTS",
+      message: `${draftRelPath} already exists`,
+      hint: "Pass --force to replace it, or move it away first",
+    });
+  }
+}
+
+/** `boundaries import` has no linter to read, or cannot tell which one is meant. */
+export class BoundaryLinterUnavailableError extends InputValidationError {
+  constructor(message: string, hint: string) {
+    super({ code: "INPUT_BOUNDARY_LINTER_UNAVAILABLE", message, hint });
+  }
+}
+
+/** A boundary file would land outside the project, by its path or through a symbolic link. */
+export class BoundaryFileOutsideRootError extends InputValidationError {
+  constructor(relPath: string, root: string) {
+    super({
+      code: "INPUT_BOUNDARY_FILE_OUTSIDE_ROOT",
+      message: `"${relPath}" lies outside the project ${root}, so nothing was written`,
+      hint: "Replace the symbolic link on that path with a directory or file inside the project",
+    });
+  }
 }
