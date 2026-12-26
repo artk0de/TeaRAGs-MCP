@@ -3,7 +3,56 @@
 - **Bead:** `tea-rags-mcp-in1yu` (related: `tea-rags-mcp-hyp8y`,
   `tea-rags-mcp-89k7k.42.4`)
 - **Date:** 2026-12-23
-- **Status:** draft, awaiting review of this file
+- **Status:** approved 2026-12-27, amended the same day
+
+## Amendment, 2026-12-27
+
+This section overrides the text below where they differ.
+
+**`find_recipe` is not wired. Its gate failed.** Measured on the 175 distinct
+intents agents had really sent in this project, with the production scoring and
+the collection's own model (vectors match the stored ones, median cosine
+0.9999):
+
+| Measure                           | Without expansion | With expansion |
+| --------------------------------- | ----------------- | -------------- |
+| intents holding a declared phrase | 37 (21%)          | 37             |
+| `confident` answers               | 8                 | 0              |
+| first recipe changed, of the 37   | —                 | 7              |
+
+- Phrases shared by many `when` lines pull unrelated recipes together, so the
+  thresholds rise and nothing reaches `confident`.
+- Changed first places got worse where the right recipe is plain:
+  `return-distinct-results` gave way to `count-chunks`.
+- The jargon the feature was meant for did not occur. Hits were `chunk`,
+  `recipe` and `codegraph`; no intent held a compound term such as "derived
+  signal".
+- Every intent named a file, and since 2026-12-24 such a lookup lists the rules
+  of the area whatever their score.
+
+The labelled run over four models is therefore not made. The sections
+"`find_recipe`", "Calibration" and "Recipes" (gate) stay as a record of what was
+tried. `RecipeOps` and `RecipeStatsBuilder` do not change.
+
+**Role words belong in the table.** A role such as resolver, mapper, provider or
+store qualifies when the project uses it for one particular job. Its `means`
+says what tells it from its neighbours, taken from the code that carries the
+word. This replaces the rule that a word known to every model does not qualify.
+Library concepts the project gives no meaning of its own stay out.
+
+**Terms are not indexed.** They are read from the file on each request. Phrases
+match without vectors, and the vectors of `means` are held in memory. A system
+collection would add an index run, a model and staleness to a list of some sixty
+lines, and an edit would stop applying at once.
+
+**Review of names.** The `naming` section of `review_changes` reports the
+declared term for a type name that holds an `avoid` phrase. It reads the
+`terms.yml` of the tree under review. Diff mode has its own test.
+
+**Setup.** The `install` skill of `tea-rags-setup` drafts `terms.yml` after the
+first index run when the project has none: domain words from the project's own
+docs, role words from its type names. It never overwrites an existing file, runs
+`tea-rags terms validate` and tells the owner to review the draft.
 
 ## Problem
 
