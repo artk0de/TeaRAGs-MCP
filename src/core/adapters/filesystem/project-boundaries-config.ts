@@ -209,24 +209,35 @@ function requireSelectingGlob(path: string, field: string, glob: string, instead
   if (NEGATED_GLOB.test(glob)) reject(`is negated and would select every other file — ${instead}`);
   if (glob.endsWith("/")) reject(`matches no file — use "${glob.replace(/\/+$/, "")}/**"`);
   const bare = findBareGroupCharacters(glob);
-  if (bare.length > 0) {
-    const escaped = Array.from(glob, (character, at) => (bare.includes(at) ? `\\${character}` : character)).join("");
-    const braces = bare.some((at) => glob[at] === "[") ? "; alternatives are written with braces, {a,b}" : "";
+  if (bare.size > 0) {
+    const escaped = Array.from(glob, (character, at) => (bare.has(at) ? `\\${character}` : character)).join("");
+    const meant = new Set([...bare].map((at) => glob[at]));
+    const braces = meant.has("[") || meant.has("|") ? "; alternatives are written with braces, {a,b}" : "";
+    const extglob = meant.has("|") ? ", or as @(a|b)" : "";
     reject(
-      `has unescaped ( ) or [ ], which are glob syntax, not part of a name — to name them, write '${escaped}' ` +
-        `with each backslash (YAML: unquoted or single-quoted)${braces}`,
+      `has unescaped ( ) or [ ], which are glob syntax, not part of a name — to name them, write ` +
+        `'${escaped.replaceAll("'", "''")}' with each backslash (YAML: unquoted or single-quoted)${braces}${extglob}`,
     );
   }
 }
 
 /**
- * Indexes of the unescaped `[ ]` pairs and of the unescaped `( )` pairs that are
- * not extglobs. A character without its partner forms neither a group nor a class.
+ * Indexes of the characters to escape for a name: unescaped `[ ]` pairs, unescaped
+ * `( )` pairs that are not extglobs, a lone `(` or `)` (the glob then selects
+ * nothing), and each `|` such a group would leave open as an alternation.
  */
-function findBareGroupCharacters(glob: string): number[] {
-  const found: number[] = [];
+function findBareGroupCharacters(glob: string): Set<number> {
+  const found = new Set<number>();
   const openBrackets: number[] = [];
-  const openParentheses: { at: number; isExtglob: boolean }[] = [];
+  const openParentheses: { at: number; isExtglob: boolean; pipes: number[] }[] = [];
+  const pipes: number[] = [];
+  const escape = (positions: readonly number[]): void => {
+    for (const position of positions) found.add(position);
+  };
+  /** A lone `!(` needs its `!` escaped too: `!\\(` at the start negates the glob. */
+  const escapeLoneOpening = (open: { at: number; pipes: number[] }): void => {
+    escape([open.at, ...open.pipes, ...(glob[open.at - 1] === "!" ? [open.at - 1] : [])]);
+  };
   let prefix = "";
   for (let at = 0; at < glob.length; at += 1) {
     const character = glob[at];
@@ -238,14 +249,20 @@ function findBareGroupCharacters(glob: string): number[] {
     if (character === "[") openBrackets.push(at);
     else if (character === "]") {
       const open = openBrackets.pop();
-      if (open !== undefined) found.push(open, at);
-    } else if (character === "(") openParentheses.push({ at, isExtglob: EXTGLOB_PREFIX.test(prefix) });
-    else if (character === ")") {
+      if (open !== undefined) escape([open, at, ...pipes.filter((pipe) => pipe > open)]);
+    } else if (character === "(") {
+      openParentheses.push({ at, isExtglob: EXTGLOB_PREFIX.test(prefix), pipes: [] });
+    } else if (character === ")") {
       const open = openParentheses.pop();
-      if (open !== undefined && !open.isExtglob) found.push(open.at, at);
+      if (open === undefined) found.add(at);
+      else if (!open.isExtglob) escape([open.at, at, ...open.pipes]);
+    } else if (character === "|") {
+      pipes.push(at);
+      openParentheses.at(-1)?.pipes.push(at);
     }
     prefix = character;
   }
+  openParentheses.forEach(escapeLoneOpening);
   return found;
 }
 

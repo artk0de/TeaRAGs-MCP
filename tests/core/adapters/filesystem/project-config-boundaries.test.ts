@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { parse as parseYaml } from "yaml";
 
 import { draftLayers } from "../../../../src/core/adapters/boundary-linters/eslint/layer-draft.js";
 import { parseProjectRuleSet } from "../../../../src/core/adapters/filesystem/project-boundaries-config.js";
@@ -17,7 +18,7 @@ import {
   type ProjectConfigDirFs,
 } from "../../../../src/core/adapters/filesystem/project-config-dir.js";
 import { ProjectConfigError } from "../../../../src/core/adapters/filesystem/project-config-errors.js";
-import { compileBoundaryPolicy } from "../../../../src/core/primitives/boundaries/index.js";
+import { boundaryGlobPattern, compileBoundaryPolicy } from "../../../../src/core/primitives/boundaries/index.js";
 
 const ROOT = "/virtual/project";
 const DIR = join(ROOT, PROJECT_CONFIG_DIR_NAME);
@@ -266,34 +267,39 @@ describe("ProjectConfigDir#readBoundaries — unescaped parentheses and brackets
   };
 
   it.each([
-    ["app/(auth)/**", String.raw`app/\(auth\)/**`],
-    ["(a|b)/**", String.raw`\(a|b\)/**`],
-    ["app/@(a|(b))/**", String.raw`app/@(a|\(b\))/**`],
-    ["app/{(a),b}/**", String.raw`app/{\(a\),b}/**`],
-    [String.raw`app/\@(a)/**`, String.raw`app/\@\(a\)/**`],
-    ["app/((a))/**", String.raw`app/\(\(a\)\)/**`],
-  ])("rejects the group in %s and shows the escaped form", (glob, escaped) => {
-    const { message } = captureError(() => read(inPaths(glob)));
+    ["app/(auth)/**", String.raw`app/\(auth\)/**`, "app/(auth)/p", "app/auth/p", "none"],
+    ["(a|b)/**", String.raw`\(a\|b\)/**`, "(a|b)/p", "b)/p", "alternatives"],
+    ["a/(b|c)/**", String.raw`a/\(b\|c\)/**`, "a/(b|c)/p", "c)/p", "alternatives"],
+    ["app/(a|@(b|c))/**", String.raw`app/\(a\|@(b|c)\)/**`, "app/(a|b)/p", "app/a/p", "alternatives"],
+    ["app/@(a|(b))/**", String.raw`app/@(a|\(b\))/**`, "app/(b)/p", "app/b/p", "none"],
+    ["app/{(a),b}/**", String.raw`app/{\(a\),b}/**`, "app/(a)/p", "app/a/p", "none"],
+    [String.raw`app/\@(a)/**`, String.raw`app/\@\(a\)/**`, "app/@(a)/p", "app/@a/p", "none"],
+    ["app/((a))/**", String.raw`app/\(\(a\)\)/**`, "app/((a))/p", "app/a/p", "none"],
+    ["app/(it's)/**", String.raw`app/\(it's\)/**`, "app/(it's)/p", "app/it's/p", "none"],
+    ["app/[id]/**", String.raw`app/\[id\]/**`, "app/[id]/p", "app/i/p", "braces"],
+    ["app/[a|b]/**", String.raw`app/\[a\|b\]/**`, "app/[a|b]/p", "app/a/p", "alternatives"],
+    ["app/[[...slug]]/**", String.raw`app/\[\[...slug\]\]/**`, "app/[[...slug]]/p", "app/s]/p", "braces"],
+    ["app/v[0-9]/**", String.raw`app/v\[0-9\]/**`, "app/v[0-9]/p", "app/v1/p", "braces"],
+    ["app/{[ab],c}/**", String.raw`app/{\[ab\],c}/**`, "app/[ab]/p", "app/a/p", "braces"],
+    ["app/@([ab]|c)/**", String.raw`app/@(\[ab\]|c)/**`, "app/[ab]/p", "app/a/p", "braces"],
+    ["app/(auth)/[id]/**", String.raw`app/\(auth\)/\[id\]/**`, "app/(auth)/[id]/p", "app/auth/i/p", "braces"],
+    ["app/(open/**", String.raw`app/\(open/**`, "app/(open/p", "app/open/p", "none"],
+    ["app/open)/**", String.raw`app/open\)/**`, "app/open)/p", "app/open/p", "none"],
+    ["a/(b|c/**", String.raw`a/\(b\|c/**`, "a/(b|c/p", "c/p", "alternatives"],
+    ["!(open/**", String.raw`\!\(open/**`, "!(open/p", "open/p", "none"],
+  ])("rejects %s and suggests a glob that selects the name", (glob, suggestion, literal, lookalike, hint) => {
+    const { message } = captureError(() => read(inPaths(glob.replaceAll("'", "''"))));
+    const quoted = /write ('(?:[^']|'')*')/.exec(message)?.[1] ?? "";
+    const suggested = parseYaml(quoted) as string;
 
     expect(message).toContain(`layers.a.paths: "${glob}"`);
-    expect(message).toContain(`'${escaped}'`);
-    expect(message).not.toContain("{a,b}");
-  });
-
-  it.each([
-    ["app/[id]/**", String.raw`app/\[id\]/**`],
-    ["app/[[...slug]]/**", String.raw`app/\[\[...slug\]\]/**`],
-    ["app/v[0-9]/**", String.raw`app/v\[0-9\]/**`],
-    ["app/{[ab],c}/**", String.raw`app/{\[ab\],c}/**`],
-    ["app/@([ab]|c)/**", String.raw`app/@(\[ab\]|c)/**`],
-    ["app/(auth)/[id]/**", String.raw`app/\(auth\)/\[id\]/**`],
-  ])("rejects the brackets in %s, shows the escaped form and offers braces", (glob, escaped) => {
-    const { message } = captureError(() => read(inPaths(glob)));
-
-    expect(message).toContain(`layers.a.paths: "${glob}"`);
-    expect(message).toContain("{a,b}");
-    expect(read(inPaths(escaped))?.ruleSets[0].layers[0].paths).toContain(escaped);
-    expect(message).toContain(`'${escaped}'`);
+    expect(suggested).toBe(suggestion);
+    expect(message.includes("{a,b}")).toBe(hint !== "none");
+    expect(message.includes("@(a|b)")).toBe(hint === "alternatives");
+    expect(read(inPaths(suggested.replaceAll("'", "''")))?.ruleSets[0].layers[0].paths).toContain(suggestion);
+    const pattern = new RegExp(boundaryGlobPattern(suggested));
+    expect(pattern.test(literal)).toBe(true);
+    expect(pattern.test(lookalike)).toBe(false);
   });
 
   it.each([
