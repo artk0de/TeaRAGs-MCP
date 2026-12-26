@@ -152,7 +152,8 @@ describe("detectDeclaredBoundaryViolations", () => {
       expect(violations).toEqual([]);
       expect(summary.judgedEdgeCount).toBe(1);
       expect(summary.notJudged).toEqual({ withoutImportText: { "lang-x": 2 }, modelOrigin: 0 });
-      expect(summary.languages).toEqual({ judged: ["typescript"], notJudged: ["lang-x"] });
+      // lang-y files are owned and import nothing: none of their own edges was judged.
+      expect(summary.languages).toEqual({ judged: ["typescript"], notJudged: ["lang-x", "lang-y"] });
     });
 
     it("counts a model edge apart and never judges it", () => {
@@ -184,7 +185,8 @@ describe("detectDeclaredBoundaryViolations", () => {
         policyOf([layer("ui")]),
       );
 
-      expect(summary.languages).toEqual({ judged: ["lang-x"], notJudged: [] });
+      // "typescript" here is the owned targets, which import nothing; the layerless lang-z is absent.
+      expect(summary.languages).toEqual({ judged: ["lang-x"], notJudged: ["typescript"] });
     });
 
     it("counts an edge whose source was never walked without naming a language for it", () => {
@@ -195,6 +197,36 @@ describe("detectDeclaredBoundaryViolations", () => {
 
       expect(summary.notJudged.withoutImportText).toEqual({ unknown: 1 });
       expect(summary.languages).toEqual({ judged: [], notJudged: [] });
+    });
+
+    it("lists a language whose files a layer owns though no edge leaves them", () => {
+      const graph = graphOf([]);
+      graph.files.push({ relPath: "ui/run.x", language: "lang-x", symbolCount: 1 });
+
+      const { summary } = detectDeclaredBoundaryViolations(graph, policyOf([layer("ui")]));
+
+      expect(summary.languages).toEqual({ judged: [], notJudged: ["lang-x"] });
+    });
+
+    it("leaves out a language none of whose files a layer owns, with edges or without", () => {
+      const graph = graphOf([imports("loose/a.z", "loose/b.z", { importText: undefined })], {
+        "loose/a.z": "lang-z",
+        "loose/b.z": "lang-z",
+      });
+      graph.files.push({ relPath: "loose/run.x", language: "lang-x", symbolCount: 1 });
+
+      const { summary } = detectDeclaredBoundaryViolations(graph, policyOf([layer("ui")]));
+
+      expect(summary.languages).toEqual({ judged: [], notJudged: [] });
+    });
+
+    it("names the edgeless language of a mixed project beside the judged one", () => {
+      const graph = graphOf([imports("ui/a.ts", "db/b.ts")]);
+      graph.files.push({ relPath: "db/seed.x", language: "lang-x", symbolCount: 1 });
+
+      const { summary } = detectDeclaredBoundaryViolations(graph, policyOf([layer("ui", "db"), layer("db")]));
+
+      expect(summary.languages).toEqual({ judged: ["typescript"], notJudged: ["lang-x"] });
     });
 
     it("does not let such an edge use an exception or a permission", () => {
