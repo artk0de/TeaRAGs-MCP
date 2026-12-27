@@ -42,11 +42,11 @@ export interface DiffScopeRequest {
   files?: readonly string[];
   /**
    * The ingest admission rule for a `workTree`-relative path (`FileScanner#accepts`,
-   * bd tea-rags-mcp-9f0yn.10). With no `files` listed, an untracked path it
-   * rejects is not part of the change: a build copy or other artefact left in
-   * the tree is outside the indexed source set, and `.gitignore` alone does not
-   * name every such directory. Tracked changes and listed files are never
-   * filtered. Absent → every untracked path is reviewed.
+   * bd tea-rags-mcp-9f0yn.10). An untracked path it rejects is not part of the
+   * change: a build copy or other artefact left in the tree is outside the
+   * indexed source set, and `.gitignore` alone does not name every such
+   * directory. Tracked changes and listed files are never filtered. Absent →
+   * every untracked path is reviewed.
    */
   admitsUntracked?: (relPath: string) => boolean;
 }
@@ -141,7 +141,7 @@ export async function readDiffScope(workTree: string | undefined, req: DiffScope
   const mergeBase = await resolveReviewMergeBase(toplevel, base, headCommit);
   const changes = await gitRead(base, async () => readWorkingTreeChanges(toplevel, mergeBase));
   const listed = req.files ? unique(req.files) : undefined;
-  const outsideSourceSet = listed ? new Set<string>() : untrackedOutsideSourceSet(changes.untracked, prefix, req);
+  const outsideSourceSet = untrackedOutsideSourceSet(changes.untracked, prefix, req);
   const changed = rebaseGitPathsOntoRoot(changes.changed, prefix).filter((relPath) => !outsideSourceSet.has(relPath));
   const deleted = rebaseGitPathsOntoRoot(changes.deleted, prefix);
   const files = listed ?? changed;
@@ -184,7 +184,7 @@ export async function readDiffScope(workTree: string | undefined, req: DiffScope
     mergeBase,
     notices: [
       ...(!listed && changed.length === 0 ? [emptyDiffNotice(workTree, base, mergeBase)] : []),
-      ...(outsideSourceSet.size > 0 ? [outsideSourceSetNotice(outsideSourceSet)] : []),
+      ...(!listed && outsideSourceSet.size > 0 ? [outsideSourceSetNotice(outsideSourceSet)] : []),
     ],
     changedFiles: listed ? listed.filter((relPath) => changedSet.has(relPath)).length : changed.length,
     wholeFiles: whole.size,
@@ -320,7 +320,7 @@ function realpathOrSelf(path: string): string {
   }
 }
 
-/** The change's untracked `workTree`-relative paths the ingest admission rule rejects (bd tea-rags-mcp-9f0yn.10). */
+/** The change's unlisted untracked `workTree`-relative paths the ingest admission rule rejects (bd tea-rags-mcp-9f0yn.10). */
 function untrackedOutsideSourceSet(
   untracked: readonly string[],
   prefix: string,
@@ -328,7 +328,10 @@ function untrackedOutsideSourceSet(
 ): ReadonlySet<string> {
   const { admitsUntracked } = req;
   if (admitsUntracked === undefined) return new Set();
-  return new Set(rebaseGitPathsOntoRoot(untracked, prefix).filter((relPath) => !admitsUntracked(relPath)));
+  const listed = new Set(req.files);
+  return new Set(
+    rebaseGitPathsOntoRoot(untracked, prefix).filter((relPath) => !listed.has(relPath) && !admitsUntracked(relPath)),
+  );
 }
 
 /** How many untracked paths the review left out, with the first top-level directories — one line, never the list. */

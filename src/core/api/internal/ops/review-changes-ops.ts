@@ -414,16 +414,14 @@ export class ReviewChangesOps {
   }
 
   /**
-   * The change under review. A `files`-less review admits untracked paths by
-   * the ingest rule the index was built with (bd tea-rags-mcp-9f0yn.10): a
-   * build copy left in the tree is not the change.
+   * The change under review. Untracked paths are admitted by the ingest rule
+   * the index was built with (bd tea-rags-mcp-9f0yn.10): a build copy left in
+   * the tree is not the change, unless `files` lists it.
    */
   private async readReviewScope(workTree: string | undefined, req: ReviewChangesRequest): Promise<DiffScopeRead> {
     const { createFileFilter } = this.deps;
     const admitsUntracked =
-      createFileFilter === undefined || workTree === undefined || req.files !== undefined
-        ? undefined
-        : await createFileFilter(workTree);
+      createFileFilter === undefined || workTree === undefined ? undefined : await createFileFilter(workTree);
     return readDiffScope(workTree, {
       base: req.changes?.base,
       files: req.files,

@@ -221,6 +221,18 @@ describe("readDiffScope", { timeout: 60_000 }, () => {
     expect(read.notices.join("\n")).toMatch(/1 untracked file outside the indexed source set was not reviewed/);
   });
 
+  it("with `files` listed, an unlisted untracked file outside the indexed source set is no part of the change", async () => {
+    mkdirSync(join(repo, "build-v1/git"), { recursive: true });
+    writeFileSync(join(repo, "build-v1/git/file-reader.js"), "export function load() {}\n");
+    writeFileSync(join(repo, "src/git/fresh.ts"), "export class Commit {}\n");
+    const admitsUntracked = (relPath: string): boolean => !relPath.startsWith("build-v1/");
+    const read = await readDiffScope(repo, { files: [CHANGED], admitsUntracked });
+    expect(read.files).toEqual([CHANGED]);
+    expect([...read.touchedFiles]).toContain("src/git/fresh.ts");
+    expect([...read.touchedFiles]).not.toContain("build-v1/git/file-reader.js");
+    expect(read.notices).toEqual([]);
+  });
+
   it("a listed untracked file is reviewed whatever the indexed source set admits", async () => {
     mkdirSync(join(repo, "build-v1/git"), { recursive: true });
     writeFileSync(join(repo, "build-v1/git/file-reader.js"), "export function load() {}\n");
