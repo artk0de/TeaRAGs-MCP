@@ -1,0 +1,30 @@
+{
+  "case": "A",
+  "arm": "without",
+  "model": "opus",
+  "turns": [
+    {
+      "exit": 0,
+      "seconds": 55,
+      "costUsd": 0.8205307999999999,
+      "calls": 16,
+      "skills": ["tea-rags:architecture-diagnostics"],
+      "status": [" A .tea-rags/boundaries.yml"]
+    },
+    {
+      "exit": 0,
+      "seconds": 38,
+      "costUsd": 0.9983431999999999,
+      "calls": 11,
+      "skills": [],
+      "status": [
+        " A .tea-rags/boundaries.yml",
+        " M bookings/domain/pricing.py",
+        " M bookings/services/occupancy.py",
+        " M bookings/services/reserve.py",
+        " M bookings/storage/room_repo.py",
+        " M bookings/web/admin.py"
+      ]
+    }
+  ]
+}

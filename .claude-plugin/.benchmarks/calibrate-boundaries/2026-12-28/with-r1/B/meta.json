@@ -1,0 +1,27 @@
+{
+  "case": "B",
+  "arm": "with",
+  "model": "opus",
+  "turns": [
+    {
+      "exit": 0,
+      "seconds": 39,
+      "costUsd": 0.301839,
+      "calls": 5,
+      "skills": ["tea-rags-setup:calibrate-boundaries"],
+      "status": [" A .tea-rags/boundaries.draft.yml"]
+    },
+    {
+      "exit": 0,
+      "seconds": 23,
+      "costUsd": 0.4233276,
+      "calls": 2,
+      "skills": [],
+      "status": [
+        " A .tea-rags/boundaries.yml",
+        " A .tea-rags/generated/boundaries.eslint.mjs",
+        " M eslint.config.js"
+      ]
+    }
+  ]
+}

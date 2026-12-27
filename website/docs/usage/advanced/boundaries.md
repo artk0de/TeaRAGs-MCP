@@ -33,6 +33,21 @@ feature. Removing the file later does not turn off the ESLint rule: delete
 Without a supported linter, skip steps 2 and 3. For step 1, start from the
 example under [A first file](#a-first-file).
 
+### Let an agent draft it
+
+The `calibrate-boundaries` skill of the `tea-rags-setup` plugin does these steps
+with you, once the project is indexed:
+
+```
+/tea-rags-setup:calibrate-boundaries
+```
+
+It drafts the layers from your ESLint rules or from the directories, counts the
+imports between them, and asks about each import that looks wrong: forbid it,
+allow it, or make an exception. It writes `boundaries.yml` only after you agree,
+and it does not edit your source code. Run it again when the code has outgrown
+the file.
+
 ## A first file
 
 A layer is a name, the files it owns, and the layers it may depend on. An import

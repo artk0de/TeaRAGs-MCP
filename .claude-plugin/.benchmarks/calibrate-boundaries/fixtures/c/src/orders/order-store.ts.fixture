@@ -1,0 +1,9 @@
+import { query } from "../db/connection.js";
+import type { Order } from "./order.js";
+
+export const unpaidOrders = async (): Promise<Order[]> =>
+  (await query("select * from orders where paid = false")) as unknown as Order[];
+
+export const cancelOrder = async (id: string): Promise<void> => {
+  await query("update orders set cancelled = true where id = ?", [id]);
+};

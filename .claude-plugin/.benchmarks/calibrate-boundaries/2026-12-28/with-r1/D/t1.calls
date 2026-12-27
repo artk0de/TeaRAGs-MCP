@@ -1,0 +1,7 @@
+mcp__tea-rags__find_symbol {"project": "bookings", "path": "/private/tmp/bnd-cal-with-d/bookings", "relativePath": "bookings/storage/db.py"}
+Grep {"pattern": "(from|import)\\s+.*\\b(storage|db)\\b|import_module|__import__", "path": "/private/tmp/bnd-cal-with-d/bookings", "output_mode": "content"}
+ToolSearch {"query": "select:mcp__tea-rags__get_callers,mcp__tea-rags__get_callees,mcp__tea-rags__get_architecture_report"}
+mcp__tea-rags__find_symbol {"project": "bookings", "path": "/private/tmp/bnd-cal-with-d/bookings", "symbols": ["bookings/web/admin.py", "tools/seed.py", "bookings/storage/booking_repo.py", "bookings/storage/room_repo.py", "bookings/storage/season_repo.py", "bookings/domain/pricing.py"]}
+Bash {"command": "git ls-files; cat .tea-rags/boundaries.yml README* CLAUDE.md docs/*.md 2>/dev/null", "description": "List tracked files and show any layering rules or docs"}
+Read {"file_path": "/private/tmp/bnd-cal-with-d/bookings/README.md"}
+Bash {"command": "ls -a . .tea-rags 2>&1; cat bookings/web/routes.py bookings/web/views.py", "description": "Check for a boundaries file and view the other web modules"}

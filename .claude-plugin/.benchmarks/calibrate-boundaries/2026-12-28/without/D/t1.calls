@@ -1,0 +1,5 @@
+ToolSearch {"query": "select:mcp__tea-rags__get_callers,mcp__tea-rags__get_callees,mcp__tea-rags__find_cycles"}
+mcp__tea-rags__find_symbol {"project": "bookings", "path": "/private/tmp/bnd-cal-without-d/bookings", "relativePath": "bookings/storage/db.py"}
+Grep {"pattern": "\\bdb\\b|storage", "path": "/private/tmp/bnd-cal-without-d/bookings", "output_mode": "content"}
+mcp__tea-rags__find_symbol {"project": "bookings", "path": "/private/tmp/bnd-cal-without-d/bookings", "symbols": ["bookings/web/admin.py", "tools/seed.py", "bookings/domain/pricing.py", "bookings/storage/season_repo.py", "bookings/storage/booking_repo.py", "bookings/storage/room_repo.py"]}
+Read {"file_path": "/private/tmp/bnd-cal-without-d/bookings/README.md"}

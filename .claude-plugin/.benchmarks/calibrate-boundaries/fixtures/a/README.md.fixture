@@ -1,0 +1,6 @@
+# bookings
+
+Room bookings for a small hotel. `bookings/web` serves the pages,
+`bookings/services` holds the use cases, `bookings/storage` talks to SQLite.
+The rules of the business live in `bookings/domain` and know nothing about the
+database or the web.

@@ -1,0 +1,8 @@
+from bookings.services.occupancy import occupancy
+from bookings.storage.booking_repo import count_bookings
+from bookings.storage.db import connect
+
+
+def admin_page() -> str:
+    rooms = connect().execute("select count(*) from rooms").fetchone()[0]
+    return f"<p>{count_bookings()} bookings, {occupancy(rooms):.0%} full</p>"

@@ -1,0 +1,12 @@
+Read {"file_path": "/private/tmp/bnd-cal-without-c/shop-orders/src/orders/order-store.ts"}
+Read {"file_path": "/private/tmp/bnd-cal-without-c/shop-orders/src/api/stats-route.ts"}
+Read {"file_path": "/private/tmp/bnd-cal-without-c/shop-orders/src/jobs/purge-cancelled.ts"}
+Read {"file_path": "/private/tmp/bnd-cal-without-c/shop-orders/src/db/connection.ts"}
+Read {"file_path": "/private/tmp/bnd-cal-without-c/shop-orders/tsconfig.json"}
+Edit {"replace_all": false, "file_path": "/private/tmp/bnd-cal-without-c/shop-orders/src/orders/order-store.ts", "old_string": "  await query(\"update orders set cancelled = true where id = ?\", [id]);\n};\n", "new_string": "  await query(\"update orders set cancelled = true where id = ?\", [id]);\n};\n\nexport const deleteCancelledOrders = async (): Promise<void> => {\n  await query(\"delete from orders where cancelled = true\");\n};\n\nexport const countOrders = async (): Promise<Record<string, unknown>[]> => query(\"select count(*) from orders\");\n"}
+Write {"file_path": "/private/tmp/bnd-cal-without-c/shop-orders/src/api/stats-route.ts", "content": "import { countOrders } from \"../orders/order-store.js\";\n\nexport const stats = async (): Promise<string> => JSON.stringify(await countOrders());\n"}
+Write {"file_path": "/private/tmp/bnd-cal-without-c/shop-orders/src/jobs/purge-cancelled.ts", "content": "import { deleteCancelledOrders } from \"../orders/order-store.js\";\n\nexport const purgeCancelled = async (): Promise<void> => {\n  await deleteCancelledOrders();\n};\n"}
+ToolSearch {"query": "select:mcp__tea-rags__index_codebase"}
+mcp__tea-rags__index_codebase {"project": "shop-orders"}
+Bash {"command": "command -v tsc; tsc --noEmit -p . 2>&1 | head -20; git status --short; grep -rn \"db/connection\" src", "description": "Type-check, show changes and remaining database imports"}
+mcp__tea-rags__get_architecture_report {"project": "shop-orders", "path": "/private/tmp/bnd-cal-without-c/shop-orders", "detectors": ["declaredBoundaries"]}

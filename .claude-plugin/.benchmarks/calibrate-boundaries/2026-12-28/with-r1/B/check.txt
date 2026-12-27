@@ -1,0 +1,8 @@
+Declared boundaries of /private/tmp/bnd-cal-with-b/invoicing
+Code: 1 violation in 9 judged imports
+  ui -> domain forbidden, 1 import (.tea-rags/boundaries.yml)
+    src/ui/invoice-table.js -> src/domain/money.js "../domain/money.js"
+  Judged: javascript
+  Not judged, in no layer: 2 files, most in . (1), .tea-rags/generated (1)
+  Accepted by an exception: 1 import
+eslint: in sync

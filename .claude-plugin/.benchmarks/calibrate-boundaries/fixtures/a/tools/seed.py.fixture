@@ -1,0 +1,3 @@
+from bookings.storage.db import connect
+
+connect().execute("insert into rooms values (1, 2, 90)")

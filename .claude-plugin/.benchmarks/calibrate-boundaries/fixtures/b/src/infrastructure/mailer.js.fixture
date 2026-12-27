@@ -1,0 +1,7 @@
+import { formatMoney } from "../domain/money.js";
+
+export const mailInvoice = async (invoice) =>
+  fetch("https://mail.example.invalid/send", {
+    method: "POST",
+    body: `${invoice.client}: ${formatMoney(invoice.total)}`,
+  });

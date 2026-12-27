@@ -1,0 +1,9 @@
+Declared boundaries of /private/tmp/bnd-cal-with-r2-c/shop-orders
+Code: 2 violations in 10 judged imports
+  api -> db forbidden, 1 import (.tea-rags/boundaries.yml)
+    src/api/stats-route.ts -> src/db/connection.ts "../db/connection.js"
+  jobs -> db forbidden, 1 import (.tea-rags/boundaries.yml)
+    src/jobs/purge-cancelled.ts -> src/db/connection.ts "../db/connection.js"
+  Judged: typescript
+  Accepted by an exception: 1 import
+No supported linter is configured, so no linter was checked

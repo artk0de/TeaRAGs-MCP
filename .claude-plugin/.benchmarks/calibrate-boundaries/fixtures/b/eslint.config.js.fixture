@@ -1,0 +1,21 @@
+export default [
+  { files: ["src/**/*.js"], rules: { "no-unused-vars": "off", eqeqeq: "error" } },
+  {
+    files: ["src/domain/**/*.js"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        { patterns: [{ group: ["**/infrastructure/**", "**/application/**", "**/ui/**"], message: "The domain imports nothing." }] },
+      ],
+    },
+  },
+  {
+    files: ["src/ui/**/*.js"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        { patterns: [{ group: ["**/infrastructure/**"], message: "Go through the application layer." }] },
+      ],
+    },
+  },
+];

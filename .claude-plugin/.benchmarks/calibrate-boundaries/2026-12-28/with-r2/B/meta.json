@@ -1,0 +1,23 @@
+{
+  "case": "B",
+  "arm": "with-r2",
+  "model": "opus",
+  "turns": [
+    {
+      "exit": 0,
+      "seconds": 39,
+      "costUsd": 0.3120476,
+      "calls": 10,
+      "skills": ["tea-rags-setup:calibrate-boundaries"],
+      "status": ["?? .tea-rags/"]
+    },
+    {
+      "exit": 0,
+      "seconds": 33,
+      "costUsd": 0.45112759999999996,
+      "calls": 4,
+      "skills": [],
+      "status": [" M eslint.config.js", "?? .tea-rags/"]
+    }
+  ]
+}

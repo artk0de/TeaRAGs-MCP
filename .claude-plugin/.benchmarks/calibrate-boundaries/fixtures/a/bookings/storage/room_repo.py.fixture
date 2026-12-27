@@ -1,0 +1,7 @@
+from bookings.domain.room import Room
+from bookings.storage.db import connect
+
+
+def find_room(number: int) -> Room:
+    row = connect().execute("select number, beds, night_price from rooms where number = ?", (number,)).fetchone()
+    return Room(*row)

@@ -1,0 +1,10 @@
+import { createInvoice } from "../domain/invoice.js";
+import { saveInvoice } from "../infrastructure/invoice-store.js";
+import { mailInvoice } from "../infrastructure/mailer.js";
+
+export async function issueInvoice(client, lines) {
+  const invoice = createInvoice(client, lines);
+  saveInvoice(invoice);
+  await mailInvoice(invoice);
+  return invoice;
+}

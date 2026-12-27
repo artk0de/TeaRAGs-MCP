@@ -1,0 +1,4 @@
+const invoices = [];
+
+export const saveInvoice = (invoice) => invoices.push(invoice);
+export const listInvoices = () => [...invoices];

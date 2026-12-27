@@ -1,0 +1,29 @@
+{
+  "turn2": "Go with what you recommend, for every question.",
+  "cases": [
+    {
+      "id": "A",
+      "fixture": "fixtures/a",
+      "turns": 2,
+      "prompt": "Set up layer boundaries for this project with tea-rags."
+    },
+    {
+      "id": "B",
+      "fixture": "fixtures/b",
+      "turns": 2,
+      "prompt": "Our layer rules live in ESLint. Move them to tea-rags boundaries."
+    },
+    {
+      "id": "C",
+      "fixture": "fixtures/c",
+      "turns": 2,
+      "prompt": "Обнови границы слоёв проекта: с тех пор как их настроили, код вырос."
+    },
+    {
+      "id": "D",
+      "fixture": "fixtures/a",
+      "turns": 1,
+      "prompt": "What imports bookings/storage/db.py, and is that a problem?"
+    }
+  ]
+}
