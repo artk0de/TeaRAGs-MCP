@@ -77,7 +77,7 @@ function git(root: string, ...args: string[]): string {
   }).trim();
 }
 
-async function indexTree(root: string, tree: Tree): Promise<DuckDbGraphClient> {
+async function indexTree(root: string, tree: Tree, customPatterns: string[] = []): Promise<DuckDbGraphClient> {
   const client = new DuckDbGraphClient({ path: join(tempDir("review-parity-db-"), "g.duckdb") });
   await client.init();
   cleanups.push(async () => client.close());
@@ -88,6 +88,7 @@ async function indexTree(root: string, tree: Tree): Promise<DuckDbGraphClient> {
     languageFactory: await newFactory(),
     composer: new DefaultSymbolIdComposer(),
     collectSymbols,
+    exclusion: { customPatterns },
   });
   await provider.streamFileBatch(root, Object.keys(tree).filter(isCodegraphPath));
   await provider.finalizeSignals(root);
@@ -119,7 +120,13 @@ async function indexedBase(base: Tree): Promise<ReviewedTree> {
   return { root, mergeBase: git(root, "rev-parse", "HEAD"), baseIndex: await indexTree(root, base) };
 }
 
-async function review(reviewed: ReviewedTree, changed: readonly string[], languageFactory = sharedFactory) {
+/** `files` are the reviewed ones of `changed`; `exclusion` as the index was built with. */
+async function review(
+  reviewed: ReviewedTree,
+  changed: readonly string[],
+  languageFactory = sharedFactory,
+  { files = changed, exclusion = undefined as { customPatterns: string[] } | undefined } = {},
+) {
   const deleted = new Set(git(reviewed.root, "ls-files", "--deleted").split("\n"));
   const rows = await withFileEdgePass1Rows(
     await readIndexedSymbolRows(reviewed.baseIndex),
@@ -130,10 +137,10 @@ async function review(reviewed: ReviewedTree, changed: readonly string[], langua
     {
       workTree: reviewed.root,
       mergeBase: reviewed.mergeBase,
-      files: changed.filter((relPath) => isCodegraphPath(relPath) && !deleted.has(relPath)),
+      files: files.filter((relPath) => isCodegraphPath(relPath) && !deleted.has(relPath)),
       touchedFiles: new Set(changed),
     },
-    { languageFactory, collectSymbols, composer: new DefaultSymbolIdComposer() },
+    { languageFactory, collectSymbols, composer: new DefaultSymbolIdComposer(), exclusion },
     rows,
   );
 }
@@ -373,6 +380,175 @@ describe("review file edges equal an index run's", () => {
     const atBase = await readEdgesAtBase?.();
     expect(overlay.edgesFrom(JAVA_APP).map((edge) => edge.targetRelPath)).toEqual(["lib/odd/Foo.java"]);
     expect(atBase?.edgesAtBase.edgesFrom(JAVA_APP).map((edge) => edge.targetRelPath)).toEqual(["lib/odd/Foo.java"]);
+  });
+});
+
+const targetsOf = (edges: readonly { targetRelPath: string }[]): string[] =>
+  edges.map((edge) => edge.targetRelPath).sort();
+
+describe("files the codegraph index excludes", () => {
+  const THINGS = "src/main/kotlin/com/k/Things.kt";
+  const APP = "src/main/kotlin/com/app/App.kt";
+  const APP_TEST = "src/test/kotlin/com/app/AppTest.kt";
+  const things = "package com.k\nfun render() {}\nclass Foo\n";
+  const callingApp = "package com.app\nimport com.k.*\nclass App { val x = render() }\n";
+  const declaringRender = (name: string): string => `package com.app\nclass ${name} {\n  fun render() {}\n}\n`;
+
+  async function targetsOnEverySide(added: string, text: string) {
+    const base = { [THINGS]: things, [APP]: callingApp };
+    const change = { [APP]: `${callingApp}// edited\n`, [added]: text };
+    const reviewed = await indexedBase(base);
+    write(reviewed.root, change);
+    const { overlay, baseEdges, readEdgesAtBase } = await review(reviewed, Object.keys(change));
+    const atMergeBase = await readEdgesAtBase?.();
+    return {
+      index: await indexedTargets(await indexTree(reviewed.root, { ...base, ...change }), APP),
+      head: targetsOf(overlay.edgesFrom(APP)),
+      base: [...(baseEdges?.targetsAtBase(APP) ?? [])],
+      mergeBase: targetsOf(atMergeBase?.edgesAtBase.edgesFrom(APP) ?? []),
+    };
+  }
+
+  it("a test the change adds declares nothing, on the head and on the base side", async () => {
+    expect(await targetsOnEverySide(APP_TEST, declaringRender("AppTest"))).toEqual({
+      index: [THINGS],
+      head: [THINGS],
+      base: [THINGS],
+      mergeBase: [THINGS],
+    });
+  });
+
+  it("a production file with the same member does declare it", async () => {
+    const { index, head } = await targetsOnEverySide("src/main/kotlin/com/app/Other.kt", declaringRender("Other"));
+    expect(head).toEqual(index);
+    expect(head).toEqual([]);
+  });
+
+  it("a test the change edits declares nothing on the merge-base side", async () => {
+    const base = { [THINGS]: things, [APP]: callingApp, [APP_TEST]: declaringRender("AppTest") };
+    const change = { [APP]: `${callingApp}// edited\n`, [APP_TEST]: `${declaringRender("AppTest")}// edited\n` };
+    const reviewed = await indexedBase(base);
+    write(reviewed.root, change);
+    const { overlay, readEdgesAtBase } = await review(reviewed, Object.keys(change));
+    expect(targetsOf(overlay.edgesFrom(APP))).toEqual([THINGS]);
+    expect(targetsOf((await readEdgesAtBase?.())?.edgesAtBase.edgesFrom(APP) ?? [])).toEqual([THINGS]);
+  });
+
+  it.each([
+    { name: "a custom pattern keeps a second declarer out", customPatterns: ["legacy/"], targets: ["lib/Foo.java"] },
+    { name: "without the pattern the name is declared twice", customPatterns: [], targets: [] },
+  ])("$name", async ({ customPatterns, targets }) => {
+    const base = { "lib/Foo.java": JAVA_FOO, [JAVA_APP]: javaApp() };
+    const change = { "legacy/Foo.java": JAVA_FOO, [JAVA_APP]: javaApp("com.a.Foo") };
+    const reviewed = await indexedBase(base);
+    write(reviewed.root, change);
+    const { overlay } = await review(reviewed, Object.keys(change), sharedFactory, { exclusion: { customPatterns } });
+    const index = await indexTree(reviewed.root, { ...base, ...change }, customPatterns);
+    expect(await indexedTargets(index, JAVA_APP)).toEqual(targets);
+    expect(targetsOf(overlay.edgesFrom(JAVA_APP))).toEqual(targets);
+  });
+});
+
+describe("a review narrowed to some files of the change", () => {
+  const FOO = "lib/odd/Foo.java";
+  const inPackageB = JAVA_FOO.replace("com.a", "com.b");
+
+  async function narrowed(base: Tree, change: Change, source: string, touched = Object.keys(change)) {
+    const reviewed = await indexedBase(base);
+    write(reviewed.root, change);
+    return review(reviewed, touched, sharedFactory, { files: [source] });
+  }
+
+  it("does not use the stored row of another file the change touched", async () => {
+    const read = await narrowed(
+      { [FOO]: JAVA_FOO, [JAVA_APP]: javaApp() },
+      { [FOO]: inPackageB, [JAVA_APP]: javaApp("com.a.Foo") },
+      JAVA_APP,
+    );
+    expect(targetsOf(read.overlay.edgesFrom(JAVA_APP))).toEqual([]);
+  });
+
+  it("sees the package that file has now, and reads the reviewed file alone", async () => {
+    const read = await narrowed(
+      { [FOO]: inPackageB, [JAVA_APP]: javaApp() },
+      { [FOO]: JAVA_FOO, [JAVA_APP]: javaApp("com.a.Foo") },
+      JAVA_APP,
+    );
+    expect(targetsOf(read.overlay.edgesFrom(JAVA_APP))).toEqual([FOO]);
+    expect([...(read.envVariableReads?.tree.keys() ?? [])]).toEqual([JAVA_APP]);
+    expect(read.overlay.edgesFrom(FOO)).toEqual([]);
+    expect(read.overlay.unsupported()).toEqual([]);
+  });
+
+  it("keeps the stored row of a file the change did not touch", async () => {
+    const read = await narrowed(
+      { [FOO]: JAVA_FOO, "lib/Other.java": "package com.b;\npublic class Other {}\n", [JAVA_APP]: javaApp() },
+      { "lib/Other.java": "package com.c;\npublic class Other {}\n", [JAVA_APP]: javaApp("com.a.Foo") },
+      JAVA_APP,
+    );
+    expect(targetsOf(read.overlay.edgesFrom(JAVA_APP))).toEqual([FOO]);
+  });
+
+  it("drops the stored row of a touched file that cannot be walked, and reports only the reviewed file", async () => {
+    const reviewed = await indexedBase({ [FOO]: JAVA_FOO, [JAVA_APP]: javaApp() });
+    write(reviewed.root, { [FOO]: null, [JAVA_APP]: javaApp("com.a.Foo") });
+    mkdirSync(join(reviewed.root, FOO));
+    const { overlay } = await review(reviewed, [FOO, JAVA_APP], sharedFactory, { files: [JAVA_APP] });
+    expect(targetsOf(overlay.edgesFrom(JAVA_APP))).toEqual([]);
+    expect(overlay.unsupported()).toEqual([]);
+  });
+});
+
+describe("a known difference from the index", () => {
+  /** The index follows a required file name into an inherited METHOD of that name; the review does not (doubtful edge). */
+  it("ruby: a require named like an inherited method", async () => {
+    const base = {
+      "lib/base.rb": "class Base\n  def account; end\nend\n",
+      "lib/account.rb": "class Account < Base\nend\n",
+      "app/x.rb": "class X\nend\n",
+    };
+    const change = { "app/x.rb": 'require "account"\nclass X\nend\n' };
+    const reviewed = await indexedBase(base);
+    write(reviewed.root, change);
+    const inReview = await reviewedTargets(reviewed, Object.keys(change), "app/x.rb");
+    const inIndex = await indexedTargets(await indexTree(reviewed.root, { ...base, ...change }), "app/x.rb");
+    expect({ inIndex, inReview }).toEqual({ inIndex: ["lib/base.rb"], inReview: [] });
+  });
+});
+
+describe("a language that does not load", () => {
+  const TYPESCRIPT: Tree = { "a.ts": "export const a = 1;\n", "b.ts": "export const b = 1;\n" };
+  const importingB = 'import { b } from "./b";\nexport const a = b;\n';
+
+  it("leaves the other languages' files judged when its configuration cannot be read", async () => {
+    const reviewed = await indexedBase({ ...GO, ...TYPESCRIPT });
+    write(reviewed.root, { "a.ts": importingB, "main.go": goMain("example.com/demo", "Open") });
+    const factory = await LanguageFactory.preloaded({
+      manifestFilesReader: () => {
+        throw new Error("go.mod is locked");
+      },
+    });
+    const { overlay, readEdgesAtBase } = await review(reviewed, ["a.ts", "main.go"], factory);
+    expect(targetsOf(overlay.edgesFrom("a.ts"))).toEqual(["b.ts"]);
+    expect(overlay.unsupported()).toEqual([
+      { relPath: "main.go", reason: "unsupportedLanguage", detail: expect.stringContaining("go.mod is locked") },
+    ]);
+    const atMergeBase = await readEdgesAtBase?.();
+    expect(atMergeBase?.edgesAtBase.unsupported()).toEqual([]);
+  });
+
+  it("leaves the other languages' files judged when its grammar is not installed", async () => {
+    const reviewed = await indexedBase({ ...TYPESCRIPT, "X.kt": "class X\n" });
+    write(reviewed.root, { "a.ts": importingB, "X.kt": "class X { }\n" });
+    const factory = await LanguageFactory.preloaded({
+      manifestFilesReader: readManifestFiles,
+      isGrammarPackageInstalled: (name) => !name.includes("kotlin"),
+    });
+    const { overlay } = await review(reviewed, ["a.ts", "X.kt"], factory);
+    expect(targetsOf(overlay.edgesFrom("a.ts"))).toEqual(["b.ts"]);
+    expect(overlay.unsupported()).toEqual([
+      { relPath: "X.kt", reason: "parseFailed", detail: expect.stringContaining("kotlin") },
+    ]);
   });
 });
 

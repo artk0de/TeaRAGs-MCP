@@ -2677,6 +2677,8 @@ function createExploreSection(deps: {
             // makes: the mapper is stateless, and this wiring sits outside
             // `wireCodegraph`'s single-instance scope.
             composer: new DefaultSymbolIdComposer(),
+            // The files the index leaves out answer no import in a review either (bd tea-rags-mcp-d9z2r).
+            exclusion: codegraphContext.deps.exclusion,
           },
           windowMonths: zodConfig.trajectoryGit.chunkMaxAgeMonths,
           workingTreeOverlay,

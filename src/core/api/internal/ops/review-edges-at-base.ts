@@ -74,7 +74,11 @@ export async function readEdgesAtMergeBase(
   scope: MergeBaseScope,
   deps: ReviewEdgeExtractionDeps,
   mergeBaseSources: MergeBaseSources,
-  tree: { context: ReviewEdgeReadContext; fileExists: (relPath: string) => boolean },
+  tree: {
+    context: ReviewEdgeReadContext;
+    fileExists: (relPath: string) => boolean;
+    isGraphFile: (relPath: string) => boolean;
+  },
   indexedSymbols: IndexedSymbolRowsRead,
 ): Promise<ReviewEdgesAtBase> {
   const renamedFrom = scope.wholeChangeRenamedFrom ?? scope.renamedFrom ?? new Map<string, string>();
@@ -106,12 +110,17 @@ export async function readEdgesAtMergeBase(
               changedPaths,
               projectFileExists,
               extractions,
+              isGraphFile: tree.isGraphFile,
             }),
           };
     const fileEdgeRunMaps =
       "unavailable" in indexedSymbols
         ? undefined
-        : buildBaseFileEdgeRunMaps(indexedSymbols.rows, { changedPaths, extractions });
+        : buildBaseFileEdgeRunMaps(indexedSymbols.rows, {
+            changedPaths,
+            extractions,
+            isGraphFile: tree.isGraphFile,
+          });
     return { ...tree.context, symbolTable, fileEdgeRunMaps, projectFileExists };
   };
   const context = contextOver(fileExistsAtBase, walkedAtBase);

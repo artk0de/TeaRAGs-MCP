@@ -23,7 +23,8 @@ export type FileEdgeRunMaps = Pick<
 /**
  * By language, the maps its `resolveFileEdges` reads. A resolver that starts to
  * read one more run-global map there needs it here, or a review loses the edge:
- * `file-edge-run-maps.test.ts` records what every forwarding facade reads.
+ * `file-edge-run-maps.test.ts` records what every forwarding facade reads, and
+ * the maps Ruby reads that are left out here on purpose: a known difference.
  */
 export const FILE_EDGE_RUN_MAPS_BY_LANGUAGE: ReadonlyMap<string, readonly (keyof FileEdgeRunMaps)[]> = new Map([
   ["go", ["buildConstraintsByFile"]],

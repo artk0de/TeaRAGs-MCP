@@ -125,6 +125,8 @@ import {
   buildReviewFileEdgeRunMaps,
   buildReviewSymbolTable,
   codegraphLanguagesOf,
+  extractTouchedRowFiles,
+  reviewGraphFileAdmission,
   type IndexedSymbolRows,
   type IndexedSymbolRowsRead,
 } from "../review-symbol-table.js";
@@ -631,8 +633,22 @@ export async function readReviewChangeEdges(
   const walked = scope.files.map((relPath) => extractWorkingTreeFile(deps, scope.workTree, relPath, extractionContext));
   const treeExtractions = walked.filter(isWalkedReviewFile);
   const baseSidePaths = [...(scope.wholeChangeRenamedFrom ?? scope.renamedFrom ?? new Map<string, string>()).values()];
-  reloadProjectConfiguration(deps, scope.workTree, codegraphLanguagesOf([...scope.files, ...baseSidePaths]));
-  const treeOverlay = { workTree: scope.workTree, touchedFiles: scope.touchedFiles, treeExtractions };
+  const unloadedLanguages = reloadProjectConfiguration(
+    deps,
+    scope.workTree,
+    codegraphLanguagesOf([...scope.files, ...baseSidePaths]),
+  );
+  const isGraphFile = reviewGraphFileAdmission(deps, scope.workTree);
+  const touchedRowFiles =
+    "rows" in indexedSymbols
+      ? extractTouchedRowFiles({ ...scope, rows: indexedSymbols.rows, isGraphFile }, deps, extractionContext)
+      : [];
+  const treeOverlay = {
+    workTree: scope.workTree,
+    touchedFiles: scope.touchedFiles,
+    treeExtractions: [...treeExtractions, ...touchedRowFiles],
+    isGraphFile,
+  };
   const tableOver = (rows: IndexedSymbolRows, baseExtractions: readonly FileExtraction[] = []): GlobalSymbolTable =>
     buildReviewSymbolTable(rows, { ...treeOverlay, baseExtractions });
   const symbolTable: ReviewSymbolTableRead =
@@ -644,6 +660,7 @@ export async function readReviewChangeEdges(
     fileEdgeRunMaps:
       "rows" in indexedSymbols ? buildReviewFileEdgeRunMaps(indexedSymbols.rows, treeOverlay) : undefined,
     projectFileExists: treeFileExists,
+    unloadedLanguages,
   };
   const reads: ReviewFileEdgeRead[] = walked.map((read) =>
     isWalkedReviewFile(read) ? resolveReviewFileEdges(deps, scope.workTree, read, context) : read,
@@ -671,7 +688,13 @@ export async function readReviewChangeEdges(
     ...(base !== undefined
       ? {
           readEdgesAtBase: async () =>
-            readEdgesAtMergeBase(scope, deps, base.sources, { context, fileExists: treeFileExists }, indexedSymbols),
+            readEdgesAtMergeBase(
+              scope,
+              deps,
+              base.sources,
+              { context, fileExists: treeFileExists, isGraphFile },
+              indexedSymbols,
+            ),
         }
       : {}),
     envVariableReads: {

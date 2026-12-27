@@ -9,9 +9,10 @@
  * tea-rags-mcp-o7ifx) — and then overlays the working tree on it:
  *
  * - a touched code file the tree holds is a member, one it lost is not (its
- *   definitions leave with it);
+ *   definitions leave with it), and one the codegraph index excludes never is;
  * - a reviewed file's definitions are the ones its tree text declares, not the
- *   index's;
+ *   index's, and so are those of a touched file whose stored pass-1 row file
+ *   edges read;
  * - on the base side's second read only, a touched file's definitions are the
  *   ones its BASE blob declared (bd tea-rags-mcp-slsia).
  *
@@ -36,7 +37,11 @@ import type {
   RelPath,
   SymbolDefinition,
 } from "../../../contracts/types/codegraph.js";
-import { CODEGRAPH_LANGUAGE_BY_EXTENSION } from "../../../domains/trajectory/codegraph/index.js";
+import {
+  buildCodegraphExclusionFilter,
+  CODEGRAPH_LANGUAGE_BY_EXTENSION,
+  type InMemoryExtractionContext,
+} from "../../../domains/trajectory/codegraph/index.js";
 import {
   buildFileEdgeRunMaps,
   fileEdgeRowLanguages,
@@ -44,6 +49,12 @@ import {
   symbolDefinitionsOf,
   type FileEdgeRunMaps,
 } from "../../../domains/trajectory/codegraph/symbols/index.js";
+import {
+  creatableLanguages,
+  extractWorkingTreeFile,
+  isWalkedReviewFile,
+  type ReviewEdgeExtractionDeps,
+} from "./review-edge-overlay.js";
 
 /** The index's persisted codegraph rows a review's table is hydrated from. */
 export interface IndexedSymbolRows {
@@ -111,7 +122,10 @@ export interface ReviewSymbolTableTreeOverlay {
   workTree: string;
   /** Every path the change touches (`DiffScopeRead.touchedFiles`). */
   touchedFiles: ReadonlySet<string>;
-  /** The reviewed files as the tree holds them — their definitions replace the index's. */
+  /**
+   * The reviewed files as the tree holds them, and the {@link extractTouchedRowFiles}
+   * beside them — their definitions replace the index's.
+   */
   treeExtractions: readonly FileExtraction[];
   /**
    * Touched files as the diff BASE held them (bd tea-rags-mcp-slsia), each
@@ -121,6 +135,8 @@ export interface ReviewSymbolTableTreeOverlay {
    * defined it at the base.
    */
   baseExtractions?: readonly FileExtraction[];
+  /** Which paths the index can hold ({@link reviewGraphFileAdmission}). Absent → every codegraph path. */
+  isGraphFile?: (relPath: string) => boolean;
 }
 
 /** The index's rows hydrated into a fresh table, the working tree overlaid on it. */
@@ -128,29 +144,70 @@ export function buildReviewSymbolTable(
   rows: IndexedSymbolRows,
   overlay: ReviewSymbolTableTreeOverlay,
 ): GlobalSymbolTable {
+  const { isGraphFile = isCodegraphPath } = overlay;
   const table = new InMemoryGlobalSymbolTable();
   table.hydrate([...rows.definitions]);
   table.hydrateFiles(rows.files);
   for (const relPath of overlay.touchedFiles) {
     if (!existsSync(join(overlay.workTree, relPath))) table.removeFile(relPath);
-    else if (isCodegraphPath(relPath)) table.hydrateFiles([relPath]);
+    else if (isGraphFile(relPath)) table.hydrateFiles([relPath]);
   }
   for (const extraction of [...overlay.treeExtractions, ...(overlay.baseExtractions ?? [])]) {
-    table.upsertFile(extraction.relPath, symbolDefinitionsOf(extraction));
+    if (isGraphFile(extraction.relPath)) table.upsertFile(extraction.relPath, symbolDefinitionsOf(extraction));
   }
   return table;
 }
 
-/** The run-global maps beside {@link buildReviewSymbolTable}'s table; undefined when no rows were read. */
+/**
+ * The run-global maps beside {@link buildReviewSymbolTable}'s table; undefined
+ * when no rows were read. No touched file keeps its stored row: one that could
+ * not be walked contributes nothing.
+ */
 export function buildReviewFileEdgeRunMaps(
   { pass1Rows }: IndexedSymbolRows,
-  { workTree, touchedFiles, treeExtractions, baseExtractions = [] }: ReviewSymbolTableTreeOverlay,
+  {
+    touchedFiles,
+    treeExtractions,
+    baseExtractions = [],
+    isGraphFile = isCodegraphPath,
+  }: Omit<ReviewSymbolTableTreeOverlay, "workTree">,
 ): FileEdgeRunMaps | undefined {
   if (pass1Rows === undefined) return undefined;
   return buildFileEdgeRunMaps(pass1Rows, {
-    replacedPaths: [...touchedFiles].filter((relPath) => !existsSync(join(workTree, relPath))),
-    extractions: [...treeExtractions, ...baseExtractions],
+    replacedPaths: touchedFiles,
+    extractions: [...treeExtractions, ...baseExtractions].filter(({ relPath }) => isGraphFile(relPath)),
   });
+}
+
+/**
+ * The touched files outside the review, walked where file edges read a stored
+ * row of their language: the row describes the text before the change. Only the
+ * table and the maps take them; the review judges its own files.
+ */
+export function extractTouchedRowFiles(
+  {
+    rows,
+    workTree,
+    files,
+    touchedFiles,
+    isGraphFile,
+  }: {
+    rows: IndexedSymbolRows;
+    workTree: string;
+    files: readonly string[];
+    touchedFiles: ReadonlySet<string>;
+    isGraphFile: (relPath: string) => boolean;
+  },
+  deps: ReviewEdgeExtractionDeps,
+  context: InMemoryExtractionContext,
+): FileExtraction[] {
+  if (rows.pass1Rows === undefined) return [];
+  const reviewed = new Set(files);
+  return [...touchedFiles]
+    .filter((relPath) => !reviewed.has(relPath) && isGraphFile(relPath))
+    .filter((relPath) => fileEdgeRowLanguages(codegraphLanguagesOf([relPath])).length > 0)
+    .map((relPath) => extractWorkingTreeFile(deps, workTree, relPath, context))
+    .filter(isWalkedReviewFile);
 }
 
 /** The merge-base a review's table is rebuilt for. */
@@ -161,6 +218,8 @@ export interface ReviewSymbolTableBaseOverlay {
   projectFileExists: (relPath: string) => boolean;
   /** The changed files of that set: the base's texts at their base paths, a created file's tree text. */
   extractions: readonly FileExtraction[];
+  /** Which paths the index can hold ({@link reviewGraphFileAdmission}). Absent → every codegraph path. */
+  isGraphFile?: (relPath: string) => boolean;
 }
 
 /**
@@ -169,27 +228,36 @@ export interface ReviewSymbolTableBaseOverlay {
  */
 export function buildBaseSymbolTable(
   rows: IndexedSymbolRows,
-  { changedPaths, projectFileExists, extractions }: ReviewSymbolTableBaseOverlay,
+  { changedPaths, projectFileExists, extractions, isGraphFile = isCodegraphPath }: ReviewSymbolTableBaseOverlay,
 ): GlobalSymbolTable {
   const table = new InMemoryGlobalSymbolTable();
   table.hydrate([...rows.definitions]);
   table.hydrateFiles(rows.files);
   for (const relPath of changedPaths) {
     table.removeFile(relPath);
-    if (projectFileExists(relPath) && isCodegraphPath(relPath)) table.hydrateFiles([relPath]);
+    if (projectFileExists(relPath) && isGraphFile(relPath)) table.hydrateFiles([relPath]);
   }
-  for (const extraction of extractions) table.upsertFile(extraction.relPath, symbolDefinitionsOf(extraction));
+  for (const extraction of extractions) {
+    if (isGraphFile(extraction.relPath)) table.upsertFile(extraction.relPath, symbolDefinitionsOf(extraction));
+  }
   return table;
 }
 
 /** The run-global maps beside {@link buildBaseSymbolTable}'s table; undefined when no rows were read. */
 export function buildBaseFileEdgeRunMaps(
   { pass1Rows }: IndexedSymbolRows,
-  { changedPaths, extractions }: Pick<ReviewSymbolTableBaseOverlay, "changedPaths" | "extractions">,
+  {
+    changedPaths,
+    extractions,
+    isGraphFile = isCodegraphPath,
+  }: Pick<ReviewSymbolTableBaseOverlay, "changedPaths" | "extractions" | "isGraphFile">,
 ): FileEdgeRunMaps | undefined {
   return pass1Rows === undefined
     ? undefined
-    : buildFileEdgeRunMaps(pass1Rows, { replacedPaths: changedPaths, extractions });
+    : buildFileEdgeRunMaps(pass1Rows, {
+        replacedPaths: changedPaths,
+        extractions: extractions.filter(({ relPath }) => isGraphFile(relPath)),
+      });
 }
 
 /** The codegraph languages of these paths, by extension. */
@@ -201,6 +269,22 @@ export function codegraphLanguagesOf(relPaths: Iterable<string>): ReadonlySet<st
     }
   }
   return languages;
+}
+
+/**
+ * Which paths an index run admits to the graph: a codegraph language's, minus
+ * the provider's own exclusion (tests, generated files, language globs, custom
+ * patterns). An excluded file the change touched must answer no import.
+ */
+export function reviewGraphFileAdmission(
+  { languageFactory, exclusion }: Pick<ReviewEdgeExtractionDeps, "languageFactory" | "exclusion">,
+  workTree: string,
+): (relPath: string) => boolean {
+  const excluded = buildCodegraphExclusionFilter(
+    exclusion ?? { customPatterns: [] },
+    creatableLanguages(languageFactory),
+  );
+  return (relPath) => isCodegraphPath(relPath) && !excluded.ignores(relPath, workTree);
 }
 
 /** Whether a codegraph language walks this path — the index's file table holds no other. */

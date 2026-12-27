@@ -23,10 +23,13 @@ const RUN_GLOBAL_CHANNELS = Object.keys(resolverInputChannels({} as ResolverInpu
 );
 
 /**
- * Read, and unable to move a file edge: Ruby asks its call chain for a member
- * named like the constant itself, and these channels answer for method names.
+ * Read, and not given to a review on purpose, so the two file graphs differ.
+ * Ruby asks its call chain for a member named like the import, and through these
+ * channels an INHERITED method of that name answers: `require "account"` draws an
+ * edge to the superclass that defines `#account`. The index's edge is doubtful, so
+ * the review does not copy it (parity case "a require named like an inherited method").
  */
-const READ_WITHOUT_EFFECT: Record<string, readonly string[]> = {
+const READ_AND_NOT_FED: Record<string, readonly string[]> = {
   ruby: ["classAncestors", "hierarchy", "selfDispatchTemplates"],
 };
 
@@ -99,7 +102,7 @@ describe("FILE_EDGE_RUN_MAPS_BY_LANGUAGE", () => {
   it.each(forwarding)("%s reads no map the table does not list", (language) => {
     const listed: readonly string[] = [
       ...(FILE_EDGE_RUN_MAPS_BY_LANGUAGE.get(language) ?? []),
-      ...(READ_WITHOUT_EFFECT[language] ?? []),
+      ...(READ_AND_NOT_FED[language] ?? []),
     ];
     expect(mapsReadBy(language).filter((map) => !listed.includes(map))).toEqual([]);
   });

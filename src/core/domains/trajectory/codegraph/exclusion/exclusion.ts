@@ -97,7 +97,7 @@ export interface CodegraphExclusionFilter extends PathFilter {
  */
 export function buildCodegraphExclusionFilter(
   options: CodegraphExclusionOptions,
-  languageFactory?: LanguageFactoryDescriptor,
+  languageFactory?: Pick<LanguageFactoryDescriptor, "supported" | "create">,
 ): CodegraphExclusionFilter {
   const ig = ignore();
   const testFilter = buildTestPathFilter();

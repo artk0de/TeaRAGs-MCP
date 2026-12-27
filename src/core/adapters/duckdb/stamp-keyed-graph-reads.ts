@@ -11,11 +11,12 @@
  * an argument that is part of the key. `readTypeNameRows` is held only for a
  * whole-project query (no `pathPrefixes`); a path-scoped one is an index
  * lookup, cheap and keyed by the diff, so holding it would only crowd the
- * cache. Held values are deep-frozen: every caller receives the same object.
+ * cache. `listPass1Aggregates` is held for a language list only: a review asks
+ * for one, an index run for every language, once. Held values are deep-frozen: every caller receives the same object.
  * The working-tree graph (`acquireFileReader`) is never decorated.
  */
 
-import type { GraphDbClient, TypeNameQuery } from "../../contracts/types/codegraph.js";
+import type { GraphDbClient, Pass1AggregateReadScope, TypeNameQuery } from "../../contracts/types/codegraph.js";
 import { deepFreeze, type StampKeyedReadCache } from "../../primitives/collections/index.js";
 
 /** The `GraphDbClient` reads served from the cache. */
@@ -27,7 +28,8 @@ type StampKeyedGraphRead =
   | "loadHierarchySnapshot"
   | "readTypeNameRows"
   | "listAllSymbols"
-  | "listFileContentHashes";
+  | "listFileContentHashes"
+  | "listPass1Aggregates";
 
 /**
  * `graphDb` with its whole-graph reads served from `cache` under `scope` (the
@@ -62,6 +64,12 @@ export function withStampKeyedGraphReads(
     listAllSymbols: async () => hold("listAllSymbols", undefined, async () => graphDb.listAllSymbols()),
     listFileContentHashes: async () =>
       hold("listFileContentHashes", undefined, async () => graphDb.listFileContentHashes()),
+    listPass1Aggregates: async (readScope: Pass1AggregateReadScope) =>
+      readScope.kind === "allLanguages"
+        ? graphDb.listPass1Aggregates(readScope)
+        : hold("listPass1Aggregates", JSON.stringify(readScope.languages), async () =>
+            graphDb.listPass1Aggregates(readScope),
+          ),
   };
   return new Proxy(graphDb, {
     get(target, property) {

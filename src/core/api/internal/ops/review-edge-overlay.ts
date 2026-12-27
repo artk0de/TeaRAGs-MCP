@@ -42,7 +42,11 @@ import type {
   LanguageFactoryDescriptor,
   SymbolIdComposer,
 } from "../../../contracts/types/language.js";
-import { extractFileInMemory, type InMemoryExtractionContext } from "../../../domains/trajectory/codegraph/index.js";
+import {
+  extractFileInMemory,
+  type CodegraphExclusionOptions,
+  type InMemoryExtractionContext,
+} from "../../../domains/trajectory/codegraph/index.js";
 import {
   hasImportEvidence,
   runtimeImportExtraction,
@@ -80,6 +84,8 @@ export interface ReviewEdgeReadContext extends InMemoryExtractionContext {
    * resolver may consult the others. Absent → the extraction's own imports.
    */
   callerImports?: FileExtraction["imports"];
+  /** The languages {@link reloadProjectConfiguration} could not load, and why: their files are skipped. */
+  unloadedLanguages?: ReadonlyMap<string, string>;
 }
 
 /**
@@ -153,6 +159,8 @@ export interface ReviewEdgeExtractionDeps {
   languageFactory: LanguageFactoryDescriptor;
   collectSymbols: CollectSymbolsFn;
   composer: SymbolIdComposer;
+  /** What the codegraph provider's exclusion is built from. Absent → no custom patterns. */
+  exclusion?: CodegraphExclusionOptions;
 }
 
 /**
@@ -264,6 +272,18 @@ export function resolveReviewFileEdges(
   context: ReviewEdgeReadContext = {},
 ): ReviewFileEdgeRead {
   const { relPath, language } = extraction;
+  const loadFailure = context.unloadedLanguages?.get(language);
+  if (loadFailure !== undefined) {
+    return {
+      relPath,
+      language,
+      edges: [],
+      skip: {
+        reason: "unsupportedLanguage",
+        detail: `the ${language} project configuration did not load: ${loadFailure}`,
+      },
+    };
+  }
   const { resolver } = deps.languageFactory.create(language);
   if (resolver?.resolveFileEdges === undefined) {
     return {
@@ -381,16 +401,45 @@ function reviewFileEdgeContext(
  * now (bd tea-rags-mcp-d9z2r). They keep what they read for the life of the
  * process, and `prepareResolvePass` is where an index run renews it. Called
  * once at the start of a review; no file or call count is announced, so
- * nothing sized by a run is built.
+ * nothing sized by a run is built. Answers the languages that did not load and
+ * why: one of them must not stop the review of the others.
  */
 export function reloadProjectConfiguration(
   { languageFactory }: Pick<ReviewEdgeExtractionDeps, "languageFactory">,
   workTree: string,
   languages: Iterable<string>,
-): void {
+): ReadonlyMap<string, string> {
+  const unloaded = new Map<string, string>();
   for (const language of languages) {
-    languageFactory.create(language).resolver?.prepareResolvePass?.({ expectedFileCount: 0, projectRoot: workTree });
+    try {
+      languageFactory.create(language).resolver?.prepareResolvePass?.({ expectedFileCount: 0, projectRoot: workTree });
+    } catch (error) {
+      unloaded.set(language, messageOf(error));
+    }
   }
+  return unloaded;
+}
+
+/**
+ * The factory without the languages it cannot create, such as one whose grammar
+ * package is not installed: a reader of every language's declarations then goes
+ * on with the others.
+ */
+export function creatableLanguages(
+  languageFactory: LanguageFactoryDescriptor,
+): Pick<LanguageFactoryDescriptor, "supported" | "create"> {
+  const canCreate = (language: string): boolean => {
+    try {
+      languageFactory.create(language);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  return {
+    supported: () => languageFactory.supported().filter(canCreate),
+    create: (language) => languageFactory.create(language),
+  };
 }
 
 /**
@@ -407,7 +456,7 @@ export function workingTreeExtractionContext(
   return {
     declaredDependencies: readDeclaredDependenciesByLanguage(
       workTree,
-      collectDependencyManifestSources(languageFactory),
+      collectDependencyManifestSources(creatableLanguages(languageFactory)),
     ),
   };
 }
