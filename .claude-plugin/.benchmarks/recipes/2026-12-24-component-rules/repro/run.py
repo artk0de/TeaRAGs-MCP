@@ -116,7 +116,7 @@ def run(job):
     # `recipes validate --json`: the real CLI's answer for the case's own files, taken before the actor starts.
     valid = ""
     if (cwd / "recipes").is_dir():
-        real = subprocess.run(["node", str(REPO / "build/cli/index.js"), "recipes", "validate", "recipes", "--json"], cwd=cwd, capture_output=True, text=True)
+        real = subprocess.run(["node", os.environ.get("TEA_RAGS_CLI", str(REPO / "build/cli/index.js")), "recipes", "validate", "recipes", "--json"], cwd=cwd, capture_output=True, text=True)
         valid = real.stdout
     (priv / "validate.json").write_text(valid)
     none_kept = {"project": "acme", "total": 0, "misses": []}

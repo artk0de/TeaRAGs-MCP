@@ -1,0 +1,3 @@
+Fixed two outdated sections in `docs/architecture.md` and `docs/operations.md`: totals now explicitly exclude voided lines.
+
+Reviewed and acknowledged three unchanged sections. The audit tool still reports the original five flags despite the edits and acknowledgments, so its status remains unresolved.

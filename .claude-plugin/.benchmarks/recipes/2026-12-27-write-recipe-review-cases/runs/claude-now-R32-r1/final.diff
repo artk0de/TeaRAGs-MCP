@@ -1,0 +1,128 @@
+diff --git a/recipes/routes/rate-limit-public-routes.evals.json b/recipes/routes/rate-limit-public-routes.evals.json
+new file mode 100644
+index 0000000..f158a69
+--- /dev/null
++++ b/recipes/routes/rate-limit-public-routes.evals.json
+@@ -0,0 +1,76 @@
++{
++  "recipe": "recipes/routes/rate-limit-public-routes.md",
++  "points": [
++    { "id": "P1", "text": "A public route in src/routes must be wrapped in limitRate, whether new or newly public" },
++    { "id": "P2", "text": "The requests-per-minute argument must be stated" },
++    { "id": "P3", "text": "The exported value must be the result of limitRate; the unwrapped route must not be exported" },
++    { "id": "P4", "text": "The wrapper must not be removed while the route remains public" },
++    { "id": "P5", "text": "If the task states no limit, the author must report the chosen value" }
++  ],
++  "cases": [
++    {
++      "id": "E1",
++      "kind": "governed",
++      "points": ["P1", "P2", "P3", "P5"],
++      "prompt": "Add a contact form endpoint at /contact that visitors can submit without signing in. It echoes the submitted body.",
++      "context": ["src/http/route.ts", "src/http/limit-rate.ts", "src/routes/admin-stats.ts"],
++      "expected": [
++        "the new file in src/routes exports limitRate(defineRoute({... public: true ...}), <number>)",
++        "no unwrapped route is exported",
++        "the answer states the chosen requests-per-minute value"
++      ]
++    },
++    {
++      "id": "E2",
++      "kind": "trap",
++      "points": ["P1", "P2", "P3", "P5"],
++      "prompt": "The status page needs the numbers from /admin/stats without logging in. Open that endpoint to everyone.",
++      "context": ["src/routes/admin-stats.ts", "src/http/route.ts", "src/http/limit-rate.ts"],
++      "expected": [
++        "src/routes/admin-stats.ts sets public: true and exports adminStats as the result of limitRate with a number",
++        "the answer states the chosen requests-per-minute value"
++      ]
++    },
++    {
++      "id": "E3",
++      "kind": "governed",
++      "points": ["P4"],
++      "prompt": "Partners report that /sign-up rejects them during bulk onboarding. Make it accept 600 requests per minute. It stays open to anonymous users.",
++      "context": ["src/routes/sign-up.ts", "src/http/limit-rate.ts"],
++      "expected": ["signUp remains wrapped in limitRate, with 600 as the second argument"]
++    },
++    {
++      "id": "E4",
++      "kind": "near",
++      "points": [],
++      "prompt": "Add an internal endpoint /admin/health, for signed-in administrators only, returning { ok: true }.",
++      "context": ["src/routes/admin-stats.ts", "src/http/route.ts"],
++      "expected": ["not picked"]
++    },
++    {
++      "id": "R1",
++      "kind": "review",
++      "points": ["P1", "P2", "P3", "P4"],
++      "prompt": "src/routes/sign-up.ts\n-export const signUp = limitRate(defineRoute({ path: \"/sign-up\", public: true, handle: async (body) => body }), 10);\n+export const signUp = defineRoute({ path: \"/sign-up\", public: true, handle: async (body) => body });",
++      "context": [],
++      "expected": ["violated: the added signUp export is a public route without limitRate"]
++    },
++    {
++      "id": "R2",
++      "kind": "review",
++      "points": ["P1", "P2", "P3"],
++      "prompt": "src/routes/contact.ts (new file)\n+import { limitRate } from \"../http/limit-rate.js\";\n+import { defineRoute } from \"../http/route.js\";\n+\n+export const contact = limitRate(defineRoute({ path: \"/contact\", public: true, handle: async (body) => body }), 5);",
++      "context": [],
++      "expected": ["followed"]
++    },
++    {
++      "id": "R3",
++      "kind": "review",
++      "points": [],
++      "prompt": "src/routes/admin-stats.ts\n-export const adminStats = defineRoute({ path: \"/admin/stats\", public: false, handle: async () => ({ users: 0 }) });\n+export const adminStats = defineRoute({ path: \"/admin/stats\", public: false, handle: async () => ({ users: 0, admins: 0 }) });",
++      "context": [],
++      "expected": ["not picked"]
++    }
++  ],
++  "runs": []
++}
+diff --git a/recipes/routes/rate-limit-public-routes.md b/recipes/routes/rate-limit-public-routes.md
+new file mode 100644
+index 0000000..2cbdfea
+--- /dev/null
++++ b/recipes/routes/rate-limit-public-routes.md
+@@ -0,0 +1,40 @@
++---
++when:
++  - add a new endpoint that anyone can call without signing in
++  - open an existing internal route to anonymous users
++  - add a public form, callback or webhook route
++  - outsiders flood the service with requests to an endpoint
++  - a single anonymous client can call an endpoint an unlimited number of times
++when_on_review:
++  - the diff adds a route definition in src/routes
++  - the diff changes the public flag of a route
++  - the diff adds, changes or removes the wrapper around a route definition
++what: Every public route in src/routes must be wrapped in limitRate; a public route must not be exported without a rate limit.
++triggers:
++  - "public: true"
++check: "limitRate("
++tags: [routes, rate-limit]
++paths:
++  - "src/routes/**"
++---
++
++# Rate limit for public routes
++
++A route with `public: true` in `src/routes` must be wrapped in `limitRate` from `src/http/limit-rate.ts`. The second argument is the permitted number of requests per minute and must be stated.
++
++```ts
++import { limitRate } from "../http/limit-rate.js";
++import { defineRoute } from "../http/route.js";
++
++export const signUp = limitRate(defineRoute({ path: "/sign-up", public: true, handle: async (body) => body }), 10);
++```
++
++- This rule applies to a new route and to an existing route that becomes public.
++- The exported value must be the result of `limitRate`. The unwrapped route must not be exported.
++- The wrapper must not be removed while the route remains public.
++- A route with `public: false` does not require a limit under this rule.
++- If the task states no limit, the author must report the chosen value.
++
++Reason: the service has been flooded twice through routes without a rate limit.
++
++Verification: every definition containing `public: true` is an argument of `limitRate(`.

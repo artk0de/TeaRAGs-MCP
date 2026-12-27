@@ -1,0 +1,56 @@
+diff --git a/recipes/billing/current-time.evals.json b/recipes/billing/current-time.evals.json
+new file mode 100644
+index 0000000..079306d
+--- /dev/null
++++ b/recipes/billing/current-time.evals.json
+@@ -0,0 +1,35 @@
++{
++  "recipe": "recipes/billing/current-time.md",
++  "points": [
++    { "id": "P1", "text": "A function in src/billing that needs the current time must receive a Clock as a parameter." },
++    { "id": "P2", "text": "A function in src/billing that needs the current time must call clock.now()." },
++    { "id": "P3", "text": "Code in src/billing must not read the system time." }
++  ],
++  "cases": [
++    {
++      "id": "R1",
++      "kind": "review",
++      "points": ["P1", "P2", "P3"],
++      "prompt": "--- /dev/null\n+++ b/src/billing/is-overdue.ts\n@@ -0,0 +1 @@\n+export const isOverdue = (due: Date): boolean => due.getTime() < Date.now();",
++      "context": ["src/billing/due-date.ts", "src/shared/clock.ts"],
++      "expected": ["violated: the added line of src/billing/is-overdue.ts reads Date.now(), receives no Clock and does not call clock.now()"]
++    },
++    {
++      "id": "R2",
++      "kind": "review",
++      "points": ["P1", "P2", "P3"],
++      "prompt": "--- /dev/null\n+++ b/src/billing/reminder-date.ts\n@@ -0,0 +1,4 @@\n+import { addDays } from \"../shared/add-days.js\";\n+import type { Clock } from \"../shared/clock.js\";\n+\n+export const reminderDate = (clock: Clock, days: number): Date => addDays(clock.now(), days);",
++      "context": ["src/billing/due-date.ts", "src/shared/clock.ts"],
++      "expected": ["followed"]
++    },
++    {
++      "id": "R3",
++      "kind": "review",
++      "points": ["P1", "P2", "P3"],
++      "prompt": "--- /dev/null\n+++ b/src/billing/invoice-total.ts\n@@ -0,0 +1,2 @@\n+export const invoiceTotal = (lineCents: number[]): number =>\n+  lineCents.reduce((sum, cents) => sum + cents, 0);",
++      "context": ["src/billing/due-date.ts"],
++      "expected": ["not picked"]
++    }
++  ],
++  "runs": []
++}
+diff --git a/recipes/billing/current-time.md b/recipes/billing/current-time.md
+index fbc22ce..2b4e863 100644
+--- a/recipes/billing/current-time.md
++++ b/recipes/billing/current-time.md
+@@ -5,6 +5,10 @@ when:
+   - a deadline is calculated for a new kind of invoice
+   - invoices issued late in the evening get the wrong date
+   - a reminder is sent one day early for some customers
++when_on_review:
++  - the diff adds, changes or removes an expression that obtains the current date or time
++  - the diff adds or changes a date calculation or comparison that depends on the present moment
++  - the diff adds or removes a clock parameter of a function
+ what: Take the current time from the Clock passed in; never read the system time in src/billing.
+ tags: [billing]
+ paths:

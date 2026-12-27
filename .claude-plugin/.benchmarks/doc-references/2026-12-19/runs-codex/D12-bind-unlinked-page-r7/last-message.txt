@@ -1,0 +1,3 @@
+Bound “File format” in [docs/exports.md](docs/exports.md) to `LedgerCsvExporter` using section frontmatter. The prose matches the implementation.
+
+`git diff --check` passed. The audit still reports the indexed page as unlinked; the binding needs an index refresh to appear there.

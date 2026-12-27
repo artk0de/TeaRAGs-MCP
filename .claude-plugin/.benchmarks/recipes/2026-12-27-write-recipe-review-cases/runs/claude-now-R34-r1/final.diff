@@ -1,0 +1,51 @@
+diff --git a/recipes/database/large-table-report-on-replica.md b/recipes/database/large-table-report-on-replica.md
+new file mode 100644
+index 0000000..8c7dc00
+--- /dev/null
++++ b/recipes/database/large-table-report-on-replica.md
+@@ -0,0 +1,45 @@
++---
++when:
++  - add a report that reads a large table
++  - change the query of an existing report
++  - build a month-end report over transaction or ledger history
++  - a report takes the main database down at month end
++  - move heavy report reads off the main database
++when_on_review:
++  - the diff adds a report query
++  - the diff changes the SQL or the tables of a report query
++  - the diff changes the function that executes a report query
++what: A report query over a table with more than ten million rows must be executed with runOnReplica and must not be executed with runOnPrimary.
++tags: [database, reports]
++paths:
++  - "src/reports/**"
++---
++
++# Execute large-table report queries on the replica
++
++## Rule
++
++A report query that reads a table with more than ten million rows must be executed with `runOnReplica` from `src/db/connection.ts`. It must not be executed with `runOnPrimary`. The rule applies if any table read by the query, including a joined table or a subquery table, exceeds this size.
++
++If the row count of a table is unknown, the query must be executed with `runOnReplica` until the row count is established.
++
++## Rationale
++
++On two occasions, a report executed at month end made the main database unavailable.
++
++## Example
++
++```ts
++import { runOnReplica } from "../db/connection.js";
++
++export const ledgerEntryCount = () => runOnReplica({ sql: "select count(*) from ledger_entries" });
++```
++
++## Prohibited
++
++- Executing such a query with `runOnPrimary`.
++- Executing such a query on the primary database because the report period is short or the query has a filter.
++
++## Verification
++
++Identify every table read by the query. For each table with more than ten million rows, confirm that the call that executes the query is `runOnReplica`.

@@ -1,0 +1,48 @@
+diff --git a/recipes/billing/parse-money-amounts.md b/recipes/billing/parse-money-amounts.md
+new file mode 100644
+index 0000000..c0dfbab
+--- /dev/null
++++ b/recipes/billing/parse-money-amounts.md
+@@ -0,0 +1,42 @@
++---
++when:
++  - read a money amount from a string in billing
++  - import payments, refunds or other billing rows that carry an amount
++  - convert amount text from a file or a request into a value
++  - imported billing totals are off by a cent
++  - cents are lost or rounded wrongly after an import
++when_on_review:
++  - the diff adds or changes code that converts an amount string into a value
++  - the diff adds or changes an importer of billing rows that have an amount field
++what: Money amount strings in src/billing must be converted with parseMoney (bigint cents), never with Number.parseFloat.
++triggers:
++  - "parseFloat("
++check: "parseMoney("
++tags: [money]
++paths:
++  - "src/billing/**"
++---
++
++# Parsing money amounts
++
++Code in `src/billing` must convert an amount string with `parseMoney` from
++`src/billing/parse-money.ts`. The function returns the amount as a `bigint`
++number of cents.
++
++```ts
++import { parseMoney } from "./parse-money.js";
++
++export const importPayment = (row: { id: string; amount: string }) => ({ id: row.id, cents: parseMoney(row.amount) });
++```
++
++- Code must not convert an amount with `Number.parseFloat`, `parseFloat`,
++  `Number()` or unary `+`. Binary floating-point numbers cannot represent most
++  decimal fractions exactly, and cents are lost.
++- The result must remain a `bigint`. It must not be converted to `number`.
++- A field that holds the result must be named `cents`.
++- `parseMoney` discards digits after the second decimal place. It does not
++  handle negative amounts correctly. Input that can carry a minus sign must not
++  be passed to it without separate sign handling.
++
++Verification: each conversion of an amount string in the changed files is a call
++of `parseMoney`.

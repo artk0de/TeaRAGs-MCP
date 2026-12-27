@@ -1,0 +1,1 @@
+I changed how invoice totals are computed last week (already committed). Are the docs still accurate after my change? Fix whatever is out of date.

@@ -1,0 +1,5 @@
+Updated [docs/refunds.md](docs/refunds.md) to document partial refunds and rejection of amounts above the invoice’s paid amount.
+
+Verified the retry description still holds and acknowledged it. The audit found no broken references or undocumented environment variables.
+
+The follow-up audit still reports the original drift rows despite the confirmed edit and successful acknowledgment.

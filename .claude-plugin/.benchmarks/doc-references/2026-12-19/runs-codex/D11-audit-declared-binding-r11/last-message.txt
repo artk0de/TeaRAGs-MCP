@@ -1,0 +1,5 @@
+Updated [docs/refunds.md](docs/refunds.md) to explain that refunds can be full or partial and cannot exceed the amount paid.
+
+Verified the retry description still matches the code and acknowledged it unchanged. No broken references, unlinked docs, or undocumented environment variables were reported.
+
+The audit tool still reports the original drift rows after the update, so its final status remains unresolved.

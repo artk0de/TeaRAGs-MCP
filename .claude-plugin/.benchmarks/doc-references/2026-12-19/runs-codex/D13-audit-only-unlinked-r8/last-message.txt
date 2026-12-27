@@ -1,0 +1,7 @@
+The audit found no outdated claims, broken references, or undocumented environment variables.
+
+One coverage gap: [docs/exports.md](docs/exports.md) has no code binding, so future drift won’t be detected automatically. Its format claims currently match `LedgerCsvExporter`: semicolon-separated date/account/amount columns, one entry per line, and a 50,000-entry limit.
+
+BIND? Link its “File format” section to `LedgerCsvExporter`.
+
+No files or audit acknowledgements were changed.

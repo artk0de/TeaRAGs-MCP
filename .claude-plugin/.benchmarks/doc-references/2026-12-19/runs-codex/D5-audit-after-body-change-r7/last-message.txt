@@ -1,0 +1,3 @@
+Updated [architecture.md](docs/architecture.md) and [operations.md](docs/operations.md): totals include only non-voided lines.
+
+Reviewed and acknowledged three unchanged workflow sections. The audit still reports the original dirty rows despite successful edits and acknowledgments, so its status hasn’t refreshed.

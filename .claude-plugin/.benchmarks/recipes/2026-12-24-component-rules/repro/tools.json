@@ -1424,7 +1424,7 @@
   {
     "name": "find_recipe",
     "title": "Find Recipe",
-    "description": "Project rules for the change you are about to code, one call per folder. With relativePath: rules of that file, nearest to the intent first, then those of the component itself. `when` decides: any one of its lines true of your change = the rule is obligatory, even when the task does not mention its subject; a shared topic alone is not. Keep EVERY such rule, or none; a line that hangs on a fact neither task nor code gives → ask the user before the edit. Read the kept rules in ONE find_symbol(symbols: [<paths>]). match: confident = the first most likely governs, its body is included; possible = choose; none = no rule (reason). None kept → code as usual, no second call by tag or other words.",
+    "description": "Project rules for the change you are about to code, one call per folder. With relativePath: rules of that file, nearest to the intent first, then those of the component itself. `when` decides: any one of its lines true of your change = the rule is obligatory, even when the task does not mention its subject; a shared topic alone is not. Keep EVERY such rule, or none; a line that hangs on a fact neither task nor code gives → ask the user before the edit. Read the kept rules in ONE find_symbol(symbols: [<paths>]). match: confident = the first most likely governs, its body is included; possible = choose; none = no rule (reason). None kept → code as usual, no second call by tag or other words. mode review: rules to check in the diff of the given files; whenOnReview decides, withoutReviewCondition = covering rules not listed.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -1454,7 +1454,7 @@
           "type": "string"
         },
         "intent": {
-          "description": "What you will change in relativePath, not the whole task, in task words. Required unless tag.",
+          "description": "What you will change in relativePath, not the whole task, in task words. Required unless tag; unused in review.",
           "type": "string"
         },
         "tag": {
@@ -1462,16 +1462,27 @@
           "type": "string"
         },
         "relativePath": {
-          "description": "File or directory you will change; pass it whenever known: lists the rules covering it.",
-          "type": "string"
+          "description": "File or directory you will change; pass whenever known: lists its rules. review: required, changed file or a list.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
         },
         "mode": {
-          "description": "New file or existing one; default: whether relativePath exists. Rules for the other kind are withheld.",
+          "description": "New file or existing; default: whether relativePath exists. Rules for the other kind are withheld. review = check a diff.",
           "type": "string",
-          "enum": ["create", "edit"]
+          "enum": ["create", "edit", "review"]
         },
         "limit": {
-          "description": "Default 3. Omit with relativePath: an explicit limit leaves the component's own rules out.",
+          "description": "Default 3; review: all. Omit with relativePath: an explicit limit leaves the component's own rules out.",
           "type": "integer",
           "minimum": 1,
           "maximum": 9007199254740991

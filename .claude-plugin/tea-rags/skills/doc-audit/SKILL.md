@@ -66,13 +66,16 @@ target bodies; it claims "section still holds".
    default against it.
 
 3. **Decide** per section:
-   - Section claim now false/incomplete vs new body → **edit section** (Edit
-     tool). Edit = implicit ack; no `acknowledge_doc_sections` for it. Seen at
-     once in working-tree `review_docs` (row gone, kind's `pendingEdited` counts
-     it); elsewhere after next index.
+   - Section claim now false vs new body, or misleading by what it omits →
+     **edit section** (Edit tool). Edit = implicit ack; no
+     `acknowledge_doc_sections` for it. Seen at once in working-tree
+     `review_docs` (row gone, kind's `pendingEdited` counts it); elsewhere after
+     next index.
    - `@covers` row → edit the PROSE it binds, never only the frontmatter; a
      frontmatter edit does not say the prose was checked.
-   - Section still true → batch into ONE call per page:
+   - Section still true → text stays word for word, ack it. Less detail than the
+     code ≠ incomplete: never add its formula, constant or signature to make
+     true prose "more precise". Batch into ONE call per page:
 
      ```
      acknowledge_doc_sections(project, path, sections: [{docRelPath, headingPath, ordinal}])
@@ -144,6 +147,7 @@ ENV-LEFT <NAME> — <other program | internal | secret | location not chosen>
 ## Red Flags — STOP
 
 - Acknowledge without reading changed target body → redo step 2
+- True section rewritten to be "more precise" → revert, acknowledge it (step 3)
 - Grep / Read over docs to find stale text → `review_docs` owns the list
 - "Docs citing X" asked → not this skill:
   `get_callers(includeDocReferences: true)`

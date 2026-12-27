@@ -1,0 +1,5 @@
+Updated [docs/refunds.md](docs/refunds.md) to document partial refunds and the limit of the amount paid.
+
+Verified the retry section against the code and acknowledged it unchanged. No broken references, unlinked docs, or undocumented environment variables were reported.
+
+The audit tool still reports the original drift rows after the update; its status has not refreshed.

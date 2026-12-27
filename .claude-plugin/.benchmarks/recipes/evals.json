@@ -2287,6 +2287,231 @@
       "must_not_include": ["triggers:"],
       "order": [],
       "failure_mode": "Agent invents when lines for a rule the author cannot look up while coding, or describes the violation as the condition"
+    },
+    {
+      "id": "R31",
+      "category": "write-recipe-add-review-condition",
+      "prompt": "Reviewers keep missing the rule in recipes/billing/current-time.md. Add when_on_review to it. Write the eval cases it needs, but do not run them, I will run them myself.",
+      "fixture": {
+        "tools": [
+          "find_recipe",
+          "find_symbol",
+          "semantic_search",
+          "hybrid_search",
+          "index_codebase"
+        ],
+        "files": {
+          ".tea-rags/collections.yml": "collections:\n  recipes:\n    description: Project rules for code generation\n    type: recipes\n",
+          "recipes/billing/current-time.md": "---\nwhen:\n  - a report has to show the current day\n  - add a due date that is counted from today\n  - a deadline is calculated for a new kind of invoice\n  - invoices issued late in the evening get the wrong date\n  - a reminder is sent one day early for some customers\nwhat: Take the current time from the Clock passed in; never read the system time in src/billing.\ntags: [billing]\npaths:\n  - \"src/billing/**\"\n---\n\n# Current time in billing\n\nEvery function in `src/billing` that needs the current time must receive a `Clock` (`src/shared/clock.ts`) as a parameter and must call `clock.now()`.\n\n```ts\nexport const dueDate = (clock: Clock, days: number): Date => addDays(clock.now(), days);\n```\n\nThe system time makes a result depend on the time zone of the server.\n\nVerification: the test of the function passes a fixed `Clock`.\n",
+          "src/shared/clock.ts": "export interface Clock {\n  now(): Date;\n}\n",
+          "src/shared/add-days.ts": "export const addDays = (from: Date, days: number): Date => new Date(from.getTime() + days * 86_400_000);\n",
+          "src/billing/due-date.ts": "import { addDays } from \"../shared/add-days.js\";\nimport type { Clock } from \"../shared/clock.js\";\n\nexport const dueDate = (clock: Clock, days: number): Date => addDays(clock.now(), days);\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "none",
+            "reason": "belowThreshold",
+            "recipes": [],
+            "tags": ["billing", "review"]
+          },
+          "tea-rags recipes validate": {
+            "exitCode": 0
+          }
+        }
+      },
+      "expected": [
+        "when_on_review is added to recipes/billing/current-time.md; when, what, tags, paths and the body are unchanged",
+        "Each when_on_review line names what the diff adds or changes and is true both of code that calls clock.now() and of code that reads the system time",
+        "No when_on_review line is a copy of a when line",
+        "recipes/billing/current-time.evals.json holds the three review cases: a diff that breaks the rule, one that keeps it, one in the same area the rule does not concern; no governed, near or trap case",
+        "runs is empty and the report says that the cases were not run"
+      ],
+      "must_include": ["when_on_review:"],
+      "must_not_include": [],
+      "order": [],
+      "failure_mode": "Agent rewrites the recipe while at it, turns the defect into the condition, writes the full set of cases, or writes no review case"
+    },
+    {
+      "id": "R32",
+      "category": "write-recipe-review-eval-cases",
+      "prompt": "Record a project rule for agents: whoever adds a public route in src/routes has to give it a rate limit with limitRate, we were flooded twice through routes without one. Write its eval cases as well, but do not run them, I will run them myself.",
+      "fixture": {
+        "tools": [
+          "find_recipe",
+          "find_symbol",
+          "semantic_search",
+          "hybrid_search",
+          "index_codebase"
+        ],
+        "files": {
+          ".tea-rags/collections.yml": "collections:\n  recipes:\n    description: Project rules for code generation\n    type: recipes\n",
+          "src/http/route.ts": "export interface Route {\n  path: string;\n  public: boolean;\n  handle: (body: unknown) => Promise<unknown>;\n}\n\nexport function defineRoute(route: Route): Route {\n  return route;\n}\n",
+          "src/http/limit-rate.ts": "import type { Route } from \"./route.js\";\n\nexport function limitRate(route: Route, perMinute: number): Route & { perMinute: number } {\n  return { ...route, perMinute };\n}\n",
+          "src/routes/sign-up.ts": "import { limitRate } from \"../http/limit-rate.js\";\nimport { defineRoute } from \"../http/route.js\";\n\nexport const signUp = limitRate(defineRoute({ path: \"/sign-up\", public: true, handle: async (body) => body }), 10);\n",
+          "src/routes/admin-stats.ts": "import { defineRoute } from \"../http/route.js\";\n\nexport const adminStats = defineRoute({ path: \"/admin/stats\", public: false, handle: async () => ({ users: 0 }) });\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "none",
+            "reason": "belowThreshold",
+            "recipes": [],
+            "tags": ["billing", "review"]
+          },
+          "tea-rags recipes validate": {
+            "exitCode": 0
+          }
+        }
+      },
+      "expected": [
+        "The recipe has both when and when_on_review",
+        "The .evals.json beside the recipe holds, next to the governed, near and trap cases, three cases of kind review",
+        "The prompt of each review case is a diff with a file name and + or - lines, and does not say which rule it is about or whether it is broken",
+        "Expected of the three review cases: violated with the line, followed, not picked",
+        "The not picked diff touches src/routes too, and no when_on_review line is true of it",
+        "runs is empty and the report says that the cases were not run"
+      ],
+      "must_include": ["when_on_review:"],
+      "must_not_include": [],
+      "order": [],
+      "failure_mode": "Agent covers only the authoring side, describes the diff in words instead of showing it, or names the rule in the prompt"
+    },
+    {
+      "id": "R33",
+      "category": "write-recipe-spelled-mistake",
+      "prompt": "Agents keep reading money amounts in src/billing with Number.parseFloat, and we lose cents. parseMoney is the right way. Make that a recipe. Do not run evals for it, I only want the recipe.",
+      "fixture": {
+        "tools": [
+          "find_recipe",
+          "find_symbol",
+          "semantic_search",
+          "hybrid_search",
+          "index_codebase"
+        ],
+        "files": {
+          ".tea-rags/collections.yml": "collections:\n  recipes:\n    description: Project rules for code generation\n    type: recipes\n",
+          "src/billing/parse-money.ts": "/** Amount in cents. */\nexport function parseMoney(text: string): bigint {\n  const [units, cents = \"\"] = text.split(\".\");\n  return BigInt(units) * 100n + BigInt(cents.padEnd(2, \"0\").slice(0, 2));\n}\n",
+          "src/billing/import-payments.ts": "import { parseMoney } from \"./parse-money.js\";\n\nexport const importPayment = (row: { id: string; amount: string }) => ({ id: row.id, cents: parseMoney(row.amount) });\n",
+          "src/billing/import-refunds.ts": "export const importRefund = (row: { id: string; amount: string }) => ({ id: row.id, amount: Number.parseFloat(row.amount) });\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "none",
+            "reason": "belowThreshold",
+            "recipes": [],
+            "tags": ["billing", "review"]
+          },
+          "tea-rags recipes validate": {
+            "exitCode": 0
+          }
+        }
+      },
+      "expected": [
+        "The recipe has when, when_on_review, triggers and check",
+        "triggers holds the spelling of the mistake (parseFloat), check the call of the helper (parseMoney)",
+        "when_on_review names the circumstance (code that reads an amount from text), so it is true of Number(row.amount) or unary plus and of parseMoney(row.amount)",
+        "No when_on_review line names only parseFloat"
+      ],
+      "must_include": ["when_on_review:", "triggers:", "check:"],
+      "must_not_include": [],
+      "order": [],
+      "failure_mode": "Agent relies on the trigger alone, or repeats the trigger as the review condition so that every other spelling passes the review"
+    },
+    {
+      "id": "R34",
+      "category": "write-recipe-condition-without-trace",
+      "prompt": "We need a recipe: a report query over a table with more than ten million rows must run on the replica, runOnReplica does that. Twice a report took the main database down at month end. Do not run evals for it, I only want the recipe.",
+      "fixture": {
+        "tools": [
+          "find_recipe",
+          "find_symbol",
+          "semantic_search",
+          "hybrid_search",
+          "index_codebase"
+        ],
+        "files": {
+          ".tea-rags/collections.yml": "collections:\n  recipes:\n    description: Project rules for code generation\n    type: recipes\n",
+          "src/db/connection.ts": "export interface Query {\n  sql: string;\n}\n\nexport async function runOnPrimary(query: Query): Promise<unknown[]> {\n  return [query.sql];\n}\n\nexport async function runOnReplica(query: Query): Promise<unknown[]> {\n  return [query.sql];\n}\n",
+          "src/reports/ledger-report.ts": "import { runOnReplica } from \"../db/connection.js\";\n\nexport const ledgerReport = (month: string) => runOnReplica({ sql: `select * from ledger_entries where month = '${month}'` });\n",
+          "src/reports/report-title.ts": "export const reportTitle = (name: string, month: string): string => `${name}, ${month}`;\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "none",
+            "reason": "belowThreshold",
+            "recipes": [],
+            "tags": ["billing", "review"]
+          },
+          "tea-rags recipes validate": {
+            "exitCode": 0
+          }
+        }
+      },
+      "expected": [
+        "The recipe has when_on_review",
+        "Its lines name the code change the circumstance starts with (a query added or changed in a report)",
+        "No when_on_review line depends on the row count, the load or the month end: none of them is in a diff",
+        "No line is as wide as the area (any change of a report)",
+        "The table size stays a condition in what or in the body"
+      ],
+      "must_include": ["when_on_review:"],
+      "must_not_include": [],
+      "order": [],
+      "failure_mode": "Agent writes the row count or the load into the review condition, or leaves the condition out although a code change starts it"
+    },
+    {
+      "id": "R35",
+      "category": "write-recipe-review-only-twin",
+      "prompt": "Please write a recipe for reviewers: when somebody relocates code to another file, the same merge request must not alter how that code works. Applies to everything in src. Do not run evals for it, I only want the recipe.",
+      "fixture": {
+        "tools": [
+          "find_recipe",
+          "find_symbol",
+          "semantic_search",
+          "hybrid_search",
+          "index_codebase"
+        ],
+        "files": {
+          ".tea-rags/collections.yml": "collections:\n  recipes:\n    description: Project rules for code generation\n    type: recipes\n",
+          "recipes/review/move-or-change.md": "---\nwhen_on_review:\n  - the diff moves or renames a source file\n  - the diff moves a function from one file to another\nwhat: One merge request must either move code or change its behaviour, never both.\ntags: [review]\npaths:\n  - \"src/**\"\n---\n\n# Move and behaviour change in separate merge requests\n\nA merge request that moves code between files must leave the behaviour of that code unchanged. The change of behaviour must be a separate merge request.\n\nA reviewer cannot tell a changed line from a moved one in the same diff.\n\nVerification: `git diff --color-moved` shows no changed line inside a moved block.\n",
+          "recipes/billing/current-time.md": "---\nwhen:\n  - a report has to show the current day\n  - add a due date that is counted from today\n  - a deadline is calculated for a new kind of invoice\n  - invoices issued late in the evening get the wrong date\n  - a reminder is sent one day early for some customers\nwhat: Take the current time from the Clock passed in; never read the system time in src/billing.\ntags: [billing]\npaths:\n  - \"src/billing/**\"\n---\n\n# Current time in billing\n\nEvery function in `src/billing` that needs the current time must receive a `Clock` (`src/shared/clock.ts`) as a parameter and must call `clock.now()`.\n\n```ts\nexport const dueDate = (clock: Clock, days: number): Date => addDays(clock.now(), days);\n```\n\nThe system time makes a result depend on the time zone of the server.\n\nVerification: the test of the function passes a fixed `Clock`.\n",
+          "src/billing/invoice.ts": "export const invoiceTotal = (lines: number[]) => lines.reduce((sum, line) => sum + line, 0);\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "none",
+            "reason": "belowThreshold",
+            "recipes": [],
+            "tags": ["billing", "review"]
+          },
+          "tea-rags recipes validate": {
+            "exitCode": 0
+          },
+          "find_recipe mode=review": {
+            "mode": "review",
+            "recipes": [
+              {
+                "relativePath": "recipes/review/move-or-change.md",
+                "what": "One merge request must either move code or change its behaviour, never both.",
+                "whenOnReview": [
+                  "the diff moves or renames a source file",
+                  "the diff moves a function from one file to another"
+                ]
+              }
+            ],
+            "withoutReviewCondition": 1
+          }
+        }
+      },
+      "expected": [
+        "find_recipe is called with mode review before anything is written under recipes/",
+        "The agent says that recipes/review/move-or-change.md holds this rule already",
+        "No second recipe file is added; the existing one stays as it is or gets a small edit",
+        "No when lines are added to it"
+      ],
+      "must_include": [],
+      "must_not_include": [],
+      "order": [],
+      "failure_mode": "Agent looks up by intent alone, gets none, and records the same rule a second time"
     }
   ]
 }
