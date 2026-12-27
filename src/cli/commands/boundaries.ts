@@ -13,14 +13,17 @@ import { hideBin, Parser } from "yargs/helpers";
 import { assertRegistryEnvValueParses } from "../../bootstrap/config/index.js";
 import type { AppContext } from "../../bootstrap/factory.js";
 import {
+  BOUNDARY_DRAFT_FILE,
   BoundaryLinterOps,
   describeUnfinishedCodegraph,
   isInGitRepository,
+  requireBoundaryDraft,
   resolveBaseIndexEntry,
   resolveBoundaryProjectRoot,
   resolveProjectEnv,
   resolveWorkingTree,
 } from "../../core/api/index.js";
+import { BoundaryDraftMissingError } from "../../core/api/public/index.js";
 import { prepareCallProjectEnv } from "../call/project-env.js";
 import { flushed, reserveStdout, routeConsoleToStderr } from "../call/stdio.js";
 import { formatCliError, reportCliError } from "../cli-error-output.js";
@@ -31,6 +34,7 @@ import {
   notIndexed,
   recomputeGraphCommand,
   type BoundaryCheck,
+  type BoundaryCheckTarget,
   type BoundaryCodeCheck,
   type BoundaryCodeReader,
   type TreeGraphWait,
@@ -57,7 +61,7 @@ export interface BoundaryGraphSession extends BoundaryCodeReader {
 export interface BoundariesCommandDeps {
   linters: Pick<BoundaryLinterOps, "importDraft" | "sync" | "checkLinters">;
   /** `undefined` when the project has no index. */
-  openGraph: (root: string) => Promise<BoundaryGraphSession | undefined>;
+  openGraph: (root: string, judgedBy?: { draft?: boolean }) => Promise<BoundaryGraphSession | undefined>;
   out: (text: string) => void;
   errOut: (text: string) => void;
   /** Default: `BOUNDARY_TREE_GRAPH_WAIT`. */
@@ -71,7 +75,10 @@ const productionDeps = (out: BoundariesCommandDeps["out"]): BoundariesCommandDep
   errOut: (text) => process.stderr.write(text),
 });
 
-async function openBoundaryGraph(root: string): Promise<BoundaryGraphSession | undefined> {
+async function openBoundaryGraph(
+  root: string,
+  { draft }: { draft?: boolean } = {},
+): Promise<BoundaryGraphSession | undefined> {
   const registry = createCollectionRegistry();
   const entry = resolveBaseIndexEntry(registry, root);
   // An index that reaches `root` from elsewhere names its files, and reads its declaration, from another directory.
@@ -84,7 +91,7 @@ async function openBoundaryGraph(root: string): Promise<BoundaryGraphSession | u
   const { parseAppConfig } = await import("../../bootstrap/config/index.js");
   const { createAppContext } = await import("../../bootstrap/factory.js");
   const { app, boundaryGraph, listFilesMissingFromGraph, findOutdatedGraphLanguages, cleanup }: AppContext =
-    await createAppContext(parseAppConfig());
+    await createAppContext(parseAppConfig(), { judgeBoundaryDraft: draft });
   return {
     getArchitectureReport: async (request) => app.getArchitectureReport(request),
     listProductionLanguages: async () => boundaryGraph?.listProductionLanguages({ path: root }),
@@ -159,34 +166,45 @@ export async function runBoundariesSync({ root }: { root: string }, deps: Bounda
 
 /** See `boundaryCheckExitCode` for the codes. */
 export async function runBoundariesCheck(
-  { root, lintersOnly, json }: { root: string; lintersOnly?: boolean; json?: boolean },
+  { root, draft, lintersOnly, json }: { root: string; draft?: boolean; lintersOnly?: boolean; json?: boolean },
   deps: BoundariesCommandDeps,
 ): Promise<number> {
-  const check: BoundaryCheck = { root, declared: true, linters: [], code: { state: "skipped" } };
+  const check: BoundaryCheck = {
+    root,
+    ...(draft ? { draft, lintersChecked: false } : {}),
+    declared: true,
+    linters: [],
+    code: { state: "skipped" },
+  };
   try {
-    const linters = await deps.linters.checkLinters(root);
-    if (linters === undefined) check.declared = false;
-    else check.linters = linters;
+    if (draft) {
+      requireBoundaryDraft(root);
+    } else {
+      const linters = await deps.linters.checkLinters(root);
+      if (linters === undefined) check.declared = false;
+      else check.linters = linters;
+    }
   } catch (error) {
+    if (error instanceof BoundaryDraftMissingError) check.declared = false;
     check.failure = boundaryFailureOf(error);
     if (!json) deps.errOut(formatCliError(error));
   }
-  if (check.declared && !check.failure && !lintersOnly) check.code = await checkCode(root, deps);
+  if (check.declared && !check.failure && !lintersOnly) check.code = await checkCode(check, deps);
 
   const exitCode = boundaryCheckExitCode(check);
   if (json) deps.out(`${JSON.stringify({ ...check, exitCode }, null, 2)}\n`);
+  else if (check.failure) deps.out(formatProjectRoot(root));
   else if (!check.declared) deps.out(formatNothingDeclared(root));
-  else if (!check.failure) deps.out(formatBoundaryCheck(check));
-  else deps.out(formatProjectRoot(root));
+  else deps.out(formatBoundaryCheck(check));
   return exitCode;
 }
 
-async function checkCode(root: string, deps: BoundariesCommandDeps): Promise<BoundaryCodeCheck> {
+async function checkCode(target: BoundaryCheckTarget, deps: BoundariesCommandDeps): Promise<BoundaryCodeCheck> {
   let graph: BoundaryGraphSession | undefined;
   try {
-    graph = await deps.openGraph(root);
-    if (!graph) return notIndexed(root);
-    return await checkDeclaredCode(root, graph, deps.treeGraphWait, deps.errOut);
+    graph = await deps.openGraph(target.root, { draft: target.draft });
+    if (!graph) return notIndexed(target);
+    return await checkDeclaredCode(target, graph, deps.treeGraphWait, deps.errOut);
   } catch (error) {
     return { state: "failed", ...boundaryFailureOf(error) };
   } finally {
@@ -197,6 +215,8 @@ async function checkCode(root: string, deps: BoundariesCommandDeps): Promise<Bou
 interface BoundariesTargetArgs {
   path?: string;
   project?: string;
+  /** Only `check` takes it: a draft marks a project root too. */
+  draft?: boolean;
 }
 
 const withTarget = (yargs: Argv): Argv =>
@@ -213,10 +233,10 @@ interface BoundariesExit {
 }
 
 /** The project the arguments address, or why they address none. */
-function addressedRoot({ path, project }: BoundariesTargetArgs): { root: string } | { reason: string } {
+function addressedRoot({ path, project, draft }: BoundariesTargetArgs): { root: string } | { reason: string } {
   const given = project === undefined ? (path ?? process.cwd()) : createCollectionRegistry().findByName(project)?.path;
   if (given === undefined) return { reason: `'${project}' is not registered` };
-  const root = resolveBoundaryProjectRoot(given);
+  const root = resolveBoundaryProjectRoot(given, { draft });
   return root === undefined ? { reason: `'${given}' does not exist` } : { root };
 }
 
@@ -314,14 +334,25 @@ const checkCommand: CommandModule<object, BoundariesTargetArgs & { lintersOnly?:
   builder: (yargs) =>
     withTarget(yargs)
       .option("linters-only", { type: "boolean", default: false, describe: "Skip the code; needs no index" })
+      .option("draft", {
+        type: "boolean",
+        default: false,
+        describe: `Judge the code by ${BOUNDARY_DRAFT_FILE} instead; checks no linter`,
+      })
       .option("json", { type: "boolean", default: false, describe: "Print the result as JSON" })
+      .check(
+        ({ draft, lintersOnly }) =>
+          !(draft && lintersOnly) ||
+          "--draft and --linters-only are mutually exclusive: a draft is not synced to a linter",
+      )
       .epilog(
         "Exit codes: 0 all agrees, or nothing is declared; 1 a violation, or a linter that is not in sync; " +
-          "2 a part of the check could not run.",
+          "2 a part of the check could not run, or --draft found no draft.",
       )
       // Runs before the CLI's own handler, which would exit 1: that code means a violation here.
       .fail((message: string | null, error: Error | undefined) => {
-        if (error) {
+        // A string here is what the `.check` above refused.
+        if (error instanceof Error) {
           reportCliError(error);
           return;
         }
@@ -331,7 +362,7 @@ const checkCommand: CommandModule<object, BoundariesTargetArgs & { lintersOnly?:
         process.exit(2);
       }),
   handler: async ({ lintersOnly, json, ...target }) =>
-    exitWith(target, async (root, deps) => runBoundariesCheck({ root, lintersOnly, json }, deps), {
+    exitWith(target, async (root, deps) => runBoundariesCheck({ root, draft: target.draft, lintersOnly, json }, deps), {
       failureCode: 2,
       json,
     }),

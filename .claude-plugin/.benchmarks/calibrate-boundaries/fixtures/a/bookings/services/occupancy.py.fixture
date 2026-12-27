@@ -1,0 +1,5 @@
+from bookings.storage.booking_repo import count_bookings
+
+
+def occupancy(rooms: int) -> float:
+    return count_bookings() / rooms

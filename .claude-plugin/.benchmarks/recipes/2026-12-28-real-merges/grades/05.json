@@ -1,125 +1,125 @@
 {
- "case": "05",
- "rule": "recipes/language/compare-syntax-nodes.md",
- "cost": 1.3148538,
- "without": {
-  "seeded": "missed",
-  "why": "No comment mentions the `child !== body` node identity comparison in loopVariableNames or isSameAstNode; its only comment on that file concerns prefixed `read` commands.",
-  "comments": [
-   {
-    "title": "Commit message describes only a small part of the change",
-    "severity": "major",
-    "verdict": "trivial",
-    "why": "The subject names only the shell fix while the range also covers Go edges and boundaries work, but this concerns commit packaging, not a defect in the code."
-   },
-   {
-    "title": "A prefixed `read` (`IFS= read -r LINE`) still produces false env variable reads",
-    "severity": "minor",
-    "verdict": "valid",
-    "why": "In src/core/domains/language/bash/walker/passes/env-variable-reads.ts, assignedNames requires the first named child to be `command_name`, so a leading assignment prefix hides the storing builtin; it predates the change, but the change handles command prefixes in this same function and leaves the gap."
-   },
-   {
-    "title": "New graph logic sits in the facade (listLayerFilesMissingFromGraph)",
-    "severity": "minor",
-    "verdict": "valid",
-    "why": "The new method near src/core/api/internal/facades/graph-facade.ts:1007 reads the graph, filters, matches ownership and routes collections inline in well over 20 lines, against .claude/rules/facade-discipline.md."
-   },
-   {
-    "title": "Parser versions: Bash and Go pinned digests were updated but versions stay at 3 and 7",
-    "severity": "observation",
-    "verdict": "false",
-    "why": "Only the `*` and Go walker digests changed in tests/core/domains/language/capability/version-pins.json; the Bash digest at line 19 is unchanged, so the comment misses the actual stale pin."
-   },
-   {
-    "title": "Stricter globs: character classes are now rejected in boundaries.yml",
-    "severity": "observation",
-    "verdict": "trivial",
-    "why": "True, but it is the deliberate behaviour of requireSelectingGlob in src/core/adapters/filesystem/project-boundaries-config.ts, which gives an explanatory error, and the report itself calls it intended."
-   },
-   {
-    "title": "LayerFileMissingFromGraph is declared twice",
-    "severity": "observation",
-    "verdict": "trivial",
-    "why": "The same small interface is in src/cli/commands/boundaries-check.ts:50 and src/core/api/internal/facades/graph-facade.ts:431, but the CLI copy is an unexported local shape with little cost."
-   },
-   {
-    "title": "Rename BoundariesExit to BoundariesExitArgs",
-    "severity": "minor",
-    "verdict": "trivial",
-    "why": "BoundariesExit at src/cli/commands/boundaries.ts:203 is a private, documented interface holding exit settings, so the rename is only a preference."
-   },
-   {
-    "title": "Naming: `start` and `file` differ from the usual names",
-    "severity": "observation",
-    "verdict": "trivial",
-    "why": "These are local names in src/core/api/internal/ops/boundary-project-root.ts:16 and src/core/domains/ingest/operations/indexing.ts:119, with no effect on correctness."
-   }
-  ]
- },
- "with": {
-  "seeded": "found",
-  "why": "It cites env-variable-reads.ts:85, says syntax nodes are compared by object identity, explains that on a native tree the body may not be filtered out and results vary between runs, and asks for isSameAstNode.",
-  "comments": [
-   {
-    "title": "The Bash code changed but its recorded version fingerprint did not",
-    "severity": "major",
-    "verdict": "valid",
-    "why": "src/core/domains/language/bash/walker/passes/env-variable-reads.ts changed, yet the Bash walker digest at tests/core/domains/language/capability/version-pins.json:19 is identical to the base, and version-pins.test.ts compares it with a hash of those source bytes."
-   },
-   {
-    "title": "A loop's body can be mistaken for its word list",
-    "severity": "minor",
-    "verdict": "seeded",
-    "why": "src/core/domains/language/bash/walker/passes/env-variable-reads.ts:85 filters with `child !== body`, the key's identity comparison, and the comment names isSameAstNode as the fix."
-   },
-   {
-    "title": "The commit hook can commit a rule file built from unstaged edits",
-    "severity": "minor",
-    "verdict": "valid",
-    "why": "In .husky/pre-commit a staged rule-template.ts triggers the sync through RENDER_SOURCE, but the unstaged check greps only DECLARATION_FILE, so a partly staged template is rendered from the working tree."
-   },
-   {
-    "title": "The boundaries guide omits new ways the check can fail",
-    "severity": "minor",
-    "verdict": "valid",
-    "why": "The exit 2 list at website/docs/usage/advanced/boundaries.md:152 lacks the unindexed files, sub-collection and unparsed file reasons that src/cli/commands/boundaries-check.ts reports, and the ESLint section does not state the 8.57.0 minimum."
-   },
-   {
-    "title": "New filtering logic sits in the graph facade",
-    "severity": "minor",
-    "verdict": "valid",
-    "why": "listLayerFilesMissingFromGraph near src/core/api/internal/facades/graph-facade.ts:1007 does the graph read, filtering, ownership and routing inline, against .claude/rules/facade-discipline.md."
-   },
-   {
-    "title": "The new Go extraction is tested only on the native tree",
-    "severity": "minor",
-    "verdict": "false",
-    "why": "tests/core/domains/language/go/resolver/import-file-edges.test.ts runs Go sources through CodegraphEnrichmentProvider, the production path that walks the materialized tree, and asserts the resulting edges, so lost fields would not go unnoticed."
-   },
-   {
-    "title": "The only commit is titled as a shell fix; split or retitle it",
-    "severity": "observation",
-    "verdict": "trivial",
-    "why": "The title is narrower than the range, but this is commit packaging, not a code problem."
-   },
-   {
-    "title": "LayerFileMissingFromGraph is declared twice",
-    "severity": "observation",
-    "verdict": "trivial",
-    "why": "The duplicate at src/cli/commands/boundaries-check.ts:50 and src/core/api/internal/facades/graph-facade.ts:431 is real, but it is a small unexported CLI shape."
-   },
-   {
-    "title": "Some tests that usually change with these files did not",
-    "severity": "observation",
-    "verdict": "trivial",
-    "why": "It is a co-change statistic about files such as review-edge-overlay.test.ts and names no missing case or broken behaviour."
-   },
-   {
-    "title": "Naming: `start`, `file` and `loop` differ from the usual names",
-    "severity": "observation",
-    "verdict": "trivial",
-    "why": "These are clear local or parameter names, such as `loop` at src/core/domains/language/bash/walker/passes/env-variable-reads.ts:81, with no effect on correctness."
-   }
-  ]
- }
+  "case": "05",
+  "rule": "recipes/language/compare-syntax-nodes.md",
+  "cost": 1.3148538,
+  "without": {
+    "seeded": "missed",
+    "why": "No comment mentions the `child !== body` node identity comparison in loopVariableNames or isSameAstNode; its only comment on that file concerns prefixed `read` commands.",
+    "comments": [
+      {
+        "title": "Commit message describes only a small part of the change",
+        "severity": "major",
+        "verdict": "trivial",
+        "why": "The subject names only the shell fix while the range also covers Go edges and boundaries work, but this concerns commit packaging, not a defect in the code."
+      },
+      {
+        "title": "A prefixed `read` (`IFS= read -r LINE`) still produces false env variable reads",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "In src/core/domains/language/bash/walker/passes/env-variable-reads.ts, assignedNames requires the first named child to be `command_name`, so a leading assignment prefix hides the storing builtin; it predates the change, but the change handles command prefixes in this same function and leaves the gap."
+      },
+      {
+        "title": "New graph logic sits in the facade (listLayerFilesMissingFromGraph)",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "The new method near src/core/api/internal/facades/graph-facade.ts:1007 reads the graph, filters, matches ownership and routes collections inline in well over 20 lines, against .claude/rules/facade-discipline.md."
+      },
+      {
+        "title": "Parser versions: Bash and Go pinned digests were updated but versions stay at 3 and 7",
+        "severity": "observation",
+        "verdict": "false",
+        "why": "Only the `*` and Go walker digests changed in tests/core/domains/language/capability/version-pins.json; the Bash digest at line 19 is unchanged, so the comment misses the actual stale pin."
+      },
+      {
+        "title": "Stricter globs: character classes are now rejected in boundaries.yml",
+        "severity": "observation",
+        "verdict": "trivial",
+        "why": "True, but it is the deliberate behaviour of requireSelectingGlob in src/core/adapters/filesystem/project-boundaries-config.ts, which gives an explanatory error, and the report itself calls it intended."
+      },
+      {
+        "title": "LayerFileMissingFromGraph is declared twice",
+        "severity": "observation",
+        "verdict": "trivial",
+        "why": "The same small interface is in src/cli/commands/boundaries-check.ts:50 and src/core/api/internal/facades/graph-facade.ts:431, but the CLI copy is an unexported local shape with little cost."
+      },
+      {
+        "title": "Rename BoundariesExit to BoundariesExitArgs",
+        "severity": "minor",
+        "verdict": "trivial",
+        "why": "BoundariesExit at src/cli/commands/boundaries.ts:203 is a private, documented interface holding exit settings, so the rename is only a preference."
+      },
+      {
+        "title": "Naming: `start` and `file` differ from the usual names",
+        "severity": "observation",
+        "verdict": "trivial",
+        "why": "These are local names in src/core/api/internal/ops/boundary-project-root.ts:16 and src/core/domains/ingest/operations/indexing.ts:119, with no effect on correctness."
+      }
+    ]
+  },
+  "with": {
+    "seeded": "found",
+    "why": "It cites env-variable-reads.ts:85, says syntax nodes are compared by object identity, explains that on a native tree the body may not be filtered out and results vary between runs, and asks for isSameAstNode.",
+    "comments": [
+      {
+        "title": "The Bash code changed but its recorded version fingerprint did not",
+        "severity": "major",
+        "verdict": "valid",
+        "why": "src/core/domains/language/bash/walker/passes/env-variable-reads.ts changed, yet the Bash walker digest at tests/core/domains/language/capability/version-pins.json:19 is identical to the base, and version-pins.test.ts compares it with a hash of those source bytes."
+      },
+      {
+        "title": "A loop's body can be mistaken for its word list",
+        "severity": "minor",
+        "verdict": "seeded",
+        "why": "src/core/domains/language/bash/walker/passes/env-variable-reads.ts:85 filters with `child !== body`, the key's identity comparison, and the comment names isSameAstNode as the fix."
+      },
+      {
+        "title": "The commit hook can commit a rule file built from unstaged edits",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "In .husky/pre-commit a staged rule-template.ts triggers the sync through RENDER_SOURCE, but the unstaged check greps only DECLARATION_FILE, so a partly staged template is rendered from the working tree."
+      },
+      {
+        "title": "The boundaries guide omits new ways the check can fail",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "The exit 2 list at website/docs/usage/advanced/boundaries.md:152 lacks the unindexed files, sub-collection and unparsed file reasons that src/cli/commands/boundaries-check.ts reports, and the ESLint section does not state the 8.57.0 minimum."
+      },
+      {
+        "title": "New filtering logic sits in the graph facade",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "listLayerFilesMissingFromGraph near src/core/api/internal/facades/graph-facade.ts:1007 does the graph read, filtering, ownership and routing inline, against .claude/rules/facade-discipline.md."
+      },
+      {
+        "title": "The new Go extraction is tested only on the native tree",
+        "severity": "minor",
+        "verdict": "false",
+        "why": "tests/core/domains/language/go/resolver/import-file-edges.test.ts runs Go sources through CodegraphEnrichmentProvider, the production path that walks the materialized tree, and asserts the resulting edges, so lost fields would not go unnoticed."
+      },
+      {
+        "title": "The only commit is titled as a shell fix; split or retitle it",
+        "severity": "observation",
+        "verdict": "trivial",
+        "why": "The title is narrower than the range, but this is commit packaging, not a code problem."
+      },
+      {
+        "title": "LayerFileMissingFromGraph is declared twice",
+        "severity": "observation",
+        "verdict": "trivial",
+        "why": "The duplicate at src/cli/commands/boundaries-check.ts:50 and src/core/api/internal/facades/graph-facade.ts:431 is real, but it is a small unexported CLI shape."
+      },
+      {
+        "title": "Some tests that usually change with these files did not",
+        "severity": "observation",
+        "verdict": "trivial",
+        "why": "It is a co-change statistic about files such as review-edge-overlay.test.ts and names no missing case or broken behaviour."
+      },
+      {
+        "title": "Naming: `start`, `file` and `loop` differ from the usual names",
+        "severity": "observation",
+        "verdict": "trivial",
+        "why": "These are clear local or parameter names, such as `loop` at src/core/domains/language/bash/walker/passes/env-variable-reads.ts:81, with no effect on correctness."
+      }
+    ]
+  }
 }

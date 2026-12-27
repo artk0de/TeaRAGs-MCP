@@ -495,7 +495,7 @@ them independently — there is no directory marketplace under \`harness/qwen/\`
   + the stale-build warning), the read-ledger reset; UserPromptSubmit \`turn-routing.sh --harness qwen\`,
   \`search-drift.sh --harness qwen\` and the ledger; PreToolUse (\`grep_search|run_shell_command\`)
   \`search-drift.sh\` — \`permissionDecision: "deny"\` once after 3 looks at source by text search (an
-  alternation, or a source read chained with a search) with no tea-rags call (one deny per 120 s; reads alone never denied); PreToolUse (\`read_file|run_shell_command\` |
+  alternation, or a source read chained with a search) with no tea-rags call (one deny per 120 s; reads alone never denied); PreToolUse (\`read_file|run_shell_command|grep_search\` |
   \`mcp__*tea-rags*__find_symbol\`) and PostToolUse the ledger; PostToolUse (\`run_shell_command\`)
   \`cleanup-clone.sh\`; PreToolUse (\`agent|task\`) \`subagent-context.sh\` — the subagent search block
   (alias line resolved from the hook stdin's \`cwd\` + \`subagent-block.txt\`) prepended to the dispatch
@@ -697,6 +697,7 @@ export async function renderQwenHarness(root: string): Promise<Map<string, strin
       description: manifest.description,
       mcpServers: {
         // By default Qwen Code hides MCP tools behind tool_search + tool_call, so the model takes its own grep_search.
+        // All of them: with 7 declared and the rest on demand it called tea-rags less and was not faster (34g46).
         [PLUGIN_NAME]: { command: "tea-rags", args: ["server"], alwaysLoadTools: true },
       },
     }),
@@ -759,13 +760,16 @@ export async function renderQwenHarness(root: string): Promise<Map<string, strin
               statusMessage: "TeaRAGs: check search scope",
             },
           ]),
-          hookEntry("^(read_file|run_shell_command)$|^mcp__.*[Tt][Ee][Aa][-_]?[Rr][Aa][Gg][Ss].*__find_symbol$", [
-            {
-              command: LEDGER_COMMAND,
-              timeout: 10,
-              statusMessage: "TeaRAGs: check reused code",
-            },
-          ]),
+          hookEntry(
+            "^(read_file|run_shell_command|grep_search)$|^mcp__.*[Tt][Ee][Aa][-_]?[Rr][Aa][Gg][Ss].*__find_symbol$",
+            [
+              {
+                command: LEDGER_COMMAND,
+                timeout: 10,
+                statusMessage: "TeaRAGs: check reused code",
+              },
+            ],
+          ),
         ],
         PostToolUse: [
           hookEntry(TEA_RAGS_MCP_TOOL_MATCHER, [

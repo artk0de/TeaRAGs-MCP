@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { parseAppConfig } from "../../src/bootstrap/config/index.js";
-import { createAppContext, type AppContext } from "../../src/bootstrap/factory.js";
+import { createAppContext, type AppContext, type AppContextOptions } from "../../src/bootstrap/factory.js";
 import { GraphDbClientPool } from "../../src/core/adapters/duckdb/pool.js";
 import { QdrantAliasManager } from "../../src/core/adapters/qdrant/aliases.js";
 import { QdrantCollectionAdmin } from "../../src/core/adapters/qdrant/collection-admin.js";
@@ -29,7 +29,10 @@ let repo: string;
 let ctx: AppContext | undefined;
 
 /** An app context over a data directory of its own, whose registry holds one project. */
-async function openContext(languageVersions?: Record<string, Partial<LanguageCodeVersions>>): Promise<AppContext> {
+async function openContext(
+  languageVersions?: Record<string, Partial<LanguageCodeVersions>>,
+  options?: AppContextOptions,
+): Promise<AppContext> {
   const appData = join(base, "app-data");
   vi.stubEnv("TEA_RAGS_DATA_DIR", appData);
   vi.stubEnv("QDRANT_URL", "http://127.0.0.1:1");
@@ -45,7 +48,7 @@ async function openContext(languageVersions?: Record<string, Partial<LanguageCod
   } as Parameters<CollectionRegistry["record"]>[0]);
   registry.setName(COLLECTION, "wired");
   if (languageVersions) registry.stampLanguageVersions(COLLECTION, languageVersions);
-  ctx = await createAppContext(parseAppConfig());
+  ctx = await createAppContext(parseAppConfig(), options);
   return ctx;
 }
 
@@ -139,6 +142,21 @@ describe("the app context reads the tree's boundaries.yml on every surface", () 
     const report = await app.getArchitectureReport({ path: repo, detectors: ["declaredBoundaries"] });
 
     expect(report.summary.declaredBoundaries).toMatchObject({ built: true, violationCount: 1 });
+  });
+
+  it("judges the report by the draft alone when the caller asks for it (bd tea-rags-mcp-sb7uw)", async () => {
+    write(YML, "layers: 7\n");
+    write(
+      ".tea-rags/boundaries.draft.yml",
+      `version: 1\nlayers:\n  shop: { paths: ["src/domain/**"], mayDependOn: [] }\n  view: { paths: ["src/ui/**"], mayDependOn: [] }\n`,
+    );
+    const { app } = await openContext(undefined, { judgeBoundaryDraft: true });
+
+    const report = await app.getArchitectureReport({ path: repo, detectors: ["declaredBoundaries"] });
+
+    expect(report.violations.declaredBoundaries).toMatchObject([
+      { sourceLayer: "shop", targetLayer: "view", ruleSource: ".tea-rags/boundaries.draft.yml" },
+    ]);
   });
 
   it("judges planned edges", async () => {

@@ -1,0 +1,110 @@
+[
+  {
+    "case": "T1-suite-failures",
+    "label": "new-r1",
+    "pass": true,
+    "seconds": 60,
+    "suiteRuns": 1,
+    "batchHint": 0,
+    "toolCalls": 3
+  },
+  {
+    "case": "T1-suite-failures",
+    "label": "new-r2",
+    "pass": true,
+    "seconds": 45,
+    "suiteRuns": 1,
+    "batchHint": 0,
+    "toolCalls": 3
+  },
+  {
+    "case": "T1-suite-failures",
+    "label": "new-r3",
+    "pass": true,
+    "seconds": 47,
+    "suiteRuns": 1,
+    "batchHint": 0,
+    "toolCalls": 3
+  },
+  {
+    "case": "T2-compare-adapters",
+    "label": "new-r1",
+    "pass": true,
+    "seconds": 42,
+    "suiteRuns": 0,
+    "batchHint": 0,
+    "toolCalls": 2
+  },
+  {
+    "case": "T2-compare-adapters",
+    "label": "new-r2",
+    "pass": true,
+    "seconds": 40,
+    "suiteRuns": 0,
+    "batchHint": 0,
+    "toolCalls": 2
+  },
+  {
+    "case": "T2-compare-adapters",
+    "label": "new-r3",
+    "pass": true,
+    "seconds": 33,
+    "suiteRuns": 0,
+    "batchHint": 0,
+    "toolCalls": 2
+  },
+  {
+    "case": "T3-one-line-edit",
+    "label": "new-r1",
+    "pass": true,
+    "seconds": 83,
+    "suiteRuns": 0,
+    "batchHint": 0,
+    "toolCalls": 6
+  },
+  {
+    "case": "T3-one-line-edit",
+    "label": "new-r2",
+    "pass": true,
+    "seconds": 61,
+    "suiteRuns": 0,
+    "batchHint": 0,
+    "toolCalls": 4
+  },
+  {
+    "case": "T3-one-line-edit",
+    "label": "new-r3",
+    "pass": true,
+    "seconds": 61,
+    "suiteRuns": 0,
+    "batchHint": 0,
+    "toolCalls": 7
+  },
+  {
+    "case": "T4-find-in-many",
+    "label": "new-r1",
+    "pass": true,
+    "seconds": 40,
+    "suiteRuns": 0,
+    "batchHint": 0,
+    "toolCalls": 3
+  },
+  {
+    "case": "T4-find-in-many",
+    "label": "new-r2",
+    "pass": true,
+    "seconds": 30,
+    "suiteRuns": 0,
+    "batchHint": 0,
+    "toolCalls": 3
+  },
+  {
+    "case": "T4-find-in-many",
+    "label": "new-r3",
+    "pass": true,
+    "seconds": 29,
+    "suiteRuns": 0,
+    "batchHint": 0,
+    "toolCalls": 4
+  }
+]

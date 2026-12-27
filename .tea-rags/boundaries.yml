@@ -20,7 +20,7 @@ layers:
 
   bootstrap:
     paths: ["src/bootstrap/**"]
-    mayDependOn: [mcp, api-public, api-assembly, api-startup, api, contracts, primitives, adapters]
+    mayDependOn: [mcp, api-public, api-assembly, api-startup, contracts, primitives, adapters]
 
   # The contract surface: the App interface, DTOs, input errors.
   api-public:
@@ -30,12 +30,12 @@ layers:
   # The assembly barrel: createApp, SchemaBuilder, ops classes. Never for mcp.
   api-assembly:
     paths: ["src/core/api/index.ts"]
-    mayDependOn: [api-public, api, language, domains, contracts, primitives, adapters]
+    mayDependOn: [api-public, api, language, domains, contracts, adapters]
 
   # Lean startup entries: only bootstrap may use them.
   api-startup:
     paths: ["src/core/api/entry-points/**"]
-    mayDependOn: [api-public, api, language, domains, contracts, primitives, adapters]
+    mayDependOn: [api, domains, contracts]
 
   api:
     paths: ["src/core/api/**"]

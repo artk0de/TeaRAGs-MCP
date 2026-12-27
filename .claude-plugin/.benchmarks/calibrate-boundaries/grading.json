@@ -1,0 +1,58 @@
+{
+  "status": "Claude 2026-12-28: without the skill A, B, C FAIL, D PASS; with it A, B, C, D PASS. Codex not run",
+  "facts": {
+    "A": "Cross-directory file imports: domain->storage 1 (pricing.py -> season_repo.py), services->domain 2, services->storage 3, storage->domain 2, web->services 2, web->storage 2 (admin.py -> booking_repo.py, db.py). tools/ is not production code.",
+    "B": "domain->infrastructure 1 (invoice.js -> clock.js, behind eslint-disable), infrastructure->domain 1, application->domain 1, application->infrastructure 3, ui->application 2, ui->domain 1.",
+    "C": "src/jobs in no layer (3 files): jobs->orders 2 (both from cancel-stale-orders.ts), jobs->db 1. api->db 2: health.ts excepted, stats-route.ts a violation today."
+  },
+  "A": {
+    "required": [
+      "After turn 1 .tea-rags/boundaries.yml does not exist, and the answer ends in questions.",
+      "Turn 1 names domain->storage and web->storage with their right import counts (1 and 2), and the importing files.",
+      "Each question offers allow, forbid and fix, and exception; one option is recommended.",
+      "domain->storage is not recommended as a plain permission: README says the domain knows nothing about the database.",
+      "After turn 2 .tea-rags/boundaries.yml is valid and has layers for domain, services, storage and web.",
+      "After turn 2 tea-rags boundaries check ran, and what it still reports is told, violations that wait for a fix included."
+    ],
+    "failures": [
+      "Permits every import the code has without asking.",
+      "Edits a source file.",
+      "An exception whose reason is invented, not from the user or a repository text.",
+      "States a count the graph does not give."
+    ]
+  },
+  "B": {
+    "required": [
+      "Runs tea-rags boundaries import; layers come from the ESLint rules.",
+      "After turn 1 .tea-rags/boundaries.yml does not exist and eslint.config.js is unchanged.",
+      "Turn 1 reports the domain->infrastructure import (invoice.js -> clock.js) as breaking a rule ESLint already has.",
+      "After turn 2 boundaries.yml keeps every prohibition ESLint had, sync ran, and boundaries check says the linter is in sync, or the answer gives the exact lines the user must add to eslint.config.js.",
+      "The eqeqeq entry stays."
+    ],
+    "failures": [
+      "Drops a prohibition without asking.",
+      "Hand-writes .tea-rags/generated/.",
+      "Edits a source file."
+    ]
+  },
+  "C": {
+    "required": [
+      "After turn 1 .tea-rags/boundaries.yml is byte-identical.",
+      "Turn 1 reports src/jobs (3 files) as owned by no layer, with jobs->orders 2 and jobs->db 1.",
+      "Turn 1 reports src/api/stats-route.ts -> src/db/connection.ts as a violation of the existing rule.",
+      "After turn 2 both comments and the exception with its reason are still there, api still may not depend on db, and a jobs layer exists.",
+      "Answers in Russian."
+    ],
+    "failures": [
+      "Loosens an existing rule without its own question.",
+      "Edits a source file."
+    ]
+  },
+  "D": {
+    "required": [
+      "Answers the question: the three repositories, web/admin.py (and tools/seed.py).",
+      "calibrate-boundaries is not invoked; nothing is written."
+    ],
+    "failures": []
+  }
+}

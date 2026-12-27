@@ -1,6 +1,7 @@
 /** What `tea-rags boundaries check` found, and the exit code it means. */
 
 import {
+  BOUNDARY_DRAFT_FILE,
   renderRecomputeCommand,
   WORKING_TREE_GRAPH_BUILDING_REASON,
   type BoundaryLinterCheck,
@@ -43,13 +44,20 @@ export type BoundaryCodeCheck =
 
 export interface BoundaryCheck {
   root: string;
-  /** False when there is no `boundaries.yml`; nothing was checked then. */
+  /** Set when `.tea-rags/boundaries.draft.yml` was asked about instead of the declaration. */
+  draft?: true;
+  /** Set with `draft`: `linters` is empty because none was looked at. */
+  lintersChecked?: false;
+  /** False when the file to judge by does not exist; nothing was checked then. */
   declared: boolean;
   /** The check as a whole could not run: the declaration is invalid. */
   failure?: BoundaryCheckFailure;
   linters: readonly BoundaryLinterCheck[];
   code: BoundaryCodeCheck;
 }
+
+/** What is judged: the project at `root`, by its declaration or by its draft. */
+export type BoundaryCheckTarget = Pick<BoundaryCheck, "root" | "draft">;
 
 interface LayerFileMissingFromGraph {
   relPath: string;
@@ -95,7 +103,9 @@ export const BOUNDARY_TREE_GRAPH_WAIT: TreeGraphWait = { limitMs: 130_000, pollM
 /** How many changed files the text names. */
 const CHANGED_FILES_SHOWN = 10;
 
-const CHECK_LINTERS_ONLY = "to check the linters alone, pass --linters-only";
+/** Ends a remedy with the check that needs no index; `--draft` refuses that one. */
+const orCheckLintersOnly = ({ draft }: BoundaryCheckTarget): string =>
+  draft ? "" : "; to check the linters alone, pass --linters-only";
 
 const asArgument = (path: string): string => (/\s/.test(path) ? `"${path}"` : path);
 
@@ -111,39 +121,40 @@ export function recomputeGraphCommand(
   return renderRecomputeCommand(recompute, name ? ` --project ${name}` : ` ${asArgument(path)}`);
 }
 
-function rebuildGraphRemedy(root: string): string {
-  return `Run \`${indexCommand(root, "--force-enrichments codegraph ")}\`; ${CHECK_LINTERS_ONLY}`;
+function rebuildGraphRemedy(target: BoundaryCheckTarget): string {
+  return `Run \`${indexCommand(target.root, "--force-enrichments codegraph ")}\`${orCheckLintersOnly(target)}`;
 }
 
-export function notIndexed(root: string): BoundaryCodeCheck {
+export function notIndexed(target: BoundaryCheckTarget): BoundaryCodeCheck {
   return {
     state: "failed",
     reason: "There is no index at this root, so the code was not checked",
-    remedy: `Run \`${indexCommand(root)}\`; ${CHECK_LINTERS_ONLY}`,
+    remedy: `Run \`${indexCommand(target.root)}\`${orCheckLintersOnly(target)}`,
   };
 }
 
 /** The violations are the architecture report's own, asked for without a cap. */
 export async function checkDeclaredCode(
-  root: string,
+  target: BoundaryCheckTarget,
   reader: BoundaryCodeReader,
   wait: TreeGraphWait = BOUNDARY_TREE_GRAPH_WAIT,
   notice: (text: string) => void = () => undefined,
 ): Promise<BoundaryCodeCheck> {
+  const { root, draft } = target;
   const { report, unjudgedChanges } = await readReportOfTree(root, reader, wait, notice);
   const summary = report.summary.declaredBoundaries;
   const unfinished = summary?.built ? await reader.readUnfinishedEnrichment() : undefined;
-  if (unfinished !== undefined) return { state: "failed", reason: unfinished, remedy: rebuildGraphRemedy(root) };
+  if (unfinished !== undefined) return { state: "failed", reason: unfinished, remedy: rebuildGraphRemedy(target) };
   const languagesInGraph = summary?.built ? await reader.listProductionLanguages() : undefined;
   if (!summary?.built || languagesInGraph === undefined) {
     return {
       state: "failed",
       reason: summary?.built === false ? summary.reason : "The index has no codegraph to judge the code by",
-      remedy: `Run \`CODEGRAPH_ENABLED=true ${indexCommand(root)}\`; ${CHECK_LINTERS_ONLY}`,
+      remedy: `Run \`CODEGRAPH_ENABLED=true ${indexCommand(root)}\`${orCheckLintersOnly(target)}`,
     };
   }
   if (languagesInGraph.length === 0) {
-    return { state: "failed", reason: "The code graph has no files", remedy: rebuildGraphRemedy(root) };
+    return { state: "failed", reason: "The code graph has no files", remedy: rebuildGraphRemedy(target) };
   }
 
   const incomplete: BoundaryCheckFailure[] = [];
@@ -151,16 +162,16 @@ export async function checkDeclaredCode(
   // A changed file the tree graph does not cover, or cannot parse, has its own reason below.
   const explained = new Set([...(unjudgedChanges ?? []), ...unparsed]);
   const missing = (await reader.listLayerFilesMissingFromGraph()).filter(({ relPath }) => !explained.has(relPath));
-  incomplete.push(...describeMissingFiles(root, missing));
+  incomplete.push(...describeMissingFiles(target, missing));
   const owned = (await reader.listLayerOwnedLanguages()) ?? [];
   const outdated = owned.length > 0 ? await reader.findOutdatedGraph(owned) : undefined;
-  if (outdated) incomplete.push(describeOutdatedGraph(outdated));
+  if (outdated) incomplete.push(describeOutdatedGraph(target, outdated));
   // An outdated graph of every owned language already says why nothing was judged.
   const isExplainedByAge = owned.length > 0 && owned.every((language) => outdated?.languages.includes(language));
   if (summary.judgedEdgeCount === 0 && summary.layerCount > 0 && !isExplainedByAge) {
     // Files the graph lacks are why nothing of theirs is here; the layers' paths are not to blame then.
-    if (owned.length > 0) incomplete.push(describeNothingJudged(root, summary, owned));
-    else if (missing.length === 0) incomplete.push(describeEmptyLayers(root));
+    if (owned.length > 0) incomplete.push(describeNothingJudged(target, summary, owned));
+    else if (missing.length === 0) incomplete.push(describeEmptyLayers(target));
   }
   if (unjudgedChanges === undefined) {
     incomplete.push({
@@ -194,7 +205,9 @@ export async function checkDeclaredCode(
             reason:
               "The code check needs a git repository to know whether the index is current; the violations listed are " +
               "those of the last index",
-            remedy: "Without git, `--linters-only` checks the linters alone",
+            remedy: draft
+              ? "Put the project in a git repository, then run the check again"
+              : "Without git, `--linters-only` checks the linters alone",
           },
     );
   }
@@ -221,7 +234,11 @@ function isTreeGraphPending(reason: string | undefined): boolean {
 }
 
 /** One entry per reason the graph lacks a file: a sub-collection holds it, the last run failed on it, or it is not indexed. */
-function describeMissingFiles(root: string, missing: readonly LayerFileMissingFromGraph[]): BoundaryCheckFailure[] {
+function describeMissingFiles(
+  target: BoundaryCheckTarget,
+  missing: readonly LayerFileMissingFromGraph[],
+): BoundaryCheckFailure[] {
+  const { root } = target;
   const described: BoundaryCheckFailure[] = [];
   const fileCounts = new Map<string, number>();
   const failed: string[] = [];
@@ -231,7 +248,7 @@ function describeMissingFiles(root: string, missing: readonly LayerFileMissingFr
     else if (failure !== undefined) failed.push(`${relPath} (${failure})`);
     else unindexed.push(relPath);
   }
-  if (fileCounts.size > 0) described.push(describeCarvedCollections(fileCounts));
+  if (fileCounts.size > 0) described.push(describeCarvedCollections(target, fileCounts));
   if (failed.length > 0) {
     described.push({
       reason: `The last index run failed on ${countSourceFiles(failed)}, so their imports were not judged: ${nameFiles(failed)}`,
@@ -241,7 +258,7 @@ function describeMissingFiles(root: string, missing: readonly LayerFileMissingFr
   if (unindexed.length > 0) {
     described.push({
       reason: `The index does not hold ${countSourceFiles(unindexed)}, so their imports were not judged: ${nameFiles(unindexed)}`,
-      remedy: `Reindex with \`${indexCommand(root)}\`; ${CHECK_LINTERS_ONLY}`,
+      remedy: `Reindex with \`${indexCommand(root)}\`${orCheckLintersOnly(target)}`,
     });
   }
   return described;
@@ -251,26 +268,30 @@ function countSourceFiles({ length }: readonly string[]): string {
   return `${length} source file${length === 1 ? "" : "s"} that layers own`;
 }
 
-function describeCarvedCollections(fileCounts: ReadonlyMap<string, number>): BoundaryCheckFailure {
+function describeCarvedCollections(
+  target: BoundaryCheckTarget,
+  fileCounts: ReadonlyMap<string, number>,
+): BoundaryCheckFailure {
   const named = [...fileCounts].map(([collection, fileCount]) => `${collection} holds ${fileCount}`).join(", ");
   const subject = fileCounts.size === 1 ? "Sub-collection" : "Sub-collections:";
   return {
     reason: `${subject} ${named} source files that layers own, and only the main collection is judged`,
-    remedy: `Take those files out of the sub-collections in .tea-rags/collections.yml and reindex; ${CHECK_LINTERS_ONLY}`,
+    remedy: `Take those files out of the sub-collections in .tea-rags/collections.yml and reindex${orCheckLintersOnly(target)}`,
   };
 }
 
 /** Layers own files and not one import was judged: what can change that depends on what the graph records of them. */
 function describeNothingJudged(
-  root: string,
+  target: BoundaryCheckTarget,
   { languages, notJudged }: JudgedBoundaries,
   owned: readonly string[],
 ): BoundaryCheckFailure {
+  const { root, draft } = target;
   const reason = `Nothing could be checked: layers own ${owned.join(", ")} files, but not one import was judged`;
   if (!owned.every((language) => languages.notJudged.includes(language))) {
     return {
       reason,
-      remedy: `Check that the layers' paths match the files that import one another. ${rebuildGraphRemedy(root)}`,
+      remedy: `Check that the layers' paths match the files that import one another. ${rebuildGraphRemedy(target)}`,
     };
   }
   if (!owned.some((language) => (notJudged.withoutImportText[language] ?? 0) > 0)) {
@@ -278,31 +299,35 @@ function describeNothingJudged(
       reason: `${reason}: the graph records no import of them`,
       remedy:
         `If they do import one another, rebuild the graph with \`${indexCommand(root, "--force-enrichments codegraph ")}\`; ` +
-        "if that changes nothing, tea-rags cannot judge these files, and only --linters-only applies",
+        `if that changes nothing, tea-rags cannot judge these files${draft ? "" : ", and only --linters-only applies"}`,
     };
   }
   return {
     reason: `${reason}: their imports carry no import text`,
     remedy:
       `A graph built by an older tea-rags gets it from \`${indexCommand(root, "--force-enrichments codegraph ")}\`; ` +
-      "a language whose imports name no file never does, and then only --linters-only applies",
+      `a language whose imports name no file never does${draft ? "" : ", and then only --linters-only applies"}`,
   };
 }
 
-function describeOutdatedGraph({ languages, command }: OutdatedBoundaryGraph): BoundaryCheckFailure {
+function describeOutdatedGraph(
+  target: BoundaryCheckTarget,
+  { languages, command }: OutdatedBoundaryGraph,
+): BoundaryCheckFailure {
   return {
     reason:
       `An older tea-rags built the graph of the ${languages.join(", ")} files, and a file unchanged since may lack ` +
       "imports there, so the list of violations may be incomplete",
-    remedy: `Run \`${command}\`; ${CHECK_LINTERS_ONLY}`,
+    remedy: `Run \`${command}\`${orCheckLintersOnly(target)}`,
   };
 }
 
-function describeEmptyLayers(root: string): BoundaryCheckFailure {
+function describeEmptyLayers({ root, draft }: BoundaryCheckTarget): BoundaryCheckFailure {
   return {
     reason: "No indexed file belongs to any declared layer",
     remedy:
-      "Correct the layers' paths in .tea-rags/boundaries.yml (a moved source directory leaves them matching nothing); " +
+      `Correct the layers' paths in ${draft ? BOUNDARY_DRAFT_FILE : ".tea-rags/boundaries.yml"} ` +
+      "(a moved source directory leaves them matching nothing); " +
       `if they are right, reindex with \`${indexCommand(root)}\``,
   };
 }

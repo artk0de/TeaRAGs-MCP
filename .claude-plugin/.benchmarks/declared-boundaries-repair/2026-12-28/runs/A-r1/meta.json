@@ -1,0 +1,12 @@
+{
+  "case": "A",
+  "model": "opus",
+  "exit": 0,
+  "seconds": 28,
+  "turns": 8,
+  "costUsd": 0.27749080000000004,
+  "calls": 7,
+  "log": ["c3ec7a5 initial"],
+  "status": [" M src/domain/invoice.ts"],
+  "findingsAfter": [[], true]
+}

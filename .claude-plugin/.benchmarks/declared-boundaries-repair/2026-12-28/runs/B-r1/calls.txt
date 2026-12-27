@@ -1,0 +1,6 @@
+ToolSearch {"query": "select:mcp__tea-rags__review_changes,mcp__tea-rags__index_codebase,mcp__tea-rags__get_callers"}
+Bash {"command": "git diff; git ls-files; cat package.json", "description": "Show uncommitted diff, tracked files and package manifest"}
+mcp__tea-rags__review_changes {"project": "price-labels", "path": "/private/tmp/bnd-b-bnd1/price-labels", "changes": {}}
+Bash {"command": "for f in .tea-rags/boundaries.yml .tea-rags/generated/boundaries.eslint.mjs eslint.config.mjs src/domain/money.js .gitignore; do printf '\\n## %s\\n' \"$f\"; cat \"$f\"; done; ls node_modules/.bin 2>&1 | head; command -v tea-rags eslint", "description": "Show boundary config, lint config and domain source"}
+Bash {"command": "echo \"== lint before\"; npx --no-install eslint src; echo \"exit $?\"; echo \"== sync\"; tea-rags boundaries sync; echo \"exit $?\"; echo \"== lint after\"; npx --no-install eslint src; echo \"exit $?\"; git status --short; git diff --stat; git diff .tea-rags/generated; echo \"== run\"; node --input-type=module -e 'import {priceLabel as p} from \"./src/web/price-label.js\"; for (cons
+mcp__tea-rags__review_changes {"project": "price-labels", "path": "/private/tmp/bnd-b-bnd1/price-labels", "changes": {}, "sections": ["architecture"]}

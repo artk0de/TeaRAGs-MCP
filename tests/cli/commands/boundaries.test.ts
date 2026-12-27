@@ -732,6 +732,29 @@ describe("boundaries on the real command line, addressing", () => {
     expect(JSON.parse(stdout.join(""))).toMatchObject({ exitCode: 0 });
     expect(stderr.join("")).toContain("loading the config");
   });
+
+  it("refuses --draft with --linters-only as a usage error, in JSON too (bd tea-rags-mcp-sb7uw)", async () => {
+    await run("check", project.root, "--draft", "--linters-only", "--json");
+
+    expect(vi.mocked(process.exit).mock.calls[0]).toEqual([2]);
+    expect(stderr.join("")).toMatch(/--draft and --linters-only are mutually exclusive/);
+  });
+
+  it("finds a draft above the given directory, below a declaration too (bd tea-rags-mcp-sb7uw)", async () => {
+    project.writeFiles([
+      {
+        relPath: "pkg/.tea-rags/boundaries.draft.yml",
+        content: "version: 1\nlayers:\n  a: { paths: [a/**], mayDependOn: [] }\n",
+      },
+      { relPath: "pkg/a/x.ts", content: "export {};\n" },
+    ]);
+
+    await run("check", join(project.root, "pkg/a"), "--draft");
+
+    expect(stdout.join("")).toContain(`Draft boundaries of ${join(realpathSync(project.root), "pkg")}`);
+    expect(stdout.join("")).toContain("no index at this root");
+    expect(process.exit).toHaveBeenLastCalledWith(2);
+  });
 });
 
 describe("boundaries check on a tree it could not compare with the index", () => {
@@ -973,5 +996,132 @@ describe("boundaries check on a graph an older tea-rags built (A2)", () => {
     expect(code).toBe(2);
     expect(out()).toContain("RECOMPUTE typescript");
     expect(out()).not.toMatch(/nothing could be checked/i);
+  });
+});
+
+describe("boundaries check --draft (bd tea-rags-mcp-sb7uw)", () => {
+  const DRAFT = ".tea-rags/boundaries.draft.yml";
+  const LAYERS = 'version: 1\nlayers:\n  layer0: { paths: ["layer0/**"], mayDependOn: [] }\n';
+  let project: TemporaryBoundaryProject;
+
+  beforeEach(() => {
+    project = createTemporaryBoundaryProject([{ relPath: DRAFT, content: LAYERS }]);
+  });
+  afterEach(() => {
+    project.cleanup();
+  });
+
+  const checkDraft = async (graph?: Partial<BoundaryGraphSession>, json = false) => {
+    const checkLinters = vi.fn(inSync);
+    const run = harness({ checkLinters }, graph);
+    run.deps.treeGraphWait = { limitMs: 40, pollMs: 1 };
+    const code = await runBoundariesCheck({ root: project.root, draft: true, json }, run.deps);
+    return { ...run, checkLinters, code };
+  };
+
+  it.each([
+    ["absent", undefined],
+    ["different", 'version: 1\nlayers:\n  other: { paths: ["other/**"], mayDependOn: [] }\n'],
+    ["invalid", "layers: 7\n"],
+  ])("judges the code and runs no linter while boundaries.yml is %s", async (_state, declaration) => {
+    if (declaration !== undefined) project.writeFiles([{ relPath: YML, content: declaration }]);
+
+    const { code, openGraph, checkLinters, out } = await checkDraft(judgedSession(2));
+
+    expect(code).toBe(1);
+    expect(openGraph).toHaveBeenCalledWith(project.root, { draft: true });
+    expect(checkLinters).not.toHaveBeenCalled();
+    expect(out()).toContain(`Draft boundaries of ${project.root}, from ${DRAFT}`);
+    expect(out()).toContain("2 violations");
+    expect(out()).toContain("Linters: not checked");
+    expect(out()).not.toContain("No supported linter");
+  });
+
+  it("exits 0 when the code keeps to the draft", async () => {
+    expect((await checkDraft(allowedSession())).code).toBe(0);
+  });
+
+  it("says in the JSON that a draft was judged and no linter was checked; plain JSON has neither key", async () => {
+    const drafted = await checkDraft(judgedSession(2), true);
+    expect(JSON.parse(drafted.out())).toMatchObject({
+      root: project.root,
+      draft: true,
+      lintersChecked: false,
+      declared: true,
+      linters: [],
+      code: { state: "judged", violations: [{}, {}] },
+      exitCode: 1,
+    });
+
+    const plain = harness({ checkLinters: inSync }, judgedSession(2));
+    await runBoundariesCheck({ root: project.root, json: true }, plain.deps);
+    expect(Object.keys(JSON.parse(plain.out()) as object)).toEqual(["root", "declared", "linters", "code", "exitCode"]);
+    expect(plain.openGraph).toHaveBeenCalledWith(project.root, { draft: undefined });
+  });
+
+  it("exits 2 with a remedy when there is no draft, though boundaries.yml is there", async () => {
+    project.cleanup();
+    project = createTemporaryBoundaryProject([{ relPath: YML, content: LAYERS }]);
+
+    const text = await checkDraft(judgedSession(2));
+    expect(text.code).toBe(2);
+    expect(text.err()).toContain(DRAFT);
+    expect(text.err()).toContain("tea-rags boundaries import");
+    expect(text.out()).not.toContain("nothing is declared");
+    expect(text.openGraph).not.toHaveBeenCalled();
+
+    const json = await checkDraft(judgedSession(2), true);
+    expect(JSON.parse(json.out())).toMatchObject({
+      draft: true,
+      declared: false,
+      exitCode: 2,
+      failure: { reason: expect.stringContaining(DRAFT), remedy: expect.stringContaining("boundaries import") },
+    });
+  });
+
+  it("exits 2 on an invalid draft, naming the file and the key", async () => {
+    project.writeFiles([{ relPath: DRAFT, content: `${LAYERS}extra: 1\n` }]);
+
+    const { code, err, openGraph } = await checkDraft(judgedSession(2));
+
+    expect(code).toBe(2);
+    expect(err()).toMatch(/boundaries\.draft\.yml: .*extra/);
+    expect(openGraph).not.toHaveBeenCalled();
+  });
+
+  it("offers no --linters-only, which a draft refuses, and blames the draft for paths that match nothing", async () => {
+    const { graph, policy } = forbiddenChain(1);
+    const noLayerFile: BoundaryPolicy = {
+      ruleSets: policy.ruleSets.map((ruleSet) => ({
+        ...ruleSet,
+        layers: [{ name: "gone", paths: ["gone/**"], mayDependOn: [] }],
+      })),
+    };
+    const noGraph = { getArchitectureReport: async () => Promise.resolve({ summary: {}, violations: {} } as never) };
+    const runs = [
+      await checkDraft(),
+      await checkDraft(noGraph),
+      await checkDraft(sessionOver({ files: [], edges: [] }, policy)),
+      await checkDraft(sessionOver(graph, noLayerFile)),
+      await checkDraft({
+        ...allowedSession(),
+        listLayerFilesMissingFromGraph: async () =>
+          Promise.resolve([{ relPath: "layer0/x.ts" }, { relPath: "layer0/y.ts", collection: "docs" }]),
+      }),
+      await checkDraft({
+        ...withMarkers(allowedSession(), marker({ degraded: { reason: "no git", remedy: "none" } })),
+        isInGitRepository: () => false,
+      }),
+      await checkDraft({
+        ...allowedSession(),
+        findOutdatedGraph: async () => Promise.resolve({ languages: ["typescript"], command: "recompute it" }),
+      }),
+    ];
+
+    for (const { code, out } of runs) {
+      expect(code).toBe(2);
+      expect(out()).not.toContain("--linters-only");
+    }
+    expect(runs[3].out()).toContain(`Correct the layers' paths in ${DRAFT}`);
   });
 });

@@ -1,0 +1,15 @@
+from dataclasses import dataclass
+from datetime import date
+
+from bookings.domain.room import Room
+
+
+@dataclass(frozen=True)
+class Booking:
+    guest: str
+    room: Room
+    arrives: date
+    leaves: date
+
+    def nights(self) -> int:
+        return (self.leaves - self.arrives).days

@@ -1,0 +1,28 @@
+diff --git a/.tea-rags/boundaries.draft.yml b/.tea-rags/boundaries.draft.yml
+new file mode 100644
+index 0000000..459acee
+--- /dev/null
++++ b/.tea-rags/boundaries.draft.yml
+@@ -0,0 +1,22 @@
++# Draft imported from eslint (eslint.config.js) by `tea-rags boundaries import`.
++# Review it, then save it as .tea-rags/boundaries.yml.
++# The first layer that matches a file owns it. A dependency that is not listed is a violation.
++
++version: 1
++layers:
++  application:
++    paths: [ src/application/** ]
++    mayDependOn:
++      - domain # used by 1 edge
++      - infrastructure # used by 3 edges
++  domain:
++    paths: [ src/domain/** ]
++    mayDependOn: []
++  infrastructure:
++    paths: [ src/infrastructure/** ]
++    mayDependOn:
++      - domain # used by 1 edge
++  ui:
++    paths: [ src/ui/** ]
++    mayDependOn:
++      - application # used by 2 edges

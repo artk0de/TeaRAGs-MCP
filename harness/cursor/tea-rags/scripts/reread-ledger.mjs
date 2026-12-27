@@ -31,7 +31,7 @@
 //                ranges for those lines keeps the generic nudge.
 //   PostToolUse  Grep content / numbered shell grep hits in indexed, non-zone files
 //                (≤ 3, one outline call) → one note naming their enclosing ids as a
-//                literal find_symbol(symbols:[…]). Claude Code and Cursor only.
+//                literal find_symbol(symbols:[…]). Claude Code, Cursor and Qwen Code.
 //   UserPromptSubmit → next turn (the note names the turn).
 //   SessionStart compact | clear → drop the session ledger (the lines left the
 //                context); startup → prune ledgers idle for 7 days.
@@ -44,7 +44,9 @@
 //   qwen   — Claude-shaped payloads, Qwen tool names mapped first:
 //            read_file→Read, edit→Edit, write_file→Write, notebook_edit→
 //            NotebookEdit, run_shell_command/exec→Bash, grep_search→Grep,
-//            glob→Glob; hookSpecificOutput.additionalContext.
+//            glob→Glob; hookSpecificOutput.additionalContext. tool_response is
+//            {llmContent, returnDisplay} (qwenToolResponse). A task is one turn there:
+//            every slice (sliceNote) and every grep drill is noted, not one per turn.
 //   codex  — PreToolUse / PostToolUse(shell: Bash|shell|exec_command, argv or
 //            string command, workdir; tea-rags MCP under either spelling),
 //            UserPromptSubmit, SessionStart; hookSpecificOutput.additionalContext
@@ -90,6 +92,12 @@ const INDEXED_LOOKUP_TIMEOUT_MS = 1500;
 const OUTLINE_LOOKUP_TIMEOUT_MS = 5000;
 const MAX_OUTLINE_FILES = 3;
 const MAX_NAMED_IDS = 8;
+// The other ids sliceNote lists: the whole of a normal class, the head of a huge file.
+const MAX_LISTED_IDS = 60;
+// Qwen Code's grep_search prints up to ~21k chars for a sweep; this many lines show where the hits sit.
+const QWEN_SWEEP_LIMIT = 40;
+// find_symbol(contains:) takes 1–5 fixed strings of ≥ 3 chars (its tool schema).
+const MAX_CONTAINS_LITERALS = 5;
 // find_symbol returns a file of at most this many lines as full text (mirrors FULL_TEXT_MAX_LINES in
 // src/core/contracts/types/symbol-batch.ts): a whole-file nudge for such a file gains nothing.
 const FULL_TEXT_MAX_LINES = 150;
@@ -1054,14 +1062,10 @@ export function harnessEvent(input, harness) {
   let toolInput = parsedJson(input.tool_input);
   toolInput = toolInput && typeof toolInput === "object" ? { ...toolInput } : {};
   let response = input.tool_response;
-  // Qwen Code normalizes tool responses to `{output: <string>}`; unwrap the
-  // string so the Claude-shaped parsers below (mcpText, shell stdout) see the
-  // payload itself. A read_file response carries no range, so raw reads never
-  // establish coverage here — the PreToolUse indexed-read nudge is unaffected;
-  // the find_symbol/MCP and shell deliveries record as on the other harnesses.
-  if (harness === "qwen" && response && typeof response === "object" && typeof response.output === "string") {
-    const unwrapped = parsedJson(response.output);
-    response = unwrapped === null ? response.output : unwrapped;
+  if (harness === "qwen") {
+    response = qwenToolResponse(tool, response);
+    // grep_search has no output_mode: it always prints numbered content.
+    if (tool === "Grep") toolInput.output_mode = "content";
   }
   let hookEvent = event;
   if (event === "aftermcpexecution") {
@@ -1096,6 +1100,30 @@ export function harnessEvent(input, harness) {
   return { ...base, hook_event_name: hookEvent, tool_name: tool, tool_input: toolInput, tool_response: response };
 }
 
+/**
+ * Qwen Code's `tool_response` → the Claude shape the parsers read. The CLI (0.30.0) sends
+ * `{llmContent, returnDisplay}`, llmContent = the text the model gets (MCP: text blocks);
+ * its hosted runner sends `{output: <string>}`. read_file prints `Showing lines A-B of N total
+ * lines.` above a slice and nothing above a whole file; the shell wraps stdout in labelled lines.
+ */
+function qwenToolResponse(tool, response) {
+  if (!response || typeof response !== "object") return response;
+  if (typeof response.output === "string") return parsedJson(response.output) ?? response.output;
+  const text = response.llmContent;
+  if (typeof text !== "string") return Array.isArray(text) ? text : response;
+  if (tool === "Grep") return { content: text };
+  if (tool === "Read") {
+    const slice = /^Showing lines (\d+)-\d+ of \d+ total lines\.\n\n---\n\n/.exec(text);
+    const content = slice ? text.slice(slice[0].length) : text;
+    return { file: { content, startLine: slice ? Number(slice[1]) : 1, numLines: countLines(content) } };
+  }
+  if (SHELL_TOOLS.has(tool)) {
+    const wrapped = /^Output(?: \([^)\n]*\))?: ([\s\S]*)\nExecution Error: .*\nExit Code: (\S+)/m.exec(text);
+    return wrapped ? { stdout: wrapped[1], exit_code: Number(wrapped[2]) || 0 } : { stdout: text };
+  }
+  return text;
+}
+
 /** The ledger's answer → what the harness prints: the note in its non-blocking channel. */
 export function harnessAnswer(harness, event, lines) {
   const context = lines.join("\n");
@@ -1124,8 +1152,37 @@ export function handleHookEvent(
   },
 ) {
   const rawEvent = String(raw?.hook_event_name ?? "").toLowerCase();
-  const lines = ledgerLines(harnessEvent(raw, harness), { stateDir, harness, lineCount, indexedLookup, outlineLookup });
+  const event = harnessEvent(raw, harness);
+  const lines = ledgerLines(event, { stateDir, harness, lineCount, indexedLookup, outlineLookup });
+  const updatedInput = harness === "qwen" ? cappedSweep(event, raw?.tool_input) : null;
+  if (updatedInput) return { hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput } };
   return harnessAnswer(harness, rawEvent, lines);
+}
+
+/**
+ * The input of a Qwen Code grep_search over a source directory that states no limit, with
+ * QWEN_SWEEP_LIMIT set; null leaves the call as asked: a stated limit, one file, a zone path or glob
+ * (tests, config — the text search is the routed tool there).
+ */
+function cappedSweep(event, rawInput) {
+  if (event?.hook_event_name !== "pretooluse" || event.tool_name !== "Grep" || !event.cwd) return null;
+  const input = parsedJson(rawInput);
+  if (!input || typeof input !== "object" || typeof input.pattern !== "string" || input.limit !== undefined) {
+    return null;
+  }
+  const path = resolve(event.cwd, typeof input.path === "string" ? input.path : ".");
+  const zone = standardZonePattern();
+  const scopes = [relative(event.cwd, path), input.glob].filter((scope) => typeof scope === "string" && scope);
+  // A directory is tested with a trailing slash too: the zone pattern matches path segments.
+  if (!zone || fileStamp(path) || scopes.some((scope) => zone.test(scope) || zone.test(`${scope}/`))) return null;
+  return { ...input, limit: QWEN_SWEEP_LIMIT };
+}
+
+/** What a sweep cut at QWEN_SWEEP_LIMIT left out, for the note of its result; "" when nothing was cut. */
+function cutSweepText(input, response) {
+  return input.limit === QWEN_SWEEP_LIMIT && /\[\d+ lines? truncated\]/.test(response?.content ?? "")
+    ? `first ${QWEN_SWEEP_LIMIT} hits shown, every hit → the same search with limit:1000`
+    : "";
 }
 
 /** The ledger's lines for one Claude-shaped event (records and turn moves answer none). */
@@ -1156,8 +1213,9 @@ function ledgerLines(input, { stateDir, harness, lineCount, indexedLookup, outli
     // Codex: a PostToolUse additionalContext is not established for that harness (harness/codex/README.md
     // names the PreToolUse wire only), so the hit note ships to Claude Code and Cursor.
     if (harness === "codex" || !cwd || (tool !== "Grep" && tool !== "Bash")) return [];
-    const note = grepHitNote(ledger, tool, toolInput, input.tool_response, cwd, outlineLookup);
-    return note ? [note] : [];
+    const note = grepHitNote(ledger, tool, toolInput, input.tool_response, cwd, outlineLookup, harness === "qwen");
+    const cut = harness === "qwen" && tool === "Grep" ? cutSweepText(toolInput, input.tool_response) : "";
+    return [note, cut && `tea-rags: ${cut}`].filter(Boolean);
   }
   if (event !== "pretooluse") return [];
 
@@ -1193,16 +1251,24 @@ function ledgerLines(input, { stateDir, harness, lineCount, indexedLookup, outli
         ({ path, ranges }) => !held.has(path) && !(fullTextFile(path, lineCount) && spansFile(ranges, lineCount(path))),
       )
       .map((f) => f.path);
-    const hit = indexedSourceHit(ledger, fresh, cwd, indexedLookup);
+    const hit = indexedSourceHit(ledger, fresh, cwd, indexedLookup, harness === "qwen");
     if (hit) {
       const ranges = files.find((f) => f.path === hit.path)?.ranges ?? [];
       const nudge =
-        rangeNudge(ledger, hit, ranges, cwd, lineCount, outlineLookup) ??
-        (fullTextFile(hit.path, lineCount) ? null : indexedSourceNudge(hit.relativePath));
+        (harness === "qwen" ? sliceNote(ledger, hit, ranges, cwd, lineCount, outlineLookup) : null) ??
+        (hit.repeated ? null : firstReadNudge(ledger, hit, ranges, cwd, lineCount, outlineLookup));
       if (nudge) lines.push(nudge);
     }
   }
   return lines;
+}
+
+/** The first raw read of `hit` in a turn: its covering ids, else the whole-file nudge. */
+function firstReadNudge(ledger, hit, ranges, cwd, lineCount, outlineLookup) {
+  return (
+    rangeNudge(ledger, hit, ranges, cwd, lineCount, outlineLookup) ??
+    (fullTextFile(hit.path, lineCount) ? null : indexedSourceNudge(hit.relativePath))
+  );
 }
 
 const TEXT_SEARCHES = new Set(["grep", "egrep", "fgrep", "rg", "ag", "ack"]);
@@ -1502,8 +1568,11 @@ function outlinesOf(ledger, files, cwd, lookup) {
   return outlines;
 }
 
-/** The indexed source file a raw read targets, `{ path, relativePath }`, or null — see indexedSourceNudge. */
-function indexedSourceHit(ledger, paths, cwd, lookup) {
+/**
+ * The indexed source file a raw read targets, `{ path, relativePath }`, or null — see indexedSourceNudge.
+ * `repeats`: a file already nudged this turn answers too, marked `repeated`.
+ */
+function indexedSourceHit(ledger, paths, cwd, lookup, repeats = false) {
   const zone = paths.length ? standardZonePattern() : null;
   if (!zone) return null;
   const turn = ledger.safeTurn();
@@ -1513,7 +1582,7 @@ function indexedSourceHit(ledger, paths, cwd, lookup) {
   for (const path of new Set(paths)) {
     if (zone.test(shown(path))) continue;
     const seen = ledger.nudgeEntry(path);
-    if (seen?.indexed === false || seen?.turn === turn) continue;
+    if (seen?.indexed === false || (seen?.turn === turn && !repeats)) continue;
     (seen?.relativePath ? known : unknown).push(seen ?? { path });
   }
   let hit = known[0] ?? null;
@@ -1528,8 +1597,9 @@ function indexedSourceHit(ledger, paths, cwd, lookup) {
     }
   }
   if (!hit) return null;
+  const repeated = hit.turn === turn;
   ledger.recordNudge(hit.path, { relativePath: hit.relativePath, turn });
-  return zone.test(hit.relativePath) ? null : { path: hit.path, relativePath: hit.relativePath };
+  return zone.test(hit.relativePath) ? null : { path: hit.path, relativePath: hit.relativePath, repeated };
 }
 
 /**
@@ -1565,6 +1635,34 @@ function rangeNudge(ledger, hit, ranges, cwd, lineCount, outlineLookup) {
   return `tea-rags: ${hit.relativePath} ${span} → find_symbol(symbols:${JSON.stringify(named)}) returns them whole; no Read slice`;
 }
 
+/**
+ * Qwen Code: an autonomous task there is ONE turn, so a once-per-turn nudge leaves a file read in
+ * seven slices steered once. Every slice of a file above FULL_TEXT_MAX_LINES names the ids it
+ * printed; the first one of a turn adds the file's other ids, the addresses of the next call. The
+ * note rides the slice's own result, so it steers what comes next and never asks for these lines
+ * again. A repeat reads the outline cache only (an edited file costs no new lookup per slice).
+ * Null for a whole read, a small file, or an outline without ranges.
+ */
+function sliceNote(ledger, hit, ranges, cwd, lineCount, outlineLookup) {
+  const total = lineCount(hit.path);
+  if (!total || total <= FULL_TEXT_MAX_LINES || !ranges.length || spansFile(ranges, total)) return null;
+  const a = Math.min(...ranges.map((r) => r[0]));
+  const b = Math.max(...ranges.map((r) => r[1]));
+  const lookup = hit.repeated ? () => null : outlineLookup;
+  const entries = outlinesOf(ledger, [hit], cwd, lookup).get(hit.path) ?? [];
+  const { ids, owners } = coveringOutlineIds(entries, a, b);
+  const printed = [...owners, ...ids];
+  if (!printed.length) return null;
+  const others = [...new Set(entries.map((e) => e.id))].filter((id) => !printed.includes(id));
+  const shown = `${printed.slice(0, MAX_NAMED_IDS).join(", ")}${printed.length > MAX_NAMED_IDS ? ", …" : ""}`;
+  const next = "next code of this file → find_symbol(symbols:[…]) by id, not offset/limit";
+  const list =
+    hit.repeated || !others.length
+      ? ""
+      : `; its other ids: ${others.slice(0, MAX_LISTED_IDS).join(", ")}${others.length > MAX_LISTED_IDS ? ", …" : ""}`;
+  return `tea-rags: ${hit.relativePath} lines ${a}–${b} = ${shown}; ${next}${list}`;
+}
+
 /** Whether the span from the first to the last requested line covers ≥ 80% of a `total`-line file. */
 function spansFile(ranges, total) {
   if (!total || !ranges.length) return false;
@@ -1595,8 +1693,10 @@ function numberedSearch(command) {
  * (never a zone or test path) → ONE line naming their enclosing outline ids as a literal
  * `find_symbol(symbols:[…])`. Only when the hits sit in exactly one such file, and once per file
  * per session. Null when no hit sits inside a ranged outline entry, or every named id is already held.
+ * `everyDrill` (Qwen Code, one turn per task): every search is answered, up to MAX_OUTLINE_FILES hit
+ * files share one batch, and an identifier hit in more files gets the contains lookup instead.
  */
-function grepHitNote(ledger, tool, input, response, cwd, outlineLookup) {
+function grepHitNote(ledger, tool, input, response, cwd, outlineLookup, everyDrill = false) {
   const isFile = (path) => fileStamp(path) !== null;
   let printed;
   if (tool === "Grep") {
@@ -1616,20 +1716,32 @@ function grepHitNote(ledger, tool, input, response, cwd, outlineLookup) {
     .filter((p) => !p.relativePath.startsWith("..") && !isAbsolute(p.relativePath) && !zone.test(p.relativePath));
   // Drill intent only: exactly one hit file, noted once per session. A multi-file sweep gets no
   // note and spawns no outline call.
-  if (files.length !== 1 || ledger.grepNoteEntry(files[0].path)) return null;
-  const [file] = files;
-  const entries = outlinesOf(ledger, files, cwd, outlineLookup).get(file.path) ?? [];
+  if (everyDrill && files.length > MAX_OUTLINE_FILES) return identifierSweepNote(input, files.length, cwd);
+  if (!files.length || (!everyDrill && (files.length !== 1 || ledger.grepNoteEntry(files[0].path)))) return null;
+  const outlines = outlinesOf(ledger, files, cwd, outlineLookup);
   const ids = [];
-  for (const [s, e] of file.ranges) {
-    for (let n = s; n <= Math.min(e, s + MAX_NUMBERED_LINES); n++) {
-      const { ids: leaves, owners } = coveringOutlineIds(entries, n, n);
-      ids.push(...owners, ...leaves);
+  for (const file of files) {
+    const entries = outlines.get(file.path) ?? [];
+    for (const [s, e] of file.ranges) {
+      for (let n = s; n <= Math.min(e, s + MAX_NUMBERED_LINES); n++) {
+        const { ids: leaves, owners } = coveringOutlineIds(entries, n, n);
+        ids.push(...owners, ...leaves);
+      }
     }
   }
   const named = [...new Set(ids)].filter((id) => !ledger.symbol(id)).slice(0, MAX_NAMED_IDS);
   if (!named.length) return null;
-  ledger.recordGrepNote(file.path);
-  return `tea-rags: hits in ${file.relativePath} → find_symbol(symbols:${JSON.stringify(named)}) returns those bodies whole; no Read slice; next literal lookup in indexed code → find_symbol(contains:[…]): enclosing members in one call, no grep`;
+  files.forEach((file) => ledger.recordGrepNote(file.path));
+  return `tea-rags: hits in ${files.map((file) => file.relativePath).join(", ")} → find_symbol(symbols:${JSON.stringify(named)}) returns those bodies whole; no Read slice; next literal lookup in indexed code → find_symbol(contains:[…]): enclosing members in one call, no grep`;
+}
+
+/** Identifiers searched across many source files → the ONE contains lookup naming their members; null for a regex. */
+function identifierSweepNote(input, fileCount, cwd) {
+  const literals = String(input.pattern ?? "").split("|");
+  if (literals.length > MAX_CONTAINS_LITERALS || literals.some((l) => !/^[A-Za-z_$][\w$]{2,}$/.test(l))) return null;
+  const scope = typeof input.path === "string" ? relative(cwd, resolve(cwd, input.path)) : "";
+  const glob = scope && !scope.startsWith("..") ? `, pathPattern:${JSON.stringify(`${scope}/**`)}` : "";
+  return `tea-rags: hits in ${fileCount} source files → find_symbol(contains:${JSON.stringify(literals)}${glob}, metaOnly:true) names the enclosing members, then ONE find_symbol(symbols:[…]) for the bodies you need; no read_file slice`;
 }
 
 function recordPost(ledger, tool, input, response, cwd, lineCount) {

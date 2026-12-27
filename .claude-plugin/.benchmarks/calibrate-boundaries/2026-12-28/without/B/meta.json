@@ -1,0 +1,35 @@
+{
+  "case": "B",
+  "arm": "without",
+  "model": "opus",
+  "turns": [
+    {
+      "exit": 0,
+      "seconds": 190,
+      "costUsd": 0.9028771999999999,
+      "calls": 28,
+      "skills": [],
+      "status": [
+        " A .tea-rags/boundaries.yml",
+        " A .tea-rags/generated/boundaries.eslint.mjs",
+        " M README.md",
+        " M eslint.config.js",
+        " M src/domain/invoice.js"
+      ]
+    },
+    {
+      "exit": 0,
+      "seconds": 19,
+      "costUsd": 1.0040532,
+      "calls": 4,
+      "skills": [],
+      "status": [
+        " A .tea-rags/boundaries.yml",
+        " A .tea-rags/generated/boundaries.eslint.mjs",
+        " M README.md",
+        " M eslint.config.js",
+        " M src/domain/invoice.js"
+      ]
+    }
+  ]
+}

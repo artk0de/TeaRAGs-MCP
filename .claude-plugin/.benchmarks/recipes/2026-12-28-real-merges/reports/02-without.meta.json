@@ -1,17 +1,17 @@
 {
- "case": "02",
- "arm": "without",
- "exit": 0,
- "seconds": 180,
- "turns": 38,
- "cost": 1.3334156000000001,
- "calls": 35,
- "recipes_read": [
-  "recipes/adapters/duckdb/group-writes-in-transaction.md",
-  "recipes/adapters/duckdb/index-graph-table.md",
-  "recipes/api/add-facade-method.md",
-  "recipes/maintenance/migration/database/add-graph-table-migration.md",
-  "recipes/maintenance/migration/database/correct-released-migration.md",
-  "recipes/trajectory/codegraph/build-derived-graph-table.md"
- ]
+  "case": "02",
+  "arm": "without",
+  "exit": 0,
+  "seconds": 180,
+  "turns": 38,
+  "cost": 1.3334156000000001,
+  "calls": 35,
+  "recipes_read": [
+    "recipes/adapters/duckdb/group-writes-in-transaction.md",
+    "recipes/adapters/duckdb/index-graph-table.md",
+    "recipes/api/add-facade-method.md",
+    "recipes/maintenance/migration/database/add-graph-table-migration.md",
+    "recipes/maintenance/migration/database/correct-released-migration.md",
+    "recipes/trajectory/codegraph/build-derived-graph-table.md"
+  ]
 }

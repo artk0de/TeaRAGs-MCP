@@ -1,0 +1,1 @@
+tea-rags core rules arrive through the plugin's SessionStart hook.

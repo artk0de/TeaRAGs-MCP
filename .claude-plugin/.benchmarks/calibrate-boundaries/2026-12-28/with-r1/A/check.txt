@@ -1,0 +1,10 @@
+Declared boundaries of /private/tmp/bnd-cal-with-a/bookings
+Code: 2 violations in 18 judged imports
+  web -> storage forbidden, 2 imports (.tea-rags/boundaries.yml)
+    bookings/web/admin.py -> bookings/storage/booking_repo.py "bookings.storage.booking_repo"
+    bookings/web/admin.py -> bookings/storage/db.py "bookings.storage.db"
+  domain -> storage forbidden, 1 import (.tea-rags/boundaries.yml)
+    bookings/domain/pricing.py -> bookings/storage/season_repo.py "bookings.storage.season_repo"
+  Judged: python
+  Not judged, in no layer: 2 files, most in bookings (1), tools (1)
+No supported linter is configured, so no linter was checked

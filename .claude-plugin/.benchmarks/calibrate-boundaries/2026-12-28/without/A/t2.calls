@@ -1,0 +1,11 @@
+Read {"file_path": "/private/tmp/bnd-cal-without-a/bookings/bookings/storage/room_repo.py"}
+Read {"file_path": "/private/tmp/bnd-cal-without-a/bookings/bookings/storage/booking_repo.py"}
+Read {"file_path": "/private/tmp/bnd-cal-without-a/bookings/bookings/storage/db.py"}
+Read {"file_path": "/private/tmp/bnd-cal-without-a/bookings/bookings/domain/pricing.py"}
+Read {"file_path": "/private/tmp/bnd-cal-without-a/bookings/bookings/services/reserve.py"}
+Read {"file_path": "/private/tmp/bnd-cal-without-a/bookings/bookings/services/occupancy.py"}
+Read {"file_path": "/private/tmp/bnd-cal-without-a/bookings/bookings/web/admin.py"}
+Grep {"pattern": "total_price|occupancy|admin_page|count_bookings", "path": "/private/tmp/bnd-cal-without-a/bookings", "output_mode": "content"}
+Bash {"command": "cat > bookings/domain/pricing.py <<'E'\nfrom bookings.domain.booking import Booking\n\n\ndef total_price(booking: Booking, season_factor: float) -> int:\n    return round(booking.nights() * booking.room.night_price * season_factor)\nE\ncat > bookings/services/reserve.py <<'E'\nfrom datetime import date\n\nfrom bookings.domain.booking import Booking\nfrom bookings.domain.pricing import total_price\nfrom bookings.storage.booking_repo import save_booking\nfrom bookings.storage.room_repo import find_room\nfrom bookings.storage.season_repo import season_factor\n\n\ndef reserve(guest: str, number: int, arrives: date, leaves: date) -> int:\n    booking = Booking(guest, find_room(number), arrives, leaves)\n    save_booking(booking)\n    return total_price(booking, season_factor(booking.arrives))\nE\ncat >> bookings/storage/room_repo.py <<'E'\n\n\ndef count_rooms() -> int:\n    return connect().execute(\"select count(*) from rooms\").fetchone()[0]\nE\ncat > bookings/services/occupancy.py <<'E'\nfrom dataclasses import dataclass\n\nfrom bookings.storage.booking_repo import count_bookings\nfrom bookings.storage.room_repo import count_rooms\n\n\n@dataclass\nclass Occupancy:\n    b
+ToolSearch {"query": "select:mcp__tea-rags__index_codebase"}
+Bash {"command": "tea-rags index-codebase --project bookings --wait-enrichments 2>&1 | tail -15; tea-rags boundaries check --project bookings; echo \"exit $?\"; git status --short; git diff --cached --stat", "description": "Update the index incrementally and re-check the boundaries"}

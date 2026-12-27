@@ -1,0 +1,5 @@
+Declared boundaries of /private/tmp/bnd-cal-without-a/bookings
+Code: 0 violations in 17 judged imports
+  Judged: python
+  Not judged, in no layer: 2 files, most in bookings (1), tools (1)
+No supported linter is configured, so no linter was checked

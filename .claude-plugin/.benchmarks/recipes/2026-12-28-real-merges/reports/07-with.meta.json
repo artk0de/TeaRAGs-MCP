@@ -1,23 +1,23 @@
 {
- "case": "07",
- "arm": "with",
- "exit": 0,
- "seconds": 246,
- "turns": 45,
- "cost": 1.6196898999999996,
- "calls": 43,
- "recipes_read": [
-  "recipes/api/add-facade-method.md",
-  "recipes/cli/report-unmeasured-result.md",
-  "recipes/collections/address-physical-collection.md",
-  "recipes/collections/collection-of-a-path.md",
-  "recipes/config/apply-project-settings.md",
-  "recipes/errors/throw-typed-error.md",
-  "recipes/ingest/admit-a-path.md",
-  "recipes/maintenance/drift/report-stale-index.md",
-  "recipes/processes/end-wait-at-deadline.md",
-  "recipes/processes/keep-event-loop-free.md",
-  "recipes/storage/add-per-collection-file.md",
-  "recipes/storage/write-file-atomically.md"
- ]
+  "case": "07",
+  "arm": "with",
+  "exit": 0,
+  "seconds": 246,
+  "turns": 45,
+  "cost": 1.6196898999999996,
+  "calls": 43,
+  "recipes_read": [
+    "recipes/api/add-facade-method.md",
+    "recipes/cli/report-unmeasured-result.md",
+    "recipes/collections/address-physical-collection.md",
+    "recipes/collections/collection-of-a-path.md",
+    "recipes/config/apply-project-settings.md",
+    "recipes/errors/throw-typed-error.md",
+    "recipes/ingest/admit-a-path.md",
+    "recipes/maintenance/drift/report-stale-index.md",
+    "recipes/processes/end-wait-at-deadline.md",
+    "recipes/processes/keep-event-loop-free.md",
+    "recipes/storage/add-per-collection-file.md",
+    "recipes/storage/write-file-atomically.md"
+  ]
 }

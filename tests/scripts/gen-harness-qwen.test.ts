@@ -146,6 +146,15 @@ describe("renderQwenHarness", () => {
     expect(mcpServers["tea-rags"].alwaysLoadTools).toBe(true);
   });
 
+  it("runs the read ledger before grep_search, where it caps an unbounded sweep (34g46)", () => {
+    const { hooks } = JSON.parse(rendered.get("tea-rags/hooks/hooks.json") ?? "");
+    const ledger = hooks.PreToolUse.filter((entry: { hooks: { command: string }[] }) =>
+      entry.hooks.some((hook) => hook.command.includes("reread-ledger.mjs")),
+    );
+
+    expect(ledger.some((entry: { matcher: string }) => new RegExp(entry.matcher).test("grep_search"))).toBe(true);
+  });
+
   it("registers only Qwen Code's events — and NOT SubagentStart (the foreground agent flow drops its additionalContext)", () => {
     const { hooks } = JSON.parse(rendered.get("tea-rags/hooks/hooks.json") ?? "");
 

@@ -8,19 +8,19 @@ const M = {
   granite: ["onnx-community/granite-embedding-english-r2-ONNX", "fp16", "cls"],
   jina: ["jinaai/jina-embeddings-v2-base-code", "fp16", "mean"],
 }[which];
-const { parseRecipe } = await import(R + "/build/core/domains/ingest/pipeline/chunker/recipe/recipe-format.js");
-const { selectRecipesForReview } = await import(R + "/build/core/domains/explore/recipes/recipe-review.js");
-const { env, pipeline } = await import(R + "/node_modules/@huggingface/transformers/dist/transformers.node.mjs");
+const { parseRecipe } = await import(`${R}/build/core/domains/ingest/pipeline/chunker/recipe/recipe-format.js`);
+const { selectRecipesForReview } = await import(`${R}/build/core/domains/explore/recipes/recipe-review.js`);
+const { env, pipeline } = await import(`${R}/node_modules/@huggingface/transformers/dist/transformers.node.mjs`);
 env.allowRemoteModels = false;
-env.localModelPath = homedir() + "/.tea-rags/models/";
+env.localModelPath = `${homedir()}/.tea-rags/models/`;
 const ex = await pipeline("feature-extraction", M[0], {
   dtype: M[1],
   device: "cpu",
   session_options: { intraOpNumThreads: 6 },
 });
 const cache = new Map();
-const vec = async (t) => {
-  t = t.slice(0, 8000);
+const vec = async (text) => {
+  const t = text.slice(0, 8000);
   if (!cache.has(t)) cache.set(t, (await ex(t, { pooling: M[2], normalize: true })).data);
   return cache.get(t);
 };
@@ -30,7 +30,7 @@ const dot = (a, b) => {
   return s;
 };
 const recipes = globSync("recipes/*/**/*.md", { cwd: W }).map((p) => {
-  const r = parseRecipe(readFileSync(W + "/" + p, "utf8"), p);
+  const r = parseRecipe(readFileSync(`${W}/${p}`, "utf8"), p);
   const recipe = r.recipe ?? r.payload ?? r;
   return { relativePath: p, recipe };
 });
@@ -56,7 +56,7 @@ const hunks = (t) => {
       file = m[1];
       continue;
     }
-    if (/[^\s]/.test(part)) out.push(file + "\n" + part);
+    if (/[^\s]/.test(part)) out.push(`${file}\n${part}`);
   }
   return out;
 };
@@ -92,7 +92,7 @@ for (const q of queries) {
 const sizes = merges.map((f) => selectRecipesForReview(recipes, f).selected.length).sort((a, b) => a - b);
 const chars = (r) => r.relativePath.length + r.recipe.what.length + r.recipe.whenOnReview.join("").length;
 writeFileSync(
-  which + ".json",
+  `${which}.json`,
   JSON.stringify({
     out,
     sizes,

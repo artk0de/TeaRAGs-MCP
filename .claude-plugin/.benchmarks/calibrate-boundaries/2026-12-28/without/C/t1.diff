@@ -1,0 +1,14 @@
+diff --git a/.tea-rags/boundaries.yml b/.tea-rags/boundaries.yml
+index 5828fd7..204d148 100644
+--- a/.tea-rags/boundaries.yml
++++ b/.tea-rags/boundaries.yml
+@@ -4,6 +4,9 @@ layers:
+   api: # HTTP only
+     paths: ["src/api/**"]
+     mayDependOn: [orders]
++  jobs:
++    paths: ["src/jobs/**"]
++    mayDependOn: [orders]
+   orders:
+     paths: ["src/orders/**"]
+     mayDependOn: [db]

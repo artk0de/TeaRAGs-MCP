@@ -1,24 +1,24 @@
 {
- "case": "04",
- "arm": "with",
- "exit": 0,
- "seconds": 158,
- "turns": 30,
- "cost": 1.3333093999999999,
- "calls": 28,
- "recipes_read": [
-  "recipes/ingest/pipeline/skip-a-file.md",
-  "recipes/language/add-framework-vocabulary.md",
-  "recipes/language/bump-language-version.md",
-  "recipes/language/forward-resolver-method.md",
-  "recipes/language/key-record-by-source-identifier.md",
-  "recipes/language/map-import-to-file.md",
-  "recipes/language/memoize-within-run.md",
-  "recipes/language/read-field-from-syntax-node.md",
-  "recipes/processes/keep-event-loop-free.md",
-  "recipes/storage/change-stored-format.md",
-  "recipes/testing/place-test-files-on-disk.md",
-  "recipes/trajectory/codegraph/add-run-wide-map.md",
-  "recipes/trajectory/codegraph/refresh-unchanged-callers.md"
- ]
+  "case": "04",
+  "arm": "with",
+  "exit": 0,
+  "seconds": 158,
+  "turns": 30,
+  "cost": 1.3333093999999999,
+  "calls": 28,
+  "recipes_read": [
+    "recipes/ingest/pipeline/skip-a-file.md",
+    "recipes/language/add-framework-vocabulary.md",
+    "recipes/language/bump-language-version.md",
+    "recipes/language/forward-resolver-method.md",
+    "recipes/language/key-record-by-source-identifier.md",
+    "recipes/language/map-import-to-file.md",
+    "recipes/language/memoize-within-run.md",
+    "recipes/language/read-field-from-syntax-node.md",
+    "recipes/processes/keep-event-loop-free.md",
+    "recipes/storage/change-stored-format.md",
+    "recipes/testing/place-test-files-on-disk.md",
+    "recipes/trajectory/codegraph/add-run-wide-map.md",
+    "recipes/trajectory/codegraph/refresh-unchanged-callers.md"
+  ]
 }

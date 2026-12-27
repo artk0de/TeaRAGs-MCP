@@ -1,0 +1,4 @@
+# invoicing
+
+Issues invoices and mails them. Layers are kept apart by ESLint, see
+`eslint.config.js`.

@@ -1,0 +1,2 @@
+def booking_page(guest: str, price: int) -> str:
+    return f"<h1>Thank you, {guest}</h1><p>Total: {price}</p>"

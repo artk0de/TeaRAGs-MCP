@@ -1,0 +1,106 @@
+diff --git a/.tea-rags/boundaries.yml b/.tea-rags/boundaries.yml
+new file mode 100644
+index 0000000..1bc7ab0
+--- /dev/null
++++ b/.tea-rags/boundaries.yml
+@@ -0,0 +1,18 @@
++# Layer boundaries, checked by `tea-rags boundaries check`.
++# The first layer that matches a file owns it. A dependency that is not listed is a violation.
++# Files no layer owns (tools/) are not judged.
++version: 1
++layers:
++  web:
++    paths: [bookings/web/**]
++    mayDependOn: [services]
++  services:
++    paths: [bookings/services/**]
++    mayDependOn: [domain, storage]
++  storage:
++    paths: [bookings/storage/**]
++    mayDependOn: [domain]
++  # README: the domain knows nothing about the database or the web.
++  domain:
++    paths: [bookings/domain/**]
++    mayDependOn: []
+diff --git a/bookings/domain/pricing.py b/bookings/domain/pricing.py
+index a379944..5fe6362 100644
+--- a/bookings/domain/pricing.py
++++ b/bookings/domain/pricing.py
+@@ -1,7 +1,5 @@
+ from bookings.domain.booking import Booking
+-from bookings.storage.season_repo import season_factor
+ 
+ 
+-def total_price(booking: Booking) -> int:
+-    factor = season_factor(booking.arrives)
+-    return round(booking.nights() * booking.room.night_price * factor)
++def total_price(booking: Booking, season_factor: float) -> int:
++    return round(booking.nights() * booking.room.night_price * season_factor)
+diff --git a/bookings/services/occupancy.py b/bookings/services/occupancy.py
+index fbd3b84..37173f8 100644
+--- a/bookings/services/occupancy.py
++++ b/bookings/services/occupancy.py
+@@ -1,5 +1,18 @@
++from dataclasses import dataclass
++
+ from bookings.storage.booking_repo import count_bookings
++from bookings.storage.room_repo import count_rooms
++
++
++@dataclass
++class Occupancy:
++    bookings: int
++    rooms: int
++
++    @property
++    def share(self) -> float:
++        return self.bookings / self.rooms
+ 
+ 
+-def occupancy(rooms: int) -> float:
+-    return count_bookings() / rooms
++def occupancy() -> Occupancy:
++    return Occupancy(count_bookings(), count_rooms())
+diff --git a/bookings/services/reserve.py b/bookings/services/reserve.py
+index a9b6458..bfa7094 100644
+--- a/bookings/services/reserve.py
++++ b/bookings/services/reserve.py
+@@ -4,9 +4,10 @@ from bookings.domain.booking import Booking
+ from bookings.domain.pricing import total_price
+ from bookings.storage.booking_repo import save_booking
+ from bookings.storage.room_repo import find_room
++from bookings.storage.season_repo import season_factor
+ 
+ 
+ def reserve(guest: str, number: int, arrives: date, leaves: date) -> int:
+     booking = Booking(guest, find_room(number), arrives, leaves)
+     save_booking(booking)
+-    return total_price(booking)
++    return total_price(booking, season_factor(booking.arrives))
+diff --git a/bookings/storage/room_repo.py b/bookings/storage/room_repo.py
+index a69422e..b61b6a3 100644
+--- a/bookings/storage/room_repo.py
++++ b/bookings/storage/room_repo.py
+@@ -5,3 +5,7 @@ from bookings.storage.db import connect
+ def find_room(number: int) -> Room:
+     row = connect().execute("select number, beds, night_price from rooms where number = ?", (number,)).fetchone()
+     return Room(*row)
++
++
++def count_rooms() -> int:
++    return connect().execute("select count(*) from rooms").fetchone()[0]
+diff --git a/bookings/web/admin.py b/bookings/web/admin.py
+index 0ea047b..2f92623 100644
+--- a/bookings/web/admin.py
++++ b/bookings/web/admin.py
+@@ -1,8 +1,6 @@
+ from bookings.services.occupancy import occupancy
+-from bookings.storage.booking_repo import count_bookings
+-from bookings.storage.db import connect
+ 
+ 
+ def admin_page() -> str:
+-    rooms = connect().execute("select count(*) from rooms").fetchone()[0]
+-    return f"<p>{count_bookings()} bookings, {occupancy(rooms):.0%} full</p>"
++    current = occupancy()
++    return f"<p>{current.bookings} bookings, {current.share:.0%} full</p>"

@@ -1,0 +1,23 @@
+{
+  "case": "C",
+  "arm": "with",
+  "model": "opus",
+  "turns": [
+    {
+      "exit": 0,
+      "seconds": 50,
+      "costUsd": 0.36957639999999997,
+      "calls": 11,
+      "skills": ["tea-rags-setup:calibrate-boundaries"],
+      "status": [" A .tea-rags/boundaries.draft.yml"]
+    },
+    {
+      "exit": 0,
+      "seconds": 22,
+      "costUsd": 0.45262199999999997,
+      "calls": 2,
+      "skills": [],
+      "status": [" M .tea-rags/boundaries.yml"]
+    }
+  ]
+}

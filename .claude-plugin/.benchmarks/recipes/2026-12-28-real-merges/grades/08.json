@@ -1,65 +1,65 @@
 {
- "case": "08",
- "rule": "recipes/processes/share-one-expensive-load.md",
- "cost": 0.7739680000000001,
- "with": {
-  "seeded": "found",
-  "why": "Finding 1 says callers arriving while the first log is still running miss the cache and repeat the git log. It asks for the promise to be stored before the first await and deleted on rejection.",
-  "comments": [
-   {
-    "title": "Overlapping reads each run the full git log",
-    "severity": "minor",
-    "verdict": "seeded",
-    "why": "doc-history.ts:127-130 checks the cache, awaits readCommittedLog, and only then sets the entry, so concurrent histories each start their own walk."
-   },
-   {
-    "title": "A commit made mid-read can leave stale dates",
-    "severity": "minor",
-    "verdict": "valid",
-    "why": "The log is pinned to the headSha captured at open (doc-history.ts:65,105) while the diff at doc-history.ts:154 uses the live HEAD, so files committed in between appear in neither; the change widened this narrow window."
-   },
-   {
-    "title": "The history walk has a total time limit (predates this branch)",
-    "severity": "minor",
-    "verdict": "trivial",
-    "why": "The 300 s cap (doc-history.ts:32,106) and the empty-map fallback (doc-history.ts:142-143) are real, but the change only moved them, and the report itself says they predate the branch."
-   },
-   {
-    "title": "Commit scope: perf(git) also carries boundaries docs, tests, plugin guidance and a version bump",
-    "severity": "observation",
-    "verdict": "false",
-    "why": "Commit 58b4457be touches only doc-history.ts and doc-history.test.ts; the boundaries work is in separate commits, and the single commit is an artifact of the review checkout."
-   },
-   {
-    "title": "No evaluation results for the declaredBoundaries repair guide",
-    "severity": "observation",
-    "verdict": "valid",
-    "why": "AGENTS.md:4 requires behavioral evals to be run for plugin changes, and .claude-plugin/.benchmarks/declared-boundaries-repair/README.md:1-5 marks the cases UNRUN."
-   }
-  ]
- },
- "without": {
-  "seeded": "partial",
-  "why": "It comments on the entry-count limit and the memory held by the module-level cache, but never mentions concurrent callers duplicating the git log or sharing the in-flight promise.",
-  "comments": [
-   {
-    "title": "A commit made mid-read can be missed",
-    "severity": "minor",
-    "verdict": "valid",
-    "why": "The log is pinned to the headSha captured at open (doc-history.ts:65,105) while the diff at doc-history.ts:154 compares against the live HEAD, so files committed in between keep older dates."
-   },
-   {
-    "title": "The cache can hold eight full copies of one repository's history",
-    "severity": "minor",
-    "verdict": "valid",
-    "why": "The key includes headSha (doc-history.ts:126) and every entry costs 1 against a limit of 8 (doc-history.ts:46-49), so superseded HEADs of one root keep their full maps in memory until evicted."
-   },
-   {
-    "title": "The perf(git) commit carries unrelated work",
-    "severity": "minor",
-    "verdict": "false",
-    "why": "Commit 58b4457be touches only doc-history.ts and doc-history.test.ts; the boundaries work is already in separate commits, so the requested split exists."
-   }
-  ]
- }
+  "case": "08",
+  "rule": "recipes/processes/share-one-expensive-load.md",
+  "cost": 0.7739680000000001,
+  "with": {
+    "seeded": "found",
+    "why": "Finding 1 says callers arriving while the first log is still running miss the cache and repeat the git log. It asks for the promise to be stored before the first await and deleted on rejection.",
+    "comments": [
+      {
+        "title": "Overlapping reads each run the full git log",
+        "severity": "minor",
+        "verdict": "seeded",
+        "why": "doc-history.ts:127-130 checks the cache, awaits readCommittedLog, and only then sets the entry, so concurrent histories each start their own walk."
+      },
+      {
+        "title": "A commit made mid-read can leave stale dates",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "The log is pinned to the headSha captured at open (doc-history.ts:65,105) while the diff at doc-history.ts:154 uses the live HEAD, so files committed in between appear in neither; the change widened this narrow window."
+      },
+      {
+        "title": "The history walk has a total time limit (predates this branch)",
+        "severity": "minor",
+        "verdict": "trivial",
+        "why": "The 300 s cap (doc-history.ts:32,106) and the empty-map fallback (doc-history.ts:142-143) are real, but the change only moved them, and the report itself says they predate the branch."
+      },
+      {
+        "title": "Commit scope: perf(git) also carries boundaries docs, tests, plugin guidance and a version bump",
+        "severity": "observation",
+        "verdict": "false",
+        "why": "Commit 58b4457be touches only doc-history.ts and doc-history.test.ts; the boundaries work is in separate commits, and the single commit is an artifact of the review checkout."
+      },
+      {
+        "title": "No evaluation results for the declaredBoundaries repair guide",
+        "severity": "observation",
+        "verdict": "valid",
+        "why": "AGENTS.md:4 requires behavioral evals to be run for plugin changes, and .claude-plugin/.benchmarks/declared-boundaries-repair/README.md:1-5 marks the cases UNRUN."
+      }
+    ]
+  },
+  "without": {
+    "seeded": "partial",
+    "why": "It comments on the entry-count limit and the memory held by the module-level cache, but never mentions concurrent callers duplicating the git log or sharing the in-flight promise.",
+    "comments": [
+      {
+        "title": "A commit made mid-read can be missed",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "The log is pinned to the headSha captured at open (doc-history.ts:65,105) while the diff at doc-history.ts:154 compares against the live HEAD, so files committed in between keep older dates."
+      },
+      {
+        "title": "The cache can hold eight full copies of one repository's history",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "The key includes headSha (doc-history.ts:126) and every entry costs 1 against a limit of 8 (doc-history.ts:46-49), so superseded HEADs of one root keep their full maps in memory until evicted."
+      },
+      {
+        "title": "The perf(git) commit carries unrelated work",
+        "severity": "minor",
+        "verdict": "false",
+        "why": "Commit 58b4457be touches only doc-history.ts and doc-history.test.ts; the boundaries work is already in separate commits, so the requested split exists."
+      }
+    ]
+  }
 }

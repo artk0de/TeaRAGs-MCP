@@ -1,0 +1,15 @@
+{
+  "case": "D",
+  "arm": "without",
+  "model": "opus",
+  "turns": [
+    {
+      "exit": 0,
+      "seconds": 19,
+      "costUsd": 0.3695008,
+      "calls": 5,
+      "skills": [],
+      "status": []
+    }
+  ]
+}

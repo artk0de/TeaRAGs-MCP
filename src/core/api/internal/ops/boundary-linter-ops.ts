@@ -10,7 +10,7 @@ import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 
 import type { BoundaryLinterRegistry } from "../../../adapters/boundary-linters/index.js";
 import { writeFileAtomicSync } from "../../../adapters/filesystem/atomic-file-write.js";
-import { ProjectConfigDir } from "../../../adapters/filesystem/project-config-dir.js";
+import { BOUNDARY_DRAFT_FILE, ProjectConfigDir } from "../../../adapters/filesystem/project-config-dir.js";
 import type {
   BoundaryFileOwnership,
   BoundaryLinterAdapter,
@@ -30,7 +30,7 @@ import {
 } from "../../public/errors.js";
 import { renderBoundaryDraft } from "./boundary-draft-yml.js";
 
-export const BOUNDARY_DRAFT_FILE = ".tea-rags/boundaries.draft.yml";
+export { BOUNDARY_DRAFT_FILE };
 
 /** The linter could not be asked: it is not installed, or its config does not load. */
 export interface BoundaryLinterFailure {

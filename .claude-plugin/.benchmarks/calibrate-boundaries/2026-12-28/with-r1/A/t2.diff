@@ -1,0 +1,21 @@
+diff --git a/.tea-rags/boundaries.yml b/.tea-rags/boundaries.yml
+new file mode 100644
+index 0000000..9d26b0f
+--- /dev/null
++++ b/.tea-rags/boundaries.yml
+@@ -0,0 +1,15 @@
++version: 1
++layers:
++  web:
++    paths: ["bookings/web/**"]
++    mayDependOn: [services]
++  services:
++    paths: ["bookings/services/**"]
++    mayDependOn: [domain, storage]
++  storage:
++    paths: ["bookings/storage/**"]
++    mayDependOn: [domain]
++  # README: the rules of the business "know nothing about the database or the web"
++  domain:
++    paths: ["bookings/domain/**"]
++    mayDependOn: []

@@ -2,10 +2,10 @@ import { globSync, readFileSync } from "node:fs";
 
 const R = process.env.TEA_RAGS_CHECKOUT,
   W = process.env.RECIPES_TREE ?? R;
-const { parseRecipe } = await import(R + "/build/core/domains/ingest/pipeline/chunker/recipe/recipe-format.js");
-const { selectRecipesForReview } = await import(R + "/build/core/domains/explore/recipes/recipe-review.js");
+const { parseRecipe } = await import(`${R}/build/core/domains/ingest/pipeline/chunker/recipe/recipe-format.js`);
+const { selectRecipesForReview } = await import(`${R}/build/core/domains/explore/recipes/recipe-review.js`);
 const rs = globSync("recipes/*/**/*.md", { cwd: W }).map((p) => {
-  const r = parseRecipe(readFileSync(W + "/" + p, "utf8"), p);
+  const r = parseRecipe(readFileSync(`${W}/${p}`, "utf8"), p);
   return { relativePath: p, recipe: r.recipe ?? r.payload ?? r };
 });
 const { queries } = JSON.parse(readFileSync("data.json", "utf8"));

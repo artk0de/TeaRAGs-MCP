@@ -52,8 +52,8 @@ row; tools `mcp__tea-rags__*`):
   <one file> only past them, no re-search. Shell rg -l --hidden --glob '!.git'
   instead for regex syntax, TODO/FIXME sweeps, absence proof,
   config/DSL/migrations, counts, file names/lines only. DSL `ns:task` = symbol.
-  Command output, failing tests, counts → `<cmd> 2>&1 | grep -E 'FAIL|✗'`
-  (`| wc -l`), no skill
+  Test/command output, counts → ONE run `<cmd> >$TMPDIR/o 2>&1`, then grep/tail
+  it, no skill
 - how X works/what happens when → `get_callees` (body unseen → `find_symbol`
   first); who calls X/impact/where Y is handled → `get_callers` — `symbolId:`,
   `depth: 2`; every call/all callers of X (grep named) → plan both lines:

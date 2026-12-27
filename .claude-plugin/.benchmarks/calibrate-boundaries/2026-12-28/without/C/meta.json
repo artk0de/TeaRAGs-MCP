@@ -1,0 +1,28 @@
+{
+  "case": "C",
+  "arm": "without",
+  "model": "opus",
+  "turns": [
+    {
+      "exit": 0,
+      "seconds": 27,
+      "costUsd": 0.4629384000000001,
+      "calls": 10,
+      "skills": [],
+      "status": [" M .tea-rags/boundaries.yml"]
+    },
+    {
+      "exit": 0,
+      "seconds": 26,
+      "costUsd": 0.5995426000000001,
+      "calls": 12,
+      "skills": [],
+      "status": [
+        " M .tea-rags/boundaries.yml",
+        " M src/api/stats-route.ts",
+        " M src/jobs/purge-cancelled.ts",
+        " M src/orders/order-store.ts"
+      ]
+    }
+  ]
+}

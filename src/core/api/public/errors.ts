@@ -38,6 +38,7 @@ export type InputErrorCode =
   | "INPUT_CONTAINS_LITERAL_TOO_SHORT"
   | "INPUT_CONTAINS_UNAVAILABLE"
   | "INPUT_BOUNDARY_DRAFT_EXISTS"
+  | "INPUT_BOUNDARY_DRAFT_MISSING"
   | "INPUT_BOUNDARY_LINTER_UNAVAILABLE"
   | "INPUT_BOUNDARY_FILE_OUTSIDE_ROOT"
   | "INPUT_BOUNDARY_FILE_IS_LINK";
@@ -526,6 +527,17 @@ export class BoundaryDraftExistsError extends InputValidationError {
       code: "INPUT_BOUNDARY_DRAFT_EXISTS",
       message: `${draftRelPath} already exists`,
       hint: "Pass --force to replace it, or move it away first",
+    });
+  }
+}
+
+/** `boundaries check --draft` was asked to judge by a draft nobody wrote. */
+export class BoundaryDraftMissingError extends InputValidationError {
+  constructor(root: string, draftRelPath: string) {
+    super({
+      code: "INPUT_BOUNDARY_DRAFT_MISSING",
+      message: `There is no ${draftRelPath} in ${root}`,
+      hint: "Write it, or run `tea-rags boundaries import` to draft it from the linter's rules",
     });
   }
 }

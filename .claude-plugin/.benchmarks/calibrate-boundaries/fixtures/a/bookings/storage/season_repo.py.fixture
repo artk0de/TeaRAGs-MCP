@@ -1,0 +1,8 @@
+from datetime import date
+
+from bookings.storage.db import connect
+
+
+def season_factor(day: date) -> float:
+    row = connect().execute("select factor from seasons where month = ?", (day.month,)).fetchone()
+    return row[0] if row else 1.0

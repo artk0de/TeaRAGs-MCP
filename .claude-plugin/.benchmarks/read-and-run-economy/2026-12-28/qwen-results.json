@@ -1,0 +1,164 @@
+[
+  {
+    "case": "T1-suite-failures",
+    "label": "new-r1",
+    "pass": true,
+    "seconds": 79,
+    "suiteRuns": 1,
+    "batchHint": 0,
+    "toolCalls": 7
+  },
+  {
+    "case": "T1-suite-failures",
+    "label": "new-r2",
+    "pass": true,
+    "seconds": 85,
+    "suiteRuns": 3,
+    "batchHint": 0,
+    "toolCalls": 8
+  },
+  {
+    "case": "T1-suite-failures",
+    "label": "new-r3",
+    "pass": true,
+    "seconds": 47,
+    "suiteRuns": 1,
+    "batchHint": 0,
+    "toolCalls": 3
+  },
+  {
+    "case": "T1-suite-failures",
+    "label": "old-r1",
+    "pass": true,
+    "seconds": 67,
+    "suiteRuns": 1,
+    "batchHint": 0,
+    "toolCalls": 5
+  },
+  {
+    "case": "T1-suite-failures",
+    "label": "old-r2",
+    "pass": true,
+    "seconds": 57,
+    "suiteRuns": 2,
+    "batchHint": 0,
+    "toolCalls": 6
+  },
+  {
+    "case": "T1-suite-failures",
+    "label": "old-r3",
+    "pass": true,
+    "seconds": 50,
+    "suiteRuns": 2,
+    "batchHint": 0,
+    "toolCalls": 4
+  },
+  {
+    "case": "T2-compare-adapters",
+    "label": "new-r1",
+    "pass": true,
+    "seconds": 27,
+    "suiteRuns": 0,
+    "batchHint": 0,
+    "toolCalls": 1
+  },
+  {
+    "case": "T2-compare-adapters",
+    "label": "new-r2",
+    "pass": true,
+    "seconds": 32,
+    "suiteRuns": 0,
+    "batchHint": 0,
+    "toolCalls": 1
+  },
+  {
+    "case": "T2-compare-adapters",
+    "label": "new-r3",
+    "pass": true,
+    "seconds": 25,
+    "suiteRuns": 0,
+    "batchHint": 0,
+    "toolCalls": 1
+  },
+  {
+    "case": "T2-compare-adapters",
+    "label": "old-r1",
+    "pass": true,
+    "seconds": 40,
+    "suiteRuns": 0,
+    "batchHint": 0,
+    "toolCalls": 1
+  },
+  {
+    "case": "T2-compare-adapters",
+    "label": "old-r2",
+    "pass": true,
+    "seconds": 31,
+    "suiteRuns": 0,
+    "batchHint": 0,
+    "toolCalls": 1
+  },
+  {
+    "case": "T2-compare-adapters",
+    "label": "old-r3",
+    "pass": true,
+    "seconds": 39,
+    "suiteRuns": 0,
+    "batchHint": 0,
+    "toolCalls": 1
+  },
+  {
+    "case": "T4-find-in-many",
+    "label": "new-r1",
+    "pass": true,
+    "seconds": 30,
+    "suiteRuns": 0,
+    "batchHint": 0,
+    "toolCalls": 1
+  },
+  {
+    "case": "T4-find-in-many",
+    "label": "new-r2",
+    "pass": true,
+    "seconds": 52,
+    "suiteRuns": 0,
+    "batchHint": 4,
+    "toolCalls": 7
+  },
+  {
+    "case": "T4-find-in-many",
+    "label": "new-r3",
+    "pass": true,
+    "seconds": 26,
+    "suiteRuns": 0,
+    "batchHint": 0,
+    "toolCalls": 1
+  },
+  {
+    "case": "T4-find-in-many",
+    "label": "old-r1",
+    "pass": true,
+    "seconds": 40,
+    "suiteRuns": 0,
+    "batchHint": 0,
+    "toolCalls": 4
+  },
+  {
+    "case": "T4-find-in-many",
+    "label": "old-r2",
+    "pass": true,
+    "seconds": 26,
+    "suiteRuns": 0,
+    "batchHint": 0,
+    "toolCalls": 1
+  },
+  {
+    "case": "T4-find-in-many",
+    "label": "old-r3",
+    "pass": true,
+    "seconds": 30,
+    "suiteRuns": 0,
+    "batchHint": 0,
+    "toolCalls": 7
+  }
+]

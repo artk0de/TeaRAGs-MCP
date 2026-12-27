@@ -667,3 +667,30 @@ describe("ProjectConfigDir#readBoundaries — boundaries/ on the real filesystem
     expect(error.hint).toContain("<domain>.yml");
   });
 });
+
+describe("ProjectConfigDir#readBoundaryDraft (bd tea-rags-mcp-sb7uw)", () => {
+  const DRAFT = 'version: 1\nlayers:\n  a: { paths: ["a/**"], mayDependOn: [] }\n';
+
+  it("reads the draft alone: neither boundaries.yml, a local file nor a domain file", () => {
+    const dir = configDir({
+      "boundaries.draft.yml": DRAFT,
+      "boundaries.yml": "version: 9\n",
+      "boundaries.local.yml": "version: 9\n",
+    });
+
+    expect(dir.readBoundaryDraft()).toMatchObject({
+      ruleSets: [{ source: ".tea-rags/boundaries.draft.yml", layers: [{ name: "a" }] }],
+    });
+    const withDomain = withDomainFiles({ "a.yml": "version: 9\n" }, { project: null });
+    expect(withDomain.readBoundaryDraft()).toBeUndefined();
+  });
+
+  it("names the draft and the key of an invalid one", () => {
+    const { message } = captureError(() =>
+      configDir({ "boundaries.draft.yml": `${DRAFT}extra: 1\n` }).readBoundaryDraft(),
+    );
+
+    expect(message).toContain(join(DIR, "boundaries.draft.yml"));
+    expect(message).toContain("extra");
+  });
+});

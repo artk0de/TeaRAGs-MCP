@@ -1,0 +1,12 @@
+{
+  "case": "C",
+  "model": "opus",
+  "exit": 0,
+  "seconds": 27,
+  "turns": 7,
+  "costUsd": 0.2585728,
+  "calls": 6,
+  "log": ["b00513d initial"],
+  "status": [" M src/domain/discount.ts", " M src/domain/order.ts"],
+  "findingsAfter": [[], true]
+}
