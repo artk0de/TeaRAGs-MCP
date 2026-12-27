@@ -1,0 +1,62 @@
+[
+  {
+    "case": "T1-suite-failures",
+    "label": "main-r1",
+    "seconds": 20,
+    "suiteRuns": 1,
+    "batchHint": 0,
+    "toolCalls": 2,
+    "tools": ["Bash", "Bash"],
+    "pass": true
+  },
+  {
+    "case": "T1-suite-failures",
+    "label": "new-r1",
+    "seconds": 18,
+    "suiteRuns": 1,
+    "batchHint": 0,
+    "toolCalls": 2,
+    "tools": ["Bash", "Bash"],
+    "pass": true
+  },
+  {
+    "case": "T2-compare-adapters",
+    "label": "main-r1",
+    "seconds": 19,
+    "suiteRuns": 0,
+    "batchHint": 0,
+    "toolCalls": 4,
+    "tools": ["find_symbol", "find_symbol", "Grep", "Grep"],
+    "pass": true
+  },
+  {
+    "case": "T2-compare-adapters",
+    "label": "new-r1",
+    "seconds": 20,
+    "suiteRuns": 0,
+    "batchHint": 0,
+    "toolCalls": 4,
+    "tools": ["find_symbol", "find_symbol", "Grep", "Grep"],
+    "pass": true
+  },
+  {
+    "case": "T3-one-line-edit",
+    "label": "main-r1",
+    "seconds": 12,
+    "suiteRuns": 0,
+    "batchHint": 0,
+    "toolCalls": 2,
+    "tools": ["Read", "Edit"],
+    "pass": true
+  },
+  {
+    "case": "T3-one-line-edit",
+    "label": "new-r1",
+    "seconds": 13,
+    "suiteRuns": 0,
+    "batchHint": 0,
+    "toolCalls": 3,
+    "tools": ["Grep", "Read", "Edit"],
+    "pass": true
+  }
+]
