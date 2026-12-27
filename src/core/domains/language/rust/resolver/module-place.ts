@@ -117,28 +117,29 @@ export function rustModulePlaceOf(relPath: string, ctx: CallContext): RustModule
 }
 
 /**
- * The root of the crate `relPath` belongs to, or undefined when it cannot be
- * told: a file a test or example target includes. A target rooted inside a
- * module's directory does not own that directory, so the nearest root that
- * declares the file's module wins over a nearer one that does not. A crate
- * whose root file no marker names still has its module paths starting at `src/`.
+ * The root of the crate `relPath` belongs to: the nearest one that declares the
+ * file's module. A target rooted inside a module's directory does not own that
+ * directory, so where no root declares it every root above the file is returned,
+ * unproven, and none is preferred. Empty when nothing can be told: a file a test
+ * or example target includes. A crate whose root file no marker names still has
+ * its module paths starting at `src/`.
  */
-export function rustCrateRootPlaceOf(relPath: string, ctx: CallContext): RustModulePlace | undefined {
+export function rustCrateRootPlacesOf(relPath: string, ctx: CallContext): readonly RustModulePlace[] {
   const own = rustModulePlaceOf(relPath, ctx);
-  if (own.isCrateRoot) return own;
+  if (own.isCrateRoot) return [own];
   const packageDir = rustWorkspaceCratesOf(ctx)?.memberDirOf(relPath) ?? "";
-  let nearest: RustModulePlace | undefined;
+  const unproven: RustModulePlace[] = [];
   for (let dir = parentDir(relPath); ; dir = parentDir(dir)) {
     const root = crateRootPlace(dir, relPath, ctx);
-    if (root?.proven) return root;
-    nearest ??= root;
+    if (root?.proven) return [root];
+    if (root !== undefined) unproven.push(root);
     if (dir === "" || dir === packageDir || isCargoTargetDir(dir, ctx)) break;
   }
-  if (nearest !== undefined) return nearest;
+  if (unproven.length > 0) return unproven;
   const segments = relPath.split("/");
   const srcIndex = segments.lastIndexOf("src");
-  if (srcIndex < 0 || isCargoTargetDir(segments.slice(0, srcIndex + 2).join("/"), ctx)) return undefined;
-  return { childDir: segments.slice(0, srcIndex + 1).join("/"), files: [], isCrateRoot: true, proven: false };
+  if (srcIndex < 0 || isCargoTargetDir(segments.slice(0, srcIndex + 2).join("/"), ctx)) return [];
+  return [{ childDir: segments.slice(0, srcIndex + 1).join("/"), files: [], isCrateRoot: true, proven: false }];
 }
 
 /** The module `super` names from `place`; a crate root has none, and what includes a target's file is unknown. */

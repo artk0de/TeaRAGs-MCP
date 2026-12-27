@@ -74,41 +74,46 @@
   paths lead to, whatever the statement's shape. It counts `super` from the
   inline `mod x { }` holding the statement and keeps a function body's bindings
   in that body (`FileExtraction.rustNestedImports`), facts the call passes do
-  not read. An `impl` block declares nothing there, a rename in a Cargo manifest
-  holds for its own member, and `main.rs` roots a crate only where Cargo looks
-  for one. It reads a bare head as a child module only where the file declares
-  it with `mod` (bd tea-rags-mcp-d9z2r.1). `mod a;` gives no edge: the crate
-  root would depend on every module and close a cycle with each one that uses
-  it. Python's `resolveFileEdges` delegates there, so its file graph no longer
-  comes from pushing a synthesised call through the resolver chain — a change to
-  call precedence cannot silently rewrite the file graph any more. Every Python
-  consumer that asks "which file is this import" goes through the resolver's ONE
-  `PythonImportFileMapper`: `importedName`, `resolveTypeFile` (and the cone
-  locator through it), the external vocabulary. The mapper answers from the
-  `hasFile` / `hasFilesUnder` members of `GlobalSymbolTable`, never from disk,
-  and a PEP 420 namespace package answers `unknown` because a directory is not a
-  legal file-edge target. `unknown` is NOT `external`: a consumer keeps its
-  pre-seam fallback there, which is why the vocabulary still runs its own
-  directory probe for namespace packages. JavaScript's `resolveFileEdges`
-  delegates there too, through `JavascriptImportFileMapper` (the same `hasFile`
-  membership), so a JS file edge lands only on a file the index holds; its call
-  path still reads the unverified head, `mapJavascriptImportToFile`. Java's
-  `JavaImportFileMapper` finds the file whose path ENDS in the synthesised
-  `com/foo/Bar.java` (a source root prefixes it), and its `external` verdict
-  makes `importReceiver` DROP — the synthesised path used to be the edge target,
-  naming no file in a Maven layout or for any JDK import (bd
-  tea-rags-mcp-vfmfg). TypeScript keeps `ts-path-mapper` for now (it probes
-  disk); migrating it is a follow-up. There an ASSET import — an existing
-  as-written file no source candidate named (a CSS module, an image, JSON) —
-  maps to `null`: no file edge, and a call on its binding is external. The
-  verdict is the probe's, checked after every source candidate; never add an
-  asset-extension list, because `user.service` is a dotted TypeScript basename
-  and only the probe tells it from an asset (bd tea-rags-mcp-unt4v). Python's
-  `importedName` (placed in `createPythonSymbolResolutionChain`, right before
-  `globalShortName`) is the last import-consulting pass: it reads the binding
-  the walker recorded. The pass that guessed the bound name from the module's
-  trailing segment, `importMatch`, was removed once the oracle measured its
-  residual (bd tea-rags-mcp-rw1qk).
+  not read. An `impl` block is no declaration there: for a name nobody declares
+  (a `bitflags!` type) a named `pub use` says which module it comes from, then
+  the one inherent `impl` the path reaches stands in. A rename in a Cargo
+  manifest holds for its own member, one of `[workspace.dependencies]` for a
+  member that says `workspace = true`. `main.rs` roots a crate only where Cargo
+  looks for one, and where no root declares the importer's module, two roots
+  that could answer give no edge. It reads a bare head as a child module only
+  where the file declares it with `mod` (bd tea-rags-mcp-d9z2r.1). `mod a;`
+  gives no edge: the crate root would depend on every module and close a cycle
+  with each one that uses it. Python's `resolveFileEdges` delegates there, so
+  its file graph no longer comes from pushing a synthesised call through the
+  resolver chain — a change to call precedence cannot silently rewrite the file
+  graph any more. Every Python consumer that asks "which file is this import"
+  goes through the resolver's ONE `PythonImportFileMapper`: `importedName`,
+  `resolveTypeFile` (and the cone locator through it), the external vocabulary.
+  The mapper answers from the `hasFile` / `hasFilesUnder` members of
+  `GlobalSymbolTable`, never from disk, and a PEP 420 namespace package answers
+  `unknown` because a directory is not a legal file-edge target. `unknown` is
+  NOT `external`: a consumer keeps its pre-seam fallback there, which is why the
+  vocabulary still runs its own directory probe for namespace packages.
+  JavaScript's `resolveFileEdges` delegates there too, through
+  `JavascriptImportFileMapper` (the same `hasFile` membership), so a JS file
+  edge lands only on a file the index holds; its call path still reads the
+  unverified head, `mapJavascriptImportToFile`. Java's `JavaImportFileMapper`
+  finds the file whose path ENDS in the synthesised `com/foo/Bar.java` (a source
+  root prefixes it), and its `external` verdict makes `importReceiver` DROP —
+  the synthesised path used to be the edge target, naming no file in a Maven
+  layout or for any JDK import (bd tea-rags-mcp-vfmfg). TypeScript keeps
+  `ts-path-mapper` for now (it probes disk); migrating it is a follow-up. There
+  an ASSET import — an existing as-written file no source candidate named (a CSS
+  module, an image, JSON) — maps to `null`: no file edge, and a call on its
+  binding is external. The verdict is the probe's, checked after every source
+  candidate; never add an asset-extension list, because `user.service` is a
+  dotted TypeScript basename and only the probe tells it from an asset (bd
+  tea-rags-mcp-unt4v). Python's `importedName` (placed in
+  `createPythonSymbolResolutionChain`, right before `globalShortName`) is the
+  last import-consulting pass: it reads the binding the walker recorded. The
+  pass that guessed the bound name from the module's trailing segment,
+  `importMatch`, was removed once the oracle measured its residual (bd
+  tea-rags-mcp-rw1qk).
 - **`PythonExternalVocabulary` never touches the filesystem, and its first-party
   branch is a symbol-table query.** `python/vocabulary/` is frozen module-level
   data (`stdlib-modules.ts` is GENERATED by

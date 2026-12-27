@@ -117,6 +117,22 @@ const TOML_INLINE_TABLE_ENTRY = /^([A-Za-z0-9_-]+)\s*=\s*\{(.*)\}/;
 const TOML_INLINE_STRING_KEY = (key: string): RegExp =>
   new RegExp(`(?:^|[{,\\s])${key}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`);
 
+const TOML_INLINE_WORKSPACE_TRUE = /(?:^|[{,\s])workspace\s*=\s*true\b/;
+const TOML_WORKSPACE_TRUE = /^workspace\s*=\s*true\b/;
+const TOML_DOTTED_WORKSPACE_TRUE = /^([A-Za-z0-9_-]+)\.workspace\s*=\s*true\b/;
+
+/** One dependency a manifest gives a table: `{ … }` inline, a `[dependencies.x]` sub-table or a dotted key. */
+interface RustDependencyEntry {
+  /** The key as written. */
+  key: string;
+  /** Its string values, by key. */
+  values: Map<string, string>;
+  /** Written in `[workspace.dependencies]`. */
+  workspace: boolean;
+  /** It says `workspace = true`: the declaration is the workspace's. */
+  inherited: boolean;
+}
+
 /**
  * Every renamed dependency a Cargo.toml declares, in any dependency table —
  * inline (`alias = { package = "real", … }`) or as a sub-table
@@ -125,35 +141,58 @@ const TOML_INLINE_STRING_KEY = (key: string): RegExp =>
  * `[workspace.dependencies]` declaration, which the root manifest carries.
  */
 export function parseRustDependencyRenames(content: string): RustDependencyRename[] {
-  const renames: RustDependencyRename[] = [];
+  return readDependencyEntries(content).flatMap(({ key, values, workspace }) => {
+    const packageName = values.get("package");
+    if (packageName === undefined || packageName.length === 0) return [];
+    const path = values.get("path");
+    return [
+      { alias: rustCrateNameOf(key), packageName, ...(path ? { path } : {}), ...(workspace ? { workspace } : {}) },
+    ];
+  });
+}
+
+/** The dependencies a Cargo.toml takes from its workspace (`log = { workspace = true }`), as a `use` path spells them. */
+export function parseRustInheritedDependencies(content: string): string[] {
+  return readDependencyEntries(content)
+    .filter((entry) => entry.inherited && !entry.workspace)
+    .map((entry) => rustCrateNameOf(entry.key));
+}
+
+function readDependencyEntries(content: string): RustDependencyEntry[] {
+  const dependencyEntries: RustDependencyEntry[] = [];
   let inDependencies = false;
   let workspace = false;
-  let subTable: { key: string; values: Map<string, string> } | undefined;
-  const flushSubTable = (): void => {
-    if (subTable !== undefined) pushRename(renames, subTable.key, subTable.values, workspace);
-    subTable = undefined;
-  };
+  let subTable: RustDependencyEntry | undefined;
   for (const raw of content.split("\n")) {
     const line = raw.trim();
     if (line.startsWith("[")) {
-      flushSubTable();
+      subTable = undefined;
       const header = TOML_ARRAY_TABLE_HEADER.test(line) ? undefined : TOML_ANY_TABLE_HEADER.exec(line)?.[1];
       const table = header === undefined ? null : RUST_DEPENDENCY_TABLE.exec(header);
       inDependencies = table !== null && table[1] === undefined;
       workspace = header?.startsWith("workspace.") ?? false;
-      if (table?.[1] !== undefined) subTable = { key: table[1].replace(/"/g, ""), values: new Map() };
+      if (table?.[1] !== undefined) {
+        subTable = { key: table[1].replace(/"/g, ""), values: new Map(), workspace, inherited: false };
+        dependencyEntries.push(subTable);
+      }
       continue;
     }
     if (subTable !== undefined) {
       const stringKey = TOML_STRING_KEY.exec(line);
       if (stringKey) subTable.values.set(stringKey[1], stringKey[2] ?? stringKey[3] ?? "");
+      if (TOML_WORKSPACE_TRUE.test(line)) subTable.inherited = true;
       continue;
     }
-    const inline = inDependencies ? TOML_INLINE_TABLE_ENTRY.exec(line) : null;
-    if (inline) pushRename(renames, inline[1], inlineStringKeys(inline[2]), workspace);
+    if (!inDependencies) continue;
+    const inline = TOML_INLINE_TABLE_ENTRY.exec(line);
+    if (inline) {
+      const inherited = TOML_INLINE_WORKSPACE_TRUE.test(inline[2]);
+      dependencyEntries.push({ key: inline[1], values: inlineStringKeys(inline[2]), workspace, inherited });
+    }
+    const dotted = TOML_DOTTED_WORKSPACE_TRUE.exec(line);
+    if (dotted) dependencyEntries.push({ key: dotted[1], values: new Map(), workspace, inherited: true });
   }
-  flushSubTable();
-  return renames;
+  return dependencyEntries;
 }
 
 function inlineStringKeys(body: string): Map<string, string> {
@@ -163,23 +202,6 @@ function inlineStringKeys(body: string): Map<string, string> {
     if (match) values.set(key, match[1] ?? match[2] ?? "");
   }
   return values;
-}
-
-function pushRename(
-  renames: RustDependencyRename[],
-  key: string,
-  values: ReadonlyMap<string, string>,
-  workspace: boolean,
-): void {
-  const packageName = values.get("package");
-  if (packageName === undefined || packageName.length === 0) return;
-  const path = values.get("path");
-  renames.push({
-    alias: rustCrateNameOf(key),
-    packageName,
-    ...(path ? { path } : {}),
-    ...(workspace ? { workspace } : {}),
-  });
 }
 
 /** The `[package]` and `[lib]` string keys; `[[array]]` tables and every other table are skipped. */

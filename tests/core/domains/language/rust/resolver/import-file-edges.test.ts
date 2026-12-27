@@ -419,6 +419,66 @@ describe("Rust use file edges", () => {
     });
   });
 
+  describe("a name no file declares", () => {
+    const facade = (body: string): Record<string, string> => ({
+      "src/lib.rs": `pub mod app;\nmod plugin;\nmod store;\n${body}\n`,
+      "src/plugin.rs": "",
+    });
+    const appEdges = async (clause: string, extra: Record<string, string>): Promise<string[]> =>
+      (await edgesOfUse(clause, { extra })).filter((edge) => edge.startsWith("src/app.rs"));
+    const bitflags = "pub mod disk;\nbitflags! {\n    pub struct Flags: u64 {}\n}\n";
+    const inherent = "impl Flags {\n    pub fn check() {}\n}\n";
+    const ofTrait = "impl From<u8> for Flags {\n    fn from(_: u8) -> Self {}\n}\n";
+    const globs = "pub use plugin::*;\npub use store::*;";
+
+    it("takes the one inherent `impl` for the declaration of a type a macro makes (tikv WriteBatchFlags)", async () => {
+      const extra = { ...facade(globs), [STORE]: bitflags + inherent };
+      expect(await appEdges("crate::Flags", extra)).toEqual(fromApp("crate::Flags", STORE));
+      expect(await appEdges("crate::Flags::ONE", extra)).toEqual(fromApp("crate::Flags::ONE", STORE));
+    });
+
+    it("never takes an `impl Trait for` for the declaration", async () => {
+      const alone = { ...facade(globs), "src/plugin.rs": ofTrait };
+      expect(await appEdges("crate::Flags", alone)).toEqual(fromApp("crate::Flags", "src/lib.rs"));
+      const beside = { ...alone, [STORE]: bitflags + inherent };
+      expect(await appEdges("crate::Flags", beside)).toEqual(fromApp("crate::Flags", STORE));
+    });
+
+    it("keeps the module file where inherent `impl` blocks of two files fit", async () => {
+      const extra = { ...facade(globs), "src/plugin.rs": inherent, [STORE]: bitflags + inherent };
+      expect(await appEdges("crate::Flags", extra)).toEqual(fromApp("crate::Flags", "src/lib.rs"));
+    });
+
+    it("counts no inherent `impl` the path does not reach", async () => {
+      const extra = { ...facade("pub use store::*;"), "src/plugin.rs": inherent };
+      expect(await appEdges("crate::Flags", extra)).toEqual(fromApp("crate::Flags", "src/lib.rs"));
+    });
+
+    it("follows a named `pub use` to the module it names (tikv GLOBAL_TRACKERS)", async () => {
+      const extra = facade("pub use self::store::{GLOBAL, Other as Renamed};");
+      expect(await appEdges("crate::GLOBAL", extra)).toEqual(fromApp("crate::GLOBAL", STORE));
+      expect(await appEdges("crate::Renamed", extra)).toEqual(fromApp("crate::Renamed", STORE));
+      expect(await appEdges("crate::Other", extra)).toEqual(fromApp("crate::Other", "src/lib.rs"));
+    });
+
+    it("follows a named `pub use` a glob reaches, though the glob itself proves nothing", async () => {
+      const extra = { ...facade("pub use plugin::*;"), "src/plugin.rs": "pub use crate::store::GLOBAL;\n" };
+      expect(await appEdges("crate::GLOBAL", extra)).toEqual(fromApp("crate::GLOBAL", STORE));
+      expect(await appEdges("crate::Missing", extra)).toEqual(fromApp("crate::Missing", "src/lib.rs"));
+    });
+
+    it("keeps the file whose `pub use` names an item of an external crate, whatever a glob brings", async () => {
+      const extra = { ...facade("pub use bits::Flags;\npub use store::*;"), [STORE]: bitflags + inherent };
+      expect(await appEdges("crate::Flags", extra)).toEqual(fromApp("crate::Flags", "src/lib.rs"));
+    });
+
+    it("keeps the re-exporting file where two named `pub use`s fit, and gives a glob on the name no edge", async () => {
+      const twice = facade("#[cfg(unix)]\npub use plugin::GLOBAL;\n#[cfg(windows)]\npub use store::GLOBAL;");
+      expect(await appEdges("crate::GLOBAL", twice)).toEqual(fromApp("crate::GLOBAL", "src/lib.rs"));
+      expect(await appEdges("crate::GLOBAL::*", facade("pub use store::GLOBAL;"))).toEqual([]);
+    });
+  });
+
   describe("which `use` binds a head", () => {
     it("keeps a `use` of a function body inside that body", async () => {
       const inBody = (rest: string): string => `fn one() {\n    use crate::store;\n${rest}}\n`;
@@ -533,6 +593,55 @@ describe("Rust use file edges", () => {
     });
   });
 
+  describe("a root that does not declare the importer's module", () => {
+    /** `src/commands` is a module a macro declares, with the root file of a binary inside it. */
+    const binInModule = (libItem: string, toolItem: string, use: string): Record<string, string> => ({
+      "Cargo.toml": cargoToml("shop", '\n[[bin]]\nname = "tool"\npath = "src/commands/tool.rs"\n'),
+      "src/lib.rs": `m! {\n    pub mod commands;\n}\npub mod errs;\n${libItem}\n`,
+      "src/errs.rs": "",
+      "src/commands/mod.rs": "",
+      "src/commands/tool.rs": `${toolItem}\nfn main() {}\n`,
+      "src/commands/other.rs": `use ${use};\n`,
+    });
+
+    it("does not prefer the nearest of two roots that could answer", async () => {
+      const config = "pub struct Config;";
+      expect(await edgesOf(binInModule(config, config, "crate::Config"))).toEqual([]);
+      expect(await edgesOf(binInModule("pub use errs::Config;", config, "crate::Config"))).toEqual([
+        "src/lib.rs -> src/errs.rs [errs::Config]",
+      ]);
+    });
+
+    it.each([
+      ["the library", "pub struct Config;", "", "crate::Config", "src/lib.rs"],
+      ["the binary", "", "pub struct Config;", "crate::Config", "src/commands/tool.rs"],
+      ["the library, by a module path", "", "pub struct Config;", "crate::errs::Config", "src/errs.rs"],
+    ])("goes to %s when only that root could answer", async (_which, libItem, toolItem, use, target) => {
+      expect(await edgesOf(binInModule(libItem, toolItem, use))).toEqual([
+        `src/commands/other.rs -> ${target} [${use}]`,
+      ]);
+    });
+
+    it("gives none for a name neither root holds", async () => {
+      expect(await edgesOf(binInModule("", "", "crate::Config"))).toEqual([]);
+    });
+
+    it("takes a named `pub use` for proof (a module `cfg_if!` declares)", async () => {
+      const edges = await edgesOf({
+        "Cargo.toml": cargoToml("shop"),
+        "src/lib.rs":
+          "cfg_if! {\n    if #[cfg(unix)] {\n        mod plat;\n    }\n}\nmod errs;\npub use errs::GenErr;\npub use log::Level;\n",
+        "src/errs.rs": "",
+        "src/plat/mod.rs": "",
+        "src/plat/unix.rs": "use crate::GenErr;\nuse crate::Level;\nuse crate::Missing;\n",
+      });
+      expect(edges.filter((edge) => edge.startsWith("src/plat"))).toEqual([
+        "src/plat/unix.rs -> src/errs.rs [crate::GenErr]",
+        "src/plat/unix.rs -> src/lib.rs [crate::Level]",
+      ]);
+    });
+  });
+
   describe("renamed dependencies", () => {
     const logging = {
       "my-log/Cargo.toml": cargoToml("my-log"),
@@ -571,6 +680,49 @@ describe("Rust use file edges", () => {
         "outside/src/lib.rs": "use log::info;\n",
       });
       expect(edges).toEqual(["ws/a/src/lib.rs -> ws/my-log/src/lib.rs [log::info]"]);
+    });
+  });
+
+  describe("a rename of `[workspace.dependencies]`", () => {
+    const edgesOfMember = async (dependencies: string, extra: Record<string, string> = {}): Promise<string[]> =>
+      edgesOf({
+        "Cargo.toml":
+          '[workspace]\nmembers = ["a", "my-log"]\n\n[workspace.dependencies]\ntrace = { package = "my-log", path = "my-log" }\n',
+        "my-log/Cargo.toml": cargoToml("my-log"),
+        "my-log/src/lib.rs": "pub fn info() {}\n",
+        "a/Cargo.toml": cargoToml("a", `\n${dependencies}\n`),
+        "a/src/lib.rs": "use trace::info;\n",
+        ...extra,
+      });
+    const TO_MY_LOG = ["a/src/lib.rs -> my-log/src/lib.rs [trace::info]"];
+
+    it.each([
+      ["[dependencies]\ntrace = { workspace = true }"],
+      ['[dependencies]\ntrace = { features = ["x"], workspace = true } # shared'],
+      ["[dependencies]\ntrace.workspace = true"],
+      ["[dependencies.trace]\nworkspace = true"],
+      ["[dev-dependencies]\ntrace = { workspace = true }"],
+      ["[target.'cfg(unix)'.dependencies]\ntrace.workspace = true"],
+    ])("holds in a member that writes %j", async (dependencies) => {
+      expect(await edgesOfMember(dependencies)).toEqual(TO_MY_LOG);
+    });
+
+    it.each([
+      ['[dependencies]\ntrace = "1"'],
+      ['[dependencies]\ntrace = { version = "1", workspace = false }'],
+      ["[dependencies]\nother = { workspace = true }"],
+      ["[lints]\ntrace = { workspace = true }"],
+      [""],
+    ])("does not hold in a member that writes %j", async (dependencies) => {
+      expect(await edgesOfMember(dependencies)).toEqual([]);
+    });
+
+    it("wins over a member crate of that name where it holds", async () => {
+      const extra = { "trace/Cargo.toml": cargoToml("trace"), "trace/src/lib.rs": "pub fn info() {}\n" };
+      expect(await edgesOfMember("[dependencies]\ntrace.workspace = true", extra)).toEqual(TO_MY_LOG);
+      expect(await edgesOfMember('[dependencies]\ntrace = { path = "../trace" }', extra)).toEqual([
+        "a/src/lib.rs -> trace/src/lib.rs [trace::info]",
+      ]);
     });
   });
 

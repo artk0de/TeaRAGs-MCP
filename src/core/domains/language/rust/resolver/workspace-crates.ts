@@ -17,6 +17,7 @@ import type { ManifestFilesReader } from "../../../../contracts/types/language.j
 import {
   parseRustCrateManifest,
   parseRustDependencyRenames,
+  parseRustInheritedDependencies,
   parseRustPackageName,
   parseRustTargetRootFiles,
   RUST_CRATE_MANIFEST_FILE,
@@ -96,10 +97,12 @@ function packageDerivedNames(
   return candidates;
 }
 
-/** The renames one manifest writes: its own, and those its workspace members inherit. */
+/** The renames one manifest writes: its own, and those its workspace members may inherit. */
 interface RustManifestRenames {
   readonly own: RustCrateNameCandidates;
   readonly workspace: RustCrateNameCandidates;
+  /** The dependencies it takes from the workspace above it (`workspace = true`). */
+  readonly inherited: ReadonlySet<string>;
 }
 
 /** Every renamed dependency's key per manifest directory, bound to the member its `path` (else its `package`) names. */
@@ -109,7 +112,11 @@ function dependencyRenamesByDir(
 ): Map<string, RustManifestRenames> {
   const renamesByDir = new Map<string, RustManifestRenames>();
   for (const file of files) {
-    const manifestRenames: RustManifestRenames = { own: new Map(), workspace: new Map() };
+    const manifestRenames: RustManifestRenames = {
+      own: new Map(),
+      workspace: new Map(),
+      inherited: new Set(parseRustInheritedDependencies(file.content)),
+    };
     renamesByDir.set(file.relDir, manifestRenames);
     for (const rename of parseRustDependencyRenames(file.content)) {
       const dir = rename.path === undefined ? undefined : resolveRelDir(file.relDir, rename.path);
@@ -224,17 +231,19 @@ export class RustWorkspaceCrateMap {
 
   /**
    * The root file of the crate a `use` in `relPath` spells `crateName`. A rename
-   * holds in the member that writes it, before any member crate of that name,
-   * and a `[workspace.dependencies]` one in the members below its manifest.
-   * `undefined` for an external crate and for a name two members share.
+   * holds in the member that writes it, and a `[workspace.dependencies]` one in
+   * the members below its manifest that say `workspace = true` for that key;
+   * both go before a member crate of that name. `undefined` for an external crate and for a name two members share.
    */
   rootFileImportedFrom(relPath: string, crateName: string): string | undefined {
-    const memberDir = this.memberDirOf(relPath);
-    const own = memberDir === undefined ? undefined : this.facts.renamesByDir.get(memberDir)?.own.get(crateName);
-    const inherited = pathAndAncestorDirs(memberDir ?? parentDir(relPath))
-      .map((dir) => this.facts.renamesByDir.get(dir)?.workspace.get(crateName))
-      .find((targets) => targets !== undefined);
-    const named = own ?? this.facts.memberCrates.get(crateName) ?? inherited ?? [];
+    const memberDir = this.memberDirOf(relPath) ?? "";
+    const renames = this.facts.renamesByDir.get(memberDir);
+    const inherited = renames?.inherited.has(crateName)
+      ? pathAndAncestorDirs(memberDir)
+          .map((dir) => this.facts.renamesByDir.get(dir)?.workspace.get(crateName))
+          .find((targets) => targets !== undefined)
+      : undefined;
+    const named = renames?.own.get(crateName) ?? inherited ?? this.facts.memberCrates.get(crateName) ?? [];
     const [crate, ...others] = named;
     return others.length === 0 ? crate?.rootFile : undefined;
   }

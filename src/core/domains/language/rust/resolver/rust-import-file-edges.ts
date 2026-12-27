@@ -5,7 +5,10 @@
  * which asks for THE file of an import, does not fit. Each path of the
  * statement goes to the file declaring its item: the module file the path
  * descends to, or, through a `pub use`, the file the name comes from. A name
- * nothing declares (a generated item) stays with the module file the path names. A glob goes to the file of the module it opens.
+ * nothing declares (a generated item) goes to the module a `pub use` takes it
+ * from by name, else to the file holding the one inherent `impl` of it, else it
+ * stays with the module file the path names. A glob goes to the file of the
+ * module it opens.
  *
  * No edge: `std`, an external crate, a path no module file accounts for, two
  * files that fit equally well, the importing file itself, and `mod a;`, which
@@ -24,7 +27,7 @@ import type {
 import { importFileEdge } from "../../kernel/index.js";
 import { rustTextIsStdPathHead } from "../vocabulary/std-prelude.js";
 import {
-  rustCrateRootPlaceOf,
+  rustCrateRootPlacesOf,
   rustDescendModules,
   rustFileDeclaresModule,
   rustModulePlaceOf,
@@ -54,10 +57,21 @@ interface RustUseScope {
 /** Where a statement below the file's top level sits; an empty site for one at the top. */
 type RustUseSite = Partial<Pick<RustNestedImport, "modulePath" | "blockLines">>;
 
+/**
+ * What ties a file to the name asked for: it declares the item, a `pub use`
+ * takes the name from it (or, for an external item, is written in it), it holds
+ * an inherent `impl` of the type, or it is merely the module file the path names.
+ */
+type RustUseEvidence = "declaration" | "namedReexport" | "inherentImpl" | "moduleFile";
+
 interface RustUseFileTarget {
   readonly relPath: string;
-  /** False when only the module file is known, not that it declares the name. */
-  readonly declared: boolean;
+  readonly evidence: RustUseEvidence;
+}
+
+interface RustReexportTarget extends RustUseFileTarget {
+  /** The `pub use` writes the name; a glob does not. */
+  readonly byName: boolean;
 }
 
 /** One path's walk: hops left, and the names already looked for, so re-export cycles end. */
@@ -69,9 +83,14 @@ interface RustUseWalk {
 
 type RustPathOrigin = Pick<RustUseLeafPath, "segments" | "glob" | "fromCrateNames">;
 
-function soleTarget(targets: readonly RustUseFileTarget[], declared: boolean): RustUseFileTarget | undefined {
-  const files = new Map(targets.filter((target) => target.declared === declared).map((t) => [t.relPath, t]));
-  return files.size === 1 ? [...files.values()][0] : undefined;
+/** The one file `targets` agree on, if they do. */
+function soleFileOf(targets: readonly RustUseFileTarget[]): string | undefined {
+  const files = new Set(targets.map((target) => target.relPath));
+  return files.size === 1 ? targets[0].relPath : undefined;
+}
+
+function withEvidence(relPath: string | undefined, evidence: RustUseEvidence): RustUseFileTarget | undefined {
+  return relPath === undefined ? undefined : { relPath, evidence };
 }
 
 export class RustImportFileEdgeResolver {
@@ -103,8 +122,12 @@ export class RustImportFileEdgeResolver {
     const [head, ...afterHead] = path.segments;
     if (path.fromCrateNames) return this.targetInCrate(head, afterHead, path.glob, scope, walk);
     if (head === "crate") {
-      const root = rustCrateRootPlaceOf(scope.relPath, walk.ctx);
-      return root && this.targetUnder(root, afterHead, path.glob, walk);
+      const roots = rustCrateRootPlacesOf(scope.relPath, walk.ctx);
+      if (roots.length === 1) return this.targetUnder(roots[0], afterHead, path.glob, walk);
+      const targets = roots.flatMap(
+        (root) => this.targetUnder(root, afterHead, path.glob, { ...walk, visited: new Set(walk.visited) }) ?? [],
+      );
+      return soleFileOf(targets) === undefined ? undefined : targets[0];
     }
     if (head === "self" || head === "super") return this.targetInRelatives(path, scope, walk);
     const own = enclosingPlace(rustModulePlaceOf(scope.relPath, walk.ctx), scope.inlinePath);
@@ -162,35 +185,50 @@ export class RustImportFileEdgeResolver {
   ): RustUseFileTarget | undefined {
     const { place, rest } = rustDescendModules(start, segments, walk.ctx);
     const soleFile = place.files.length === 1 ? place.files[0] : undefined;
-    if (rest.length === 0) return soleFile === undefined ? undefined : { relPath: soleFile, declared: true };
+    if (rest.length === 0) return withEvidence(soleFile, "declaration");
     const declaring = place.files.filter((relPath) => fileDeclares(relPath, rest, walk.ctx));
-    if (declaring.length > 0) {
-      return declaring.length === 1 ? { relPath: declaring[0], declared: true } : undefined;
-    }
+    if (declaring.length > 0) return withEvidence(declaring.length === 1 ? declaring[0] : undefined, "declaration");
     const reexported = this.reexportTargets(place, rest, glob, walk);
-    const declaredElsewhere = soleTarget(reexported, true);
-    if (declaredElsewhere !== undefined) return declaredElsewhere;
-    if (reexported.some((target) => target.declared)) return undefined;
-    // `use crate::b::MAX` through `pub use a::b;`: the path names module `b`, so its file answers.
-    if (rest.length > 1) return soleTarget(reexported, false);
-    const macroFile =
-      place.isCrateRoot && !reexportsByName(place, rest[0], walk.ctx)
-        ? exportedMacroFile(place, rest[0], walk.ctx)
-        : undefined;
-    if (macroFile !== undefined) return { relPath: macroFile, declared: true };
-    if (glob || !place.proven || soleFile === undefined || rustFileDeclaresModule(soleFile, rest[0], walk.ctx)) {
-      return undefined;
+    const declaredElsewhere = reexported.filter((target) => target.evidence === "declaration");
+    if (declaredElsewhere.length > 0) return withEvidence(soleFileOf(declaredElsewhere), "declaration");
+    const reexporting = place.files.filter((relPath) => reexportsByName(relPath, rest[0], walk.ctx));
+    if (reexporting.length > 0) {
+      // `pub use types::X;` says where `X` comes from, declared there or not, and hides what a glob brings.
+      const source = soleFileOf(reexported.filter((target) => target.byName));
+      const answersItself = rest.length === 1 && !glob && reexporting.length === 1;
+      return withEvidence(source ?? (answersItself ? reexporting[0] : undefined), "namedReexport");
     }
-    return { relPath: soleFile, declared: false };
+    return (
+      this.targetWithoutDeclaration(place, rest, reexported, walk.ctx) ??
+      withEvidence(isPlainModuleItem(place, rest, glob, walk.ctx) ? soleFile : undefined, "moduleFile")
+    );
   }
 
-  /** Where the `pub use`s of a module file take `rest` from; a glob counts only where it proves the declaration. */
+  /** What stands in for the declaration of a name no `pub use` of `place` writes: a macro, a re-export behind a glob, an `impl`. */
+  private targetWithoutDeclaration(
+    place: RustModulePlace,
+    rest: readonly string[],
+    reexported: readonly RustReexportTarget[],
+    ctx: CallContext,
+  ): RustUseFileTarget | undefined {
+    const macroFile = place.isCrateRoot && rest.length === 1 ? exportedMacroFile(place, rest[0], ctx) : undefined;
+    if (macroFile !== undefined) return withEvidence(macroFile, "declaration");
+    const reexportSource = soleFileOf(reexported.filter((target) => target.evidence === "namedReexport"));
+    if (reexportSource !== undefined) return withEvidence(reexportSource, "namedReexport");
+    const implHolders: RustUseFileTarget[] = place.files
+      .filter((relPath) => fileHoldsInherentImpl(relPath, rest[0], ctx))
+      .map((relPath) => ({ relPath, evidence: "inherentImpl" }));
+    const reachedHolders = reexported.filter((target) => target.evidence === "inherentImpl");
+    return withEvidence(soleFileOf([...implHolders, ...reachedHolders]), "inherentImpl");
+  }
+
+  /** Where the `pub use`s of a module file take `rest` from; a glob alone, with the bare module file behind it, proves nothing. */
   private reexportTargets(
     place: RustModulePlace,
     rest: readonly string[],
     glob: boolean,
     walk: RustUseWalk,
-  ): RustUseFileTarget[] {
+  ): RustReexportTarget[] {
     return place.files.flatMap((relPath) => {
       const visit = `${relPath}::${rest.join("::")}`;
       if (walk.visited.has(visit)) return [];
@@ -203,7 +241,8 @@ export class RustImportFileEdgeResolver {
           ...walk,
           hops: walk.hops - 1,
         });
-        return target === undefined || (reexport.exportedName === "*" && !target.declared) ? [] : [target];
+        const byName = reexport.exportedName !== "*";
+        return target === undefined || (!byName && target.evidence === "moduleFile") ? [] : [{ ...target, byName }];
       });
     });
   }
@@ -223,10 +262,14 @@ function fileLevelReexports(relPath: string, ctx: CallContext): readonly ModuleR
   return (identifierEntry(ctx.moduleReexports, relPath) ?? []).filter((reexport) => reexport.modulePath === undefined);
 }
 
-function reexportsByName(place: RustModulePlace, name: string, ctx: CallContext): boolean {
-  return place.files.some((relPath) =>
-    fileLevelReexports(relPath, ctx).some((reexport) => reexport.exportedName.replace(/^r#/, "") === name),
-  );
+function reexportsByName(relPath: string, name: string, ctx: CallContext): boolean {
+  return fileLevelReexports(relPath, ctx).some((reexport) => reexport.exportedName.replace(/^r#/, "") === name);
+}
+
+/** Whether `rest` can only be an item of the module itself: one name, and no module some file of its own would hold. */
+function isPlainModuleItem(place: RustModulePlace, rest: readonly string[], glob: boolean, ctx: CallContext): boolean {
+  const namesModule = place.files.some((relPath) => rustFileDeclaresModule(relPath, rest[0], ctx));
+  return rest.length === 1 && !glob && place.proven && !namesModule;
 }
 
 function importSiteKey(site: Pick<ImportRef, "importText" | "startLine">): string {
@@ -284,6 +327,29 @@ function fileDeclares(relPath: string, rest: readonly string[], ctx: CallContext
   const nestedId = rest.join("::");
   return lookupRustSymbolsByShortName(ctx, rest[rest.length - 1]).some(
     (def) => def.relPath === relPath && def.symbolId === nestedId,
+  );
+}
+
+/**
+ * Whether `relPath` holds an `impl Name { }` at its top level: the trace a type
+ * declared inside a macro (`bitflags!`) leaves. Rust allows one only in the
+ * crate of the type, while any crate may write `impl Trait for Name`, which the
+ * walker records as a re-opening. The table keeps one item per id, so an inherent
+ * `impl` below one of a trait stays unseen.
+ */
+function fileHoldsInherentImpl(relPath: string, name: string, ctx: CallContext): boolean {
+  const spellings = [name, `r#${name}`];
+  const traitImpls = (ctx.typeDeclarations?.[relPath] ?? []).filter(
+    (fact) => fact.reopens && spellings.includes(fact.typeId),
+  );
+  return spellings.some((spelling) =>
+    lookupRustSymbolsByShortName(ctx, spelling).some(
+      (def) =>
+        def.relPath === relPath &&
+        def.symbolId === spelling &&
+        def.symbolKind === undefined &&
+        !traitImpls.some((fact) => fact.line === def.startLine),
+    ),
   );
 }
 
