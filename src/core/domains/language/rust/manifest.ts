@@ -101,6 +101,8 @@ export interface RustDependencyRename {
   packageName: string;
   /** The `path` key, relative to the declaring manifest's directory, when one is given. */
   path?: string;
+  /** Declared in `[workspace.dependencies]`, so the members below the manifest inherit it. */
+  workspace?: true;
 }
 
 /**
@@ -125,9 +127,10 @@ const TOML_INLINE_STRING_KEY = (key: string): RegExp =>
 export function parseRustDependencyRenames(content: string): RustDependencyRename[] {
   const renames: RustDependencyRename[] = [];
   let inDependencies = false;
+  let workspace = false;
   let subTable: { key: string; values: Map<string, string> } | undefined;
   const flushSubTable = (): void => {
-    if (subTable !== undefined) pushRename(renames, subTable.key, subTable.values);
+    if (subTable !== undefined) pushRename(renames, subTable.key, subTable.values, workspace);
     subTable = undefined;
   };
   for (const raw of content.split("\n")) {
@@ -137,6 +140,7 @@ export function parseRustDependencyRenames(content: string): RustDependencyRenam
       const header = TOML_ARRAY_TABLE_HEADER.test(line) ? undefined : TOML_ANY_TABLE_HEADER.exec(line)?.[1];
       const table = header === undefined ? null : RUST_DEPENDENCY_TABLE.exec(header);
       inDependencies = table !== null && table[1] === undefined;
+      workspace = header?.startsWith("workspace.") ?? false;
       if (table?.[1] !== undefined) subTable = { key: table[1].replace(/"/g, ""), values: new Map() };
       continue;
     }
@@ -146,7 +150,7 @@ export function parseRustDependencyRenames(content: string): RustDependencyRenam
       continue;
     }
     const inline = inDependencies ? TOML_INLINE_TABLE_ENTRY.exec(line) : null;
-    if (inline) pushRename(renames, inline[1], inlineStringKeys(inline[2]));
+    if (inline) pushRename(renames, inline[1], inlineStringKeys(inline[2]), workspace);
   }
   flushSubTable();
   return renames;
@@ -161,11 +165,21 @@ function inlineStringKeys(body: string): Map<string, string> {
   return values;
 }
 
-function pushRename(renames: RustDependencyRename[], key: string, values: ReadonlyMap<string, string>): void {
+function pushRename(
+  renames: RustDependencyRename[],
+  key: string,
+  values: ReadonlyMap<string, string>,
+  workspace: boolean,
+): void {
   const packageName = values.get("package");
   if (packageName === undefined || packageName.length === 0) return;
   const path = values.get("path");
-  renames.push({ alias: rustCrateNameOf(key), packageName, ...(path ? { path } : {}) });
+  renames.push({
+    alias: rustCrateNameOf(key),
+    packageName,
+    ...(path ? { path } : {}),
+    ...(workspace ? { workspace } : {}),
+  });
 }
 
 /** The `[package]` and `[lib]` string keys; `[[array]]` tables and every other table are skipped. */

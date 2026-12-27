@@ -18,6 +18,7 @@ import {
   parseRustCrateManifest,
   parseRustDependencyRenames,
   parseRustPackageName,
+  parseRustTargetRootFiles,
   RUST_CRATE_MANIFEST_FILE,
   RUST_CRATE_WALK_IGNORED_DIRS,
   rustCrateNameOf,
@@ -95,26 +96,86 @@ function packageDerivedNames(
   return candidates;
 }
 
-/** Every renamed dependency's key, bound to the member its `path` (else its `package`) names. */
-function dependencyRenameNames(
+/** The renames one manifest writes: its own, and those its workspace members inherit. */
+interface RustManifestRenames {
+  readonly own: RustCrateNameCandidates;
+  readonly workspace: RustCrateNameCandidates;
+}
+
+/** Every renamed dependency's key per manifest directory, bound to the member its `path` (else its `package`) names. */
+function dependencyRenamesByDir(
   files: readonly { relDir: string; content: string }[],
   members: readonly RustWorkspaceMember[],
-): RustCrateNameCandidates {
-  const candidates: RustCrateNameCandidates = new Map();
+): Map<string, RustManifestRenames> {
+  const renamesByDir = new Map<string, RustManifestRenames>();
   for (const file of files) {
+    const manifestRenames: RustManifestRenames = { own: new Map(), workspace: new Map() };
+    renamesByDir.set(file.relDir, manifestRenames);
     for (const rename of parseRustDependencyRenames(file.content)) {
       const dir = rename.path === undefined ? undefined : resolveRelDir(file.relDir, rename.path);
       const renamedMembers = members.filter(
         (member) => member.packageName === rename.packageName && (rename.path === undefined || member.relDir === dir),
       );
-      addCandidate(candidates, rename.alias, renamedMembers.length === 1 ? renamedMembers[0]?.crate : undefined);
+      addCandidate(
+        rename.workspace ? manifestRenames.workspace : manifestRenames.own,
+        rename.alias,
+        renamedMembers.length === 1 ? renamedMembers[0]?.crate : undefined,
+      );
+    }
+  }
+  return renamesByDir;
+}
+
+/** The renames of every manifest together, for the readers that do not say which file asks. */
+function mergedRenames(renamesByDir: ReadonlyMap<string, RustManifestRenames>): RustCrateNameCandidates {
+  const candidates: RustCrateNameCandidates = new Map();
+  for (const { own, workspace } of renamesByDir.values()) {
+    for (const [name, targets] of [...own, ...workspace]) {
+      for (const crate of targets) addCandidate(candidates, name, crate);
     }
   }
   return candidates;
 }
 
+/** `path` and every directory above it, nearest first, the repo root (`""`) last. */
+function pathAndAncestorDirs(path: string): string[] {
+  const dirs = [path];
+  while (dirs[dirs.length - 1] !== "") dirs.push(parentDir(dirs[dirs.length - 1]));
+  return dirs;
+}
+
+/** The target root files per directory: each member's library, and every target `path` a manifest writes. */
+function rootFilesByDir(
+  files: readonly { relDir: string; content: string }[],
+  members: readonly RustWorkspaceMember[],
+): Map<string, string[]> {
+  const explicit = files.flatMap((file) =>
+    parseRustTargetRootFiles(file.content).flatMap((path) => resolveRelDir(file.relDir, path) ?? []),
+  );
+  const byDir = new Map<string, string[]>();
+  for (const rootFile of new Set([...members.map((member) => member.crate.rootFile), ...explicit])) {
+    const dir = parentDir(rootFile);
+    byDir.set(dir, [...(byDir.get(dir) ?? []), rootFile]);
+  }
+  return byDir;
+}
+
+interface RustWorkspaceCrateFacts {
+  /** Every imported name of the workspace, the unambiguous renames of any manifest included. */
+  readonly crates: ReadonlyMap<string, readonly RustWorkspaceCrate[]>;
+  /** The same names without the renames. */
+  readonly memberCrates: ReadonlyMap<string, readonly RustWorkspaceCrate[]>;
+  readonly memberDirs: ReadonlySet<string>;
+  readonly renamesByDir: ReadonlyMap<string, RustManifestRenames>;
+  readonly rootFilesByDir: ReadonlyMap<string, readonly string[]>;
+}
+
 export class RustWorkspaceCrateMap {
-  private constructor(private readonly crates: ReadonlyMap<string, readonly RustWorkspaceCrate[]>) {}
+  private readonly crates: RustWorkspaceCrateFacts["crates"];
+
+  private constructor(private readonly facts: RustWorkspaceCrateFacts) {
+    this.crates = facts.crates;
+  }
 
   /**
    * Build from the manifests a walk found; a manifest with no `[package]`
@@ -139,8 +200,16 @@ export class RustWorkspaceCrateMap {
       members.push({ relDir: file.relDir, packageName: parseRustPackageName(file.content) ?? "", crate });
     }
     addUnambiguousNames(crates, packageDerivedNames(members, crates));
-    addUnambiguousNames(crates, dependencyRenameNames(files, members));
-    return new RustWorkspaceCrateMap(crates);
+    const memberCrates = new Map(crates);
+    const renamesByDir = dependencyRenamesByDir(files, members);
+    addUnambiguousNames(crates, mergedRenames(renamesByDir));
+    return new RustWorkspaceCrateMap({
+      crates,
+      memberCrates,
+      memberDirs: new Set(members.map((member) => member.relDir)),
+      renamesByDir,
+      rootFilesByDir: rootFilesByDir(files, members),
+    });
   }
 
   /** Whether a workspace member is imported under `crateName`. */
@@ -153,12 +222,31 @@ export class RustWorkspaceCrateMap {
     return (this.crates.get(crateName) ?? []).map((crate) => crate.rootFile);
   }
 
-  /** The crate root files sitting in `dir`, whatever a manifest's `[lib] path` calls them. */
-  rootFilesIn(dir: string): string[] {
-    return [...this.crates.values()]
-      .flat()
-      .filter((crate) => crate.rootDir === dir)
-      .map((crate) => crate.rootFile);
+  /**
+   * The root file of the crate a `use` in `relPath` spells `crateName`. A rename
+   * holds in the member that writes it, before any member crate of that name,
+   * and a `[workspace.dependencies]` one in the members below its manifest.
+   * `undefined` for an external crate and for a name two members share.
+   */
+  rootFileImportedFrom(relPath: string, crateName: string): string | undefined {
+    const memberDir = this.memberDirOf(relPath);
+    const own = memberDir === undefined ? undefined : this.facts.renamesByDir.get(memberDir)?.own.get(crateName);
+    const inherited = pathAndAncestorDirs(memberDir ?? parentDir(relPath))
+      .map((dir) => this.facts.renamesByDir.get(dir)?.workspace.get(crateName))
+      .find((targets) => targets !== undefined);
+    const named = own ?? this.facts.memberCrates.get(crateName) ?? inherited ?? [];
+    const [crate, ...others] = named;
+    return others.length === 0 ? crate?.rootFile : undefined;
+  }
+
+  /** The directory of the member `path` (a file or a directory) belongs to: the nearest one with a `[package]`. */
+  memberDirOf(path: string): string | undefined {
+    return pathAndAncestorDirs(path).find((dir) => this.facts.memberDirs.has(dir));
+  }
+
+  /** The crate root files in `dir` a manifest names: each member's library and every explicit target `path`. */
+  rootFilesIn(dir: string): readonly string[] {
+    return this.facts.rootFilesByDir.get(dir) ?? [];
   }
 
   /** The directories those crate roots sit in, where the crate's module paths start. */

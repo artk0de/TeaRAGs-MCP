@@ -72,14 +72,16 @@
   import text. A Rust `use` names several items at once, so its
   `resolveFileEdges` (`RustImportFileEdgeResolver`) gives one edge per file its
   paths lead to, whatever the statement's shape. It counts `super` from the
-  inline `mod x { }` holding the statement
-  (`FileExtraction.rustInlineModuleImports`), a fact the call passes do not
-  read, and reads a bare head as a child module only where the file declares it
-  with `mod` (bd tea-rags-mcp-d9z2r.1). `mod a;` gives no edge: the crate root
-  would depend on every module and close a cycle with each one that uses it.
-  Python's `resolveFileEdges` delegates there, so its file graph no longer comes
-  from pushing a synthesised call through the resolver chain — a change to call
-  precedence cannot silently rewrite the file graph any more. Every Python
+  inline `mod x { }` holding the statement and keeps a function body's bindings
+  in that body (`FileExtraction.rustNestedImports`), facts the call passes do
+  not read. An `impl` block declares nothing there, a rename in a Cargo manifest
+  holds for its own member, and `main.rs` roots a crate only where Cargo looks
+  for one. It reads a bare head as a child module only where the file declares
+  it with `mod` (bd tea-rags-mcp-d9z2r.1). `mod a;` gives no edge: the crate
+  root would depend on every module and close a cycle with each one that uses
+  it. Python's `resolveFileEdges` delegates there, so its file graph no longer
+  comes from pushing a synthesised call through the resolver chain — a change to
+  call precedence cannot silently rewrite the file graph any more. Every Python
   consumer that asks "which file is this import" goes through the resolver's ONE
   `PythonImportFileMapper`: `importedName`, `resolveTypeFile` (and the cone
   locator through it), the external vocabulary. The mapper answers from the

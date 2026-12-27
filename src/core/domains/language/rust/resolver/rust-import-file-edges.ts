@@ -5,8 +5,7 @@
  * which asks for THE file of an import, does not fit. Each path of the
  * statement goes to the file declaring its item: the module file the path
  * descends to, or, through a `pub use`, the file the name comes from. A name
- * the table does not hold (a const, a static, a generated item) stays with the
- * module file the path names. A glob goes to the file of the module it opens.
+ * nothing declares (a generated item) stays with the module file the path names. A glob goes to the file of the module it opens.
  *
  * No edge: `std`, an external crate, a path no module file accounts for, two
  * files that fit equally well, the importing file itself, and `mod a;`, which
@@ -20,6 +19,7 @@ import type {
   GraphEdges,
   ImportRef,
   ModuleReexport,
+  RustNestedImport,
 } from "../../../../contracts/types/codegraph.js";
 import { importFileEdge } from "../../kernel/index.js";
 import { rustTextIsStdPathHead } from "../vocabulary/std-prelude.js";
@@ -34,7 +34,6 @@ import {
 import {
   lookupRustSymbolsByShortName,
   parentDir,
-  rustDeclaresTypeAlias,
   rustMacroShortNameCandidates,
   rustModuleFileKnown,
 } from "./strategies/shared.js";
@@ -48,9 +47,12 @@ const RUST_USE_HOP_CAP = 4;
 interface RustUseScope {
   readonly relPath: string;
   readonly inlinePath: readonly string[];
-  /** The other `use` paths of the same module, which may bind the path's head. */
+  /** The other `use` paths in scope where the path is written, which may bind its head. */
   readonly siblings: readonly RustUseLeafPath[];
 }
+
+/** Where a statement below the file's top level sits; an empty site for one at the top. */
+type RustUseSite = Partial<Pick<RustNestedImport, "modulePath" | "blockLines">>;
 
 interface RustUseFileTarget {
   readonly relPath: string;
@@ -74,18 +76,19 @@ function soleTarget(targets: readonly RustUseFileTarget[], declared: boolean): R
 
 export class RustImportFileEdgeResolver {
   resolveFileEdges(extraction: FileExtraction, ctx: CallContext): GraphEdges["fileEdges"] {
-    const inlinePaths = new Map(
-      (extraction.rustInlineModuleImports ?? []).map((inline) => [importSiteKey(inline), inline.modulePath]),
+    const sites = new Map<string, RustUseSite>(
+      (extraction.rustNestedImports ?? []).map((nested) => [importSiteKey(nested), nested]),
     );
-    const uses = extraction.imports.map((imp) => ({
+    const useOf = (imp: ImportRef): { imp: ImportRef; site: RustUseSite; leaves: RustUseLeafPath[] } => ({
       imp,
-      inlinePath: inlinePaths.get(importSiteKey(imp)) ?? [],
+      site: sites.get(importSiteKey(imp)) ?? {},
       leaves: rustUseLeafPaths(imp.importText),
-    }));
-    const siblingsOf = (inlinePath: readonly string[]): RustUseLeafPath[] =>
-      uses.filter((use) => use.inlinePath.join("::") === inlinePath.join("::")).flatMap((use) => use.leaves);
-    return uses.flatMap(({ imp, inlinePath, leaves }) => {
-      const scope = { relPath: extraction.relPath, inlinePath, siblings: siblingsOf(inlinePath) };
+    });
+    // The extraction may hold one import of the file; the bindings come from the caller's whole list.
+    const callerUses = ctx.imports.map(useOf);
+    return extraction.imports.map(useOf).flatMap(({ imp, site, leaves }) => {
+      const siblings = callerUses.filter((use) => isInScopeAt(use.site, site)).flatMap((use) => use.leaves);
+      const scope = { relPath: extraction.relPath, inlinePath: site.modulePath ?? [], siblings };
       const targets = leaves.flatMap(
         (leaf) => this.targetOf(leaf, scope, { ctx, hops: RUST_USE_HOP_CAP, visited: new Set() })?.relPath ?? [],
       );
@@ -98,7 +101,7 @@ export class RustImportFileEdgeResolver {
   private targetOf(path: RustPathOrigin, scope: RustUseScope, walk: RustUseWalk): RustUseFileTarget | undefined {
     if (walk.hops < 0) return undefined;
     const [head, ...afterHead] = path.segments;
-    if (path.fromCrateNames) return this.targetInCrate(head, afterHead, path.glob, walk);
+    if (path.fromCrateNames) return this.targetInCrate(head, afterHead, path.glob, scope, walk);
     if (head === "crate") {
       const root = rustCrateRootPlaceOf(scope.relPath, walk.ctx);
       return root && this.targetUnder(root, afterHead, path.glob, walk);
@@ -113,7 +116,7 @@ export class RustImportFileEdgeResolver {
       const segments = [...binding.segments, ...afterHead];
       return this.targetOf({ ...binding, segments, glob: path.glob }, scope, { ...walk, hops: walk.hops - 1 });
     }
-    return this.targetInCrate(head, afterHead, path.glob, walk);
+    return this.targetInCrate(head, afterHead, path.glob, scope, walk);
   }
 
   /** `self::…` / `super::super::…`: climb the inline modules first, then the module files. */
@@ -140,13 +143,15 @@ export class RustImportFileEdgeResolver {
     crateName: string,
     segments: readonly string[],
     glob: boolean,
+    scope: RustUseScope,
     walk: RustUseWalk,
   ): RustUseFileTarget | undefined {
     if (rustTextIsStdPathHead(crateName)) return undefined;
-    const rootFiles = rustWorkspaceCratesOf(walk.ctx)?.rootFilesOf(crateName) ?? [];
-    if (rootFiles.length !== 1) return undefined;
-    const files = rootFiles.filter((relPath) => rustModuleFileKnown(relPath, walk.ctx));
-    return this.targetUnder({ childDir: parentDir(rootFiles[0]), files, isCrateRoot: true }, segments, glob, walk);
+    const rootFile = rustWorkspaceCratesOf(walk.ctx)?.rootFileImportedFrom(scope.relPath, crateName);
+    if (rootFile === undefined) return undefined;
+    const files = rustModuleFileKnown(rootFile, walk.ctx) ? [rootFile] : [];
+    const root = { childDir: parentDir(rootFile), files, isCrateRoot: true, proven: true };
+    return this.targetUnder(root, segments, glob, walk);
   }
 
   private targetUnder(
@@ -168,9 +173,14 @@ export class RustImportFileEdgeResolver {
     if (reexported.some((target) => target.declared)) return undefined;
     // `use crate::b::MAX` through `pub use a::b;`: the path names module `b`, so its file answers.
     if (rest.length > 1) return soleTarget(reexported, false);
-    const macroFile = place.isCrateRoot ? exportedMacroFile(place, rest[0], walk.ctx) : undefined;
+    const macroFile =
+      place.isCrateRoot && !reexportsByName(place, rest[0], walk.ctx)
+        ? exportedMacroFile(place, rest[0], walk.ctx)
+        : undefined;
     if (macroFile !== undefined) return { relPath: macroFile, declared: true };
-    if (glob || soleFile === undefined || rustFileDeclaresModule(soleFile, rest[0], walk.ctx)) return undefined;
+    if (glob || !place.proven || soleFile === undefined || rustFileDeclaresModule(soleFile, rest[0], walk.ctx)) {
+      return undefined;
+    }
     return { relPath: soleFile, declared: false };
   }
 
@@ -186,7 +196,7 @@ export class RustImportFileEdgeResolver {
       if (walk.visited.has(visit)) return [];
       walk.visited.add(visit);
       const scope: RustUseScope = { relPath, inlinePath: [], siblings: [] };
-      return (identifierEntry(walk.ctx.moduleReexports, relPath) ?? []).flatMap((reexport) => {
+      return fileLevelReexports(relPath, walk.ctx).flatMap((reexport) => {
         const segments = reexportedSegments(reexport, rest);
         if (segments === undefined) return [];
         const target = this.targetOf({ segments, glob, fromCrateNames: false }, scope, {
@@ -199,6 +209,26 @@ export class RustImportFileEdgeResolver {
   }
 }
 
+/** Whether a name bound at `binding` is in scope at `use`: same module, and inside the block that holds the binding. */
+function isInScopeAt(binding: RustUseSite, use: RustUseSite): boolean {
+  if ((binding.modulePath ?? []).join("::") !== (use.modulePath ?? []).join("::")) return false;
+  const block = binding.blockLines;
+  if (block === undefined) return true;
+  const inner = use.blockLines;
+  return inner !== undefined && block.startLine <= inner.startLine && inner.endLine <= block.endLine;
+}
+
+/** The `pub use`s a file writes at its own top level; one of an inline module exports from that module. */
+function fileLevelReexports(relPath: string, ctx: CallContext): readonly ModuleReexport[] {
+  return (identifierEntry(ctx.moduleReexports, relPath) ?? []).filter((reexport) => reexport.modulePath === undefined);
+}
+
+function reexportsByName(place: RustModulePlace, name: string, ctx: CallContext): boolean {
+  return place.files.some((relPath) =>
+    fileLevelReexports(relPath, ctx).some((reexport) => reexport.exportedName.replace(/^r#/, "") === name),
+  );
+}
+
 function importSiteKey(site: Pick<ImportRef, "importText" | "startLine">): string {
   return `${site.startLine}:${site.importText}`;
 }
@@ -207,7 +237,7 @@ function importSiteKey(site: Pick<ImportRef, "importText" | "startLine">): strin
 function enclosingPlace(place: RustModulePlace, inlinePath: readonly string[]): RustModulePlace {
   if (inlinePath.length === 0) return place;
   const childDir = [place.childDir, ...inlinePath].filter((part) => part !== "").join("/");
-  return { childDir, files: place.files, isCrateRoot: false };
+  return { childDir, files: place.files, isCrateRoot: false, proven: place.proven };
 }
 
 /** The one other `use` of the module binding `head`; `use head;` names the crate `head` itself. */
@@ -232,17 +262,25 @@ function reexportedSegments(reexport: ModuleReexport, rest: readonly string[]): 
  * Whether `relPath` declares the item `rest` starts with at its top level. A
  * `mod name;` declares a module file, not an item, so a module counts only
  * where its body is here: it spans lines, or the table holds something in it.
+ * An `impl` block enters the table under its type's name, the one item with no
+ * kind, and declares nothing. A const and a static have no symbol, and the table
+ * keeps one item per id, so a type below its own `impl` is missing there: the
+ * walker's declaration facts answer for all three.
  */
 function fileDeclares(relPath: string, rest: readonly string[], ctx: CallContext): boolean {
   const [name] = rest;
-  const declarations = [name, `r#${name}`].flatMap((spelling) =>
+  const spellings = [name, `r#${name}`];
+  const declarations = spellings.flatMap((spelling) =>
     lookupRustSymbolsByShortName(ctx, spelling).filter((def) => def.relPath === relPath && def.symbolId === spelling),
   );
   const declaresItem = declarations.some(
-    (def) => def.symbolKind !== "module" || (def.endLine ?? 0) > (def.startLine ?? 0),
+    (def) => def.symbolKind !== undefined && (def.symbolKind !== "module" || (def.endLine ?? 0) > (def.startLine ?? 0)),
   );
   if (declaresItem) return true;
-  if (rest.length === 1) return rustDeclaresTypeAlias(name, [relPath], ctx);
+  if ((ctx.typeDeclarations?.[relPath] ?? []).some((fact) => !fact.reopens && spellings.includes(fact.typeId))) {
+    return true;
+  }
+  if (rest.length === 1) return false;
   const nestedId = rest.join("::");
   return lookupRustSymbolsByShortName(ctx, rest[rest.length - 1]).some(
     (def) => def.relPath === relPath && def.symbolId === nestedId,
@@ -254,6 +292,7 @@ function exportedMacroFile(root: RustModulePlace, name: string, ctx: CallContext
   const prefix = root.childDir === "" ? "" : `${root.childDir}/`;
   const files = new Set(
     rustMacroShortNameCandidates(ctx, name)
+      .filter((def) => def.visibility === "public")
       .map((def) => def.relPath)
       .filter((relPath) => relPath.startsWith(prefix)),
   );

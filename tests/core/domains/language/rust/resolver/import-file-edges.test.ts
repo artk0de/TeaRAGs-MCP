@@ -251,8 +251,8 @@ describe("Rust use file edges", () => {
     });
 
     it("keeps the re-exporting module file for a name no declaration proves", async () => {
-      const edges = await edgesOfUse("crate::MAX", { extra: facade("pub use store::*;") });
-      expect(edges.filter((edge) => edge.startsWith("src/app.rs"))).toEqual(fromApp("crate::MAX", "src/lib.rs"));
+      const edges = await edgesOfUse("crate::Generated", { extra: facade("pub use store::*;") });
+      expect(edges.filter((edge) => edge.startsWith("src/app.rs"))).toEqual(fromApp("crate::Generated", "src/lib.rs"));
     });
   });
 
@@ -343,6 +343,234 @@ describe("Rust use file edges", () => {
       expect(targetsOf("tests/it.rs", "crate::color::Color")).toEqual([]);
       expect(targetsOf("tests/common/mod.rs", "crate::color::Color")).toEqual([]);
       expect(targetsOf("tests/common/mod.rs", "super::color::Color")).toEqual([]);
+    });
+  });
+
+  /** Findings of the first review and of the nushell / tikv runs. */
+  describe("what declares a name", () => {
+    const facade = (body: string): Record<string, string> => ({ "src/lib.rs": `pub mod app;\nmod store;\n${body}\n` });
+    const appEdges = async (clause: string, extra: Record<string, string>): Promise<string[]> =>
+      (await edgesOfUse(clause, { extra })).filter((edge) => edge.startsWith("src/app.rs"));
+
+    it("takes no `impl` block for the declaration of its type (nushell ShellError)", async () => {
+      const extra = {
+        ...facade(
+          "mod convert;\nmod plugin;\npub use convert::*;\npub use plugin::*;\npub use store::*;\nimpl From<u8> for Db {}",
+        ),
+        "src/convert.rs": "use crate::Db;\npub struct Failure;\nimpl From<Failure> for Db {}\n",
+        "src/plugin.rs": "use crate::Db;\nimpl Db {\n    pub fn load() {}\n}\n",
+      };
+      expect(await appEdges("crate::Db", extra)).toEqual(fromApp("crate::Db", STORE));
+    });
+
+    it("sees the declaration below an `impl` block of the same file", async () => {
+      const extra = {
+        ...facade("pub use store::*;"),
+        [STORE]: "pub mod disk;\nimpl Late {\n    pub fn new() {}\n}\npub struct Late;\n",
+      };
+      expect(await appEdges("crate::Late", extra)).toEqual(fromApp("crate::Late", STORE));
+    });
+
+    it.each([
+      ["a type alias", "Alias"],
+      ["a const", "MAX"],
+      ["a static", "NAME"],
+    ])("follows %s through a glob `pub use` (tikv CF_DEFAULT)", async (_kind, name) => {
+      const clause = `crate::${name}`;
+      expect(await appEdges(clause, facade("pub use store::*;"))).toEqual(fromApp(clause, STORE));
+    });
+
+    it("does not follow a glob `pub use` to an associated const or one of an inline module", async () => {
+      const store =
+        "pub mod disk;\npub struct Db;\nimpl Db {\n    pub const SIZE: usize = 1;\n}\nmod deep {\n    pub const SIZE: usize = 2;\n}\n";
+      const extra = { ...facade("pub use store::*;"), [STORE]: store };
+      expect(await appEdges("crate::SIZE", extra)).toEqual(fromApp("crate::SIZE", "src/lib.rs"));
+    });
+
+    it("keeps the module file for a name it does not declare, and nothing for a path below that name", async () => {
+      expect(await edgesOfUse("crate::store::Generated")).toEqual(fromApp("crate::store::Generated", STORE));
+      expect(await edgesOfUse("crate::store::Generated::Deep")).toEqual([]);
+    });
+
+    it("tells `name.rs` from `name/mod.rs` by the declaration, and gives none without one", async () => {
+      const extra = { "src/store.rs": "pub struct Flat;\n" };
+      expect(await edgesOfUse("crate::store::Flat", { extra })).toEqual(fromApp("crate::store::Flat", "src/store.rs"));
+      expect(await edgesOfUse("crate::store::Generated", { extra })).toEqual([]);
+    });
+
+    const macroIn = (attribute: string): string => `${attribute}macro_rules! debug {\n    () => {};\n}\n`;
+
+    it("does not follow a macro without `#[macro_export]`", async () => {
+      const extra = { "src/color.rs": macroIn("") };
+      expect(await edgesOfUse("crate::debug", { extra })).toEqual(fromApp("crate::debug", "src/lib.rs"));
+    });
+
+    it("prefers a named `pub use` to a macro of that name", async () => {
+      const extra = {
+        "src/lib.rs": "pub mod app;\nmod color;\npub use tracing::debug;\n",
+        "src/color.rs": macroIn("#[macro_export]\n"),
+      };
+      expect(await appEdges("crate::debug", extra)).toEqual(fromApp("crate::debug", "src/lib.rs"));
+    });
+
+    it("does not read the `pub use` of an inline module as the file's own", async () => {
+      const extra = facade("mod hidden {\n    pub use crate::store::*;\n}");
+      expect(await appEdges("crate::Db", extra)).toEqual(fromApp("crate::Db", "src/lib.rs"));
+    });
+  });
+
+  describe("which `use` binds a head", () => {
+    it("keeps a `use` of a function body inside that body", async () => {
+      const inBody = (rest: string): string => `fn one() {\n    use crate::store;\n${rest}}\n`;
+      expect(await edgesOf({ ...SHOP, "src/app.rs": `${inBody("    use store::disk::Disk;\n")}` })).toEqual([
+        "src/app.rs -> src/store/disk.rs [store::disk::Disk]",
+        "src/app.rs -> src/store/mod.rs [crate::store]",
+      ]);
+      expect(
+        await edgesOf({ ...SHOP, "src/app.rs": `${inBody("")}fn two() {\n    use store::disk::Disk;\n}\n` }),
+      ).toEqual(["src/app.rs -> src/store/mod.rs [crate::store]"]);
+    });
+
+    it("lets a function body read a binding of the module", async () => {
+      const app = "use crate::store;\nfn two() {\n    use store::disk::Disk;\n}\n";
+      expect(await edgesOf({ ...SHOP, "src/app.rs": app })).toContain(
+        "src/app.rs -> src/store/disk.rs [store::disk::Disk]",
+      );
+    });
+
+    it("reads the other bindings from the caller's whole import list when it is handed one import", () => {
+      const symbolTable = new InMemoryGlobalSymbolTable();
+      for (const relPath of ["src/lib.rs", "src/app.rs", "src/store/mod.rs", "src/store/disk.rs"]) {
+        symbolTable.upsertFile(relPath, []);
+      }
+      const targetsFor = (binding: string): string[] | undefined => {
+        const one = { importText: "store::disk::Disk", startLine: 3 };
+        const imports = [{ importText: binding, startLine: 1 }, one];
+        const extraction = { relPath: "src/app.rs", language: "rust", imports: [one], chunks: [], fileScope: [] };
+        const ctx = { callerFile: "src/app.rs", callerScope: [], imports, symbolTable };
+        const edges = languageFactory.create("rust").resolver?.resolveFileEdges?.(extraction, ctx, []);
+        return edges?.map((edge) => edge.targetRelPath);
+      };
+      expect(targetsFor("crate::store")).toEqual(["src/store/disk.rs"]);
+      expect(targetsFor("crate::other")).toEqual([]);
+    });
+  });
+
+  describe("crate roots by Cargo location", () => {
+    it("reads a `main.rs` below a module as a module (nu_plugin_example)", async () => {
+      const edges = await edgesOf({
+        "crates/plugin/Cargo.toml": cargoToml("nu_plugin_example"),
+        "crates/plugin/src/lib.rs":
+          "mod commands;\nmod example;\npub use commands::*;\npub use example::ExamplePlugin;\nimpl Plugin for ExamplePlugin {}\n",
+        "crates/plugin/src/main.rs": "use nu_plugin_example::ExamplePlugin;\nfn main() {}\n",
+        "crates/plugin/src/example.rs": "pub struct ExamplePlugin;\n",
+        "crates/plugin/src/commands/mod.rs": "mod main;\nmod one;\npub use main::Main;\npub use one::One;\n",
+        "crates/plugin/src/commands/main.rs": "use crate::ExamplePlugin;\npub struct Main;\n",
+        "crates/plugin/src/commands/one.rs": "use crate::ExamplePlugin;\npub struct One;\n",
+      });
+      expect(edges.filter((edge) => edge.includes("ExamplePlugin"))).toEqual([
+        "crates/plugin/src/commands/main.rs -> crates/plugin/src/example.rs [crate::ExamplePlugin]",
+        "crates/plugin/src/commands/one.rs -> crates/plugin/src/example.rs [crate::ExamplePlugin]",
+        "crates/plugin/src/lib.rs -> crates/plugin/src/example.rs [example::ExamplePlugin]",
+        "crates/plugin/src/main.rs -> crates/plugin/src/example.rs [nu_plugin_example::ExamplePlugin]",
+      ]);
+    });
+
+    it.each(["src/bin/tool", "examples/tool", "benches/tool"])("roots a crate at %s/main.rs", async (dir) => {
+      const edges = await edgesOf({
+        ...SHOP,
+        [`${dir}/main.rs`]: "mod args;\nfn main() {}\n",
+        [`${dir}/args.rs`]: "use crate::PORT;\nuse crate::color::Color;\n",
+      });
+      expect(edges).toEqual([`${dir}/args.rs -> ${dir}/main.rs [crate::PORT]`]);
+    });
+
+    it("roots a crate at the `path` of a `[[bin]]` table", async () => {
+      const edges = await edgesOf({
+        "Cargo.toml": cargoToml("shop", '\n[[bin]]\nname = "server"\npath = "src/server.rs"\n'),
+        "src/lib.rs": "pub mod color;\n",
+        "src/color.rs": "use crate::TINT;\n",
+        "src/server.rs": "mod args;\nfn main() {}\n",
+        "src/args.rs": "use crate::PORT;\n",
+      });
+      expect(edges).toEqual(["src/args.rs -> src/server.rs [crate::PORT]", "src/color.rs -> src/lib.rs [crate::TINT]"]);
+    });
+
+    it("gives no undeclared name to a root that does not declare the importer's module", async () => {
+      const edges = await edgesOf({
+        ...SHOP,
+        "src/stray.rs": "use crate::PORT;\nuse crate::root_fn;\nuse super::PORT as P;\n",
+      });
+      expect(edges).toEqual(["src/stray.rs -> src/lib.rs [crate::root_fn]"]);
+    });
+
+    it("keeps a module directory out of a crate rooted at a file inside it", async () => {
+      const edges = await edgesOf({
+        ...SHOP,
+        "Cargo.toml": cargoToml("shop", '\n[[test]]\nname = "probe"\npath = "src/store/probe.rs"\n'),
+        "src/store/probe.rs": "fn main() {}\n",
+        "src/store/disk.rs": "use crate::color::Color;\nuse super::MAX;\n",
+      });
+      expect(edges).toEqual([
+        "src/store/disk.rs -> src/color.rs [crate::color::Color]",
+        "src/store/disk.rs -> src/store/mod.rs [super::MAX]",
+      ]);
+    });
+
+    it("reads the target directories from the package, wherever the repository keeps it", async () => {
+      const edges = await edgesOf({
+        "src/rust/foo/Cargo.toml": cargoToml("foo"),
+        "src/rust/foo/src/lib.rs": "pub mod color;\n",
+        "src/rust/foo/src/color.rs": "pub struct Color;\n",
+        "src/rust/foo/examples/x.rs":
+          "mod common;\nuse crate::color::Color;\nuse foo::color::Color as Tint;\nuse common::HELP;\nfn main() {}\n",
+        "src/rust/foo/examples/common/mod.rs": "pub const HELP: usize = 1;\n",
+      });
+      expect(edges).toEqual([
+        "src/rust/foo/examples/x.rs -> src/rust/foo/examples/common/mod.rs [common::HELP]",
+        "src/rust/foo/examples/x.rs -> src/rust/foo/src/color.rs [foo::color::Color as Tint]",
+      ]);
+    });
+  });
+
+  describe("renamed dependencies", () => {
+    const logging = {
+      "my-log/Cargo.toml": cargoToml("my-log"),
+      "my-log/src/lib.rs": "pub fn info() {}\n",
+      "a/Cargo.toml": cargoToml("a", '\n[dependencies]\nlog = { package = "my-log", path = "../my-log" }\n'),
+      "a/src/lib.rs": "use log::info;\n",
+      "b/Cargo.toml": cargoToml("b", '\n[dependencies]\nlog = "0.4"\n'),
+      "b/src/lib.rs": "use log::info;\n",
+    };
+
+    it("reads a renamed dependency in the member that renames it, and in no other", async () => {
+      expect(await edgesOf(logging)).toEqual(["a/src/lib.rs -> my-log/src/lib.rs [log::info]"]);
+    });
+
+    it("lets a member's own rename win over a member crate of that name", async () => {
+      const edges = await edgesOf({
+        ...logging,
+        "log/Cargo.toml": cargoToml("log"),
+        "log/src/lib.rs": "pub fn info() {}\n",
+      });
+      expect(edges).toEqual([
+        "a/src/lib.rs -> my-log/src/lib.rs [log::info]",
+        "b/src/lib.rs -> log/src/lib.rs [log::info]",
+      ]);
+    });
+
+    it("reads a rename of `[workspace.dependencies]` in every member below it", async () => {
+      const edges = await edgesOf({
+        "ws/Cargo.toml":
+          '[workspace]\nmembers = ["a", "my-log"]\n\n[workspace.dependencies]\nlog = { package = "my-log", path = "my-log" }\n',
+        "ws/my-log/Cargo.toml": cargoToml("my-log"),
+        "ws/my-log/src/lib.rs": "pub fn info() {}\n",
+        "ws/a/Cargo.toml": cargoToml("a", "\n[dependencies]\nlog = { workspace = true }\n"),
+        "ws/a/src/lib.rs": "use log::info;\n",
+        "outside/Cargo.toml": cargoToml("outside", '\n[dependencies]\nlog = "0.4"\n'),
+        "outside/src/lib.rs": "use log::info;\n",
+      });
+      expect(edges).toEqual(["ws/a/src/lib.rs -> ws/my-log/src/lib.rs [log::info]"]);
     });
   });
 
