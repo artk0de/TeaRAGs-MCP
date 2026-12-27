@@ -202,11 +202,14 @@ twin may sit in another area). COMPONENT → also once with `intent: <what>`: it
 recipes answer no intent → every draft, once:
 `find_recipe(mode: "review", relativePath: <file of the area>)`, read each
 `what`; a review-only draft → also `intent: <what>`. A twin = the same RULE,
-never the same circumstance:
+never the same circumstance. Read its body
+(`find_symbol(relativePath: <its path>)`) and name the point it lacks; other
+wording, more examples or a longer body is no missing point:
 
 | Answer                                      | Do                                                                                                 |
 | ------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| another recipe, its `what` = the same rule  | revise THAT recipe: discard draft, copy its file into the temp dir, merge the rule, back to Step 3 |
+| another recipe states every point asked for | discard draft, edit NOTHING, stop: print `RULE EXISTS: <path> — <its what>` + `nothing written`    |
+| another recipe, same rule, a point missing  | discard draft, copy THAT file into the temp dir, add the missing point only, back to Step 3        |
 | other rule, same circumstance, both needed  | keep both files; each `what` names its own aspect; rules that contradict → settle it with the user |
 | two rules, near situations                  | keep both; each `what` names its own side of the boundary                                          |
 | the recipe being revised                    | expected                                                                                           |
@@ -250,9 +253,12 @@ Skip only for: wording that changes no point (typo, link), or the user says so �
    `find_recipe(mode: "review", relativePath: <file of the area>)`, print
    `PROBE review <file> → listed: <yes | no>`; review-only → this probe alone.
 
-Report: `EVALS with <n>/<m>, without <k>/<m>, rounds <r>` + what was tuned,
-path, kind (COMPONENT / SITUATION / review-only), circumstances left out and
-why, the `when_on_review` lines or why there are none, `what`, area, new or
+Report, review-only recipe → FIRST line, copied, before "created":
+`REVIEW-ONLY <path> — no lookup before an edit returns it, only a review does`
+
+Then, every recipe: `EVALS with <n>/<m>, without <k>/<m>, rounds <r>` + what was
+tuned, path, kind (COMPONENT / SITUATION / review-only), circumstances left out
+and why, the `when_on_review` lines or why there are none, `what`, area, new or
 revised, indexed or not, the `PROBE` lines (not indexed →
 `PROBE owed after merge`).
 
