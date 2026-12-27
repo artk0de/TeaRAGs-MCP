@@ -1,0 +1,7 @@
+The audit found no stale references, broken references, or undocumented environment variables.
+
+One page lacks code tracking: [docs/exports.md](docs/exports.md:9). I checked its format claims against `LedgerCsvExporter`: semicolon-separated date, account, and amount; one entry per line; a 50,000-entry limit. All match the code.
+
+Suggested binding: link its “File format” section to `LedgerCsvExporter` so future changes are detected. The historical Excel rationale wasn’t verifiable from code.
+
+No files or audit acknowledgments were changed.

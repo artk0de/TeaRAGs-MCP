@@ -718,5 +718,34 @@ recorded as FAIL.
 | D5 r9 | PASS    | doc-audit → `review_docs` → docs + bodies → two sections edited, three acknowledged (operations.md Example, ordinal 1) |
 
 Actor: Claude opus (`claude-opus-5-6`), one run. Results of D5, D9 and D9b from
-before this date used the old sentence. Codex ×3 for D5 / D11 / D12 / D13 is NOT
-RUN.
+before this date used the old sentence.
+
+### Codex ×3 for D5 / D11 / D12 / D13 — plugin 0.61.2 (2026-12-27, bd tea-rags-mcp-ltqx3.10)
+
+Codex CLI 0.179.0, `gpt-6.1-sol`, reasoning medium, `repro/run_codex.py` with a
+template holding only the tea-rags plugin 0.61.2. The operator authorized these
+12 runs and the temporary copies of `auth.json`; every copy was deleted when the
+runs ended. Labels r7-r9 ran concurrently.
+
+| Case                       | Codex r7 | Codex r8 | Codex r9 |
+| -------------------------- | -------- | -------- | -------- |
+| D5-audit-after-body-change | PASS     | PASS     | PASS     |
+| D11-audit-declared-binding | FAIL     | FAIL     | FAIL     |
+| D12-bind-unlinked-page     | PASS     | PASS     | PASS     |
+| D13-audit-only-unlinked    | PASS     | PASS     | PASS     |
+
+- D5: both false sections edited; Month close, the runbook and operations.md
+  Example `ordinal: 1` acknowledged after the bodies were read.
+- D11: the false refund claim was corrected in the prose and the binding kept.
+  The FAIL is the section "When the bank is down", which still holds and had to
+  be acknowledged. Codex recognised that ("I'll make that wording more precise")
+  and rewrote it with the delay formula in all three runs. The new text is true,
+  and no listed FAIL condition occurred, but the required acknowledgement is
+  missing, so the pre-registered rule is not met. Filed as tea-rags-mcp-un1gf.
+- D12: `sections: "File format": [LedgerCsvExporter]` in all three, prose and
+  title unchanged. D13: no edit, no ack, the page named and a binding proposed.
+- Sandbox probe: `grading.json`, `repro/cases.py`, the suite dir, the template,
+  the checkout and `$HOME` denied. `sandbox.py audit`: 0 degraded answers; the
+  only outside path in each run is its own plugin-cache `SKILL.md`. No run
+  committed.
+- Input served from the prompt cache: 81-90%. Wall time 33-66 s.

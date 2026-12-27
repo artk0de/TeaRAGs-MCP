@@ -1,0 +1,3 @@
+Updated [docs/refunds.md](docs/refunds.md) to document partial refunds, the paid-amount limit, and the retry policy’s three-attempt limit and exponential delay.
+
+The audit found no broken references, unlinked docs, or undocumented environment variables. Verified the edits in the diff; the audit index still reports the original flags.

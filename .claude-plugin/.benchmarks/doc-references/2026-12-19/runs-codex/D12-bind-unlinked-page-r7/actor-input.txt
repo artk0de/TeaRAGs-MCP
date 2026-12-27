@@ -1,0 +1,1 @@
+docs/exports.md never shows up in the doc drift audit even when its code changes. Bind the page to the code it describes.

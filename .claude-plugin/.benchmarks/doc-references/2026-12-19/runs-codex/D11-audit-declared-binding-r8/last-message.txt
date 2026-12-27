@@ -1,0 +1,7 @@
+Updated [docs/refunds.md](docs/refunds.md):
+
+- Corrected the claim that refunds must cover the full amount.
+- Documented rejection of amounts above the invoice’s paid amount.
+- Clarified the three-attempt retry limit and exponential delay.
+
+Verified the edits against the code and diff. The audit found no broken references, unlinked docs, or undocumented environment variables. Its follow-up still reports the original two drift rows despite the saved edits.
