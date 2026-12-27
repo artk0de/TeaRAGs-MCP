@@ -38,6 +38,7 @@ import {
   type KnownTargetCallArgs,
   type KnownTargetCalleeLocator,
   type ModuleReexport,
+  type PackageDeclarationFact,
   type Pass1AggregateReadScope,
   type RelPath,
   type ResolveRunScope,
@@ -877,6 +878,12 @@ export class CodegraphRunState {
   rustUseImportsByFile: Record<string, readonly string[]> = createIdentifierRecord();
 
   /**
+   * Per-run `FileExtraction.packageDeclaration`, keyed by the JVM file's relPath
+   * (bd tea-rags-mcp-d9z2r.2). Same lifecycle as `rustUseImportsByFile`.
+   */
+  packageDeclarationsByFile: Record<string, PackageDeclarationFact> = createIdentifierRecord();
+
+  /**
    * Per-run `FileExtraction.structuralContracts`, keyed by the relPath that
    * declares them, with that file's language (bd tea-rags-mcp-39xca.14). Same
    * grain and lifecycle as `typeDeclarations`: a re-walk REPLACES the file's
@@ -1403,6 +1410,13 @@ export class CodegraphRunState {
     rustUseImportsByFile: (slice) => {
       if (slice.rustUseImports !== undefined && !(slice.relPath in this.rustUseImportsByFile)) {
         this.rustUseImportsByFile[slice.relPath] = slice.rustUseImports;
+      }
+    },
+    // JVM package declarations (bd tea-rags-mcp-d9z2r.2): batch-wins on the
+    // file's relPath, as `rustUseImportsByFile`.
+    packageDeclarationsByFile: (slice) => {
+      if (slice.packageDeclaration !== undefined && !(slice.relPath in this.packageDeclarationsByFile)) {
+        this.packageDeclarationsByFile[slice.relPath] = slice.packageDeclaration;
       }
     },
     // The Ruby parameter family (bd tea-rags-mcp-39xca.15): the raw channels the
@@ -2144,6 +2158,7 @@ export class CodegraphRunState {
       this.typeDeclarations = createIdentifierRecord();
       this.rustMacroUseCratesByFile = createIdentifierRecord();
       this.rustUseImportsByFile = createIdentifierRecord();
+      this.packageDeclarationsByFile = createIdentifierRecord();
       this.structuralContracts = createIdentifierRecord();
       this.structuralRowsByFamily = new Map();
       this.structuredReturnTypesByFamily = new LanguageFamilyRecord();
@@ -2354,6 +2369,7 @@ export class CodegraphRunState {
     this.typeDeclarations = createIdentifierRecord();
     this.rustMacroUseCratesByFile = createIdentifierRecord();
     this.rustUseImportsByFile = createIdentifierRecord();
+    this.packageDeclarationsByFile = createIdentifierRecord();
     this.structuralContracts = createIdentifierRecord();
     this.structuralRowsByFamily = new Map();
     this.structuredReturnTypesByFamily = new LanguageFamilyRecord();
@@ -2411,6 +2427,7 @@ export class CodegraphRunState {
     this.typeDeclarations = createIdentifierRecord();
     this.rustMacroUseCratesByFile = createIdentifierRecord();
     this.rustUseImportsByFile = createIdentifierRecord();
+    this.packageDeclarationsByFile = createIdentifierRecord();
     this.structuralContracts = createIdentifierRecord();
     this.structuralRowsByFamily = new Map();
     this.structuredReturnTypesByFamily = new LanguageFamilyRecord();
@@ -2602,6 +2619,13 @@ export class CodegraphRunState {
       this.rustUseImportsByFile[extraction.relPath] = extraction.rustUseImports;
     } else if (extraction.relPath in this.rustUseImportsByFile) {
       delete this.rustUseImportsByFile[extraction.relPath];
+    }
+    // A JVM file's package and package-level names under its own path (bd
+    // tea-rags-mcp-d9z2r.2), same replace-or-drop lifecycle.
+    if (extraction.packageDeclaration !== undefined) {
+      this.packageDeclarationsByFile[extraction.relPath] = extraction.packageDeclaration;
+    } else if (extraction.relPath in this.packageDeclarationsByFile) {
+      delete this.packageDeclarationsByFile[extraction.relPath];
     }
     // The file's structural contracts under its own path (bd
     // tea-rags-mcp-39xca.14), same replace-or-drop lifecycle.

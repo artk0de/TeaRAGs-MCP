@@ -14,7 +14,8 @@
  *      this file. Another file's function is not a candidate.
  *
  * There is no project-wide short-name tail and no extension-receiver pass.
- * File edges come from `KotlinImportFileMapper`, not from synthesised calls.
+ * File edges come from `KotlinImportFileMapper` and the declared packages
+ * (`JvmImportFileEdgeResolver`), not from synthesised calls.
  */
 
 import {
@@ -28,7 +29,7 @@ import {
   type SymbolResolutionTarget,
 } from "../../../../contracts/types/codegraph.js";
 import type { SymbolResolutionStrategy } from "../../../../contracts/types/language.js";
-import { resolveImportFileEdges, resolveViaChain } from "../../kernel/index.js";
+import { JvmImportFileEdgeResolver, resolveViaChain } from "../../kernel/index.js";
 import { KotlinImportFileMapper } from "./kotlin-import-file-mapper.js";
 import { lookupKotlinSymbolsByShortName } from "./kotlin-symbol-lookup.js";
 import {
@@ -41,7 +42,11 @@ import {
 
 export class KotlinCallResolver implements CallResolver {
   readonly language = "kotlin";
-  private readonly importFileMapper = new KotlinImportFileMapper();
+  private readonly importFileEdges = new JvmImportFileEdgeResolver({
+    mapper: new KotlinImportFileMapper(),
+    importsCallables: true,
+    lookupByShortName: lookupKotlinSymbolsByShortName,
+  });
   private readonly strategies: SymbolResolutionStrategy[];
 
   constructor(mode: AmbiguousResolveMode = DEFAULT_AMBIGUOUS_RESOLVE_MODE) {
@@ -59,7 +64,7 @@ export class KotlinCallResolver implements CallResolver {
   }
 
   resolveFileEdges(extraction: FileExtraction, ctx: CallContext): GraphEdges["fileEdges"] {
-    return resolveImportFileEdges(extraction, this.importFileMapper, ctx);
+    return this.importFileEdges.resolveFileEdges(extraction, ctx);
   }
 
   /**

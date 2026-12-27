@@ -511,8 +511,40 @@ export interface FileExtraction {
    * because the walker cannot always tell. Plain array for NDJSON-spill
    * round-trip. Undefined when the file uses none, and for languages whose
    * walkers do not collect it.
+   *
+   * Java and Kotlin import a package's names into the file, so there is no
+   * qualifier to write (bd tea-rags-mcp-d9z2r.2): `Name` is a name used bare,
+   * `.name` one read off a receiver, which only an extension answers. Collected
+   * when the file has a wildcard import, without the names the file itself
+   * declares or imports one by one.
    */
   packageQualifiedNames?: readonly string[];
+  /**
+   * The package the file declares and what it declares at package level (bd
+   * tea-rags-mcp-d9z2r.2) - Java and Kotlin, where a statement imports a
+   * declaration by package and name and the directory need not mirror either.
+   * Read run-global as `CallContext.packageDeclarationsByFile`. Undefined for a
+   * file without a `package` clause and for other languages.
+   */
+  packageDeclaration?: PackageDeclarationFact;
+}
+
+/** One package-level declaration of a file ({@link PackageDeclarationFact}). */
+export interface PackageLevelName {
+  readonly name: string;
+  /**
+   * Absent = a type. `callable` is a function or a property, `extension` one with
+   * a receiver, `alias` a type alias; Java can name none of these three.
+   */
+  readonly kind?: "callable" | "extension" | "alias";
+  /** A Java type without `public`: its own package sees it, an import does not. */
+  readonly hidden?: true;
+}
+
+/** What a file adds to its package - `FileExtraction.packageDeclaration`. */
+export interface PackageDeclarationFact {
+  readonly packageName: string;
+  readonly names: readonly PackageLevelName[];
 }
 
 /**

@@ -67,6 +67,7 @@ import type {
   ClassFieldParamLink,
   KnownTargetCallArgs,
   ModuleReexport,
+  PackageDeclarationFact,
   RubyExtendedHookMixin,
   RubyInstantiationSite,
   RustMacroUseCrate,
@@ -407,4 +408,12 @@ export interface CodegraphPass1FileAggregates {
    * its bytes.
    */
   rustUseImports?: readonly string[];
+  /**
+   * The package of a Java or Kotlin file and its package-level names (bd
+   * tea-rags-mcp-d9z2r.2), as `FileExtraction.packageDeclaration`. Persisted
+   * because an import is written in another file than the declaration it names.
+   * The file's WHOLE truth, so a re-walk replaces it. Persisted LAST, so every
+   * other row keeps its bytes.
+   */
+  packageDeclaration?: PackageDeclarationFact;
 }

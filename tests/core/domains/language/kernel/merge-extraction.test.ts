@@ -124,6 +124,15 @@ describe("mergeExtraction — arrays concat, base first", () => {
     expect(merged.packageQualifiedNames).toEqual(["a.T", "b.T", "c.T"]);
   });
 
+  it("keeps the first packageDeclaration: a file has one package clause (bd d9z2r.2)", () => {
+    const declared = { packageName: "lib", names: [{ name: "Repo" }] };
+    const base = baseExtraction({ packageDeclaration: declared });
+    expect(mergeExtraction(base, { packageDeclaration: { packageName: "x", names: [] } }).packageDeclaration).toBe(
+      declared,
+    );
+    expect(mergeExtraction(baseExtraction({}), { packageDeclaration: declared }).packageDeclaration).toBe(declared);
+  });
+
   it("concatenates rustUseImports base-first, source order kept (bd s3i8m letCall S4a)", () => {
     const base = baseExtraction({ rustUseImports: ["use std::fmt;"] });
     const merged = mergeExtraction(base, { rustUseImports: ["use crate::a::b;"] });

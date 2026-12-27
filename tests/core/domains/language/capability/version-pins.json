@@ -6,7 +6,7 @@
     },
     "walker": {
       "version": 16,
-      "digest": "sha256:493fe1dd4290d2c333a5774e2cab6e7049cd8da5ab5daec49ae5f947874ae136"
+      "digest": "sha256:9047fafc76a2f52438a8b2e3e5d3321c49123525fd08ed9c7b21eaedd4524865"
     }
   },
   "bash": {
@@ -32,7 +32,7 @@
   "java": {
     "walker": {
       "version": 6,
-      "digest": "sha256:be69a3a6a97f0b9295ce7c19e072df46984746e97b8dff43c66713eae9b564a8"
+      "digest": "sha256:396a349061db1d77f94de88fcfbb0d90488e9573379f351075393da3f386a120"
     }
   },
   "javascript": {
@@ -48,7 +48,7 @@
   "kotlin": {
     "walker": {
       "version": 2,
-      "digest": "sha256:1b006e0ceeb4fd8ef86c6932948c29399cddb1b0dbeb9f29401f94e28254cff2"
+      "digest": "sha256:6cd1b3db2fb7249f3e2f966decaf1f2ad6e74928771975020e9f1b6046dabb0b"
     }
   },
   "markdown": {

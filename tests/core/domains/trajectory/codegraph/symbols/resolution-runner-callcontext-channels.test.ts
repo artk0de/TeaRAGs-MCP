@@ -53,6 +53,7 @@ const CHANNEL_DESTINATION = {
   buildConstraintsByFile: "buildConstraintsByFile",
   rustMacroUseCratesByFile: "rustMacroUseCratesByFile",
   rustUseImportsByFile: "rustUseImportsByFile",
+  packageDeclarationsByFile: "packageDeclarationsByFile",
   runScope: "runScope",
 } as const satisfies Record<keyof ResolverInputs, keyof CallContext>;
 
@@ -89,6 +90,7 @@ function seededRunState(): CodegraphRunState {
       buildConstraint: "linux",
       rustMacroUseCrates: [{ crateName: "tikv_util", line: 2 }],
       rustUseImports: ["use std::fmt;"],
+      packageDeclaration: { packageName: "lib", names: [{ name: "Repo" }] },
     },
     [],
   );
@@ -193,7 +195,7 @@ describe("CallEdgeResolutionRunner run-global channel threading", () => {
   });
 
   it("enumerates every ResolverInputs channel, so a new one cannot be skipped", () => {
-    expect(channels).toHaveLength(18);
+    expect(channels).toHaveLength(19);
   });
 
   it.each(channels)("threads %s into the call-site CallContext as %s", (_input, destination) => {
@@ -219,6 +221,7 @@ describe("CallEdgeResolutionRunner run-global channel threading", () => {
     expect(callSite.buildConstraintsByFile?.["src/pkg/svc.py"]).toBe("linux");
     expect(callSite.rustMacroUseCratesByFile?.["src/pkg/svc.py"]).toEqual([{ crateName: "tikv_util", line: 2 }]);
     expect(callSite.rustUseImportsByFile?.["src/pkg/svc.py"]).toEqual(["use std::fmt;"]);
+    expect(callSite.packageDeclarationsByFile?.["src/pkg/svc.py"]?.packageName).toBe("lib");
     expect(callSite.functionReturnTypes).toEqual({ get_client: "Client" });
     expect(callSite.attributeCastReturnTypes).toEqual({ "Svc#field": { form: "instance", name: "FieldValue" } });
     expect(fileEdge.attributeCastReturnTypes).toBe(callSite.attributeCastReturnTypes);

@@ -100,8 +100,10 @@ export {
   buildDispatchFanoutPolicy,
   dispatchFanoutPolicyFor,
 } from "./fanout-policy.js";
+export { JvmImportFileEdgeResolver } from "./jvm-import-file-edges.js";
 export { jvmFilesDeclaringType } from "./jvm-imported-type.js";
 export { isJvmSourcePath } from "./jvm-source-path.js";
+export { JvmUsedNames } from "./jvm-used-names.js";
 export { symbolLookupOptionsFor, type CallRoleSymbolLookupOptions } from "./symbol-kind-roles.js";
 export {
   boundCalleeFromCallShape,
