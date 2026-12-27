@@ -139,6 +139,13 @@ describe("renderQwenHarness", () => {
     expect(JSON.parse(rendered.get("dinopowers/qwen-extension.json") ?? "")).not.toHaveProperty("mcpServers");
   });
 
+  // Without it Qwen Code lists the tools by name only, behind tool_search + tool_call, and the model takes grep_search.
+  it("has Qwen Code declare the server's tools for direct calls", () => {
+    const { mcpServers } = JSON.parse(rendered.get("tea-rags/qwen-extension.json") ?? "");
+
+    expect(mcpServers["tea-rags"].alwaysLoadTools).toBe(true);
+  });
+
   it("registers only Qwen Code's events — and NOT SubagentStart (the foreground agent flow drops its additionalContext)", () => {
     const { hooks } = JSON.parse(rendered.get("tea-rags/hooks/hooks.json") ?? "");
 

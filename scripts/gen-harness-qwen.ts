@@ -483,7 +483,8 @@ Each \`<name>/\` folder is ONE Qwen Code extension (\`qwen-extension.json\` at i
 them independently — there is no directory marketplace under \`harness/qwen/\`.
 
 - \`tea-rags/qwen-extension.json\` — manifest: \`mcpServers\` (the stdio \`tea-rags server\`, auto-connected
-  with the extension). Hooks load from the conventional \`hooks/hooks.json\`; \`${PLUGIN_ROOT_VAR}\` is
+  with the extension; \`alwaysLoadTools\` declares its tools for direct calls — without it Qwen Code
+  names them only and each first use costs a \`tool_search\` round). Hooks load from the conventional \`hooks/hooks.json\`; \`${PLUGIN_ROOT_VAR}\` is
   substituted in the hook commands.
 - \`tea-rags/skills/\` — every user-invocable tea-rags skill plus each internal skill a shipped skill names;
   Qwen Code lists extension skills by QUALIFIED name (\`skill\` tool, \`skill: "<extension>:<skill>"\`), so
@@ -695,7 +696,8 @@ export async function renderQwenHarness(root: string): Promise<Map<string, strin
       version: manifest.version,
       description: manifest.description,
       mcpServers: {
-        [PLUGIN_NAME]: { command: "tea-rags", args: ["server"] },
+        // By default Qwen Code hides MCP tools behind tool_search + tool_call, so the model takes its own grep_search.
+        [PLUGIN_NAME]: { command: "tea-rags", args: ["server"], alwaysLoadTools: true },
       },
     }),
   );
