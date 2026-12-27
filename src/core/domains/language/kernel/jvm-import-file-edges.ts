@@ -4,7 +4,8 @@
  * The declared packages (`jvm-package-index.ts`) say which files an import can
  * mean, and the language's `ImportFileMapper`, which goes by the path an import
  * spells, adds its file unless that file declares another package. Among copies
- * the source root decides (`jvm-source-root.ts`):
+ * the source root decides, and between equal roots the mapper's file
+ * (`jvm-source-root.ts`):
  *
  * - `a.b.name`: every file of the package declaring the name. A Kotlin statement
  *   takes all overloads of a function, and a type together with a factory
@@ -23,11 +24,17 @@
  * used name a project package declares publicly is that package's.
  */
 
-import type { CallContext, FileExtraction, GraphEdges, ImportRef } from "../../../contracts/types/codegraph.js";
+import type {
+  CallContext,
+  FileExtraction,
+  GraphEdges,
+  ImportRef,
+  RelPath,
+} from "../../../contracts/types/codegraph.js";
 import type { ImportFileMapper } from "../../../contracts/types/language.js";
 import { importFileEdge } from "./import-file-edges.js";
 import { jvmPackageIndexOf, type JvmPackageDeclaration, type JvmPackageIndex } from "./jvm-package-index.js";
-import { chooseJvmSourceRoot, type JvmPackageFile } from "./jvm-source-root.js";
+import { chooseJvmSourceRoot, isJvmFileReadableFrom, type JvmPackageFile } from "./jvm-source-root.js";
 
 export interface JvmImportFileEdgeDeps {
   readonly mapper: ImportFileMapper;
@@ -71,13 +78,23 @@ export class JvmImportFileEdgeResolver {
   private filesNamedBy(imp: ImportRef, extraction: FileExtraction, scope: JvmImporterScope): JvmPackageFile[] {
     const importText = imp.importText.replace(/[`\s]/g, "");
     if (!importText.endsWith(WILDCARD)) {
-      return filesInOneRootPerKind(this.declarationsNamedBy(importText, scope), scope.file);
+      return this.filesNamedByPath(importText, scope);
     }
     const prefix = importText.slice(0, -WILDCARD.length);
     if (!scope.index.hasPackage(prefix)) {
-      return filesInOneRootPerKind(this.declarationsNamedBy(prefix, scope).filter(isType), scope.file);
+      return this.filesNamedByPath(prefix, scope, isType);
     }
     return this.filesOfPackageWildcard(prefix, extraction.packageQualifiedNames ?? [], scope);
+  }
+
+  private filesNamedByPath(
+    importText: string,
+    scope: JvmImporterScope,
+    isWanted: (declaration: JvmPackageDeclaration) => boolean = () => true,
+  ): JvmPackageFile[] {
+    const mapped = this.declarationMappedFrom(importText, scope);
+    const declared = this.declarationsNamedBy(importText, mapped, scope).filter(isWanted);
+    return filesInOneRootPerKind(declared, scope.file, mapped?.relPath);
   }
 
   private filesOfPackageWildcard(
@@ -114,16 +131,19 @@ export class JvmImportFileEdgeResolver {
   }
 
   /** The declarations of the longest known package the text starts with; only a type has members. */
-  private declarationsNamedBy(importText: string, scope: JvmImporterScope): readonly JvmPackageDeclaration[] {
-    const mapped = this.declarationMappedFrom(importText, scope);
+  private declarationsNamedBy(
+    importText: string,
+    mapped: JvmPackageDeclaration | undefined,
+    scope: JvmImporterScope,
+  ): readonly JvmPackageDeclaration[] {
     const segments = importText.split(".");
     for (let nameAt = segments.length - 1; nameAt > 0; nameAt--) {
       const declared = this.importable(segments.slice(0, nameAt).join("."), segments[nameAt], scope);
       const isWholeName = nameAt === segments.length - 1;
       const named = isWholeName ? declared : declared.filter(({ kind }) => kind === undefined);
-      if (named.length > 0) return [...named, ...mapped.filter((file) => !named.some(isInFile(file)))];
+      if (named.length > 0) return mapped === undefined || named.some(isInFile(mapped)) ? named : [...named, mapped];
     }
-    return mapped;
+    return mapped === undefined ? [] : [mapped];
   }
 
   private importable(packageName: string, name: string, scope: JvmImporterScope): readonly JvmPackageDeclaration[] {
@@ -135,14 +155,20 @@ export class JvmImportFileEdgeResolver {
       );
   }
 
-  /** The file whose path spells the import, as the type it is named after, unless it declares another package. */
-  private declarationMappedFrom(importText: string, { file, index, ctx }: JvmImporterScope): JvmPackageDeclaration[] {
+  /**
+   * The file whose path spells the import, unless it declares another package. It counts as the type it is named after,
+   * but only assumed: whether it declares the type is for the index to say.
+   */
+  private declarationMappedFrom(
+    importText: string,
+    { file, index, ctx }: JvmImporterScope,
+  ): JvmPackageDeclaration | undefined {
     const target = this.deps.mapper.mapImportToFile(importText, file.relPath, ctx);
-    if (target.kind !== "project") return [];
+    if (target.kind !== "project") return undefined;
     const { relPath } = target;
     const packageName = index.packageOf(relPath);
-    if (packageName !== undefined && !canDeclare(packageName, importText)) return [];
-    return [{ name: importText, relPath, packageName: packageName ?? "" }];
+    if (packageName !== undefined && !canDeclare(packageName, importText)) return undefined;
+    return { name: importText, relPath, packageName: packageName ?? "", assumed: true };
   }
 }
 
@@ -157,6 +183,10 @@ function isType({ kind }: JvmPackageDeclaration): boolean {
   return kind === undefined || kind === "alias";
 }
 
+function isParsed({ assumed }: JvmPackageDeclaration): boolean {
+  return assumed !== true;
+}
+
 function isInFile({ relPath }: JvmPackageFile): (other: JvmPackageFile) => boolean {
   return (other) => other.relPath === relPath;
 }
@@ -164,14 +194,24 @@ function isInFile({ relPath }: JvmPackageFile): (other: JvmPackageFile) => boole
 /**
  * The files of the source root the importer reads, for the types and for the
  * functions and properties apart: a factory function may sit in another module
- * than the type it is named after. A file assumed to hold an unparsed type steps
- * back when its root has the declaration itself.
+ * than the type it is named after. A file only assumed to hold the type takes no
+ * part when the importer can read a declaration of it, whichever root that is in,
+ * or when the chosen root has one.
  */
-function filesInOneRootPerKind(declared: readonly JvmPackageDeclaration[], importer: JvmPackageFile): JvmPackageFile[] {
-  const types = chooseJvmSourceRoot(declared.filter(isType), importer);
-  const readTypes = types.filter(({ assumed }) => assumed !== true);
+function filesInOneRootPerKind(
+  declared: readonly JvmPackageDeclaration[],
+  importer: JvmPackageFile,
+  mappedPath?: RelPath,
+): JvmPackageFile[] {
+  const types = declared.filter(isType);
+  const parsedTypes = types.filter(isParsed);
+  const isDeclared = parsedTypes.some((file) => isJvmFileReadableFrom(importer, file));
+  const chosenTypes = chooseJvmSourceRoot(isDeclared ? parsedTypes : types, importer, mappedPath);
   const callables = declared.filter((declaration) => !isType(declaration));
-  return [...(readTypes.length > 0 ? readTypes : types), ...chooseJvmSourceRoot(callables, importer)];
+  return [
+    ...(chosenTypes.some(isParsed) ? chosenTypes.filter(isParsed) : chosenTypes),
+    ...chooseJvmSourceRoot(callables, importer, mappedPath),
+  ];
 }
 
 /** Every import of the file counts, also when one is resolved alone (`CallContext.imports`). */

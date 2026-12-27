@@ -9,8 +9,12 @@ import type { RelPath } from "../../../contracts/types/codegraph.js";
 /** `<module>/src/<set>/<java|kotlin>/...`: the layout Gradle and Maven share. */
 const SOURCE_SET_LAYOUT = /^(?:(.*)\/)?src\/([^/]+)\/(?:java|kotlin)\//;
 
-/** `<module>/<platform>/<src|test>/...`: the short multiplatform layout of kotlinx.coroutines. */
-const PLATFORM_LAYOUT = /^(?:(.*)\/)?((?:common|concurrent|jvm|js|native|wasm)(?:[A-Z][A-Za-z]*)?)\/(src|test)\//;
+/**
+ * `<module>/<platform>/<src|test>/...`: the short multiplatform layout of kotlinx.coroutines. A source set under
+ * `src/` (`common/src/main/gen`) makes the directory a Gradle module that is only named like a platform.
+ */
+const PLATFORM_LAYOUT =
+  /^(?:(.*)\/)?((?:common|concurrent|jvm|js|native|wasm)(?:[A-Z][A-Za-z]*)?)\/(src(?!\/(?:main|test|[^/]+(?:Main|Test))\/)|test)\//;
 
 interface JvmSourceRoot {
   readonly path: string;
@@ -58,6 +62,18 @@ function isVisibleFrom(importer: JvmSourceRoot, target: JvmSourceRoot): boolean 
   return !isCommonImporter && target.sourceSet !== "commonTest";
 }
 
+/** `jvm` of `jvmMain` and `jvmTest`; the plain `main` and `test` name no platform. */
+function platformOf({ sourceSet }: JvmSourceRoot): string | undefined {
+  return sourceSet === undefined ? undefined : /^(.+)(?:Main|Test)$/.exec(sourceSet)?.[1];
+}
+
+/** Visible, and not in the source set of another platform than the importer's. */
+function isReadableFrom(importer: JvmSourceRoot, target: JvmSourceRoot): boolean {
+  if (!isVisibleFrom(importer, target)) return false;
+  const [from, to] = [platformOf(importer), platformOf(target)];
+  return isCommonFor(importer, target) || from === undefined || to === undefined || from === to;
+}
+
 /** Whether `importer` is the test source set of the code in `target`: `test` of `main`, `jvmTest` of `jvmMain`. */
 function isTestOf(importer: JvmSourceRoot, target: JvmSourceRoot): boolean {
   if (importer.module !== target.module || !isTestSet(importer.sourceSet)) return false;
@@ -70,13 +86,26 @@ export interface JvmPackageFile {
   readonly packageName: string;
 }
 
+/** Whether `importer` can compile against `file`, as far as the names of their source sets tell. */
+export function isJvmFileReadableFrom(importer: JvmPackageFile, file: JvmPackageFile): boolean {
+  return isReadableFrom(
+    jvmSourceRootOf(importer.relPath, importer.packageName),
+    jvmSourceRootOf(file.relPath, file.packageName),
+  );
+}
+
 /**
  * The declaring files `importer` reads: those of its own source root, else those
  * of the code it tests, else those of the one common root (its module's first),
- * else those of the only root there is. Two roots that fit equally well answer
- * nothing.
+ * else those of the only root there is. Between two roots that fit equally well
+ * `mappedPath`, the file whose path spells the import, decides if the importer
+ * can read it; without one they answer nothing.
  */
-export function chooseJvmSourceRoot<F extends JvmPackageFile>(files: readonly F[], importer: JvmPackageFile): F[] {
+export function chooseJvmSourceRoot<F extends JvmPackageFile>(
+  files: readonly F[],
+  importer: JvmPackageFile,
+  mappedPath?: RelPath,
+): F[] {
   const from = jvmSourceRootOf(importer.relPath, importer.packageName);
   const visible = files
     .map((file) => ({ file, root: jvmSourceRootOf(file.relPath, file.packageName) }))
@@ -91,5 +120,8 @@ export function chooseJvmSourceRoot<F extends JvmPackageFile>(files: readonly F[
   ];
   const candidates = tiers.find((tier) => tier.length > 0) ?? [];
   const isOneRoot = new Set(candidates.map(({ root }) => root.path)).size === 1;
-  return isOneRoot ? candidates.map(({ file }) => file) : [];
+  if (isOneRoot) return candidates.map(({ file }) => file);
+  return visible
+    .filter(({ file, root }) => file.relPath === mappedPath && isReadableFrom(from, root))
+    .map(({ file }) => file);
 }

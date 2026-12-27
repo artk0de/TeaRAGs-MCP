@@ -143,6 +143,38 @@ describe("Kotlin import file edges", () => {
     expect(edges).toEqual(["a/src/main/kotlin/app/App.kt -> a/src/main/kotlin/util/Text.kt [com.acme.util.Text]"]);
   });
 
+  it("gives a tie between foreign roots to the file whose path spells the import, for an imported type only", async () => {
+    const source = "c/src/main/kotlin/app/App.kt";
+    const edges = await jvmFileEdgesOf({
+      "a/src/main/kotlin/com/acme/util/Text.kt": "package com.acme.util\n\nclass Text\n",
+      "b/src/main/kotlin/util/Text.kt": "package com.acme.util\n\nclass Text\n",
+      "a/src/main/kotlin/com/acme/util/trim.kt": "package com.acme.util\n\nfun trim() = 1\n",
+      "b/src/main/kotlin/util/trim.kt": "package com.acme.util\n\nfun trim() = 1\n",
+      [source]: app("import com.acme.util.Text\nimport com.acme.util.trim", ""),
+      "c/src/main/kotlin/app/Wildcard.kt": app("import com.acme.util.*", "val r: Text? = null"),
+    });
+    expect(edges).toEqual([`${source} -> a/src/main/kotlin/com/acme/util/Text.kt [com.acme.util.Text]`]);
+  });
+
+  it("leaves a tie open when the file whose path spells the import declares another package", async () => {
+    const edges = await jvmFileEdgesOf({
+      "a/src/main/kotlin/com/acme/util/Text.kt": "package legacy\n\nclass Text\n",
+      "b/src/main/kotlin/util/Text.kt": "package com.acme.util\n\nclass Text\n",
+      "d/src/main/kotlin/util/Text.kt": "package com.acme.util\n\nclass Text\n",
+      "c/src/main/kotlin/app/App.kt": app("import com.acme.util.Text", ""),
+    });
+    expect(edges).toEqual([]);
+  });
+
+  it("takes the file declaring the type over the one that is only named after it", async () => {
+    const edges = await jvmFileEdgesOf({
+      "lib/Query.kt": "package lib\n\nfun Query.run() = 1\n",
+      "b/src/main/kotlin/lib/Types.kt": "package lib\n\nclass Query\n",
+      "c/src/main/kotlin/app/App.kt": app("import lib.Query", ""),
+    });
+    expect(edges).toEqual(["c/src/main/kotlin/app/App.kt -> b/src/main/kotlin/lib/Types.kt [lib.Query]"]);
+  });
+
   it("keeps the type's edge when another module adds a factory function of its name", async () => {
     const edges = await jvmFileEdgesOf({
       "a/src/main/kotlin/lib/Repo.kt": "package lib\n\ninterface Repo\n",
@@ -279,6 +311,39 @@ describe("Kotlin import file edges", () => {
       expect(edges).toEqual([`${APP} -> ${LIB}/types.kt [lib.Repo]`]);
     });
 
+    it("leaves the name to the declaration in another root, for the root of the unparsed file too", async () => {
+      const edges = await jvmFileEdgesOf({
+        "a/src/main/kotlin/lib/Query.kt": broken("Other").replace("class Other", "fun Query.run() = 1\n\nclass Other"),
+        "b/src/main/kotlin/lib/Types.kt": "package lib\n\nclass Query\n",
+        "a/src/main/kotlin/app/App.kt": app("import lib.Query", ""),
+        "c/src/main/kotlin/app/App.kt": app("import lib.Query", ""),
+        "a/src/main/kotlin/app/Wildcard.kt": app("import lib.*", "val r: Query? = null"),
+      });
+      expect(edges).toEqual([
+        "a/src/main/kotlin/app/App.kt -> b/src/main/kotlin/lib/Types.kt [lib.Query]",
+        "a/src/main/kotlin/app/Wildcard.kt -> b/src/main/kotlin/lib/Types.kt [lib.*]",
+        "c/src/main/kotlin/app/App.kt -> b/src/main/kotlin/lib/Types.kt [lib.Query]",
+      ]);
+    });
+
+    it("keeps the name when only another platform declares it", async () => {
+      const edges = await jvmFileEdgesOf({
+        "io/src/jvmMain/kotlin/lib/Repo.kt": broken("Repo"),
+        "io/src/jsMain/kotlin/lib/types.kt": "package lib\n\nclass Repo\n",
+        "io/src/jvmMain/kotlin/app/App.kt": app("import lib.Repo", ""),
+      });
+      expect(edges).toEqual(["io/src/jvmMain/kotlin/app/App.kt -> io/src/jvmMain/kotlin/lib/Repo.kt [lib.Repo]"]);
+    });
+
+    it("steps back within the one foreign platform that has both", async () => {
+      const edges = await jvmFileEdgesOf({
+        "io/src/jvmMain/kotlin/lib/Repo.kt": broken("Something"),
+        "io/src/jvmMain/kotlin/lib/types.kt": "package lib\n\nclass Repo\n",
+        "io/src/androidMain/kotlin/app/App.kt": app("import lib.Repo", ""),
+      });
+      expect(edges).toEqual(["io/src/androidMain/kotlin/app/App.kt -> io/src/jvmMain/kotlin/lib/types.kt [lib.Repo]"]);
+    });
+
     it("counts for a wildcard when the importer uses the file's name, not for a function of its class", async () => {
       const edges = await jvmFileEdgesOf({
         [`${LIB}/Repo.kt`]: broken("Repo"),
@@ -396,6 +461,24 @@ describe("Kotlin import file edges", () => {
         "core/native/src/App.kt -> core/common/src/Clock.kt [lib.Clock]",
         "json/src/app/App.kt -> common/src/lib/Text.kt [lib.Text]",
       ]);
+    });
+
+    it("does not take a package directory that only starts with `main` for a source set", async () => {
+      const edges = await jvmFileEdgesOf({
+        "core/jvm/src/lib/OnlyJvm.kt": "package lib\n\nclass OnlyJvm\n",
+        "core/common/src/mainline/App.kt": app("import lib.OnlyJvm", "", "mainline"),
+      });
+      expect(edges).toEqual([]);
+    });
+
+    it("never settles a tie with the file of a platform the importer is not built for", async () => {
+      const edges = await jvmFileEdgesOf({
+        [set("jvmMain", "lib/Tick.kt")]: "package lib\n\nclass Tick\n",
+        [set("jsMain", "lib/B.kt")]: "package lib\n\nclass Tick\n",
+        [set("nativeMain", "app/App.kt")]: app("import lib.Tick", ""),
+        [set("commonMain", "app/Common.kt")]: app("import lib.Tick", ""),
+      });
+      expect(edges).toEqual([]);
     });
 
     it("gives no edge when only two other platforms declare the name", async () => {

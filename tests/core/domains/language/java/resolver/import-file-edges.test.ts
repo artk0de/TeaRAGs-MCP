@@ -162,6 +162,32 @@ describe("Java import file edges", () => {
     expect(edges).toEqual([`${APP} -> ${LIB}/Free.java [lib.*]`, `${APP} -> src/main/java/x/Base.java [x.Base]`]);
   });
 
+  it("gives a tie with a stray copy to the file whose path spells the import, for a named import only", async () => {
+    const edges = await jvmFileEdgesOf({
+      "api/src/main/java/com/acme/util/Text.java": type("com.acme.util", "public class Text"),
+      "templates/Text.java": type("com.acme.util", "public class Text"),
+      [APP]: app("import com.acme.util.Text;", ""),
+      "src/main/java/app/Wildcard.java": app("import com.acme.util.*;", "Text t;"),
+    });
+    expect(edges).toEqual([`${APP} -> api/src/main/java/com/acme/util/Text.java [com.acme.util.Text]`]);
+  });
+
+  it.each([
+    "common/src/main/java21",
+    "common/src/main/gen",
+    "common/src/main/groovy",
+    "jvm/src/main/java21",
+    "js/src/main/gen",
+    "native/src/jvmMain/gen",
+    "common/src/integrationTest/groovy",
+  ])("reads the Gradle module of %s as a module, not as a platform", async (root) => {
+    const edges = await jvmFileEdgesOf({
+      "api/src/main/java/com/acme/util/Text.java": type("com.acme.util", "public class Text"),
+      [`${root}/app/U.java`]: app("import com.acme.util.Text;", ""),
+    });
+    expect(edges).toEqual([`${root}/app/U.java -> api/src/main/java/com/acme/util/Text.java [com.acme.util.Text]`]);
+  });
+
   it("lets the default package win over the wildcard for a file without a package clause", async () => {
     const edges = await jvmFileEdgesOf({
       [`${LIB}/Repo.java`]: type("lib", "public class Repo"),

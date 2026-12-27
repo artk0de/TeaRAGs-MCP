@@ -1763,12 +1763,15 @@ export class CodegraphRunState {
    *    coordinates still empty.
    *  - **Nothing here counts as an extraction.** `extractedFilesByLanguage` and the
    *    path lists drive run stats and the deferred chunk pass.
-   *  - **Only the families this partition walked hydrate.** Pass-2 resolves only
-   *    the files in `extractedRelPathsByLanguage`, and every name-keyed map hands
-   *    a resolver its own family's partition, so a foreign family's slice moves no
-   *    edge — it only costs a JSON parse and heap at the barrier (a TypeScript-only
-   *    taxdome recompute held 9,184 Ruby slices). The scope is handed to `load` so
-   *    a store read filters in SQL; injected rows are filtered here all the same.
+   *  - **Only the languages the walked files read hydrate** (`languagesReadWith`):
+   *    their own families, and for a JVM language the other one too, because a
+   *    Java or Kotlin import finds its file in the packages both declare and a
+   *    slice left out would lose that file edge. Any other slice moves no edge:
+   *    pass-2 resolves only the files in `extractedRelPathsByLanguage`, and every
+   *    name-keyed map hands a resolver its own family's partition. It would only
+   *    cost a JSON parse and heap at the barrier (a TypeScript-only taxdome
+   *    recompute held 9,184 Ruby slices). The scope is handed to `load` so a store
+   *    read filters in SQL; injected rows are filtered here all the same.
    *
    * A read failure degrades to a batch-scoped registry with a stderr line rather
    * than aborting the run — losing the repair costs recall, losing the run costs
