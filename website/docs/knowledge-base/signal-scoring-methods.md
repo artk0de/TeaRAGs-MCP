@@ -14,6 +14,7 @@ sections:
     - "src/core/domains/trajectory/git/rerank/derived-signals/helpers.ts#blendNormalized"
   "5. Adaptive Bounds — Adjusting to the Data":
     - "Reranker#computeAdaptiveBounds"
+    - "Reranker#extractAllDerived"
   "Appendix: Signal Method Matrix":
     - src/core/domains/trajectory/git/rerank/derived-signals/
     - src/core/domains/trajectory/static/rerank/derived-signals/
@@ -307,16 +308,16 @@ Everything clamps to 1.0. Again, no discrimination — you can't tell "5 years o
 **Adaptive bounds** compute the normalization bound dynamically for each search query, based on the actual values in the result set:
 
 $$
-\text{bound} = \max\!\bigl(\text{p95}_{\text{batch}},\;\text{p95}_{\text{collection}}\bigr)
+\text{bound} = \max\!\bigl(\text{p95}_{\text{batch}},\;\text{p95}_{\text{collection}} \;\text{or}\; \text{defaultBound}\bigr)
 $$
 
 The process:
 
 1. **Collect** raw values from all results in the current search batch
 2. **Compute p95** — the 95th percentile of those values
-3. **Floor** with the collection-level p95 from pre-computed stats
+3. **Floor** with the collection-level p95 from pre-computed stats, or with the hardcoded default bound while the collection has no stats
 
-File and chunk values get separate bounds. The hardcoded default bound applies only when a raw signal has no positive value in the batch.
+File and chunk values get separate bounds. Once collection stats are loaded the default bound is not used at all, and no bound goes below 1.
 
 Age is stored as a timestamp, so its bound works on derived days: the batch p95 of the ages, floored with the age of the collection's 5th-percentile timestamp.
 
@@ -332,13 +333,13 @@ The bound is the **denominator** in normalization: `value / bound`. The choice o
 
 p95 gives the best **discrimination** — almost all values get a unique position in the normalized range. Only true outliers (top 5%) are clamped, and those extreme values shouldn't distort the scale anyway.
 
-### Why Floor with the Collection p95?
+### Why a Floor?
 
 The floor prevents pathological cases:
 
-- **Tiny batch** (3 results): p95 is unreliable — the collection p95 keeps the bound sensible
+- **Tiny batch** (3 results): p95 is unreliable — the floor keeps the bound sensible
 - **Homogeneous batch** (all values similar): p95 would be very small, making normalization hypersensitive to noise
-- **All zeros**: there is no p95 to take, so the default bound applies and prevents division by zero
+- **All zeros**: the batch has no p95, and the floor prevents division by zero
 
 ### Example
 
@@ -367,7 +368,7 @@ Each raw signal value passes through a pipeline of these methods. Here's the com
 Raw payload value (e.g., ageDays = 142, commitCount = 23)
 │
 ├─ 1. Adaptive bounds ─────── Compute per-query bounds, file and chunk apart
-│     bound = max(batchP95, collectionP95)
+│     bound = max(batchP95, collectionP95 or default)
 │
 ├─ 2. Normalization ────────── Scale each side to [0, 1]
 │     normalized = min(1, value / bound)
@@ -424,7 +425,7 @@ Not every signal uses every method. The table below shows which methods apply to
 | pathRisk | binary (0 or 1) | — | — | — | — |
 
 **Legend:**
-- **Adaptive Bound** column shows the `defaultBound`, used when the batch holds no value for the signal; otherwise the bound is computed per query from p95
+- **Adaptive Bound** column shows the `defaultBound`, the floor used while the collection has no stats; with stats, the floor is the collection p95
 - **blendSignal** = full alpha-blending of the normalized chunk + file values
 - **× alpha** = signal value multiplied directly by alpha (chunk-only signals)
 - **1 − alpha** = inverse alpha (penalty for low-quality chunks)
