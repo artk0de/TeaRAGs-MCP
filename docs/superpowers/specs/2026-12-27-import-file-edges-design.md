@@ -10,7 +10,7 @@ of every import form (comments on the epic) found that Rust, JavaScript, Java
 and Kotlin lose many forms, and that Bash and Objective-C produce no edge at
 all. `tea-rags boundaries check` therefore passes code that breaks a rule.
 
-Rust, Bash and Objective-C still use `defaultImportFileEdges`
+Rust, Bash and Objective-C use `defaultImportFileEdges`
 (`resolution-runner.ts`). It invents a call from the last segment of the import
 text and asks the call resolver for a target. That answers a different question:
 a Bash `source x.sh` can land on an unrelated function named `sh`.
@@ -32,14 +32,13 @@ representative file for a package with no used name. That exception stays in Go.
 
 ## Scope
 
-| Language    | Forms that gain an edge                                                                                                               |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Rust        | `use` with `{..}`, nested groups, `self`, `*`, `as`; modules, traits, enums, consts, statics, type aliases, macros by path; `pub use` |
-| JavaScript  | `export * from`, `export {x} from`; `jsconfig.json` `paths` / `baseUrl`; `#imports`; workspace packages of the same repository        |
-| Java        | `import a.b.*`, `import static a.b.X.*`, annotation types                                                                             |
-| Kotlin      | `import a.b.*`; top-level functions, constants, properties and extensions; directories that do not mirror the package                 |
-| Bash        | `source` and `.` with a path that can be read from the text                                                                           |
-| Objective-C | `#import` and `#include` of project headers; `.h` joins the graph only in a project that has `.m` or `.mm` files                      |
+| Language   | Forms that gain an edge                                                                                                               |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Rust       | `use` with `{..}`, nested groups, `self`, `*`, `as`; modules, traits, enums, consts, statics, type aliases, macros by path; `pub use` |
+| JavaScript | `export * from`, `export {x} from`; `jsconfig.json` `paths` / `baseUrl`; `#imports`; workspace packages of the same repository        |
+| Java       | `import a.b.*`, `import static a.b.X.*`, annotation types                                                                             |
+| Kotlin     | `import a.b.*`; top-level functions, constants, properties and extensions; directories that do not mirror the package                 |
+| Bash       | `source` and `.` with a path that can be read from the text                                                                           |
 
 Left out on purpose:
 
@@ -48,6 +47,10 @@ Left out on purpose:
 - Objective-C `@class`. It is a forward declaration.
 - Use without an include: same package, inline qualified names, inline Rust
   paths. The boundaries page says so, and a separate bead tracks it.
+- Objective-C. The approved design let it leave the release if it proved unsafe.
+  It did: a header's language is decided from the extension alone in eight
+  places, and `.h` belongs to C there. It needs a project-level fact that every
+  one of them reads (bead `tea-rags-mcp-d9z2r.4`).
 - PHP. It is contributor-only (owner, 2026-10-04) and has its own bead.
 
 ## Constraints
@@ -58,12 +61,10 @@ Left out on purpose:
 - No file edge that exists today and is right may disappear.
 - Walker versions stay as they are: every language here was already raised after
   v1.54.0, so users recompute once. Only the digest pins move.
-- Objective-C shares `.h` with C and C++. If its measurement shows false edges
-  that cannot be removed, it leaves this release.
 
 ## Measurement
 
-`scripts/codegraph-chain-tally.ts --dump-edges --dump-file-edges` runs on ten
+`scripts/codegraph-chain-tally.ts --dump-edges --dump-file-edges` runs on nine
 open projects before and after. The two method-edge dumps are compared line by
 line. New file edges are checked against the source: all of them when a corpus
 gains up to 100, otherwise a random sample of 100. Every lost edge is examined.

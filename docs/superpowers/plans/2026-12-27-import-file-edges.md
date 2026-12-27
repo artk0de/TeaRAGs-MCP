@@ -3,7 +3,7 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: use
 > superpowers:subagent-driven-development to execute this plan task by task.
 
-**Goal:** every explicit include statement in six languages produces the right
+**Goal:** every explicit include statement in five languages produces the right
 file edge.
 
 **Architecture:** each language answers
@@ -124,19 +124,9 @@ that feeds project configuration; tests beside the existing ones.
       substitution give no edge.
 - [ ] The false edge to a function named like the extension is gone.
 
-## Task 5: Objective-C `#import`
+## Task 5: Objective-C `#import` (left the release)
 
-**Files:** `objc/resolver/`, `objc/walker/`, the codegraph extension map in
-`file-extractor.ts`.
-
-- [ ] `.h` files are walked as Objective-C only when the project has a `.m` or
-      `.mm` file. C and C++ projects are unchanged, proven by a test.
-- [ ] `#import "x.h"`, `"dir/x.h"`, `"../x.h"`, `<Framework/x.h>`, `#include`:
-      relative to the importer first, then the only project header whose path
-      ends with the given path. Several equal candidates give no edge.
-- [ ] System headers give no edge.
-- [ ] A class declared in `.h` and implemented in `.m` keeps its method edges:
-      the header's declarations must not make an existing target ambiguous.
+Stopped after the analysis; see the spec. The bead carries the findings.
 
 ## Task 6: Documentation and acceptance
 
@@ -145,6 +135,6 @@ changed languages, the epic.
 
 - [ ] The page lists which include statements are seen per language and says
       that use without an include is not judged.
-- [ ] The orchestrator runs the ten corpora on the merged branch and records the
-      table, the reviewed samples and every lost edge in the epic.
+- [ ] The orchestrator runs the nine corpora on the merged branch and records
+      the table, the reviewed samples and every lost edge in the epic.
 - [ ] Live validation on real indexes after the owner's permission.
