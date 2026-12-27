@@ -1,13 +1,35 @@
 {
   "name": "tea-rags",
   "displayName": "TeaRAGs",
-  "version": "0.61.4",
+  "version": "0.61.5",
   "description": "Data-driven code generation strategies powered by TeaRAGs git signals",
   "mcpServers": {
     "tea-rags": {
       "command": "tea-rags",
       "args": ["server"],
-      "alwaysLoadTools": true
+      "alwaysLoadTools": true,
+      "includeTools": [
+        "find_symbol",
+        "semantic_search",
+        "hybrid_search",
+        "get_callers",
+        "get_callees",
+        "find_similar",
+        "review_changes"
+      ]
+    },
+    "tea-rags-more": {
+      "command": "tea-rags",
+      "args": ["server"],
+      "excludeTools": [
+        "find_symbol",
+        "semantic_search",
+        "hybrid_search",
+        "get_callers",
+        "get_callees",
+        "find_similar",
+        "review_changes"
+      ]
     }
   }
 }

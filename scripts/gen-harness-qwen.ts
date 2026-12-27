@@ -77,6 +77,17 @@ import {
 /** Package root, relative to the repository root; each `<name>/` folder links as its own extension. */
 export const QWEN_HARNESS_DIR = "harness/qwen";
 
+/** What reading, searching and reviewing code takes: declared up front; the rest of the server stays on demand. */
+const QWEN_DIRECT_TOOLS = [
+  "find_symbol",
+  "semantic_search",
+  "hybrid_search",
+  "get_callers",
+  "get_callees",
+  "find_similar",
+  "review_changes",
+];
+
 /**
  * Hook events Qwen Code supports (qwen-code 0.30.0 bundle: the quoted event
  * keys of the hook runner). `SubagentStart` fires per subagent and its
@@ -483,8 +494,8 @@ Each \`<name>/\` folder is ONE Qwen Code extension (\`qwen-extension.json\` at i
 them independently — there is no directory marketplace under \`harness/qwen/\`.
 
 - \`tea-rags/qwen-extension.json\` — manifest: \`mcpServers\` (the stdio \`tea-rags server\`, auto-connected
-  with the extension; \`alwaysLoadTools\` declares its tools for direct calls — without it Qwen Code
-  names them only and each first use costs a \`tool_search\` round). Hooks load from the conventional \`hooks/hooks.json\`; \`${PLUGIN_ROOT_VAR}\` is
+  with the extension) in two entries: \`tea-rags\` declares the code-search tools for direct calls
+  (\`alwaysLoadTools\`), \`tea-rags-more\` leaves every other tool on demand (\`tool_search\` + \`tool_call\`). Hooks load from the conventional \`hooks/hooks.json\`; \`${PLUGIN_ROOT_VAR}\` is
   substituted in the hook commands.
 - \`tea-rags/skills/\` — every user-invocable tea-rags skill plus each internal skill a shipped skill names;
   Qwen Code lists extension skills by QUALIFIED name (\`skill\` tool, \`skill: "<extension>:<skill>"\`), so
@@ -495,7 +506,7 @@ them independently — there is no directory marketplace under \`harness/qwen/\`
   + the stale-build warning), the read-ledger reset; UserPromptSubmit \`turn-routing.sh --harness qwen\`,
   \`search-drift.sh --harness qwen\` and the ledger; PreToolUse (\`grep_search|run_shell_command\`)
   \`search-drift.sh\` — \`permissionDecision: "deny"\` once after 3 looks at source by text search (an
-  alternation, or a source read chained with a search) with no tea-rags call (one deny per 120 s; reads alone never denied); PreToolUse (\`read_file|run_shell_command\` |
+  alternation, or a source read chained with a search) with no tea-rags call (one deny per 120 s; reads alone never denied); PreToolUse (\`read_file|run_shell_command|grep_search\` |
   \`mcp__*tea-rags*__find_symbol\`) and PostToolUse the ledger; PostToolUse (\`run_shell_command\`)
   \`cleanup-clone.sh\`; PreToolUse (\`agent|task\`) \`subagent-context.sh\` — the subagent search block
   (alias line resolved from the hook stdin's \`cwd\` + \`subagent-block.txt\`) prepended to the dispatch
@@ -697,7 +708,15 @@ export async function renderQwenHarness(root: string): Promise<Map<string, strin
       description: manifest.description,
       mcpServers: {
         // By default Qwen Code hides MCP tools behind tool_search + tool_call, so the model takes its own grep_search.
-        [PLUGIN_NAME]: { command: "tea-rags", args: ["server"], alwaysLoadTools: true },
+        // Declaring all of them costs ~9k tokens more per session start, and `tools.visible` is a user setting an
+        // extension cannot ship: one server, two entries.
+        [PLUGIN_NAME]: {
+          command: "tea-rags",
+          args: ["server"],
+          alwaysLoadTools: true,
+          includeTools: QWEN_DIRECT_TOOLS,
+        },
+        [`${PLUGIN_NAME}-more`]: { command: "tea-rags", args: ["server"], excludeTools: QWEN_DIRECT_TOOLS },
       },
     }),
   );
@@ -759,13 +778,16 @@ export async function renderQwenHarness(root: string): Promise<Map<string, strin
               statusMessage: "TeaRAGs: check search scope",
             },
           ]),
-          hookEntry("^(read_file|run_shell_command)$|^mcp__.*[Tt][Ee][Aa][-_]?[Rr][Aa][Gg][Ss].*__find_symbol$", [
-            {
-              command: LEDGER_COMMAND,
-              timeout: 10,
-              statusMessage: "TeaRAGs: check reused code",
-            },
-          ]),
+          hookEntry(
+            "^(read_file|run_shell_command|grep_search)$|^mcp__.*[Tt][Ee][Aa][-_]?[Rr][Aa][Gg][Ss].*__find_symbol$",
+            [
+              {
+                command: LEDGER_COMMAND,
+                timeout: 10,
+                statusMessage: "TeaRAGs: check reused code",
+              },
+            ],
+          ),
         ],
         PostToolUse: [
           hookEntry(TEA_RAGS_MCP_TOOL_MATCHER, [

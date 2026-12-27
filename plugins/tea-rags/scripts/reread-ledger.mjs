@@ -94,6 +94,8 @@ const MAX_OUTLINE_FILES = 3;
 const MAX_NAMED_IDS = 8;
 // The other ids sliceNote lists: the whole of a normal class, the head of a huge file.
 const MAX_LISTED_IDS = 60;
+// Qwen Code's grep_search prints up to ~21k chars for a sweep; this many lines show where the hits sit.
+const QWEN_SWEEP_LIMIT = 40;
 // find_symbol(contains:) takes 1–5 fixed strings of ≥ 3 chars (its tool schema).
 const MAX_CONTAINS_LITERALS = 5;
 // find_symbol returns a file of at most this many lines as full text (mirrors FULL_TEXT_MAX_LINES in
@@ -1150,8 +1152,37 @@ export function handleHookEvent(
   },
 ) {
   const rawEvent = String(raw?.hook_event_name ?? "").toLowerCase();
-  const lines = ledgerLines(harnessEvent(raw, harness), { stateDir, harness, lineCount, indexedLookup, outlineLookup });
+  const event = harnessEvent(raw, harness);
+  const lines = ledgerLines(event, { stateDir, harness, lineCount, indexedLookup, outlineLookup });
+  const updatedInput = harness === "qwen" ? cappedSweep(event, raw?.tool_input) : null;
+  if (updatedInput) return { hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput } };
   return harnessAnswer(harness, rawEvent, lines);
+}
+
+/**
+ * The input of a Qwen Code grep_search over a source directory that states no limit, with
+ * QWEN_SWEEP_LIMIT set; null leaves the call as asked: a stated limit, one file, a zone path or glob
+ * (tests, config — the text search is the routed tool there).
+ */
+function cappedSweep(event, rawInput) {
+  if (event?.hook_event_name !== "pretooluse" || event.tool_name !== "Grep" || !event.cwd) return null;
+  const input = parsedJson(rawInput);
+  if (!input || typeof input !== "object" || typeof input.pattern !== "string" || input.limit !== undefined) {
+    return null;
+  }
+  const path = resolve(event.cwd, typeof input.path === "string" ? input.path : ".");
+  const zone = standardZonePattern();
+  const scopes = [relative(event.cwd, path), input.glob].filter((scope) => typeof scope === "string" && scope);
+  // A directory is tested with a trailing slash too: the zone pattern matches path segments.
+  if (!zone || fileStamp(path) || scopes.some((scope) => zone.test(scope) || zone.test(`${scope}/`))) return null;
+  return { ...input, limit: QWEN_SWEEP_LIMIT };
+}
+
+/** What a sweep cut at QWEN_SWEEP_LIMIT left out, for the note of its result; "" when nothing was cut. */
+function cutSweepText(input, response) {
+  return input.limit === QWEN_SWEEP_LIMIT && /\[\d+ lines? truncated\]/.test(response?.content ?? "")
+    ? `first ${QWEN_SWEEP_LIMIT} hits shown, every hit → the same search with limit:1000`
+    : "";
 }
 
 /** The ledger's lines for one Claude-shaped event (records and turn moves answer none). */
@@ -1183,7 +1214,8 @@ function ledgerLines(input, { stateDir, harness, lineCount, indexedLookup, outli
     // names the PreToolUse wire only), so the hit note ships to Claude Code and Cursor.
     if (harness === "codex" || !cwd || (tool !== "Grep" && tool !== "Bash")) return [];
     const note = grepHitNote(ledger, tool, toolInput, input.tool_response, cwd, outlineLookup, harness === "qwen");
-    return note ? [note] : [];
+    const cut = harness === "qwen" && tool === "Grep" ? cutSweepText(toolInput, input.tool_response) : "";
+    return [note, cut && `tea-rags: ${cut}`].filter(Boolean);
   }
   if (event !== "pretooluse") return [];
 

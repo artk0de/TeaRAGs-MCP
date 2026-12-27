@@ -146,6 +146,29 @@ describe("renderQwenHarness", () => {
     expect(mcpServers["tea-rags"].alwaysLoadTools).toBe(true);
   });
 
+  it("declares only the code-search tools up front and leaves every other tool on demand (34g46)", () => {
+    const { mcpServers } = JSON.parse(rendered.get("tea-rags/qwen-extension.json") ?? "");
+    const direct = mcpServers["tea-rags"];
+    const onDemand = mcpServers["tea-rags-more"];
+
+    expect(direct.includeTools).toEqual(expect.arrayContaining(["find_symbol", "semantic_search", "review_changes"]));
+    // One server in two halves: what the first withholds the second offers, with nothing in both.
+    expect(onDemand.excludeTools).toEqual(direct.includeTools);
+    expect([onDemand.command, onDemand.args]).toEqual([direct.command, direct.args]);
+    expect(onDemand.alwaysLoadTools).toBeUndefined();
+    const core = readFileSync(join(process.cwd(), "plugins/tea-rags/rules/core.md"), "utf8");
+    for (const tool of direct.includeTools) expect(core).toContain(tool);
+  });
+
+  it("runs the read ledger before grep_search, where it caps an unbounded sweep (34g46)", () => {
+    const { hooks } = JSON.parse(rendered.get("tea-rags/hooks/hooks.json") ?? "");
+    const ledger = hooks.PreToolUse.filter((entry: { hooks: { command: string }[] }) =>
+      entry.hooks.some((hook) => hook.command.includes("reread-ledger.mjs")),
+    );
+
+    expect(ledger.some((entry: { matcher: string }) => new RegExp(entry.matcher).test("grep_search"))).toBe(true);
+  });
+
   it("registers only Qwen Code's events — and NOT SubagentStart (the foreground agent flow drops its additionalContext)", () => {
     const { hooks } = JSON.parse(rendered.get("tea-rags/hooks/hooks.json") ?? "");
 

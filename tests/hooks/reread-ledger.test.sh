@@ -684,6 +684,25 @@ hrun qwen "$(qwen_ev PostToolUse qg3 grep_search '{"pattern":"shared.*[0-9]","pa
 hquiet qwen; note $? "qwen: a regex sweep over many files is grep's own job → silent"
 hrun qwen "$(qwen_ev PostToolUse qg4 grep_search '{"pattern":"spec_line_7"}' "$(json_text "$(qwen_grep 1 "$REPO/spec/svc_spec.rb:7:spec_line_7 = 7")")" "Found 1 matches")"
 hquiet qwen; note $? "qwen: hits in a test file → silent"
+# A grep_search over the sources without a limit prints up to ~21k chars (median of the recorded sweeps):
+# the hook caps it, never denies it. A stated limit, one file, tests / config stay as asked.
+updated() { printf '%s' "$OUT" | jq -c '.hookSpecificOutput.updatedInput // empty' 2>/dev/null; }
+hrun qwen "$(qwen_ev PreToolUse qc1 grep_search '{"pattern":"line","path":"'"$REPO"'","glob":"*.rb"}')"
+[ "$(updated | jq -c '[.pattern,.path,.glob,.limit]')" = "[\"line\",\"$REPO\",\"*.rb\",40]" ]; note $? "qwen: a grep_search over a directory without a limit → limit 40, the other arguments kept"
+! printf '%s' "$OUT" | grep -qF permissionDecision; note $? "qwen: … rewritten, never decided"
+hrun qwen "$(qwen_ev PreToolUse qc1 grep_search '{"pattern":"line"}')"
+[ "$(updated | jq .limit)" = 40 ]; note $? "qwen: … also when it names no path"
+for i in '{"pattern":"line","limit":500}' '{"pattern":"line","path":"'"$SVC"'"}' '{"pattern":"line","path":"'"$REPO"'/spec"}' '{"pattern":"line","glob":"config/**/*.yml"}'; do
+  hrun qwen "$(qwen_ev PreToolUse qc1 grep_search "$i")"
+  hquiet qwen; note $? "qwen: left as asked: ${i//$REPO/.}"
+done
+pre qc2 Grep '{"pattern":"line","path":"'"$REPO"'","output_mode":"content"}'
+silent; note $? "claude: a Grep is never rewritten"
+QCUT="$(qwen_grep 90 "$QG4")
+---
+[50 lines truncated] ..."
+hrun qwen "$(qwen_ev PostToolUse qc3 grep_search '{"pattern":"shared.*[0-9]","path":"'"$REPO"'","limit":40}' "$(json_text "$QCUT")" "Found 90 matches (truncated)")"
+post_context 'first 40 hits' 'limit:'; note $? "qwen: a cut result says so and names the parameter that lifts the cap"
 export FAKE_OUT='{"indexed":false}'
 unset FAKE_OUTLINE
 

@@ -73,7 +73,7 @@
         ]
       },
       {
-        "matcher": "^(read_file|run_shell_command)$|^mcp__.*[Tt][Ee][Aa][-_]?[Rr][Aa][Gg][Ss].*__find_symbol$",
+        "matcher": "^(read_file|run_shell_command|grep_search)$|^mcp__.*[Tt][Ee][Aa][-_]?[Rr][Aa][Gg][Ss].*__find_symbol$",
         "hooks": [
           {
             "type": "command",
