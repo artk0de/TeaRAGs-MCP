@@ -86,6 +86,11 @@ export function ancestorDirs(relPath: string): string[] {
   return [...dirs, ""];
 }
 
+/** A manifest without a name or dependencies, such as `{"type":"module"}`: it sets options of a directory, not a package. */
+function isScopeMarker({ fields }: PackageManifest): boolean {
+  return fields.name === undefined && !DEPENDENCY_FIELDS.some((field) => fields[field] !== undefined);
+}
+
 /** `exports` as a subpath table: a bare target or a condition object stands for `"."`. */
 function exportsTable(exportsField: unknown): Record<string, unknown> {
   const isTable = isRecord(exportsField) && Object.keys(exportsField).some((key) => key.startsWith("."));
@@ -244,7 +249,10 @@ export class EcmascriptPackageMap {
 
   /** Whether the package around `fromFile` is the workspace root or one of its members. */
   private isInWorkspace(fromFile: string, rootDir: string): boolean {
-    const packageDir = ancestorDirs(fromFile).find((dir) => dir === rootDir || this.manifestsByDir.has(dir));
+    const packageDir = ancestorDirs(fromFile).find((dir) => {
+      const manifest = this.manifestsByDir.get(dir);
+      return dir === rootDir || (manifest !== undefined && !isScopeMarker(manifest));
+    });
     return packageDir === rootDir || (packageDir !== undefined && this.isMemberDir(packageDir, rootDir));
   }
 

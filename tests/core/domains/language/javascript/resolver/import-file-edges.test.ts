@@ -423,6 +423,17 @@ describe("workspace packages", () => {
     expect(targetsOf(withRange(range, version), importer, "@acme/b")).toEqual([]);
   });
 
+  it("looks past a package.json that only marks the module type", () => {
+    const marked = { ...member({}, ["index.js"]), "packages/a/esm/package.json": { type: "module" } };
+    expect(targetsOf(marked, "packages/a/esm/main.js", "@acme/b")).toEqual(["packages/b/index.js"]);
+    // Dependencies of its own make it a package with its own install, named or not.
+    const installed = {
+      ...member({}, ["index.js"]),
+      "packages/a/esm/package.json": { type: "module", devDependencies: { left: "1.0.0" } },
+    };
+    expect(targetsOf(installed, "packages/a/esm/main.js", "@acme/b")).toEqual([]);
+  });
+
   it("gives no edge from a package that is not in the workspace", () => {
     const project = { ...member({}, ["index.js"]), "fixtures/app/package.json": { name: "app" } };
     expect(targetsOf(project, "fixtures/app/src/main.js", "@acme/b")).toEqual([]);
