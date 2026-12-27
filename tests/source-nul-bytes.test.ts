@@ -50,7 +50,12 @@ const NUL = 0x00;
  * the link to an untracked file (`bin/tea-rags` → the build output).
  */
 function trackedTextFiles(): string[] {
-  const listing = execFileSync("git", ["ls-files", "-z"], { cwd: ROOT, encoding: "utf8" });
+  const listing = execFileSync("git", ["ls-files", "-z"], {
+    cwd: ROOT,
+    encoding: "utf8",
+    // The path list alone passes the default of 1 MiB (13,727 files on 2026-12-28).
+    maxBuffer: 64 * 1024 * 1024,
+  });
   return listing
     .split(String.fromCharCode(NUL))
     .filter((path) => path !== "" && isNulGuardedPath(path))
