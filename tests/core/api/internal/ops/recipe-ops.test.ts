@@ -484,15 +484,15 @@ describe("RecipeOps#findRecipe", () => {
           {
             relativePath: "r/src.md",
             collection: "recipes",
-            what: "rule of r/src.md",
             whenOnReview: CONDITION,
+            fileCount: 1,
             files: ["src/a.ts"],
           },
           {
             relativePath: "r/all.md",
             collection: "recipes",
-            what: "rule of r/all.md",
             whenOnReview: CONDITION,
+            fileCount: 2,
             files: ["src/a.ts", "docs/b.md"],
             mode: "create",
           },
@@ -503,6 +503,17 @@ describe("RecipeOps#findRecipe", () => {
       points.code_p__recipes = Array.from({ length: 60 }, (_, i) => reviewed(`r/${i}.md`));
       expect((await review()).recipes).toHaveLength(60);
       expect((await review({ limit: 2 })).recipes).toHaveLength(2);
+    });
+
+    it("counts the files of a wide recipe instead of naming them", async () => {
+      points.code_p__recipes = [reviewed("r/all.md")];
+      const [rule] = (await review({ relativePath: ["src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts"] })).recipes;
+      expect(rule).toEqual({
+        relativePath: "r/all.md",
+        collection: "recipes",
+        whenOnReview: CONDITION,
+        fileCount: 4,
+      });
     });
 
     it("judges no file by the tree: one it lacks and one it holds get the same rules", async () => {

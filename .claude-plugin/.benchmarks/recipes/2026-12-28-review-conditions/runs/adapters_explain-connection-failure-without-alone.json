@@ -1,0 +1,12 @@
+{
+  "slug": "adapters/explain-connection-failure",
+  "arm": "without",
+  "key": {
+    "D1": "R1"
+  },
+  "rules": 0,
+  "listedByTool": null,
+  "cost": 0.0186449,
+  "answer": "D1 → \n- `if (/refused|failed/.test(text)) this.markDown();`: matching on message text is fragile. Node's `fetch` usually reports network errors as `fetch failed`, with `ECONNREFUSED` and similar details in `error.cause`. So `refused` may never match, while `failed` matches DNS, TLS, reset and other failures alike. A timeout or abort message matches neither, so a hung endpoint isn't marked down. Check `error.cause.code` or the error type instead.\n- `this.markDown();`: this gives a health probe a side effect on provider state, so one transient failed probe can affect real requests. The shown code also has no matching recovery on `response.ok`; it may exist in the omitted code.\n- `return { ok: false, reason: text };`: the generic `fetch failed` drops the underlying cause, so the reason says little. Include `error.cause` or its code.",
+  "prompt": "Review each diff. Edit no file. Do not open `recipes/`, do not call find_recipe. Lines `...` stand for unchanged code left out. Per diff: `<case> → <problems with line | none>`.\n\n## D1\n```diff\nsrc/core/adapters/embeddings/jina.ts\n   async checkHealth(): Promise<HealthResult> {\n     try {\n       const response = await fetchWithTimeout(this.baseUrl, { method: \"GET\" }, HEALTH_PROBE_TIMEOUT_MS);\n       return { ok: response.ok };\n     } catch (error) {\n-      return { ok: false };\n+      const text = error instanceof Error ? error.message : String(error);\n+      if (/refused|failed/.test(text)) this.markDown();\n+      return { ok: false, reason: text };\n     }\n   }\n```\n"
+}

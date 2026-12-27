@@ -1,0 +1,12 @@
+{
+  "slug": "processes/check-process-is-alive",
+  "arm": "without",
+  "key": {
+    "D1": "R1"
+  },
+  "rules": 0,
+  "listedByTool": null,
+  "cost": 0.0157029,
+  "answer": "D1 → `catch { return false; }`: `process.kill(pid, 0)` throws `EPERM` when the process exists but you may not signal it, such as one owned by another user. A live owner is then reported as dead, so its lock could be treated as stale and taken over while it still runs. Return `false` only for `ESRCH`, for example `return (error as NodeJS.ErrnoException).code !== \"ESRCH\";`.",
+  "prompt": "Review each diff. Edit no file. Do not open `recipes/`, do not call find_recipe. Lines `...` stand for unchanged code left out. Per diff: `<case> → <problems with line | none>`.\n\n## D1\n```diff\nsrc/core/adapters/duckdb/daemon-lock.ts\n+  private ownerRuns(ownerPid: number): boolean {\n+    try {\n+      process.kill(ownerPid, 0);\n+      return true;\n+    } catch {\n+      return false;\n+    }\n+  }\n```\n"
+}

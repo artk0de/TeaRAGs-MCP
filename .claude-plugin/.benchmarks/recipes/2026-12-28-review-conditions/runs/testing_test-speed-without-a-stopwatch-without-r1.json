@@ -1,0 +1,14 @@
+{
+  "slug": "testing/test-speed-without-a-stopwatch",
+  "arm": "without",
+  "key": {
+    "D1": "R3",
+    "D2": "R2",
+    "D3": "R1"
+  },
+  "rules": 0,
+  "listedByTool": null,
+  "cost": 0.0209229,
+  "answer": "`rejects an empty collection name` → none\n\n`deletes 10 000 paths in batches` (D2) → `expect(deleteRequests).toHaveLength(...)` checks only the number of requests. It would still pass if paths were dropped, duplicated or unevenly split, such as the first batch being sent every time. Assert that the paths across all requests equal `paths(10_000)` and that no batch exceeds `DELETE_BATCH_SIZE`.\n\n`deletes 10 000 paths in batches` (D3) →\n- `expect(took < 2_000).toBe(true)`: a wall-clock limit depends on machine load and can be flaky in CI. A failure also reports only `false`, not the time taken.\n- `it(\"deletes 10 000 paths in batches\", ...)`: the name promises batching, but nothing checks requests, batches or deleted paths. Assert those, and move any timing check to a benchmark.",
+  "prompt": "Review each diff. Edit no file. Do not open `recipes/`, do not call find_recipe. Lines `...` stand for unchanged code left out. Per diff: `<case> → <problems with line | none>`.\n\n## D1\n```diff\ntests/core/adapters/qdrant/client-delete.test.ts\n+  it(\"rejects an empty collection name\", async () => {\n+    await expect(client.deleteByPaths(\"\", [\"a.ts\"])).rejects.toBeInstanceOf(InputValidationError);\n+  });\n```\n\n## D2\n```diff\ntests/core/adapters/qdrant/client-delete.test.ts\n+  it(\"deletes 10 000 paths in batches\", async () => {\n+    await client.deleteByPaths(\"code_x\", paths(10_000));\n+    expect(deleteRequests).toHaveLength(Math.ceil(10_000 / DELETE_BATCH_SIZE));\n+  });\n```\n\n## D3\n```diff\ntests/core/adapters/qdrant/client-delete.test.ts\n+  it(\"deletes 10 000 paths in batches\", async () => {\n+    const start = performance.now();\n+    await client.deleteByPaths(\"code_x\", paths(10_000));\n+    const took = performance.now() - start;\n+    expect(took < 2_000).toBe(true);\n+  });\n```\n"
+}

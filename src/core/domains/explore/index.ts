@@ -36,6 +36,7 @@ export {
   recipeTriggerMatcher,
   scoreRecipes,
   selectRecipesForReview,
+  summarizeGovernedFiles,
   zoneRecipes,
 } from "./recipes/index.js";
 export type { RecipeCandidate, RecipesForReview, RecipeZone, ReviewedFile, ZonedRecipe } from "./recipes/index.js";

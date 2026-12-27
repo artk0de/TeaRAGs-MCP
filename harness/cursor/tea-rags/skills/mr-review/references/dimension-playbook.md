@@ -71,8 +71,9 @@ safe.
 ## D2 shotgun-twins
 
 ```text
-find_similar positiveIds=[<all changed chunk UUIDs, one batch>]
+find_similar positiveIds=[<symbolId of every changed function/method, one batch>]
              limit=10 testFile=exclude
+error "No chunk carries these symbolIds: …" → drop the named ids, repeat once
 co-change evidence = twin file shares git.taskIds with a touched file
 severity: similar + shared taskId + untouched in diff → major "usually changes
           together" (cite taskId + twin path); similarity alone → observation

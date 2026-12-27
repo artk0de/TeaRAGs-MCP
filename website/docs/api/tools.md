@@ -77,14 +77,15 @@ blocks.
 
 | Parameter             | Type               | Required | Default      | Description                                                         |
 | --------------------- | ------------------ | -------- | ------------ | ------------------------------------------------------------------- |
-| `positiveIds`         | `string[]`         | no\*     | `[]`         | Chunk IDs from previous search results to find similar code         |
+| `positiveIds`         | `string[]`         | no\*     | `[]`         | `symbolId`s (or point IDs) from previous results |
 | `positiveCode`        | `string[]`         | no\*     | `[]`         | Raw code blocks to find similar code (embedded on-the-fly)          |
-| `negativeIds`         | `string[]`         | no       | `[]`         | Chunk IDs to push results away from                                 |
+| `negativeIds`         | `string[]`         | no       | `[]`         | `symbolId`s (or point IDs) to push results away from |
 | `negativeCode`        | `string[]`         | no       | `[]`         | Raw code blocks to push results away from                           |
 | `strategy`            | `string`           | no       | `best_score` | Recommend strategy: `best_score`, `average_vector`, `sum_scores`    |
 | `filter`              | `object`           | no       | —            | Qdrant native filter (must/should/must_not)                         |
 | `pathPattern`         | `string`           | no       | —            | Glob pattern to filter results by file path                         |
 | `fileExtensions`      | `string[]`         | no       | —            | Filter by file extensions (e.g. `[".ts", ".js"]`)                   |
+| `testFile` | `string` | no | — | `only`, `exclude` or `include` test code |
 | `rerank`              | `string \| object` | no       | `relevance`  | Rerank preset or custom weights                                     |
 | `limit`               | `number`           | no       | `10`         | Max results to return                                               |
 | `offset`              | `number`           | no       | `0`          | Offset for pagination                                               |
@@ -109,7 +110,7 @@ blocks.
 ```json
 {
   "collection": "code_abc123",
-  "positiveIds": ["chunk-uuid-from-search-result"],
+  "positiveIds": ["Reranker#rerank"],
   "limit": 10
 }
 ```

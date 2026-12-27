@@ -1,0 +1,14 @@
+{
+  "slug": "explore/add-field-to-outline",
+  "arm": "without",
+  "key": {
+    "D1": "R3",
+    "D2": "R1",
+    "D3": "R2"
+  },
+  "rules": 0,
+  "listedByTool": null,
+  "cost": 0.0202509,
+  "answer": "D1 → none\n\nD2 → `code.ts`, `groupFile`: `ownership: fileOwnership(first),` is missing after `codegraph: fileCodegraph(first),`. Only `group` gets the field, so file-grouped results lack `ownership`.\n\nD3 → none",
+  "prompt": "Review each diff. Edit no file. Do not open `recipes/`, do not call find_recipe. Lines `...` stand for unchanged code left out. Per diff: `<case> → <problems with line | none>`.\n\n## D1\n```diff\nsrc/core/domains/explore/strategies/similar.ts\n-    const limit = ctx.limit * 2;\n+    const limit = Math.max(ctx.limit * 2, MIN_CANDIDATES);\n```\n\n## D2\n```diff\nsrc/core/domains/explore/chunk-grouping/code.ts\n   static group(chunks: ScrollChunk[]): ExploreResult {\n     ...\n         git: fileGit(classChunk),\n         codegraph: fileCodegraph(classChunk),\n+        ownership: fileOwnership(classChunk),\n         chunkCount: allChunks.length,\n     ...\n   static groupFile(chunks: ScrollChunk[]): ExploreResult {\n     ...\n         git: fileGit(first),\n         codegraph: fileCodegraph(first),\n         chunkCount: chunks.length,\n```\n\n## D3\n```diff\nsrc/core/domains/explore/chunk-grouping/code.ts\n   static group(chunks: ScrollChunk[]): ExploreResult {\n     ...\n         codegraph: fileCodegraph(classChunk),\n+        ownership: fileOwnership(classChunk),\n   static groupMembers(chunks: ScrollChunk[]): ExploreResult {\n     ...\n         codegraph: fileCodegraph(first),\n+        ownership: fileOwnership(first),\n   static groupFile(chunks: ScrollChunk[]): ExploreResult {\n     ...\n         codegraph: fileCodegraph(first),\n+        ownership: fileOwnership(first),\n\nsrc/core/domains/explore/chunk-grouping/doc.ts\n   static group(chunks: ScrollChunk[]): ExploreResult {\n     ...\n         git: fileGit(first),\n+        ownership: fileOwnership(first),\n\ntests/core/domains/explore/chunk-grouping/code.test.ts and doc.test.ts\n+    expect(result.payload.ownership).toEqual(OWNERSHIP);\n```\n"
+}

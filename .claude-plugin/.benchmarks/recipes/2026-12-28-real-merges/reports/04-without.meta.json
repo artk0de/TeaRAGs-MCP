@@ -1,0 +1,14 @@
+{
+ "case": "04",
+ "arm": "without",
+ "exit": 0,
+ "seconds": 133,
+ "turns": 30,
+ "cost": 1.0780500000000002,
+ "calls": 28,
+ "recipes_read": [
+  "recipes/ingest/pipeline/skip-a-file.md",
+  "recipes/trajectory/codegraph/add-run-wide-map.md",
+  "recipes/trajectory/codegraph/refresh-unchanged-callers.md"
+ ]
+}

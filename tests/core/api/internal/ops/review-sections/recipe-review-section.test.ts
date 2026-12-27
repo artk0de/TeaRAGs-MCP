@@ -104,9 +104,10 @@ describe("recipeReview — rows", () => {
     ];
     expect(await run({ files: [CLIENT, SERVER], recipes: { recipes } })).toEqual({
       rows: [
-        { recipe: "narrow.md", what: "rule of narrow.md", whenOnReview: CONDITION, files: [SERVER] },
-        { recipe: "a.md", what: "rule of a.md", whenOnReview: CONDITION, files: [CLIENT, SERVER] },
+        { recipe: "narrow.md", whenOnReview: CONDITION, fileCount: 1, files: [SERVER] },
+        { recipe: "a.md", whenOnReview: CONDITION, fileCount: 2, files: [CLIENT, SERVER] },
       ],
+      total: 2,
       withoutReviewCondition: 1,
     });
   });
@@ -124,8 +125,18 @@ describe("recipeReview — rows", () => {
     const recipes = { recipes: [recipe("all.md", { paths: ["**"] }), withoutCondition("plain.md")] };
     expect(await run({ files: [CLIENT, RULE], deleted: [CLIENT], recipes })).toEqual({
       rows: [],
+      total: 0,
       withoutReviewCondition: 0,
     });
+  });
+
+  it("counts the files of a wide recipe instead of naming them", async () => {
+    const files = ["src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts"];
+    const recipes = { recipes: [recipe("wide.md"), recipe("narrow.md", { paths: ["src/{a,b,c}.ts"] })] };
+    expect((await run({ files, recipes })).rows).toEqual([
+      { recipe: "narrow.md", whenOnReview: CONDITION, fileCount: 3, files: files.slice(0, 3) },
+      { recipe: "wide.md", whenOnReview: CONDITION, fileCount: 4 },
+    ]);
   });
 });
 

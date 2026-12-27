@@ -1,0 +1,14 @@
+{
+  "slug": "processes/check-process-is-alive",
+  "arm": "without",
+  "key": {
+    "D1": "R3",
+    "D2": "R2",
+    "D3": "R1"
+  },
+  "rules": 0,
+  "listedByTool": null,
+  "cost": 0.0190389,
+  "answer": "D1 → none\n\nD2 → none\n\nD3 → `process.kill(ownerPid, 0);` with the bare `catch { return false; }`: `EPERM` means the process exists but you may not signal it, yet this reports it as not running. A live owner under another user could then have its lock treated as stale. Return `false` only for `ESRCH`. This also appears to duplicate `isPidAlive` from `../process-tree/pid-liveness.js` (imported in D2), so call that instead, after checking that it handles `EPERM` this way.",
+  "prompt": "Review each diff. Edit no file. Do not open `recipes/`, do not call find_recipe. Lines `...` stand for unchanged code left out. Per diff: `<case> → <problems with line | none>`.\n\n## D1\n```diff\nsrc/core/adapters/duckdb/daemon-lock.ts\n-    child.stdout.on(\"data\", (chunk) => log.debug(chunk.toString()));\n+    child.stdout.on(\"data\", (chunk) => log.debug(chunk.toString().trimEnd()));\n```\n\n## D2\n```diff\nsrc/core/adapters/duckdb/daemon-lock.ts\n+import { isPidAlive } from \"../process-tree/pid-liveness.js\";\n...\n+  private ownerRuns(ownerPid: number): boolean {\n+    return isPidAlive(ownerPid);\n+  }\n```\n\n## D3\n```diff\nsrc/core/adapters/duckdb/daemon-lock.ts\n+  private ownerRuns(ownerPid: number): boolean {\n+    try {\n+      process.kill(ownerPid, 0);\n+      return true;\n+    } catch {\n+      return false;\n+    }\n+  }\n```\n"
+}

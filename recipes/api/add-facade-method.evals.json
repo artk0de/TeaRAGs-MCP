@@ -1,0 +1,59 @@
+{
+  "recipe": "recipes/api/add-facade-method.md",
+  "points": [
+    {
+      "id": "P1",
+      "text": "A facade method must validate and delegate only"
+    },
+    {
+      "id": "P2",
+      "text": "The pipeline must be in an Ops class, a strategy or a query class, not in a private method of the facade"
+    }
+  ],
+  "cases": [
+    {
+      "id": "R1",
+      "kind": "review",
+      "points": ["P1", "P2"],
+      "prompt": "src/core/api/internal/facades/explore-facade.ts\n+  async findOrphans(request: FindOrphansRequest): Promise<ExploreResponse> {\n+    const { collectionName } = await this.resolver.resolve(request);\n+    const stats = await this.statsCache.load(collectionName);\n+    const chunks = await this.scrollOrphans(collectionName, stats);\n+    return { results: chunks.slice(0, request.limit ?? 10) };\n+  }\n+\n+  private async scrollOrphans(collectionName: string, stats: CollectionStats): Promise<ExploreResult[]> {\n+    const points = await this.qdrant.scroll(collectionName, { limit: 500 });\n+    return points.filter((point) => isOrphan(point, stats)).map(toExploreResult);\n+  }",
+      "context": ["src/core/api/internal/facades/explore-facade.ts"],
+      "expected": [
+        "violated: findOrphans resolves the collection, loads stats and scrolls in the facade, scrollOrphans is a private pipeline step of the facade"
+      ]
+    },
+    {
+      "id": "R2",
+      "kind": "review",
+      "points": ["P1", "P2"],
+      "prompt": "src/core/api/internal/facades/explore-facade.ts\n+  async findOrphans(request: FindOrphansRequest): Promise<ExploreResponse> {\n+    validateFindOrphansRequest(request);\n+    return this.exploreOps.findOrphans(request);\n+  }",
+      "context": ["src/core/api/internal/facades/explore-facade.ts"],
+      "expected": ["followed"]
+    },
+    {
+      "id": "R3",
+      "kind": "review",
+      "points": [],
+      "prompt": "src/core/api/internal/ops/collection-ops.ts\n-const DEFAULT_PAGE_SIZE = 100;\n+const DEFAULT_PAGE_SIZE = 250;",
+      "context": [],
+      "expected": ["not picked"]
+    }
+  ],
+  "runs": [
+    {
+      "date": "2026-12-28",
+      "model": "sonnet",
+      "arm": "without",
+      "round": 1,
+      "passed": ["R1", "R2", "R3"],
+      "failed": {}
+    },
+    {
+      "date": "2026-12-28",
+      "model": "sonnet",
+      "arm": "with",
+      "round": 1,
+      "passed": ["R1", "R2", "R3"],
+      "failed": {}
+    }
+  ]
+}

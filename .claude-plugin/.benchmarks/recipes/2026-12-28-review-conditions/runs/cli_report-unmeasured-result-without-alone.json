@@ -1,0 +1,12 @@
+{
+  "slug": "cli/report-unmeasured-result",
+  "arm": "without",
+  "key": {
+    "D1": "R1"
+  },
+  "rules": 0,
+  "listedByTool": null,
+  "cost": 0.0159069,
+  "answer": "D1 → `report.failures = await probeCollections(client);` inside the bare `catch {}`: if the probe throws, `failures` stays `[]`, so the report (including `--json`) looks the same as a successful check with no failures. An offline Qdrant therefore reads as healthy. Record the skipped or failed check in the report instead.\nD1 → `} catch {`: it catches every error from `probeCollections`, not only an offline Qdrant, so auth failures, timeouts, bad responses and programming bugs are silently discarded. Handle only the connection error and surface or rethrow the rest.",
+  "prompt": "Review each diff. Edit no file. Do not open `recipes/`, do not call find_recipe. Lines `...` stand for unchanged code left out. Per diff: `<case> → <problems with line | none>`.\n\n## D1\n```diff\nsrc/cli/commands/doctor.ts\n+  const report: DoctorReport = { version, failures: [] };\n+  try {\n+    report.failures = await probeCollections(client);\n+  } catch {\n+    // Qdrant is offline: go on without the collection check\n+  }\n+  if (args.json) process.stdout.write(JSON.stringify(report));\n```\n"
+}

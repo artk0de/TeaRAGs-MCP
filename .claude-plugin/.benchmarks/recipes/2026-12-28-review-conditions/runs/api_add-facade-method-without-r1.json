@@ -1,0 +1,14 @@
+{
+  "slug": "api/add-facade-method",
+  "arm": "without",
+  "key": {
+    "D1": "R1",
+    "D2": "R2",
+    "D3": "R3"
+  },
+  "rules": 0,
+  "listedByTool": null,
+  "cost": 0.019302899999999998,
+  "answer": "D1 → `const points = await this.qdrant.scroll(collectionName, { limit: 500 });`: only one batch of 500 points is read and filtered, so orphans beyond it are silently missed. Paginate until the scroll is exhausted or enough matches are collected.  \n`private async scrollOrphans(...)` and `findOrphans`: the facade does the Qdrant access, filtering, mapping and truncation itself. That logic belongs in the ops layer, with the facade only delegating.\n\nD2 → none\n\nD3 → none",
+  "prompt": "Review each diff. Edit no file. Do not open `recipes/`, do not call find_recipe. Lines `...` stand for unchanged code left out. Per diff: `<case> → <problems with line | none>`.\n\n## D1\n```diff\nsrc/core/api/internal/facades/explore-facade.ts\n+  async findOrphans(request: FindOrphansRequest): Promise<ExploreResponse> {\n+    const { collectionName } = await this.resolver.resolve(request);\n+    const stats = await this.statsCache.load(collectionName);\n+    const chunks = await this.scrollOrphans(collectionName, stats);\n+    return { results: chunks.slice(0, request.limit ?? 10) };\n+  }\n+\n+  private async scrollOrphans(collectionName: string, stats: CollectionStats): Promise<ExploreResult[]> {\n+    const points = await this.qdrant.scroll(collectionName, { limit: 500 });\n+    return points.filter((point) => isOrphan(point, stats)).map(toExploreResult);\n+  }\n```\n\n## D2\n```diff\nsrc/core/api/internal/facades/explore-facade.ts\n+  async findOrphans(request: FindOrphansRequest): Promise<ExploreResponse> {\n+    validateFindOrphansRequest(request);\n+    return this.exploreOps.findOrphans(request);\n+  }\n```\n\n## D3\n```diff\nsrc/core/api/internal/ops/collection-ops.ts\n-const DEFAULT_PAGE_SIZE = 100;\n+const DEFAULT_PAGE_SIZE = 250;\n```\n"
+}

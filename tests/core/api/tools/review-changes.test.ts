@@ -228,6 +228,25 @@ describe("review_changes recipeTriggers", () => {
     expect(policy?.rows).toContain("review.sections.recipeTriggers.rows");
   });
 
+  it("a cut recipeReview keeps the total, so the missing recipes are counted", () => {
+    const policy = (registered()!.config as { responseRows?: ResponseRowsPolicy }).responseRows;
+    const rows = Array.from({ length: 400 }, (_, i) => ({
+      recipe: `r/${i}.md`,
+      whenOnReview: ["x".repeat(200)],
+      fileCount: 9,
+    }));
+    const answer = { review: { sections: { recipeReview: { built: true, rows, total: 400 } } } };
+    const result = enforceResponseBudget(
+      { content: [{ type: "text", text: JSON.stringify(answer) }] },
+      "review_changes",
+      {},
+      policy!,
+    );
+    const { recipeReview } = JSON.parse(result.content[0].text ?? "").review.sections;
+    expect(recipeReview.rows.length).toBeLessThan(400);
+    expect(recipeReview.total).toBe(400);
+  });
+
   it("the same holds for recipeReview", () => {
     const config = registered()!.config as { responseRows?: ResponseRowsPolicy; inputSchema: unknown };
     const { sections } = (config.inputSchema as { shape: Record<string, { description?: string }> }).shape;

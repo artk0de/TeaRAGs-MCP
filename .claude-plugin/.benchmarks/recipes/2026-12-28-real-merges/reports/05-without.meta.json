@@ -1,0 +1,12 @@
+{
+ "case": "05",
+ "arm": "without",
+ "exit": 0,
+ "seconds": 161,
+ "turns": 27,
+ "cost": 1.1468224,
+ "calls": 25,
+ "recipes_read": [
+  "recipes/api/add-facade-method.md"
+ ]
+}

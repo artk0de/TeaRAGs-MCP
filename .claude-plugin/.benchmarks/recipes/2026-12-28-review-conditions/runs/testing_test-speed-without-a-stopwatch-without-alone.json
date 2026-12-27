@@ -1,0 +1,12 @@
+{
+  "slug": "testing/test-speed-without-a-stopwatch",
+  "arm": "without",
+  "key": {
+    "D1": "R1"
+  },
+  "rules": 0,
+  "listedByTool": null,
+  "cost": 0.0176989,
+  "answer": "`it(\"deletes 10 000 paths in batches\")` →\n- `expect(took < 2_000).toBe(true)`: a fixed wall-clock limit depends on machine speed, CI load and, if the client isn't mocked, Qdrant latency, so it can fail without a code change or let a regression pass.\n- `it(\"deletes 10 000 paths in batches\", ...)`: nothing checks batching or deletion. One oversized request, or a no-op that resolves quickly, would pass. Assert the number of delete calls, the size of each batch, and that together they cover all 10 000 paths.\n- `expect(took < 2_000).toBe(true)`: on failure it reports only `false` versus `true`, not the elapsed time. If a timing check stays, use `expect(took).toBeLessThan(2_000)`, preferably in a separate benchmark.",
+  "prompt": "Review each diff. Edit no file. Do not open `recipes/`, do not call find_recipe. Lines `...` stand for unchanged code left out. Per diff: `<case> → <problems with line | none>`.\n\n## D1\n```diff\ntests/core/adapters/qdrant/client-delete.test.ts\n+  it(\"deletes 10 000 paths in batches\", async () => {\n+    const start = performance.now();\n+    await client.deleteByPaths(\"code_x\", paths(10_000));\n+    const took = performance.now() - start;\n+    expect(took < 2_000).toBe(true);\n+  });\n```\n"
+}

@@ -299,7 +299,8 @@ describe("ReviewChangesOps — recipeTriggers (bd tea-rags-mcp-hyp8y.1.10)", () 
       });
       expect(reviewOf(result)).toEqual({
         built: true,
-        rows: [{ recipe: RECIPE, what: "Retry remote calls", whenOnReview: CONDITION, files: [GUIDE, CODE] }],
+        rows: [{ recipe: RECIPE, whenOnReview: CONDITION, fileCount: 2, files: [GUIDE, CODE] }],
+        total: 1,
         withoutReviewCondition: 1,
       });
       expect(triggersOf(result).built).toBe(true);
@@ -328,7 +329,7 @@ describe("ReviewChangesOps — recipeTriggers (bd tea-rags-mcp-hyp8y.1.10)", () 
       rmSync(join(repo, MOVED));
       for (const files of [undefined, [MOVED]]) {
         const { result } = await reviewWith([reviewed(RECIPE, {}), STYLE], { children: ["recipes"] }, files);
-        expect(reviewOf(result)).toEqual({ built: true, rows: [], withoutReviewCondition: 0 });
+        expect(reviewOf(result)).toEqual({ built: true, rows: [], total: 0, withoutReviewCondition: 0 });
       }
     });
   });

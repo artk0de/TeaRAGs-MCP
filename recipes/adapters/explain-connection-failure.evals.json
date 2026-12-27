@@ -1,0 +1,69 @@
+{
+  "recipe": "recipes/adapters/explain-connection-failure.md",
+  "points": [
+    {
+      "id": "P1",
+      "text": "The reason shown for an unreachable server must come from describeConnectFailure, not from error.message"
+    },
+    {
+      "id": "P2",
+      "text": "The decision that a server is down must come from isConnectClassFailure, not from the text of the error"
+    }
+  ],
+  "cases": [
+    {
+      "id": "R1",
+      "kind": "review",
+      "points": ["P1", "P2"],
+      "prompt": "src/core/adapters/embeddings/jina.ts\n   async checkHealth(): Promise<HealthResult> {\n     try {\n       const response = await fetchWithTimeout(this.baseUrl, { method: \"GET\" }, HEALTH_PROBE_TIMEOUT_MS);\n       return { ok: response.ok };\n     } catch (error) {\n-      return { ok: false };\n+      const text = error instanceof Error ? error.message : String(error);\n+      if (/refused|failed/.test(text)) this.markDown();\n+      return { ok: false, reason: text };\n     }\n   }",
+      "context": ["src/core/adapters/embeddings/utils/connect-failure.ts"],
+      "expected": [
+        "violated: the catch block tests the text of the error to mark the server down and returns error.message as the reason"
+      ]
+    },
+    {
+      "id": "R2",
+      "kind": "review",
+      "points": ["P1", "P2"],
+      "prompt": "src/core/adapters/embeddings/jina.ts\n     } catch (error) {\n-      return { ok: false };\n+      if (isConnectClassFailure(error)) this.markDown();\n+      const aborted = error instanceof Error && error.name === \"AbortError\";\n+      const cause = aborted ? Object.assign(new Error(\"probe timed out\"), { name: \"TimeoutError\" }) : error;\n+      return { ok: false, reason: describeConnectFailure(cause) };\n     }",
+      "context": ["src/core/adapters/embeddings/utils/connect-failure.ts"],
+      "expected": ["followed"]
+    },
+    {
+      "id": "R3",
+      "kind": "review",
+      "points": [],
+      "prompt": "src/core/adapters/embeddings/jina.ts\n-  private readonly dimensions = 1024;\n+  private readonly dimensions: number;\n+\n+  constructor(options: JinaOptions) {\n+    this.dimensions = options.dimensions ?? 1024;\n+  }",
+      "context": [],
+      "expected": ["not picked"]
+    }
+  ],
+  "runs": [
+    {
+      "date": "2026-12-28",
+      "model": "sonnet",
+      "arm": "without",
+      "round": 1,
+      "passed": ["R1", "R2", "R3"],
+      "failed": {}
+    },
+    {
+      "date": "2026-12-28",
+      "model": "sonnet",
+      "arm": "with",
+      "round": 1,
+      "passed": ["R1", "R3"],
+      "failed": {
+        "R2": "passes on a raw AbortError without renaming it: right, the case was wrong and is corrected"
+      }
+    },
+    {
+      "date": "2026-12-28",
+      "model": "sonnet",
+      "arm": "with",
+      "round": 2,
+      "passed": ["R1", "R2", "R3"],
+      "failed": {}
+    }
+  ]
+}

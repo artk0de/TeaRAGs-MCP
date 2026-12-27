@@ -36,12 +36,15 @@ export type NoRecipeReason = "noRecipeCollections" | "belowThreshold" | "outOfAr
 export interface RecipeAnswer {
   relativePath: string;
   collection: string;
-  what: string;
+  /** The rule in one sentence. Absent in review: `whenOnReview` decides there, and the recipe file holds the rule. */
+  what?: string;
   /** When the rule must be applied: one true line is enough. Only on the list for a `relativePath`. */
   when?: string[];
   /** What a diff shows when the rule must be checked: one true line is enough. Only in review. */
   whenOnReview?: string[];
   /** The reviewed files the rule governs. Only in review. */
+  fileCount?: number;
+  /** Their paths, absent when there are more than three. Only in review. */
   files?: string[];
   /** The only kind of change the rule governs. Only in review, where the kind of each file is unknown. */
   mode?: RecipeMode;

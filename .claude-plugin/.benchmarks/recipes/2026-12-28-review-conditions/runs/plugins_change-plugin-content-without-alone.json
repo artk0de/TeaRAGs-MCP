@@ -1,0 +1,12 @@
+{
+  "slug": "plugins/change-plugin-content",
+  "arm": "without",
+  "key": {
+    "D1": "R1"
+  },
+  "rules": 0,
+  "listedByTool": null,
+  "cost": 0.019982899999999998,
+  "answer": "D1 → \n- `+Rank suspects by bugFixRate, then by churn, then by age.` (both `SKILL.md` copies): \"by age\" gives no direction, so an agent could rank either the oldest or the most recently changed code first. State which, e.g. \"then by age (newest first)\".\n- Same line, `plugins/tea-rags/skills/bug-hunt/SKILL.md`: the skill changes but no plugin version bump is in the diff. If the plugin pins a version in its manifest, installed users won't receive the new ranking. The same may apply to the Codex copy.",
+  "prompt": "Review each diff. Edit no file. Do not open `recipes/`, do not call find_recipe. Lines `...` stand for unchanged code left out. Per diff: `<case> → <problems with line | none>`.\n\n## D1\n```diff\nplugins/tea-rags/skills/bug-hunt/SKILL.md\n-Rank suspects by bugFixRate, then by churn.\n+Rank suspects by bugFixRate, then by churn, then by age.\n\nharness/codex/tea-rags/skills/bug-hunt/SKILL.md\n-Rank suspects by bugFixRate, then by churn.\n+Rank suspects by bugFixRate, then by churn, then by age.\n\n(no other file in the diff)\n```\n"
+}

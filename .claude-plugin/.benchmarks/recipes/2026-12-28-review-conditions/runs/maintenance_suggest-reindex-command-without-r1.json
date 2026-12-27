@@ -1,0 +1,14 @@
+{
+  "slug": "maintenance/suggest-reindex-command",
+  "arm": "without",
+  "key": {
+    "D1": "R2",
+    "D2": "R3",
+    "D3": "R1"
+  },
+  "rules": 0,
+  "listedByTool": null,
+  "cost": 0.020308899999999998,
+  "answer": "D1 → none\n\nD2 → `const indexed = info.points_count ?? info.vectors_count ?? 0;`: `vectors_count` counts vectors, not points. With named or dense-plus-sparse vectors it can overstate `indexed` several times over. It is also deprecated or removed in newer Qdrant versions. Keep `info.points_count ?? 0`.\n\nD3 →\n- `const target = entry.name ?? entry.collectionName;`: a collection name is not necessarily a valid `--project` value, so the suggested command may fail for unnamed entries.\n- ``notes.push(`${holes.length} files were dropped. Run: tea-rags index-codebase --project ${target}`);``: the command is built by hand, with `target` unquoted and `entry.path` unused. D1's `registryEntryAddressOf` and `renderIndexCommand` appear to be the helpers for this, so use them instead.",
+  "prompt": "Review each diff. Edit no file. Do not open `recipes/`, do not call find_recipe. Lines `...` stand for unchanged code left out. Per diff: `<case> → <problems with line | none>`.\n\n## D1\n```diff\nsrc/core/api/internal/ops/status-ops.ts\n+    if (holes.length > 0) {\n+      const address = registryEntryAddressOf(entry, (name) => this.registry.get(name));\n+      notes.push(`${holes.length} files were dropped. Run: ${renderIndexCommand(address, entry.path)}`);\n+    }\n```\n\n## D2\n```diff\nsrc/core/api/internal/ops/status-ops.ts\n-    const indexed = info.points_count ?? 0;\n+    const indexed = info.points_count ?? info.vectors_count ?? 0;\n```\n\n## D3\n```diff\nsrc/core/api/internal/ops/status-ops.ts\n+    if (holes.length > 0) {\n+      const target = entry.name ?? entry.collectionName;\n+      notes.push(`${holes.length} files were dropped. Run: tea-rags index-codebase --project ${target}`);\n+    }\n```\n"
+}

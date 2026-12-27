@@ -164,6 +164,7 @@ export interface FindSimilarRequest extends CollectionRef {
   filter?: Record<string, unknown>;
   pathPattern?: string;
   fileExtensions?: string[];
+  testFile?: TypedFilterParams["testFile"];
   rerank?: string | { custom: Record<string, number> };
   limit?: number;
   offset?: number;

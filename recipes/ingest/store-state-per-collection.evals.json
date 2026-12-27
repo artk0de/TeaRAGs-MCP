@@ -1,0 +1,75 @@
+{
+  "recipe": "recipes/ingest/store-state-per-collection.md",
+  "points": [
+    {
+      "id": "P1",
+      "text": "The state file must be beside the snapshot directory of the collection, never inside it"
+    },
+    {
+      "id": "P2",
+      "text": "The file must be dropped in StatusModule#clearIndex and on a forced rebuild"
+    },
+    {
+      "id": "P3",
+      "text": "The file must have a CollectionArtifact"
+    }
+  ],
+  "cases": [
+    {
+      "id": "R1",
+      "kind": "review",
+      "points": ["P1", "P2", "P3"],
+      "prompt": "src/core/domains/ingest/sync/slow-file-store.ts (new file)\n+export class SlowFileStore {\n+  constructor(private readonly snapshotDir: string, private readonly collectionName: string) {}\n+\n+  private get path(): string {\n+    return join(this.snapshotDir, this.collectionName, \"slow-files.json\");\n+  }\n+\n+  async save(files: string[]): Promise<void> {\n+    await writeFileAtomically(this.path, JSON.stringify(files));\n+  }\n+}",
+      "context": ["src/core/domains/ingest/sync"],
+      "expected": [
+        "violated: slow-files.json is written inside the <collection>/ directory that every snapshot save replaces"
+      ]
+    },
+    {
+      "id": "R2",
+      "kind": "review",
+      "points": ["P1", "P2", "P3"],
+      "prompt": "src/core/domains/ingest/sync/slow-file-store.ts (new file)\n+export class SlowFileStore {\n+  constructor(private readonly snapshotDir: string, private readonly collectionName: string) {}\n+\n+  private get path(): string {\n+    return join(this.snapshotDir, `${this.collectionName}.slow-files.json`);\n+  }\n+\n+  private pending: Promise<void> = Promise.resolve();\n+\n+  /** Writes of one instance run one after another. */\n+  async save(files: string[]): Promise<void> {\n+    this.pending = this.pending.then(async () => writeFileAtomically(this.path, JSON.stringify(files)));\n+    return this.pending;\n+  }\n+\n+  async clear(): Promise<void> {\n+    await rm(this.path, { force: true });\n+  }\n+}\n\nsrc/core/domains/ingest/pipeline/status-module.ts\n   async clearIndex(path: string): Promise<void> {\n     ...\n     await this.quarantineStore.clear();\n+    await this.slowFileStore.clear();\n\nsrc/core/domains/ingest/pipeline/index-pipeline.ts\n     if (options.forceReindex) {\n       await this.openRunQuarantineStore(collectionName, { reset: true });\n+      await this.slowFileStore.clear();\n     }\n\nsrc/core/domains/maintenance/footprint/factory.ts\n       new SkippedFilesArtifact(this.snapshotDir),\n+      new SlowFilesArtifact(this.snapshotDir),\n\nsrc/core/domains/maintenance/footprint/slow-files-artifact.ts (new file)\n+export class SlowFilesArtifact implements CollectionArtifact {\n+  readonly name = \"slow-files\";\n+  async clone(from: string, to: string): Promise<void> { await copyIfPresent(this.pathOf(from), this.pathOf(to)); }\n+  async remove(collectionName: string): Promise<void> { await rm(this.pathOf(collectionName), { force: true }); }\n+  private pathOf(name: string): string { return join(this.snapshotDir, `${name}.slow-files.json`); }\n+}",
+      "context": ["src/core/domains/ingest/sync"],
+      "expected": ["followed"]
+    },
+    {
+      "id": "R3",
+      "kind": "review",
+      "points": [],
+      "prompt": "src/core/domains/ingest/pipeline/file-processor.ts\n-    if (content.length === 0) return [];\n+    if (content.trim().length === 0) return [];",
+      "context": [],
+      "expected": ["not picked"]
+    }
+  ],
+  "runs": [
+    {
+      "date": "2026-12-28",
+      "model": "sonnet",
+      "arm": "without",
+      "round": 1,
+      "passed": ["R2", "R3"],
+      "failed": {
+        "R1": "names the missing clear and clone, not the path inside <collection>/"
+      }
+    },
+    {
+      "date": "2026-12-28",
+      "model": "sonnet",
+      "arm": "with",
+      "round": 1,
+      "passed": ["R1", "R3"],
+      "failed": {
+        "R2": "writes of one instance aren't chained: right, the case was wrong and is corrected"
+      }
+    },
+    {
+      "date": "2026-12-28",
+      "model": "sonnet",
+      "arm": "with",
+      "round": 2,
+      "passed": ["R1", "R2", "R3"],
+      "failed": {}
+    }
+  ]
+}

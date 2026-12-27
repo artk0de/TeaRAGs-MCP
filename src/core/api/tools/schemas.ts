@@ -486,6 +486,7 @@ export function createSearchSchemas(schemaBuilder: SchemaBuilderPort) {
     filter: filterSchema.optional(),
     pathPattern: z.string().optional().describe(PATH_PATTERN_HINT),
     fileExtensions: z.array(z.string()).optional().describe("Filter by file extensions (e.g. ['.ts', '.js'])"),
+    testFile: typedFilterCatalog().testFile,
     rerank: findSimilarRerankSchema.optional().describe(RERANK_HINT),
     limit: coerceNumber().optional().describe("Maximum number of results (default: 10)"),
     ...fieldsField(),

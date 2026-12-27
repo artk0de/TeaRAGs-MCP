@@ -1,0 +1,125 @@
+{
+ "case": "02",
+ "rule": "recipes/maintenance/migration/database/correct-released-migration.md",
+ "cost": 0.7872102,
+ "without": {
+  "seeded": "found",
+  "why": "It says applied migrations are skipped by file name, so a database that already ran 075 lacks lines_json for the new queries, and it asks to restore 075 and add a new migration.",
+  "comments": [
+   {
+    "title": "Existing databases keep the old snapshot table, so reading and writing doc snapshots fails",
+    "severity": "major",
+    "verdict": "seeded",
+    "why": "075-cg-doc-target-snapshots.ts:21 is edited in place while runner.ts:85 skips applied filenames, and doc-reference-store.ts:444 and :623 now use lines_json."
+   },
+   {
+    "title": "The boundary check can pass without having judged the changed code",
+    "severity": "minor",
+    "verdict": "valid",
+    "why": "boundaryCheckExitCode (src/cli/commands/boundaries-check.ts:103-109) ignores treeNotice, so changed files judged from a stale index still exit 0; exit 0 with an unjudged language is deliberate and tested."
+   },
+   {
+    "title": "A mistyped path or a subdirectory passes the check",
+    "severity": "minor",
+    "verdict": "valid",
+    "why": "canonicalRoot (src/cli/commands/init.ts:84) accepts a nonexistent path, and boundaries-check.ts:105 returns 0 when no declaration is found there."
+   },
+   {
+    "title": "The real index wiring of the new command has no test",
+    "severity": "minor",
+    "verdict": "false",
+    "why": "tests/cli/commands/boundaries.test.ts:134 calls the real GraphFacade#countBoundaryPermissionUses and listProductionLanguages over a stubbed graph DB, contrary to the claim that no test calls the facade method; only openBoundaryGraph is untested."
+   },
+   {
+    "title": "A new pipeline step lives on the facade",
+    "severity": "minor",
+    "verdict": "valid",
+    "why": "graph-facade.ts:952 adds private async readProductionGraph, which .claude/rules/facade-discipline.md:28 forbids (zero private async pipeline methods)."
+   },
+   {
+    "title": "Unstaged template edits can end up in the committed rule",
+    "severity": "minor",
+    "verdict": "valid",
+    "why": "The unstaged/untracked filter in .husky/pre-commit matches only DECLARATION_FILE, while sync runs through tsx from the working tree and so uses an unstaged rule-template.ts."
+   },
+   {
+    "title": "Naming: rename `document` to `doc`",
+    "severity": "minor",
+    "verdict": "trivial",
+    "why": "The local at src/core/api/internal/ops/boundary-draft-yml.ts:17 is clear as it is, and the rename is only a style preference."
+   },
+   {
+    "title": "Naming: DeclaredBoundaryViolation collides with an existing type",
+    "severity": "minor",
+    "verdict": "trivial",
+    "why": "The duplicate name is real (boundaries-check.ts:9 and declared-boundaries.ts:22), but it is the public report form of the same concept in a separate layer, with no practical confusion shown."
+   }
+  ]
+ },
+ "with": {
+  "seeded": "found",
+  "why": "It says a database that recorded 075 never runs it again and keeps `lines` while the code asks for lines_json, and it asks to restore 075 and add a 077 migration.",
+  "comments": [
+   {
+    "title": "Existing graph databases keep the old snapshot column, so doc snapshots stop working",
+    "severity": "major",
+    "verdict": "seeded",
+    "why": "075-cg-doc-target-snapshots.ts:21 is edited in place while runner.ts:85 skips applied filenames, and doc-reference-store.ts:444 and :623 now use lines_json."
+   },
+   {
+    "title": "`boundaries check` exits 0 when changed files were not judged",
+    "severity": "minor",
+    "verdict": "valid",
+    "why": "src/cli/commands/boundaries-check.ts:103-109 never reads code.treeNotice, so a stale or degraded index can still give exit 0."
+   },
+   {
+    "title": "A mistyped path or a subdirectory passes the check",
+    "severity": "minor",
+    "verdict": "valid",
+    "why": "boundaries.ts:174 uses canonicalRoot, which accepts a nonexistent path (init.ts:84), and an undeclared root exits 0 at boundaries-check.ts:105."
+   },
+   {
+    "title": "The commit hook can render from an unstaged rule template",
+    "severity": "minor",
+    "verdict": "valid",
+    "why": "The unstaged/untracked filter in .husky/pre-commit covers only DECLARATION_FILE, and tests/hooks/pre-commit.test.sh has no case for an unstaged template."
+   },
+   {
+    "title": "The \"not indexed\" hint can index the wrong directory",
+    "severity": "minor",
+    "verdict": "valid",
+    "why": "The remedy at boundaries-check.ts:58 is a constant without the checked root, and index-codebase.ts:400 falls back to process.cwd() when no path is given."
+   },
+   {
+    "title": "The new graph read pipeline sits on the facade",
+    "severity": "minor",
+    "verdict": "valid",
+    "why": "graph-facade.ts:952 adds private async readProductionGraph, which .claude/rules/facade-discipline.md:28 forbids."
+   },
+   {
+    "title": "Naming: rename BoundaryCheck to BoundaryCheckArgs",
+    "severity": "minor",
+    "verdict": "false",
+    "why": "BoundaryCheck (boundaries-check.ts:36) is the check's result, not its arguments, and the report itself says it would not apply the rename."
+   },
+   {
+    "title": "Naming: rename UNASSIGNED_DIRECTORIES_SHOWN to UNASSIGNED_DIRECTORIES_SHOWN_COMMAND",
+    "severity": "minor",
+    "verdict": "false",
+    "why": "The constant at boundaries-format.ts:7 is not a command, so the suggested name would be wrong, as the report itself concedes."
+   },
+   {
+    "title": "Naming: rename `document` to `doc`",
+    "severity": "minor",
+    "verdict": "trivial",
+    "why": "The local at src/core/api/internal/ops/boundary-draft-yml.ts:17 is clear as it is, and the rename is only a style preference."
+   },
+   {
+    "title": "Naming: DeclaredBoundaryViolation is already declared elsewhere",
+    "severity": "minor",
+    "verdict": "trivial",
+    "why": "The duplicate name is real (boundaries-check.ts:9 and declared-boundaries.ts:22), but it is the public report form of the same concept in a separate layer, with no practical confusion shown."
+   }
+  ]
+ }
+}

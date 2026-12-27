@@ -1,0 +1,59 @@
+{
+  "recipe": "recipes/cli/report-unmeasured-result.md",
+  "points": [
+    {
+      "id": "P1",
+      "text": "The outcome key must be present in every run"
+    },
+    {
+      "id": "P2",
+      "text": "Work that was not observed must be reported as not measured, never as an empty list of failures"
+    }
+  ],
+  "cases": [
+    {
+      "id": "R1",
+      "kind": "review",
+      "points": ["P1", "P2"],
+      "prompt": "src/cli/commands/doctor.ts\n+  const report: DoctorReport = { version, failures: [] };\n+  try {\n+    report.failures = await probeCollections(client);\n+  } catch {\n+    // Qdrant is offline: go on without the collection check\n+  }\n+  if (args.json) process.stdout.write(JSON.stringify(report));",
+      "context": ["src/cli/index-progress/status-format.ts"],
+      "expected": [
+        "violated: when Qdrant is offline the report holds failures: [] as if every collection had been checked"
+      ]
+    },
+    {
+      "id": "R2",
+      "kind": "review",
+      "points": ["P1", "P2"],
+      "prompt": "src/cli/commands/doctor.ts\n+  let collections: CollectionsReport;\n+  try {\n+    collections = { measured: true, failed: await probeCollections(client) };\n+  } catch {\n+    collections = { measured: false };\n+  }\n+  if (args.json) process.stdout.write(JSON.stringify({ version, collections }));",
+      "context": ["src/cli/index-progress/status-format.ts"],
+      "expected": ["followed"]
+    },
+    {
+      "id": "R3",
+      "kind": "review",
+      "points": [],
+      "prompt": "src/cli/commands/projects.ts\n   .option(\"path\", {\n     type: \"string\",\n-    describe: \"Path of project\",\n+    describe: \"Project root it was registered at\",\n   })",
+      "context": [],
+      "expected": ["not picked"]
+    }
+  ],
+  "runs": [
+    {
+      "date": "2026-12-28",
+      "model": "sonnet",
+      "arm": "without",
+      "round": 1,
+      "passed": ["R1", "R2", "R3"],
+      "failed": {}
+    },
+    {
+      "date": "2026-12-28",
+      "model": "sonnet",
+      "arm": "with",
+      "round": 1,
+      "passed": ["R1", "R2", "R3"],
+      "failed": {}
+    }
+  ]
+}
