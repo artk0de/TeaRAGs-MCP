@@ -488,8 +488,8 @@ code is not in your working tree. For a local change,
   "recipes": [
     {
       "relativePath": "recipes/trajectory/codegraph/remove-rows-of-deleted-code.md",
-      "what": "Give a new cg_* table a delete path for each way its source can vanish",
       "whenOnReview": ["the diff adds a table with a file path column"],
+      "fileCount": 1,
       "files": ["src/core/adapters/duckdb/route-store.ts"]
     }
   ],
@@ -650,7 +650,10 @@ answer does not list the section; asking for it by name answers `built: false`.
 A trigger finds only a mistake with a spelling of its own. The `recipeReview`
 section covers the other rules: it lists the recipes whose area covers a changed
 file and that declare [`when_on_review`](#conditions-for-a-reviewer). Each row
-holds `recipe`, `what`, `whenOnReview` and `files`, the changed files it covers.
+holds `recipe`, `whenOnReview`, `fileCount` and, for at most three files,
+`files`, the changed files it covers. `total` counts the recipes to check. When
+it is larger than the number of rows, the response budget cut the list, and a
+call with `sections: ["recipeReview"]` alone returns more of it.
 `withoutReviewCondition` counts the covering recipes without the field.
 
 It selects like [`find_recipe` in review mode](#rules-to-check-on-review), with

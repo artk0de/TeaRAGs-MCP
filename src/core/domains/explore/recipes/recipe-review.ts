@@ -21,6 +21,21 @@ export interface RecipesForReview<T> {
   withoutReviewCondition: number;
 }
 
+/** A recipe that governs more files is told by their number: on a large change the names alone outgrow a tool answer. */
+const NAMED_GOVERNED_FILES = 3;
+
+/** How a review answer tells which reviewed files a recipe governs. */
+export interface GovernedFilesSummary {
+  /** The reviewed files the recipe governs. */
+  fileCount: number;
+  /** Their paths, absent when there are more than three. */
+  files?: string[];
+}
+
+export function summarizeGovernedFiles(files: string[]): GovernedFilesSummary {
+  return { fileCount: files.length, ...(files.length > NAMED_GOVERNED_FILES ? {} : { files }) };
+}
+
 export function selectRecipesForReview<T extends { relativePath: string; recipe: RecipePayload }>(
   recipes: readonly T[],
   files: readonly ReviewedFile[],

@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createApp, type App, type AppDeps } from "../../../../src/core/api/index.js";
 import { registerFindRecipeTool } from "../../../../src/core/api/tools/find-recipe.js";
+import { formatMcpResponse } from "../../../../src/core/api/tools/format.js";
+import { enforceResponseBudget, type ResponseRowsPolicy } from "../../../../src/core/api/tools/response-budget.js";
 
 interface RegisteredTool {
   config: {
@@ -59,6 +61,23 @@ describe("find_recipe tool", () => {
       expect(inputSchema.safeParse(request).data).toEqual(request);
     }
     expect(inputSchema.safeParse({ project: "p", mode: "review", relativePath: [] }).success).toBe(false);
+  });
+
+  it("cuts a review list that outgrows the response budget, and says so with the way to split it", () => {
+    const { responseRows } = registerTool().config as { responseRows?: ResponseRowsPolicy };
+    const recipes = Array.from({ length: 400 }, (_, i) => ({
+      relativePath: `r/${i}.md`,
+      whenOnReview: ["x".repeat(200)],
+    }));
+    const cut = enforceResponseBudget(
+      formatMcpResponse({ match: "possible", recipes }),
+      "find_recipe",
+      {},
+      responseRows!,
+    );
+    const { truncated } = JSON.parse(cut.content[0].text ?? "");
+    expect(truncated.returned + truncated.omitted).toBe(400);
+    expect(truncated.message).toContain("relativePath");
   });
 
   it("forwards the request and answers the result as JSON", async () => {
