@@ -12,7 +12,17 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  DEV_ONLY_CHAIN,
+  DEV_ONLY_PACKAGE,
+  devOnlyChainGraph,
+  devOnlyChainPolicy,
+  readDevOnlyChainImports,
+  TOOLING_SCRIPT,
+  UNOWNED_HELPER,
+} from "../../../__helpers__/dev-only-chain-fixture.js";
+import {
   ArchitectureFactsCatalog,
+  declaredBoundaryGraphOf,
   deriveArchitectureComponentFacts,
   distanceFromMainSequenceByComponent,
   isMarkedlyLessStableBySdpBand,
@@ -268,6 +278,34 @@ describe("readProductionArchitectureGraph", () => {
       developmentRootCount: 0,
     });
     expect(production.graph.files).toHaveLength(2);
+  });
+});
+
+describe("declaredBoundaryGraphOf (bd tea-rags-mcp-r8hme.55.15)", () => {
+  it("puts back the test support a layer owns, and neither an owned script nor an unowned helper", async () => {
+    const graphDb = { readFileDependencyGraph: vi.fn(async () => devOnlyChainGraph()) };
+    const production = await readProductionArchitectureGraph(
+      graphDb,
+      readDevOnlyChainImports,
+      () => new Set([DEV_ONLY_PACKAGE]),
+    );
+    const excluded = [...DEV_ONLY_CHAIN, UNOWNED_HELPER, TOOLING_SCRIPT];
+    const isExcluded = ({ graph, nonProduction }: Pick<typeof production, "graph" | "nonProduction">) =>
+      excluded.map((relPath) => {
+        const inGraph = graph.files.some((f) => f.relPath === relPath);
+        expect(nonProduction.ignores(relPath)).toBe(!inGraph);
+        return !inGraph;
+      });
+
+    expect(isExcluded(production)).toEqual([true, true, true, true, true]);
+    expect(isExcluded(declaredBoundaryGraphOf(production, devOnlyChainPolicy()))).toEqual([
+      false,
+      false,
+      false,
+      true,
+      true,
+    ]);
+    expect(graphDb.readFileDependencyGraph).toHaveBeenCalledOnce();
   });
 });
 

@@ -215,8 +215,13 @@ export function listLayerOwnedLanguages(graph: FileDependencyGraph, policy: Boun
 
 /** Those of `relPaths` a layer of `policy` owns. */
 export function listLayerOwnedPaths(relPaths: readonly RelPath[], policy: BoundaryPolicy): RelPath[] {
+  return relPaths.filter(compileLayerOwnership(policy));
+}
+
+/** Answers whether a layer of `policy` owns a file. */
+export function compileLayerOwnership(policy: BoundaryPolicy): (relPath: RelPath) => boolean {
   const isUnassigned = unassignedBy(compileBoundaryPolicy(policy).judge);
-  return relPaths.filter((relPath) => !isUnassigned(relPath));
+  return (relPath) => !isUnassigned(relPath);
 }
 
 /** A file's edge with itself is allowed by every rule set that owns it, root included. */

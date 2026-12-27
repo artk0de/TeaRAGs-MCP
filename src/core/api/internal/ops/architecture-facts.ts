@@ -16,6 +16,7 @@
  * it — exists for the diff run alone and says so where it does.
  */
 
+import type { BoundaryPolicy } from "../../../contracts/types/boundary-policy.js";
 import type {
   FileDependencyGraph,
   FileDependencyGraphFile,
@@ -27,6 +28,7 @@ import {
   buildComponentGraph,
   buildLayeringModel,
   classifyTestSupportFiles,
+  compileLayerOwnership,
   createFacadeLeakEdgeJudge,
   DEFAULT_SDP_TOLERANCE,
   detectLeakingAbstractions,
@@ -93,6 +95,14 @@ export interface TestSupportExclusionCounts {
 export interface ProductionArchitectureGraph extends ProductionDependencyGraph {
   nonProduction: PathFilter;
   testSupport: TestSupportExclusionCounts;
+  /**
+   * This read with the test support `isKept` answers true for left in. Computed
+   * per call from the graph AS READ: an edge overlay or a restructure laid over
+   * `graph` afterwards is not in it.
+   */
+  keepTestSupport: (
+    isKept: (relPath: RelPath) => boolean,
+  ) => Pick<ProductionArchitectureGraph, "graph" | "nonProduction">;
 }
 
 /**
@@ -139,8 +149,11 @@ export async function readProductionArchitectureGraph(
     declaredDependencies,
     readTreeFileText,
   );
-  const testSupportPaths: PathFilter = { ignores: (relPath) => testSupport.has(relPath) };
-  const production = excludeNonProductionFiles(withoutTooling.graph, testSupportPaths);
+  const excludeTestSupport = (isExcluded: (relPath: RelPath) => boolean) => ({
+    ...excludeNonProductionFiles(withoutTooling.graph, { ignores: isExcluded }),
+    nonProduction: { ignores: (relPath: RelPath) => nonProductionPaths.ignores(relPath) || isExcluded(relPath) },
+  });
+  const production = excludeTestSupport((relPath) => testSupport.has(relPath));
   return {
     graph: production.graph,
     excludedFileCount: withoutTooling.excludedFileCount,
@@ -151,8 +164,26 @@ export async function readProductionArchitectureGraph(
       testOnlyDependencyCount,
       developmentRootCount,
     },
-    nonProduction: { ignores: (relPath) => nonProductionPaths.ignores(relPath) || testSupport.has(relPath) },
+    nonProduction: production.nonProduction,
+    keepTestSupport: (isKept) => {
+      const { graph, nonProduction } = excludeTestSupport((relPath) => testSupport.has(relPath) && !isKept(relPath));
+      return { graph, nonProduction };
+    },
   };
+}
+
+/**
+ * The graph a declared policy is judged over (bd tea-rags-mcp-r8hme.55.15): the
+ * production graph, and the inferred test support a layer owns. A declaration
+ * outranks the inference, which a wrong guess would otherwise turn into an
+ * unjudged layer. A path that is non-production by its name stays out, and so
+ * does test support no layer owns.
+ */
+export function declaredBoundaryGraphOf(
+  production: ProductionArchitectureGraph,
+  policy: BoundaryPolicy,
+): Pick<ProductionArchitectureGraph, "graph" | "nonProduction"> {
+  return production.keepTestSupport(compileLayerOwnership(policy));
 }
 
 /**

@@ -84,6 +84,7 @@ import type {
 } from "../../public/dto/architecture.js";
 import { UnknownArchitectureComponentError } from "../../public/errors.js";
 import {
+  declaredBoundaryGraphOf,
   deriveArchitectureComponentFacts,
   type DeclaredTestDependencyLookup,
   type IndexedFileImportLookup,
@@ -833,7 +834,7 @@ function detectScopedConventionPrivacyLeaks(
 }
 
 /**
- * The declared boundaries over the whole production graph, domain mode
+ * The declared boundaries over their whole graph (`declaredBoundaryGraphOf`), domain mode
  * included: a domain's induced sub-graph drops every edge that crosses its
  * border, which is where a domain that is one layer breaks its boundary. The
  * domain narrows the violating SOURCE, the way `pathPattern` does.
@@ -843,7 +844,7 @@ function runDeclaredBoundaries(
   policy: BoundaryPolicy,
   pathPattern: ArchitectureReportScope["pathPattern"],
 ): DeclaredBoundariesReport {
-  return detectDeclaredBoundaryViolations(production.graph, policy, {
+  return detectDeclaredBoundaryViolations(declaredBoundaryGraphOf(production, policy).graph, policy, {
     sourcePathPattern: pathPattern,
     ...(whole ? { admitsSource: insideDomain(whole.domainRoot) } : {}),
   });

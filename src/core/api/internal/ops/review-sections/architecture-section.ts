@@ -67,6 +67,7 @@ import {
 import type { ArchitectureChangeBlock, ReviewSectionNotJudgedEntry } from "../../../public/dto/review.js";
 import {
   ArchitectureFactsCatalog,
+  declaredBoundaryGraphOf,
   deriveArchitectureComponentFacts,
   measureLayeringFoundationAndTerminalComponents,
   measureLayeringFoundationFiles,
@@ -841,6 +842,10 @@ export const architectureSectionProvider: ReviewSectionProvider = {
     const changeEdges = await (context.readReviewChangeEdges?.() ?? readReviewChangeEdges(scope, reviewEdgeExtraction));
     const { overlay, baseEdges, baseOverlay } = changeEdges;
     const declaredBoundaries = await context.readDeclaredBoundaries?.();
+    const boundaryGraph =
+      declaredBoundaries?.read.state === "declared"
+        ? declaredBoundaryGraphOf(production, declaredBoundaries.read.policy)
+        : production;
     const changeAtBase =
       declaredBoundaries?.read.state === "declared" ? await changeEdges.readEdgesAtBase?.() : undefined;
     // The index stands for the merge-base only when it was built there.
@@ -866,11 +871,11 @@ export const architectureSectionProvider: ReviewSectionProvider = {
               ...declaredBoundaries,
               edgesBeforeChange: boundaryEdgesBeforeChange({
                 ...changeAtBase,
-                indexedEdges: production.graph.edges,
+                indexedEdges: boundaryGraph.graph.edges,
                 renamedFrom,
               }),
               edgesRewrittenAs: boundaryEdgesRewrittenAs({ ...changeAtBase, renamedFrom, overlay }),
-              isNonProduction: (relPath: string) => production.nonProduction.ignores(relPath),
+              isNonProduction: (relPath: string) => boundaryGraph.nonProduction.ignores(relPath),
             },
           }),
     });

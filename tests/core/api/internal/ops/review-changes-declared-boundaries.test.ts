@@ -153,6 +153,23 @@ describe("ReviewChangesOps — declared boundaries", () => {
     expect(readBoundaryPolicy).toHaveBeenCalledWith(repo);
   });
 
+  it("lists a new forbidden import in a layer file inferred as test support (bd tea-rags-mcp-r8hme.55.15)", async () => {
+    const { findings } = await review({
+      readBoundaryPolicy: declared,
+      readIndexedFileImports: async () =>
+        new Map([
+          ["tests/page.test.ts", { isTest: true, specifiers: ["../src/ui/page.js", "eslint"] }],
+          ["src/ui/page.ts", { isTest: false, specifiers: ["eslint"] }],
+        ]),
+      readDeclaredTestDependencies: () => ({ developmentOnly: ["eslint"], runtime: [] }),
+    });
+
+    expect(findings.map(({ subject }) => subject).sort()).toEqual([
+      "src/domain/order.ts -> src/ui/button.ts",
+      "src/ui/page.ts -> src/domain/total.ts",
+    ]);
+  });
+
   it("answers byte for byte as before when nothing is declared", async () => {
     const staleGeneratedFiles = vi.fn(async () => [{ relPaths: [GENERATED] }]);
 

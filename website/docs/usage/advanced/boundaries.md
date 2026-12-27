@@ -347,7 +347,9 @@ and C, C++ and C# are never named.
 - Calls are not judged, only imports. A call through an interface into another
   layer is dependency inversion, not a breach. Edges added by a residual model
   are not judged either.
-- TeaRAGs leaves out tests, scripts, fixtures and other non-production code.
+- TeaRAGs leaves out tests, scripts, fixtures and other code whose path marks it
+  as non-production. A file that merely looks like a test helper, because only
+  tests reach it, is judged when a layer owns it and left out when none does.
   ESLint judges every file it lints, and an import of any existing file of the
   repository, whatever its extension (`.json`, styles).
 - A Vite query import (`../b/x?raw`) is judged by TeaRAGs against a file that

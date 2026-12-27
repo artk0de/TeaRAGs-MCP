@@ -5,6 +5,12 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
+import {
+  DEV_ONLY_PACKAGE,
+  devOnlyChainGraph,
+  devOnlyChainPolicy,
+  readDevOnlyChainImports,
+} from "../../../__helpers__/dev-only-chain-fixture.js";
 import { createGitWorkingTreeFixture } from "../../../__helpers__/git-working-tree-fixture.js";
 import type { GraphDbClientPool } from "../../../../../src/core/adapters/duckdb/pool.js";
 import { GraphFacade, type GraphFacadeDeps } from "../../../../../src/core/api/internal/facades/graph-facade.js";
@@ -702,5 +708,101 @@ describe("GraphFacade reads for `boundaries check`", () => {
     const facade = carvedOver({ workingTreeOverlay: changed(undefined) });
 
     await expect(facade.listChangedCodeFiles({ collection: "code_x" })).resolves.toBeUndefined();
+  });
+});
+
+describe("GraphFacade over layer-owned files inferred as test support (bd tea-rags-mcp-r8hme.55.15)", () => {
+  const chainFacade = (policy?: BoundaryPolicy, readGraph = async () => devOnlyChainGraph()) => {
+    const graphDb = {
+      readFileDependencyGraph: vi.fn(readGraph),
+      readNonPublicMemberEdges: vi.fn().mockResolvedValue([]),
+      readTemporalCochangeGraph: vi.fn().mockResolvedValue(NO_COCHANGE),
+      readTypeNameRows: vi.fn().mockResolvedValue([]),
+      close: vi.fn().mockResolvedValue(undefined),
+    };
+    const readIndexedFileImports = vi.fn(readDevOnlyChainImports);
+    const facade = facadeOver({
+      pool: { acquireReader: vi.fn().mockResolvedValue({ graphDb, symbolTable: {} }) } as unknown as GraphDbClientPool,
+      readIndexedFileImports,
+      readDeclaredTestDependencies: () => ({ developmentOnly: [DEV_ONLY_PACKAGE], runtime: [] }),
+      readBoundaryPolicy: policy ? declared(policy) : absent,
+    });
+    return { facade, graphDb, readIndexedFileImports };
+  };
+  const reportOf = async (policy?: BoundaryPolicy, scope: { pathPattern?: string; domain?: string } = {}) =>
+    chainFacade(policy).facade.getArchitectureReport({ collection: "code_x", ...scope });
+
+  it("reports the forbidden import a layer-owned file of the chain holds", async () => {
+    const report = await reportOf(devOnlyChainPolicy());
+
+    expect(report.violations.declaredBoundaries).toEqual([
+      expect.objectContaining({
+        sourceLayer: "cli",
+        targetLayer: "adapters",
+        evidence: {
+          fileEdgeCount: 1,
+          fileEdges: [
+            expect.objectContaining({ sourceRelPath: "src/cli/command.ts", targetRelPath: "src/adapters/linter.ts" }),
+          ],
+        },
+      }),
+    ]);
+    // Neither the script, though a layer owns it, nor the unowned helper adds an edge or a file.
+    expect(report.summary.declaredBoundaries).toMatchObject({ judgedEdgeCount: 4, unassigned: { fileCount: 0 } });
+  });
+
+  it("leaves the same files out when no layer owns them, and does not count them as unassigned", async () => {
+    const report = await reportOf(devOnlyChainPolicy({ withCli: false }));
+
+    expect(report.violations.declaredBoundaries ?? []).toEqual([]);
+    expect(report.summary.declaredBoundaries).toMatchObject({ judgedEdgeCount: 1, unassigned: { fileCount: 0 } });
+  });
+
+  it.each([{ pathPattern: "src/cli/**" }, { domain: "src/cli" }])("reports it under %j too", async (scope) => {
+    const report = await reportOf(devOnlyChainPolicy(), scope);
+
+    expect(report.summary.declaredBoundaries).toMatchObject({ violationCount: 1 });
+  });
+
+  it("leaves every other detector and the exclusion counts as they are without a declaration", async () => {
+    const { declaredBoundaries: _judged, ...summary } = (await reportOf(devOnlyChainPolicy())).summary;
+    const undeclared = (await reportOf()).summary;
+
+    expect(undeclared.testSupport).toMatchObject({ excludedFileCount: 4 });
+    expect({ ...summary, impactTiers: undefined }).toEqual({ ...undeclared, impactTiers: undefined });
+  });
+
+  it("reads the graph and the imports once, declared or not", async () => {
+    for (const policy of [undefined, devOnlyChainPolicy()]) {
+      const { facade, graphDb, readIndexedFileImports } = chainFacade(policy);
+      await facade.getArchitectureReport({ collection: "code_x" });
+
+      expect(graphDb.readFileDependencyGraph).toHaveBeenCalledOnce();
+      expect(readIndexedFileImports).toHaveBeenCalledOnce();
+    }
+  });
+
+  it("names the languages of such files as layer-owned and judged", async () => {
+    const goCli = async (): Promise<FileDependencyGraph> => {
+      const { files, edges } = devOnlyChainGraph();
+      return {
+        files: files.map((file) => (file.relPath.startsWith("src/cli/") ? { ...file, language: "go" } : file)),
+        edges,
+      };
+    };
+    const { facade } = chainFacade(devOnlyChainPolicy(), goCli);
+    const undeclared = chainFacade(undefined, goCli).facade;
+
+    await expect(facade.listLayerOwnedLanguages({ collection: "code_x" })).resolves.toEqual(["go", "typescript"]);
+    await expect(facade.listProductionLanguages({ collection: "code_x" })).resolves.toEqual(["go", "typescript"]);
+    await expect(undeclared.listProductionLanguages({ collection: "code_x" })).resolves.toEqual(["typescript"]);
+  });
+
+  it("counts the uses of a drafted permission over the files the draft's own layers own", async () => {
+    const [ruleSet] = devOnlyChainPolicy().ruleSets;
+
+    await expect(chainFacade().facade.countBoundaryPermissionUses({ collection: "code_x" }, ruleSet)).resolves.toEqual([
+      { layer: "cli", permission: "api", edgeCount: 1 },
+    ]);
   });
 });

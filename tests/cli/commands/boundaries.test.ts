@@ -14,11 +14,17 @@ import {
 } from "../../../src/cli/commands/boundaries.js";
 import { createCli } from "../../../src/cli/create-cli.js";
 import type { GraphDbClientPool } from "../../../src/core/adapters/duckdb/pool.js";
-import { GraphFacade } from "../../../src/core/api/internal/facades/graph-facade.js";
+import { GraphFacade, type GraphFacadeDeps } from "../../../src/core/api/internal/facades/graph-facade.js";
 import { BoundaryLinterOps } from "../../../src/core/api/internal/ops/boundary-linter-ops.js";
 import type { BoundaryPolicy } from "../../../src/core/contracts/types/boundary-policy.js";
 import type { FileDependencyGraph } from "../../../src/core/contracts/types/codegraph.js";
 import { CollectionRegistry } from "../../../src/core/domains/maintenance/registry/index.js";
+import {
+  DEV_ONLY_PACKAGE,
+  devOnlyChainGraph,
+  devOnlyChainPolicy,
+  readDevOnlyChainImports,
+} from "../../core/__helpers__/dev-only-chain-fixture.js";
 import {
   createTemporaryBoundaryProject,
   type TemporaryBoundaryProject,
@@ -109,7 +115,11 @@ function forbiddenChain(count: number): { graph: FileDependencyGraph; policy: Bo
 }
 
 /** The facade the architecture report answers through, over an in-memory graph. */
-function sessionOver(graph: FileDependencyGraph, policy: BoundaryPolicy): Partial<BoundaryGraphSession> {
+function sessionOver(
+  graph: FileDependencyGraph,
+  policy: BoundaryPolicy,
+  facadeDeps: Partial<GraphFacadeDeps> = {},
+): Partial<BoundaryGraphSession> {
   const graphDb = {
     readFileDependencyGraph: vi.fn().mockResolvedValue(graph),
     readNonPublicMemberEdges: vi.fn().mockResolvedValue([]),
@@ -127,6 +137,7 @@ function sessionOver(graph: FileDependencyGraph, policy: BoundaryPolicy): Partia
       get: () => entry,
     } as unknown as CollectionRegistry,
     readBoundaryPolicy: () => ({ state: "declared", policy }),
+    ...facadeDeps,
   });
   return {
     getArchitectureReport: async ({ path: _path, ...request }) =>
@@ -156,6 +167,17 @@ describe("boundaries check", () => {
     expect(out().match(/f\d+\.ts -> /g)).toHaveLength(60 * 30);
     expect(out()).toContain("60 violations");
     expect(close).toHaveBeenCalledOnce();
+  });
+
+  it("exits 1 on a forbidden import between layer files only a test reaches (bd tea-rags-mcp-r8hme.55.15)", async () => {
+    const session = sessionOver(devOnlyChainGraph(), devOnlyChainPolicy(), {
+      readIndexedFileImports: readDevOnlyChainImports,
+      readDeclaredTestDependencies: () => ({ developmentOnly: [DEV_ONLY_PACKAGE], runtime: [] }),
+    });
+    const { deps, out } = harness({ checkLinters: inSync }, session);
+
+    expect(await runBoundariesCheck({ root: ROOT }, deps)).toBe(1);
+    expect(out()).toContain("src/cli/command.ts -> src/adapters/linter.ts");
   });
 
   it("exits 0 when all agrees, and still names a language it did not judge", async () => {

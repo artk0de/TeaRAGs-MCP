@@ -249,7 +249,7 @@ export interface DiffDetectorBoundaryReading {
    * moved one they reached. Each old edge accounts for one new edge at most.
    */
   edgesRewrittenAs: (edge: OverlayEdge) => readonly BoundaryEdge[];
-  /** Files the whole-repo report's graph leaves out (tooling, tests, test support), which it never judges. */
+  /** Files the whole-repo report judges no boundary of: tooling, tests, and test support no layer owns. */
   isNonProduction: (relPath: string) => boolean;
 }
 

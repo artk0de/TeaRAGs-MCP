@@ -30,6 +30,7 @@ import { join } from "node:path";
 import type { CollectionGraphHandle, GraphDbClientPool } from "../../../adapters/duckdb/pool.js";
 import type { RustcDriverPresenceProbe } from "../../../contracts/rustc-driver-status.js";
 import type {
+  BoundaryPolicy,
   BoundaryPolicyLookup,
   BoundaryPolicyRead,
   BoundaryRuleSet,
@@ -97,6 +98,7 @@ import {
 import { markIndexGraphAnswer } from "../infra/working-tree-graph-marks.js";
 import { readWorkingTreeGraph } from "../infra/working-tree-graph-read.js";
 import {
+  declaredBoundaryGraphOf,
   readProductionArchitectureGraph,
   type DeclaredTestDependencyLookup,
   type IndexedFileImportLookup,
@@ -962,17 +964,21 @@ export class GraphFacade {
     addr: GraphAddressing,
     ruleSet: BoundaryRuleSet,
   ): Promise<BoundaryPermissionUse[] | undefined> {
-    const graph = await this.readProductionGraph(addr);
+    const graph = await this.readProductionGraph(addr, { ruleSets: [ruleSet] });
     return graph && countBoundaryPermissionUses(graph, ruleSet);
   }
 
   /**
-   * The languages of the files the report judges, sorted; `undefined` without a
-   * codegraph. The report's own lists leave out a language no layer owns a
+   * The languages of the files the report judges, layer-owned test support
+   * included, sorted; `undefined` without a codegraph. The report's own lists leave out a language no layer owns a
    * file of, and one whose edges no rule set judges.
    */
   async listProductionLanguages(addr: GraphAddressing): Promise<string[] | undefined> {
-    const graph = await this.readProductionGraph(addr);
+    const boundaries = this.declaredBoundariesOf(resolveWorkingTree(this.deps.collectionRegistry, addr).root);
+    const graph = await this.readProductionGraph(
+      addr,
+      boundaries?.state === "declared" ? boundaries.policy : undefined,
+    );
     return graph && [...new Set(graph.files.map(({ language }) => language))].sort();
   }
 
@@ -983,7 +989,7 @@ export class GraphFacade {
   async listLayerOwnedLanguages(addr: GraphAddressing): Promise<string[] | undefined> {
     const boundaries = this.declaredBoundariesOf(resolveWorkingTree(this.deps.collectionRegistry, addr).root);
     if (boundaries?.state !== "declared") return undefined;
-    const graph = await this.readProductionGraph(addr);
+    const graph = await this.readProductionGraph(addr, boundaries.policy);
     return graph && listLayerOwnedLanguages(graph, boundaries.policy);
   }
 
@@ -1046,20 +1052,23 @@ export class GraphFacade {
       });
   }
 
-  private async readProductionGraph(addr: GraphAddressing): Promise<FileDependencyGraph | undefined> {
+  /** With a `policy`, the graph its declared boundaries are judged over. */
+  private async readProductionGraph(
+    addr: GraphAddressing,
+    policy?: BoundaryPolicy,
+  ): Promise<FileDependencyGraph | undefined> {
     const { indexedFileImports, declaredTestDependencies, treeFileText } = addressedTestSupportLookups(this.deps, addr);
     const { graph } = await this.withMarkedReadHandle<{ graph?: FileDependencyGraph }>(
       addr,
-      async (handle) => ({
-        graph: (
-          await readProductionArchitectureGraph(
-            handle.graphDb,
-            indexedFileImports,
-            declaredTestDependencies,
-            treeFileText,
-          )
-        ).graph,
-      }),
+      async (handle) => {
+        const production = await readProductionArchitectureGraph(
+          handle.graphDb,
+          indexedFileImports,
+          declaredTestDependencies,
+          treeFileText,
+        );
+        return { graph: (policy ? declaredBoundaryGraphOf(production, policy) : production).graph };
+      },
       {},
     );
     return graph;
