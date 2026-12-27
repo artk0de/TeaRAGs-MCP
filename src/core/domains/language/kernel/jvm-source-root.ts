@@ -9,6 +9,9 @@ import type { RelPath } from "../../../contracts/types/codegraph.js";
 /** `<module>/src/<set>/<java|kotlin>/...`: the layout Gradle and Maven share. */
 const SOURCE_SET_LAYOUT = /^(?:(.*)\/)?src\/([^/]+)\/(?:java|kotlin)\//;
 
+/** `<module>/<platform>/<src|test>/...`: the short multiplatform layout of kotlinx.coroutines. */
+const PLATFORM_LAYOUT = /^(?:(.*)\/)?((?:common|concurrent|jvm|js|native|wasm)(?:[A-Z][A-Za-z]*)?)\/(src|test)\//;
+
 interface JvmSourceRoot {
   readonly path: string;
   /** The source set and its module, when the path follows the Gradle layout. */
@@ -26,6 +29,12 @@ function jvmSourceRootOf(relPath: RelPath, packageName: string): JvmSourceRoot {
     const [, module = "", sourceSet] = layout;
     return { path: `${module}/src/${sourceSet}`, sourceSet, module };
   }
+  const platformLayout = PLATFORM_LAYOUT.exec(relPath);
+  if (platformLayout !== null) {
+    const [, module = "", platform, purpose] = platformLayout;
+    const sourceSet = `${platform}${purpose === "test" ? "Test" : "Main"}`;
+    return { path: `${module}/${platform}/${purpose}`, sourceSet, module };
+  }
   const directory = relPath.split("/").slice(0, -1);
   const packageSegments = packageName.split(".");
   let spelled = Math.min(directory.length, packageSegments.length);
@@ -33,8 +42,26 @@ function jvmSourceRootOf(relPath: RelPath, packageName: string): JvmSourceRoot {
   return { path: directory.slice(0, directory.length - spelled).join("/") };
 }
 
-function isCommon(root: JvmSourceRoot): boolean {
-  return root.sourceSet?.startsWith("common") === true;
+function isTestSet(sourceSet: string | undefined): boolean {
+  return sourceSet !== undefined && /^test|Test/.test(sourceSet);
+}
+
+/** The common tests are common to test source sets only. */
+function isCommonFor(importer: JvmSourceRoot, { sourceSet }: JvmSourceRoot): boolean {
+  return sourceSet === "commonMain" || (sourceSet === "commonTest" && isTestSet(importer.sourceSet));
+}
+
+/** Common code compiles without the platform source sets, and only a test compiles against the common tests. */
+function isVisibleFrom(importer: JvmSourceRoot, target: JvmSourceRoot): boolean {
+  if (target.sourceSet === undefined || isCommonFor(importer, target)) return true;
+  const isCommonImporter = importer.sourceSet === "commonMain" || importer.sourceSet === "commonTest";
+  return !isCommonImporter && target.sourceSet !== "commonTest";
+}
+
+/** Whether `importer` is the test source set of the code in `target`: `test` of `main`, `jvmTest` of `jvmMain`. */
+function isTestOf(importer: JvmSourceRoot, target: JvmSourceRoot): boolean {
+  if (importer.module !== target.module || !isTestSet(importer.sourceSet)) return false;
+  return target.sourceSet === "main" || target.sourceSet === importer.sourceSet?.replace(/Test$/, "Main");
 }
 
 /** A file: its path and the package it declares. */
@@ -43,32 +70,26 @@ export interface JvmPackageFile {
   readonly packageName: string;
 }
 
-/** Common code compiles without the platform source sets, so it never reads one. */
-export function isVisibleToJvmFile(target: JvmPackageFile, importer: JvmPackageFile): boolean {
-  const from = jvmSourceRootOf(importer.relPath, importer.packageName);
-  const to = jvmSourceRootOf(target.relPath, target.packageName);
-  return !isCommon(from) || to.sourceSet === undefined || isCommon(to);
-}
-
-/** The files among `files` that share the source root of `anchor`. */
-export function inSameJvmSourceRoot(files: readonly JvmPackageFile[], anchor: JvmPackageFile): JvmPackageFile[] {
-  const { path } = jvmSourceRootOf(anchor.relPath, anchor.packageName);
-  return files.filter((file) => jvmSourceRootOf(file.relPath, file.packageName).path === path);
-}
-
 /**
  * The declaring files `importer` reads: those of its own source root, else those
- * of the one common root (its module's first), else those of the only root there
- * is. Two roots that fit equally well answer nothing.
+ * of the code it tests, else those of the one common root (its module's first),
+ * else those of the only root there is. Two roots that fit equally well answer
+ * nothing.
  */
-export function chooseJvmSourceRoot(files: readonly JvmPackageFile[], importer: JvmPackageFile): JvmPackageFile[] {
-  const visible = files.filter((file) => isVisibleToJvmFile(file, importer));
-  const own = inSameJvmSourceRoot(visible, importer);
-  if (own.length > 0) return own;
-  const { module } = jvmSourceRootOf(importer.relPath, importer.packageName);
-  const rootOf = (file: JvmPackageFile): JvmSourceRoot => jvmSourceRootOf(file.relPath, file.packageName);
-  const common = visible.filter((file) => isCommon(rootOf(file)));
-  const commonOfModule = common.filter((file) => rootOf(file).module === module);
-  const candidates = [commonOfModule, common, visible].find((tier) => tier.length > 0) ?? [];
-  return new Set(candidates.map((file) => rootOf(file).path)).size === 1 ? candidates : [];
+export function chooseJvmSourceRoot<F extends JvmPackageFile>(files: readonly F[], importer: JvmPackageFile): F[] {
+  const from = jvmSourceRootOf(importer.relPath, importer.packageName);
+  const visible = files
+    .map((file) => ({ file, root: jvmSourceRootOf(file.relPath, file.packageName) }))
+    .filter(({ root }) => isVisibleFrom(from, root));
+  const common = visible.filter(({ root }) => isCommonFor(from, root));
+  const tiers = [
+    visible.filter(({ root }) => root.path === from.path),
+    visible.filter(({ root }) => isTestOf(from, root)),
+    common.filter(({ root }) => root.module === from.module),
+    common,
+    visible,
+  ];
+  const candidates = tiers.find((tier) => tier.length > 0) ?? [];
+  const isOneRoot = new Set(candidates.map(({ root }) => root.path)).size === 1;
+  return isOneRoot ? candidates.map(({ file }) => file) : [];
 }

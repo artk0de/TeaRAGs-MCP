@@ -103,6 +103,7 @@ export {
 export { JvmImportFileEdgeResolver } from "./jvm-import-file-edges.js";
 export { jvmFilesDeclaringType } from "./jvm-imported-type.js";
 export { isJvmSourcePath } from "./jvm-source-path.js";
+export { hasPackageLevelError, JvmTypeShapes, packageLevelNodesOf, type JvmTypeShape } from "./jvm-type-shapes.js";
 export { JvmUsedNames } from "./jvm-used-names.js";
 export { symbolLookupOptionsFor, type CallRoleSymbolLookupOptions } from "./symbol-kind-roles.js";
 export {

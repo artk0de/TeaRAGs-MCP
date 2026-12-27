@@ -124,6 +124,12 @@ describe("mergeExtraction — arrays concat, base first", () => {
     expect(merged.packageQualifiedNames).toEqual(["a.T", "b.T", "c.T"]);
   });
 
+  it("unions mentionedTypeNames, each name once and sorted (bd d9z2r.2)", () => {
+    const base = baseExtraction({ mentionedTypeNames: ["Flow", "Sink"] });
+    const merged = mergeExtraction(base, { mentionedTypeNames: ["Entry", "Flow"] });
+    expect(merged.mentionedTypeNames).toEqual(["Entry", "Flow", "Sink"]);
+  });
+
   it("keeps the first packageDeclaration: a file has one package clause (bd d9z2r.2)", () => {
     const declared = { packageName: "lib", names: [{ name: "Repo" }] };
     const base = baseExtraction({ packageDeclaration: declared });

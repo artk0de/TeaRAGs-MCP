@@ -51,6 +51,10 @@
  * The same facet takes the member census of each class it declares (bd
  * tea-rags-mcp-ffxfc): a case carrying `typeMemberCensusFacet` is pinned as the
  * merge plus exactly that `typeMemberCensus`.
+ *
+ * Java names the package of every file, the default one included (bd
+ * tea-rags-mcp-d9z2r.2): a case carrying `packageDeclarationFacet` is pinned as
+ * the merge plus exactly that `packageDeclaration`.
  */
 
 import Parser from "tree-sitter";
@@ -96,6 +100,8 @@ interface LanguageCase {
   readonly typeDeclarationFacet?: FileExtraction["typeDeclarations"];
   /** The `typeMemberCensus` the type-declaration facet adds. Absent ⇒ none. */
   readonly typeMemberCensusFacet?: FileExtraction["typeMemberCensus"];
+  /** The `packageDeclaration` the package-names facet adds. Absent ⇒ none. */
+  readonly packageDeclarationFacet?: FileExtraction["packageDeclaration"];
 }
 
 /** Each fixture declares exactly one concrete type (class / struct) and no abstraction. */
@@ -192,6 +198,7 @@ const CASES: readonly LanguageCase[] = [
     native: extractFromJavaFile,
     visibilityFacet: { Svc: "public", "Svc#run": "public" },
     declarationFacet: returnOf("Svc#run", "run", 4, "String"),
+    packageDeclarationFacet: { packageName: "", names: [{ name: "Svc" }], memberNames: ["run"] },
   },
   {
     language: "rust",
@@ -250,7 +257,9 @@ describe("native walkers composed through the extraction pass-runner", () => {
       symbolKindFacet,
       typeDeclarationFacet,
       typeMemberCensusFacet,
+      packageDeclarationFacet,
     } = testCase;
+    const packageFacet = packageDeclarationFacet === undefined ? {} : { packageDeclaration: packageDeclarationFacet };
 
     if (passes.length === 0) {
       it(`${language}: the composer returns the native extraction BY IDENTITY under its own pass list`, () => {
@@ -278,6 +287,7 @@ describe("native walkers composed through the extraction pass-runner", () => {
             typeMemberCensusFacet,
           ),
           ...(visibilityFacet === undefined ? {} : ONE_CONCRETE_TYPE),
+          ...packageFacet,
         });
       });
     }
@@ -298,6 +308,7 @@ describe("native walkers composed through the extraction pass-runner", () => {
           typeMemberCensusFacet,
         ),
         ...(visibilityFacet === undefined ? {} : ONE_CONCRETE_TYPE),
+        ...packageFacet,
       });
       expect(viaFactory.chunks.length).toBeGreaterThan(0);
     });

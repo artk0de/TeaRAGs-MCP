@@ -76,7 +76,12 @@ import {
 } from "./call-arg-param-types.js";
 import type { CallerParamEvidence, CallerParamTypes } from "./caller-param-types.js";
 import { buildHierarchySnapshot, normalizeInheritanceEdges } from "./inheritance-edges.js";
-import { languageFamilyOf, LanguageFamilyRecord, languagesSharingFamilyWith } from "./language-family-record.js";
+import {
+  languageFamilyOf,
+  LanguageFamilyRecord,
+  languagesReadWith,
+  languagesSharingFamilyWith,
+} from "./language-family-record.js";
 import { paramFamilyFactsOf, paramFamilyFieldChannelOf, type ParamFamilyFieldChannel } from "./param-family.js";
 import { selectHydratablePass1Aggregates } from "./pass1-aggregates.js";
 import { RECEIVER_KINDS, type ReceiverKind } from "./receiver-kind.js";
@@ -1772,8 +1777,8 @@ export class CodegraphRunState {
   private async hydratePersistedPass1Aggregates(
     load: (scope: Pass1AggregateReadScope) => Promise<readonly CodegraphPass1FileAggregates[]>,
   ): Promise<void> {
-    const scope = this.walkedFamilyScope();
-    const { languages } = scope;
+    const languages = languagesReadWith(this.extractedRelPathsByLanguage.keys());
+    const scope: Pass1AggregateReadScope = { kind: "languages", languages };
     let persisted: readonly CodegraphPass1FileAggregates[];
     try {
       persisted = await load(scope);

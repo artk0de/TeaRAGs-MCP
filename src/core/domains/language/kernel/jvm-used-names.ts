@@ -9,12 +9,18 @@ export class JvmUsedNames {
   private readonly types = new Set<string>();
   private readonly values = new Set<string>();
   private readonly members = new Set<string>();
+  private readonly typeEvidence = new Set<string>();
   private readonly declaredTypes = new Set<string>();
   private readonly declaredValues = new Set<string>();
   private readonly declaredFunctions = new Set<string>();
 
   useType(name: string): void {
     this.types.add(name);
+  }
+
+  /** A type the file names without a lookup by the imports: the `Entry` of `Map.Entry`, the type of a literal. */
+  mentionType(name: string): void {
+    this.typeEvidence.add(name);
   }
 
   /** A name in expression position: a value, a callee or the type a static member is read off. */
@@ -37,6 +43,12 @@ export class JvmUsedNames {
 
   declareFunction(name: string): void {
     this.declaredFunctions.add(name);
+  }
+
+  /** Every type the file has in hand, sorted, whichever way its name got there. */
+  mentionedTypeNames(): string[] {
+    const values = [...this.values].filter((name) => /^\p{Lu}/u.test(name));
+    return [...new Set([...this.types, ...this.typeEvidence, ...this.declaredTypes, ...values])].sort();
   }
 
   /** Bare names, then `.member` names, sorted; `importedNames` are bound by explicit imports. */

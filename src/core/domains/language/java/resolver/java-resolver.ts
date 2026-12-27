@@ -64,7 +64,6 @@ export class JavaCallResolver implements CallResolver {
   private readonly importFileEdges = new JvmImportFileEdgeResolver({
     mapper: this.importFileMapper,
     importsCallables: false,
-    lookupByShortName: lookupJavaSymbolsByShortName,
   });
   private readonly strategies: SymbolResolutionStrategy[];
 

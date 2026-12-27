@@ -144,6 +144,52 @@ describe("Java import file edges", () => {
     ]);
   });
 
+  it.each([
+    ["a superclass", "public class Base { public static class Entry {} }", "class App extends x.Base"],
+    [
+      "an interface",
+      "public interface Base<T> { class Entry {} }",
+      "class App implements java.io.Serializable, Base<String>",
+    ],
+    ["an interface's interface", "public interface Base { interface Entry {} }", "interface App extends Base"],
+  ])("lets a nested type inherited from %s win over the wildcard", async (_form, base, header) => {
+    const edges = await jvmFileEdgesOf({
+      [`${LIB}/Entry.java`]: type("lib", "public class Entry"),
+      [`${LIB}/Free.java`]: type("lib", "public class Free"),
+      "src/main/java/x/Base.java": `package x;\n${base}\n`,
+      [APP]: `package app;\nimport lib.*;\nimport x.Base;\n${header} { Entry e = null; Free f = null; }\n`,
+    });
+    expect(edges).toEqual([`${APP} -> ${LIB}/Free.java [lib.*]`, `${APP} -> src/main/java/x/Base.java [x.Base]`]);
+  });
+
+  it("lets the default package win over the wildcard for a file without a package clause", async () => {
+    const edges = await jvmFileEdgesOf({
+      [`${LIB}/Repo.java`]: type("lib", "public class Repo"),
+      "src/main/java/Repo.java": "class Repo {}\n",
+      "src/main/java/App.java": "import lib.*;\nclass App { Repo r; }\n",
+    });
+    expect(edges).toEqual([]);
+  });
+
+  it("points a static import at a package-private record of the importer's own package only", async () => {
+    const record = "package lib;\n\nrecord Conf(int size) {\n  static Conf of() { return null; }\n}\n";
+    const edges = await jvmFileEdgesOf({
+      "src/main/java/any/Conf.java": record,
+      "src/main/java/lib/User.java": "package lib;\nimport static lib.Conf.of;\nclass User { Object o = of(); }\n",
+      [APP]: app("import static lib.Conf.of;", ""),
+    });
+    expect(edges).toEqual(["src/main/java/lib/User.java -> src/main/java/any/Conf.java [lib.Conf.of]"]);
+  });
+
+  it("points an import at the unparseable file named after the type", async () => {
+    const edges = await jvmFileEdgesOf({
+      "x/Repo.java": "package lib;\npublic value class Repo { int a; }\n",
+      "x/Whole.java": "package lib;\nclass Other {}\n",
+      [APP]: app("import lib.Repo;\nimport lib.Whole;", ""),
+    });
+    expect(edges).toEqual([`${APP} -> x/Repo.java [lib.Repo]`]);
+  });
+
   it("keeps the edge when a later run walks the importer alone", async () => {
     const sources = {
       "x/models.java": "package lib;\npublic class Repo {}\n",

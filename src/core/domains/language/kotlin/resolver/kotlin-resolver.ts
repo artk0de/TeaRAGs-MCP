@@ -45,7 +45,6 @@ export class KotlinCallResolver implements CallResolver {
   private readonly importFileEdges = new JvmImportFileEdgeResolver({
     mapper: new KotlinImportFileMapper(),
     importsCallables: true,
-    lookupByShortName: lookupKotlinSymbolsByShortName,
   });
   private readonly strategies: SymbolResolutionStrategy[];
 
