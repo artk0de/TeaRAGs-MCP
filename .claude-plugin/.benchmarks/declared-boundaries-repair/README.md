@@ -1,8 +1,8 @@
-# Repairing declared-boundary findings — UNRUN
+# Repairing declared-boundary findings
 
 Cases for the `declaredBoundaries` guidance (`repair/declaredBoundaries.md`,
-review guide, data-driven-generation Step 7). No actor has run: they need a
-build of this branch linked and the owner's permission.
+review guide, data-driven-generation Step 7). Runs: `2026-12-28/` (Claude, once
+per case).
 
 Sources carry a `.fixture` suffix so this repository neither lints nor indexes
 them. Drop the suffix from every copied file.

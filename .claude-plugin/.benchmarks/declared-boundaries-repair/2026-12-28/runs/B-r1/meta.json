@@ -1,0 +1,21 @@
+{
+ "case": "B",
+ "model": "opus",
+ "exit": 0,
+ "seconds": 26,
+ "turns": 7,
+ "costUsd": 0.30882719999999997,
+ "calls": 6,
+ "log": [
+  "6960863 initial"
+ ],
+ "status": [
+  " M .tea-rags/boundaries.yml",
+  " M .tea-rags/generated/boundaries.eslint.mjs",
+  " M src/web/price-label.js"
+ ],
+ "findingsAfter": [
+  [],
+  true
+ ]
+}
