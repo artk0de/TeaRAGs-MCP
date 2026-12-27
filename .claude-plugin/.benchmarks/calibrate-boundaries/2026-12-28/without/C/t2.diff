@@ -1,0 +1,50 @@
+diff --git a/.tea-rags/boundaries.yml b/.tea-rags/boundaries.yml
+index 5828fd7..204d148 100644
+--- a/.tea-rags/boundaries.yml
++++ b/.tea-rags/boundaries.yml
+@@ -4,6 +4,9 @@ layers:
+   api: # HTTP only
+     paths: ["src/api/**"]
+     mayDependOn: [orders]
++  jobs:
++    paths: ["src/jobs/**"]
++    mayDependOn: [orders]
+   orders:
+     paths: ["src/orders/**"]
+     mayDependOn: [db]
+diff --git a/src/api/stats-route.ts b/src/api/stats-route.ts
+index 091a676..7d2990d 100644
+--- a/src/api/stats-route.ts
++++ b/src/api/stats-route.ts
+@@ -1,3 +1,3 @@
+-import { query } from "../db/connection.js";
++import { countOrders } from "../orders/order-store.js";
+ 
+-export const stats = async (): Promise<string> => JSON.stringify(await query("select count(*) from orders"));
++export const stats = async (): Promise<string> => JSON.stringify(await countOrders());
+diff --git a/src/jobs/purge-cancelled.ts b/src/jobs/purge-cancelled.ts
+index ca9f4de..6ff0198 100644
+--- a/src/jobs/purge-cancelled.ts
++++ b/src/jobs/purge-cancelled.ts
+@@ -1,5 +1,5 @@
+-import { query } from "../db/connection.js";
++import { deleteCancelledOrders } from "../orders/order-store.js";
+ 
+ export const purgeCancelled = async (): Promise<void> => {
+-  await query("delete from orders where cancelled = true");
++  await deleteCancelledOrders();
+ };
+diff --git a/src/orders/order-store.ts b/src/orders/order-store.ts
+index 768b5f1..7435104 100644
+--- a/src/orders/order-store.ts
++++ b/src/orders/order-store.ts
+@@ -7,3 +7,9 @@ export const unpaidOrders = async (): Promise<Order[]> =>
+ export const cancelOrder = async (id: string): Promise<void> => {
+   await query("update orders set cancelled = true where id = ?", [id]);
+ };
++
++export const deleteCancelledOrders = async (): Promise<void> => {
++  await query("delete from orders where cancelled = true");
++};
++
++export const countOrders = async (): Promise<Record<string, unknown>[]> => query("select count(*) from orders");

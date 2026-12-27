@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { readBoundaryPolicy } from "../../src/bootstrap/boundary-policy-lookup.js";
+import { readBoundaryDraftPolicy, readBoundaryPolicy } from "../../src/bootstrap/boundary-policy-lookup.js";
 
 const VALID = "version: 1\nlayers:\n  core:\n    paths: [src/core/**]\n    mayDependOn: []\n";
 
@@ -100,6 +100,42 @@ describe("readBoundaryPolicy", () => {
     it("a glob the matcher cannot compile", () => {
       writeFileSync(yml(), VALID.replace("src/core/**", '"{}"'));
       expectInvalid("boundaries.yml", /layers\.core\.paths/);
+    });
+  });
+});
+
+describe("readBoundaryDraftPolicy (bd tea-rags-mcp-sb7uw)", () => {
+  let root: string;
+  const write = (name: string, text: string) => {
+    writeFileSync(join(root, ".tea-rags", name), text);
+  };
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), "boundary-draft-policy-"));
+    mkdirSync(join(root, ".tea-rags"));
+  });
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it("answers the draft, whatever boundaries.yml holds", () => {
+    write("boundaries.draft.yml", VALID);
+    write("boundaries.yml", "layers: 7\n");
+
+    expect(readBoundaryDraftPolicy(root)).toMatchObject({
+      state: "declared",
+      policy: { ruleSets: [{ source: ".tea-rags/boundaries.draft.yml", layers: [{ name: "core" }] }] },
+    });
+  });
+
+  it("answers absent without a draft, and invalid with a message naming the draft", () => {
+    write("boundaries.yml", VALID);
+    expect(readBoundaryDraftPolicy(root)).toEqual({ state: "absent" });
+
+    write("boundaries.draft.yml", "version: 1\nlayers: 7\n");
+    expect(readBoundaryDraftPolicy(root)).toEqual({
+      state: "invalid",
+      message: expect.stringMatching(/boundaries\.draft\.yml: layers/),
     });
   });
 });

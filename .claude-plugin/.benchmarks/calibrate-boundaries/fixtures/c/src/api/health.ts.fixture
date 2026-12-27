@@ -1,0 +1,3 @@
+import { query } from "../db/connection.js";
+
+export const health = async (): Promise<boolean> => (await query("select 1")).length === 1;

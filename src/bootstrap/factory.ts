@@ -154,6 +154,7 @@ import {
   type WorkingTreeGraphCodegraphRuntime,
 } from "../core/api/index.js";
 import { CODEGRAPH_SYMBOLS_PROVIDER_KEY } from "../core/contracts/codegraph-payload.js";
+import type { BoundaryPolicyLookup } from "../core/contracts/types/boundary-policy.js";
 import type {
   ContainerAncestorResolver,
   SymbolChunkResolver,
@@ -184,7 +185,7 @@ import {
   type ServerInstructionsMode,
 } from "../mcp/resources/index.js";
 import { buildMcpAutoUpdateTrigger } from "./auto-update/mcp-hint.js";
-import { readBoundaryPolicy } from "./boundary-policy-lookup.js";
+import { readBoundaryDraftPolicy, readBoundaryPolicy } from "./boundary-policy-lookup.js";
 import { hydrateCodegraphSymbolTable } from "./codegraph-symbol-table-hydration.js";
 import { readCollectionDeclarations, readDeclaredCollections, readProjectTerms } from "./collection-declarations.js";
 import {
@@ -914,6 +915,8 @@ export function wireCodegraph(
   readSymbolIsTest?: GraphFacadeDeps["readSymbolIsTest"],
   /** One-line signatures of graph symbols from the index payload — the call tree's rows (bd tea-rags-mcp-afdpc). */
   readSymbolSignatures?: GraphFacadeDeps["readSymbolSignatures"],
+  /** What the architecture reads judge declared boundaries by; `createAppContext` swaps in the draft for `check --draft`. */
+  boundaryPolicyLookup: BoundaryPolicyLookup = readBoundaryPolicy,
 ): CodegraphContext | undefined {
   // Defensive: legacy/mocked configs may omit the codegraph section
   // entirely. Treat that as "disabled" so the `codegraph.enabled` config
@@ -1076,7 +1079,7 @@ export function wireCodegraph(
     // tea-rags-mcp-r8hme.52.19) — the same exclusion the manifests feed.
     ...(readIndexedFileImports ? { readTreeFileText } : {}),
     // The addressed tree's own boundaries.yml, re-read on every call (bd tea-rags-mcp-r8hme.55).
-    readBoundaryPolicy,
+    readBoundaryPolicy: boundaryPolicyLookup,
     // What `boundaries check` cannot judge: files the graph lacks, and changed files without edges.
     readDeclaredChildCollections: (root) => new ProjectConfigDir(root).readCollections().collections,
     canHaveFileEdges: createFileEdgeAdmission(),
@@ -1595,6 +1598,13 @@ export interface AppContextOptions {
    * Default `false`.
    */
   eagerManagedPoolStart?: boolean;
+  /**
+   * The architecture report judges by `.tea-rags/boundaries.draft.yml` instead
+   * of `boundaries.yml`, which is then not read (`tea-rags boundaries check
+   * --draft`, bd tea-rags-mcp-sb7uw). Reviews keep to the declaration.
+   * Default `false`.
+   */
+  judgeBoundaryDraft?: boolean;
 }
 
 export async function createAppContext(config: AppConfig, options?: AppContextOptions): Promise<AppContext> {
@@ -1704,6 +1714,7 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
     async (request) => requestFileFacts.withinRequest(request),
     async (collectionName, symbolId) => readPayloadSymbolIsTest(infra.qdrant, collectionName, symbolId),
     async (collectionName, symbolIds) => readPayloadSymbolSignatures(infra.qdrant, collectionName, symbolIds),
+    options?.judgeBoundaryDraft ? readBoundaryDraftPolicy : readBoundaryPolicy,
   );
   // Swept with the chunk store's schedule (first after 2 min, then every 6 h,
   // unref'd, throttled across processes by a stamp) — here,

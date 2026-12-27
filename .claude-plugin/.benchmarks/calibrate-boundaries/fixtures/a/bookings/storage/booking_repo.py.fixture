@@ -1,0 +1,14 @@
+from bookings.domain.booking import Booking
+from bookings.storage.db import connect
+
+
+def save_booking(booking: Booking) -> None:
+    with connect() as db:
+        db.execute(
+            "insert into bookings values (?, ?, ?, ?)",
+            (booking.guest, booking.room.number, booking.arrives, booking.leaves),
+        )
+
+
+def count_bookings() -> int:
+    return connect().execute("select count(*) from bookings").fetchone()[0]

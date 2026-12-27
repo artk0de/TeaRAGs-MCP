@@ -1,0 +1,3 @@
+import { issueInvoice } from "../application/issue-invoice.js";
+
+export const submitInvoice = (form) => issueInvoice(form.client, form.lines);

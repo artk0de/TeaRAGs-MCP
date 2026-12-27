@@ -1,0 +1,3 @@
+import { listInvoices } from "../infrastructure/invoice-store.js";
+
+export const recentInvoices = (count) => listInvoices().slice(-count);

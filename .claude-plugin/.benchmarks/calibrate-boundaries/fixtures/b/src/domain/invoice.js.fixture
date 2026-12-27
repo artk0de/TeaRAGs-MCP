@@ -1,0 +1,8 @@
+// eslint-disable-next-line no-restricted-imports -- until invoices get their date passed in
+import { today } from "../infrastructure/clock.js";
+
+export const createInvoice = (client, lines) => ({
+  client,
+  issuedOn: today(),
+  total: lines.reduce((sum, line) => sum + line.cents, 0),
+});

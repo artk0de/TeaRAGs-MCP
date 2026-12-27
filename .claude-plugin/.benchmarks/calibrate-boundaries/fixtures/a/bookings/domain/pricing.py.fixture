@@ -1,0 +1,7 @@
+from bookings.domain.booking import Booking
+from bookings.storage.season_repo import season_factor
+
+
+def total_price(booking: Booking) -> int:
+    factor = season_factor(booking.arrives)
+    return round(booking.nights() * booking.room.night_price * factor)

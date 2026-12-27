@@ -1,0 +1,14 @@
+from datetime import date
+
+from bookings.services.reserve import reserve
+from bookings.web.views import booking_page
+
+
+def post_booking(form: dict[str, str]) -> str:
+    price = reserve(
+        form["guest"],
+        int(form["room"]),
+        date.fromisoformat(form["arrives"]),
+        date.fromisoformat(form["leaves"]),
+    )
+    return booking_page(form["guest"], price)

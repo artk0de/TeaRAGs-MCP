@@ -1,0 +1,12 @@
+from datetime import date
+
+from bookings.domain.booking import Booking
+from bookings.domain.pricing import total_price
+from bookings.storage.booking_repo import save_booking
+from bookings.storage.room_repo import find_room
+
+
+def reserve(guest: str, number: int, arrives: date, leaves: date) -> int:
+    booking = Booking(guest, find_room(number), arrives, leaves)
+    save_booking(booking)
+    return total_price(booking)

@@ -344,6 +344,23 @@ describe("resolveBoundaryProjectRoot", () => {
     expect(rootOf("repo/src")).toBe(real("repo"));
     expect(rootOf("plain/src")).toBe(real("plain/src"));
   });
+
+  it("takes the nearest draft too when asked for one, and still the root an import writes to (bd tea-rags-mcp-sb7uw)", () => {
+    const draftRootOf = (relPath: string) => resolveBoundaryProjectRoot(join(project.root, relPath), { draft: true });
+    projectWith({
+      ".git/HEAD": "ref: refs/heads/main\n",
+      [BOUNDARY_DRAFT_FILE]: DECLARATION,
+      "plain/src/a.ts": "",
+      [`declared/${YML}`]: DECLARATION,
+      [`drafted/${BOUNDARY_DRAFT_FILE}`]: DECLARATION,
+      "drafted/src/b.ts": "",
+    });
+
+    expect(draftRootOf("plain/src")).toBe(real());
+    expect(draftRootOf("declared")).toBe(real("declared"));
+    expect(draftRootOf("drafted/src")).toBe(real("drafted"));
+    expect(rootOf("drafted/src")).toBe(real());
+  });
 });
 
 describe("describeUnfinishedCodegraph", () => {

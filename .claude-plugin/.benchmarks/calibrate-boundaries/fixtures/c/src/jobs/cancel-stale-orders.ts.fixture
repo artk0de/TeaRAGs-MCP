@@ -1,0 +1,8 @@
+import type { Order } from "../orders/order.js";
+import { cancelOrder, unpaidOrders } from "../orders/order-store.js";
+
+const isStale = (order: Order, now: number): boolean => now - order.placedAt > 86_400_000;
+
+export const cancelStaleOrders = async (now: number): Promise<void> => {
+  for (const order of await unpaidOrders()) if (isStale(order, now)) await cancelOrder(order.id);
+};

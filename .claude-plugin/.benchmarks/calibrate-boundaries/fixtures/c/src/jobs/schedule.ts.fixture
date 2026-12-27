@@ -1,0 +1,7 @@
+import { cancelStaleOrders } from "./cancel-stale-orders.js";
+import { purgeCancelled } from "./purge-cancelled.js";
+
+export const runNightly = async (): Promise<void> => {
+  await cancelStaleOrders(Date.now());
+  await purgeCancelled();
+};

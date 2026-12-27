@@ -1,0 +1,7 @@
+import { recentInvoices } from "../application/list-invoices.js";
+import { formatMoney } from "../domain/money.js";
+
+export const invoiceTable = () =>
+  recentInvoices(20)
+    .map((invoice) => `${invoice.client}\t${formatMoney(invoice.total)}`)
+    .join("\n");

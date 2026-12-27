@@ -1,0 +1,16 @@
+# Agreed with the team on 12 May. Ask Mira before you loosen a rule.
+version: 1
+layers:
+  api: # HTTP only
+    paths: ["src/api/**"]
+    mayDependOn: [orders]
+  orders:
+    paths: ["src/orders/**"]
+    mayDependOn: [db]
+  db:
+    paths: ["src/db/**"]
+    mayDependOn: []
+exceptions:
+  - from: "src/api/health.ts"
+    to: "src/db/connection.ts"
+    reason: "the health check pings the database"

@@ -1,0 +1,10 @@
+Bash {"command": "git ls-files | head -200; ls -A . .tea-rags 2>/dev/null", "description": "List tracked files and config directories"}
+Grep {"pattern": "layer|boundar|depcruise|dependency-cruiser|import/no-restricted|packwerk|сло[йиёе]", "-i": true, "output_mode": "content", "glob": "!{node_modules,package-lock.json}"}
+ToolSearch {"query": "select:mcp__tea-rags__get_architecture_report,mcp__tea-rags__get_index_status"}
+Read {"file_path": "/private/tmp/bnd-cal-without-c/shop-orders/.tea-rags/boundaries.yml"}
+Grep {"pattern": "\\b(import|export .* from|require)\\b", "path": "/private/tmp/bnd-cal-without-c/shop-orders/src", "output_mode": "content"}
+mcp__tea-rags__get_architecture_report {"project": "shop-orders", "path": "/private/tmp/bnd-cal-without-c/shop-orders", "evidenceLimit": "all"}
+ToolSearch {"query": "select:ReadMcpResourceTool"}
+Edit {"replace_all": false, "file_path": "/private/tmp/bnd-cal-without-c/shop-orders/.tea-rags/boundaries.yml", "old_string": "    mayDependOn: [orders]\n  orders:", "new_string": "    mayDependOn: [orders]\n  jobs:\n    paths: [\"src/jobs/**\"]\n    mayDependOn: [orders]\n  orders:"}
+mcp__tea-rags__find_symbol {"project": "shop-orders", "path": "/private/tmp/bnd-cal-without-c/shop-orders", "symbols": ["src/jobs/purge-cancelled.ts", "src/orders/order-store.ts", "src/api/stats-route.ts"]}
+mcp__tea-rags__get_architecture_report {"project": "shop-orders", "path": "/private/tmp/bnd-cal-without-c/shop-orders", "detectors": ["declaredBoundaries"], "evidenceLimit": "all"}
