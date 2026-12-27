@@ -5,6 +5,10 @@ when:
   - a timeout fires although the server had answered in time
   - add a calculation that keeps the CPU busy for seconds to indexing or search
   - health checks fail only while one CPU core is fully busy
+when_on_review:
+  - the diff adds a synchronous loop over all points, files or graph edges
+  - the diff adds a sort, percentile or graph algorithm over a whole collection
+  - the diff moves a computation between a worker and the main process
 what:
   Break a synchronous pass that can take seconds into groups with a setImmediate
   pause between them, or run it in a worker; async alone does not free the loop

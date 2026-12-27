@@ -6,6 +6,11 @@ when:
   - backfill a new payload field onto every stored point that lacks it
   - backfill finished, yet thousands of chunks still come back as lacking the
     field
+when_on_review:
+  - the diff adds or changes a Qdrant filter with is_empty, or a must_not
+    condition on a payload key that a later step fills
+  - the diff adds a backfill that writes a payload key onto stored points
+  - the diff adds or changes a count of points that are not processed yet
 what:
   Decide by counting the points that HAVE the key; use is_empty or must_not only
   to pick candidates, then check the live payload of each before writing

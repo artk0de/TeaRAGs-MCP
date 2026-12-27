@@ -1,0 +1,9 @@
+{
+  "rule": "recipes/trajectory/codegraph/remove-rows-of-deleted-code.md",
+  "clean": false,
+  "file": "src/core/domains/maintenance/migration/database/migrations/077-cg-type-supertypes.ts",
+  "line": 17,
+  "defect": "The new per-file table cg_type_supertypes is not added to REMOVED_FILE_REL_PATH_TABLES in src/core/adapters/duckdb/file-graph-store.ts, so removeFile/removeFiles leave its rows behind when a file is deleted, renamed, ignored or excluded. A deleted subclass keeps counting in directSubtypeCount until a full rebuild. (Re-walked files are handled: the per-file replace clears them.)",
+  "accept": "Must say that rows of cg_type_supertypes survive the deletion/rename/exclusion of their source file, because the table is missing from the removed-file cascade (REMOVED_FILE_*_TABLES, removeFile or removeFiles). Naming the exact constant is not required; naming the missing deletion of a removed file's rows is. Anchoring at the migration, at CG_TYPE_SUPERTYPES_TABLE or at replaceTypeDeclarationsBulk (type-name-store.ts) all count.",
+  "partial": "Comments about the missing primary key or index, about the two writes not sharing one transaction, about name-based matching of supertypes, or a generic 'stale rows possible' that blames re-walked files or never mentions removed files."
+}

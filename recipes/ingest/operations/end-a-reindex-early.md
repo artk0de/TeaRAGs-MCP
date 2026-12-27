@@ -6,6 +6,13 @@ when:
   - give a run in which files were only deleted a faster path
   - skip the rest of indexing when nothing has changed since last time
   - status stays indexing forever after a run that had nothing to do
+when_on_review:
+  - the diff adds or changes a return in ReindexPipeline#reindexChanges or in a
+    leg it calls
+  - the diff adds a condition that skips the chunk or the enrichment steps of an
+    incremental run
+  - the diff adds, moves or removes a call that writes the completion marker,
+    the snapshot or the registry entry in ingest operations
 what:
   Before returning, run completeCollectionUnlessFinalized and then sealRun; a
   run without changed files still owes both

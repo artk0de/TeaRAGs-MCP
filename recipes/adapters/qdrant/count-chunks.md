@@ -5,6 +5,11 @@ when:
   - go through all stored chunks of a project
   - status reports two more chunks than search can actually find
   - compute the average chunks per file, starting from the total
+when_on_review:
+  - the diff adds or changes a count of the points of a collection or a use of
+    pointsCount
+  - the diff adds or changes a scroll or vector query over the chunks of a
+    collection
 what:
   Exclude the service points with chunkPointsFilter or servicePointExclusions
   from adapters/qdrant/service-points; never subtract one

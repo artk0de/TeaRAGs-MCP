@@ -1,0 +1,14 @@
+{
+  "case": "03",
+  "arm": "with",
+  "exit": 0,
+  "seconds": 87,
+  "turns": 21,
+  "cost": 0.5786202,
+  "calls": 19,
+  "recipes_read": [
+    "recipes/language/bump-language-version.md",
+    "recipes/language/forward-resolver-method.md",
+    "recipes/language/map-import-to-file.md"
+  ]
+}

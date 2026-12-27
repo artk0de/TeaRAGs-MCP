@@ -35,7 +35,7 @@ formatting. Take first matching branch.
 ├─ Which tests cover the behaviour I change → /tea-rags:tests-as-context
 ├─ Review a diff / MR ("what does my change break") → `review_changes(changes:{base})`
 │   sections: naming | incompleteChange | cohesion | architecture | norms |
-│   docReferences | recipeTriggers — omit `sections` = all registered;
+│   docReferences | recipeTriggers | recipeReview — omit `sections` = all;
 │   unknown = error; absent section = not asked; NOT a search tool, never discovery
 ├─ Record / change a project rule for writing code → /tea-rags-recipes:write-recipe
 │   (looking one up before writing code → `find_recipe`)

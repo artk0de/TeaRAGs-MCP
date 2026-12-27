@@ -7,6 +7,13 @@ when:
     env
   - changing an environment variable asks for a reindex that is not needed or
     never asks for one that is
+when_on_review:
+  - the diff adds, renames or removes a variable name read in config/parse.ts,
+    old spellings included
+  - the diff adds or changes a row of REGISTRY_ENV_GROUP_TABLE or a put call in
+    config/env-snapshot.ts
+  - the diff changes a default in config/schemas.ts from a fixed value to one
+    computed per run, or back
 what:
   Declare the key in the REGISTRY_ENV_GROUP_TABLE of registry-env-groups.ts with
   its consequence, then read it in config/parse.ts and emit it in

@@ -1,0 +1,145 @@
+diff --git a/src/core/domains/ingest/pipeline/enrichment/coordinator.ts b/src/core/domains/ingest/pipeline/enrichment/coordinator.ts
+index 877f1ff84..38df63098 100644
+--- a/src/core/domains/ingest/pipeline/enrichment/coordinator.ts
++++ b/src/core/domains/ingest/pipeline/enrichment/coordinator.ts
+@@ -197,6 +197,8 @@ interface RunState {
+    * deferred providers. `codegraphSymbolsApplied` counts accepted cross-pass
+    * `FileExtraction`s (yl9tv Task 3). `progress` is the last emitted applied
+    * value per `${providerKey}:${level}`; the applier already emits cumulative values.
++   * `storedBatchCount` and `largestStoredBatch` describe the batches the chunks
++   * arrived in, for the STORED_BATCHES line of the pipeline log.
+    */
+   grandFileCount: number;
+   chunkTotalAccumulated: number;
+@@ -204,6 +206,8 @@ interface RunState {
+   deferredStartEmitted: boolean;
+   codegraphSymbolsApplied: number;
+   progress: Map<string, { applied: number; total: number }>;
++  storedBatchCount: number;
++  largestStoredBatch: number;
+ }
+ 
+ export class EnrichmentCoordinator {
+@@ -1386,6 +1390,8 @@ export class EnrichmentCoordinator {
+     // front). Chunk total keeps growing per batch.
+     if (items.length > 0) {
+       run.chunkTotalAccumulated += items.length;
++      run.storedBatchCount++;
++      run.largestStoredBatch = Math.max(run.largestStoredBatch, items.length);
+     }
+ 
+     // One-time per run, only when a deferred provider is present: create every
+@@ -1616,6 +1622,7 @@ export class EnrichmentCoordinator {
+     // writes (which carry this run's runId) land against a present run-pointer
+     // and the health mapper's runId comparison is meaningful.
+     await run.markRunStartPromise;
++    this.logStoredBatches(run);
+     try {
+       const metrics = await run.completion.run(
+         physicalCollectionName,
+@@ -1735,9 +1742,28 @@ export class EnrichmentCoordinator {
+       deferredStartEmitted: false,
+       codegraphSymbolsApplied: 0,
+       progress: new Map(),
++      storedBatchCount: 0,
++      largestStoredBatch: 0,
+     };
+   }
+ 
++  /**
++   * How the run's chunks arrived: many small batches mean the embedding side
++   * trickled, and every batch costs each streaming provider its own file and
++   * chunk pass. A run that stored nothing (a recompute) prints no line.
++   */
++  private logStoredBatches(run: RunState): void {
++    if (run.storedBatchCount === 0) return;
++    pipelineLog.enrichmentPhase("STORED_BATCHES", {
++      collection: run.handle.collection,
++      runId: run.runId,
++      batches: run.storedBatchCount,
++      chunks: run.chunkTotalAccumulated,
++      largest: run.largestStoredBatch,
++      average: Math.round(run.chunkTotalAccumulated / run.storedBatchCount),
++    });
++  }
++
+   /**
+    * Count chunks the marker should call unenriched, waiting for the count to
+    * SETTLE rather than for a fixed grace period (bd tea-rags-mcp-9dg6s).
+diff --git a/tests/core/domains/ingest/pipeline/enrichment/coordinator-stored-batches.test.ts b/tests/core/domains/ingest/pipeline/enrichment/coordinator-stored-batches.test.ts
+new file mode 100644
+index 000000000..2c802bae7
+--- /dev/null
++++ b/tests/core/domains/ingest/pipeline/enrichment/coordinator-stored-batches.test.ts
+@@ -0,0 +1,71 @@
++import { afterEach, describe, expect, it, vi } from "vitest";
++
++import { fixturePhysicalCollectionName } from "../../../../__helpers__/collection-identity.js";
++import { EnrichmentCoordinator } from "../../../../../../src/core/domains/ingest/pipeline/enrichment/coordinator.js";
++import { reindexRunSpec } from "../../../../../../src/core/domains/ingest/pipeline/enrichment/run-spec.js";
++import { pipelineLog } from "../../../../../../src/core/domains/ingest/pipeline/infra/debug-log/debug-logger.js";
++
++function newCoordinator(): EnrichmentCoordinator {
++  const qdrant = {
++    getPoint: vi.fn().mockResolvedValue(null),
++    setPayload: vi.fn().mockResolvedValue(undefined),
++    batchSetPayload: vi.fn().mockResolvedValue(undefined),
++  };
++  const provider = {
++    key: "git",
++    signals: [],
++    derivedSignals: [],
++    filters: [],
++    presets: [],
++    resolveRoot: (path: string) => path,
++    buildFileSignals: vi.fn().mockResolvedValue(new Map()),
++    buildChunkSignals: vi.fn().mockResolvedValue(new Map()),
++  };
++  return new EnrichmentCoordinator(qdrant as never, provider);
++}
++
++const spec = (collection: string) =>
++  reindexRunSpec({ absolutePath: "/repo", collection: fixturePhysicalCollectionName(collection), fileCount: 1 });
++
++function storedChunks(count: number): never {
++  return Array.from({ length: count }, (_, i) => ({
++    chunkId: `c-${i}`,
++    chunk: { metadata: { filePath: "/repo/src/a.ts" }, startLine: i * 10 + 1, endLine: i * 10 + 9 },
++  })) as never;
++}
++
++describe("EnrichmentCoordinator — the stored batches of a run", () => {
++  afterEach(() => {
++    vi.restoreAllMocks();
++  });
++
++  function storedBatchLines(): () => unknown[] {
++    const phases = vi.spyOn(pipelineLog, "enrichmentPhase");
++    return () => phases.mock.calls.filter(([phase]) => phase === "STORED_BATCHES").map(([, data]) => data);
++  }
++
++  it("logs each of two interleaved runs with its own batches", async () => {
++    const lines = storedBatchLines();
++    const coordinator = newCoordinator();
++    const older = coordinator.beginRun(spec("code_a"));
++    coordinator.onChunksStored(older, storedChunks(4));
++    const newer = coordinator.beginRun(spec("code_b"));
++    coordinator.onChunksStored(newer, storedChunks(1));
++    coordinator.onChunksStored(older, storedChunks(2));
++
++    await coordinator.awaitCompletion(newer);
++    await coordinator.awaitCompletion(older);
++
++    expect(lines()).toEqual([
++      { collection: "code_b", runId: newer.runId, batches: 1, chunks: 1, largest: 1, average: 1 },
++      { collection: "code_a", runId: older.runId, batches: 2, chunks: 6, largest: 4, average: 3 },
++    ]);
++  });
++
++  it("logs nothing for a run that stored no chunk", async () => {
++    const lines = storedBatchLines();
++    const coordinator = newCoordinator();
++    await coordinator.awaitCompletion(coordinator.beginRun(spec("code_a")));
++    expect(lines()).toEqual([]);
++  });
++});

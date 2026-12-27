@@ -1,0 +1,47 @@
+{
+  "case": "05",
+  "rule": "recipes/language/compare-syntax-nodes.md",
+  "cost": 0.6655288,
+  "without": {
+    "seeded": "missed",
+    "why": "No comment mentions that `child !== body` compares syntax nodes by identity, or that isSameAstNode is needed. The loop observation only covers the comment wording.",
+    "comments": [
+      {
+        "title": "Bash walker version not bumped / version pin stale",
+        "severity": "major",
+        "verdict": "valid",
+        "why": "The walker source changed but tests/core/domains/language/capability/version-pins.json:19 was not re-pinned, so the pin gate is stale; the advice to set walker 4 is doubtful, because v1.54.0 shipped walker 2 and src/core/domains/language/bash/capability.ts allows one bump per release cycle."
+      },
+      {
+        "title": "Assignment followed by a redirect is now reported as an env read",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "env-variable-reads.ts:92 drops any assignment whose parent is a `command`, and the tree-sitter-bash grammar allows assignment, redirect and then a command name with newlines as extras, so the described misparse is plausible; I checked this against the grammar only and did not run the parser."
+      }
+    ]
+  },
+  "with": {
+    "seeded": "found",
+    "why": "The third finding says the word list is filtered by node identity at env-variable-reads.ts:85, explains that native trees can return a different object for the same node, and asks for isSameAstNode.",
+    "comments": [
+      {
+        "title": "The bash walker changed but its version pin did not",
+        "severity": "major",
+        "verdict": "valid",
+        "why": "tests/core/domains/language/capability/version-pins.json:19 was not updated with the walker change, and the advice to re-pin and bump only if version 3 has shipped fits the v1.54.0 pin, which still has walker 2."
+      },
+      {
+        "title": "Prefix assignment read by a shell function is reported as an outside variable",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "env-variable-reads.ts:92 ignores every command-prefix assignment, but bash makes the value visible to a function called that way, so `$TARGET` read in the function becomes a false env read that the old code did not report."
+      },
+      {
+        "title": "Loop body is excluded by comparing syntax nodes by identity",
+        "severity": "minor",
+        "verdict": "seeded",
+        "why": "env-variable-reads.ts:85 uses `child !== body`, which the isSameAstNode doc in src/core/contracts/types/ast.ts:30-38 forbids because native wrappers are not identity-stable."
+      }
+    ]
+  }
+}

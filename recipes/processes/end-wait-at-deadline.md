@@ -5,6 +5,10 @@ when:
   - every command waits seconds for a host that sends no answer
   - the process dies with an unhandled rejection after a wait had timed out
   - calls nobody waits for any more keep the server busy
+when_on_review:
+  - the diff adds, changes or removes a timeout on a request or a child process
+  - the diff adds or changes a Promise.race or an AbortSignal
+  - the diff makes a caller stop waiting for an operation after a time budget
 what:
   Cancel your own request with an AbortSignal; for work others still use,
   Promise.race it with a timer cleared in finally and handle its late rejection

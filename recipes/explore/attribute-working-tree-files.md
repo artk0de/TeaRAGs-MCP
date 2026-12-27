@@ -6,6 +6,12 @@ when:
   - a docs-only collection reports changed source files that it does not even
     contain
   - count locally modified files per project part in the index status
+when_on_review:
+  - the diff adds or changes a text search, file listing or changed-file list
+    over the checkout whose result reaches an answer
+  - the diff adds or changes a count of matches or modified files taken from the
+    checkout
+  - the diff adds, removes or changes a use of collectionRoute
 what:
   Filter files read from the checkout by the collection's collectionRoute before
   counting or returning them, never give every changed file to every collection

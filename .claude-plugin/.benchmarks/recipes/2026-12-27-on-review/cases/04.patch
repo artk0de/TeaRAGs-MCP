@@ -1,0 +1,166 @@
+diff --git a/src/core/domains/ingest/pipeline/chunker/utils/git-lfs-pointer.ts b/src/core/domains/ingest/pipeline/chunker/utils/git-lfs-pointer.ts
+new file mode 100644
+index 000000000..42c574805
+--- /dev/null
++++ b/src/core/domains/ingest/pipeline/chunker/utils/git-lfs-pointer.ts
+@@ -0,0 +1,19 @@
++/**
++ * Git LFS pointer detection. A checkout without the LFS objects (`git lfs`
++ * absent, `GIT_LFS_SKIP_SMUDGE=1`, most CI images) holds a three-line text stub
++ * under the path of the real file: the version URL, an oid and a size. The stub
++ * keeps the extension, so a `.json` fixture or a generated `.ts` table reaches
++ * the parser as three lines of nothing.
++ */
++
++/** The spec caps a pointer below 1024 bytes; a longer file is never one. */
++const MAX_POINTER_LENGTH = 1024;
++
++const POINTER_VERSION_LINE = /^version https:\/\/git-lfs\.github\.com\/spec\/v\d+\r?\n/;
++const POINTER_OID_LINE = /^oid sha256:[0-9a-f]{64}\r?$/m;
++const POINTER_SIZE_LINE = /^size \d+\r?$/m;
++
++export function isGitLfsPointer(code: string): boolean {
++  if (code.length >= MAX_POINTER_LENGTH) return false;
++  return POINTER_VERSION_LINE.test(code) && POINTER_OID_LINE.test(code) && POINTER_SIZE_LINE.test(code);
++}
+diff --git a/src/core/domains/ingest/pipeline/file-chunk-points.ts b/src/core/domains/ingest/pipeline/file-chunk-points.ts
+index bc771b067..683dcbef2 100644
+--- a/src/core/domains/ingest/pipeline/file-chunk-points.ts
++++ b/src/core/domains/ingest/pipeline/file-chunk-points.ts
+@@ -34,14 +34,16 @@ import type { ChunkerPoolPort } from "./chunker/infra/pool.js";
+ import { detectLanguage } from "./chunker/language-config/index.js";
+ import { assignSymbolMass } from "./chunker/symbol-mass.js";
+ import { generateChunkId } from "./chunker/utils/chunk-id.js";
++import { isGitLfsPointer } from "./chunker/utils/git-lfs-pointer.js";
+ import { extractImportsExports } from "./chunker/utils/import-extractor.js";
+ import { containsSecrets } from "./chunker/utils/secrets-detector.js";
+ 
+ /** Why ingest refuses a file on its CONTENT, before parsing it. */
+-export type SourceContentSkipReason = "secrets" | "compiled";
++export type SourceContentSkipReason = "secrets" | "compiled" | "lfs-pointer";
+ 
+ /**
+- * The content gates ingest applies before parse, cheapest first:
++ * The content gates ingest applies before parse, cheapest first: a Git LFS
++ * pointer standing in for content the checkout does not have,
+  * credential-looking content outside tests, and a compiled JS bundle that
+  * slipped past the scanner's path ignore (9oq5e Layer 2 — JS family only,
+  * gated on extension so `.mjs`/`.cjs` are covered). A test is a conventional
+@@ -55,6 +57,7 @@ export function sourceContentSkipReason(
+   language: string,
+   projectRoot: string,
+ ): SourceContentSkipReason | undefined {
++  if (isGitLfsPointer(code)) return "lfs-pointer";
+   const isTest = isTestPath(relativePath, language) || isDeclaredTestFile(relativePath, projectRoot);
+   if (!isTest && containsSecrets(code)) return "secrets";
+   if (isJsFamilyPath(filePath) && isCompiledJsContent(code)) return "compiled";
+diff --git a/src/core/domains/ingest/pipeline/file-ingestor.ts b/src/core/domains/ingest/pipeline/file-ingestor.ts
+index bfdd50bf9..bb4234f8e 100644
+--- a/src/core/domains/ingest/pipeline/file-ingestor.ts
++++ b/src/core/domains/ingest/pipeline/file-ingestor.ts
+@@ -31,7 +31,10 @@ import type { FileProcessCallbacks, FileProcessorOptions, FileProcessResult } fr
+ import { pipelineLog, type FileIngestRecord } from "./infra/debug-log/index.js";
+ 
+ /** Reasons a file is dropped BEFORE it is parsed — cheapest gates first. */
+-type PreParseSkipReason = Extract<FileIngestRecord["skipReason"], "delete-failed" | "secrets" | "compiled">;
++type PreParseSkipReason = Extract<
++  FileIngestRecord["skipReason"],
++  "delete-failed" | "secrets" | "compiled" | "lfs-pointer"
++>;
+ 
+ /** Deterministic skips that carry no detail; a rejected recipe records its own (`#recordRejectedRecipe`). */
+ type RecordedSkipReason = Exclude<DeterministicSkipReason, "recipeFormat">;
+@@ -174,8 +177,9 @@ export class SourceFileIngestor {
+    *    (~51s for a 268KB d3.js) and pollutes a code RAG. JS-family only — gated
+    *    on extension so .mjs/.cjs (which detectLanguage reports as "unknown")
+    *    are still covered.
++   * 4. A Git LFS pointer: the stub of a file whose content was never fetched.
+    *
+-   * 2 and 3 are `sourceContentSkipReason`, shared with every reader that must
++   * 2 to 4 are `sourceContentSkipReason`, shared with every reader that must
+    * see a file the way ingest stores it.
+    */
+   private preParseSkipReason(
+diff --git a/src/core/domains/ingest/pipeline/infra/debug-log/slow-file-tracker.ts b/src/core/domains/ingest/pipeline/infra/debug-log/slow-file-tracker.ts
+index ab368314d..c74e7f6d6 100644
+--- a/src/core/domains/ingest/pipeline/infra/debug-log/slow-file-tracker.ts
++++ b/src/core/domains/ingest/pipeline/infra/debug-log/slow-file-tracker.ts
+@@ -22,7 +22,15 @@ export interface FileIngestRecord {
+   /** Parse duration in ms. 0 if skipped before parsing. */
+   parseMs: number;
+   skipped?: boolean;
+-  skipReason?: "secrets" | "chunk-limit" | "error" | "delete-failed" | "quarantined" | "compiled" | "recipe-format";
++  skipReason?:
++    | "secrets"
++    | "chunk-limit"
++    | "error"
++    | "delete-failed"
++    | "quarantined"
++    | "compiled"
++    | "lfs-pointer"
++    | "recipe-format";
+ }
+ 
+ /**
+diff --git a/tests/core/domains/ingest/pipeline/file-processor-lfs-pointer.test.ts b/tests/core/domains/ingest/pipeline/file-processor-lfs-pointer.test.ts
+new file mode 100644
+index 000000000..dc39b6df8
+--- /dev/null
++++ b/tests/core/domains/ingest/pipeline/file-processor-lfs-pointer.test.ts
+@@ -0,0 +1,56 @@
++import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
++
++import { cleanupTempDir, createTempTestDir, createTestFile } from "../__helpers__/test-helpers.js";
++import { isGitLfsPointer } from "../../../../../src/core/domains/ingest/pipeline/chunker/utils/git-lfs-pointer.js";
++import { processFiles } from "../../../../../src/core/domains/ingest/pipeline/file-processor.js";
++import { pipelineLog } from "../../../../../src/core/domains/ingest/pipeline/infra/debug-log/debug-logger.js";
++
++const POINTER = `version https://git-lfs.github.com/spec/v1\noid sha256:${"4d7a".repeat(16)}\nsize 48213\n`;
++
++describe("isGitLfsPointer", () => {
++  it("recognizes a pointer with either line ending", () => {
++    expect(isGitLfsPointer(POINTER)).toBe(true);
++    expect(isGitLfsPointer(POINTER.replaceAll("\n", "\r\n"))).toBe(true);
++  });
++
++  it("leaves source that only mentions the pointer format alone", () => {
++    expect(isGitLfsPointer(`const HEADER = "version https://git-lfs.github.com/spec/v1";\n`)).toBe(false);
++    expect(isGitLfsPointer(POINTER + "x".repeat(1024))).toBe(false);
++    expect(isGitLfsPointer("version https://git-lfs.github.com/spec/v1\nsize 12\n")).toBe(false);
++  });
++});
++
++describe("processFiles — Git LFS pointers", () => {
++  let tempDir: string;
++  let codebaseDir: string;
++
++  beforeEach(async () => {
++    ({ tempDir, codebaseDir } = await createTempTestDir());
++  });
++
++  afterEach(async () => {
++    vi.restoreAllMocks();
++    await cleanupTempDir(tempDir);
++  });
++
++  it("does not parse or store a pointer and reports it to the pipeline log", async () => {
++    await createTestFile(codebaseDir, "table.ts", POINTER);
++    const chunkerPool = { processFile: vi.fn() };
++    const chunkPipeline = { addChunk: vi.fn(() => true), isBackpressured: () => false };
++    const ingested = vi.spyOn(pipelineLog, "fileIngested");
++
++    const result = await processFiles(
++      [`${codebaseDir}/table.ts`],
++      codebaseDir,
++      chunkerPool as never,
++      chunkPipeline as never,
++      { enableGitMetadata: false },
++    );
++
++    expect(chunkerPool.processFile).not.toHaveBeenCalled();
++    expect(chunkPipeline.addChunk).not.toHaveBeenCalled();
++    expect(result).toMatchObject({ filesProcessed: 0, chunksCreated: 0, errors: [] });
++    const [record] = ingested.mock.calls.map((args) => args.at(-1));
++    expect(record).toMatchObject({ path: "table.ts", chunks: 0, skipped: true, skipReason: "lfs-pointer" });
++  });
++});

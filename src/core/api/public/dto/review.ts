@@ -38,7 +38,8 @@ export type ReviewSectionId =
   | "architecture"
   | "norms"
   | "docReferences"
-  | "recipeTriggers";
+  | "recipeTriggers"
+  | "recipeReview";
 
 /** The change to review: the base to diff against, or an explicit list of files. */
 export interface ReviewChangesRequest extends CollectionRef {
@@ -52,7 +53,7 @@ export interface ReviewChangesRequest extends CollectionRef {
   files?: string[];
   /**
    * ALLOWLIST of section ids, default every registered section —
-   * `recipeTriggers` only for a project with a recipes collection. Allowlist
+   * `recipeTriggers` and `recipeReview` only for a project with a recipes collection. Allowlist
    * only — no exclude form; "all but X" is spelled out. Unknown id = error.
    */
   sections?: ReviewSectionId[];
@@ -497,6 +498,32 @@ export interface RecipeTriggersSectionPayload {
 
 export type RecipeTriggersSectionResult = ReviewSectionEnvelope & RecipeTriggersSectionPayload;
 
+/** One recipe the change has to be checked against, whichever of its files called for it. */
+export interface RecipeReviewRow {
+  /** The recipe file. */
+  recipe: string;
+  /** The recipe's rule in one sentence. */
+  what: string;
+  /** What a diff shows when the rule must be checked: one true line is enough. */
+  whenOnReview: readonly string[];
+  /** The changed files the recipe governs. */
+  files: readonly string[];
+}
+
+/**
+ * `recipeReview` payload (epic bd tea-rags-mcp-hyp8y): the recipes a reviewer
+ * must check, picked by area and kind of change alone. Like `recipeTriggers` it
+ * judges the whole change at once, so its rows carry no `collection`.
+ */
+export interface RecipeReviewSectionPayload {
+  /** The narrowest area first, then by recipe path. */
+  rows: readonly RecipeReviewRow[];
+  /** Recipes that govern a changed file and have no condition for a reviewer, so no row names them. */
+  withoutReviewCondition: number;
+}
+
+export type RecipeReviewSectionResult = ReviewSectionEnvelope & RecipeReviewSectionPayload;
+
 /** One section's answer: the envelope plus that section's own payload fields. */
 export type ReviewSectionResult =
   | NamingSectionResult
@@ -506,6 +533,7 @@ export type ReviewSectionResult =
   | NormsSectionResult
   | DocReferencesSectionResult
   | RecipeTriggersSectionResult
+  | RecipeReviewSectionResult
   | ReviewSectionEnvelope;
 
 /** One sub-collection's share of a whole-project review (bd tea-rags-mcp-bp46g.1). */
@@ -542,7 +570,7 @@ export interface ReviewChangesReviewBlock {
    * A whole-project review of a project with sub-collections (bd
    * tea-rags-mcp-bp46g.1): each changed file was judged against the collection
    * that owns it, one review per collection, merged into `sections` — every
-   * merged finding row carries `collection`, `recipeTriggers` rows aside.
+   * merged finding row carries `collection`, the rows of the recipe sections aside.
    * Absent on a project without
    * sub-collections and on a review addressed to one `collection`.
    */

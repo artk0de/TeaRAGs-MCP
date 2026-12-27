@@ -66,11 +66,13 @@ import {
   readReviewChangeEdges,
   REVIEW_SECTION_PROVIDERS,
   reviewSectionIds,
+  shareRecipeReads,
   type IndexedRecipe,
   type ReviewChangeEdges,
   type ReviewGraphDb,
   type ReviewNamingLexicon,
   type ReviewRecipeCollection,
+  type ReviewRecipeSource,
   type ReviewSectionBuildContext,
   type ReviewSectionProvider,
   type ReviewTreeChunkRow,
@@ -227,7 +229,7 @@ export interface ReviewChangesOpsDeps {
     root: string,
     policy: BoundaryPolicy,
   ) => Promise<readonly Pick<StaleBoundaryLinterFiles, "relPaths" | "missingRelPaths">[]>;
-  /** One recipes collection's points by scroll, for the `recipeTriggers` section. Absent → it is not built. */
+  /** One recipes collection's points by scroll, for the recipe sections. Absent → they are not built. */
   readRecipes?: (collectionName: string) => Promise<readonly IndexedRecipe[]>;
 }
 
@@ -266,6 +268,8 @@ export class ReviewChangesOps {
       workingTree.baseIndex.collectionName,
       workingTree.root || undefined,
     );
+    // One read per collection for the whole review: the recipe sections of a project with sub-collections run apart.
+    const recipeSource = shareRecipeReads({ recipeCollections, readRecipes: this.deps.readRecipes });
     const providers = requested ?? defaultProviders(recipeCollections);
     // Every read answer carries the marker (bd tea-rags-mcp-xi2r9, live probe P2-4).
     // `indexLag` inside the review block stays until the marker supersedes it.
@@ -287,8 +291,8 @@ export class ReviewChangesOps {
           );
     const result = await withSharedWorkTreeListings(async () =>
       owners === undefined
-        ? this.reviewWorkingTree(req, providers, workingTree, recipeCollections)
-        : this.reviewOwningCollections(req, providers, workingTree, owners, recipeCollections),
+        ? this.reviewWorkingTree(req, providers, workingTree, recipeSource)
+        : this.reviewOwningCollections(req, providers, workingTree, owners, recipeSource),
     );
     return view ? { ...result, workingTree: (await view).marker } : result;
   }
@@ -306,7 +310,7 @@ export class ReviewChangesOps {
     requested: readonly ReviewSectionProvider[],
     workingTree: WorkingTree,
     owners: readonly ReviewCollectionOwner[],
-    recipeCollections: readonly ReviewRecipeCollection[],
+    recipeSource: ReviewRecipeSource,
   ): Promise<ReviewChangesResult> {
     const providers = requested.filter((provider) => !provider.judgesWholeChange);
     const order = requested.map((provider) => provider.id);
@@ -321,7 +325,7 @@ export class ReviewChangesOps {
         req,
         sectionProviders,
         { ...workingTree, baseIndex: { ...workingTree.baseIndex, collectionName: graphCollectionName } },
-        recipeCollections,
+        recipeSource,
         {
           scope: narrowDiffScope(scope, owner.admits),
           collection: graphCollectionName,
@@ -361,7 +365,7 @@ export class ReviewChangesOps {
             .filter((provider) => provider.judgesWholeChange)
             .map(async (provider) => ({
               id: provider.id,
-              review: await this.reviewWorkingTree(req, [provider], workingTree, recipeCollections, {
+              review: await this.reviewWorkingTree(req, [provider], workingTree, recipeSource, {
                 scope: judged,
                 collection,
                 admitsDocLinkTarget: undefined,
@@ -431,7 +435,7 @@ export class ReviewChangesOps {
     req: ReviewChangesRequest,
     providers: readonly ReviewSectionProvider[],
     workingTree: WorkingTree,
-    recipeCollections: readonly ReviewRecipeCollection[],
+    recipeSource: ReviewRecipeSource,
     owned?: {
       scope: DiffScopeRead;
       collection: string;
@@ -575,8 +579,7 @@ export class ReviewChangesOps {
                 }
               },
             }),
-        recipeCollections,
-        ...(this.deps.readRecipes === undefined ? {} : { readRecipes: this.deps.readRecipes }),
+        ...recipeSource,
       };
       // The sections are independent reads of one snapshot, so they run
       // together; the envelope lists them in the requested order whatever

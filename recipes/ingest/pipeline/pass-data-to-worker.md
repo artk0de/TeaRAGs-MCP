@@ -5,6 +5,13 @@ when:
   - a global flag or a registry set at startup is empty inside a worker
   - make the background parsing process respect a new user option
   - a debug flag set in the main thread has no effect in the pool
+when_on_review:
+  - the diff adds or changes a field of a worker's init payload, workerData or
+    request message
+  - the diff adds a module-level variable or an install function that worker
+    code reads
+  - the diff makes code that runs in a worker entry use a new option, flag,
+    registry or injected object
 what:
   Put plain cloneable data into the worker's init payload or request and rebuild
   live objects inside; module state set in the parent never reaches a worker

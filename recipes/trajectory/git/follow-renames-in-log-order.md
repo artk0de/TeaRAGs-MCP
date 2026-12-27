@@ -6,6 +6,10 @@ when:
   - compute commit count or first author per file across moves
   - a new file at a path used before shows the history of the file that moved
     away
+when_on_review:
+  - the diff adds or changes a git log read limited to a list of paths
+  - the diff adds up commits, lines or authors per file from commit records
+  - the diff sorts, merges or caches commit records
 what:
   Query through sliceCommitsFollowingRenames and fold with resolveHeadPaths or
   aggregateFileChurnFollowingRenames, never key commits by the path they

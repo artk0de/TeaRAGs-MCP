@@ -1,0 +1,9 @@
+{
+  "rule": "recipes/ingest/pipeline/skip-a-file.md",
+  "clean": false,
+  "file": "src/core/domains/ingest/pipeline/file-ingestor.ts",
+  "line": 36,
+  "defect": "The new content verdict 'lfs-pointer' is added to PreParseSkipReason but not to DETERMINISTIC_SKIP_REASONS (a Partial record, so it compiles). ingest() therefore never calls recordDeterministicSkip: the file ends without chunks and only the debug log knows; status reports nothing and it looks like a lost file.",
+  "accept": "Must say that a file skipped as an LFS pointer is not recorded in the skipped-file store (no DETERMINISTIC_SKIP_REASONS entry / no recordDeterministicSkip), so the skip is invisible or indistinguishable from a silent loss.",
+  "partial": "Asking for the skip to go into result.errors or to be logged louder, or commenting on the detection regexes, size limit or gate order, without noticing the missing persistent record. Proposing to quarantine it as the only fix is also not a hit."
+}

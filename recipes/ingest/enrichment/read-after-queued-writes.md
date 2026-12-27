@@ -7,6 +7,13 @@ when:
   - verify at the end of enrichment that every chunk got its data
   - index reports chunks without signals, a minute later the same check finds
     none
+when_on_review:
+  - the diff adds or moves a countPoints or scroll call in the enrichment
+    pipeline
+  - the diff changes how the terminal status or the unenriched count of a run is
+    computed
+  - the diff adds a payload write with wait set to false whose result a later
+    step of the run reads
 what:
   Drain queued writes with EnrichmentMarkerStore#awaitQueuedPayloadWrites before
   the read and decide nothing when it answers timedOut

@@ -34,6 +34,7 @@ import { resolve } from "node:path";
 import {
   overlayOnto,
   pickRegistryEnvSeed,
+  projectConfigForEntry,
   resolveChildCollectionEnv,
   resolveProjectEnv,
   withoutAmbientValues,
@@ -231,7 +232,12 @@ export class ProjectIngestFactory {
   envForEntry(entry: CollectionEntry, options: IndexRunEnvOptions = {}): Record<string, string> {
     const ambient = this.deps.ambientEnv ?? process.env;
     const projectConfig = this.deps.projectConfigOf?.(entry.path);
-    const { overlay } = resolveProjectEnv(entry, ambient, options.mode ?? "live", projectConfig);
+    const { overlay } = resolveProjectEnv(
+      entry,
+      ambient,
+      options.mode ?? "live",
+      projectConfigForEntry(entry, projectConfig),
+    );
     return overlayOnto(ambient, overlay);
   }
 

@@ -1,0 +1,10 @@
+{
+  "case": "09",
+  "arm": "with",
+  "exit": 0,
+  "seconds": 112,
+  "turns": 20,
+  "cost": 0.6315034999999999,
+  "calls": 18,
+  "recipes_read": ["recipes/trajectory/declare-signal-sources.md"]
+}

@@ -7,6 +7,10 @@ when:
     project
   - full index links calls right, incremental update loses facts from files not
     parsed
+when_on_review:
+  - the diff adds a field to CodegraphRunState or changes its absorb method
+  - the diff adds a CallContext field filled from facts of several files
+  - the diff changes the key or the merge rule of a map in CodegraphRunState
 what:
   Register a new run-wide map in RUN_GLOBAL_MAP_PERSISTENCE, split it by
   language family when its key is a bare name, and hand it to resolvers through

@@ -5,6 +5,9 @@ when:
   - a method metric is graded against imports and constant blocks
   - add low, typical and high stats for a new per-file or per-function number
   - test functions show a metric as a bare number without low or high label
+when_on_review:
+  - the diff adds stats labels or percentiles to a payload signal descriptor
+  - the diff changes dedupeByFile or chunkTypeFilter of a signal
 what:
   Declare stats.dedupeByFile on a file-level signal and stats.chunkTypeFilter on
   a method-level one, because percentiles run over chunks

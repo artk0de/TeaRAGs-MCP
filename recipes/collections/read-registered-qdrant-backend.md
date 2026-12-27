@@ -5,6 +5,11 @@ when:
   - show, compare or group projects by the bundled or external database they use
   - a project is listed as unreachable although the bundled database is running
   - record which vector database a project was indexed into
+when_on_review:
+  - the diff adds or changes a read of qdrantUrl or qdrantEmbedded of a registry
+    entry
+  - the diff adds or changes a write of a registry entry that includes its
+    Qdrant backend
 what:
   Read the backend of a registry entry through resolveRegistryQdrantBackend and
   write it through registryQdrantBackendFields, never compare qdrantUrl or trust

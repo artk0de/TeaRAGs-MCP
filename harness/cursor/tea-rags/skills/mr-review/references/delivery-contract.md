@@ -12,7 +12,7 @@ developer opening MR, not operator of this skill — optimize for them.
 
 ```text
 comment := { file, line (new side), severity: "major"|"minor",
-             body: observation + consequence + suggestion, signature }
+             body: title + Now + Why it matters + Suggestion [+ Rule], signature }
 summary := { verdict, counts by severity, dimensions run/skipped + why,
              observations list }
 ```
@@ -20,15 +20,48 @@ summary := { verdict, counts by severity, dimensions run/skipped + why,
 `why` = the reason a dimension is not assessed; never the review mode or which
 tool judged it.
 
-## Comment body — three parts, in this order
+## Comment body — copy this, fill the slots
 
-1. **Observation** — what the change does that drew attention, in plain
-   language.
-2. **Consequence** — why that matters here, concretely.
-3. **Suggestion** — what to do instead. Name the file, symbol, or existing
-   pattern to follow.
+Reader must understand the comment without opening the code; the code is there
+to confirm it.
 
-Hard limits: ONE point per comment, at most 3 sentences, at most ONE number.
+````text
+**[<major | minor>] <the problem itself, one line>**
+
+**Now:** <behaviour the reader can picture>
+([<file name>:<line>](<permalink>)):
+
+```<language>
+<the violating lines, verbatim, up to about six>
+```
+
+**Why it matters:** <consequence here>.
+
+**Suggestion:** <one concrete action, naming the file, symbol or pattern to follow>.
+
+Rule: `<recipe path>`
+
+Reviewed with [TeaRAGs](https://github.com/artk0de/TeaRAGs-MCP) 🦖🍵
+````
+
+- One sentence per part, ONE point per comment, at most ONE number in the prose.
+  About the code, never about its author.
+- Title: severity first, both labelled. `[major]` blocks the merge, `[minor]`
+  does not.
+- `Now` = what happens, never "X violates rule Y". Its sentence must stand
+  without the fragment.
+- Fragment in `Now` only, the current problem, copied verbatim from the reviewed
+  revision. Violation does not fit in about six lines → link alone, sentence
+  ends with a period. `Suggestion` stays prose, no code block.
+- Link = permalink to the MR's head commit; local review → plain `path:line`.
+  Code outside the diff that takes part (a second caller, the rule's correct
+  example) → a link, never a second fragment.
+- `Rule:` only for a finding from a recipe, and only when the recipe file is
+  tracked in the reviewed repo; else no such line.
+- Last line = the signature, verbatim, on every comment and on the summary. The
+  only place the product is named.
+- Comment language mirrors MR description language, default English; the part
+  labels follow it.
 
 **No suggestion → not a comment.** Unactionable finding = observation → summary
 or nowhere (Phase 4).
@@ -51,11 +84,12 @@ stands for — never payload key, preset name, label.
 | doc contradiction               | "`docs/billing.md` says invoices never re-open; this lets them"  |
 | pre-existing cycle              | "these two modules already import each other; this adds a third" |
 
-**Never appears in a comment body:** tool names (`find_symbol`, `get_callers`,
-`semantic_search`, `find_cycles`), the words tea-rags / MCP / rerank / overlay /
-signal / preset / confidence, payload keys (`git.file.*`, `codegraph.*`), label
-words as jargon (`concerning`, `erratic`, `deep-silo`, `frequent`), chunk UUIDs,
-similarity scores, dimension codes (D1…D8).
+**Never appears in a comment above its signature line:** the product name in any
+spelling, tool names (`find_symbol`, `get_callers`, `semantic_search`,
+`find_cycles`), the words MCP / rerank / overlay / signal / preset / confidence,
+payload keys (`git.file.*`, `codegraph.*`), label words as jargon (`concerning`,
+`erratic`, `deep-silo`, `frequent`), chunk UUIDs, similarity scores, dimension
+codes (D1…D8).
 
 ## Cite only what the reader can open
 
@@ -84,14 +118,7 @@ Beyond cap → one summary line each ("3 further minor nits: naming in X, missin
 doc on Y…"), never extra inline comments — comment-on-everything review gets
 dismissed whole.
 
-## Comment conventions
-
-- `[minor]` prefix on every style/naming/docs nit — anything that should not
-  block the merge. Body starts with the prefix, then the point.
-- Signature footer on EVERY comment and on the summary:
-  `🤖 tea-rags mr-review agent`.
-- Comment language mirrors MR description language; default English.
-- One inline comment per finding at its file:line. One summary comment total.
+One inline comment per finding at its file:line, one summary comment total.
 
 ## Worked example
 
@@ -107,15 +134,22 @@ file.fanIn 34 (frequent), isHub true. D1+D3 overlap → major. Per
 
 Correct:
 
-```text
-This file has been one of the repo's more failure-prone spots — about half its
-commits are bug fixes — and 30+ modules import it. The new early return in
-`InvoiceBuilder#build` changes behavior for archived clients with no test
-covering it. Worth adding a case to `spec/services/invoice_builder_spec.rb`
-alongside the existing "skips archived clients" example.
+````text
+**[major] Archived clients silently stop getting invoices, and no test notices**
 
-🤖 tea-rags mr-review agent
+**Now:** the new early return skips the whole build for an archived client
+([invoice_builder.rb:18](<permalink>)):
+
+```ruby
+return if client.archived?
 ```
+
+**Why it matters:** 30+ modules import this builder, so each of them now gets no invoice where it got one before.
+
+**Suggestion:** add a case for an archived client to `spec/services/invoice_builder_spec.rb`, beside "skips archived clients".
+
+Reviewed with [TeaRAGs](https://github.com/artk0de/TeaRAGs-MCP) 🦖🍵
+````
 
 ## Delivery
 
@@ -130,7 +164,7 @@ None available → print full contract in chat for manual posting, mark review
 
 ## Draft-gate (external mode, MANDATORY)
 
-1. Render draft table: `file:line | severity | one-line body` per finding.
+1. Render draft table: `file:line | severity | title | suggestion` per finding.
 2. ONE confirmation for the whole batch — never per-comment, never skipped.
 3. Post each comment inline at its file:line + the summary comment.
 4. Report per-comment status: posted / failed. Failed → retry once, then surface
@@ -144,9 +178,10 @@ first), then observations, then dimensions-skipped notes ("blast radius: callers
 found by name, not by call graph — codegraph off", "tests: no DSL chunks,
 file-level fallback").
 
-Same comment shape, same plain language — the chat report is read by a human
-too. Raw signal values stay out of it; quote one only if the user asks why a
-finding was raised.
+Same comment body, same plain language — the chat report is read by a human too.
+Link = plain `path:line`; signature once, as the last line of the report, not
+per finding. The D8 naming block keeps its own one-line shape. Raw signal values
+stay out of it; quote one only if the user asks why a finding was raised.
 
 ## Degradation matrix
 

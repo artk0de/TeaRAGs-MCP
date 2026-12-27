@@ -6,6 +6,10 @@ when:
   - store freshly computed page ranks of all symbols in place of the old ones
   - every reindex leaves the .duckdb file bigger although the code did not
     change
+when_on_review:
+  - the diff adds or changes a write that replaces all rows of a cg_* table
+  - the diff adds a DELETE without WHERE, a DROP TABLE, a CREATE OR REPLACE
+    TABLE or a recreateEmptyTable call
 what:
   Empty a table that is rewritten as a whole with session.recreateEmptyTable
   inside the transaction of the refill, never with DELETE FROM without WHERE

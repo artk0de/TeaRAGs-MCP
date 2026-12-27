@@ -1,0 +1,120 @@
+diff --git a/src/core/domains/trajectory/git/rerank/derived-signals/contributor-spread.ts b/src/core/domains/trajectory/git/rerank/derived-signals/contributor-spread.ts
+new file mode 100644
+index 0000000000..7ba2ca27a2
+--- /dev/null
++++ b/src/core/domains/trajectory/git/rerank/derived-signals/contributor-spread.ts
+@@ -0,0 +1,26 @@
++import type { DerivedSignalDescriptor } from "../../../../../contracts/types/reranker.js";
++import type { ExtractContext } from "../../../../../contracts/types/trajectory.js";
++import { blendNormalized } from "./helpers.js";
++
++/**
++ * Measures how many people committed to the code recently.
++ *
++ * Purpose: find code many hands touch at once, where changes collide and nobody
++ *   holds the whole picture.
++ * Detects: shared registries, wide configuration files, contested modules.
++ * Scoring: more distinct recent contributors → higher score.
++ * Compare: OwnershipSignal reads who wrote the surviving lines (blame);
++ *   RecentActivityConcentrationSignal reads the leading author's share of recent
++ *   commits. This counts the people, however the commits are split among them.
++ */
++export class ContributorSpreadSignal implements DerivedSignalDescriptor {
++  readonly name = "contributorSpread";
++  readonly description = "Distinct recent contributors. L3 blends chunk+file recentContributorCount.";
++  readonly sources = ["file.recentContributorCount", "chunk.recentContributorCount"];
++  readonly defaultBound = 6;
++  extract(rawSignals: Record<string, unknown>, ctx?: ExtractContext): number {
++    const fb = ctx?.bounds?.["file.recentContributorCount"] ?? this.defaultBound;
++    const cb = ctx?.bounds?.["chunk.recentContributorCount"] ?? this.defaultBound;
++    return blendNormalized(rawSignals, "recentContributorCount", fb, cb, ctx?.signalLevel);
++  }
++}
+diff --git a/src/core/domains/trajectory/git/rerank/derived-signals/index.ts b/src/core/domains/trajectory/git/rerank/derived-signals/index.ts
+index cc594ca5aa..467dc520b1 100644
+--- a/src/core/domains/trajectory/git/rerank/derived-signals/index.ts
++++ b/src/core/domains/trajectory/git/rerank/derived-signals/index.ts
+@@ -13,6 +13,7 @@ import { BurstActivitySignal } from "./burst-activity.js";
+ import { ChunkChurnSignal } from "./chunk-churn.js";
+ import { ChunkRelativeChurnSignal } from "./chunk-relative-churn.js";
+ import { ChurnSignal } from "./churn.js";
++import { ContributorSpreadSignal } from "./contributor-spread.js";
+ import { DensitySignal } from "./density.js";
+ import { KnowledgeSiloSignal } from "./knowledge-silo.js";
+ import { OwnershipSignal } from "./ownership.js";
+@@ -29,6 +30,7 @@ export { BurstActivitySignal } from "./burst-activity.js";
+ export { ChunkChurnSignal } from "./chunk-churn.js";
+ export { ChunkRelativeChurnSignal } from "./chunk-relative-churn.js";
+ export { ChurnSignal } from "./churn.js";
++export { ContributorSpreadSignal } from "./contributor-spread.js";
+ export { DensitySignal } from "./density.js";
+ export { KnowledgeSiloSignal } from "./knowledge-silo.js";
+ export { OwnershipSignal } from "./ownership.js";
+@@ -54,4 +56,5 @@ export const gitDerivedSignals: DerivedSignalDescriptor[] = [
+   new KnowledgeSiloSignal(),
+   new ChunkRelativeChurnSignal(),
+   new BlockPenaltySignal(),
++  new ContributorSpreadSignal(),
+ ];
+diff --git a/tests/core/domains/trajectory/git/rerank/derived-signals/contributor-spread.test.ts b/tests/core/domains/trajectory/git/rerank/derived-signals/contributor-spread.test.ts
+new file mode 100644
+index 0000000000..5c57866d76
+--- /dev/null
++++ b/tests/core/domains/trajectory/git/rerank/derived-signals/contributor-spread.test.ts
+@@ -0,0 +1,31 @@
++import { describe, expect, it } from "vitest";
++
++import { ContributorSpreadSignal } from "../../../../../../../src/core/domains/trajectory/git/rerank/derived-signals/contributor-spread.js";
++
++describe("ContributorSpreadSignal", () => {
++  const signal = new ContributorSpreadSignal();
++  const bounds = { "file.recentContributorCount": 10, "chunk.recentContributorCount": 4 };
++
++  it("normalizes the file's count by the file bound when the chunk has no history", () => {
++    const payload = { git: { file: { recentContributorCount: 5, commitCount: 20 } } };
++    expect(signal.extract(payload, { bounds })).toBeCloseTo(0.5);
++  });
++
++  it("moves toward the chunk's own count, normalized by the chunk bound", () => {
++    const file = { recentContributorCount: 5, commitCount: 20 };
++    const quiet = signal.extract({ git: { file, chunk: { recentContributorCount: 1, commitCount: 20 } } }, { bounds });
++    const busy = signal.extract({ git: { file, chunk: { recentContributorCount: 4, commitCount: 20 } } }, { bounds });
++    expect(quiet).toBeLessThan(0.5);
++    expect(busy).toBeGreaterThan(0.5);
++  });
++
++  it("has a bound in the context for every field it normalizes", () => {
++    expect([...signal.sources].sort()).toEqual(Object.keys(bounds).sort());
++  });
++
++  it("saturates at 1 and scores code without git data 0", () => {
++    const payload = { git: { file: { recentContributorCount: 40, commitCount: 90 } } };
++    expect(signal.extract(payload, { bounds })).toBe(1);
++    expect(signal.extract({})).toBe(0);
++  });
++});
+diff --git a/tests/core/domains/trajectory/git/signals.test.ts b/tests/core/domains/trajectory/git/signals.test.ts
+index e4c8f6359a..278e519e1c 100644
+--- a/tests/core/domains/trajectory/git/signals.test.ts
++++ b/tests/core/domains/trajectory/git/signals.test.ts
+@@ -12,7 +12,7 @@ describe("gitDerivedSignals", () => {
+     ({ relativePath: "a.ts", startLine: 1, endLine: 50, git }) as Record<string, unknown>;
+ 
+   it("has 15 derived signal descriptors", () => {
+-    expect(gitDerivedSignals).toHaveLength(15);
++    expect(gitDerivedSignals).toHaveLength(16);
+   });
+ 
+   it("every descriptor has name, description, non-empty sources, and extract function", () => {
+diff --git a/website/docs/usage/advanced/git-enrichments.md b/website/docs/usage/advanced/git-enrichments.md
+index 3f20410a1f..34c796b7e0 100644
+--- a/website/docs/usage/advanced/git-enrichments.md
++++ b/website/docs/usage/advanced/git-enrichments.md
+@@ -329,6 +329,7 @@ Available weight keys for custom reranking:
+ | `chunkChurn`         | chunkCommitCount                                       | git chunk-level |
+ | `relativeChurnNorm`  | relativeChurn normalized (churn relative to file size) | git             |
+ | `burstActivity`      | recencyWeightedFreq — recent burst of changes          | git             |
++| `contributorSpread`  | recentContributorCount — how many people commit here   | git             |
+ | `pathRisk`           | Security-sensitive path pattern match (0 or 1)         | file metadata   |
+ | `knowledgeSilo`      | Single-contributor flag (1 / 0.5 / 0)                  | git             |
+ | `chunkRelativeChurn` | chunkChurnRatio — chunk's share of file churn          | git chunk-level |

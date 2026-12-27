@@ -148,7 +148,6 @@ collections:
       - "node_modules/**"
     env:
       EMBEDDING_MODEL: jinaai/jina-embeddings-v2-base-en
-      CODEGRAPH_ENABLED: "false"
   main:
     description: Everything else in the repository
     type: code
@@ -294,9 +293,12 @@ a collection pulls up a pool for that collection's model, so each model gets its
 own pool. With an external provider, put the endpoint of a differing model in
 `collections.local.yml`.
 
-Git and codegraph enrichments follow the same chain. A documentation collection
-turns codegraph off with `CODEGRAPH_ENABLED: "false"` in its `env`; a `recipes`
-collection has it off by default.
+Git and codegraph enrichments follow the same chain, with one exception: codegraph
+is off for `docs` and `recipes` collections, because Markdown has no call graph.
+Set `CODEGRAPH_ENABLED: "true"` in the collection's `env` to turn it on.
+
+A collection needs `env` only to depart from the defaults of its `type`. They are
+resolved on every run and are not written into `collections.yml`.
 
 A [`recipes`](/usage/advanced/recipes#embedding-model) collection also has its
 own default embedding model, and accepts `EMBEDDING_POOLING`,
@@ -395,15 +397,12 @@ tea-rags collections remove <alias> <name> [--keep-data]
 
   Each proposal carries a type, an include set, a suggested embedding model and
   the reason for it. A proposal whose name or include set matches a declared
-  collection is dropped. `suggest` writes nothing. The printed `add` command of
-  a `docs` or `agent-docs` proposal carries `--env CODEGRAPH_ENABLED=false`.
+  collection is dropped. `suggest` writes nothing.
 
 - `add` appends the declaration with its comments intact (`--type`,
-  `--description`, `--include`, repeatable `--exclude`, `--env K=V`). A
-  `--type docs` declaration gets `CODEGRAPH_ENABLED: "false"` in its `env`,
-  because Markdown has no call graph to build; pass
-  `--env CODEGRAPH_ENABLED=true` to keep codegraph on. It then prints the
-  follow-up command
+  `--description`, `--include`, repeatable `--exclude`, `--env K=V`). The
+  declaration gets an `env` only from the `--env` values you pass. It then
+  prints the follow-up command
   `tea-rags index-codebase --project <alias> --collection <name>`. It does not
   index. It never writes `collections.local.yml`.
 - `update` replaces only the fields you pass (`--description`, `--type`,
@@ -467,8 +466,20 @@ tea-rags terms validate draft.yml --json
 ```
 
 The command names the field and the reason, and exits with 1 when the file is
-invalid. Naming answers then ignore the file and say why. The install skill of
-the `tea-rags-setup` plugin drafts the file for a project that has none.
+invalid. Naming answers then ignore the file and say why.
+
+You do not have to write the file by hand. The `calibrate-terms` skill of the
+`tea-rags-setup` plugin collects business and technical terms from the project's
+docs, type names and rename commits, and asks you only about words in dispute, as
+ready answers to choose from:
+
+```
+/tea-rags-setup:calibrate-terms
+```
+
+Run it again later to add new terms. It changes or removes an entry you already
+have only when you choose so. The install skill runs it for a project without
+the file.
 
 ## `tea-rags init`
 

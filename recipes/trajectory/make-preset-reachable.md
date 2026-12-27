@@ -6,6 +6,10 @@ when:
   - change what an existing ranking weighs, for example add churn to it
   - a ranking starts to return tests or other code it used to leave out once the
     call graph is switched on
+when_on_review:
+  - the diff adds a class that implements RerankPreset
+  - the diff changes the tools, weights, requires or filter of a rerank preset
+  - the diff renames or removes a derived signal
 what:
   List "semantic_search" in the preset's tools and use exact derived signal
   names as weight keys; a miss on either ranks by similarity without an error

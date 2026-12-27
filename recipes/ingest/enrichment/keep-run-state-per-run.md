@@ -6,6 +6,13 @@ when:
   - collect or count something during enrichment and print it when the run ends
   - two projects indexing at once see each other's counters in the enrichment
     summary
+when_on_review:
+  - the diff adds or changes a mutable field, counter, Map or Set on a class in
+    the enrichment pipeline
+  - the diff adds or changes a public method of EnrichmentCoordinator that reads
+    or writes data of a run
+  - the diff changes how an object of the enrichment pipeline is created, shared
+    or reset between runs
 what:
   Keep mutable run data in the RunState that
   EnrichmentCoordinator#createRunState allocates and reach it by the run handle,

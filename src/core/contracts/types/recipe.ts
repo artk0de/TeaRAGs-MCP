@@ -8,6 +8,9 @@
 /** The kind of change by its file: `create` adds the file, `edit` changes one that exists, a moved one included. */
 export type RecipeMode = "create" | "edit";
 
+/** What a rule is looked up for: a change about to be coded, or the review of one already made. */
+export type RecipeLookupMode = RecipeMode | "review";
+
 /** A trigger whose text varies, e.g. by a variable name: matched as a regular expression without flags. */
 export interface RecipeTriggerPattern {
   regex: string;
@@ -18,8 +21,10 @@ export type RecipeTrigger = string | RecipeTriggerPattern;
 
 /** Payload key `recipe` of a recipe's single point. */
 export interface RecipePayload {
-  /** 1–5 lines: the situation in the words of a task. */
+  /** Up to 5 lines: the situation in the words of a task; `[]` for a review-only recipe. */
   when: string[];
+  /** 1–5 lines: what a diff shows when a reviewer must check the rule. Absent → review does not list the recipe. */
+  whenOnReview?: string[];
   /** The rule in one sentence. */
   what: string;
   /** Code whose appearance in a diff suggests the recipe applies; `[]` when none. */

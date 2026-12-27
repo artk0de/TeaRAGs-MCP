@@ -1,0 +1,1 @@
+feat(ingest): log how many batches the chunks of an enrichment run arrived in

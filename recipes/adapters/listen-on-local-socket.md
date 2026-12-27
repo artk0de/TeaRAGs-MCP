@@ -5,6 +5,12 @@ when:
   - listen fails with EINVAL when the home directory path is long
   - connect one more program to a daemon of ours that is already running
   - the background daemon never starts under a deeply nested data directory
+when_on_review:
+  - the diff adds or changes the path of a Unix socket
+  - the diff adds a server that listens on a Unix socket or a client that
+    connects to one
+  - the diff adds a pid, lock or log file next to a daemon socket, or the
+    removal of a daemon directory
 what:
   Derive the socket path with boundedUnixSocketPath and create its directory
   with ensureUnixSocketDir, never join a directory and a .sock name yourself

@@ -5,6 +5,10 @@ when:
   - tell test code from production code in search results or a report
   - hide specs from a report of dead or most changed code
   - a condition keeping only non-test code now returns an empty page
+when_on_review:
+  - the diff adds or changes a filter condition on isTest
+  - the diff adds a query, ranking or report meant for production code only
+  - the diff adds or changes code that recognizes test files or test chunks
 what:
   Use TEST_EXCLUSION_FILTER_CONDITIONS or an isTest must_not preset condition,
   never match isTest = false or list path globs

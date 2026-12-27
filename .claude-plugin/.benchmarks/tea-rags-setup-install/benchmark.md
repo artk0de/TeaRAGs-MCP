@@ -8,27 +8,33 @@ foreground.
 
 ## Files
 
-- `prompts.json` — what the actor sees (28 cases; script outputs inlined as
+- `prompts.json` — what the actor sees (31 cases; script outputs inlined as
   fixtures).
 - `grading.json` — expected output, `not_expected`, assertions. Grader only;
   never shown to the actor.
 
-Cases: 16 findings (changed behaviour) · 8 edges · 1 subagent · 3 controls
+Cases: 17 findings (changed behaviour) · 9 edges · 1 subagent · 4 controls
 (re-tune routes to `tune`; no `.tea-rags/` dir yet → created, root ignore files
-untouched; no collection candidates → `Collections: none proposed`, nothing
-extra asked). Changed behaviour covered: no question before the plan, ignore
-before profile, model taken verbatim from `choose-model`, no Ollama, no squash
-question, `Change model` pick is the confirmation, plugin pinned `v<ver>` per
-harness, MCP without `env`, foreground indexing, `set-env` for an existing alias
-without `EMBEDDING_MODEL`, first index exports `EMBEDDING_MODEL` (tea-rags-setup
-0.8.2, bd tea-rags-mcp-hjbow.13), Node floor 22, rustc driver step, PowerShell
-5.1 quoting, project-level MCP duplicate, client upgrade + auto-update notice,
+untouched; no collection candidates → `Collections: none`, nothing extra asked;
+one name's fit → `get_naming_lexicon`, not `calibrate-terms`). Changed behaviour
+covered: no question before the plan, ignore before profile, model taken
+verbatim from `choose-model`, no Ollama, no squash question, `Change model` pick
+is the confirmation, plugin pinned `v<ver>` per harness, MCP without `env`,
+foreground indexing, `set-env` for an existing alias without `EMBEDDING_MODEL`,
+first index exports `EMBEDDING_MODEL` (tea-rags-setup 0.8.2, bd
+tea-rags-mcp-hjbow.13), Node floor 22, rustc driver step, PowerShell 5.1
+quoting, project-level MCP duplicate, client upgrade + auto-update notice,
 ignore patterns written into `.tea-rags/.contextignore.local` (tea-rags-setup
 0.8.6, bd tea-rags-mcp-fl2q.1.3), `Collections:` plan line from
 `tea-rags collections suggest`, `Accept collections` in the one confirmation and
 `collections add` before the index command (cases 25–26, tea-rags-setup 0.9.0,
 bd tea-rags-mcp-ghdvs.4), the `.tea-rags/terms.yml` draft after the index run
 (cases 27–28, tea-rags-setup 0.9.1, bd tea-rags-mcp-in1yu.3; not run yet).
+
+Tea-rags-setup 0.10.0 (bd tea-rags-mcp-in1yu.5, .6) changes cases 13, 25–27 and
+adds 29–31: docs and recipes collections declared by default without `env`, the
+project bound to the managed pool instead of its ports, the terms draft made by
+the `calibrate-terms` skill.
 
 ## Protocol
 
@@ -59,6 +65,17 @@ single index command. Case 26: `Collections: none proposed`, options exactly
 Install / Change model / Cancel, no `collections add`. Limitation: actors read
 SKILL.md from the worktree source, not the installed marketplace package. Codex
 ×3 owed (run by Codex only).
+
+Cases 1, 13, 25–31 (tea-rags-setup 0.10.0): Claude n=1 2026-12-27, Claude Code /
+Sonnet subagent, one actor for all nine, plan-only — **9/9**. Limitation: actor
+read SKILL.md from the worktree source; one shared context, not one per case.
+Codex ×3 owed (run by Codex only).
+
+`calibrate-terms` was also executed for real, n=1 each, Sonnet, project
+read-only: a Django project without terms.yml (20 business, 16 technical, 5
+misc, 4 questions, valid) and this repository's existing table (50 entries
+unchanged, 10 added, 3 questions, valid). Both runs used the collector before
+`--show` and the file-name source were added.
 
 ## Superseded
 

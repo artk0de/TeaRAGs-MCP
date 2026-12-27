@@ -5,6 +5,14 @@ when:
   - walk the project tree for another purpose than indexing
   - the file watcher reacts to changes in folders excluded by a nested gitignore
   - leave the files we would never index out of git history analysis
+when_on_review:
+  - the diff adds or changes code that reads .gitignore, .contextignore or
+    another ignore file, or builds an ignore() matcher
+  - the diff adds a directory walk or a git file listing over the project tree
+  - the diff adds, moves or removes a call of ignores(path) or a use of a
+    PathIgnoreFilter
+  - the diff adds a condition that drops files by their path before they are
+    indexed, enriched or watched
 what:
   Ask the scanner's combined filter from FileScanner#getIgnoreFilter, never read
   .gitignore or test one ignore layer yourself

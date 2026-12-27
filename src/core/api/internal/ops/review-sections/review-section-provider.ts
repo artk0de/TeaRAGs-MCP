@@ -230,7 +230,7 @@ export interface ReviewSectionBuildContext {
   readDeclaredBoundaries?: () => Promise<
     Pick<DiffDetectorBoundaryReading, "read" | "staleGeneratedFiles" | "generatedFilesCheckFailure">
   >;
-  /** One recipes collection's points, read by scroll: no embedding call. Absent (unit wiring) → `recipeTriggers` is not built. */
+  /** One recipes collection's points, read by scroll: no embedding call. Absent (unit wiring) → the recipe sections are not built. */
   readRecipes?: (collectionName: string) => Promise<readonly IndexedRecipe[]>;
 }
 
@@ -303,6 +303,9 @@ export interface ReviewSectionContext extends ReviewSectionBuildContext {
    */
   admitsDocLinkTarget?: (relPath: string) => boolean;
 }
+
+/** Where the recipe sections of one review take the project's recipes from. */
+export type ReviewRecipeSource = Pick<ReviewSectionBuildContext, "recipeCollections" | "readRecipes">;
 
 /** One diff-scoped report provider. */
 export interface ReviewSectionProvider {

@@ -1,0 +1,15 @@
+{
+  "case": "06",
+  "arm": "with",
+  "exit": 0,
+  "seconds": 85,
+  "turns": 20,
+  "cost": 0.5229139999999999,
+  "calls": 18,
+  "recipes_read": [
+    "recipes/adapters/qdrant/count-chunks.md",
+    "recipes/cli/report-unmeasured-result.md",
+    "recipes/collections/remove-leftover-collection.md",
+    "recipes/processes/end-wait-at-deadline.md"
+  ]
+}

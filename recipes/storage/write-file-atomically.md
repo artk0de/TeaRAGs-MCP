@@ -5,6 +5,10 @@ when:
   - a saved file is empty or cut off after the process was killed
   - persist the list of known projects while other sessions may be reading it
   - two sessions save the same file at once and its content is mixed up
+when_on_review:
+  - the diff adds or changes a write of a cache, snapshot or state file
+  - the diff saves a downloaded or copied file to its final path
+  - the diff changes the name or the rename step of a temporary file
 what:
   Write to a uniquely named temporary file in the same directory and rename it
   over the target, never write the target in place

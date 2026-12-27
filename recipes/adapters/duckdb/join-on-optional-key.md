@@ -5,6 +5,10 @@ when:
   - look up a second graph table only for rows that lack a value of their own
   - attach target details to graph rows of one kind only, keeping the others
   - the plan of a graph outer join shows a nested loop on a large repository
+when_on_review:
+  - the diff adds a LEFT JOIN whose ON clause mentions a column of the left
+    table in more than a plain equality
+  - the diff changes the ON clause of an existing LEFT JOIN
 what:
   Fold a condition on the left table into the join key with CASE WHEN; never put
   it into ON as a separate predicate

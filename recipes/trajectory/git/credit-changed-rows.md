@@ -5,6 +5,10 @@ when:
   - tell which functions the uncommitted edits of a file touched
   - work out which functions a given commit modified from its patch
   - after a file is renamed every function in it gets the commit of the rename
+when_on_review:
+  - the diff computes a line diff between two versions of a file
+  - the diff assigns commits or changed lines to chunks or functions
+  - the diff changes at which path the parent version of a file is read
 what:
   Diff with context 0 and test overlap with changedRowsInRange, never use the
   hunk span of a default diff

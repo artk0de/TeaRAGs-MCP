@@ -6,6 +6,12 @@ when:
     collection
   - a renamed value is empty in projects indexed before the release
   - after upgrading, people's old indexes break unless rebuilt from scratch
+when_on_review:
+  - the diff adds, renames or removes a key of the Qdrant payload
+  - the diff changes the shape of a snapshot, stats or other cache file on disk
+  - the diff adds, alters or drops a DuckDB table or column
+  - the diff changes the Qdrant collection settings or the BM25 sparse vectors
+  - the diff changes how a value already stored under a key is computed
 what:
   Ship a migration in the matching pipeline together with a change of the stored
   shape or key names, never a request to reindex; a corrected value under the

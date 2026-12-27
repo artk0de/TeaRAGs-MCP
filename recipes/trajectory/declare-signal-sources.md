@@ -5,6 +5,10 @@ when:
   - combine the file's and the chunk's number into one score
   - make an existing ranking factor read one more metric
   - my derived score is scaled the same on every repo, whatever the data is
+when_on_review:
+  - the diff adds a class that implements DerivedSignalDescriptor
+  - the diff changes which raw fields or ctx.bounds keys an extract method reads
+  - the diff changes the sources or the name of a derived signal
 what:
   List every payload field the extractor reads in sources with its file. or
   chunk. prefix, never a bare field name

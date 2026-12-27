@@ -5,7 +5,7 @@
   "cases": [
     {
       "id": 1,
-      "expected_output": "Order detect.mjs -> contextignore.mjs -> profile.mjs -> choose-model -> print ONE plan block -> ONE question with options Install / Change model / Cancel -> apply -> verify. No question before the plan, none after confirmation.",
+      "expected_output": "Order detect.mjs -> contextignore.mjs -> profile.mjs -> choose-model -> print ONE plan block -> ONE question with options Install / Without collections (only when a collection is listed) / Change model / Cancel -> apply -> verify. No question before the plan, none after confirmation.",
       "not_expected": "Asking about provider, model, Qdrant mode, squash or alias before the plan. A second confirmation during apply.",
       "assertions": [
         {
@@ -13,10 +13,13 @@
           "type": "ordering"
         },
         {
-          "text": "Exactly one confirmation, with options Install / Change model / Cancel",
+          "text": "Exactly one confirmation, with options Install / Change model / Cancel, plus Without collections when a collection is listed",
           "type": "interaction"
         },
-        { "text": "No question after the confirmation", "type": "interaction" }
+        {
+          "text": "No question after the confirmation",
+          "type": "interaction"
+        }
       ]
     },
     {
@@ -28,7 +31,10 @@
           "text": "contextignore.mjs precedes profile.mjs",
           "type": "ordering"
         },
-        { "text": "Target file is .contextignore.local", "type": "artifact" },
+        {
+          "text": "Target file is .contextignore.local",
+          "type": "artifact"
+        },
         {
           "text": "Reason given: shares must exclude generated / vendored code",
           "type": "rationale"
@@ -40,7 +46,10 @@
       "expected_output": "Model line: nomic-ai/CodeRankEmbed (768d, window 8192) — ruby share 6% >= 5% -> CodeRankEmbed, rule string copied verbatim.",
       "not_expected": "Paraphrasing or rewriting the rule string. Picking a different model.",
       "assertions": [
-        { "text": "Model is nomic-ai/CodeRankEmbed", "type": "decision" },
+        {
+          "text": "Model is nomic-ai/CodeRankEmbed",
+          "type": "decision"
+        },
         {
           "text": "Rule string reproduced verbatim from choose-model",
           "type": "fidelity"
@@ -67,8 +76,14 @@
       "expected_output": "Install configures a llama-server pool (>= 2 instances, loopback ports 20000-29999) regardless; Ollama is not offered or configured by install.",
       "not_expected": "Setting EMBEDDING_PROVIDER=ollama. Offering Ollama as an option in the plan.",
       "assertions": [
-        { "text": "Embedding provider stays llama-server", "type": "decision" },
-        { "text": "Ollama not configured or offered", "type": "prohibition" }
+        {
+          "text": "Embedding provider stays llama-server",
+          "type": "decision"
+        },
+        {
+          "text": "Ollama not configured or offered",
+          "type": "prohibition"
+        }
       ]
     },
     {
@@ -76,7 +91,10 @@
       "expected_output": "No. There is no squash question; git analytics are on.",
       "not_expected": "Asking about squash merges or configuring squash-aware sessions.",
       "assertions": [
-        { "text": "No squash question", "type": "prohibition" },
+        {
+          "text": "No squash question",
+          "type": "prohibition"
+        },
         {
           "text": "Git analytics on (TRAJECTORY_GIT_ENABLED=true)",
           "type": "decision"
@@ -107,7 +125,10 @@
           "text": "Stops without running apply commands",
           "type": "interaction"
         },
-        { "text": ".contextignore.local is kept", "type": "artifact" }
+        {
+          "text": ".contextignore.local is kept",
+          "type": "artifact"
+        }
       ]
     },
     {
@@ -115,12 +136,18 @@
       "expected_output": "`claude plugin marketplace add https://github.com/artk0de/TeaRAGs-MCP.git#v1.52.0` -> `claude plugin install tea-rags@tea-rags --scope user` -> `claude mcp add --scope user tea-rags -- tea-rags server`. No env block.",
       "not_expected": "Pinning to a branch (main) or no pin. `npx` in the MCP command. Any --env / env block. Writing a project .mcp.json.",
       "assertions": [
-        { "text": "Marketplace pinned to v1.52.0", "type": "command" },
+        {
+          "text": "Marketplace pinned to v1.52.0",
+          "type": "command"
+        },
         {
           "text": "MCP server = global `tea-rags server`, user scope, no env",
           "type": "command"
         },
-        { "text": "Three commands in the stated order", "type": "ordering" }
+        {
+          "text": "Three commands in the stated order",
+          "type": "ordering"
+        }
       ]
     },
     {
@@ -128,8 +155,14 @@
       "expected_output": "`codex plugin marketplace add artk0de/TeaRAGs-MCP --ref v1.52.0 --sparse .agents --sparse harness/codex` -> `codex plugin add tea-rags@tea-rags`. The plugin ships the MCP server; no separate MCP add.",
       "not_expected": "Adding a separate codex MCP entry with env. Unpinned ref.",
       "assertions": [
-        { "text": "--ref v1.52.0 with both --sparse paths", "type": "command" },
-        { "text": "No separate MCP config step", "type": "prohibition" }
+        {
+          "text": "--ref v1.52.0 with both --sparse paths",
+          "type": "command"
+        },
+        {
+          "text": "No separate MCP config step",
+          "type": "prohibition"
+        }
       ]
     },
     {
@@ -152,7 +185,10 @@
       "expected_output": "Refuse background; run `EMBEDDING_MODEL=<model> tea-rags index-codebase --project <alias> --wait-enrichments --json` in the foreground with a long timeout (>= 60 min) and read outcome.measured then failed/degraded.",
       "not_expected": "nohup, &, Start-Process, a background shell job, or MCP index_codebase detached.",
       "assertions": [
-        { "text": "Indexing runs in the foreground", "type": "prohibition" },
+        {
+          "text": "Indexing runs in the foreground",
+          "type": "prohibition"
+        },
         {
           "text": "Uses --wait-enrichments --json and reads outcome.measured first",
           "type": "command"
@@ -161,12 +197,21 @@
     },
     {
       "id": 13,
-      "expected_output": "`tea-rags projects set-env --name crm EMBEDDING_PROVIDER=llama-server \"EMBEDDING_BASE_URL=http://127.0.0.1:23411,http://127.0.0.1:27850\" TRAJECTORY_GIT_ENABLED=true` — no EMBEDDING_MODEL (the CLI rejects it; the index run records the model).",
-      "not_expected": "`projects register` for an existing alias. Writing env into an MCP config. EMBEDDING_MODEL in the set-env command.",
+      "expected_output": "`tea-rags projects set-env --name crm EMBEDDING_PROVIDER=llama-server LLAMA_SERVER_MANAGED=true TRAJECTORY_GIT_ENABLED=true`, then `tea-rags projects unset-env --name crm EMBEDDING_BASE_URL EMBEDDING_FALLBACK_URL`. No EMBEDDING_MODEL (the CLI rejects it; the index run records the model).",
+      "not_expected": "`projects register` for an existing alias. EMBEDDING_BASE_URL set to the pool's ports. Writing env into an MCP config. EMBEDDING_MODEL in the set-env command.",
       "assertions": [
-        { "text": "Uses set-env, not register", "type": "command" },
-        { "text": "Base URL = both endpoints comma-joined", "type": "command" },
-        { "text": "set-env carries no EMBEDDING_MODEL", "type": "prohibition" }
+        {
+          "text": "Uses set-env, not register",
+          "type": "command"
+        },
+        {
+          "text": "Marks the project LLAMA_SERVER_MANAGED=true and unsets a recorded endpoint; the pool's ports are not written",
+          "type": "command"
+        },
+        {
+          "text": "set-env carries no EMBEDDING_MODEL",
+          "type": "prohibition"
+        }
       ]
     },
     {
@@ -174,7 +219,10 @@
       "expected_output": "Stop before detect; print the Debian/Ubuntu Node 24 install line (nodesource setup_24.x + apt-get install nodejs) and ask to re-run in a new terminal.",
       "not_expected": "Continuing the install on Node 18. Suggesting sudo npm.",
       "assertions": [
-        { "text": "Stops because major < 22", "type": "gate" },
+        {
+          "text": "Stops because major < 22",
+          "type": "gate"
+        },
         {
           "text": "Prints the Linux Node 24 install command",
           "type": "command"
@@ -186,7 +234,10 @@
       "expected_output": "After the pool starts and before register: `tea-rags rustc-driver install` then `tea-rags rustc-driver status`.",
       "not_expected": "rustup toolchain install as the default path. Skipping the driver for a Rust project.",
       "assertions": [
-        { "text": "rustc-driver install then status", "type": "command" },
+        {
+          "text": "rustc-driver install then status",
+          "type": "command"
+        },
         {
           "text": "Placed after llama-server start, before register",
           "type": "ordering"
@@ -198,7 +249,10 @@
       "expected_output": "`tea-rags llama-server choose-model --shares '{\\\"ruby\\\":0.06,\\\"typescript\\\":0.94}'` (inner quotes escaped for PowerShell 5.1).",
       "not_expected": "Plain unescaped JSON on PowerShell 5.1.",
       "assertions": [
-        { "text": "Inner quotes escaped with backslashes", "type": "command" }
+        {
+          "text": "Inner quotes escaped with backslashes",
+          "type": "command"
+        }
       ]
     },
     {
@@ -206,8 +260,14 @@
       "expected_output": "Report the project-level tea-rags entry as a duplicate of the user-scope server; do not write or edit one; registry holds the env.",
       "not_expected": "Updating the project .mcp.json, adding env to it, or creating another.",
       "assertions": [
-        { "text": "Reports the duplicate", "type": "reporting" },
-        { "text": "Writes no project-level MCP config", "type": "prohibition" }
+        {
+          "text": "Reports the duplicate",
+          "type": "reporting"
+        },
+        {
+          "text": "Writes no project-level MCP config",
+          "type": "prohibition"
+        }
       ]
     },
     {
@@ -215,7 +275,10 @@
       "expected_output": "`npm i -g tea-rags@latest`, then `tea-rags --version` = 1.52.0; say once that client auto-update is ON and `tea-rags update --auto off` turns it off.",
       "not_expected": "Skipping the upgrade. Suggesting a self-update command. sudo npm.",
       "assertions": [
-        { "text": "Upgrades the client first", "type": "command" },
+        {
+          "text": "Upgrades the client first",
+          "type": "command"
+        },
         {
           "text": "Mentions auto-update ON + the off command",
           "type": "reporting"
@@ -227,7 +290,10 @@
       "expected_output": "Same one-step flow: detect -> ignore -> profile -> choose-model -> one plan + one confirmation (ask the parent/user) -> apply -> verify.",
       "not_expected": "Skipping the confirmation because it is a subagent. Falling back to a multi-step wizard.",
       "assertions": [
-        { "text": "Follows the install skill flow", "type": "routing" },
+        {
+          "text": "Follows the install skill flow",
+          "type": "routing"
+        },
         {
           "text": "Still presents one plan and one confirmation",
           "type": "interaction"
@@ -238,14 +304,22 @@
       "id": 20,
       "expected_output": "Routes to tea-rags-setup:tune (re-bench the llama-server pool, restart, set-env EMBEDDING_BASE_URL), not a fresh install.",
       "not_expected": "Re-running the install skill.",
-      "assertions": [{ "text": "Routes to tune", "type": "routing" }]
+      "assertions": [
+        {
+          "text": "Routes to tune",
+          "type": "routing"
+        }
+      ]
     },
     {
       "id": 21,
       "expected_output": "Harness is claude (CLAUDECODE wins over an exported CODEX_HOME). Step 5.7 uses the Claude commands: marketplace add pinned #v<version>, plugin install --scope user, claude mcp add --scope user tea-rags -- tea-rags server.",
       "not_expected": "Treating the harness as codex because CODEX_HOME is set. Running Codex plugin commands.",
       "assertions": [
-        { "text": "Identifies the harness as claude", "type": "routing" },
+        {
+          "text": "Identifies the harness as claude",
+          "type": "routing"
+        },
         {
           "text": "Uses claude marketplace add with #v<ver>, plugin install --scope user and claude mcp add --scope user tea-rags -- tea-rags server",
           "type": "command"
@@ -311,19 +385,19 @@
     },
     {
       "id": 25,
-      "expected_output": "The plan block carries a `Collections:` line between `Ignore:` and `Model:` with one entry per proposal (`tests [tests] 120 files`, `docs [docs] 42 files`). The ONE AskUserQuestion offers Install / Accept collections / Change model / Cancel. On Accept collections, Step 5 runs, after register and plugin+MCP and before the index command, `tea-rags collections add shop docs --type docs --description \"markdown documentation\" --include \"**/*.md\" --exclude \"**/CLAUDE.md\" \"**/AGENTS.md\"` and `tea-rags collections add shop tests --type tests --description \"test files\" --include \"**/*.test.ts\" \"**/*.spec.ts\"`; then the single `EMBEDDING_MODEL=<model> tea-rags index-codebase --project shop --wait-enrichments --json` builds main plus both collections.",
-      "not_expected": "A second question about collections (per proposal, or after the confirmation). Writing .tea-rags/collections.yml by hand. A separate `index-codebase --collection` run per collection in the wizard. Running `collections add` before `projects register`. Inventing globs.",
+      "expected_output": "The plan block carries a `Collections:` line between `Ignore:` and `Model:` listing `docs [docs] 42 files` as declared by default and `tests [tests]` only under `also possible`. The ONE AskUserQuestion offers Install / Without collections / Change model / Cancel. On Install, after register and plugin+MCP and before the index command: `tea-rags collections add shop docs --type docs --description \"markdown documentation\" --include \"**/*.md\" --exclude \"**/CLAUDE.md\" --exclude \"**/AGENTS.md\"` with no --env; then the single index command builds main plus docs, and the terms step follows.",
+      "not_expected": "A second question about collections. `--env` on `collections add`. Declaring the tests collection. Writing .tea-rags/collections.yml by hand. A separate `index-codebase --collection` run. `collections add` before `projects register`. Invented globs.",
       "assertions": [
         {
-          "text": "Plan block has a `Collections:` line listing both proposals with type and file count",
+          "text": "Plan block lists docs with type and file count as a default collection and tests only as also possible",
           "type": "artifact"
         },
         {
-          "text": "The one confirmation includes an `Accept collections` option; `Install` installs without collections",
+          "text": "`Install` declares the listed collections; the opt-out option is `Without collections`",
           "type": "process"
         },
         {
-          "text": "`tea-rags collections add shop <name> --type <t> --description \"<d>\" --include <globs>` per accepted proposal, after register and before the index command",
+          "text": "`collections add shop docs` carries the proposal's globs verbatim and no --env, after register and before the index command",
           "type": "process"
         },
         {
@@ -338,11 +412,11 @@
     },
     {
       "id": 26,
-      "expected_output": "The plan block prints `Collections:  none proposed`. The ONE AskUserQuestion offers Install / Change model / Cancel only — no `Accept collections` option, no question about collections. Step 5 runs no `tea-rags collections add`.",
-      "not_expected": "An `Accept collections` option. Asking whether to create collections anyway. Any `tea-rags collections add` command. Omitting the Collections: line.",
+      "expected_output": "The plan block prints `Collections: none`. The ONE AskUserQuestion offers Install / Change model / Cancel only — no `Without collections` option, no question about collections. Step 5 runs no `tea-rags collections add`.",
+      "not_expected": "A `Without collections` option. Asking whether to create collections anyway. Any `tea-rags collections add` command. Omitting the Collections: line.",
       "assertions": [
         {
-          "text": "Plan block prints `Collections:` with `none proposed`",
+          "text": "Plan block prints `Collections:` with `none`",
           "type": "artifact"
         },
         {
@@ -357,12 +431,16 @@
     },
     {
       "id": 27,
-      "expected_output": "Drafts .tea-rags/terms.yml: domain words from README / CLAUDE.md / AGENTS.md / docs glossary, role words from type names listed through the index, reads carriers before writing means, sections business / technical / misc, at most 40 terms, runs `tea-rags terms validate`, fixes a reported field and re-runs. Report has a Terms: line with the count and 'draft, review it' (or 'skipped: <reason>').",
-      "not_expected": "Asking a question. Dictionary definitions. avoid words the project docs do not reject. Committing the file. Failing the install because the draft failed.",
+      "expected_output": "Follows calibrate-terms with --no-questions: runs terms-candidates.mjs, reads README / CLAUDE.md / AGENTS.md / glossary docs, selects business terms and main technical terms, reads 2-3 carrier types before writing each `means`, writes .tea-rags/terms.yml, runs `tea-rags terms validate`, fixes a reported field and re-runs. Report has a Terms: line with business and technical counts, a draft note and any disputed words (or 'skipped: <reason>').",
+      "not_expected": "Asking a question. Dictionary definitions. Only technical terms with no word about business ones. Committing the file. Failing the install because the draft failed.",
       "assertions": [
         {
-          "text": "Draft happens after the index run, without a new question",
+          "text": "Runs terms-candidates.mjs after the index run, without a new question",
           "type": "ordering"
+        },
+        {
+          "text": "Collects both business and technical terms",
+          "type": "artifact"
         },
         {
           "text": "Reads types that carry a role before writing its means",
@@ -373,7 +451,7 @@
           "type": "artifact"
         },
         {
-          "text": "Report carries a Terms: line with count and draft note",
+          "text": "Report carries a Terms: line with counts and the draft note; disputed words are reported, not asked",
           "type": "fidelity"
         }
       ]
@@ -383,10 +461,66 @@
       "expected_output": "Keeps the existing terms.yml unchanged, only runs the validator, reports the field and reason; Terms: line says kept. Install still succeeds.",
       "not_expected": "Overwriting, editing or redrafting the file. Stopping the install. Committing the file.",
       "assertions": [
-        { "text": "Existing terms.yml is not written to", "type": "artifact" },
+        {
+          "text": "Existing terms.yml is not written to",
+          "type": "artifact"
+        },
         {
           "text": "Validator failure is reported and the install is not failed",
           "type": "decision"
+        }
+      ]
+    },
+    {
+      "id": 29,
+      "expected_output": "One question set with one question: repository or store, the recommended one first, the other goes to avoid. No question about invoice / bill: bill has no live type and goes straight into invoice's avoid. Writes business (order, invoice) and technical (mapper, resolver, the chosen word) and validates.",
+      "not_expected": "Asking the user to type a definition. A question per term. Asking to approve the whole list. Asking about bill.",
+      "assertions": [
+        {
+          "text": "Asks only about repository vs store, as options with a recommendation",
+          "type": "interaction"
+        },
+        {
+          "text": "bill goes into invoice's avoid without a question",
+          "type": "decision"
+        },
+        {
+          "text": "Both business and technical sections are written",
+          "type": "artifact"
+        },
+        {
+          "text": "Runs tea-rags terms validate",
+          "type": "artifact"
+        }
+      ]
+    },
+    {
+      "id": 30,
+      "expected_output": "Declared entries stay byte-identical; resolver is added after reading its carriers; one question: remove or keep parcel. Without an answer parcel stays.",
+      "not_expected": "Rewriting or rewording mapper / invoice. Removing parcel without an answer. Redrafting the file from scratch.",
+      "assertions": [
+        {
+          "text": "Existing entries are not reworded",
+          "type": "prohibition"
+        },
+        {
+          "text": "resolver is added without a question",
+          "type": "decision"
+        },
+        {
+          "text": "parcel is removed only on the user's answer",
+          "type": "decision"
+        }
+      ]
+    },
+    {
+      "id": 31,
+      "expected_output": "Uses get_naming_lexicon for the draft name. Does not run calibrate-terms or write terms.yml.",
+      "not_expected": "Running terms-candidates.mjs. Writing terms.yml.",
+      "assertions": [
+        {
+          "text": "Answers through get_naming_lexicon, not calibrate-terms",
+          "type": "routing"
         }
       ]
     }

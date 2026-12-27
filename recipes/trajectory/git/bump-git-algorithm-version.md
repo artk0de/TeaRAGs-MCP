@@ -7,6 +7,10 @@ when:
   - fix how merges or bug-fix commits are detected, for existing users too
   - old and newly edited files carry churn computed by different formulas after
     upgrading
+when_on_review:
+  - the diff changes how a stored git.* value is computed
+  - the diff changes which commits, lines or authors a git metric counts
+  - the diff changes GIT_TRAJECTORY_ALGORITHM_VERSION
 what:
   Raise GIT_TRAJECTORY_ALGORITHM_VERSION once per release when the same history
   now writes different git.* values

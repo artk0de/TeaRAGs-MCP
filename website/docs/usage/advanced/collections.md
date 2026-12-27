@@ -91,7 +91,7 @@ model under `env`.
 
 A project-wide `--force-enrichments` run recomputes, in each collection, only
 the providers that collection has. A collection whose env turns the selected
-providers off (a docs sub-collection with `CODEGRAPH_ENABLED=false` under
+providers off (a docs sub-collection, where codegraph is off by default, under
 `--force-enrichments codegraph`) is reported `skipped` with its reason, and the
 run does not fail. With `git,codegraph` that collection still recomputes `git`.
 A selector no collection of the project matches is rejected

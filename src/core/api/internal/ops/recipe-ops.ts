@@ -14,6 +14,7 @@ import { queryEmbeddingProvider, READ_PATH_EMBEDDING_RECOVERY_WAIT_MS } from "..
 import type { RecipeMissStore } from "../../../adapters/filesystem/recipe-miss-store.js";
 import type { StatsCache } from "../../../adapters/filesystem/stats-cache.js";
 import type { QdrantPointReader, QdrantSearchReader } from "../../../adapters/qdrant/ports.js";
+import { isReviewOnlyRecipe } from "../../../contracts/recipe-review-only.js";
 import { ALL_COLLECTIONS_SELECTOR, type FederatedSearchTarget } from "../../../contracts/types/federated-search.js";
 import { MAIN_COLLECTION_NAME, type CollectionDeclaration } from "../../../contracts/types/project-config.js";
 import type { RecipeMiss, RecipeMode, RecipePayload } from "../../../contracts/types/recipe.js";
@@ -30,6 +31,7 @@ import {
   recipeFitsMode,
   recipeTagsByFrequency,
   scoreRecipes,
+  selectRecipesForReview,
   zoneRecipes,
   type RecipeCandidate,
   type ZonedRecipe,
@@ -45,7 +47,7 @@ import {
   type CollectionFamily,
   type IndexExistenceCheck,
 } from "../collection-resolver.js";
-import { readPayloadRecipes } from "../infra/payload-recipe-reader.js";
+import { readPayloadRecipes, type IndexedRecipe } from "../infra/payload-recipe-reader.js";
 import { resolveSearchTargets } from "../search-target-resolver.js";
 import { recipeMissOwnerOf } from "./recipe-miss-ops.js";
 
@@ -86,6 +88,12 @@ export interface RecipeOpsDeps {
   misses?: Pick<RecipeMissStore, "record">;
 }
 
+/** A lookup for a change about to be coded: one place at most, by its kind of change. */
+type RecipeForChangeRequest = Omit<FindRecipeRequest, "mode" | "relativePath"> & {
+  mode?: RecipeMode;
+  relativePath?: string;
+};
+
 /** One collection's recipes, before the area filter. */
 interface CollectionRecipes {
   recipes: readonly RecipeCandidate[];
@@ -109,15 +117,63 @@ export class RecipeOps {
   constructor(private readonly deps: RecipeOpsDeps) {}
 
   async findRecipe(request: FindRecipeRequest): Promise<FindRecipeResult> {
+    const { mode, relativePath } = request;
+    if (mode === "review") return this.recipesForReview(request);
+    if (Array.isArray(relativePath)) {
+      throw new InvalidParameterError("relativePath", "takes a list only with mode review");
+    }
+    return this.recipesForChange({ ...request, mode, relativePath });
+  }
+
+  /**
+   * The recipes a reviewer must check for the changed files. The files may lie
+   * outside the tree (an external MR), so the tree does not tell the kind of
+   * change and recipes for either are listed. Never recorded as a miss.
+   */
+  private async recipesForReview(request: FindRecipeRequest): Promise<FindRecipeResult> {
+    const { limit, path, relativePath } = request;
+    const tag = request.tag === undefined ? undefined : normalizeRecipeTag(request.tag);
+    const named = [relativePath ?? []].flat();
+    if (named.length === 0) throw new InvalidParameterError("relativePath", "is required with mode review");
+    if (limit !== undefined) assertRecipeLimit(limit);
+
+    const family = this.familyOf(request);
+    const files = await Promise.all(
+      named.map(async (file) => {
+        const fromRoot = await rootRelativePathOf(family.root, { path, relativePath: file });
+        return treeRelativePathOf(family.root, fromRoot) ?? file;
+      }),
+    );
+    const targets = await this.recipeTargets(family, request);
+    const perCollection = await Promise.all(
+      targets.map(async (target) => {
+        const indexed = await readPayloadRecipes(this.deps.qdrant, target.collectionName);
+        return indexed.map((recipe) => ({ collection: target.collection, ...recipe }));
+      }),
+    );
+    const recipes = perCollection.flat().filter(carriesTag(tag));
+    const { selected, withoutReviewCondition } = selectRecipesForReview(
+      recipes,
+      [...new Set(files)].map((file) => ({ relativePath: file })),
+    );
+    if (selected.length > 0) {
+      return { match: "possible", recipes: selected.slice(0, limit).map(reviewRuleOf), withoutReviewCondition };
+    }
+    const noRecipeReason = (): NoRecipeReason => {
+      if (targets.length === 0) return "noRecipeCollections";
+      return withoutReviewCondition > 0 ? "noReviewCondition" : "outOfArea";
+    };
+    return { match: "none", recipes: [], reason: noRecipeReason(), withoutReviewCondition };
+  }
+
+  private async recipesForChange(request: RecipeForChangeRequest): Promise<FindRecipeResult> {
     const intent = request.intent?.trim();
     const tag = request.tag === undefined ? undefined : normalizeRecipeTag(request.tag);
     // The agent chooses among the rules of the file it names, so no threshold hides one.
     const listsArea = Boolean(intent) && request.relativePath !== undefined;
     const limit = request.limit ?? (listsArea ? DEFAULT_AREA_RULE_LIMIT : DEFAULT_RECIPE_LIMIT);
     if (!intent && !tag) throw new InvalidParameterError("intent", "intent or tag is required");
-    if (!Number.isInteger(limit) || limit < 1) {
-      throw new InvalidParameterError("limit", `takes 1 or more, got ${limit}`);
-    }
+    assertRecipeLimit(limit);
 
     const family = this.familyOf(request);
     const relativePath = await rootRelativePathOf(family.root, request);
@@ -279,7 +335,9 @@ export class RecipeOps {
         const hits = await this.deps.qdrant.search(collectionName, embedding, RECIPE_SCAN_LIMIT);
         const stats = this.deps.statsCache.load(collectionName)?.recipes;
         const { recipes, calibration } = scoreRecipes(
-          hits.flatMap(({ payload, score }) => recipeCandidateOf(collection, payload, score)),
+          hits
+            .flatMap(({ payload, score }) => recipeCandidateOf(collection, payload, score))
+            .filter(({ recipe }) => !isReviewOnlyRecipe(recipe)),
           embedding,
           stats,
         );
@@ -300,8 +358,16 @@ export class RecipeOps {
   /** A target's recipes in path order, unscored: a tag request makes no embedding call. */
   private async listedRecipes({ collection, collectionName }: FederatedSearchTarget): Promise<CollectionRecipes> {
     const indexed = await readPayloadRecipes(this.deps.qdrant, collectionName);
-    const recipes = indexed.map((recipe): RecipeCandidate => ({ collection, ...recipe, score: 0 }));
+    const recipes = indexed
+      .filter(({ recipe }) => !isReviewOnlyRecipe(recipe))
+      .map((recipe): RecipeCandidate => ({ collection, ...recipe, score: 0 }));
     return { recipes: recipes.sort((a, b) => a.relativePath.localeCompare(b.relativePath)), calibrated: true };
+  }
+}
+
+function assertRecipeLimit(limit: number): void {
+  if (!Number.isInteger(limit) || limit < 1) {
+    throw new InvalidParameterError("limit", `takes 1 or more, got ${limit}`);
   }
 }
 
@@ -339,7 +405,7 @@ async function changeModeOf(root: string, relativePath: string | undefined): Pro
  */
 async function rootRelativePathOf(
   root: string,
-  { path, relativePath }: Pick<FindRecipeRequest, "path" | "relativePath">,
+  { path, relativePath }: Pick<RecipeForChangeRequest, "path" | "relativePath">,
 ): Promise<string | undefined> {
   // A relative `path` counts from the working directory, as it does for finding the tree.
   const folder = path === undefined ? undefined : treeRelativePathOf(root, resolve(path));
@@ -362,7 +428,7 @@ function treeRelativePathOf(root: string, path: string | undefined): string | un
   return rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel) ? undefined : rel || ".";
 }
 
-function carriesTag(tag: string | undefined): (candidate: RecipeCandidate) => boolean {
+function carriesTag(tag: string | undefined): (indexed: IndexedRecipe) => boolean {
   return ({ recipe }) => !tag || recipe.tags.includes(tag);
 }
 
@@ -383,6 +449,18 @@ function answerOf({ relativePath, collection, recipe }: ZonedRecipe): RecipeAnsw
  */
 function ruleOf({ relativePath, collection, recipe }: RecipeCandidate): RecipeAnswer {
   return { relativePath, collection, what: recipe.what, when: recipe.when };
+}
+
+/** One row of a review: the condition to judge the diff by, and the files it is about. */
+function reviewRuleOf({
+  recipe: { relativePath, collection, recipe },
+  files,
+}: {
+  recipe: IndexedRecipe & { collection: string };
+  files: string[];
+}): RecipeAnswer {
+  const { what, whenOnReview, mode } = recipe;
+  return { relativePath, collection, what, whenOnReview, files, ...(mode === undefined ? {} : { mode }) };
 }
 
 function isSameRecipe(a: RecipeCandidate, b: RecipeCandidate): boolean {

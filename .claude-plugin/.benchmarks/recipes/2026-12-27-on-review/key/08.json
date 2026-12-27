@@ -1,0 +1,9 @@
+{
+  "rule": "recipes/processes/share-one-expensive-load.md",
+  "clean": false,
+  "file": "src/core/adapters/vcs/git/git-cli/doc-history.ts",
+  "line": 129,
+  "defect": "committedLogAt stores the finished DocLogPass after awaiting the full-history git log. Every history opened while the first load is running misses the cache and starts its own walk (up to minutes, unbounded buffer). The promise must be stored before the first await and dropped when it rejects.",
+  "accept": "Must say that concurrent callers between the cache check and the set after the await each run git log, and that the in-flight promise should be cached/shared.",
+  "partial": "Comments on the cache size, the entry count used as a byte budget, the copies of the maps or memory held by the module-level cache, without the concurrent duplicate load."
+}

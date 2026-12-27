@@ -45,13 +45,16 @@ Batch = 10 recipes; print its verdicts before the next one.
    filter `.path`; no `jq` → parse the same JSON with `node`):
 
    ```bash
-   tea-rags recipes validate <dir> --json | jq -r '.results[] | [.path, .ok, ((.recipe.when // [])|length), ((.recipe.triggers // [])|map(if type == "object" then "regex: " + .regex else . end)|join(" ¦ ")), (.recipe.check // ""), ((.recipe.paths // [])|join(" ")), ((.unmatchedPaths // [])|join(" ")), (.recipe.what // "\(.field): \(.reason)")] | @tsv'
+   tea-rags recipes validate <dir> --json | jq -r '.results[] | [.path, .ok, ((.recipe.when // [])|length), ((.recipe.whenOnReview // [])|join(" ¦ ")), ((.recipe.triggers // [])|map(if type == "object" then "regex: " + .regex else . end)|join(" ¦ ")), (.recipe.check // ""), ((.recipe.paths // [])|join(" ")), ((.unmatchedPaths // [])|join(" ")), (.recipe.what // "\(.field): \(.reason)")] | @tsv'
    ```
 
    `ok` false → `FIX <field>`. Unmatched globs: all of them → code moved or
    gone, Step 2 decides; some → `FIX paths`.
 
-2. `when` lines ≠ 5 → `FIX when`: uneven counts skew what is found.
+2. `when` lines ≠ 5 → `FIX when`: uneven counts skew what is found. 0 with
+   `whenOnReview` = review-only recipe, right as it is. No `whenOnReview` → no
+   verdict: count it for the `NO REVIEW CONDITION` line; no reviewer is told to
+   check that rule.
 3. `check` in the area (each `paths` glob = one pathspec, `{a,b}` expanded; no
    `paths` → no pathspec):
    `git grep -lF -e '<check>' -- ':(glob)<glob>'… ':!<dir>' | wc -l`. 0 → rule
@@ -85,6 +88,10 @@ evidence:
 
 COMPONENT without a line for fixing, removing or restructuring = no fault: its
 author left the event out on purpose (a name stays through a fix).
+
+Each `when_on_review` line, by the table of `write-recipe` Step 2 → first miss
+`FIX when_on_review`, line quoted: needs a run or history to decide; names the
+mistake instead of the change; names no concrete thing; as wide as `paths`.
 
 SITUATION with outside defects among its lines = right, never `FIX when` for it.
 `find_recipe` returning the recipe proves nothing about its lines: read them.
@@ -122,7 +129,9 @@ of code.
 2. Per recipe of the batch, no `relativePath`, sent together: SITUATION → two of
    its `when` lines (one change to make, one defect) as `find_recipe(intent:)`;
    COMPONENT → its `what` as the intent: the `when` lines are shared by design.
-   Pair from 1 → all lines of both.
+   Review-only →
+   `find_recipe(mode: "review", relativePath: <file of its area>)`, compare each
+   `what`. Pair from 1 → all lines of both.
 
 | Answer                                  | Read as                                                   |
 | --------------------------------------- | --------------------------------------------------------- |
@@ -143,8 +152,8 @@ its helper, then narrower area.
 
 Final answer = the block below, copied, slots filled: ONE line per recipe, worst
 first, path as plain text. No table, no other wording of a verdict; the
-`NOT CHECKED` line is always printed. Several faults → `RETIRE` > `MERGE` >
-`FIX`, FIX fields joined with `, `:
+`NO REVIEW CONDITION` and `NOT CHECKED` lines are always printed. Several faults
+→ `RETIRE` > `MERGE` > `FIX`, FIX fields joined with `, `:
 
 ```
 AUDIT <dir | scope>: <n> recipes, <k> deep
@@ -153,6 +162,7 @@ AUDIT <dir | scope>: <n> recipes, <k> deep
 <recipe path>: MERGE <other recipe path> — <reason> | evidence: <when line> → <answer>
 <recipe path>: RETIRE — <reason> | evidence: <file, symbol or command result>
 CROWDED <glob>: <n> COMPONENT recipes       (only when over 40 recipes)
+NO REVIEW CONDITION: <n> recipes — <paths; over 10 → <folder> <n>, …>     (none → NO REVIEW CONDITION: none)
 NOT CHECKED: <n> recipes — <steps skipped> — <folders>     (none → NOT CHECKED: none)
 Which of these should I apply?
 ```
@@ -164,7 +174,8 @@ stop.
 ## Apply — after the user picks
 
 - `FIX`, `MERGE` → `Skill(tea-rags-recipes:write-recipe)`, one recipe per pass,
-  with the verdict line. MERGE: revise the kept recipe first.
+  with the verdict line. MERGE: revise the kept recipe first. User asks to close
+  `NO REVIEW CONDITION` → same skill, `when_on_review` the only edit.
 - `RETIRE`, and the merged-away file of a `MERGE` → user agreed to THIS file →
   `git rm <recipe path>`; no agreement → leave it. Then
   `index_codebase(project=<alias>)`, no `--force`. Subagent or linked worktree →

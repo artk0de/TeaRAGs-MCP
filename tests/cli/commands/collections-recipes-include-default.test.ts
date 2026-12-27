@@ -36,13 +36,13 @@ const add = async (type: string): Promise<unknown> =>
     .parseAsync();
 
 describe("collections add without --include", () => {
-  it("declares a recipes collection over its default globs, codegraph off", async () => {
+  it("declares a recipes collection over its default globs, without env", async () => {
     await add("recipes");
 
     expect(process.exitCode).toBeUndefined();
     const [rules] = new ProjectConfigDir(repo).readCollections().collections;
     expect(rules).toMatchObject({ type: "recipes", include: ["recipes/**/*.md"] });
-    expect(rules.env.CODEGRAPH_ENABLED).toBe("false");
+    expect(rules.env).toEqual({});
   });
 
   it("is refused for any other type, naming the missing option", async () => {

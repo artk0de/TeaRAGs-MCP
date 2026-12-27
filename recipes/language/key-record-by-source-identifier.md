@@ -6,6 +6,13 @@ when:
     name
   - collect return types of methods or types of fields for the call graph
   - a file drops out of the graph because it has a method called toString
+when_on_review:
+  - the diff adds or changes an object or Record whose keys are variable,
+    method, class or field names from source code
+  - the diff adds a merge of such records from several files or after a JSON or
+    worker boundary
+  - the diff adds a read by a name from source code from bindings, return types
+    or field types
 what:
   Create such an object with createIdentifierRecord and read it with
   identifierEntry; never use a plain {} for names that come from source code

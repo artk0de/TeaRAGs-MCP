@@ -5,6 +5,10 @@ when:
   - check a lint rule or a scanner against sample code
   - test code that creates files in the current working directory
   - a scanner test sometimes finds a mystery file under src
+when_on_review:
+  - the diff adds or changes a test that creates a file or a database on disk
+  - the diff adds or changes a test that lints or scans sample source code
+  - the diff adds a test of code that writes relative to process.cwd()
 what:
   Write test files into a directory of their own from mkdtemp, or lint text at a
   virtual path, never into src/ or a fixed path under the working directory

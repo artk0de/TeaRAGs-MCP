@@ -39,7 +39,9 @@ endpoint). Never write `EMBEDDING_BATCH_SIZE` / `EMBEDDING_CONCURRENCY` /
 3. Restart pool with winners: `tea-rags llama-server stop --model <model>` →
    `tea-rags llama-server start --model <model> --instances <best count> [--slots <best>]`
    → `{ model, endpoints, instances, bench }`.
-4. Ports are random each start → always
+4. Project env has `LLAMA_SERVER_MANAGED=true` → nothing to write: it finds the
+   pool by model name. Never add `EMBEDDING_BASE_URL` to it. Otherwise ports are
+   random each start → always
    `tea-rags projects set-env --name <alias> "EMBEDDING_BASE_URL=<endpoints joined with ,>"`.
 
 Context invariant: `-c = slots × window`, `-b = -ub = window`, window from model
@@ -53,7 +55,7 @@ Pool re-tuned — <alias>
 Bench:     <count>: <texts/s>, … → <best count> instances
 Slots:     <best> (-np)
 Endpoints: <endpoints>
-Registry:  EMBEDDING_BASE_URL updated
+Registry:  EMBEDDING_BASE_URL updated | managed pool, no change
 ```
 
 ## B. Ollama / ONNX (user-chosen provider)

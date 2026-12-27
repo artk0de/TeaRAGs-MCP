@@ -7,6 +7,11 @@ when:
     decorator
   - typed parameters or properties have no type in the index though the tests
     are green
+when_on_review:
+  - the diff adds or changes a childForFieldName call or another read of a
+    node's named field in a walker or chunking hook
+  - the diff changes the version of a tree-sitter grammar package
+  - the diff changes materializeTree or the node shape it produces
 what:
   Test every new node read on the materialized tree the pipeline walks, and read
   by position when the grammar loses the field name there

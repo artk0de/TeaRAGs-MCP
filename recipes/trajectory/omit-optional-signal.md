@@ -6,6 +6,10 @@ when:
   - a file with no commits is reported as healthy or brand new
   - compute a rate or an age for files and chunks that may have no commits at
     all
+when_on_review:
+  - the diff adds a field to a git or codegraph overlay type
+  - the diff changes the overlay value of a file or chunk without observations
+  - the diff adds or changes code that writes overlay keys to Qdrant points
 what:
   Leave a value that was not measured out of the overlay and list its key in the
   provider's optionalOverlayKeys so that a rewrite deletes the old one; never

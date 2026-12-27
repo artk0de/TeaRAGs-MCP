@@ -6,6 +6,12 @@ when:
   - keep something a command wrote about a project between runs
   - add a setting to the declaration of a docs or tests collection of a project
   - a value set from the CLI disappears from the project list after reindexing
+when_on_review:
+  - the diff adds a field to CollectionEntry or to a type nested in it
+  - the diff adds a setter of CollectionRegistry or another write of a registry
+    entry outside an index run
+  - the diff changes which fields CollectionRegistry#record or
+    STICKY_CHILD_FIELDS keeps
 what:
   Add a field written outside the index pipeline to the values
   CollectionRegistry#record carries over from the existing entry, never rely on

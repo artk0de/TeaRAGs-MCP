@@ -7,6 +7,11 @@ when:
   - collect the calls of a new programming language for the code graph
   - an outer function or class shows all the callees of everything nested inside
     it
+when_on_review:
+  - the diff adds or changes code that assigns calls, bindings or other facts of
+    a file to its chunks or symbols by line
+  - the diff adds a walker that builds the chunks of a file extraction
+  - the diff adds a kind of fact to the per-chunk extraction result
 what:
   Give each call to the innermost definition with assignCallsToInnermostChunks;
   never collect every definition whose lines contain the call

@@ -15,10 +15,8 @@
  * its lifetime — applies it per request through `ProjectIngestFactory`.
  */
 
-import { collectionTypeEmbeddingModel } from "../../../adapters/embeddings/model-choice.js";
 import { resolveGitCommonDir } from "../../../adapters/vcs/index.js";
 import {
-  isLlamaServerManagedMarkerValue,
   layerDeclaresUnmanagedBinding,
   layerEmbeddingEndpointKey,
   layerForeignEmbeddingProvider,
@@ -34,6 +32,7 @@ import type {
 // module re-exports it unchanged for its existing consumers.
 import { EMBEDDED_MARKER, type CollectionEntry, type RegistryLookup } from "../../../contracts/types/registry.js";
 import { isChildEntry } from "./child-entry.js";
+import { collectionTypeBindingEnv, collectionTypeFlagEnv, collectionTypeOwnsRuntime } from "./collection-type-env.js";
 import {
   canonicalRegistryEnvKeys,
   isBackendRegistryEnvKey,
@@ -314,7 +313,7 @@ export function replayableRegistryEnv(
 export interface ChildCollectionEnvInput {
   /** The child's own registry entry; undefined → its first index, which always rebuilds. */
   child: CollectionEntry | undefined;
-  /** `CollectionDeclaration.type`; omitted → no type default model. */
+  /** `CollectionDeclaration.type`; omitted → the type the child's entry is stamped with. */
   collectionType?: CollectionContentType;
   /** `CollectionDeclaration.env`, `collections.local.yml` applied — canonical keys only. */
   declarationEnv: Record<string, string>;
@@ -354,48 +353,62 @@ export interface ChildCollectionEnvResolution {
  * the child's own stamp may name one; with no endpoint, the managed
  * llama-server provider pools the child's model on first embed.
  *
- * Type default: a child whose `collectionType` decides a model
- * (`collectionTypeEmbeddingModel`, e.g. docs → the text model) and whose
- * declaration names no embedding identity gets that model on a rebuild (a first
- * index included) — only under the managed llama-server pool, the one provider
- * that can serve any catalog model. A live run holds the stamp as always.
+ * Type defaults (`collection-type-env.ts`, the one place they are decided) sit
+ * right below the declaration, so a declared key always wins:
+ * - codegraph of a `docs` or `recipes` collection is off, whatever its parent,
+ *   the ambient env or its own stamp say;
+ * - on a rebuild (a first index included) `docs` takes the text model under the
+ *   managed llama-server pool, and `recipes` takes its own runtime and model,
+ *   chosen from the env the parent resolves to in this run. A `recipes` rebuild
+ *   replays no binding of its own stamp: that one followed an earlier parent.
  *
- * Codegraph of a `recipes` collection is off unless its declaration sets the
- * flag, whatever its parent, the ambient env or its own stamp say: a recipe has
- * no call graph (hyp8y.1.2). A `docs` collection inherits the flag instead —
- * `collections add` writes it off into the declaration.
+ * A live run holds the stamped identity as always. For a `recipes` collection
+ * whose runtime the type decided, the parent's config is no claim about that
+ * runtime, so a differing one is no drift (`projectConfigForEntry`).
  *
  * Throws whatever `resolveProjectEnv` throws.
  */
 export function resolveChildCollectionEnv(input: ChildCollectionEnvInput): ChildCollectionEnvResolution {
-  const { child, collectionType, declarationEnv: declared, parentProjectConfig, parentStamp, ambient, mode } = input;
+  const { child, declarationEnv: declared, parentProjectConfig, parentStamp, ambient, mode } = input;
+  const type = input.collectionType ?? child?.collectionType;
   const parentEnv = overlayOnto(ambient, resolveProjectEnv(parentStamp, ambient, mode, parentProjectConfig).overlay);
   const declaresIdentity = Object.keys(declared).some((key) => EMBEDDING_IDENTITY_KEYS.has(key));
-  const inherited =
+  const childMode: ProjectEnvMode = child ? mode : "rebuild";
+  let inherited =
     child === undefined && !declaresIdentity
       ? withParentIdentity(parentProjectConfig, parentEnv)
       : (parentProjectConfig ?? { env: {}, sourceOf: {} });
-  const childMode: ProjectEnvMode = child ? mode : "rebuild";
+  let ownStamp = child;
+  let declarationEnv = { ...collectionTypeFlagEnv(type), ...declared };
+
+  const typeBinding = collectionTypeBindingEnv(type, declared, {
+    parentEnv,
+    childEnv: () =>
+      overlayOnto(
+        ambient,
+        resolveProjectEnv(child ?? parentStamp, ambient, childMode, layered(inherited, declarationEnv)).overlay,
+      ),
+  });
+  if (Object.keys(typeBinding).length > 0) {
+    if (childMode === "rebuild") {
+      declarationEnv = { ...typeBinding, ...declarationEnv };
+      if (child && !declaresIdentity && collectionTypeOwnsRuntime(type)) {
+        inherited = withParentIdentity(parentProjectConfig, parentEnv);
+        ownStamp = stampWithoutEmbeddingBinding(child);
+      }
+    } else if (child && collectionTypeOwnsRuntime(type)) {
+      inherited = withoutContradictedBinding(inherited, child);
+    }
+  }
 
   // The ambient env this run lets in: an ambient endpoint serving a model other
   // than the child's is dropped with the parent's below.
   let outer = ambient;
-  let declarationEnv = collectionType === "recipes" ? { CODEGRAPH_ENABLED: "false", ...declared } : declared;
-  let resolved = resolveProjectEnv(child ?? parentStamp, outer, childMode, layered(inherited, declarationEnv));
-  const typeModel = collectionType === undefined ? undefined : collectionTypeEmbeddingModel(collectionType);
-  if (
-    typeModel !== undefined &&
-    !declaresIdentity &&
-    childMode === "rebuild" &&
-    isLlamaServerManagedMarkerValue(overlayOnto(outer, resolved.overlay)[LLAMA_SERVER_MANAGED_KEY])
-  ) {
-    declarationEnv = { EMBEDDING_MODEL: typeModel.model.id, ...declarationEnv };
-    resolved = resolveProjectEnv(child ?? parentStamp, outer, childMode, layered(inherited, declarationEnv));
-  }
+  let resolved = resolveProjectEnv(ownStamp ?? parentStamp, outer, childMode, layered(inherited, declarationEnv));
   const childModel = embeddingModelOf(overlayOnto(outer, resolved.overlay));
   if (childModel !== embeddingModelOf(parentEnv)) {
     if (embeddingModelOf(ambient) !== childModel) outer = withoutModelBoundEnv(ambient);
-    const stamp = child ?? stampWithoutModelBoundEnv(parentStamp);
+    const stamp = ownStamp ?? stampWithoutModelBoundEnv(parentStamp);
     const config = { env: withoutModelBoundEnv(inherited.env), sourceOf: inherited.sourceOf };
     resolved = resolveProjectEnv(stamp, outer, childMode, layered(config, declarationEnv));
   }
@@ -407,6 +420,28 @@ export function resolveChildCollectionEnv(input: ChildCollectionEnvInput): Child
     drift.source !== "env" && drift.key in declared ? { ...drift, source: "collections.yml" as const } : drift,
   );
   return { overlay, env: overlayOnto(outer, overlay), identityDrift };
+}
+
+/**
+ * The project config a live reader of `entry` lays over its stamp. Its own for
+ * every entry but a sub-collection whose type owns its runtime (`recipes`):
+ * there, what the project's config says against the stamped binding is about the
+ * project, so it is left out instead of being held and reported as drift.
+ */
+export function projectConfigForEntry(
+  entry: CollectionEntry,
+  projectConfig: ProjectConfigEnv | undefined,
+): ProjectConfigEnv | undefined {
+  if (!projectConfig || !isChildEntry(entry) || !collectionTypeOwnsRuntime(entry.collectionType)) return projectConfig;
+  return withoutContradictedBinding(projectConfig, entry);
+}
+
+/** `config` without the identity, endpoints and managed marker a live run of `entry` holds its stamp against. */
+function withoutContradictedBinding(config: ProjectConfigEnv, entry: CollectionEntry): ProjectConfigEnv {
+  const stamp = registryStampOf(entry);
+  const { overlay: env } = applyProjectConfigEnv({ overlay: {}, projectConfig: config, stamp, mode: "live" });
+  if (layerForeignEmbeddingProvider(stamp) !== undefined) delete env[LLAMA_SERVER_MANAGED_KEY];
+  return { env, sourceOf: config.sourceOf };
 }
 
 /** `config` with its identity and model-bound groups replaced by the values the parent's run resolved. */
@@ -461,6 +496,21 @@ function stampWithoutModelBoundEnv(entry: CollectionEntry): CollectionEntry {
     embeddingFallbackUrl: undefined,
     env: entry.env && withoutModelBoundEnv(entry.env),
     tuning: entry.tuning && withoutModelBoundEnv(entry.tuning),
+  };
+}
+
+/** `entry` without anything its stamp says about how it was embedded: model, provider, marker and what is bound to them. */
+function stampWithoutEmbeddingBinding(entry: CollectionEntry): CollectionEntry {
+  const bare = stampWithoutModelBoundEnv(entry);
+  const withoutBinding = (env: Record<string, string>): Record<string, string> =>
+    Object.fromEntries(
+      Object.entries(env).filter(([key]) => !EMBEDDING_IDENTITY_KEYS.has(key) && key !== LLAMA_SERVER_MANAGED_KEY),
+    );
+  return {
+    ...bare,
+    embeddingModel: "",
+    env: bare.env && withoutBinding(bare.env),
+    tuning: bare.tuning && withoutBinding(bare.tuning),
   };
 }
 

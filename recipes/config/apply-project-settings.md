@@ -7,6 +7,11 @@ when:
     own
   - a new command for any registered project must behave as that project was
     configured
+when_on_review:
+  - the diff adds or changes a use of the env field of a registry entry
+  - the diff adds or changes a call of replayRegistryEnv or resolveProjectEnv,
+    or the mode passed to it
+  - the diff adds a command that builds a configuration for a registered project
 what:
   Replay a stored project environment through replayableRegistryEnv and the
   resolver around it, never apply entry.env to the process as it is
