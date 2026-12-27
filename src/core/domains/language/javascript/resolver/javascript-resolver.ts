@@ -4,8 +4,8 @@
  * into the native JavaScript language provider per the `domains/language`
  * consolidation (spec §3; bd tea-rags-mcp-cen6). Behaviour-preserving.
  *
- * Plain JS (no tsconfig paths, no .ts extension games). Imports are
- * either:
+ * Calls read plain JS specifiers (no configured aliases: those reach the file
+ * graph only, bd tea-rags-mcp-js2s9). Imports are either:
  *   - relative paths: `./foo`, `../foo/bar` — resolved against the
  *     caller's directory; an explicit JS or TS extension is kept as
  *     written, an extensionless specifier defaults to `.js`.
@@ -29,9 +29,11 @@ import {
   type DispatchFanoutOutcome,
   type FileExtraction,
   type GraphEdges,
+  type ImportRef,
+  type SymbolResolutionPassPlan,
   type SymbolResolutionTarget,
 } from "../../../../contracts/types/codegraph.js";
-import type { DispatchResolverComponent } from "../../../../contracts/types/language.js";
+import type { DispatchResolverComponent, ManifestFilesReader } from "../../../../contracts/types/language.js";
 import {
   ECMASCRIPT_GLOBALS,
   lookupEcmascriptSymbols,
@@ -41,6 +43,7 @@ import {
   withEcmascriptSymbolKindRoles,
 } from "../../kernel/index.js";
 import { capability } from "../capability.js";
+import { JavascriptConfiguredImportResolver } from "./javascript-configured-import-resolver.js";
 import { JavascriptImportFileMapper, javascriptImportPathCandidates } from "./javascript-import-file-mapper.js";
 import { JavascriptTableDispatchResolver } from "./javascript-table-dispatch.js";
 
@@ -54,11 +57,23 @@ import { JavascriptTableDispatchResolver } from "./javascript-table-dispatch.js"
 const withJsSymbolKindRoles = (ctx: CallContext): CallContext =>
   withEcmascriptSymbolKindRoles(ctx, capability.codegraph.symbolKindRoles);
 
+/** `export … from` binds no local name, so no call can go through it (bd tea-rags-mcp-js2s9). */
+function isReexport(imp: ImportRef): boolean {
+  return imp.reexportedExportNames !== undefined;
+}
+
+/** The context a dispatch reads its imports from. The same object when the file re-exports nothing. */
+function withoutReexports(ctx: CallContext): CallContext {
+  return ctx.imports.some(isReexport) ? { ...ctx, imports: ctx.imports.filter((imp) => !isReexport(imp)) } : ctx;
+}
+
 export class JavascriptCallResolver implements CallResolver {
   readonly language = "javascript";
 
-  /** Stateless — one per resolver so every file edge asks the same mapper. */
-  private readonly importFileMapper = new JavascriptImportFileMapper();
+  /** Project configuration the file edges read; `manifestFilesReader` is the injected manifest walk. */
+  private readonly configuredImports: JavascriptConfiguredImportResolver;
+  /** One per resolver so every file edge asks the same mapper. */
+  private readonly importFileMapper: JavascriptImportFileMapper;
 
   /**
    * Fan-out components, first non-empty wins (`resolveDispatchViaComponents`).
@@ -67,10 +82,24 @@ export class JavascriptCallResolver implements CallResolver {
    */
   private readonly dispatchComponents: readonly DispatchResolverComponent[];
 
-  constructor(private readonly mode: AmbiguousResolveMode = DEFAULT_AMBIGUOUS_RESOLVE_MODE) {
+  constructor(
+    private readonly mode: AmbiguousResolveMode = DEFAULT_AMBIGUOUS_RESOLVE_MODE,
+    manifestFilesReader?: ManifestFilesReader,
+  ) {
+    this.configuredImports = new JavascriptConfiguredImportResolver(manifestFilesReader);
+    this.importFileMapper = new JavascriptImportFileMapper(this.configuredImports);
+    // Method edges read relative imports only, so configured aliases move the
+    // file graph and nothing else (bd tea-rags-mcp-js2s9).
     this.dispatchComponents = [
-      new JavascriptTableDispatchResolver(mode, this.importFileMapper, (call, ctx) => this.resolve(call, ctx)),
+      new JavascriptTableDispatchResolver(mode, new JavascriptImportFileMapper(), (call, ctx) =>
+        this.resolve(call, ctx),
+      ),
     ];
+  }
+
+  /** Pass 2 starts: read the project's configuration as it is now. */
+  prepareResolvePass(plan: SymbolResolutionPassPlan): void {
+    this.configuredImports.reload(plan.projectRoot);
   }
 
   /**
@@ -79,7 +108,7 @@ export class JavascriptCallResolver implements CallResolver {
    * `resolve` separately for a join call's normal callee edge.
    */
   resolveDispatch(call: CallRef, ctx: CallContext): DispatchFanoutOutcome {
-    return resolveDispatchViaComponents(this.dispatchComponents, call, withJsSymbolKindRoles(ctx));
+    return resolveDispatchViaComponents(this.dispatchComponents, call, withoutReexports(withJsSymbolKindRoles(ctx)));
   }
 
   resolve(call: CallRef, resolveCtx: CallContext): SymbolResolutionTarget | null {
@@ -117,7 +146,9 @@ export class JavascriptCallResolver implements CallResolver {
       }
     }
     if (call.receiver) {
-      const match = ctx.imports.find((imp) => importMatchesReceiver(imp.importText, call.receiver as string));
+      const match = ctx.imports.find(
+        (imp) => !isReexport(imp) && importMatchesReceiver(imp.importText, call.receiver as string),
+      );
       if (match) {
         const targetFile = mapJavascriptImportToFile(match.importText, ctx.callerFile);
         if (targetFile) {
@@ -268,6 +299,7 @@ export class JavascriptCallResolver implements CallResolver {
     if (boundName.length === 0) return false;
     for (const imp of ctx.imports) {
       if (
+        !isReexport(imp) &&
         importMatchesReceiver(imp.importText, boundName) &&
         mapJavascriptImportToFile(imp.importText, ctx.callerFile) === null
       ) {

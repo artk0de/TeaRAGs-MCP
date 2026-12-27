@@ -126,6 +126,22 @@ export function reexportNamesFields(
 }
 
 /**
+ * The import record of `export … from "./x"`: the source module and the names
+ * forwarded out of it. `null` for an export without a `source`, such as
+ * `export default "literal"`. A re-export binds no local name, so it carries no
+ * `importedNames`.
+ */
+export function esmReexportImportRef(exportStatement: AstNode): ImportRef | null {
+  const source = exportStatement.childForFieldName("source");
+  if (source?.type !== "string") return null;
+  return {
+    importText: source.text.replace(/^['"`]|['"`]$/g, ""),
+    startLine: exportStatement.startPosition.row + 1,
+    ...reexportNamesFields(esmExportedNames(exportStatement)),
+  };
+}
+
+/**
  * A `require("./m")` / `import("./m")` call's names, read off the declarator it
  * initialises: `const m = require(…)` binds the whole module (`*`),
  * `const { a, b: c } = require(…)` takes `a` and `b`, a bare call takes
