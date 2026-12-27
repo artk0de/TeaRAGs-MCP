@@ -223,9 +223,8 @@ export const trajectoryGitSchema = z.object({
   enabled: booleanFromEnvWithDefault(true),
   logMaxAgeMonths: floatWithDefault(12),
   logTimeoutMs: intWithDefault(60000),
-  // Floored at the default: a sub-default env value is ignored so the env can
-  // only RAISE git chunk walk parallelism, never silently halve it (bd f2jsb:
-  // a stale env block pinned 5 vs the code default 10 across every CLI run).
+  // Taken verbatim in both directions: a deep-history monolith lowers it to
+  // bound memory. The min-10 floor was dropped in 939e8f096.
   chunkConcurrency: intWithDefault(10),
   // Git-blame CONCURRENCY = size of the FILE-phase blame worker pool. Blame is
   // native `git blame` (async child process); N workers = N concurrent blames.
