@@ -131,7 +131,7 @@ export const providerSources: ReadonlyMap<string, ProviderSource> = new Map<stri
       const { JavaScriptLanguage: JavaScriptLanguageCtor } = (await dynamicImport("./javascript/index.js")) as {
         JavaScriptLanguage: typeof JavaScriptLanguage;
       };
-      return () => new JavaScriptLanguageCtor(deps.ambiguousResolveMode);
+      return () => new JavaScriptLanguageCtor(deps.ambiguousResolveMode, deps.manifestFilesReader);
     },
   ],
   [

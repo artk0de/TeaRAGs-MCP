@@ -83,15 +83,21 @@
   `resolveFileEdges` delegates there too, through `JavascriptImportFileMapper`
   (the same `hasFile` membership), so a JS file edge lands only on a file the
   index holds; its call path still reads the unverified head,
-  `mapJavascriptImportToFile`. Java's `JavaImportFileMapper` finds the file
-  whose path ENDS in the synthesised `com/foo/Bar.java` (a source root prefixes
-  it), and its `external` verdict makes `importReceiver` DROP — the synthesised
-  path used to be the edge target, naming no file in a Maven layout or for any
-  JDK import (bd tea-rags-mcp-vfmfg). TypeScript keeps `ts-path-mapper` for now
-  (it probes disk); migrating it is a follow-up. There an ASSET import — an
-  existing as-written file no source candidate named (a CSS module, an image,
-  JSON) — maps to `null`: no file edge, and a call on its binding is external.
-  The verdict is the probe's, checked after every source candidate; never add an
+  `mapJavascriptImportToFile`. A specifier that is not relative goes to
+  `JavascriptConfiguredImportResolver`: jsconfig aliases, package.json
+  `#imports`, then workspace packages (`EcmascriptPackageMap`, kept in `shared/`
+  so TypeScript can adopt it). It reads configuration through the injected
+  `ManifestFilesReader` and moves the file graph only; the call path and table
+  dispatch keep the relative-only mapping and skip re-exports (bd
+  tea-rags-mcp-js2s9). Java's `JavaImportFileMapper` finds the file whose path
+  ENDS in the synthesised `com/foo/Bar.java` (a source root prefixes it), and
+  its `external` verdict makes `importReceiver` DROP — the synthesised path used
+  to be the edge target, naming no file in a Maven layout or for any JDK import
+  (bd tea-rags-mcp-vfmfg). TypeScript keeps `ts-path-mapper` for now (it probes
+  disk); migrating it is a follow-up. There an ASSET import — an existing
+  as-written file no source candidate named (a CSS module, an image, JSON) —
+  maps to `null`: no file edge, and a call on its binding is external. The
+  verdict is the probe's, checked after every source candidate; never add an
   asset-extension list, because `user.service` is a dotted TypeScript basename
   and only the probe tells it from an asset (bd tea-rags-mcp-unt4v). Python's
   `importedName` (placed in `createPythonSymbolResolutionChain`, right before

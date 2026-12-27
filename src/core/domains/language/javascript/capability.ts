@@ -97,6 +97,9 @@ export const capability: LanguageCapability = {
   // walker 7 (bd tea-rags-mcp-rgogz): the walk publishes `envVariableReads`; a
   // walker-6 index holds no env read of a javascript file.
   // Recompute: `--force-enrichments codegraph --languages javascript`.
+  // Same walker 7 (one bump per release), bd tea-rags-mcp-js2s9: `export … from`
+  // is an import record, and a jsconfig alias, a package.json `#import` or a
+  // workspace package gives a file edge. Method edges do not move.
   versions: { chunking: 4, walker: 7, codegraphSchema: 2 },
   // Google JavaScript Style Guide — the same convention as TypeScript:
   // classes UpperCamelCase, functions / methods / parameters / locals /

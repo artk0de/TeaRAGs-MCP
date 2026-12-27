@@ -33,7 +33,12 @@ import type {
   ImportRef,
 } from "../../../../contracts/types/codegraph.js";
 import { assignCallsToInnermostChunks } from "../../kernel/index.js";
-import { esmImportExportNames, exportNamesField, moduleCallExportNames } from "../../shared/ecmascript-export-names.js";
+import {
+  esmImportExportNames,
+  esmReexportImportRef,
+  exportNamesField,
+  moduleCallExportNames,
+} from "../../shared/ecmascript-export-names.js";
 import {
   collectObjectLiteralDeclarators,
   objectLiteralDeclaratorKind,
@@ -126,6 +131,13 @@ function collectJsImports(root: AstNode): ImportRef[] {
         startLine: node.startPosition.row + 1,
         ...exportNamesField("importedExportNames", esmImportExportNames(node)),
       });
+      return;
+    }
+    // `export … from './foo'` loads its source like an import (bd tea-rags-mcp-js2s9).
+    // `export {} from` forwards no name; the empty list still marks a re-export.
+    if (node.type === "export_statement") {
+      const reexport = esmReexportImportRef(node);
+      if (reexport) out.push({ reexportedExportNames: [], ...reexport });
       return;
     }
     // CommonJS `require('./foo')` + dynamic `import('./foo')`. Both are

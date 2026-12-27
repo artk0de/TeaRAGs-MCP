@@ -41,6 +41,7 @@ import {
   type DispatchFanoutOutcome,
   type FileExtraction,
   type GraphEdges,
+  type SymbolResolutionPassPlan,
   type SymbolResolutionTarget,
 } from "../../../contracts/types/codegraph.js";
 import type {
@@ -48,6 +49,7 @@ import type {
   LanguageProvider,
   LanguageSymbolResolver,
   LanguageWalker,
+  ManifestFilesReader,
   TestDependencyManifestSource,
 } from "../../../contracts/types/language.js";
 import { composeExtractionWalker, readEcmascriptImportSpecifiers } from "../kernel/index.js";
@@ -153,8 +155,8 @@ const javascriptChunkerHooks: LanguageChunkerHooks = {
 
 /**
  * Native JavaScript `LanguageProvider`. Construction is cheap — the resolver is
- * a pure object (no codegraph / tsconfig deps, unlike TypeScript); the chunker
- * worker simply never invokes it. `mode` controls ambiguous-resolution
+ * a pure object that reads project configuration through `manifestFilesReader`
+ * when a pass starts; the chunker worker simply never invokes it. `mode` controls ambiguous-resolution
  * behaviour, matching the legacy adapter's `JavascriptCallResolver` default.
  */
 export class JavaScriptLanguage implements LanguageProvider {
@@ -172,8 +174,8 @@ export class JavaScriptLanguage implements LanguageProvider {
   /** Every `package.json`, split by section — the object TypeScript reads too (bd tea-rags-mcp-89k7k.35.3). */
   readonly testDependencyManifest: TestDependencyManifestSource = PACKAGE_JSON_TEST_DEPENDENCY_MANIFEST;
 
-  constructor(mode: AmbiguousResolveMode = DEFAULT_AMBIGUOUS_RESOLVE_MODE) {
-    const javascriptResolver = new JavascriptCallResolver(mode);
+  constructor(mode: AmbiguousResolveMode = DEFAULT_AMBIGUOUS_RESOLVE_MODE, manifestFilesReader?: ManifestFilesReader) {
+    const javascriptResolver = new JavascriptCallResolver(mode, manifestFilesReader);
     const callResolver: CallResolver = javascriptResolver;
     this.resolver = {
       resolve: (call: CallRef, ctx: CallContext): SymbolResolutionTarget | null => callResolver.resolve(call, ctx),
@@ -191,6 +193,10 @@ export class JavaScriptLanguage implements LanguageProvider {
       // family (bd tea-rags-mcp-t5cji).
       hasInProjectDefinition: (call: CallRef, ctx: CallContext): boolean =>
         javascriptResolver.hasInProjectDefinition(call, ctx),
+      // A new run reads package.json and jsconfig.json again (bd tea-rags-mcp-js2s9).
+      prepareResolvePass: (plan: SymbolResolutionPassPlan): void => {
+        javascriptResolver.prepareResolvePass(plan);
+      },
     };
   }
 }

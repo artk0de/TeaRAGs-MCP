@@ -12,6 +12,10 @@
  * `ImportFileMapper` contract: pass 2 runs against a hydrated table whose
  * working tree may have moved on.
  *
+ * A specifier that is not relative goes to `JavascriptConfiguredImportResolver`
+ * when the mapper was given one: a jsconfig alias, a `#import` or a workspace
+ * package names a project file too (bd tea-rags-mcp-js2s9).
+ *
  * `unknown` is a relative specifier the index holds no file for — a directory
  * the index skips (`../build/...`), a stylesheet, an image. It is NOT
  * `external`: only a bare package specifier is, which is what
@@ -23,6 +27,7 @@ import { posix } from "node:path";
 
 import type { CallContext, RelPath } from "../../../../contracts/types/codegraph.js";
 import type { ImportFileMapper, ImportFileTarget } from "../../../../contracts/types/language.js";
+import type { JavascriptConfiguredImportResolver } from "./javascript-configured-import-resolver.js";
 
 const EXTERNAL: ImportFileTarget = { kind: "external" };
 const UNKNOWN: ImportFileTarget = { kind: "unknown" };
@@ -92,8 +97,13 @@ const DIRECTORY_MODULE_STEM = "index";
  */
 export function javascriptImportPathCandidates(importText: string, callerFile: RelPath): readonly RelPath[] | null {
   if (!RELATIVE_SPECIFIER.test(importText)) return null;
-  const joined = posix.normalize(posix.join(posix.dirname(callerFile), importText));
-  if (DIRECTORY_ONLY_SPECIFIER.test(importText)) return directoryModuleCandidates(joined);
+  return modulePathCandidates(`${posix.dirname(callerFile)}/${importText}`);
+}
+
+/** Files a repo-relative module path could name, in resolution order. */
+function modulePathCandidates(path: string): readonly RelPath[] {
+  const joined = posix.normalize(path);
+  if (DIRECTORY_ONLY_SPECIFIER.test(path)) return directoryModuleCandidates(joined);
   if (EXPLICIT_MODULE_EXTENSIONS.some((extension) => joined.endsWith(extension))) return [joined];
   return [
     ...EXTENSIONLESS_MODULE_EXTENSIONS.map((extension) => `${joined}${extension}`),
@@ -109,10 +119,21 @@ function directoryModuleCandidates(directory: RelPath): RelPath[] {
 }
 
 export class JavascriptImportFileMapper implements ImportFileMapper {
+  /** Without `configured`, every specifier that is not relative is external. */
+  constructor(private readonly configured?: JavascriptConfiguredImportResolver) {}
+
   mapImportToFile(importText: string, fromFile: RelPath, ctx: CallContext): ImportFileTarget {
+    const firstHeld = (candidates: readonly RelPath[]): RelPath | undefined =>
+      candidates.find((candidate) => ctx.symbolTable.hasFile(candidate));
     const candidates = javascriptImportPathCandidates(importText, fromFile);
-    if (candidates === null) return EXTERNAL;
-    const relPath = candidates.find((candidate) => ctx.symbolTable.hasFile(candidate));
+    if (candidates === null) {
+      if (this.configured === undefined) return EXTERNAL;
+      return this.configured.resolve(importText, fromFile, ctx.projectRoot, {
+        exactFile: (path) => firstHeld([path]),
+        moduleFile: (path) => firstHeld(modulePathCandidates(path)),
+      });
+    }
+    const relPath = firstHeld(candidates);
     return relPath === undefined ? UNKNOWN : { kind: "project", relPath };
   }
 }
