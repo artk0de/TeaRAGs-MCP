@@ -355,6 +355,8 @@ describe("Rust use file edges", () => {
       ["a leading `::` before a module name", "::color::Color"],
       ["a module that does not exist", "crate::missing::Thing"],
       ["a glob on a module that does not exist", "crate::missing::*"],
+      ["a raw identifier no module is named by", "crate::r#missing::r#match"],
+      ["a rename of an external item", "serde::Serialize as Ser"],
       ["more `super`s than there are modules", "super::super::super::color::Color"],
     ])("gives none for %s", async (_what, clause) => {
       expect(await edgesOfUse(clause)).toEqual([]);
@@ -364,6 +366,15 @@ describe("Rust use file edges", () => {
       expect(await edgesOf({ ...SHOP, "src/log.rs": "pub fn info() {}\n", "src/app.rs": "use log::info;\n" })).toEqual(
         [],
       );
+    });
+
+    it.each(["pub ", "pub(crate) "])("gives none for a `%suse` of an external crate", async (visibility) => {
+      expect(await edgesOfUse("serde::Serialize", { visibility })).toEqual([]);
+    });
+
+    it("gives none for a macro an external crate exports, whatever macro the project has by that name", async () => {
+      const extra = { "src/color.rs": "#[macro_export]\nmacro_rules! shout {\n    () => {};\n}\n" };
+      expect(await edgesOfUse("noise::shout", { extra })).toEqual([]);
     });
 
     it("takes no proof from a namesake of another language", () => {
