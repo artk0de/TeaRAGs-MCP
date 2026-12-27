@@ -21,13 +21,41 @@ No regression and no gain. Claude already ran the suite once and read all seven
 adapters in one batch with the old plugin, so the hint had no occasion to fire:
 these runs say nothing about whether it works on Claude.
 
-## Qwen Code, 12 recorded runs up to the first edit
+## Codex, three runs per case
 
-The hint fired 13 times; the next call was a batch in 3 of them. That is a
-follow rate, not a proven effect: there is no arm without the hint.
+Plugin 0.61.9, gpt-6.1-sol, medium, isolated homes,
+`repro/run_codex_economy.py`. 12 of 12 correct. T1: one suite run each time, its
+output saved to a file. T2, T4: all files in batches. The hint never fired.
 
-## Not measured
+## Qwen Code, three runs per case and arm
 
-- Codex x3: must be run by a Codex session (`repro/run.py` drives Claude only;
-  cases are in `repro/cases.py`, pass criteria in `grading.json`).
-- The new output rule on Qwen.
+New = plugin 0.61.9, old = the same package with the previous output rule and
+without the hint. `repro/run_qwen.py`. 18 of 18 answers correct.
+
+| Case                | New: suite runs | Old: suite runs | New: hint fired           |
+| ------------------- | --------------- | --------------- | ------------------------- |
+| T1-suite-failures   | 1, 3, 1         | 1, 2, 2         | 0                         |
+| T2-compare-adapters | -               | -               | 0                         |
+| T4-find-in-many     | -               | -               | one run, 7 parallel reads |
+
+Qwen does not follow the output rule: it pipes the run through `tail` and runs
+the suite again. The rule changes nothing there.
+
+## What agents do after three single fetches, without the hint
+
+Next code event in recorded sessions of the last 14 days:
+
+| Harness       | Occasions | Next is a batch |
+| ------------- | --------- | --------------- |
+| Claude Code   | 68        | 17 (25%)        |
+| Codex         | 8         | 1               |
+| Qwen, no hint | 19        | 1               |
+| Qwen, hint    | 13        | 3               |
+
+## Verdict
+
+- Batch hint removed in 0.61.10. Occasions are rare, no effect was shown, and it
+  also fired on reads sent in parallel in one message, which are one round trip.
+- Output rule kept: Codex and Claude pass with it and it replaces a longer line.
+- T2 of the Claude run used a fixture that answered a file path with members
+  only; the fixture now returns the short file whole, as the server does.

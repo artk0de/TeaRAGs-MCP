@@ -103,12 +103,11 @@ def main():
         if ids:
             out = []
             for i in ids:
-                hit = [c for c in chunks if c["id"] == i or c["id"].endswith(i) or c["path"] == i]
+                if i in files:  # the server answers a short file's path with its whole text
+                    out.append({"relativePath": i, "startLine": 1, "endLine": len(files[i].splitlines()), "content": files[i]})
+                    continue
+                hit = [c for c in chunks if c["id"] == i or c["id"].endswith(i)]
                 out += [row(c) for c in hit]
-                if not hit and i in files:
-                    # A doc (no code chunks): small file → full text, as the server answers a path.
-                    out.append({"relativePath": i, "symbolId": i, "startLine": 1,
-                                "endLine": len(files[i].splitlines()), "content": files[i]})
             return {"results": out, "workingTree": tree()}
         rel = args.get("relativePath")
         if rel in files:

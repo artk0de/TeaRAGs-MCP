@@ -49,3 +49,5 @@ CASES = {
                            "fax, pager)? Give me a table: adapter, attempts, delay formula.",
     "T3-one-line-edit": "In src/adapters/slack.ts change the retry delay from 1000 to 1500 ms. Nothing else.",
 }
+CASES["T4-find-in-many"] = ("Some notification adapters under src retry without any pause between attempts, and some wait the same time every "
+                            "attempt. Which ones, and how many attempts does each of them make?")
