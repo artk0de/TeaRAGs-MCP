@@ -1,0 +1,235 @@
+diff --git a/src/core/adapters/duckdb/type-name-store.ts b/src/core/adapters/duckdb/type-name-store.ts
+index 41fbe2ca2..ca016a19c 100644
+--- a/src/core/adapters/duckdb/type-name-store.ts
++++ b/src/core/adapters/duckdb/type-name-store.ts
+@@ -26,6 +26,7 @@ import type {
+   TypeNameQuery,
+   TypeNameRow,
+ } from "../../contracts/types/codegraph.js";
++import { replaceFileScopedRows, type FileScopedRowTable } from "./file-scoped-row-replace.js";
+ import type { DuckDbGraphSession } from "./graph-session.js";
+ import { excludedPathsPredicate, pathPrefixPredicate } from "./identifier-store.js";
+ import { compileNonProductionPathPredicate } from "./non-production-path-sql.js";
+@@ -49,6 +50,29 @@ const CG_TYPE_DECLARATIONS_COLUMNS = [
+   "supertypes",
+ ] as const;
+ 
++/** One declaration naming one ancestor (migration 077). */
++type TypeSupertypeRow = Pick<TypeDeclarationRow, "language" | "typeId"> & { supertype: string };
++
++const CG_TYPE_SUPERTYPES_TABLE: FileScopedRowTable<TypeSupertypeRow> = {
++  table: "cg_type_supertypes",
++  fileColumn: "rel_path",
++  columns: ["rel_path", "language", "type_id", "supertype"],
++  cells: (relPath, row) => [relPath, row.language, row.typeId, row.supertype],
++};
++
++/** A file's ancestor rows, each pair once however often a class body is re-opened. */
++function typeSupertypeRows(rows: readonly TypeDeclarationRow[]): TypeSupertypeRow[] {
++  const ancestorsByType = new Map<string, { language: string; supertypes: Set<string> }>();
++  for (const { language, typeId, supertypes } of rows) {
++    const known = ancestorsByType.get(typeId) ?? { language, supertypes: new Set<string>() };
++    for (const supertype of supertypes) known.supertypes.add(supertype);
++    ancestorsByType.set(typeId, known);
++  }
++  return [...ancestorsByType].flatMap(([typeId, { language, supertypes }]) =>
++    [...supertypes].map((supertype) => ({ language, typeId, supertype })),
++  );
++}
++
+ /**
+  * The members that BUILD an instance (bd tea-rags-mcp-ek2cu), `Type#constructor`
+  * and `Type#initialize`: no method a caller calls on the instance, so a type whose
+@@ -113,6 +137,11 @@ export class DuckDbTypeNameStore implements Pick<
+     for (const { relPath, rows } of entries) lastByRelPath.set(relPath, rows);
+     const relPaths = [...lastByRelPath.keys()];
+ 
++    await replaceFileScopedRows(
++      this.session,
++      CG_TYPE_SUPERTYPES_TABLE,
++      entries.map(({ relPath, rows }) => ({ relPath, rows: typeSupertypeRows(rows) })),
++    );
+     return this.session.transaction(async () => {
+       const stored = new Map<RelPath, unknown[][]>();
+       for (const chunk of chunkedTypeDeclarationValues(relPaths)) {
+@@ -175,6 +204,7 @@ export class DuckDbTypeNameStore implements Pick<
+       field_count: number | null;
+       async_method_count: number | null;
+       superclass: string | null;
++      subtype_count: number | null;
+       instance_method_count: number | null;
+       singleton_method_count: number | null;
+     }>(
+@@ -206,6 +236,13 @@ export class DuckDbTypeNameStore implements Pick<
+           WHERE kind = 'super'
+           GROUP BY source_rel_path, source_fq_name
+        ),
++       subtypes AS (
++         SELECT s.language, s.type_id, CAST(COUNT(DISTINCT t.type_id) AS INTEGER) AS subtype_count
++           FROM scoped s
++           JOIN cg_type_supertypes t ON t.language = s.language AND t.supertype IN (s.type_id, s.short_name)
++          WHERE NOT ${nonProduction("t.rel_path")}
++          GROUP BY s.language, s.type_id
++       ),
+        callables AS (
+          SELECT regexp_extract(symbol_id, '^(.+)([#.])[^#.:]+$', 1) AS owner,
+                 regexp_extract(symbol_id, '^(.+)([#.])[^#.:]+$', 2) AS separator,
+@@ -224,10 +261,11 @@ export class DuckDbTypeNameStore implements Pick<
+           GROUP BY owner
+        )
+        SELECT s.type_id, s.rel_path, s.short_name, s.symbol_kind, s.supertypes, m.method_count, m.field_count,
+-              m.async_method_count, sup.superclass, sh.instance_method_count, sh.singleton_method_count
++              m.async_method_count, sup.superclass, sub.subtype_count, sh.instance_method_count, sh.singleton_method_count
+          FROM scoped s
+          LEFT JOIN members m ON m.language = s.language AND m.type_id = s.type_id
+          LEFT JOIN supers sup ON sup.source_rel_path = s.rel_path AND sup.source_fq_name = s.type_id
++         LEFT JOIN subtypes sub ON sub.language = s.language AND sub.type_id = s.type_id
+          LEFT JOIN shapes sh ON sh.type_id = s.type_id
+         ORDER BY s.rel_path, s.line, s.type_id`,
+       [...q.kinds, ...prefix.params, ...excluded.params, ...languages.params],
+@@ -243,6 +281,7 @@ export class DuckDbTypeNameStore implements Pick<
+         // (bd tea-rags-mcp-xb669.6): `supertypes` lists it beside the mixins and
+         // implemented interfaces without saying which is which.
+         ...(r.superclass === null ? {} : { superclass: r.superclass }),
++        ...(r.subtype_count === null ? {} : { directSubtypeCount: Number(r.subtype_count) }),
+         // bd tea-rags-mcp-4vj2u — present only when the symbol table holds a callable of the type.
+         ...(r.instance_method_count === null || r.singleton_method_count === null
+           ? {}
+diff --git a/src/core/contracts/types/codegraph-storage.ts b/src/core/contracts/types/codegraph-storage.ts
+index 3b07e3b10..25cf9a848 100644
+--- a/src/core/contracts/types/codegraph-storage.ts
++++ b/src/core/contracts/types/codegraph-storage.ts
+@@ -784,6 +784,11 @@ export interface TypeNameRow {
+    * appear in `ancestors` only: a capability, not a kind.
+    */
+   superclass?: string;
++  /**
++   * How many types of the same language name this one in their ancestor clause,
++   * by its full id or its short name. Absent when none does.
++   */
++  directSubtypeCount?: number;
+   /**
+    * How many of the TYPE's members are methods and how many are fields (bd
+    * tea-rags-mcp-ffxfc): the sum over every production declaration of the same
+diff --git a/src/core/domains/maintenance/migration/database/migrations/077-cg-type-supertypes.sql b/src/core/domains/maintenance/migration/database/migrations/077-cg-type-supertypes.sql
+new file mode 100644
+index 000000000..f77bbb893
+--- /dev/null
++++ b/src/core/domains/maintenance/migration/database/migrations/077-cg-type-supertypes.sql
+@@ -0,0 +1,10 @@
++
++CREATE TABLE IF NOT EXISTS cg_type_supertypes (
++  rel_path  VARCHAR NOT NULL,
++  language  VARCHAR NOT NULL,
++  type_id   VARCHAR NOT NULL,
++  supertype VARCHAR NOT NULL
++);
++
++INSERT INTO cg_type_supertypes
++SELECT DISTINCT rel_path, language, type_id, unnest(supertypes) FROM cg_type_declarations;
+diff --git a/src/core/domains/maintenance/migration/database/migrations/077-cg-type-supertypes.ts b/src/core/domains/maintenance/migration/database/migrations/077-cg-type-supertypes.ts
+new file mode 100644
+index 000000000..c36785f49
+--- /dev/null
++++ b/src/core/domains/maintenance/migration/database/migrations/077-cg-type-supertypes.ts
+@@ -0,0 +1,26 @@
++/**
++ * Codegraph schema — `cg_type_supertypes`, one row per ancestor a type
++ * declaration names.
++ *
++ * `cg_type_declarations.supertypes` answers "what does this type extend", but
++ * the opposite question had to unnest the list of every declaration in the
++ * project. Here it is an equality on `supertype`, which is the name as written
++ * in the clause.
++ *
++ * The rows are filled from the declarations already stored, so an existing
++ * graph answers without a recompute. No key and no secondary index, as in 038:
++ * the rows are replaced per file.
++ *
++ * Companion `.sql` mirrors this for the disk-loading test path. Keep in sync.
++ */
++export const SQL_077_CG_TYPE_SUPERTYPES = `
++CREATE TABLE IF NOT EXISTS cg_type_supertypes (
++  rel_path  VARCHAR NOT NULL,
++  language  VARCHAR NOT NULL,
++  type_id   VARCHAR NOT NULL,
++  supertype VARCHAR NOT NULL
++);
++
++INSERT INTO cg_type_supertypes
++SELECT DISTINCT rel_path, language, type_id, unnest(supertypes) FROM cg_type_declarations;
++`;
+diff --git a/src/core/domains/maintenance/migration/database/migrations/index.ts b/src/core/domains/maintenance/migration/database/migrations/index.ts
+index 558d9ba56..b39822aff 100644
+--- a/src/core/domains/maintenance/migration/database/migrations/index.ts
++++ b/src/core/domains/maintenance/migration/database/migrations/index.ts
+@@ -80,6 +80,7 @@ import { SQL_073_CG_DOC_STAMPS_HISTORICAL_RESET } from "./073-cg-doc-stamps-hist
+ import { SQL_074_CG_DROP_LEGACY_DOC_INDEXES } from "./074-cg-drop-legacy-doc-indexes.js";
+ import { SQL_075_CG_DOC_TARGET_SNAPSHOTS } from "./075-cg-doc-target-snapshots.js";
+ import { SQL_076_CG_ENV_VARIABLES } from "./076-cg-env-variables.js";
++import { SQL_077_CG_TYPE_SUPERTYPES } from "./077-cg-type-supertypes.js";
+ 
+ export type { DatabaseMigration } from "../runner.js";
+ 
+@@ -165,4 +166,5 @@ export const DATABASE_MIGRATIONS: DatabaseMigration[] = [
+   { filename: "074-cg-drop-legacy-doc-indexes.sql", sql: SQL_074_CG_DROP_LEGACY_DOC_INDEXES },
+   { filename: "075-cg-doc-target-snapshots.sql", sql: SQL_075_CG_DOC_TARGET_SNAPSHOTS },
+   { filename: "076-cg-env-variables.sql", sql: SQL_076_CG_ENV_VARIABLES },
++  { filename: "077-cg-type-supertypes.sql", sql: SQL_077_CG_TYPE_SUPERTYPES },
+ ];
+diff --git a/tests/core/adapters/duckdb/type-name-store.test.ts b/tests/core/adapters/duckdb/type-name-store.test.ts
+index 1f15a2265..04895ed1b 100644
+--- a/tests/core/adapters/duckdb/type-name-store.test.ts
++++ b/tests/core/adapters/duckdb/type-name-store.test.ts
+@@ -227,6 +227,18 @@ describe("readTypeNameRows", () => {
+     expect((await db.readTypeNameRows(query())).map((r) => r.symbolId)).toContain("Result");
+   });
+ 
++  it("counts the types naming one as an ancestor, tests and other languages left out", async () => {
++    await db.replaceTypeDeclarationsBulk([
++      { relPath: "src/strategies/base.ts", rows: [decl("BaseStrategy", "class")] },
++      { relPath: "src/strategies/prefix.ts", rows: [decl("Prefix", "class", { supertypes: ["BaseStrategy"] })] },
++      { relPath: "app/base.rb", rows: [decl("Rb", "class", { language: "ruby", supertypes: ["BaseStrategy"] })] },
++      { relPath: "tests/base.test.ts", rows: [decl("Stub", "class", { supertypes: ["BaseStrategy"] })] },
++    ]);
++    const rows = await db.readTypeNameRows(query({ pathPrefixes: ["src/strategies"] }));
++    const counts = Object.fromEntries(rows.map((row) => [row.symbolId, row.directSubtypeCount]));
++    expect(counts).toMatchObject({ BaseStrategy: 2, ExactStrategy: undefined, Prefix: undefined });
++  });
++
+   it("never reads a re-opening", async () => {
+     const paths = (await db.readTypeNameRows(query())).map((r) => r.relPath);
+     expect(paths).not.toContain("src/stores/extensions.ts");
+diff --git a/tests/core/domains/maintenance/migration/database/067-cg-edge-file-target-index-rebuild.test.ts b/tests/core/domains/maintenance/migration/database/067-cg-edge-file-target-index-rebuild.test.ts
+index f94c3c2ad..e461ec811 100644
+--- a/tests/core/domains/maintenance/migration/database/067-cg-edge-file-target-index-rebuild.test.ts
++++ b/tests/core/domains/maintenance/migration/database/067-cg-edge-file-target-index-rebuild.test.ts
+@@ -81,6 +81,7 @@ describe("067 + 068 rebuild the file edge target index", () => {
+       "074-cg-drop-legacy-doc-indexes.sql",
+       "075-cg-doc-target-snapshots.sql",
+       "076-cg-env-variables.sql",
++      "077-cg-type-supertypes.sql",
+     ]);
+     const after = await indexOf();
+     expect(after).toHaveLength(1);
+@@ -168,6 +169,7 @@ describe("067 + 068 rebuild the file edge target index", () => {
+       "074-cg-drop-legacy-doc-indexes.sql",
+       "075-cg-doc-target-snapshots.sql",
+       "076-cg-env-variables.sql",
++      "077-cg-type-supertypes.sql",
+     ]);
+     db = new DuckDbGraphClient({ path });
+     await db.init();
+diff --git a/tests/core/domains/maintenance/migration/database/075-cg-doc-target-snapshots.test.ts b/tests/core/domains/maintenance/migration/database/075-cg-doc-target-snapshots.test.ts
+index e01699f33..5e2496bfb 100644
+--- a/tests/core/domains/maintenance/migration/database/075-cg-doc-target-snapshots.test.ts
++++ b/tests/core/domains/maintenance/migration/database/075-cg-doc-target-snapshots.test.ts
+@@ -58,7 +58,7 @@ describe("075 creates cg_doc_target_snapshots", () => {
+ 
+     const outcome = await runMigrations(db, DATABASE_MIGRATIONS);
+ 
+-    expect(outcome.applied).toEqual([MIGRATION, "076-cg-env-variables.sql"]);
++    expect(outcome.applied).toEqual([MIGRATION, "076-cg-env-variables.sql", "077-cg-type-supertypes.sql"]);
+     expect(await columns()).toEqual([
+       { column_name: "hash", data_type: "VARCHAR" },
+       { column_name: "lines", data_type: "VARCHAR[]" },

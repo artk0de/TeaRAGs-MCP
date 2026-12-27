@@ -1,0 +1,1 @@
+fix(language): shell loops and command prefixes no longer hide env variable reads

@@ -1,0 +1,16 @@
+{
+ "case": "07",
+ "arm": "without",
+ "exit": 0,
+ "seconds": 199,
+ "turns": 37,
+ "cost": 1.4034775,
+ "calls": 35,
+ "recipes_read": [
+  "recipes/api/add-facade-method.md",
+  "recipes/collections/address-physical-collection.md",
+  "recipes/explore/attribute-working-tree-files.md",
+  "recipes/explore/match-path-pattern.md",
+  "recipes/trajectory/codegraph/write-totals-from-partial-run.md"
+ ]
+}

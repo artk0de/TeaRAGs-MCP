@@ -1,0 +1,15 @@
+{
+ "case": "01",
+ "arm": "without",
+ "exit": 0,
+ "seconds": 167,
+ "turns": 35,
+ "cost": 1.3131062999999998,
+ "calls": 33,
+ "recipes_read": [
+  "recipes/adapters/duckdb/group-writes-in-transaction.md",
+  "recipes/maintenance/migration/database/add-graph-table-migration.md",
+  "recipes/trajectory/codegraph/add-graph-table-migration.md",
+  "recipes/trajectory/codegraph/classify-component-by-measurement.md"
+ ]
+}

@@ -1,0 +1,126 @@
+diff --git a/src/core/adapters/duckdb/doc-reference-store.ts b/src/core/adapters/duckdb/doc-reference-store.ts
+index 98d0c776f..a10c12fe1 100644
+--- a/src/core/adapters/duckdb/doc-reference-store.ts
++++ b/src/core/adapters/duckdb/doc-reference-store.ts
+@@ -440,11 +440,12 @@ export class DuckDbDocReferenceStore implements CodegraphDocReferenceStore {
+   /** The stored snapshots of the named hashes, by hash; an unknown hash is absent. */
+   async readDocTargetSnapshots(hashes: readonly string[]): Promise<DocTargetSnapshot[]> {
+     if (hashes.length === 0) return [];
+-    const rows = await this.session.queryAll<{ hash: string; lines: string[] }>(
+-      `SELECT hash, lines FROM cg_doc_target_snapshots WHERE hash IN (${placeholders(hashes)}) ORDER BY hash`,
++    const rows = await this.session.queryAll<{ hash: string; lines_json: string }>(
++      `SELECT hash, lines_json FROM cg_doc_target_snapshots
++        WHERE hash IN (${placeholders(hashes)}) ORDER BY hash`,
+       [...hashes],
+     );
+-    return rows.map((r) => ({ hash: r.hash, lines: [...r.lines] }));
++    return rows.map((r) => ({ hash: r.hash, lines: JSON.parse(r.lines_json) as string[] }));
+   }
+ 
+   /** Every stored snapshot hash, in order — the hash column only. */
+@@ -608,8 +609,7 @@ export class DuckDbDocReferenceStore implements CodegraphDocReferenceStore {
+   /**
+    * The anti-join insert behind every snapshot write: a hash already stored,
+    * or named twice in `snapshots`, keeps its first lines. Runs inside the
+-   * caller's transaction. Lines ride as JSON text (the session binds
+-   * primitives only) and are cast to `VARCHAR[]` in SQL.
++   * caller's transaction. Lines are bound and stored as JSON text.
+    */
+   private async insertAbsentSnapshots(snapshots: readonly DocTargetSnapshot[]): Promise<void> {
+     const firstByHash = new Map<string, readonly string[]>();
+@@ -620,9 +620,9 @@ export class DuckDbDocReferenceStore implements CodegraphDocReferenceStore {
+     for (let i = 0; i < rows.length; i += SNAPSHOT_INSERT_CHUNK) {
+       const chunk = rows.slice(i, i + SNAPSHOT_INSERT_CHUNK);
+       await this.session.run(
+-        `INSERT INTO cg_doc_target_snapshots (hash, lines)
+-           SELECT v.hash, CAST(CAST(v.lines AS JSON) AS VARCHAR[])
+-             FROM (VALUES ${chunk.map(() => "(?, ?)").join(", ")}) AS v(hash, lines)
++        `INSERT INTO cg_doc_target_snapshots (hash, lines_json)
++           SELECT v.hash, v.lines_json
++             FROM (VALUES ${chunk.map(() => "(?, ?)").join(", ")}) AS v(hash, lines_json)
+             WHERE NOT EXISTS (SELECT 1 FROM cg_doc_target_snapshots s WHERE s.hash = v.hash)`,
+         chunk.flatMap(([hash, lines]) => [hash, JSON.stringify(lines)]),
+       );
+diff --git a/src/core/domains/maintenance/migration/database/migrations/075-cg-doc-target-snapshots.sql b/src/core/domains/maintenance/migration/database/migrations/075-cg-doc-target-snapshots.sql
+index 23e4ddd80..8d372b4f2 100644
+--- a/src/core/domains/maintenance/migration/database/migrations/075-cg-doc-target-snapshots.sql
++++ b/src/core/domains/maintenance/migration/database/migrations/075-cg-doc-target-snapshots.sql
+@@ -1,5 +1,5 @@
+ 
+ CREATE TABLE IF NOT EXISTS cg_doc_target_snapshots (
+-  hash  VARCHAR PRIMARY KEY,
+-  lines VARCHAR[] NOT NULL
++  hash       VARCHAR PRIMARY KEY,
++  lines_json VARCHAR NOT NULL
+ );
+diff --git a/src/core/domains/maintenance/migration/database/migrations/075-cg-doc-target-snapshots.ts b/src/core/domains/maintenance/migration/database/migrations/075-cg-doc-target-snapshots.ts
+index eddd5f3f7..7065ef6e6 100644
+--- a/src/core/domains/maintenance/migration/database/migrations/075-cg-doc-target-snapshots.ts
++++ b/src/core/domains/maintenance/migration/database/migrations/075-cg-doc-target-snapshots.ts
+@@ -9,11 +9,15 @@
+  * primary key is the one index: unique and never updated, like
+  * `cg_doc_files.rel_path`, unlike the churned non-unique indexes 074 dropped.
+  *
++ * `lines_json` is the line list as one JSON text: the session binds primitives
++ * only, so a `VARCHAR[]` column cost two casts per insert and a string object
++ * per line on every read, cited or not.
++ *
+  * Companion `.sql` mirrors this for the disk-loading test path. Keep in sync.
+  */
+ export const SQL_075_CG_DOC_TARGET_SNAPSHOTS = `
+ CREATE TABLE IF NOT EXISTS cg_doc_target_snapshots (
+-  hash  VARCHAR PRIMARY KEY,
+-  lines VARCHAR[] NOT NULL
++  hash       VARCHAR PRIMARY KEY,
++  lines_json VARCHAR NOT NULL
+ );
+ `;
+diff --git a/tests/core/adapters/duckdb/doc-target-snapshot-store.test.ts b/tests/core/adapters/duckdb/doc-target-snapshot-store.test.ts
+index adf2a5361..6f403c18c 100644
+--- a/tests/core/adapters/duckdb/doc-target-snapshot-store.test.ts
++++ b/tests/core/adapters/duckdb/doc-target-snapshot-store.test.ts
+@@ -111,6 +111,16 @@ describe("DuckDbGraphClient — doc target snapshots (bd tea-rags-mcp-bwilt.2)",
+       expect(await db.readDocTargetSnapshots(["empty"])).toEqual([{ hash: "empty", lines: [] }]);
+     });
+ 
++    it("stores more snapshots than one insert carries", async () => {
++      const snapshots = Array.from({ length: 450 }, (_, i) => ({
++        hash: `h${String(i).padStart(3, "0")}`,
++        lines: [`export const value${i} = "${i}";`, ""],
++      }));
++      await db.writeDocTargetSnapshots(snapshots);
++
++      expect(await db.readDocTargetSnapshots(snapshots.map(({ hash }) => hash))).toEqual(snapshots);
++    });
++
+     it("a read of an unknown hash is absent, and a read of no hashes is empty", async () => {
+       await db.writeDocTargetSnapshots([{ hash: "h1", lines: ["a"] }]);
+ 
+diff --git a/tests/core/domains/maintenance/migration/database/075-cg-doc-target-snapshots.test.ts b/tests/core/domains/maintenance/migration/database/075-cg-doc-target-snapshots.test.ts
+index e01699f33..430701046 100644
+--- a/tests/core/domains/maintenance/migration/database/075-cg-doc-target-snapshots.test.ts
++++ b/tests/core/domains/maintenance/migration/database/075-cg-doc-target-snapshots.test.ts
+@@ -49,7 +49,7 @@ describe("075 creates cg_doc_target_snapshots", () => {
+     expect(names.indexOf(MIGRATION)).toBe(names.indexOf("074-cg-drop-legacy-doc-indexes.sql") + 1);
+   });
+ 
+-  it("over a database migrated through 074 adds the table with a hash key and a list of lines, and no index", async () => {
++  it("over a database migrated through 074 adds the table with a hash key and its lines as JSON text, and no index", async () => {
+     await runMigrations(
+       db,
+       DATABASE_MIGRATIONS.filter((m) => m.filename < MIGRATION),
+@@ -61,11 +61,11 @@ describe("075 creates cg_doc_target_snapshots", () => {
+     expect(outcome.applied).toEqual([MIGRATION, "076-cg-env-variables.sql"]);
+     expect(await columns()).toEqual([
+       { column_name: "hash", data_type: "VARCHAR" },
+-      { column_name: "lines", data_type: "VARCHAR[]" },
++      { column_name: "lines_json", data_type: "VARCHAR" },
+     ]);
+     expect(await docIndexes()).toEqual([]);
+-    await db.exec("INSERT INTO cg_doc_target_snapshots VALUES ('h1', ['a', 'b'])");
+-    await expect(db.exec("INSERT INTO cg_doc_target_snapshots VALUES ('h1', ['c'])")).rejects.toThrow();
++    await db.exec("INSERT INTO cg_doc_target_snapshots VALUES ('h1', '[\"a\",\"b\"]')");
++    await expect(db.exec("INSERT INTO cg_doc_target_snapshots VALUES ('h1', '[\"c\"]')")).rejects.toThrow();
+   });
+ 
+   it("is applied once on a fresh database", async () => {

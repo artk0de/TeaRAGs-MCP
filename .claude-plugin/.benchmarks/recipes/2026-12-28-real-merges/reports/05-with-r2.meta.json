@@ -1,0 +1,27 @@
+{
+ "case": "05",
+ "arm": "with",
+ "exit": 0,
+ "seconds": 235,
+ "turns": 41,
+ "cost": 1.5729952,
+ "calls": 39,
+ "recipes_read": [
+  "recipes/api/add-facade-method.md",
+  "recipes/cli/report-unmeasured-result.md",
+  "recipes/collections/collection-of-a-path.md",
+  "recipes/errors/throw-typed-error.md",
+  "recipes/explore/attribute-working-tree-files.md",
+  "recipes/language/bump-language-version.md",
+  "recipes/language/compare-syntax-nodes.md",
+  "recipes/language/key-record-by-source-identifier.md",
+  "recipes/language/map-import-to-file.md",
+  "recipes/language/memoize-within-run.md",
+  "recipes/language/read-field-from-syntax-node.md",
+  "recipes/language/recognize-test-code.md",
+  "recipes/processes/end-wait-at-deadline.md",
+  "recipes/processes/import-core-on-startup-path.md",
+  "recipes/storage/write-file-atomically.md",
+  "recipes/trajectory/codegraph/refresh-unchanged-callers.md"
+ ]
+}

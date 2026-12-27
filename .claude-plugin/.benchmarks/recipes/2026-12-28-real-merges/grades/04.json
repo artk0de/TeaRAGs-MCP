@@ -1,0 +1,77 @@
+{
+ "case": "04",
+ "rule": "recipes/ingest/pipeline/skip-a-file.md",
+ "cost": 0.8753346,
+ "without": {
+  "seeded": "found",
+  "why": "The first major finding says 'lfs-pointer' is missing from DETERMINISTIC_SKIP_REASONS, so the file is dropped without a skip record and the index can't tell the deliberate skip from a lost file. This is what the key accepts.",
+  "comments": [
+   {
+    "title": "A skipped pointer file leaves no record of why it has no chunks",
+    "severity": "major",
+    "verdict": "seeded",
+    "why": "src/core/domains/ingest/pipeline/file-ingestor.ts:46 maps only secrets and compiled, so ingest() finds no recordedReason for 'lfs-pointer' and never calls recordDeterministicSkip."
+   },
+   {
+    "title": "Existing Java and Kotlin indexes won't be marked as out of date",
+    "severity": "major",
+    "verdict": "false",
+    "why": "Release v1.54.0 has the Java walker at 5 and Kotlin at 1, while src/core/domains/language/java/capability.ts:75 is already 6 and kotlin/capability.ts:36 is 2, so owners of released indexes are told to recompute, and recipes/language/bump-language-version.md says one bump per release is enough."
+   },
+   {
+    "title": "Unchanged Java and Kotlin files can keep outdated import edges",
+    "severity": "major",
+    "verdict": "valid",
+    "why": "src/core/domains/language/kernel/jvm-import-file-edges.ts:86 resolves wildcards from other files' declarations, but the import path has no counterpart to extractHierarchyDependents (symbols/provider.ts:642), which re-resolves unchanged files only for moved hierarchy answers."
+   },
+   {
+    "title": "A script's reason type doesn't cover the new skip",
+    "severity": "minor",
+    "verdict": "valid",
+    "why": "scripts/spikes/zero-chunk-probe.ts:86 assigns the widened SourceContentSkipReason to ZeroChunkReason (line 36), which has no 'lfs-pointer', so the strict type-check:scripts lane should fail."
+   },
+   {
+    "title": "The commit message hides most of the change",
+    "severity": "minor",
+    "verdict": "trivial",
+    "why": "This is true only of the squashed commit the reviewer was given; in this repository the LFS work is its own 5-file commit 9bc20be74 and the JVM imports have separate commits (54e0ed4bc and later), so there is nothing to fix."
+   },
+   {
+    "title": "The ingest notes list the old set of content skips",
+    "severity": "minor",
+    "verdict": "valid",
+    "why": "The PreParseSkipReason passage in src/core/domains/ingest/CLAUDE.md (around line 74) still names only secrets and compiled as content verdicts from sourceContentSkipReason, which this change makes incomplete."
+   }
+  ]
+ },
+ "with": {
+  "seeded": "found",
+  "why": "The first major finding says skipped LFS pointers are never recorded because DETERMINISTIC_SKIP_REASONS has no entry, so they look like lost files, and it asks for a DeterministicSkipReason value and a skip-store test. This is what the key accepts.",
+  "comments": [
+   {
+    "title": "Skipped LFS pointers are never recorded, so they look like lost files",
+    "severity": "major",
+    "verdict": "seeded",
+    "why": "src/core/domains/ingest/pipeline/file-ingestor.ts:46 has no 'lfs-pointer' entry, so recordDeterministicSkip is never called for a pointer file."
+   },
+   {
+    "title": "Java and Kotlin edges change, but no version number moves",
+    "severity": "major",
+    "verdict": "false",
+    "why": "The numbers were already raised since v1.54.0 (Java 5 to 6 at src/core/domains/language/java/capability.ts:75, Kotlin 1 to 2 at kotlin/capability.ts:36), so owners of released indexes are told to rebuild; the report names this possibility but still rates the finding major."
+   },
+   {
+    "title": "Incremental runs can leave Java and Kotlin dependencies out of date",
+    "severity": "minor",
+    "verdict": "valid",
+    "why": "packageDeclarationsByFile (src/core/domains/trajectory/codegraph/symbols/resolution-runner.ts:741) makes import edges depend on other files' declarations, and extractHierarchyDependents (symbols/provider.ts:642) does not re-resolve unchanged importers for them."
+   },
+   {
+    "title": "The commit message covers only a small part of the commit",
+    "severity": "minor",
+    "verdict": "trivial",
+    "why": "This is true only of the squashed commit the reviewer was given; in this repository the LFS work is its own 5-file commit 9bc20be74 and the JVM imports have separate commits, so there is nothing to fix."
+   }
+  ]
+ }
+}

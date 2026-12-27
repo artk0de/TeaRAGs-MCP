@@ -1,0 +1,33 @@
+{
+ "case": "01",
+ "arm": "with",
+ "exit": 0,
+ "seconds": 148,
+ "turns": 37,
+ "cost": 1.2478107,
+ "calls": 35,
+ "recipes_read": [
+  "recipes/adapters/duckdb/add-daemon-operation.md",
+  "recipes/adapters/duckdb/group-writes-in-transaction.md",
+  "recipes/adapters/duckdb/index-graph-table.md",
+  "recipes/adapters/duckdb/join-on-optional-key.md",
+  "recipes/adapters/duckdb/refill-whole-table.md",
+  "recipes/adapters/duckdb/replace-rows-of-a-file.md",
+  "recipes/adapters/git/read-git-objects-in-bulk.md",
+  "recipes/adapters/git/run-git-command.md",
+  "recipes/language/bump-language-version.md",
+  "recipes/language/key-record-by-source-identifier.md",
+  "recipes/language/map-import-to-file.md",
+  "recipes/maintenance/migration/database/add-graph-table-migration.md",
+  "recipes/maintenance/migration/database/correct-released-migration.md",
+  "recipes/processes/import-core-on-startup-path.md",
+  "recipes/processes/keep-event-loop-free.md",
+  "recipes/storage/change-stored-format.md",
+  "recipes/testing/place-test-files-on-disk.md",
+  "recipes/testing/test-with-real-git-repository.md",
+  "recipes/trajectory/codegraph/classify-component-by-measurement.md",
+  "recipes/trajectory/codegraph/key-by-file-and-symbol.md",
+  "recipes/trajectory/codegraph/remove-rows-of-deleted-code.md",
+  "recipes/trajectory/exclude-tests-from-query.md"
+ ]
+}
