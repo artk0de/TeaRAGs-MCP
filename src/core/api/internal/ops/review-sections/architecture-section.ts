@@ -112,6 +112,7 @@ import {
   extractReviewFileEdges,
   extractWorkingTreeFile,
   isWalkedReviewFile,
+  reloadProjectConfiguration,
   resolveReviewFileEdges,
   workingTreeExtractionContext,
   workingTreeFileProbe,
@@ -120,7 +121,13 @@ import {
   type ReviewSymbolTableRead,
 } from "../review-edge-overlay.js";
 import { readEdgesAtMergeBase, type MergeBaseSources } from "../review-edges-at-base.js";
-import { buildReviewSymbolTable, type IndexedSymbolRows, type IndexedSymbolRowsRead } from "../review-symbol-table.js";
+import {
+  buildReviewFileEdgeRunMaps,
+  buildReviewSymbolTable,
+  codegraphLanguagesOf,
+  type IndexedSymbolRows,
+  type IndexedSymbolRowsRead,
+} from "../review-symbol-table.js";
 import {
   ArchitectureViolationTierLookup,
   composeReviewCochangeSignificance,
@@ -520,6 +527,10 @@ export interface DiffBaseRenameReading {
   treeTargetsOf: (relPath: string) => ReadonlySet<string> | undefined;
   /** The review's table, these extractions' definitions replacing their files' tree definitions. */
   tableWithBaseDefinitions: (baseExtractions: readonly FileExtraction[]) => GlobalSymbolTable;
+  /** The run-global maps beside that table, over the same files. */
+  fileEdgeRunMapsWithBaseDefinitions?: (
+    baseExtractions: readonly FileExtraction[],
+  ) => ReviewEdgeReadContext["fileEdgeRunMaps"];
 }
 
 /**
@@ -566,6 +577,7 @@ async function holdRenamedTargets(baseRead: {
   const baseWorld: ReviewEdgeReadContext = {
     ...context,
     symbolTable: { table: rename.tableWithBaseDefinitions(baseExtractions) },
+    fileEdgeRunMaps: rename.fileEdgeRunMapsWithBaseDefinitions?.(baseExtractions),
   };
   for (const [relPath, unheld] of unheldBySource) {
     const sourceAtBase = baseRead.baseTexts.get(relPath);
@@ -618,17 +630,21 @@ export async function readReviewChangeEdges(
   const extractionContext = workingTreeExtractionContext(scope.workTree, deps.languageFactory);
   const walked = scope.files.map((relPath) => extractWorkingTreeFile(deps, scope.workTree, relPath, extractionContext));
   const treeExtractions = walked.filter(isWalkedReviewFile);
-  const tableOver = (rows: IndexedSymbolRows, baseExtractions?: readonly FileExtraction[]): GlobalSymbolTable =>
-    buildReviewSymbolTable(rows, {
-      workTree: scope.workTree,
-      touchedFiles: scope.touchedFiles,
-      treeExtractions,
-      ...(baseExtractions !== undefined ? { baseExtractions } : {}),
-    });
+  const baseSidePaths = [...(scope.wholeChangeRenamedFrom ?? scope.renamedFrom ?? new Map<string, string>()).values()];
+  reloadProjectConfiguration(deps, scope.workTree, codegraphLanguagesOf([...scope.files, ...baseSidePaths]));
+  const treeOverlay = { workTree: scope.workTree, touchedFiles: scope.touchedFiles, treeExtractions };
+  const tableOver = (rows: IndexedSymbolRows, baseExtractions: readonly FileExtraction[] = []): GlobalSymbolTable =>
+    buildReviewSymbolTable(rows, { ...treeOverlay, baseExtractions });
   const symbolTable: ReviewSymbolTableRead =
     "rows" in indexedSymbols ? { table: tableOver(indexedSymbols.rows) } : { unavailable: indexedSymbols.unavailable };
   const treeFileExists = workingTreeFileProbe(scope.workTree);
-  const context: ReviewEdgeReadContext = { ...extractionContext, symbolTable, projectFileExists: treeFileExists };
+  const context: ReviewEdgeReadContext = {
+    ...extractionContext,
+    symbolTable,
+    fileEdgeRunMaps:
+      "rows" in indexedSymbols ? buildReviewFileEdgeRunMaps(indexedSymbols.rows, treeOverlay) : undefined,
+    projectFileExists: treeFileExists,
+  };
   const reads: ReviewFileEdgeRead[] = walked.map((read) =>
     isWalkedReviewFile(read) ? resolveReviewFileEdges(deps, scope.workTree, read, context) : read,
   );
@@ -642,6 +658,8 @@ export async function readReviewChangeEdges(
       ? {
           treeTargetsOf: (relPath) => treeTargets.get(relPath),
           tableWithBaseDefinitions: (baseExtractions) => tableOver(indexedSymbols.rows, baseExtractions),
+          fileEdgeRunMapsWithBaseDefinitions: (baseExtractions) =>
+            buildReviewFileEdgeRunMaps(indexedSymbols.rows, { ...treeOverlay, baseExtractions }),
         }
       : undefined;
   const base = await readDiffBaseEdges(scope, deps, context, rename);

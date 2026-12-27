@@ -47,6 +47,7 @@ import {
   hasImportEvidence,
   runtimeImportExtraction,
   typeOnlyImportExtraction,
+  type FileEdgeRunMaps,
   type ReviewFileEdgeRead,
 } from "../../../domains/trajectory/codegraph/symbols/index.js";
 
@@ -66,6 +67,8 @@ export type { ReviewFileEdge };
  */
 export interface ReviewEdgeReadContext extends InMemoryExtractionContext {
   symbolTable?: ReviewSymbolTableRead;
+  /** The run-global maps file edges read, over the same files as the table. Absent → no reviewed language reads one. */
+  fileEdgeRunMaps?: FileEdgeRunMaps;
   /**
    * The file set imports resolve against and every target must be in: the
    * reviewed tree's ({@link workingTreeFileProbe}) or the merge-base's. Absent →
@@ -273,13 +276,14 @@ export function resolveReviewFileEdges(
   const resolveFileEdges = resolver.resolveFileEdges.bind(resolver);
   const tableRead = context.symbolTable ?? { unavailable: "no indexed symbol table was hydrated for this review" };
   const symbolTable = "table" in tableRead ? tableRead.table : unavailableSymbolTable(tableRead.unavailable);
-  const { projectFileExists, callerImports } = context;
+  const { projectFileExists, callerImports, fileEdgeRunMaps } = context;
   const environment: ReviewFileEdgeEnvironment = {
     workTree,
     symbolTable,
     declaredDependencies: context.declaredDependencies?.get(language),
     projectFileExists,
     callerImports,
+    fileEdgeRunMaps,
   };
   try {
     // Runtime channel first, type-only second — the order the index merges them
@@ -336,6 +340,7 @@ interface ReviewFileEdgeEnvironment {
   declaredDependencies: ReadonlySet<string> | undefined;
   projectFileExists: ReviewEdgeReadContext["projectFileExists"];
   callerImports: ReviewEdgeReadContext["callerImports"];
+  fileEdgeRunMaps: ReviewEdgeReadContext["fileEdgeRunMaps"];
 }
 
 /**
@@ -343,17 +348,23 @@ interface ReviewFileEdgeEnvironment {
  * fields the index's `CallEdgeResolutionRunner#fileEdgeContext` gives it that a
  * review can supply: the file's own imports and top-level scope, its
  * association types, the tree's declared dependencies, the review's table and
- * the working tree's root. The run-global pass-1 maps are not available to a
- * review. File edges read one of them, a file's build constraint, to choose
- * between twins of one declaration and to pick the file that stands for a
- * package. Without it either choice may name another file than the index did,
- * but the same one on both sides of the diff.
+ * the working tree's root. Of the run-global pass-1 maps it carries the ones
+ * file edges read ({@link FileEdgeRunMaps}); the others answer calls, which a
+ * review does not resolve.
  */
 function reviewFileEdgeContext(
   extraction: FileExtraction,
-  { workTree, symbolTable, declaredDependencies, projectFileExists, callerImports }: ReviewFileEdgeEnvironment,
+  {
+    workTree,
+    symbolTable,
+    declaredDependencies,
+    projectFileExists,
+    callerImports,
+    fileEdgeRunMaps,
+  }: ReviewFileEdgeEnvironment,
 ): CallContext {
   return {
+    ...fileEdgeRunMaps,
     callerFile: extraction.relPath,
     callerScope: extraction.fileScope,
     imports: callerImports ?? extraction.imports,
@@ -363,6 +374,23 @@ function reviewFileEdgeContext(
     projectRoot: workTree,
     ...(projectFileExists !== undefined ? { projectFileExists } : {}),
   };
+}
+
+/**
+ * Makes the resolvers read the project's configuration as the tree holds it
+ * now (bd tea-rags-mcp-d9z2r). They keep what they read for the life of the
+ * process, and `prepareResolvePass` is where an index run renews it. Called
+ * once at the start of a review; no file or call count is announced, so
+ * nothing sized by a run is built.
+ */
+export function reloadProjectConfiguration(
+  { languageFactory }: Pick<ReviewEdgeExtractionDeps, "languageFactory">,
+  workTree: string,
+  languages: Iterable<string>,
+): void {
+  for (const language of languages) {
+    languageFactory.create(language).resolver?.prepareResolvePass?.({ expectedFileCount: 0, projectRoot: workTree });
+  }
 }
 
 /**
