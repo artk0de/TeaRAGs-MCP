@@ -28,8 +28,14 @@ plan. `/tea-rags-setup:install` does, in order: detect the environment, write
 `.contextignore.local`, profile the project's languages, choose the embedding model,
 start a local llama-server pool, install the Rust compiler driver when the
 project contains Rust, register the project, install the TeaRAGs plugin and MCP
-server for your harness (Claude Code, Codex, Cursor or Qwen Code), and index the project in the
-foreground. It shows the whole plan and asks once before running it.
+server for your harness (Claude Code, Codex, Cursor or Qwen Code), declare
+[sub-collections](../usage/advanced/collections.md) for the project's documentation and
+recipes, index the project in the foreground, and draft
+[`.tea-rags/terms.yml`](../config/project-config-dir.md#termsyml-project-terms) with its
+business and technical terms. It shows the whole plan and asks once before running it.
+
+The documentation and recipes collections use their own text models, which are downloaded
+on first use. Choose `Without collections` in the plan to keep everything in one index.
 
 **Step 1 — Add the TeaRAGs marketplace to Claude Code:**
 

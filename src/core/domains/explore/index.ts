@@ -35,9 +35,10 @@ export {
   recipeTagsByFrequency,
   recipeTriggerMatcher,
   scoreRecipes,
+  selectRecipesForReview,
   zoneRecipes,
 } from "./recipes/index.js";
-export type { RecipeCandidate, RecipeZone, ZonedRecipe } from "./recipes/index.js";
+export type { RecipeCandidate, RecipesForReview, RecipeZone, ReviewedFile, ZonedRecipe } from "./recipes/index.js";
 export type { SearchConfidence, SearchConfidenceInput } from "./confidence.js";
 export {
   computeFetchLimit,

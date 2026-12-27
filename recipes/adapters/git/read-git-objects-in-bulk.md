@@ -7,6 +7,9 @@ when:
     processes
   - the chunk history step crawls while the machine fills with short-lived git
     processes
+when_on_review:
+  - the diff adds or changes a read of file content at a commit, tree or blob id
+  - the diff adds, passes on or closes a reader made by createCatFileBatch
 what:
   Read through one createCatFileBatch reader and close it at the end, never one
   git process per object

@@ -1,3 +1,5 @@
+export { compileLayerOwnership, listLayerOwnedLanguages, listLayerOwnedPaths } from "./declared-boundaries.js";
+export { countBoundaryPermissionUses, type BoundaryPermissionUse } from "./boundary-permission-uses.js";
 export { CONVENTION_PRIVACY_LANGUAGES, detectConventionPrivacyLeaks } from "./convention-privacy.js";
 export { buildComponentGraph, COMPONENT_CONTAINMENT_REASON } from "./component-graph.js";
 export {
@@ -5,13 +7,28 @@ export {
   detectComponentStableDependencyViolations,
 } from "./component-stable-dependencies.js";
 export {
+  detectDeclaredBoundaryViolations,
+  hasImportEvidence,
+  UNASSIGNED_DIRECTORY_LIMIT,
+  type DeclaredBoundariesOptions,
+  type DeclaredBoundariesReport,
+  type DeclaredBoundariesScope,
+  type DeclaredBoundariesSummary,
+  type DeclaredBoundaryViolation,
+} from "./declared-boundaries.js";
+export {
   FACADE_AGGREGATION_REASON,
   isFacadeAggregationEdge,
   type FacadeAggregationEdgeFacts,
 } from "./facade-aggregation.js";
 export { computeFileInstabilities } from "./file-instability.js";
 export { REEXPORT_SHIM_REASON, resolveReexportShimTargets, type ReexportShimResolution } from "./reexport-shim.js";
-export { domainBoundaryFileEdges, inducedDomainGraph, type DomainBoundaryFileEdges } from "./induced-domain-graph.js";
+export {
+  domainBoundaryFileEdges,
+  inducedDomainGraph,
+  insideDomain,
+  type DomainBoundaryFileEdges,
+} from "./induced-domain-graph.js";
 export {
   createFacadeLeakEdgeJudge,
   detectLeakingAbstractions,

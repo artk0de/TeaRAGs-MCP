@@ -89,8 +89,15 @@ Collections — client installed and current:
 `tea-rags collections suggest "<project>" --json`; else
 `npx -y tea-rags@latest collections suggest "<project>" --json`. Output
 `{ suggestions: [{ name, description, type, include, exclude, files, … }] }`.
-`Collections:` line = one `<name> [<type>] <files> files` per suggestion, `, `
-joined; empty → `none proposed`.
+Default set = suggestions of type `docs` and `recipes`: they have their own text
+model and hold no code. `Collections:` line = one
+`<name> [<type>] <files> files` per default one, `, ` joined; none → `none`.
+Suggestions of other types → `; also possible: <name> [<type>], …` at the end of
+that line, never declared here (code moved out of `main` leaves default
+searches) — `/tea-rags:collections` adds them.
+
+`Terms:` line — `<project>/.tea-rags/terms.yml` present → `exists — kept`, else
+the draft variant.
 
 Print this block, slots filled, then ask:
 
@@ -100,33 +107,33 @@ Host:        <os>/<arch>, <ramGb> GB RAM, GPU backend <gpuBackend>, harness <har
 Client:      tea-rags <installed version | not installed> → <latest> (npm i -g tea-rags@latest | up to date)
 Project:     <files> files, <loc> LOC, ~<estimatedChunks> chunks; top languages <lang share%, …>
 Ignore:      .tea-rags/.contextignore.local +<added count> patterns
-Collections: <name> [<type>] <files> files, … | none proposed
+Collections: <name> [<type>] <files> files, … — text models, downloaded on first use | none
 Model:       <model> (<dimensions>d, window <window>) — <rule>
-Embeddings:  llama-server pool, instances by bench (≥ 2), loopback ports 20000–29999
+Embeddings:  managed llama-server pool per model, instances by bench (≥ 2), loopback ports 20000–29999
 Rust:        rustc driver install | not needed (no Rust)
 Register:    alias <alias> (<new | existing — env updated>), git analytics on
 Plugin+MCP:  <harness>: tea-rags plugin pinned v<latest> + MCP `tea-rags server`, no env
 Index:       EMBEDDING_MODEL=<model> tea-rags index-codebase --project <alias> [--force if model changed] --wait-enrichments --json (foreground)
+Terms:       draft .tea-rags/terms.yml: business and main technical terms | exists — kept
 Thresholds:  Ruby ≥ 5% or Swift ≥ 5% → CodeRankEmbed; Muninn languages ≥ 80% → Muninn-small; else jina
 ```
 
 ONE `AskUserQuestion` (no such tool → ask the user), options: `Install` /
-`Accept collections` (only when `Collections:` lists any) / `Change model` /
-`Cancel`. `none proposed` → no `Accept collections` option, nothing extra asked.
+`Without collections` (only when `Collections:` lists any) / `Change model` /
+`Cancel`.
 
-- `Install` → Step 5 without collections, no further question.
-- `Accept collections` → Step 5 with every listed collection (Step 5.8), no
-  further question.
+- `Install` → Step 5 with the listed collections, no further question.
+- `Without collections` → Step 5 without item 8, no further question.
 - `Change model` → one pick among `nomic-ai/CodeRankEmbed`,
   `jinaai/jina-embeddings-v2-base-code`, `brokkai/Muninn-small`; the pick IS the
-  confirmation → Step 5 with that model, without collections (add them later
-  with `/tea-rags:collections`).
+  confirmation → Step 5 with that model and the listed collections.
 - `Cancel` → stop; `.tea-rags/.contextignore.local` stays (harmless,
   user-editable).
 
 ## Step 5 — Apply, in order, stop on first failure
 
-Each command foreground, waited on (long ones: timeout ≥ 10 min).
+Each command foreground, waited on (long ones: timeout ≥ 10 min). Exception to
+stop-on-failure: item 10.
 
 1. Client missing or older than latest → `npm i -g tea-rags@latest`; then
    `tea-rags --version` = `<ver>`. Say once: "Client auto-update is ON (runs
@@ -134,15 +141,20 @@ Each command foreground, waited on (long ones: timeout ≥ 10 min).
 2. `tea-rags llama-server install`
 3. `tea-rags llama-server fetch-model <model>`
 4. `tea-rags llama-server start --model <model> --instances auto` → JSON
-   `{ model, endpoints, instances, bench }`. `<endpoints>` = `endpoints` joined
-   with `,`.
+   `{ model, endpoints, instances, bench }`. The project uses this pool by model
+   name; endpoints go to the report only.
 5. Rust in profile → `tea-rags rustc-driver install`, then
    `tea-rags rustc-driver status`.
 6. Register (registry = env source of truth):
    - new:
-     `tea-rags projects register --path "<project>" --name <alias> --env EMBEDDING_PROVIDER=llama-server --env "EMBEDDING_BASE_URL=<endpoints>" --env TRAJECTORY_GIT_ENABLED=true`
+     `tea-rags projects register --path "<project>" --name <alias> --env EMBEDDING_PROVIDER=llama-server --env LLAMA_SERVER_MANAGED=true --env TRAJECTORY_GIT_ENABLED=true`
    - existing alias:
-     `tea-rags projects set-env --name <alias> EMBEDDING_PROVIDER=llama-server "EMBEDDING_BASE_URL=<endpoints>" TRAJECTORY_GIT_ENABLED=true`
+     `tea-rags projects set-env --name <alias> EMBEDDING_PROVIDER=llama-server LLAMA_SERVER_MANAGED=true TRAJECTORY_GIT_ENABLED=true`,
+     then
+     `tea-rags projects unset-env --name <alias> EMBEDDING_BASE_URL EMBEDDING_FALLBACK_URL`
+
+   Never `EMBEDDING_BASE_URL`: every `start` picks new ports, and a fixed
+   endpoint keeps docs collections off their own text model.
 
    Never `EMBEDDING_MODEL` in register / set-env: CLI rejects it (index run
    alone records the model). Step 9 exports it.
@@ -175,11 +187,13 @@ Each command foreground, waited on (long ones: timeout ≥ 10 min).
    `.cursor/mcp.json`, `<project>/.zcode/config.json`) → report it as duplicate,
    never write one.
 
-8. `Accept collections` only — per listed suggestion, its fields verbatim, globs
-   quoted:
+8. Collections — not on `Without collections`. Per listed collection, its fields
+   verbatim, globs quoted:
    `tea-rags collections add <alias> <name> --type <type> --description "<description>" --include "<glob>"… [--exclude "<glob>"…]`.
-   Never write `.tea-rags/collections.yml` by hand. Step 9's run builds main and
-   every declared collection — no per-collection index run.
+   Never `--env`: model, provider and codegraph follow the type. Already
+   declared → suggest does not list it, leave it. Never write
+   `.tea-rags/collections.yml` by hand. Step 9's run builds main and every
+   declared collection — no per-collection index run.
 
 9. Index, model exported for this run — registry records it, later runs,
    `tea-rags server`, `tea-rags call` and auto-update replay it unexported.
@@ -197,6 +211,15 @@ Each command foreground, waited on (long ones: timeout ≥ 10 min).
    end, search stays up. Step 4 put it on the `Index:` line; the one
    confirmation covers it.
 
+10. Terms — only after item 9: type names come from the index. Failure here
+    never fails the install: keep the reason for the report, go to Step 6.
+    - `<project>/.tea-rags/terms.yml` exists → keep it unchanged; from
+      `<project>`: `tea-rags terms validate --json`. Invalid → report field +
+      reason, edit nothing.
+    - Absent → read [../calibrate-terms/SKILL.md](../calibrate-terms/SKILL.md),
+      follow it as `<alias> --no-questions`: business terms and main technical
+      terms, no question asked. Its disputed words → `Terms:` report line.
+
 ## Step 6 — Verify
 
 MCP server live in this session (after harness reload) →
@@ -212,6 +235,8 @@ TeaRAGs installed — <alias>
 Model:     <model> on <instances> llama-server instances (<endpoints>)
 Index:     <chunks> chunks, status <status>, enrichment <measured: ok | failed: … | degraded: …>
 Search:    <top hit relativePath> — <ok | no hits>
+Collections: <name> <chunks> chunks, … | none
+Terms:     <n> business, <n> technical — draft, review .tea-rags/terms.yml; disputed: <words>, settle with calibrate-terms | kept | skipped: <reason>
 Next:      restart / reload <harness> so the plugin hooks and MCP server load
 Auto-update: on (`tea-rags update --auto off` to disable)
 ```
@@ -234,3 +259,5 @@ Auto-update: on (`tea-rags update --auto off` to disable)
 - Re-derive the model or edit the `rule` string.
 - Pass `env` in an MCP config or write a project-level MCP duplicate.
 - Run indexing detached (`&`, `nohup`, `Start-Process`, background job).
+- Overwrite an existing `.tea-rags/terms.yml`; commit it or `collections.yml`.
+- Pass `--env` to `collections add`, or write `env` into `collections.yml`.

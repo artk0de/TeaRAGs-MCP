@@ -25,3 +25,21 @@ export async function flushed(stream: NodeJS.WriteStream): Promise<void> {
     });
   });
 }
+
+/**
+ * Keep stdout for the answer of a command that runs a project's own code: what
+ * that code writes to `process.stdout` goes to stderr until `restore`, and only
+ * `write` reaches stdout.
+ */
+export function reserveStdout(): { write: (text: string) => void; restore: () => void } {
+  const original = Reflect.get(process.stdout, "write");
+  process.stdout.write = process.stderr.write.bind(process.stderr);
+  return {
+    write: (text) => {
+      original.call(process.stdout, text);
+    },
+    restore: () => {
+      process.stdout.write = original;
+    },
+  };
+}

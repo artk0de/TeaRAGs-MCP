@@ -21,22 +21,30 @@ const FindRecipeInputSchema = z.object({
   intent: z
     .string()
     .optional()
-    .describe("What you will change in relativePath, not the whole task, in task words. Required unless tag."),
+    .describe(
+      "What you will change in relativePath, not the whole task, in task words. Required unless tag; unused in review.",
+    ),
   tag: z.string().optional().describe("List recipes with this tag, no embedding; with intent = search within it."),
   relativePath: z
-    .string()
+    .union([z.string(), z.array(z.string()).min(1)])
     .optional()
-    .describe("File or directory you will change; pass it whenever known: lists the rules covering it."),
+    .describe(
+      "File or directory you will change; pass whenever known: lists its rules. review: required, changed file or a list.",
+    ),
   mode: z
-    .enum(["create", "edit"])
+    .enum(["create", "edit", "review"])
     .optional()
-    .describe("New file or existing one; default: whether relativePath exists. Rules for the other kind are withheld."),
+    .describe(
+      "New file or existing; default: whether relativePath exists. Rules for the other kind are withheld. review = check a diff.",
+    ),
   limit: z
     .number()
     .int()
     .min(1)
     .optional()
-    .describe("Default 3. Omit with relativePath: an explicit limit leaves the component's own rules out."),
+    .describe(
+      "Default 3; review: all. Omit with relativePath: an explicit limit leaves the component's own rules out.",
+    ),
 });
 
 export function registerFindRecipeTool(
@@ -54,7 +62,8 @@ export function registerFindRecipeTool(
         "even when the task does not mention its subject; a shared topic alone is not. Keep EVERY such rule, or none; " +
         "a line that hangs on a fact neither task nor code gives → ask the user before the edit. Read the kept rules in ONE " +
         "find_symbol(symbols: [<paths>]). match: confident = the first most likely governs, its body is included; " +
-        "possible = choose; none = no rule (reason). None kept → code as usual, no second call by tag or other words.",
+        "possible = choose; none = no rule (reason). None kept → code as usual, no second call by tag or other words. " +
+        "mode review: rules to check in the diff of the given files; whenOnReview decides, withoutReviewCondition = covering rules not listed.",
       inputSchema: FindRecipeInputSchema,
       annotations: { readOnlyHint: true, idempotentHint: true },
     },

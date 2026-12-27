@@ -67,6 +67,7 @@ import {
 import type { ArchitectureChangeBlock, ReviewSectionNotJudgedEntry } from "../../../public/dto/review.js";
 import {
   ArchitectureFactsCatalog,
+  declaredBoundaryGraphOf,
   deriveArchitectureComponentFacts,
   measureLayeringFoundationAndTerminalComponents,
   measureLayeringFoundationFiles,
@@ -113,10 +114,12 @@ import {
   isWalkedReviewFile,
   resolveReviewFileEdges,
   workingTreeExtractionContext,
+  workingTreeFileProbe,
   type ReviewEdgeExtractionDeps,
   type ReviewEdgeReadContext,
   type ReviewSymbolTableRead,
 } from "../review-edge-overlay.js";
+import { readEdgesAtMergeBase, type MergeBaseSources } from "../review-edges-at-base.js";
 import { buildReviewSymbolTable, type IndexedSymbolRows, type IndexedSymbolRowsRead } from "../review-symbol-table.js";
 import {
   ArchitectureViolationTierLookup,
@@ -124,6 +127,7 @@ import {
   separateTouchedActiveViolations,
   stampDiffFindingImpactTiers,
 } from "./architecture-violation-impact-tiers.js";
+import { boundaryEdgesBeforeChange, boundaryEdgesRewrittenAs } from "./boundary-edge-before-change.js";
 import type {
   ReviewChangeEdges,
   ReviewSectionBuildContext,
@@ -393,9 +397,10 @@ export async function readDiffBaseEdges(
   if (!atHead && !(await isAncestor(toplevel, scope.mergeBase, "HEAD"))) return undefined;
   const prefix = gitPathPrefix(toplevel, scope.workTree);
   const targetsBySource = new Map<string, Set<string>>();
-  const edgesBySource = new Map<string, ReviewFileEdgeRead["edges"]>();
+  const readsBySource = new Map<string, DiffBaseFileRead>();
   const reexportSurfaceBySource = new Map<string, ReadonlySet<string>>();
   const envVariableReads = new Map<string, readonly EnvVariableReadFact[]>();
+  const walkedByBasePath = new Map<string, FileExtraction>();
   const baseTexts = new Map<string, { basePath: string; text: string }>();
   const blobs = createCatFileBatch(toplevel);
   const readBaseBlob = async (basePath: string): Promise<string> =>
@@ -406,16 +411,26 @@ export async function readDiffBaseEdges(
       const text = await readBaseBlob(basePath);
       const walked = extractReviewFile(extraction, basePath, text, context);
       if (!isWalkedReviewFile(walked)) continue;
+      walkedByBasePath.set(basePath, walked);
       reexportSurfaceBySource.set(relPath, reexportSurfaceOf(walked));
       envVariableReads.set(relPath, walked.envVariableReads ?? []);
       const read = resolveReviewFileEdges(extraction, scope.workTree, walked, context);
       if (read.skip !== undefined) continue;
       targetsBySource.set(relPath, new Set(read.edges.map((edge) => edge.targetRelPath)));
-      edgesBySource.set(relPath, read.edges);
+      readsBySource.set(relPath, read);
       baseTexts.set(relPath, { basePath, text });
     }
     if (rename !== undefined) {
-      await holdRenamedTargets({ scope, extraction, context, rename, targetsBySource, baseTexts, readBaseBlob });
+      await holdRenamedTargets({
+        scope,
+        extraction,
+        context,
+        rename,
+        targetsBySource,
+        readsBySource,
+        baseTexts,
+        readBaseBlob,
+      });
     }
   } finally {
     await blobs.close();
@@ -425,7 +440,8 @@ export async function readDiffBaseEdges(
       targetsAtBase: (relPath) => targetsBySource.get(relPath),
       reexportSurfaceAtBase: (relPath) => reexportSurfaceBySource.get(relPath),
     },
-    overlay: mergeBaseEdgeOverlay({ targetsBySource, edgesBySource, baseTexts, renamedFrom: scope.renamedFrom }),
+    overlay: mergeBaseEdgeOverlay({ targetsBySource, readsBySource, baseTexts, renamedFrom: scope.renamedFrom }),
+    sources: { toplevel, prefix, walkedByBasePath },
     envVariableReads,
   };
 }
@@ -437,7 +453,12 @@ interface DiffBaseEdgeRead {
   envVariableReads: ReadonlyMap<string, readonly EnvVariableReadFact[]>;
   /** The scope files' merge-base edges, keyed in the index's (base) path space. */
   overlay: ReviewEdgeOverlay;
+  /** What {@link ReviewChangeEdges.readEdgesAtBase} resolves anew, against the base's own files. */
+  sources: MergeBaseSources;
 }
+
+/** What one scope file's base read contributes to the base overlay. */
+type DiffBaseFileRead = Pick<ReviewFileEdgeRead, "edges" | "typeOnlyTargets">;
 
 /**
  * The merge-base's file edges of the scope files the base read walked, as an
@@ -449,26 +470,29 @@ interface DiffBaseEdgeRead {
  */
 function mergeBaseEdgeOverlay(baseRead: {
   targetsBySource: ReadonlyMap<string, ReadonlySet<string>>;
-  edgesBySource: ReadonlyMap<string, ReviewFileEdgeRead["edges"]>;
+  readsBySource: ReadonlyMap<string, DiffBaseFileRead>;
   baseTexts: ReadonlyMap<string, { basePath: string }>;
   renamedFrom: ReadonlyMap<string, string> | undefined;
 }): ReviewEdgeOverlay {
-  const { targetsBySource, edgesBySource, baseTexts, renamedFrom } = baseRead;
+  const { targetsBySource, readsBySource, baseTexts, renamedFrom } = baseRead;
+  const atMergeBase = (target: string): string => renamedFrom?.get(target) ?? target;
   const reads: ReviewFileEdgeRead[] = [];
   for (const [relPath, targets] of targetsBySource) {
     const sourceRelPath = baseTexts.get(relPath)?.basePath ?? relPath;
-    const read = edgesBySource.get(relPath) ?? [];
-    const readTargets = new Set(read.map((edge) => edge.targetRelPath));
+    const read = readsBySource.get(relPath);
+    const readEdges = read?.edges ?? [];
+    const readTargets = new Set(readEdges.map((edge) => edge.targetRelPath));
     // The base read's own edges, plus the renamed targets `holdRenamedTargets` held.
     const edges = [
-      ...read,
+      ...readEdges,
       ...[...targets].filter((target) => !readTargets.has(target)).map((targetRelPath) => ({ targetRelPath })),
     ].map((edge) => ({
       ...edge,
       sourceRelPath,
-      targetRelPath: renamedFrom?.get(edge.targetRelPath) ?? edge.targetRelPath,
+      targetRelPath: atMergeBase(edge.targetRelPath),
     }));
-    reads.push({ relPath: sourceRelPath, edges });
+    const typeOnlyTargets = read?.typeOnlyTargets?.map(atMergeBase);
+    reads.push({ relPath: sourceRelPath, edges, ...(typeOnlyTargets !== undefined ? { typeOnlyTargets } : {}) });
   }
   return new ReviewEdgeOverlay(reads);
 }
@@ -509,7 +533,8 @@ export interface DiffBaseRenameReading {
  * target it now reaches is held before the change. A target the base text never
  * named stays added — the second read only adds the base world's definitions of
  * touched files, never a looser match. Untouched targets are skipped: their
- * definitions are the same on both sides.
+ * definitions are the same on both sides. A target the first read holds only
+ * type-only is read again too: the base text may also reach it at runtime.
  */
 async function holdRenamedTargets(baseRead: {
   scope: Pick<DiffScopeRead, "workTree" | "touchedFiles" | "renamedFrom">;
@@ -517,14 +542,16 @@ async function holdRenamedTargets(baseRead: {
   context: ReviewEdgeReadContext;
   rename: DiffBaseRenameReading;
   targetsBySource: Map<string, Set<string>>;
+  readsBySource: Map<string, DiffBaseFileRead>;
   baseTexts: ReadonlyMap<string, { basePath: string; text: string }>;
   readBaseBlob: (basePath: string) => Promise<string>;
 }): Promise<void> {
-  const { scope, extraction, context, rename, targetsBySource } = baseRead;
+  const { scope, extraction, context, rename, targetsBySource, readsBySource } = baseRead;
   const unheldBySource = new Map<string, string[]>();
   for (const [relPath, atBase] of targetsBySource) {
+    const typeOnlyAtBase = new Set(readsBySource.get(relPath)?.typeOnlyTargets);
     const unheld = [...(rename.treeTargetsOf(relPath) ?? [])].filter(
-      (target) => !atBase.has(target) && scope.touchedFiles.has(target),
+      (target) => (!atBase.has(target) || typeOnlyAtBase.has(target)) && scope.touchedFiles.has(target),
     );
     if (unheld.length > 0) unheldBySource.set(relPath, unheld);
   }
@@ -551,7 +578,17 @@ async function holdRenamedTargets(baseRead: {
       baseWorld,
     );
     const reached = new Set(reread.edges.map((edge) => edge.targetRelPath));
-    for (const target of unheld) if (reached.has(target)) targetsBySource.get(relPath)?.add(target);
+    const held = unheld.filter((target) => reached.has(target));
+    for (const target of held) targetsBySource.get(relPath)?.add(target);
+    const read = readsBySource.get(relPath);
+    if (read === undefined) continue;
+    const rereadTypeOnly = new Set(reread.typeOnlyTargets);
+    const typeOnly = new Set([...(read.typeOnlyTargets ?? []), ...held.filter((target) => rereadTypeOnly.has(target))]);
+    for (const target of reached) if (!rereadTypeOnly.has(target)) typeOnly.delete(target);
+    readsBySource.set(relPath, {
+      edges: read.edges,
+      ...(typeOnly.size > 0 ? { typeOnlyTargets: [...typeOnly] } : {}),
+    });
   }
 }
 
@@ -571,7 +608,10 @@ async function holdRenamedTargets(baseRead: {
  * targets' BASE definitions — only when rows were read.
  */
 export async function readReviewChangeEdges(
-  scope: Pick<DiffScopeRead, "workTree" | "mergeBase" | "files" | "touchedFiles" | "renamedFrom">,
+  scope: Pick<
+    DiffScopeRead,
+    "workTree" | "mergeBase" | "files" | "touchedFiles" | "renamedFrom" | "wholeChangeRenamedFrom"
+  >,
   deps: ReviewEdgeExtractionDeps,
   indexedSymbols: IndexedSymbolRowsRead = { unavailable: "no indexed symbol table was read for this review" },
 ): Promise<ReviewChangeEdges> {
@@ -587,7 +627,8 @@ export async function readReviewChangeEdges(
     });
   const symbolTable: ReviewSymbolTableRead =
     "rows" in indexedSymbols ? { table: tableOver(indexedSymbols.rows) } : { unavailable: indexedSymbols.unavailable };
-  const context: ReviewEdgeReadContext = { ...extractionContext, symbolTable };
+  const treeFileExists = workingTreeFileProbe(scope.workTree);
+  const context: ReviewEdgeReadContext = { ...extractionContext, symbolTable, projectFileExists: treeFileExists };
   const reads: ReviewFileEdgeRead[] = walked.map((read) =>
     isWalkedReviewFile(read) ? resolveReviewFileEdges(deps, scope.workTree, read, context) : read,
   );
@@ -609,6 +650,12 @@ export async function readReviewChangeEdges(
     overlay: new ReviewEdgeOverlay(reads, { deleted }),
     baseEdges: base?.reader,
     ...(base !== undefined ? { baseOverlay: base.overlay } : {}),
+    ...(base !== undefined
+      ? {
+          readEdgesAtBase: async () =>
+            readEdgesAtMergeBase(scope, deps, base.sources, { context, fileExists: treeFileExists }, indexedSymbols),
+        }
+      : {}),
     envVariableReads: {
       tree: new Map(treeExtractions.map((read) => [read.relPath, read.envVariableReads ?? []])),
       ...(base !== undefined ? { base: base.envVariableReads } : {}),
@@ -792,10 +839,18 @@ export const architectureSectionProvider: ReviewSectionProvider = {
       querySignificance,
     );
 
-    const { overlay, baseEdges, baseOverlay } = await (context.readReviewChangeEdges?.() ??
-      readReviewChangeEdges(scope, reviewEdgeExtraction));
+    const changeEdges = await (context.readReviewChangeEdges?.() ?? readReviewChangeEdges(scope, reviewEdgeExtraction));
+    const { overlay, baseEdges, baseOverlay } = changeEdges;
+    const declaredBoundaries = await context.readDeclaredBoundaries?.();
+    const boundaryGraph =
+      declaredBoundaries?.read.state === "declared"
+        ? declaredBoundaryGraphOf(production, declaredBoundaries.read.policy)
+        : production;
+    const changeAtBase =
+      declaredBoundaries?.read.state === "declared" ? await changeEdges.readEdgesAtBase?.() : undefined;
     // The index stands for the merge-base only when it was built there.
     const indexAtMergeBase = context.indexLag === undefined || context.indexLag.indexedCommit === scope.mergeBase;
+    const renamedFrom = scope.wholeChangeRenamedFrom ?? scope.renamedFrom;
     const run = new DiffDetectorRun({
       graph,
       ...(baseEdges !== undefined ? { baseEdges } : {}),
@@ -809,6 +864,20 @@ export const architectureSectionProvider: ReviewSectionProvider = {
         foundationComponents,
         typeHeritageFiles: production.graph.files,
       }),
+      ...(declaredBoundaries === undefined
+        ? {}
+        : {
+            boundaries: {
+              ...declaredBoundaries,
+              edgesBeforeChange: boundaryEdgesBeforeChange({
+                ...changeAtBase,
+                indexedEdges: boundaryGraph.graph.edges,
+                renamedFrom,
+              }),
+              edgesRewrittenAs: boundaryEdgesRewrittenAs({ ...changeAtBase, renamedFrom, overlay }),
+              isNonProduction: (relPath: string) => boundaryGraph.nonProduction.ignores(relPath),
+            },
+          }),
     });
     const runScope = {
       changedFiles: scope.files,
@@ -900,8 +969,8 @@ export const architectureSectionProvider: ReviewSectionProvider = {
  *
  * Allocation, stated once:
  * 1. FLOOR — every family with ≥1 finding is guaranteed one slot; a family is
- *    never fully starved, whatever the others' volume (families ≤ 8, cap 100,
- *    so the floor always fits; were it ever exceeded, earlier family order
+ *    never fully starved, whatever the others' volume (the families are far
+ *    fewer than the cap, so the floor always fits; were it ever exceeded, earlier family order
  *    keeps its slots first).
  * 2. PROPORTIONAL FILL — the remaining budget is split over each family's
  *    UNMET findings (count − floor) by largest remainder. Sharing the deficit,

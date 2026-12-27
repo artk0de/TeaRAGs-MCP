@@ -7,6 +7,12 @@ when:
     breaking working ones
   - a call goes to a method of the same file instead of the imported function of
     that name
+when_on_review:
+  - the diff adds, removes or reorders an element of a
+    SymbolResolutionStrategy[] chain
+  - the diff changes the condition under which a resolution strategy answers or
+    passes the call on
+  - the diff changes the name of a resolution strategy
 what:
   Add a resolution strategy that answers only where the chain was silent or
   wrong, choose its position on purpose, and judge it by the edges lost, never

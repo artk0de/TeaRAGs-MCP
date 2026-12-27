@@ -128,6 +128,11 @@ export interface FileDependencyEdge extends FileEdgeExportNames {
    */
   origin?: "model";
   /**
+   * Set when only type-position references (`import type`) link the two files.
+   * Absent = a runtime reference exists.
+   */
+  typeOnly?: true;
+  /**
    * The edge row's recorded reference (`cg_symbols_edges_file.import_text`):
    * the FIRST reference the walk saw — a module specifier, or for Ruby the
    * constant as written (`zeitwerk:BaseAdapter::RateLimitError`). One per

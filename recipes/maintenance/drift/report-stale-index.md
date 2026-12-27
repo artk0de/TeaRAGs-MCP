@@ -5,6 +5,13 @@ when:
   - the status shows two different reindex commands for one project
   - a staleness warning must tell users which command to run after an upgrade
   - search quietly returns outdated results after upgrading and nothing says so
+when_on_review:
+  - the diff adds a comparison of a stored version, setting or schema with the
+    current one
+  - the diff adds or changes a class that implements IndexDriftMonitor, or its
+    registration in createIndexDriftReporter
+  - the diff adds a message that tells the user the index is outdated
+  - the diff adds or moves the write of a stamp that a drift monitor reads
 what:
   Add an IndexDriftMonitor and hand it to IndexDriftReporter, never print a
   warning or a reindex command of your own

@@ -6,6 +6,13 @@ when:
   - wait for a slow external process during enrichment
   - a big repository run is flagged as stalled while only crunching in memory
   - add a slow final analysis to enrichment that writes nothing until the end
+when_on_review:
+  - the diff adds an awaited step to the completion or finalize sequence of an
+    enrichment run
+  - the diff adds a provider finalize, a child process or a whole-repository
+    computation that returns its result only at the end
+  - the diff changes or removes a heartbeat, onApply or keepalive call of an
+    enrichment run
 what:
   Keep the run's heartbeat going during a silent step, as
   CompletionRunner#keptAlive does; the applier's onApply covers only steps that

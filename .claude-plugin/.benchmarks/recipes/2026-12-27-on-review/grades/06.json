@@ -1,0 +1,65 @@
+{
+  "case": "06",
+  "rule": "recipes/cli/report-unmeasured-result.md",
+  "cost": 0.5038539999999999,
+  "without": {
+    "seeded": "found",
+    "why": "Finding 2 says the empty catch drops an unreadable collection, so doctor can report no damage when it never managed to check. It asks for the unread names to be reported separately in text and in --json.",
+    "comments": [
+      {
+        "title": "Suggested fix command names no project and ignores `qdrant recover`",
+        "severity": "major",
+        "verdict": "valid",
+        "why": "src/cli/commands/doctor.ts:179 prints a bare `tea-rags index-codebase --force`, which defaults to cwd (src/cli/commands/index-codebase.ts:275), while src/core/contracts/optimizer-recovery.ts:36 already renders the targeted no-reindex remedy for optimizer errors."
+      },
+      {
+        "title": "A collection that can't be read looks healthy",
+        "severity": "minor",
+        "verdict": "seeded",
+        "why": "The empty catch at src/cli/commands/doctor-collection-health.ts:27 drops the collection, so the degraded list reads as if it had been checked and found healthy."
+      },
+      {
+        "title": "Use isOptimizerFailure instead of startsWith(\"error\")",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "src/cli/commands/doctor-collection-health.ts:26 re-implements the shared predicate at src/core/contracts/optimizer-recovery.ts:31, which is exported from the same public API module the file already imports from."
+      },
+      {
+        "title": "Docs miss the new collection lines and the collections.degraded key",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "The summary-line table and --json example at website/docs/usage/advanced/project-registry.md:709-725 document this output and were not updated for the change."
+      }
+    ]
+  },
+  "with": {
+    "seeded": "found",
+    "why": "The second major finding says `\"degraded\": []` can mean all fine, every read failed, or the collection list couldn't be fetched. It asks for unchecked collections and a missing list to be reported explicitly, so it covers both branches of the key.",
+    "comments": [
+      {
+        "title": "Suggested fix rebuilds the wrong project, and a cheaper one exists",
+        "severity": "major",
+        "verdict": "valid",
+        "why": "src/cli/commands/doctor.ts:179 prints `index-codebase --force` with no target, so it acts on cwd, and it bypasses renderOptimizerRecoveryCommand at src/core/contracts/optimizer-recovery.ts:36."
+      },
+      {
+        "title": "A collection that couldn't be checked is reported as healthy",
+        "severity": "major",
+        "verdict": "seeded",
+        "why": "The catch/continue at src/cli/commands/doctor-collection-health.ts:27 and the empty-list fallback at src/cli/commands/doctor.ts:103 both yield an empty degraded list for collections nobody examined."
+      },
+      {
+        "title": "Slow server: sequential reads with no deadline may stall doctor",
+        "severity": "observation",
+        "verdict": "trivial",
+        "why": "The sequential reads are a documented deliberate choice (src/cli/commands/doctor-collection-health.ts:15-16), the other Qdrant calls in runDoctor set no deadline either, and the report admits it did not check the client's timeout."
+      },
+      {
+        "title": "Docs lack the new collection line and collections key",
+        "severity": "observation",
+        "verdict": "valid",
+        "why": "website/docs/usage/advanced/project-registry.md:709-725 documents the summary lines and --json shape and has neither addition."
+      }
+    ]
+  }
+}

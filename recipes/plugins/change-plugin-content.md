@@ -5,6 +5,10 @@ when:
   - ship new guidance to the agents that use the plugin
   - add, rename or remove a skill, a rule or a hook of a plugin
   - users with auto-update never receive the corrected rule file
+when_on_review:
+  - the diff adds, changes or removes a file under plugins/
+  - the diff changes a file under harness/, .agents/ or .cursor-plugin/
+  - the diff changes .claude-plugin/<name>/ or src/mcp/resources/generated/
 what:
   Edit under plugins/<name>/ and raise the version in its
   .claude-plugin/plugin.json in the same commit, never edit a generated package
@@ -20,7 +24,7 @@ paths:
 
 # Changing a plugin
 
-1. Edit `plugins/tea-rags/`, `plugins/dinopowers/` or `plugins/tea-rags-setup/`.
+1. Edit the package under `plugins/<name>/`.
 2. Raise `version` in `plugins/<name>/.claude-plugin/plugin.json`: minor for a
    new skill or rule file, patch for a text change. One bump for each plugin
    touched.

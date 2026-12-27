@@ -108,8 +108,37 @@ export function buildReviewSymbolTable(
   return table;
 }
 
+/** The merge-base a review's table is rebuilt for. */
+export interface ReviewSymbolTableBaseOverlay {
+  /** Every path the change touches, both sides of its moves included. */
+  changedPaths: Iterable<string>;
+  /** The base's file set, plus the files the change created when an import that found nothing asks. */
+  projectFileExists: (relPath: string) => boolean;
+  /** The changed files of that set: the base's texts at their base paths, a created file's tree text. */
+  extractions: readonly FileExtraction[];
+}
+
+/**
+ * The index's rows with every changed path answered by the merge-base instead,
+ * so the result does not depend on which side of the change was indexed.
+ */
+export function buildBaseSymbolTable(
+  rows: IndexedSymbolRows,
+  { changedPaths, projectFileExists, extractions }: ReviewSymbolTableBaseOverlay,
+): GlobalSymbolTable {
+  const table = new InMemoryGlobalSymbolTable();
+  table.hydrate([...rows.definitions]);
+  table.hydrateFiles(rows.files);
+  for (const relPath of changedPaths) {
+    table.removeFile(relPath);
+    if (projectFileExists(relPath) && isCodegraphPath(relPath)) table.hydrateFiles([relPath]);
+  }
+  for (const extraction of extractions) table.upsertFile(extraction.relPath, symbolDefinitionsOf(extraction));
+  return table;
+}
+
 /** Whether a codegraph language walks this path — the index's file table holds no other. */
-function isCodegraphPath(relPath: string): boolean {
+export function isCodegraphPath(relPath: string): boolean {
   const dot = relPath.lastIndexOf(".");
   return dot !== -1 && CODEGRAPH_LANGUAGE_BY_EXTENSION[relPath.slice(dot)] !== undefined;
 }

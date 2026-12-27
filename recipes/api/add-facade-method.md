@@ -6,6 +6,12 @@ when:
     it is fixed
   - a new facade is created in the core API
   - a facade of the core API is split or restructured inside
+when_on_review:
+  - the diff adds a method to ExploreFacade, IngestFacade or another class in
+    api/internal/facades
+  - the diff adds statements to the body of an existing facade method
+  - the diff adds a facade class or moves code between a facade and its private
+    methods
 what:
   Let the ExploreFacade or IngestFacade method validate and delegate; put the
   pipeline into an Ops class and the search or aggregation into a strategy or

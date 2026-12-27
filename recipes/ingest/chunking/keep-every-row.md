@@ -5,6 +5,15 @@ when:
   - change which lines of a class or file end up in which chunk
   - comments and constants between two functions cannot be found by any search
   - give constants, fields or another kind of code chunks of their own
+when_on_review:
+  - the diff adds or changes a condition that drops, filters or merges chunks,
+    such as a minimum content length
+  - the diff changes how bodyChunks, excludedRows, lineRanges or the container
+    remainder is computed
+  - the diff adds, removes or re-ranges a chunk that is emitted for a kind of
+    syntax node
+  - the diff changes the node types in childChunkTypes, alwaysExtractChildren or
+    keepShortChildChunkTypes
 what:
   Give every non-blank row exactly one owning chunk and hand rows no child takes
   to the remainder planner; a fragment under the size floor merges, it is not

@@ -1,0 +1,14 @@
+{
+  "case": "04",
+  "arm": "with",
+  "exit": 0,
+  "seconds": 75,
+  "turns": 18,
+  "cost": 0.5204733,
+  "calls": 16,
+  "recipes_read": [
+    "recipes/ingest/pipeline/skip-a-file.md",
+    "recipes/language/bump-language-version.md",
+    "recipes/testing/place-test-files-on-disk.md"
+  ]
+}

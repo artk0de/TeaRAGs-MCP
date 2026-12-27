@@ -5,6 +5,12 @@ when:
   - code is renamed or starts to be ignored and its old data remains
   - store per-symbol or per-file facts in a new graph database table
   - a file from which every call was removed still lists its old calls
+when_on_review:
+  - the diff adds a cg_* table
+  - the diff adds a path or symbol id column to an existing cg_* table
+  - the diff adds a new source of rows to an existing cg_* table
+  - the diff changes what happens to graph rows of a deleted or excluded file
+  - the diff changes which walked files are passed to a write of a cg_* table
 what:
   Give a new cg_* table a delete path for each way its source can vanish -
   symbol removed, file removed, file newly excluded - and pass an empty list for

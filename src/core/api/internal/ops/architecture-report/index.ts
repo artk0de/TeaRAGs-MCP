@@ -13,6 +13,11 @@ export {
 } from "./architecture-report-presentation.js";
 export { compareCodePoints, round3 } from "./architecture-report-value-format.js";
 export { changeReasonsView } from "./change-reasons-view.js";
+export {
+  declaredBoundaryViolations,
+  summariseDeclaredBoundaries,
+  withUnjudgedBoundariesReason,
+} from "./declared-boundaries-findings.js";
 export { normsDto, normsViolations } from "./dependency-norms-findings.js";
 export { hubLikeDependencyViolations, summariseHubLikeDependency } from "./hub-like-dependency-findings.js";
 export {

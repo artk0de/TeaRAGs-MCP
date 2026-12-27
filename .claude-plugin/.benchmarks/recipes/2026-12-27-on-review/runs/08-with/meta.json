@@ -1,0 +1,16 @@
+{
+  "case": "08",
+  "arm": "with",
+  "exit": 0,
+  "seconds": 119,
+  "turns": 20,
+  "cost": 0.6024944,
+  "calls": 18,
+  "recipes_read": [
+    "recipes/adapters/git/run-git-command.md",
+    "recipes/processes/share-one-expensive-load.md",
+    "recipes/testing/place-test-files-on-disk.md",
+    "recipes/testing/test-speed-without-a-stopwatch.md",
+    "recipes/testing/test-with-real-git-repository.md"
+  ]
+}

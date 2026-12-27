@@ -31,6 +31,7 @@ import type {
   GetArchitectureReportResponse,
   SilentCouplingReportSummary,
 } from "../../../contracts/types/architecture-report.js";
+import type { BoundaryBreachKind, BoundaryEdgeVerdict } from "../../../contracts/types/boundary-policy.js";
 import type { SuggestedToolCall } from "../../../contracts/types/suggested-tool-call.js";
 import type { WorkingTreeMarker } from "../../../contracts/types/working-tree.js";
 import type { ArchitectureChangeSubject } from "./review.js";
@@ -54,6 +55,7 @@ export const ARCHITECTURE_REPORT_DETECTORS = [
   "hubLikeDependency",
   "layering",
   "norms",
+  "declaredBoundaries",
 ] as const satisfies readonly ArchitectureReportDetector[];
 const _everyDetectorListed: readonly (typeof ARCHITECTURE_REPORT_DETECTORS)[number][] =
   [] as ArchitectureReportDetector[];
@@ -379,6 +381,23 @@ export interface ArchitecturePlannedEdgeExpectedPath {
   transit?: { roles: [string, string, string]; supportIn: number; supportOut: number };
 }
 
+/**
+ * The planned edge under the project's `.tea-rags/boundaries.yml`, judged from
+ * the two paths alone. A planned edge does not say whether it is type-only, so
+ * `allowedTypeOnly` = legal as a type-only import, forbidden at runtime.
+ */
+export interface ArchitecturePlannedEdgeBoundary {
+  verdict: BoundaryEdgeVerdict["kind"];
+  /** `forbidden` only. */
+  breach?: BoundaryBreachKind;
+  sourceLayer?: string;
+  targetLayer?: string;
+  /** The yml whose rule gave the verdict. Absent with `allowed` and `unassigned`: no single rule did. */
+  ruleSource?: string;
+  /** `excepted`: the exception's own reason. `unassigned`: the files no layer owns. */
+  reason?: string;
+}
+
 export interface ArchitecturePlannedEdgeVerdict {
   source: string;
   target: string;
@@ -401,6 +420,12 @@ export interface ArchitecturePlannedEdgeVerdict {
   weakSide?: "source" | "target" | "both";
   /** Exclusion classes a planned edge's evidence cannot evaluate — present with a verdict. */
   exclusionsUnchecked?: ("constantReference" | "uncalled" | "frameworkRouted")[];
+  /**
+   * Present when the project declares boundaries — also beside `UNJUDGED`.
+   * Missing although they are declared when the collection's root is unknown (the
+   * yml cannot be read then) or codegraph is switched off server-wide.
+   */
+  boundary?: ArchitecturePlannedEdgeBoundary;
 }
 
 /** `get_architecture_report` in planned-edges mode — the verdicts and nothing else. */
@@ -410,4 +435,6 @@ export interface GetArchitecturePlannedEdgesResponse {
   /** The report's detector families are not run in this mode — call without plannedEdges for the report. */
   detectorFamilies: "notRun";
   plannedEdgeVerdicts: ArchitecturePlannedEdgeVerdict[];
+  /** Only when boundaries.yml is invalid: no verdict carries a `boundary`, and `reason` says what to fix. */
+  declaredBoundaries?: { built: false; reason: string };
 }

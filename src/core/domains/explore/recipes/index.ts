@@ -2,6 +2,7 @@ export { namesDirectory, recipeCoversPath, recipeFitsMode } from "./recipe-area.
 export { recipeBodyOf } from "./recipe-body.js";
 export { changeCircumstancesOf, rankRecipesByCircumstance } from "./recipe-circumstance.js";
 export { mergeZonedRecipes } from "./recipe-merge.js";
+export { selectRecipesForReview, type RecipesForReview, type ReviewedFile } from "./recipe-review.js";
 export { scoreRecipes } from "./recipe-scoring.js";
 export { recipeTagsByFrequency } from "./recipe-tags.js";
 export { describeRecipeTrigger, recipeTriggerMatcher } from "./recipe-trigger.js";

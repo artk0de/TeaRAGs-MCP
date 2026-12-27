@@ -35,6 +35,7 @@ import { join } from "node:path";
 
 import type {
   DeclaredDependenciesByLanguage,
+  DeclaredDependencyScopes,
   DependencyManifestSource,
   LanguageFactoryDescriptor,
   ManifestFile,
@@ -118,10 +119,11 @@ export function collectTestDependencyManifestSources(
 }
 
 /**
- * The packages the manifests under `root` declare for development and tests
- * only (bd tea-rags-mcp-89k7k.35.3): declared development-only by some
- * manifest and runtime by none, so a package one workspace ships and another
- * only tests with is never counted. Same bounds and ignore list as
+ * The packages the manifests under `root` declare, split over the whole tree
+ * (bd tea-rags-mcp-89k7k.35.3, tea-rags-mcp-r8hme.55.1): `runtime` is what any
+ * manifest ships, `developmentOnly` what some manifest declares for
+ * development and none ships, so a package one workspace ships and another
+ * only tests with is runtime. Same bounds and ignore list as
  * {@link readManifestFiles}; total — an unreadable or malformed manifest
  * declares nothing.
  *
@@ -133,11 +135,11 @@ export function collectTestDependencyManifestSources(
  * Without a listing the walk stays; either way no directory that is itself a
  * checkout is entered.
  */
-export function readDeclaredTestDependencies(
+export function readDeclaredDependencyScopes(
   root: string,
   sources: readonly TestDependencyManifestSource[],
-): ReadonlySet<string> {
-  if (sources.length === 0) return new Set();
+): DeclaredDependencyScopes {
+  if (sources.length === 0) return { developmentOnly: [], runtime: [] };
   const developmentOnly = new Set<string>();
   const runtime = new Set<string>();
   const found: ManifestFile[] = [];
@@ -157,7 +159,15 @@ export function readDeclaredTestDependencies(
       for (const name of scopes.runtime) runtime.add(name);
     }
   }
-  return new Set([...developmentOnly].filter((name) => !runtime.has(name)));
+  return { developmentOnly: [...developmentOnly].filter((name) => !runtime.has(name)), runtime: [...runtime] };
+}
+
+/** The `developmentOnly` half of {@link readDeclaredDependencyScopes}. */
+export function readDeclaredTestDependencies(
+  root: string,
+  sources: readonly TestDependencyManifestSource[],
+): ReadonlySet<string> {
+  return new Set(readDeclaredDependencyScopes(root, sources).developmentOnly);
 }
 
 /**

@@ -5,6 +5,10 @@ when:
   - add a search parameter that narrows results by a payload value
   - add a search filter by minimal number of callers or fan-out
   - a list sorted by a number from the call graph comes back empty
+when_on_review:
+  - the diff adds a Qdrant filter condition or a sort on a payload field
+  - the diff adds a search parameter that filters by a payload value
+  - the diff changes the payload path of a filter, a sort or a payload index
 what:
   Build the payload path with toPhysicalPayloadKey or codegraphSymbolsPayloadKey
   and declare the parameter as a FilterDescriptor, never type a codegraph path

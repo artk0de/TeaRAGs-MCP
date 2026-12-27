@@ -276,6 +276,13 @@ export interface GlobalSymbolTable {
    * it is O(files), never O(1).
    */
   listFiles?: () => Iterable<RelPath>;
+  /**
+   * Whether the table holds at least one definition of `relPath` (bd
+   * tea-rags-mcp-anc5i): a known file may declare nothing the table indexes.
+   * Optional capability: with a table that omits it, a consumer treats every
+   * listed file as declaring something.
+   */
+  hasDefinitionsIn?: (relPath: RelPath) => boolean;
   /** Definition count per shortName across the corpus — the distribution the
    *  DispatchFanoutPolicy p99 cap derives from (bd tea-rags-mcp-f2jsb).
    *  `kinds` narrows the count exactly as {@link SymbolLookupOptions.kinds}

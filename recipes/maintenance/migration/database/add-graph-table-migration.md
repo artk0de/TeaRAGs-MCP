@@ -5,6 +5,12 @@ when:
   - write a schema change for DuckDB
   - convert or clean up rows already stored in the code graph database
   - '"table does not exist" in production although tests see the new table'
+when_on_review:
+  - the diff adds a file to the database migrations directory or an element to
+    DATABASE_MIGRATIONS
+  - the diff adds, changes or removes a table, column or index of the graph
+    database
+  - the diff rewrites or deletes stored graph rows as a one-time conversion
 what:
   Write the migration as a .ts string, register it in DATABASE_MIGRATIONS and
   generate its .sql twin with npm run gen:migration-sql, never write the .sql by

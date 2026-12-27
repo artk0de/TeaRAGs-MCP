@@ -8,6 +8,11 @@ when:
   - tell the parts of one statement apart, such as the assigned name from the
     value
   - a declared name turns up among the used ones although it should be left out
+when_on_review:
+  - the diff adds or changes a comparison of two syntax nodes, such as a child
+    with the result of childForFieldName
+  - the diff adds a membership test over syntax nodes or a collection of visited
+    nodes
 what:
   Compare syntax nodes with isSameAstNode; never with ===, includes or a Set of
   nodes

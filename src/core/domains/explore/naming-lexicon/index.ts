@@ -11,6 +11,12 @@ export {
   typeNameLastSegment,
   typeNameWords,
 } from "./casing.js";
+export {
+  CONCEPT_WITHOUT_DECLARED_TERM_NOTICE,
+  declaredTermsInConcept,
+  declaredTermsInTypeNames,
+  withDeclaredAlternatives,
+} from "./declared-terms.js";
 export { judgeGenericNames } from "./generic-names.js";
 export type { GenericNameThresholds, JudgedGenericName } from "./generic-names.js";
 export { isTypeFamilyRoleName, mergeUnqualifiedTypeSpellings } from "./homonyms.js";

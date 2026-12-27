@@ -81,7 +81,7 @@ function nodeInitDeps(): ProjectConfigInitDeps {
 }
 
 /** The registry stores canonical paths; a path that does not exist yet keeps its resolved spelling. */
-function canonicalRoot(path: string): string {
+export function canonicalRoot(path: string): string {
   const absolute = resolve(path);
   try {
     return realpathSync(absolute);

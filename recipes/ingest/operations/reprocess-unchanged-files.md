@@ -5,6 +5,11 @@ when:
   - repair files whose chunks are missing
   - rebuild the chunks of selected files or folders only, edited or not
   - a file whose chunks got lost never comes back because its hash matches
+when_on_review:
+  - the diff adds files to the work set of an incremental run by another reason
+    than their changed content
+  - the diff adds or moves a step that runs before detectChanges in the reindex
+  - the diff adds a deletion of the points of files that are to be indexed again
 what:
   Mark the paths stale with ParallelFileSynchronizer#invalidateEntries before
   change detection, never carry them in a separate list

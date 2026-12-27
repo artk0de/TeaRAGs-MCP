@@ -12,11 +12,14 @@ import { basename, join, resolve } from "node:path";
 
 import {
   CollectionRegistry,
+  DEFAULT_OLLAMA_EMBEDDING_MODEL,
+  EMBEDDING_MODEL_CATALOG,
   findLlamaServerLocalGgufImport,
   importLlamaServerLocalGguf,
   LlamaServerModelInUseError,
   LlamaServerPoolProvisioner,
   LlamaServerPools,
+  parseOllamaModelReference,
   productionLlamaServerPoolProvisionerDeps,
   productionLlamaServerPoolsDeps,
   ProjectConfigDir,
@@ -25,17 +28,11 @@ import {
   removeLlamaServerLocalGgufImportEntry,
   resolveProjectEnv,
   type CollectionEntry,
+  type EmbeddingModelCatalogEntry,
   type LlamaServerLocalGgufImport,
   type LlamaServerPoolRecord,
 } from "../../core/api/index.js";
-import {
-  DEFAULT_OLLAMA_EMBEDDING_MODEL,
-  EMBEDDING_MODEL_CATALOG,
-  InvalidParameterError,
-  parseOllamaModelReference,
-  type EmbeddingModelCatalogEntry,
-  type ProjectConfigEnv,
-} from "../../core/api/public/index.js";
+import { InvalidParameterError, type ProjectConfigEnv } from "../../core/api/public/index.js";
 import { whichOnPath } from "./llama-server-install.js";
 
 /** `<name>@<tag>-<first12hex>.gguf` — the file name `resolveOllamaRegistryGguf` gives an Ollama download. */

@@ -6,6 +6,12 @@ when:
   - graph queries return nothing after a forced reindex although search still
     works
   - data computed during a full reindex ends up in the old version of the index
+when_on_review:
+  - the diff adds or changes a function that takes a collection name and opens,
+    writes or deletes data stored for it
+  - the diff adds or changes a value typed PhysicalCollectionName or
+    CollectionAlias, a cast to one included
+  - the diff adds an indexing step that stores data under a collection name
 what:
   Resolve the alias once with resolvePhysicalCollection and pass the
   PhysicalCollectionName on; never cast a string to it or hand the alias to

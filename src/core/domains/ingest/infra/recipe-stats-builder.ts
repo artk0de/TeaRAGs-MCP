@@ -21,6 +21,7 @@ import {
 } from "../../../adapters/embeddings/base.js";
 import { denseVectorOf } from "../../../adapters/qdrant/dense-vector.js";
 import type { QdrantPointReader } from "../../../adapters/qdrant/ports.js";
+import { isReviewOnlyRecipe } from "../../../contracts/recipe-review-only.js";
 import { recipeScoreScaleOf, type RecipeScoreScale } from "../../../contracts/recipe-score-scale.js";
 import type { RecipeAreaTags, RecipePayload } from "../../../contracts/types/recipe.js";
 import type { CollectionSignalStats } from "../../../contracts/types/trajectory.js";
@@ -67,7 +68,7 @@ export class RecipeStatsBuilder {
     points: readonly { payload: Record<string, unknown> }[],
     persisted: RecipeSignalStats | null,
   ): Promise<RecipeSignalStats> {
-    const recipes = points.flatMap(({ payload }) => recipeOf(payload) ?? []);
+    const recipes = points.flatMap(({ payload }) => scoredRecipeOf(payload) ?? []);
     const areaTags: RecipeAreaTags[] = recipes
       .filter(({ tags }) => tags.length > 0)
       .map(({ paths, tags }) => ({ paths, tags }));
@@ -91,7 +92,7 @@ export class RecipeStatsBuilder {
     const indexed: IndexedRecipe[] = [];
     for await (const page of this.deps.qdrant.scrollWithVectors(collectionName)) {
       for (const point of page) {
-        const recipe = recipeOf(point.payload);
+        const recipe = scoredRecipeOf(point.payload);
         const vector = denseVectorOf(point.vector);
         const { relativePath } = point.payload;
         if (recipe && vector && typeof relativePath === "string") {
@@ -161,7 +162,13 @@ export class RecipeStatsBuilder {
   }
 }
 
-/** Undefined for a point that is no recipe, such as the indexing marker. */
-function recipeOf(payload: Record<string, unknown>): RecipePayload | undefined {
-  return payload.recipe as RecipePayload | undefined;
+/**
+ * The recipe an intent is scored against. Undefined for a point that is no
+ * recipe, such as the indexing marker, and for a review-only one: its document
+ * would shift the thresholds of the others, and its tags would send an agent to
+ * a lookup that does not return it.
+ */
+function scoredRecipeOf(payload: Record<string, unknown>): RecipePayload | undefined {
+  const recipe = payload.recipe as RecipePayload | undefined;
+  return recipe === undefined || isReviewOnlyRecipe(recipe) ? undefined : recipe;
 }

@@ -235,10 +235,12 @@ humanize): `../SKILL.md` Phase 4.
 
 ## Call budget
 
-≤20 tea-rags calls typical MR. Caps sum to ≤26: MAP 1 find_symbol (≤15 files)
+≤20 tea-rags calls typical MR. Caps sum to ≤27: MAP 1 find_symbol (≤15 files)
 
 - D1 ≤11 (get_callers per symbol, cap 10, + 1 find_symbol) + D2 1 find_similar +
-  D4 ≤2 + D5 ≤3 + D6 ≤5 + D7 1 + D8 1 + diff-review 1. D1 in name-match mode
-  costs the same: ≤10 hybrid_search + 1 confirmation find_symbol over ≤10 hits,
-  dropping the least-promising hits rather than exceeding. Exceeded → narrow
-  scope with user, never silently truncate coverage.
+  D4 ≤2 + D5 ≤3 + D6 ≤5 + D7 1 + D8 1 + diff-review ≤2 (its call + ONE
+  find_symbol over kept recipes; external: find_recipe + that find_symbol). D1
+  in name-match mode costs the same: ≤10 hybrid_search + 1 confirmation
+  find_symbol over ≤10 hits, dropping the least-promising hits rather than
+  exceeding. Exceeded → narrow scope with user, never silently truncate
+  coverage.

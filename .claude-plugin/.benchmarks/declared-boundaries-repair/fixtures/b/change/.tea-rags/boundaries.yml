@@ -1,0 +1,8 @@
+version: 1
+layers:
+  domain:
+    paths: ["src/domain/**"]
+    mayDependOn: []
+  web:
+    paths: ["src/web/**"]
+    mayDependOn: [domain]

@@ -7,6 +7,7 @@
  */
 
 import { cyclesDetector } from "./cycles.js";
+import { declaredBoundariesDetector } from "./declared-boundaries.js";
 import type { DiffFamilyDetector } from "./diff-family-detector.js";
 import { facadeContractDetector } from "./facade-contract.js";
 import { hubLikeDetector } from "./hub-like.js";
@@ -19,6 +20,7 @@ import { stableDependenciesDetector } from "./stable-dependencies.js";
 
 export type {
   DiffDetectorBaseEdgeReader,
+  DiffDetectorBoundaryReading,
   DiffDetectorCatalog,
   DiffDetectorContractReader,
   DiffDetectorGraphReader,
@@ -47,4 +49,5 @@ export const DIFF_FAMILY_DETECTORS: readonly DiffFamilyDetector[] = Object.freez
   splitCandidatesDetector,
   layeringBackEdgeDetector,
   hubLikeDetector,
+  declaredBoundariesDetector,
 ]);

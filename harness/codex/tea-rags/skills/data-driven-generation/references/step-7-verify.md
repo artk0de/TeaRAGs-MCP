@@ -199,11 +199,12 @@ judged", never a clean pass.
 `<plugin root>/repair/<family>.md` (plugin root = folder holding `skills/`).
 Family = DETECTOR name on the finding, never the section name: files
 `leakingAbstraction` `hubLike` `cycles` `stableDependencies` `layeringBackEdge`
-`mainSequence` `facadeContract` `silentCoupling` `splitCandidates` (`.md`);
-incompleteChange → `silentCoupling.md`, cohesion → `splitCandidates.md`;
-`repair/architecture.md` / `repair/incompleteChange.md` do NOT exist; naming /
-norms → no repair file. Finding given in task context = present → open its file
-now. ONLY families that have a finding — never preload the directory.
+`mainSequence` `facadeContract` `silentCoupling` `splitCandidates`
+`declaredBoundaries` (`.md`); incompleteChange → `silentCoupling.md`, cohesion →
+`splitCandidates.md`; `repair/architecture.md` / `repair/incompleteChange.md` do
+NOT exist; naming / norms → no repair file. Finding given in task context =
+present → open its file now. ONLY families that have a finding — never preload
+the directory.
 
 **Round** (≤ 2):
 

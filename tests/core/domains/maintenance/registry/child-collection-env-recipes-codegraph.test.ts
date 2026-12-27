@@ -1,4 +1,4 @@
-/** Codegraph of a recipes collection whose declaration does not mention it (hyp8y.1.2): the type decides. */
+/** Codegraph of a docs or recipes collection whose declaration does not mention it (hyp8y.1.2, in1yu.6): the type decides. */
 import { describe, expect, it } from "vitest";
 
 import type { CollectionContentType } from "../../../../../src/core/contracts/types/project-config.js";
@@ -34,29 +34,31 @@ const codegraphOf = (
     ...over,
   }).env.CODEGRAPH_ENABLED;
 
-describe("resolveChildCollectionEnv — codegraph of a recipes collection", () => {
+describe.each(["docs", "recipes"] as const)("resolveChildCollectionEnv — codegraph of a %s collection", (type) => {
   it("is off on a first index although the parent runs it", () => {
-    expect(codegraphOf("recipes")).toBe("false");
+    expect(codegraphOf(type)).toBe("false");
   });
 
   it("is off although the project config or the ambient env turns it on", () => {
     const on = { CODEGRAPH_ENABLED: "true" };
 
-    expect(codegraphOf("recipes", { ambient: on })).toBe("false");
-    expect(
-      codegraphOf("recipes", { parentProjectConfig: { env: on, sourceOf: { CODEGRAPH_ENABLED: "config.yml" } } }),
-    ).toBe("false");
+    expect(codegraphOf(type, { ambient: on })).toBe("false");
+    expect(codegraphOf(type, { parentProjectConfig: { env: on, sourceOf: { CODEGRAPH_ENABLED: "config.yml" } } })).toBe(
+      "false",
+    );
   });
 
   it("is off on a live run of a child stamped with it on", () => {
-    expect(codegraphOf("recipes", { child: stampedChild, mode: "live" })).toBe("false");
+    expect(codegraphOf(type, { child: stampedChild, mode: "live" })).toBe("false");
   });
 
   it("follows a hand-written value", () => {
-    expect(codegraphOf("recipes", { declarationEnv: { CODEGRAPH_ENABLED: "true" } })).toBe("true");
+    expect(codegraphOf(type, { declarationEnv: { CODEGRAPH_ENABLED: "true" } })).toBe("true");
   });
+});
 
-  it("a docs collection without the key inherits the parent's (pin)", () => {
-    expect(codegraphOf("docs")).toBe("true");
+describe("resolveChildCollectionEnv — codegraph of any other collection", () => {
+  it.each(["code", "tests", "config", "other"] as const)("a %s collection inherits the parent's", (type) => {
+    expect(codegraphOf(type)).toBe("true");
   });
 });

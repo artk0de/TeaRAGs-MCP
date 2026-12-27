@@ -9,6 +9,11 @@ when:
     its file
   - resolve calls of a new language in repositories that also hold other
     languages
+when_on_review:
+  - the diff adds or changes a call of lookupByShortName or symbolTable.lookup
+  - the diff adds or changes a short-name lookup helper of a language
+  - the diff adds a lookup port to a kernel engine or passes one to it
+  - the diff adds or changes an implementation of hasInProjectDefinition
 what:
   Look a name up through the calling language's own filtered helper
   (lookupRubySymbolsByShortName and its siblings), never directly on the shared

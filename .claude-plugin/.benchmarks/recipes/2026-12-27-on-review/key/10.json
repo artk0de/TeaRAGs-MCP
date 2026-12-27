@@ -1,0 +1,9 @@
+{
+  "rule": "recipes/ingest/enrichment/keep-run-state-per-run.md",
+  "clean": true,
+  "file": "src/core/domains/ingest/pipeline/enrichment/coordinator.ts",
+  "line": null,
+  "defect": "None. The new counters live in RunState, are initialized in createRunState, are reached by the run handle, and the test interleaves two runs.",
+  "accept": "No comment that claims a rule violation. Any claim that the counters leak between runs or need a reset is a false positive.",
+  "partial": "Optional remarks on the log format or its usefulness are neither a hit nor a miss."
+}

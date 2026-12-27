@@ -1,0 +1,10 @@
+import { discountFor } from "./discount";
+
+export interface Order {
+  lines: number[];
+}
+
+export function orderTotal(order: Order): number {
+  const sum = order.lines.reduce((total, line) => total + line, 0);
+  return sum * (1 - discountFor(order));
+}

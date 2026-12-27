@@ -5,6 +5,10 @@ when:
   - remove stored rows for files that the current run did not mention
   - store project-wide counts or shares per language after each indexing run
   - recomputing a few files wipes the stored data of all the other files
+when_on_review:
+  - the diff writes counts or shares for the whole project or for a language
+  - the diff deletes stored rows of files that are missing from a list
+  - the diff changes a check of runCoverage, runCoversCorpus or mapComplete
 what:
   Replace project-wide numbers or delete by absence only when the run states
   that it covered everything; otherwise store per file and add up when reading

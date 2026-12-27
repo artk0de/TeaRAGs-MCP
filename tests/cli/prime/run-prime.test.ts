@@ -7,7 +7,8 @@ import type { InProcessToolSession } from "../../../src/bootstrap/transport/in-m
 import { runPrime, type PrimeRegistryRuntime } from "../../../src/cli/prime/run-prime.js";
 import type { UpdateCheckService } from "../../../src/cli/update-check/check-service.js";
 import { available, unavailable, upToDate } from "../../../src/cli/update-check/types.js";
-import { QdrantUnavailableError, TeaRagsError, type CollectionEntry } from "../../../src/core/api/public/index.js";
+import { QdrantUnavailableError } from "../../../src/core/api/index.js";
+import { TeaRagsError, type CollectionEntry } from "../../../src/core/api/public/index.js";
 
 const { pingMock, buildCheckForUpdateMock } = vi.hoisted(() => ({
   pingMock: vi.fn(),

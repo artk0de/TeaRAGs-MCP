@@ -165,8 +165,8 @@ export interface CallResolver {
    *
    * When a resolver omits this method the provider falls back to the generic
    * synthesised-call import loop (`defaultImportFileEdges`). That fallback is
-   * correct for languages whose file graph comes purely from explicit imports
-   * (TypeScript/Python/Go/Java/Rust/JS); it CANNOT see the `zeitwerk:` channel
+   * correct only for a language whose file graph is purely its explicit imports
+   * and whose import names one file; it CANNOT see the `zeitwerk:` channel
    * (the prefix is the walker↔resolver contract, opaque to the provider) nor
    * inheritance edges, which is exactly why Ruby implements this method.
    */
@@ -610,6 +610,14 @@ export interface CallContext {
    * construction (scripts, tests running inside the target repo) relies on.
    */
   projectRoot?: string;
+  /**
+   * Whether a project-relative path is a file, for a reader that resolves
+   * against another file set than the one a resolver would probe on disk: a
+   * review reads both sides of a change and the tree moves between two reviews,
+   * while a resolver keeps its probe for the life of the process. Absent in an
+   * index run, where the resolver's own memoized probe answers.
+   */
+  projectFileExists?: (relPath: RelPath) => boolean;
   /**
    * Optional `className → parentClass` map propagated from
    * `FileExtraction.classExtends`. Resolvers walk this on `super()` /

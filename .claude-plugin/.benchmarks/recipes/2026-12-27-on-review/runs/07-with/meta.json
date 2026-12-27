@@ -1,0 +1,16 @@
+{
+  "case": "07",
+  "arm": "with",
+  "exit": 0,
+  "seconds": 109,
+  "turns": 26,
+  "cost": 0.6348002999999999,
+  "calls": 24,
+  "recipes_read": [
+    "recipes/cli/report-unmeasured-result.md",
+    "recipes/storage/add-per-collection-file.md",
+    "recipes/storage/write-file-atomically.md",
+    "recipes/testing/place-test-files-on-disk.md",
+    "recipes/testing/test-speed-without-a-stopwatch.md"
+  ]
+}

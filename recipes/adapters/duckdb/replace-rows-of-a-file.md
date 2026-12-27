@@ -5,6 +5,11 @@ when:
   - the graph database process dies with a duplicate key error
   - indexing a changed file again fails with a duplicate primary key on commit
   - keep a new kind of fact about each source file in the graph database
+when_on_review:
+  - the diff adds or changes a write of the rows of particular files to a cg_*
+    table
+  - the diff adds a DELETE from a cg_* table that filters by a file path column
+  - the diff adds a column to a cg_* table whose rows are written per file
 what:
   Write the difference with applyScopedRowDiff, or replaceFileScopedRows for a
   table without a key; never DELETE the file's rows and INSERT them again

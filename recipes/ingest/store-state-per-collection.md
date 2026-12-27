@@ -6,6 +6,12 @@ when:
   - remember between runs which files of a project timed out in the parser
   - after clearing the index, an old cached summary shows up for the fresh
     project
+when_on_review:
+  - the diff adds a file that ingest code writes under the snapshot directory
+  - the diff changes the path, the name or the moment of writing of a
+    per-collection state file
+  - the diff changes which files StatusModule#clearIndex or a forced rebuild
+    deletes
 what:
   Write it as `<collection>.<name>.json` beside the snapshot directory, never
   inside it, drop it in StatusModule#clearIndex and on a forced rebuild, and

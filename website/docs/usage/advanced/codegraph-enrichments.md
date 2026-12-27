@@ -363,6 +363,24 @@ When a directory's role suffix applies, only a draft that would be its file's
 primary declaration is held to it, so a helper interface next to an `…Ops`
 class is not told to end in `Ops`.
 
+#### Project terms
+
+The lexicon learns names from code, so it knows which words are frequent, not
+which ones you want. [`.tea-rags/terms.yml`](/config/project-config-dir#termsyml-project-terms)
+adds your own decisions to the answers:
+
+- `declaredTerms` lists the declared words found in the type names you asked
+  about, each with its `means`. Compare the meaning with what the code does: a
+  `FooMapper` that writes files is a store.
+- An alternative with `source: "declared"` appears when a type name holds a word
+  you listed under `avoid`. It carries the term to use and its meaning.
+- `concept.declared` lists the terms whose `term`, alias or `avoid` phrase occurs
+  in the concept text, three at most.
+
+Words are matched literally, across camel, snake and kebab case. A declared term
+never changes the verdict. The `naming` section of `review_changes` reports the
+same for the types a diff declares.
+
 ### Reviewing a change
 
 `review_changes` runs every diff-scoped report over one working-tree change in
@@ -384,7 +402,8 @@ one call. It is registered only when codegraph is enabled.
 - `path` next to `project` points the review at a linked worktree of the same
   repository — `project` picks the index, `path` the tree.
 - `sections` is an allowlist; the default is every section, `recipeTriggers`
-  only in a project with a recipes collection. An unknown id is an error. A section you did not ask for is absent from the answer, and a section
+  and `recipeReview` only in a project with a recipes collection. An unknown id
+  is an error. A section you did not ask for is absent from the answer, and a section
   whose data is missing answers `built: false` with a `reason` — absence never
   means "nothing found".
 
@@ -405,8 +424,10 @@ when the index was built at another commit than the tree's `HEAD`, `notices`
   reports.
 - **`architecture`** — the edges the change adds, judged by the boundary
   detectors: `stableDependencies`, `leakingAbstraction`, `cycles`,
-  `mainSequence` (delta), `silentCoupling`, `facadeContract` and
-  `splitCandidates`. `facadeContract` flags a change to a module's facade that
+  `mainSequence` (delta), `silentCoupling`, `facadeContract`, `splitCandidates`,
+  `layeringBackEdge`, `hubLike` and, when layers are
+  [declared](./boundaries.md), `declaredBoundaries`.
+  `facadeContract` flags a change to a module's facade that
   stops re-exporting names consumers outside the module still import, judged
   against the facade's indexed re-export surface. `splitCandidates` flags a
   change that spans two co-change clusters of one split candidate, or touches
@@ -441,6 +462,10 @@ when the index was built at another commit than the tree's `HEAD`, `notices`
   `unchecked` when the recipe's `check` literal is absent from the file,
   `unverifiable` when it declares none. In the default set only for a project
   with a recipes collection.
+- **`recipeReview`** — the recipes a reviewer must check the change against: one
+  row per recipe that covers a changed file and has `when_on_review`, with the
+  conditions, the rule and the files. `withoutReviewCondition` counts the
+  covering recipes that declare no condition. Same default as `recipeTriggers`.
 
 **Reviewing a diff** (the `naming` section). `changes: {}` reviews the working tree against `HEAD`,
 untracked files included; `changes: { base }` reviews a branch. The base is

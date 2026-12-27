@@ -27,7 +27,7 @@
  * name: what the resolver reads decides it.
  */
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import {
@@ -44,6 +44,7 @@ import type {
 } from "../../../contracts/types/language.js";
 import { extractFileInMemory, type InMemoryExtractionContext } from "../../../domains/trajectory/codegraph/index.js";
 import {
+  hasImportEvidence,
   runtimeImportExtraction,
   typeOnlyImportExtraction,
   type ReviewFileEdgeRead,
@@ -65,6 +66,37 @@ export type { ReviewFileEdge };
  */
 export interface ReviewEdgeReadContext extends InMemoryExtractionContext {
   symbolTable?: ReviewSymbolTableRead;
+  /**
+   * The file set imports resolve against and every target must be in: the
+   * reviewed tree's ({@link workingTreeFileProbe}) or the merge-base's. Absent →
+   * the resolver's own probe, and targets that exist under the work tree.
+   */
+  projectFileExists?: (relPath: string) => boolean;
+  /**
+   * The caller's whole import list, for a read of one of its imports alone: a
+   * resolver may consult the others. Absent → the extraction's own imports.
+   */
+  callerImports?: FileExtraction["imports"];
+}
+
+/**
+ * Whether a path is a file of the reviewed tree, each path asked once. Made per
+ * review: the tree changes between two reviews of one server process.
+ */
+export function workingTreeFileProbe(workTree: string): (relPath: string) => boolean {
+  const answers = new Map<string, boolean>();
+  return (relPath) => {
+    let isFile = answers.get(relPath);
+    if (isFile === undefined) {
+      try {
+        isFile = statSync(join(workTree, relPath)).isFile();
+      } catch {
+        isFile = false;
+      }
+      answers.set(relPath, isFile);
+    }
+    return isFile;
+  };
 }
 
 /** The review's hydrated table, or the reason none could be built. */
@@ -96,6 +128,7 @@ function unavailableSymbolTable(reason: string): GlobalSymbolTable {
     hydrate: refuse,
     shortNameDefCounts: refuse,
     listFiles: refuse,
+    hasDefinitionsIn: refuse,
   });
 }
 
@@ -240,7 +273,14 @@ export function resolveReviewFileEdges(
   const resolveFileEdges = resolver.resolveFileEdges.bind(resolver);
   const tableRead = context.symbolTable ?? { unavailable: "no indexed symbol table was hydrated for this review" };
   const symbolTable = "table" in tableRead ? tableRead.table : unavailableSymbolTable(tableRead.unavailable);
-  const declaredDependencies = context.declaredDependencies?.get(language);
+  const { projectFileExists, callerImports } = context;
+  const environment: ReviewFileEdgeEnvironment = {
+    workTree,
+    symbolTable,
+    declaredDependencies: context.declaredDependencies?.get(language),
+    projectFileExists,
+    callerImports,
+  };
   try {
     // Runtime channel first, type-only second — the order the index merges them
     // in (`CallEdgeResolutionRunner#resolve`), so a target both reach keeps the
@@ -248,17 +288,28 @@ export function resolveReviewFileEdges(
     // type-only channel gets no method edges, as in the index.
     const runtime = runtimeImportExtraction(extraction);
     const typeOnly = typeOnlyImportExtraction(extraction);
+    const runtimeEdges = resolveFileEdges(
+      runtime,
+      reviewFileEdgeContext(runtime, environment),
+      UNRESOLVED_METHOD_EDGES,
+    );
     const fileEdges = [
-      ...resolveFileEdges(
-        runtime,
-        reviewFileEdgeContext(runtime, workTree, symbolTable, declaredDependencies),
-        UNRESOLVED_METHOD_EDGES,
-      ),
-      ...(typeOnly === undefined
-        ? []
-        : resolveFileEdges(typeOnly, reviewFileEdgeContext(typeOnly, workTree, symbolTable, declaredDependencies), [])),
+      ...runtimeEdges,
+      ...(typeOnly === undefined ? [] : resolveFileEdges(typeOnly, reviewFileEdgeContext(typeOnly, environment), [])),
     ];
-    return { relPath, language, edges: reviewEdgesOfFile(relPath, fileEdges, workTree) };
+    const runtimeTargets = new Set(runtimeEdges.map((edge) => edge.targetRelPath));
+    const edges = reviewEdgesOfFile(
+      relPath,
+      fileEdges,
+      projectFileExists ?? ((target) => existsSync(join(workTree, target))),
+    );
+    const typeOnlyTargets = edges.map((edge) => edge.targetRelPath).filter((target) => !runtimeTargets.has(target));
+    return {
+      relPath,
+      language,
+      edges,
+      ...(typeOnlyTargets.length > 0 ? { typeOnlyTargets } : {}),
+    };
   } catch (error) {
     if (error instanceof ReviewSymbolTableUnavailableError) {
       return { relPath, language, edges: [], skip: { reason: "indexedSymbolsUnavailable", detail: error.message } };
@@ -278,28 +329,39 @@ export function resolveReviewFileEdges(
   }
 }
 
+/** What both import channels of one review file resolve under. */
+interface ReviewFileEdgeEnvironment {
+  workTree: string;
+  symbolTable: GlobalSymbolTable;
+  declaredDependencies: ReadonlySet<string> | undefined;
+  projectFileExists: ReviewEdgeReadContext["projectFileExists"];
+  callerImports: ReviewEdgeReadContext["callerImports"];
+}
+
 /**
  * The `CallContext` one import channel of a review file resolves under — the
  * fields the index's `CallEdgeResolutionRunner#fileEdgeContext` gives it that a
  * review can supply: the file's own imports and top-level scope, its
  * association types, the tree's declared dependencies, the review's table and
  * the working tree's root. The run-global pass-1 maps are not available to a
- * review; file-edge targets do not depend on them.
+ * review. File edges read one of them, a file's build constraint, to choose
+ * between twins of one declaration and to pick the file that stands for a
+ * package. Without it either choice may name another file than the index did,
+ * but the same one on both sides of the diff.
  */
 function reviewFileEdgeContext(
   extraction: FileExtraction,
-  workTree: string,
-  symbolTable: GlobalSymbolTable,
-  declaredDependencies: ReadonlySet<string> | undefined,
+  { workTree, symbolTable, declaredDependencies, projectFileExists, callerImports }: ReviewFileEdgeEnvironment,
 ): CallContext {
   return {
     callerFile: extraction.relPath,
     callerScope: extraction.fileScope,
-    imports: extraction.imports,
+    imports: callerImports ?? extraction.imports,
     symbolTable,
     ...(extraction.associationTypes !== undefined ? { associationTypes: extraction.associationTypes } : {}),
     ...(declaredDependencies !== undefined ? { declaredDependencies } : {}),
     projectRoot: workTree,
+    ...(projectFileExists !== undefined ? { projectFileExists } : {}),
   };
 }
 
@@ -325,8 +387,8 @@ export function workingTreeExtractionContext(
 /**
  * `GraphEdges.fileEdges` → deduped `ReviewFileEdge[]` of one file: self-edges
  * dropped (the review judges a file's COUPLING, not its self-reference),
- * targets the working tree no longer holds dropped (the mapper's unverified
- * extension fallback must not name a deleted file), duplicates collapsed —
+ * targets `admitsTarget` refuses dropped (those the read side's file set does not hold:
+ * the mapper's unverified extension fallback must not name a deleted file), duplicates collapsed —
  * `./b` and `./b.js` from one file are one dependency. The export names each
  * statement takes and forwards SURVIVE the collapse (bd
  * tea-rags-mcp-89k7k.1.6): one edge per target carries the UNION of its
@@ -342,7 +404,7 @@ export function workingTreeExtractionContext(
 function reviewEdgesOfFile(
   relPath: string,
   fileEdges: readonly GraphEdges["fileEdges"][number][],
-  workTree: string,
+  admitsTarget: (targetRelPath: string) => boolean,
 ): readonly ReviewFileEdge[] {
   // First-seen target order preserved: Map iteration is insertion order, so
   // the emitted edges keep the order the statements were walked in.
@@ -350,9 +412,11 @@ function reviewEdgesOfFile(
     string,
     { imported?: string[]; reexported?: string[]; reexportBindings?: Record<string, string> }
   >();
+  const importedTargets = new Set<string>();
   for (const edge of fileEdges) {
     if (edge.targetRelPath === relPath) continue;
-    if (!existsSync(join(workTree, edge.targetRelPath))) continue;
+    if (!admitsTarget(edge.targetRelPath)) continue;
+    if (hasImportEvidence(edge)) importedTargets.add(edge.targetRelPath);
     const names = namesByTarget.get(edge.targetRelPath);
     if (names === undefined) {
       namesByTarget.set(edge.targetRelPath, {
@@ -380,6 +444,7 @@ function reviewEdgesOfFile(
       ...(names.imported !== undefined ? { importedExportNames: names.imported } : {}),
       ...(names.reexported !== undefined ? { reexportedExportNames: names.reexported } : {}),
       ...reexportBindingsField(names.reexportBindings),
+      ...(importedTargets.has(targetRelPath) ? {} : { withoutImportText: true as const }),
     });
   }
   return Object.freeze(edges);

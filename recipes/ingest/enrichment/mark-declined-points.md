@@ -5,6 +5,13 @@ when:
   - change which files get history or graph signals
   - write no history or graph numbers for generated, vendored or oversized files
   - each incremental run re-enriches the same points that we ignore on purpose
+when_on_review:
+  - the diff adds or changes a condition that excludes files or chunks from a
+    provider's signals
+  - the diff changes shouldEnrich of a provider or a limit it reads, such as a
+    line count
+  - the diff adds a filter, continue or early return over the files or chunks of
+    an enrichment batch
 what:
   Decide in the provider's shouldEnrich and record the decline as skippedAs
   through enrichmentSkipReason and applySkipStamps; never skip a point silently

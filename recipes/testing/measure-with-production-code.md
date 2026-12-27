@@ -5,6 +5,10 @@ when:
   - compare two variants of a product step offline, without a full index run
   - write a benchmark script for the chunking or call resolution step
   - the script reports a higher resolution rate than a real index does
+when_on_review:
+  - the diff adds a script that runs the chunker, a resolver or an indexing step
+  - the diff changes an import of product code in scripts/ or benchmarks/
+  - the diff changes which files or flags a measuring script feeds to a step
 what:
   Build the measured part with the factory production uses, imported from src/,
   never from a copy of its list of steps in the script

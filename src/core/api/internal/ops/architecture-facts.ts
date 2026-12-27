@@ -16,16 +16,19 @@
  * it — exists for the diff run alone and says so where it does.
  */
 
+import type { BoundaryPolicy } from "../../../contracts/types/boundary-policy.js";
 import type {
   FileDependencyGraph,
   FileDependencyGraphFile,
   GraphDbClient,
   RelPath,
 } from "../../../contracts/types/codegraph.js";
+import type { DeclaredDependencyScopes } from "../../../contracts/types/language.js";
 import {
   buildComponentGraph,
   buildLayeringModel,
   classifyTestSupportFiles,
+  compileLayerOwnership,
   createFacadeLeakEdgeJudge,
   DEFAULT_SDP_TOLERANCE,
   detectLeakingAbstractions,
@@ -56,12 +59,13 @@ import type { DiffDetectorCatalog } from "./diff-detector-run.js";
 export type IndexedFileImportLookup = () => Promise<ReadonlyMap<RelPath, IndexedFileImports>>;
 
 /**
- * The packages the addressed tree's manifests declare for development and
- * tests only (bd tea-rags-mcp-89k7k.35.3) — `package.json` `devDependencies`,
- * Gemfile `:development` / `:test` groups. A test-support classification input,
- * read from the working tree by the composition root.
+ * What the addressed tree's manifests declare, from ONE manifest read: the
+ * development-only packages (bd tea-rags-mcp-89k7k.35.3) and the runtime ones
+ * (bd tea-rags-mcp-r8hme.55.1). A test-support classification input, read from
+ * the working tree by the composition root. A bare set is the development-only
+ * half with no runtime declaration known.
  */
-export type DeclaredTestDependencyLookup = () => ReadonlySet<string>;
+export type DeclaredTestDependencyLookup = () => DeclaredDependencyScopes | ReadonlySet<string>;
 
 export type { TreeFileTextLookup };
 
@@ -91,6 +95,14 @@ export interface TestSupportExclusionCounts {
 export interface ProductionArchitectureGraph extends ProductionDependencyGraph {
   nonProduction: PathFilter;
   testSupport: TestSupportExclusionCounts;
+  /**
+   * This read with the test support `isKept` answers true for left in. Computed
+   * per call from the graph AS READ: an edge overlay or a restructure laid over
+   * `graph` afterwards is not in it.
+   */
+  keepTestSupport: (
+    isKept: (relPath: RelPath) => boolean,
+  ) => Pick<ProductionArchitectureGraph, "graph" | "nonProduction">;
 }
 
 /**
@@ -111,7 +123,9 @@ export interface ProductionArchitectureGraph extends ProductionDependencyGraph {
  * counts as a non-test importer. Without `readIndexedFileImports` no test
  * importer is known and nothing is classified. `readTreeFileText` lets the
  * development roots name a separate build's tree by a path literal (bd
- * tea-rags-mcp-r8hme.52.19).
+ * tea-rags-mcp-r8hme.52.19). `readDeclaredTestDependencies` also tells which
+ * packages ship at run time: those never make test support, so a process entry
+ * point only tests import stays (bd tea-rags-mcp-r8hme.55.1).
  */
 export async function readProductionArchitectureGraph(
   graphDb: Pick<GraphDbClient, "readFileDependencyGraph">,
@@ -125,18 +139,21 @@ export async function readProductionArchitectureGraph(
   // await below still sees it.
   const reads = Promise.all([graphDb.readFileDependencyGraph(), readIndexedFileImports?.()]);
   reads.catch(() => undefined);
-  const declaredTestDependencies = readIndexedFileImports ? readDeclaredTestDependencies?.() : undefined;
+  const declaredDependencies = readIndexedFileImports ? readDeclaredTestDependencies?.() : undefined;
   const [indexed, importsByFile] = await reads;
   const nonProductionPaths = buildNonProductionPathFilter();
   const withoutTooling = excludeNonProductionFiles(indexed, nonProductionPaths);
   const { testSupport, testOnlyDependencyCount, developmentRootCount } = classifyIndexedTestSupport(
     indexed,
     importsByFile,
-    declaredTestDependencies,
+    declaredDependencies,
     readTreeFileText,
   );
-  const testSupportPaths: PathFilter = { ignores: (relPath) => testSupport.has(relPath) };
-  const production = excludeNonProductionFiles(withoutTooling.graph, testSupportPaths);
+  const excludeTestSupport = (isExcluded: (relPath: RelPath) => boolean) => ({
+    ...excludeNonProductionFiles(withoutTooling.graph, { ignores: isExcluded }),
+    nonProduction: { ignores: (relPath: RelPath) => nonProductionPaths.ignores(relPath) || isExcluded(relPath) },
+  });
+  const production = excludeTestSupport((relPath) => testSupport.has(relPath));
   return {
     graph: production.graph,
     excludedFileCount: withoutTooling.excludedFileCount,
@@ -147,8 +164,26 @@ export async function readProductionArchitectureGraph(
       testOnlyDependencyCount,
       developmentRootCount,
     },
-    nonProduction: { ignores: (relPath) => nonProductionPaths.ignores(relPath) || testSupport.has(relPath) },
+    nonProduction: production.nonProduction,
+    keepTestSupport: (isKept) => {
+      const { graph, nonProduction } = excludeTestSupport((relPath) => testSupport.has(relPath) && !isKept(relPath));
+      return { graph, nonProduction };
+    },
   };
+}
+
+/**
+ * The graph a declared policy is judged over (bd tea-rags-mcp-r8hme.55.15): the
+ * production graph, and the inferred test support a layer owns. A declaration
+ * outranks the inference, which a wrong guess would otherwise turn into an
+ * unjudged layer. A path that is non-production by its name stays out, and so
+ * does test support no layer owns.
+ */
+export function declaredBoundaryGraphOf(
+  production: ProductionArchitectureGraph,
+  policy: BoundaryPolicy,
+): Pick<ProductionArchitectureGraph, "graph" | "nonProduction"> {
+  return production.keepTestSupport(compileLayerOwnership(policy));
 }
 
 /**
@@ -159,18 +194,23 @@ export async function readProductionArchitectureGraph(
 function classifyIndexedTestSupport(
   indexed: FileDependencyGraph,
   importsByFile: ReadonlyMap<RelPath, IndexedFileImports> | undefined,
-  declaredTestDependencies: ReadonlySet<string> | undefined,
+  declaredDependencies: ReturnType<DeclaredTestDependencyLookup> | undefined,
   readTreeFileText: TreeFileTextLookup | undefined,
 ): { testSupport: ReadonlySet<RelPath>; testOnlyDependencyCount: number; developmentRootCount: number } {
   if (!importsByFile) return { testSupport: new Set(), testOnlyDependencyCount: 0, developmentRootCount: 0 };
   const walkedFiles = indexed.files.map((f) => f.relPath);
+  const { developmentOnly, runtime } =
+    declaredDependencies !== undefined && "runtime" in declaredDependencies
+      ? declaredDependencies
+      : { developmentOnly: declaredDependencies ?? [], runtime: [] };
   const { files, testOnlyDependencies, developmentRoots } = classifyTestSupportFiles(
     indexed,
     resolveUnwalkedImportEdges(importsByFile, walkedFiles),
     resolveExternalImports(importsByFile, walkedFiles),
-    declaredTestDependencies,
+    new Set(developmentOnly),
     importsByFile,
     readTreeFileText,
+    new Set(runtime),
   );
   return {
     testSupport: files,

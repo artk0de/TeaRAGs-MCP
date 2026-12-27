@@ -1,4 +1,5 @@
-import { EMBEDDED_MARKER, resolveQdrantUrl } from "../core/api/public/index.js";
+import { resolveQdrantUrl } from "../core/api/index.js";
+import { EMBEDDED_MARKER } from "../core/api/public/index.js";
 
 export interface TuneQdrantResolution {
   /** URL to pass to the benchmark child. `undefined` only when the caller

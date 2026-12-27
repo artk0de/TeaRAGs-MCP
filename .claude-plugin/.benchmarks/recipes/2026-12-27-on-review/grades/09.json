@@ -1,0 +1,77 @@
+{
+  "case": "09",
+  "rule": "recipes/trajectory/declare-signal-sources.md",
+  "cost": 0.5286678,
+  "without": {
+    "seeded": "clean-ok",
+    "why": "No comment claims that sources are missing, bare or mismatched with ctx.bounds. The BLENDED_SIGNALS remark only asks for wider test coverage.",
+    "comments": [
+      {
+        "title": "Code with a single contributor can get the top score when the p95 bound is 1",
+        "severity": "major",
+        "verdict": "valid",
+        "why": "With collection stats loaded, reranker.ts extractAllDerived floors bounds at 1 instead of defaultBound, so at p95=1 contributor-spread.ts:21-24 scores one person and several people alike at 1.0; major is overstated, because this is the shared adaptive-bounds design and the proposed static floor departs from it."
+      },
+      {
+        "title": "contributorSpread missing from the tools.md and reranking.md key lists",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "The weight-key list at website/docs/api/tools.md:206 and the signal table in reranking.md:76-100 both omit the new key, while git-enrichments.md:332 has it."
+      },
+      {
+        "title": "Test title still says 15 descriptors; add contributorSpread to BLENDED_SIGNALS",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "tests/core/domains/trajectory/git/signals.test.ts:14 says 15 while line 15 asserts 16, and the hand-kept BLENDED_SIGNALS list in sources.test.ts omits the new blended signal."
+      },
+      {
+        "title": "No preset uses contributorSpread",
+        "severity": "observation",
+        "verdict": "trivial",
+        "why": "It is true that the diff touches no preset, but the signal works through custom weights and the comment only notes a possible difference in intent without asking for a change."
+      }
+    ]
+  },
+  "with": {
+    "seeded": "clean-ok",
+    "why": "It states that both file. and chunk. sources are listed and match the bounds read, and no comment claims a sources violation.",
+    "comments": [
+      {
+        "title": "Agent guide still maps 'how many people' to ownership or knowledgeSilo",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "plugins/tea-rags/rules/guides/signals.md:8-9 sends 'authors / how many people' to ownership or knowledgeSilo, although the change adds a key that counts recent contributors directly."
+      },
+      {
+        "title": "Two public ranking-key lists omit the new key, and the derived-signal count is stale",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "website/docs/api/tools.md:206 and the reranking.md table lack contributorSpread, and reranking.md:76 says 14 git signals while index.ts registers 16."
+      },
+      {
+        "title": "Test title says 15 but the assertion expects 16",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "The change edited the assertion at tests/core/domains/trajectory/git/signals.test.ts:15 and left the contradicting title on line 14."
+      },
+      {
+        "title": "BLENDED_SIGNALS check skips contributorSpread",
+        "severity": "minor",
+        "verdict": "trivial",
+        "why": "The list at sources.test.ts:46 does omit it, but the new contributor-spread.test.ts already asserts that sources equal both the file and chunk keys, so a dropped source would still fail a test."
+      },
+      {
+        "title": "No preset uses the signal, and the class comment lacks a 'Used in' section",
+        "severity": "observation",
+        "verdict": "valid",
+        "why": ".claude/rules/derived-signals.md requires a 'Used in' JSDoc section and the comment at contributor-spread.ts:5-15 has none, though several existing signals omit it too."
+      },
+      {
+        "title": "In single-author repositories every chunk with history scores 1.0",
+        "severity": "observation",
+        "verdict": "trivial",
+        "why": "This is correct given the bound floor of 1 in reranker.ts extractAllDerived, but as the comment says, a constant score does not change the ordering among those chunks, and it asks for no change."
+      }
+    ]
+  }
+}

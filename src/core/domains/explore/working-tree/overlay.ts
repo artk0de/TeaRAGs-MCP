@@ -59,6 +59,8 @@ export interface WorkingTreeView {
    * bounds it.
    */
   remainingWaitMs?: () => number;
+  /** The changed files the graph reads from the tree: admitted ones, added, modified or deleted. */
+  changedCodePaths?: readonly string[];
   /**
    * re-read changed ∪ deleted: the files whose base rows are replaced or
    * hidden. Empty when degraded (nothing substituted, nothing hidden).
@@ -453,6 +455,7 @@ export class WorkingTreeOverlay {
       touchedPaths: new Set([...(warm ? reread.filter((path) => warm.warmPaths.has(path)) : reread), ...deleted]),
       deletedPaths: new Set(deleted),
       indexServedPaths: new Set([...indexOnly, ...pending]),
+      changedCodePaths: [...reread, ...deleted.filter((path) => this.deps.admitsToDelta?.(path) ?? true)],
       ...(delta.renamedFrom && delta.renamedFrom.size > 0 ? { renamedFrom: delta.renamedFrom } : {}),
       remainingWaitMs,
     };

@@ -5,6 +5,9 @@ when:
   - look up chunks by an exact symbol name
   - a filter by file path takes seconds on a big collection
   - looking up one method by its id takes seconds on a large collection
+when_on_review:
+  - the diff adds or changes a Qdrant filter on relativePath, relativePathExact,
+    symbolId, parentSymbolId or memberSymbolIds
 what:
   Build exact conditions on relativePath and symbolId with
   exactMatchOnTextIndexed or anyOfOnTextIndexed, never with a bare match.value

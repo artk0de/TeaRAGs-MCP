@@ -3,6 +3,7 @@ import { hideBin } from "yargs/helpers";
 
 import { installCliFailHandler } from "./cli-error-output.js";
 import { autoUpdateCommand } from "./commands/auto-update.js";
+import { boundariesCommand } from "./commands/boundaries.js";
 import { callCommand } from "./commands/call.js";
 import { collectionsCommand } from "./commands/collections.js";
 import { doctorCommand } from "./commands/doctor.js";
@@ -18,6 +19,7 @@ import { resolveCodegraphResidualCommand } from "./commands/resolve-codegraph-re
 import { resourceCommand } from "./commands/resource.js";
 import { rustcDriverCommand } from "./commands/rustc-driver.js";
 import { serverCommand } from "./commands/server.js";
+import { termsCommand } from "./commands/terms.js";
 import { tuneCommand } from "./commands/tune.js";
 import { updateCommand } from "./commands/update.js";
 import { worktreeCommand } from "./commands/worktree.js";
@@ -41,7 +43,9 @@ export function createCli(argv?: string[]): ReturnType<typeof yargs> {
     .command(projectsCommand)
     .command(collectionsCommand)
     .command(recipesCommand)
+    .command(termsCommand)
     .command(initCommand)
+    .command(boundariesCommand)
     .command(worktreeCommand)
     .command(doctorCommand)
     .command(qdrantCommand)

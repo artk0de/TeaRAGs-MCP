@@ -6,6 +6,12 @@ when:
   - a cleanup command deleted an index that another terminal was still
     rebuilding
   - rebuild the list of projects from the collections found in the database
+when_on_review:
+  - the diff adds or changes code that deletes a Qdrant collection or the files
+    stored for it
+  - the diff adds or changes a walk over listCollections() that reports, records
+    or deletes what it finds
+  - the diff adds or changes a call of purge or purgeGeneration
 what:
   Ask isCollectionBuildInFlight before calling a collection abandoned, and
   remove an old generation of a live project with purgeGeneration, never with

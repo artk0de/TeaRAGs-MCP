@@ -240,6 +240,50 @@ describe("GraphFacade#getArchitectureReport", () => {
     expect(summary.testSupport).toMatchObject({ excludedFileCount: 1 });
   });
 
+  it("keeps an entry point only tests import in the report and the planned-edge graph when the tree declares its dependency for runtime (bd tea-rags-mcp-r8hme.55.1)", async () => {
+    const graphDb = {
+      readFileDependencyGraph: vi.fn().mockResolvedValue({
+        files: [
+          { relPath: "src/index.ts", language: "typescript", symbolCount: 1 },
+          { relPath: "src/cli/run.ts", language: "typescript", symbolCount: 1 },
+        ],
+        edges: [{ sourceRelPath: "src/index.ts", targetRelPath: "src/cli/run.ts", callWeight: 1 }],
+      }),
+      readTypeNameRows: vi.fn().mockResolvedValue([]),
+      readNonPublicMemberEdges: vi.fn().mockResolvedValue([]),
+      readTemporalCochangeGraph: vi.fn().mockResolvedValue({ meta: null, edges: [] }),
+      close: vi.fn().mockResolvedValue(undefined),
+    };
+    const readIndexedFileImports = vi.fn().mockResolvedValue(
+      new Map([
+        ["tests/index.test.ts", { isTest: true, specifiers: ["../src/index.js"] }],
+        ["tests/cli/run.test.ts", { isTest: true, specifiers: ["../../src/cli/run.js", "yargs"] }],
+        ["src/cli/run.ts", { isTest: false, specifiers: ["yargs"] }],
+      ]),
+    );
+    const readDeclaredTestDependencies = vi.fn(() => ({ developmentOnly: [], runtime: ["yargs"] }));
+    const rootedRegistry = {
+      ...registry,
+      get: vi.fn(() => ({ collectionName: "code_x", path: "/repo/root" })),
+    } as unknown as CollectionRegistry;
+    const facade = new GraphFacade({
+      pool: readerPool(graphDb).pool,
+      collectionRegistry: rootedRegistry,
+      readIndexedFileImports,
+      readDeclaredTestDependencies,
+    });
+
+    const { summary } = await facade.getArchitectureReport({ collection: "code_x" });
+    const planned = await facade.judgePlannedArchitectureEdges({
+      collection: "code_x",
+      plannedEdges: [{ source: "src/index.ts", target: "src/cli/run.ts" }],
+    });
+
+    expect(readDeclaredTestDependencies).toHaveBeenCalledWith("/repo/root");
+    expect(summary.testSupport).toMatchObject({ excludedFileCount: 0, testOnlyDependencyCount: 0 });
+    expect(planned.plannedEdgeVerdicts[0].reason).not.toBe("nonProduction");
+  });
+
   it("returns the empty report when the collection has no graph database", async () => {
     const pool = {
       acquireReader: vi.fn().mockRejectedValue(new Error("no such file")),

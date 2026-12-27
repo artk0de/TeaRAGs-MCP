@@ -5,6 +5,9 @@ when:
   - change the description, default or limit of a tool argument
   - let callers of semantic search narrow results by a new optional argument
   - results come back identical with or without an argument the tool promises
+when_on_review:
+  - the diff adds, renames or removes a field in the input schema of an MCP tool
+  - the diff changes the description, default or limit of an MCP tool parameter
 what:
   Expose only parameters the query path applies (typed filters come from
   SchemaBuilder#filterParamNames) and describe each in at most 20 words with

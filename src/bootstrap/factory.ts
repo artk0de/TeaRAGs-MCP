@@ -23,7 +23,7 @@ import type { OllamaRecoveryWaitEvent } from "../core/adapters/embeddings/ollama
 import { createDeclaredTestFileFinder } from "../core/adapters/filesystem/declared-test-files.js";
 import {
   collectTestDependencyManifestSources,
-  readDeclaredTestDependencies,
+  readDeclaredDependencyScopes,
 } from "../core/adapters/filesystem/dependency-manifests.js";
 import { ProjectConfigDir } from "../core/adapters/filesystem/project-config-dir.js";
 import { StatsCache } from "../core/adapters/filesystem/stats-cache.js";
@@ -43,6 +43,7 @@ import {
   VcsAdapterFactory,
 } from "../core/adapters/vcs/index.js";
 import {
+  BoundaryLinterOps,
   buildFileChunkPoints,
   buildPipelineConfig,
   ChunkerPool,
@@ -96,6 +97,7 @@ import {
   pipelineLog,
   ProjectCollectionsIndexOps,
   ProjectCollectionsStatusOps,
+  projectConfigForEntry,
   ProjectRegistryOps,
   QuarantineStore,
   readPayloadFileCommitCounts,
@@ -151,6 +153,7 @@ import {
   type WorkingTreeGitSignalConfig,
   type WorkingTreeGraphCodegraphRuntime,
 } from "../core/api/index.js";
+import { CODEGRAPH_SYMBOLS_PROVIDER_KEY } from "../core/contracts/codegraph-payload.js";
 import type {
   ContainerAncestorResolver,
   SymbolChunkResolver,
@@ -161,7 +164,11 @@ import type { EmbeddingConfig } from "../core/contracts/types/config.js";
 import type { DocSectionSplitter } from "../core/contracts/types/doc-section-splitter.js";
 import type { EmbeddingStampHealthReader } from "../core/contracts/types/embedding-stamp-health.js";
 import type { IndexRunDaemonGuard } from "../core/contracts/types/enrichment-executor.js";
-import type { LanguageFactoryDescriptor, RustCallSiteSourceConfig } from "../core/contracts/types/language.js";
+import type {
+  DeclaredDependencyScopes,
+  LanguageFactoryDescriptor,
+  RustCallSiteSourceConfig,
+} from "../core/contracts/types/language.js";
 import type { DocDriftIgnoreLookup } from "../core/contracts/types/project-config.js";
 import type { WorkerEnrichmentDescriptor } from "../core/contracts/types/provider.js";
 import { registryEntryAddressOf } from "../core/contracts/types/registry.js";
@@ -177,8 +184,9 @@ import {
   type ServerInstructionsMode,
 } from "../mcp/resources/index.js";
 import { buildMcpAutoUpdateTrigger } from "./auto-update/mcp-hint.js";
+import { readBoundaryPolicy } from "./boundary-policy-lookup.js";
 import { hydrateCodegraphSymbolTable } from "./codegraph-symbol-table-hydration.js";
-import { readCollectionDeclarations, readDeclaredCollections } from "./collection-declarations.js";
+import { readCollectionDeclarations, readDeclaredCollections, readProjectTerms } from "./collection-declarations.js";
 import {
   applyEmbeddedDeleteTuning,
   buildAppConfig,
@@ -268,6 +276,23 @@ export interface AppContext {
    * index run of the project makes (`collections suggest`, bd tea-rags-mcp-ghdvs.3).
    */
   scanProject: (path: string) => ReturnType<IngestFacade["scanProject"]>;
+  /** CLI-only: the files an index run of the project would record in the graph, and it lacks (`boundaries check`). */
+  listFilesMissingFromGraph: (
+    path: string,
+    collectionName: string,
+    recordedPaths: ReadonlySet<string>,
+  ) => ReturnType<IngestFacade["listFilesMissingFromStore"]>;
+  /** CLI-only: which of the given languages have a graph an older build walked (`boundaries check`). */
+  findOutdatedGraphLanguages: LanguageVersionDriftMonitor["findOutdatedGraphLanguages"];
+  /** CLI-only: graph reads of `tea-rags boundaries`, off the App/MCP contract. Absent when codegraph is off. */
+  boundaryGraph?: Pick<
+    GraphFacade,
+    | "countBoundaryPermissionUses"
+    | "listProductionLanguages"
+    | "listLayerOwnedLanguages"
+    | "listChangedCodeFiles"
+    | "listLayerFilesMissingFromGraph"
+  >;
   schemaBuilder: SchemaBuilder;
   healthProbes?: HealthProbes;
   /**
@@ -874,9 +899,9 @@ export function wireCodegraph(
    */
   readIndexedFileImports?: GraphFacadeDeps["readIndexedFileImports"],
   /**
-   * The development-only packages a tree's manifests declare — more evidence
-   * for the same test-support exclusion (bd tea-rags-mcp-89k7k.35.3). Wired
-   * to `readDeclaredTestDependencies` over the registered languages' readers
+   * The development-only and runtime packages a tree's manifests declare —
+   * evidence for the same test-support exclusion (bd tea-rags-mcp-89k7k.35.3). Wired
+   * to `readDeclaredDependencyScopes` over the registered languages' readers
    * by `createAppContext`; optional for the same reason as above.
    */
   readDeclaredTestDependencies?: GraphFacadeDeps["readDeclaredTestDependencies"],
@@ -1050,6 +1075,11 @@ export function wireCodegraph(
     // The development roots' path literals, read from the addressed tree (bd
     // tea-rags-mcp-r8hme.52.19) — the same exclusion the manifests feed.
     ...(readIndexedFileImports ? { readTreeFileText } : {}),
+    // The addressed tree's own boundaries.yml, re-read on every call (bd tea-rags-mcp-r8hme.55).
+    readBoundaryPolicy,
+    // What `boundaries check` cannot judge: files the graph lacks, and changed files without edges.
+    readDeclaredChildCollections: (root) => new ProjectConfigDir(root).readCollections().collections,
+    canHaveFileEdges: createFileEdgeAdmission(),
     ...(withinRequest ? { withinRequest } : {}),
     ...(readSymbolIsTest ? { readSymbolIsTest } : {}),
     ...(readSymbolSignatures ? { readSymbolSignatures } : {}),
@@ -1653,8 +1683,8 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
   // composition consumes), so the manifest readers are looked up at call time
   // (bd tea-rags-mcp-89k7k.35.3).
   const manifestLanguages: { factory?: LanguageFactoryDescriptor } = {};
-  const readTreeDeclaredTestDependencies = (root: string): ReadonlySet<string> =>
-    readDeclaredTestDependencies(root, collectTestDependencyManifestSources(manifestLanguages.factory));
+  const readTreeDependencyScopes = (root: string): DeclaredDependencyScopes =>
+    readDeclaredDependencyScopes(root, collectTestDependencyManifestSources(manifestLanguages.factory));
   // One file-facts scan per request: the report and the review each open a
   // window on this reader, inside which both facts ride one Qdrant scroll
   // (bd tea-rags-mcp-i2zr8, tea-rags-mcp-2i7lg).
@@ -1670,7 +1700,7 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
     indexExists,
     async (collectionName) => requestFileFacts.readFileMaintenanceSignals(collectionName),
     async (collectionName) => requestFileFacts.readIndexedFileImports(collectionName),
-    readTreeDeclaredTestDependencies,
+    readTreeDependencyScopes,
     async (request) => requestFileFacts.withinRequest(request),
     async (collectionName, symbolId) => readPayloadSymbolIsTest(infra.qdrant, collectionName, symbolId),
     async (collectionName, symbolIds) => readPayloadSymbolSignatures(infra.qdrant, collectionName, symbolIds),
@@ -1704,12 +1734,22 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
   const registryWatchStop = collectionRegistry.startWatching();
 
   const essentialTrajectoryFields = composition.registry.getEssentialPayloadKeys();
+  // Complements the payload-key axis, never merges into it: a grammar or
+  // resolver bump leaves every payload key identical while relocating chunk
+  // boundaries or retargeting edges (bd tea-rags-mcp-frwka).
+  const languageVersionDriftMonitor = new LanguageVersionDriftMonitor(
+    collectionRegistry,
+    statsCache,
+    composition.languageCodeVersions,
+    composition.languageChunkSetBumpScopes,
+  );
   const driftReporter = createIndexDriftReporter({
     config,
     zodConfig,
     collectionRegistry,
     statsCache,
     composition,
+    languageVersionDriftMonitor,
   });
 
   const { ingest, projectIngestFactory, projectRegistryOps, worktreeOps } = await createIngestSection({
@@ -1739,7 +1779,7 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
     workingTreeFileFilter,
     historyAnchor,
     indexExists,
-    readTreeDeclaredTestDependencies,
+    readTreeDependencyScopes,
     requestFileFacts,
   });
   // App-layer ops (bd tea-rags-mcp-0qaht.12): composed by the api composition
@@ -1841,6 +1881,15 @@ export async function createAppContext(config: AppConfig, options?: AppContextOp
     resolveCodegraphResidual: async (path, model, options) => ingest.resolveCodegraphResidual(path, model, options),
     calibrateCodegraphResidual: async (path, model, options) => ingest.calibrateCodegraphResidual(path, model, options),
     scanProject: async (path) => (await projectIngestFactory.forPath(path)).scanProject(path),
+    listFilesMissingFromGraph: async (path, collectionName, storedPaths) =>
+      (await projectIngestFactory.forPath(path)).listFilesMissingFromStore(path, {
+        providerKey: CODEGRAPH_SYMBOLS_PROVIDER_KEY,
+        collectionName,
+        storedPaths,
+      }),
+    findOutdatedGraphLanguages: (collectionName, languages) =>
+      languageVersionDriftMonitor.findOutdatedGraphLanguages(collectionName, languages),
+    ...(codegraphContext ? { boundaryGraph: codegraphContext.graphFacade } : {}),
     schemaBuilder: composition.schemaBuilder,
     healthProbes: {
       checkQdrant: async () => infra.qdrant.checkHealth(),
@@ -2229,8 +2278,9 @@ function createIndexDriftReporter(deps: {
   collectionRegistry: CollectionRegistry;
   statsCache: StatsCache;
   composition: CompositionContext;
+  languageVersionDriftMonitor: LanguageVersionDriftMonitor;
 }): IndexDriftReporter {
-  const { config, zodConfig, collectionRegistry, statsCache, composition } = deps;
+  const { config, zodConfig, collectionRegistry, statsCache, composition, languageVersionDriftMonitor } = deps;
   // Attribution first, key list derived from it — the two must describe the
   // same set, or the drift hint would recommend a recompute for a key that
   // recompute never populates. `navigation` is written by the chunker, so it
@@ -2253,15 +2303,6 @@ function createIndexDriftReporter(deps: {
   // remedy is a plain incremental, because the repair is a migration over
   // payload already on disk.
   const statsContractDriftMonitor = new StatsContractDriftMonitor(statsCache, composition.allPayloadSignalDescriptors);
-  // Complements the payload-key monitor above, never merges into it: a grammar
-  // or resolver bump leaves every payload key identical while relocating chunk
-  // boundaries or retargeting edges (bd tea-rags-mcp-frwka).
-  const languageVersionDriftMonitor = new LanguageVersionDriftMonitor(
-    collectionRegistry,
-    statsCache,
-    composition.languageCodeVersions,
-    composition.languageChunkSetBumpScopes,
-  );
   // The same blindness one level over: a provider whose ALGORITHM changed
   // writes different values under the same keys (bd tea-rags-mcp-xi2r9). The
   // current side is the provider list the ingest slice enriches with, so a
@@ -2289,8 +2330,8 @@ function createIndexDriftReporter(deps: {
     // one env-axis claim a process env can never make.
     (stored, collectionName) =>
       buildEffectiveIndexEnvSnapshot(stored, collectionName, process.env, () => {
-        const root = collectionRegistry.get(collectionName)?.path;
-        return root === undefined ? undefined : new ProjectConfigDir(root).readEnv();
+        const entry = collectionRegistry.get(collectionName);
+        return entry ? projectConfigForEntry(entry, new ProjectConfigDir(entry.path).readEnv()) : undefined;
       }),
     buildRunningIndexEnvSnapshot(zodConfig, resolveDomainEnvCodeDefaults()),
   );
@@ -2527,7 +2568,7 @@ function createExploreSection(deps: {
   workingTreeFileFilter: WorkingTreeSection["workingTreeFileFilter"];
   historyAnchor: IndexHistoryAnchorResolver;
   indexExists: (collectionName: string) => Promise<boolean>;
-  readTreeDeclaredTestDependencies: (root: string) => ReadonlySet<string>;
+  readTreeDependencyScopes: (root: string) => DeclaredDependencyScopes;
   requestFileFacts: RequestScopedFileFactsReader;
 }): ExploreSection {
   const {
@@ -2546,7 +2587,7 @@ function createExploreSection(deps: {
     workingTreeFileFilter,
     historyAnchor,
     indexExists,
-    readTreeDeclaredTestDependencies,
+    readTreeDependencyScopes,
     requestFileFacts,
   } = deps;
   const explore = new ExploreFacade({
@@ -2601,6 +2642,7 @@ function createExploreSection(deps: {
         extractDeclarations: createNamingReviewExtractor(composition.languageFactory),
         // Type drafts (bd tea-rags-mcp-433d2): head words embedded to align a synonym head.
         embeddings: infra.embeddings,
+        projectTermsOf: readProjectTerms,
         // Every read answer carries the `workingTree` marker (bd tea-rags-mcp-xi2r9).
         workingTreeOverlay,
         indexExists,
@@ -2660,7 +2702,7 @@ function createExploreSection(deps: {
           // SAME indexed-file import read the whole-repo report uses (bd
           // tea-rags-mcp-89k7k.35.3).
           readIndexedFileImports: async (collectionName) => requestFileFacts.readIndexedFileImports(collectionName),
-          readDeclaredTestDependencies: readTreeDeclaredTestDependencies,
+          readDeclaredTestDependencies: readTreeDependencyScopes,
           readTreeFileText,
           // Each changed file is judged against the collection whose route
           // admits it — the overlay's and contains drill's route (bd tea-rags-mcp-bp46g.1).
@@ -2684,6 +2726,10 @@ function createExploreSection(deps: {
           // own declarations and reads their payloads, with no embedding.
           collectionDeclarationsOf: readCollectionDeclarations,
           readRecipes: async (collectionName) => readPayloadRecipes(infra.qdrant, collectionName),
+          // The reviewed tree's own boundaries.yml, the same read the report judges by (bd tea-rags-mcp-r8hme.55).
+          readBoundaryPolicy,
+          // ...and the generated linter files that no longer match it: a byte comparison that never runs the linter.
+          staleGeneratedFiles: async (root, policy) => new BoundaryLinterOps().staleGeneratedFiles(root, policy),
         })
       : undefined;
   const reviewFacade = reviewChangesOps
@@ -2944,6 +2990,16 @@ export function createWorkingTreeDeltaAdmission(): (relativePath: string) => boo
       .map(([language]) => language),
   );
   return (relativePath) => astFullLanguages.has(detectLanguage(relativePath));
+}
+
+/** Whether files of a path's language can have file edges: its codegraph capability is more than `none`. */
+export function createFileEdgeAdmission(): (relativePath: string) => boolean {
+  const walked = new Set(
+    [...nativeLanguageCapabilities()]
+      .filter(([, capability]) => capability.codegraph.tier !== "none")
+      .map(([language]) => language),
+  );
+  return (relativePath) => walked.has(detectLanguage(relativePath));
 }
 
 export function createSymbolChunkResolver(graphFacade?: GraphFacade): SymbolChunkResolver | undefined {

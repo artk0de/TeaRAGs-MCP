@@ -1,0 +1,56 @@
+diff --git a/recipes/review/separate-move-from-behaviour-change.md b/recipes/review/separate-move-from-behaviour-change.md
+new file mode 100644
+index 0000000..cd1157e
+--- /dev/null
++++ b/recipes/review/separate-move-from-behaviour-change.md
+@@ -0,0 +1,50 @@
++---
++when_on_review:
++  - the diff removes code from one file and adds that code to another file
++  - the diff renames a file or moves it to another directory
++  - the diff splits one file into several files or merges several files into one
++what: One merge request must not both move code between files and change the behaviour of the moved code.
++tags: [merge-request, refactoring]
++paths:
++  - "src/**"
++---
++
++# A merge request must not both move code and change its behaviour
++
++## Rule
++
++A merge request that moves code from one file to another must not change the
++behaviour of the moved code. The move and the behaviour change must be delivered
++in two separate merge requests. Separate commits within one merge request do not
++satisfy this rule.
++
++A move includes a file rename, a relocation to another directory, the split of a
++file and the merge of files.
++
++Permitted in the moving merge request: changes to `import` and `export`
++statements and to module paths that the move requires, and formatting applied to
++the moved code.
++
++Prohibited in the moving merge request: any change to the conditions,
++computations, default values, error handling, call order, side effects or
++signatures of the moved code. A bug fix is a behaviour change.
++
++## Reason
++
++A diff presents moved code as one removed block and one added block. A reviewer
++cannot detect a modification between the two blocks by reading the diff.
++
++## Example
++
++- Merge request 1: move `invoiceTotal` from `src/billing/invoice.ts` to
++  `src/billing/total.ts` and update the imports. The function body is unchanged.
++- Merge request 2: change the computation of `invoiceTotal` in
++  `src/billing/total.ts`.
++
++## Verification
++
++1. For each moved block, compare the removed lines with the added lines, for
++   example with `git diff --color-moved=plain --color-moved-ws=allow-indentation-change <base>...HEAD`.
++2. Every difference within a moved block must belong to the permitted list.
++3. If any other difference exists, report a violation and require the behaviour
++   change to be moved to a separate merge request.

@@ -845,6 +845,16 @@ export class EnrichmentCoordinator {
   }
 
   /**
+   * Those of `relPaths` that the per-file store of `providerKey` gets a row for
+   * in an index run; empty for a provider this coordinator does not have.
+   */
+  filterStorableFiles(providerKey: string, relPaths: readonly string[], root: string): string[] {
+    const provider = this.providers.find(({ key }) => key === providerKey);
+    if (!provider) return [];
+    return [...this.repairEligibleFiles(provider, new Map(relPaths.map((path) => [path, ""])), root).keys()];
+  }
+
+  /**
    * The files a provider's repair may re-extract, keyed to their run hash.
    * Narrowed per provider HERE — one pre-filtered set would make each provider's
    * orphan list wrong for the others (codegraph declines tests, git takes them).

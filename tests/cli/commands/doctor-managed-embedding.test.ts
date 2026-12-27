@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type * as ConfigModule from "../../../src/bootstrap/config/index.js";
 import { doctorDefaultDeps } from "../../../src/cli/commands/doctor.js";
-import type * as PublicApiModule from "../../../src/core/api/public/index.js";
+import type * as PublicApiModule from "../../../src/core/api/index.js";
 
 vi.mock("../../../src/bootstrap/config/index.js", async (importOriginal) => {
   const actual = await importOriginal<typeof ConfigModule>();
@@ -29,7 +29,7 @@ vi.mock("../../../src/bootstrap/config/index.js", async (importOriginal) => {
   };
 });
 
-vi.mock("../../../src/core/api/public/index.js", async (importOriginal) => ({
+vi.mock("../../../src/core/api/index.js", async (importOriginal) => ({
   ...(await importOriginal<typeof PublicApiModule>()),
   resolveQdrantUrl: vi.fn(async () => ({ mode: "external", url: "http://127.0.0.1:6333" })),
 }));

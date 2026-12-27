@@ -1,0 +1,14 @@
+{
+  "case": "10",
+  "arm": "with",
+  "exit": 0,
+  "seconds": 111,
+  "turns": 20,
+  "cost": 0.48029799999999995,
+  "calls": 18,
+  "recipes_read": [
+    "recipes/ingest/enrichment/keep-run-state-per-run.md",
+    "recipes/ingest/enrichment/report-progress.md",
+    "recipes/testing/test-speed-without-a-stopwatch.md"
+  ]
+}

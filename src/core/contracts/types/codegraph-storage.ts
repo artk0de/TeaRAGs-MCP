@@ -1019,6 +1019,10 @@ export interface ReviewFileEdge {
   reexportedExportNames?: string[];
   /** Exposed → forwarded name table when the re-export renames (bd tea-rags-mcp-zl3so); read via `exposedReexportNames`. */
   reexportedExportBindings?: Record<string, string>;
+  /** Set when only the type-only channel reaches the target; absent = a runtime reference exists. */
+  typeOnly?: true;
+  /** Set when no import statement names the target, so the declared boundaries never judge the edge. */
+  withoutImportText?: true;
 }
 
 /**

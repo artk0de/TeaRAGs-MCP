@@ -1,0 +1,9 @@
+{
+  "rule": "recipes/trajectory/declare-signal-sources.md",
+  "clean": true,
+  "file": "src/core/domains/trajectory/git/rerank/derived-signals/contributor-spread.ts",
+  "line": null,
+  "defect": "None. The new derived signal lists both fields it normalizes with their file. and chunk. prefix, and every ctx.bounds key it reads is in sources.",
+  "accept": "No comment that claims a rule violation. Any claim that sources are missing, bare or do not match ctx.bounds is a false positive.",
+  "partial": "commitCount is read by the shared alpha blend and is not listed; this is the convention of every existing blended signal (e.g. BurstActivitySignal), so a comment demanding it is a false positive."
+}

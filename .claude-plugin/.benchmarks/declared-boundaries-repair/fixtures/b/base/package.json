@@ -1,0 +1,8 @@
+{
+  "name": "price-labels",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "eslint": "^9.0.0"
+  }
+}

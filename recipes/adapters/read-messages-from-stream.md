@@ -5,6 +5,11 @@ when:
   - non-English text arrives broken from a background process
   - read text that another process sends through a socket or pipe while it runs
   - a very large answer of a background process takes many seconds to read
+when_on_review:
+  - the diff adds or changes a data handler of a socket, a pipe or a child
+    process output
+  - the diff adds or changes code that splits incoming bytes into lines or
+    messages
 what:
   Decode a byte stream with one StringDecoder per connection and scan each chunk
   once, as DaemonFrameDecoder does; never call toString() on a single chunk

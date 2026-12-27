@@ -5,6 +5,12 @@ when:
   - tell a server that is down from one that answered with an error
   - add a health check of a model server
   - a model server that is only busy is reported as down
+when_on_review:
+  - the diff adds or changes a catch around a request to an embedding or model
+    server
+  - the diff adds or changes a health check of a model server or the reason it
+    reports
+  - the diff adds or changes a condition that marks a model endpoint as down
 what:
   Take the reason from describeConnectFailure and the class from
   isConnectClassFailure; never show error.message of fetch or test its text

@@ -104,6 +104,12 @@ export { ProjectCollectionsStatusOps } from "./internal/ops/project-collections-
 export { ProjectRegistryOps } from "./internal/ops/project-registry-ops.js";
 export { ProjectConfigOps } from "./internal/ops/project-config-ops.js";
 export type { ProjectConfigInitDeps, ProjectConfigInitResult } from "./internal/ops/project-config-ops.js";
+// `tea-rags boundaries` (bd tea-rags-mcp-r8hme.55.9): the linter adapters load on first use.
+export { BoundaryLinterOps } from "./internal/ops/boundary-linter-ops.js";
+export { describeUnfinishedCodegraph } from "./internal/ops/boundary-graph-readiness.js";
+export { isInGitRepository, resolveBoundaryProjectRoot } from "./internal/ops/boundary-project-root.js";
+export { WORKING_TREE_GRAPH_BUILDING_REASON } from "./internal/infra/working-tree-graph-cache.js";
+export type { BoundaryDraft, BoundaryLinterCheck, BoundaryLinterSync } from "./internal/ops/boundary-linter-ops.js";
 export {
   SUGGEST_MIN_AGENT_FILES,
   SUGGEST_MIN_DOC_FILES,
@@ -111,14 +117,18 @@ export {
   SUGGEST_MIN_SPLIT_SHARE,
   SUGGEST_MIN_TEST_FILES,
   suggestCollections,
-  withCollectionEnvDefaults,
   type CollectionSuggestion,
   type SuggestInputFile,
 } from "./internal/ops/collection-suggest-ops.js";
 // The project-config reader: cli index commands read a project's
 // `.tea-rags/config.yml` before they fork or run (bd tea-rags-mcp-fl2q.1.4).
 export { ProjectConfigDir } from "../adapters/filesystem/project-config-dir.js";
-export { buildGitChildProcessEnv, resolveGitExecutable } from "../adapters/vcs/index.js";
+export {
+  buildGitChildProcessEnv,
+  // CLI default-branch autodetect.
+  detectDefaultBranch,
+  resolveGitExecutable,
+} from "../adapters/vcs/index.js";
 export {
   CollectionsYamlEditor,
   type CollectionDeclarationInput,
@@ -136,6 +146,10 @@ export { RecipeMissStore } from "../adapters/filesystem/recipe-miss-store.js";
 export { listRecipeMisses, type RecipeMissReport } from "./internal/ops/recipe-miss-ops.js";
 export { unmatchedRecipePathsIn } from "./internal/ops/recipe-path-check.js";
 export { validateRecipeSource, type RecipeValidationResult } from "./internal/ops/recipe-validation.js";
+export {
+  validateProjectTermsSource,
+  type ProjectTermsValidationResult,
+} from "./internal/ops/project-terms-validation.js";
 export { ReviewChangesOps } from "./internal/ops/review-changes-ops.js";
 export type { ReviewChangesOpsDeps } from "./internal/ops/review-changes-ops.js";
 export { MarkdownDocSectionSplitter } from "./internal/ops/markdown-doc-section-splitter.js";
@@ -146,7 +160,7 @@ export type { PathCollectionResolver } from "./internal/collection-resolver.js";
 // Path→collection resolution and the worktree query helpers moved off the
 // public barrel (bd tea-rags-mcp-89k7k.22): runtime logic, reached by cli
 // through this assembly surface.
-export { resolveBaseIndexEntry, resolveCollection } from "./internal/collection-resolver.js";
+export { resolveBaseIndexEntry, resolveCollection, resolveWorkingTree } from "./internal/collection-resolver.js";
 export { orphanPredicateOf } from "./internal/search-target-resolver.js";
 export type { DeclaredCollectionsReader } from "./internal/search-target-resolver.js";
 export { listWorktreeInfos, toWorktreeInfo, worktreeInfoForPath } from "./internal/ops/worktree-ops.js";
@@ -213,6 +227,49 @@ export {
 // `tea-rags llama-server status` reads each instance's sleep state from `/props`.
 export { fetchLlamaServerProps } from "../adapters/embeddings/llama-server/props.js";
 
+// ── Adapter runtime and types cli and bootstrap consume ──
+// Not on the contract barrel: `api/public` imports `contracts/` and
+// `primitives/` only, apart from type-only imports of `core/types.ts`
+// (bd tea-rags-mcp-r8hme.55.12).
+export type { EmbeddingProvider } from "../adapters/embeddings/base.js";
+export { EmbeddingProviderFactory } from "../adapters/embeddings/factory.js";
+// GGUF weights from the Ollama registry — `tea-rags llama-server fetch-model`.
+export {
+  downloadVerifiedGguf,
+  parseOllamaModelReference,
+  resolveOllamaRegistryGguf,
+  type OllamaRegistryGgufSource,
+} from "../adapters/embeddings/ollama-registry/gguf-source.js";
+export { readGgufContextLength } from "../adapters/embeddings/llama-server/gguf-metadata.js";
+export { DEFAULT_OLLAMA_EMBEDDING_MODEL } from "../adapters/embeddings/ollama.js";
+// Pinned Hugging Face GGUFs and the language → model table — `fetch-model`, `choose-model`.
+export {
+  downloadEmbeddingModelGguf,
+  EMBEDDING_MODEL_CATALOG,
+  type EmbeddingModelCatalogEntry,
+} from "../adapters/embeddings/model-catalog.js";
+export { selectEmbeddingModelForLanguages } from "../adapters/embeddings/model-choice.js";
+// Prebuilt rustc call-site driver + its pinned toolchain — `tea-rags rustc-driver install|status`.
+export {
+  downloadRustcDriverRelease,
+  installRustcDriverToolchain,
+  RUSTC_DRIVER_TOOLCHAIN_PIN,
+  rustcDriverInstallStatus,
+  type RustcDriverInstallStatus,
+} from "../adapters/rustc-driver/release-download.js";
+export { QdrantManager } from "../adapters/qdrant/client.js";
+export { resolveQdrantUrl } from "../adapters/qdrant/embedded/daemon.js";
+// `tea-rags qdrant recover` renders an optimizer error that survived the
+// recreation (bd tea-rags-mcp-ye5o).
+export { QdrantOptimizerErrorPersistsError, QdrantUnavailableError } from "../adapters/qdrant/errors.js";
+// The one definition of "chunk points only" — every CLI chunk count passes it
+// to countPoints so it agrees with get_index_status (bd tea-rags-mcp-39xca.16).
+export { chunkPointsFilter } from "../adapters/qdrant/service-points.js";
+// `resolveCollectionName` is deliberately NOT here: a consumer that hashes a
+// path bypasses the registry and addresses a collection a relocated project no
+// longer uses (bd tea-rags-mcp-dxa9w). Consumers take the path→collection resolver.
+export { validatePath } from "../adapters/filesystem/path-canonicalization.js";
+
 // ── Composition-root domain surface (bd tea-rags-mcp-k7kmu C5, h4a H2a) ──
 // `domain-boundaries.md`: bootstrap reaches domain modules only through this
 // barrel. Each section re-exports from the domain's FACADE, never a deep path;
@@ -224,6 +281,7 @@ export {
   EnvDriftMonitor,
   IndexDriftReporter,
   LanguageVersionDriftMonitor,
+  renderRecomputeCommand,
   SchemaDriftMonitor,
   StatsContractDriftMonitor,
   TrajectoryVersionDriftMonitor,
@@ -327,6 +385,7 @@ export {
   replayableRegistryEnv,
   replayRegistryEnv,
   resolveChildCollectionEnv,
+  projectConfigForEntry,
   resolveProjectEnv,
   withoutAmbientValues,
   RegistryQdrantBackendUnresolvedError,

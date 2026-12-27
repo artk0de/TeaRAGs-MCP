@@ -37,8 +37,8 @@ Loaded by `SKILL.md` Top Anti-patterns.
   another edge of the same component pair (base, or index for unchanged files);
   mainSequence = `distanceBefore` already past the threshold; layeringBackEdge =
   component pair already carried by another file edge; hubLike = already a hub
-  before the diff. facadeContract / silentCoupling / splitCandidates never carry
-  it.
+  before the diff. facadeContract / silentCoupling / splitCandidates /
+  declaredBoundaries never carry it.
 - **`remedy` ignored or paraphrased.** `remedy` (`retargetImport` /
   `restoreExport`) is a dry-run-verified cheap repair — quote it verbatim in the
   recommendation (file, names, target), never reword it into a vague "use the

@@ -7,6 +7,10 @@ when:
     code lets through
   - my new filter preset matches nothing on small projects and everything on
     large ones
+when_on_review:
+  - the diff adds a FilterPresetDef or a condition to an existing one
+  - the diff changes a threshold, percentile or fallback of a filter preset
+  - the diff removes a percentile from the labels or percentilesToCompute
 what:
   Write the threshold as percentile plus fallback on a raw signal and declare
   that percentile on the signal's descriptor

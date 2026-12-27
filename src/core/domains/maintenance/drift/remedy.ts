@@ -116,10 +116,11 @@ export function renderIndexDriftRemedy(remedy: IndexDriftRemedy, projectAlias?: 
   }
 }
 
-function renderRecomputeCommand(recompute: IndexDriftRecompute, project: string): string {
+/** `target` addresses the project, with its leading space: ` --project x` or ` /its/path`. */
+export function renderRecomputeCommand(recompute: IndexDriftRecompute, target: string): string {
   const scope = [...recompute.trajectories].sort().join(",");
   const languages = recompute.languages ? ` --languages ${[...recompute.languages].sort().join(",")}` : "";
-  return `tea-rags index-codebase${project} --force-enrichments ${scope}${languages}`;
+  return `tea-rags index-codebase${target} --force-enrichments ${scope}${languages}`;
 }
 
 /** The CLI flags of a scoped force, in a stable order. */

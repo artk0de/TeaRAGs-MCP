@@ -3,6 +3,7 @@ export type { IndexDriftAxis, IndexDriftFinding, IndexDriftMonitor } from "./mon
 export {
   foldIndexDriftRemedies,
   renderIndexDriftRemedy,
+  renderRecomputeCommand,
   renderRechunkFlags,
   resolvePayloadKeyRemedy,
   type IndexDriftRecompute,
@@ -22,7 +23,7 @@ export {
   type StatsContractFinding,
   type StatsContractJudgement,
 } from "../../../contracts/stats-contract.js";
-export { LanguageVersionDriftMonitor } from "./language-version-drift-monitor.js";
+export { LanguageVersionDriftMonitor, type OutdatedGraphLanguages } from "./language-version-drift-monitor.js";
 export { CommitDriftMonitor } from "./commit-drift-monitor.js";
 export { EnvDriftMonitor } from "./env-drift-monitor.js";
 export { TrajectoryVersionDriftMonitor } from "./trajectory-version-drift-monitor.js";

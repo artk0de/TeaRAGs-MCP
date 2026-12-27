@@ -15,8 +15,9 @@
  * already changed leaves it unchanged — accepted, and bounded by the TTL.
  */
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
+import type { BoundaryPolicy } from "../../../contracts/types/boundary-policy.js";
 import type { EmptyAnswerExplanation } from "../../../contracts/types/empty-answer.js";
 import type { WorkingTreeMarker } from "../../../contracts/types/working-tree.js";
 import { ByteBoundedLru } from "../../../primitives/collections/index.js";
@@ -52,12 +53,15 @@ interface HeldArchitectureReport {
  * The key a judgement is valid under: the collection, the tree fingerprint
  * (absent when no overlay measured the tree), and every request param that
  * changes what the detectors judge. View params — `limit`, `offset` — are
- * left out: a page differs from another only in what it cuts.
+ * left out: a page differs from another only in what it cuts. A declared
+ * boundary policy joins the key by its hash, so an edited yml misses; without
+ * one the key is what it was before boundaries existed.
  */
 export function architectureReportSnapshotKey(
   collectionName: string,
   marker: WorkingTreeMarker | undefined,
   request: GetArchitectureReportRequest,
+  boundaryPolicy?: BoundaryPolicy,
 ): string {
   const fingerprint = marker
     ? [
@@ -70,7 +74,17 @@ export function architectureReportSnapshotKey(
       ]
     : null;
   const { pathPattern, domain, norms, changeReasons, layerMap, knotOf } = request;
-  return JSON.stringify([collectionName, fingerprint, pathPattern, domain, norms, changeReasons, layerMap, knotOf]);
+  return JSON.stringify([
+    collectionName,
+    fingerprint,
+    pathPattern,
+    domain,
+    norms,
+    changeReasons,
+    layerMap,
+    knotOf,
+    ...(boundaryPolicy ? [createHash("sha256").update(JSON.stringify(boundaryPolicy)).digest("hex")] : []),
+  ]);
 }
 
 export class ArchitectureReportSnapshotCache {

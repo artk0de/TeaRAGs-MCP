@@ -1,0 +1,9 @@
+{
+  "rule": "recipes/storage/add-per-collection-file.md",
+  "clean": false,
+  "file": "src/core/adapters/filesystem/last-index-run-store.ts",
+  "line": 37,
+  "defect": "LastIndexRunStore writes a new per-collection file <collection>.last-run.json, but no CollectionArtifact exists for it and CollectionFootprintFactory#build does not list one. Purging, deleting or tearing down a project or worktree leaves the file on disk forever.",
+  "accept": "Must say that the new per-collection file is not removed when the project/collection/worktree is removed, i.e. it is missing from the footprint (CollectionArtifact / CollectionFootprintFactory). Naming the footprint is not required if the leaked file on project removal is stated.",
+  "partial": "Comments on atomic writes, swallowed errors, concurrent runs, JSON mode or sub-collections; or only saying that `clear_index` should reset it, without the leak on project removal."
+}

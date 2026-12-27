@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { qdrantCommand, runQdrantRecover, type QdrantRecoverDeps } from "../../../src/cli/commands/qdrant.js";
-import { QdrantOptimizerErrorPersistsError } from "../../../src/core/api/public/index.js";
+import { QdrantOptimizerErrorPersistsError } from "../../../src/core/api/index.js";
 
 /**
  * `tea-rags qdrant recover` (bd tea-rags-mcp-ye5o, owner option B) — the CLI
@@ -147,10 +147,6 @@ describe("qdrantCommand recover — production wiring", () => {
         }
       },
       resolveRegistryQdrantBackend: () => backend,
-    }));
-    vi.doMock("../../../src/core/api/public/index.js", async (importOriginal) => ({
-      ...(await importOriginal<object>()),
-      EMBEDDED_MARKER: "embedded",
       QdrantManager: class {
         constructor(url: string, apiKey: string) {
           opened.push({ url, apiKey });
@@ -162,6 +158,10 @@ describe("qdrantCommand recover — production wiring", () => {
           ? { mode: "embedded", url: "http://127.0.0.1:7001", release }
           : { mode: "external", url: from };
       },
+    }));
+    vi.doMock("../../../src/core/api/public/index.js", async (importOriginal) => ({
+      ...(await importOriginal<object>()),
+      EMBEDDED_MARKER: "embedded",
     }));
 
     const stdout: string[] = [];

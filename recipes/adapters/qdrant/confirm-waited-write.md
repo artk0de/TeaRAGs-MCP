@@ -5,6 +5,13 @@ when:
   - a read after a write returns old data on a large collection
   - bulk update points, then verify them at once before flipping a done flag
   - the upsert resolved after a minute, but the points are missing on scroll
+when_on_review:
+  - the diff adds a read, scroll or count of a collection that follows a write
+    to it in the same operation
+  - the diff adds a step that sets a completion marker or starts the next phase
+    after a write to Qdrant
+  - the diff adds or changes a wait for queued Qdrant writes or a use of the
+    status such a write returns
 what:
   Before reading what you just wrote to Qdrant outside enrichment, check the
   status of the waited write and wait out wait_timeout through

@@ -152,7 +152,7 @@ rules for in the files read, at most 12.
 
 | Tool | Purpose |
 | ---- | ------- |
-| `find_recipe` | The project's rules for the change in front of the agent: `intent`, optional `relativePath` or `tag`. With `relativePath` also the rules every such component must follow, new or changed. Answers `confident`, `possible` or `none` |
+| `find_recipe` | The project's rules for the change in front of the agent: `intent`, optional `relativePath` or `tag`. With `relativePath` also the rules every such component must follow, new or changed. Answers `confident`, `possible` or `none`. With `mode: "review"` it takes a list of files and returns the rules a reviewer must check |
 
 ```json
 {
@@ -162,7 +162,10 @@ rules for in the files read, at most 12.
 }
 ```
 
-**When to use:** before writing code for a task the project may have rules for.
+**When to use:** before writing code for a task the project may have rules for,
+and with `mode: "review"` when reviewing a change whose code is not in your
+working tree. For a local change `review_changes` lists the same rules in its
+section `recipeReview`.
 See [Recipes](./recipes) for the file format and the response. The CLI command
 `tea-rags recipes validate <path>` checks recipe files, and
 `tea-rags recipes misses` lists the lookups that found no sure rule.

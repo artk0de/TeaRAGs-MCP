@@ -20,7 +20,7 @@ routine implementation. Relevant source bodies and targeted edges answer those.
 ## Impact tier
 
 Tiered: stableDependencies, leakingAbstraction, norms, layering
-backEdge/knot/abstractionBypass. Others untiered
+backEdge/knot/abstractionBypass, declaredBoundaries. Others untiered
 (`summary.impactTiers.notApplicable`).
 
 - structural = no carrying file edge co-changes beyond chance.
@@ -182,6 +182,24 @@ partition SDP, mainSequence, hubLike and shotgun judge), levels by longest path
 - `summary.layering` (foundation = abstractness-1 L0 components): coverage,
   levelCount, coherence (rank correlation level vs instability).
 
+**declaredBoundaries** (repair: `repair/declaredBoundaries.md`; never edit
+boundaries.yml without the owner's consent): imports breaking the owner's
+`.tea-rags/boundaries.yml` — declared, not inferred, so a violation is not a
+heuristic. One per (yml, kind, layer pair); kinds forbidden | isolation |
+typeOnlyBreach. Only edges with import text; calls and model edges never.
+
+- `unassigned` = files no layer owns, never judged (not clean).
+- `languages.notJudged` = a layer owns files of it, no import edge leaves any of
+  its files (also: none imports anything). `judged` = ≥1 edge judged; partial
+  import coverage makes every answer a lower bound.
+- `staleExceptions` = no judged edge needs them; `unusedPermissions` = no judged
+  edge uses them; `permissionCycles` — all informational, about the yml.
+- `domain` mode: judged on the WHOLE graph; lists violations whose source is in
+  the domain, `outOfScopeForbiddenEdgeCount` = the rest.
+- `built: false` + reason = nothing judged (invalid yml, no codegraph, nothing
+  declared when asked by name). Not clean. No block and no `boundary` with
+  codegraph off server-wide.
+
 ## Options
 
 - **layerMap**: map VIEW — levels per node in scopePathPattern (file|directory
@@ -211,6 +229,11 @@ partition SDP, mainSequence, hubLike and shotgun judge), levels by longest path
     displacedRole, noCodegraph
 
   `exclusionsUnchecked` = classes no call data can check yet.
+
+  With boundaries.yml each edge also carries `boundary.verdict`, from paths
+  alone (new files too, beside UNJUDGED): allowed | forbidden | excepted |
+  unassigned | `allowedTypeOnly` = write it as `import type`, forbidden at
+  runtime.
 
 - **restructure**: what-if `move{files,toComponent}` |
   `merge{components; later fold into first}` | `split{component,groups}`,

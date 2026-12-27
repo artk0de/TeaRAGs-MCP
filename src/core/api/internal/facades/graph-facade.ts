@@ -30,7 +30,14 @@ import { join } from "node:path";
 import type { CollectionGraphHandle, GraphDbClientPool } from "../../../adapters/duckdb/pool.js";
 import type { RustcDriverPresenceProbe } from "../../../contracts/rustc-driver-status.js";
 import type {
+  BoundaryPolicy,
+  BoundaryPolicyLookup,
+  BoundaryPolicyRead,
+  BoundaryRuleSet,
+} from "../../../contracts/types/boundary-policy.js";
+import type {
   CalleeEdge,
+  FileDependencyGraph,
   InheritanceEdge,
   PersistedSymbolLineRanges,
   RelPath,
@@ -40,6 +47,7 @@ import type {
 } from "../../../contracts/types/codegraph.js";
 import type { PhysicalCollectionName } from "../../../contracts/types/collection-identity.js";
 import type { EmptyAnswerExplanation } from "../../../contracts/types/empty-answer.js";
+import type { CollectionDeclaration } from "../../../contracts/types/project-config.js";
 import type { RegistryLookup } from "../../../contracts/types/registry.js";
 import type { WorkingTree, WorkingTreeGraphReader, WorkingTreeMarker } from "../../../contracts/types/working-tree.js";
 import { recordTreeGraphState, type WorkingTreeOverlay } from "../../../domains/explore/index.js";
@@ -48,10 +56,22 @@ import {
   resolveInheritedMemberDefiner,
   type InheritedMemberGraph,
 } from "../../../domains/trajectory/codegraph/inherited-member-definer.js";
+import {
+  countBoundaryPermissionUses,
+  listLayerOwnedLanguages,
+  listLayerOwnedPaths,
+  type BoundaryPermissionUse,
+} from "../../../domains/trajectory/codegraph/symbols/index.js";
 import { resolvePhysicalCollection, splitMethodSymbol } from "../../../primitives/ids/index.js";
+import {
+  buildNonProductionPathFilter,
+  childScopeAmong,
+  compileCollectionRoute,
+} from "../../../primitives/paths/index.js";
 import type {
   GetArchitecturePlannedEdgesResponse,
   GetArchitectureReportRequest,
+  GetArchitectureReportResponse,
   GetArchitectureReportToolResponse,
   GetArchitectureRestructurePlanResponse,
   GetArchitectureRestructureResponse,
@@ -77,19 +97,25 @@ import {
 } from "../collection-resolver.js";
 import { markIndexGraphAnswer } from "../infra/working-tree-graph-marks.js";
 import { readWorkingTreeGraph } from "../infra/working-tree-graph-read.js";
-import type {
-  DeclaredTestDependencyLookup,
-  IndexedFileImportLookup,
-  TreeFileTextLookup,
+import {
+  declaredBoundaryGraphOf,
+  readProductionArchitectureGraph,
+  type DeclaredTestDependencyLookup,
+  type IndexedFileImportLookup,
+  type TreeFileTextLookup,
 } from "../ops/architecture-facts.js";
-import { ArchitecturePlannedEdgeOps } from "../ops/architecture-planned-edge-ops.js";
+import { ArchitecturePlannedEdgeOps, withPlannedEdgeBoundaries } from "../ops/architecture-planned-edge-ops.js";
 import { ArchitectureReportOps, type ArchitectureReportJudgement } from "../ops/architecture-report-ops.js";
 import {
   ARCHITECTURE_REPORT_STALE,
   ArchitectureReportSnapshotCache,
   architectureReportSnapshotKey,
 } from "../ops/architecture-report-snapshot-cache.js";
-import { architectureReportViewOf, presentArchitectureReport } from "../ops/architecture-report/index.js";
+import {
+  architectureReportViewOf,
+  presentArchitectureReport,
+  withUnjudgedBoundariesReason,
+} from "../ops/architecture-report/index.js";
 import {
   ArchitectureRestructureOps,
   type ArchitectureRestructureLookups,
@@ -180,8 +206,8 @@ export interface GraphFacadeDeps {
    */
   withinRequest?: <T>(request: () => Promise<T>) => Promise<T>;
   /**
-   * The development-only packages the manifests under a tree root declare (bd
-   * tea-rags-mcp-89k7k.35.3) — more evidence for the same test-support
+   * The development-only and runtime packages the manifests under a tree root
+   * declare (bd tea-rags-mcp-89k7k.35.3, tea-rags-mcp-r8hme.55.1) — more evidence for the same test-support
    * exclusion. Optional: absent, the manifests add nothing.
    */
   readDeclaredTestDependencies?: (root: string) => ReturnType<DeclaredTestDependencyLookup>;
@@ -191,6 +217,21 @@ export interface GraphFacadeDeps {
    * absent, no literal names a directory.
    */
   readTreeFileText?: (root: string, relPath: RelPath) => ReturnType<TreeFileTextLookup>;
+  /**
+   * The boundaries declared under a tree root (bd tea-rags-mcp-r8hme.55).
+   * Optional: absent (unit wiring), nothing is judged against a declaration.
+   */
+  readBoundaryPolicy?: BoundaryPolicyLookup;
+  /**
+   * The sub-collections `collections.yml` declares under a tree root; throws for
+   * an invalid file. Optional: absent (unit wiring), none.
+   */
+  readDeclaredChildCollections?: (root: string) => readonly CollectionDeclaration[];
+  /**
+   * Whether files of this path's language can have file edges. Optional: absent
+   * (unit wiring), every path can.
+   */
+  canHaveFileEdges?: (relPath: string) => boolean;
   /**
    * The `workingTree` marker source (bd tea-rags-mcp-xi2r9) for get_callers,
    * get_callees, find_cycles and get_architecture_report — and, through the
@@ -386,6 +427,15 @@ function addressedTestSupportLookups(
         }
       : undefined,
   };
+}
+
+/** A layer-owned source file the judged graph does not record, with what is known of why. */
+export interface LayerFileMissingFromGraph {
+  relPath: string;
+  /** The declared sub-collection holding it. */
+  collection?: string;
+  /** Why the last index run could not read or parse it. */
+  failure?: string;
 }
 
 export class GraphFacade {
@@ -860,12 +910,25 @@ export class GraphFacade {
       // One tree measurement serves the snapshot key and the read (bd tea-rags-mcp-00309).
       const measured = await this.measureWorkingTree(req);
       const marker = measured.view?.marker;
-      const snapshotKey = architectureReportSnapshotKey(measured.workingTree.baseIndex.collectionName, marker, req);
+      const boundaries = this.declaredBoundariesOf(measured.workingTree.root);
+      const boundaryPolicy = boundaries?.state === "declared" ? boundaries.policy : undefined;
+      const snapshotKey = architectureReportSnapshotKey(
+        measured.workingTree.baseIndex.collectionName,
+        marker,
+        req,
+        boundaryPolicy,
+      );
+      const withBoundaries = (answer: GetArchitectureReportResponse) =>
+        withUnjudgedBoundariesReason(answer, boundaries, req.detectors?.includes("declaredBoundaries") === true);
       const markerField = marker ? { workingTree: marker } : {};
       if (req.reportId !== undefined) {
         const held = this.reportSnapshots.lookup(req.reportId, snapshotKey);
         if (!held) return { ...ArchitectureReportOps.empty(req), empty: ARCHITECTURE_REPORT_STALE, ...markerField };
-        return { reportId: req.reportId, ...this.architectureReport.shapeResponse(held, req), ...markerField };
+        return withBoundaries({
+          reportId: req.reportId,
+          ...this.architectureReport.shapeResponse(held, req),
+          ...markerField,
+        });
       }
       const { judgement, workingTree } = await this.readMeasuredTree<{ judgement?: ArchitectureReportJudgement }>(
         measured,
@@ -877,14 +940,15 @@ export class GraphFacade {
             readIndexedFileImports: indexedFileImports,
             readDeclaredTestDependencies: declaredTestDependencies,
             readTreeFileText: treeFileText,
+            boundaryPolicy,
           }),
         }),
         {},
       );
       const treeField = workingTree ? { workingTree } : {};
-      if (!judgement) return { ...ArchitectureReportOps.empty(req), ...treeField };
+      if (!judgement) return withBoundaries({ ...ArchitectureReportOps.empty(req), ...treeField });
       const reportId = this.reportSnapshots.hold(snapshotKey, judgement);
-      return { reportId, ...this.architectureReport.shapeResponse(judgement, req), ...treeField };
+      return withBoundaries({ reportId, ...this.architectureReport.shapeResponse(judgement, req), ...treeField });
     });
     // Tool view only (bd tea-rags-mcp-9ah49): every other reader keeps the flat report;
     // the held reportId (bd tea-rags-mcp-00309) rides into the view so `next` pages the same judgement.
@@ -892,20 +956,147 @@ export class GraphFacade {
   }
 
   /**
+   * How many file edges each permission of `ruleSet` lets through, over the
+   * graph the report judges; `undefined` without a codegraph. For the draft of
+   * `tea-rags boundaries import`, which no `boundaries.yml` declares yet.
+   */
+  async countBoundaryPermissionUses(
+    addr: GraphAddressing,
+    ruleSet: BoundaryRuleSet,
+  ): Promise<BoundaryPermissionUse[] | undefined> {
+    const graph = await this.readProductionGraph(addr, { ruleSets: [ruleSet] });
+    return graph && countBoundaryPermissionUses(graph, ruleSet);
+  }
+
+  /**
+   * The languages of the files the report judges, layer-owned test support
+   * included, sorted; `undefined` without a codegraph. The report's own lists leave out a language no layer owns a
+   * file of, and one whose edges no rule set judges.
+   */
+  async listProductionLanguages(addr: GraphAddressing): Promise<string[] | undefined> {
+    const boundaries = this.declaredBoundariesOf(resolveWorkingTree(this.deps.collectionRegistry, addr).root);
+    const graph = await this.readProductionGraph(
+      addr,
+      boundaries?.state === "declared" ? boundaries.policy : undefined,
+    );
+    return graph && [...new Set(graph.files.map(({ language }) => language))].sort();
+  }
+
+  /**
+   * The languages of the files a layer of the addressed tree's declaration owns,
+   * sorted; `undefined` without a codegraph or a valid declaration.
+   */
+  async listLayerOwnedLanguages(addr: GraphAddressing): Promise<string[] | undefined> {
+    const boundaries = this.declaredBoundariesOf(resolveWorkingTree(this.deps.collectionRegistry, addr).root);
+    if (boundaries?.state !== "declared") return undefined;
+    const graph = await this.readProductionGraph(addr, boundaries.policy);
+    return graph && listLayerOwnedLanguages(graph, boundaries.policy);
+  }
+
+  /**
+   * The code files the addressed tree changed against its index, deleted ones
+   * included; `undefined` when the tree could not be measured.
+   */
+  async listChangedCodeFiles(addr: GraphAddressing): Promise<readonly string[] | undefined> {
+    const changed = (await this.measureWorkingTree(addr)).view?.changedCodePaths;
+    return changed?.filter((path) => this.deps.canHaveFileEdges?.(path) ?? true);
+  }
+
+  /**
+   * The source files a layer of the tree's declaration owns and the graph the
+   * report judges does not record, so their imports were not judged. Every file
+   * an index run gives the graph has a row there, an empty one included.
+   * `listMissingFiles` answers which files of the tree such a run would record
+   * besides the given ones; a file the report leaves out by its path does not
+   * count.
+   */
+  async listLayerFilesMissingFromGraph(
+    addr: GraphAddressing,
+    listMissingFiles: (
+      collectionName: string,
+      recordedPaths: ReadonlySet<string>,
+    ) => Promise<readonly { relPath: string; failure?: string }[]>,
+  ): Promise<LayerFileMissingFromGraph[]> {
+    const { root, baseIndex } = resolveWorkingTree(this.deps.collectionRegistry, addr);
+    const boundaries = this.declaredBoundariesOf(root);
+    if (boundaries?.state !== "declared") return [];
+    const { recordedPaths } = await this.withMarkedReadHandle<{ recordedPaths?: ReadonlySet<string> }>(
+      addr,
+      async ({ graphDb }) => ({
+        recordedPaths: new Set((await graphDb.listFileContentHashes()).map(({ relPath }) => relPath)),
+      }),
+      {},
+    );
+    if (!recordedPaths) return [];
+
+    const nonProduction = buildNonProductionPathFilter();
+    const sources = (await listMissingFiles(baseIndex.collectionName, recordedPaths)).filter(
+      ({ relPath }) => (this.deps.canHaveFileEdges?.(relPath) ?? true) && !nonProduction.ignores(relPath),
+    );
+    const owned = new Set(
+      listLayerOwnedPaths(
+        sources.map(({ relPath }) => relPath),
+        boundaries.policy,
+      ),
+    );
+    const declarations = this.deps.readDeclaredChildCollections?.(root) ?? [];
+    const routes = declarations.map((declaration) => ({
+      collection: declaration.name,
+      holds: compileCollectionRoute({ kind: "child", scope: childScopeAmong(declaration, declarations) }),
+    }));
+    return sources
+      .filter(({ relPath }) => owned.has(relPath))
+      .map(({ relPath, failure }) => {
+        const collection = routes.find(({ holds }) => holds(relPath))?.collection;
+        return { relPath, ...(collection ? { collection } : {}), ...(failure ? { failure } : {}) };
+      });
+  }
+
+  /** With a `policy`, the graph its declared boundaries are judged over. */
+  private async readProductionGraph(
+    addr: GraphAddressing,
+    policy?: BoundaryPolicy,
+  ): Promise<FileDependencyGraph | undefined> {
+    const { indexedFileImports, declaredTestDependencies, treeFileText } = addressedTestSupportLookups(this.deps, addr);
+    const { graph } = await this.withMarkedReadHandle<{ graph?: FileDependencyGraph }>(
+      addr,
+      async (handle) => {
+        const production = await readProductionArchitectureGraph(
+          handle.graphDb,
+          indexedFileImports,
+          declaredTestDependencies,
+          treeFileText,
+        );
+        return { graph: (policy ? declaredBoundaryGraphOf(production, policy) : production).graph };
+      },
+      {},
+    );
+    return graph;
+  }
+
+  /** The declaration of the tree at `root`; `undefined` when the root is unknown or no lookup is wired. */
+  private declaredBoundariesOf(root: string): BoundaryPolicyRead | undefined {
+    return root === "" ? undefined : this.deps.readBoundaryPolicy?.(root);
+  }
+
+  /**
    * `get_architecture_report` planned-edges mode (bd tea-rags-mcp-xb669.2):
    * the verdicts are judged against the INDEXED graph, never the working
-   * tree's — a planned edge must not be its own precedent.
+   * tree's — a planned edge must not be its own precedent. The declared
+   * boundaries come from the working tree: a rule edited there already holds.
    */
   async judgePlannedArchitectureEdges(req: GetArchitectureReportRequest): Promise<GetArchitecturePlannedEdgesResponse> {
     const fallback = ArchitecturePlannedEdgeOps.unavailable(req);
     const { indexedFileImports, declaredTestDependencies, treeFileText } = addressedTestSupportLookups(this.deps, req);
-    return this.withMarkedReadHandle(
+    const response = await this.withMarkedReadHandle(
       req,
       async (handle) =>
         this.plannedEdges.judge(handle.graphDb, req, indexedFileImports, declaredTestDependencies, treeFileText),
       fallback,
       "index",
     );
+    const { root } = resolveWorkingTree(this.deps.collectionRegistry, req);
+    return withPlannedEdgeBoundaries(response, this.declaredBoundariesOf(root));
   }
 
   /**

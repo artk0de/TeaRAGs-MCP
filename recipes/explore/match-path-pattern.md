@@ -5,6 +5,10 @@ when:
   - let an existing search or listing be limited to the files a glob names
   - a search with a path glob returns an empty page although files match it
   - a new listing query must honour the user's file location glob exactly
+when_on_review:
+  - the diff adds a search, listing or query that takes pathPattern
+  - the diff adds or changes a comparison of relativePath with a glob
+  - the diff changes how many rows are fetched or kept when pathPattern is set
 what:
   Treat the Qdrant path condition as a superset and narrow it with
   fetchPathPatternMatches or compilePathPatternMatcher, never trust the

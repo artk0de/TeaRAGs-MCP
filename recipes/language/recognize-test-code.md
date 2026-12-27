@@ -6,6 +6,13 @@ when:
   - treat in-file test blocks as tests in search, chunks and the call graph
   - spec helper files show up as production code in ranking and dead-code
     results
+when_on_review:
+  - the diff adds or changes a condition that recognizes a test by a file name,
+    attribute, macro or call name such as it or describe
+  - the diff adds or changes an inline-tests.ts or test-files.ts file, or its
+    registration in a language's index.ts
+  - the diff makes the walker, the chunker or a filter treat a node or file
+    differently because it is a test
 what:
   Put the decision in the language's inline-tests.ts for a node and
   test-files.ts for a path, and let the chunker, the filter and the walker read

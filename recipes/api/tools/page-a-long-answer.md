@@ -5,6 +5,12 @@ when:
   - a tool answer is too large for the client
   - let the agent fetch a list of thousands of rows over several calls
   - asking for the next page returns nothing although rows were cut for size
+when_on_review:
+  - the diff adds an MCP tool whose answer holds a list of rows
+  - the diff adds a list to the answer of an existing MCP tool or renames the
+    path of one
+  - the diff adds or changes limit, offset, truncated, nextOffset or a
+    ResponseRowsPolicy of an MCP tool
 what:
   Pass a ResponseRowsPolicy with offsetContinuation and offsetPageMarker to
   deps.register, never cut rows in the handler or set truncated from limit alone

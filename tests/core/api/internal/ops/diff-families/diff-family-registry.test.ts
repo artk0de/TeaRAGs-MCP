@@ -57,6 +57,7 @@ describe("DiffDetectorRun's per-family split", () => {
       "splitCandidates",
       "layeringBackEdge",
       "hubLike",
+      "declaredBoundaries",
     ]);
   });
 

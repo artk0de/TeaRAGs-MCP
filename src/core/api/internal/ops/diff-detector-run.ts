@@ -67,6 +67,7 @@ import {
   DIFF_FAMILY_DETECTORS,
   targetsBeforeChange,
   type DiffDetectorBaseEdgeReader,
+  type DiffDetectorBoundaryReading,
   type DiffDetectorCatalog,
   type DiffDetectorContractReader,
   type DiffDetectorGraphReader,
@@ -83,6 +84,7 @@ import {
 // the run stays their import address for its consumers.
 export type {
   DiffDetectorBaseEdgeReader,
+  DiffDetectorBoundaryReading,
   DiffDetectorCatalog,
   DiffDetectorContractReader,
   DiffDetectorGraphReader,
@@ -149,6 +151,8 @@ export interface DiffDetectorRunDeps {
    * built:false.
    */
   hubLike?: HubLikeDependencyReading;
+  /** The project's declared boundaries (bd tea-rags-mcp-r8hme.55.11); absent = that family leaves no row. */
+  boundaries?: DiffDetectorBoundaryReading;
   /**
    * The endpoint-class facts the silent-coupling family needs to apply the
    * production exclusion taxonomy (bd tea-rags-mcp-89k7k.1.10): the codegraph's
@@ -207,6 +211,7 @@ export class DiffDetectorRun {
   private readonly splitMergeAbsentReason: string;
   private readonly layering: LayeringReading | undefined;
   private readonly hubLike: HubLikeDependencyReading | undefined;
+  private readonly boundaries: DiffDetectorBoundaryReading | undefined;
   private readonly maxTraceHops: number;
   private readonly minConnectionCount: number;
   private readonly mainSequenceDistanceThreshold: number | undefined;
@@ -221,6 +226,7 @@ export class DiffDetectorRun {
     this.splitMergeAbsentReason = deps.splitMergeAbsentReason ?? NO_SPLIT_MERGE_READER_REASON;
     this.layering = deps.layering;
     this.hubLike = deps.hubLike;
+    this.boundaries = deps.boundaries;
     this.maxTraceHops = deps.maxTraceHops ?? DEFAULT_MAX_TRACE_HOPS;
     this.minConnectionCount = deps.minConnectionCount ?? DEFAULT_SDP_MIN_CONNECTION_COUNT;
     this.mainSequenceDistanceThreshold = deps.mainSequenceDistanceThreshold;
@@ -240,7 +246,7 @@ export class DiffDetectorRun {
     const verdicts = DIFF_FAMILY_DETECTORS.map((detector) => detector.judge(this.familyContext(scope, overlay)));
     return {
       findings: Object.freeze(verdicts.flatMap((verdict) => verdict.findings)),
-      detectors: Object.freeze(verdicts.map((verdict) => verdict.status)),
+      detectors: Object.freeze(verdicts.flatMap(({ status }) => (status === undefined ? [] : [status]))),
     };
   }
 
@@ -287,6 +293,7 @@ export class DiffDetectorRun {
       splitMergeAbsentReason: this.splitMergeAbsentReason,
       layering: this.layering,
       hubLike: this.hubLike,
+      boundaries: this.boundaries,
       maxTraceHops: this.maxTraceHops,
       minConnectionCount: this.minConnectionCount,
       mainSequenceDistanceThreshold: this.mainSequenceDistanceThreshold,
@@ -426,7 +433,12 @@ function retargetedEdges(edges: readonly ReviewFileEdge[], from: string, to: str
   return kept.map((edge) => (edge === into ? mergedEdge(into, moved) : edge));
 }
 
-/** One edge carrying both edges' recorded names; a list stays absent only when neither recorded it. */
+/**
+ * One edge carrying both edges' recorded names; a list stays absent only when
+ * neither recorded it. `typeOnly` only when both are: either runtime reference
+ * makes the merged edge a runtime one. `withoutImportText` likewise: either
+ * import names the target.
+ */
 function mergedEdge(into: ReviewFileEdge, moved: ReviewFileEdge): ReviewFileEdge {
   const union = (a?: readonly string[], b?: readonly string[]) =>
     a === undefined && b === undefined ? undefined : [...new Set([...(a ?? []), ...(b ?? [])])];
@@ -438,6 +450,8 @@ function mergedEdge(into: ReviewFileEdge, moved: ReviewFileEdge): ReviewFileEdge
     ...(imported !== undefined ? { importedExportNames: imported } : {}),
     ...(reexported !== undefined ? { reexportedExportNames: reexported } : {}),
     ...reexportBindingsField(unionReexportBindings(into, moved)),
+    ...(into.typeOnly && moved.typeOnly ? { typeOnly: true as const } : {}),
+    ...(into.withoutImportText && moved.withoutImportText ? { withoutImportText: true as const } : {}),
   };
 }
 

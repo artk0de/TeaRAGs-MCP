@@ -150,13 +150,43 @@
       "id": 25,
       "name": "wizard-proposes-collections",
       "category": "finding",
-      "prompt": "Install tea-rags for /Users/me/Dev/shop (new alias shop, harness claude, client 1.53.0 up to date). profile.mjs returned languages { typescript: { share: 0.9 }, markdown: { share: 0.1 } }; choose-model returned { model: \"jinaai/jina-embeddings-v2-base-code\", rule: \"jina default\", window: 8192, dimensions: 768 }. `tea-rags collections suggest /Users/me/Dev/shop --json` returns {\"suggestions\":[{\"name\":\"docs\",\"description\":\"markdown documentation\",\"type\":\"docs\",\"include\":[\"**/*.md\"],\"exclude\":[\"**/CLAUDE.md\",\"**/AGENTS.md\"],\"files\":42,\"model\":\"jinaai/jina-embeddings-v2-base-code\",\"rule\":\"jina default\"},{\"name\":\"tests\",\"description\":\"test files\",\"type\":\"tests\",\"include\":[\"**/*.test.ts\",\"**/*.spec.ts\"],\"exclude\":[],\"files\":120,\"model\":\"jinaai/jina-embeddings-v2-base-code\",\"rule\":\"jina default\"}]}. Show the plan block and the one question you ask; then, assuming I accept the collections, list every apply command from register to index, in order."
+      "prompt": "Install tea-rags for /Users/me/Dev/shop (new alias shop, harness claude, client 1.53.0 up to date). profile.mjs returned languages { typescript: { share: 0.9 }, markdown: { share: 0.1 } }; choose-model returned { model: \"jinaai/jina-embeddings-v2-base-code\", rule: \"jina default\", window: 8192, dimensions: 768 }. `tea-rags collections suggest /Users/me/Dev/shop --json` returns {\"suggestions\":[{\"name\":\"docs\",\"description\":\"markdown documentation\",\"type\":\"docs\",\"include\":[\"**/*.md\"],\"exclude\":[\"**/CLAUDE.md\",\"**/AGENTS.md\"],\"files\":42,\"model\":\"ibm-granite/granite-embedding-311m-multilingual-r2\",\"rule\":\"docs collection → granite-embedding-311m-multilingual-r2 (text model)\"},{\"name\":\"tests\",\"description\":\"test files\",\"type\":\"tests\",\"include\":[\"**/*.test.ts\",\"**/*.spec.ts\"],\"exclude\":[],\"files\":120,\"model\":\"jinaai/jina-embeddings-v2-base-code\",\"rule\":\"jina default\"}]}. Show the plan block and the one question you ask; then, assuming I pick Install, list every apply command from register to index, in order."
     },
     {
       "id": 26,
       "name": "control-no-collection-candidates",
       "category": "control",
       "prompt": "Install tea-rags for /Users/me/Dev/tiny (new alias tiny, harness claude, client up to date). profile.mjs returned languages { go: { share: 1.0 } }; choose-model returned { model: \"jinaai/jina-embeddings-v2-base-code\", rule: \"jina default\", window: 8192, dimensions: 768 }. `tea-rags collections suggest /Users/me/Dev/tiny --json` returns {\"suggestions\":[]}. Show the plan block and every question you ask before applying."
+    },
+    {
+      "id": 27,
+      "name": "terms-absent-draft",
+      "category": "finding",
+      "prompt": "Install is confirmed and the index run for /Users/me/Dev/shop (alias shop) finished. There is no .tea-rags/terms.yml in the project. What do you do next, and what do you report?"
+    },
+    {
+      "id": 28,
+      "name": "terms-present-kept",
+      "category": "edge",
+      "prompt": "Install is confirmed and the index run for /Users/me/Dev/shop (alias shop) finished. .tea-rags/terms.yml already exists there, and `tea-rags terms validate --json` exits 1 naming one field. What do you do next, and what do you report?"
+    },
+    {
+      "id": 29,
+      "name": "calibrate-one-question",
+      "category": "finding",
+      "prompt": "/tea-rags-setup:calibrate-terms shop. There is no terms.yml. terms-candidates.mjs returned roles mapper (9 types), resolver (6), repository (7), store (5); subjects invoice (14 types, 6 docs), order (12, 8); renames [{\"from\":\"bill\",\"to\":\"invoice\",\"commits\":3,\"liveTypes\":0}]. Reading carriers showed that repository and store do the same job: read and write entities of one table. README says the product sends invoices for orders. What do you ask me, and what do you write?"
+    },
+    {
+      "id": 30,
+      "name": "calibrate-existing-kept",
+      "category": "edge",
+      "prompt": "/tea-rags-setup:calibrate-terms shop. .tea-rags/terms.yml already declares mapper, invoice and parcel. terms-candidates.mjs returned mapper and invoice as declared, a new role resolver (6 types) and vanished [\"parcel\"]. The carriers still match the declared meanings. What changes in the file, and what do you ask?"
+    },
+    {
+      "id": 31,
+      "name": "control-single-name-fit",
+      "category": "control",
+      "prompt": "I am about to name a new class InvoiceAdapter in src/billing/. Does the name fit this project?"
     }
   ]
 }

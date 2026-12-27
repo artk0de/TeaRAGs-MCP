@@ -5,6 +5,10 @@ when:
   - group commits by who made them
   - compute who owns a file or what share of its commits each person made
   - the same developer is shown under different names in different files
+when_on_review:
+  - the diff counts, groups or compares commit authors
+  - the diff reads author names or e-mails from git output or a commit record
+  - the diff stores or returns an author name
 what:
   Key authors with authorIdentityKey or tallyAuthors from git/history, never by
   the author name

@@ -12,7 +12,17 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  DEV_ONLY_CHAIN,
+  DEV_ONLY_PACKAGE,
+  devOnlyChainGraph,
+  devOnlyChainPolicy,
+  readDevOnlyChainImports,
+  TOOLING_SCRIPT,
+  UNOWNED_HELPER,
+} from "../../../__helpers__/dev-only-chain-fixture.js";
+import {
   ArchitectureFactsCatalog,
+  declaredBoundaryGraphOf,
   deriveArchitectureComponentFacts,
   distanceFromMainSequenceByComponent,
   isMarkedlyLessStableBySdpBand,
@@ -157,6 +167,35 @@ describe("readProductionArchitectureGraph", () => {
     expect(production.nonProduction.ignores("src/modal/specs/renderHelper.tsx")).toBe(true);
   });
 
+  it("keeps an entry point only tests import when the manifests declare its dependency for runtime (bd tea-rags-mcp-r8hme.55.1)", async () => {
+    const graphDb = {
+      readFileDependencyGraph: vi.fn(async () =>
+        graphOf(
+          [file("src/index.ts"), file("src/cli/run.ts"), file("src/cli/testing.ts")],
+          [edge("src/index.ts", "src/cli/run.ts")],
+        ),
+      ),
+    };
+    const readIndexedFileImports = async () =>
+      new Map([
+        ["tests/index.test.ts", { isTest: true, specifiers: ["../src/index.js"] }],
+        [
+          "tests/cli/run.test.ts",
+          { isTest: true, specifiers: ["../../src/cli/run.js", "../../src/cli/testing.js", "yargs", "msw"] },
+        ],
+        ["src/cli/run.ts", { isTest: false, specifiers: ["yargs"] }],
+        ["src/cli/testing.ts", { isTest: false, specifiers: ["msw"] }],
+      ]);
+
+    const production = await readProductionArchitectureGraph(graphDb, readIndexedFileImports, () => ({
+      developmentOnly: ["msw"],
+      runtime: ["yargs"],
+    }));
+
+    expect(production.graph.files.map((f) => f.relPath)).toEqual(["src/index.ts", "src/cli/run.ts"]);
+    expect(production.testSupport).toMatchObject({ excludedFileCount: 1, testOnlyDependencyCount: 1 });
+  });
+
   it("counts a file nothing imports that type-imports a development-only package as a non-production root (bd tea-rags-mcp-r8hme.52.14)", async () => {
     const story = "src/modal/stories/Modal.stories.tsx";
     const storyArgs = "src/modal/stories/storyArgs.ts";
@@ -239,6 +278,34 @@ describe("readProductionArchitectureGraph", () => {
       developmentRootCount: 0,
     });
     expect(production.graph.files).toHaveLength(2);
+  });
+});
+
+describe("declaredBoundaryGraphOf (bd tea-rags-mcp-r8hme.55.15)", () => {
+  it("puts back the test support a layer owns, and neither an owned script nor an unowned helper", async () => {
+    const graphDb = { readFileDependencyGraph: vi.fn(async () => devOnlyChainGraph()) };
+    const production = await readProductionArchitectureGraph(
+      graphDb,
+      readDevOnlyChainImports,
+      () => new Set([DEV_ONLY_PACKAGE]),
+    );
+    const excluded = [...DEV_ONLY_CHAIN, UNOWNED_HELPER, TOOLING_SCRIPT];
+    const isExcluded = ({ graph, nonProduction }: Pick<typeof production, "graph" | "nonProduction">) =>
+      excluded.map((relPath) => {
+        const inGraph = graph.files.some((f) => f.relPath === relPath);
+        expect(nonProduction.ignores(relPath)).toBe(!inGraph);
+        return !inGraph;
+      });
+
+    expect(isExcluded(production)).toEqual([true, true, true, true, true]);
+    expect(isExcluded(declaredBoundaryGraphOf(production, devOnlyChainPolicy()))).toEqual([
+      false,
+      false,
+      false,
+      true,
+      true,
+    ]);
+    expect(graphDb.readFileDependencyGraph).toHaveBeenCalledOnce();
   });
 });
 

@@ -6,6 +6,12 @@ when:
   - put the exact command for refreshing this project into an error message
     outside the staleness report
   - a copied command fails with unknown project and shows a code_ hash as name
+when_on_review:
+  - the diff adds or changes a message that contains a tea-rags command with
+    --project or --collection
+  - the diff adds or changes code that turns a collection name into a project
+    alias
+  - the diff adds a hint or an error that tells the user to reindex a project
 what:
   Build the project and collection arguments with registryEntryAddressOf, never
   put collectionName into --project; a drift monitor returns a remedy and builds

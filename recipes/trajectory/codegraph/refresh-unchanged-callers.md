@@ -7,6 +7,10 @@ when:
   - make call resolution read a parent class or field types declared elsewhere
   - after adding a subclass override, calls in untouched files still go to the
     parent
+when_on_review:
+  - the diff makes call resolution read a fact declared in another file
+  - the diff changes a lookup of subtypes or ancestors in call resolution
+  - the diff changes which files an incremental run resolves again
 what:
   Record what a call's resolution read from other files and re-resolve the
   unchanged callers when that answer moves; do not rely on the changed files

@@ -166,4 +166,32 @@ describe("DuckDbGraphClient — readFileDependencyGraph", () => {
   it("reads an empty graph as empty", async () => {
     expect(await db.readFileDependencyGraph()).toEqual({ files: [], edges: [] });
   });
+
+  it("marks an edge typeOnly only when the type-only table holds its (source, target) key", async () => {
+    await db.upsertFile(
+      { relPath: "src/a.ts", language: "typescript" },
+      {
+        fileEdges: [
+          { targetRelPath: "src/b.ts", importText: "./b.js" },
+          { targetRelPath: "src/c.ts", importText: "./c.js" },
+        ],
+        typeOnlyFileEdges: [{ targetRelPath: "src/c.ts", importText: "./c.js" }],
+        methodEdges: [],
+      },
+    );
+    // The same target reached at runtime from another source stays a runtime edge.
+    await db.upsertFile(
+      { relPath: "src/b.ts", language: "typescript" },
+      { fileEdges: [{ targetRelPath: "src/c.ts", importText: "./c.js" }], methodEdges: [] },
+    );
+
+    const { edges } = await db.readFileDependencyGraph();
+
+    expect(edges.map((e) => [e.sourceRelPath, e.targetRelPath, e.typeOnly])).toEqual([
+      ["src/a.ts", "src/b.ts", undefined],
+      ["src/a.ts", "src/c.ts", true],
+      ["src/b.ts", "src/c.ts", undefined],
+    ]);
+    expect(edges.filter((e) => "typeOnly" in e)).toHaveLength(1);
+  });
 });

@@ -28,17 +28,20 @@
  * (`leakingAbstraction` file edge; bypass vs internal-reach is a
  * classification, not identity), `mainSequence` (component), both
  * `silentCoupling` shapes, `layeringBackEdge` (the component pair the
- * report's `layering` backEdge keys on) and `hubLike` (the component the
- * report's `hubLikeDependency` keys on). Diff-only families, with no report counterpart:
+ * report's `layering` backEdge keys on), `hubLike` (the component the
+ * report's `hubLikeDependency` keys on) and `declaredBoundaries` (the rule set,
+ * breach and layer pair — the diff names the file edge too). Diff-only families, with no report counterpart:
  * `cycles` (a file edge closing a file cycle), `facadeContract` (a facade file
- * dropping consumed names) and `splitCandidates` (split / merge verdicts, which
- * the report carries in its summary, not as violations). Report-only:
+ * dropping consumed names), `splitCandidates` (split / merge verdicts, which
+ * the report carries in its summary, not as violations) and
+ * `declaredBoundaries.staleLinterFile` (a generated file). Report-only:
  * `conventionPrivacy` leaks, `shotgunSurgery`, every `layering` kind and
  * `norms`.
  */
 
 import type { ArchitectureViolation } from "./architecture-report.js";
-import type { DiffDetectorFinding } from "./diff-detector-finding.js";
+import type { BoundaryBreachKind, BoundaryLayerPair } from "./boundary-policy.js";
+import { diffFindingEndpointRefs, type DiffDetectorFinding } from "./diff-detector-finding.js";
 
 /** The identity family a key belongs to — one per detector × kind, merged where two shapes name one violation. */
 export type ArchitectureFindingKeyFamily =
@@ -56,6 +59,8 @@ export type ArchitectureFindingKeyFamily =
   | "layering.compositionCycle"
   | "layering.island"
   | "norms.misfit"
+  | "declaredBoundaries"
+  | "declaredBoundaries.staleLinterFile"
   | "cycles"
   | "facadeContract"
   | "splitCandidates.split"
@@ -77,6 +82,8 @@ export const ARCHITECTURE_FINDING_KEY_REVISION: Readonly<Record<ArchitectureFind
   "layering.compositionCycle": 1,
   "layering.island": 1,
   "norms.misfit": 1,
+  declaredBoundaries: 1,
+  "declaredBoundaries.staleLinterFile": 1,
   cycles: 1,
   facadeContract: 1,
   "splitCandidates.split": 1,
@@ -144,6 +151,8 @@ export function architectureViolationKey(violation: ArchitectureViolation): stri
       }
     case "norms":
       return findingKey("norms.misfit", [violation.sourceRelPath, violation.targetRelPath]);
+    case "declaredBoundaries":
+      return declaredBreachKey(violation.kind, violation);
     default:
       return unkeyedArchitectureFinding(violation);
   }
@@ -180,6 +189,10 @@ export function diffDetectorFindingKey(finding: DiffDetectorFinding): string {
       return findingKey("layering.backEdge", [finding.endpoints.sourceComponent, finding.endpoints.targetComponent]);
     case "hubLike":
       return findingKey("hubLikeDependency", [finding.endpoints.component]);
+    case "declaredBoundaries":
+      return finding.evidence.kind === "forbiddenEdge"
+        ? declaredBreachKey(finding.evidence.breach, finding.evidence)
+        : findingKey("declaredBoundaries.staleLinterFile", diffFindingEndpointRefs(finding.endpoints).files);
     case "splitCandidates":
       return finding.endpoints.kind === "component"
         ? findingKey("splitCandidates.split", [finding.endpoints.component])
@@ -190,6 +203,14 @@ export function diffDetectorFindingKey(finding: DiffDetectorFinding): string {
     default:
       return unkeyedArchitectureFinding(finding);
   }
+}
+
+/** The rule set is part of the identity: two sets may reuse the same layer names. */
+function declaredBreachKey(
+  breach: BoundaryBreachKind,
+  { ruleSource, sourceLayer, targetLayer }: BoundaryLayerPair,
+): string {
+  return findingKey("declaredBoundaries", [ruleSource, breach, sourceLayer, targetLayer]);
 }
 
 function findingKey(family: ArchitectureFindingKeyFamily, endpoints: readonly string[]): string {

@@ -39,6 +39,8 @@ what the agent reads when the recipe applies.
 when:
   - retry a request that timed out
   - call an external service that may be slow
+when_on_review:
+  - the diff adds or changes a call to an external service
 what:
   Wrap outbound calls in withRetry from primitives/retry, never a hand-written
   loop
@@ -66,7 +68,8 @@ Verify: the call site contains `withRetry(`, and a test covers the timeout.
 
 | Field      | Required                 | Shape                                      | Meaning                                                               |
 | ---------- | ------------------------ | ------------------------------------------ | --------------------------------------------------------------------- |
-| `when`     | yes                      | 1–5 lines                                  | The circumstances in which the rule must be applied, known before any code is written |
+| `when`     | one of `when` and `when_on_review` | 1–5 lines                        | The circumstances in which the rule must be applied, known before any code is written |
+| `when_on_review` | one of `when` and `when_on_review` | 1–5 lines                  | The circumstances, visible in a diff, in which [a reviewer must check the rule](#conditions-for-a-reviewer) |
 | `what`     | yes                      | one line                                   | The rule in one sentence                                              |
 | `triggers` | no                       | list of literals of 3 characters or more, or [patterns](#a-trigger-as-a-pattern) | Code fragments whose appearance in a diff suggests the recipe applies |
 | `check`    | no, only with `triggers` | one literal                                | Code fragment proving the recipe was followed                         |
@@ -86,6 +89,8 @@ Limits and rules of the format:
 
 The embedded text of a recipe is its `when` lines followed by `what`, one per
 line. The body is not embedded. It is read from the file when needed.
+`when_on_review` is not embedded either, so adding it does not change which tasks
+find the recipe. A recipe that has no `when` is embedded by its `what`.
 
 ### Writing lines that are found and picked
 
@@ -140,6 +145,41 @@ place in 81 % of 480 unseen tasks to 66 %.
   name its own aspect. Merge two files only when they state the same rule.
 - Give all recipes of a collection the same number of lines. A recipe is scored
   by its best line, so a recipe with more lines gets more chances.
+
+### Conditions for a reviewer
+
+A reviewer sees a diff, not a ticket, so `when` cannot tell them which rules to
+check: many of its lines describe a defect that no diff shows. `when_on_review`
+states the same circumstance as the diff shows it.
+
+| Field | Read by | Known at that moment | Write there |
+| ----- | ------- | -------------------- | ----------- |
+| `when` | the author, before coding | the ticket | the circumstance in ticket words |
+| `when_on_review` | the reviewer | the diff | the circumstance as the diff shows it |
+| `triggers` | a program, on added lines | the text of the code | the mistake's own spelling, if it has one |
+
+For a rule that every new graph table needs a way to delete its rows:
+
+```yaml
+when_on_review:
+  - the diff adds a table with a file path column
+  - the diff adds a new source of rows to an existing table
+```
+
+- A line can be decided from the diff alone, without running anything or reading
+  the history.
+- It says when to check the rule, not what the mistake looks like. "The diff adds
+  a table that keeps rows of deleted files" is a verdict. The line has to be true
+  of code that follows the rule as well.
+- It names a concrete thing that is added, changed or removed.
+- It is narrower than `paths`. "The diff changes a resolver" adds nothing to a
+  recipe whose area is the resolvers.
+
+Most recipes need both `when` and `when_on_review`. A recipe with
+`when_on_review` alone is for review only. Write one when the author cannot act
+on the rule while coding and only the finished change can be judged. Lookups
+before an edit and by `tag` do not return it, and the
+[tag line](#tag-line-on-find_symbol) leaves its tags out.
 
 ## The area of a recipe
 
@@ -214,8 +254,8 @@ of the line. Its form is limited so that no line can make it slow:
 ## Invalid files
 
 A file breaks the format when the frontmatter block is missing or is not a YAML
-map, `when` or `what` is missing, `when` has more than five lines, `what` or a
-`when` line spans several lines, `check` appears without `triggers`, a trigger is
+map, `what` is missing, both `when` and `when_on_review` are missing, either of
+them has more than five lines, `what` or a line of the two spans several lines, `check` appears without `triggers`, a trigger is
 shorter than three characters, a trigger mapping has a key other than `regex` or a
 pattern outside the [limits](#a-trigger-as-a-pattern), `mode` is not `create`, `edit` or `all`, `paths` is
 an empty list, a tag has no letter or digit, a field has the wrong type or an
@@ -257,8 +297,8 @@ or config, so it also checks a draft outside any project.
   unmatchedPaths? }] }`.
 
 Every markdown file matched by the collection is parsed as a recipe, so a
-`README.md` inside `recipes/` is rejected like any other file without `when` and
-`what`.
+`README.md` inside `recipes/` is rejected like any other file without `what` and
+a condition.
 
 ## Declaring the collection
 
@@ -329,9 +369,9 @@ of the other steps pushes the right rule down the list.
 | Parameter         | Meaning                                                                                                |
 | ----------------- | ------------------------------------------------------------------------------------------------------ |
 | `intent`          | What the agent changes at `relativePath`, in task words. Required unless `tag` is given                |
-| `relativePath`    | The file or directory the agent is about to change. With it, the answer lists the rules of that file    |
+| `relativePath`    | The file or directory the agent is about to change. With it, the answer lists the rules of that file. In [review mode](#rules-to-check-on-review) also a list of paths |
 | `tag`             | Only recipes carrying this tag. Without `intent` it lists them and no embedding is involved            |
-| `mode`            | `create` or `edit`: leaves out the rules for the other kind of change. Default: read off `relativePath` |
+| `mode`            | `create` or `edit`: leaves out the rules for the other kind of change. Default: read off `relativePath`. `review` lists the [rules a reviewer must check](#rules-to-check-on-review) |
 | `limit`           | Default 3; with both `intent` and `relativePath` 10 and the component's own rules. An explicit limit is the size of the whole list and leaves the component's rules out |
 | `collection`      | A recipes collection name or a list of names. Default: every collection of type `recipes` in the project. `*` and collections of another type are refused |
 | `project`, `path` | Project addressing, as in every other tool                                                             |
@@ -424,7 +464,50 @@ returned, with their `tags` and `paths`.
 | `noRecipeCollections` | The project declares no recipes collection (not an error) |
 | `belowThreshold`      | Without `relativePath`: nothing is similar enough to the intent, or no recipe carries the `tag` |
 | `outOfArea`           | No recipe covers `relativePath`                           |
+| `noReviewCondition` | Review mode: recipes cover the files, none has `when_on_review` |
 | `otherMode`           | Recipes cover `relativePath`, all of them for the other kind of change |
+
+### Rules to check on review
+
+With `mode: "review"` the tool answers a different question: which rules have to
+be checked against these changed files. It is meant for a merge request whose
+code is not in your working tree. For a local change,
+[`recipeReview`](#recipereview-in-review_changes) gives the same list.
+
+```json
+{
+  "project": "tea-rags",
+  "mode": "review",
+  "relativePath": ["src/core/adapters/duckdb/route-store.ts", "src/core/adapters/duckdb/schema.ts"]
+}
+```
+
+```json
+{
+  "match": "possible",
+  "recipes": [
+    {
+      "relativePath": "recipes/trajectory/codegraph/remove-rows-of-deleted-code.md",
+      "what": "Give a new cg_* table a delete path for each way its source can vanish",
+      "whenOnReview": ["the diff adds a table with a file path column"],
+      "files": ["src/core/adapters/duckdb/route-store.ts"]
+    }
+  ],
+  "withoutReviewCondition": 12
+}
+```
+
+- `relativePath` is required, one path or a list. The files need not exist in the
+  working tree. `intent` is not used, `tag` narrows the answer.
+- The answer holds every recipe that covers at least one of the paths and has
+  `when_on_review`, the narrowest area first. There is no default `limit`.
+- Rules for new files and for existing files are both listed, because the state
+  of a file is unknown here. A row carries the `mode` of its recipe.
+- `withoutReviewCondition` counts the covering recipes that declare no
+  `when_on_review`. They are not listed, so an empty list with a count above zero
+  does not mean there is nothing to check.
+- The server does not judge the code. The agent keeps the recipes with a line
+  true of the diff, reads them and decides whether the change follows them.
 
 ### Lookups without a sure rule
 
@@ -562,6 +645,23 @@ that was never indexed answers `built: false` with the reason, while the other
 sections still answer. In a project without a recipes collection the default
 answer does not list the section; asking for it by name answers `built: false`.
 
+### `recipeReview` in `review_changes`
+
+A trigger finds only a mistake with a spelling of its own. The `recipeReview`
+section covers the other rules: it lists the recipes whose area covers a changed
+file and that declare [`when_on_review`](#conditions-for-a-reviewer). Each row
+holds `recipe`, `what`, `whenOnReview` and `files`, the changed files it covers.
+`withoutReviewCondition` counts the covering recipes without the field.
+
+It selects like [`find_recipe` in review mode](#rules-to-check-on-review), with
+one difference: the diff tells which files are new, so a recipe for the other
+[kind of change](#the-kind-of-change) is left out. Like `recipeTriggers`, the
+section is in the default set only for a project with a recipes collection. The
+hook at the end of a turn does not read it.
+
+The `mr-review` skill reads the listed conditions, checks the rules that apply
+and comments on a violated one, with the recipe's `what` as the suggestion.
+
 ## Embedding model
 
 A recipes collection does not follow the
@@ -574,22 +674,22 @@ The default model is English-only. Write recipes in English, or override the
 model for the collection.
 :::
 
-`tea-rags collections add`, and the command `collections suggest` prints, choose
-the runtime once, when the collection is declared, and write it into the
-declaration's `env`:
+The collection needs no `env` for this. When it is first indexed, and on every
+`--force`, TeaRAGs picks the runtime from the provider the project uses:
 
-| Project provider                        | Written to `env`          | Served by                            |
-| --------------------------------------- | ------------------------- | ------------------------------------ |
-| `llama-server`                          | `EMBEDDING_MODEL`         | the managed llama-server pool        |
-| Any other (Ollama, OpenAI, Voyage, Cohere) | `EMBEDDING_PROVIDER=onnx` and `EMBEDDING_MODEL` | the ONNX build of the same model     |
+| Project provider                           | Model setting                                   | Served by                        |
+| ------------------------------------------ | ----------------------------------------------- | -------------------------------- |
+| `llama-server`                             | `EMBEDDING_MODEL`                               | the managed llama-server pool    |
+| Any other (Ollama, OpenAI, Voyage, Cohere) | `EMBEDDING_PROVIDER=onnx` and `EMBEDDING_MODEL` | the ONNX build of the same model |
 
 The fallback to ONNX means a recipes collection does not depend on which models
-your project's provider hosts. Values you wrote by hand are never overwritten.
+your project's provider hosts. An indexed collection keeps the runtime it was
+built with until you rebuild it with `--force`, also when the project changes its
+provider.
 
-A declaration you write into `collections.yml` by hand gets nothing written. It
-takes the default model only when the project runs the managed llama-server.
-With any other provider it keeps the project's model, so declare the collection
-with `collections add` or set the two keys yourself.
+Values in the collection's `env` win. A declared `EMBEDDING_PROVIDER` decides the
+runtime instead of the project's. With a declared `EMBEDDING_MODEL` or
+`EMBEDDING_BASE_URL` no default model is added.
 
 ### Overriding the model
 
@@ -657,7 +757,7 @@ content.
 ## The `tea-rags-recipes` plugin
 
 The plugin is optional. `find_recipe`, `tea-rags recipes validate`, the
-`recipeTriggers` section and the recipe step of `data-driven-generation` work
+`recipeTriggers` and `recipeReview` sections and the recipe step of `data-driven-generation` work
 without it. The plugin adds the three skills above and two hooks.
 
 ### Before an edit

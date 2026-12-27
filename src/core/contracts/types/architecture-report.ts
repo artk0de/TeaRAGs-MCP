@@ -20,6 +20,7 @@
  * `ArchitectureReportSummary`.
  */
 
+import type { BoundaryBreachKind } from "./boundary-policy.js";
 import type { EdgeOrigin } from "./codegraph-residual.js";
 import type { ChangeReasonsUnavailable, CochangeBurstWindowMethod, ModuleChangeReasons, RelPath } from "./codegraph.js";
 import type { EmptyAnswerExplanation } from "./empty-answer.js";
@@ -924,6 +925,7 @@ export type ArchitectureViolation = (
   | HubLikeDependencyArchitectureViolation
   | LayeringArchitectureViolation
   | NormArchitectureViolation
+  | DeclaredBoundaryArchitectureViolation
 ) &
   ArchitectureMaintenanceCostTag &
   ArchitectureViolationImpactTierTag;
@@ -947,6 +949,27 @@ export interface NormArchitectureViolation {
     pValue: number;
     establishedDirection: ArchitectureNormEstablishedDirection;
   };
+}
+
+/** A file edge a declared boundary rule judged, with the reference that is its evidence. */
+export interface DeclaredBoundaryFileEdge extends ArchitectureFileEdge {
+  importText: string;
+}
+
+/**
+ * The file edges between two layers that break one rule set of
+ * `.tea-rags/boundaries.yml` in one way (bd tea-rags-mcp-r8hme.55).
+ */
+export interface DeclaredBoundaryArchitectureViolation {
+  detector: "declaredBoundaries";
+  /** forbidden = undeclared dependency; isolation = between slices of one layer; typeOnlyBreach = a runtime import where only a type-only one is allowed. */
+  kind: BoundaryBreachKind;
+  /** The yml whose rule the edges break. */
+  ruleSource: string;
+  sourceLayer: string;
+  targetLayer: string;
+  /** Heaviest edge first. */
+  evidence: { fileEdgeCount: number; fileEdges: DeclaredBoundaryFileEdge[] };
 }
 
 /**
@@ -1918,8 +1941,55 @@ export type ArchitectureViolationImpactTierReportSummary =
         layering: ArchitectureViolationImpactTierCounts;
         /** Present only when the request asked for norms. */
         norms?: ArchitectureViolationImpactTierCounts;
+        /** Present only when the project declares boundaries. */
+        declaredBoundaries?: ArchitectureViolationImpactTierCounts;
       };
       notApplicable: ArchitectureViolationImpactTierNotApplicable;
+    };
+
+/**
+ * The declared-boundaries block. `built: false` = nothing was judged, `reason`
+ * says why: the yml is invalid, or the detector was asked for by name and no
+ * boundaries are declared. Each list is capped at `limit`; its `…Count` is the
+ * total. Domain mode judges the whole graph too: `domain`, like `pathPattern`,
+ * narrows only which sources' violations are listed, and every other field
+ * describes the whole graph.
+ */
+export type DeclaredBoundariesReportSummary =
+  | { built: false; reason: string }
+  | {
+      built: true;
+      /** Declared layers, over all rule sets. */
+      layerCount: number;
+      /** Edges with import evidence whose two ends a layer owns. */
+      judgedEdgeCount: number;
+      /** Violations (layer pairs, not file edges). */
+      violationCount: number;
+      /** With `pathPattern` or `domain`: forbidden file edges whose source they left out. */
+      outOfScopeForbiddenEdgeCount?: number;
+      exceptedEdgeCount: number;
+      exceptedEdges: { edge: ArchitectureFileEdgeEndpoints; reason: string }[];
+      /** Exceptions no judged edge needed. */
+      staleExceptionCount: number;
+      staleExceptions: { ruleSource: string; from: string; to: string; reason: string }[];
+      /** Permissions no judged edge uses. */
+      unusedPermissionCount: number;
+      unusedPermissions: { ruleSource: string; layer: string; permission: string }[];
+      /** Layers that may reach each other through the declared permissions. */
+      permissionCycleCount: number;
+      permissionCycles: { ruleSource: string; layers: string[] }[];
+      /** Files no rule set owns — never judged. */
+      unassigned: {
+        fileCount: number;
+        /** All directories holding such files. */
+        topDirectoriesCount: number;
+        /** The largest of them; `fileCount` minus these counts is what the rest hold. */
+        topDirectories: { directory: string; fileCount: number }[];
+      };
+      /** Edges without import evidence, per source language; `modelOrigin` = residual-model edges. */
+      notJudged: { withoutImportText: Record<string, number>; modelOrigin: number };
+      /** `notJudged` = languages with a layer-owned file and no edge out of its files carrying import evidence, edgeless included. */
+      languages: { judged: string[]; notJudged: string[] };
     };
 
 export interface ArchitectureReportSummary {
@@ -1935,6 +2005,8 @@ export interface ArchitectureReportSummary {
   hubLikeDependency: HubLikeDependencyReportSummary;
   propagationCost: PropagationCostReportSummary;
   layering: LayeringReportSummary;
+  /** Present only when boundaries are declared, or the detector is asked for by name. */
+  declaredBoundaries?: DeclaredBoundariesReportSummary;
 }
 
 /**

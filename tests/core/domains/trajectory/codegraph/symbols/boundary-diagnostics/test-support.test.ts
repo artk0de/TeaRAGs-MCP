@@ -731,7 +731,66 @@ describe("classifyTestSupportFiles", () => {
   });
 });
 
+describe("a process entry point only tests import (r8hme.55.1)", () => {
+  const ENTRY = "src/index.ts";
+  const COMMAND = "src/cli/run.ts";
+  const ENTRY_TEST = "tests/index.test.ts";
+  const COMMAND_TEST = "tests/cli/run.test.ts";
+  const graph: FileDependencyGraph = { files: [file(ENTRY), file(COMMAND)], edges: [edge(ENTRY, COMMAND)] };
+  const testImports = [testImport(ENTRY_TEST, ENTRY), testImport(COMMAND_TEST, COMMAND)];
+  const RUNTIME = new Set(["yargs"]);
+
+  it("stays in production with its tree when its evidence is a declared runtime dependency", () => {
+    const classification = classifyTestSupportFiles(
+      graph,
+      testImports,
+      [testUses(COMMAND_TEST, "yargs"), uses(COMMAND, "yargs")],
+      undefined,
+      undefined,
+      undefined,
+      RUNTIME,
+    );
+
+    expect(classification.files.has(ENTRY)).toBe(false);
+    expect(classification.files.has(COMMAND)).toBe(false);
+    expect(classification.testOnlyDependencies.has("yargs")).toBe(false);
+  });
+
+  it("still names a helper importing an undeclared test-only package beside it", () => {
+    const helper = "tests/helpers/server.ts";
+    const classification = classifyTestSupportFiles(
+      { files: [...graph.files, file(helper)], edges: graph.edges },
+      [...testImports, testImport(ENTRY_TEST, helper)],
+      [
+        testUses(COMMAND_TEST, "yargs"),
+        uses(COMMAND, "yargs"),
+        testUses(ENTRY_TEST, "msw"),
+        uses(helper, "msw"),
+        uses(helper, "yargs"),
+      ],
+      undefined,
+      undefined,
+      undefined,
+      RUNTIME,
+    );
+
+    expect([...classification.files]).toEqual([helper]);
+    expect([...classification.testOnlyDependencies]).toEqual(["msw"]);
+  });
+});
+
 describe("deriveTestOnlyDependencies", () => {
+  it("never names a dependency declared for runtime, even one declared for development too (r8hme.55.1)", () => {
+    const dependencies = deriveTestOnlyDependencies(
+      [testUses(SPEC, "yargs"), testUses(SPEC, "react"), testUses(SPEC, "msw")],
+      new Set(),
+      new Set(["react", "msw"]),
+      new Set(["yargs", "react"]),
+    );
+
+    expect([...dependencies]).toEqual(["msw"]);
+  });
+
   it("ignores the imports of a test-side file — one nothing imports is neither test nor production evidence", () => {
     const orphan = "playwright-ct.config.ts";
     const dependencies = deriveTestOnlyDependencies(

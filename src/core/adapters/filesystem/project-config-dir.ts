@@ -7,7 +7,7 @@
  * spelling — and never a secret.
  */
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, statSync, type Stats } from "node:fs";
 import { join } from "node:path";
 
 import { parse } from "yaml";
@@ -22,6 +22,7 @@ import {
   llamaServerMarkerLayerConflict,
 } from "../../contracts/llama-server-marker.js";
 import { REGISTRY_ENV_GROUPS } from "../../contracts/registry-env-groups.js";
+import type { BoundaryPolicy, BoundaryRuleSet } from "../../contracts/types/boundary-policy.js";
 import type { CollectionScope } from "../../contracts/types/collection-route.js";
 import {
   COLLECTION_CONTENT_TYPES,
@@ -35,22 +36,77 @@ import {
   type ProjectConfigEnv,
   type ProjectConfigSource,
 } from "../../contracts/types/project-config.js";
+import type { ProjectTerm } from "../../contracts/types/project-terms.js";
 import { childScopeAmong } from "../../primitives/paths/index.js";
 import { mainCheckoutCounterpartOf } from "../vcs/index.js";
+import { parseDomainRuleSet, parseProjectRuleSet } from "./project-boundaries-config.js";
 import { ProjectConfigError } from "./project-config-errors.js";
+import { isMap, requireGlobs, requireText } from "./project-config-shape.js";
+import { parseProjectTerms } from "./project-terms-file.js";
 
 export const PROJECT_CONFIG_DIR_NAME = ".tea-rags";
 
-export type ProjectConfigFileName = "config" | "collections";
+export type ProjectConfigFileName = "config" | "collections" | "boundaries" | "terms";
 
 /** File access seam; `null` = the file is absent. */
 export interface ProjectConfigDirFs {
   readFile: (path: string) => string | null;
+  /**
+   * The entries of a directory; `null` = the directory is absent, and anything
+   * else standing at the path throws `ProjectConfigError`. Only
+   * {@link ProjectConfigDir#readBoundaries} lists one: a seam without it reads
+   * no per-domain boundary files.
+   */
+  listDir?: (path: string) => ProjectConfigDirEntry[] | null;
+  /** Whether a symlink stands at `path`, whatever it leads to. */
+  isSymbolicLink?: (path: string) => boolean;
 }
+
+export interface ProjectConfigDirEntry {
+  name: string;
+  isDirectory: boolean;
+}
+
+const BROKEN_SYMLINK = "is a symlink that leads nowhere or loops — fix or remove it";
 
 const nodeFs: ProjectConfigDirFs = {
   readFile: (path) => (existsSync(path) ? readFileSync(path, "utf-8") : null),
+  listDir: (path) => {
+    const stats = statFollowingLinks(path);
+    if (stats === undefined) {
+      if (!isSymbolicLink(path)) return null;
+      throw new ProjectConfigError(path, BROKEN_SYMLINK);
+    }
+    if (!stats.isDirectory()) throw new ProjectConfigError(path, "a directory is expected, not a file");
+    return readdirSync(path).map((name) => ({
+      name,
+      isDirectory: statSync(join(path, name), { throwIfNoEntry: false })?.isDirectory() === true,
+    }));
+  },
+  isSymbolicLink,
 };
+
+/** `undefined` = no target is reached: nothing there, or a symlink that dangles or loops. */
+function statFollowingLinks(path: string): Stats | undefined {
+  try {
+    return statSync(path, { throwIfNoEntry: false });
+  } catch (error) {
+    if (errorCodeOf(error) === "ELOOP") return undefined;
+    throw error;
+  }
+}
+
+function isSymbolicLink(path: string): boolean {
+  try {
+    return lstatSync(path).isSymbolicLink();
+  } catch (error) {
+    // ENOTDIR: a parent is a file, so nothing is at `path`.
+    if (["ENOENT", "ENOTDIR"].includes(errorCodeOf(error))) return false;
+    throw error;
+  }
+}
+
+const errorCodeOf = (error: unknown): string => (error as NodeJS.ErrnoException).code ?? "";
 
 /** spelling → canonical, derived from the one contract table. */
 const CANONICAL_BY_SPELLING: ReadonlyMap<string, string> = new Map(
@@ -65,9 +121,6 @@ const isEnvScalar = (value: unknown): value is string | number | boolean =>
   typeof value === "string" || typeof value === "number" || typeof value === "boolean";
 
 const COLLECTION_NAME = /^[a-z0-9-]{1,32}$/;
-
-const isMap = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 
 export class ProjectConfigDir {
   readonly dir: string;
@@ -161,6 +214,13 @@ export class ProjectConfigDir {
       : new ProjectConfigDir(mainCheckoutRoot, this.fs).pathOf("collections", true);
   }
 
+  /** The committed `terms.yml`; no local layer. `[]` when absent. Throws `ProjectTermsError`. */
+  readTerms(): ProjectTerm[] {
+    const path = this.pathOf("terms");
+    const text = this.fs.readFile(path);
+    return text === null ? [] : parseProjectTerms(text, path);
+  }
+
   /** `docDrift` of config.yml ⊕ config.local.yml, validated; `ignore` globs unioned, committed first. Throws `ProjectConfigError`. */
   readDocDrift(): ProjectConfigDocDrift {
     const ignore: string[] = [];
@@ -179,6 +239,83 @@ export class ProjectConfigDir {
       }
     }
     return { ignore };
+  }
+
+  /**
+   * The declared layer boundaries, validated: the rule set of boundaries.yml,
+   * then one per boundaries/<domain>.yml in name order; `undefined` when none is
+   * declared. A domain file requires boundaries.yml. A boundaries.local.yml is
+   * an error: architecture is shared and has no local override. Every failure,
+   * one of the file system included, throws a `ProjectConfigError` naming the file.
+   */
+  readBoundaries(): BoundaryPolicy | undefined {
+    const path = this.pathOf("boundaries");
+    // Read first: when `.tea-rags/` itself cannot be entered, the error names this file.
+    const text = this.readBoundaryText(path);
+    const localPath = this.pathOf("boundaries", true);
+    if (this.readBoundaryText(localPath) !== null) {
+      throw new ProjectConfigError(
+        localPath,
+        "architecture is shared and has no local override — declare it in boundaries.yml",
+      );
+    }
+    const domainFiles = this.listDomainBoundaryFiles();
+    if (text === null) {
+      if (domainFiles.length === 0) return undefined;
+      throw new ProjectConfigError(
+        join(this.dir, "boundaries", domainFiles[0]),
+        "a domain file only tightens boundaries.yml — declare that first",
+      );
+    }
+    return {
+      ruleSets: [
+        parseProjectRuleSet(path, `${PROJECT_CONFIG_DIR_NAME}/boundaries.yml`, parseConfigText(path, text)),
+        ...domainFiles.map((name) => this.readDomainRuleSet(name)),
+      ],
+    };
+  }
+
+  /**
+   * The names of boundaries/*.yml in code-unit order. An entry that looks like a
+   * rule file but would not be read is an error, never skipped.
+   */
+  private listDomainBoundaryFiles(): string[] {
+    const dir = join(this.dir, "boundaries");
+    const entries = [...(namingFile(dir, () => this.fs.listDir?.(dir)) ?? [])].sort((a, b) =>
+      a.name < b.name ? -1 : 1,
+    );
+    return entries.flatMap(({ name, isDirectory }) => {
+      if (isDirectory) {
+        throw new ProjectConfigError(
+          join(dir, name),
+          "a subdirectory is not read — keep every domain file in boundaries/",
+        );
+      }
+      if (!/\.ya?ml$/i.test(name)) return [];
+      if (!name.endsWith(".yml")) {
+        throw new ProjectConfigError(join(dir, name), "is not read — name a domain file <domain>.yml");
+      }
+      if (name.endsWith(".local.yml")) {
+        throw new ProjectConfigError(join(dir, name), "architecture is shared and has no local override");
+      }
+      return [name];
+    });
+  }
+
+  private readDomainRuleSet(name: string): BoundaryRuleSet {
+    const path = join(this.dir, "boundaries", name);
+    const text = this.readBoundaryText(path);
+    if (text === null) throw new ProjectConfigError(path, "is listed but cannot be read");
+    return parseDomainRuleSet(path, `${PROJECT_CONFIG_DIR_NAME}/boundaries/${name}`, parseConfigText(path, text));
+  }
+
+  /** `null` = nothing stands at `path`: a symlink that leads nowhere would switch every rule off unseen. */
+  private readBoundaryText(path: string): string | null {
+    return namingFile(path, () => {
+      const text = this.fs.readFile(path);
+      if (text === null && this.fs.isSymbolicLink?.(path)) throw new ProjectConfigError(path, BROKEN_SYMLINK);
+      return text;
+    });
   }
 
   /**
@@ -297,18 +434,34 @@ export class ProjectConfigDir {
 
   private parseFile(path: string): Record<string, unknown> {
     const text = this.fs.readFile(path);
-    if (text === null) return {};
-    let parsed: unknown;
-    try {
-      parsed = parse(text);
-    } catch (error) {
-      throw new ProjectConfigError(path, `invalid YAML — ${error instanceof Error ? error.message : String(error)}`);
-    }
-    if (parsed === null || parsed === undefined) return {};
-    if (!isMap(parsed)) throw new ProjectConfigError(path, "top level must be a map");
-    return parsed;
+    return text === null ? {} : parseConfigText(path, text);
   }
 }
+
+/** `{}` for an empty document. */
+function parseConfigText(path: string, text: string): Record<string, unknown> {
+  let parsed: unknown;
+  try {
+    parsed = parse(text);
+  } catch (error) {
+    throw new ProjectConfigError(path, `invalid YAML — ${messageOf(error)}`);
+  }
+  if (parsed === null || parsed === undefined) return {};
+  if (!isMap(parsed)) throw new ProjectConfigError(path, "top level must be a map");
+  return parsed;
+}
+
+/** `read` with a raw file system error, which may not name the file, turned into a `ProjectConfigError` that does. */
+function namingFile<T>(path: string, read: () => T): T {
+  try {
+    return read();
+  } catch (error) {
+    if (error instanceof ProjectConfigError) throw error;
+    throw new ProjectConfigError(path, `cannot be read — ${messageOf(error)}`);
+  }
+}
+
+const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /**
  * The embedding-binding keys of a LOWER layer that `layer` replaces (bd
@@ -326,28 +479,12 @@ function embeddingBindingKeysOutranked(layer: Record<string, string>): string[] 
   return layerDeclaresUnmanagedBinding(layer) ? [LLAMA_SERVER_MANAGED_KEY] : [];
 }
 
-function requireText(path: string, field: string, value: unknown): string {
-  if (value === undefined) throw new ProjectConfigError(path, `${field}: required`);
-  if (typeof value !== "string" || value.trim() === "") {
-    throw new ProjectConfigError(path, `${field}: must be a non-empty string`);
-  }
-  return value;
-}
-
 function requireType(path: string, field: string, value: unknown): CollectionContentType {
   const type = COLLECTION_CONTENT_TYPES.find((candidate) => candidate === value);
   if (type === undefined) {
     throw new ProjectConfigError(path, `${field}: required, one of ${COLLECTION_CONTENT_TYPES.join(" | ")}`);
   }
   return type;
-}
-
-function requireGlobs(path: string, field: string, value: unknown, nonEmpty: boolean): string[] {
-  if (!Array.isArray(value) || !value.every((glob) => typeof glob === "string")) {
-    throw new ProjectConfigError(path, `${field}: must be a list of glob strings`);
-  }
-  if (nonEmpty && value.length === 0) throw new ProjectConfigError(path, `${field}: must not be empty`);
-  return value;
 }
 
 function parseEnabled(path: string, name: string, raw: unknown): boolean {

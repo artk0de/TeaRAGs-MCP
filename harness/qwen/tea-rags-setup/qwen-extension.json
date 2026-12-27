@@ -1,6 +1,6 @@
 {
   "name": "tea-rags-setup",
   "displayName": "TeaRAGs Setup",
-  "version": "0.9.0",
-  "description": "One-step TeaRAGs install — llama-server embeddings, plugin and MCP server, project registration, first index — plus re-tuning"
+  "version": "0.10.1",
+  "description": "One-step TeaRAGs install — llama-server embeddings, plugin and MCP server, project registration, docs collections, terms, first index — plus re-tuning and terms calibration"
 }

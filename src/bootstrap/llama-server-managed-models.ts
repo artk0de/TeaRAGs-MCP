@@ -9,8 +9,12 @@
  * starts it eagerly; it provisions on its first embed.
  */
 
-import { CollectionRegistry, resolveProjectEnv, type CollectionEntry } from "../core/api/index.js";
-import { DEFAULT_OLLAMA_EMBEDDING_MODEL } from "../core/api/public/index.js";
+import {
+  CollectionRegistry,
+  DEFAULT_OLLAMA_EMBEDDING_MODEL,
+  resolveProjectEnv,
+  type CollectionEntry,
+} from "../core/api/index.js";
 import { parseAppConfigZod } from "./config/index.js";
 import { resolveEmbeddingProviderChoice } from "./embedding-provider-choice.js";
 import type { LlamaServerPoolDispatcherPort } from "./llama-server-pool-runtime.js";

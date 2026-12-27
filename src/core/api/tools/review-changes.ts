@@ -48,6 +48,7 @@ const REVIEW_CHANGES_ROWS: ResponseRowsPolicy = {
     "review.sections.docReferences.brokenIntroduced",
     "review.sections.docReferences.undocumentedEnv",
     "review.sections.recipeTriggers.rows",
+    "review.sections.recipeReview.rows",
   ],
   narrowing: ["files", "sections"],
 };
@@ -80,7 +81,7 @@ const reviewChangesInputShape = (sectionIds: readonly [ReviewSectionId, ...Revie
     .min(1)
     .optional()
     .describe(
-      "Section allowlist, default all registered (recipeTriggers: only with a recipes collection). Unknown id = error; not requested = omitted.",
+      "Section allowlist, default all registered (recipeReview, recipeTriggers: only with a recipes collection). Unknown id = error; not requested = omitted.",
     ),
 });
 

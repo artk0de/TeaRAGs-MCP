@@ -935,6 +935,14 @@ export class IndexingOps {
     });
   }
 
+  /** See `IndexPipeline#listFilesMissingFromStore`. */
+  async listFilesMissingFromStore(
+    path: string,
+    query: Parameters<IndexPipeline["listFilesMissingFromStore"]>[1],
+  ): ReturnType<IndexPipeline["listFilesMissingFromStore"]> {
+    return this.indexing.listFilesMissingFromStore(await validatePath(path), query);
+  }
+
   /** The admission digest `scanProject` reports, without walking the tree (bd tea-rags-mcp-fl2q.2.9). */
   async admissionDigest(path: string): Promise<string> {
     return this.indexing.admissionDigest(await validatePath(path));

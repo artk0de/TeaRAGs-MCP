@@ -83,10 +83,12 @@ function defaultDeps(): QdrantRecoverDeps {
       CollectionRegistry,
       collectionHoldsCodegraphData,
       OptimizerRecoveryOps: Ops,
+      QdrantManager,
       resolveDomainEnvCodeDefaults,
+      resolveQdrantUrl,
       resolveRegistryQdrantBackend,
     } = await import("../../core/api/index.js");
-    const { EMBEDDED_MARKER, QdrantManager, resolveQdrantUrl } = await import("../../core/api/public/index.js");
+    const { EMBEDDED_MARKER } = await import("../../core/api/public/index.js");
 
     const config = parseAppConfig();
     const registry = new CollectionRegistry(config.paths.appData, {

@@ -7,6 +7,10 @@ when:
   - add a per-chunk count that is zero for most of the code
   - lowest band of a rate starts well above zero, as if clean files never
     existed
+when_on_review:
+  - the diff adds stats labels or percentiles to a numeric payload signal
+  - the diff changes zeroIsValidObservation, structuralAtoms or coSignalClass
+  - the diff changes the cases in which a stored signal gets the value 0
 what:
   State on the descriptor what special values mean, with
   stats.zeroIsValidObservation for a measured 0 and stats.structuralAtoms for a

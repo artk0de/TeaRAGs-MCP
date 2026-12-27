@@ -6,6 +6,12 @@ when:
   - let a command skip a part of its work or go on when a service does not
     answer
   - a section vanishes from the status output and consumers take that as healthy
+when_on_review:
+  - the diff adds or changes a key of the object a command prints with --json
+  - the diff adds or changes a printed line or section that states success,
+    failure or health of a step
+  - the diff adds a branch in which a command skips a step, detaches from it or
+    continues after an error
 what:
   Emit the outcome key in every run and say explicitly that nothing was
   measured, never leave the key out or answer with an empty list of failures

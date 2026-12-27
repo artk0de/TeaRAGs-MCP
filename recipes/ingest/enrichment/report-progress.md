@@ -5,6 +5,12 @@ when:
   - add a progress bar for a new indexing phase
   - show how far enrichment has got while updating only a few files
   - progress goes far above 100 percent and then resets during chunk enrichment
+when_on_review:
+  - the diff adds or changes a progress callback call, or the applied, total or
+    totalFinal value passed to it
+  - the diff changes a counter that progress is computed from, such as
+    grandFileCount, chunkTotal or chunksQueued
+  - the diff adds an indexing or enrichment phase that has its own progress bar
 what:
   Report a cumulative value against the total this run will really process, both
   in one unit (files for file level, chunks for chunk level)

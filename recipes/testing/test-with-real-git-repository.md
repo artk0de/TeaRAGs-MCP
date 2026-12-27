@@ -5,6 +5,10 @@ when:
   - set up commits, renames or a linked worktree for a test
   - git-based tests are slow because each case builds history from scratch
   - cover rename detection or blame of uncommitted edits against actual commits
+when_on_review:
+  - the diff adds a test that runs git commands or needs a git repository
+  - the diff changes the commits, renames or worktrees that a test sets up
+  - the diff changes a setup hook of a test that uses a git repository
 what:
   Build the repository once with copyGitRepoTemplate or
   prebuildGitWorkingTreeFixture and give each test a copy, never run git init

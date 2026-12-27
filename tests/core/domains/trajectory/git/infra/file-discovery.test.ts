@@ -190,8 +190,12 @@ describe("file-phase single-discovery equivalence (real git)", () => {
   });
   beforeEach(() => {
     store = isolateStoreDir();
+    // The provider reads a 12-month window back from today; the fixture's commits
+    // are dated 2026-01-01 and would leave it. Date only: git needs real timers.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-02-01T00:00:00Z") });
   });
   afterEach(() => {
+    vi.useRealTimers();
     store.restore();
   });
 

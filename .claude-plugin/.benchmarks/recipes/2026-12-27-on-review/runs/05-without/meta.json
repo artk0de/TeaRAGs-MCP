@@ -1,0 +1,10 @@
+{
+  "case": "05",
+  "arm": "without",
+  "exit": 0,
+  "seconds": 141,
+  "turns": 25,
+  "cost": 0.6149758000000001,
+  "calls": 23,
+  "recipes_read": []
+}

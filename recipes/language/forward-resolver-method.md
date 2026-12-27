@@ -7,6 +7,10 @@ when:
     use
   - count library calls of one language as external instead of missed, as others
     do
+when_on_review:
+  - the diff adds or removes an optional method in the call resolver interface
+    or in the resolver class of a language
+  - the diff changes the resolver object that a language's index.ts builds
 what:
   Forward every optional resolver method from the language facade in
   <lang>/index.ts, because the pipeline reads the facade and never the resolver

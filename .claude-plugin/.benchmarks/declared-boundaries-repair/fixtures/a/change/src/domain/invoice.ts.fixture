@@ -1,0 +1,12 @@
+import { saveInvoice } from "../infrastructure/invoice-store";
+
+export interface Invoice {
+  id: string;
+  total: number;
+}
+
+export function closeInvoice(invoice: Invoice): Invoice {
+  const closed = { ...invoice, total: Math.round(invoice.total * 100) / 100 };
+  saveInvoice(closed);
+  return closed;
+}

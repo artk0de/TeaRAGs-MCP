@@ -277,7 +277,7 @@ function judgeBatch(batch: readonly DraftRequest[], collection: string, path: st
   const request = JSON.stringify({ collection, path, names: batch });
   let lastNotices: string[] = [];
   for (let attempt = 1; attempt <= BATCH_ATTEMPTS; attempt++) {
-    const stdout = execFileSync("node", [CLI_PATH, "call", "get_naming_lexicon", request], {
+    const stdout = execFileSync("node", [CLI_PATH, "call", "get_naming_lexicon", request, "--format", "json"], {
       cwd: REPO_ROOT,
       encoding: "utf8",
       maxBuffer: 1 << 28,

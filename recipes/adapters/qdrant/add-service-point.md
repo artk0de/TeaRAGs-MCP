@@ -5,6 +5,10 @@ when:
   - store a record about the whole index next to its chunks
   - a new metadata record shows up as a search hit with no content
   - writing an internal record is refused because its vector has a wrong size
+when_on_review:
+  - the diff adds a write of a point that is not a code or documentation chunk
+  - the diff adds or changes a _type value or SERVICE_POINT_TYPES
+  - the diff adds or changes the vector of a marker or metadata point
 what:
   Give a non-chunk point a _type listed in SERVICE_POINT_TYPES and a zero vector
   as wide as the collection, never a vector sized by the embedding model

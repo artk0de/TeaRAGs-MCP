@@ -17,11 +17,13 @@ recipe. Never add it to a collection's `include`, never re-include it with `!`.
   "cases": [
     {
       "id": "E1",
-      "kind": "governed | near | trap",
+      "kind": "governed | near | trap | review",
       "points": ["P1"],
-      "prompt": "<task in ticket words>",
+      "prompt": "<task in ticket words; review → the diff itself>",
       "context": ["<repo path the agent may read>"],
-      "expected": ["<checkable in the code it writes: what, where>"]
+      "expected": [
+        "<checkable in the code it writes: what, where; review → violated: <line> | followed | not picked>"
+      ]
     }
   ],
   "runs": [
@@ -48,6 +50,11 @@ recipe. Never add it to a collection's `include`, never re-include it with `!`.
   wrong, or a task that is shorter without the rule. The observed failure that
   caused the recipe IS the first trap.
 - `near` ≥ 1: same area or topic, no `when` line true. Expected: not picked.
+- `review`: recipe has `when_on_review` → 3 more cases, each a short diff
+  (`+`/`-` lines, file name): one breaks the rule (`violated: <line>`), one
+  keeps it (`followed`), one in the same area the rule does not concern
+  (`not picked`). Review-only recipe → these three are the whole file; every
+  point that a diff can break goes into the first.
 - `prompt` never names the rule, its helper, the recipe or "as usual here".
   Point about place or order → `expected` says where ("called in `run`, before
   the transaction"), not that the call is present.
@@ -64,6 +71,13 @@ no file. Do not open `recipes/`, do not call find_recipe." Neither gets `kind`,
   neighbours Step 4 returned (≥ 3 rows, draft not first), and the draft's body
   under the list. Per case first `PICK <paths | none>`, then the code.
 
+`review` cases → a pair of their own, never beside the others: their diffs show
+the right code. Both: "Review each diff. Edit no file. Do not open `recipes/`,
+do not call find_recipe. Per diff: `<case> → <problems with line | none>`."
+`with` also gets the rule list, `what` + `when_on_review` per row, body of the
+draft below: per diff first `PICK <paths of rules with a true line | none>`,
+then per picked rule `violated: <line> | followed | not applicable`.
+
 No subagents here (you are one, or the client has none) → write the file with
 `"runs": []`, print `EVALS written, not run`. Never play an arm yourself: you
 know the answer.
@@ -72,21 +86,25 @@ know the answer.
 
 Grade against `expected`, quote the line that decides. Then:
 
-| Result                                          | Do                                                                           |
-| ----------------------------------------------- | ---------------------------------------------------------------------------- |
-| `with` passes all, `without` fails ≥ 1          | done                                                                         |
-| `with`: governed / trap not picked              | the circumstance is missing or narrowed → that `when` line, else `what`      |
-| `with`: picked, point broken                    | that point's sentence in the body: explicit place / order, or the example    |
-| `with`: near picked                             | the `when` line that is true of it; else `what` names its side of the border |
-| `without` passes all                            | rule adds nothing measurable → show the user, ask: drop, or keep as a record |
-| case is wrong (expected contradicts the recipe) | fix the case, say so in the report; never loosen `expected` to get a pass    |
+| Result                                          | Do                                                                                                      |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `with` passes all, `without` fails ≥ 1          | done                                                                                                    |
+| `with`: governed / trap not picked              | the circumstance is missing or narrowed → that `when` line, else `what`                                 |
+| `with`: picked, point broken                    | that point's sentence in the body: explicit place / order, or the example                               |
+| `with`: near picked                             | the `when` line that is true of it; else `what` names its side of the border                            |
+| `review`: rule not picked on break / keep       | the `when_on_review` line is false of that diff: it names the mistake or one spelling → name the change |
+| `review`: picked on the third diff              | the line is as wide as the area → narrow it                                                             |
+| `review`: picked, wrong verdict                 | that point's sentence in the body, else its verify line                                                 |
+| `without` passes all                            | rule adds nothing measurable → show the user, ask: drop, or keep as a record                            |
+| case is wrong (expected contradicts the recipe) | fix the case, say so in the report; never loosen `expected` to get a pass                               |
 
 One fix per failed case, smallest edit. Then Step 3 again, and a fresh `with`
 subagent for the failed cases + one passed. ≤ 3 rounds; still failing → stop,
 report which point agents do not follow and why, ask whether to land it.
 
-A `when` line reworded after a case failed is tuned to that case → the re-run
-adds one new `governed` case, written before the edit.
+A `when` / `when_on_review` line reworded after a case failed is tuned to that
+case → the re-run adds one new `governed` / `review` case, written before the
+edit.
 
 ## Revising a recipe that has the file
 

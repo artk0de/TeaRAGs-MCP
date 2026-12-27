@@ -52,6 +52,15 @@ describe("find_recipe tool", () => {
     expect(inputSchema.safeParse({ project: "p", intent: "x", mode: "all" }).success).toBe(false);
   });
 
+  it("takes review as mode, with one path or a list of them", () => {
+    const { inputSchema } = registerTool().config;
+    for (const relativePath of ["src/a.ts", ["src/a.ts", "src/b.ts"]]) {
+      const request = { project: "p", mode: "review", relativePath };
+      expect(inputSchema.safeParse(request).data).toEqual(request);
+    }
+    expect(inputSchema.safeParse({ project: "p", mode: "review", relativePath: [] }).success).toBe(false);
+  });
+
   it("forwards the request and answers the result as JSON", async () => {
     const result = { match: "none", recipes: [], reason: "noRecipeCollections" };
     const findRecipe = vi.fn().mockResolvedValue(result);

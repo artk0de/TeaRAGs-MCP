@@ -25,6 +25,9 @@ it. No `collection` → one review per owning collection, merged; `collections` 
 
 Verdicts on every declaration the change adds, judged against project vocabulary
 — the complete list. Never hand-list a diff's names into get_naming_lexicon.
+`declaredTerms` = owner's words (`.tea-rags/terms.yml`) new type names spell:
+compare `means` with what code does. Alternative `source: declared` = owner
+rejects `replaces` here; same thing meant → rename.
 
 ## incompleteChange
 
@@ -61,6 +64,12 @@ layeringBackEdge (added edge from lower inferred level up; evidence levels +
 `closesKnot`; parent→own subdir never), hubLike (added edges carry component
 past get_architecture_report's hub cuts; Ca/Ce before+after; Ce excludes
 foundation edges).
+
+declaredBoundaries (owner's `.tea-rags/boundaries.yml`): `forbiddenEdge` = an
+import the diff makes break a declared layer rule; `staleLinterFile` = a
+generated linter file is out of date or the diff deleted it. Never edit the yml
+or add an exception without the owner's consent
+(`repair/declaredBoundaries.md`).
 
 - Finding = endpoints (typed by kind, get_architecture_report's endpoint
   fields), structured evidence, subject (endpoints as text), detail, optional
@@ -174,8 +183,28 @@ one of whose `triggers` literals occurs in an ADDED line:
   after the change → apply the recipe, or state why it does not apply.
 - `kind: unverifiable` = no `check` → read the recipe
   (`find_symbol(relativePath: <recipe>)`), state the verdict.
-- No rows = no trigger matched. Rules without `triggers` never show here, so an
-  empty section says nothing about them: which rules cover the file →
-  `find_recipe(relativePath)`.
+- No rows = no trigger matched. Rules without `triggers` never show here:
+  `recipeReview` lists those with a review condition.
 - `check` present → no row. Trigger = literal match, a hint: not a violation
   until the recipe is read against the code.
+
+## recipeReview
+
+Recipes a reviewer has to check the diff against. In the default set only for a
+project with a recipes collection. Row = a recipe with `when_on_review` whose
+area covers ≥ 1 changed file: `{recipe, what, whenOnReview, files}`, narrowest
+area first. Recipes for the other kind of change (`create` / `edit`) are
+withheld.
+
+- Nothing here is judged. Read the conditions against the diff; keep every
+  recipe with ≥ 1 true line, drop the rest.
+- Kept → ONE `find_symbol(symbols: [<recipe>, …])`, then a verdict each:
+  followed | violated | not applicable. Judge by `what` + body; a true condition
+  says "check", not "broken".
+- `withoutReviewCondition` = covering recipes that declare no condition: not
+  listed, not checked. > 0 → state the count, never "all rules followed", also
+  when no row is listed. Their names → `find_recipe(relativePath)`.
+- Code not in the local tree (external MR) →
+  `find_recipe(mode: "review", relativePath: [<changed files>])`: same
+  selection, but the kind of change is unknown, so a row carries the recipe's
+  own `mode`.

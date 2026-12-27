@@ -5,6 +5,10 @@ when:
   - a healthy service is reported as unavailable while the machine is busy
   - detect whether an installed binary is usable, else go without it
   - on a loaded machine we drop to the slow fallback until restart
+when_on_review:
+  - the diff adds or changes a health check of a server or a probe of a binary
+  - the diff chooses between two servers or binaries by trying one of them
+  - the diff changes the timeout, the retries or the cached answer of a probe
 what:
   Treat a probe timeout as "no answer yet" and retry it with a longer window;
   switch to the fallback only after an explicit failure

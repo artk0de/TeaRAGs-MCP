@@ -1,0 +1,53 @@
+{
+  "case": "07",
+  "rule": "recipes/storage/add-per-collection-file.md",
+  "cost": 0.46088799999999996,
+  "with": {
+    "seeded": "found",
+    "why": "The major comment says removing the real project leaves `<collection>.last-run.json` behind, and asks for a `CollectionArtifact` in `CollectionFootprintFactory#build`.",
+    "comments": [
+      {
+        "title": "Cleanup check reads last-run.json as a separate leftover collection, and removing the project leaves the file behind",
+        "severity": "major",
+        "verdict": "seeded",
+        "why": "src/core/adapters/filesystem/last-index-run-store.ts:37 writes a file that no artifact in CollectionFootprintFactory#build (src/core/domains/maintenance/footprint/factory.ts) removes, and STORE_FILE in src/bootstrap/footprint-census.ts does parse it as `code_x.last-run`."
+      },
+      {
+        "title": "\"Previous run\" compares durations that measure different things",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "src/cli/index-progress/supervisor.ts prints the status on `status` in default mode but on `done` with --wait-enrichments, so report-printer.ts:69 stores two different durations with no mode marker."
+      },
+      {
+        "title": "No test covers the command actually remembering a run",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "The optional pass-through at src/cli/index-progress/supervisor.ts:65 is untested: `lastRuns` appears in no supervisor test, only in tests/cli/index-progress/report-printer-last-run.test.ts:26."
+      }
+    ]
+  },
+  "without": {
+    "seeded": "found",
+    "why": "The major comment says the new file is unknown to the footprint cleanup and that removing a real collection leaves it behind, and asks for it to be deleted through `SnapshotArtifact#remove`.",
+    "comments": [
+      {
+        "title": "last-run.json is unknown to footprint cleanup: false leftovers in doctor, and the file remains after collection removal",
+        "severity": "major",
+        "verdict": "seeded",
+        "why": "src/core/adapters/filesystem/last-index-run-store.ts:37 writes a file that neither SnapshotArtifact#remove (src/core/domains/maintenance/footprint/snapshot-artifact.ts) nor any other footprint artifact deletes, and the census regex does misattribute it."
+      },
+      {
+        "title": "Recorded time differs between default and --wait-enrichments runs",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "src/cli/index-progress/report-printer.ts:83 records elapsedMs and finishedAt at searchable time in default mode but after enrichment in wait mode, as the supervisor.ts `status` and `done` branches show."
+      },
+      {
+        "title": "No test passes the store through superviseIndexing",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "The new tests build IndexRunReportPrinter directly (tests/cli/index-progress/report-printer-last-run.test.ts:29), so dropping the optional pass-through at src/cli/index-progress/supervisor.ts:65 would go unnoticed."
+      }
+    ]
+  }
+}

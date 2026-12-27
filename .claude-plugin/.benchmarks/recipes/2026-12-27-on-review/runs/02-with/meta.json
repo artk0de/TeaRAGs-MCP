@@ -1,0 +1,16 @@
+{
+  "case": "02",
+  "arm": "with",
+  "exit": 0,
+  "seconds": 66,
+  "turns": 23,
+  "cost": 0.5112644000000001,
+  "calls": 21,
+  "recipes_read": [
+    "recipes/adapters/duckdb/group-writes-in-transaction.md",
+    "recipes/maintenance/migration/database/add-graph-table-migration.md",
+    "recipes/maintenance/migration/database/correct-released-migration.md",
+    "recipes/storage/change-stored-format.md",
+    "recipes/testing/place-test-files-on-disk.md"
+  ]
+}

@@ -227,4 +227,11 @@ describe("review_changes recipeTriggers", () => {
     const policy = (registered()!.config as { responseRows?: ResponseRowsPolicy }).responseRows;
     expect(policy?.rows).toContain("review.sections.recipeTriggers.rows");
   });
+
+  it("the same holds for recipeReview", () => {
+    const config = registered()!.config as { responseRows?: ResponseRowsPolicy; inputSchema: unknown };
+    const { sections } = (config.inputSchema as { shape: Record<string, { description?: string }> }).shape;
+    expect(sections.description).toContain("recipeReview");
+    expect(config.responseRows?.rows).toContain("review.sections.recipeReview.rows");
+  });
 });

@@ -8,6 +8,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  applyEdgeOverlay,
   ReviewEdgeOverlay,
   type ReviewFileEdgeRead,
 } from "../../../../../../../src/core/domains/trajectory/codegraph/symbols/index.js";
@@ -98,5 +99,42 @@ describe("ReviewEdgeOverlay", () => {
     expect(targetsOf("src/s.ts")).toEqual(["src/c.ts"]);
     expect(targetsOf("src/gone.ts")).toEqual([]);
     expect([...overlay.deleted]).toEqual(["src/gone.ts"]);
+  });
+});
+
+describe("applyEdgeOverlay — the tree's import channel", () => {
+  it("takes typeOnly from the tree's edge, never from the indexed row it replaces", () => {
+    const facts = {
+      production: {
+        graph: {
+          files: [],
+          edges: [
+            { sourceRelPath: "a.ts", targetRelPath: "became-type.ts", callWeight: 0 },
+            { sourceRelPath: "a.ts", targetRelPath: "became-runtime.ts", callWeight: 0, typeOnly: true as const },
+          ],
+        },
+        excludedFileCount: 0,
+        excludedEdgeCount: 0,
+        nonProduction: { ignores: () => false },
+      },
+    };
+    const overlay = new ReviewEdgeOverlay([
+      {
+        relPath: "a.ts",
+        edges: [
+          { sourceRelPath: "a.ts", targetRelPath: "became-type.ts" },
+          { sourceRelPath: "a.ts", targetRelPath: "became-runtime.ts" },
+        ],
+        typeOnlyTargets: ["became-type.ts"],
+      },
+    ]);
+
+    const { edges } = applyEdgeOverlay(facts, overlay).production.graph;
+
+    expect(edges).toEqual([
+      { sourceRelPath: "a.ts", targetRelPath: "became-type.ts", callWeight: 0, typeOnly: true },
+      { sourceRelPath: "a.ts", targetRelPath: "became-runtime.ts", callWeight: 0 },
+    ]);
+    expect("typeOnly" in edges[1]).toBe(false);
   });
 });

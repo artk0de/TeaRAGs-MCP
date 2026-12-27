@@ -5,6 +5,12 @@ when:
   - rename or tidy up an existing migration file
   - change the schema script that shipped in the last release
   - fresh databases are fine but upgraded ones still have the wrong column
+when_on_review:
+  - the diff edits, renames or deletes an existing migration file
+  - the diff changes or removes an existing entry of DATABASE_MIGRATIONS, its
+    filename included
+  - the diff adds a migration that drops or alters what an earlier migration
+    created
 what:
   Add a new migration that repairs the result, never edit or rename one that has
   already run anywhere

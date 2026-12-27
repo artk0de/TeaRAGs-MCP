@@ -138,6 +138,8 @@ describe("recipe misses", () => {
     score = 0.3;
     hasRecipes = false;
     await ops().findRecipe({ project: "p", intent: "no collection" });
+    hasRecipes = true;
+    await ops().findRecipe({ project: "p", intent: "reviewed", mode: "review", relativePath: "src/a.ts" });
 
     expect(missStore.list("code_p")).toEqual([]);
     // The recorder itself works here, so the empty list above means something.

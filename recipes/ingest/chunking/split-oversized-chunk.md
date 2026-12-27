@@ -6,6 +6,13 @@ when:
   - a huge function or switch statement gets truncated when it is embedded
   - put a whole object or several small declarations into one chunk that still
     fits the embedding model
+when_on_review:
+  - the diff adds or changes a comparison of a chunk's length with a size limit
+    or a budget
+  - the diff adds or changes a split of one symbol into several chunks, or the
+    numbering of its parts
+  - the diff changes how a chunking hook accumulates members into one body chunk
+  - the diff changes the header or signature text that is put in front of a part
 what:
   Leave the cut to AstSymbolSplitter or enforceMaxChunkSize and size hook output
   with bodyChunkContentBudget, never compare with maxChunkSize or number the
