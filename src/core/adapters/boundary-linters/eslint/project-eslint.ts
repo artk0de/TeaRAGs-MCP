@@ -8,8 +8,6 @@ import { existsSync, readdirSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, relative, sep } from "node:path";
 
-import type { ESLint } from "eslint";
-
 import { ProjectEslintMissingError, ProjectEslintUnsupportedError } from "../errors.js";
 import { SCRIPT_EXTENSIONS } from "./script-files.js";
 
@@ -34,6 +32,17 @@ export interface ProjectEslint {
   findConfigPath: (relPath: string) => Promise<string | undefined>;
 }
 
+/**
+ * What this adapter calls of the project's ESLint. Not imported from `eslint`,
+ * a development dependency here that the published types must not need.
+ */
+interface EslintInstance {
+  calculateConfigForFile: (path: string) => Promise<unknown>;
+  /** Not every supported version has it. */
+  findConfigFile?: (path: string) => Promise<string | undefined>;
+}
+type EslintConstructor = new (options: { cwd: string; overrideConfig?: { files: string[] } }) => EslintInstance;
+
 /** A config entry for every script file, which leaves only the ignored ones without a config. */
 const EVERY_SCRIPT_FILE = { files: [`**/*.{${SCRIPT_EXTENSIONS.join(",")}}`] };
 /** The first version with `loadESLint`; older ones read `.eslintrc` files unless told otherwise. */
@@ -55,14 +64,12 @@ export async function loadProjectEslint(projectRoot: string): Promise<ProjectEsl
   }
   // ESLint 8.57 exports the flat-config class only through `loadESLint`.
   const api = requireFromRoot(entryPoint) as {
-    ESLint: typeof ESLint;
-    loadESLint?: (options: { useFlatConfig: true }) => Promise<typeof ESLint>;
+    ESLint: EslintConstructor;
+    loadESLint?: (options: { useFlatConfig: true }) => Promise<EslintConstructor>;
   };
   const FlatEslint = (await api.loadESLint?.({ useFlatConfig: true })) ?? api.ESLint;
-  const eslint: Omit<ESLint, "findConfigFile"> & Partial<Pick<ESLint, "findConfigFile">> = new FlatEslint({
-    cwd: root,
-  });
-  let everyScriptEslint: Pick<ESLint, "calculateConfigForFile"> | undefined;
+  const eslint = new FlatEslint({ cwd: root });
+  let everyScriptEslint: EslintInstance | undefined;
 
   return {
     root,
