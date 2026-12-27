@@ -2,8 +2,9 @@
 
 Cases for the `calibrate-boundaries` skill of `tea-rags-setup`: a Python project
 without a linter (A), layer rules kept in ESLint (B), an existing
-`boundaries.yml` the code has outgrown (C, Russian prompt), and a question that
-must not start the skill (D).
+`boundaries.yml` the code has outgrown (C, Russian prompt), a question that must
+not start the skill (D), and an existing file with permissions no import uses
+(E, added after the first round).
 
 - `cases.json` holds the prompts. After the first answer A, B and C get `turn2`
   in the same session. The actor sees the prompt and the fixture copy only.

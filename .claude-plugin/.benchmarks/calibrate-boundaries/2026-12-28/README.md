@@ -40,3 +40,18 @@ USD, B 0.90 and 0.31, C 0.46 and 0.30.
 
 Not covered: the question dialog, more than four disputed pairs, a language
 whose imports are not judged, Codex.
+
+## Unused permissions (E)
+
+Added after the skill was used on this repository, where six unused permissions
+were the only finding.
+
+| Arm         | Skill  | E    | C       |
+| ----------- | ------ | ---- | ------- |
+| `unused-r0` | 0.11.0 | FAIL | not run |
+| `unused-r1` | 0.11.1 | PASS | PASS    |
+
+In `unused-r0` the actor named both unused permissions but asked no question and
+advised keeping them, so the second turn changed nothing. The skill now asks
+about them for an existing file too. C was repeated because it takes the same
+path.

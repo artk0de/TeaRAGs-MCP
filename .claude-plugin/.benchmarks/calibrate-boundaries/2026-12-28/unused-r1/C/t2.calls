@@ -1,0 +1,1 @@
+Bash {"command": "bash $TMPDIR/count.sh && mv .tea-rags/boundaries.draft.yml .tea-rags/boundaries.yml && git diff; tea-rags boundaries check; echo \"exit $?\"; git status --short", "description": "Recount, save the boundaries file and check it"}

@@ -9,7 +9,7 @@ SUITE, USER = Path(__file__).resolve().parents[1], Path.home()
 NODE = Path(subprocess.check_output(["node", "-p", "process.execPath"], text=True).strip()).parent
 SPEC = json.loads((SUITE / "cases.json").read_text())
 CASES = {c["id"]: c for c in SPEC["cases"]}
-NAMES = {"A": "bookings", "B": "invoicing", "C": "shop-orders", "D": "bookings"}
+NAMES = {"A": "bookings", "B": "invoicing", "C": "shop-orders", "D": "bookings", "E": "shop-reports"}
 MODEL = os.environ.get("EVAL_MODEL", "opus")
 EMBED = {"EMBEDDING_PROVIDER": "ollama", "EMBEDDING_MODEL": "nomic-embed-text", "EMBEDDING_BASE_URL": "http://localhost:11434",
          "QDRANT_URL": "embedded", "CODEGRAPH_ENABLED": "true"}

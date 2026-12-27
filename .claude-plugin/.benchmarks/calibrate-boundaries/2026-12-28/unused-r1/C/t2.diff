@@ -1,0 +1,14 @@
+diff --git a/.tea-rags/boundaries.yml b/.tea-rags/boundaries.yml
+index 5828fd7..f2c4bb8 100644
+--- a/.tea-rags/boundaries.yml
++++ b/.tea-rags/boundaries.yml
+@@ -10,6 +10,9 @@ layers:
+   db:
+     paths: ["src/db/**"]
+     mayDependOn: []
++  jobs:
++    paths: ["src/jobs/**"]
++    mayDependOn: [orders]
+ exceptions:
+   - from: "src/api/health.ts"
+     to: "src/db/connection.ts"
