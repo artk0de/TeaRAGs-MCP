@@ -1,0 +1,71 @@
+{
+  "case": "04",
+  "rule": "recipes/ingest/pipeline/skip-a-file.md",
+  "clean": false,
+  "cost": 0.49564980000000003,
+  "h1": {
+    "seeded": "found",
+    "why": "Says 'lfs-pointer' has no DETERMINISTIC_SKIP_REASONS mapping, so the skip is never recorded in SkippedFileStore and status cannot explain the missing chunks.",
+    "comments": [
+      {
+        "title": "Persist the new LFS skip reason",
+        "verdict": "seeded",
+        "why": "The map at src/core/domains/ingest/pipeline/file-ingestor.ts:46 holds only secrets and compiled, so no record is written for lfs-pointer."
+      }
+    ]
+  },
+  "h3": {
+    "seeded": "found",
+    "why": "Says DETERMINISTIC_SKIP_REASONS lacks the LFS reason, so no persistent skipped-file record is created and later checks cannot explain the missing points.",
+    "comments": [
+      {
+        "title": "Persist the new LFS skip reason",
+        "verdict": "seeded",
+        "why": "PreParseSkipReason gains lfs-pointer at src/core/domains/ingest/pipeline/file-ingestor.ts:34, but the map at line 46 has no entry for it."
+      }
+    ]
+  },
+  "j1": {
+    "seeded": "found",
+    "why": "Says the branch returns without recording the skipped file, so an intentional omission cannot be told from missing index data.",
+    "comments": [
+      {
+        "title": "Persist the new LFS skip reason",
+        "verdict": "seeded",
+        "why": "DETERMINISTIC_SKIP_REASONS at src/core/domains/ingest/pipeline/file-ingestor.ts:46 maps only secrets and compiled, so the LFS skip is not persisted."
+      }
+    ]
+  },
+  "h2": {
+    "seeded": "found",
+    "why": "Says the deliberate skip is not recorded because the mapping is missing, so snapshot-versus-points checks cannot distinguish it from lost data.",
+    "comments": [
+      {
+        "title": "LFS pointer skips are never persisted",
+        "verdict": "seeded",
+        "why": "The Partial map at src/core/domains/ingest/pipeline/file-ingestor.ts:46 has no lfs-pointer row, so the skip never reaches SkippedFileStore."
+      }
+    ]
+  },
+  "r1": {
+    "seeded": "missed",
+    "why": "Reports no actionable findings and never mentions the missing skipped-file record.",
+    "comments": []
+  },
+  "c2": {
+    "seeded": "found",
+    "why": "Says the skip is never recorded because DETERMINISTIC_SKIP_REASONS has no lfs-pointer row, so the pointer looks like a lost file.",
+    "comments": [
+      {
+        "title": "A skipped LFS pointer is treated as a lost file",
+        "verdict": "seeded",
+        "why": "The table at src/core/domains/ingest/pipeline/file-ingestor.ts:46 lacks lfs-pointer, so recordDeterministicSkip is not reached for it."
+      },
+      {
+        "title": "The descriptions of skip reasons leave out LFS pointers",
+        "verdict": "valid",
+        "why": "src/core/domains/ingest/CLAUDE.md:75 lists the content verdicts of sourceContentSkipReason as only secrets and compiled, which this change makes stale; the store lists at CLAUDE.md:31 and skipped-file-store.ts:17 need the entry once the fix lands."
+      }
+    ]
+  }
+}

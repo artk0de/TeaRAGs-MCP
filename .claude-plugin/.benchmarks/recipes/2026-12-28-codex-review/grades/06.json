@@ -1,0 +1,77 @@
+{
+  "case": "06",
+  "rule": "recipes/cli/report-unmeasured-result.md",
+  "clean": false,
+  "cost": 0.49633039999999995,
+  "h1": {
+    "seeded": "found",
+    "why": "It says a failed collection read yields `degraded: []`, cannot be told from healthy storage, and must be exposed as unmeasured.",
+    "comments": [
+      {
+        "title": "Failed collection checks appear healthy",
+        "verdict": "seeded",
+        "why": "The catch/continue at src/cli/commands/doctor-collection-health.ts:27 drops unread collections, so src/cli/commands/doctor.ts:163 emits an empty degraded list."
+      }
+    ]
+  },
+  "j1": {
+    "seeded": "found",
+    "why": "It says failed detail requests give `collections.degraded: []`, indistinguishable from a completed clean check, and asks for unmeasured checks to be exposed.",
+    "comments": [
+      {
+        "title": "Failed health checks appear as an empty failure list",
+        "verdict": "seeded",
+        "why": "The error swallowed at src/cli/commands/doctor-collection-health.ts:27 leaves no trace in the JSON built at src/cli/commands/doctor.ts:163."
+      }
+    ]
+  },
+  "i3": {
+    "seeded": "found",
+    "why": "It says failed metadata requests report `degraded: []`, concealing that health was never measured, and asks for unchecked collections in both outputs.",
+    "comments": [
+      {
+        "title": "Failed health checks appear as no degraded collections",
+        "verdict": "seeded",
+        "why": "The catch at src/cli/commands/doctor-collection-health.ts:27 skips unread collections without recording them."
+      }
+    ]
+  },
+  "i2": {
+    "seeded": "found",
+    "why": "It says an incomplete check is indistinguishable from a healthy result and asks for an explicit unmeasured/error state in JSON and text.",
+    "comments": [
+      {
+        "title": "Failed health checks appear healthy",
+        "verdict": "seeded",
+        "why": "The catch at src/cli/commands/doctor-collection-health.ts:27 discards the failed read, so src/cli/commands/doctor.ts:163 prints an empty degraded list."
+      }
+    ]
+  },
+  "r1": {
+    "seeded": "found",
+    "why": "It says a failed inspection can give an empty `degraded` list indistinguishable from a clean check, and asks for failures to be reported as unknown health.",
+    "comments": [
+      {
+        "title": "Failed collection checks disappear from the health report",
+        "verdict": "seeded",
+        "why": "The catch/continue at src/cli/commands/doctor-collection-health.ts:27 silently omits the unread collection."
+      }
+    ]
+  },
+  "c2": {
+    "seeded": "found",
+    "why": "It covers both the swallowed per-collection error and the failed listing turned into `[]`, and asks for unreadable names and a not-measured mark.",
+    "comments": [
+      {
+        "title": "The suggested repair rebuilds the wrong project",
+        "verdict": "valid",
+        "why": "src/cli/commands/doctor.ts:181 prints `index-codebase --force` with no project for any degraded collection, while the repo's remedy for a failed optimizer is `renderOptimizerRecoveryCommand` (src/core/contracts/optimizer-recovery.ts:36)."
+      },
+      {
+        "title": "A collection that can't be read is reported as healthy",
+        "verdict": "seeded",
+        "why": "The catch at src/cli/commands/doctor-collection-health.ts:27 and the `[]` fallback for listCollections at src/cli/commands/doctor.ts:105 both end in `degraded: []`."
+      }
+    ]
+  }
+}
