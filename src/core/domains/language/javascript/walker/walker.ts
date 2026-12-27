@@ -134,9 +134,10 @@ function collectJsImports(root: AstNode): ImportRef[] {
       return;
     }
     // `export … from './foo'` loads its source like an import (bd tea-rags-mcp-js2s9).
+    // `export {} from` forwards no name; the empty list still marks a re-export.
     if (node.type === "export_statement") {
       const reexport = esmReexportImportRef(node);
-      if (reexport) out.push(reexport);
+      if (reexport) out.push({ reexportedExportNames: [], ...reexport });
       return;
     }
     // CommonJS `require('./foo')` + dynamic `import('./foo')`. Both are

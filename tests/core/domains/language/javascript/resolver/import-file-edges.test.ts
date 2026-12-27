@@ -88,6 +88,12 @@ describe("JavaScript re-exports", () => {
     expect(edgesOf(project, "src/index.js", code)).toEqual([{ targetRelPath: "src/m.js", importText, ...names }]);
   });
 
+  it("export {} from gives the edge of a re-export that forwards nothing", () => {
+    expect(edgesOf(project, "src/index.js", `export {} from "./m";`)).toEqual([
+      { targetRelPath: "src/m.js", importText: "./m", reexportedExportNames: [] },
+    ]);
+  });
+
   it("gives no edge for an export without a source, a missing file or a package", () => {
     const code = `const a = 1;\nexport { a };\nexport default "./m";\nexport * from "./gone";\nexport * from "lodash";\n`;
     expect(edgesOf(project, "src/index.js", code)).toEqual([]);
@@ -103,6 +109,8 @@ describe("JavaScript re-exports", () => {
     };
     expect(answer(`export * from "./m";\nm.run();`)).toEqual([null, false]);
     expect(answer(`export * from "m";\nm.run();`)).toEqual([null, false]);
+    expect(answer(`export {} from "./m";\nm.run();`)).toEqual([null, false]);
+    expect(answer(`export {} from "m";\nm.run();`)).toEqual([null, false]);
     expect(answer(`import m from "./m";\nm.run();`)[0]).toEqual({ targetRelPath: "src/m.js", targetSymbolId: null });
   });
 
@@ -162,6 +170,12 @@ describe("jsconfig paths and baseUrl", () => {
       "jsconfig.json": { compilerOptions: { paths: { "@/*": ["a/*"], "@/deep/*": ["gone/*", "b/*"] }, baseUrl: "." } },
     };
     expect(targetsOf(project, "main.js", "@/deep/x")).toEqual(["b/x.js"]);
+  });
+
+  it("keeps the first of two patterns with one prefix, as tsc does", () => {
+    const paths = { "@/*": ["a/*"], "@/*.js": ["b/*.js"] };
+    const project = { "a/x.js": "", "b/x.js": "", "jsconfig.json": { compilerOptions: { paths } } };
+    expect(targetsOf(project, "main.js", "@/x.js")).toEqual(["a/x.js"]);
   });
 
   it("resolves a bare specifier under baseUrl", () => {
@@ -257,6 +271,12 @@ describe("package.json #imports", () => {
     },
   );
 
+  it("decides equal prefixes by the longer key", () => {
+    const imports = { "#m/*": "./src/*", "#m/*.js": "./src/lib/*.js" };
+    const tied = { ...files, "src/fmt.js": "", "package.json": { imports } };
+    expect(targetsOf(tied, "main.js", "#m/fmt.js")).toEqual(["src/lib/fmt.js"]);
+  });
+
   it("asks the nearest package.json only", () => {
     const nested = { ...project, "src/deep/package.json": { type: "module" } };
     expect(targetsOf(nested, "src/deep/main.js", "#db")).toEqual([]);
@@ -284,7 +304,6 @@ describe("workspace packages", () => {
     ["exports pattern", { exports: { "./*": "./src/*.js" } }, "@acme/b/math", "src/math.js"],
     ["exports array", { exports: ["./dist/i.js", "./src/index.js"] }, "@acme/b", "src/index.js"],
     ["module before main", { main: "main.js", module: "src/index.js" }, "@acme/b", "src/index.js"],
-    ["module beside unbuilt exports", { exports: "./dist/i.js", module: "./src/index.js" }, "@acme/b", "src/index.js"],
     ["extensionless main", { main: "./src" }, "@acme/b", "src/index.js"],
     ["index", {}, "@acme/b", "index.js"],
     ["path without exports", { main: "main.js" }, "@acme/b/src/math", "src/math.js"],
@@ -303,6 +322,12 @@ describe("workspace packages", () => {
     ["a subpath exports does not list", { exports: "./src/index.js" }, "@acme/b/src/math"],
     ["conditions naming two files", { exports: { import: "./index.js", require: "./main.js" } }, "@acme/b"],
     ["types alone", { exports: { types: "./index.js" } }, "@acme/b"],
+    ["module beside unbuilt exports", { exports: "./dist/i.js", module: "./src/index.js" }, "@acme/b"],
+    [
+      "main beside exports without the package entry",
+      { exports: { "./math": "./src/math.js" }, main: "main.js" },
+      "@acme/b",
+    ],
     ["another package of the scope", {}, "@acme/bb"],
     ["the scope alone", {}, "@acme"],
   ])("gives no edge for %s", (_name, manifest, specifier) => {
@@ -325,6 +350,114 @@ describe("workspace packages", () => {
       "packages/a/package.json": { name: "a", dependencies: { "@acme/b": "npm:@other/b@1" } },
     };
     expect(targetsOf(aliased, importer, "@acme/b")).toEqual([]);
+  });
+
+  const withRange = (range: string | undefined, version: string | undefined): ProjectFiles => ({
+    ...member(version === undefined ? {} : { version }, ["index.js"]),
+    "packages/a/package.json": { name: "a", ...(range === undefined ? {} : { dependencies: { "@acme/b": range } }) },
+  });
+
+  it.each([
+    [undefined, "2.0.0"],
+    [undefined, undefined],
+    ["workspace:*", undefined],
+    ["workspace:^", "2.0.0"],
+    ["workspace:^1.0.0", "1.4.0"],
+    ["*", undefined],
+    ["*", "2.0.0-beta.1"],
+    ["", "2.0.0"],
+    ["x", "2.0.0"],
+    ["1.2.3", "1.2.3"],
+    ["=v1.2.3", "1.2.3+build.5"],
+    ["1.2.x", "1.2.9"],
+    ["1", "1.9.0"],
+    ["^1.0.0", "1.9.9"],
+    ["^0.2.3", "0.2.9"],
+    ["^0.0.3", "0.0.3"],
+    ["^0.0", "0.0.9"],
+    ["~1.2.3", "1.2.9"],
+    ["~1", "1.9.0"],
+    [">=1.0.0 <3", "2.5.0"],
+    [">= 1.0.0", "1.0.0"],
+    ["> 1.2", "1.3.0"],
+    ["<=1.2", "1.2.9"],
+    ["^1.0.0 || ^2.0.0", "2.1.0"],
+    ["^5.0.0-next.3", "5.0.0-next.10"],
+    ["^5.0.0-next.3", "5.1.0"],
+  ])("follows the range %s to the member at version %s", (range, version) => {
+    expect(targetsOf(withRange(range, version), importer, "@acme/b")).toEqual(["packages/b/index.js"]);
+  });
+
+  it.each([
+    ["^1.0.0", "2.0.0"],
+    ["^1.0.0", undefined],
+    ["^1.0.0", "next"],
+    ["^0.2.3", "0.3.0"],
+    ["^0.0.3", "0.0.4"],
+    ["~1.2.3", "1.3.0"],
+    ["1.2.3", "1.2.4"],
+    ["1.2.x", "1.3.0"],
+    ["1", "2.0.0"],
+    [">=1.0.0 <2", "2.0.0"],
+    ["> 1.2", "1.2.9"],
+    ["<=1.2", "1.3.0"],
+    [">*", "1.0.0"],
+    ["^1.0.0 || ^2.0.0", "3.0.0"],
+    ["^1.0.0", "1.1.0-beta.1"],
+    ["^5.0.0-next.3", "5.0.0-next.2"],
+    ["^5.0.0-next.3", "5.1.0-next.4"],
+    ["1.0.0 - 2.0.0", "1.5.0"],
+    ["^1.0.0 || next", "1.0.0"],
+    ["latest", "1.0.0"],
+    ["link:../b", "1.0.0"],
+    ["file:../b", "1.0.0"],
+    ["file:./b-1.0.0.tgz", "1.0.0"],
+    ["catalog:", "1.0.0"],
+    ["acme/b#v1.0.0", "1.0.0"],
+    ["github:acme/b", "1.0.0"],
+    ["git+ssh://git@example.com/acme/b.git", "1.0.0"],
+    ["https://example.com/b-1.0.0.tgz", "1.0.0"],
+    ["npm:@acme/b@1.0.0", "1.0.0"],
+    ["workspace:@acme/other@*", "1.0.0"],
+  ])("does not follow the range %s to the member at version %s", (range, version) => {
+    expect(targetsOf(withRange(range, version), importer, "@acme/b")).toEqual([]);
+  });
+
+  it("gives no edge from a package that is not in the workspace", () => {
+    const project = { ...member({}, ["index.js"]), "fixtures/app/package.json": { name: "app" } };
+    expect(targetsOf(project, "fixtures/app/src/main.js", "@acme/b")).toEqual([]);
+    expect(targetsOf(project, "fixtures/main.js", "@acme/b")).toEqual(["packages/b/index.js"]);
+    const legacy = { ...member({}, ["index.js"]), "packages/legacy/package.json": { name: "legacy" } };
+    expect(targetsOf(legacy, "packages/legacy/main.js", "@acme/b")).toEqual([]);
+    // A member needs no name to import another one, and two may share a name.
+    const unnamed = { ...member({}, ["index.js"]), "packages/a/package.json": { private: true } };
+    expect(targetsOf(unnamed, importer, "@acme/b")).toEqual(["packages/b/index.js"]);
+  });
+
+  it.each([
+    ["the longer key", { "./*": "./lib/*", "./*.js": "./src/*.js" }, "@acme/b/x.js", ["packages/b/src/x.js"]],
+    [
+      "the longer key declared first",
+      { "./*.js": "./src/*.js", "./*": "./lib/*" },
+      "@acme/b/x.js",
+      ["packages/b/src/x.js"],
+    ],
+    ["the longer key when it is null", { "./*": "./src/*", "./*.internal.js": null }, "@acme/b/x.internal.js", []],
+    [
+      "the shorter key where the longer does not match",
+      { "./*": "./src/*", "./*.internal.js": null },
+      "@acme/b/x.js",
+      ["packages/b/src/x.js"],
+    ],
+    [
+      "the key with the extension",
+      { "./*": "./src/*.js", "./*.js": "./src/*.js" },
+      "@acme/b/x.js",
+      ["packages/b/src/x.js"],
+    ],
+  ])("decides equal prefixes in exports by %s", (_name, exports, specifier, expected) => {
+    const project = member({ exports }, ["lib/x.js", "src/x.js", "src/x.internal.js"]);
+    expect(targetsOf(project, importer, specifier)).toEqual(expected);
   });
 
   it("reads yarn's object form and pnpm-workspace.yaml", () => {
@@ -352,6 +485,20 @@ describe("the manifest reader", () => {
     resolver?.prepareResolvePass?.({ expectedFileCount: 1, projectRoot: ROOT });
     expect(reader).toHaveBeenCalledTimes(2);
     expect(reader.mock.calls[0]?.[0]).toBe(ROOT);
+  });
+
+  it("follows a manifest changed between two passes", () => {
+    const project: ProjectFiles = { "a.js": "", "b.js": "", "package.json": { imports: { "#x": "./a.js" } } };
+    const { resolver } = new JavaScriptLanguage(undefined, (root, matches) => readerOf(project)(root, matches));
+    const extraction = extract("main.js", `import x from "#x";\n`);
+    const targetAfterPassStart = () => {
+      resolver.prepareResolvePass?.({ expectedFileCount: 1, projectRoot: ROOT });
+      const edges = resolver.resolveFileEdges?.(extraction, contextOf(project, extraction), []) ?? [];
+      return edges.map((edge) => edge.targetRelPath);
+    };
+    expect(targetAfterPassStart()).toEqual(["a.js"]);
+    project["package.json"] = { imports: { "#x": "./b.js" } };
+    expect(targetAfterPassStart()).toEqual(["b.js"]);
   });
 
   it("is not needed: without one, bare specifiers stay external and relative ones resolve", () => {

@@ -19,6 +19,7 @@ import { parse } from "yaml";
 
 import type { ImportFileTarget, ManifestFile } from "../../../contracts/types/language.js";
 import { compileGlobMatcher } from "../../../primitives/paths/index.js";
+import { npmRangeAdmitsVersion } from "./ecmascript-npm-range.js";
 import { selectSpecifierPattern } from "./ecmascript-specifier-patterns.js";
 
 export const PACKAGE_MANIFEST_FILE = "package.json";
@@ -37,6 +38,12 @@ interface PackageManifest {
   fields: Record<string, unknown>;
 }
 
+/** The compiled globs of one workspace root. */
+interface WorkspaceMemberMatchers {
+  included: ReturnType<typeof compileGlobMatcher>[];
+  excluded: ReturnType<typeof compileGlobMatcher>[];
+}
+
 const EXTERNAL: ImportFileTarget = { kind: "external" };
 /** The specifier names something of this project, but no single file of it. */
 const UNKNOWN: ImportFileTarget = { kind: "unknown" };
@@ -46,8 +53,8 @@ const DEPENDENCY_FIELDS = ["dependencies", "devDependencies", "peerDependencies"
 /** `name/subpath` or `@scope/name/subpath`. */
 const PACKAGE_SPECIFIER = /^(@[^/]+\/[^/]+|[^@./#][^/]*)(?:\/(.+))?$/;
 
-/** A dependency range that fetches another package, whatever the workspace holds under the name. */
-const REMOTE_DEPENDENCY_RANGE = /^(?:npm|git[^:]*|https?|bitbucket):/;
+/** pnpm's `workspace:other@*`: the name stands for a member that is called something else. */
+const WORKSPACE_ALIAS_RANGE = /^workspace:@?[^@]+@/;
 
 /** Conditions that name a declaration file, which running JavaScript never loads. */
 const TYPES_CONDITION = /^types(?:@|$)/;
@@ -89,6 +96,7 @@ export class EcmascriptPackageMap {
   private readonly manifestsByDir = new Map<string, PackageManifest>();
   /** Workspace root directory → the globs that name its members. */
   private readonly workspaceGlobs = new Map<string, string[]>();
+  private readonly memberMatchersByRoot = new Map<string, WorkspaceMemberMatchers>();
   /** Workspace root directory → members by name; `undefined` for a name two members carry. */
   private readonly membersByRoot = new Map<string, Map<string, PackageManifest | undefined>>();
 
@@ -122,7 +130,7 @@ export class EcmascriptPackageMap {
       .map((dir) => this.manifestsByDir.get(dir))
       .find((manifest) => manifest !== undefined);
     if (owner === undefined || !isRecord(owner.fields.imports)) return UNKNOWN;
-    const match = selectSpecifierPattern(specifier, owner.fields.imports);
+    const match = selectSpecifierPattern(specifier, owner.fields.imports, "longest-key");
     if (match === null) return UNKNOWN;
     const files = this.targetFiles(match.value, match.captured, owner.dir, lookup, (packageSpecifier) => {
       const target = this.resolveWorkspacePackage(packageSpecifier, fromFile, lookup);
@@ -131,40 +139,45 @@ export class EcmascriptPackageMap {
     return soleFile(files);
   }
 
-  /** A package specifier through the workspace member it names; `external` when no member has the name. */
+  /**
+   * A package specifier through the workspace member it names. `external` when
+   * no member has the name, when the importer's own package is not part of the
+   * workspace, and when the range it declares asks for another package.
+   */
   resolveWorkspacePackage(specifier: string, fromFile: string, lookup: EcmascriptModuleFileLookup): ImportFileTarget {
     const [, name, subpath] = PACKAGE_SPECIFIER.exec(specifier) ?? [];
     if (name === undefined) return EXTERNAL;
     const root = ancestorDirs(fromFile).find((dir) => this.workspaceGlobs.has(dir));
     if (root === undefined) return EXTERNAL;
     const members = this.membersOf(root);
-    if (!members.has(name) || REMOTE_DEPENDENCY_RANGE.test(this.dependencyRange(name, fromFile) ?? "")) return EXTERNAL;
+    if (!members.has(name) || !this.isInWorkspace(fromFile, root)) return EXTERNAL;
     const member = members.get(name);
-    return member === undefined ? UNKNOWN : this.resolveInPackage(member, subpath, lookup);
+    if (member === undefined) return UNKNOWN;
+    if (!linksToMember(this.dependencyRange(name, fromFile), member)) return EXTERNAL;
+    return this.resolveInPackage(member, subpath, lookup);
   }
 
   /**
-   * `exports` decides when it is declared: a subpath it does not list is
-   * private. `module` and `main` still answer for the package itself when its
-   * `exports` entry names only files the project does not hold. `index` is the
-   * default of a package that declares none of the three.
+   * `exports` alone decides when it is declared: a subpath it does not list is
+   * private, and a target the project does not hold is a miss. Without it
+   * `module`, then `main`, name the package itself, and `index` is the default
+   * of a package that declares none of the three.
    */
   private resolveInPackage(
     { dir, fields }: PackageManifest,
     subpath: string | undefined,
     lookup: EcmascriptModuleFileLookup,
   ): ImportFileTarget {
-    const declaresExports = fields.exports !== undefined && fields.exports !== null;
-    if (declaresExports) {
-      const entry = selectSpecifierPattern(subpath === undefined ? "." : `./${subpath}`, exportsTable(fields.exports));
-      if (entry === null || entry.value === null) return UNKNOWN;
-      const files = this.targetFiles(entry.value, entry.captured, dir, lookup);
-      if (files.size > 0 || subpath !== undefined) return soleFile(files);
+    if (fields.exports !== undefined && fields.exports !== null) {
+      const exportedPath = subpath === undefined ? "." : `./${subpath}`;
+      const entry = selectSpecifierPattern(exportedPath, exportsTable(fields.exports), "longest-key");
+      if (entry === null) return UNKNOWN;
+      return soleFile(this.targetFiles(entry.value, entry.captured, dir, lookup));
     }
     if (subpath !== undefined) return targetOf(lookup.moduleFile(posix.join(dir, subpath)));
 
     const entryPaths = stringsOf([fields.module, fields.main]);
-    if (entryPaths.length === 0 && !declaresExports) entryPaths.push("./index");
+    if (entryPaths.length === 0) entryPaths.push("./index");
     for (const entryPath of entryPaths) {
       const file = lookup.moduleFile(posix.join(dir, entryPath));
       if (file !== undefined) return targetOf(file);
@@ -229,26 +242,52 @@ export class EcmascriptPackageMap {
     this.workspaceGlobs.set(rootDir, [...(this.workspaceGlobs.get(rootDir) ?? []), ...globs]);
   }
 
-  /** Members of one workspace root. A negated glob excludes, whatever its position. */
-  private membersOf(rootDir: string): Map<string, PackageManifest | undefined> {
-    const known = this.membersByRoot.get(rootDir);
+  /** Whether the package around `fromFile` is the workspace root or one of its members. */
+  private isInWorkspace(fromFile: string, rootDir: string): boolean {
+    const packageDir = ancestorDirs(fromFile).find((dir) => dir === rootDir || this.manifestsByDir.has(dir));
+    return packageDir === rootDir || (packageDir !== undefined && this.isMemberDir(packageDir, rootDir));
+  }
+
+  /** Whether the globs of a workspace root name `packageDir`. A negated glob excludes, whatever its position. */
+  private isMemberDir(packageDir: string, rootDir: string): boolean {
+    const dir = posix.relative(rootDir, packageDir);
+    if (dir === "" || dir.startsWith("..")) return false;
+    const { included, excluded } = this.memberMatchersOf(rootDir);
+    return included.some((matches) => matches(dir)) && !excluded.some((matches) => matches(dir));
+  }
+
+  private memberMatchersOf(rootDir: string): WorkspaceMemberMatchers {
+    const known = this.memberMatchersByRoot.get(rootDir);
     if (known !== undefined) return known;
     const globs = this.workspaceGlobs.get(rootDir) ?? [];
     const matcherOf = (glob: string) => compileGlobMatcher(glob.replace(/^\.\//, "").replace(/\/+$/, ""));
     const included = globs.filter((glob) => !glob.startsWith("!")).map(matcherOf);
     const excluded = globs.filter((glob) => glob.startsWith("!")).map((glob) => matcherOf(glob.slice(1)));
+    const matchers = { included, excluded };
+    this.memberMatchersByRoot.set(rootDir, matchers);
+    return matchers;
+  }
 
+  /** Members of one workspace root by name. */
+  private membersOf(rootDir: string): Map<string, PackageManifest | undefined> {
+    const known = this.membersByRoot.get(rootDir);
+    if (known !== undefined) return known;
     const members = new Map<string, PackageManifest | undefined>();
     for (const manifest of this.manifestsByDir.values()) {
       const { name } = manifest.fields;
-      const dir = posix.relative(rootDir, manifest.dir);
-      if (typeof name !== "string" || dir === "" || dir.startsWith("..")) continue;
-      if (!included.some((matches) => matches(dir)) || excluded.some((matches) => matches(dir))) continue;
+      if (typeof name !== "string" || !this.isMemberDir(manifest.dir, rootDir)) continue;
       members.set(name, members.has(name) ? undefined : manifest);
     }
     this.membersByRoot.set(rootDir, members);
     return members;
   }
+}
+
+/** Whether a package manager links `member` under the declared range instead of fetching a published package. */
+function linksToMember(range: string | undefined, { fields }: PackageManifest): boolean {
+  if (range === undefined) return true;
+  if (range.startsWith("workspace:")) return !WORKSPACE_ALIAS_RANGE.test(range);
+  return npmRangeAdmitsVersion(range, typeof fields.version === "string" ? fields.version : undefined);
 }
 
 function targetOf(relPath: string | undefined): ImportFileTarget {

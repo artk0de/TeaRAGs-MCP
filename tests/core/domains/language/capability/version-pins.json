@@ -6,7 +6,7 @@
     },
     "walker": {
       "version": 16,
-      "digest": "sha256:141c6c095a7a0dad16822a713b6bff62c891119ef1b4b497e5b1a09678895ae3"
+      "digest": "sha256:21dc9dba82a6695678e8ea4e64f30e09a71ec4f700bf5987a23d3c795e2542a5"
     }
   },
   "bash": {
@@ -42,7 +42,7 @@
     },
     "walker": {
       "version": 7,
-      "digest": "sha256:de6d7a444256c2f44f540d6c17645b8eac4c881cabb92dbfd3aaa8e0ade0ff32"
+      "digest": "sha256:1912cff8b943f6040d9e4ee64619d4e5f2f4f8b5d4dbf8eaef8fef2c0ba6be91"
     }
   },
   "kotlin": {
