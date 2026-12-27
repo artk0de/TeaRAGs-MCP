@@ -49,7 +49,6 @@ interface JvmImporterScope {
   readonly index: JvmPackageIndex;
   readonly ctx: CallContext;
   readonly mentionedTypeNames: ReadonlySet<string>;
-  readonly inheritedTypeNames: ReadonlySet<string>;
 }
 
 export class JvmImportFileEdgeResolver {
@@ -65,7 +64,6 @@ export class JvmImportFileEdgeResolver {
       index,
       ctx,
       mentionedTypeNames: new Set(extraction.mentionedTypeNames),
-      inheritedTypeNames: index.typeNamesInheritedBy(relPath),
     };
     return extraction.imports.flatMap((imp) => {
       const targets = new Set(this.filesNamedBy(imp, extraction, scope).map((file) => file.relPath));
@@ -109,7 +107,7 @@ export class JvmImportFileEdgeResolver {
     const others = wildcardPackagesOf(scope.ctx).filter((other) => other !== packageName);
     return usedNames.flatMap((usedName) => {
       const declared = this.declarationsUsedAs(usedName, packageName, scope);
-      if (declared.length === 0 || scope.inheritedTypeNames.has(usedName)) return [];
+      if (declared.length === 0 || scope.index.inheritsTypeName(scope.file.relPath, usedName)) return [];
       const ownPackage = scope.index.declarationsOf(scope.file.packageName, usedName.replace(/^\./, ""));
       if (ownPackage.length > 0) return [];
       if (others.some((other) => this.declarationsUsedAs(usedName, other, scope).length > 0)) return [];

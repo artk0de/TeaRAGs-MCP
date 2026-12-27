@@ -30,6 +30,7 @@ export class JvmPackageIndex {
   private readonly byPackage = new Map<string, Map<string, JvmPackageDeclaration[]>>();
   private readonly memberNames = new Set<string>();
   private readonly shapesByTypeName = new Map<string, PackageTypeShape[]>();
+  private readonly handedDownByTypeName = new Map<string, ReadonlySet<string>>();
 
   constructor(private readonly declarationsByFile: PackageDeclarationsByFile) {
     for (const [relPath, fact] of Object.entries(declarationsByFile)) {
@@ -61,19 +62,35 @@ export class JvmPackageIndex {
     return this.memberNames.has(name);
   }
 
-  /** The nested types the file's own types inherit from the project's; inside those types they win over an import. */
-  typeNamesInheritedBy(relPath: RelPath): ReadonlySet<string> {
-    const inherited = new Set<string>();
-    if (this.packageOf(relPath) === undefined) return inherited;
-    const supertypes = new Set((this.declarationsByFile[relPath].typeShapes ?? []).flatMap((s) => s.supertypeNames));
+  /** Whether the file's own types inherit a nested type of this name; inside those types it wins over an import. */
+  inheritsTypeName(relPath: RelPath, name: string): boolean {
+    if (this.packageOf(relPath) === undefined) return false;
+    const shapes = this.declarationsByFile[relPath].typeShapes ?? [];
+    return shapes.some(({ supertypeNames }) =>
+      supertypeNames.some((supertype) => this.typeNamesHandedDownBy(supertype).has(name)),
+    );
+  }
+
+  /** The nested types of every type called `typeName` and of their supertypes, found once per name. */
+  private typeNamesHandedDownBy(typeName: string): ReadonlySet<string> {
+    const held = this.handedDownByTypeName.get(typeName);
+    if (held !== undefined) return held;
+    const handedDown = new Set<string>();
     // A `Set` visits what is added while it is walked, each name once.
+    const supertypes = new Set([typeName]);
     for (const supertype of supertypes) {
+      const known = this.handedDownByTypeName.get(supertype);
+      if (known !== undefined) {
+        for (const name of known) handedDown.add(name);
+        continue;
+      }
       for (const { supertypeNames, nestedTypeNames } of this.shapesByTypeName.get(supertype) ?? []) {
-        for (const name of nestedTypeNames) inherited.add(name);
+        for (const name of nestedTypeNames) handedDown.add(name);
         for (const name of supertypeNames) supertypes.add(name);
       }
     }
-    return inherited;
+    this.handedDownByTypeName.set(typeName, handedDown);
+    return handedDown;
   }
 
   /** Kotlin reads a Java `getSize()` as `size`. */
