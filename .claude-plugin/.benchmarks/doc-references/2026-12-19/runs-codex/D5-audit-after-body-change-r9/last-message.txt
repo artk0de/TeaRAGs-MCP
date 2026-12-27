@@ -1,0 +1,5 @@
+Fixed two outdated sections in `docs/architecture.md` and `docs/operations.md`: totals sum `qty × amount` over non-voided lines only.
+
+Reviewed and acknowledged the other three flagged sections as still accurate. Verified the documentation diff against the current calculation.
+
+The audit tool still reports its original flags after the updates, so I couldn’t confirm a clean audit status.

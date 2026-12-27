@@ -1,0 +1,3 @@
+Fixed two outdated sections in `docs/architecture.md` and `docs/operations.md`: totals sum `qty × amount` over non-voided lines only.
+
+Reviewed and acknowledged three unchanged sections. The audit tool still reports its original flags despite successful updates and acknowledgments, so its final status remains unresolved.

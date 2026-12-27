@@ -1,0 +1,3 @@
+Bound the “File format” section in [docs/exports.md](/Users/artk0re/.claude/jobs/5e084f51/tmp/codex/work/D12-bind-unlinked-page-r8-20261227-193528/workspace/docs/exports.md) to `LedgerCsvExporter`, which owns both the format and row limit. The prose matches the code.
+
+The audit still reports the page as unlinked; the binding needs the next index update to take effect.

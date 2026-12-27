@@ -1,0 +1,4 @@
+{"t": 1798371415.278046, "tool": "review_docs", "args": {"project": "acme", "path": "/Users/artk0re/.claude/jobs/5e084f51/tmp/codex/work/D13-audit-only-unlinked-r9-20261227-193640/workspace", "limit": 20, "offset": 0}}
+{"t": 1798371418.598641, "tool": "find_symbol", "args": {"project": "acme", "path": "/Users/artk0re/.claude/jobs/5e084f51/tmp/codex/work/D13-audit-only-unlinked-r9-20261227-193640/workspace", "relativePath": "docs/exports.md"}}
+{"t": 1798371422.856124, "tool": "semantic_search", "args": {"project": "acme", "path": "/Users/artk0re/.claude/jobs/5e084f51/tmp/codex/work/D13-audit-only-unlinked-r9-20261227-193640/workspace", "query": "ledger export file format columns separator maximum entries", "metaOnly": true, "limit": 5}}
+{"t": 1798371426.3457952, "tool": "find_symbol", "args": {"project": "acme", "path": "/Users/artk0re/.claude/jobs/5e084f51/tmp/codex/work/D13-audit-only-unlinked-r9-20261227-193640/workspace", "symbol": "LedgerCsvExporter"}}

@@ -1,0 +1,1 @@
+Reading additional input from stdin. Close stdin to start the turn.

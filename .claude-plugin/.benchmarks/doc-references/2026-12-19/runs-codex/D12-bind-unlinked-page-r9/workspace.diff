@@ -1,0 +1,12 @@
+diff --git a/docs/exports.md b/docs/exports.md
+index fd6f97e..b78a025 100644
+--- a/docs/exports.md
++++ b/docs/exports.md
+@@ -1,5 +1,7 @@
+ ---
+ title: Exports
++sections:
++  "File format": [LedgerCsvExporter]
+ ---
+ 
+ # Exports
