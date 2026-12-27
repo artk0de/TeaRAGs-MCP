@@ -4,8 +4,8 @@
  * The declared packages (`jvm-package-index.ts`) say which files an import can
  * mean, and the language's `ImportFileMapper`, which goes by the path an import
  * spells, adds its file unless that file declares another package. Among copies
- * the source root decides, and between equal roots the mapper's file
- * (`jvm-source-root.ts`):
+ * the source root decides (`jvm-source-root.ts`): `chooseImportedTypeRoot` for
+ * a type the import names, `chooseJvmSourceRoot` for everything else:
  *
  * - `a.b.name`: every file of the package declaring the name. A Kotlin statement
  *   takes all overloads of a function, and a type together with a factory
@@ -24,17 +24,16 @@
  * used name a project package declares publicly is that package's.
  */
 
-import type {
-  CallContext,
-  FileExtraction,
-  GraphEdges,
-  ImportRef,
-  RelPath,
-} from "../../../contracts/types/codegraph.js";
+import type { CallContext, FileExtraction, GraphEdges, ImportRef } from "../../../contracts/types/codegraph.js";
 import type { ImportFileMapper } from "../../../contracts/types/language.js";
 import { importFileEdge } from "./import-file-edges.js";
 import { jvmPackageIndexOf, type JvmPackageDeclaration, type JvmPackageIndex } from "./jvm-package-index.js";
-import { chooseJvmSourceRoot, isJvmFileReadableFrom, type JvmPackageFile } from "./jvm-source-root.js";
+import {
+  chooseImportedTypeRoot,
+  chooseJvmSourceRoot,
+  isJvmFileVisibleFrom,
+  type JvmPackageFile,
+} from "./jvm-source-root.js";
 
 export interface JvmImportFileEdgeDeps {
   readonly mapper: ImportFileMapper;
@@ -94,7 +93,11 @@ export class JvmImportFileEdgeResolver {
   ): JvmPackageFile[] {
     const mapped = this.declarationMappedFrom(importText, scope);
     const declared = this.declarationsNamedBy(importText, mapped, scope).filter(isWanted);
-    return filesInOneRootPerKind(declared, scope.file, mapped?.relPath);
+    const { types, callables } = candidatesByKind(declared, scope.file);
+    return [
+      ...chooseImportedTypeRoot(types, scope.file, mapped?.relPath),
+      ...chooseJvmSourceRoot(callables, scope.file, mapped?.relPath),
+    ];
   }
 
   private filesOfPackageWildcard(
@@ -110,7 +113,8 @@ export class JvmImportFileEdgeResolver {
       const ownPackage = scope.index.declarationsOf(scope.file.packageName, usedName.replace(/^\./, ""));
       if (ownPackage.length > 0) return [];
       if (others.some((other) => this.declarationsUsedAs(usedName, other, scope).length > 0)) return [];
-      return filesInOneRootPerKind(declared, scope.file);
+      const { types, callables } = candidatesByKind(declared, scope.file);
+      return [...chooseJvmSourceRoot(types, scope.file), ...chooseJvmSourceRoot(callables, scope.file)];
     });
   }
 
@@ -192,26 +196,20 @@ function isInFile({ relPath }: JvmPackageFile): (other: JvmPackageFile) => boole
 }
 
 /**
- * The files of the source root the importer reads, for the types and for the
- * functions and properties apart: a factory function may sit in another module
- * than the type it is named after. A file only assumed to hold the type takes no
- * part when the importer can read a declaration of it, whichever root that is in,
- * or when the chosen root has one.
+ * Types and callables choose their source root apart: a factory function may sit in another module than the type it is
+ * named after. A file only assumed to hold the type is no candidate when the importer can read a declaration of it.
  */
-function filesInOneRootPerKind(
+function candidatesByKind(
   declared: readonly JvmPackageDeclaration[],
   importer: JvmPackageFile,
-  mappedPath?: RelPath,
-): JvmPackageFile[] {
+): { types: JvmPackageDeclaration[]; callables: JvmPackageDeclaration[] } {
   const types = declared.filter(isType);
   const parsedTypes = types.filter(isParsed);
-  const isDeclared = parsedTypes.some((file) => isJvmFileReadableFrom(importer, file));
-  const chosenTypes = chooseJvmSourceRoot(isDeclared ? parsedTypes : types, importer, mappedPath);
-  const callables = declared.filter((declaration) => !isType(declaration));
-  return [
-    ...(chosenTypes.some(isParsed) ? chosenTypes.filter(isParsed) : chosenTypes),
-    ...chooseJvmSourceRoot(callables, importer, mappedPath),
-  ];
+  const isDeclared = parsedTypes.some((file) => isJvmFileVisibleFrom(importer, file));
+  return {
+    types: isDeclared ? parsedTypes : types,
+    callables: declared.filter((declaration) => !isType(declaration)),
+  };
 }
 
 /** Every import of the file counts, also when one is resolved alone (`CallContext.imports`). */

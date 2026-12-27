@@ -224,4 +224,41 @@ describe("Java import file edges", () => {
     const edges = await jvmFileEdgesOf(sources, [Object.keys(sources), [APP]]);
     expect(edges).toEqual([`${APP} -> x/models.java [lib.*]`]);
   });
+
+  it("does not prefer a common copy of a foreign module to the file whose path spells the import", async () => {
+    const source = "c/src/main/java/app/App.java";
+    const target = "a/src/main/java/com/acme/util/Text.java";
+    const edges = await jvmFileEdgesOf({
+      [target]: type("com.acme.util", "public class Text"),
+      "s/src/commonMain/kotlin/util/Text.kt": "package com.acme.util\n\nclass Text\n",
+      [source]: app("import com.acme.util.Text;", ""),
+    });
+    expect(edges).toEqual([`${source} -> ${target} [com.acme.util.Text]`]);
+  });
+
+  it.each([
+    ["common/src", "import com.acme.util.Text;"],
+    ["common/src", "import static com.acme.util.Text.max;"],
+    ["common/src/testFixtures/java21", "import com.acme.util.Text;"],
+    ["common/src/jmh/java21", "import com.acme.util.Text;"],
+    ["common/src/it/groovy", "import com.acme.util.Text;"],
+  ])("lets a file of %s read a plain `main` set through `%s`", async (root, statement) => {
+    const source = `${root}/app/U.java`;
+    const target = "api/src/main/java/com/acme/util/Text.java";
+    const edges = await jvmFileEdgesOf({
+      [target]: type("com.acme.util", "public class Text"),
+      [source]: app(statement, ""),
+    });
+    expect(edges.map((edge) => edge.replace(/ \[.*/, ""))).toEqual([`${source} -> ${target}`]);
+  });
+
+  it.each(["testFixtures", "jmh", "it"])("reads `common/src/%s` as a set of a Gradle module", async (set) => {
+    const source = `common/src/${set}/java21/app/U.java`;
+    const target = "core/src/jvmMain/kotlin/com/acme/util/Text.kt";
+    const edges = await jvmFileEdgesOf({
+      [target]: "package com.acme.util\n\nclass Text\n",
+      [source]: app("import com.acme.util.Text;", ""),
+    });
+    expect(edges).toEqual([`${source} -> ${target} [com.acme.util.Text]`]);
+  });
 });

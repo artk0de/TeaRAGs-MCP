@@ -490,4 +490,169 @@ describe("Kotlin import file edges", () => {
       expect(edges).toEqual([]);
     });
   });
+
+  describe("the order for a named type import", () => {
+    const TEXT = "package com.acme.util\n\nclass Text\n";
+    const NAMED = app("import com.acme.util.Text", "");
+    // A guarded `when` condition puts the whole class into an ERROR node.
+    const UNPARSED =
+      "package com.acme.util\n\nclass Text {\n  fun pick(x: Any) = when (x) {\n    is Int if x > 1 -> 1\n    else -> 2\n  }\n}\n";
+    const T = "com/acme/util/Text.kt";
+    const STRAY = "b/src/main/kotlin/util/Text.kt";
+    const edge = (source: string, target: string): string => `${source} -> ${target} [com.acme.util.Text]`;
+
+    it.each([
+      ["a/src/iosMain/kotlin/app/U.kt", `a/src/nativeMain/kotlin/${T}`],
+      ["a/jvm/src/app/U.kt", `a/concurrent/src/${T}`],
+      ["a/src/androidUnitTest/kotlin/app/U.kt", `a/src/androidMain/kotlin/${T}`],
+      ["a/src/integrationTest/kotlin/app/U.kt", `a/src/jvmMain/kotlin/${T}`],
+      ["c/src/jvmIntegrationTest/kotlin/app/U.kt", `a/src/jvmMain/kotlin/${T}`],
+    ])("keeps the edge of %s when a stray copy exists", async (source, target) => {
+      const edges = await jvmFileEdgesOf({ [target]: TEXT, [STRAY]: TEXT, [source]: NAMED });
+      expect(edges).toEqual([edge(source, target)]);
+    });
+
+    it("takes the importer's own module before the file whose path spells the import", async () => {
+      const source = "a/src/iosMain/kotlin/app/U.kt";
+      const edges = await jvmFileEdgesOf({
+        "a/src/nativeMain/kotlin/util/Text.kt": TEXT,
+        [`b/src/main/kotlin/${T}`]: TEXT,
+        [source]: NAMED,
+      });
+      expect(edges).toEqual([edge(source, "a/src/nativeMain/kotlin/util/Text.kt")]);
+    });
+
+    it("takes the nearest set of the own module: the parent platform's before the common one", async () => {
+      const edges = await jvmFileEdgesOf({
+        [`a/src/commonMain/kotlin/${T}`]: TEXT.replace("class", "expect class"),
+        "a/src/nativeMain/kotlin/util/Text.native.kt": TEXT.replace("class", "actual class"),
+        "a/src/iosMain/kotlin/app/U.kt": NAMED,
+        "a/src/jsMain/kotlin/app/U.kt": NAMED,
+      });
+      expect(edges).toEqual([
+        edge("a/src/iosMain/kotlin/app/U.kt", "a/src/nativeMain/kotlin/util/Text.native.kt"),
+        edge("a/src/jsMain/kotlin/app/U.kt", `a/src/commonMain/kotlin/${T}`),
+      ]);
+    });
+
+    it("does not take a set built on the importer's for one the importer reads", async () => {
+      const source = "a/src/nativeMain/kotlin/app/U.kt";
+      const edges = await jvmFileEdgesOf({
+        "a/src/iosMain/kotlin/util/Text.kt": TEXT,
+        "a/src/nativeTest/kotlin/util/Text.kt": TEXT,
+        [`b/src/commonMain/kotlin/${T}`]: TEXT,
+        [source]: NAMED,
+      });
+      expect(edges).toEqual([edge(source, `b/src/commonMain/kotlin/${T}`)]);
+    });
+
+    it("gives two equally near sets to the file whose path spells the import, else to none", async () => {
+      const source = "a/jvm/src/app/U.kt";
+      const spelled = `a/concurrent/src/${T}`;
+      const tied = { "a/jvmShared/src/util/Text.kt": TEXT, [source]: NAMED };
+      expect(await jvmFileEdgesOf({ ...tied, [spelled]: TEXT })).toEqual([edge(source, spelled)]);
+      expect(await jvmFileEdgesOf({ ...tied, "a/concurrent/src/util/Text.kt": TEXT })).toEqual([]);
+    });
+
+    it.each([
+      ["a/jvm/src/app/U.kt", `a/concurrent/src/${T}`, "a/jvm/src/util/Text.kt"],
+      ["a/src/iosMain/kotlin/app/U.kt", `a/src/nativeMain/kotlin/${T}`, STRAY],
+    ])("drops an unparsed copy when %s can read a declaration", async (source, target, unparsed) => {
+      const edges = await jvmFileEdgesOf({ [target]: TEXT, [unparsed]: UNPARSED, [source]: NAMED });
+      expect(edges).toEqual([edge(source, target)]);
+    });
+
+    it.each(["main", "jvmMain"])("does not prefer a foreign common copy to the spelled one in %s", async (set) => {
+      const source = `c/src/${set}/kotlin/app/U.kt`;
+      const target = `a/src/${set}/kotlin/${T}`;
+      const edges = await jvmFileEdgesOf({
+        [target]: TEXT,
+        "s/src/commonMain/kotlin/util/Text.kt": TEXT,
+        [source]: NAMED,
+      });
+      expect(edges).toEqual([edge(source, target)]);
+    });
+
+    it("prefers a foreign common copy to the platform copies of its own module only", async () => {
+      const source = "c/src/jvmMain/kotlin/app/U.kt";
+      const foreign = {
+        "s/src/commonMain/kotlin/util/Text.kt": TEXT,
+        "s/src/jvmMain/kotlin/util/Text.jvm.kt": TEXT,
+        [source]: NAMED,
+      };
+      expect(await jvmFileEdgesOf(foreign)).toEqual([edge(source, "s/src/commonMain/kotlin/util/Text.kt")]);
+      expect(await jvmFileEdgesOf({ ...foreign, [STRAY]: TEXT })).toEqual([]);
+    });
+
+    // ktor: `SocketTimeoutException`, imported by the common code of another module.
+    it("gives a common file the `expect` of a foreign module, not the actual whose path spells the import", async () => {
+      const module = {
+        [`net/nonJvm/src/${T}`]: TEXT.replace("class", "actual class"),
+        [`net/jvm/src/${T}`]: "package com.acme.util\n\nactual typealias Text = java.lang.Exception\n",
+        "net/common/src/com/acme/util/All.kt": TEXT.replace("class", "expect class"),
+      };
+      const source = "host/common/src/app/U.kt";
+      const edges = await jvmFileEdgesOf({ ...module, [source]: NAMED });
+      expect(edges).toEqual([edge(source, "net/common/src/com/acme/util/All.kt")]);
+    });
+
+    it("gives a platform file the actual of a foreign module whose path spells the import", async () => {
+      const source = "c/src/jvmMain/kotlin/app/U.kt";
+      const target = `s/src/jvmMain/kotlin/${T}`;
+      const edges = await jvmFileEdgesOf({
+        [target]: TEXT.replace("class", "actual class"),
+        "s/src/commonMain/kotlin/com/acme/util/All.kt": TEXT.replace("class", "expect class"),
+        [source]: NAMED,
+      });
+      expect(edges).toEqual([edge(source, target)]);
+    });
+
+    it("lets a common file read a plain `main` set, in Java too", async () => {
+      const source = "app/src/commonMain/kotlin/app/U.kt";
+      const target = "core/src/main/java/com/acme/util/Text.java";
+      const edges = await jvmFileEdgesOf({
+        [target]: "package com.acme.util;\npublic class Text {}\n",
+        [source]: NAMED,
+      });
+      expect(edges).toEqual([edge(source, target)]);
+    });
+
+    it.each([
+      ["commonMain", ["jvmMain"]],
+      ["commonMain", ["iosArm64Main"]],
+      ["nativeMain", ["jvmMain", "jsMain"]],
+      ["jvmMain", ["jsMain"]],
+      ["iosMain", ["linuxX64Main"]],
+      ["jsMain", ["wasmJsMain"]],
+      ["jvmIntegrationTest", ["nativeMain"]],
+      ["jsMain", ["commonJvmMain"]],
+      ["jvmMain", ["commonTest"]],
+      ["main", ["commonTest"]],
+    ])("refuses %s the copies in %j", async (importerSet, targetSets) => {
+      const edges = await jvmFileEdgesOf({
+        ...Object.fromEntries(targetSets.map((name) => [`a/src/${name}/kotlin/${T}`, TEXT])),
+        [`a/src/${importerSet}/kotlin/app/U.kt`]: NAMED,
+      });
+      expect(edges).toEqual([]);
+    });
+
+    it.each([
+      ["iosArm64Main", "appleMain"],
+      ["linuxX64Main", "nativeMain"],
+      ["wasmJsMain", "wasmMain"],
+      ["androidMain", "jvmMain"],
+      ["jvmMain", "androidMain"],
+      ["jsMain", "jsAndWasmMain"],
+      ["tvosMain", "iosAndTvosMain"],
+      ["commonMain", "generated"],
+      ["jvmMain", "commonJvmMain"],
+      ["androidMain", "commonJvmMain"],
+      ["jvmMain", "commonUtilMain"],
+      ["commonMain", "commonUtilMain"],
+    ])("lets %s read %s", async (importerSet, targetSet) => {
+      const source = `a/src/${importerSet}/kotlin/app/U.kt`;
+      const target = `a/src/${targetSet}/kotlin/util/Text.kt`;
+      expect(await jvmFileEdgesOf({ [target]: TEXT, [source]: NAMED })).toEqual([edge(source, target)]);
+    });
+  });
 });

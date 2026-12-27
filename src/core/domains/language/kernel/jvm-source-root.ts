@@ -14,7 +14,7 @@ const SOURCE_SET_LAYOUT = /^(?:(.*)\/)?src\/([^/]+)\/(?:java|kotlin)\//;
  * `src/` (`common/src/main/gen`) makes the directory a Gradle module that is only named like a platform.
  */
 const PLATFORM_LAYOUT =
-  /^(?:(.*)\/)?((?:common|concurrent|jvm|js|native|wasm)(?:[A-Z][A-Za-z]*)?)\/(src(?!\/(?:main|test|[^/]+(?:Main|Test))\/)|test)\//;
+  /^(?:(.*)\/)?((?:common|concurrent|jvm|js|native|wasm)(?:[A-Z][A-Za-z]*)?)\/(src(?!\/(?:main|test|testFixtures|jmh|it|[^/]+(?:Main|Test))\/)|test)\//;
 
 interface JvmSourceRoot {
   readonly path: string;
@@ -47,7 +47,7 @@ function jvmSourceRootOf(relPath: RelPath, packageName: string): JvmSourceRoot {
 }
 
 function isTestSet(sourceSet: string | undefined): boolean {
-  return sourceSet !== undefined && /^test|Test/.test(sourceSet);
+  return sourceSet !== undefined && /^(?:test|jmh$|it$)|Test/.test(sourceSet);
 }
 
 /** The common tests are common to test source sets only. */
@@ -55,23 +55,78 @@ function isCommonFor(importer: JvmSourceRoot, { sourceSet }: JvmSourceRoot): boo
   return sourceSet === "commonMain" || (sourceSet === "commonTest" && isTestSet(importer.sourceSet));
 }
 
-/** Common code compiles without the platform source sets, and only a test compiles against the common tests. */
+/** `jvm` of `jvmMain` and `jvmTest`; `main` and `test` stay as they are. */
+function baseNameOf({ sourceSet = "" }: JvmSourceRoot): string {
+  return sourceSet.replace(/(?<=.)(?:Main|Test)$/, "");
+}
+
+/** The platform families of the default Kotlin hierarchy that are built on another one. */
+const PARENT_PLATFORM: ReadonlyMap<string, string> = new Map([
+  ["ios", "apple"],
+  ["macos", "apple"],
+  ["tvos", "apple"],
+  ["watchos", "apple"],
+  ["apple", "native"],
+  ["linux", "native"],
+  ["mingw", "native"],
+]);
+
+/** Families whose targets are source sets of their own: `iosArm64`, `wasmJs`. */
+const TARGET_FAMILY = /^(?:wasm|ios|macos|linux|mingw|tvos|watchos|apple)(?=[A-Z]|$)/;
+const PLATFORM = /^(?:jvm|js|native|android)$/;
+/** `androidUnitTest`, `jvmIntegrationTest`; the `androidNative` targets are not Android's. */
+const DERIVED_TEST_PLATFORM = /^(?:jvm|js|native|android(?!Native))(?=[A-Z])/;
+
+/**
+ * The known platform family a source set is compiled for. `commonJvm` holds what the JVM targets share, so it is the
+ * JVM's; a set shared by two platforms (`jvmAndAndroid`) and any other name is no platform.
+ */
+function platformOf(root: JvmSourceRoot): string | undefined {
+  const name = baseNameOf(root).replace(/^common([A-Z])/, (_match, initial: string) => initial.toLowerCase());
+  if (/And[A-Z]/.test(name)) return undefined;
+  const known = TARGET_FAMILY.exec(name) ?? PLATFORM.exec(name);
+  return (known ?? (isTestSet(root.sourceSet) ? DERIVED_TEST_PLATFORM.exec(name) : null))?.[0];
+}
+
+/** The platform and those it is built on, nearest first: `ios`, `apple`, `native`. */
+function platformLineageOf(root: JvmSourceRoot): string[] {
+  const lineage: string[] = [];
+  for (let name = platformOf(root); name !== undefined; name = PARENT_PLATFORM.get(name)) lineage.push(name);
+  return lineage;
+}
+
+/** Two known platforms, neither built on the other. Android and JVM code read each other. */
+function isSiblingPlatform(from: JvmSourceRoot, to: JvmSourceRoot): boolean {
+  const [fromLineage, toLineage] = [platformLineageOf(from), platformLineageOf(to)];
+  if (fromLineage.length === 0 || toLineage.length === 0) return false;
+  const isJvm = (platform: string): boolean => platform === "jvm" || platform === "android";
+  if (isJvm(fromLineage[0]) && isJvm(toLineage[0])) return false;
+  return !fromLineage.includes(toLineage[0]) && !toLineage.includes(fromLineage[0]);
+}
+
+/**
+ * Refused are only the pairs the source sets rule out: the common tests for production code, a known platform for
+ * common code, and two sibling platforms. A name that is no known platform proves nothing.
+ */
 function isVisibleFrom(importer: JvmSourceRoot, target: JvmSourceRoot): boolean {
-  if (target.sourceSet === undefined || isCommonFor(importer, target)) return true;
-  const isCommonImporter = importer.sourceSet === "commonMain" || importer.sourceSet === "commonTest";
-  return !isCommonImporter && target.sourceSet !== "commonTest";
+  if (target.sourceSet === "commonTest") return isTestSet(importer.sourceSet);
+  if (baseNameOf(importer) === "common") return platformOf(target) === undefined;
+  return !isSiblingPlatform(importer, target);
 }
 
-/** `jvm` of `jvmMain` and `jvmTest`; the plain `main` and `test` name no platform. */
-function platformOf({ sourceSet }: JvmSourceRoot): string | undefined {
-  return sourceSet === undefined ? undefined : /^(.+)(?:Main|Test)$/.exec(sourceSet)?.[1];
+/** The base names of the sets a source set is built on, itself first: `iosArm64`, `ios`, `apple`, `native`, `common`. */
+function sourceSetLineageOf(root: JvmSourceRoot): string[] {
+  const base = baseNameOf(root);
+  // `commonJvm` is below `jvm`, not built on it.
+  const platforms = base.startsWith("common") ? [] : platformLineageOf(root);
+  return [base, ...platforms, ...(isTestSet(root.sourceSet) ? ["main"] : []), "common"];
 }
 
-/** Visible, and not in the source set of another platform than the importer's. */
-function isReadableFrom(importer: JvmSourceRoot, target: JvmSourceRoot): boolean {
-  if (!isVisibleFrom(importer, target)) return false;
-  const [from, to] = [platformOf(importer), platformOf(target)];
-  return isCommonFor(importer, target) || from === undefined || to === undefined || from === to;
+/** Another set of the importer's module, unless that set is built on the importer's or holds tests of it. */
+function isReadInModule(importer: JvmSourceRoot, target: JvmSourceRoot): boolean {
+  if (importer.module === undefined || importer.module !== target.module) return false;
+  if (isTestSet(target.sourceSet) && !isTestSet(importer.sourceSet)) return false;
+  return sourceSetLineageOf(target).indexOf(baseNameOf(importer)) <= 0;
 }
 
 /** Whether `importer` is the test source set of the code in `target`: `test` of `main`, `jvmTest` of `jvmMain`. */
@@ -87,19 +142,89 @@ export interface JvmPackageFile {
 }
 
 /** Whether `importer` can compile against `file`, as far as the names of their source sets tell. */
-export function isJvmFileReadableFrom(importer: JvmPackageFile, file: JvmPackageFile): boolean {
-  return isReadableFrom(
+export function isJvmFileVisibleFrom(importer: JvmPackageFile, file: JvmPackageFile): boolean {
+  return isVisibleFrom(
     jvmSourceRootOf(importer.relPath, importer.packageName),
     jvmSourceRootOf(file.relPath, file.packageName),
   );
 }
 
+interface RootedFile<F> {
+  readonly file: F;
+  readonly root: JvmSourceRoot;
+}
+
+function visibleFilesFrom<F extends JvmPackageFile>(from: JvmSourceRoot, files: readonly F[]): RootedFile<F>[] {
+  return files
+    .map((file) => ({ file, root: jvmSourceRootOf(file.relPath, file.packageName) }))
+    .filter(({ root }) => isVisibleFrom(from, root));
+}
+
+/** The files when they share one root; of several roots the file at `mappedPath`, else none. */
+function filesOfOneRoot<F extends JvmPackageFile>(rooted: readonly RootedFile<F>[], mappedPath?: RelPath): F[] {
+  const isOneRoot = new Set(rooted.map(({ root }) => root.path)).size === 1;
+  return rooted.map(({ file }) => file).filter(({ relPath }) => isOneRoot || relPath === mappedPath);
+}
+
+/** The files of the sets nearest to the importer's; a set outside its lineage comes last. */
+function nearestInModule<F>(from: JvmSourceRoot, rooted: readonly RootedFile<F>[]): RootedFile<F>[] {
+  const lineage = sourceSetLineageOf(from);
+  const distanceTo = (root: JvmSourceRoot): number => {
+    const at = lineage.indexOf(baseNameOf(root));
+    return at < 0 ? lineage.length : at;
+  };
+  const inModule = rooted.filter(({ root }) => isReadInModule(from, root));
+  const nearest = Math.min(...inModule.map(({ root }) => distanceTo(root)));
+  return inModule.filter(({ root }) => distanceTo(root) === nearest);
+}
+
+/** The module of a root; a directory beside the common one is a set of the module under any name (`nonJvm/src`). */
+function moduleOf(root: JvmSourceRoot): string | undefined {
+  if (root.module !== undefined) return root.module;
+  const unknownSet = /^(?:(.*)\/)?[^/]+\/src$/.exec(root.path);
+  return unknownSet === null ? undefined : (unknownSet[1] ?? "");
+}
+
+/** Whether the module of `root` declares the type in its common set too: `root` then holds an `actual`. */
+function hasCommonCounterpart<F>(from: JvmSourceRoot, root: JvmSourceRoot, rooted: readonly RootedFile<F>[]): boolean {
+  if (isCommonFor(from, root)) return false;
+  return rooted.some((other) => isCommonFor(from, other.root) && other.root.module === moduleOf(root));
+}
+
 /**
- * The declaring files `importer` reads: those of its own source root, else those
- * of the code it tests, else those of the one common root (its module's first),
- * else those of the only root there is. Between two roots that fit equally well
- * `mappedPath`, the file whose path spells the import, decides if the importer
- * can read it; without one they answer nothing.
+ * The files a named type import means, out of `files` declaring the type. The first step with a candidate decides:
+ *
+ * 1. the importer's own source root;
+ * 2. the nearest other set of its module; of two equally near ones the file at `mappedPath`, else none;
+ * 3. the file at `mappedPath`, whose path spells the import; for common code only when its module has no common copy;
+ * 4. the only root left, where a module's common set stands for its other sets.
+ */
+export function chooseImportedTypeRoot<F extends JvmPackageFile>(
+  files: readonly F[],
+  importer: JvmPackageFile,
+  mappedPath?: RelPath,
+): F[] {
+  const from = jvmSourceRootOf(importer.relPath, importer.packageName);
+  const visible = visibleFilesFrom(from, files);
+
+  const ownRoot = visible.filter(({ root }) => root.path === from.path);
+  if (ownRoot.length > 0) return filesOfOneRoot(ownRoot);
+
+  const ownModule = nearestInModule(from, visible);
+  if (ownModule.length > 0) return filesOfOneRoot(ownModule, mappedPath);
+
+  const withoutActuals = visible.filter(({ root }) => !hasCommonCounterpart(from, root, visible));
+  const readable = baseNameOf(from) === "common" ? withoutActuals : visible;
+  const mapped = readable.filter(({ file }) => file.relPath === mappedPath);
+  if (mapped.length > 0) return filesOfOneRoot(mapped);
+
+  return filesOfOneRoot(withoutActuals);
+}
+
+/**
+ * The declaring files `importer` reads through a wildcard, or by the name of a function or a property: those of its own
+ * source root, else those of the code it tests, else those of the one common root (its module's first), else those of
+ * the only root there is. Between two roots that fit equally well the file at `mappedPath` decides, else none.
  */
 export function chooseJvmSourceRoot<F extends JvmPackageFile>(
   files: readonly F[],
@@ -107,9 +232,7 @@ export function chooseJvmSourceRoot<F extends JvmPackageFile>(
   mappedPath?: RelPath,
 ): F[] {
   const from = jvmSourceRootOf(importer.relPath, importer.packageName);
-  const visible = files
-    .map((file) => ({ file, root: jvmSourceRootOf(file.relPath, file.packageName) }))
-    .filter(({ root }) => isVisibleFrom(from, root));
+  const visible = visibleFilesFrom(from, files);
   const common = visible.filter(({ root }) => isCommonFor(from, root));
   const tiers = [
     visible.filter(({ root }) => root.path === from.path),
@@ -118,10 +241,6 @@ export function chooseJvmSourceRoot<F extends JvmPackageFile>(
     common,
     visible,
   ];
-  const candidates = tiers.find((tier) => tier.length > 0) ?? [];
-  const isOneRoot = new Set(candidates.map(({ root }) => root.path)).size === 1;
-  if (isOneRoot) return candidates.map(({ file }) => file);
-  return visible
-    .filter(({ file, root }) => file.relPath === mappedPath && isReadableFrom(from, root))
-    .map(({ file }) => file);
+  const chosen = filesOfOneRoot(tiers.find((tier) => tier.length > 0) ?? []);
+  return chosen.length > 0 ? chosen : visible.map(({ file }) => file).filter(({ relPath }) => relPath === mappedPath);
 }
