@@ -20,7 +20,7 @@
  * adding them as call sites would drown the graph in noise.
  */
 
-import type { AstNode, MaterializedTree } from "../../../../contracts/types/ast.js";
+import { isSameAstNode, type AstNode, type MaterializedTree } from "../../../../contracts/types/ast.js";
 import type { SymbolDefinitionKind } from "../../../../contracts/types/codegraph-symbols.js";
 import type { CallRef, ChunkExtraction, FileExtraction, ImportRef } from "../../../../contracts/types/codegraph.js";
 import { assignCallsToInnermostChunks, symbolIdNames } from "../../kernel/index.js";
@@ -75,18 +75,34 @@ export function extractFromBashFile(input: BashExtractInput): FileExtraction {
 function collectBashImports(root: AstNode): ImportRef[] {
   const out: ImportRef[] = [];
   walk(root, (node) => {
-    if (node.type !== "command") return;
-    const nameNode = node.childForFieldName("name");
-    if (!nameNode) return;
-    const name = nameNode.text;
-    if (name !== "source" && name !== ".") return;
-    // First argument carries the path.
-    const argNode = node.namedChildren.find((c) => c !== nameNode);
-    if (!argNode) return;
-    const literal = argNode.text.replace(/^["']|["']$/g, "");
-    out.push({ importText: literal, startLine: node.startPosition.row + 1 });
+    const statement = bashSourceStatement(node);
+    if (statement !== null) {
+      out.push({ importText: statement.importText, startLine: node.startPosition.row + 1 });
+    }
   });
   return out;
+}
+
+/** A `source` / `.` statement: the argument carrying the path, and the import text it is recorded under. */
+export interface BashSourceStatement {
+  readonly pathNode: AstNode;
+  readonly importText: string;
+}
+
+/**
+ * The `source` / `.` statement a node is, or null. Read by the import collector
+ * and by the sourced-script-path pass, so a path always finds its import.
+ */
+export function bashSourceStatement(node: AstNode): BashSourceStatement | null {
+  if (node.type !== "command") return null;
+  const nameNode = node.childForFieldName("name");
+  if (!nameNode) return null;
+  const name = nameNode.text;
+  if (name !== "source" && name !== ".") return null;
+  // First argument carries the path.
+  const pathNode = node.namedChildren.find((c) => !isSameAstNode(c, nameNode));
+  if (!pathNode) return null;
+  return { pathNode, importText: pathNode.text.replace(/^["']|["']$/g, "") };
 }
 
 interface BashSymbolKindReading {
@@ -154,7 +170,7 @@ export function bashCalledFunction(node: AstNode, defined: ReadonlySet<string>):
   return defined.has(name) ? name : null;
 }
 
-function walk(node: AstNode, visit: (n: AstNode) => void): void {
+export function walk(node: AstNode, visit: (n: AstNode) => void): void {
   visit(node);
   for (const child of node.children) walk(child, visit);
 }

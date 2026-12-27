@@ -413,6 +413,10 @@ impl Display for Row {
 const BASH_SOURCE = `#!/usr/bin/env bash
 set -euo pipefail
 
+SCRIPT_DIR="$(cd -- "$(dirname "\${BASH_SOURCE[0]:-$0}")" >/dev/null 2>&1 && pwd -P)"
+source "$SCRIPT_DIR/lib/log.sh"
+. "$LEDGER_ROOT"/lib/entries.sh; . \${BASH_SOURCE%/*}/my\\ rates.sh
+
 LEDGER_OWNER="\${1:-acme}"
 declare -A ENTRIES=()
 

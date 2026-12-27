@@ -11,6 +11,9 @@
  * ImportRefs with the literal path, and internal function calls (no receiver)
  * resolve via global short-name lookup over the symbol table, narrowed by the
  * caller's source list on ambiguity.
+ *
+ * File edges are a separate question, answered by `BashImportFileMapper` from
+ * the statement's path and never by the chain (bd tea-rags-mcp-d9z2r.3).
  */
 
 import {
@@ -19,10 +22,13 @@ import {
   type CallContext,
   type CallRef,
   type CallResolver,
+  type FileExtraction,
+  type GraphEdges,
   type SymbolResolutionTarget,
 } from "../../../../contracts/types/codegraph.js";
 import type { SymbolResolutionStrategy } from "../../../../contracts/types/language.js";
-import { resolveViaChain } from "../../kernel/index.js";
+import { resolveImportFileEdges, resolveViaChain } from "../../kernel/index.js";
+import { BashImportFileMapper, BashProjectFiles } from "./bash-import-file-mapper.js";
 import { lookupBashSymbolsByShortName } from "./bash-symbol-lookup.js";
 import {
   BashGlobalShortNameSymbolResolutionStrategy,
@@ -35,6 +41,7 @@ export { mapBashSourceToFile };
 export class BashCallResolver implements CallResolver {
   readonly language = "bash";
   private readonly strategies: SymbolResolutionStrategy[];
+  private readonly projectFiles = new BashProjectFiles();
 
   constructor(private readonly mode: AmbiguousResolveMode = DEFAULT_AMBIGUOUS_RESOLVE_MODE) {
     const cfg: ResolverConfig = { mode };
@@ -43,6 +50,15 @@ export class BashCallResolver implements CallResolver {
 
   resolve(call: CallRef, ctx: CallContext): SymbolResolutionTarget | null {
     return resolveViaChain(this.strategies, call, ctx);
+  }
+
+  /** One edge per `source` / `.` statement whose path names a project file (bd tea-rags-mcp-d9z2r.3). */
+  resolveFileEdges(extraction: FileExtraction, ctx: CallContext): GraphEdges["fileEdges"] {
+    return resolveImportFileEdges(
+      extraction,
+      new BashImportFileMapper(extraction.sourcedScriptPaths, this.projectFiles),
+      ctx,
+    );
   }
 
   /**
