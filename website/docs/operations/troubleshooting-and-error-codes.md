@@ -68,7 +68,7 @@ sidebar_position: 3
 | **Collection or path not provided** | `INPUT_COLLECTION_NOT_PROVIDED` | Provide a `collection` name or a `path` to the codebase                   |
 | **Hybrid search not enabled**       | `EXPLORE_HYBRID_NOT_ENABLED`    | Re-run `index_codebase` — hybrid is enabled by default and auto-migrates  |
 | **Invalid query**                   | `EXPLORE_INVALID_QUERY`         | Fix query parameters                                                      |
-| **Chunk ID not found**              | `EXPLORE_CHUNK_NOT_FOUND`       | Chunk IDs change on reindex; run a new search to get current IDs          |
+| **Chunk ID not found**              | `EXPLORE_CHUNK_NOT_FOUND`       | Drop the symbolIds the message names and repeat; chunk IDs change on reindex, so run a new search for current ones          |
 | **Unknown or empty filter preset**  | `EXPLORE_UNKNOWN_FILTER_PRESET` / `EXPLORE_EMPTY_FILTER_PRESET` | Use registered filter-preset names, comma-separated |
 | **Invalid or unknown parameter**    | `INPUT_INVALID_PARAMETER` / `INPUT_MISSING_ARGUMENT` / `INPUT_UNKNOWN_RERANK_SIGNAL` | Check the parameter against the tool schema; the message names the offender |
 | **Path inside an unindexed submodule** | `INPUT_PATH_IN_UNINDEXED_SUBMODULE` | Index the nested repository on its own, or address the superproject |
@@ -260,7 +260,7 @@ undocumented feature that carries no particular value.
 | `EXPLORE_COLLECTION_NOT_FOUND`         | `CollectionNotFoundError`    | 404  | Collection "`{collectionName}`" not found                      | Run `index_codebase` first to create and populate the collection       |
 | `EXPLORE_HYBRID_NOT_ENABLED`           | `HybridNotEnabledError`      | 400  | Collection "`{collectionName}`" does not have hybrid search enabled | Create a new collection with `enableHybrid` set to true           |
 | `EXPLORE_INVALID_QUERY`                | `InvalidQueryError`          | 400  | Invalid query: `{reason}`                                      | Provide a non-empty search query (the hint can be overridden per call) |
-| `EXPLORE_CHUNK_NOT_FOUND`              | `ChunkNotFoundError`         | 404  | One or more chunk IDs not found in the collection             | Chunk IDs are ephemeral — reindex changes them. Run a new search to get current IDs |
+| `EXPLORE_CHUNK_NOT_FOUND`              | `ChunkNotFoundError`         | 404  | No chunk carries the named symbolIds, or a chunk ID is stale             | Chunk IDs are ephemeral — reindex changes them. Run a new search to get current IDs |
 | `EXPLORE_INVALID_STRATEGY`             | `InvalidStrategyError`       | 400  | Unknown search strategy type: `{type}`                         | Use one of: vector, hybrid, scroll-rank                                |
 | `EXPLORE_UNKNOWN_FILTER_PRESET`        | `UnknownFilterPresetError`   | 400  | Unknown filter preset: "`{name}`"                              | Use a registered filter-preset name                                    |
 | `EXPLORE_EMPTY_FILTER_PRESET`          | `EmptyFilterPresetError`     | 400  | No valid filter-preset names in "`{input}`"                    | Provide a comma-separated list of at least one registered filter-preset name |
