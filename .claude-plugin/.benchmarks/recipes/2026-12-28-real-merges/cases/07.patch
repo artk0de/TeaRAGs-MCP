@@ -1,0 +1,224 @@
+diff --git a/src/cli/commands/index-codebase.ts b/src/cli/commands/index-codebase.ts
+index e4a5ee3ac..b8c2e94e4 100644
+--- a/src/cli/commands/index-codebase.ts
++++ b/src/cli/commands/index-codebase.ts
+@@ -5,11 +5,12 @@ import { join, resolve } from "node:path";
+ 
+ import type { CommandModule } from "yargs";
+ 
+-import { resolveRegistryEnvCodeDefaults } from "../../bootstrap/config/index.js";
++import { resolveRegistryEnvCodeDefaults, snapshotsDir } from "../../bootstrap/config/index.js";
+ import { resolveIndexRunEnv, type IndexRunEnvResolution } from "../../bootstrap/project-ingest-factory.js";
+ import {
+   collectionHoldsCodegraphData,
+   CollectionRegistry,
++  LastIndexRunStore,
+   ProjectConfigDir,
+   ProjectRegistryOps,
+   RESIDUAL_MODELS,
+@@ -475,6 +476,7 @@ export const indexCodebaseCommand: CommandModule<object, IndexCodebaseArgs> = {
+       projectName,
+       path,
+       envDrift,
++      lastRuns: new LastIndexRunStore(snapshotsDir()),
+     });
+ 
+     // Detached + own process group: exiting the foreground here leaves the worker
+diff --git a/src/cli/index-progress/report-printer.ts b/src/cli/index-progress/report-printer.ts
+index 7d0fc4195..2af454514 100644
+--- a/src/cli/index-progress/report-printer.ts
++++ b/src/cli/index-progress/report-printer.ts
+@@ -9,6 +9,7 @@
+  * nothing else).
+  */
+ 
++import type { LastIndexRunStore } from "../../core/api/index.js";
+ import type { EmbeddingIdentityDrift, IndexStatus } from "../../core/api/public/index.js";
+ import {
+   formatCollectionIdentityDriftLines,
+@@ -38,6 +39,8 @@ export interface IndexRunReportPrinterOptions {
+    * (bd tea-rags-mcp-fl2q.1.4).
+    */
+   envDrift?: EmbeddingIdentityDrift[];
++  /** Given → the run is remembered, and human mode prints the one before it. */
++  lastRuns?: LastIndexRunStore;
+ }
+ 
+ export class IndexRunReportPrinter {
+@@ -63,6 +66,25 @@ export class IndexRunReportPrinter {
+       out(formatIndexStatus(status, colors, { projectName: this.opts.projectName, path: this.opts.path }));
+       this.printCollectionLines(status);
+     }
++    this.rememberRun(status, overallMs);
++  }
++
++  /** The comparison is a convenience: a run whose record cannot be written is still a good run. */
++  private rememberRun(status: IndexStatus, elapsedMs: number): void {
++    const { out, colors, jsonRenderer, lastRuns } = this.opts;
++    if (!lastRuns || !status.collectionName) return;
++    const previous = lastRuns.read(status.collectionName);
++    if (previous && !jsonRenderer) {
++      const finishedAt = previous.finishedAt.slice(0, 16).replace("T", " ");
++      const elapsed = fmtDuration(previous.elapsedMs);
++      out(colors.dim(`previous run: ${finishedAt} UTC, ${elapsed}, ${previous.chunksCount} chunks`));
++    }
++    try {
++      const finished = { finishedAt: new Date().toISOString(), elapsedMs, chunksCount: status.chunksCount ?? 0 };
++      lastRuns.write(status.collectionName, finished);
++    } catch {
++      // The next run compares with an older one, or with none.
++    }
+   }
+ 
+   /** A sub-collection project run (bd tea-rags-mcp-fl2q.2.7): one line per collection, then one per orphan. */
+diff --git a/src/cli/index-progress/supervisor.ts b/src/cli/index-progress/supervisor.ts
+index 52f88c046..299de0e0a 100644
+--- a/src/cli/index-progress/supervisor.ts
++++ b/src/cli/index-progress/supervisor.ts
+@@ -13,6 +13,7 @@
+  * testable with a fake EventEmitter.
+  */
+ 
++import type { LastIndexRunStore } from "../../core/api/index.js";
+ import type { EmbeddingIdentityDrift, IndexStatus } from "../../core/api/public/index.js";
+ import type { Colorizer } from "../infra/color.js";
+ import { isWorkerMessage } from "./ipc-protocol.js";
+@@ -43,6 +44,8 @@ export interface SuperviseOptions {
+   path?: string;
+   /** The run's embedding-identity drift, threaded into the JSON status block (bd tea-rags-mcp-fl2q.1.4). */
+   envDrift?: EmbeddingIdentityDrift[];
++  /** Where the run is remembered and the previous one looked up; absent → neither happens. */
++  lastRuns?: LastIndexRunStore;
+ }
+ 
+ export async function superviseIndexing(child: WorkerHandle, opts: SuperviseOptions): Promise<number> {
+@@ -59,6 +62,7 @@ export async function superviseIndexing(child: WorkerHandle, opts: SuperviseOpti
+     projectName: opts.projectName,
+     path: opts.path,
+     ...(opts.envDrift ? { envDrift: opts.envDrift } : {}),
++    ...(opts.lastRuns ? { lastRuns: opts.lastRuns } : {}),
+   });
+   const printStatus = (): void => {
+     if (!latestStatus) return;
+diff --git a/src/core/adapters/filesystem/last-index-run-store.ts b/src/core/adapters/filesystem/last-index-run-store.ts
+new file mode 100644
+index 000000000..a79668b11
+--- /dev/null
++++ b/src/core/adapters/filesystem/last-index-run-store.ts
+@@ -0,0 +1,45 @@
++import { mkdirSync, readFileSync } from "node:fs";
++import { join } from "node:path";
++
++import { writeFileAtomicSync } from "./atomic-file-write.js";
++
++/** What one finished `index-codebase` run is remembered by. */
++export interface LastIndexRun {
++  /** ISO timestamp. */
++  finishedAt: string;
++  elapsedMs: number;
++  chunksCount: number;
++}
++
++/**
++ * The latest finished index run of each collection: one small JSON file per
++ * collection beside the snapshots, replaced by every run. A file that is absent
++ * or does not parse reads as "no earlier run"; a failed write throws.
++ */
++export class LastIndexRunStore {
++  constructor(private readonly snapshotsDir: string) {}
++
++  read(collectionName: string): LastIndexRun | undefined {
++    try {
++      const run = JSON.parse(readFileSync(this.pathFor(collectionName), "utf8")) as Partial<LastIndexRun> | null;
++      return isLastIndexRun(run) ? run : undefined;
++    } catch {
++      return undefined;
++    }
++  }
++
++  write(collectionName: string, run: LastIndexRun): void {
++    mkdirSync(this.snapshotsDir, { recursive: true });
++    writeFileAtomicSync(this.pathFor(collectionName), `${JSON.stringify(run)}\n`);
++  }
++
++  private pathFor(collectionName: string): string {
++    return join(this.snapshotsDir, `${collectionName}.last-run.json`);
++  }
++}
++
++function isLastIndexRun(run: Partial<LastIndexRun> | null): run is LastIndexRun {
++  return (
++    typeof run?.finishedAt === "string" && typeof run.elapsedMs === "number" && typeof run.chunksCount === "number"
++  );
++}
+diff --git a/src/core/api/index.ts b/src/core/api/index.ts
+index 3ddbb68f5..25b47ece0 100644
+--- a/src/core/api/index.ts
++++ b/src/core/api/index.ts
+@@ -132,6 +132,7 @@ export type { ResidualResolutionConfig } from "./internal/ops/residual-resolutio
+ export { RESIDUAL_MODELS } from "../domains/trajectory/codegraph/residual/residual-model-provider-factory.js";
+ export { calibrationAccuracy } from "../domains/trajectory/codegraph/residual/residual-calibration.js";
+ export type { ResidualCalibrationReport } from "../domains/trajectory/codegraph/residual/residual-calibration.js";
++export { LastIndexRunStore } from "../adapters/filesystem/last-index-run-store.js";
+ export { RecipeMissStore } from "../adapters/filesystem/recipe-miss-store.js";
+ export { listRecipeMisses, type RecipeMissReport } from "./internal/ops/recipe-miss-ops.js";
+ export { unmatchedRecipePathsIn } from "./internal/ops/recipe-path-check.js";
+diff --git a/tests/cli/index-progress/report-printer-last-run.test.ts b/tests/cli/index-progress/report-printer-last-run.test.ts
+new file mode 100644
+index 000000000..53ce7137a
+--- /dev/null
++++ b/tests/cli/index-progress/report-printer-last-run.test.ts
+@@ -0,0 +1,53 @@
++import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++
++import { afterEach, beforeEach, describe, expect, it } from "vitest";
++
++import { IndexRunReportPrinter } from "../../../src/cli/index-progress/report-printer.js";
++import { createColorizer } from "../../../src/cli/infra/color.js";
++import { LastIndexRunStore } from "../../../src/core/adapters/filesystem/last-index-run-store.js";
++
++const status = { isIndexed: true, status: "indexed", collectionName: "code_x", chunksCount: 100 } as const;
++
++describe("IndexRunReportPrinter — the previous run", () => {
++  let dir: string;
++  let store: LastIndexRunStore;
++
++  beforeEach(() => {
++    dir = mkdtempSync(join(tmpdir(), "last-run-"));
++    store = new LastIndexRunStore(join(dir, "snapshots"));
++  });
++
++  afterEach(() => {
++    rmSync(dir, { recursive: true, force: true });
++  });
++
++  function previousRunLines(lastRuns: LastIndexRunStore, elapsedMs: number): string[] {
++    const out: string[] = [];
++    const colors = createColorizer({ env: {}, isTTY: false });
++    new IndexRunReportPrinter({ out: (s) => out.push(s), colors, jsonRenderer: null, lastRuns }).printStatus(
++      status,
++      elapsedMs,
++    );
++    return out.filter((line) => line.startsWith("previous run:"));
++  }
++
++  it("prints nothing on the first run and the first run's numbers on the second", () => {
++    expect(previousRunLines(store, 4_000)).toEqual([]);
++    expect(store.read("code_x")).toMatchObject({ elapsedMs: 4_000, chunksCount: 100 });
++    const [line] = previousRunLines(store, 9_000);
++    expect(line).toMatch(/^previous run: \d{4}-\d\d-\d\d \d\d:\d\d UTC, 4\.0s, 100 chunks$/);
++  });
++
++  it("treats a damaged file as no earlier run", () => {
++    store.write("code_x", { finishedAt: "2026-12-01T10:00:00.000Z", elapsedMs: 1, chunksCount: 1 });
++    writeFileSync(join(dir, "snapshots", "code_x.last-run.json"), "{");
++    expect(store.read("code_x")).toBeUndefined();
++  });
++
++  it("still reports the status when the run cannot be remembered", () => {
++    writeFileSync(join(dir, "blocked"), "");
++    expect(previousRunLines(new LastIndexRunStore(join(dir, "blocked")), 1)).toEqual([]);
++  });
++});

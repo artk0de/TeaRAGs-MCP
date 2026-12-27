@@ -63,13 +63,22 @@ export class InvalidQueryError extends ExploreError {
   }
 }
 
-/** A chunk ID referenced in find_similar does not exist in the collection. */
+/**
+ * An example of find_similar does not exist in the collection.
+ * `unresolvedSymbolIds` = the symbolIds no chunk carries, so the caller can
+ * drop them and repeat the batch.
+ */
 export class ChunkNotFoundError extends ExploreError {
-  constructor(cause?: Error) {
+  constructor(cause?: Error, unresolvedSymbolIds: readonly string[] = []) {
+    const named = unresolvedSymbolIds.length > 0;
     super({
       code: "EXPLORE_CHUNK_NOT_FOUND",
-      message: "One or more chunk IDs not found in the collection",
-      hint: "Chunk IDs are ephemeral — reindex changes them. Run a new search to get current IDs.",
+      message: named
+        ? `No chunk carries these symbolIds: ${unresolvedSymbolIds.join(", ")}`
+        : "One or more chunk IDs not found in the collection",
+      hint: named
+        ? "Repeat the call without them; for a class pass the symbolIds of its members, as find_symbol lists them."
+        : "Chunk IDs are ephemeral — reindex changes them. Run a new search to get current IDs.",
       httpStatus: 404,
       cause,
     });

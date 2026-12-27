@@ -502,12 +502,12 @@ export type RecipeTriggersSectionResult = ReviewSectionEnvelope & RecipeTriggers
 export interface RecipeReviewRow {
   /** The recipe file. */
   recipe: string;
-  /** The recipe's rule in one sentence. */
-  what: string;
-  /** What a diff shows when the rule must be checked: one true line is enough. */
+  /** What a diff shows when the rule must be checked: one true line is enough. The rule itself is in the recipe file. */
   whenOnReview: readonly string[];
   /** The changed files the recipe governs. */
-  files: readonly string[];
+  fileCount: number;
+  /** Their paths, absent when there are more than three. */
+  files?: readonly string[];
 }
 
 /**
@@ -518,6 +518,8 @@ export interface RecipeReviewRow {
 export interface RecipeReviewSectionPayload {
   /** The narrowest area first, then by recipe path. */
   rows: readonly RecipeReviewRow[];
+  /** Recipes to check. More than `rows` = the response budget cut the list: the rest is unchecked. */
+  total: number;
   /** Recipes that govern a changed file and have no condition for a reviewer, so no row names them. */
   withoutReviewCondition: number;
 }

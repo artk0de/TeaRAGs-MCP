@@ -10,6 +10,7 @@ import { z } from "zod";
 import type { App, FindRecipeRequest, McpAutoUpdateTrigger } from "../public/index.js";
 import { appendAutoUpdateHint, formatMcpResponse, type McpToolResult } from "./format.js";
 import type { RegisterToolFn } from "./middleware/error-handler.js";
+import type { ResponseRowsPolicy } from "./response-budget.js";
 import { singleCollectionPathFields } from "./schemas.js";
 
 const FindRecipeInputSchema = z.object({
@@ -47,6 +48,9 @@ const FindRecipeInputSchema = z.object({
     ),
 });
 
+/** A review of a large change can list every recipe of the project; the lookup has no paging, a list of files splits. */
+const FIND_RECIPE_ROWS: ResponseRowsPolicy = { rows: ["recipes"], narrowing: ["relativePath", "tag"] };
+
 export function registerFindRecipeTool(
   server: McpServer,
   deps: { app: App; register: RegisterToolFn; autoUpdate?: McpAutoUpdateTrigger },
@@ -63,9 +67,10 @@ export function registerFindRecipeTool(
         "a line that hangs on a fact neither task nor code gives → ask the user before the edit. Read the kept rules in ONE " +
         "find_symbol(symbols: [<paths>]). match: confident = the first most likely governs, its body is included; " +
         "possible = choose; none = no rule (reason). None kept → code as usual, no second call by tag or other words. " +
-        "mode review: rules to check in the diff of the given files; whenOnReview decides, withoutReviewCondition = covering rules not listed.",
+        "mode review: rules to check in the diff of the given files; whenOnReview decides, the file holds the rule; withoutReviewCondition = covering rules not listed.",
       inputSchema: FindRecipeInputSchema,
       annotations: { readOnlyHint: true, idempotentHint: true },
+      responseRows: FIND_RECIPE_ROWS,
     },
     async (request: unknown): Promise<McpToolResult> => {
       const search = request as FindRecipeRequest;

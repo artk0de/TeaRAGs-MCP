@@ -484,3 +484,19 @@ describe("FindSymbolSchema — contains (d0z7b.6)", () => {
     expect(schemas().limit.description).toMatch(/contains 10, max 20/);
   });
 });
+
+// bd tea-rags-mcp-hyp8y.18: the schema dropped `testFile`, so a caller asking
+// for production twins got test code and no word about it.
+describe("find_similar testFile", () => {
+  const { FindSimilarSchema } = createSearchSchemas(mockSchemaBuilder);
+  const parse = (input: unknown) => z.object(FindSimilarSchema).safeParse(input);
+
+  it("reaches the request instead of being dropped", () => {
+    expect(parse({ positiveIds: ["exitWith"], testFile: "exclude" }).data).toHaveProperty("testFile", "exclude");
+    expect(parse({ positiveIds: ["exitWith"] }).data).not.toHaveProperty("testFile");
+  });
+
+  it("rejects a value outside only / exclude / include", () => {
+    expect(parse({ positiveIds: ["exitWith"], testFile: "none" }).success).toBe(false);
+  });
+});

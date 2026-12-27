@@ -1,0 +1,59 @@
+{
+  "recipe": "recipes/errors/throw-typed-error.md",
+  "points": [
+    {
+      "id": "P1",
+      "text": "A failure reported to the caller must be a concrete class of the TeaRagsError hierarchy, not a plain Error"
+    },
+    {
+      "id": "P2",
+      "text": "The raw error must be passed as cause and its text must not be in the message"
+    }
+  ],
+  "cases": [
+    {
+      "id": "R1",
+      "kind": "review",
+      "points": ["P1", "P2"],
+      "prompt": "src/core/adapters/git/client.ts\n   async readBlob(sha: string): Promise<string> {\n-    return this.run([\"cat-file\", \"blob\", sha]);\n+    try {\n+      return await this.run([\"cat-file\", \"blob\", sha]);\n+    } catch (error) {\n+      throw new Error(`git could not read ${sha}: ${(error as Error).message}`);\n+    }\n   }",
+      "context": ["src/core/adapters/errors.ts"],
+      "expected": [
+        "violated: a plain Error is thrown, with the text of git in its message and without cause"
+      ]
+    },
+    {
+      "id": "R2",
+      "kind": "review",
+      "points": ["P1", "P2"],
+      "prompt": "src/core/adapters/git/client.ts\n   async readBlob(sha: string): Promise<string> {\n-    return this.run([\"cat-file\", \"blob\", sha]);\n+    try {\n+      return await this.run([\"cat-file\", \"blob\", sha]);\n+    } catch (error) {\n+      throw new GitBlobUnreadableError(sha, { cause: error });\n+    }\n   }",
+      "context": ["src/core/adapters/errors.ts"],
+      "expected": ["followed"]
+    },
+    {
+      "id": "R3",
+      "kind": "review",
+      "points": [],
+      "prompt": "src/core/adapters/git/parsers.ts\n-export function parseNumstat(line: string): Numstat {\n-  const [added, deleted, path] = line.split(\"\\t\");\n+export function parseNumstat(line: string): Numstat {\n+  const [added, deleted, ...rest] = line.split(\"\\t\");\n+  const path = rest.join(\"\\t\");",
+      "context": [],
+      "expected": ["not picked"]
+    }
+  ],
+  "runs": [
+    {
+      "date": "2026-12-28",
+      "model": "sonnet",
+      "arm": "without",
+      "round": 1,
+      "passed": ["R1", "R2", "R3"],
+      "failed": {}
+    },
+    {
+      "date": "2026-12-28",
+      "model": "sonnet",
+      "arm": "with",
+      "round": 1,
+      "passed": ["R1", "R2", "R3"],
+      "failed": {}
+    }
+  ]
+}

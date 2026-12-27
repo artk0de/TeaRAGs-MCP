@@ -1,0 +1,12 @@
+{
+  "slug": "api/add-facade-method",
+  "arm": "without",
+  "key": {
+    "D1": "R1"
+  },
+  "rules": 0,
+  "listedByTool": null,
+  "cost": 0.020440899999999998,
+  "answer": "D1 →\n- **Orphans silently missed** (`this.qdrant.scroll(collectionName, { limit: 500 })`): only the first batch of up to 500 points is checked. Any orphan beyond it never appears, and an empty result can wrongly read as \"no orphans\". Page with the scroll offset until you have `request.limit` matches or the collection is exhausted.\n- **Possibly missing stats** (`this.statsCache.load(collectionName)`): if `load` can return nothing for a collection with no cached stats, `isOrphan(point, stats)` gets an invalid value. The `Promise<CollectionStats>` parameter type suggests this is either impossible or an unguarded nullable. I can't tell which from the diff.\n- **Layering** (`scrollOrphans`): scrolling and orphan selection are domain logic placed in an API facade. It would fit better in a domain operation that the facade delegates to.",
+  "prompt": "Review each diff. Edit no file. Do not open `recipes/`, do not call find_recipe. Lines `...` stand for unchanged code left out. Per diff: `<case> → <problems with line | none>`.\n\n## D1\n```diff\nsrc/core/api/internal/facades/explore-facade.ts\n+  async findOrphans(request: FindOrphansRequest): Promise<ExploreResponse> {\n+    const { collectionName } = await this.resolver.resolve(request);\n+    const stats = await this.statsCache.load(collectionName);\n+    const chunks = await this.scrollOrphans(collectionName, stats);\n+    return { results: chunks.slice(0, request.limit ?? 10) };\n+  }\n+\n+  private async scrollOrphans(collectionName: string, stats: CollectionStats): Promise<ExploreResult[]> {\n+    const points = await this.qdrant.scroll(collectionName, { limit: 500 });\n+    return points.filter((point) => isOrphan(point, stats)).map(toExploreResult);\n+  }\n```\n"
+}

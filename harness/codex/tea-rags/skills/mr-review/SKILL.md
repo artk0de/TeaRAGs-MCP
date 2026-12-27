@@ -139,9 +139,13 @@ row).
 **Project recipes** (part of diff-review; project without a recipes collection →
 skip):
 
-1. List. Local → `recipeReview` + `recipeTriggers` of the diff-review answer.
+1. List. Local → ONE own call
+   `review_changes(changes:{base}, sections:["recipeReview","recipeTriggers"], project, path)`;
+   those sections of the diff-review answer = cut on a large MR, unused.
    External → ONE
    `find_recipe(mode: "review", relativePath: [<changed files>], project, path)`.
+   Rows < `total`, or `truncated.omitted` > 0 → same call per half of the
+   changed files (`files:` / `relativePath:`) until nothing is cut.
 2. Keep every recipe with ≥ 1 `whenOnReview` line true of the diff + every
    `recipeTriggers` row; one recipe in both → once.
 3. Kept → ONE `find_symbol(symbols: [<recipe paths>])`, judge the diff by

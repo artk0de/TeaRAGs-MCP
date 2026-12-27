@@ -23,6 +23,7 @@
 
 import { READ_PATH_EMBEDDING_RECOVERY_WAIT_MS, type EmbeddingProvider } from "../../../adapters/embeddings/base.js";
 import { QdrantPointNotFoundError } from "../../../adapters/qdrant/errors.js";
+import { anyOfOnTextIndexed, symbolIdTextToken } from "../../../adapters/qdrant/filters/index.js";
 import { isPointIdentifier, toQdrantPointId } from "../../../adapters/qdrant/point-id.js";
 import type {
   QdrantCollectionCatalog,
@@ -32,7 +33,7 @@ import type {
 } from "../../../adapters/qdrant/ports.js";
 import type { PayloadSignalDescriptor } from "../../../contracts/types/trajectory.js";
 import { compilePathPatternMatcher } from "../../../primitives/paths/index.js";
-import { FileLevelGrouper, type ScrollChunk } from "../chunk-grouping/index.js";
+import { FileLevelGrouper, splitFragmentBase, type ScrollChunk } from "../chunk-grouping/index.js";
 import { ChunkNotFoundError } from "../errors/index.js";
 import type { RerankerPort } from "../reranker-port.js";
 import { recommendWorkingTreeScore, type WorkingTreeDenseVectors } from "../working-tree/dense-floor.js";
@@ -44,7 +45,7 @@ import { BaseExploreStrategy } from "./base.js";
 import { fetchPathPatternMatches } from "./path-pattern-fill.js";
 import type { ExploreContext, ExploreResult } from "./types.js";
 
-/** Points a symbolId example may resolve to — a symbol split into many chunks stays bounded. */
+/** Points one symbolId example may resolve to — a symbol split into many chunks stays bounded. */
 const SYMBOL_EXAMPLE_SCROLL_LIMIT = 64;
 
 export interface SimilarSearchInput {
@@ -150,7 +151,8 @@ export class SimilarSearchStrategy extends BaseExploreStrategy {
           });
         } catch (error) {
           if (error instanceof QdrantPointNotFoundError) {
-            throw new ChunkNotFoundError(error);
+            const unresolved = [...(positiveIds ?? []), ...(negativeIds ?? [])].filter((id) => !isPointIdentifier(id));
+            throw new ChunkNotFoundError(error, unresolved);
           }
           throw error;
         }
@@ -261,9 +263,12 @@ export class SimilarSearchStrategy extends BaseExploreStrategy {
   /**
    * Each id list with its symbolIds replaced by the ids of the points that
    * carry exactly that symbolId (bd tea-rags-mcp-q1g6s.16): search rows are
-   * addressed by symbolId, not by point id. The tree's own rows answer first;
-   * the index answers the rest in one scroll. A point id passes through, and a
-   * string nothing carries stays as given — the store's id mapping decides it.
+   * addressed by symbolId, not by point id. A symbol over the chunk cap has no
+   * point of its own id, only `#partN` windows, so it stands for all of them
+   * (bd tea-rags-mcp-hyp8y.17). The tree's own rows answer first; the index
+   * answers the rest in one scroll, and a second one looks for the parts of
+   * what is still missing. A point id passes through, and a string nothing
+   * carries stays as given — the store's id mapping decides it.
    */
   private async resolveSymbolExamples(
     ctx: ExploreContext,
@@ -276,14 +281,24 @@ export class SimilarSearchStrategy extends BaseExploreStrategy {
     const collect = (rows: readonly { id: string | number; payload: Record<string, unknown> }[]): void => {
       for (const row of rows) {
         const { symbolId } = row.payload;
-        if (typeof symbolId !== "string" || !symbolIds.includes(symbolId)) continue;
-        pointsBySymbol.set(symbolId, [...(pointsBySymbol.get(symbolId) ?? []), String(row.id)]);
+        const asked = [symbolId, splitFragmentBase(row.payload)].find(
+          (id): id is string => typeof id === "string" && symbolIds.includes(id),
+        );
+        if (asked) pointsBySymbol.set(asked, [...(pointsBySymbol.get(asked) ?? []), String(row.id)]);
       }
     };
+    const unresolved = (): string[] => symbolIds.filter((symbolId) => !pointsBySymbol.has(symbolId));
     collect(deltaRows);
-    const unresolved = symbolIds.filter((symbolId) => !pointsBySymbol.has(symbolId));
-    if (unresolved.length > 0) {
-      collect(await this.qdrant.scrollBySymbolIds(ctx.collectionName, unresolved, SYMBOL_EXAMPLE_SCROLL_LIMIT));
+    const notInTree = unresolved();
+    if (notInTree.length > 0) {
+      const limit = SYMBOL_EXAMPLE_SCROLL_LIMIT * notInTree.length;
+      collect(await this.qdrant.scrollBySymbolIds(ctx.collectionName, notInTree, limit));
+    }
+    const maybeSplit = unresolved();
+    if (maybeSplit.length > 0) {
+      const partsFilter = anyOfOnTextIndexed("parentSymbolId", maybeSplit, symbolIdTextToken);
+      const limit = SYMBOL_EXAMPLE_SCROLL_LIMIT * maybeSplit.length;
+      collect(await this.qdrant.scrollFiltered(ctx.collectionName, partsFilter, limit));
     }
     return idLists.map((ids) => ids && [...new Set(ids.flatMap((id) => pointsBySymbol.get(id) ?? [id]))]);
   }

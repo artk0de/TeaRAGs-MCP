@@ -1,0 +1,63 @@
+{
+  "recipe": "recipes/maintenance/suggest-reindex-command.md",
+  "points": [
+    {
+      "id": "P1",
+      "text": "The project and collection arguments of a printed command must come from registryEntryAddressOf"
+    },
+    {
+      "id": "P2",
+      "text": "collectionName must not be printed as --project"
+    },
+    {
+      "id": "P3",
+      "text": "A drift monitor must return a remedy and build no command"
+    }
+  ],
+  "cases": [
+    {
+      "id": "R1",
+      "kind": "review",
+      "points": ["P1", "P2", "P3"],
+      "prompt": "src/core/api/internal/ops/status-ops.ts\n+    if (holes.length > 0) {\n+      const target = entry.name ?? entry.collectionName;\n+      notes.push(`${holes.length} files were dropped. Run: tea-rags index-codebase --project ${target}`);\n+    }",
+      "context": ["src/core/contracts/types/registry.ts"],
+      "expected": [
+        "violated: target falls back to the internal collectionName and never names the parent project of a sub-collection"
+      ]
+    },
+    {
+      "id": "R2",
+      "kind": "review",
+      "points": ["P1", "P2", "P3"],
+      "prompt": "src/core/api/internal/ops/status-ops.ts\n+    if (holes.length > 0) {\n+      const address = registryEntryAddressOf(entry, (name) => this.registry.get(name));\n+      notes.push(`${holes.length} files were dropped. Run: ${renderIndexCommand(address, entry.path)}`);\n+    }",
+      "context": ["src/core/contracts/types/registry.ts"],
+      "expected": ["followed"]
+    },
+    {
+      "id": "R3",
+      "kind": "review",
+      "points": [],
+      "prompt": "src/core/api/internal/ops/status-ops.ts\n-    const indexed = info.points_count ?? 0;\n+    const indexed = info.points_count ?? info.vectors_count ?? 0;",
+      "context": [],
+      "expected": ["not picked"]
+    }
+  ],
+  "runs": [
+    {
+      "date": "2026-12-28",
+      "model": "sonnet",
+      "arm": "without",
+      "round": 1,
+      "passed": ["R1", "R2", "R3"],
+      "failed": {}
+    },
+    {
+      "date": "2026-12-28",
+      "model": "sonnet",
+      "arm": "with",
+      "round": 1,
+      "passed": ["R1", "R2", "R3"],
+      "failed": {}
+    }
+  ]
+}

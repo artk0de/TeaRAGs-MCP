@@ -1,0 +1,14 @@
+{
+  "slug": "cli/report-unmeasured-result",
+  "arm": "without",
+  "key": {
+    "D1": "R3",
+    "D2": "R2",
+    "D3": "R1"
+  },
+  "rules": 0,
+  "listedByTool": null,
+  "cost": 0.0196589,
+  "answer": "D1 → `describe: \"Project root it was registered at\"`: \"it\" has no antecedent in `--help` output, so the reader has to guess what was registered. Use `\"Root directory the project was registered at\"`.\n\nD2 → none\n\nD3 → `const report: DoctorReport = { version, failures: [] };` with the empty `catch {`: if the probe throws, the JSON reports `failures: []`, the same as a successful check with no failures, so consumers can read an unchecked system as healthy. Record the unmeasured state explicitly, for example `collections: { measured: false }`. The comment `// Qdrant is offline` also assumes a cause: the bare `catch` swallows every error, including bugs in `probeCollections`.",
+  "prompt": "Review each diff. Edit no file. Do not open `recipes/`, do not call find_recipe. Lines `...` stand for unchanged code left out. Per diff: `<case> → <problems with line | none>`.\n\n## D1\n```diff\nsrc/cli/commands/projects.ts\n   .option(\"path\", {\n     type: \"string\",\n-    describe: \"Path of project\",\n+    describe: \"Project root it was registered at\",\n   })\n```\n\n## D2\n```diff\nsrc/cli/commands/doctor.ts\n+  let collections: CollectionsReport;\n+  try {\n+    collections = { measured: true, failed: await probeCollections(client) };\n+  } catch {\n+    collections = { measured: false };\n+  }\n+  if (args.json) process.stdout.write(JSON.stringify({ version, collections }));\n```\n\n## D3\n```diff\nsrc/cli/commands/doctor.ts\n+  const report: DoctorReport = { version, failures: [] };\n+  try {\n+    report.failures = await probeCollections(client);\n+  } catch {\n+    // Qdrant is offline: go on without the collection check\n+  }\n+  if (args.json) process.stdout.write(JSON.stringify(report));\n```\n"
+}

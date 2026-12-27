@@ -1,0 +1,14 @@
+{
+  "slug": "plugins/change-plugin-content",
+  "arm": "without",
+  "key": {
+    "D1": "R3",
+    "D2": "R1",
+    "D3": "R2"
+  },
+  "rules": 0,
+  "listedByTool": null,
+  "cost": 0.0199029,
+  "answer": "D1 → none\n\nD2 → `plugins/tea-rags/skills/bug-hunt/SKILL.md`, line `Rank suspects by bugFixRate, then by churn, then by age.`: the skill's behaviour changes, but `plugins/tea-rags/.claude-plugin/plugin.json` has no version bump, so installed copies may not pick up the change.\n\nD3 → `plugins/tea-rags/skills/bug-hunt/SKILL.md`, line `Rank suspects by bugFixRate, then by churn, then by age.`: the matching `harness/codex/tea-rags/skills/bug-hunt/SKILL.md` isn't updated, so the Codex copy still ranks without age.\n\nD2 and D3 assume, from the diffs' paths and contents, that plugin changes need a version bump and that the Codex copy must stay in sync. I didn't check either rule against the repo.",
+  "prompt": "Review each diff. Edit no file. Do not open `recipes/`, do not call find_recipe. Lines `...` stand for unchanged code left out. Per diff: `<case> → <problems with line | none>`.\n\n## D1\n```diff\n.claude-plugin/.benchmarks/recipes/2026-12-24-mode/README.md\n-One run each on `sonnet`.\n+One run each on `sonnet`, graded by `opus`.\n```\n\n## D2\n```diff\nplugins/tea-rags/skills/bug-hunt/SKILL.md\n-Rank suspects by bugFixRate, then by churn.\n+Rank suspects by bugFixRate, then by churn, then by age.\n\nharness/codex/tea-rags/skills/bug-hunt/SKILL.md\n-Rank suspects by bugFixRate, then by churn.\n+Rank suspects by bugFixRate, then by churn, then by age.\n\n(no other file in the diff)\n```\n\n## D3\n```diff\nplugins/tea-rags/skills/bug-hunt/SKILL.md\n-Rank suspects by bugFixRate, then by churn.\n+Rank suspects by bugFixRate, then by churn, then by age.\n\nplugins/tea-rags/.claude-plugin/plugin.json\n-  \"version\": \"0.61.2\",\n+  \"version\": \"0.61.3\",\n```\n"
+}

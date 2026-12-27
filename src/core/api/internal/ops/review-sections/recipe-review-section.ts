@@ -6,7 +6,11 @@
  * whether the rule was followed, is the reviewer's to judge from the diff.
  */
 
-import { selectRecipesForReview, type ReviewedFile } from "../../../../domains/explore/index.js";
+import {
+  selectRecipesForReview,
+  summarizeGovernedFiles,
+  type ReviewedFile,
+} from "../../../../domains/explore/index.js";
 import type { RecipeReviewSectionPayload, ReviewSectionEnvelope } from "../../../public/dto/review.js";
 import { readReviewRecipes, recipeSectionContract } from "./review-recipes-read.js";
 import type { ReviewSectionProvider } from "./review-section-provider.js";
@@ -36,10 +40,10 @@ export const recipeReviewSectionProvider: ReviewSectionProvider = {
     return {
       rows: selected.map(({ recipe: { relativePath, recipe }, files: governed }) => ({
         recipe: relativePath,
-        what: recipe.what,
         whenOnReview: recipe.whenOnReview ?? [],
-        files: governed,
+        ...summarizeGovernedFiles(governed),
       })),
+      total: selected.length,
       withoutReviewCondition,
       ...envelope,
     };

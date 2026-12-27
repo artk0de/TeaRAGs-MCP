@@ -18,6 +18,8 @@ function createMockQdrant(
     query: vi.fn().mockResolvedValue(queryResults),
     // No indexed chunk carries the requested symbolId: an id resolves to itself (q1g6s.16).
     scrollBySymbolIds: vi.fn().mockResolvedValue([]),
+    // Nor is any chunk a `#partN` window of it (hyp8y.17).
+    scrollFiltered: vi.fn().mockResolvedValue([]),
   } as unknown as QdrantManager;
 }
 
@@ -89,6 +91,7 @@ describe("SimilarSearchStrategy", () => {
           return ranked.slice(start, start + (options.limit ?? ranked.length));
         }),
         scrollBySymbolIds: vi.fn().mockResolvedValue([]),
+        scrollFiltered: vi.fn().mockResolvedValue([]),
       } as unknown as QdrantManager;
     }
 
@@ -592,5 +595,115 @@ describe("SimilarSearchStrategy — symbolId examples (q1g6s.16)", () => {
 
     expect(qdrant.scrollBySymbolIds).not.toHaveBeenCalled();
     expect(qdrant.query).toHaveBeenCalledWith("col", expect.objectContaining({ positive: [POINT_ID] }));
+  });
+});
+
+// bd tea-rags-mcp-hyp8y.17: a symbol over the chunk cap is stored only as
+// `id#part1..#partN`, so its own id names no chunk. A reviewer passes the id a
+// row or a diff shows, and one such id failed the whole batch.
+describe("SimilarSearchStrategy — examples of a split symbol (hyp8y.17)", () => {
+  const PART_1 = "0b6f9c1e-2d3a-4b5c-8d7e-9f0a1b2c3d4e";
+  const PART_2 = "1c7a0d2f-3e4b-4c6d-9e8f-0a1b2c3d4e5f";
+  const WHOLE = "2d8b1e3a-4f5c-4d7e-8f9a-1b2c3d4e5f6a";
+  const part = (id: string, base: string, n: number) => ({
+    id,
+    payload: { symbolId: `${base}#part${n}`, parentSymbolId: base },
+  });
+
+  it("resolves the id of a split symbol to every indexed part, beside an unsplit one", async () => {
+    const qdrant = createMockQdrant();
+    (qdrant.scrollBySymbolIds as ReturnType<typeof vi.fn>).mockResolvedValue([
+      { id: WHOLE, payload: { symbolId: "exitWith" } },
+    ]);
+    (qdrant.scrollFiltered as ReturnType<typeof vi.fn>).mockResolvedValue([
+      part(PART_1, "GraphFacade#list", 1),
+      part(PART_2, "GraphFacade#list", 2),
+    ]);
+
+    await createStrategy({ qdrant, positiveIds: ["exitWith", "GraphFacade#list"] }).execute({
+      collectionName: "col",
+      limit: 5,
+    });
+
+    expect(qdrant.scrollFiltered).toHaveBeenCalledWith(
+      "col",
+      {
+        should: [
+          {
+            must: [
+              { key: "parentSymbolId", match: { text: "list" } },
+              { key: "parentSymbolId", match: { value: "GraphFacade#list" } },
+            ],
+          },
+        ],
+      },
+      expect.any(Number),
+    );
+    expect(qdrant.query).toHaveBeenCalledWith("col", expect.objectContaining({ positive: [WHOLE, PART_1, PART_2] }));
+  });
+
+  it("does not take the members of a class for parts of it", async () => {
+    const qdrant = createMockQdrant();
+    (qdrant.scrollFiltered as ReturnType<typeof vi.fn>).mockResolvedValue([
+      { id: PART_1, payload: { symbolId: "Invoice#total", parentSymbolId: "Invoice" } },
+    ]);
+
+    await createStrategy({ qdrant, positiveIds: ["Invoice"] }).execute({ collectionName: "col", limit: 5 });
+
+    expect(qdrant.query).toHaveBeenCalledWith("col", expect.objectContaining({ positive: ["Invoice"] }));
+  });
+
+  it("asks for no parts when every id has a chunk of its own", async () => {
+    const qdrant = createMockQdrant();
+    (qdrant.scrollBySymbolIds as ReturnType<typeof vi.fn>).mockResolvedValue([
+      { id: WHOLE, payload: { symbolId: "exitWith" } },
+    ]);
+
+    await createStrategy({ qdrant, positiveIds: ["exitWith"] }).execute({ collectionName: "col", limit: 5 });
+
+    expect(qdrant.scrollFiltered).not.toHaveBeenCalled();
+  });
+
+  it("takes the parts of a symbol the tree changed from the tree, not from the index", async () => {
+    const rows = [PART_1, PART_2].map((id, i) =>
+      codeRow(id, {
+        relativePath: "src/big.ts",
+        symbolId: `declareAll#part${i + 1}`,
+        parentSymbolId: "declareAll",
+        content: `part ${i + 1}`,
+      }),
+    );
+    const qdrant = createMockQdrant();
+    const embeddings = createMockEmbeddings();
+    (embeddings.embedBatch as ReturnType<typeof vi.fn>).mockResolvedValue([
+      { embedding: [0.1], dimensions: 1 },
+      { embedding: [0.2], dimensions: 1 },
+    ]);
+
+    await createStrategy({ qdrant, embeddings, positiveIds: ["declareAll"] }).execute({
+      collectionName: "col",
+      limit: 5,
+      workingTreeView: fakeWorkingTreeView({ changed: ["src/big.ts"], rows }),
+    });
+
+    expect(embeddings.embedBatch).toHaveBeenCalledWith(["part 1", "part 2"], expect.anything());
+    expect(qdrant.scrollBySymbolIds).not.toHaveBeenCalled();
+    expect(qdrant.scrollFiltered).not.toHaveBeenCalled();
+    expect(qdrant.query).toHaveBeenCalledWith("col", expect.objectContaining({ positive: [[0.1], [0.2]] }));
+  });
+
+  it("names the ids no chunk carries when the store rejects the request", async () => {
+    const qdrant = createMockQdrant();
+    (qdrant.query as ReturnType<typeof vi.fn>).mockRejectedValue(new QdrantPointNotFoundError("x", "col"));
+
+    await expect(
+      createStrategy({ qdrant, positiveIds: [WHOLE, "Invoice"], negativeIds: ["goneHelper"] }).execute({
+        collectionName: "col",
+        limit: 5,
+      }),
+    ).rejects.toMatchObject({
+      code: "EXPLORE_CHUNK_NOT_FOUND",
+      message: expect.stringMatching(/Invoice, goneHelper$/),
+    });
   });
 });

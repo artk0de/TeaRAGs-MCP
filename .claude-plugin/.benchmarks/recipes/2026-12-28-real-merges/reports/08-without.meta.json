@@ -1,0 +1,15 @@
+{
+  "case": "08",
+  "arm": "without",
+  "exit": 0,
+  "seconds": 112,
+  "turns": 24,
+  "cost": 0.7146994999999999,
+  "calls": 22,
+  "recipes_read": [
+    "recipes/adapters/git/diff-the-working-tree.md",
+    "recipes/adapters/git/read-git-objects-in-bulk.md",
+    "recipes/api/tools/add-tool-parameter.md",
+    "recipes/processes/keep-event-loop-free.md"
+  ]
+}

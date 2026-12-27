@@ -192,10 +192,14 @@ one of whose `triggers` literals occurs in an ADDED line:
 
 Recipes a reviewer has to check the diff against. In the default set only for a
 project with a recipes collection. Row = a recipe with `when_on_review` whose
-area covers ≥ 1 changed file: `{recipe, what, whenOnReview, files}`, narrowest
-area first. Recipes for the other kind of change (`create` / `edit`) are
-withheld.
+area covers ≥ 1 changed file: `{recipe, whenOnReview, fileCount, files}`,
+narrowest area first; `files` only when ≤ 3, the rule itself is in the file.
+Recipes for the other kind of change (`create` / `edit`) are withheld.
 
+- `total` > rows = list cut by the response budget, the rest UNCHECKED. Always
+  in an all-sections answer over a large change → own call
+  `review_changes(changes:{base}, sections:["recipeReview","recipeTriggers"])`;
+  still cut → split it by `files`.
 - Nothing here is judged. Read the conditions against the diff; keep every
   recipe with ≥ 1 true line, drop the rest.
 - Kept → ONE `find_symbol(symbols: [<recipe>, …])`, then a verdict each:
@@ -205,6 +209,6 @@ withheld.
   listed, not checked. > 0 → state the count, never "all rules followed", also
   when no row is listed. Their names → `find_recipe(relativePath)`.
 - Code not in the local tree (external MR) →
-  `find_recipe(mode: "review", relativePath: [<changed files>])`: same
-  selection, but the kind of change is unknown, so a row carries the recipe's
-  own `mode`.
+  `find_recipe(mode: "review", relativePath: [<changed files>])`: same selection
+  (cut → `truncated.omitted`, split the file list), but the kind of change is
+  unknown, so a row carries the recipe's own `mode`.

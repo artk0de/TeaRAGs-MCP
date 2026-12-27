@@ -32,6 +32,7 @@ import {
   recipeTagsByFrequency,
   scoreRecipes,
   selectRecipesForReview,
+  summarizeGovernedFiles,
   zoneRecipes,
   type RecipeCandidate,
   type ZonedRecipe,
@@ -459,8 +460,14 @@ function reviewRuleOf({
   recipe: IndexedRecipe & { collection: string };
   files: string[];
 }): RecipeAnswer {
-  const { what, whenOnReview, mode } = recipe;
-  return { relativePath, collection, what, whenOnReview, files, ...(mode === undefined ? {} : { mode }) };
+  const { whenOnReview, mode } = recipe;
+  return {
+    relativePath,
+    collection,
+    whenOnReview,
+    ...summarizeGovernedFiles(files),
+    ...(mode === undefined ? {} : { mode }),
+  };
 }
 
 function isSameRecipe(a: RecipeCandidate, b: RecipeCandidate): boolean {

@@ -1,0 +1,12 @@
+{
+  "slug": "explore/add-field-to-outline",
+  "arm": "without",
+  "key": {
+    "D1": "R1"
+  },
+  "rules": 0,
+  "listedByTool": null,
+  "cost": 0.0159049,
+  "answer": "D1 → `groupFile`, at `codegraph: fileCodegraph(first),`: no matching `ownership: fileOwnership(first),` follows. `group` now returns `ownership` but `groupFile` doesn't, so file-grouped results silently lack it, unless the omission is intentional or set in code not shown.",
+  "prompt": "Review each diff. Edit no file. Do not open `recipes/`, do not call find_recipe. Lines `...` stand for unchanged code left out. Per diff: `<case> → <problems with line | none>`.\n\n## D1\n```diff\nsrc/core/domains/explore/chunk-grouping/code.ts\n   static group(chunks: ScrollChunk[]): ExploreResult {\n     ...\n         git: fileGit(classChunk),\n         codegraph: fileCodegraph(classChunk),\n+        ownership: fileOwnership(classChunk),\n         chunkCount: allChunks.length,\n     ...\n   static groupFile(chunks: ScrollChunk[]): ExploreResult {\n     ...\n         git: fileGit(first),\n         codegraph: fileCodegraph(first),\n         chunkCount: chunks.length,\n```\n"
+}

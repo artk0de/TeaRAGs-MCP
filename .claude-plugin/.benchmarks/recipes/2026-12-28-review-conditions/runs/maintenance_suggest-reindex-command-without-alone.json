@@ -1,0 +1,12 @@
+{
+  "slug": "maintenance/suggest-reindex-command",
+  "arm": "without",
+  "key": {
+    "D1": "R1"
+  },
+  "rules": 0,
+  "listedByTool": null,
+  "cost": 0.0167549,
+  "answer": "D1 → `notes.push(... --project ${target})`: when `entry.name` is absent, `target` is `collectionName`, which `--project` probably won't resolve if it accepts only registered project names, so the suggested command would fail. The diff doesn't show the CLI's lookup, so this is unverified; if it is name-only, emit the path form for unnamed entries.",
+  "prompt": "Review each diff. Edit no file. Do not open `recipes/`, do not call find_recipe. Lines `...` stand for unchanged code left out. Per diff: `<case> → <problems with line | none>`.\n\n## D1\n```diff\nsrc/core/api/internal/ops/status-ops.ts\n+    if (holes.length > 0) {\n+      const target = entry.name ?? entry.collectionName;\n+      notes.push(`${holes.length} files were dropped. Run: tea-rags index-codebase --project ${target}`);\n+    }\n```\n"
+}

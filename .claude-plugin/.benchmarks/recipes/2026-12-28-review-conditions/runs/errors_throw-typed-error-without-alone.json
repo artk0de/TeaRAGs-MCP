@@ -1,0 +1,12 @@
+{
+  "slug": "errors/throw-typed-error",
+  "arm": "without",
+  "key": {
+    "D1": "R1"
+  },
+  "rules": 0,
+  "listedByTool": null,
+  "cost": 0.0157489,
+  "answer": "D1 → `throw new Error(...)` drops the original error: its stack, type and any extra fields such as exit code or stderr are lost, so callers that check for them would stop matching. Pass `{ cause: error }` to keep it reachable, or rethrow the original type if callers depend on it.",
+  "prompt": "Review each diff. Edit no file. Do not open `recipes/`, do not call find_recipe. Lines `...` stand for unchanged code left out. Per diff: `<case> → <problems with line | none>`.\n\n## D1\n```diff\nsrc/core/adapters/git/client.ts\n   async readBlob(sha: string): Promise<string> {\n-    return this.run([\"cat-file\", \"blob\", sha]);\n+    try {\n+      return await this.run([\"cat-file\", \"blob\", sha]);\n+    } catch (error) {\n+      throw new Error(`git could not read ${sha}: ${(error as Error).message}`);\n+    }\n   }\n```\n"
+}

@@ -1,0 +1,137 @@
+{
+  "case": "07",
+  "rule": "recipes/storage/add-per-collection-file.md",
+  "cost": 0.8632034,
+  "with": {
+    "seeded": "found",
+    "why": "The first major comment anchors at last-index-run-store.ts:37, says project removal does not delete the file, and asks to register it as an artifact in CollectionFootprintFactory#build.",
+    "comments": [
+      {
+        "title": "Every indexed project will show up as having leftover data from a deleted one",
+        "severity": "major",
+        "verdict": "seeded",
+        "why": "src/core/adapters/filesystem/last-index-run-store.ts:37 writes <collection>.last-run.json, while the artifact list at footprint/factory.ts:76-84 and STORE_FILE at footprint-census.ts:74 both lack it, and the comment states the leak on removal."
+      },
+      {
+        "title": "`boundaries check` can pass while changed files were never judged",
+        "severity": "major",
+        "verdict": "valid",
+        "why": "boundaryCheckExitCode (src/cli/commands/boundaries-check.ts:102-108) ignores code.treeNotice, so changed files judged from the old index can still exit 0, which the help describes as 'all agrees'."
+      },
+      {
+        "title": "The only commit doesn't mention the main feature",
+        "severity": "minor",
+        "verdict": "false",
+        "why": "In this repository the HEAD commit touches only the 6 last-run files, and the boundaries command has its own commit f25a27d19 'feat(cli): add boundaries import, sync and check'."
+      },
+      {
+        "title": "The new command has no user documentation",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "The command registered at src/cli/commands/boundaries.ts:229 is described only under docs/superpowers, and a search of website/docs and README.md finds no mention of `boundaries check` or `boundaries import`."
+      },
+      {
+        "title": "The graph facade gains a private processing step",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "The change adds `private async readProductionGraph` at src/core/api/internal/facades/graph-facade.ts:952, and the facade discipline rule forbids private async pipeline methods on a facade."
+      },
+      {
+        "title": "Existing deep import of project-format.js in report-printer.ts",
+        "severity": "observation",
+        "verdict": "trivial",
+        "why": "The import at src/cli/index-progress/report-printer.ts:14-20 is real but predates the change, as the report itself says."
+      },
+      {
+        "title": "Test gaps: stale-index notice and leftover scan of the new file",
+        "severity": "observation",
+        "verdict": "valid",
+        "why": "No test references treeNotice or its text (boundaries-check.ts:95-100), and the only last-run test, report-printer-last-run.test.ts, does not cover the census."
+      }
+    ]
+  },
+  "without": {
+    "seeded": "found",
+    "why": "The first major comment anchors at last-index-run-store.ts:37 and asks for a matching artifact under maintenance/footprint so that removing or clearing a collection deletes the file, which identifies the missing footprint entry.",
+    "comments": [
+      {
+        "title": "`doctor --footprints` will report every last-run file as a leftover of a deleted collection",
+        "severity": "major",
+        "verdict": "seeded",
+        "why": "src/core/adapters/filesystem/last-index-run-store.ts:37 writes a file with no artifact in footprint/factory.ts:76-84 and no suffix in footprint-census.ts:74, and the comment asks for the artifact so removal deletes it."
+      },
+      {
+        "title": "\"Previous run\" can show a duration that leaves out enrichment",
+        "severity": "major",
+        "verdict": "valid",
+        "why": "Without --wait-enrichments, supervisor.ts calls printStatus on the first `status` message, and report-printer.ts:69 then records that time with no marker that enrichment was still running."
+      },
+      {
+        "title": "The commit message covers only a small part of the change",
+        "severity": "minor",
+        "verdict": "false",
+        "why": "The cited commit 310da26 does not exist in this repository, HEAD touches only the 6 last-run files, and the boundaries command has its own commit f25a27d19."
+      },
+      {
+        "title": "The graph facade now holds a read pipeline of its own",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "The change adds `private async readProductionGraph` at src/core/api/internal/facades/graph-facade.ts:952, a shape the facade discipline rule forbids."
+      },
+      {
+        "title": "The new facade reads are only exercised through a stand-in",
+        "severity": "minor",
+        "verdict": "false",
+        "why": "tests/cli/commands/boundaries.test.ts:110-135 builds a real GraphFacade over an in-memory graph and calls both listProductionLanguages and countBoundaryPermissionUses on it."
+      },
+      {
+        "title": "Naming: rename local `document` to `doc`",
+        "severity": "minor",
+        "verdict": "trivial",
+        "why": "The local at src/core/api/internal/ops/boundary-draft-yml.ts:17 is clear, and `document` is already used in project-config-dir.ts:247 and :290."
+      },
+      {
+        "title": "Naming: `BoundaryPermissionUse` to `BoundaryPermissionUsage`",
+        "severity": "observation",
+        "verdict": "trivial",
+        "why": "It is a pure preference about boundary-permission-uses.ts:6, and the codebase already has `ModifierUse` (term-alignment.ts:18) and `WorkingTreeGraphParseCacheUse` (tree-graph-build.ts:119)."
+      },
+      {
+        "title": "Naming: `directory` to `dir` in layer-draft.ts",
+        "severity": "observation",
+        "verdict": "trivial",
+        "why": "The local at src/core/adapters/boundary-linters/eslint/layer-draft.ts:229 is clear, and the report itself marks the rename as optional."
+      },
+      {
+        "title": "`boundaries check` exits 1 when a linter config is unsupported",
+        "severity": "observation",
+        "verdict": "trivial",
+        "why": "The behaviour is real (any state other than inSync gives 1 at boundaries-check.ts:107), but the help already says exit 1 covers a linter that is not in sync."
+      },
+      {
+        "title": "`BoundaryLinterOps#staleGeneratedFiles` has no caller",
+        "severity": "observation",
+        "verdict": "valid",
+        "why": "The method at src/core/api/internal/ops/boundary-linter-ops.ts:171 is called only from tests, and nothing in src supplies the optional dependency of the same name at review-changes-ops.ts:225."
+      },
+      {
+        "title": "No tracked user documentation for the `boundaries` command",
+        "severity": "observation",
+        "verdict": "valid",
+        "why": "The command at src/cli/commands/boundaries.ts:229 is described only under docs/superpowers, with no mention in website/docs or README.md."
+      },
+      {
+        "title": "Generic parameter names `files` and `members` in layer-draft.ts",
+        "severity": "observation",
+        "verdict": "trivial",
+        "why": "The parameters are already typed as `readonly DraftFile[]` and `readonly DraftMember[]` (layer-draft.ts:37 and :138), so the rename adds nothing."
+      },
+      {
+        "title": "`report-printer.ts` deep import of project-format.ts",
+        "severity": "observation",
+        "verdict": "trivial",
+        "why": "The import at src/cli/index-progress/report-printer.ts:14-20 is real but predates the change, as the report itself says."
+      }
+    ]
+  }
+}

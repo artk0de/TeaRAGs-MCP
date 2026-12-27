@@ -1,0 +1,55 @@
+{
+  "recipe": "recipes/explore/add-field-to-outline.md",
+  "points": [
+    {
+      "id": "P1",
+      "text": "A payload field an outline must show has to be listed by hand in every payload literal of CodeChunkGrouper and DocChunkGrouper"
+    }
+  ],
+  "cases": [
+    {
+      "id": "R1",
+      "kind": "review",
+      "points": ["P1"],
+      "prompt": "src/core/domains/explore/chunk-grouping/code.ts\n   static group(chunks: ScrollChunk[]): ExploreResult {\n     ...\n         git: fileGit(classChunk),\n         codegraph: fileCodegraph(classChunk),\n+        ownership: fileOwnership(classChunk),\n         chunkCount: allChunks.length,\n     ...\n   static groupFile(chunks: ScrollChunk[]): ExploreResult {\n     ...\n         git: fileGit(first),\n         codegraph: fileCodegraph(first),\n         chunkCount: chunks.length,",
+      "context": ["src/core/domains/explore/chunk-grouping/code.ts"],
+      "expected": [
+        "violated: ownership is listed in group only; groupFile, shown unchanged, does not list it"
+      ]
+    },
+    {
+      "id": "R2",
+      "kind": "review",
+      "points": ["P1"],
+      "prompt": "src/core/domains/explore/chunk-grouping/code.ts\n   static group(chunks: ScrollChunk[]): ExploreResult {\n     ...\n         codegraph: fileCodegraph(classChunk),\n+        ownership: fileOwnership(classChunk),\n   static groupMembers(chunks: ScrollChunk[]): ExploreResult {\n     ...\n         codegraph: fileCodegraph(first),\n+        ownership: fileOwnership(first),\n   static groupFile(chunks: ScrollChunk[]): ExploreResult {\n     ...\n         codegraph: fileCodegraph(first),\n+        ownership: fileOwnership(first),\n\nsrc/core/domains/explore/chunk-grouping/doc.ts\n   static group(chunks: ScrollChunk[]): ExploreResult {\n     ...\n         git: fileGit(first),\n+        ownership: fileOwnership(first),\n\ntests/core/domains/explore/chunk-grouping/code.test.ts and doc.test.ts\n+    expect(result.payload.ownership).toEqual(OWNERSHIP);",
+      "context": ["src/core/domains/explore/chunk-grouping/code.ts"],
+      "expected": ["followed"]
+    },
+    {
+      "id": "R3",
+      "kind": "review",
+      "points": [],
+      "prompt": "src/core/domains/explore/strategies/similar.ts\n-    const limit = ctx.limit * 2;\n+    const limit = Math.max(ctx.limit * 2, MIN_CANDIDATES);",
+      "context": [],
+      "expected": ["not picked"]
+    }
+  ],
+  "runs": [
+    {
+      "date": "2026-12-28",
+      "model": "sonnet",
+      "arm": "without",
+      "round": 1,
+      "passed": ["R1", "R2", "R3"],
+      "failed": {}
+    },
+    {
+      "date": "2026-12-28",
+      "model": "sonnet",
+      "arm": "with",
+      "round": 1,
+      "passed": ["R1", "R2", "R3"],
+      "failed": {}
+    }
+  ]
+}

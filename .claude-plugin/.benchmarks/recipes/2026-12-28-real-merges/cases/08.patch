@@ -1,0 +1,172 @@
+diff --git a/src/core/adapters/vcs/git/git-cli/doc-history.ts b/src/core/adapters/vcs/git/git-cli/doc-history.ts
+index 1d9bacd9f..cf483fab0 100644
+--- a/src/core/adapters/vcs/git/git-cli/doc-history.ts
++++ b/src/core/adapters/vcs/git/git-cli/doc-history.ts
+@@ -6,7 +6,9 @@
+  *     `git log --name-status` pass over the history reachable from HEAD, paths
+  *     relative to the project root, then the working-tree changes
+  *     (`git diff --name-status HEAD` + untracked files) as uncommitted. Both
+- *     maps come from that pass, run at most once per opened history. A
++ *     maps come from that pass, run at most once per opened history. The
++ *     committed part depends on the commit alone, so later histories of the
++ *     same root and HEAD take it from {@link committedLogs}. A
+  *     directory takes the newest commit that ADDED or DELETED a file directly
+  *     in it (bd tea-rags-mcp-bwilt.1); no pathspec is built, so a directory
+  *     named with glob metacharacters (`app/[id]`) is safe.
+@@ -21,6 +23,7 @@
+ import { posix } from "node:path";
+ 
+ import type { DocCommit, DocHistory } from "../../../../contracts/types/doc-history.js";
++import { ByteBoundedLru } from "../../../../primitives/collections/index.js";
+ import { resolveGitExecutable } from "../git-executable.js";
+ import { execFileAsync } from "./exec.js";
+ import { parseBlameOutput } from "./parsers.js";
+@@ -39,6 +42,12 @@ interface DocLogPass {
+   byDirectory: Map<string, DocCommit>;
+ }
+ 
++/** Committed passes kept: a few projects and worktrees reviewed side by side. */
++const COMMITTED_LOG_LIMIT = 8;
++/** The cache's budget counts passes, not bytes. */
++const COMMITTED_LOG_SIZE = 1;
++const committedLogs = new ByteBoundedLru<DocLogPass>(COMMITTED_LOG_LIMIT * COMMITTED_LOG_SIZE);
++
+ async function git(projectRoot: string, args: string[], timeout = CALL_TIMEOUT_MS): Promise<string> {
+   const { stdout } = await execFileAsync(resolveGitExecutable(), args, {
+     cwd: projectRoot,
+@@ -50,14 +59,15 @@ async function git(projectRoot: string, args: string[], timeout = CALL_TIMEOUT_M
+ 
+ /** The history of the repository holding `projectRoot`; `undefined` when it cannot answer. */
+ export async function openGitDocHistory(projectRoot: string): Promise<DocHistory | undefined> {
++  let headSha: string;
+   try {
+     if ((await git(projectRoot, ["rev-parse", "--is-shallow-repository"])).trim() !== "false") return undefined;
+-    await git(projectRoot, ["rev-parse", "--verify", "--quiet", "HEAD"]);
++    headSha = (await git(projectRoot, ["rev-parse", "--verify", "--quiet", "HEAD"])).trim();
+   } catch {
+     return undefined;
+   }
+   let pass: Promise<DocLogPass> | undefined;
+-  const readPass = async (): Promise<DocLogPass> => (pass ??= readDocLogPass(projectRoot));
++  const readPass = async (): Promise<DocLogPass> => (pass ??= readDocLogPass(projectRoot, headSha));
+   return {
+     lastCommitByPath: async () => (await readPass()).byPath,
+     lastMembershipChangeByDirectory: async () => (await readPass()).byDirectory,
+@@ -85,32 +95,52 @@ function parseNameStatus(line: string): { status: string; path: string } | undef
+   return path === "" ? undefined : { status: line.charAt(0), path };
+ }
+ 
+-async function readDocLogPass(projectRoot: string): Promise<DocLogPass> {
++/** The committed part of a pass, over the history reachable from `headSha`. Rejects when git cannot list it. */
++async function readCommittedLog(projectRoot: string, headSha: string): Promise<DocLogPass> {
+   const byPath = new Map<string, DocCommit>();
+   const byDirectory = new Map<string, DocCommit>();
+-  try {
+-    const log = await git(
+-      projectRoot,
+-      // Author time, like `git blame`'s `author-time`: a rebase moves the committer time, not when the text was written.
+-      ["log", "--relative", "--name-status", "--no-renames", "--format=%x00%H %at"],
+-      LOG_TIMEOUT_MS,
+-    );
+-    for (const record of log.split("\0")) {
+-      const [header, ...lines] = record.split("\n");
+-      const [sha, ct] = (header ?? "").split(" ");
+-      const time = Number(ct);
+-      if (!sha || !Number.isFinite(time)) continue;
+-      const commit: DocCommit = { sha, time };
+-      for (const line of lines) {
+-        const entry = parseNameStatus(line);
+-        if (entry === undefined) continue;
+-        keepNewest(byPath, entry.path, commit);
+-        const parent = parentDirectoryOf(entry.path);
+-        if (parent !== undefined && MEMBERSHIP_STATUSES.has(entry.status)) keepNewest(byDirectory, parent, commit);
+-      }
++  const log = await git(
++    projectRoot,
++    // Author time, like `git blame`'s `author-time`: a rebase moves the committer time, not when the text was written.
++    ["log", "--relative", "--name-status", "--no-renames", "--format=%x00%H %at", headSha],
++    LOG_TIMEOUT_MS,
++  );
++  for (const record of log.split("\0")) {
++    const [header, ...lines] = record.split("\n");
++    const [sha, ct] = (header ?? "").split(" ");
++    const time = Number(ct);
++    if (!sha || !Number.isFinite(time)) continue;
++    const commit: DocCommit = { sha, time };
++    for (const line of lines) {
++      const entry = parseNameStatus(line);
++      if (entry === undefined) continue;
++      keepNewest(byPath, entry.path, commit);
++      const parent = parentDirectoryOf(entry.path);
++      if (parent !== undefined && MEMBERSHIP_STATUSES.has(entry.status)) keepNewest(byDirectory, parent, commit);
+     }
++  }
++  return { byPath, byDirectory };
++}
++
++async function committedLogAt(projectRoot: string, headSha: string): Promise<DocLogPass> {
++  const key = `${projectRoot}\0${headSha}`;
++  const held = committedLogs.get(key);
++  if (held !== undefined) return held;
++  const committed = await readCommittedLog(projectRoot, headSha);
++  committedLogs.set(key, committed, COMMITTED_LOG_SIZE);
++  return committed;
++}
++
++async function readDocLogPass(projectRoot: string, headSha: string): Promise<DocLogPass> {
++  let byPath: Map<string, DocCommit>;
++  let byDirectory: Map<string, DocCommit>;
++  try {
++    const committed = await committedLogAt(projectRoot, headSha);
++    // Copies: the working-tree marks below belong to this pass only.
++    byPath = new Map(committed.byPath);
++    byDirectory = new Map(committed.byDirectory);
+   } catch {
+-    return { byPath, byDirectory };
++    return { byPath: new Map(), byDirectory: new Map() };
+   }
+   const markUncommitted = (path: string, changesMembership: boolean): void => {
+     byPath.set(path, UNCOMMITTED);
+diff --git a/tests/core/adapters/vcs/git/git-cli/doc-history.test.ts b/tests/core/adapters/vcs/git/git-cli/doc-history.test.ts
+index 553fe7009..cbf05c44c 100644
+--- a/tests/core/adapters/vcs/git/git-cli/doc-history.test.ts
++++ b/tests/core/adapters/vcs/git/git-cli/doc-history.test.ts
+@@ -171,3 +171,38 @@ describe("openGitDocHistory#lastMembershipChangeByDirectory (bd tea-rags-mcp-bwi
+     expect(gitCalls.args.filter((args) => args[0] === "log")).toHaveLength(1);
+   });
+ });
++
++describe("openGitDocHistory — the committed log across histories", { timeout: 30_000 }, () => {
++  const logRuns = (): number => gitCalls.args.filter((args) => args[0] === "log").length;
++
++  it("reads the log of an unchanged HEAD once", async () => {
++    const repo = datedRepo();
++    const sha = repo.commitAt(1_700_000_000, { "pkg/a.ts": "a\n" });
++    gitCalls.args.length = 0;
++
++    await membershipOf(repo.root);
++    const membership = await membershipOf(repo.root);
++
++    expect(membership.get("pkg")).toEqual({ sha, time: 1_700_000_000 });
++    expect(logRuns()).toBe(1);
++  });
++
++  it("reads it again after a commit", async () => {
++    const repo = datedRepo();
++    repo.commitAt(1_700_000_000, { "pkg/a.ts": "a\n" });
++    await membershipOf(repo.root);
++    const sha = repo.commitAt(1_700_000_100, { "pkg/b.ts": "b\n" });
++
++    expect((await membershipOf(repo.root)).get("pkg")).toEqual({ sha, time: 1_700_000_100 });
++  });
++
++  it("does not carry an uncommitted change into a later history", async () => {
++    const repo = datedRepo();
++    const sha = repo.commitAt(1_700_000_000, { "pkg/a.ts": "a\n" });
++    writeFileSync(join(repo.root, "pkg/new.ts"), "new\n");
++    expect((await membershipOf(repo.root)).get("pkg")?.sha).toBeNull();
++    rmSync(join(repo.root, "pkg/new.ts"));
++
++    expect((await membershipOf(repo.root)).get("pkg")).toEqual({ sha, time: 1_700_000_000 });
++  });
++});

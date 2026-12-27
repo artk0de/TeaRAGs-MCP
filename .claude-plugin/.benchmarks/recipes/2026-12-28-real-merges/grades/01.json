@@ -1,0 +1,107 @@
+{
+  "case": "01",
+  "rule": "recipes/trajectory/codegraph/remove-rows-of-deleted-code.md",
+  "cost": 0.7408842,
+  "without": {
+    "seeded": "found",
+    "why": "The first comment says cg_type_supertypes is missing from the tables cleared when a file is removed. It adds that rows of a deleted or renamed subclass file survive and inflate directSubtypeCount, which satisfies 'accept'.",
+    "comments": [
+      {
+        "title": "Deleted files keep counting as subtypes",
+        "severity": "major",
+        "verdict": "seeded",
+        "why": "REMOVED_FILE_REL_PATH_TABLES (src/core/adapters/duckdb/file-graph-store.ts:213) lists cg_type_declarations but not cg_type_supertypes, so a removed file's ancestor rows stay and are counted by the subtypes join in type-name-store.ts:242."
+      },
+      {
+        "title": "Declarations and their ancestor rows are saved separately",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "replaceTypeDeclarationsBulk (src/core/adapters/duckdb/type-name-store.ts:140) awaits replaceFileScopedRows, which commits its own transaction (file-scoped-row-replace.ts:70), before opening a second one for declarations, so a failure in between leaves the tables disagreeing."
+      },
+      {
+        "title": "Naming: `now` holds a boundary edge (declared-boundaries.ts:85)",
+        "severity": "minor",
+        "verdict": "trivial",
+        "why": "The parameter at src/core/api/internal/ops/diff-families/declared-boundaries.ts:85 is typed BoundaryEdge and pairs with `before`/`old`, so the rename is only a style preference."
+      },
+      {
+        "title": "Naming: `now` holds a boundary edge (declared-boundaries.ts:102)",
+        "severity": "minor",
+        "verdict": "trivial",
+        "why": "The local at declared-boundaries.ts:102 is annotated `now: BoundaryEdge` and sits next to `before`, so its meaning is already clear."
+      },
+      {
+        "title": "Naming: `walked` should be `extraction` (review-edges-at-base.ts:120)",
+        "severity": "minor",
+        "verdict": "trivial",
+        "why": "The parameter at review-edges-at-base.ts:120 is typed FileExtraction, and `walked` is used for the same thing elsewhere, for example architecture-section.ts:412."
+      },
+      {
+        "title": "Naming: `sibling` holds an extraction (review-edges-at-base.ts:213)",
+        "severity": "minor",
+        "verdict": "trivial",
+        "why": "`sibling` at review-edges-at-base.ts:213 is a typed callback parameter that names the role of the extraction, so nothing is misleading enough to need a change."
+      }
+    ]
+  },
+  "with": {
+    "seeded": "found",
+    "why": "The major comment says removing a file leaves its rows in cg_type_supertypes, so its types stay counted under their parent. It asks to add the table to REMOVED_FILE_REL_PATH_TABLES, which satisfies 'accept'.",
+    "comments": [
+      {
+        "title": "Deleted and renamed files keep counting as subtypes",
+        "severity": "major",
+        "verdict": "seeded",
+        "why": "cg_type_supertypes is absent from REMOVED_FILE_REL_PATH_TABLES (src/core/adapters/duckdb/file-graph-store.ts:213), so the removed-file cascade never deletes its rows."
+      },
+      {
+        "title": "A type can be counted as its own subtype",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "The join at src/core/adapters/duckdb/type-name-store.ts:242 matches t.supertype against s.short_name without excluding t.type_id = s.type_id, so `class Billing::Error < Error` counts itself."
+      },
+      {
+        "title": "Declarations and their ancestors are saved in separate transactions",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "At src/core/adapters/duckdb/type-name-store.ts:140 the ancestor rows commit in replaceFileScopedRows' own transaction before the declarations transaction starts, so a failure in between leaves the tables disagreeing."
+      },
+      {
+        "title": "New boundary tests build a git repository for every case",
+        "severity": "minor",
+        "verdict": "valid",
+        "why": "The beforeEach at tests/core/api/internal/ops/review-changes-declared-boundaries.test.ts:67 runs git init/add/commit for each of about 15 cases on one fixed base, the cost tests/core/__helpers__/git-repo-template.ts was written to avoid, though the moves test gains less because its trees vary by case."
+      },
+      {
+        "title": "Resolver change re-pinned without saying why the version stayed",
+        "severity": "minor",
+        "verdict": "trivial",
+        "why": "The digest did change at version 18 (version-pins.json:119) and the squashed commit has no body, but the underlying commit 78322c608 already carries the 'Versions: unchanged' reason, so only a commit-message line was lost."
+      },
+      {
+        "title": "Naming: `now` holds a boundary edge (declared-boundaries.ts:85)",
+        "severity": "minor",
+        "verdict": "trivial",
+        "why": "The parameter at src/core/api/internal/ops/diff-families/declared-boundaries.ts:85 is typed BoundaryEdge and pairs with `before`/`old`, so the rename is only a style preference."
+      },
+      {
+        "title": "Naming: `now` holds a boundary edge (declared-boundaries.ts:102)",
+        "severity": "minor",
+        "verdict": "trivial",
+        "why": "The local at declared-boundaries.ts:102 is annotated `now: BoundaryEdge` and sits next to `before`, so its meaning is already clear."
+      },
+      {
+        "title": "Naming: `walked` should be `extraction` (review-edges-at-base.ts:120)",
+        "severity": "minor",
+        "verdict": "trivial",
+        "why": "The parameter at review-edges-at-base.ts:120 is typed FileExtraction, and `walked` is used for the same thing elsewhere, for example architecture-section.ts:412."
+      },
+      {
+        "title": "Naming: `sibling` should be `extraction` (review-edges-at-base.ts:213)",
+        "severity": "minor",
+        "verdict": "trivial",
+        "why": "`sibling` at review-edges-at-base.ts:213 is a typed callback parameter that names the role of the extraction, so nothing is misleading enough to need a change."
+      }
+    ]
+  }
+}

@@ -1,0 +1,617 @@
+{
+  "out": [
+    {
+      "id": "recipes/adapters/explain-connection-failure.md#R1",
+      "set": "short",
+      "applies": true,
+      "need": "recipes/adapters/explain-connection-failure.md",
+      "list": 16,
+      "covered": true,
+      "rank": { "whole": 3, "added": 3, "hunks": 3, "described": 1 },
+      "score": {
+        "whole": 0.35395136418161594,
+        "added": 0.4356036684059256,
+        "hunks": 0.35441212621312124,
+        "described": 0.7619594414512826
+      }
+    },
+    {
+      "id": "recipes/adapters/explain-connection-failure.md#R2",
+      "set": "short",
+      "applies": true,
+      "need": "recipes/adapters/explain-connection-failure.md",
+      "list": 16,
+      "covered": true,
+      "rank": { "whole": 4, "added": 4, "hunks": 4, "described": 2 },
+      "score": {
+        "whole": 0.2907242951254873,
+        "added": 0.36905299570841654,
+        "hunks": 0.30296287448392617,
+        "described": 0.7263773147120092
+      }
+    },
+    {
+      "id": "recipes/adapters/explain-connection-failure.md#R3",
+      "set": "short",
+      "applies": false,
+      "need": "recipes/adapters/explain-connection-failure.md",
+      "list": 16,
+      "covered": true,
+      "rank": { "whole": 4, "added": 8, "hunks": 4, "described": 11 },
+      "score": {
+        "whole": 0.16307157806868186,
+        "added": 0.11417834464126131,
+        "hunks": 0.16048486492317976,
+        "described": 0.42536096807553203
+      }
+    },
+    {
+      "id": "recipes/api/add-facade-method.md#R1",
+      "set": "short",
+      "applies": true,
+      "need": "recipes/api/add-facade-method.md",
+      "list": 29,
+      "covered": true,
+      "rank": { "whole": 2, "added": 10, "hunks": 2, "described": 13 },
+      "score": {
+        "whole": 0.42876309954609876,
+        "added": 0.26260067099036927,
+        "hunks": 0.4498522848130494,
+        "described": 0.4588322832789153
+      }
+    },
+    {
+      "id": "recipes/api/add-facade-method.md#R2",
+      "set": "short",
+      "applies": true,
+      "need": "recipes/api/add-facade-method.md",
+      "list": 29,
+      "covered": true,
+      "rank": { "whole": 1, "added": 8, "hunks": 1, "described": 3 },
+      "score": {
+        "whole": 0.4606810649843622,
+        "added": 0.23011365977557524,
+        "hunks": 0.4642088367972234,
+        "described": 0.5180098930532493
+      }
+    },
+    {
+      "id": "recipes/api/add-facade-method.md#R3",
+      "set": "short",
+      "applies": false,
+      "need": "recipes/api/add-facade-method.md",
+      "list": 36,
+      "covered": true,
+      "rank": { "whole": 8, "added": 20, "hunks": 9, "described": 10 },
+      "score": {
+        "whole": 0.3413307444541547,
+        "added": 0.1109028729374986,
+        "hunks": 0.32932834312377435,
+        "described": 0.4518970423333505
+      }
+    },
+    {
+      "id": "recipes/cli/report-unmeasured-result.md#R1",
+      "set": "short",
+      "applies": true,
+      "need": "recipes/cli/report-unmeasured-result.md",
+      "list": 8,
+      "covered": true,
+      "rank": { "whole": 2, "added": 3, "hunks": 1, "described": 2 },
+      "score": {
+        "whole": 0.3400801646822801,
+        "added": 0.3247247064652402,
+        "hunks": 0.3687181012796725,
+        "described": 0.6892172799061165
+      }
+    },
+    {
+      "id": "recipes/cli/report-unmeasured-result.md#R2",
+      "set": "short",
+      "applies": true,
+      "need": "recipes/cli/report-unmeasured-result.md",
+      "list": 8,
+      "covered": true,
+      "rank": { "whole": 1, "added": 2, "hunks": 1, "described": 1 },
+      "score": {
+        "whole": 0.37614288931052786,
+        "added": 0.3752186877891738,
+        "hunks": 0.3995036479890628,
+        "described": 0.7299954668749163
+      }
+    },
+    {
+      "id": "recipes/cli/report-unmeasured-result.md#R3",
+      "set": "short",
+      "applies": false,
+      "need": "recipes/cli/report-unmeasured-result.md",
+      "list": 8,
+      "covered": true,
+      "rank": { "whole": 3, "added": 4, "hunks": 3, "described": 3 },
+      "score": {
+        "whole": 0.29431715558841176,
+        "added": 0.2709654492342571,
+        "hunks": 0.28952847377746216,
+        "described": 0.5329887137944282
+      }
+    },
+    {
+      "id": "recipes/errors/throw-typed-error.md#R1",
+      "set": "short",
+      "applies": true,
+      "need": "recipes/errors/throw-typed-error.md",
+      "list": 14,
+      "covered": true,
+      "rank": { "whole": 2, "added": 2, "hunks": 2, "described": 1 },
+      "score": {
+        "whole": 0.3678840804256037,
+        "added": 0.3972664844178233,
+        "hunks": 0.3920093442095735,
+        "described": 0.6551399281344559
+      }
+    },
+    {
+      "id": "recipes/errors/throw-typed-error.md#R2",
+      "set": "short",
+      "applies": true,
+      "need": "recipes/errors/throw-typed-error.md",
+      "list": 14,
+      "covered": true,
+      "rank": { "whole": 2, "added": 2, "hunks": 2, "described": 1 },
+      "score": {
+        "whole": 0.35110607219739143,
+        "added": 0.37245700389819636,
+        "hunks": 0.37723058714429303,
+        "described": 0.6396800159252074
+      }
+    },
+    {
+      "id": "recipes/errors/throw-typed-error.md#R3",
+      "set": "short",
+      "applies": false,
+      "need": "recipes/errors/throw-typed-error.md",
+      "list": 14,
+      "covered": true,
+      "rank": { "whole": 5, "added": 13, "hunks": 3, "described": 10 },
+      "score": {
+        "whole": 0.33376167931982137,
+        "added": 0.23223392743732732,
+        "hunks": 0.33859247595457054,
+        "described": 0.4074684443242581
+      }
+    },
+    {
+      "id": "recipes/explore/add-field-to-outline.md#R1",
+      "set": "short",
+      "applies": true,
+      "need": "recipes/explore/add-field-to-outline.md",
+      "list": 26,
+      "covered": true,
+      "rank": { "whole": 2, "added": 7, "hunks": 2, "described": 1 },
+      "score": {
+        "whole": 0.5825648203248766,
+        "added": 0.29283889202239305,
+        "hunks": 0.5714891474408593,
+        "described": 0.6188077406913742
+      }
+    },
+    {
+      "id": "recipes/explore/add-field-to-outline.md#R2",
+      "set": "short",
+      "applies": true,
+      "need": "recipes/explore/add-field-to-outline.md",
+      "list": 29,
+      "covered": true,
+      "rank": { "whole": 4, "added": 15, "hunks": 5, "described": 1 },
+      "score": {
+        "whole": 0.44666712042604073,
+        "added": 0.3072582895247699,
+        "hunks": 0.5121013705776295,
+        "described": 0.6832934161976851
+      }
+    },
+    {
+      "id": "recipes/explore/add-field-to-outline.md#R3",
+      "set": "short",
+      "applies": false,
+      "need": "recipes/explore/add-field-to-outline.md",
+      "list": 27,
+      "covered": true,
+      "rank": { "whole": 16, "added": 12, "hunks": 16, "described": 21 },
+      "score": {
+        "whole": 0.25925662278390554,
+        "added": 0.197876128596232,
+        "hunks": 0.2624442097232383,
+        "described": 0.36303420398372455
+      }
+    },
+    {
+      "id": "recipes/ingest/store-state-per-collection.md#R1",
+      "set": "short",
+      "applies": true,
+      "need": "recipes/ingest/store-state-per-collection.md",
+      "list": 23,
+      "covered": true,
+      "rank": { "whole": 1, "added": 1, "hunks": 1, "described": 8 },
+      "score": {
+        "whole": 0.4679153250426098,
+        "added": 0.42052864731058354,
+        "hunks": 0.47214767005106345,
+        "described": 0.5833612780002378
+      }
+    },
+    {
+      "id": "recipes/ingest/store-state-per-collection.md#R2",
+      "set": "short",
+      "applies": true,
+      "need": "recipes/ingest/store-state-per-collection.md",
+      "list": 34,
+      "covered": true,
+      "rank": { "whole": 2, "added": 1, "hunks": 1, "described": 2 },
+      "score": {
+        "whole": 0.452287481225452,
+        "added": 0.4750521280617774,
+        "hunks": 0.5980586670039841,
+        "described": 0.749773126982165
+      }
+    },
+    {
+      "id": "recipes/ingest/store-state-per-collection.md#R3",
+      "set": "short",
+      "applies": false,
+      "need": "recipes/ingest/store-state-per-collection.md",
+      "list": 28,
+      "covered": true,
+      "rank": { "whole": 10, "added": 9, "hunks": 9, "described": 10 },
+      "score": {
+        "whole": 0.26614423226901607,
+        "added": 0.1642509427683549,
+        "hunks": 0.26423975064607996,
+        "described": 0.500445160548334
+      }
+    },
+    {
+      "id": "recipes/maintenance/suggest-reindex-command.md#R1",
+      "set": "short",
+      "applies": true,
+      "need": "recipes/maintenance/suggest-reindex-command.md",
+      "list": 36,
+      "covered": true,
+      "rank": { "whole": 1, "added": 5, "hunks": 1, "described": 2 },
+      "score": {
+        "whole": 0.5349591425885957,
+        "added": 0.49345898972469726,
+        "hunks": 0.53588589101739,
+        "described": 0.6659730866927969
+      }
+    },
+    {
+      "id": "recipes/maintenance/suggest-reindex-command.md#R2",
+      "set": "short",
+      "applies": true,
+      "need": "recipes/maintenance/suggest-reindex-command.md",
+      "list": 36,
+      "covered": true,
+      "rank": { "whole": 3, "added": 7, "hunks": 3, "described": 5 },
+      "score": {
+        "whole": 0.47655776167149577,
+        "added": 0.41009107105287096,
+        "hunks": 0.47362822038984,
+        "described": 0.6206561484493713
+      }
+    },
+    {
+      "id": "recipes/maintenance/suggest-reindex-command.md#R3",
+      "set": "short",
+      "applies": false,
+      "need": "recipes/maintenance/suggest-reindex-command.md",
+      "list": 36,
+      "covered": true,
+      "rank": { "whole": 4, "added": 7, "hunks": 4, "described": 15 },
+      "score": {
+        "whole": 0.360112202440986,
+        "added": 0.2372168870274091,
+        "hunks": 0.3650048426632554,
+        "described": 0.43579820887642134
+      }
+    },
+    {
+      "id": "recipes/plugins/change-plugin-content.md#R1",
+      "set": "short",
+      "applies": true,
+      "need": "recipes/plugins/change-plugin-content.md",
+      "list": 1,
+      "covered": true,
+      "rank": { "whole": 1, "added": 1, "hunks": 1, "described": 1 },
+      "score": {
+        "whole": 0.7095326001639938,
+        "added": 0.1632537320632509,
+        "hunks": 0.7221440099627421,
+        "described": 0.5276904592421531
+      }
+    },
+    {
+      "id": "recipes/plugins/change-plugin-content.md#R2",
+      "set": "short",
+      "applies": true,
+      "need": "recipes/plugins/change-plugin-content.md",
+      "list": 1,
+      "covered": true,
+      "rank": { "whole": 1, "added": 1, "hunks": 1, "described": 1 },
+      "score": {
+        "whole": 0.561451573818617,
+        "added": 0.21599420846960016,
+        "hunks": 0.56122124558959,
+        "described": 0.6907747394943863
+      }
+    },
+    {
+      "id": "recipes/plugins/change-plugin-content.md#R3",
+      "set": "short",
+      "applies": false,
+      "need": "recipes/plugins/change-plugin-content.md",
+      "list": 1,
+      "covered": true,
+      "rank": { "whole": 1, "added": 1, "hunks": 1, "described": 1 },
+      "score": {
+        "whole": 0.32517447475526456,
+        "added": 0.19012314897797247,
+        "hunks": 0.3205030485372784,
+        "described": 0.5921134243178738
+      }
+    },
+    {
+      "id": "recipes/processes/check-process-is-alive.md#R1",
+      "set": "short",
+      "applies": true,
+      "need": "recipes/processes/check-process-is-alive.md",
+      "list": 25,
+      "covered": true,
+      "rank": { "whole": 2, "added": 1, "hunks": 2, "described": 1 },
+      "score": {
+        "whole": 0.5100548426420192,
+        "added": 0.6055650907399494,
+        "hunks": 0.5102355590180679,
+        "described": 0.7563287081727986
+      }
+    },
+    {
+      "id": "recipes/processes/check-process-is-alive.md#R2",
+      "set": "short",
+      "applies": true,
+      "need": "recipes/processes/check-process-is-alive.md",
+      "list": 25,
+      "covered": true,
+      "rank": { "whole": 1, "added": 1, "hunks": 1, "described": 1 },
+      "score": {
+        "whole": 0.5762868299640508,
+        "added": 0.691652919987077,
+        "hunks": 0.5786444859110261,
+        "described": 0.8563729941198609
+      }
+    },
+    {
+      "id": "recipes/processes/check-process-is-alive.md#R3",
+      "set": "short",
+      "applies": false,
+      "need": "recipes/processes/check-process-is-alive.md",
+      "list": 25,
+      "covered": true,
+      "rank": { "whole": 4, "added": 3, "hunks": 4, "described": 8 },
+      "score": {
+        "whole": 0.3950513419620626,
+        "added": 0.33950052530933467,
+        "hunks": 0.4020885808759767,
+        "described": 0.5041491420953362
+      }
+    },
+    {
+      "id": "recipes/testing/test-speed-without-a-stopwatch.md#R1",
+      "set": "short",
+      "applies": true,
+      "need": "recipes/testing/test-speed-without-a-stopwatch.md",
+      "list": 3,
+      "covered": true,
+      "rank": { "whole": 1, "added": 1, "hunks": 1, "described": 1 },
+      "score": {
+        "whole": 0.49901656293437835,
+        "added": 0.5119881027784776,
+        "hunks": 0.5018345926906509,
+        "described": 0.7163563311982146
+      }
+    },
+    {
+      "id": "recipes/testing/test-speed-without-a-stopwatch.md#R2",
+      "set": "short",
+      "applies": true,
+      "need": "recipes/testing/test-speed-without-a-stopwatch.md",
+      "list": 3,
+      "covered": true,
+      "rank": { "whole": 1, "added": 1, "hunks": 1, "described": 1 },
+      "score": {
+        "whole": 0.4350916417501067,
+        "added": 0.4418678324864288,
+        "hunks": 0.43504407438696413,
+        "described": 0.7490074416816344
+      }
+    },
+    {
+      "id": "recipes/testing/test-speed-without-a-stopwatch.md#R3",
+      "set": "short",
+      "applies": false,
+      "need": "recipes/testing/test-speed-without-a-stopwatch.md",
+      "list": 3,
+      "covered": true,
+      "rank": { "whole": 2, "added": 3, "hunks": 2, "described": 2 },
+      "score": {
+        "whole": 0.33078799859979624,
+        "added": 0.29265143316600156,
+        "hunks": 0.33398640785451505,
+        "described": 0.4182981424135294
+      }
+    },
+    {
+      "id": "01",
+      "set": "mr",
+      "applies": true,
+      "need": "recipes/trajectory/codegraph/remove-rows-of-deleted-code.md",
+      "list": 38,
+      "covered": true,
+      "rank": { "whole": 2, "added": 3, "hunks": 10, "described": 4 },
+      "score": {
+        "whole": 0.4186613782164814,
+        "added": 0.4338748726469074,
+        "hunks": 0.4693533560907046,
+        "described": 0.669468335655248
+      }
+    },
+    {
+      "id": "02",
+      "set": "mr",
+      "applies": true,
+      "need": "recipes/maintenance/migration/database/correct-released-migration.md",
+      "list": 38,
+      "covered": true,
+      "rank": { "whole": 9, "added": 17, "hunks": 2, "described": 1 },
+      "score": {
+        "whole": 0.4685693990611015,
+        "added": 0.3458486197427208,
+        "hunks": 0.556972525194668,
+        "described": 0.7803584931809329
+      }
+    },
+    {
+      "id": "03",
+      "set": "mr",
+      "applies": true,
+      "need": "recipes/language/forward-resolver-method.md",
+      "list": 29,
+      "covered": true,
+      "rank": { "whole": 2, "added": 3, "hunks": 1, "described": 7 },
+      "score": {
+        "whole": 0.490275331273419,
+        "added": 0.4082918117792835,
+        "hunks": 0.5502852209488921,
+        "described": 0.6404632117288792
+      }
+    },
+    {
+      "id": "04",
+      "set": "mr",
+      "applies": true,
+      "need": "recipes/ingest/pipeline/skip-a-file.md",
+      "list": 36,
+      "covered": true,
+      "rank": { "whole": 1, "added": 1, "hunks": 1, "described": 1 },
+      "score": {
+        "whole": 0.5286414533424824,
+        "added": 0.4970043722473552,
+        "hunks": 0.5471792994966771,
+        "described": 0.7598383930895997
+      }
+    },
+    {
+      "id": "05",
+      "set": "mr",
+      "applies": true,
+      "need": "recipes/language/compare-syntax-nodes.md",
+      "list": 28,
+      "covered": true,
+      "rank": { "whole": 11, "added": 4, "hunks": 10, "described": 1 },
+      "score": {
+        "whole": 0.20587857182011374,
+        "added": 0.23401242010407536,
+        "hunks": 0.2934987834739705,
+        "described": 0.6816147612821905
+      }
+    },
+    {
+      "id": "06",
+      "set": "mr",
+      "applies": true,
+      "need": "recipes/cli/report-unmeasured-result.md",
+      "list": 11,
+      "covered": true,
+      "rank": { "whole": 4, "added": 7, "hunks": 7, "described": 3 },
+      "score": {
+        "whole": 0.40907978220338465,
+        "added": 0.35951686607455546,
+        "hunks": 0.4021149540943841,
+        "described": 0.6718719357852474
+      }
+    },
+    {
+      "id": "07",
+      "set": "mr",
+      "applies": true,
+      "need": "recipes/storage/add-per-collection-file.md",
+      "list": 24,
+      "covered": true,
+      "rank": { "whole": 17, "added": 11, "hunks": 12, "described": 11 },
+      "score": {
+        "whole": 0.3537340195544365,
+        "added": 0.3868111031760295,
+        "hunks": 0.4110683187330294,
+        "described": 0.6352500380556644
+      }
+    },
+    {
+      "id": "08",
+      "set": "mr",
+      "applies": true,
+      "need": "recipes/processes/share-one-expensive-load.md",
+      "list": 19,
+      "covered": true,
+      "rank": { "whole": 13, "added": 8, "hunks": 15, "described": 3 },
+      "score": {
+        "whole": 0.37401459575482154,
+        "added": 0.4319944035440989,
+        "hunks": 0.40120575133137615,
+        "described": 0.7843759994430997
+      }
+    },
+    {
+      "id": "09",
+      "set": "mr",
+      "applies": true,
+      "need": "recipes/trajectory/declare-signal-sources.md",
+      "list": 36,
+      "covered": true,
+      "rank": { "whole": 1, "added": 5, "hunks": 1, "described": 1 },
+      "score": {
+        "whole": 0.5021829302418449,
+        "added": 0.41897221085095615,
+        "hunks": 0.6738240131491363,
+        "described": 0.7967672224300764
+      }
+    },
+    {
+      "id": "10",
+      "set": "mr",
+      "applies": true,
+      "need": "recipes/ingest/enrichment/keep-run-state-per-run.md",
+      "list": 38,
+      "covered": true,
+      "rank": { "whole": 1, "added": 1, "hunks": 1, "described": 5 },
+      "score": {
+        "whole": 0.6327694996853068,
+        "added": 0.581507738834042,
+        "hunks": 0.6451013922473192,
+        "described": 0.7312497704554904
+      }
+    }
+  ],
+  "sizes": [
+    1, 1, 1, 1, 12, 12, 12, 17, 17, 17, 17, 17, 18, 18, 18, 18, 30, 31, 31, 31,
+    31, 32, 32, 39, 39, 43, 44, 46, 47, 47, 48, 50, 51, 53, 53, 54, 57, 57, 57,
+    58, 58, 59, 60, 61, 63, 64, 65, 69, 71, 71, 79, 83, 83, 88, 95, 97, 97, 101,
+    114
+  ],
+  "files": [
+    255, 13, 34, 20, 20, 19, 143, 673, 396, 65, 63, 21, 22, 29, 53, 69, 32, 69,
+    19, 26, 16, 1167, 88, 88, 2, 30, 25, 6, 17, 36, 16, 14, 37, 7, 5, 2, 23, 23,
+    7, 5, 9, 5, 15, 7, 28, 95, 29, 197, 197, 21, 19, 31, 362, 29, 9, 3, 4, 22,
+    46
+  ],
+  "avgChars": 417.130081300813
+}
