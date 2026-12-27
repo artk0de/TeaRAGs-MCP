@@ -118,6 +118,8 @@ const TOML_INLINE_STRING_KEY = (key: string): RegExp =>
   new RegExp(`(?:^|[{,\\s])${key}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`);
 
 const TOML_INLINE_WORKSPACE_TRUE = /(?:^|[{,\s])workspace\s*=\s*true\b/;
+/** `x = { features = [` whose array goes on below: the only way an inline table spans lines. */
+const TOML_INLINE_TABLE_LEFT_OPEN = /^([A-Za-z0-9_-]+)\s*=\s*\{([^}]*)$/;
 const TOML_WORKSPACE_TRUE = /^workspace\s*=\s*true\b/;
 const TOML_DOTTED_WORKSPACE_TRUE = /^([A-Za-z0-9_-]+)\.workspace\s*=\s*true\b/;
 
@@ -163,8 +165,14 @@ function readDependencyEntries(content: string): RustDependencyEntry[] {
   let inDependencies = false;
   let workspace = false;
   let subTable: RustDependencyEntry | undefined;
+  let openInlineTable: RustDependencyEntry | undefined;
   for (const raw of content.split("\n")) {
     const line = raw.trim();
+    if (openInlineTable !== undefined) {
+      openInlineTable.inherited ||= TOML_INLINE_WORKSPACE_TRUE.test(line);
+      if (line.includes("}")) openInlineTable = undefined;
+      continue;
+    }
     if (line.startsWith("[")) {
       subTable = undefined;
       const header = TOML_ARRAY_TABLE_HEADER.test(line) ? undefined : TOML_ANY_TABLE_HEADER.exec(line)?.[1];
@@ -188,6 +196,13 @@ function readDependencyEntries(content: string): RustDependencyEntry[] {
     if (inline) {
       const inherited = TOML_INLINE_WORKSPACE_TRUE.test(inline[2]);
       dependencyEntries.push({ key: inline[1], values: inlineStringKeys(inline[2]), workspace, inherited });
+    }
+    const leftOpen = TOML_INLINE_TABLE_LEFT_OPEN.exec(line);
+    if (leftOpen) {
+      // Only `workspace` is read across lines: a rename written this way stays unread, as call resolution knows it.
+      const inherited = TOML_INLINE_WORKSPACE_TRUE.test(leftOpen[2]);
+      openInlineTable = { key: leftOpen[1], values: new Map(), workspace, inherited };
+      dependencyEntries.push(openInlineTable);
     }
     const dotted = TOML_DOTTED_WORKSPACE_TRUE.exec(line);
     if (dotted) dependencyEntries.push({ key: dotted[1], values: new Map(), workspace, inherited: true });

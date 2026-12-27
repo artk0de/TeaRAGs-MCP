@@ -701,6 +701,8 @@ describe("Rust use file edges", () => {
       ['[dependencies]\ntrace = { features = ["x"], workspace = true } # shared'],
       ["[dependencies]\ntrace.workspace = true"],
       ["[dependencies.trace]\nworkspace = true"],
+      ['[dependencies]\ntrace = { workspace = true, features = [\n  "std",\n] }'],
+      ['[dependencies]\ntrace = { features = [\n  "std", # default\n], workspace = true }\nlog = "0.4"'],
       ["[dev-dependencies]\ntrace = { workspace = true }"],
       ["[target.'cfg(unix)'.dependencies]\ntrace.workspace = true"],
     ])("holds in a member that writes %j", async (dependencies) => {
