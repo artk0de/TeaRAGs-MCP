@@ -9,6 +9,8 @@
  *      lexicon.
  *   3. macro_use crates (bd tea-rags-mcp-s3i8m.4 B2) — the crate root's
  *      `#[macro_use] extern crate` list, in source order, for bare-macro scoping.
+ *   4. nested imports (bd tea-rags-mcp-d9z2r.1) — the inline `mod x { }` and
+ *      the function body a `use` sits in, for the file edges alone.
  *
  * A new Rust extraction facet is added HERE, one `ExtractionFacetPass` at a time,
  * rather than by growing the monolith. What a pass can and cannot express —
@@ -21,6 +23,7 @@ import { createIdentifierDeclarationFacetPass, type ExtractionFacetPass } from "
 import { rustDeclaredVisibilityFacetPass } from "./passes/declared-visibility.js";
 import { RUST_IDENTIFIER_DECLARATION_SYNTAX } from "./passes/identifier-declarations.js";
 import { rustMacroUseCratesFacetPass } from "./passes/macro-use-crates.js";
+import { rustNestedImportsFacetPass } from "./passes/nested-imports.js";
 import { rustTypeAbstractnessFacetPass } from "./passes/type-abstractness.js";
 
 export const RUST_EXTRACTION_PASSES: readonly ExtractionFacetPass[] = [
@@ -28,4 +31,5 @@ export const RUST_EXTRACTION_PASSES: readonly ExtractionFacetPass[] = [
   rustTypeAbstractnessFacetPass,
   createIdentifierDeclarationFacetPass(RUST_IDENTIFIER_DECLARATION_SYNTAX),
   rustMacroUseCratesFacetPass,
+  rustNestedImportsFacetPass,
 ];

@@ -69,22 +69,36 @@
   through the import (`FileExtraction.packageQualifiedNames`), and one to a
   representative file of the package when none of those names has a file in the
   symbol table (bd tea-rags-mcp-anc5i). Several edges may therefore carry one
-  import text. Python's `resolveFileEdges` delegates there, so its file graph no
-  longer comes from pushing a synthesised call through the resolver chain — a
-  change to call precedence cannot silently rewrite the file graph any more.
-  Every Python consumer that asks "which file is this import" goes through the
-  resolver's ONE `PythonImportFileMapper`: `importedName`, `resolveTypeFile`
-  (and the cone locator through it), the external vocabulary. The mapper answers
-  from the `hasFile` / `hasFilesUnder` members of `GlobalSymbolTable`, never
-  from disk, and a PEP 420 namespace package answers `unknown` because a
-  directory is not a legal file-edge target. `unknown` is NOT `external`: a
-  consumer keeps its pre-seam fallback there, which is why the vocabulary still
-  runs its own directory probe for namespace packages. JavaScript's
-  `resolveFileEdges` delegates there too, through `JavascriptImportFileMapper`
-  (the same `hasFile` membership), so a JS file edge lands only on a file the
-  index holds; its call path still reads the unverified head,
-  `mapJavascriptImportToFile`. A specifier that is not relative goes to
-  `JavascriptConfiguredImportResolver`: jsconfig aliases, package.json
+  import text. A Rust `use` names several items at once, so its
+  `resolveFileEdges` (`RustImportFileEdgeResolver`) gives one edge per file its
+  paths lead to, whatever the statement's shape. It counts `super` from the
+  inline `mod x { }` holding the statement and keeps a function body's bindings
+  in that body (`FileExtraction.rustNestedImports`), facts the call passes do
+  not read. An `impl` block is no declaration there: for a name nobody declares
+  (a `bitflags!` type) a named `pub use` says which module it comes from, then
+  the one inherent `impl` the path reaches stands in. A rename in a Cargo
+  manifest holds for its own member, one of `[workspace.dependencies]` for a
+  member that says `workspace = true`. `main.rs` roots a crate only where Cargo
+  looks for one, and where no root declares the importer's module, two roots
+  that could answer give no edge. It reads a bare head as a child module only
+  where the file declares it with `mod` (bd tea-rags-mcp-d9z2r.1). `mod a;`
+  gives no edge: the crate root would depend on every module and close a cycle
+  with each one that uses it. Python's `resolveFileEdges` delegates there, so
+  its file graph no longer comes from pushing a synthesised call through the
+  resolver chain — a change to call precedence cannot silently rewrite the file
+  graph any more. Every Python consumer that asks "which file is this import"
+  goes through the resolver's ONE `PythonImportFileMapper`: `importedName`,
+  `resolveTypeFile` (and the cone locator through it), the external vocabulary.
+  The mapper answers from the `hasFile` / `hasFilesUnder` members of
+  `GlobalSymbolTable`, never from disk, and a PEP 420 namespace package answers
+  `unknown` because a directory is not a legal file-edge target. `unknown` is
+  NOT `external`: a consumer keeps its pre-seam fallback there, which is why the
+  vocabulary still runs its own directory probe for namespace packages.
+  JavaScript's `resolveFileEdges` delegates there too, through
+  `JavascriptImportFileMapper` (the same `hasFile` membership), so a JS file
+  edge lands only on a file the index holds; its call path still reads the
+  unverified head, `mapJavascriptImportToFile`. A specifier that is not relative
+  goes to `JavascriptConfiguredImportResolver`: jsconfig aliases, package.json
   `#imports`, then workspace packages (`EcmascriptPackageMap`, kept in `shared/`
   so TypeScript can adopt it). It reads configuration through the injected
   `ManifestFilesReader` and moves the file graph only; the call path and table

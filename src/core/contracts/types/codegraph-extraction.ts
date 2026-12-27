@@ -404,6 +404,14 @@ export interface FileExtraction {
    */
   rustUseImports?: readonly string[];
   /**
+   * The `use` statements a Rust file writes below its top level, in an inline
+   * `mod x { }` or in a function body (bd tea-rags-mcp-d9z2r.1). The file-edge
+   * resolver counts `super` and `self` from there and keeps a body's bindings in
+   * that body; nothing else reads it. Absent when every `use` sits at the file's
+   * own module level.
+   */
+  rustNestedImports?: readonly RustNestedImport[];
+  /**
    * Every name this file's `from <module> import <name>` statements bind, and
    * where each came from (bd tea-rags-mcp-xpl83.3).
    *
@@ -1029,6 +1037,17 @@ export interface RustMacroUseCrate {
   readonly line: number;
 }
 
+/** One Rust `use` below the file's top level (bd tea-rags-mcp-d9z2r.1); text and line name its `ImportRef`. */
+export interface RustNestedImport {
+  readonly importText: string;
+  /** 1-based line of the statement. */
+  readonly startLine: number;
+  /** The inline modules around it, outermost first; empty in a function body at the top level. */
+  readonly modulePath: readonly string[];
+  /** The lines of the function body (any `{ }` block) it is written in, 1-based and inclusive. */
+  readonly blockLines?: { readonly startLine: number; readonly endLine: number };
+}
+
 export interface ModuleReexport {
   /**
    * The LOCAL name the statement binds — what an importer of THIS module sees.
@@ -1043,6 +1062,12 @@ export interface ModuleReexport {
    * Absent for a star entry, which names nothing in particular.
    */
   readonly sourceName?: string;
+  /**
+   * The inline `mod x { }`s holding the statement, outermost first: it exports
+   * from that module, not from the file's (Rust, bd tea-rags-mcp-d9z2r.1). Read
+   * for file edges only. Absent at the file's own level.
+   */
+  readonly modulePath?: readonly string[];
 }
 
 /**
