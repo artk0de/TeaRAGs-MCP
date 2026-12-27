@@ -309,8 +309,13 @@ file, run `tea-rags boundaries sync`; do not edit the file.
 ## Which languages are judged
 
 Only an import written in the source is judged, so coverage follows how completely
-TeaRAGs turns each language's imports into file edges. Every result is a lower
+TeaRAGs turns each language's imports into file edges. An import whose target is
+missing or ambiguous gives no edge rather than a guess, so every result is a lower
 bound.
+
+Code that uses another file without importing it is not judged: a class of the same
+Java or Kotlin package, a fully qualified name, a Rust path such as
+`crate::a::run()` written in place.
 
 | Language | Judged | What is missed |
 | --- | --- | --- |
@@ -318,20 +323,22 @@ bound.
 | Python | Fully for `import` and `from`. Imports under `if TYPE_CHECKING:` are type-only. | Dynamic imports (`importlib`). |
 | Ruby | Fully for constant references and requires. | Constants built from strings. |
 | Go | Fully for project package imports. An import points at the files declaring the names used. | Constants, package variables, blank and dot imports are not traced to a declaration: the import points at one file of the package. Test files. |
-| JavaScript | Partly: relative `import`, `require`, literal `import()`. | `export … from`, path aliases, `#imports`, workspace packages. |
-| Java | Partly: single-type and static-member imports. | Wildcards, annotation types, same-package use, fully qualified names. |
-| Kotlin | Partly: type imports where directories mirror packages. | Top-level functions and constants, wildcards, flat layouts, same-package use. |
-| Rust | Partly: a `use` of one struct or function. | Grouped, glob and renamed `use`; modules, traits, enums, constants, type aliases; `mod`; inline paths. |
+| JavaScript | Nearly fully: `import`, `export … from`, `require`, literal `import()`, `jsconfig` `paths` and `baseUrl`, `#imports`, workspace packages. | Computed specifiers. A workspace package whose `exports` give `import` and `require` different files. Packages more than four directories below the project root. |
+| Java | Nearly fully: single-type, static and wildcard imports. A wildcard points at the files whose names the importer uses. | Same-package use and fully qualified names: neither has an import. A class kept in several modules when the source sets do not tell which one is meant. |
+| Kotlin | Nearly fully: types, top-level functions, properties, type aliases and wildcards, whether or not directories mirror packages. In a multiplatform module, common code points at the `expect` file. | Same-package use and fully qualified names. A function or property used through a wildcard when any class of the project has a member of that name. Custom source sets that depend on each other in a way their names do not show. Names declared in a file the parser cannot read in full. |
+| Rust | Nearly fully: every form of `use` (grouped, glob, renamed, `pub use`), for all items and modules, across workspace crates. | `mod a;` (it composes a crate, it does not import), paths written inline without a `use`, modules included with `#[path]`, `extern crate … as`, items a macro generates, crates more than four directories below the project root. |
 | PHP | Partly, only when directory names equal the namespace. In a PSR-4 layout with `src/` or `app/`: not at all. | `require`, `use function`, `use const`, traits, inline names. |
-| Bash | Not at all. A `source x.sh` can even be attributed to an unrelated file that defines a function `sh`. | |
+| Bash | Partly: `source` and `.` with a relative path, or one built on the directory of the script. After any other variable (`$ROOT/lib/x.sh`) the rest of the path counts when it has a directory and exactly one project file ends with it. | Other paths from a variable, absolute paths, and scripts without a shell extension, which are not indexed. |
 | Objective-C | Not at all. | |
 | Swift | Not at all: Swift has no per-file imports, and edges derived from calls are not judged. | |
 | C, C++, C# | Not at all: there is no code graph for them. | |
 
-Go file edges are new. In a project indexed before this release, rebuild them
-once: `tea-rags index-codebase --project <alias> --force-enrichments codegraph --languages go`.
-The file-level signals of a Go project move with the new edges: fan-in, page
-rank, cycles, layering and instability.
+The file edges of Go, Rust, JavaScript, Java, Kotlin and Bash are new or much more
+complete. In a project indexed before this release, rebuild them once, naming the
+languages the project uses:
+`tea-rags index-codebase --project <alias> --force-enrichments codegraph --languages rust,java`.
+The file-level signals of such a project move with the new edges: fan-in, page
+rank, cycles, layering and instability. Call edges do not change.
 
 The report names unjudged languages in `languages.notJudged`: those with a file
 some layer owns and no import leaving any of their files. A language can land

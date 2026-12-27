@@ -90,7 +90,7 @@ const MAX_MANIFEST_WALK_DEPTH = 4;
  * yields no sources, so every language keeps every vocabulary active.
  */
 export function collectDependencyManifestSources(
-  languageFactory?: LanguageFactoryDescriptor,
+  languageFactory?: Pick<LanguageFactoryDescriptor, "supported" | "create">,
 ): ReadonlyMap<string, DependencyManifestSource> {
   const sources = new Map<string, DependencyManifestSource>();
   if (!languageFactory) return sources;

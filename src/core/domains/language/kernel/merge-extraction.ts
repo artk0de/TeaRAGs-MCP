@@ -147,6 +147,7 @@ const FILE_EXTRACTION_MERGE_RULEBOOK: ExtractionMergeRulebook<FileExtraction> = 
   language: (base) => base,
   // A file-level scalar: the native walker's reading wins.
   buildConstraint: (base, pass) => base ?? pass,
+  packageDeclaration: (base, pass) => base ?? pass,
   // One pass owns a file's census; a second reading never adds to it.
   typeAbstractness: (base, pass) => base ?? pass,
   // Append-only arrays: native entries first, pass entries after, order kept.
@@ -160,6 +161,7 @@ const FILE_EXTRACTION_MERGE_RULEBOOK: ExtractionMergeRulebook<FileExtraction> = 
   typeDeclarations: (base, pass) => [...(base ?? []), ...pass],
   rustMacroUseCrates: (base, pass) => [...(base ?? []), ...pass],
   rustUseImports: (base, pass) => [...(base ?? []), ...pass],
+  rustNestedImports: (base, pass) => [...(base ?? []), ...pass],
   typeMemberCensus: (base, pass) => [...(base ?? []), ...pass],
   identifierDeclarations: (base, pass) => [...(base ?? []), ...pass],
   fieldAccesses: (base, pass) => [...(base ?? []), ...pass],
@@ -172,11 +174,13 @@ const FILE_EXTRACTION_MERGE_RULEBOOK: ExtractionMergeRulebook<FileExtraction> = 
   instantiatedTypes: (base, pass) => [...new Set([...(base ?? []), ...pass])],
   // A sorted set, whichever side a name came from (bd tea-rags-mcp-anc5i).
   packageQualifiedNames: (base, pass) => [...new Set([...(base ?? []), ...pass])].sort(),
+  mentionedTypeNames: (base, pass) => [...new Set([...(base ?? []), ...pass])].sort(),
   // Structured sites dedupe by VALUE (name, anchor, nesting), first kept.
   rubyInstantiationSites: (base, pass) => dedupeInstantiationSites([...(base ?? []), ...pass]),
   // Records: union of keys, base's value kept on a conflict.
   classExtends: (base, pass) => unionBaseWins(base, pass),
   classSchemaTables: (base, pass) => unionBaseWins(base, pass),
+  sourcedScriptPaths: (base, pass) => unionBaseWins(base, pass),
   functionReturnTypes: (base, pass) => unionBaseWins(base, pass),
   structuredReturnTypes: (base, pass) => unionBaseWins(base, pass),
   attributeCastReturnTypes: (base, pass) => unionBaseWins(base, pass),

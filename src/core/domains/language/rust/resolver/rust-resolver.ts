@@ -57,6 +57,8 @@ import {
   type CallRef,
   type CallResolver,
   type DispatchFanoutOutcome,
+  type FileExtraction,
+  type GraphEdges,
   type SymbolResolutionPassPlan,
   type SymbolResolutionTarget,
 } from "../../../../contracts/types/codegraph.js";
@@ -88,6 +90,7 @@ import {
 import { RustResolveEnvironmentCache } from "./resolve-environment-cache.js";
 import { withRustResolveEnvironment } from "./resolve-environment.js";
 import { RustConeTypeLocator } from "./rust-cone-type-locator.js";
+import { RustImportFileEdgeResolver } from "./rust-import-file-edges.js";
 import { rustStdNameBindsByNameOnly } from "./std-name-only-binding.js";
 import {
   RustBareSelfMethodSymbolResolutionStrategy,
@@ -117,6 +120,7 @@ export class RustCallResolver implements CallResolver {
   private readonly callSites: RustcCallSiteSymbolResolutionStrategy;
   private readonly external = new RustExternalVocabulary();
   private readonly environments: RustResolveEnvironmentCache;
+  private readonly importFileEdges = new RustImportFileEdgeResolver();
 
   /**
    * `manifestFilesReader` reads the project's Cargo.toml files for the
@@ -210,6 +214,11 @@ export class RustCallResolver implements CallResolver {
 
   private environmentOf(ctx: CallContext): CallContext {
     return withRustResolveEnvironment(ctx, this.environments.forRoot(ctx.projectRoot));
+  }
+
+  /** The files each `use` names, read through this run's workspace crate map. */
+  resolveFileEdges(extraction: FileExtraction, ctx: CallContext): GraphEdges["fileEdges"] {
+    return this.importFileEdges.resolveFileEdges(extraction, this.environmentOf(ctx));
   }
 
   /** The trait cone — unless the driver's row decides the call (RESIDUAL R2): then the chain answers it alone. */

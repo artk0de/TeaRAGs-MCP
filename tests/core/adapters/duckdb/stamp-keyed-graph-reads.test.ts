@@ -10,7 +10,11 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { withStampKeyedGraphReads } from "../../../../src/core/adapters/duckdb/stamp-keyed-graph-reads.js";
-import type { GraphDbClient, TypeNameQuery } from "../../../../src/core/contracts/types/codegraph.js";
+import type {
+  GraphDbClient,
+  Pass1AggregateReadScope,
+  TypeNameQuery,
+} from "../../../../src/core/contracts/types/codegraph.js";
 import { StampKeyedReadCache } from "../../../../src/core/primitives/collections/index.js";
 
 const WHOLE_PROJECT: TypeNameQuery = {
@@ -32,6 +36,7 @@ function stubClient() {
     readTypeNameRows: vi.fn(async (q: TypeNameQuery) => [{ symbolId: q.pathPrefixes.join(",") || "*" }]),
     listAllSymbols: vi.fn(async () => [{ relPath: "a.ts", fqName: "A" }]),
     listFileContentHashes: vi.fn(async () => [{ relPath: "a.ts", contentHash: null }]),
+    listPass1Aggregates: vi.fn(async (scope: Pass1AggregateReadScope) => [{ relPath: "a.go", language: scope.kind }]),
     getFanIn: vi.fn(async function (this: { name: string }) {
       return this.name;
     }),
@@ -107,6 +112,28 @@ describe("withStampKeyedGraphReads (bd tea-rags-mcp-lnor0)", () => {
     expect(python).not.toEqual(ruby);
     expect(client.readNonPublicMemberEdges).toHaveBeenCalledTimes(2);
     expect(client.readTypeNameRows).toHaveBeenCalledTimes(2);
+  });
+
+  it("holds the pass-1 rows per language list, until a write moves the stamp", async () => {
+    let stamp = "gen-1";
+    const { client, open } = handles(() => stamp);
+    const go = { kind: "languages", languages: ["go"] } as const;
+
+    const first = await open().listPass1Aggregates(go);
+    expect(await open().listPass1Aggregates(go)).toBe(first);
+    expect(client.listPass1Aggregates).toHaveBeenCalledTimes(1);
+    await open().listPass1Aggregates({ kind: "languages", languages: ["rust"] });
+    expect(client.listPass1Aggregates).toHaveBeenCalledTimes(2);
+    stamp = "gen-2";
+    await open().listPass1Aggregates(go);
+    expect(client.listPass1Aggregates).toHaveBeenCalledTimes(3);
+  });
+
+  it("never holds the pass-1 rows of every language — only an index run reads them", async () => {
+    const { client, open } = handles();
+    await open().listPass1Aggregates({ kind: "allLanguages" });
+    await open().listPass1Aggregates({ kind: "allLanguages" });
+    expect(client.listPass1Aggregates).toHaveBeenCalledTimes(2);
   });
 
   it("never holds a path-scoped type-row read — it is no whole-graph read", async () => {

@@ -34,6 +34,7 @@ import {
   esmExportedNames,
   esmImportExportNames,
   esmImportLocalBindings,
+  esmReexportImportRef,
   exportNamesField,
   moduleCallExportNames,
   reexportNamesFields,
@@ -372,20 +373,12 @@ function hasTypeOnlyModifier(node: AstNode, keyword: "import" | "export"): boole
  * import-side filter (bd tea-rags-mcp-m19a).
  */
 function collectReexport(node: AstNode, out: ImportRef[], typeOnly: ImportRef[]): void {
-  const src = node.childForFieldName("source");
-  if (src?.type !== "string") return;
-  if (hasTypeOnlyModifier(node, "export")) {
-    typeOnly.push(typeOnlyImportRef(node, src, reexportNamesFields(esmExportedNames(node))));
-    return;
-  }
+  const ref = esmReexportImportRef(node);
+  if (ref === null) return;
   // bd tea-rags-mcp-r8hme.2 — the names it FORWARDS are recorded on their own
   // channel; `importedNames` stays empty for the reason above. An alias also
   // records the name importers write (bd tea-rags-mcp-zl3so).
-  out.push({
-    importText: stringLiteralText(src),
-    startLine: node.startPosition.row + 1,
-    ...reexportNamesFields(esmExportedNames(node)),
-  });
+  (hasTypeOnlyModifier(node, "export") ? typeOnly : out).push(ref);
 }
 
 /**

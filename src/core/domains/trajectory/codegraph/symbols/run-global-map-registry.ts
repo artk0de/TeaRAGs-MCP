@@ -125,6 +125,9 @@ export const RUN_GLOBAL_MAP_PERSISTENCE = {
   rustUseImportsByFile: { policy: "hydrate", sliceField: "rustUseImports" },
   attributeCastReturnTypes: { policy: "hydrate", sliceField: "attributeCastReturnTypes" },
   relationReaderChains: { policy: "hydrate", sliceField: "relationReaderChains" },
+  // JVM package-level names (bd d9z2r.2): an import and the declaration it names
+  // sit in different files. Appended last.
+  packageDeclarationsByFile: { policy: "hydrate", sliceField: "packageDeclaration" },
 
   extractedFilesByLanguage: {
     policy: "batchOnly",

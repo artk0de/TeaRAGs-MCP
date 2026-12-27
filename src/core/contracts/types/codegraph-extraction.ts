@@ -404,6 +404,14 @@ export interface FileExtraction {
    */
   rustUseImports?: readonly string[];
   /**
+   * The `use` statements a Rust file writes below its top level, in an inline
+   * `mod x { }` or in a function body (bd tea-rags-mcp-d9z2r.1). The file-edge
+   * resolver counts `super` and `self` from there and keeps a body's bindings in
+   * that body; nothing else reads it. Absent when every `use` sits at the file's
+   * own module level.
+   */
+  rustNestedImports?: readonly RustNestedImport[];
+  /**
    * Every name this file's `from <module> import <name>` statements bind, and
    * where each came from (bd tea-rags-mcp-xpl83.3).
    *
@@ -511,8 +519,86 @@ export interface FileExtraction {
    * because the walker cannot always tell. Plain array for NDJSON-spill
    * round-trip. Undefined when the file uses none, and for languages whose
    * walkers do not collect it.
+   *
+   * Java and Kotlin import a package's names into the file, so there is no
+   * qualifier to write (bd tea-rags-mcp-d9z2r.2): `Name` is a name used bare,
+   * `.name` one read off a receiver, which only an extension answers. Collected
+   * when the file has a wildcard import, without the names the file itself
+   * declares or imports one by one.
    */
   packageQualifiedNames?: readonly string[];
+  /**
+   * The simple names of the types a Kotlin file mentions or declares, those it
+   * imports included (bd tea-rags-mcp-d9z2r.2): an extension brought by a
+   * wildcard counts only when its receiver type is among them. Collected beside
+   * `packageQualifiedNames`.
+   */
+  mentionedTypeNames?: readonly string[];
+  /**
+   * The package the file declares and what it declares at package level (bd
+   * tea-rags-mcp-d9z2r.2) - Java and Kotlin, where a statement imports a
+   * declaration by package and name and the directory need not mirror either.
+   * Read run-global as `CallContext.packageDeclarationsByFile`. Undefined for
+   * other languages, and when a syntax error hides the `package` clause.
+   */
+  packageDeclaration?: PackageDeclarationFact;
+  /**
+   * The readable path of each Bash `source` / `.` statement, keyed by its
+   * import's `importText` (bd tea-rags-mcp-d9z2r.3). A statement whose path the
+   * text does not give has no entry. Only the file edges read it. Plain Record
+   * for NDJSON-spill round-trip; undefined when the script has none, and for
+   * every other language.
+   */
+  sourcedScriptPaths?: Record<string, SourcedScriptPath>;
+}
+
+/** One package-level declaration of a file ({@link PackageDeclarationFact}). */
+export interface PackageLevelName {
+  readonly name: string;
+  /**
+   * Absent = a type. `callable` is a function or a property, `extension` one with
+   * a receiver, `alias` a type alias; Java can name none of these three.
+   */
+  readonly kind?: "callable" | "extension" | "alias";
+  /** An extension's receiver type by simple name; absent when it is a type parameter or a function type. */
+  readonly receiverType?: string;
+  /** A Java type without `public`: its own package sees it, an import does not. */
+  readonly hidden?: true;
+}
+
+/** What a file adds to its package - `FileExtraction.packageDeclaration`. */
+export interface PackageDeclarationFact {
+  /** Empty for the default package, a file without a `package` clause. */
+  readonly packageName: string;
+  readonly names: readonly PackageLevelName[];
+  /** Methods, fields and properties of the file's types: inside a type they win over an imported name. */
+  readonly memberNames?: readonly string[];
+  /** The file's types that name a supertype or nest a type, nested and anonymous ones included. */
+  readonly typeShapes?: readonly PackageTypeShape[];
+  /** The grammar left a part of the file unread, so `names` may miss a declaration. */
+  readonly incomplete?: true;
+}
+
+/** What a type hands down: its supertypes and nested types by simple name; `name` is empty for an anonymous one. */
+export interface PackageTypeShape {
+  readonly name: string;
+  readonly supertypeNames: readonly string[];
+  readonly nestedTypeNames: readonly string[];
+}
+
+/**
+ * What a {@link SourcedScriptPath} is relative to:
+ *
+ * - `unstated` — a plain relative path; the shell takes the working directory.
+ * - `scriptDirectory` — the directory of the script holding the statement.
+ * - `unreadVariable` — a variable whose value the script does not show.
+ */
+export type SourcedScriptPathOrigin = "unstated" | "scriptDirectory" | "unreadVariable";
+
+/** The path of a sourced script, normalized, without the part its origin stands for. */
+export interface SourcedScriptPath {
+  origin: SourcedScriptPathOrigin;
+  path: string;
 }
 
 /**
@@ -1006,6 +1092,17 @@ export interface RustMacroUseCrate {
   readonly line: number;
 }
 
+/** One Rust `use` below the file's top level (bd tea-rags-mcp-d9z2r.1); text and line name its `ImportRef`. */
+export interface RustNestedImport {
+  readonly importText: string;
+  /** 1-based line of the statement. */
+  readonly startLine: number;
+  /** The inline modules around it, outermost first; empty in a function body at the top level. */
+  readonly modulePath: readonly string[];
+  /** The lines of the function body (any `{ }` block) it is written in, 1-based and inclusive. */
+  readonly blockLines?: { readonly startLine: number; readonly endLine: number };
+}
+
 export interface ModuleReexport {
   /**
    * The LOCAL name the statement binds — what an importer of THIS module sees.
@@ -1020,6 +1117,12 @@ export interface ModuleReexport {
    * Absent for a star entry, which names nothing in particular.
    */
   readonly sourceName?: string;
+  /**
+   * The inline `mod x { }`s holding the statement, outermost first: it exports
+   * from that module, not from the file's (Rust, bd tea-rags-mcp-d9z2r.1). Read
+   * for file edges only. Absent at the file's own level.
+   */
+  readonly modulePath?: readonly string[];
 }
 
 /**

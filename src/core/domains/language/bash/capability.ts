@@ -35,6 +35,8 @@ export const capability: LanguageCapability = {
   // nor is it a miss when only another language declares the name.
   // walker 3 (bd tea-rags-mcp-rgogz): the walk publishes `envVariableReads`; a
   // walker-2 index holds no env read of a bash file.
+  // walker 3 (bd tea-rags-mcp-d9z2r.3): `source` and `.` give file edges, read
+  // from the statement's path; before, only a namesake function could.
   // Recompute: `--force-enrichments codegraph --languages bash`.
   versions: { chunking: 2, walker: 3, codegraphSchema: 2 },
   // Google Shell Style Guide: functions and variables lower snake_case,

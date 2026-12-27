@@ -205,6 +205,9 @@ export const capability: LanguageCapability = {
   //   generics (`-> Res<(u8, u8)>`, `fn map<U>(..) -> Res<U>`).
   // walker 13 (bd tea-rags-mcp-rgogz): the walk publishes `envVariableReads`; a
   // walker-12 index holds no env read of a rust file.
+  // bd tea-rags-mcp-d9z2r.1 (same cycle, no second bump) — a `use` gives a file
+  // edge to each file its paths lead to: groups, globs, traits, constants,
+  // modules and re-exports included; method edges are unchanged.
   // Recompute: `--force-enrichments codegraph --languages rust`.
   versions: { chunking: 5, walker: 13, codegraphSchema: 2 },
   // Rust API Guidelines (RFC 430): types and traits UpperCamelCase, modules,

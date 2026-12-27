@@ -26,7 +26,12 @@ import {
   type ReviewEdgeReadContext,
   type ReviewSymbolTableRead,
 } from "./review-edge-overlay.js";
-import { buildBaseSymbolTable, isCodegraphPath, type IndexedSymbolRowsRead } from "./review-symbol-table.js";
+import {
+  buildBaseFileEdgeRunMaps,
+  buildBaseSymbolTable,
+  isCodegraphPath,
+  type IndexedSymbolRowsRead,
+} from "./review-symbol-table.js";
 
 /** What the review already holds of the merge-base when this read is asked for. */
 export interface MergeBaseSources {
@@ -69,7 +74,11 @@ export async function readEdgesAtMergeBase(
   scope: MergeBaseScope,
   deps: ReviewEdgeExtractionDeps,
   mergeBaseSources: MergeBaseSources,
-  tree: { context: ReviewEdgeReadContext; fileExists: (relPath: string) => boolean },
+  tree: {
+    context: ReviewEdgeReadContext;
+    fileExists: (relPath: string) => boolean;
+    isGraphFile: (relPath: string) => boolean;
+  },
   indexedSymbols: IndexedSymbolRowsRead,
 ): Promise<ReviewEdgesAtBase> {
   const renamedFrom = scope.wholeChangeRenamedFrom ?? scope.renamedFrom ?? new Map<string, string>();
@@ -101,9 +110,18 @@ export async function readEdgesAtMergeBase(
               changedPaths,
               projectFileExists,
               extractions,
+              isGraphFile: tree.isGraphFile,
             }),
           };
-    return { ...tree.context, symbolTable, projectFileExists };
+    const fileEdgeRunMaps =
+      "unavailable" in indexedSymbols
+        ? undefined
+        : buildBaseFileEdgeRunMaps(indexedSymbols.rows, {
+            changedPaths,
+            extractions,
+            isGraphFile: tree.isGraphFile,
+          });
+    return { ...tree.context, symbolTable, fileEdgeRunMaps, projectFileExists };
   };
   const context = contextOver(fileExistsAtBase, walkedAtBase);
   const sources = [...mergeBaseSources.walkedByBasePath.values()]

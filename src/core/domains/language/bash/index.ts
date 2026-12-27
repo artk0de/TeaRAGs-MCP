@@ -15,7 +15,8 @@
  *                                           plus ./chunking's classifier)
  *   walker        ← ./walker/              (extractFromBashFile + bashNameOf)
  *   resolver      ← ./resolver/            (BashCallResolver — `source` path
- *                                           mapping + global short-name lookup)
+ *                                           mapping + global short-name lookup;
+ *                                           BashImportFileMapper — file edges)
  *
  * Created per-context by `LanguageFactoryDescriptor` (each owns its own tree-sitter
  * `Parser`, spec §5). The capability logic here is stateless, so the only
@@ -50,6 +51,7 @@ import {
   type CallResolver,
   type DispatchFanoutOutcome,
   type FileExtraction,
+  type GraphEdges,
   type SymbolResolutionTarget,
 } from "../../../contracts/types/codegraph.js";
 import type {
@@ -62,9 +64,7 @@ import { composeExtractionWalker } from "../kernel/index.js";
 import { BashChunkClassifier } from "./chunking/index.js";
 import { bashKernel } from "./kernel.js";
 import { BashCallResolver } from "./resolver/index.js";
-import { bashNameOf } from "./walker/name-of.js";
-import { BASH_EXTRACTION_PASSES } from "./walker/passes.js";
-import { extractFromBashFile, type BashExtractInput } from "./walker/walker.js";
+import { BASH_EXTRACTION_PASSES, bashNameOf, extractFromBashFile, type BashExtractInput } from "./walker/index.js";
 
 /**
  * Chunk-boundary config for Bash — mirrors the chunker slice of the legacy
@@ -107,6 +107,8 @@ export class BashLanguage implements LanguageProvider {
         callResolver.resolveDispatch?.(call, ctx) ?? emptyDispatchFanout(),
       hasInProjectDefinition: (call: CallRef, ctx: CallContext): boolean =>
         callResolver.hasInProjectDefinition?.(call, ctx) ?? false,
+      resolveFileEdges: (extraction: FileExtraction, ctx: CallContext): GraphEdges["fileEdges"] =>
+        callResolver.resolveFileEdges?.(extraction, ctx) ?? [],
     };
   }
 }

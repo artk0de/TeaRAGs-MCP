@@ -10,6 +10,8 @@
 import { existsSync, statSync } from "node:fs";
 import { posix, resolve as resolvePath } from "node:path";
 
+import { selectSpecifierPattern, type SpecifierPatternMatch } from "../../../shared/ecmascript-specifier-patterns.js";
+
 export interface TsCompilerOptions {
   baseUrl: string;
   paths: Record<string, string[]>;
@@ -58,66 +60,6 @@ export function createProjectFileProbe(repoRoot: string): ProjectFileProbe {
 }
 
 /**
- * The winning `paths` entry for one specifier, and what its `*` captured.
- *
- * `prefixLength` is the ranking key, not a convenience: `tsc` resolves a
- * specifier against the pattern with the LONGEST matching prefix, so
- * `api/mocks/*` must beat both `api/*` and `*` on `api/mocks/getClient`
- * regardless of the order `paths` happens to declare them in.
- */
-interface AliasPatternMatch {
-  targets: readonly string[];
-  /** Text the pattern's `*` stood for; empty for an exact (starless) pattern. */
-  captured: string;
-  prefixLength: number;
-  /**
-   * The pattern is the bare `"*"` — the one that matches EVERY bare specifier,
-   * npm packages included, and therefore the one whose answers must be backed
-   * by a file on disk.
-   */
-  catchAll: boolean;
-}
-
-/**
- * The `paths` entry `tsc` would resolve `importText` against, or `null`.
- *
- * Patterns are `prefix*suffix` — the general form, of which `"<prefix>/*"` and
- * the bare `"*"` are both cases. Matching only `pattern.endsWith("/*")` is what
- * left taxdome's `"*": ["./app/javascript/*"]` inert (bd tea-rags-mcp-t6ycg).
- *
- * An exact pattern wins outright and short-circuits: at most one literal can
- * equal the specifier, so there is nothing left to rank.
- */
-function selectAliasPattern(importText: string, paths: Record<string, string[]>): AliasPatternMatch | null {
-  let best: AliasPatternMatch | null = null;
-
-  for (const [pattern, targets] of Object.entries(paths)) {
-    const star = pattern.indexOf("*");
-    if (star < 0) {
-      if (pattern === importText) {
-        return { targets, captured: "", prefixLength: pattern.length, catchAll: false };
-      }
-      continue;
-    }
-
-    const prefix = pattern.slice(0, star);
-    const suffix = pattern.slice(star + 1);
-    if (!importText.startsWith(prefix) || !importText.endsWith(suffix)) continue;
-    if (importText.length < prefix.length + suffix.length) continue;
-
-    if (best !== null && prefix.length <= best.prefixLength) continue;
-    best = {
-      targets,
-      captured: importText.slice(prefix.length, importText.length - suffix.length),
-      prefixLength: prefix.length,
-      catchAll: pattern === "*",
-    };
-  }
-
-  return best;
-}
-
-/**
  * Walk the matched entry's substitutions in declaration order and take the
  * first one a file actually backs; `tsc` does the same, and only `targets[0]`
  * was ever consulted here, which made a second root dead config.
@@ -137,11 +79,11 @@ function selectAliasPattern(importText: string, paths: Record<string, string[]>)
  *     entry matches merely drops the edge (see {@link resolveTsSourcePath}).
  */
 function resolveAliasMatch(
-  match: AliasPatternMatch,
+  match: SpecifierPatternMatch<string[]>,
   options: TsCompilerOptions,
   fileExists?: ProjectFileProbe,
 ): string | null {
-  const substituted = match.targets.map((target) =>
+  const substituted = match.value.map((target) =>
     posix.normalize(posix.join(options.baseUrl, target.replace("*", match.captured))),
   );
   if (substituted.length === 0) return null;
@@ -151,7 +93,8 @@ function resolveAliasMatch(
     if (probed.kind === "source") return probed.relPath;
     if (probed.kind === "asset") return null;
   }
-  return match.catchAll ? null : resolveTsSourcePath(substituted[0], fileExists);
+  // The bare `"*"` matches EVERY bare specifier, npm packages included.
+  return match.pattern === "*" ? null : resolveTsSourcePath(substituted[0], fileExists);
 }
 
 /**
@@ -208,7 +151,7 @@ export function mapImportToFile(
       fileExists,
     );
   }
-  const match = selectAliasPattern(importText, options.paths);
+  const match = selectSpecifierPattern(importText, options.paths);
   return match === null ? null : resolveAliasMatch(match, options, fileExists);
 }
 

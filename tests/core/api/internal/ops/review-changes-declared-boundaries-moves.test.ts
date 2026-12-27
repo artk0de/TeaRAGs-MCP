@@ -122,6 +122,7 @@ function reviewOpsOver(
     readTypeNameRows: async () => [],
     listAllSymbols: async () => relPaths.flatMap((relPath) => definitionsIn(relPath, indexed.files[relPath])),
     listFileContentHashes: async () => relPaths.map((relPath) => ({ relPath, contentHash: relPath })),
+    listPass1Aggregates: async () => [],
     readFileDependencyGraph: async () => ({
       files: relPaths.map((relPath) => ({
         relPath,

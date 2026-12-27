@@ -38,6 +38,7 @@ import {
   type KnownTargetCallArgs,
   type KnownTargetCalleeLocator,
   type ModuleReexport,
+  type PackageDeclarationFact,
   type Pass1AggregateReadScope,
   type RelPath,
   type ResolveRunScope,
@@ -75,7 +76,12 @@ import {
 } from "./call-arg-param-types.js";
 import type { CallerParamEvidence, CallerParamTypes } from "./caller-param-types.js";
 import { buildHierarchySnapshot, normalizeInheritanceEdges } from "./inheritance-edges.js";
-import { languageFamilyOf, LanguageFamilyRecord, languagesSharingFamilyWith } from "./language-family-record.js";
+import {
+  languageFamilyOf,
+  LanguageFamilyRecord,
+  languagesReadWith,
+  languagesSharingFamilyWith,
+} from "./language-family-record.js";
 import { paramFamilyFactsOf, paramFamilyFieldChannelOf, type ParamFamilyFieldChannel } from "./param-family.js";
 import { selectHydratablePass1Aggregates } from "./pass1-aggregates.js";
 import { RECEIVER_KINDS, type ReceiverKind } from "./receiver-kind.js";
@@ -877,6 +883,12 @@ export class CodegraphRunState {
   rustUseImportsByFile: Record<string, readonly string[]> = createIdentifierRecord();
 
   /**
+   * Per-run `FileExtraction.packageDeclaration`, keyed by the JVM file's relPath
+   * (bd tea-rags-mcp-d9z2r.2). Same lifecycle as `rustUseImportsByFile`.
+   */
+  packageDeclarationsByFile: Record<string, PackageDeclarationFact> = createIdentifierRecord();
+
+  /**
    * Per-run `FileExtraction.structuralContracts`, keyed by the relPath that
    * declares them, with that file's language (bd tea-rags-mcp-39xca.14). Same
    * grain and lifecycle as `typeDeclarations`: a re-walk REPLACES the file's
@@ -1405,6 +1417,13 @@ export class CodegraphRunState {
         this.rustUseImportsByFile[slice.relPath] = slice.rustUseImports;
       }
     },
+    // JVM package declarations (bd tea-rags-mcp-d9z2r.2): batch-wins on the
+    // file's relPath, as `rustUseImportsByFile`.
+    packageDeclarationsByFile: (slice) => {
+      if (slice.packageDeclaration !== undefined && !(slice.relPath in this.packageDeclarationsByFile)) {
+        this.packageDeclarationsByFile[slice.relPath] = slice.packageDeclaration;
+      }
+    },
     // The Ruby parameter family (bd tea-rags-mcp-39xca.15): the raw channels the
     // fold at the end of `seal` reads, so hydrating them BEFORE it is what makes
     // `paramTypes` / `derivedClassFieldTypes` project-wide. Each merges at the
@@ -1744,12 +1763,15 @@ export class CodegraphRunState {
    *    coordinates still empty.
    *  - **Nothing here counts as an extraction.** `extractedFilesByLanguage` and the
    *    path lists drive run stats and the deferred chunk pass.
-   *  - **Only the families this partition walked hydrate.** Pass-2 resolves only
-   *    the files in `extractedRelPathsByLanguage`, and every name-keyed map hands
-   *    a resolver its own family's partition, so a foreign family's slice moves no
-   *    edge — it only costs a JSON parse and heap at the barrier (a TypeScript-only
-   *    taxdome recompute held 9,184 Ruby slices). The scope is handed to `load` so
-   *    a store read filters in SQL; injected rows are filtered here all the same.
+   *  - **Only the languages the walked files read hydrate** (`languagesReadWith`):
+   *    their own families, and for a JVM language the other one too, because a
+   *    Java or Kotlin import finds its file in the packages both declare and a
+   *    slice left out would lose that file edge. Any other slice moves no edge:
+   *    pass-2 resolves only the files in `extractedRelPathsByLanguage`, and every
+   *    name-keyed map hands a resolver its own family's partition. It would only
+   *    cost a JSON parse and heap at the barrier (a TypeScript-only taxdome
+   *    recompute held 9,184 Ruby slices). The scope is handed to `load` so a store
+   *    read filters in SQL; injected rows are filtered here all the same.
    *
    * A read failure degrades to a batch-scoped registry with a stderr line rather
    * than aborting the run — losing the repair costs recall, losing the run costs
@@ -1758,8 +1780,8 @@ export class CodegraphRunState {
   private async hydratePersistedPass1Aggregates(
     load: (scope: Pass1AggregateReadScope) => Promise<readonly CodegraphPass1FileAggregates[]>,
   ): Promise<void> {
-    const scope = this.walkedFamilyScope();
-    const { languages } = scope;
+    const languages = languagesReadWith(this.extractedRelPathsByLanguage.keys());
+    const scope: Pass1AggregateReadScope = { kind: "languages", languages };
     let persisted: readonly CodegraphPass1FileAggregates[];
     try {
       persisted = await load(scope);
@@ -2144,6 +2166,7 @@ export class CodegraphRunState {
       this.typeDeclarations = createIdentifierRecord();
       this.rustMacroUseCratesByFile = createIdentifierRecord();
       this.rustUseImportsByFile = createIdentifierRecord();
+      this.packageDeclarationsByFile = createIdentifierRecord();
       this.structuralContracts = createIdentifierRecord();
       this.structuralRowsByFamily = new Map();
       this.structuredReturnTypesByFamily = new LanguageFamilyRecord();
@@ -2354,6 +2377,7 @@ export class CodegraphRunState {
     this.typeDeclarations = createIdentifierRecord();
     this.rustMacroUseCratesByFile = createIdentifierRecord();
     this.rustUseImportsByFile = createIdentifierRecord();
+    this.packageDeclarationsByFile = createIdentifierRecord();
     this.structuralContracts = createIdentifierRecord();
     this.structuralRowsByFamily = new Map();
     this.structuredReturnTypesByFamily = new LanguageFamilyRecord();
@@ -2411,6 +2435,7 @@ export class CodegraphRunState {
     this.typeDeclarations = createIdentifierRecord();
     this.rustMacroUseCratesByFile = createIdentifierRecord();
     this.rustUseImportsByFile = createIdentifierRecord();
+    this.packageDeclarationsByFile = createIdentifierRecord();
     this.structuralContracts = createIdentifierRecord();
     this.structuralRowsByFamily = new Map();
     this.structuredReturnTypesByFamily = new LanguageFamilyRecord();
@@ -2602,6 +2627,13 @@ export class CodegraphRunState {
       this.rustUseImportsByFile[extraction.relPath] = extraction.rustUseImports;
     } else if (extraction.relPath in this.rustUseImportsByFile) {
       delete this.rustUseImportsByFile[extraction.relPath];
+    }
+    // A JVM file's package and package-level names under its own path (bd
+    // tea-rags-mcp-d9z2r.2), same replace-or-drop lifecycle.
+    if (extraction.packageDeclaration !== undefined) {
+      this.packageDeclarationsByFile[extraction.relPath] = extraction.packageDeclaration;
+    } else if (extraction.relPath in this.packageDeclarationsByFile) {
+      delete this.packageDeclarationsByFile[extraction.relPath];
     }
     // The file's structural contracts under its own path (bd
     // tea-rags-mcp-39xca.14), same replace-or-drop lifecycle.

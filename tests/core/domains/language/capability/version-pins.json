@@ -6,7 +6,7 @@
     },
     "walker": {
       "version": 16,
-      "digest": "sha256:493fe1dd4290d2c333a5774e2cab6e7049cd8da5ab5daec49ae5f947874ae136"
+      "digest": "sha256:934baedf1e687acdf6228018d8b8ad3455e3aba5cc2ca202d52ca2a0726433c6"
     }
   },
   "bash": {
@@ -16,7 +16,7 @@
     },
     "walker": {
       "version": 3,
-      "digest": "sha256:d0d883811e887044dce5c6fc9873d5c0c56af2d657d9274bcc5425a0c1b1d119"
+      "digest": "sha256:1e70a8bbb5163a6a7081451e33e8d0062a58f103a25b5427ba995a217917f38a"
     }
   },
   "go": {
@@ -32,7 +32,7 @@
   "java": {
     "walker": {
       "version": 6,
-      "digest": "sha256:be69a3a6a97f0b9295ce7c19e072df46984746e97b8dff43c66713eae9b564a8"
+      "digest": "sha256:04f949bec547d4d41786a1ac16e99269559660a3dc22b582113b58b29e32d1e1"
     }
   },
   "javascript": {
@@ -42,13 +42,13 @@
     },
     "walker": {
       "version": 7,
-      "digest": "sha256:f30b28ba3e53740205f6820eb120af3c52cfbc041d0330cacc951c741b03bd0a"
+      "digest": "sha256:1912cff8b943f6040d9e4ee64619d4e5f2f4f8b5d4dbf8eaef8fef2c0ba6be91"
     }
   },
   "kotlin": {
     "walker": {
       "version": 2,
-      "digest": "sha256:1b006e0ceeb4fd8ef86c6932948c29399cddb1b0dbeb9f29401f94e28254cff2"
+      "digest": "sha256:c4ca9de1a8d10da2210f37021a4741134221b752bfa4f15a983cffd403df4e06"
     }
   },
   "markdown": {
@@ -96,7 +96,7 @@
     },
     "walker": {
       "version": 13,
-      "digest": "sha256:a31f712ffdf38bf57abbd5d3660536bbcf99c7defa40e8a3baeacdc88351c6de"
+      "digest": "sha256:046d76a06619b8eec0abcf15f340c4aead6c80d67494ec6f02813f10bdf50436"
     }
   },
   "swift": {
@@ -116,7 +116,7 @@
     },
     "walker": {
       "version": 18,
-      "digest": "sha256:0683b68e18bacd2fe85a9d96477c56fc17fb232f218fb189c4e48c71db6790f1"
+      "digest": "sha256:522dddeea4eb5076cfb5db927a90755763d10cf30f967b154b50b293a5f56fc5"
     }
   },
   "yaml": {

@@ -469,7 +469,7 @@ function rustSelfCopyType(value: AstNode, fn: AstNode): string | null {
   return owner?.type === "impl_item" ? readRustBareType(owner.childForFieldName("type")) : null;
 }
 
-function rustUseClause(node: AstNode): AstNode | null {
+export function rustUseClause(node: AstNode): AstNode | null {
   return node.children.find((child) => child.type !== "visibility_modifier" && child.type !== "use") ?? null;
 }
 
@@ -494,6 +494,16 @@ function rustUseAlias(node: AstNode): { sourceName: string; exportedName: string
   return sourceParts.length > 0 ? { sourceName: sourceParts.at(-1) ?? "", exportedName: alias.text } : null;
 }
 
+/** The inline `mod x { }`s around `node`, outermost first. */
+export function rustInlineModulePathOf(node: AstNode): string[] {
+  const modulePath: string[] = [];
+  for (let around = node.parent; around !== null; around = around.parent) {
+    const name = around.type === "mod_item" ? around.childForFieldName("name")?.text : undefined;
+    if (name !== undefined) modulePath.unshift(name);
+  }
+  return modulePath;
+}
+
 function collectRustImports(root: AstNode): ImportRef[] {
   const out: ImportRef[] = [];
   walk(root, (node) => {
@@ -509,7 +519,13 @@ function collectRustModuleReexports(root: AstNode): ModuleReexport[] {
   walk(root, (node) => {
     if (node.type !== "use_declaration" || !node.children.some((child) => child.type === "visibility_modifier")) return;
     const clause = rustUseClause(node);
-    if (clause) collectRustUseTreeReexports(clause, [], moduleReexports);
+    if (!clause) return;
+    const modulePath = rustInlineModulePathOf(node);
+    const written: ModuleReexport[] = [];
+    collectRustUseTreeReexports(clause, [], written);
+    moduleReexports.push(
+      ...(modulePath.length === 0 ? written : written.map((reexport) => ({ ...reexport, modulePath }))),
+    );
   });
   return moduleReexports;
 }

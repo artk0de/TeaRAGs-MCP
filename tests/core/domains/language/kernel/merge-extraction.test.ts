@@ -118,10 +118,46 @@ describe("mergeExtraction — arrays concat, base first", () => {
     expect(merged.rustMacroUseCrates?.map((c) => c.crateName)).toEqual(["tikv_util", "log"]);
   });
 
+  it("concatenates rustNestedImports base-first (bd tea-rags-mcp-d9z2r.1)", () => {
+    const inline = (importText: string) => ({ importText, startLine: 1, modulePath: ["inner"] });
+    const base = baseExtraction({ rustNestedImports: [inline("super::a")] });
+    const merged = mergeExtraction(base, { rustNestedImports: [inline("super::b")] });
+    expect(merged.rustNestedImports).toEqual([inline("super::a"), inline("super::b")]);
+  });
+
   it("unions packageQualifiedNames, each name once and sorted (bd anc5i)", () => {
     const base = baseExtraction({ packageQualifiedNames: ["b.T", "c.T"] });
     const merged = mergeExtraction(base, { packageQualifiedNames: ["a.T", "b.T"] });
     expect(merged.packageQualifiedNames).toEqual(["a.T", "b.T", "c.T"]);
+  });
+
+  it("unions sourcedScriptPaths, the base's reading of a statement kept (bd d9z2r.3)", () => {
+    const base = baseExtraction({ sourcedScriptPaths: { "./a.sh": { origin: "unstated", path: "a.sh" } } });
+    const merged = mergeExtraction(base, {
+      sourcedScriptPaths: {
+        "./a.sh": { origin: "unstated", path: "WRONG" },
+        "$DIR/b.sh": { origin: "scriptDirectory", path: "b.sh" },
+      },
+    });
+    expect(merged.sourcedScriptPaths).toEqual({
+      "./a.sh": { origin: "unstated", path: "a.sh" },
+      "$DIR/b.sh": { origin: "scriptDirectory", path: "b.sh" },
+    });
+  });
+
+  it("unions mentionedTypeNames, each name once and sorted (bd d9z2r.2)", () => {
+    const base = baseExtraction({ mentionedTypeNames: ["Flow", "Sink"] });
+    const merged = mergeExtraction(base, { mentionedTypeNames: ["Entry", "Flow"] });
+    expect(merged.mentionedTypeNames).toEqual(["Entry", "Flow", "Sink"]);
+  });
+
+  it("keeps the first packageDeclaration: a file has one package clause (bd d9z2r.2)", () => {
+    const declared = { packageName: "lib", names: [{ name: "Repo" }] };
+    const base = baseExtraction({ packageDeclaration: declared });
+    expect(mergeExtraction(base, { packageDeclaration: { packageName: "x", names: [] } }).packageDeclaration).toBe(
+      declared,
+    );
+    expect(mergeExtraction(baseExtraction({}), { packageDeclaration: declared }).packageDeclaration).toBe(declared);
   });
 
   it("concatenates rustUseImports base-first, source order kept (bd s3i8m letCall S4a)", () => {

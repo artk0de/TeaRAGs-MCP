@@ -220,8 +220,14 @@ describe("Java walker — type declaration facts leave the rest of the extractio
   ].join("\n");
 
   it("keeps chunks, calls, imports and facets byte-identical", () => {
-    const { typeDeclarations, ...rest } = extract(src, "src/Service.java");
+    const { typeDeclarations, packageDeclaration, ...rest } = extract(src, "src/Service.java");
 
+    expect(packageDeclaration).toEqual({
+      packageName: "com.acme",
+      names: [{ name: "Service" }],
+      memberNames: ["LIMIT", "NAME", "helper", "repo", "run", "send"],
+      typeShapes: [{ name: "Service", supertypeNames: ["Base", "Runnable"], nestedTypeNames: ["Port"] }],
+    });
     expect(typeDeclarations).toEqual([
       { typeId: "Service", symbolKind: "class", line: 5, reopens: false, conforms: ["Base", "Runnable"] },
       { typeId: "Service.LIMIT", symbolKind: "constant", line: 6, reopens: false },
