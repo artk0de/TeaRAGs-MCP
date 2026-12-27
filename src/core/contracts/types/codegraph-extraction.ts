@@ -519,8 +519,29 @@ export interface FileExtraction {
    * because the walker cannot always tell. Plain array for NDJSON-spill
    * round-trip. Undefined when the file uses none, and for languages whose
    * walkers do not collect it.
+   *
+   * Java and Kotlin import a package's names into the file, so there is no
+   * qualifier to write (bd tea-rags-mcp-d9z2r.2): `Name` is a name used bare,
+   * `.name` one read off a receiver, which only an extension answers. Collected
+   * when the file has a wildcard import, without the names the file itself
+   * declares or imports one by one.
    */
   packageQualifiedNames?: readonly string[];
+  /**
+   * The simple names of the types a Kotlin file mentions or declares, those it
+   * imports included (bd tea-rags-mcp-d9z2r.2): an extension brought by a
+   * wildcard counts only when its receiver type is among them. Collected beside
+   * `packageQualifiedNames`.
+   */
+  mentionedTypeNames?: readonly string[];
+  /**
+   * The package the file declares and what it declares at package level (bd
+   * tea-rags-mcp-d9z2r.2) - Java and Kotlin, where a statement imports a
+   * declaration by package and name and the directory need not mirror either.
+   * Read run-global as `CallContext.packageDeclarationsByFile`. Undefined for
+   * other languages, and when a syntax error hides the `package` clause.
+   */
+  packageDeclaration?: PackageDeclarationFact;
   /**
    * The readable path of each Bash `source` / `.` statement, keyed by its
    * import's `importText` (bd tea-rags-mcp-d9z2r.3). A statement whose path the
@@ -529,6 +550,40 @@ export interface FileExtraction {
    * every other language.
    */
   sourcedScriptPaths?: Record<string, SourcedScriptPath>;
+}
+
+/** One package-level declaration of a file ({@link PackageDeclarationFact}). */
+export interface PackageLevelName {
+  readonly name: string;
+  /**
+   * Absent = a type. `callable` is a function or a property, `extension` one with
+   * a receiver, `alias` a type alias; Java can name none of these three.
+   */
+  readonly kind?: "callable" | "extension" | "alias";
+  /** An extension's receiver type by simple name; absent when it is a type parameter or a function type. */
+  readonly receiverType?: string;
+  /** A Java type without `public`: its own package sees it, an import does not. */
+  readonly hidden?: true;
+}
+
+/** What a file adds to its package - `FileExtraction.packageDeclaration`. */
+export interface PackageDeclarationFact {
+  /** Empty for the default package, a file without a `package` clause. */
+  readonly packageName: string;
+  readonly names: readonly PackageLevelName[];
+  /** Methods, fields and properties of the file's types: inside a type they win over an imported name. */
+  readonly memberNames?: readonly string[];
+  /** The file's types that name a supertype or nest a type, nested and anonymous ones included. */
+  readonly typeShapes?: readonly PackageTypeShape[];
+  /** The grammar left a part of the file unread, so `names` may miss a declaration. */
+  readonly incomplete?: true;
+}
+
+/** What a type hands down: its supertypes and nested types by simple name; `name` is empty for an anonymous one. */
+export interface PackageTypeShape {
+  readonly name: string;
+  readonly supertypeNames: readonly string[];
+  readonly nestedTypeNames: readonly string[];
 }
 
 /**

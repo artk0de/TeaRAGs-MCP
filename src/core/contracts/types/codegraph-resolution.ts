@@ -19,6 +19,7 @@ import type {
   FileExtraction,
   ImportRef,
   ModuleReexport,
+  PackageDeclarationFact,
   RubyExtendedHookMixin,
   RustMacroUseCrate,
   TypeDeclarationFact,
@@ -486,6 +487,12 @@ export interface CallContext {
    * file's imports (S4b). Absent ⇒ such a type declines, as before.
    */
   rustUseImportsByFile?: Readonly<Record<string, readonly string[]>>;
+  /**
+   * `FileExtraction.packageDeclaration` collected RUN-GLOBAL, keyed by relPath
+   * (bd tea-rags-mcp-d9z2r.2). Read to find the files an import names by package
+   * and name. Absent, or without the target file: only the directory answers.
+   */
+  packageDeclarationsByFile?: Readonly<Record<string, PackageDeclarationFact>>;
   /**
    * Optional per-class Rails association map (`className → accessor →
    * modelType`) propagated from `FileExtraction.associationTypes`. The walker

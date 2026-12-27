@@ -87,7 +87,7 @@ import {
   collectIdentifierFinderVocabulary,
   type IdentifierFinderVocabulary,
 } from "./identifier-rows.js";
-import { languagesSharingFamilyWith } from "./language-family-record.js";
+import { languagesReadWith } from "./language-family-record.js";
 import { SymbolNodeFlushQueue } from "./node-flush.js";
 import { CODEGRAPH_SYMBOLS_CHUNK_SIGNALS, CODEGRAPH_SYMBOLS_FILE_SIGNALS } from "./payload-signals.js";
 import { CodegraphPhaseTimings } from "./phase-timings.js";
@@ -478,7 +478,7 @@ export class CodegraphEnrichmentProvider implements EnrichmentProvider {
    * Same store resolution as every other call (`getStore`).
    *
    * A restricted run reads its languages' FAMILIES — a TypeScript run still
-   * needs the JavaScript slices — and nothing else, so neither this thread nor
+   * needs the JavaScript slices, a Kotlin run the Java ones — and nothing else, so neither this thread nor
    * the worker clone parses a foreign language's rows. An unrestricted run
    * (`runLanguages` empty) cannot know what it walked until the worker's
    * barrier, which keeps only its own families of these rows.
@@ -490,7 +490,7 @@ export class CodegraphEnrichmentProvider implements EnrichmentProvider {
     const scope: Pass1AggregateReadScope =
       runLanguages.length === 0
         ? { kind: "allLanguages" }
-        : { kind: "languages", languages: languagesSharingFamilyWith(runLanguages) };
+        : { kind: "languages", languages: languagesReadWith(runLanguages) };
     return (await this.getStore(physicalCollectionName)).graphDb.listPass1Aggregates(scope);
   }
 

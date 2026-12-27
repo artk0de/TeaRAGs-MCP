@@ -39,7 +39,7 @@ import {
   type SymbolResolutionTarget,
 } from "../../../../contracts/types/codegraph.js";
 import type { SymbolResolutionStrategy } from "../../../../contracts/types/language.js";
-import { resolveImportFileEdges, resolveViaChain } from "../../kernel/index.js";
+import { JvmImportFileEdgeResolver, resolveViaChain } from "../../kernel/index.js";
 import { JavaImportFileMapper } from "./java-import-file-mapper.js";
 import { javaDeclaredReceiverType } from "./java-receiver-type-ports.js";
 import { lookupJavaSymbols, lookupJavaSymbolsByShortName } from "./java-symbol-lookup.js";
@@ -61,6 +61,10 @@ export class JavaCallResolver implements CallResolver {
   readonly language = "java";
   /** The ONE import → file answer the call chain and the file graph share. */
   private readonly importFileMapper = new JavaImportFileMapper();
+  private readonly importFileEdges = new JvmImportFileEdgeResolver({
+    mapper: this.importFileMapper,
+    importsCallables: false,
+  });
   private readonly strategies: SymbolResolutionStrategy[];
 
   constructor(mode: AmbiguousResolveMode = DEFAULT_AMBIGUOUS_RESOLVE_MODE) {
@@ -84,9 +88,11 @@ export class JavaCallResolver implements CallResolver {
    * The runner's default synthesised `{ receiver: Bar, member: Bar }` call
    * answered through `importReceiver`, whose file-only fallback named the
    * synthesised path — a file no Maven-layout project and no JDK import has.
+   * Wildcards and annotation types come from the declared packages (bd
+   * tea-rags-mcp-d9z2r.2).
    */
   resolveFileEdges(extraction: FileExtraction, ctx: CallContext): GraphEdges["fileEdges"] {
-    return resolveImportFileEdges(extraction, this.importFileMapper, ctx);
+    return this.importFileEdges.resolveFileEdges(extraction, ctx);
   }
 
   /**

@@ -83,31 +83,39 @@
   that could answer give no edge. It reads a bare head as a child module only
   where the file declares it with `mod` (bd tea-rags-mcp-d9z2r.1). `mod a;`
   gives no edge: the crate root would depend on every module and close a cycle
-  with each one that uses it. Python's `resolveFileEdges` delegates there, so
-  its file graph no longer comes from pushing a synthesised call through the
-  resolver chain — a change to call precedence cannot silently rewrite the file
-  graph any more. Every Python consumer that asks "which file is this import"
-  goes through the resolver's ONE `PythonImportFileMapper`: `importedName`,
-  `resolveTypeFile` (and the cone locator through it), the external vocabulary.
-  The mapper answers from the `hasFile` / `hasFilesUnder` members of
-  `GlobalSymbolTable`, never from disk, and a PEP 420 namespace package answers
-  `unknown` because a directory is not a legal file-edge target. `unknown` is
-  NOT `external`: a consumer keeps its pre-seam fallback there, which is why the
-  vocabulary still runs its own directory probe for namespace packages.
-  JavaScript's `resolveFileEdges` delegates there too, through
-  `JavascriptImportFileMapper` (the same `hasFile` membership), so a JS file
-  edge lands only on a file the index holds; its call path still reads the
-  unverified head, `mapJavascriptImportToFile`. A specifier that is not relative
-  goes to `JavascriptConfiguredImportResolver`: jsconfig aliases, package.json
-  `#imports`, then workspace packages (`EcmascriptPackageMap`, kept in `shared/`
-  so TypeScript can adopt it). It reads configuration through the injected
-  `ManifestFilesReader` and moves the file graph only; the call path and table
-  dispatch keep the relative-only mapping and skip re-exports (bd
-  tea-rags-mcp-js2s9). Java's `JavaImportFileMapper` finds the file whose path
-  ENDS in the synthesised `com/foo/Bar.java` (a source root prefixes it), and
-  its `external` verdict makes `importReceiver` DROP — the synthesised path used
-  to be the edge target, naming no file in a Maven layout or for any JDK import
-  (bd tea-rags-mcp-vfmfg). TypeScript keeps `ts-path-mapper` for now (it probes
+  with each one that uses it. A JVM import names a package and a declaration,
+  and the directory may spell neither: `kernel/jvm-import-file-edges.ts` asks
+  the files whose `package` clause and package-level names answer
+  (`CallContext.packageDeclarationsByFile`, bd tea-rags-mcp-d9z2r.2), adds the
+  mapper's file unless it declares another package, and only then chooses the
+  source root. A file the grammar could not parse in full is marked `incomplete`
+  and answers for the type it is named after. A context without that map, as the
+  one `review_changes` builds, sees the path answers alone. Python's
+  `resolveFileEdges` delegates there, so its file graph no longer comes from
+  pushing a synthesised call through the resolver chain — a change to call
+  precedence cannot silently rewrite the file graph any more. Every Python
+  consumer that asks "which file is this import" goes through the resolver's ONE
+  `PythonImportFileMapper`: `importedName`, `resolveTypeFile` (and the cone
+  locator through it), the external vocabulary. The mapper answers from the
+  `hasFile` / `hasFilesUnder` members of `GlobalSymbolTable`, never from disk,
+  and a PEP 420 namespace package answers `unknown` because a directory is not a
+  legal file-edge target. `unknown` is NOT `external`: a consumer keeps its
+  pre-seam fallback there, which is why the vocabulary still runs its own
+  directory probe for namespace packages. JavaScript's `resolveFileEdges`
+  delegates there too, through `JavascriptImportFileMapper` (the same `hasFile`
+  membership), so a JS file edge lands only on a file the index holds; its call
+  path still reads the unverified head, `mapJavascriptImportToFile`. A specifier
+  that is not relative goes to `JavascriptConfiguredImportResolver`: jsconfig
+  aliases, package.json `#imports`, then workspace packages
+  (`EcmascriptPackageMap`, kept in `shared/` so TypeScript can adopt it). It
+  reads configuration through the injected `ManifestFilesReader` and moves the
+  file graph only; the call path and table dispatch keep the relative-only
+  mapping and skip re-exports (bd tea-rags-mcp-js2s9). Java's
+  `JavaImportFileMapper` finds the file whose path ENDS in the synthesised
+  `com/foo/Bar.java` (a source root prefixes it), and its `external` verdict
+  makes `importReceiver` DROP — the synthesised path used to be the edge target,
+  naming no file in a Maven layout or for any JDK import (bd
+  tea-rags-mcp-vfmfg). TypeScript keeps `ts-path-mapper` for now (it probes
   disk); migrating it is a follow-up. There an ASSET import — an existing
   as-written file no source candidate named (a CSS module, an image, JSON) —
   maps to `null`: no file edge, and a call on its binding is external. The

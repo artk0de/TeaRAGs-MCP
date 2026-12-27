@@ -47,6 +47,21 @@ export function languagesSharingFamilyWith(languages: Iterable<string>): string[
   return [...members];
 }
 
+/** Java and Kotlin compile to one classpath: an import of either names a declaration of the other. */
+const JVM_LANGUAGES: readonly string[] = ["java", "kotlin"];
+
+/**
+ * The languages whose persisted pass-1 slices a run over `languages` reads:
+ * their families, and for a JVM language both (bd tea-rags-mcp-d9z2r.2). Wider
+ * than {@link languagesSharingFamilyWith}, because the two JVM languages keep
+ * their class names in partitions of their own and still share packages.
+ */
+export function languagesReadWith(languages: Iterable<string>): string[] {
+  const read = new Set(languagesSharingFamilyWith(languages));
+  if (JVM_LANGUAGES.some((language) => read.has(language))) for (const language of JVM_LANGUAGES) read.add(language);
+  return [...read];
+}
+
 /**
  * One class-name record per language family.
  *

@@ -7,6 +7,8 @@
  *      fills; package-private stays unrecorded.
  *   2. identifier declarations (bd tea-rags-mcp-4p3sb.6) — params, locals and
  *      fields with their syntactic type, for the naming lexicon.
+ *   3. package names (bd tea-rags-mcp-d9z2r.2) - the declared package with its
+ *      types, and the names a package wildcard may have brought in.
  *
  * A new Java extraction facet is added HERE, one `ExtractionFacetPass` at a time,
  * rather than by growing the monolith. What a pass can and cannot express —
@@ -18,10 +20,12 @@
 import { createIdentifierDeclarationFacetPass, type ExtractionFacetPass } from "../../kernel/index.js";
 import { javaDeclaredVisibilityFacetPass } from "./passes/declared-visibility.js";
 import { JAVA_IDENTIFIER_DECLARATION_SYNTAX } from "./passes/identifier-declarations.js";
+import { javaPackageNamesFacetPass } from "./passes/package-names.js";
 import { javaTypeAbstractnessFacetPass } from "./passes/type-abstractness.js";
 
 export const JAVA_EXTRACTION_PASSES: readonly ExtractionFacetPass[] = [
   javaDeclaredVisibilityFacetPass,
   javaTypeAbstractnessFacetPass,
   createIdentifierDeclarationFacetPass(JAVA_IDENTIFIER_DECLARATION_SYNTAX),
+  javaPackageNamesFacetPass,
 ];

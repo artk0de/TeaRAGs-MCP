@@ -83,6 +83,7 @@ const EXPECTED_POLICY = {
   unresolvedMixinClasses: "hydrate",
   rustMacroUseCratesByFile: "hydrate",
   rustUseImportsByFile: "hydrate",
+  packageDeclarationsByFile: "hydrate",
   paramTypes: "batchOnly",
   derivedClassFieldTypes: "batchOnly",
   derivedClassFieldUnionTypes: "batchOnly",
@@ -142,6 +143,8 @@ const PERSISTED_KEY_ORDER = [
   "attributeCastReturnTypes",
   // Ruby relation single-record reader chains, typed at the read (m99j1.2.4).
   "relationReaderChains",
+  // Appended LAST (bd tea-rags-mcp-d9z2r.2): only Java and Kotlin files carry it.
+  "packageDeclaration",
 ];
 
 const RELPATH = "app/models/account.rb";
@@ -180,6 +183,7 @@ function everyChannelExtraction(): FileExtraction {
     unresolvedMixinClasses: ["Billing::Account"],
     rustMacroUseCrates: [{ crateName: "tikv_util", line: 2 }],
     rustUseImports: ["use std::fmt;"],
+    packageDeclaration: { packageName: "lib", names: [{ name: "Repo" }] },
     // Batch-only facts: present on the extraction, absent from the slice.
     ivarTypes: { Account: { "@firm": "Firm" } },
     callbackParams: { "Account#each": [0] },
