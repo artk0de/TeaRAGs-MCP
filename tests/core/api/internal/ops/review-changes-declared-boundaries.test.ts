@@ -9,12 +9,14 @@ import { dirname, join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { DEV_ONLY_PACKAGE } from "../../../__helpers__/dev-only-chain-fixture.js";
 import { readBoundaryPolicy } from "../../../../../src/bootstrap/boundary-policy-lookup.js";
 import {
   ReviewChangesOps,
   type ReviewChangesOpsDeps,
 } from "../../../../../src/core/api/internal/ops/review-changes-ops.js";
 import type { BoundaryPolicy, BoundaryPolicyRead } from "../../../../../src/core/contracts/types/boundary-policy.js";
+import type { FileDependencyEdge } from "../../../../../src/core/contracts/types/codegraph.js";
 import type {
   DiffDetectorFinding,
   DiffDetectorStatus,
@@ -57,6 +59,12 @@ interface ArchitectureAnswer {
   change: { introducedCount: number; persisting: unknown[] };
 }
 
+interface ReviewerOptions {
+  withChild?: boolean;
+  withoutGraph?: string;
+  indexedEdges?: FileDependencyEdge[];
+}
+
 describe("ReviewChangesOps — declared boundaries", () => {
   let repo: string;
 
@@ -83,7 +91,7 @@ describe("ReviewChangesOps — declared boundaries", () => {
     rmSync(repo, { recursive: true, force: true });
   });
 
-  function reviewer(deps: Partial<ReviewChangesOpsDeps>, options: { withChild?: boolean; withoutGraph?: string } = {}) {
+  function reviewer(deps: Partial<ReviewChangesOpsDeps>, options: ReviewerOptions = {}) {
     const parent = { collectionName: "code_main", path: repo, name: "proj" } as CollectionEntry;
     const child = { ...parent, collectionName: "code_kid", name: null, parent: "code_main", childName: "kid" };
     const entries = options.withChild ? [parent, child as unknown as CollectionEntry] : [parent];
@@ -94,7 +102,7 @@ describe("ReviewChangesOps — declared boundaries", () => {
       readTypeNameRows: async () => [],
       readFileDependencyGraph: async () => ({
         files: Object.keys(BASE).map((relPath) => ({ relPath, language: "typescript", symbolCount: 1 })),
-        edges: [],
+        edges: options.indexedEdges ?? [],
       }),
     };
     return new ReviewChangesOps({
@@ -119,7 +127,7 @@ describe("ReviewChangesOps — declared boundaries", () => {
     });
   }
 
-  async function review(deps: Partial<ReviewChangesOpsDeps>, options?: { withChild?: boolean; withoutGraph?: string }) {
+  async function review(deps: Partial<ReviewChangesOpsDeps>, options?: ReviewerOptions) {
     const result = await reviewer(deps, options).reviewChanges({
       project: "proj",
       path: repo,
@@ -168,6 +176,55 @@ describe("ReviewChangesOps — declared boundaries", () => {
       "src/domain/order.ts -> src/ui/button.ts",
       "src/ui/page.ts -> src/domain/total.ts",
     ]);
+  });
+
+  it("does not list an indexed breach of a layer file inferred as test support when its base text cannot be read", async () => {
+    const UNREADABLE = "unreadable-at-base";
+    const breach = 'import { total } from "../domain/total.js";\n';
+    write("src/domain/order.ts", BASE["src/domain/order.ts"]);
+    write("src/domain/total.ts", BASE["src/domain/total.ts"]);
+    write("src/ui/page.ts", `${breach}// ${UNREADABLE}\nexport const page = total;\n`);
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qam", "breach"], {
+      cwd: repo,
+    });
+    write("src/ui/page.ts", `${breach}export const page = total + 1;\n`);
+    let threw = false;
+
+    const { findings } = await review(
+      {
+        readBoundaryPolicy: declared,
+        readIndexedFileImports: async () =>
+          new Map([
+            ["tests/page.test.ts", { isTest: true, specifiers: ["../src/ui/page.js", DEV_ONLY_PACKAGE] }],
+            ["src/ui/page.ts", { isTest: false, specifiers: [DEV_ONLY_PACKAGE] }],
+          ]),
+        readDeclaredTestDependencies: () => ({ developmentOnly: [DEV_ONLY_PACKAGE], runtime: [] }),
+        reviewEdgeExtraction: {
+          languageFactory,
+          composer: new DefaultSymbolIdComposer(),
+          collectSymbols: (...args) => {
+            if (args[0].rootNode.text.includes(UNREADABLE)) {
+              threw = true;
+              throw new Error("base text cannot be read");
+            }
+            return collectSymbols(...args);
+          },
+        },
+      },
+      {
+        indexedEdges: [
+          {
+            sourceRelPath: "src/ui/page.ts",
+            targetRelPath: "src/domain/total.ts",
+            callWeight: 1,
+            importText: "../domain/total.js",
+          },
+        ],
+      },
+    );
+
+    expect(threw).toBe(true);
+    expect(findings).toEqual([]);
   });
 
   it("answers byte for byte as before when nothing is declared", async () => {
