@@ -40,6 +40,9 @@ const OWN_PROCESS_NODE_TYPES: ReadonlySet<string> = new Set([
 /** The parts of an `if` or `case` of which one runs. */
 const BRANCH_NODE_TYPES: ReadonlySet<string> = new Set(["case_item", "elif_clause", "else_clause"]);
 
+/** Commands that leave the directory in a way this pass does not follow: a relative path after one names no file. */
+const UNFOLLOWED_DIRECTORY_CHANGE = /^(?:(?:builtin|command)\s+(?:cd|pushd|popd)|pushd|popd)(?:\s|$)/;
+
 /** Follows one script and records the path of each statement it meets. */
 class BashScriptRun {
   readonly sourcedScriptPaths = createIdentifierRecord<SourcedScriptPath>();
@@ -92,6 +95,10 @@ class BashScriptRun {
     const name = command.childForFieldName("name")?.text ?? "";
     if (name === "cd") {
       this.workingDirectory = directoryEntered(command, this.variables.directoryAt);
+      return;
+    }
+    if (UNFOLLOWED_DIRECTORY_CHANGE.test(command.text)) {
+      this.workingDirectory = { kind: "ruledOut" };
       return;
     }
     const called = this.functionsByName.get(name);

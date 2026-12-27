@@ -464,6 +464,9 @@ describe("Bash source file edges", () => {
       ["the home directory", "cd\nsource lib/log.sh\n"],
       ["the directory before", 'cd "$(dirname "$0")"\ncd -\nsource lib/log.sh\n'],
       ["another directory on the same line", "cd /opt/tool && . lib/log.sh\n"],
+      ["pushd", "pushd /opt/tool >/dev/null\nsource lib/log.sh\n"],
+      ["builtin cd", "builtin cd /opt/tool\nsource lib/log.sh\n"],
+      ["command cd", "command cd /opt/tool || exit\nsource lib/log.sh\n"],
       ["another directory in the same subshell", "(cd /opt/tool; . lib/log.sh)\n"],
       [
         "another directory, left after the function ran",
