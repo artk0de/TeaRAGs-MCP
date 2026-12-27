@@ -78,8 +78,6 @@ const COLLECTIONS_EXAMPLE = [
   '#       - "**/CLAUDE.md"',
   "#     exclude:",
   '#       - "node_modules/**"',
-  "#     env:",
-  '#       CODEGRAPH_ENABLED: "false"',
   "",
 ].join("\n");
 

@@ -183,6 +183,7 @@ export function resolveResidualTarget(
   const declaration = projectConfig.readCollections().collections.find((d) => d.name === child.childName);
   const { overlay } = resolveChildCollectionEnv({
     child,
+    ...(declaration ? { collectionType: declaration.type } : {}),
     declarationEnv: declaration?.env ?? {},
     parentProjectConfig: projectConfig.readEnv(),
     parentStamp: parent,

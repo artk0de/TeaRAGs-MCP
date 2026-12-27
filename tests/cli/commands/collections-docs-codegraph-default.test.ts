@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -6,16 +6,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { runCollectionsAdd, runCollectionsSuggest } from "../../../src/cli/commands/collections.js";
 import { ProjectConfigDir } from "../../../src/core/adapters/filesystem/project-config-dir.js";
-import { withCollectionEnvDefaults } from "../../../src/core/api/internal/ops/collection-suggest-ops.js";
 import { CollectionRegistry } from "../../../src/core/domains/maintenance/registry/collection-registry.js";
 
 /**
- * A docs collection has no call graph to build (bd tea-rags-mcp-bp46g.11):
- * `collections add --type docs` and the docs / agent-docs proposals of
- * `collections suggest` declare `CODEGRAPH_ENABLED: "false"` unless the user
- * passes `--env CODEGRAPH_ENABLED=...` themselves.
+ * `collections add` writes the env the user passed and nothing else, and the
+ * add command `collections suggest` prints carries no `--env` (bd
+ * tea-rags-mcp-in1yu.6): the defaults of a docs collection are resolved when it
+ * is indexed (child-collection-env-recipes-codegraph.test.ts).
  */
-describe("docs collections default CODEGRAPH_ENABLED=false (bp46g.11)", () => {
+describe("a docs collection is declared without default env (in1yu.6)", () => {
   let dataDir: string;
   let repo: string;
   let stdout: string[];
@@ -61,7 +60,7 @@ describe("docs collections default CODEGRAPH_ENABLED=false (bp46g.11)", () => {
     return new ProjectConfigDir(repo).readCollections().collections.find((d) => d.name === name)?.env;
   }
 
-  it("add --type docs declares CODEGRAPH_ENABLED=false next to the user's env", () => {
+  it("add --type docs writes the user's env alone", () => {
     runCollectionsAdd({
       project: "proj",
       name: "docs",
@@ -71,10 +70,10 @@ describe("docs collections default CODEGRAPH_ENABLED=false (bp46g.11)", () => {
       env: ["EMBEDDING_MODEL=bge"],
     });
 
-    expect(declaredEnv("docs")).toEqual({ EMBEDDING_MODEL: "bge", CODEGRAPH_ENABLED: "false" });
+    expect(declaredEnv("docs")).toEqual({ EMBEDDING_MODEL: "bge" });
   });
 
-  it("an explicit --env CODEGRAPH_ENABLED wins", () => {
+  it("an explicit --env CODEGRAPH_ENABLED is written", () => {
     runCollectionsAdd({
       project: "proj",
       name: "docs",
@@ -87,13 +86,19 @@ describe("docs collections default CODEGRAPH_ENABLED=false (bp46g.11)", () => {
     expect(declaredEnv("docs")).toEqual({ CODEGRAPH_ENABLED: "true" });
   });
 
-  it("a non-docs collection gets no codegraph default", () => {
+  it("without --env the declaration has no env key", () => {
+    runCollectionsAdd({ project: "proj", name: "docs", type: "docs", description: "d", include: ["docs/**"] });
+
+    expect(readFileSync(join(repo, ".tea-rags", "collections.yml"), "utf8")).not.toContain("env");
+  });
+
+  it("a non-docs collection gets no env either", () => {
     runCollectionsAdd({ project: "proj", name: "specs", type: "tests", description: "t", include: ["spec/**"] });
 
     expect(declaredEnv("specs")).toEqual({});
   });
 
-  it("suggest's add command for a docs proposal carries the default", async () => {
+  it("suggest's add command for a docs proposal carries no --env", async () => {
     mkdirSync(join(repo, "docs"));
     const files: string[] = [];
     for (let i = 0; i < 12; i += 1) {
@@ -109,12 +114,6 @@ describe("docs collections default CODEGRAPH_ENABLED=false (bp46g.11)", () => {
       .split("\n")
       .find((line) => line.includes("tea-rags collections add"));
     expect(addLine).toContain("--type docs");
-    expect(addLine).toContain("--env CODEGRAPH_ENABLED=false");
-  });
-
-  it("the rule: docs → default added, user value kept, other types untouched", () => {
-    expect(withCollectionEnvDefaults("docs", {})).toEqual({ CODEGRAPH_ENABLED: "false" });
-    expect(withCollectionEnvDefaults("docs", { CODEGRAPH_ENABLED: "true" })).toEqual({ CODEGRAPH_ENABLED: "true" });
-    expect(withCollectionEnvDefaults("code", {})).toEqual({});
+    expect(addLine).not.toContain("--env");
   });
 });

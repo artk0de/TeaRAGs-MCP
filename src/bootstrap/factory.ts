@@ -96,6 +96,7 @@ import {
   pipelineLog,
   ProjectCollectionsIndexOps,
   ProjectCollectionsStatusOps,
+  projectConfigForEntry,
   ProjectRegistryOps,
   QuarantineStore,
   readPayloadFileCommitCounts,
@@ -2289,8 +2290,8 @@ function createIndexDriftReporter(deps: {
     // one env-axis claim a process env can never make.
     (stored, collectionName) =>
       buildEffectiveIndexEnvSnapshot(stored, collectionName, process.env, () => {
-        const root = collectionRegistry.get(collectionName)?.path;
-        return root === undefined ? undefined : new ProjectConfigDir(root).readEnv();
+        const entry = collectionRegistry.get(collectionName);
+        return entry ? projectConfigForEntry(entry, new ProjectConfigDir(entry.path).readEnv()) : undefined;
       }),
     buildRunningIndexEnvSnapshot(zodConfig, resolveDomainEnvCodeDefaults()),
   );

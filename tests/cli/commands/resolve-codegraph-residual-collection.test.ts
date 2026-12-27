@@ -97,6 +97,21 @@ describe("resolve-codegraph-residual --collection (bp46g.10)", () => {
     expect(target.overlay.CODEGRAPH_ENABLED).toBe("false");
   });
 
+  it("applies the child's type defaults, like its index run", () => {
+    const undeclared = () => ({
+      readEnv: () => ({ env: {}, sourceOf: {} }) as never,
+      readCollections: () =>
+        ({
+          main: {},
+          collections: [{ name: "docs", type: "docs", include: ["docs/**"], exclude: [], env: {} }],
+        }) as never,
+    });
+
+    const { overlay } = resolveResidualTarget(registry, { path: ROOT, collection: "docs" }, {}, undeclared);
+
+    expect(overlay.CODEGRAPH_ENABLED).toBe("false");
+  });
+
   it("resolves the child next to a project alias", () => {
     const target = resolveResidualTarget(
       registry,

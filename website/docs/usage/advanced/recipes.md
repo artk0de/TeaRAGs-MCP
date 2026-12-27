@@ -674,22 +674,22 @@ The default model is English-only. Write recipes in English, or override the
 model for the collection.
 :::
 
-`tea-rags collections add`, and the command `collections suggest` prints, choose
-the runtime once, when the collection is declared, and write it into the
-declaration's `env`:
+The collection needs no `env` for this. When it is first indexed, and on every
+`--force`, TeaRAGs picks the runtime from the provider the project uses:
 
-| Project provider                        | Written to `env`          | Served by                            |
-| --------------------------------------- | ------------------------- | ------------------------------------ |
-| `llama-server`                          | `EMBEDDING_MODEL`         | the managed llama-server pool        |
-| Any other (Ollama, OpenAI, Voyage, Cohere) | `EMBEDDING_PROVIDER=onnx` and `EMBEDDING_MODEL` | the ONNX build of the same model     |
+| Project provider                           | Model setting                                   | Served by                        |
+| ------------------------------------------ | ----------------------------------------------- | -------------------------------- |
+| `llama-server`                             | `EMBEDDING_MODEL`                               | the managed llama-server pool    |
+| Any other (Ollama, OpenAI, Voyage, Cohere) | `EMBEDDING_PROVIDER=onnx` and `EMBEDDING_MODEL` | the ONNX build of the same model |
 
 The fallback to ONNX means a recipes collection does not depend on which models
-your project's provider hosts. Values you wrote by hand are never overwritten.
+your project's provider hosts. An indexed collection keeps the runtime it was
+built with until you rebuild it with `--force`, also when the project changes its
+provider.
 
-A declaration you write into `collections.yml` by hand gets nothing written. It
-takes the default model only when the project runs the managed llama-server.
-With any other provider it keeps the project's model, so declare the collection
-with `collections add` or set the two keys yourself.
+Values in the collection's `env` win. A declared `EMBEDDING_PROVIDER` decides the
+runtime instead of the project's. With a declared `EMBEDDING_MODEL` or
+`EMBEDDING_BASE_URL` no default model is added.
 
 ### Overriding the model
 

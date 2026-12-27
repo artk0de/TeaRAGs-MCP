@@ -21,7 +21,7 @@ export const EMBEDDING_ENDPOINT_SPELLINGS: readonly string[] = [
   "OLLAMA_FALLBACK_URL",
 ];
 
-type EnvLayer = Readonly<Record<string, string | undefined>>;
+export type EnvLayer = Readonly<Record<string, string | undefined>>;
 
 const isSet = (value: string | undefined): value is string => value !== undefined && value !== "";
 
