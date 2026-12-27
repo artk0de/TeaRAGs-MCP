@@ -624,6 +624,66 @@ hnoted cursor 'find_symbol(symbols:["Svc#beta"])'; note $? "cursor: shell range 
 hrun cursor "$(shell_ev cursor post o8 "grep -n svc_line_15 svc.rb" "$(shell_out '15:svc_line_15 = 15')")"
 [ "$CODE" = 0 ] && hcontext cursor | grep -qF 'find_symbol(symbols:["Svc#alpha"])' && [ -z "$(printf '%s' "$OUT" | jq -r '.permission // empty')" ]
 note $? "cursor: postToolUse grep hits → the enclosing ids as additional_context"
+# Qwen Code 0.30.0, PostToolUse as captured from a live process (bd tea-rags-mcp-34g46): tool_response is
+# {llmContent, returnDisplay}, never {output}. An autonomous task is ONE turn there, so read steering cannot
+# rest on "once per turn": every raw slice names its ids, the first one adds the file's other ids.
+qwen_ev() { # <Pre|Post>ToolUse <sid> <tool> <tool_input json> [llmContent json] [returnDisplay]
+  jq -cn --arg e "$1" --arg s "$2" --arg t "$3" --argjson i "$4" --argjson r "${5:-null}" --arg d "${6:-}" --arg cwd "$REPO" \
+    '{hook_event_name:$e,session_id:$s,cwd:$cwd,tool_name:$t,tool_input:$i} + (if $r == null then {} else {tool_response:{llmContent:$r,returnDisplay:$d}} end)'
+}
+json_text() { jq -cn --arg t "$1" '$t'; }
+SVC="$REPO/svc.rb"
+qwen_read_text() { printf 'Showing lines %s-%s of 200 total lines.\n\n---\n\n%s' "$1" "$2" "$(sed -n "$1,$2p" "$SVC")"; }
+hrun qwen "$(qwen_ev PostToolUse qr1 read_file "$(read_in "$SVC" 9 21)" "$(json_text "$(qwen_read_text 10 30)")" "Read lines 10-30 of 200 from svc.rb")"
+hquiet qwen; note $? "qwen llmContent: a read_file slice records silently"
+hrun qwen "$(qwen_ev PreToolUse qr1 run_shell_command "$(bash_in "sed -n 12,28p svc.rb")")"
+hnoted qwen "lines 12–28 of svc.rb already returned"; note $? "qwen llmContent: the read_file header's range is recorded → a re-read is noted"
+hrun qwen "$(qwen_ev PreToolUse qr1 run_shell_command "$(bash_in "sed -n 62,90p svc.rb")")"
+! hcontext qwen | grep -qF "already returned"; note $? "qwen llmContent: … and only that range"
+hrun qwen "$(qwen_ev PostToolUse qr2 read_file "$(read_in "$A")" "$(json_text "$(cat "$A")")" "")"
+hrun qwen "$(qwen_ev PreToolUse qr2 run_shell_command "$(bash_in "cat a.ts")")"
+hnoted qwen "lines 1–30 of a.ts already returned"; note $? "qwen llmContent: a whole read_file (no header) records the whole file"
+QSH=$(printf 'Directory: (root)\nOutput (stdout and stderr combined): %s\nExecution Error: (none)\nExit Code: 0\nSignal: (none)\nProcess Group PGID: (none)' "$(sed -n 1,30p "$A")")
+hrun qwen "$(qwen_ev PostToolUse qr3 run_shell_command "$(bash_in "cat a.ts")" "$(json_text "$QSH")" "")"
+hrun qwen "$(qwen_ev PreToolUse qr3 run_shell_command "$(bash_in "cat a.ts")")"
+hnoted qwen "lines 1–30 of a.ts already returned"; note $? "qwen llmContent: shell stdout is cut out of the wrapper and recorded, its first line included"
+hrun qwen "$(qwen_ev PostToolUse qr4 run_shell_command "$(bash_in "cat a.ts")" "$(json_text "${QSH/Exit Code: 0/Exit Code: 1}")" "")"
+hrun qwen "$(qwen_ev PreToolUse qr4 run_shell_command "$(bash_in "cat a.ts")")"
+! hcontext qwen | grep -qF "already returned"; note $? "qwen llmContent: a failed shell command records nothing"
+hrun qwen "$(qwen_ev PostToolUse qr5 mcp__tea-rags__find_symbol '{"symbol":"line3"}' "$FS_OBJ" "")"
+hrun qwen "$(qwen_ev PreToolUse qr5 read_file "$(read_in "$A" 3 10)")"
+hnoted qwen "of a.ts already returned" "find_symbol"; note $? "qwen llmContent: a find_symbol body is recorded → a raw read of it is noted"
+
+# Slices: ids in every note, the file's other ids once.
+hrun qwen "$(prompt_ev qwen qs1)"
+hrun qwen "$(qwen_ev PreToolUse qs1 read_file "$(read_in "$SVC" 34 10)")"
+hnoted qwen 'svc.rb lines 34–43 = Svc#beta' 'next code of this file → find_symbol(symbols:[…]) by id, not offset/limit' 'its other ids: Svc, Svc#alpha, Svc#gamma'
+note $? "qwen: the first slice names its ids and the file's other ids for the next call"
+hrun qwen "$(qwen_ev PreToolUse qs1 read_file "$(read_in "$SVC" 64 10)")"
+hnoted qwen 'svc.rb lines 64–73 = Svc#gamma' 'not offset/limit'; note $? "qwen: the second slice of the file in the same turn is steered too"
+! hcontext qwen | grep -qF 'other ids'; note $? "qwen: … without repeating the id list"
+! printf '%s' "$OUT" | grep -qF permissionDecision; note $? "qwen: … and never decided"
+hrun qwen "$(qwen_ev PreToolUse qs1 read_file "$(read_in "$REPO/spec/svc_spec.rb" 5 10)")"
+hquiet qwen; note $? "qwen: a slice of a test file stays silent"
+
+# grep_search has no output_mode: it always prints path:line:text with absolute paths.
+qwen_grep() { printf 'Found %s matches for pattern "p" in path "%s":\n---\n%s' "$1" "$REPO" "$2"; }
+hrun qwen "$(qwen_ev PostToolUse qg1 grep_search '{"pattern":"svc_line_4","path":"'"$REPO"'"}' "$(json_text "$(qwen_grep 2 "$(printf '%s:40:svc_line_40 = 40\n%s:70:svc_line_70 = 70' "$SVC" "$SVC")")")" "Found 2 matches")"
+post_context 'find_symbol(symbols:["Svc#beta","Svc#gamma"])' 'find_symbol(contains:[…])'; note $? "qwen: grep_search hits in one file → the enclosing ids"
+hrun qwen "$(qwen_ev PostToolUse qg1 grep_search '{"pattern":"svc_line_15","path":"'"$REPO"'"}' "$(json_text "$(qwen_grep 1 "$SVC:15:svc_line_15 = 15")")" "Found 1 matches")"
+post_context 'find_symbol(symbols:["Svc#alpha"])'; note $? "qwen: a later grep of the same file is steered again (one turn = the whole session)"
+hrun qwen "$(qwen_ev PostToolUse qg2 grep_search '{"pattern":"_line_12","path":"'"$REPO"'"}' "$(json_text "$(qwen_grep 2 "$(printf '%s:12:svc_line_12 = 12\n%s:12:two_line_12 = 12' "$SVC" "$REPO/two.rb")")")" "Found 2 matches")"
+post_context 'svc.rb, two.rb' 'find_symbol(symbols:["Svc#alpha","Two#run"])'; note $? "qwen: hits in 2–3 source files → their ids in one batch"
+for i in 1 2 3 4; do echo "shared_name = $i" > "$REPO/m$i.rb"; done
+QG4=$(for i in 1 2 3 4; do echo "$REPO/m$i.rb:1:shared_name = $i"; done)
+rm -f "$FAKEBIN/outline.log"
+hrun qwen "$(qwen_ev PostToolUse qg3 grep_search '{"pattern":"shared_name","path":"'"$REPO"'"}' "$(json_text "$(qwen_grep 4 "$QG4")")" "Found 4 matches")"
+post_context '4 source files' 'find_symbol(contains:["shared_name"], metaOnly:true)'; note $? "qwen: an identifier hit in more files → the contains lookup that names the members"
+[ ! -s "$FAKEBIN/outline.log" ]; note $? "qwen: … without an outline call"
+hrun qwen "$(qwen_ev PostToolUse qg3 grep_search '{"pattern":"shared.*[0-9]","path":"'"$REPO"'"}' "$(json_text "$(qwen_grep 4 "$QG4")")" "Found 4 matches")"
+hquiet qwen; note $? "qwen: a regex sweep over many files is grep's own job → silent"
+hrun qwen "$(qwen_ev PostToolUse qg4 grep_search '{"pattern":"spec_line_7"}' "$(json_text "$(qwen_grep 1 "$REPO/spec/svc_spec.rb:7:spec_line_7 = 7")")" "Found 1 matches")"
+hquiet qwen; note $? "qwen: hits in a test file → silent"
 export FAKE_OUT='{"indexed":false}'
 unset FAKE_OUTLINE
 
