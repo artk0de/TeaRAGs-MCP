@@ -26,7 +26,12 @@ import {
   type ReviewEdgeReadContext,
   type ReviewSymbolTableRead,
 } from "./review-edge-overlay.js";
-import { buildBaseSymbolTable, isCodegraphPath, type IndexedSymbolRowsRead } from "./review-symbol-table.js";
+import {
+  buildBaseFileEdgeRunMaps,
+  buildBaseSymbolTable,
+  isCodegraphPath,
+  type IndexedSymbolRowsRead,
+} from "./review-symbol-table.js";
 
 /** What the review already holds of the merge-base when this read is asked for. */
 export interface MergeBaseSources {
@@ -103,7 +108,11 @@ export async function readEdgesAtMergeBase(
               extractions,
             }),
           };
-    return { ...tree.context, symbolTable, projectFileExists };
+    const fileEdgeRunMaps =
+      "unavailable" in indexedSymbols
+        ? undefined
+        : buildBaseFileEdgeRunMaps(indexedSymbols.rows, { changedPaths, extractions });
+    return { ...tree.context, symbolTable, fileEdgeRunMaps, projectFileExists };
   };
   const context = contextOver(fileExistsAtBase, walkedAtBase);
   const sources = [...mergeBaseSources.walkedByBasePath.values()]

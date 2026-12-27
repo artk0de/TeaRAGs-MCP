@@ -29,6 +29,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import type {
+  CodegraphPass1FileAggregates,
   FileExtraction,
   GlobalSymbolTable,
   GraphDbClient,
@@ -36,7 +37,13 @@ import type {
   SymbolDefinition,
 } from "../../../contracts/types/codegraph.js";
 import { CODEGRAPH_LANGUAGE_BY_EXTENSION } from "../../../domains/trajectory/codegraph/index.js";
-import { InMemoryGlobalSymbolTable, symbolDefinitionsOf } from "../../../domains/trajectory/codegraph/symbols/index.js";
+import {
+  buildFileEdgeRunMaps,
+  fileEdgeRowLanguages,
+  InMemoryGlobalSymbolTable,
+  symbolDefinitionsOf,
+  type FileEdgeRunMaps,
+} from "../../../domains/trajectory/codegraph/symbols/index.js";
 
 /** The index's persisted codegraph rows a review's table is hydrated from. */
 export interface IndexedSymbolRows {
@@ -44,6 +51,8 @@ export interface IndexedSymbolRows {
   readonly definitions: readonly SymbolDefinition[];
   /** Every file of the graph's file table, symbol-free ones included. */
   readonly files: readonly RelPath[];
+  /** The stored pass-1 rows the diff's languages read; absent when none reads any ({@link withFileEdgePass1Rows}). */
+  readonly pass1Rows?: readonly CodegraphPass1FileAggregates[];
 }
 
 /** The rows, or why the index could not supply them — never an empty stand-in. */
@@ -69,6 +78,30 @@ export async function readIndexedSymbolRows(
   } catch (error) {
     return {
       unavailable: `reading the indexed symbol table failed: ${error instanceof Error ? error.message : String(error)}`,
+    };
+  }
+}
+
+/**
+ * The read with the pass-1 rows that file edges of the reviewed files' languages
+ * depend on (bd tea-rags-mcp-d9z2r). A diff in no such language costs no read.
+ * A failed read makes the whole answer unavailable: edges resolved without the
+ * rows would read as edges the change removed.
+ */
+export async function withFileEdgePass1Rows(
+  indexedSymbols: IndexedSymbolRowsRead,
+  graphDb: Pick<GraphDbClient, "listPass1Aggregates"> | undefined,
+  reviewedPaths: Iterable<string>,
+): Promise<IndexedSymbolRowsRead> {
+  if ("unavailable" in indexedSymbols || graphDb === undefined) return indexedSymbols;
+  const languages = fileEdgeRowLanguages(codegraphLanguagesOf(reviewedPaths));
+  if (languages.length === 0) return indexedSymbols;
+  try {
+    const pass1Rows = await graphDb.listPass1Aggregates({ kind: "languages", languages });
+    return { rows: { ...indexedSymbols.rows, pass1Rows } };
+  } catch (error) {
+    return {
+      unavailable: `reading the indexed pass-1 rows failed: ${error instanceof Error ? error.message : String(error)}`,
     };
   }
 }
@@ -108,6 +141,18 @@ export function buildReviewSymbolTable(
   return table;
 }
 
+/** The run-global maps beside {@link buildReviewSymbolTable}'s table; undefined when no rows were read. */
+export function buildReviewFileEdgeRunMaps(
+  { pass1Rows }: IndexedSymbolRows,
+  { workTree, touchedFiles, treeExtractions, baseExtractions = [] }: ReviewSymbolTableTreeOverlay,
+): FileEdgeRunMaps | undefined {
+  if (pass1Rows === undefined) return undefined;
+  return buildFileEdgeRunMaps(pass1Rows, {
+    replacedPaths: [...touchedFiles].filter((relPath) => !existsSync(join(workTree, relPath))),
+    extractions: [...treeExtractions, ...baseExtractions],
+  });
+}
+
 /** The merge-base a review's table is rebuilt for. */
 export interface ReviewSymbolTableBaseOverlay {
   /** Every path the change touches, both sides of its moves included. */
@@ -135,6 +180,27 @@ export function buildBaseSymbolTable(
   }
   for (const extraction of extractions) table.upsertFile(extraction.relPath, symbolDefinitionsOf(extraction));
   return table;
+}
+
+/** The run-global maps beside {@link buildBaseSymbolTable}'s table; undefined when no rows were read. */
+export function buildBaseFileEdgeRunMaps(
+  { pass1Rows }: IndexedSymbolRows,
+  { changedPaths, extractions }: Pick<ReviewSymbolTableBaseOverlay, "changedPaths" | "extractions">,
+): FileEdgeRunMaps | undefined {
+  return pass1Rows === undefined
+    ? undefined
+    : buildFileEdgeRunMaps(pass1Rows, { replacedPaths: changedPaths, extractions });
+}
+
+/** The codegraph languages of these paths, by extension. */
+export function codegraphLanguagesOf(relPaths: Iterable<string>): ReadonlySet<string> {
+  const languages = new Set<string>();
+  for (const relPath of relPaths) {
+    if (isCodegraphPath(relPath)) {
+      languages.add(CODEGRAPH_LANGUAGE_BY_EXTENSION[relPath.slice(relPath.lastIndexOf("."))]);
+    }
+  }
+  return languages;
 }
 
 /** Whether a codegraph language walks this path — the index's file table holds no other. */

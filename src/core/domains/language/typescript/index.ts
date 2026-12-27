@@ -23,6 +23,8 @@
  * (`extractFromTypescriptFile`, grammar-agnostic for the node types it reads).
  */
 
+import { isDeepStrictEqual } from "node:util";
+
 import {
   DEFAULT_AMBIGUOUS_RESOLVE_MODE,
   emptyDispatchFanout,
@@ -155,7 +157,7 @@ export class TypeScriptLanguage implements LanguageProvider {
    * run-global maps), and a `ts.Program` is far too heavy to keep one per root
    * that has ever been seen.
    */
-  private bound: { root: string; resolver: TSCallResolver } | undefined;
+  private bound: { root: string; tsConfig: ReturnType<typeof loadTsConfig>; resolver: TSCallResolver } | undefined;
 
   /**
    * @param mode Ambiguous-resolution behaviour, matching the legacy adapter's
@@ -201,7 +203,9 @@ export class TypeScriptLanguage implements LanguageProvider {
       // point: the whole-project Program it primes must be built against the
       // project pass-2 is about to resolve, not against the fallback root.
       prepareResolvePass: (plan: SymbolResolutionPassPlan): void => {
-        this.resolverForRoot(plan.projectRoot ?? this.repoRoot).prepareResolvePass?.(plan);
+        const root = plan.projectRoot ?? this.repoRoot;
+        this.dropResolverOfEditedConfig(root);
+        this.resolverForRoot(root).prepareResolvePass?.(plan);
       },
       // Off the BOUND resolver, like `diagnostics`: the order is the batch plan
       // the prepare call above just built (bd tea-rags-mcp-vtuu4).
@@ -230,10 +234,12 @@ export class TypeScriptLanguage implements LanguageProvider {
   /** {@link resolverFor} keyed by the root directly, for callers with no call site. */
   private resolverForRoot(root: string): TSCallResolver {
     if (this.bound?.root !== root) {
+      const tsConfig = loadTsConfig(root);
       this.bound = {
         root,
+        tsConfig,
         resolver: new TSCallResolver(
-          loadTsConfig(root),
+          tsConfig,
           this.mode,
           root,
           this.sourceFileStore ? { sourceFileStore: this.sourceFileStore } : {},
@@ -241,6 +247,17 @@ export class TypeScriptLanguage implements LanguageProvider {
       };
     }
     return this.bound.resolver;
+  }
+
+  /**
+   * A pass that finds another `tsconfig.json` than the bound resolver was built
+   * from starts with a new one (bd tea-rags-mcp-d9z2r). An unchanged file keeps
+   * the resolver and the Programs it holds.
+   */
+  private dropResolverOfEditedConfig(root: string): void {
+    if (this.bound?.root === root && !isDeepStrictEqual(loadTsConfig(root), this.bound.tsConfig)) {
+      this.bound = undefined;
+    }
   }
 }
 

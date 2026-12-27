@@ -77,7 +77,7 @@ import {
   type ReviewSectionProvider,
   type ReviewTreeChunkRow,
 } from "./review-sections/index.js";
-import { readIndexedSymbolRows, type IndexedSymbolRowsRead } from "./review-symbol-table.js";
+import { readIndexedSymbolRows, withFileEdgePass1Rows, type IndexedSymbolRowsRead } from "./review-symbol-table.js";
 
 export interface ReviewChangesOpsDeps {
   /**
@@ -535,7 +535,14 @@ export class ReviewChangesOps {
           ? undefined
           : async (): Promise<ReviewChangeEdges> =>
               (changeEdges ??= (async () =>
-                readReviewChangeEdges(scope, reviewEdgeExtraction, await (symbolRows ?? NO_SYMBOL_ROWS)))());
+                readReviewChangeEdges(
+                  scope,
+                  reviewEdgeExtraction,
+                  await withFileEdgePass1Rows(await (symbolRows ?? NO_SYMBOL_ROWS), handle?.graphDb, [
+                    ...scope.files,
+                    ...scope.touchedFiles,
+                  ]),
+                ))());
       const buildContext: ReviewSectionBuildContext = {
         scope,
         graphDb,
