@@ -80,10 +80,14 @@ function assignedNames(node: AstNode): string[] {
     if (PASSING_DECLARATIONS.has(node.children[0].type)) return [];
     return node.namedChildren.filter((child) => child.type === "variable_name").map((child) => child.text);
   }
-  if (node.type === "command" && first?.type === "command_name" && STORING_BUILTINS.has(first.text)) {
-    return node.namedChildren.slice(1).map((word) => word.text);
-  }
-  return [];
+  return node.type === "command" ? variablesStoredByBuiltin(node) : [];
+}
+
+/** The words `read`, `mapfile`, `getopts` and their like may store into; `IFS= read X` included. */
+export function variablesStoredByBuiltin(command: AstNode): string[] {
+  const nameAt = command.namedChildren.findIndex((child) => child.type === "command_name");
+  if (nameAt < 0 || !STORING_BUILTINS.has(command.namedChildren[nameAt].text)) return [];
+  return command.namedChildren.slice(nameAt + 1).map((word) => word.text);
 }
 
 export const BASH_ENV_VARIABLE_READ_PASS: ExtractionFacetPass = {

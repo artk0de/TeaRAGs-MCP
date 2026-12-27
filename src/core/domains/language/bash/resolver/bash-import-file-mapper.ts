@@ -29,7 +29,11 @@ import type { ImportFileMapper, ImportFileTarget } from "../../../../contracts/t
 import { RunScopedMemo } from "../../kernel/index.js";
 
 interface BashProjectFilesOfTable {
-  /** `GlobalSymbolTable#size` when it was read: a table still filling is read again. */
+  /**
+   * `GlobalSymbolTable#size` when it was read. It counts definitions, not files:
+   * a table that gained some is read again, one that gained only files without
+   * definitions is not.
+   */
   readonly tableSize: number;
   readonly filesByName: ReadonlyMap<string, readonly RelPath[]>;
 }

@@ -16,7 +16,7 @@
     },
     "walker": {
       "version": 3,
-      "digest": "sha256:52c71970e3a58479fbf6740afa84caecc733ca2939451fae8168e6ddaaa5bf7f"
+      "digest": "sha256:8b6260642ae7463ef37a4a3f2865aa7dceae840de43d4b28f6ed4713e2d6c28a"
     }
   },
   "go": {

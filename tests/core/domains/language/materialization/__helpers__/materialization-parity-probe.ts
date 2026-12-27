@@ -449,6 +449,20 @@ main() {
   log_line INFO "total=$total owner=$LEDGER_OWNER"
 }
 
+load_rates() {
+  local dir=""
+  dir="$(cd "$(dirname "$0")" || exit 1; pwd)"
+  source "$dir/rates/base.sh"
+  for region in "$LEDGER_ROOT"/regions/*; do . "$region/rates/local.sh"; done
+  IFS= read -r override <<< "$1"
+  . "$override/rates/override.sh"
+}
+
+(cd /tmp && . ./scratch.sh)
+source ./before.sh
+if [[ -n "$LEDGER_ROOT" ]]; then cd "$SCRIPT_DIR/.."; else cd "$(dirname "$0")/.." || exit; fi
+source ./after.sh
+
 main "$@"
 `;
 
