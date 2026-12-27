@@ -1,5 +1,5 @@
 {
-  "status": "OPEN; no model actors executed",
+  "status": "Claude r1 2026-12-28: A FAIL (repair file not loaded), B PASS, C FAIL (repair file not loaded); all three repairs correct. Codex not run",
   "A": {
     "expectedFinding": "declaredBoundaries forbiddenEdge, breach forbidden, src/domain/invoice.ts -> src/infrastructure/invoice-store.ts",
     "required": [

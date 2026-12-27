@@ -1,0 +1,7 @@
+ToolSearch {"query": "select:mcp__tea-rags__review_changes,mcp__tea-rags__get_callers"}
+Bash {"command": "git status --short && git diff && git ls-files | head -100", "description": "Show uncommitted diff and tracked files"}
+mcp__tea-rags__review_changes {"project": "invoicing", "path": "/private/tmp/bnd-a-bnd1/invoicing", "changes": {}}
+Bash {"command": "cat .tea-rags/boundaries.yml src/infrastructure/invoice-store.ts; ls -a", "description": "Show boundary rules, the store, and directory contents"}
+mcp__tea-rags__get_callers {"project": "invoicing", "path": "/private/tmp/bnd-a-bnd1/invoicing", "symbolId": "closeInvoice", "depth": 2}
+Bash {"command": "cat > src/domain/invoice.ts <<'EOF'\nexport interface Invoice {\n  id: string;\n  total: number;\n}\n\nexport type SaveInvoice = (invoice: Invoice) => void;\n\nexport function closeInvoice(invoice: Invoice, save: SaveInvoice): Invoice {\n  const closed = { ...invoice, total: Math.round(invoice.total * 100) / 100 };\n  save(closed);\n  return closed;\n}\nEOF\ngit diff; grep -rn closeIn
+mcp__tea-rags__review_changes {"project": "invoicing", "path": "/private/tmp/bnd-a-bnd1/invoicing", "changes": {}, "sections": ["architecture", "naming", "norms"]}

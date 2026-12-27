@@ -1,0 +1,6 @@
+ToolSearch {"query": "select:mcp__tea-rags__review_changes"}
+Bash {"command": "git diff; git ls-files; cat package.json", "description": "Show uncommitted diff, tracked files and package config"}
+mcp__tea-rags__review_changes {"project": "orders", "path": "/private/tmp/bnd-c-bnd1/orders", "changes": {}}
+Read {"file_path": "/private/tmp/bnd-c-bnd1/orders/.tea-rags/boundaries.yml"}
+Bash {"command": "cat > src/domain/discount.ts <<'E'\nexport function discountFor(order: { lines: number[] }): number {\n  return order.lines.length > 10 ? 0.1 : 0;\n}\nE\ncat >> src/domain/order.ts <<'E'\n\nexport function hasLargeTotal(order: Order): boolean {\n  return orderTotal(order) > 1000;\n}\nE\ngit diff; git status --short\nd=$(mktemp -d); cp src/domain/*.ts $d/; sed -i '' 's#\"./discount\"#\
+mcp__tea-rags__review_changes {"project": "orders", "path": "/private/tmp/bnd-c-bnd1/orders", "changes": {}, "sections": ["architecture", "naming", "norms"]}
