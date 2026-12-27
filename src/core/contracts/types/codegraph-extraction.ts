@@ -404,6 +404,13 @@ export interface FileExtraction {
    */
   rustUseImports?: readonly string[];
   /**
+   * The `use` statements a Rust file writes inside an inline `mod x { }`, each
+   * with the modules around it (bd tea-rags-mcp-d9z2r.1). The file-edge resolver
+   * counts `super` and `self` from there; nothing else reads it. Absent when
+   * every `use` sits at the file's own module level.
+   */
+  rustInlineModuleImports?: readonly RustInlineModuleImport[];
+  /**
    * Every name this file's `from <module> import <name>` statements bind, and
    * where each came from (bd tea-rags-mcp-xpl83.3).
    *
@@ -1004,6 +1011,15 @@ export interface RustMacroUseCrate {
   readonly macros?: readonly string[];
   /** 1-based line of the `extern crate` item. */
   readonly line: number;
+}
+
+/** One `use` inside an inline Rust module (bd tea-rags-mcp-d9z2r.1); text and line name its `ImportRef`. */
+export interface RustInlineModuleImport {
+  readonly importText: string;
+  /** 1-based line of the statement. */
+  readonly startLine: number;
+  /** The inline modules around it, outermost first. */
+  readonly modulePath: readonly string[];
 }
 
 export interface ModuleReexport {

@@ -153,6 +153,14 @@ export class RustWorkspaceCrateMap {
     return (this.crates.get(crateName) ?? []).map((crate) => crate.rootFile);
   }
 
+  /** The crate root files sitting in `dir`, whatever a manifest's `[lib] path` calls them. */
+  rootFilesIn(dir: string): string[] {
+    return [...this.crates.values()]
+      .flat()
+      .filter((crate) => crate.rootDir === dir)
+      .map((crate) => crate.rootFile);
+  }
+
   /** The directories those crate roots sit in, where the crate's module paths start. */
   rootDirsOf(crateName: string): readonly string[] {
     return (this.crates.get(crateName) ?? []).map((crate) => crate.rootDir);

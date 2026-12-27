@@ -240,7 +240,7 @@ function validRustSegments(segments: readonly string[]): boolean {
 }
 
 /** One leaf of a use tree: its full path text, and whether it sat inside a `{…}` group. */
-interface RustUseLeaf {
+export interface RustUseLeaf {
   path: string;
   grouped: boolean;
 }
@@ -271,7 +271,7 @@ function splitRustUseTopLevel(text: string, separator: ","): string[] | null {
  * it bound could be placed or classified. `self` in a group binds the group's
  * own module path. `null` for anything malformed.
  */
-function flattenRustUseTree(text: string, base: string, grouped: boolean): RustUseLeaf[] | null {
+export function flattenRustUseTree(text: string, base: string, grouped: boolean): RustUseLeaf[] | null {
   const tree = text.trim();
   const open = tree.indexOf("{");
   if (open < 0) return tree.length === 0 ? null : [{ path: `${base}${tree}`, grouped }];
@@ -432,7 +432,7 @@ export type RustImportOrigin = Pick<RustImportBinding, "prefix" | "superDepth">;
 /** Module roots own their directory; any other `x.rs` is module `x`, whose children sit under `x/`. */
 const RUST_DIRECTORY_MODULE_FILES = new Set(["mod.rs", "lib.rs", "main.rs"]);
 
-function parentDir(dir: string): string {
+export function parentDir(dir: string): string {
   return dir.includes("/") ? dir.slice(0, dir.lastIndexOf("/")) : "";
 }
 

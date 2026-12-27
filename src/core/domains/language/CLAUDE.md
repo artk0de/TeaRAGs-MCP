@@ -69,29 +69,37 @@
   through the import (`FileExtraction.packageQualifiedNames`), and one to a
   representative file of the package when none of those names has a file in the
   symbol table (bd tea-rags-mcp-anc5i). Several edges may therefore carry one
-  import text. Python's `resolveFileEdges` delegates there, so its file graph no
-  longer comes from pushing a synthesised call through the resolver chain — a
-  change to call precedence cannot silently rewrite the file graph any more.
-  Every Python consumer that asks "which file is this import" goes through the
-  resolver's ONE `PythonImportFileMapper`: `importedName`, `resolveTypeFile`
-  (and the cone locator through it), the external vocabulary. The mapper answers
-  from the `hasFile` / `hasFilesUnder` members of `GlobalSymbolTable`, never
-  from disk, and a PEP 420 namespace package answers `unknown` because a
-  directory is not a legal file-edge target. `unknown` is NOT `external`: a
-  consumer keeps its pre-seam fallback there, which is why the vocabulary still
-  runs its own directory probe for namespace packages. JavaScript's
-  `resolveFileEdges` delegates there too, through `JavascriptImportFileMapper`
-  (the same `hasFile` membership), so a JS file edge lands only on a file the
-  index holds; its call path still reads the unverified head,
-  `mapJavascriptImportToFile`. Java's `JavaImportFileMapper` finds the file
-  whose path ENDS in the synthesised `com/foo/Bar.java` (a source root prefixes
-  it), and its `external` verdict makes `importReceiver` DROP — the synthesised
-  path used to be the edge target, naming no file in a Maven layout or for any
-  JDK import (bd tea-rags-mcp-vfmfg). TypeScript keeps `ts-path-mapper` for now
-  (it probes disk); migrating it is a follow-up. There an ASSET import — an
-  existing as-written file no source candidate named (a CSS module, an image,
-  JSON) — maps to `null`: no file edge, and a call on its binding is external.
-  The verdict is the probe's, checked after every source candidate; never add an
+  import text. A Rust `use` names several items at once, so its
+  `resolveFileEdges` (`RustImportFileEdgeResolver`) gives one edge per file its
+  paths lead to, whatever the statement's shape. It counts `super` from the
+  inline `mod x { }` holding the statement
+  (`FileExtraction.rustInlineModuleImports`), a fact the call passes do not
+  read, and reads a bare head as a child module only where the file declares it
+  with `mod` (bd tea-rags-mcp-d9z2r.1). `mod a;` gives no edge: the crate root
+  would depend on every module and close a cycle with each one that uses it.
+  Python's `resolveFileEdges` delegates there, so its file graph no longer comes
+  from pushing a synthesised call through the resolver chain — a change to call
+  precedence cannot silently rewrite the file graph any more. Every Python
+  consumer that asks "which file is this import" goes through the resolver's ONE
+  `PythonImportFileMapper`: `importedName`, `resolveTypeFile` (and the cone
+  locator through it), the external vocabulary. The mapper answers from the
+  `hasFile` / `hasFilesUnder` members of `GlobalSymbolTable`, never from disk,
+  and a PEP 420 namespace package answers `unknown` because a directory is not a
+  legal file-edge target. `unknown` is NOT `external`: a consumer keeps its
+  pre-seam fallback there, which is why the vocabulary still runs its own
+  directory probe for namespace packages. JavaScript's `resolveFileEdges`
+  delegates there too, through `JavascriptImportFileMapper` (the same `hasFile`
+  membership), so a JS file edge lands only on a file the index holds; its call
+  path still reads the unverified head, `mapJavascriptImportToFile`. Java's
+  `JavaImportFileMapper` finds the file whose path ENDS in the synthesised
+  `com/foo/Bar.java` (a source root prefixes it), and its `external` verdict
+  makes `importReceiver` DROP — the synthesised path used to be the edge target,
+  naming no file in a Maven layout or for any JDK import (bd
+  tea-rags-mcp-vfmfg). TypeScript keeps `ts-path-mapper` for now (it probes
+  disk); migrating it is a follow-up. There an ASSET import — an existing
+  as-written file no source candidate named (a CSS module, an image, JSON) —
+  maps to `null`: no file edge, and a call on its binding is external. The
+  verdict is the probe's, checked after every source candidate; never add an
   asset-extension list, because `user.service` is a dotted TypeScript basename
   and only the probe tells it from an asset (bd tea-rags-mcp-unt4v). Python's
   `importedName` (placed in `createPythonSymbolResolutionChain`, right before

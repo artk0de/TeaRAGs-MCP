@@ -469,7 +469,7 @@ function rustSelfCopyType(value: AstNode, fn: AstNode): string | null {
   return owner?.type === "impl_item" ? readRustBareType(owner.childForFieldName("type")) : null;
 }
 
-function rustUseClause(node: AstNode): AstNode | null {
+export function rustUseClause(node: AstNode): AstNode | null {
   return node.children.find((child) => child.type !== "visibility_modifier" && child.type !== "use") ?? null;
 }
 

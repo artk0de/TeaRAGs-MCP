@@ -118,6 +118,13 @@ describe("mergeExtraction — arrays concat, base first", () => {
     expect(merged.rustMacroUseCrates?.map((c) => c.crateName)).toEqual(["tikv_util", "log"]);
   });
 
+  it("concatenates rustInlineModuleImports base-first (bd tea-rags-mcp-d9z2r.1)", () => {
+    const inline = (importText: string) => ({ importText, startLine: 1, modulePath: ["inner"] });
+    const base = baseExtraction({ rustInlineModuleImports: [inline("super::a")] });
+    const merged = mergeExtraction(base, { rustInlineModuleImports: [inline("super::b")] });
+    expect(merged.rustInlineModuleImports).toEqual([inline("super::a"), inline("super::b")]);
+  });
+
   it("unions packageQualifiedNames, each name once and sorted (bd anc5i)", () => {
     const base = baseExtraction({ packageQualifiedNames: ["b.T", "c.T"] });
     const merged = mergeExtraction(base, { packageQualifiedNames: ["a.T", "b.T"] });
