@@ -5,7 +5,8 @@
  * constructor injection (the old `BashCallResolver(mode)` single argument).
  * `mapBashSourceToFile` is the one helper the import-narrowing strategy uses to
  * map a Bash `source ./other.sh` import path to a project-relative file — kept
- * here so it lives once and the orchestrator can re-export it.
+ * here so it lives once and the orchestrator can re-export it. It only breaks a
+ * tie between namesakes; `BashImportFileMapper` decides the file edges.
  */
 
 import { posix } from "node:path";

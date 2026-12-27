@@ -177,6 +177,7 @@ const FILE_EXTRACTION_MERGE_RULEBOOK: ExtractionMergeRulebook<FileExtraction> = 
   // Records: union of keys, base's value kept on a conflict.
   classExtends: (base, pass) => unionBaseWins(base, pass),
   classSchemaTables: (base, pass) => unionBaseWins(base, pass),
+  sourcedScriptPaths: (base, pass) => unionBaseWins(base, pass),
   functionReturnTypes: (base, pass) => unionBaseWins(base, pass),
   structuredReturnTypes: (base, pass) => unionBaseWins(base, pass),
   attributeCastReturnTypes: (base, pass) => unionBaseWins(base, pass),

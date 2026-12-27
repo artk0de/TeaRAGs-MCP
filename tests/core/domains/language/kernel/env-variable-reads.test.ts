@@ -221,6 +221,7 @@ describe("env variable reads — what is not a read", () => {
       "names the file assigns",
       `API_KEY=1\nexport DB_URL=2\nread -r TTL_MS\nfor LOG_DIR in a; do :; done\nf() { local ITEM; }\necho $API_KEY $DB_URL $TTL_MS $LOG_DIR $ITEM\n`,
     ],
+    ["bash", "a name `read` stores under its own IFS", `IFS= read -r API_KEY < key.txt\necho $API_KEY\n`],
     ["bash", "variables the shell sets, arrays and lowercase names", `echo $RANDOM $BASH_SOURCE \${ITEMS[@]} $name\n`],
     ["bash", "comments and single quotes", `# $API_KEY\necho '$API_KEY'\n`],
   ];

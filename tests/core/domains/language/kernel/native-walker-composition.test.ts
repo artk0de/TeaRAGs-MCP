@@ -51,6 +51,10 @@
  * The same facet takes the member census of each class it declares (bd
  * tea-rags-mcp-ffxfc): a case carrying `typeMemberCensusFacet` is pinned as the
  * merge plus exactly that `typeMemberCensus`.
+ *
+ * Bash gained the sourced-script-path facet (bd tea-rags-mcp-d9z2r.3): a case
+ * carrying `sourcedScriptPathFacet` is pinned as the merge plus exactly those
+ * `sourcedScriptPaths`.
  */
 
 import Parser from "tree-sitter";
@@ -96,6 +100,8 @@ interface LanguageCase {
   readonly typeDeclarationFacet?: FileExtraction["typeDeclarations"];
   /** The `typeMemberCensus` the type-declaration facet adds. Absent ⇒ none. */
   readonly typeMemberCensusFacet?: FileExtraction["typeMemberCensus"];
+  /** The `sourcedScriptPaths` the Bash source-path facet adds. Absent ⇒ none. */
+  readonly sourcedScriptPathFacet?: FileExtraction["sourcedScriptPaths"];
 }
 
 /** Each fixture declares exactly one concrete type (class / struct) and no abstraction. */
@@ -208,6 +214,7 @@ const CASES: readonly LanguageCase[] = [
     code: 'source ./helper.sh\n\nrun() {\n  helper "$1"\n}\n\nrun x\n',
     passes: BASH_EXTRACTION_PASSES,
     native: extractFromBashFile,
+    sourcedScriptPathFacet: { "./helper.sh": { origin: "unstated", path: "helper.sh" } },
   },
 ];
 
@@ -250,6 +257,7 @@ describe("native walkers composed through the extraction pass-runner", () => {
       symbolKindFacet,
       typeDeclarationFacet,
       typeMemberCensusFacet,
+      sourcedScriptPathFacet,
     } = testCase;
 
     if (passes.length === 0) {
@@ -278,6 +286,7 @@ describe("native walkers composed through the extraction pass-runner", () => {
             typeMemberCensusFacet,
           ),
           ...(visibilityFacet === undefined ? {} : ONE_CONCRETE_TYPE),
+          ...(sourcedScriptPathFacet === undefined ? {} : { sourcedScriptPaths: sourcedScriptPathFacet }),
         });
       });
     }
@@ -298,6 +307,7 @@ describe("native walkers composed through the extraction pass-runner", () => {
           typeMemberCensusFacet,
         ),
         ...(visibilityFacet === undefined ? {} : ONE_CONCRETE_TYPE),
+        ...(sourcedScriptPathFacet === undefined ? {} : { sourcedScriptPaths: sourcedScriptPathFacet }),
       });
       expect(viaFactory.chunks.length).toBeGreaterThan(0);
     });

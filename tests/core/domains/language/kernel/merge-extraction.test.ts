@@ -124,6 +124,20 @@ describe("mergeExtraction — arrays concat, base first", () => {
     expect(merged.packageQualifiedNames).toEqual(["a.T", "b.T", "c.T"]);
   });
 
+  it("unions sourcedScriptPaths, the base's reading of a statement kept (bd d9z2r.3)", () => {
+    const base = baseExtraction({ sourcedScriptPaths: { "./a.sh": { origin: "unstated", path: "a.sh" } } });
+    const merged = mergeExtraction(base, {
+      sourcedScriptPaths: {
+        "./a.sh": { origin: "unstated", path: "WRONG" },
+        "$DIR/b.sh": { origin: "scriptDirectory", path: "b.sh" },
+      },
+    });
+    expect(merged.sourcedScriptPaths).toEqual({
+      "./a.sh": { origin: "unstated", path: "a.sh" },
+      "$DIR/b.sh": { origin: "scriptDirectory", path: "b.sh" },
+    });
+  });
+
   it("concatenates rustUseImports base-first, source order kept (bd s3i8m letCall S4a)", () => {
     const base = baseExtraction({ rustUseImports: ["use std::fmt;"] });
     const merged = mergeExtraction(base, { rustUseImports: ["use crate::a::b;"] });

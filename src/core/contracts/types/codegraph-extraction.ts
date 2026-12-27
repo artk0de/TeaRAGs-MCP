@@ -513,6 +513,29 @@ export interface FileExtraction {
    * walkers do not collect it.
    */
   packageQualifiedNames?: readonly string[];
+  /**
+   * The readable path of each Bash `source` / `.` statement, keyed by its
+   * import's `importText` (bd tea-rags-mcp-d9z2r.3). A statement whose path the
+   * text does not give has no entry. Only the file edges read it. Plain Record
+   * for NDJSON-spill round-trip; undefined when the script has none, and for
+   * every other language.
+   */
+  sourcedScriptPaths?: Record<string, SourcedScriptPath>;
+}
+
+/**
+ * What a {@link SourcedScriptPath} is relative to:
+ *
+ * - `unstated` — a plain relative path; the shell takes the working directory.
+ * - `scriptDirectory` — the directory of the script holding the statement.
+ * - `unreadVariable` — a variable whose value the script does not show.
+ */
+export type SourcedScriptPathOrigin = "unstated" | "scriptDirectory" | "unreadVariable";
+
+/** The path of a sourced script, normalized, without the part its origin stands for. */
+export interface SourcedScriptPath {
+  origin: SourcedScriptPathOrigin;
+  path: string;
 }
 
 /**
