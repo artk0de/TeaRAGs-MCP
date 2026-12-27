@@ -1,6 +1,11 @@
 /** Human output of `tea-rags boundaries`. */
 
-import type { BoundaryDraft, BoundaryLinterCheck, BoundaryLinterSync } from "../../core/api/index.js";
+import {
+  BOUNDARY_DRAFT_FILE,
+  type BoundaryDraft,
+  type BoundaryLinterCheck,
+  type BoundaryLinterSync,
+} from "../../core/api/index.js";
 import type { BoundaryCheck, BoundaryCodeCheck } from "./boundaries-check.js";
 
 /** How many directories without a layer the text names; `--json` has them all. */
@@ -10,7 +15,15 @@ export function formatNothingDeclared(root: string): string {
   return `No ${root}/.tea-rags/boundaries.yml: nothing is declared, so there was nothing to do\n`;
 }
 
-export function formatBoundaryCheck({ root, linters, code }: BoundaryCheck): string {
+export function formatBoundaryCheck({ root, draft, linters, code }: BoundaryCheck): string {
+  if (draft) {
+    const lines = [
+      `Draft boundaries of ${root}, from ${BOUNDARY_DRAFT_FILE}`,
+      ...formatCodeCheck(code),
+      "Linters: not checked, --draft judges only the code",
+    ];
+    return `${lines.join("\n")}\n`;
+  }
   const linterLines =
     linters.length === 0
       ? ["No supported linter is configured, so no linter was checked"]

@@ -46,6 +46,9 @@ import { parseProjectTerms } from "./project-terms-file.js";
 
 export const PROJECT_CONFIG_DIR_NAME = ".tea-rags";
 
+/** Boundaries under review: `boundaries import` writes the file, and only `boundaries check --draft` judges by it. */
+export const BOUNDARY_DRAFT_FILE = `${PROJECT_CONFIG_DIR_NAME}/boundaries.draft.yml`;
+
 export type ProjectConfigFileName = "config" | "collections" | "boundaries" | "terms";
 
 /** File access seam; `null` = the file is absent. */
@@ -239,6 +242,14 @@ export class ProjectConfigDir {
       }
     }
     return { ignore };
+  }
+
+  /** The rules of boundaries.draft.yml alone, validated as if they were boundaries.yml; `undefined` when there is no draft. */
+  readBoundaryDraft(): BoundaryPolicy | undefined {
+    const path = join(this.root, BOUNDARY_DRAFT_FILE);
+    const text = this.readBoundaryText(path);
+    if (text === null) return undefined;
+    return { ruleSets: [parseProjectRuleSet(path, BOUNDARY_DRAFT_FILE, parseConfigText(path, text))] };
   }
 
   /**

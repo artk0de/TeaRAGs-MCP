@@ -22,7 +22,8 @@ feature. Removing the file later does not turn off the ESLint rule: delete
 
 1. Write `.tea-rags/boundaries.yml`. If your linter already restricts imports,
    run `tea-rags boundaries import`, review the draft and save it under that
-   name.
+   name. To see what a draft would break before you adopt it, index the project
+   (step 4) and run `tea-rags boundaries check --draft`.
 2. Run `tea-rags boundaries sync` to write the linter's rule file.
 3. [Load that file](#eslint) from your linter config.
 4. Index the project: `tea-rags index-codebase --wait-enrichments`. Without an
@@ -145,17 +146,19 @@ are rejected.
 
 Each takes an optional project path (default: the current directory) or
 `--project <alias>`. All three run your linter's config, which is your project's
-own code.
+own code; only `check --draft` does not.
 
 The project root is the nearest directory at or above that path that holds
 `.tea-rags/boundaries.yml`, looking no higher than the git top level. Without
-one, the root is the git top level, or the given directory outside git.
+one, the root is the git top level, or the given directory outside git. For
+`check --draft`, a directory that holds the draft counts as well.
 
 | Command | Does | Exit codes |
 | --- | --- | --- |
 | `tea-rags boundaries import [--linter eslint] [--force]` | Writes `.tea-rags/boundaries.draft.yml` from the `no-restricted-imports` rules you already have. Never touches `boundaries.yml`. | `0` written; `1` refused (the draft exists) or failed |
 | `tea-rags boundaries sync` | Writes the linter's rule file from `boundaries.yml`. Never edits the linter's own config. | `0` done or nothing declared; `1` failed |
 | `tea-rags boundaries check [--linters-only] [--json]` | Checks the code (needs an [index](/usage/advanced/project-registry)) and the linter. | `0` checked and all agrees, or nothing declared; `1` a violation, or a linter not in sync; `2` a part could not be checked |
+| `tea-rags boundaries check --draft [--json]` | Checks the code against `.tea-rags/boundaries.draft.yml` instead. Does not read `boundaries.yml` or the per-domain files, checks no linter and writes nothing. Not together with `--linters-only`. | `0` checked and all agrees; `1` a violation; `2` no draft, an invalid draft, or a part could not be checked |
 
 A path that does not exist exits `2` from `check` and `1` from `import` and
 `sync`. `check` exits `2`, even if it also found violations, when the
